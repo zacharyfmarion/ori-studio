@@ -326,18 +326,29 @@ export function trackFoldChoiceOffered(choiceKind: FoldChoiceKind, count: number
 }
 
 /**
+ * How a canvas review's accepted order was chosen: paged to and taken with Use
+ * this order (`pager`), or chosen in the Layer order dialog by a Collapse's Add
+ * constraints… (`dialog`).
+ */
+export type FoldOrderResolvedVia = 'pager' | 'dialog';
+
+/**
  * Explicit order review, without model data or candidate indices. The callers'
- * `canceled` is sent as `cancelled`, as every other event spells it.
+ * `canceled` is sent as `cancelled`, as every other event spells it. `via` is
+ * how an accepted order on the canvas was chosen; Import CP's and a cancel
+ * send none.
  */
 export function trackFoldOrderResolved(
   result: 'accepted' | 'canceled',
   source: 'tool' | 'cp',
-  count: number
+  count: number,
+  via?: FoldOrderResolvedVia
 ): void {
   track(ANALYTICS_EVENTS.foldOrderResolved, {
     result: result === 'canceled' ? 'cancelled' : result,
     source,
     count_bucket: bucketCount(count, FOLD_CHOICE_COUNT_BUCKETS),
+    ...(via ? { via } : {}),
   });
 }
 

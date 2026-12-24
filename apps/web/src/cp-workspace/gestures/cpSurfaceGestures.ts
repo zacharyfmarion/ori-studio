@@ -97,6 +97,11 @@ export const cpSurfaceGestures = {
     };
   },
 
+  /** Take back the press `origin` has in flight, when what it was made on has gone. */
+  abort(origin: GestureOrigin): void {
+    fireAborts([origin]);
+  },
+
   /**
    * Claim the camera. Returns the detach.
    *

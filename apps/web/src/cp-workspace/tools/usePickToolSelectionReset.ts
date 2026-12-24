@@ -15,14 +15,14 @@
  */
 import { useEffect } from 'react';
 
-import { useWorkspaceStore } from '../../store/workspaceStore/store';
+import { useCpEditorController } from '../../cp-editor/CpEditorContext';
 import type { OristudioCpOperationId } from '../../lib/oristudioCpCommands';
 import { cpInputModel } from './inputModelRegistry';
 
 export function usePickToolSelectionReset(
   activeOperationId: OristudioCpOperationId | undefined
 ): void {
-  const clearSelection = useWorkspaceStore((state) => state.clearOristudioCpSelection);
+  const { clearSelection } = useCpEditorController();
   useEffect(() => {
     if (cpInputModel(activeOperationId)?.model !== 'line-entity') return;
     clearSelection();

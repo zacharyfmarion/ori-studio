@@ -17,9 +17,6 @@ import {
   type DiagramPictureKind,
   type DiagramStepEnlargedVia,
 } from '../../analytics';
-import { cpAuxLinesKey, NO_AUX_LINES_KEY } from '../../cp-workspace/folded/foldedAuxSource';
-import { ensureCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
-import { abandonOnEngineLoss } from '../../diagram/capture/engineLoss';
 import { lacksPaperFaces, stepWithPaperFaces } from '../../diagram/capture/stepPaperFaces';
 import {
   DEFAULT_DIAGRAM_STYLE,
@@ -43,9 +40,8 @@ import {
 } from '../../diagram/zoom/zoomFrames';
 import type { CaptureLayerOrderResolve } from '../../diagram/capture/captureLayerOrder';
 import { openLayerOrderResolveBatch } from '../../layer-order/host/hostEngineGateway';
-import { FOLD_RUN_NONE } from '../../lib/foldCancellation';
-import { createCpCaptureRuntime } from './cpFoldRuntimeBindings';
 import type { DiagramCommit, DiagramCaptureStore } from './diagramCapture';
+import { editPattern } from './diagramPatternSources';
 
 /** The faces of older flat steps, folded again from their pattern: each step with its faces, by id, where it could be given them. */
 export type PaperFacesBackfill = (
@@ -61,27 +57,23 @@ export function storePaperFacesBackfill(store: DiagramCaptureStore): PaperFacesB
   return async (steps) => {
     const faced = new Map<string, DiagramStep>();
     const wanting = steps.filter(lacksPaperFaces);
-    const cp = store.get().oristudioCpDocument;
-    if (wanting.length === 0 || !cp) return faced;
+    const pattern = editPattern(store);
+    if (wanting.length === 0 || !pattern) return faced;
     const style = store.get().diagram?.style ?? DEFAULT_DIAGRAM_STYLE;
     // A step drawn in its layer order is folded in it again (H7): one host engine worker for them all, if any.
     const layerOrders = openLayerOrderResolveBatch();
     const resolveLayerOrder: CaptureLayerOrderResolve = (source, record) =>
       layerOrders.resolve(source, record);
     try {
-      const sheets = await abandonOnEngineLoss(ensureCpSheetIndex(cp.document));
-      // A flat fold's faces: no 3D figure's aux lines are asked for, but the handle is the capture's own.
-      const runtime = createCpCaptureRuntime(
-        FOLD_RUN_NONE,
-        cpAuxLinesKey(cp.geometry) === NO_AUX_LINES_KEY ? null : cp.handle
-      );
+      const sheets = await pattern.whileAlive(pattern.sheets());
+      const runtime = pattern.runtime();
       // A step held by another face than its sheet's is not current: its faces are Refresh's.
-      const heldSpots = store.get().oristudioCpHeldSpots;
+      const heldSpots = pattern.heldSpots();
       for (const step of wanting) {
-        const got = await abandonOnEngineLoss(
+        const got = await pattern.whileAlive(
           stepWithPaperFaces(runtime, {
             step,
-            document: cp.document,
+            document: pattern.document,
             sheets,
             heldSpots,
             style,

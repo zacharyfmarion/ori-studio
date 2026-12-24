@@ -4,8 +4,14 @@ import { DEFAULT_SIMULATOR_SETTINGS } from '../../lib/simulatorSettings';
 import { useThemeStore } from '../../store/themeStore';
 import { resolveRenderSettings } from '../../simulator/simulatorPalette';
 import { ANALYTICS_EVENTS, track } from '../../analytics';
-import { PenguinCredit } from './PenguinCredit';
-import { START_FIGURE, loadStartFigureAsset, type StartFigureAsset } from './startFigureAsset';
+import { StartFigureCredit } from './StartFigureCredit';
+import { loadStartFigureAsset, startFigureUrl, type StartFigureAsset } from './startFigureAsset';
+import {
+  START_FIGURES,
+  startFigureFraming,
+  type StartFigureId,
+  type StartFigureModel,
+} from './startFigures';
 import { startFigurePaperStyle } from './startFigurePaper';
 import {
   advanceStartFigureOrbit,
@@ -19,7 +25,9 @@ import {
 import type { StartFigureMesh } from './startFigureMesh';
 
 /**
- * The start screen's slowly turning 3D folded figure.
+ * The start screen's slowly moving 3D folded figure: one of the models in
+ * `startFigures.ts`, which is also where what is particular to a model is said.
+ * Nothing here knows which one it is drawing.
  *
  * Three things keep this from being an expensive decoration:
  *
@@ -34,13 +42,13 @@ import type { StartFigureMesh } from './startFigureMesh';
  *   or the figure is scrolled out of view.
  *
  * Nothing is drawn until the figure is ready, and then it fades in. The frame
- * starts empty on purpose: showing the crease-pattern image while the renderer
- * loads means every visitor watches a picture appear and be replaced a moment
- * later, which reads as a glitch rather than as loading. Empty-then-fade reads
- * as nothing having happened yet, which is the truth.
+ * starts empty on purpose: showing a still picture while the renderer loads means
+ * every visitor watches a picture appear and be replaced a moment later, which
+ * reads as a glitch rather than as loading. Empty-then-fade reads as nothing
+ * having happened yet, which is the truth.
  *
- * That image is now only the *failure* state — a machine with no WebGL2 — and it
- * is not even fetched otherwise.
+ * The still is only the *failure* state — a machine with no WebGL2 — and it is not
+ * even fetched otherwise.
  *
  * The credit under it is not decoration and is deliberately outside the
  * `aria-hidden` stage: the model is somebody else's design, which is the same
@@ -72,12 +80,14 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-export function StartFigure() {
+export function StartFigure({ figure }: { figure: StartFigureId }) {
+  const model: StartFigureModel = START_FIGURES[figure];
+  const { file, still, paper } = model;
+  const { perspective, sway } = startFigureFraming(model);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const meshRef = useRef<StartFigureMesh | null>(null);
   const orbitRef = useRef<StartFigureOrbitState | null>(null);
   const configRef = useRef<StartFigureOrbitConfig | null>(null);
-  const pitchRef = useRef<number | null>(null);
   // Resolved once per theme change, never inside the frame loop: reading it is a
   // getComputedStyle, and it only moves when the theme does.
   const settingsRef = useRef<RenderSettings | null>(null);
@@ -95,25 +105,21 @@ export function StartFigure() {
     settingsRef.current = resolveRenderSettings(
       styles,
       DEFAULT_SIMULATOR_SETTINGS,
-      startFigurePaperStyle(styles),
+      startFigurePaperStyle(styles, paper),
       {
         // The start screen owns the backdrop; the figure composites onto it.
         transparentBackground: true,
         creaseWidthReferenceEdge: CREASE_WIDTH_REFERENCE_EDGE,
       }
     );
-  }, []);
+  }, [paper]);
 
   const draw = useCallback(() => {
     const mesh = meshRef.current;
     const orbit = orbitRef.current;
     const settings = settingsRef.current;
-    const pitch = pitchRef.current;
-    if (!mesh || !orbit || !settings || pitch === null) return;
-    // Pitch is read from the asset and never from the orbit, because nothing can
-    // change it — see the header of `startFigureOrbit.ts` for why it must be
-    // exactly what the asset says.
-    mesh.render({ yaw: orbit.yaw, pitch }, settings);
+    if (!mesh || !orbit || !settings) return;
+    mesh.render({ yaw: orbit.yaw }, settings);
   }, []);
 
   const stopLoop = useCallback(() => {
@@ -155,7 +161,7 @@ export function StartFigure() {
     const begin = async () => {
       let asset: StartFigureAsset | null;
       try {
-        asset = await loadStartFigureAsset(START_FIGURE.url, controller.signal);
+        asset = await loadStartFigureAsset(startFigureUrl(file), figure, controller.signal);
       } catch {
         asset = null;
       }
@@ -187,7 +193,7 @@ export function StartFigure() {
       const canvas = canvasRef.current;
       if (cancelled || !canvas) return;
 
-      const mesh = StartFigureMesh.create(canvas, asset);
+      const mesh = StartFigureMesh.create(canvas, asset, { perspective, sway });
       if (!mesh) {
         track(ANALYTICS_EVENTS.startFigureFallback, { reason: 'no_webgl2' });
         setStatus('fallback');
@@ -199,8 +205,12 @@ export function StartFigure() {
         setStatus('fallback');
       });
 
-      configRef.current = { yaw: asset.view.yaw, reducedMotion: prefersReducedMotion() };
-      pitchRef.current = asset.view.pitch;
+      configRef.current = {
+        yaw: asset.view.yaw,
+        sway,
+        turn: asset.view.turn,
+        reducedMotion: prefersReducedMotion(),
+      };
       orbitRef.current = initialStartFigureOrbit(configRef.current);
       meshRef.current = mesh;
       const rect = canvas.getBoundingClientRect();
@@ -229,7 +239,7 @@ export function StartFigure() {
       }
       teardown();
     };
-  }, [draw, refreshPaint, startLoop, teardown]);
+  }, [draw, figure, file, perspective, refreshPaint, startLoop, sway, teardown]);
 
   // The palette lives in CSS custom properties, so it has to be re-read whenever
   // the theme moves. Driven off the **store**, not a DOM observer: `applyTheme`
@@ -312,8 +322,9 @@ export function StartFigure() {
     (event: React.PointerEvent<HTMLCanvasElement>) => {
       const drag = dragRef.current;
       const orbit = orbitRef.current;
-      if (!drag || drag.pointerId !== event.pointerId || !orbit) return;
-      orbitRef.current = dragStartFigureOrbit(orbit, event.clientX - drag.x);
+      const config = configRef.current;
+      if (!drag || drag.pointerId !== event.pointerId || !orbit || !config) return;
+      orbitRef.current = dragStartFigureOrbit(orbit, event.clientX - drag.x, config);
       drag.x = event.clientX;
       // Drawn here rather than left to the loop: under reduced motion the loop is
       // running but `advance` is a no-op, so a drag would not otherwise repaint.
@@ -333,12 +344,12 @@ export function StartFigure() {
   return (
     <div className="start-figure" data-status={status}>
       <div className="start-figure__stage" aria-hidden="true">
-        {/* Rendered only when the 3D figure cannot run, so the 71 KiB image is
-            not fetched by the visitors who never see it. */}
+        {/* Rendered only when the 3D figure cannot run, so the picture is not
+            fetched by the visitors who never see it. */}
         {status === 'fallback' && (
           <img
             className="start-figure__fallback"
-            src={START_FIGURE.fallbackUrl}
+            src={startFigureUrl(still)}
             alt=""
             decoding="async"
           />
@@ -352,9 +363,7 @@ export function StartFigure() {
           onPointerCancel={onPointerUp}
         />
       </div>
-      <p className="start-figure__credit">
-        <PenguinCredit linkClassName="start-figure__credit-link" />
-      </p>
+      <StartFigureCredit figure={figure} shown={status !== 'loading'} />
     </div>
   );
 }

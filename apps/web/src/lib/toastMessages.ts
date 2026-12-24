@@ -55,6 +55,11 @@ export function humanizeError(error: unknown, t: TFunction): string {
         'errors:cp.pinnedVertex',
         'That crease starts at a pinned vertex, so it cannot be lengthened. Unpin the vertex first, or extend a different crease.'
       );
+    case 'cp_being_saved':
+      return t(
+        'errors:cp.beingSaved',
+        'The crease pattern can’t be changed while it is being saved.'
+      );
     case 'share_link_invalid':
       return t(
         'errors:shareLink.invalid',

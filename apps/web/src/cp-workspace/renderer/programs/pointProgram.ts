@@ -1,5 +1,6 @@
 import type createREGL from 'regl';
-import type { PointGeometry, ViewTransform, Viewport } from '../types';
+import type { InstanceRun, PointGeometry, ViewTransform, Viewport } from '../types';
+import { uploadInstanceRuns } from '../instanceRuns';
 import { disposeOnce } from './disposeOnce';
 
 type Regl = ReturnType<typeof createREGL>;
@@ -126,6 +127,12 @@ export interface PointDrawProps {
 
 export interface PointProgram {
   setData(geometry: PointGeometry): void;
+  /**
+   * Upload again only these instances, every attribute of each: what a patch
+   * changed in the geometry last given to {@link setData}, which it may not
+   * have resized.
+   */
+  update(geometry: PointGeometry, runs: readonly InstanceRun[]): void;
   draw(props: PointDrawProps): void;
   dispose(): void;
 }
@@ -236,6 +243,13 @@ export function createPointProgram(regl: Regl): PointProgram {
       screenSpaceBuf = regl.buffer(geometry.screenSpace);
       fillBuf = regl.buffer(geometry.fill);
       strokeBuf = regl.buffer(geometry.stroke);
+    },
+    update(geometry, runs) {
+      uploadInstanceRuns(centerBuf, geometry.center, 2, runs);
+      uploadInstanceRuns(radiusBuf, geometry.radius, 1, runs);
+      uploadInstanceRuns(screenSpaceBuf, geometry.screenSpace, 1, runs);
+      uploadInstanceRuns(fillBuf, geometry.fill, 4, runs);
+      uploadInstanceRuns(strokeBuf, geometry.stroke, 4, runs);
     },
     draw({
       view,

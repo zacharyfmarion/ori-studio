@@ -12,15 +12,20 @@ import {
   angleMarkArcPoints,
   angleMarkDrawn,
   arcExtremes,
+  arrowheadCorners,
   auxMarkPen,
   divisionsDrawn,
   divisionsStrokes,
   foldArrowDrawn,
-  halfArrowheadCorners,
+  headReadsInDots,
   oneWayArrowDrawn,
+  pathArrowBack,
   pathArrowDrawn,
+  pathArrowFromTail,
+  pathArrowPath,
   pleatArrowDrawn,
   polylineMitres,
+  projectPath,
   pushArrowDrawn,
   pushArrowMiterLimit,
   repeatArrowDrawn,
@@ -41,6 +46,7 @@ import {
   type SvgPoint,
 } from './stepDiagramGeometry';
 import { markOuterRadius, markRingWidth } from './labelLayout';
+import { tuckedFoldArrow, tuckedOneWayArrow, tuckedPathArrow } from './tuckedArrowGeometry';
 
 /** The primitives that are marks on a diagram, drawn over its lines in the arrow's pen or a ring's. */
 export type DiagramMarkPrimitive = Extract<
@@ -89,6 +95,12 @@ export function isDiagramMark(primitive: StepDiagramPrimitive): primitive is Dia
   return MARK_KINDS.has(primitive.kind);
 }
 
+/** What an arc arrow draws, as far as its reach goes: its strokes, none where one is not drawn, and its head. */
+interface ArcArrowReach {
+  strokes: readonly (DiagramArc | null)[];
+  head: Arrowhead;
+}
+
 /**
  * Each point a mark reaches as drawn by `project`, landing on the rings at
  * `marks`, and the room round it its ink takes (`take(x, y, pad)`), in the
@@ -96,7 +108,11 @@ export function isDiagramMark(primitive: StepDiagramPrimitive): primitive is Dia
  *
  * An arrow: its strokes half their pen round their curves' bounds — a round
  * cap or join, or a butt end's corners, reach no further — and its head as
- * drawn, filled to its corners, or a mountain's outline mitred round its own.
+ * drawn, filled to its corners, or an outline — a mountain's, or a dotted
+ * head's — mitred round its own. A fold arrow whose stretches behind a flap
+ * are left out reaches as far as its strokes in front and its head where it is
+ * laid, the head whole: the faces it is tucked under clip only paper the
+ * picture paints.
  */
 export function markReach(
   primitive: DiagramMarkPrimitive,
@@ -119,13 +135,14 @@ export function markReach(
   const polylineStroke = (points: readonly (readonly [number, number])[]) => {
     for (const [x, y] of points) take(x, y, pen / 2);
   };
-  // A filled head is inside its tip and barbs: its back curves in to the notch.
-  const filledHead = (head: Arrowhead) => {
-    for (const { x, y } of [head.tip, ...head.barbs]) take(x, y, 0);
-  };
-  const mountainHead = (head: Arrowhead, centre: SvgPoint) => {
-    for (const { x, y } of strokedOutlinePoints(halfArrowheadCorners(head, centre), pen))
-      take(x, y, 0);
+  // A filled head is inside its tip and barbs: its back curves in to the notch. An outline, a mountain fold's
+  // (its barb away from `mountain`) or a dotted head's, is stroked round its corners.
+  const headReach = (head: Arrowhead, mountain: SvgPoint | null = null, dotted = false) => {
+    const outlined = mountain !== null || (dotted && headReadsInDots(head, project));
+    const corners = outlined
+      ? strokedOutlinePoints(arrowheadCorners(head, mountain), pen)
+      : [head.tip, ...head.barbs];
+    for (const { x, y } of corners) take(x, y, 0);
   };
   switch (primitive.kind) {
     case 'fold-arrow': {
@@ -134,12 +151,24 @@ export function markReach(
         project,
         marks,
         primitive.constantHead === true,
-        primitive.fromTail === true
+        primitive.fromTail === true,
+        primitive.tightReturn === true
       );
       if (!arrow) break;
-      arcStroke(arrow.out);
-      arcStroke(arrow.back);
-      filledHead(arrow.head);
+      const left: ArcArrowReach | null =
+        primitive.leftOut && primitive.hidden?.length
+          ? tuckedFoldArrow(
+              primitive.out,
+              arrow,
+              project,
+              primitive.hidden,
+              primitive.headCover,
+              primitive.constantHead === true
+            )
+          : { strokes: [arrow.out, arrow.back], head: arrow.head };
+      if (!left) break;
+      left.strokes.forEach(arcStroke);
+      headReach(left.head, null, primitive.headDotted);
       break;
     }
     case 'one-way-arrow': {
@@ -149,26 +178,62 @@ export function markReach(
         marks,
         primitive.constantHead === true
       );
-      arcStroke(arrow.shaft);
-      if (primitive.fold === 'mountain') mountainHead(arrow.head, project(primitive.out.center));
-      else filledHead(arrow.head);
+      const left: ArcArrowReach | null =
+        primitive.leftOut && primitive.hidden?.length
+          ? tuckedOneWayArrow(
+              primitive.out,
+              arrow,
+              project,
+              primitive.hidden,
+              primitive.headCover,
+              primitive.constantHead === true
+            )
+          : { strokes: [arrow.shaft], head: arrow.head };
+      if (!left) break;
+      left.strokes.forEach(arcStroke);
+      headReach(
+        left.head,
+        primitive.fold === 'mountain' ? project(primitive.out.center) : null,
+        primitive.headDotted
+      );
       break;
     }
     case 'path-arrow': {
+      // A hooked arrow's loop as drawn: its hook at this drawing's ink.
+      const path = pathArrowPath(primitive, project);
       const arrow = pathArrowDrawn(
-        primitive.path,
+        path,
         primitive.fold,
         project,
         marks,
-        primitive.back,
+        pathArrowBack(primitive, project),
         primitive.constantHead === true,
-        primitive.fromTail === true
+        pathArrowFromTail(primitive)
       );
       if (!arrow) break;
+      if (primitive.leftOut && primitive.hidden?.length) {
+        const left = tuckedPathArrow(
+          projectPath(path, project),
+          primitive.fold,
+          arrow,
+          project,
+          primitive.hidden,
+          primitive.headCover,
+          primitive.constantHead === true
+        );
+        if (!left) break;
+        left.shaft.forEach(cubicStroke);
+        left.back.forEach(polylineStroke);
+        headReach(left.head, primitive.fold === 'mountain' ? left.inside : null);
+        break;
+      }
       cubicStroke(arrow.shaft ?? []);
       polylineStroke(arrow.back ?? []);
-      if (primitive.fold === 'mountain') mountainHead(arrow.head, arrow.inside);
-      else filledHead(arrow.head);
+      headReach(
+        arrow.head,
+        primitive.fold === 'mountain' ? arrow.inside : null,
+        primitive.headDotted
+      );
       break;
     }
     case 'pleat-arrow': {
@@ -186,7 +251,7 @@ export function markReach(
       const shaft = arrow.shaft ?? [];
       polylineStroke(shaft.map(({ x, y }) => [x, y] as const));
       for (const { x, y } of polylineMitres(shaft, pen)) take(x, y, 0);
-      filledHead(arrow.head);
+      headReach(arrow.head, null, primitive.headDotted);
       break;
     }
     case 'repeat-arrow': {

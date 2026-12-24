@@ -70,6 +70,30 @@
  * (`buffersMiB`): typed arrays live outside the heap, so the heap alone would
  * not count memory held as compact geometry.
  *
+ * Pointer moves and transforms, on the sheet selected last, between `--from
+ * x,y` and `--to x,y` (viewport pixels; on Hedgehog after `--zoom-out 3`,
+ * `--from 610,252 --to 610,62`, a sheet corner and the corner one sheet up):
+ *
+ * - `--pointer <name>` (repeatable) times pointer moves: `line-hover` hovers
+ *   the Line tool (snapping on) from `from` to `to`; `move` and `copy` click
+ *   `from` with that tool and then show its preview along the way to `to`,
+ *   and cancel.
+ *   For each move, `roundTripMs` runs from sending it until the main thread
+ *   answers again, so it counts what the move set going (the plan's
+ *   per-move figures), and `handlerMs` is the canvas's own handler, timed in
+ *   the page between a capturing and a bubbling listener on the window.
+ * - `--transform move|copy` (repeatable) clicks `from` and then `to` with that
+ *   tool, timed from the second click until it lands (the line or selected
+ *   count changes, or the selection toolbar moves, which is how a move shows)
+ *   and until quiet; then its undo, timed the same way.
+ * - `--paste` copies the selection and pastes it (Cmd+V, cascading off the
+ *   copy), timed the same way; then its undo.
+ *
+ * The pointer phases run before the transforms, and on a build that rebuilds
+ * the canvas on every move they warm up the code a commit runs, so its first
+ * commit looks faster than it is. To compare commits between two such builds,
+ * time them in a run without `--pointer`.
+ *
  * Options: `--out <dir>` (default `artifacts/large-osf-perf/<time>`, ignored by
  * git), `--dist <dir>` (a production build other than `apps/web/dist`, to time
  * two builds with one script), `--trace` (a Chrome trace per phase, for
@@ -122,6 +146,11 @@ function parseArgs(argv) {
     references: false,
     edits: 0,
     draw: null,
+    pointer: [],
+    transforms: [],
+    paste: false,
+    from: null,
+    to: null,
     out: null,
     dist: path.join(repoRoot, 'apps/web/dist'),
     trace: false,
@@ -134,6 +163,11 @@ function parseArgs(argv) {
     else if (arg === '--action') options.actions.push(argv[++i]);
     else if (arg === '--edits') options.edits = Number(argv[++i]);
     else if (arg === '--draw') options.draw = argv[++i].split(',').map(Number);
+    else if (arg === '--pointer') options.pointer.push(argv[++i]);
+    else if (arg === '--transform') options.transforms.push(argv[++i]);
+    else if (arg === '--paste') options.paste = true;
+    else if (arg === '--from') options.from = argv[++i].split(',').map(Number);
+    else if (arg === '--to') options.to = argv[++i].split(',').map(Number);
     else if (arg === '--diagram') options.diagram = true;
     else if (arg === '--references') options.references = true;
     else if (arg === '--out') options.out = argv[++i];
@@ -163,6 +197,24 @@ function parseArgs(argv) {
   ) {
     throw new Error('--edits needs --draw x0,y0,x1,y1: empty canvas, in viewport pixels');
   }
+  const POINTERS = ['line-hover', 'move', 'copy'];
+  const badPointer = options.pointer.filter((name) => !POINTERS.includes(name));
+  if (badPointer.length > 0)
+    throw new Error(`unknown --pointer ${badPointer.join(', ')}; one of ${POINTERS.join(', ')}`);
+  const badTransform = options.transforms.filter((kind) => kind !== 'move' && kind !== 'copy');
+  if (badTransform.length > 0) throw new Error('--transform takes move or copy');
+  const point = (value) => value?.length === 2 && value.every((n) => Number.isFinite(n));
+  if (
+    (options.pointer.length > 0 || options.transforms.length > 0) &&
+    !(point(options.from) && point(options.to))
+  ) {
+    throw new Error('--pointer and --transform need --from x,y and --to x,y');
+  }
+  if (
+    (options.pointer.length > 0 || options.transforms.length > 0 || options.paste) &&
+    options.boxes.length === 0
+  )
+    throw new Error('--pointer, --transform and --paste need a --box to select');
   options.out ??= path.join(
     repoRoot,
     'artifacts/large-osf-perf',
@@ -217,6 +269,23 @@ async function main() {
   const cdp = await page.context().newCDPSession(page);
   page.on('pageerror', (error) => log('[pageerror]', error.message));
   await page.addInitScript(() => {
+    // The canvas's pointermove handler, timed between a listener that runs
+    // before every other (capturing, on the window) and one that runs after
+    // (bubbling, on the window).
+    window.__pointerHandlerMs = [];
+    let pointerStarted = null;
+    addEventListener(
+      'pointermove',
+      () => {
+        pointerStarted = performance.now();
+      },
+      { capture: true }
+    );
+    addEventListener('pointermove', () => {
+      if (pointerStarted !== null)
+        window.__pointerHandlerMs.push(performance.now() - pointerStarted);
+      pointerStarted = null;
+    });
     window.__longTasks = [];
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries())
@@ -450,6 +519,151 @@ async function main() {
     if (close) await page.keyboard.press('Escape');
     results.actions.push({ action, ...result });
   }
+
+  /** p50, p95 and the largest of some times, to two decimals. */
+  const stats = (values) => {
+    const sorted = [...values].sort((a, b) => a - b);
+    const at = (q) =>
+      sorted.length === 0
+        ? null
+        : Math.round(sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] * 100) /
+          100;
+    return { n: sorted.length, p50: at(0.5), p95: at(0.95), max: at(1) };
+  };
+  /** The sheet of the first box selected again, unless the toolbar says it still is. */
+  const ensureSelected = async () => {
+    if ((await toolbarRect()) === null) await selectBox(options.boxes[0]);
+  };
+  const POINTER_MOVES = 60;
+  /**
+   * Move the pointer from `from` to `to` in POINTER_MOVES steps and time each:
+   * its round trip, and the canvas's handler in the page.
+   */
+  const timedMoves = async (from, to) => {
+    await page.evaluate(() => {
+      window.__pointerHandlerMs = [];
+    });
+    const roundTrips = [];
+    for (let step = 1; step <= POINTER_MOVES; step += 1) {
+      const started = performance.now();
+      await page.mouse.move(
+        from[0] + ((to[0] - from[0]) * step) / POINTER_MOVES,
+        from[1] + ((to[1] - from[1]) * step) / POINTER_MOVES
+      );
+      await page.evaluate(() => 0);
+      roundTrips.push(performance.now() - started);
+    }
+    const handlers = await page.evaluate(() => window.__pointerHandlerMs);
+    return { roundTripMs: stats(roundTrips), handlerMs: stats(handlers) };
+  };
+  /** See `--pointer` in the header. */
+  const pointerPhase = async (name) => {
+    const { from, to } = options;
+    await ensureSelected();
+    const t0 = await page.evaluate(() => performance.now());
+    let result;
+    if (name === 'line-hover') {
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('z');
+      await page.mouse.move(from[0], from[1]);
+      result = await timedMoves(from, to);
+      await page.keyboard.press('Escape');
+    } else {
+      await page.keyboard.press(name === 'move' ? 'w' : '2');
+      await page.mouse.click(from[0], from[1]);
+      result = await timedMoves(from, to);
+      await page.keyboard.press('Escape');
+    }
+    await untilQuiet(Date.now(), 1000);
+    result.longTasks = await longTasksSince(t0);
+    log(`pointer ${name}`, JSON.stringify(result));
+    return result;
+  };
+  /**
+   * Act, then time it until it lands — the line or selected count changes, or
+   * the selection toolbar moves, which is how a move shows — and until quiet.
+   * Quiet is counted once it has landed (or after ten seconds without), since
+   * the kernel works in its worker and an idle main thread meanwhile is not done.
+   */
+  const timedChange = async (name, act) => {
+    const t0 = await page.evaluate(() => performance.now());
+    const before = { ...(await readout()), toolbar: JSON.stringify(await toolbarRect()) };
+    const started = (await act()) ?? Date.now();
+    let landedMs = null;
+    let quietSince = null;
+    let quietMs = null;
+    for (;;) {
+      const asked = Date.now();
+      const now = await readout();
+      const toolbar = JSON.stringify(await toolbarRect());
+      const answered = Date.now();
+      const changed =
+        now.lines !== before.lines ||
+        now.selected !== before.selected ||
+        toolbar !== before.toolbar;
+      if (landedMs === null && changed) landedMs = answered - started;
+      const settled = landedMs !== null || answered - started > 10_000;
+      if (answered - asked > 2 * PROBE_LIMIT_MS || !settled) quietSince = null;
+      else quietSince ??= answered;
+      if (quietSince !== null && answered - quietSince >= QUIET_MS) {
+        quietMs = quietSince - started;
+        break;
+      }
+      if (answered - started > PHASE_LIMIT_MS)
+        throw new Error(`${name}: the main thread never went quiet`);
+      await page.waitForTimeout(25);
+    }
+    const result = {
+      landedMs,
+      quietMs,
+      lines: (await readout()).lines,
+      longTasks: await longTasksSince(t0),
+    };
+    log(name, JSON.stringify(result));
+    return result;
+  };
+  const undo = () => page.keyboard.press('ControlOrMeta+z');
+  /** See `--transform` in the header. */
+  const transformPhase = async (kind) => {
+    const { from, to } = options;
+    await ensureSelected();
+    await page.keyboard.press(kind === 'move' ? 'w' : '2');
+    await page.mouse.click(from[0], from[1]);
+    await page.mouse.move(to[0], to[1], { steps: 4 });
+    const result = await traced(kind, () =>
+      timedChange(kind, async () => {
+        await page.mouse.down();
+        const released = Date.now();
+        await page.mouse.up();
+        return released;
+      })
+    );
+    await page.screenshot({ path: path.join(options.out, `${kind}.png`) });
+    result.undo = await traced(`undo-${kind}`, () => timedChange(`undo ${kind}`, undo));
+    await page.keyboard.press('Escape');
+    return result;
+  };
+  /** See `--paste` in the header. */
+  const pastePhase = async () => {
+    await ensureSelected();
+    await page.keyboard.press('ControlOrMeta+c');
+    const result = await traced('paste', () =>
+      timedChange('paste', () => page.keyboard.press('ControlOrMeta+v'))
+    );
+    await page.screenshot({ path: path.join(options.out, 'paste.png') });
+    result.undo = await traced('undo-paste', () => timedChange('undo paste', undo));
+    return result;
+  };
+
+  if (options.pointer.length > 0) {
+    results.pointer = {};
+    for (const name of options.pointer) results.pointer[name] = await pointerPhase(name);
+  }
+  if (options.transforms.length > 0) {
+    results.transforms = {};
+    for (const kind of options.transforms) results.transforms[kind] = await transformPhase(kind);
+  }
+  if (options.paste) results.paste = await pastePhase();
 
   /**
    * A workspace phase: act, wait for each of `marks` in turn and record when

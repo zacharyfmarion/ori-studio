@@ -34,6 +34,7 @@ vi.mock('./panels/SimulatorViewControlsPanel', () => ({
 
 import { DISCORD_URL } from '../constants/release';
 import { useLayoutStore } from '../store/layoutStore';
+import { queryByRole } from '../test/roleQueries';
 import { TooltipProvider } from './ui/Tooltip';
 import { WorkspaceShell } from './WorkspaceShell';
 
@@ -149,7 +150,7 @@ describe('the workspace dock under a coarse pointer', () => {
 
     const lane = container?.querySelector('.canvas-pill-lane');
     expect(lane?.parentElement?.classList.contains('workspace-shell__canvas')).toBe(true);
-    expect(lane?.querySelector('.view-drawer__trigger')?.textContent).toBe('View');
+    expect(queryByRole(lane!, 'button', 'View')).not.toBeNull();
   });
 
   it('puts undo and redo left of everything else in the lane', () => {

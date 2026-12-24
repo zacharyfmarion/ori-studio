@@ -178,7 +178,7 @@ written back as it came; a Fold step or Edit figure carries it.
   - Failed spreads: `captureSpreadFailed.test.ts`.
   - The linked Update end to end, with Undo: `useDiagramLinkedPose.test.tsx`.
   - The Fold step pane's Update from the shared solve, and the notice in Pose
-    only: `useDiagramFoldStepPose.test.tsx`, `useFoldSpreadView.test.tsx`.
+    only: `useDiagramFoldStepPose.equalOpening.test.tsx`, `useFoldSpreadView.test.tsx`.
   - Marks after an Update: `annotationCarry.test.ts` (each guard, the enlarged
     step, a picture drawn apart), and the drawing comparison:
     `scenesDrawAlike.test.ts`.

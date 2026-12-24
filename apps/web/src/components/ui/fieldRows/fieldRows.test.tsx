@@ -296,6 +296,32 @@ describe('NumberRow', () => {
     expect(onReset).toHaveBeenCalledTimes(1);
   });
 
+  it('says why it cannot be changed on the note’s line, read with the field after its unit', () => {
+    const view = render(
+      <NumberRow
+        label="Tilt"
+        value={0}
+        suffix="°"
+        disabled
+        note="Nothing to tilt"
+        onCommit={() => {}}
+      />
+    );
+    const row = view.querySelector('[data-field-row]')!;
+    expect([...row.children].map(part)).toEqual(['label', 'value:input', 'note']);
+    const read = () =>
+      (view.querySelector('input')!.getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .filter(Boolean)
+        .map((id) => document.getElementById(id)?.textContent);
+    expect(read()).toEqual(['°', 'Nothing to tilt']);
+    rerender(<NumberRow label="Tilt" value={0} suffix="°" onCommit={() => {}} />);
+    expect(view.querySelector('[data-field-note]')).toBeNull();
+    expect(read()).toEqual(['°']);
+    rerender(<NumberRow label="Tilt" value={0} onCommit={() => {}} />);
+    expect(view.querySelector('input')!.hasAttribute('aria-describedby')).toBe(false);
+  });
+
   it('explains itself behind a help mark, as the other rows do', () => {
     const view = render(
       <TooltipProvider>

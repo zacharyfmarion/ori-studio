@@ -554,7 +554,7 @@
     },
     "cp_action_circle_draw_concentric_two_circle_select": {
       "label": "从两个圆创建同心圆",
-      "tooltip": "从所选圆创建两个 Oriedita 同心偏移圆",
+      "tooltip": "从所选圆创建两个同心偏移圆",
       "disabledReason": "就绪"
     },
     "cp_action_parallel_draw_width": {

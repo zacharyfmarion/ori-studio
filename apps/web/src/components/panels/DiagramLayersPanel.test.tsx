@@ -24,7 +24,6 @@ import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramLayersPanel } from './DiagramLayersPanel';
 
 const tracked = vi.hoisted(() => ({
-  trackDiagramAnnotationBehind: vi.fn(),
   trackDiagramAnnotationRecolored: vi.fn(),
   trackDiagramTextStyled: vi.fn(),
   trackDiagramMarkStyled: vi.fn(),
@@ -32,7 +31,6 @@ const tracked = vi.hoisted(() => ({
 }));
 vi.mock('../../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../analytics')>()),
-  trackDiagramAnnotationBehind: tracked.trackDiagramAnnotationBehind,
   trackDiagramAnnotationRecolored: tracked.trackDiagramAnnotationRecolored,
   trackDiagramTextStyled: tracked.trackDiagramTextStyled,
   trackDiagramMarkStyled: tracked.trackDiagramMarkStyled,
@@ -796,6 +794,121 @@ describe('DiagramLayersPanel', () => {
     expect(shape('Fishtail')).toBeUndefined();
   });
 
+  it('hooks a valley, mountain or fold-and-unfold arrow with Shape, to the side it bulged, and makes it an arc again — each choice one undo step', () => {
+    const stepId = annotatedStep();
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Add annotation', (list) => [
+        ...list,
+        { id: 'm-1', kind: 'mountain-arrow', from: [0.2, 0.6], to: [0.6, 0.6], bend: -0.2 },
+        {
+          id: 'u-1',
+          kind: 'fold-unfold-arrow',
+          from: [0.1, 0.9],
+          to: [0.5, 0.9],
+          bend: -0.15,
+          fromTail: true,
+        },
+      ]);
+      state().openDiagramStep(stepId, 'annotate');
+    });
+    const shapes = () => host!.querySelector<HTMLElement>('[role="group"][aria-label="Shape"]');
+    const shape = (name: string) =>
+      [...(shapes()?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(
+        (option) => option.textContent?.trim() === name
+      );
+    const arrow = (id: string) =>
+      annotations().find((annotation) => annotation.id === id) as Record<string, unknown>;
+    // Saved before the choice, with none: an arc, drawn as it always was.
+    act(() => row('Valley Fold Arrow').click());
+    expect(shape('Arc')!.getAttribute('aria-pressed')).toBe('true');
+    expect(shape('Hook')!.getAttribute('aria-pressed')).toBe('false');
+    tracked.trackDiagramMarkStyled.mockClear();
+    const past = state().diagramHistory.past.length;
+    act(() => shape('Hook')!.click());
+    expect(arrow('a-1')).toMatchObject({ hook: true, bend: 0.1 });
+    expect(shape('Hook')!.getAttribute('aria-pressed')).toBe('true');
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change fold arrow');
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
+      'valley_arrow',
+      'shape',
+      'hook'
+    );
+    // Pressed to what it already is, it changes nothing and counts nothing.
+    act(() => shape('Hook')!.click());
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenCalledTimes(1);
+    // An arc again, bulging the side it did.
+    act(() => shape('Arc')!.click());
+    expect('hook' in arrow('a-1')).toBe(false);
+    expect(arrow('a-1').bend).toBe(0.1);
+    expect(state().diagramHistory.past).toHaveLength(past + 2);
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith('valley_arrow', 'shape', 'arc');
+    // A mountain arrow's, hooked to the right of its travel, where it bulged: its ends 20 mm apart, farther than a U
+    // is tall, a tip loop.
+    act(() => row('Mountain Fold Arrow').click());
+    act(() => shape('Hook')!.click());
+    expect(arrow('m-1')).toMatchObject({ hook: 'tip', bend: -0.2 });
+    expect(shape('Hook')!.getAttribute('aria-pressed')).toBe('true');
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
+      'mountain_arrow',
+      'shape',
+      'hook'
+    );
+    // Ends too close together have no hook between them: Hook says so, and does nothing.
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Move annotation', (list) =>
+        list.map((each) => (each.id === 'a-1' ? { ...each, to: [0.105, 0.2] } : each))
+      );
+    });
+    act(() => row('Valley Fold Arrow').click());
+    expect(shape('Hook')!.getAttribute('aria-disabled')).toBe('true');
+    const before = state().diagramHistory.past.length;
+    act(() => shape('Hook')!.click());
+    expect('hook' in arrow('a-1')).toBe(false);
+    expect(state().diagramHistory.past).toHaveLength(before);
+    // A fold-and-unfold arrow's, which the row's help names: hooked to the right of its travel, where it bulged, its
+    // stroke still starting at its tail.
+    act(() => row('Fold and Unfold Arrow').click());
+    expect(shape('Arc')!.getAttribute('aria-pressed')).toBe('true');
+    const help = shapes()!
+      .closest('[data-field-value]')!
+      .parentElement!.querySelector('[data-field-help]');
+    expect(help!.getAttribute('aria-label')).toContain('fold-and-unfold arrow');
+    tracked.trackDiagramMarkStyled.mockClear();
+    const unfoldPast = state().diagramHistory.past.length;
+    act(() => shape('Hook')!.click());
+    expect(arrow('u-1')).toMatchObject({ hook: true, bend: -0.15, fromTail: true });
+    expect(shape('Hook')!.getAttribute('aria-pressed')).toBe('true');
+    expect(state().diagramHistory.past).toHaveLength(unfoldPast + 1);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change fold arrow');
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
+      'fold_unfold_arrow',
+      'shape',
+      'hook'
+    );
+    // Pressed to what it already is, Hook changes nothing and counts nothing.
+    act(() => shape('Hook')!.click());
+    expect(state().diagramHistory.past).toHaveLength(unfoldPast + 1);
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenCalledTimes(1);
+    // An arc again, bulging the side it did.
+    act(() => shape('Arc')!.click());
+    expect('hook' in arrow('u-1')).toBe(false);
+    expect(arrow('u-1')).toMatchObject({ bend: -0.15, fromTail: true });
+    expect(shape('Arc')!.getAttribute('aria-pressed')).toBe('true');
+    expect(state().diagramHistory.past).toHaveLength(unfoldPast + 2);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change fold arrow');
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
+      'fold_unfold_arrow',
+      'shape',
+      'arc'
+    );
+    // Pressed to what it already is, Arc changes nothing and counts nothing.
+    act(() => shape('Arc')!.click());
+    expect(state().diagramHistory.past).toHaveLength(unfoldPast + 2);
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenCalledTimes(2);
+  });
+
   describe('equal divisions (Revision 2)', () => {
     function divided(more: Record<string, unknown> = {}) {
       const stepId = annotatedStep();
@@ -1103,22 +1216,17 @@ describe('DiagramLayersPanel', () => {
     expect(closeUp().scale).toBe(6);
     // Nothing to flip, shape or put behind: its own controls are its scale and Delete.
     expect(buttonNamed('Flip')).toBeUndefined();
-    expect(host!.querySelector('[role="group"][aria-label="Tail"]')).toBeNull();
+    expect(host!.querySelector('[role="group"][aria-label="In the folds"]')).toBeNull();
   });
 
-  it('puts an arrow’s tail and tip behind a flap and how deep, each one undo step, counted the first time (15e)', () => {
-    tracked.trackDiagramAnnotationBehind.mockClear();
-    const flat = {
-      mode: 'folded-flat' as const,
-      side: 'front' as const,
-      rotationDeg: 0,
-      foldCase: 1,
-    };
+  it('puts a selected arrow’s tip under a flap with its Tip Depth, as one undo step', () => {
     act(() => {
       useWorkspaceStore.setState({
         diagram: {
           ...createDiagram({ newId: () => 'diagram-1' }),
-          steps: [cpStep('step-f', flat)],
+          steps: [
+            cpStep('step-f', { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 }),
+          ],
         },
       });
       state().editDiagramAnnotations('step-f', 'Add annotation', () => [
@@ -1127,30 +1235,14 @@ describe('DiagramLayersPanel', () => {
       state().openDiagramStep('step-f', 'annotate');
     });
     act(() => row('Valley Fold Arrow').click());
-    const side = (end: string, name: string) =>
-      [
-        ...host!.querySelectorAll<HTMLButtonElement>(`[role="group"][aria-label="${end}"] button`),
-      ].find((option) => option.textContent?.trim() === name)!;
-    const arrow = () => stepsIn(state().diagram!)[0]!.annotations[0] as { behind?: unknown };
-    expect(side('Tail', 'In Front').getAttribute('aria-pressed')).toBe('true');
-    expect(host!.querySelector('input[aria-label="Under"]')).toBeNull();
+    expect(host!.querySelector<HTMLInputElement>('input[aria-label="Tail Depth"]')!.value).toBe(
+      '0'
+    );
     const past = state().diagramHistory.past.length;
-    act(() => side('Tail', 'Behind').click());
-    expect(arrow().behind).toEqual({ from: 1 });
+    act(() => button('Increase Tip Depth')!.click());
+    expect((annotations()[0] as unknown as KnownDiagramAnnotation).under).toEqual({ to: 1 });
     expect(state().diagramHistory.past).toHaveLength(past + 1);
-    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change behind');
-    expect(tracked.trackDiagramAnnotationBehind.mock.calls).toEqual([
-      ['valley_arrow', 'tail', '1'],
-    ]);
-    // How deep, for every end behind; the other end goes behind as deep.
-    act(() => button('Increase Under')!.click());
-    expect(arrow().behind).toEqual({ from: 2 });
-    act(() => side('Tip', 'Behind').click());
-    expect(arrow().behind).toEqual({ from: 2, to: 2 });
-    act(() => side('Tail', 'In Front').click());
-    expect(arrow().behind).toEqual({ to: 2 });
-    // Counted once: when it first went behind.
-    expect(tracked.trackDiagramAnnotationBehind).toHaveBeenCalledTimes(1);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change depth');
     expect(host!.textContent).not.toContain('Only a folded picture knows its flaps.');
   });
 
@@ -1159,7 +1251,7 @@ describe('DiagramLayersPanel', () => {
     act(() => state().openDiagramStep(stepId, 'annotate'));
     act(() => row('Valley Fold Arrow').click());
     // No rows that would refuse: the section is the one line that says why (redesign, 2026-10-18).
-    expect(host!.querySelector('[role="group"][aria-label="Tail"]')).toBeNull();
+    expect(host!.querySelector('input[aria-label="Tail Depth"]')).toBeNull();
     const section = host!.querySelector<HTMLElement>('[role="group"][aria-label="In the folds"]')!;
     expect(section.textContent).toBe('Only a folded picture knows its flaps.');
   });

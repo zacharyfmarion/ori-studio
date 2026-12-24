@@ -1,0 +1,156 @@
+/* Everything here hangs from the start screen, which is positioned and draws it over its
+   own background and under its content.
+
+   The box itself is in the page's flow, and only to make room: on a wide screen the
+   garland fits in the margin above the content, and on a narrow one it does not. */
+.trim {
+  flex: none;
+}
+
+.snow,
+.garland {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* The garland */
+
+.garland {
+  inset: 0 0 auto;
+  height: 52px;
+}
+
+.garland,
+.lights {
+  background: url('./festiveGarland.svg') center top / auto 100% repeat-x;
+}
+
+/* The light of two sets of bulbs, one brightening as the other dims. */
+.lights {
+  position: absolute;
+  inset: 0;
+  animation: glow 2.6s ease-in-out infinite alternate;
+}
+
+.lights[data-set='a'] {
+  background-image: url('./festiveLightsA.svg');
+}
+
+.lights[data-set='b'] {
+  background-image: url('./festiveLightsB.svg');
+  animation-direction: alternate-reverse;
+}
+
+@keyframes glow {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0.2;
+  }
+}
+
+/* The snow */
+
+.snow {
+  inset: 0;
+  overflow: hidden;
+}
+
+/* As tall as the snow, so that falling its own height takes it from top to bottom, and
+   only as wide as the paper at its top. */
+.flake {
+  --across: 0%;
+  --down: 0;
+  --size: 6px;
+  --seconds: 30s;
+  --drift: 0px;
+  --turn: 0deg;
+  --strength: 0.5;
+  position: absolute;
+  top: calc(var(--size) * -1);
+  left: var(--across);
+  width: var(--size);
+  height: 100%;
+  opacity: var(--strength);
+  /* Where it is `--down` of the way through its fall, which is where the animation
+     starts it too. */
+  transform: translate(calc(var(--drift) * var(--down)), calc(var(--down) * 100%));
+  animation: fall var(--seconds) linear calc(var(--seconds) * var(--down) * -1) infinite;
+}
+
+/* A six-pointed paper star, each point folded down its middle. The same two blues on
+   every theme: pale enough for snow on a dark page, dark enough to be seen on a light. */
+.flake::before {
+  content: '';
+  display: block;
+  height: var(--size);
+  background: repeating-conic-gradient(#dcebf6 0 30deg, #9cbfda 0 60deg);
+  clip-path: polygon(
+    50% 0%,
+    60.5% 31.8%,
+    93.3% 25%,
+    71% 50%,
+    93.3% 75%,
+    60.5% 68.2%,
+    50% 100%,
+    39.5% 68.2%,
+    6.7% 75%,
+    29% 50%,
+    6.7% 25%,
+    39.5% 31.8%
+  );
+  rotate: var(--turn);
+}
+
+/* It comes and goes softly, so none is cut off where the start screen ends. */
+@keyframes fall {
+  from {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+
+  6%,
+  88% {
+    opacity: var(--strength);
+  }
+
+  to {
+    opacity: 0;
+    transform: translate(var(--drift), 100%);
+  }
+}
+
+/* Where the margin above the content is too thin for the garland. */
+@media (max-width: 1040px) {
+  .trim {
+    height: 32px;
+  }
+
+  .garland {
+    height: 44px;
+  }
+}
+
+/* As much snow in half the width is twice as thick. */
+@media (max-width: 680px) {
+  .flake:nth-child(even) {
+    display: none;
+  }
+}
+
+/* The prerendered copy of the page stays as it was painted until the app replaces it.
+   Moving, it would jump back to the start as it did. */
+html[data-static-paint] .lights,
+html[data-static-paint] .flake {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lights,
+  .flake {
+    animation: none;
+  }
+}

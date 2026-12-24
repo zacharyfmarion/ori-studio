@@ -14,8 +14,8 @@
 //!     --out apps/web/src/paper3d/__fixtures__
 //! ```
 //!
-//! With `--source`, it folds one arbitrary `.fold` instead of the fixture set
-//! and writes that model to stdout. That is how `scripts/generate-start-figure.mjs`
+//! With `--source`, it folds one arbitrary `.fold` or `.cp` instead of the fixture
+//! set and writes that model to stdout. That is how `scripts/generate-start-figure.mjs`
 //! gets the start screen's figure: the same `Fold3dSession` the `G` key drives,
 //! so what ships is the kernel's exact folded state and not a relaxation of it.
 //!
@@ -45,6 +45,7 @@ use std::path::{Path, PathBuf};
 use oristudio_cp::folding::FoldedFigureModel;
 use oristudio_cp::folding3d::Fold3dSession;
 use oristudio_cp::geometry::{FoldMagnitude, LineColor, LineSegment, Point};
+use oristudio_cp::io::cp::import_cp_str;
 use oristudio_cp::io::fold::import_fold_document;
 use treemaker_fold::FoldDocument;
 
@@ -74,7 +75,7 @@ fn main() {
     }
 
     let work = match &source {
-        Some(path) => vec![(path.display().to_string(), read_fold(path), solution)],
+        Some(path) => vec![(path.display().to_string(), read_pattern(path), solution)],
         None => cases(),
     };
 
@@ -142,10 +143,9 @@ fn cases() -> Vec<(String, Vec<LineSegment>, usize)> {
     cases
 }
 
-/// The committed `.fold` fixtures, read through the same importer the editor
-/// uses, so the segments are the ones `G` would fold.
+/// The committed `.fold` fixtures.
 fn fixture(name: &str) -> Vec<LineSegment> {
-    read_fold(
+    read_pattern(
         &Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../..")
             .join("tests/fixtures/fold-angle-3d")
@@ -153,10 +153,19 @@ fn fixture(name: &str) -> Vec<LineSegment> {
     )
 }
 
-fn read_fold(path: &Path) -> Vec<LineSegment> {
+/// A pattern on disk, read through the same importers the editor uses, so the
+/// segments are the ones `G` would fold.
+fn read_pattern(path: &Path) -> Vec<LineSegment> {
     let name = path.display();
-    let raw = std::fs::read_to_string(path)
-        .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+    let raw = std::fs::read_to_string(path).unwrap_or_else(|error| panic!("read {name}: {error}"));
+    if path
+        .extension()
+        .is_some_and(|kind| kind.eq_ignore_ascii_case("cp"))
+    {
+        return import_cp_str(&raw)
+            .unwrap_or_else(|error| panic!("import {name}: {error}"))
+            .line_segments;
+    }
     let document: FoldDocument =
         serde_json::from_str(&raw).unwrap_or_else(|error| panic!("parse {name}: {error}"));
     import_fold_document(&document)

@@ -16,9 +16,19 @@ import type {
   DiagramSheet,
   HiddenStretches,
   PathArrowFold,
+  PathArrowHook,
   PushArrowLook,
+  SheetPoint,
   WhiteArrowTail,
 } from './stepDiagramGeometry';
+
+/**
+ * The faces a fold arrow's head goes under the edge of, as rings in the
+ * primitives' space, one for each face: what the head is clipped by, and what
+ * a fold-and-unfold arrow's return, which the compile never lays, is seen to
+ * go under beside its tail (`tuckedArrowGeometry`).
+ */
+export type DiagramHeadCover = readonly (readonly SheetPoint[])[];
 
 export type DiagramLineStyleName =
   /** A crease an earlier step made: the paper as it stands. */
@@ -110,6 +120,28 @@ export type StepDiagramPrimitive =
       out: DiagramArc;
       hidden?: HiddenStretches;
       /**
+       * Its head under the paper too, dotted as its `hidden` stretches are where
+       * it is drawn full size (`headReadsInDots`). Only with `hidden`. The same
+       * on every fold arrow and a pleat arrow.
+       */
+      headDotted?: true;
+      /**
+       * Its `hidden` stretches left out rather than dotted: the arrow stops
+       * where it goes under the paper, and a head whose own end is behind is
+       * laid there, its point tucked under the flap's edge
+       * (`tuckedArrowGeometry`). Only with `hidden`. The same on every fold
+       * arrow.
+       */
+      leftOut?: true;
+      /**
+       * The faces its head goes under the edge of: what the tucked head is
+       * clipped by, so the paper hides its point, and on a fold-and-unfold
+       * arrow where its return goes under there. Only with `leftOut`; unsaid
+       * where the head goes under at the fold line. The same on every fold
+       * arrow.
+       */
+      headCover?: DiagramHeadCover;
+      /**
        * A head the pen's full size however short the arrow is, and a return
        * that opens as wide as a long arrow's (`arrowheadSize`,
        * `foldReturnOffset`). Unsaid, both are capped at a share of the arrow's
@@ -118,6 +150,13 @@ export type StepDiagramPrimitive =
        * arrow that carries a filled or a mountain head.
        */
       constantHead?: true;
+      /**
+       * A return drawn beside the arrow, turning as `out` does rather than
+       * bowing wider (`returnStroke`): one that would run along an edge of
+       * the paper (the Fold import's rule 12). Unsaid, it bows wider, as every
+       * return did before.
+       */
+      tightReturn?: true;
       /**
        * A shaft that starts at the tail, or where it leaves the ring the tail
        * is in (`foldArrowStart`). Unsaid, it starts a ring's radius in, ring
@@ -137,6 +176,9 @@ export type StepDiagramPrimitive =
       out: DiagramArc;
       fold: 'valley' | 'mountain';
       hidden?: HiddenStretches;
+      headDotted?: true;
+      leftOut?: true;
+      headCover?: DiagramHeadCover;
       constantHead?: true;
     }
   /**
@@ -146,6 +188,11 @@ export type StepDiagramPrimitive =
    * derived from the path where it is drawn (`pathArrowGeometry`) unless it
    * was shaped by hand, when `back` is its own path, from the tip. Its head
    * and return are the drawing's size, as the arc arrows' are.
+   *
+   * A hooked fold arrow (`hook`) is drawn along its hook, worked out from its
+   * ends where the drawing's ink is known (`pathArrowPath`), so its loop is
+   * the drawing's size too; its `path` is that hook as the Annotate canvas
+   * draws it, for a reader that does not work it out again.
    */
   | {
       kind: 'path-arrow';
@@ -153,7 +200,16 @@ export type StepDiagramPrimitive =
       fold: PathArrowFold;
       back?: readonly DiagramCubic[];
       hidden?: HiddenStretches;
+      headDotted?: true;
+      leftOut?: true;
+      headCover?: DiagramHeadCover;
       constantHead?: true;
+      hook?: PathArrowHook;
+      /**
+       * A looped fold-and-unfold arrow's return drawn beside its loop, bowed
+       * less than the usual one (`unfoldReturnCubic`). Only ever true.
+       */
+      tightReturn?: true;
       /** A fold-and-unfold arrow's shaft started as a fold arrow's is (`fromTail`). */
       fromTail?: true;
     }
@@ -185,6 +241,7 @@ export type StepDiagramPrimitive =
       kinks: number;
       mirrored: boolean;
       hidden?: HiddenStretches;
+      headDotted?: true;
       constantHead?: true;
     }
   /**

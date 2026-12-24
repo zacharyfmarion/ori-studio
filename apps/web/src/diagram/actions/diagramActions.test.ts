@@ -24,6 +24,8 @@ function deps(): DiagramStepActionDeps {
     move: vi.fn(),
     toggleBreak: vi.fn(),
     uploadPicture: vi.fn(),
+    drawPattern: vi.fn(),
+    editPattern: vi.fn(),
     linkPattern: vi.fn(),
     refreshPicture: vi.fn(),
     updateEnlarged: vi.fn(),
@@ -153,9 +155,69 @@ describe('the diagram step verbs', () => {
     ]);
   });
 
+  it('shows and refreshes a step’s own pattern with nothing open in Edit, and links it anew', () => {
+    const own = (state: Partial<DiagramStepActionState>) =>
+      build({
+        hasSource: true,
+        hasPicture: true,
+        linkKind: 'own',
+        showAs: 'crease-pattern',
+        patternOpen: false,
+        ...state,
+      });
+    // As a linked step's, but edited in a window of its own rather than in Edit.
+    expect(outline(own({ link: 'current' }))).toEqual([
+      'edit-pattern',
+      'adjust-pose',
+      'annotate',
+      'duplicate',
+      'show-as',
+      'after-first',
+      INSERT,
+      'duplicate-as',
+      MOVE,
+      [
+        'picture',
+        [
+          'upload-picture',
+          'link-pattern',
+          'refresh-picture',
+          'picture-file',
+          'export-picture',
+          'remove-picture',
+        ],
+      ],
+      'after-groups',
+      'delete',
+    ]);
+    const held = (state: Partial<DiagramStepActionState>) => {
+      const actions = own(state);
+      return [
+        diagramStepChoice(actions, 'show-as'),
+        diagramStepChoice(actions, 'duplicate-as'),
+        diagramStepCommand(actions, 'refresh-picture'),
+      ].map((action) => (action?.disabled ? action.hint : 'offered'));
+    };
+    const current = 'Already shows its pattern as it is';
+    expect(held({ link: 'current' })).toEqual(['offered', 'offered', current]);
+    expect(held({ link: 'stale' })).toEqual(['offered', 'offered', 'offered']);
+    expect(held({ link: 'current', lightingChanged: true })[2]).toBe('offered');
+    const gone = 'Its pattern is gone: relink it to another';
+    expect(held({ link: 'missing' })).toEqual([gone, gone, gone]);
+
+    expect(diagramStepCommand(own({ link: 'current', patternOpen: true }), 'link-pattern')).toEqual(
+      expect.objectContaining({ label: 'Link Pattern…', disabled: false })
+    );
+    expect(diagramStepCommand(own({ link: 'current' }), 'link-pattern')).toMatchObject({
+      disabled: true,
+      hint: 'Open a crease pattern in Edit to link it',
+    });
+  });
+
   it('leads an empty step with the ways to give it a picture, or make it a turn, as its Step pane does', () => {
     expect(outline(build({}))).toEqual([
       'upload-picture',
+      'draw-pattern',
       'link-pattern',
       'from-references',
       'import-steps',
@@ -174,6 +236,50 @@ describe('the diagram step verbs', () => {
       disabled: true,
       hint: 'This step has no picture yet',
     });
+  });
+
+  it('offers to draw the pattern of an empty step alone, with none open in Edit too', () => {
+    const drawn = (state: Partial<DiagramStepActionState>) =>
+      diagramStepCommand(build(state), 'draw-pattern');
+    expect(drawn({ patternOpen: false })).toMatchObject({
+      label: 'Draw Pattern…',
+      disabled: false,
+    });
+    expect(drawn({ capturing: true })).toMatchObject({
+      disabled: true,
+      hint: diagramStepCommand(build({ capturing: true }), 'upload-picture')!.hint,
+    });
+    expect(drawn({ locked: true })?.disabled).toBe(true);
+    expect(drawn({ readOnly: true })?.disabled).toBe(true);
+    expect(drawn({ hasSource: true, hasPicture: true })).toBeNull();
+    expect(drawn({ hasSource: true, linkKind: 'own', link: 'current' })).toBeNull();
+  });
+
+  it('edits the pattern a step owns, whatever is open in Edit or being captured, and a linked step’s never', () => {
+    const edited = (state: Partial<DiagramStepActionState>, bound = deps()) =>
+      diagramStepCommand(
+        build(
+          { hasSource: true, hasPicture: true, linkKind: 'own', link: 'current', ...state },
+          bound
+        ),
+        'edit-pattern'
+      );
+    const bound = deps();
+    const offered = edited({ patternOpen: false, capturing: true }, bound);
+    expect(offered).toMatchObject({ label: 'Edit Pattern…', disabled: false });
+    offered!.run();
+    expect(bound.editPattern).toHaveBeenCalledOnce();
+    expect(edited({ link: 'stale', poseAgain: true })?.disabled).toBe(false);
+    // Nothing is opened over the only copy of a pattern that does not read.
+    expect(edited({ link: 'missing' })).toMatchObject({
+      disabled: true,
+      hint: 'Its pattern is gone: relink it to another',
+    });
+    for (const held of [{ locked: true }, { readOnly: true }])
+      expect(edited(held)?.disabled, JSON.stringify(held)).toBe(true);
+    for (const linkKind of ['cp', 'references', 'fold'] as const)
+      expect(edited({ linkKind }), linkKind).toBeNull();
+    expect(diagramStepCommand(build({}), 'edit-pattern')).toBeNull();
   });
 
   it('leads with Refresh while the card says the picture is out of date, and keeps it in Picture otherwise', () => {
@@ -309,6 +415,7 @@ describe('the diagram step verbs', () => {
       'remove-picture'
     )?.run();
     diagramStepCommand(build({}, bound), 'link-pattern')?.run();
+    diagramStepCommand(build({}, bound), 'draw-pattern')?.run();
     diagramStepCommand(build({ link: 'stale' }, bound), 'refresh-picture')?.run();
     diagramStepCommand(build({}, bound), 'from-references')?.run();
     diagramStepCommand(
@@ -318,6 +425,7 @@ describe('the diagram step verbs', () => {
     expect(bound.fromReferences).toHaveBeenCalledOnce();
     expect(bound.openInReferences).toHaveBeenCalledOnce();
     expect(bound.linkPattern).toHaveBeenCalledOnce();
+    expect(bound.drawPattern).toHaveBeenCalledOnce();
     expect(bound.refreshPicture).toHaveBeenCalledOnce();
     expect(bound.uploadPicture).toHaveBeenCalledOnce();
     expect(bound.exportPicture).toHaveBeenCalledOnce();

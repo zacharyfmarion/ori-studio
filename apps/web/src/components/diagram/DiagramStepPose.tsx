@@ -16,6 +16,7 @@ import { useDiagramFoldStepPose } from '../../diagram/fold/useDiagramFoldStepPos
 import {
   drawnInPerspective,
   isLockedStep,
+  ownsPattern,
   spreadFailedOf,
   type DiagramCpRender,
   type DiagramStep,
@@ -290,7 +291,14 @@ export function DiagramStepPose({
           picked={heldFace.picked}
           actions={heldFace.actions}
           editable={heldFace.editable}
-          autoHint={t('panels:diagram.pose.heldFaceAutoHint', 'Holds the same face as Edit')}
+          autoHint={
+            ownsPattern(source)
+              ? t(
+                  'panels:diagram.pose.heldFaceAutoOwnHint',
+                  'Holds the face at the middle of the paper'
+                )
+              : t('panels:diagram.pose.heldFaceAutoHint', 'Holds the same face as Edit')
+          }
           pickedHint={t(
             'panels:diagram.pose.heldFacePickedHint',
             'Holds a face picked for this step'

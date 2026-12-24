@@ -78,11 +78,23 @@ describe('landing prerender', () => {
       'loading="lazy"',
       'class="welcome-page"',
       'welcome-scroll-cue',
+      'data-festive-trim=""',
     ]) {
       expect(markup).toContain(needle);
     }
     expect(markup).not.toContain('data-surface="phone"');
     expect(renderPageMarkup(LANDING_PAGE, 'en', { phone: true })).toContain('data-surface="phone"');
+  });
+
+  it('is built with the holiday decorations out of sight, whatever day it is built on', () => {
+    expect(markup).toMatch(/<div[^>]*data-festive-trim=""[^>]*hidden=""/);
+  });
+
+  it('leaves the start figure’s frame empty, and credits nobody for it', () => {
+    // Which model a visit gets is settled by the visit. The copy named the first of them
+    // once, so most visits would have opened on one designer and then changed to another.
+    expect(markup).toContain('<div class="start-screen__preview-frame"></div>');
+    expect(markup).not.toContain('Designed by');
   });
 
   it('hides that h1 by clipping, never by display:none', () => {

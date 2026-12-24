@@ -11,6 +11,7 @@ import type { DiagramStepLayerOrderFlag } from '../../diagram/actions/diagramSte
 import type { DiagramLinkStatus } from '../../diagram/capture/linkStatus';
 import {
   creasesFlipped,
+  ownsPattern,
   type DiagramCpSource,
   type DiagramFoldStepSource,
   type DiagramReferencesSource,
@@ -29,6 +30,7 @@ import styles from './DiagramStepPicture.module.css';
 
 /** The picture's verbs, by what they are about: its pattern, then the picture itself. */
 const PATTERN_VERBS: readonly DiagramStepActionId[] = [
+  'edit-pattern',
   'adjust-pose',
   'refresh-picture',
   'link-pattern',
@@ -51,6 +53,7 @@ const FILE_VERBS: readonly DiagramStepActionId[] = [
  */
 const WAYS_IN: readonly DiagramStepActionId[] = [
   'upload-picture',
+  'draw-pattern',
   'from-references',
   'from-fold',
   'import-steps',
@@ -162,7 +165,11 @@ export function DiagramStepPicture({
           : source?.kind === 'fold-step'
             ? describeFoldStep(source, t)
             : source
-              ? describeLinked(source, step.picture !== null, t)
+              ? ownsPattern(source)
+                ? t('panels:diagram.picture.ownPattern', 'Its own pattern · {{shown}}', {
+                    shown: describeLinked(source, step.picture !== null, t),
+                  })
+                : describeLinked(source, step.picture !== null, t)
               : asset
                 ? describeAsset(asset, t)
                 : t('panels:diagram.picture.none', 'No picture yet')}
@@ -189,7 +196,9 @@ export function DiagramStepPicture({
                   ? sentSentence(link ?? 'unknown', patternOpen, t)
                   : source.kind === 'fold-step'
                     ? foldLinkSentence(link ?? 'unknown', t)
-                    : linkSentence(link ?? 'unknown', patternOpen, t)}
+                    : ownsPattern(source)
+                      ? ownSentence(link ?? 'unknown', t)
+                      : linkSentence(link ?? 'unknown', patternOpen, t)}
             </span>
           </span>
         </FieldRow>
@@ -376,6 +385,20 @@ function linkSentence(link: DiagramLinkStatus, patternOpen: boolean, t: TFunctio
       return patternOpen
         ? t('panels:diagram.picture.checking', 'Checking…')
         : t('panels:diagram.picture.unknown', 'Not checked: the crease pattern isn’t open');
+  }
+}
+
+/** How a pattern of the step's own stands: nothing to say while its picture shows it, as nothing else changes it. */
+function ownSentence(link: DiagramLinkStatus, t: TFunction): string | null {
+  switch (link) {
+    case 'current':
+      return null;
+    case 'stale':
+      return t('panels:diagram.card.stale', 'Out of date');
+    case 'missing':
+      return t('panels:diagram.picture.missing', 'Pattern missing');
+    case 'unknown':
+      return t('panels:diagram.picture.checking', 'Checking…');
   }
 }
 

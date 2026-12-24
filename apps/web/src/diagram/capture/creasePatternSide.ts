@@ -44,7 +44,7 @@ const UNWATCHED: PoseControllerListener = {
   preview: () => {},
 };
 
-/** The render of a step shown as its crease pattern; null for any other step. */
+/** The render of a step shown as its crease pattern, Edit's or its own; null for any other step. */
 function shownRender(stepId: string): DiagramCreasePatternRender | null {
   const { diagram } = useWorkspaceStore.getState();
   const step = diagram ? stepById(diagram, stepId) : null;

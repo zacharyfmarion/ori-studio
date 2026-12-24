@@ -40,7 +40,7 @@ const HAIR = 4 * PICTURE_POINT_EPSILON;
  * tolerance from its rim — on a rim it is under neither face that meets
  * there — unless `rims` counts a point on its rim as on it too.
  */
-function under(
+export function under(
   { ring, box: [minX, minY, maxX, maxY] }: PictureCover,
   [x, y]: PicturePoint,
   rims = false
@@ -58,7 +58,7 @@ function under(
   return inside;
 }
 
-function distanceToSegment(
+export function distanceToSegment(
   [px, py]: PicturePoint,
   [ax, ay]: PicturePoint,
   [bx, by]: PicturePoint
@@ -89,7 +89,7 @@ export function coveredAt(layers: PictureLayers, at: PicturePoint, order: number
  * null for segments that miss or run along one another, whose overlap a
  * point between the crossings either side of it tells.
  */
-function crossing(
+export function crossing(
   a: PicturePoint,
   b: PicturePoint,
   c: PicturePoint,
@@ -308,6 +308,14 @@ export function hiddenStretches(
 /** The sides a circle's ring is drawn with when it is worked out where it lies under a flap. */
 const RING_SIDES = 96;
 
+/** A circle's ring as a run of lines from its rightmost point, the way the page's y-down picture turns clockwise. */
+export function ringLine(centre: PicturePoint, radius: number): PicturePoint[] {
+  return Array.from({ length: RING_SIDES }, (_, i): PicturePoint => {
+    const angle = (2 * Math.PI * i) / RING_SIDES;
+    return [centre[0] + radius * Math.cos(angle), centre[1] + radius * Math.sin(angle)];
+  });
+}
+
 /**
  * A circle's arcs behind flaps (decision 1): where its ring, `radius` round
  * its centre, lies under the layers over its centre `deep` down — as shares
@@ -323,11 +331,7 @@ export function hiddenArcs(
   // A circle is put on a point: its centre on the rims of the faces that meet there, it is on each of them.
   const faces = over(layers, facesAt(layers, centre, true), deep);
   if (faces.length === 0 || !(radius > 0)) return [];
-  const ring = Array.from({ length: RING_SIDES }, (_, i): PicturePoint => {
-    const angle = (2 * Math.PI * i) / RING_SIDES;
-    return [centre[0] + radius * Math.cos(angle), centre[1] + radius * Math.sin(angle)];
-  });
-  const { pieces, length } = piecesUnder(ring, faces, { closed: true });
+  const { pieces, length } = piecesUnder(ringLine(centre, radius), faces, { closed: true });
   if (!(length > 0)) return [];
   return merged(
     pieces.filter((piece) => piece.under).map((piece) => [piece.start / length, piece.end / length])

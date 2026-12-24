@@ -554,7 +554,7 @@
     },
     "cp_action_circle_draw_concentric_two_circle_select": {
       "label": "Concentrique depuis deux cercles",
-      "tooltip": "Créer les deux cercles concentriques décalés d'Oriedita à partir des cercles sélectionnés",
+      "tooltip": "Créer les deux cercles concentriques décalés à partir des cercles sélectionnés",
       "disabledReason": "Prêt"
     },
     "cp_action_parallel_draw_width": {

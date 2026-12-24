@@ -49,6 +49,7 @@ import {
   MAX_STEP_ANNOTATIONS,
   sameAnnotation,
   withAnnotationReach,
+  withUnder,
 } from '../annotate/annotationModel';
 import { followAreaRecords, recordAreaBeforeEdit } from '../zoom/areaRecord';
 import { marksIntoUnits, startsWhole } from '../zoom/zoomFrames';
@@ -634,9 +635,17 @@ export function showAsOf(render: DiagramCpRender): DiagramShowAs {
 export type DiagramHeldFace =
   'middle' | { readonly at: readonly [number, number]; readonly own?: true };
 
-/** A step drawn from the open crease pattern, and linked to it (D3). */
+/** A step drawn from a crease pattern: the open one, which it is linked to (D3), or its own. */
 export interface DiagramCpSource {
   kind: 'cp';
+  /**
+   * The step's own pattern, as the {@link DiagramCpDocumentAsset} that holds
+   * it: the step has nothing to do with Edit's. Absent, never null, on a step
+   * linked to Edit's pattern. Kept when that asset is gone, since a step
+   * without it would read as linked to Edit's. A build without the field
+   * carries the step locked, as any source field it has no name for.
+   */
+  pattern?: string;
   scope: DiagramCpScope;
   /**
    * `foldedSourceFingerprint` over the creases the scope chose, from the same
@@ -783,6 +792,29 @@ export function isPosedSource(
   return source?.kind === 'cp' || source?.kind === 'fold-step';
 }
 
+/** A crease pattern the step owns: nothing about it is asked of Edit. */
+export type DiagramOwnedCpSource = DiagramCpSource & { readonly pattern: string };
+
+/** A crease pattern linked to the one open in Edit. */
+export type DiagramEditCpSource = DiagramCpSource & { readonly pattern?: undefined };
+
+/** Whether a step's pattern is its own, kept in the file ({@link DiagramCpSource.pattern}). */
+export function ownsPattern(
+  source: DiagramStepSource | null | undefined
+): source is DiagramOwnedCpSource {
+  return source?.kind === 'cp' && source.pattern !== undefined;
+}
+
+/**
+ * Whether a step is linked to a region of Edit's pattern: the only steps whose
+ * status, verbs and captures may read what is open there.
+ */
+export function isEditLink(
+  source: DiagramStepSource | null | undefined
+): source is DiagramEditCpSource {
+  return source?.kind === 'cp' && source.pattern === undefined;
+}
+
 /**
  * The pose a step's source is captured in: the one seam every pose reader
  * goes through, so a source that is not a region of Edit's pattern shares
@@ -855,8 +887,13 @@ export function withRememberedPoses<S extends DiagramPosedSource>(
   after: S
 ): S {
   const { remembered: _ignored, ...rest } = after;
-  // Only a pose of the same kind of source is the same picture's other way.
-  const same = isPosedSource(before) && before.kind === after.kind ? before : null;
+  // Only a pose of the same kind of source is the same picture's other way, and Edit's pattern is not the step's own.
+  const same =
+    isPosedSource(before) &&
+    before.kind === after.kind &&
+    ownsPattern(before) === ownsPattern(after)
+      ? before
+      : null;
   const kept: Partial<Record<DiagramShowAs, DiagramCpRender>> = same ? { ...same.remembered } : {};
   if (same && showAsOf(same.render) !== showAsOf(after.render)) {
     kept[showAsOf(same.render)] = rememberedRender(same.render);
@@ -1298,6 +1335,52 @@ export interface DiagramBehind {
 }
 
 /**
+ * How deep in the folds a mark goes at each end, from one (`markDepth.ts`); an
+ * end not named is in front. A line and a circle have one Depth, `from`.
+ */
+export interface DiagramUnder {
+  from?: number;
+  to?: number;
+  /** A fold arrow left out where it is under the paper, rather than dotted. */
+  hidden?: true;
+}
+
+/**
+ * How a valley, mountain or fold-and-unfold arrow is hooked: `true`, its
+ * kind's own hook; `tip`, a loop over the tip of the paper it starts on.
+ */
+export type DiagramFoldArrowHook = true | 'tip';
+
+/** An end of a line: `from` or `to`. */
+export type DiagramLineEnd = 'from' | 'to';
+
+/**
+ * How a valley or mountain line too short to show its pattern runs on
+ * (`foldLineRunOn.ts`): how far past each end it may, in lengths of the line
+ * itself — which a move that turns or scales the picture leaves true — and
+ * the end it runs on past alone, where there is one. What it lacks goes half
+ * past each end, or with `first` all past that end — unless the other end
+ * has room for its half where it is drawn, and then half past each after all.
+ * No end takes what another has no room for: an end whose room runs out runs
+ * on as far as it goes, and the line is that much shorter. Every drawing also
+ * passes each arrowhead beside it no nearer than 0.4 mm as it draws it, and
+ * stops 1.5 mm short of one in its way (`runOnHeads.ts`).
+ */
+export interface DiagramLineRunOn {
+  /** How far past `from` it may run on, in lengths of the line. */
+  from: number;
+  /** How far past `to` it may run on, in lengths of the line. */
+  to: number;
+  /**
+   * The end on blank page, where the other end opens onto the model: all the
+   * line lacks goes past it, as far as its room goes, and none past the other
+   * end, whose room is then how far its page stays blank. Unsaid: half past
+   * each end.
+   */
+  first?: DiagramLineEnd;
+}
+
+/**
  * How far, and which way, a rotate glyph turns the model: a turn's rotation
  * (`lib/steps/turn.ts`) — one of the presets, or an angle of the author's own
  * (`diagramRotation.ts`), written `{ degrees, direction }` (`diagramFile.ts`).
@@ -1393,18 +1476,62 @@ export interface KnownDiagramAnnotation {
    */
   shortDividers?: true;
   /**
-   * The ends of a fold or pleat arrow, a valley, mountain or solid line, or a
-   * circle that lie behind a flap (15e): drawn dotted from each until they
-   * come out from under it, on a flat fold, the one picture that knows its
-   * layers. Unsaid, in front, as every mark was before.
+   * How deep a fold or pleat arrow, a valley, mountain or solid line, or a
+   * circle goes in the folds: dotted where it is under the paper, on a flat
+   * fold, the one picture that knows its layers. Unsaid, in front.
+   */
+  under?: DiagramUnder;
+  /**
+   * What `under` was before it: the ends that lie behind a flap (15e), dotted
+   * from each until they come out from under it. Read, and drawn as it was;
+   * a mark whose Depth is set has `under` instead.
    */
   behind?: DiagramBehind;
   /**
    * A fold arrow's arc: its sagitta as a share of its chord, positive bulging
    * to the left of its travel as the page shows it. Flip arc negates it.
-   * Absent on an arrow shaped by hand, which has a `path` instead.
+   * Absent on an arrow shaped by hand, which has a `path` instead — unless it
+   * is hooked, whose side it keeps for Reset Shape.
    */
   bend?: number;
+  /**
+   * A valley, mountain or fold-and-unfold arrow drawn hooked
+   * (`hookedArrowGeometry.ts`): a valley fold's with a loop at its tail, out
+   * past the tail and back beside it, then on to its tip; a fold-and-unfold
+   * arrow's with a smaller loop of its own, over the tip it starts on, its
+   * return coming back up beside it; a mountain fold's as a U round the edge
+   * of the paper that goes behind, its tip tucked under that edge. Worked out
+   * from its two ends and its side — the sign of `bend` — every time it is
+   * drawn, so nothing else is stored. Shaped by hand it has a `path` too, and
+   * keeps its `bend`, so Reset Shape brings the hook back. Unsaid, an arc, as
+   * every fold arrow was before the choice. `tip`: a loop over the tip of the
+   * paper it starts on instead of its kind's own hook, as a mountain fold of a
+   * tip is drawn — out past the tip, round over it, and back across the paper
+   * to where the tip lands.
+   */
+  hook?: DiagramFoldArrowHook;
+  /**
+   * The tip of the paper a mountain fold's U stands on (`hook: true`), in
+   * picture units: a tip the fold takes across the model, its tail on one
+   * edge beside it and its tip just under the other. With it, the U is drawn
+   * at its print size wherever it is drawn: its ends slide along the lines
+   * from this tip through `from` and `to`, which are its ends as the canvas
+   * draws them, to where its arch rises above the tip as far as they lie
+   * apart (`standingHookEnds`). Laid by the Fold import only where the tip's
+   * edges run straight as deep as the smallest print needs. Moving either end
+   * drops it, the arrow a plain U between the ends the canvas showed; moving,
+   * turning or mirroring the whole arrow takes it along; Arc drops it with the
+   * hook. Unsaid, a U is drawn between its ends as they are, as every U was
+   * before it.
+   */
+  standsOn?: [number, number];
+  /**
+   * A valley or mountain line too short to show its pattern at the smallest
+   * print (`foldLineRunOn.ts`): how it runs on past its ends. Every drawing
+   * lengthens it, at the size it prints, toward two whole cycles of its pen's
+   * dash, as far as its ends have the room. Unsaid, drawn between its ends.
+   */
+  runsOn?: DiagramLineRunOn;
   /**
    * A fold arrow shaped by hand (Edit Path): its nodes, tail first, at least
    * two, the first at `from` and the last at `to`. Written only once an arrow
@@ -1432,6 +1559,16 @@ export interface KnownDiagramAnnotation {
    * not, so it still draws as the card does. Only ever written true.
    */
   constantHead?: true;
+  /**
+   * A fold-and-unfold arrow's return drawn beside the arrow, from the same
+   * turn to the same place beside the tail: an arc's turning as the arc does,
+   * rather than bowing wider; a looped arrow's bowed less than the usual
+   * one. Laid by the Fold import on a return that would otherwise run along
+   * an edge of the paper (`foldArrowLooks.ts`, rule 12, round 7). Unsaid, the
+   * return is drawn as every return was before. Only ever written true; a
+   * path shaped by hand draws its own return.
+   */
+  tightReturn?: true;
   /**
    * A fold-and-unfold arrow whose stroke starts at its tail, or where it
    * leaves the ring its tail is in. Unsaid, it starts a ring's radius in,
@@ -1630,8 +1767,31 @@ export interface DiagramCreasePatternAsset {
  */
 export const CREASE_PATTERN_ASSET_BOX = 1000;
 
-/** An asset this build reads: a picture, or an uploaded crease pattern. */
-export type KnownDiagramAsset = DiagramPictureAsset | DiagramCreasePatternAsset;
+/**
+ * A crease pattern a step owns ({@link DiagramCpSource.pattern}), whole and
+ * editable, where {@link DiagramCreasePatternAsset} is only a drawing of one.
+ * Never changed in place: an edited pattern is a new asset, so steps that
+ * share one part when either is edited.
+ */
+export interface DiagramCpDocumentAsset {
+  id: string;
+  kind: 'cp-document';
+  /** The pattern as text (`lib/cpPatternText.ts`), read on first use (`cpDocumentOf`). */
+  document: string;
+  /**
+   * The fingerprints of its one sheet, as a capture of it keeps them: over the
+   * lines it folds, and over every line it draws. Aux lines make them differ,
+   * and one pattern can serve steps shown both ways.
+   */
+  fingerprint: string;
+  drawnFingerprint: string;
+  /** What it costs in the file: its text's length. */
+  bytes: number;
+}
+
+/** An asset this build reads: a picture, an uploaded crease pattern, or a step's own. */
+export type KnownDiagramAsset =
+  DiagramPictureAsset | DiagramCreasePatternAsset | DiagramCpDocumentAsset;
 
 /** An asset this build cannot read, kept verbatim like an unknown annotation. */
 export interface UnknownDiagramAsset {
@@ -1647,7 +1807,9 @@ export function isKnownAsset(asset: DiagramAsset): asset is KnownDiagramAsset {
 
 /** Whether an asset is a picture a step can show: this build's SVG or bitmap. */
 export function isPictureAsset(asset: DiagramAsset | undefined): asset is DiagramPictureAsset {
-  return asset !== undefined && isKnownAsset(asset) && asset.kind !== 'crease-pattern';
+  return (
+    asset !== undefined && isKnownAsset(asset) && (asset.kind === 'svg' || asset.kind === 'raster')
+  );
 }
 
 /** Whether an asset is an uploaded crease pattern this build reads. */
@@ -1655,6 +1817,13 @@ export function isCreasePatternAsset(
   asset: DiagramAsset | undefined
 ): asset is DiagramCreasePatternAsset {
   return asset !== undefined && isKnownAsset(asset) && asset.kind === 'crease-pattern';
+}
+
+/** Whether an asset is a step's own crease pattern this build reads. */
+export function isCpDocumentAsset(
+  asset: DiagramAsset | undefined
+): asset is DiagramCpDocumentAsset {
+  return asset !== undefined && isKnownAsset(asset) && asset.kind === 'cp-document';
 }
 
 export interface DiagramStep {
@@ -2522,6 +2691,8 @@ export interface CapturedLink {
   picture: DiagramPicture | null;
   /** The bitmap a picture too detailed to keep as vector is kept as; `picture` names it. */
   asset?: KnownDiagramAsset;
+  /** The pattern a step comes to own with this capture; `source` names it. */
+  pattern?: DiagramCpDocumentAsset;
 }
 
 /**
@@ -2546,7 +2717,10 @@ export function setLinkedPicture(
   ) {
     return document;
   }
-  const withAsset = withAssets(document, link.asset ? [link.asset] : []);
+  const withAsset = withAssets(
+    document,
+    [link.asset, link.pattern].filter((asset) => asset !== undefined)
+  );
   return updatePicture(withAsset, stepId, (current) =>
     // A card's marks are the author's once its picture is a capture (17d).
     releaseCardMarks(
@@ -2596,7 +2770,9 @@ export interface CapturedFoldStep extends CapturedLink {
  * the author's marks — carried with a turn, as a linked pattern's are.
  *
  * The marks the fold brought are the source's (`isCardMark`): they follow the
- * picture through a turn of the same state, and otherwise — another state
+ * picture through a turn or a spread of the same state — one still as the
+ * capture lays it as deep in the folds as it says, since a spread shows more
+ * flaps or fewer — and otherwise — another state
  * after a change upstream, the other side, the other way of showing it — are
  * swapped for the capture's own, edited ones too, as a References card's are
  * on Replace (RM6); how many edited ones went is `replaced`. A capture that
@@ -2652,10 +2828,13 @@ export function setFoldStepPicture(
       // normally. Other imported marks retain their shaped geometry as before.
       const callouts = link.marks.filter((mark) => mark.kind === 'callout');
       let calloutIndex = 0;
+      const laid = marksIntoUnits(carried, link.marks, withAsset.assets);
       return {
         ...carried,
         annotations: carried.annotations.map((mark) => {
-          if (!isKnownAnnotation(mark) || mark.kind !== 'callout' || !mark.imported) return mark;
+          if (!isKnownAnnotation(mark) || !mark.imported) return mark;
+          if (mark.kind !== 'callout')
+            return mark.imported === 'untouched' ? asDeepAs(laid, mark) : mark;
           const fresh = callouts[calloutIndex++];
           return mark.imported === 'untouched' && fresh ? { ...fresh, id: mark.id } : mark;
         }),
@@ -2666,6 +2845,26 @@ export function setFoldStepPicture(
     return swapped;
   });
   return { document: next, replaced };
+}
+
+/** Two marks whose ends are this near, in picture units, are one: half a millimetre on the Annotate canvas. */
+const SAME_PLACE = 0.01;
+
+/**
+ * A mark a capture brought, with the Depths a new one gives it: those of the
+ * one of `laid` that runs from the same place to the same place. As it is with
+ * no such mark, and for one from before marks had Depths (`behind`).
+ */
+function asDeepAs(
+  laid: readonly KnownDiagramAnnotation[],
+  mark: KnownDiagramAnnotation
+): KnownDiagramAnnotation {
+  const near = ([ax, ay]: readonly [number, number], [bx, by]: readonly [number, number]) =>
+    Math.hypot(ax - bx, ay - by) <= SAME_PLACE;
+  const same = laid.find(
+    (each) => each.kind === mark.kind && near(each.from, mark.from) && near(each.to, mark.to)
+  );
+  return same && !mark.behind ? withUnder(mark, same.under ?? {}) : mark;
 }
 
 /** The side of the paper a render shows: a flat fold's, or a crease pattern's paper colour; the front for a view that says none. */
@@ -3348,10 +3547,11 @@ export function carriedJson(
  * The store prunes as every edit lands, since each undo snapshot keeps its own
  * table, and the writer prunes again for a document from anywhere else (one
  * read from a hand-edited file). Four things keep an asset: a step's source
- * or picture naming it; the title block's crease pattern naming it (a file
- * uploaded for it); its id anywhere a newer build wrote ({@link carriedJson}),
- * which this build cannot read but must not break; and being of a kind this
- * build does not know, since only that newer build knows what refers to it.
+ * (the art it shows, or its own pattern) or picture naming it; the title
+ * block's crease pattern naming it (a file uploaded for it); its id anywhere a
+ * newer build wrote ({@link carriedJson}), which this build cannot read but
+ * must not break; and being of a kind this build does not know, since only
+ * that newer build knows what refers to it.
  * The same document comes back when nothing is dropped.
  */
 export function withReferencedAssets(document: DiagramDocument): DiagramDocument {
@@ -3359,6 +3559,7 @@ export function withReferencedAssets(document: DiagramDocument): DiagramDocument
   for (const step of stepsOf(document)) {
     if (step.unknown) continue;
     if (step.source?.kind === 'upload') kept.add(step.source.assetId);
+    if (step.source?.kind === 'cp' && step.source.pattern) kept.add(step.source.pattern);
     if (step.picture?.kind === 'asset') kept.add(step.picture.assetId);
   }
   const pattern = document.titleBlockContent?.pattern;

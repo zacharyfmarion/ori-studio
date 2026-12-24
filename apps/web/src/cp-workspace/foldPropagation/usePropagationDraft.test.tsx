@@ -285,6 +285,25 @@ describe('usePropagationDraft', () => {
     expect(harness.controller().draft).toBeNull();
   });
 
+  it('says nothing of a preview that is refused once the canvas has gone', async () => {
+    const pending = deferred();
+    const harness = mount(() => pending.promise);
+    vi.mocked(toast.error).mockClear();
+
+    let begun: Promise<boolean> | null = null;
+    act(() => {
+      begun = harness.controller().beginAtPoint({ x: 1, y: 1 });
+    });
+    act(() => root?.unmount());
+    root = null;
+    await act(async () => {
+      pending.settle(null);
+      await begun;
+    });
+
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   it('tells a selection that stopped at the scope edge to widen, not to set an angle', async () => {
     // The case the out-of-scope sentence was written for, and could not reach:
     // it renders as the *note* on a held draft, and a run that works nothing out

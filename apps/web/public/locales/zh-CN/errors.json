@@ -19,6 +19,7 @@
     "stripTitle": "此工具栏已停止工作"
   },
   "cp": {
+    "beingSaved": "保存折痕图时无法对其进行更改。",
     "foldProducedNothing": "这些折痕没有可绘制的平折成品形状",
     "layerOrderNotApplied": "层叠顺序无法将此顺序应用到{{name}}。其画面保持不变。",
     "layerOrderNotFolded": "层叠顺序无法按此顺序折叠这些折痕。",

@@ -8,13 +8,15 @@ import { foldPlacedCardCamera } from '../../fold/canvas/placed/foldPlacedPicture
 import { foldPlacedMesh } from '../../fold/canvas/placed/foldPlacedMesh';
 import { initialFoldReaderState, withFoldCursor } from '../../fold/document/foldReaderState';
 import { sequenceOf, step } from '../../fold/document/foldSequence.fixtures';
-import type {
-  FoldPlainOp,
-  FoldSequenceDocument,
-  FoldStepNode,
+import {
+  SQUARE_PAPER,
+  type FoldPlainOp,
+  type FoldSequenceDocument,
+  type FoldStepNode,
 } from '../../fold/document/foldSequenceDocument';
 import { readFoldSequences } from '../../fold/document/foldSequenceFile';
 import { createFoldEngineCalls } from '../../fold/engine/foldEngineCalls';
+import { createFoldEngineIoCalls } from '../../fold/engine/foldEngineIoCalls';
 import { isPlacedFoldScene, type FoldPlacedScene } from '../../fold/engine/foldEngineWire';
 import { foldSentenceStepOf } from '../../fold/sequence/foldSentenceStep';
 import { createFoldSession, type FoldSession } from '../../fold/session/foldSession';
@@ -40,6 +42,7 @@ import { readDiagram, writeDiagram } from '../document/diagramFile';
 import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
 import { capturedStyleChange } from '../pictures/lighting';
 import { stepDiagramStyle } from '../pictures/stepDiagramStyle';
+import { storedScene } from '../pictures/storedScene';
 import { folded3dSceneMesh } from '../../cp-workspace/folded/folded3dStoredScene';
 import { foldDiagramSentence } from './foldDiagramSentence';
 import { pullFoldTargets, type FoldPullTarget } from './foldPull';
@@ -358,6 +361,82 @@ describe.skipIf(!available)(
           foldSentenceStepOf(corner, { parent: null, child: null, report: null })
         )
       ).toBe('Mountain fold to 90°.');
+    }, 60_000);
+
+    it('draws an imported 3D pattern’s one fold taken further as its crease pattern’s instruction, not the one left as it stood', async () => {
+      const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
+      wasm.initSync({ module: readFileSync(WASM) });
+      const raw = new wasm.FoldEngine();
+      const calls = { ...createFoldEngineCalls(raw), ...createFoldEngineIoCalls(raw) };
+      const ok = <T extends { status: string }>(outcome: T) => {
+        if (outcome.status !== 'ok') throw new Error(JSON.stringify(outcome));
+        return outcome as Extract<T, { status: 'ok' }>;
+      };
+      /** The sheet in three strips, their two valley folds at the angles given, imported after `state`. */
+      const strips = (state: number, angles: [number, number]) => {
+        const text = JSON.stringify({
+          vertices_coords: [
+            [0, 0],
+            [1 / 3, 0],
+            [2 / 3, 0],
+            [1, 0],
+            [1, 1],
+            [2 / 3, 1],
+            [1 / 3, 1],
+            [0, 1],
+          ],
+          edges_vertices: [
+            [0, 1],
+            [1, 2],
+            [2, 3],
+            [3, 4],
+            [4, 5],
+            [5, 6],
+            [6, 7],
+            [7, 0],
+            [1, 6],
+            [2, 5],
+          ],
+          edges_assignment: ['B', 'B', 'B', 'B', 'B', 'B', 'B', 'B', 'V', 'V'],
+          edges_foldAngle: [0, 0, 0, 0, 0, 0, 0, 0, ...angles],
+        });
+        const opened = ok(calls.importCp({ format: 'fold', text }, { kind: 'after', state }));
+        return ok(
+          calls.importPick(
+            opened.import,
+            opened.components.map(() => 0)
+          )
+        );
+      };
+      const both = strips(ok(calls.sheet(SQUARE_PAPER)).state, [90, 90]);
+      const further = strips(both.state, [90, 120]);
+      const document = sequenceOf([
+        step('both', null, both.op),
+        step('further', 'both', further.op),
+      ]);
+      const session = await sessionAt(document, 'further');
+      const foldsOf = async (stepId: string) => {
+        const result = await captureFoldStep(
+          session,
+          {
+            sequence: document.id,
+            step: stepId,
+            moment: 'before',
+            render: { mode: 'crease-pattern', rotationDeg: 0 },
+          },
+          { t }
+        );
+        if (result.status !== 'captured') throw new Error(JSON.stringify(result));
+        const { captured } = result;
+        if (captured.kind !== 'picture' || captured.picture.kind !== 'scene')
+          throw new Error('not a drawing');
+        return storedScene(captured.picture)!
+          .items.flatMap((item) => (item.kind === 'line' && item.role !== 'edge' ? [item] : []))
+          .sort((left, right) => left.a[0] - right.a[0])
+          .map((item) => item.role);
+      };
+      expect(await foldsOf('both')).toEqual(['diagram-valley', 'diagram-valley']);
+      expect(await foldsOf('further')).toEqual(['valley', 'diagram-valley']);
     }, 60_000);
   }
 );

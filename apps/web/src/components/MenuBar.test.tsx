@@ -6,6 +6,9 @@ import { COARSE_POINTER_QUERY } from '../platform/pointerSurface';
 import { PHONE_MEDIA_QUERY } from '../platform/phoneLayout';
 import type { MenuItemDef } from '../menus/menuDefinition';
 import type { WorkspaceCapabilities } from '../lib/workspaceCapabilities';
+import { useLayoutStore } from '../store/layoutStore';
+import { useWorkspaceStore } from '../store/workspaceStore';
+import { openPatternDialog } from '../test/dialogPattern';
 import { MenuBar } from './MenuBar';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -281,6 +284,35 @@ describe('the menu bar on a phone', () => {
     // Otherwise the menu would tear itself down under the finger between
     // pointerdown and click, and no row could ever be chosen.
     expect(host.querySelector('[role="menu"]')).not.toBeNull();
+  });
+});
+
+describe('the menu bar behind a dialog that edits a crease pattern', () => {
+  it('keeps the workspace’s menus and rows', () => {
+    stubViewport(false);
+    useLayoutStore.getState().activateWorkspace('diagram');
+    useWorkspaceStore.getState().addDiagramStep();
+    const host = renderMenuBar();
+    openMenu(host, 'Edit');
+    const shown = () =>
+      [...host.querySelectorAll<HTMLButtonElement>('button')].map((button) => [
+        button.textContent,
+        button.disabled,
+      ]);
+    const before = shown();
+
+    let dialog: ReturnType<typeof openPatternDialog> | undefined;
+    act(() => {
+      dialog = openPatternDialog();
+      dialog.select(2);
+    });
+    act(() => root!.render(createElement(MenuBar)));
+
+    expect(shown()).toEqual(before);
+    expect(before.map(([label]) => label)).not.toContain('Crease Pattern');
+    act(() => dialog?.close());
+    useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
+    useLayoutStore.setState(useLayoutStore.getInitialState(), true);
   });
 });
 

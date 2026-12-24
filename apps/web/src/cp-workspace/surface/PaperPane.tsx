@@ -21,7 +21,7 @@ import { paperSceneToFoldedGeometry, type FoldedFaceInk } from '../adapters/cpFo
 import { cpCanvasCursor } from '../cpCanvasCursor';
 import type { StackHit, StackHitIndex } from '../picking/stackHitIndex';
 import { concatStrokes } from '../references/referencesViewGeometry';
-import type { UserBounds } from '../renderer/camera';
+import type { UserBounds, UserCamera } from '../renderer/camera';
 import { joinFills } from '../renderer/fillTint';
 import type {
   FillGeometry,
@@ -187,6 +187,10 @@ export interface PaperPaneProps<Hit> {
   fitShare?: number;
   /** The camera refits when this changes (`useCpSurface`). */
   framingKey: string;
+  /** The view a new `framingKey` opens at, in place of the fit (`useCpSurface`). */
+  initialCamera?: UserCamera | null;
+  /** Told the camera whenever it has moved (`useCpSurface`). */
+  onCameraChange?: (camera: UserCamera) => void;
   /** What the content is: when it changes, the camera keeps its view while the content still shows (`useCpSurface`). */
   keepInViewKey?: string | null;
   /** What must still show across a new `keepInViewKey`; `contentBounds` when absent. */
@@ -303,6 +307,8 @@ export function PaperPane<Hit>(props: PaperPaneProps<Hit>) {
     contentBounds,
     fitShare,
     framingKey,
+    initialCamera,
+    onCameraChange,
     keepInViewKey = null,
     keepInViewBounds = null,
     inset = null,
@@ -377,6 +383,8 @@ export function PaperPane<Hit>(props: PaperPaneProps<Hit>) {
     contentBounds,
     fitShare,
     framingKey,
+    initialCamera,
+    onCameraChange,
     keepInViewKey,
     keepInViewBounds,
     inset,

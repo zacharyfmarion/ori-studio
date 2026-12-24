@@ -1,12 +1,17 @@
 <!doctype html>
 <!--
-  Dev-only tuner for the start screen's 3D figure: http://localhost:5224/start-figure-tuner.html
+  Dev-only tuner for the start screen's 3D figures, one at a time:
+  http://localhost:5224/start-figure-tuner.html?figure=christmas-tree-card
+
+  The figures are the ones in src/components/start/startFigures.ts, which is where
+  to start when adding one.
 
   Which way a folded design stands up is a fact about the design, not about its
   point cloud — three automatic derivations (principal axis, most-protruding
   vertex, a search over screen aspect) all disagreed with the eye. So the
   orientation is chosen here, by dragging, and the page prints the exact command
-  that bakes the result in.
+  that bakes the result in. It also saves the still picture that stands in for the
+  figure where it cannot run.
 
   Not part of the build. Vite's production entry is `index.html` alone, so this
   file is served in dev and never shipped; `npm run build:web` does not emit it.
@@ -87,6 +92,13 @@
         color: #cdd6e0;
         border: 1px solid #3a424c;
       }
+      a {
+        color: #7aa2f7;
+      }
+      a[aria-current] {
+        color: #cdd6e0;
+        text-decoration: none;
+      }
       .row {
         display: flex;
         gap: 8px;
@@ -102,11 +114,16 @@
     <div id="stage"><canvas id="figure"></canvas></div>
     <aside>
       <h1>Start figure tuner</h1>
+      <p id="figures"></p>
       <p>
         Drag the figure until it stands the way it should — this drag is unclamped, unlike the real
         one. <b>Bake</b> folds the current view into the orientation, so the figure sits at
         yaw&nbsp;0 with its up on the axis the turn goes around — which is what makes it circle
         rather than swing. Then run the printed command.
+      </p>
+      <p>
+        A model with its layers spread holds only the paper that shows from where its file was made
+        for. From anywhere else it has gaps until the command is run.
       </p>
 
       <div class="row"><label for="pitch">pitch</label><span class="val" id="pitchVal"></span></div>
@@ -121,6 +138,7 @@
 
       <button id="bake">Bake this view into the orientation</button>
       <button id="reset">Reset</button>
+      <button id="still">Save the still picture</button>
 
       <label>Command</label>
       <pre id="cmd"></pre>
@@ -130,78 +148,121 @@
 
     <script type="module">
       import { StartFigureMesh } from '/src/components/start/startFigureMesh.ts';
+      import { startFigureUrl } from '/src/components/start/startFigureAsset.ts';
+      import { START_FIGURE_PITCH } from '/src/components/start/startFigureOrbit.ts';
+      import { START_FIGURES, startFigureFraming } from '/src/components/start/startFigures.ts';
       import { resolveRenderSettings } from '/src/simulator/simulatorPalette.ts';
       import { DEFAULT_SIMULATOR_SETTINGS } from '/src/lib/simulatorSettings.ts';
       import { startFigurePaperStyle } from '/src/components/start/startFigurePaper.ts';
       import { applyTheme, DEFAULT_DARK_THEME } from '/src/themes/index.ts';
 
-      // This page is outside the app, so nothing has written the theme tokens the
-      // figure's colours come from. Without this it renders the fallback palette
-      // and the paper looks nothing like it does on the start screen.
+      // This page is outside the app, so nothing has written the theme tokens a
+      // figure in the theme's colours takes them from. Without this it renders the
+      // fallback palette and looks nothing like it does on the start screen.
       applyTheme(DEFAULT_DARK_THEME);
 
-      const ASSET = '/start/penguin-figure.json';
+      const id =
+        new URLSearchParams(location.search).get('figure') ?? Object.keys(START_FIGURES)[0];
+      document.getElementById('figures').append(
+        ...Object.keys(START_FIGURES).flatMap((other) => {
+          const link = document.createElement('a');
+          link.href = `?figure=${other}`;
+          link.textContent = other;
+          if (other === id) link.setAttribute('aria-current', 'page');
+          return [link, ' '];
+        })
+      );
+      const model = START_FIGURES[id];
+      if (!model) throw new Error(`startFigures.ts has no figure called ${id}`);
+
       const canvas = document.getElementById('figure');
-      const base = await fetch(ASSET).then((r) => r.json());
+      const base = await fetch(startFigureUrl(model.file)).then((r) => r.json());
 
       // Baked orientation, plus the live view on top of it.
-      /**
-       * The pitch the shipped figure is rendered at, and the pitch Bake targets.
-       *
-       * Not a taste setting. Yaw rotates the model about its own Y axis, and
-       * screen-up is model Y at exactly this pitch — so this is the only camera
-       * at which the figure turns like a turntable rather than swinging its up
-       * axis around. Baking against pitch 0, as the first version did, produced
-       * an orientation whose up was perpendicular to the rotation axis.
-       */
-      const TURNTABLE_PITCH = -Math.PI / 2;
-
-      let orient = [...(base.view.orient ?? [0, 0, 0])];
-      let view = { yaw: 0, pitch: TURNTABLE_PITCH };
+      //
+      // Bake targets `START_FIGURE_PITCH`, the pitch the start screen looks from, and
+      // that is not a taste setting. Yaw rotates the model about its own Y axis, and
+      // screen-up is model Y at exactly that pitch — so it is the only camera at which
+      // the figure turns like a turntable rather than swinging its up axis around.
+      // Baking against pitch 0, as the first version did, produced an orientation whose
+      // up was perpendicular to the rotation axis.
+      let orient = [...base.view.orient];
+      let view = { yaw: base.view.yaw, pitch: START_FIGURE_PITCH };
       // Roll spins the picture in its own plane. It is a rotation of the *model*
       // about the view axis, not a camera the renderer has, so it is composed
       // into `orient` on every change rather than passed to `render`.
       let roll = 0;
       let mesh = null;
 
+      const degrees = (radians) => Number(((radians * 180) / Math.PI).toFixed(2));
+
       const effectiveOrient = () =>
         roll === 0 ? orient : eulerFromMatrix(mul(rotZ(roll), eulerZYX(orient)));
 
+      // Both of these are the calls `StartFigure.tsx` makes, so what is on this page is
+      // what the start screen draws.
+      const build = (on) =>
+        StartFigureMesh.create(
+          on,
+          { ...base, view: { ...base.view, yaw: view.yaw, orient: effectiveOrient() } },
+          startFigureFraming(model)
+        );
+      const paint = () => {
+        const styles = getComputedStyle(document.documentElement);
+        return resolveRenderSettings(
+          styles,
+          DEFAULT_SIMULATOR_SETTINGS,
+          startFigurePaperStyle(styles, model.paper),
+          { transparentBackground: true, creaseWidthReferenceEdge: 640 }
+        );
+      };
+
       const rebuild = () => {
         mesh?.dispose();
-        mesh = StartFigureMesh.create(canvas, {
-          ...base,
-          view: { ...base.view, orient: effectiveOrient() },
-        });
+        mesh = build(canvas);
         const dpr = Math.max(1, devicePixelRatio || 1);
         mesh.resize(canvas.clientWidth, canvas.clientHeight, dpr);
       };
 
       const draw = () => {
-        // The same call `StartFigure.tsx` makes: the paper style (which already
-        // applies the `mono` crease style) is its own argument, not settings.
-        const styles = getComputedStyle(document.documentElement);
-        const settings = resolveRenderSettings(
-          styles,
-          DEFAULT_SIMULATOR_SETTINGS,
-          startFigurePaperStyle(styles),
-          { transparentBackground: true, creaseWidthReferenceEdge: 640 }
-        );
-        mesh.render({ yaw: view.yaw, pitch: view.pitch }, settings);
+        mesh.render(view, paint());
         for (const k of ['yaw', 'pitch']) {
           document.getElementById(k).value = view[k];
           document.getElementById(`${k}Val`).textContent = view[k].toFixed(3);
         }
         document.getElementById('rollVal').textContent = roll.toFixed(3);
+        // The start screen always looks from one pitch, so a view from another has to
+        // be baked before there is a command for it.
+        const level = Math.abs(view.pitch - START_FIGURE_PITCH) < 1e-3;
         const o = effectiveOrient().map((v) => Number(v.toFixed(4)));
-        document.getElementById('orient').textContent =
-          `--orient ${o.join(',')}  --yaw ${view.yaw.toFixed(3)} --pitch ${view.pitch.toFixed(4)}`;
-        document.getElementById('cmd').textContent =
-          `node scripts/generate-start-figure.mjs \\\n` +
-          `  --source "$ORISTUDIO_NON_FLAT_CORPUS_DIR/plant/penguin_other_angles.osf" \\\n` +
-          `  --component 0 --orient ${o.join(',')} \\\n` +
-          `  --yaw ${view.yaw.toFixed(3)} --pitch ${view.pitch.toFixed(4)} \\\n` +
-          `  --out apps/web/public/start/penguin-figure.json`;
+        const angles = `--orient ${o.join(',')} --yaw ${Number(view.yaw.toFixed(4))}`;
+        document.getElementById('orient').textContent = level ? angles : 'Bake this view first.';
+        document.getElementById('cmd').textContent = !level
+          ? 'Bake this view first.'
+          : `node scripts/generate-start-figure.mjs --figure ${id} \\\n` +
+            `  --source "<path to ${base.source}>" \\\n` +
+            `  --document ${base.document}` +
+            (base.component === null ? '' : ` --component ${base.component}`) +
+            ` --solution ${base.solution}` +
+            (base.spread === undefined ? '' : ` --spread ${base.spread}`) +
+            (base.view.turn === undefined ? '' : ` --turn ${degrees(base.view.turn)}`) +
+            ` \\\n  ${angles}`;
+      };
+
+      // What the start screen shows at rest, at the size of its frame on a sharp screen.
+      const saveStill = () => {
+        const still = document.createElement('canvas');
+        const once = build(still);
+        once.resize(640, 640, 1);
+        once.render({ yaw: view.yaw }, paint());
+        still.toBlob((blob) => {
+          once.dispose();
+          const link = document.createElement('a');
+          link.href = URL.createObjectURL(blob);
+          link.download = model.still;
+          link.click();
+          URL.revokeObjectURL(link.href);
+        }, 'image/webp');
       };
 
       // Compose the live view into the baked orientation, so "what I see" becomes
@@ -209,7 +270,7 @@
       const bake = () => {
         orient = composeIntoOrient(effectiveOrient(), view);
         roll = 0;
-        view = { yaw: 0, pitch: TURNTABLE_PITCH };
+        view = { yaw: 0, pitch: START_FIGURE_PITCH };
         document.getElementById('roll').value = 0;
         rebuild();
         draw();
@@ -267,12 +328,12 @@
        * unchanged but the view becomes yaw 0 / pitch 0 — which is what makes the
        * axis now pointing up the axis the shipped figure turns about.
        *
-       * The target is `TURNTABLE_PITCH`, not 0. Baking against 0 leaves the
+       * The target is `START_FIGURE_PITCH`, not 0. Baking against 0 leaves the
        * figure's up on model **Z** while yaw turns about model **Y**, so it
        * swings instead of turning — which is exactly the bug that shipped once.
        */
       function composeIntoOrient(current, v) {
-        const rest = transpose(cameraRotation(0, TURNTABLE_PITCH));
+        const rest = transpose(cameraRotation(0, START_FIGURE_PITCH));
         const R = mul(mul(rest, cameraRotation(v.yaw, v.pitch)), eulerZYX(current));
         return eulerFromMatrix(R);
       }
@@ -308,10 +369,11 @@
         draw();
       });
       document.getElementById('bake').addEventListener('click', bake);
+      document.getElementById('still').addEventListener('click', saveStill);
       document.getElementById('reset').addEventListener('click', () => {
-        orient = [...(base.view.orient ?? [0, 0, 0])];
+        orient = [...base.view.orient];
         roll = 0;
-        view = { yaw: 0, pitch: TURNTABLE_PITCH };
+        view = { yaw: base.view.yaw, pitch: START_FIGURE_PITCH };
         document.getElementById('roll').value = 0;
         rebuild();
         draw();

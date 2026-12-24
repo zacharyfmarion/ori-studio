@@ -75,6 +75,7 @@ import type {
   DiagramTurnAddedVia,
   DiagramRotationTarget,
   DiagramStepOpenedMode,
+  DiagramInstructionEditedVia,
   DiagramStepOpenedVia,
   DiagramStyleChoiceName,
   DiagramTitleBlockBand,
@@ -160,6 +161,15 @@ export function trackDiagramSimulationResumed(): void {
  */
 export function trackDiagramSimulationFoldedAgain(): void {
   track(ANALYTICS_EVENTS.diagramSimulationFoldedAgain);
+}
+
+/**
+ * A step's instruction was written, and where: once a sitting at a field, not
+ * once a pause in typing. Placed by hand: a field is no menu action. Never the
+ * words, nor how many.
+ */
+export function trackDiagramInstructionEdited(via: DiagramInstructionEditedVia): void {
+  track(ANALYTICS_EVENTS.diagramInstructionEdited, { via });
 }
 
 /** A step opened in detail, and in which half. */
@@ -263,9 +273,9 @@ export function trackDiagramAnnotationRecolored(
 }
 
 /**
- * A mark first put behind a flap (15e): its kind, which of its ends, and how
- * many layers lie over them — whether people mark what is hidden, and on
- * what. Once, when the first end goes behind; never where.
+ * A mark first put under a flap (15e): its kind, which of its Depths, and how
+ * many flaps it goes under — whether people mark what is hidden, and on what.
+ * Once, when the first Depth leaves 0; never where.
  */
 export function trackDiagramAnnotationBehind(
   mark: DiagramAnnotationTool,
