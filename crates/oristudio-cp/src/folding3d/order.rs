@@ -110,6 +110,12 @@ pub enum Fold3dOrderError {
         first: (SeedKind, usize),
         second: (SeedKind, usize),
     },
+    /// Two layers that each have to lie above the other, once what the paper
+    /// forces is followed through the layers between them ([`explain`]).
+    ///
+    /// As much of a proof as [`Self::ContradictorySeeds`], but no two creases
+    /// say it by themselves, so there are none to name.
+    ContradictoryLayers { upper: usize, lower: usize },
     /// A component admits no stacking at all.
     NoLayerOrder {
         component: usize,
@@ -157,10 +163,26 @@ impl Fold3dOrderError {
             Self::Cancelled => true,
             Self::Cells(cells) => cells.is_cancelled(),
             Self::ContradictorySeeds { .. }
+            | Self::ContradictoryLayers { .. }
             | Self::NoLayerOrder { .. }
             | Self::FaceIdOutOfRange { .. }
             | Self::SearchFailed { .. }
             | Self::SearchExhausted { .. } => false,
+        }
+    }
+
+    /// The two layers proven to lie above each other, when that is the reason.
+    pub fn contradicting_layers(&self) -> Option<(usize, usize)> {
+        match *self {
+            Self::ContradictoryLayers { upper, lower } => Some((upper, lower)),
+            // A cut is a tie-break of ours, so two that disagree prove nothing.
+            Self::ContradictorySeeds {
+                upper,
+                lower,
+                first: (first, _),
+                second: (second, _),
+            } if first != SeedKind::Cut && second != SeedKind::Cut => Some((upper, lower)),
+            _ => None,
         }
     }
 }
@@ -180,6 +202,10 @@ impl std::fmt::Display for Fold3dOrderError {
                 "face {upper} is forced above face {lower} by {:?} at crease {}, \
                  and below it by {:?} at crease {}",
                 first.0, first.1, second.0, second.1
+            ),
+            Self::ContradictoryLayers { upper, lower } => write!(
+                f,
+                "face {upper} and face {lower} each have to lie above the other"
             ),
             Self::NoLayerOrder {
                 component,
@@ -671,7 +697,7 @@ fn build_enumerator(
 ///
 /// The pair a contradiction names stays here. The search had guessed at other
 /// pairs by then, so it is where one guess failed and not two layers that can
-/// never be ordered; [`contradictions`] finds those.
+/// never be ordered; [`contradiction`] finds those.
 fn search_error(
     component: usize,
     input: &ComponentInput,
@@ -753,30 +779,57 @@ fn plan(
     })
 }
 
-/// Pairs of layers that each have to lie above the other, in global face ids:
-/// at most one for each part of the figure that is ordered on its own.
+/// `error`, told as exactly as it can be: a search that came back with nothing
+/// becomes the two layers that prove there is nothing to find, when there are
+/// two such.
 ///
-/// This is proof that no layer order exists, which a failed search is not: a
-/// search can stop early, and what it runs into can follow from its own guesses.
-/// Here every relation is forced by the paper, so both halves of a pair are.
-pub fn contradictions(
+/// The search cannot tell the two apart itself. It can stop early, and what it
+/// runs into can follow from its own guesses.
+pub fn explain(
+    error: Fold3dOrderError,
     census: &Fold3dCensus,
     cells: &CellIndex,
     constraints: &Fold3dConstraints,
-) -> Result<Vec<(usize, usize)>, Cancelled> {
-    let mut out = Vec::new();
+) -> Result<Fold3dOrderError, Cancelled> {
+    if error.contradicting_layers().is_some() {
+        return Ok(error);
+    }
+    Ok(match contradiction(census, cells, constraints)? {
+        Some((upper, lower)) => Fold3dOrderError::ContradictoryLayers { upper, lower },
+        None => error,
+    })
+}
+
+/// Two layers that each have to lie above the other, in global face ids. One
+/// pair however many there are, as a flat fold reports it.
+///
+/// Every relation read here is forced by the paper, so both halves of the pair
+/// are too. A pair that two creases settle outright comes before one that takes
+/// the layers between them to see.
+pub fn contradiction(
+    census: &Fold3dCensus,
+    cells: &CellIndex,
+    constraints: &Fold3dConstraints,
+) -> Result<Option<(usize, usize)>, Cancelled> {
     let groups = group(census, cells, constraints, Scope::Proof);
+    let mut components = Vec::with_capacity(groups.builders.len());
     for (position, builder) in groups.builders.iter().enumerate() {
         match builder.localise(position) {
-            Ok(component) => out.extend(component.contradiction()?),
-            Err(Fold3dOrderError::ContradictorySeeds { upper, lower, .. }) => {
-                out.push((upper, lower));
-            }
+            Ok(component) => components.push(component),
             Err(error) if error.is_cancelled() => return Err(Cancelled),
-            Err(_) => {}
+            Err(error) => {
+                if let Some(pair) = error.contradicting_layers() {
+                    return Ok(Some(pair));
+                }
+            }
         }
     }
-    Ok(out)
+    for component in &components {
+        if let Some(pair) = component.contradiction()? {
+            return Ok(Some(pair));
+        }
+    }
+    Ok(None)
 }
 
 /// Which constraints a problem is put together from.

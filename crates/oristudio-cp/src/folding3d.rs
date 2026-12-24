@@ -90,8 +90,8 @@ pub use model::{
     FOLDED_3D_PLANE_FRAME_STRIDE, Folded3dRenderModel, RenderModelError,
 };
 pub use order::{
-    Advance, Fold3dOrderEnumerator, Fold3dOrderError, Fold3dOrdering, OrderVariable,
-    contradictions, order_placement, order_segments,
+    Advance, Fold3dOrderEnumerator, Fold3dOrderError, Fold3dOrdering, OrderVariable, contradiction,
+    explain, order_placement, order_segments,
 };
 pub use placement::{LoopGap, Placement3d, Rigid, place_segments};
 pub use planes::{Plane3d, PlaneId, PlaneIndex, ToleranceAlarm, plane_index};

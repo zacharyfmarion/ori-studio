@@ -196,6 +196,7 @@ fn a_crossing_is_kept_when_the_layers_cannot_be_ordered() {
 
 /// Two layers that each have to lie above the other are marked and bring no
 /// line, whether two rules name them outright or it takes a third layer to see.
+/// They are the two the reason names.
 #[test]
 fn layers_that_contradict_each_other_are_marked_without_a_line() {
     // Folded in half and bent the wrong way: the fold puts one panel on top,
@@ -205,27 +206,55 @@ fn layers_that_contradict_each_other_are_marked_without_a_line() {
     // panel is in the way of the other's crease. The last panel only makes it a
     // 3D figure.
     let wrapped = Folded::new(&[3.0, 1.0, 3.0, 1.0], &[180.0, 180.0, 90.0]);
-    for (folded, panels) in [(&bent, vec![1, 2]), (&wrapped, vec![0, 2])] {
+    for (folded, outright, panels) in [(&bent, true, [1, 2]), (&wrapped, false, [0, 2])] {
         let snapshot = folded.snapshot();
-        assert!(
-            matches!(snapshot.verdict, Fold3dVerdict::NoLayerOrder { .. }),
-            "{:?}",
-            snapshot.verdict
-        );
-        assert_eq!(snapshot.crossing_count, 0);
+        let Fold3dVerdict::NoLayerOrder { reason } = snapshot.verdict else {
+            panic!("{:?}", snapshot.verdict);
+        };
+        let (named_outright, upper, lower) = match reason {
+            Fold3dOrderWire::ContradictorySeeds { upper, lower, .. } => (true, upper, lower),
+            Fold3dOrderWire::ContradictoryLayers { upper, lower } => (false, upper, lower),
+            _ => panic!("{reason:?}"),
+        };
+        assert_eq!(named_outright, outright);
+        let mut named = [folded.panel[upper], folded.panel[lower]];
+        named.sort_unstable();
+        assert_eq!(named, panels);
         assert_eq!(folded.marked_panels(), panels);
+        assert_eq!(snapshot.crossing_count, 0);
         assert_eq!(folded.marked_lines(0), Vec::new());
     }
-    // And the reason counts the faces and pairs it is about.
+}
+
+/// One pair at a time, as a flat fold tells it: the next is marked once the
+/// first is put right.
+#[test]
+fn one_pair_of_layers_is_marked_however_many_contradict() {
+    for (first_fold, panels) in [(180.0, [1, 2]), (-180.0, [4, 5])] {
+        let folded = Folded::new(&[1.0; 7], &[90.0, first_fold, 90.0, 90.0, 180.0, 90.0]);
+        assert_eq!(folded.marked_panels(), panels);
+    }
+}
+
+/// A search that comes back with nothing is no proof, so nothing is marked.
+/// Its reason counts the faces and pairs it went through.
+#[test]
+fn layers_nothing_proves_wrong_are_left_unmarked() {
+    let folded = Folded::new(
+        &[4.0, 1.0, 1.0, 1.0, 1.0, 3.0, 4.0],
+        &[180.0, -180.0, -180.0, -180.0, 180.0, -90.0],
+    );
     let Fold3dVerdict::NoLayerOrder {
         reason: Fold3dOrderWire::NoLayerOrder {
             faces, variables, ..
         },
-    } = wrapped.snapshot().verdict
+    } = folded.snapshot().verdict
     else {
-        panic!("{:?}", wrapped.snapshot().verdict);
+        panic!("{:?}", folded.snapshot().verdict);
     };
-    assert_eq!((faces, variables), (3, 3));
+    assert_eq!((faces, variables), (6, 15));
+    assert_eq!(folded.marked_panels(), Vec::<usize>::new());
+    assert_eq!(folded.marked_lines(0), Vec::new());
 }
 
 /// Pleats with a square panel at the end, which has to go up through the two

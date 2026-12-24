@@ -8,7 +8,7 @@
 //! - [`super::constraints`]: a folded crease that passes through a face, and two
 //!   creases or two sheets that cross on one folded line;
 //! - [`super::face_crossing`]: two faces that cross away from any crease;
-//! - [`super::order::contradictions`]: two layers that each have to lie above
+//! - [`super::order::contradiction`]: two layers that each have to lie above
 //!   the other. They cross nowhere, so they bring their faces and no line.
 //!
 //! A layer search that found nothing, or stopped looking, brings nothing.

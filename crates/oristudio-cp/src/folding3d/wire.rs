@@ -172,6 +172,12 @@ pub enum Fold3dOrderWire {
         second_rule: SeedKindCode,
         second_line: usize,
     },
+    /// The same of two layers no two creases settle by themselves: it takes the
+    /// layers between them to see.
+    ContradictoryLayers {
+        upper: usize,
+        lower: usize,
+    },
     NoLayerOrder {
         component: usize,
         faces: usize,
@@ -247,6 +253,9 @@ impl From<Fold3dOrderError> for Fold3dOrderWire {
                 second_rule: second.0.into(),
                 second_line: second.1,
             },
+            Fold3dOrderError::ContradictoryLayers { upper, lower } => {
+                Self::ContradictoryLayers { upper, lower }
+            }
             Fold3dOrderError::NoLayerOrder {
                 component,
                 faces,
@@ -590,6 +599,17 @@ mod tests {
         assert_eq!(json["first_line"], 11);
         assert_eq!(json["second_rule"], "wall");
         assert_eq!(json["second_line"], 13);
+    }
+
+    /// One that takes the layers between to see has no creases to name.
+    #[test]
+    fn a_contradiction_no_two_creases_settle_names_its_layers() {
+        let wire =
+            Fold3dOrderWire::from(Fold3dOrderError::ContradictoryLayers { upper: 3, lower: 5 });
+        assert_eq!(
+            serde_json::to_value(wire).expect("serializes"),
+            serde_json::json!({ "code": "contradictory_layers", "upper": 3, "lower": 5 })
+        );
     }
 
     /// The verdict is tagged `verdict`, so a consumer can hold a refusal and a

@@ -791,7 +791,8 @@ fn corpus_ordering_reports_every_model() {
             Err(error) => {
                 row.verdict = match error {
                     Fold3dOrderError::Cells(_) => "cells".to_string(),
-                    Fold3dOrderError::ContradictorySeeds { .. } => "contradictory".to_string(),
+                    Fold3dOrderError::ContradictorySeeds { .. }
+                    | Fold3dOrderError::ContradictoryLayers { .. } => "contradictory".to_string(),
                     Fold3dOrderError::NoLayerOrder { .. } => "no-order".to_string(),
                     Fold3dOrderError::FaceIdOutOfRange { .. } => "out-of-range".to_string(),
                     Fold3dOrderError::SearchFailed { .. } => "search-failed".to_string(),

@@ -46,7 +46,7 @@ use crate::folding3d::given::{
 use crate::folding3d::interchange::{FoldedFormTooLarge, folded_form_frame};
 use crate::folding3d::model::{Folded3dRenderModel, RenderModelError, render_model};
 use crate::folding3d::order::{
-    Advance, Fold3dOrderEnumerator, Fold3dOrderError, Fold3dOrdering, contradictions,
+    Advance, Fold3dOrderEnumerator, Fold3dOrderError, Fold3dOrdering, explain,
 };
 use crate::folding3d::placement::Placement3d;
 use crate::folding3d::planes::PlaneIndex;
@@ -277,7 +277,8 @@ impl Fold3dSession {
                 Ok(enumerator) => Some(enumerator),
                 Err(error) if error.is_cancelled() => return Err(Fold3dSessionError::Cancelled),
                 Err(error) => {
-                    for pair in contradictions(&census, &cells, &constraints)? {
+                    let error = explain(error, &census, &cells, &constraints)?;
+                    if let Some(pair) = error.contradicting_layers() {
                         conflicts.contradict(pair);
                     }
                     order_error = Some(error);

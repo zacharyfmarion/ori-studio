@@ -25,7 +25,7 @@ use oristudio_cp::folding::{
 use oristudio_cp::folding3d::wire::Fold3dVerdict;
 use oristudio_cp::folding3d::{
     Advance, Fold3dOrderEnumerator, Fold3dOrderError, Fold3dSession, Fold3dTolerances, SeedKind,
-    build_constraints, cell_index, census_placement, contradictions, folded_line_index,
+    build_constraints, cell_index, census_placement, contradiction, folded_line_index,
     initial_hierarchy_3d, interleavings, place_segments,
 };
 use oristudio_cp::geometry::{FoldMagnitude, LineColor, LineSegment, Point};
@@ -247,8 +247,8 @@ fn solve(segments: &[LineSegment]) -> Result<Solved, Fold3dOrderError> {
         .expect("the enumerator arranged the same cells");
     let constraints = build_constraints(&placement, &index, &lines, Fold3dTolerances::DEFAULT);
     assert_eq!(
-        contradictions(&census, &cells, &constraints),
-        Ok(Vec::new()),
+        contradiction(&census, &cells, &constraints),
+        Ok(None),
         "two layers are proven to contradict each other in a figure that has an order"
     );
     Ok(Solved {
