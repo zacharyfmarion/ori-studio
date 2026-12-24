@@ -3817,6 +3817,9 @@
     }
   },
   "fold3dVerdict": {
+    "faceCrossing_one": "O papel atravessa a si mesmo ao longo de uma linha.",
+    "faceCrossing_many": "O papel atravessa a si mesmo ao longo de {{count}} linhas.",
+    "faceCrossing_other": "O papel atravessa a si mesmo ao longo de {{count}} linhas.",
     "localCrossing_one": "O papel atravessa a si mesmo em um vértice.",
     "localCrossing_many": "O papel atravessa a si mesmo em {{count}} vértices.",
     "localCrossing_other": "O papel atravessa a si mesmo em {{count}} vértices.",

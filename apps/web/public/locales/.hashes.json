@@ -7677,7 +7677,9 @@
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
     "dialogs:diagramExport.modelOne": "ad55add1a678",
     "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2",
-    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64"
+    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64",
+    "panels:fold3dVerdict.faceCrossing_one": "abe059e95c51",
+    "panels:fold3dVerdict.faceCrossing_other": "f811efd98151"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15357,7 +15359,9 @@
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
     "dialogs:diagramExport.modelOne": "ad55add1a678",
     "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2",
-    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64"
+    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64",
+    "panels:fold3dVerdict.faceCrossing_one": "abe059e95c51",
+    "panels:fold3dVerdict.faceCrossing_other": "f811efd98151"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -23039,7 +23043,9 @@
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
     "dialogs:diagramExport.modelOne": "ad55add1a678",
     "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2",
-    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64"
+    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64",
+    "panels:fold3dVerdict.faceCrossing_one": "abe059e95c51",
+    "panels:fold3dVerdict.faceCrossing_other": "f811efd98151"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -30252,7 +30258,8 @@
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
     "dialogs:diagramExport.modelOne": "ad55add1a678",
     "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2",
-    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64"
+    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64",
+    "panels:fold3dVerdict.faceCrossing_other": "f811efd98151"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -37465,7 +37472,8 @@
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
     "dialogs:diagramExport.modelOne": "ad55add1a678",
     "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2",
-    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64"
+    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64",
+    "panels:fold3dVerdict.faceCrossing_other": "f811efd98151"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -45145,7 +45153,9 @@
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
     "dialogs:diagramExport.modelOne": "ad55add1a678",
     "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2",
-    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64"
+    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64",
+    "panels:fold3dVerdict.faceCrossing_one": "abe059e95c51",
+    "panels:fold3dVerdict.faceCrossing_other": "f811efd98151"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -52825,7 +52835,9 @@
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
     "dialogs:diagramExport.modelOne": "ad55add1a678",
     "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2",
-    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64"
+    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64",
+    "panels:fold3dVerdict.faceCrossing_one": "abe059e95c51",
+    "panels:fold3dVerdict.faceCrossing_other": "f811efd98151"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -60038,6 +60050,7 @@
     "dialogs:diagramExport.modelSize": "ae6459fba62f",
     "dialogs:diagramExport.modelOne": "ad55add1a678",
     "dialogs:diagramExport.modelSizeHelp": "5942effbc9a2",
-    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64"
+    "dialogs:diagramExport.stepNumbersHelp": "52fd0d617a64",
+    "panels:fold3dVerdict.faceCrossing_other": "f811efd98151"
   }
 }

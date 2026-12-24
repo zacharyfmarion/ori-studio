@@ -3093,6 +3093,7 @@
     }
   },
   "fold3dVerdict": {
+    "faceCrossing_other": "纸张沿 {{count}} 条线穿过了自身。",
     "localCrossing_one": "纸张在 1 个顶点处穿过了自身。",
     "localCrossing_other": "纸张在 {{count}} 个顶点处穿过了自身。",
     "localCrossingLabel": "纸张自相穿透",

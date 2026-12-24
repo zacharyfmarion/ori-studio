@@ -5,7 +5,7 @@ import { Profiler, act } from 'react';
 import type { ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { OrbitView } from '@treemaker/origami-simulator';
+import { cameraUniforms, type OrbitView, type RenderSettings } from '@treemaker/origami-simulator';
 import type {
   OristudioCpFolded3dRenderModel,
   OristudioCpFolded3dSnapshot,
@@ -21,6 +21,13 @@ import { defaultFolded3dCamera, folded3dFrameRadius } from '../paper3d/folded3dC
 import { project3dScene } from './folded/folded3dReproject';
 import { resetFolded3dRenderModels, setFolded3dRenderModel } from './folded/folded3dRenderModels';
 import { clearAllFolded3dOrbits, publishFolded3dOrbit } from './folded/folded3dRuntime';
+import {
+  folded3dConflictFills,
+  folded3dConflictLines,
+  folded3dConflictPath,
+} from './folded/folded3dConflictMarks';
+import type { useFolded3dMeshRuntime } from '../paper3d/useFolded3dMeshRuntime';
+import type { SpatialFaceFills } from '../paper3d/spatialFaceFills';
 
 /**
  * The window layer, as a DOM surface.
@@ -43,17 +50,33 @@ import { clearAllFolded3dOrbits, publishFolded3dOrbit } from './folded/folded3dR
  */
 
 const meshCameras = vi.hoisted(() => [] as OrbitView[]);
-
-vi.mock('../paper3d/useFolded3dMeshRuntime', () => ({
-  useFolded3dMeshRuntime: () => ({
-    status: 'ready' as const,
-    shallowDepthBuffer: false,
-    setCamera: (view: OrbitView) => {
-      meshCameras.push(view);
-    },
-    setRenderSettings: () => {},
-  }),
+/** What the last window rendered asked its mesh runtime for. */
+const runtime = vi.hoisted(() => ({
+  options: null as Parameters<typeof useFolded3dMeshRuntime>[0] | null,
+  fills: undefined as SpatialFaceFills | null | undefined,
 }));
+
+vi.mock('../paper3d/useFolded3dMeshRuntime', () => {
+  const setCamera = (view: OrbitView) => {
+    meshCameras.push(view);
+  };
+  const setRenderSettings = () => {};
+  const setFaceFills = (fills: SpatialFaceFills | null) => {
+    runtime.fills = fills;
+  };
+  return {
+    useFolded3dMeshRuntime: (options: Parameters<typeof useFolded3dMeshRuntime>[0]) => {
+      runtime.options = options;
+      return {
+        status: 'ready' as const,
+        shallowDepthBuffer: false,
+        setCamera,
+        setRenderSettings,
+        setFaceFills,
+      };
+    },
+  };
+});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -123,6 +146,8 @@ let root: Root;
 
 beforeEach(() => {
   meshCameras.length = 0;
+  runtime.options = null;
+  runtime.fills = undefined;
   commits = 0;
   resetFolded3dRenderModels();
   clearAllFolded3dOrbits();
@@ -403,5 +428,84 @@ describe('turning a folded figure', () => {
       });
       expect(layoutProperties(windowEl())).toEqual(layout);
     }
+  });
+});
+
+describe('marking where the paper passes through itself', () => {
+  /** The fixture's second face at fault, and a line along its crease. */
+  const CROSSED: OristudioCpFolded3dRenderModel = {
+    ...RENDER_MODEL,
+    conflict_faces: [1],
+    conflict_lines: RENDER_MODEL.edge_points.slice(6, 12),
+  };
+  const linesPath = () => container.querySelector('[data-conflict-lines]');
+
+  /** Hand the window a frame, as the worker does. */
+  function frame(edge: number, yaw: number, settings: Partial<RenderSettings> = {}) {
+    const camera = cameraUniforms({ yaw, pitch: -0.4, zoom: 1 }, [0, 0, 0], 300, edge, edge);
+    act(() =>
+      runtime.options!.onFrame({ close: () => {} } as ImageBitmap, camera, {
+        mesh: runtime.options!.mesh!,
+        settings: {
+          displacementScale: 0,
+          creaseWidthReferenceEdge: 512,
+          creaseWidthShrinkExponent: 1,
+          ...settings,
+        } as RenderSettings,
+      })
+    );
+    return camera;
+  }
+
+  it('tints the faces at fault, on a mesh that can tell its faces apart', () => {
+    setFolded3dRenderModel(HANDLE, CROSSED);
+    render();
+    expect(runtime.fills).toEqual(folded3dConflictFills(CROSSED));
+    expect(runtime.options!.mesh!.faceRuns).toBeDefined();
+  });
+
+  it('keeps the line on the paper, frame by frame, without a React commit', () => {
+    setFolded3dRenderModel(HANDLE, CROSSED);
+    render();
+    commits = 0;
+    const lines = folded3dConflictLines(CROSSED)!;
+    const seen = [0.2, 1.1].map((yaw) => {
+      const camera = frame(600, yaw);
+      const path = linesPath()!.getAttribute('d');
+      expect(path).toBe(folded3dConflictPath(lines, camera));
+      expect(linesPath()!.closest('svg')!.getAttribute('viewBox')).toBe('0 0 600 600');
+      return path;
+    });
+    expect(seen[0]).not.toBe(seen[1]);
+    expect(commits).toBe(0);
+  });
+
+  it('thins the line with a small window, as the creases thin', () => {
+    setFolded3dRenderModel(HANDLE, CROSSED);
+    render();
+    const width = () => Number(linesPath()!.getAttribute('stroke-width'));
+    frame(600, 0);
+    const full = width();
+    frame(256, 0);
+    expect(width()).toBeCloseTo(full / 2);
+  });
+
+  it('takes the line away while the layers are spread, and leaves the tint', () => {
+    setFolded3dRenderModel(HANDLE, CROSSED);
+    render();
+    frame(600, 0);
+    frame(600, 0, { displacementScale: 0.5 });
+    expect(linesPath()!.getAttribute('d')).toBe('');
+    expect(runtime.fills).toEqual(folded3dConflictFills(CROSSED));
+    frame(600, 0);
+    expect(linesPath()!.getAttribute('d')).not.toBe('');
+  });
+
+  it('draws a figure with nothing wrong as it always was', () => {
+    render();
+    frame(600, 0);
+    expect(linesPath()).toBeNull();
+    expect(runtime.fills).toBeNull();
+    expect(runtime.options!.mesh!.faceRuns).toBeUndefined();
   });
 });

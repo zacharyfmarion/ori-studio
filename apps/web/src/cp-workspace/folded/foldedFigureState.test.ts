@@ -107,6 +107,7 @@ describe('a 3D fold’s layer order', () => {
     folded: true,
     local_crossing: true,
     transversal_crossing: true,
+    face_crossing: true,
     no_layer_order: false,
   };
 

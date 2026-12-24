@@ -130,6 +130,16 @@ describe('foldedFigureNotice', () => {
     expect(notice?.action).toBeNull();
   });
 
+  it('says along how many lines two faces cross, and leaves the showing to the red', () => {
+    expect(foldedFigureNotice(t, spatial({ verdict: 'face_crossing', crossings: 3 }))).toEqual({
+      id: 'face-crossing',
+      tone: 'warn',
+      label: 'Passes through itself',
+      detail: 'The paper passes through itself along 3 lines.',
+      action: null,
+    });
+  });
+
   it('reports no layer order as an error and offers the simulator', () => {
     const reason: OristudioCpFold3dOrderReason = {
       code: 'contradictory_seeds',
@@ -165,6 +175,7 @@ describe('foldedFigureNotice', () => {
       'cell_without_overlap',
       'arrangement_refused',
       'contradictory_seeds',
+      'contradictory_layers',
       'no_layer_order',
       'face_id_out_of_range',
       'search_failed',
@@ -178,6 +189,18 @@ describe('foldedFigureNotice', () => {
       expect(notice?.detail, code).toBeTruthy();
       expect(notice?.detail, code).not.toContain('panels:');
     }
+  });
+
+  it('says two layers are at odds, however it was found out', () => {
+    const details = [
+      { code: 'contradictory_seeds' } as OristudioCpFold3dOrderReason,
+      { code: 'contradictory_layers', upper: 4, lower: 6 } as const,
+    ].map(
+      (reason) => foldedFigureNotice(t, spatial({ verdict: 'no_layer_order', reason }))?.detail
+    );
+    expect(new Set(details)).toEqual(
+      new Set(['Two faces each have to be above the other, so no stacking can satisfy both.'])
+    );
   });
 
   /// Giving up is not a finding about the crease pattern, and the sentence has
