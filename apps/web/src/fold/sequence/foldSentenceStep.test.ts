@@ -1,19 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import i18n from '../../i18n';
-import type { FoldLockedStep, FoldPlainOp } from '../document/foldSequenceDocument';
+import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
+import type { FoldLockedStep, FoldPlainOp, FoldReturnOp } from '../document/foldSequenceDocument';
 import { foldedLineOf } from '../engine/foldEngineCompoundWire';
 import type { FoldReport } from '../engine/foldEngineWire';
+import { FOLD_PENDING_NODE } from '../session/foldSessionState';
 import { foldStepSentence } from '../stepSentence';
 import { operationBadge, operationLabel } from '../stepWords';
 import { diagonalHalfScene, squareScene } from './foldScene.fixtures';
 import {
+  foldEntrySentenceStep,
   foldNodeSentenceStep,
   foldSentenceStepOf,
   foldsInHalf,
   movingInputs,
   referenceOf,
   repeatEarlierOf,
+  returnStepOf,
 } from './foldSentenceStep';
+import { foldPathEntries } from './foldSequencePath';
 import { foldStateFrame } from './foldStateFrame';
 
 const t = i18n.t.bind(i18n);
@@ -607,5 +612,42 @@ describe('a 3D step as its sentence reads it (plan §4)', () => {
     expect(
       foldSentenceStepOf({ ...CORNER_TO_CORNER }, { parent: half, child: null, report: null })
     ).toMatchObject({ direction: 'valley' });
+  });
+});
+
+describe('a step as the path it is on says it', () => {
+  const backTo = (target: string | null): FoldReturnOp => ({
+    kind: 'unfold-to',
+    target,
+    source: { path: 'fh1:path', state: 'fs1:state', targetState: 'fs1:target' },
+  });
+  const document = sequenceOf([
+    step('a', null, valleyAt(0.5)),
+    step('over', 'a', { kind: 'turn', axis: 'vertical' }),
+    step('b', 'over', valleyAt(0.25)),
+    step('back', 'b', backTo('b')),
+  ]);
+  const entries = foldPathEntries(
+    document,
+    document.steps.map((each) => each.id),
+    FOLD_PENDING_NODE,
+    new Map(),
+    FOLD_PENDING_NODE
+  );
+  const unseen = { parent: null, child: null };
+
+  it('goes back to a step by the number the path gives it, which counts no turns', () => {
+    expect(foldEntrySentenceStep(entries, 4, unseen)).toEqual({
+      op: 'unfold-to',
+      sheet: false,
+      number: 2,
+    });
+    expect(returnStepOf(backTo('a'), entries)).toBe(1);
+    expect(returnStepOf(backTo(null), entries)).toBe(0);
+    expect(returnStepOf(valleyAt(0.5), entries)).toBeNull();
+  });
+
+  it('has nothing to say of the sheet the path starts from', () => {
+    expect(foldEntrySentenceStep(entries, 0, unseen)).toEqual({ op: 'unknown' });
   });
 });

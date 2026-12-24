@@ -51,12 +51,9 @@ describe('foldVideoPace', () => {
     expect(foldVideoPace(pleat)).toHaveLength(1);
   });
 
-  it('plays a crease along part of a line once and briefly: it lands marks, and no paper goes over', () => {
-    for (const partial of [pinch, segment]) {
-      const lengths = foldVideoPace(partial);
-      expect(lengths).toHaveLength(1);
-      expect(lengths[0]).toBeLessThan(foldVideoPace(valleyAt(0.5))[0]!);
-    }
+  it('plays a crease along part of a line there and back too, quicker than a whole one', () => {
+    for (const partial of [pinch, segment]) expect(foldVideoPace(partial)).toEqual([750, 750]);
+    expect(foldVideoPace(precreaseAt(0.5))).toEqual([950, 950]);
   });
 
   it('gives a reverse fold longer than a plain one', () => {
@@ -71,12 +68,9 @@ describe('foldVideoPace', () => {
   });
 
   it('plays the folds of a Repeat inside a Repeat in their place', () => {
-    expect(foldVideoPace(repeatOf(pinch, repeatOf(valleyAt(0.5), pinch), valleyAt(0.4)))).toEqual([
-      ...foldVideoPace(pinch),
-      ...foldVideoPace(valleyAt(0.5)),
-      ...foldVideoPace(pinch),
-      ...foldVideoPace(valleyAt(0.4)),
-    ]);
+    const [crease, fold] = [foldVideoPace(pinch), foldVideoPace(valleyAt(0.5))];
+    expect(foldVideoPace(repeatOf(repeatOf(pinch), valleyAt(0.4)))).toEqual([...crease, ...fold]);
+    expect(foldVideoPace(repeatOf(valleyAt(0.4), repeatOf(pinch)))).toEqual([...fold, ...crease]);
   });
 
   it('quickens the folds of a long Repeat alike, to play within four seconds', () => {

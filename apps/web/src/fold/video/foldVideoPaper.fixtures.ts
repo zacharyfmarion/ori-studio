@@ -1,0 +1,44 @@
+/** Paper for the video's tests: corners at places over time, with nothing said of its panels or its layers. */
+import type { Vec3 } from '../canvas/placed/foldPlacedCamera';
+import type { FoldMotionLeg, FoldMovingPaper, FoldStill } from '../engine/foldEngineMotionWire';
+import type { FoldView } from '../engine/foldEngineWire';
+
+export const FRONT: FoldView = { flipped: false, rotation: 0 };
+export const BACK: FoldView = { flipped: true, rotation: 0 };
+
+const NO_STACKING = {
+  plane: new Uint32Array(),
+  layer: new Uint32Array(),
+  lead: new Uint32Array(),
+  orders: new Uint32Array(),
+  edges: new Uint8Array(),
+};
+
+/** A paper whose corners go through `way`, one list of places for each moment. */
+export function paperOf(way: readonly (readonly Vec3[])[]): FoldMovingPaper {
+  const last = way.length - 1;
+  return {
+    sheet: new Float32Array(),
+    ring_start: new Uint32Array(),
+    ring: new Uint32Array(),
+    marks: new Float32Array(),
+    start_marks: 0,
+    moments: Float32Array.from(way, (_, k) => (last === 0 ? 1 : k / last)),
+    places: Float32Array.from(way.flat(2)),
+    start_lean: new Float32Array(way.length),
+    goal_lean: new Float32Array(way.length),
+    start: null,
+    moving: null,
+    goal: NO_STACKING,
+  };
+}
+
+export const stillOf = (places: readonly Vec3[], view = FRONT): FoldStill => ({
+  view,
+  paper: paperOf([places]),
+});
+
+/** A fold that turns nothing and moves nothing, but for what is said of it. */
+export function legOf(leg: Partial<FoldMotionLeg> = {}): FoldMotionLeg {
+  return { start_view: FRONT, goal_view: FRONT, landing: null, cut: null, paper: null, ...leg };
+}

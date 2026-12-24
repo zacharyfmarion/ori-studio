@@ -18,7 +18,12 @@ import {
   type FoldSessionProgress,
 } from '../session/foldSessionState';
 import type { FoldSentenceStep } from '../stepSentence';
-import { foldNodeSentenceStep, foldSentenceStepOf, repeatEarlierOf } from './foldSentenceStep';
+import {
+  foldEntrySentenceStep,
+  foldSentenceStepOf,
+  repeatEarlierOf,
+  returnStepOf,
+} from './foldSentenceStep';
 import type { FoldPathEntry } from './foldSequencePath';
 import type { FoldStateFrame } from './foldStateFrame';
 import { useFoldPath } from './useFoldPath';
@@ -112,24 +117,12 @@ export function useFoldSequenceView(): FoldSequenceView {
 
   const words = useMemo(
     () =>
-      entries.map((entry, index): FoldSentenceStep =>
-        entry.node
-          ? foldNodeSentenceStep(entry.node, {
-              returnStep:
-                entry.node.op?.kind === 'unfold-to'
-                  ? entries.find(
-                      (e) => entry.node?.op?.kind === 'unfold-to' && e.id === entry.node.op.target
-                    )?.number
-                  : null,
-              repeatEarlier: repeatEarlierOf(entry.node.op, entry.node.parent, entries),
-              parent: frames[index - 1] ?? null,
-              child: frames[index] ?? null,
-              report: foldedLineOf(entry.session),
-              pockets: squashPocketsOf(entry.session),
-              spatial: entry.session.spatial ?? null,
-              placedParent: sides[index - 1] ?? null,
-            })
-          : { op: 'unknown' }
+      entries.map((_, index) =>
+        foldEntrySentenceStep(entries, index, {
+          parent: frames[index - 1] ?? null,
+          child: frames[index] ?? null,
+          placedParent: sides[index - 1] ?? null,
+        })
       ),
     [entries, frames, sides]
   );
@@ -144,8 +137,7 @@ export function useFoldSequenceView(): FoldSequenceView {
       status: pendingStep.status,
       op,
       words: foldSentenceStepOf(op, {
-        returnStep:
-          op.kind === 'unfold-to' ? entries.find((e) => e.id === op.target)?.number : null,
+        returnStep: returnStepOf(op, entries),
         // A repeat is added after the step on screen, wherever its range ends.
         repeatEarlier: repeatEarlierOf(op, entries[cursor]?.id ?? null, entries),
         parent: frames[cursor] ?? null,
