@@ -228,6 +228,28 @@ fn layers_that_contradict_each_other_are_marked_without_a_line() {
     assert_eq!((faces, variables), (3, 3));
 }
 
+/// Pleats with a square panel at the end, which has to go up through the two
+/// that stick out past it. What the pleats and that panel force runs in a circle
+/// right through one stack, so there is not one way to arrange it.
+#[test]
+fn a_stack_that_can_be_arranged_no_way_at_all_is_marked() {
+    let folded = Folded::new(
+        &[1.0, 1.0, 1.0, 1.0, 1.5, 1.5, 1.0, 1.0, 1.0, 1.0],
+        &[
+            -180.0, 180.0, -180.0, 180.0, -180.0, 180.0, -180.0, 180.0, 90.0,
+        ],
+    );
+    assert!(
+        matches!(
+            folded.snapshot().verdict,
+            Fold3dVerdict::NoLayerOrder { .. }
+        ),
+        "{:?}",
+        folded.snapshot().verdict
+    );
+    assert_eq!(folded.marked_panels(), vec![4, 6]);
+}
+
 /// Up, over and down through the first panel, which no crease or vertex of the
 /// strip is anywhere near.
 #[test]
