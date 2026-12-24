@@ -20,6 +20,7 @@ import {
   spatialDrawSchedule,
   type SpatialDrawPlane,
 } from './spatialDrawPlan';
+import type { SpatialLines } from './spatialHingeInk';
 import { prepareSpatialInkPlan, type SpatialInkGroup } from './spatialInkPlan';
 import { spatialMaskCopy, type SpatialMaskCopy } from './spatialMaskCopy';
 import {
@@ -65,6 +66,12 @@ export interface Folded3dMeshPayload {
   edgeAssignments: ArrayBuffer;
   /** Per crease, the aux-cut ends on their layer's outline, `Uint8` — `MeshTopology.auxEnds`. */
   auxEnds: ArrayBuffer;
+  /**
+   * Per crease, a vertex of the paper on either side, its own panel's first,
+   * `Int32`. The lines then lie on that paper (`MeshTopology.edgeBeside`), and a
+   * fold is as wide in a plane as between two of them (`nearerInkOwner`).
+   */
+  edgeBeside?: ArrayBuffer;
   /** Camera fit — the mesh is already centroid-relative, so this is the origin. */
   center: [number, number, number];
   radius: number;
@@ -116,7 +123,9 @@ export class FoldedMeshSource {
     private readonly spatialPlan?: SpatialDrawPlane[],
     private readonly spatialInk?: SpatialInkGroup[],
     /** Where the mesh's mask copy holds each mask it copied (`spatialMaskCopy`). */
-    private readonly maskRuns?: SpatialMaskCopy['runs']
+    private readonly maskRuns?: SpatialMaskCopy['runs'],
+    /** Where the lines of a mesh with `edgeBeside` run now. */
+    private readonly lines?: SpatialLines
   ) {}
 
   /** On the worker's canvas, or straight on a visible one, as the start screen's figure is. */
@@ -127,6 +136,8 @@ export class FoldedMeshSource {
     const core = GlCore.create(canvas);
     if (!core) return null;
     const dim = payload.textureDim;
+    const edgeIndices = new Uint32Array(payload.edgeIndices);
+    const edgeBeside = payload.edgeBeside && new Int32Array(payload.edgeBeside);
     try {
       // A spatial mesh's triangles go to the GPU a display layer at a time,
       // so a layer's masks are runs (`spatialDrawLayout`); the plans and the
@@ -142,12 +153,7 @@ export class FoldedMeshSource {
       const spatialPlan = spatial ? prepareSpatialDrawPlan(spatial, spatialSchedule) : undefined;
       const spatialInk =
         spatial && spatialPlan
-          ? prepareSpatialInkPlan(
-              spatial,
-              spatialPlan,
-              new Uint32Array(payload.edgeIndices),
-              spatialSchedule
-            )
+          ? prepareSpatialInkPlan(spatial, spatialPlan, edgeIndices, spatialSchedule)
           : undefined;
       // Each mask the plans would write in more than one call, copied into one
       // run of a second index buffer the mesh holds beside its own, and freed
@@ -188,9 +194,10 @@ export class FoldedMeshSource {
         core,
         {
           faceIndices: layout?.faceIndices ?? new Uint32Array(payload.faceIndices),
-          edgeIndices: new Uint32Array(payload.edgeIndices),
+          edgeIndices,
           edgeAssignments: new Uint8Array(payload.edgeAssignments),
           auxEnds: new Uint8Array(payload.auxEnds),
+          ...(edgeBeside ? { edgeBeside } : {}),
           textureDim: dim,
           ...(maskCopy ? { maskIndices: maskCopy.indices } : {}),
         },
@@ -207,7 +214,12 @@ export class FoldedMeshSource {
         spatial,
         spatialPlan,
         spatialInk,
-        maskCopy?.runs
+        maskCopy?.runs,
+        edgeBeside && {
+          positions: new Float32Array(payload.positions.slice(0)),
+          ends: edgeIndices,
+          beside: edgeBeside,
+        }
       );
       if (!spatial && payload.faceRuns) {
         source.faceRuns = {
@@ -268,6 +280,7 @@ export class FoldedMeshSource {
     if (planes.length !== plan?.length)
       throw new Error('A pose needs a frame for every plane of a spatial mesh');
     this.core.updateTexture('u_originalPosition', positions);
+    this.lines?.positions.set(positions);
     for (let p = 0; p < plan.length; p += 1) {
       const { normal, origin } = plan[p]!.plane;
       for (let axis = 0; axis < 3; axis += 1) {
@@ -294,7 +307,8 @@ export class FoldedMeshSource {
         target,
         this.faceTints,
         this.faceClips,
-        this.maskRuns ?? null
+        this.maskRuns ?? null,
+        this.lines ?? null
       );
       return;
     }

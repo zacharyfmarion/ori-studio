@@ -46,18 +46,23 @@ function payloadOf(mesh: FoldMovingMesh, stage: FoldMovingStage) {
   return { stacking, payload: foldStackingPayload(mesh, stacking, marks) };
 }
 
-/** The lines an order draws: the panel each is on, its pen, its two ends, and which of them are held back. */
+/**
+ * The lines an order draws: the panel each is on, its pen, its two ends, which
+ * of them are held back, and a corner of the paper to its left and to its right.
+ */
 function linesOf(mesh: FoldMovingMesh, stage: FoldMovingStage) {
   const { payload } = payloadOf(mesh, stage);
   const ends = new Uint32Array(payload.edgeIndices);
   const pens = new Uint8Array(payload.edgeAssignments);
   const held = new Uint8Array(payload.auxEnds);
+  const beside = new Int32Array(payload.edgeBeside!);
   return payload.spatial.edgeFaces.map((panel, line) => ({
     panel,
     pen: pens[line]!,
     from: ends[2 * line]!,
     to: ends[2 * line + 1]!,
     held: [!!(held[line]! & EDGE_BOUNDARY_A), !!(held[line]! & EDGE_BOUNDARY_B)],
+    beside: Array.from(beside.subarray(2 * line, 2 * line + 2)),
   }));
 }
 
@@ -149,6 +154,19 @@ describe('the mesh of a moving paper', () => {
         [0.3, 0.4, 0],
         [0.6, 0.4, 0],
       ]);
+    });
+
+    it('gives every line the paper on both sides of it, and the outline the paper on its one', () => {
+      const mesh = marked();
+      const at = (vertex: number) => [mesh.flat[3 * vertex]!, mesh.flat[3 * vertex + 1]!] as const;
+      for (const { pen, from, to, beside } of linesOf(mesh, 'goal')) {
+        const [x, y] = at(from);
+        const [dx, dy] = [at(to)[0] - x, at(to)[1] - y];
+        const sides = beside.map((corner) =>
+          corner < 0 ? 0 : Math.sign(dx * (at(corner)[1] - y) - dy * (at(corner)[0] - x))
+        );
+        expect(sides).toEqual(pen === EDGE_CODE.border ? [1, 0] : [1, -1]);
+      }
     });
 
     it('shows a mark the fold makes once the paper has landed', () => {
