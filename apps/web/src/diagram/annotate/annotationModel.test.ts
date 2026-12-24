@@ -12,7 +12,12 @@ import {
 } from './labelAdvances';
 import { scriptFonts, textCjkKey } from '../fonts/fontScripts';
 import { graphemesOf } from '../../lib/paper/textWrap';
-import type { DiagramPathNode, KnownDiagramAnnotation } from '../document/diagramDocument';
+import type {
+  DiagramPathNode,
+  DiagramUnder,
+  KnownDiagramAnnotation,
+} from '../document/diagramDocument';
+import type { DiagramLineKind } from './lineTypes';
 import { arcToPath, bendPathSegment, pathNodesOf, resetPath } from './annotationPath';
 import { compiledAnnotation } from './annotationPrimitives';
 import {
@@ -124,6 +129,7 @@ import {
   saysOwnPen,
   type PictureMove,
   type PicturePoint,
+  withLineKind,
   withUnder,
 } from './annotationModel';
 import { EDGE_HOOK_REACH_MM, HOOK_INK_MM } from '../../lib/stepDiagram/hookedArrowGeometry';
@@ -2295,6 +2301,29 @@ describe('how deep a mark goes in the folds', () => {
     }
     for (const kind of ['valley-arrow', 'white-arrow', 'solid-line'] as const)
       expect(withUnder({ ...arrow, kind }, deep).under).toEqual({ from: 1 });
+  });
+
+  it('keeps a line’s dots as they were when it is made another type', () => {
+    const line = (kind: DiagramLineKind, under: DiagramUnder): KnownDiagramAnnotation => ({
+      id: 'l-1',
+      kind,
+      from: [0.25, 0.5],
+      to: [0.75, 0.5],
+      under,
+    });
+    const [old, own] = [{ from: 1 }, { from: 1, ownPen: true as const }];
+    // A solid line's dots are always its own, and it says nothing of them.
+    expect(withLineKind(line('solid-line', old), 'valley-line')).toEqual(line('valley-line', own));
+    const solid = cleanAnnotation(withLineKind(line('valley-line', own), 'solid-line'));
+    expect(solid).toEqual(line('solid-line', old));
+    expect(withLineKind(solid, 'mountain-line')).toEqual(line('mountain-line', own));
+    // One saved with its dots in the edges’ pen keeps them.
+    expect(withLineKind(line('valley-line', old), 'mountain-line')).toEqual(
+      line('mountain-line', old)
+    );
+    // A hidden line has no Depth.
+    const hidden = cleanAnnotation(withLineKind(line('valley-line', own), 'hidden-line'));
+    expect(hidden).not.toHaveProperty('under');
   });
 
   it('takes the place of the ends a mark was saved with behind a flap', () => {

@@ -20,13 +20,17 @@ hold:
 
 - **Where it is cut.** It goes under along the flap's edge, across its whole
   width, not square across its centreline. At a fold line it is cut along that
-  line; with no fold line, square across its middle.
+  line, near where it crosses it: one that bends back over the line further on
+  is still under the paper. With no fold line, or one nearly in line with it, it
+  is cut square across.
 - **What is over it.** An arrow drawn up the seam between two flaps has both
   over it and its centreline under neither. One beside a flap can have one barb
   under it. So its flaps are counted along six **lanes**, three to each side of
   its centreline, that follow its taper and its head.
 - **Flaps side by side.** Two flaps over the same stretch, neither over the
   other, are one Depth: the arrow goes under both.
+- **Slivers.** A bit of it over some other flap, too short to be a Depth of its
+  own, goes under with the stretch beside it, so no scrap of it is left on top.
 
 The rest is the fold arrows' own rule and its own code (`markDepth.ts`): which
 end a stretch belongs to, the front one first, 0.3 mm more for each Depth, the
@@ -46,8 +50,8 @@ the arrow goes under it and no hairline shows along a crease between two faces.
   with a dot on every corner. Nothing is filled there, white or black.
 - **Hidden**: under the paper nothing is drawn. One whose tip goes under is laid
   as though its path ended a quarter of its head past the edge, as a fold
-  arrow's head is tucked, at the size the whole arrow has. It is drawn smaller
-  only where less than a stub of its shaft would be left in front.
+  arrow's head is tucked. It keeps its size, and where what is in front is too
+  short for it, it is drawn smaller, as any short white arrow is.
 - A tip that stops within 1 mm of a flap, or less than a quarter of its head
   past its edge, runs on to that quarter in both looks, so a Depth always shows.
 
@@ -55,9 +59,15 @@ the arrow goes under it and no hairline shows along a crease between two faces.
 
 `under.ownPen` says a valley or mountain line is dotted in its own pen. It is
 written whenever a Depth is set, by hand or by a capture. A line saved without
-it keeps the edges' black dots, and a step posed again keeps the look each of
-its lines had. The painter gets two line roles for it, a diagram mountain and a
-diagram valley, hidden.
+it keeps the edges' black dots until its Depth is changed by hand, and a step
+posed again keeps the look each of its lines had. A line made another type keeps
+its dots as they were; a solid line's have always been its own. The painter gets
+two line roles for it, a diagram mountain and a diagram valley, hidden.
+
+### Several marks at once
+
+White and Solid Arrows share the rows with fold arrows selected with them, as
+marks with the same ends do (`diagram-annotate-multi-select.md`).
 
 ### Saved files
 
@@ -75,7 +85,7 @@ diagram valley, hidden.
 
 - `diagram/annotate`: `annotationModel.ts` (`depthEnds`, `canHideUnder`,
   `withUnder`), `markDepth.ts`, a new `bandDepth.ts`, `markUnder.ts`,
-  `annotationPrimitives.tsx`, `useMarkDepth.ts`
+  `annotationPrimitives.tsx`, `useMarkDepth.ts`, `useStepAnnotations.ts`
 - `diagram/document`: `diagramDocument.ts`, `diagramFile.ts`;
   `diagram/fold/foldArrowUnder.ts`
 - `lib/stepDiagram`: `stepDiagramModel.ts`, `stepDiagramGeometry.ts`, a new
@@ -85,11 +95,13 @@ diagram valley, hidden.
 
 ## Checklist
 
-- [ ] Model and file: `under` on a white arrow, `ownPen` on a line
-- [ ] Count a band's flaps by lanes
-- [ ] Draw it: clipped in front, dotted or left out under the paper, tucked tip
-- [ ] The room a page leaves it follows what is drawn
-- [ ] Lines dotted in their own pen; saved ones as they were
-- [ ] Tests, saved arrows' markup unchanged among them
-- [ ] Browser: canvas, page, enlarged step, PDF
-- [ ] `npm run diagram-corpus`
+- [x] Model and file: `under` on a white arrow, `ownPen` on a line
+- [x] Count a band's flaps by lanes
+- [x] Draw it: clipped in front, dotted or left out under the paper, tucked tip
+- [x] The room a page leaves it follows what is drawn
+- [x] Lines dotted in their own pen; saved ones as they were
+- [x] Tests, saved arrows' markup unchanged among them
+- [x] Browser: canvas, page, enlarged step, PDF
+- [x] `npm run diagram-corpus`: 0 of 420 steps changed. Beside it, saved forms of
+      every mark with a Depth drawn on its folded steps by main and by this change:
+      the same, byte for byte

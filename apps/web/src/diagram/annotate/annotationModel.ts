@@ -11,6 +11,7 @@
  */
 import type { CircleDrawingMode } from './circleDrawing';
 import type { DiagramFoldArrowShape } from './foldArrowShape';
+import type { DiagramLineKind } from './lineTypes';
 import { pushLookFor, type DiagramPushShape } from './pushShape';
 import { flattenPath, pathChordArea, type Cubic } from '../../lib/cubicBezier';
 import { snapAngle, TRANSFORM_ROTATION_SNAP_RADIANS } from '../../lib/transformBox';
@@ -1668,6 +1669,21 @@ export function withColor(
 ): KnownDiagramAnnotation {
   const { color: _was, ...rest } = annotation;
   return color !== null && carriesColor(annotation.kind) ? { ...rest, color } : rest;
+}
+
+/**
+ * A line made another kind of line: the same line, its ends and id kept, its
+ * colour lost where the new kind has none. Under the paper, one whose dots were
+ * its own stays so where the new kind has to say it ({@link saysOwnPen}).
+ */
+export function withLineKind(
+  annotation: KnownDiagramAnnotation,
+  kind: DiagramLineKind
+): KnownDiagramAnnotation {
+  const line = withColor({ ...annotation, kind }, annotation.color ?? null);
+  return line.under && !saysOwnPen(annotation.kind)
+    ? withUnder(line, { ...line.under, ownPen: true })
+    : line;
 }
 
 /**

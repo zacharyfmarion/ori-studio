@@ -179,14 +179,17 @@ describe('a white arrow under the paper', () => {
     expect(tail).toEqual({ outline: drawn(arrow()).outline, dotted: [] });
   });
 
-  it('is drawn smaller only where its head at its own size would leave no shaft in front', () => {
+  it('is drawn smaller, left out, where what is in front is too short, as any short one is', () => {
     const { neck, headLength, headWidth } = whiteArrowSize('regular', project);
     const at = (edge: number) => drawn(arrow({ cover: [PAPER], tip: edge / LONG, leftOut: true }));
-    const enough = 0.75 * headLength + 0.5 * neck;
+    // Three quarters of its head, and the least shaft a short arrow in front has.
+    const enough = 0.75 * headLength + 1.5 * neck;
     expect(widthOf(at(enough + 0.1))).toBeCloseTo(headWidth, 6);
     const small = at(enough / 2);
     expect(widthOf(small)).toBeCloseTo(headWidth / 2, 6);
     expect(tipOf(small)).toBeCloseTo(20 + enough / 2 + (WHITE_ARROW_TUCK * headLength) / 2, 6);
+    const short = drawn(arrow(undefined, { long: (headLength + 1.5 * neck) / 2 }));
+    expect(widthOf(short)).toBeCloseTo(widthOf(small), 6);
   });
 
   it('is not drawn at all where it is left out from its tail on', () => {

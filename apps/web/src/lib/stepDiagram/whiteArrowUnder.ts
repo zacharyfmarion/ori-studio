@@ -9,8 +9,8 @@
  * A tip that goes under reaches at least a quarter of its head past the edge,
  * as a fold arrow's does, and one that would stop nearer is run straight on to
  * there, so that going under always shows. Left out, the arrow is laid as
- * though its path ended there, at the size the whole arrow is drawn at: smaller
- * only where that would leave no more than a stub of its shaft in front.
+ * though its path ended there, and drawn smaller where what is in front is too
+ * short for it, as any short one is ({@link whiteArrowFit}).
  *
  * Pure.
  */
@@ -38,8 +38,6 @@ import type { DiagramHeadCover, StepDiagramPrimitive } from './stepDiagramModel'
 
 /** How much of its head a tip reaches past the edge it goes under: as much as a fold arrow's (`HEAD_TUCK_MM`). */
 export const WHITE_ARROW_TUCK = 0.25;
-/** The least of its shaft one left out past an edge shows in front of it, in necks. */
-const LEAST_STUB = 0.5;
 /** The least turn, in radians, that is a corner of an outline to the eye; the runs of a curve turn less. */
 const CORNER_TURN = (20 * Math.PI) / 180;
 
@@ -65,8 +63,10 @@ export function whiteArrowInk(
   let end = whole.length;
   if (under.tip !== undefined) {
     const edge = under.tip * whole.length;
-    const shown = (1 - WHITE_ARROW_TUCK) * size.headLength + LEAST_STUB * size.neck;
-    if (under.leftOut) fit = Math.min(fit, edge / shown);
+    if (under.leftOut) {
+      const shown = { ...size, headLength: (1 - WHITE_ARROW_TUCK) * size.headLength };
+      fit = Math.min(fit, whiteArrowFit(edge, shown));
+    }
     const tucked = edge + WHITE_ARROW_TUCK * size.headLength * fit;
     end = under.leftOut ? tucked : Math.max(end, tucked);
   }
