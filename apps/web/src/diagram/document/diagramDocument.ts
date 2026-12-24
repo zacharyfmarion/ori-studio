@@ -58,6 +58,7 @@ import {
   editedCardMarksGone,
   isCardMark,
   releaseCardMarks,
+  releaseFoldLines,
   withEditTags,
 } from './cardMarks';
 import { noteOrderGesture } from './orderGesture';
@@ -1686,13 +1687,15 @@ export interface KnownDiagramAnnotation {
    * as it was pulled, `edited` once the author changed it. It follows the
    * card — Replace from References and another way swap it — where a mark
    * with none is the author's own. Read only on a step that shows a card
-   * (`isCardMark`); unsaid on every mark drawn by hand.
+   * (`isCardMark`), and on one made from a crease pattern, where an
+   * `untouched` line is one the app drew (`isFoldLine`); unsaid on every mark
+   * drawn by hand.
    */
   imported?: DiagramImportedMark;
   unknown?: undefined;
 }
 
-/** Where a mark lifted from a References card stands (17d): as pulled, or changed by the author since. */
+/** Where a mark the app brought stands (17d): as it came, or changed by the author since. */
 export type DiagramImportedMark = 'untouched' | 'edited';
 
 /**
@@ -1963,8 +1966,36 @@ export interface DiagramDocument {
    * after the author's edit of them ({@link DiagramTitleBlockContent.room}).
    */
   titleBlockContent?: DiagramTitleBlockContent;
+  /** Which steps have the app draw their fold lines (`foldLines/`); absent where none was ever asked. */
+  foldLines?: DiagramFoldLines;
   /** What a newer build wrote here that this build cannot read, written back as it came. */
   newer?: DiagramNewerFields;
+}
+
+/** A stretch of the sheet, `[x1, y1, x2, y2]` in shares of its longer side about its middle. */
+export type DiagramSheetStretch = readonly [number, number, number, number];
+
+/** Whether the app draws a step's fold lines, taken from the step after it. */
+export interface DiagramStepFoldLines {
+  on: boolean;
+  /** Where its author took a line away: none is drawn there again until they are turned off and on. */
+  removed?: readonly DiagramSheetStretch[];
+}
+
+/**
+ * Which steps have the app draw their fold lines
+ * (`implementation-plans/diagram-fold-lines-between-steps.md`). Kept on the
+ * document rather than on each step, so a build that does not know them
+ * carries them and still edits the steps.
+ */
+export interface DiagramFoldLines {
+  /** Steps added from now on are left without. Unsaid, they are turned on, for good. */
+  newSteps?: false;
+  /**
+   * Each step's switch, by its id. A step with none was never asked: one from
+   * before fold lines were drawn, or added while {@link newSteps} was off.
+   */
+  steps: Readonly<Record<string, DiagramStepFoldLines>>;
 }
 
 /**
@@ -2163,6 +2194,15 @@ export interface DiagramNewerFields {
    * until that part is set here.
    */
   titleBlockContent?: Readonly<Record<string, unknown>>;
+  /**
+   * Fields of the document's fold lines, and of a step's switch by the step's
+   * id, that this build has no name for: written back beside what this build
+   * says there, a step's for as long as it has a switch.
+   */
+  foldLines?: {
+    readonly fields?: Readonly<Record<string, unknown>>;
+    readonly steps?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  };
 }
 
 export type DiagramIdFactory = IdFactory<'diagram' | 'step' | 'turn' | 'annotation' | 'asset'>;
@@ -2670,7 +2710,7 @@ export function setStepPicture(
   return updateStep(withAsset, stepId, (step) =>
     startsWhole(
       step,
-      releaseCardMarks({
+      releaseCardMarks(step, {
         ...step,
         // An import's fold notice is about the picture this replaces.
         importStatus: undefined,
@@ -2721,6 +2761,7 @@ export function setLinkedPicture(
   return updatePicture(withAsset, stepId, (current) =>
     // A card's marks are the author's once its picture is a capture (17d).
     releaseCardMarks(
+      current,
       withCarriedAnnotations(
         current,
         {
@@ -3466,7 +3507,7 @@ function sameAnnotations(
 export function removeStepPicture(document: DiagramDocument, stepId: string): DiagramDocument {
   return updateStep(document, stepId, (step) =>
     stepHasPicture(step)
-      ? releaseCardMarks({
+      ? releaseCardMarks(step, {
           ...step,
           importStatus: undefined,
           source: null,
@@ -3506,7 +3547,7 @@ function jsonOnce(value: object): string {
  * Everything a newer build wrote that this build carries without reading, as
  * JSON, one part each: its steps and turns, the annotations and assets this
  * build cannot read, and the document's own fields, page fields, style, page
- * arrangements and title block parts it does not read. An asset or a thumbnail named anywhere in it is kept, since
+ * arrangements, title block parts and fold line fields it does not read. An asset or a thumbnail named anywhere in it is kept, since
  * only that newer build knows what the name is for. The thumbnails carried
  * for those steps are no part of it: they are what it keeps.
  */
@@ -3532,6 +3573,7 @@ export function carriedJson(
     newer?.style,
     newer?.pageArrangements,
     newer?.titleBlockContent,
+    newer?.foldLines,
   ]) {
     if (part) parts.push(jsonOnce(part));
   }
@@ -4084,7 +4126,8 @@ function updatePicture(
 /**
  * Edit one step; a turn, an unknown id or a newer build's step is left as it
  * is. An edit that leaves the step a source that cannot be drawn lit — an
- * upload, a References card, none — takes its own light with it (D4).
+ * upload, a References card, none — takes its own light with it (D4), and one
+ * that takes its crease pattern away takes the fold lines drawn for it.
  */
 function updateStep(
   document: DiagramDocument,
@@ -4095,7 +4138,7 @@ function updateStep(
   if (index < 0) return document;
   const step = document.steps[index];
   if (isTurn(step) || isLockedStep(step)) return document;
-  const edited = edit(step);
+  const edited = releaseFoldLines(step, edit(step));
   const next = canHoldLight(edited.source) ? edited : withStepLight(edited, null);
   if (next === step) return document;
   const steps = document.steps.slice();

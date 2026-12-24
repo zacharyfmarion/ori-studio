@@ -52,6 +52,12 @@ import { newDiagram, titleBlockWords } from '../../../diagram/document/newDiagra
 import { trackDiagramImportedMarkEdited } from '../../../analytics';
 import { annotationEventKind } from '../../../diagram/annotate/annotationEventKind';
 import { cardMarkEdits } from '../../../diagram/document/cardMarks';
+import {
+  copyFoldLineSwitches,
+  setFoldLines,
+  setNewStepFoldLines,
+} from '../../../diagram/foldLines/foldLineSwitches';
+import { settleFoldLines } from '../../../diagram/foldLines/settleFoldLines';
 import { requestConfirmation } from '../../commandDialogStore';
 import {
   commitStepCapture,
@@ -344,11 +350,15 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       // is adopted, Zach 2026-10-15): one rule, here, whatever the edit was, so
       // no verb can forget it.
       const { document: settled, settled: count } = settlePlaces(base, followed);
+      // The fold lines the app draws follow the steps they are drawn for, in the
+      // same undo step (`diagram-fold-lines-between-steps.md`): one rule, here,
+      // whatever the edit was.
+      const lined = settleFoldLines(base, settled);
       // An asset nothing refers to any more goes as the edit lands. Each undo
       // snapshot keeps its own assets table, so undo still has the picture a
       // replace took away; and with the current diagram no longer holding it,
       // the history byte cap (`trimDiagramHistory`) sees what only history keeps.
-      const next = withReferencedAssets(settled);
+      const next = withReferencedAssets(lined);
       // Where the edit changed the title block's words, the next layout measures the room they need (Zach, 2026-10-15).
       noteTitleBlockEdit(before, next);
       return {
@@ -625,7 +635,10 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
           const result = duplicateSteps(document, stepIds);
           if (!result) return document;
           copies = { originals: result.originalIds, copyIds: result.copyIds };
-          return result.document;
+          return copyFoldLineSwitches(
+            result.document,
+            result.copyIds.map((copyId, index) => [copyId, result.originalIds[index]!])
+          );
         }
       );
       const made = copies as { originals: string[]; copyIds: string[] } | null;
@@ -651,7 +664,7 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
         const result = duplicateStep(document, stepId);
         if (!result) return document;
         copyId = result.stepId;
-        return result.document;
+        return copyFoldLineSwitches(result.document, [[copyId, stepId]]);
       });
       if (!next || copyId === null) return null;
       set(selection(copyId));
@@ -702,6 +715,16 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
 
     keepDiagramAnnotations: (stepId) =>
       commit('Keep annotations', (document) => keepStepAnnotations(document, stepId)) !== null,
+
+    setDiagramFoldLines: (stepIds, on) =>
+      commit(on ? 'Add fold lines' : 'Remove fold lines', (document) =>
+        setFoldLines(document, stepIds, on)
+      ) !== null,
+
+    setDiagramNewStepFoldLines: (on) =>
+      commit(on ? 'Turn on automatic fold lines' : 'Turn off automatic fold lines', (document) =>
+        setNewStepFoldLines(document, on)
+      ) !== null,
 
     setDiagramAnnotateTool: (tool) => {
       if (tool !== get().diagramAnnotateTool) set({ diagramAnnotateTool: tool });

@@ -2930,6 +2930,10 @@ export interface DiagramSliceActions {
   closeDiagramStep: () => void;
   /** Keep a step's annotations where they are on the picture it has now (`keepStepAnnotations`). */
   keepDiagramAnnotations: (stepId: string) => boolean;
+  /** Turn the fold lines the app draws on or off for these steps (`diagram/foldLines/`). Whether any changed. */
+  setDiagramFoldLines: (stepIds: readonly string[], on: boolean) => boolean;
+  /** Whether steps added from now on have the app draw their fold lines. */
+  setDiagramNewStepFoldLines: (on: boolean) => boolean;
   /** Choose what Annotate draws next: a kind, Edit Path, or null for Select. */
   setDiagramAnnotateTool: (tool: AnnotateTool) => void;
   /** Turn Model on or off in Pose's 3D view: view state, never history. */

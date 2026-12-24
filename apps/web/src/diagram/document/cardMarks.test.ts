@@ -293,7 +293,7 @@ describe('the tag', () => {
     const read = { ...stepOf(document, stepId), source: null, picture: null };
     expect(isCardMark(read, read.annotations[0]!)).toBe(false);
     const released = stepOf(removeStepPicture(document, stepId), stepId);
-    expect(releaseCardMarks(released)).toBe(released);
+    expect(releaseCardMarks(released, released)).toBe(released);
   });
 });
 
