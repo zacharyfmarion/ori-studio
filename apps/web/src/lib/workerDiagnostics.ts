@@ -28,6 +28,8 @@ export type WorkerName =
   | 'precrease'
   /** The Fold engine's bridge; see store/workspaceStore/foldSequenceRuntime.ts. */
   | 'fold-sequence'
+  /** The Fold video window's preview and its file; see fold/video/foldVideoStudioClient.ts. */
+  | 'fold-video'
   /** A Layer order engine: the dialog's session and its count, or a host's; see layer-order/engine/layerOrderRuntime.ts. */
   | 'layer-order'
   /** One diagram PDF, spawned per export and terminated after it; see diagram/export/browserPdfWriter.ts. */
