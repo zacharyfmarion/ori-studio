@@ -85,16 +85,31 @@ so a grid offers it too (my call: a grid had no step-number control at all).
 
 ### Step files
 
-Whether a file prints its number stays the export's own choice; how is the
-diagram's. With Before text, a file that prints both its number and its text
-runs the number into the text, and a same-size canvas keeps no room over the
-picture for it. With Hidden the export's Number checkbox still decides,
-placing the number as the rule does.
+The export dialog offers the same four choices for its step files, in the Page
+pane's words and order (Zach, 2026-12-24, in place of a Number switch that left
+how it printed to the diagram). `stepFileNumber.ts` has the rules:
+
+- The files print numbers as the diagram's pages do until the dialog is told
+  otherwise. What it is told is remembered for the next export, whatever that
+  diagram's pages do; picking what the pages do is remembered as following them.
+  A remembered switch reads as following when it was on, and as Hidden when off.
+- All four are offered on either layout. Before text needs a text to go before,
+  so it is offered only while the files print their instructions. With them off,
+  such a number stands apart where the pages' rule puts one, and goes before the
+  text again when they are back.
+- At corner is the canvas's corner, or a cropped file's drawing's. By drawing is
+  the flow pages' placement (`stepNumberPlace.ts`), kept inside a same-size
+  canvas's clear space.
+- At corner and By drawing keep the same room over the picture on a same-size
+  canvas, so switching between them never resizes it; Before text and Hidden
+  keep none.
 
 ### Analytics and i18n
 
 - `diagram page setup changed` (`step_numbers`) gains `caption` and `hidden`
   as `step_numbers` choices.
+- `diagram exported`: `number` says the choice a ZIP's files print, where it
+  was `shown` or `hidden` until 2026-12-24.
 - New labels and the rewritten help in every locale.
 
 ## Affected Areas
@@ -107,7 +122,8 @@ placing the number as the rule does.
   `composeDiagramPage.ts`, `diagramPages.ts`, `stepNumberSwitch.ts`,
   `useDiagramPageSetup.ts`, `usePageLayers.ts`, `zoomArrows.ts`, a new
   `stepNumberDisplay.ts`
-- `apps/web/src/diagram/export/stepFiles.ts`
+- `apps/web/src/diagram/export/`: `stepFiles.ts`, `stepFileNumber.ts`,
+  `stepFileGeometry.ts`, `diagramExportSettings.ts`
 - `apps/web/src/components/diagram/DiagramPagePacking.tsx`,
   `DiagramPagesPlacement.tsx`, `components/panels/DiagramPagePanel.tsx`
 - `apps/web/src/store/workspaceStore/` (the step-numbers action)
@@ -123,6 +139,7 @@ placing the number as the rule does.
 - [x] Flow packing without a number's room; `pack-12`; held pages keep their room (tests)
 - [x] Hit testing, Layers rows, drag targets, glyph/arrow obstacles without a Number part
 - [x] Step files follow the display
+- [x] The export dialog's own choice of the four for its step files (2026-12-24)
 - [x] Page pane dropdown in Layout for both layouts; store action one undo step; selection let go
 - [x] Analytics enum, i18n in all locales
 - [x] Record the setting in `diagram-document-evolution.md`

@@ -21,6 +21,13 @@ type NumberSetup = Pick<DiagramPageSetup, 'layout' | 'stepNumbers' | 'stepNumber
 /** The Page pane's Step numbers choices: where a number standing apart goes, or how else it is shown. */
 export type DiagramStepNumberChoice =
   DiagramStepNumberPlace | Exclude<DiagramStepNumberDisplay, 'apart'>;
+/** Every choice, in the order its row offers them: a flow page's, and a step file's (`export/stepFileNumber.ts`). */
+export const STEP_NUMBER_CHOICES: readonly DiagramStepNumberChoice[] = [
+  'box',
+  'ink',
+  'caption',
+  'hidden',
+];
 
 /** A step's number stands apart from its caption: at a corner, or by its drawing. */
 export function numbersStandApart(setup: Pick<DiagramPageSetup, 'stepNumberDisplay'>): boolean {
@@ -49,7 +56,9 @@ export function captionRunIn(
 
 /** The choices a layout offers: a grid's numbers apart are always at its cell's corner. */
 export function stepNumberChoices(layout: DiagramPageLayout): readonly DiagramStepNumberChoice[] {
-  return layout === 'flow' ? ['box', 'ink', 'caption', 'hidden'] : ['box', 'caption', 'hidden'];
+  return layout === 'flow'
+    ? STEP_NUMBER_CHOICES
+    : STEP_NUMBER_CHOICES.filter((choice) => choice !== 'ink');
 }
 
 /** The choice a page setup shows: a grid's numbers apart at its corner, whatever the flow's rule. */
