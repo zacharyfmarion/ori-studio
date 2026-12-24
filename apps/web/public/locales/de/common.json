@@ -148,6 +148,8 @@
     "foldExportStepHint": "Das Faltmuster des angezeigten Schritts als SVG oder PNG exportieren",
     "foldExportSteps": "Schritte exportieren...",
     "foldExportStepsHint": "Das Faltmuster jedes Schritts exportieren, als ein ZIP",
+    "foldExportVideo": "Video exportieren...",
+    "foldExportVideoHint": "Die gezeigten Schritte als MP4-Video exportieren, in dem das Papier gefaltet wird",
     "foldGoToStep": "Gehe zu einem Schritt, um ihn zu exportieren",
     "foldImportCp": "CP importieren...",
     "foldImportCpHint": "Einen Schritt hinzufügen, der das Papier zu einem Faltmuster zusammenlegt",

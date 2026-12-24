@@ -148,6 +148,8 @@
     "foldExportStepHint": "Exporter le patron de plis de l’étape affichée en SVG ou PNG",
     "foldExportSteps": "Exporter les étapes...",
     "foldExportStepsHint": "Exporter le patron de plis de chaque étape, dans un ZIP",
+    "foldExportVideo": "Exporter en vidéo...",
+    "foldExportVideoHint": "Exporter les étapes affichées dans une vidéo MP4 où l’on voit le papier se plier",
     "foldGoToStep": "Allez à une étape pour l’exporter",
     "foldImportCp": "Importer un CP...",
     "foldImportCpHint": "Ajouter une étape qui replie le papier selon un patron de plis",

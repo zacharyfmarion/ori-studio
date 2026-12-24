@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createInstance } from 'i18next';
 import { describe, expect, it } from 'vitest';
 import i18n from '../../i18n';
 import { foldVideoCutNote } from './foldVideoCutNote';
@@ -16,6 +19,18 @@ const note = (
   cuts: readonly number[],
   range = { first: 0, last: steps.length - 1 }
 ) => foldVideoCutNote({ steps, range, cuts }, 'en', i18n.t.bind(i18n));
+
+/** A `t` over the words the app loads for a language, not the English in the code. */
+function loadedWords(language: string) {
+  const path = resolve(process.cwd(), `public/locales/${language}/dialogs.json`);
+  const instance = createInstance();
+  void instance.init({
+    lng: language,
+    resources: { [language]: { dialogs: JSON.parse(readFileSync(path, 'utf8')) } },
+    initImmediate: false,
+  });
+  return instance.t.bind(instance);
+}
 
 describe('foldVideoCutNote', () => {
   it('says nothing when every step moves', () => {
@@ -42,6 +57,25 @@ describe('foldVideoCutNote', () => {
     expect(note(steps, [17], { first: 3, last: 3 })).toBeNull();
     expect(note(steps, [17], { first: 17, last: 17 })).toBe('Step 18 cuts to its result.');
     expect(note(sequence(2), [0, 1])).toBe('Steps 1 and 2 cut to their results.');
+  });
+
+  it.each([
+    [
+      'en',
+      'Step 18 cuts to its result; everything else moves.',
+      'Steps 3 and 18 cut to their results; everything else moves.',
+    ],
+    [
+      'ru',
+      'Шаг 18 сразу переходит к результату; всё остальное движется.',
+      'Шаги 3 и 18 сразу переходят к результату; всё остальное движется.',
+    ],
+  ])('tells one step from several in the words loaded for "%s"', (language, one, several) => {
+    const steps = sequence(26);
+    const range = { first: 0, last: 25 };
+    const t = loadedWords(language);
+    expect(foldVideoCutNote({ steps, range, cuts: [17] }, language, t)).toBe(one);
+    expect(foldVideoCutNote({ steps, range, cuts: [2, 17] }, language, t)).toBe(several);
   });
 
   it('leaves out a turn of the model, which has no number to give', () => {

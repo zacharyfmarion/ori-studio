@@ -1996,6 +1996,7 @@
       "deleteStepAndFollowing": "删除此步骤及之后的步骤",
       "exportFold": "导出 FOLD…",
       "exportSteps": "导出步骤…",
+      "exportVideo": "导出视频…",
       "foldKind": "折法",
       "importCp": "导入 CP…",
       "lockedHint": "此步骤由更新版本的 Ori Studio 创建。",

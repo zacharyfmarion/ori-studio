@@ -26,10 +26,13 @@ export function foldVideoCutNote(
       steps: numbered.length,
     });
   }
-  const named = { count: cuts.length, steps: formatStepNumbers(cuts, language, t) };
-  if (cuts.length === numbered.length) {
+  // `count` stands in each call for the extractor, which finds the plural by it.
+  const count = cuts.length;
+  const steps = formatStepNumbers(cuts, language, t);
+  if (count === numbered.length) {
     return t('dialogs:foldVideo.cutsOnly', 'Steps {{steps}} cut to their results.', {
-      ...named,
+      count,
+      steps,
       defaultValue_one: 'Step {{steps}} cuts to its result.',
     });
   }
@@ -37,7 +40,8 @@ export function foldVideoCutNote(
     'dialogs:foldVideo.cuts',
     'Steps {{steps}} cut to their results; everything else moves.',
     {
-      ...named,
+      count,
+      steps,
       defaultValue_one: 'Step {{steps}} cuts to its result; everything else moves.',
     }
   );

@@ -44,6 +44,7 @@ export function FieldRow({
   title,
   className,
   divider = true,
+  shortLabel = false,
   readout,
   onClick,
   onReset,
@@ -114,6 +115,12 @@ export function FieldRow({
    * sections — goes without.
    */
   divider?: boolean;
+  /**
+   * The label is one short word in every language, over a control with several:
+   * its column is as wide as the word, and the control has the rest. A longer
+   * one would take the control's room instead of wrapping.
+   */
+  shortLabel?: boolean;
   /** A number beside the control, as the slider's value is: dimmed with the row. */
   readout?: ReactNode;
   /**
@@ -146,6 +153,7 @@ export function FieldRow({
     'data-noted': noteLine || undefined,
     'data-disabled': disabled || undefined,
     'data-divider': divider ? undefined : 'none',
+    'data-short-label': shortLabel || undefined,
   };
   const rootClass = className ? `${styles.row} ${className}` : styles.row;
 

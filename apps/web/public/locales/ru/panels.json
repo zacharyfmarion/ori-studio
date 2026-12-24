@@ -2279,6 +2279,7 @@
       "deleteStepAndFollowing": "Удалить этот шаг и все следующие",
       "exportFold": "Экспорт FOLD…",
       "exportSteps": "Экспорт шагов…",
+      "exportVideo": "Экспорт видео…",
       "foldKind": "Складка",
       "importCp": "Импорт CP…",
       "lockedHint": "Этот шаг создан в более новой версии Ori Studio.",

@@ -148,6 +148,8 @@
     "foldExportStepHint": "Exportar el patrón de pliegues del paso en pantalla como SVG o PNG",
     "foldExportSteps": "Exportar pasos...",
     "foldExportStepsHint": "Exportar el patrón de pliegues de cada paso, en un ZIP",
+    "foldExportVideo": "Exportar vídeo...",
+    "foldExportVideoHint": "Exportar los pasos mostrados como un vídeo MP4 en el que se ve cómo se pliega el papel",
     "foldGoToStep": "Ve a un paso para exportarlo",
     "foldImportCp": "Importar CP...",
     "foldImportCpHint": "Añadir un paso que pliega el papel según un patrón de pliegues",

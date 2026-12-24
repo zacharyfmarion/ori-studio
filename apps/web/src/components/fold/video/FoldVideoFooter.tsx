@@ -78,7 +78,7 @@ function Note({ binding }: { binding: FoldVideoExportBinding }) {
       <DialogFootNote tone="danger" layout="wide">
         {t(
           'dialogs:foldVideo.unrecordable',
-          'This browser can’t make MP4 videos. A current Chrome, Edge, Firefox or Safari can.'
+          'This browser can’t make MP4 videos: try a current one, or the desktop app.'
         )}
       </DialogFootNote>
     );

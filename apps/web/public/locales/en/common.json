@@ -148,6 +148,8 @@
     "foldExportStepHint": "Export the step on screen’s crease pattern as SVG or PNG",
     "foldExportSteps": "Export Steps...",
     "foldExportStepsHint": "Export each step’s crease pattern, as one ZIP",
+    "foldExportVideo": "Export Video...",
+    "foldExportVideoHint": "Export the steps shown as an MP4 video of the paper being folded",
     "foldGoToStep": "Go to a step to export it",
     "foldImportCp": "Import CP...",
     "foldImportCpHint": "Add a step that collapses the paper into a crease pattern",
