@@ -6,7 +6,7 @@
 import { toast } from 'sonner';
 import { create } from 'zustand';
 import { trackPatternEditorClosed, trackPatternEditorOpened } from '../analytics';
-import { evaluateCpCheckGate, type CpGatePolicy } from '../cp-workspace/diagnostics/checkGate';
+import type { CpGatePolicy } from '../cp-workspace/diagnostics/checkGate';
 import { takeCpRegionFocus } from '../cp-workspace/regions/regionFocusRequest';
 import { cpCamera } from '../cp-workspace/renderer/cpCameraRegistry';
 import { resetShiftLatch } from '../cp-workspace/touchModifiers/shiftLatch';
@@ -15,7 +15,12 @@ import type { OristudioCpDocumentSnapshot } from '../engine/oristudioCpTypes';
 import type { CpClient } from '../engines/cpTaskSession';
 import i18n from '../i18n';
 import { endWheelBurst } from '../lib/wheelBurst';
-import { cpCommitBlock, createCpEditorCommit, type CpEditorCommitting } from './cpEditorCommit';
+import {
+  cpCheckVerdict,
+  cpCommitBlock,
+  createCpEditorCommit,
+  type CpEditorCommitting,
+} from './cpEditorCommit';
 import { createCpEditorImport, type CpEditorImporting } from './cpEditorImport';
 import type { CpEditorStart, PrivateCpEditor } from './privateCpEditor';
 
@@ -41,9 +46,10 @@ export type CpEditorCommit =
 
 /** What keeps a pattern from being landed. */
 export interface CpEditorGate {
-  readonly checks: CpGatePolicy;
-  /** What the button says while the check's findings block it. */
-  readonly blockedReason: string;
+  /** Left out, the check's findings keep nothing back. */
+  readonly checks?: CpGatePolicy;
+  /** What the button says while they block it. */
+  readonly blockedReason?: string;
   /** Why these sheets cannot be landed, or null. Asked before the findings count. */
   condition?(sheets: CpSheetIndex): string | null;
 }
@@ -70,9 +76,12 @@ export interface CpEditorRequest {
   readonly commitLabel: string;
   readonly discardMessage: string;
   readonly gate: CpEditorGate;
+  /** Another way to land it, with a button of its own beside the commit button. */
+  readonly instead?: { readonly label: string; readonly gate: CpEditorGate };
   /**
-   * Land the pattern, or `instead` in the other way the last answer named.
-   * Nothing may land once `signal` aborts: the answer is not read.
+   * Land the pattern, or `instead` in the other way: the one above, or the one
+   * the last answer named. Nothing may land once `signal` aborts: the answer is
+   * not read.
    */
   commit(draft: CpEditorDraft, signal: AbortSignal, instead: boolean): Promise<CpEditorCommit>;
   /** Where focus goes as it closes. */
@@ -177,9 +186,7 @@ function trackClosed({ request, editor }: CpEditorOpening, how: CpEditorEnding):
   const gate = (): 'ok' | 'warn' | 'blocked' | null => {
     if (!examined) return null;
     if (cpCommitBlock(examined, request.gate)) return 'blocked';
-    const { check } = examined;
-    const warns = evaluateCpCheckGate(check, check.revision, request.gate.checks) === 'warn';
-    return warns ? 'warn' : 'ok';
+    return cpCheckVerdict(examined.check, request.gate) === 'warn' ? 'warn' : 'ok';
   };
   const { kind } = request.start;
   const opened = kind === 'empty' ? 'none' : kind;

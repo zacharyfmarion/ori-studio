@@ -1561,7 +1561,9 @@
     },
     "pattern": {
       "addAsCreasePattern": "Add as crease pattern",
+      "addAsFoldedFigure": "Add as folded figure",
       "applyAsCreasePattern": "Apply as crease pattern",
+      "applyAsFoldedFigure": "Apply as folded figure",
       "gone": "The step this pattern came from is gone, or shows something else now",
       "noSheet": "No sheet of paper was found: the pattern needs a closed border",
       "notAdded": "Couldn’t add this step",
