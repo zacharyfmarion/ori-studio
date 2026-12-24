@@ -22,6 +22,7 @@ import {
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
 import { foldStepStep } from '../document/diagramSteps.fixtures';
+import { enlargeStep, unenlargeStep } from '../zoom/zoomFrames';
 import {
   BOOK,
   BOOK_CREASE,
@@ -344,6 +345,37 @@ describe('turning fold lines on and off', () => {
     const off = settle(own, setFoldLines(own, ['sheet'], false));
     expect(marks(off, 'sheet').map(({ id }) => id)).toEqual(['own']);
     expect(lines(off, 'book')).toHaveLength(1);
+  });
+});
+
+describe('an enlarged step', () => {
+  it('has its lines cut at its frame, and whole again once it is not enlarged', () => {
+    const area: KnownDiagramAnnotation = {
+      id: 'area',
+      kind: 'zoom',
+      from: [0.5, 0.3],
+      to: [0.5, 0.3],
+      radius: 0.2,
+    };
+    const document = drawn(sheet(), patternStep('close', 'blank'), book());
+    const [whole] = lines(document, 'close');
+    const marked = edit(document, 'sheet', () => [area]);
+    const { document: near } = enlargeStep(marked, 'close', marked.assets);
+    const enlarged = settle(marked, near);
+    expect(of(enlarged, 'close').zoom?.frame).toEqual({
+      centre: [0.5, 0.3],
+      radius: expect.closeTo(0.2, 6),
+    });
+    const [cut] = lines(enlarged, 'close');
+    // Past the frame at both ends, as a line cut there runs: not the whole crease in the window's units.
+    const ends = [cut!.from[1], cut!.to[1]].sort((a, b) => a - b);
+    expect(ends[0]).toBeGreaterThan(-0.1);
+    expect(ends[1]).toBeLessThan(1.1);
+    const back = settle(enlarged, unenlargeStep(enlarged, 'close', enlarged.assets));
+    expect(lines(back, 'close').map(({ from, to }) => [from, to])).toEqual([
+      [whole!.from, whole!.to],
+    ]);
+    expect(foldLineSwitch(back, 'close')).toEqual({ on: true });
   });
 });
 

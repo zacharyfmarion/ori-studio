@@ -6,10 +6,13 @@
  *   (`zoom/zoomImprint.ts`), so nothing is folded again. A face showing its
  *   back shows a fold's other letter; a crease folded and unfolded is a
  *   valley fold from either side.
- * - **Only what is seen**: a stretch another layer covers is not drawn. One
- *   along the edge of the layer over it is, since the paper shows beside it.
+ * - **Only what is seen** (`shownStretches.ts`): a stretch another layer
+ *   covers is not drawn. One that runs along that layer's edge is, on the edge.
+ *   A line that shows only on a strip the spread opened on a layer behind
+ *   says so (`bared`): most are ticks beside the line on the layer in front.
  * - **One fold is one line**, end to end, where the pattern or the layers cut
- *   it into pieces: put together where they lie before the layers are spread.
+ *   it into pieces: put together where they lie before the layers are spread,
+ *   and over the little a layer's edge moves along the line as they are.
  *   Where the spread moves a piece out of line, the line steps with it.
  *
  * Pure.
@@ -18,19 +21,18 @@ import type { FoldLetter } from '../../fold/engine/foldEngineWire';
 import type { SceneBounds } from '../../lib/paper/paperScene';
 import type { PicturePoint } from '../annotate/annotationModel';
 import { cutOf, uncoveredStretches, type Ends } from '../fold/creaseStretches';
-import { boundsMeet, partsOver, ringBounds, runsOver } from '../zoom/faceStretches';
+import { boundsMeet, ringBounds, runsOver } from '../zoom/faceStretches';
 import {
   facePlacement,
+  faceSpreadMove,
   faceSpreadPieces,
   pointToPicture,
-  topDrawn,
   type StepFaces,
 } from '../zoom/zoomImprint';
 import type { ChangedCrease } from './changedCreases';
+import { lengthOf, pointAlong, shownStretches, type Run } from './shownStretches';
 
 type Pt = PicturePoint;
-/** A line, from one end to the other. */
-type Run = readonly [Pt, Pt];
 
 export interface PlacedFoldLine {
   letter: FoldLetter;
@@ -39,11 +41,13 @@ export interface PlacedFoldLine {
   to: PicturePoint;
   /** The stretches of the sheet it is drawn for. */
   paper: readonly Ends[];
+  /** Whether it shows only where the spread moved another layer off it. */
+  bared: boolean;
 }
 
 /** How far past a face's rim, on the paper, a crease still lies on the face: a share of the sheet. */
 const RIM = 1e-4;
-/** The most a layer's piece of a fold may lie off one straight line drawn for the whole: a share of the picture. */
+/** The most a layer's piece of a fold may lie off one straight line drawn for the whole, or short of the next: a share of the picture. */
 const ONE_LINE = 0.01;
 
 /** A fold's line, or a piece of one, in the stored scene's px. */
@@ -55,10 +59,9 @@ interface Line {
   /** The pieces it is made of, as drawn, and the stretches of the sheet they are of. */
   pieces: readonly Run[];
   paper: readonly Ends[];
+  bared: boolean;
 }
 
-const lerp = (a: Pt, b: Pt, t: number): Pt => [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
-const lengthOf = ([a, b]: Run) => Math.hypot(b[0] - a[0], b[1] - a[1]);
 const endsOf = ([a, b]: Run): Ends => ({ from: { x: a[0], y: a[1] }, to: { x: b[0], y: b[1] } });
 
 /** A crease's letter on a face as it is seen: its other one on the back; a valley, folded and unfolded, from either side. */
@@ -82,11 +85,11 @@ interface Reading {
   /** Each face the kernel named: its ring on the paper, and the box it lies in. */
   paper: { face: number; ring: Pt[]; bounds: SceneBounds }[];
   unit: number;
-  /** How far to either side of a line its paper is looked for: past the edge of a layer that runs along it. */
+  /** `LineOnLayer.beside`, for every line. */
   beside: readonly number[];
   /** Between two pieces of one line. */
   together: number;
-  /** Off a straight line drawn for a whole fold, a piece of it. */
+  /** Off a straight line drawn for a whole fold, a piece of it; and between two that a spread parts. */
   off: number;
 }
 
@@ -107,24 +110,15 @@ function readingOf(faces: StepFaces, { unit, rounding }: CreasesOnPaper): Readin
   };
 }
 
-/** The stretches of a drawn line a layer shows, as shares of it: where it is the top one beside the line. */
-function shownBeside({ faces, beside }: Reading, face: number, from: Pt, to: Pt) {
-  const length = lengthOf([from, to]) || 1;
-  const across: Pt = [(from[1] - to[1]) / length, (to[0] - from[0]) / length];
-  const isTop = ([x, y]: Pt, by: number) =>
-    topDrawn(faces, [x + across[0] * by, y + across[1] * by]) === face;
-  const shows = (middle: Pt) => beside.some((by) => isTop(middle, by) || isTop(middle, -by));
-  return partsOver(faces, from, to, shows, Math.max(...beside));
-}
-
 /** The pieces of a crease the picture shows, face by face. */
 function seenPieces(reading: Reading, crease: ChangedCrease): Line[] {
-  const { faces, paper, unit } = reading;
-  const [a, b]: Run = [
+  const { faces, paper, unit, beside } = reading;
+  const lies: Run = [
     [crease.from.x * unit, crease.from.y * unit],
     [crease.to.x * unit, crease.to.y * unit],
   ];
-  const length = lengthOf([a, b]);
+  const [a, b] = lies;
+  const length = lengthOf(lies);
   const rim = RIM * unit;
   if (!(length > rim)) return [];
   const way: Pt = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
@@ -137,18 +131,33 @@ function seenPieces(reading: Reading, crease: ChangedCrease): Line[] {
       const place = (end - start) * length > rim ? facePlacement(faces, face) : null;
       if (!place) continue;
       const letter = seenLetter(crease.letter, place.reflected);
-      const flat = (t: number) => place.apply(lerp(a, b, t));
-      for (const piece of faceSpreadPieces(faces, face, flat(start), flat(end))) {
+      const placed = (t: number) => place.apply(pointAlong(lies, t));
+      for (const { from, to, ...piece } of faceSpreadPieces(
+        faces,
+        face,
+        placed(start),
+        placed(end)
+      )) {
         const along = (share: number) =>
           start + (end - start) * (piece.start + (piece.end - piece.start) * share);
-        for (const [s, e] of shownBeside(reading, face, piece.from, piece.to)) {
-          const drawn: Run = [lerp(piece.from, piece.to, s), lerp(piece.from, piece.to, e)];
+        const line = {
+          face,
+          drawn: [from, to],
+          flat: [placed(along(0)), placed(along(1))],
+        } as const;
+        for (const { start: s, end: e, is } of shownStretches(faces, { ...line, beside })) {
+          const flat: Run = [pointAlong(line.flat, s), pointAlong(line.flat, e)];
+          const drawn: Run =
+            typeof is === 'number'
+              ? [faceSpreadMove(faces, is, flat[0]), faceSpreadMove(faces, is, flat[1])]
+              : [pointAlong(line.drawn, s), pointAlong(line.drawn, e)];
           pieces.push({
             letter,
             drawn,
-            flat: [flat(along(s)), flat(along(e))],
+            flat,
             pieces: [drawn],
             paper: [cutOf(crease, [along(s), along(e)])],
+            bared: is === 'bared',
           });
         }
       }
@@ -157,12 +166,39 @@ function seenPieces(reading: Reading, crease: ChangedCrease): Line[] {
   return pieces;
 }
 
+/** How far apart two runs' nearest ends are. */
+const gapBetween = (p: Run, q: Run): number =>
+  Math.min(...p.flatMap((a) => q.map((b) => lengthOf([a, b]))));
+
+/** Onto the straight line nearest to a line's pieces, each by its length: spread, its layers are a little out of line. */
+function ontoLineThrough(pieces: readonly Run[]): (point: Pt) => Pt {
+  const total = pieces.reduce((sum, piece) => sum + lengthOf(piece), 0);
+  const mean = (of: (piece: Run) => number) =>
+    pieces.reduce((sum, piece) => sum + of(piece) * lengthOf(piece), 0) / total;
+  const middle = ([a, b]: Run, axis: 0 | 1) => (a[axis] + b[axis]) / 2;
+  const [x, y] = [mean((piece) => middle(piece, 0)), mean((piece) => middle(piece, 1))];
+  const centre = [x, y] as const;
+  const moment = (i: 0 | 1, j: 0 | 1) =>
+    mean((piece) => {
+      const [a, b] = piece;
+      const off = (middle(piece, i) - centre[i]) * (middle(piece, j) - centre[j]);
+      return off + ((b[i] - a[i]) * (b[j] - a[j])) / 12;
+    });
+  const angle = Math.atan2(2 * moment(0, 1), moment(0, 0) - moment(1, 1)) / 2;
+  const way: Pt = [Math.cos(angle), Math.sin(angle)];
+  return (point) => {
+    const along = (point[0] - x) * way[0] + (point[1] - y) * way[1];
+    return [x + along * way[0], y + along * way[1]];
+  };
+}
+
 /**
  * Two pieces that run on from one another before the layers are spread, as
- * one line from end to end; null for two that do not, or where that line
- * would leave one of its pieces.
+ * one straight line from end to end; null for two that do not, or where that
+ * line would leave one of its pieces. Spread, the layers show a little more
+ * or less of each, so two that nearly meet as drawn run on as well.
  */
-function joined({ together, off }: Reading, p: Line, q: Line): Line | null {
+function joined({ faces, together, off }: Reading, p: Line, q: Line): Line | null {
   if (p.letter !== q.letter) return null;
   const [longer, other] = lengthOf(p.flat) >= lengthOf(q.flat) ? [p, q] : [q, p];
   const [origin, tip] = longer.flat;
@@ -173,7 +209,8 @@ function joined({ together, off }: Reading, p: Line, q: Line): Line | null {
   const away = ([x, y]: Pt) => Math.abs((x - origin[0]) * way[1] - (y - origin[1]) * way[0]);
   if (other.flat.some((end) => away(end) > together)) return null;
   const [s, t] = [along(other.flat[0]), along(other.flat[1])];
-  if (Math.max(s, t) < -together || Math.min(s, t) > length + together) return null;
+  const meet = Math.max(s, t) >= -together && Math.min(s, t) <= length + together;
+  if (!meet && !(faces.spread && gapBetween(p.drawn, q.drawn) <= off)) return null;
   let [first, last] = [
     { at: 0, flat: origin, drawn: longer.drawn[0] },
     { at: length, flat: tip, drawn: longer.drawn[1] },
@@ -183,8 +220,9 @@ function joined({ together, off }: Reading, p: Line, q: Line): Line | null {
     if (at < first.at) first = { at, flat: other.flat[end], drawn: other.drawn[end] };
     if (at > last.at) last = { at, flat: other.flat[end], drawn: other.drawn[end] };
   }
-  const drawn: Run = [first.drawn, last.drawn];
   const pieces = [...p.pieces, ...q.pieces];
+  const straight = faces.spread ? ontoLineThrough(pieces) : (end: Pt) => end;
+  const drawn: Run = [straight(first.drawn), straight(last.drawn)];
   if (!pieces.every((piece) => isWithin(piece, drawn, off))) return null;
   return {
     letter: p.letter,
@@ -192,6 +230,7 @@ function joined({ together, off }: Reading, p: Line, q: Line): Line | null {
     flat: [first.flat, last.flat],
     pieces,
     paper: [...p.paper, ...q.paper],
+    bared: p.bared && q.bared,
   };
 }
 
@@ -245,10 +284,11 @@ export function placeFoldLines(
 ): PlacedFoldLine[] {
   const reading = readingOf(faces, onPaper);
   const pieces = creases.flatMap((crease) => seenPieces(reading, crease));
-  return apart(reading, wholeLines(reading, pieces)).map(({ letter, drawn, paper }) => ({
+  return apart(reading, wholeLines(reading, pieces)).map(({ letter, drawn, paper, bared }) => ({
     letter,
     from: pointToPicture(faces, drawn[0]),
     to: pointToPicture(faces, drawn[1]),
     paper,
+    bared,
   }));
 }

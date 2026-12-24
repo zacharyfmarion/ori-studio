@@ -25,6 +25,7 @@ import {
   type DiagramStep,
 } from '../document/diagramDocument';
 import type { Ends } from '../fold/creaseStretches';
+import { leastLineLength } from '../fold/foldLineLength';
 import { intoBox, outlineIntoBox, stepWindow, trimmedAtFrame } from '../zoom/zoomFrames';
 import { paperFacesOnce, type StepFaces } from '../zoom/zoomImprint';
 import { stretchInside } from '../zoom/zoomModel';
@@ -71,6 +72,16 @@ export type FoldLines = { readonly lines: readonly FoldLine[] } | { readonly non
 /** The shortest line drawn, as a share of what the step shows: shorter, it is a speck. */
 const SHORTEST = 0.01;
 
+/**
+ * The shortest of one that shows only on a strip the spread opened: long
+ * enough to read as its letter at the size of a page's picture. Shorter, it
+ * is a tick, and the fold is drawn on the layer in front, or hidden.
+ */
+const SHORTEST_BARED: Readonly<Record<FoldLine['kind'], number>> = {
+  'mountain-line': leastLineLength('mountain-line', 1),
+  'valley-line': leastLineLength('valley-line', 1),
+};
+
 /** For each step, by its id, the one after it; once per order. */
 const following = new WeakMap<readonly DiagramEntry[], ReadonlyMap<string, DiagramStep>>();
 
@@ -98,11 +109,16 @@ export function stepAfter(document: DiagramDocument, stepId: string): DiagramSte
 const isFold = ({ role }: StepPattern['creases'][number]) =>
   role === 'mountain' || role === 'valley';
 
+/** Whether a step's picture lies flat, seen straight on, as one with fold lines does. */
+export function isShownFlat({ source }: Pick<DiagramStep, 'source'>): boolean {
+  const render = posedRenderOf(source);
+  if (render?.mode === 'folded-3d' || render?.mode === 'simulated') return false;
+  return !render || !drawnInPerspective(render);
+}
+
 /** The picture's faces, to draw lines on; or why it has none. */
 function facesOf(step: DiagramStep, pattern: StepPattern | null): StepFaces | NoFoldLines {
-  const render = posedRenderOf(step.source);
-  if (render?.mode === 'folded-3d' || render?.mode === 'simulated') return 'not-flat';
-  if (render && drawnInPerspective(render)) return 'not-flat';
+  if (!isShownFlat(step)) return 'not-flat';
   if (step.picture && step.picture.kind !== 'scene') return 'no-paper';
   const faces = paperFacesOnce(step);
   if (!faces) return 'needs-refresh';
@@ -118,7 +134,7 @@ function facesOf(step: DiagramStep, pattern: StepPattern | null): StepFaces | No
 function onStep(step: DiagramStep, placed: readonly PlacedFoldLine[]): FoldLine[] {
   const window = stepWindow(step);
   const frame = window && step.zoom?.frame ? outlineIntoBox(window, step.zoom.frame) : null;
-  return placed.flatMap(({ letter, from, to, paper }): FoldLine[] => {
+  return placed.flatMap(({ letter, from, to, paper, bared }): FoldLine[] => {
     const line: FoldLine = {
       kind: letter === 'mountain' ? 'mountain-line' : 'valley-line',
       from: window ? intoBox(window, from) : from,
@@ -127,7 +143,7 @@ function onStep(step: DiagramStep, placed: readonly PlacedFoldLine[]): FoldLine[
     };
     const length = Math.hypot(line.to[0] - line.from[0], line.to[1] - line.from[1]);
     const [start, end] = frame ? (stretchInside(frame, line.from, line.to) ?? [0, 0]) : [0, 1];
-    if ((end - start) * length < SHORTEST) return [];
+    if ((end - start) * length < (bared ? SHORTEST_BARED[line.kind] : SHORTEST)) return [];
     return [frame ? trimmedAtFrame(line, frame) : line];
   });
 }

@@ -154,6 +154,8 @@ export interface FoldedFace {
   side?: 'front' | 'back';
   /** How far its layer is spread. */
   spread?: Pt;
+  /** The level kept with it, where that is not its place among the faces. */
+  level?: number;
 }
 
 const HALF: Pt[] = [
@@ -210,7 +212,9 @@ export function foldedStep(
     picture: pictureOf(
       scene,
       `scene-${id}-${pattern}`,
-      stored ? { points, rings, levels: faces.map((_, k) => faces.length - 1 - k) } : undefined
+      stored
+        ? { points, rings, levels: faces.map(({ level }, k) => level ?? faces.length - 1 - k) }
+        : undefined
     ),
   };
 }

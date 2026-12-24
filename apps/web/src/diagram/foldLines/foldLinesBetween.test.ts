@@ -184,6 +184,17 @@ describe('the fold lines between two steps', () => {
     expect(between(frame([0.2, 0.5]), next('book'))).toBe('hidden');
   });
 
+  it('leave out one too short to read on the strip of a layer that spreading opens', () => {
+    const [under, over] = BOOK;
+    const spread = (by: Pt) => foldedStep('spread', 'book', [under!, { ...over!, spread: by }]);
+    // The fold goes through both layers: a tick on the 3% the lower one shows, a line on 30%.
+    expect(between(spread([0.03, 0.02]), next('across'))).toHaveLength(1);
+    expect(between(spread([0.3, 0.02]), next('across'))).toHaveLength(2);
+    // Made on the lower layer alone, it is hidden, as it is with no spread.
+    expect(between(spread([0.03, 0.02]), next('under'))).toBe('hidden');
+    expect(between(spread([0, 0]), next('under'))).toBe('hidden');
+  });
+
   it('are the same for a sheet seen from the back, its letters swapped', () => {
     const back = foldedStep('back', 'creased', [
       { paper: BOOK[0]!.paper, lay: mirrored, side: 'back' },

@@ -68,38 +68,41 @@ export function runsOver(
   return runs;
 }
 
-const pieceBounds = new WeakMap<StepFaces, SceneBounds[]>();
+/** Rings a line is cut at: the pieces a picture paints, or its faces where they lie before its layers are spread. */
+export type CutBy = 'painted' | 'unspread';
 
-function boundsOfPieces(faces: StepFaces): SceneBounds[] {
-  let bounds = pieceBounds.get(faces);
-  if (!bounds)
-    pieceBounds.set(faces, (bounds = faces.pieces.map((piece) => ringBounds(piece.ring))));
-  return bounds;
+interface BoxedRing {
+  ring: readonly Pt[];
+  bounds: SceneBounds;
+}
+
+const boxed: Readonly<Record<CutBy, WeakMap<StepFaces, BoxedRing[]>>> = {
+  painted: new WeakMap(),
+  unspread: new WeakMap(),
+};
+
+function ringsToCutBy(faces: StepFaces, by: CutBy): BoxedRing[] {
+  let rings = boxed[by].get(faces);
+  if (!rings) {
+    const all = by === 'painted' ? faces.pieces.map(({ ring }) => ring) : faces.unspread;
+    rings = all.map((ring) => ({ ring, bounds: ringBounds(ring) }));
+    boxed[by].set(faces, rings);
+  }
+  return rings;
 }
 
 /**
- * The shares of the drawn segment from `from` to `to` for which `isPart`
- * answers yes, asked of a point on it: between two places where the segment
- * crosses a side of a painted piece the face on top is one face, so the
- * middle of each such stretch answers for it. Ones that touch are one. When
- * the answer is read off the segment, up to `beside` px to a side of it, the
- * corners that near it count as places too.
+ * Where the segment from `from` to `to` crosses a side of the rings it is cut
+ * by, as shares of it, unordered. For an answer read off the segment, up to
+ * `beside` px to a side of it, the corners that near it count too.
  */
-export function partsOver(
-  faces: StepFaces,
-  from: Pt,
-  to: Pt,
-  isPart: (middle: Pt) => boolean,
-  beside = 0
-): [number, number][] {
+export function cutsAlong(faces: StepFaces, from: Pt, to: Pt, by: CutBy, beside = 0): number[] {
   const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
   const length = Math.hypot(dx, dy);
-  if (!(length > faces.epsilon)) return [];
   const span = ringBounds([from, to]);
-  const bounds = boundsOfPieces(faces);
-  const cuts = [0, 1];
-  faces.pieces.forEach(({ ring }, index) => {
-    if (!boundsMeet(bounds[index]!, span, Math.max(beside, faces.epsilon))) return;
+  const cuts: number[] = [];
+  for (const { ring, bounds } of ringsToCutBy(faces, by)) {
+    if (!boundsMeet(bounds, span, Math.max(beside, faces.epsilon))) continue;
     for (let i = 0; i < ring.length; i += 1) {
       const a = ring[i]!;
       const b = ring[(i + 1) % ring.length]!;
@@ -115,18 +118,57 @@ export function partsOver(
       const u = (qx * dy - qy * dx) / denominator;
       if (v > 0 && v < 1 && u >= -1e-9 && u <= 1 + 1e-9) cuts.push(v);
     }
-  });
-  cuts.sort((x, y) => x - y);
-  const hair = faces.epsilon / length;
-  const parts: [number, number][] = [];
-  for (let k = 1; k < cuts.length; k += 1) {
-    const [v0, v1] = [cuts[k - 1]!, cuts[k]!];
-    if (v1 - v0 <= hair) continue;
-    const middle = (v0 + v1) / 2;
-    if (!isPart([from[0] + middle * dx, from[1] + middle * dy])) continue;
+  }
+  return cuts;
+}
+
+/** A part of a segment, from one share of it to another, and what it is. */
+export interface SegmentPart<T> {
+  start: number;
+  end: number;
+  is: T;
+}
+
+/**
+ * A segment's parts by what `partAt` says they are, null for none: asked of
+ * the middle of each stretch between two of its `cuts`, which answers for the
+ * stretch. One no longer than `hair` is where two cuts are one; parts that
+ * touch and are the same are one.
+ */
+export function partsBetween<T>(
+  cuts: readonly number[],
+  hair: number,
+  partAt: (middle: number) => T | null
+): SegmentPart<T>[] {
+  const places = [0, ...cuts, 1].sort((x, y) => x - y);
+  const parts: SegmentPart<T>[] = [];
+  for (let k = 1; k < places.length; k += 1) {
+    const [start, end] = [places[k - 1]!, places[k]!];
+    if (end - start <= hair) continue;
+    const is = partAt((start + end) / 2);
+    if (is === null) continue;
     const previous = parts[parts.length - 1];
-    if (previous && v0 - previous[1] <= hair) previous[1] = v1;
-    else parts.push([v0, v1]);
+    if (previous && previous.is === is && start - previous.end <= hair) previous.end = end;
+    else parts.push({ start, end, is });
   }
   return parts;
+}
+
+/**
+ * The shares of the drawn segment from `from` to `to` for which `isPart`
+ * answers yes, asked of a point on it: between two places where the segment
+ * crosses a side of a painted piece the face on top is one face.
+ */
+export function partsOver(
+  faces: StepFaces,
+  from: Pt,
+  to: Pt,
+  isPart: (middle: Pt) => boolean
+): [number, number][] {
+  const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+  const length = Math.hypot(dx, dy);
+  if (!(length > faces.epsilon)) return [];
+  return partsBetween(cutsAlong(faces, from, to, 'painted'), faces.epsilon / length, (middle) =>
+    isPart([from[0] + middle * dx, from[1] + middle * dy]) ? true : null
+  ).map(({ start, end }) => [start, end]);
 }

@@ -83,7 +83,8 @@ export interface StepFaces {
   clipped: boolean;
   /**
    * Whole faces, back to front: in the stored scene's paint order, or by level
-   * ({@link rankedFaces}) when it is {@link clipped}.
+   * ({@link rankedFaces}) when it is {@link clipped}, those that show nowhere
+   * behind the rest.
    */
   order: number[];
   /** Every one-ring face item the stored scene paints, back to front — woven patches too — each by its face. */
@@ -199,8 +200,12 @@ function flatFaces(
   );
   // A Default spread keeps each face only as the pieces of it that show, its whole drawn rings beside them, and
   // stores those face by face, by number (`visibleFragments`): in no painter's order, so its faces go by level.
+  // A buried one the kernel could not place among the layers over it has the front's: none that shows nowhere is on top.
   const clipped = spread && read.faces.drawn !== undefined;
-  const order = clipped ? rankedFaces({ paper, levels }) : painted;
+  const ranked = clipped ? rankedFaces({ paper, levels }) : [];
+  const order = clipped
+    ? [...ranked.filter((face) => !whole.has(face)), ...ranked.filter((face) => whole.has(face))]
+    : painted;
   return {
     kind: 'flat',
     triangles: read.faces.triangles,
@@ -657,6 +662,24 @@ export function topUnspread(faces: StepFaces, point: Pt): number | null {
     if (ring && ring.length >= 3 && holds(ring, point, faces.epsilon)) return face;
   }
   return null;
+}
+
+/**
+ * Whether only the spread shows a face at a point of it, on the strip it
+ * opens: a face in front lies over the point there, at `unspread`, and is
+ * drawn clear of it, at `drawn`. One drawn over it too is no judge: what the
+ * picture paints there says which is on top, woven layers included.
+ */
+export function baredBySpread(faces: StepFaces, face: number, unspread: Pt, drawn: Pt): boolean {
+  if (!faces.spread) return false;
+  for (let i = faces.order.length - 1; i >= 0; i -= 1) {
+    const over = faces.order[i]!;
+    if (over === face) return false;
+    const [lying, moved] = [faces.unspread[over]!, faces.drawn[over]!];
+    if (lying.length < 3 || !holds(lying, unspread, faces.epsilon)) continue;
+    if (moved.length < 3 || !holds(moved, drawn, faces.epsilon)) return true;
+  }
+  return false;
 }
 
 /** The face drawn on top at a drawn point: the last piece the stored scene paints there, woven patches too. */

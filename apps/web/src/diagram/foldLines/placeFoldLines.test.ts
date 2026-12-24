@@ -9,6 +9,7 @@ import {
   type FoldedFace,
   type Pt,
 } from './foldLines.fixtures';
+import { defaultSpreadStep } from '../zoom/zoom.fixtures';
 import { placeFoldLines } from './placeFoldLines';
 
 const crease = (letter: ChangedCrease['letter'], from: Pt, to: Pt): ChangedCrease => ({
@@ -19,18 +20,18 @@ const crease = (letter: ChangedCrease['letter'], from: Pt, to: Pt): ChangedCreas
 
 const round = (value: number) => Math.round(value * 1000) / 1000 + 0;
 
-/** The lines drawn on a step's picture, in its units, each from its leftmost end. */
+/** The lines drawn on a step's picture, in its units, each from its leftmost end; one only a strip shows, `bared`. */
 const linesOn = (
   step: Parameters<typeof paperFacesOf>[0],
   creases: ChangedCrease[],
   rounding = 0
 ) =>
   placeFoldLines(paperFacesOf(step)!, creases, { unit: 100, rounding }).map(
-    ({ letter, from, to }) => {
+    ({ letter, from, to, bared }) => {
       const ends = [from, to]
         .map(([x, y]): Pt => [round(x), round(y)])
         .sort((p, q) => p[0] - q[0] || p[1] - q[1]);
-      return `${letter} ${ends[0]} to ${ends[1]}`;
+      return `${letter} ${ends[0]} to ${ends[1]}${bared ? ' bared' : ''}`;
     }
   );
 const drawn = (faces: readonly FoldedFace[], creases: ChangedCrease[], rounding = 0) =>
@@ -153,12 +154,164 @@ describe('creases on a step’s picture', () => {
   it('follow a layer that is spread, one straight line as long as its pieces leave it by little', () => {
     const spread = (by: Pt): FoldedFace[] => [QUARTERS[0]!, { ...QUARTERS[1]!, spread: by }];
     const fold = [crease('valley', [-0.5, -0.25], [0.5, -0.25])];
-    // The right half moved down a hair: the line runs from one end to the other.
-    expect(drawn(spread([0, 0.004]), fold)).toEqual(['valley 0,0.25 to 1,0.254']);
+    // The right half moved down a hair: one line, as near to both as it can be.
+    expect(drawn(spread([0, 0.004]), fold)).toEqual(['valley 0,0.249 to 1,0.255']);
     // Moved farther, it is drawn on each.
     expect(drawn(spread([0, 0.05]), fold)).toEqual([
       'valley 0,0.25 to 0.5,0.25',
       'valley 0.5,0.3 to 1,0.3',
+    ]);
+  });
+
+  it('say when they show only on the strip of a layer that spreading the one over it opens', () => {
+    const [under, over] = BOOK;
+    const both = [crease('valley', [-0.5, 0], [0.5, 0])];
+    const placed = (spread: Pt) => drawn([under!, { ...over!, spread }], both);
+    // The layer over it 0.03 to the right and 0.02 down: a tick on the strip that leaves.
+    expect(placed([0.03, 0.02])).toEqual([
+      'mountain 0.029,0.51 to 0.52,0.51',
+      'valley 0,0.49 to 0.029,0.49 bared',
+    ]);
+    // With none, the one behind is not seen at all.
+    expect(placed([0, 0])).toEqual(['mountain 0,0.5 to 0.5,0.5']);
+  });
+
+  it('run on over the strip where they reach it from paper that was seen before', () => {
+    // The right quarter of the sheet folded over, on what lies between 0 and 0.25.
+    const faces = (spread: Pt): FoldedFace[] => [
+      {
+        paper: [
+          [-0.5, -0.5],
+          [0.25, -0.5],
+          [0.25, 0.5],
+          [-0.5, 0.5],
+        ],
+      },
+      {
+        paper: [
+          [0.25, -0.5],
+          [0.5, -0.5],
+          [0.5, 0.5],
+          [0.25, 0.5],
+        ],
+        lay: ([x, y]) => [0.5 - x, y],
+        side: 'back',
+        spread,
+      },
+    ];
+    const fold = [crease('mountain', [-0.5, 0], [0.25, 0])];
+    // To the edge of the layer over them as it is drawn, on either side of where it lay.
+    expect(drawn(faces([0.05, 0]), fold)).toEqual(['mountain 0,0.5 to 0.55,0.5']);
+    expect(drawn(faces([-0.05, 0]), fold)).toEqual([
+      'mountain 0,0.5 to 0.45,0.5',
+      // The strip that opens on its other side.
+      'mountain 0.7,0.5 to 0.75,0.5 bared',
+    ]);
+  });
+
+  it('keep to the edge of the layer over them where the spread slides it across them', () => {
+    // The right half of the sheet's middle folded over, its edge along x = 0; past its ends the sheet shows.
+    const faces = (spread: Pt): FoldedFace[] => [
+      {
+        paper: [
+          [-0.5, -0.5],
+          [0.25, -0.5],
+          [0.25, 0.5],
+          [-0.5, 0.5],
+        ],
+      },
+      {
+        paper: [
+          [0.25, -0.2],
+          [0.5, -0.2],
+          [0.5, 0.2],
+          [0.25, 0.2],
+        ],
+        lay: ([x, y]) => [0.5 - x, y],
+        side: 'back',
+        spread,
+      },
+    ];
+    const along = [crease('mountain', [0, -0.5], [0, 0.5])];
+    const placed = (spread: Pt) => drawn(faces(spread), along);
+    // In shares of a picture 1 high, its left end the sheet's.
+    expect(placed([0, 0])).toEqual(['mountain 0.5,0 to 0.5,1']);
+    // Off the line it stays where it is; a hair over it, it is one line still, between the two.
+    expect(placed([0.05, 0])).toEqual(['mountain 0.5,0 to 0.5,1']);
+    expect(placed([-0.004, 0])).toEqual(['mountain 0.498,0 to 0.498,1']);
+    // Farther, it steps out to that edge.
+    expect(placed([-0.05, 0])).toEqual([
+      'mountain 0.45,0.3 to 0.45,0.7',
+      'mountain 0.5,0 to 0.5,0.3',
+      'mountain 0.5,0.7 to 0.5,1',
+    ]);
+    // A fold beside that edge, not along it, is under the layer now.
+    expect(drawn(faces([-0.05, 0]), [crease('mountain', [-0.02, -0.2], [-0.02, 0.2])])).toEqual([]);
+  });
+
+  describe('where two layers meet', () => {
+    const box = (x0: number, x1: number, y0 = -0.5, y1 = 0.5): Pt[] => [
+      [x0, y0],
+      [x1, y0],
+      [x1, y1],
+      [x0, y1],
+    ];
+    /** Both sides of the sheet folded in to its middle, over what `between` lays on the half behind them. */
+    const doors = (spread: Pt = [0, 0], between: FoldedFace[] = []): FoldedFace[] => [
+      { paper: box(-0.25, 0.25) },
+      ...between,
+      { paper: box(-0.5, -0.25), lay: ([x, y]) => [-0.5 - x, y], side: 'back', spread },
+      { paper: box(0.25, 0.5), lay: ([x, y]) => [0.5 - x, y], side: 'back', spread },
+    ];
+    const middle = [crease('valley', [0, -0.5], [0, 0.5])];
+
+    it('are drawn between them, as a cupboard fold folded in half', () => {
+      expect(drawn(doors(), middle)).toEqual(['valley 0.25,0 to 0.25,1']);
+      // Spread, where they meet now; and a tick on the strip they leave under them.
+      expect(drawn(doors([-0.03, -0.02]), middle)).toEqual([
+        'valley 0.245,0 to 0.245,0.961',
+        'valley 0.275,0.98 to 0.275,1 bared',
+      ]);
+      // Spread less, the two are one line, and it stays where the layers meet.
+      expect(drawn(doors([-0.005, -0.02]), middle)).toEqual(['valley 0.245,0 to 0.246,1']);
+    });
+
+    it('are hidden there by a layer that runs on under both', () => {
+      const band: FoldedFace = { paper: box(0.6, 0.8, 0.1, 0.3), lay: ([x, y]) => [x - 0.7, y] };
+      expect(drawn(doors([0, 0], [band]), middle)).toEqual([
+        'valley 0.25,0 to 0.25,0.6',
+        'valley 0.25,0.8 to 0.25,1',
+      ]);
+      // One the kernel could not place, with the front's level, hides no less.
+      expect(drawn(doors([0, 0], [{ ...band, level: 0 }]), middle)).toHaveLength(2);
+      // Folded itself, it is the one that shows.
+      const both = [...middle, crease('mountain', [0.7, 0.1], [0.7, 0.3])];
+      expect(drawn(doors([0, 0], [band]), both)).toEqual([
+        'valley 0.25,0 to 0.25,0.6',
+        'valley 0.25,0.8 to 0.25,1',
+        'mountain 0.25,0.6 to 0.25,0.8',
+      ]);
+      // Not placed, it is not known to be.
+      expect(drawn(doors([0, 0], [{ ...band, level: 0 }]), both)).toHaveLength(2);
+    });
+  });
+
+  it('are read alike off a Default spread, which keeps only the pieces of a layer that show', () => {
+    // Its top face lies at the paper's −x: a fold through both at one height.
+    const through = [crease('valley', [-0.98, 0.26], [0.98, 0.26])];
+    const placed = (spread: boolean) =>
+      placeFoldLines(paperFacesOf(defaultSpreadStep({ spread }))!, through, {
+        unit: 1,
+        rounding: 0,
+      }).map(({ from, to, bared }) => [
+        ...[from[0], to[0]].map(round).sort((a, b) => a - b),
+        bared,
+      ]);
+    expect(placed(false)).toEqual([[0, 1, false]]);
+    // On the top face from where it is drawn, and a tick on the strip the other shows beside it.
+    expect(placed(true)).toEqual([
+      [0.04, 1, false],
+      [0, 0.04, true],
     ]);
   });
 
