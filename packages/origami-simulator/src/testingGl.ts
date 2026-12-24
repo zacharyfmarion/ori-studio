@@ -17,9 +17,10 @@
  *
  * Every enum is WebGL2's own value. A call this does not model throws, as does
  * one GL would refuse (a uniform for a program that is not current, a draw with
- * no program) and a capability other than the four the renderers use, so a
- * stream that leans on state this cannot see fails loudly rather than drawing
- * something. Test support only; nothing draws with it.
+ * no program, a deleted program made current) and a capability other than the
+ * four the renderers use, so a stream that leans on state this cannot see fails
+ * loudly rather than drawing something. Test support only; nothing draws with
+ * it.
  */
 
 export interface GlShader {
@@ -303,6 +304,7 @@ export function createGlStateMachine(options: GlStateMachineOptions = {}): GlSta
   };
   let vertexArray: GlVertexArray | null = null;
   let program: GlProgram | null = null;
+  const deletedPrograms = new Set<GlProgram>();
   let arrayBuffer: GlBuffer | null = null;
   let activeUnit = 0;
   const textures: (GlTexture | null)[] = Array.from({ length: TEXTURE_UNITS }, () => null);
@@ -375,8 +377,11 @@ export function createGlStateMachine(options: GlStateMachineOptions = {}): GlSta
     linkProgram: () => undefined,
     getProgramParameter: () => true,
     getProgramInfoLog: () => '',
-    deleteProgram: () => undefined,
+    deleteProgram: (value: GlProgram | null) => {
+      if (value) deletedPrograms.add(value);
+    },
     useProgram: (value: GlProgram | null) => {
+      if (value && deletedPrograms.has(value)) fail(`program ${value.id} was deleted`);
       program = value;
     },
     getUniformLocation: (target: GlProgram, name: string) => {
