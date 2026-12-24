@@ -199,7 +199,7 @@
     "missingPdf": "Les polices du diagramme n’ont pas {{characters}} : impossible de créer le PDF. Modifiez le texte ou exportez les fichiers des étapes.",
     "missingSvg": "Les polices du diagramme n’ont pas {{characters}} : le SVG les laisse aux polices de l’application qui l’ouvre.",
     "modelDiagram": "Comme le diagramme",
-    "modelDiagramHint": "Agrandit aux mêmes endroits que les pages.",
+    "modelDiagramHint": "Agrandit quand le modèle devient petit.",
     "modelFill": "Remplir",
     "modelFillHint": "Chaque étape aussi grande que son fichier le permet.",
     "modelSize": "Taille du modèle",

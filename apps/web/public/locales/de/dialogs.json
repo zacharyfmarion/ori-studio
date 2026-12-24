@@ -196,7 +196,7 @@
     "missingPdf": "Die Schriften des Diagramms haben kein {{characters}}, daher kann kein PDF erstellt werden. Ändere den Text oder exportiere die Schrittdateien.",
     "missingSvg": "Die Schriften des Diagramms haben kein {{characters}}: Das SVG überlässt sie den Schriften des Programms, das es öffnet.",
     "modelDiagram": "Wie im Diagramm",
-    "modelDiagramHint": "Vergrößert an denselben Stellen wie die Seiten.",
+    "modelDiagramHint": "Vergrößert, wenn das Modell klein wird.",
     "modelFill": "Füllen",
     "modelFillHint": "Jeder Schritt so groß, wie er in seine Datei passt.",
     "modelSize": "Modellgröße",

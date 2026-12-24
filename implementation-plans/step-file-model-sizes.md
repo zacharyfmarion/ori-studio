@@ -18,6 +18,8 @@ way.
     A preliminary fold is a quarter of the starting square's area.
   - **Match diagram**: the pages' own rule (`scaleRuns`): one scale from step to
     step while it can, zooming in once the model has grown much smaller.
+    Applied to the file's own box, so not the pages' exact sizes: those also
+    change to pack a page, which would read as jumps between separate files.
 - One function for all three: `stepScales` measures the largest scale each
   picture holds its box at, its marks counted, and `MODEL_SCALES` picks from
   those. A picture that does not hold at the scale it is given is held to the

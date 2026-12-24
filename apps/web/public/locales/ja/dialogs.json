@@ -193,7 +193,7 @@
     "missingPdf": "折り図のフォントには {{characters}} がないため、PDF を作成できません。テキストを変更するか、ステップのファイルを書き出してください。",
     "missingSvg": "折り図のフォントには {{characters}} がありません。SVG では、開いたアプリのフォントで表示されます。",
     "modelDiagram": "折り図に合わせる",
-    "modelDiagramHint": "ページと同じところで拡大します。",
+    "modelDiagramHint": "モデルが小さくなると拡大します。",
     "modelFill": "いっぱいに表示",
     "modelFillHint": "各ステップをファイルに収まる最大の大きさで。",
     "modelSize": "モデルの大きさ",

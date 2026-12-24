@@ -199,7 +199,7 @@
     "missingPdf": "Las fuentes del diagrama no tienen {{characters}}, así que no se puede crear el PDF. Cambia el texto o exporta los archivos de los pasos.",
     "missingSvg": "Las fuentes del diagrama no tienen {{characters}}: el SVG los deja a las fuentes de la aplicación que lo abra.",
     "modelDiagram": "Como el diagrama",
-    "modelDiagramHint": "Amplía donde lo hacen las páginas.",
+    "modelDiagramHint": "Amplía cuando el modelo se hace pequeño.",
     "modelFill": "Llenar",
     "modelFillHint": "Cada paso, tan grande como quepa en su archivo.",
     "modelSize": "Tamaño del modelo",

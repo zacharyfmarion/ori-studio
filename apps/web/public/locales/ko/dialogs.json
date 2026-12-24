@@ -193,7 +193,7 @@
     "missingPdf": "도해 글꼴에 {{characters}}이(가) 없어 PDF를 만들 수 없습니다. 텍스트를 바꾸거나 단계 파일로 내보내세요.",
     "missingSvg": "도해 글꼴에 {{characters}}이(가) 없어 SVG에서는 여는 앱의 글꼴로 표시됩니다.",
     "modelDiagram": "도해에 맞춤",
-    "modelDiagramHint": "페이지에서 확대되는 곳에서 똑같이 확대합니다.",
+    "modelDiagramHint": "모델이 작아지면 확대합니다.",
     "modelFill": "채우기",
     "modelFillHint": "각 단계를 파일에 들어가는 가장 큰 크기로.",
     "modelSize": "모델 크기",

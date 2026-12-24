@@ -176,7 +176,7 @@ export function DiagramExportOptions({
                 label: t('dialogs:diagramExport.modelDiagram', 'Match diagram'),
                 description: t(
                   'dialogs:diagramExport.modelDiagramHint',
-                  'Zooms in where the pages do.'
+                  'Zooms in as the model gets small.'
                 ),
                 icon: <ZoomIn size={16} />,
               },

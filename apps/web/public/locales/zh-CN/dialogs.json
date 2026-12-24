@@ -193,7 +193,7 @@
     "missingPdf": "图解的字体中没有 {{characters}}，因此无法生成 PDF。请修改文字，或导出步骤文件。",
     "missingSvg": "图解的字体中没有 {{characters}}：SVG 中会交由打开它的应用的字体显示。",
     "modelDiagram": "与图解一致",
-    "modelDiagramHint": "在页面放大的地方同样放大。",
+    "modelDiagramHint": "模型变小后放大绘制。",
     "modelFill": "填满",
     "modelFillHint": "每一步都尽量放大到文件能容纳的大小。",
     "modelSize": "模型大小",

@@ -196,7 +196,7 @@
     "missingPdf": "The diagram’s fonts have no {{characters}}, so a PDF can’t be made. Change the text, or export step files.",
     "missingSvg": "The diagram’s fonts have no {{characters}}: the SVG leaves them to the fonts of whatever opens it.",
     "modelDiagram": "Match diagram",
-    "modelDiagramHint": "Zooms in where the pages do.",
+    "modelDiagramHint": "Zooms in as the model gets small.",
     "modelFill": "Fill",
     "modelFillHint": "Each step as large as its file holds.",
     "modelSize": "Model size",
