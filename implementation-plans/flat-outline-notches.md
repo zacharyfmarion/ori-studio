@@ -92,4 +92,4 @@ that Refresh does not say the picture changed under its marks
 - [x] Compare before and after: flat, Depth, Affine, Default and perspective
 - [x] Tests on small made-up models
 - [x] Look at the canvases on screen
-- [ ] `npm run diagram-corpus`
+- [x] `npm run diagram-corpus`
