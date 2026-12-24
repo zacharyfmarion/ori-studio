@@ -1,4 +1,4 @@
-# Depth for White and Solid Arrows, and a line's own dots
+# Depth for White and Solid Arrows, and how a mark goes under the paper
 
 ## Goal
 
@@ -8,7 +8,12 @@
 2. A valley or mountain line has one Depth. Where it is under the paper it is
    dotted in its own pen, in the colour the paper settings give that line,
    rather than in the edges' pen.
-3. Every saved diagram draws exactly as it did.
+3. Every mark with a Depth is seen to pass under the paper: nothing solid of it
+   touches the line the flap's edge is drawn in, and no dot shows past that.
+4. The dots are clean: one on each corner of a white arrow and of a fold arrow's
+   head, turned as its side runs, and the same to the left and right of a tip.
+5. Every saved diagram draws exactly as it did. A mark saved with a Depth, which
+   has been possible since 2026-12-23, takes 3 and 4 with every other.
 
 ## Approach
 
@@ -39,21 +44,60 @@ canvas's count on every surface.
 ### How it is drawn
 
 A Depth gives the primitive the paper over the arrow (`under.cover`): the faces
-of the flaps it takes, each cut to the stretch it takes them for, and half the
-edges' pen wider all round, so the flap's edge line keeps its full weight where
-the arrow goes under it and no hairline shows along a crease between two faces.
+of the flaps it takes, each cut to the stretch it takes them for, as far as the
+outside of the line their edge is drawn in.
 
 - In front, the arrow is drawn as ever, its fill and its outline clipped by
   that paper: nested clips, one even-odd path each, as a tucked head's are. The
   PDF writer keeps those as vector clips.
-- **Dotted**: under the paper its outline is in dots, one pen on and two off,
-  with a dot on every corner. Nothing is filled there, white or black.
+- **Dotted**: under the paper its outline is in dots (`outlineDots.ts`), one pen
+  on and two off, with one dot on every corner. Nothing is filled there, white or
+  black.
 - **Hidden**: under the paper nothing is drawn. One whose tip goes under is laid
   as though its path ended a quarter of its head past the edge, as a fold
   arrow's head is tucked. It keeps its size, and where what is in front is too
   short for it, it is drawn smaller, as any short white arrow is.
 - A tip that stops within 1 mm of a flap, or less than a quarter of its head
   past its edge, runs on to that quarter in both looks, so a Depth always shows.
+
+### How a mark passes under an edge
+
+A dash pattern cannot do it. A dash is cut square across whatever the edge's
+slant, and starts where the pattern says, so a stroke ran on over the line of the
+edge and a dot could straddle it. A mark at a Depth is now closed outlines, filled:
+what is in front, and each dot. `goesUnder` on its primitive says what paper is
+over each of its stretches; a mark without it draws as it did, dashes and all.
+
+- **The paper** (`edgeCover.ts`) is the faces of the flaps the mark goes under,
+  each four fifths of the way to the outside of the line its edge is drawn in.
+  The last fifth keeps light from showing between that line and what is in front.
+  A face a Layer Spread drew crossing itself is taken apart where it does.
+- **In front** (`strokeUnder.ts`) a stroke is cut along the paper's edge across
+  the whole of its pen, at the edge's own slant, round a corner too. Its own dash
+  pattern, a mountain line's, is laid out again so that a whole dash is at the cut.
+- **Under the paper** its dots are squares as wide as the pen, about two pens
+  apart, the first as far in from the edge. One any of which would show past the
+  paper is not drawn, and a stretch with no room for one has none.
+- **At a fold line** with no edge there, a stroke is cut square across.
+- **A return and a bolt.** A fold-and-unfold arrow's return, and a pleat arrow's
+  bolt, run to one side of the line their Depth is read along, so the edge is
+  looked for on the stroke itself, up to half its length away: in proportion, so
+  that it is found at the same place at every size it is printed at. A bolt can go
+  under one edge several times. By the turn the return and the stroke out share
+  one row of dots.
+
+### Heads (`arrowheadUnder.ts`, `headDots.ts`)
+
+- In dots, a head has one on its tip, turned the way it points, one on each barb,
+  and its two sides alike. Where they run too near each other for two rows they
+  share one. A mountain's half head has its straight side in the stroke's own row.
+- What of a head reaches past the edge is in front, and solid.
+- A head that would stop right at an edge is laid a little further on, no more
+  than about its own length, or up to half of that back where the paper's far edge
+  is nearer, so that the dot on its tip is clear of the edge.
+- One too small for dots stays solid under the paper, as before.
+- Hidden, its point goes 0.7 mm past the outside of the edge's line. At a fold line
+  its whole head shows, as before.
 
 ### A line's own dots
 
@@ -72,7 +116,9 @@ marks with the same ends do (`diagram-annotate-multi-select.md`).
 ### Saved files
 
 - `white-arrow` may have `under`, in the form fold arrows have it. Without it
-  the arrow is in front and its markup is what it was, byte for byte.
+  the arrow is in front and its markup is what it was, byte for byte. So is that
+  of every mark saved with its ends behind a flap in the older form
+  (`behindMarkGolden.json`).
 - Nothing is converted on open or save. A build from before this keeps a mark
   with a field it does not know, and does not draw it, as for every new field.
 
@@ -84,12 +130,18 @@ marks with the same ends do (`diagram-annotate-multi-select.md`).
 ## Affected Areas
 
 - `diagram/annotate`: `annotationModel.ts` (`depthEnds`, `canHideUnder`,
-  `withUnder`), `markDepth.ts`, a new `bandDepth.ts`, `markUnder.ts`,
-  `annotationPrimitives.tsx`, `useMarkDepth.ts`, `useStepAnnotations.ts`
-- `diagram/document`: `diagramDocument.ts`, `diagramFile.ts`;
-  `diagram/fold/foldArrowUnder.ts`
-- `lib/stepDiagram`: `stepDiagramModel.ts`, `stepDiagramGeometry.ts`, a new
-  `whiteArrowUnder.ts`, `DiagramPrimitives.tsx`, `markReach.ts`
+  `withUnder`), `markDepth.ts`, new `bandDepth.ts` and `edgeCover.ts`,
+  `behindFlaps.ts`, `markUnder.ts`, `annotationPrimitives.tsx`, `useMarkDepth.ts`,
+  `useStepAnnotations.ts`
+- `components/diagram/DiagramAnnotationLayer.tsx`
+- `diagram/document`: `diagramDocument.ts`, `diagramFile.ts`
+- `diagram/fold`: `foldArrowUnder.ts`, `layFoldPreviewArrows.ts`; the Fold pane's
+  preview of the same arrows, `fold/canvas/foldPreviewArrows.ts`,
+  `useFoldArrowDrawing.ts` and `components/fold/canvas/FoldActionLayer.tsx`
+- `lib/stepDiagram`: `stepDiagramModel.ts`, `stepDiagramGeometry.ts`,
+  `DiagramPrimitives.tsx`, `markReach.ts`; new `whiteArrowUnder.ts`,
+  `paperOver.ts`, `strokeUnder.ts`, `arrowUnder.ts`, `arrowheadUnder.ts`,
+  `outlineDots.ts` and `headDots.ts`, in place of `tuckedArrowGeometry.ts`
 - `lib/paper` and `packages/origami-simulator/src/paperScene.ts`: the two roles
 - `docs/analytics.md`
 
@@ -100,8 +152,10 @@ marks with the same ends do (`diagram-annotate-multi-select.md`).
 - [x] Draw it: clipped in front, dotted or left out under the paper, tucked tip
 - [x] The room a page leaves it follows what is drawn
 - [x] Lines dotted in their own pen; saved ones as they were
-- [x] Tests, saved arrows' markup unchanged among them
-- [x] Browser: canvas, page, enlarged step, PDF
-- [x] `npm run diagram-corpus`: 0 of 420 steps changed. Beside it, saved forms of
-      every mark with a Depth drawn on its folded steps by main and by this change:
-      the same, byte for byte
+- [x] One dot on each corner, on a white arrow and on a fold arrow's head
+- [x] Every mark with a Depth cut along the edge it goes under, no dot past that
+- [x] The same at every print size, and in thin and heavy pens
+- [x] Tests, saved marks' markup unchanged among them, and one that draws every kind
+      under edges at any slant (`underEdges.test.ts`)
+- [x] Browser: canvas, page, enlarged step, PDF, the Fold pane's preview
+- [x] `npm run diagram-corpus`: 0 of 420 steps changed

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { HEAD_TUCK_MM } from './arrowheadUnder';
 import { DIAGRAM_LINE_INK, DIAGRAM_REPEAT_INK, DIAGRAM_WHITE_ARROW_INK } from './diagramInk';
 import { EDGE_HOOK_REACH_MM, HOOK_INK_MM } from './hookedArrowGeometry';
 import { arrowRuns, markReach, type DiagramMarkPrimitive } from './markReach';
@@ -9,7 +10,6 @@ import {
   type DiagramCubic,
   type SheetPoint,
 } from './stepDiagramGeometry';
-import { HEAD_TUCK_MM } from './tuckedArrowGeometry';
 
 /** The box a mark's ink takes, as a page measures it. */
 function reachBox(primitive: DiagramMarkPrimitive, ink: number) {
@@ -93,7 +93,11 @@ describe('a hooked arrow’s reach', () => {
   });
 });
 
-describe('a fold arrow’s reach with its stretches behind a flap left out', () => {
+/** A stretch of an arrow from one share of it to another that goes under the paper, no edge of that said. */
+const under = (start: number, end: number) =>
+  ({ hidden: [[start, end]], goesUnder: [{ cover: [], edge: 0 }] }) as const;
+
+describe('a fold arrow’s reach under the paper', () => {
   // Straight across the middle, 40 px to 360 px.
   const arrow: DiagramMarkPrimitive = {
     kind: 'path-arrow',
@@ -108,41 +112,46 @@ describe('a fold arrow’s reach with its stretches behind a flap left out', () 
     fold: 'valley',
   };
 
-  it('ends at its head’s point, a tuck past where it goes under, where dotted it reaches as in front', () => {
+  it('ends at its head’s point, a tuck past where it goes under, where it is left out there', () => {
     const ink = 2;
     const front = reachBox(arrow, ink);
     expect(front.maxX).toBeCloseTo(360, 1);
-    expect(reachBox({ ...arrow, hidden: [[0.5, 1]] }, ink)).toEqual(front);
-    const left = reachBox({ ...arrow, hidden: [[0.5, 1]], leftOut: true }, ink);
+    const left = reachBox({ ...arrow, ...under(0.5, 1), leftOut: true }, ink);
     // To within how finely a path is measured along.
     expect(left.maxX).toBeCloseTo(200 + (HEAD_TUCK_MM / HOOK_INK_MM) * ink, 2);
-    expect(left.minX).toBe(front.minX);
+    expect(left.minX).toBeCloseTo(front.minX, 1);
+    // One saved with its end behind a flap reaches as it does in front.
+    expect(reachBox({ ...arrow, hidden: [[0.5, 1]] }, ink)).toEqual(front);
   });
 
-  it('takes in a dotted head’s outline', () => {
+  it('takes in the dots on a head’s corners', () => {
     const ink = 2;
-    const [front, dotted] = [false, true].map((headDotted) =>
-      reachBox({ ...arrow, hidden: [[0.5, 1]], ...(headDotted ? { headDotted } : {}) }, ink)
-    );
-    expect(dotted!.maxX).toBeGreaterThan(front!.maxX);
-    expect(dotted!.minY).toBeLessThan(front!.minY);
-    expect(dotted!.minX).toBe(front!.minX);
+    const pen = DIAGRAM_LINE_INK.arrow.width * ink;
+    const front = reachBox(arrow, ink);
+    const dotted = reachBox({ ...arrow, ...under(0.5, 1), headDotted: true }, ink);
+    for (const past of [dotted.maxX - front.maxX, front.minY - dotted.minY]) {
+      expect(past).toBeGreaterThan(0.4 * pen);
+      expect(past).toBeLessThan(pen);
+    }
+    expect(dotted.minX).toBeCloseTo(front.minX, 1);
   });
 
   it('takes a short arrow’s smaller head as it is drawn there, solid', () => {
     const tail: [number, number] = [0.5, 0.5];
     const tip: [number, number] = [0.55, 0.5];
     const short: DiagramMarkPrimitive = { ...arrow, path: [[tail, tail, tip, tip]] };
-    const under = { hidden: [[0.5, 1]], headDotted: true } as const;
-    expect(reachBox({ ...short, ...under }, 2)).toEqual(reachBox(short, 2));
-    const [whole, dotted] = [short, { ...short, ...under }].map((each) =>
+    const hidden = { ...short, ...under(0, 1), headDotted: true } as const;
+    const [solid, whole] = [reachBox(hidden, 2), reachBox(short, 2)];
+    for (const side of ['maxX', 'minY', 'maxY'] as const)
+      expect(solid[side]).toBeCloseTo(whole[side], 6);
+    const [full, dotted] = [short, hidden].map((each) =>
       reachBox({ ...each, constantHead: true }, 2)
     );
-    expect(dotted!.maxX).toBeGreaterThan(whole!.maxX);
+    expect(dotted!.maxX).toBeGreaterThan(full!.maxX);
   });
 
   it('takes nothing for one with nothing in front', () => {
-    const box = reachBox({ ...arrow, hidden: [[0, 1]], leftOut: true }, 2);
+    const box = reachBox({ ...arrow, ...under(0, 1), leftOut: true }, 2);
     expect(box.minX).toBe(Infinity);
   });
 
@@ -221,18 +230,20 @@ describe('the runs an arrow is drawn in', () => {
     expect(arrowRuns(back, project, []).length).toBe(arrowRuns(valley, project, []).length + 1);
   });
 
-  it('leave out what is not drawn: a stretch behind a flap, not one dotted there', () => {
+  it('leave out what is not drawn: a stretch under the paper, not one dotted there', () => {
     const straight: DiagramMarkPrimitive = {
       kind: 'path-arrow',
       path: [[tail, [0.3, 0.5], [0.7, 0.5], tip]],
       fold: 'valley',
-      hidden: [[0.5, 1]],
+      ...under(0.5, 1),
     };
-    expect(offRuns(straight, [0.8, 0.5])).toBeLessThan(0.5);
+    // Round all that is drawn: a point between two dots is a pen off one at the most, and one on a stroke half a pen.
+    const pen = project.pens.arrow.width * project.ink;
+    expect(offRuns(straight, [0.8, 0.5])).toBeLessThan(pen);
     const tucked: DiagramMarkPrimitive = { ...straight, leftOut: true };
-    expect(offRuns(tucked, [0.3, 0.5])).toBeLessThan(0.5);
+    expect(offRuns(tucked, [0.3, 0.5])).toBeCloseTo(pen / 2, 6);
     expect(offRuns(tucked, [0.8, 0.5])).toBeGreaterThan(80);
-    expect(arrowRuns({ ...tucked, hidden: [[0, 1]] }, project, [])).toEqual([]);
+    expect(arrowRuns({ ...tucked, ...under(0, 1) }, project, [])).toEqual([]);
   });
 
   it('go round a push and a white arrow, and along a pleat’s bolt; a ring has none', () => {

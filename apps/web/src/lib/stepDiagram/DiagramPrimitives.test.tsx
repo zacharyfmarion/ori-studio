@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { createDiagramRenderContext, diagramShapes } from './DiagramPrimitives';
 import { createDiagramProjector, foldArrowArc, type DiagramCubic } from './stepDiagramGeometry';
-import type { DiagramHeadCover, StepDiagramPrimitive } from './stepDiagramModel';
+import type { PaperCover, StepDiagramPrimitive } from './stepDiagramModel';
 
 const UNIT = { width: 1, height: 1 };
 const PROJECT = createDiagramProjector(UNIT, 400);
@@ -17,7 +17,7 @@ function drawn(primitives: readonly StepDiagramPrimitive[]): Document {
 }
 
 /** A ring of four corners, in sheet units. */
-const box = (x0: number, y0: number, x1: number, y1: number): DiagramHeadCover[number] => [
+const box = (x0: number, y0: number, x1: number, y1: number): PaperCover[number] => [
   [x0, y0],
   [x1, y0],
   [x1, y1],
@@ -38,98 +38,103 @@ const STRAIGHT: DiagramCubic[] = [
  * A face over the right of the sheet, where the tip is, and one over the
  * left, where the tail is: each edge about where the arrow goes under it.
  */
-const OVER_TIP: DiagramHeadCover = [box(0.55, -1, 2, 2)];
-const OVER_TAIL: DiagramHeadCover = [box(-1, -1, 0.35, 2)];
+const OVER_TIP: PaperCover = [box(0.55, -1, 2, 2)];
+const OVER_TAIL: PaperCover = [box(-1, -1, 0.35, 2)];
 
-type Behind = Pick<
+type Under = Pick<
   Extract<StepDiagramPrimitive, { kind: 'one-way-arrow' }>,
-  'hidden' | 'headDotted' | 'leftOut' | 'headCover'
+  'hidden' | 'headDotted' | 'leftOut' | 'goesUnder'
 >;
+/** A stretch of an arrow under some paper. */
+const under = (start: number, end: number, cover: PaperCover) =>
+  ({ hidden: [[start, end]], goesUnder: [{ cover, edge: 0 }] }) satisfies Under;
 
 /**
  * A fold arrow's primitive, drawn on an arc or along a path; the end its head
- * is on, and the stretch behind a flap there and the faces over it.
+ * is on, and the stretch under a flap there and the paper over it.
  */
 interface ArrowCase {
   name: string;
-  arrow: (behind: Behind) => StepDiagramPrimitive;
-  headEnd: Behind;
-  otherEnd: Behind;
+  arrow: (under: Under) => StepDiagramPrimitive;
+  headEnd: Under;
+  otherEnd: Under;
 }
 
 const ARROWS: ArrowCase[] = [
   ...(['valley', 'mountain'] as const).flatMap((fold): ArrowCase[] => [
     {
       name: `a ${fold} arc arrow`,
-      arrow: (behind: Behind): StepDiagramPrimitive => ({
+      arrow: (under: Under): StepDiagramPrimitive => ({
         kind: 'one-way-arrow',
         out: OUT,
         fold,
-        ...behind,
+        ...under,
       }),
-      headEnd: { hidden: [[0.6, 1]], headCover: OVER_TIP },
-      otherEnd: { hidden: [[0, 0.3]] },
+      headEnd: under(0.6, 1, OVER_TIP),
+      otherEnd: under(0, 0.3, OVER_TAIL),
     },
     {
       name: `a ${fold} path arrow`,
-      arrow: (behind: Behind): StepDiagramPrimitive => ({
+      arrow: (under: Under): StepDiagramPrimitive => ({
         kind: 'path-arrow',
         path: STRAIGHT,
         fold,
-        ...behind,
+        ...under,
       }),
-      headEnd: { hidden: [[0.6, 1]], headCover: OVER_TIP },
-      otherEnd: { hidden: [[0, 0.3]] },
+      headEnd: under(0.6, 1, OVER_TIP),
+      otherEnd: under(0, 0.3, OVER_TAIL),
     },
   ]),
   {
     name: 'a fold-and-unfold arc arrow',
-    arrow: (behind) => ({ kind: 'fold-arrow', out: OUT, ...behind }),
-    headEnd: { hidden: [[0, 0.25]], headCover: OVER_TAIL },
-    otherEnd: { hidden: [[0.7, 1]] },
+    arrow: (under) => ({ kind: 'fold-arrow', out: OUT, ...under }),
+    headEnd: under(0, 0.25, OVER_TAIL),
+    otherEnd: under(0.7, 1, OVER_TIP),
   },
   {
     name: 'a fold-and-unfold path arrow',
-    arrow: (behind) => ({ kind: 'path-arrow', path: STRAIGHT, fold: 'fold-unfold', ...behind }),
-    headEnd: { hidden: [[0, 0.25]], headCover: OVER_TAIL },
-    otherEnd: { hidden: [[0.7, 1]] },
+    arrow: (under) => ({ kind: 'path-arrow', path: STRAIGHT, fold: 'fold-unfold', ...under }),
+    headEnd: under(0, 0.25, OVER_TAIL),
+    otherEnd: under(0.7, 1, OVER_TIP),
   },
 ];
-
-/** The head of an arrow drawn in front: the filled head, or a mountain's outline, mitred. */
-const headOf = (document: Document) =>
-  document.querySelector('path.step-diagram__arrowhead, path[stroke-linejoin="miter"]');
-
-/** The clips a tucked head is drawn through, not the paper's. */
-const tuckClips = (document: Document) =>
-  document.querySelectorAll('clipPath[id^="step-diagram-tuck-"]');
 
 /** What is painted: every path but a clip's. */
 const painted = (document: Document) =>
   [...document.querySelectorAll('path')].filter((path) => !path.closest('clipPath'));
 
-/** An arrow's strokes, its head's outline aside. */
-const strokes = (document: Document) =>
-  [...document.querySelectorAll('path.step-diagram__line--arrow')].filter(
-    (path) => path.getAttribute('stroke-linejoin') !== 'miter'
-  );
+/** Whether a path is an arrow's head: filled, its back a curve, or a mountain's outline, mitred. */
+const isHead = (path: Element) => {
+  const d = path.getAttribute('d')!;
+  return d.includes('Q') || (d.endsWith('Z') && path.getAttribute('stroke-linejoin') === 'miter');
+};
 
-describe('a fold arrow whose stretches behind a flap are left out (Behind: Hidden)', () => {
+/** The head of an arrow; none where it is in dots. */
+const headOf = (document: Document) => painted(document).find(isHead) ?? null;
+
+/** What an arrow at its Depths is drawn with but its head, on the paper and off it: how many outlines are filled at once. */
+const outlines = (document: Document) =>
+  painted(document)
+    .filter((path) => path.matches('.step-diagram__arrowhead') && !isHead(path))
+    .map((path) => path.getAttribute('d')!.split('Z').length - 1);
+
+/** The clips a tucked head is drawn through, not the paper's. */
+const tuckClips = (document: Document) =>
+  document.querySelectorAll('clipPath[id^="step-diagram-tuck-"]');
+
+/** What is drawn in dashes: a mark's stretches behind a flap, saved before it had a Depth. */
+const dashed = (document: Document) => document.querySelectorAll('[stroke-dasharray]');
+
+describe('a fold arrow whose stretches under the paper are left out (Behind: Hidden)', () => {
   it.each(ARROWS)(
-    '$name draws none of them, and tucks its head under the faces over its end',
-    ({ arrow, headEnd }) => {
-      const dotted = drawn([arrow(headEnd)]);
-      expect(dotted.querySelectorAll('[stroke-dasharray]').length).toBeGreaterThan(0);
+    '$name is drawn only in front, its head tucked under the paper over that end',
+    ({ name, arrow, headEnd }) => {
       const front = headOf(drawn([arrow({})]))!.getAttribute('d');
-
       const left = drawn([arrow({ ...headEnd, leftOut: true })]);
-      expect(left.querySelectorAll('[stroke-dasharray]')).toHaveLength(0);
-      // Its strokes in front, each stopped short of where the dotted look's solid one ran to.
-      const solid = strokes(dotted).filter((path) => !path.hasAttribute('stroke-dasharray'));
-      expect(strokes(left)).toHaveLength(solid.length);
-      expect(strokes(left).map((path) => path.getAttribute('d'))).not.toEqual(
-        solid.map((path) => path.getAttribute('d'))
-      );
+      // On the paper and off it, a stroke, or a fold-and-unfold arrow's two.
+      const strokes = name.includes('unfold') ? 2 : 1;
+      expect(outlines(left)).toEqual([strokes, strokes]);
+      expect(dashed(left)).toHaveLength(0);
       // Its clip written once, the box round the head less the face, for both of its drawings.
       const clips = tuckClips(left);
       expect(clips).toHaveLength(1);
@@ -139,9 +144,9 @@ describe('a fold arrow whose stretches behind a flap are left out (Behind: Hidde
       const tucked = left.querySelectorAll(`g[clip-path="url(#${id})"]`);
       expect(tucked).toHaveLength(2);
       // The head in it, laid back from where it was drawn in front.
-      const head = tucked[0]!.querySelector('path')!;
+      const head = headOf(left)!;
+      expect(tucked[0]!.contains(head)).toBe(true);
       expect(head.getAttribute('d')).not.toBe(front);
-      expect(head.closest('clipPath')).toBeNull();
     }
   );
 
@@ -151,26 +156,25 @@ describe('a fold arrow whose stretches behind a flap are left out (Behind: Hidde
       const front = headOf(drawn([arrow({})]))!.getAttribute('d');
       const left = drawn([arrow({ ...otherEnd, leftOut: true })]);
       expect(tuckClips(left)).toHaveLength(0);
-      expect(left.querySelectorAll('[stroke-dasharray]')).toHaveLength(0);
       expect(headOf(left)!.getAttribute('d')).toBe(front);
     }
   );
 
   it.each(ARROWS)('$name draws nothing when none of it is in front', ({ arrow }) => {
     expect(painted(drawn([arrow({})])).length).toBeGreaterThan(0);
-    const left = drawn([arrow({ hidden: [[0, 1]], leftOut: true, headCover: OVER_TIP })]);
+    const left = drawn([arrow({ ...under(0, 1, OVER_TIP), leftOut: true })]);
     expect(painted(left)).toHaveLength(0);
   });
 
   it('clips the head by each face that comes near it, nested, and by none that does not', () => {
+    // The flap over the tip, a face over its corner that reaches past it, and one far off.
+    const cover = [...OVER_TIP, box(0.5, 0.3, 0.7, 0.7), box(0.9, 0.9, 0.95, 0.95)];
     const arrow: StepDiagramPrimitive = {
       kind: 'one-way-arrow',
       out: OUT,
       fold: 'valley',
-      hidden: [[0.6, 1]],
+      ...under(0.6, 1, cover),
       leftOut: true,
-      // The flap over the tip, a face over its corner that reaches past it, and one far off.
-      headCover: [...OVER_TIP, box(0.5, 0.3, 0.7, 0.7), box(0.9, 0.9, 0.95, 0.95)],
     };
     const left = drawn([arrow]);
     const ids = [...tuckClips(left)].map((clip) => clip.getAttribute('id'));
@@ -179,7 +183,7 @@ describe('a fold arrow whose stretches behind a flap are left out (Behind: Hidde
     const nested = left.querySelector(
       `g[clip-path="url(#${outer})"] > g[clip-path="url(#${inner})"]`
     );
-    expect(nested!.querySelector('path.step-diagram__arrowhead')).not.toBeNull();
+    expect(nested!.contains(headOf(left))).toBe(true);
   });
 });
 
@@ -205,24 +209,22 @@ describe('a white or solid arrow under the paper', () => {
     (fill) => {
       const front = painted(drawn([arrow(fill)]));
       const document = drawn([arrow(fill, TIP)]);
-      const [solid, dots] = [false, true].map((dotted) =>
-        painted(document).filter((path) => path.hasAttribute('stroke-dasharray') === dotted)
+      const [solid, dots] = [true, false].map((is) =>
+        painted(document).filter((path) => clipped(path) === is)
       );
       // Every path it is drawn with in front, as it was but for the clip.
       expect(solid!.map((path) => path.outerHTML)).toEqual(front.map((path) => path.outerHTML));
-      expect(solid!.every(clipped)).toBe(true);
-      // Round the rest of it in the same ink, with nothing inside: on the paper and off it.
-      expect(dots).toHaveLength(2 * 6);
+      // Round the rest of it dots, with nothing inside: on the paper and off it.
+      expect(dots).toHaveLength(2);
       for (const path of dots!) {
-        expect(clipped(path)).toBe(false);
-        expect(path.getAttribute('class')).toBe('step-diagram__arc step-diagram__line--arrow');
+        expect(path.getAttribute('class')).toBe('step-diagram__arrowhead');
+        expect(path.getAttribute('d')!.split('Z').length - 1).toBeGreaterThan(10);
       }
     }
   );
 
   it.each(FILLS)('leaves the rest of the %s arrow out when it is hidden', (fill) => {
     const document = drawn([arrow(fill, { ...TIP, leftOut: true })]);
-    expect(document.querySelectorAll('[stroke-dasharray]')).toHaveLength(0);
     expect(painted(document).length).toBeGreaterThan(0);
     expect(painted(document).every(clipped)).toBe(true);
     const whole = drawn([arrow(fill, { cover: OVER_TIP, tip: 0, leftOut: true })]);
@@ -241,23 +243,6 @@ describe('a white or solid arrow under the paper', () => {
     }
     const [outer, inner] = clips.map((clip) => `g[clip-path="url(#${clip.id})"]`);
     expect(document.querySelectorAll(`${outer} > ${inner}`)).toHaveLength(2);
-  });
-
-  it('has a dot on each corner of what is under the paper, and even gaps between', () => {
-    const [dots] = [...drawn([arrow('white', TIP)]).querySelectorAll('[stroke-dasharray]')];
-    const width = Number(dots!.getAttribute('stroke-width'));
-    const [on, off] = dots!.getAttribute('stroke-dasharray')!.split(' ').map(Number);
-    expect(on).toBeCloseTo(width, 6);
-    expect(off! / width).toBeGreaterThan(1.5);
-    expect(off! / width).toBeLessThan(2.5);
-    expect(Number(dots!.getAttribute('stroke-dashoffset'))).toBeCloseTo(width / 2, 6);
-    const [x0, y0, x1, y1] = dots!
-      .getAttribute('d')!
-      .match(/-?[\d.]+/g)!
-      .map(Number);
-    const length = Math.hypot(x1! - x0!, y1! - y0!);
-    const times = length / (on! + off!);
-    expect(times).toBeCloseTo(Math.round(times), 1);
   });
 });
 
@@ -291,20 +276,13 @@ describe('a mountain fold’s head', () => {
 
 describe('a fold arrow whose head is under the paper with it', () => {
   it.each(ARROWS)('$name has its head in dots, and nothing inside it', ({ arrow, headEnd }) => {
-    const { hidden } = headEnd;
-    const solid = drawn([arrow({ hidden })]);
-    const dotted = drawn([arrow({ hidden, headDotted: true })]);
+    const dotted = drawn([arrow({ ...headEnd, headDotted: true })]);
     expect(headOf(dotted)).toBeNull();
     expect(inside(dotted)).toHaveLength(0);
-    // Each side of it a dotted stroke of its own, on the paper and off it, from its tip and barb where the solid one's are.
-    const dots = (document: Document) =>
-      strokes(document).filter((path) => path.hasAttribute('stroke-dasharray'));
-    const sides = headOf(solid)!.getAttribute('stroke-linejoin') === 'miter' ? 3 : 4;
-    expect(dots(dotted).length - dots(solid).length).toBe(2 * sides);
-    const corners = (path: Element) => path.getAttribute('d')!.match(/-?[\d.]+ -?[\d.]+/g)!;
-    const ends = dots(dotted).slice(-sides).flatMap(corners);
-    for (const corner of corners(headOf(solid)!).slice(0, 2))
-      expect(ends.filter((end) => end === corner)).toHaveLength(2);
+    // On the paper and off it: its strokes in front, and a dot after another.
+    const [on, off] = outlines(dotted);
+    expect(on).toBeGreaterThan(5);
+    expect(off).toBe(on);
   });
 
   /** Arrows so short that their heads are capped well under full size, and what a head of theirs is drawn as. */
@@ -317,45 +295,41 @@ describe('a fold arrow whose head is under the paper with it', () => {
       [0.54, 0.5],
     ],
   ];
-  const FILLED = 'path.step-diagram__arrowhead';
-  const OUTLINE = 'path[stroke-linejoin="miter"]';
   it.each([
-    ['a valley arc arrow', { kind: 'one-way-arrow', out: SHORT_OUT, fold: 'valley' }, FILLED],
-    ['a mountain arc arrow', { kind: 'one-way-arrow', out: SHORT_OUT, fold: 'mountain' }, OUTLINE],
-    ['a valley path arrow', { kind: 'path-arrow', path: SHORT_PATH, fold: 'valley' }, FILLED],
-    ['a mountain path arrow', { kind: 'path-arrow', path: SHORT_PATH, fold: 'mountain' }, OUTLINE],
-    ['a fold-and-unfold arc arrow', { kind: 'fold-arrow', out: SHORT_OUT }, FILLED],
-    [
-      'a fold-and-unfold path arrow',
-      { kind: 'path-arrow', path: SHORT_PATH, fold: 'fold-unfold' },
-      FILLED,
-    ],
+    ['a valley arc arrow', { kind: 'one-way-arrow', out: SHORT_OUT, fold: 'valley' }],
+    ['a mountain arc arrow', { kind: 'one-way-arrow', out: SHORT_OUT, fold: 'mountain' }],
+    ['a valley path arrow', { kind: 'path-arrow', path: SHORT_PATH, fold: 'valley' }],
+    ['a mountain path arrow', { kind: 'path-arrow', path: SHORT_PATH, fold: 'mountain' }],
+    ['a fold-and-unfold arc arrow', { kind: 'fold-arrow', out: SHORT_OUT }],
+    ['a fold-and-unfold path arrow', { kind: 'path-arrow', path: SHORT_PATH, fold: 'fold-unfold' }],
     [
       'a pleat arrow',
       { kind: 'pleat-arrow', from: [0.46, 0.5], to: [0.54, 0.5], kinks: 1, mirrored: false },
-      FILLED,
     ],
-  ] as [string, Extract<StepDiagramPrimitive, { headDotted?: true }>, string][])(
+  ] as [string, Extract<StepDiagramPrimitive, { headDotted?: true }>][])(
     'is solid on %s too short for a full one, and in dots where it keeps its size',
-    (_, arrow, headed) => {
+    (_, arrow) => {
       // Under at both ends, wherever its head is.
-      const under = { hidden: [[0, 1]], headDotted: true } as const;
-      const head = (document: Document) => document.querySelector(headed)?.getAttribute('d');
-      const small = drawn([{ ...arrow, ...under }]);
-      expect(head(small)).toBe(head(drawn([arrow])));
+      const hidden = { ...under(0, 1, [box(-1, -1, 2, 2)]), headDotted: true } as const;
+      const small = drawn([{ ...arrow, ...hidden }]);
+      expect(headOf(small)!.getAttribute('d')).toBe(headOf(drawn([arrow]))!.getAttribute('d'));
+      expect(tuckClips(small)).toHaveLength(0);
       expect(inside(small)).toHaveLength(0);
-      expect(strokes(small).every((path) => path.hasAttribute('stroke-dasharray'))).toBe(true);
-      expect(head(drawn([{ ...arrow, ...under, constantHead: true }]))).toBeUndefined();
+      expect(headOf(drawn([{ ...arrow, ...hidden, constantHead: true }]))).toBeNull();
     }
   );
+});
 
-  it('is solid, with its stretches dotted, unless it says so', () => {
-    for (const { arrow, headEnd } of ARROWS) {
-      const document = drawn([arrow({ hidden: headEnd.hidden })]);
+describe('a fold arrow saved with an end behind a flap', () => {
+  it.each(ARROWS)(
+    '$name is dashed there, whatever its strokes run over, its head as it is in front',
+    ({ arrow, headEnd: { hidden } }) => {
+      const document = drawn([arrow({ hidden })]);
+      expect(dashed(document).length).toBeGreaterThan(0);
+      expect(outlines(document)).toEqual([]);
       expect(headOf(document)!.getAttribute('d')).toBe(
         headOf(drawn([arrow({})]))!.getAttribute('d')
       );
-      expect(strokes(document).some((path) => path.hasAttribute('stroke-dasharray'))).toBe(true);
     }
-  });
+  );
 });

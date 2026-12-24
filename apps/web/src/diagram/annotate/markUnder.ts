@@ -11,6 +11,7 @@ import {
   type DiagramAnnotation,
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
+import { asideReach } from '../../lib/stepDiagram/arrowheadUnder';
 import {
   whiteArrowBand,
   whiteArrowSize,
@@ -21,14 +22,18 @@ import { DEFAULT_WHITE_ARROW, depthEnds, isArrowKind, type PicturePoint } from '
 import { bandDepths } from './bandDepth';
 import { hiddenArcs, hiddenStretches, ringLine, type HiddenStretch } from './behindFlaps';
 import { INK_UNITS } from './canvasInk';
+import type { FoldLine } from './edgeCover';
 import {
   arrowDepths,
+  lengthOf,
   lineDepths,
   nearestDepths,
+  sidesOf,
+  type CoverOver,
   type HiddenAtDepth,
   type MarkDepths,
 } from './markDepth';
-import { flapsOf, pictureCover } from './pictureFlaps';
+import { flapsOf } from './pictureFlaps';
 import type { PictureLayers } from './pictureGeometry';
 import { fromBox, intoBox } from '../zoom/zoomFrames';
 import type { PictureBox } from '../zoom/zoomModel';
@@ -42,11 +47,19 @@ export interface MarkOnFolds {
   ink: number;
   /** The radius of a circle that says none. */
   ringRadius: number;
-  /** Half the pen the flaps' edges are drawn in, which a white or solid arrow stays clear of where it goes under one. */
-  edge?: number;
+  /** How wide the pens are that it is drawn beside; as wide as nothing, unsaid. */
+  pens?: UnderPens;
   /** The mark as it is drawn, where that is not between the ends it was laid with. */
   drawnAs?: KnownDiagramAnnotation;
 }
+
+/** The pens a mark's cut along the paper's edge is made to: those the edge and the step's fold lines are drawn in, and an arrow's. */
+export type UnderPens = Record<'edge' | 'valley' | 'mountain' | 'arrow', number>;
+
+const NO_PENS: UnderPens = { edge: 0, valley: 0, mountain: 0, arrow: 0 };
+
+/** How far to either side of a mark, and past its ends, the paper over it is wanted, in ink: as far as its head reaches, laid on under an edge. */
+const ROOM_INKS = 14;
 
 /** The sizes the canvas draws a mark at. */
 export const CANVAS_SIZES = { ink: INK_UNITS, ringRadius: circleRadius(INK_UNITS) };
@@ -54,38 +67,49 @@ export const CANVAS_SIZES = { ink: INK_UNITS, ringRadius: circleRadius(INK_UNITS
 /** How deep a mark can go at each end, and what of it each Depth hides; null for a kind that has none. */
 export function markDepths(mark: KnownDiagramAnnotation, on: MarkOnFolds): MarkDepths | null {
   if (depthEnds(mark.kind).length === 0) return null;
-  const { layers, marks } = on;
+  const { layers, marks, pens = NO_PENS } = on;
   const { window } = layers;
   const flaps = flapsOf(layers);
   const onPicture = (at: PicturePoint) => (window ? fromBox(window, at) : at);
   const unit = window ? Math.max(window.width, window.height) : 1;
-  const folds = marks.flatMap((line): [PicturePoint, PicturePoint][] =>
-    isKnownAnnotation(line) && (line.kind === 'valley-line' || line.kind === 'mountain-line')
-      ? [[onPicture(line.from), onPicture(line.to)]]
-      : []
-  );
+  const folds = marks.flatMap((line): FoldLine[] => {
+    if (!isKnownAnnotation(line)) return [];
+    const { kind, from, to } = line;
+    if (kind !== 'valley-line' && kind !== 'mountain-line') return [];
+    const pen = kind === 'valley-line' ? pens.valley : pens.mountain;
+    return [[onPicture(from), onPicture(to), (pen / 2) * unit]];
+  });
+  const edge = (pens.edge / 2) * unit;
   const inUnits = (depths: MarkDepths) => (window ? inWindow(depths, window) : depths);
   if (mark.kind === 'white-arrow') {
     const band = arrowBand(mark, CANVAS_SIZES.ink * unit, onPicture);
     const drawn = arrowBand(on.drawnAs ?? mark, on.ink * unit, onPicture);
     if (!band || !drawn) return null;
-    return inUnits(bandDepths(band, flaps, { folds, drawn, edge: (on.edge ?? 0) * unit }));
+    return inUnits(bandDepths(band, flaps, { folds, drawn, edge, pen: pens.arrow * unit }));
   }
+  const returns = mark.kind === 'fold-unfold-arrow';
+  // Its strokes run to one side of the line it is read along.
+  const aside = returns || mark.kind === 'pleat-arrow';
   const canvas = markLine(mark, CANVAS_SIZES);
   const line = canvas.map(onPicture);
   const drawn = markLine(on.drawnAs ?? mark, on).map(onPicture);
+  const ink = on.ink * unit;
+  const room = aside ? asideReach(lengthOf(sidesOf(drawn)), ink) : ROOM_INKS * ink;
+  const reading = { edge, room };
   if (mark.kind === 'circle') {
     const along = mark.radius === undefined ? canvas : line;
-    return lineDepths(line, flaps, { closed: true, drawn, along });
+    return inUnits(lineDepths(line, flaps, { closed: true, drawn, along, ...reading }));
   }
-  if (!depthEnds(mark.kind).includes('to')) return lineDepths(line, flaps, { drawn });
+  if (!depthEnds(mark.kind).includes('to'))
+    return inUnits(lineDepths(line, flaps, { drawn, ...reading }));
   return inUnits(
     arrowDepths(line, flaps, {
       // A fold-and-unfold arrow's head is on its return, back beside its tail.
-      head: mark.kind === 'fold-unfold-arrow' ? 'from' : 'to',
+      head: returns ? 'from' : 'to',
       folds,
       drawn,
       ink: CANVAS_SIZES.ink * unit,
+      ...reading,
     })
   );
 }
@@ -102,20 +126,16 @@ function arrowBand(
   return whiteArrowBand(line.map(onPicture), size, arrow.tail ?? tail);
 }
 
-/** An arrow's Depths on the whole picture, in the units of its enlarged step's window. */
+/** A mark's Depths on the whole picture, the paper over it in the units of its enlarged step's window. */
 function inWindow(depths: MarkDepths, window: PictureBox): MarkDepths {
+  const unit = Math.max(window.width, window.height);
   return {
     ...depths,
-    hidden: (at) => {
-      const { cover, ...under } = depths.hidden(at);
-      const faces = cover.map(({ ring, order }) =>
-        pictureCover(
-          ring.map((point) => intoBox(window, point)),
-          order
-        )
-      );
-      return { ...under, cover: faces };
-    },
+    covers: (at) =>
+      depths.covers(at).map(({ cover, edge }) => ({
+        cover: cover.map((ring) => ring.map((point) => intoBox(window, point))),
+        edge: edge / unit,
+      })),
   };
 }
 
@@ -128,11 +148,19 @@ function markLine(
   return isArrowKind(mark.kind) ? drawnArrowPolyline(mark, ink) : [mark.from, mark.to];
 }
 
+/** What of a mark is under the paper, and, at its Depths, the paper over that. */
+export interface MarkUnderPaper extends HiddenAtDepth {
+  covers?: readonly CoverOver[];
+}
+
 /** What of a mark is under the paper; null for one in front. */
-export function underPaper(mark: KnownDiagramAnnotation, on: MarkOnFolds): HiddenAtDepth | null {
-  if (mark.under) return markDepths(mark, on)?.hidden(mark.under) ?? null;
+export function underPaper(mark: KnownDiagramAnnotation, on: MarkOnFolds): MarkUnderPaper | null {
+  if (mark.under) {
+    const depths = markDepths(mark, on);
+    return depths && { ...depths.hidden(mark.under), covers: depths.covers(mark.under) };
+  }
   const stretches = behindStretches(mark, on);
-  return stretches.length > 0 ? { stretches, head: false, cover: [] } : null;
+  return stretches.length > 0 ? { stretches, head: false } : null;
 }
 
 /**

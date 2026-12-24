@@ -7,6 +7,7 @@
  * join of a stroke round (`paperSvg`) unless the mark mitres its own.
  */
 import { cubicBounds, flattenPath, type Cubic, type Vec2 } from '../cubicBezier';
+import { arrowAtDepths, arrowUnder } from './arrowUnder';
 import type { StepDiagramPrimitive } from './stepDiagramModel';
 import {
   angleMarkArcPoints,
@@ -18,7 +19,6 @@ import {
   divisionsDrawn,
   divisionsStrokes,
   foldArrowDrawn,
-  headReadsInDots,
   oneWayArrowDrawn,
   pathArrowBack,
   pathArrowDrawn,
@@ -26,7 +26,6 @@ import {
   pathArrowPath,
   pleatArrowDrawn,
   polylineMitres,
-  projectPath,
   pushArrowDrawn,
   pushArrowMiterLimit,
   repeatArrowDrawn,
@@ -46,8 +45,7 @@ import {
   type SvgPoint,
 } from './stepDiagramGeometry';
 import { markOuterRadius, markRingWidth } from './labelLayout';
-import { tuckedFoldArrow, tuckedOneWayArrow, tuckedPathArrow } from './tuckedArrowGeometry';
-import { whiteArrowInk } from './whiteArrowUnder';
+import { whiteArrowLaid } from './whiteArrowUnder';
 
 /** The primitives that are marks on a diagram, drawn over its lines in the arrow's pen or a ring's. */
 export type DiagramMarkPrimitive = Extract<
@@ -112,58 +110,35 @@ interface FoldArrowInk {
   head: Arrowhead;
   /** What a mountain fold's one barb stands away from; null for a whole head. */
   mountain: SvgPoint | null;
-  /** Whether its head is under the paper, and dotted there. */
-  dotted: boolean;
 }
 
-/**
- * A fold arrow as `project` draws it, landing on the rings at `marks`: less
- * its stretches behind a flap where those are left out, its head then where it
- * goes under. Null for one nothing of which is drawn.
- */
+/** A fold arrow as `project` draws it, landing on the rings at `marks`; null for one that is not drawn. */
 function foldArrowInk(
   primitive: FoldArrowPrimitive,
   project: DiagramProjector,
   marks: readonly SvgPoint[]
 ): FoldArrowInk | null {
   const constant = primitive.constantHead === true;
-  const leftOut = primitive.leftOut && primitive.hidden?.length ? primitive.hidden : null;
-  const dotted = primitive.headDotted === true;
-  const ofArcs = (
-    drawn: { strokes: readonly (DiagramArc | null)[]; head: Arrowhead } | null,
-    mountain: SvgPoint | null
-  ): FoldArrowInk | null =>
-    drawn && { arcs: drawn.strokes, paths: [], lines: [], head: drawn.head, mountain, dotted };
   switch (primitive.kind) {
     case 'fold-arrow': {
-      const { out, headCover } = primitive;
       const fromTail = primitive.fromTail === true;
       const tight = primitive.tightReturn === true;
-      const arrow = foldArrowDrawn(out, project, marks, constant, fromTail, tight);
+      const arrow = foldArrowDrawn(primitive.out, project, marks, constant, fromTail, tight);
       if (!arrow) return null;
-      return ofArcs(
-        leftOut
-          ? tuckedFoldArrow(out, arrow, project, leftOut, headCover, constant)
-          : { strokes: [arrow.out, arrow.back], head: arrow.head },
-        null
-      );
+      const { out, back, head } = arrow;
+      return { arcs: [out, back], paths: [], lines: [], head, mountain: null };
     }
     case 'one-way-arrow': {
-      const { out, headCover } = primitive;
-      const arrow = oneWayArrowDrawn(out, project, marks, constant);
-      return ofArcs(
-        leftOut
-          ? tuckedOneWayArrow(out, arrow, project, leftOut, headCover, constant)
-          : { strokes: [arrow.shaft], head: arrow.head },
-        primitive.fold === 'mountain' ? project(out.center) : null
-      );
+      const { out, fold } = primitive;
+      const { shaft, head } = oneWayArrowDrawn(out, project, marks, constant);
+      const mountain = fold === 'mountain' ? project(out.center) : null;
+      return { arcs: [shaft], paths: [], lines: [], head, mountain };
     }
     case 'path-arrow': {
-      const { fold, headCover } = primitive;
-      // A hooked arrow's loop as drawn: its hook at this drawing's ink.
-      const path = pathArrowPath(primitive, project);
+      const { fold } = primitive;
       const arrow = pathArrowDrawn(
-        path,
+        // A hooked arrow's loop as drawn: its hook at this drawing's ink.
+        pathArrowPath(primitive, project),
         fold,
         project,
         marks,
@@ -172,28 +147,13 @@ function foldArrowInk(
         pathArrowFromTail(primitive)
       );
       if (!arrow) return null;
-      const mountain = (inside: SvgPoint) => (fold === 'mountain' ? inside : null);
-      if (!leftOut)
-        return {
-          arcs: [],
-          paths: arrow.shaft ? [arrow.shaft] : [],
-          lines: arrow.back ? [arrow.back] : [],
-          head: arrow.head,
-          mountain: mountain(arrow.inside),
-          dotted,
-        };
-      const along = projectPath(path, project);
-      const left = tuckedPathArrow(along, fold, arrow, project, leftOut, headCover, constant);
-      return (
-        left && {
-          arcs: [],
-          paths: left.shaft,
-          lines: left.back,
-          head: left.head,
-          mountain: mountain(left.inside),
-          dotted: false,
-        }
-      );
+      return {
+        arcs: [],
+        paths: arrow.shaft ? [arrow.shaft] : [],
+        lines: arrow.back ? [arrow.back] : [],
+        head: arrow.head,
+        mountain: fold === 'mountain' ? arrow.inside : null,
+      };
     }
   }
 }
@@ -205,10 +165,9 @@ function foldArrowInk(
  *
  * An arrow: its strokes half their pen round their curves' bounds — a round
  * cap or join, or a butt end's corners, reach no further — and its head as
- * drawn, filled to its corners, or an outline — a mountain's, or a dotted
- * head's — mitred round its own. A fold arrow whose stretches behind a flap
- * are left out reaches as far as its strokes in front and its head where it is
- * laid, the head whole: the faces it is tucked under clip only paper the
+ * drawn, filled to its corners, or a mountain's outline mitred round its own.
+ * One at its Depths reaches as far as what of its strokes and its dots is
+ * filled, and its head whole: the paper over that clips it only where the
  * picture paints.
  */
 export function markReach(
@@ -232,15 +191,21 @@ export function markReach(
   const polylineStroke = (points: readonly (readonly [number, number])[]) => {
     for (const [x, y] of points) take(x, y, pen / 2);
   };
-  // A filled head is inside its tip and barbs: its back curves in to the notch. An outline, a mountain fold's
-  // (its barb away from `mountain`) or a dotted head's, is stroked round its corners.
-  const headReach = (head: Arrowhead, mountain: SvgPoint | null = null, dotted = false) => {
-    const outlined = mountain !== null || (dotted && headReadsInDots(head, project));
-    const corners = outlined
+  // A filled head is inside its tip and barbs: its back curves in to the notch. A mountain fold's outline,
+  // its barb away from `mountain`, is stroked round its corners.
+  const headReach = (head: Arrowhead, mountain: SvgPoint | null = null) => {
+    const corners = mountain
       ? strokedOutlinePoints(arrowheadCorners(head, mountain), pen)
       : [head.tip, ...head.barbs];
     for (const { x, y } of corners) take(x, y, 0);
   };
+  const atDepths = arrowAtDepths(primitive);
+  if (atDepths) {
+    const arrow = arrowUnder(atDepths, project, marks);
+    for (const { x, y } of arrow?.ink.flat() ?? []) take(x, y, 0);
+    if (arrow?.head) headReach(arrow.head.head, arrow.head.mountain);
+    return;
+  }
   switch (primitive.kind) {
     case 'fold-arrow':
     case 'one-way-arrow':
@@ -250,7 +215,7 @@ export function markReach(
       arrow.arcs.forEach(arcStroke);
       arrow.paths.forEach(cubicStroke);
       arrow.lines.forEach(polylineStroke);
-      headReach(arrow.head, arrow.mountain, arrow.dotted);
+      headReach(arrow.head, arrow.mountain);
       break;
     }
     case 'pleat-arrow': {
@@ -268,7 +233,7 @@ export function markReach(
       const shaft = arrow.shaft ?? [];
       polylineStroke(shaft.map(({ x, y }) => [x, y] as const));
       for (const { x, y } of polylineMitres(shaft, pen)) take(x, y, 0);
-      headReach(arrow.head, null, primitive.headDotted);
+      headReach(arrow.head);
       break;
     }
     case 'repeat-arrow': {
@@ -293,7 +258,7 @@ export function markReach(
     case 'white-arrow': {
       // Its outline's corners, mitred as its stroke mitres them: to its own
       // limit, past which a corner is bevelled.
-      const outline = whiteArrowInk(primitive, project)?.outline;
+      const outline = whiteArrowLaid(primitive, project);
       if (!outline) break;
       for (const { x, y } of strokedOutlinePoints(outline, pen, WHITE_ARROW_MITER_LIMIT))
         take(x, y, 0);
@@ -406,8 +371,8 @@ const RUN_FLATNESS_INK = 0.25;
 
 /**
  * The lines an arrow draws, as runs of points in the projector's px, landing
- * on the rings at `marks`: its strokes, less any left out behind a flap, and
- * round its head, or round the whole of a push or a white arrow. What a letter
+ * on the rings at `marks`: its strokes and round its head, round all it draws
+ * at its Depths, or round the whole of a push or a white arrow. What a letter
  * beside it keeps off (`LabelLayoutOptions.keepOff`). None for any other
  * primitive.
  */
@@ -419,6 +384,12 @@ export function arrowRuns(
   const run = (points: readonly Vec2[]) => points.map(([x, y]): SvgPoint => ({ x, y }));
   const round = (corners: readonly SvgPoint[] | null) =>
     corners?.length ? [[...corners, corners[0]!]] : [];
+  const atDepths = arrowAtDepths(primitive);
+  if (atDepths) {
+    const arrow = arrowUnder(atDepths, project, marks);
+    const head = arrow?.head && arrowheadCorners(arrow.head.head, arrow.head.mountain);
+    return [...(arrow?.ink ?? []), ...(head ? [head] : [])].flatMap(round);
+  }
   switch (primitive.kind) {
     case 'fold-arrow':
     case 'one-way-arrow':
@@ -441,7 +412,7 @@ export function arrowRuns(
     case 'push-arrow':
       return round(pushArrowDrawn(primitive.from, primitive.to, project, primitive.look));
     case 'white-arrow':
-      return round(whiteArrowInk(primitive, project)?.outline ?? null);
+      return round(whiteArrowLaid(primitive, project));
     default:
       return [];
   }

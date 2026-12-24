@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { FoldPreviewArrows } from '../../../fold/canvas/foldPreviewArrows';
+import type { FoldArrowSizes, FoldPreviewArrows } from '../../../fold/canvas/foldPreviewArrows';
 import type { FoldActionGeometry } from '../../../fold/engine/foldEngineWire';
 import { DEFAULT_ORISTUDIO_CP_LINE_WIDTH } from '../../../lib/creasePatternViewport';
 import { applyPaperStylePolicy, PAPER_STYLE_POLICIES } from '../../../lib/paper/paperStyleResolve';
@@ -243,12 +243,12 @@ describe('FoldActionLayer', () => {
   });
 
   it('draws a flat step’s arrows where they were laid, in the pane’s pen and at its marks’ size however near the camera', () => {
-    const asked: { ink: number; ringRadius: number }[] = [];
+    const asked: FoldArrowSizes[] = [];
     const arrows: FoldPreviewArrows = {
       // A space whose unit is two of the state's, from the state's point (0.5, 0.25).
       space: { origin: { x: 0.5, y: 0.25 }, unit: 2 },
-      drawnAt: (ink, ringRadius) => {
-        asked.push({ ink, ringRadius });
+      drawnAt: (sizes) => {
+        asked.push(sizes);
         return {
           primitives: [
             { kind: 'point', at: [0.1, 0.1], style: 'normal' },
@@ -302,13 +302,22 @@ describe('FoldActionLayer', () => {
       expect(start).toBe(starts[scale]);
       expect(pen).toBeCloseTo(DEFAULT_PAPER_STYLE.arrows.width * PT_TO_CSS_PX, 6);
       expect(head).toBeCloseTo(REFERENCES_VIEW_MARKS.arrowheadLength * sheetInk, 2);
-      const { ink, ringRadius } = asked.at(-1)!;
+      const { ink, ringRadius, pens } = asked.at(-1)!;
       // A diagram's arrowhead in that ink, and the pane's ring, on a space 2 × `scale` px to the unit.
       expect(ink * 2 * scale * DIAGRAM_MARKS.arrowheadLength).toBeCloseTo(
         REFERENCES_VIEW_MARKS.arrowheadLength * sheetInk,
         9
       );
       expect(ringRadius * 2 * scale).toBeCloseTo(REFERENCES_VIEW_MARKS.ringRadius * sheetInk, 9);
+      // The pens the pane draws in, which one that goes under the paper is cut beside.
+      const seen = applyPaperStylePolicy(DEFAULT_PAPER_STYLE, PAPER_STYLE_POLICIES.fold);
+      for (const [pen, { width }] of [
+        [pens.edge, seen.edges],
+        [pens.valley, seen.valleyDiagramCreases],
+        [pens.mountain, seen.mountainDiagramCreases],
+        [pens.arrow, seen.arrows],
+      ] as const)
+        expect(pen * 2 * scale).toBeCloseTo(width * PT_TO_CSS_PX, 9);
     }
     // Moved but no nearer: drawn there as they were, nothing worked out again.
     expect(pathsAt(800, 30).start).toBe('M 690 140');

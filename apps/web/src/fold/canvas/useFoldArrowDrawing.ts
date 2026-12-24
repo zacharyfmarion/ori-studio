@@ -16,7 +16,7 @@ import {
   type DiagramProjector,
   type SvgPoint,
 } from '../../lib/stepDiagram/stepDiagramGeometry';
-import type { FoldDrawnArrows, FoldPreviewArrows } from './foldPreviewArrows';
+import type { FoldArrowSizes, FoldDrawnArrows, FoldPreviewArrows } from './foldPreviewArrows';
 
 /** The References view's marks, whose sizes the pane's are, in CSS px. */
 const viewMark = (mark: keyof typeof REFERENCES_VIEW_MARKS) =>
@@ -42,12 +42,14 @@ export interface FoldArrowDrawing extends FoldDrawnArrows {
 /**
  * The arrows of the step previewed, in a projection of their own: the pane's
  * camera (`pane`) from the space they were laid in, at the size of the pane's
- * marks and in its arrow pen.
+ * marks and in its arrow pen. `lines` are the widths, in CSS px, of the paper's
+ * edges there and of the fold lines the arrows cross.
  */
 export function useFoldArrowDrawing(
   arrows: FoldPreviewArrows | null,
   pane: DiagramProjector,
-  inline: DiagramInlineInk
+  inline: DiagramInlineInk,
+  lines: Omit<FoldArrowSizes['pens'], 'arrow'>
 ): FoldArrowDrawing | null {
   const id = useId();
   const project = useMemo(() => {
@@ -65,12 +67,23 @@ export function useFoldArrowDrawing(
   }, [arrows, pane]);
   // What of an arrow is under the paper is the same wherever the camera is, and not however near.
   const scale = project?.scale;
+  const { edge, valley, mountain } = lines;
+  const arrow = pane.pens.arrow.width * pane.ink;
   const drawn = useMemo(
     () =>
       arrows && scale
-        ? arrows.drawnAt(ARROW_INK / scale, (ARROW_MARKS.ringRadius * ARROW_INK) / scale)
+        ? arrows.drawnAt({
+            ink: ARROW_INK / scale,
+            ringRadius: (ARROW_MARKS.ringRadius * ARROW_INK) / scale,
+            pens: {
+              edge: edge / scale,
+              valley: valley / scale,
+              mountain: mountain / scale,
+              arrow: arrow / scale,
+            },
+          })
         : null,
-    [arrows, scale]
+    [arrows, scale, edge, valley, mountain, arrow]
   );
   return useMemo(() => {
     if (!project || !drawn) return null;

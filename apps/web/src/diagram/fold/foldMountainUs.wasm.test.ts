@@ -161,13 +161,13 @@ describe.skipIf(!available)('mountain folds’ Us, from the real engine', () => 
     // A U round the right edge, its head out of sight from there.
     expect(u!.hook).toBe(true);
     expect(u!.under).toEqual({ to: 1, hidden: true });
-    const { stretches, cover } = u!.below;
+    const { stretches, covers } = u!.below;
     expect(stretches).toEqual([[expect.closeTo(shareToEdge(u!), 3), 1]]);
     // Under the sheet, whose edge that is; not under the small flap or the larger one, each its own corner's paper.
-    expect(cover).toHaveLength(1);
-    const under = (point: Pair) => cover.some(({ ring }) => inside(point, ring));
-    expect(under(onSquare(0.8, 0.5))).toBe(true);
-    expect(under(onSquare(0.02, 0.5))).toBe(true);
+    const [over, ...more] = covers!.flatMap(({ cover }) => cover);
+    expect(more).toEqual([]);
+    expect(inside(onSquare(0.97, 0.5), over!)).toBe(true);
+    expect(inside(onSquare(1.03, 0.5), over!)).toBe(false);
   });
 
   it('keeps the U round its edge where the corner that travels farthest lands on the outline of the paper that stays, and loops over it where it lands clear', async () => {

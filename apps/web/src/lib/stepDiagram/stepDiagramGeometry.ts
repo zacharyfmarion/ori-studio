@@ -1138,8 +1138,8 @@ export function oneWayArrow(
  * where it leaves the ring its tail is in, rather than a rim in
  * ({@link foldArrowStart}). With `tight`, its return is drawn beside it
  * ({@link returnStroke}, `tightReturn`). `wholeBack` is the return as derived,
- * before it is trimmed for its head: what its stretches behind a flap are
- * measured along when they are left out (`tuckedArrowGeometry`).
+ * before it is trimmed for its head: what its stretches under the paper are
+ * measured along (`arrowUnder`).
  */
 export function foldArrowDrawn(
   arc: DiagramArc,
@@ -1458,8 +1458,8 @@ export interface PathArrowGeometry {
   back: Vec2[] | null;
   /**
    * The same return as derived, before it is stopped for its head: what its
-   * stretches behind a flap are measured along when they are left out
-   * (`tuckedArrowGeometry`). Null on an arrow with no return.
+   * stretches under the paper are measured along (`arrowUnder`). Null on an
+   * arrow with no return.
    */
   wholeBack: Vec2[] | null;
   head: Arrowhead;

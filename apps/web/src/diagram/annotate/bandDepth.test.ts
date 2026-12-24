@@ -8,7 +8,7 @@ import {
 import type { PicturePoint } from './annotationModel';
 import { bandDepths } from './bandDepth';
 import { INK_UNITS, mmInPictureUnits } from './canvasInk';
-import { arrowDepths, type HiddenAtDepth, type MarkDepths } from './markDepth';
+import { arrowDepths, type CoverOver, type MarkDepths } from './markDepth';
 import { pictureCover } from './pictureFlaps';
 import type { PictureFlap } from './pictureGeometry';
 
@@ -38,9 +38,15 @@ const ACROSS: PicturePoint[] = [
 ];
 const at = (x: number) => (x - 0.1) / 0.8;
 const near = (share: number) => expect.closeTo(share, 6);
-/** Whether a point of the page is under what hides an arrow. */
-const covers = ({ cover }: HiddenAtDepth, [x, y]: PicturePoint) =>
-  cover.some(({ ring }) => {
+/** The paper over an arrow at some Depths. */
+const paperOver = (depths: MarkDepths, at: Parameters<MarkDepths['covers']>[0]) => {
+  const [over, ...more] = depths.covers(at);
+  expect(more).toEqual([]);
+  return over!.cover;
+};
+/** Whether a point of the page is under it. */
+const covers = (paper: CoverOver['cover'], [x, y]: PicturePoint) =>
+  paper.some((ring) => {
     const sides = ring.map(([ax, ay], i) => {
       const [bx, by] = ring[(i + 1) % ring.length]!;
       return Math.sign((bx - ax) * (y - ay) - (by - ay) * (x - ax));
@@ -66,16 +72,20 @@ describe('how deep a white or solid arrow goes at its tail and at its tip', () =
   it('goes under a flap at its edge, all its width, and out from under the one its tail is on', () => {
     const depths = bandDepths(band(ACROSS), [MOVES, STAYS]);
     expect(depths.most).toEqual({ from: 1, to: 1 });
-    expect(depths.hidden({})).toEqual({ stretches: [], head: false, cover: [] });
-    const tip = depths.hidden({ to: 1 });
-    expect(tip).toMatchObject({ stretches: [[near(at(0.5)), 1]], head: true, tip: near(at(0.5)) });
+    expect(depths.hidden({})).toEqual({ stretches: [], head: false });
+    expect(paperOver(depths, {})).toEqual([]);
+    expect(depths.hidden({ to: 1 })).toEqual({
+      stretches: [[near(at(0.5)), 1]],
+      head: true,
+      tip: near(at(0.5)),
+    });
+    const tip = paperOver(depths, { to: 1 });
     for (const y of [0.43, 0.5, 0.57]) {
       expect(covers(tip, [0.51, y])).toBe(true);
       expect(covers(tip, [0.49, y])).toBe(false);
     }
-    const tail = depths.hidden({ from: 1 });
-    expect(tail).toMatchObject({ stretches: [[0, near(at(0.4))]], head: false });
-    expect(tail).not.toHaveProperty('tip');
+    expect(depths.hidden({ from: 1 })).toEqual({ stretches: [[0, near(at(0.4))]], head: false });
+    const tail = paperOver(depths, { from: 1 });
     expect([covers(tail, [0.39, 0.5]), covers(tail, [0.6, 0.5])]).toEqual([true, false]);
   });
 
@@ -121,8 +131,8 @@ describe('how deep a white or solid arrow goes at its tail and at its tip', () =
     ];
     const depths = bandDepths(band(up), [SHEET, left, right]);
     expect(depths.most.to).toBe(1);
-    const under = depths.hidden({ to: 1 });
-    expect(under.stretches).toEqual([[near(2 / 7), 1]]);
+    expect(depths.hidden({ to: 1 }).stretches).toEqual([[near(2 / 7), 1]]);
+    const under = paperOver(depths, { to: 1 });
     expect([0.46, 0.54].map((x) => covers(under, [x, 0.7]))).toEqual([true, true]);
     expect([0.46, 0.54].map((x) => covers(under, [x, 0.29]))).toEqual([false, false]);
     // One flap over the other is one more Depth.
@@ -134,10 +144,8 @@ describe('how deep a white or solid arrow goes at its tail and at its tip', () =
   it('puts no more than a barb under a flap beside it, its tip in front', () => {
     const depths = bandDepths(band(ACROSS), [flap(0, rect(0, 0.54, 1, 1))]);
     expect(depths.most).toEqual({ from: 0, to: 1 });
-    const under = depths.hidden({ to: 1 });
-    expect(under).toMatchObject({ stretches: [], head: false });
-    expect(under).not.toHaveProperty('tip');
-    expect(covers(under, [0.83, 0.56])).toBe(true);
+    expect(depths.hidden({ to: 1 })).toEqual({ stretches: [], head: false });
+    expect(covers(paperOver(depths, { to: 1 }), [0.83, 0.56])).toBe(true);
   });
 
   it('comes onto a flap over its edge where only a corner of its tail is on it', () => {
@@ -151,7 +159,7 @@ describe('how deep a white or solid arrow goes at its tail and at its tip', () =
     ]);
     const depths = bandDepths(band(ACROSS), [slant]);
     expect(depths.most).toEqual({ from: 0, to: 1 });
-    expect(covers(depths.hidden({ to: 1 }), [0.101, 0.534])).toBe(true);
+    expect(covers(paperOver(depths, { to: 1 }), [0.101, 0.534])).toBe(true);
   });
 
   it('leaves in front no scrap too small to count, beside what it goes under', () => {
@@ -161,8 +169,8 @@ describe('how deep a white or solid arrow goes at its tail and at its tip', () =
     const depths = bandDepths(band(ACROSS), [flap(1, rect(0.5, 0, 1, barb - 0.004)), next]);
     expect(depths.most).toEqual({ from: 0, to: 1 });
     const point: PicturePoint = [0.9 - 12 * INK_UNITS + 0.0005, barb - 0.0008];
-    expect(covers(depths.hidden({ to: 1 }), point)).toBe(true);
-    expect(covers(depths.hidden({ to: 1 }), [0.3, barb])).toBe(false);
+    const under = paperOver(depths, { to: 1 });
+    expect([covers(under, point), covers(under, [0.3, barb])]).toEqual([true, false]);
   });
 
   it('goes under one that stops just short of a flap’s edge, past its end', () => {
@@ -172,7 +180,7 @@ describe('how deep a white or solid arrow goes at its tail and at its tip', () =
     const under = depths.hidden({ to: 1 });
     expect(under).toMatchObject({ stretches: [], head: true });
     expect(under.tip).toBeCloseTo(1 + mmInPictureUnits(0.6) / 0.8, 6);
-    expect(covers(under, [0.93, 0.5])).toBe(true);
+    expect(covers(paperOver(depths, { to: 1 }), [0.93, 0.5])).toBe(true);
     const far = flap(0, rect(0.9 + mmInPictureUnits(1.2), 0, 1.4, 1));
     expect(bandDepths(band(ACROSS), [far]).most.to).toBe(0);
   });
@@ -187,7 +195,7 @@ describe('a white or solid arrow cut in two at the fold line', () => {
     // Leaning 30° from square across, through the middle of the arrow.
     const lean = Math.tan(Math.PI / 6);
     const depths = cutBy([fold([0.5 - 0.4 * lean, 0.1], [0.5 + 0.4 * lean, 0.9])]);
-    const [tail, tip] = [depths.hidden({ from: 1 }), depths.hidden({ to: 1 })];
+    const [tail, tip] = [paperOver(depths, { from: 1 }), paperOver(depths, { to: 1 })];
     for (const y of [0.44, 0.5, 0.56]) {
       const x = 0.5 + (y - 0.5) * lean;
       expect([covers(tail, [x - 0.002, y]), covers(tail, [x + 0.002, y])]).toEqual([true, false]);
@@ -197,7 +205,7 @@ describe('a white or solid arrow cut in two at the fold line', () => {
 
   it('is cut square across where that runs nearly in line with it, and in its middle with none', () => {
     for (const folds of [[fold([0.1, 0.42], [0.9, 0.58])], []]) {
-      const tip = cutBy(folds).hidden({ to: 1 });
+      const tip = paperOver(cutBy(folds), { to: 1 });
       for (const y of [0.45, 0.55])
         expect([covers(tip, [0.498, y]), covers(tip, [0.502, y])]).toEqual([false, true]);
     }
@@ -212,8 +220,8 @@ describe('a white or solid arrow cut in two at the fold line', () => {
       [0.7, 0.9],
     ];
     const depths = cutBy([fold([0.2, 0.5], [0.4, 0.5])], legs);
-    const under = depths.hidden({ to: 1 });
-    expect(under.stretches).toEqual([[near(0.3 / 1.5), 1]]);
+    expect(depths.hidden({ to: 1 }).stretches).toEqual([[near(0.3 / 1.5), 1]]);
+    const under = paperOver(depths, { to: 1 });
     expect([covers(under, [0.3, 0.45]), covers(under, [0.7, 0.8])]).toEqual([true, true]);
     expect(covers(under, [0.3, 0.6])).toBe(false);
   });
@@ -224,29 +232,35 @@ describe('a white or solid arrow cut in two at the fold line', () => {
       stretches: [[near(at(0.4)), 1]],
       head: true,
       tip: near(at(0.4)),
-      cover: [],
     });
-    expect(depths.hidden({ to: 1 }).cover).not.toEqual([]);
+    expect(paperOver(depths, { to: 1, hidden: true })).toEqual([]);
+    expect(paperOver(depths, { to: 1 })).not.toEqual([]);
     // Its tail left out is cut at the fold line still.
-    expect(covers(depths.hidden({ from: 1, hidden: true }), [0.39, 0.5])).toBe(true);
+    expect(covers(paperOver(depths, { from: 1, hidden: true }), [0.39, 0.5])).toBe(true);
   });
 });
 
 describe('the paper over a white or solid arrow', () => {
   const FLAP = flap(1, rect(0.5, 0.2, 1, 0.5), rect(0.5, 0.5, 1, 0.8));
 
-  it('is a flap’s faces as far as they lie near it, reaching half a pen past the edge it goes under', () => {
+  /** The box a ring of the paper takes. */
+  const boxOf = (ring: readonly PicturePoint[]) => pictureCover(ring, 0).box;
+
+  it('is a flap’s faces as far as they lie near it, reaching to the outside of the line the edge it goes under is drawn in', () => {
     const edge = 0.003;
     const left = (depths: MarkDepths) =>
-      Math.min(...depths.hidden({ to: 1 }).cover.map(({ box: [x] }) => x));
+      Math.min(...paperOver(depths, { to: 1 }).map((ring) => boxOf(ring)[0]));
     expect(left(bandDepths(band(ACROSS), [FLAP]))).toBeCloseTo(0.5, 9);
-    expect(left(bandDepths(band(ACROSS), [FLAP], { edge }))).toBeCloseTo(0.5 - edge, 9);
-    const { cover } = bandDepths(band(ACROSS), [FLAP], { edge }).hidden({ to: 1 });
-    expect(cover.map(({ order }) => order)).toEqual([1, 1]);
+    // But for a hair, which what is in front runs on under that line.
+    const past = 0.5 - left(bandDepths(band(ACROSS), [FLAP], { edge }));
+    expect(past).toBeGreaterThan(0.7 * edge);
+    expect(past).toBeLessThan(edge);
+    const paper = paperOver(bandDepths(band(ACROSS), [FLAP], { edge }), { to: 1 });
     // Over the crease between its two faces too: they reach into each other.
-    expect(cover.filter(({ box: [, y0, , y1] }) => y0 < 0.5 && y1 > 0.5)).toHaveLength(2);
+    expect(paper).toHaveLength(2);
+    expect(paper.map(boxOf).filter(([, y0, , y1]) => y0 < 0.5 && y1 > 0.5)).toHaveLength(2);
     // And no further than an arrow of any size on it can reach.
-    expect(Math.min(...cover.map(({ box: [, y] }) => y))).toBeGreaterThan(0.35);
+    expect(Math.min(...paper.map((ring) => boxOf(ring)[1]))).toBeGreaterThan(0.35);
   });
 
   it('is not over the end of an arrow in front of the flap both its ends are on', () => {
@@ -259,9 +273,9 @@ describe('the paper over a white or solid arrow', () => {
     ];
     const depths = bandDepths(band(back, { width: 'narrow' }), [flap(1, rect(0.5, 0.1, 1, 0.9))]);
     expect(depths.most).toEqual({ from: 1, to: 1 });
-    const tip = depths.hidden({ to: 1 });
+    const tip = paperOver(depths, { to: 1 });
     expect([covers(tip, [0.7, 0.7]), covers(tip, [0.7, 0.3])]).toEqual([true, false]);
-    const tail = depths.hidden({ from: 1 });
+    const tail = paperOver(depths, { from: 1 });
     expect([covers(tail, [0.7, 0.7]), covers(tail, [0.7, 0.3])]).toEqual([false, true]);
   });
 
@@ -274,7 +288,8 @@ describe('the paper over a white or solid arrow', () => {
     expect(here.most).toEqual(there.most);
     expect(here.hidden({ to: 1 }).stretches).toEqual([[near(at(0.5)), 1]]);
     // Near the smaller arrow only.
-    const top = ({ cover }: HiddenAtDepth) => Math.min(...cover.map(({ box: [, y] }) => y));
-    expect(top(here.hidden({ to: 1 }))).toBeGreaterThan(top(there.hidden({ to: 1 })));
+    const top = (depths: MarkDepths) =>
+      Math.min(...paperOver(depths, { to: 1 }).map((ring) => boxOf(ring)[1]));
+    expect(top(here)).toBeGreaterThan(top(there));
   });
 });

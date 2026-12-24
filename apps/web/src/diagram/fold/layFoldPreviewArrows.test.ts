@@ -54,10 +54,11 @@ function halved(
 /** The one arrow of a step, on a picture drawn `scale` times as large as its card. */
 function arrowAt(step: FoldPreviewStep, scale = 1): StepDiagramPrimitive {
   const { ink, ringRadius } = CANVAS_SIZES;
-  const { primitives, arrows } = layFoldPreviewArrows(step, [])!.drawnAt(
-    ink / scale,
-    ringRadius / scale
-  );
+  const { primitives, arrows } = layFoldPreviewArrows(step, [])!.drawnAt({
+    ink: ink / scale,
+    ringRadius: ringRadius / scale,
+    pens: { edge: 0, valley: 0, mountain: 0, arrow: 0 },
+  });
   expect(arrows).toHaveLength(1);
   return primitives[arrows[0]!]!;
 }

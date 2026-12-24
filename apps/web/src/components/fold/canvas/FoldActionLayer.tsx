@@ -177,7 +177,11 @@ export function FoldActionLayer({
     () => diagramInlineInk({ ...referencesMarkupTokens(seen), '--bg-primary': ground }),
     [seen, ground]
   );
-  const drawing = useFoldArrowDrawing(arrows, project, inline);
+  const drawing = useFoldArrowDrawing(arrows, project, inline, {
+    edge: seen.edges.width * PT_TO_CSS_PX,
+    valley: seen.valleyDiagramCreases.width * PT_TO_CSS_PX,
+    mountain: seen.mountainDiagramCreases.width * PT_TO_CSS_PX,
+  });
   const keepOff = drawing?.runs;
   const context = useMemo(() => {
     if (!model) return null;

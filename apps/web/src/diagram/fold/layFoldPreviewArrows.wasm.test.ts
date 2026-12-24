@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { FoldPreviewStep } from '../../fold/canvas/foldPreviewArrows';
+import type { FoldArrowSizes, FoldPreviewStep } from '../../fold/canvas/foldPreviewArrows';
 import {
   exampleThrough,
   FOLD_FLOW_AVAILABLE,
@@ -23,6 +23,8 @@ import { createFoldSession, type FoldSession } from '../../fold/session/foldSess
 import { selectFoldCursorNode } from '../../fold/session/foldSessionState';
 import { FOLD_SCENE_QUERY, FOLD_STEP_ACTION_QUERY } from '../../fold/session/foldStateQueries';
 import i18n from '../../i18n';
+import { documentPaperStyleOf } from '../../lib/paper/documentPaperStyle';
+import { PT_TO_CSS_PX } from '../../lib/paper/paperStyle';
 import type { StepDiagramPrimitive } from '../../lib/stepDiagram/stepDiagramModel';
 import { foldSessionDocumentSource } from '../../store/workspaceStore/foldSession';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
@@ -151,6 +153,22 @@ const ARROWS: ReadonlySet<StepDiagramPrimitive['kind']> = new Set([
   'pleat-arrow',
 ]);
 
+/** The sizes a card draws them at. */
+const CARD_SIZES: FoldArrowSizes = (() => {
+  const { edges, valleyDiagramCreases, mountainDiagramCreases, arrows } =
+    documentPaperStyleOf(DEFAULT_DIAGRAM_STYLE);
+  const wide = ({ width }: { width: number }) => (width * PT_TO_CSS_PX) / CARD_FRAME_PX;
+  return {
+    ...CANVAS_SIZES,
+    pens: {
+      edge: wide(edges),
+      valley: wide(valleyDiagramCreases),
+      mountain: wide(mountainDiagramCreases),
+      arrow: wide(arrows),
+    },
+  };
+})();
+
 /** A pulled step's arrows as its card draws them. */
 function drawnOnCard(step: DiagramStep) {
   const { layers } = viewGeometry(viewOfStep(step), {}, DEFAULT_DIAGRAM_STYLE);
@@ -175,7 +193,7 @@ async function comparedMarks(op: FoldOp, choices?: FoldChoices) {
   const { steps } = snapshot().sequence!;
   const marks = foldPreviewMarks(shown, steps);
   const laid = layFoldPreviewArrows(shown, steps);
-  const drawn = laid?.drawnAt(CANVAS_SIZES.ink, CANVAS_SIZES.ringRadius);
+  const drawn = laid?.drawnAt(CARD_SIZES);
   const committed = await session.commitStep(op, choices);
   expect(committed.status).toBe('committed');
   await untilFlow(() => cursor().status === 'ok', 'the commit');
