@@ -89,35 +89,18 @@ pub(super) struct Paper {
     pub goal_contacts: Vec<Contact>,
 }
 
+/// The faces of the two states each panel lies in, by position.
+type Within = [Vec<usize>; 2];
+
 impl Paper {
     pub fn read(
         material: &StatePoses,
         from: &StatePoses,
         to: &StatePoses,
     ) -> Result<Paper, CutReason> {
-        let points: Vec<Point> = material.sheet_points.iter().map(|p| [p.x, p.y]).collect();
-        let before = Placement::of(from);
-        let after = Placement::of(to);
-        let mut panels = Vec::with_capacity(material.faces.len());
-        let mut in_before = Vec::with_capacity(material.faces.len());
-        let mut in_after = Vec::with_capacity(material.faces.len());
-        for face in &material.faces {
-            let ring: Vec<usize> = face.ring.iter().map(|v| v.index()).collect();
-            let outline: Vec<Point> = ring.iter().map(|&v| points[v]).collect();
-            let centre = mean(&outline);
-            let start = before.holding(face.id, centre)?;
-            let goal = after.holding(face.id, centre)?;
-            in_before.push(start);
-            in_after.push(goal);
-            panels.push(Panel {
-                area: convex::signed_area(&outline).abs(),
-                ring,
-                start: from.faces[start].pose,
-                goal: to.faces[goal].pose,
-                planes: [from.faces[start].plane, to.faces[goal].plane],
-            });
-        }
-        let seams = seams(&panels, |[a, b], ends| {
+        let [before, after] = [from, to].map(Placement::of);
+        let (paper, [in_before, in_after]) = Paper::lying(material, &before, &after)?;
+        let seams = seams(&paper.panels, |[a, b], ends| {
             Some(Seam {
                 panels: [a, b],
                 ends,
@@ -126,22 +109,63 @@ impl Paper {
                 creased: [in_before[a] != in_before[b], in_after[a] != in_after[b]],
             })
         })?;
+        Ok(Paper {
+            seams,
+            start_contacts: paper.contacts(End::Start, &before, &in_before),
+            goal_contacts: paper.contacts(End::Goal, &after, &in_after),
+            ..paper
+        })
+    }
+
+    /// The panels alone: where each lies, and nothing of how they meet.
+    pub fn loose(
+        material: &StatePoses,
+        from: &StatePoses,
+        to: &StatePoses,
+    ) -> Result<Paper, CutReason> {
+        let [before, after] = [from, to].map(Placement::of);
+        Ok(Paper::lying(material, &before, &after)?.0)
+    }
+
+    fn lying(
+        material: &StatePoses,
+        before: &Placement<'_>,
+        after: &Placement<'_>,
+    ) -> Result<(Paper, Within), CutReason> {
+        let points: Vec<Point> = material.sheet_points.iter().map(|p| [p.x, p.y]).collect();
+        let mut panels = Vec::with_capacity(material.faces.len());
+        let mut within = [(); 2].map(|()| Vec::with_capacity(material.faces.len()));
+        for face in &material.faces {
+            let ring: Vec<usize> = face.ring.iter().map(|v| v.index()).collect();
+            let outline: Vec<Point> = ring.iter().map(|&v| points[v]).collect();
+            let centre = mean(&outline);
+            let start = before.holding(face.id, centre)?;
+            let goal = after.holding(face.id, centre)?;
+            within[0].push(start);
+            within[1].push(goal);
+            let [start, goal] = [&before.state.faces[start], &after.state.faces[goal]];
+            panels.push(Panel {
+                area: convex::signed_area(&outline).abs(),
+                ring,
+                start: start.pose,
+                goal: goal.pose,
+                planes: [start.plane, goal.plane],
+            });
+        }
         let root = material
             .faces
             .iter()
             .position(|face| face.id == material.root)
             .unwrap_or(0);
-        let mut paper = Paper {
+        let paper = Paper {
             points,
             panels,
-            seams,
+            seams: Vec::new(),
             root,
             start_contacts: Vec::new(),
             goal_contacts: Vec::new(),
         };
-        paper.start_contacts = paper.contacts(End::Start, &before, &in_before);
-        paper.goal_contacts = paper.contacts(End::Goal, &after, &in_after);
-        Ok(paper)
+        Ok((paper, within))
     }
 
     pub fn outline(&self, panel: usize) -> Vec<Point> {
@@ -184,6 +208,9 @@ impl Paper {
     /// What takes the frame the motion starts in to the goal's, when `panel`
     /// is where it started once the motion is over.
     pub fn landing(&self, panel: usize) -> Pose {
+        if self.stays(panel) {
+            return Pose::IDENTITY;
+        }
         let panel = &self.panels[panel];
         panel.goal.compose(&panel.start.inverse())
     }

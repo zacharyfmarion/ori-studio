@@ -88,7 +88,7 @@ export interface FoldMotionLeg {
   /** The home cameras of the states it leads from and to. */
   start_view: FoldView;
   goal_view: FoldView;
-  /** Where the paper's own frame lies in the landed state's: `x ↦ r x + t`. Null where they are one. */
+  /** Takes the frame of the state it leads from, in which its paper moves, to the landed state's: `x ↦ r x + t`. Null where they are one. */
   landing: FoldRigidMotion | null;
   /** Why the paper jumps to the goal; null where it moves, and where nothing but the view turns. */
   cut: FoldCutReason | null;

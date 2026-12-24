@@ -6,7 +6,9 @@
 use js_sys::{Float32Array, Uint8Array, Uint32Array};
 use oristudio_fold::ActionKind;
 use oristudio_fold::reversal::StateRef;
-use oristudio_fold::spatial::transition::{CutReason, MovingPaper, Stacking, at_rest, transition};
+use oristudio_fold::spatial::transition::{
+    CutReason, MovingPaper, Stacking, at_rest, landing, transition,
+};
 use oristudio_fold::spatial::{Pose, StatePoses, poses};
 use oristudio_fold::view::HomeView;
 use wasm_bindgen::prelude::*;
@@ -30,13 +32,14 @@ pub struct Leg {
     /// The home cameras of the states it leads from and to.
     pub start_view: HomeView,
     pub goal_view: HomeView,
-    /// Takes the paper's frame to the landed state's; none where they are
-    /// one.
+    /// Takes the frame of the state it leads from to the landed state's; none
+    /// where they are one.
     pub landing: Option<Pose>,
     /// Why the paper jumps to the goal, if it does: it is then at rest there,
     /// in the landed state's frame.
     pub cut: Option<CutReason>,
-    /// None when only the view turns.
+    /// None when only the view turns. It moves in the frame of the state it
+    /// leads from.
     pub paper: Option<MovingPaper>,
 }
 
@@ -115,7 +118,7 @@ fn halfway(held: &Held, parent: StateRef<'_>) -> Option<Option<StatePoses>> {
 fn leg(start: &StatePoses, goal: &StatePoses) -> Result<Leg, BridgeError> {
     match transition(start, goal) {
         Ok(motion) => Ok(Leg {
-            landing: (motion.landing != Pose::IDENTITY).then_some(motion.landing),
+            landing: unless_one(motion.landing),
             paper: Some(motion.paper),
             ..turn(start, goal)
         }),
@@ -136,10 +139,15 @@ fn turn(start: &StatePoses, goal: &StatePoses) -> Leg {
 
 fn jump(start: &StatePoses, goal: &StatePoses, reason: CutReason) -> Result<Leg, BridgeError> {
     Ok(Leg {
+        landing: landing(start, goal).and_then(unless_one),
         cut: Some(reason),
         paper: Some(resting(goal)?),
         ..turn(start, goal)
     })
+}
+
+fn unless_one(landing: Pose) -> Option<Pose> {
+    (landing != Pose::IDENTITY).then_some(landing)
 }
 
 /// A state is always one sheet with itself.

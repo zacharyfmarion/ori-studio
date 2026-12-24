@@ -12,7 +12,7 @@
 
 use serde::Serialize;
 
-use crate::spatial::pose::{Pose, Vec3, cross, distance, dot, norm, sub, unit};
+use crate::spatial::pose::{Pose, Vec3, cross, distance, dot, norm};
 use crate::spatial::poses::{MarkPose, StatePoses};
 
 mod clearance;
@@ -132,6 +132,33 @@ pub fn transition(from: &StatePoses, to: &StatePoses) -> Result<Motion, CutReaso
     }
 }
 
+/// Takes the frame of `from` to that of `to` where the paper jumps from one to
+/// the other: the largest part of it that can stays put. None when they are
+/// not one paper, or too large to tell.
+pub fn landing(from: &StatePoses, to: &StatePoses) -> Option<Pose> {
+    if too_many_panels(from, to) {
+        return None;
+    }
+    let paper = Paper::loose(creased(from, to), from, to).ok()?;
+    let still = paper.largest(|panel| paper.stays(panel));
+    Some(paper.landing(still.or_else(|| paper.largest(|_| true))?))
+}
+
+fn too_many_panels(from: &StatePoses, to: &StatePoses) -> bool {
+    [from, to]
+        .iter()
+        .any(|state| state.faces.len() > MOST_PANELS)
+}
+
+/// The state that has every crease of the other.
+fn creased<'a>(from: &'a StatePoses, to: &'a StatePoses) -> &'a StatePoses {
+    if from.faces.len() > to.faces.len() {
+        from
+    } else {
+        to
+    }
+}
+
 /// A motion, and how far it falls short of one paper could make.
 #[derive(Debug, Clone)]
 pub(super) struct Trial {
@@ -181,17 +208,11 @@ impl Faults {
 pub(super) fn attempt(from: &StatePoses, to: &StatePoses) -> Result<Trial, CutReason> {
     /// The paper is one sheet at both ends, or something was misread.
     const APART: f64 = 1e-5;
-    for state in [from, to] {
-        if state.faces.len() > MOST_PANELS || state.sides.len() / 3 > MOST_PAIRS {
-            return Err(CutReason::TooLarge);
-        }
+    let too_many_pairs = |state: &StatePoses| state.sides.len() / 3 > MOST_PAIRS;
+    if too_many_panels(from, to) || too_many_pairs(from) || too_many_pairs(to) {
+        return Err(CutReason::TooLarge);
     }
-    let creased = if from.faces.len() > to.faces.len() {
-        from
-    } else {
-        to
-    };
-    let paper = Paper::read(creased, from, to)?;
+    let paper = Paper::read(creased(from, to), from, to)?;
     let Way {
         mut path,
         landing,

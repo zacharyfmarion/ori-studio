@@ -189,6 +189,19 @@ fn joins(leg: &Leg, start: &MovingPaper, goal: &MovingPaper) {
     }
 }
 
+/// Some of the paper that jumps stays put.
+fn holds(name: &str, leg: &Leg, start: &MovingPaper, goal: &MovingPaper) {
+    let landing = leg.landing.unwrap_or(Pose::IDENTITY);
+    let stays = |panel: usize| {
+        let inside = centre(&outline(goal, panel));
+        goal.panels[panel].iter().all(|&v| {
+            let left = landing.apply(lies(start, inside, goal.sheet[v]));
+            distance(left, goal.moments[0].places[v]) < 1e-6
+        })
+    };
+    assert!((0..goal.panels.len()).any(stays), "{name}");
+}
+
 /// How far any two corners of one panel come from their distance on the
 /// sheet, at any moment.
 fn stretch(paper: &MovingPaper) -> f64 {
@@ -500,10 +513,14 @@ fn cuts_of(name: &str, document: &Value) -> Vec<String> {
             cuts.push(format!("{name} {} {kind}", k + 1));
         }
         if let [leg] = &legs[..]
-            && leg.cut.is_none()
             && leg.paper.is_some()
         {
-            joins(leg, &still(&bridge, parent), &still(&bridge, applied.state));
+            let [start, goal] = [parent, applied.state].map(|state| still(&bridge, state));
+            match leg.cut {
+                None => joins(leg, &start, &goal),
+                Some(CutReason::OtherPaper) => assert!(leg.landing.is_none()),
+                Some(_) => holds(&format!("{name} step {}", k + 1), leg, &start, &goal),
+            }
         }
     }
     cuts
