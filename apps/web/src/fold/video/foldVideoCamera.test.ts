@@ -12,12 +12,11 @@ import type { FoldRigidMotion } from '../engine/foldEngineSpatialWire';
 import type { FoldView } from '../engine/foldEngineWire';
 import {
   FOLD_VIDEO_SIZES,
-  type FoldVideoLook,
   type FoldVideoShape,
   type FoldVideoShot,
   type FoldVideoSize,
 } from './foldVideo';
-import { FoldVideoCamera, type FoldVideoScene } from './foldVideoCamera';
+import { FoldVideoCamera, type FoldVideoScene, type FoldVideoSight } from './foldVideoCamera';
 import { foldVideoLayout, type FoldVideoBox } from './foldVideoLayout';
 import { BACK, FRONT, legOf, paperOf, stillOf } from './foldVideoPaper.fixtures';
 import type { FoldVideoMoment } from './foldVideoPlan';
@@ -110,14 +109,13 @@ const moved = ({ r, t }: FoldRigidMotion, places: readonly Place[]): Place[] =>
 // What the painter would draw
 
 const SQUARE: FoldVideoSize = FOLD_VIDEO_SIZES.square;
-const ROOM = foldVideoLayout({ captions: true }, SQUARE);
-const look = (rest: Partial<FoldVideoLook> = {}): FoldVideoLook => ({
+const look = (rest: Partial<FoldVideoSight> = {}): FoldVideoSight => ({
   captions: true,
-  diagrams: false,
-  background: '#ffffff',
+  pattern: false,
   orbit: FOLD_TURN_VIEW,
   ...rest,
 });
+const ROOM = foldVideoLayout(look(), SQUARE);
 /** A moment of a step, the camera on it. */
 const during = (step: number, rest: Partial<FoldVideoMoment> = {}): FoldVideoMoment => ({
   step,
@@ -153,13 +151,13 @@ function drawn(shot: FoldVideoShot, place: Place, size = SQUARE): [number, numbe
 function videoOf(opening: FoldStill, steps: readonly (readonly FoldMotionLeg[])[]) {
   const camera = new FoldVideoCamera(
     foldVideoTrack(
-      opening,
-      steps.map((legs) => foldVideoReach(legs))
+      steps.map((legs, step) => foldVideoReach({ ...(step === 0 && { opening }), legs }))
     )
   );
   /** Where every corner of a scene's paper is, in the paper's own frame. */
   const placesIn = ({ paper, progress }: FoldVideoScene): Place[] => {
-    const { places, moments } = paper ? steps[paper.step]![paper.leg]!.paper! : opening.paper;
+    const { places, moments } =
+      paper.leg === null ? opening.paper : steps[paper.step]![paper.leg]!.paper!;
     const at = Math.round(progress * (moments.length - 1));
     const stride = places.length / moments.length;
     return Array.from({ length: stride / 3 }, (_, k): Place => {
@@ -298,11 +296,9 @@ describe('what a moment shows', () => {
 
   it('is the paper before the first step until the first step moves it', () => {
     const turning = videoOf(stillOf(SHEET), [[legOf({ goal_view: BACK })], [cutTo(HALF)]]);
-    expect(turning.sceneAt(during(0, { progress: 0.7 }))).toMatchObject({
-      paper: null,
-      progress: 1,
-    });
-    expect(turning.sceneAt(during(1))).toMatchObject({ paper: null, progress: 1 });
+    const opening = { paper: { step: 0, leg: null }, progress: 1 };
+    expect(turning.sceneAt(during(0, { progress: 0.7 }))).toMatchObject(opening);
+    expect(turning.sceneAt(during(1))).toMatchObject(opening);
   });
 
   it('is nothing for a step the video does not have', () => {
@@ -506,7 +502,7 @@ describe('the frame', () => {
   });
 
   /** The steps the camera comes closer for, or stands further off. */
-  const resizedFor = (seen: FoldVideoLook) =>
+  const resizedFor = (seen: FoldVideoSight) =>
     STORY.flatMap((_, step) => {
       if (step === 0) return [];
       const [from, to] = [coming(step, 0), coming(step, 1)].map(

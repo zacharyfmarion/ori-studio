@@ -6,7 +6,7 @@ import type { FoldVideoDiagram } from '../fold/video/foldVideoServices';
 const DIAGRAM: FoldVideoDiagram = {
   // Its lines have no names, in the words or on the paper.
   sentence: (t, step) => foldDiagramSentence(t, withoutLines(step)),
-  marksOf: foldVideoMarks,
+  drawingOf: foldVideoMarks,
 };
 
 /** Fold's "Export video…" window, with what the Diagram says of the same steps and draws on them. */

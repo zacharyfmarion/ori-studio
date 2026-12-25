@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import type { Vec3 } from '../canvas/placed/foldPlacedCamera';
-import { FOLD_TURN_VIEW } from '../canvas/placed/foldPlacedViews';
-import type { FoldVideoLook, FoldVideoScript, FoldVideoStepRead } from './foldVideo';
-import { FoldVideoFilm, sameFoldVideoFrame } from './foldVideoFilm';
+import type {
+  FoldVideoDrawing,
+  FoldVideoLook,
+  FoldVideoScript,
+  FoldVideoStepRead,
+} from './foldVideo';
+import { FoldVideoFilm, sameFoldVideoFrame, type FoldVideoFrame } from './foldVideoFilm';
 import { foldedStrip } from './foldMovingPaper.testSupport';
-import { BACK, legOf, marksOf, paperOf, stillOf } from './foldVideoPaper.fixtures';
+import { BACK, legOf, lookOf, marksOf, paperOf, stillOf } from './foldVideoPaper.fixtures';
 import { FOLD_VIDEO_LEAD_MS, foldVideoMomentAt, planFoldVideo } from './foldVideoPlan';
 
 const SHEET: Vec3[] = [
@@ -17,18 +21,12 @@ const SHEET: Vec3[] = [
 const MIDWAY: Vec3[] = [SHEET[0]!, [0.5, 0, 0.5], [0.5, 1, 0.5], SHEET[3]!];
 const OVER: Vec3[] = [SHEET[0]!, [0.01, 0, 0], [0.01, 1, 0], SHEET[3]!];
 
-const LOOK: FoldVideoLook = {
-  captions: true,
-  diagrams: false,
-  background: '#ffffff',
-  orbit: FOLD_TURN_VIEW,
-};
+const LOOK = lookOf();
 const SIZE = { width: 500, height: 500 };
 const ALL = { first: 0, last: 2 };
 
 /** A fold there and back, a turn over, and an imported pattern. */
 const SCRIPT: FoldVideoScript = {
-  style: DEFAULT_PAPER_STYLE,
   steps: [
     { number: 1, folds: [1000, 1000] },
     { number: null, folds: [1000] },
@@ -38,6 +36,7 @@ const SCRIPT: FoldVideoScript = {
 const PLAN = planFoldVideo(SCRIPT.steps, { rate: 1, diagram: 0 });
 const STEPS: readonly FoldVideoStepRead[] = [
   {
+    opening: stillOf(SHEET),
     legs: [
       legOf({ paper: paperOf([SHEET, MIDWAY, OVER]) }),
       legOf({ paper: paperOf([OVER, SHEET]) }),
@@ -54,10 +53,23 @@ const STEPS: readonly FoldVideoStepRead[] = [
 ];
 
 function filmOf(steps = [0, 1, 2]) {
-  const film = new FoldVideoFilm(SCRIPT, stillOf(SHEET));
+  const film = new FoldVideoFilm(SCRIPT);
   for (const step of steps) film.addStep(step, STEPS[step]!);
   return film;
 }
+
+/** Marks as the studio hands them on. */
+function mark(film: FoldVideoFilm, step: number, { paper, marks, ...place }: FoldVideoDrawing) {
+  film.addDrawing(step, { place, paper: paper !== null, marks: marks !== null });
+  return place;
+}
+
+/** The paper of a frame, which has the step's marks on it where they show. */
+const shownIn = ({ layers }: FoldVideoFrame) => layers.at(-1)!.paper!;
+const marksIn = ({ layers }: FoldVideoFrame) => {
+  const { drawing, paper, share } = layers.at(-1)!;
+  return drawing && { marks: drawing.drawing, under: paper!.paper, shown: share };
+};
 
 const frameAt = (film: FoldVideoFilm, at: number, look = LOOK, size = SIZE, range = ALL) =>
   film.frameAt({ range, moment: foldVideoMomentAt(PLAN, range, at), look, size });
@@ -80,17 +92,17 @@ describe('a film', () => {
     const [pattern] = STEPS[2]!.legs;
 
     const first = during(film, 0, 0, 0.5);
-    expect(first.paper).toBe(there!.paper);
-    expect(first.progress).toBeCloseTo(0.5);
+    expect(shownIn(first).paper).toBe(there!.paper);
+    expect(shownIn(first).progress).toBeCloseTo(0.5);
     expect(first.next).toBe(back!.paper);
 
     const second = during(film, 0, 1, 0.5);
-    expect(second.paper).toBe(back!.paper);
+    expect(shownIn(second).paper).toBe(back!.paper);
     // The step after only turns the model.
     expect(second.next).toBe(pattern!.paper);
 
     const last = during(film, 2, 0, 0.5);
-    expect(last.paper).toBe(pattern!.paper);
+    expect(shownIn(last).paper).toBe(pattern!.paper);
     expect(last.next).toBeNull();
   });
 
@@ -110,20 +122,24 @@ describe('a film', () => {
     expect(frameAt(film, 0, { ...LOOK, captions: false })!.caption).toBeNull();
   });
 
-  it('has the background asked for', () => {
+  it('has the background and the paper style asked for', () => {
     expect(frameAt(filmOf(), 0, { ...LOOK, background: '#102030' })!.background).toBe('#102030');
+    const style = { ...DEFAULT_PAPER_STYLE, erode: 0.01 };
+    const frame = frameAt(filmOf(), 0, { ...LOOK, style })!;
+    expect(frame.style).toBe(style);
+    expect(shownIn(frame).style).toBe(style);
   });
 
   it('says how much of its paper each step is seen with', () => {
     expect(() => filmOf([0, 1]).spans()).toThrow(Error);
     const film = filmOf();
-    const seen = SCRIPT.steps.map((_, step) => during(film, step, 0, 0).shot.scale);
+    const seen = SCRIPT.steps.map((_, step) => shownIn(during(film, step, 0, 0)).shot.scale);
     film.spans().forEach((span, step) => expect(span).toBeCloseTo(SIZE.width / seen[step]!, 9));
   });
 
   it('refuses a step its script does not have', () => {
     expect(() => filmOf().addStep(3, STEPS[1]!)).toThrow(RangeError);
-    expect(() => filmOf().addMarks(-1, marksOf())).toThrow(RangeError);
+    expect(() => mark(filmOf(), -1, marksOf())).toThrow(RangeError);
   });
 });
 
@@ -141,18 +157,20 @@ describe('the marks of a step', () => {
 
   it('show for as much as the moment says, in the videos that have them', () => {
     const film = filmOf();
-    expect(film.frameAt({ ...picture, look: diagrams })!.marks).toBeNull();
-    const drawn = marksOf();
-    film.addMarks(0, drawn);
-    expect(film.frameAt({ ...picture, look: diagrams })!.marks).toMatchObject({
-      marks: drawn,
-      shown: 1,
-    });
-    expect(film.frameAt({ ...picture, look: LOOK })!.marks).toBeNull();
-    const fading = { ...standing, marks: 0.25 };
-    expect(film.frameAt({ ...picture, moment: fading, look: diagrams })!.marks!.shown).toBe(0.25);
-    const gone = { ...standing, marks: 0 };
-    expect(film.frameAt({ ...picture, moment: gone, look: diagrams })!.marks).toBeNull();
+    const layersOf = (moment: typeof standing, look: FoldVideoLook) =>
+      film
+        .frameAt({ ...picture, moment, look })!
+        .layers.map(({ share, drawing }) => ({ share, marks: drawing?.drawing ?? null }));
+    const bare = { share: 1, marks: null };
+    expect(layersOf(standing, diagrams)).toEqual([bare]);
+    const marks = mark(film, 0, marksOf());
+    expect(layersOf(standing, diagrams)).toEqual([{ share: 1, marks }]);
+    expect(layersOf(standing, LOOK)).toEqual([bare]);
+    expect(layersOf({ ...standing, marks: 0.25 }, diagrams)).toEqual([
+      bare,
+      { share: 0.25, marks },
+    ]);
+    expect(layersOf({ ...standing, marks: 0 }, diagrams)).toEqual([bare]);
   });
 
   it('lie on the paper without the lines they are drawn along, as the step’s own view has them', () => {
@@ -164,38 +182,37 @@ describe('the marks of a step', () => {
       start: [[0, 1]],
       goal: [[0], [1]],
     });
-    const film = new FoldVideoFilm(
-      { ...SCRIPT, steps: SCRIPT.steps.slice(0, 1) },
-      stillOf(SHEET, BACK)
-    );
+    const film = new FoldVideoFilm({ steps: SCRIPT.steps.slice(0, 1) });
     const leg = legOf({ start_view: BACK, goal_view: BACK, paper: strip });
-    film.addStep(0, { legs: [leg], words: '' });
+    film.addStep(0, { opening: stillOf(SHEET, BACK), legs: [leg], words: '' });
     const underThem = (lines: number[]) => {
-      film.addMarks(0, marksOf({ left: -1, right: 0, lines: Float32Array.from(lines) }));
-      const shown = () =>
+      mark(film, 0, marksOf({ left: -1, right: 0, lines: Float32Array.from(lines) }));
+      const shown = (share: number) =>
         film.frameAt({
           range: { first: 0, last: 0 },
-          moment: standing,
+          moment: { ...standing, marks: share },
           look: diagrams,
           size: SIZE,
         })!;
-      const { paper, marks } = shown();
-      expect(paper).toBe(strip);
-      expect(shown().marks!.under).toBe(marks!.under);
-      return marks!.under;
+      const { under } = marksIn(shown(1))!;
+      expect(marksIn(shown(1))!.under).toBe(under);
+      // And its own paper as they go.
+      expect(shown(0.5).layers[0]!.paper!.paper).toBe(strip);
+      return under;
     };
-    expect(underThem([-0.6, 0.5, 0, 0.5])).not.toBeNull();
-    expect(underThem([0, 0.5, 0.6, 0.5])).toBeNull();
-    expect(underThem([])).toBeNull();
+    expect(underThem([-0.6, 0.5, 0, 0.5])).not.toBe(strip);
+    expect(underThem([0, 0.5, 0.6, 0.5])).toBe(strip);
+    expect(underThem([])).toBe(strip);
   });
 
   it('make room for themselves, and only where they show', () => {
     const film = filmOf();
-    const scaleOf = (look: FoldVideoLook) => film.frameAt({ ...picture, look })!.shot.scale;
+    const scaleOf = (look: FoldVideoLook) =>
+      shownIn(film.frameAt({ ...picture, look })!).shot.scale;
     const usual = scaleOf(LOOK);
-    film.addMarks(0, marksOf());
+    mark(film, 0, marksOf());
     expect(scaleOf(diagrams)).toBeCloseTo(usual, 9);
-    film.addMarks(0, marksOf({ left: -1, right: 2 }));
+    mark(film, 0, marksOf({ left: -1, right: 2 }));
     expect(scaleOf(diagrams)).toBeLessThan(usual * 0.95);
     expect(scaleOf(LOOK)).toBeCloseTo(usual, 9);
   });
@@ -211,7 +228,7 @@ describe('two frames are one picture', () => {
     expect(sameFoldVideoFrame(at(end), at(end + 100))).toBe(true);
   });
 
-  it('but not once the paper, the view, the words, the background or the size differ', () => {
+  it('but not once the paper, its style, the view, the words, the background or the size differ', () => {
     expect(sameFoldVideoFrame(during(film, 0, 0, 0.4), during(film, 0, 0, 0.5))).toBe(false);
     expect(sameFoldVideoFrame(during(film, 1, 0, 0.4), during(film, 1, 0, 0.5))).toBe(false);
     const { start } = PLAN.steps[1]!;
@@ -219,12 +236,14 @@ describe('two frames are one picture', () => {
     expect(sameFoldVideoFrame(at(start - 1), at(start + 1))).toBe(false);
     expect(sameFoldVideoFrame(at(0), at(0, { ...LOOK, captions: false }))).toBe(false);
     expect(sameFoldVideoFrame(at(0), at(0, { ...LOOK, background: '#000000' }))).toBe(false);
+    const style = { ...DEFAULT_PAPER_STYLE, erode: 0.01 };
+    expect(sameFoldVideoFrame(at(0), at(0, { ...LOOK, style }))).toBe(false);
     expect(sameFoldVideoFrame(at(0), at(0, LOOK, { width: 600, height: 600 }))).toBe(false);
   });
 
   it('nor while marks come up or go', () => {
     const marked = filmOf();
-    marked.addMarks(0, marksOf());
+    mark(marked, 0, marksOf());
     const shown = (share: number) =>
       marked.frameAt({
         range: ALL,

@@ -6,12 +6,11 @@
  * the step's paper is drawn there.
  */
 import { flatSceneOf } from '../../fold/engine/foldEngineWire';
-import type { FoldVideoMarksOf } from '../../fold/video/foldVideoMarksSource';
+import type { FoldVideoDrawingOf } from '../../fold/video/foldVideoDrawingsSource';
 import { svgToBitmap } from '../../lib/svgToPng';
 import { CARD_FRAME_PX } from '../annotate/canvasInk';
 import { hidesLinesUnder, markReach } from '../annotate/linesUnderMarks';
 import { placeAnnotations } from '../annotate/paintAnnotations';
-import { DEFAULT_DIAGRAM_STYLE } from '../document/diagramDocument';
 import { SVG_NS } from '../upload/svgSanitize';
 import { FOLD_PULL_RENDER } from './foldPull';
 import { readFoldStepCapture } from './foldStepCapture';
@@ -27,7 +26,9 @@ const LONGEST = 2048;
  * Null for a step the Diagram draws no lines or arrows for: one of 3D paper, a
  * turn, or a Repeat, whose callout says what the video's own words do.
  */
-export const foldVideoMarks: FoldVideoMarksOf = async (session, { sequence, step, span }, t) => {
+export const foldVideoMarks: FoldVideoDrawingOf = async (session, asked, t) => {
+  const { sequence, step, span, style: paperStyle } = asked;
+  const style = { style: paperStyle };
   const read = await readFoldStepCapture(session, { sequence, step, moment: 'before' }, t);
   if (read.status !== 'ready')
     throw new Error(`The step’s marks could not be read: ${read.status}`);
@@ -41,7 +42,7 @@ export const foldVideoMarks: FoldVideoMarksOf = async (session, { sequence, step
   const framePx = (CARD_FRAME_PX * unit) / (CARD_SHARE * span);
   const card = { x: 0, y: 0, width: frame.width * framePx, height: frame.height * framePx };
   const layers = pictureLayers(captured, FOLD_PULL_RENDER);
-  const placed = placeAnnotations(marks, card, framePx, DEFAULT_DIAGRAM_STYLE, layers);
+  const placed = placeAnnotations(marks, card, framePx, style, layers);
   const box = placed?.inkBounds;
   if (!placed || !box) return null;
 
@@ -55,12 +56,13 @@ export const foldVideoMarks: FoldVideoMarksOf = async (session, { sequence, step
   const [right, bottom] = onPaper([(box.x + box.width) / framePx, (box.y + box.height) / framePx]);
   const lines = marks.filter(hidesLinesUnder);
   return {
-    picture: await svgToBitmap(svg, box.width * scale, box.height * scale),
+    paper: null,
+    marks: await svgToBitmap(svg, box.width * scale, box.height * scale),
     left,
     right,
     bottom,
     top,
     lines: Float32Array.from(lines.flatMap(({ from, to }) => [...onPaper(from), ...onPaper(to)])),
-    reach: markReach(DEFAULT_DIAGRAM_STYLE) * CARD_SHARE * span,
+    reach: markReach(style) * CARD_SHARE * span,
   };
 };

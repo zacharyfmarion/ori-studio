@@ -8,15 +8,15 @@ import { browserClock, type FoldTransportClock } from '../../lib/foldMotion/fold
 import { getFileService, type FileService } from '../../platform/fileService';
 import { foldSession } from '../../store/workspaceStore/foldSession';
 import type { FoldSentenceStep } from '../stepSentence';
-import type { FoldVideoStudioClient, ReadFoldVideo, ReadFoldVideoMarks } from './foldVideo';
-import { foldVideoMarksReader, type FoldVideoMarksOf } from './foldVideoMarksSource';
+import type { FoldVideoStudioClient, ReadFoldVideo, ReadFoldVideoDrawings } from './foldVideo';
+import { foldVideoDrawingsReader, type FoldVideoDrawingOf } from './foldVideoDrawingsSource';
 import { foldVideoReader } from './foldVideoSource';
 import { startFoldVideoStudio } from './foldVideoStudioClient';
 
 export interface FoldVideoServices {
   startStudio: () => FoldVideoStudioClient;
   read: ReadFoldVideo;
-  readMarks: ReadFoldVideoMarks;
+  readDrawings: ReadFoldVideoDrawings;
   fileService: () => FileService;
   clock: FoldTransportClock;
 }
@@ -27,18 +27,18 @@ export type FoldVideoSentence = (t: TFunction, step: FoldSentenceStep) => string
 /** What the Diagram says of a step and draws on it. Handed in, since Fold does not import the Diagram. */
 export interface FoldVideoDiagram {
   sentence: FoldVideoSentence;
-  marksOf: FoldVideoMarksOf;
+  drawingOf: FoldVideoDrawingOf;
 }
 
 export function foldVideoServices(
   t: TFunction,
-  { sentence, marksOf }: FoldVideoDiagram
+  { sentence, drawingOf }: FoldVideoDiagram
 ): FoldVideoServices {
   const session = foldSession();
   return {
     startStudio: startFoldVideoStudio,
     read: foldVideoReader({ session, t, sentence }),
-    readMarks: foldVideoMarksReader({ session, t, marksOf }),
+    readDrawings: foldVideoDrawingsReader({ session, t, drawingOf }),
     fileService: getFileService,
     clock: browserClock,
   };

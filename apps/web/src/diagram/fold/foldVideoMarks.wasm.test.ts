@@ -10,8 +10,9 @@ import {
 import { initialFoldReaderState, withFoldCursor } from '../../fold/document/foldReaderState';
 import { foldPathReady } from '../../fold/io/foldSessionWaits';
 import { createFoldSession, type FoldSession } from '../../fold/session/foldSession';
-import type { FoldVideoMarks } from '../../fold/video/foldVideo';
+import type { FoldVideoDrawing } from '../../fold/video/foldVideo';
 import i18n from '../../i18n';
+import { DEFAULT_DOCUMENT_PAPER_STYLE } from '../../lib/paper/documentPaperStyle';
 import { foldSessionDocumentSource } from '../../store/workspaceStore/foldSession';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
 import { foldVideoMarks } from './foldVideoMarks';
@@ -32,7 +33,7 @@ async function marksOf(
   example: string,
   last: number,
   span = 1.5
-): Promise<(FoldVideoMarks | null)[]> {
+): Promise<(FoldVideoDrawing | null)[]> {
   const whole = openedExample(example);
   const at = exampleStep(whole, last).id;
   const document = exampleThrough(whole, at);
@@ -44,11 +45,12 @@ async function marksOf(
     );
   const path = await foldPathReady(session);
   if (path.status !== 'ready') throw new Error(`${example}: ${path.status}`);
-  const marks: (FoldVideoMarks | null)[] = [];
-  for (const { id } of path.steps)
-    marks.push(
-      await foldVideoMarks(session, { sequence: document.id, step: id, span }, i18n.t.bind(i18n))
-    );
+  const { style } = DEFAULT_DOCUMENT_PAPER_STYLE;
+  const marks: (FoldVideoDrawing | null)[] = [];
+  for (const { id } of path.steps) {
+    const asked = { sequence: document.id, step: id, span, style };
+    marks.push(await foldVideoMarks(session, asked, i18n.t.bind(i18n)));
+  }
   return marks;
 }
 

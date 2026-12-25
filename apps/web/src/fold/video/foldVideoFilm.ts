@@ -1,24 +1,32 @@
 /**
- * A sequence as pictures (`foldVideo.ts`): its steps' papers, marks and words,
+ * A video as pictures (`foldVideo.ts`): its steps' papers, drawings and words,
  * joined into what any one picture of it is drawn from. Pure, so the preview
  * and the file cannot differ.
  */
 import { multiplyMat3, transposeMat3 } from '@treemaker/origami-simulator';
+import type { PaperStyle } from '../../lib/paper/paperStyle';
 import { applyMat3 } from '../canvas/placed/foldPlacedCamera';
 import type { FoldFrameMotion } from '../canvas/placed/foldPlacedViews';
-import type { FoldMovingPaper, FoldStill } from '../engine/foldEngineMotionWire';
+import type { FoldMovingPaper } from '../engine/foldEngineMotionWire';
 import { foldPaperUnderMarks } from './foldPaperUnderMarks';
 import type {
-  FoldVideoMarksPlace,
+  FoldVideoDrawingPlace,
+  FoldVideoPattern,
   FoldVideoPicture,
   FoldVideoScript,
   FoldVideoShot,
   FoldVideoSize,
   FoldVideoStepRead,
+  FoldVideoWindow,
 } from './foldVideo';
 import { FoldVideoCamera } from './foldVideoCamera';
 import { foldVideoLayout, type FoldVideoBox } from './foldVideoLayout';
-import { foldVideoReach, foldVideoTrack, type FoldVideoReach } from './foldVideoTrack';
+import {
+  foldVideoReach,
+  foldVideoTrack,
+  type FoldVideoPaperName,
+  type FoldVideoReach,
+} from './foldVideoTrack';
 
 /** What a step says, and where in the picture. */
 export interface FoldVideoCaption {
@@ -28,28 +36,56 @@ export interface FoldVideoCaption {
   box: FoldVideoBox;
 }
 
-/** A step's marks over its paper. */
-export interface FoldVideoShownMarks {
-  marks: FoldVideoMarksPlace;
-  /** How much of them shows, 0 to 1. */
-  shown: number;
-  /** Where the flat picture they are laid on is seen from. */
+/** A step's crease pattern, and where in the picture. */
+export interface FoldVideoShownPattern {
+  step: number;
+  pattern: FoldVideoPattern;
+  box: FoldVideoBox;
+}
+
+export interface FoldVideoShownPaper {
+  paper: FoldMovingPaper;
+  /** How far along its motion it is. */
+  progress: number;
   shot: FoldVideoShot;
-  /** The paper without the lines they are drawn along, which go as they come; null where they are along none. */
-  under: FoldMovingPaper | null;
+  style: PaperStyle;
+}
+
+/** A step's drawing (`FoldVideoDrawing`), or a part of it. */
+export interface FoldVideoShownDrawing {
+  drawing: FoldVideoDrawingPlace;
+  paper: boolean;
+  marks: boolean;
+  /** Where the plane it lies in is seen from. */
+  shot: FoldVideoShot;
+}
+
+export interface FoldVideoShownWindow {
+  window: FoldVideoWindow;
+  /** Where the plane it lies in is seen from. */
+  shot: FoldVideoShot;
+}
+
+/** One of the pictures a frame is made up of, on the background: the paper, what is cut off it, and the marks over that. */
+export interface FoldVideoLayer {
+  /** How much of it shows over those before it, 0 to 1. The first is whole. */
+  share: number;
+  paper: FoldVideoShownPaper | null;
+  drawing: FoldVideoShownDrawing | null;
+  /** Null where nothing is cut off. */
+  window: FoldVideoShownWindow | null;
 }
 
 /** Everything one picture is drawn from. */
 export interface FoldVideoFrame {
   size: FoldVideoSize;
-  paper: FoldMovingPaper;
-  /** How far along its motion the paper is. */
-  progress: number;
-  shot: FoldVideoShot;
-  /** Null while there are none to see. */
-  marks: FoldVideoShownMarks | null;
-  /** The color behind it, as `#rrggbb`. */
+  /** The color behind it all, as `#rrggbb`. */
   background: string;
+  /** Back to front: one, but where one thing fades into another. */
+  layers: readonly FoldVideoLayer[];
+  style: PaperStyle;
+  /** Null without crease patterns, and for a step that has none. */
+  pattern: FoldVideoShownPattern | null;
   /** Null without captions. */
   caption: FoldVideoCaption | null;
   /** The next paper to move, for a painter to have ready; null once there is none. */
@@ -61,33 +97,35 @@ interface FilmStep extends FoldVideoStepRead {
   reach: FoldVideoReach;
 }
 
+/** A step's drawing as the film knows it: where it goes, and which of its pictures there are. */
+export interface FoldVideoFilmDrawing extends Pick<FoldVideoShownDrawing, 'paper' | 'marks'> {
+  place: FoldVideoDrawingPlace;
+}
+
 export class FoldVideoFilm {
   private readonly steps: (FilmStep | undefined)[];
-  private readonly marks: (FoldVideoMarksPlace | undefined)[];
-  /** The paper each step's marks are laid on (`FoldVideoShownMarks.under`), found once it is asked for. */
+  private readonly drawings: (FoldVideoFilmDrawing | undefined)[];
+  /** The paper each step's marks are laid on, without the lines they are drawn along: null where they are along none. Found once it is asked for. */
   private readonly under: (FoldMovingPaper | null | undefined)[] = [];
-  /** Where it is seen from, with the marks of its steps and without: each found once it is asked for. */
-  private cameras: { bare?: FoldVideoCamera; marked?: FoldVideoCamera } = {};
+  /** Where it is seen from, with the drawings of its steps and without: each found once it is asked for. */
+  private cameras: { bare?: FoldVideoCamera; drawn?: FoldVideoCamera } = {};
 
-  constructor(
-    private readonly script: FoldVideoScript,
-    private readonly opening: FoldStill
-  ) {
+  constructor(private readonly script: FoldVideoScript) {
     this.steps = script.steps.map(() => undefined);
-    this.marks = script.steps.map(() => undefined);
+    this.drawings = script.steps.map(() => undefined);
   }
 
   addStep(step: number, read: FoldVideoStepRead): void {
     const { number } = this.asked(step);
-    this.steps[step] = { ...read, number, reach: foldVideoReach(read.legs) };
+    this.steps[step] = { ...read, number, reach: foldVideoReach(read) };
     this.cameras = {};
   }
 
-  addMarks(step: number, marks: FoldVideoMarksPlace): void {
+  addDrawing(step: number, drawing: FoldVideoFilmDrawing): void {
     this.asked(step);
-    this.marks[step] = marks;
+    this.drawings[step] = drawing;
     this.under[step] = undefined;
-    this.cameras = { ...this.cameras, marked: undefined };
+    this.cameras = { ...this.cameras, drawn: undefined };
   }
 
   /** How much of its paper each step is seen with as it starts (`FoldVideoStudio.spans`). */
@@ -103,25 +141,44 @@ export class FoldVideoFilm {
     if (!camera) return null;
     const { step, fold } = moment;
     const { number, words } = this.steps[step]!;
-    const scene = camera.sceneAt(moment, look, size);
-    const { progress, shot, picture } = scene;
-    const paper = this.paperOf(scene.paper) ?? this.opening.paper;
-    const marks = look.diagrams && moment.marks > 0 ? this.marks[step] : undefined;
-    if (marks && this.under[step] === undefined)
-      this.under[step] = foldPaperUnderMarks(paper, progress, liesIn(picture, shot), marks);
+    const { style } = look;
+    const { paper: name, progress, shot, picture } = camera.sceneAt(moment, look, size);
+    const paper = { paper: this.paperOf(name)!, progress, shot, style };
+    const layers: FoldVideoLayer[] = [{ share: 1, paper, drawing: null, window: null }];
+    const drawing = look.diagrams && moment.marks > 0 ? this.drawings[step] : undefined;
+    if (drawing) {
+      const { place, ...parts } = drawing;
+      layers.push({
+        share: moment.marks,
+        paper: this.underMarks(step, paper, picture, place),
+        drawing: { drawing: place, ...parts, shot: picture },
+        window: null,
+      });
+    }
     const box = foldVideoLayout(look, size).words;
     return {
       size,
-      paper,
-      progress,
-      shot,
-      marks: marks
-        ? { marks, shown: moment.marks, shot: picture, under: this.under[step] ?? null }
-        : null,
       background: look.background,
+      layers: whatShows(layers),
+      style,
+      pattern: null,
       caption: box && { step, number, sentence: words, box },
       next: this.paperAfter(step, fold, range.last),
     };
+  }
+
+  /** A step's paper as it is under its marks. */
+  private underMarks(
+    step: number,
+    shown: FoldVideoShownPaper,
+    picture: FoldVideoShot,
+    marks: FoldVideoDrawingPlace
+  ): FoldVideoShownPaper {
+    const { paper, progress, shot } = shown;
+    if (this.under[step] === undefined)
+      this.under[step] = foldPaperUnderMarks(paper, progress, liesIn(picture, shot), marks);
+    const under = this.under[step];
+    return under ? { ...shown, paper: under, progress: 1 } : shown;
   }
 
   private asked(step: number): FoldVideoScript['steps'][number] {
@@ -134,21 +191,21 @@ export class FoldVideoFilm {
   private cameraFor(diagrams: boolean): FoldVideoCamera | null {
     const steps = this.steps.flatMap((step) => step ?? []);
     if (steps.length < this.steps.length) return null;
-    const camera = (marks?: readonly (FoldVideoMarksPlace | undefined)[]) =>
+    const camera = (drawings?: readonly (FoldVideoDrawingPlace | undefined)[]) =>
       new FoldVideoCamera(
         foldVideoTrack(
-          this.opening,
           steps.map(({ reach }) => reach),
-          marks
+          drawings
         )
       );
     return diagrams
-      ? (this.cameras.marked ??= camera(this.marks))
+      ? (this.cameras.drawn ??= camera(this.drawings.map((drawing) => drawing?.place)))
       : (this.cameras.bare ??= camera());
   }
 
-  private paperOf(name: { step: number; leg: number } | null): FoldMovingPaper | null {
-    return name && (this.steps[name.step]?.legs[name.leg]?.paper ?? null);
+  private paperOf({ step, leg }: FoldVideoPaperName): FoldMovingPaper | null {
+    const read = this.steps[step];
+    return (leg === null ? read?.opening?.paper : read?.legs[leg]?.paper) ?? null;
   }
 
   private paperAfter(step: number, fold: number, last: number): FoldMovingPaper | null {
@@ -169,22 +226,42 @@ function liesIn(picture: FoldVideoShot, shot: FoldVideoShot): FoldFrameMotion {
   return { r, t: [a - x, b - y, c - z] };
 }
 
+/** The layers from the last one that is whole: nothing shows of those before it. */
+const whatShows = (layers: readonly FoldVideoLayer[]) =>
+  layers.slice(layers.map(({ share }) => share >= 1).lastIndexOf(true));
+
 /** Whether two frames are one picture. */
 export function sameFoldVideoFrame(a: FoldVideoFrame, b: FoldVideoFrame): boolean {
   return (
-    a.paper === b.paper &&
-    a.progress === b.progress &&
-    a.marks?.marks === b.marks?.marks &&
-    a.marks?.shown === b.marks?.shown &&
+    a.style === b.style &&
     a.background === b.background &&
     a.size.width === b.size.width &&
     a.size.height === b.size.height &&
     a.caption?.step === b.caption?.step &&
-    sameShot(a.shot, b.shot)
+    a.pattern?.step === b.pattern?.step &&
+    a.layers.length === b.layers.length &&
+    a.layers.every((layer, k) => sameLayer(layer, b.layers[k]!))
   );
 }
 
-function sameShot(a: FoldVideoShot, b: FoldVideoShot): boolean {
+function sameLayer(a: FoldVideoLayer, b: FoldVideoLayer): boolean {
+  return (
+    a.share === b.share &&
+    a.paper?.paper === b.paper?.paper &&
+    a.paper?.progress === b.paper?.progress &&
+    a.paper?.style === b.paper?.style &&
+    a.drawing?.drawing === b.drawing?.drawing &&
+    a.drawing?.paper === b.drawing?.paper &&
+    a.drawing?.marks === b.drawing?.marks &&
+    a.window?.window === b.window?.window &&
+    sameShot(a.paper?.shot, b.paper?.shot) &&
+    sameShot(a.drawing?.shot, b.drawing?.shot) &&
+    sameShot(a.window?.shot, b.window?.shot)
+  );
+}
+
+function sameShot(a: FoldVideoShot | undefined, b: FoldVideoShot | undefined): boolean {
+  if (!a || !b) return a === b;
   return (
     a.scale === b.scale &&
     a.radius === b.radius &&

@@ -16,6 +16,11 @@ import {
   trackFoldVideoExported,
 } from '../../analytics/trackFoldVideo';
 import { prefersReducedMotion } from '../../lib/foldMotion/foldTransport';
+import {
+  DEFAULT_DOCUMENT_PAPER_STYLE,
+  documentPaperStyleOf,
+  type DocumentPaperStyle,
+} from '../../lib/paper/documentPaperStyle';
 import { exportFilename } from '../../platform/exportFilename';
 import { useSettingsStore } from '../../store/settingsStore';
 import type { FoldOrbitAngles } from '../canvas/placed/foldPlacedCamera';
@@ -27,7 +32,7 @@ import type { FoldVideoServices } from './foldVideoServices';
 import { foldVideoRate, type FoldVideoScope } from './foldVideoSettings';
 import { reportFoldVideoFailure } from './reportFoldVideoFailure';
 import { useFoldVideoChoices, type FoldVideoChoices } from './useFoldVideoChoices';
-import { useFoldVideoMarks } from './useFoldVideoMarks';
+import { useFoldVideoDrawings } from './useFoldVideoDrawings';
 import { useFoldVideoReading, type FoldVideoReadingBinding } from './useFoldVideoReading';
 
 /** What Export is doing: making the file, ending that on Stop, or waiting for the save dialog. */
@@ -46,6 +51,9 @@ export interface FoldVideoExportBinding
   setScope: (scope: FoldVideoScope) => void;
   /** The steps it plays; null until the sequence is known. */
   range: FoldVideoRange | null;
+  /** How the paper looks: as it is kept, until another style is chosen for the video alone. */
+  style: DocumentPaperStyle;
+  setStyle: (style: DocumentPaperStyle) => void;
   /** The diagrams it is to open its steps with are not there: on their way, or they could not be drawn. */
   diagramsMissing: 'coming' | 'failed' | null;
   retryDiagrams: () => void;
@@ -101,12 +109,16 @@ export function useFoldVideoExport({
   const choices = useFoldVideoChoices({ session, reading, pictured });
   const { settings, size, records } = choices;
   const { captions, background } = settings;
-  const marks = useFoldVideoMarks({ status, session }, services, settings.diagrams);
-  const { marked } = marks;
+  const [chosenStyle, setChosenStyle] = useState<DocumentPaperStyle | null>(null);
+  const documentStyle = chosenStyle ?? reading?.style ?? DEFAULT_DOCUMENT_PAPER_STYLE;
+  const style = documentPaperStyleOf(documentStyle);
+  const drawings = useFoldVideoDrawings({ status, session }, services, {
+    all: settings.diagrams || (reading?.posed ? false : null),
+    style,
+  });
+  const { marked, missing: diagramsMissing } = drawings;
   // None before all of them are there: the video would change its length again and again.
   const diagrams = settings.diagrams && marked !== null;
-  const diagramsMissing =
-    diagrams || !settings.diagrams ? null : marks.failed ? 'failed' : 'coming';
   const script = useMemo(
     () => (marked ? steps.map((step, k) => ({ ...step, marked: marked[k] })) : steps),
     [steps, marked]
@@ -115,15 +127,16 @@ export function useFoldVideoExport({
   const diagram = diagrams ? Math.round(settings.diagramSeconds * 1000) : 0;
   const plan = useMemo(() => planFoldVideo(script, { rate, diagram }), [script, rate, diagram]);
   const look = useMemo(
-    () => ({ captions, diagrams, background }),
-    [captions, diagrams, background]
+    () => ({ captions, diagrams, pattern: false, background, style }),
+    [captions, diagrams, background, style]
   );
   const [scope, setScope] = useState<FoldVideoScope>('all');
   const range = useMemo(() => (reading ? rangeOf(reading, scope) : null), [reading, scope]);
 
+  // Again for drawings that have come: the picture that is up may have been without them.
   useEffect(() => {
     if (range) player.setProgramme({ plan, range, look });
-  }, [player, plan, range, look]);
+  }, [player, plan, range, look, diagramsMissing]);
   // Once every step is in, and again for each choice of steps. A video that is to open with its
   // diagrams waits for them on its first picture; asked for later, they join it where it is.
   const begun = useRef<FoldVideoRange | null>(null);
@@ -245,7 +258,7 @@ export function useFoldVideoExport({
     retry: () => {
       setExportError(null);
       player.reset();
-      marks.retry();
+      drawings.retry();
       read.retry();
     },
     ...choices,
@@ -259,8 +272,13 @@ export function useFoldVideoExport({
       setScope(next);
     },
     range,
+    style: documentStyle,
+    setStyle: (next) => {
+      setExportError(null);
+      setChosenStyle(next);
+    },
     diagramsMissing,
-    retryDiagrams: marks.retry,
+    retryDiagrams: drawings.retry,
     player,
     turn,
     turned,

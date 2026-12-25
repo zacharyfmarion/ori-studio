@@ -1,9 +1,7 @@
 import { expose, type Endpoint } from 'comlink';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
-import { FOLD_TURN_VIEW } from '../canvas/placed/foldPlacedViews';
 import type { FoldVideoRecording, FoldVideoStudio } from './foldVideo';
-import { legOf, marksOf, paperOf, stillOf } from './foldVideoPaper.fixtures';
+import { legOf, lookOf, marksOf, paperOf, stillOf } from './foldVideoPaper.fixtures';
 import { planFoldVideo } from './foldVideoPlan';
 import { startFoldVideoStudio } from './foldVideoStudioClient';
 
@@ -47,7 +45,7 @@ beforeEach(() => {
     open: vi.fn(async () => true),
     addStep: vi.fn(async () => undefined),
     spans: vi.fn(async () => [2]),
-    addMarks: vi.fn(async () => undefined),
+    addDrawing: vi.fn(async () => undefined),
     draw: vi.fn(async () => null),
     canRecord: vi.fn(async ({ width }) => width < 5000),
     record: vi.fn(never),
@@ -61,7 +59,7 @@ afterEach(() => vi.unstubAllGlobals());
 const RECORDING: FoldVideoRecording = {
   range: { first: 0, last: 0 },
   plan: planFoldVideo([{ number: 1, folds: [1000] }], { rate: 1, diagram: 0 }),
-  look: { captions: true, diagrams: false, background: '#ffffff', orbit: FOLD_TURN_VIEW },
+  look: lookOf(),
   size: { width: 1080, height: 1080 },
 };
 
@@ -71,26 +69,25 @@ it('asks the worker, handing it the papers rather than copies of them', async ()
   const opening = structuredClone(stillOf([[0, 0, 0]]));
   const legs = structuredClone([legOf({ paper: paperOf([[[0, 0, 0]], [[1, 0, 0]]]) }), legOf()]);
 
-  const script = { style: DEFAULT_PAPER_STYLE, steps: [{ number: 1, folds: [1, 1] }] };
-  expect(await studio.open(script, opening)).toBe(true);
+  expect(await studio.open({ steps: [{ number: 1, folds: [1, 1] }] })).toBe(true);
   expect(await studio.canRecord({ width: 8192, height: 8192 })).toBe(false);
-  await studio.addStep(0, { legs, words: 'Fold and unfold.' });
+  await studio.addStep(0, { opening, legs, words: 'Fold and unfold.' });
+  await studio.addStep(1, { opening: null, legs: [legOf()], words: 'Only a drawing.' });
   expect(await studio.spans()).toEqual([2]);
   // Node has no bitmaps. These bytes are handed over as one is.
   const bytes = Uint8Array.of(1, 2, 3).buffer;
-  const marks = marksOf({ picture: bytes as unknown as ImageBitmap });
-  await studio.addMarks(0, marks);
+  await studio.addDrawing(0, marksOf({ marks: bytes as unknown as ImageBitmap }));
 
-  expect(vi.mocked(answers.addStep).mock.lastCall).toMatchObject([
+  expect(vi.mocked(answers.addStep).mock.calls[0]).toMatchObject([
     0,
     {
       legs: [{ paper: { places: Float32Array.of(0, 0, 0, 1, 0, 0) } }, { paper: null }],
       words: 'Fold and unfold.',
     },
   ]);
-  expect(vi.mocked(answers.addMarks).mock.lastCall).toMatchObject([
+  expect(vi.mocked(answers.addDrawing).mock.lastCall).toMatchObject([
     0,
-    { picture: Uint8Array.of(1, 2, 3).buffer, right: 1 },
+    { paper: null, marks: Uint8Array.of(1, 2, 3).buffer, right: 1 },
   ]);
   expect(opening.paper.places).toHaveLength(0);
   expect(legs[0]!.paper!.places).toHaveLength(0);

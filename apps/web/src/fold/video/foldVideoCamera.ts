@@ -36,13 +36,11 @@ const LARGEST = 1.5;
 /** How far through a fold its paper cuts to where it lands: it is seen before too, with the words up. */
 const CUT_AT = 0.15;
 
+/** What the viewer chooses that decides where a video is seen from. */
+export type FoldVideoSight = Pick<FoldVideoLook, 'captions' | 'pattern' | 'orbit'>;
+
 /** The picture its steps are measured in: a square one with words, of a model nobody has turned. */
-const USUAL_LOOK: FoldVideoLook = {
-  captions: true,
-  diagrams: false,
-  background: '#ffffff',
-  orbit: FOLD_TURN_VIEW,
-};
+const USUAL_SIGHT: FoldVideoSight = { captions: true, pattern: false, orbit: FOLD_TURN_VIEW };
 const USUAL_SIZE: FoldVideoSize = { width: 1, height: 1 };
 
 /** What a picture shows: a paper, how far along it is, and where it is seen from. */
@@ -51,7 +49,7 @@ export interface FoldVideoScene {
   /** The paper's own progress: 1 where it is at rest, whatever its step is doing. */
   progress: number;
   shot: FoldVideoShot;
-  /** The same shot of the step's flat picture, which its marks are laid on (`FoldVideoMarks`), as the step starts. */
+  /** The same shot of the plane its drawing lies in (`FoldVideoDrawing`), as the step starts. */
   picture: FoldVideoShot;
 }
 
@@ -70,7 +68,7 @@ export class FoldVideoCamera {
   private readonly sizes = new Map<Run, Asked<number>>();
 
   constructor(private readonly steps: readonly FoldVideoTrackStep[]) {
-    const usual = viewfinderOf(USUAL_LOOK, USUAL_SIZE);
+    const usual = viewfinderOf(USUAL_SIGHT, USUAL_SIZE);
     const alone = steps.map((step) => courseIn(step, eyeOf(step), usual).largest);
     this.runs = foldVideoRuns(alone).flatMap(({ first, last }) => {
       const own = steps.slice(first, last + 1);
@@ -81,21 +79,21 @@ export class FoldVideoCamera {
 
   /** How much of its paper each step is seen with as it starts: what the usual picture is across there, in the paper's units. */
   spans(): readonly number[] {
-    const usual = viewfinderOf(USUAL_LOOK, USUAL_SIZE);
+    const usual = viewfinderOf(USUAL_SIGHT, USUAL_SIZE);
     return this.runs.map((run) => USUAL_SIZE.width / this.sizeOf(run, usual));
   }
 
   /** What a video shows at one moment. */
   sceneAt(
     { step, fold, progress, camera }: FoldVideoMoment,
-    look: FoldVideoLook,
+    sight: FoldVideoSight,
     size: FoldVideoSize
   ): FoldVideoScene {
     const leg = this.steps[step]?.legs[fold];
     if (!leg) throw new RangeError(`no fold ${fold} in step ${step}`);
     const shown = shownBy(leg, progress);
 
-    const finder = viewfinderOf(look, size);
+    const finder = viewfinderOf(sight, size);
     const view = multiplyMat3(finder.orbit, shown.view);
     const { from, to, settled } = camera;
     const aim =
@@ -218,9 +216,9 @@ interface Viewfinder {
   of: string;
 }
 
-function viewfinderOf(look: FoldVideoLook, size: FoldVideoSize): Viewfinder {
-  const orbit = foldOrbitRotation(look.orbit);
-  const { paper, clear } = foldVideoLayout(look, size);
+function viewfinderOf(sight: FoldVideoSight, size: FoldVideoSize): Viewfinder {
+  const orbit = foldOrbitRotation(sight.orbit);
+  const { paper, clear } = foldVideoLayout(sight, size);
   const [x, y] = [paper.x + paper.width / 2, paper.y + paper.height / 2];
   const roomIn = (box: FoldVideoBox, share: number): Extent => {
     const margin = share * Math.min(box.width, box.height);
@@ -254,7 +252,7 @@ interface Course {
 
 /** A step seen from `eye` off. */
 function courseIn(
-  { reach, before, marks, after, legs }: FoldVideoTrackStep,
+  { reach, before, drawing, after, legs }: FoldVideoTrackStep,
   eye: number,
   { rest, clear, orbit }: Viewfinder
 ): Course {
@@ -265,7 +263,7 @@ function courseIn(
     (LARGEST * Math.max(rest.right - rest.left, rest.top - rest.bottom)) / (2 * reach),
     largestIn(rest, spot, starts),
     largestIn(rest, middleOf(lands), lands),
-    largestIn(clear, spot, extent(marks)),
+    largestIn(clear, spot, extent(drawing)),
   ];
   const ways = legs.map(({ seen, turns }): readonly Spot[] => {
     const extents = seen.map(extent);

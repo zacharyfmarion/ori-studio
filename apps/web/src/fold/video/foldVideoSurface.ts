@@ -1,22 +1,21 @@
 /**
  * The canvas a video's pictures are drawn on (`foldVideoStudio.ts`): the paper,
- * and the step's marks and words over it. One for the preview and the file
+ * and the step's drawing and words over it. One for the preview and the file
  * alike.
  */
-import type { PaperStyle } from '../../lib/paper/paperStyle';
 import type { FoldMovingPaper } from '../engine/foldEngineMotionWire';
 import { FoldVideoCrossfade } from './foldVideoCrossfade';
-import type { FoldVideoFrame } from './foldVideoFilm';
+import { FoldVideoDrawingOverPaper } from './foldVideoDrawingOverPaper';
+import type { FoldVideoFrame, FoldVideoLayer } from './foldVideoFilm';
 import { FoldVideoI420 } from './foldVideoI420';
 import { foldVideoInkOn } from './foldVideoInk';
-import { FoldVideoMarksOverPaper } from './foldVideoMarksOverPaper';
 import { FoldVideoPainter } from './foldVideoPainter';
-import type { FoldVideoCanvas } from './foldVideoStudio';
+import type { FoldVideoCanvas, FoldVideoOpenDrawings } from './foldVideoStudio';
 import { FoldVideoWordsOverPaper } from './foldVideoWordsOverPaper';
 
 export class FoldVideoSurface implements FoldVideoCanvas {
   private readonly crossfade: FoldVideoCrossfade;
-  private readonly marks: FoldVideoMarksOverPaper;
+  private readonly drawing: FoldVideoDrawingOverPaper;
   private readonly words: FoldVideoWordsOverPaper;
   private readonly encoded: FoldVideoI420;
 
@@ -26,7 +25,7 @@ export class FoldVideoSurface implements FoldVideoCanvas {
     private readonly painter: FoldVideoPainter
   ) {
     this.crossfade = new FoldVideoCrossfade(gl);
-    this.marks = new FoldVideoMarksOverPaper(gl);
+    this.drawing = new FoldVideoDrawingOverPaper(gl);
     this.words = new FoldVideoWordsOverPaper(gl);
     this.encoded = new FoldVideoI420(gl);
   }
@@ -49,29 +48,32 @@ export class FoldVideoSurface implements FoldVideoCanvas {
     this.painter.keep(papers);
   }
 
-  draw(
-    { size, paper, progress, shot, marks, background, caption }: FoldVideoFrame,
-    style: PaperStyle,
-    picture: ImageBitmap | null
-  ): void {
-    const { canvas } = this;
+  draw(frame: FoldVideoFrame, drawings: FoldVideoOpenDrawings): void {
+    const { size, background, layers, caption } = frame;
+    const { canvas, crossfade } = this;
     // Setting either, even to what it was, makes the browser start the canvas over.
     if (canvas.width !== size.width) canvas.width = size.width;
     if (canvas.height !== size.height) canvas.height = size.height;
-    const paint = (one: FoldMovingPaper, along: number) =>
-      this.painter.draw(one, along, shot, { style, background });
-    if (!marks?.under) paint(paper, progress);
-    else {
-      paint(marks.under, 1);
-      if (marks.shown < 1) {
-        this.crossfade.keep(size);
-        paint(paper, progress);
-        this.crossfade.lay(marks.shown, size);
-      }
+    layers.forEach((layer, k) => {
+      if (k > 0) crossfade.keep(size);
+      this.drawLayer(layer, frame, drawings);
+      if (k > 0) crossfade.lay(1 - layer.share, size);
+    });
+    if (caption) this.words.draw(caption, foldVideoInkOn(background), size.height);
+  }
+
+  private drawLayer(
+    { paper, drawing }: FoldVideoLayer,
+    { size, background }: FoldVideoFrame,
+    drawings: FoldVideoOpenDrawings
+  ): void {
+    if (paper) {
+      const { style, progress, shot } = paper;
+      this.painter.draw(paper.paper, progress, shot, { style, background });
     }
-    const ink = foldVideoInkOn(background);
-    if (marks && picture) this.marks.draw(marks, picture, size, ink.light);
-    if (caption) this.words.draw(caption, ink, size.height);
+    const pictures = drawing && drawings.get(drawing.drawing);
+    if (drawing?.marks && pictures?.marks)
+      this.drawing.draw(drawing, pictures.marks, size, foldVideoInkOn(background).light);
   }
 
   take(): ImageBitmap {

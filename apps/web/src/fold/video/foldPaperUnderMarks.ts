@@ -1,6 +1,6 @@
 /**
  * The paper a step's marks are laid on, without the lines of it that they are
- * drawn along (`FoldVideoMarks.lines`): through the gaps of a dashed line the
+ * drawn along (`FoldVideoDrawing.lines`): through the gaps of a dashed line the
  * crease under it would show, and it would no longer read as dashed. The
  * Diagram leaves them out of its pictures too
  * (`diagram/pictures/sceneUnderMarks.ts`).
@@ -14,7 +14,7 @@ import {
   type FoldMovingPaper,
   type FoldStacking,
 } from '../engine/foldEngineMotionWire';
-import type { FoldVideoMarksPlace } from './foldVideo';
+import type { FoldVideoDrawingPlace } from './foldVideo';
 
 /** The shortest part of a crease mark worth keeping, as a share of it. */
 const SHORTEST = 1e-4;
@@ -33,7 +33,7 @@ export function foldPaperUnderMarks(
   paper: FoldMovingPaper,
   progress: number,
   lies: FoldFrameMotion,
-  { lines, reach }: Pick<FoldVideoMarksPlace, 'lines' | 'reach'>
+  { lines, reach }: Pick<FoldVideoDrawingPlace, 'lines' | 'reach'>
 ): FoldMovingPaper | null {
   const covering = pointsOf(lines).flatMap((from, k, ends) =>
     k % 2 === 0 ? coveringLine(from, ends[k + 1]!, reach) : []

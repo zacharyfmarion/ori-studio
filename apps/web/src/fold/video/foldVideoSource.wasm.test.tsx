@@ -186,7 +186,7 @@ async function readBesideStrip(document: FoldSequenceDocument) {
         open: async () => true,
         addStep: async (_step, read) => void legs.push(read.legs.length),
         spans: async () => [],
-        addMarks: async () => undefined,
+        addDrawing: async () => undefined,
         canRecord: async () => true,
         draw: async () => null,
         record: async () => null,

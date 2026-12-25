@@ -1,11 +1,9 @@
 import { WebGlContextLostError } from '@treemaker/origami-simulator';
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import type { Mp4Writer } from '../../lib/video/mp4Writer';
 import { FOLD_TURN_VIEW } from '../canvas/placed/foldPlacedViews';
 import type { FoldMotionLeg, FoldMovingPaper } from '../engine/foldEngineMotionWire';
 import type {
-  FoldVideoLook,
   FoldVideoPicture,
   FoldVideoRange,
   FoldVideoRecording,
@@ -13,21 +11,15 @@ import type {
 } from './foldVideo';
 import type { FoldVideoFrame } from './foldVideoFilm';
 import { flapOver } from './foldMovingPaper.testSupport';
-import { legOf, marksOf, paperOf, stillOf } from './foldVideoPaper.fixtures';
+import { legOf, lookOf, marksOf, paperOf, stillOf } from './foldVideoPaper.fixtures';
 import { foldVideoMomentAt, planFoldVideo } from './foldVideoPlan';
 import { createFoldVideoStudio, type FoldVideoCanvas } from './foldVideoStudio';
 
-const LOOK: FoldVideoLook = {
-  captions: true,
-  diagrams: false,
-  background: '#ffffff',
-  orbit: FOLD_TURN_VIEW,
-};
+const LOOK = lookOf();
 const BOTH: FoldVideoRange = { first: 0, last: 1 };
 const SIZE = { width: 400, height: 400 };
 
 const SCRIPT: FoldVideoScript = {
-  style: DEFAULT_PAPER_STYLE,
   steps: [
     { number: 1, folds: [1000], marked: true },
     { number: 2, folds: [1000] },
@@ -63,14 +55,16 @@ const pictureOf = (picture: ImageBitmap | Blob) => (picture as unknown as Stub).
 /** A canvas that only notes what it is asked. */
 function stubCanvas() {
   const drawn: FoldVideoFrame[] = [];
+  /** The marks over each picture; null where there are none. */
   const marked: (ImageBitmap | null)[] = [];
   const prepared: FoldMovingPaper[] = [];
   const canvas: FoldVideoCanvas = {
     prepare: (paper) => void prepared.push(paper),
     keep: vi.fn(),
-    draw: (frame, _style, marks) => {
+    draw: (frame, drawings) => {
       drawn.push(frame);
-      marked.push(marks);
+      const { drawing } = frame.layers.at(-1)!;
+      marked.push((drawing && drawings.get(drawing.drawing)?.marks) ?? null);
     },
     take: () => ({ close: () => undefined }) as ImageBitmap,
     read: () => Uint8Array.of(drawn.length),
@@ -132,9 +126,13 @@ function setUp({
 
 async function ready(options?: Parameters<typeof setUp>[0], legs = [folding(), folding()]) {
   const made = setUp(options);
-  await made.studio.open(SCRIPT, OPENING);
+  await made.studio.open(SCRIPT);
   for (const [step, leg] of legs.entries())
-    await made.studio.addStep(step, { legs: [leg], words: `Step ${step + 1} of it` });
+    await made.studio.addStep(step, {
+      ...(step === 0 && { opening: OPENING }),
+      legs: [leg],
+      words: `Step ${step + 1} of it`,
+    });
   return { ...made, legs };
 }
 
@@ -154,8 +152,7 @@ describe('the preview', () => {
 
     expect(await studio.draw(picture(0))).not.toBeNull();
     expect(drawn[0]).toMatchObject({
-      paper: legs[0]!.paper,
-      progress: 0,
+      layers: [{ share: 1, paper: { paper: legs[0]!.paper, progress: 0 } }],
       size: SIZE,
       caption: { number: 1, sentence: 'Step 1 of it' },
     });
@@ -170,6 +167,18 @@ describe('the preview', () => {
     expect(drawn.at(-1)!.caption).toBeNull();
     const larger = { width: 800, height: 800 };
     expect(await studio.draw(picture(100, { look: bare, size: larger }))).not.toBeNull();
+  });
+
+  it('keeps to one style until it is asked for another, though every message brings a copy', async () => {
+    const { studio, drawn } = await ready();
+    const asked = (at: number, erode = LOOK.style.erode) =>
+      picture(at, { look: { ...LOOK, style: { ...structuredClone(LOOK.style), erode } } });
+    await studio.draw(asked(0));
+    expect(await studio.draw(asked(100))).toBeNull();
+    await studio.draw(asked(900));
+    expect(drawn[1]!.style).toBe(drawn[0]!.style);
+    expect(await studio.draw(asked(900, 0.01))).not.toBeNull();
+    expect(drawn[2]!.style.erode).toBe(0.01);
   });
 
   it('has the next paper ready before it moves', async () => {
@@ -187,7 +196,7 @@ describe('the preview', () => {
     await studio.draw(picture(1e6));
     expect(canvas.keep).not.toHaveBeenCalled();
     const third = folding(15_000);
-    await studio.addStep(0, { legs: [third], words: 'Again' });
+    await studio.addStep(0, { opening: OPENING, legs: [third], words: 'Again' });
     await studio.draw(picture(600));
     expect(canvas.keep).toHaveBeenLastCalledWith([third.paper, legs[1]!.paper]);
   });
@@ -212,10 +221,10 @@ describe('the preview', () => {
 describe('what this browser can do', () => {
   it('is said on opening, and for each size of the file', async () => {
     const { studio } = setUp();
-    expect(await studio.open(SCRIPT, OPENING)).toBe(true);
+    expect(await studio.open(SCRIPT)).toBe(true);
     expect(await studio.canRecord({ width: 1080, height: 1080 })).toBe(true);
     expect(await studio.canRecord({ width: 8192, height: 8192 })).toBe(false);
-    expect(await setUp({ canvases: [] }).studio.open(SCRIPT, OPENING)).toBe(false);
+    expect(await setUp({ canvases: [] }).studio.open(SCRIPT)).toBe(false);
   });
 });
 
@@ -224,7 +233,7 @@ describe('the marks of a step', () => {
     SCRIPT.steps.map((step) => ({ ...step, marked: true })),
     { rate: 1, diagram: 1000 }
   );
-  const numbered = (step: number) => marksOf({ picture: stubPicture(step) });
+  const numbered = (step: number) => marksOf({ marks: stubPicture(step) });
   const asked = (at: number) =>
     picture(0, {
       moment: foldVideoMomentAt(plan, BOTH, at),
@@ -233,8 +242,8 @@ describe('the marks of a step', () => {
 
   it('are packed as they come, opened once they show, and kept until another’s do', async () => {
     const { studio, packPicture, openPicture, marked } = await ready();
-    await studio.addMarks(0, numbered(0));
-    await studio.addMarks(1, numbered(1));
+    await studio.addDrawing(0, numbered(0));
+    await studio.addDrawing(1, numbered(1));
     expect(packPicture).toHaveBeenCalledTimes(2);
     await studio.draw(asked(plan.steps[0]!.folds[0]!.start));
     expect(openPicture).not.toHaveBeenCalled();
@@ -256,20 +265,24 @@ describe('the marks of a step', () => {
   it('have the paper ready with and without the lines they are drawn along', async () => {
     const { studio, drawn, prepared } = await ready();
     const paper = flapOver();
-    await studio.addStep(0, { legs: [legOf({ paper })], words: '' });
-    await studio.addMarks(0, marksOf({ lines: Float32Array.of(0, 0, 0.5, 0) }));
-    await studio.draw(asked(plan.steps[0]!.diagram.start));
-    const { under } = drawn.at(-1)!.marks!;
-    expect(under).not.toBeNull();
-    expect(prepared).toEqual([under, paper]);
+    await studio.addStep(0, { opening: OPENING, legs: [legOf({ paper })], words: '' });
+    await studio.addDrawing(0, marksOf({ lines: Float32Array.of(0, 0, 0.5, 0) }));
+    // On their way out: over the paper as it is without them.
+    await studio.draw(asked(plan.steps[0]!.diagram.end + 100));
+    const papers = drawn.at(-1)!.layers.map((layer) => layer.paper!.paper);
+    expect(papers).toEqual([paper, expect.anything()]);
+    expect(papers[1]).not.toBe(paper);
+    expect(prepared).toEqual([papers[1], paper]);
   });
 
   it('go into the file', async () => {
     const { studio, drawn } = await ready();
-    await studio.addMarks(1, numbered(1));
+    await studio.addDrawing(1, numbered(1));
     const look = { ...LOOK, diagrams: true };
     await studio.record({ range: BOTH, plan, look, size: SIZE }, () => undefined);
-    const shares = drawn.flatMap(({ marks }) => marks?.shown ?? []);
+    const shares = drawn.flatMap(({ layers }) =>
+      layers.flatMap(({ drawing, share }) => (drawing ? share : []))
+    );
     expect(shares).toContain(1);
     // Up, and down again.
     expect(shares.filter((share) => share < 1).length).toBeGreaterThan(10);

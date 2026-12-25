@@ -7,7 +7,6 @@
  * Pure but for what it is handed: no React, no store, no worker of its own.
  */
 import type { TFunction } from 'i18next';
-import { documentPaperStyleOf } from '../../lib/paper/documentPaperStyle';
 import {
   foldStepLandsAtTurnView,
   foldStoredPaperStyle,
@@ -75,9 +74,9 @@ export function foldVideoReader({ session, t, sentence }: FoldVideoReaderOptions
 
       // The engine works on each step while the studio takes what came before it.
       let coming = motionOf(0);
-      const script = scriptOf(snapshot, entries, path);
-      const opened = wait(studio.open(script, opening)).then((draws) =>
-        onOpen({ script, shown: shownOf(snapshot, entries), draws })
+      const reading = readingOf(snapshot, entries, path);
+      const opened = wait(studio.open(reading.script)).then((draws) =>
+        onOpen({ ...reading, draws })
       );
       opened.catch(() => undefined);
 
@@ -92,8 +91,13 @@ export function foldVideoReader({ session, t, sentence }: FoldVideoReaderOptions
           placedParent: before.sides,
         });
         const played = foldVideoFolds(path.steps[step]!.op, legs);
-        const read = { legs: played.legs, words: sentence(t, words) };
-        await wait(studio.addStep(step, read));
+        await wait(
+          studio.addStep(step, {
+            ...(step === 0 && { opening }),
+            legs: played.legs,
+            words: sentence(t, words),
+          })
+        );
         onStep(step, { folds: played.folds, cut: legs.find((leg) => leg.cut)?.cut ?? null });
         before = after;
       }
@@ -118,26 +122,23 @@ function entriesOf(snapshot: FoldSessionSnapshot): readonly FoldPathEntry[] {
   );
 }
 
-function scriptOf(
-  { sequence }: FoldSessionSnapshot,
+function readingOf(
+  { sequence, cursor }: FoldSessionSnapshot,
   entries: readonly FoldPathEntry[],
   path: FoldPathReady
-): FoldVideoReading['script'] {
-  return {
-    style: documentPaperStyleOf(foldStoredPaperStyle(sequence)),
-    steps: path.steps.map(({ op }, step) => ({
-      number: entries[step + 1]?.number ?? null,
-      folds: foldVideoPace(op),
-    })),
-  };
-}
-
-function shownOf(
-  { cursor }: FoldSessionSnapshot,
-  entries: readonly FoldPathEntry[]
-): FoldVideoReading['shown'] {
+): Omit<FoldVideoReading, 'draws'> {
   const index = cursorIndex(entries, cursor);
-  return index === 0 ? null : index - 1;
+  return {
+    script: {
+      steps: path.steps.map(({ op }, step) => ({
+        number: entries[step + 1]?.number ?? null,
+        folds: foldVideoPace(op),
+      })),
+    },
+    style: foldStoredPaperStyle(sequence),
+    shown: index === 0 ? null : index - 1,
+    posed: false,
+  };
 }
 
 /**

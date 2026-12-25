@@ -4,15 +4,15 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { FOLD_TURNTABLE } from '../../../fold/canvas/placed/foldPlacedCamera';
 import { FOLD_TURN_VIEW } from '../../../fold/canvas/placed/foldPlacedViews';
 import type {
+  FoldVideoDrawingsRequest,
   FoldVideoPicture,
   FoldVideoReading,
-  FoldVideoMarksRequest,
   FoldVideoReadRequest,
   FoldVideoRecording,
   FoldVideoSize,
   FoldVideoStudio,
   ReadFoldVideo,
-  ReadFoldVideoMarks,
+  ReadFoldVideoDrawings,
 } from '../../../fold/video/foldVideo';
 import { foldVideoMomentAt, planFoldVideo } from '../../../fold/video/foldVideoPlan';
 import type { FoldVideoServices } from '../../../fold/video/foldVideoServices';
@@ -23,7 +23,7 @@ import {
 import { useFoldVideoUiStore } from '../../../fold/video/foldVideoUiStore';
 import { installFocusOriginTracker } from '../../../keyboard/focusOrigin';
 import { FakeFoldClock } from '../../../lib/foldMotion/foldTransport.fixtures';
-import { DEFAULT_PAPER_STYLE } from '../../../lib/paper/paperStyle';
+import { DEFAULT_DOCUMENT_PAPER_STYLE } from '../../../lib/paper/documentPaperStyle';
 import type { FileService } from '../../../platform/fileService';
 import { useSettingsStore } from '../../../store/settingsStore';
 import { useWorkspaceStore } from '../../../store/workspaceStore';
@@ -50,11 +50,10 @@ vi.mock('sonner', () => ({ toast: { success: toastSuccess, error: vi.fn() } }));
 
 /** Three steps of one second's fold: they start at 0, 1740 and 3480 ms, and it all lasts 6820. */
 const READING: FoldVideoReading = {
-  script: {
-    style: DEFAULT_PAPER_STYLE,
-    steps: [1, 2, 3].map((number) => ({ number, folds: [1000] })),
-  },
+  script: { steps: [1, 2, 3].map((number) => ({ number, folds: [1000] })) },
+  style: DEFAULT_DOCUMENT_PAPER_STYLE,
   shown: 1,
+  posed: false,
   draws: true,
 };
 const ALL = { first: 0, last: 2 };
@@ -83,7 +82,7 @@ class StandInStudio implements FoldVideoStudio {
   open = async () => true;
   addStep = async () => undefined;
   spans = async () => [1, 1, 1];
-  addMarks = async () => undefined;
+  addDrawing = async () => undefined;
   canRecord = async (size: FoldVideoSize) => this.records(size);
   draw = async (picture: FoldVideoPicture) => {
     this.pictures.push(picture);
@@ -133,10 +132,10 @@ class StandInReader {
 
 /** Draws the diagrams when the test says so. */
 class StandInDiagrams {
-  requests: FoldVideoMarksRequest[] = [];
+  requests: FoldVideoDrawingsRequest[] = [];
   private settle: { resolve: () => void; reject: (cause: Error) => void } | null = null;
 
-  read: ReadFoldVideoMarks = (request) => {
+  read: ReadFoldVideoDrawings = (request) => {
     this.requests.push(request);
     return new Promise((resolve, reject) => {
       this.settle = { resolve, reject };
@@ -214,7 +213,7 @@ function open(): void {
   const services: FoldVideoServices = {
     startStudio,
     read: reader.read,
-    readMarks: diagrams.read,
+    readDrawings: diagrams.read,
     fileService: () => ({ saveBinaryFile }) as unknown as FileService,
     clock,
   };
@@ -621,7 +620,14 @@ describe('the choices', () => {
       {
         range: ALL,
         plan: planWithDiagrams(2, 3500),
-        look: { captions: false, diagrams: true, background: '#102030', orbit },
+        look: {
+          captions: false,
+          diagrams: true,
+          pattern: false,
+          background: '#102030',
+          style: DEFAULT_DOCUMENT_PAPER_STYLE.style,
+          orbit,
+        },
         size: { width: 1280, height: 720 },
       },
     ]);
@@ -1119,7 +1125,7 @@ describe('exporting', () => {
     act(() =>
       root.render(
         <TooltipProvider>
-          <FoldVideoExportModal diagram={{ sentence: () => '', marksOf: async () => null }} />
+          <FoldVideoExportModal diagram={{ sentence: () => '', drawingOf: async () => null }} />
         </TooltipProvider>
       )
     );

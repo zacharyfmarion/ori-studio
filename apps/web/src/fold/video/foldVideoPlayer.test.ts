@@ -3,6 +3,7 @@ import { FakeFoldClock } from '../../lib/foldMotion/foldTransport.fixtures';
 import { FOLD_TURN_VIEW } from '../canvas/placed/foldPlacedViews';
 import type { FoldVideoPace, FoldVideoPicture } from './foldVideo';
 import { FOLD_VIDEO_LEAD_MS, foldVideoMomentAt, planFoldVideo } from './foldVideoPlan';
+import { lookOf } from './foldVideoPaper.fixtures';
 import { FoldVideoPlayer, type FoldVideoProgramme } from './foldVideoPlayer';
 
 /** Three steps of one 1000 ms fold: they start at 0, 1740 and 3480, and it all lasts 6820. */
@@ -13,7 +14,7 @@ const planAt = (pace: FoldVideoPace) =>
   );
 const LENGTH = 6820;
 
-const LOOK = { captions: true, diagrams: false, background: '#ffffff' };
+const LOOK = lookOf();
 const ALL: FoldVideoProgramme = {
   plan: planAt({ rate: 1, diagram: 0 }),
   range: { first: 0, last: 2 },

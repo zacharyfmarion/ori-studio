@@ -107,7 +107,7 @@ function readerOf({ steps = FOUR_STEPS, cursor = null, ...rest }: Reading = {}) 
       legs[at] = taken.legs;
     },
     spans: async () => [],
-    addMarks: async () => undefined,
+    addDrawing: async () => undefined,
     canRecord: async () => true,
     draw: async () => null,
     record: async () => null,
@@ -204,7 +204,7 @@ describe('reading a sequence for a video', () => {
       document: { ...sequenceOf(FOUR_STEPS), style: { preset: 'default', style } },
     });
     await reading.read();
-    expect(reading.readings[0]!.script.style).toEqual(style);
+    expect(reading.readings[0]!.style).toEqual({ preset: 'default', style });
   });
 
   it('follows the branch that is shown', async () => {

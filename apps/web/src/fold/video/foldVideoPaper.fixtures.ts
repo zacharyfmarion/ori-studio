@@ -2,7 +2,9 @@
 import type { Vec3 } from '../canvas/placed/foldPlacedCamera';
 import type { FoldMotionLeg, FoldMovingPaper, FoldStill } from '../engine/foldEngineMotionWire';
 import type { FoldView } from '../engine/foldEngineWire';
-import type { FoldVideoMarks } from './foldVideo';
+import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
+import { FOLD_TURN_VIEW } from '../canvas/placed/foldPlacedViews';
+import type { FoldVideoDrawing, FoldVideoLook } from './foldVideo';
 
 export const FRONT: FoldView = { flipped: false, rotation: 0 };
 export const BACK: FoldView = { flipped: true, rotation: 0 };
@@ -44,10 +46,22 @@ export function legOf(leg: Partial<FoldMotionLeg> = {}): FoldMotionLeg {
   return { start_view: FRONT, goal_view: FRONT, landing: null, cut: null, paper: null, ...leg };
 }
 
+/** What the window opens with, but for what is said of it. */
+export const lookOf = (look: Partial<FoldVideoLook> = {}): FoldVideoLook => ({
+  captions: true,
+  diagrams: false,
+  pattern: false,
+  background: '#ffffff',
+  style: DEFAULT_PAPER_STYLE,
+  orbit: FOLD_TURN_VIEW,
+  ...look,
+});
+
 /** A step's marks over all of a unit sheet, none of them a line. */
-export function marksOf(marks: Partial<FoldVideoMarks> = {}): FoldVideoMarks {
+export function marksOf(marks: Partial<FoldVideoDrawing> = {}): FoldVideoDrawing {
   return {
-    picture: {} as ImageBitmap,
+    paper: null,
+    marks: {} as ImageBitmap,
     left: 0,
     right: 1,
     bottom: 0,

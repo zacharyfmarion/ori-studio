@@ -1,6 +1,7 @@
-/** The marks of a sequence read into a video's studio, over the session and a fake engine. */
+/** The drawings of a sequence read into a video's studio, over the session and a fake engine. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
+import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderState';
 import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import { createFoldSession, type FoldSession } from '../session/foldSession';
@@ -10,8 +11,8 @@ import {
   memoryFoldDocument,
   type FakeFoldEngineOptions,
 } from '../session/foldSession.fixtures';
-import type { FoldVideoMarks, FoldVideoStudio } from './foldVideo';
-import { foldVideoMarksReader, type FoldVideoMarksOf } from './foldVideoMarksSource';
+import type { FoldVideoDrawing, FoldVideoStudio } from './foldVideo';
+import { foldVideoDrawingsReader, type FoldVideoDrawingOf } from './foldVideoDrawingsSource';
 import { marksOf } from './foldVideoPaper.fixtures';
 import { FoldVideoReadError } from './foldVideoSource';
 
@@ -24,7 +25,7 @@ const DOCUMENT = sequenceOf([
 let session: FoldSession;
 afterEach(() => session.dispose());
 
-function readerOf(marks: FoldVideoMarksOf, engine?: FakeFoldEngineOptions) {
+function readerOf(drawingOf: FoldVideoDrawingOf, engine?: FakeFoldEngineOptions) {
   session = createFoldSession({
     document: memoryFoldDocument({
       held: { document: DOCUMENT, readOnlyRaw: null },
@@ -33,12 +34,12 @@ function readerOf(marks: FoldVideoMarksOf, engine?: FakeFoldEngineOptions) {
     runtime: inProcessFoldRuntime(() => fakeFoldEngine(engine)),
   });
   const told: string[] = [];
-  const taken: FoldVideoMarks[] = [];
+  const taken: FoldVideoDrawing[] = [];
   const controller = new AbortController();
-  const read = foldVideoMarksReader({ session, t: i18n.t.bind(i18n), marksOf: marks });
+  const read = foldVideoDrawingsReader({ session, t: i18n.t.bind(i18n), drawingOf });
   const studio = {
     spans: async () => [3, 1, 2],
-    addMarks: async (at: number, of: FoldVideoMarks) => {
+    addDrawing: async (at: number, of: FoldVideoDrawing) => {
       told.push(`studio takes ${at}`);
       taken[at] = of;
     },
@@ -47,29 +48,36 @@ function readerOf(marks: FoldVideoMarksOf, engine?: FakeFoldEngineOptions) {
     told,
     taken,
     stop: () => controller.abort(),
-    read: () =>
+    read: (all = true) =>
       read({
         studio,
         signal: controller.signal,
+        style: DEFAULT_PAPER_STYLE,
+        all,
         onStep: (at, marked) => told.push(marked ? `${at} has marks` : `${at} has none`),
       }),
   };
 }
 
-describe('the marks read for a video', () => {
+describe('the drawings read for a video', () => {
   it('are given to the studio step by step, and told of once it has them', async () => {
     const drawn = marksOf();
-    const marks = vi.fn<FoldVideoMarksOf>(async (_session, { step }) =>
+    const drawingOf = vi.fn<FoldVideoDrawingOf>(async (_session, { step }) =>
       step === 'b' ? null : drawn
     );
-    const { told, taken, read } = readerOf(marks);
+    const { told, taken, read } = readerOf(drawingOf);
     await read();
-    expect(marks.mock.calls.map(([, asked]) => asked)).toEqual(
+    expect(drawingOf.mock.calls.map(([, asked]) => asked)).toEqual(
       [
         ['a', 3],
         ['b', 1],
         ['c', 2],
-      ].map(([step, span]) => ({ sequence: DOCUMENT.id, step, span }))
+      ].map(([step, span]) => ({
+        sequence: DOCUMENT.id,
+        step,
+        span,
+        style: DEFAULT_PAPER_STYLE,
+      }))
     );
     expect(told).toEqual([
       'studio takes 0',
@@ -79,6 +87,14 @@ describe('the marks read for a video', () => {
       '2 has marks',
     ]);
     expect(taken[2]).toBe(drawn);
+  });
+
+  it('are none where the video does not show them: every step has its paper', async () => {
+    const drawingOf = vi.fn<FoldVideoDrawingOf>();
+    const { told, read } = readerOf(drawingOf);
+    await read(false);
+    expect(drawingOf).not.toHaveBeenCalled();
+    expect(told).toEqual([]);
   });
 
   it('stop where they are told to, without a word', async () => {

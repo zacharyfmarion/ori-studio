@@ -5,12 +5,24 @@
  * as it goes, so that one can be stopped.
  */
 import { WebGlContextLostError } from '@treemaker/origami-simulator';
-import type { PaperStyle } from '../../lib/paper/paperStyle';
+import { paperStyleEquals, type PaperStyle } from '../../lib/paper/paperStyle';
 import type { Mp4Writer } from '../../lib/video/mp4Writer';
 import type { FoldMovingPaper } from '../engine/foldEngineMotionWire';
-import type { FoldVideoMarksPlace, FoldVideoSize, FoldVideoStudio } from './foldVideo';
+import type {
+  FoldVideoDrawing,
+  FoldVideoDrawingPlace,
+  FoldVideoLook,
+  FoldVideoSize,
+  FoldVideoStudio,
+} from './foldVideo';
 import { FoldVideoFilm, sameFoldVideoFrame, type FoldVideoFrame } from './foldVideoFilm';
 import { foldVideoFrameMs, foldVideoFrames, foldVideoMomentAt } from './foldVideoPlan';
+
+/** The pictures of a step's drawing, opened. */
+export type FoldVideoDrawnPictures = Pick<FoldVideoDrawing, 'paper' | 'marks'>;
+
+/** The drawings that are open, by their places. */
+export type FoldVideoOpenDrawings = ReadonlyMap<FoldVideoDrawingPlace, FoldVideoDrawnPictures>;
 
 /** Where pictures are drawn (`foldVideoSurface.ts`). */
 export interface FoldVideoCanvas {
@@ -18,8 +30,8 @@ export interface FoldVideoCanvas {
   prepare: (paper: FoldMovingPaper) => void;
   /** Let go of every paper but these. */
   keep: (papers: readonly FoldMovingPaper[]) => void;
-  /** `marks` is the opened picture of the frame's own, if it has any. */
-  draw: (frame: FoldVideoFrame, style: PaperStyle, marks: ImageBitmap | null) => void;
+  /** `drawings` has every one that the frame shows. */
+  draw: (frame: FoldVideoFrame, drawings: FoldVideoOpenDrawings) => void;
   /** The picture just drawn, handed over. */
   take: () => ImageBitmap;
   /** The picture just drawn as the encoder takes it, in an array that is used again for the next. */
@@ -49,20 +61,26 @@ const LOOK_UP_MS = 40;
 
 export function createFoldVideoStudio(tools: FoldVideoStudioTools): FoldVideoStudio {
   let film: FoldVideoFilm | null = null;
-  let style: PaperStyle | null = null;
   let canvas: FoldVideoCanvas | null = null;
   /** The papers the canvas has ready, the last used first. */
   let ready: FoldMovingPaper[] = [];
-  /** The picture of each step's marks. */
-  const pictures = new WeakMap<FoldVideoMarksPlace, Blob>();
-  /** The marks drawn last, opened: a step shows its own for a second or two and is done with them. */
-  let marks: { of: FoldVideoMarksPlace; picture: ImageBitmap } | null = null;
+  /** The pictures of each step's drawing. */
+  const packed = new WeakMap<FoldVideoDrawingPlace, Record<'paper' | 'marks', Blob | null>>();
+  /** Those shown last, opened: a step shows its own for a few seconds and is done with them. */
+  const drawings = new Map<FoldVideoDrawingPlace, FoldVideoDrawnPictures>();
+  /** The style asked for last. Every message brings its own copy, and for another one the painter would mix its pens anew. */
+  let style: PaperStyle | null = null;
   let shown: FoldVideoFrame | null = null;
   let recording: { stopped: boolean; file: Mp4Writer | null } | null = null;
 
   const opened = () => {
-    if (!film || !style) throw new Error('The video has not been opened.');
-    return { film, style };
+    if (!film) throw new Error('The video has not been opened.');
+    return film;
+  };
+
+  const settled = (look: FoldVideoLook): FoldVideoLook => {
+    if (!style || !paperStyleEquals(style, look.style)) style = look.style;
+    return { ...look, style };
   };
 
   /** Makes a paper ready, and lets go of those used longest ago once there are too many. */
@@ -80,26 +98,37 @@ export function createFoldVideoStudio(tools: FoldVideoStudioTools): FoldVideoStu
     canvas?.prepare(paper);
   };
 
-  const marksOf = async ({ marks: asked }: FoldVideoFrame): Promise<ImageBitmap | null> => {
-    if (!asked) return null;
-    if (marks?.of !== asked.marks) {
-      const picture = await tools.openPicture(pictures.get(asked.marks)!);
-      marks?.picture.close();
-      marks = { of: asked.marks, picture };
+  const pack = async (picture: ImageBitmap | null) => picture && tools.packPicture(picture);
+  const unpack = async (picture: Blob | null) => picture && tools.openPicture(picture);
+
+  /** Opens the drawings a frame shows, in place of the last ones. */
+  const openDrawings = async ({ layers }: FoldVideoFrame): Promise<FoldVideoOpenDrawings> => {
+    const asked = new Set(layers.flatMap(({ drawing }) => drawing?.drawing ?? []));
+    if (asked.size === 0) return drawings;
+    for (const [place, { paper, marks }] of drawings) {
+      if (asked.has(place)) continue;
+      paper?.close();
+      marks?.close();
+      drawings.delete(place);
     }
-    return marks.picture;
+    for (const place of asked) {
+      if (drawings.has(place)) continue;
+      const { paper, marks } = packed.get(place)!;
+      drawings.set(place, { paper: await unpack(paper), marks: await unpack(marks) });
+    }
+    return drawings;
   };
 
   /** Draws on the canvas there is, or on another where that is gone. */
-  const paintOnce = (frame: FoldVideoFrame, drawn: ImageBitmap | null): FoldVideoCanvas => {
+  const paintOnce = (frame: FoldVideoFrame, drawn: FoldVideoOpenDrawings): FoldVideoCanvas => {
     if (!canvas) {
       canvas = tools.openCanvas();
       ready = [];
     }
     if (!canvas) throw new Error('This browser cannot draw the video.');
-    if (frame.marks?.under) prepare(frame.marks.under);
-    prepare(frame.paper);
-    canvas.draw(frame, opened().style, drawn);
+    // The one that shows least last: it is on its way in, or out, and first to be let go.
+    for (const { paper } of [...frame.layers].reverse()) if (paper) prepare(paper.paper);
+    canvas.draw(frame, drawn);
     return canvas;
   };
 
@@ -108,7 +137,7 @@ export function createFoldVideoStudio(tools: FoldVideoStudioTools): FoldVideoStu
     frame: FoldVideoFrame,
     off: (canvas: FoldVideoCanvas) => Picture
   ): Promise<Picture> => {
-    const drawn = await marksOf(frame);
+    const drawn = await openDrawings(frame);
     try {
       return off(paintOnce(frame, drawn));
     } catch (error) {
@@ -120,9 +149,8 @@ export function createFoldVideoStudio(tools: FoldVideoStudioTools): FoldVideoStu
   };
 
   return {
-    async open(script, opening) {
-      film = new FoldVideoFilm(script, opening);
-      style = script.style;
+    async open(script) {
+      film = new FoldVideoFilm(script);
       canvas = tools.openCanvas();
       return canvas !== null;
     },
@@ -130,19 +158,19 @@ export function createFoldVideoStudio(tools: FoldVideoStudioTools): FoldVideoStu
     canRecord: (size) => tools.canWrite(size),
 
     async addStep(step, read) {
-      opened().film.addStep(step, read);
+      opened().addStep(step, read);
     },
 
-    spans: async () => opened().film.spans(),
+    spans: async () => opened().spans(),
 
-    async addMarks(step, { picture, ...place }) {
-      const { film } = opened();
-      pictures.set(place, await tools.packPicture(picture));
-      film.addMarks(step, place);
+    async addDrawing(step, { paper, marks, ...place }) {
+      const film = opened();
+      packed.set(place, { paper: await pack(paper), marks: await pack(marks) });
+      film.addDrawing(step, { place, paper: paper !== null, marks: marks !== null });
     },
 
     async draw(asked) {
-      const frame = opened().film.frameAt(asked);
+      const frame = opened().frameAt({ ...asked, look: settled(asked.look) });
       if (!frame || (shown && sameFoldVideoFrame(shown, frame))) return null;
       const picture = await paint(frame, (canvas) => canvas.take());
       shown = frame;
@@ -158,8 +186,9 @@ export function createFoldVideoStudio(tools: FoldVideoStudioTools): FoldVideoStu
     },
 
     async record(video, onProgress) {
-      const { film } = opened();
+      const film = opened();
       const { range, plan, size } = video;
+      const look = settled(video.look);
       const run: NonNullable<typeof recording> = { stopped: false, file: null };
       recording = run;
       const frames = foldVideoFrames(plan, range);
@@ -171,7 +200,7 @@ export function createFoldVideoStudio(tools: FoldVideoStudioTools): FoldVideoStu
         let lookedUp = tools.now();
         for (let k = 0; k < frames; k += 1) {
           const moment = foldVideoMomentAt(plan, range, k * foldVideoFrameMs(plan));
-          const frame = film.frameAt({ ...video, moment });
+          const frame = film.frameAt({ range, moment, look, size });
           if (!frame) throw new Error('The video still lacks some of its steps.');
           if (!last || !sameFoldVideoFrame(last.frame, frame))
             last = { frame, picture: await paint(frame, (canvas) => canvas.read()) };

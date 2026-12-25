@@ -1,11 +1,12 @@
 /**
- * The marks the Diagram draws on a step's paper (`FoldVideoMarks`), laid on it:
- * one flat picture, turned with the paper and never hidden by it. It is seen
- * from the front alone, as the Diagram draws it.
+ * The marks the Diagram draws on a step's paper (`FoldVideoDrawing`), laid on
+ * it: one flat picture, turned with the paper and never hidden by it. It is
+ * seen from the front alone, as the Diagram draws it.
  */
-import type { FoldVideoMarksPlace, FoldVideoShot, FoldVideoSize } from './foldVideo';
-import { applyMat3 } from '../canvas/placed/foldPlacedCamera';
 import { FOLDED_3D_CAMERA_DISTANCE_FACTOR } from '../../paper3d/folded3dFrame';
+import { applyMat3 } from '../canvas/placed/foldPlacedCamera';
+import type { FoldVideoDrawingPlace, FoldVideoShot, FoldVideoSize } from './foldVideo';
+import type { FoldVideoShownDrawing } from './foldVideoFilm';
 import { drawFoldVideoRectangle, foldVideoProgram } from './foldVideoProgram';
 
 const VERTEX = `#version 300 es
@@ -19,19 +20,18 @@ void main() {
 const FRAGMENT = `#version 300 es
 precision mediump float;
 uniform sampler2D marks;
-uniform float shown;
 uniform bool light;
 in vec2 at;
 out vec4 color;
 void main() {
   vec4 ink = texture(marks, vec2(at.x, 1.0 - at.y));
-  color = shown * vec4(light ? ink.a - ink.rgb : ink.rgb, ink.a);
+  color = vec4(light ? ink.a - ink.rgb : ink.rgb, ink.a);
 }`;
 
 /** Behind all of the paper (`FoldVideoShot.radius`) and in front of the empty picture: which of the two is there decides the ink. */
 const DEPTH = 0.99;
 
-export class FoldVideoMarksOverPaper {
+export class FoldVideoDrawingOverPaper {
   private readonly program: WebGLProgram;
   private readonly texture: WebGLTexture;
   private readonly sharpen: EXT_texture_filter_anisotropic | null;
@@ -45,7 +45,7 @@ export class FoldVideoMarksOverPaper {
 
   /** `light` for a background dark ink would be lost on: there the marks are drawn light, and on the paper as they are. */
   draw(
-    { marks, shown, shot }: { marks: FoldVideoMarksPlace; shown: number; shot: FoldVideoShot },
+    { drawing, shot }: Pick<FoldVideoShownDrawing, 'drawing' | 'shot'>,
     picture: ImageBitmap,
     size: FoldVideoSize,
     light: boolean
@@ -59,8 +59,7 @@ export class FoldVideoMarksOverPaper {
     const uniform = (name: string) => gl.getUniformLocation(program, name);
     drawFoldVideoRectangle(gl, program, () => {
       gl.viewport(0, 0, size.width, size.height);
-      gl.uniform4fv(uniform('corners'), cornersIn(marks, shot, size));
-      gl.uniform1f(uniform('shown'), shown);
+      gl.uniform4fv(uniform('corners'), cornersIn(drawing, shot, size));
       gl.uniform1i(uniform('light'), 0);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       if (!light) {
@@ -94,7 +93,7 @@ export class FoldVideoMarksOverPaper {
 
 /** The corners as the paper's own would be drawn (`meshRenderer.ts`, `FACE_VERT`): bottom left, bottom right, top left, top right. */
 function cornersIn(
-  { left, right, bottom, top }: FoldVideoMarksPlace,
+  { left, right, bottom, top }: FoldVideoDrawingPlace,
   { rotation, centre, radius, scale, principal }: FoldVideoShot,
   { width, height }: FoldVideoSize
 ): Float32Array {

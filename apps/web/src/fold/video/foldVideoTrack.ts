@@ -8,8 +8,9 @@
  *
  * - **the paper's own**: the frame its places are given in, which a step can
  *   leave for another (`FoldMotionLeg.landing`);
- * - **the film's**: the frame of the paper before the first step. Paper that
- *   stays put stays put in it, whatever its own frame does;
+ * - **the film's**: the frame of the paper before the first step, and again of
+ *   each that a step starts with in place of what the one before it left. Paper
+ *   that stays put stays put in it, whatever its own frame does;
  * - **the view's**: the film's as a step's own view shows it, x right, y up,
  *   z toward the eye. The viewer's orbit turns the model from there.
  */
@@ -24,9 +25,9 @@ import {
   isSameFoldRotation,
   type FoldFrameMotion,
 } from '../canvas/placed/foldPlacedViews';
-import type { FoldMotionLeg, FoldMovingPaper, FoldStill } from '../engine/foldEngineMotionWire';
+import type { FoldMovingPaper } from '../engine/foldEngineMotionWire';
 import { momentAt } from './foldMovingMesh';
-import type { FoldVideoMarksPlace } from './foldVideo';
+import type { FoldVideoDrawingPlace, FoldVideoStepRead } from './foldVideo';
 import { joinPoints, middleOfPoints, outerPoints, type FoldVideoPoints } from './foldVideoExtent';
 
 /** How many parts of a fold it is looked at in. */
@@ -51,11 +52,19 @@ interface LegReach {
 
 /** What is kept of a step once its paper is in: its views, how its frame moves, and how far its paper reaches. */
 export interface FoldVideoReach {
+  /** Of a paper of its own that it starts with. */
+  opening: { home: Mat3; rest: FoldVideoPoints } | null;
   legs: readonly LegReach[];
 }
 
-export function foldVideoReach(legs: readonly FoldMotionLeg[]): FoldVideoReach {
+export function foldVideoReach({
+  opening,
+  legs,
+}: Pick<FoldVideoStepRead, 'opening' | 'legs'>): FoldVideoReach {
   return {
+    opening: opening
+      ? { home: foldHomeRotation(opening.view), rest: reachAt(opening.paper, 1) }
+      : null,
     legs: legs.map(({ paper, cut, landing, goal_view }) => ({
       paper: paper ? (cut ? 'jumps' : 'moves') : 'stays',
       home: foldHomeRotation(goal_view),
@@ -84,8 +93,11 @@ function reachAt({ places, moments }: FoldMovingPaper, progress: number): FoldVi
 // ---------------------------------------------------------------------------
 // The track
 
-/** A paper by the step and the fold it is of; null for the paper before the first step. */
-export type FoldVideoPaperName = { step: number; leg: number } | null;
+/** A paper by the step and the fold it is of; null for the one of its own that the step starts with. */
+export interface FoldVideoPaperName {
+  step: number;
+  leg: number | null;
+}
 
 /** A paper, where its own frame lies in the film's, and how far it reaches there once it is at rest. */
 export interface FoldVideoPlacedPaper {
@@ -126,51 +138,50 @@ export interface FoldVideoTrackStep {
   reach: number;
   /** Its paper before its first fold and what the Diagram draws on it then, and its paper after its last. */
   before: FoldVideoPoints;
-  marks: FoldVideoPoints;
+  drawing: FoldVideoPoints;
   after: FoldVideoPoints;
   legs: readonly FoldVideoTrackLeg[];
 }
 
-/** The track of a video, step by step. `opening` is the paper before the first; `marks` are those of each step that show, if any do. */
+/** The track of a video, step by step. `drawings` are those of each step that show, if any do. */
 export function foldVideoTrack(
-  opening: FoldStill,
   reaches: readonly FoldVideoReach[],
-  marks: readonly (FoldVideoMarksPlace | undefined)[] = []
+  drawings: readonly (FoldVideoDrawingPlace | undefined)[] = []
 ): readonly FoldVideoTrackStep[] {
-  return followSteps(opening, reaches).map((legs, step) =>
-    sightsOf(legs, reaches[step]!.legs, marks[step])
+  return followSteps(reaches).map((legs, step) =>
+    sightsOf(legs, reaches[step]!.legs, drawings[step])
   );
 }
 
 /** Each step's folds in the film's frame. */
-function followSteps(
-  opening: FoldStill,
-  steps: readonly FoldVideoReach[]
-): (readonly PlacedLeg[])[] {
-  let lying: FoldVideoPlacedPaper = {
-    name: null,
-    frame: FOLD_NO_MOTION,
-    rest: reachAt(opening.paper, 1),
-  };
+function followSteps(steps: readonly FoldVideoReach[]): (readonly PlacedLeg[])[] {
+  let lying: FoldVideoPlacedPaper | null = null;
   // The frame of the state the film has come to. Paper that has moved still lies in the one before.
   let state = FOLD_NO_MOTION;
-  let view = foldHomeRotation(opening.view);
-  return steps.map(({ legs }, step) =>
-    legs.map((leg, index): PlacedLeg => {
+  let view = FOLD_NO_MOTION.r;
+  return steps.map(({ opening, legs }, step) => {
+    if (opening) {
+      lying = { name: { step, leg: null }, frame: FOLD_NO_MOTION, rest: opening.rest };
+      state = FOLD_NO_MOTION;
+      view = opening.home;
+    }
+    return legs.map((leg, index): PlacedLeg => {
       const landed = composeFrameMotion(invertFrameMotion(leg.landing), state);
       const [start, goal] = [view, viewOfFilm(leg.home, landed)];
       const before = lying;
-      if (leg.paper !== 'stays') {
-        const frame = leg.paper === 'jumps' ? landed : state;
-        const rest = placed(leg.way.at(-1)!, frame);
-        lying = { name: { step, leg: index }, frame, rest };
-      }
+      if (!before) throw new Error(`Step ${step} has no paper to start with`);
+      const frame = leg.paper === 'jumps' ? landed : state;
+      const after =
+        leg.paper === 'stays'
+          ? before
+          : { name: { step, leg: index }, frame, rest: placed(leg.way.at(-1)!, frame) };
       const from = state;
+      lying = after;
       state = landed;
       view = goal;
-      return { paper: leg.paper, state: from, start, goal, before, after: lying };
-    })
-  );
+      return { paper: leg.paper, state: from, start, goal, before, after };
+    });
+  });
 }
 
 /** A state's home camera, as a view of the film's frame. */
@@ -180,7 +191,7 @@ const viewOfFilm = (home: Mat3, state: FoldFrameMotion) =>
 function sightsOf(
   legs: readonly PlacedLeg[],
   reaches: readonly LegReach[],
-  marks: FoldVideoMarksPlace | undefined
+  drawing: FoldVideoDrawingPlace | undefined
 ): FoldVideoTrackStep {
   const [first, last] = [legs[0]!, legs.at(-1)!];
   const centre = applyMat3(
@@ -211,7 +222,7 @@ function sightsOf(
     centre,
     reach: SLACK * Math.max(...seenLegs.flatMap((leg) => leg.seen.map(furthest))),
     before: seen(first.before.rest, first.start),
-    marks: marks ? placed(cornersOf(marks), foldVideoPictureIn(first, centre)) : NO_POINTS,
+    drawing: drawing ? placed(cornersOf(drawing), foldVideoPictureIn(first, centre)) : NO_POINTS,
     after: seen(last.after.rest, last.goal),
     legs: seenLegs,
   };
@@ -234,7 +245,7 @@ export function foldVideoPictureIn(
 
 const NO_POINTS = new Float64Array();
 
-const cornersOf = ({ left, right, bottom, top }: FoldVideoMarksPlace) =>
+const cornersOf = ({ left, right, bottom, top }: FoldVideoDrawingPlace) =>
   Float64Array.of(left, bottom, 0, right, bottom, 0, left, top, 0, right, top, 0);
 
 /** Points taken through `x ↦ r x + t`. */
