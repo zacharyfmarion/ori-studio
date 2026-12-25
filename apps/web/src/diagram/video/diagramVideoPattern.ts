@@ -39,9 +39,8 @@ export function diagramVideoPattern(source: TitleBlockPatternThumbnail): PaperSc
     ...scene,
     items: [
       { kind: 'face', face: 0, side: 'front', rings: [outline], shade: 1, hidden: false },
-      ...lines.map(
-        (line): PaperLineItem =>
-          line.role === 'aux' ? { ...line, onBoundary: [onEdge(line.a), onEdge(line.b)] } : line
+      ...lines.map((line): PaperLineItem =>
+        line.role === 'aux' ? { ...line, onBoundary: [onEdge(line.a), onEdge(line.b)] } : line
       ),
     ],
   };
