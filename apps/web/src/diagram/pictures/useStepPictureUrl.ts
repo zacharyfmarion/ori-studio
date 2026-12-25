@@ -50,31 +50,49 @@ export function useStepPictureUrl(
   assets: Readonly<Record<string, DiagramAsset>>,
   style: DiagramStyle
 ): string | null {
-  // Its lines under the line marks drawn along them are left out, as every surface that draws its marks prints it.
   const covering = useLinesUnderMarks(step, assets, style);
-  const source = useMemo(() => {
-    const bare = stepPictureSource(step, assets);
-    return bare && sourceUnderMarks(bare, covering);
-  }, [step, assets, covering]);
-  const zoomed = useMemo(
-    () => zoomedUnderMarks(zoomedSource(step, assets), covering),
-    [step, assets, covering]
-  );
-  const annotated = hasDrawnAnnotations(step.annotations);
-  // A flat fold's layers, in the units the marks are in: a mark behind a flap is dotted under it (15e).
-  const layers = useMemo(
-    () => (annotated ? viewGeometry(viewOfStep(step), assets, style).layers : null),
-    [annotated, step, assets, style]
-  );
-  // Its faces, on a picture with layers: each x-ray's window is drawn (Revision 3).
-  const xRays = useMemo(() => annotatedXRaySurface(step), [step]);
-  const { annotations } = step;
   return useMemo(() => {
-    if (!source) return null;
+    const drawing = stepDrawing(step, assets, style, covering);
+    if (!drawing) return null;
+    const { source, zoomed, layers, xRays } = drawing;
     return zoomed
-      ? zoomedStepUrl(zoomed, annotations, style, true, layers, xRays)
-      : annotatedStepUrl(source, annotations, style, 1, true, layers, xRays);
-  }, [source, zoomed, annotations, style, layers, xRays]);
+      ? zoomedStepUrl(zoomed, step.annotations, style, true, layers, xRays)
+      : annotatedStepUrl(source, step.annotations, style, 1, true, layers, xRays);
+  }, [step, assets, style, covering]);
+}
+
+/** What a step's card draws, but for the marks themselves. */
+export interface StepDrawing {
+  source: StepPictureSource;
+  /** Its window, on an enlarged step. */
+  zoomed: ZoomedSource | null;
+  /** A flat fold's layers, in the units the marks are in: a mark behind a flap is dotted under it (15e). */
+  layers: PictureLayers | null;
+  /** Its faces, on a picture with layers: each x-ray's window is drawn (Revision 3). */
+  xRays: XRaySurface | null;
+}
+
+/**
+ * What a step's card draws. Its lines under the line marks drawn along them
+ * (`covering`, as `linesUnderMarks` finds them) are left out, as every surface
+ * that draws its marks prints it. Null for a step with no picture.
+ */
+export function stepDrawing(
+  step: DiagramStep,
+  assets: Readonly<Record<string, DiagramAsset>>,
+  style: DiagramStyle,
+  covering: CoveringMarks | null
+): StepDrawing | null {
+  const source = stepPictureSource(step, assets);
+  if (!source) return null;
+  return {
+    source: sourceUnderMarks(source, covering),
+    zoomed: zoomedUnderMarks(zoomedSource(step, assets), covering),
+    layers: hasDrawnAnnotations(step.annotations)
+      ? viewGeometry(viewOfStep(step), assets, style).layers
+      : null,
+    xRays: annotatedXRaySurface(step),
+  };
 }
 
 /**

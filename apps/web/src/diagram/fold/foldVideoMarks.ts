@@ -22,6 +22,14 @@ const CARD_SHARE = 0.75;
 const SHARPNESS = 9;
 const LONGEST = 2048;
 
+/** How long `length` of the paper is on that card, in CSS px, where the video's picture is `span` of it across. */
+export const lengthOnCard = (length: number, span: number): number =>
+  (CARD_FRAME_PX * length) / (CARD_SHARE * span);
+
+/** How many pixels a picture that takes up `box` of the card has for each of the card's. */
+export const cardSharpness = ({ width, height }: { width: number; height: number }): number =>
+  Math.min(SHARPNESS, LONGEST / Math.max(width, height));
+
 /**
  * Null for a step the Diagram draws no lines or arrows for: one of 3D paper, a
  * turn, or a Repeat, whose callout says what the video's own words do.
@@ -39,14 +47,14 @@ export const foldVideoMarks: FoldVideoDrawingOf = async (session, asked, t) => {
   if (!paper || marks.length === 0) return null;
   const { origin, unit, frame } = paper;
   // The frame's own size on that card, on which a pen is what it is on any.
-  const framePx = (CARD_FRAME_PX * unit) / (CARD_SHARE * span);
+  const framePx = lengthOnCard(unit, span);
   const card = { x: 0, y: 0, width: frame.width * framePx, height: frame.height * framePx };
   const layers = pictureLayers(captured, FOLD_PULL_RENDER);
   const placed = placeAnnotations(marks, card, framePx, style, layers);
   const box = placed?.inkBounds;
   if (!placed || !box) return null;
 
-  const scale = Math.min(SHARPNESS, LONGEST / Math.max(box.width, box.height));
+  const scale = cardSharpness(box);
   const svg =
     `<svg xmlns="${SVG_NS}" width="${box.width}" height="${box.height}" ` +
     `viewBox="${box.x} ${box.y} ${box.width} ${box.height}">${placed.markup()}</svg>`;

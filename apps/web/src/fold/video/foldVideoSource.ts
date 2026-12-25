@@ -60,13 +60,15 @@ export function foldVideoReader({ session, t, sentence }: FoldVideoReaderOptions
       const ask = askAlong(session, path);
 
       const [opening, sheet] = await wait(
-        ask(null, (engine, state) => Promise.all([engine.still(state), readState(engine, state)]))
+        ask(null, (engine, state) =>
+          Promise.all([engine.still(state), readFoldVideoState(engine, state)])
+        )
       );
       const motionOf = (step: number) => {
         const id = path.steps[step]?.id;
         if (id === undefined) return null;
         const asked = ask(id, (engine, state) =>
-          Promise.all([engine.motion(state), readState(engine, state)])
+          Promise.all([engine.motion(state), readFoldVideoState(engine, state)])
         );
         // Should the reading end before its turn comes, nobody waits for it.
         asked.catch(() => undefined);
@@ -166,7 +168,8 @@ function askAlong(session: FoldSession, landed: FoldPathReady) {
   };
 }
 
-const readState: FoldStateCall<FoldVideoPatternState> = async (engine, id) => {
+/** A state as a video's words and crease patterns are made from it. */
+export const readFoldVideoState: FoldStateCall<FoldVideoPatternState> = async (engine, id) => {
   const [scene, summary] = await Promise.all([engine.scene(id), engine.summary(id)]);
   return { scene, summary };
 };
