@@ -19,9 +19,9 @@ import { foldVideoMarks } from './foldVideoMarks';
 /** What a browser was asked to draw, in place of its picture of it: jsdom draws none. */
 const drawn: { svg: string; width: number; height: number }[] = [];
 vi.mock('../../lib/svgToPng', () => ({
-  svgToPng: async (svg: string, width: number, height: number) => {
+  svgToBitmap: async (svg: string, width: number, height: number) => {
     drawn.push({ svg, width, height });
-    return Uint8Array.of(drawn.length);
+    return {};
   },
 }));
 

@@ -28,10 +28,15 @@ const studio = createFoldVideoStudio({
   openCanvas: () => FoldVideoSurface.open(),
   canWrite: (size) => canWriteMp4(formatOf(size)),
   openFile: (size) => openMp4Writer(formatOf(size)),
-  openPicture: (png) =>
-    createImageBitmap(new Blob([png as BlobPart], { type: 'image/png' }), {
-      premultiplyAlpha: 'premultiply',
-    }),
+  packPicture: async (picture) => {
+    const canvas = new OffscreenCanvas(picture.width, picture.height);
+    const pen = canvas.getContext('2d');
+    if (!pen) throw new Error('This browser cannot draw a picture in the background.');
+    pen.drawImage(picture, 0, 0);
+    picture.close();
+    return canvas.convertToBlob({ type: 'image/png' });
+  },
+  openPicture: (packed) => createImageBitmap(packed, { premultiplyAlpha: 'premultiply' }),
   nextTask: nextFoldTask,
   now: () => performance.now(),
 });

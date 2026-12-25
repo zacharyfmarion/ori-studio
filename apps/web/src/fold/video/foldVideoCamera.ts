@@ -37,7 +37,7 @@ import {
 } from '../canvas/placed/foldPlacedViews';
 import type { FoldMotionLeg, FoldMovingPaper, FoldStill } from '../engine/foldEngineMotionWire';
 import { momentAt } from './foldMovingMesh';
-import type { FoldVideoLook, FoldVideoMarks, FoldVideoShot, FoldVideoSize } from './foldVideo';
+import type { FoldVideoLook, FoldVideoMarksPlace, FoldVideoShot, FoldVideoSize } from './foldVideo';
 import { ballAround, joinPoints, outerPoints, type FoldVideoPoints } from './foldVideoExtent';
 import { foldVideoLayout, type FoldVideoBox } from './foldVideoLayout';
 import type { FoldVideoMoment } from './foldVideoPlan';
@@ -191,7 +191,7 @@ export interface FoldVideoTrack {
 export function foldVideoTrack(
   opening: FoldStill,
   steps: readonly FoldVideoReach[],
-  marks: readonly (FoldVideoMarks | undefined)[] = []
+  marks: readonly (FoldVideoMarksPlace | undefined)[] = []
 ): FoldVideoTrack {
   let group: TrackGroup | null = null;
   let least = Infinity;
@@ -251,7 +251,7 @@ const viewOfFilm = (home: Mat3, state: FoldFrameMotion) =>
 function sightsOf(
   legs: readonly TrackLeg[],
   reaches: readonly LegReach[],
-  marks: FoldVideoMarks | undefined
+  marks: FoldVideoMarksPlace | undefined
 ): StepSights {
   const [first, last] = [legs[0]!, legs.at(-1)!];
   /** What shows at each part of a fold, in the film's frame, and the view it is in then. */
@@ -299,7 +299,7 @@ function picturedIn({ state, start }: TrackLeg, [x, y, z]: Vec3): FoldFrameMotio
 
 const NO_POINTS = new Float64Array();
 
-const cornersOf = ({ left, right, bottom, top }: FoldVideoMarks) =>
+const cornersOf = ({ left, right, bottom, top }: FoldVideoMarksPlace) =>
   Float64Array.of(left, bottom, 0, right, bottom, 0, left, top, 0, right, top, 0);
 
 /** Points taken through `x ↦ r x + t`. */

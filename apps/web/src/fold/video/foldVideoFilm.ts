@@ -10,7 +10,7 @@ import type { FoldMovingPaper, FoldStill } from '../engine/foldEngineMotionWire'
 import { foldPaperUnderMarks } from './foldPaperUnderMarks';
 import type {
   FoldVideoLook,
-  FoldVideoMarks,
+  FoldVideoMarksPlace,
   FoldVideoPicture,
   FoldVideoScript,
   FoldVideoShot,
@@ -36,7 +36,7 @@ export interface FoldVideoCaption {
 
 /** A step's marks over its paper. */
 export interface FoldVideoShownMarks {
-  marks: FoldVideoMarks;
+  marks: FoldVideoMarksPlace;
   /** How much of them shows, 0 to 1. */
   shown: number;
   /** Where the flat picture they are laid on is seen from. */
@@ -78,7 +78,7 @@ interface FilmStep extends FoldVideoStepRead {
 
 export class FoldVideoFilm {
   private readonly steps: (FilmStep | undefined)[];
-  private readonly marks: (FoldVideoMarks | undefined)[];
+  private readonly marks: (FoldVideoMarksPlace | undefined)[];
   /** The paper each step's marks are laid on (`FoldVideoShownMarks.under`), found once it is asked for. */
   private readonly under: (FoldMovingPaper | null | undefined)[] = [];
   /** Where it is seen from, with the marks of its steps and without: each found once it is asked for. */
@@ -98,7 +98,7 @@ export class FoldVideoFilm {
     this.tracks = {};
   }
 
-  addMarks(step: number, marks: FoldVideoMarks): void {
+  addMarks(step: number, marks: FoldVideoMarksPlace): void {
     this.asked(step);
     this.marks[step] = marks;
     this.under[step] = undefined;

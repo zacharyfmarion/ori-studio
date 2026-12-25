@@ -8,7 +8,7 @@ import { WebGlContextLostError } from '@treemaker/origami-simulator';
 import type { PaperStyle } from '../../lib/paper/paperStyle';
 import type { Mp4Writer } from '../../lib/video/mp4Writer';
 import type { FoldMovingPaper } from '../engine/foldEngineMotionWire';
-import type { FoldVideoMarks, FoldVideoSize, FoldVideoStudio } from './foldVideo';
+import type { FoldVideoMarksPlace, FoldVideoSize, FoldVideoStudio } from './foldVideo';
 import { FoldVideoFilm, sameFoldVideoFrame, type FoldVideoFrame } from './foldVideoFilm';
 import { foldVideoFrameMs, foldVideoFrames, foldVideoMomentAt } from './foldVideoPlan';
 
@@ -32,8 +32,9 @@ export interface FoldVideoStudioTools {
   /** Whether this browser can write a video of that size. */
   canWrite: (size: FoldVideoSize) => Promise<boolean>;
   openFile: (size: FoldVideoSize) => Promise<Mp4Writer>;
-  /** The pixels of a PNG file. */
-  openPicture: (png: Uint8Array) => Promise<ImageBitmap>;
+  /** A picture in the little room of a file; it is used up. */
+  packPicture: (picture: ImageBitmap) => Promise<Blob>;
+  openPicture: (packed: Blob) => Promise<ImageBitmap>;
   /** Lets in the messages that have come. */
   nextTask: () => Promise<void>;
   /** Milliseconds, monotonic. */
@@ -52,8 +53,10 @@ export function createFoldVideoStudio(tools: FoldVideoStudioTools): FoldVideoStu
   let canvas: FoldVideoCanvas | null = null;
   /** The papers the canvas has ready, the last used first. */
   let ready: FoldMovingPaper[] = [];
+  /** The picture of each step's marks. */
+  const pictures = new WeakMap<FoldVideoMarksPlace, Blob>();
   /** The marks drawn last, opened: a step shows its own for a second or two and is done with them. */
-  let marks: { of: FoldVideoMarks; picture: ImageBitmap } | null = null;
+  let marks: { of: FoldVideoMarksPlace; picture: ImageBitmap } | null = null;
   let shown: FoldVideoFrame | null = null;
   let recording: { stopped: boolean; file: Mp4Writer | null } | null = null;
 
@@ -80,7 +83,7 @@ export function createFoldVideoStudio(tools: FoldVideoStudioTools): FoldVideoStu
   const marksOf = async ({ marks: asked }: FoldVideoFrame): Promise<ImageBitmap | null> => {
     if (!asked) return null;
     if (marks?.of !== asked.marks) {
-      const picture = await tools.openPicture(asked.marks.picture);
+      const picture = await tools.openPicture(pictures.get(asked.marks)!);
       marks?.picture.close();
       marks = { of: asked.marks, picture };
     }
@@ -132,8 +135,10 @@ export function createFoldVideoStudio(tools: FoldVideoStudioTools): FoldVideoStu
 
     spans: async () => opened().film.spans(),
 
-    async addMarks(step, of) {
-      opened().film.addMarks(step, of);
+    async addMarks(step, { picture, ...place }) {
+      const { film } = opened();
+      pictures.set(place, await tools.packPicture(picture));
+      film.addMarks(step, place);
     },
 
     async draw(asked) {

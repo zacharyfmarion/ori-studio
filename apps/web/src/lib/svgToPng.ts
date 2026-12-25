@@ -12,6 +12,35 @@ import {
  * the paper painter.
  */
 export async function svgToPng(svg: string, width: number, height: number): Promise<Uint8Array> {
+  const canvas = await svgToCanvas(svg, width, height);
+  const pngBlob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((result) => {
+      if (result) resolve(result);
+      else reject(new Error('Failed to encode export PNG'));
+    }, 'image/png');
+  });
+  return new Uint8Array(await pngBlob.arrayBuffer());
+}
+
+/**
+ * The same picture as an image bitmap, for a worker, which can encode it
+ * without a wait: Chrome encodes a page's own canvas only while the page is
+ * idle, and may leave each one waiting for a second or more.
+ */
+export async function svgToBitmap(
+  svg: string,
+  width: number,
+  height: number
+): Promise<ImageBitmap> {
+  const canvas = await svgToCanvas(svg, width, height);
+  try {
+    return await createImageBitmap(canvas);
+  } finally {
+    release(canvas);
+  }
+}
+
+async function svgToCanvas(svg: string, width: number, height: number): Promise<HTMLCanvasElement> {
   const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   try {
@@ -30,13 +59,7 @@ export async function svgToPng(svg: string, width: number, height: number): Prom
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas rendering is unavailable');
     drawSvgPage(ctx, image, svg, { x: 0, y: 0, width: canvas.width, height: canvas.height });
-    const pngBlob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((result) => {
-        if (result) resolve(result);
-        else reject(new Error('Failed to encode export PNG'));
-      }, 'image/png');
-    });
-    return new Uint8Array(await pngBlob.arrayBuffer());
+    return canvas;
   } finally {
     URL.revokeObjectURL(url);
   }

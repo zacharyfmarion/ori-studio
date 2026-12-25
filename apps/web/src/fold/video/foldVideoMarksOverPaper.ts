@@ -3,7 +3,7 @@
  * one flat picture, turned with the paper and never hidden by it. It is seen
  * from the front alone, as the Diagram draws it.
  */
-import type { FoldVideoMarks, FoldVideoShot, FoldVideoSize } from './foldVideo';
+import type { FoldVideoMarksPlace, FoldVideoShot, FoldVideoSize } from './foldVideo';
 import { applyMat3 } from '../canvas/placed/foldPlacedCamera';
 import { FOLDED_3D_CAMERA_DISTANCE_FACTOR } from '../../paper3d/folded3dFrame';
 import { drawFoldVideoRectangle, foldVideoProgram } from './foldVideoProgram';
@@ -45,7 +45,7 @@ export class FoldVideoMarksOverPaper {
 
   /** `light` for a background dark ink would be lost on: there the marks are drawn light, and on the paper as they are. */
   draw(
-    { marks, shown, shot }: { marks: FoldVideoMarks; shown: number; shot: FoldVideoShot },
+    { marks, shown, shot }: { marks: FoldVideoMarksPlace; shown: number; shot: FoldVideoShot },
     picture: ImageBitmap,
     size: FoldVideoSize,
     light: boolean
@@ -94,7 +94,7 @@ export class FoldVideoMarksOverPaper {
 
 /** The corners as the paper's own would be drawn (`meshRenderer.ts`, `FACE_VERT`): bottom left, bottom right, top left, top right. */
 function cornersIn(
-  { left, right, bottom, top }: FoldVideoMarks,
+  { left, right, bottom, top }: FoldVideoMarksPlace,
   { rotation, centre, radius, scale, principal }: FoldVideoShot,
   { width, height }: FoldVideoSize
 ): Float32Array {

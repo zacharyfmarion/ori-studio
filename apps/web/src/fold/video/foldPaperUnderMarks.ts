@@ -14,7 +14,7 @@ import {
   type FoldMovingPaper,
   type FoldStacking,
 } from '../engine/foldEngineMotionWire';
-import type { FoldVideoMarks } from './foldVideo';
+import type { FoldVideoMarksPlace } from './foldVideo';
 
 /** The shortest part of a crease mark worth keeping, as a share of it. */
 const SHORTEST = 1e-4;
@@ -33,7 +33,7 @@ export function foldPaperUnderMarks(
   paper: FoldMovingPaper,
   progress: number,
   lies: FoldFrameMotion,
-  { lines, reach }: Pick<FoldVideoMarks, 'lines' | 'reach'>
+  { lines, reach }: Pick<FoldVideoMarksPlace, 'lines' | 'reach'>
 ): FoldMovingPaper | null {
   const covering = pointsOf(lines).flatMap((from, k, ends) =>
     k % 2 === 0 ? coveringLine(from, ends[k + 1]!, reach) : []

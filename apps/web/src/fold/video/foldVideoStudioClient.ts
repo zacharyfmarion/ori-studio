@@ -52,8 +52,7 @@ export function startFoldVideoStudio(): FoldVideoStudioClient {
         return ask(() => remote.addStep(step, transfer(read, papers)));
       },
       spans: () => ask(() => remote.spans()),
-      addMarks: (step, marks) =>
-        ask(() => remote.addMarks(step, transfer(marks, [marks.picture.buffer]))),
+      addMarks: (step, marks) => ask(() => remote.addMarks(step, transfer(marks, [marks.picture]))),
       draw: (picture) => ask(() => remote.draw(picture)),
       canRecord: (size) => ask(() => remote.canRecord(size)),
       record: (recording, onProgress) => ask(() => remote.record(recording, proxy(onProgress))),

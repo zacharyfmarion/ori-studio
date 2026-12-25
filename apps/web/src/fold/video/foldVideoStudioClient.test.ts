@@ -76,7 +76,9 @@ it('asks the worker, handing it the papers rather than copies of them', async ()
   expect(await studio.canRecord({ width: 8192, height: 8192 })).toBe(false);
   await studio.addStep(0, { legs, words: 'Fold and unfold.' });
   expect(await studio.spans()).toEqual([2]);
-  const marks = marksOf({ picture: Uint8Array.of(1, 2, 3) });
+  // Node has no bitmaps. These bytes are handed over as one is.
+  const bytes = Uint8Array.of(1, 2, 3).buffer;
+  const marks = marksOf({ picture: bytes as unknown as ImageBitmap });
   await studio.addMarks(0, marks);
 
   expect(vi.mocked(answers.addStep).mock.lastCall).toMatchObject([
@@ -88,11 +90,11 @@ it('asks the worker, handing it the papers rather than copies of them', async ()
   ]);
   expect(vi.mocked(answers.addMarks).mock.lastCall).toMatchObject([
     0,
-    { picture: Uint8Array.of(1, 2, 3), right: 1 },
+    { picture: Uint8Array.of(1, 2, 3).buffer, right: 1 },
   ]);
   expect(opening.paper.places).toHaveLength(0);
   expect(legs[0]!.paper!.places).toHaveLength(0);
-  expect(marks.picture).toHaveLength(0);
+  expect(bytes.byteLength).toBe(0);
   end();
 });
 

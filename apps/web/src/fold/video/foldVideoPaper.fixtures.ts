@@ -47,7 +47,7 @@ export function legOf(leg: Partial<FoldMotionLeg> = {}): FoldMotionLeg {
 /** A step's marks over all of a unit sheet, none of them a line. */
 export function marksOf(marks: Partial<FoldVideoMarks> = {}): FoldVideoMarks {
   return {
-    picture: Uint8Array.of(1),
+    picture: {} as ImageBitmap,
     left: 0,
     right: 1,
     bottom: 0,

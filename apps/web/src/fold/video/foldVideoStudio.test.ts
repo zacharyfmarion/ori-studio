@@ -55,7 +55,10 @@ const OPENING = stillOf([
 ]);
 
 type StubCanvas = ReturnType<typeof stubCanvas>;
-type StubPicture = ImageBitmap & { of: Uint8Array };
+/** A picture, or a file of one, that only knows which. */
+type Stub = { of: number };
+const stubPicture = (of: number) => ({ of, close: vi.fn() }) as Stub as unknown as ImageBitmap;
+const pictureOf = (picture: ImageBitmap | Blob) => (picture as unknown as Stub).of;
 
 /** A canvas that only notes what it is asked. */
 function stubCanvas() {
@@ -109,20 +112,22 @@ function setUp({
 }: { canvases?: (StubCanvas | null)[]; file?: Mp4Writer; canWrite?: boolean } = {}) {
   const spare = canvases.map((stub) => stub?.canvas);
   let clock = 0;
-  const openPicture = vi.fn(
-    async (of: Uint8Array) => ({ of, close: vi.fn() }) as unknown as StubPicture
+  const packPicture = vi.fn(
+    async (picture: ImageBitmap) => ({ of: pictureOf(picture) }) as Stub as unknown as Blob
   );
+  const openPicture = vi.fn(async (packed: Blob) => stubPicture(pictureOf(packed)));
   const openFile = vi.fn(async () => file);
   const studio = createFoldVideoStudio({
     openCanvas: () => spare.shift() ?? null,
     canWrite: async ({ width }) => canWrite && width <= 4096,
     openFile,
+    packPicture,
     openPicture,
     nextTask: () => new Promise((resolve) => setTimeout(resolve, 0)),
     // Every look at it is 15 ms later than the last.
     now: () => (clock += 15),
   });
-  return { studio, openFile, openPicture, ...canvases[0]! };
+  return { studio, openFile, packPicture, openPicture, ...canvases[0]! };
 }
 
 async function ready(options?: Parameters<typeof setUp>[0], legs = [folding(), folding()]) {
@@ -219,17 +224,18 @@ describe('the marks of a step', () => {
     SCRIPT.steps.map((step) => ({ ...step, marked: true })),
     { rate: 1, diagram: 1000 }
   );
-  const numbered = (step: number) => marksOf({ picture: Uint8Array.of(step) });
+  const numbered = (step: number) => marksOf({ picture: stubPicture(step) });
   const asked = (at: number) =>
     picture(0, {
       moment: foldVideoMomentAt(plan, BOTH, at),
       look: { ...LOOK, diagrams: true },
     });
 
-  it('are opened once they show, and kept until another’s do', async () => {
-    const { studio, openPicture, marked } = await ready();
+  it('are packed as they come, opened once they show, and kept until another’s do', async () => {
+    const { studio, packPicture, openPicture, marked } = await ready();
     await studio.addMarks(0, numbered(0));
     await studio.addMarks(1, numbered(1));
+    expect(packPicture).toHaveBeenCalledTimes(2);
     await studio.draw(asked(plan.steps[0]!.folds[0]!.start));
     expect(openPicture).not.toHaveBeenCalled();
     expect(marked.at(-1)).toBeNull();
@@ -237,14 +243,14 @@ describe('the marks of a step', () => {
     // Coming up, standing, and going.
     const { start, end } = plan.steps[1]!.diagram;
     for (const at of [start - 100, start, end + 100]) await studio.draw(asked(at));
-    expect(openPicture).toHaveBeenCalledExactlyOnceWith(Uint8Array.of(1));
+    expect(openPicture).toHaveBeenCalledOnce();
     const last = marked.at(-1)!;
+    expect(pictureOf(last)).toBe(1);
     expect(marked.slice(1)).toEqual([last, last, last]);
 
     await studio.draw(asked(0));
-    expect(openPicture).toHaveBeenLastCalledWith(Uint8Array.of(0));
     expect(last.close).toHaveBeenCalledOnce();
-    expect(marked.at(-1)).not.toBe(last);
+    expect(pictureOf(marked.at(-1)!)).toBe(0);
   });
 
   it('have the paper ready with and without the lines they are drawn along', async () => {

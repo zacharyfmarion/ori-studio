@@ -58,10 +58,14 @@ export interface FoldVideoStepRead {
  * What the Diagram draws on a step's flat paper before it folds: the line it
  * folds along, the arrow.
  */
-export interface FoldVideoMarks {
-  /** A PNG file, clear but for the marks. */
-  picture: Uint8Array;
-  /** Where its sides lie, on the paper as the step's own view shows it: x right, y up, in the paper's units. */
+export interface FoldVideoMarks extends FoldVideoMarksPlace {
+  /** Clear but for the marks. */
+  picture: ImageBitmap;
+}
+
+/** Where the picture of a step's marks goes. */
+export interface FoldVideoMarksPlace {
+  /** Its sides, on the paper as the step's own view shows it: x right, y up, in the paper's units. */
   left: number;
   right: number;
   bottom: number;

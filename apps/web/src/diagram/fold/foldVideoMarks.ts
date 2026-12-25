@@ -7,7 +7,7 @@
  */
 import { flatSceneOf } from '../../fold/engine/foldEngineWire';
 import type { FoldVideoMarksOf } from '../../fold/video/foldVideoMarksSource';
-import { svgToPng } from '../../lib/svgToPng';
+import { svgToBitmap } from '../../lib/svgToPng';
 import { CARD_FRAME_PX } from '../annotate/canvasInk';
 import { hidesLinesUnder, markReach } from '../annotate/linesUnderMarks';
 import { placeAnnotations } from '../annotate/paintAnnotations';
@@ -55,7 +55,7 @@ export const foldVideoMarks: FoldVideoMarksOf = async (session, { sequence, step
   const [right, bottom] = onPaper([(box.x + box.width) / framePx, (box.y + box.height) / framePx]);
   const lines = marks.filter(hidesLinesUnder);
   return {
-    picture: await svgToPng(svg, box.width * scale, box.height * scale),
+    picture: await svgToBitmap(svg, box.width * scale, box.height * scale),
     left,
     right,
     bottom,
