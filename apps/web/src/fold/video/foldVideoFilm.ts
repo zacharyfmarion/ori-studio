@@ -1,15 +1,16 @@
 /**
- * A sequence as pictures (`foldVideo.ts`): its script, its steps' papers and
- * their words, joined into what any one picture of it is drawn from. Pure, so
- * the preview and the file cannot differ.
+ * A sequence as pictures (`foldVideo.ts`): its steps' papers, marks and words,
+ * joined into what any one picture of it is drawn from. Pure, so the preview
+ * and the file cannot differ.
  */
-import type { FoldMotionLeg, FoldMovingPaper, FoldStill } from '../engine/foldEngineMotionWire';
+import type { FoldMovingPaper, FoldStill } from '../engine/foldEngineMotionWire';
 import type {
-  FoldVideoLook,
-  FoldVideoRange,
+  FoldVideoMarks,
+  FoldVideoPicture,
   FoldVideoScript,
   FoldVideoShot,
   FoldVideoSize,
+  FoldVideoStepRead,
 } from './foldVideo';
 import {
   foldVideoReach,
@@ -19,7 +20,6 @@ import {
   type FoldVideoTrack,
 } from './foldVideoCamera';
 import { foldVideoLayout, type FoldVideoBox } from './foldVideoLayout';
-import { foldVideoMomentAt, planFoldVideo, type FoldVideoPlan } from './foldVideoPlan';
 
 /** What a step says, and where in the picture. */
 export interface FoldVideoCaption {
@@ -29,6 +29,15 @@ export interface FoldVideoCaption {
   box: FoldVideoBox;
 }
 
+/** A step's marks over its paper. */
+export interface FoldVideoShownMarks {
+  marks: FoldVideoMarks;
+  /** How much of them shows, 0 to 1. */
+  shown: number;
+  /** Where the flat picture they are laid on is seen from. */
+  shot: FoldVideoShot;
+}
+
 /** Everything one picture is drawn from. */
 export interface FoldVideoFrame {
   size: FoldVideoSize;
@@ -36,72 +45,82 @@ export interface FoldVideoFrame {
   /** How far along its motion the paper is. */
   progress: number;
   shot: FoldVideoShot;
+  /** Null while there are none to see. */
+  marks: FoldVideoShownMarks | null;
+  /** The color behind it, as `#rrggbb`. */
+  background: string;
   /** Null without captions. */
   caption: FoldVideoCaption | null;
   /** The next paper to move, for a painter to have ready; null once there is none. */
   next: FoldMovingPaper | null;
 }
 
-interface FilmStep {
-  legs: readonly FoldMotionLeg[];
+interface FilmStep extends FoldVideoStepRead {
+  number: number | null;
   reach: FoldVideoReach;
-  words: string;
 }
 
 export class FoldVideoFilm {
-  readonly plan: FoldVideoPlan;
   private readonly steps: (FilmStep | undefined)[];
-  /** Null until every step is in: where one is seen from depends on the others. */
-  private track: FoldVideoTrack | null = null;
+  private readonly marks: (FoldVideoMarks | undefined)[];
+  /** Where it is seen from, with the marks of its steps and without: each found once it is asked for. */
+  private tracks: { bare?: FoldVideoTrack; marked?: FoldVideoTrack } = {};
 
   constructor(
     private readonly script: FoldVideoScript,
     private readonly opening: FoldStill
   ) {
-    this.plan = planFoldVideo(script.steps);
     this.steps = script.steps.map(() => undefined);
-    this.follow();
+    this.marks = script.steps.map(() => undefined);
   }
 
-  addStep(step: number, legs: readonly FoldMotionLeg[], words: string): void {
-    const asked = this.script.steps[step];
-    if (legs.length !== asked?.folds.length)
-      throw new RangeError(`Step ${step} has ${legs.length} motions for ${asked?.folds.length}`);
-    this.steps[step] = { legs, reach: foldVideoReach(legs), words };
-    this.follow();
+  addStep(step: number, read: FoldVideoStepRead): void {
+    const { number } = this.asked(step);
+    this.steps[step] = { ...read, number, reach: foldVideoReach(read.legs) };
+    this.tracks = {};
   }
 
-  /** What is drawn `at` milliseconds into a range, at normal speed; null until every step is in. */
-  frameAt(
-    range: FoldVideoRange,
-    at: number,
-    look: FoldVideoLook,
-    size: FoldVideoSize
-  ): FoldVideoFrame | null {
-    if (!this.track) return null;
-    const moment = foldVideoMomentAt(this.plan, range, at);
-    const { paper, progress, shot } = foldVideoShotAt(this.track, moment, look, size);
-    const box = foldVideoLayout(look, size).words;
+  addMarks(step: number, marks: FoldVideoMarks): void {
+    this.asked(step);
+    this.marks[step] = marks;
+    this.tracks = { ...this.tracks, marked: undefined };
+  }
+
+  /** What one picture is drawn from; null until every step is in. */
+  frameAt({ range, moment, look, size }: FoldVideoPicture): FoldVideoFrame | null {
+    const track = this.trackOf(look.diagrams);
+    if (!track) return null;
     const { step, fold } = moment;
+    const { number, words } = this.steps[step]!;
+    const { paper, progress, shot, picture } = foldVideoShotAt(track, moment, look, size);
+    const marks = look.diagrams && moment.marks > 0 ? this.marks[step] : undefined;
+    const box = foldVideoLayout(look, size).words;
     return {
       size,
       paper: this.paperOf(paper) ?? this.opening.paper,
       progress,
       shot,
-      caption: box && {
-        step,
-        number: this.script.steps[step]!.number,
-        sentence: this.steps[step]!.words,
-        box,
-      },
+      marks: marks ? { marks, shown: moment.marks, shot: picture } : null,
+      background: look.background,
+      caption: box && { step, number, sentence: words, box },
       next: this.paperAfter(step, fold, range.last),
     };
   }
 
-  private follow(): void {
-    const reaches = this.steps.map((step) => step?.reach);
-    if (reaches.every((reach) => reach !== undefined))
-      this.track = foldVideoTrack(this.opening, reaches);
+  private asked(step: number): FoldVideoScript['steps'][number] {
+    const asked = this.script.steps[step];
+    if (!asked) throw new RangeError(`The video has no step ${step}`);
+    return asked;
+  }
+
+  /** Null until every step is in: where one is seen from depends on the others. */
+  private trackOf(diagrams: boolean): FoldVideoTrack | null {
+    const steps = this.steps.flatMap((step) => step ?? []);
+    if (steps.length < this.steps.length) return null;
+    const reaches = steps.map(({ reach }) => reach);
+    return diagrams
+      ? (this.tracks.marked ??= foldVideoTrack(this.opening, reaches, this.marks))
+      : (this.tracks.bare ??= foldVideoTrack(this.opening, reaches));
   }
 
   private paperOf(name: { step: number; leg: number } | null): FoldMovingPaper | null {
@@ -123,6 +142,9 @@ export function sameFoldVideoFrame(a: FoldVideoFrame, b: FoldVideoFrame): boolea
   return (
     a.paper === b.paper &&
     a.progress === b.progress &&
+    a.marks?.marks === b.marks?.marks &&
+    a.marks?.shown === b.marks?.shown &&
+    a.background === b.background &&
     a.size.width === b.size.width &&
     a.size.height === b.size.height &&
     a.caption?.step === b.caption?.step &&

@@ -5,7 +5,7 @@ import { foldVideoLayout, type FoldVideoBox } from './foldVideoLayout';
 const SHAPES: FoldVideoShape[] = ['square', 'wide', 'tall'];
 const laidOut = (shape: FoldVideoShape, captions: boolean, scale = 1) => {
   const { width, height } = FOLD_VIDEO_SIZES[shape];
-  return foldVideoLayout({ shape, captions }, { width: width * scale, height: height * scale });
+  return foldVideoLayout({ captions }, { width: width * scale, height: height * scale });
 };
 const bottom = (box: FoldVideoBox) => box.y + box.height;
 const right = (box: FoldVideoBox) => box.x + box.width;

@@ -2,16 +2,16 @@
  * A sequence as a video: what its parts agree on
  * (`implementation-plans/fold-video-export.md`).
  *
- * The main thread reads the sequence (`foldVideoSource.ts`) and plays the
- * preview. One worker (`foldVideoStudio.ts`) keeps the paper's motion, draws
- * every picture of it and makes the file, so the preview shows exactly what the
- * file will. When each step plays is one plan (`foldVideoPlan.ts`), made from
- * the script alone: both threads have the same one.
+ * The main thread reads the sequence (`foldVideoSource.ts`), plans when each
+ * step plays (`foldVideoPlan.ts`) and plays the preview. One worker
+ * (`foldVideoStudio.ts`) keeps the paper's motion, draws every picture of it
+ * and makes the file, so the preview shows exactly what the file will.
  */
 import type { Mat3 } from '@treemaker/origami-simulator';
 import type { PaperStyle } from '../../lib/paper/paperStyle';
 import type { FoldOrbitAngles, Vec3 } from '../canvas/placed/foldPlacedCamera';
 import type { FoldCutReason, FoldMotionLeg, FoldStill } from '../engine/foldEngineMotionWire';
+import type { FoldVideoMoment, FoldVideoPlan } from './foldVideoPlan';
 
 export type FoldVideoShape = 'square' | 'wide' | 'tall';
 export type FoldVideoSpeed = 'slow' | 'normal' | 'fast';
@@ -28,7 +28,7 @@ export const FOLD_VIDEO_SIZES: Record<FoldVideoShape, FoldVideoSize> = {
   tall: { width: 1080, height: 1920 },
 };
 
-/** How many of the plan's milliseconds pass in one of the video's. */
+/** How many of the plan's milliseconds pass in one of the video's, at each speed. */
 export const FOLD_VIDEO_RATES: Record<FoldVideoSpeed, number> = { slow: 0.6, normal: 1, fast: 1.7 };
 
 export const FOLD_VIDEO_FPS = 30;
@@ -39,9 +39,32 @@ export interface FoldVideoStep {
   /**
    * How long each of its folds plays, in milliseconds at normal speed: one for
    * most steps, two for a precrease (there and back), one for each fold a
-   * Repeat makes.
+   * Repeat makes. Until it has been read, as if all of them moved.
    */
   folds: readonly number[];
+  /** Whether the video has the marks the Diagram draws on its paper; it may have none. */
+  marked?: boolean;
+}
+
+/** A step once the engine has worked out how its paper moves. */
+export interface FoldVideoStepRead {
+  /** The motion of each of its folds. */
+  legs: readonly FoldMotionLeg[];
+  words: string;
+}
+
+/**
+ * What the Diagram draws on a step's flat paper before it folds: the line it
+ * folds along, the arrow.
+ */
+export interface FoldVideoMarks {
+  /** A PNG file, clear but for the marks. */
+  picture: Uint8Array;
+  /** Where its sides lie, on the paper as the step's own view shows it: x right, y up, in the paper's units. */
+  left: number;
+  right: number;
+  bottom: number;
+  top: number;
 }
 
 /** What is known of a video before the engine has worked out how its paper moves. */
@@ -58,34 +81,44 @@ export interface FoldVideoRange {
   last: number;
 }
 
+/** What the viewer chooses of a video's time. */
+export interface FoldVideoPace {
+  /** How many of the plan's milliseconds pass in one of the video's. */
+  rate: number;
+  /**
+   * How long each step stands as the Diagram draws it before its paper moves,
+   * in the video's own milliseconds, whatever its rate; 0 for not at all.
+   */
+  diagram: number;
+}
+
 /** What the viewer chooses that changes the picture. */
 export interface FoldVideoLook {
-  shape: FoldVideoShape;
   captions: boolean;
+  /** Whether each step first stands as the Diagram draws it, which can take more room. */
+  diagrams: boolean;
+  /** The color behind the paper, as `#rrggbb`. */
+  background: string;
   /** How the model is turned: an orbit of the step's own view, `FOLD_TURN_VIEW` until it is dragged. */
   orbit: FoldOrbitAngles;
 }
 
-/** One picture of the preview. */
+/** One picture of a video. */
 export interface FoldVideoPicture {
   range: FoldVideoRange;
-  /** Milliseconds from the start of the range, at normal speed. */
-  at: number;
+  /** What the range shows then (`foldVideoMomentAt`). */
+  moment: FoldVideoMoment;
   look: FoldVideoLook;
-  /** The picture's size in pixels, in the look's shape. */
+  /** The picture's size in pixels, in the file's proportions. */
   size: FoldVideoSize;
 }
 
 export interface FoldVideoRecording {
   range: FoldVideoRange;
-  speed: FoldVideoSpeed;
+  plan: FoldVideoPlan;
   look: FoldVideoLook;
-}
-
-/** What this browser can do. A video it cannot draw it cannot make either. */
-export interface FoldVideoMeans {
-  draws: boolean;
-  records: boolean;
+  /** The file's pixels, both sides even. */
+  size: FoldVideoSize;
 }
 
 /** Where the paper is seen from, in the frame its places are given in. */
@@ -104,12 +137,16 @@ export interface FoldVideoShot {
 
 /** The video's worker, as the main thread sees it. */
 export interface FoldVideoStudio {
-  /** What the video is of, and the paper before its first step. */
-  open: (script: FoldVideoScript, opening: FoldStill) => Promise<FoldVideoMeans>;
+  /** What the video is of, and the paper before its first step. Says whether this browser can draw it. */
+  open: (script: FoldVideoScript, opening: FoldStill) => Promise<boolean>;
   /** What a step does and says, by its place in the script. In any order; every step once; `open` need not have answered. */
-  addStep: (step: number, legs: readonly FoldMotionLeg[], words: string) => Promise<void>;
+  addStep: (step: number, read: FoldVideoStepRead) => Promise<void>;
+  /** What the Diagram draws on a step's paper, for the videos that show it. */
+  addMarks: (step: number, marks: FoldVideoMarks) => Promise<void>;
   /** One picture; null when it is the one drawn last, and until every step has been added. */
   draw: (picture: FoldVideoPicture) => Promise<ImageBitmap | null>;
+  /** Whether this browser can make a file of that size. */
+  canRecord: (size: FoldVideoSize) => Promise<boolean>;
   /** The video as an MP4 file, telling `onProgress` the share that is done; null once stopped. */
   record: (
     recording: FoldVideoRecording,
@@ -131,16 +168,23 @@ export interface FoldVideoReading {
   script: FoldVideoScript;
   /** The step on screen, by its place in the script; null while the flat sheet is. */
   shown: number | null;
-  means: FoldVideoMeans;
+  /** Whether this browser can draw a video. */
+  draws: boolean;
 }
 
 export interface FoldVideoReadRequest {
   studio: FoldVideoStudio;
   signal: AbortSignal;
-  /** What the browser can do is known. Some of the steps may be in by then. */
+  /** Whether the browser can draw it is known. Some of the steps may be in by then. */
   onOpen: (reading: FoldVideoReading) => void;
-  /** The studio has a step, by its place in the script. `cut` is why its paper jumps, when any of its folds does. */
-  onStep: (step: number, cut: FoldCutReason | null) => void;
+  /** The studio has a step, by its place in the script. */
+  onStep: (step: number, found: FoldVideoStepFound) => void;
+}
+
+/** What the window learns of a step once it has been read. */
+export interface FoldVideoStepFound extends Pick<FoldVideoStep, 'folds'> {
+  /** Why its paper jumps, when any of its folds does. */
+  cut: FoldCutReason | null;
 }
 
 /**

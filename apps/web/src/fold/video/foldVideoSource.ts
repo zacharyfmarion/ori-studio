@@ -28,7 +28,7 @@ import {
 } from '../session/foldSessionState';
 import type { FoldSentenceStep } from '../stepSentence';
 import type { FoldVideoReading, ReadFoldVideo } from './foldVideo';
-import { foldVideoPace } from './foldVideoPace';
+import { foldVideoFolds, foldVideoPace } from './foldVideoPace';
 
 export interface FoldVideoReaderOptions {
   session: FoldSession;
@@ -75,9 +75,8 @@ export function foldVideoReader({ session, t, sentence }: FoldVideoReaderOptions
       // The engine works on each step while the studio takes what came before it.
       let coming = motionOf(0);
       const script = scriptOf(snapshot, entries, path);
-      // The studio takes steps while a browser finds out what it can encode, which is not quick.
-      const opened = unlessStopped(studio.open(script, opening)).then((means) =>
-        onOpen({ script, shown: shownOf(snapshot, entries), means })
+      const opened = unlessStopped(studio.open(script, opening)).then((draws) =>
+        onOpen({ script, shown: shownOf(snapshot, entries), draws })
       );
       opened.catch(() => undefined);
 
@@ -91,9 +90,10 @@ export function foldVideoReader({ session, t, sentence }: FoldVideoReaderOptions
           child: after.frame,
           placedParent: before.sides,
         });
-        const cut = legs.find((leg) => leg.cut)?.cut ?? null;
-        await unlessStopped(studio.addStep(step, legs, sentence(t, words)));
-        onStep(step, cut);
+        const played = foldVideoFolds(path.steps[step]!.op, legs);
+        const read = { legs: played.legs, words: sentence(t, words) };
+        await unlessStopped(studio.addStep(step, read));
+        onStep(step, { folds: played.folds, cut: legs.find((leg) => leg.cut)?.cut ?? null });
         before = after;
       }
       await opened;

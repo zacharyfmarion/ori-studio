@@ -183,8 +183,10 @@ async function readBesideStrip(document: FoldSequenceDocument) {
       },
     })({
       studio: {
-        open: async () => ({ draws: true, records: true }),
-        addStep: async (_step, given) => void legs.push(given.length),
+        open: async () => true,
+        addStep: async (_step, read) => void legs.push(read.legs.length),
+        addMarks: async () => undefined,
+        canRecord: async () => true,
         draw: async () => null,
         record: async () => null,
         stop: async () => undefined,

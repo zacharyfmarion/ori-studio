@@ -22,8 +22,8 @@ import {
   type FakeFoldEngineOptions,
 } from '../session/foldSession.fixtures';
 import { foldStepSentence } from '../stepSentence';
-import type { FoldVideoReading, FoldVideoStudio } from './foldVideo';
-import { legOf, stillOf } from './foldVideoPaper.fixtures';
+import type { FoldVideoReading, FoldVideoStepFound, FoldVideoStudio } from './foldVideo';
+import { BACK, legOf, paperOf, stillOf } from './foldVideoPaper.fixtures';
 import { foldVideoReader, FoldVideoReadError } from './foldVideoSource';
 
 const t = i18n.t.bind(i18n);
@@ -60,6 +60,8 @@ function readerOf({ steps = FOUR_STEPS, cursor = null, ...rest }: Reading = {}) 
   const asked: string[] = [];
   const told: string[] = [];
   const words: string[] = [];
+  const legs: (readonly FoldMotionLeg[])[] = [];
+  const found: FoldVideoStepFound[] = [];
   const readings: FoldVideoReading[] = [];
   const tell = (line: string) => {
     told.push(line);
@@ -80,7 +82,8 @@ function readerOf({ steps = FOUR_STEPS, cursor = null, ...rest }: Reading = {}) 
         const at = foldsOf(state) - 1;
         asked.push(`motion ${at}`);
         rest.onMotion?.(at);
-        return [...(rest.motion?.(at) ?? [legOf()])];
+        const creases = steps[at]?.op.kind === 'precrease';
+        return [...(rest.motion?.(at) ?? (creases ? [legOf(), legOf()] : [legOf()]))];
       },
     };
     return engine;
@@ -96,12 +99,15 @@ function readerOf({ steps = FOUR_STEPS, cursor = null, ...rest }: Reading = {}) 
   const studio: FoldVideoStudio = {
     open: async () => {
       told.push('studio opens');
-      return { draws: true, records: true };
+      return true;
     },
-    addStep: async (at, _legs, said) => {
+    addStep: async (at, taken) => {
       told.push(`studio takes ${at}`);
-      words[at] = said;
+      words[at] = taken.words;
+      legs[at] = taken.legs;
     },
+    addMarks: async () => undefined,
+    canRecord: async () => true,
     draw: async () => null,
     record: async () => null,
     stop: async () => undefined,
@@ -113,6 +119,8 @@ function readerOf({ steps = FOUR_STEPS, cursor = null, ...rest }: Reading = {}) 
     asked,
     told,
     words,
+    legs,
+    found,
     readings,
     runtime,
     source,
@@ -125,7 +133,10 @@ function readerOf({ steps = FOUR_STEPS, cursor = null, ...rest }: Reading = {}) 
           readings.push(reading);
           tell('open');
         },
-        onStep: (at, cut) => tell(cut ? `${at} is in, cut: ${cut}` : `${at} is in`),
+        onStep: (at, learned) => {
+          found[at] = learned;
+          tell(learned.cut ? `${at} is in, cut: ${learned.cut}` : `${at} is in`);
+        },
       }),
   };
 }
@@ -246,17 +257,42 @@ describe('reading a sequence for a video', () => {
   });
 
   it('tells why a step’s paper jumps, whichever of its folds does', async () => {
-    const cutAt = (cut: FoldCutReason) => [legOf(), legOf({ cut })];
+    const cutAt = (cut: FoldCutReason) => legOf({ cut });
     const reading = readerOf({
-      motion: (at) => (at === 1 ? cutAt('strain') : at === 3 ? cutAt('no_path') : [legOf()]),
+      motion: (at) =>
+        at === 0 ? [cutAt('strain')] : at === 3 ? [legOf(), cutAt('no_path')] : [legOf()],
     });
     await reading.read();
     expect(reading.told.filter((line) => line.includes('is in'))).toEqual([
-      '0 is in',
-      '1 is in, cut: strain',
+      '0 is in, cut: strain',
+      '1 is in',
       '2 is in',
       '3 is in, cut: no_path',
     ]);
+    // With no motion to follow it takes longer to see.
+    expect(reading.found[0]!.folds[0]).toBeGreaterThan(reading.found[2]!.folds[0]!);
+  });
+
+  it('plays a fold that also turns the model as two, for the window and the studio alike', async () => {
+    const reading = readerOf({
+      motion: (at) =>
+        at === 3
+          ? [legOf(), legOf()]
+          : [legOf(at === 2 ? { paper: paperOf([[[0, 0, 0]]]), goal_view: BACK } : {})],
+    });
+    await reading.read();
+    expect(reading.found.map(({ folds }) => folds)).toEqual([
+      [1050],
+      [1400],
+      [1050, 1400],
+      [950, 950],
+    ]);
+    expect(reading.legs.map((made) => made.length)).toEqual([1, 1, 2, 2]);
+  });
+
+  it('refuses a motion it has no time for', async () => {
+    const reading = readerOf({ motion: () => [legOf(), legOf()] });
+    await expect(reading.read()).rejects.toThrow('2 motions');
   });
 });
 
@@ -277,7 +313,7 @@ describe('the engine and the studio at work together', () => {
     const opening = gate();
     const reading = readerOf({
       studio: {
-        open: () => opening.passed.then(() => ({ draws: true, records: true })),
+        open: () => opening.passed.then(() => true),
       },
     });
     let over = false;
@@ -322,7 +358,7 @@ describe('stopping', () => {
       studio: {
         open: async () => {
           reading.runtime.hold();
-          return { draws: true, records: true };
+          return true;
         },
       },
     });

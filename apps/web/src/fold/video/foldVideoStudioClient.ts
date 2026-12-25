@@ -43,11 +43,16 @@ export function startFoldVideoStudio(): FoldVideoStudioClient {
     studio: {
       open: (script, opening) =>
         ask(() => remote.open(script, transfer(opening, foldMovingPaperBuffers(opening.paper)))),
-      addStep: (step, legs, words) => {
-        const papers = legs.flatMap(({ paper }) => (paper ? foldMovingPaperBuffers(paper) : []));
-        return ask(() => remote.addStep(step, transfer(legs, papers), words));
+      addStep: (step, read) => {
+        const papers = read.legs.flatMap(({ paper }) =>
+          paper ? foldMovingPaperBuffers(paper) : []
+        );
+        return ask(() => remote.addStep(step, transfer(read, papers)));
       },
+      addMarks: (step, marks) =>
+        ask(() => remote.addMarks(step, transfer(marks, [marks.picture.buffer]))),
       draw: (picture) => ask(() => remote.draw(picture)),
+      canRecord: (size) => ask(() => remote.canRecord(size)),
       record: (recording, onProgress) => ask(() => remote.record(recording, proxy(onProgress))),
       stop: () => ask(() => remote.stop()),
     },

@@ -1,20 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeFoldClock } from '../../lib/foldMotion/foldTransport.fixtures';
 import { FOLD_TURN_VIEW } from '../canvas/placed/foldPlacedViews';
-import type { FoldVideoPicture } from './foldVideo';
-import { planFoldVideo } from './foldVideoPlan';
+import type { FoldVideoPace, FoldVideoPicture } from './foldVideo';
+import { FOLD_VIDEO_LEAD_MS, foldVideoMomentAt, planFoldVideo } from './foldVideoPlan';
 import { FoldVideoPlayer, type FoldVideoProgramme } from './foldVideoPlayer';
 
 /** Three steps of one 1000 ms fold: they start at 0, 1740 and 3480, and it all lasts 6820. */
-const PLAN = planFoldVideo([1, 2, 3].map((number) => ({ number, folds: [1000] })));
+const planAt = (pace: FoldVideoPace) =>
+  planFoldVideo(
+    [1, 2, 3].map((number) => ({ number, folds: [1000], marked: true })),
+    pace
+  );
 const LENGTH = 6820;
 
+const LOOK = { captions: true, diagrams: false, background: '#ffffff' };
 const ALL: FoldVideoProgramme = {
-  plan: PLAN,
+  plan: planAt({ rate: 1, diagram: 0 }),
   range: { first: 0, last: 2 },
-  speed: 'normal',
-  captions: true,
+  look: LOOK,
 };
+/** What the whole of it shows then. */
+const momentAt = (at: number, { plan, range } = ALL) => foldVideoMomentAt(plan, range, at);
 
 /** A studio that draws when the test says so. */
 class SlowStudio {
@@ -67,7 +73,7 @@ beforeEach(() => {
   show = vi.fn();
   player = new FoldVideoPlayer({ clock, draw: studio.draw, onFailed });
   player.setProgramme(ALL);
-  player.setScreen({ shape: 'square', size: { width: 400, height: 400 }, show });
+  player.setScreen({ size: { width: 400, height: 400 }, show });
 });
 
 /** Playing, its first picture up. */
@@ -91,8 +97,8 @@ describe('FoldVideoPlayer', () => {
     expect(studio.asked).toEqual([
       {
         range: { first: 0, last: 2 },
-        at: 0,
-        look: { shape: 'square', captions: true, orbit: FOLD_TURN_VIEW },
+        moment: momentAt(0),
+        look: { ...LOOK, orbit: FOLD_TURN_VIEW },
         size: { width: 400, height: 400 },
       },
     ]);
@@ -118,7 +124,7 @@ describe('FoldVideoPlayer', () => {
     await playing();
     // The first of the playing pictures takes six frames.
     const asked = studio.asked.length;
-    for (let frame = 0; frame < 6; frame += 1) clock.frame(20);
+    for (let frame = 0; frame < 6; frame += 1) clock.frame(100);
     const turned = { yaw: 0.4, pitch: -0.6, roll: 0 };
     player.turn({ yaw: 0.2, pitch: -0.7, roll: 0 });
     player.turn(turned);
@@ -126,7 +132,7 @@ describe('FoldVideoPlayer', () => {
     expect(studio.underWay).toBe(1);
     await studio.answer();
     expect(studio.asked).toHaveLength(asked + 1);
-    expect(studio.last.at).toBe(120);
+    expect(studio.last.moment).toEqual(momentAt(600));
     expect(studio.last.look.orbit).toEqual(turned);
   });
 
@@ -136,7 +142,7 @@ describe('FoldVideoPlayer', () => {
     clock.frame(1984);
     await studio.answer();
     // Two seconds in, whatever was drawn on the way there.
-    expect(studio.last.at).toBe(2000);
+    expect(studio.last.moment).toEqual(momentAt(2000));
     expect(player.position().frame).toBe(60);
   });
 
@@ -145,13 +151,13 @@ describe('FoldVideoPlayer', () => {
     clock.frame(LENGTH + 500);
     await studio.answer();
     expect(player.playing()).toBe(false);
-    expect(studio.last.at).toBe(LENGTH);
+    expect(studio.last.moment).toEqual(momentAt(LENGTH));
     expect(player.position().frame).toBe(player.position().frames);
     expect(clock.pendingFrames).toBe(0);
     await studio.answer();
     player.toggle();
     expect(player.playing()).toBe(true);
-    expect(studio.last.at).toBe(0);
+    expect(studio.last.moment).toEqual(momentAt(0));
   });
 
   it('pauses where it is, and carries on from there', async () => {
@@ -170,13 +176,36 @@ describe('FoldVideoPlayer', () => {
     await playing();
     clock.frame(1700);
     expect(player.position().frame).toBe(51);
-    player.setProgramme({ ...ALL, speed: 'fast' });
+    player.setProgramme({ ...ALL, plan: planAt({ rate: 1.7, diagram: 0 }) });
     expect(player.playing()).toBe(true);
     // The same 1700 ms of folding, one second into a faster file.
     expect(player.position()).toEqual({ frame: 30, frames: Math.round((LENGTH * 30) / 1700) });
-    clock.frame(100);
+    clock.frame(400);
     await studio.answer();
-    expect(studio.last.at).toBeCloseTo(1870);
+    expect(studio.last.moment.progress).toBeCloseTo(momentAt(1700 + 680).progress, 9);
+  });
+
+  it('goes to the diagram of the step on screen when they are asked for, and stays in the folding when they go', async () => {
+    const diagrams: FoldVideoProgramme = {
+      ...ALL,
+      plan: planAt({ rate: 1, diagram: 1500 }),
+      look: { ...LOOK, diagrams: true },
+    };
+    await playing();
+    await studio.answer();
+    player.seek(75);
+    expect(studio.last.moment).toMatchObject({ step: 1, progress: momentAt(2500).progress });
+    await studio.answer();
+    player.setProgramme(diagrams);
+    expect(studio.last.moment).toMatchObject({ step: 1, marks: 1, fold: 0, progress: 0 });
+    expect(studio.last.moment.camera).toEqual({ from: 1, to: 1, settled: 1 });
+    await studio.answer();
+    // A longer diagram is the same place in the plan.
+    player.setProgramme({ ...diagrams, plan: planAt({ rate: 1, diagram: 3000 }) });
+    expect(studio.last.moment).toMatchObject({ step: 1, marks: 1, progress: 0 });
+    await studio.answer();
+    player.setProgramme(ALL);
+    expect(player.position().frame).toBe(Math.round(((1740 + FOLD_VIDEO_LEAD_MS) * 30) / 1000));
   });
 
   it('starts other steps from their beginning', async () => {
@@ -188,7 +217,8 @@ describe('FoldVideoPlayer', () => {
     // The picture that was under way for the steps before does not start the clock.
     await studio.answer();
     expect(player.playing()).toBe(false);
-    expect(studio.last).toMatchObject({ range: { first: 1, last: 1 }, at: 0 });
+    const range = { first: 1, last: 1 };
+    expect(studio.last).toMatchObject({ range, moment: momentAt(0, { ...ALL, range }) });
     await studio.answer();
     expect(player.playing()).toBe(true);
   });
@@ -198,14 +228,14 @@ describe('FoldVideoPlayer', () => {
     await studio.answer();
     player.seek(45);
     expect(player.playing()).toBe(false);
-    expect(studio.last.at).toBeCloseTo(1500);
+    expect(studio.last.moment.camera.settled).toBeCloseTo(momentAt(1500).camera.settled, 9);
     expect(player.position().frame).toBe(45);
     await studio.answer();
     player.seek(player.position().frames);
-    expect(studio.last.at).toBe(LENGTH);
+    expect(studio.last.moment).toEqual(momentAt(LENGTH));
     await studio.answer();
     player.play();
-    expect(studio.last.at).toBe(0);
+    expect(studio.last.moment).toEqual(momentAt(0));
   });
 
   it('goes a step on or back: to the start of the one it is in first, and to the end past the last', async () => {
@@ -214,31 +244,28 @@ describe('FoldVideoPlayer', () => {
     const at = async (by: -1 | 1) => {
       player.skip(by);
       await studio.answer();
-      return studio.last.at;
+      return studio.last.moment;
     };
-    expect(await at(1)).toBe(1740);
-    expect(await at(1)).toBe(3480);
-    expect(await at(1)).toBe(LENGTH);
-    expect(await at(-1)).toBe(3480);
-    expect(await at(-1)).toBe(1740);
-    expect(await at(-1)).toBe(0);
+    expect(await at(1)).toEqual(momentAt(1740));
+    expect(await at(1)).toEqual(momentAt(3480));
+    expect(await at(1)).toEqual(momentAt(LENGTH));
+    expect(await at(-1)).toEqual(momentAt(3480));
+    expect(await at(-1)).toEqual(momentAt(1740));
+    expect(await at(-1)).toEqual(momentAt(0));
     expect(player.playing()).toBe(false);
     player.play();
     clock.frame(2500);
     player.skip(-1);
     expect(player.playing()).toBe(true);
     await studio.answer();
-    expect(studio.last.at).toBe(1740);
+    expect(studio.last.moment).toEqual(momentAt(1740));
   });
 
-  it('asks again when the screen changes its shape or size', async () => {
+  it('asks again when the screen changes its size', async () => {
     player.begin(false);
     await studio.answer();
-    player.setScreen({ shape: 'tall', size: { width: 300, height: 534 }, show });
-    expect(studio.last).toMatchObject({
-      look: { shape: 'tall' },
-      size: { width: 300, height: 534 },
-    });
+    player.setScreen({ size: { width: 300, height: 534 }, show });
+    expect(studio.last).toMatchObject({ size: { width: 300, height: 534 } });
     await studio.answer(null);
     // The same picture again: the one that is up stays.
     expect(show).toHaveBeenCalledTimes(1);
@@ -256,11 +283,11 @@ describe('FoldVideoPlayer', () => {
     expect(free).toBe(false);
     await studio.answer();
     expect(free).toBe(true);
-    player.setScreen({ shape: 'wide', size: { width: 320, height: 180 }, show });
+    player.setScreen({ size: { width: 320, height: 180 }, show });
     player.toggle();
     expect(studio.asked).toHaveLength(asked);
     player.release();
-    expect(studio.last).toMatchObject({ look: { shape: 'wide' } });
+    expect(studio.last).toMatchObject({ size: { width: 320, height: 180 } });
     expect(player.playing()).toBe(false);
   });
 

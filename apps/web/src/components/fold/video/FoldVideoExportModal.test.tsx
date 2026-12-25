@@ -11,6 +11,7 @@ import type {
   FoldVideoStudio,
   ReadFoldVideo,
 } from '../../../fold/video/foldVideo';
+import { foldVideoMomentAt, planFoldVideo } from '../../../fold/video/foldVideoPlan';
 import type { FoldVideoServices } from '../../../fold/video/foldVideoServices';
 import { DEFAULT_FOLD_VIDEO_SETTINGS } from '../../../fold/video/foldVideoSettings';
 import { useFoldVideoUiStore } from '../../../fold/video/foldVideoUiStore';
@@ -48,23 +49,28 @@ const READING: FoldVideoReading = {
     steps: [1, 2, 3].map((number) => ({ number, folds: [1000] })),
   },
   shown: 1,
-  means: { draws: true, records: true },
+  draws: true,
 };
 const ALL = { first: 0, last: 2 };
+const planAt = (rate: number) => planFoldVideo(READING.script.steps, { rate, diagram: 0 });
 
 /** Draws at once, and makes a file when the test says so. */
 class StandInStudio implements FoldVideoStudio {
   readonly pictures: FoldVideoPicture[] = [];
   readonly recordings: FoldVideoRecording[] = [];
   drawFails = false;
+  /** Whether the browser can make a file. */
+  records = true;
   private making: {
     tell: (share: number) => void;
     resolve: (bytes: Uint8Array | null) => void;
     reject: (cause: Error) => void;
   } | null = null;
 
-  open = async () => READING.means;
+  open = async () => true;
   addStep = async () => undefined;
+  addMarks = async () => undefined;
+  canRecord = async () => this.records;
   draw = async (picture: FoldVideoPicture) => {
     this.pictures.push(picture);
     if (this.drawFails) throw new Error('The context was lost.');
@@ -106,7 +112,7 @@ class StandInReader {
     act(() => this.requests.at(-1)?.onOpen({ ...READING, ...reading }));
   /** A step is in; `cut`, its paper jumps. */
   step = (step: number, cut = false) =>
-    act(() => this.requests.at(-1)?.onStep(step, cut ? 'crossing' : null));
+    act(() => this.requests.at(-1)?.onStep(step, { folds: [1000], cut: cut ? 'crossing' : null }));
   finish = () => act(async () => this.settle?.resolve());
   fail = (message: string) => act(async () => this.settle?.reject(new Error(message)));
 }
@@ -204,6 +210,15 @@ const canvas = () => byRole(host, 'img', 'Export preview');
 const alert = () => allByRole(host, 'alert')[0]?.textContent ?? null;
 /** The time shown, and the whole of it. */
 const time = () => /\d+:\d\d \/ \d+:\d\d/.exec(host.textContent)?.[0];
+/** The picture asked for last is that of a time in the video, at normal speed. */
+function expectPictureOf(ms: number, range = ALL): void {
+  const { step, fold, progress, camera } = foldVideoMomentAt(planAt(1), range, ms);
+  const { moment } = studio.picture;
+  expect(studio.picture.range).toEqual(range);
+  expect(moment).toMatchObject({ step, fold, camera: { from: camera.from, to: camera.to } });
+  expect(moment.progress).toBeCloseTo(progress, 9);
+  expect(moment.camera.settled).toBeCloseTo(camera.settled, 9);
+}
 
 async function press(key: string, init: KeyboardEventInit = {}): Promise<KeyboardEvent> {
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
@@ -292,7 +307,7 @@ describe('opening the window', () => {
 
   it('says so when the browser cannot draw the model, and reads no further', async () => {
     open();
-    reader.open({ means: { draws: false, records: false } });
+    reader.open({ draws: false });
     expect(alert()).toContain('can’t draw the model in 3D');
     expect(reader.requests[0]?.signal.aborted).toBe(true);
     expect(isOff(exportButton())).toBe(true);
@@ -300,18 +315,20 @@ describe('opening the window', () => {
   });
 
   it('plays, but does not export, where the browser cannot make a video', async () => {
-    await ready({ means: { draws: true, records: false } });
+    studio.records = false;
+    await ready();
     expect(alert()).toContain('can’t make MP4 videos');
     expect(isOff(exportButton())).toBe(true);
     expect(button('Pause')).toBeDefined();
   });
 
   it.each([
-    ['draw the model', { draws: false, records: false }],
-    ['make a video', { draws: true, records: false }],
-  ])('sends the desktop app’s user to a browser where it cannot %s', async (_name, means) => {
+    ['draw the model', false],
+    ['make a video', true],
+  ])('sends the desktop app’s user to a browser where it cannot %s', async (_name, draws) => {
     vi.stubGlobal('isTauri', true);
-    await ready({ means });
+    studio.records = false;
+    await ready({ draws });
     expect(alert()).toContain('try Ori Studio in Chrome or Firefox');
     expect(alert()).not.toContain('This browser');
   });
@@ -320,16 +337,16 @@ describe('opening the window', () => {
 describe('the preview', () => {
   it('plays by itself once every step is in, and stays on its last picture', async () => {
     await ready();
-    expect(studio.picture.at).toBe(0);
+    expectPictureOf(0);
     await playFor(3000);
-    expect(studio.picture.at).toBe(3000);
+    expectPictureOf(3000);
     expect(time()).toBe('0:03 / 0:06');
     await playFor(9000);
-    expect(studio.picture.at).toBe(6820);
+    expectPictureOf(6820);
     expect(button('Play')).toBeDefined();
     expect(clock.pendingFrames).toBe(0);
     await choose('Play');
-    expect(studio.picture.at).toBe(0);
+    expectPictureOf(0);
     expect(button('Pause')).toBeDefined();
   });
 
@@ -344,7 +361,7 @@ describe('the preview', () => {
     expect(button('Play')).toBeDefined();
     await choose('Play');
     await playFor(1000);
-    expect(studio.picture.at).toBe(1000);
+    expectPictureOf(1000);
   });
 
   it('goes where the slider is put, and stands still there', async () => {
@@ -354,7 +371,7 @@ describe('the preview', () => {
       setValue?.call(slider(), '60');
       slider().dispatchEvent(new Event('input', { bubbles: true }));
     });
-    expect(studio.picture.at).toBeCloseTo(2000);
+    expectPictureOf(2000);
     expect(time()).toBe('0:02 / 0:06');
     expect(button('Play')).toBeDefined();
     expect(slider().getAttribute('aria-valuetext')).toBe('0:02 of 0:06');
@@ -365,16 +382,16 @@ describe('the preview', () => {
     expect((await press(' ')).defaultPrevented).toBe(true);
     expect(button('Play')).toBeDefined();
     await press('ArrowRight');
-    expect(studio.picture.at).toBe(1740);
+    expectPictureOf(1740);
     await press('ArrowRight');
     await press('ArrowLeft');
-    expect(studio.picture.at).toBe(1740);
+    expectPictureOf(1740);
     expect(button('Play')).toBeDefined();
     await press(' ');
     expect(button('Pause')).toBeDefined();
     // A chord is not the player's.
     await press('ArrowRight', { altKey: true });
-    expect(studio.picture.at).toBe(1740);
+    expectPictureOf(1740);
   });
 
   it('leaves Space to a button the keyboard is on, and the arrows to the slider', async () => {
@@ -385,7 +402,7 @@ describe('the preview', () => {
     expect(button('Pause')).toBeDefined();
     act(() => slider().focus());
     expect((await press('ArrowRight')).defaultPrevented).toBe(false);
-    expect(studio.picture.at).toBe(0);
+    expectPictureOf(0);
     expect((await press(' ')).defaultPrevented).toBe(true);
     expect(button('Play')).toBeDefined();
   });
@@ -447,23 +464,24 @@ describe('the choices', () => {
     await ready();
     await playFor(2000);
     await choose('Tall');
-    expect(studio.picture).toMatchObject({ at: 2000, look: { shape: 'tall', captions: true } });
     expect(host.textContent).toContain('Box.mp4 · 1080 × 1920');
+    expect(canvas().style.getPropertyValue('--picture-aspect')).toBe(String(1080 / 1920));
     await click(byRole(host, 'switch', 'Captions'));
-    expect(studio.picture).toMatchObject({ at: 2000, look: { shape: 'tall', captions: false } });
+    expectPictureOf(2000);
+    expect(studio.picture.look.captions).toBe(false);
     await choose('Fast');
-    expect(studio.picture.at).toBe(2000);
+    expectPictureOf(2000);
     expect(time()).toBe('0:01 / 0:04');
     expect(button('Pause')).toBeDefined();
     await playFor(1000);
-    expect(studio.picture.at).toBe(3700);
+    expectPictureOf(3700);
   });
 
   it('start over for other steps', async () => {
     await ready();
     await playFor(2000);
     await choose('This step');
-    expect(studio.picture).toMatchObject({ at: 0, range: { first: 1, last: 1 } });
+    expectPictureOf(0, { first: 1, last: 1 });
     expect(time()).toBe('0:00 / 0:03');
     expect(host.textContent).toContain('Box-step-2.mp4');
     expect(button('Pause')).toBeDefined();
@@ -480,8 +498,14 @@ describe('the choices', () => {
     expect(studio.recordings).toEqual([
       {
         range: { first: 1, last: 1 },
-        speed: 'slow',
-        look: { shape: 'wide', captions: false, orbit: studio.picture.look.orbit },
+        plan: planAt(0.6),
+        look: {
+          captions: false,
+          diagrams: false,
+          background: '#ffffff',
+          orbit: studio.picture.look.orbit,
+        },
+        size: { width: 1920, height: 1080 },
       },
     ]);
     await studio.finish();
@@ -507,8 +531,9 @@ describe('the choices', () => {
     await ready();
     expect(studio.picture).toMatchObject({
       range: ALL,
-      look: { shape: 'tall', captions: true, orbit: FOLD_TURN_VIEW },
+      look: { captions: true, orbit: FOLD_TURN_VIEW },
     });
+    expect(host.textContent).toContain('Box.mp4 · 1080 × 1920');
     await choose('Wide');
     await choose('Cancel');
     expect(useSettingsStore.getState().foldVideoExport).toEqual({
@@ -555,7 +580,7 @@ describe('exporting', () => {
     expect(alert()).toBeNull();
     await choose('Play');
     await playFor(1000);
-    expect(studio.picture.at).toBe(3000);
+    expectPictureOf(3000);
     // And can be started again.
     await click(exportButton());
     expect(studio.recordings).toHaveLength(2);

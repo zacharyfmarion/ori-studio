@@ -11,34 +11,27 @@
 import type { FoldTransportClock } from '../../lib/foldMotion/foldTransport';
 import type { FoldOrbitAngles } from '../canvas/placed/foldPlacedCamera';
 import { FOLD_TURN_VIEW } from '../canvas/placed/foldPlacedViews';
-import {
-  FOLD_VIDEO_FPS,
-  FOLD_VIDEO_RATES,
-  type FoldVideoPicture,
-  type FoldVideoRange,
-  type FoldVideoShape,
-  type FoldVideoSize,
-  type FoldVideoSpeed,
-} from './foldVideo';
+import type { FoldVideoLook, FoldVideoPicture, FoldVideoRange, FoldVideoSize } from './foldVideo';
 import {
   FOLD_VIDEO_LEAD_MS,
+  foldVideoFrameMs,
+  foldVideoFrames,
   foldVideoLength,
   foldVideoMomentAt,
+  foldVideoSamePlace,
   foldVideoStepStart,
   type FoldVideoPlan,
 } from './foldVideoPlan';
 
-/** What plays: which steps, how fast, and whether their words show. */
+/** What plays: which steps, when, and what the viewer chose but for the turn of the model. */
 export interface FoldVideoProgramme {
   plan: FoldVideoPlan;
   range: FoldVideoRange;
-  speed: FoldVideoSpeed;
-  captions: boolean;
+  look: Omit<FoldVideoLook, 'orbit'>;
 }
 
-/** Where the pictures go, and the shape and the size in pixels it has room for. */
+/** Where the pictures go, and the size in pixels it has room for, in the file's proportions. */
 export interface FoldVideoScreen {
-  shape: FoldVideoShape;
   size: FoldVideoSize;
   /** Takes the picture: it is the screen's to close. */
   show: (picture: ImageBitmap) => void;
@@ -108,7 +101,9 @@ export class FoldVideoPlayer {
 
   /** The same steps keep their place and go on as they were; other steps start over. */
   setProgramme(programme: FoldVideoProgramme): void {
-    const at = isSameRange(this.programme?.range, programme.range) ? this.at() : 0;
+    const was = this.programme;
+    const at =
+      was && isSameRange(was.range, programme.range) ? placeIn(programme, was, this.at()) : 0;
     this.programme = programme;
     this.moveTo(at);
   }
@@ -167,8 +162,9 @@ export class FoldVideoPlayer {
 
   /** Stand still at a frame of the file. */
   seek(frame: number): void {
+    if (!this.programme) return;
     const isLast = frame >= this.state.position.frames;
-    this.stand(isLast ? this.length() : frame * this.frameMs());
+    this.stand(isLast ? this.length() : frame * foldVideoFrameMs(this.programme.plan));
   }
 
   /** To the start of the step after, or back to the start of this one and then of the one before. */
@@ -185,17 +181,12 @@ export class FoldVideoPlayer {
   /** Milliseconds from the start of the range, at normal speed. */
   private at(): number {
     if (this.since === null || !this.programme) return this.from;
-    const played = (this.options.clock.now() - this.since) * FOLD_VIDEO_RATES[this.programme.speed];
+    const played = (this.options.clock.now() - this.since) * this.programme.plan.pace.rate;
     return Math.min(this.length(), this.from + played);
   }
 
   private length(): number {
     return this.programme ? foldVideoLength(this.programme.plan, this.programme.range) : 0;
-  }
-
-  /** How much of the plan's time one frame of the file is. */
-  private frameMs(): number {
-    return ((this.programme ? FOLD_VIDEO_RATES[this.programme.speed] : 1) * 1000) / FOLD_VIDEO_FPS;
   }
 
   /** Go there and carry on as it was: playing, about to, or standing still. */
@@ -246,11 +237,12 @@ export class FoldVideoPlayer {
     if (!this.drawable || !programme || !screen) return;
     this.stale = this.drawing !== null;
     if (this.stale) return;
+    const { plan, range, look } = programme;
     this.drawing = this.options
       .draw({
-        range: programme.range,
-        at: this.at(),
-        look: { shape: screen.shape, captions: programme.captions, orbit: this.orbit },
+        range,
+        moment: foldVideoMomentAt(plan, range, this.at()),
+        look: { ...look, orbit: this.orbit },
         size: screen.size,
       })
       .then(this.drawn, this.failed);
@@ -274,17 +266,37 @@ export class FoldVideoPlayer {
     if (!said) this.options.onFailed(cause);
   };
 
+  private now(): FoldVideoPosition {
+    if (!this.programme) return { frame: 0, frames: 0 };
+    const { plan, range } = this.programme;
+    const frames = foldVideoFrames(plan, range);
+    return { frame: Math.min(frames, Math.round(this.at() / foldVideoFrameMs(plan))), frames };
+  }
+
   /** Tell the listeners, if there is anything new to see. */
   private publish(picture = this.state.picture): void {
     const was = this.state;
     const playing = this.since !== null;
-    const frames = Math.round(this.length() / this.frameMs());
-    const frame = Math.min(frames, Math.round(this.at() / this.frameMs()));
+    const { frame, frames } = this.now();
     const moved = frame !== was.position.frame || frames !== was.position.frames;
     if (!moved && playing === was.playing && picture === was.picture) return;
     this.state = { playing, picture, position: moved ? { frame, frames } : was.position };
     for (const listener of this.listeners) listener();
   }
+}
+
+/** Where a programme shows what another of the same steps shows at `at`. */
+function placeIn(
+  { plan, range, look }: FoldVideoProgramme,
+  was: FoldVideoProgramme,
+  at: number
+): number {
+  // Diagrams that were just asked for are shown at once, from the one of the step on screen.
+  if (look.diagrams && !was.look.diagrams) {
+    const { step } = foldVideoMomentAt(was.plan, range, at);
+    return foldVideoStepStart(plan, range, step) + FOLD_VIDEO_LEAD_MS;
+  }
+  return foldVideoSamePlace(was.plan, plan, range, at);
 }
 
 function isSameRange(a: FoldVideoRange | undefined, b: FoldVideoRange): boolean {

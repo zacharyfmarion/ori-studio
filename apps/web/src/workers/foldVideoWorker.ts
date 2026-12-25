@@ -5,12 +5,7 @@
  */
 import { expose, transfer } from 'comlink';
 import { nextFoldTask } from '../fold/engine/foldSearch';
-import {
-  FOLD_VIDEO_FPS,
-  FOLD_VIDEO_SIZES,
-  type FoldVideoSize,
-  type FoldVideoStudio,
-} from '../fold/video/foldVideo';
+import { FOLD_VIDEO_FPS, type FoldVideoSize, type FoldVideoStudio } from '../fold/video/foldVideo';
 import { createFoldVideoStudio } from '../fold/video/foldVideoStudio';
 import { FoldVideoSurface } from '../fold/video/foldVideoSurface';
 import { canWriteMp4, openMp4Writer, type Mp4Format } from '../lib/video/mp4Writer';
@@ -31,12 +26,12 @@ const formatOf = ({ width, height }: FoldVideoSize): Mp4Format => ({
 
 const studio = createFoldVideoStudio({
   openCanvas: () => FoldVideoSurface.open(),
-  canWrite: async () => {
-    const sizes = Object.values(FOLD_VIDEO_SIZES);
-    const answers = await Promise.all(sizes.map((size) => canWriteMp4(formatOf(size))));
-    return answers.every(Boolean);
-  },
+  canWrite: (size) => canWriteMp4(formatOf(size)),
   openFile: (size) => openMp4Writer(formatOf(size), { bottomRowFirst: true }),
+  openPicture: (png) =>
+    createImageBitmap(new Blob([png as BlobPart], { type: 'image/png' }), {
+      premultiplyAlpha: 'premultiply',
+    }),
   nextTask: nextFoldTask,
   now: () => performance.now(),
 });

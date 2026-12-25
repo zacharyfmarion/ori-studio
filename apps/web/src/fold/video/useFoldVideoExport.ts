@@ -22,7 +22,14 @@ import { exportFilename } from '../../platform/exportFilename';
 import { useSettingsStore } from '../../store/settingsStore';
 import type { FoldOrbitAngles } from '../canvas/placed/foldPlacedCamera';
 import { FOLD_TURN_VIEW, isFoldOrbitStill } from '../canvas/placed/foldPlacedViews';
-import type { FoldVideoRange, FoldVideoReading, FoldVideoRecording } from './foldVideo';
+import {
+  FOLD_VIDEO_RATES,
+  FOLD_VIDEO_SIZES,
+  type FoldVideoRange,
+  type FoldVideoReading,
+  type FoldVideoRecording,
+  type FoldVideoSize,
+} from './foldVideo';
 import { planFoldVideo } from './foldVideoPlan';
 import { FoldVideoPlayer } from './foldVideoPlayer';
 import type { FoldVideoServices } from './foldVideoServices';
@@ -49,6 +56,10 @@ export interface FoldVideoExportBinding extends Omit<FoldVideoReadingBinding, 's
   patch: (next: Partial<FoldVideoSettings>) => void;
   scope: FoldVideoScope;
   setScope: (scope: FoldVideoScope) => void;
+  /** The file's pixels. */
+  size: FoldVideoSize;
+  /** Whether this browser can make a file of that size; null until it has said. */
+  records: boolean | null;
   /** The steps it plays; null until the sequence is known. */
   range: FoldVideoRange | null;
   player: FoldVideoPlayer;
@@ -79,10 +90,17 @@ export function useFoldVideoExport({
 }): FoldVideoExportBinding {
   const { t } = useTranslation();
   const { session, ...read } = useFoldVideoReading(services);
-  const { reading, cuts, status } = read;
+  const { reading, steps, cuts, status } = read;
 
   const [settings, setSettings] = useState(() => useSettingsStore.getState().foldVideoExport);
   const { shape, speed, captions } = settings;
+  const size = FOLD_VIDEO_SIZES[shape];
+  const pace = useMemo(() => ({ rate: FOLD_VIDEO_RATES[speed], diagram: 0 }), [speed]);
+  const plan = useMemo(() => planFoldVideo(steps, pace), [steps, pace]);
+  const look = useMemo(
+    () => ({ captions, diagrams: pace.diagram > 0, background: '#ffffff' }),
+    [captions, pace]
+  );
   const patch = useCallback(
     (next: Partial<FoldVideoSettings>) =>
       setSettings((current) => normalizeFoldVideoSettings({ ...current, ...next })),
@@ -99,10 +117,9 @@ export function useFoldVideoExport({
         onFailed: (cause) => reportFoldVideoFailure('draw', cause),
       })
   );
-  const plan = useMemo(() => (reading ? planFoldVideo(reading.script.steps) : null), [reading]);
   useEffect(() => {
-    if (plan && range) player.setProgramme({ plan, range, speed, captions });
-  }, [player, plan, range, speed, captions]);
+    if (range) player.setProgramme({ plan, range, look });
+  }, [player, plan, range, look]);
   // Once every step is in, and again for each choice of steps.
   useEffect(() => {
     if (status === 'ready' && range) player.begin(!prefersReducedMotion());
@@ -124,7 +141,20 @@ export function useFoldVideoExport({
   const stop = useRef<AbortController | null>(null);
   const lastSave = useRef<PaperExportLastSave>('none');
   const filename = exportFilename(fileStemOf(title, reading, scope), 'mp4');
-  const canExport = status === 'ready' && work === null && reading?.means.records === true;
+  const [records, setRecords] = useState<boolean | null>(null);
+  useEffect(() => {
+    let asked = true;
+    session.current?.studio.canRecord(size).then(
+      (can) => {
+        if (asked) setRecords(can);
+      },
+      () => undefined
+    );
+    return () => {
+      asked = false;
+    };
+  }, [session, reading, size]);
+  const canExport = status === 'ready' && work === null && records === true;
 
   const exportFailed = (stage: 'encode' | 'save', cause: unknown) => {
     lastSave.current = 'failed';
@@ -195,7 +225,7 @@ export function useFoldVideoExport({
     if (!canExport || !range) return;
     lastSave.current = 'none';
     setExportError(null);
-    const video = await make({ range, speed, look: { shape, captions, orbit: orbit.current } });
+    const video = await make({ range, plan, look: { ...look, orbit: orbit.current }, size });
     if (video) await save(video, range);
     setWork(null);
     setPercent(null);
@@ -219,6 +249,8 @@ export function useFoldVideoExport({
     patch,
     scope,
     setScope,
+    size,
+    records,
     range,
     player,
     turn,

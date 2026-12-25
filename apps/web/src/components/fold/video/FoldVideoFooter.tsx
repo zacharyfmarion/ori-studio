@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FOLD_VIDEO_SIZES } from '../../../fold/video/foldVideo';
 import { foldVideoLackNote } from '../../../fold/video/foldVideoLackNote';
 import type { FoldVideoExportBinding } from '../../../fold/video/useFoldVideoExport';
 import { Button } from '../../ui/Button';
@@ -47,7 +46,7 @@ export function FoldVideoFooter({ binding }: { binding: FoldVideoExportBinding }
 /** One line: how an export is going or why it failed, what keeps it from starting, or the file it will make. */
 function Note({ binding }: { binding: FoldVideoExportBinding }) {
   const { t } = useTranslation();
-  const { player, percent, exportError, status, reading, stepsIn, retry, filename, settings } =
+  const { player, percent, exportError, status, reading, stepsIn, retry, filename, size, records } =
     binding;
   const picture = useSyncExternalStore(player.subscribe, player.picture);
   const tryAgain = t('dialogs:diagramExport.retry', 'Try again');
@@ -74,7 +73,7 @@ function Note({ binding }: { binding: FoldVideoExportBinding }) {
     );
   }
   if (status === 'undrawable') return null;
-  if (reading?.means.records === false) {
+  if (records === false) {
     return (
       <DialogFootNote tone="danger" layout="wide">
         {foldVideoLackNote('encoding', t)}
@@ -104,13 +103,12 @@ function Note({ binding }: { binding: FoldVideoExportBinding }) {
       <span>{t('dialogs:foldVideo.reading', 'Working out the motion…')}</span>
     );
   }
-  const { width, height } = FOLD_VIDEO_SIZES[settings.shape];
   return (
     <>
       <span className={styles.name} title={filename}>
         {filename}
       </span>
-      <span className={styles.size}>{` · ${width} × ${height}`}</span>
+      <span className={styles.size}>{` · ${size.width} × ${size.height}`}</span>
     </>
   );
 }

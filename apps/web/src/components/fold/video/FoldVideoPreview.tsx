@@ -6,11 +6,7 @@ import {
 } from '../../../fold/canvas/placed/foldPlacedCamera';
 import { FOLD_ORBIT_INPUT } from '../../../fold/canvas/placed/foldOrbitInput';
 import { FOLD_TURN_VIEW } from '../../../fold/canvas/placed/foldPlacedViews';
-import {
-  FOLD_VIDEO_SIZES,
-  type FoldVideoShape,
-  type FoldVideoSize,
-} from '../../../fold/video/foldVideo';
+import type { FoldVideoSize } from '../../../fold/video/foldVideo';
 import { foldVideoLackNote } from '../../../fold/video/foldVideoLackNote';
 import type { FoldVideoPlayer } from '../../../fold/video/foldVideoPlayer';
 import type { FoldVideoExportBinding } from '../../../fold/video/useFoldVideoExport';
@@ -44,9 +40,9 @@ export function FoldVideoPreview({ binding }: { binding: FoldVideoExportBinding 
 
 function Picture({ binding, live }: { binding: FoldVideoExportBinding; live: boolean }) {
   const { t } = useTranslation();
-  const { player, settings, status, turned, turn } = binding;
-  const { width, height } = FOLD_VIDEO_SIZES[settings.shape];
-  const canvasRef = useScreen(player, settings.shape);
+  const { player, size, status, turned, turn } = binding;
+  const aspect = size.width / size.height;
+  const canvasRef = useScreen(player, aspect);
   const picture = useSyncExternalStore(player.subscribe, player.picture);
   const camera = useOrbitCamera({
     initialView: { ...FOLD_TURN_VIEW, zoom: 1 },
@@ -61,7 +57,7 @@ function Picture({ binding, live }: { binding: FoldVideoExportBinding; live: boo
       <canvas
         ref={canvasRef}
         className={styles.picture}
-        style={{ '--picture-aspect': String(width / height) } as CSSProperties}
+        style={{ '--picture-aspect': String(aspect) } as CSSProperties}
         role="img"
         aria-label={t('dialogs:export.preview', 'Export preview')}
         data-blank={picture === 'none' || undefined}
@@ -92,7 +88,7 @@ function Picture({ binding, live }: { binding: FoldVideoExportBinding; live: boo
 }
 
 /** Shows the player's pictures on the canvas, asking for them at the size it is laid out at. */
-function useScreen(player: FoldVideoPlayer, shape: FoldVideoShape) {
+function useScreen(player: FoldVideoPlayer, aspect: number) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
@@ -104,14 +100,15 @@ function useScreen(player: FoldVideoPlayer, shape: FoldVideoShape) {
       if (canvas.height !== picture.height) canvas.height = picture.height;
       context.transferFromImageBitmap(picture);
     };
-    const fit = () => player.setScreen({ shape, size: pixelsOf(canvas), show });
+    const fit = () => player.setScreen({ size: pixelsOf(canvas), show });
     fit();
     const stop = typeof ResizeObserver === 'undefined' ? null : observeResizeDeferred(canvas, fit);
     return () => {
       stop?.();
       player.setScreen(null);
     };
-  }, [player, shape]);
+    // A new shape is another size of canvas.
+  }, [player, aspect]);
   return canvasRef;
 }
 

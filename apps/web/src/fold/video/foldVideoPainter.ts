@@ -13,6 +13,7 @@ import {
   type RenderSettings,
 } from '@treemaker/origami-simulator';
 import type { PaperStyle } from '../../lib/paper/paperStyle';
+import { hexToRgbColor } from '../../lib/rgbColor';
 import { FOLDED_3D_CAMERA_DISTANCE_FACTOR } from '../../paper3d/folded3dFrame';
 import { folded3dWindowRenderSettings } from '../../paper3d/folded3dWindow';
 import { FoldedMeshSource } from '../../paper3d/foldedMeshSource';
@@ -52,6 +53,13 @@ export class FoldPaperTooDeepError extends Error {
   }
 }
 
+/** How a picture looks, whatever paper it is of. */
+export interface FoldVideoInk {
+  style: PaperStyle;
+  /** The color behind the paper, as `#rrggbb`. */
+  background: string;
+}
+
 /** A paper in one of its orders, with the context's own copy of it. */
 interface PaintedStage {
   source: FoldedMeshSource;
@@ -78,7 +86,7 @@ export class FoldVideoPainter {
     depthRange: 1,
     camDist: 1,
   };
-  private pens: { style: PaperStyle; shortEdge: number; settings: RenderSettings } | null = null;
+  private pens: (FoldVideoInk & { shortEdge: number; settings: RenderSettings }) | null = null;
 
   private constructor(
     private readonly canvas: OffscreenCanvas | HTMLCanvasElement,
@@ -96,8 +104,8 @@ export class FoldVideoPainter {
     this.painted(paper);
   }
 
-  /** Draw the paper `progress` (0 to 1) of the way along, filling the canvas on a white ground. */
-  draw(paper: FoldMovingPaper, progress: number, shot: FoldVideoShot, style: PaperStyle): void {
+  /** Draw the paper `progress` (0 to 1) of the way along, filling the canvas. */
+  draw(paper: FoldMovingPaper, progress: number, shot: FoldVideoShot, ink: FoldVideoInk): void {
     if (this.core.contextLost) throw new WebGlContextLostError();
     const { mesh, parting, stages } = this.painted(paper);
     const camera = this.aim(shot);
@@ -105,7 +113,7 @@ export class FoldVideoPainter {
     placeFoldPaper(mesh, progress);
     turnFoldPlanes(mesh, stage.lead, stage.planes);
     stage.source.pose(mesh.places, stage.planes);
-    stage.source.render(camera, this.settings(style));
+    stage.source.render(camera, this.settings(ink));
   }
 
   /** Let go of every paper but these. */
@@ -171,19 +179,24 @@ export class FoldVideoPainter {
     return camera;
   }
 
-  private settings(style: PaperStyle): RenderSettings {
+  private settings({ style, background }: FoldVideoInk): RenderSettings {
     const shortEdge = Math.min(this.canvas.width, this.canvas.height);
-    if (this.pens?.style !== style || this.pens.shortEdge !== shortEdge) {
+    if (
+      this.pens?.style !== style ||
+      this.pens.background !== background ||
+      this.pens.shortEdge !== shortEdge
+    ) {
+      const { red, green, blue } = hexToRgbColor(background);
       const settings: RenderSettings = {
         ...folded3dWindowRenderSettings({
           style,
           displayStyle: 'Paper5',
           devicePixelRatio: shortEdge / PEN_EDGE,
         }),
-        background: [1, 1, 1],
+        background: [red / 255, green / 255, blue / 255],
         backgroundAlpha: 1,
       };
-      this.pens = { style, shortEdge, settings };
+      this.pens = { style, background, shortEdge, settings };
     }
     return this.pens.settings;
   }

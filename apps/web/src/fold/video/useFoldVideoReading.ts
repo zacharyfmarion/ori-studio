@@ -3,29 +3,39 @@
  * (`foldVideo.ts`): how far that has got, and a way to start over if it
  * failed. The studio lives as long as the window does.
  */
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import type { FoldVideoReading, FoldVideoStudio, FoldVideoStudioClient } from './foldVideo';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import type {
+  FoldVideoReading,
+  FoldVideoStep,
+  FoldVideoStepFound,
+  FoldVideoStudio,
+  FoldVideoStudioClient,
+} from './foldVideo';
 import type { FoldVideoServices } from './foldVideoServices';
 import { reportFoldVideoFailure } from './reportFoldVideoFailure';
 
 interface Progress {
   /** What the video is of; null until the studio has it. */
   reading: FoldVideoReading | null;
-  /** How many of its steps are in. */
-  stepsIn: number;
-  /** The steps whose paper jumps, by their place in the script. */
-  cuts: readonly number[];
+  /** What was learned of its steps, as far as they are in. */
+  found: readonly FoldVideoStepFound[];
   /** `ready` once every step is in: there are pictures to draw from then on. `undrawable`: never, here. */
   status: 'reading' | 'ready' | 'failed' | 'undrawable';
 }
 
-export interface FoldVideoReadingBinding extends Progress {
+export interface FoldVideoReadingBinding extends Omit<Progress, 'found'> {
+  /** The script's steps, each with the time it was found to take once it is in. */
+  steps: readonly FoldVideoStep[];
+  /** How many of them are in. */
+  stepsIn: number;
+  /** The steps whose paper jumps, by their place in the script. */
+  cuts: readonly number[];
   /** The studio at work, and the signal that it has been ended. */
   session: RefObject<{ studio: FoldVideoStudio; signal: AbortSignal } | null>;
   retry: () => void;
 }
 
-const NOTHING_READ: Progress = { reading: null, stepsIn: 0, cuts: [], status: 'reading' };
+const NOTHING_READ: Progress = { reading: null, found: [], status: 'reading' };
 
 export function useFoldVideoReading({
   startStudio,
@@ -56,21 +66,19 @@ export function useFoldVideoReading({
     }
     const { studio } = client;
     session.current = { studio, signal };
-    let stepsIn = 0;
-    let cuts: readonly number[] = [];
+    let found: readonly FoldVideoStepFound[] = [];
     read({
       studio,
       signal,
       onOpen: (reading) => {
-        const { draws } = reading.means;
+        const { draws } = reading;
         tell({ reading, status: draws ? 'reading' : 'undrawable' });
         // Nobody will see how the paper moves, so there is no working it out.
         if (!draws) controller.abort();
       },
-      onStep: (step, cut) => {
-        stepsIn += 1;
-        if (cut) cuts = [...cuts, step];
-        tell({ stepsIn, cuts });
+      onStep: (_step, learned) => {
+        found = [...found, learned];
+        tell({ found });
       },
     }).then(() => tell({ status: 'ready' }), failed);
 
@@ -86,5 +94,15 @@ export function useFoldVideoReading({
     setAttempt((count) => count + 1);
   }, []);
 
-  return { ...progress, session, retry };
+  const { reading, found, status } = progress;
+  const steps = useMemo(
+    () =>
+      (reading?.script.steps ?? []).map((step, k) => ({
+        ...step,
+        folds: found[k]?.folds ?? step.folds,
+      })),
+    [reading, found]
+  );
+  const cuts = useMemo(() => found.flatMap(({ cut }, step) => (cut ? [step] : [])), [found]);
+  return { reading, steps, stepsIn: found.length, cuts, status, session, retry };
 }

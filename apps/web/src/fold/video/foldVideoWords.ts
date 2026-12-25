@@ -21,7 +21,6 @@ export interface FoldVideoWords {
   size: number;
 }
 
-const COLOR = '#383a42';
 const FAMILY = 'system-ui, sans-serif';
 
 /** The sentence's type size, as a share of the box's height, and the number's beside it. */
@@ -118,11 +117,12 @@ function widestWord(
 export function drawFoldVideoWords(
   pen: FoldVideoPen,
   { number, lines, size }: FoldVideoWords,
-  box: FoldVideoBox
+  box: FoldVideoBox,
+  ink: string
 ): void {
   const middle = box.x + box.width / 2;
   const first = box.y + size * FIRST_LINE;
-  pen.fillStyle = COLOR;
+  pen.fillStyle = ink;
   pen.textAlign = 'center';
   pen.textBaseline = 'alphabetic';
   if (number !== null) {

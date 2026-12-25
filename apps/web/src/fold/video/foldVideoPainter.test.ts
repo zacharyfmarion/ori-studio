@@ -6,6 +6,8 @@ import type { FoldVideoSize } from './foldVideo';
 import { atRest, flapOver, flapsAround, shotOf } from './foldMovingPaper.testSupport';
 import { FoldPaperTooDeepError, FoldVideoPainter } from './foldVideoPainter';
 
+const white = { style, background: '#ffffff' };
+
 const square: FoldVideoSize = { width: 540, height: 540 };
 
 /** A painter on a context that keeps what each picture was drawn with. */
@@ -22,9 +24,9 @@ function easel(size = square) {
     painter,
     machine,
     /** What a picture is made of: its clears, then the draws of paper and of lines. */
-    picture(paper: FoldMovingPaper, progress: number, shot = shotOf(paper, size)) {
+    picture(paper: FoldMovingPaper, progress: number, shot = shotOf(paper, size), ink = white) {
       const first = machine.events.length;
-      painter.draw(paper, progress, shot, style);
+      painter.draw(paper, progress, shot, ink);
       const events = machine.events.slice(first);
       return {
         clears: events.flatMap((event) => (event.kind === 'clear' ? [event.clear] : [])),
@@ -62,11 +64,14 @@ describe('drawing a moving paper', () => {
     expect(new Set([start, under, goal]).size).toBe(3);
   });
 
-  it('fills the whole canvas with white first', () => {
-    const { clears, draws } = easel({ width: 960, height: 540 }).picture(flapOver(), 0.5);
+  it('fills the whole canvas with the background first', () => {
+    const on = easel({ width: 960, height: 540 });
+    const { clears, draws } = on.picture(flapOver(), 0.5);
     expect(clears[0]!.state.clearColor).toEqual([1, 1, 1, 1]);
     expect(clears[0]!.mask & GL_ENUMS.COLOR_BUFFER_BIT).toBeTruthy();
     for (const { state } of draws) expect(state.viewport).toEqual([0, 0, 960, 540]);
+    const blue = on.picture(flapOver(), 0.5, undefined, { style, background: '#003366' });
+    expect(blue.clears[0]!.state.clearColor).toEqual([0, 0.2, 0.4, 1]);
   });
 
   it('looks from where the shot says', () => {

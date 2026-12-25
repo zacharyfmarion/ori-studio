@@ -4,6 +4,7 @@ import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import { FOLD_TURN_VIEW } from '../canvas/placed/foldPlacedViews';
 import type { FoldVideoRecording, FoldVideoStudio } from './foldVideo';
 import { legOf, paperOf, stillOf } from './foldVideoPaper.fixtures';
+import { planFoldVideo } from './foldVideoPlan';
 import { startFoldVideoStudio } from './foldVideoStudioClient';
 
 const never = () => new Promise<never>(() => undefined);
@@ -43,9 +44,11 @@ class StubErrorEvent extends Event {
 beforeEach(() => {
   workers = [];
   answers = {
-    open: vi.fn(async () => ({ draws: true, records: true })),
+    open: vi.fn(async () => true),
     addStep: vi.fn(async () => undefined),
+    addMarks: vi.fn(async () => undefined),
     draw: vi.fn(async () => null),
+    canRecord: vi.fn(async ({ width }) => width < 5000),
     record: vi.fn(never),
     stop: vi.fn(async () => undefined),
   };
@@ -56,8 +59,9 @@ afterEach(() => vi.unstubAllGlobals());
 
 const RECORDING: FoldVideoRecording = {
   range: { first: 0, last: 0 },
-  speed: 'normal',
-  look: { shape: 'square', captions: true, orbit: FOLD_TURN_VIEW },
+  plan: planFoldVideo([{ number: 1, folds: [1000] }], { rate: 1, diagram: 0 }),
+  look: { captions: true, diagrams: false, background: '#ffffff', orbit: FOLD_TURN_VIEW },
+  size: { width: 1080, height: 1080 },
 };
 
 it('asks the worker, handing it the papers rather than copies of them', async () => {
@@ -67,16 +71,26 @@ it('asks the worker, handing it the papers rather than copies of them', async ()
   const legs = structuredClone([legOf({ paper: paperOf([[[0, 0, 0]], [[1, 0, 0]]]) }), legOf()]);
 
   const script = { style: DEFAULT_PAPER_STYLE, steps: [{ number: 1, folds: [1, 1] }] };
-  expect(await studio.open(script, opening)).toEqual({ draws: true, records: true });
-  await studio.addStep(0, legs, 'Fold and unfold.');
+  expect(await studio.open(script, opening)).toBe(true);
+  expect(await studio.canRecord({ width: 8192, height: 8192 })).toBe(false);
+  await studio.addStep(0, { legs, words: 'Fold and unfold.' });
+  const marks = { picture: Uint8Array.of(1, 2, 3), left: 0, right: 1, bottom: 0, top: 1 };
+  await studio.addMarks(0, marks);
 
   expect(vi.mocked(answers.addStep).mock.lastCall).toMatchObject([
     0,
-    [{ paper: { places: Float32Array.of(0, 0, 0, 1, 0, 0) } }, { paper: null }],
-    'Fold and unfold.',
+    {
+      legs: [{ paper: { places: Float32Array.of(0, 0, 0, 1, 0, 0) } }, { paper: null }],
+      words: 'Fold and unfold.',
+    },
+  ]);
+  expect(vi.mocked(answers.addMarks).mock.lastCall).toMatchObject([
+    0,
+    { picture: Uint8Array.of(1, 2, 3), right: 1 },
   ]);
   expect(opening.paper.places).toHaveLength(0);
   expect(legs[0]!.paper!.places).toHaveLength(0);
+  expect(marks.picture).toHaveLength(0);
   end();
 });
 

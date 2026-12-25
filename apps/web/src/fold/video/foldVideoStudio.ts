@@ -8,15 +8,9 @@ import { WebGlContextLostError } from '@treemaker/origami-simulator';
 import type { PaperStyle } from '../../lib/paper/paperStyle';
 import type { Mp4Writer } from '../../lib/video/mp4Writer';
 import type { FoldMovingPaper } from '../engine/foldEngineMotionWire';
-import {
-  FOLD_VIDEO_FPS,
-  FOLD_VIDEO_RATES,
-  FOLD_VIDEO_SIZES,
-  type FoldVideoSize,
-  type FoldVideoStudio,
-} from './foldVideo';
+import type { FoldVideoMarks, FoldVideoSize, FoldVideoStudio } from './foldVideo';
 import { FoldVideoFilm, sameFoldVideoFrame, type FoldVideoFrame } from './foldVideoFilm';
-import { foldVideoLength } from './foldVideoPlan';
+import { foldVideoFrameMs, foldVideoFrames, foldVideoMomentAt } from './foldVideoPlan';
 
 /** Where pictures are drawn (`foldVideoSurface.ts`). */
 export interface FoldVideoCanvas {
@@ -24,7 +18,8 @@ export interface FoldVideoCanvas {
   prepare: (paper: FoldMovingPaper) => void;
   /** Let go of every paper but these. */
   keep: (papers: readonly FoldMovingPaper[]) => void;
-  draw: (frame: FoldVideoFrame, style: PaperStyle) => void;
+  /** `marks` is the opened picture of the frame's own, if it has any. */
+  draw: (frame: FoldVideoFrame, style: PaperStyle, marks: ImageBitmap | null) => void;
   /** The picture just drawn, handed over. */
   take: () => ImageBitmap;
   /** The picture just drawn as RGBA pixels, its bottom row first. */
@@ -34,9 +29,11 @@ export interface FoldVideoCanvas {
 export interface FoldVideoStudioTools {
   /** Null where this browser cannot draw a video. */
   openCanvas: () => FoldVideoCanvas | null;
-  /** Whether this browser can write a video of each shape. */
-  canWrite: () => Promise<boolean>;
+  /** Whether this browser can write a video of that size. */
+  canWrite: (size: FoldVideoSize) => Promise<boolean>;
   openFile: (size: FoldVideoSize) => Promise<Mp4Writer>;
+  /** The pixels of a PNG file. */
+  openPicture: (png: Uint8Array) => Promise<ImageBitmap>;
   /** Lets in the messages that have come. */
   nextTask: () => Promise<void>;
   /** Milliseconds, monotonic. */
@@ -55,6 +52,8 @@ export function createFoldVideoStudio(tools: FoldVideoStudioTools): FoldVideoStu
   let canvas: FoldVideoCanvas | null = null;
   /** The papers the canvas has ready, the last used first. */
   let ready: FoldMovingPaper[] = [];
+  /** The marks drawn last, opened: a step shows its own for a second or two and is done with them. */
+  let marks: { of: FoldVideoMarks; picture: ImageBitmap } | null = null;
   let shown: FoldVideoFrame | null = null;
   let recording: { stopped: boolean; file: Mp4Writer | null } | null = null;
 
@@ -78,26 +77,37 @@ export function createFoldVideoStudio(tools: FoldVideoStudioTools): FoldVideoStu
     canvas?.prepare(paper);
   };
 
+  const marksOf = async ({ marks: asked }: FoldVideoFrame): Promise<ImageBitmap | null> => {
+    if (!asked) return null;
+    if (marks?.of !== asked.marks) {
+      const picture = await tools.openPicture(asked.marks.picture);
+      marks?.picture.close();
+      marks = { of: asked.marks, picture };
+    }
+    return marks.picture;
+  };
+
   /** Draws on the canvas there is, or on another where that is gone. */
-  const paintOnce = (frame: FoldVideoFrame): FoldVideoCanvas => {
+  const paintOnce = (frame: FoldVideoFrame, drawn: ImageBitmap | null): FoldVideoCanvas => {
     if (!canvas) {
       canvas = tools.openCanvas();
       ready = [];
     }
     if (!canvas) throw new Error('This browser cannot draw the video.');
     prepare(frame.paper);
-    canvas.draw(frame, opened().style);
+    canvas.draw(frame, opened().style, drawn);
     return canvas;
   };
 
-  const paint = (frame: FoldVideoFrame): FoldVideoCanvas => {
+  const paint = async (frame: FoldVideoFrame): Promise<FoldVideoCanvas> => {
+    const drawn = await marksOf(frame);
     try {
-      return paintOnce(frame);
+      return paintOnce(frame, drawn);
     } catch (error) {
       if (!(error instanceof WebGlContextLostError)) throw error;
       // The browser took the canvas back (a graphics reset, too many in use): start another.
       canvas = null;
-      return paintOnce(frame);
+      return paintOnce(frame, drawn);
     }
   };
 
@@ -106,17 +116,23 @@ export function createFoldVideoStudio(tools: FoldVideoStudioTools): FoldVideoStu
       film = new FoldVideoFilm(script, opening);
       style = script.style;
       canvas = tools.openCanvas();
-      return { draws: canvas !== null, records: canvas !== null && (await tools.canWrite()) };
+      return canvas !== null;
     },
 
-    async addStep(step, legs, words) {
-      opened().film.addStep(step, legs, words);
+    canRecord: (size) => tools.canWrite(size),
+
+    async addStep(step, read) {
+      opened().film.addStep(step, read);
     },
 
-    async draw({ range, at, look, size }) {
-      const frame = opened().film.frameAt(range, at, look, size);
+    async addMarks(step, of) {
+      opened().film.addMarks(step, of);
+    },
+
+    async draw(asked) {
+      const frame = opened().film.frameAt(asked);
       if (!frame || (shown && sameFoldVideoFrame(shown, frame))) return null;
-      const picture = paint(frame).take();
+      const picture = (await paint(frame)).take();
       shown = frame;
       const { next } = frame;
       // Once this picture is on its way, so that the next paper does not start with a stumble. If it
@@ -129,14 +145,12 @@ export function createFoldVideoStudio(tools: FoldVideoStudioTools): FoldVideoStu
       return picture;
     },
 
-    async record({ range, speed, look }, onProgress) {
+    async record(video, onProgress) {
       const { film } = opened();
+      const { range, plan, size } = video;
       const run: NonNullable<typeof recording> = { stopped: false, file: null };
       recording = run;
-      const size = FOLD_VIDEO_SIZES[look.shape];
-      // How much of the plan passes between two frames.
-      const step = (1000 / FOLD_VIDEO_FPS) * FOLD_VIDEO_RATES[speed];
-      const frames = Math.round(foldVideoLength(film.plan, range) / step);
+      const frames = foldVideoFrames(plan, range);
       try {
         const file = await tools.openFile(size);
         run.file = file;
@@ -145,10 +159,11 @@ export function createFoldVideoStudio(tools: FoldVideoStudioTools): FoldVideoStu
         let last: FoldVideoFrame | null = null;
         let lookedUp = tools.now();
         for (let k = 0; k < frames; k += 1) {
-          const frame = film.frameAt(range, k * step, look, size);
+          const moment = foldVideoMomentAt(plan, range, k * foldVideoFrameMs(plan));
+          const frame = film.frameAt({ ...video, moment });
           if (!frame) throw new Error('The video still lacks some of its steps.');
           const same = last !== null && sameFoldVideoFrame(last, frame);
-          if (!same) paint(frame).read(pixels);
+          if (!same) (await paint(frame)).read(pixels);
           last = frame;
           await file.add(same ? null : pixels);
           if (tools.now() - lookedUp < LOOK_UP_MS) continue;

@@ -96,7 +96,8 @@ describe('setFoldVideoWords', () => {
 describe('drawFoldVideoWords', () => {
   const drawn = (sentence: string, number: number | null) => {
     const pen = standInPen();
-    drawFoldVideoWords(pen, setFoldVideoWords(pen, number, sentence, box), box);
+    drawFoldVideoWords(pen, setFoldVideoWords(pen, number, sentence, box), box, '#123456');
+    expect(pen.fillStyle).toBe('#123456');
     return pen.written;
   };
 

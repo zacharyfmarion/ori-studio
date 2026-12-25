@@ -4,22 +4,36 @@ import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import type { Mp4Writer } from '../../lib/video/mp4Writer';
 import { FOLD_TURN_VIEW } from '../canvas/placed/foldPlacedViews';
 import type { FoldMotionLeg, FoldMovingPaper } from '../engine/foldEngineMotionWire';
-import type { FoldVideoLook, FoldVideoPicture, FoldVideoRange, FoldVideoScript } from './foldVideo';
+import type {
+  FoldVideoLook,
+  FoldVideoMarks,
+  FoldVideoPicture,
+  FoldVideoRange,
+  FoldVideoRecording,
+  FoldVideoScript,
+} from './foldVideo';
 import type { FoldVideoFrame } from './foldVideoFilm';
 import { legOf, paperOf, stillOf } from './foldVideoPaper.fixtures';
+import { foldVideoMomentAt, planFoldVideo } from './foldVideoPlan';
 import { createFoldVideoStudio, type FoldVideoCanvas } from './foldVideoStudio';
 
-const LOOK: FoldVideoLook = { shape: 'square', captions: true, orbit: FOLD_TURN_VIEW };
+const LOOK: FoldVideoLook = {
+  captions: true,
+  diagrams: false,
+  background: '#ffffff',
+  orbit: FOLD_TURN_VIEW,
+};
 const BOTH: FoldVideoRange = { first: 0, last: 1 };
 const SIZE = { width: 400, height: 400 };
 
 const SCRIPT: FoldVideoScript = {
   style: DEFAULT_PAPER_STYLE,
   steps: [
-    { number: 1, folds: [1000] },
+    { number: 1, folds: [1000], marked: true },
     { number: 2, folds: [1000] },
   ],
 };
+const NORMAL = planFoldVideo(SCRIPT.steps, { rate: 1, diagram: 0 });
 
 /** The right half of a unit sheet going up and over. */
 function folding(panels = 1): FoldMotionLeg {
@@ -41,19 +55,24 @@ const OPENING = stillOf([
 ]);
 
 type StubCanvas = ReturnType<typeof stubCanvas>;
+type StubPicture = ImageBitmap & { of: Uint8Array };
 
 /** A canvas that only notes what it is asked. */
 function stubCanvas() {
   const drawn: FoldVideoFrame[] = [];
+  const marked: (ImageBitmap | null)[] = [];
   const prepared: FoldMovingPaper[] = [];
   const canvas: FoldVideoCanvas = {
     prepare: (paper) => void prepared.push(paper),
     keep: vi.fn(),
-    draw: (frame) => void drawn.push(frame),
+    draw: (frame, _style, marks) => {
+      drawn.push(frame);
+      marked.push(marks);
+    },
     take: () => ({ close: () => undefined }) as ImageBitmap,
     read: (pixels) => void pixels.fill(drawn.length),
   };
-  return { canvas, drawn, prepared };
+  return { canvas, drawn, marked, prepared };
 }
 
 /** A canvas the browser has taken back. */
@@ -90,28 +109,33 @@ function setUp({
 }: { canvases?: (StubCanvas | null)[]; file?: Mp4Writer; canWrite?: boolean } = {}) {
   const spare = canvases.map((stub) => stub?.canvas);
   let clock = 0;
+  const openPicture = vi.fn(
+    async (of: Uint8Array) => ({ of, close: vi.fn() }) as unknown as StubPicture
+  );
+  const openFile = vi.fn(async () => file);
   const studio = createFoldVideoStudio({
     openCanvas: () => spare.shift() ?? null,
-    canWrite: async () => canWrite,
-    openFile: async () => file,
+    canWrite: async ({ width }) => canWrite && width <= 4096,
+    openFile,
+    openPicture,
     nextTask: () => new Promise((resolve) => setTimeout(resolve, 0)),
     // Every look at it is 15 ms later than the last.
     now: () => (clock += 15),
   });
-  return { studio, ...canvases[0]! };
+  return { studio, openFile, openPicture, ...canvases[0]! };
 }
 
 async function ready(options?: Parameters<typeof setUp>[0], legs = [folding(), folding()]) {
   const made = setUp(options);
   await made.studio.open(SCRIPT, OPENING);
   for (const [step, leg] of legs.entries())
-    await made.studio.addStep(step, [leg], `Step ${step + 1} of it`);
+    await made.studio.addStep(step, { legs: [leg], words: `Step ${step + 1} of it` });
   return { ...made, legs };
 }
 
 const picture = (at: number, rest: Partial<FoldVideoPicture> = {}): FoldVideoPicture => ({
   range: BOTH,
-  at,
+  moment: foldVideoMomentAt(NORMAL, BOTH, at),
   look: LOOK,
   size: SIZE,
   ...rest,
@@ -121,7 +145,7 @@ describe('the preview', () => {
   it('has a picture once every step is in, and a new one only when it differs', async () => {
     const { studio, drawn, legs } = await ready(undefined, [folding()]);
     expect(await studio.draw(picture(0))).toBeNull();
-    await studio.addStep(1, [folding()], 'Step 2 of it');
+    await studio.addStep(1, { legs: [folding()], words: 'Step 2 of it' });
 
     expect(await studio.draw(picture(0))).not.toBeNull();
     expect(drawn[0]).toMatchObject({
@@ -158,7 +182,7 @@ describe('the preview', () => {
     await studio.draw(picture(1e6));
     expect(canvas.keep).not.toHaveBeenCalled();
     const third = folding(15_000);
-    await studio.addStep(0, [third], 'Again');
+    await studio.addStep(0, { legs: [third], words: 'Again' });
     await studio.draw(picture(600));
     expect(canvas.keep).toHaveBeenLastCalledWith([third.paper, legs[1]!.paper]);
   });
@@ -180,42 +204,93 @@ describe('the preview', () => {
   });
 });
 
-describe('opening', () => {
-  it('says what this browser can do', async () => {
-    const all = setUp();
-    expect(await all.studio.open(SCRIPT, OPENING)).toEqual({ draws: true, records: true });
-    const drawsOnly = setUp({ canWrite: false });
-    expect(await drawsOnly.studio.open(SCRIPT, OPENING)).toEqual({ draws: true, records: false });
-    const nothing = setUp({ canvases: [] });
-    expect(await nothing.studio.open(SCRIPT, OPENING)).toEqual({ draws: false, records: false });
+describe('what this browser can do', () => {
+  it('is said on opening, and for each size of the file', async () => {
+    const { studio } = setUp();
+    expect(await studio.open(SCRIPT, OPENING)).toBe(true);
+    expect(await studio.canRecord({ width: 1080, height: 1080 })).toBe(true);
+    expect(await studio.canRecord({ width: 8192, height: 8192 })).toBe(false);
+    expect(await setUp({ canvases: [] }).studio.open(SCRIPT, OPENING)).toBe(false);
+  });
+});
+
+describe('the marks of a step', () => {
+  const plan = planFoldVideo(
+    SCRIPT.steps.map((step) => ({ ...step, marked: true })),
+    { rate: 1, diagram: 1000 }
+  );
+  const marksOf = (step: number): FoldVideoMarks => ({
+    picture: Uint8Array.of(step),
+    left: 0,
+    right: 1,
+    bottom: 0,
+    top: 1,
+  });
+  const asked = (at: number) =>
+    picture(0, {
+      moment: foldVideoMomentAt(plan, BOTH, at),
+      look: { ...LOOK, diagrams: true },
+    });
+  const second = plan.steps[1]!.diagram.start;
+
+  it('are opened once they show, and kept until another’s do', async () => {
+    const { studio, openPicture, marked } = await ready();
+    await studio.addMarks(0, marksOf(0));
+    await studio.addMarks(1, marksOf(1));
+    await studio.draw(asked(0));
+    expect(openPicture).not.toHaveBeenCalled();
+    expect(marked.at(-1)).toBeNull();
+
+    // Coming up, standing, and going.
+    const { start, end } = plan.steps[0]!.diagram;
+    for (const at of [start - 100, start, end + 100]) await studio.draw(asked(at));
+    expect(openPicture).toHaveBeenCalledExactlyOnceWith(Uint8Array.of(0));
+    const first = marked.at(-1)!;
+    expect(marked.slice(1)).toEqual([first, first, first]);
+
+    await studio.draw(asked(second));
+    expect(openPicture).toHaveBeenLastCalledWith(Uint8Array.of(1));
+    expect(first.close).toHaveBeenCalledOnce();
+    expect(marked.at(-1)).not.toBe(first);
   });
 
-  it('refuses a step with more motions than its script has time for', async () => {
-    const { studio } = setUp();
-    await studio.open(SCRIPT, OPENING);
-    await expect(studio.addStep(0, [folding(), folding()], 'Two')).rejects.toThrow('2 motions');
+  it('go into the file', async () => {
+    const { studio, drawn } = await ready();
+    await studio.addMarks(0, marksOf(0));
+    const look = { ...LOOK, diagrams: true };
+    await studio.record({ range: BOTH, plan, look, size: SIZE }, () => undefined);
+    const shares = drawn.flatMap(({ marks }) => marks?.shown ?? []);
+    expect(shares).toContain(1);
+    // Up, and down again.
+    expect(shares.filter((share) => share < 1).length).toBeGreaterThan(10);
   });
 });
 
 describe('a recording', () => {
-  const recording = { range: BOTH, speed: 'normal', look: LOOK } as const;
+  const recording: FoldVideoRecording = {
+    range: BOTH,
+    plan: NORMAL,
+    look: LOOK,
+    size: { width: 64, height: 48 },
+  };
   /** Each step 420 + 1000 + 320 ms, and 1600 at the end. */
   const LENGTH_MS = 2 * 1740 + 1600;
 
   it('has thirty pictures a second, drawing only those that differ', async () => {
     const file = stubFile();
-    const { studio, drawn } = await ready({ file });
+    const { studio, drawn, openFile } = await ready({ file });
     const progress = vi.fn();
     expect(await studio.record(recording, progress)).toEqual(Uint8Array.of(1, 2, 3));
 
     const pictures = file.add.mock.calls.map(([pixels]) => pixels);
     expect(pictures).toHaveLength(Math.round((LENGTH_MS * 30) / 1000));
-    expect(pictures[0]).toHaveLength(1080 * 1080 * 4);
+    expect(openFile).toHaveBeenCalledWith(recording.size);
+    expect(pictures[0]).toHaveLength(64 * 48 * 4);
     expect(pictures.filter(Boolean)).toHaveLength(drawn.length);
-    // Two seconds of folding out of five.
+    // Two seconds of folding, and after each fold three quarters of one for the camera, out of five.
     expect(drawn.length).toBeGreaterThanOrEqual(60);
-    expect(drawn.length).toBeLessThan(80);
-    expect(drawn.every(({ size }) => size.width === 1080 && size.height === 1080)).toBe(true);
+    expect(drawn.length).toBeLessThan(60 + 2 * 25);
+    expect(drawn.every(({ size }) => size === recording.size)).toBe(true);
 
     const shares = progress.mock.calls.map(([share]) => share as number);
     expect(shares.length).toBeGreaterThan(5);
@@ -224,15 +299,16 @@ describe('a recording', () => {
   });
 
   it('is shorter when it plays faster, or plays fewer steps', async () => {
-    const pictures = async (change: Partial<Parameters<typeof studio.record>[0]>) => {
+    const at = (rate: number) => ({ plan: planFoldVideo(SCRIPT.steps, { rate, diagram: 0 }) });
+    const pictures = async (change: Partial<FoldVideoRecording>) => {
       file.add.mockClear();
       await studio.record({ ...recording, ...change }, () => undefined);
       return file.add.mock.calls.length;
     };
     const file = stubFile();
     const { studio } = await ready({ file });
-    expect(await pictures({ speed: 'fast' })).toBe(Math.round((LENGTH_MS * 30) / 1700));
-    expect(await pictures({ speed: 'slow' })).toBe(Math.round((LENGTH_MS * 30) / 600));
+    expect(await pictures(at(1.7))).toBe(Math.round((LENGTH_MS * 30) / 1700));
+    expect(await pictures(at(0.6))).toBe(Math.round((LENGTH_MS * 30) / 600));
     expect(await pictures({ range: { first: 1, last: 1 } })).toBe(
       Math.round(((1740 + 1600) * 30) / 1000)
     );
@@ -262,6 +338,13 @@ describe('a recording', () => {
     });
     const { studio } = await ready({ file });
     await expect(studio.record(recording, () => undefined)).rejects.toThrow('no room');
+    expect(file.cancel).toHaveBeenCalled();
+  });
+
+  it('has nothing to record until every step is in', async () => {
+    const file = stubFile();
+    const { studio } = await ready({ file }, [folding()]);
+    await expect(studio.record(recording, () => undefined)).rejects.toThrow('lacks some');
     expect(file.cancel).toHaveBeenCalled();
   });
 

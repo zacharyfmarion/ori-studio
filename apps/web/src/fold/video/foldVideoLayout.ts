@@ -20,22 +20,25 @@ export interface FoldVideoLayout {
 
 /** The height of the words, as a share of the picture's shorter edge. */
 const WORDS = 0.17;
-/** How far down a tall picture anything may stand: phone apps lay their own controls over the rest. */
-const TALL_FLOOR = 0.8;
-/** How wide a line of words may be: shorter in a wide picture, where it would be a long way to read across. */
+/** A picture this many times as tall as wide is seen on a phone, which lays its own controls over the bottom: nothing may stand there. */
+const PHONE = 1.7;
+const PHONE_FLOOR = 0.8;
+/** How wide a line of words may be, as a share of the picture's width, and of its shorter edge: longer is a long way to read across. */
 const LINE = 0.82;
-const WIDE_LINE = 0.6;
+const LONGEST_LINE = 1.07;
 
 export function foldVideoLayout(
-  { shape, captions }: Pick<FoldVideoLook, 'shape' | 'captions'>,
+  { captions }: Pick<FoldVideoLook, 'captions'>,
   { width, height }: FoldVideoSize
 ): FoldVideoLayout {
   if (!captions) return { paper: { x: 0, y: 0, width, height }, words: null };
-  const wordsHeight = Math.min(width, height) * WORDS;
-  const floor = shape === 'tall' ? height * TALL_FLOOR : height;
+  const shortEdge = Math.min(width, height);
+  const wordsHeight = shortEdge * WORDS;
+  const floor = height >= width * PHONE ? height * PHONE_FLOOR : height;
   const top = floor - wordsHeight;
-  const line = width * (shape === 'wide' ? WIDE_LINE : LINE);
-  const paperTop = shape === 'tall' ? top - width : 0;
+  const line = Math.min(width * LINE, shortEdge * LONGEST_LINE);
+  // No taller than wide, right over the words: in a tall picture they would else stand apart.
+  const paperTop = Math.max(0, top - width);
   return {
     paper: { x: 0, y: paperTop, width, height: top - paperTop },
     words: { x: (width - line) / 2, y: top, width: line, height: wordsHeight },

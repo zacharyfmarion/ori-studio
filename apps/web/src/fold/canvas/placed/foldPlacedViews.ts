@@ -654,6 +654,9 @@ export function foldOrbitTurnAt(
  * over as none and lands at once rather than tweening a few 1e-8 rad.
  */
 export function isFoldOrbitStill(from: FoldOrbitAngles, to: FoldOrbitAngles): boolean {
-  const between = multiplyMat3(foldOrbitRotation(to), transposeMat3(foldOrbitRotation(from)));
-  return axisAngle(between) === null;
+  return isSameFoldRotation(foldOrbitRotation(from), foldOrbitRotation(to));
 }
+
+/** Whether two rotations are one, to within rounding. */
+export const isSameFoldRotation = (one: Mat3, other: Mat3): boolean =>
+  axisAngle(multiplyMat3(other, transposeMat3(one))) === null;

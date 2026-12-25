@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { foldHomeRotation } from '../canvas/placed/foldPlacedCamera';
+import { isSameFoldRotation } from '../canvas/placed/foldPlacedViews';
 import { precreaseAt, valleyAt } from '../document/foldSequence.fixtures';
 import type { FoldOp, FoldRepeatOp } from '../document/foldSequenceDocument';
-import { foldVideoPace } from './foldVideoPace';
+import type { FoldMotionLeg } from '../engine/foldEngineMotionWire';
+import { foldVideoFolds, foldVideoPace } from './foldVideoPace';
+import { BACK, FRONT, legOf, paperOf } from './foldVideoPaper.fixtures';
 import { FOLD_VIDEO_BETWEEN_MS } from './foldVideoPlan';
 
 const pinch: FoldOp = {
@@ -87,5 +91,77 @@ describe('foldVideoPace', () => {
     expect(lengths).toHaveLength(60);
     // Four pictures of the file at the normal speed.
     expect(Math.min(...lengths)).toBeGreaterThan((4 * 1000) / 30);
+  });
+});
+
+describe('foldVideoFolds', () => {
+  const paper = paperOf([
+    [
+      [0, 0, 0],
+      [1, 0, 0],
+      [0, 1, 0],
+    ],
+  ]);
+  const moves = legOf({ paper });
+  const cuts = legOf({ paper, cut: 'no_path' });
+
+  it('plays each fold that moves at its own length', () => {
+    expect(foldVideoFolds(valleyAt(0.5), [moves])).toEqual({
+      legs: [moves],
+      folds: foldVideoPace(valleyAt(0.5)),
+    });
+    expect(foldVideoFolds(precreaseAt(0.5), [moves, moves]).folds).toEqual([950, 950]);
+  });
+
+  it('gives a fold that cuts to its result longer, and one that is long already no less', () => {
+    expect(foldVideoFolds(valleyAt(0.5), [cuts]).folds).toEqual([2200]);
+    expect(foldVideoFolds(reverse, [cuts]).folds).toEqual(foldVideoPace(reverse));
+    expect(foldVideoFolds(precreaseAt(0.5), [cuts, moves]).folds).toEqual([1500, 950]);
+  });
+
+  it('quickens the folds of a long Repeat, those that cut among them, to its four seconds', () => {
+    const op = repeatOf(valleyAt(0.5), valleyAt(0.5), valleyAt(0.5), valleyAt(0.5));
+    const { folds } = foldVideoFolds(op, [cuts, moves, cuts, moves]);
+    expect(played(folds)).toBeCloseTo(4000, 6);
+    expect(folds[0]! / folds[1]!).toBeCloseTo(2200 / 1050, 9);
+  });
+
+  it('makes a fold that also turns the model first, and turns it after', () => {
+    const both = legOf({ paper, start_view: FRONT, goal_view: BACK });
+    const { legs, folds } = foldVideoFolds(valleyAt(0.5), [both]);
+    const [fold, turn] = legs as [FoldMotionLeg, FoldMotionLeg];
+    expect(folds).toEqual([1050, 1400]);
+    expect(fold).toMatchObject({ paper, start_view: FRONT });
+    expect(isSameFoldRotation(foldHomeRotation(fold.goal_view), foldHomeRotation(FRONT))).toBe(
+      true
+    );
+    expect(turn).toMatchObject({ paper: null, cut: null, landing: null, goal_view: BACK });
+    expect(turn.start_view).toBe(fold.goal_view);
+  });
+
+  it('does not take paper whose own frame turns for a model that does', () => {
+    // Half a turn about the vertical: the state's frame lies face down in the one before it.
+    const landing: FoldMotionLeg['landing'] = {
+      r: [
+        [-1, 0, 0],
+        [0, 1, 0],
+        [0, 0, -1],
+      ],
+      t: [1, 0, 0],
+    };
+    const leg = legOf({ paper, landing, start_view: FRONT, goal_view: BACK });
+    expect(foldVideoFolds(valleyAt(0.5), [leg])).toEqual({ legs: [leg], folds: [1050] });
+  });
+
+  it('leaves a step that only turns the model as it is', () => {
+    const turn = legOf({ start_view: FRONT, goal_view: BACK });
+    expect(foldVideoFolds({ kind: 'turn', axis: 'vertical' }, [turn])).toEqual({
+      legs: [turn],
+      folds: [1400],
+    });
+  });
+
+  it('refuses a motion it has no lengths for', () => {
+    expect(() => foldVideoFolds(precreaseAt(0.5), [moves])).toThrow(RangeError);
   });
 });
