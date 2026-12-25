@@ -740,6 +740,13 @@ describe('a step with a pose', () => {
     expect(offMiddle(pictureAt(during(0)))).toBeLessThan(1);
   });
 
+  it('is seen from no nearer than all of its paper can be drawn from', () => {
+    const { sceneAt } = flat([{ pose: poseOf({ radius: 0.3 }) }]);
+    const { centre, radius } = sceneAt(during(0)).shot;
+    for (const [x, y, z] of SHEET)
+      expect(Math.hypot(x - centre[0], y - centre[1], z - centre[2])).toBeLessThan(2 * radius);
+  });
+
   it('has its drawing on its paper', () => {
     // The sheet seen from behind, about a point of it that is not its corner.
     const rotation = foldHomeRotation({ flipped: true, rotation: 0.6 });
@@ -773,6 +780,16 @@ describe('a step with a pose', () => {
     );
     // The words may still be those of the step before.
     expectSamePicture(pictureAt(leaving(0, 0.5)), pictureAt(coming(1, 0.5)));
+    // From one that has none, however that is turned.
+    const mixed = flat([{ pose: undefined }, { pose: poseOf({ rotation: next }) }]);
+    for (const orbit of ORBITS) {
+      const seen = look({ orbit });
+      expectSamePicture(mixed.pictureAt(coming(1, 1), seen), mixed.pictureAt(during(1), seen));
+      expectSamePicture(
+        mixed.pictureAt(coming(1, 0), seen),
+        mixed.pictureAt(during(0, { progress: 1 }), seen)
+      );
+    }
   });
 
   it('that is zoomed has its outline in the middle, as large as there is room for, whatever its paper does', () => {
@@ -827,7 +844,8 @@ describe('a step with a pose', () => {
 
   it('that starts on another paper starts the film’s frame, and its size, anew', () => {
     const small = SHEET.map(([x, y]): Place => [5 + x / 10, y / 10, 0]);
-    const { pictureAt } = flat([{}, { opening: stillOf(small) }]);
+    const turned = legOf({ landing: rigid([0, 0, 1], 0.7, [0.3, -0.2, 0]) });
+    const { pictureAt } = flat([{ legs: [turned] }, { opening: stillOf(small) }]);
     expect(likeness(pictureAt(during(0)), pictureAt(during(1)))).toBeCloseTo(1, 2);
   });
 

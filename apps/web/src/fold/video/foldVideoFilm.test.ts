@@ -307,6 +307,49 @@ describe('the steps of a diagram', () => {
     t.forEach((value, k) => expect(value).toBeCloseTo(paper!.shot.centre[k]!, 9));
   });
 
+  it('show one paper as either of two on the way between them, where an outline or a light is only one’s', () => {
+    const own = [{}, { pose: poseOf({ window }) }, {}, { light }, { light }];
+    const film = new FoldVideoFilm({ steps: own.map((_, number) => ({ number, folds: [] })) });
+    own.forEach((rest, step) =>
+      film.addStep(step, {
+        ...(step === 0 && { opening: stillOf(SHEET) }),
+        legs: [legOf()],
+        words: '',
+        pose: poseOf(),
+        ...rest,
+      })
+    );
+    const halfwayFrom = (step: number) =>
+      film
+        .frameAt({
+          range: { first: 0, last: 4 },
+          moment: {
+            ...{ step, marks: 0, fold: 0, progress: 1 },
+            camera: { from: step, to: step + 1, settled: 0.5 },
+          },
+          look: LOOK,
+          size: SIZE,
+        })!
+        .layers.map(({ share, paper, window }) => ({
+          share,
+          window: window?.window ?? null,
+          style: paper!.style,
+        }));
+    const { style } = LOOK;
+    const lit = { ...style, light };
+    const half = { share: 0.5, window: null, style };
+    expect(halfwayFrom(0)).toEqual([
+      { ...half, share: 1 },
+      { ...half, window },
+    ]);
+    expect(halfwayFrom(1)).toEqual([{ ...half, share: 1, window }, half]);
+    expect(halfwayFrom(2)).toEqual([
+      { ...half, share: 1 },
+      { ...half, style: lit },
+    ]);
+    expect(halfwayFrom(3)).toEqual([{ ...half, share: 1, style: lit }]);
+  });
+
   it('are in the light of their own, and one style for as long as they show', () => {
     const { at } = filmed();
     const styleAt = (time: number) => at(time, false)!.layers.at(-1)!.paper!.style;
@@ -384,5 +427,27 @@ describe('two frames are one picture', () => {
     expect(sameFoldVideoFrame(shown(1), shown(1))).toBe(true);
     expect(sameFoldVideoFrame(shown(1), shown(0.5))).toBe(false);
     expect(sameFoldVideoFrame(shown(0.5), shown(0))).toBe(false);
+  });
+
+  it('nor through outlines drawn in two ways', () => {
+    const edges = ['cut', 'whole', 'whole'] as const;
+    const film = new FoldVideoFilm({ steps: edges.map((_, number) => ({ number, folds: [] })) });
+    edges.forEach((edge, step) => {
+      const opening = step === 0 ? stillOf(SHEET) : undefined;
+      const pose = poseOf({ window: windowOf({ edge }) });
+      film.addStep(step, { opening, legs: [legOf()], words: '', pose });
+    });
+    const shown = (step: number) =>
+      film.frameAt({
+        range: ALL,
+        moment: {
+          ...{ step, marks: 0, fold: 0, progress: 1 },
+          camera: { from: step, to: step, settled: 1 },
+        },
+        look: { ...LOOK, captions: false },
+        size: SIZE,
+      })!;
+    expect(sameFoldVideoFrame(shown(0), shown(0))).toBe(true);
+    expect(sameFoldVideoFrame(shown(0), shown(1))).toBe(false);
   });
 });

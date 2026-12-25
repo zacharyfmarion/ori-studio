@@ -312,9 +312,9 @@ function sameLayer(a: FoldVideoLayer, b: FoldVideoLayer): boolean {
     a.drawing?.paper === b.drawing?.paper &&
     a.drawing?.marks === b.drawing?.marks &&
     a.window?.window === b.window?.window &&
+    // An outline goes along with what it shows.
     sameShot(a.paper?.shot, b.paper?.shot) &&
-    sameShot(a.drawing?.shot, b.drawing?.shot) &&
-    sameShot(a.window?.shot, b.window?.shot)
+    sameShot(a.drawing?.shot, b.drawing?.shot)
   );
 }
 
