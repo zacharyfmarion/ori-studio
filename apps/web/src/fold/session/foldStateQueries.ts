@@ -15,11 +15,12 @@ import type {
   SheetPoint,
 } from '../document/foldSequenceDocument';
 import type { FoldPlaneLandmarks } from '../engine/foldEnginePlaneCalls';
-import { foldStepSummaryAnswer } from '../engine/foldEnginePreview';
+import { foldStepActionAnswer, foldStepSummaryAnswer } from '../engine/foldEnginePreview';
 import type { FoldReached } from '../engine/foldEngineReachWire';
 import { isFoldPlacedParent } from '../engine/foldEngineSpatialWire';
 import {
   type FoldActed,
+  type FoldActionGeometry,
   type FoldAnalysed,
   type FoldEngineOp,
   type FoldEngineOutcome,
@@ -41,20 +42,33 @@ export const FOLD_SCENE_QUERY: FoldStateCall<FoldStateScene> = (engine, state) =
 export const FOLD_PINCH_LENGTH_QUERY: FoldStateCall<number> = (engine, state) =>
   engine.defaultPinchLength(state);
 
-/**
- * The engine's summary of the step that landed a state: its counts, its diff
- * and its layers (plan D14). None when refused, or when the state's parent is
- * no longer held: a surface shows what it knows without it.
- */
-export const FOLD_STEP_SUMMARY_QUERY: FoldStateCall<FoldStepSummarised> = async (engine, state) => {
-  const read = await engine.stepSummary(state).then(
+/** A call as it came out, to be read where its failure is dealt with. */
+const settled = <T>(call: Promise<T>): Promise<() => T> =>
+  call.then(
     (outcome) => () => outcome,
     (error: unknown) => () => {
       throw error;
     }
   );
-  return foldStepSummaryAnswer(read);
-};
+
+/**
+ * The engine's summary of the step that landed a state: its counts, its diff
+ * and its layers (plan D14). None when refused, or when the state's parent is
+ * no longer held: a surface shows what it knows without it.
+ */
+export const FOLD_STEP_SUMMARY_QUERY: FoldStateCall<FoldStepSummarised> = async (engine, state) =>
+  foldStepSummaryAnswer(await settled(engine.stepSummary(state)));
+
+/**
+ * The engine's picture of the step that landed a state, which its arrow is
+ * drawn from (`stepAction`): unlike a fold's picture asked before it is made
+ * ({@link foldActionQuery}), it says what lies over the arrow's head. None for
+ * a step with no picture, and where {@link FOLD_STEP_SUMMARY_QUERY} has none.
+ */
+export const FOLD_STEP_ACTION_QUERY: FoldStateCall<FoldActionGeometry | null> = async (
+  engine,
+  state
+) => foldStepActionAnswer(await settled(engine.stepAction(state)));
 
 /**
  * How many queries with arguments are kept of each kind: a pointer that snaps

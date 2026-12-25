@@ -684,11 +684,11 @@ export function reposeFrame(
 /**
  * How an enlarged step's own picture changed, as the app can say it: moved by
  * a pose it applied (turned, flipped, spread otherwise — the move its marks
- * are carried by, `annotationCarry.ts`), only recoloured (a crease pattern's
- * paper on the other side's colour, which moves nothing), or anything else —
- * a Refresh, a relink, a turn-over, Show as, a camera (null).
+ * are carried by, `annotationCarry.ts`), unmoved (a crease pattern's paper put
+ * on the other side's colour, or a fold captured again as it was), or anything
+ * else — a Refresh, a relink, a turn-over, Show as, a camera (null).
  */
-export type OwnPictureChange = PictureMove | 'recoloured' | null;
+export type OwnPictureChange = PictureMove | 'unmoved' | null;
 
 /**
  * An enlarged step whose own picture changed, `before` to `after` (Revision
@@ -700,7 +700,7 @@ export type OwnPictureChange = PictureMove | 'recoloured' | null;
  * - **re-posed** (`change` a move): {@link reposeFrame} — the frame landed,
  *   or carried by the move where the step has no faces; the marks by the
  *   pose's own move, window to window, still in step;
- * - **recoloured**: nothing moved, so the frame lands where it was and the
+ * - **unmoved**: nothing moved, so the frame lands where it was and the
  *   marks stay in step with the new picture;
  * - **anything else**, a first picture included: {@link relandFrame} — the
  *   marks unchanged in the window's units, so they go with the frame, and out
@@ -729,7 +729,7 @@ export function followOwnPicture(
       landed.annotatedPictureKey === after.picture.key;
     return stillInStep ? { ...landed, annotatedPictureKey: null } : landed;
   }
-  if (change !== 'recoloured') return reposeFrame(before, after, change, assets);
+  if (change !== 'unmoved') return reposeFrame(before, after, change, assets);
   const landed = relandFrame(after);
   const inStep =
     before.annotations === after.annotations &&

@@ -90,6 +90,22 @@ describe('ToggleRow', () => {
     expect(onChange).toHaveBeenCalledWith(true);
   });
 
+  // A switch is on or off to assistive technology: a checkbox can be partly checked.
+  it('stands halfway for several that differ, said as partly checked, and a press turns them all on', () => {
+    const onChange = vi.fn();
+    const view = render(<ToggleRow label="Bold" checked="mixed" onChange={onChange} />);
+    const button = view.querySelector<HTMLButtonElement>('button[aria-label="Bold"]')!;
+    expect(button.getAttribute('role')).toBe('checkbox');
+    expect(button.getAttribute('aria-checked')).toBe('mixed');
+    expect(button.dataset.state).toBe('mixed');
+    act(() => button.click());
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(true);
+    rerender(<ToggleRow label="Bold" checked onChange={onChange} />);
+    expect(button.getAttribute('role')).toBe('switch');
+    expect(button.getAttribute('aria-checked')).toBe('true');
+    expect(button.dataset.state).toBe('checked');
+  });
+
   it('marks the row disabled, not only the control', () => {
     const view = render(
       <ToggleRow label="Shadows" checked disabled title="Not on a 3D figure" onChange={() => {}} />
@@ -407,6 +423,25 @@ describe('SelectRow and SegmentedRow', () => {
         .hasAttribute('data-nested');
     expect(nestedOf('Model')).toBe(false);
     expect(nestedOf('Crease pattern')).toBe(true);
+  });
+
+  it('take no pick from a form when an option comes back with the value set to it', () => {
+    const onChange = vi.fn();
+    const row = (value: string, ids: readonly string[]) => (
+      <form>
+        <SelectRow
+          label="Numbers"
+          value={value}
+          options={ids.map((id) => ({ id, label: id.toUpperCase() }))}
+          onChange={onChange}
+        />
+      </form>
+    );
+    const view = render(row('a', ['a', 'b', 'c']));
+    act(() => root!.render(row('b', ['a', 'b'])));
+    act(() => root!.render(row('c', ['a', 'b', 'c'])));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(view.querySelector('[aria-label="Numbers"]')!.textContent).toBe('C');
   });
 
   it('hold a list whose options carry a description to the row, the line clamped and the whole in its tooltip', () => {

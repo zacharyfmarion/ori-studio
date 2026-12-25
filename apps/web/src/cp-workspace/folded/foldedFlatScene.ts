@@ -35,7 +35,9 @@ import type { SpreadPresentation } from '../../layer-spread/presentation';
  * once a spread moves the layers apart: the face drawn later is then laid
  * over paper that lies over it. So the order is taken a display layer at a
  * time — each layer's faces drawn together, the layers in the relation's
- * order — and a precrease leaves the picture as it was.
+ * order — and a precrease leaves the picture as it was. The layer's outline
+ * goes over all of its faces, its pieces joined (`layerOutlines.ts`), so none
+ * of them takes a notch out of it where a flat crease ends.
  *
  * # Woven flaps
  *
@@ -57,6 +59,10 @@ import type { SpreadPresentation } from '../../layer-spread/presentation';
  * subface's top piece, so a line on top of its subface is on top of whatever
  * lies beside it, and drawing it again over the patch is always right. The
  * patches that go in at one place are one group in the file.
+ *
+ * A woven order can also part a display layer: some of its faces drawn, then
+ * another layer or a patch, then the rest. A line of the first ones that ends
+ * at a corner of the rest waits for them, where it shows (`waitingOutline`).
  *
  * What this gives up is the order of the buried layers inside a woven region:
  * the picture is the drawer's, but deleting a face in an editor there can
@@ -103,6 +109,7 @@ import {
 } from './foldedCreaseRuns';
 import { foldedDisplayLayers, type FoldedDisplayLayers } from './foldedDisplayLayers';
 import { affineSpread, layerSpread, type LayerSpreadOptions } from './foldedLayerSpread';
+import { withJoinedOutlines, withOutlinesOverLayers } from '../../lib/paper/layerOutlines';
 import type {
   PaperFaceItem,
   PaperItem,
@@ -157,7 +164,9 @@ export function foldedFlatPaperScene(
     }
     let ink = connectedInk.get(kernel);
     if (!ink) {
-      const material = foldedFlatPaperScene(
+      // Not joined: the clip joins the ends it cuts (`connectedPaperScene`), and the painter leaves out a short
+      // piece joined at both.
+      const material = wholeFaceScene(
         { ...kernel, subfaces: [] },
         {
           markHidden: false,
@@ -198,36 +207,73 @@ export function foldedFlatPaperScene(
     if (spatial) drawing = perspectiveDrawing(drawing, options.connected, options.presentation!);
     return connectedPaperScene(drawing, kernel.sheet * options.scale, !options.live);
   }
+  return withJoinedOutlines(wholeFaceScene(kernel, options));
+}
+
+/** The faces drawn whole, back to front, each layer's outline over all of its faces. */
+function wholeFaceScene(
+  kernel: OristudioCpFoldedPaperScene,
+  options: FoldedFlatPaperSceneOptions
+): PaperScene {
   const epsilon = foldedSceneEpsilon(kernel);
-  const { edges, ink, order } = paintPlan(kernel, epsilon);
-  const context: EmitContext = {
-    kernel,
-    markHidden: options.markHidden,
-    top: topFaces(kernel.subfaces),
-    epsilon,
-    flatRuns: flatEdgeRuns(kernel, epsilon),
-    auxRuns: auxLineRuns(kernel, epsilon),
-    ...placement(kernel, order, options, epsilon),
-  };
+  const { edges, ink, order, layers } = paintPlan(kernel, epsilon);
+  const top = topFaces(kernel.subfaces);
   const position = new Int32Array(kernel.faces.length);
   order.forEach((face, at) => {
     position[face] = at;
   });
   const patches = patchesAfter(kernel, ink, position);
+  const runs = layerRuns(order, layers, patches);
+  const context: EmitContext = {
+    kernel,
+    markHidden: options.markHidden,
+    top,
+    epsilon,
+    flatRuns: flatEdgeRuns(kernel, epsilon),
+    auxRuns: auxLineRuns(kernel, epsilon),
+    // Under a spread the layers move off the stacks, which no longer say where a line shows: none waits.
+    cuts: waitingOutline(kernel, options.spread ? [] : runs, { edges, layers, top, epsilon }),
+    ...placement(kernel, order, options, epsilon),
+  };
+  const stretches = [...context.cuts.values()].flat();
   const items: PaperItem[] = [];
   let groups = 0;
-  order.forEach((face, at) => {
-    emitWholeFace(items, context, face);
+  let drawn = 0;
+  runs.forEach((run, index) => {
+    for (const face of run) emitWholeFace(items, context, face);
+    for (const { face, edge, from, to, waitsFor } of stretches)
+      if (waitsFor === index) items.push(outlineLine(context, face, edge, from, to, false));
+    drawn += run.length;
+    const at = drawn - 1;
     const batch = patches.get(at);
     if (!batch) return;
     groups += 1;
-    emitPatches(items, context, edges, batch, { at, position, group: `patches-${groups}` });
+    const group = `patches-${groups}`;
+    emitPatches(items, context, edges, batch, { at, position, run: index, group });
   });
-  return {
-    bounds: boundsOf(items),
-    sheet: kernel.sheet * options.scale,
-    items,
-  };
+  return withOutlinesOverLayers(
+    { bounds: boundsOf(items), sheet: kernel.sheet * options.scale, items },
+    (face) => layers.layerOf[face]
+  );
+}
+
+/**
+ * The draw order in runs: faces of one display layer drawn one after another,
+ * with no other layer and no patches between them. A layer is one run unless a
+ * woven stack parts it.
+ */
+function layerRuns(
+  order: readonly number[],
+  { layerOf }: FoldedDisplayLayers,
+  patches: ReadonlyMap<number, readonly number[]>
+): number[][] {
+  const runs: number[][] = [];
+  order.forEach((face, at) => {
+    const goesOn = at > 0 && layerOf[order[at - 1]!] === layerOf[face] && !patches.has(at - 1);
+    if (goesOn) runs[runs.length - 1]!.push(face);
+    else runs.push([face]);
+  });
+  return runs;
 }
 
 /** The faces back to front, as {@link foldedFlatPaperScene} draws them whole. */
@@ -243,7 +289,12 @@ export function foldedPaintOrder(kernel: OristudioCpFoldedPaperScene): number[] 
 function paintPlan(
   kernel: OristudioCpFoldedPaperScene,
   epsilon: number
-): { edges: SubfaceEdges; ink: Map<number, number[]>; order: number[] } {
+): {
+  edges: SubfaceEdges;
+  ink: Map<number, number[]>;
+  order: number[];
+  layers: FoldedDisplayLayers;
+} {
   const faceCount = kernel.faces.length;
   const components = faceComponents(faceCount, kernel.subfaces);
   const edges = new SubfaceEdges(kernel, epsilon);
@@ -273,7 +324,7 @@ function paintPlan(
         : wovenDrawOrder(component, wovenArcs(kernel, ink, component))
     );
   });
-  return { edges, ink, order };
+  return { edges, ink, order, layers };
 }
 
 /**
@@ -627,6 +678,35 @@ class SubfaceEdges {
     return found;
   }
 
+  /** This edge's ends, in the direction of the face edge it runs along. */
+  endsAlong(id: number, { face, edge }: Owner): [Point, Point] {
+    const { from, to } = this.kernel.faces[face]!.edges[edge]!;
+    const along = (point: Point) => parameterOn(from, to, point, this.epsilon) ?? 0;
+    const ends: [Point, Point] = [this.from[id]!, this.to[id]!];
+    return along(ends[0]) <= along(ends[1]) ? ends : [ends[1], ends[0]];
+  }
+
+  /**
+   * Where a face's edge shows, in its own direction: along the subfaces the
+   * face is on top of, the stretches that follow on from one another as one.
+   */
+  shownAlong({ face, edge }: Owner): Array<[Point, Point]> {
+    const { from, to } = this.kernel.faces[face]!.edges[edge]!;
+    const along = (point: Point) => parameterOn(from, to, point, this.epsilon) ?? 0;
+    const shown: Array<[Point, Point]> = [];
+    this.ofSubface
+      .flatMap((ids, subface) => (this.top(subface) === face ? ids : []))
+      .filter((id) => this.ownersOf(id).some((o) => o.face === face && o.edge === edge))
+      .map((id) => this.endsAlong(id, { face, edge }))
+      .sort((a, b) => along(a[0]) - along(b[0]))
+      .forEach(([start, end]) => {
+        const last = shown[shown.length - 1];
+        if (last && samePoint(last[1], start, this.epsilon)) last[1] = end;
+        else shown.push([start, end]);
+      });
+    return shown;
+  }
+
   /**
    * The face edge that makes this edge a line on the page — one of the top
    * faces on either side runs along it — or undefined when no line shows.
@@ -892,6 +972,8 @@ interface EmitContext {
   flatRuns: readonly (readonly (CreaseRun | null)[])[];
   /** Per aux line, the crease mark it is a piece of (`auxLineRuns`). */
   auxRuns: readonly CreaseRun[];
+  /** Per face edge some of which waits for a later run of its layer, its stretches ({@link waitingOutline}). */
+  cuts: ReadonlyMap<string, readonly OutlineStretch[]>;
 }
 
 /**
@@ -912,12 +994,88 @@ function emitWholeFace(items: PaperItem[], context: EmitContext, face: number): 
   items.push(faceItem(face, source, [ring], hidden, outline));
   emitAuxLines(items, context, face, hidden);
   if (!outline) {
-    const lines = source.edges.map(({ from, to }, edge): PaperLineItem => ({
-      ...outlineLine(context, face, edge, from, to, hidden),
-      ...(uniformOutline ? { joined: [true, true] } : {}),
-    }));
+    const lines = source.edges.flatMap(({ from, to }, edge) =>
+      (context.cuts.get(edgeKey({ face, edge })) ?? [{ face, edge, from, to }])
+        .filter(({ waitsFor }) => waitsFor === undefined)
+        .map((stretch): PaperLineItem => ({
+          ...outlineLine(context, face, edge, stretch.from, stretch.to, hidden),
+          ...(uniformOutline ? { joined: [true, true] } : {}),
+        }))
+    );
     emitOutlineLines(items, lines);
   }
+}
+
+/** A stretch of a face's edge, in the edge's direction, and the run it is drawn after when it waits for one. */
+interface OutlineStretch extends Owner {
+  from: Point;
+  to: Point;
+  waitsFor?: number;
+}
+
+function edgeKey({ face, edge }: Owner): string {
+  return `${face}:${edge}`;
+}
+
+/**
+ * The outline that waits, where a woven order parts a layer into runs. A
+ * face takes a notch out of a line drawn before it that ends at one of its
+ * corners, so a line of an earlier run waits for the last run with a face at
+ * either of its ends. Only where it shows: another layer may be drawn over the
+ * rest of it by then, and that stays with its face. A layer drawn in one run
+ * has none, since its outline is drawn over all of its faces
+ * (`withOutlinesOverLayers`).
+ *
+ * Per edge some of which waits, its stretches from end to end.
+ */
+function waitingOutline(
+  kernel: OristudioCpFoldedPaperScene,
+  runs: readonly (readonly number[])[],
+  {
+    edges,
+    layers: { layerOf },
+    top,
+    epsilon,
+  }: {
+    edges: SubfaceEdges;
+    layers: FoldedDisplayLayers;
+    top: ReadonlySet<number>;
+    epsilon: number;
+  }
+): Map<string, OutlineStretch[]> {
+  const cuts = new Map<string, OutlineStretch[]>();
+  // Per layer, the corners of its runs after the one looked at, the last run's first.
+  const corners = new Map<number, Array<{ at: Point; run: number }>>();
+  for (let run = runs.length - 1; run >= 0; run -= 1) {
+    const faces = runs[run]!;
+    const layer = layerOf[faces[0]!]!;
+    const later = corners.get(layer) ?? [];
+    const lastRunAt = (end: Point) =>
+      later.find(({ at }) => samePoint(at, end, epsilon))?.run ?? -1;
+    for (const face of faces) {
+      if (!top.has(face)) continue;
+      kernel.faces[face]!.edges.forEach(({ kind, from, to }, edge) => {
+        if (roleOf(kind) !== 'edge') return;
+        if (!later.some(({ at }) => parameterOn(from, to, at, epsilon) !== undefined)) return;
+        const stretches: OutlineStretch[] = [];
+        let reached = from;
+        for (const [start, end] of edges.shownAlong({ face, edge })) {
+          const waitsFor = Math.max(lastRunAt(start), lastRunAt(end));
+          if (waitsFor < 0) continue;
+          if (!samePoint(reached, start, epsilon))
+            stretches.push({ face, edge, from: reached, to: start });
+          stretches.push({ face, edge, from: start, to: end, waitsFor });
+          reached = end;
+        }
+        if (stretches.length === 0) return;
+        if (!samePoint(reached, to, epsilon)) stretches.push({ face, edge, from: reached, to });
+        cuts.set(edgeKey({ face, edge }), stretches);
+      });
+    }
+    const own = faces.flatMap((face) => kernel.faces[face]!.outline.map((at) => ({ at, run })));
+    corners.set(layer, [...later, ...own]);
+  }
+  return cuts;
 }
 
 /** Flat outline stretches use the AUX pen too; solid edges cover their ends. */
@@ -947,17 +1105,29 @@ function outlineRole(source: OristudioCpFoldedPaperFace): PaperLineRole | undefi
  * their paint reaches — along a patch's boundary, or ending at one of its
  * corners, where the patch's seam stroke reaches past it — whose faces were
  * all drawn before it. A line a face drawn later runs along is drawn again by
- * that face. Each line once, joined round at both ends so the stretches meet
- * whole; all of it one group.
+ * that face, and one that waits for a later run is drawn after it. Each line
+ * once, joined round at both ends so the stretches meet whole; all of it one
+ * group.
  */
 function emitPatches(
   items: PaperItem[],
   context: EmitContext,
   edges: SubfaceEdges,
   batch: readonly number[],
-  { at, position, group }: { at: number; position: Int32Array; group: string }
+  { at, position, run, group }: { at: number; position: Int32Array; run: number; group: string }
 ): void {
-  const { kernel } = context;
+  const { kernel, epsilon } = context;
+  /** Whether the line along this edge that a face draws there waits for a later run. */
+  const waits = (id: number, owner: Owner) =>
+    context.cuts
+      .get(edgeKey(owner))
+      ?.some(
+        ({ from, to, waitsFor = -1 }) =>
+          waitsFor > run &&
+          [edges.from[id]!, edges.to[id]!].every(
+            (end) => parameterOn(from, to, end, epsilon) !== undefined
+          )
+      );
   for (const subface of batch) {
     const { polygon, faces_top_to_bottom: stack } = kernel.subfaces[subface]!;
     const top = stack[0]!;
@@ -984,16 +1154,11 @@ function emitPatches(
       if (carried.has(edges.key[id]!)) continue;
       const owner = edges.visibleOwner(id);
       if (!owner) continue;
-      if (edges.ownersOf(id).some(({ face }) => position[face]! > at)) continue;
+      if (edges.ownersOf(id).some((o) => position[o.face]! > at || waits(id, o))) continue;
       carried.add(edges.key[id]!);
       // In the owner edge's own direction, so its ends are read as that
       // edge's ends.
-      const along = kernel.faces[owner.face]!.edges[owner.edge]!;
-      const [from, to] = [edges.from[id]!, edges.to[id]!].sort(
-        (a, b) =>
-          (parameterOn(along.from, along.to, a, context.epsilon) ?? 0) -
-          (parameterOn(along.from, along.to, b, context.epsilon) ?? 0)
-      ) as [Point, Point];
+      const [from, to] = edges.endsAlong(id, owner);
       const line = outlineLine(context, owner.face, owner.edge, from, to, false);
       lines.push({ ...line, joined: [true, true], group });
     }

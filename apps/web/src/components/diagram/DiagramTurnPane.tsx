@@ -137,11 +137,11 @@ function TurnControls({
         />
       ) : (
         <DiagramRotationControls
-          rotation={turn.rotate}
+          rotations={[turn.rotate]}
           amountLabel={t('panels:diagram.turns.amount', 'Amount')}
           target="turn"
           disabled={readOnly}
-          onChange={(rotate) => onSet({ kind: 'rotate', rotate })}
+          onChange={(change) => onSet({ kind: 'rotate', rotate: change(turn.rotate) })}
         />
       )}
     </>

@@ -234,3 +234,146 @@ export function precreasedFlap(): OristudioCpFoldedPaperScene {
     FLAP_SHEET
   );
 }
+
+/**
+ * A strip precreased across at x = 2, and a band threaded through it: over the
+ * strip's left half and under its right one. No order of whole layers is
+ * right, so the strip's halves are drawn either side of the band. Two pieces
+ * of paper, side by side on the sheet: vertices 0 to 5 the strip's, 6 to 13
+ * the band's.
+ */
+export const THREADED_STRIP = { left: 0, right: 1, band: 2 } as const;
+
+export function threadedStrip(): OristudioCpFoldedPaperScene {
+  const { left, right, band } = THREADED_STRIP;
+  const over: Array<[number, number]> = [
+    [0.5, -1],
+    [1, -1],
+    [1, 1.5],
+    [3, 1.5],
+    [3, -1],
+    [3.5, -1],
+    [3.5, 2],
+    [0.5, 2],
+  ];
+  return kernelScene(
+    [
+      kernelFace(rectangle(0, 0, 2, 1), [0, 1, 2, 3], ['border', 'flat', 'border', 'border']),
+      kernelFace(rectangle(2, 0, 4, 1), [1, 4, 5, 2], ['border', 'border', 'border', 'flat']),
+      kernelFace(over, [6, 7, 8, 9, 10, 11, 12, 13], Array(8).fill('border')),
+    ],
+    [
+      cell(rectangle(0, 0, 0.5, 1), [left]),
+      cell(rectangle(0.5, 0, 1, 1), [band, left]),
+      cell(rectangle(1, 0, 2, 1), [left]),
+      cell(rectangle(2, 0, 3, 1), [right]),
+      cell(rectangle(3, 0, 3.5, 1), [right, band]),
+      cell(rectangle(3.5, 0, 4, 1), [right]),
+      cell(rectangle(0.5, -1, 1, 0), [band]),
+      cell(rectangle(3, -1, 3.5, 0), [band]),
+      cell(
+        over.map(([x, y]) => [x, Math.max(y, 1)]),
+        [band]
+      ),
+    ],
+    [
+      ...rectangle(0, 0, 2, 1),
+      [4, 0],
+      [4, 1],
+      ...over.map(([x, y]): [number, number] => [x + 5, y]),
+    ]
+  );
+}
+
+/**
+ * A strip precreased across at x = 2 and at x = 4, and two bands threaded
+ * through it: one over its middle and under its right part, one over the right
+ * part and under the left. So the strip is drawn in three goes, the middle
+ * first and the left part last, with a band between each two.
+ */
+export const TWICE_THREADED_STRIP = { left: 0, middle: 1, right: 2, inner: 3, outer: 4 } as const;
+
+export function twiceThreadedStrip(): OristudioCpFoldedPaperScene {
+  const { left, middle, right, inner, outer } = TWICE_THREADED_STRIP;
+  const over = rectangle(3, 0.5, 5, 1);
+  const round: Array<[number, number]> = [
+    [0.5, 1.5],
+    [1, 1.5],
+    [1, 2.5],
+    [5, 2.5],
+    [5, 1.5],
+    [5.5, 1.5],
+    [5.5, 3],
+    [0.5, 3],
+  ];
+  return kernelScene(
+    [
+      kernelFace(rectangle(0, 0, 2, 2), [0, 1, 2, 3], ['border', 'flat', 'border', 'border']),
+      kernelFace(rectangle(2, 0, 4, 2), [1, 4, 5, 2], ['border', 'flat', 'border', 'flat']),
+      kernelFace(rectangle(4, 0, 6, 2), [4, 6, 7, 5], ['border', 'border', 'border', 'flat']),
+      kernelFace(over, [8, 9, 10, 11], Array(4).fill('border')),
+      kernelFace(round, [12, 13, 14, 15, 16, 17, 18, 19], Array(8).fill('border')),
+    ],
+    [
+      cell(
+        [
+          [0, 0],
+          [2, 0],
+          [2, 2],
+          [1, 2],
+          [1, 1.5],
+          [0.5, 1.5],
+          [0.5, 2],
+          [0, 2],
+        ],
+        [left]
+      ),
+      cell(rectangle(0.5, 1.5, 1, 2), [left, outer]),
+      cell(
+        [
+          [2, 0],
+          [4, 0],
+          [4, 0.5],
+          [3, 0.5],
+          [3, 1],
+          [4, 1],
+          [4, 2],
+          [2, 2],
+        ],
+        [middle]
+      ),
+      cell(rectangle(3, 0.5, 4, 1), [inner, middle]),
+      cell(
+        [
+          [4, 0],
+          [6, 0],
+          [6, 2],
+          [5.5, 2],
+          [5.5, 1.5],
+          [5, 1.5],
+          [5, 2],
+          [4, 2],
+          [4, 1],
+          [5, 1],
+          [5, 0.5],
+          [4, 0.5],
+        ],
+        [right]
+      ),
+      cell(rectangle(4, 0.5, 5, 1), [right, inner]),
+      cell(rectangle(5, 1.5, 5.5, 2), [outer, right]),
+      cell(
+        round.map(([x, y]) => [x, Math.max(y, 2)]),
+        [outer]
+      ),
+    ],
+    [
+      ...rectangle(0, 0, 2, 2),
+      [4, 0],
+      [4, 2],
+      [6, 0],
+      [6, 2],
+      ...[...over, ...round].map(([x, y]): [number, number] => [x + 7, y]),
+    ]
+  );
+}

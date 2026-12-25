@@ -2,6 +2,7 @@ import {
   ANALYTICS_EVENTS,
   COUNT_BUCKETS,
   DIAGRAM_EMPTY_STEP_BUCKETS,
+  DIAGRAM_MARKS_BUCKETS,
   DIAGRAM_PAGE_COUNT_BUCKETS,
   DIAGRAM_UPLOAD_COUNT_BUCKETS,
   DIAGRAM_UPLOAD_KB_BUCKETS,
@@ -61,7 +62,10 @@ import type {
   DiagramImportMenuFrom,
   DiagramImportWayName,
   DiagramImportedMarkEdit,
+  DiagramMarksAction,
+  DiagramMarksActionVia,
   DiagramMarksLiftedVia,
+  DiagramMarksSelectedVia,
   PaperExportMarkShown,
   DiagramSourceWorkspace,
   DiagramExampleOutcome,
@@ -294,6 +298,35 @@ export function trackDiagramAnnotationFlipped(
   axis: DiagramFlipAxis
 ): void {
   track(ANALYTICS_EVENTS.diagramAnnotationFlipped, { mark, axis });
+}
+
+/**
+ * Several marks selected in Annotate where one or none was: how, and how many
+ * (bucketed). Once as the selection grows to several, not for each mark added
+ * after. Never which marks.
+ */
+export function trackDiagramMarksSelected(via: DiagramMarksSelectedVia, count: number): void {
+  track(ANALYTICS_EVENTS.diagramMarksSelected, {
+    via,
+    count_bucket: bucketCount(count, DIAGRAM_MARKS_BUCKETS),
+  });
+}
+
+/**
+ * A verb done to several selected marks at once
+ * (`diagram-annotate-multi-select.md`): which, how many it took (bucketed),
+ * and where. Never which marks, nor where they lie.
+ */
+export function trackDiagramMarksActedOn(
+  action: DiagramMarksAction,
+  count: number,
+  via: DiagramMarksActionVia
+): void {
+  track(ANALYTICS_EVENTS.diagramMarksActedOn, {
+    action,
+    count_bucket: bucketCount(count, DIAGRAM_MARKS_BUCKETS),
+    via,
+  });
 }
 
 /**
@@ -678,9 +711,12 @@ export interface DiagramStepFilesExported {
   fileType: 'svg' | 'png';
   /** A PNG's density; none for an SVG. */
   dpi: number | null;
-  number: boolean;
+  /** How each file prints its step's number, whether the export chose so or its files follow the pages. */
+  number: DiagramStepNumbersChoice;
   text: boolean;
   sameSize: boolean;
+  /** How large the model is drawn: by the pages' rule, filling each file, or at one scale. */
+  modelSize: 'diagram' | 'fill' | 'one';
   transparent: boolean;
 }
 
@@ -720,9 +756,10 @@ export function trackDiagramExported(
         : {
             file_type: how.fileType,
             resolution: how.dpi === null ? 'none' : String(how.dpi),
-            number: shown(how.number),
+            number: how.number,
             text: shown(how.text),
             canvas: how.sameSize ? 'same' : 'cropped',
+            model_size: how.modelSize,
             background: how.transparent ? 'transparent' : 'white',
           }),
     file_count_bucket: bucketCount(counts.files, DIAGRAM_PAGE_COUNT_BUCKETS),

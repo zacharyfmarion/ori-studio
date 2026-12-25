@@ -34,7 +34,11 @@ import {
   scenePicture,
   stepsIn,
 } from '../document/diagramSteps.fixtures';
+import { flatScenePicture } from '../capture/captureFolded';
+import { olderCapture } from '../pictures/olderCapture.fixtures';
 import { storedScene } from '../pictures/storedScene';
+import { plainBook, precreasedBook } from '../../cp-workspace/folded/foldedPrecrease.fixtures';
+import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
 import { face, sceneOf } from '../../lib/paper/paperScene.fixtures';
 import { poseMove } from './annotationCarry';
 import { rightAngleAt, rightAngleDiagonal } from './annotationModel';
@@ -423,6 +427,51 @@ describe('a Perspective 3D picture updated to equal opening (Update)', () => {
     const after = stepsIn(document)[0]!;
     expect(after.annotations).toEqual([ARROW]);
     expect(annotationsOutOfStep(after)).toBe(false);
+  });
+});
+
+describe('a folded step captured again as it was, though an earlier build stored it another way', () => {
+  const render = { mode: 'folded-flat', side: 'front', rotationDeg: 30, foldCase: 1 } as const;
+  const captured = (kernel: OristudioCpFoldedPaperScene): DiagramScenePicture => {
+    const result = flatScenePicture(kernel, render.rotationDeg);
+    if (result.kind !== 'picture' || result.picture.kind !== 'scene') throw new Error('a scene');
+    return result.picture;
+  };
+  const now = captured(precreasedBook());
+  const older = olderCapture(now);
+  const refreshed = (
+    document: DiagramDocument,
+    picture: DiagramScenePicture,
+    to: DiagramCpRender = render
+  ) =>
+    setLinkedPicture(document, 'step-1', {
+      source: { ...cpSource(to), fingerprint: 'fp-2' },
+      picture,
+    }).steps[0] as DiagramStep;
+
+  it('keeps its marks where they are, in step, with one it cannot read among them', () => {
+    const marks: DiagramAnnotation[] = [
+      ARROW,
+      { id: 'n-1', unknown: { id: 'n-1', kind: 'spiral' } },
+    ];
+    const document = annotated(cpStep('step-1', render, older), marks);
+    const step = refreshed(document, now);
+    expect(step.picture?.key).toBe(now.key);
+    expect(step.annotations).toEqual(marks);
+    expect(step.annotatedPictureKey).toBe(now.key);
+    expect(annotationsOutOfStep(step)).toBe(false);
+  });
+
+  it('leaves them out of step if they already were, and with a picture of anything else', () => {
+    const document = annotated(cpStep('step-1', render, older));
+    const stale = {
+      ...document,
+      steps: [{ ...(document.steps[0] as DiagramStep), annotatedPictureKey: 'scene-before' }],
+    };
+    expect(annotationsOutOfStep(refreshed(stale, now))).toBe(true);
+    expect(annotationsOutOfStep(refreshed(document, captured(plainBook())))).toBe(true);
+    // Its pose another, though the picture is not: a turn is carried by its own rule.
+    expect(annotationsOutOfStep(refreshed(document, now, { ...render, foldCase: 2 }))).toBe(true);
   });
 });
 

@@ -37,6 +37,7 @@ function capabilities({
   hasDeletableDiagramSelection = false,
   diagramDeleteTarget = 'step',
   canSelectAllDiagramSteps,
+  canSelectAllDiagramMarks,
   canCopyDiagramAnnotation = false,
   canPasteDiagramAnnotations = false,
   historyPastCount = 0,
@@ -71,8 +72,9 @@ function capabilities({
   hasProjectDocument?: boolean;
   diagramStepCount?: number;
   hasDeletableDiagramSelection?: boolean;
-  diagramDeleteTarget?: 'step' | 'annotation' | 'node';
+  diagramDeleteTarget?: WorkspaceCapabilityInput['diagramDeleteTarget'];
   canSelectAllDiagramSteps?: boolean;
+  canSelectAllDiagramMarks?: boolean;
   canCopyDiagramAnnotation?: boolean;
   canPasteDiagramAnnotations?: boolean;
   historyPastCount?: number;
@@ -110,6 +112,7 @@ function capabilities({
     hasDeletableDiagramSelection,
     diagramDeleteTarget,
     canSelectAllDiagramSteps,
+    canSelectAllDiagramMarks,
     canCopyDiagramAnnotation,
     canPasteDiagramAnnotations,
     historyPastCount,
@@ -287,7 +290,7 @@ describe('workspace capabilities', () => {
     ).toMatchObject({
       visible: true,
       enabled: false,
-      reason: 'Select All works in the Steps view',
+      reason: 'Select All works in the Steps view and in Annotate',
     });
     expect(idle['edit.selectAll']).toMatchObject({
       visible: true,
@@ -319,6 +322,30 @@ describe('workspace capabilities', () => {
         hasDeletableDiagramSelection: true,
       })['edit.delete']
     ).toMatchObject({ enabled: true, reason: 'Delete the selected node' });
+
+    // Several selected: Delete, Cut and Copy say so; Select All selects every one, and says when there is none.
+    const several = capabilities({
+      activeEditingContext: 'diagram',
+      diagramStepCount: 1,
+      diagramDeleteTarget: 'annotations',
+      hasDeletableDiagramSelection: true,
+      canCopyDiagramAnnotation: true,
+      canSelectAllDiagramMarks: true,
+    });
+    expect(several['edit.delete'].reason).toBe('Delete the selected annotations');
+    expect(several['edit.cut'].reason).toBe('Cut the selected annotations');
+    expect(several['edit.copy'].reason).toBe('Copy the selected annotations');
+    expect(several['edit.selectAll']).toMatchObject({
+      enabled: true,
+      reason: 'Select every annotation on this step',
+    });
+    expect(
+      capabilities({
+        activeEditingContext: 'diagram',
+        diagramStepCount: 1,
+        diagramDeleteTarget: 'annotation',
+      })['edit.selectAll']
+    ).toMatchObject({ enabled: false, reason: 'Draw on this step first' });
 
     // Cut, Copy and Paste act on annotations, and say what they need when they cannot.
     expect(live['edit.copy']).toMatchObject({
@@ -355,6 +382,8 @@ describe('workspace capabilities', () => {
       enabled: true,
       reason: 'Paste the copied annotation',
     });
+    const copied = { kind: 'diagram-annotations', annotations: [{}, {}], pastes: {} };
+    expect(clipboardVerbs(false, copied).paste.reason).toBe('Paste the copied annotations');
     // The tree's clipboard is not the Diagram's to paste, nor the crease pattern's, open beside it.
     const tree = { kind: 'tree', nodes: [], edges: [] };
     expect(clipboardVerbs(false, tree).paste).toMatchObject({

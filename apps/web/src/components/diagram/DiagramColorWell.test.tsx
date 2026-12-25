@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MIXED, type Shared } from '../../diagram/annotate/sharedValue';
 import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramColorWell } from './DiagramColorWell';
 
@@ -19,9 +20,13 @@ afterEach(() => {
 const AUTO = { front: '#404040', back: '#8a8a8a' };
 
 function render(
-  value: string | null,
+  value: Shared<string | null>,
   onChange = vi.fn(),
-  { disabled = false, variant = 'row' }: { disabled?: boolean; variant?: 'row' | 'hint' } = {}
+  {
+    disabled = false,
+    variant = 'row',
+    several = false,
+  }: { disabled?: boolean; variant?: 'row' | 'hint'; several?: boolean } = {}
 ) {
   if (!container) {
     container = document.createElement('div');
@@ -35,6 +40,7 @@ function render(
           variant={variant}
           label="Color"
           value={value}
+          several={several}
           auto={AUTO}
           disabled={disabled}
           onChange={onChange}
@@ -123,6 +129,16 @@ describe('DiagramColorWell', () => {
     expect(order()).toEqual(['well', 'reset']);
     render(null, vi.fn(), { variant: 'hint' });
     expect(order()).toEqual(['well']);
+  });
+
+  it('reads “Mixed” for shades whose colours differ, its swatch empty, and its reset puts them back to Auto', () => {
+    const onChange = render(MIXED, vi.fn(), { several: true });
+    expect(well().getAttribute('aria-label')).toBe('Color: Mixed');
+    expect(well().querySelector<HTMLElement>('[style]')!.style.background).toBe('none');
+    // The picker has no one colour to start on: Auto's.
+    expect(picker().value).toBe(AUTO.front);
+    act(() => reset()!.click());
+    expect(onChange.mock.calls).toEqual([[null]]);
   });
 
   it('is still while it cannot be changed', () => {

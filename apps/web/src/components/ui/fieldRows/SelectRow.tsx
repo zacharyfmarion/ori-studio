@@ -64,6 +64,12 @@ export function SelectRow({
     const row = trigger.current?.closest('[data-field-row]');
     if (row) setRowWidth(row.getBoundingClientRect().width);
   };
+  // In a form, Radix keeps a native select in step, which says '' was picked when
+  // an option comes back together with the value it is set to: only one of the
+  // options is a pick.
+  const pick = (id: string) => {
+    if (options.some((option) => option.id === id)) onChange(id);
+  };
   return (
     <FieldRow
       label={label}
@@ -77,12 +83,7 @@ export function SelectRow({
       note={note}
       onReset={onReset}
     >
-      <Select
-        value={value ?? ''}
-        onValueChange={onChange}
-        disabled={disabled}
-        onOpenChange={measure}
-      >
+      <Select value={value ?? ''} onValueChange={pick} disabled={disabled} onOpenChange={measure}>
         <FieldRowSelectTrigger
           ref={trigger}
           aria-label={label}

@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { isShortcutEditingTarget } from '../../keyboard/shortcutDispatcher';
+import { MIXED, type Shared } from '../../diagram/annotate/sharedValue';
 import { DiagramColorSelect } from './DiagramColorSelect';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -23,7 +24,7 @@ afterEach(() => {
   container = null;
 });
 
-function render(value: string | null, onChange = vi.fn()) {
+function render(value: Shared<string | null>, onChange = vi.fn(), offersInk?: boolean) {
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -34,6 +35,7 @@ function render(value: string | null, onChange = vi.fn()) {
         label="Color"
         value={value}
         ink="#231f20"
+        offersInk={offersInk}
         onChange={onChange}
       />
     )
@@ -103,6 +105,31 @@ describe('DiagramColorSelect (17a)', () => {
     open();
     expect(options().map((option) => option.textContent)).not.toContain('#1971C2');
     expect(options()).toHaveLength(8);
+  });
+
+  it('reads “Mixed” for marks whose colours differ, every colour still a choice', () => {
+    const onChange = render(MIXED);
+    expect(trigger().textContent).toBe('Mixed');
+    open();
+    expect(options()).toHaveLength(8);
+    expect(options().some((option) => option.getAttribute('aria-selected') === 'true')).toBe(false);
+    choose('Ink');
+    expect(onChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it('leaves Ink out where some of what it colours has none', () => {
+    render('#e03131', vi.fn(), false);
+    expect(trigger().textContent).toBe('Red');
+    open();
+    expect(options().map((option) => option.textContent)).toEqual([
+      'Reference',
+      'Red',
+      'Orange',
+      'Green',
+      'Blue',
+      'Purple',
+      'Custom…',
+    ]);
   });
 
   it('asks for a list as tall as the window allows, so Custom… is never cut off', () => {

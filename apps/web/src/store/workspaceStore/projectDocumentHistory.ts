@@ -29,7 +29,7 @@ import {
  * letting go of the assets nothing refers to — it passes in as hooks.
  */
 export interface ProjectDocumentHistory<T, D> {
-  commit: ProjectDocumentCommit<D>;
+  commit: ProjectDocumentCommit<T, D>;
   /**
    * Whether an edit in `session` at `key` extends the newest entry, and the
    * session to remember once it has landed. A session only ever extends the
@@ -50,11 +50,16 @@ export interface ProjectDocumentHistory<T, D> {
  * Apply one edit. Returns the document as it landed, or `null` when nothing
  * changed or the document is read-only.
  */
-export type ProjectDocumentCommit<D> = (
+export type ProjectDocumentCommit<T, D> = (
   label: string,
   edit: (document: D) => D,
   /** Fold the edit into the newest undo entry instead of recording one. */
-  extend?: boolean
+  extend?: boolean,
+  /**
+   * View state that follows the edit, given the document it landed as: set
+   * with it, so nothing that reads both is ever shown one without the other.
+   */
+  alongside?: (document: D) => Partial<T>
 ) => D | null;
 
 /** The keys of `T` whose values are exactly `V`. */
@@ -147,7 +152,7 @@ export function createProjectDocumentHistory<T extends { dirty: boolean }, S, D 
    */
   let openSession: { key: string; session: number; loadId: number } | null = null;
 
-  const commit: ProjectDocumentCommit<D> = (label, edit, extend = false) => {
+  const commit: ProjectDocumentCommit<T, D> = (label, edit, extend = false, alongside) => {
     options.flush?.();
     const state = get();
     if (readOnly(state)) return null;
@@ -164,7 +169,11 @@ export function createProjectDocumentHistory<T extends { dirty: boolean }, S, D 
       ? history(state)
       : recordSnapshot(history(state), snapshotEntry(before, label));
     const nextHistory = extend || !options.trim ? recorded : options.trim(recorded, next);
-    set({ ...landed(next, nextHistory), ...landing.alongside?.(nextHistory) });
+    set({
+      ...landed(next, nextHistory),
+      ...landing.alongside?.(nextHistory),
+      ...alongside?.(next),
+    });
     return next;
   };
 

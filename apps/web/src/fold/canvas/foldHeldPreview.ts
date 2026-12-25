@@ -2,14 +2,16 @@ import type { FoldToolPreview } from './useFoldToolPreview';
 
 /**
  * A preview's answers, as the panes and the tool window show them: what
- * moves, the layers at the line, the fold's picture, the state it lands or
- * why it does not, and a compound or vertex fold's own description.
+ * moves, the layers at the line, the fold's picture and what its arrows are
+ * drawn from, the state it lands or why it does not, and a compound or vertex
+ * fold's own description.
  */
 export type FoldHeldAnswer = Pick<
   FoldToolPreview,
   | 'analysis'
   | 'section'
   | 'action'
+  | 'arrowStep'
   | 'landed'
   | 'landedPlaced'
   | 'refused'
@@ -39,8 +41,8 @@ function standingIn(preview: FoldToolPreview, held: FoldHeldAnswer): FoldToolPre
  * while a new seed's step for the same line is still being worked out or
  * landing (`FoldToolPreview.held`) — the last answer in place of every one
  * not in yet. What moves and the fold's picture are the new step's as soon as
- * they are known; the landed state, a refusal and a compound fold's choices
- * stay the last answer's until it has its own. Nothing goes and comes back
+ * they are known; its arrows, the landed state, a refusal and a compound fold's
+ * choices stay the last answer's until it has its own. Nothing goes and comes back
  * under the folder's click, and the window keeps its height: the chips stay
  * where they were pressed.
  *

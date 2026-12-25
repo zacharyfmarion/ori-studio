@@ -1,7 +1,7 @@
 import { forwardRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Lock } from 'lucide-react';
-import type { StepPress } from '../../../lib/steps/stepSelection';
+import type { ListPress } from '../../../lib/listSelection';
 import type { TurnBetween, TurnKind } from '../../../lib/steps/turn';
 import { turnCardWords, turnLabel, turnPlace } from '../../../lib/steps/turnWords';
 import { StepCard, StepCardBadge, StepCardDeleteVerb, StepCardPlaceholder } from './StepCard';
@@ -46,7 +46,7 @@ export const TurnCard = forwardRef<
     /** It is among the cards being dragged to move them (`StepCard`). */
     dragged?: boolean;
     /** A press on the card, with its modifiers (`StepCard`). */
-    onPress: (id: string, press: StepPress) => void;
+    onPress: (id: string, press: ListPress) => void;
     /** Delete the turn, from its card's corner; absent where the sequence cannot change. */
     onDelete?: (id: string) => void;
     /**

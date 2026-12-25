@@ -1061,6 +1061,7 @@
       "none": "Sin anotaciones",
       "noneMarksInPicture": "Sus marcas forman parte de su imagen",
       "nothingOver": "Aquí no tiene nada encima",
+      "nothingOverMarks": "Aquí no tienen nada encima",
       "number": "Número",
       "numberHelp": "Imprime el número de partes junto a la línea.",
       "offset": "Separación",
@@ -1451,6 +1452,9 @@
     },
     "layers": {
       "deleteMark": "Eliminar {{name}}",
+      "deleteMarks_one": "Eliminar {{count}} marca",
+      "deleteMarks_many": "Eliminar {{count}} marcas",
+      "deleteMarks_other": "Eliminar {{count}} marcas",
       "deleteStep": "Eliminar el paso {{number}}",
       "empty": "Abre un paso en Anotar para ver sus capas.",
       "list": "Capas",

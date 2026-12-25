@@ -81,18 +81,16 @@ vi.mock('../../../fold/canvas/useFoldReveal', async (importOriginal) => {
   };
 });
 
-/** A fold located, laid over the tools' preview when a test sets one: the worker-less session locates none. */
-const toolPreview = vi.hoisted(() => ({ action: null as unknown }));
+/** What a test lays over the tools' preview, a fold located: the worker-less session locates none. */
+const toolPreview = vi.hoisted(() => ({ over: {} as Record<string, unknown> }));
 vi.mock('../../../fold/canvas/useFoldToolPreview', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../fold/canvas/useFoldToolPreview')>();
   return {
     ...actual,
-    useFoldToolPreview: (...args: Parameters<typeof actual.useFoldToolPreview>) => {
-      const real = actual.useFoldToolPreview(...args);
-      return toolPreview.action
-        ? { ...real, action: toolPreview.action as typeof real.action }
-        : real;
-    },
+    useFoldToolPreview: (...args: Parameters<typeof actual.useFoldToolPreview>) => ({
+      ...actual.useFoldToolPreview(...args),
+      ...toolPreview.over,
+    }),
   };
 });
 
@@ -274,6 +272,10 @@ import {
   setFoldAltLatched,
 } from '../../../fold/canvas/foldAltLatch';
 import { foldPaneDisplay, resetFoldPaneDisplay } from '../../../fold/canvas/foldPaneDisplay';
+import {
+  FoldPreviewArrowsContext,
+  type LayFoldPreviewArrows,
+} from '../../../fold/canvas/foldPreviewArrows';
 import { sequenceOf, step, valleyAt } from '../../../fold/document/foldSequence.fixtures';
 import {
   resetFoldToolFavorites,
@@ -294,14 +296,17 @@ import { FoldCanvas } from './FoldCanvas';
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
-function mount(): HTMLDivElement {
+/** The canvas, its arrows laid by `lay`. */
+function mount(lay: LayFoldPreviewArrows | null = null): HTMLDivElement {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
   act(() =>
     root?.render(
       <TooltipProvider delayDuration={0}>
-        <FoldCanvas sendToEdit={<button type="button">Send to Edit</button>} />
+        <FoldPreviewArrowsContext value={lay}>
+          <FoldCanvas sendToEdit={<button type="button">Send to Edit</button>} />
+        </FoldPreviewArrowsContext>
       </TooltipProvider>
     )
   );
@@ -334,7 +339,7 @@ afterEach(() => {
   landed3d.placed = false;
   reveal.enabled.length = 0;
   reveal.shown = null;
-  toolPreview.action = null;
+  toolPreview.over = {};
   posedPicture.posed = false;
   posedPicture.anchor = null;
   actionLayers.length = 0;
@@ -550,7 +555,7 @@ describe("the Fold canvas's spread and arrow on a 3D picture", () => {
     // A fold located, its line and tint on screen: spread too.
     act(() => root?.unmount());
     host?.remove();
-    toolPreview.action = LOCATED;
+    toolPreview.over = { action: LOCATED };
     mount();
     expect(placed3d.paneInputs.at(-1)).toMatchObject({ spread });
     // A posed result: the engine's answer takes the spread; re-posed under a drag, it rests until the next answer.
@@ -598,20 +603,34 @@ describe("the Fold canvas's spread and arrow on a 3D picture", () => {
 
   it("hands the arrow layer the 3D picture's arrow over a flat state's fold short of flat, never the flat frame's, and no letters", () => {
     paneLayers.drawn = true;
-    toolPreview.action = LOCATED;
-    // A flat state, its fold located: the layer draws the flat frame's arrow and the letters.
-    mount();
+    const arrowStep = { op: { kind: 'valley' } };
+    toolPreview.over = { action: LOCATED, arrowStep };
+    const laid = {
+      space: { origin: { x: 0, y: 0 }, unit: 1 },
+      drawnAt: () => ({ primitives: [], arrows: [] }),
+    };
+    const lay = vi.fn(() => laid);
+    // A flat state, its fold located: the layer draws the arrows laid for the step, on the sheet's none made, and the letters.
+    mount(lay);
+    expect(lay.mock.calls).toEqual([[arrowStep, []]]);
+    expect(lastActionLayer().arrows).toBe(laid);
     expect(lastActionLayer().action).toBe(LOCATED);
     expect(lastActionLayer().placed).toBeUndefined();
     expect(lastActionLayer().letters).toBeInstanceOf(Array);
     expect(host?.querySelector('[data-fold-action]')).not.toBeNull();
     act(() => root?.unmount());
     host?.remove();
+    // With nothing to lay them, none.
+    mount();
+    expect(lastActionLayer().arrows).toBeNull();
+    act(() => root?.unmount());
+    host?.remove();
     // Its posed result on screen, the tools still on the flat state: the arrow is the 3D picture's (none until its
     // frame is drawn), the flat one nowhere, and the letters, placed in the flat frame, are not drawn over it.
     posedPicture.posed = true;
-    mount();
+    mount(lay);
     expect(lastActionLayer().placed).toBeNull();
+    expect(lastActionLayer().arrows).toBeNull();
     expect(lastActionLayer().letters).toBeUndefined();
     expect(host?.querySelector('[data-fold-action]')).toBeNull();
   });

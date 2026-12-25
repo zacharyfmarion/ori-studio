@@ -2,8 +2,9 @@ import {
   trackDiagramAnnotationFlipped,
   trackDiagramArrowShaped,
   trackDiagramEnlargementChanged,
+  trackDiagramMarksActedOn,
 } from '../../analytics';
-import type { DiagramShapedArrowKind } from '../../analytics/events';
+import type { DiagramMarksActionVia, DiagramShapedArrowKind } from '../../analytics/events';
 import type { WorkspaceState } from '../../store/workspaceStore/types';
 import {
   isKnownAnnotation,
@@ -25,14 +26,19 @@ import { shapedHalf } from './annotationPath';
  * when the edit makes an arc a path, or a white arrow no longer straight
  * (`isShapedArrow`), never for the edits after — for a fold-and-unfold arrow,
  * which writes both its halves then, with the half the edit touched; each
- * flip (`diagram annotation flipped`); and an enlarge area deleted (Revision
- * 2, `diagram enlargement changed`). Whether anything changed.
+ * flip (`diagram annotation flipped`); a verb on several marks, once for them
+ * all (`diagram marks acted on`), as done `via` a surface — the keys, unless
+ * said; and an enlarge area deleted (Revision 2, `diagram enlargement
+ * changed`). Whether anything changed.
  */
 export function applyAnnotationEdit(
   workspace: Pick<WorkspaceState, 'diagram' | 'editDiagramAnnotations'>,
   stepId: string,
-  { label, edit, select, selectPathNode, shapes, flips }: AnnotationEdit,
-  options: { loadId?: number } = {}
+  { label, edit, select, selectPathNode, shapes, flips, several }: AnnotationEdit,
+  {
+    via = 'keys',
+    ...options
+  }: { loadId?: number; session?: number; via?: DiagramMarksActionVia } = {}
 ): boolean {
   const before = shapes ? annotationIn(workspace.diagram, stepId, shapes.annotationId) : null;
   const flipped = flips ? annotationIn(workspace.diagram, stepId, flips.annotationId) : null;
@@ -55,6 +61,7 @@ export function applyAnnotationEdit(
   }
   if (changed && flips && flipped)
     trackDiagramAnnotationFlipped(annotationEventKind(flipped), flips.axis);
+  if (changed && several) trackDiagramMarksActedOn(several.action, several.count, via);
   if (changed && areas > 0) {
     // The edit is pure: an area it took away was deleted.
     const left = edit(known).filter((annotation) => annotation.kind === 'zoom').length;
