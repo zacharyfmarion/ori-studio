@@ -1,4 +1,5 @@
 import { useFoldedFigureSpreadStatus } from './foldedFigureSpreadStatus';
+import { folded3dHasLayerOrder } from './foldedFigureState';
 import { useEffect, useMemo, useState } from 'react';
 import type {
   OristudioCpFoldedFigureEntry,
@@ -82,7 +83,7 @@ export function useSpatialFoldedMesh(
   const prepared = usePreparedSpatialMesh(
     model,
     aux,
-    amount !== null && figure.folded3d?.verdict.verdict === 'folded'
+    amount !== null && folded3dHasLayerOrder(figure.folded3d)
   );
   return status === 'unavailable' ? null : prepared.mesh;
 }

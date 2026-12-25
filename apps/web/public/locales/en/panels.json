@@ -3492,6 +3492,8 @@
     }
   },
   "fold3dVerdict": {
+    "faceCrossing_one": "The paper passes through itself along one line.",
+    "faceCrossing_other": "The paper passes through itself along {{count}} lines.",
     "localCrossing_one": "The paper passes through itself at one vertex.",
     "localCrossing_other": "The paper passes through itself at {{count}} vertices.",
     "localCrossingLabel": "Passes through itself",

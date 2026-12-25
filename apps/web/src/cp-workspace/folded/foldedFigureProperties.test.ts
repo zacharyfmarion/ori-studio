@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TFunction } from 'i18next';
-import type { OristudioCpFoldedFigureEntry } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpFold3dVerdict,
+  OristudioCpFoldedFigureEntry,
+} from '../../engine/oristudioCpTypes';
 import { DEFAULT_PAPER_STYLE, applyCreaseStyle } from '../../lib/paper/paperStyle';
 import { PAPER_STYLE_POLICIES } from '../../lib/paper/paperStyleResolve';
 import type {
@@ -1330,6 +1333,15 @@ describe('the Spread section', () => {
       ]);
     }
   );
+
+  it.each<[OristudioCpFold3dVerdict, string]>([
+    [{ verdict: 'local_crossing', vertices: 1 }, 'supported'],
+    [{ verdict: 'transversal_crossing', crossings: 1 }, 'supported'],
+    [{ verdict: 'no_layer_order', reason: { code: 'search_failed', component: 0 } }, 'unsupported'],
+  ])('holds Spread layers on a 3D figure only with no layer order: %o', (verdict, support) => {
+    const folded3d = { ...SPATIAL.folded3d!, crossings: [], crossing_count: 0, verdict };
+    expect(toggle(sheetFor({ ...SPATIAL, folded3d })).support).toBe(support);
+  });
 
   it('spreads under X-ray, and a reopened figure that kept its scene', () => {
     const square = [

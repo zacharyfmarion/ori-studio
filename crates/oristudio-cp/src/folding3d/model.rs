@@ -45,6 +45,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::checks_spatial::{Vec3, dot};
 use crate::folding3d::cells::CellIndex;
+use crate::folding3d::conflicts::Fold3dConflicts;
 use crate::folding3d::order::Fold3dOrdering;
 use crate::folding3d::placement::Placement3d;
 use crate::folding3d::planes::PlaneIndex;
@@ -101,6 +102,8 @@ pub enum RenderModelError {
         face: usize,
         face_count: usize,
     },
+    /// A conflict names a face that does not exist.
+    ConflictFaceOutOfRange { face: usize, face_count: usize },
     /// An array's length is not a whole number of strides.
     StrideMismatch {
         field: &'static str,
@@ -134,6 +137,10 @@ impl std::fmt::Display for RenderModelError {
             } => write!(
                 f,
                 "cell {cell} stacks face {face} with only {face_count} faces"
+            ),
+            Self::ConflictFaceOutOfRange { face, face_count } => write!(
+                f,
+                "face {face} is in a conflict with only {face_count} faces"
             ),
             Self::StrideMismatch { field, len, stride } => {
                 write!(f, "{field} has {len} entries, not a multiple of {stride}")
@@ -203,6 +210,15 @@ pub struct Folded3dRenderModel {
     /// mode: it fires on pairs the solver could not decide, never merely because
     /// the census is non-zero.
     pub undetermined_cells: u32,
+    /// Faces in a proven conflict, ascending: they pass through another part of
+    /// the paper, or have to lie both above and below one layer. What counts is
+    /// [`crate::folding3d::conflicts`]'s to say. Left out when there are none,
+    /// like the lines below.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conflict_faces: Vec<u32>,
+    /// 6 per line the paper crosses itself along: `ax, ay, az, bx, by, bz`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conflict_lines: Vec<f64>,
 }
 
 impl Folded3dRenderModel {
@@ -266,6 +282,7 @@ impl Folded3dRenderModel {
         stride("face_normals", self.face_normals.len(), 3)?;
         stride("edge_points", self.edge_points.len(), 6)?;
         stride("edge_fold_degrees", self.edge_fold_degrees.len(), 1)?;
+        stride("conflict_lines", self.conflict_lines.len(), 6)?;
 
         // A whole number of strides is not the same as **enough** of them, and
         // the two loops below index by the declared counts unconditionally. The
@@ -337,6 +354,12 @@ impl Folded3dRenderModel {
                 }
             }
         }
+        if let Some(&face) = self.conflict_faces.iter().find(|&&f| f >= self.face_count) {
+            return Err(RenderModelError::ConflictFaceOutOfRange {
+                face: face as usize,
+                face_count: self.face_count as usize,
+            });
+        }
         Ok(())
     }
 }
@@ -376,12 +399,13 @@ fn records(
 /// `ordering` is `Option` because the figure still draws when the solver could
 /// not answer — that is the third arm of the verdict, not a refusal. With
 /// `None`, every multi-face cell is reported undetermined and its stack falls
-/// back to ascending face order.
+/// back to ascending face order. `conflicts` come whatever the order is.
 pub fn render_model(
     placement: &Placement3d,
     index: &PlaneIndex,
     cells: &CellIndex,
     ordering: Option<&Fold3dOrdering>,
+    conflicts: &Fold3dConflicts,
 ) -> Result<Folded3dRenderModel, RenderModelError> {
     let face_count = placement.rings.len();
 
@@ -536,6 +560,8 @@ pub fn render_model(
         edge_attr,
         edge_fold_degrees,
         undetermined_cells,
+        conflict_faces: conflicts.faces().map(|face| face as u32).collect(),
+        conflict_lines: conflicts.lines().into_iter().flatten().flatten().collect(),
     };
     model.validate()?;
     Ok(model)
@@ -817,6 +843,8 @@ mod tests {
             edge_attr: Vec::new(),
             edge_fold_degrees: Vec::new(),
             undetermined_cells: 0,
+            conflict_faces: Vec::new(),
+            conflict_lines: Vec::new(),
         };
         assert_eq!(model.validate(), Ok(()));
         model.cell_stack = vec![4];
@@ -826,6 +854,25 @@ mod tests {
                 cell: 0,
                 face: 4,
                 face_count: 1,
+            })
+        );
+        model.cell_stack = vec![0];
+        model.conflict_faces = vec![0, 1];
+        assert_eq!(
+            model.validate(),
+            Err(RenderModelError::ConflictFaceOutOfRange {
+                face: 1,
+                face_count: 1,
+            })
+        );
+        model.conflict_faces = vec![0];
+        model.conflict_lines = vec![0.0; 5];
+        assert_eq!(
+            model.validate(),
+            Err(RenderModelError::StrideMismatch {
+                field: "conflict_lines",
+                len: 5,
+                stride: 6,
             })
         );
     }
@@ -852,6 +899,8 @@ mod tests {
             edge_attr: Vec::new(),
             edge_fold_degrees: Vec::new(),
             undetermined_cells: 0,
+            conflict_faces: Vec::new(),
+            conflict_lines: Vec::new(),
         };
         assert_eq!(
             model.validate(),
@@ -892,6 +941,8 @@ mod tests {
             edge_attr: Vec::new(),
             edge_fold_degrees: Vec::new(),
             undetermined_cells: 0,
+            conflict_faces: Vec::new(),
+            conflict_lines: Vec::new(),
         };
         assert_eq!(
             model.validate(),

@@ -7727,7 +7727,9 @@
     "panels:diagram.pattern.addAsFoldedFigure": "39dfc18e24f5",
     "panels:diagram.pattern.applyAsFoldedFigure": "0ad5f5d660dd",
     "dialogs:drawPattern.fixToAddFolded": "7557f4b95b26",
-    "dialogs:drawPattern.fixToApplyFolded": "9c84c2e5f0eb"
+    "dialogs:drawPattern.fixToApplyFolded": "9c84c2e5f0eb",
+    "panels:fold3dVerdict.faceCrossing_one": "abe059e95c51",
+    "panels:fold3dVerdict.faceCrossing_other": "f811efd98151"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15457,7 +15459,9 @@
     "panels:diagram.pattern.addAsFoldedFigure": "39dfc18e24f5",
     "panels:diagram.pattern.applyAsFoldedFigure": "0ad5f5d660dd",
     "dialogs:drawPattern.fixToAddFolded": "7557f4b95b26",
-    "dialogs:drawPattern.fixToApplyFolded": "9c84c2e5f0eb"
+    "dialogs:drawPattern.fixToApplyFolded": "9c84c2e5f0eb",
+    "panels:fold3dVerdict.faceCrossing_one": "abe059e95c51",
+    "panels:fold3dVerdict.faceCrossing_other": "f811efd98151"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -23189,7 +23193,9 @@
     "panels:diagram.pattern.addAsFoldedFigure": "39dfc18e24f5",
     "panels:diagram.pattern.applyAsFoldedFigure": "0ad5f5d660dd",
     "dialogs:drawPattern.fixToAddFolded": "7557f4b95b26",
-    "dialogs:drawPattern.fixToApplyFolded": "9c84c2e5f0eb"
+    "dialogs:drawPattern.fixToApplyFolded": "9c84c2e5f0eb",
+    "panels:fold3dVerdict.faceCrossing_one": "abe059e95c51",
+    "panels:fold3dVerdict.faceCrossing_other": "f811efd98151"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -30448,7 +30454,8 @@
     "panels:diagram.pattern.addAsFoldedFigure": "39dfc18e24f5",
     "panels:diagram.pattern.applyAsFoldedFigure": "0ad5f5d660dd",
     "dialogs:drawPattern.fixToAddFolded": "7557f4b95b26",
-    "dialogs:drawPattern.fixToApplyFolded": "9c84c2e5f0eb"
+    "dialogs:drawPattern.fixToApplyFolded": "9c84c2e5f0eb",
+    "panels:fold3dVerdict.faceCrossing_other": "f811efd98151"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -37707,7 +37714,8 @@
     "panels:diagram.pattern.addAsFoldedFigure": "39dfc18e24f5",
     "panels:diagram.pattern.applyAsFoldedFigure": "0ad5f5d660dd",
     "dialogs:drawPattern.fixToAddFolded": "7557f4b95b26",
-    "dialogs:drawPattern.fixToApplyFolded": "9c84c2e5f0eb"
+    "dialogs:drawPattern.fixToApplyFolded": "9c84c2e5f0eb",
+    "panels:fold3dVerdict.faceCrossing_other": "f811efd98151"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -45437,7 +45445,9 @@
     "panels:diagram.pattern.addAsFoldedFigure": "39dfc18e24f5",
     "panels:diagram.pattern.applyAsFoldedFigure": "0ad5f5d660dd",
     "dialogs:drawPattern.fixToAddFolded": "7557f4b95b26",
-    "dialogs:drawPattern.fixToApplyFolded": "9c84c2e5f0eb"
+    "dialogs:drawPattern.fixToApplyFolded": "9c84c2e5f0eb",
+    "panels:fold3dVerdict.faceCrossing_one": "abe059e95c51",
+    "panels:fold3dVerdict.faceCrossing_other": "f811efd98151"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -53167,7 +53177,9 @@
     "panels:diagram.pattern.addAsFoldedFigure": "39dfc18e24f5",
     "panels:diagram.pattern.applyAsFoldedFigure": "0ad5f5d660dd",
     "dialogs:drawPattern.fixToAddFolded": "7557f4b95b26",
-    "dialogs:drawPattern.fixToApplyFolded": "9c84c2e5f0eb"
+    "dialogs:drawPattern.fixToApplyFolded": "9c84c2e5f0eb",
+    "panels:fold3dVerdict.faceCrossing_one": "abe059e95c51",
+    "panels:fold3dVerdict.faceCrossing_other": "f811efd98151"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -60426,6 +60438,7 @@
     "panels:diagram.pattern.addAsFoldedFigure": "39dfc18e24f5",
     "panels:diagram.pattern.applyAsFoldedFigure": "0ad5f5d660dd",
     "dialogs:drawPattern.fixToAddFolded": "7557f4b95b26",
-    "dialogs:drawPattern.fixToApplyFolded": "9c84c2e5f0eb"
+    "dialogs:drawPattern.fixToApplyFolded": "9c84c2e5f0eb",
+    "panels:fold3dVerdict.faceCrossing_other": "f811efd98151"
   }
 }

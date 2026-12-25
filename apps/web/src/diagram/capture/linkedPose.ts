@@ -17,6 +17,7 @@ import type {
   OristudioCpFold3dRefusal,
 } from '../../engine/oristudioCpTypes';
 import { antipodalCamera, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
+import { folded3dHasLayerOrder } from '../../cp-workspace/folded/foldedFigureState';
 import type { SpreadKind } from '../../cp-workspace/folded/foldedLayerSpread';
 import {
   LAYER_SPREAD_EDIT_VERBS,
@@ -353,12 +354,13 @@ export async function poseLinkedStep(
   ): Promise<LinkedPoseResult> => {
     const held = await session.spatial(document, creases.foldLineIds, startingFace);
     if (held.kind === 'refused') return { status: 'refused', refusal: held.refusal };
-    if (spread && held.fold.snapshot.verdict.verdict !== 'folded') return { status: 'unavailable' };
+    const ordered = folded3dHasLayerOrder(held.fold.snapshot);
+    if (spread && !ordered) return { status: 'unavailable' };
     return {
       status: 'posed',
       render: { mode: 'folded-3d', camera, side, ...(spread ? { spread } : {}) },
       picture: await session.spatialPicture(camera, style, spread ?? undefined, signal),
-      noLayerOrder: held.fold.snapshot.verdict.verdict !== 'folded',
+      noLayerOrder: !ordered,
       spatial: held,
     };
   };

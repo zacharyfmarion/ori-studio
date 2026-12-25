@@ -1175,11 +1175,13 @@ export type FoldMode = 'flat' | 'spatial';
  * — and gave up. Those are the two things this feature exists to tell apart, and
  * one value cannot.
  *
- * The last three are `spatial` only, and each says something a placed 3D figure
+ * The last four are `spatial` only, and each says something a placed 3D figure
  * still is: it drew, and this is what is true about it.
  *
  * - `local-crossing` — the paper passes through itself at some vertex.
  * - `transversal-crossing` — a folded crease passes through a face.
+ * - `face-crossing` — two faces pass through each other, away from any crease.
+ *   Until this value existed, such a figure was sent as `folded`.
  * - `no-layer-order` — placed, but no stacking could be computed.
  */
 export type FoldVerdict =
@@ -1194,6 +1196,7 @@ export type FoldVerdict =
   | 'error'
   | 'local-crossing'
   | 'transversal-crossing'
+  | 'face-crossing'
   | 'no-layer-order';
 
 /**

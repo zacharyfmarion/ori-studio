@@ -343,6 +343,14 @@ export interface Folded3dMesh {
    */
   faceRuns?: Folded3dFaceRuns;
   /**
+   * Draw the paper at its true depth all the way across each triangle
+   * (`MeshRendererOptions.perspectiveDepth`). Set only when the paper passes
+   * through itself. The depth every other figure is drawn at is right at a
+   * triangle's corners and slightly off between them, which would put the seam
+   * of two crossing faces beside the line they meet on.
+   */
+  perspectiveDepth?: boolean;
+  /**
    * Two per plane that has any determined cell — see {@link Folded3dSkin}.
    * This is what an opaque figure draws.
    */
@@ -922,6 +930,7 @@ export function folded3dMesh(
             },
           }
         : {}),
+      ...(model.conflict_lines?.length ? { perspectiveDepth: true } : {}),
       skins,
       translucent: {
         faceIndexStart: translucentFaceStart,

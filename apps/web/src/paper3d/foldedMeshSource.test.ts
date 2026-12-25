@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cameraUniforms, type CameraUniforms } from '@treemaker/origami-simulator';
-import { folded3dDrawPasses } from './foldedMeshSource';
+import { shaderScreenPoint } from '@treemaker/origami-simulator/testing';
+import { folded3dDrawPasses, perspectiveCreaseDepthBias } from './foldedMeshSource';
 import type { Folded3dSkin } from './folded3dMesh';
 
 const OPAQUE = { showFaces: true, showEdges: true, faceAlpha: 1 };
@@ -201,5 +202,22 @@ describe('breaking a folded figure into draws', () => {
     );
     expect(fallback).toHaveLength(1);
     expect(fallback[0]!.edgeRange).toEqual({ start: 0, count: 2 });
+  });
+});
+
+describe('lifting creases off paper drawn at its true depth', () => {
+  it('lifts them as far at the figure’s centre as the bias does in the depth it was chosen for', () => {
+    // Larger than any figure's bias, so float32 can tell the two depths apart.
+    const bias = 1e-3;
+    for (const radius of [1, 340]) {
+      const camera = cameraUniforms({ yaw: 0, pitch: 0, zoom: 1 }, [0, 0, 0], radius, 256, 256);
+      // `+y` is toward the eye at pitch 0.
+      const lifted = [0, bias * camera.depthRange, 0] as const;
+      const rise = (perspectiveDepth: boolean) =>
+        shaderScreenPoint([0, 0, 0], camera, { perspectiveDepth }).depth -
+        shaderScreenPoint(lifted, camera, { perspectiveDepth }).depth;
+      expect(rise(false) / bias).toBeCloseTo(1, 2);
+      expect(rise(true) / perspectiveCreaseDepthBias(bias, camera)).toBeCloseTo(1, 2);
+    }
   });
 });

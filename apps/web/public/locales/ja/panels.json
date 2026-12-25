@@ -3128,6 +3128,7 @@
     }
   },
   "fold3dVerdict": {
+    "faceCrossing_other": "{{count}}本の線に沿って紙が自分自身を突き抜けています。",
     "localCrossing_one": "1つの頂点で紙が自分自身を突き抜けています。",
     "localCrossing_other": "{{count}}個の頂点で紙が自分自身を突き抜けています。",
     "localCrossingLabel": "紙が自己交差",

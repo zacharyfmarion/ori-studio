@@ -1918,6 +1918,28 @@ describe('another step’s view, applied (Copy view from)', () => {
     expect(runtime.fold3d).toHaveBeenCalledOnce();
   });
 
+  it('spreads a 3D fold that passes through itself, and never says its layers have no order', async () => {
+    folded3dStoredScene.folded3dFigureScene.mockReturnValue(sheetWithCrease());
+    const crossing = {
+      ...placed,
+      snapshot: { verdict: { verdict: 'transversal_crossing', crossings: 1 } } as never,
+    };
+    const runtime = fakeCaptureRuntime({ fold3d: vi.fn(async () => crossing) });
+    const { session } = sessionWith(runtime);
+    const spread = { kind: 'spatial' as const, version: 1 as const, amount: 1 };
+    const view: DiagramCpRender = {
+      mode: 'folded-3d',
+      camera: { yaw: 2, pitch: 0.25, zoom: 5 },
+      side: 'front',
+      spread,
+    };
+    expect(await pose(session, THREE_D, { verb: 'apply-view', view }, partial())).toMatchObject({
+      status: 'posed',
+      render: { spread },
+      noLayerOrder: false,
+    });
+  });
+
   it('takes the view alone onto a 3D fold with no layer order, which has no layers to spread', async () => {
     folded3dStoredScene.folded3dFigureScene.mockReturnValue(sheetWithCrease());
     const unordered = { ...placed, snapshot: { verdict: { verdict: 'no_layer_order' } } as never };
