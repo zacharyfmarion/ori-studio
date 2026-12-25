@@ -1,16 +1,20 @@
 //! Whether paper would pass through paper.
 //!
-//! Two checks, on the places the panels have at sampled moments. Between the
-//! ends, no panel may cut through another. Beside an end, where panels still
-//! lie almost on each other, each must be on the side of the other that the
-//! saved layer order says: a flap that arrives on the wrong layer has passed
-//! through paper in the last instant, which no sample between would show.
+//! Three checks, on the places the panels have at sampled moments. Between
+//! the ends no panel may cut through another ([`deepest_cut`]), and no crease
+//! may fold past flat, where its two sides would have swapped through each
+//! other without ever being seen to cross ([`past_flat`]). Beside an end,
+//! where panels still lie almost on each other, each must be on the side of
+//! the other that the saved layer order says ([`Layers`]): a flap that
+//! arrives on the wrong layer has passed through paper in the last instant,
+//! which no sample between would show.
 
-use std::collections::BTreeMap;
+use std::f64::consts::PI;
 
+use crate::spatial::FoldAngle;
 use crate::spatial::pose::{Vec3, cross, dot, scale, sub, unit};
 
-use super::paper::{Contact, End, Paper, affine_weights, height, ring_normal};
+use super::paper::{Contact, End, Paper, Seam, affine_weights, height, ring_normal};
 
 /// Where every panel is at one moment: its corners, in ring order.
 pub(super) type Places = Vec<Vec<Vec3>>;
@@ -133,6 +137,50 @@ fn stretch(ring: &[Vec3], heights: &[f64], along: Vec3) -> (f64, f64) {
     (low, high)
 }
 
+/// How far past flat a crease folds at most along `path`, in radians; 0 where
+/// none does. Beyond flat the paper on its two sides has gone through itself,
+/// though it only ever met along the crease.
+pub(super) fn past_flat(
+    paper: &Paper,
+    path: &[Vec<Vec3>],
+    apart: impl Fn(usize, usize) -> bool,
+) -> f64 {
+    paper
+        .seams
+        .iter()
+        .filter(|seam| apart(seam.panels[0], seam.panels[1]))
+        .map(|seam| {
+            let mut last = seam.start as f64 / f64::from(FoldAngle::FULL_UNITS) * PI;
+            let mut most = 0.0_f64;
+            for places in path {
+                let Some(angle) = fold_angle(paper, seam, places) else {
+                    continue;
+                };
+                last = angle + 2.0 * PI * ((last - angle) / (2.0 * PI)).round();
+                most = most.max(last.abs() - PI);
+            }
+            most
+        })
+        .fold(0.0, f64::max)
+}
+
+/// The angle between the panels of a crease, valley positive; none where one of
+/// them has no area.
+fn fold_angle(paper: &Paper, seam: &Seam, places: &[Vec3]) -> Option<f64> {
+    let normal = |panel: usize| {
+        let ring: Vec<Vec3> = paper.panels[panel]
+            .ring
+            .iter()
+            .map(|&v| places[v])
+            .collect();
+        ring_normal(&ring)
+    };
+    let (a, b) = (normal(seam.panels[0])?, normal(seam.panels[1])?);
+    let [p, q] = seam.ends.map(|v| places[v]);
+    let axis = unit(sub(p, q))?;
+    Some(dot(cross(a, b), axis).atan2(dot(a, b)))
+}
+
 /// The pairs lying on each other at one end, ready to be read at a moment
 /// near it.
 pub(super) struct Layers<'a> {
@@ -174,35 +222,69 @@ impl<'a> Layers<'a> {
     /// How far the pair furthest on the wrong side of each other is there; 0
     /// when every pair keeps its order.
     pub fn worst(&self, places: &Places) -> f64 {
-        let mut normals: BTreeMap<usize, Option<Vec3>> = BTreeMap::new();
-        let mut worst = 0.0;
-        for pair in &self.pairs {
-            let Contact {
-                lo, hi, on_front, ..
-            } = *pair.contact;
-            let Some(normal) = *normals
-                .entry(hi)
-                .or_insert_with(|| ring_normal(&places[hi]))
-            else {
-                continue;
-            };
-            let front = scale(normal, if on_front { 1.0 } else { -1.0 });
-            let past = pair
-                .lo_weights
-                .iter()
-                .zip(&pair.hi_weights)
-                .map(|(lo_weights, hi_weights)| {
-                    let gap = sub(
-                        weighted(&places[lo], lo_weights),
-                        weighted(&places[hi], hi_weights),
-                    );
-                    -dot(gap, front)
-                })
-                .fold(f64::NEG_INFINITY, f64::max);
-            worst = f64::max(worst, past);
+        let normals = normals(places);
+        self.pairs
+            .iter()
+            .filter_map(|pair| pair.gaps(places, &normals))
+            .fold(0.0, |worst, [least, _]| worst.max(-least))
+    }
+
+    /// How far on the wrong side of each other a pair stands at the first of
+    /// `moments` that sees it apart; 0 when every pair parts to its own side.
+    /// Two panels that set off nearly together are still too close to tell
+    /// just beside the end.
+    pub fn parting(mut self, moments: impl IntoIterator<Item = Places>) -> f64 {
+        /// Nearer than this everywhere, two panels still lie together.
+        const APART: f64 = 1e-3;
+        let mut worst = 0.0_f64;
+        for places in moments {
+            if self.pairs.is_empty() {
+                break;
+            }
+            let normals = normals(&places);
+            self.pairs.retain(|pair| {
+                let Some([least, most]) = pair.gaps(&places, &normals) else {
+                    return true;
+                };
+                if -least > APART {
+                    worst = worst.max(-least);
+                }
+                most.max(-least) <= APART
+            });
         }
         worst
     }
+}
+
+impl Pair<'_> {
+    /// How far `lo` lies to the side of `hi` it belongs on, where that is
+    /// least and where it is most; none where `hi` has no area.
+    fn gaps(&self, places: &Places, normals: &[Option<Vec3>]) -> Option<[f64; 2]> {
+        let Contact {
+            lo, hi, on_front, ..
+        } = *self.contact;
+        let front = scale(normals[hi]?, if on_front { 1.0 } else { -1.0 });
+        let gaps = self
+            .lo_weights
+            .iter()
+            .zip(&self.hi_weights)
+            .map(|(lo_weights, hi_weights)| {
+                let gap = sub(
+                    weighted(&places[lo], lo_weights),
+                    weighted(&places[hi], hi_weights),
+                );
+                dot(gap, front)
+            });
+        Some(
+            gaps.fold([f64::INFINITY, f64::NEG_INFINITY], |[least, most], gap| {
+                [least.min(gap), most.max(gap)]
+            }),
+        )
+    }
+}
+
+fn normals(places: &Places) -> Vec<Option<Vec3>> {
+    places.iter().map(|ring| ring_normal(ring)).collect()
 }
 
 pub(super) fn weighted(corners: &[Vec3], weights: &[f64]) -> Vec3 {
@@ -213,4 +295,56 @@ pub(super) fn weighted(corners: &[Vec3], weights: &[f64]) -> Vec3 {
         }
     }
     p
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::spatial::pose::Pose;
+    use crate::spatial::transition::paper::Panel;
+
+    const SQUARE: [[f64; 2]; 4] = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+
+    /// Two squares, the second on the first one's front at the start.
+    fn stacked() -> Paper {
+        let panel = |first: usize| Panel {
+            ring: (first..first + 4).collect(),
+            start: Pose::IDENTITY,
+            goal: Pose::IDENTITY,
+            area: 1.0,
+            planes: [0, 0],
+        };
+        Paper {
+            points: SQUARE.repeat(2),
+            panels: vec![panel(0), panel(4)],
+            seams: Vec::new(),
+            root: 0,
+            start_contacts: vec![Contact {
+                lo: 1,
+                hi: 0,
+                on_front: true,
+                on_lo: SQUARE.to_vec(),
+                on_hi: SQUARE.to_vec(),
+            }],
+            goal_contacts: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn layers_are_judged_where_they_come_apart() {
+        let paper = stacked();
+        let at = |height: f64| -> Places {
+            [0.0, height]
+                .map(|z| SQUARE.map(|[x, y]| [x, y, z]).to_vec())
+                .to_vec()
+        };
+        let parting = |heights: [f64; 3]| {
+            Layers::of(&paper, End::Start, |_, _| true).parting(heights.map(at))
+        };
+        let near = |found: f64, want: f64| assert!((found - want).abs() < 1e-12, "{found}");
+        near(parting([0.0, 2e-4, 0.1]), 0.0);
+        near(parting([0.0, -2e-4, -0.1]), 0.1);
+        // Where they go once they are apart is for the other checks to say.
+        near(parting([0.0, 0.1, -0.1]), 0.0);
+    }
 }

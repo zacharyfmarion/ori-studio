@@ -14,6 +14,7 @@ use crate::spatial::pose::{Pose, Vec3, cross, distance, dot, norm, scale, sub};
 use super::CutReason;
 use super::dense::{self, Cholesky, Matrix};
 use super::paper::Paper;
+use super::work::Work;
 
 /// Two hinges on one line: how closely their directions and places agree.
 const SAME_LINE: f64 = 1e-7;
@@ -125,11 +126,10 @@ impl Linkage {
         poses
     }
 
-    /// The angles nearest `guess` at which every ring closes; none when no
-    /// such angles are found near it.
-    fn closed_near(&self, guess: &[f64]) -> Option<Vec<f64>> {
+    /// The angles nearest `guess` at which every ring closes.
+    fn closed_near(&self, guess: &[f64], work: &mut Work) -> Result<Vec<f64>, CutReason> {
         if self.rings.is_empty() {
-            return Some(guess.to_vec());
+            return Ok(guess.to_vec());
         }
         const STEPS: usize = 60;
         const LONGEST: f64 = 0.35;
@@ -139,9 +139,10 @@ impl Linkage {
         for _ in 0..STEPS {
             let size = dense::norm(&gap);
             if size < CLOSED {
-                return Some(turns);
+                return Ok(turns);
             }
             let slopes = self.slopes(&poses);
+            work.spend(&[slopes.filled(), slopes.cols])?;
             let downhill: Vec<f64> = slopes
                 .transposed_times(&gap)
                 .into_iter()
@@ -154,6 +155,7 @@ impl Linkage {
             let mut damping = (size * size).clamp(1e-13, 1e-2);
             let mut moved = false;
             for _ in 0..12 {
+                work.spend(&[gram.rows, gram.rows, gram.rows.div_ceil(6)])?;
                 let Some(factor) = Cholesky::of(&gram, damping) else {
                     damping *= 10.0;
                     continue;
@@ -177,7 +179,11 @@ impl Linkage {
                 break;
             }
         }
-        (dense::norm(&gap) < CLOSED * 100.0).then_some(turns)
+        if dense::norm(&gap) < CLOSED * 100.0 {
+            Ok(turns)
+        } else {
+            Err(CutReason::NoPath)
+        }
     }
 
     /// Six numbers per ring: the small turn and shift by which the two ways
@@ -241,8 +247,8 @@ impl Linkage {
 
     /// Every joint's angle at each of `shares`, which run from 0 to 1: from
     /// no turn to each joint's own, the rings closed all the way.
-    pub fn path(&self, shares: &[f64]) -> Result<Vec<Vec<f64>>, CutReason> {
-        let law = self.law();
+    pub fn path(&self, shares: &[f64], work: &mut Work) -> Result<Vec<Vec<f64>>, CutReason> {
+        let law = self.law(work)?;
         let guess = |share: f64| -> Vec<f64> {
             self.joints
                 .iter()
@@ -274,7 +280,7 @@ impl Linkage {
                 let turns = if share <= 0.0 || share >= 1.0 {
                     ideal.clone()
                 } else {
-                    self.closed_near(&start).ok_or(CutReason::NoPath)?
+                    self.closed_near(&start, work)?
                 };
                 if let Some(last) = &last
                     && last.iter().zip(&turns).any(|(a, b)| (a - b).abs() > JUMP)
@@ -299,19 +305,12 @@ impl Linkage {
     /// Around a corner that folds flat, the tangents of the half angles keep
     /// one ratio from start to end. Half turns leave the ratios open, so they
     /// are read from the ring closed half way; part turns give them.
-    fn law(&self) -> Vec<Law> {
+    fn law(&self, work: &mut Work) -> Result<Vec<Law>, CutReason> {
         let half = |joint: &Joint| (joint.turn.abs() - PI).abs() < 1e-9;
-        if !self.rings.is_empty()
-            && self.joints.iter().all(half)
-            && let Some(middle) = self.closed_near(
-                &self
-                    .joints
-                    .iter()
-                    .map(|joint| joint.turn / 2.0)
-                    .collect::<Vec<_>>(),
-            )
-        {
-            return middle
+        if !self.rings.is_empty() && self.joints.iter().all(half) {
+            let halfway: Vec<f64> = self.joints.iter().map(|joint| joint.turn / 2.0).collect();
+            let ratios = self
+                .closed_near(&halfway, work)?
                 .iter()
                 .zip(&self.joints)
                 .map(|(turn, joint)| {
@@ -323,16 +322,19 @@ impl Linkage {
                     }
                 })
                 .collect();
+            return Ok(ratios);
         }
         let widest = self
             .joints
             .iter()
             .map(|joint| joint.turn.abs())
             .fold(0.0, f64::max);
-        if !self.rings.is_empty() && widest < PI - 1e-6 {
-            return vec![Law::Together(widest); self.joints.len()];
-        }
-        vec![Law::Even; self.joints.len()]
+        let law = if !self.rings.is_empty() && widest < PI - 1e-6 {
+            Law::Together(widest)
+        } else {
+            Law::Even
+        };
+        Ok(vec![law; self.joints.len()])
     }
 }
 

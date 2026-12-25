@@ -7,9 +7,11 @@ use oristudio_geometry::convex;
 
 use crate::spatial::pose::Vec3;
 
+use super::CutReason;
 use super::dense;
 use super::paper::{End, Paper, Point, affine_weights};
 use super::walls::{Clear, Weights};
+use super::work::Work;
 
 /// An overlap thinner than this is no overlap.
 const SLIVER: f64 = 1e-7;
@@ -83,14 +85,18 @@ impl<'a> Passing<'a> {
     /// must clear; none when it goes through none of them. `path` leaves out
     /// both ends, and `raised` says how much of that shape the walls have at
     /// each of its moments.
-    pub fn close_calls(&self, path: &[Vec<Vec3>], raised: &[f64]) -> Option<Vec<Clear>> {
+    pub fn close_calls(
+        &self,
+        path: &[Vec<Vec3>],
+        raised: &[f64],
+        work: &mut Work,
+    ) -> Result<Option<Vec<Clear>>, CutReason> {
         const CLOSE: f64 = 5e-3;
         const THROUGH: f64 = 3e-4;
-        let meetings: Vec<(usize, Meeting)> = path
-            .iter()
-            .enumerate()
-            .flat_map(|(k, place)| self.meetings(place).into_iter().map(move |m| (k, m)))
-            .collect();
+        let mut meetings: Vec<(usize, Meeting)> = Vec::new();
+        for (k, place) in path.iter().enumerate() {
+            meetings.extend(self.meetings(place, work)?.into_iter().map(|m| (k, m)));
+        }
         let mut leans: BTreeMap<(i8, usize), f64> = BTreeMap::new();
         for (_, meeting) in &meetings {
             *leans
@@ -124,10 +130,12 @@ impl<'a> Passing<'a> {
                 broken |= slack < -THROUGH;
             }
         }
-        broken.then_some(clear)
+        Ok(broken.then_some(clear))
     }
 
-    fn meetings(&self, place: &[Vec3]) -> Vec<Meeting> {
+    fn meetings(&self, place: &[Vec3], work: &mut Work) -> Result<Vec<Meeting>, CutReason> {
+        /// What it costs to clip one panel to another and read it there.
+        const CLIP: usize = 1_000;
         let flat = |panel: usize| Flat::of(&self.paper.panels[panel].ring, place);
         let bodies: Vec<Flat> = self.bending.iter().map(|&panel| flat(panel)).collect();
         let mut meetings = Vec::new();
@@ -137,6 +145,7 @@ impl<'a> Passing<'a> {
                 if !convex::boxes_overlap(&point.bounds, &wall.bounds, SLIVER) {
                     continue;
                 }
+                work.spend(&[CLIP])?;
                 let shared = convex::clip(&point.outline, &wall.outline);
                 if shared.len() < 3 || convex::width(&shared) < SLIVER {
                     continue;
@@ -158,7 +167,7 @@ impl<'a> Passing<'a> {
                 });
             }
         }
-        meetings
+        Ok(meetings)
     }
 
     /// Which side of the point a panel of the body has to keep to, in the

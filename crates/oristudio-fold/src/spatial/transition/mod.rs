@@ -8,7 +8,10 @@
 //! Neither is taken on trust. A motion is kept only when it ends where the two
 //! states lie, no paper stretches far or passes through other paper on the
 //! way ([`clearance`]), and every layer leaves and arrives on its own side.
-//! Any other is refused with the reason, and the film cuts to the goal.
+//! Any other is refused with the reason, and the film cuts to the goal. So is
+//! one that would keep whoever waits for it too long ([`work`]).
+
+use std::f64::consts::PI;
 
 use serde::Serialize;
 
@@ -23,11 +26,13 @@ mod passing;
 mod reverse;
 mod stacking;
 mod walls;
+mod work;
 
-use clearance::{Layers, Places, deepest_cut};
+use clearance::{Layers, Places, deepest_cut, past_flat};
 use linkage::Linkage;
 use paper::{End, Paper, Point};
 use reverse::Reverse;
+use work::Work;
 
 pub use stacking::{PanelEdge, Stacking};
 
@@ -101,6 +106,10 @@ const KNOTS: usize = 32;
 const MOST_PANELS: usize = 4_000;
 const MOST_PAIRS: usize = 200_000;
 
+/// How much working out one motion may take: a second or so in a browser.
+/// Of some 9,000 real steps none that moves needs a twentieth of it.
+const MOST_WORK: u64 = 1_000_000_000;
+
 /// The paper of `state` as it lies there.
 pub fn at_rest(state: &StatePoses) -> Result<MovingPaper, CutReason> {
     let paper = Paper::read(state, state, state)?;
@@ -125,7 +134,7 @@ pub fn at_rest(state: &StatePoses) -> Result<MovingPaper, CutReason> {
 /// The motion from `from` to `to`, two states of one sheet of which one has
 /// every crease of the other.
 pub fn transition(from: &StatePoses, to: &StatePoses) -> Result<Motion, CutReason> {
-    let trial = attempt(from, to)?;
+    let trial = attempt(from, to, &mut Work::of(MOST_WORK))?;
     match trial.faults.reason() {
         Some(reason) => Err(reason),
         None => Ok(trial.motion),
@@ -161,23 +170,26 @@ fn creased<'a>(from: &'a StatePoses, to: &'a StatePoses) -> &'a StatePoses {
 
 /// A motion, and how far it falls short of one paper could make.
 #[derive(Debug, Clone)]
-pub(super) struct Trial {
-    pub motion: Motion,
-    pub faults: Faults,
+struct Trial {
+    motion: Motion,
+    faults: Faults,
 }
 
 #[derive(Debug, Clone)]
-pub(super) struct Faults {
+struct Faults {
     /// How far the paper stretches, as shares of its size: on average, and
     /// at worst.
-    pub usual_stretch: f64,
-    pub worst_stretch: f64,
+    usual_stretch: f64,
+    worst_stretch: f64,
     /// How deep panels cut into each other on the way.
-    pub cut: f64,
-    /// How far panels stand on the wrong side of each other beside an end.
-    pub order: f64,
+    cut: f64,
+    /// How far panels stand on the wrong side of each other beside an end,
+    /// or where they first part.
+    order: f64,
     /// How much of those two is let pass.
-    pub slight: f64,
+    slight: f64,
+    /// How far past flat a crease folds on the way, in radians.
+    bent: f64,
 }
 
 impl Faults {
@@ -187,14 +199,16 @@ impl Faults {
     const BRUSH: f64 = 1e-3;
 
     /// Why the motion is not worth showing; none when it is.
-    pub fn reason(&self) -> Option<CutReason> {
+    fn reason(&self) -> Option<CutReason> {
         /// Past this the paper reads as rubber (judged by eye, over some 300
         /// reverse folds).
         const USUAL_STRETCH: f64 = 0.4;
         const WORST_STRETCH: f64 = 1.0;
+        /// Layers pressed flat may give this much past it.
+        const PRESSED: f64 = PI / 180.0;
         if self.usual_stretch > USUAL_STRETCH || self.worst_stretch > WORST_STRETCH {
             Some(CutReason::Strain)
-        } else if self.cut > self.slight {
+        } else if self.cut > self.slight || self.bent > PRESSED {
             Some(CutReason::Crossing)
         } else if self.order > self.slight {
             Some(CutReason::Order)
@@ -205,7 +219,7 @@ impl Faults {
 }
 
 /// The best motion there is, however far it falls short.
-pub(super) fn attempt(from: &StatePoses, to: &StatePoses) -> Result<Trial, CutReason> {
+fn attempt(from: &StatePoses, to: &StatePoses, work: &mut Work) -> Result<Trial, CutReason> {
     /// The paper is one sheet at both ends, or something was misread.
     const APART: f64 = 1e-5;
     let too_many_pairs = |state: &StatePoses| state.sides.len() / 3 > MOST_PAIRS;
@@ -218,8 +232,8 @@ pub(super) fn attempt(from: &StatePoses, to: &StatePoses) -> Result<Trial, CutRe
         landing,
         faults,
     } = match Reverse::of(&paper) {
-        Some(reverse) => turned(&paper, &reverse)?,
-        None => hinged(&paper)?,
+        Some(reverse) => turned(&paper, &reverse, work)?,
+        None => hinged(&paper, work)?,
     };
     // Rounding aside, the ends are the states themselves.
     let back = landing.inverse();
@@ -257,8 +271,14 @@ struct Way {
     faults: Faults,
 }
 
+impl Way {
+    fn is_sound(&self) -> bool {
+        self.faults.reason().is_none()
+    }
+}
+
 /// Rigid plates turning on their creases.
-fn hinged(paper: &Paper) -> Result<Way, CutReason> {
+fn hinged(paper: &Paper, work: &mut Work) -> Result<Way, CutReason> {
     /// So near an end that every panel still lies almost where it does there.
     const NEAR: f64 = 1e-3;
     let linkage = Linkage::of(paper)?;
@@ -266,19 +286,24 @@ fn hinged(paper: &Paper) -> Result<Way, CutReason> {
     shares.insert(1, NEAR);
     shares.insert(KNOTS + 1, 1.0 - NEAR);
     let mut path: Vec<Vec<Vec3>> = linkage
-        .path(&shares)?
+        .path(&shares, work)?
         .iter()
         .map(|turns| linkage.places(paper, turns))
         .collect();
     let near_goal = path.remove(KNOTS + 1);
     let near_start = path.remove(1);
     let apart = |a: usize, b: usize| linkage.plate_of[a] != linkage.plate_of[b];
+    let between = || path[1..KNOTS].iter().map(|places| corners(paper, places));
+    let parting = Layers::of(paper, End::Start, apart)
+        .parting(between())
+        .max(Layers::of(paper, End::Goal, apart).parting(between().rev()));
     let faults = Faults {
         usual_stretch: 0.0,
         worst_stretch: 0.0,
         cut: deepest(paper, &path, Faults::ROUNDING, apart),
-        order: wrong_side(paper, &near_start, &near_goal, apart),
+        order: wrong_side(paper, &near_start, &near_goal, apart).max(parting),
         slight: Faults::ROUNDING,
+        bent: past_flat(paper, &path, apart),
     };
     Ok(Way {
         path,
@@ -287,9 +312,27 @@ fn hinged(paper: &Paper) -> Result<Way, CutReason> {
     })
 }
 
-/// A point turned through its paper.
-fn turned(paper: &Paper, reverse: &Reverse<'_>) -> Result<Way, CutReason> {
-    let (path, stretch) = reverse.path(KNOTS)?;
+/// A point turned through its paper, its body as it will or, where that goes
+/// wrong, held steady.
+fn turned(paper: &Paper, reverse: &Reverse<'_>, work: &mut Work) -> Result<Way, CutReason> {
+    let mut held = |steady: bool| turned_as(paper, reverse, steady, work);
+    let first = held(false);
+    if first.as_ref().is_ok_and(Way::is_sound) {
+        return first;
+    }
+    match held(true) {
+        Ok(way) if way.is_sound() => Ok(way),
+        _ => first,
+    }
+}
+
+fn turned_as(
+    paper: &Paper,
+    reverse: &Reverse<'_>,
+    steady: bool,
+    work: &mut Work,
+) -> Result<Way, CutReason> {
+    let (path, stretch) = reverse.path(KNOTS, steady, work)?;
     let apart = |a: usize, b: usize| reverse.apart(a, b);
     let faults = Faults {
         usual_stretch: stretch.usual,
@@ -297,6 +340,7 @@ fn turned(paper: &Paper, reverse: &Reverse<'_>) -> Result<Way, CutReason> {
         cut: deepest(paper, &path, Faults::BRUSH, apart),
         order: wrong_side(paper, &path[1], &path[KNOTS - 1], apart),
         slight: Faults::BRUSH,
+        bent: past_flat(paper, &path, apart),
     };
     Ok(Way {
         path,
@@ -404,4 +448,39 @@ fn moving_paper(paper: Paper, path: Vec<Vec<Vec3>>) -> MovingPaper {
 /// Between two directions, in radians.
 fn angle(a: Vec3, b: Vec3) -> f64 {
     norm(cross(a, b)).atan2(dot(a, b))
+}
+
+#[cfg(test)]
+mod tests {
+    use oristudio_geometry::Line;
+
+    use super::*;
+    use crate::fold::PlainFold;
+    use crate::refusal::Side;
+    use crate::reversal::StateRef;
+    use crate::sheet::Sheet;
+    use crate::spatial::poses::poses;
+    use crate::state::State;
+    use crate::view::{Direction, StartSide};
+
+    #[test]
+    fn a_motion_that_takes_too_much_working_out_is_refused() {
+        let fold = |state: &State, normal: Point, offset: f64| -> State {
+            let line = Line::new(normal, offset).unwrap_or_else(|| unreachable!());
+            state
+                .fold(&PlainFold::new(line, Side::Positive, Direction::Valley))
+                .unwrap_or_else(|e| panic!("{e}"))
+                .state
+        };
+        let square =
+            State::flat(Sheet::square(), StartSide::Front).unwrap_or_else(|e| panic!("{e}"));
+        // Two folds across each other: their angles keep each other's pace
+        // around the corner where they meet.
+        let folded = fold(&fold(&square, [1.0, 0.0], 0.5), [0.6, 0.8], 0.6);
+        let [from, to] = [&folded, &square].map(|state| poses(StateRef::Flat(state)));
+        let within =
+            |most: u64| attempt(&from, &to, &mut Work::of(most)).map(|trial| trial.faults.reason());
+        assert_eq!(within(MOST_WORK), Ok(None));
+        assert_eq!(within(100), Err(CutReason::TooLarge));
+    }
 }

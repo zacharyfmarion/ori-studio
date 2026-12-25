@@ -8,8 +8,12 @@
 
 use std::collections::BTreeMap;
 
-use super::dense::{self, Bounds, Cholesky, Matrix, split_space};
+use oristudio_geometry::convex;
+
+use super::CutReason;
+use super::dense::{self, Bound, Bounds, Cholesky, Matrix, split_space};
 use super::paper::{Point, affine_weights, mean};
+use super::work::Work;
 
 /// How strongly a corner is drawn back to where it lies at rest, against a
 /// panel's stretch: just enough to settle paper nothing else holds.
@@ -18,8 +22,8 @@ const ROUNDS: usize = 45;
 const SETTLED: f64 = 1e-7;
 /// A panel this share of the body counts as at least twice its area.
 const SMALL: f64 = 0.005;
-/// A row this short says nothing.
-const NOTHING: f64 = 1e-8;
+/// A sum this small says nothing.
+const NOTHING: f64 = 1e-7;
 
 /// Two panels of the body that lie on each other at rest: the corners of
 /// their overlap, as sheet points of each.
@@ -38,8 +42,10 @@ pub(super) struct Body<'a> {
     pub sheet: &'a [Point],
     /// The rings of the panels that may bend.
     pub panels: &'a [&'a [usize]],
-    /// The vertices whose places are given.
-    pub held: &'a [bool],
+    /// The vertices whose places are given, and those places where the point
+    /// has opened furthest.
+    pub held: &'a [usize],
+    pub widest: &'a [[f64; 3]],
     pub overs: &'a [Over],
 }
 
@@ -55,17 +61,17 @@ pub(super) struct Clear {
 
 pub(super) struct Walls {
     rest: Vec<[f64; 3]>,
-    /// Where each vertex goes, from the held ones and from the few that are
-    /// free to choose: `place = reach · held + free · choice`.
-    reach: Matrix,
-    free: Matrix,
     held: Vec<usize>,
-    /// Conditions the held vertices must meet for the panels to stay flat.
-    demands: Matrix,
+    /// Where the held vertices alone take each vertex.
+    reach: Matrix,
     gradients: Vec<Gradient>,
-    /// `upper − lower` at each corner of each overlap.
+    /// `upper − lower` at each corner of each overlap of two panels next to
+    /// each other: those with others between keep their order when these do.
     gaps: Vec<Weights>,
     heights: Solver,
+    /// How far each choice left open raises each vertex, in the coordinates
+    /// where the balance is a plain distance.
+    lift: Matrix,
     along: Along,
 }
 
@@ -100,10 +106,14 @@ struct Along {
 type Place = [Vec<f64>; 3];
 
 impl Walls {
-    pub fn of(body: &Body<'_>) -> Option<Walls> {
+    /// Refused where the held vertices would not let every panel stay flat.
+    pub fn of(body: &Body<'_>, work: &mut Work) -> Result<Walls, CutReason> {
+        /// How far they may be from it.
+        const MISFIT: f64 = 1e-6;
         let count = body.rest.len();
-        let held: Vec<usize> = (0..count).filter(|&v| body.held[v]).collect();
-        let loose: Vec<usize> = (0..count).filter(|&v| !body.held[v]).collect();
+        let mut given = vec![false; count];
+        body.held.iter().for_each(|&v| given[v] = true);
+        let loose: Vec<usize> = (0..count).filter(|&v| !given[v]).collect();
         let outlines: Vec<Vec<Point>> = body
             .panels
             .iter()
@@ -119,7 +129,12 @@ impl Walls {
                 flat.push_row(&full);
             }
         }
-        let reduced = Reduced::of(flat, &loose, &held);
+        let reduced = Reduced::of(&flat, &loose, body.held, work)?;
+        if reduced.misfit(body.widest) > MISFIT {
+            return Err(CutReason::NoPath);
+        }
+        // `place = reach · held + free · choice`, for the few vertices left
+        // to choose.
         let (reach, free) = reduced.spread(count);
         let whole: f64 = outlines.iter().map(|outline| area(outline)).sum();
         let gradients: Vec<Gradient> = body
@@ -128,86 +143,83 @@ impl Walls {
             .zip(&outlines)
             .map(|(ring, outline)| Gradient::of(ring, outline, SMALL * whole))
             .collect();
-        let gaps: Vec<Weights> = body
-            .overs
-            .iter()
-            .flat_map(|over| {
-                over.on_upper
-                    .iter()
-                    .zip(&over.on_lower)
-                    .map(|(&at_upper, &at_lower)| {
-                        let part = |k: usize, at: Point, sign: f64| {
-                            let weights = affine_weights(&outlines[k], at);
-                            body.panels[k]
-                                .iter()
-                                .zip(weights)
-                                .map(move |(&v, w)| (v, sign * w))
-                        };
-                        gathered(
-                            part(over.upper, at_upper, 1.0).chain(part(over.lower, at_lower, -1.0)),
-                        )
-                    })
-            })
-            .filter(|row| !row.is_empty())
-            .collect();
-        let heights = Solver::of(&gradients, &free)?;
-        let along = Along::of(&gradients, &free, &gaps)?;
-        Some(Walls {
+        let part = |k: usize, at: Point, sign: f64| {
+            let weights = affine_weights(&outlines[k], at);
+            body.panels[k]
+                .iter()
+                .zip(weights)
+                .map(move |(&v, w)| (v, sign * w))
+        };
+        let mut gaps: Vec<Weights> = Vec::new();
+        let mut ties = Matrix::zeros(count, count);
+        for (over, next) in body.overs.iter().zip(next_to_each_other(body)) {
+            for (&at_upper, &at_lower) in over.on_upper.iter().zip(&over.on_lower) {
+                let gap = gathered(
+                    part(over.upper, at_upper, 1.0).chain(part(over.lower, at_lower, -1.0)),
+                );
+                tie(&mut ties, &gap);
+                if next && !gap.is_empty() {
+                    gaps.push(gap);
+                }
+            }
+        }
+        let heights = Solver::of(&gradients, &free, work)?;
+        work.spend(&[count, free.cols, free.cols.div_ceil(2)])?;
+        let mut lift = Matrix::zeros(0, free.cols);
+        for v in 0..count {
+            lift.push_row(&heights.factor.forward(free.row(v)));
+        }
+        let along = Along::of(&gradients, &free, &ties, work)?;
+        Ok(Walls {
             rest: body.rest.to_vec(),
+            held: body.held.to_vec(),
             reach,
-            free,
-            held,
-            demands: reduced.demands,
             gradients,
             gaps,
             heights,
+            lift,
             along,
         })
     }
 
-    /// How far the held places are from letting every panel stay flat.
-    pub fn misfit(&self, held: &[[f64; 3]]) -> f64 {
-        (0..3)
-            .flat_map(|axis| {
-                self.demands
-                    .times(&held.iter().map(|p| p[axis]).collect::<Vec<_>>())
-            })
-            .fold(0.0, |worst, x| worst.max(x.abs()))
-    }
-
-    /// The vertices whose places are given, in the order they are given.
-    pub fn held(&self) -> &[usize] {
-        &self.held
-    }
-
     /// How far off the plane every vertex lies with the held ones at `held`:
     /// what strains the paper least while no layer sinks through another and
-    /// every spot of `clear` stays clear. None when that cannot be.
-    pub fn raise(&self, held: &[[f64; 3]], clear: &[Clear]) -> Option<Vec<f64>> {
+    /// every spot of `clear` stays clear. There is no path when that cannot
+    /// be.
+    pub fn raise(
+        &self,
+        held: &[[f64; 3]],
+        clear: &[Clear],
+        work: &mut Work,
+    ) -> Result<Vec<f64>, CutReason> {
         let base = self.base(held);
-        let mut bounds = self.bounds(&base[2], clear)?;
-        let factor = &self.heights.factor;
-        let place = self.balance(&base, base.clone(), |pull| {
-            let ideal = factor.forward(&self.heights.slopes.transposed_times(pull));
-            let choice = factor.backward(&bounds.nearest(&ideal)?);
+        let mut bounds = self.bounds(&base[2], clear, work)?;
+        let Solver { slopes, factor } = &self.heights;
+        let [_, _, heights] = self.balance(&base, base.clone(), work, |pull, work| {
+            let ideal = factor.forward(&slopes.transposed_times(pull));
             let mut heights = base[2].clone();
-            dense::add_scaled(&mut heights, &self.free.times(&choice), 1.0);
-            Some(heights)
+            let raised = self.lift.times(&bounds.nearest(&ideal, work)?);
+            dense::add_scaled(&mut heights, &raised, 1.0);
+            Ok(heights)
         })?;
-        let [_, _, heights] = place;
-        Some(heights)
+        Ok(heights)
     }
 
     /// Where every vertex goes at those heights, with the held ones at `held`.
-    pub fn settle(&self, held: &[[f64; 3]], heights: &[f64]) -> Vec<[f64; 3]> {
+    pub fn settle(
+        &self,
+        held: &[[f64; 3]],
+        heights: &[f64],
+        work: &mut Work,
+    ) -> Result<Vec<[f64; 3]>, CutReason> {
         let base = self.base(held);
         let [x, y, _] = base.clone();
-        let place = self
-            .balance(&base, [x, y, heights.to_vec()], |_| Some(heights.to_vec()))
-            .unwrap_or(base);
-        (0..self.rest.len())
+        let place = self.balance(&base, [x, y, heights.to_vec()], work, |_, _| {
+            Ok(heights.to_vec())
+        })?;
+        Ok((0..self.rest.len())
             .map(|v| std::array::from_fn(|axis| place[axis][v]))
-            .collect()
+            .collect())
     }
 
     /// The paper with nothing chosen: from its resting place, so paper
@@ -239,11 +251,14 @@ impl Walls {
         &self,
         base: &Place,
         from: Place,
-        mut raised: impl FnMut(&[f64]) -> Option<Vec<f64>>,
-    ) -> Option<Place> {
+        work: &mut Work,
+        mut raised: impl FnMut(&[f64], &mut Work) -> Result<Vec<f64>, CutReason>,
+    ) -> Result<Place, CutReason> {
         let mut place = from;
         let base_strain = base.each_ref().map(|x| strain(&self.gradients, x));
+        let slopes = &self.along.solver.slopes;
         for _ in 0..ROUNDS {
+            work.spend(&[4, slopes.rows, slopes.cols])?;
             let targets = self.targets(&place);
             let pull = |axis: usize| -> Vec<f64> {
                 targets[axis]
@@ -258,7 +273,7 @@ impl Walls {
                 dense::add_scaled(&mut out, &self.along.basis.times(&choice), 1.0);
                 out
             };
-            let next = [along(0), along(1), raised(&pull(2))?];
+            let next = [along(0), along(1), raised(&pull(2), work)?];
             let moved = next
                 .iter()
                 .zip(&place)
@@ -269,55 +284,38 @@ impl Walls {
                 break;
             }
         }
-        Some(place)
+        Ok(place)
     }
 
-    /// The heights the layers and `clear` leave open, over the choices, in
-    /// the coordinates where the balance is a plain distance.
-    fn bounds(&self, base: &[f64], clear: &[Clear]) -> Option<Bounds> {
+    /// The heights the layers and `clear` leave open, in the coordinates of
+    /// `lift`.
+    fn bounds<'a>(
+        &'a self,
+        base: &[f64],
+        clear: &'a [Clear],
+        work: &mut Work,
+    ) -> Result<Bounds<'a>, CutReason> {
         const LOOSE: f64 = 1e-9;
-        let mut rows = Matrix::zeros(0, self.free.cols);
-        let mut least: Vec<f64> = Vec::new();
-        let mut seen: BTreeMap<Vec<i64>, usize> = BTreeMap::new();
-        let clear = clear.iter().map(|spot| (&spot.at, spot.least));
-        for (k, (at, bound)) in self
-            .gaps
-            .iter()
-            .map(|gap| (gap, 0.0))
-            .chain(clear)
-            .enumerate()
-        {
-            let row = over_choices(at, &self.free);
-            let missing = bound - at.iter().map(|&(v, w)| base[v] * w).sum::<f64>();
-            let size = dense::norm(&row);
-            if size < NOTHING {
+        work.spend(&[self.gaps.len() + clear.len(), 8, self.lift.cols])?;
+        let gaps = self.gaps.iter().map(|gap| (gap, 0.0));
+        let spots = clear.iter().map(|spot| (&spot.at, spot.least));
+        let mut bounds = Vec::with_capacity(self.gaps.len() + clear.len());
+        for (k, (at, least)) in gaps.chain(spots).enumerate() {
+            let missing = least - at.iter().map(|&(v, w)| base[v] * w).sum::<f64>();
+            let size = dense::norm(&self.lift.mixed(at));
+            if size > NOTHING {
+                bounds.push(Bound {
+                    at,
+                    scale: 1.0 / size,
+                    least: missing / size - LOOSE,
+                });
+            } else if missing > 1e-7 && k < self.gaps.len() {
                 // Nothing left to choose: a layer already sunk through
                 // another stays so. Where the point would pass is only asked.
-                if missing > 1e-7 && k < self.gaps.len() {
-                    return None;
-                }
-                continue;
-            }
-            let unit: Vec<f64> = row.iter().map(|x| x / size).collect();
-            let bound = missing / size - LOOSE;
-            // Rows that say the same thing keep the strictest.
-            match seen.get(&rounded(&unit)) {
-                Some(&at) => least[at] = f64::max(least[at], bound),
-                None => {
-                    seen.insert(rounded(&unit), rows.rows);
-                    rows.push_row(&unit);
-                    least.push(bound);
-                }
+                return Err(CutReason::NoPath);
             }
         }
-        let mut turned = Matrix::zeros(0, self.free.cols);
-        for (r, least) in least.iter_mut().enumerate() {
-            let row = self.heights.factor.forward(rows.row(r));
-            let size = dense::norm(&row);
-            *least /= size;
-            turned.push_row(&row.iter().map(|x| x / size).collect::<Vec<_>>());
-        }
-        Some(Bounds::new(turned, least))
+        Ok(Bounds::new(&self.lift, bounds))
     }
 
     /// The strain each coordinate should have: every panel's image unbent to
@@ -392,22 +390,10 @@ fn gathered(parts: impl Iterator<Item = (usize, f64)>) -> Weights {
         .collect()
 }
 
-/// What each choice adds to a sum over vertices.
-fn over_choices(at: &Weights, free: &Matrix) -> Vec<f64> {
-    let mut row = vec![0.0; free.cols];
-    for &(v, w) in at {
-        dense::add_scaled(&mut row, free.row(v), w);
-    }
-    row
-}
-
-fn rounded(row: &[f64]) -> Vec<i64> {
-    row.iter().map(|x| (x * 1e9).round() as i64).collect()
-}
-
 impl Solver {
-    fn of(gradients: &[Gradient], basis: &Matrix) -> Option<Solver> {
+    fn of(gradients: &[Gradient], basis: &Matrix, work: &mut Work) -> Result<Solver, CutReason> {
         let rows = 2 * gradients.len() + basis.rows;
+        work.spend(&[rows + basis.cols, basis.cols, basis.cols.div_ceil(2)])?;
         let mut slopes = Matrix::zeros(rows, basis.cols);
         for (k, gradient) in gradients.iter().enumerate() {
             for (axis, weights) in gradient.weights.iter().enumerate() {
@@ -423,8 +409,8 @@ impl Solver {
         for v in 0..basis.rows {
             dense::add_scaled(slopes.row_mut(2 * gradients.len() + v), basis.row(v), REST);
         }
-        let factor = Cholesky::of(&slopes.gram(), 0.0)?;
-        Some(Solver { slopes, factor })
+        let factor = Cholesky::of(&slopes.gram(), 0.0).ok_or(CutReason::NoPath)?;
+        Ok(Solver { slopes, factor })
     }
 
     fn solve(&self, pull: &[f64]) -> Vec<f64> {
@@ -433,39 +419,95 @@ impl Solver {
 }
 
 impl Along {
-    fn of(gradients: &[Gradient], free: &Matrix, gaps: &[Weights]) -> Option<Along> {
-        let tied: Vec<Vec<f64>> = gaps.iter().map(|gap| over_choices(gap, free)).collect();
-        let distinct: BTreeMap<Vec<i64>, &[f64]> = tied
-            .iter()
-            .filter(|row| dense::norm(row) > NOTHING)
-            .map(|row| (rounded(row), row.as_slice()))
-            .collect();
-        let (spanned, rest) = split_space(distinct.into_values(), free.cols, NOTHING);
+    fn of(
+        gradients: &[Gradient],
+        free: &Matrix,
+        ties: &Matrix,
+        work: &mut Work,
+    ) -> Result<Along, CutReason> {
+        /// Less than this of a direction is rounding, summed over the gaps.
+        const SEEN: f64 = 1e-7;
+        let (vertices, choices) = (free.rows, free.cols);
+        work.spend(&[vertices + choices, vertices + choices, choices])?;
+        // The directions the gaps see are those their squares do.
+        let seen = transposed(free).product(&ties.product(free));
+        let (spanned, rest) = split_space(seen, SEEN);
         let basis = free.product(&transposed(&rest));
-        let solver = Solver::of(gradients, &basis)?;
-        // The least choice that closes the gaps: over the directions the
-        // gaps see, their own least squares.
-        let mut seen = Matrix::zeros(0, spanned.rows);
-        let mut asked = Matrix::zeros(free.rows, spanned.rows);
-        for (row, gap) in tied.iter().zip(gaps) {
-            let row = spanned.times(row);
-            for &(v, w) in gap {
-                dense::add_scaled(asked.row_mut(v), &row, w);
-            }
-            seen.push_row(&row);
-        }
-        let factor = Cholesky::of(&seen.gram(), 0.0)?;
+        let solver = Solver::of(gradients, &basis, work)?;
+        // The least choice that closes the gaps: over those directions, the
+        // gaps' own least squares.
         let lift = free.product(&transposed(&spanned));
+        let asked = ties.product(&lift);
+        let factor =
+            Cholesky::of(&transposed(&lift).product(&asked), 0.0).ok_or(CutReason::NoPath)?;
         let mut gather = Matrix::zeros(0, free.rows);
         for v in 0..free.rows {
             gather.push_row(&lift.times(&factor.solve(asked.row(v))));
         }
-        Some(Along {
+        Ok(Along {
             basis,
             solver,
             gather: transposed(&gather),
         })
     }
+}
+
+/// Adds a gap to `ties`: `xᵀ · ties · x` is the squares of them all, summed.
+fn tie(ties: &mut Matrix, gap: &Weights) {
+    for &(v, w) in gap {
+        let row = ties.row_mut(v);
+        for &(other, x) in gap {
+            row[other] += w * x;
+        }
+    }
+}
+
+/// Which overlaps have no one panel between the two that covers them.
+fn next_to_each_other(body: &Body<'_>) -> Vec<bool> {
+    const EDGE: f64 = 1e-7;
+    let count = body.panels.len();
+    let outlines: Vec<Vec<Point>> = body
+        .panels
+        .iter()
+        .map(|ring| {
+            let corners: Vec<Point> = ring.iter().map(|&v| level(body.rest[v])).collect();
+            convex::normalize(&corners)
+        })
+        .collect();
+    let mut above = vec![false; count * count];
+    let mut uppers: Vec<Vec<usize>> = vec![Vec::new(); count];
+    for over in body.overs {
+        above[over.upper * count + over.lower] = true;
+        uppers[over.lower].push(over.upper);
+    }
+    body.overs
+        .iter()
+        .map(|over| {
+            let ring = body.panels[over.upper];
+            let sheet: Vec<Point> = ring.iter().map(|&v| body.sheet[v]).collect();
+            let corners: Vec<Point> = over
+                .on_upper
+                .iter()
+                .map(|&at| {
+                    let weights = affine_weights(&sheet, at);
+                    ring.iter().zip(weights).fold([0.0; 2], |sum, (&v, w)| {
+                        let [x, y] = level(body.rest[v]);
+                        [sum[0] + x * w, sum[1] + y * w]
+                    })
+                })
+                .collect();
+            !uppers[over.lower].iter().any(|&between| {
+                above[over.upper * count + between]
+                    && corners
+                        .iter()
+                        .all(|&p| convex::contains_point(&outlines[between], p, -EDGE))
+            })
+        })
+        .collect()
+}
+
+fn level([x, y, _]: [f64; 3]) -> Point {
+    [x, y]
 }
 
 impl Gradient {
@@ -501,7 +543,7 @@ impl Gradient {
 }
 
 fn area(outline: &[Point]) -> f64 {
-    oristudio_geometry::convex::signed_area(outline).abs()
+    convex::signed_area(outline).abs()
 }
 
 fn strain(gradients: &[Gradient], x: &[f64]) -> Vec<f64> {
@@ -583,57 +625,66 @@ struct Reduced {
     /// The loose vertices left to choose.
     choices: Vec<usize>,
     held: Vec<usize>,
+    /// Conditions the held vertices must meet for the panels to stay flat.
     demands: Matrix,
 }
 
 impl Reduced {
-    fn of(rows: Matrix, loose: &[usize], held: &[usize]) -> Reduced {
+    fn of(
+        flat: &Matrix,
+        loose: &[usize],
+        held: &[usize],
+        work: &mut Work,
+    ) -> Result<Reduced, CutReason> {
         const NOTHING: f64 = 1e-9;
-        let mut rows: Vec<Vec<f64>> = (0..rows.rows).map(|r| rows.row(r).to_vec()).collect();
-        let mut pivots: Vec<(usize, usize)> = Vec::new();
-        let mut open: Vec<usize> = (0..rows.len()).collect();
-        let mut fixed = vec![false; rows.first().map_or(0, Vec::len)];
-        loop {
-            // The largest entry left keeps every weight near one.
-            let mut best = (NOTHING, 0, 0);
-            for (slot, &r) in open.iter().enumerate() {
-                for &v in loose {
-                    if !fixed[v] && rows[r][v].abs() > best.0 {
-                        best = (rows[r][v].abs(), slot, v);
-                    }
+        let count = flat.cols;
+        let mut rows: Vec<Vec<f64>> = (0..flat.rows).map(|r| flat.row(r).to_vec()).collect();
+        // The loose vertex each row not yet used says most about.
+        let most = |row: &[f64]| -> (f64, usize) {
+            loose.iter().fold((0.0, 0), |most, &v| {
+                if row[v].abs() > most.0 {
+                    (row[v].abs(), v)
+                } else {
+                    most
                 }
-            }
-            let (size, slot, v) = best;
-            if size <= NOTHING {
-                break;
-            }
-            let r = open.swap_remove(slot);
+            })
+        };
+        let mut open: Vec<Option<(f64, usize)>> = rows.iter().map(|row| Some(most(row))).collect();
+        let mut pivots: Vec<(usize, usize)> = Vec::new();
+        let mut fixed = vec![false; count];
+        // The largest entry left keeps every weight near one.
+        while let Some((r, (_, v))) = open
+            .iter()
+            .enumerate()
+            .filter_map(|(r, most)| Some((r, (*most)?)))
+            .max_by(|(_, a), (_, b)| a.0.total_cmp(&b.0))
+            .filter(|(_, (size, _))| *size > NOTHING)
+        {
+            open[r] = None;
+            fixed[v] = true;
+            pivots.push((v, r));
             let pivot = rows[r][v];
             rows[r].iter_mut().for_each(|x| *x /= pivot);
             let row = rows[r].clone();
+            work.spend(&[rows.iter().filter(|row| row[v] != 0.0).count(), 2, count])?;
             for (other, target) in rows.iter_mut().enumerate() {
                 let part = target[v];
                 if other != r && part != 0.0 {
                     dense::add_scaled(target, &row, -part);
                     target[v] = 0.0;
+                    open[other] = open[other].map(|_| most(target));
                 }
             }
-            fixed[v] = true;
-            pivots.push((v, r));
         }
-        let choices: Vec<usize> = loose
-            .iter()
-            .copied()
-            .filter(|&v| !fixed.get(v).copied().unwrap_or(false))
-            .collect();
+        let choices: Vec<usize> = loose.iter().copied().filter(|&v| !fixed[v]).collect();
         let mut demands = Matrix::zeros(0, held.len());
-        for &r in &open {
-            let row: Vec<f64> = held.iter().map(|&v| rows[r][v]).collect();
+        for (row, _) in rows.iter().zip(&open).filter(|(_, most)| most.is_some()) {
+            let row: Vec<f64> = held.iter().map(|&v| row[v]).collect();
             if dense::norm(&row) > NOTHING {
                 demands.push_row(&row);
             }
         }
-        Reduced {
+        Ok(Reduced {
             fixed: pivots
                 .iter()
                 .map(|&(v, r)| {
@@ -647,7 +698,17 @@ impl Reduced {
             choices,
             held: held.to_vec(),
             demands,
-        }
+        })
+    }
+
+    /// How far the held places are from letting every panel stay flat.
+    fn misfit(&self, held: &[[f64; 3]]) -> f64 {
+        (0..3)
+            .flat_map(|axis| {
+                self.demands
+                    .times(&held.iter().map(|p| p[axis]).collect::<Vec<_>>())
+            })
+            .fold(0.0, |worst, x| worst.max(x.abs()))
     }
 
     fn spread(&self, count: usize) -> (Matrix, Matrix) {

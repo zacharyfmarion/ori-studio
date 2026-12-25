@@ -2,8 +2,12 @@
 //! Cholesky factor, a rank-revealing row basis, and the projection of a point
 //! onto a set of half-spaces.
 //!
-//! Everything here is a few dozen unknowns wide, so plain loops are both the
-//! fastest and the smallest thing to ship.
+//! Everything here is a few dozen unknowns wide, and a few hundred for the
+//! densest models, so plain loops are the smallest thing to ship and fast
+//! enough.
+
+use super::CutReason;
+use super::work::Work;
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Matrix {
@@ -33,6 +37,11 @@ impl Matrix {
         self.data[r * self.cols + c]
     }
 
+    /// How many of its entries are not zero.
+    pub fn filled(&self) -> usize {
+        self.data.iter().filter(|&&x| x != 0.0).count()
+    }
+
     pub fn push_row(&mut self, row: &[f64]) {
         debug_assert_eq!(row.len(), self.cols);
         self.data.extend_from_slice(row);
@@ -51,6 +60,15 @@ impl Matrix {
             if w != 0.0 {
                 add_scaled(&mut out, self.row(r), w);
             }
+        }
+        out
+    }
+
+    /// The sum of some of its rows, each by its weight.
+    pub fn mixed(&self, weights: &[(usize, f64)]) -> Vec<f64> {
+        let mut out = vec![0.0; self.cols];
+        for &(r, w) in weights {
+            add_scaled(&mut out, self.row(r), w);
         }
         out
     }
@@ -161,23 +179,24 @@ impl Cholesky {
     }
 }
 
-/// The directions a set of rows spans, and those none of them has a part in:
-/// two orthonormal bases that together fill the space.
-pub(super) fn split_space<'a>(
-    rows: impl IntoIterator<Item = &'a [f64]>,
-    cols: usize,
-    tolerance: f64,
-) -> (Matrix, Matrix) {
+/// The directions the rows span, and those none of them has more than
+/// `smallest` of: two orthonormal bases that together fill the space.
+pub(super) fn split_space(mut rows: Matrix, smallest: f64) -> (Matrix, Matrix) {
+    let cols = rows.cols;
     let mut spanned = Matrix::zeros(0, cols);
-    for row in rows {
-        if spanned.rows == cols {
-            break;
-        }
-        let size = norm(row);
-        if size > tolerance {
-            extend_basis(&mut spanned, &[], row, size * tolerance);
+    // The longest row first, so that every direction is read where the rows
+    // say most of it.
+    while let Some(longest) =
+        (0..rows.rows).max_by(|&a, &b| norm(rows.row(a)).total_cmp(&norm(rows.row(b))))
+        && extend_basis(&mut spanned, &[], rows.row(longest), smallest)
+    {
+        let taken = spanned.row(spanned.rows - 1);
+        for r in 0..rows.rows {
+            let part = dot(rows.row(r), taken);
+            add_scaled(rows.row_mut(r), taken, -part);
         }
     }
+    let others: Vec<&[f64]> = (0..spanned.rows).map(|r| spanned.row(r)).collect();
     let mut rest = Matrix::zeros(0, cols);
     for k in 0..cols {
         if spanned.rows + rest.rows == cols {
@@ -185,7 +204,6 @@ pub(super) fn split_space<'a>(
         }
         let mut axis = vec![0.0; cols];
         axis[k] = 1.0;
-        let others: Vec<&[f64]> = (0..spanned.rows).map(|r| spanned.row(r)).collect();
         // A unit vector keeps at least 1/√n of itself outside a basis that
         // still has room, for some k.
         extend_basis(&mut rest, &others, &axis, 0.5 / (cols as f64).sqrt());
@@ -193,7 +211,9 @@ pub(super) fn split_space<'a>(
     (spanned, rest)
 }
 
-fn extend_basis(basis: &mut Matrix, others: &[&[f64]], row: &[f64], smallest: f64) {
+/// Adds what is left of a row once the basis and the `others` are taken out of
+/// it, if that is longer than `smallest`.
+fn extend_basis(basis: &mut Matrix, others: &[&[f64]], row: &[f64], smallest: f64) -> bool {
     let mut left = row.to_vec();
     // Twice: the second pass removes what rounding left of the first.
     for _ in 0..2 {
@@ -207,68 +227,79 @@ fn extend_basis(basis: &mut Matrix, others: &[&[f64]], row: &[f64], smallest: f6
         }
     }
     let size = norm(&left);
-    if size > smallest {
+    let longer = size > smallest;
+    if longer {
         left.iter_mut().for_each(|x| *x /= size);
         basis.push_row(&left);
     }
+    longer
 }
 
-/// The points where `rows · x ≥ least`, by the dual active-set method: the
+/// The points `x` where every bound holds, by the dual active-set method: the
 /// nearest one to a given point starts from that point and adds the worst
-/// broken row until none is. It starts from the rows that mattered last time,
-/// so asking again for a point nearby costs little.
-pub(super) struct Bounds {
-    rows: Matrix,
-    least: Vec<f64>,
+/// broken bound until none is. It starts from the bounds that mattered last
+/// time, so asking again for a point nearby costs little.
+pub(super) struct Bounds<'a> {
+    /// The bounds are over the few sums `spots · x`.
+    spots: &'a Matrix,
+    bounds: Vec<Bound<'a>>,
     active: Active,
 }
 
-/// The rows held at their bounds, as an orthonormal basis of what they span:
-/// `row k = Σ triangle[k][j] · basis[j]`.
+/// `scale · Σ weight · (spots · x)[spot] ≥ least`, over its spots and their
+/// weights. The scale makes its row in `x` one long.
+pub(super) struct Bound<'a> {
+    pub at: &'a [(usize, f64)],
+    pub scale: f64,
+    pub least: f64,
+}
+
+/// The bounds that hold a point, as an orthonormal basis of what their rows
+/// span: `row k = Σ triangle[k][j] · basis[j]`.
 #[derive(Default)]
 struct Active {
-    rows: Vec<usize>,
+    held: Vec<(usize, Vec<f64>)>,
     basis: Vec<Vec<f64>>,
     triangle: Vec<Vec<f64>>,
 }
 
-impl Bounds {
-    /// Rows of length one.
-    pub fn new(rows: Matrix, least: Vec<f64>) -> Bounds {
+impl<'a> Bounds<'a> {
+    pub fn new(spots: &'a Matrix, bounds: Vec<Bound<'a>>) -> Bounds<'a> {
         Bounds {
-            rows,
-            least,
+            spots,
+            bounds,
             active: Active::default(),
         }
     }
 
-    /// The nearest point to `start` inside; none when there is no such point,
-    /// or none is found in the number of steps allowed.
-    pub fn nearest(&mut self, start: &[f64]) -> Option<Vec<f64>> {
-        const BROKEN: f64 = 1e-10;
+    /// The nearest point to `start` inside. There is no path when there is no
+    /// such point, or none is found in the number of steps allowed.
+    pub fn nearest(&mut self, start: &[f64], work: &mut Work) -> Result<Vec<f64>, CutReason> {
+        let cols = self.spots.cols;
         let (mut x, mut force) = self.resume(start);
-        let most_steps = 20 * (self.rows.cols + 10);
+        let most_steps = 20 * (cols + 10);
         let mut steps = 0;
         loop {
-            let worst = (0..self.rows.rows)
-                .map(|r| (r, dot(self.rows.row(r), &x) - self.least[r]))
-                .min_by(|a, b| a.1.total_cmp(&b.1));
-            let Some((entering, _)) = worst.filter(|&(_, slack)| slack < -BROKEN) else {
-                return Some(x);
+            work.spend(&[self.spots.rows, cols])?;
+            work.spend(&[self.bounds.len(), 8])?;
+            let Some(entering) = self.worst(&x) else {
+                return Ok(x);
             };
-            let normal = self.rows.row(entering);
+            let least = self.bounds[entering].least;
+            let normal = self.row(entering);
             let mut entering_force = 0.0;
             loop {
                 steps += 1;
                 if steps > most_steps {
                     self.active = Active::default();
-                    return None;
+                    return Err(CutReason::NoPath);
                 }
-                let (along, free) = self.active.parts(normal);
+                work.spend(&[4, self.active.held.len() + 1, cols])?;
+                let (along, free) = self.active.parts(&normal);
                 let share = back_substitute(&self.active.triangle, &along);
                 let reach = dot(&free, &free);
                 let full = if reach > 1e-18 {
-                    (self.least[entering] - dot(normal, &x)) / reach
+                    (least - dot(&normal, &x)) / reach
                 } else {
                     f64::INFINITY
                 };
@@ -283,7 +314,7 @@ impl Bounds {
                 let step = full.min(partial);
                 if !step.is_finite() {
                     self.active = Active::default();
-                    return None;
+                    return Err(CutReason::NoPath);
                 }
                 if full.is_finite() {
                     add_scaled(&mut x, &free, step);
@@ -296,28 +327,52 @@ impl Bounds {
                     break;
                 }
                 if let Some((k, _)) = release {
-                    self.active.remove(k, &self.rows);
+                    self.active.remove(k);
                     force.remove(k);
                 }
             }
         }
     }
 
-    /// The nearest point to `start` with last time's rows at their bounds,
-    /// less those that would have to pull to stay there.
+    /// The bound broken worst at `x`, if any is.
+    fn worst(&self, x: &[f64]) -> Option<usize> {
+        const BROKEN: f64 = 1e-10;
+        let spots = self.spots.times(x);
+        let (worst, slack) = self
+            .bounds
+            .iter()
+            .map(|bound| {
+                let sum: f64 = bound.at.iter().map(|&(spot, w)| spots[spot] * w).sum();
+                bound.scale * sum - bound.least
+            })
+            .enumerate()
+            .min_by(|a, b| a.1.total_cmp(&b.1))?;
+        (slack < -BROKEN).then_some(worst)
+    }
+
+    /// A bound's row in `x`.
+    fn row(&self, bound: usize) -> Vec<f64> {
+        let Bound { at, scale, .. } = self.bounds[bound];
+        let mut row = self.spots.mixed(at);
+        row.iter_mut().for_each(|x| *x *= scale);
+        row
+    }
+
+    /// The nearest point to `start` with last time's bounds held, less those
+    /// that would have to pull to stay there.
     fn resume(&mut self, start: &[f64]) -> (Vec<f64>, Vec<f64>) {
         loop {
             let Active {
-                rows,
+                held,
                 basis,
                 triangle,
             } = &self.active;
             // Forward through the triangle for the shift along the basis,
             // then back through it for each row's part in that shift.
-            let mut shift: Vec<f64> = Vec::with_capacity(rows.len());
-            for (&r, line) in rows.iter().zip(triangle) {
+            let mut shift: Vec<f64> = Vec::with_capacity(held.len());
+            for ((bound, row), line) in held.iter().zip(triangle) {
                 let (diagonal, before) = line.split_last().unwrap_or((&1.0, &[]));
-                let missing = self.least[r] - dot(self.rows.row(r), start) - dot(before, &shift);
+                let missing = self.bounds[*bound].least - dot(row, start) - dot(before, &shift);
                 shift.push(missing / diagonal);
             }
             let force = back_substitute(triangle, &shift);
@@ -328,7 +383,7 @@ impl Bounds {
                 .filter(|&(_, &f)| f < 0.0)
                 .map(|(k, _)| k);
             match weakest {
-                Some(k) => self.active.remove(k, &self.rows),
+                Some(k) => self.active.remove(k),
                 None => {
                     let mut x = start.to_vec();
                     for (b, &along) in basis.iter().zip(&shift) {
@@ -357,23 +412,38 @@ impl Active {
         (along, left)
     }
 
-    fn push(&mut self, r: usize, row: &[f64]) {
-        let (mut line, mut left) = self.parts(row);
+    fn push(&mut self, bound: usize, row: Vec<f64>) {
+        let (mut line, mut left) = self.parts(&row);
         let size = norm(&left).max(1e-300);
         left.iter_mut().for_each(|x| *x /= size);
         line.push(size);
-        self.rows.push(r);
+        self.held.push((bound, row));
         self.basis.push(left);
         self.triangle.push(line);
     }
 
-    fn remove(&mut self, k: usize, all: &Matrix) {
-        let after = self.rows.split_off(k);
-        self.basis.truncate(k);
-        self.triangle.truncate(k);
-        for &r in &after[1..] {
-            self.push(r, all.row(r));
+    fn remove(&mut self, k: usize) {
+        self.held.remove(k);
+        self.triangle.remove(k);
+        // Every row after it now reaches one direction too far: turning that
+        // one and the one before it in their plane takes it out.
+        for row in k..self.triangle.len() {
+            let [a, b] = [self.triangle[row][row], self.triangle[row][row + 1]];
+            let size = a.hypot(b);
+            let turn = |x: &mut f64, y: &mut f64| {
+                (*x, *y) = ((a * *x + b * *y) / size, (a * *y - b * *x) / size);
+            };
+            for line in &mut self.triangle[row..] {
+                let (before, after) = line.split_at_mut(row + 1);
+                turn(&mut before[row], &mut after[0]);
+            }
+            self.triangle[row].truncate(row + 1);
+            let (before, after) = self.basis.split_at_mut(row + 1);
+            for (x, y) in before[row].iter_mut().zip(&mut after[0]) {
+                turn(x, y);
+            }
         }
+        self.basis.pop();
     }
 }
 
@@ -421,7 +491,7 @@ mod tests {
             &[2.0, 2.0, 0.0, 0.0],
             &[0.0, 1.0, 1.0, 0.0],
         ]);
-        let (spanned, rest) = split_space((0..3).map(|r| a.row(r)), 4, 1e-9);
+        let (spanned, rest) = split_space(a.clone(), 1e-9);
         assert_eq!((spanned.rows, rest.rows), (2, 2));
         for r in 0..a.rows {
             for k in 0..rest.rows {
@@ -430,27 +500,48 @@ mod tests {
         }
     }
 
+    /// Walls `row · x ≥ least`, their rows one long.
+    fn walls<'a>(rows: &'a Matrix, least: &[f64], each: &'a [[(usize, f64); 1]]) -> Bounds<'a> {
+        let bounds = each
+            .iter()
+            .zip(least)
+            .enumerate()
+            .map(|(r, (at, &least))| {
+                let scale = 1.0 / norm(rows.row(r));
+                Bound {
+                    at,
+                    scale,
+                    least: least * scale,
+                }
+            })
+            .collect();
+        Bounds::new(rows, bounds)
+    }
+
     #[test]
     fn the_nearest_point_stops_at_the_walls() {
         // x ≥ 1, y ≥ 2, and x + y ≥ 2, which the first two already give.
-        let walls = matrix(&[&[1.0, 0.0], &[0.0, 1.0], &[1.0, 1.0]]);
-        let mut inside = Bounds::new(walls, vec![1.0, 2.0, 2.0]);
-        let x = inside.nearest(&[0.0, 5.0]).expect("a point");
+        let rows = matrix(&[&[1.0, 0.0], &[0.0, 1.0], &[1.0, 1.0]]);
+        let each = [[(0, 1.0)], [(1, 1.0)], [(2, 1.0)]];
+        let mut inside = walls(&rows, &[1.0, 2.0, 2.0], &each);
+        let mut work = Work::of(1_000);
+        let mut nearest = |start: [f64; 2]| inside.nearest(&start, &mut work).expect("a point");
+        let x = nearest([0.0, 5.0]);
         assert!((x[0] - 1.0).abs() < 1e-12 && (x[1] - 5.0).abs() < 1e-12);
-        let x = inside.nearest(&[-3.0, -3.0]).expect("a point");
+        let x = nearest([-3.0, -3.0]);
         assert!((x[0] - 1.0).abs() < 1e-12 && (x[1] - 2.0).abs() < 1e-12);
         // The walls that held it there let go again.
-        let x = inside.nearest(&[4.0, 3.0]).expect("a point");
+        let x = nearest([4.0, 3.0]);
         assert!((x[0] - 4.0).abs() < 1e-12 && (x[1] - 3.0).abs() < 1e-12);
     }
 
     #[test]
     fn walls_that_leave_no_room_are_refused() {
-        let walls = matrix(&[&[1.0, 0.0], &[-1.0, 0.0]]);
-        assert!(
-            Bounds::new(walls, vec![1.0, 0.0])
-                .nearest(&[0.0, 0.0])
-                .is_none()
-        );
+        let rows = matrix(&[&[1.0, 0.0], &[-1.0, 0.0]]);
+        let each = [[(0, 1.0)], [(1, 1.0)]];
+        let nearest =
+            |most: u64| walls(&rows, &[1.0, 0.0], &each).nearest(&[0.0, 0.0], &mut Work::of(most));
+        assert_eq!(nearest(1_000), Err(CutReason::NoPath));
+        assert_eq!(nearest(3), Err(CutReason::TooLarge));
     }
 }

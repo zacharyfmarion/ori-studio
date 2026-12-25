@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use std::f64::consts::PI;
 
 use oristudio_fold::spatial::Pose;
-use oristudio_fold::spatial::transition::{CutReason, MovingPaper};
+use oristudio_fold::spatial::transition::{CutReason, MovingPaper, PanelEdge};
 use oristudio_fold_wasm::bridge::Bridge;
 use oristudio_fold_wasm::keys::op_from_json;
 use oristudio_fold_wasm::motion::Leg;
@@ -103,7 +103,7 @@ fn only(mut legs: Vec<Leg>) -> Leg {
     legs.remove(0)
 }
 
-/// The paper of a leg that moves.
+/// The paper of a leg that moves, none of it through itself.
 fn moving(leg: &Leg) -> &MovingPaper {
     assert_eq!(leg.cut, None);
     let paper = leg
@@ -112,6 +112,8 @@ fn moving(leg: &Leg) -> &MovingPaper {
         .unwrap_or_else(|| panic!("nothing moves"));
     assert_eq!(paper.moments.first().map(|m| m.at), Some(0.0));
     assert_eq!(paper.moments.last().map(|m| m.at), Some(1.0));
+    let past = past_flat(paper).to_degrees();
+    assert!(past < 1.0, "a crease folds {past}° past flat");
     paper
 }
 
@@ -218,6 +220,77 @@ fn stretch(paper: &MovingPaper) -> f64 {
         }
     }
     most
+}
+
+/// How far a crease folds past flat on the way at most, in radians: there the
+/// paper on one side of it passes through the paper on the other.
+fn past_flat(paper: &MovingPaper) -> f64 {
+    let pens = paper.start.as_ref().map(|start| start.edges.as_slice());
+    let mut sides: BTreeMap<[usize; 2], (usize, [usize; 2], usize)> = BTreeMap::new();
+    let mut most = f64::NEG_INFINITY;
+    let mut corner = 0;
+    for (panel, ring) in paper.panels.iter().enumerate() {
+        for k in 0..ring.len() {
+            let ends = [ring[k], ring[(k + 1) % ring.len()]];
+            let key = [ends[0].min(ends[1]), ends[0].max(ends[1])];
+            if let Some(&(other, ends, pen)) = sides.get(&key) {
+                let pen = pens.and_then(|pens| pens.get(pen).copied());
+                most = most.max(crease_angles(paper, [other, panel], ends, pen) - PI);
+            } else {
+                sides.insert(key, (panel, ends, corner));
+            }
+            corner += 1;
+        }
+    }
+    most
+}
+
+/// The widest angle a crease between two panels takes, followed from the
+/// start, where its pen says which way it is folded.
+fn crease_angles(
+    paper: &MovingPaper,
+    panels: [usize; 2],
+    ends: [usize; 2],
+    pen: Option<PanelEdge>,
+) -> f64 {
+    let mut last = match pen {
+        Some(PanelEdge::Valley) => PI,
+        Some(PanelEdge::Mountain) => -PI,
+        _ => 0.0,
+    };
+    let mut widest = 0.0_f64;
+    for moment in &paper.moments {
+        let [a, b] = panels.map(|panel| normal(&paper.panels[panel], &moment.places));
+        let [p, q] = ends.map(|v| moment.places[v]);
+        let axis = [0, 1, 2].map(|i| (p[i] - q[i]) / distance(p, q));
+        let raw = dot(cross(a, b), axis).atan2(dot(a, b));
+        last = raw + (2.0 * PI) * ((last - raw) / (2.0 * PI)).round();
+        widest = widest.max(last.abs());
+    }
+    widest
+}
+
+fn dot(a: Vec3, b: Vec3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn cross(a: Vec3, b: Vec3) -> Vec3 {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn normal(ring: &[usize], places: &[Vec3]) -> Vec3 {
+    let origin = places[ring[0]];
+    let from = |v: usize| [0, 1, 2].map(|i| places[v][i] - origin[i]);
+    let whole = ring.windows(2).fold([0.0; 3], |sum: Vec3, pair| {
+        let part = cross(from(pair[0]), from(pair[1]));
+        [sum[0] + part[0], sum[1] + part[1], sum[2] + part[2]]
+    });
+    let size = dot(whole, whole).sqrt();
+    whole.map(|x| x / size)
 }
 
 fn still(bridge: &Bridge, state: u32) -> MovingPaper {
@@ -360,6 +433,30 @@ fn an_inside_reverse_fold_opens_and_turns_its_point() {
     assert!(highest < 1.0);
 }
 
+/// Where the crease is square to the spine, the paper beside it could swing
+/// about it without giving at all, and through the point turning inside.
+#[test]
+fn a_reverse_fold_square_to_the_spine_stays_out_of_its_own_paper() {
+    for height in [0.1, 0.3, 0.5, 0.7, 0.9] {
+        for tilt in [0.0, 0.01] {
+            let mut bridge = Bridge::new();
+            let square = square(&mut bridge);
+            let over = with(
+                along("valley", [[0.5, 0.0], [0.5, 1.0]], [0.9, 0.5]),
+                json!({ "landing": { "kind": "outer" } }),
+            );
+            let half = land(&mut bridge, square, over);
+            let line = [[0.0, height + tilt], [0.5, height]];
+            let reverse = along("inside-reverse", line, [0.25, 0.95]);
+            let landed = land(&mut bridge, half, reverse);
+            let leg = only(motion(&bridge, None, landed));
+            joins(&leg, &still(&bridge, half), &still(&bridge, landed));
+            let given = stretch(moving(&leg));
+            assert!(given < 0.1, "at {height} the paper stretches by {given}");
+        }
+    }
+}
+
 /// Two folds shown as one, as a pleat's are: asked from the state before both.
 #[test]
 fn two_folds_move_as_one() {
@@ -384,17 +481,53 @@ fn two_folds_move_as_one() {
     assert!(stretch(moving(&leg)) < 1e-9);
 }
 
+/// The last of `states` unfolded to the first.
+fn unfolded(bridge: &mut Bridge, states: &[u32]) -> u32 {
+    let (&first, &last) = states.first().zip(states.last()).expect("a state");
+    match bridge.return_to(last, first, states) {
+        Ok(Outcome::Ok(applied)) => applied.state,
+        Ok(Outcome::Refused(r)) => panic!("{}", json_of(&r)),
+        Err(e) => panic!("{e}"),
+    }
+}
+
 #[test]
 fn unfolding_to_an_earlier_step_moves_back_to_it() {
     let mut bridge = Bridge::new();
     let (square, triangle) = triangle(&mut bridge);
-    let back = match bridge.return_to(triangle, square, &[square, triangle]) {
-        Ok(Outcome::Ok(applied)) => applied.state,
-        Ok(Outcome::Refused(r)) => panic!("{}", json_of(&r)),
-        Err(e) => panic!("{e}"),
-    };
+    let back = unfolded(&mut bridge, &[square, triangle]);
     let leg = only(motion(&bridge, None, back));
     joins(&leg, &still(&bridge, triangle), &still(&bridge, back));
+}
+
+/// Three folds undone at once would take one of them through the paper it is
+/// folded from: all their corners close, and no two panels are seen to cut.
+#[test]
+fn an_unfold_that_would_take_a_crease_past_flat_jumps() {
+    let mut bridge = Bridge::new();
+    let mut states = vec![square(&mut bridge)];
+    for (through, moving) in [
+        ([[0.53, 0.23], [0.04, 0.93]], [0.45, 0.62]),
+        ([[0.45, 0.73], [0.55, 0.64]], [0.76, 0.23]),
+        ([[0.11, 0.39], [0.07, 0.41]], [0.11, 0.18]),
+    ] {
+        let fold = with(
+            along("valley", through, moving),
+            json!({ "landing": { "kind": "outer" } }),
+        );
+        let last = states[states.len() - 1];
+        states.push(land(&mut bridge, last, fold));
+    }
+    let back = unfolded(&mut bridge, &states);
+    let leg = only(motion(&bridge, None, back));
+    assert_eq!(leg.cut, Some(CutReason::Crossing));
+    let folded = states[states.len() - 1];
+    holds(
+        "the unfold",
+        &leg,
+        &still(&bridge, folded),
+        &still(&bridge, back),
+    );
 }
 
 #[test]

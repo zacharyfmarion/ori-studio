@@ -19,6 +19,7 @@ use super::linkage::plates;
 use super::paper::{End, Paper, Seam};
 use super::passing::Passing;
 use super::walls::{Body, Over, Stretch, Walls};
+use super::work::Work;
 
 /// How closely lines, planes and places must agree to be one.
 const SAME: f64 = 1e-7;
@@ -34,13 +35,10 @@ pub(super) struct Reverse<'a> {
     /// Which way each panel's half of the point opens: +1 or −1, 0 for the
     /// body.
     half: Vec<i8>,
-    walls: Walls,
     /// Every vertex as it starts, in the axes above.
     rest: Vec<Vec3>,
     /// The half that carries each vertex of the point; 0 elsewhere.
     carried: Vec<i8>,
-    /// The body's panels that may bend.
-    bending: Vec<usize>,
     /// What the body does as a whole between the two states' frames.
     landing: Pose,
 }
@@ -161,17 +159,14 @@ impl<'a> Reverse<'a> {
                 }
             }
         }
-        let (walls, bending) = walls(paper, &half, &rest, &carried, normal)?;
         Some(Reverse {
             paper,
             corner,
             axes,
             crease,
             half,
-            walls,
             rest,
             carried,
-            bending,
             landing,
         })
     }
@@ -184,43 +179,67 @@ impl<'a> Reverse<'a> {
     /// Where every vertex is at each of `count + 1` moments, evenly spread
     /// over how far the point and the crease have turned, in the frame the
     /// motion starts in, and how far that stretches the paper.
-    pub fn path(&self, count: usize) -> Result<(Vec<Vec<Vec3>>, Stretch), CutReason> {
+    ///
+    /// `steady` holds the body's spine where it lies. Next to a crease square
+    /// to the spine the whole body can swing about the crease without giving
+    /// at all, and into the point's way.
+    pub fn path(
+        &self,
+        count: usize,
+        steady: bool,
+        work: &mut Work,
+    ) -> Result<(Vec<Vec<Vec3>>, Stretch), CutReason> {
         /// How often the walls are moved clear of the point and asked again.
         const TRIES: usize = 6;
         let turns: Vec<Turn> = (0..=count)
             .map(|k| self.turn(k as f64 / count as f64))
             .collect();
         let widest = self.turn(0.5);
-        let held = self.held(&widest);
-        if self.walls.misfit(&held) > 1e-6 {
-            return Err(CutReason::NoPath);
-        }
+        let (bending, held) = self.giving(steady);
+        let given =
+            |turn: &Turn| -> Vec<Vec3> { held.iter().map(|&v| self.place(v, turn)).collect() };
+        let walls = self.walls(&bending, &held, &given(&widest), work)?;
+        // The walls take the shape they have at the widest in step with how
+        // far the crease has opened.
         let raised: Vec<f64> = turns
             .iter()
             .map(|turn| turn.open.sin() / widest.open.sin())
             .collect();
+        let through = |shape: &[f64], work: &mut Work| -> Result<Vec<Vec<Vec3>>, CutReason> {
+            let mut path = Vec::with_capacity(count + 1);
+            path.push(self.flat(&turns[0]));
+            for (turn, raised) in turns.iter().zip(&raised).take(count).skip(1) {
+                let heights: Vec<f64> = shape
+                    .iter()
+                    .zip(&self.rest)
+                    .map(|(z, rest)| rest[2] + (z - rest[2]) * raised)
+                    .collect();
+                path.push(walls.settle(&given(turn), &heights, work)?);
+            }
+            path.push(self.flat(&turns[count]));
+            Ok(path)
+        };
         let up = self.axes[2];
         let passing = Passing::of(
             self.paper,
             &self.half,
-            &self.bending,
+            &bending,
             self.crease[0] > 0.0,
             [up, self.landing.rotate(up)],
         );
-        let mut shape = self.walls.raise(&held, &[]).ok_or(CutReason::NoPath)?;
-        let mut path = self.through(&turns, &raised, &shape);
+        let mut path = through(&walls.raise(&given(&widest), &[], work)?, work)?;
         for _ in 0..TRIES {
-            let Some(clear) = passing.close_calls(&path[1..count], &raised[1..count]) else {
+            let Some(clear) = passing.close_calls(&path[1..count], &raised[1..count], work)? else {
                 break;
             };
-            let Some(clearer) = self.walls.raise(&held, &clear) else {
-                break;
+            let shape = match walls.raise(&given(&widest), &clear, work) {
+                Err(CutReason::NoPath) => break,
+                clearer => clearer?,
             };
-            shape = clearer;
-            path = self.through(&turns, &raised, &shape);
+            path = through(&shape, work)?;
         }
         let stretch = path.iter().fold(Stretch::default(), |most, place| {
-            most.or_more(self.walls.stretch(place))
+            most.or_more(walls.stretch(place))
         });
         let path = path
             .iter()
@@ -229,37 +248,10 @@ impl<'a> Reverse<'a> {
         Ok((path, stretch))
     }
 
-    /// The whole turn, the walls taking the shape they have at its widest in
-    /// step with how far the crease has opened.
-    fn through(&self, turns: &[Turn], raised: &[f64], shape: &[f64]) -> Vec<Vec<Vec3>> {
-        let last = turns.len() - 1;
-        turns
-            .iter()
-            .zip(raised)
-            .enumerate()
-            .map(|(k, (turn, raised))| {
-                let held = self.held(turn);
-                if k == 0 || k == last {
-                    return self.ends(&held);
-                }
-                let heights: Vec<f64> = shape
-                    .iter()
-                    .zip(&self.rest)
-                    .map(|(z, rest)| rest[2] + (z - rest[2]) * raised)
-                    .collect();
-                self.walls.settle(&held, &heights)
-            })
-            .collect()
-    }
-
     /// The flat states at both ends: the body at rest, the point where it
     /// has turned to.
-    fn ends(&self, held: &[Vec3]) -> Vec<Vec3> {
-        let mut place = self.rest.clone();
-        for (&v, &p) in self.walls.held().iter().zip(held) {
-            place[v] = p;
-        }
-        place
+    fn flat(&self, turn: &Turn) -> Vec<Vec3> {
+        (0..self.rest.len()).map(|v| self.place(v, turn)).collect()
     }
 
     /// Back to the frame the motion starts in.
@@ -323,28 +315,23 @@ impl<'a> Reverse<'a> {
         }
     }
 
-    fn held(&self, turn: &Turn) -> Vec<Vec3> {
+    /// Where the point takes a vertex of its own, or one of the body lies.
+    fn place(&self, v: usize, turn: &Turn) -> Vec3 {
+        let side = f64::from(self.carried[v]);
+        if side == 0.0 {
+            return self.rest[v];
+        }
         let [x, y] = self.crease;
         let [sin, cos] = [turn.open.sin(), turn.open.cos()];
-        self.walls
-            .held()
-            .iter()
-            .map(|&v| {
-                let side = f64::from(self.carried[v]);
-                if side == 0.0 {
-                    return self.rest[v];
-                }
-                let [px, py, _] = self.rest[v];
-                // In steps along the spine and along the crease.
-                let on_crease = py / y;
-                let on_spine = px - on_crease * x;
-                [
-                    on_spine * turn.spine[0] + on_crease * cos * x,
-                    on_spine * turn.spine[1] + on_crease * cos * y,
-                    on_crease * side * sin,
-                ]
-            })
-            .collect()
+        let [px, py, _] = self.rest[v];
+        // In steps along the spine and along the crease.
+        let on_crease = py / y;
+        let on_spine = px - on_crease * x;
+        [
+            on_spine * turn.spine[0] + on_crease * cos * x,
+            on_spine * turn.spine[1] + on_crease * cos * y,
+            on_crease * side * sin,
+        ]
     }
 
     /// Whether two panels move apart: both halves of the point do from each
@@ -352,74 +339,86 @@ impl<'a> Reverse<'a> {
     pub fn apart(&self, a: usize, b: usize) -> bool {
         a != b && (self.half[a] == 0 || self.half[a] != self.half[b])
     }
-}
 
-/// How the body gives way, and its panels that may.
-fn walls(
-    paper: &Paper,
-    half: &[i8],
-    rest: &[Vec3],
-    carried: &[i8],
-    normal: Vec3,
-) -> Option<(Walls, Vec<usize>)> {
-    // Paper that stands off the plane of the fold stays where it is, and
-    // what it is joined to with it.
-    let level = |k: usize| {
-        paper.panels[k]
-            .ring
+    /// The body's panels that may bend, and the vertices that go only where
+    /// they are taken: the point's, and `steady`, the spine's.
+    fn giving(&self, steady: bool) -> (Vec<usize>, Vec<usize>) {
+        let level = |k: usize| {
+            self.paper.panels[k]
+                .ring
+                .iter()
+                .all(|&v| self.rest[v][2].abs() < SAME)
+        };
+        let on_spine = |p: Vec3| p[1].abs() < SAME && p[2].abs() < SAME;
+        let mut held: Vec<bool> = self
+            .carried
             .iter()
-            .all(|&v| rest[v][2].abs() < SAME)
-    };
-    let mut held: Vec<bool> = carried.iter().map(|&side| side != 0).collect();
-    let mut bending = Vec::new();
-    for (k, &side) in half.iter().enumerate() {
-        if side != 0 {
-            continue;
-        }
-        if level(k) {
-            bending.push(k);
-        } else {
-            for &v in &paper.panels[k].ring {
+            .zip(&self.rest)
+            .map(|(&side, &p)| side != 0 || (steady && on_spine(p)))
+            .collect();
+        // Paper that stands off the plane of the fold stays where it is, and
+        // what it is joined to with it.
+        let (bending, standing): (Vec<usize>, Vec<usize>) = (0..self.half.len())
+            .filter(|&k| self.half[k] == 0)
+            .partition(|&k| level(k));
+        for k in standing {
+            for &v in &self.paper.panels[k].ring {
                 held[v] = true;
             }
         }
+        let held = (0..held.len()).filter(|&v| held[v]).collect();
+        (bending, held)
     }
-    let slot: BTreeMap<usize, usize> = bending.iter().enumerate().map(|(s, &k)| (k, s)).collect();
-    let rings: Vec<&[usize]> = bending
-        .iter()
-        .map(|&k| paper.panels[k].ring.as_slice())
-        .collect();
-    let overs: Vec<Over> = paper
-        .contacts_at(End::Start)
-        .iter()
-        .filter_map(|contact| {
-            let (lo, hi) = (*slot.get(&contact.lo)?, *slot.get(&contact.hi)?);
-            let (on_lo, on_hi) = (contact.on_lo.clone(), contact.on_hi.clone());
-            Some(if paper.lo_above(contact, End::Start, normal) {
-                Over {
-                    upper: lo,
-                    lower: hi,
-                    on_upper: on_lo,
-                    on_lower: on_hi,
-                }
-            } else {
-                Over {
-                    upper: hi,
-                    lower: lo,
-                    on_upper: on_hi,
-                    on_lower: on_lo,
-                }
+
+    /// How the body gives way, its vertices `held` at `widest` when the point
+    /// has opened furthest.
+    fn walls(
+        &self,
+        bending: &[usize],
+        held: &[usize],
+        widest: &[Vec3],
+        work: &mut Work,
+    ) -> Result<Walls, CutReason> {
+        let slot: BTreeMap<usize, usize> =
+            bending.iter().enumerate().map(|(s, &k)| (k, s)).collect();
+        let rings: Vec<&[usize]> = bending
+            .iter()
+            .map(|&k| self.paper.panels[k].ring.as_slice())
+            .collect();
+        let overs: Vec<Over> = self
+            .paper
+            .contacts_at(End::Start)
+            .iter()
+            .filter_map(|contact| {
+                let (lo, hi) = (*slot.get(&contact.lo)?, *slot.get(&contact.hi)?);
+                let (on_lo, on_hi) = (contact.on_lo.clone(), contact.on_hi.clone());
+                Some(if self.paper.lo_above(contact, End::Start, self.axes[2]) {
+                    Over {
+                        upper: lo,
+                        lower: hi,
+                        on_upper: on_lo,
+                        on_lower: on_hi,
+                    }
+                } else {
+                    Over {
+                        upper: hi,
+                        lower: lo,
+                        on_upper: on_hi,
+                        on_lower: on_lo,
+                    }
+                })
             })
-        })
-        .collect();
-    let walls = Walls::of(&Body {
-        rest,
-        sheet: &paper.points,
-        panels: &rings,
-        held: &held,
-        overs: &overs,
-    })?;
-    Some((walls, bending))
+            .collect();
+        let body = Body {
+            rest: &self.rest,
+            sheet: &self.paper.points,
+            panels: &rings,
+            held,
+            widest,
+            overs: &overs,
+        };
+        Walls::of(&body, work)
+    }
 }
 
 /// Whether panel `a` lies on the `up` side of `b` at one end.
