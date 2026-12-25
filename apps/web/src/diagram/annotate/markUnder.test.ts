@@ -1,11 +1,15 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { measurePath, pathPointAt } from '../../lib/cubicBezier';
+import { documentPaperStyleOf } from '../../lib/paper/documentPaperStyle';
+import { PT_TO_CSS_PX } from '../../lib/paper/paperStyle';
 import { PT_PER_MM } from '../../lib/paper/paperSvg';
 import { pathArrowPath, projectPath } from '../../lib/stepDiagram/stepDiagramGeometry';
+import type { GoingUnder, PaperCover } from '../../lib/stepDiagram/stepDiagramModel';
 import {
   DEFAULT_DIAGRAM_STYLE,
+  type DiagramStyle,
   type DiagramUnder,
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
@@ -16,7 +20,7 @@ import { mmInPictureUnits } from './canvasInk';
 import { CANVAS_SIZES, depthsShown, markDepths, underPaper } from './markUnder';
 import { CARD_FRAME_PX, paintAnnotations } from './paintAnnotations';
 import { flapsOf, pictureCover } from './pictureFlaps';
-import type { PictureLayers } from './pictureGeometry';
+import type { PictureCover, PictureLayers } from './pictureGeometry';
 import { intoBox } from '../zoom/zoomFrames';
 import { withUnder, type PicturePoint } from './annotationModel';
 import { distanceToEdge, shareShown, tuckedArcHead, underAny } from './tuckedHead.testSupport';
@@ -32,8 +36,13 @@ const on = (marks: readonly KnownDiagramAnnotation[] = []) => ({
   marks,
   ...CANVAS_SIZES,
 });
-/** A face's ring in the primitives' space, y up. */
-const up = (ring: readonly PicturePoint[]) => ring.map(([x, y]) => [x, -y]);
+/** Half the pen the paper's edges are drawn in, in mm. */
+const HALF_EDGE = documentPaperStyleOf(DEFAULT_DIAGRAM_STYLE).edges.width / PT_PER_MM / 2;
+/** Where some paper starts and ends, across the page. */
+const acrossOf = (paper: PaperCover) => {
+  const xs = paper.flat().map(([x]) => x);
+  return [Math.min(...xs), Math.max(...xs)];
+};
 
 /** A valley arrow from the sheet to under the flap. */
 const INTO_FLAP: KnownDiagramAnnotation = {
@@ -63,6 +72,13 @@ const at = (mark: KnownDiagramAnnotation, under: DiagramUnder) => ({ ...mark, un
 const drawingOf = (marks: readonly KnownDiagramAnnotation[]) =>
   annotationDrawing(marks, FRAME, CARD_FRAME_PX, DEFAULT_DIAGRAM_STYLE, BEHIND_LAYERS);
 const primitiveOf = (mark: KnownDiagramAnnotation) => drawingOf([mark]).primitives[0]!;
+/** The paper over the one stretch of a mark that is under it, as it is drawn on a card. */
+const paperOver = (mark: KnownDiagramAnnotation) => {
+  const { goesUnder } = primitiveOf(mark) as { goesUnder?: readonly GoingUnder[] };
+  expect(goesUnder).toHaveLength(1);
+  expect(goesUnder![0]!.edge).toBeCloseTo(mmInPictureUnits(HALF_EDGE), 9);
+  return goesUnder![0]!.cover;
+};
 
 describe('a mark at its Depths', () => {
   it('is dotted where it is under the paper, its head too where that is', () => {
@@ -76,6 +92,43 @@ describe('a mark at its Depths', () => {
     const tail = primitiveOf(at(INTO_FLAP, { from: 1 }));
     expect(tail).toMatchObject({ hidden: [[0, expect.any(Number)]] });
     expect(tail).not.toHaveProperty('headDotted');
+  });
+
+  it('has its ink go over the line it stops at only where that is of much the same colour', () => {
+    const pen = (color: string, width = 0.01) => ({ width, color });
+    const [black, grey, blue] = ['#000000', '#222222', '#0033cc'].map((color) => pen(color)) as [
+      ReturnType<typeof pen>,
+      ReturnType<typeof pen>,
+      ReturnType<typeof pen>,
+    ];
+    const inBlack = { edge: black, valley: black, mountain: black, arrow: black };
+    const lapOf = (mark: KnownDiagramAnnotation, pens = {}, marks = [mark]) =>
+      underPaper(mark, { ...on(marks), pens: { ...inBlack, ...pens } })!.covers![0]!.lap;
+    // Half of half its pen, at a flap's edge.
+    const into = at(INTO_FLAP, { to: 1 });
+    expect(lapOf(into)).toBeCloseTo(0.0025, 9);
+    expect(lapOf(into, { edge: grey })).toBeCloseTo(0.0025, 9);
+    expect(lapOf(into, { edge: blue })).toBe(0);
+    expect(lapOf(into, { arrow: blue })).toBe(0);
+    // A line in its own pen, or in the colour it was given.
+    const line = (mark: Partial<KnownDiagramAnnotation>) =>
+      ({ ...INTO_FLAP, ...mark, under: { from: 1 } }) as KnownDiagramAnnotation;
+    const valley = line({ kind: 'valley-line' });
+    expect(lapOf(valley)).toBeCloseTo(0.0025, 9);
+    expect(lapOf(valley, { valley: blue })).toBe(0);
+    expect(lapOf(line({ kind: 'solid-line' }))).toBeCloseTo(0.0025, 9);
+    expect(lapOf(line({ kind: 'solid-line', color: '#cc2200' }))).toBe(0);
+    // At the step's fold line, that line, but no further than at an edge.
+    const fold: KnownDiagramAnnotation = {
+      id: 'fold',
+      kind: 'mountain-line',
+      from: [0.5, 0.55],
+      to: [0.5, 0.7],
+    };
+    const cut = at(ALONG_SHEET, { to: 1 });
+    expect(lapOf(cut, { mountain: pen('#000000', 0.006) }, [cut, fold])).toBeCloseTo(0.0015, 9);
+    expect(lapOf(cut, { mountain: pen('#000000', 0.03) }, [cut, fold])).toBeCloseTo(0.0025, 9);
+    expect(lapOf(cut, { mountain: blue }, [cut, fold])).toBe(0);
   });
 
   it('is hidden along the line it is drawn on, where that is not the one it was laid on', () => {
@@ -94,24 +147,47 @@ describe('a mark at its Depths', () => {
     expect(primitiveOf(at(FROM_FLAP, { to: 1 }))).not.toHaveProperty('headDotted');
   });
 
-  it('is left out there, hidden, its head clipped by the flap it goes under', () => {
-    const [, flap, small] = BEHIND_LAYERS.covers.map(({ ring }) => up(ring));
-    for (const [mark, headCover] of [
-      [at(INTO_FLAP, { to: 1 }), [flap]],
-      // Where it leaves the flap, the small one over that hides the edge.
-      [at(FROM_FLAP, { from: 1 }), [flap, small]],
-    ] as const) {
-      const hidden = primitiveOf(at(mark, { ...mark.under, hidden: true }));
-      expect(hidden).toMatchObject({ leftOut: true, headCover });
-      expect(hidden).not.toHaveProperty('headDotted');
+  it('goes under the flap, as far as the outside of the line its edge is drawn in, dotted there or left out', () => {
+    const [{ box: flap }, { box: small }] = BEHIND_LAYERS.covers.slice(1) as [
+      PictureCover,
+      PictureCover,
+    ];
+    /** How far past an edge some paper reaches. */
+    const past = (to: number, edge: number) =>
+      expect(Math.abs(to - edge)).toBeCloseTo(mmInPictureUnits(HALF_EDGE), 9);
+    const into = at(INTO_FLAP, { to: 1 });
+    // Where it leaves the flap, the small one over that hides the edge.
+    const from = at(FROM_FLAP, { from: 1 });
+    for (const hidden of [undefined, true] as const) {
+      const [one, two] = [into, from].map((mark) => at(mark, { ...mark.under, hidden }));
+      for (const mark of [one!, two!]) {
+        expect(primitiveOf(mark)).toMatchObject(hidden ? { leftOut: true } : { headDotted: true });
+        expect(primitiveOf(mark)).not.toHaveProperty(hidden ? 'headDotted' : 'leftOut');
+      }
+      past(acrossOf(paperOver(one!))[0]!, flap[0]);
+      const both = paperOver(two!);
+      expect(both).toHaveLength(2);
+      past(acrossOf([both[0]!])[1]!, flap[2]);
+      past(acrossOf([both[1]!])[1]!, small[2]);
     }
-    // Its head in front, or under at the fold line: no flap’s edge to clip it by.
-    const tail = primitiveOf(at(INTO_FLAP, { from: 1, hidden: true }));
-    expect(tail).toMatchObject({ leftOut: true });
-    expect(tail).not.toHaveProperty('headCover');
-    const parted = primitiveOf(at(ALONG_SHEET, { to: 1, hidden: true }));
-    expect(parted).toMatchObject({ leftOut: true, hidden: [[expect.closeTo(0.5, 2), 1]] });
-    expect(parted).not.toHaveProperty('headCover');
+  });
+
+  it('goes under at the fold line with nothing there to hide it, so that left out its head is whole', () => {
+    const parted = at(ALONG_SHEET, { to: 1 });
+    expect(acrossOf(paperOver(parted))[0]).toBeCloseTo(0.5, 2);
+    const left = at(ALONG_SHEET, { to: 1, hidden: true });
+    expect(primitiveOf(left)).toMatchObject({
+      leftOut: true,
+      hidden: [[expect.closeTo(0.5, 2), 1]],
+    });
+    expect(paperOver(left)).toEqual([]);
+  });
+
+  it('is under no paper said where it was saved with its ends behind a flap, as it always was drawn', () => {
+    for (const mark of BEHIND_CASES) {
+      const [drawn] = drawingOf([mark]).primitives;
+      if (drawn) expect(drawn, mark.id).not.toHaveProperty('goesUnder');
+    }
   });
 
   it('parts an arrow on one flap at the step’s fold line', () => {
@@ -214,10 +290,23 @@ describe('a mark at its Depths', () => {
         here.stretches.flat().forEach((share, i) => {
           expect(share).toBeCloseTo(there.stretches.flat()[i]!, 9);
         });
-        // The faces its head goes under are where the step draws them.
-        const corners = there.cover.flatMap(({ ring }) => ring.map((at) => intoBox(window, at)));
-        expect(here.cover.flatMap(({ ring }) => ring)).toEqual(corners);
       }
+      // The paper over it is where the step draws it, as near to it as at the step's own size.
+      const unit = Math.max(window.width, window.height);
+      const sized = {
+        ...on(),
+        layers: whole,
+        ink: CANVAS_SIZES.ink * unit,
+        ringRadius: CANVAS_SIZES.ringRadius * unit,
+      };
+      const [there, here] = [markDepths(mark, sized)!, close].map((depths) =>
+        depths.covers({ [end]: 1 }).map(({ cover }) => cover)
+      );
+      expect(here!.map((cover) => cover.length)).toEqual(there!.map((cover) => cover.length));
+      const corners = there!.flat(2).map((corner) => intoBox(window, corner));
+      here!.flat(2).forEach((corner, i) => {
+        for (const axis of [0, 1] as const) expect(corner[axis]).toBeCloseTo(corners[i]![axis], 6);
+      });
     }
     const [line, arrow, , ring] = marks.map((mark) =>
       markDepths(mark, { ...on(), layers: whole })!
@@ -237,6 +326,197 @@ describe('a mark at its Depths', () => {
       to: [0.4, 0.3],
     };
     expect(markDepths(push, on())).toBeNull();
+  });
+});
+
+describe('a white or solid arrow at its Depths', () => {
+  /** Straight across the sheet, 18 mm, its last 7 mm over the flap. */
+  const WHITE: KnownDiagramAnnotation = {
+    id: 'white',
+    kind: 'white-arrow',
+    from: [0.08, 0.35],
+    to: [0.44, 0.35],
+    path: [{ at: [0.08, 0.35] }, { at: [0.44, 0.35] }],
+    width: 'regular',
+    tail: 'pointed',
+  };
+  const SOLID: KnownDiagramAnnotation = { ...WHITE, id: 'solid', tail: 'square', fill: 'black' };
+  const underOf = (mark: KnownDiagramAnnotation) => {
+    const primitive = primitiveOf(mark);
+    if (primitive.kind !== 'white-arrow') throw new Error('a white arrow is drawn as one');
+    return primitive.under;
+  };
+  const EDGE = FLAP.box[0];
+  const edgeAt = (EDGE - 0.08) / 0.36;
+
+  it.each([WHITE, SOLID])('goes under the flap at its edge, dotted or left out: $id', (mark) => {
+    // Under the flap, then the sheet too: from the arrow’s middle, with no fold line.
+    expect(markDepths(mark, on())!.most).toEqual({ from: 1, to: 2 });
+    expect(underOf(mark)).toBeUndefined();
+    const dotted = underOf(at(mark, { to: 1 }))!;
+    const half = mmInPictureUnits(HALF_EDGE);
+    expect(dotted).toEqual({
+      papers: [
+        {
+          cover: expect.anything(),
+          edge: expect.closeTo(half, 9),
+          lap: expect.closeTo(half / 2, 9),
+          part: [0, 1],
+        },
+      ],
+      tip: expect.closeTo(edgeAt, 6),
+    });
+    // What is over it starts with the outside of the line the flap’s edge is drawn in.
+    expect(EDGE - acrossOf(dotted.papers[0]!.cover)[0]!).toBeCloseTo(half, 9);
+    expect(underOf(at(mark, { to: 1, hidden: true }))).toEqual({ ...dotted, leftOut: true });
+  });
+
+  it('is cut at the step’s fold line on the sheet, and in front where nothing is over it', () => {
+    const line: KnownDiagramAnnotation = {
+      id: 'fold',
+      kind: 'mountain-line',
+      from: [0.17, 0.1],
+      to: [0.17, 0.6],
+    };
+    const [drawn] = drawingOf([at(WHITE, { to: 2 }), line]).primitives;
+    expect(drawn).toMatchObject({ under: { tip: expect.closeTo(0.09 / 0.36, 6) } });
+    const off: KnownDiagramAnnotation = { ...WHITE, from: [-0.5, 0.35], to: [-0.2, 0.35] };
+    delete (off as { path?: unknown }).path;
+    expect(primitiveOf(at(off, { from: 1, to: 1 }))).toEqual(primitiveOf(off));
+  });
+
+  it('goes under at the same place on a card, a page and an enlarged step', () => {
+    const under = { to: 1, hidden: true } as const;
+    for (const framePx of [CARD_FRAME_PX, 283.46, 60]) {
+      const [drawn] = annotationDrawing(
+        [at(SOLID, under)],
+        FRAME,
+        framePx,
+        DEFAULT_DIAGRAM_STYLE,
+        BEHIND_LAYERS
+      ).primitives;
+      expect(drawn).toMatchObject({ under: { tip: expect.closeTo(edgeAt, 3), leftOut: true } });
+    }
+    const window = { x: 0.05, y: 0.2, width: 0.5, height: 0.375 };
+    const close = (point: PicturePoint) => intoBox(window, point);
+    const [from, to] = [close(SOLID.from), close(SOLID.to)];
+    const inside = at({ ...SOLID, from, to, path: [{ at: from }, { at: to }] }, under);
+    const layers = { ...BEHIND_LAYERS, covers: [], flaps: () => flapsOf(BEHIND_LAYERS), window };
+    const [here, there] = [
+      underPaper(inside, { ...on(), layers })!,
+      underPaper(at(SOLID, under), on())!,
+    ];
+    expect(here.tip).toBeCloseTo(there.tip!, 9);
+    // The flap’s edge where the enlarged picture has it.
+    expect(acrossOf(here.covers![0]!.cover)[0]).toBeCloseTo(close([EDGE, 0])[0], 9);
+  });
+
+  it('is drawn as it always was in front, and on a picture that knows no layers', () => {
+    const painted = (mark: KnownDiagramAnnotation, layers?: PictureLayers) =>
+      paintAnnotations([mark], CARD, CARD_FRAME_PX, DEFAULT_DIAGRAM_STYLE, layers);
+    for (const mark of [WHITE, SOLID]) {
+      const front = painted(mark);
+      expect(painted(mark, BEHIND_LAYERS)).toEqual(front);
+      expect(painted(at(mark, { from: 1, to: 1, hidden: true }))).toEqual(front);
+      expect(front!.markup).not.toMatch(/clip-path="url\(#step-diagram-tuck|stroke-dasharray/);
+    }
+  });
+
+  it('is measured on a page as far as it is drawn', () => {
+    const reach = (mark: KnownDiagramAnnotation) =>
+      pictureInk(
+        paintAnnotations([mark], PAGE, 283.46, DEFAULT_DIAGRAM_STYLE, BEHIND_LAYERS)!.markup
+      ).bounds!.maxX;
+    const edge = (PAGE.x + EDGE * PAGE.width) / PT_PER_MM;
+    const [front, dotted, left] = [
+      SOLID,
+      at(SOLID, { to: 1 }),
+      at(SOLID, { to: 1, hidden: true }),
+    ].map(reach);
+    expect(dotted).toBeCloseTo(front!, 1);
+    // As far as the line that edge is drawn in, and none of its head past it.
+    expect(left).toBeGreaterThan(edge - HALF_EDGE);
+    expect(left).toBeLessThan(edge);
+  });
+});
+
+describe('a line under the paper', () => {
+  /** Along the sheet, under the flap in its middle. */
+  const line = (kind: KnownDiagramAnnotation['kind'], under?: DiagramUnder) =>
+    ({
+      id: 'line',
+      kind,
+      from: [0.1, 0.5],
+      to: [0.9, 0.5],
+      ...(under ? { under } : {}),
+    }) as KnownDiagramAnnotation;
+  const roles = (mark: KnownDiagramAnnotation) => drawingOf([mark]).lines.map(({ role }) => role);
+
+  it.each([
+    ['valley-line', 'diagram-valley'],
+    ['mountain-line', 'diagram-mountain'],
+  ] as const)('is dotted in its own pen: a %s', (kind, role) => {
+    const under = line(kind, { from: 1, ownPen: true });
+    expect(roles(under)).toEqual([role, `${role}-hidden`, role]);
+    // One saved before is drawn as it was, a hidden line under the flap.
+    expect(roles(line(kind, { from: 1 }))).toEqual([role, 'diagram-hidden', role]);
+    const saved = { ...line(kind), to: [0.45, 0.5], behind: { to: 1 } } as KnownDiagramAnnotation;
+    expect(roles(saved)).toEqual([role, 'diagram-hidden']);
+  });
+
+  it('takes the colour and width the paper settings give its own kind', () => {
+    const style: DiagramStyle = {
+      style: {
+        ...documentPaperStyleOf(DEFAULT_DIAGRAM_STYLE),
+        edges: { width: 0.9, color: '#111111', dash: null, cap: 'butt' },
+        valleyDiagramCreases: { width: 1.5, color: '#0033cc', dash: [4, 2], cap: 'butt' },
+        mountainDiagramCreases: { width: 2, color: '#cc2200', dash: [8, 2, 1, 2], cap: 'butt' },
+      },
+    };
+    /**
+     * The line where it is in front, and where the flap is over it: the colour
+     * each is filled in, and the boxes of its dashes, or its dots, in pt.
+     */
+    const drawn = (mark: KnownDiagramAnnotation) => {
+      const { markup } = paintAnnotations([mark], CARD, CARD_FRAME_PX, style, BEHIND_LAYERS)!;
+      return [...markup.matchAll(/<path d="([^"]+)" fill="([^"]+)"/g)]
+        .slice(0, 2)
+        .map(([, d, color]) => ({
+          color,
+          boxes: d!
+            .split('M')
+            .slice(1)
+            .map((ring) => {
+              const at = ring.match(/-?[\d.]+/g)!.map((each) => Number(each) / PT_TO_CSS_PX);
+              const [xs, ys] = [0, 1].map((axis) => at.filter((_, i) => i % 2 === axis));
+              return {
+                x: Math.min(...xs!),
+                wide: Math.max(...xs!) - Math.min(...xs!),
+                high: Math.max(...ys!) - Math.min(...ys!),
+              };
+            }),
+        }));
+    };
+    const near = (value: number) => expect.closeTo(value, 1);
+    for (const [kind, color, width] of [
+      ['valley-line', '#0033cc', 1.5],
+      ['mountain-line', '#cc2200', 2],
+    ] as const) {
+      const [front, dots] = drawn(line(kind, { from: 1, ownPen: true }));
+      expect([front!.color, dots!.color]).toEqual([color, color]);
+      for (const { high } of front!.boxes) expect(high).toEqual(near(width));
+      expect(dots!.boxes.length).toBeGreaterThan(5);
+      // As wide as the line and as long, and about twice that apart.
+      dots!.boxes.forEach(({ x, wide, high }, i) => {
+        expect([wide, high]).toEqual([near(width), near(width)]);
+        const next = dots!.boxes[i + 1];
+        if (next) expect((next.x - x) / width).toBeCloseTo(3, 0);
+      });
+      // One saved before keeps the edges’ dots.
+      const [, saved] = drawn(line(kind, { from: 1 }));
+      expect(saved!.color).toBe('#111111');
+      expect(saved!.boxes[0]!.high).toEqual(near(0.9));
+    }
   });
 });
 
@@ -290,6 +570,13 @@ describe('the Depths shown for a mark', () => {
     expect(shown(deeper)).toEqual({ from: 0, to: 0 });
     expect(shown(at(deeper, { to: 2 }))).toEqual({ from: 0, to: 2 });
     expect(shown(at(deeper, { from: 9, to: 9 }))).toEqual({ from: 1, to: 2 });
+  });
+
+  it('are none for one in front, without a look at what each would hide, which in a deep pile is many', () => {
+    const depths = markDepths(INTO_FLAP, on())!;
+    const hidden = vi.fn(depths.hidden);
+    expect(depthsShown(INTO_FLAP, { ...depths, hidden }, on())).toEqual({ from: 0, to: 0 });
+    expect(hidden).not.toHaveBeenCalled();
   });
 
   it('are, for one saved with an end behind a flap, those that draw it most nearly as it is drawn', () => {
@@ -367,10 +654,11 @@ describe('a fold arrow drawn going under the paper (Behind: Hidden)', () => {
     const { head, cover, goesUnder, mm } = tuckedArcHead(drawingOf([TIP_UNDER]))!;
     expect(underAny(head.tip, cover)).toBe(true);
     expect(shareShown(head, cover)).toBeGreaterThan(0.75);
-    expect(distanceToEdge(goesUnder, cover) / mm).toBeLessThan(0.1);
+    // Half the pen of that edge past the flap itself.
+    expect(distanceToEdge(goesUnder, cover) / mm).toBeCloseTo(HALF_EDGE, 2);
   });
 
-  it('is measured on a page as far as it is drawn, its tucked head whole and none of the flaps it is clipped by', () => {
+  it('is measured on a page as far as it is drawn, its head as far as the line of the flap it goes under', () => {
     const ink = (annotation: KnownDiagramAnnotation) =>
       pictureInk(
         paintAnnotations([annotation], PAGE, 283.46, DEFAULT_DIAGRAM_STYLE, BEHIND_LAYERS)!.markup
@@ -379,8 +667,8 @@ describe('a fold arrow drawn going under the paper (Behind: Hidden)', () => {
     // The flap's edge the arrow goes under, in mm on the page.
     const edge = (PAGE.x + FLAP!.box[0] * PAGE.width) / PT_PER_MM;
     expect(ink(at(INTO_FLAP, { to: 1 })).maxX).toBeGreaterThan(left.maxX + 10);
-    expect(left.maxX).toBeGreaterThan(edge);
-    expect(left.maxX).toBeLessThan(edge + 1);
+    expect(left.maxX).toBeGreaterThan(edge - HALF_EDGE);
+    expect(left.maxX).toBeLessThan(edge);
   });
 
   it('goes under the same flaps on every picture, though a loop keeps its print size and lands elsewhere', () => {
@@ -409,8 +697,11 @@ describe('a fold arrow drawn going under the paper (Behind: Hidden)', () => {
           DEFAULT_DIAGRAM_STYLE,
           BEHIND_LAYERS
         ).primitives;
-        const { headCover = [] } = drawn as { headCover?: unknown[] };
-        return headCover.some((ring) => JSON.stringify(ring) === JSON.stringify(up(FLAP!.ring)));
+        const { goesUnder = [] } = drawn as { goesUnder?: readonly GoingUnder[] };
+        const half = mmInPictureUnits(HALF_EDGE) / size;
+        return goesUnder
+          .at(-1)!
+          .cover.some((ring) => Math.abs((edge - acrossOf([ring])[0]!) / half - 1) < 0.01);
       });
     const short = loop([0.25, 0.2]);
     expect([landsAt(short, 1) < edge, landsAt(short, 0.5) < edge]).toEqual([true, false]);

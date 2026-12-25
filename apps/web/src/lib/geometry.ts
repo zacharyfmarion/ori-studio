@@ -74,6 +74,17 @@ export function formatNumber(value: number, digits = 3): string {
   return value.toFixed(digits).replace(/\.?0+$/, '');
 }
 
+/** Twice the signed area a ring closes: positive when it runs counter-clockwise (x right, y up). */
+export function twiceSignedArea(ring: readonly Point[]): number {
+  let twice = 0;
+  for (let i = 0; i < ring.length; i += 1) {
+    const a = ring[i]!;
+    const b = ring[(i + 1) % ring.length]!;
+    twice += a.x * b.y - b.x * a.y;
+  }
+  return twice;
+}
+
 /** The convex hull of `points`, counter-clockwise (Andrew's monotone chain). */
 export function convexHull(points: readonly Point[]): Point[] {
   if (points.length < 3) return [...points];

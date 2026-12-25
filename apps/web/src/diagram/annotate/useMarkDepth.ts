@@ -56,9 +56,10 @@ function depthReader(
 /**
  * How deep in the folds the selected marks go, for their rows in the Layers
  * pane, bound to the store. Each change is one undo step, and gives a mark
- * saved with its ends behind a flap the Depths it shows. Several marks lie
- * under flaps of their own, so each is held to what lies over it: 3 set on
- * them all is 3 for one under four flaps and 1 for one under one.
+ * saved with its ends behind a flap the Depths it shows, and a line saved with
+ * its dots in the edges' pen its own. Several marks lie under flaps of their
+ * own, so each is held to what lies over it: 3 set on them all is 3 for one
+ * under four flaps and 1 for one under one.
  */
 export function useMarkDepth(step: DiagramStep, marks: readonly KnownDiagramAnnotation[]) {
   const assets = useWorkspaceStore((state) => state.diagram?.assets ?? NO_ASSETS);
@@ -87,7 +88,13 @@ export function useMarkDepth(step: DiagramStep, marks: readonly KnownDiagramAnno
           list.map((mark) => {
             // A Depth set deeper than its end goes here is kept until it is changed itself.
             const { from = 0, to = 0 } = mark.under ?? depthOf(mark).at;
-            return withUnder(mark, { from, to, hidden: hiddenOf(mark), ...change(mark) });
+            return withUnder(mark, {
+              from,
+              to,
+              hidden: hiddenOf(mark),
+              ownPen: true,
+              ...change(mark),
+            });
           })
         ),
         ...onSeveral('style', ids),
@@ -124,7 +131,7 @@ export function useMarkDepth(step: DiagramStep, marks: readonly KnownDiagramAnno
       const ends = depthEnds(only.kind).length === 1 ? 'whole' : end === 'from' ? 'tail' : 'tip';
       trackDiagramAnnotationBehind(annotationEventKind(only), ends, depthBucket(deep));
     },
-    /** A fold arrow left out where it is under the paper, or dotted there. */
+    /** An arrow left out where it is under the paper, or dotted there. */
     setHidden: (hidden: boolean) => {
       if (marks.every((mark) => hiddenOf(mark) === hidden) || !write(() => ({ hidden })) || !only)
         return;

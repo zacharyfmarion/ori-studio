@@ -68,6 +68,7 @@ export const DIAGRAM_SCOPED_KEYS = [
   'diagramAnchorPick',
   'diagramPaperFacesFetching',
   'diagramPlacesSettled',
+  'diagramFoldLineQuestion',
   'diagramPasted',
   'diagramPagesCamera',
 ] as const;
@@ -479,6 +480,7 @@ export function discardDiagramState(): DiagramScopedState {
     diagramAnchorPick: null,
     diagramPaperFacesFetching: {},
     diagramPlacesSettled: null,
+    diagramFoldLineQuestion: null,
     diagramPasted: null,
     diagramPagesCamera: null,
   };

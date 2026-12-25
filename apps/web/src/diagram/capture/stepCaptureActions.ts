@@ -47,6 +47,7 @@ import {
   type DiagramStep,
   stepById,
 } from '../document/diagramDocument';
+import { countFoldLinesDrawn } from '../foldLines/countFoldLinesDrawn';
 import { poseStepAgain } from '../openDiagramStep';
 import { knownCreasesOf } from './captureCreases';
 import { layerOrderSummaryOf } from './captureLayerOrder';
@@ -140,6 +141,7 @@ export async function linkDiagramStep(
   });
   report(outcome, render, linked ? 'relink' : 'link');
   if (outcome.status !== 'captured') return false;
+  countFoldLinesDrawn('link', store.diagram, useWorkspaceStore.getState().diagram);
   if (carry) trackPoseCarry('link', carry, outcome.carried);
   if (was && record !== undefined && !sameSheet && outcome.changed) sayLayerOrderLeftBehind(was);
   lastLinkedAs = showAs;

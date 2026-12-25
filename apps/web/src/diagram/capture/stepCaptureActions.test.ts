@@ -4,7 +4,12 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { DiagramCaptureOutcome } from '../../store/workspaceStore/diagramCapture';
 import { twoSquaresIndex } from './capture.fixtures';
 import { cpStep, stepsIn } from '../document/diagramSteps.fixtures';
-import { insertSteps, createDiagram, type DiagramHeldFace } from '../document/diagramDocument';
+import {
+  createDiagram,
+  editStepAnnotations,
+  insertSteps,
+  type DiagramHeldFace,
+} from '../document/diagramDocument';
 import { takeCpRegionFocus } from '../../cp-workspace/regions/regionFocusRequest';
 import { useLayoutStore } from '../../store/layoutStore';
 import {
@@ -22,6 +27,7 @@ const analytics = vi.hoisted(() => ({
   trackDiagramPictureCaptured: vi.fn(),
   trackDiagramSourceOpened: vi.fn(),
   trackDiagramStepShownAs: vi.fn(),
+  trackDiagramFoldLinesDrawn: vi.fn(),
 }));
 vi.mock('../../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../analytics')>()),
@@ -92,6 +98,28 @@ describe('linkDiagramStep', () => {
       'ok',
       'link'
     );
+  });
+
+  it('counts the fold lines its link drew, on whichever step they are', async () => {
+    const line = (id: string) => ({
+      id,
+      kind: 'valley-line' as const,
+      from: [0, 0.5] as [number, number],
+      to: [1, 0.5] as [number, number],
+      imported: 'untouched' as const,
+    });
+    useWorkspaceStore.setState({
+      captureDiagramStep: vi.fn(async () => {
+        const diagram = editStepAnnotations(state().diagram!, 'step-flat', () => [line('a')]);
+        useWorkspaceStore.setState({ diagram });
+        return CAPTURED;
+      }),
+    });
+    await linkDiagramStep('step-empty', left!);
+    expect(analytics.trackDiagramFoldLinesDrawn).toHaveBeenCalledExactlyOnceWith('link', 1);
+    // Drawn already, the next link counts none.
+    await linkDiagramStep('step-empty', left!);
+    expect(analytics.trackDiagramFoldLinesDrawn).toHaveBeenCalledOnce();
   });
 
   it('relinks a linked step keeping how it shows its pattern', async () => {

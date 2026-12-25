@@ -131,8 +131,8 @@ Three limits, all rare:
 ### The heads
 
 - Dotted, a head under the paper is its outline in dots with nothing inside: the
-  paper over it shows through. A mountain's stays a half head. The whole head is
-  dotted, even where a corner sticks out past the paper.
+  paper over it shows through. A mountain's stays a half head. What of it reaches
+  past the paper's edge is in front, and solid (`white-arrow-depth.md`).
 - A head drawn smaller than full size (2.8 mm long as printed) is not dotted: a
   few dots a side do not read as a head. That is an arrow under about 11 mm long
   without Constant Arrowhead Size, and its head stays solid under the paper, a
@@ -208,8 +208,8 @@ Under `apps/web/src`:
   `pictureGeometry.ts`, `useStepAnnotations.ts`, `diagram/zoom/stepView.ts`,
   `diagram/xray/useXRayControls.ts`.
 - `lib/stepDiagram/`: the dotted head, in `DiagramPrimitives.tsx`,
-  `stepDiagramModel.ts`, `stepDiagramGeometry.ts`, `tuckedArrowGeometry.ts` and
-  `markReach.ts`.
+  `stepDiagramModel.ts`, `stepDiagramGeometry.ts`, `markReach.ts` and
+  `tuckedArrowGeometry.ts`, since replaced by `arrowUnder.ts`.
 - `diagram/document/diagramDocument.ts`, `diagramFile.ts`: the field.
 - `components/diagram/DiagramDepthControls.tsx` (was `DiagramBehindControls.tsx`),
   `DiagramLayers.tsx`.

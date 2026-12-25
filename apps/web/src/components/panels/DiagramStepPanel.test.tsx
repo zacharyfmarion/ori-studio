@@ -158,6 +158,17 @@ describe('DiagramStepPanel', () => {
     expect(host?.textContent).toContain('Select a step to edit it.');
   });
 
+  it('has the switches for every step at once with none selected, and one step’s own with it', () => {
+    const headings = () =>
+      [...host!.querySelectorAll('[data-section-title]')].map((heading) => heading.textContent);
+    expect(headings()).toEqual(['All steps']);
+    const [first] = threeSteps();
+    act(() => state().selectDiagramStep(null));
+    expect(headings()).toEqual(['All steps']);
+    act(() => state().selectDiagramStep(first!));
+    expect(headings()).not.toContain('All steps');
+  });
+
   it('leaves where a step sits on the page to the Pages view’s Layers pane, in either view', () => {
     threeSteps();
     for (const view of ['steps', 'pages'] as const) {

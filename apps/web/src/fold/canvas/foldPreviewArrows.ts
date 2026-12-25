@@ -27,12 +27,21 @@ export interface FoldPreviewStep {
   follows: string | null;
 }
 
+/** The sizes a step's arrows are drawn at, in the units of the space they are in. */
+export interface FoldArrowSizes {
+  /** One ink. */
+  ink: number;
+  /** A ring's radius. */
+  ringRadius: number;
+  /** The pens the paper's edges, a step's fold lines and the arrows are drawn in. */
+  pens: Record<'edge' | 'valley' | 'mountain' | 'arrow', { width: number; color: string }>;
+}
+
 /** A step's arrows, laid: drawn at any size from here on. */
 export interface FoldPreviewArrows {
   /** Where the space their primitives are in lies on the state: its origin, and the length of one of its units. */
   space: { origin: Point; unit: number };
-  /** The arrows drawn at `ink`, one ink in that space's units, where a ring's radius is `ringRadius` of them. */
-  drawnAt: (ink: number, ringRadius: number) => FoldDrawnArrows;
+  drawnAt: (sizes: FoldArrowSizes) => FoldDrawnArrows;
 }
 
 export interface FoldDrawnArrows {

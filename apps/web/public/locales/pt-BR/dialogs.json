@@ -265,12 +265,20 @@
     "width": "Largura",
     "writingPdf": "Criando o PDF…"
   },
+  "diagramFoldLines": {
+    "caption": "Passo {{number}}, com as dobras que formam o passo {{next}}",
+    "no": "Não, obrigado",
+    "text": "Ao adicionar um passo, o Ori Studio pode desenhar as dobras dele no passo anterior, como linhas de monte e de vale. Você pode mudar isso depois em Configurações ou, para um só diagrama, no painel Passo.",
+    "title": "Desenhar linhas de dobra automaticamente?",
+    "yes": "Desenhar linhas de dobra"
+  },
   "drawPattern": {
     "apply": "Aplicar",
     "discard": "Suas alterações neste padrão ainda não estão no diagrama. Fechar e descartá-las?",
     "editTitle": "Editar padrão",
-    "fixToAdd": "Corrija os erros de dobrabilidade para adicionar este passo",
+    "fixToAddFolded": "Corrija os erros de dobrabilidade para adicioná-lo como figura dobrada",
     "fixToApply": "Corrija os erros de dobrabilidade para aplicar este padrão",
+    "fixToApplyFolded": "Corrija os erros de dobrabilidade para aplicá-lo como figura dobrada",
     "fromStep": "do passo {{number}}",
     "fromStepChanged": "do passo {{number}}, alterado em Editar desde então",
     "title": "Desenhar padrão"
@@ -1009,6 +1017,11 @@
       "light": "Claro"
     },
     "close": "Fechar configurações",
+    "diagram": {
+      "autoFoldLines": "Desenhar linhas de dobra automaticamente",
+      "autoFoldLinesHint": "Ao adicionar um passo, as dobras que o formam são desenhadas no passo anterior, como linhas de monte e de vale.",
+      "foldLines": "Linhas de dobra"
+    },
     "general": {
       "analytics": "Enviar análises de uso anônimas e relatórios de falhas para ajudar a melhorar o Ori Studio",
       "privacy": "Privacidade",
@@ -1231,10 +1244,11 @@
     },
     "tab": {
       "appearance": "Aparência",
+      "diagram": "Diagrama",
       "general": "Geral",
       "paper": "Papel",
       "shortcuts": "Atalhos",
-      "workspace": "Workspace"
+      "workspace": "Edição"
     },
     "title": "Configurações",
     "updates": {

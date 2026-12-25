@@ -1,26 +1,25 @@
 /**
  * A one-way arc arrow drawn going under the paper (Behind: Hidden), measured
  * as its drawing paints it, for the tests of where a tuck's head goes under:
- * the head the painter lays (`tuckedOneWayArrow`), where its stroke goes under
- * (the start of its last stretch behind), and the rings the head is clipped
- * by, all in the drawing's units.
+ * the head the painter lays (`arrowUnder`), where its line meets the edge it
+ * goes under (the start of its last stretch behind), and the paper the head is
+ * clipped by, all in the drawing's units.
  */
+import { arrowUnder } from '../../lib/stepDiagram/arrowUnder';
 import { HOOK_INK_MM } from '../../lib/stepDiagram/hookedArrowGeometry';
 import {
   arcEndPoint,
   arcExtent,
-  oneWayArrowDrawn,
   type Arrowhead,
   type SvgPoint,
 } from '../../lib/stepDiagram/stepDiagramGeometry';
-import { shareGoingUnder, tuckedOneWayArrow } from '../../lib/stepDiagram/tuckedArrowGeometry';
 import type { AnnotationDrawing } from './annotationPrimitives';
 
 export interface TuckedArcHead {
   head: Arrowhead;
-  /** Where its stroke goes under, which the head's point is laid past. */
+  /** Where its line meets the edge it goes under, which the head's point is laid past. */
   goesUnder: SvgPoint;
-  /** The rings its head is clipped by. */
+  /** The paper its head is clipped by, in rings. */
   cover: SvgPoint[][];
   /** A millimetre as it prints, in the drawing's units. */
   mm: number;
@@ -31,24 +30,15 @@ export function tuckedArcHead(drawing: AnnotationDrawing): TuckedArcHead | null 
   const primitive = drawing.primitives[0];
   if (primitive?.kind !== 'one-way-arrow' || !primitive.leftOut) return null;
   const { project, marks } = drawing.context;
-  const { out, hidden } = primitive;
-  const constant = primitive.constantHead === true;
-  const share = shareGoingUnder(hidden);
-  if (!hidden || share === null) return null;
-  const left = tuckedOneWayArrow(
-    out,
-    oneWayArrowDrawn(out, project, marks, constant),
-    project,
-    hidden,
-    primitive.headCover,
-    constant
-  );
-  if (!left) return null;
-  const turned = share * arcExtent(out) * (out.ccw ? 1 : -1);
+  const { out, hidden = [] } = primitive;
+  const last = hidden[hidden.length - 1];
+  const laid = arrowUnder(primitive, project, marks)?.head;
+  if (!laid || last?.[1] !== 1) return null;
+  const turned = last[0] * arcExtent(out) * (out.ccw ? 1 : -1);
   return {
-    head: left.head,
+    head: laid.head,
     goesUnder: project(arcEndPoint({ ...out, to: out.from + turned })),
-    cover: (primitive.headCover ?? []).map((ring) => ring.map((point) => project(point))),
+    cover: (laid.over?.cover ?? []).map((ring) => ring.map((point) => project(point))),
     mm: project.ink / HOOK_INK_MM,
   };
 }

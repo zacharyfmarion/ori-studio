@@ -50,6 +50,7 @@ import {
   withColor,
   withConstantHead,
   withHook,
+  withLineKind,
   withPushLook,
   withRepeats,
   withDivisionsOffset,
@@ -402,9 +403,7 @@ export function useStepAnnotations(step: DiagramStep | null) {
        */
       setLineType: (ids: readonly string[], type: DiagramLineType) =>
         restyle(ids, 'Change line type', (annotation) =>
-          isLineKind(annotation.kind)
-            ? withColor({ ...annotation, kind: lineKindOf(type) }, annotation.color ?? null)
-            : annotation
+          isLineKind(annotation.kind) ? withLineKind(annotation, lineKindOf(type)) : annotation
         ),
       /**
        * A solid line's colour (17a), a label's or a shade's, null for its own

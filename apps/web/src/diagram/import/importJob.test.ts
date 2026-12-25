@@ -28,8 +28,9 @@ vi.mock('../../store/workspaceStore/diagramBatchImport', () => ({
   commitDiagramImport: mocks.commit,
   importTarget: () => ({}),
 }));
+const analytics = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock('../../analytics', () => ({
-  track: vi.fn(),
+  ...analytics,
   trackDiagramPictureUploaded: vi.fn(),
   bucketCount: () => '1-10',
   COUNT_BUCKETS: [],
@@ -44,7 +45,7 @@ const target: ImportTarget = {
   diagram: null,
   anchor: { stepId: null, fills: false },
 };
-const options = { foldTimeoutMs: 5000 };
+const options = { foldTimeoutMs: 5000, foldLines: null };
 const prepared = (step = createStep()): PreparedCp => ({
   steps: [step],
   assets: [{ id: 'asset-1', kind: 'svg', svg: '<svg/>', widthPx: 4, heightPx: 4, bytes: 6 }],
@@ -146,6 +147,18 @@ it('cancelling after preparation adds nothing', async () => {
   ).rejects.toMatchObject({ name: 'AbortError' });
   expect(mocks.commit).not.toHaveBeenCalled();
   expect(mocks.close).toHaveBeenCalledOnce();
+});
+it('lands the steps with their fold lines or without, as asked', async () => {
+  const signal = new AbortController().signal;
+  for (const foldLines of [true, false, null]) {
+    await runImportJob([file('1.cp')], target, { ...options, foldLines }, signal, signal, () => {});
+    expect(mocks.commit.mock.lastCall!.slice(1)).toEqual([target, foldLines]);
+  }
+  expect(analytics.track.mock.calls.map(([, { fold_lines }]) => fold_lines)).toEqual([
+    'on',
+    'off',
+    undefined,
+  ]);
 });
 it('Finish now leaves folding cancelled while continuing to stage every CP', async () => {
   const folds = new AbortController();

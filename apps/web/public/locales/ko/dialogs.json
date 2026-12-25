@@ -249,12 +249,20 @@
     "width": "너비",
     "writingPdf": "PDF 만드는 중…"
   },
+  "diagramFoldLines": {
+    "caption": "단계 {{next}}(으)로 가는 접기를 그린 단계 {{number}}",
+    "no": "아니요",
+    "text": "단계를 추가하면 Ori Studio가 그 접기를 이전 단계에 산접기 선과 골접기 선으로 그릴 수 있습니다. 나중에 설정에서 바꿀 수 있고, 도해 하나에서만 바꾸려면 단계 창을 사용하세요.",
+    "title": "접는 선을 자동으로 그릴까요?",
+    "yes": "접는 선 그리기"
+  },
   "drawPattern": {
     "apply": "적용",
     "discard": "이 패턴의 변경 사항이 아직 도해에 반영되지 않았습니다. 닫고 버릴까요?",
     "editTitle": "패턴 편집",
-    "fixToAdd": "이 단계를 추가하려면 접힘 가능성 오류를 수정하세요",
+    "fixToAddFolded": "접힌 도형으로 추가하려면 접힘 가능성 오류를 수정하세요",
     "fixToApply": "이 패턴을 적용하려면 접힘 가능성 오류를 수정하세요",
+    "fixToApplyFolded": "접힌 도형으로 적용하려면 접힘 가능성 오류를 수정하세요",
     "fromStep": "{{number}}단계에서",
     "fromStepChanged": "{{number}}단계에서, 이후 편집에서 변경됨",
     "title": "패턴 그리기"
@@ -943,6 +951,11 @@
       "light": "밝음"
     },
     "close": "설정 닫기",
+    "diagram": {
+      "autoFoldLines": "접는 선을 자동으로 그리기",
+      "autoFoldLinesHint": "단계를 추가하면 그 단계를 만드는 접기를 이전 단계에 산접기 선과 골접기 선으로 그립니다.",
+      "foldLines": "접는 선"
+    },
     "general": {
       "analytics": "Ori Studio 개선에 도움이 되도록 익명 사용 통계와 오류 보고서 보내기",
       "privacy": "개인정보 보호",
@@ -1157,10 +1170,11 @@
     },
     "tab": {
       "appearance": "모양",
+      "diagram": "도해 작업 공간",
       "general": "일반",
       "paper": "종이",
       "shortcuts": "단축키",
-      "workspace": "작업 공간"
+      "workspace": "편집 작업 공간"
     },
     "title": "설정",
     "updates": {

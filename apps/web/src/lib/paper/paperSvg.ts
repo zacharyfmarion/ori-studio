@@ -87,6 +87,8 @@ const LINE_ROLES = [
   'diagram-mountain',
   'diagram-valley',
   'diagram-hidden',
+  'diagram-mountain-hidden',
+  'diagram-valley-hidden',
   'aux',
 ] as const satisfies readonly PaperLineRole[];
 
@@ -299,10 +301,16 @@ export function paperFaceFill(style: PaperStyle, side: PaperFaceItem['side'], sh
 }
 
 /**
- * A hidden line's dots, in widths of the edge pen it is drawn in: the style
- * has no pen of its own for one, and a diagram draws it as its edges, dotted.
+ * A hidden line's dots, in widths of the pen it is drawn in. The style has no
+ * pen of its own for one: a diagram draws a hidden edge as its edges, dotted,
+ * and an instruction behind the paper in its own pen, dotted.
  */
 const HIDDEN_LINE_DASH = [1, 2];
+
+/** A pen as it draws what lies behind the paper. */
+function dottedPen(pen: Pen): Pen {
+  return { ...pen, dash: HIDDEN_LINE_DASH, cap: 'butt' };
+}
 
 /**
  * The pen a line's role draws with, or null when the style leaves that role
@@ -324,7 +332,11 @@ export function penForRole(style: PaperStyle, role: PaperLineRole): Pen | null {
     case 'diagram-valley':
       return style.valleyDiagramCreases;
     case 'diagram-hidden':
-      return { ...style.edges, dash: HIDDEN_LINE_DASH, cap: 'butt' };
+      return dottedPen(style.edges);
+    case 'diagram-mountain-hidden':
+      return dottedPen(style.mountainDiagramCreases);
+    case 'diagram-valley-hidden':
+      return dottedPen(style.valleyDiagramCreases);
     case 'aux':
       return style.auxCreases.visible ? style.auxCreases.pen : null;
   }
