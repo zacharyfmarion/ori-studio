@@ -25,11 +25,18 @@ import type { FoldVideoRange, FoldVideoReading, FoldVideoRecording } from './fol
 import { planFoldVideo } from './foldVideoPlan';
 import { FoldVideoPlayer } from './foldVideoPlayer';
 import type { FoldVideoServices } from './foldVideoServices';
-import { foldVideoRate, type FoldVideoScope } from './foldVideoSettings';
+import { foldVideoRate, type FoldVideoScope, type FoldVideoSettings } from './foldVideoSettings';
 import { reportFoldVideoFailure } from './reportFoldVideoFailure';
 import { useFoldVideoChoices, type FoldVideoChoices } from './useFoldVideoChoices';
 import { useFoldVideoMarks } from './useFoldVideoMarks';
 import { useFoldVideoReading, type FoldVideoReadingBinding } from './useFoldVideoReading';
+
+/** A press of Export that saved nothing, and the choices it was made with. */
+interface FailedExport {
+  why: string;
+  settings: FoldVideoSettings;
+  scope: FoldVideoScope;
+}
 
 /** What Export is doing: making the file, ending that on Stop, or waiting for the save dialog. */
 export type FoldVideoWork = 'making' | 'stopping' | 'saving';
@@ -58,7 +65,7 @@ export interface FoldVideoExportBinding
   work: FoldVideoWork | null;
   /** How much of the file is made, 0 to 100; null while none is. */
   percent: number | null;
-  /** Why the last press of Export saved nothing. */
+  /** Why the last press of Export saved nothing, until a choice changes. */
   exportError: string | null;
   filename: string;
   canExport: boolean;
@@ -135,7 +142,9 @@ export function useFoldVideoExport({
 
   const [work, setWork] = useState<FoldVideoWork | null>(null);
   const [percent, setPercent] = useState<number | null>(null);
-  const [exportError, setExportError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<FailedExport | null>(null);
+  const exportError =
+    failure?.settings === settings && failure.scope === scope ? failure.why : null;
   const made = useRef<MadeVideo | null>(null);
   const stop = useRef<AbortController | null>(null);
   const lastSave = useRef<PaperExportLastSave>('none');
@@ -146,7 +155,8 @@ export function useFoldVideoExport({
   const exportFailed = (stage: 'encode' | 'save', cause: unknown) => {
     lastSave.current = 'failed';
     reportFoldVideoFailure(stage, cause);
-    setExportError(cause instanceof Error ? cause.message : String(cause));
+    const why = cause instanceof Error ? cause.message : String(cause);
+    setFailure({ why, settings, scope });
   };
 
   /** The file, made now or kept from the last press; null when it was stopped or could not be made. */
@@ -211,7 +221,7 @@ export function useFoldVideoExport({
   const exportNow = async () => {
     if (!canExport || !range) return;
     lastSave.current = 'none';
-    setExportError(null);
+    setFailure(null);
     const video = await make({ range, plan, look: { ...look, orbit: orbit.current }, size });
     if (video) await save(video, range);
     setWork(null);

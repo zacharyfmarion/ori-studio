@@ -972,6 +972,22 @@ describe('exporting', () => {
     expect(isOpen()).toBe(false);
   });
 
+  it('says so no longer once a choice is another', async () => {
+    await ready();
+    for (const change of [
+      () => pick('Size', 'YouTube video · 16:9'),
+      () => toggle('Captions'),
+      () => choose('This step'),
+    ]) {
+      await click(exportButton());
+      await studio.fail('The encoder stopped answering.');
+      expect(alert()).not.toBeNull();
+      await change();
+      expect(alert()).toBeNull();
+      expect(isOff(exportButton())).toBe(false);
+    }
+  });
+
   it('says when the steps could not be read, and reads them again when asked', async () => {
     open();
     reader.open();
