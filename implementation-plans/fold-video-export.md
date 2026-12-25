@@ -92,12 +92,17 @@ is that the paper moves under it:
   plane) it is that end's, whose masks do not depend on depth, so near-touching
   layers cannot flicker. In between it is the moving order.
 - A crease's line lies on the paper on either side of it (`edgeBeside`), so a
-  flap that starts to rise does not cover half of the line it turns about.
+  flap that starts to rise does not cover half of the line it turns about. Where
+  two panels of a plane share the line, each draws the half on its own paper: a
+  line thin enough to be see-through is no darker for being drawn by both.
 - One WebGL context, one set of programs, drawn to the canvas's own antialiased
   buffer.
 - Paper is lit by the side of it the screen shows. The rule before read that
   from the sign of its normal's depth, which is only rounding on paper that
   stands upright to the eye, and so speckled it. Every 3D view shares the rule.
+- Paper that would take more than ten million triangles to hide its own lower
+  layers is refused before any of it reaches the graphics card. The deepest step
+  of the external corpus takes 18 thousand.
 
 ### 3. When and from where (`foldVideoPlan.ts`, `foldVideoCamera.ts`)
 
@@ -124,8 +129,8 @@ without being drawn again.
 
 The encoder may spend 3 bits a second for each pixel. At 1 the lines of the
 largest model in the corpus smear while it moves; at 3 no pixel is off by more
-than 8 of 255, and above that the file stops growing: 12 MB for a minute of the
-flapping bird, 17 MB for the largest.
+than 8 of 255, and above that the file stops growing: 11 MB for the flapping
+bird's 68 seconds, 17 MB for a minute of the largest.
 
 ### 5. The window (`apps/web/src/components/fold/video/`)
 
@@ -165,7 +170,7 @@ prop from `workspaces/`, because Fold may not import the Diagram.
 
 ## Measured
 
-On an M1 Max shared with other work (a load average of 80 to 160 on ten cores),
+On an M1 Max shared with other work (a load average of 40 to 190 on ten cores),
 so a quiet machine is faster. The film is the flapping bird: 26 steps, 68 s.
 
 | What | Result |
@@ -174,14 +179,22 @@ so a quiet machine is faster. The film is the flapping bird: 26 steps, 68 s.
 | The same, counting a step once where several files hold it | 3,526 of 4,013 (87.9%); 92.1% without imported patterns |
 | The engine's time for a whole sequence | median 22 ms, 9 in 10 under 127 ms, longest 0.9 s |
 | One step of the densest imported patterns, 700 to 1,550 faces | up to 2 s, up to 200 MB |
-| Press to first picture, Chrome | 219 to 241 ms the first time in a session, about 175 ms after |
-| Preview, time between pictures | Chrome 8.3 ms (95th percentile 9.8), WebKit 16.7 ms (25.1) |
-| Making the film, 1080 × 1080 | Chrome 22 s, WebKit 28 s, Firefox 57 s; 12 MB |
+| Press to first picture, Chrome | 220 to 260 ms the first time in a session, about 185 ms after |
+| Preview, time between pictures | Chrome 8.3 ms (95th percentile 10.9), WebKit 16.8 ms (23.4) |
+| Making the film, 1080 × 1080 | Chrome 12.5 to 17.9 s over six runs, WebKit 24 to 35 s, Firefox 40 s; 11 MB |
 
-The 15 seconds for a minute of video has not been shown yet: it needs a quiet
-machine. Headless Firefox always composites in software, and there the blur
-behind the app's dialogs holds the preview to a few pictures a second; an
-ordinary Firefox window has not been measured.
+That is 11 to 16 seconds for each minute of video in Chrome, and 15 or less in five
+of the six runs.
+
+Headless Firefox always composites in software, and there the blur behind the
+app's dialogs holds the preview to a few pictures a second; an ordinary Firefox
+window has not been measured.
+
+Known: as a panel passes edge-on, a line behind it can show through for a picture
+or two, as a faint dotted hairline running from a tip: at worst 128 pixels of a
+1080 × 1080 picture from the angle the window opens on. Laying each half of a line
+on its paper as a strip of it cures most of that, but it moves code every 3D view
+shares, so it is left for a change of its own.
 
 Not tried: iPhone and iPad, encoders on Windows and Linux, and the save dialog
 of the desktop app with a real video.
