@@ -116,6 +116,8 @@
     "exportCreasePatternSvg": "Faltmuster-SVG exportieren",
     "exportDiagram": "Diagramm exportieren...",
     "exportDiagramHint": "Das Diagramm als PDF, als ein SVG oder als eine Datei je Schritt exportieren",
+    "exportDiagramVideo": "Diagrammvideo exportieren...",
+    "exportDiagramVideoHint": "Das Diagramm als MP4-Video exportieren, einen Schritt nach dem anderen",
     "exportEditableCpAsCp": "Bearbeitbares Faltmuster als CP exportieren",
     "exportEditableCpAsOrh": "Bearbeitbares Faltmuster als Legacy-Oriedita/Orihime-ORH-Dokument exportieren",
     "exportEditableCpAsOri": "Bearbeitbares Faltmuster als Oriedita-ORI-Dokument exportieren",

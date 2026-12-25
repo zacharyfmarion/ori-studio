@@ -19,6 +19,7 @@ import { isAnnotationColor } from '../diagram/annotate/annotationColors';
 import {
   normalizeFoldVideoSettings,
   type FoldVideoSettings,
+  type FoldVideoSource,
 } from '../fold/video/foldVideoSettings';
 import {
   PLAIN_TEXT_STYLE,
@@ -123,7 +124,10 @@ const PAPER_STYLE_KEY = storageKey(STORAGE_KEYS.paperStyle);
 const PAPER_EXPORT_KEY = storageKey(STORAGE_KEYS.paperExport);
 const CP_FOLDED_FIGURE_KEY = storageKey(STORAGE_KEYS.creasePatternFoldedFigure);
 const DIAGRAM_EXPORT_KEY = storageKey(STORAGE_KEYS.diagramExport);
-const FOLD_VIDEO_EXPORT_KEY = storageKey(STORAGE_KEYS.foldVideoExport);
+const FOLD_VIDEO_EXPORT_KEYS: Record<FoldVideoSource, string> = {
+  fold: storageKey(STORAGE_KEYS.foldVideoExport),
+  diagram: storageKey(STORAGE_KEYS.diagramVideoExport),
+};
 const DIAGRAM_ANNOTATE_SNAP_KEY = storageKey(STORAGE_KEYS.diagramAnnotateSnap);
 const DIAGRAM_ANNOTATE_LINE_TYPE_KEY = storageKey(STORAGE_KEYS.diagramAnnotateLineType);
 const DIAGRAM_ANNOTATE_LINE_COLOR_KEY = storageKey(STORAGE_KEYS.diagramAnnotateLineColor);
@@ -175,6 +179,13 @@ function readDiagramAnnotateLineColor(): string | null {
 function readDiagramAnnotateShadeColor(): string | null {
   const stored = readString(DIAGRAM_ANNOTATE_SHADE_COLOR_KEY);
   return isAnnotationColor(stored) ? stored : null;
+}
+
+function readFoldVideoSettings(source: FoldVideoSource): FoldVideoSettings {
+  return normalizeFoldVideoSettings(
+    readJson<unknown>(FOLD_VIDEO_EXPORT_KEYS[source], null),
+    source
+  );
 }
 
 /**
@@ -418,8 +429,8 @@ interface SettingsState {
   creasePatternFoldedFigureSpread: LayerSpreadOptions | null;
   /** What the Diagram's export last wrote, and how; the export dialog is its only editor. */
   diagramExport: DiagramExportSettings;
-  /** How Fold's last video was made; its export window is the only editor. */
-  foldVideoExport: FoldVideoSettings;
+  /** How the last video from Fold and the last from the Diagram were made; their export window is the only editor. */
+  foldVideoExport: Record<FoldVideoSource, FoldVideoSettings>;
   /**
    * Whether Annotate snaps a circle, a right angle, a callout's point and a
    * line's ends to the picture's points within Edit's snap radius (decision
@@ -567,7 +578,7 @@ interface SettingsState {
     spread: LayerSpreadOptions | null;
   }) => void;
   rememberDiagramExport: (settings: DiagramExportSettings) => void;
-  rememberFoldVideoExport: (settings: FoldVideoSettings) => void;
+  rememberFoldVideoExport: (source: FoldVideoSource, settings: FoldVideoSettings) => void;
 }
 
 export const useSettingsStore = create<SettingsState>()(
@@ -596,7 +607,10 @@ export const useSettingsStore = create<SettingsState>()(
         readJson<unknown>(CP_FOLDED_FIGURE_KEY, null)
       ).spread,
       diagramExport: normalizeDiagramExportSettings(readJson<unknown>(DIAGRAM_EXPORT_KEY, null)),
-      foldVideoExport: normalizeFoldVideoSettings(readJson<unknown>(FOLD_VIDEO_EXPORT_KEY, null)),
+      foldVideoExport: {
+        fold: readFoldVideoSettings('fold'),
+        diagram: readFoldVideoSettings('diagram'),
+      },
       diagramAnnotateSnap: readBoolean(DIAGRAM_ANNOTATE_SNAP_KEY, true),
       diagramAnnotateLineType: readDiagramAnnotateLineType(),
       diagramAnnotateLineColor: readDiagramAnnotateLineColor(),
@@ -913,10 +927,10 @@ export const useSettingsStore = create<SettingsState>()(
         writeJson(DIAGRAM_EXPORT_KEY, next);
         set({ diagramExport: next });
       },
-      rememberFoldVideoExport: (settings) => {
-        const next = normalizeFoldVideoSettings(settings);
-        writeJson(FOLD_VIDEO_EXPORT_KEY, next);
-        set({ foldVideoExport: next });
+      rememberFoldVideoExport: (source, settings) => {
+        const next = normalizeFoldVideoSettings(settings, source);
+        writeJson(FOLD_VIDEO_EXPORT_KEYS[source], next);
+        set({ foldVideoExport: { ...get().foldVideoExport, [source]: next } });
       },
     }),
     { name: 'SettingsStore' }

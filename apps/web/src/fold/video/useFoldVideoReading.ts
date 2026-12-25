@@ -1,5 +1,5 @@
 /**
- * The shown sequence, read into a studio of the window's own
+ * The shown sequence or the diagram, read into a studio of the window's own
  * (`foldVideo.ts`): how far that has got, and a way to start over if it
  * failed. The studio lives as long as the window does.
  */
@@ -12,6 +12,7 @@ import type {
   FoldVideoStudioClient,
 } from './foldVideo';
 import type { FoldVideoServices } from './foldVideoServices';
+import type { FoldVideoSource } from './foldVideoSettings';
 import { reportFoldVideoFailure } from './reportFoldVideoFailure';
 
 interface Progress {
@@ -37,10 +38,10 @@ export interface FoldVideoReadingBinding extends Omit<Progress, 'found'> {
 
 const NOTHING_READ: Progress = { reading: null, found: [], status: 'reading' };
 
-export function useFoldVideoReading({
-  startStudio,
-  read,
-}: Pick<FoldVideoServices, 'startStudio' | 'read'>): FoldVideoReadingBinding {
+export function useFoldVideoReading(
+  source: FoldVideoSource,
+  { startStudio, read }: Pick<FoldVideoServices, 'startStudio' | 'read'>
+): FoldVideoReadingBinding {
   const [progress, setProgress] = useState(NOTHING_READ);
   const [attempt, setAttempt] = useState(0);
   const session: FoldVideoReadingBinding['session'] = useRef(null);
@@ -54,7 +55,7 @@ export function useFoldVideoReading({
     const failed = (cause: unknown) => {
       if (signal.aborted) return;
       tell({ status: 'failed' });
-      reportFoldVideoFailure('read', cause);
+      reportFoldVideoFailure(source, 'read', cause);
     };
 
     let client: FoldVideoStudioClient;
@@ -86,7 +87,7 @@ export function useFoldVideoReading({
       session.current = null;
       client.end();
     };
-  }, [startStudio, read, attempt]);
+  }, [source, startStudio, read, attempt]);
 
   const retry = useCallback(() => {
     setProgress(NOTHING_READ);

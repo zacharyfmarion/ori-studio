@@ -39,6 +39,7 @@ export function DiagramHeader({
   onRefreshAll,
   onStopRun,
   onExport,
+  onExportVideo,
   onPrint,
   printing,
   drawerSlot,
@@ -76,6 +77,8 @@ export function DiagramHeader({
   onStopRun: () => void;
   /** Open the export dialog: a PDF of the pages, or a file for each step. */
   onExport: () => void;
+  /** Open the video's window: the steps one after another, folding. */
+  onExportVideo: () => void;
   /** Print the pages, as the PDF prints them, through the print dialog. */
   onPrint: () => void;
   /** The pages are being made ready for the print dialog. */
@@ -236,9 +239,10 @@ export function DiagramHeader({
               ? t('panels:diagram.header.preparingPrint', 'Preparing…')
               : t('panels:diagram.header.print', 'Print…')}
           </Button>
-          <Button
+          <SplitButton
             size="sm"
-            variant="primary"
+            icon={<Download size={14} aria-hidden="true" />}
+            label={t('panels:diagram.header.export', 'Export…')}
             disabled={stepCount === 0}
             title={
               stepCount === 0
@@ -246,10 +250,16 @@ export function DiagramHeader({
                 : undefined
             }
             onClick={onExport}
-          >
-            <Download size={14} aria-hidden="true" />
-            {t('panels:diagram.header.export', 'Export…')}
-          </Button>
+            menuLabel={t('panels:fold.header.moreExports', 'More ways to export')}
+            actions={[
+              {
+                id: 'export-video',
+                label: t('panels:fold.actions.exportVideo', 'Export video…'),
+                opensDialog: true,
+                onSelect: onExportVideo,
+              },
+            ]}
+          />
           <div className="panel-toolbar__pills" ref={drawerSlot} />
         </div>
       </div>

@@ -1,6 +1,7 @@
 /**
- * What the video export remembers: how the last video saved was made. Which
- * steps it plays, and from where the model is seen, are chosen for each.
+ * What the video export remembers: how the last video saved from a workspace
+ * was made. Which steps it plays, how the paper looks, and from where the model
+ * is seen are chosen for each.
  *
  * Pure data, its normaliser and what the choices come to; the settings store
  * reads and writes this shape and nothing else reads the stored JSON.
@@ -14,6 +15,9 @@ import {
   type FoldVideoSize,
   type FoldVideoSpeed,
 } from './foldVideo';
+
+/** The workspace a video is made from: of Fold's sequence, or of the diagram. */
+export type FoldVideoSource = 'fold' | 'diagram';
 
 /** The sizes that have a name, by what they are for. */
 export type FoldVideoNamedSize = 'square' | 'youtube' | 'reels' | 'post';
@@ -36,12 +40,14 @@ export interface FoldVideoSettings {
   /** Whether each step first stands as the Diagram draws it, and for how many seconds. */
   diagrams: boolean;
   diagramSeconds: number;
+  /** Whether each step's crease pattern shows above the model, in a picture with room for it. */
+  pattern: boolean;
 }
 
 /** Which steps a video plays: the one on screen, or every one. */
 export type FoldVideoScope = 'this' | 'all';
 
-export const DEFAULT_FOLD_VIDEO_SETTINGS: FoldVideoSettings = {
+const DEFAULTS: FoldVideoSettings = {
   size: 'square',
   resolution: '1080p',
   width: 1080,
@@ -52,6 +58,13 @@ export const DEFAULT_FOLD_VIDEO_SETTINGS: FoldVideoSettings = {
   background: '#ffffff',
   diagrams: false,
   diagramSeconds: 2,
+  pattern: false,
+};
+
+/** How each workspace's video is made until one has been saved: a diagram's opens each step as its card shows it. */
+export const DEFAULT_FOLD_VIDEO_SETTINGS: Record<FoldVideoSource, FoldVideoSettings> = {
+  fold: DEFAULTS,
+  diagram: { ...DEFAULTS, diagrams: true },
 };
 
 const SHAPES: Record<FoldVideoNamedSize, FoldVideoShape> = {
@@ -161,9 +174,12 @@ function held(value: unknown, { min, max, normalize }: NumberChoice, fallback: n
 }
 
 /** Read untrusted settings field by field: what is missing or wrong is the default. */
-export function normalizeFoldVideoSettings(source: unknown): FoldVideoSettings {
-  const raw = isRecord(source) ? source : {};
-  const fallback = DEFAULT_FOLD_VIDEO_SETTINGS;
+export function normalizeFoldVideoSettings(
+  settings: unknown,
+  source: FoldVideoSource
+): FoldVideoSettings {
+  const raw = isRecord(settings) ? settings : {};
+  const fallback = DEFAULT_FOLD_VIDEO_SETTINGS[source];
   const width = held(raw.width, FOLD_VIDEO_SIDE, fallback.width);
   const beside = { ...FOLD_VIDEO_SIDE, max: longestFoldVideoSide(width) };
   return {
@@ -178,5 +194,6 @@ export function normalizeFoldVideoSettings(source: unknown): FoldVideoSettings {
     background: parseHex(raw.background) ?? fallback.background,
     diagrams: typeof raw.diagrams === 'boolean' ? raw.diagrams : fallback.diagrams,
     diagramSeconds: held(raw.diagramSeconds, FOLD_VIDEO_DIAGRAM_SECONDS, fallback.diagramSeconds),
+    pattern: typeof raw.pattern === 'boolean' ? raw.pattern : fallback.pattern,
   };
 }

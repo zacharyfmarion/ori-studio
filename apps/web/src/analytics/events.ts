@@ -1309,8 +1309,12 @@ export type SettingsSectionName =
 /** The surfaces a document object can pin a paper-style field on. */
 export type PaperOverrideSurface = 'inline-simulation' | 'folded-3d' | 'folded-flat';
 
-/** The surfaces that pick a document's own paper style: the Diagram's Page pane and Fold's Paper pane. */
-export type PaperStyleSurface = 'diagram' | 'fold';
+/**
+ * The surfaces that pick from a document's paper styles: the Diagram's Page
+ * pane and Fold's Paper pane, for the document, and the video's window, for
+ * the video alone.
+ */
+export type PaperStyleSurface = 'diagram' | 'fold' | 'video';
 
 /** The surfaces that export a paper picture through the shared painter. */
 export type PaperExportSurface =
@@ -2434,15 +2438,17 @@ export const ANALYTICS_EVENTS = {
    */
   foldSequenceSentToEdit: 'fold sequence sent to edit',
   /**
-   * A Fold sequence was saved as a video from its export window: the step on
-   * screen or all of them (`scope`), the window's choices, whether the model
+   * A Fold sequence or a diagram (`workspace`) was saved as a video from its
+   * export window: the step on screen or all of them (`scope`), the window's
+   * choices, whether its paper style is another than the document's own
+   * (`style_changed`) and which of the list it is (`style`), whether the model
    * was turned from the angle it opens at (`turned`), whether any step in it
    * cuts to its result instead of moving (`cuts`), and, bucketed, how many
    * steps it plays and how long it took to make. Which choices earn their
    * place, how often the motion falls back to a cut, and whether making one is
    * quick on people's own machines. The file service's `file exported` fires
-   * for the same save. Never a title, a step's words or the angle, nor the
-   * pixels, the rate, the color or the seconds chosen.
+   * for the same save. Never a title, a step's words, a style's name or the
+   * angle, nor the pixels, the rate, the color or the seconds chosen.
    */
   foldVideoExported: 'fold video exported',
   /**
@@ -2454,8 +2460,8 @@ export const ANALYTICS_EVENTS = {
   foldVideoExportDismissed: 'fold video export dismissed',
   /**
    * Something in the video's window failed, by `stage`: reading the steps'
-   * motion, drawing the preview, making the file, or saving it. The error
-   * itself goes to Sentry. Never the message.
+   * motion, drawing their diagrams or the preview, making the file, or saving
+   * it. The error itself goes to Sentry. Never the message.
    */
   foldVideoExportFailed: 'fold video export failed',
   /**

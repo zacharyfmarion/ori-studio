@@ -1,4 +1,5 @@
 import { useId, useRef } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { foldVideoCutNote } from '../../../fold/video/foldVideoCutNote';
 import { foldVideoLackNote } from '../../../fold/video/foldVideoLackNote';
@@ -12,8 +13,10 @@ import {
   type FoldVideoResolution,
   type FoldVideoScope,
   type FoldVideoSettings,
+  type FoldVideoSource,
 } from '../../../fold/video/foldVideoSettings';
 import type { FoldVideoExportBinding } from '../../../fold/video/useFoldVideoExport';
+import { PaperStyleChoiceRow } from '../../paper/PaperStyleChoiceRow';
 import {
   ColorRow,
   NumberRow,
@@ -29,7 +32,7 @@ import styles from './FoldVideoOptions.module.css';
 export function FoldVideoOptions({ binding }: { binding: FoldVideoExportBinding }) {
   const { t, i18n } = useTranslation();
   const options = useRef<HTMLDivElement>(null);
-  const { settings, scope, setScope, reading, range, cuts, status, work } = binding;
+  const { source, settings, scope, setScope, reading, steps, range, cuts, status, work } = binding;
   const patch: FoldVideoExportBinding['patch'] = (change) => {
     keepRoom(options.current);
     binding.patch(change);
@@ -37,10 +40,11 @@ export function FoldVideoOptions({ binding }: { binding: FoldVideoExportBinding 
   const rows = { ...binding, patch };
   const disabled = work !== null;
   const cutNote =
-    status === 'ready' && reading && range
-      ? foldVideoCutNote({ steps: reading.script.steps, range, cuts }, i18n.language, t)
-      : null;
-  const dragHelp = t('dialogs:foldVideo.dragHelp', 'Drag the picture to choose the angle.');
+    status === 'ready' && range ? foldVideoCutNote({ steps, range, cuts }, i18n.language, t) : null;
+  const dragHelp =
+    binding.posed || status === 'undrawable'
+      ? null
+      : t('dialogs:foldVideo.dragHelp', 'Drag the picture to choose the angle.');
   return (
     <div ref={options} className={styles.options}>
       <section className={styles.section}>
@@ -55,13 +59,7 @@ export function FoldVideoOptions({ binding }: { binding: FoldVideoExportBinding 
               id: 'this',
               label: t('dialogs:paperExport.scopeThis', 'This step'),
               disabled: reading === null || reading.shown === null,
-              tooltip:
-                reading && reading.shown === null
-                  ? t(
-                      'dialogs:foldVideo.sheetOnScreen',
-                      'The flat sheet is on screen. Go to a step to export it alone.'
-                    )
-                  : undefined,
+              tooltip: reading && reading.shown === null ? noStepShown(source, t) : undefined,
             },
             { id: 'all', label: t('dialogs:paperExport.scopeAll', 'All steps') },
           ]}
@@ -74,6 +72,20 @@ export function FoldVideoOptions({ binding }: { binding: FoldVideoExportBinding 
           disabled={disabled}
           onChange={(captions) => patch({ captions })}
         />
+        <PaperStyleChoiceRow
+          label={t('dialogs:foldVideo.paperStyle', 'Paper style')}
+          help={t('dialogs:foldVideo.paperStyleHelp', 'For this video only.')}
+          value={binding.style}
+          own={binding.ownStyle}
+          disabled={disabled}
+          keptLabel={
+            source === 'fold'
+              ? t('panels:fold.paper.keptStyle', 'This sequence’s own')
+              : t('panels:diagram.pagePane.keptStyle', 'This diagram’s own')
+          }
+          surface="video"
+          onChange={({ style }) => binding.setStyle(style)}
+        />
         <ColorRow
           label={t('dialogs:paperExport.background', 'Background')}
           value={settings.background}
@@ -81,16 +93,40 @@ export function FoldVideoOptions({ binding }: { binding: FoldVideoExportBinding 
           onChange={(background) => patch({ background })}
         />
         <DiagramRows binding={rows} />
+        {/* The last row, so that a size with room for it moves none of the others. */}
+        {binding.fitsPattern && (
+          <ToggleRow
+            label={t('dialogs:foldVideo.pattern', 'Crease pattern')}
+            help={t(
+              'dialogs:foldVideo.patternHelp',
+              'Shows each step’s crease pattern above the model.'
+            )}
+            checked={settings.pattern}
+            disabled={disabled}
+            divider={false}
+            onChange={(pattern) => patch({ pattern })}
+          />
+        )}
       </section>
-      {status !== 'undrawable' && (
+      {(dragHelp || cutNote) && (
         <p className={styles.help}>
-          {cutNote
+          {dragHelp && cutNote
             ? t('dialogs:foldVideo.then', '{{first}} {{next}}', { first: dragHelp, next: cutNote })
-            : dragHelp}
+            : (dragHelp ?? cutNote)}
         </p>
       )}
     </div>
   );
+}
+
+/** Why there is no step to export alone. */
+function noStepShown(source: FoldVideoSource, t: TFunction): string {
+  return source === 'fold'
+    ? t(
+        'dialogs:foldVideo.sheetOnScreen',
+        'The flat sheet is on screen. Go to a step to export it alone.'
+      )
+    : t('dialogs:foldVideo.noStepSelected', 'Select a step that has a picture to export it alone.');
 }
 
 /**
@@ -215,7 +251,7 @@ function SpeedRows({ binding }: { binding: FoldVideoExportBinding }) {
 
 function DiagramRows({ binding }: { binding: FoldVideoExportBinding }) {
   const { t } = useTranslation();
-  const { settings, patch, work } = binding;
+  const { settings, patch, work, fitsPattern } = binding;
   const disabled = work !== null;
   return (
     <>
@@ -223,7 +259,7 @@ function DiagramRows({ binding }: { binding: FoldVideoExportBinding }) {
         label={t('dialogs:foldVideo.diagrams', 'Diagram first')}
         checked={settings.diagrams}
         disabled={disabled}
-        divider={false}
+        divider={fitsPattern && !settings.diagrams}
         onChange={(diagrams) => patch({ diagrams })}
       />
       {settings.diagrams && (
@@ -234,7 +270,7 @@ function DiagramRows({ binding }: { binding: FoldVideoExportBinding }) {
           minChars={3}
           suffix="s"
           disabled={disabled}
-          divider={false}
+          divider={fitsPattern}
           onCommit={(diagramSeconds) => patch({ diagramSeconds })}
         />
       )}

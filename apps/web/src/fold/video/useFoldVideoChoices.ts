@@ -2,8 +2,8 @@
  * What the video is to be: the window's choices, held to what this browser can
  * make a file of.
  *
- * They are a draft seeded from the last video saved, so a window closed without
- * one changes nothing.
+ * They are a draft seeded from the last video saved from the same workspace, so
+ * a window closed without one changes nothing.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -15,6 +15,7 @@ import {
   normalizeFoldVideoSettings,
   type FoldVideoResolution,
   type FoldVideoSettings,
+  type FoldVideoSource,
 } from './foldVideoSettings';
 import type { FoldVideoReadingBinding } from './useFoldVideoReading';
 
@@ -38,19 +39,21 @@ type Answers = Readonly<Record<string, boolean>>;
 const keyOf = ({ width, height }: FoldVideoSize) => `${width} × ${height}`;
 
 export function useFoldVideoChoices({
+  source,
   session,
   reading,
   pictured,
 }: Pick<FoldVideoReadingBinding, 'session'> & {
+  source: FoldVideoSource;
   reading: FoldVideoReading | null;
   /** The preview has a picture up. */
   pictured: boolean;
 }): FoldVideoChoices {
-  const [draft, setDraft] = useState(() => useSettingsStore.getState().foldVideoExport);
+  const [draft, setDraft] = useState(() => useSettingsStore.getState().foldVideoExport[source]);
   const patch = useCallback(
     (next: Partial<FoldVideoSettings>) =>
-      setDraft((current) => normalizeFoldVideoSettings({ ...current, ...next })),
-    []
+      setDraft((current) => normalizeFoldVideoSettings({ ...current, ...next }, source)),
+    [source]
   );
 
   const [answers, setAnswers] = useState<Answers>({});

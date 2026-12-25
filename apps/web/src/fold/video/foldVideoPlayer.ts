@@ -253,9 +253,11 @@ export class FoldVideoPlayer {
     this.drawing = null;
     if (picture && this.screen) this.screen.show(picture);
     else picture?.close();
-    this.publish('shown');
+    // Null for the picture that is up, or before the first while a step's drawing is still to come.
+    const isUp = picture !== null || this.state.picture !== 'none';
+    if (isUp) this.publish('shown');
     if (this.stale) this.ask();
-    else if (this.playsNext) this.play();
+    else if (isUp && this.playsNext) this.play();
   };
 
   /** Stands still without asking again, which would fail for ever: the next change asks. */

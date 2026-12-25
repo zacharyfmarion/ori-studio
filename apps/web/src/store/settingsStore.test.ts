@@ -915,45 +915,67 @@ describe('creasePatternFoldedFigureSpread', () => {
 
 describe('foldVideoExport', () => {
   const KEY = storageKey(STORAGE_KEYS.foldVideoExport);
+  const DIAGRAM_KEY = storageKey(STORAGE_KEYS.diagramVideoExport);
+  const MADE = {
+    size: 'custom',
+    resolution: '1440p',
+    width: 1600,
+    height: 1000,
+    speed: 'custom',
+    rate: 2.5,
+    captions: false,
+    background: '#102030',
+    diagrams: false,
+    diagramSeconds: 3.5,
+    pattern: true,
+  } as const;
+
+  beforeEach(() => {
+    localStorage.removeItem(KEY);
+    localStorage.removeItem(DIAGRAM_KEY);
+  });
 
   it('opens on a square video at normal speed with captions, until one has been saved', async () => {
-    localStorage.removeItem(KEY);
-    expect((await freshSettingsStore()).getState().foldVideoExport).toMatchObject({
+    const { fold, diagram } = (await freshSettingsStore()).getState().foldVideoExport;
+    expect(fold).toMatchObject({
       size: 'square',
       resolution: '1080p',
       speed: 'normal',
       captions: true,
+      diagrams: false,
     });
+    expect(diagram).toEqual({ ...fold, diagrams: true });
   });
 
   it('remembers how the last video was made, and nothing else about it', async () => {
-    const made = {
-      size: 'custom',
-      resolution: '1440p',
-      width: 1600,
-      height: 1000,
-      speed: 'custom',
-      rate: 2.5,
-      captions: false,
-      background: '#102030',
-      diagrams: true,
-      diagramSeconds: 3.5,
-    } as const;
-    useSettingsStore.getState().rememberFoldVideoExport({ ...made, scope: 'this' } as typeof made);
-    expect(useSettingsStore.getState().foldVideoExport).toEqual(made);
-    expect(readJson(KEY, null)).toEqual(made);
-    expect((await freshSettingsStore()).getState().foldVideoExport).toEqual(made);
+    useSettingsStore
+      .getState()
+      .rememberFoldVideoExport('fold', { ...MADE, scope: 'this' } as typeof MADE);
+    expect(useSettingsStore.getState().foldVideoExport.fold).toEqual(MADE);
+    expect(readJson(KEY, null)).toEqual(MADE);
+    expect((await freshSettingsStore()).getState().foldVideoExport.fold).toEqual(MADE);
   });
 
-  it('reads what a newer build or a damaged store left there field by field', async () => {
+  it('remembers a diagram’s apart from a sequence’s', async () => {
+    const { foldVideoExport, rememberFoldVideoExport } = useSettingsStore.getState();
+    rememberFoldVideoExport('diagram', MADE);
+    expect(readJson(DIAGRAM_KEY, null)).toEqual(MADE);
+    expect(readJson(KEY, null)).toBeNull();
+    const now = useSettingsStore.getState().foldVideoExport;
+    expect(now).toEqual({ fold: foldVideoExport.fold, diagram: MADE });
+    expect((await freshSettingsStore()).getState().foldVideoExport.diagram).toEqual(MADE);
+  });
+
+  it('reads what an older build, a newer one or a damaged store left there field by field', async () => {
     localStorage.setItem(KEY, JSON.stringify({ size: 'round', speed: 'slow', captions: 'yes' }));
-    expect((await freshSettingsStore()).getState().foldVideoExport).toMatchObject({
+    expect((await freshSettingsStore()).getState().foldVideoExport.fold).toMatchObject({
       size: 'square',
       speed: 'slow',
       captions: true,
+      pattern: false,
     });
     localStorage.setItem(KEY, '"reels"');
-    expect((await freshSettingsStore()).getState().foldVideoExport).toMatchObject({
+    expect((await freshSettingsStore()).getState().foldVideoExport.fold).toMatchObject({
       size: 'square',
       speed: 'normal',
     });

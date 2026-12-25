@@ -116,6 +116,8 @@
     "exportCreasePatternSvg": "Export crease pattern SVG",
     "exportDiagram": "Export Diagram...",
     "exportDiagramHint": "Export the diagram as a PDF, as one SVG or as a file for each step",
+    "exportDiagramVideo": "Export Diagram Video...",
+    "exportDiagramVideoHint": "Export the diagram as an MP4 video, one step after another",
     "exportEditableCpAsCp": "Export editable crease pattern as CP",
     "exportEditableCpAsOrh": "Export editable crease pattern as a legacy Oriedita/Orihime ORH document",
     "exportEditableCpAsOri": "Export editable crease pattern as an Oriedita ORI document",

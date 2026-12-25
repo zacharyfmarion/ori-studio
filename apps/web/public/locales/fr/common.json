@@ -116,6 +116,8 @@
     "exportCreasePatternSvg": "Exporter le patron de plis en SVG",
     "exportDiagram": "Exporter le diagramme...",
     "exportDiagramHint": "Exporter le diagramme en PDF, en un seul SVG ou en un fichier par étape",
+    "exportDiagramVideo": "Exporter le diagramme en vidéo...",
+    "exportDiagramVideoHint": "Exporter le diagramme dans une vidéo MP4, une étape après l’autre",
     "exportEditableCpAsCp": "Exporter le patron de plis modifiable au format CP",
     "exportEditableCpAsOrh": "Exporter le patron de plis modifiable comme document ORH Oriedita/Orihime hérité",
     "exportEditableCpAsOri": "Exporter le patron de plis modifiable comme document ORI Oriedita",

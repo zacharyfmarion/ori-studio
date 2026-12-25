@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { readDiagram } from '../../diagram/document/diagramFile';
 import { drawPattern, editStepPattern } from '../../diagram/pattern/patternEditorActions';
 import { stepCard, stepDetail } from '../../diagram/stepCard';
+import { useFoldVideoUiStore } from '../../fold/video/foldVideoUiStore';
 import { handleMenuAction } from '../../commands/menuActions';
 import { handleShortcutRuntimeKeyDown } from '../../keyboard/shortcutRuntime';
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -137,6 +138,24 @@ describe('DiagramPanel', () => {
     expect(rows[draw]!.hasAttribute('data-disabled')).toBe(false);
     act(() => rows[draw]!.click());
     expect(drawPattern).toHaveBeenCalledOnce();
+  });
+
+  it('offers the video behind Export…, both off until there is a step', async () => {
+    onTestFinished(() => useFoldVideoUiStore.setState({ request: null }));
+    const caret = host!.querySelector<HTMLButtonElement>(
+      'button[aria-label="More ways to export"]'
+    )!;
+    for (const half of [buttonNamed('Export…')!, caret]) expect(half.disabled).toBe(true);
+    addSteps(1);
+    act(() => {
+      caret.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    });
+    expect(menuItems()).toEqual(['Export video…']);
+    await act(async () => document.querySelector<HTMLElement>('[role="menuitem"]')!.click());
+    const { request } = useFoldVideoUiStore.getState();
+    expect(request).toMatchObject({ source: 'diagram', loadId: state().diagramLoadId });
+    // Apart from the match: two elements that differ take minutes to compare deeply.
+    expect(request!.returnFocus).toBe(caret);
   });
 
   it('draws a pattern from the empty state, and an empty step’s from its card and its detail', () => {

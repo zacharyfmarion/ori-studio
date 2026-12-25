@@ -121,6 +121,17 @@ describe('FoldVideoPlayer', () => {
     expect(clock.pendingFrames).toBe(0);
   });
 
+  it('waits for its first picture where the studio has none yet, and plays from when it is up', async () => {
+    player.begin(true);
+    await studio.answer(null);
+    expect(player.picture()).toBe('none');
+    expect(player.playing()).toBe(false);
+    player.setProgramme(ALL);
+    await studio.answer();
+    expect(player.picture()).toBe('shown');
+    expect(player.playing()).toBe(true);
+  });
+
   it('has one picture under way at a time, the next for the time and the angle it is by then', async () => {
     await playing();
     // The first of the playing pictures takes six frames.

@@ -116,6 +116,8 @@
     "exportCreasePatternSvg": "Экспортировать паттерн складок в SVG",
     "exportDiagram": "Экспорт схемы...",
     "exportDiagramHint": "Экспортировать схему в PDF, в один SVG или по файлу на шаг",
+    "exportDiagramVideo": "Экспорт видео схемы...",
+    "exportDiagramVideoHint": "Экспортировать схему как видео MP4, шаг за шагом",
     "exportEditableCpAsCp": "Экспортировать редактируемый паттерн складок как CP",
     "exportEditableCpAsOrh": "Экспортировать редактируемый паттерн складок как устаревший документ ORH Oriedita/Orihime",
     "exportEditableCpAsOri": "Экспортировать редактируемый паттерн складок как документ ORI Oriedita",

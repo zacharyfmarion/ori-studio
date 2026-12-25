@@ -9,8 +9,8 @@ describe('the video window', () => {
   it('is one window: asked for again while it is open, it stays the one it was', () => {
     store().open(null, 3);
     const { request } = store();
-    expect(request).toMatchObject({ loadId: 3 });
-    store().open(null, 4);
+    expect(request).toMatchObject({ source: 'fold', loadId: 3 });
+    store().open(null, 4, 'diagram');
     expect(store().request).toBe(request);
   });
 

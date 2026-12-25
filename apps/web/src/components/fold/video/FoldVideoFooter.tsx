@@ -46,8 +46,8 @@ export function FoldVideoFooter({ binding }: { binding: FoldVideoExportBinding }
 /** One line: how an export is going or why it failed, what keeps it from starting, or the file it will make. */
 function Note({ binding }: { binding: FoldVideoExportBinding }) {
   const { t } = useTranslation();
-  const { player, percent, exportError, status, reading, stepsIn, retry, filename } = binding;
-  const { size, records, recordsNone, diagramsMissing, retryDiagrams } = binding;
+  const { player, percent, exportError, status, reading, range, stepsIn, retry } = binding;
+  const { filename, size, records, recordsNone, diagramsMissing, retryDiagrams } = binding;
   const picture = useSyncExternalStore(player.subscribe, player.picture);
   const tryAgain = t('dialogs:diagramExport.retry', 'Try again');
 
@@ -63,7 +63,8 @@ function Note({ binding }: { binding: FoldVideoExportBinding }) {
       </DialogFootNote>
     );
   }
-  if (status === 'undrawable') return null;
+  // The preview says why there is no video.
+  if (status === 'undrawable' || (reading && !range)) return null;
   if (records === false) {
     return (
       <DialogFootNote tone="danger" layout="wide">

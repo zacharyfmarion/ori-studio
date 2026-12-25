@@ -75,10 +75,11 @@ export const STORAGE_KEYS = {
    */
   diagramExport: 'diagram-export',
   /**
-   * The shape, speed and captions Fold's video export last wrote; see
-   * `fold/video/foldVideoSettings.ts`.
+   * How the last video saved from Fold was made, and the last from the
+   * Diagram; see `fold/video/foldVideoSettings.ts`.
    */
   foldVideoExport: 'fold-video-export',
+  diagramVideoExport: 'diagram-video-export',
   /**
    * Whether Annotate snaps a circle, a right angle, a callout's point and a
    * line's ends to the picture's points (an arrow never snaps): the Step

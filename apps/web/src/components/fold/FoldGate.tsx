@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
+import { useFoldVideoUiStore, type FoldVideoRequest } from '../../fold/video/foldVideoUiStore';
 import { loadFold, useLoadedFold, type Fold } from '../../workspaces/foldGateway';
+import { ClosedWhenLeft } from '../ClosedWhenLeft';
 import { SurfaceFailure } from '../ui/SurfaceFailure';
 import { SurfaceLoading } from '../ui/SurfaceLoading';
 import styles from './FoldGate.module.css';
@@ -127,10 +130,33 @@ export function FoldInsertOverlay() {
 }
 
 /**
- * The window Export video… opens (`FoldVideoExportModal`). Only Fold's own
- * verb opens it, so this never asks for Fold's code either.
+ * The window Export video… opens (`FoldVideoExportModal`), in Fold or from the
+ * Diagram, whose verb is what asks for Fold's code: the window appears once
+ * that has come, unless the place it was opened in has been left by then.
  */
 export function FoldVideoExportOverlay() {
-  const fold = useLoadedFold();
-  return fold ? <fold.FoldVideoExportModal /> : null;
+  const { t } = useTranslation();
+  const request = useFoldVideoUiStore((state) => state.request);
+  const closeRequest = useFoldVideoUiStore((state) => state.closeRequest);
+  const failed = ({ id, returnFocus }: FoldVideoRequest) => {
+    closeRequest(id);
+    // The menu it was asked for from let go of focus for a window that never came.
+    if (document.activeElement === document.body) returnFocus?.focus();
+    toast.error(
+      t(
+        'dialogs:foldVideo.loadFailed',
+        'The video export couldn’t be loaded. Check your connection and try again.'
+      )
+    );
+  };
+  return (
+    <>
+      <ClosedWhenLeft id={request?.id ?? null} onLeft={closeRequest} />
+      {request && (
+        <FoldGate key={request.id} pending="none" onFailed={() => failed(request)}>
+          {({ FoldVideoExportModal }) => <FoldVideoExportModal request={request} />}
+        </FoldGate>
+      )}
+    </>
+  );
 }

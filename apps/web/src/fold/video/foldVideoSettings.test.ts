@@ -13,9 +13,11 @@ import {
 } from './foldVideoSettings';
 
 const settings = (some: Partial<FoldVideoSettings>) => ({
-  ...DEFAULT_FOLD_VIDEO_SETTINGS,
+  ...DEFAULT_FOLD_VIDEO_SETTINGS.fold,
   ...some,
 });
+/** What is read of a sequence's stored choices. */
+const normalize = (stored: unknown) => normalizeFoldVideoSettings(stored, 'fold');
 
 describe('foldVideoPixels', () => {
   it.each([
@@ -79,7 +81,7 @@ describe('foldVideoRate', () => {
 describe('normalizeFoldVideoSettings', () => {
   it('is a square 1080p video at normal speed, captioned, on white, where nothing usable is kept', () => {
     for (const nothing of [null, undefined, 'tall', 3, [], {}]) {
-      expect(normalizeFoldVideoSettings(nothing)).toEqual({
+      expect(normalize(nothing)).toEqual({
         size: 'square',
         resolution: '1080p',
         width: 1080,
@@ -90,8 +92,15 @@ describe('normalizeFoldVideoSettings', () => {
         background: '#ffffff',
         diagrams: false,
         diagramSeconds: 2,
+        pattern: false,
       });
     }
+  });
+
+  it('opens each step of a diagram as its card shows it, until that is turned off', () => {
+    expect(normalizeFoldVideoSettings(null, 'diagram')).toEqual(settings({ diagrams: true }));
+    const off = normalizeFoldVideoSettings({ diagrams: false }, 'diagram');
+    expect(off).toEqual(settings({ diagrams: false }));
   });
 
   it('keeps every choice that can be made', () => {
@@ -106,15 +115,15 @@ describe('normalizeFoldVideoSettings', () => {
       background: '#102030',
       diagrams: true,
       diagramSeconds: 10,
+      pattern: true,
     };
-    expect(normalizeFoldVideoSettings(made)).toEqual(made);
-    expect(normalizeFoldVideoSettings(settings({ size: 'reels', resolution: '720p' }))).toEqual(
-      settings({ size: 'reels', resolution: '720p' })
-    );
+    expect(normalize(made)).toEqual(made);
+    const named = settings({ size: 'reels', resolution: '720p' });
+    expect(normalize(named)).toEqual(named);
   });
 
   it('puts the default in place of what cannot be, field by field', () => {
-    const kept = normalizeFoldVideoSettings({
+    const kept = normalize({
       size: 'round',
       resolution: '8k',
       width: '1200',
@@ -125,17 +134,18 @@ describe('normalizeFoldVideoSettings', () => {
       background: 'white',
       diagrams: 1,
       diagramSeconds: Infinity,
+      pattern: 'on',
       sound: true,
     });
-    expect(kept).toEqual(DEFAULT_FOLD_VIDEO_SETTINGS);
-    expect(normalizeFoldVideoSettings({ size: 'post', speed: null, captions: false })).toEqual(
+    expect(kept).toEqual(settings({}));
+    expect(normalize({ size: 'post', speed: null, captions: false })).toEqual(
       settings({ size: 'post', captions: false })
     );
   });
 
   it('holds a custom size to even sides, in range, and to no more pixels than 4K', () => {
     const sides = (width: number, height: number) => {
-      const kept = normalizeFoldVideoSettings({ size: 'custom', width, height });
+      const kept = normalize({ size: 'custom', width, height });
       return [kept.width, kept.height];
     };
     expect(sides(1000.4, 801)).toEqual([1000, 802]);
@@ -145,15 +155,14 @@ describe('normalizeFoldVideoSettings', () => {
   });
 
   it('holds the other numbers to their ranges, and rounds them', () => {
-    const rate = (value: number) => normalizeFoldVideoSettings({ rate: value }).rate;
+    const rate = (value: number) => normalize({ rate: value }).rate;
     expect([0, 1.333, 1.7, 99].map(rate)).toEqual([0.25, 1.33, 1.7, 4]);
-    const seconds = (value: number) =>
-      normalizeFoldVideoSettings({ diagramSeconds: value }).diagramSeconds;
+    const seconds = (value: number) => normalize({ diagramSeconds: value }).diagramSeconds;
     expect([0, 1.25, 3, 60].map(seconds)).toEqual([0.5, 1.3, 3, 10]);
   });
 
   it('writes a color as a color input does', () => {
-    expect(normalizeFoldVideoSettings({ background: '#AABBCC' }).background).toBe('#aabbcc');
-    expect(normalizeFoldVideoSettings({ background: '#abc' }).background).toBe('#ffffff');
+    expect(normalize({ background: '#AABBCC' }).background).toBe('#aabbcc');
+    expect(normalize({ background: '#abc' }).background).toBe('#ffffff');
   });
 });

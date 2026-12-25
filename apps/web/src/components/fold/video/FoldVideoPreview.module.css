@@ -39,8 +39,6 @@
   object-fit: contain;
   user-select: none;
   -webkit-user-select: none;
-  /* A finger turns the model here; it never scrolls the window. */
-  touch-action: none;
 }
 
 .picture[data-blank] {
@@ -49,13 +47,16 @@
 
 .picture[data-turnable] {
   cursor: grab;
+  /* A finger turns the model here; it never scrolls the window. */
+  touch-action: none;
 }
 
 .picture[data-turnable]:active {
   cursor: grabbing;
 }
 
-.undrawable {
+/* Why there is no picture to come. */
+.nothing {
   max-width: 36ch;
   margin: 0;
   padding: var(--space-3);

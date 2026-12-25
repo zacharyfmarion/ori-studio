@@ -15,10 +15,12 @@ export function foldVideoCutNote(
   t: TFunction
 ): string | null {
   const { first, last } = video.range;
-  const numbered = video.steps.flatMap(({ number }, step) =>
-    number !== null && step >= first && step <= last ? [{ step, number }] : []
+  const numbered = video.steps.flatMap(({ number, folds }, step) =>
+    number !== null && step >= first && step <= last
+      ? [{ number, folds, cut: video.cuts.includes(step) }]
+      : []
   );
-  const cuts = numbered.filter(({ step }) => video.cuts.includes(step)).map(({ number }) => number);
+  const cuts = numbered.filter(({ cut }) => cut).map(({ number }) => number);
   if (cuts.length === 0) return null;
   if (cuts.length > NAMED_CUTS) {
     return t('dialogs:foldVideo.cutsCounted', '{{cuts}} of {{steps}} steps cut to their results.', {
@@ -29,7 +31,9 @@ export function foldVideoCutNote(
   // `count` stands in each call for the extractor, which finds the plural by it.
   const count = cuts.length;
   const steps = formatStepNumbers(cuts, language, t);
-  if (count === numbered.length) {
+  const others = numbered.filter(({ cut }) => !cut);
+  // Some of a diagram's steps stand still.
+  if (others.length === 0 || others.some(({ folds }) => folds.length === 0)) {
     return t('dialogs:foldVideo.cutsOnly', 'Steps {{steps}} cut to their results.', {
       count,
       steps,

@@ -19,17 +19,19 @@ import type { FoldVideoServices } from '../../../fold/video/foldVideoServices';
 import {
   DEFAULT_FOLD_VIDEO_SETTINGS,
   type FoldVideoSettings,
+  type FoldVideoSource,
 } from '../../../fold/video/foldVideoSettings';
 import { useFoldVideoUiStore } from '../../../fold/video/foldVideoUiStore';
 import { installFocusOriginTracker } from '../../../keyboard/focusOrigin';
 import { FakeFoldClock } from '../../../lib/foldMotion/foldTransport.fixtures';
 import { DEFAULT_DOCUMENT_PAPER_STYLE } from '../../../lib/paper/documentPaperStyle';
+import { builtInPaperPreset } from '../../../lib/paper/paperPresets';
 import type { FileService } from '../../../platform/fileService';
 import { useSettingsStore } from '../../../store/settingsStore';
 import { useWorkspaceStore } from '../../../store/workspaceStore';
 import { allByRole, byRole, queryByRole } from '../../../test/roleQueries';
 import { TooltipProvider } from '../../ui/Tooltip';
-import { FoldVideoExportDialog, FoldVideoExportModal } from './FoldVideoExportModal';
+import { FoldVideoExportModal } from './FoldVideoExportModal';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -109,9 +111,10 @@ class StandInStudio implements FoldVideoStudio {
   }
 }
 
-/** Reads a sequence as far as the test says. */
+/** Reads a sequence or a diagram as far as the test says. */
 class StandInReader {
   requests: FoldVideoReadRequest[] = [];
+  private reading = READING;
   private settle: { resolve: () => void; reject: (cause: Error) => void } | null = null;
 
   read: ReadFoldVideo = (request) => {
@@ -121,11 +124,15 @@ class StandInReader {
     });
   };
 
-  open = (reading: Partial<FoldVideoReading> = {}) =>
-    act(() => this.requests.at(-1)?.onOpen({ ...READING, ...reading }));
+  open = (reading: Partial<FoldVideoReading> = {}) => {
+    this.reading = { ...READING, ...reading };
+    act(() => this.requests.at(-1)?.onOpen(this.reading));
+  };
   /** A step is in; `cut`, its paper jumps. */
-  step = (step: number, cut = false) =>
-    act(() => this.requests.at(-1)?.onStep(step, { folds: [1000], cut: cut ? 'crossing' : null }));
+  step = (step: number, cut = false) => {
+    const { folds } = this.reading.script.steps[step]!;
+    act(() => this.requests.at(-1)?.onStep(step, { folds, cut: cut ? 'crossing' : null }));
+  };
   finish = () => act(async () => this.settle?.resolve());
   fail = (message: string) => act(async () => this.settle?.reject(new Error(message)));
 }
@@ -188,7 +195,7 @@ beforeEach(() => {
   startStudio = vi.fn(() => ({ studio, end }));
   saveBinaryFile = vi.fn(async ({ suggestedName }) => ({ name: suggestedName, path: null }));
   useSettingsStore.setState({ foldVideoExport: DEFAULT_FOLD_VIDEO_SETTINGS });
-  useWorkspaceStore.setState({ workspaceTitle: 'Box', foldSequences: [] });
+  useWorkspaceStore.setState({ workspaceTitle: 'Box', foldLoadId: 7 });
   useFoldVideoUiStore.setState({ request: null });
   for (const mock of [track, toastSuccess, reportError]) mock.mockClear();
   host = document.createElement('div');
@@ -204,12 +211,19 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** The choices of the last video saved. */
-const remember = (settings: Partial<FoldVideoSettings>) =>
-  useSettingsStore.setState({ foldVideoExport: { ...DEFAULT_FOLD_VIDEO_SETTINGS, ...settings } });
+/** The choices of the last video saved, of a sequence unless it says otherwise. */
+const remember = (settings: Partial<FoldVideoSettings>, source: FoldVideoSource = 'fold') =>
+  useSettingsStore.setState({
+    foldVideoExport: {
+      ...DEFAULT_FOLD_VIDEO_SETTINGS,
+      [source]: { ...DEFAULT_FOLD_VIDEO_SETTINGS[source], ...settings },
+    },
+  });
+const remembered = (source: FoldVideoSource = 'fold') =>
+  useSettingsStore.getState().foldVideoExport[source];
 
 /** The window as it opens: nothing read. */
-function open(): void {
+function open(source: FoldVideoSource = 'fold', style = READING.style): void {
   const services: FoldVideoServices = {
     startStudio,
     read: reader.read,
@@ -217,13 +231,22 @@ function open(): void {
     fileService: () => ({ saveBinaryFile }) as unknown as FileService,
     clock,
   };
-  act(() => useFoldVideoUiStore.getState().open(null, 0));
+  const { foldLoadId } = useWorkspaceStore.getState();
+  act(() => useFoldVideoUiStore.getState().open(null, foldLoadId, source));
   const { request } = useFoldVideoUiStore.getState();
   if (!request) throw new Error('The window was not asked for.');
   act(() =>
     root.render(
       <TooltipProvider>
-        <FoldVideoExportDialog key={request.id} request={request} makeServices={() => services} />
+        <FoldVideoExportModal
+          request={request}
+          subject={{
+            loadId: (state) => state.foldLoadId,
+            title: (state) => state.workspaceTitle,
+            style: () => style,
+            services: () => services,
+          }}
+        />
       </TooltipProvider>
     )
   );
@@ -658,13 +681,13 @@ describe('the choices', () => {
       look: { captions: true, orbit: FOLD_TURN_VIEW },
     });
     expect(host.textContent).toContain('Box.mp4 · 1080 × 1920');
-    const saved = useSettingsStore.getState().foldVideoExport;
+    const saved = remembered();
     expect(saved).toMatchObject({ size: 'reels', resolution: '1080p', speed: 'slow' });
     await pick('Size', 'Custom');
     await choose('Fast');
     await toggle('Diagram first');
     await choose('Cancel');
-    expect(useSettingsStore.getState().foldVideoExport).toBe(saved);
+    expect(remembered()).toBe(saved);
   });
 
   it('of a speed or a diagram have a number only while it counts, right under them', async () => {
@@ -789,6 +812,233 @@ describe('the diagram of each step', () => {
   });
 });
 
+describe('the paper style', () => {
+  const shown = () => byRole(host, 'combobox', 'Paper style').textContent;
+  const PLAIN = builtInPaperPreset('default').style;
+
+  it.each<[FoldVideoSource, string]>([
+    ['fold', 'This sequence’s own'],
+    ['diagram', 'This diagram’s own'],
+  ])('says which it is as the window opens, one of its own too: %s', async (source, name) => {
+    const style = { style: { ...PLAIN, paper: { ...PLAIN.paper, front: '#123456' } } };
+    open(source, style);
+    expect(shown()).toBe(name);
+    await readAll({ style });
+    expect(shown()).toBe(name);
+    // Another in its place can be put back.
+    await pick('Paper style', 'Default');
+    await pick('Paper style', name);
+    expect(shown()).toBe(name);
+    expect(studio.picture.look.style).toEqual(style.style);
+  });
+
+  it('opens as the sequence’s own, and is another for one video alone', async () => {
+    await ready();
+    expect(shown()).toBe('Diagram');
+    await playFor(2000);
+    await pick('Paper style', 'Default');
+    expect(shown()).toBe('Default');
+    expectPictureOf(2000);
+    expect(button('Pause')).toBeDefined();
+    await click(exportButton());
+    expect(studio.recordings[0]?.look.style).toEqual(PLAIN);
+    await studio.finish();
+    expect(track).toHaveBeenLastCalledWith(
+      'fold video exported',
+      expect.objectContaining({ style: 'default', style_changed: 'yes' })
+    );
+
+    await ready();
+    expect(shown()).toBe('Diagram');
+    expect(studio.picture.look.style).toEqual(DEFAULT_DOCUMENT_PAPER_STYLE.style);
+  });
+
+  it('has the diagrams drawn again, while the video plays on in it and Export waits', async () => {
+    remember({ diagrams: true });
+    await ready();
+    await diagrams.finish();
+    await playFor(3000);
+    await pick('Paper style', 'Default');
+    expect(diagrams.requests).toHaveLength(2);
+    expect(diagrams.requests[1]).toMatchObject({ style: PLAIN, all: true });
+    expect(host.textContent).toContain('Drawing the diagrams…');
+    expect(isOff(exportButton())).toBe(true);
+    await playFor(1000);
+    expect(time()).toBe('0:04 / 0:11');
+    expect(studio.picture.look).toMatchObject({ diagrams: true, style: PLAIN });
+
+    await diagrams.finish();
+    expect(host.textContent).toContain('Box.mp4 · 1080 × 1080');
+    expect(isOff(exportButton())).toBe(false);
+    expect(time()).toBe('0:04 / 0:11');
+    expect(button('Pause')).toBeDefined();
+  });
+
+  it('put back before that is done has them drawn as they were: some had made way', async () => {
+    remember({ diagrams: true });
+    await ready();
+    await diagrams.finish();
+    await pick('Paper style', 'Default');
+    await pick('Paper style', 'Diagram');
+    expect(diagrams.requests[1]?.signal.aborted).toBe(true);
+    expect(diagrams.requests).toHaveLength(3);
+    expect(isOff(exportButton())).toBe(true);
+    await diagrams.finish();
+    expect(isOff(exportButton())).toBe(false);
+  });
+
+  it('is a way on where the diagrams could not be drawn in another', async () => {
+    remember({ diagrams: true });
+    await ready();
+    await diagrams.fail('The step’s marks could not be read.');
+    await pick('Paper style', 'Default');
+    expect(alert()).toBeNull();
+    await diagrams.finish();
+    expect(isOff(exportButton())).toBe(false);
+  });
+});
+
+describe('the crease pattern of each step', () => {
+  const pattern = () => queryByRole(host, 'switch', 'Crease pattern');
+
+  it('is offered under all the rest, where the picture has room for it', async () => {
+    await ready();
+    expect(pattern()).toBeNull();
+    await pick('Size', 'Reels and Shorts · 9:16');
+    expect(pattern()).toBe(allByRole(host, 'switch').at(-1));
+    await pick('Size', 'Instagram post · 4:5');
+    expect(pattern()).toBeNull();
+    await pick('Size', 'Custom');
+    await fill('Height', '2000');
+    expect(pattern()).not.toBeNull();
+  });
+
+  it('shows where the video goes on, and is remembered through a size without room for it', async () => {
+    await ready();
+    await pick('Size', 'Reels and Shorts · 9:16');
+    await playFor(2000);
+    expect(studio.picture.look.pattern).toBe(false);
+    await toggle('Crease pattern');
+    expect(studio.picture.look.pattern).toBe(true);
+    expectPictureOf(2000);
+    await pick('Size', 'Square · 1:1');
+    expect(studio.picture.look.pattern).toBe(false);
+    await click(exportButton());
+    expect(studio.recordings[0]?.look.pattern).toBe(false);
+    await studio.finish();
+    expect(track).toHaveBeenLastCalledWith(
+      'fold video exported',
+      expect.objectContaining({ pattern: 'off' })
+    );
+    expect(remembered().pattern).toBe(true);
+  });
+});
+
+describe('a diagram’s video', () => {
+  /** A card that stands, one that folds, a turn between steps, and a picture of something else. */
+  const CARDS: Partial<FoldVideoReading> = {
+    script: {
+      steps: [
+        { number: 1, folds: [] },
+        { number: 2, folds: [1000] },
+        { number: null, folds: [] },
+        { number: 3, folds: [], apart: true },
+      ],
+    },
+    shown: 2,
+    posed: true,
+  };
+  async function readyDiagram(...read: Parameters<typeof readAll>): Promise<void> {
+    open('diagram');
+    await readAll(...read);
+    await diagrams.finish();
+  }
+
+  it('is seen as its steps are drawn: nothing turns it, or says that it can be turned', async () => {
+    open('diagram');
+    expect(host.textContent).not.toContain('Drag the picture');
+    await readAll(CARDS);
+    await diagrams.finish();
+    await drag(80, 30);
+    await act(async () =>
+      canvas().dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))
+    );
+    expect(studio.picture.look.orbit).toEqual(FOLD_TURN_VIEW);
+    expect(canvas().hasAttribute('data-turnable')).toBe(false);
+    expect(queryByRole(host, 'button', 'Reset view')).toBeNull();
+    expect(host.textContent).not.toContain('Drag the picture');
+    expect(button('Pause')).toBeDefined();
+  });
+
+  it('opens on its diagrams, and remembers its choices apart from a sequence’s', async () => {
+    remember({ size: 'reels' });
+    await readyDiagram(CARDS);
+    expect(pixels()).toBe('1080 × 1080');
+    expect(studio.picture.look.diagrams).toBe(true);
+    await toggle('Diagram first');
+    await choose('Slow');
+    await click(exportButton());
+    await studio.finish();
+    expect(remembered('diagram')).toMatchObject({ diagrams: false, speed: 'slow' });
+    expect(remembered()).toMatchObject({ size: 'reels', speed: 'normal' });
+    expect(track).toHaveBeenLastCalledWith(
+      'fold video exported',
+      expect.objectContaining({ workspace: 'diagram', turned: 'no', step_count_bucket: '<=5' })
+    );
+  });
+
+  it('says which of its steps jump and names one alone, whether they move or have a number', async () => {
+    await readyDiagram(CARDS, [1]);
+    expect(host.textContent).toContain('Step 2 cuts to its result');
+    await choose('This step');
+    expect(host.textContent).not.toContain('cuts to');
+    expect(host.textContent).toContain('Box-turn.mp4');
+    expect(isOff(exportButton())).toBe(false);
+  });
+
+  it('is one also where nothing in it moves', async () => {
+    const steps = [1, 2].map((number) => ({ number, folds: [] }));
+    await readyDiagram({ ...CARDS, script: { steps }, shown: 0 });
+    expect(time()).toBe('0:00 / 0:07');
+    await playFor(3000);
+    expect(studio.picture.moment.step).toBe(1);
+    await click(exportButton());
+    expect(studio.recordings[0]?.range).toEqual({ first: 0, last: 1 });
+  });
+
+  it('waits for the pictures that are all a step has, though it shows no diagrams', async () => {
+    remember({ diagrams: false }, 'diagram');
+    open('diagram');
+    await readAll(CARDS);
+    expect(diagrams.requests[0]?.all).toBe(false);
+    expect(host.textContent).toContain('Drawing the diagrams…');
+    expect(isOff(exportButton())).toBe(true);
+    await diagrams.fail('The picture could not be read.');
+    expect(alert()).toBe('Couldn’t draw the diagrams.Try again');
+    expect(reportError).toHaveBeenLastCalledWith(expect.any(Error), {
+      surface: 'diagram:video-export',
+      tags: { stage: 'diagrams' },
+    });
+    await choose('Try again');
+    await diagrams.finish();
+    expect(isOff(exportButton())).toBe(false);
+    expect(studio.picture.look.diagrams).toBe(false);
+    expect(button('Pause')).toBeDefined();
+  });
+
+  it('says why there is no step to export alone, or none at all', async () => {
+    await readyDiagram({ ...CARDS, shown: null });
+    act(() => button('This step').focus());
+    expect(document.body.textContent).toContain('Select a step that has a picture');
+    await choose('Cancel');
+
+    await readyDiagram({ ...CARDS, script: { steps: [] }, shown: null });
+    expect(alert()).toBe('No step has a picture yet: there is nothing to export.');
+    expect(host.textContent).not.toContain('Box.mp4');
+    for (const control of [exportButton(), button('Play')]) expect(isOff(control)).toBe(true);
+  });
+});
+
 describe('the size', () => {
   /** No side longer than 1440p’s. */
   const upTo1440p = ({ width, height }: FoldVideoSize) => Math.max(width, height) <= 2560;
@@ -846,17 +1096,16 @@ describe('the size', () => {
 
   it('stays remembered as it was where it cannot be made, until a video is saved', async () => {
     remember({ size: 'youtube', resolution: '4k' });
-    const remembered = () => useSettingsStore.getState().foldVideoExport.resolution;
     studio.records = upTo1440p;
     await ready();
     expect(pixels()).toBe('2560 × 1440');
     await choose('Cancel');
-    expect(remembered()).toBe('4k');
+    expect(remembered().resolution).toBe('4k');
     await ready();
     await click(exportButton());
     expect(studio.recordings[0]?.size).toEqual({ width: 2560, height: 1440 });
     await studio.finish();
-    expect(remembered()).toBe('1440p');
+    expect(remembered().resolution).toBe('1440p');
   });
 
   it('says when a custom one cannot be made, and exports none', async () => {
@@ -937,12 +1186,15 @@ describe('exporting', () => {
 
   it.each<[string, Partial<FoldVideoSettings>]>([
     ['with names', {}],
-    ['that are custom', { size: 'custom', speed: 'custom', diagrams: true }],
+    ['that are custom', { size: 'custom', height: 2000, speed: 'custom', diagrams: true }],
   ])('holds every choice, of ones %s', async (_name, settings) => {
+    // What a row means can still be read.
     const controls = () => [
       ...byRole(host, 'switch', 'Captions')
         .closest('section')!
-        .querySelectorAll<HTMLButtonElement | HTMLInputElement>('button, input'),
+        .querySelectorAll<HTMLButtonElement | HTMLInputElement>(
+          'button:not([data-field-help]), input'
+        ),
     ];
     remember(settings);
     await ready();
@@ -1120,15 +1372,7 @@ describe('exporting', () => {
   });
 
   it('closes, uncounted, when the sequence it was opened on goes', () => {
-    useWorkspaceStore.setState({ foldLoadId: 7 });
-    act(() => useFoldVideoUiStore.getState().open(null, 7));
-    act(() =>
-      root.render(
-        <TooltipProvider>
-          <FoldVideoExportModal diagram={{ sentence: () => '', drawingOf: async () => null }} />
-        </TooltipProvider>
-      )
-    );
+    open();
     expect(queryByRole(document, 'dialog', 'Export video')).not.toBeNull();
     act(() => useWorkspaceStore.setState({ foldLoadId: 8 }));
     expect(queryByRole(document, 'dialog', 'Export video')).toBeNull();
@@ -1146,13 +1390,17 @@ describe('what is counted', () => {
     clock.wait(12_000);
     await studio.finish();
     expect(track).toHaveBeenCalledExactlyOnceWith('fold video exported', {
+      workspace: 'fold',
       scope: 'all',
       size: 'youtube',
       resolution: '1080p',
       speed: 'normal',
       captions: 'on',
       background: 'white',
+      style: 'diagram',
+      style_changed: 'no',
       diagrams: 'off',
+      pattern: 'off',
       turned: 'yes',
       cuts: 'some',
       step_count_bucket: expect.any(String),
@@ -1162,7 +1410,11 @@ describe('what is counted', () => {
 
   it('a window closed without a video, by how the last press of Export went', async () => {
     const dismissed = (last_save: string, scope = 'all') =>
-      expect(track).toHaveBeenLastCalledWith('fold video export dismissed', { scope, last_save });
+      expect(track).toHaveBeenLastCalledWith('fold video export dismissed', {
+        workspace: 'fold',
+        scope,
+        last_save,
+      });
 
     await ready();
     await choose('This step');
@@ -1191,7 +1443,10 @@ describe('what is counted', () => {
 
   it('a failure, by its stage, with the error to the crash reports', async () => {
     const failed = (stage: string) => {
-      expect(track).toHaveBeenLastCalledWith('fold video export failed', { stage });
+      expect(track).toHaveBeenLastCalledWith('fold video export failed', {
+        workspace: 'fold',
+        stage,
+      });
       expect(reportError).toHaveBeenLastCalledWith(expect.any(Error), {
         surface: 'fold:video-export',
         tags: { stage },

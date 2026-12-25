@@ -48,6 +48,14 @@ describe('foldVideoCutNote', () => {
     );
   });
 
+  it('does not say that everything else moves where a step stands still', () => {
+    const steps = [...sequence(3), { number: 4, folds: [] }];
+    expect(note(steps, [1])).toBe('Step 2 cuts to its result.');
+    expect(note(steps, [1], { first: 0, last: 2 })).toBe(
+      'Step 2 cuts to its result; everything else moves.'
+    );
+  });
+
   it('counts more than four, of the steps that have a number', () => {
     expect(note(sequence(40, [7]), [0, 1, 2, 3, 4])).toBe('5 of 40 steps cut to their results.');
   });

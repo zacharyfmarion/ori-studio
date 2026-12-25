@@ -57,6 +57,8 @@ import { runUpdateCheck } from '../lib/updateController';
 import { announceUpdateCheck } from '../lib/updateFeedback';
 import { endOpenCanvasSessions } from '../cp-workspace/canvasObjects/canvasSessions';
 import type { FoldMenuVerb } from '../fold/sequence/foldCommands';
+import { useFoldVideoUiStore } from '../fold/video/foldVideoUiStore';
+import { dialogOpener } from '../components/ui/useModalDialog';
 import { loadFold } from '../workspaces/foldGateway';
 import { runToolHistory } from '../workspaces/toolHistory';
 import { isShortcutBarrierOpen } from '../keyboard/shortcutDispatcher';
@@ -89,6 +91,7 @@ export const MENU_ACTION_IDS = [
   'file.exportSvg',
   'file.exportPng',
   'file.exportDiagram',
+  'file.exportDiagramVideo',
   'file.printDiagram',
   'edit.undo',
   'edit.redo',
@@ -707,6 +710,12 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
         useDiagramExportUiStore
           .getState()
           .open(focusedElement(), useWorkspaceStore.getState().diagramLoadId);
+        return true;
+      case 'file.exportDiagramVideo':
+        // The window is Fold's code, which its overlay loads (`FoldVideoExportOverlay`).
+        useFoldVideoUiStore
+          .getState()
+          .open(dialogOpener(), useWorkspaceStore.getState().diagramLoadId, 'diagram');
         return true;
       case 'file.printDiagram':
         // Its pages, as the PDF prints them, through the runtime's print dialog.

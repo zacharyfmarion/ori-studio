@@ -1,68 +1,75 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import type { FoldVideoPlayer } from '../../../fold/video/foldVideoPlayer';
-import {
-  foldVideoServices,
-  type FoldVideoDiagram,
-  type FoldVideoServices,
-} from '../../../fold/video/foldVideoServices';
+import type { FoldVideoServices } from '../../../fold/video/foldVideoServices';
 import { useFoldVideoUiStore, type FoldVideoRequest } from '../../../fold/video/foldVideoUiStore';
 import { useFoldVideoExport } from '../../../fold/video/useFoldVideoExport';
 import { focusOwnsArrowKeys } from '../../../keyboard/arrowKeyOwners';
 import { focusedByPointer } from '../../../keyboard/focusOrigin';
 import { isOpenLayerTarget, isShortcutEditingTarget } from '../../../keyboard/shortcutDispatcher';
+import type { DocumentPaperStyle } from '../../../lib/paper/documentPaperStyle';
 import { useWorkspaceStore } from '../../../store/workspaceStore';
-import { shownFoldTitle } from '../../../store/workspaceStore/foldState';
-import { ClosedWhenLeft } from '../../ClosedWhenLeft';
+import type { WorkspaceState } from '../../../store/workspaceStore/types';
 import { ExportModalFrame } from '../../paperExport/ExportModalFrame';
 import { FoldVideoFooter } from './FoldVideoFooter';
 import { FoldVideoOptions } from './FoldVideoOptions';
 import { FoldVideoPreview } from './FoldVideoPreview';
 
 /**
- * "Export video…" (`fold.export-video`): the shown sequence as an MP4 of its
- * paper folding, with a preview to choose the angle in beside the options.
- * Mounted once at the app root; each opening is a fresh window with a studio
- * of its own, and goes with the sequence and the place it was opened on. The
- * state and the export are `useFoldVideoExport`'s; this is the layout.
+ * What a workspace makes a video of: its sequence, or the diagram. Handed in
+ * from `workspaces/`, since Fold does not import the Diagram.
  */
-export function FoldVideoExportModal({ diagram }: { diagram: FoldVideoDiagram }) {
-  const { t } = useTranslation();
-  const request = useFoldVideoUiStore((state) => state.request);
+export interface FoldVideoSubject {
+  /** Which one is open, as a request names it; null when there is none. */
+  loadId: (state: WorkspaceState) => number | null;
+  /** The file is named after it. */
+  title: (state: WorkspaceState) => string;
+  /** The paper style it is kept in. */
+  style: (state: WorkspaceState) => DocumentPaperStyle;
+  services: (t: TFunction) => FoldVideoServices;
+}
+
+/**
+ * "Export video…" (`fold.export-video`, `file.exportDiagramVideo`): the shown
+ * sequence or the diagram as an MP4 of its paper folding, with a preview beside
+ * the options. Each opening is a fresh window with a studio of its own, and goes
+ * when another sequence or diagram takes the place of the one it was opened on.
+ */
+export function FoldVideoExportModal({
+  request,
+  subject,
+}: {
+  request: FoldVideoRequest;
+  subject: FoldVideoSubject;
+}) {
   const closeRequest = useFoldVideoUiStore((state) => state.closeRequest);
-  const loadId = useWorkspaceStore((state) => state.foldLoadId);
-  const current = request !== null && request.loadId === loadId;
+  const close = useCallback(() => closeRequest(request.id), [closeRequest, request.id]);
+  const isThere = useWorkspaceStore((state) => subject.loadId(state) === request.loadId);
   useEffect(() => {
-    if (request && !current) closeRequest(request.id);
-  }, [request, current, closeRequest]);
+    if (!isThere) close();
+  }, [isThere, close]);
+  if (!isThere) return null;
   return (
-    <>
-      <ClosedWhenLeft id={request?.id ?? null} onLeft={closeRequest} />
-      {current && (
-        <FoldVideoExportDialog
-          key={request.id}
-          request={request}
-          makeServices={() => foldVideoServices(t, diagram)}
-        />
-      )}
-    </>
+    <FoldVideoExportDialog key={request.id} request={request} subject={subject} close={close} />
   );
 }
 
-/** The window for one opening; exported for tests, which hand it a studio, a reader and a save of their own. */
-export function FoldVideoExportDialog({
+/** The window for one opening. The state and the export are `useFoldVideoExport`'s; this is the layout. */
+function FoldVideoExportDialog({
   request,
-  makeServices,
+  subject,
+  close,
 }: {
   request: FoldVideoRequest;
-  makeServices: () => FoldVideoServices;
+  subject: FoldVideoSubject;
+  close: () => void;
 }) {
   const { t } = useTranslation();
-  const closeRequest = useFoldVideoUiStore((state) => state.closeRequest);
-  const close = useCallback(() => closeRequest(request.id), [closeRequest, request.id]);
-  const [services] = useState(makeServices);
-  const [title] = useState(() => shownFoldTitle(useWorkspaceStore.getState()));
-  const binding = useFoldVideoExport({ title, close, services });
+  const [services] = useState(() => subject.services(t));
+  const title = useWorkspaceStore(subject.title);
+  const style = useWorkspaceStore(subject.style);
+  const binding = useFoldVideoExport({ source: request.source, title, style, close, services });
   const { player, work, dismiss, exportNow } = binding;
   const onKeyDown = useCallback((event: KeyboardEvent) => runPlayerKey(event, player), [player]);
 

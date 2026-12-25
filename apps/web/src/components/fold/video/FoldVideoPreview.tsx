@@ -17,37 +17,48 @@ import { PictureLoading } from '../../ui/PictureLoading';
 import { FoldVideoPlayerRow } from './FoldVideoPlayerRow';
 import styles from './FoldVideoPreview.module.css';
 
-/** The video as it will look, played, and turned by dragging it. */
+/** The video as it will look, played, and turned by dragging it where its steps have no poses. */
 export function FoldVideoPreview({ binding }: { binding: FoldVideoExportBinding }) {
   const { t } = useTranslation();
-  const { player, status, work } = binding;
+  const { player, status, work, reading, range } = binding;
   const live = status === 'ready' && work === null;
+  let nothing: string | null = null;
+  if (status === 'undrawable') {
+    nothing = foldVideoLackNote('drawing', t);
+  } else if (reading && !range) {
+    nothing = t(
+      'dialogs:diagramExport.nothing',
+      'No step has a picture yet: there is nothing to export.'
+    );
+  }
   return (
     <div className={styles.column}>
       <div className={styles.stage} aria-busy={status === 'reading'}>
-        {status === 'undrawable' ? (
-          <p className={styles.undrawable} role="alert">
-            {foldVideoLackNote('drawing', t)}
+        {nothing !== null ? (
+          <p className={styles.nothing} role="alert">
+            {nothing}
           </p>
         ) : (
           <Picture binding={binding} live={live} />
         )}
       </div>
-      <FoldVideoPlayerRow player={player} disabled={!live} />
+      <FoldVideoPlayerRow player={player} disabled={!live || nothing !== null} />
     </div>
   );
 }
 
 function Picture({ binding, live }: { binding: FoldVideoExportBinding; live: boolean }) {
   const { t } = useTranslation();
-  const { player, settings, size, status, turned, turn } = binding;
+  const { player, settings, size, status, diagramsMissing, posed, turned, turn } = binding;
   const aspect = size.width / size.height;
   const canvasRef = useScreen(player, aspect);
   const picture = useSyncExternalStore(player.subscribe, player.picture);
+  const coming = status !== 'failed' && diagramsMissing !== 'failed';
+  const turnable = live && !posed;
   const camera = useOrbitCamera({
     initialView: { ...FOLD_TURN_VIEW, zoom: 1 },
     onView: (view) => turn(foldOrbitAnglesOfView(view)),
-    interactive: live,
+    interactive: turnable,
     input: FOLD_ORBIT_INPUT,
     perfSurface: 'fold-video',
     turntable: FOLD_TURNTABLE,
@@ -66,15 +77,15 @@ function Picture({ binding, live }: { binding: FoldVideoExportBinding; live: boo
         role="img"
         aria-label={t('dialogs:export.preview', 'Export preview')}
         data-blank={picture === 'none' || undefined}
-        data-turnable={live || undefined}
+        data-turnable={turnable || undefined}
         onPointerDown={camera.pointer.down}
         onPointerMove={camera.pointer.move}
         onPointerUp={camera.pointer.up}
         onPointerCancel={camera.pointer.cancel}
-        onDoubleClick={live ? camera.reset : undefined}
+        onDoubleClick={turnable ? camera.reset : undefined}
       />
-      {picture === 'none' && status !== 'failed' && <PictureLoading />}
-      {turned && live && (
+      {picture === 'none' && coming && <PictureLoading />}
+      {turned && turnable && (
         <Button
           size="sm"
           variant="secondary"

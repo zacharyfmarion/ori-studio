@@ -116,6 +116,8 @@
     "exportCreasePatternSvg": "Exportar SVG do padrão de vincos",
     "exportDiagram": "Exportar diagrama...",
     "exportDiagramHint": "Exportar o diagrama como PDF, como um único SVG ou como um arquivo por passo",
+    "exportDiagramVideo": "Exportar vídeo do diagrama...",
+    "exportDiagramVideoHint": "Exportar o diagrama como um vídeo MP4, um passo após o outro",
     "exportEditableCpAsCp": "Exportar padrão de vincos editável como CP",
     "exportEditableCpAsOrh": "Exportar padrão de vincos editável como documento ORH legado do Oriedita/Orihime",
     "exportEditableCpAsOri": "Exportar padrão de vincos editável como documento ORI do Oriedita",

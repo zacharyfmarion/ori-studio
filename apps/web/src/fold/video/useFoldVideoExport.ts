@@ -17,19 +17,22 @@ import {
 } from '../../analytics/trackFoldVideo';
 import { prefersReducedMotion } from '../../lib/foldMotion/foldTransport';
 import {
-  DEFAULT_DOCUMENT_PAPER_STYLE,
+  chosenDocumentPaperStyle,
+  documentPaperStyleChoices,
   documentPaperStyleOf,
   type DocumentPaperStyle,
 } from '../../lib/paper/documentPaperStyle';
+import { paperStyleEquals } from '../../lib/paper/paperStyle';
 import { exportFilename } from '../../platform/exportFilename';
 import { useSettingsStore } from '../../store/settingsStore';
 import type { FoldOrbitAngles } from '../canvas/placed/foldPlacedCamera';
 import { FOLD_TURN_VIEW, isFoldOrbitStill } from '../canvas/placed/foldPlacedViews';
 import type { FoldVideoRange, FoldVideoReading, FoldVideoRecording } from './foldVideo';
+import { foldVideoFitsPattern } from './foldVideoLayout';
 import { planFoldVideo } from './foldVideoPlan';
 import { FoldVideoPlayer } from './foldVideoPlayer';
 import type { FoldVideoServices } from './foldVideoServices';
-import { foldVideoRate, type FoldVideoScope } from './foldVideoSettings';
+import { foldVideoRate, type FoldVideoScope, type FoldVideoSource } from './foldVideoSettings';
 import { reportFoldVideoFailure } from './reportFoldVideoFailure';
 import { useFoldVideoChoices, type FoldVideoChoices } from './useFoldVideoChoices';
 import { useFoldVideoDrawings } from './useFoldVideoDrawings';
@@ -47,17 +50,24 @@ interface MadeVideo {
 
 export interface FoldVideoExportBinding
   extends Omit<FoldVideoReadingBinding, 'session'>, FoldVideoChoices {
+  source: FoldVideoSource;
   scope: FoldVideoScope;
   setScope: (scope: FoldVideoScope) => void;
-  /** The steps it plays; null until the sequence is known. */
+  /** The steps it plays; null until they are known, and where there are none to show. */
   range: FoldVideoRange | null;
   /** How the paper looks: as it is kept, until another style is chosen for the video alone. */
   style: DocumentPaperStyle;
   setStyle: (style: DocumentPaperStyle) => void;
-  /** The diagrams it is to open its steps with are not there: on their way, or they could not be drawn. */
+  /** The style it is kept in, to go back to. */
+  ownStyle: DocumentPaperStyle;
+  /** Whether a picture of its size has room for each step's crease pattern. */
+  fitsPattern: boolean;
+  /** The diagrams it needs are not there in its style: on their way, or they could not be drawn. */
   diagramsMissing: 'coming' | 'failed' | null;
   retryDiagrams: () => void;
   player: FoldVideoPlayer;
+  /** Each step is seen as its picture was drawn: the model is not the viewer's to turn. */
+  posed: boolean;
   /** Turn the model, in the preview and in the file. */
   turn: (orbit: FoldOrbitAngles) => void;
   /** Whether it is turned from the angle the window opens at. */
@@ -75,17 +85,24 @@ export interface FoldVideoExportBinding
 }
 
 export function useFoldVideoExport({
+  source,
   title,
+  style: keptStyle,
   close,
   services,
 }: {
+  source: FoldVideoSource;
   title: string;
+  /** What its paper style will be read as: said at once, so that it does not blink. */
+  style: DocumentPaperStyle;
   close: () => void;
   services: FoldVideoServices;
 }): FoldVideoExportBinding {
   const { t } = useTranslation();
-  const { session, ...read } = useFoldVideoReading(services);
+  const { session, ...read } = useFoldVideoReading(source, services);
   const { reading, steps, cuts, status } = read;
+  // Before it has been read, as it will be: nothing is said of turning a diagram, and then taken back.
+  const posed = reading?.posed ?? source === 'diagram';
 
   const [player] = useState(
     () =>
@@ -101,19 +118,22 @@ export function useFoldVideoExport({
             throw cause;
           }
         },
-        onFailed: (cause) => reportFoldVideoFailure('draw', cause),
+        onFailed: (cause) => reportFoldVideoFailure(source, 'draw', cause),
       })
   );
   const pictured = useSyncExternalStore(player.subscribe, player.picture) !== 'none';
 
-  const choices = useFoldVideoChoices({ session, reading, pictured });
+  const choices = useFoldVideoChoices({ source, session, reading, pictured });
   const { settings, size, records } = choices;
   const { captions, background } = settings;
+  const fitsPattern = foldVideoFitsPattern(size);
+  const pattern = settings.pattern && fitsPattern;
   const [chosenStyle, setChosenStyle] = useState<DocumentPaperStyle | null>(null);
-  const documentStyle = chosenStyle ?? reading?.style ?? DEFAULT_DOCUMENT_PAPER_STYLE;
+  const ownStyle = reading?.style ?? keptStyle;
+  const documentStyle = chosenStyle ?? ownStyle;
   const style = documentPaperStyleOf(documentStyle);
-  const drawings = useFoldVideoDrawings({ status, session }, services, {
-    all: settings.diagrams || (reading?.posed ? false : null),
+  const drawings = useFoldVideoDrawings(source, { status, session }, services, {
+    all: settings.diagrams || (posed ? false : null),
     style,
   });
   const { marked, missing: diagramsMissing } = drawings;
@@ -127,8 +147,8 @@ export function useFoldVideoExport({
   const diagram = diagrams ? Math.round(settings.diagramSeconds * 1000) : 0;
   const plan = useMemo(() => planFoldVideo(script, { rate, diagram }), [script, rate, diagram]);
   const look = useMemo(
-    () => ({ captions, diagrams, pattern: false, background, style }),
-    [captions, diagrams, background, style]
+    () => ({ captions, diagrams, pattern, background, style }),
+    [captions, diagrams, pattern, background, style]
   );
   const [scope, setScope] = useState<FoldVideoScope>('all');
   const range = useMemo(() => (reading ? rangeOf(reading, scope) : null), [reading, scope]);
@@ -138,9 +158,10 @@ export function useFoldVideoExport({
     if (range) player.setProgramme({ plan, range, look });
   }, [player, plan, range, look, diagramsMissing]);
   // Once every step is in, and again for each choice of steps. A video that is to open with its
-  // diagrams waits for them on its first picture; asked for later, they join it where it is.
+  // diagrams waits for them on its first picture; asked for later, or in another style, they join
+  // it where it is.
   const begun = useRef<FoldVideoRange | null>(null);
-  const waits = diagramsMissing === 'coming';
+  const waits = diagramsMissing === 'coming' && !drawings.drawn;
   useEffect(() => {
     if (status !== 'ready' || !range || begun.current === range) return;
     if (!waits) begun.current = range;
@@ -164,11 +185,15 @@ export function useFoldVideoExport({
   const lastSave = useRef<PaperExportLastSave>('none');
   const filename = exportFilename(fileStemOf(title, reading, scope), 'mp4');
   const canExport =
-    status === 'ready' && diagramsMissing === null && records === true && work === null;
+    status === 'ready' &&
+    range !== null &&
+    diagramsMissing === null &&
+    records === true &&
+    work === null;
 
   const exportFailed = (stage: 'encode' | 'save', cause: unknown) => {
     lastSave.current = 'failed';
-    reportFoldVideoFailure(stage, cause);
+    reportFoldVideoFailure(source, stage, cause);
     setExportError(cause instanceof Error ? cause.message : String(cause));
   };
 
@@ -215,10 +240,15 @@ export function useFoldVideoExport({
         lastSave.current = 'cancelled';
         return;
       }
-      useSettingsStore.getState().rememberFoldVideoExport(settings);
-      trackFoldVideoExported({
+      const { rememberFoldVideoExport, paperStyle } = useSettingsStore.getState();
+      rememberFoldVideoExport(source, settings);
+      const choice = chosenDocumentPaperStyle(documentStyle, documentPaperStyleChoices(paperStyle));
+      trackFoldVideoExported(source, {
         ...settings,
         scope,
+        pattern,
+        style: choice?.analytics ?? 'custom',
+        styleChanged: !paperStyleEquals(style, documentPaperStyleOf(ownStyle)),
         turned,
         cuts: cuts.some((step) => step >= first && step <= last),
         steps: last - first + 1,
@@ -249,16 +279,17 @@ export function useFoldVideoExport({
       void session.current?.studio.stop();
       return;
     }
-    trackFoldVideoExportDismissed(scope, lastSave.current);
+    trackFoldVideoExportDismissed(source, scope, lastSave.current);
     close();
   };
 
   return {
     ...read,
+    source,
     retry: () => {
       setExportError(null);
       player.reset();
-      drawings.retry();
+      drawings.reset();
       read.retry();
     },
     ...choices,
@@ -277,9 +308,12 @@ export function useFoldVideoExport({
       setExportError(null);
       setChosenStyle(next);
     },
+    ownStyle,
+    fitsPattern,
     diagramsMissing,
     retryDiagrams: drawings.retry,
     player,
+    posed,
     turn,
     turned,
     work,
@@ -292,7 +326,11 @@ export function useFoldVideoExport({
   };
 }
 
-function rangeOf({ script, shown }: FoldVideoReading, scope: FoldVideoScope): FoldVideoRange {
+function rangeOf(
+  { script, shown }: FoldVideoReading,
+  scope: FoldVideoScope
+): FoldVideoRange | null {
+  if (script.steps.length === 0) return null;
   return scope === 'this' && shown !== null
     ? { first: shown, last: shown }
     : { first: 0, last: script.steps.length - 1 };

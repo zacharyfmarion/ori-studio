@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OristudioBpDocumentState } from '../engine/oristudioBpTypes';
 import type { WorkspaceState } from '../store/workspaceStore/types';
 import type { OristudioCpDocumentState } from '../engine/oristudioCpTypes';
+import { useFoldVideoUiStore } from '../fold/video/foldVideoUiStore';
 import type { OristudioCpSelection } from '../lib/creasePatternViewport';
 import { getWorkspaceCapabilities } from '../lib/workspaceCapabilities';
 import { createFileService } from '../platform/fileService';
@@ -1003,6 +1004,24 @@ describe('menu actions', () => {
     } finally {
       const request = useDiagramExportUiStore.getState().request;
       if (request) useDiagramExportUiStore.getState().closeRequest(request.id);
+      button.remove();
+    }
+  });
+
+  it('opens the video’s window over the diagram that is open, to give focus back where it was', async () => {
+    const button = document.createElement('button');
+    document.body.append(button);
+    button.focus();
+    useFoldVideoUiStore.setState({ request: null });
+    try {
+      const handle = createMenuActionHandler(createDeps());
+      await expect(handle('file.exportDiagramVideo')).resolves.toBe(true);
+      const { request } = useFoldVideoUiStore.getState();
+      const { diagramLoadId } = useWorkspaceStore.getState();
+      expect(request).toMatchObject({ source: 'diagram', loadId: diagramLoadId });
+      expect(request!.returnFocus).toBe(button);
+    } finally {
+      useFoldVideoUiStore.setState({ request: null });
       button.remove();
     }
   });

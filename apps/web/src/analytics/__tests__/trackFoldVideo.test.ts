@@ -23,25 +23,31 @@ beforeEach(() => {
 
 describe('trackFoldVideoExported', () => {
   it('reports the choices as enums, and the steps and the time in buckets', () => {
-    trackFoldVideoExported({
-      ...DEFAULT_FOLD_VIDEO_SETTINGS,
+    trackFoldVideoExported('fold', {
+      ...DEFAULT_FOLD_VIDEO_SETTINGS.fold,
       size: 'reels',
       resolution: '4k',
       speed: 'slow',
       scope: 'all',
+      style: 'diagram',
+      styleChanged: false,
       turned: false,
       cuts: true,
       steps: 26,
       encodeMs: 14321,
     });
     expect(runtime.track).toHaveBeenCalledExactlyOnceWith('fold video exported', {
+      workspace: 'fold',
       scope: 'all',
       size: 'reels',
       resolution: '4k',
       speed: 'slow',
       captions: 'on',
+      style: 'diagram',
+      style_changed: 'no',
       background: 'white',
       diagrams: 'off',
+      pattern: 'off',
       turned: 'no',
       cuts: 'some',
       step_count_bucket: '<=50',
@@ -50,7 +56,7 @@ describe('trackFoldVideoExported', () => {
   });
 
   it('says of a custom size, speed or color that it is one, and no more', () => {
-    trackFoldVideoExported({
+    trackFoldVideoExported('fold', {
       size: 'custom',
       resolution: '1080p',
       width: 1234,
@@ -61,7 +67,10 @@ describe('trackFoldVideoExported', () => {
       background: '#123456',
       diagrams: true,
       diagramSeconds: 7.5,
+      pattern: false,
       scope: 'all',
+      style: 'custom',
+      styleChanged: true,
       turned: false,
       cuts: false,
       steps: 26,
@@ -72,24 +81,33 @@ describe('trackFoldVideoExported', () => {
       size: 'custom',
       resolution: 'custom',
       speed: 'custom',
+      style: 'custom',
+      style_changed: 'yes',
       background: 'other',
       diagrams: 'on',
     });
     expect(JSON.stringify(sent)).not.toMatch(/1234|876|2\.35|123456|7\.5/);
   });
 
-  it('says so of a turned model without captions or cuts', () => {
-    trackFoldVideoExported({
-      ...DEFAULT_FOLD_VIDEO_SETTINGS,
+  it('says so of a turned model without captions or cuts, and of crease patterns', () => {
+    trackFoldVideoExported('diagram', {
+      ...DEFAULT_FOLD_VIDEO_SETTINGS.diagram,
       captions: false,
+      pattern: true,
       scope: 'this',
+      style: 'export-style',
+      styleChanged: true,
       turned: true,
       cuts: false,
       steps: 1,
       encodeMs: 400_000,
     });
     expect(runtime.track.mock.calls[0]?.[1]).toMatchObject({
+      workspace: 'diagram',
       captions: 'off',
+      style: 'export-style',
+      diagrams: 'on',
+      pattern: 'on',
       turned: 'yes',
       cuts: 'none',
       step_count_bucket: '<=1',
@@ -100,16 +118,18 @@ describe('trackFoldVideoExported', () => {
 
 describe('a window that ends without a file', () => {
   it('says how the last press of Export went', () => {
-    trackFoldVideoExportDismissed('this', 'stopped');
+    trackFoldVideoExportDismissed('diagram', 'this', 'stopped');
     expect(runtime.track).toHaveBeenCalledExactlyOnceWith('fold video export dismissed', {
+      workspace: 'diagram',
       scope: 'this',
       last_save: 'stopped',
     });
   });
 
   it('says at which stage it failed, and no more', () => {
-    trackFoldVideoExportFailed('draw');
+    trackFoldVideoExportFailed('fold', 'draw');
     expect(runtime.track).toHaveBeenCalledExactlyOnceWith('fold video export failed', {
+      workspace: 'fold',
       stage: 'draw',
     });
   });
