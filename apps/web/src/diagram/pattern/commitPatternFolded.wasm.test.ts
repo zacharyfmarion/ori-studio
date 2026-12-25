@@ -13,6 +13,7 @@ import { ensureCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { wasmAvailable } from '../../cp-workspace/sheets/sheetsWasmTestSupport';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
+import { useSettingsStore } from '../../store/settingsStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import {
   diagramPatternTarget,
@@ -73,6 +74,7 @@ vi.mock('sonner', () => ({ toast: toasts }));
 const analytics = vi.hoisted(() => ({
   trackDiagramPictureCaptured: vi.fn(),
   trackDiagramPoseCarried: vi.fn(),
+  trackDiagramFoldLinesDrawn: vi.fn(),
   trackDiagramStepShownAs: vi.fn(),
 }));
 vi.mock('../../analytics', async (importOriginal) => ({
@@ -343,6 +345,51 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, folded', () => {
       expect(toasts.error).not.toHaveBeenCalled();
     }
   );
+
+  it('asks about the folds it makes until its author has said whether they want them', async () => {
+    const blank = await landed(BLANK);
+    await posed({ mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 });
+    expect(state().diagramFoldLineQuestion).toBeNull();
+    await landed(HALVED);
+    expect(state().diagramFoldLineQuestion).toBe(blank.id);
+    expect(stepById(diagram(), blank.id)!.annotations).toEqual([]);
+    expect(analytics.trackDiagramFoldLinesDrawn).not.toHaveBeenCalled();
+  });
+
+  it('puts the folds it makes on the step before it, in the same undo step, and counts them', async () => {
+    useSettingsStore.setState({ diagramAutoFoldLines: true });
+    const blank = await landed(BLANK);
+    await posed({ mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 });
+    const drawn = analytics.trackDiagramFoldLinesDrawn;
+    expect(drawn).not.toHaveBeenCalled();
+    const past = state().diagramHistory.past.length;
+    const half = await landed(HALVED);
+    const marks = () =>
+      (stepById(diagram(), blank.id)!.annotations as KnownDiagramAnnotation[]).map(
+        ({ kind, imported }) => [kind, imported]
+      );
+    expect(marks()).toEqual([['valley-line', 'untouched']]);
+    expect(half.annotations).toEqual([]);
+    expect(drawn.mock.calls).toEqual([['pattern_editor', 1]]);
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(state().undoDiagram()).toBe(true);
+    expect(marks()).toEqual([]);
+  });
+
+  it('puts none there while it is shown as its crease pattern, which draws its folds', async () => {
+    useSettingsStore.setState({ diagramAutoFoldLines: true });
+    const blank = await landed(BLANK);
+    const kinds = () =>
+      (stepById(diagram(), blank.id)!.annotations as KnownDiagramAnnotation[]).map(
+        ({ kind }) => kind
+      );
+    expect(await commit(HALVED, { kind: 'end' }, live, 'crease-pattern')).toEqual({
+      status: 'committed',
+    });
+    expect(kinds()).toEqual([]);
+    expect(await showLinkedStepAs(last().id, 'folded', 'card')).toBe(true);
+    expect(kinds()).toEqual(['valley-line']);
+  });
 
   /** Show the last step enlarged, from an area on the step `whole`. */
   function enlargeLast(whole: string): void {

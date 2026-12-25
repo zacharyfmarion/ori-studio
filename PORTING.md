@@ -607,6 +607,13 @@ Not ported, and refused rather than approximated:
   sets one yet; the constraints reach the port only as
   `FoldedFigureRenderOptions::custom_constraints`, which is render-only.
 
+One guard is ours: `ChainPermutationGenerator::next` answers 0 when `reset` found
+no first permutation, which is what relations running in a circle leave it with.
+Upstream goes on from the half-placed digits and reads past their end. A flat
+fold never gets there, because it closes the relations first and stops at the
+contradiction. A 3D fold can: it drops a closure that contradicts itself, since
+one of its own tie-breaks may be at fault, and searches the relations as given.
+
 ### Fold cancellation
 
 Upstream can stop a running fold and, until this landed, we could not.
@@ -1025,6 +1032,20 @@ differently:
   cell per face pair for the whole model. Plane index is what makes it
   consistent; the obvious alternative, slot angle around the line, is not, since
   a face can meet two collinear folded lines from opposite sides.
+- **How far paper has to go through paper before a 3D figure counts as crossing
+  itself is our limit.** The constraints read the paper at its creases and the
+  link test at its vertices, so `folding3d/face_crossing.rs` holds every two faces
+  in different planes against each other as well. That test is exact, and taken at
+  its word it reports seams: edges drawn to meet pass each other by a hair once
+  their fold angles are rounded. So the paper has to come out 0.2 % of the sheet
+  past the other, on both sides (`poke_through_relative`). It is the paper that
+  has to, not the face, so one going through right beside its own crease is
+  followed over it. The Fold workspace shares the geometry and refuses any
+  crossing at all.
+- **A 3D fold with no layer order names two layers only when they prove it.**
+  Both have to be forced above each other by the paper alone, so what follows from
+  a coupling's cut never counts, and a search that merely came back empty names
+  nobody. One pair is named however many there are, as in a flat fold.
 - **`folding::validate_initial_hierarchy`** is additive beside
   `HierarchyTable::from_initial`, which discards `infer_above`'s error. The flat
   path keeps calling the unchecked builder and is byte-identical; only the 3D

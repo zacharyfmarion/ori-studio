@@ -1138,8 +1138,8 @@ export function oneWayArrow(
  * where it leaves the ring its tail is in, rather than a rim in
  * ({@link foldArrowStart}). With `tight`, its return is drawn beside it
  * ({@link returnStroke}, `tightReturn`). `wholeBack` is the return as derived,
- * before it is trimmed for its head: what its stretches behind a flap are
- * measured along when they are left out (`tuckedArrowGeometry`).
+ * before it is trimmed for its head: what its stretches under the paper are
+ * measured along (`arrowUnder`).
  */
 export function foldArrowDrawn(
   arc: DiagramArc,
@@ -1458,8 +1458,8 @@ export interface PathArrowGeometry {
   back: Vec2[] | null;
   /**
    * The same return as derived, before it is stopped for its head: what its
-   * stretches behind a flap are measured along when they are left out
-   * (`tuckedArrowGeometry`). Null on an arrow with no return.
+   * stretches under the paper are measured along (`arrowUnder`). Null on an
+   * arrow with no return.
    */
   wholeBack: Vec2[] | null;
   head: Arrowhead;
@@ -2739,6 +2739,17 @@ const WHITE_ARROW_FOLD_SPAN = 8;
 /** The least turn at a node, in radians, that makes it a corner the outline is mitred round rather than a smooth bend. */
 const WHITE_ARROW_CORNER_TURN = Math.PI / 180;
 
+/** How much of its size a white arrow along a path `length` long is drawn at: all of it, unless the path is too short. */
+export function whiteArrowFit(length: number, size: WhiteArrowSize): number {
+  return Math.min(1, length / (size.headLength + WHITE_ARROW_LEAST_SHAFT * size.neck));
+}
+
+/** Half a white arrow's shaft's width a share `u` of the way from its tail to its neck, which is `neck` wide. */
+function whiteArrowShaftHalf(neck: number, tail: WhiteArrowTail, u: number): number {
+  if (tail !== 'pointed') return neck / 2;
+  return (neck / 2) * (1 - Math.pow(1 - Math.min(1, u), WHITE_ARROW_TAPER));
+}
+
 /**
  * A white arrow's outline, from its centreline `path` in the drawing's
  * units: one closed polygon, its corners in order from the tip, or null for
@@ -2768,19 +2779,24 @@ const WHITE_ARROW_CORNER_TURN = Math.PI / 180;
  * single outline can draw one arrow passing over another; nearer, the loop is
  * taken for an offset's fold and cut away, leaving a sharp turn. Books draw
  * such an arrow in two pieces.
+ *
+ * `drawnAt` is how much of `size` it is drawn at where that is not its path's
+ * to say ({@link whiteArrowFit}): one laid to go under the paper has a path of
+ * another length than its own (`whiteArrowUnder.ts`).
  */
 export function whiteArrowOutline(
   path: readonly PathCubic[],
   size: WhiteArrowSize,
   tail: WhiteArrowTail,
-  tolerance: number
+  tolerance: number,
+  drawnAt?: number
 ): Vec2[] | null {
   const measure = measurePath(path);
   const { length } = measure;
   if (!(length > 1e-9) || !Number.isFinite(length)) return null;
   if (![size.neck, size.headLength, size.headWidth].every((v) => v > 0 && Number.isFinite(v)))
     return null;
-  const fit = Math.min(1, length / (size.headLength + WHITE_ARROW_LEAST_SHAFT * size.neck));
+  const fit = drawnAt ?? whiteArrowFit(length, size);
   const neck = size.neck * fit;
   const headLength = size.headLength * fit;
   const headWidth = size.headWidth * fit;
@@ -2804,9 +2820,7 @@ export function whiteArrowOutline(
   let travelled = 0;
   const halves = points.map((p, index) => {
     if (index > 0) travelled += dist(points[index - 1]!, p);
-    if (tail !== 'pointed') return neck / 2;
-    const u = Math.min(1, travelled / run);
-    return (neck / 2) * (1 - Math.pow(1 - u, WHITE_ARROW_TAPER));
+    return whiteArrowShaftHalf(neck, tail, travelled / run);
   });
   const joinAt = (index: number) =>
     corners[index] ? { miterLimit: WHITE_ARROW_MITER_LIMIT } : ('round' as const);
@@ -2858,6 +2872,61 @@ export function whiteArrowOutline(
   return withoutStraightCorners(cut);
 }
 
+/** A white arrow as a band: what is read of it where only what it covers matters. */
+export interface WhiteArrowBand {
+  /** Its centreline from its tail to its tip, its head laid straight on from its neck as its outline's is. */
+  line: [number, number][];
+  /** How far it reaches to each side of each point of that. */
+  half: number[];
+  /** How long its head is. */
+  head: number;
+  /** How far along it the notch of a cleft tail goes: no way, for any other. */
+  notch: number;
+}
+
+/**
+ * The band {@link whiteArrowOutline} outlines along a path read as the lines
+ * through `points`, `drawnAt` as much of its size: its shaft, from its tail to
+ * its neck, and its head, whose back is a point of its own at the neck. Null
+ * where that has no outline.
+ */
+export function whiteArrowBand(
+  points: readonly Vec2[],
+  size: WhiteArrowSize,
+  tail: WhiteArrowTail,
+  drawnAt?: number
+): WhiteArrowBand | null {
+  const at = [0];
+  for (let i = 1; i < points.length; i += 1) at.push(at[i - 1]! + dist(points[i - 1]!, points[i]!));
+  const length = at[at.length - 1] ?? 0;
+  if (!(length > 1e-9) || !Number.isFinite(length)) return null;
+  const fit = drawnAt ?? whiteArrowFit(length, size);
+  const [neck, head] = [size.neck * fit, size.headLength * fit];
+  const neckAt = length - head;
+  // The run the neck is on, which the head carries on.
+  const on = at.findIndex((far, i) => i > 0 && far >= neckAt && far > at[i - 1]!);
+  const [a, b] = [points[on - 1]!, points[on]!];
+  const run = at[on]! - at[on - 1]!;
+  const axis: Vec2 = [(b[0] - a[0]) / run, (b[1] - a[1]) / run];
+  const along = ([x, y]: Vec2, by: number): [number, number] => [
+    x + axis[0] * by,
+    y + axis[1] * by,
+  ];
+  const joint = along(a, neckAt - at[on - 1]!);
+  const shaft = points.slice(0, on).map(([x, y]): [number, number] => [x, y]);
+  return {
+    line: [...shaft, joint, joint, along(joint, head)],
+    half: [
+      ...shaft.map((_, i) => whiteArrowShaftHalf(neck, tail, at[i]! / neckAt)),
+      neck / 2,
+      (size.headWidth * fit) / 2,
+      0,
+    ],
+    head,
+    notch: tail === 'cleft' ? WHITE_ARROW_CLEFT * neck : 0,
+  };
+}
+
 /**
  * How near a white arrow's runs stay to its curve, in ink. Its outline is
  * nothing but runs, outlined in a thick pen, and the Annotate canvas draws it
@@ -2868,29 +2937,13 @@ export function whiteArrowOutline(
  */
 export const WHITE_ARROW_FLATTEN_INK = 0.01;
 
-/**
- * A white arrow as a picture draws it, along `path` in sheet units: its
- * outline in the projector's units, sized by its ink at one of its three
- * widths (`DIAGRAM_WHITE_ARROW_INK`), its runs within
- * {@link WHITE_ARROW_FLATTEN_INK} of the curve. The one place its drawn
- * shape is decided, as {@link pushArrowDrawn} is a push's, so its drawing and
- * the room a page leaves it agree. Null for a path of no length.
- */
-export function whiteArrowDrawn(
-  path: readonly DiagramCubic[],
+/** One of a white arrow's three widths, in the projector's units. */
+export function whiteArrowSize(
   width: DiagramWhiteArrowWidth,
-  tail: WhiteArrowTail,
-  project: DiagramProjector
-): SvgPoint[] | null {
-  const ink = project.ink;
-  const size = DIAGRAM_WHITE_ARROW_INK[width];
-  const outline = whiteArrowOutline(
-    projectPath(path, project),
-    { neck: size.neck * ink, headLength: size.headLength * ink, headWidth: size.headWidth * ink },
-    tail,
-    WHITE_ARROW_FLATTEN_INK * ink
-  );
-  return outline && outline.map(([x, y]) => ({ x, y }));
+  { ink }: Pick<DiagramProjector, 'ink'>
+): WhiteArrowSize {
+  const { neck, headLength, headWidth } = DIAGRAM_WHITE_ARROW_INK[width];
+  return { neck: neck * ink, headLength: headLength * ink, headWidth: headWidth * ink };
 }
 
 /** How near its node a hook lies, as a share of the neck: an eighth, a pixel or two at a page's size. */

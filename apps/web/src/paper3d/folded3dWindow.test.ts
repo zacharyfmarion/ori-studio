@@ -304,6 +304,8 @@ describe('handing a mesh to the worker', () => {
     // The five buffers; a window that never tints builds no faces per run of indices, and sends none.
     expect(transferables).toHaveLength(5);
     expect(payload.faceRuns).toBeUndefined();
+    // Nor does it ask for another depth than every figure is drawn at.
+    expect(payload).not.toHaveProperty('perspectiveDepth');
     // Same contents, different buffer.
     expect([...new Uint32Array(payload.faceIndices)]).toEqual([...mesh.topology.faceIndices]);
     expect([...new Uint8Array(payload.auxEnds)]).toEqual([...mesh.topology.auxEnds!]);

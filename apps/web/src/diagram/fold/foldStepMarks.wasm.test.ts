@@ -2152,7 +2152,7 @@ describe.skipIf(!available)('a Fold step’s marks in the Diagram, from the real
     expect(more).toEqual([]);
     expect(end).toBe(1);
     expect(pointAlong(drawnArrowPolyline(u!, INK_UNITS), start)[1]).toBeCloseTo(1, 3);
-    expect(hidden.cover).toHaveLength(1);
+    expect(hidden.covers!.map(({ cover }) => cover.length)).toEqual([1]);
   });
 
   it('draws every crease a Repeat of several operations made as the instruction of its crease pattern', async () => {

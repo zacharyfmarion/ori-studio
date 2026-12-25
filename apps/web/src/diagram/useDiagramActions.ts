@@ -66,6 +66,8 @@ import {
   useEditPatternOpen,
 } from './capture/useEditPattern';
 import { fillStepFromFold, hasFoldSteps } from './fold/foldBrowserActions';
+import { switchStepFoldLines } from './foldLines/foldLineActions';
+import { foldLineVerbs } from './foldLines/foldLineStatus';
 import { importStepsInto } from './import/stepImportActions';
 import {
   duplicateFoldStepAs,
@@ -245,6 +247,7 @@ export function diagramStepActions(stepId: string, t: TFunction): DiagramStepAct
       showAs: showAsOfStep(step),
       poseAgain: needsPose(step),
       cardMarks: cardMarksGate(step, diagram.style),
+      foldLines: foldLineVerbs(diagram, step),
       enlargedArea: enlargedAreaGate(
         areaStepOf(diagram, stepId)?.number ?? null,
         outOfDate(diagram, stepId),
@@ -416,6 +419,7 @@ function bindStepActions(
     makeMarksEditable: () => {
       makeStepMarksEditable(stepId, via === 'card' ? 'card_menu' : 'step_pane');
     },
+    switchFoldLines: (on) => switchStepFoldLines(stepId, on, via),
     showAs: (way) => {
       if (linksFold(stepId)) void showFoldStepAs(stepId, way);
       else void showLinkedStepAs(stepId, way, via);

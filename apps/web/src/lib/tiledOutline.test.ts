@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Point } from './geometry';
-import { tiledOutline } from './tiledOutline';
+import { tiledLoops, tiledOutline } from './tiledOutline';
 
 const TOLERANCE = 1e-9;
 
@@ -76,6 +76,9 @@ describe('tiledOutline', () => {
     const rings = tiledOutline(pieces, TOLERANCE);
     expect(rings).toHaveLength(1);
     expect(filled(rings[0]!)).toBeCloseTo(8, 9);
+    // As loops they are two, the hole's the other way round.
+    const loops = tiledLoops(pieces, TOLERANCE).map(filled);
+    expect(loops.sort((a, b) => a - b).map((area) => +area.toFixed(9))).toEqual([-1, 9]);
   });
 
   it('takes corners that differ by roundoff as one', () => {

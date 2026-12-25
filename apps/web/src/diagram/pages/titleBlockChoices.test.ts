@@ -100,6 +100,20 @@ describe('titleBlockChoices', () => {
     expect(offered(titleBlockChoices(blank).pattern)).toEqual(['step:f5', 4, ['2', '4', '5!']]);
   });
 
+  it('offers a pattern once however finely a step keeps its lines', () => {
+    const at = (y: number) => [
+      ...OTHER_PATTERN,
+      { x1: 0, y1: y, x2: 100, y2: y, role: 'valley' as const },
+    ];
+    const document = titleBlockDiagram([
+      patternStep('s1', at(33.3)),
+      patternStep('s2', at(33.3333)),
+      foldPatternStep('f3', at(33.3)),
+      patternStep('s4', at(33.4444)),
+    ]);
+    expect(offered(titleBlockChoices(document).pattern)).toEqual(['auto', 4, ['3', '4']]);
+  });
+
   it('names a pattern by the step chosen for it, where that step links it', () => {
     const document = titleBlockDiagram(
       [cpStep('s1'), cpStep('s2'), patternStep('s3'), cpStep('s4')],

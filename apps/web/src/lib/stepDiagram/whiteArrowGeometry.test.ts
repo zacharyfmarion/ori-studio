@@ -20,13 +20,13 @@ import {
   createOverlayProjector,
   outlineDistance,
   strokedOutlinePoints,
-  whiteArrowDrawn,
   whiteArrowOutline,
   WHITE_ARROW_FLATTEN_INK,
   WHITE_ARROW_MITER_LIMIT,
   type WhiteArrowSize,
   type WhiteArrowTail,
 } from './stepDiagramGeometry';
+import { whiteArrowLaid } from './whiteArrowUnder';
 
 /** An annotation's ink on a page, in CSS px: what the outline is drawn in. */
 const INK = canvasDiagramInk(STEP_DIAGRAM_LINE_WIDTH);
@@ -620,11 +620,17 @@ describe('a white arrow as a picture draws it', () => {
       [0.8, 0.3],
     ],
   ];
+  const arrow = {
+    kind: 'white-arrow',
+    width: 'regular',
+    tail: 'pointed',
+    fill: 'white',
+  } as const;
 
   it('is the outline of its path projected, at its width’s size in the drawing’s ink', () => {
     for (const width of ['narrow', 'regular', 'wide'] as const) {
       for (const tail of ['pointed', 'square', 'cleft'] as const) {
-        const drawn = whiteArrowDrawn(sheet, width, tail, project)!;
+        const drawn = whiteArrowLaid({ ...arrow, path: sheet, width, tail }, project)!;
         const projected = sheet.map(
           (cubic) => cubic.map(([x, y]) => [x * 400, 400 - y * 400] as Vec2) as unknown as Cubic
         );
@@ -638,17 +644,18 @@ describe('a white arrow as a picture draws it', () => {
       }
     }
     expect(
-      whiteArrowDrawn(
-        [
-          [
-            [0.5, 0.5],
-            [0.5, 0.5],
-            [0.5, 0.5],
-            [0.5, 0.5],
+      whiteArrowLaid(
+        {
+          ...arrow,
+          path: [
+            [
+              [0.5, 0.5],
+              [0.5, 0.5],
+              [0.5, 0.5],
+              [0.5, 0.5],
+            ],
           ],
-        ],
-        'regular',
-        'pointed',
+        },
         project
       )
     ).toBeNull();
@@ -666,7 +673,7 @@ describe('a white arrow as a picture draws it', () => {
       ],
     ];
     for (const width of ['narrow', 'regular', 'wide'] as const) {
-      const outline = whiteArrowDrawn(bowed, width, 'square', card)!;
+      const outline = whiteArrowLaid({ ...arrow, path: bowed, width, tail: 'square' }, card)!;
       // The two sides: everything but the head's five corners and the tail's two.
       const sides = [
         outline.slice(3, outline.length / 2 - 1),

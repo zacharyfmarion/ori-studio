@@ -3,20 +3,23 @@
 //!
 //! Edit's crossing checks stop at vertices (its local link test) and at
 //! crease lines (validity 7 and 8b); two faces crossing in the open are seen
-//! by nothing else. Two convex planar faces cross exactly when the line their
-//! planes meet in runs through the inside of both: so the test clips that
-//! line to each face, and refuses when the stretch inside both is longer
-//! than [`TOL`] and its middle lies deeper than [`TOL`] inside both. Faces
-//! that share a crease meet only on it and are not compared.
+//! by neither. Two planar faces cross exactly when the line their planes meet
+//! in runs through the inside of both, which Edit's own check of a finished
+//! figure asks as well, so where it runs and how deep is shared with it
+//! (`oristudio_cp::folding3d::face_crossing`). Here the stretch inside both
+//! has to be longer than [`TOL`] and its middle deeper than [`TOL`] inside
+//! both. Faces that share a crease meet only on it and are not compared.
 
 use std::collections::BTreeSet;
+
+use oristudio_cp::folding3d::face_crossing::{bounds, depth_in, meeting_boxes, shared_stretches};
 
 use crate::numerics::TOL;
 use crate::pattern::FaceId;
 use crate::state::Topology;
 
 use super::SpatialParts;
-use super::pose::{Pose, Vec3, cross, dot, norm, scale, sub};
+use super::pose::{Pose, Vec3, norm, sub};
 
 /// Two faces in two planes whose insides cross.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -27,132 +30,40 @@ pub(crate) struct FaceCrossing {
     pub(crate) depth: f64,
 }
 
-/// A face placed in the model frame: its ring, unit normal and box.
-struct Placed {
-    ring: Vec<Vec3>,
-    normal: Vec3,
-    lo: Vec3,
-    hi: Vec3,
-}
-
-fn placed(parts: &SpatialParts, poses: &[Pose], f: usize) -> Placed {
-    let ring: Vec<Vec3> = parts.faces[f]
-        .ring
-        .iter()
-        .map(|v| poses[f].apply2(parts.vertices[v.index()]))
-        .collect();
-    let mut lo = [f64::INFINITY; 3];
-    let mut hi = [f64::NEG_INFINITY; 3];
-    for x in &ring {
-        for i in 0..3 {
-            lo[i] = lo[i].min(x[i]);
-            hi[i] = hi[i].max(x[i]);
-        }
-    }
-    Placed {
-        ring,
-        normal: poses[f].normal(),
-        lo,
-        hi,
-    }
-}
-
-/// The parameter interval of the line `p0 + t u` inside a convex ring whose
-/// counter-clockwise sense is about `normal`; none when it misses.
-fn clip_line(ring: &[Vec3], normal: Vec3, p0: Vec3, u: Vec3) -> Option<(f64, f64)> {
-    let n = ring.len();
-    let (mut t0, mut t1) = (f64::NEG_INFINITY, f64::INFINITY);
-    for i in 0..n {
-        let (a, b) = (ring[i], ring[(i + 1) % n]);
-        let m = cross(normal, sub(b, a));
-        let len = norm(m);
-        if len <= 0.0 {
-            continue;
-        }
-        let m = scale(m, 1.0 / len);
-        // Inside: dot(m, p0 − a) + t dot(m, u) ≥ 0.
-        let c = dot(m, sub(p0, a));
-        let k = dot(m, u);
-        if k.abs() < 1e-15 {
-            if c < 0.0 {
-                return None;
-            }
-            continue;
-        }
-        let t = -c / k;
-        if k > 0.0 {
-            t0 = t0.max(t);
-        } else {
-            t1 = t1.min(t);
-        }
-        if t0 > t1 {
-            return None;
-        }
-    }
-    (t0.is_finite() && t1.is_finite()).then_some((t0, t1))
-}
-
-/// How far inside a convex ring (counter-clockwise about `normal`) a point
-/// of its plane lies: its least distance to an edge's line.
-fn depth_in(ring: &[Vec3], normal: Vec3, x: Vec3) -> f64 {
-    let n = ring.len();
-    let mut depth = f64::INFINITY;
-    for i in 0..n {
-        let (a, b) = (ring[i], ring[(i + 1) % n]);
-        let m = cross(normal, sub(b, a));
-        let len = norm(m);
-        if len <= 0.0 {
-            continue;
-        }
-        depth = depth.min(dot(m, sub(x, a)) / len);
-    }
-    depth
-}
-
-/// How deep two convex planar rings' insides cross, if by more than `tol`:
-/// the depth at the middle of the stretch of their planes' line that lies in
-/// both. Parallel planes never cross here.
+/// How deep two planar rings' insides cross, if by more than `tol`: the depth
+/// at the middle of the stretch of their planes' line that lies in both.
+/// Parallel planes never cross here.
 pub(crate) fn rings_cross(a: &[Vec3], na: Vec3, b: &[Vec3], nb: Vec3, tol: f64) -> Option<f64> {
-    let d = cross(na, nb);
-    let dn = norm(d);
-    if dn <= 1e-9 || a.is_empty() || b.is_empty() {
-        return None;
-    }
-    let u = scale(d, 1.0 / dn);
-    // The point of both planes nearest the origin.
-    let (ca, cb) = (dot(na, a[0]), dot(nb, b[0]));
-    let k = dot(na, nb);
-    let p0 = scale(
-        [
-            (ca - cb * k) * na[0] + (cb - ca * k) * nb[0],
-            (ca - cb * k) * na[1] + (cb - ca * k) * nb[1],
-            (ca - cb * k) * na[2] + (cb - ca * k) * nb[2],
-        ],
-        1.0 / (dn * dn),
-    );
-    let (a0, a1) = clip_line(a, na, p0, u)?;
-    let (b0, b1) = clip_line(b, nb, p0, u)?;
-    let (s0, s1) = (a0.max(b0), a1.min(b1));
-    if s1 - s0 <= tol {
-        return None;
-    }
-    let mid = 0.5 * (s0 + s1);
-    let x = [p0[0] + mid * u[0], p0[1] + mid * u[1], p0[2] + mid * u[2]];
-    let depth = depth_in(a, na, x).min(depth_in(b, nb, x));
-    (depth > tol).then_some(depth)
+    shared_stretches(a, na, b, nb)
+        .into_iter()
+        .filter(|&[from, to]| norm(sub(to, from)) > tol)
+        .map(|[from, to]| {
+            let middle = [0, 1, 2].map(|i| 0.5 * (from[i] + to[i]));
+            depth_in(a, middle).min(depth_in(b, middle))
+        })
+        .find(|&depth| depth > tol)
 }
 
 /// Validity 8: the first pair of faces in two planes, sharing no crease,
-/// whose insides cross by more than [`TOL`]. A sweep along x keeps it to the
-/// pairs whose boxes meet.
+/// whose insides cross by more than [`TOL`].
 pub(crate) fn first_crossing(
     parts: &SpatialParts,
     poses: &[Pose],
     plane_of: &[usize],
     topology: &Topology,
 ) -> Option<FaceCrossing> {
-    let nf = parts.faces.len();
-    let faces: Vec<Placed> = (0..nf).map(|f| placed(parts, poses, f)).collect();
+    let rings: Vec<Vec<Vec3>> = parts
+        .faces
+        .iter()
+        .zip(poses)
+        .map(|(face, pose)| {
+            face.ring
+                .iter()
+                .map(|v| pose.apply2(parts.vertices[v.index()]))
+                .collect()
+        })
+        .collect();
+    let boxes: Vec<[Vec3; 2]> = rings.iter().map(|ring| bounds(ring)).collect();
     let adjacent: BTreeSet<(usize, usize)> = topology
         .crease_faces
         .iter()
@@ -161,35 +72,19 @@ pub(crate) fn first_crossing(
             _ => None,
         })
         .collect();
-    let mut by_x: Vec<usize> = (0..nf).collect();
-    by_x.sort_by(|&i, &j| faces[i].lo[0].total_cmp(&faces[j].lo[0]).then(i.cmp(&j)));
-    let mut found: Option<(usize, usize, f64)> = None;
-    for (rank, &i) in by_x.iter().enumerate() {
-        for &j in &by_x[rank + 1..] {
-            let (p, q) = (&faces[i], &faces[j]);
-            if q.lo[0] > p.hi[0] + TOL {
-                break;
-            }
-            let (f, g) = (i.min(j), i.max(j));
-            if plane_of[f] == plane_of[g]
-                || (0..3).any(|k| p.hi[k] < q.lo[k] - TOL || q.hi[k] < p.lo[k] - TOL)
-                || adjacent.contains(&(f, g))
-            {
-                continue;
-            }
-            let Some(depth) = rings_cross(&p.ring, p.normal, &q.ring, q.normal, TOL) else {
-                continue;
-            };
-            // The first in face order, whatever order the sweep met them in.
-            if found.is_none_or(|(a, b, _)| (f, g) < (a, b)) {
-                found = Some((f, g, depth));
-            }
-        }
-    }
-    found.map(|(f, g, depth)| FaceCrossing {
-        faces: [parts.faces[f].id, parts.faces[g].id],
-        depth,
-    })
+    meeting_boxes(&boxes, TOL)
+        .filter(|pair| plane_of[pair.0] != plane_of[pair.1] && !adjacent.contains(pair))
+        .filter_map(|(f, g)| {
+            let normals = (poses[f].normal(), poses[g].normal());
+            let depth = rings_cross(&rings[f], normals.0, &rings[g], normals.1, TOL)?;
+            Some((f, g, depth))
+        })
+        // The first in face order, whatever order the boxes met in.
+        .min_by_key(|&(f, g, _)| (f, g))
+        .map(|(f, g, depth)| FaceCrossing {
+            faces: [parts.faces[f].id, parts.faces[g].id],
+            depth,
+        })
 }
 
 #[cfg(test)]

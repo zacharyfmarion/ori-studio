@@ -1,4 +1,5 @@
 import {
+  DEFAULT_CREASE_DEPTH_BIAS,
   GlCore,
   MeshRenderer,
   viewDepthAxis,
@@ -85,6 +86,8 @@ export interface Folded3dMeshPayload {
    * Absent on a spatial mesh.
    */
   faceRuns?: { start: ArrayBuffer; face: ArrayBuffer };
+  /** See `Folded3dMesh.perspectiveDepth`. A spatial mesh is always drawn so. */
+  perspectiveDepth?: boolean;
 }
 
 export class FoldedMeshSource {
@@ -96,6 +99,8 @@ export class FoldedMeshSource {
   private skinsTints: SkinsTintRuns | null = null;
   /** A skins mesh's faces per run of indices, read only when fills arrive. */
   private faceRuns?: Folded3dFaceRuns;
+  /** Whether a skins mesh is drawn at its true depth, which its creases' lift is converted to. */
+  private perspectiveDepth = false;
 
   private constructor(
     private readonly core: GlCore,
@@ -192,7 +197,10 @@ export class FoldedMeshSource {
           textureDim: dim,
           ...(maskCopy ? { maskIndices: maskCopy.indices } : {}),
         },
-        { sheet: payload.sheet, perspectiveDepth: !!payload.spatial }
+        {
+          sheet: payload.sheet,
+          perspectiveDepth: !!payload.spatial || !!payload.perspectiveDepth,
+        }
       );
       const source = new FoldedMeshSource(
         core,
@@ -213,6 +221,7 @@ export class FoldedMeshSource {
           face: new Int32Array(payload.faceRuns.face),
         };
       }
+      source.perspectiveDepth = !!payload.perspectiveDepth;
       return source;
     } catch {
       core.dispose();
@@ -286,10 +295,13 @@ export class FoldedMeshSource {
       // A wireframe paints no paper, so it has nothing to tint.
       settings.showFaces ? this.skinsTints : null
     );
+    const creaseDepthBias = this.perspectiveDepth
+      ? perspectiveCreaseDepthBias(settings.creaseDepthBias ?? DEFAULT_CREASE_DEPTH_BIAS, camera)
+      : settings.creaseDepthBias;
     for (const pass of passes) {
       this.mesh.render(
         camera,
-        { ...settings, showEdges: pass.showEdges, faceAlpha: pass.faceAlpha },
+        { ...settings, creaseDepthBias, showEdges: pass.showEdges, faceAlpha: pass.faceAlpha },
         target,
         {
           clear: pass.clear,
@@ -306,6 +318,18 @@ export class FoldedMeshSource {
     this.mesh.dispose();
     this.core.dispose();
   }
+}
+
+/**
+ * `bias`, a crease's lift off its paper (`RenderSettings.creaseDepthBias`), for
+ * paper drawn at its true depth: the same distance at the figure's centre.
+ * Unconverted it would be about eight times that, and creases tucked inside a
+ * fold would show through the paper over them as specks.
+ */
+export function perspectiveCreaseDepthBias(bias: number, camera: CameraUniforms): number {
+  const near = camera.camDist * 0.1;
+  const far = camera.camDist + 2 * camera.depthRange;
+  return (bias * camera.depthRange * 2 * far * near) / ((far - near) * camera.camDist ** 2);
 }
 
 /** One `MeshRenderer.render` call of a folded figure's frame. */
