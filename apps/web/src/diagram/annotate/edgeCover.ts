@@ -83,7 +83,7 @@ export function paperAlong(
     return besideFold(cut.fold, [way * dx, way * dy], (cut.fold[2] ?? edge) - edge);
   };
   /** How far along the line a fold line it is cut along can take to cross it. */
-  const slant = (wide * Math.sqrt(1 - CUT_ALONG_FOLD ** 2)) / CUT_ALONG_FOLD;
+  const slant = wide * slantAt(CUT_ALONG_FOLD);
   return ([start, end]) => {
     const [from, to] = [start > 0 ? start : -wide, end < far ? end : far + wide];
     const way = start === cut?.at ? 1 : end === cut?.at ? -1 : null;
@@ -97,6 +97,24 @@ export function paperAlong(
     const rest = long > slant ? [between(at(slant), other)] : [];
     return [...piecesWithin([near], side), ...rest];
   };
+}
+
+/**
+ * How far along a line the cut across it at a fold line runs, for so far out to
+ * either side: no way where that is square across. `across` is square across the
+ * line there, of length 1.
+ */
+export function slantOfCut(fold: FoldLine | null, across: PicturePoint): number {
+  if (!fold) return 0;
+  const [[x0, y0], [x1, y1]] = fold;
+  const steep =
+    Math.abs((x1 - x0) * across[0] + (y1 - y0) * across[1]) / Math.hypot(x1 - x0, y1 - y0);
+  return steep >= CUT_ALONG_FOLD ? slantAt(Math.min(steep, 1)) : 0;
+}
+
+/** How far along a line another runs for so far out from it, where the sine of the angle between them is `steep`. */
+function slantAt(steep: number): number {
+  return Math.sqrt(1 - steep ** 2) / steep;
 }
 
 /**

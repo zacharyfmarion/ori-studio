@@ -180,6 +180,7 @@ import type { DrawnArrowhead } from './annotationHit';
 import { areaBox, areaOutlineOf, type AreaOutline } from './areaOutline';
 import { frameWindow, zoomCornerRadius, zoomOutlineOf, zoomShapeOf } from '../zoom/zoomModel';
 import { ANNOTATION_INK_MM } from './canvasInk';
+import type { CoverOver } from './markDepth';
 import { underPaper, type MarkUnderPaper } from './markUnder';
 import { perAnnotation } from './perAnnotation';
 import { TEXT_HALO_EMS } from './textStyle';
@@ -870,12 +871,14 @@ export function underFlaps(
   const goesUnder = goingUnder(under);
   const leftOut = mark.under?.hidden === true;
   if (primitive.kind === 'white-arrow') {
-    const [paper] = goesUnder ?? [];
-    if (!paper || (paper.cover.length === 0 && tip === undefined)) return primitive;
+    const papers = (goesUnder ?? []).flatMap(({ part = [0, 1], ...paper }) =>
+      paper.cover.length > 0 ? [{ ...paper, part }] : []
+    );
+    if (papers.length === 0 && tip === undefined) return primitive;
     return {
       ...primitive,
       under: {
-        ...paper,
+        papers,
         ...(tip === undefined ? {} : { tip }),
         ...(leftOut ? { leftOut } : {}),
       },
@@ -903,7 +906,9 @@ export function underFlaps(
 }
 
 /** The paper over a mark at its Depths, in the primitives' space; none said of one without Depths. */
-function goingUnder({ covers }: MarkUnderPaper): GoingUnder[] | undefined {
+function goingUnder({
+  covers,
+}: MarkUnderPaper): (GoingUnder & Pick<CoverOver, 'part'>)[] | undefined {
   return covers?.map(({ cover, ...line }) => ({
     cover: cover.map((ring) => ring.map(up)),
     ...line,

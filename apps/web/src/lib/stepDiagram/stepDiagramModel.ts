@@ -37,12 +37,8 @@ export interface GoingUnder {
 
 /** What of a white arrow is under the paper, and how it is drawn there (`whiteArrowUnder`). */
 export interface WhiteArrowUnder {
-  /** The paper over it. */
-  cover: PaperCover;
-  /** Half the pen of the line that paper ends in, which its dots stay clear of, in sheet units. */
-  edge?: number;
-  /** How far over that line its ink goes ({@link GoingUnder}). */
-  lap?: number;
+  /** The paper over it, for each stretch of it that goes under. */
+  papers: readonly WhiteArrowPaper[];
   /**
    * Where its tip goes under, as a share of its path: past 1 for one that
    * stops just short of the flap it goes under. Unsaid, its tip is in front.
@@ -50,6 +46,15 @@ export interface WhiteArrowUnder {
   tip?: number;
   /** Left out there, rather than its outline dotted. */
   leftOut?: true;
+}
+
+/** The paper over a stretch of a white arrow. */
+export interface WhiteArrowPaper extends GoingUnder {
+  /**
+   * The part of the arrow it can hide, from one share of its path to another.
+   * The rest is in front of it, wherever that crosses it.
+   */
+  part: readonly [from: number, to: number];
 }
 
 export type DiagramLineStyleName =

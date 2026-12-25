@@ -172,15 +172,16 @@ describe('a fold arrow’s reach under the paper', () => {
       fill: 'white',
     };
     const front = reachBox(white, 2);
-    expect(reachBox({ ...white, under: { cover, tip: 0.5 } }, 2)).toEqual(front);
-    const left = reachBox({ ...white, under: { cover, tip: 0.5, leftOut: true } }, 2);
+    const papers = [{ cover, edge: 0, part: [0, 1] as const }];
+    expect(reachBox({ ...white, under: { papers, tip: 0.5 } }, 2)).toEqual(front);
+    const left = reachBox({ ...white, under: { papers, tip: 0.5, leftOut: true } }, 2);
     expect(left.minX).toBeCloseTo(front.minX, 6);
     expect(left.minY).toBeCloseTo(front.minY, 6);
     // A quarter of its head past the edge, and the corner its pen has there:
     // to within how finely a path is measured along.
     const past = (DIAGRAM_WHITE_ARROW_INK.regular.headLength / 4) * 2;
     expect(left.maxX - (200 + past)).toBeCloseTo(front.maxX - 360, 1);
-    const none = reachBox({ ...white, under: { cover, tip: 0, leftOut: true } }, 2);
+    const none = reachBox({ ...white, under: { papers, tip: 0, leftOut: true } }, 2);
     expect(none.minX).toBe(Infinity);
   });
 });

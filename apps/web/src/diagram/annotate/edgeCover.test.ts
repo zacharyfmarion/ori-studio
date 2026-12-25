@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PicturePoint } from './annotationModel';
 import { under } from './behindFlaps';
-import { facesWithin, paperAlong, type FoldLine } from './edgeCover';
+import { facesWithin, paperAlong, slantOfCut, type FoldLine } from './edgeCover';
 import { isConvexRing } from './faceOverlap';
 import { sidesOf } from './markDepth';
 import { pictureCover } from './pictureFlaps';
@@ -172,5 +172,28 @@ describe('the paper along a mark', () => {
     const paper = along({ at: 0.4, fold }, back)([0.4, 2.5]);
     expect(covers(paper, [0.3, 0])).toBe(false);
     expect(covers(paper, [0.2, 0.5])).toBe(true);
+  });
+});
+
+describe('how far along a mark the cut across it at a fold line runs', () => {
+  /** Square across a mark that runs left to right. */
+  const ACROSS: PicturePoint = [0, 1];
+  const leaning = (degrees: number): FoldLine => {
+    const angle = (degrees * Math.PI) / 180;
+    return [
+      [0, 0],
+      [2 * Math.sin(angle), 2 * Math.cos(angle)],
+    ];
+  };
+
+  it('is as far as that leans, to either side', () => {
+    expect(slantOfCut(leaning(0), ACROSS)).toBeCloseTo(0, 9);
+    for (const lean of [45, -45, 135]) expect(slantOfCut(leaning(lean), ACROSS)).toBeCloseTo(1, 9);
+    expect(slantOfCut(leaning(59), ACROSS)).toBeCloseTo(Math.tan((59 * Math.PI) / 180), 9);
+  });
+
+  it('is no way where a mark is cut square across: at no fold line, or one almost along it', () => {
+    expect(slantOfCut(null, ACROSS)).toBe(0);
+    expect(slantOfCut(leaning(61), ACROSS)).toBe(0);
   });
 });

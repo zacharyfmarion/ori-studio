@@ -8,6 +8,7 @@ import {
 import type { PicturePoint } from './annotationModel';
 import { bandDepths } from './bandDepth';
 import { INK_UNITS, mmInPictureUnits } from './canvasInk';
+import type { FoldLine } from './edgeCover';
 import { arrowDepths, type CoverOver, type MarkDepths } from './markDepth';
 import { pictureCover } from './pictureFlaps';
 import type { PictureFlap } from './pictureGeometry';
@@ -40,9 +41,9 @@ const at = (x: number) => (x - 0.1) / 0.8;
 const near = (share: number) => expect.closeTo(share, 6);
 /** The paper over an arrow at some Depths. */
 const paperOver = (depths: MarkDepths, at: Parameters<MarkDepths['covers']>[0]) => {
-  const [over, ...more] = depths.covers(at);
-  expect(more).toEqual([]);
-  return over!.cover;
+  const papers = depths.covers(at);
+  expect(papers.length).toBeLessThan(2);
+  return papers.flatMap(({ cover }) => cover);
 };
 /** Whether a point of the page is under it. */
 const covers = (paper: CoverOver['cover'], [x, y]: PicturePoint) =>
@@ -290,3 +291,84 @@ describe('the paper over a white or solid arrow', () => {
     expect(top(here)).toBeGreaterThan(top(there));
   });
 });
+
+describe('the part of a white or solid arrow some paper can hide', () => {
+  const FLAP = flap(1, rect(0.5, 0.1, 1.5, 0.9));
+  /** Off the flap to its left, down, and back to it as far as `x`: its legs 20 mm apart. */
+  const back = (x: number) =>
+    band(
+      [
+        [0.8, 0.3],
+        [0.3, 0.3],
+        [0.3, 0.7],
+        [x, 0.7],
+      ],
+      { width: 'narrow' }
+    );
+  const partsAt = (depths: MarkDepths, at: Parameters<MarkDepths['covers']>[0]) =>
+    depths.covers(at).map(({ part }) => part);
+
+  it('is all of it where no other of its ends is on the same flap', () => {
+    const depths = bandDepths(band(ACROSS), [
+      flap(0, rect(0, 0, 0.4, 1)),
+      flap(1, rect(0.5, 0.2, 1, 0.8)),
+    ]);
+    expect(partsAt(depths, { from: 1 })).toEqual([[0, 1]]);
+    expect(partsAt(depths, { to: 1 })).toEqual([[0, 1]]);
+    // Each end under its own flap, and its own paper.
+    expect(partsAt(depths, { from: 1, to: 1 })).toEqual([
+      [0, 1],
+      [0, 1],
+    ]);
+  });
+
+  it('is up to half way to the end of it that is in front of the same flap', () => {
+    // Of 1.4 of it, 0.3 at either end is on the flap.
+    const depths = bandDepths(back(0.8), [FLAP]);
+    const half = near(0.5);
+    expect(partsAt(depths, { to: 1 })).toEqual([[half, 1]]);
+    expect(partsAt(depths, { from: 1 })).toEqual([[0, half]]);
+    const [tail, tip] = depths.covers({ from: 1, to: 1 });
+    expect([tail!.part, tip!.part]).toEqual([
+      [0, half],
+      [half, 1],
+    ]);
+    // Each the paper over its own end, not the other's.
+    const ends: PicturePoint[] = [
+      [0.7, 0.3],
+      [0.7, 0.7],
+    ];
+    expect(ends.map((end) => covers(tail!.cover, end))).toEqual([true, false]);
+    expect(ends.map((end) => covers(tip!.cover, end))).toEqual([false, true]);
+  });
+
+  it('leaves in front a tip that only comes up to the flap its tail is under', () => {
+    const [on, long] = [0.3, 0.5 + 0.4 + 0.2 - mmInPictureUnits(0.6)];
+    const depths = bandDepths(back(0.5 - mmInPictureUnits(0.6)), [FLAP]);
+    expect(depths.most).toEqual({ from: 1, to: 1 });
+    const half = near((on + long) / 2 / long);
+    expect(partsAt(depths, { from: 1 })).toEqual([[0, half]]);
+    expect(partsAt(depths, { to: 1 })).toEqual([[half, 1]]);
+  });
+
+  it('ends past the line round its paper where it is cut in two over one flap', () => {
+    const [edge, pen] = [0.002, 0.003];
+    const at = (folds: Parameters<typeof bandDepths>[2] = {}) =>
+      bandDepths(band(ACROSS), [SHEET], { edge, pen, ...folds });
+    const clear = (edge + pen) / 0.8;
+    expect(partsAt(at(), { to: 1 })).toEqual([[near(0.5 - clear), 1]]);
+    expect(partsAt(at(), { from: 1 })).toEqual([[0, near(0.5 + clear)]]);
+    // As far on as a fold line that leans 45° is in crossing it, on a thicker line of its own.
+    const line = 0.004;
+    const fold: FoldLine = [[0.3, 0.3], [0.7, 0.7], line];
+    const wide = whiteArrowSize('regular', { ink: INK_UNITS }).headWidth / 2;
+    const [[from]] = partsAt(at({ folds: [fold] }), { to: 1 }) as [[number, number]];
+    expect(from).toBeCloseTo(0.5 - (halfAtMiddle() + line + pen) / 0.8, 6);
+    expect(from).toBeGreaterThan(0.5 - (wide + line + pen) / 0.8);
+  });
+});
+
+/** Half the width of a regular arrow's shaft. */
+function halfAtMiddle(): number {
+  return whiteArrowSize('regular', { ink: INK_UNITS }).neck / 2;
+}

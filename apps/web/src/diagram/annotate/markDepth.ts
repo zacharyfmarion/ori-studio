@@ -86,6 +86,8 @@ export interface CoverOver {
   edge: number;
   /** How far over the line it ends in the mark's ink goes, one in colour with it: no way, unsaid. */
   lap?: number;
+  /** The part of a white or solid arrow it can hide, as shares of its line: the rest is in front of it. */
+  part?: HiddenStretch;
 }
 
 export interface MarkDepths {
@@ -98,10 +100,7 @@ export interface MarkDepths {
    * as it can; `hidden`, of an arrow left out there rather than dotted.
    */
   hidden(depths: EndDepths & { hidden?: boolean }): HiddenAtDepth;
-  /**
-   * The paper over each stretch hidden at `depths`, in turn; over all of a
-   * white or solid arrow, at once.
-   */
+  /** The paper over each stretch hidden at `depths`, in turn. */
   covers(depths: EndDepths & { hidden?: boolean }): CoverOver[];
 }
 

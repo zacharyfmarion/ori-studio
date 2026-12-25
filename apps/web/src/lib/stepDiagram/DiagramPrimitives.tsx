@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import type {
   Arrowhead,
   DiagramProjector,
@@ -69,7 +69,7 @@ import { arrowAtDepths, arrowUnder, type ArrowPrimitive } from './arrowUnder';
 import { dotOutline } from './outlineDots';
 import { coverOfInk } from './paperOver';
 import { lineUnder, ringUnder } from './strokeUnder';
-import { whiteArrowDots, whiteArrowLaid } from './whiteArrowUnder';
+import { whiteArrowInk } from './whiteArrowUnder';
 import { centredDashOffset } from '../paper/paperSvg';
 import { turnRotationGlyphText } from '../steps/turn';
 import type { DiagramInlineInk, DiagramInlineStroke } from './diagramColors';
@@ -663,8 +663,16 @@ function arrowUnderPaper(
   const reach = head ? arrowheadExtent(head.head) : [];
   return clippedByPaper(
     index,
-    underCover(reach, stroke.strokeWidth, head?.over, project, Boolean(head?.mountain)),
-    (clip) =>
+    [
+      underCover(
+        reach,
+        stroke.strokeWidth,
+        head?.over ? [head.over] : [],
+        project,
+        Boolean(head?.mountain)
+      ),
+    ],
+    ([clip]) =>
       onAndOffPaper(context, index, (inks) => (
         <g key={index} {...inked(inks, 'step-diagram__arrow', () => ({}))}>
           {filledOutlines(inks, ink, ({ lines }) => lines.arrow, stroke.strokeOpacity)}
@@ -675,20 +683,23 @@ function arrowUnderPaper(
 }
 
 /**
- * A mark drawn through the clips of the paper over it, or, with none, as it is.
- * The clips are written once, beside the mark, however many times the paper's
- * edge has it drawn.
+ * A mark whose parts are drawn through the clips of the paper over each, or, with
+ * none, as they are. The clips are written once, beside the mark, however many
+ * times the paper's edge has it drawn.
  */
 function clippedByPaper(
   index: number,
-  under: ReturnType<typeof underCover>,
-  draw: (clip: PaperClip) => ReactNode
+  under: readonly ReturnType<typeof underCover>[],
+  draw: (clips: readonly PaperClip[]) => ReactNode
 ): ReactNode {
-  if (!under) return draw(UNCLIPPED);
+  const shapes = draw(under.map((clip) => clip ?? UNCLIPPED));
+  if (under.every((clip) => clip === null)) return shapes;
   return (
     <g key={index}>
-      {under.defs}
-      {draw(under)}
+      {under.map((clip, part) => (
+        <Fragment key={part}>{clip?.defs}</Fragment>
+      ))}
+      {shapes}
     </g>
   );
 }
@@ -704,8 +715,8 @@ interface PaperClip {
 const UNCLIPPED: PaperClip = { ink: (shape) => shape, hollow: (shape) => shape };
 
 /**
- * How a head tucked under a flap with its arrow is clipped by the paper `over`
- * its end, so that hides its point, as it hides the stretch of arrow under it:
+ * How a head tucked under a flap with its arrow is clipped by the papers `over`
+ * its end, so they hide its point, as they hide the stretch of arrow under them:
  * the clips (`defs`), and the head's parts wrapped in them. Each face that comes
  * near the head is a clip of its own, the box round the head less the face
  * (evenodd), and the clips are nested, so the head is drawn only where it is
@@ -716,16 +727,16 @@ const UNCLIPPED: PaperClip = { ink: (shape) => shape, hollow: (shape) => shape }
  * hash, so two drawings that share an id share its geometry. Null with no face
  * near the head: it is drawn as it is.
  *
- * A white arrow is clipped the same way, the whole of it.
+ * A white arrow is clipped the same way, each part of it by the papers over that.
  */
 function underCover(
   reach: readonly SvgPoint[],
   pen: number,
-  over: Pick<GoingUnder, 'cover' | 'lap'> | null | undefined,
+  over: readonly Pick<GoingUnder, 'cover' | 'lap'>[],
   project: DiagramProjector,
   isHollow: boolean
 ): (PaperClip & { defs: ReactNode }) | null {
-  if (!over?.cover.length || reach.length === 0) return null;
+  if (over.length === 0 || reach.length === 0) return null;
   // Round the head and its stroke, mitred: nothing of it is clipped by the box.
   const pad = 4 * pen;
   const xs = reach.map((point) => point.x);
@@ -757,8 +768,9 @@ function underCover(
           .map((ring) => `${box} ${polygonPathData(ring)}`)
       ),
     ].map((d) => ({ d, id: `step-diagram-tuck-${textHash(d)}` }));
-  const ofInk = clipsOf(coverOfInk(over));
-  const ofHollow = isHollow && over.lap ? clipsOf(over.cover) : [];
+  const ofInk = clipsOf(over.flatMap(coverOfInk));
+  const ofHollow =
+    isHollow && over.some(({ lap }) => lap) ? clipsOf(over.flatMap(({ cover }) => cover)) : [];
   if (ofInk.length + ofHollow.length === 0) return null;
   const through = (clips: typeof ofInk) => (shape: ReactNode) =>
     clips.reduceRight<ReactNode>((inner, { id }) => <g clipPath={`url(#${id})`}>{inner}</g>, shape);
@@ -1165,52 +1177,68 @@ function diagramPrimitiveShape(
       ));
     }
     case 'white-arrow': {
-      const outline = whiteArrowLaid(primitive, project);
-      if (!outline) return null;
-      const d = polygonPathData(outline);
       const stroke = strokeAttributes('arrow', project.ink, 1, project.pens);
       const pen = stroke.strokeWidth;
+      const arrow = whiteArrowInk(primitive, project, pen);
+      if (!arrow) return null;
       const isHollow = primitive.fill !== 'black';
-      const under = underCover(outline, pen, primitive.under, project, isHollow);
-      const dots = primitive.under ? whiteArrowDots(outline, primitive.under, project, pen) : [];
+      const parts = arrow.parts.map(({ outline, sides, under }) => ({
+        clip: underCover(outline, pen, under, project, isHollow),
+        inside: polygonPathData(outline),
+        round: sides
+          ? sides.map((side) => polylinePathData(side.map(({ x, y }) => [x, y]))).join(' ')
+          : polygonPathData(outline),
+      }));
       // A push arrow's look along a path: hollow, the paper's face inside —
       // or solid (15d), the arrow's ink, as a filled head is — the outline in
       // the arrow's pen, solid, mitred to the white arrow's own limit, which
       // its outline's corners were shaped to. Under the paper, its outline
       // alone, in dots, or nothing.
-      return clippedByPaper(index, under, (clip) =>
-        onAndOffPaper(context, index, (inks) => (
-          <g key={index} {...inked(inks, 'step-diagram__arrow', () => ({}))}>
-            {isHollow && clip.hollow(hollow(inks, d))}
-            {clip.ink(
-              <>
-                {!isHollow && (
-                  <path
-                    d={d}
-                    stroke="none"
-                    {...inked(inks, 'step-diagram__arrowhead', (ink) => ({ fill: ink.arrowhead }))}
-                  />
-                )}
-                <path
-                  d={d}
-                  {...stroke}
-                  strokeDasharray={undefined}
-                  strokeLinejoin="miter"
-                  strokeMiterlimit={WHITE_ARROW_MITER_LIMIT}
-                  {...inked(inks, 'step-diagram__arc step-diagram__line--arrow', (line) =>
-                    strokeInk(line.lines.arrow, stroke.strokeOpacity)
+      return clippedByPaper(
+        index,
+        parts.map(({ clip }) => clip),
+        (clips) =>
+          onAndOffPaper(context, index, (inks) => (
+            <g key={index} {...inked(inks, 'step-diagram__arrow', () => ({}))}>
+              {isHollow &&
+                parts.map(({ inside }, part) => (
+                  <Fragment key={part}>{clips[part]!.hollow(hollow(inks, inside))}</Fragment>
+                ))}
+              {parts.map(({ inside, round }, part) => (
+                <Fragment key={part}>
+                  {clips[part]!.ink(
+                    <>
+                      {!isHollow && (
+                        <path
+                          d={inside}
+                          stroke="none"
+                          {...inked(inks, 'step-diagram__arrowhead', (ink) => ({
+                            fill: ink.arrowhead,
+                          }))}
+                        />
+                      )}
+                      <path
+                        d={round}
+                        {...stroke}
+                        strokeDasharray={undefined}
+                        strokeLinejoin="miter"
+                        strokeMiterlimit={WHITE_ARROW_MITER_LIMIT}
+                        {...inked(inks, 'step-diagram__arc step-diagram__line--arrow', (line) =>
+                          strokeInk(line.lines.arrow, stroke.strokeOpacity)
+                        )}
+                      />
+                    </>
                   )}
-                />
-              </>
-            )}
-            {filledOutlines(
-              inks,
-              dots.map((dot) => dotOutline(dot, pen)),
-              ({ lines }) => lines.arrow,
-              stroke.strokeOpacity
-            )}
-          </g>
-        ))
+                </Fragment>
+              ))}
+              {filledOutlines(
+                inks,
+                arrow.dots.map((dot) => dotOutline(dot, pen)),
+                ({ lines }) => lines.arrow,
+                stroke.strokeOpacity
+              )}
+            </g>
+          ))
       );
     }
     case 'rotate': {

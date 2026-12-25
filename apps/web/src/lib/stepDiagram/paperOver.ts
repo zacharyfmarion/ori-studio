@@ -20,6 +20,8 @@ export interface PaperOver {
   touches(at: SvgPoint): boolean;
   /** Whether a point is under it, clear of that line. */
   covers(at: SvgPoint): boolean;
+  /** Whether a line from one point to another comes under it, or onto that line. */
+  crosses(from: SvgPoint, to: SvgPoint): boolean;
   /** Whether a dot there is under it, at least `gap` pens clear of that line. */
   holds(dot: OutlineDot, gap?: number): boolean;
   /** Whether nothing of a dot there would show past it. */
@@ -41,6 +43,7 @@ const EVERYWHERE: PaperOver = {
   hasEdge: false,
   touches: () => true,
   covers: () => true,
+  crosses: () => true,
   holds: () => true,
   hides: () => true,
 };
@@ -53,15 +56,17 @@ export function paperOver(
 ): PaperOver {
   const { cover, edge = 0, lap = 0 } = over;
   if (cover.length === 0) return EVERYWHERE;
-  const isOver = within(cover, project);
+  const faces = facesOf(cover, project);
+  const isOver = within(faces);
   const line = 2 * edge * project.scale;
   const isOverRound = ({ x, y }: SvgPoint, by: number) =>
     ROUND_A_DOT.every((way) => isOver({ x: x + by * way.x, y: y + by * way.y }));
   const hides = (dot: OutlineDot) => dotOutline(dot, pen).every(isOver);
   return {
     hasEdge: true,
-    touches: lap > 0 ? within(coverOfInk(over), project) : isOver,
+    touches: lap > 0 ? within(facesOf(coverOfInk(over), project)) : isOver,
     covers: (at) => isOverRound(at, line),
+    crosses: (from, to) => isOver(from) || faces.some((face) => meetsFace(from, to, face)),
     hides,
     // From the dot's middle: past its corners, the gap and the line itself.
     holds: (dot, gap = DOT_FROM_EDGE) =>
@@ -109,19 +114,43 @@ export function grown(ring: readonly SheetPoint[], by: number): [number, number]
   });
 }
 
-/** Whether a point is in any of the rings of a cover, as `project` draws them. */
-function within(cover: PaperCover, project: DiagramProjector): (at: SvgPoint) => boolean {
-  const faces = cover.map((face) => {
+/** A ring of a cover as it is drawn, and the box round it. */
+interface Face {
+  ring: readonly SvgPoint[];
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+function facesOf(cover: PaperCover, project: DiagramProjector): Face[] {
+  return cover.map((face) => {
     const ring = face.map((point) => project(point));
     const [xs, ys] = [ring.map(({ x }) => x), ring.map(({ y }) => y)];
     const [left, right] = [Math.min(...xs), Math.max(...xs)];
     return { ring, left, right, top: Math.min(...ys), bottom: Math.max(...ys) };
   });
+}
+
+/** Whether a point is in any of some faces. */
+function within(faces: readonly Face[]): (at: SvgPoint) => boolean {
   return (at) =>
     faces.some(
       ({ ring, left, right, top, bottom }) =>
         at.x >= left && at.x <= right && at.y >= top && at.y <= bottom && insideRing(at, ring)
     );
+}
+
+/** Whether a line from `a` to `b` meets any side of a face. */
+function meetsFace(a: SvgPoint, b: SvgPoint, { ring, left, right, top, bottom }: Face): boolean {
+  if (Math.max(a.x, b.x) < left || Math.min(a.x, b.x) > right) return false;
+  if (Math.max(a.y, b.y) < top || Math.min(a.y, b.y) > bottom) return false;
+  const side = (p: SvgPoint, q: SvgPoint, at: SvgPoint) =>
+    (q.x - p.x) * (at.y - p.y) - (q.y - p.y) * (at.x - p.x) > 0;
+  return ring.some((c, i) => {
+    const d = ring[(i + 1) % ring.length]!;
+    return side(a, b, c) !== side(a, b, d) && side(c, d, a) !== side(c, d, b);
+  });
 }
 
 /** Whether a point lies inside a ring (even-odd). */

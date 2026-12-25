@@ -153,7 +153,8 @@ function inWindow(depths: MarkDepths, window: PictureBox): MarkDepths {
   return {
     ...depths,
     covers: (at) =>
-      depths.covers(at).map(({ cover, edge, lap = 0 }) => ({
+      depths.covers(at).map(({ cover, edge, lap = 0, ...part }) => ({
+        ...part,
         cover: cover.map((ring) => ring.map((point) => intoBox(window, point))),
         edge: edge / unit,
         lap: lap / unit,

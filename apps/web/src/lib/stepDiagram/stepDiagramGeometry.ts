@@ -2880,23 +2880,27 @@ export interface WhiteArrowBand {
   half: number[];
   /** How long its head is. */
   head: number;
+  /** How far along it the notch of a cleft tail goes: no way, for any other. */
+  notch: number;
 }
 
 /**
  * The band {@link whiteArrowOutline} outlines along a path read as the lines
- * through `points`: its shaft, from its tail to its neck, and its head, whose
- * back is a point of its own at the neck. Null where that has no outline.
+ * through `points`, `drawnAt` as much of its size: its shaft, from its tail to
+ * its neck, and its head, whose back is a point of its own at the neck. Null
+ * where that has no outline.
  */
 export function whiteArrowBand(
   points: readonly Vec2[],
   size: WhiteArrowSize,
-  tail: WhiteArrowTail
+  tail: WhiteArrowTail,
+  drawnAt?: number
 ): WhiteArrowBand | null {
   const at = [0];
   for (let i = 1; i < points.length; i += 1) at.push(at[i - 1]! + dist(points[i - 1]!, points[i]!));
   const length = at[at.length - 1] ?? 0;
   if (!(length > 1e-9) || !Number.isFinite(length)) return null;
-  const fit = whiteArrowFit(length, size);
+  const fit = drawnAt ?? whiteArrowFit(length, size);
   const [neck, head] = [size.neck * fit, size.headLength * fit];
   const neckAt = length - head;
   // The run the neck is on, which the head carries on.
@@ -2919,6 +2923,7 @@ export function whiteArrowBand(
       0,
     ],
     head,
+    notch: tail === 'cleft' ? WHITE_ARROW_CLEFT * neck : 0,
   };
 }
 
@@ -2931,29 +2936,6 @@ export function whiteArrowBand(
  * as a curve. Twice the corners: about 130 for a regular arrow.
  */
 export const WHITE_ARROW_FLATTEN_INK = 0.01;
-
-/**
- * A white arrow as a picture draws it, along `path` in sheet units: its
- * outline in the projector's units, sized by its ink at one of its three
- * widths (`DIAGRAM_WHITE_ARROW_INK`), its runs within
- * {@link WHITE_ARROW_FLATTEN_INK} of the curve. The one place its drawn
- * shape is decided, as {@link pushArrowDrawn} is a push's, so its drawing and
- * the room a page leaves it agree. Null for a path of no length.
- */
-export function whiteArrowDrawn(
-  path: readonly DiagramCubic[],
-  width: DiagramWhiteArrowWidth,
-  tail: WhiteArrowTail,
-  project: DiagramProjector
-): SvgPoint[] | null {
-  const outline = whiteArrowOutline(
-    projectPath(path, project),
-    whiteArrowSize(width, project),
-    tail,
-    WHITE_ARROW_FLATTEN_INK * project.ink
-  );
-  return outline && outline.map(([x, y]) => ({ x, y }));
-}
 
 /** One of a white arrow's three widths, in the projector's units. */
 export function whiteArrowSize(

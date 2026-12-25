@@ -12,12 +12,13 @@ import {
   arrowheadCorners,
   strokedOutlinePoints,
   WHITE_ARROW_MITER_LIMIT,
+  whiteArrowSize,
   type SvgPoint,
 } from '../../lib/stepDiagram/stepDiagramGeometry';
 import { coverOfInk } from '../../lib/stepDiagram/paperOver';
 import type { GoingUnder } from '../../lib/stepDiagram/stepDiagramModel';
 import { lineUnder, ringUnder } from '../../lib/stepDiagram/strokeUnder';
-import { whiteArrowDots, whiteArrowLaid } from '../../lib/stepDiagram/whiteArrowUnder';
+import { whiteArrowInk } from '../../lib/stepDiagram/whiteArrowUnder';
 import {
   DEFAULT_DIAGRAM_STYLE,
   type DiagramStyle,
@@ -25,6 +26,7 @@ import {
 } from '../document/diagramDocument';
 import type { PicturePoint } from './annotationModel';
 import { annotationDrawing } from './annotationPrimitives';
+import { INK_UNITS } from './canvasInk';
 import { CANVAS_SIZES, markDepths } from './markUnder';
 import { CARD_FRAME_PX } from './paintAnnotations';
 import { pictureCover } from './pictureFlaps';
@@ -69,6 +71,11 @@ const SHAPES = [
   ['a solid line in its own colour', { kind: 'solid-line', color: '#cc2200' }, { inColor: true }],
 ] as [string, Shape, Tried?][];
 
+/** White and solid arrows. */
+const CURLED = SHAPES.flatMap(([name, shape]) =>
+  shape.kind === 'white-arrow' ? [[name, shape] as const] : []
+);
+
 const PAPER = documentPaperStyleOf(DEFAULT_DIAGRAM_STYLE);
 /** A diagram whose fold lines are in colours, not the ink of the paper's edges. */
 const IN_COLOR: DiagramStyle = {
@@ -89,8 +96,8 @@ interface Drawn {
   /** What is solid of it. */
   front: SvgPoint[][];
   dots: SvgPoint[][];
-  /** Its head, or the whole of a white arrow. */
-  outlined: Outlined | null;
+  /** Its head, or each part of a white arrow. */
+  outlined: Outlined[];
   pen: number;
 }
 
@@ -116,12 +123,8 @@ function drawnOf(
   const px = CARD_FRAME_PX * size;
   const { context, lines, primitives } = annotationDrawing([mark], frame, px, style, layers);
   const { project, marks } = context;
-  const covers = ({ cover, lap = 0 }: Pick<GoingUnder, 'cover' | 'lap'>): Outlined['over'] => {
-    const rings = (of: GoingUnder['cover']) =>
-      of.map((ring) => ring.map((point) => project(point)));
-    return { ink: rings(coverOfInk({ cover, lap })), fill: rings(cover) };
-  };
-  const parted = (ink: SvgPoint[][], pen: number, outlined: Outlined | null = null): Drawn => {
+  const rings = (of: GoingUnder['cover']) => of.map((ring) => ring.map((point) => project(point)));
+  const parted = (ink: SvgPoint[][], pen: number, outlined: Outlined[] = []): Drawn => {
     const isDot = (outline: SvgPoint[]) =>
       outline.length === 4 &&
       outline.every((a, i) => Math.abs(apart(a, outline[(i + 1) % 4]!) - pen) < 1e-3 * pen);
@@ -139,22 +142,24 @@ function drawnOf(
         .filter(({ role }) => role.endsWith('-hidden') === isUnder)
         .flatMap(({ cut }) => outlinesOf(cut!.d))
     );
-    return { front: front!, dots: dots!, outlined: null, pen: 2 * lines[0]!.halfWidth };
+    return { front: front!, dots: dots!, outlined: [], pen: 2 * lines[0]!.halfWidth };
   }
   const primitive = primitives[0]!;
   const pen = project.pens.arrow.width * project.ink;
   if (primitive.kind === 'white-arrow') {
-    const outline = whiteArrowLaid(primitive, project)!;
-    const dots = whiteArrowDots(outline, primitive.under!, project, pen);
-    const fill = along(outline, pen / 4);
+    const { parts, dots } = whiteArrowInk(primitive, project, pen)!;
     return parted(
       dots.map((dot) => dotOutline(dot, pen)),
       pen,
-      {
-        ink: [...fill, ...strokedOutlinePoints(outline, pen, WHITE_ARROW_MITER_LIMIT)],
-        fill,
-        over: covers(primitive.under!),
-      }
+      parts.map(({ outline, under }): Outlined => {
+        const fill = along(outline, pen / 4);
+        const [ink, white] = [under.flatMap(coverOfInk), under.flatMap(({ cover }) => cover)];
+        return {
+          ink: [...fill, ...strokedOutlinePoints(outline, pen, WHITE_ARROW_MITER_LIMIT)],
+          fill,
+          over: { ink: rings(ink), fill: rings(white) },
+        };
+      })
     );
   }
   if (primitive.kind === 'line') {
@@ -177,12 +182,15 @@ function drawnOf(
   if (!head) return parted(ink, pen);
   const corners = arrowheadCorners(head.head, head.mountain);
   const sides = along(corners, pen / 4);
-  return parted(ink, pen, {
-    // A mountain fold's is an outline in the arrow's pen, any other all ink.
-    ink: head.mountain ? [...sides, ...strokedOutlinePoints(corners, pen)] : sides,
-    fill: head.mountain && !head.under ? sides : [],
-    over: head.under ? null : covers(head.over ?? { cover: [] }),
-  });
+  const over = head.over ?? { cover: [] };
+  return parted(ink, pen, [
+    {
+      // A mountain fold's is an outline in the arrow's pen, any other all ink.
+      ink: head.mountain ? [...sides, ...strokedOutlinePoints(corners, pen)] : sides,
+      fill: head.mountain && !head.under ? sides : [],
+      over: head.under ? null : { ink: rings(coverOfInk(over)), fill: rings(over.cover) },
+    },
+  ]);
 }
 
 /** The outlines some path data draws, all of it lines. */
@@ -218,23 +226,24 @@ interface Place {
   hidden: boolean;
 }
 
-/** Where a mark so long goes under a flap: the mark, the picture's layers, and how far a point of a drawing is into the flap from its edge. */
-function placed(shape: Shape, long: number, { end, under, lean, size, hidden }: Place) {
-  // Across the middle, or a circle its edge cuts across.
-  const [from, to] = [
-    [25 - long / 2, 25.13],
-    [25 + long / 2, 24.87],
-  ] as const;
-  const centre = [26 - under / 6, 25] as const;
-  const isCircle = shape.kind === 'circle';
-  const edge = isCircle ? 25 : end === 'to' ? to[0] - under : from[0] + under;
+const inPicture = ([x, y]: readonly [number, number]): PicturePoint => [x * MM, y * MM];
+
+/**
+ * A flap from so many mm across the picture, half way down it, on past its right
+ * side or its left: the picture's layers, and how far a point of a drawing is
+ * into the flap from its edge.
+ */
+function flapFrom(
+  edge: number,
+  goesOn: 'right' | 'left',
+  { lean, size }: Pick<Place, 'lean' | 'size'>
+) {
   const [sine, cosine] = [Math.sin, Math.cos].map((of) => of((lean * Math.PI) / 180)) as [
     number,
     number,
   ];
   const slant = 75 * (sine / cosine);
-  const past = end === 'to' ? 150 : -100;
-  const inPicture = ([x, y]: readonly [number, number]): PicturePoint => [x * MM, y * MM];
+  const past = goesOn === 'right' ? 150 : -100;
   const flap = (
     [
       [edge + slant, -50],
@@ -244,6 +253,22 @@ function placed(shape: Shape, long: number, { end, under, lean, size, hidden }: 
     ] as const
   ).map(inPicture);
   const layers: PictureLayers = { orders: [], covers: [pictureCover(flap, 1)] };
+  const px = CARD_FRAME_PX * MM * size;
+  const into = ({ x, y }: SvgPoint) =>
+    (goesOn === 'right' ? 1 : -1) * ((x - edge * px) * cosine + (y - 25 * px) * sine);
+  return { layers, into };
+}
+
+/** Where a mark so long goes under a flap: the mark, and the flap. */
+function placed(shape: Shape, long: number, { end, under, hidden, ...place }: Place) {
+  // Across the middle, or a circle its edge cuts across.
+  const [from, to] = [
+    [25 - long / 2, 25.13],
+    [25 + long / 2, 24.87],
+  ] as const;
+  const centre = [26 - under / 6, 25] as const;
+  const isCircle = shape.kind === 'circle';
+  const edge = isCircle ? 25 : end === 'to' ? to[0] - under : from[0] + under;
   const mark = {
     id: 'mark',
     ...shape,
@@ -255,10 +280,30 @@ function placed(shape: Shape, long: number, { end, under, lean, size, hidden }: 
       ...(shape.kind.endsWith('-line') ? { ownPen: true } : {}),
     },
   } as KnownDiagramAnnotation;
-  const px = CARD_FRAME_PX * MM * size;
-  const into = ({ x, y }: SvgPoint) =>
-    (end === 'to' ? 1 : -1) * ((x - edge * px) * cosine + (y - 25 * px) * sine);
-  return { mark, layers, into };
+  return { mark, ...flapFrom(edge, end === 'to' ? 'right' : 'left', place) };
+}
+
+/** What of a head, or of a part of a white arrow, shows past the line of the edge, or is hidden short of it. */
+function amissRound(
+  { ink, fill, over }: Outlined,
+  into: (at: SvgPoint) => number,
+  inkEnds: number,
+  slight: number
+): string[] {
+  if (!over)
+    return ink.some((at) => into(at) < HALF_EDGE - slight) ? ['a head under it on the edge'] : [];
+  return (
+    [
+      [ink, over.ink, inkEnds, 'a head'],
+      [fill, over.fill, -HALF_EDGE, 'what fills a head'],
+    ] as const
+  ).flatMap(([points, cover, ends, what]) =>
+    points.flatMap((at) => {
+      const isHidden = underAny(at, cover);
+      if (!isHidden && into(at) > ends + slight) return [`${what} over the line of the edge`];
+      return isHidden && into(at) < ends - slight ? [`${what} hidden short of the edge`] : [];
+    })
+  );
 }
 
 /** What of the way a mark is drawn there is not as it should be; null where the flap is not over one end of it alone. */
@@ -266,8 +311,9 @@ function amiss(shape: Shape, place: Place, { long = 25, inColor = false }: Tried
   if (place.under > long - 1) return null;
   const { mark, layers, into } = placed(shape, long, place);
   const { most } = markDepths(mark, { layers, marks: [mark], ...CANVAS_SIZES })!;
+  if (most.from + most.to !== 1) return null;
   const drawn = drawnOf(mark, layers, place.size, inColor ? IN_COLOR : DEFAULT_DIAGRAM_STYLE);
-  if (!drawn || most.from + most.to !== 1) return null;
+  if (!drawn) return null;
   const { front, dots, outlined, pen } = drawn;
   const wrong: string[] = [];
   const slight = 0.02 * pen;
@@ -279,23 +325,9 @@ function amiss(shape: Shape, place: Place, { long = 25, inColor = false }: Tried
   const inkEnds = inColor ? -HALF_EDGE : LAP - HALF_EDGE;
   const furthest = Math.max(...front.flatMap((outline) => along(outline, pen / 4)).map(into));
   if (furthest > inkEnds + slight) wrong.push('solid over the line of the edge');
-  if (!outlined?.over?.ink.length && front.length > 0 && furthest < inkEnds - slight)
-    wrong.push('solid short of the edge');
-  if (!outlined) return wrong;
-  const { ink, fill, over } = outlined;
-  if (!over) {
-    if (ink.some((at) => into(at) < HALF_EDGE - slight)) wrong.push('a head under it on the edge');
-    return wrong;
-  }
-  for (const [points, cover, ends, what] of [
-    [ink, over.ink, inkEnds, 'a head'],
-    [fill, over.fill, -HALF_EDGE, 'what fills a head'],
-  ] as const)
-    for (const at of points) {
-      const isHidden = underAny(at, cover);
-      if (!isHidden && into(at) > ends + slight) wrong.push(`${what} over the line of the edge`);
-      if (isHidden && into(at) < ends - slight) wrong.push(`${what} hidden short of the edge`);
-    }
+  if (outlined.every(({ over }) => !over?.ink.length) && front.length > 0)
+    if (furthest < inkEnds - slight) wrong.push('solid short of the edge');
+  for (const each of outlined) wrong.push(...amissRound(each, into, inkEnds, slight));
   return [...new Set(wrong)];
 }
 
@@ -307,12 +339,14 @@ describe('where a mark goes under a flap', () => {
       const hasHidden = !isLine && shape.kind !== 'pleat-arrow';
       const ends = isLine ? (['from'] as const) : (['from', 'to'] as const);
       const { long = 25 } = tried;
+      // One that stops just short of it is run on under it.
+      const justShort = shape.kind === 'white-arrow' ? [-0.5] : [];
       const wrong: string[] = [];
       let [places, partly] = [0, 0];
       for (const size of [1, 2.5])
         for (const lean of [-70, -35, 0, 45, 72])
           // By one end, across the middle, and by the head at the other.
-          for (const under of [1.5, 4, long / 2, long - 3.4, long - 2.4])
+          for (const under of [...justShort, 1.5, 4, long / 2, long - 3.4, long - 2.4])
             for (const end of ends)
               for (const hidden of hasHidden ? [false, true] : [false]) {
                 const place = { end, under, lean, size, hidden };
@@ -323,6 +357,54 @@ describe('where a mark goes under a flap', () => {
               }
       expect(wrong).toEqual([]);
       expect(partly / places).toBeGreaterThan(0.6);
+    }
+  );
+
+  it.each(CURLED)(
+    '%s that curls back over the flap one of its ends is under is all in front at the other',
+    (_, shape) => {
+      const { width = 'regular' } = shape;
+      const { neck, headWidth } = whiteArrowSize(width, { ink: INK_UNITS / MM });
+      let parted = 0;
+      // Off the flap to its left, and back onto it so many widths of its head further down.
+      for (const heads of [0.82, 1, 1.5])
+        for (const size of [1, 2.5])
+          for (const lean of [-40, -20, 0, 20, 40])
+            for (const end of ['from', 'to'] as const)
+              for (const hidden of [false, true]) {
+                const legs = heads * headWidth;
+                const [from, to] = [-1, 1].map((way) => inPicture([40, 25 + (way * legs) / 2]));
+                const [out, back] = [-1, 1].map((way) => inPicture([0, 25 + way * legs]));
+                const mark = {
+                  id: 'mark',
+                  ...shape,
+                  from,
+                  to,
+                  path: [
+                    { at: from, out },
+                    { at: to, in: back },
+                  ],
+                  under: { [end]: 1, ...(hidden ? { hidden } : {}) },
+                } as KnownDiagramAnnotation;
+                const { layers, into } = flapFrom(25, 'right', { lean, size });
+                const { most } = markDepths(mark, { layers, marks: [mark], ...CANVAS_SIZES })!;
+                expect(most).toEqual({ from: 1, to: 1 });
+                const { dots, outlined, pen } = drawnOf(mark, layers, size, DEFAULT_DIAGRAM_STYLE)!;
+                if (outlined.length > 1) parted += 1;
+                // Half way between its tail and the barb of its head next to that.
+                const between = (25 - (headWidth - neck) / 4) * CARD_FRAME_PX * MM * size;
+                const isUnder = ({ y }: SvgPoint) => y < between === (end === 'from');
+                for (const { ink, fill, over } of outlined) {
+                  const behind = { ink: ink.filter(isUnder), fill: fill.filter(isUnder), over };
+                  expect(amissRound(behind, into, LAP - HALF_EDGE, 0.02 * pen)).toEqual([]);
+                  const front = ink.filter((at) => !isUnder(at));
+                  expect(front.filter((at) => underAny(at, over!.ink))).toEqual([]);
+                }
+                expect(dots.length > 0).toBe(!hidden);
+                expect(dots.flat().every(isUnder)).toBe(true);
+              }
+      // The paper over one end reaches the other of some, which is drawn apart.
+      expect(parted).toBeGreaterThan(20);
     }
   );
 });

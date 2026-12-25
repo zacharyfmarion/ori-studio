@@ -12,7 +12,7 @@
  */
 import type { WhiteArrowBand } from '../../lib/stepDiagram/stepDiagramGeometry';
 import type { PicturePoint } from './annotationModel';
-import { aside, facesWithin, paperAlong, type FoldLine } from './edgeCover';
+import { aside, facesWithin, paperAlong, slantOfCut, type FoldLine } from './edgeCover';
 import {
   common,
   cutAtFold,
@@ -113,12 +113,21 @@ export function bandDepths(
   const inDrawing = (at: number) => (at / length) * far;
   const runsThere = (runs: readonly Run[]) =>
     runs.map(([start, end]): Run => [inDrawing(start), inDrawing(end)]);
-  const under = (depths: EndDepths) => {
-    const taken = takenAt(steps, depths);
+  /** How far to either side of the arrow's cut in two its paper ends there, the line round that and the arrow's own. */
+  const clearOfCut = (at: number) => {
+    const { across, half } = sides.find(({ start, run }) => start + run >= at)!;
+    const line = Math.max(edge, cut.fold?.[2] ?? 0);
+    return Math.max(...half) * slantOfCut(cut.fold, across) + line + pen;
+  };
+  const roomsOf = (taken: readonly BandStretch[]) => {
     const rooms = new Map<PictureFlap, Run[]>();
     for (const { flap, run } of taken.flatMap((stretch) => stretch.rooms))
       rooms.set(flap, [...(rooms.get(flap) ?? []), ...runsThere([run])]);
-    const stretches = middleUnder(sides, rooms);
+    return rooms;
+  };
+  const under = (depths: EndDepths) => {
+    const taken = takenAt(steps, depths);
+    const stretches = middleUnder(sides, roomsOf(taken));
     const last = stretches[stretches.length - 1];
     const tip =
       last?.[1] === far
@@ -126,7 +135,7 @@ export function bandDepths(
         : ahead && taken.includes(ahead)
           ? far + pastTip(drawn, ahead.flaps)
           : undefined;
-    return { taken, rooms, stretches, tip };
+    return { taken, stretches, tip };
   };
   return {
     shape: 'arrow',
@@ -140,25 +149,42 @@ export function bandDepths(
       };
     },
     covers: ({ hidden: leftOut = false, ...depths }) => {
-      const { taken, rooms, tip } = under(depths);
+      const { taken, tip } = under(depths);
       const at = inDrawing(cut.canvas);
       // Left out past a fold line, it has its whole head there, as a fold arrow has: no edge hides it.
       const headShows = leftOut && tip !== undefined && Math.abs(tip - at) <= JOINED;
-      // As far out as a head is moved on, or its dots are kept from an edge (`whiteArrowDots`).
+      // As far out as a head is moved on, or its dots are kept from an edge (`whiteArrowInk`).
       const wide = Math.max(drawn.head, ...drawn.half) + Math.max(HEAD_NEAR, 2 * edge + pen);
       const paper = paperAlong(sides, wide, { cut: { at, fold: cut.fold }, edge });
-      const beside = taken.map(({ along }) => along);
       const near = Math.max(...drawn.half);
-      const cover = flaps.flatMap((flap) => {
-        // A bit of it over some other flap, too small to be a stretch, goes under with what it is beside.
-        const slight = clearOf(beside, laid.under.get(flap) ?? [], near);
-        return union([...(rooms.get(flap) ?? []), ...runsThere(slight)])
-          .filter(([start]) => !headShows || start !== at)
-          .flatMap(paper)
-          .flatMap((reached) => facesWithin(flap.faces, reached, edge));
+      const alongs = taken.map(({ along }) => along);
+      return union(alongs, JOINED).map((stretch) => {
+        const isIn = ([start, end]: Run) => start >= stretch[0] && end <= stretch[1];
+        const beside = alongs.filter(isIn);
+        const rooms = roomsOf(taken.filter(({ along }) => isIn(along)));
+        const over = new Map<PictureFlap, PicturePoint[][]>();
+        for (const flap of flaps) {
+          // A bit of it over some other flap, too small to be a stretch, goes under with what it is beside.
+          const slight = clearOf(beside, laid.under.get(flap) ?? [], near);
+          const cover = union([...(rooms.get(flap) ?? []), ...runsThere(slight)])
+            .filter(([start]) => !headShows || start !== at)
+            .flatMap(paper)
+            .flatMap((reached) => facesWithin(flap.faces, reached, edge));
+          if (cover.length > 0) over.set(flap, cover);
+        }
+        const isCut = [...rooms.values()].flat().some((run) => run.includes(at));
+        const others = [...stretches.from, ...stretches.to]
+          .filter(({ flaps, along }) => !isIn(along) && flaps.some((flap) => over.has(flap)))
+          .map(({ along }) => along);
+        const [[own], rest] = [runsThere([stretch]), runsThere(others)];
+        const [from, to] = partAbout(own!, rest, { length: far, clear: clearOfCut(at) });
+        return {
+          cover: [...over.values()].flat(),
+          edge,
+          lap: isCut ? lapAtCut(cut, lap) : lap,
+          part: [from / far, to / far],
+        };
       });
-      const isCut = [...rooms.values()].flat().some((run) => run.includes(at));
-      return [{ cover, edge, lap: isCut ? lapAtCut(cut, lap) : lap }];
     },
   };
 }
@@ -232,6 +258,25 @@ function bandStretches(laid: LaidBand, cut: Cut): Record<End, BandStretch[]> {
     });
   });
   return nearestFirst(stretches, ({ along }) => along);
+}
+
+/**
+ * The part of an arrow `length` long that goes under with a stretch of it: all
+ * of it, or as far as halfway to its `others` under the same flaps. One it meets
+ * where the arrow is cut in two starts `clear` of there, past the paper's end.
+ */
+function partAbout(
+  [start, end]: Run,
+  others: readonly Run[],
+  { length, clear }: { length: number; clear: number }
+): Run {
+  const before = others.flatMap(([, to]) =>
+    to < start ? [(to + start) / 2] : to === start ? [start - clear] : []
+  );
+  const after = others.flatMap(([from]) =>
+    from > end ? [(end + from) / 2] : from === end ? [end + clear] : []
+  );
+  return [Math.max(0, ...before), Math.min(length, ...after)];
 }
 
 /** What of some runs is further than `by` from all of `others`. */

@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { createDiagramRenderContext, diagramShapes } from './DiagramPrimitives';
 import { createDiagramProjector, foldArrowArc, type DiagramCubic } from './stepDiagramGeometry';
-import type { PaperCover, StepDiagramPrimitive } from './stepDiagramModel';
+import type { PaperCover, StepDiagramPrimitive, WhiteArrowUnder } from './stepDiagramModel';
 
 const UNIT = { width: 1, height: 1 };
 const PROJECT = createDiagramProjector(UNIT, 400);
@@ -218,7 +218,12 @@ describe('a white or solid arrow under the paper', () => {
     fill,
     ...(under ? { under } : {}),
   });
-  const TIP = { cover: OVER_TIP, tip: 0.35 / 0.6 };
+  /** Under some paper that can hide all of it, its tip from so far along it. */
+  const underPaper = (tip: number, cover = OVER_TIP, lap = 0): WhiteArrowUnder => ({
+    papers: [{ cover, edge: 0, lap, part: [0, 1] }],
+    tip,
+  });
+  const TIP = underPaper(0.35 / 0.6);
   const clipped = (path: Element) => path.closest('g[clip-path*="step-diagram-tuck-"]') !== null;
 
   it.each(FILLS)(
@@ -244,13 +249,13 @@ describe('a white or solid arrow under the paper', () => {
     const document = drawn([arrow(fill, { ...TIP, leftOut: true })]);
     expect(painted(document).length).toBeGreaterThan(0);
     expect(painted(document).every(clipped)).toBe(true);
-    const whole = drawn([arrow(fill, { cover: OVER_TIP, tip: 0, leftOut: true })]);
+    const whole = drawn([arrow(fill, { ...underPaper(0), leftOut: true })]);
     expect(painted(whole)).toHaveLength(0);
   });
 
   it('is clipped by one path to a clip, each inside the last, which a PDF keeps as clips', () => {
     const cover = [...OVER_TIP, box(0.5, 0.3, 0.7, 0.7)];
-    const document = drawn([arrow('white', { cover, tip: 0.5 })]);
+    const document = drawn([arrow('white', underPaper(0.5, cover))]);
     const clips = [...tuckClips(document)];
     expect(clips).toHaveLength(2);
     for (const clip of clips) {
@@ -264,8 +269,8 @@ describe('a white or solid arrow under the paper', () => {
   });
 
   it('has its ink go a lap over the line of the paper it is one in colour with, and never the white in it', () => {
-    const lap = 0.01;
-    const front = drawn([arrow('white', { ...TIP, lap })]);
+    const lapped = underPaper(0.35 / 0.6, OVER_TIP, 0.01);
+    const front = drawn([arrow('white', lapped)]);
     expect(tuckClips(front)).toHaveLength(2);
     const [face, outline] = [inside(front)[0]!, inside(front)[0]!.parentElement!];
     const ink = outline.parentElement!.querySelector('path[stroke-linejoin="miter"]')!;
@@ -273,10 +278,47 @@ describe('a white or solid arrow under the paper', () => {
     expect(paperFrom(face)).toBeCloseTo(flush, 6);
     expect(paperFrom(ink) - flush).toBeGreaterThan(0);
     // A solid one is ink all through.
-    const solid = drawn([arrow('black', { ...TIP, lap })]);
+    const solid = drawn([arrow('black', lapped)]);
     expect(tuckClips(solid)).toHaveLength(1);
     expect(paperFrom(painted(solid)[0]!)).toBeCloseTo(paperFrom(ink), 6);
   });
+
+  it.each(FILLS)(
+    'has the %s arrow that curls back over the paper in two parts, the one in front through no clip',
+    (fill) => {
+      // Off the paper to its left and back, its tip alone under it.
+      const corners = [
+        [0.8, 0.2],
+        [0.2, 0.2],
+        [0.2, 0.8],
+        [0.8, 0.8],
+      ] as const;
+      const papers = [{ cover: OVER_TIP, edge: 0, part: [0.5, 1] as const }];
+      const curled = {
+        ...arrow(fill, { papers, tip: 0.86 }),
+        path: corners.slice(1).map((b, i): DiagramCubic => [corners[i]!, corners[i]!, b, b]),
+      } as WhiteArrow;
+      // On the paper, and off it.
+      const drawings = [...drawn([curled]).querySelectorAll('g.step-diagram__arrow')];
+      expect(drawings).toHaveLength(2);
+      for (const drawing of drawings) {
+        const paths = [...drawing.querySelectorAll('path')];
+        const isLine = (path: Element) => path.getAttribute('stroke-linejoin') === 'miter';
+        const lines = paths.filter(isLine);
+        const fills = paths.filter((path) => !isLine(path)).slice(0, -1);
+        const isClosed = (path: Element) => path.getAttribute('d')!.endsWith('Z');
+        expect(lines.map(clipped)).toEqual([false, true]);
+        expect(fills.map(clipped)).toEqual([false, true]);
+        // No line across it where it is cut.
+        expect(lines.map(isClosed)).toEqual([false, false]);
+        expect(fills.map(isClosed)).toEqual([true, true]);
+        // The white in one part is not over the line round the other.
+        if (fill === 'white') expect(paths.slice(0, 2)).toEqual(fills);
+        // Its dots last, through no clip.
+        expect(clipped(paths.at(-1)!)).toBe(false);
+      }
+    }
+  );
 });
 
 describe('a mountain fold’s head', () => {

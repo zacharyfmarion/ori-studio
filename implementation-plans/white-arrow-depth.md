@@ -43,13 +43,22 @@ canvas's count on every surface.
 
 ### How it is drawn
 
-A Depth gives the primitive the paper over the arrow (`under.cover`): the faces
-of the flaps it takes, each cut to the stretch it takes them for, as far as the
-outside of the line their edge is drawn in.
+A Depth gives the primitive the papers over the arrow (`under.papers`), one for
+each stretch of it that goes under: the faces of the flaps it takes there, each
+cut to that stretch, as far as the outside of the line their edge is drawn in.
+Each says which part of the arrow it can hide (`part`): as far as half way to the
+next stretch the same flaps are over, or, where the arrow is cut in two, just
+past the cut. The rest of the arrow is in front of that paper wherever it crosses
+it, so one that curls back can have its tail in front of the very flap its tip is
+under.
 
 - In front, the arrow is drawn as ever, its fill and its outline clipped by
   that paper: nested clips, one even-odd path each, as a tucked head's are. The
   PDF writer keeps those as vector clips.
+- An arrow that some paper lies over outside its part as well is cut in two between
+  the two places (`arrowParts.ts`), and each part is clipped by the paper that can
+  hide it, alone. The fills are drawn first and then the outlines, so the cut does
+  not show. Any other arrow is drawn in one piece.
 - **Dotted**: under the paper its outline is in dots (`outlineDots.ts`), one pen
   on and two off, with one dot on every corner. Nothing is filled there, white or
   black.
@@ -147,8 +156,9 @@ marks with the same ends do (`diagram-annotate-multi-select.md`).
   `useFoldArrowDrawing.ts` and `components/fold/canvas/FoldActionLayer.tsx`
 - `lib/stepDiagram`: `stepDiagramModel.ts`, `stepDiagramGeometry.ts`,
   `DiagramPrimitives.tsx`, `markReach.ts`; new `whiteArrowUnder.ts`,
-  `paperOver.ts`, `strokeUnder.ts`, `arrowUnder.ts`, `arrowheadUnder.ts`,
-  `outlineDots.ts` and `headDots.ts`, in place of `tuckedArrowGeometry.ts`
+  `arrowParts.ts`, `paperOver.ts`, `strokeUnder.ts`, `arrowUnder.ts`,
+  `arrowheadUnder.ts`, `outlineDots.ts` and `headDots.ts`, in place of
+  `tuckedArrowGeometry.ts`
 - `lib/paper` and `packages/origami-simulator/src/paperScene.ts`: the two roles
 - `docs/analytics.md`
 
@@ -157,6 +167,7 @@ marks with the same ends do (`diagram-annotate-multi-select.md`).
 - [x] Model and file: `under` on a white arrow, `ownPen` on a line
 - [x] Count a band's flaps by lanes
 - [x] Draw it: clipped in front, dotted or left out under the paper, tucked tip
+- [x] An arrow that curls back keeps the end that is in front there whole
 - [x] The room a page leaves it follows what is drawn
 - [x] Lines dotted in their own pen; saved ones as they were
 - [x] One dot on each corner, on a white arrow and on a fold arrow's head

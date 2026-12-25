@@ -353,16 +353,22 @@ describe('a white or solid arrow at its Depths', () => {
     // Under the flap, then the sheet too: from the arrow’s middle, with no fold line.
     expect(markDepths(mark, on())!.most).toEqual({ from: 1, to: 2 });
     expect(underOf(mark)).toBeUndefined();
-    const { cover, ...dotted } = underOf(at(mark, { to: 1 }))!;
+    const dotted = underOf(at(mark, { to: 1 }))!;
     const half = mmInPictureUnits(HALF_EDGE);
     expect(dotted).toEqual({
+      papers: [
+        {
+          cover: expect.anything(),
+          edge: expect.closeTo(half, 9),
+          lap: expect.closeTo(half / 2, 9),
+          part: [0, 1],
+        },
+      ],
       tip: expect.closeTo(edgeAt, 6),
-      edge: expect.closeTo(half, 9),
-      lap: expect.closeTo(half / 2, 9),
     });
     // What is over it starts with the outside of the line the flap’s edge is drawn in.
-    expect(EDGE - acrossOf(cover)[0]!).toBeCloseTo(half, 9);
-    expect(underOf(at(mark, { to: 1, hidden: true }))).toEqual({ cover, ...dotted, leftOut: true });
+    expect(EDGE - acrossOf(dotted.papers[0]!.cover)[0]!).toBeCloseTo(half, 9);
+    expect(underOf(at(mark, { to: 1, hidden: true }))).toEqual({ ...dotted, leftOut: true });
   });
 
   it('is cut at the step’s fold line on the sheet, and in front where nothing is over it', () => {
