@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { PicturePoint } from '../annotate/annotationModel';
 import { mmInPictureUnits } from '../annotate/canvasInk';
 import type { KnownDiagramAnnotation } from '../document/diagramDocument';
+import { leastLineLength } from './foldLineLength';
 import {
   aloneEnd,
   blankPast,
-  leastLineLength,
   READ_EVERY,
   runOnStretches,
   stretchLengths,

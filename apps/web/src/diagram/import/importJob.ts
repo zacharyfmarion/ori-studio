@@ -17,6 +17,9 @@ import {
   randomDiagramId,
   uploadStepParts,
 } from '../document/diagramDocument';
+import { foldLinesBetween } from '../foldLines/foldLinesBetween';
+import { countFoldLinesDrawn } from '../foldLines/countFoldLinesDrawn';
+import { stepsWithFoldLines } from '../foldLines/foldLineCounts';
 import { poseCarryAfter, poseCarryAt, type PoseCarryLookup } from '../capture/poseCarry';
 import {
   assetFrom,
@@ -37,6 +40,8 @@ export interface ImportProgress {
   failures: { name: string; message: string }[];
   notices: { name: string; message: string }[];
   added?: number;
+  /** How many more steps have fold lines than before the import. */
+  lined?: number;
 }
 const CP_FILE = /\.cp$/i;
 const DEFOX_FILE = /\.defox$/i;
@@ -62,11 +67,17 @@ function importLanding({ diagram, anchor }: ImportTarget): PoseCarryLookup | nul
 }
 const MiB = 1024 * 1024;
 const assetBytes = ({ assets }: PreparedCp) => assets.reduce((sum, { bytes }) => sum + bytes, 0);
+export interface ImportOptions {
+  foldTimeoutMs: number;
+  /** Whether the steps have their fold lines drawn; null for files that are not asked about. */
+  foldLines: boolean | null;
+}
+
 /** Staging is job-local. Cancellation never reaches the live document. */
 export async function runImportJob(
   files: readonly PickedFile[],
   target: ImportTarget,
-  options: { foldTimeoutMs: number },
+  options: ImportOptions,
   signal: AbortSignal,
   foldSignal: AbortSignal,
   onProgress: (p: ImportProgress) => void
@@ -112,6 +123,14 @@ export async function runImportJob(
   let carried = 0;
   /** A crease pattern's steps join the import, and what there is to say of its sheets the list. */
   const stage = (name: string, prepared: PreparedCp) => {
+    if (options.foldLines) {
+      // Worked out as each step is ready, so placing them all at once finds it done.
+      let last = groups.at(-1)?.steps.at(-1);
+      for (const step of prepared.steps) {
+        if (last) foldLinesBetween(last, step, preparer.assets);
+        last = step;
+      }
+    }
     if (prepared.steps.length) groups.push(prepared);
     carried += prepared.carried;
     for (const { sheet, message } of prepared.refused)
@@ -316,7 +335,10 @@ export async function runImportJob(
     publish();
     await yieldUi();
     check();
-    progress.added = commitDiagramImport(groups, target);
+    progress.added = commitDiagramImport(groups, target, options.foldLines);
+    const { diagram } = useWorkspaceStore.getState();
+    progress.lined = Math.max(0, stepsWithFoldLines(diagram) - stepsWithFoldLines(target.diagram));
+    countFoldLinesDrawn('import', target.diagram, diagram);
     // As an upload records them, for the Step pane: what sanitizing changed in each picture.
     if (progress.added > 0) {
       const store = useWorkspaceStore.getState();
@@ -333,6 +355,7 @@ export async function runImportJob(
       count: bucketCount(progress.added, COUNT_BUCKETS),
       failures: bucketCount(progress.failures.length, COUNT_BUCKETS),
       carried: bucketCount(carried, COUNT_BUCKETS),
+      ...(options.foldLines === null ? {} : { fold_lines: options.foldLines ? 'on' : 'off' }),
     });
     return progress;
   } finally {

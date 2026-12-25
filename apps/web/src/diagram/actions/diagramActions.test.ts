@@ -35,6 +35,7 @@ function deps(): DiagramStepActionDeps {
     openInFold: vi.fn(),
     replaceFromReferences: vi.fn(),
     makeMarksEditable: vi.fn(),
+    switchFoldLines: vi.fn(),
     fromReferences: vi.fn(),
     fromFold: vi.fn(),
     importSteps: vi.fn(),
@@ -813,6 +814,32 @@ describe('the diagram step verbs', () => {
       disabled: true,
       hint: 'Its crease pattern isn’t open',
     });
+  });
+
+  it('offers Add and Remove Fold Lines each while it has something to do, in Picture', () => {
+    const bound = deps();
+    const flat = (state: Partial<DiagramStepActionState>) =>
+      build({ link: 'current', hasPicture: true, hasSource: true, ...state }, bound);
+    const picture = (state: Partial<DiagramStepActionState>) =>
+      group(flat(state), 'picture')!
+        .items.map((item) => item.id)
+        .filter((id) => id.endsWith('fold-lines'));
+    // A surface with a switch in their place asks for neither.
+    expect(picture({})).toEqual([]);
+    expect(picture({ foldLines: { add: false, remove: false } })).toEqual([]);
+    expect(picture({ foldLines: { add: true, remove: false } })).toEqual(['add-fold-lines']);
+    expect(picture({ foldLines: { add: false, remove: true } })).toEqual(['remove-fold-lines']);
+
+    const both = { foldLines: { add: true, remove: true } };
+    const add = diagramStepCommand(flat(both), 'add-fold-lines');
+    const remove = diagramStepCommand(flat(both), 'remove-fold-lines');
+    expect([add?.label, remove?.label]).toEqual(['Add Fold Lines', 'Remove Fold Lines']);
+    add?.run();
+    remove?.run();
+    expect(vi.mocked(bound.switchFoldLines).mock.calls).toEqual([[true], [false]]);
+    expect(diagramStepCommand(flat({ ...both, readOnly: true }), 'add-fold-lines')?.disabled).toBe(
+      true
+    );
   });
 
   describe('a step sent from References', () => {

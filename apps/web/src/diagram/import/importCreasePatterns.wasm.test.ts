@@ -28,8 +28,10 @@ import {
   stepsOf,
   type DiagramOwnedCpSource,
   type DiagramStep,
+  type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
 import { readDiagram, writeDiagram } from '../document/diagramFile';
+import * as foldLines from '../foldLines/foldLinesBetween';
 import { renderDefox } from './defoxRenderer.js';
 import { runImportJob, type ImportProgress } from './importJob';
 import { CpImportPreparer } from './prepareCp';
@@ -46,7 +48,7 @@ vi.mock('../../monitoring', async (importOriginal) => ({
   reportError: vi.fn(),
 }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), message: vi.fn(), success: vi.fn() } }));
-const analytics = vi.hoisted(() => ({ track: vi.fn() }));
+const analytics = vi.hoisted(() => ({ track: vi.fn(), trackDiagramFoldLinesDrawn: vi.fn() }));
 vi.mock('../../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../analytics')>()),
   ...analytics,
@@ -114,6 +116,18 @@ const at = (dx: number, lines: CpLine[]): CpLine[] =>
   lines.map(([kind, ax, ay, bx, by]) => [kind, ax + dx, ay, bx + dx, by]);
 /** Folded in half down its middle. */
 const HALVED: CpLine[] = [...rim(0), [3, 0, -200, 0, 200]];
+/** That folded in half again, across. */
+const QUARTERED: CpLine[] = [
+  ...[-200, 200].flatMap((side): CpLine[] => [
+    [1, -200, side, 0, side],
+    [1, 0, side, 200, side],
+    [1, side, -200, side, 0],
+    [1, side, 0, side, 200],
+    [3, 0, 0, 0, side],
+  ]),
+  [3, -200, 0, 0, 0],
+  [2, 0, 0, 200, 0],
+];
 /** Folded into thirds, over and under. */
 const PLEATED: CpLine[] = [...rim(-100, 100), [3, -100, -200, -100, 200], [2, 100, -200, 100, 200]];
 /** Rolled up over a strip too narrow for it: no order of its layers is right. */
@@ -143,6 +157,7 @@ const file = (name: string, text: string): PickedFile => {
 interface Run {
   target?: ImportTarget;
   foldTimeoutMs?: number;
+  foldLines?: boolean;
   cancel?: AbortSignal;
   finish?: AbortSignal;
   onProgress?: (progress: ImportProgress) => void;
@@ -151,7 +166,7 @@ const run = (files: PickedFile[], options: Run = {}) =>
   runImportJob(
     files,
     options.target ?? importTarget(),
-    { foldTimeoutMs: options.foldTimeoutMs ?? 20_000 },
+    { foldTimeoutMs: options.foldTimeoutMs ?? 20_000, foldLines: options.foldLines ?? true },
     options.cancel ?? new AbortController().signal,
     options.finish ?? new AbortController().signal,
     options.onProgress ?? (() => undefined)
@@ -229,6 +244,37 @@ describe.skipIf(!wasmAvailable)('importing crease patterns', () => {
     expect(state().redoDiagram()).toBe(true);
     expect(state().diagram).toBe(imported);
     expect(state().oristudioCpHistoryPast).toBe(edit.oristudioCpHistoryPast);
+  });
+
+  it('draws on each step the folds the next one makes, on the step it lands after too', async () => {
+    const lines = () =>
+      steps().map((step) =>
+        (step.annotations as KnownDiagramAnnotation[]).map(({ kind, imported }) => [kind, imported])
+      );
+    expect(await run([file('1.cp', cp(rim()))])).toMatchObject({ added: 1, lined: 0 });
+    const worked = vi.spyOn(foldLines, 'foldLinesBetween');
+    const result = await run([file('2.cp', cp(HALVED)), file('3.cp', cp(QUARTERED))]);
+    expect(result).toMatchObject({ added: 2, lined: 2, failures: [] });
+    const line = ['valley-line', 'untouched'];
+    expect(lines()).toEqual([[line], [line], []]);
+    // The two that were staged together were compared before they landed.
+    expect(worked).toHaveBeenCalledTimes(1);
+    expect(analytics.trackDiagramFoldLinesDrawn.mock.calls).toEqual([['import', 2]]);
+    await settled();
+    expect(state().undoDiagram()).toBe(true);
+    expect(lines()).toEqual([[]]);
+  });
+
+  it('draws none when asked not to, whatever the diagram does with other new steps', async () => {
+    await run([file('1.cp', cp(rim()))], { foldLines: false });
+    state().setDiagramAllFoldLines(true);
+    const without = await run([file('2.cp', cp(HALVED)), file('3.cp', cp(QUARTERED))], {
+      foldLines: false,
+    });
+    // The first step's own switch is on, and it draws the fold to the new one.
+    expect(without).toMatchObject({ added: 2, lined: 1 });
+    expect(steps().map(({ annotations }) => annotations.length)).toEqual([1, 0, 0]);
+    expect(Object.keys(state().diagram!.foldLines!.steps)).toEqual([steps()[0]!.id]);
   });
 
   it('keeps every step’s pattern through a saved file', async () => {
@@ -484,6 +530,7 @@ describe.skipIf(!wasmAvailable)('importing crease patterns', () => {
       count: '<=5',
       failures: '<=1',
       carried: '<=5',
+      fold_lines: 'on',
     });
     await settled();
   });

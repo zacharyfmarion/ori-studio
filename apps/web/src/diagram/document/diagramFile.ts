@@ -232,6 +232,7 @@ import {
   type QuarterTurns,
   type ReferencesPlanSettings,
 } from './diagramDocument';
+import { readFoldLines, writeFoldLines } from './foldLinesFile';
 import { readPageArrangements, writePageArrangements } from './pageArrangements';
 import { CP_DOCUMENT_KEYS, readCpDocumentAsset, writeCpDocumentAsset } from './cpDocumentAsset';
 import { readStepLight, writeStepLight } from './stepLightFile';
@@ -284,7 +285,8 @@ export function readDiagram(value: unknown, options: ReadDiagramOptions = {}): R
   );
   const arranged = readPageArrangements(value.pageArrangements);
   const titleBlock = readTitleBlockContent(value.titleBlockContent, assets);
-  const newer = readNewerFields(value, arranged.newer, titleBlock.newer);
+  const { foldLines, newer: newerFoldLines } = readFoldLines(value.foldLines);
+  const newer = readNewerFields(value, arranged.newer, titleBlock.newer, newerFoldLines);
   const document: DiagramDocument = {
     formatVersion: DIAGRAM_FORMAT_VERSION,
     id: typeof value.id === 'string' && value.id.length > 0 ? value.id : newId('diagram'),
@@ -303,6 +305,7 @@ export function readDiagram(value: unknown, options: ReadDiagramOptions = {}): R
     ...(Object.keys(titleBlock.content).length > 0
       ? { titleBlockContent: titleBlock.content }
       : {}),
+    ...(foldLines ? { foldLines } : {}),
     ...(newer ? { newer } : {}),
   };
   // The entries only a newer build's writing names go back with it, as they came.
@@ -328,6 +331,7 @@ const DOCUMENT_KEYS = new Set([
   'thumbnails',
   'pageArrangements',
   'titleBlockContent',
+  'foldLines',
 ]);
 /**
  * The page fields a build once wrote that this one has retired (the rule at
@@ -381,12 +385,14 @@ const CUSTOM_SIZE_KEYS: ReadonlySet<string> = new Set(['widthMm', 'heightMm']);
  * page arrangement this build does not read (`pageArrangements`, read by
  * `readPageArrangements`): the page is packed here as if none were stored.
  * And so is a part of the title block's content (`readTitleBlockContent`):
- * shown as the nearest here.
+ * shown as the nearest here. A field of the fold lines it has no name for
+ * (`readFoldLines`) goes back beside this build's own.
  */
 function readNewerFields(
   value: Record<string, unknown>,
   pageArrangements: Record<string, unknown>,
-  titleBlockContent: Record<string, unknown>
+  titleBlockContent: Record<string, unknown>,
+  foldLines: DiagramNewerFields['foldLines']
 ): DiagramNewerFields | undefined {
   const fields = Object.fromEntries(
     Object.entries(value).filter(([key]) => !DOCUMENT_KEYS.has(key))
@@ -403,6 +409,7 @@ function readNewerFields(
     ...(page ? { page } : {}),
     ...(Object.keys(pageArrangements).length > 0 ? { pageArrangements } : {}),
     ...(Object.keys(titleBlockContent).length > 0 ? { titleBlockContent } : {}),
+    ...(foldLines ? { foldLines } : {}),
   };
   return Object.keys(newer).length > 0 ? newer : undefined;
 }
@@ -614,6 +621,7 @@ export function writeDiagram(
     document.page.layout === 'flow' ? document.pageArrangements : undefined,
     newer?.pageArrangements
   );
+  const foldLines = writeFoldLines(document.foldLines, newer?.foldLines);
   return {
     formatVersion: DIAGRAM_FORMAT_VERSION,
     id: document.id,
@@ -627,6 +635,7 @@ export function writeDiagram(
       Object.entries(document.assets).map(([id, asset]) => [id, writeAsset(asset)])
     ),
     ...(pageArrangements ? { pageArrangements } : {}),
+    ...(foldLines ? { foldLines } : {}),
     ...thumbnails.table(),
     ...newer?.fields,
   };

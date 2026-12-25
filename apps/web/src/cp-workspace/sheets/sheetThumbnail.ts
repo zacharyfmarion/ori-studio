@@ -194,13 +194,17 @@ const EMPTY_THUMBNAIL: SheetThumbnail = { viewBox: '0 0 100 100', strokes: [] };
 /**
  * A fitted thumbnail as a step keeps it, whatever drew it — a region of
  * Edit's pattern, a Fold step's crease pattern: its strokes to a tenth of the
- * 100-unit box — plenty for a corner, and short in the file — within what a
- * file takes back ({@link withinStoredBudget}). An empty one for nothing
+ * 100-unit box — plenty for a corner, and short in the file — or to finer
+ * parts of a unit, `perUnit`, where more than a corner is read from it; within
+ * what a file takes back ({@link withinStoredBudget}). An empty one for nothing
  * drawable. What a Diagram step links and a Fold state's picture both keep.
  */
-export function storedSheetThumbnail(thumbnail: SheetThumbnail | null): SheetThumbnail {
+export function storedSheetThumbnail(
+  thumbnail: SheetThumbnail | null,
+  perUnit = 10
+): SheetThumbnail {
   if (!thumbnail) return EMPTY_THUMBNAIL;
-  const snap = (value: number) => Math.round(value * 10) / 10 + 0;
+  const snap = (value: number) => Math.round(value * perUnit) / perUnit + 0;
   // The fold angle is kept as it came: snapped, a crease just short of 180°
   // would round to a full fold.
   const snapped = thumbnail.strokes.map((stroke) =>
