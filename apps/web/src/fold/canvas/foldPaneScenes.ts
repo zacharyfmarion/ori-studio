@@ -24,6 +24,7 @@ import type { PreparedConnectedSpread } from '../../layer-spread/connectedScene'
  *
  * Pure: no React, no store, no renderer.
  */
+import { creaseRuns, type CreaseRun } from '@treemaker/origami-simulator';
 import type { Point } from '../../lib/geometry';
 import type {
   PaperItem,
@@ -32,7 +33,7 @@ import type {
   PaperScene,
   ScenePoint,
 } from '../../lib/paper/paperScene';
-import { creaseRuns, runEnds, type CreaseRun } from '../../cp-workspace/folded/foldedCreaseRuns';
+import { runEnds } from '../../cp-workspace/folded/foldedCreaseRuns';
 import {
   foldedFlatPaperScene,
   type FoldedFlatPaperSceneOptions,

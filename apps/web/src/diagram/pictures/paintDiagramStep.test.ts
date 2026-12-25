@@ -9,7 +9,8 @@ import {
   referencesStep,
   scenePicture,
 } from '../document/diagramSteps.fixtures';
-import { sheetWithCrease } from '../../lib/paper/paperScene.fixtures';
+import type { PaperItem } from '../../lib/paper/paperScene';
+import { face, line, sceneOf, sheetWithCrease, SQUARE } from '../../lib/paper/paperScene.fixtures';
 import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import {
   paintAsset,
@@ -19,7 +20,10 @@ import {
   poseTransform,
   sceneMeasure,
   stepPictureSource,
+  type PictureBox,
+  type StepPictureSource,
 } from './paintDiagramStep';
+import type { CoveringMarks } from './sceneUnderMarks';
 import { annotatedStepUrl, closeUpPictureUrl, stepPictureUrl } from './useStepPictureUrl';
 import {
   cachedPictureUrl,
@@ -300,6 +304,81 @@ describe('paintStepPicture', () => {
     expect(paintScene({ kind: 'scene', picture, pattern: false }, hidden)!.svg).not.toContain(
       '#00ff00'
     );
+  });
+
+  describe('and an aux crease too short to read as a line', () => {
+    // On a sheet of 100: one 0.6 long at y 20, and one 80 long at y 50 whose middle piece is 0.4.
+    const items = [
+      face([SQUARE]),
+      line('aux', [20, 20], [20.6, 20]),
+      line('aux', [10, 50], [49.8, 50]),
+      line('aux', [49.8, 50], [50.2, 50]),
+      line('aux', [50.2, 50], [90, 50]),
+    ];
+    const pictureOf = (scene: PaperItem[]) => ({
+      ...scenePicture(),
+      sceneJson: storedSceneJson(sceneOf(scene))!,
+    });
+    const pen = { width: 0.25, color: '#00ff00' as const, dash: null, cap: 'butt' as const };
+    const style = { style: { ...DEFAULT_PAPER_STYLE, auxCreases: { visible: true, pen } } };
+    const drawn = (
+      source: Partial<Extract<StepPictureSource, { kind: 'scene' }>> = {},
+      cull: PictureBox | null = null
+    ) =>
+      paintScene(
+        { kind: 'scene', picture: pictureOf(items), pattern: false, ...source },
+        style,
+        undefined,
+        1,
+        cull
+      )!.svg.split('<line').length - 1;
+
+    it('leaves it out of a folded model, and not out of a crease pattern', () => {
+      expect(drawn()).toBe(3);
+      expect(drawn({ pattern: true })).toBe(4);
+    });
+
+    it('measures the crease, not what an enlarged step’s window takes in of it', () => {
+      const window = (x: number, y: number) => ({ x, y, width: 0.001, height: 0.001 });
+      expect(drawn({}, window(0.5, 0.5))).toBe(1);
+      expect(drawn({}, window(0.203, 0.2))).toBe(0);
+    });
+
+    it('draws what a mark along a longer crease leaves of it', () => {
+      const covering: CoveringMarks = {
+        lines: [
+          [
+            [0.1, 0.5],
+            [0.897, 0.5],
+          ],
+        ],
+        tolerance: 5e-5,
+        key: 'mark',
+      };
+      expect(drawn({ covering })).toBe(1);
+      // A small face stroked round in the aux pen: its other three sides stay, however short.
+      const corner = face(
+        [
+          [
+            [0, 0],
+            [3, 0],
+            [3, 0.5],
+            [0, 0.5],
+          ],
+        ],
+        { outline: 'aux' }
+      );
+      const top: CoveringMarks = {
+        ...covering,
+        lines: [
+          [
+            [0, 0],
+            [0.03, 0],
+          ],
+        ],
+      };
+      expect(drawn({ picture: pictureOf([face([SQUARE]), corner]), covering: top })).toBe(3);
+    });
   });
 
   it('draws a fixed picture as it is stored', () => {

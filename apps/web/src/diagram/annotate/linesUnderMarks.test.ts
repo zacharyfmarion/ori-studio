@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import type { PaperLineItem } from '../../lib/paper/paperScene';
 import { face, line, SQUARE } from '../../lib/paper/paperScene.fixtures';
 import {
   createDiagram,
+  type DiagramCpRender,
   type DiagramScenePicture,
   type DiagramStep,
   type DiagramStyle,
@@ -11,7 +13,15 @@ import { diagramSurfaceStyle } from '../pictures/diagramPaperStyle';
 import { storedScene } from '../pictures/storedScene';
 import { storedSceneUnderMarks } from '../pictures/sceneUnderMarks';
 import { hidesLinesUnder, linesUnderMarks, markLineCover } from './linesUnderMarks';
-import { annotation, FLAT, IN_3D, NO_ASSETS, sceneStep, uploadStep } from './pictureSnap.fixtures';
+import {
+  annotation,
+  FLAT,
+  IN_3D,
+  NO_ASSETS,
+  PATTERN,
+  sceneStep,
+  uploadStep,
+} from './pictureSnap.fixtures';
 
 const style = createDiagram().style;
 
@@ -134,6 +144,36 @@ describe('linesUnderMarks', () => {
       );
       expect(markLineCover({ ...alongTop, to: [0.5, 0] }, outlined, NO_ASSETS, style)).toBe('part');
     }
+  });
+
+  it('leaves alone a fold’s aux crease too short to be drawn, and hides the end of a longer one', () => {
+    // A figure 20 across, folded from a sheet of 100: 0.7 is too short there, 0.035 of the frame.
+    const step = (crease: PaperLineItem, render: DiagramCpRender = FLAT) =>
+      sceneStep(
+        [
+          face([
+            [
+              [0, 0],
+              [20, 0],
+              [20, 20],
+              [0, 20],
+            ],
+          ]),
+          crease,
+        ],
+        render
+      );
+    const short = line('aux', [5, 10], [5.7, 10]);
+    const mark = annotation({ kind: 'valley-line', from: [0.25, 0.5], to: [0.285, 0.5] });
+    expect(markLineCover(mark, step(short), NO_ASSETS, style)).toBe('none');
+    expect(linesUnderMarks(withMarks(step(short), mark), NO_ASSETS, style)).toBeNull();
+    const end = {
+      ...short,
+      whole: { a: [5, 10], b: [15, 10], onBoundary: [false, false] },
+    } satisfies PaperLineItem;
+    expect(markLineCover(mark, step(end), NO_ASSETS, style)).toBe('whole');
+    // A crease pattern draws them all.
+    expect(markLineCover(mark, step(short, PATTERN), NO_ASSETS, style)).toBe('whole');
   });
 
   it('never hides anything on an upload', () => {
