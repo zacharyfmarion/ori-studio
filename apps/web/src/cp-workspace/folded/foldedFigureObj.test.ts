@@ -368,6 +368,15 @@ describe('folded3dFigureObjExport', () => {
     expect(mock.solve).toHaveBeenCalledWith(MODEL, signal);
   });
 
+  it('offers the spread for a fold that passes through itself, which still has layers', () => {
+    const obj = folded3dFigureObjExport(
+      figure(1, 'local_crossing'),
+      MODEL,
+      new AbortController().signal
+    )!;
+    expect(obj.spread).toMatchObject({ kind: 'spatial', initial: { on: true, amount: 1 } });
+  });
+
   it('offers no spread for a fold with no determined layer order, and writes it as folded', async () => {
     const obj = folded3dFigureObjExport(
       figure(1, 'no_layer_order'),
@@ -378,7 +387,7 @@ describe('folded3dFigureObjExport', () => {
     expect(await obj.build()).toBe(
       foldedFigureObj(folded3dObjMesh(MATERIAL, MATERIAL.positions, MODEL.span))
     );
-    await expect(obj.build({ on: true, amount: 1 })).rejects.toThrow('determined, closed fold');
+    await expect(obj.build({ on: true, amount: 1 })).rejects.toThrow('requires a layer order');
   });
 
   it('opens the dialog on the spatial spread the window draws, else off at the amount Spread layers turns on at', () => {

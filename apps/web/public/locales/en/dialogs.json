@@ -257,6 +257,13 @@
     "width": "Width",
     "writingPdf": "Writing PDF…"
   },
+  "diagramFoldLines": {
+    "caption": "Step {{number}}, with the folds that make step {{next}}",
+    "no": "No Thanks",
+    "text": "When you add a step, Ori Studio can draw its folds on the step before it, as mountain and valley lines. You can change this later in Settings, or for one diagram in the Step pane.",
+    "title": "Draw fold lines automatically?",
+    "yes": "Draw Fold Lines"
+  },
   "drawPattern": {
     "apply": "Apply",
     "discard": "Your changes to this pattern aren’t in the diagram yet. Close and discard them?",
@@ -1017,6 +1024,11 @@
       "light": "Light"
     },
     "close": "Close settings",
+    "diagram": {
+      "autoFoldLines": "Draw fold lines automatically",
+      "autoFoldLinesHint": "When you add a step, the folds that make it are drawn on the step before it as mountain and valley lines.",
+      "foldLines": "Fold lines"
+    },
     "general": {
       "analytics": "Send anonymous usage analytics and crash reports to help improve Ori Studio",
       "privacy": "Privacy",
@@ -1235,10 +1247,11 @@
     },
     "tab": {
       "appearance": "Appearance",
+      "diagram": "Diagram Workspace",
       "general": "General",
       "paper": "Paper",
       "shortcuts": "Shortcuts",
-      "workspace": "Workspace"
+      "workspace": "Edit Workspace"
     },
     "title": "Settings",
     "updates": {

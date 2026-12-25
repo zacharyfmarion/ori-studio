@@ -25,6 +25,10 @@ import { TooltipProvider } from './ui/Tooltip';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+if (!Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = () => {};
+}
+
 const initialSettingsState = useSettingsStore.getInitialState();
 const initialLayoutState = useLayoutStore.getInitialState();
 const initialShortcutState = useShortcutStore.getInitialState();
@@ -121,6 +125,7 @@ function rowChecked(label: string): boolean {
 
 const ORIEDITA_DEFAULTS_LABEL = 'Use Oriedita defaults';
 const WELCOME_LABEL = 'Show welcome screen on startup';
+const FOLD_LINES_LABEL = 'Draw fold lines automatically';
 const FOLD_WARNING_LABEL = 'Warn before folding a crease pattern with flat-foldability errors';
 const SUGGEST_DETECTION_LABEL = 'Suggest detecting crease patterns in images added to the canvas';
 const ANALYTICS_LABEL =
@@ -284,12 +289,45 @@ describe('SettingsModal', () => {
     expect(sections).toEqual([{ section: 'general' }, { section: 'paper' }]);
   });
 
-  it('opens the requested tab and can reset the layout', async () => {
+  it('brings the open tab into view, for the strip a phone scrolls', () => {
+    const shown = vi.spyOn(Element.prototype, 'scrollIntoView');
+    renderModal('paper');
+    act(() => findExactButton('Diagram Workspace').click());
+    expect(shown.mock.contexts).toEqual([
+      findExactButton('Paper'),
+      findExactButton('Diagram Workspace'),
+    ]);
+  });
+
+  it('names a workspace’s tab after it', () => {
+    const rendered = renderModal('workspace');
+    const heading = () => rendered.querySelector('.settings-modal__header h2')?.textContent;
+    expect(heading()).toBe('Edit Workspace');
+    act(() => findExactButton('Diagram Workspace').click());
+    expect(heading()).toBe('Diagram Workspace');
+  });
+
+  it('switches fold lines for new diagram steps, off until the author says', () => {
+    const client = stubPostHogClient();
+    renderModal('diagram', client);
+    client.capture.mockClear();
+    const said = () => useSettingsStore.getState().diagramAutoFoldLines;
+    expect([rowChecked(FOLD_LINES_LABEL), said()]).toEqual([false, null]);
+    act(() => rowSwitch(FOLD_LINES_LABEL).click());
+    expect([rowChecked(FOLD_LINES_LABEL), said()]).toEqual([true, true]);
+    act(() => rowSwitch(FOLD_LINES_LABEL).click());
+    expect([rowChecked(FOLD_LINES_LABEL), said()]).toEqual([false, false]);
+    expect(client.capture.mock.calls).toEqual([
+      ['diagram fold lines switched', { to: 'on', via: 'settings' }],
+      ['diagram fold lines switched', { to: 'off', via: 'settings' }],
+    ]);
+  });
+
+  it('can reset the layout, whichever workspace is open', async () => {
     const resetLayout = vi.fn();
     useLayoutStore.setState({ resetLayout });
 
-    const rendered = renderModal('workspace');
-    expect(rendered.textContent).toContain('Workspace');
+    const rendered = renderModal('general');
 
     act(() => {
       findButton('Reset Workspace Layout').click();

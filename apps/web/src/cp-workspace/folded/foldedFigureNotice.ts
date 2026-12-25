@@ -1,10 +1,10 @@
 /**
  * What a placed 3D figure has to say about itself, if anything.
  *
- * The kernel's verdict is three-way and only one of the three is silent. A
- * refusal is a different type entirely — it means *no figure*, and it is
- * answered at the fold, not on the canvas (see `fold3dRefusalMessage`); this
- * module speaks only for a figure that **exists and draws**.
+ * Of the kernel's verdicts only `folded` is silent. A refusal is a different
+ * type entirely — it means *no figure*, and it is answered at the fold, not on
+ * the canvas (see `fold3dRefusalMessage`); this module speaks only for a figure
+ * that **exists and draws**.
  *
  * None of these is an error and none destroys the figure — the principle the
  * flat path already states for a layer-ordering contradiction. They ride on the
@@ -56,7 +56,12 @@ export interface FoldedFigureNoticeAction {
 }
 
 export interface FoldedFigureNotice {
-  id: 'local-crossing' | 'transversal-crossing' | 'no-layer-order' | 'layer-order-attention';
+  id:
+    | 'local-crossing'
+    | 'transversal-crossing'
+    | 'face-crossing'
+    | 'no-layer-order'
+    | 'layer-order-attention';
   tone: 'warn' | 'error';
   /** Short, for the toolbar chip and the dropdown subtitle. */
   label: string;
@@ -121,6 +126,7 @@ export function orderReasonDetail(t: TFunction, reason: OristudioCpFold3dOrderRe
   // Literal keys so the i18n extractor can see them (see apps/web/CLAUDE.md).
   switch (reason.code) {
     case 'contradictory_seeds':
+    case 'contradictory_layers':
       return t(
         'panels:fold3dVerdict.noLayerOrderContradictorySeeds',
         'Two faces each have to be above the other, so no stacking can satisfy both.'
@@ -208,6 +214,19 @@ export function foldedFigureNotice(
             : null,
       };
     }
+    case 'face_crossing':
+      return {
+        id: 'face-crossing',
+        tone: 'warn',
+        label: t('panels:fold3dVerdict.localCrossingLabel', 'Passes through itself'),
+        detail: t('panels:fold3dVerdict.faceCrossing', {
+          defaultValue_one: 'The paper passes through itself along one line.',
+          defaultValue_other: 'The paper passes through itself along {{count}} lines.',
+          count: verdict.crossings,
+        }),
+        // The red on the figure says where, and no crease is the one at fault.
+        action: null,
+      };
     case 'no_layer_order':
       return {
         id: 'no-layer-order',

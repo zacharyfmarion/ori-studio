@@ -119,6 +119,7 @@ import {
   isPointKind,
   isWithinReach,
   rectangleAngle,
+  saysOwnPen,
   sinkArrowOf,
   unitsPerFrame,
   type AnnotationReach,
@@ -231,6 +232,7 @@ import {
   type QuarterTurns,
   type ReferencesPlanSettings,
 } from './diagramDocument';
+import { readFoldLines, writeFoldLines } from './foldLinesFile';
 import { readPageArrangements, writePageArrangements } from './pageArrangements';
 import { CP_DOCUMENT_KEYS, readCpDocumentAsset, writeCpDocumentAsset } from './cpDocumentAsset';
 import { readStepLight, writeStepLight } from './stepLightFile';
@@ -283,7 +285,8 @@ export function readDiagram(value: unknown, options: ReadDiagramOptions = {}): R
   );
   const arranged = readPageArrangements(value.pageArrangements);
   const titleBlock = readTitleBlockContent(value.titleBlockContent, assets);
-  const newer = readNewerFields(value, arranged.newer, titleBlock.newer);
+  const { foldLines, newer: newerFoldLines } = readFoldLines(value.foldLines);
+  const newer = readNewerFields(value, arranged.newer, titleBlock.newer, newerFoldLines);
   const document: DiagramDocument = {
     formatVersion: DIAGRAM_FORMAT_VERSION,
     id: typeof value.id === 'string' && value.id.length > 0 ? value.id : newId('diagram'),
@@ -302,6 +305,7 @@ export function readDiagram(value: unknown, options: ReadDiagramOptions = {}): R
     ...(Object.keys(titleBlock.content).length > 0
       ? { titleBlockContent: titleBlock.content }
       : {}),
+    ...(foldLines ? { foldLines } : {}),
     ...(newer ? { newer } : {}),
   };
   // The entries only a newer build's writing names go back with it, as they came.
@@ -327,6 +331,7 @@ const DOCUMENT_KEYS = new Set([
   'thumbnails',
   'pageArrangements',
   'titleBlockContent',
+  'foldLines',
 ]);
 /**
  * The page fields a build once wrote that this one has retired (the rule at
@@ -380,12 +385,14 @@ const CUSTOM_SIZE_KEYS: ReadonlySet<string> = new Set(['widthMm', 'heightMm']);
  * page arrangement this build does not read (`pageArrangements`, read by
  * `readPageArrangements`): the page is packed here as if none were stored.
  * And so is a part of the title block's content (`readTitleBlockContent`):
- * shown as the nearest here.
+ * shown as the nearest here. A field of the fold lines it has no name for
+ * (`readFoldLines`) goes back beside this build's own.
  */
 function readNewerFields(
   value: Record<string, unknown>,
   pageArrangements: Record<string, unknown>,
-  titleBlockContent: Record<string, unknown>
+  titleBlockContent: Record<string, unknown>,
+  foldLines: DiagramNewerFields['foldLines']
 ): DiagramNewerFields | undefined {
   const fields = Object.fromEntries(
     Object.entries(value).filter(([key]) => !DOCUMENT_KEYS.has(key))
@@ -402,6 +409,7 @@ function readNewerFields(
     ...(page ? { page } : {}),
     ...(Object.keys(pageArrangements).length > 0 ? { pageArrangements } : {}),
     ...(Object.keys(titleBlockContent).length > 0 ? { titleBlockContent } : {}),
+    ...(foldLines ? { foldLines } : {}),
   };
   return Object.keys(newer).length > 0 ? newer : undefined;
 }
@@ -613,6 +621,7 @@ export function writeDiagram(
     document.page.layout === 'flow' ? document.pageArrangements : undefined,
     newer?.pageArrangements
   );
+  const foldLines = writeFoldLines(document.foldLines, newer?.foldLines);
   return {
     formatVersion: DIAGRAM_FORMAT_VERSION,
     id: document.id,
@@ -626,6 +635,7 @@ export function writeDiagram(
       Object.entries(document.assets).map(([id, asset]) => [id, writeAsset(asset)])
     ),
     ...(pageArrangements ? { pageArrangements } : {}),
+    ...(foldLines ? { foldLines } : {}),
     ...thumbnails.table(),
     ...newer?.fields,
   };
@@ -920,6 +930,7 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
             ...(under.from !== undefined ? { from: under.from } : {}),
             ...(under.to !== undefined ? { to: under.to } : {}),
             ...(under.hidden ? { hidden: under.hidden } : {}),
+            ...(under.ownPen ? { ownPen: under.ownPen } : {}),
           },
         }
       : {}),
@@ -2188,7 +2199,7 @@ const ANNOTATION_FIELDS: Readonly<Record<DiagramAnnotationKind, ReadonlySet<stri
     'pleat-arrow': fields('kinks', 'mirrored', 'under', 'behind', 'constantHead'),
     // `fishtail` only as this change's first builds wrote it (`readPushLook`).
     'push-arrow': fields('look', 'fishtail'),
-    'white-arrow': fields('path', 'width', 'tail', 'fill'),
+    'white-arrow': fields('path', 'width', 'tail', 'fill', 'under'),
     'repeat-arrow': fields('repeats'),
     'turn-over': fields('axis'),
     rotate: fields('rotate'),
@@ -2809,9 +2820,9 @@ function readFill(value: unknown): 'black' | undefined | typeof NEWER | null {
 
 /**
  * How deep a mark goes in the folds: unsaid or empty, not at all. An end its
- * kind has no Depth at, or `hidden` on a kind that is only dotted, is a newer
- * build's; a Depth that is not a whole number from one, or not a record, is
- * damage.
+ * kind has no Depth at, `hidden` on a kind that is only dotted, or `ownPen` on
+ * one that never says, is a newer build's; a Depth that is not a whole number
+ * from one, or not a record, is damage.
  */
 function readUnder(
   value: unknown,
@@ -2820,7 +2831,11 @@ function readUnder(
   if (value === undefined) return undefined;
   if (!isRecord(value)) return null;
   const ends = depthEnds(kind);
-  const known: readonly string[] = canHideUnder(kind) ? [...ends, 'hidden'] : ends;
+  const known: readonly string[] = [
+    ...ends,
+    ...(canHideUnder(kind) ? ['hidden'] : []),
+    ...(saysOwnPen(kind) ? ['ownPen'] : []),
+  ];
   if (Object.keys(value).some((key) => !known.includes(key))) return NEWER;
   const under: DiagramUnder = {};
   for (const end of ends) {
@@ -2829,10 +2844,14 @@ function readUnder(
     if (depth === null) return null;
     under[end] = depth;
   }
-  const hidden = readFlag(value.hidden);
-  if (hidden === null) return null;
+  const [hidden, ownPen] = [readFlag(value.hidden), readFlag(value.ownPen)];
+  if (hidden === null || ownPen === null) return null;
   if (under.from === undefined && under.to === undefined) return undefined;
-  return hidden ? { ...under, hidden: true } : under;
+  return {
+    ...under,
+    ...(hidden ? { hidden: true as const } : {}),
+    ...(ownPen ? { ownPen: true as const } : {}),
+  };
 }
 
 /**

@@ -43,6 +43,7 @@ export function withDepths(
       ...nearestDepths(depths, takenUnder(mark, mark.behind, on)),
       // A mountain arrow looped round an edge goes out of sight there; every other is dotted.
       hidden: mark.kind === 'mountain-arrow' && mark.hook === true,
+      ownPen: true,
     });
   });
 }

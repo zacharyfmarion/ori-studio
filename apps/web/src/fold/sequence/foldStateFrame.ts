@@ -12,8 +12,8 @@
  *
  * The thumbnails are `SheetThumbnail`s, fitted as the pattern pickers fit one
  * (`fitSheetThumbnail`) and held to what a Diagram file takes back
- * (`storedSheetThumbnail`, snapped to a tenth as a captured step's is), so a
- * Diagram step linked to a Fold step can keep the same picture (plan D17).
+ * (`storedSheetThumbnail`), so a Diagram step linked to a Fold step can keep
+ * the same picture (plan D17).
  *
  * Pure: no React, no store, no engine.
  */
@@ -255,7 +255,7 @@ function stroke(
   return { x1: from[0], y1: -from[1], x2: to[0], y2: -to[1], role };
 }
 
-/** Fitted, snapped to a tenth of its 100-unit box and held to what a file takes back, as a captured step's is. */
+/** Fitted, snapped to a tenth of its 100-unit box and held to what a file takes back. */
 function storedThumbnail(strokes: readonly SheetStroke[]): SheetThumbnail | null {
   const fitted = fitSheetThumbnail(strokes);
   return fitted ? storedSheetThumbnail(fitted) : null;

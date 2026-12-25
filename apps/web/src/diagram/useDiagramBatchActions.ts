@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import {
@@ -30,6 +30,8 @@ import {
 } from './document/diagramDocument';
 import { canDuplicateSteps, canNudgeSteps } from './document/stepOrder';
 import { isPlacedStep } from './document/stepPlace';
+import { switchStepsFoldLines } from './foldLines/foldLineActions';
+import { foldLineVerbs } from './foldLines/foldLineStatus';
 
 /**
  * The batch verbs (`actions/diagramBatchActions.ts`) bound to the store, for
@@ -47,7 +49,8 @@ function batchGate(
   ids: readonly string[],
   readOnly: boolean,
   run: DiagramBatchActionState['run'],
-  statusOf: (step: DiagramStep) => DiagramLinkStatus | null | undefined
+  statusOf: (step: DiagramStep) => DiagramLinkStatus | null | undefined,
+  adding = false
 ): DiagramBatchActionState {
   const selected = new Set(ids);
   const numbers: number[] = [];
@@ -58,6 +61,7 @@ function batchGate(
   let poseAgain = 0;
   let placed = false;
   let takesView = false;
+  const foldLines = { add: false, remove: false, adding };
   let number = 0;
   for (const entry of diagram.steps) {
     if (isTurn(entry)) {
@@ -77,6 +81,9 @@ function batchGate(
     }
     if (isPlacedStep(entry)) placed = true;
     if (isStepViewMode(stepViewModeOf(entry))) takesView = true;
+    const { add, remove } = foldLineVerbs(diagram, entry);
+    foldLines.add ||= add;
+    foldLines.remove ||= remove;
     const kind = selectedRefreshKind(entry, statusOf(entry) ?? undefined, diagram.style);
     if (kind === 'refresh') refreshable += 1;
     else if (kind === 'pose') poseAgain += 1;
@@ -96,6 +103,7 @@ function batchGate(
     run,
     placed,
     takesView,
+    foldLines,
   };
 }
 
@@ -117,7 +125,9 @@ function bindBatchActions(
   ids: readonly string[],
   gate: DiagramBatchActionState,
   t: TFunction,
-  via: DiagramStepsActionVia
+  via: DiagramStepsActionVia,
+  /** Told of Add Fold Lines while it runs, for a surface that shows it waiting. */
+  onAdding?: (running: Promise<unknown>) => void
 ): DiagramBatchActions {
   const store = useWorkspaceStore.getState;
   const count = ids.length;
@@ -141,6 +151,13 @@ function bindBatchActions(
       const gathered = diagram !== null && isSplit(diagram, ids);
       if (store().moveDiagramStepsToNumber(ids, number))
         trackDiagramStepsReordered('position', count, gathered);
+    },
+    switchFoldLines: (on) => {
+      const switching = switchStepsFoldLines(ids, on).then((switched) => {
+        if (switched)
+          trackDiagramStepsActedOn(on ? 'add_fold_lines' : 'remove_fold_lines', count, via);
+      });
+      if (on) onAdding?.(switching);
     },
     resetLayout: () => {
       if (store().resetDiagramStepPlaces(ids)) trackDiagramStepsActedOn('reset_layout', count, via);
@@ -210,16 +227,27 @@ export function useDiagramBatchActions(): DiagramBatchActions | null {
     );
   }, [diagram, ids, several]);
   const statuses = useDiagramLinkStatuses(steps, true);
+  // The selection whose fold lines are being worked out: hundreds of steps take a moment.
+  const [addingTo, setAddingTo] = useState<readonly string[] | null>(null);
+  const onAdding = useCallback(
+    (running: Promise<unknown>) => {
+      setAddingTo(ids);
+      void running.finally(() => setAddingTo((current) => (current === ids ? null : current)));
+    },
+    [ids]
+  );
+  const adding = addingTo === ids;
   return useMemo(
     () =>
       !diagram || !several
         ? null
         : bindBatchActions(
             ids,
-            batchGate(diagram, ids, readOnly, run, (step) => statuses.get(step.id)),
+            batchGate(diagram, ids, readOnly, run, (step) => statuses.get(step.id), adding),
             t,
-            'pane'
+            'pane',
+            onAdding
           ),
-    [diagram, ids, several, readOnly, run, statuses, t]
+    [diagram, ids, several, readOnly, run, statuses, adding, onAdding, t]
   );
 }

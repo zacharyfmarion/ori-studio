@@ -249,6 +249,13 @@
     "width": "幅",
     "writingPdf": "PDF を作成中…"
   },
+  "diagramFoldLines": {
+    "caption": "ステップ {{next}} への折りを描いたステップ {{number}}",
+    "no": "描かない",
+    "text": "Ori Studio は、ステップを追加したときに、その折りを前のステップに山折り線と谷折り線で描けます。あとから「設定」で変更でき、折り図ごとにはステップペインで変更できます。",
+    "title": "折り線を自動で描きますか？",
+    "yes": "折り線を描く"
+  },
   "drawPattern": {
     "apply": "適用",
     "discard": "このパターンへの変更はまだ折り図に反映されていません。閉じて破棄しますか？",
@@ -982,6 +989,11 @@
       "light": "ライト"
     },
     "close": "設定を閉じる",
+    "diagram": {
+      "autoFoldLines": "折り線を自動で描く",
+      "autoFoldLinesHint": "ステップを追加すると、そのステップになる折りを、前のステップに山折り線と谷折り線で描きます。",
+      "foldLines": "折り線"
+    },
     "general": {
       "analytics": "Ori Studio の改善に役立てるため、匿名の利用状況データとクラッシュレポートを送信する",
       "privacy": "プライバシー",
@@ -1196,10 +1208,11 @@
     },
     "tab": {
       "appearance": "外観",
+      "diagram": "折り図ワークスペース",
       "general": "一般",
       "paper": "用紙",
       "shortcuts": "ショートカット",
-      "workspace": "ワークスペース"
+      "workspace": "編集ワークスペース"
     },
     "title": "設定",
     "updates": {

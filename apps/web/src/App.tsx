@@ -15,6 +15,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { PaperExportModal } from './components/paperExport/PaperExportModal';
 import { DiagramExportModal } from './components/diagram/DiagramExportModal';
 import { DiagramReferencesModal } from './components/diagram/DiagramReferencesBrowser';
+import { DiagramFoldLinesQuestion } from './components/diagram/DiagramFoldLinesQuestion';
 import { DiagramFoldModal } from './components/diagram/DiagramFoldModal';
 import {
   FoldImportOverlay,
@@ -218,6 +219,10 @@ export default function App() {
       {/* The crease pattern editor, from a Diagram step: under every other modal too. */}
       <OverlayErrorBoundary id="cp-editor">
         <CpEditorMount />
+      </OverlayErrorBoundary>
+      {/* Whether to draw fold lines at all, over the Diagram only, once that editor has closed. */}
+      <OverlayErrorBoundary id="diagram-fold-lines">
+        <DiagramFoldLinesQuestion />
       </OverlayErrorBoundary>
       <OverlayErrorBoundary id="help">
         <HelpModal />

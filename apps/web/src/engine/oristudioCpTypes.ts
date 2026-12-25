@@ -835,6 +835,8 @@ export type OristudioCpFold3dOrderReason =
       second_rule: OristudioCpSeedKindCode;
       second_line: number;
     }
+  /** Two layers each forced above the other, though no two creases say so alone. */
+  | { code: 'contradictory_layers'; upper: number; lower: number }
   | { code: 'no_layer_order'; component: number; faces: number; variables: number }
   | { code: 'face_id_out_of_range'; component: number; face: number; faces_total: number }
   | { code: 'search_failed'; component: number }
@@ -853,10 +855,13 @@ export type OristudioCpFold3dCrossing =
 /**
  * What the fold concluded about a figure it placed.
  *
- * The three non-`folded` conditions are independent and can co-occur; the
- * kernel applies one documented precedence (`no_layer_order` >
- * `transversal_crossing` > `local_crossing`) and every count it hides is still
- * on the snapshot, so nothing is lost.
+ * The non-`folded` conditions are independent and can co-occur; the kernel
+ * applies one documented precedence (`no_layer_order` > `transversal_crossing` >
+ * `local_crossing` > `face_crossing`). What the verdict leaves out is still
+ * drawn: the render model's `conflict_faces` and `conflict_lines` hold every
+ * conflict found, whichever one is named here.
+ *
+ * `face_crossing` counts the separate lines its faces cross along.
  *
  * `folded` means **no crossing was detected**, never *no crossing exists*: the
  * crossing predicate is sound but not complete.
@@ -865,6 +870,7 @@ export type OristudioCpFold3dVerdict =
   | { verdict: 'folded' }
   | { verdict: 'local_crossing'; vertices: number }
   | { verdict: 'transversal_crossing'; crossings: number }
+  | { verdict: 'face_crossing'; crossings: number }
   | { verdict: 'no_layer_order'; reason: OristudioCpFold3dOrderReason };
 
 /**
@@ -1103,6 +1109,14 @@ export interface OristudioCpFolded3dRenderModel {
    *  a mountain/valley code so the payload bakes in no convention. */
   edge_fold_degrees: number[];
   undetermined_cells: number;
+  /**
+   * Faces proven to be at fault, ascending: they pass through each other, or
+   * each would have to lie above the other. Absent when there are none, so a
+   * search that merely gave up names no face.
+   */
+  conflict_faces?: number[];
+  /** Where the paper passes through itself, 6 per line as {@link edge_points}. */
+  conflict_lines?: number[];
 }
 
 /**

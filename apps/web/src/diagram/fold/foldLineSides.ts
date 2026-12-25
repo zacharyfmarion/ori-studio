@@ -4,7 +4,7 @@
  * heads off that stretch as off any line (`foldArrowLooks.ts`), both read.
  *
  * A line lacks what two whole cycles of its dash are longer than it, at the
- * smallest print (`leastLineLength`). It runs on equally past both ends,
+ * smallest print (`foldLineLength.ts`). It runs on equally past both ends,
  * unless one end opens onto blank page and the other onto the model: then
  * past the end on blank page alone, never onto the model. No end hands its
  * share to the other.
@@ -26,11 +26,7 @@
 import type { PicturePoint } from '../annotate/annotationModel';
 import { mmInPictureUnits, SMALLEST_PRINTED_PICTURE } from '../annotate/canvasInk';
 import type { DiagramLineEnd, KnownDiagramAnnotation } from '../document/diagramDocument';
-import { BUILT_IN_PAPER_PRESETS } from '../../lib/paper/paperPresets';
-import { PT_PER_MM } from '../../lib/paper/paperSvg';
-
-/** How many whole cycles of its dash a fold line shows, at least. */
-export const LINE_CYCLES = 2;
+import { leastLineLength, type LineKind } from './foldLineLength';
 
 const mm = mmInPictureUnits;
 
@@ -44,8 +40,6 @@ const MEET = mm(0.25);
 const MIRRORED = mm(0.5);
 
 export const LINE_ENDS: readonly DiagramLineEnd[] = ['from', 'to'];
-
-export type LineKind = 'valley-line' | 'mountain-line';
 
 export type FoldLine = KnownDiagramAnnotation & { kind: LineKind };
 
@@ -66,28 +60,6 @@ export const along = (p: PicturePoint, u: PicturePoint, t: number): PicturePoint
 
 export const distance = (a: PicturePoint, b: PicturePoint): number =>
   Math.hypot(a[0] - b[0], a[1] - b[1]);
-
-/** A pen's dash period, in pt: as `centredDashOffset` repeats it. */
-function periodPt(pen: { width: number; dash: readonly number[] | null }): number {
-  const runs = pen.dash ?? [];
-  const sum = runs.reduce((total, run) => total + run, 0);
-  return (runs.length % 2 === 1 ? 2 * sum : sum) * pen.width;
-}
-
-/**
- * The shortest a line of `kind` shows {@link LINE_CYCLES} whole cycles of its
- * dash at `print` of the 50 mm frame — the smallest print unless another is
- * asked for — in picture units: in the widest of the built-in styles' pens
- * for it (the Default's 0.825 pt; the Diagram's 0.75 pt needs a tenth less).
- */
-export function leastLineLength(kind: LineKind, print = SMALLEST_PRINTED_PICTURE): number {
-  const pt = Math.max(
-    ...BUILT_IN_PAPER_PRESETS.map(({ style }) =>
-      periodPt(kind === 'valley-line' ? style.valleyDiagramCreases : style.mountainDiagramCreases)
-    )
-  );
-  return mm((LINE_CYCLES * pt) / PT_PER_MM) / print;
-}
 
 /** What a line lacks of {@link leastLineLength}, in picture units: none or less where it is long enough. */
 export function lineNeed(line: FoldLine): number {

@@ -9,13 +9,13 @@ import { NumberRow, SegmentedRow } from '../ui/fieldRows';
 /**
  * The selected marks' place in the folds, its own section of the Layers
  * inspector: how many flaps an arrow goes under at its tail and at its tip, or
- * a line or a circle all along, from 0, in front of them all; and, on a fold
- * arrow that goes under one, whether it is dotted there or left out. An end with
- * nothing over it says so in its row, and its Depth cannot be raised. Only a flat
- * fold knows its flaps: on any other picture the section is the one line that
- * says so, in place of controls that would refuse, and a mark keeps its Depths,
- * drawn in front. Marks with a Depth at each end and marks with one for all of
- * them share none.
+ * a line or a circle all along, from 0, in front of them all; and, on a fold,
+ * white or solid arrow that goes under one, whether it is dotted there or left
+ * out. An end with nothing over it says so in its row, and its Depth cannot be
+ * raised. Only a flat fold knows its flaps: on any other picture the section is
+ * the one line that says so, in place of controls that would refuse, and a mark
+ * keeps its Depths, drawn in front. Marks with a Depth at each end and marks
+ * with one for all of them share none.
  */
 export function DiagramDepthControls(props: DepthControlsProps) {
   const ends = sharedDepthEnds(props.marks);

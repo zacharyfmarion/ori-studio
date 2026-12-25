@@ -59,17 +59,17 @@ export const layFoldPreviewArrows: LayFoldPreviewArrows = (step, steps) => {
   if (!marks.some(({ kind }) => STEP_ARROWS.has(kind))) return null;
   return {
     space,
-    drawnAt: (ink, ringRadius) => {
+    drawnAt: (sizes) => {
       const primitives: StepDiagramPrimitive[] = [];
       const arrows: number[] = [];
       for (const mark of marks) {
         const isArrow = STEP_ARROWS.has(mark.kind);
         if (!isArrow && mark.kind !== 'circle') continue;
-        const drawnAs = inProportion(mark, ink, layers);
+        const drawnAs = inProportion(mark, sizes.ink, layers);
         const compiled = compiledAnnotation(drawnAs);
         if (compiled?.kind !== 'mark') continue;
         const hidden =
-          isArrow && layers ? underPaper(mark, { layers, marks, ink, ringRadius, drawnAs }) : null;
+          isArrow && layers ? underPaper(mark, { layers, marks, ...sizes, drawnAs }) : null;
         if (isArrow) arrows.push(primitives.length);
         primitives.push(underFlaps(compiled.primitive, mark, hidden));
       }

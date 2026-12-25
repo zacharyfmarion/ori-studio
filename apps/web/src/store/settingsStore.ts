@@ -106,7 +106,8 @@ import type { LayerSpreadOptions } from '../cp-workspace/folded/foldedLayerSprea
 import { readLayerSpread, writeLayerSpread } from '../cp-workspace/folded/layerSpreadSettings';
 import { NEWER } from '../lib/documentFile';
 
-export type SettingsTab = 'general' | 'appearance' | 'paper' | 'shortcuts' | 'workspace';
+export type SettingsTab =
+  'general' | 'appearance' | 'paper' | 'shortcuts' | 'workspace' | 'diagram';
 
 const SHOW_WELCOME_ON_STARTUP_KEY = storageKey(STORAGE_KEYS.showWelcomeOnStartup);
 const CP_DETECT_SUGGESTIONS_KEY = storageKey(STORAGE_KEYS.cpDetectSuggestions);
@@ -134,6 +135,7 @@ const DIAGRAM_ANNOTATE_SHADE_COLOR_KEY = storageKey(STORAGE_KEYS.diagramAnnotate
 const DIAGRAM_ANNOTATE_PUSH_SHAPE_KEY = storageKey(STORAGE_KEYS.diagramAnnotatePushShape);
 const DIAGRAM_REFERENCES_MARKS_KEY = storageKey(STORAGE_KEYS.diagramReferencesMarks);
 const DIAGRAM_FOLD_MERGE_PRECREASES_KEY = storageKey(STORAGE_KEYS.diagramFoldMergePrecreases);
+const DIAGRAM_AUTO_FOLD_LINES_KEY = storageKey(STORAGE_KEYS.diagramAutoFoldLines);
 const SIMULATOR_SETTINGS_KEY = storageKey(STORAGE_KEYS.simulatorSettings);
 
 /**
@@ -483,6 +485,14 @@ interface SettingsState {
    * too. On until it is turned off; kept as you left it.
    */
   diagramFoldMergePrecreases: boolean;
+  /**
+   * Whether the Diagram draws each step's fold lines as steps are added
+   * (`diagram/foldLines/`), for a diagram that does not say itself. Null until
+   * the author is asked, the first time there are any to draw, or sets it here.
+   */
+  diagramAutoFoldLines: boolean | null;
+  /** They closed that question without an answer: it waits until the app is next opened. Not kept. */
+  diagramAutoFoldLinesPutOff: boolean;
   openSettings: (tab?: SettingsTab) => void;
   closeSettings: () => void;
   setBpTreeLayer: (layer: BpTreeViewLayerKey, visible: boolean) => void;
@@ -509,6 +519,8 @@ interface SettingsState {
   setDiagramAnnotatePushShape: (value: DiagramPushShape) => void;
   setDiagramReferencesMarks: (value: PaperExportMarks) => void;
   setDiagramFoldMergePrecreases: (value: boolean) => void;
+  setDiagramAutoFoldLines: (value: boolean) => void;
+  putOffDiagramAutoFoldLines: () => void;
   /** `null` hands the choice back to the paper style. */
   setReferencesShowAuxCreases: (value: boolean | null) => void;
   /** Write one field of a slot's style. Editing export while it follows display detaches it. */
@@ -600,6 +612,8 @@ export const useSettingsStore = create<SettingsState>()(
         readJson<unknown>(DIAGRAM_REFERENCES_MARKS_KEY, null)
       ),
       diagramFoldMergePrecreases: readBoolean(DIAGRAM_FOLD_MERGE_PRECREASES_KEY, true),
+      diagramAutoFoldLines: readOptionalBoolean(DIAGRAM_AUTO_FOLD_LINES_KEY),
+      diagramAutoFoldLinesPutOff: false,
       openSettings: (tab) => set({ isSettingsOpen: true, settingsInitialTab: tab ?? null }),
       closeSettings: () => set({ isSettingsOpen: false, settingsInitialTab: null }),
       setBpTreeLayer: (layer, visible) =>
@@ -769,6 +783,13 @@ export const useSettingsStore = create<SettingsState>()(
         // No event: each pull says whether it merged (`fold step sent to diagram`'s `merge_precreases`).
         set({ diagramFoldMergePrecreases: value });
       },
+      setDiagramAutoFoldLines: (value) => {
+        if (get().diagramAutoFoldLines === value) return;
+        writeOptionalBoolean(DIAGRAM_AUTO_FOLD_LINES_KEY, value);
+        // No event here: the question and the Settings switch each send their own.
+        set({ diagramAutoFoldLines: value });
+      },
+      putOffDiagramAutoFoldLines: () => set({ diagramAutoFoldLinesPutOff: true }),
       setReferencesShowAuxCreases: (value) => {
         if (get().referencesShowAuxCreases === value) return;
         writeOptionalBoolean(REFERENCES_SHOW_AUX_CREASES_KEY, value);

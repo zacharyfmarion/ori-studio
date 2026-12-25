@@ -1049,6 +1049,7 @@
       "xRayNothing": "此窗口中没有可去掉的层"
     },
     "batch": {
+      "annotationActions": "标注操作",
       "delete": "删除 {{entries}}",
       "duplicate": "复制 {{entries}}",
       "lockedNote_other": "{{steps}} 由更新版本的 Ori Studio 创建。可以在这里移动或删除，但不能复制或更改。",
@@ -1234,6 +1235,31 @@
       "unknown": "尚未检查：折叠仍在折叠其步骤",
       "withTurn": "连同前面的转向"
     },
+    "foldLines": {
+      "add": "添加折线",
+      "adding": "正在查找这些步骤之间的折叠",
+      "allHelp": "把折成每个步骤所需的折叠以山折线和谷折线绘制在它的前一个步骤上。你自己关闭的步骤保持关闭。",
+      "anotherDesign": "步骤 {{number}} 是另一张折痕图",
+      "automatic": "自动折线",
+      "hidden": "折到步骤 {{number}} 的折叠在此图中被遮住",
+      "lines_other": "来自步骤 {{number}} 的 {{count}} 条线",
+      "linesSomeRemoved_other": "来自步骤 {{number}} 的 {{count}} 条线，已移除 {{removed}} 条",
+      "needsRefresh": "刷新此图后即可绘制",
+      "newStepsOnly": "仅新步骤",
+      "nextShowsFolds": "步骤 {{number}} 已显示自己的折线",
+      "noNewFold": "步骤 {{number}} 没有新的折叠",
+      "noNext": "有下一步后才会绘制",
+      "noPaper": "此图不能有折线",
+      "notFlat": "只有平折的图才能有折线",
+      "nothingToCompare": "步骤 {{number}} 没有可比较的折痕图",
+      "notNewSteps": "新步骤已关闭",
+      "own": "这些折线是你自己画的",
+      "remove": "移除折线",
+      "removed": "你已移除来自步骤 {{number}} 的线",
+      "showsFolds": "此图已显示自己的折线",
+      "someSteps_other": "{{count}} 个步骤中已开启 {{on}} 个",
+      "tooMany": "折线太多，无法绘制"
+    },
     "grid": {
       "addStep": "添加步骤",
       "insertHere": "在此添加步骤",
@@ -1279,8 +1305,11 @@
       "folderTooLarge": "该文件夹包含超过10,000个条目。请选择较小的文件夹。",
       "foldFailed": "折叠失败；步骤保留其折痕图。",
       "foldingHeading": "折叠",
+      "foldLines": "绘制折线",
+      "foldLinesHelp": "把折成每个步骤所需的折叠以山折线和谷折线绘制在它的前一个步骤上。",
       "foldTimeout": "折叠超出了时间限制；步骤保留其折痕图。",
       "formats": "CP · Defox · SVG · PNG · JPEG · WebP",
+      "lined": "带折线的步骤：{{total}}",
       "linesOutside_other": "已略过纸张之外的 {{count}} 条线。",
       "menu": "导入步骤…",
       "menuButton": "导入",
@@ -1838,6 +1867,7 @@
       "revealHint": "拖动以显示层次 · 滚动以缩放"
     },
     "stepPane": {
+      "allSteps": "所有步骤",
       "annotate": "标注",
       "annotations": "标注",
       "areaStepOutOfDate": "已过期：步骤 {{number}}",
@@ -3096,6 +3126,7 @@
     }
   },
   "fold3dVerdict": {
+    "faceCrossing_other": "纸张沿 {{count}} 条线穿过了自身。",
     "localCrossing_one": "纸张在 1 个顶点处穿过了自身。",
     "localCrossing_other": "纸张在 {{count}} 个顶点处穿过了自身。",
     "localCrossingLabel": "纸张自相穿透",

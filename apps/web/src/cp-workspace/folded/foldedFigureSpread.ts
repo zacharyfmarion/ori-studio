@@ -19,7 +19,7 @@ import type {
 } from '../../engine/oristudioCpTypes';
 import type { LayerSpreadOptions } from './foldedLayerSpread';
 import type { FoldedFigureSpreadStatus } from './foldedFigureSpreadStatus';
-import { foldedFigureHasLayerOrder } from './foldedFigureState';
+import { folded3dHasLayerOrder, foldedFigureHasLayerOrder } from './foldedFigureState';
 
 export interface SpatialSpread {
   readonly kind: 'spatial';
@@ -80,7 +80,7 @@ export function foldedFigureSpreadBlock(
 ): FoldedFigureSpreadBlock | null {
   if (figure.spread?.kind === 'newer') return 'newer';
   if (figure.folded3d != null) {
-    if (figure.folded3d.verdict.verdict !== 'folded') return 'no-layer-order';
+    if (!folded3dHasLayerOrder(figure.folded3d)) return 'no-layer-order';
     if (figure.displayStyle !== 'Paper5') return 'spatial-look';
     if (figure.spread?.kind === 'record') return 'recipe';
     if (figure.status === 'error' || figure.handle == null) return 'refold';

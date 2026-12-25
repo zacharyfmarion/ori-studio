@@ -138,6 +138,12 @@ export const STORAGE_KEYS = {
    * (`diagram/fold/foldPrecreaseMerge.ts`). Absent, it does.
    */
   diagramFoldMergePrecreases: 'diagram-fold-merge-precreases',
+  /**
+   * Whether the Diagram draws each step's fold lines as steps are added
+   * (`diagram/foldLines/`), for a diagram that does not say itself. Absent
+   * until the author has been asked, or has set it in Settings.
+   */
+  diagramAutoFoldLines: 'diagram-auto-fold-lines',
   /** Whether Annotate's tool window is collapsed to its header (`ToolHintWindow`). */
   diagramToolHintCollapsed: 'diagram-tool-hint-collapsed',
   /** Whether the Fold workspace's tool window is collapsed to its header (`ToolHintWindow`). */

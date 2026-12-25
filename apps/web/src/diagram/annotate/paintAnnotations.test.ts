@@ -21,7 +21,6 @@ import {
   polylineMitres,
   pushArrowDrawn,
   rotateGlyphDrawn,
-  whiteArrowDrawn,
   TURN_OVER_BOX,
   TURN_OVER_HEAD,
   TURN_OVER_PATH,
@@ -31,6 +30,7 @@ import {
   type SvgPoint,
 } from '../../lib/stepDiagram/stepDiagramGeometry';
 import { EDGE_HOOK_REACH_MM, HOOK_INK_MM } from '../../lib/stepDiagram/hookedArrowGeometry';
+import { whiteArrowLaid } from '../../lib/stepDiagram/whiteArrowUnder';
 import { cubicPoint } from '../../lib/cubicBezier';
 import { ARROW_BEND, CALLOUT_TEXT_SIZE, calloutShape } from './annotationModel';
 import { arcToPath } from './annotationPath';
@@ -1808,12 +1808,7 @@ describe('paintAnnotations', () => {
             // A mitred outline as SVG strokes it with `stroke-miterlimit="1.5"`: each corner's two
             // edges, offset half a pen to either side, meet on the outer side of its turn at its
             // mitre's tip, or are bevelled where that is past 1.5 half-pens.
-            const outline = whiteArrowDrawn(
-              primitive.path,
-              primitive.width,
-              primitive.tail,
-              project
-            )!;
+            const outline = whiteArrowLaid(primitive, project)!;
             expect(outline.length).toBeGreaterThan(5);
             outline.forEach((corner, index) => {
               const before = outline[(index + outline.length - 1) % outline.length]!;
@@ -2005,7 +2000,7 @@ describe('paintAnnotations', () => {
     const half = (project.pens.arrow.width * project.ink) / 2;
     const primitive = drawing.primitives[0]!;
     if (primitive.kind !== 'white-arrow') throw new Error('a white arrow');
-    const outline = whiteArrowDrawn(primitive.path, primitive.width, primitive.tail, project)!;
+    const outline = whiteArrowLaid(primitive, project)!;
     const tip = Math.max(...outline.map(({ x }) => x));
     expect(tip).toBeCloseTo(1100, 0);
     const painted = paintAnnotations(

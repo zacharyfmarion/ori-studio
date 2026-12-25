@@ -767,9 +767,38 @@ export type DiagramExampleOutcome = 'opened' | 'cancelled' | 'failed' | 'unavail
 /**
  * What was done to several selected steps at once
  * (`implementation-plans/diagram-batch-step-actions.md`): deleted,
- * duplicated, their pictures refreshed, or their layout on the pages reset.
+ * duplicated, their pictures refreshed, their layout on the pages reset, or
+ * their fold lines drawn or taken away.
  */
-export type DiagramStepsAction = 'delete' | 'duplicate' | 'refresh' | 'reset_layout';
+export type DiagramStepsAction =
+  'delete' | 'duplicate' | 'refresh' | 'reset_layout' | 'add_fold_lines' | 'remove_fold_lines';
+
+/**
+ * How the fold lines between two steps came to be drawn
+ * (`implementation-plans/diagram-fold-lines-between-steps.md`): a step drawn
+ * in the crease pattern editor, linked to a pattern, or imported, steps
+ * switched on by hand, or a yes to the question whether to draw them.
+ */
+export type DiagramFoldLinesDrawnVia = 'pattern_editor' | 'link' | 'import' | 'switch' | 'question';
+
+/** What fold lines were switched to. */
+export type DiagramFoldLinesSwitch = 'on' | 'off';
+
+/**
+ * Whose fold lines were switched, and where: one step's, by the Step pane's
+ * switch or the card's menu; every step's, by the diagram's own switch; or, in
+ * Settings, those of the steps to come in any diagram.
+ */
+export type DiagramFoldLinesSwitchedVia = 'pane' | 'card' | 'diagram' | 'settings';
+
+/**
+ * What the author said the first time there were fold lines to draw: to draw
+ * them from now on, not to, or neither, the question closed.
+ */
+export type DiagramFoldLinesAnswer = 'yes' | 'no' | 'closed';
+
+/** What the author did to fold lines the app drew: changed them, which makes them theirs, or deleted them. */
+export type DiagramFoldLinesEdit = 'changed' | 'deleted';
 
 /** Where a verb on several selected steps was pressed: the Step pane, a menu, or the keys. */
 export type DiagramStepsActionVia = 'pane' | 'menu' | 'keys';
@@ -1154,11 +1183,13 @@ export type FoldMode = 'flat' | 'spatial';
  * — and gave up. Those are the two things this feature exists to tell apart, and
  * one value cannot.
  *
- * The last three are `spatial` only, and each says something a placed 3D figure
+ * The last four are `spatial` only, and each says something a placed 3D figure
  * still is: it drew, and this is what is true about it.
  *
  * - `local-crossing` — the paper passes through itself at some vertex.
  * - `transversal-crossing` — a folded crease passes through a face.
+ * - `face-crossing` — two faces pass through each other, away from any crease.
+ *   Until this value existed, such a figure was sent as `folded`.
  * - `no-layer-order` — placed, but no stacking could be computed.
  */
 export type FoldVerdict =
@@ -1173,6 +1204,7 @@ export type FoldVerdict =
   | 'error'
   | 'local-crossing'
   | 'transversal-crossing'
+  | 'face-crossing'
   | 'no-layer-order';
 
 /**
@@ -1271,7 +1303,8 @@ export type PaperExportLastSave = 'none' | 'cancelled' | 'failed' | 'stopped';
  * so the taxonomy stays a leaf with no app imports; a test pins it to
  * `SettingsTab` both ways.
  */
-export type SettingsSectionName = 'general' | 'appearance' | 'paper' | 'shortcuts' | 'workspace';
+export type SettingsSectionName =
+  'general' | 'appearance' | 'paper' | 'shortcuts' | 'workspace' | 'diagram';
 
 /** The surfaces a document object can pin a paper-style field on. */
 export type PaperOverrideSurface = 'inline-simulation' | 'folded-3d' | 'folded-flat';
@@ -2289,10 +2322,25 @@ export const ANALYTICS_EVENTS = {
   diagramViewSwitched: 'diagram view switched',
   /**
    * A verb done to several selected steps at once — Delete, Duplicate,
-   * Refresh, Reset Layout — how many, and where it was pressed: whether
-   * selecting several steps is found, and what it is for.
+   * Refresh, Reset Layout, Add or Remove Fold Lines — how many, and where it
+   * was pressed: whether selecting several steps is found, and what it is for.
    */
   diagramStepsActedOn: 'diagram steps acted on',
+  /**
+   * Lines drawn for the folds between two steps as a step was drawn, linked
+   * or imported, as steps were switched on, or as the author said yes to them:
+   * which way, and how many. Whether steps come with their fold lines.
+   */
+  diagramFoldLinesDrawn: 'diagram fold lines drawn',
+  /**
+   * Fold lines switched on or off, and where: one step's, the whole diagram's,
+   * or the setting's. Whether what is drawn is wanted.
+   */
+  diagramFoldLinesSwitched: 'diagram fold lines switched',
+  /** The question whether to draw fold lines at all, and the answer. Asked once: until it is answered, once each time the app is opened. */
+  diagramFoldLinesAsked: 'diagram fold lines asked',
+  /** Fold lines the app drew changed or deleted by the author, once per edit, and how many: how often the rule is wrong. */
+  diagramFoldLinesEdited: 'diagram fold lines edited',
   /**
    * Steps moved in the order — dragged, nudged by the keys, given a Position,
    * or moved from a menu — how many, and whether a split selection was

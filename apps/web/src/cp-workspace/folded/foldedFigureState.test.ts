@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type {
+  OristudioCpFold3dVerdict,
   OristudioCpFolded3dSnapshot,
   OristudioCpFoldedFigureEntry,
   OristudioCpFoldedFigureSnapshot,
 } from '../../engine/oristudioCpTypes';
 import {
   flipFoldedState,
+  folded3dHasLayerOrder,
   foldedFigureCurrentCase,
   foldedFigureCycling,
+  foldedFigureHasLayerOrder,
   foldedFigureListsEqual,
 } from './foldedFigureState';
 
@@ -95,6 +98,36 @@ describe('foldedFigureCurrentCase', () => {
       folded3d: { discovered_fold_cases: 2, current_fold_case: 2 },
     } as unknown as OristudioCpFoldedFigureEntry;
     expect(foldedFigureCurrentCase(figure)).toBe(2);
+  });
+});
+
+describe('a 3D fold’s layer order', () => {
+  // Every verdict, so one added later has to say which it is.
+  const ORDERED: Record<OristudioCpFold3dVerdict['verdict'], boolean> = {
+    folded: true,
+    local_crossing: true,
+    transversal_crossing: true,
+    face_crossing: true,
+    no_layer_order: false,
+  };
+
+  it.each(Object.entries(ORDERED))('is there for %s: %s', (verdict, ordered) => {
+    const folded3d = {
+      verdict: { verdict },
+      discovered_fold_cases: ordered ? 1 : 0,
+    } as unknown as OristudioCpFolded3dSnapshot;
+    expect(folded3dHasLayerOrder(folded3d)).toBe(ordered);
+    expect(
+      foldedFigureHasLayerOrder({
+        snapshot: null,
+        folded3d,
+      } as unknown as OristudioCpFoldedFigureEntry)
+    ).toBe(ordered);
+  });
+
+  it('is not claimed for a fold that never said', () => {
+    expect(folded3dHasLayerOrder(null)).toBe(false);
+    expect(folded3dHasLayerOrder({})).toBe(false);
   });
 });
 
