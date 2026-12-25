@@ -63,8 +63,8 @@ use oristudio_cp::folding3d::aux_lines::{Folded3dAuxLines, folded3d_aux_lines};
 use oristudio_cp::folding3d::model::{Folded3dMaterial, render_model};
 use oristudio_cp::folding3d::overlap::signed_area;
 use oristudio_cp::folding3d::{
-    Cell, CellIndex, FOLDED_3D_EDGE_ATTR_STRIDE, FOLDED_3D_PLANE_FRAME_STRIDE, Fold3dOrdering,
-    Folded3dRenderModel, RenderModelError, Rigid,
+    Cell, CellIndex, FOLDED_3D_EDGE_ATTR_STRIDE, FOLDED_3D_PLANE_FRAME_STRIDE, Fold3dConflicts,
+    Fold3dOrdering, Folded3dRenderModel, RenderModelError, Rigid,
 };
 use oristudio_cp::geometry::{LineSegment, Point as KernelPoint};
 use oristudio_layer_order::{FacePair, FoldedView, Overlay};
@@ -208,8 +208,10 @@ fn spatial_scene(parts: &SpatialParts, derived: &Derived) -> Result<SpatialScene
         });
     }
     let ordering = Fold3dOrdering::given(relations);
-    let raw =
-        render_model(placement, index, &cells, Some(&ordering)).map_err(SceneError::Render)?;
+    // An admitted state passes through itself nowhere.
+    let conflicts = Fold3dConflicts::default();
+    let raw = render_model(placement, index, &cells, Some(&ordering), &conflicts)
+        .map_err(SceneError::Render)?;
     let render = moved(raw, &motion);
     render.validate().map_err(SceneError::Render)?;
     if render.undetermined_cells > 0 {
@@ -603,6 +605,8 @@ fn moved(model: Folded3dRenderModel, motion: &Pose) -> Folded3dRenderModel {
         edge_attr,
         edge_fold_degrees,
         undetermined_cells,
+        conflict_faces,
+        conflict_lines,
     } = model;
     let material = material.map(|material| {
         let Folded3dMaterial {
@@ -650,6 +654,8 @@ fn moved(model: Folded3dRenderModel, motion: &Pose) -> Folded3dRenderModel {
         edge_attr,
         edge_fold_degrees,
         undetermined_cells,
+        conflict_faces,
+        conflict_lines: points(&conflict_lines, motion),
     }
 }
 
@@ -714,6 +720,8 @@ mod tests {
             edge_attr: vec![0, -1, 0, 0],
             edge_fold_degrees: vec![0.0],
             undetermined_cells: 0,
+            conflict_faces: vec![0],
+            conflict_lines: vec![0.0, 0.0, 0.0, 2.0, 0.0, 0.0],
         }
     }
 
@@ -741,6 +749,7 @@ mod tests {
             .flat_map(|p| motion.apply(p))
             .collect();
         assert!(close(&moved.edge_points, &edge));
+        assert!(close(&moved.conflict_lines, &edge));
         assert!(close(&moved.face_normals, &motion.rotate([0.0, 0.0, 1.0])));
         let frame: Vec<f64> = [
             motion.rotate([0.0, 0.0, 1.0]),
@@ -769,6 +778,7 @@ mod tests {
             plane_frames: model.plane_frames.clone(),
             cell_points: model.cell_points.clone(),
             edge_points: model.edge_points.clone(),
+            conflict_lines: model.conflict_lines.clone(),
             ..moved
         };
         assert_eq!(unmoved, model, "nothing else moved");

@@ -51,6 +51,7 @@ import { ensureSpatialSpread, posedSpatialMesh, spatialAmount } from './folded3d
 import { captureSpatialScene } from '../../layer-spread/spatialCapture';
 import { PAPER_STYLE_POLICIES, surfacePaperStyle } from '../../lib/paper/paperStyleResolve';
 import type { FoldedFigureSpread } from './foldedFigureSpread';
+import { folded3dHasLayerOrder } from './foldedFigureState';
 
 /**
  * What a scene needs off the figure. Every field is on the entry, and the four
@@ -66,8 +67,8 @@ export interface Folded3dSceneFigure extends Partial<FoldedFigureDrawing> {
 }
 
 /**
- * What a scene reads of the 3D fold beside its render model: whether it
- * closed, and the kernel tolerances it was folded at. An Edit figure's
+ * What a scene reads of the 3D fold beside its render model: whether it has a
+ * layer order, and the kernel tolerances it was folded at. An Edit figure's
  * snapshot, or a Fold state's, which passed the same gate.
  */
 export interface Folded3dSceneFold {
@@ -410,8 +411,8 @@ export async function settledFolded3dFigureScene(
   signal?: AbortSignal
 ): Promise<PaperScene | null> {
   if ((spatialAmount(figure) ?? 0) <= 0) return folded3dFigureScene(figure, model, options);
-  if (figure.folded3d?.verdict.verdict !== 'folded')
-    throw new Error('Spatial spread requires a determined, closed fold');
+  if (!folded3dHasLayerOrder(figure.folded3d))
+    throw new Error('Spatial spread requires a layer order');
   const aux = options.aux ?? null,
     key = captureKey(figure, options);
   const cached = capturedScene(model, key, aux);

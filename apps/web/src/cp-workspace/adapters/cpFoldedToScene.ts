@@ -68,6 +68,7 @@ import {
 import { folded3dFrameHalfSide } from '../../paper3d/folded3dFrame';
 import { folded3dStylePlan } from '../../paper3d/folded3dStyle';
 import type { FoldedFlatAuxSegment } from '../folded/foldedFlatAux';
+import { FOLD_CONFLICT_FILL, foldConflictOutlines } from '../folded/foldConflictFaces';
 import { foldedFigureSpreadReach } from '../folded/foldedFigureSpreadReach';
 import { foldedFigureSpreadPlacement } from '../folded/foldedFigureSpreadFrame';
 import type { SpreadGeometry } from '../renderer/programs/spreadProgram';
@@ -1519,23 +1520,13 @@ export function foldedGeometryFromShapes(
 }
 
 /**
- * Translucent red (Oriedita `(255,0,0,75)`) used to fill the two faces a fold
- * could not consistently stack — the flat-CP half of `drawSelfIntersectingSubFaces`.
- *
- * Exported because it is the ink of a *failure*, not of paper, so it belongs to
- * neither a style nor a surface: whatever draws a fold that could not be
- * ordered says so in this one red rather than in a copy that can drift.
+ * Build a model-space filled-triangle overlay for the faces any folded figure
+ * marks as at fault ({@link foldConflictOutlines}), in the one red a failed fold
+ * is drawn in. Polygons are the flat CP faces in CP model coordinates, so they
+ * draw in the CP editor's model view — no coordinate mapping, unlike the folded
+ * scene. Empty when nothing is wrong.
  */
-export const CONTRADICTION_FILL: Rgba = [1, 0, 0, 75 / 255];
-
-/**
- * Build a model-space filled-triangle overlay for the contradicting faces of any
- * folded figures whose fold hit a global layer-ordering contradiction. Polygons
- * are the flat CP faces (CP model coordinates, straight from
- * `snapshot.contradiction_faces`) so they draw in the CP editor's model view —
- * no coordinate mapping, unlike the folded scene. Empty when nothing contradicts.
- */
-export function cpContradictionFaceFills(
+export function cpConflictFaceFills(
   figures: readonly OristudioCpFoldedFigureEntry[]
 ): FillGeometry {
   const position: number[] = [];
@@ -1546,20 +1537,10 @@ export function cpContradictionFaceFills(
     for (const p of ring) flat.push(p.x, p.y);
     for (const i of earcut(flat)) {
       position.push(flat[i * 2], flat[i * 2 + 1]);
-      color.push(
-        CONTRADICTION_FILL[0],
-        CONTRADICTION_FILL[1],
-        CONTRADICTION_FILL[2],
-        CONTRADICTION_FILL[3]
-      );
+      color.push(...FOLD_CONFLICT_FILL);
     }
   };
-  for (const figure of figures) {
-    const faces = figure.snapshot?.contradiction_faces;
-    if (!faces) continue;
-    addRing(faces.upper);
-    addRing(faces.lower);
-  }
+  for (const figure of figures) foldConflictOutlines(figure).forEach(addRing);
   return {
     position: new Float32Array(position),
     color: new Float32Array(color),

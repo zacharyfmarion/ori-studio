@@ -5957,6 +5957,7 @@ describe('workspace store slices', () => {
         'error',
         'local-crossing',
         'transversal-crossing',
+        'face-crossing',
         'no-layer-order',
         'next',
         'wrap',
@@ -5964,7 +5965,7 @@ describe('workspace store slices', () => {
         'fold-3d-refused',
         'fold-3d-no-layer-order',
         // `Fold3dRefusal` / `Fold3dOrderReason` codes: bounded kernel enums, ten
-        // and eight of them, never a measurement.
+        // and nine of them, never a measurement.
         'no_faces',
         'faces_unresolved',
         'disconnected',
@@ -5979,6 +5980,7 @@ describe('workspace store slices', () => {
         'cell_without_overlap',
         'arrangement_refused',
         'contradictory_seeds',
+        'contradictory_layers',
         'no_layer_order',
         'face_id_out_of_range',
         'search_failed',

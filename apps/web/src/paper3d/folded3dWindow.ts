@@ -154,6 +154,7 @@ export type Folded3dMeshDrawing = Pick<
   | 'translucent'
   | 'undetermined'
   | 'faceRuns'
+  | 'perspectiveDepth'
 >;
 
 /**
@@ -202,6 +203,7 @@ export function folded3dMeshPayload(mesh: Folded3dMeshDrawing): {
     undetermined: mesh.undetermined,
     undeterminedFaceAlpha: UNDETERMINED_FACE_ALPHA,
     ...(faceRuns ? { faceRuns } : {}),
+    ...(mesh.perspectiveDepth ? { perspectiveDepth: true } : {}),
   };
   return {
     payload,

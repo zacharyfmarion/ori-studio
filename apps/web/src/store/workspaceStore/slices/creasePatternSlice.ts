@@ -1157,7 +1157,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
   /**
    * The analytics verdict for a **3D** fold that placed a figure.
    *
-   * Three of the four arms are new names rather than reused ones: a 3D figure
+   * All but `folded` are names of their own rather than reused ones: a 3D figure
    * that passes through itself is not the flat path's `contradiction`, and
    * conflating them would make one series mean two things.
    */
@@ -1167,6 +1167,8 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         return 'local-crossing';
       case 'transversal_crossing':
         return 'transversal-crossing';
+      case 'face_crossing':
+        return 'face-crossing';
       case 'no_layer_order':
         return 'no-layer-order';
       case 'folded':
@@ -1179,7 +1181,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
    *
    * Deliberately *not* the reason's fields: `component`, `faces`, `variables`,
    * `permutations` and the face ids are exact counts of the user's own content.
-   * The code alone says which of the eight ways the search ended.
+   * The code alone says which of the nine ways the search ended.
    */
   function fold3dVerdictProperties(snapshot: OristudioCpFolded3dSnapshot): {
     order_reason?: string;
