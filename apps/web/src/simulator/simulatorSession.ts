@@ -39,6 +39,7 @@ import {
   WebglSolver,
   cameraUniforms,
   createSolverShape,
+  edgeCreaseRuns,
   glContextAttributeOverrides,
   meshTopologyFor,
   meshToPaperScene,
@@ -191,11 +192,10 @@ export interface SimulatorModelInfo {
    */
   edgeCodes: ArrayBuffer;
   /**
-   * Per edge, the ends of an aux crease laid over the faces that lie on the
-   * paper's edge or a fold (`MeshTopology.auxEnds`), `Uint8` — so the fallback
-   * erodes what the GPU pass and the export erode.
+   * Per edge, the crease it is a piece of (`edgeCreaseRuns`), `Float32` — so
+   * the fallback erodes, and leaves out for its length, what the GPU pass does.
    */
-  auxEnds: ArrayBuffer;
+  creaseRuns: ArrayBuffer;
   /**
    * The ends of aux lines drawn on the paper (`MeshTopology.virtual`): edge
    * indices from `start` name them, placed in triangles by `nodes` (`Uint32`)
@@ -206,7 +206,7 @@ export interface SimulatorModelInfo {
   edgeTriangles: ArrayBuffer;
   /** 3 edge indices per (triangulated) face; -1 where an edge was not found. */
   facesEdges: ArrayBuffer;
-  /** The unfolded sheet's extent in world units, the unit erode is a fraction of. */
+  /** The unfolded sheet's extent in world units, the unit erode and the shortest aux crease are fractions of. */
   sheet: number;
   /**
    * `Int32`, one per triangle: the crease-pattern face it belongs to
@@ -1482,7 +1482,7 @@ const api = {
     });
 
     const edgeCodes = topology.edgeAssignments;
-    const auxEnds = topology.auxEnds ?? new Uint8Array(edgeCodes.length);
+    const creaseRuns = edgeCreaseRuns(topology);
     const edgeTriangles =
       topology.edgeTriangles?.slice() ?? new Int32Array(edgeCodes.length).fill(-1);
     const virtual = topology.virtual
@@ -1511,7 +1511,7 @@ const api = {
         edgesVertices: edgesVertices.buffer as ArrayBuffer,
         edgesAssignment: edgesAssignment.buffer as ArrayBuffer,
         edgeCodes: edgeCodes.buffer as ArrayBuffer,
-        auxEnds: auxEnds.buffer as ArrayBuffer,
+        creaseRuns: creaseRuns.buffer as ArrayBuffer,
         virtual,
         edgeTriangles: edgeTriangles.buffer as ArrayBuffer,
         facesEdges: facesEdges.buffer as ArrayBuffer,
@@ -1527,7 +1527,7 @@ const api = {
         edgesVertices.buffer as ArrayBuffer,
         edgesAssignment.buffer as ArrayBuffer,
         edgeCodes.buffer as ArrayBuffer,
-        auxEnds.buffer as ArrayBuffer,
+        creaseRuns.buffer as ArrayBuffer,
         edgeTriangles.buffer as ArrayBuffer,
         ...(virtual ? [virtual.nodes, virtual.weights] : []),
         facesEdges.buffer as ArrayBuffer,

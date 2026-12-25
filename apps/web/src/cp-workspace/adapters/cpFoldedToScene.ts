@@ -24,11 +24,13 @@ import {
 } from '../../lib/paper/paperStyleResolve';
 import {
   erodeLine,
+  figureDrawsLine,
   faceOutlineLines,
   paperFaceFill,
   penDashPt,
   penForRole,
 } from '../../lib/paper/paperSvg';
+import { withWholeCreases } from '../../lib/paper/wholeCreases';
 import { IDENTITY_FOLDED_PLACEMENT } from '../../engine/oristudioCpTypes';
 import type { Point } from '../../lib/geometry';
 import type {
@@ -808,7 +810,9 @@ export function pieceInk(
  * shade call for under `style`, each line stroked with its role's pen, and a
  * face's own outline stroked as the lines it stands for — all through the very
  * functions the SVG painter uses, so the canvas and the file cannot disagree
- * about what a style means. Erode is applied here too, for the same reason.
+ * about what a style means. Erode is applied here too, for the same reason, and
+ * the aux creases it leaves too short to read as lines are left out, as the
+ * file of a folded figure leaves them out: every scene drawn here is one.
  *
  * Buried pieces are left out. The canvas shows what the window shows, and a
  * deep figure's hidden layers are thousands of triangles redrawn on every frame
@@ -877,7 +881,7 @@ export function foldedSceneLocalGeometry(
     builder.addStrokePolyline([from, to], ink.color, ink.width, { slot: ink.slot, phase });
   };
   let lastFill = -1;
-  for (const [index, item] of scene.items.entries()) {
+  for (const [index, item] of withWholeCreases(scene).items.entries()) {
     if (item.hidden && opaque) continue;
     builder.depth = (index + 1) / steps;
     if (item.kind === 'face') {
@@ -888,7 +892,7 @@ export function foldedSceneLocalGeometry(
       );
       // At the face's own depth, which the depth test passes over its fill.
       faceOutlineLines(item).forEach(stroke);
-    } else if (item.kind === 'line') {
+    } else if (item.kind === 'line' && figureDrawsLine(item, erodePx, scene.sheet)) {
       stroke(item);
     }
   }

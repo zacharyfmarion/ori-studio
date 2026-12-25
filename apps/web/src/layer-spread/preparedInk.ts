@@ -3,12 +3,14 @@ import {
   sourcePoint,
   type ConnectedSpreadSource,
 } from '../cp-workspace/folded/connectedSpreadSource';
-import type { PaperItem, PaperLineItem } from '../lib/paper/paperScene';
+import type { PaperItem, PaperLineItem, ScenePoint } from '../lib/paper/paperScene';
+import { creaseJoins, type CreaseJoins } from '../lib/paper/wholeCreases';
 interface Sample {
   ids: Triangle;
   weights: Point3;
 }
 interface PreparedInk {
+  /** The piece, its ends where the fold has them. */
   line: PaperLineItem;
   face: number;
   ids: Triangle;
@@ -55,10 +57,16 @@ export function preparedInk(
       ((from[0] + t * (to[0] - from[0]) - start![0]) * (end![0] - start![0]) +
         (from[1] + t * (to[1] - from[1]) - start![1]) * (end![1] - start![1])) /
       length2;
+    const onLine = (t: number): ScenePoint => [
+      line.a[0] + t * (line.b[0] - line.a[0]),
+      line.a[1] + t * (line.b[1] - line.a[1]),
+    ];
     for (const segment of faceLineSegments(source.input, face, from, to))
       result.push({
         line: {
           ...line,
+          a: onLine(segment.lo),
+          b: onLine(segment.hi),
           onBoundary: [
             segment.lo === 0 && line.onBoundary[0],
             segment.hi === 1 && line.onBoundary[1],
@@ -79,4 +87,27 @@ export function preparedInk(
   }
   byInk.set(items, result);
   return result;
+}
+
+const joinsCache = new WeakMap<readonly PreparedInk[], CreaseJoins>();
+
+/**
+ * How the pieces of `ink`'s aux creases join, in their order in it: as fixed
+ * as the pieces are, so found once. Ends within `near` of each other, in the
+ * fold's units, are one place.
+ */
+export function preparedAuxJoins(
+  { input }: ConnectedSpreadSource,
+  ink: readonly PreparedInk[],
+  near: number
+): CreaseJoins {
+  let joins = joinsCache.get(ink);
+  if (!joins) {
+    const pieces = ink.flatMap(({ line: { role, a, b, onBoundary }, face }) =>
+      role === 'aux' ? [{ a, b, onBoundary, layer: input.planeGroups?.[face] ?? face }] : []
+    );
+    joins = creaseJoins(pieces, near);
+    joinsCache.set(ink, joins);
+  }
+  return joins;
 }

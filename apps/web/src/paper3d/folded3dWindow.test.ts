@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { cameraUniforms, fitExtent } from '@treemaker/origami-simulator';
+import { cameraUniforms, edgeCreaseRuns, fitExtent } from '@treemaker/origami-simulator';
 import {
   DEFAULT_PAPER_STYLE,
   ORIEDITA_PAPER_BACK,
@@ -300,13 +300,12 @@ describe('handing a mesh to the worker', () => {
     const mesh = meshOf('pinwheel');
     const { payload, transferables } = folded3dMeshPayload(mesh);
     expect(payload.faceIndices).not.toBe(mesh.topology.faceIndices.buffer);
-    expect(payload.auxEnds).not.toBe(mesh.topology.auxEnds!.buffer);
     // The five buffers; a window that never tints builds no faces per run of indices, and sends none.
     expect(transferables).toHaveLength(5);
     expect(payload.faceRuns).toBeUndefined();
     // Same contents, different buffer.
     expect([...new Uint32Array(payload.faceIndices)]).toEqual([...mesh.topology.faceIndices]);
-    expect([...new Uint8Array(payload.auxEnds)]).toEqual([...mesh.topology.auxEnds!]);
+    expect([...new Float32Array(payload.creaseRuns)]).toEqual([...edgeCreaseRuns(mesh.topology)]);
     expect(mesh.topology.faceIndices.length).toBeGreaterThan(0);
   });
 
