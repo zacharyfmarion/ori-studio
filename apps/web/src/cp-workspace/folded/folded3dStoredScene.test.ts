@@ -103,6 +103,17 @@ describe('a 3D figure’s stored picture', () => {
     expect(FOLDED_3D_LOCAL_CENTER.x).toBeGreaterThan(side / 2);
   });
 
+  it('has none of the red its window marks a conflict in', () => {
+    // Exports, previews and the Diagram's 3D pictures are all this scene.
+    const conflicted = {
+      ...MODEL,
+      conflict_faces: [0, 1],
+      conflict_lines: [...MODEL.edge_points.slice(0, 6)],
+    };
+    const options = { style: DEFAULT_PAPER_STYLE, space: 'document' } as const;
+    expect(folded3dFigureScene(figure(), conflicted, options)).toEqual(build());
+  });
+
   it('fills the box the canvas draws its chrome around', () => {
     const entry = figure();
     const scene = build(entry);

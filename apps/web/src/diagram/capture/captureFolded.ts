@@ -39,6 +39,7 @@ import {
 } from '../../cp-workspace/folded/folded3dStoredScene';
 import type { SpatialSpread } from '../../cp-workspace/folded/foldedFigureSpread';
 import { foldedFigureExportDocument } from '../../cp-workspace/folded/foldedFigureExport';
+import { folded3dHasLayerOrder } from '../../cp-workspace/folded/foldedFigureState';
 import { foldedFlatPaperScene } from '../../cp-workspace/folded/foldedFlatScene';
 import type { LayerSpreadOptions } from '../../cp-workspace/folded/foldedLayerSpread';
 import { resolveFoldRoute } from '../../cp-workspace/folded/foldRoute';
@@ -814,7 +815,7 @@ export async function captureStep(
     if (result.status === 'refused') return { status: 'refused', refusal: result.refusal };
     const { spread: _given, ...unspread } = render;
     const shown: typeof render =
-      request.viewApplied && result.snapshot.verdict.verdict !== 'folded' ? unspread : render;
+      request.viewApplied && !folded3dHasLayerOrder(result.snapshot) ? unspread : render;
     try {
       const aux = await runtime.aux3d(result.handle);
       // Its record waits for the creases to fold flat again (D13).

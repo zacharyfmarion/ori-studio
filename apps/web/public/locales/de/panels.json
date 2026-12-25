@@ -3492,6 +3492,8 @@
     }
   },
   "fold3dVerdict": {
+    "faceCrossing_one": "Das Papier durchdringt sich entlang einer Linie selbst.",
+    "faceCrossing_other": "Das Papier durchdringt sich entlang von {{count}} Linien selbst.",
     "localCrossing_one": "Das Papier durchdringt sich an einem Knotenpunkt selbst.",
     "localCrossing_other": "Das Papier durchdringt sich an {{count}} Knotenpunkten selbst.",
     "localCrossingLabel": "Papier durchdringt sich",

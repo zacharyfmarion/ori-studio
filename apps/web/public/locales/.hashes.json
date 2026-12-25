@@ -7739,7 +7739,9 @@
     "dialogs:drawPattern.sequenceChanged": "04c538063cd3",
     "dialogs:drawPattern.unassigned": "6ded553a4634",
     "dialogs:drawPattern.unchanged": "4a6976d1ffef",
-    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d"
+    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d",
+    "panels:fold3dVerdict.faceCrossing_one": "abe059e95c51",
+    "panels:fold3dVerdict.faceCrossing_other": "f811efd98151"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15481,7 +15483,9 @@
     "dialogs:drawPattern.sequenceChanged": "04c538063cd3",
     "dialogs:drawPattern.unassigned": "6ded553a4634",
     "dialogs:drawPattern.unchanged": "4a6976d1ffef",
-    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d"
+    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d",
+    "panels:fold3dVerdict.faceCrossing_one": "abe059e95c51",
+    "panels:fold3dVerdict.faceCrossing_other": "f811efd98151"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -23225,7 +23229,9 @@
     "dialogs:drawPattern.sequenceChanged": "04c538063cd3",
     "dialogs:drawPattern.unassigned": "6ded553a4634",
     "dialogs:drawPattern.unchanged": "4a6976d1ffef",
-    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d"
+    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d",
+    "panels:fold3dVerdict.faceCrossing_one": "abe059e95c51",
+    "panels:fold3dVerdict.faceCrossing_other": "f811efd98151"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -30496,7 +30502,8 @@
     "dialogs:drawPattern.sequenceChanged": "04c538063cd3",
     "dialogs:drawPattern.unassigned": "6ded553a4634",
     "dialogs:drawPattern.unchanged": "4a6976d1ffef",
-    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d"
+    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d",
+    "panels:fold3dVerdict.faceCrossing_other": "f811efd98151"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -37767,7 +37774,8 @@
     "dialogs:drawPattern.sequenceChanged": "04c538063cd3",
     "dialogs:drawPattern.unassigned": "6ded553a4634",
     "dialogs:drawPattern.unchanged": "4a6976d1ffef",
-    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d"
+    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d",
+    "panels:fold3dVerdict.faceCrossing_other": "f811efd98151"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -45509,7 +45517,9 @@
     "dialogs:drawPattern.sequenceChanged": "04c538063cd3",
     "dialogs:drawPattern.unassigned": "6ded553a4634",
     "dialogs:drawPattern.unchanged": "4a6976d1ffef",
-    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d"
+    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d",
+    "panels:fold3dVerdict.faceCrossing_one": "abe059e95c51",
+    "panels:fold3dVerdict.faceCrossing_other": "f811efd98151"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -53251,7 +53261,9 @@
     "dialogs:drawPattern.sequenceChanged": "04c538063cd3",
     "dialogs:drawPattern.unassigned": "6ded553a4634",
     "dialogs:drawPattern.unchanged": "4a6976d1ffef",
-    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d"
+    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d",
+    "panels:fold3dVerdict.faceCrossing_one": "abe059e95c51",
+    "panels:fold3dVerdict.faceCrossing_other": "f811efd98151"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -60522,6 +60534,7 @@
     "dialogs:drawPattern.sequenceChanged": "04c538063cd3",
     "dialogs:drawPattern.unassigned": "6ded553a4634",
     "dialogs:drawPattern.unchanged": "4a6976d1ffef",
-    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d"
+    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d",
+    "panels:fold3dVerdict.faceCrossing_other": "f811efd98151"
   }
 }

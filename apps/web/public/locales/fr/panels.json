@@ -3858,6 +3858,9 @@
     }
   },
   "fold3dVerdict": {
+    "faceCrossing_one": "Le papier se traverse lui-même le long d’une ligne.",
+    "faceCrossing_many": "Le papier se traverse lui-même le long de {{count}} lignes.",
+    "faceCrossing_other": "Le papier se traverse lui-même le long de {{count}} lignes.",
     "localCrossing_one": "Le papier se traverse lui-même en un sommet.",
     "localCrossing_many": "Le papier se traverse lui-même en {{count}} sommets.",
     "localCrossing_other": "Le papier se traverse lui-même en {{count}} sommets.",
