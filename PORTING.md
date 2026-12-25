@@ -253,7 +253,9 @@ are unchanged:
   Paper5) on patterns Oriedita folds. Keeping the faces alone folded them but drew
   every crease through the layers, which is what upstream draws on the same input
   and not what its users see when the rounding is kind; sealing is what makes the
-  paper view hide covered edges again. Pinned by
+  paper view hide covered edges again. A 3D figure's cells are traced the same way
+  and sealed the same way (`FoldGraph::from_cell_segments`), but with no upstream
+  to follow, an arrangement sealing cannot fix is refused. Pinned by
   `the_folded_overlay_seals_a_missed_junction` and
   `the_folded_overlay_keeps_its_faces_when_sealing_cannot_pass_the_gate` in
   `fold_graph.rs`, `a_missed_overlay_junction_folds_and_draws_as_a_clean_overlay_does`
