@@ -776,12 +776,16 @@ describe('the diagram of each step', () => {
     await ready();
     expect(host.textContent).toContain('Drawing the diagrams…');
     expect(studio.pictures).toHaveLength(1);
-    expect(button('Play')).toBeDefined();
+    // How long it is depends on which steps have a diagram.
+    expect(time()).toBe('0:00 / 0:00');
+    expect(isOff(button('Play'))).toBe(true);
+    await press(' ');
     await playFor(500);
     expect(studio.pictures).toHaveLength(1);
 
     await diagrams.finish();
     expect(button('Pause')).toBeDefined();
+    expect(time()).toBe('0:00 / 0:11');
     await playFor(1000);
     expect(at()).toEqual({ step: 0, marks: 1, diagrams: true });
   });

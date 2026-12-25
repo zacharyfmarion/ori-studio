@@ -132,6 +132,28 @@ describe('FoldVideoPlayer', () => {
     expect(player.playing()).toBe(true);
   });
 
+  it('shows its first picture and no more while its diagrams are to come, and does not say how long it is', async () => {
+    player.setProgramme({ ...ALL, waits: true });
+    expect(player.waits()).toBe(true);
+    player.begin(false);
+    await studio.answer();
+    expect(player.picture()).toBe('shown');
+    expect(player.position()).toEqual({ frame: 0, frames: 0 });
+    player.toggle();
+    player.skip(1);
+    player.seek(30);
+    expect(player.playing()).toBe(false);
+    expect(studio.asked).toHaveLength(1);
+
+    player.setProgramme(ALL);
+    expect(player.waits()).toBe(false);
+    expect(player.position()).toEqual({ frame: 0, frames: Math.round((LENGTH * 30) / 1000) });
+    player.begin(true);
+    await studio.answer();
+    await studio.answer();
+    expect(player.playing()).toBe(true);
+  });
+
   it('has one picture under way at a time, the next for the time and the angle it is by then', async () => {
     await playing();
     // The first of the playing pictures takes six frames.

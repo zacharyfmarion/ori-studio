@@ -28,6 +28,8 @@ export interface FoldVideoProgramme {
   plan: FoldVideoPlan;
   range: FoldVideoRange;
   look: Omit<FoldVideoLook, 'orbit'>;
+  /** The diagrams it opens with are still to come: how long it is depends on them, and only its first picture shows. */
+  waits?: boolean;
 }
 
 /** Where the pictures go, and the size in pixels it has room for, in the file's proportions. */
@@ -49,6 +51,8 @@ export type FoldVideoPictureState = 'none' | 'shown' | 'failed';
 /** What the window can see of the player. */
 interface FoldVideoPlayerState {
   playing: boolean;
+  /** Its first picture is all there is, for now: see {@link FoldVideoProgramme.waits}. */
+  waits: boolean;
   position: FoldVideoPosition;
   picture: FoldVideoPictureState;
 }
@@ -80,6 +84,7 @@ export class FoldVideoPlayer {
 
   private state: FoldVideoPlayerState = {
     playing: false,
+    waits: false,
     position: { frame: 0, frames: 0 },
     picture: 'none',
   };
@@ -95,6 +100,7 @@ export class FoldVideoPlayer {
   };
 
   readonly playing = (): boolean => this.state.playing;
+  readonly waits = (): boolean => this.state.waits;
   /** The same object until the frame or the length changes. */
   readonly position = (): FoldVideoPosition => this.state.position;
   readonly picture = (): FoldVideoPictureState => this.state.picture;
@@ -150,7 +156,7 @@ export class FoldVideoPlayer {
 
   /** On from here, or over again from the end. */
   play(): void {
-    if (!this.drawable) return;
+    if (!this.drawable || this.programme?.waits) return;
     const at = this.at();
     this.run(at < this.length() ? at : 0);
   }
@@ -166,14 +172,14 @@ export class FoldVideoPlayer {
 
   /** Stand still at a frame of the file. */
   seek(frame: number): void {
-    if (!this.programme) return;
+    if (!this.programme || this.programme.waits) return;
     const isLast = frame >= this.state.position.frames;
     this.stand(isLast ? this.length() : frame * foldVideoFrameMs(this.programme.plan));
   }
 
   /** To the start of the step after, or back to the start of this one and then of the one before. */
   skip(by: -1 | 1): void {
-    if (!this.programme) return;
+    if (!this.programme || this.programme.waits) return;
     const { plan, range } = this.programme;
     const at = this.at();
     const { step } = foldVideoMomentAt(plan, range, at);
@@ -273,7 +279,7 @@ export class FoldVideoPlayer {
   };
 
   private now(): FoldVideoPosition {
-    if (!this.programme) return { frame: 0, frames: 0 };
+    if (!this.programme || this.programme.waits) return { frame: 0, frames: 0 };
     const { plan, range } = this.programme;
     const frames = foldVideoFrames(plan, range);
     return { frame: Math.min(frames, Math.round(this.at() / foldVideoFrameMs(plan))), frames };
@@ -283,10 +289,12 @@ export class FoldVideoPlayer {
   private publish(picture = this.state.picture): void {
     const was = this.state;
     const playing = this.since !== null;
+    const waits = this.programme?.waits === true;
     const { frame, frames } = this.now();
     const moved = frame !== was.position.frame || frames !== was.position.frames;
-    if (!moved && playing === was.playing && picture === was.picture) return;
-    this.state = { playing, picture, position: moved ? { frame, frames } : was.position };
+    const same = playing === was.playing && waits === was.waits && picture === was.picture;
+    if (!moved && same) return;
+    this.state = { playing, waits, picture, position: moved ? { frame, frames } : was.position };
     for (const listener of this.listeners) listener();
   }
 }

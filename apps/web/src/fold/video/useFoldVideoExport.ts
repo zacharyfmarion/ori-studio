@@ -162,14 +162,14 @@ export function useFoldVideoExport({
   const [scope, setScope] = useState<FoldVideoScope>('all');
   const range = useMemo(() => (reading ? rangeOf(reading, scope) : null), [reading, scope]);
 
-  useEffect(() => {
-    if (range) player.setProgramme({ plan, range, look });
-  }, [player, plan, range, look]);
-  // Once every step is in, and again for each choice of steps. A video that is to open with its
-  // diagrams waits for them on its first picture; asked for later, or in another style, they join
-  // it where it is.
+  // A video that is to open with its diagrams waits for them on its first picture; asked for
+  // later, or in another style, they join it where it is.
   const begun = useRef<FoldVideoRange | null>(null);
   const waits = diagramsMissing === 'coming' && !drawings.drawn;
+  useEffect(() => {
+    if (range) player.setProgramme({ plan, range, look, waits: waits && begun.current !== range });
+  }, [player, plan, range, look, waits]);
+  // Once every step is in, and again for each choice of steps.
   useEffect(() => {
     if (status !== 'ready' || !range || begun.current === range) return;
     if (!waits) begun.current = range;

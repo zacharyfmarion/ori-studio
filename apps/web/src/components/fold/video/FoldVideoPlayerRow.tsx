@@ -15,10 +15,11 @@ export function FoldVideoPlayerRow({
   player: FoldVideoPlayer;
   disabled: boolean;
 }) {
+  const waits = useSyncExternalStore(player.subscribe, player.waits);
   return (
     <div className={styles.row}>
-      <PlayButton player={player} disabled={disabled} />
-      <Place player={player} disabled={disabled} />
+      <PlayButton player={player} disabled={disabled || waits} />
+      <Place player={player} disabled={disabled || waits} />
     </div>
   );
 }
