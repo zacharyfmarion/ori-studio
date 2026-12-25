@@ -1,22 +1,25 @@
-# Fold: export a sequence as a video
+# Export a Fold sequence or a diagram as a video
 
-Status: built, 2026-12-24. Sizes, a resolution, your own speed, a background color
-and the diagram of each step came on 2026-12-25. Under way: the same export from the
-Diagram, a paper style, and crease patterns above the model (part 7).
+Status: built, 2026-12-24. On 2026-12-25 came sizes, a resolution, your own speed, a
+background color and the diagram of each step; then the same export from the Diagram,
+a paper style, and crease patterns above the model (part 7).
 
 ## Goal
 
 "Export video…" in the Fold workspace makes an MP4 of the sequence, with the
-paper moving from each step to the next.
+paper moving from each step to the next. In the Diagram workspace it makes one of
+the diagram, step by step as its cards show it (part 7).
 
 - The window opens under "Export steps…" and looks like it: a preview on the
-  left that plays, and the choices on the right. Drag the preview to turn the
-  model. The angle you leave it at is the angle of the video.
+  left that plays, and the choices on the right. In Fold, drag the preview to turn
+  the model. The angle you leave it at is the angle of the video.
 - The choices are Steps; Size (square, YouTube video, Reels and Shorts,
   Instagram post, or your own width and height) with a Resolution up to 4K;
-  Speed (Slow, Normal, Fast, or your own); Captions; Background, any color; and
-  Diagram first, which opens each step with its diagram for as long as you set,
-  fades the lines and arrows, and then folds the paper.
+  Speed (Slow, Normal, Fast, or your own); Captions; Paper style; Background, any
+  color; Diagram first, which opens each step with its diagram for as long as you
+  set, fades the lines and arrows, and then folds the paper; and, for Reels and
+  Shorts and anything as tall, Crease pattern, which shows each step's above the
+  model.
 - The paper moves as paper does. Flat panels turn about their creases. Where a
   fold cannot be made without bending paper (an inside reverse fold), the model
   opens, the reversed tip turns rigidly, and the two walls of the body give a
@@ -27,9 +30,10 @@ paper moving from each step to the next.
   fold does not move stays where it is.
 - Layers are drawn at 0% spread, in the engine's own order: nothing shows
   through the paper in front of it.
-- It is quick. The preview is up in about 200 ms and plays at 60 frames a second
-  or more. A one-minute video takes about 7 seconds to make at 1080 × 1080 and 22
-  to 42 at 3840 × 2160, on an M1 Max.
+- It is quick. The preview is up in about 200 ms for a sequence and half a second
+  for a diagram of 50 steps, and plays at 60 frames a second or more. A minute of
+  video takes 5 to 11 seconds to make at 1080 × 1080 and 22 to 42 at 3840 × 2160,
+  on an M1 Max.
 - It works wherever the browser can encode H.264, on the web and in the desktop
   app, and says so plainly where it cannot. Nothing is uploaded.
 
@@ -302,8 +306,9 @@ the pattern its link keeps, on paper too, with no crease marked as its own.
   `crates/oristudio-fold-wasm/src/motion.rs`
 - `apps/web/src/fold/engine/foldEngineMotion*.ts`, `workers/foldSequenceWorker.ts`
 - `apps/web/src/fold/video/`, `workers/foldVideoWorker.ts`
-- `apps/web/src/paper3d/foldedMeshSource.ts`, `packages/origami-simulator`'s
-  `MeshRenderer` (programs shared by context)
+- `apps/web/src/paper3d/foldedMeshSource.ts`; in `packages/origami-simulator`,
+  `MeshRenderer` (programs shared by context) and `creaseRuns.ts` (a crease that
+  starts beside a shorter piece of it could not be drawn, anywhere in the app)
 - `apps/web/src/lib/video/`, `mediabunny`, `NOTICE`, `LICENSING.md`
 - `apps/web/src/diagram/video/`: a diagram's steps, cameras, drawings and crease
   patterns; `diagram/fold/foldVideoMarks.ts`; `stepDrawing` of
@@ -315,15 +320,21 @@ the pattern its link keeps, on paper too, with no crease marked as its own.
 - `apps/web/src/lib/paper/paperSvg.ts` and `paperCanvas.ts`: one painter for a crease
   pattern as SVG and on a canvas
 - `apps/web/src/components/fold/video/`, Fold's action catalog, the Diagram's Export
-  button, menus, settings, analytics, locales
+  button, menus, settings, analytics, locales; `components/SettingsModal.tsx`, which
+  the window opens over itself for the paper styles: it takes the keyboard and gives
+  it back
 - `apps/tauri/src-tauri/src/lib.rs`: saving a binary file from raw bytes;
   `tauri.conf.json`: a covered window keeps running
+- `scripts/fold-motion-corpus.mjs`: how many folds move over a folder of files, and
+  which steps a change affects
 
 ## Measured
 
 On an M1 Max shared with other work (a load average of 3 to 12 on ten cores), in
-the window of the built site and in a debug build of the Mac app. The film is the
-flapping bird: 26 steps, 68 s, and 98 s where each step opens with its diagram.
+the window of the built site and in a debug build of the Mac app. The sequence is the
+flapping bird: 26 steps, 68 s, and 98 s where each step opens with its diagram. The
+two diagrams are private ones with zooms and 3D steps: A has 41 steps and lasts 3:30,
+B has 50 and lasts 3:47.
 
 | What | Result |
 | --- | --- |
@@ -331,22 +342,34 @@ flapping bird: 26 steps, 68 s, and 98 s where each step opens with its diagram.
 | The same, counting a step once where several files hold it | 3,656 of 4,021 (90.9%); 92.1% without imported patterns |
 | The engine's time for a whole sequence | median 22 ms, 9 in 10 under 127 ms, longest 0.9 s |
 | One step of the densest imported patterns, 700 to 1,550 faces | up to 2 s, up to 200 MB |
-| Press to first picture, Chrome | about 240 ms the first time in a session, 170 to 195 ms after |
-| Preview, time between pictures | Chrome 8.2 ms (95th percentile 10.2); WebKit 16.8 ms (23.4) on 2026-12-24 |
+| The camera, in 10,321 steps of the external corpus at 3 sizes and 3 angles | every step starts in the middle, paper that a fold does not move stays on its pixels, and nothing leaves the picture |
+| Diagrams read, all the private ones there are | 82, with 2,469 steps, no errors; the paper folds in 908 |
+| Their paper against the picture stored of it, in 921 steps | ends within 5 px of it, of 540; at most 3.1% of it shows beside the picture |
+| Crease patterns above the model | 15,545 steps of 519 sequences, no errors |
+| Press to first picture, Chrome | a sequence about 240 ms the first time in a session, 170 to 195 ms after; diagrams A and B 360 to 490 ms, then 300 to 405 ms |
+| The same for the largest diagram, whose sequence has 346 steps | 16 to 17 s, while the window counts the steps |
+| Preview, time between pictures | Chrome 8.2 ms (95th percentile 10 to 12); WebKit 16.8 ms (23.4) on 2026-12-24 |
 
-| Making the film | 1080 × 1080 | 3840 × 2160 |
-| --- | --- | --- |
-| Chrome | 7.3 to 7.6 s over five runs; 12 MB | 25 s; 16 MB |
-| Firefox | 9.3 and 12.7 s | 33 s |
-| Mac app | 7.5 s | 40 s |
-| With diagrams, 98 s | Chrome 9.3 to 10.9 s, Firefox 10.0 to 10.5 s, Mac app 11.5 s | Mac app 68 s |
+| Making the film | Chrome | Firefox | Mac app |
+| --- | --- | --- | --- |
+| The sequence, 1080 × 1080 | 6.8 to 7.6 s, 10 MB | 9.3 and 12.7 s | 7.5 s |
+| The sequence, 3840 × 2160 | 25 s, 16 MB | 33 s | 40 s |
+| The sequence with its diagrams, 1080 × 1080 | 9.3 to 10.9 s | 10.0 to 10.5 s | 11.5 s |
+| The same at 3840 × 2160 | | | 68 s |
+| Diagram A, 1080 × 1080 | 24 s, 40 MB | | 32 s |
+| Diagram A, 1080 × 1920 with crease patterns | 31 s, 38 MB | 35 s | 63 to 73 s, display asleep |
+| Diagram B, 1080 × 1080 | 18 s, 26 MB | | |
+| Diagram B, 1080 × 1920 with crease patterns | | | 30 s; 45 to 54 s, display asleep |
+| The largest diagram, 15:52, 1080 × 1080 | 120 s, 156 MB | | |
 
-That is 6 to 11 seconds for each minute of video at 1080 × 1080, and 22 to 42 at
-3840 × 2160, the most that can be chosen.
+That is 5 to 11 seconds for each minute of video at 1080 × 1080, and 22 to 42 at
+3840 × 2160, the most that can be chosen. The Mac app is slower with the display
+asleep, where macOS gives an app that nobody sees less of the computer; builds from
+before and after the last changes took the same time there.
 
-Headless Firefox always composites in software, and there the blur behind the
-app's dialogs holds the preview to a few pictures a second; an ordinary Firefox
-window has not been measured.
+Firefox's pictures match Chrome's but for the edges of lines. Headless Firefox always
+composites in software, and there the blur behind the app's dialogs holds the preview
+to a few pictures a second; an ordinary Firefox window has not been measured.
 
 Known: as a panel passes edge-on, a line behind it can show through for a picture
 or two, as a faint dotted hairline running from a tip: at worst 128 pixels of a
@@ -381,3 +404,5 @@ answered it).
 - [x] A diagram read into a film: folds, turns, stills, words
 - [x] Each picture's camera and drawing, checked against the stored picture
 - [x] The way in from the Diagram; the paper style and crease pattern rows; analytics
+- [x] Out-of-date pictures stand still, and the window names them
+- [x] Every private diagram read, and two of them exported in Chrome, Firefox and the Mac app
