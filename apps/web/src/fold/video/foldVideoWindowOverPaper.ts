@@ -9,7 +9,7 @@ import { hexToUnitRgb } from '../../lib/paper/paperStyleResolve';
 import { cross, dot, type FoldHomography, type Vec3 } from '../canvas/placed/foldPlacedCamera';
 import type { FoldVideoSize } from './foldVideo';
 import type { FoldVideoShownWindow } from './foldVideoFilm';
-import { foldVideoInkOn } from './foldVideoInk';
+import { foldVideoInkOn, foldVideoLightInk } from './foldVideoInk';
 import { foldVideoPixelRatio } from './foldVideoPainter';
 import {
   BEHIND_PAPER,
@@ -126,7 +126,7 @@ export class FoldVideoWindowOverPaper {
     const { width, height, corner, edge } = shown.window;
     const { toOutline, toPicture } = foldVideoOutlineFrame(shown, size);
     const ink = hexToUnitRgb(edges.color);
-    const besidePaper = foldVideoInkOn(background).light ? ink.map((share) => 1 - share) : ink;
+    const besidePaper = foldVideoInkOn(background).light ? foldVideoLightInk(ink) : ink;
     const uniform = (name: string) => gl.getUniformLocation(outline, name);
     if (edge === 'cut') this.findPaper(size);
     drawFoldVideoRectangle(gl, outline, () => {

@@ -18,7 +18,7 @@ import { FOLDED_3D_CAMERA_DISTANCE_FACTOR } from '../../paper3d/folded3dFrame';
 import { folded3dWindowRenderSettings } from '../../paper3d/folded3dWindow';
 import { FoldedMeshSource } from '../../paper3d/foldedMeshSource';
 import type { FoldMovingPaper, FoldStacking } from '../engine/foldEngineMotionWire';
-import type { FoldVideoShot, FoldVideoSize } from './foldVideo';
+import { FOLD_VIDEO_PEN_EDGE, type FoldVideoShot, type FoldVideoSize } from './foldVideo';
 import {
   foldCoveringTriangles,
   foldMovingMesh,
@@ -35,12 +35,9 @@ import {
   type FoldPartingPlanes,
 } from './foldMovingStage';
 
-/** The short edge, in pixels, of a picture whose lines are as wide as the style says. */
-const PEN_EDGE = 540;
-
 /** How many of a picture's pixels one of those its lines are measured in is. */
 export const foldVideoPixelRatio = ({ width, height }: FoldVideoSize) =>
-  Math.min(width, height) / PEN_EDGE;
+  Math.min(width, height) / FOLD_VIDEO_PEN_EDGE;
 
 /**
  * The most triangles that may hide others in one picture: four times what the

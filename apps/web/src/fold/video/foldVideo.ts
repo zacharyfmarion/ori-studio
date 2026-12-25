@@ -37,6 +37,9 @@ export const FOLD_VIDEO_RATES: Record<FoldVideoSpeed, number> = { slow: 0.6, nor
 
 export const FOLD_VIDEO_FPS = 30;
 
+/** The short edge, in pixels, of a picture whose lines are as wide as the style says. */
+export const FOLD_VIDEO_PEN_EDGE = 540;
+
 export interface FoldVideoStep {
   /** Its number in the strip; null for a step that only turns the model. */
   number: number | null;

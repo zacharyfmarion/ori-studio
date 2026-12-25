@@ -5,7 +5,7 @@
  */
 import { multiplyMat3, transposeMat3 } from '@treemaker/origami-simulator';
 import type { PaperScene } from '../../lib/paper/paperScene';
-import type { PaperStyle } from '../../lib/paper/paperStyle';
+import { paperStyleValueEquals, type PaperStyle } from '../../lib/paper/paperStyle';
 import { applyMat3 } from '../canvas/placed/foldPlacedCamera';
 import type { FoldFrameMotion } from '../canvas/placed/foldPlacedViews';
 import type { FoldMovingPaper } from '../engine/foldEngineMotionWire';
@@ -194,13 +194,13 @@ export class FoldVideoFilm {
     const drawn = place && { drawing: place, shot: camera.planeOf(step, scene), ...parts };
 
     const paper = shownBy(from);
-    const layers = [
-      scene.paper ? paper : { ...paper, drawing: drawn && { ...drawn, marks: false } },
-    ];
+    // Where there is no paper at all, a turn between two of them, its marks are the step.
+    const alone = drawn && { ...drawn, marks: drawn.marks && !drawn.paper };
+    const layers = [scene.paper ? paper : { ...paper, drawing: alone }];
     if (to !== null && this.isShownOtherwise(from, to)) layers.push(shownBy(to, settled));
     if (drawn && look.diagrams && marks > 0) {
       const own = shownBy(step, marks);
-      const under = drawn.paper ? null : this.underMarks(step, own.paper!, drawn);
+      const under = drawn.paper ? null : own.paper && this.underMarks(step, own.paper, drawn);
       layers.push({ ...own, paper: under, drawing: drawn });
     }
     return layers;
@@ -209,7 +209,9 @@ export class FoldVideoFilm {
   /** Whether one paper is another picture as another step shows it. */
   private isShownOtherwise(step: number, other: number): boolean {
     const [a, b] = [this.steps[step]!, this.steps[other]!];
-    return a !== b && (a.light !== b.light || Boolean(a.pose?.window ?? b.pose?.window));
+    if (a === b) return false;
+    // By value: a step comes to its studio as a copy.
+    return !paperStyleValueEquals(a.light, b.light) || Boolean(a.pose?.window ?? b.pose?.window);
   }
 
   /** The look of the paper in the light of a step. */

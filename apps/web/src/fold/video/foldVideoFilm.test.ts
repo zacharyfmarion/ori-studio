@@ -310,7 +310,7 @@ describe('the steps of a diagram', () => {
   });
 
   it('show one paper as either of two on the way between them, where an outline or a light is only one’s', () => {
-    const own = [{}, { pose: poseOf({ window }) }, {}, { light }, { light }];
+    const own = [{}, { pose: poseOf({ window }) }, {}, { light }, { light: { ...light } }];
     const film = new FoldVideoFilm({ steps: own.map((_, number) => ({ number, folds: [] })) });
     own.forEach((rest, step) =>
       film.addStep(step, {
@@ -367,6 +367,26 @@ describe('the steps of a diagram', () => {
       { share: 1, paper: null, drawn: { ...all(2), marks: false }, window: null },
     ]);
   });
+
+  it.each([true, false])(
+    'are marks alone where there is no paper at all, asked for (%s) or not',
+    (diagrams) => {
+      const film = new FoldVideoFilm({ steps: steps.slice(2, 3) });
+      film.addStep(0, reads[2]!);
+      const place = mark(film, 0, marksOf());
+      const one = { first: 0, last: 0 };
+      const pace = { rate: 1, diagram: diagrams ? 2000 : 0 };
+      const moment = foldVideoMomentAt(planFoldVideo(steps.slice(2, 3), pace), one, 1000);
+      const { layers } = film.frameAt({
+        range: one,
+        moment,
+        look: { ...LOOK, diagrams },
+        size: SIZE,
+      })!;
+      expect(layers.at(-1)).toMatchObject({ share: 1, paper: null, drawing: { marks: true } });
+      expect(layers.at(-1)!.drawing!.drawing).toBe(place);
+    }
+  );
 
   it('fade into one that does not go on from them', () => {
     const { layersAt } = filmed();

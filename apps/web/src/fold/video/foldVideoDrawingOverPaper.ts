@@ -6,6 +6,7 @@
  */
 import type { FoldVideoDrawingPlace, FoldVideoShot, FoldVideoSize } from './foldVideo';
 import type { FoldVideoShownDrawing } from './foldVideoFilm';
+import { FOLD_VIDEO_LIGHT_INK } from './foldVideoInk';
 import {
   BEHIND_PAPER,
   drawFoldVideoRectangle,
@@ -28,9 +29,10 @@ uniform sampler2D marks;
 uniform bool light;
 in vec2 at;
 out vec4 color;
+${FOLD_VIDEO_LIGHT_INK}
 void main() {
   vec4 ink = texture(marks, vec2(at.x, 1.0 - at.y));
-  color = vec4(light ? ink.a - ink.rgb : ink.rgb, ink.a);
+  color = vec4(light ? lightInk(ink) : ink.rgb, ink.a);
 }`;
 
 /** To the depth test, what is drawn over it lies on paper here, and on the empty picture around it. */
