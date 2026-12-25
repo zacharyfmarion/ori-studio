@@ -7720,7 +7720,9 @@
     "dialogs:foldVideo.sizeRefused": "c8ff24ad0ea5",
     "dialogs:foldVideo.sizeSquare": "050e43f10685",
     "dialogs:foldVideo.sizeYoutube": "80ca18fd7766",
-    "dialogs:foldVideo.speedCustom": "494ca78f7374"
+    "dialogs:foldVideo.speedCustom": "494ca78f7374",
+    "dialogs:foldVideo.diagramsFailed": "51fe210d3e24",
+    "dialogs:foldVideo.drawingDiagrams": "6c38c04025d0"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15443,7 +15445,9 @@
     "dialogs:foldVideo.sizeRefused": "c8ff24ad0ea5",
     "dialogs:foldVideo.sizeSquare": "050e43f10685",
     "dialogs:foldVideo.sizeYoutube": "80ca18fd7766",
-    "dialogs:foldVideo.speedCustom": "494ca78f7374"
+    "dialogs:foldVideo.speedCustom": "494ca78f7374",
+    "dialogs:foldVideo.diagramsFailed": "51fe210d3e24",
+    "dialogs:foldVideo.drawingDiagrams": "6c38c04025d0"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -23168,7 +23172,9 @@
     "dialogs:foldVideo.sizeRefused": "c8ff24ad0ea5",
     "dialogs:foldVideo.sizeSquare": "050e43f10685",
     "dialogs:foldVideo.sizeYoutube": "80ca18fd7766",
-    "dialogs:foldVideo.speedCustom": "494ca78f7374"
+    "dialogs:foldVideo.speedCustom": "494ca78f7374",
+    "dialogs:foldVideo.diagramsFailed": "51fe210d3e24",
+    "dialogs:foldVideo.drawingDiagrams": "6c38c04025d0"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -30422,7 +30428,9 @@
     "dialogs:foldVideo.sizeRefused": "c8ff24ad0ea5",
     "dialogs:foldVideo.sizeSquare": "050e43f10685",
     "dialogs:foldVideo.sizeYoutube": "80ca18fd7766",
-    "dialogs:foldVideo.speedCustom": "494ca78f7374"
+    "dialogs:foldVideo.speedCustom": "494ca78f7374",
+    "dialogs:foldVideo.diagramsFailed": "51fe210d3e24",
+    "dialogs:foldVideo.drawingDiagrams": "6c38c04025d0"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -37676,7 +37684,9 @@
     "dialogs:foldVideo.sizeRefused": "c8ff24ad0ea5",
     "dialogs:foldVideo.sizeSquare": "050e43f10685",
     "dialogs:foldVideo.sizeYoutube": "80ca18fd7766",
-    "dialogs:foldVideo.speedCustom": "494ca78f7374"
+    "dialogs:foldVideo.speedCustom": "494ca78f7374",
+    "dialogs:foldVideo.diagramsFailed": "51fe210d3e24",
+    "dialogs:foldVideo.drawingDiagrams": "6c38c04025d0"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -45399,7 +45409,9 @@
     "dialogs:foldVideo.sizeRefused": "c8ff24ad0ea5",
     "dialogs:foldVideo.sizeSquare": "050e43f10685",
     "dialogs:foldVideo.sizeYoutube": "80ca18fd7766",
-    "dialogs:foldVideo.speedCustom": "494ca78f7374"
+    "dialogs:foldVideo.speedCustom": "494ca78f7374",
+    "dialogs:foldVideo.diagramsFailed": "51fe210d3e24",
+    "dialogs:foldVideo.drawingDiagrams": "6c38c04025d0"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -53122,7 +53134,9 @@
     "dialogs:foldVideo.sizeRefused": "c8ff24ad0ea5",
     "dialogs:foldVideo.sizeSquare": "050e43f10685",
     "dialogs:foldVideo.sizeYoutube": "80ca18fd7766",
-    "dialogs:foldVideo.speedCustom": "494ca78f7374"
+    "dialogs:foldVideo.speedCustom": "494ca78f7374",
+    "dialogs:foldVideo.diagramsFailed": "51fe210d3e24",
+    "dialogs:foldVideo.drawingDiagrams": "6c38c04025d0"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -60376,6 +60390,8 @@
     "dialogs:foldVideo.sizeRefused": "c8ff24ad0ea5",
     "dialogs:foldVideo.sizeSquare": "050e43f10685",
     "dialogs:foldVideo.sizeYoutube": "80ca18fd7766",
-    "dialogs:foldVideo.speedCustom": "494ca78f7374"
+    "dialogs:foldVideo.speedCustom": "494ca78f7374",
+    "dialogs:foldVideo.diagramsFailed": "51fe210d3e24",
+    "dialogs:foldVideo.drawingDiagrams": "6c38c04025d0"
   }
 }

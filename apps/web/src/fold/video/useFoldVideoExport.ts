@@ -28,6 +28,7 @@ import type { FoldVideoServices } from './foldVideoServices';
 import { foldVideoRate, type FoldVideoScope } from './foldVideoSettings';
 import { reportFoldVideoFailure } from './reportFoldVideoFailure';
 import { useFoldVideoChoices, type FoldVideoChoices } from './useFoldVideoChoices';
+import { useFoldVideoMarks } from './useFoldVideoMarks';
 import { useFoldVideoReading, type FoldVideoReadingBinding } from './useFoldVideoReading';
 
 /** What Export is doing: making the file, ending that on Stop, or waiting for the save dialog. */
@@ -46,6 +47,9 @@ export interface FoldVideoExportBinding
   setScope: (scope: FoldVideoScope) => void;
   /** The steps it plays; null until the sequence is known. */
   range: FoldVideoRange | null;
+  /** The diagrams it is to open its steps with are not there: on their way, or they could not be drawn. */
+  diagramsMissing: 'coming' | 'failed' | null;
+  retryDiagrams: () => void;
   player: FoldVideoPlayer;
   /** Turn the model, in the preview and in the file. */
   turn: (orbit: FoldOrbitAngles) => void;
@@ -78,10 +82,20 @@ export function useFoldVideoExport({
 
   const choices = useFoldVideoChoices(session, reading);
   const { settings, size, records } = choices;
-  const { captions, diagrams, background } = settings;
+  const { captions, background } = settings;
+  const marks = useFoldVideoMarks({ status, session }, services, settings.diagrams);
+  const { marked } = marks;
+  // None before all of them are there: the video would change its length again and again.
+  const diagrams = settings.diagrams && marked !== null;
+  const diagramsMissing =
+    diagrams || !settings.diagrams ? null : marks.failed ? 'failed' : 'coming';
+  const script = useMemo(
+    () => (marked ? steps.map((step, k) => ({ ...step, marked: marked[k] })) : steps),
+    [steps, marked]
+  );
   const rate = foldVideoRate(settings);
   const diagram = diagrams ? Math.round(settings.diagramSeconds * 1000) : 0;
-  const plan = useMemo(() => planFoldVideo(steps, { rate, diagram }), [steps, rate, diagram]);
+  const plan = useMemo(() => planFoldVideo(script, { rate, diagram }), [script, rate, diagram]);
   const look = useMemo(
     () => ({ captions, diagrams, background }),
     [captions, diagrams, background]
@@ -100,10 +114,15 @@ export function useFoldVideoExport({
   useEffect(() => {
     if (range) player.setProgramme({ plan, range, look });
   }, [player, plan, range, look]);
-  // Once every step is in, and again for each choice of steps.
+  // Once every step is in, and again for each choice of steps. A video that is to open with its
+  // diagrams waits for them on its first picture; asked for later, they join it where it is.
+  const begun = useRef<FoldVideoRange | null>(null);
+  const waits = diagramsMissing === 'coming';
   useEffect(() => {
-    if (status === 'ready' && range) player.begin(!prefersReducedMotion());
-  }, [player, status, range]);
+    if (status !== 'ready' || !range || begun.current === range) return;
+    if (!waits) begun.current = range;
+    player.begin(!waits && !prefersReducedMotion());
+  }, [player, status, range, waits]);
   useEffect(() => () => void player.hold(), [player]);
 
   const orbit = useRef(FOLD_TURN_VIEW);
@@ -121,7 +140,8 @@ export function useFoldVideoExport({
   const stop = useRef<AbortController | null>(null);
   const lastSave = useRef<PaperExportLastSave>('none');
   const filename = exportFilename(fileStemOf(title, reading, scope), 'mp4');
-  const canExport = status === 'ready' && work === null && records === true;
+  const canExport =
+    status === 'ready' && diagramsMissing === null && records === true && work === null;
 
   const exportFailed = (stage: 'encode' | 'save', cause: unknown) => {
     lastSave.current = 'failed';
@@ -216,6 +236,8 @@ export function useFoldVideoExport({
     scope,
     setScope,
     range,
+    diagramsMissing,
+    retryDiagrams: marks.retry,
     player,
     turn,
     turned,

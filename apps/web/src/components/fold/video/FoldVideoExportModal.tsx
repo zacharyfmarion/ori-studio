@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { FoldVideoPlayer } from '../../../fold/video/foldVideoPlayer';
 import {
   foldVideoServices,
-  type FoldVideoSentence,
+  type FoldVideoDiagram,
   type FoldVideoServices,
 } from '../../../fold/video/foldVideoServices';
 import { useFoldVideoUiStore, type FoldVideoRequest } from '../../../fold/video/foldVideoUiStore';
@@ -26,7 +26,7 @@ import { FoldVideoPreview } from './FoldVideoPreview';
  * of its own, and goes with the sequence and the place it was opened on. The
  * state and the export are `useFoldVideoExport`'s; this is the layout.
  */
-export function FoldVideoExportModal({ sentence }: { sentence: FoldVideoSentence }) {
+export function FoldVideoExportModal({ diagram }: { diagram: FoldVideoDiagram }) {
   const { t } = useTranslation();
   const request = useFoldVideoUiStore((state) => state.request);
   const closeRequest = useFoldVideoUiStore((state) => state.closeRequest);
@@ -42,7 +42,7 @@ export function FoldVideoExportModal({ sentence }: { sentence: FoldVideoSentence
         <FoldVideoExportDialog
           key={request.id}
           request={request}
-          makeServices={() => foldVideoServices({ t, sentence })}
+          makeServices={() => foldVideoServices(t, diagram)}
         />
       )}
     </>

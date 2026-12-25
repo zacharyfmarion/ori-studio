@@ -16,7 +16,7 @@ export { FoldStepPanel } from '../components/panels/FoldStepPanel';
 // the Diagram's From Fold… browser.
 export { FoldImportModal } from '../components/fold/import/FoldImportDialog';
 export { FoldInsertModal } from '../components/fold/insert/FoldInsertDialog';
-export { FoldVideoExportWithCaptions as FoldVideoExportModal } from './FoldVideoExportWithCaptions';
+export { FoldVideoExportWithDiagram as FoldVideoExportModal } from './FoldVideoExportWithDiagram';
 export { DiagramFoldBrowser } from '../components/diagram/DiagramFoldBrowser';
 // The session that replays the shown sequence on the fold engine, and what Diagram reads from it.
 export { foldSession } from '../store/workspaceStore/foldSession';

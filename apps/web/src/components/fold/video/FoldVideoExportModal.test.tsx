@@ -6,11 +6,13 @@ import { FOLD_TURN_VIEW } from '../../../fold/canvas/placed/foldPlacedViews';
 import type {
   FoldVideoPicture,
   FoldVideoReading,
+  FoldVideoMarksRequest,
   FoldVideoReadRequest,
   FoldVideoRecording,
   FoldVideoSize,
   FoldVideoStudio,
   ReadFoldVideo,
+  ReadFoldVideoMarks,
 } from '../../../fold/video/foldVideo';
 import { foldVideoMomentAt, planFoldVideo } from '../../../fold/video/foldVideoPlan';
 import type { FoldVideoServices } from '../../../fold/video/foldVideoServices';
@@ -56,8 +58,14 @@ const READING: FoldVideoReading = {
   draws: true,
 };
 const ALL = { first: 0, last: 2 };
-const planAt = (rate: number, diagram = 0) =>
-  planFoldVideo(READING.script.steps, { rate, diagram });
+const planAt = (rate: number) => planFoldVideo(READING.script.steps, { rate, diagram: 0 });
+/** The Diagram draws nothing on the second. */
+const MARKED = [true, false, true];
+const planWithDiagrams = (rate: number, diagram: number) =>
+  planFoldVideo(
+    READING.script.steps.map((step, k) => ({ ...step, marked: MARKED[k] })),
+    { rate, diagram }
+  );
 
 /** Draws at once, and makes a file when the test says so. */
 class StandInStudio implements FoldVideoStudio {
@@ -122,11 +130,32 @@ class StandInReader {
   fail = (message: string) => act(async () => this.settle?.reject(new Error(message)));
 }
 
+/** Draws the diagrams when the test says so. */
+class StandInDiagrams {
+  requests: FoldVideoMarksRequest[] = [];
+  private settle: { resolve: () => void; reject: (cause: Error) => void } | null = null;
+
+  read: ReadFoldVideoMarks = (request) => {
+    this.requests.push(request);
+    return new Promise((resolve, reject) => {
+      this.settle = { resolve, reject };
+    });
+  };
+
+  finish = () =>
+    act(async () => {
+      MARKED.forEach((marked, step) => this.requests.at(-1)?.onStep(step, marked));
+      this.settle?.resolve();
+    });
+  fail = (message: string) => act(async () => this.settle?.reject(new Error(message)));
+}
+
 let host: HTMLDivElement;
 let root: Root;
 let clock: FakeFoldClock;
 let studio: StandInStudio;
 let reader: StandInReader;
+let diagrams: StandInDiagrams;
 let startStudio: ReturnType<typeof vi.fn<FoldVideoServices['startStudio']>>;
 let end: ReturnType<typeof vi.fn<() => void>>;
 let saveBinaryFile: ReturnType<typeof vi.fn<FileService['saveBinaryFile']>>;
@@ -154,6 +183,7 @@ beforeEach(() => {
   clock = new FakeFoldClock();
   studio = new StandInStudio();
   reader = new StandInReader();
+  diagrams = new StandInDiagrams();
   end = vi.fn();
   startStudio = vi.fn(() => ({ studio, end }));
   saveBinaryFile = vi.fn(async ({ suggestedName }) => ({ name: suggestedName, path: null }));
@@ -183,6 +213,7 @@ function open(): void {
   const services: FoldVideoServices = {
     startStudio,
     read: reader.read,
+    readMarks: diagrams.read,
     fileService: () => ({ saveBinaryFile }) as unknown as FileService,
     clock,
   };
@@ -546,7 +577,6 @@ describe('the choices', () => {
 
   it('are what the file is made of', async () => {
     await ready();
-    await choose('This step');
     await pick('Size', 'YouTube video · 16:9');
     await choose('720p');
     await choose('Custom');
@@ -554,14 +584,15 @@ describe('the choices', () => {
     await toggle('Captions');
     await fill('Background', '#102030');
     await toggle('Diagram first');
+    await diagrams.finish();
     await fill('Shown for', '3.5');
     await drag(80, 30);
     await click(exportButton());
     const { orbit } = studio.picture.look;
     expect(studio.recordings).toEqual([
       {
-        range: { first: 1, last: 1 },
-        plan: planAt(2, 3500),
+        range: ALL,
+        plan: planWithDiagrams(2, 3500),
         look: { captions: false, diagrams: true, background: '#102030', orbit },
         size: { width: 1280, height: 720 },
       },
@@ -571,7 +602,7 @@ describe('the choices', () => {
     expect(saveBinaryFile).toHaveBeenCalledWith(
       expect.objectContaining({
         bytes: new Uint8Array([1, 2, 3]),
-        suggestedName: 'Box-step-2.mp4',
+        suggestedName: 'Box.mp4',
         mimeType: 'video/mp4',
       })
     );
@@ -641,6 +672,86 @@ describe('the choices', () => {
     expect(field('Custom speed').value).toBe('0.33');
     await fill('Custom speed', '99');
     expect(field('Custom speed').value).toBe('4');
+  });
+});
+
+describe('the diagram of each step', () => {
+  /** Where the preview is: the step, and how much of its marks is up. */
+  const at = () => {
+    const { moment, look } = studio.picture;
+    return { step: moment.step, marks: moment.marks, diagrams: look.diagrams };
+  };
+
+  it('is drawn once it is asked for, and joins a video that goes on', async () => {
+    await ready();
+    await playFor(2000);
+    await toggle('Diagram first');
+    expect(host.textContent).toContain('Drawing the diagrams…');
+    expect(isOff(exportButton())).toBe(true);
+    expect(time()).toBe('0:02 / 0:06');
+    expect(at()).toEqual({ step: 1, marks: 0, diagrams: false });
+    expect(button('Pause')).toBeDefined();
+
+    await diagrams.finish();
+    expect(host.textContent).toContain('Box.mp4 · 1080 × 1080');
+    expect(isOff(exportButton())).toBe(false);
+    // Two seconds and the fade, for the two steps that have one.
+    expect(time()).toBe('0:04 / 0:11');
+    expect(button('Pause')).toBeDefined();
+  });
+
+  it('is drawn only once, however often it is turned off and on', async () => {
+    await ready();
+    await toggle('Diagram first');
+    await diagrams.finish();
+    await toggle('Diagram first');
+    expect(time()).toBe('0:00 / 0:06');
+    expect(at().diagrams).toBe(false);
+    await toggle('Diagram first');
+    expect(time()).toBe('0:00 / 0:11');
+    expect(isOff(exportButton())).toBe(false);
+    expect(diagrams.requests).toHaveLength(1);
+  });
+
+  it('is waited for on the first picture where it was wanted last time', async () => {
+    remember({ diagrams: true });
+    await ready();
+    expect(host.textContent).toContain('Drawing the diagrams…');
+    expect(studio.pictures).toHaveLength(1);
+    expect(button('Play')).toBeDefined();
+    await playFor(500);
+    expect(studio.pictures).toHaveLength(1);
+
+    await diagrams.finish();
+    expect(button('Pause')).toBeDefined();
+    await playFor(1000);
+    expect(at()).toEqual({ step: 0, marks: 1, diagrams: true });
+  });
+
+  it('says when it cannot be drawn, plays without, and tries again when asked', async () => {
+    remember({ diagrams: true });
+    await ready();
+    await diagrams.fail('The step’s marks could not be read.');
+    expect(alert()).toBe('Couldn’t draw the diagrams.Try again');
+    expect(isOff(exportButton())).toBe(true);
+    expect(button('Pause')).toBeDefined();
+    expect(at().diagrams).toBe(false);
+
+    await choose('Try again');
+    expect(alert()).toBeNull();
+    await diagrams.finish();
+    expect(isOff(exportButton())).toBe(false);
+    expect(at().diagrams).toBe(true);
+  });
+
+  it('keeps nothing from being exported without it', async () => {
+    remember({ diagrams: true });
+    await ready();
+    const signal = diagrams.requests[0]?.signal;
+    await toggle('Diagram first');
+    expect(signal?.aborted).toBe(true);
+    expect(isOff(exportButton())).toBe(false);
+    expect(button('Pause')).toBeDefined();
   });
 });
 
@@ -781,6 +892,7 @@ describe('exporting', () => {
     ];
     remember(settings);
     await ready();
+    if (settings.diagrams) await diagrams.finish();
     expect(controls().filter(isOff)).toEqual([]);
     await click(exportButton());
     expect(controls().filter((control) => !isOff(control))).toEqual([]);
@@ -892,7 +1004,7 @@ describe('exporting', () => {
     act(() =>
       root.render(
         <TooltipProvider>
-          <FoldVideoExportModal sentence={() => ''} />
+          <FoldVideoExportModal diagram={{ sentence: () => '', marksOf: async () => null }} />
         </TooltipProvider>
       )
     );
@@ -973,6 +1085,11 @@ describe('what is counted', () => {
     reader.open();
     await reader.finish();
     failed('draw');
+
+    await toggle('Diagram first');
+    await diagrams.fail('The step’s marks could not be read.');
+    failed('diagrams');
+    await toggle('Diagram first');
 
     await click(exportButton());
     await studio.fail('The encoder stopped answering.');

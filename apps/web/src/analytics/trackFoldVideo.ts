@@ -48,8 +48,8 @@ export function trackFoldVideoExportDismissed(
   track(ANALYTICS_EVENTS.foldVideoExportDismissed, { scope, last_save: lastSave });
 }
 
-/** What the video's window was doing: reading the motion, drawing the preview, making the file, saving it. */
-export type FoldVideoStage = 'read' | 'draw' | 'encode' | 'save';
+/** What the video's window was doing: reading the motion, drawing the steps' diagrams or the preview, making the file, saving it. */
+export type FoldVideoStage = 'read' | 'diagrams' | 'draw' | 'encode' | 'save';
 
 /** Something in the video's window failed: at which stage, never the message. */
 export function trackFoldVideoExportFailed(stage: FoldVideoStage): void {

@@ -47,7 +47,7 @@ export function FoldVideoFooter({ binding }: { binding: FoldVideoExportBinding }
 function Note({ binding }: { binding: FoldVideoExportBinding }) {
   const { t } = useTranslation();
   const { player, percent, exportError, status, reading, stepsIn, retry, filename } = binding;
-  const { size, records, recordsNone } = binding;
+  const { size, records, recordsNone, diagramsMissing, retryDiagrams } = binding;
   const picture = useSyncExternalStore(player.subscribe, player.picture);
   const tryAgain = t('dialogs:diagramExport.retry', 'Try again');
 
@@ -91,6 +91,13 @@ function Note({ binding }: { binding: FoldVideoExportBinding }) {
       </DialogFootNote>
     );
   }
+  if (diagramsMissing === 'failed') {
+    return (
+      <DialogFootNote tone="danger" layout="wide" action={{ label: tryAgain, run: retryDiagrams }}>
+        {t('dialogs:foldVideo.diagramsFailed', 'Couldn’t draw the diagrams.')}
+      </DialogFootNote>
+    );
+  }
   if (status === 'reading') {
     return reading ? (
       <span>
@@ -102,6 +109,9 @@ function Note({ binding }: { binding: FoldVideoExportBinding }) {
     ) : (
       <span>{t('dialogs:foldVideo.reading', 'Working out the motion…')}</span>
     );
+  }
+  if (diagramsMissing === 'coming') {
+    return <span>{t('dialogs:foldVideo.drawingDiagrams', 'Drawing the diagrams…')}</span>;
   }
   return (
     <>
