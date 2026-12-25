@@ -1,4 +1,5 @@
 import type {
+  OristudioCpFold3dVerdict,
   OristudioCpFoldedFigureEntry,
   OristudioCpFoldedFigureModel,
   OristudioCpFoldedFigureSnapshot,
@@ -101,6 +102,19 @@ export function foldedFigureCurrentCase(
 }
 
 /**
+ * Whether a 3D fold found a layer order. Its verdict also reports paper that
+ * passes through itself, and a fold can do that and still be ordered: only
+ * `no_layer_order` says there is none. A fold saved before verdicts says
+ * nothing, so it has none.
+ */
+export function folded3dHasLayerOrder(
+  fold: { readonly verdict?: Pick<OristudioCpFold3dVerdict, 'verdict'> } | null | undefined
+): boolean {
+  const verdict = fold?.verdict?.verdict;
+  return verdict !== undefined && verdict !== 'no_layer_order';
+}
+
+/**
  * Whether the figure's fold found a layer order — one to step through, drawn
  * as layers — or none, so it shows see-through (as Crane and Heart fold);
  * null while there is no fold to ask, the first one running or failed.
@@ -114,7 +128,7 @@ export function foldedFigureHasLayerOrder(
 ): boolean | null {
   const spatial = figure?.folded3d;
   if (spatial) {
-    return spatial.verdict.verdict !== 'no_layer_order' && spatial.discovered_fold_cases > 0;
+    return folded3dHasLayerOrder(spatial) && spatial.discovered_fold_cases > 0;
   }
   const snapshot = figure?.snapshot;
   if (!snapshot) return null;

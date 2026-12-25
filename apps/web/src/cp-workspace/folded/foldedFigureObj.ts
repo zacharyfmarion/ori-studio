@@ -61,6 +61,7 @@ import {
 import { posedMaterialPositions, type SpatialSpreadSolution } from '../../paper3d/folded3dMaterial';
 import { toSimBasis } from '../../paper3d/folded3dMesh';
 import { ensureSpatialSolution, spatialAmount, spatialSource } from './folded3dSpread';
+import { folded3dHasLayerOrder } from './foldedFigureState';
 import type { LayerSpreadOptions } from './foldedLayerSpread';
 import { DEFAULT_CONNECTED_SPREAD } from './layerSpreadSettings';
 import { DEFAULT_SPATIAL_SPREAD_AMOUNT } from './spatialSpreadSettings';
@@ -247,8 +248,7 @@ export function folded3dFigureObjExport(
 ): PaperObjExport | undefined {
   const { material } = model;
   if (!material) return undefined;
-  // Read with care: a snapshot written before verdicts has none, and no layer order to spread.
-  const spreads = figure.folded3d?.verdict?.verdict === 'folded';
+  const spreads = folded3dHasLayerOrder(figure.folded3d);
   const initial = folded3dFigureObjSpread(figure);
   let solved: Promise<SpatialSpreadSolution> | null = null;
   const solve = () => (solved ??= ensureSpatialSolution(model, signal));
@@ -269,7 +269,7 @@ export function folded3dFigureObjExport(
     build: async (spread = spreads ? initial : { on: false, amount: 0 }) => {
       let positions: readonly Point3[] = material.positions;
       if (spread.on && spread.amount > 0) {
-        if (!spreads) throw new Error('Spatial spread requires a determined, closed fold');
+        if (!spreads) throw new Error('Spatial spread requires a layer order');
         positions = posedMaterialPositions(spatialSource(model), await solve(), spread.amount);
       }
       return foldedFigureObj(folded3dObjMesh(material, positions, model.span));

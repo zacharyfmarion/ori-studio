@@ -1831,6 +1831,13 @@ impl ChainPermutationGenerator {
     /// value of 0 means there is no later valid permutation.
     pub fn next(&mut self, digit: usize) -> Result<usize, PermutationError> {
         self.check_digit(digit)?;
+        // [`Self::reset`] has already looked for the first permutation, so none
+        // counted means none exists: the guides run in a circle. It left the
+        // digits part-placed, and going on from there reads past their end.
+        // Upstream would too, but its flat fold never searches such guides.
+        if self.count == 0 {
+            return Ok(0);
+        }
         let result = self.next_core(digit);
         if result == 0 {
             let old_count = self.count;
@@ -2395,6 +2402,36 @@ impl PairGuide {
         } else {
             self.is_source[upper_face_index] = true;
             self.is_source[face_index] = false;
+        }
+    }
+}
+
+#[cfg(test)]
+mod circular_relation_tests {
+    use super::*;
+    use crate::folding::HierarchyRelation;
+
+    /// Nine pleats, and the last of them has to lie over the fifth and sixth
+    /// too. Each relation is fine by itself; together they run in a circle.
+    #[test]
+    fn a_stack_whose_relations_run_in_a_circle_has_no_arrangement() {
+        let above = |upper_face, lower_face| HierarchyRelation {
+            upper_face,
+            lower_face,
+        };
+        let hierarchy = InitialHierarchy {
+            faces_total: 9,
+            relations: (0..8)
+                .map(|face| above(face, face + 1))
+                .chain([above(8, 4), above(8, 5)])
+                .collect(),
+        };
+        let mut search = SubFacePermutationSearch::new((0..9).collect());
+        search.set_guide_map(&hierarchy, None).expect("guide map");
+        assert_eq!(search.permutation_count(), 0);
+        assert_eq!(search.possible_overlapping_search(&hierarchy), Ok(false));
+        for _ in 0..3 {
+            assert_eq!(search.next(9), Ok(0), "there is none to go on to");
         }
     }
 }

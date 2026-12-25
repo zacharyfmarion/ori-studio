@@ -48,7 +48,8 @@ it('positions a generated raster with its bounds, caches the settled result and 
   const figure = {
     displayStyle: 'Paper5',
     spread: { kind: 'spatial', version: 1, amount: 2 },
-    folded3d: { verdict: { verdict: 'folded' } },
+    // Paper that passes through itself still has layers to spread.
+    folded3d: { verdict: { verdict: 'transversal_crossing' } },
   } as Folded3dSceneFigure;
   const options = { style: DEFAULT_PAPER_STYLE, space: 'document' as const };
   expect(folded3dFigureScene(figure, model, options)).toBeNull();
@@ -73,17 +74,17 @@ it('positions a generated raster with its bounds, caches the settled result and 
   });
 });
 
-it('refuses a positive spread when a refold no longer has a determined, closed source', async () => {
+it('refuses a positive spread when a refold no longer has a layer order', async () => {
   const figure = {
     displayStyle: 'Paper5',
     spread: { kind: 'spatial', version: 1, amount: 1 },
     // Only the verdict is read before the refusal: a partial snapshot.
-    folded3d: { verdict: { verdict: 'local_crossing', vertices: 1 } },
+    folded3d: { verdict: { verdict: 'no_layer_order' } },
   } as unknown as Folded3dSceneFigure;
   await expect(
     settledFolded3dFigureScene(figure, fixture as OristudioCpFolded3dRenderModel, {
       style: DEFAULT_PAPER_STYLE,
       space: 'document',
     })
-  ).rejects.toThrow('determined, closed fold');
+  ).rejects.toThrow('requires a layer order');
 });

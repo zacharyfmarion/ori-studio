@@ -4,7 +4,7 @@
 //! no upstream implementation of any of this to be faithful to and nothing here
 //! is a divergence. See PORTING.md's Ori Studio native section.
 //!
-//! Eight pieces, in the order they run:
+//! The pieces, in the order they run:
 //!
 //! - [`placement`] walks the shipped dual-graph spanning tree and composes one
 //!   rigid rotation per crease. Everything topological — the arrangement, the
@@ -26,6 +26,9 @@
 //! - [`cells`] cuts each plane into the arrangement cells the ordering search
 //!   consumes, and [`constraints`] and [`order`] decide which face is above
 //!   which, per constraint component.
+//! - [`face_crossing`] finds the faces that pass through each other away from
+//!   any crease, and [`conflicts`] gathers that and everything else no layer order
+//!   repairs: the faces and the lines the figure is marked at.
 //! - [`model`] repacks the answer as view-independent geometry, [`snapshot`]
 //!   as scalars, and [`wire`] gives every enum a stable code.
 //! - [`session`] is the only place those are composed, and is what a handle
@@ -52,7 +55,9 @@ pub mod admit;
 pub mod aux_lines;
 pub mod cells;
 pub mod census;
+pub mod conflicts;
 pub mod constraints;
+pub mod face_crossing;
 pub mod given;
 pub mod interchange;
 pub mod model;
@@ -70,10 +75,12 @@ pub use census::{
     CoplanarPair, Fold3dCensus, FoldedLineGroup, FoldedLineIndex, census, census_placement,
     folded_line_index, tolerance_refusal,
 };
+pub use conflicts::Fold3dConflicts;
 pub use constraints::{
     Coupling, CouplingCondition, Fold3dConstraints, Fold3dCrossing, Fold3dSeed, Interleaving,
     SeedKind, build_constraints, initial_hierarchy_3d, interleavings,
 };
+pub use face_crossing::face_crossings;
 pub use given::{
     Fold3dGivenCell, Fold3dGivenOrder, GIVEN_ORDER_MAX_BYTES, GivenOrderError, given_figure,
     given_ordering,
@@ -83,8 +90,8 @@ pub use model::{
     FOLDED_3D_PLANE_FRAME_STRIDE, Folded3dRenderModel, RenderModelError,
 };
 pub use order::{
-    Advance, Fold3dOrderEnumerator, Fold3dOrderError, Fold3dOrdering, OrderVariable,
-    order_placement, order_segments,
+    Advance, Fold3dOrderEnumerator, Fold3dOrderError, Fold3dOrdering, OrderVariable, contradiction,
+    explain, order_placement, order_segments,
 };
 pub use placement::{LoopGap, Placement3d, Rigid, place_segments};
 pub use planes::{Plane3d, PlaneId, PlaneIndex, ToleranceAlarm, plane_index};
@@ -148,6 +155,10 @@ pub struct Fold3dTolerances {
     /// Relative to the paper span **squared**. Below this, two coplanar faces
     /// are touching rather than overlapping and carry no ordering variable.
     pub overlap_area_relative: f64,
+    /// Relative to the paper span. How far paper has to come out past a face it
+    /// goes through, on both sides, before the two count as crossing
+    /// ([`face_crossing`]).
+    pub poke_through_relative: f64,
 }
 
 impl Fold3dTolerances {
@@ -182,11 +193,18 @@ impl Fold3dTolerances {
     ///   exactly measure-zero sliver, reported as rounding noise) and *stacked*
     ///   (a real shared footprint, whose area is a fraction of a face). Asserted
     ///   by `the_overlap_area_bar_sits_in_an_empty_band`.
+    /// - `poke_through_relative` tells paper that goes through paper from edges
+    ///   drawn to meet, which pass each other by a hair once their fold angles
+    ///   are rounded: 0.3 mm on a 15 cm sheet. Over the external corpus the
+    ///   deepest seam is 7.6e-4 (`kirigami-vase`) and the shallowest crossing
+    ///   9.1e-3 (`birdBase`), and
+    ///   `corpus_face_crossings_sit_clear_of_the_limit` asserts the gap between.
     pub const DEFAULT: Self = Self {
         angle_radians: 1e-7,
         distance_relative: 1e-6,
         flat_snap_degrees: crate::CLOSURE_RESIDUAL_BAR_DEGREES,
         overlap_area_relative: 1e-9,
+        poke_through_relative: 2e-3,
     };
 }
 

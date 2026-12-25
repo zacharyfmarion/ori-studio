@@ -23,7 +23,7 @@ import {
 import { paperSceneToSvg } from '../../lib/paper/paperSvg';
 import {
   applyFoldedPlacementToPoint,
-  cpContradictionFaceFills,
+  cpConflictFaceFills,
   cpUserAnchorForLineIds,
   placeFoldedFigureBesideCp,
   cpFoldedToScene,
@@ -632,7 +632,7 @@ describe('foldedFigureUserBounds', () => {
   });
 });
 
-describe('cpContradictionFaceFills', () => {
+describe('cpConflictFaceFills', () => {
   const quad = (x: number, y: number) => [
     { x, y },
     { x: x + 10, y },
@@ -650,11 +650,11 @@ describe('cpContradictionFaceFills', () => {
   }
 
   it('is empty when no figure has a contradiction', () => {
-    expect(cpContradictionFaceFills([figureWithContradiction(null)]).count).toBe(0);
+    expect(cpConflictFaceFills([figureWithContradiction(null)]).count).toBe(0);
   });
 
   it('triangulates both contradicting faces as translucent red, in model coords', () => {
-    const geo = cpContradictionFaceFills([
+    const geo = cpConflictFaceFills([
       figureWithContradiction({ upper: quad(0, 0), lower: quad(20, 0) }),
     ]);
     // two quads -> 2 triangles each -> 12 vertices
@@ -672,7 +672,7 @@ describe('cpContradictionFaceFills', () => {
   });
 
   it('skips degenerate (sub-triangle) face rings', () => {
-    const geo = cpContradictionFaceFills([
+    const geo = cpConflictFaceFills([
       figureWithContradiction({
         upper: [
           { x: 0, y: 0 },

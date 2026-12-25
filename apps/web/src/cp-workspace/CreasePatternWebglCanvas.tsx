@@ -123,7 +123,7 @@ import { useCpAuxLineView } from './auxLines/useCpAuxLineView';
 import { cpLineStyleDashPatterns } from '../lib/oristudioCpLineStyle';
 import { resolveCpPointStyle } from './adapters/cpPointStyle';
 import {
-  cpContradictionFaceFills,
+  cpConflictFaceFills,
   cpFoldedToScene,
   foldedFigureUserBounds,
   type FoldedFigureBounds,
@@ -1842,13 +1842,11 @@ export function CreasePatternWebglCanvas({
     ]
   );
 
-  // Red fill for the two faces of any folded figure whose fold hit a global
-  // layer-ordering contradiction (Oriedita drawSelfIntersectingSubFaces). Model
-  // space, so it rides the renderer's diagnostic-fill layer.
-  const contradictionFaceFills = useMemo(
-    () => cpContradictionFaceFills(foldedFigures),
-    [foldedFigures]
-  );
+  // Red fill for the faces any folded figure's fold proved at fault: the two a
+  // flat fold could not put in order (Oriedita drawSelfIntersectingSubFaces), or
+  // the paper a 3D one passes through itself. Model space, so it rides the
+  // renderer's diagnostic-fill layer.
+  const conflictFaceFills = useMemo(() => cpConflictFaceFills(foldedFigures), [foldedFigures]);
 
   // Not in the renderer's own cleanup: a lost context keeps the view it had.
   useEffect(
@@ -4603,11 +4601,9 @@ export function CreasePatternWebglCanvas({
     renderNowRef.current();
   }, [diagnosticWedges, rendererGeneration]);
   useEffect(() => {
-    rendererRef.current?.setDiagnosticFills(
-      contradictionFaceFills.count > 0 ? contradictionFaceFills : null
-    );
+    rendererRef.current?.setDiagnosticFills(conflictFaceFills.count > 0 ? conflictFaceFills : null);
     renderNowRef.current();
-  }, [contradictionFaceFills, rendererGeneration]);
+  }, [conflictFaceFills, rendererGeneration]);
   useEffect(() => {
     rendererRef.current?.setOverlayFrame(operationFrame);
     renderNowRef.current();
