@@ -276,8 +276,9 @@
     "apply": "Aplicar",
     "discard": "Suas alterações neste padrão ainda não estão no diagrama. Fechar e descartá-las?",
     "editTitle": "Editar padrão",
-    "fixToAdd": "Corrija os erros de dobrabilidade para adicionar este passo",
+    "fixToAddFolded": "Corrija os erros de dobrabilidade para adicioná-lo como figura dobrada",
     "fixToApply": "Corrija os erros de dobrabilidade para aplicar este padrão",
+    "fixToApplyFolded": "Corrija os erros de dobrabilidade para aplicá-lo como figura dobrada",
     "fromStep": "do passo {{number}}",
     "fromStepChanged": "do passo {{number}}, alterado em Editar desde então",
     "title": "Desenhar padrão"

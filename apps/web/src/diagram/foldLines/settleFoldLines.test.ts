@@ -18,10 +18,12 @@ import {
   type DiagramCpSource,
   type DiagramDocument,
   type DiagramIdFactory,
+  type DiagramScenePicture,
   type DiagramStep,
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
 import { foldStepStep } from '../document/diagramSteps.fixtures';
+import { olderCapture } from '../pictures/olderCapture.fixtures';
 import { enlargeStep, unenlargeStep } from '../zoom/zoomFrames';
 import {
   BOOK,
@@ -368,10 +370,24 @@ describe('a step whose picture changes', () => {
     expect(annotationsOutOfStep(of(after, 'book'))).toBe(false);
   });
 
+  it('keeps them, in step with its author’s marks, when it is captured again as it was', () => {
+    const older = { ...book(), picture: olderCapture(book().picture as DiagramScenePicture) };
+    const own = edit(drawn(sheet(), older, across()), 'book', (all) => [
+      ...all,
+      valley('own', [0.1, 0.9], [0.2, 0.95]),
+    ]);
+    const after = settle(own, setLinkedPicture(own, 'book', linked(book())));
+    expect(of(after, 'book').picture?.key).not.toBe(of(own, 'book').picture?.key);
+    expect(lines(after, 'book')).toHaveLength(1);
+    expect(marks(after, 'book')).toEqual(marks(own, 'book'));
+    expect(annotationsOutOfStep(of(after, 'book'))).toBe(false);
+  });
+
   it('leaves its author’s marks saying the picture changed, whatever the lines do', () => {
     const document = drawn(sheet(), book(), across());
     const own = edit(document, 'book', (all) => [...all, valley('own', [0.1, 0.9], [0.2, 0.95])]);
-    const after = settle(own, setLinkedPicture(own, 'book', linked(third('book'))));
+    const unfolded = foldedStep('book', 'blank', [{ paper: strip(-0.5, 0.5) }]);
+    const after = settle(own, setLinkedPicture(own, 'book', linked(unfolded)));
     expect(annotationsOutOfStep(of(after, 'book'))).toBe(true);
     expect(marks(after, 'book').some(({ id }) => id === 'own')).toBe(true);
     // Editing a line of the app's says nothing of theirs.

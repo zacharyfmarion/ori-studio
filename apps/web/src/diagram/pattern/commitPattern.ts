@@ -5,7 +5,7 @@
  * Stop changes nothing.
  */
 import type { TFunction } from 'i18next';
-import { trackDiagramStepAdded } from '../../analytics';
+import { trackDiagramStepAdded, trackDiagramStepShownAs } from '../../analytics';
 import type { CpEditorCommit, CpEditorDraft } from '../../cp-editor/cpEditorGateway';
 import { insideEvenOdd } from '../../cp-workspace/picking/polygonContains';
 import { boundariesMatch } from '../../cp-workspace/regions/regionReference';
@@ -44,7 +44,6 @@ import { ownedPattern, type OwnedPattern } from '../capture/ownedPattern';
 import { trackPoseCarry } from '../capture/poseCarryTracking';
 import { stepCaptureOver } from '../capture/poseController';
 import {
-  pickerShowAs,
   sayCaptureOutcome,
   sayLayerOrderLeftBehind,
   sayPoseAgain,
@@ -72,10 +71,10 @@ import { stepDiagramStyle } from '../pictures/stepDiagramStyle';
 const store = { get: useWorkspaceStore.getState, set: useWorkspaceStore.setState };
 
 /**
- * Land `draft` where `target` says: shown as the step before it is, in the pose
- * it goes on from, as a step linked there would be; a step that has a pattern
- * already, as it is shown now, but for a picture only Pose can take, which
- * stays, out of date. `as` shows it as its crease pattern instead.
+ * Land `draft` where `target` says: folded, in the pose it goes on from, as a
+ * step linked there would be; a step that has a pattern already, as it is shown
+ * now, but for a picture only Pose can take, which stays, out of date. `as`
+ * shows it as its crease pattern instead.
  */
 export async function commitPattern(
   draft: CpEditorDraft,
@@ -93,9 +92,12 @@ export async function commitPattern(
     detail,
   });
   let asked: DiagramCpRender = UNFOLDED;
-  /** Where its fold or its simulation did not come out, the pattern can still be shown as it is drawn. */
+  /**
+   * Where its fold or its simulation did not come out, the pattern can still be
+   * shown as it is drawn. A new one has a button for that already.
+   */
   const unfolded = () =>
-    asked.mode === 'crease-pattern' ? {} : { instead: asCreasePattern(applies, t) };
+    editing && asked.mode !== 'crease-pattern' ? { instead: asCreasePattern(applies, t) } : {};
   const ended = (outcome: DiagramCaptureOutcome): void =>
     trackCapture(outcome, asked, 'pattern_editor');
   const stopped = (): CpEditorCommit => {
@@ -109,7 +111,7 @@ export async function commitPattern(
   const state = store.get();
   const refusal = patternLandingRefusal(state, target);
   if (refusal) return refused(landingRefusal(refusal, t));
-  // Asked about a copy with the step in it: a new one takes its way, its spread and its pose from the steps before it.
+  // Asked about a copy with the step in it: a new one takes its spread and its pose from the steps before it.
   const made = createStep();
   const placed = placePatternStep(state.diagram ?? newDiagram(), target.place, made);
   const step = placed && stepById(placed.document, placed.stepId);
@@ -175,6 +177,7 @@ export async function commitPattern(
     const landed = land({ source, ...kept });
     if (landed.status !== 'landed') return unlanded(landed.status);
     if (landed.added) trackDiagramStepAdded('pattern', 'pattern_editor');
+    if (as || !editing) trackDiagramStepShownAs(as ? 'crease_pattern' : 'folded', 'pattern_editor');
     const spreadFailed = spreadFailure(kept.picture, step.picture);
     const outcome: DiagramCaptureOutcome = {
       status: 'captured',
@@ -233,7 +236,7 @@ function pictureOf(
   }
   const onSheet = (from: DiagramCpSource) =>
     boundariesMatch(from.scope.region.boundary, scope.region.boundary);
-  return firstPicture(diagram, step.id, as ?? pickerShowAs(diagram, step), onSheet, 'step');
+  return firstPicture(diagram, step.id, as ?? 'folded', onSheet, 'step');
 }
 
 /** A step on its new pattern with the picture of its old one, which its fingerprints tell: out of date until it is posed again. */
@@ -304,7 +307,8 @@ function doesNotFold(t: TFunction): string {
   return t('toasts:diagram.capture.refused', 'This pattern doesn’t fold');
 }
 
-function asCreasePattern(applies: boolean, t: TFunction): string {
+/** What a button says that lands a pattern as it is drawn: in a step made for it, or one that is there (`applies`). */
+export function asCreasePattern(applies: boolean, t: TFunction): string {
   return applies
     ? t('panels:diagram.pattern.applyAsCreasePattern', 'Apply as crease pattern')
     : t('panels:diagram.pattern.addAsCreasePattern', 'Add as crease pattern');

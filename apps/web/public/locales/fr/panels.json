@@ -1662,7 +1662,9 @@
     },
     "pattern": {
       "addAsCreasePattern": "Ajouter comme patron de plis",
+      "addAsFoldedFigure": "Ajouter comme figure pliée",
       "applyAsCreasePattern": "Appliquer comme patron de plis",
+      "applyAsFoldedFigure": "Appliquer comme figure pliée",
       "gone": "L’étape d’où vient ce patron n’est plus là, ou montre maintenant autre chose",
       "noSheet": "Aucune feuille de papier trouvée : le patron a besoin d’un bord fermé",
       "notAdded": "Impossible d’ajouter cette étape",

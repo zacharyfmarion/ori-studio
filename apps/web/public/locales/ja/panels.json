@@ -1524,7 +1524,9 @@
     },
     "pattern": {
       "addAsCreasePattern": "展開図として追加",
+      "addAsFoldedFigure": "折り上がり図として追加",
       "applyAsCreasePattern": "展開図として適用",
+      "applyAsFoldedFigure": "折り上がり図として適用",
       "gone": "このパターンの元のステップはもうないか、別のものを表示しています",
       "noSheet": "紙が見つかりませんでした。パターンには閉じた輪郭が必要です",
       "notAdded": "このステップを追加できませんでした",

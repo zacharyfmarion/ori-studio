@@ -66,8 +66,12 @@ import {
   kernelFace,
   plainBook,
   precreasedBook,
+  threadedStrip,
+  twiceThreadedStrip,
   PLAIN_BOOK,
   PRECREASED_BOOK,
+  THREADED_STRIP,
+  TWICE_THREADED_STRIP,
 } from './foldedPrecrease.fixtures';
 
 const FIXTURES = resolve(process.cwd(), '../../tests/fixtures');
@@ -884,6 +888,30 @@ describe('a woven stacking', () => {
     );
   });
 
+  it('leaves a line that waits for the rest of its layer to be drawn once, after it', () => {
+    const kernel = wovenScene();
+    // H1 goes on past a precrease at its left end, in a face drawn after the weave and its patches.
+    const beyond = kernel.faces.length;
+    kernel.faces[H1]!.edges[3]!.kind = 'flat';
+    kernel.faces.push({ ...rectangle(-0.5, 1, 0, 2, 0), points: [24, 0, 3, 25] });
+    kernel.faces[beyond]!.edges[1]!.kind = 'flat';
+    kernel.subfaces.push(subface(-0.5, 1, 0, 2, [beyond]));
+    const scene = sceneOf(kernel);
+    // As far as V2, which H1 goes under: across V1 in one piece, and not with the patch it ends at.
+    const shown = lineItems(scene).filter(
+      ({ role, face, a, b }) => role === 'edge' && face === H1 && Math.max(a[0], b[0]) <= 3
+    );
+    expect(shown.map(({ a, b, group }) => ({ a, b, group }))).toEqual([
+      { a: [0, 1], b: [3, 1], group: undefined },
+      { a: [3, 2], b: [0, 2], group: undefined },
+    ]);
+    const last = scene.items.findIndex((item) => item.kind === 'face' && item.face === beyond);
+    expect(scene.items.findIndex((item) => item.kind === 'face' && item.group)).toBeLessThan(last);
+    for (const line of shown) expect(scene.items.indexOf(line)).toBeGreaterThan(last);
+    expect(inkThatShows(kernel, scene)).toEqual([]);
+    expect(halfCoveredLines(scene)).toEqual([]);
+  });
+
   it('writes a batch of patches, and what it carries, as one group', () => {
     const scene = sceneOf(wovenScene());
     const grouped = scene.items.flatMap((item, index) =>
@@ -1160,7 +1188,8 @@ describe('with no spread', () => {
    * roles, aux lines, patches with their aux stretches and carried lines — on
    * the real folds and the weave, marked and unmarked, as digests of the
    * scenes this producer drew before it could spread layers, with the weave
-   * updated for AUX beneath edges. A spread must not change the unspread picture.
+   * updated for AUX beneath edges and for joins where a precrease ends on an
+   * outline. A spread must not change the unspread picture.
    */
   it('keeps the unspread picture stable, byte for byte', () => {
     const sink = wovenScene();
@@ -1189,8 +1218,8 @@ describe('with no spread', () => {
         "solution sample back unmarked": "303af59b84376884",
         "solution sample front": "d2d39703f1eef887",
         "solution sample front unmarked": "b65c945e996674ca",
-        "weave": "b8c9e2a6e29a65c9",
-        "weave unmarked": "6a4c832b415e92d3",
+        "weave": "b4d06ea994169fa5",
+        "weave unmarked": "6af712ba9bd495b6",
       }
     `);
   });
@@ -1698,6 +1727,138 @@ describe('a precrease', () => {
     };
     expect(foldedDisplayLayers(kernel).layers).toEqual([[A1, A2], [B], [C]]);
     expect(foldedPaintOrder(kernel)).toEqual([A2, C, B, A1]);
+  });
+});
+
+/**
+ * A precrease cuts its layer's outline into pieces that meet where it ends.
+ * The painter lays a face a hairline past its own edge, so a face drawn after
+ * one of them takes a paper-coloured notch out of that end, unless the
+ * outline waits for the whole layer.
+ */
+describe('a precreased layer’s outline', () => {
+  /** What is drawn, in order: each face, and each line by its role and its face. */
+  const order = (scene: PaperScene) =>
+    scene.items.map((item) =>
+      item.kind === 'line' ? `${item.role} ${item.face}` : item.kind === 'face' ? item.face : ''
+    );
+  const samePlace = (p: ScenePoint, q: ScenePoint) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-9;
+
+  /** The ends of outline pieces that a later face of their own layer lies at, with no outline drawn there after it. */
+  function notches(kernel: OristudioCpFoldedPaperScene, { items }: PaperScene): string[] {
+    const { layerOf } = foldedDisplayLayers(kernel);
+    return items.flatMap((line, at) => {
+      if (line.kind !== 'line' || line.role !== 'edge') return [];
+      return [line.a, line.b].flatMap((end) => {
+        let over = -1;
+        items.forEach((item, index) => {
+          if (index < at || item.kind !== 'face') return;
+          if (layerOf[item.face] !== layerOf[line.face!]) return;
+          if (item.rings.flat().some((corner) => samePlace(corner, end))) over = index;
+        });
+        const again = items.some(
+          (item, index) =>
+            index > over &&
+            item.kind === 'line' &&
+            item.role === 'edge' &&
+            alongSpan(line.a, line.b, item.a, item.b) !== null &&
+            [item.a, item.b].some((other) => samePlace(other, end))
+        );
+        return over < 0 || again ? [] : [`face ${line.face} at ${end}`];
+      });
+    });
+  }
+
+  it('is drawn over all of the layer’s faces and precreases, beneath the next layer', () => {
+    const { underHigh, underLow, overHigh, overLow } = PRECREASED_BOOK;
+    const leaf = (high: number, low: number) => [
+      ...[high, `aux ${high}`, low, `aux ${low}`],
+      ...Array<string>(3).fill(`edge ${high}`),
+      ...Array<string>(3).fill(`edge ${low}`),
+    ];
+    const kernel = precreasedBook();
+    const scene = sceneOf(kernel);
+    expect(order(scene)).toEqual([...leaf(underHigh, underLow), ...leaf(overHigh, overLow)]);
+    expect(notches(kernel, scene)).toEqual([]);
+  });
+
+  it('is joined all round, as the plain layer’s is', () => {
+    const outlines = lineItems(sceneOf(precreasedBook())).filter(({ role }) => role === 'edge');
+    expect(outlines).toHaveLength(12);
+    for (const piece of outlines) expect(piece.joined).toEqual([true, true]);
+  });
+
+  it.each([
+    ['a depth spread', { kind: 'depth', amount: 0.2, toward: 'up-left' }],
+    ['an affine spread', { kind: 'affine', amount: 0.2, keep: 'top', skew: 1, axisDeg: 81 }],
+  ] as const)('is drawn alike with %s', (_label, spread) => {
+    const kernel = precreasedBook();
+    const spreadOut = foldedFlatPaperScene(kernel, {
+      markHidden: false,
+      toScenePx: identity,
+      scale: 1,
+      spread,
+    });
+    expect(order(spreadOut)).toEqual(order(sceneOf(kernel)));
+    expect(notches(kernel, spreadOut)).toEqual([]);
+  });
+
+  it('waits for the whole layer where a band threaded through it parts it, but for what the band covers', () => {
+    const { left, right, band } = THREADED_STRIP;
+    const kernel = threadedStrip();
+    const scene = sceneOf(kernel);
+    const half = (face: number) => [face, `aux ${face}`, ...Array<string>(3).fill(`edge ${face}`)];
+    const waited = [`edge ${left}`, `edge ${left}`];
+    expect(order(scene)).toEqual([...half(left), band, ...half(right), ...waited]);
+    // The left half's outline, each stretch of it once: with the half, up to the far side of the band, then the rest.
+    const outline = lineItems(scene).filter(({ role, face }) => role === 'edge' && face === left);
+    expect(outline.map(({ a, b }) => [a, b])).toEqual([
+      [
+        [0, 0],
+        [1, 0],
+      ],
+      [
+        [1, 1],
+        [0, 1],
+      ],
+      [
+        [0, 1],
+        [0, 0],
+      ],
+      [
+        [1, 0],
+        [2, 0],
+      ],
+      [
+        [2, 1],
+        [1, 1],
+      ],
+    ]);
+    expect(notches(kernel, scene)).toEqual([]);
+    expect(inkThatShows(kernel, scene)).toEqual([]);
+    // What they wait for: drawn with their half, both end in a notch.
+    const early = [...scene.items.slice(0, 5), ...scene.items.slice(-2)];
+    const unwaited = { ...scene, items: [...early, ...scene.items.slice(5, -2)] };
+    expect(notches(kernel, unwaited)).toEqual(['face 0 at 2,0', 'face 0 at 2,1']);
+    // With the layers spread apart, the stacks no longer say where a line shows: each half keeps its own.
+    const spreadOut = foldedFlatPaperScene(kernel, {
+      markHidden: false,
+      toScenePx: identity,
+      scale: 1,
+      spread: { kind: 'depth', amount: 0.2, toward: 'up-left' },
+    });
+    expect(order(spreadOut)).toEqual([...half(left), band, ...half(right)]);
+  });
+
+  it('waits for the last faces at either of its ends, where bands part the layer twice', () => {
+    const { left, middle, right, inner, outer } = TWICE_THREADED_STRIP;
+    const kernel = twiceThreadedStrip();
+    const scene = sceneOf(kernel);
+    expect(faceItems(scene).map(({ face }) => face)).toEqual([middle, inner, right, outer, left]);
+    // The middle's two sides run from the right part to the left one.
+    expect(order(scene).slice(-2)).toEqual([`edge ${middle}`, `edge ${middle}`]);
+    expect(notches(kernel, scene)).toEqual([]);
+    expect(inkThatShows(kernel, scene)).toEqual([]);
   });
 });
 

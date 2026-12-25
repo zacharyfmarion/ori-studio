@@ -268,8 +268,9 @@
     "apply": "Anwenden",
     "discard": "Deine Änderungen an diesem Muster sind noch nicht im Diagramm. Schließen und verwerfen?",
     "editTitle": "Muster bearbeiten",
-    "fixToAdd": "Behebe die Faltbarkeitsfehler, um diesen Schritt hinzuzufügen",
+    "fixToAddFolded": "Behebe die Faltbarkeitsfehler, um es als gefaltete Figur hinzuzufügen",
     "fixToApply": "Behebe die Faltbarkeitsfehler, um dieses Muster anzuwenden",
+    "fixToApplyFolded": "Behebe die Faltbarkeitsfehler, um es als gefaltete Figur anzuwenden",
     "fromStep": "aus Schritt {{number}}",
     "fromStepChanged": "aus Schritt {{number}}, seitdem in Bearbeiten geändert",
     "title": "Muster zeichnen"

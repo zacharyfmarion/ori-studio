@@ -10,8 +10,8 @@ export function trackPatternEditorOpened(properties: {
 }
 
 /**
- * It closed: how, what stood in the way of landing the pattern, and what the
- * pattern started from. `gate` is left out when the pattern was never checked.
+ * It closed: how, what stood in the commit button's way, and what the pattern
+ * started from. `gate` is left out when the pattern was never checked.
  */
 export function trackPatternEditorClosed({
   gate,

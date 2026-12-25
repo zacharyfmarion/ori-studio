@@ -7604,7 +7604,6 @@
     "panels:diagram.header.drawPattern": "64a5002bf45e",
     "dialogs:drawPattern.apply": "31e392d1c037",
     "dialogs:drawPattern.discard": "2bd0731acadd",
-    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d",
     "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
     "dialogs:drawPattern.title": "0bd430dfcfd4",
     "dialogs:drawPattern.fromStep": "cba18d4af68a",
@@ -7721,7 +7720,11 @@
     "dialogs:settings.diagram.autoFoldLines": "7fc00f04be59",
     "dialogs:settings.diagram.autoFoldLinesHint": "d308a9d23eb1",
     "dialogs:settings.diagram.foldLines": "46f2a337b262",
-    "dialogs:settings.tab.diagram": "fdc9ada638eb"
+    "dialogs:settings.tab.diagram": "fdc9ada638eb",
+    "panels:diagram.pattern.addAsFoldedFigure": "39dfc18e24f5",
+    "panels:diagram.pattern.applyAsFoldedFigure": "0ad5f5d660dd",
+    "dialogs:drawPattern.fixToAddFolded": "7557f4b95b26",
+    "dialogs:drawPattern.fixToApplyFolded": "9c84c2e5f0eb"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15328,7 +15331,6 @@
     "panels:diagram.header.drawPattern": "64a5002bf45e",
     "dialogs:drawPattern.apply": "31e392d1c037",
     "dialogs:drawPattern.discard": "2bd0731acadd",
-    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d",
     "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
     "dialogs:drawPattern.title": "0bd430dfcfd4",
     "dialogs:drawPattern.fromStep": "cba18d4af68a",
@@ -15445,7 +15447,11 @@
     "dialogs:settings.diagram.autoFoldLines": "7fc00f04be59",
     "dialogs:settings.diagram.autoFoldLinesHint": "d308a9d23eb1",
     "dialogs:settings.diagram.foldLines": "46f2a337b262",
-    "dialogs:settings.tab.diagram": "fdc9ada638eb"
+    "dialogs:settings.tab.diagram": "fdc9ada638eb",
+    "panels:diagram.pattern.addAsFoldedFigure": "39dfc18e24f5",
+    "panels:diagram.pattern.applyAsFoldedFigure": "0ad5f5d660dd",
+    "dialogs:drawPattern.fixToAddFolded": "7557f4b95b26",
+    "dialogs:drawPattern.fixToApplyFolded": "9c84c2e5f0eb"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -23054,7 +23060,6 @@
     "panels:diagram.header.drawPattern": "64a5002bf45e",
     "dialogs:drawPattern.apply": "31e392d1c037",
     "dialogs:drawPattern.discard": "2bd0731acadd",
-    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d",
     "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
     "dialogs:drawPattern.title": "0bd430dfcfd4",
     "dialogs:drawPattern.fromStep": "cba18d4af68a",
@@ -23171,7 +23176,11 @@
     "dialogs:settings.diagram.autoFoldLines": "7fc00f04be59",
     "dialogs:settings.diagram.autoFoldLinesHint": "d308a9d23eb1",
     "dialogs:settings.diagram.foldLines": "46f2a337b262",
-    "dialogs:settings.tab.diagram": "fdc9ada638eb"
+    "dialogs:settings.tab.diagram": "fdc9ada638eb",
+    "panels:diagram.pattern.addAsFoldedFigure": "39dfc18e24f5",
+    "panels:diagram.pattern.applyAsFoldedFigure": "0ad5f5d660dd",
+    "dialogs:drawPattern.fixToAddFolded": "7557f4b95b26",
+    "dialogs:drawPattern.fixToApplyFolded": "9c84c2e5f0eb"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -30326,7 +30335,6 @@
     "panels:diagram.header.drawPattern": "64a5002bf45e",
     "dialogs:drawPattern.apply": "31e392d1c037",
     "dialogs:drawPattern.discard": "2bd0731acadd",
-    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d",
     "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
     "dialogs:drawPattern.title": "0bd430dfcfd4",
     "dialogs:drawPattern.fromStep": "cba18d4af68a",
@@ -30424,7 +30432,11 @@
     "dialogs:settings.diagram.autoFoldLines": "7fc00f04be59",
     "dialogs:settings.diagram.autoFoldLinesHint": "d308a9d23eb1",
     "dialogs:settings.diagram.foldLines": "46f2a337b262",
-    "dialogs:settings.tab.diagram": "fdc9ada638eb"
+    "dialogs:settings.tab.diagram": "fdc9ada638eb",
+    "panels:diagram.pattern.addAsFoldedFigure": "39dfc18e24f5",
+    "panels:diagram.pattern.applyAsFoldedFigure": "0ad5f5d660dd",
+    "dialogs:drawPattern.fixToAddFolded": "7557f4b95b26",
+    "dialogs:drawPattern.fixToApplyFolded": "9c84c2e5f0eb"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -37579,7 +37591,6 @@
     "panels:diagram.header.drawPattern": "64a5002bf45e",
     "dialogs:drawPattern.apply": "31e392d1c037",
     "dialogs:drawPattern.discard": "2bd0731acadd",
-    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d",
     "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
     "dialogs:drawPattern.title": "0bd430dfcfd4",
     "dialogs:drawPattern.fromStep": "cba18d4af68a",
@@ -37677,7 +37688,11 @@
     "dialogs:settings.diagram.autoFoldLines": "7fc00f04be59",
     "dialogs:settings.diagram.autoFoldLinesHint": "d308a9d23eb1",
     "dialogs:settings.diagram.foldLines": "46f2a337b262",
-    "dialogs:settings.tab.diagram": "fdc9ada638eb"
+    "dialogs:settings.tab.diagram": "fdc9ada638eb",
+    "panels:diagram.pattern.addAsFoldedFigure": "39dfc18e24f5",
+    "panels:diagram.pattern.applyAsFoldedFigure": "0ad5f5d660dd",
+    "dialogs:drawPattern.fixToAddFolded": "7557f4b95b26",
+    "dialogs:drawPattern.fixToApplyFolded": "9c84c2e5f0eb"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -45284,7 +45299,6 @@
     "panels:diagram.header.drawPattern": "64a5002bf45e",
     "dialogs:drawPattern.apply": "31e392d1c037",
     "dialogs:drawPattern.discard": "2bd0731acadd",
-    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d",
     "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
     "dialogs:drawPattern.title": "0bd430dfcfd4",
     "dialogs:drawPattern.fromStep": "cba18d4af68a",
@@ -45401,7 +45415,11 @@
     "dialogs:settings.diagram.autoFoldLines": "7fc00f04be59",
     "dialogs:settings.diagram.autoFoldLinesHint": "d308a9d23eb1",
     "dialogs:settings.diagram.foldLines": "46f2a337b262",
-    "dialogs:settings.tab.diagram": "fdc9ada638eb"
+    "dialogs:settings.tab.diagram": "fdc9ada638eb",
+    "panels:diagram.pattern.addAsFoldedFigure": "39dfc18e24f5",
+    "panels:diagram.pattern.applyAsFoldedFigure": "0ad5f5d660dd",
+    "dialogs:drawPattern.fixToAddFolded": "7557f4b95b26",
+    "dialogs:drawPattern.fixToApplyFolded": "9c84c2e5f0eb"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -53008,7 +53026,6 @@
     "panels:diagram.header.drawPattern": "64a5002bf45e",
     "dialogs:drawPattern.apply": "31e392d1c037",
     "dialogs:drawPattern.discard": "2bd0731acadd",
-    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d",
     "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
     "dialogs:drawPattern.title": "0bd430dfcfd4",
     "dialogs:drawPattern.fromStep": "cba18d4af68a",
@@ -53125,7 +53142,11 @@
     "dialogs:settings.diagram.autoFoldLines": "7fc00f04be59",
     "dialogs:settings.diagram.autoFoldLinesHint": "d308a9d23eb1",
     "dialogs:settings.diagram.foldLines": "46f2a337b262",
-    "dialogs:settings.tab.diagram": "fdc9ada638eb"
+    "dialogs:settings.tab.diagram": "fdc9ada638eb",
+    "panels:diagram.pattern.addAsFoldedFigure": "39dfc18e24f5",
+    "panels:diagram.pattern.applyAsFoldedFigure": "0ad5f5d660dd",
+    "dialogs:drawPattern.fixToAddFolded": "7557f4b95b26",
+    "dialogs:drawPattern.fixToApplyFolded": "9c84c2e5f0eb"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -60280,7 +60301,6 @@
     "panels:diagram.header.drawPattern": "64a5002bf45e",
     "dialogs:drawPattern.apply": "31e392d1c037",
     "dialogs:drawPattern.discard": "2bd0731acadd",
-    "dialogs:drawPattern.fixToAdd": "a837d36a2e2d",
     "dialogs:drawPattern.fixToApply": "a5ea3aa3326a",
     "dialogs:drawPattern.title": "0bd430dfcfd4",
     "dialogs:drawPattern.fromStep": "cba18d4af68a",
@@ -60378,6 +60398,10 @@
     "dialogs:settings.diagram.autoFoldLines": "7fc00f04be59",
     "dialogs:settings.diagram.autoFoldLinesHint": "d308a9d23eb1",
     "dialogs:settings.diagram.foldLines": "46f2a337b262",
-    "dialogs:settings.tab.diagram": "fdc9ada638eb"
+    "dialogs:settings.tab.diagram": "fdc9ada638eb",
+    "panels:diagram.pattern.addAsFoldedFigure": "39dfc18e24f5",
+    "panels:diagram.pattern.applyAsFoldedFigure": "0ad5f5d660dd",
+    "dialogs:drawPattern.fixToAddFolded": "7557f4b95b26",
+    "dialogs:drawPattern.fixToApplyFolded": "9c84c2e5f0eb"
   }
 }

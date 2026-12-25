@@ -276,8 +276,9 @@
     "apply": "Appliquer",
     "discard": "Vos modifications de ce patron ne sont pas encore dans le diagramme. Fermer et les abandonner\u00a0?",
     "editTitle": "Modifier le patron",
-    "fixToAdd": "Corrigez les erreurs de pliabilité pour ajouter cette étape",
+    "fixToAddFolded": "Corrigez les erreurs de pliabilité pour l’ajouter comme figure pliée",
     "fixToApply": "Corrigez les erreurs de pliabilité pour appliquer ce patron",
+    "fixToApplyFolded": "Corrigez les erreurs de pliabilité pour l’appliquer comme figure pliée",
     "fromStep": "de l’étape {{number}}",
     "fromStepChanged": "de l’étape {{number}}, modifié depuis dans Édition",
     "title": "Dessiner un patron"

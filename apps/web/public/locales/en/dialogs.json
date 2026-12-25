@@ -268,8 +268,9 @@
     "apply": "Apply",
     "discard": "Your changes to this pattern aren’t in the diagram yet. Close and discard them?",
     "editTitle": "Edit pattern",
-    "fixToAdd": "Fix the foldability errors to add this step",
+    "fixToAddFolded": "Fix the foldability errors to add it as a folded figure",
     "fixToApply": "Fix the foldability errors to apply this pattern",
+    "fixToApplyFolded": "Fix the foldability errors to apply it as a folded figure",
     "fromStep": "from step {{number}}",
     "fromStepChanged": "from step {{number}}, changed in Edit since",
     "title": "Draw pattern"

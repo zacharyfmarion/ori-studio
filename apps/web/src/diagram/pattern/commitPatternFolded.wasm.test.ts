@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 /**
- * A drawn pattern shown like the step before it, with the real kernels: folded
- * where that step left the paper, in 3D, simulated, or going on with an
- * enlarged run, each as a step linked there comes out; and what is left when
- * its fold is refused, stopped or lost. Every fold is on an engine of the
- * pattern's own, ended with it.
+ * A drawn pattern folded, with the real kernels: where the step before it left
+ * the paper, in 3D, or going on with an enlarged run, each as a step linked
+ * there comes out; and what is left when its fold is refused, stopped or lost.
+ * Every fold is on an engine of the pattern's own, ended with it.
  */
 import '../../layer-spread/captureWorker.testSupport';
 import * as spreading from '../../layer-spread/prepareConnected';
@@ -33,7 +32,6 @@ import {
 import { loadCpDocument } from '../capture/loadedCpDocument';
 import {
   linkDiagramStep,
-  pickerShowAs,
   refreshDiagramStep,
   showLinkedStepAs,
 } from '../capture/stepCaptureActions';
@@ -77,6 +75,7 @@ const analytics = vi.hoisted(() => ({
   trackDiagramPictureCaptured: vi.fn(),
   trackDiagramPoseCarried: vi.fn(),
   trackDiagramFoldLinesDrawn: vi.fn(),
+  trackDiagramStepShownAs: vi.fn(),
 }));
 vi.mock('../../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../analytics')>()),
@@ -143,7 +142,7 @@ const ROLLED = sheetOf([
   [40, -200, 40, 200, 'Blue2'],
 ]);
 
-describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it', () => {
+describe.skipIf(!wasmAvailable)('a drawn pattern, folded', () => {
   let kernel: OristudioCpWorkerApi;
 
   beforeAll(async () => {
@@ -193,8 +192,7 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
     });
     const [sheet] = sheetRegions((await ensureCpSheetIndex(open.document))!);
     const stepId = state().addDiagramStep()!;
-    const way = pickerShowAs(diagram(), stepById(diagram(), stepId));
-    expect(await linkDiagramStep(stepId, sheet!, way)).toBe(true);
+    expect(await linkDiagramStep(stepId, sheet!, 'folded')).toBe(true);
     return last();
   }
   /** The same, the diagram and Edit as they were after. */
@@ -228,7 +226,7 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
       diagram: insertSteps(diagram(), [createTurn(turn)], diagram().steps.length),
     });
 
-  it('is folded first in a diagram, and a blank square is a square of paper', async () => {
+  it('is a square of paper when it is blank, first in a diagram', async () => {
     const blank = await landed(BLANK);
     expect(sourceOf(blank.id)).toMatchObject({
       held: 'middle',
@@ -240,6 +238,7 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
     expect(analytics.trackDiagramPictureCaptured.mock.calls).toEqual([
       ['flat', 'ok', 'pattern_editor'],
     ]);
+    expect(analytics.trackDiagramStepShownAs.mock.calls).toEqual([['folded', 'pattern_editor']]);
     // Nothing before it to carry a pose from, which is not worth counting.
     expect(analytics.trackDiagramPoseCarried).not.toHaveBeenCalled();
     expect(toasts.error).not.toHaveBeenCalled();
@@ -316,7 +315,7 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
         );
       },
       HALVED,
-      { mode: 'simulated', foldPercent: 0, view: DEFAULT_SIMULATED_VIEW },
+      { mode: 'folded-flat' },
     ],
     'a crease pattern': [
       async () => {
@@ -324,7 +323,7 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
         await posed({ mode: 'crease-pattern', rotationDeg: 90 });
       },
       ACROSS,
-      { mode: 'crease-pattern', rotationDeg: 0 },
+      { mode: 'folded-flat' },
     ],
   };
   it.each(Object.entries(AFTER))(
@@ -342,7 +341,7 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
         held: cpSourceOf(link).held,
         picture: link.picture,
       });
-      expect(engines.length - started).toBe(render.mode === 'crease-pattern' ? 0 : 1);
+      expect(engines.length - started).toBe(1);
       expect(toasts.error).not.toHaveBeenCalled();
     }
   );
@@ -375,6 +374,21 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
     expect(state().diagramHistory.past).toHaveLength(past + 1);
     expect(state().undoDiagram()).toBe(true);
     expect(marks()).toEqual([]);
+  });
+
+  it('puts none there while it is shown as its crease pattern, which draws its folds', async () => {
+    useSettingsStore.setState({ diagramAutoFoldLines: true });
+    const blank = await landed(BLANK);
+    const kinds = () =>
+      (stepById(diagram(), blank.id)!.annotations as KnownDiagramAnnotation[]).map(
+        ({ kind }) => kind
+      );
+    expect(await commit(HALVED, { kind: 'end' }, live, 'crease-pattern')).toEqual({
+      status: 'committed',
+    });
+    expect(kinds()).toEqual([]);
+    expect(await showLinkedStepAs(last().id, 'folded', 'card')).toBe(true);
+    expect(kinds()).toEqual(['valley-line']);
   });
 
   /** Show the last step enlarged, from an area on the step `whole`. */
@@ -440,9 +454,8 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
     expect(analytics.trackDiagramPoseCarried.mock.calls).toEqual([
       ['pattern_editor', 'carried', 1],
     ]);
-    await posed({ mode: 'crease-pattern', rotationDeg: 0 });
     vi.clearAllMocks();
-    await commitPattern(await draw(HALVED), live, diagramPatternTarget(state(), { kind: 'end' }));
+    await commit(HALVED, undefined, live, 'crease-pattern');
     expect(analytics.trackDiagramPoseCarried).not.toHaveBeenCalled();
   });
 
@@ -636,12 +649,11 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
       engines: [started, 0],
     });
 
-    it('says a pattern the check passes does not fold, then adds it as its crease pattern', async () => {
+    it('says a pattern the check passes does not fold, which its crease pattern need not', async () => {
       expect(await commit(CROSSED)).toEqual({
         status: 'failed',
         title: 'This pattern doesn’t fold',
         detail: expect.stringMatching(/Creases that cross without a vertex/),
-        instead: 'Add as crease pattern',
       });
       expect(left()).toEqual(nothing(1));
       expect(await commit(CROSSED, undefined, live, 'crease-pattern')).toEqual({
@@ -654,22 +666,38 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
         ['flat', 'failed', 'pattern_editor'],
         ['crease_pattern', 'ok', 'pattern_editor'],
       ]);
+      expect(analytics.trackDiagramStepShownAs.mock.calls).toEqual([
+        ['crease_pattern', 'pattern_editor'],
+      ]);
       // What it could not do is said where it was asked, not in a toast.
       expect(toasts.error).not.toHaveBeenCalled();
     });
 
     it('says it of an empty step’s in the words of its button', async () => {
       const place = { kind: 'fill', stepId: state().addDiagramStep()! } as const;
-      const said = (await commit(CROSSED, place)) as { instead?: string };
-      expect(said.instead).toBe('Apply as crease pattern');
       InProcessWorker.offline = true;
       expect(await commit(ACROSS, place)).toMatchObject({
         status: 'failed',
         title: 'Couldn’t apply this pattern',
-        instead: 'Apply as crease pattern',
       });
       expect(await commit(CROSSED, place, live, 'crease-pattern')).toEqual({ status: 'committed' });
       expect(sourceOf(place.stepId).render).toEqual({ mode: 'crease-pattern', rotationDeg: 0 });
+    });
+
+    it('offers a step that is edited, which has one button, as its crease pattern', async () => {
+      const place = { kind: 'step', stepId: last().id } as const;
+      expect(await commit(CROSSED, place)).toEqual({
+        status: 'failed',
+        title: 'This pattern doesn’t fold',
+        detail: expect.stringMatching(/Creases that cross without a vertex/),
+        instead: 'Apply as crease pattern',
+      });
+      expect(left()).toEqual(nothing(1));
+      expect(await commit(CROSSED, place, live, 'crease-pattern')).toEqual({ status: 'committed' });
+      expect(sourceOf(place.stepId).render).toMatchObject({ mode: 'crease-pattern' });
+      expect(analytics.trackDiagramStepShownAs.mock.calls).toEqual([
+        ['crease_pattern', 'pattern_editor'],
+      ]);
     });
 
     it('says why a pattern does not fold in 3D', async () => {
@@ -683,7 +711,6 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
         status: 'refused',
         title: 'This pattern doesn’t fold',
         detail: expect.stringMatching(/Creases that cross without a vertex/),
-        instead: 'Add as crease pattern',
       });
       expect(left()).toEqual(nothing(1));
     });
@@ -714,7 +741,6 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
       expect(await pressed).toMatchObject({
         status: 'failed',
         title: 'Couldn’t add this step',
-        instead: 'Add as crease pattern',
       });
       expect(left()).toEqual(nothing(1));
 
