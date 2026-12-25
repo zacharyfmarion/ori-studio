@@ -72,6 +72,7 @@ export const lookOf = (look: Partial<FoldVideoLook> = {}): FoldVideoLook => ({
   captions: true,
   diagrams: false,
   pattern: false,
+  phone: false,
   background: '#ffffff',
   style: DEFAULT_PAPER_STYLE,
   orbit: FOLD_TURN_VIEW,

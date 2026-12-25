@@ -547,6 +547,8 @@
     "making": "正在制作视频",
     "noStepSelected": "请先选择一个带图的步骤，再单独导出它。",
     "notOnDesktop": "桌面应用无法在这台电脑上制作视频，请尝试在 Chrome 或 Firefox 中使用 Ori Studio。",
+    "outdated_other": "第 {{steps}} 步与折叠序列不再匹配，因此保持静止。",
+    "outdatedCounted": "{{steps}} 步中有 {{outdated}} 步与折叠序列不再匹配，因此保持静止。",
     "paperStyle": "纸张样式",
     "paperStyleHelp": "仅用于此视频。",
     "pattern": "折痕图",

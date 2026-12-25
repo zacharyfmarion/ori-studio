@@ -54,6 +54,8 @@ export interface FoldVideoStep {
   marked?: boolean;
   /** It does not go on from what the step before it left: the one fades into the other. Never said of the first. */
   apart?: boolean;
+  /** Its picture is of paper that Fold no longer has, so it stands still. */
+  outdated?: boolean;
 }
 
 /** A step once the engine has worked out how its paper moves. */
@@ -144,6 +146,8 @@ export interface FoldVideoDrawingPlace extends FoldVideoSides {
 export interface FoldVideoScript {
   /** Every step, first to last. */
   steps: readonly FoldVideoStep[];
+  /** Its words do not start with the steps' numbers: a diagram can hide them. */
+  hidesNumbers?: boolean;
 }
 
 /** The steps a video plays, by their place in the script, both included. */
@@ -170,6 +174,8 @@ export interface FoldVideoLook {
   diagrams: boolean;
   /** Whether each step's crease pattern shows above the model. */
   pattern: boolean;
+  /** Whether it is laid out for a phone (`isFoldVideoForPhone`): said of the file, since a preview has its proportions only to the pixel. */
+  phone: boolean;
   /** The color behind the paper, as `#rrggbb`. */
   background: string;
   /** How the paper looks. */

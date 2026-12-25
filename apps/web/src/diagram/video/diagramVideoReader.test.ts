@@ -19,6 +19,7 @@ import { diagonalHalfScene, squareScene } from '../../fold/sequence/foldScene.fi
 import { createFoldSession, MAX_RESTARTS, type FoldSession } from '../../fold/session/foldSession';
 import {
   fakeFoldEngine,
+  fakeFoldFingerprintIn,
   foldOpLabel,
   inProcessFoldRuntime,
   memoryFoldDocument,
@@ -51,9 +52,10 @@ import {
   createTurn,
   type DiagramDocument,
   type DiagramEntry,
+  type DiagramFoldStepSource,
   type DiagramStep,
 } from '../document/diagramDocument';
-import { cpStep, foldStepStep } from '../document/diagramSteps.fixtures';
+import { cpStep, foldStepStep, linkedNow } from '../document/diagramSteps.fixtures';
 import { diagramVideoDrawing } from './diagramVideoDrawing';
 import { diagramVideoPose } from './diagramVideoPose';
 import { diagramVideoReaders } from './diagramVideoReader';
@@ -76,16 +78,16 @@ const SEQUENCE = sequenceOf([
   step('i', 'd', { kind: 'cp-jump', cpJson: '', orderJson: '', origin: 'cp' }),
 ]);
 
-/** Pictures of the sequence, before a step folds or a run of steps, and after one has. */
+/** Pictures of the sequence as it is, before a step folds or a run of steps, and after one has. */
+const taken = (id: string, link: Partial<DiagramFoldStepSource>) =>
+  linkedNow(
+    [foldStepStep(id, { sequence: SEQUENCE.id, ...link })],
+    SEQUENCE,
+    fakeFoldFingerprintIn(SEQUENCE)
+  )[0]!;
 const before = (step: string, through?: string) =>
-  foldStepStep(`before ${step}`, {
-    sequence: SEQUENCE.id,
-    step,
-    moment: 'before',
-    ...(through && { through }),
-  });
-const after = (step: string) =>
-  foldStepStep(`after ${step}`, { sequence: SEQUENCE.id, step, moment: 'after' });
+  taken(`before ${step}`, { step, moment: 'before', ...(through && { through }) });
+const after = (step: string) => taken(`after ${step}`, { step, moment: 'after' });
 const picture = (id = 'picture') => cpStep(id);
 const turn = (kind: TurnKind, id: string) => createTurn(kind, () => id);
 const over = (id = 'over') => turn({ kind: 'turn-over', axis: 'vertical' }, id);
@@ -102,10 +104,23 @@ for (const name of ['sheet', ...SEQUENCE.steps.map(({ id }) => id)]) {
   PAPERS[name] = paperOf([[[0, 0, 0]]]);
 }
 SCENES.t = { ...diagonalHalfScene(), view: { flipped: true, rotation: 0 } };
-// Folded as it was, each of its creases dated as the import's.
+// Step d makes a crease and leaves it flat, and the import folds nothing more, with every crease dated as its own.
+const CREASED: FoldStateScene['creases'] = [
+  ...diagonalHalfScene().creases,
+  {
+    id: 5,
+    vertices: [4, 5],
+    from: { x: 0, y: 0.4 },
+    to: { x: 1, y: 0.4 },
+    kind: 'flat',
+    letter: 'valley',
+    made_at: 5,
+  },
+];
+SCENES.d = { ...diagonalHalfScene(), creases: CREASED };
 SCENES.i = {
   ...diagonalHalfScene(),
-  creases: diagonalHalfScene().creases.map((crease) => ({ ...crease, made_at: 6 })),
+  creases: CREASED.map((crease) => ({ ...crease, made_at: 6 })),
 };
 const nameIn = <T>(named: Record<string, T>, one: T) =>
   Object.keys(named).find((name) => named[name] === one) ?? null;
@@ -352,6 +367,20 @@ describe('reading a diagram for a video', () => {
     ]);
   });
 
+  it('has only the picture of a step that Fold has other paper for by now', async () => {
+    const old = foldStepStep('old', { sequence: SEQUENCE.id, step: 'b', moment: 'before' });
+    const reading = readerOf({ entries: [before('a'), old, before('c')] });
+    await reading.read();
+    expect(reading.openings()).toEqual(['sheet', null, 't']);
+    expect(reading.played()).toEqual([['a'], ['still'], ['c']]);
+    expect(reading.asked).not.toContain('motion b');
+    expect(reading.readings[0]!.script.steps).toEqual([
+      { number: 1, folds: [1050] },
+      { number: 2, folds: [], apart: true, outdated: true },
+      { number: 3, folds: [1050], apart: true },
+    ]);
+  });
+
   it('plays all the folds on the way in one step, but not what only turns the model', async () => {
     const reading = readerOf({
       entries: [before('a'), after('d')],
@@ -425,7 +454,14 @@ describe('reading a diagram for a video', () => {
   it('takes no crease for an imported step’s own that it does not fold', async () => {
     const reading = readerOf({ entries: [before('i')] });
     await reading.read();
-    expect(reading.pens()).toEqual([['valley']]);
+    expect(reading.pens()).toEqual([['aux', 'valley']]);
+  });
+
+  it('knows a step’s own creases from those an import adds, where it plays the import as well', async () => {
+    const reading = readerOf({ entries: [before('c', 'i')] });
+    await reading.read();
+    expect(reading.played()).toEqual([['c', 'd', 'd', 'i']]);
+    expect(reading.pens()).toEqual([['valley', 'diagram-valley']]);
   });
 
   it('sees a step as its picture shows the paper, in the light it was drawn in', async () => {

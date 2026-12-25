@@ -15,6 +15,7 @@ import {
 import { flatSceneOf, isPlacedFoldScene } from '../engine/foldEngineWire';
 import type { FoldHandOffBlock } from '../io/foldHandOffs';
 import { foldPathReady, type FoldPathReady } from '../io/foldSessionWaits';
+import { isCollapse } from '../sequence/foldCreaseCoverage';
 import { foldCardEye, foldPlacedSides, type FoldPlacedSides } from '../sequence/foldSeenSides';
 import { foldEntrySentenceStep } from '../sequence/foldSentenceStep';
 import { cursorIndex, foldPathEntries, type FoldPathEntry } from '../sequence/foldSequencePath';
@@ -100,7 +101,11 @@ export function foldVideoReader({ session, t, sentence }: FoldVideoReaderOptions
             ...(step === 0 && { opening }),
             legs: played.legs,
             words: sentence(t, words),
-            pattern: foldVideoPatternOf(before.state, after.state, [op]),
+            pattern: foldVideoPatternOf(
+              before.state,
+              after.state,
+              isCollapse(op) ? [before.state] : []
+            ),
           })
         );
         onStep(step, { folds: played.folds, cut: legs.find((leg) => leg.cut)?.cut ?? null });

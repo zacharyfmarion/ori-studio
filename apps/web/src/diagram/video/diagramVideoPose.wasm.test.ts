@@ -4,7 +4,12 @@ import { resolve } from 'node:path';
 import { projectViewPoint, toViewSpace } from '@treemaker/origami-simulator';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONNECTED_SPREAD } from '../../cp-workspace/folded/layerSpreadSettings';
-import { isLockedStep } from '../../fold/document/foldSequenceDocument';
+import { precreaseAt, sequenceOf, step } from '../../fold/document/foldSequence.fixtures';
+import {
+  isLockedStep,
+  SQUARE_PAPER,
+  type FoldSequenceDocument,
+} from '../../fold/document/foldSequenceDocument';
 import { readFoldSequences } from '../../fold/document/foldSequenceFile';
 import { createFoldEngineCalls } from '../../fold/engine/foldEngineCalls';
 import { createFoldEngineCompoundCalls } from '../../fold/engine/foldEngineCompoundCalls';
@@ -22,6 +27,7 @@ import { prepareConnected } from '../../layer-spread/prepareConnected';
 import { parseNativeProjectFile } from '../../lib/nativeProjectFile';
 import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import { connectedFlatPicture, type CapturedPicture } from '../capture/captureFolded';
+import { CAPTURE_PX_PER_UNIT } from '../capture/captureGeometry';
 import {
   DEFAULT_DIAGRAM_STYLE,
   type DiagramCpRender,
@@ -50,6 +56,7 @@ const WASM = resolve('src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.w
 const FIXTURES = resolve('../../tests/fixtures/fold-examples');
 /** Pictures are kept to a hundredth of a px, and the paper in single precision. */
 const PX = 0.011;
+const SHEET_PX = PATTERN_PER_SHEET_UNIT * CAPTURE_PX_PER_UNIT;
 
 interface State<Scene extends FoldStateScene = FoldStateScene> {
   name: string;
@@ -63,8 +70,13 @@ function landed<T extends { status: string }>(outcome: T): Extract<T, { status: 
   return outcome as Extract<T, { status: 'ok' }>;
 }
 
-/** The sheet of an example project, and what each of its steps folds it to. */
-async function statesOf(name: string): Promise<State[]> {
+function exampleOf(name: string): FoldSequenceDocument {
+  const project = parseNativeProjectFile(readFileSync(resolve(FIXTURES, name), 'utf8'));
+  return readFoldSequences(project.workspace.foldSequences)[0]!.document;
+}
+
+/** The sheet of a sequence, and what each of its steps folds it to. */
+async function statesOf(name: string, { paper, steps }: FoldSequenceDocument): Promise<State[]> {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
   const raw = new wasm.FoldEngine();
@@ -74,10 +86,8 @@ async function statesOf(name: string): Promise<State[]> {
     ...createFoldEngineIoCalls(raw),
     ...createFoldEngineMotionCalls(raw, () => []),
   };
-  const project = parseNativeProjectFile(readFileSync(resolve(FIXTURES, name), 'utf8'));
-  const [held] = readFoldSequences(project.workspace.foldSequences);
-  const states = new Map([[null as string | null, landed(calls.sheet(held!.document.paper))]]);
-  for (const node of held!.document.steps) {
+  const states = new Map([[null as string | null, landed(calls.sheet(paper))]]);
+  for (const node of steps) {
     if (isLockedStep(node)) throw new Error(`${name}: ${node.id} is locked`);
     const { state } = states.get(node.parent)!;
     states.set(node.id, landed(calls.step(state, node.op, node.choices)));
@@ -104,7 +114,7 @@ async function exampleStates() {
     'raise-flap-3d.osf',
     'squash-on-standing-paper.osf',
   ]) {
-    for (const state of await statesOf(name)) {
+    for (const state of await statesOf(name, exampleOf(name))) {
       const { input } = state;
       const { shown } = input;
       if (isPlacedFoldScene(shown)) placed.push({ ...state, input: { ...input, shown } });
@@ -296,4 +306,44 @@ describe.skipIf(!existsSync(WASM))('the pose of a step in a video', () => {
       }
     }
   });
+
+  it.each(['front', 'back'] as const)(
+    'has it there also where Fold has it turned, begun with its %s up',
+    async (startSide) => {
+      const turned = sequenceOf(
+        [
+          step('creased', null, precreaseAt(0.25)),
+          step('over', 'creased', { kind: 'turn', axis: 'horizontal' }),
+          step('round', 'over', {
+            kind: 'rotate',
+            rotate: { amount: 'degrees', degrees: 37, direction: 'ccw' },
+          }),
+        ],
+        { ...SQUARE_PAPER, startSide }
+      );
+      for (const state of await statesOf('turned', turned)) {
+        const { sheet } = state.still.paper;
+        for (const render of [
+          { mode: 'crease-pattern', rotationDeg: 0 },
+          { mode: 'crease-pattern', rotationDeg: 22.5, side: 'back', flipCreases: true },
+        ] satisfies DiagramCpRender[]) {
+          const picture = sceneOf(foldStepCapturedPicture(state.input, render));
+          const [turn, across] = [render.rotationDeg * (Math.PI / 180), render.side ? -1 : 1];
+          const off = drawnOn(picture, state.still, poseOf(render, picture, state)).map(
+            ([x, y], at) => {
+              // From the middle of the sheet, mirrored for its back and then turned clockwise.
+              const right = across * (sheet[2 * at]! - 0.5) * SHEET_PX;
+              const down = (0.5 - sheet[2 * at + 1]!) * SHEET_PX;
+              return Math.hypot(
+                right * Math.cos(turn) - down * Math.sin(turn) - x,
+                right * Math.sin(turn) + down * Math.cos(turn) - y
+              );
+            }
+          );
+          expect(off.length).toBeGreaterThan(3);
+          expect(Math.max(...off), state.name).toBeLessThan(PX);
+        }
+      }
+    }
+  );
 });

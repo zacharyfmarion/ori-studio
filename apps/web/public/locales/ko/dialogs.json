@@ -547,6 +547,8 @@
     "making": "동영상 만드는 중",
     "noStepSelected": "한 단계만 내보내려면 그림이 있는 단계를 선택하세요.",
     "notOnDesktop": "이 컴퓨터에서는 데스크톱 앱으로 동영상을 만들 수 없습니다. Chrome이나 Firefox에서 Ori Studio를 사용해 보세요.",
+    "outdated_other": "{{steps}}단계는 접기 시퀀스와 더 이상 일치하지 않아 움직이지 않습니다.",
+    "outdatedCounted": "{{steps}}단계 중 {{outdated}}개 단계는 접기 시퀀스와 더 이상 일치하지 않아 움직이지 않습니다.",
     "paperStyle": "종이 스타일",
     "paperStyleHelp": "이 동영상에만 적용됩니다.",
     "pattern": "전개도",

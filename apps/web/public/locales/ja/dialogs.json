@@ -547,6 +547,8 @@
     "making": "動画を作成中",
     "noStepSelected": "1 つのステップだけを書き出すには、図のあるステップを選択してください。",
     "notOnDesktop": "このコンピューターでは、デスクトップアプリで動画を作成できません。Chrome か Firefox で Ori Studio をお試しください。",
+    "outdated_other": "ステップ {{steps}} は折りのシーケンスと一致しなくなったため、動きません。",
+    "outdatedCounted": "{{steps}} ステップのうち {{outdated}} ステップは折りのシーケンスと一致しなくなったため、動きません。",
     "paperStyle": "用紙スタイル",
     "paperStyleHelp": "この動画だけに使われます。",
     "pattern": "展開図",

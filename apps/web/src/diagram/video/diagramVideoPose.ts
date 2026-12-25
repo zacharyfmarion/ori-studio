@@ -124,12 +124,12 @@ function camera3d({ spatial }: FoldPlacedScene, camera: FoldedFigureCamera): Pic
 
 /**
  * A flat picture's: the state as Fold shows it, turned over for its back and
- * then turned. So too for a crease pattern, which is drawn about the middle of
- * its sheet: while that is not folded yet, it is the paper.
+ * then turned. A crease pattern is drawn about the middle of its sheet, which
+ * is the paper while that is not folded yet, however Fold has it turned.
  */
 function flatCamera(shown: FoldStateScene, render: DiagramCpRender | null): PictureCamera {
-  const home = foldHomeRotation(shown.view);
   const pattern = render?.mode === 'crease-pattern' ? render : null;
+  const home = (pattern && ontoSheet(shown)) ?? foldHomeRotation(shown.view);
   const flat = render?.mode === 'folded-flat' ? render : null;
   const back = flat ? flat.side === 'back' : pattern !== null && creasesFlipped(pattern);
   const turn = ((flat ?? pattern)?.rotationDeg ?? 0) * (Math.PI / 180);
@@ -142,6 +142,17 @@ function flatCamera(shown: FoldStateScene, render: DiagramCpRender | null): Pict
       ? inState(middleOf(paperSides(shown, { ...STRAIGHT_ON, rotation: home })), home)
       : STRAIGHT_ON.origin,
   };
+}
+
+/** The frame of a state to its sheet's own, front up: null once the sheet is folded. */
+function ontoSheet(shown: FoldStateScene): Mat3 | null {
+  const folded =
+    isPlacedFoldScene(shown) ||
+    shown.subfaces.some(({ faces_top_to_bottom }) => faces_top_to_bottom.length > 1);
+  if (folded) return null;
+  const [a, b, , d, e] = shown.face_transforms[0]!;
+  const fromSheet: Mat3 = [a, b, 0, d, e, 0, 0, 0, a * e - b * d];
+  return multiplyMat3(transposeMat3(fromSheet), foldHomeRotation(shown.view));
 }
 
 /** A flat picture's in perspective: about the middle of what it draws flat. */

@@ -16,6 +16,7 @@ import { createFoldEngineCalls } from '../../fold/engine/foldEngineCalls';
 import { createFoldEngineCompoundCalls } from '../../fold/engine/foldEngineCompoundCalls';
 import { createFoldEngineMotionCalls } from '../../fold/engine/foldEngineMotionCalls';
 import type { FoldMovingPaper } from '../../fold/engine/foldEngineMotionWire';
+import { foldCursorReady } from '../../fold/io/foldSessionWaits';
 import { createFoldSession, type FoldSession } from '../../fold/session/foldSession';
 import { inProcessFoldRuntime, memoryFoldDocument } from '../../fold/session/foldSession.fixtures';
 import type { FoldVideoPose, FoldVideoStepRead } from '../../fold/video/foldVideo';
@@ -28,7 +29,7 @@ import {
   type DiagramEntry,
   type DiagramFoldStepSource,
 } from '../document/diagramDocument';
-import { foldStepStep } from '../document/diagramSteps.fixtures';
+import { foldStepStep, linkedNow } from '../document/diagramSteps.fixtures';
 import { diagramVideoReaders } from './diagramVideoReader';
 
 const WASM = resolve('src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
@@ -81,9 +82,12 @@ async function readSteps(
   session = made;
   // For the checks, which ask about the same states.
   made.retain();
+  for (const { id } of sequence.steps) await foldCursorReady(made, id, 'read');
+  const { sheet, nodes } = made.store.getState();
+  const stateOf = (id: string | null) => (id === null ? sheet : nodes.get(id))!.fingerprint!;
   const reads: FoldVideoStepRead[] = [];
   const { read } = diagramVideoReaders({
-    document: { ...createDiagram(), steps },
+    document: { ...createDiagram(), steps: linkedNow(steps, sequence, stateOf) },
     sequence,
     selected: null,
     session: () => made,

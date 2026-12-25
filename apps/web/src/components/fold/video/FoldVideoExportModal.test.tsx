@@ -647,6 +647,7 @@ describe('the choices', () => {
           captions: false,
           diagrams: true,
           pattern: false,
+          phone: false,
           background: '#102030',
           style: DEFAULT_DOCUMENT_PAPER_STYLE.style,
           orbit,
@@ -887,6 +888,29 @@ describe('the paper style', () => {
     expect(isOff(exportButton())).toBe(false);
   });
 
+  it('follows a style that is changed in Settings meanwhile, and is its own again without it', async () => {
+    const { paperStyle } = useSettingsStore.getState();
+    const inFront = (front: string) => ({ ...PLAIN, paper: { ...PLAIN.paper, front } });
+    const save = (...fronts: string[]) => {
+      const presets = fronts.map((front) => ({
+        version: 1 as const,
+        name: 'Mine',
+        style: inFront(front),
+      }));
+      return act(async () => useSettingsStore.setState({ paperStyle: { ...paperStyle, presets } }));
+    };
+    await save('#123456');
+    await ready();
+    await pick('Paper style', 'Mine');
+    await save('#654321');
+    expect(shown()).toBe('Mine');
+    expect(studio.picture.look.style).toEqual(inFront('#654321'));
+    await save();
+    expect(shown()).toBe('Diagram');
+    expect(studio.picture.look.style).toEqual(DEFAULT_DOCUMENT_PAPER_STYLE.style);
+    act(() => useSettingsStore.setState({ paperStyle }));
+  });
+
   it('is a way on where the diagrams could not be drawn in another', async () => {
     remember({ diagrams: true });
     await ready();
@@ -911,6 +935,19 @@ describe('the crease pattern of each step', () => {
     await pick('Size', 'Custom');
     await fill('Height', '2000');
     expect(pattern()).not.toBeNull();
+  });
+
+  it('has its place by the size of the file: the preview’s pixels are only nearly that', async () => {
+    await ready();
+    await pick('Size', 'Custom');
+    // As tall as a picture for a phone is at the least.
+    await fill('Height', '1836');
+    await toggle('Crease pattern');
+    const { look, size } = studio.picture;
+    expect(size.height / size.width).toBeLessThan(1.7);
+    expect(look).toMatchObject({ pattern: true, phone: true });
+    await fill('Height', '1834');
+    expect(studio.picture.look).toMatchObject({ pattern: false, phone: false });
   });
 
   it('shows where the video goes on, and is remembered through a size without room for it', async () => {
@@ -994,6 +1031,20 @@ describe('a diagram’s video', () => {
     expect(host.textContent).not.toContain('cuts to');
     expect(host.textContent).toContain('Box-turn.mp4');
     expect(isOff(exportButton())).toBe(false);
+  });
+
+  it('says which of its steps Fold has other paper for, before the rest is said of them', async () => {
+    const steps = CARDS.script!.steps.map((step, k) => ({ ...step, outdated: k === 0 || k === 3 }));
+    open('diagram');
+    reader.open({ ...CARDS, script: { steps } });
+    const note = 'Steps 1 and 3 no longer match Fold, so they stand still.';
+    expect(host.textContent).toContain(note);
+    await readAll({ ...CARDS, script: { steps } }, [1]);
+    await diagrams.finish();
+    expect(host.textContent).toContain(`${note} Step 2 cuts to its result.`);
+    // The turn alone.
+    await choose('This step');
+    expect(host.textContent).not.toContain('no longer');
   });
 
   it('is one also where nothing in it moves', async () => {

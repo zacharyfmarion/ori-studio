@@ -7792,7 +7792,10 @@
     "dialogs:foldVideo.pattern": "14084ca5d4ac",
     "dialogs:foldVideo.patternHelp": "cd1d81128e64",
     "common:capability.exportDiagramVideo": "e3a9861f5c80",
-    "menu:file.exportDiagramVideo": "e3a9861f5c80"
+    "menu:file.exportDiagramVideo": "e3a9861f5c80",
+    "dialogs:foldVideo.outdated_one": "ceb066f67b25",
+    "dialogs:foldVideo.outdated_other": "fac00d480a31",
+    "dialogs:foldVideo.outdatedCounted": "ff4a6f1531f1"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15587,7 +15590,10 @@
     "dialogs:foldVideo.pattern": "14084ca5d4ac",
     "dialogs:foldVideo.patternHelp": "cd1d81128e64",
     "common:capability.exportDiagramVideo": "e3a9861f5c80",
-    "menu:file.exportDiagramVideo": "e3a9861f5c80"
+    "menu:file.exportDiagramVideo": "e3a9861f5c80",
+    "dialogs:foldVideo.outdated_one": "ceb066f67b25",
+    "dialogs:foldVideo.outdated_other": "fac00d480a31",
+    "dialogs:foldVideo.outdatedCounted": "ff4a6f1531f1"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -23384,7 +23390,10 @@
     "dialogs:foldVideo.pattern": "14084ca5d4ac",
     "dialogs:foldVideo.patternHelp": "cd1d81128e64",
     "common:capability.exportDiagramVideo": "e3a9861f5c80",
-    "menu:file.exportDiagramVideo": "e3a9861f5c80"
+    "menu:file.exportDiagramVideo": "e3a9861f5c80",
+    "dialogs:foldVideo.outdated_one": "ceb066f67b25",
+    "dialogs:foldVideo.outdated_other": "fac00d480a31",
+    "dialogs:foldVideo.outdatedCounted": "ff4a6f1531f1"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -30705,7 +30714,9 @@
     "dialogs:foldVideo.pattern": "14084ca5d4ac",
     "dialogs:foldVideo.patternHelp": "cd1d81128e64",
     "common:capability.exportDiagramVideo": "e3a9861f5c80",
-    "menu:file.exportDiagramVideo": "e3a9861f5c80"
+    "menu:file.exportDiagramVideo": "e3a9861f5c80",
+    "dialogs:foldVideo.outdated_other": "fac00d480a31",
+    "dialogs:foldVideo.outdatedCounted": "ff4a6f1531f1"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -38026,7 +38037,9 @@
     "dialogs:foldVideo.pattern": "14084ca5d4ac",
     "dialogs:foldVideo.patternHelp": "cd1d81128e64",
     "common:capability.exportDiagramVideo": "e3a9861f5c80",
-    "menu:file.exportDiagramVideo": "e3a9861f5c80"
+    "menu:file.exportDiagramVideo": "e3a9861f5c80",
+    "dialogs:foldVideo.outdated_other": "fac00d480a31",
+    "dialogs:foldVideo.outdatedCounted": "ff4a6f1531f1"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -45821,7 +45834,10 @@
     "dialogs:foldVideo.pattern": "14084ca5d4ac",
     "dialogs:foldVideo.patternHelp": "cd1d81128e64",
     "common:capability.exportDiagramVideo": "e3a9861f5c80",
-    "menu:file.exportDiagramVideo": "e3a9861f5c80"
+    "menu:file.exportDiagramVideo": "e3a9861f5c80",
+    "dialogs:foldVideo.outdated_one": "ceb066f67b25",
+    "dialogs:foldVideo.outdated_other": "fac00d480a31",
+    "dialogs:foldVideo.outdatedCounted": "ff4a6f1531f1"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -53616,7 +53632,10 @@
     "dialogs:foldVideo.pattern": "14084ca5d4ac",
     "dialogs:foldVideo.patternHelp": "cd1d81128e64",
     "common:capability.exportDiagramVideo": "e3a9861f5c80",
-    "menu:file.exportDiagramVideo": "e3a9861f5c80"
+    "menu:file.exportDiagramVideo": "e3a9861f5c80",
+    "dialogs:foldVideo.outdated_one": "ceb066f67b25",
+    "dialogs:foldVideo.outdated_other": "fac00d480a31",
+    "dialogs:foldVideo.outdatedCounted": "ff4a6f1531f1"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -60937,6 +60956,8 @@
     "dialogs:foldVideo.pattern": "14084ca5d4ac",
     "dialogs:foldVideo.patternHelp": "cd1d81128e64",
     "common:capability.exportDiagramVideo": "e3a9861f5c80",
-    "menu:file.exportDiagramVideo": "e3a9861f5c80"
+    "menu:file.exportDiagramVideo": "e3a9861f5c80",
+    "dialogs:foldVideo.outdated_other": "fac00d480a31",
+    "dialogs:foldVideo.outdatedCounted": "ff4a6f1531f1"
   }
 }

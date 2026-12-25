@@ -55,6 +55,7 @@ import {
   diagramVideoSteps,
   linkedFoldSteps,
   type DiagramVideoPaper,
+  type DiagramVideoStates,
   type DiagramVideoStep,
 } from './diagramVideoSteps';
 
@@ -89,7 +90,7 @@ interface LyingPaper {
 }
 
 /** What a step plays that the engine has no answer for. */
-const NO_FOLDS: Omit<DiagramVideoMotion, 'state'> = { legs: [], folds: [], ops: [] };
+const NO_FOLDS: Omit<DiagramVideoMotion, 'state'> = { legs: [], folds: [], collapsed: [] };
 
 /** A step as its drawing is asked for. */
 interface DrawnStep {
@@ -120,9 +121,9 @@ export function diagramVideoReaders({
         ? holdDiagramVideoEngine(session(), sequence, onUnanswered)
         : null;
     try {
-      const folded = engine ? await wait(engine.folded(linked)) : new Set<string>();
-      const steps = diagramVideoSteps(document, sequence, folded);
-      const script = diagramVideoScript(steps);
+      const landed: DiagramVideoStates = engine ? await wait(engine.landed(linked)) : new Map();
+      const steps = diagramVideoSteps(document, sequence, landed);
+      const script = diagramVideoScript(document, steps);
       const chosen = steps.findIndex(({ entry }) => entry.id === selected);
       const shown = chosen < 0 ? null : chosen;
       const opened = wait(studio.open(script)).then((draws) =>
@@ -175,8 +176,8 @@ export function diagramVideoReaders({
       ...diagramVideoTurnPose(),
       rotation: foldHomeRotation(scene.view),
     };
-    const moved = await engine?.motion(paper);
-    const { legs, folds, ops, state } = moved ?? { ...NO_FOLDS, state: start.state };
+    const moved = await engine?.motion(paper, start.state);
+    const { legs, folds, state, collapsed } = moved ?? { ...NO_FOLDS, state: start.state };
     return {
       read: {
         opening: start.opening,
@@ -184,7 +185,7 @@ export function diagramVideoReaders({
         words,
         pose,
         light,
-        pattern: foldVideoPatternOf(start.state, state, ops),
+        pattern: foldVideoPatternOf(start.state, state, collapsed),
       },
       found: { folds, cut: legs.find(({ cut }) => cut)?.cut ?? null },
       left: {
@@ -219,7 +220,7 @@ export function diagramVideoReaders({
         words,
         pose: { ...camera, turned },
         light,
-        pattern: foldVideoPatternOf(state, state, []),
+        pattern: foldVideoPatternOf(state, state),
       },
       found: { folds: [FOLD_VIDEO_TURN_MS], cut: null },
       left: { ...lying, camera: { ...camera, rotation: turned } },

@@ -42,10 +42,15 @@ const LARGEST = 1.5;
 const CUT_AT = 0.15;
 
 /** What the viewer chooses that decides where a video is seen from. */
-export type FoldVideoSight = Pick<FoldVideoLook, 'captions' | 'pattern' | 'orbit'>;
+export type FoldVideoSight = Pick<FoldVideoLook, 'captions' | 'pattern' | 'phone' | 'orbit'>;
 
 /** The picture its steps are measured in: a square one with words, of a model nobody has turned. */
-const USUAL_SIGHT: FoldVideoSight = { captions: true, pattern: false, orbit: FOLD_TURN_VIEW };
+const USUAL_SIGHT: FoldVideoSight = {
+  captions: true,
+  pattern: false,
+  phone: false,
+  orbit: FOLD_TURN_VIEW,
+};
 const USUAL_SIZE: FoldVideoSize = { width: 1, height: 1 };
 
 /** What a picture shows, and where that is seen from. */

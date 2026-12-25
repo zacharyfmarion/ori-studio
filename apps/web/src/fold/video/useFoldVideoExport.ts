@@ -21,6 +21,7 @@ import {
   documentPaperStyleChoices,
   documentPaperStyleOf,
   type DocumentPaperStyle,
+  type DocumentPaperStyleChoice,
 } from '../../lib/paper/documentPaperStyle';
 import { paperStyleEquals } from '../../lib/paper/paperStyle';
 import { exportFilename } from '../../platform/exportFilename';
@@ -28,7 +29,7 @@ import { useSettingsStore } from '../../store/settingsStore';
 import type { FoldOrbitAngles } from '../canvas/placed/foldPlacedCamera';
 import { FOLD_TURN_VIEW, isFoldOrbitStill } from '../canvas/placed/foldPlacedViews';
 import type { FoldVideoRange, FoldVideoReading, FoldVideoRecording } from './foldVideo';
-import { foldVideoFitsPattern } from './foldVideoLayout';
+import { isFoldVideoForPhone } from './foldVideoLayout';
 import { planFoldVideo } from './foldVideoPlan';
 import { FoldVideoPlayer } from './foldVideoPlayer';
 import type { FoldVideoServices } from './foldVideoServices';
@@ -57,7 +58,7 @@ export interface FoldVideoExportBinding
   range: FoldVideoRange | null;
   /** How the paper looks: as it is kept, until another style is chosen for the video alone. */
   style: DocumentPaperStyle;
-  setStyle: (style: DocumentPaperStyle) => void;
+  setStyle: (choice: DocumentPaperStyleChoice) => void;
   /** The style it is kept in, to go back to. */
   ownStyle: DocumentPaperStyle;
   /** Whether a picture of its size has room for each step's crease pattern. */
@@ -126,11 +127,16 @@ export function useFoldVideoExport({
   const choices = useFoldVideoChoices({ source, session, reading, pictured });
   const { settings, size, records } = choices;
   const { captions, background } = settings;
-  const fitsPattern = foldVideoFitsPattern(size);
-  const pattern = settings.pattern && fitsPattern;
-  const [chosenStyle, setChosenStyle] = useState<DocumentPaperStyle | null>(null);
+  const phone = isFoldVideoForPhone(size);
+  const pattern = settings.pattern && phone;
   const ownStyle = reading?.style ?? keptStyle;
-  const documentStyle = chosenStyle ?? ownStyle;
+  const [styleId, setStyleId] = useState<string | null>(null);
+  const paperStyle = useSettingsStore((state) => state.paperStyle);
+  // As Settings has it now: it can be changed there while this window is open.
+  const documentStyle = useMemo(
+    () => documentPaperStyleChoices(paperStyle).find(({ id }) => id === styleId)?.style ?? ownStyle,
+    [paperStyle, styleId, ownStyle]
+  );
   const style = documentPaperStyleOf(documentStyle);
   const drawings = useFoldVideoDrawings(
     source,
@@ -150,8 +156,8 @@ export function useFoldVideoExport({
   const diagram = diagrams ? Math.round(settings.diagramSeconds * 1000) : 0;
   const plan = useMemo(() => planFoldVideo(script, { rate, diagram }), [script, rate, diagram]);
   const look = useMemo(
-    () => ({ captions, diagrams, pattern, background, style }),
-    [captions, diagrams, pattern, background, style]
+    () => ({ captions, diagrams, pattern, phone, background, style }),
+    [captions, diagrams, pattern, phone, background, style]
   );
   const [scope, setScope] = useState<FoldVideoScope>('all');
   const range = useMemo(() => (reading ? rangeOf(reading, scope) : null), [reading, scope]);
@@ -242,8 +248,7 @@ export function useFoldVideoExport({
         lastSave.current = 'cancelled';
         return;
       }
-      const { rememberFoldVideoExport, paperStyle } = useSettingsStore.getState();
-      rememberFoldVideoExport(source, settings);
+      useSettingsStore.getState().rememberFoldVideoExport(source, settings);
       const choice = chosenDocumentPaperStyle(documentStyle, documentPaperStyleChoices(paperStyle));
       trackFoldVideoExported(source, {
         ...settings,
@@ -306,12 +311,12 @@ export function useFoldVideoExport({
     },
     range,
     style: documentStyle,
-    setStyle: (next) => {
+    setStyle: ({ id }) => {
       setExportError(null);
-      setChosenStyle(next);
+      setStyleId(id);
     },
     ownStyle,
-    fitsPattern,
+    fitsPattern: phone,
     diagramsMissing,
     retryDiagrams: drawings.retry,
     player,

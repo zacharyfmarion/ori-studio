@@ -26,7 +26,7 @@ export interface FoldVideoLayout {
 
 /** The height of the words, as a share of the picture's shorter edge. */
 const WORDS = 0.17;
-/** A picture this many times as tall as wide is seen on a phone, which lays its own controls over the top and the bottom: neither words nor a crease pattern may stand there. */
+/** A video this many times as tall as wide is seen on a phone, which lays its own controls over the top and the bottom: neither words nor a crease pattern may stand there. */
 const PHONE = 1.7;
 const PHONE_FLOOR = 0.8;
 /** Where a crease pattern goes, and where the model's room starts under it, as shares of the picture's height. */
@@ -37,17 +37,15 @@ const UNDER_PATTERN = 0.35;
 const LINE = 0.82;
 const LONGEST_LINE = 1.07;
 
-/** Whether a crease pattern can be shown above the model: only a picture made for a phone is tall enough. */
-export const foldVideoFitsPattern = ({ width, height }: FoldVideoSize): boolean =>
+/** Whether a file of that size is made for a phone: no other is tall enough for a crease pattern above the model. */
+export const isFoldVideoForPhone = ({ width, height }: FoldVideoSize): boolean =>
   height >= width * PHONE;
 
 export function foldVideoLayout(
-  look: Pick<FoldVideoLook, 'captions' | 'pattern'>,
-  size: FoldVideoSize
+  look: Pick<FoldVideoLook, 'captions' | 'pattern' | 'phone'>,
+  { width, height }: FoldVideoSize
 ): FoldVideoLayout {
-  const { width, height } = size;
-  const { captions } = look;
-  const phone = foldVideoFitsPattern(size);
+  const { captions, phone } = look;
   const pattern = look.pattern && phone;
   if (!captions && !pattern) {
     const picture = { x: 0, y: 0, width, height };

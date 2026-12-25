@@ -133,6 +133,15 @@ describe('a film', () => {
     expect(frameAt(film, 0, { ...LOOK, captions: false })!.caption).toBeNull();
   });
 
+  it('writes no number before what it says for a diagram that hides them', () => {
+    const film = new FoldVideoFilm({ ...SCRIPT, hidesNumbers: true });
+    STEPS.forEach((read, step) => film.addStep(step, read));
+    expect(during(film, 0, 0, 0).caption).toMatchObject({
+      number: null,
+      sentence: 'Fold and unfold.',
+    });
+  });
+
   it('has the background and the paper style asked for', () => {
     expect(frameAt(filmOf(), 0, { ...LOOK, background: '#102030' })!.background).toBe('#102030');
     const style = { ...DEFAULT_PAPER_STYLE, erode: 0.01 };
@@ -419,7 +428,7 @@ describe('the steps of a diagram', () => {
 
 describe('the crease pattern of a step', () => {
   const TALL = { width: 360, height: 640 };
-  const ABOVE = { ...LOOK, pattern: true };
+  const ABOVE = { ...LOOK, pattern: true, phone: true };
   const sheet = (size: number): PaperScene => ({
     items: [],
     sheet: size,
@@ -440,8 +449,8 @@ describe('the crease pattern of a step', () => {
     expect(at(1).pattern).toBeNull();
     expect(at(2).pattern!.pattern).toBe(PATTERNS[2]);
 
-    expect(at(0, LOOK).pattern).toBeNull();
-    expect(at(0, ABOVE, SIZE).pattern).toBeNull();
+    expect(at(0, { ...ABOVE, pattern: false }).pattern).toBeNull();
+    expect(at(0, { ...ABOVE, phone: false }).pattern).toBeNull();
   });
 
   it('makes another picture of the same paper', () => {

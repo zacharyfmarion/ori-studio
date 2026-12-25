@@ -8,8 +8,12 @@
  * from picture to picture whole. Where the next one does not come from it, the
  * step plays the folds its own picture tells of, and the next starts anew.
  *
+ * A picture taken before the sequence was changed can be of paper that Fold no
+ * longer has. Its step has only the picture, and stands still.
+ *
  * Pure: no React, no store, no engine.
  */
+import { foldNodeDigest } from '../../fold/document/foldDigest';
 import {
   isFoldTurnOp,
   type FoldSequenceDocument,
@@ -44,6 +48,9 @@ export interface DiagramVideoPaper {
   folds: readonly FoldStep[];
 }
 
+/** The states that Fold lands now, each by its fingerprint: the sheet's under null, any other under the step that folds to it. */
+export type DiagramVideoStates = ReadonlyMap<string | null, string>;
+
 /** A step of the video: one of the diagram's, or a turn between two. */
 export interface DiagramVideoStep {
   entry: DiagramEntry;
@@ -53,24 +60,27 @@ export interface DiagramVideoStep {
   paper: DiagramVideoPaper | null;
   /** It does not start with the paper the step before it left. Never said of the first. */
   apart: boolean;
+  /** Its picture is of paper that Fold no longer has. */
+  outdated: boolean;
 }
 
 /**
- * The video's steps. `folded` has those of {@link linkedFoldSteps} that Fold
- * can fold. Left out are a step with nothing to show, and a turn of a newer
- * build's, which no page draws either.
+ * The video's steps. `landed` has the sheet's state and those that
+ * {@link linkedFoldSteps} fold to, but for the steps that Fold cannot fold.
+ * Left out are a step with nothing to show, and a turn of a newer build's,
+ * which no page draws either.
  */
 export function diagramVideoSteps(
   document: DiagramDocument,
   sequence: FoldSequenceDocument | null,
-  folded: ReadonlySet<string>
+  landed: DiagramVideoStates
 ): readonly DiagramVideoStep[] {
   const tree = foldStepTree(sequence?.steps ?? []);
   const numbers = stepNumbers(document);
   const entries = document.steps.flatMap((entry): ShownEntry[] => {
     if (isTurn(entry)) return isLockedTurn(entry) ? [] : [{ entry, shown: null }];
     const link = foldLinkOf(entry, sequence);
-    const shown = link && shownPaperOf(link, tree, folded);
+    const shown = link && shownPaperOf(link, tree, landed);
     return shown || stepPictureSource(entry, document.assets) ? [{ entry, shown }] : [];
   });
   /** The state the paper has come to; undefined while there is none. */
@@ -81,18 +91,24 @@ export function diagramVideoSteps(
     if (isTurn(entry) && left !== undefined) paper = { from: left, to: left, folds: [] };
     const apart = k > 0 && (!paper || paper.from !== left);
     left = paper?.to;
-    return { entry, number: numbers.get(entry.id) ?? null, paper, apart };
+    const outdated = !paper && isStep(entry) && entry.source?.kind === 'fold-step';
+    return { entry, number: numbers.get(entry.id) ?? null, paper, apart, outdated };
   });
 }
 
 /** What is known of the video before the engine has worked out how its paper moves. */
-export function diagramVideoScript(steps: readonly DiagramVideoStep[]): FoldVideoScript {
+export function diagramVideoScript(
+  { page }: DiagramDocument,
+  steps: readonly DiagramVideoStep[]
+): FoldVideoScript {
   return {
-    steps: steps.map(({ entry, number, paper, apart }) => ({
+    steps: steps.map(({ entry, number, paper, apart, outdated }) => ({
       number,
       folds: paper && isTurn(entry) ? [FOLD_VIDEO_TURN_MS] : lengthsOf(paper?.folds ?? []),
       ...(apart && { apart }),
+      ...(outdated && { outdated }),
     })),
+    ...(page.stepNumberDisplay === 'hidden' && { hidesNumbers: true }),
   };
 }
 
@@ -113,6 +129,7 @@ export function linkedFoldSteps(
 
 /** A picture's link to the sequence, and the step of the sequence it names. */
 interface FoldLink {
+  sequence: FoldSequenceDocument;
   source: DiagramFoldStepSource;
   node: FoldStepNode;
 }
@@ -122,34 +139,34 @@ function foldLinkOf(entry: DiagramEntry, sequence: FoldSequenceDocument | null):
   const source = isTurn(entry) ? null : entry.source;
   if (!sequence || source?.kind !== 'fold-step' || source.sequence !== sequence.id) return null;
   const node = foldStepTree(sequence.steps).byId.get(source.step);
-  return node ? { source, node } : null;
+  return node ? { sequence, source, node } : null;
 }
 
 /** The paper a picture shows. */
 interface ShownPaper {
   /** The state it is in. */
   state: string | null;
-  /** The steps the picture tells to fold: one, or a run of them. None where it shows what a step has folded, and where one of them does not fold. */
+  /** The steps the picture tells to fold: one, or a run of them. None where it shows what a step has folded, and where one of them has changed since or does not fold. */
   tells: readonly FoldStepNode[];
 }
 
 interface ShownEntry {
   entry: DiagramEntry;
-  /** Null where there is none, or none that can be folded. */
+  /** Null where Fold does not have it. */
   shown: ShownPaper | null;
 }
 
 function shownPaperOf(
-  { source, node }: FoldLink,
+  { sequence, source, node }: FoldLink,
   tree: FoldStepTree,
-  folded: ReadonlySet<string>
+  landed: DiagramVideoStates
 ): ShownPaper | null {
   const before = source.moment === 'before';
   const state = before ? node.parent : node.id;
-  if (state !== null && !folded.has(state)) return null;
+  if (landed.get(state) !== source.state) return null;
   const last = lastFoldStepOf(source);
-  const tells = before && folded.has(last) ? pathBetween(tree, node.id, last) : null;
-  return { state, tells: tells ?? [] };
+  const folds = before && landed.has(last) && foldNodeDigest(sequence, last) === source.path;
+  return { state, tells: (folds && pathBetween(tree, node.id, last)) || [] };
 }
 
 function paperOf(

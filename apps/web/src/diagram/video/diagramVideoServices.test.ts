@@ -8,13 +8,17 @@ import { sequenceOf, step, valleyAt } from '../../fold/document/foldSequence.fix
 import type { FoldMotionLeg } from '../../fold/engine/foldEngineMotionWire';
 import { squareScene } from '../../fold/sequence/foldScene.fixtures';
 import { createFoldSession, type FoldSession } from '../../fold/session/foldSession';
-import { fakeFoldEngine, inProcessFoldRuntime } from '../../fold/session/foldSession.fixtures';
+import {
+  fakeFoldEngine,
+  fakeFoldFingerprintIn,
+  inProcessFoldRuntime,
+} from '../../fold/session/foldSession.fixtures';
 import type { FoldVideoReading, FoldVideoStepRead } from '../../fold/video/foldVideo';
 import { FOLD_VIDEO_NO_MOTION } from '../../fold/video/foldVideoPace';
 import { legOf, paperOf, stillOf } from '../../fold/video/foldVideoPaper.fixtures';
 import i18n from '../../i18n';
 import { createDiagram, type DiagramEntry } from '../document/diagramDocument';
-import { cpStep, foldStepStep } from '../document/diagramSteps.fixtures';
+import { cpStep, foldStepStep, linkedNow } from '../document/diagramSteps.fixtures';
 
 const app = vi.hoisted(() => ({ foldSession: vi.fn() }));
 vi.mock('../../store/workspaceStore/foldSession', async (original) => ({
@@ -55,8 +59,9 @@ afterEach(() => session.dispose());
 
 /** What a studio is given of the open diagram. */
 async function readOpen(steps: DiagramEntry[], selected: string | null = null) {
+  const linked = linkedNow(steps, SEQUENCE, fakeFoldFingerprintIn(SEQUENCE));
   useWorkspaceStore.setState({
-    diagram: { ...createDiagram(), steps },
+    diagram: { ...createDiagram(), steps: linked },
     diagramSelectedStepId: selected,
     foldSequences: [{ document: SEQUENCE, readOnlyRaw: null }],
     foldReader: initialFoldReaderState(SEQUENCE.id),

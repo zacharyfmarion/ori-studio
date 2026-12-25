@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FOLD_VIDEO_SIZES, type FoldVideoShape } from './foldVideo';
-import { foldVideoFitsPattern, foldVideoLayout, type FoldVideoBox } from './foldVideoLayout';
+import { foldVideoLayout, isFoldVideoForPhone, type FoldVideoBox } from './foldVideoLayout';
 
 const SHAPES: FoldVideoShape[] = ['square', 'wide', 'tall'];
 const laidOut = (
@@ -9,7 +9,7 @@ const laidOut = (
   { pattern = false, scale = 1 }: { pattern?: boolean; scale?: number } = {}
 ) => {
   const { width, height } = FOLD_VIDEO_SIZES[shape];
-  const look = { captions, pattern };
+  const look = { captions, pattern, phone: isFoldVideoForPhone({ width, height }) };
   return foldVideoLayout(look, { width: width * scale, height: height * scale });
 };
 const bottom = (box: FoldVideoBox) => box.y + box.height;
@@ -66,6 +66,16 @@ describe('foldVideoLayout', () => {
         expect(preview[part]![side]).toBeCloseTo(file[part]![side] * 0.3, 9);
     }
   });
+
+  it('lays out a preview that is not quite as tall as its file by what the file is', () => {
+    const file = { width: 1080, height: 1836 };
+    const preview = { width: 824, height: 1400 };
+    expect([file, preview].map(isFoldVideoForPhone)).toEqual([true, false]);
+    const look = { captions: true, pattern: true, phone: isFoldVideoForPhone(file) };
+    const [there, here] = [foldVideoLayout(look, file), foldVideoLayout(look, preview)];
+    for (const part of ['paper', 'words', 'pattern'] as const)
+      expect(here[part]!.y / preview.height).toBeCloseTo(there[part]!.y / file.height, 3);
+  });
 });
 
 describe('a crease pattern above the model', () => {
@@ -94,7 +104,7 @@ describe('a crease pattern above the model', () => {
   it.each(['square', 'wide', 'portrait'] as const)(
     'changes nothing in a %s picture, which has no room for it',
     (shape) => {
-      expect(foldVideoFitsPattern(FOLD_VIDEO_SIZES[shape])).toBe(false);
+      expect(isFoldVideoForPhone(FOLD_VIDEO_SIZES[shape])).toBe(false);
       for (const captions of [true, false])
         expect(laidOut(shape, captions, { pattern: true })).toEqual(laidOut(shape, captions));
     }

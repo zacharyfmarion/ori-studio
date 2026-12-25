@@ -69,6 +69,7 @@ function patternOf(width = 100, height = 100): PaperScene {
   ]);
 }
 
+const ABOVE = { captions: true, pattern: true, phone: true };
 const FIRST = {
   pattern: patternOf(),
   style: DEFAULT_PAPER_STYLE,
@@ -83,7 +84,7 @@ function easel() {
   return {
     drawn: () => machine.calls.get('texImage2D') ?? 0,
     draw({ pattern, style, background, size }: typeof FIRST): FoldVideoBox {
-      const box = foldVideoLayout({ captions: true, pattern: true }, size).pattern!;
+      const box = foldVideoLayout(ABOVE, size).pattern!;
       painter.draw({ step: 0, pattern, box }, style, background, size);
       const event = machine.events.at(-1)!;
       if (event.kind !== 'draw') throw new Error('Nothing was laid over the picture.');
@@ -102,7 +103,7 @@ describe('drawing a crease pattern above the model', () => {
     ['a long strip', 400, 100],
     ['a tall sheet', 50, 100],
   ])('gives %s as much of its room as it can, edges and all, in the middle of it', (_, w, h) => {
-    const { pattern: room } = foldVideoLayout({ captions: true, pattern: true }, FIRST.size);
+    const { pattern: room } = foldVideoLayout(ABOVE, FIRST.size);
     const taken = easel().draw({ ...FIRST, pattern: patternOf(w, h) });
     const [wide, high] = [taken.width / room!.width, taken.height / room!.height];
     expect(Math.max(wide, high)).toBeCloseTo(1, 2);

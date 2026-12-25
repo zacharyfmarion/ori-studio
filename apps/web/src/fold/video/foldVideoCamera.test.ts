@@ -18,7 +18,7 @@ import {
   type FoldVideoStepRead,
 } from './foldVideo';
 import { FoldVideoCamera, type FoldVideoSight } from './foldVideoCamera';
-import { foldVideoLayout, type FoldVideoBox } from './foldVideoLayout';
+import { foldVideoLayout, isFoldVideoForPhone, type FoldVideoBox } from './foldVideoLayout';
 import { BACK, FRONT, legOf, paperOf, poseOf, stillOf, windowOf } from './foldVideoPaper.fixtures';
 import type { FoldVideoMoment } from './foldVideoPlan';
 import { foldVideoReach, foldVideoTrack } from './foldVideoTrack';
@@ -113,6 +113,7 @@ const SQUARE: FoldVideoSize = FOLD_VIDEO_SIZES.square;
 const look = (rest: Partial<FoldVideoSight> = {}): FoldVideoSight => ({
   captions: true,
   pattern: false,
+  phone: false,
   orbit: FOLD_TURN_VIEW,
   ...rest,
 });
@@ -442,7 +443,7 @@ describe('the frame', () => {
       const size = FOLD_VIDEO_SIZES[shape];
       for (const captions of [true, false]) {
         for (const orbit of ORBITS) {
-          const seen = look({ captions, orbit });
+          const seen = look({ captions, orbit, phone: isFoldVideoForPhone(size) });
           const { paper, clear } = foldVideoLayout(seen, size);
           STORY.forEach((legs, step) => {
             expectInside(pictureAt(during(step), seen, size), paper);

@@ -221,8 +221,13 @@ cameras.
   own folds, and the next one fades in. Several folds in one step are quickened to
   about eight seconds in all.
 - *Steps that stand still*: those with no link to Fold (uploads, linked crease
-  patterns), those whose step is gone from the sequence, and those whose next
-  picture shows the same state.
+  patterns), those whose next picture shows the same state, and those whose picture
+  is of paper that Fold no longer has: the sequence was changed there, or the step is
+  gone from it or no longer folds. The window names these last ones. They are told as
+  the card tells an out-of-date picture, by the fingerprint of the state it was drawn
+  from (`foldStepLink.ts`).
+- *Words* are the step's own text, after its number unless the diagram's pages hide the
+  numbers.
 - *Turns.* An entry that turns the model over or round plays as a turn of the model,
   from the camera of the step before to that of the step after. Turns of the
   sequence inside a step play nothing: the step's camera says how it is seen.
@@ -265,13 +270,15 @@ as those of a card three quarters as wide as the picture.
 
 **A paper style** can be chosen for the video, from the same list the Fold pane and the
 Diagram offer. It starts as the sequence's or the diagram's own, changes neither, and
-is not remembered. The marks and the crease patterns are drawn in it too.
+is not remembered. The marks and the crease patterns are drawn in it too. A style that
+is edited in Settings while the window is open changes in the video with it.
 
-**Crease patterns above the model.** For a picture made for a phone (at least 1.7 times
+**Crease patterns above the model.** For a video made for a phone (at least 1.7 times
 as tall as wide) a switch shows each step's crease pattern over the model, in the
 paper style with its line types: the creases the step makes, and those it folds along
 though the paper had them already, as the instruction; every earlier one in the pen of
-what it is. Front side up and never turned. It changes with the words. The worker
+what it is. An imported pattern takes the dates off the creases before it, so a step
+that folds some, and then imports a pattern, knows its own by where they lie. Front side up and never turned. It changes with the words. The worker
 draws it, so a new style or size costs no wait. A step that is only a picture shows
 the pattern its link keeps, on paper too, with no crease marked as its own.
 

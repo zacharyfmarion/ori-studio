@@ -95,6 +95,7 @@ export interface FoldVideoFrame {
 }
 
 interface FilmStep extends FoldVideoStepRead {
+  /** What its words start with. */
   number: number | null;
   reach: FoldVideoReach;
 }
@@ -122,7 +123,8 @@ export class FoldVideoFilm {
 
   addStep(step: number, read: FoldVideoStepRead): void {
     const { number } = this.asked(step);
-    this.steps[step] = { ...read, number, reach: foldVideoReach(read) };
+    const written = this.script.hidesNumbers ? null : number;
+    this.steps[step] = { ...read, number: written, reach: foldVideoReach(read) };
     this.cameras = {};
   }
 

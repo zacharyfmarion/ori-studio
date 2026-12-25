@@ -3,6 +3,7 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { foldVideoCutNote } from '../../../fold/video/foldVideoCutNote';
 import { foldVideoLackNote } from '../../../fold/video/foldVideoLackNote';
+import { foldVideoOutdatedNote } from '../../../fold/video/foldVideoOutdatedNote';
 import {
   FOLD_VIDEO_DIAGRAM_SECONDS,
   FOLD_VIDEO_RATE,
@@ -45,6 +46,8 @@ export function FoldVideoOptions({ binding }: { binding: FoldVideoExportBinding 
     binding.posed || status === 'undrawable'
       ? null
       : t('dialogs:foldVideo.dragHelp', 'Drag the picture to choose the angle.');
+  const outdatedNote = range && foldVideoOutdatedNote({ steps, range }, i18n.language, t);
+  const notes = [dragHelp, outdatedNote, cutNote].filter((note) => note !== null);
   return (
     <div ref={options} className={styles.options}>
       <section className={styles.section}>
@@ -84,7 +87,7 @@ export function FoldVideoOptions({ binding }: { binding: FoldVideoExportBinding 
               : t('panels:diagram.pagePane.keptStyle', 'This diagram’s own')
           }
           surface="video"
-          onChange={({ style }) => binding.setStyle(style)}
+          onChange={binding.setStyle}
         />
         <ColorRow
           label={t('dialogs:paperExport.background', 'Background')}
@@ -108,11 +111,11 @@ export function FoldVideoOptions({ binding }: { binding: FoldVideoExportBinding 
           />
         )}
       </section>
-      {(dragHelp || cutNote) && (
+      {notes.length > 0 && (
         <p className={styles.help}>
-          {dragHelp && cutNote
-            ? t('dialogs:foldVideo.then', '{{first}} {{next}}', { first: dragHelp, next: cutNote })
-            : (dragHelp ?? cutNote)}
+          {notes.reduce((first, next) =>
+            t('dialogs:foldVideo.then', '{{first}} {{next}}', { first, next })
+          )}
         </p>
       )}
     </div>
