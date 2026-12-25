@@ -1,6 +1,7 @@
 # Fold: export a sequence as a video
 
-Status: built, 2026-12-24.
+Status: built, 2026-12-24. Sizes, a resolution, your own speed, a background color
+and the diagram of each step came on 2026-12-25.
 
 ## Goal
 
@@ -8,24 +9,34 @@ Status: built, 2026-12-24.
 paper moving from each step to the next.
 
 - The window opens under "Export steps…" and looks like it: a preview on the
-  left that plays, and four choices on the right (Steps, Shape, Speed,
-  Captions). Drag the preview to turn the model. The angle you leave it at is
-  the angle of the video.
+  left that plays, and the choices on the right. Drag the preview to turn the
+  model. The angle you leave it at is the angle of the video.
+- The choices are Steps; Size (square, YouTube video, Reels and Shorts,
+  Instagram post, or your own width and height) with a Resolution up to 4K;
+  Speed (Slow, Normal, Fast, or your own); Captions; Background, any color; and
+  Diagram first, which opens each step with its diagram for as long as you set,
+  fades the lines and arrows, and then folds the paper.
 - The paper moves as paper does. Flat panels turn about their creases. Where a
   fold cannot be made without bending paper (an inside reverse fold), the model
   opens, the reversed tip turns rigidly, and the two walls of the body give a
   little; no crease travels across them and no panel is broken into pieces.
 - Where no good motion is found, the video cuts to the result, and the window
-  says which steps do.
+  says which steps do. A cut stays on screen longer than a fold would.
+- Every step starts with its paper in the middle of the picture.
 - Layers are drawn at 0% spread, in the engine's own order: nothing shows
   through the paper in front of it.
-- It is quick. The preview is up in about 200 ms, plays at 60 frames a second,
-  and a one-minute square video takes 15 seconds or less to make on an M1 Max.
+- It is quick. The preview is up in about 200 ms and plays at 60 frames a second
+  or more. A one-minute video takes about 7 seconds to make at 1080 × 1080 and 22
+  to 42 at 3840 × 2160, on an M1 Max.
 - It works wherever the browser can encode H.264, on the web and in the desktop
   app, and says so plainly where it cannot. Nothing is uploaded.
 
 Not in this version: playing the motion on Fold's own canvas, an angle per
-step, captions of your own, sound, GIF.
+step, captions of your own, sound, GIF, and a transparent background. Browsers
+can write a clean transparent video only as WebM. Chrome and Firefox show it;
+Safari's engine and the Mac app's web view fill it with white, and the common
+video editors do not open WebM. A plain background color can be keyed out in any
+of them.
 
 ## Approach
 
@@ -76,6 +87,11 @@ a small pinch too); a pleat one, both hinges together; a turn none for the
 paper. A cut says where the paper lands (`landing`): the largest panel that can
 stays put, so the picture does not jump more than the fold does.
 
+An imported pattern replaces the state before it, so it moves from that state
+like any other step. The sheet is cut along both patterns' creases, and a panel
+whose middle lies right on a crease of the other belongs to the paper on either
+side of it.
+
 `scripts/fold-motion-corpus.mjs` asks the built engine for every step of every
 `.osf` under a folder and counts what moves, what is cut and why, and the time.
 
@@ -106,41 +122,81 @@ is that the paper moves under it:
 
 ### 3. When and from where (`foldVideoPlan.ts`, `foldVideoCamera.ts`)
 
-The plan is made from the script alone, so the length is known at once. A step
-is 420 ms for its words and the camera, its folds, and 320 ms at rest. Lengths
-at Normal: a fold 1.05 s, a turn 1.4 s, a fold and unfold 2 × 0.95 s, a petal,
-squash or rabbit ear 1.9 s, a reverse fold 2.6 s, a Repeat its own folds
-quickened to 4 s at most. Slow is 0.6 of that speed, Fast 1.7.
+A step is 420 ms for its words and the camera, its folds, and 320 ms at rest.
+Lengths at Normal: a fold 1.05 s, a turn 1.4 s, a fold and unfold 2 × 0.95 s, a
+petal, squash or rabbit ear 1.9 s, a reverse fold 2.6 s, a Repeat its own folds
+quickened to 4 s at most. A fold that cuts to its result takes at least 2.2 s,
+because there is no motion to say what changed. A fold that also turns the model
+is played as the fold and then the turn. Slow is 0.6 of that speed, Fast 1.7,
+and your own anything from 0.25 to 4.
 
-The camera stands in front, 50° up (`FOLD_TURN_VIEW`). It holds still while
-paper moves, except for a step that turns the model. Between steps it moves only
-when the model has become clearly smaller than the frame it is in, or would
-leave it. Steps seen from one place are framed together, on everything their
-paper reaches while it moves.
+With Diagram first, a step's marks come up as the camera settles on it, stand for
+the time you set whatever the speed, and fade over 300 ms before the paper moves.
+The step a video opens on has them up from its first picture, which many places
+show for the whole video. A step with none (a turn, a Repeat, 3D paper) starts at
+once.
 
-### 4. The file (`apps/web/src/lib/video/`)
+The camera stands in front, 50° up (`FOLD_TURN_VIEW`). Every step starts with its
+paper in the middle. The camera stays there while paper moves, slides only as far
+as a flap that would leave the picture needs, and goes to the middle of what has
+become of the paper in the rest between two steps. Steps whose papers are much of
+a size are drawn at one size.
+
+### 4. The diagrams (`apps/web/src/diagram/fold/foldVideoMarks.ts`)
+
+The Diagram's own capture of a step gives its lines and arrows. They come as one
+picture, laid in the plane of the paper, so they turn with it under the camera.
+Fold may not import the Diagram: the reader comes in through a prop from
+`workspaces/`, as the captions do.
+
+The camera draws one step's paper up to twice as large as another's. So that the
+pen does not change with it, the studio says how much of its paper each step is
+seen with (`spans`), and the marks are drawn to that: as heavy as those of a card
+three quarters as wide as the picture. That is worked out for a square picture; in
+a tall one the pen varies by about a fifth.
+
+As in the Diagram, a crease under one of those lines is left out while they
+stand. The paper is drawn without it (`foldPaperUnderMarks.ts`) and the two
+pictures are crossfaded as the marks go. On a dark background the marks are light
+where they leave the paper.
+
+The marks are read once, the first time the switch is turned on, and the export
+waits for them. The page only draws them, and the worker packs them as PNG: Chrome
+encodes a page's own canvas only while the page is idle, and can leave each picture
+waiting for a second.
+
+### 5. The file (`apps/web/src/lib/video/`)
 
 WebCodecs' `VideoEncoder`, H.264, 30 frames a second, muxed by Mediabunny. The
 encoder is fed limited-range BT.709 I420 rather than the canvas: Chrome writes
 full range from a canvas, which other players show with gray whites. macOS's
 system web view marks the stream full range whatever it is given, so that one
-bit of the header is corrected. A picture that has not changed is encoded again
-without being drawn again.
+bit of the header is corrected. The graphics card works those numbers out, which
+leaves less than half as much to fetch from it. A picture that has not changed is
+encoded again without being drawn again.
+
+A size may have at most 3840 × 2160 pixels and no side over 3840, which H.264
+level 5.1 holds at 30 frames a second. A size this browser's encoder refuses
+cannot be chosen.
 
 The encoder may spend 3 bits a second for each pixel. At 1 the lines of the
 largest model in the corpus smear while it moves; at 3 no pixel is off by more
 than 8 of 255, and above that the file stops growing: 11 MB for the flapping
 bird's 68 seconds, 17 MB for a minute of the largest.
 
-### 5. The window (`apps/web/src/components/fold/video/`)
+### 6. The window (`apps/web/src/components/fold/video/`)
 
 The Diagram's export window is the pattern: the frame, the busy states, focus,
 Stop, and what is remembered. New: the player row (play, position, time).
 Playback time never goes through React state.
 
 Captions are the step's sentence in the Diagram's wording, without the parts
-that name points or lines, since the video marks none. They come in through a
-prop from `workspaces/`, because Fold may not import the Diagram.
+that name points or lines, since the video names none.
+
+macOS suspends a web view whose window is covered: in a test here its workers
+stopped after about 8 seconds. The desktop app's window asks it not to
+(`backgroundThrottling` in `tauri.conf.json`, macOS 14 and later), so an export
+goes on while you work in another window.
 
 ### Choices made, and why
 
@@ -151,9 +207,10 @@ prop from `workspaces/`, because Fold may not import the Diagram.
 - **Stop ends the export and leaves the window open**, with the angle and the
   choices as they were. The Diagram's Stop closes its window; here the choices
   include an angle you set by hand.
-- **A cut lasts as long as a fold.** The reader needs the time to see what
-  changed.
-- **White background, no floor or shadow.** As the Diagram's pages.
+- **A background color, but no floor or shadow.** White unless you choose, as the
+  Diagram's pages are.
+- **Dark or light words, by the background.** They are chosen for you, so that they
+  can always be read.
 
 ## Affected Areas
 
@@ -164,27 +221,38 @@ prop from `workspaces/`, because Fold may not import the Diagram.
 - `apps/web/src/paper3d/foldedMeshSource.ts`, `packages/origami-simulator`'s
   `MeshRenderer` (programs shared by context)
 - `apps/web/src/lib/video/`, `mediabunny`, `NOTICE`, `LICENSING.md`
+- `apps/web/src/diagram/fold/foldVideoMarks.ts`,
+  `workspaces/FoldVideoExportWithDiagram.tsx`, and `lib/uncoveredSpans.ts`, which
+  the Diagram's pictures now use too
 - `apps/web/src/components/fold/video/`, Fold's action catalog and menus,
   settings, analytics, locales
-- `apps/tauri/src-tauri/src/lib.rs`: saving a binary file from raw bytes
+- `apps/tauri/src-tauri/src/lib.rs`: saving a binary file from raw bytes;
+  `tauri.conf.json`: a covered window keeps running
 
 ## Measured
 
-On an M1 Max shared with other work (a load average of 40 to 190 on ten cores),
-so a quiet machine is faster. The film is the flapping bird: 26 steps, 68 s.
+On an M1 Max shared with other work (a load average of 3 to 12 on ten cores), in
+the window of the built site and in a debug build of the Mac app. The film is the
+flapping bird: 26 steps, 68 s, and 98 s where each step opens with its diagram.
 
 | What | Result |
 | --- | --- |
-| Folds that move, over the external corpus | 8,072 of 8,911 (90.6%); 94.4% without imported patterns; no errors in 10,379 steps |
-| The same, counting a step once where several files hold it | 3,526 of 4,013 (87.9%); 92.1% without imported patterns |
+| Folds that move, over the external corpus | 8,331 of 8,911 (93.5%); 94.4% without imported patterns; no errors in 10,379 steps |
+| The same, counting a step once where several files hold it | 3,656 of 4,021 (90.9%); 92.1% without imported patterns |
 | The engine's time for a whole sequence | median 22 ms, 9 in 10 under 127 ms, longest 0.9 s |
 | One step of the densest imported patterns, 700 to 1,550 faces | up to 2 s, up to 200 MB |
-| Press to first picture, Chrome | 220 to 260 ms the first time in a session, about 185 ms after |
-| Preview, time between pictures | Chrome 8.3 ms (95th percentile 10.9), WebKit 16.8 ms (23.4) |
-| Making the film, 1080 × 1080 | Chrome 12.5 to 17.9 s over six runs, WebKit 24 to 35 s, Firefox 40 s; 11 MB |
+| Press to first picture, Chrome | about 240 ms the first time in a session, 170 to 195 ms after |
+| Preview, time between pictures | Chrome 8.2 ms (95th percentile 10.2); WebKit 16.8 ms (23.4) on 2026-12-24 |
 
-That is 11 to 16 seconds for each minute of video in Chrome, and 15 or less in five
-of the six runs.
+| Making the film | 1080 × 1080 | 3840 × 2160 |
+| --- | --- | --- |
+| Chrome | 7.3 to 7.6 s over five runs; 12 MB | 25 s; 16 MB |
+| Firefox | 9.3 and 12.7 s | 33 s |
+| Mac app | 7.5 s | 40 s |
+| With diagrams, 98 s | Chrome 9.3 to 10.9 s, Firefox 10.0 to 10.5 s, Mac app 11.5 s | Mac app 68 s |
+
+That is 6 to 11 seconds for each minute of video at 1080 × 1080, and 22 to 42 at
+3840 × 2160, the most that can be chosen.
 
 Headless Firefox always composites in software, and there the blur behind the
 app's dialogs holds the preview to a few pictures a second; an ordinary Firefox
@@ -196,8 +264,9 @@ or two, as a faint dotted hairline running from a tip: at worst 128 pixels of a
 on its paper as a strip of it cures most of that, but it moves code every 3D view
 shares, so it is left for a change of its own.
 
-Not tried: iPhone and iPad, encoders on Windows and Linux, and the save dialog
-of the desktop app with a real video.
+Not tried: iPhone and iPad, Safari itself (the Mac app uses its engine), encoders on
+Windows and Linux, and pressing the desktop app's save dialog by hand (a script
+answered it).
 
 ## Checklist
 
@@ -209,6 +278,9 @@ of the desktop app with a real video.
 - [x] The MP4 writer, checked in Chrome, Firefox, WebKit and the desktop web view
 - [x] The studio worker: preview pictures and recording
 - [x] The window, its command, menus, settings, analytics and 8 translations
-- [x] Desktop saves raw bytes
+- [x] Desktop saves raw bytes, and exports with its window covered
+- [x] An imported pattern moves from the step before it; every step starts centered
+- [x] Sizes, resolution, your own speed, background color
+- [x] The diagram of each step before it folds
 - [x] Measured: first picture, preview frame time, export time, engine time
 - [x] Looked at: the flapping bird and the regression fixtures, start to end
