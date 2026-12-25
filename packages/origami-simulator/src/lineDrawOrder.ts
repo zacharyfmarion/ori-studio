@@ -339,7 +339,8 @@ function distanceToRings(rings: ReadonlyArray<ReadonlyArray<Point>>, point: Poin
   return best;
 }
 
-function distanceToSegment([x, y]: Point, [ax, ay]: Point, [bx, by]: Point): number {
+/** How far a point is from the nearest point of the segment between two others. */
+export function distanceToSegment([x, y]: Point, [ax, ay]: Point, [bx, by]: Point): number {
   const dx = bx - ax;
   const dy = by - ay;
   const length = dx * dx + dy * dy;

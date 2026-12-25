@@ -32,6 +32,13 @@ export interface EdgeBoundaryTopology {
    * for aux creases only; absent, the vertex rule is the whole answer.
    */
   auxEnds?: ArrayLike<number>;
+  /**
+   * Per edge, the crease an aux edge is a piece of, as `creaseRunAt` reads it
+   * (`creaseRuns.ts`): how far the crease goes on past either end, and which of
+   * the crease's ends retreat. A producer whose creases are cut into several
+   * edges states it; absent, each aux edge is a whole crease.
+   */
+  auxRuns?: ArrayLike<number>;
 }
 
 /** Bit set in an edge's flags when its first endpoint (`edgeIndices[2e]`) retreats. */
