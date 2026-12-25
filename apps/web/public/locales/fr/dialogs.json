@@ -265,6 +265,13 @@
     "width": "Largeur",
     "writingPdf": "Création du PDF…"
   },
+  "diagramFoldLines": {
+    "caption": "Étape {{number}}, avec les plis qui forment l’étape {{next}}",
+    "no": "Non merci",
+    "text": "Quand vous ajoutez une étape, Ori Studio peut tracer ses plis sur l’étape précédente, en lignes montagne et vallée. Vous pourrez changer ce choix dans les Paramètres ou, pour un seul diagramme, dans le panneau Étape.",
+    "title": "Tracer les lignes de pli automatiquement\u00a0?",
+    "yes": "Tracer les lignes de pli"
+  },
   "drawPattern": {
     "apply": "Appliquer",
     "discard": "Vos modifications de ce patron ne sont pas encore dans le diagramme. Fermer et les abandonner\u00a0?",
@@ -1009,6 +1016,11 @@
       "light": "Clair"
     },
     "close": "Fermer les paramètres",
+    "diagram": {
+      "autoFoldLines": "Tracer les lignes de pli automatiquement",
+      "autoFoldLinesHint": "Quand vous ajoutez une étape, les plis qui la forment sont tracés sur l’étape précédente, en lignes montagne et vallée. Pour changer ce réglage dans un seul diagramme, utilisez le panneau Étape sans aucune étape sélectionnée.",
+      "foldLines": "Lignes de pli"
+    },
     "general": {
       "analytics": "Envoyer des statistiques d’utilisation anonymes et des rapports de plantage pour améliorer Ori Studio",
       "privacy": "Confidentialité",
@@ -1231,10 +1243,11 @@
     },
     "tab": {
       "appearance": "Apparence",
+      "diagram": "Espace Diagramme",
       "general": "Général",
       "paper": "Papier",
       "shortcuts": "Raccourcis",
-      "workspace": "Espace de travail"
+      "workspace": "Espace Édition"
     },
     "title": "Paramètres",
     "updates": {

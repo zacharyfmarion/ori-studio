@@ -5,7 +5,8 @@
 When a step is drawn, linked from Edit or imported, the step before it gets
 mountain and valley lines on the creases that change between the two, wherever
 they can be seen. An imported crease pattern sequence arrives with them on every
-step. They are ordinary annotations: move them, restyle them, delete them.
+step. They are ordinary annotations: move them, restyle them, delete them. Outside
+an import, none is drawn before the author has said they want them.
 
 Zach, 2026-12-23: "I want to automatically create mountain / valley lines for
 visible creases that changed from the previous step (kind of like importing a
@@ -47,7 +48,9 @@ of the same step. The first version leaves simulated steps alone.
 ### How a line is drawn
 
 - One fold is one line, end to end, even where the next pattern cuts it into
-  pieces or layers cross it.
+  pieces or layers cross it. Its pieces are joined on each layer first, and only
+  then with those of the layers beside it, so a fold through several layers of a
+  spread picture stays straight.
 - It runs on past the paper that is creased, where two flaps only meet along it and
   the next step folds one onto the other over it. A page of the model turned over is
   one fold from end to end. It stops where a layer runs across it, or where the two
@@ -76,11 +79,12 @@ the very next fold.
 
 **Drawing or linking a step.** Finish the pattern window, or link a sheet. The
 new step appears, and the lines appear on the card before it. One undo takes back
-both.
+both. The first time, they are asked whether they want this.
 
-**Importing a sequence.** The steps land with their lines. The step they land
-after gets its lines to the first of them. The dialog's last message adds "Steps
-with fold lines: 138" to "Steps added: 205".
+**Importing a sequence.** The steps land with their lines, unless **Draw fold
+lines** is switched off in the dialog. The step they land after gets its lines to
+the first of them. The dialog's last message adds "Steps with fold lines: 138" to
+"Steps added: 205".
 
 **Changing something later.** Editing a pattern, refreshing a picture, turning
 the view, or reordering, inserting and deleting steps redraws the lines of the
@@ -94,15 +98,51 @@ steps involved, in the same undo step.
 - Where the author has already drawn a line along a fold, no second one is added,
   and none is drawn there when they delete theirs.
 
-### Controls
+### Asked first
 
-No new pane and no new component.
+Zach, 2026-12-24: "im a bit worried about this happening automatically by default -
+i think the ideal UX would be that the first time that we *would* add an automatic
+mark, we ask the user if that is what they want".
 
-| Where | Control | For |
+The first time a step the author adds would put lines on the one before it, a dialog
+asks **Draw fold lines automatically?**, over their own step as it would look with
+its lines. Until then the steps wait: nothing is drawn on them.
+
+| Answer | What happens |
+| --- | --- |
+| Draw Fold Lines | The setting goes on. The steps that waited get their lines, as an undo step of its own. |
+| No Thanks | The setting goes off, and they are not asked again. The diagram stays as it is. |
+| × or Escape | Neither. They are asked again once the app is next opened. |
+
+- A press outside the dialog does nothing, so no stray press is an answer.
+- Only an edit that adds or changes a step raises it. Opening a file does not, nor
+  does an import, which has a switch of its own, or any of the switches below.
+- It shows over the Diagram alone, once the pattern window has closed. A step sent
+  from another workspace asks when its author is back in the Diagram.
+
+### Three switches
+
+| Where | Switch | For |
 | --- | --- | --- |
-| Step pane, Annotations | Switch **Automatic Fold Lines**, with a line of text under it | One step |
-| Step pane with several steps selected, and the card's menu | **Add Fold Lines** / **Remove Fold Lines**, each only while it can act | The same switch, for many steps. An existing diagram: select all, add |
-| Page pane, Diagram | Switch **Automatic fold lines**, on by default | Whether new steps get them |
+| Settings, Diagram Workspace | **Draw fold lines automatically** | The steps to come, in any diagram whose own switch has not been used |
+| Step pane, no step selected | **Automatic Fold Lines** | Every step of this diagram, and the steps to come in it |
+| Step pane, one step selected | **Automatic Fold Lines**, with a line of text under it | That step |
+
+- **The setting is not copied into a diagram.** It decides for each step as it is
+  added. Turned on, it changes no step there is: that is the diagram's switch.
+- **The diagram's switch, once used, decides for that diagram**, whatever the setting
+  is. Turned on, every step gets its lines except those turned off by hand (all of
+  them, if every one was). Turned off, the app's lines go. Lines the author deleted
+  stay deleted either way.
+- **It says which steps differ from the rest**: "On for 37 of 38 steps", "New steps
+  only", "Off for new steps". It shows halfway then, unless they are only steps turned
+  off by hand.
+- **An import has its own**, Draw fold lines, on each time unless the diagram's switch
+  is off. It is for the steps it adds and the one they land after, and changes neither
+  the setting nor the diagram's switch.
+
+With several steps selected, and in a card's menu, the step's switch is **Add Fold
+Lines** and **Remove Fold Lines**, each only while it can act.
 
 The text under the step's switch says what happened, so a step without lines
 never looks broken:
@@ -130,8 +170,9 @@ not show the switch. While the switch is off, its line of text keeps its place, 
 nothing under it moves.
 
 A card's menu has no room for that text, so when Add Fold Lines draws nothing there,
-a message says "No fold lines to draw on step 6" and why. For several steps a message
-says how many steps got lines.
+a message says "No fold lines to draw on step 6" and why. For several steps, or the
+whole diagram, a message says how many steps have lines, and how many have a picture
+from before faces were stored: "13 steps need a Refresh first".
 
 **Add Fold Lines** shows on a flat step whose switch is off, **Remove Fold Lines** on
 one with lines on it. A step whose lines were all deleted by hand offers neither, so
@@ -142,8 +183,12 @@ adding lines to a whole diagram never brings back what its author took away.
 | Case | What happens |
 | --- | --- |
 | A diagram saved before this | Nothing changes when it opens. |
-| A new step added to one | The new step is switched on, and so is the step before it, unless that one has mountain or valley lines of its author's own. |
-| A step switched off by hand | Stays off, whatever is added after it. |
+| A new step added to one | The new step is switched on, or waits for the answer, and so does the step before it, unless that one has mountain or valley lines of its author's own. |
+| A step switched off by hand | Stays off, whatever is added after it, and when the whole diagram is switched on. |
+| The step asked about is deleted or changed before an answer | The question goes with it. The next step to get lines raises it again. |
+| Yes, then undo | The lines go, and the setting stays on for the next step. |
+| No, or closed | The steps keep waiting. The diagram's switch, or their own, still draws their lines. |
+| A diagram made where the setting is on, opened where it is off | Its lines are in the file and stay. Steps added there follow the setting there, unless the diagram's own switch says. |
 | Duplicate Step | The two show the same creases, so the lines sit on the copy, right before the fold. |
 | The same state shown twice, or again from the other side | The same: the lines are on the later picture. |
 | A step seen from the back | Mountain and valley swap, as they do for the viewer. |
@@ -154,7 +199,6 @@ adding lines to a whole diagram never brings back what its author took away.
 | The picture replaced by an upload, or removed | Its automatic lines go with it. Edited ones stay. |
 | Lines pasted on another step | They are the author's there. |
 | A line that is selected when its step's lines are drawn again | It stays selected if it stays. If it goes, the selection lets it go. |
-| New steps switched off for the diagram | The last step is let go too: its lines would be the first new step's. |
 | Printing, PDF and image export | The lines are in them, as any annotation is. |
 | A picture that stacks its layers in another order than the next | A line shows the letter of the layer seen here. One line in the Crane example (step 25) differs from its author's for this reason. |
 | A pattern that already holds the crease its step makes | The line lands one step early, where the crease is not there yet. Two of the eight authors checked keep their fold and unfold steps this way. They would switch those steps off, or draw by hand. |
@@ -219,8 +263,11 @@ other six, two only say to repeat earlier steps, and one only unfolds.
 **Speed**, as first built: 12 ms for a typical pair of the long sequence and under
 100 ms for the largest; all 204 take 2.8 s, spread over the import. In the app, Add
 Fold Lines on all 205 steps at once takes 1.8 s. Lines from end to end and creases
-under creased layers add about a tenth. An edit that touches neither a picture nor a
-pattern compares a few objects and stops.
+under creased layers add about a tenth, and joining on each layer first 4%. An edit
+that touches neither a picture nor a pattern compares a few objects and stops.
+
+**File size.** On the same sequence the 401 lines add 80 KB and the switches 12 KB, to
+a file of 160 MB. Steps that wait take 47 bytes each.
 
 ## Approach
 
@@ -265,7 +312,8 @@ frames after every edit, "so no verb can forget it". `settleFoldLines(base,
 edited)` joins it, before `withReferencedAssets`:
 
 1. Switch on each step that just got its first crease pattern, and the step before
-   it (`foldLineSwitches.ts`).
+   it (`foldLineSwitches.ts`), or leave them waiting while their author has not said
+   whether they want any.
 2. Find the steps whose picture or pattern changed, or whose next step did. An edit
    to text, style or layout finds none and costs an identity check.
 3. Note each automatic line the edit deleted.
@@ -273,9 +321,14 @@ edited)` joins it, before `withReferencedAssets`:
 
 Undo and redo restore whole documents, so they need nothing.
 
-The controls ask the store to switch steps (`setDiagramFoldLines`) or new ones
-(`setDiagramNewStepFoldLines`), and the lines follow as with any edit.
-`foldLineActions.ts` adds what is said and counted.
+While steps wait, the same commit finds the first with a line to draw
+(`foldLinesToAskAbout`) and names it in the store, which is what
+`DiagramFoldLinesQuestion.tsx` shows. Loading a file is not a commit, so it asks
+nothing.
+
+The controls ask the store to switch steps (`setDiagramFoldLines`), all of them
+(`setDiagramAllFoldLines`) or those that wait (`drawWaitingDiagramFoldLines`), and the
+lines follow as with any edit. `foldLineActions.ts` adds what is said and counted.
 
 ### 3. What is stored
 
@@ -283,18 +336,21 @@ The controls ask the store to switch steps (`setDiagramFoldLines`) or new ones
   cards from Fold and References already use: `imported: 'untouched'`, then
   `'edited'`. On a step with a crease pattern of its own, `'untouched'` means
   automatic. Older versions read the tag already.
-- **The switches** are one new field of the document, `foldLines`: whether new steps
-  get them (written only when off), and for each step on or off and the places on
-  the paper of the lines its author deleted. A new field of a **step** would lock
-  that step in older versions. A new field of the document is carried through
-  untouched.
+- **The switches** are one new field of the document, `foldLines`: the diagram's own
+  switch, written once it is used, and for each step whether it is on, off by hand or
+  waiting (neither), with the places on the paper of the lines its author deleted. A
+  new field of a **step** would lock that step in older versions. A new field of the
+  document is carried through untouched.
+- **The setting** is the app's own, not a diagram's: one key in local storage, absent
+  until the author has answered or set it. That the question was closed is not stored.
 
 ### 4. Import
 
 `runImportJob` works out each pair as soon as its second step is ready, in the time
 it already spends between files. The landing is one commit, as today, and finds
-every answer remembered. Adding lines to a whole existing diagram does the same in
-small slices, then commits once.
+every answer remembered. It is told whether to draw them, so it raises no question.
+Adding lines to a whole existing diagram works them out in small slices, then commits
+once.
 
 ### 5. Finer creases for linked steps
 
@@ -345,9 +401,14 @@ tenth of a unit, so no pattern shows up twice there.
   kernel could not place no longer counts as the one on top. Enlarged frames and the
   Line tool read the same order
 - `DiagramFoldLinesRow.tsx` (new, in `DiagramStepAnnotations.tsx`),
-  `DiagramBatchStepPane.tsx`, `DiagramPagePanel.tsx`, `actions/diagramActions.ts`,
+  `DiagramAllFoldLinesRow.tsx` (new, in `DiagramStepPanel.tsx`),
+  `DiagramBatchStepPane.tsx`, `actions/diagramActions.ts`,
   `actions/diagramBatchActions.ts`, `ui/FoldLinesIcon.ts` (new),
   `ui/fieldRows/ToggleRow.tsx`
+- `DiagramFoldLinesQuestion.tsx` (new, in `App.tsx`)
+- `components/SettingsModal.tsx`: the Diagram Workspace tab. Workspace is now Edit
+  Workspace, and the layout reset, which resets whichever workspace is open, moves
+  from it to General. `store/settingsStore.ts` and `lib/storage.ts` hold the setting
 - `apps/web/src/analytics/trackFoldLines.ts` (new), `events.ts`, `docs/analytics.md`,
   the nine locales
 
@@ -368,7 +429,7 @@ Whichever lands second merges main.
       off and on, reorder, insert, duplicate, undo, and a file whose reader does
       not know the field
 - [x] Finer creases for linked steps
-- [x] Switch and its text in the Step pane; switch in the Page pane
+- [x] Switch and its text in the Step pane
 - [x] Import: lines on arrival, the step before included; the dialog's message
 - [x] Add and Remove Fold Lines on a selection and in the card's menu
 - [x] Analytics (`diagram fold lines drawn` by drawing, link, import or switch, with
@@ -383,6 +444,10 @@ Whichever lands second merges main.
 - [x] Draw the whole fold line (Zach, 2026-12-24: "yes, add it"): on past the creased
       paper, on the layer creased over a new crease, and where two layers over a fold
       end along it
+- [x] Ask before the first lines, a setting, a switch for the whole diagram (in place
+      of the Page pane's) and one for each import (Zach, 2026-12-24)
+- [x] Browser check of those: each answer, reload, undo and redo, import with and
+      without, an older diagram, phone width, nine languages
 
 ## Later
 

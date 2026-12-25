@@ -14,6 +14,7 @@ import { ensureCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { wasmAvailable } from '../../cp-workspace/sheets/sheetsWasmTestSupport';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
+import { useSettingsStore } from '../../store/settingsStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import {
   diagramPatternTarget,
@@ -346,7 +347,18 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, shown like the step before it'
     }
   );
 
+  it('asks about the folds it makes until its author has said whether they want them', async () => {
+    const blank = await landed(BLANK);
+    await posed({ mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 });
+    expect(state().diagramFoldLineQuestion).toBeNull();
+    await landed(HALVED);
+    expect(state().diagramFoldLineQuestion).toBe(blank.id);
+    expect(stepById(diagram(), blank.id)!.annotations).toEqual([]);
+    expect(analytics.trackDiagramFoldLinesDrawn).not.toHaveBeenCalled();
+  });
+
   it('puts the folds it makes on the step before it, in the same undo step, and counts them', async () => {
+    useSettingsStore.setState({ diagramAutoFoldLines: true });
     const blank = await landed(BLANK);
     await posed({ mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 });
     const drawn = analytics.trackDiagramFoldLinesDrawn;

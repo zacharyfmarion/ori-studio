@@ -56,11 +56,13 @@ import { annotationEventKind } from '../../../diagram/annotate/annotationEventKi
 import { cardMarkEdits, foldLineEdits } from '../../../diagram/document/cardMarks';
 import {
   copyFoldLineSwitches,
+  setAllFoldLines,
   setFoldLines,
-  setNewStepFoldLines,
+  turnOnWaitingSteps,
 } from '../../../diagram/foldLines/foldLineSwitches';
-import { settleFoldLines } from '../../../diagram/foldLines/settleFoldLines';
+import { foldLinesToAskAbout, settleFoldLines } from '../../../diagram/foldLines/settleFoldLines';
 import { requestConfirmation } from '../../commandDialogStore';
+import { useSettingsStore } from '../../settingsStore';
 import {
   commitStepCapture,
   commitStepLayerOrder,
@@ -373,6 +375,13 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
   const reconciledSelection = (document: DiagramDocument | null): ListSelection =>
     document ? pruneListSelection(selectedNow(), entryIds(document)) : NO_LIST_SELECTION;
 
+  /** Whether steps added to `document` have their fold lines drawn: its own switch says, else the app's setting; null while neither does. */
+  const newStepsTakeFoldLines = (document: DiagramDocument | null): boolean | null =>
+    document?.foldLines?.on ?? useSettingsStore.getState().diagramAutoFoldLines;
+
+  /** The same for the steps of the import landing now; null while none lands. */
+  let importedTakeFoldLines: boolean | null = null;
+
   /** The diagram's commit, sessions, undo and install: the project-document kit, with the Diagram's own steps. */
   const documentHistory = createProjectDocumentHistory<
     WorkspaceState,
@@ -411,8 +420,13 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       const { document: settled, settled: count } = settlePlaces(base, followed);
       // The fold lines the app draws follow the steps they are drawn for, in the
       // same undo step (`diagram-fold-lines-between-steps.md`): one rule, here,
-      // whatever the edit was.
-      const lined = settleFoldLines(base, settled);
+      // whatever the edit was. While its author has not said whether they want
+      // any, the edit lands without, and the first it would draw is asked about.
+      const turnsOn = importedTakeFoldLines ?? newStepsTakeFoldLines(settled);
+      const lined = settleFoldLines(base, settled, turnsOn);
+      const { diagramFoldLineQuestion: asked } = get();
+      const asks = turnsOn === null && !useSettingsStore.getState().diagramAutoFoldLinesPutOff;
+      const askAbout = asks ? foldLinesToAskAbout(base, lined, asked) : asked;
       // An asset nothing refers to any more goes as the edit lands. Each undo
       // snapshot keeps its own assets table, so undo still has the picture a
       // replace took away; and with the current diagram no longer holding it,
@@ -424,6 +438,7 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
         document: next,
         alongside: (history) => ({
           ...(count > 0 ? { diagramPlacesSettled: placesSettledNotice(count, history) } : {}),
+          ...(askAbout === asked ? {} : { diagramFoldLineQuestion: askAbout }),
           // A fold line drawn again is another mark: one selected goes with it.
           ...(lined === settled ? null : marksStill(next)),
         }),
@@ -806,10 +821,16 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
         setFoldLines(document, stepIds, on)
       ) !== null,
 
-    setDiagramNewStepFoldLines: (on) =>
+    setDiagramAllFoldLines: (on) =>
       commit(on ? 'Turn on automatic fold lines' : 'Turn off automatic fold lines', (document) =>
-        setNewStepFoldLines(document, on)
+        setAllFoldLines(document, on)
       ) !== null,
+
+    drawWaitingDiagramFoldLines: () => commit('Add fold lines', turnOnWaitingSteps) !== null,
+
+    closeDiagramFoldLineQuestion: () => {
+      if (get().diagramFoldLineQuestion !== null) set({ diagramFoldLineQuestion: null });
+    },
 
     setDiagramAnnotateTool: (tool) => {
       if (tool === get().diagramAnnotateTool) return;
@@ -1197,15 +1218,23 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       return outcome;
     },
 
-    landDiagramImport: (steps, assets, { stepId, fills }) => {
+    landDiagramImport: (steps, assets, { stepId, fills }, foldLines = null) => {
       let stepIds: string[] = [];
       const added = Object.fromEntries(assets.map((asset) => [asset.id, asset]));
-      const next = commit('Import steps', (document) => {
+      const place = (document: DiagramDocument) => {
         const holding = { ...document, assets: { ...document.assets, ...added } };
         const placed = placeImportedSteps(holding, steps, stepId, fills);
         stepIds = placed.stepIds;
         return placed.document;
-      });
+      };
+      // Never asked about: an import that does not say goes without where nothing else does.
+      importedTakeFoldLines = foldLines ?? newStepsTakeFoldLines(get().diagram) ?? false;
+      let next: DiagramDocument | null;
+      try {
+        next = commit('Import steps', place);
+      } finally {
+        importedTakeFoldLines = null;
+      }
       if (!next || stepIds.length === 0) return null;
       set(selection(stepIds[0]!));
       return stepIds;

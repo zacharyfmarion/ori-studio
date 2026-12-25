@@ -1,13 +1,13 @@
-/* The Step pane (DiagramStepPanel.tsx): what it shows with no step to show. */
+/* The Step pane (DiagramStepPanel.tsx) with no step to show: what is set for them all, and a word in the middle of the rest. */
 .empty {
-  display: grid;
-  place-content: center;
-  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
 }
 
 .emptyNote {
   max-width: 28ch;
-  margin: 0;
+  margin: auto;
+  padding: var(--space-5);
   color: var(--text-tertiary);
   font-size: 0.76rem;
   line-height: 1.5;

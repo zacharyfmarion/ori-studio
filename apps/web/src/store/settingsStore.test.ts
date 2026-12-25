@@ -196,6 +196,25 @@ describe('settingsStore', () => {
     expect(localStorage.getItem(key)).toBeNull();
   });
 
+  it('has nothing to say of fold lines until the author does, and remembers either word', async () => {
+    const key = storageKey(STORAGE_KEYS.diagramAutoFoldLines);
+    localStorage.removeItem(key);
+    expect((await freshSettingsStore()).getState().diagramAutoFoldLines).toBeNull();
+    for (const value of [false, true]) {
+      useSettingsStore.getState().setDiagramAutoFoldLines(value);
+      expect((await freshSettingsStore()).getState().diagramAutoFoldLines).toBe(value);
+    }
+    // Put off, the question waits for the app to be opened again.
+    localStorage.removeItem(key);
+    const asked = await freshSettingsStore();
+    asked.getState().putOffDiagramAutoFoldLines();
+    expect(asked.getState()).toMatchObject({
+      diagramAutoFoldLines: null,
+      diagramAutoFoldLinesPutOff: true,
+    });
+    expect((await freshSettingsStore()).getState().diagramAutoFoldLinesPutOff).toBe(false);
+  });
+
   it('sets the next label in today’s look until a Text Style is chosen, and remembers one option by option (17b)', async () => {
     const key = storageKey(STORAGE_KEYS.diagramAnnotateTextStyle);
     localStorage.removeItem(key);

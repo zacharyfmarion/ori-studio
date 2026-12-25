@@ -265,6 +265,13 @@
     "width": "Ancho",
     "writingPdf": "Creando el PDF…"
   },
+  "diagramFoldLines": {
+    "caption": "Paso {{number}}, con los pliegues que forman el paso {{next}}",
+    "no": "No, gracias",
+    "text": "Al añadir un paso, Ori Studio puede dibujar sus pliegues en el paso anterior, como líneas de monte y de valle. Puedes cambiarlo más tarde en Configuración o, para un solo diagrama, en el panel Paso.",
+    "title": "¿Dibujar líneas de pliegue automáticamente?",
+    "yes": "Dibujar líneas de pliegue"
+  },
   "drawPattern": {
     "apply": "Aplicar",
     "discard": "Tus cambios en este patrón todavía no están en el diagrama. ¿Cerrar y descartarlos?",
@@ -1009,6 +1016,11 @@
       "light": "Claro"
     },
     "close": "Cerrar configuración",
+    "diagram": {
+      "autoFoldLines": "Dibujar líneas de pliegue automáticamente",
+      "autoFoldLinesHint": "Al añadir un paso, los pliegues que lo forman se dibujan en el paso anterior como líneas de monte y de valle. Para cambiarlo en un solo diagrama, usa el panel Paso sin ningún paso seleccionado.",
+      "foldLines": "Líneas de pliegue"
+    },
     "general": {
       "analytics": "Enviar analíticas de uso anónimas e informes de fallos para ayudar a mejorar Ori Studio",
       "privacy": "Privacidad",
@@ -1231,10 +1243,11 @@
     },
     "tab": {
       "appearance": "Apariencia",
+      "diagram": "Espacio Diagrama",
       "general": "General",
       "paper": "Papel",
       "shortcuts": "Atajos",
-      "workspace": "Espacio de trabajo"
+      "workspace": "Espacio Edición"
     },
     "title": "Configuración",
     "updates": {

@@ -775,16 +775,26 @@ export type DiagramStepsAction =
 /**
  * How the fold lines between two steps came to be drawn
  * (`implementation-plans/diagram-fold-lines-between-steps.md`): a step drawn
- * in the crease pattern editor, linked to a pattern, or imported, or steps
- * switched on by hand.
+ * in the crease pattern editor, linked to a pattern, or imported, steps
+ * switched on by hand, or a yes to the question whether to draw them.
  */
-export type DiagramFoldLinesDrawnVia = 'pattern_editor' | 'link' | 'import' | 'switch';
+export type DiagramFoldLinesDrawnVia = 'pattern_editor' | 'link' | 'import' | 'switch' | 'question';
 
-/** What one step's fold lines were switched to. */
+/** What fold lines were switched to. */
 export type DiagramFoldLinesSwitch = 'on' | 'off';
 
-/** Where one step's fold lines were switched: the Step pane's switch, or the card's menu. */
-export type DiagramFoldLinesSwitchedVia = 'pane' | 'card';
+/**
+ * Whose fold lines were switched, and where: one step's, by the Step pane's
+ * switch or the card's menu; every step's, by the diagram's own switch; or, in
+ * Settings, those of the steps to come in any diagram.
+ */
+export type DiagramFoldLinesSwitchedVia = 'pane' | 'card' | 'diagram' | 'settings';
+
+/**
+ * What the author said the first time there were fold lines to draw: to draw
+ * them from now on, not to, or neither, the question closed.
+ */
+export type DiagramFoldLinesAnswer = 'yes' | 'no' | 'closed';
 
 /** What the author did to fold lines the app drew: changed them, which makes them theirs, or deleted them. */
 export type DiagramFoldLinesEdit = 'changed' | 'deleted';
@@ -871,7 +881,6 @@ export type DiagramView = 'steps' | 'pages';
  * sizes, its subtitle, credits and note (since 2026-10-15; until then a byline, `title_block_byline`,
  * on preview builds only), and its band's colour (`title_block_band_color`, since 2026-10-15).
  * `paper_width` and `paper_height` are a custom paper size's sides, typed (since 2026-12-14).
- * `fold_lines` is the Diagram section's Automatic fold lines (since 2026-12-24).
  */
 export type DiagramPageSetting =
   | 'size'
@@ -909,8 +918,7 @@ export type DiagramPageSetting =
   | 'title_block_credits'
   | 'title_block_note'
   | 'title_block_band_color'
-  | 'step_numbers'
-  | 'fold_lines';
+  | 'step_numbers';
 
 /**
  * Where the title block's model or crease pattern was set to come from: what Auto finds, a step chosen, none, or —
@@ -1279,7 +1287,8 @@ export type PaperExportLastSave = 'none' | 'cancelled' | 'failed' | 'stopped';
  * so the taxonomy stays a leaf with no app imports; a test pins it to
  * `SettingsTab` both ways.
  */
-export type SettingsSectionName = 'general' | 'appearance' | 'paper' | 'shortcuts' | 'workspace';
+export type SettingsSectionName =
+  'general' | 'appearance' | 'paper' | 'shortcuts' | 'workspace' | 'diagram';
 
 /** The surfaces a document object can pin a paper-style field on. */
 export type PaperOverrideSurface = 'inline-simulation' | 'folded-3d' | 'folded-flat';
@@ -2303,12 +2312,17 @@ export const ANALYTICS_EVENTS = {
   diagramStepsActedOn: 'diagram steps acted on',
   /**
    * Lines drawn for the folds between two steps as a step was drawn, linked
-   * or imported, or as steps were switched on: which way, and how many.
-   * Whether steps come with their fold lines.
+   * or imported, as steps were switched on, or as the author said yes to them:
+   * which way, and how many. Whether steps come with their fold lines.
    */
   diagramFoldLinesDrawn: 'diagram fold lines drawn',
-  /** One step's fold lines switched on or off, and where: whether what is drawn is wanted. */
+  /**
+   * Fold lines switched on or off, and where: one step's, the whole diagram's,
+   * or the setting's. Whether what is drawn is wanted.
+   */
   diagramFoldLinesSwitched: 'diagram fold lines switched',
+  /** The question whether to draw fold lines at all, and the answer. Asked once: until it is answered, once each time the app is opened. */
+  diagramFoldLinesAsked: 'diagram fold lines asked',
   /** Fold lines the app drew changed or deleted by the author, once per edit, and how many: how often the rule is wrong. */
   diagramFoldLinesEdited: 'diagram fold lines edited',
   /**

@@ -9,7 +9,7 @@ import { isFoldLine, isTagged } from '../document/cardMarks';
 import type { DiagramDocument, DiagramStep } from '../document/diagramDocument';
 import { hasFoldLines } from './foldLineCounts';
 import { foldLinesOf, isShownFlat, stepAfter, type NoFoldLines } from './foldLinesBetween';
-import { foldLineSwitch, takesFoldLines } from './foldLineSwitches';
+import { drawsFoldLines, foldLineSwitch, takesFoldLines } from './foldLineSwitches';
 import { linesOnStep, type LineOnStep } from './linesOnStep';
 
 export type WhyNoFoldLines =
@@ -66,7 +66,7 @@ export function foldLineVerbs(
 ): { add: boolean; remove: boolean } {
   if (!takesFoldLines(step)) return { add: false, remove: false };
   return {
-    add: isShownFlat(step) && !foldLineSwitch(document, step.id)?.on,
+    add: isShownFlat(step) && !drawsFoldLines(document, step.id),
     remove: hasFoldLines(step),
   };
 }

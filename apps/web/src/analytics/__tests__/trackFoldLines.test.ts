@@ -13,8 +13,12 @@ vi.mock('../runtime', async (importOriginal) => {
   return { ...actual, track: runtime.track };
 });
 
-const { trackDiagramFoldLinesDrawn, trackDiagramFoldLinesEdited, trackDiagramFoldLinesSwitched } =
-  await import('../trackFoldLines');
+const {
+  trackDiagramFoldLinesAsked,
+  trackDiagramFoldLinesDrawn,
+  trackDiagramFoldLinesEdited,
+  trackDiagramFoldLinesSwitched,
+} = await import('../trackFoldLines');
 
 beforeEach(() => {
   runtime.track.mockClear();
@@ -30,13 +34,20 @@ describe('the fold lines’ events', () => {
     ]);
   });
 
-  it('say what one step’s were switched to, and where', () => {
+  it('say what they were switched to, and where', () => {
     trackDiagramFoldLinesSwitched('on', 'card');
-    trackDiagramFoldLinesSwitched('off', 'pane');
+    trackDiagramFoldLinesSwitched('off', 'diagram');
     expect(runtime.track.mock.calls).toEqual([
       ['diagram fold lines switched', { to: 'on', via: 'card' }],
-      ['diagram fold lines switched', { to: 'off', via: 'pane' }],
+      ['diagram fold lines switched', { to: 'off', via: 'diagram' }],
     ]);
+  });
+
+  it('say what the author answered, asked whether to draw them at all', () => {
+    trackDiagramFoldLinesAsked('no');
+    expect(runtime.track).toHaveBeenCalledExactlyOnceWith('diagram fold lines asked', {
+      answer: 'no',
+    });
   });
 
   it('say whether an edit changed or deleted them, and how many, bucketed', () => {

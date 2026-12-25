@@ -1,15 +1,15 @@
 /**
  * Which steps have the app draw their fold lines
- * (`DiagramDocument.foldLines`): one step's switch, several's, and whether
- * steps added from now on are turned on. The lines follow as the edit lands
- * (`settleFoldLines.ts`).
+ * (`DiagramDocument.foldLines`): one step's switch, several's, and the
+ * diagram's own, which turns every step on or off, and the steps to come. The
+ * lines follow as the edit lands (`settleFoldLines.ts`).
  *
  * Pure.
  */
+import { isFoldKind, isFoldLine } from '../document/cardMarks';
 import {
   isLockedStep,
   isTurn,
-  stepHasPicture,
   stepsOf,
   type DiagramDocument,
   type DiagramEntry,
@@ -23,6 +23,13 @@ export function takesFoldLines(entry: DiagramEntry): entry is DiagramStep {
   return !isTurn(entry) && !isLockedStep(entry) && entry.source?.kind === 'cp';
 }
 
+/** Whether a step has mountain or valley lines of its author's, and so is left as it is unless they ask. */
+export function hasOwnFoldLines(step: DiagramStep): boolean {
+  return step.annotations.some(
+    (mark) => mark.unknown === undefined && isFoldKind(mark.kind) && !isFoldLine(step, mark)
+  );
+}
+
 /** A step's switch; undefined for one never asked. */
 export function foldLineSwitch(
   document: DiagramDocument,
@@ -32,13 +39,21 @@ export function foldLineSwitch(
   return steps && Object.hasOwn(steps, stepId) ? steps[stepId] : undefined;
 }
 
-/** Whether steps added from now on are turned on. */
-export function newStepsTakeFoldLines(document: DiagramDocument): boolean {
-  return document.foldLines?.newSteps !== false;
+/** Whether the app draws a step's fold lines. */
+export function drawsFoldLines(document: DiagramDocument, stepId: string): boolean {
+  return foldLineSwitch(document, stepId)?.on === true;
+}
+
+/** Whether a step waits for its author to say they want fold lines: not once they have drawn their own on it. */
+export function waitsForFoldLines(document: DiagramDocument, step: DiagramStep): boolean {
+  const said = foldLineSwitch(document, step.id);
+  return (
+    said !== undefined && said.on === undefined && takesFoldLines(step) && !hasOwnFoldLines(step)
+  );
 }
 
 function withFoldLines(document: DiagramDocument, foldLines: DiagramFoldLines): DiagramDocument {
-  if (foldLines.newSteps === false || Object.keys(foldLines.steps).length > 0)
+  if (foldLines.on !== undefined || Object.keys(foldLines.steps).length > 0)
     return { ...document, foldLines };
   const { foldLines: _none, ...rest } = document;
   return rest;
@@ -55,19 +70,25 @@ export function withFoldLineSwitches(
   });
 }
 
-/**
- * Steps added from now on turned on, or left without: with them the last step,
- * whose lines would be the first new step's.
- */
-export function setNewStepFoldLines(document: DiagramDocument, on: boolean): DiagramDocument {
-  if (newStepsTakeFoldLines(document) === on) return document;
-  const steps = { ...document.foldLines?.steps };
-  if (on) return withFoldLines(document, { steps });
-  const last = stepsOf(document)
-    .filter((step) => isLockedStep(step) || stepHasPicture(step))
-    .at(-1);
-  if (last && foldLineSwitch(document, last.id)?.on) delete steps[last.id];
-  return withFoldLines(document, { newSteps: false, steps });
+/** What a step's switch becomes: itself for one that stays. */
+type SwitchChange = (said: DiagramStepFoldLines | undefined) => DiagramStepFoldLines | undefined;
+
+/** The document with `change` made to the switches of `steps`; itself when that changes none. */
+function changeSwitches(
+  document: DiagramDocument,
+  steps: readonly DiagramStep[],
+  change: SwitchChange
+): DiagramDocument {
+  const switches = new Map(Object.entries(document.foldLines?.steps ?? {}));
+  let changed = false;
+  for (const { id } of steps) {
+    const said = switches.get(id);
+    const next = change(said);
+    if (!next || next === said) continue;
+    switches.set(id, next);
+    changed = true;
+  }
+  return changed ? withFoldLineSwitches(document, switches) : document;
 }
 
 /**
@@ -81,14 +102,68 @@ export function setFoldLines(
   on: boolean
 ): DiagramDocument {
   const asked = new Set(stepIds);
-  const changing = document.steps.filter(
-    (entry) =>
-      asked.has(entry.id) && takesFoldLines(entry) && foldLineSwitch(document, entry.id)?.on !== on
-  );
-  if (changing.length === 0) return document;
-  const switches = new Map(Object.entries(document.foldLines?.steps ?? {}));
-  for (const { id } of changing) switches.set(id, { on });
-  return withFoldLineSwitches(document, switches);
+  const steps = stepsOf(document).filter((step) => asked.has(step.id) && takesFoldLines(step));
+  return changeSwitches(document, steps, (said) => (said?.on === on ? said : { on }));
+}
+
+const turnOn: SwitchChange = (said) => (said?.on ? said : { ...said, on: true });
+
+/** Off for now, with what its author took away kept for when it is turned on again. */
+const putOff: SwitchChange = (said) => {
+  if (!said?.on) return said;
+  const { on: _on, ...waiting } = said;
+  return waiting;
+};
+
+/**
+ * The diagram's own switch: fold lines on every step and the steps to come,
+ * or on none. Turned on, a step its author turned off stays off, unless every
+ * one was.
+ */
+export function setAllFoldLines(document: DiagramDocument, on: boolean): DiagramDocument {
+  const steps = stepsOf(document).filter(takesFoldLines);
+  const notOff = steps.filter(({ id }) => foldLineSwitch(document, id)?.on !== false);
+  const turned = on
+    ? changeSwitches(document, notOff.length > 0 ? notOff : steps, turnOn)
+    : changeSwitches(document, steps, putOff);
+  return turned.foldLines?.on === on
+    ? turned
+    : withFoldLines(turned, { steps: turned.foldLines?.steps ?? {}, on });
+}
+
+/** Every step that waits turned on. */
+export function turnOnWaitingSteps(document: DiagramDocument): DiagramDocument {
+  const waiting = stepsOf(document).filter((step) => waitsForFoldLines(document, step));
+  return changeSwitches(document, waiting, turnOn);
+}
+
+/** What the diagram's own switch shows. */
+export interface AllFoldLines {
+  /** Halfway where the steps, or they and the steps to come, are not all alike. */
+  checked: boolean | 'mixed';
+  /** How many steps are on, of those that can be. */
+  on: number;
+  of: number;
+}
+
+/** What the diagram's own switch shows, `setting` being what steps to come go by until it is used. */
+export function allFoldLines(
+  document: DiagramDocument | null,
+  setting: boolean | null
+): AllFoldLines {
+  const said = document
+    ? stepsOf(document)
+        .filter(takesFoldLines)
+        .map(({ id }) => foldLineSwitch(document, id)?.on)
+    : [];
+  const toCome = document?.foldLines?.on ?? setting;
+  const of = said.length;
+  const on = said.filter((each) => each === true).length;
+  // One its author turned off is theirs: the switch speaks for the rest.
+  const left = said.some((each) => each === undefined);
+  const allOn = of === 0 ? toCome === true : on > 0 && !left && toCome !== false;
+  const allOff = on === 0 && !toCome;
+  return { checked: allOn || (allOff ? false : 'mixed'), on, of };
 }
 
 /** Copies of steps as their originals are: `copies` names each copy's original. */

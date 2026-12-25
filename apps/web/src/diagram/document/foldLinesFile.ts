@@ -2,9 +2,9 @@
  * Which steps have the app draw their fold lines, in a diagram file
  * (`foldLines`), read by the file's rules.
  *
- * - A switch that is neither on nor off is damage: the step reads as one never
- *   asked. A place a line was taken from that is not four numbers is dropped
- *   alone.
+ * - A switch that says something other than on or off is damage: the step
+ *   reads as one never asked. One that says neither waits. A place a line was
+ *   taken from that is not four numbers is dropped alone.
  * - A field this build has no name for, beside the switches or in one, is a
  *   newer build's: kept apart ({@link DiagramNewerFields.foldLines}) and
  *   written back with them.
@@ -17,7 +17,7 @@ import type {
   DiagramStepFoldLines,
 } from './diagramDocument';
 
-const FIELD_KEYS: ReadonlySet<string> = new Set(['newSteps', 'steps']);
+const FIELD_KEYS: ReadonlySet<string> = new Set(['on', 'steps']);
 const SWITCH_KEYS: ReadonlySet<string> = new Set(['on', 'removed']);
 
 /** The fields of `value` with no name in `known`; null for none. */
@@ -36,12 +36,23 @@ function readStretch(value: unknown): DiagramSheetStretch | null {
 }
 
 function readSwitch(value: unknown): DiagramStepFoldLines | null {
-  if (!isRecord(value) || typeof value.on !== 'boolean') return null;
+  if (!isRecord(value)) return null;
+  const { on } = value;
+  if (on !== undefined && typeof on !== 'boolean') return null;
   const removed = Array.isArray(value.removed)
     ? value.removed.map(readStretch).filter((each) => each !== null)
     : [];
-  return { on: value.on, ...(removed.length > 0 ? { removed } : {}) };
+  return switchOf(on, removed.length > 0 ? removed : undefined);
 }
+
+/** A switch with only what it says. */
+const switchOf = (
+  on: boolean | undefined,
+  removed: readonly DiagramSheetStretch[] | undefined
+): DiagramStepFoldLines => ({
+  ...(on === undefined ? {} : { on }),
+  ...(removed ? { removed } : {}),
+});
 
 export function readFoldLines(value: unknown): {
   foldLines?: DiagramFoldLines;
@@ -58,14 +69,11 @@ export function readFoldLines(value: unknown): {
     if (fields) stepFields.push([id, fields]);
   }
   const fields = unnamed(value, FIELD_KEYS);
-  const off = value.newSteps === false;
+  const on = typeof value.on === 'boolean' ? value.on : undefined;
   return {
-    ...(off || steps.length > 0
+    ...(on !== undefined || steps.length > 0
       ? {
-          foldLines: {
-            ...(off ? { newSteps: false as const } : {}),
-            steps: Object.fromEntries(steps),
-          },
+          foldLines: { ...(on === undefined ? {} : { on }), steps: Object.fromEntries(steps) },
         }
       : {}),
     ...(fields || stepFields.length > 0
@@ -89,11 +97,11 @@ export function writeFoldLines(
     newer?.steps && Object.hasOwn(newer.steps, id) ? newer.steps[id] : undefined;
   return {
     ...newer?.fields,
-    ...(foldLines?.newSteps === false ? { newSteps: false } : {}),
+    ...(foldLines?.on === undefined ? {} : { on: foldLines.on }),
     steps: Object.fromEntries(
       Object.entries(foldLines?.steps ?? {}).map(([id, { on, removed }]) => [
         id,
-        { ...fieldsOf(id), on, ...(removed ? { removed } : {}) },
+        { ...fieldsOf(id), ...switchOf(on, removed) },
       ])
     ),
   };

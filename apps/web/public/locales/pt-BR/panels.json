@@ -1352,6 +1352,7 @@
     "foldLines": {
       "add": "Adicionar linhas de dobra",
       "adding": "Procurando as dobras entre estes passos",
+      "allHelp": "Desenha as dobras que formam cada passo no passo anterior, como linhas de monte e de vale. Um passo que você mesmo desativou continua desativado.",
       "anotherDesign": "O passo {{number}} é outro padrão de vincos",
       "automatic": "Linhas de dobra automáticas",
       "hidden": "As dobras até o passo {{number}} ficam ocultas nesta imagem",
@@ -1362,16 +1363,21 @@
       "linesSomeRemoved_many": "{{count}} linhas do passo {{number}}; removidas: {{removed}}",
       "linesSomeRemoved_other": "{{count}} linhas do passo {{number}}; removidas: {{removed}}",
       "needsRefresh": "Atualize esta imagem para desenhá-las",
+      "newStepsOnly": "Só passos novos",
       "nextShowsFolds": "O passo {{number}} já mostra suas dobras",
       "noNewFold": "O passo {{number}} não faz nenhuma dobra nova",
       "noNext": "Desenhadas quando houver um passo seguinte",
       "noPaper": "Esta imagem não pode tê-las",
       "notFlat": "Só imagens planas podem tê-las",
       "nothingToCompare": "O passo {{number}} não tem padrão de vincos para comparar",
+      "notNewSteps": "Desativadas em passos novos",
       "own": "Estas dobras foram desenhadas por você",
       "remove": "Remover linhas de dobra",
       "removed": "Você removeu as linhas do passo {{number}}",
       "showsFolds": "Esta imagem já mostra suas dobras",
+      "someSteps_one": "Ativadas em {{on}} de {{count}} passo",
+      "someSteps_many": "Ativadas em {{on}} de {{count}} passos",
+      "someSteps_other": "Ativadas em {{on}} de {{count}} passos",
       "tooMany": "São linhas demais para desenhar"
     },
     "grid": {
@@ -1421,6 +1427,8 @@
       "folderTooLarge": "A pasta tem mais de 10.000 itens. Escolha uma pasta menor.",
       "foldFailed": "A dobragem falhou; o passo mantém seu padrão de vincos.",
       "foldingHeading": "Dobragem",
+      "foldLines": "Desenhar linhas de dobra",
+      "foldLinesHelp": "Desenha as dobras que formam cada passo no passo anterior, como linhas de monte e de vale.",
       "foldTimeout": "A dobragem passou do limite de tempo; o passo mantém seu padrão de vincos.",
       "formats": "CP · Defox · SVG · PNG · JPEG · WebP",
       "lined": "Passos com linhas de dobra: {{total}}",
@@ -1534,8 +1542,6 @@
       "flow": "Fluxo",
       "flowContinuation": "Fluxo entre páginas",
       "flowHint": "As linhas fazem a volta em cada ponta.",
-      "foldLines": "Linhas de dobra automáticas",
-      "foldLinesHelp": "Desenha em cada passo novo as linhas de monte e de vale das dobras que levam ao próximo. Os passos que já estão no diagrama mantêm o próprio ajuste, no painel Passo.",
       "grid": "Grade",
       "gridHint": "As linhas são lidas da esquerda para a direita.",
       "han": {
@@ -2051,6 +2057,7 @@
       "revealHint": "Arraste para revelar as camadas · Role para ampliar"
     },
     "stepPane": {
+      "allSteps": "Todos os passos",
       "annotate": "Anotar",
       "annotations": "Anotações",
       "areaStepOutOfDate": "Desatualizado: passo {{number}}",

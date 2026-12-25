@@ -1,11 +1,13 @@
 /**
  * What is said of the fold lines on a step: how many it has and the step they
  * are from, or why there are none. Beside its switch in the Step pane, and
- * when Add Fold Lines draws nothing.
+ * when Add Fold Lines draws nothing. And beside the diagram's own switch, how
+ * many of its steps have them on.
  */
 import type { TFunction } from 'i18next';
 import { stepNumber, type DiagramDocument, type DiagramStep } from '../document/diagramDocument';
 import { foldLineStatus, type WhyNoFoldLines } from './foldLineStatus';
+import type { AllFoldLines } from './foldLineSwitches';
 
 export interface FoldLineNote {
   text: string;
@@ -38,6 +40,21 @@ export function foldLineNote(
           defaultValue_other: '{{count}} lines from step {{number}}',
         });
   return { text, kind: 'status' };
+}
+
+/** What is said beside the diagram's own switch: which steps differ from the rest, if any. */
+export function allFoldLinesNote({ checked, on, of }: AllFoldLines, t: TFunction): string {
+  if (on > 0 && on < of)
+    return t('panels:diagram.foldLines.someSteps', {
+      count: of,
+      on,
+      defaultValue_one: 'On for {{on}} of {{count}} step',
+      defaultValue_other: 'On for {{on}} of {{count}} steps',
+    });
+  if (checked !== 'mixed') return '';
+  return on === 0
+    ? t('panels:diagram.foldLines.newStepsOnly', 'New steps only')
+    : t('panels:diagram.foldLines.notNewSteps', 'Off for new steps');
 }
 
 function whyNone(why: WhyNoFoldLines, number: number, t: TFunction): string {

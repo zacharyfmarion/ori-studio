@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   folder: vi.fn(),
   files: vi.fn(),
   run: vi.fn(),
+  target: {} as object,
 }));
 vi.mock('../../platform/fileService', async (original) => ({
   ...(await original<typeof import('../../platform/fileService')>()),
@@ -16,7 +17,7 @@ vi.mock('../../platform/fileService', async (original) => ({
   pickImportFolder: mocks.folder,
 }));
 vi.mock('../../store/workspaceStore/diagramBatchImport', () => ({
-  importTarget: () => ({}),
+  importTarget: () => mocks.target,
 }));
 vi.mock('./importJob', async (original) => ({
   ...(await original<typeof import('./importJob')>()),
@@ -28,8 +29,15 @@ let host: HTMLDivElement;
 const file = { name: '1.cp', type: '', size: 1, read: async () => new Uint8Array() };
 const button = (label: string) =>
   [...document.querySelectorAll('button')].find((el) => el.textContent === label)!;
+/** The switch for fold lines; none where no crease pattern is to be imported. */
+const foldLines = () =>
+  document.querySelector<HTMLButtonElement>('[role=switch][aria-label="Draw fold lines"]');
+/** What the import was run with. */
+const ran = () => mocks.run.mock.lastCall![2] as unknown;
 beforeEach(async () => {
   vi.clearAllMocks();
+  mocks.run.mockReset();
+  mocks.target = {};
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -135,4 +143,33 @@ it('says at the end how many steps came with fold lines, where any did', async (
   });
   await act(async () => useImportDialogStore.getState().open());
   expect(await finish(0)).toBe('Steps added: 205');
+});
+
+it('draws fold lines unless they are switched off, however the last import had them', async () => {
+  await act(async () => button('Choose files…').click());
+  expect(foldLines()!.getAttribute('aria-checked')).toBe('true');
+  await act(async () => button('Import').click());
+  expect(ran()).toEqual({ foldTimeoutMs: 5000, foldLines: true });
+  await act(async () => foldLines()!.click());
+  await act(async () => button('Import').click());
+  expect(ran()).toEqual({ foldTimeoutMs: 5000, foldLines: false });
+
+  await act(async () => useImportDialogStore.getState().close());
+  await act(async () => useImportDialogStore.getState().open([file]));
+  expect(foldLines()!.getAttribute('aria-checked')).toBe('true');
+});
+
+it('starts without fold lines in a diagram that has them switched off', async () => {
+  await act(async () => useImportDialogStore.getState().close());
+  mocks.target = { diagram: { foldLines: { on: false, steps: {} } } };
+  await act(async () => useImportDialogStore.getState().open([file]));
+  expect(foldLines()!.getAttribute('aria-checked')).toBe('false');
+});
+
+it('says nothing of fold lines where only pictures are imported', async () => {
+  mocks.files.mockResolvedValue([{ ...file, name: '1.png' }]);
+  await act(async () => button('Choose files…').click());
+  expect(foldLines()).toBeNull();
+  await act(async () => button('Import').click());
+  expect(ran()).toEqual({ foldTimeoutMs: 5000, foldLines: null });
 });

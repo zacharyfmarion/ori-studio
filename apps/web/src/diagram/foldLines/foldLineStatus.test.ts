@@ -41,7 +41,8 @@ const drawn = (...steps: DiagramStep[]) => {
       plain,
       steps.map(({ id }) => id),
       true
-    )
+    ),
+    null
   );
 };
 const edit = (
@@ -51,7 +52,8 @@ const edit = (
 ) =>
   settleFoldLines(
     document,
-    editStepAnnotations(document, id, (marks) => change([...marks]))
+    editStepAnnotations(document, id, (marks) => change([...marks])),
+    null
   );
 const say = (document: DiagramDocument, id: string) => {
   const { lines, removed, why, from } = foldLineStatus(document, stepById(document, id)!);
@@ -95,7 +97,7 @@ describe('what is said of a step’s fold lines', () => {
       [{ ...sheet(), annotations: [valley('own', [0.5, 0.02], [0.5, 0.98])] }, book()],
       PATTERNS
     );
-    const on = settleFoldLines(own, setFoldLines(own, ['sheet'], true));
+    const on = settleFoldLines(own, setFoldLines(own, ['sheet'], true), null);
     expect(say(on, 'sheet')).toEqual(['own', 0, 'book']);
   });
 
@@ -104,7 +106,7 @@ describe('what is said of a step’s fold lines', () => {
       valley(`own-${index}`, [0, 0], [0.1, 0])
     );
     const full = diagramOf([{ ...sheet(), annotations: marks }, book()], PATTERNS);
-    const on = settleFoldLines(full, setFoldLines(full, ['sheet'], true));
+    const on = settleFoldLines(full, setFoldLines(full, ['sheet'], true), null);
     expect(say(on, 'sheet')).toEqual(['too-many', 0, 'book']);
     const bare = editStepAnnotations(document, 'sheet', () => []);
     expect(say(bare, 'sheet')).toEqual(['removed', 0, 'book']);

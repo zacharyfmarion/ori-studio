@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { DiagramStep } from '../document/diagramDocument';
 import { switchStepFoldLines } from './foldLineActions';
-import { foldLineSwitch, takesFoldLines } from './foldLineSwitches';
+import { drawsFoldLines, takesFoldLines } from './foldLineSwitches';
 import { foldLineNote, type FoldLineNote } from './foldLineWords';
 
 /** Nothing to say of lines switched off, on the line it would take. */
@@ -16,7 +16,7 @@ export function useStepFoldLines(step: DiagramStep) {
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   return useMemo(() => {
     if (!diagram || !takesFoldLines(step)) return null;
-    const on = foldLineSwitch(diagram, step.id)?.on === true;
+    const on = drawsFoldLines(diagram, step.id);
     return {
       on,
       note: on ? foldLineNote(diagram, step, t) : UNSAID,

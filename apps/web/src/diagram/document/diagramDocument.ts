@@ -1977,8 +1977,12 @@ export type DiagramSheetStretch = readonly [number, number, number, number];
 
 /** Whether the app draws a step's fold lines, taken from the step after it. */
 export interface DiagramStepFoldLines {
-  on: boolean;
-  /** Where its author took a line away: none is drawn there again until they are turned off and on. */
+  /**
+   * Off is its author's word. Unsaid, it waits: for its author to say whether
+   * they want any, or for {@link DiagramFoldLines.on} to be turned on again.
+   */
+  on?: boolean;
+  /** Where its author took a line away: none is drawn there again until they turn the step off and on. */
   removed?: readonly DiagramSheetStretch[];
 }
 
@@ -1989,11 +1993,14 @@ export interface DiagramStepFoldLines {
  * carries them and still edits the steps.
  */
 export interface DiagramFoldLines {
-  /** Steps added from now on are left without. Unsaid, they are turned on, for good. */
-  newSteps?: false;
+  /**
+   * The diagram's own switch: whether steps added from now on are turned on.
+   * Set by hand, with every step; unsaid, it is as the app's setting has it.
+   */
+  on?: boolean;
   /**
    * Each step's switch, by its id. A step with none was never asked: one from
-   * before fold lines were drawn, or added while {@link newSteps} was off.
+   * before fold lines were drawn, or added while they were off.
    */
   steps: Readonly<Record<string, DiagramStepFoldLines>>;
 }

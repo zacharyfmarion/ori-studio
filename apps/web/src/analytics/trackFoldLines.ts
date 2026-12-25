@@ -1,5 +1,6 @@
 import { ANALYTICS_EVENTS, COUNT_BUCKETS, bucketCount } from './events';
 import type {
+  DiagramFoldLinesAnswer,
   DiagramFoldLinesDrawnVia,
   DiagramFoldLinesEdit,
   DiagramFoldLinesSwitch,
@@ -20,12 +21,20 @@ export function trackDiagramFoldLinesDrawn(via: DiagramFoldLinesDrawnVia, lines:
   });
 }
 
-/** One step's fold lines switched on or off, and where. Several steps' are `diagram steps acted on`. */
+/**
+ * Fold lines switched on or off, and where: one step's, the whole diagram's,
+ * or the setting's. Several selected steps' are `diagram steps acted on`.
+ */
 export function trackDiagramFoldLinesSwitched(
   to: DiagramFoldLinesSwitch,
   via: DiagramFoldLinesSwitchedVia
 ): void {
   track(ANALYTICS_EVENTS.diagramFoldLinesSwitched, { to, via });
+}
+
+/** What the author answered, asked whether to draw fold lines at all. */
+export function trackDiagramFoldLinesAsked(answer: DiagramFoldLinesAnswer): void {
+  track(ANALYTICS_EVENTS.diagramFoldLinesAsked, { answer });
 }
 
 /**

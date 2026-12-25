@@ -1352,6 +1352,7 @@
     "foldLines": {
       "add": "Añadir líneas de pliegue",
       "adding": "Buscando los pliegues entre estos pasos",
+      "allHelp": "Dibuja los pliegues que forman cada paso en el paso anterior, como líneas de monte y de valle. Un paso que hayas desactivado tú sigue desactivado.",
       "anotherDesign": "El paso {{number}} es otro patrón de pliegues",
       "automatic": "Líneas de pliegue automáticas",
       "hidden": "Los pliegues hacia el paso {{number}} quedan ocultos en esta imagen",
@@ -1362,16 +1363,21 @@
       "linesSomeRemoved_many": "{{count}} líneas del paso {{number}}; quitadas: {{removed}}",
       "linesSomeRemoved_other": "{{count}} líneas del paso {{number}}; quitadas: {{removed}}",
       "needsRefresh": "Actualiza esta imagen para dibujarlas",
+      "newStepsOnly": "Solo pasos nuevos",
       "nextShowsFolds": "El paso {{number}} ya muestra sus pliegues",
       "noNewFold": "El paso {{number}} no hace ningún pliegue nuevo",
       "noNext": "Se dibujan cuando haya un paso siguiente",
       "noPaper": "Esta imagen no puede tenerlas",
       "notFlat": "Solo las imágenes planas pueden tenerlas",
       "nothingToCompare": "El paso {{number}} no tiene un patrón de pliegues con el que comparar",
+      "notNewSteps": "Desactivadas en pasos nuevos",
       "own": "Estos pliegues los dibujaste tú",
       "remove": "Quitar líneas de pliegue",
       "removed": "Quitaste las líneas del paso {{number}}",
       "showsFolds": "Esta imagen ya muestra sus pliegues",
+      "someSteps_one": "Activadas en {{on}} de {{count}} paso",
+      "someSteps_many": "Activadas en {{on}} de {{count}} pasos",
+      "someSteps_other": "Activadas en {{on}} de {{count}} pasos",
       "tooMany": "Son demasiadas para dibujarlas"
     },
     "grid": {
@@ -1421,6 +1427,8 @@
       "folderTooLarge": "La carpeta tiene más de 10.000 elementos. Elige una carpeta más pequeña.",
       "foldFailed": "El plegado falló; el paso conserva su patrón de pliegues.",
       "foldingHeading": "Plegado",
+      "foldLines": "Dibujar líneas de pliegue",
+      "foldLinesHelp": "Dibuja los pliegues que forman cada paso en el paso anterior, como líneas de monte y de valle.",
       "foldTimeout": "El plegado superó el límite de tiempo; el paso conserva su patrón de pliegues.",
       "formats": "CP · Defox · SVG · PNG · JPEG · WebP",
       "lined": "Pasos con líneas de pliegue: {{total}}",
@@ -1534,8 +1542,6 @@
       "flow": "Flujo",
       "flowContinuation": "Recorrido entre páginas",
       "flowHint": "Las filas giran en cada extremo.",
-      "foldLines": "Líneas de pliegue automáticas",
-      "foldLinesHelp": "Dibuja en cada paso nuevo las líneas de monte y de valle de los pliegues que llevan al siguiente. Los pasos que ya están en el diagrama conservan su propio ajuste, en el panel Paso.",
       "grid": "Cuadrícula",
       "gridHint": "Las filas se leen de izquierda a derecha.",
       "han": {
@@ -2051,6 +2057,7 @@
       "revealHint": "Arrastra para mostrar las capas · Desplaza para ampliar"
     },
     "stepPane": {
+      "allSteps": "Todos los pasos",
       "annotate": "Anotar",
       "annotations": "Anotaciones",
       "areaStepOutOfDate": "Desactualizado: paso {{number}}",

@@ -13,7 +13,6 @@ import {
   type DiagramStep,
   stepsOf,
 } from '../document/diagramDocument';
-import { newStepsTakeFoldLines } from '../foldLines/foldLineSwitches';
 import { browserFontSource } from '../fonts/browserFontSource';
 import { loadDiagramFonts } from '../fonts/diagramFonts';
 import { diagramFontTexts, diagramUsesHanStyle } from './diagramPages';
@@ -120,9 +119,9 @@ export async function setStepNumbers(choice: DiagramStepNumberChoice): Promise<v
  * setup — its paper size, a custom size's sides and its orientation through
  * their own edits (`printPaper.ts`), and the most columns and rows its sheet
  * offers — a flow page's own count of steps, style and Han style (and whether
- * any text the Han style sets is in the diagram), and whether new steps get
- * their fold lines, each change one undo step and one count of which setting
- * changed, and how many pages the steps make.
+ * any text the Han style sets is in the diagram), each change
+ * one undo step and one count of which setting changed, and how many pages
+ * the steps make.
  *
  * The flow path's colour is not here: its row binds itself
  * (`usePathColorPick`), so that a pick's moves re-render the row alone.
@@ -139,9 +138,6 @@ export function useDiagramPageSetup() {
   // Offered only while a text it sets is in the diagram.
   const usesHanStyle = useWorkspaceStore((state) =>
     state.diagram ? diagramUsesHanStyle(state.diagram) : false
-  );
-  const foldLines = useWorkspaceStore((state) =>
-    state.diagram ? newStepsTakeFoldLines(state.diagram) : true
   );
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const steps = useWorkspaceStore((state) => (state.diagram ? stepsOf(state.diagram) : NO_STEPS));
@@ -166,17 +162,12 @@ export function useDiagramPageSetup() {
     if (useWorkspaceStore.getState().setDiagramHanStyle(next))
       trackDiagramPageSetupChanged('han_style');
   }, []);
-  const setFoldLines = useCallback((on: boolean) => {
-    if (useWorkspaceStore.getState().setDiagramNewStepFoldLines(on))
-      trackDiagramPageSetupChanged('fold_lines', { foldLines: on ? 'on' : 'off' });
-  }, []);
 
   return {
     page,
     style,
     hanStyle,
     usesHanStyle,
-    foldLines,
     readOnly,
     stepCount: steps.length,
     perPage,
@@ -190,6 +181,5 @@ export function useDiagramPageSetup() {
     setPageSteps,
     setStyle,
     setHanStyle,
-    setFoldLines,
   };
 }

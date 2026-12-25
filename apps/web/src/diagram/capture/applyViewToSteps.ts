@@ -34,7 +34,7 @@ import {
 } from '../document/diagramDocument';
 import { applyDiagramFoldStepView } from '../fold/foldStepActions';
 import { foldLinesOf } from '../foldLines/foldLinesBetween';
-import { foldLineSwitch } from '../foldLines/foldLineSwitches';
+import { drawsFoldLines } from '../foldLines/foldLineSwitches';
 import {
   APPLY_VIEW_LABEL,
   heldByLink,
@@ -176,7 +176,7 @@ async function giveView(
     if (turn) {
       turned.set(step.id, turn);
       // Worked out here, a slice at a time, for the one edit that lands them all.
-      if (foldLineSwitch(document, step.id)?.on)
+      if (drawsFoldLines(document, step.id))
         foldLinesOf(document, { ...step, source: turn.source, picture: turn.picture });
     } else if (view) others.push(step.id);
   });

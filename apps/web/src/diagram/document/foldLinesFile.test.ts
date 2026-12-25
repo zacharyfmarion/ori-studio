@@ -11,15 +11,17 @@ const back = (foldLines: unknown) => writeDiagram(read(foldLines)).foldLines;
 
 describe('fold lines in a diagram file', () => {
   it('come back as they were written, and are not written when none was asked', () => {
-    const foldLines = {
-      newSteps: false,
-      steps: {
-        a: { on: true, removed: [[-0.5, 0, 0.5, 0]] },
-        b: { on: false },
-      },
+    const steps = {
+      a: { on: true, removed: [[-0.5, 0, 0.5, 0]] },
+      b: { on: false },
+      // Waiting: for its author's word, or for the diagram's switch, with what was taken away.
+      c: {},
+      d: { removed: [[-0.5, 0, 0.5, 0]] },
     };
-    expect(read(foldLines).foldLines).toEqual(foldLines);
-    expect(back(foldLines)).toEqual(foldLines);
+    for (const foldLines of [{ steps }, { on: true, steps }, { on: false, steps: {} }]) {
+      expect(read(foldLines).foldLines).toEqual(foldLines);
+      expect(back(foldLines)).toEqual(foldLines);
+    }
     expect(writeDiagram(createDiagram({ title: 'None' }))).not.toHaveProperty('foldLines');
     expect(read(undefined)).not.toHaveProperty('foldLines');
     expect(read({ steps: {} })).not.toHaveProperty('foldLines');
@@ -28,7 +30,7 @@ describe('fold lines in a diagram file', () => {
   it('drop what does not read, alone', () => {
     expect(
       read({
-        newSteps: 'no',
+        on: 'no',
         steps: {
           a: {
             on: true,

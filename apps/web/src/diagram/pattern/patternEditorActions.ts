@@ -28,7 +28,7 @@ import {
   type DiagramDocument,
 } from '../document/diagramDocument';
 import { newDiagram } from '../document/newDiagram';
-import { stepCard, stepDetail } from '../stepCard';
+import { shownStep } from '../stepCard';
 import { commitPattern, patternSheetsRefusal } from './commitPattern';
 import {
   ownPattern,
@@ -144,11 +144,11 @@ async function openOn(
       if (landed && !edits) {
         const { diagramSelectedStepId: selected } = useWorkspaceStore.getState();
         const verb = verbs?.querySelector<HTMLElement>('[data-action]:not(:disabled)');
-        const shown = verb ?? (selected !== null ? stepCard(selected) : null) ?? stepDetail();
+        const shown = verb ?? shownStep(selected);
         if (shown) return shown;
       }
       if (opener?.isConnected) return opener;
-      return 'stepId' in place ? (stepCard(place.stepId) ?? stepDetail()) : null;
+      return 'stepId' in place ? shownStep(place.stepId) : null;
     },
   });
 }

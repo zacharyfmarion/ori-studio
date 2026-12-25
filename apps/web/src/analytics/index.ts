@@ -68,6 +68,7 @@ export type {
   DiagramMarksAction,
   DiagramMarksActionVia,
   DiagramMarksSelectedVia,
+  DiagramFoldLinesAnswer,
   DiagramFoldLinesDrawnVia,
   DiagramFoldLinesSwitchedVia,
   DiagramStepsAction,
@@ -220,6 +221,7 @@ export {
 } from './trackDiagram';
 export { trackDiagramEnlargementChanged, trackDiagramStepEnlarged } from './trackDiagramZoom';
 export {
+  trackDiagramFoldLinesAsked,
   trackDiagramFoldLinesDrawn,
   trackDiagramFoldLinesEdited,
   trackDiagramFoldLinesSwitched,

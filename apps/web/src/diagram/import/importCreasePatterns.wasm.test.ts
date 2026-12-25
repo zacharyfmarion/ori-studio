@@ -157,6 +157,7 @@ const file = (name: string, text: string): PickedFile => {
 interface Run {
   target?: ImportTarget;
   foldTimeoutMs?: number;
+  foldLines?: boolean;
   cancel?: AbortSignal;
   finish?: AbortSignal;
   onProgress?: (progress: ImportProgress) => void;
@@ -165,7 +166,7 @@ const run = (files: PickedFile[], options: Run = {}) =>
   runImportJob(
     files,
     options.target ?? importTarget(),
-    { foldTimeoutMs: options.foldTimeoutMs ?? 20_000 },
+    { foldTimeoutMs: options.foldTimeoutMs ?? 20_000, foldLines: options.foldLines ?? true },
     options.cancel ?? new AbortController().signal,
     options.finish ?? new AbortController().signal,
     options.onProgress ?? (() => undefined)
@@ -264,11 +265,16 @@ describe.skipIf(!wasmAvailable)('importing crease patterns', () => {
     expect(lines()).toEqual([[]]);
   });
 
-  it('draws none in a diagram that leaves new steps without', async () => {
-    await run([file('1.cp', cp(rim()))]);
-    state().setDiagramNewStepFoldLines(false);
-    expect(await run([file('2.cp', cp(HALVED))])).toMatchObject({ added: 1, lined: 0 });
-    expect(steps().map(({ annotations }) => annotations)).toEqual([[], []]);
+  it('draws none when asked not to, whatever the diagram does with other new steps', async () => {
+    await run([file('1.cp', cp(rim()))], { foldLines: false });
+    state().setDiagramAllFoldLines(true);
+    const without = await run([file('2.cp', cp(HALVED)), file('3.cp', cp(QUARTERED))], {
+      foldLines: false,
+    });
+    // The first step's own switch is on, and it draws the fold to the new one.
+    expect(without).toMatchObject({ added: 2, lined: 1 });
+    expect(steps().map(({ annotations }) => annotations.length)).toEqual([1, 0, 0]);
+    expect(Object.keys(state().diagram!.foldLines!.steps)).toEqual([steps()[0]!.id]);
   });
 
   it('keeps every step’s pattern through a saved file', async () => {
@@ -524,6 +530,7 @@ describe.skipIf(!wasmAvailable)('importing crease patterns', () => {
       count: '<=5',
       failures: '<=1',
       carried: '<=5',
+      fold_lines: 'on',
     });
     await settled();
   });

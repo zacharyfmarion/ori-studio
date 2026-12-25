@@ -1352,6 +1352,7 @@
     "foldLines": {
       "add": "Ajouter les lignes de pli",
       "adding": "Recherche des plis entre ces étapes",
+      "allHelp": "Trace les plis qui forment chaque étape sur l’étape précédente, en lignes montagne et vallée. Une étape que vous avez désactivée vous-même le reste.",
       "anotherDesign": "L’étape {{number}} est un autre patron de plis",
       "automatic": "Lignes de pli automatiques",
       "hidden": "Les plis vers l’étape {{number}} sont cachés sur cette image",
@@ -1362,16 +1363,21 @@
       "linesSomeRemoved_many": "{{count}} lignes de l’étape {{number}}, supprimées : {{removed}}",
       "linesSomeRemoved_other": "{{count}} lignes de l’étape {{number}}, supprimées : {{removed}}",
       "needsRefresh": "Actualisez cette image pour les tracer",
+      "newStepsOnly": "Nouvelles étapes uniquement",
       "nextShowsFolds": "L’étape {{number}} montre déjà ses plis",
       "noNewFold": "L’étape {{number}} ne fait aucun nouveau pli",
       "noNext": "Tracées dès qu’une étape suit",
       "noPaper": "Cette image ne peut pas en avoir",
       "notFlat": "Seules les images à plat peuvent en avoir",
       "nothingToCompare": "L’étape {{number}} n’a pas de patron de plis à comparer",
+      "notNewSteps": "Désactivées pour les nouvelles étapes",
       "own": "Vous avez tracé ces plis vous-même",
       "remove": "Supprimer les lignes de pli",
       "removed": "Vous avez supprimé les lignes de l’étape {{number}}",
       "showsFolds": "Cette image montre déjà ses plis",
+      "someSteps_one": "Activées pour {{on}} sur {{count}} étape",
+      "someSteps_many": "Activées pour {{on}} des {{count}} étapes",
+      "someSteps_other": "Activées pour {{on}} des {{count}} étapes",
       "tooMany": "Trop nombreuses pour être tracées"
     },
     "grid": {
@@ -1421,6 +1427,8 @@
       "folderTooLarge": "Le dossier contient plus de 10 000 éléments. Choisissez un dossier plus petit.",
       "foldFailed": "Le pliage a échoué ; l’étape garde son patron de plis.",
       "foldingHeading": "Pliage",
+      "foldLines": "Tracer les lignes de pli",
+      "foldLinesHelp": "Trace les plis qui forment chaque étape sur l’étape précédente, en lignes montagne et vallée.",
       "foldTimeout": "Le pliage a dépassé la limite de temps ; l’étape garde son patron de plis.",
       "formats": "CP · Defox · SVG · PNG · JPEG · WebP",
       "lined": "Étapes avec lignes de pli : {{total}}",
@@ -1534,8 +1542,6 @@
       "flow": "Flux",
       "flowContinuation": "Parcours entre les pages",
       "flowHint": "Les rangées tournent à chaque bout.",
-      "foldLines": "Lignes de pli automatiques",
-      "foldLinesHelp": "Trace sur chaque nouvelle étape les lignes montagne et vallée des plis qui mènent à la suivante. Les étapes déjà dans le diagramme gardent leur propre réglage, dans le panneau Étape.",
       "grid": "Grille",
       "gridHint": "Les rangées se lisent de gauche à droite.",
       "han": {
@@ -2051,6 +2057,7 @@
       "revealHint": "Glisser pour révéler les couches · Défiler pour zoomer"
     },
     "stepPane": {
+      "allSteps": "Toutes les étapes",
       "annotate": "Annoter",
       "annotations": "Annotations",
       "areaStepOutOfDate": "Pas à jour : étape {{number}}",

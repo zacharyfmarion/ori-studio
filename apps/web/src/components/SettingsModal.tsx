@@ -1,11 +1,12 @@
-import { useEffect, useId, useMemo, useState, type ReactElement } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import {
+  BookOpen,
   Download,
   Keyboard,
-  LayoutDashboard,
   Palette,
+  PenTool,
   RotateCcw,
   SlidersHorizontal,
   StickyNote,
@@ -21,7 +22,13 @@ import {
   SettingsNestedDialogContext,
   useSettingsNestedDialog,
 } from './settings/settingsNestedDialog';
-import { ANALYTICS_EVENTS, track, useAnalytics, useSettingsSectionViewedEvent } from '../analytics';
+import {
+  ANALYTICS_EVENTS,
+  track,
+  trackDiagramFoldLinesSwitched,
+  useAnalytics,
+  useSettingsSectionViewedEvent,
+} from '../analytics';
 import { detectSystemLocale, SUPPORTED_LOCALES, SYSTEM_LOCALE } from '../i18n/locales';
 import {
   CP_MAX_SNAP_RADIUS,
@@ -76,7 +83,8 @@ const TABS: Array<{ key: SettingsTab; icon: typeof Palette }> = [
   // A sheet with a corner folded over: the paper, not the pen.
   { key: 'paper', icon: StickyNote },
   { key: 'shortcuts', icon: Keyboard },
-  { key: 'workspace', icon: LayoutDashboard },
+  { key: 'workspace', icon: PenTool },
+  { key: 'diagram', icon: BookOpen },
 ];
 
 /** Localized tab label. Literal `t()` calls keep the keys extractable. */
@@ -91,7 +99,9 @@ function tabLabel(t: TFunction, key: SettingsTab): string {
     case 'shortcuts':
       return t('dialogs:settings.tab.shortcuts', 'Shortcuts');
     case 'workspace':
-      return t('dialogs:settings.tab.workspace', 'Workspace');
+      return t('dialogs:settings.tab.workspace', 'Edit Workspace');
+    case 'diagram':
+      return t('dialogs:settings.tab.diagram', 'Diagram Workspace');
   }
 }
 
@@ -191,12 +201,47 @@ function AppearanceTab() {
   );
 }
 
+/** Puts the panes of the workspace that is open back where they were: any workspace's, so in General. */
+function LayoutSection() {
+  const { t } = useTranslation();
+  const resetLayout = useLayoutStore((state) => state.resetLayout);
+
+  return (
+    <section className="settings-section">
+      <h3 className="settings-section__title">
+        {t('dialogs:settings.workspace.layout', 'Layout')}
+      </h3>
+      <Button
+        size="md"
+        variant="secondary"
+        className="settings-full-width"
+        onClick={() => {
+          void requestConfirmation({
+            title: t('dialogs:settings.workspace.resetTitle', 'Reset Workspace Layout'),
+            message: t(
+              'dialogs:settings.workspace.resetMessage',
+              'Restore the default layout for the current workspace?'
+            ),
+            confirmLabel: t('dialogs:common.reset', 'Reset'),
+            tone: 'danger',
+          }).then((confirmed) => {
+            if (!confirmed) return;
+            resetLayout();
+          });
+        }}
+      >
+        <RotateCcw size={14} />
+        {t('dialogs:settings.workspace.resetButton', 'Reset Workspace Layout')}
+      </Button>
+    </section>
+  );
+}
+
 /**
- * How the application behaves — as distinct from how it edits, which is the
- * Workspace tab.
+ * How the application behaves — as distinct from how one of its workspaces
+ * does, which is that workspace's tab.
  *
- * Updates renders nothing off the desktop build, so in a browser this tab is
- * Startup and Privacy alone.
+ * Updates renders nothing off the desktop build.
  */
 function GeneralTab() {
   const { t } = useTranslation();
@@ -218,6 +263,7 @@ function GeneralTab() {
           onChange={setShowWelcomeOnStartup}
         />
       </section>
+      <LayoutSection />
       <UpdatesSection />
       <ModelsSection />
       <section className="settings-section">
@@ -257,9 +303,9 @@ function normalizeCpSnapRadius(value: number): number {
   return resolveCpSnapRadius(value, hasCoarsePointer());
 }
 
-function WorkspaceTab() {
+/** The Edit workspace's own preferences. */
+function EditTab() {
   const { t } = useTranslation();
-  const resetLayout = useLayoutStore((state) => state.resetLayout);
   const foldWarningEnabled = useSettingsStore((state) => state.foldWarningEnabled);
   const setFoldWarningEnabled = useSettingsStore((state) => state.setFoldWarningEnabled);
   const cpWheelGesture = useSettingsStore((state) => state.cpWheelGesture);
@@ -345,32 +391,34 @@ function WorkspaceTab() {
           </span>
         </div>
       </section>
+    </div>
+  );
+}
+
+/** The Diagram workspace's own preferences. */
+function DiagramTab() {
+  const { t } = useTranslation();
+  const drawsFoldLines = useSettingsStore((state) => state.diagramAutoFoldLines);
+  const setDrawsFoldLines = useSettingsStore((state) => state.setDiagramAutoFoldLines);
+
+  return (
+    <div className="settings-tab">
       <section className="settings-section">
         <h3 className="settings-section__title">
-          {t('dialogs:settings.workspace.layout', 'Layout')}
+          {t('dialogs:settings.diagram.foldLines', 'Fold lines')}
         </h3>
-        <Button
-          size="md"
-          variant="secondary"
-          className="settings-full-width"
-          onClick={() => {
-            void requestConfirmation({
-              title: t('dialogs:settings.workspace.resetTitle', 'Reset Workspace Layout'),
-              message: t(
-                'dialogs:settings.workspace.resetMessage',
-                'Restore the default layout for the current workspace?'
-              ),
-              confirmLabel: t('dialogs:common.reset', 'Reset'),
-              tone: 'danger',
-            }).then((confirmed) => {
-              if (!confirmed) return;
-              resetLayout();
-            });
+        <SettingsToggleRow
+          label={t('dialogs:settings.diagram.autoFoldLines', 'Draw fold lines automatically')}
+          description={t(
+            'dialogs:settings.diagram.autoFoldLinesHint',
+            'When you add a step, the folds that make it are drawn on the step before it as mountain and valley lines. To change this for one diagram, select no step and use the Step pane.'
+          )}
+          checked={drawsFoldLines === true}
+          onChange={(on) => {
+            setDrawsFoldLines(on);
+            trackDiagramFoldLinesSwitched(on ? 'on' : 'off', 'settings');
           }}
-        >
-          <RotateCcw size={14} />
-          {t('dialogs:settings.workspace.resetButton', 'Reset Workspace Layout')}
-        </Button>
+        />
       </section>
     </div>
   );
@@ -1093,7 +1141,8 @@ const TAB_COMPONENTS: Record<SettingsTab, () => ReactElement> = {
   appearance: AppearanceTab,
   paper: PaperSettings,
   shortcuts: ShortcutsTab,
-  workspace: WorkspaceTab,
+  workspace: EditTab,
+  diagram: DiagramTab,
 };
 
 function SettingsModalContent({
@@ -1107,7 +1156,13 @@ function SettingsModalContent({
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
   const [nestedDialogOpen, setNestedDialogOpen] = useState(false);
   const ActiveTab = TAB_COMPONENTS[activeTab];
+  const openTab = useRef<HTMLButtonElement>(null);
   useSettingsSectionViewedEvent(activeTab);
+
+  // On a phone the tabs are a strip that scrolls.
+  useEffect(() => {
+    openTab.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [activeTab]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1149,6 +1204,7 @@ function SettingsModalContent({
               return (
                 <button
                   key={tab.key}
+                  ref={activeTab === tab.key ? openTab : undefined}
                   type="button"
                   className="settings-modal__tab"
                   data-active={activeTab === tab.key || undefined}

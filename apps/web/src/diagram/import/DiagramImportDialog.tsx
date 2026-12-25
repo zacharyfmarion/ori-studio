@@ -45,6 +45,7 @@ function DiagramImportDialog() {
   const { target, files: initial, opener, close, folder } = useImportDialogStore();
   const [files, setFiles] = useState(initial),
     [timeout, setTimeoutSeconds] = useState(5),
+    [foldLines, setFoldLines] = useState(target?.diagram?.foldLines?.on !== false),
     [recursive, setRecursive] = useState(false);
   const [progress, setProgress] = useState<ImportProgress | null>(null),
     [error, setError] = useState<string | null>(null),
@@ -115,6 +116,7 @@ function DiagramImportDialog() {
       setError(problem(e, t));
     }
   };
+  const hasCp = files.some((file) => /\.cp$/i.test(file.name));
   const start = async () => {
     if (!target || running || !files.length) return;
     job.current = new AbortController();
@@ -139,7 +141,7 @@ function DiagramImportDialog() {
       await runImportJob(
         files,
         destination,
-        { foldTimeoutMs: timeout * 1000 },
+        { foldTimeoutMs: timeout * 1000, foldLines: hasCp ? foldLines : null },
         job.current.signal,
         folds.current.signal,
         setProgress
@@ -155,7 +157,6 @@ function DiagramImportDialog() {
     }
   };
   const done = progress?.phase === 'done';
-  const hasCp = files.some((file) => /\.cp$/i.test(file.name));
   const title = t('panels:diagram.import.title', 'Import steps');
   const phase =
     progress?.phase === 'placing'
@@ -226,6 +227,15 @@ function DiagramImportDialog() {
               />
               {hasCp && (
                 <CollapsibleSection title={t('panels:diagram.import.foldingHeading', 'Folding')}>
+                  <ToggleRow
+                    label={t('panels:diagram.import.foldLines', 'Draw fold lines')}
+                    help={t(
+                      'panels:diagram.import.foldLinesHelp',
+                      'Draws the folds that make each step on the step before it, as mountain and valley lines.'
+                    )}
+                    checked={foldLines}
+                    onChange={setFoldLines}
+                  />
                   <NumberRow
                     label={t('panels:diagram.import.budget', 'Max seconds per fold')}
                     value={timeout}

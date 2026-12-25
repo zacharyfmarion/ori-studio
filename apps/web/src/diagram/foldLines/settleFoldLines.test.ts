@@ -40,9 +40,9 @@ import {
   copyFoldLineSwitches,
   foldLineSwitch,
   setFoldLines,
-  setNewStepFoldLines,
+  turnOnWaitingSteps,
 } from './foldLineSwitches';
-import { settleFoldLines } from './settleFoldLines';
+import { foldLinesToAskAbout, settleFoldLines, stepWithFoldLines } from './settleFoldLines';
 
 /** The book folded across: a valley on the layer that lies face up, seen as one from here. */
 const ACROSS: Drawn[] = [
@@ -66,13 +66,17 @@ const third = (id = 'third') => foldedStep(id, 'third', BOOK);
 
 let made = 0;
 const newId: DiagramIdFactory = (kind) => `${kind}-new-${(made += 1)}`;
-const settle = (base: DiagramDocument, edited: DiagramDocument) =>
-  settleFoldLines(base, edited, newId);
+/** An edit settled, where steps new to fold lines have them on; `null` where their author has not said. */
+const settle = (base: DiagramDocument, edited: DiagramDocument, turnsOn: boolean | null = true) =>
+  settleFoldLines(base, edited, turnsOn, newId);
 const empty = () => diagramOf([], PATTERNS);
 /** Steps added to an empty diagram, in one edit. */
 const drawn = (...steps: DiagramStep[]) => settle(empty(), { ...empty(), steps });
+/** The same, by an author who has not said whether they want fold lines. */
+const unasked = (...steps: DiagramStep[]) => settle(empty(), { ...empty(), steps }, null);
 
 const of = (document: DiagramDocument, id: string) => stepById(document, id)!;
+const stepOnly = (step: DiagramStep) => diagramOf([step], PATTERNS);
 const marks = (document: DiagramDocument, id: string) =>
   of(document, id).annotations as KnownDiagramAnnotation[];
 const lines = (document: DiagramDocument, id: string) =>
@@ -127,19 +131,89 @@ describe('a step new to fold lines', () => {
     expect(marks(later, 'sheet')).toEqual([]);
   });
 
-  it('is left without in a diagram that says so, and so is the last step there', () => {
+  it('is left without where new steps are, and so is the last step there', () => {
     const base = drawn(sheet(), book());
-    const off = settle(base, setNewStepFoldLines(base, false));
-    expect(off.foldLines).toEqual({ newSteps: false, steps: { sheet: { on: true } } });
-    const document = settle(off, insertSteps(off, [across()], 2));
-    expect(document.foldLines).toEqual(off.foldLines);
-    expect([marks(document, 'sheet').length, marks(document, 'book').length]).toEqual([1, 0]);
-    // Turned back on, it is for the steps added after.
-    const again = setNewStepFoldLines(document, true);
-    expect(settle(document, again)).toBe(again);
-    const later = settle(again, insertSteps(again, [third()], 3));
-    expect(foldLineSwitch(later, 'book')).toBeUndefined();
+    const document = settle(base, insertSteps(base, [across()], 2), false);
+    expect(document.foldLines).toBe(base.foldLines);
+    expect([lines(document, 'sheet').length, lines(document, 'book').length]).toEqual([1, 1]);
+    const later = settle(document, insertSteps(document, [third()], 3));
+    expect(Object.keys(later.foldLines!.steps)).toEqual(['sheet', 'book', 'third', 'across']);
     expect(lines(later, 'across').length).toBeGreaterThan(0);
+  });
+});
+
+describe('a step new to fold lines, while its author has not said whether they want any', () => {
+  it('waits with the step before it, and nothing is drawn', () => {
+    const document = unasked(sheet(), book());
+    expect(document.foldLines).toEqual({ steps: { sheet: {}, book: {} } });
+    expect([marks(document, 'sheet'), marks(document, 'book')]).toEqual([[], []]);
+    // One before from a diagram older than fold lines waits too, and no other.
+    const old = diagramOf([sheet(), book()], PATTERNS);
+    const added = settle(old, insertSteps(old, [across()], 2), null);
+    expect(added.foldLines).toEqual({ steps: { across: {}, book: {} } });
+  });
+
+  it('is asked about once an edit leaves it with a line to draw, the first of them', () => {
+    const none = unasked(sheet());
+    expect(foldLinesToAskAbout(empty(), none, null)).toBeNull();
+    const document = settle(none, insertSteps(none, [book(), across()], 1), null);
+    expect(foldLinesToAskAbout(none, document, null)).toBe('sheet');
+    expect(lines(stepOnly(stepWithFoldLines(document, of(document, 'sheet'))!), 'sheet')).toEqual([
+      expect.objectContaining({ kind: 'valley-line', imported: 'untouched' }),
+    ]);
+
+    // An edit that draws nothing new asks nothing; one that would, asks about where it would.
+    const text = settle(document, setStepText(document, 'sheet', 'Fold in half'), null);
+    expect(foldLinesToAskAbout(document, text, null)).toBeNull();
+    const more = settle(text, insertSteps(text, [third()], 2), null);
+    expect(foldLinesToAskAbout(text, more, null)).toBe('book');
+  });
+
+  it('stays the one asked about while it has a line to draw, and gives way once it has not', () => {
+    const document = unasked(sheet(), book(), across());
+    const more = settle(document, insertSteps(document, [third()], 2), null);
+    expect(foldLinesToAskAbout(document, more, 'sheet')).toBe('sheet');
+    const gone = settle(more, removeSteps(more, ['sheet']), null);
+    expect(foldLinesToAskAbout(more, gone, 'sheet')).toBeNull();
+    const own = settle(more, setFoldLines(more, ['sheet'], true), null);
+    expect(foldLinesToAskAbout(more, own, 'sheet')).toBeNull();
+  });
+
+  it('has its lines drawn once they say yes, but where they have drawn their own since', () => {
+    const document = unasked(sheet(), book(), across());
+    const line = valley('own', [0.1, 0.1], [0.4, 0.4]);
+    const own = settle(
+      document,
+      editStepAnnotations(document, 'sheet', () => [line]),
+      null
+    );
+    expect(foldLinesToAskAbout(document, own, null)).toBeNull();
+    const yes = settle(own, turnOnWaitingSteps(own));
+    expect(yes.foldLines).toEqual({
+      steps: { sheet: {}, book: { on: true }, across: { on: true } },
+    });
+    expect(marks(yes, 'sheet')).toEqual([line]);
+    expect(lines(yes, 'book')).toHaveLength(1);
+    expect(turnOnWaitingSteps(yes)).toBe(yes);
+  });
+
+  it('is turned on by the next step they add once they have, and one they turned off is not', () => {
+    const document = unasked(sheet(), book());
+    const said = settle(document, insertSteps(document, [across()], 2));
+    // The sheet waits for the diagram's own switch, or its own.
+    expect(said.foldLines).toEqual({
+      steps: { sheet: {}, across: { on: true }, book: { on: true } },
+    });
+
+    const off = settle(document, setFoldLines(document, ['book'], false), null);
+    const later = settle(off, insertSteps(off, [across()], 2));
+    expect(foldLineSwitch(later, 'book')).toEqual({ on: false });
+  });
+
+  it('forgets that it waits with its pattern', () => {
+    const document = unasked(sheet(), book());
+    const bare = settle(document, removeStepPicture(document, 'book'), null);
+    expect(bare.foldLines).toEqual({ steps: { sheet: {} } });
   });
 });
 

@@ -3,7 +3,7 @@ import { englishT } from '../../i18n/english.testSupport';
 import type { DiagramStep } from '../document/diagramDocument';
 import { BOOK, BOOK_CREASE, diagramOf, foldedStep, patternStep } from './foldLines.fixtures';
 import type { FoldLineStatus } from './foldLineStatus';
-import { foldLineNote } from './foldLineWords';
+import { allFoldLinesNote, foldLineNote } from './foldLineWords';
 
 const status = vi.hoisted(() => ({ is: null as Partial<FoldLineStatus> | null }));
 vi.mock('./foldLineStatus', async (importOriginal) => {
@@ -65,5 +65,20 @@ describe('what is said of a step’s fold lines', () => {
       text: 'Drawn once a step follows',
       kind: 'reason',
     });
+  });
+});
+
+describe('what is said beside the diagram’s own switch', () => {
+  const said = (checked: boolean | 'mixed', on: number, of: number) =>
+    allFoldLinesNote({ checked, on, of }, englishT());
+
+  it('is which steps differ from the rest, and nothing where none does', () => {
+    expect(said(true, 8, 8)).toBe('');
+    expect(said(false, 0, 8)).toBe('');
+    expect(said(true, 0, 0)).toBe('');
+    expect(said('mixed', 3, 8)).toBe('On for 3 of 8 steps');
+    expect(said(true, 7, 8)).toBe('On for 7 of 8 steps');
+    expect(said('mixed', 0, 8)).toBe('New steps only');
+    expect(said('mixed', 8, 8)).toBe('Off for new steps');
   });
 });
