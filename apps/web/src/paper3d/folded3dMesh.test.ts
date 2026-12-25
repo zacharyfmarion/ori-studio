@@ -25,7 +25,9 @@ import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   cameraUniforms,
+  creaseRunAt,
   edgeBoundaryFlags,
+  edgeCreaseRuns,
   projectVertices,
   toViewSpace,
   type CameraUniforms,
@@ -710,26 +712,29 @@ describe('folded3dMesh', () => {
     );
 
     it.each(NAMES)('%s erodes the same crease ends on screen as the export does', (name) => {
-      // The window's edge pass reads `edgeBoundaryFlags` over the whole
-      // buffer, where a crease appears in every run that inks it — a skin, a
-      // hinge group, the translucent run — on the same two vertices; the
-      // export reads it from the translucent and undetermined runs, once, with
-      // the aux ends the mesh states carried along. Erode is the aux pen's
-      // alone, and these figures have no aux creases, so neither retreats an
-      // end of anything here.
+      // The window's edge pass reads `edgeCreaseRuns` over the whole buffer,
+      // where a crease appears in every run that inks it — a skin, a hinge
+      // group, the translucent run — on the same two vertices; the export
+      // reads `edgeBoundaryFlags` from the translucent and undetermined runs,
+      // once, with the aux ends the mesh states carried along. Erode is the
+      // aux pen's alone, and these figures have no aux creases, so neither
+      // retreats an end of anything here.
       const model = fixture(name);
       const mesh = meshOf(model);
       const start = mesh.translucent.edgeStart;
       const end = mesh.undetermined.edgeStart + mesh.undetermined.edgeCount;
-      const window = edgeBoundaryFlags(mesh.topology);
+      const window = edgeCreaseRuns(mesh.topology);
       const once = edgeBoundaryFlags({
         edgeIndices: mesh.topology.edgeIndices.subarray(start * 2, end * 2),
         edgeAssignments: mesh.topology.edgeAssignments.subarray(start, end),
         auxEnds: mesh.topology.auxEnds?.subarray(start, end),
       });
       for (let crease = start; crease < end; crease += 1) {
-        expect(window[crease], `${name} crease ${crease}`).toBe(once[crease - start]);
-        expect(window[crease], `${name} crease ${crease}`).toBe(0);
+        expect(once[crease - start], `${name} crease ${crease}`).toBe(0);
+        expect(creaseRunAt(window, crease).onBoundary, `${name} crease ${crease}`).toEqual([
+          false,
+          false,
+        ]);
       }
     });
 

@@ -99,7 +99,9 @@ import {
   EDGE_BOUNDARY_A,
   EDGE_BOUNDARY_B,
   EDGE_CODE,
+  packCreaseRuns,
   textureSizeFor,
+  type CreaseRun,
   type MeshTopology,
   type Vec3,
 } from '@treemaker/origami-simulator';
@@ -113,6 +115,7 @@ import {
   type OristudioCpFolded3dRenderModel,
 } from '../engine/oristudioCpTypes';
 import { folded3dAuxSlots } from './folded3dAuxPieces';
+import { folded3dCreaseRuns } from './folded3dCreaseRuns';
 import {
   buildFolded3dInk,
   cellRing,
@@ -520,6 +523,8 @@ interface SlotCrease {
    * the erode rule reads off the vertices it shares.
    */
   auxEnds: number;
+  /** The crease this is a piece of; null for a paper edge or a fold, and where the model has no sheet to say. */
+  run: CreaseRun | null;
 }
 
 /** What a skins mesh is built with beyond its geometry. */
@@ -545,6 +550,7 @@ export function folded3dMesh(
   const extent = folded3dMeshExtent(model);
   const { slotVertexCount, maxStackDepth } = extent;
   const auxSlots = folded3dAuxSlots(model, aux);
+  const runs = folded3dCreaseRuns(model, aux);
   const vertexCount = extent.vertexCount + auxSlots.count * 2;
   if (vertexCount > FOLDED_3D_MESH_VERTEX_BUDGET) {
     return { kind: 'too-large', vertexCount, limit: FOLDED_3D_MESH_VERTEX_BUDGET };
@@ -680,6 +686,7 @@ export function folded3dMesh(
             buried,
             hingePlane: conditional || buried ? hinge.partnerPlane : -1,
             auxEnds: 0,
+            run: runs.onEdge(edge, ring[segment]!, ring[(segment + 1) % ring.length]!),
           });
         }
 
@@ -714,6 +721,7 @@ export function folded3dMesh(
             auxEnds:
               (onOutline(cut.onRing[0]) ? EDGE_BOUNDARY_A : 0) |
               (onOutline(cut.onRing[1]) ? EDGE_BOUNDARY_B : 0),
+            run: runs.onPiece(cut.piece, ...cut.span),
           });
         }
         slotsOfCell[cell]!.push(slotCell.length);
@@ -732,6 +740,7 @@ export function folded3dMesh(
   const edgeIndices: number[] = [];
   const edgeAssignments: number[] = [];
   const auxEnds: number[] = [];
+  const creaseRuns: (CreaseRun | null)[] = [];
   const hingePartner: number[] = [];
   const hingeSide: number[] = [];
   const slotIndexStart: number[] = new Array<number>(slotCell.length).fill(0);
@@ -756,6 +765,7 @@ export function folded3dMesh(
     edgeIndices.push(crease.a, crease.b);
     edgeAssignments.push(crease.assignment);
     auxEnds.push(crease.auxEnds);
+    creaseRuns.push(crease.run);
     hingePartner.push(crease.hingePlane);
     hingeSide.push(crease.buried ? 0 : crease.requiredSide);
   };
@@ -795,6 +805,7 @@ export function folded3dMesh(
     edgeIndices.push(vertex - 2, vertex - 1);
     edgeAssignments.push(assignmentOf[edge] ?? 0);
     auxEnds.push(0);
+    creaseRuns.push(runs.onEdge(edge, a, b));
     hingePartner.push(-1);
     hingeSide.push(0);
   }
@@ -908,6 +919,7 @@ export function folded3dMesh(
         edgeIndices: Uint32Array.from(edgeIndices),
         edgeAssignments: Uint8Array.from(edgeAssignments),
         auxEnds: Uint8Array.from(auxEnds),
+        auxRuns: packCreaseRuns(creaseRuns),
         textureDim: textureSizeFor(Math.floor(positions.length / 3)),
       },
       center: [0, 0, 0],

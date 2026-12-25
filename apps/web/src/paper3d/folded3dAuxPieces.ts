@@ -32,6 +32,9 @@ export type Folded3dAuxPiece = readonly [Vec3, Vec3];
 
 /** A piece cut to one cell, and where its ends meet that cell's ring. */
 export interface Folded3dAuxCut {
+  /** The piece it is cut from, by its place in the kernel's list, and the stretch of it, as parameters along it. */
+  piece: number;
+  span: readonly [number, number];
   ends: Folded3dAuxPiece;
   /**
    * Per end, the indices of the ring segments it lies on — segment `i` runs
@@ -63,7 +66,7 @@ export function folded3dAuxSlots(
   aux: OristudioCpFolded3dAuxLines | null | undefined
 ): Folded3dAuxSlots {
   if (!aux || aux.faces.length === 0) return NO_FOLDED_3D_AUX_SLOTS;
-  const onFace = new Map<number, Folded3dAuxPiece[]>();
+  const onFace = new Map<number, { index: number; piece: Folded3dAuxPiece }[]>();
   aux.faces.forEach((face, i) => {
     const p = aux.points;
     const at = i * 6;
@@ -72,8 +75,8 @@ export function folded3dAuxSlots(
       [p[at + 3] ?? 0, p[at + 4] ?? 0, p[at + 5] ?? 0],
     ];
     const pieces = onFace.get(face);
-    if (pieces) pieces.push(piece);
-    else onFace.set(face, [piece]);
+    if (pieces) pieces.push({ index: i, piece });
+    else onFace.set(face, [{ index: i, piece }]);
   });
 
   const minLength = MIN_PIECE_RELATIVE * model.span;
@@ -107,13 +110,15 @@ export function folded3dAuxSlots(
       // A face of another plane never has a slot here; the stack says so, and
       // this is only the guard against a model that disagrees with itself.
       if ((model.face_attr[face * FOLDED_3D_FACE_ATTR_STRIDE] ?? -1) !== plane) return;
-      for (const [a3, b3] of pieces) {
-        const a = toPlane(a3);
-        const b = toPlane(b3);
+      for (const { index, piece } of pieces) {
+        const a = toPlane(piece[0]);
+        const b = toPlane(piece[1]);
         for (const [t0, t1] of clipToRing(a, b, ring, minLength)) {
           const from: [number, number] = [a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0];
           const to: [number, number] = [a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1];
           const cut: Folded3dAuxCut = {
+            piece: index,
+            span: [t0, t1],
             ends: [lift(from[0], from[1]), lift(to[0], to[1])],
             onRing: [
               ringSegmentsAt(from, ring, onRingTolerance),

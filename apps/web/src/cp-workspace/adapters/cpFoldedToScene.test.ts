@@ -4,6 +4,7 @@ import type {
   PaperItem,
   PaperLineItem,
   PaperScene,
+  ScenePoint,
 } from '@treemaker/origami-simulator';
 import { DEFAULT_PAPER_PAGE } from '../../lib/paper/paperPage';
 import { builtInPaperPreset } from '../../lib/paper/paperPresets';
@@ -1486,6 +1487,23 @@ describe('a stored PaperScene', () => {
     expect(eroded.strokes.count).toBe(1);
     expect(eroded.strokes.a[0]).toBeGreaterThan(0);
     expect(eroded.strokes.b[0]).toBeLessThan(10);
+  });
+
+  it('leaves out an aux crease too short to read as a line, as the figure’s file does', () => {
+    // A sheet of 1000: 7.5 is the shortest. One crease 7 long, and the two pieces, 5 and 4, of one 9 long.
+    const aux = (a: ScenePoint, b: ScenePoint): PaperLineItem => ({
+      ...MOUNTAIN,
+      role: 'aux',
+      a,
+      b,
+    });
+    const items = [aux([0, 2], [7, 2]), aux([0, 4], [5, 4]), aux([5, 4], [9, 4]), MOUNTAIN];
+    const drawn = cpFoldedToScene([sceneFigure(items, 1000)], undefined, undefined, undefined, () =>
+      style()
+    );
+    expect(drawn.strokes.count).toBe(3);
+    const { svg } = paperSceneToSvg(scene(items, 1000), style(), DEFAULT_PAPER_PAGE, 'figure');
+    expect(svg.match(/<line /g)).toHaveLength(3);
   });
 
   it('boxes and pivots a framed figure on its frame, not on the picture inside it', () => {

@@ -96,6 +96,7 @@ async function capture() {
     unitsPerPt: 4 / 3,
     project: (p) => p,
     keepHiddenFaces: false,
+    foldedFigure: true,
   });
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${body}</svg>`;
   (document.querySelector('#captured') as HTMLImageElement).src =
@@ -337,6 +338,7 @@ Object.assign(window, {
             unitsPerPt: 4 / 3,
             project: (p) => p,
             keepHiddenFaces: false,
+            foldedFigure: true,
           });
         (document.querySelector('#captured') as HTMLImageElement).src =
           `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${body}</svg>`)}`;
