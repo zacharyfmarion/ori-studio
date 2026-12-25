@@ -543,6 +543,46 @@ fn a_paper_tube_has_two_states_and_cycles_between_them() {
     assert_eq!(enumerator.current().relations, second);
 }
 
+/// A caller that keeps some relations gets the orders that hold them, and those
+/// alone: each of the tube's two states kept is the only one there is, whichever
+/// the plain search finds first.
+#[test]
+fn keeping_a_relation_searches_only_the_orders_that_hold_it() {
+    let segments = strip(&[90.0; 4]);
+    let placement = place_segments(&segments, 1).expect("placed");
+    let (index, census) = census_placement(&placement, Fold3dTolerances::DEFAULT);
+    let keeping = |kept: &[HierarchyRelation]| {
+        Fold3dOrderEnumerator::keeping(&placement, &index, &census, Fold3dTolerances::DEFAULT, kept)
+    };
+    let mut enumerator = keeping(&[]).expect("ordered");
+    let first = enumerator.current().relations.clone();
+    assert_eq!(enumerator.advance().expect("advance"), Advance::Next);
+    let second = enumerator.current().relations.clone();
+    assert_ne!(first, second);
+    for state in [&first, &second] {
+        let mut kept = keeping(state).expect("ordered");
+        assert_eq!(&kept.current().relations, state);
+        assert_eq!(kept.advance().expect("advance"), Advance::WrappedToFirst);
+    }
+
+    // Both at once is no order.
+    assert!(matches!(
+        keeping(&[first[0], second[0]]),
+        Err(Fold3dOrderError::ContradictorySeeds { .. })
+    ));
+
+    // Two panels a quarter turn apart have no order to keep: nothing changes.
+    let (upper_face, lower_face) = placement.joins[0].faces;
+    let beside = HierarchyRelation {
+        upper_face,
+        lower_face,
+    };
+    assert_eq!(
+        keeping(&[beside]).expect("ordered").current(),
+        keeping(&[]).expect("ordered").current()
+    );
+}
+
 /// **Shape 3 — a double wrap.** Nine panels at +90 wrap the tube twice.
 #[test]
 fn a_double_wrapped_tube_couples_four_ways_and_still_solves() {
