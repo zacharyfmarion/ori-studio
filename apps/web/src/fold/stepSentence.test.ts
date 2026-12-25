@@ -308,6 +308,15 @@ describe('foldStepSentence', () => {
     );
   });
 
+  it('says a Collapse that folds nothing as the unfold or the precrease it is', () => {
+    expect(foldStepSentence(t, { op: 'collapse', does: 'unfolds' })).toBe(
+      'Unfold along existing creases.'
+    );
+    expect(foldStepSentence(t, { op: 'collapse', does: 'marks' })).toBe(
+      'Fold and unfold along new creases.'
+    );
+  });
+
   it('says a crimp by its kind, both its lines and its layers, and a tuck by where the flap goes', () => {
     const all = { kind: 'all' } as const;
     expect(

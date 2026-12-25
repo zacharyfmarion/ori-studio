@@ -80,6 +80,8 @@ export interface FoldAddStepOptions {
   tools?: StoreApi<FoldToolState>;
   /** Where an insert asks: the verb's own window (the default), or, for a verb with none, the insert's dialog. */
   asks?: FoldInsertAsker;
+  /** Aborted before the step is added, nothing is. */
+  signal?: AbortSignal;
 }
 
 /** Add `op`, folded from the step on screen: appended at the tip, put in before the next step anywhere else. */
@@ -87,17 +89,23 @@ export async function addFoldStep(
   session: FoldAddStepSession,
   op: FoldOp,
   choices: FoldChoices | undefined,
-  { placement, tools, asks }: FoldAddStepOptions
+  { placement, tools, asks, signal }: FoldAddStepOptions
 ): Promise<FoldStepAdded> {
+  if (signal?.aborted) return { status: 'not-added', outcome: { status: 'stale' } };
   if (placement === 'append') {
-    const outcome = await session.commitStep(op, choices);
+    const outcome = await session.commitStep(op, choices, signal);
     if (outcome.status === 'committed') return added(outcome, 'append');
     // A redo put a step back after the step on screen while this one folded: in before it instead.
     if (outcome.status !== 'not-at-tip') return { status: 'not-added', outcome };
   }
-  return inserted(
-    await runFoldInsert(session, () => session.insertStep(op, choices), { tools, asks })
-  );
+  const run = runFoldInsert(session, () => session.insertStep(op, choices), { tools, asks });
+  const stop = () => session.cancelInsert();
+  signal?.addEventListener('abort', stop);
+  try {
+    return inserted(await run);
+  } finally {
+    signal?.removeEventListener('abort', stop);
+  }
 }
 
 /** Add a step the engine already landed after the step on screen, as it landed. */

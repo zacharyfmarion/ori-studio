@@ -661,6 +661,17 @@ export interface FoldCollapseNamed {
   newMarks: readonly FoldCollapseNewMark[];
 }
 
+/** What a Collapse does to the paper: folds some of it, only opens folds, or only adds crease marks. */
+export type FoldCollapseEffect = 'folds' | 'unfolds' | 'marks';
+
+export function collapseEffect(
+  op: Pick<FoldCollapseOp, 'creases' | 'newCreases' | 'newMarks'>
+): FoldCollapseEffect {
+  if (op.newCreases?.length || op.creases.some((crease) => crease.to !== 'open')) return 'folds';
+  if (op.creases.length > 0) return 'unfolds';
+  return op.newMarks?.length ? 'marks' : 'folds';
+}
+
 // --- Compound folds (plan D4), one block per family -------------------------
 
 /**

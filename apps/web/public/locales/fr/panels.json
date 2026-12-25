@@ -2220,6 +2220,7 @@
       "brokenHint": "Cette étape ne se plie plus.",
       "deleteStep": "Supprimer cette étape",
       "deleteStepAndFollowing": "Supprimer cette étape et les suivantes",
+      "drawPatternTitle": "Dessiner le patron de plis complet de l’étape suivante",
       "exportFold": "Exporter FOLD…",
       "exportSteps": "Exporter les étapes…",
       "foldKind": "Pli",
@@ -2476,6 +2477,8 @@
       "collapse": "Mettez en forme selon le canevas de plis enregistré.",
       "collapseAdding": "Mettez en forme en ajoutant de nouveaux plis.",
       "collapseCreases": "Mettez en forme selon les plis existants.",
+      "collapseMarks": "Pliez et dépliez le long de nouveaux plis.",
+      "collapseUnfolds": "Dépliez le long des plis existants.",
       "cpJump": "Repliez le papier selon le patron de plis importé.",
       "crimp": {
         "inside": {

@@ -64,7 +64,7 @@ export function extentLabel(t: TFunction, step: FoldSentenceStep): string | null
 }
 
 /** Where an imported crease pattern came from (plan D16's closed enum), never a file name. */
-import type { FoldCpOrigin } from './document/foldSequenceDocument';
+import type { FoldCpJumpOp, FoldCpOrigin } from './document/foldSequenceDocument';
 export type { FoldCpOrigin } from './document/foldSequenceDocument';
 
 /** What the operation is called: "Valley fold", "Turn over, side to side". */
@@ -97,7 +97,7 @@ export function operationLabel(t: TFunction, step: FoldSentenceStep): string {
     case 'adjust-order':
       return t('panels:fold.words.adjustOrder', 'Adjust order');
     case 'collapse':
-      return t('panels:fold.words.collapse', 'Collapse');
+      return collapseName(t, step);
     case 'reverse':
       return step.kind === 'inside'
         ? t('panels:fold.words.insideReverse', 'Inside reverse fold')
@@ -116,6 +116,21 @@ export function operationLabel(t: TFunction, step: FoldSentenceStep): string {
       return sinkLabel(t, step.kind);
     case 'unknown':
       return t('panels:fold.words.unknown', 'From a newer Ori Studio');
+  }
+}
+
+/**
+ * A Collapse's name, label and badge alike, by what it does. Its crease marks
+ * can be of both letters, so they take a precrease's badge, which names none.
+ */
+function collapseName(t: TFunction, step: Extract<FoldSentenceStep, { op: 'collapse' }>): string {
+  switch (step.does) {
+    case 'unfolds':
+      return t('panels:fold.words.unfold', 'Unfold');
+    case 'marks':
+      return t('panels:fold.words.badgePrecrease', 'Precrease');
+    case undefined:
+      return t('panels:fold.words.collapse', 'Collapse');
   }
 }
 
@@ -177,7 +192,7 @@ export function operationBadge(t: TFunction, step: FoldSentenceStep): string {
     case 'adjust-order':
       return t('panels:fold.words.adjustOrder', 'Adjust order');
     case 'collapse':
-      return t('panels:fold.words.collapse', 'Collapse');
+      return collapseName(t, step);
     case 'reverse':
       return step.kind === 'inside'
         ? t('panels:fold.words.badgeInsideReverse', 'Inside reverse')
@@ -317,6 +332,14 @@ export function creaseDiffLines(
   }
   if (lines.length === 0) lines.push(t('panels:fold.words.noChange', 'Changes no creases'));
   return lines;
+}
+
+/** Where an imported step's crease pattern came from; null for one drawn for the step (`fold/pattern`). */
+export function cpOriginOf({
+  origin,
+  source,
+}: Pick<FoldCpJumpOp, 'origin' | 'source'>): FoldCpOrigin | null {
+  return origin === 'project_cp' && !source ? null : origin;
 }
 
 /** Where an imported crease pattern came from, as a row's value: "CP file". */

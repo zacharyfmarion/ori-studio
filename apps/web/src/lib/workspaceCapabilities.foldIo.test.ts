@@ -7,6 +7,7 @@ import {
 
 /** Fold's imports and hand-offs, by the menu ids they are dispatched as. */
 const FOLD_IO: WorkspaceCapabilityId[] = [
+  'fold.draw-pattern',
   'fold.import-cp',
   'fold.import-sample-preliminary-base',
   'fold.import-sample-waterbomb-base',
@@ -18,7 +19,7 @@ const FOLD_IO: WorkspaceCapabilityId[] = [
   'fold.export-steps',
 ];
 
-const IMPORTS = FOLD_IO.filter((id) => id.startsWith('fold.import'));
+const IMPORTS = FOLD_IO.filter((id) => id.startsWith('fold.import') || id === 'fold.draw-pattern');
 const OUT = FOLD_IO.filter((id) => id.startsWith('fold.send') || id.startsWith('fold.export'));
 
 function capabilities(input: Partial<WorkspaceCapabilityInput>) {

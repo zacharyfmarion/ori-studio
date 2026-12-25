@@ -43,7 +43,7 @@ export function foldStepMenuItems(
       kind: 'action',
       id: action.id,
       label: action.label,
-      hint: action.hint,
+      hint: action.hint ?? action.title,
       disabled: action.disabled,
       danger: action.danger,
       onSelect: () => run(foldCommandActionId(action.id)),

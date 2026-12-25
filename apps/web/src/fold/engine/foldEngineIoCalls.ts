@@ -61,7 +61,13 @@ export interface FoldWasmIoEngine {
   import_turn(importHandle: number, turnDeg: number, side: unknown): unknown;
   adjust_order_opening(state: number): unknown;
   adjust_order_pick(state: number, digest: string, relations: Uint32Array): unknown;
-  collapse_open(state: number, named: unknown, limits: unknown, held: unknown): unknown;
+  collapse_open(
+    state: number,
+    named: unknown,
+    limits: unknown,
+    held: unknown,
+    keepOrder?: boolean
+  ): unknown;
   collapse_op(importHandle: number, choice: Uint32Array): unknown;
   collapse_layer_opening(importHandle: number, choice: Uint32Array): unknown;
   collapse_pick_layer_order(
@@ -253,12 +259,16 @@ export interface FoldEngineIoCalls {
    * (`implementation-plans/fold-collapse-hold-still.md`); with none, the
    * paper that leaves the most of the sheet where it was. The answer says
    * which, and the paper that moves as one (`FoldCollapseOpened.held`).
+   *
+   * With `keepOrder`, its orders are those that leave the state's layers as
+   * they are in the paper that moves as one, or every order when none does.
    */
   collapseOpen(
     state: number,
     named: FoldCollapseNamed,
     limits?: FoldImportLimits,
-    held?: SheetPoint | null
+    held?: SheetPoint | null,
+    keepOrder?: boolean
   ): FoldEngineOutcome<FoldCollapseOpened>;
   /** Collapse: the `collapse` op one listed order per component of a held Collapse lands, as its step stores it. Nothing lands. */
   collapseOp(importHandle: number, choice: readonly number[]): FoldEngineOutcome<FoldCollapseStep>;
@@ -418,7 +428,7 @@ export function createFoldEngineIoCalls(engine: FoldWasmIoEngine): FoldEngineIoC
         : landed;
     },
 
-    collapseOpen(state, named, within, held) {
+    collapseOpen(state, named, within, held, keepOrder) {
       requireObject('named', named);
       const hold = requirePoint('held', held);
       // Field by field, so nothing the engine would refuse as unknown rides along; a fold's
@@ -446,7 +456,8 @@ export function createFoldEngineIoCalls(engine: FoldWasmIoEngine): FoldEngineIoC
         requireHandle('state', state),
         asked,
         limits(within),
-        hold
+        hold,
+        keepOrder
       ) as FoldEngineOutcome<FoldCollapseOpened>;
     },
 

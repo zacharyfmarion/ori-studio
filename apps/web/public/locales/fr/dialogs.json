@@ -275,13 +275,23 @@
   "drawPattern": {
     "apply": "Appliquer",
     "discard": "Vos modifications de ce patron ne sont pas encore dans le diagramme. Fermer et les abandonner\u00a0?",
+    "discardStep": "Vos modifications de ce patron ne sont pas encore dans la séquence de pliage. Fermer et les abandonner\u00a0?",
+    "edgeMoved": "Le bord du papier a changé\u00a0: annulez ce changement pour ajouter l’étape",
     "editTitle": "Modifier le patron",
+    "fixToAdd": "Corrigez les erreurs de pliabilité pour ajouter cette étape",
     "fixToAddFolded": "Corrigez les erreurs de pliabilité pour l’ajouter comme figure pliée",
     "fixToApply": "Corrigez les erreurs de pliabilité pour appliquer ce patron",
     "fixToApplyFolded": "Corrigez les erreurs de pliabilité pour l’appliquer comme figure pliée",
+    "fromSheet": "de la feuille à plat",
+    "fromSheetInsert": "de la feuille à plat\u00a0; les étapes suivantes sont de nouveau pliées",
     "fromStep": "de l’étape {{number}}",
     "fromStepChanged": "de l’étape {{number}}, modifié depuis dans Édition",
-    "title": "Dessiner un patron"
+    "fromStepInsert": "de l’étape {{number}}\u00a0; les étapes suivantes sont de nouveau pliées",
+    "noOrderDialog": "Il se plie avec plusieurs ordres des couches, et la boîte de dialogue Ordre des couches ne peut pas les ouvrir.",
+    "sequenceChanged": "La séquence de pliage a changé depuis l’ouverture de cette fenêtre.",
+    "title": "Dessiner un patron",
+    "unassigned": "Il se plie de plusieurs façons. Passez les lignes non attribuées en montagne ou en vallée pour indiquer laquelle.",
+    "unchanged": "Rien n’a encore changé"
   },
   "export": {
     "allPatterns": "Tous les patrons",

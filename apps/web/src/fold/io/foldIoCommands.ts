@@ -4,9 +4,10 @@
  * first use) and the toolbar's, bound to the app's session, stores, toasts
  * and file dialogs.
  *
- * Import CP, a sample and "Start from Edit's folded figure" open the one
- * dialog (`foldImportUiStore`), which runs the import; Send to Edit and the
- * exports run the hand-offs (`foldHandOffs.ts`).
+ * Draw pattern opens its window (`fold/pattern/drawFoldPattern`). Import CP,
+ * a sample and "Start from Edit's folded figure" open the one dialog
+ * (`foldImportUiStore`), which runs the import; Send to Edit and the exports
+ * run the hand-offs (`foldHandOffs.ts`).
  */
 
 import { toast } from 'sonner';
@@ -23,6 +24,7 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import { foldSession } from '../../store/workspaceStore/foldSession';
 import { shownFoldSequence } from '../../store/workspaceStore/foldState';
 import type { FoldSampleId } from '../engine/foldEngineIoSamples';
+import { drawFoldPattern } from '../pattern/drawFoldPattern';
 import {
   exportFoldSequence,
   openFoldStepsExport,
@@ -34,6 +36,7 @@ import { useFoldImportUiStore } from './foldImportUiStore';
 
 /** A Fold io verb, as the menu's table names it. */
 export type FoldIoCommand =
+  | { readonly kind: 'draw-pattern' }
   | { readonly kind: 'import-cp' }
   | { readonly kind: 'import-sample'; readonly sample: FoldSampleId }
   | { readonly kind: 'start-from-edit-folded-figure' }
@@ -99,6 +102,10 @@ export async function runFoldIoCommand(
 ): Promise<boolean> {
   const imports = useFoldImportUiStore.getState();
   switch (command.kind) {
+    case 'draw-pattern':
+      // Not awaited: it lasts as long as the window is open.
+      void drawFoldPattern();
+      return true;
     case 'import-cp':
       imports.open();
       return true;

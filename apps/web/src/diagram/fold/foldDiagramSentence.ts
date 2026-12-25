@@ -243,8 +243,12 @@ export function foldDiagramSentence(t: TFunction, step: FoldSentenceStep): strin
               number: step.number,
             })
           : t('panels:diagram.fold.instruction.unfold', 'Unfold.');
-    case 'cp-jump':
     case 'collapse':
+      if (step.does === 'unfolds') return t('panels:diagram.fold.instruction.unfold', 'Unfold.');
+      if (step.does === 'marks')
+        return t('panels:diagram.fold.instruction.precrease', 'Fold and unfold.');
+      return t('panels:diagram.fold.instruction.collapse', 'Collapse.');
+    case 'cp-jump':
       return t('panels:diagram.fold.instruction.collapse', 'Collapse.');
     // Only the layer order changes: no crease, so no arrow, and the diagrammer's words for it.
     case 'adjust-order':
