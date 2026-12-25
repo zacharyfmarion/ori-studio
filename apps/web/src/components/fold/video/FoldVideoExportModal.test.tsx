@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FOLD_TURNTABLE } from '../../../fold/canvas/placed/foldPlacedCamera';
 import { FOLD_TURN_VIEW } from '../../../fold/canvas/placed/foldPlacedViews';
 import type {
@@ -8,12 +8,16 @@ import type {
   FoldVideoReading,
   FoldVideoReadRequest,
   FoldVideoRecording,
+  FoldVideoSize,
   FoldVideoStudio,
   ReadFoldVideo,
 } from '../../../fold/video/foldVideo';
 import { foldVideoMomentAt, planFoldVideo } from '../../../fold/video/foldVideoPlan';
 import type { FoldVideoServices } from '../../../fold/video/foldVideoServices';
-import { DEFAULT_FOLD_VIDEO_SETTINGS } from '../../../fold/video/foldVideoSettings';
+import {
+  DEFAULT_FOLD_VIDEO_SETTINGS,
+  type FoldVideoSettings,
+} from '../../../fold/video/foldVideoSettings';
 import { useFoldVideoUiStore } from '../../../fold/video/foldVideoUiStore';
 import { installFocusOriginTracker } from '../../../keyboard/focusOrigin';
 import { FakeFoldClock } from '../../../lib/foldMotion/foldTransport.fixtures';
@@ -52,15 +56,16 @@ const READING: FoldVideoReading = {
   draws: true,
 };
 const ALL = { first: 0, last: 2 };
-const planAt = (rate: number) => planFoldVideo(READING.script.steps, { rate, diagram: 0 });
+const planAt = (rate: number, diagram = 0) =>
+  planFoldVideo(READING.script.steps, { rate, diagram });
 
 /** Draws at once, and makes a file when the test says so. */
 class StandInStudio implements FoldVideoStudio {
   readonly pictures: FoldVideoPicture[] = [];
   readonly recordings: FoldVideoRecording[] = [];
   drawFails = false;
-  /** Whether the browser can make a file. */
-  records = true;
+  /** Whether the browser can make a file of that size. */
+  records: (size: FoldVideoSize) => boolean = () => true;
   private making: {
     tell: (share: number) => void;
     resolve: (bytes: Uint8Array | null) => void;
@@ -70,7 +75,7 @@ class StandInStudio implements FoldVideoStudio {
   open = async () => true;
   addStep = async () => undefined;
   addMarks = async () => undefined;
-  canRecord = async () => this.records;
+  canRecord = async (size: FoldVideoSize) => this.records(size);
   draw = async (picture: FoldVideoPicture) => {
     this.pictures.push(picture);
     if (this.drawFails) throw new Error('The context was lost.');
@@ -127,6 +132,12 @@ let end: ReturnType<typeof vi.fn<() => void>>;
 let saveBinaryFile: ReturnType<typeof vi.fn<FileService['saveBinaryFile']>>;
 let stopTrackingFocus: () => void;
 
+beforeAll(() => {
+  // jsdom has none of what an open list asks for.
+  Element.prototype.hasPointerCapture ??= () => false;
+  Element.prototype.scrollIntoView ??= () => undefined;
+});
+
 beforeEach(() => {
   vi.stubGlobal(
     'ResizeObserver',
@@ -162,6 +173,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+/** The choices of the last video saved. */
+const remember = (settings: Partial<FoldVideoSettings>) =>
+  useSettingsStore.setState({ foldVideoExport: { ...DEFAULT_FOLD_VIDEO_SETTINGS, ...settings } });
 
 /** The window as it opens: nothing read. */
 function open(): void {
@@ -200,12 +215,37 @@ async function ready(
 const isOpen = () => useFoldVideoUiStore.getState().request !== null;
 const button = (name: string) => byRole(host, 'button', name) as HTMLButtonElement;
 const exportButton = () => host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
-const isOff = (control: HTMLButtonElement) =>
+const isOff = (control: HTMLButtonElement | HTMLInputElement) =>
   control.disabled || control.getAttribute('aria-disabled') === 'true';
 const click = (control: HTMLElement) => act(async () => control.click());
 const choose = (name: string) => click(button(name));
-const slider = () =>
-  host.querySelector<HTMLInputElement>('input[aria-label="Position in the video"]')!;
+const toggle = (name: string) => click(byRole(host, 'switch', name));
+const isChosen = (name: string) => button(name).getAttribute('aria-pressed') === 'true';
+/** Picks from a list as the keyboard does. */
+async function pick(list: string, name: string): Promise<void> {
+  const enter = (control: HTMLElement) =>
+    act(async () => {
+      control.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+  await enter(byRole(host, 'combobox', list));
+  await enter(byRole(document, 'option', name));
+}
+const field = (name: string) =>
+  host.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
+/** Puts a value in a field, as typing it does; a number is taken once focus leaves it. */
+async function fill(name: string, value: string): Promise<void> {
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+  const input = field(name);
+  await act(async () => {
+    input.focus();
+    setValue?.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => input.blur());
+}
+const slider = () => field('Position in the video');
+/** The file's size, as the window says it. */
+const pixels = () => / · (\d+ × \d+)/.exec(host.textContent)?.[1];
 const canvas = () => byRole(host, 'img', 'Export preview');
 const alert = () => allByRole(host, 'alert')[0]?.textContent ?? null;
 /** The time shown, and the whole of it. */
@@ -251,7 +291,7 @@ describe('opening the window', () => {
     expect(host.textContent).toContain('Working out the motion…');
     expect(isOff(exportButton())).toBe(true);
     expect(isOff(button('Play'))).toBe(true);
-    expect(isOff(button('Wide'))).toBe(false);
+    for (const name of ['4K', 'Slow']) expect(isOff(button(name))).toBe(false);
     expect(studio.pictures).toEqual([]);
   });
 
@@ -315,7 +355,7 @@ describe('opening the window', () => {
   });
 
   it('plays, but does not export, where the browser cannot make a video', async () => {
-    studio.records = false;
+    studio.records = () => false;
     await ready();
     expect(alert()).toContain('can’t make MP4 videos');
     expect(isOff(exportButton())).toBe(true);
@@ -327,7 +367,7 @@ describe('opening the window', () => {
     ['make a video', true],
   ])('sends the desktop app’s user to a browser where it cannot %s', async (_name, draws) => {
     vi.stubGlobal('isTauri', true);
-    studio.records = false;
+    studio.records = () => false;
     await ready({ draws });
     expect(alert()).toContain('try Ori Studio in Chrome or Firefox');
     expect(alert()).not.toContain('This browser');
@@ -366,11 +406,7 @@ describe('the preview', () => {
 
   it('goes where the slider is put, and stands still there', async () => {
     await ready();
-    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-    await act(async () => {
-      setValue?.call(slider(), '60');
-      slider().dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    await fill('Position in the video', '60');
     expectPictureOf(2000);
     expect(time()).toBe('0:02 / 0:06');
     expect(button('Play')).toBeDefined();
@@ -394,17 +430,36 @@ describe('the preview', () => {
     expectPictureOf(1740);
   });
 
-  it('leaves Space to a button the keyboard is on, and the arrows to the slider', async () => {
+  it('leaves Space to a button or a color the keyboard is on, and the arrows to the slider', async () => {
     await ready();
     await press('Tab');
-    act(() => button('Slow').focus());
-    expect((await press(' ')).defaultPrevented).toBe(false);
-    expect(button('Pause')).toBeDefined();
+    for (const control of [button('Slow'), field('Background')]) {
+      act(() => control.focus());
+      expect((await press(' ')).defaultPrevented).toBe(false);
+      expect(button('Pause')).toBeDefined();
+    }
     act(() => slider().focus());
     expect((await press('ArrowRight')).defaultPrevented).toBe(false);
     expectPictureOf(0);
     expect((await press(' ')).defaultPrevented).toBe(true);
     expect(button('Play')).toBeDefined();
+  });
+
+  it('leaves every key to a list that is open', async () => {
+    await ready();
+    await press('Tab');
+    act(() => byRole(host, 'combobox', 'Size').focus());
+    await press('Enter');
+    expect(document.activeElement).toBe(byRole(document, 'option', 'Square · 1:1'));
+    await press('ArrowRight');
+    expectPictureOf(0);
+    await press('Escape');
+    expect(allByRole(document, 'option')).toEqual([]);
+    expect(isOpen()).toBe(true);
+    await press('Enter');
+    await press(' ');
+    expect(allByRole(document, 'option')).toEqual([]);
+    expect(button('Pause')).toBeDefined();
   });
 
   it('takes Space back from a button that was only clicked', async () => {
@@ -463,12 +518,14 @@ describe('the choices', () => {
   it('keep the place and go on playing, whatever they change of the picture', async () => {
     await ready();
     await playFor(2000);
-    await choose('Tall');
+    await pick('Size', 'Reels and Shorts · 9:16');
     expect(host.textContent).toContain('Box.mp4 · 1080 × 1920');
     expect(canvas().style.getPropertyValue('--picture-aspect')).toBe(String(1080 / 1920));
-    await click(byRole(host, 'switch', 'Captions'));
+    await toggle('Captions');
+    await fill('Background', '#102030');
+    expect(canvas().style.getPropertyValue('--picture-background')).toBe('#102030');
     expectPictureOf(2000);
-    expect(studio.picture.look.captions).toBe(false);
+    expect(studio.picture.look).toMatchObject({ captions: false, background: '#102030' });
     await choose('Fast');
     expectPictureOf(2000);
     expect(time()).toBe('0:01 / 0:04');
@@ -490,24 +547,26 @@ describe('the choices', () => {
   it('are what the file is made of', async () => {
     await ready();
     await choose('This step');
-    await choose('Wide');
-    await choose('Slow');
-    await click(byRole(host, 'switch', 'Captions'));
+    await pick('Size', 'YouTube video · 16:9');
+    await choose('720p');
+    await choose('Custom');
+    await fill('Custom speed', '2');
+    await toggle('Captions');
+    await fill('Background', '#102030');
+    await toggle('Diagram first');
+    await fill('Shown for', '3.5');
     await drag(80, 30);
     await click(exportButton());
+    const { orbit } = studio.picture.look;
     expect(studio.recordings).toEqual([
       {
         range: { first: 1, last: 1 },
-        plan: planAt(0.6),
-        look: {
-          captions: false,
-          diagrams: false,
-          background: '#ffffff',
-          orbit: studio.picture.look.orbit,
-        },
-        size: { width: 1920, height: 1080 },
+        plan: planAt(2, 3500),
+        look: { captions: false, diagrams: true, background: '#102030', orbit },
+        size: { width: 1280, height: 720 },
       },
     ]);
+    expect(studio.picture.look).toEqual(studio.recordings[0]?.look);
     await studio.finish();
     expect(saveBinaryFile).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -521,7 +580,7 @@ describe('the choices', () => {
   it('open as they were for the last video saved, but for the steps and the angle', async () => {
     await ready();
     await choose('This step');
-    await choose('Tall');
+    await pick('Size', 'Reels and Shorts · 9:16');
     await choose('Slow');
     await drag(80, 30);
     await click(exportButton());
@@ -534,26 +593,171 @@ describe('the choices', () => {
       look: { captions: true, orbit: FOLD_TURN_VIEW },
     });
     expect(host.textContent).toContain('Box.mp4 · 1080 × 1920');
-    await choose('Wide');
+    const saved = useSettingsStore.getState().foldVideoExport;
+    expect(saved).toMatchObject({ size: 'reels', resolution: '1080p', speed: 'slow' });
+    await pick('Size', 'Custom');
+    await choose('Fast');
+    await toggle('Diagram first');
     await choose('Cancel');
-    expect(useSettingsStore.getState().foldVideoExport).toEqual({
-      shape: 'tall',
-      speed: 'slow',
-      captions: true,
-    });
+    expect(useSettingsStore.getState().foldVideoExport).toBe(saved);
+  });
+
+  it('of a speed or a diagram have a number only while it counts, right under them', async () => {
+    await ready();
+    expect(host.textContent).not.toMatch(/Custom speed|Shown for/);
+    await choose('Custom');
+    await toggle('Diagram first');
+    expect(host.textContent).toMatch(/Speed.*Custom speed.*Captions.*Diagram first.*Shown for/);
+    await choose('Normal');
+    await toggle('Diagram first');
+    expect(host.textContent).not.toMatch(/Custom speed|Shown for/);
+  });
+
+  it('keep the room of a row that goes away, where their column is scrolled', async () => {
+    await ready();
+    await toggle('Diagram first');
+    const options = byRole(host, 'switch', 'Diagram first').closest('section')!.parentElement!;
+    const column = options.parentElement!;
+    Object.defineProperty(column, 'clientHeight', { value: 400 });
+    column.scrollTop = 120;
+    await toggle('Diagram first');
+    expect(options.style.minHeight).toBe('520px');
+    column.scrollTop = 0;
+    await toggle('Captions');
+    expect(options.style.minHeight).toBe('');
+  });
+
+  it('of a custom speed start from the speed it was, and hold it to hundredths', async () => {
+    await ready();
+    await choose('Fast');
+    await choose('Custom');
+    expect(field('Custom speed').value).toBe('1.7');
+    expect(time()).toBe('0:00 / 0:04');
+    await fill('Custom speed', '0.333');
+    expect(field('Custom speed').value).toBe('0.33');
+    expect(time()).toBe('0:00 / 0:20');
+    // It is custom already.
+    await choose('Custom');
+    expect(field('Custom speed').value).toBe('0.33');
+    await fill('Custom speed', '99');
+    expect(field('Custom speed').value).toBe('4');
+  });
+});
+
+describe('the size', () => {
+  /** No side longer than 1440p’s. */
+  const upTo1440p = ({ width, height }: FoldVideoSize) => Math.max(width, height) <= 2560;
+
+  it('is that of what the video is for, as sharp as it is chosen', async () => {
+    await ready();
+    expect(pixels()).toBe('1080 × 1080');
+    await pick('Size', 'YouTube video · 16:9');
+    expect(pixels()).toBe('1920 × 1080');
+    await choose('4K');
+    expect(pixels()).toBe('3840 × 2160');
+    await pick('Size', 'Instagram post · 4:5');
+    expect(pixels()).toBe('2160 × 2700');
+    await choose('720p');
+    expect(pixels()).toBe('720 × 900');
+  });
+
+  it('starts from the pixels it was once it is custom, its sides in place of the resolution', async () => {
+    await ready();
+    await pick('Size', 'Reels and Shorts · 9:16');
+    await choose('720p');
+    await pick('Size', 'Custom');
+    expect(queryByRole(host, 'group', 'Resolution')).toBeNull();
+    expect([field('Width').value, field('Height').value]).toEqual(['720', '1280']);
+    expect(pixels()).toBe('720 × 1280');
+    // Even, and no more pixels than 4K has.
+    await fill('Width', '1001');
+    expect(pixels()).toBe('1002 × 1280');
+    await fill('Height', '9999');
+    await fill('Width', '9999');
+    expect(pixels()).toBe('2160 × 3840');
+    await fill('Width', '1');
+    expect(pixels()).toBe('240 × 3840');
+    await pick('Size', 'Square · 1:1');
+    expect(pixels()).toBe('720 × 720');
+  });
+
+  it('is never one this browser cannot make, and says why', async () => {
+    studio.records = upTo1440p;
+    await ready();
+    await choose('4K');
+    expect(pixels()).toBe('2160 × 2160');
+    await pick('Size', 'YouTube video · 16:9');
+    expect(pixels()).toBe('2560 × 1440');
+    expect(isChosen('1440p')).toBe(true);
+    expect(isOff(button('4K'))).toBe(true);
+    act(() => button('4K').focus());
+    expect(document.body.textContent).toContain('This device can’t make a video of this size.');
+    await choose('4K');
+    expect(pixels()).toBe('2560 × 1440');
+    // What was asked for is still wanted where it can be had.
+    await pick('Size', 'Square · 1:1');
+    expect(pixels()).toBe('2160 × 2160');
+  });
+
+  it('stays remembered as it was where it cannot be made, until a video is saved', async () => {
+    remember({ size: 'youtube', resolution: '4k' });
+    const remembered = () => useSettingsStore.getState().foldVideoExport.resolution;
+    studio.records = upTo1440p;
+    await ready();
+    expect(pixels()).toBe('2560 × 1440');
+    await choose('Cancel');
+    expect(remembered()).toBe('4k');
+    await ready();
+    await click(exportButton());
+    expect(studio.recordings[0]?.size).toEqual({ width: 2560, height: 1440 });
+    await studio.finish();
+    expect(remembered()).toBe('1440p');
+  });
+
+  it('says when a custom one cannot be made, and exports none', async () => {
+    studio.records = upTo1440p;
+    await ready();
+    await pick('Size', 'Custom');
+    await fill('Width', '2562');
+    expect(alert()).toBe('This device can’t make a video of this size.');
+    expect(isOff(exportButton())).toBe(true);
+    await fill('Width', '2560');
+    expect(alert()).toBeNull();
+    expect(isOff(exportButton())).toBe(false);
+  });
+
+  it('refuses nothing before the browser has', async () => {
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    studio.canRecord = async (size) => {
+      await answered;
+      return upTo1440p(size);
+    };
+    remember({ size: 'youtube', resolution: '4k' });
+    await ready();
+    expect(pixels()).toBe('3840 × 2160');
+    expect(isOff(button('4K'))).toBe(false);
+    expect(isOff(exportButton())).toBe(true);
+    await act(async () => answer());
+    expect(pixels()).toBe('2560 × 1440');
+    expect(isOff(exportButton())).toBe(false);
+
+    // Of another custom size too: until then it is as it was.
+    await pick('Size', 'Custom');
+    studio.canRecord = () => new Promise(() => {});
+    await fill('Width', '2000');
+    expect(alert()).toBeNull();
+    expect(isOff(exportButton())).toBe(false);
   });
 });
 
 describe('exporting', () => {
-  it('holds the preview and the choices, and shows how far it is', async () => {
+  it('holds the preview, and shows how far it is', async () => {
     await ready();
     await playFor(2000);
     await click(exportButton());
     expect(clock.pendingFrames).toBe(0);
-    for (const control of [button('This step'), button('Tall'), button('Slow'), button('Play')]) {
-      expect(isOff(control)).toBe(true);
-    }
-    expect(slider().disabled).toBe(true);
+    for (const control of [button('Play'), slider()]) expect(isOff(control)).toBe(true);
     const asked = studio.pictures.length;
     studio.progress(0.426);
     const bar = byRole(host, 'progressbar', 'Making the video');
@@ -564,6 +768,22 @@ describe('exporting', () => {
     await studio.finish();
     expect(toastSuccess).toHaveBeenCalledWith('Exported Box.mp4');
     expect(isOpen()).toBe(false);
+  });
+
+  it.each<[string, Partial<FoldVideoSettings>]>([
+    ['with names', {}],
+    ['that are custom', { size: 'custom', speed: 'custom', diagrams: true }],
+  ])('holds every choice, of ones %s', async (_name, settings) => {
+    const controls = () => [
+      ...byRole(host, 'switch', 'Captions')
+        .closest('section')!
+        .querySelectorAll<HTMLButtonElement | HTMLInputElement>('button, input'),
+    ];
+    remember(settings);
+    await ready();
+    expect(controls().filter(isOff)).toEqual([]);
+    await click(exportButton());
+    expect(controls().filter((control) => !isOff(control))).toEqual([]);
   });
 
   it('ends on Stop, and leaves the window as it was', async () => {
@@ -687,16 +907,19 @@ describe('exporting', () => {
 describe('what is counted', () => {
   it('a video saved, by its choices', async () => {
     await ready({}, [2]);
-    await choose('Wide');
+    await pick('Size', 'YouTube video · 16:9');
     await drag(80, 30);
     await click(exportButton());
     clock.wait(12_000);
     await studio.finish();
     expect(track).toHaveBeenCalledExactlyOnceWith('fold video exported', {
       scope: 'all',
-      shape: 'wide',
+      size: 'youtube',
+      resolution: '1080p',
       speed: 'normal',
       captions: 'on',
+      background: 'white',
+      diagrams: 'off',
       turned: 'yes',
       cuts: 'some',
       step_count_bucket: expect.any(String),

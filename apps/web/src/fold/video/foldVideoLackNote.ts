@@ -1,8 +1,15 @@
 import type { TFunction } from 'i18next';
 import { isDesktopRuntime } from '../../platform/runtime';
 
-/** Why no video can be made here: what the browser lacks. The desktop app draws with whatever its system gives it, and a browser there may do better. */
-export function foldVideoLackNote(lacks: 'drawing' | 'encoding', t: TFunction): string {
+/**
+ * Why a video cannot be made here: what the browser lacks, or that it makes
+ * none of that size. The desktop app draws with whatever its system gives it,
+ * and a browser there may do better.
+ */
+export function foldVideoLackNote(lacks: 'drawing' | 'encoding' | 'size', t: TFunction): string {
+  if (lacks === 'size') {
+    return t('dialogs:foldVideo.sizeRefused', 'This device can’t make a video of this size.');
+  }
   if (isDesktopRuntime()) {
     return t(
       'dialogs:foldVideo.notOnDesktop',

@@ -899,15 +899,27 @@ describe('foldVideoExport', () => {
 
   it('opens on a square video at normal speed with captions, until one has been saved', async () => {
     localStorage.removeItem(KEY);
-    expect((await freshSettingsStore()).getState().foldVideoExport).toEqual({
-      shape: 'square',
+    expect((await freshSettingsStore()).getState().foldVideoExport).toMatchObject({
+      size: 'square',
+      resolution: '1080p',
       speed: 'normal',
       captions: true,
     });
   });
 
   it('remembers how the last video was made, and nothing else about it', async () => {
-    const made = { shape: 'tall', speed: 'fast', captions: false } as const;
+    const made = {
+      size: 'custom',
+      resolution: '1440p',
+      width: 1600,
+      height: 1000,
+      speed: 'custom',
+      rate: 2.5,
+      captions: false,
+      background: '#102030',
+      diagrams: true,
+      diagramSeconds: 3.5,
+    } as const;
     useSettingsStore.getState().rememberFoldVideoExport({ ...made, scope: 'this' } as typeof made);
     expect(useSettingsStore.getState().foldVideoExport).toEqual(made);
     expect(readJson(KEY, null)).toEqual(made);
@@ -915,15 +927,15 @@ describe('foldVideoExport', () => {
   });
 
   it('reads what a newer build or a damaged store left there field by field', async () => {
-    localStorage.setItem(KEY, JSON.stringify({ shape: 'round', speed: 'slow', captions: 'yes' }));
-    expect((await freshSettingsStore()).getState().foldVideoExport).toEqual({
-      shape: 'square',
+    localStorage.setItem(KEY, JSON.stringify({ size: 'round', speed: 'slow', captions: 'yes' }));
+    expect((await freshSettingsStore()).getState().foldVideoExport).toMatchObject({
+      size: 'square',
       speed: 'slow',
       captions: true,
     });
-    localStorage.setItem(KEY, JSON.stringify({ shape: 'toString', speed: null }));
+    localStorage.setItem(KEY, '"reels"');
     expect((await freshSettingsStore()).getState().foldVideoExport).toMatchObject({
-      shape: 'square',
+      size: 'square',
       speed: 'normal',
     });
   });

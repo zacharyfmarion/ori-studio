@@ -10,7 +10,7 @@ import { useFoldVideoUiStore, type FoldVideoRequest } from '../../../fold/video/
 import { useFoldVideoExport } from '../../../fold/video/useFoldVideoExport';
 import { focusOwnsArrowKeys } from '../../../keyboard/arrowKeyOwners';
 import { focusedByPointer } from '../../../keyboard/focusOrigin';
-import { isShortcutEditingTarget } from '../../../keyboard/shortcutDispatcher';
+import { isOpenLayerTarget, isShortcutEditingTarget } from '../../../keyboard/shortcutDispatcher';
 import { useWorkspaceStore } from '../../../store/workspaceStore';
 import { shownFoldTitle } from '../../../store/workspaceStore/foldState';
 import { ClosedWhenLeft } from '../../ClosedWhenLeft';
@@ -85,15 +85,16 @@ export function FoldVideoExportDialog({
 
 /**
  * Space plays and pauses, ← and → go a step back and on, wherever focus is
- * but on a control that uses the key itself: a button the keyboard reached
- * keeps its Space, a slider its arrows.
+ * but on a control that uses the key itself: a button or a color the keyboard
+ * reached keeps its Space, a slider its arrows, an open list every key.
  */
 function runPlayerKey(event: KeyboardEvent, player: FoldVideoPlayer): void {
   if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
   const focus = event.target instanceof Element ? event.target : null;
+  if (isOpenLayerTarget(focus)) return;
   if (event.key === ' ') {
-    const button = focus?.closest('button') ?? null;
-    if (button && !focusedByPointer(button)) return;
+    const control = focus?.closest('button, input[type="color"]') ?? null;
+    if (control && !focusedByPointer(control)) return;
     event.preventDefault();
     if (!event.repeat) player.toggle();
   } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {

@@ -1,15 +1,14 @@
 /**
- * The video window's state and verbs: what the video is to be, its preview,
- * and the file.
+ * The video window's state and verbs: what the video is to be
+ * (`useFoldVideoChoices.ts`), its preview, and the file.
  *
- * The choices are a draft seeded from the last video saved, so a window closed
- * without one changes nothing. The preview follows them through the player,
- * which keeps the time to itself (`foldVideoPlayer.ts`): a picture is never a
- * render of the window. One studio draws the preview and makes the file, one
- * thing at a time, so the player holds still while a file is being made.
+ * The preview follows the choices through the player, which keeps the time to
+ * itself (`foldVideoPlayer.ts`): a picture is never a render of the window. One
+ * studio draws the preview and makes the file, one thing at a time, so the
+ * player holds still while a file is being made.
  */
 import { proxy } from 'comlink';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import type { PaperExportLastSave } from '../../analytics/events';
@@ -22,23 +21,13 @@ import { exportFilename } from '../../platform/exportFilename';
 import { useSettingsStore } from '../../store/settingsStore';
 import type { FoldOrbitAngles } from '../canvas/placed/foldPlacedCamera';
 import { FOLD_TURN_VIEW, isFoldOrbitStill } from '../canvas/placed/foldPlacedViews';
-import {
-  FOLD_VIDEO_RATES,
-  FOLD_VIDEO_SIZES,
-  type FoldVideoRange,
-  type FoldVideoReading,
-  type FoldVideoRecording,
-  type FoldVideoSize,
-} from './foldVideo';
+import type { FoldVideoRange, FoldVideoReading, FoldVideoRecording } from './foldVideo';
 import { planFoldVideo } from './foldVideoPlan';
 import { FoldVideoPlayer } from './foldVideoPlayer';
 import type { FoldVideoServices } from './foldVideoServices';
-import {
-  normalizeFoldVideoSettings,
-  type FoldVideoScope,
-  type FoldVideoSettings,
-} from './foldVideoSettings';
+import { foldVideoRate, type FoldVideoScope } from './foldVideoSettings';
 import { reportFoldVideoFailure } from './reportFoldVideoFailure';
+import { useFoldVideoChoices, type FoldVideoChoices } from './useFoldVideoChoices';
 import { useFoldVideoReading, type FoldVideoReadingBinding } from './useFoldVideoReading';
 
 /** What Export is doing: making the file, ending that on Stop, or waiting for the save dialog. */
@@ -51,15 +40,10 @@ interface MadeVideo {
   encodeMs: number;
 }
 
-export interface FoldVideoExportBinding extends Omit<FoldVideoReadingBinding, 'session'> {
-  settings: FoldVideoSettings;
-  patch: (next: Partial<FoldVideoSettings>) => void;
+export interface FoldVideoExportBinding
+  extends Omit<FoldVideoReadingBinding, 'session'>, FoldVideoChoices {
   scope: FoldVideoScope;
   setScope: (scope: FoldVideoScope) => void;
-  /** The file's pixels. */
-  size: FoldVideoSize;
-  /** Whether this browser can make a file of that size; null until it has said. */
-  records: boolean | null;
   /** The steps it plays; null until the sequence is known. */
   range: FoldVideoRange | null;
   player: FoldVideoPlayer;
@@ -92,19 +76,15 @@ export function useFoldVideoExport({
   const { session, ...read } = useFoldVideoReading(services);
   const { reading, steps, cuts, status } = read;
 
-  const [settings, setSettings] = useState(() => useSettingsStore.getState().foldVideoExport);
-  const { shape, speed, captions } = settings;
-  const size = FOLD_VIDEO_SIZES[shape];
-  const pace = useMemo(() => ({ rate: FOLD_VIDEO_RATES[speed], diagram: 0 }), [speed]);
-  const plan = useMemo(() => planFoldVideo(steps, pace), [steps, pace]);
+  const choices = useFoldVideoChoices(session, reading);
+  const { settings, size, records } = choices;
+  const { captions, diagrams, background } = settings;
+  const rate = foldVideoRate(settings);
+  const diagram = diagrams ? Math.round(settings.diagramSeconds * 1000) : 0;
+  const plan = useMemo(() => planFoldVideo(steps, { rate, diagram }), [steps, rate, diagram]);
   const look = useMemo(
-    () => ({ captions, diagrams: pace.diagram > 0, background: '#ffffff' }),
-    [captions, pace]
-  );
-  const patch = useCallback(
-    (next: Partial<FoldVideoSettings>) =>
-      setSettings((current) => normalizeFoldVideoSettings({ ...current, ...next })),
-    []
+    () => ({ captions, diagrams, background }),
+    [captions, diagrams, background]
   );
   const [scope, setScope] = useState<FoldVideoScope>('all');
   const range = useMemo(() => (reading ? rangeOf(reading, scope) : null), [reading, scope]);
@@ -141,19 +121,6 @@ export function useFoldVideoExport({
   const stop = useRef<AbortController | null>(null);
   const lastSave = useRef<PaperExportLastSave>('none');
   const filename = exportFilename(fileStemOf(title, reading, scope), 'mp4');
-  const [records, setRecords] = useState<boolean | null>(null);
-  useEffect(() => {
-    let asked = true;
-    session.current?.studio.canRecord(size).then(
-      (can) => {
-        if (asked) setRecords(can);
-      },
-      () => undefined
-    );
-    return () => {
-      asked = false;
-    };
-  }, [session, reading, size]);
   const canExport = status === 'ready' && work === null && records === true;
 
   const exportFailed = (stage: 'encode' | 'save', cause: unknown) => {
@@ -245,12 +212,9 @@ export function useFoldVideoExport({
 
   return {
     ...read,
-    settings,
-    patch,
+    ...choices,
     scope,
     setScope,
-    size,
-    records,
     range,
     player,
     turn,

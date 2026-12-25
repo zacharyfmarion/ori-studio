@@ -13,7 +13,7 @@ import type { FoldOrbitAngles, Vec3 } from '../canvas/placed/foldPlacedCamera';
 import type { FoldCutReason, FoldMotionLeg, FoldStill } from '../engine/foldEngineMotionWire';
 import type { FoldVideoMoment, FoldVideoPlan } from './foldVideoPlan';
 
-export type FoldVideoShape = 'square' | 'wide' | 'tall';
+export type FoldVideoShape = 'square' | 'wide' | 'tall' | 'portrait';
 export type FoldVideoSpeed = 'slow' | 'normal' | 'fast';
 
 export interface FoldVideoSize {
@@ -21,11 +21,12 @@ export interface FoldVideoSize {
   height: number;
 }
 
-/** The file's pixels, by shape. */
+/** The file's pixels at 1080p, by shape. */
 export const FOLD_VIDEO_SIZES: Record<FoldVideoShape, FoldVideoSize> = {
   square: { width: 1080, height: 1080 },
   wide: { width: 1920, height: 1080 },
   tall: { width: 1080, height: 1920 },
+  portrait: { width: 1080, height: 1350 },
 };
 
 /** How many of the plan's milliseconds pass in one of the video's, at each speed. */

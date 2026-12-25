@@ -34,7 +34,7 @@
     calc((100cqh - 2 * var(--inset)) * var(--picture-aspect, 1))
   );
   aspect-ratio: var(--picture-aspect, 1);
-  background: #ffffff;
+  background: var(--picture-background, #ffffff);
   box-shadow: 0 0 0 1px var(--border-subtle);
   object-fit: contain;
   user-select: none;

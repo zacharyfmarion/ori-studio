@@ -2393,7 +2393,8 @@ export const ANALYTICS_EVENTS = {
    * steps it plays and how long it took to make. Which choices earn their
    * place, how often the motion falls back to a cut, and whether making one is
    * quick on people's own machines. The file service's `file exported` fires
-   * for the same save. Never a title, a step's words or the angle.
+   * for the same save. Never a title, a step's words or the angle, nor the
+   * pixels, the rate, the color or the seconds chosen.
    */
   foldVideoExported: 'fold video exported',
   /**

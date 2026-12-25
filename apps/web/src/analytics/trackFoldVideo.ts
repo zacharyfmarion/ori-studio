@@ -20,13 +20,19 @@ export interface FoldVideoExportedEvent extends FoldVideoSettings {
   encodeMs: number;
 }
 
-/** A Fold sequence was saved as a video: its choices as enums, its counts bucketed. */
+/**
+ * A Fold sequence was saved as a video: its choices as enums, its counts
+ * bucketed. Of a custom size, a custom speed and a color, only that it is one.
+ */
 export function trackFoldVideoExported(video: FoldVideoExportedEvent): void {
   track(ANALYTICS_EVENTS.foldVideoExported, {
     scope: video.scope,
-    shape: video.shape,
+    size: video.size,
+    resolution: video.size === 'custom' ? 'custom' : video.resolution,
     speed: video.speed,
     captions: video.captions ? 'on' : 'off',
+    background: video.background === '#ffffff' ? 'white' : 'other',
+    diagrams: video.diagrams ? 'on' : 'off',
     turned: video.turned ? 'yes' : 'no',
     cuts: video.cuts ? 'some' : 'none',
     step_count_bucket: bucketCount(video.steps, COUNT_BUCKETS),

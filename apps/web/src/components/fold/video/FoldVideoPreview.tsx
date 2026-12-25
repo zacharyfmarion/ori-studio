@@ -40,7 +40,7 @@ export function FoldVideoPreview({ binding }: { binding: FoldVideoExportBinding 
 
 function Picture({ binding, live }: { binding: FoldVideoExportBinding; live: boolean }) {
   const { t } = useTranslation();
-  const { player, size, status, turned, turn } = binding;
+  const { player, settings, size, status, turned, turn } = binding;
   const aspect = size.width / size.height;
   const canvasRef = useScreen(player, aspect);
   const picture = useSyncExternalStore(player.subscribe, player.picture);
@@ -57,7 +57,12 @@ function Picture({ binding, live }: { binding: FoldVideoExportBinding; live: boo
       <canvas
         ref={canvasRef}
         className={styles.picture}
-        style={{ '--picture-aspect': String(aspect) } as CSSProperties}
+        style={
+          {
+            '--picture-aspect': String(aspect),
+            '--picture-background': settings.background,
+          } as CSSProperties
+        }
         role="img"
         aria-label={t('dialogs:export.preview', 'Export preview')}
         data-blank={picture === 'none' || undefined}

@@ -2,6 +2,7 @@ import { act, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { byRole } from '../../test/roleQueries';
+import { NumberField } from './NumberField';
 import { PreviewDialog } from './PreviewDialog';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -74,6 +75,14 @@ describe('PreviewDialog', () => {
     press(option, ' ');
     press(document.body, 'ArrowRight');
     expect(heard).toEqual(['dialog  ', 'option  ', 'dialog ArrowRight']);
+  });
+
+  it('submits with a number that lies between two steps of its field', () => {
+    const onSubmit = vi.fn();
+    const field = { label: 'Speed', value: 1.33, min: 0.25, max: 4, step: 0.05 };
+    render({ onSubmit, options: <NumberField {...field} onCommit={() => undefined} /> });
+    act(() => byRole(dialog(), 'button', 'Export').click());
+    expect(onSubmit).toHaveBeenCalledOnce();
   });
 
   it('leaves the keys to a dialog opened over it', () => {

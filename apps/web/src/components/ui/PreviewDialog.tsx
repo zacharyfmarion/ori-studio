@@ -118,6 +118,9 @@ export function PreviewDialog({
         </header>
         <form
           className="simple-modal__body export-modal paper-export"
+          // A NumberField holds itself to its range, and takes numbers between
+          // its steps, which the browser would refuse to submit.
+          noValidate
           onSubmit={(event) => {
             event.preventDefault();
             onSubmit();
