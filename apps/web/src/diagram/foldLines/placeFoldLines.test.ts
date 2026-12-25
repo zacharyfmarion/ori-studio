@@ -186,6 +186,20 @@ describe('creases on a step’s picture', () => {
     expect(placed([0, 0])).toEqual(['mountain 0,0.5 to 0.5,0.5']);
   });
 
+  it('are whole on a layer before they run on over the strip of the one behind it', () => {
+    // Folded in half again, the layer in front a little below the one behind: nearly in line with a part of it alone.
+    const [under, over] = BOOK;
+    const again = [
+      crease('valley', [-0.5, 0], [0, 0]),
+      crease('mountain', [0, 0], [0.3, 0]),
+      crease('mountain', [0.3, 0], [0.5, 0]),
+    ];
+    expect(drawn([under!, { ...over!, spread: [0.03, 0.013] }], again)).toEqual([
+      'valley 0.03,0.506 to 0.523,0.506',
+      'valley 0,0.494 to 0.03,0.494 bared',
+    ]);
+  });
+
   it('run on over the strip where they reach it from paper that was seen before', () => {
     // The right quarter of the sheet folded over, on what lies between 0 and 0.25.
     const faces = (spread: Pt): FoldedFace[] => [
