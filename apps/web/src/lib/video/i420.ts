@@ -1,6 +1,7 @@
 /**
  * Pictures as a video encoder takes them (I420): a brightness for every pixel,
- * then two numbers for the colour of every square of four, how blue and how red.
+ * row by row from the top, then two numbers for the colour of every square of
+ * four, how blue they all are and then how red.
  *
  * An encoder would read a canvas itself, but not the same way in every browser:
  * Chrome writes the full range of brightness, which other players take for the
@@ -16,59 +17,18 @@ export const I420_COLORS = {
   fullRange: false,
 } as const satisfies VideoColorSpaceInit;
 
+/**
+ * BT.709 in whole numbers: what a pixel's red, green and blue each add to a
+ * number, in 65536ths, and what the number is with none of them. The colours'
+ * shares add up to nothing, so white, gray and black have exactly no colour.
+ */
+export const I420_NUMBERS = {
+  brightness: { shares: [11966, 40254, 4064], none: 16 },
+  blue: { shares: [-6596, -22189, 28785], none: 128 },
+  red: { shares: [28785, -26145, -2640], none: 128 },
+} as const;
+
 /** The bytes a picture takes. */
 export function i420Length(width: number, height: number): number {
   return (width * height * 3) / 2;
-}
-
-// BT.709 in whole numbers, in 65536ths and rounded. The colours' shares add up
-// to nothing, so white, gray and black have exactly no colour.
-const BLACK = (16 << 16) + (1 << 15);
-const NO_COLOR = (128 << 18) + (1 << 17);
-
-function brightness(pixel: number): number {
-  const red = pixel & 255;
-  const green = (pixel >> 8) & 255;
-  const blue = (pixel >> 16) & 255;
-  return (11966 * red + 40254 * green + 4064 * blue + BLACK) >> 16;
-}
-
-/**
- * Writes a picture's RGBA pixels to `out`. Both its sides are even. With
- * `bottomRowFirst` the pixels start at the bottom row, as WebGL reads them.
- */
-export function writeI420(
-  pixels: Uint8Array | Uint8ClampedArray,
-  width: number,
-  height: number,
-  out: Uint8Array,
-  bottomRowFirst = false
-): void {
-  // A pixel at a time rather than a byte: half the time in Firefox.
-  const rgba = new Int32Array(pixels.buffer, pixels.byteOffset, width * height);
-  let blueAt = width * height;
-  let redAt = blueAt + blueAt / 4;
-  for (let row = 0; row < height; row += 2) {
-    const upper = (bottomRowFirst ? height - 1 - row : row) * width;
-    const lower = bottomRowFirst ? upper - width : upper + width;
-    const outUpper = row * width;
-    const outLower = outUpper + width;
-    for (let x = 0; x < width; x += 2) {
-      const a = rgba[upper + x];
-      const b = rgba[upper + x + 1];
-      const c = rgba[lower + x];
-      const d = rgba[lower + x + 1];
-      out[outUpper + x] = brightness(a);
-      out[outUpper + x + 1] = brightness(b);
-      out[outLower + x] = brightness(c);
-      out[outLower + x + 1] = brightness(d);
-      // The four pixels' sums, red and blue side by side in one number.
-      const redBlue = (a & 0xff00ff) + (b & 0xff00ff) + (c & 0xff00ff) + (d & 0xff00ff);
-      const red = redBlue & 0xffff;
-      const blue = redBlue >> 16;
-      const green = ((a >> 8) & 255) + ((b >> 8) & 255) + ((c >> 8) & 255) + ((d >> 8) & 255);
-      out[blueAt++] = (-6596 * red - 22189 * green + 28785 * blue + NO_COLOR) >> 18;
-      out[redAt++] = (28785 * red - 26145 * green - 2640 * blue + NO_COLOR) >> 18;
-    }
-  }
 }

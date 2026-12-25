@@ -42,9 +42,9 @@ export function withoutDoubledBytes(header: Uint8Array): Uint8Array {
 }
 
 /**
- * The header saying that the pictures are in the limited range, as `writeI420`
- * makes them. macOS's system web view says the full range whatever it is given,
- * and a player that believes it shows white paper gray.
+ * The header saying that the pictures are in the limited range, as `i420.ts` has
+ * them. macOS's system web view says the full range whatever it is given, and a
+ * player that believes it shows white paper gray.
  */
 export function sayLimitedRange(header: Uint8Array): Uint8Array {
   const film = settingsAt(header, SETTINGS_AT);

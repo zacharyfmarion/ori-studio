@@ -1,11 +1,11 @@
 /** Lays one picture of a video over another, part of it showing. */
 import type { FoldVideoSize } from './foldVideo';
-import { drawFoldVideoRectangle, foldVideoProgram } from './foldVideoProgram';
-
-const VERTEX = `#version 300 es
-void main() {
-  gl_Position = vec4(4.0 * float(gl_VertexID & 1) - 1.0, 4.0 * float(gl_VertexID >> 1) - 1.0, 0.0, 1.0);
-}`;
+import {
+  copyFoldVideoPicture,
+  drawFoldVideoRectangle,
+  foldVideoProgram,
+  WHOLE_PICTURE,
+} from './foldVideoProgram';
 
 const FRAGMENT = `#version 300 es
 precision mediump float;
@@ -21,18 +21,14 @@ export class FoldVideoCrossfade {
   private readonly kept: WebGLTexture;
 
   constructor(private readonly gl: WebGL2RenderingContext) {
-    this.program = foldVideoProgram(gl, VERTEX, FRAGMENT);
+    this.program = foldVideoProgram(gl, WHOLE_PICTURE, FRAGMENT);
     this.kept = gl.createTexture();
   }
 
   /** Keep the picture on the canvas. */
-  keep({ width, height }: FoldVideoSize): void {
+  keep(size: FoldVideoSize): void {
     const { gl, kept } = this;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, kept);
-    gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 0, 0, width, height, 0);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    copyFoldVideoPicture(gl, kept, size);
     gl.bindTexture(gl.TEXTURE_2D, null);
   }
 

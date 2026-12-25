@@ -1,4 +1,12 @@
-/** The program of one of the flat things drawn over a video's paper. Throws unless the context was lost, which shows elsewhere. */
+import type { FoldVideoSize } from './foldVideo';
+
+/** The corners of a triangle that covers the whole picture. */
+export const WHOLE_PICTURE = `#version 300 es
+void main() {
+  gl_Position = vec4(4.0 * float(gl_VertexID & 1) - 1.0, 4.0 * float(gl_VertexID >> 1) - 1.0, 0.0, 1.0);
+}`;
+
+/** One of the programs a video has beside the painter's. Throws unless the context was lost, which shows elsewhere. */
 export function foldVideoProgram(
   gl: WebGL2RenderingContext,
   vertex: string,
@@ -18,7 +26,7 @@ export function foldVideoProgram(
   }
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost())
-    throw new Error(`What lies over the paper cannot be drawn: ${gl.getProgramInfoLog(program)}`);
+    throw new Error(`The video’s pictures cannot be made: ${gl.getProgramInfoLog(program)}`);
   return program;
 }
 
@@ -38,4 +46,17 @@ export function drawFoldVideoRectangle(
   gl.disable(gl.BLEND);
   gl.enable(gl.DEPTH_TEST);
   gl.bindTexture(gl.TEXTURE_2D, null);
+}
+
+/** Copies the picture on the canvas to a texture, and leaves that bound. */
+export function copyFoldVideoPicture(
+  gl: WebGL2RenderingContext,
+  texture: WebGLTexture,
+  { width, height }: FoldVideoSize
+): void {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 0, 0, width, height, 0);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
 }

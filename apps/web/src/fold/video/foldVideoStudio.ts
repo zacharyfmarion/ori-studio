@@ -22,8 +22,8 @@ export interface FoldVideoCanvas {
   draw: (frame: FoldVideoFrame, style: PaperStyle, marks: ImageBitmap | null) => void;
   /** The picture just drawn, handed over. */
   take: () => ImageBitmap;
-  /** The picture just drawn as RGBA pixels, its bottom row first. */
-  read: (pixels: Uint8Array) => void;
+  /** The picture just drawn as the encoder takes it, in an array that is used again for the next. */
+  read: () => Uint8Array;
 }
 
 export interface FoldVideoStudioTools {
@@ -100,15 +100,19 @@ export function createFoldVideoStudio(tools: FoldVideoStudioTools): FoldVideoStu
     return canvas;
   };
 
-  const paint = async (frame: FoldVideoFrame): Promise<FoldVideoCanvas> => {
+  /** Draws a frame, and has the picture off the canvas before the browser can take that back. */
+  const paint = async <Picture>(
+    frame: FoldVideoFrame,
+    off: (canvas: FoldVideoCanvas) => Picture
+  ): Promise<Picture> => {
     const drawn = await marksOf(frame);
     try {
-      return paintOnce(frame, drawn);
+      return off(paintOnce(frame, drawn));
     } catch (error) {
       if (!(error instanceof WebGlContextLostError)) throw error;
       // The browser took the canvas back (a graphics reset, too many in use): start another.
       canvas = null;
-      return paintOnce(frame, drawn);
+      return off(paintOnce(frame, drawn));
     }
   };
 
@@ -133,7 +137,7 @@ export function createFoldVideoStudio(tools: FoldVideoStudioTools): FoldVideoStu
     async draw(asked) {
       const frame = opened().film.frameAt(asked);
       if (!frame || (shown && sameFoldVideoFrame(shown, frame))) return null;
-      const picture = (await paint(frame)).take();
+      const picture = await paint(frame, (canvas) => canvas.take());
       shown = frame;
       const { next } = frame;
       // Once this picture is on its way, so that the next paper does not start with a stumble. If it
@@ -156,17 +160,15 @@ export function createFoldVideoStudio(tools: FoldVideoStudioTools): FoldVideoStu
         const file = await tools.openFile(size);
         run.file = file;
         if (run.stopped) file.cancel();
-        const pixels = new Uint8Array(size.width * size.height * 4);
-        let last: FoldVideoFrame | null = null;
+        let last: { frame: FoldVideoFrame; picture: Uint8Array } | null = null;
         let lookedUp = tools.now();
         for (let k = 0; k < frames; k += 1) {
           const moment = foldVideoMomentAt(plan, range, k * foldVideoFrameMs(plan));
           const frame = film.frameAt({ ...video, moment });
           if (!frame) throw new Error('The video still lacks some of its steps.');
-          const same = last !== null && sameFoldVideoFrame(last, frame);
-          if (!same) (await paint(frame)).read(pixels);
-          last = frame;
-          await file.add(same ? null : pixels);
+          if (!last || !sameFoldVideoFrame(last.frame, frame))
+            last = { frame, picture: await paint(frame, (canvas) => canvas.read()) };
+          await file.add(last.picture);
           if (tools.now() - lookedUp < LOOK_UP_MS) continue;
           onProgress(k / frames);
           await tools.nextTask();

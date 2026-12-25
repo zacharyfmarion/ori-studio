@@ -8,9 +8,10 @@ const SQUARE: Mp4Format = { width: 1080, height: 1080, fps: 30, bitrate: 4_000_0
 /** What macOS's system web view hands out: right but for the bit that says the range is full. */
 const HEADER = '01640020ffe1001127640020ac5650110089e5966e0404040401000428ee3cb0fdf8f800';
 
-const gray = (level: number) => new Uint8Array(SMALL.width * SMALL.height * 4).fill(level);
-const WHITE = gray(255);
-const BLACK = gray(0);
+/** A picture with that brightness, and that much of both colors. */
+const filled = (level: number) => new Uint8Array(16 * 16 * 1.5).fill(level);
+const WHITE = filled(235);
+const BLACK = filled(16);
 
 interface Given {
   brightness: number;
@@ -198,43 +199,19 @@ describe('the file', () => {
 describe('the pictures', () => {
   const brightness = () => StandInEncoder.latest.given.map((picture) => picture.brightness);
 
-  it('shows the last picture again when there is no new one', async () => {
+  it('are read at once, so that one array will do for all of them', async () => {
     const writer = await openMp4Writer(SMALL);
-    await writer.add(WHITE);
-    await writer.add(null);
-    await writer.add(BLACK);
-    await writer.add(null);
-
-    expect(brightness()).toEqual([235, 235, 16, 16]);
-    expect((await played(await writer.finish())).seconds).toBeCloseTo(4 / 30, 6);
-  });
-
-  it('reads the pixels at once, so their array can be used for the next picture', async () => {
-    const writer = await openMp4Writer(SMALL);
-    const pixels = gray(255);
-    const added = writer.add(pixels);
-    pixels.fill(0);
+    const picture = filled(235);
+    const added = writer.add(picture);
+    picture.fill(16);
     await added;
-    await writer.add(null);
+    await writer.add(picture);
 
-    expect(brightness()).toEqual([235, 235]);
+    expect(brightness()).toEqual([235, 16]);
   });
 
-  it('takes the bottom row first when asked to', async () => {
-    const pixels = gray(0);
-    pixels.fill(255, pixels.length / 2);
-    const upright = await openMp4Writer(SMALL);
-    await upright.add(pixels);
-    expect(brightness()).toEqual([16]);
-
-    const flipped = await openMp4Writer(SMALL, { bottomRowFirst: true });
-    await flipped.add(pixels);
-    expect(brightness()).toEqual([235]);
-  });
-
-  it('refuses a picture of another size, and a repeat of none', async () => {
+  it('are refused at any other size', async () => {
     const writer = await openMp4Writer(SMALL);
-    await expect(writer.add(null)).rejects.toThrow('no last picture');
     await expect(writer.add(new Uint8Array(12))).rejects.toThrow('16 × 16');
   });
 });

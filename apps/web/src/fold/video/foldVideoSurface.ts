@@ -7,6 +7,7 @@ import type { PaperStyle } from '../../lib/paper/paperStyle';
 import type { FoldMovingPaper } from '../engine/foldEngineMotionWire';
 import { FoldVideoCrossfade } from './foldVideoCrossfade';
 import type { FoldVideoFrame } from './foldVideoFilm';
+import { FoldVideoI420 } from './foldVideoI420';
 import { foldVideoInkOn } from './foldVideoInk';
 import { FoldVideoMarksOverPaper } from './foldVideoMarksOverPaper';
 import { FoldVideoPainter } from './foldVideoPainter';
@@ -17,15 +18,17 @@ export class FoldVideoSurface implements FoldVideoCanvas {
   private readonly crossfade: FoldVideoCrossfade;
   private readonly marks: FoldVideoMarksOverPaper;
   private readonly words: FoldVideoWordsOverPaper;
+  private readonly encoded: FoldVideoI420;
 
   private constructor(
     private readonly canvas: OffscreenCanvas,
-    private readonly gl: WebGL2RenderingContext,
+    gl: WebGL2RenderingContext,
     private readonly painter: FoldVideoPainter
   ) {
     this.crossfade = new FoldVideoCrossfade(gl);
     this.marks = new FoldVideoMarksOverPaper(gl);
     this.words = new FoldVideoWordsOverPaper(gl);
+    this.encoded = new FoldVideoI420(gl);
   }
 
   /** Null where this browser cannot draw a video. */
@@ -75,9 +78,7 @@ export class FoldVideoSurface implements FoldVideoCanvas {
     return this.canvas.transferToImageBitmap();
   }
 
-  read(pixels: Uint8Array): void {
-    const { gl, canvas } = this;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+  read(): Uint8Array {
+    return this.encoded.read(this.canvas);
   }
 }

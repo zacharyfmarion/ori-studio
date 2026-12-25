@@ -14,7 +14,7 @@ import {
   Output,
 } from 'mediabunny';
 import { sayLimitedRange, withoutDoubledBytes } from './avcHeader';
-import { I420_COLORS, i420Length, writeI420 } from './i420';
+import { I420_COLORS, i420Length } from './i420';
 
 export interface Mp4Format {
   /** Both sides in pixels, and even: a video keeps one colour for every square of four. */
@@ -27,11 +27,10 @@ export interface Mp4Format {
 
 export interface Mp4Writer {
   /**
-   * The next picture: `width * height` RGBA pixels, or null to show the last one
-   * for another frame. The pixels are read at once, so their array may be used
-   * again. Resolves when there is room for another.
+   * The next picture, as `i420.ts` says. It is read at once, so its array may be
+   * used again. Resolves when there is room for another.
    */
-  add(pixels: Uint8Array | Uint8ClampedArray | null): Promise<void>;
+  add(picture: Uint8Array): Promise<void>;
   /** The whole file, once every picture is in it. */
   finish(): Promise<Uint8Array>;
   /** Gives up and frees the encoder. An `add` or `finish` under way rejects with an `AbortError`. */
@@ -49,19 +48,11 @@ const MOST_WAITING = 4;
 /** A player can start, or jump, only at a key frame: a picture kept whole. */
 const SECONDS_BETWEEN_KEY_FRAMES = 2;
 
-/**
- * Starts a video. With `bottomRowFirst` each picture's pixels start at its
- * bottom row, as WebGL reads them.
- */
-export async function openMp4Writer(
-  format: Mp4Format,
-  { bottomRowFirst = false }: { bottomRowFirst?: boolean } = {}
-): Promise<Mp4Writer> {
+export async function openMp4Writer(format: Mp4Format): Promise<Mp4Writer> {
   const { width, height, fps } = format;
   const config = await encoderConfig(format);
   if (!config) throw new Error(`This browser cannot encode a ${width} × ${height} video.`);
 
-  const picture = new Uint8Array(i420Length(width, height));
   let pictures = 0;
   const chunks: EncodedChunk[] = [];
   let decoder: VideoDecoderConfig | undefined;
@@ -101,15 +92,10 @@ export async function openMp4Writer(
   encoder.configure(config);
 
   return {
-    async add(pixels) {
+    async add(picture) {
       if (over) throw over;
-      if (pixels) {
-        if (pixels.length !== width * height * 4) {
-          throw new Error(`A picture of ${width} × ${height} cannot have ${pixels.length} bytes.`);
-        }
-        writeI420(pixels, width, height, picture, bottomRowFirst);
-      } else if (pictures === 0) {
-        throw new Error('There is no last picture to show again.');
+      if (picture.length !== i420Length(width, height)) {
+        throw new Error(`A picture of ${width} × ${height} cannot have ${picture.length} bytes.`);
       }
       const frame = new VideoFrame(picture, {
         format: 'I420',

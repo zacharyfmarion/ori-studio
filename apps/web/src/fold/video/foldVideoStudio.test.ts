@@ -70,7 +70,7 @@ function stubCanvas() {
       marked.push(marks);
     },
     take: () => ({ close: () => undefined }) as ImageBitmap,
-    read: (pixels) => void pixels.fill(drawn.length),
+    read: () => Uint8Array.of(drawn.length),
   };
   return { canvas, drawn, marked, prepared };
 }
@@ -87,9 +87,9 @@ function lostCanvas(): StubCanvas {
 function stubFile(add: Mp4Writer['add'] = async () => undefined) {
   let cancelled = false;
   const file = {
-    add: vi.fn(async (pixels: Uint8Array | Uint8ClampedArray | null) => {
+    add: vi.fn(async (picture: Uint8Array) => {
       if (cancelled) throw new DOMException('stopped', 'AbortError');
-      await add(pixels);
+      await add(picture);
     }),
     finish: vi.fn(async () => {
       if (cancelled) throw new DOMException('stopped', 'AbortError');
@@ -287,11 +287,11 @@ describe('a recording', () => {
     const progress = vi.fn();
     expect(await studio.record(recording, progress)).toEqual(Uint8Array.of(1, 2, 3));
 
-    const pictures = file.add.mock.calls.map(([pixels]) => pixels);
+    const pictures = file.add.mock.calls.map(([[number]]) => number);
     expect(pictures).toHaveLength(Math.round((LENGTH_MS * 30) / 1000));
     expect(openFile).toHaveBeenCalledWith(recording.size);
-    expect(pictures[0]).toHaveLength(64 * 48 * 4);
-    expect(pictures.filter(Boolean)).toHaveLength(drawn.length);
+    // Each in its place, and shown again for as long as nothing changes.
+    expect([...new Set(pictures)]).toEqual(drawn.map((_, k) => k + 1));
     // Two seconds of folding, and after each fold three quarters of one for the camera, out of five.
     expect(drawn.length).toBeGreaterThanOrEqual(60);
     expect(drawn.length).toBeLessThan(60 + 2 * 25);
@@ -317,6 +317,19 @@ describe('a recording', () => {
     expect(await pictures({ range: { first: 1, last: 1 } })).toBe(
       Math.round(((1740 + 1600) * 30) / 1000)
     );
+  });
+
+  it('draws a picture again that the browser took back before it was read', async () => {
+    const [gone, spare] = [stubCanvas(), stubCanvas()];
+    gone.canvas.read = () => {
+      throw new WebGlContextLostError();
+    };
+    const file = stubFile();
+    const { studio } = await ready({ canvases: [gone, spare], file });
+    await studio.record(recording, () => undefined);
+    expect(spare.drawn[0]).toBe(gone.drawn[0]);
+    expect(file.add.mock.calls[0]).toEqual([Uint8Array.of(1)]);
+    expect(file.add).toHaveBeenCalledTimes(Math.round((LENGTH_MS * 30) / 1000));
   });
 
   it('stops where it is asked to, and can be started again', async () => {

@@ -27,7 +27,7 @@ const formatOf = ({ width, height }: FoldVideoSize): Mp4Format => ({
 const studio = createFoldVideoStudio({
   openCanvas: () => FoldVideoSurface.open(),
   canWrite: (size) => canWriteMp4(formatOf(size)),
-  openFile: (size) => openMp4Writer(formatOf(size), { bottomRowFirst: true }),
+  openFile: (size) => openMp4Writer(formatOf(size)),
   openPicture: (png) =>
     createImageBitmap(new Blob([png as BlobPart], { type: 'image/png' }), {
       premultiplyAlpha: 'premultiply',
