@@ -33,7 +33,7 @@ import type {
   SceneBounds,
   ScenePoint,
 } from '../../lib/paper/paperScene';
-import { isCardMark } from '../document/cardMarks';
+import { isPictureMark } from '../document/cardMarks';
 import {
   creasePatternSide,
   creasesFlipped,
@@ -641,9 +641,10 @@ function insideRing(ring: readonly ScenePoint[], point: { x: number; y: number }
  * recoloured, or captured again as it was, moves nothing: every annotation
  * stays exactly where it is, in step with it. An annotation this build cannot
  * read cannot be moved, so a step carrying one keeps all the author's where
- * they were, and says the picture changed. The marks a References card brought
- * (17d, `isCardMark`) are never out of step: they go with every move, whatever
- * the author's do.
+ * they were, and says the picture changed. The marks made for the picture
+ * (`isPictureMark`) — the ones a References card brought (17d), the fold lines
+ * the app drew — are never out of step: they go with every move, whatever the
+ * author's do.
  *
  * Every edit of a step's own picture comes through here — a re-pose, a
  * Refresh, a relink, a References step's side or way, an upload's pose, and
@@ -667,7 +668,7 @@ export function withCarriedAnnotations(
     return { ...after, annotatedPictureKey: after.picture?.key ?? null };
   const authorsGo = inStep && before.annotations.every(isKnownAnnotation);
   const goes = (annotation: DiagramAnnotation): annotation is KnownDiagramAnnotation =>
-    isKnownAnnotation(annotation) && (authorsGo || isCardMark(before, annotation));
+    isKnownAnnotation(annotation) && (authorsGo || isPictureMark(before, annotation));
   if (!before.annotations.some(goes)) return after;
   const move = pictureMove(before, after, assets);
   if (!move) return after;

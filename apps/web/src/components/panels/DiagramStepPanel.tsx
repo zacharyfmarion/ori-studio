@@ -21,6 +21,7 @@ import {
 import type { SanitizeNotice } from '../../diagram/upload/svgSanitize';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { isDiagramAnnotating } from '../../store/workspaceStore/diagramState';
+import { DiagramAllFoldLinesRow } from '../diagram/DiagramAllFoldLinesRow';
 import { DiagramBatchStepPane } from '../diagram/DiagramBatchStepPane';
 import { DiagramCopyViewSection } from '../diagram/DiagramCopyViewFromRow';
 import { DiagramPatternPicker } from '../diagram/DiagramPatternPicker';
@@ -44,8 +45,8 @@ const NO_NOTICES: readonly SanitizeNotice[] = [];
  *
  * A composition site (AGENTS.md › Panel components) that only chooses: with
  * several steps and turns selected, the batch pane (`DiagramBatchStepPane`),
- * whose verbs act on them all; else the one step or turn selected, or a word
- * on what to select.
+ * whose verbs act on them all; else the one step or turn selected; with none,
+ * what is set for them all, and a word on what to select.
  */
 export function DiagramStepPanel() {
   const several = useWorkspaceStore((state) => state.diagramSelectedStepIds.length > 1);
@@ -141,6 +142,9 @@ function DiagramEntryPane() {
     return (
       <section className="panel-shell">
         <div className={`panel-body ${styles.empty}`}>
+          <CollapsibleSection title={t('panels:diagram.stepPane.allSteps', 'All steps')}>
+            <DiagramAllFoldLinesRow />
+          </CollapsibleSection>
           <p className={styles.emptyNote}>
             {entryCount === 0
               ? t('panels:diagram.stepPane.noSteps', 'Add a step to write its instruction here.')

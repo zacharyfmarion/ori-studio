@@ -47,7 +47,7 @@ import {
   type PictureMove,
   type PicturePoint,
 } from '../annotate/annotationModel';
-import { isCardMark } from '../document/cardMarks';
+import { isPictureMark } from '../document/cardMarks';
 import {
   isKnownAnnotation,
   isLockedStep,
@@ -199,8 +199,8 @@ export function unitsMove(from: PictureBox, to: PictureBox, move?: PictureMove):
  * in step with the step's picture now. Ones drawn on another picture stay as
  * they were, but for a change of units (`unitsOnly`, below). A step with a
  * mark this build cannot read keeps the author's all, out of step: the move
- * would leave that one behind. The marks its References card brought (17d,
- * `isCardMark`) are never out of step, and go with every move whatever the
+ * would leave that one behind. The marks made for its picture
+ * (`isPictureMark`) are never out of step, and go with every move whatever the
  * author's do. Each mark is kept within
  * `reach`, the reach of the units it goes to: an enlarged step's window's
  * reaches as far as its whole picture's, and a size held to the picture's
@@ -240,7 +240,7 @@ function carryMarks(
   const inStep = was.picture !== null && was.annotatedPictureKey === was.picture.key;
   const authorsGo = readable && (unitsOnly || inStep);
   const goes = (mark: DiagramAnnotation): mark is KnownDiagramAnnotation =>
-    isKnownAnnotation(mark) && (authorsGo || isCardMark(was, mark));
+    isKnownAnnotation(mark) && (authorsGo || isPictureMark(was, mark));
   const marks = step.annotations.filter(goes);
   if (marks.length === 0) return readable ? step : { ...step, annotatedPictureKey: null };
   const carried = withAnnotationReach(reach, () =>
@@ -273,10 +273,10 @@ function carryMarks(
  * badge. Stored, so every surface draws the trimmed line, and dragged longer
  * by hand as any line is.
  */
-export function trimmedAtFrame(
-  mark: KnownDiagramAnnotation,
+export function trimmedAtFrame<Mark extends Pick<KnownDiagramAnnotation, 'kind' | 'from' | 'to'>>(
+  mark: Mark,
   frame: DiagramZoomOutline
-): KnownDiagramAnnotation {
+): Mark {
   if (!LINE_KINDS.has(mark.kind)) return mark;
   const { from, to } = mark;
   const length = Math.hypot(to[0] - from[0], to[1] - from[1]);

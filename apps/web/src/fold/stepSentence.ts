@@ -235,9 +235,10 @@ export type FoldSentenceStep =
   | { op: 'adjust-order' }
   /**
    * Collapse: the paper collapsed along creases it already has, some of their
-   * letters changed, and along any new creases it adds (`adding`).
+   * letters changed, and along any new creases it adds (`adding`). `does`: it
+   * folds nothing, but only opens folds or only adds crease marks.
    */
-  | { op: 'collapse'; adding?: boolean }
+  | { op: 'collapse'; adding?: boolean; does?: 'unfolds' | 'marks' }
   /** A reverse fold along a line (plan Phase 9), its layers the tip's anchor, counted from the top. */
   | { op: 'reverse'; kind: 'inside' | 'outside'; line: FoldSentenceLine; scope: FoldLayerScope }
   /**
@@ -517,6 +518,10 @@ export function foldStepSentence(t: TFunction, step: FoldSentenceStep): string {
     case 'adjust-order':
       return t('panels:fold.sentence.adjustOrder', 'Adjust the layer order, with no new crease.');
     case 'collapse':
+      if (step.does === 'unfolds')
+        return t('panels:fold.sentence.collapseUnfolds', 'Unfold along existing creases.');
+      if (step.does === 'marks')
+        return t('panels:fold.sentence.collapseMarks', 'Fold and unfold along new creases.');
       return step.adding
         ? t('panels:fold.sentence.collapseAdding', 'Collapse, adding new creases.')
         : t('panels:fold.sentence.collapseCreases', 'Collapse along existing creases.');

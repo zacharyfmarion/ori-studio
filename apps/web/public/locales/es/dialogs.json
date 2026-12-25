@@ -265,16 +265,33 @@
     "width": "Ancho",
     "writingPdf": "Creando el PDF…"
   },
+  "diagramFoldLines": {
+    "caption": "Paso {{number}}, con los pliegues que forman el paso {{next}}",
+    "no": "No, gracias",
+    "text": "Al añadir un paso, Ori Studio puede dibujar sus pliegues en el paso anterior, como líneas de monte y de valle. Puedes cambiarlo más tarde en Configuración o, para un solo diagrama, en el panel Paso.",
+    "title": "¿Dibujar líneas de pliegue automáticamente?",
+    "yes": "Dibujar líneas de pliegue"
+  },
   "drawPattern": {
     "apply": "Aplicar",
     "discard": "Tus cambios en este patrón todavía no están en el diagrama. ¿Cerrar y descartarlos?",
+    "discardStep": "Tus cambios en este patrón todavía no están en la secuencia de plegado. ¿Cerrar y descartarlos?",
+    "edgeMoved": "El borde del papel ha cambiado: deshaz ese cambio para añadir el paso",
     "editTitle": "Editar patrón",
+    "fixToAdd": "Corrige los errores de plegabilidad para añadir este paso",
     "fixToAddFolded": "Corrige los errores de plegabilidad para añadirlo como figura plegada",
     "fixToApply": "Corrige los errores de plegabilidad para aplicar este patrón",
     "fixToApplyFolded": "Corrige los errores de plegabilidad para aplicarlo como figura plegada",
+    "fromSheet": "de la hoja plana",
+    "fromSheetInsert": "de la hoja plana; los pasos siguientes se vuelven a plegar",
     "fromStep": "del paso {{number}}",
     "fromStepChanged": "del paso {{number}}, modificado en Editar desde entonces",
-    "title": "Dibujar patrón"
+    "fromStepInsert": "del paso {{number}}; los pasos siguientes se vuelven a plegar",
+    "noOrderDialog": "Se pliega con varios órdenes de capas y el cuadro de diálogo Orden de capas no puede abrirlos.",
+    "sequenceChanged": "La secuencia de plegado ha cambiado desde que se abrió esta ventana.",
+    "title": "Dibujar patrón",
+    "unassigned": "Se pliega de varias maneras. Convierte las líneas sin asignar en monte o valle para indicar cuál.",
+    "unchanged": "Todavía no ha cambiado nada"
   },
   "export": {
     "allPatterns": "Todos los patrones",
@@ -1010,6 +1027,11 @@
       "light": "Claro"
     },
     "close": "Cerrar configuración",
+    "diagram": {
+      "autoFoldLines": "Dibujar líneas de pliegue automáticamente",
+      "autoFoldLinesHint": "Al añadir un paso, los pliegues que lo forman se dibujan en el paso anterior como líneas de monte y de valle.",
+      "foldLines": "Líneas de pliegue"
+    },
     "general": {
       "analytics": "Enviar analíticas de uso anónimas e informes de fallos para ayudar a mejorar Ori Studio",
       "privacy": "Privacidad",
@@ -1232,10 +1254,11 @@
     },
     "tab": {
       "appearance": "Apariencia",
+      "diagram": "Espacio Diagrama",
       "general": "General",
       "paper": "Papel",
       "shortcuts": "Atajos",
-      "workspace": "Espacio de trabajo"
+      "workspace": "Espacio Edición"
     },
     "title": "Configuración",
     "updates": {

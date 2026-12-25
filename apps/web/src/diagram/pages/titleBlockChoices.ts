@@ -7,8 +7,8 @@
  *
  * The model's steps are the steps with a picture. The pattern's are one per
  * distinct pattern the steps link — a region of Edit's, or a Fold step's
- * state — told apart as the file's thumbnail table tells them
- * (`thumbnailJson`), each named by the last step that links it, or
+ * state — told apart by their thumbnails to a tenth of a unit, as a corner
+ * shows them, each named by the last step that links it, or
  * by the step chosen where that one links it: fifty steps on one sheet are
  * one choice. Whether a step gives a part is the page's own answer
  * (`givesModel`, `givesPattern`), so nothing offered prints nothing. A step
@@ -18,6 +18,10 @@
  * (`diagram-title-block-final-cp.md`) is offered as that file, by its name,
  * while it is set to it. Pure.
  */
+import {
+  storedSheetThumbnail,
+  type SheetThumbnail,
+} from '../../cp-workspace/sheets/sheetThumbnail';
 import { thumbnailJson } from '../document/diagramFile';
 import {
   stepNumbers,
@@ -110,11 +114,22 @@ export function titleBlockChoices(document: DiagramDocument): TitleBlockChoices 
   };
 }
 
+/** Each thumbnail as a corner shows it, by its lines to a tenth of a unit. */
+const corners = new WeakMap<SheetThumbnail, string>();
+
+function cornerOf(thumbnail: SheetThumbnail): string {
+  let corner = corners.get(thumbnail);
+  if (corner === undefined)
+    corners.set(thumbnail, (corner = thumbnailJson(storedSheetThumbnail(thumbnail))));
+  return corner;
+}
+
 /**
  * One step for each distinct pattern the steps link: the step chosen for the
  * block where it links that pattern, else the last that does. A region of
- * Edit's and a Fold step's state with one thumbnail are one pattern: the
- * block draws every link's lines alike (`patternScene`).
+ * Edit's, which is kept finer, and a Fold step's state are one pattern where a
+ * corner shows them alike: the block draws every link's lines alike
+ * (`patternScene`).
  */
 function distinctPatterns(
   steps: readonly DiagramStep[],
@@ -123,7 +138,7 @@ function distinctPatterns(
   const named = new Map<string, DiagramStep>();
   for (const step of steps) {
     if (!givesPattern(step)) continue;
-    const pattern = thumbnailJson(step.source.thumbnail);
+    const pattern = cornerOf(step.source.thumbnail);
     if (chosen.from !== 'step' || named.get(pattern) !== chosen.step) named.set(pattern, step);
   }
   return new Set(named.values());

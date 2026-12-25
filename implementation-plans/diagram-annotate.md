@@ -800,7 +800,7 @@ the file, the carry, Turn 90° and the analytics are unchanged.*
   limit; shared primitive and golden; kind and presets; Edit Path reuse.
   - Kind as built (`claude/diagram-14f-white-arrows`):
     - **Primitive.** `{kind: 'white-arrow', path: DiagramCubic[], width,
-      tail}`; `whiteArrowDrawn` is the one place its drawn shape is decided
+      tail}`; `whiteArrowLaid` is the one place its drawn shape is decided
       (as `pushArrowDrawn` is a push's): the outline of the projected path at
       its width's size in the drawing's ink, flattened to
       `WHITE_ARROW_FLATTEN_INK` (0.01 ink; see the deep-zoom fix below).

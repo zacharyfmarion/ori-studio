@@ -24,11 +24,13 @@ import {
 } from '../../lib/paper/paperStyleResolve';
 import {
   erodeLine,
+  figureDrawsLine,
   faceOutlineLines,
   paperFaceFill,
   penDashPt,
   penForRole,
 } from '../../lib/paper/paperSvg';
+import { withWholeCreases } from '../../lib/paper/wholeCreases';
 import { IDENTITY_FOLDED_PLACEMENT } from '../../engine/oristudioCpTypes';
 import type { Point } from '../../lib/geometry';
 import type {
@@ -66,6 +68,7 @@ import {
 import { folded3dFrameHalfSide } from '../../paper3d/folded3dFrame';
 import { folded3dStylePlan } from '../../paper3d/folded3dStyle';
 import type { FoldedFlatAuxSegment } from '../folded/foldedFlatAux';
+import { FOLD_CONFLICT_FILL, foldConflictOutlines } from '../folded/foldConflictFaces';
 import { foldedFigureSpreadReach } from '../folded/foldedFigureSpreadReach';
 import { foldedFigureSpreadPlacement } from '../folded/foldedFigureSpreadFrame';
 import type { SpreadGeometry } from '../renderer/programs/spreadProgram';
@@ -808,7 +811,9 @@ export function pieceInk(
  * shade call for under `style`, each line stroked with its role's pen, and a
  * face's own outline stroked as the lines it stands for — all through the very
  * functions the SVG painter uses, so the canvas and the file cannot disagree
- * about what a style means. Erode is applied here too, for the same reason.
+ * about what a style means. Erode is applied here too, for the same reason, and
+ * the aux creases it leaves too short to read as lines are left out, as the
+ * file of a folded figure leaves them out: every scene drawn here is one.
  *
  * Buried pieces are left out. The canvas shows what the window shows, and a
  * deep figure's hidden layers are thousands of triangles redrawn on every frame
@@ -877,7 +882,7 @@ export function foldedSceneLocalGeometry(
     builder.addStrokePolyline([from, to], ink.color, ink.width, { slot: ink.slot, phase });
   };
   let lastFill = -1;
-  for (const [index, item] of scene.items.entries()) {
+  for (const [index, item] of withWholeCreases(scene).items.entries()) {
     if (item.hidden && opaque) continue;
     builder.depth = (index + 1) / steps;
     if (item.kind === 'face') {
@@ -888,7 +893,7 @@ export function foldedSceneLocalGeometry(
       );
       // At the face's own depth, which the depth test passes over its fill.
       faceOutlineLines(item).forEach(stroke);
-    } else if (item.kind === 'line') {
+    } else if (item.kind === 'line' && figureDrawsLine(item, erodePx, scene.sheet)) {
       stroke(item);
     }
   }
@@ -1515,23 +1520,13 @@ export function foldedGeometryFromShapes(
 }
 
 /**
- * Translucent red (Oriedita `(255,0,0,75)`) used to fill the two faces a fold
- * could not consistently stack — the flat-CP half of `drawSelfIntersectingSubFaces`.
- *
- * Exported because it is the ink of a *failure*, not of paper, so it belongs to
- * neither a style nor a surface: whatever draws a fold that could not be
- * ordered says so in this one red rather than in a copy that can drift.
+ * Build a model-space filled-triangle overlay for the faces any folded figure
+ * marks as at fault ({@link foldConflictOutlines}), in the one red a failed fold
+ * is drawn in. Polygons are the flat CP faces in CP model coordinates, so they
+ * draw in the CP editor's model view — no coordinate mapping, unlike the folded
+ * scene. Empty when nothing is wrong.
  */
-export const CONTRADICTION_FILL: Rgba = [1, 0, 0, 75 / 255];
-
-/**
- * Build a model-space filled-triangle overlay for the contradicting faces of any
- * folded figures whose fold hit a global layer-ordering contradiction. Polygons
- * are the flat CP faces (CP model coordinates, straight from
- * `snapshot.contradiction_faces`) so they draw in the CP editor's model view —
- * no coordinate mapping, unlike the folded scene. Empty when nothing contradicts.
- */
-export function cpContradictionFaceFills(
+export function cpConflictFaceFills(
   figures: readonly OristudioCpFoldedFigureEntry[]
 ): FillGeometry {
   const position: number[] = [];
@@ -1542,20 +1537,10 @@ export function cpContradictionFaceFills(
     for (const p of ring) flat.push(p.x, p.y);
     for (const i of earcut(flat)) {
       position.push(flat[i * 2], flat[i * 2 + 1]);
-      color.push(
-        CONTRADICTION_FILL[0],
-        CONTRADICTION_FILL[1],
-        CONTRADICTION_FILL[2],
-        CONTRADICTION_FILL[3]
-      );
+      color.push(...FOLD_CONFLICT_FILL);
     }
   };
-  for (const figure of figures) {
-    const faces = figure.snapshot?.contradiction_faces;
-    if (!faces) continue;
-    addRing(faces.upper);
-    addRing(faces.lower);
-  }
+  for (const figure of figures) foldConflictOutlines(figure).forEach(addRing);
   return {
     position: new Float32Array(position),
     color: new Float32Array(color),

@@ -66,6 +66,7 @@ import type {
   ScenePoint,
 } from '../../lib/paper/paperScene';
 import { paperSceneSvgBody } from '../../lib/paper/paperSvg';
+import { statingCreases, wholeCreases } from '../../lib/paper/wholeCreases';
 import type { PaperStyle } from '../../lib/paper/paperStyle';
 import type { PicturePoint } from '../annotate/annotationModel';
 import {
@@ -219,41 +220,43 @@ export function readXRayFaces(faces: StepFaces, scene: PaperScene): XRayFaces | 
     paint: paintOrder(faces.clipped ? [] : order, covers, coverOf, faces.levels),
     layers: { orders: [], covers },
     drawn,
-    creases: facesCreases(faces, items),
+    creases: facesCreases(faces, items, scene.sheet),
   };
 }
 
 /**
  * Each face's own aux creases (`StepFaces.creases`) where the picture draws
  * them: moved by the face's spread, in pieces where a Default spread bends
- * them (`faceSpreadSegments`), each piece joined to the next and erode
- * measured on the whole crease, as the picture's own pieces are. None for a
- * face with no item.
+ * them (`faceSpreadSegments`), each piece joined to the next. Each states its
+ * whole crease, read off every face's (`wholeCreases`): what erode and the
+ * shortest crease drawn are measured on, whichever faces a window leaves.
+ * None for a face with no item.
  */
 function facesCreases(
   faces: StepFaces,
-  items: readonly (PaperFaceItem | null)[]
+  items: readonly (PaperFaceItem | null)[],
+  sheet: number
 ): PaperLineItem[][] {
-  const creases = items.map((): PaperLineItem[] => []);
-  for (const { face, a, b, onBoundary } of faces.creases) {
-    const lines = creases[face];
-    if (!lines || !items[face]) continue;
+  const lines = faces.creases.flatMap(({ face, a, b, onBoundary }): PaperLineItem[] => {
+    if (!items[face]) return [];
     const pieces = faceSpreadSegments(faces, face, a, b);
     const last = pieces.length - 1;
-    const whole = last > 0 ? { a: pieces[0]![0], b: pieces[last]![1], onBoundary } : undefined;
-    pieces.forEach(([from, to], index) => {
-      lines.push({
-        kind: 'line',
-        role: 'aux',
-        a: from,
-        b: to,
-        onBoundary: [index === 0 && onBoundary[0], index === last && onBoundary[1]],
-        ...(whole ? { whole, joined: [index > 0, index < last] as [boolean, boolean] } : {}),
-        face,
-        hidden: false,
-      });
-    });
-  }
+    return pieces.map(([from, to], index) => ({
+      kind: 'line',
+      role: 'aux',
+      a: from,
+      b: to,
+      onBoundary: [index === 0 && onBoundary[0], index === last && onBoundary[1]],
+      ...(last > 0 ? { joined: [index > 0, index < last] as [boolean, boolean] } : {}),
+      face,
+      hidden: false,
+    }));
+  });
+  const creases = items.map((): PaperLineItem[] => []);
+  wholeCreases(lines, sheet).forEach((whole, k) => {
+    const line = lines[k]!;
+    creases[line.face!]!.push({ ...line, whole });
+  });
   return creases;
 }
 
@@ -659,7 +662,7 @@ function facesScene(
     items.push(item);
     if (creases) items.push(...(xray.creases[face] ?? []));
   }
-  return sceneCulledTo({ ...xray.frame, items }, cull);
+  return sceneCulledTo(statingCreases({ ...xray.frame, items }), cull);
 }
 
 /** An x-ray as a surface asks for its inside: its window and how deep it goes, in picture units. */
@@ -753,6 +756,7 @@ export function xrayWindowMarkup(
     project: target.project,
     unitsPerPt: target.unitsPerPt,
     keepHiddenFaces: false,
+    foldedFigure: true,
   });
   const defs =
     `<clipPath id="${clip}"><circle ${circle}/></clipPath>` +

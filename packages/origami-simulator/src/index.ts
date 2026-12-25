@@ -53,6 +53,7 @@ export {
   creaseFrameScale,
   creaseWidthsPx,
   erodePx,
+  minAuxPx,
   rasterCreaseInk,
   type CreaseDash,
   type MeshDrawOptions,
@@ -78,7 +79,13 @@ export {
   type SceneBounds,
   type ScenePoint,
 } from './paperScene.js';
-export { COVER_EPS, coversLine, linesAsLateAsUncovered, type DrawShape } from './lineDrawOrder.js';
+export {
+  COVER_EPS,
+  coversLine,
+  distanceToSegment,
+  linesAsLateAsUncovered,
+  type DrawShape,
+} from './lineDrawOrder.js';
 export { EDGE_CODE, type EdgeCode } from './edgeCodes.js';
 export {
   AUX_END_ON_OUTLINE_RELATIVE,
@@ -90,6 +97,23 @@ export {
   outlineVertexCounts,
   type EdgeBoundaryTopology,
 } from './edgeBoundary.js';
+export {
+  CREASE_RUN_STRIDE,
+  CREASE_STRAIGHT_RELATIVE,
+  MIN_AUX_CREASE,
+  auxEdgeInk,
+  creaseRunAt,
+  creaseRuns,
+  drawsAuxCrease,
+  edgeCreaseRuns,
+  meshCreaseRuns,
+  packCreaseRuns,
+  reversedRun,
+  runOver,
+  type CreaseRun,
+  type RunGraphEdge,
+  type RunPoint,
+} from './creaseRuns.js';
 export {
   SHADE_AMBIENT,
   SHADE_DIFFUSE,

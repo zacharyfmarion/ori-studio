@@ -1,9 +1,11 @@
 import { reportError } from '../../monitoring';
 import {
+  foldCollapseDetails,
   foldOpKindName,
   trackFoldOrderResolved,
   trackFoldFreeLineSnapChanged,
   trackFoldMarkAdded,
+  type FoldCollapseMade,
   type FoldStep3dDetails,
 } from '../../analytics/trackFold';
 import { foldStep3dDetails } from './foldStep3dTracking';
@@ -12,12 +14,7 @@ import { useFoldImportOrderUi } from '../orders/foldImportOrderUi';
 import { useFoldImportUiStore } from '../io/foldImportUiStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { trackFoldChoiceOffered, trackFoldLineRetried, trackFoldStepAdded } from '../../analytics';
-import type {
-  FoldStepAddedOpKind,
-  FoldStepCollapseDrawnOn,
-  FoldStepCollapseHold,
-  FoldStepVertexForm,
-} from '../../analytics';
+import type { FoldStepAddedOpKind, FoldStepVertexForm } from '../../analytics';
 import { readHeldModifiers } from '../../keyboard/heldModifiers';
 import type { TurnKind } from '../../lib/steps/turn';
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -491,18 +488,6 @@ interface FoldSwivelCommitted {
   valleyFrom?: FoldSwivelValleyFrom;
 }
 
-/** How a Collapse committed was made, beyond its op: read from the tools before the commit lets go of them. */
-interface FoldCollapseCommitted {
-  /** How many layer orders it had to choose among. */
-  orders: number;
-  /** Crease through all layers was on for a click or a line. */
-  throughAllLayers: boolean;
-  /** The panes its lines were drawn on. */
-  drawnOn: FoldStepCollapseDrawnOn;
-  /** What it held still: the paper picked with the pin, or its own. */
-  hold: FoldStepCollapseHold;
-}
-
 /**
  * How a vertex fold named what it takes, as `fold step added` counts it: a
  * petal fold's hinge, a swivel's form and target, and on a folded edge its
@@ -544,7 +529,7 @@ function trackCommitted(
   defaulted: boolean,
   swivel: FoldSwivelCommitted,
   committed: FoldAddedPlacement | null,
-  collapse: FoldCollapseCommitted,
+  collapse: FoldCollapseMade,
   fold3d?: FoldStep3dDetails
 ): void {
   const placement = committed ?? undefined;
@@ -573,20 +558,7 @@ function trackCommitted(
   }
   // A Collapse locates no line and takes no layers: what it changed and added, among how many orders, and how.
   if (op.kind === 'collapse') {
-    const folds = [...op.creases, ...(op.newCreases ?? [])];
-    trackFoldStepAdded(
-      kind,
-      {
-        collapse: {
-          creases: op.creases.length,
-          newCreases: (op.newCreases?.length ?? 0) + (op.newMarks?.length ?? 0),
-          // Its folds short of flat, as stored: an entry carries an angle only then.
-          openCreases: folds.filter(({ angle }) => angle !== undefined).length,
-          ...collapse,
-        },
-      },
-      placement
-    );
+    trackFoldStepAdded(kind, foldCollapseDetails(op, collapse), placement);
     return;
   }
   const via = 'line' in op ? op.line.via : 'crease';
@@ -732,7 +704,7 @@ export function useFoldCanvasVerbs(
       };
       // How a Collapse was made, read before the commit lets go of it.
       const { collapseUse } = tools.store.getState();
-      const collapse: FoldCollapseCommitted = {
+      const collapse: FoldCollapseMade = {
         orders: live.current.preview.creaseCollapse?.orders ?? 1,
         throughAllLayers: collapseUse.throughAll,
         drawnOn: collapseDrawnOn(collapseUse),

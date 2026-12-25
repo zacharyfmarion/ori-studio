@@ -22,8 +22,15 @@ import type {
 } from '../lib/paper/paperScene';
 import type { PaperStyle } from '../lib/paper/paperStyle';
 import { PAPER_STYLE_POLICIES, surfacePaperStyle } from '../lib/paper/paperStyleResolve';
-import { erodeLine, paperFaceFill, penDashPt, penForRole } from '../lib/paper/paperSvg';
-import type { ConnectedInk, ConnectedPaperScene } from './connectedScene';
+import {
+  erodeLine,
+  figureDrawsLine,
+  paperFaceFill,
+  penDashPt,
+  penForRole,
+} from '../lib/paper/paperSvg';
+import { statingCreases } from '../lib/paper/wholeCreases';
+import { inkCreases, type ConnectedInk, type ConnectedPaperScene } from './connectedScene';
 
 /**
  * A live spread's geometry for the spread program: every face's fills and
@@ -109,11 +116,12 @@ export function paintedSpreadGeometry(
   const { lo, span } = depthRange(mesh.positions);
   const depth = depthSearch(scene, lo, span);
   const items: PaperItem[][] = front.map(() => []);
+  const creased = creasedLines(scene);
   for (const item of scene.items)
     if (item.kind !== 'markup' && !item.hidden && item.face !== undefined)
-      items[item.face]!.push(item);
+      items[item.face]!.push(item.kind === 'line' ? creased(item) : item);
   const faces = items.map((items, face) => {
-    const plain: PaperScene = { items, sheet: scene.sheet, bounds: scene.bounds };
+    const plain: PaperScene = statingCreases({ items, sheet: scene.sheet, bounds: scene.bounds });
     const geometry = paperSceneToFoldedGeometry(plain, style, ink);
     const depths = (xy: Float32Array) =>
       Float32Array.from({ length: xy.length / 2 }, (_, v) =>
@@ -125,6 +133,19 @@ export function paintedSpreadGeometry(
     return geometry;
   });
   return { faces, visibility: mesh.visibility };
+}
+
+/**
+ * A live scene's lines as the painter's rules read them: an aux line it drew
+ * stating the whole crease it is a piece of, as that is drawn now. The rest,
+ * and what a host laid over the paper, as they are.
+ */
+function creasedLines({ connected }: ConnectedPaperScene): (line: PaperLineItem) => PaperLineItem {
+  const creases = inkCreases(connected);
+  return (line) => {
+    const whole = creases.get(line);
+    return whole ? { ...line, whole } : line;
+  };
 }
 
 /** Height at `point` on a drawn line, which lies inside one triangle: where along the line it is. */
@@ -260,6 +281,7 @@ export function meshSpreadGeometry(
     strokeAt = strokeCount.slice(0, faceCount);
   const dashed = new Uint8Array(faceCount);
   let search: ReturnType<typeof depthSearch> | null = null;
+  const creased = creasedLines(scene);
   for (let i = 0; i < items.length; i++) {
     const item = items[i]!;
     if (item.kind === 'face' && source[i]! >= 0) {
@@ -276,7 +298,9 @@ export function meshSpreadGeometry(
     } else if (item.kind === 'line' && item.face !== undefined && !item.hidden) {
       const pen = penOf(item.role);
       if (!pen) continue;
-      const eroded = erodeLine(item, erodePx);
+      const crease = creased(item);
+      if (!figureDrawsLine(crease, erodePx, scene.sheet)) continue;
+      const eroded = erodeLine(crease, erodePx);
       if (!eroded) continue;
       const [from, to] = eroded;
       const s = strokeAt[item.face]!++;

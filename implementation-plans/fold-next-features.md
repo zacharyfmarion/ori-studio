@@ -33,9 +33,9 @@ never touched. Into 3D both offer a single order, found by a search that never l
 | Collapse into 3D (23): the one offered is right | 13 | 21 |
 | Import CP into 3D (25): the one offered is right | 4 | 18 |
 
-- **Flat.** #853 has the rule for Draw pattern: `kept_order` in `import/hold.rs`, and `keepOrder` on `collapse_open`. Use
-  it in Collapse's own window. The full list stays one click away: in 3 of the 59 the right order is not among the
-  kept ones, and in 2 the rule finds none.
+- **Flat.** #853 brought the rule for Draw pattern: `kept_order`, now in `import/keep.rs`, and `keepOrder` on
+  `collapse_open`. Use it in Collapse's own window. The full list stays one click away: in 3 of the 59 the right order
+  is not among the kept ones, and in 2 the rule finds none.
 - **3D.** Hand the same pairs to the 3D order search as seeds, for Collapse and Import CP, after a flat or a 3D step. Tried
   on a scratch copy: all 48 land, each in under a second. Without an order that keeps them all, it falls back to
   today's search.

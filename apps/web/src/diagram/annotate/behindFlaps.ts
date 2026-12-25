@@ -34,17 +34,20 @@ export interface BehindEnds {
  * angle's corner is read in the face it opens into.
  */
 const HAIR = 4 * PICTURE_POINT_EPSILON;
+/** Further than a point's tolerance off a line for certain, squared. */
+const OFF_LINE2 = (2 * PICTURE_POINT_EPSILON) ** 2;
 
 /**
- * Whether `[x, y]` is under a face: inside it, and farther than a point's
+ * Whether a point is under a face: inside it, and farther than a point's
  * tolerance from its rim — on a rim it is under neither face that meets
  * there — unless `rims` counts a point on its rim as on it too.
  */
 export function under(
   { ring, box: [minX, minY, maxX, maxY] }: PictureCover,
-  [x, y]: PicturePoint,
+  at: PicturePoint,
   rims = false
 ): boolean {
+  const [x, y] = at;
   const reach = rims ? PICTURE_POINT_EPSILON : 0;
   if (x <= minX - reach || x >= maxX + reach || y <= minY - reach || y >= maxY + reach)
     return false;
@@ -52,7 +55,14 @@ export function under(
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
     const [xi, yi] = ring[i]!;
     const [xj, yj] = ring[j]!;
-    if (distanceToSegment([x, y], [xj, yj], [xi, yi]) <= PICTURE_POINT_EPSILON) return rims;
+    // A point well off the whole line a side is on is not on the side: told first, as it is far quicker.
+    const off = (xi - xj) * (y - yj) - (yi - yj) * (x - xj);
+    const long2 = (xi - xj) ** 2 + (yi - yj) ** 2;
+    if (
+      off * off <= OFF_LINE2 * long2 &&
+      distanceToSegment(at, ring[j]!, ring[i]!) <= PICTURE_POINT_EPSILON
+    )
+      return rims;
     if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
   }
   return inside;

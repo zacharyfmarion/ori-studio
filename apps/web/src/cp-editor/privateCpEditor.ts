@@ -49,7 +49,7 @@ import {
   type CpEdit,
 } from './cpDocumentEdits';
 import type { CpEditorController, CpEditorState } from './cpEditorController';
-import type { CpEditorDraft } from './cpEditorGateway';
+import type { CpEditorDraft, CpEditorDrawing, WithCpKernel } from './cpEditorGateway';
 import { cpPayloadNow } from './cpPayloadNow';
 import {
   openCpPattern,
@@ -73,13 +73,15 @@ export interface CpEditorPorts {
 
 /** What an editor opens on: a pattern, a function that looks for one, or nothing. */
 export type CpEditorStart =
-  OristudioCpDocumentSnapshot | (() => Promise<OristudioCpDocumentSnapshot | null>) | null;
+  | OristudioCpDocumentSnapshot
+  | ((withKernel: WithCpKernel) => Promise<OristudioCpDocumentSnapshot | null>)
+  | null;
 
-/** What a commit button is decided on. Both answers are about the pattern at `check.revision`. */
+/** What a commit button is decided on: the pattern at `check.revision`, and what the check said of it. */
 export interface CpExamination {
   readonly check: CpCheckAnswer;
-  /** Null when they could not be read. */
-  readonly sheets: CpSheetIndex | null;
+  /** Null when its sheets could not be read. */
+  readonly drawing: CpEditorDrawing | null;
 }
 
 /** Where a pattern came from: the one the editor opened on, a file, or a blank square. */
@@ -265,6 +267,7 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
     );
   };
   const client = async () => (await session).client;
+  const withKernel: WithCpKernel = async (work) => work(await client());
   const binding = createCpDocumentBinding({
     client,
     isConnected: () => getState().engine === 'running',
@@ -286,10 +289,11 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
     revision: number,
     result: OristudioCpCommandResult | null,
     sheets: CpSheetIndex | null
-  ): Partial<PrivateCpEditorState> => ({
-    checkResult: result,
-    examined: { check: { revision, result }, sheets },
-  });
+  ): Partial<PrivateCpEditorState> => {
+    const { document, from } = getState();
+    const drawing = document && from && sheets && { document: document.document, sheets, from };
+    return { checkResult: result, examined: { check: { revision, result }, drawing } };
+  };
 
   /** Check the pattern and read its sheets, in one turn, so that both are of one pattern. */
   const examine = (): void => {
@@ -321,7 +325,7 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
 
   const sheetsNow = async (): Promise<CpSheetIndex | null> => {
     const { examined, revision } = getState();
-    const known = examined?.check.revision === revision ? examined.sheets : null;
+    const known = examined?.check.revision === revision ? examined.drawing?.sheets : null;
     return known ?? binding.sheetIndex();
   };
 
@@ -464,7 +468,7 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
     if (!pending) return true;
     set({ opening: true });
     try {
-      const first = typeof pending === 'function' ? await pending() : pending;
+      const first = typeof pending === 'function' ? await pending(withKernel) : pending;
       if (first) land(await openFirst(first, 'start'), clears);
       else set({ opening: false });
       pending = null;
@@ -504,7 +508,7 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
         const cleared = await deselectCpLines(binding, live);
         if (cleared) set({ document: { ...cleared, lastCommandResult } });
       }
-      if (examined?.check.revision !== revision || !examined.sheets) examine();
+      if (examined?.check.revision !== revision || !examined.drawing) examine();
       return true;
     }).catch((error: unknown) => {
       // An engine without the pattern is of no use to anyone.
@@ -531,12 +535,13 @@ export function createPrivateCpEditor(start: CpEditorStart, ports: CpEditorPorts
       const [sheets, engine] = await inTurn(
         async () => [await sheetsNow(), await session] as const
       );
-      const { document } = getState();
+      const { document, from } = getState();
       // An engine that went meanwhile took a change asked for before this with it.
-      if (sheets && document && engine.isOpen() && !closing.signal.aborted) {
+      if (sheets && document && from && engine.isOpen() && !closing.signal.aborted) {
         const draft: CpEditorDraft = {
           document: document.document,
           sheets,
+          from,
           changed: isChanged(),
           withKernel: async (work) => work(engine.client),
         };

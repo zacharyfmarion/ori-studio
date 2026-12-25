@@ -7,7 +7,12 @@
  * (`folded3dWindowFigures.ts` there).
  */
 
-import { fitExtent, type OrbitView, type RenderSettings } from '@treemaker/origami-simulator';
+import {
+  edgeCreaseRuns,
+  fitExtent,
+  type OrbitView,
+  type RenderSettings,
+} from '@treemaker/origami-simulator';
 import type { OristudioCpFoldedFigureDisplayStyle } from '../engine/oristudioCpTypes';
 import type { Folded3dMeshPayload } from './foldedMeshSource';
 import type { PaperStyle } from '../lib/paper/paperStyle';
@@ -149,6 +154,7 @@ export type Folded3dMeshDrawing = Pick<
   | 'translucent'
   | 'undetermined'
   | 'faceRuns'
+  | 'perspectiveDepth'
 >;
 
 /**
@@ -166,7 +172,7 @@ export function folded3dMeshPayload(mesh: Folded3dMeshDrawing): {
   const faceIndices = mesh.topology.faceIndices.slice();
   const edgeIndices = mesh.topology.edgeIndices.slice();
   const edgeAssignments = mesh.topology.edgeAssignments.slice();
-  const auxEnds = mesh.topology.auxEnds?.slice() ?? new Uint8Array(edgeAssignments.length);
+  const creaseRuns = edgeCreaseRuns(mesh.topology);
   // A skins mesh's faces per run of indices, which its per-face fills split
   // draws by, when it was built for fills (Fold's pane): none otherwise.
   const faceRuns =
@@ -183,7 +189,7 @@ export function folded3dMeshPayload(mesh: Folded3dMeshDrawing): {
     faceIndices: faceIndices.buffer as ArrayBuffer,
     edgeIndices: edgeIndices.buffer as ArrayBuffer,
     edgeAssignments: edgeAssignments.buffer as ArrayBuffer,
-    auxEnds: auxEnds.buffer as ArrayBuffer,
+    creaseRuns: creaseRuns.buffer as ArrayBuffer,
     center: mesh.center,
     radius: mesh.radius,
     sheet: mesh.sheet,
@@ -197,6 +203,7 @@ export function folded3dMeshPayload(mesh: Folded3dMeshDrawing): {
     undetermined: mesh.undetermined,
     undeterminedFaceAlpha: UNDETERMINED_FACE_ALPHA,
     ...(faceRuns ? { faceRuns } : {}),
+    ...(mesh.perspectiveDepth ? { perspectiveDepth: true } : {}),
   };
   return {
     payload,
@@ -205,7 +212,7 @@ export function folded3dMeshPayload(mesh: Folded3dMeshDrawing): {
       payload.faceIndices,
       payload.edgeIndices,
       payload.edgeAssignments,
-      payload.auxEnds,
+      payload.creaseRuns,
       ...(payload.displacement ? [payload.displacement] : []),
       ...(faceRuns ? [faceRuns.start, faceRuns.face] : []),
     ],

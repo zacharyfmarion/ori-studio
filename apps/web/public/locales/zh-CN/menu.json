@@ -107,6 +107,7 @@
   },
   "fold": {
     "delete-step": "删除步骤",
+    "drawPattern": "绘制图样...",
     "exportFold": "导出 FOLD...",
     "exportStep": "导出此步骤...",
     "exportSteps": "导出步骤...",

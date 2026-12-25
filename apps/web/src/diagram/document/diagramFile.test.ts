@@ -2968,6 +2968,32 @@ describe('annotations in the file', () => {
       expect(roundTrip(marks)).toEqual(marks);
     });
 
+    it('round-trips on a white arrow and a solid one', () => {
+      const path = [{ at: ends.from, out: [0.3, 0.4] }, { at: ends.to }];
+      const white = { kind: 'white-arrow', ...ends, path, width: 'regular', tail: 'pointed' };
+      const marks = [
+        { id: 'w-1', ...white, under: { from: 1, to: 2 } },
+        { id: 'w-2', ...white, fill: 'black', under: { to: 1, hidden: true } },
+      ];
+      expect(withAnnotations(marks)).toEqual(marks);
+      expect(roundTrip(marks)).toEqual(marks);
+      // It was never saved behind a flap, before marks had Depths.
+      const behind = { id: 'w-3', ...white, behind: { to: 1 } };
+      expect(withAnnotations([behind])).toEqual([{ id: 'w-3', unknown: behind }]);
+    });
+
+    it('keeps the pen a valley or mountain line’s dots are in, and leaves one that says none as it is', () => {
+      const marks = [
+        { id: 'o-1', kind: 'valley-line', ...ends, under: { from: 1, ownPen: true } },
+        { id: 'o-2', kind: 'mountain-line', ...ends, under: { from: 2 } },
+      ];
+      expect(withAnnotations(marks)).toEqual(marks);
+      expect(roundTrip(marks)).toEqual(marks);
+      const inFront = { id: 'o-3', kind: 'valley-line', ...ends };
+      expect(withAnnotations([{ ...inFront, under: { ownPen: true } }])).toEqual([inFront]);
+      expect(withAnnotations([{ ...inFront, under: { from: 1, ownPen: 'yes' } }])).toEqual([]);
+    });
+
     it('is not said on a mark in front', () => {
       const front = { id: 'u-7', ...valley };
       expect(withAnnotations([{ ...front, under: {} }])).toEqual([front]);
@@ -2982,6 +3008,7 @@ describe('annotations in the file', () => {
         { id: 'n-4', ...valley, under: { to: 1, middle: 1 } },
         { id: 'n-5', ...valley, under: { to: 1 }, behind: { to: 1 } },
         { id: 'n-6', kind: 'push-arrow', ...ends, under: { from: 1 } },
+        { id: 'n-7', kind: 'solid-line', ...ends, under: { from: 1, ownPen: true } },
       ];
       expect(withAnnotations(newer)).toEqual(
         newer.map((entry) => ({ id: entry.id, unknown: entry }))

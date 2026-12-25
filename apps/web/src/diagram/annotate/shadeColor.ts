@@ -183,6 +183,11 @@ function labOf(rgb: Rgb): Lab {
   return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
 }
 
+/** How far apart two `#rrggbb` colours look: up to about 2 they pass for one, and black is 100 from white. */
+export function colorsApart(a: string, b: string): number {
+  return deltaE(rgbOf(a), rgbOf(b));
+}
+
 /** How far apart two colours look: the distance between them in CIELAB (ΔE 1976). */
 function deltaE(a: Rgb, b: Rgb): number {
   const [p, q] = [labOf(a), labOf(b)];

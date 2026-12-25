@@ -2645,6 +2645,12 @@ export interface DiagramSliceState {
     entry: SnapshotEntry<DiagramDocument | null> | null;
   } | null;
   /**
+   * The step whose fold lines its author is asked about, by id: the first an
+   * edit would have drawn lines on, had they said they want them
+   * (`diagram/foldLines/`). Null when nothing is asked. Not saved.
+   */
+  diagramFoldLineQuestion: string | null;
+  /**
    * The newest paste of annotations (18d review): the step it landed on, the
    * ids of the marks it put there, and a `nonce` that is new with every
    * paste. A paste lands where its marks were copied, which can be out of
@@ -2948,6 +2954,14 @@ export interface DiagramSliceActions {
   closeDiagramStep: () => void;
   /** Keep a step's annotations where they are on the picture it has now (`keepStepAnnotations`). */
   keepDiagramAnnotations: (stepId: string) => boolean;
+  /** Turn the fold lines the app draws on or off for these steps (`diagram/foldLines/`). Whether any changed. */
+  setDiagramFoldLines: (stepIds: readonly string[], on: boolean) => boolean;
+  /** The diagram's own switch (`setAllFoldLines`): on or off for every step, and the steps to come. */
+  setDiagramAllFoldLines: (on: boolean) => boolean;
+  /** Draw fold lines on the steps that wait for their author's word. Whether any did. */
+  drawWaitingDiagramFoldLines: () => boolean;
+  /** Stop asking about {@link diagramFoldLineQuestion}. */
+  closeDiagramFoldLineQuestion: () => void;
   /** Choose what Annotate draws next: a kind, Edit Path, or null for Select. */
   setDiagramAnnotateTool: (tool: AnnotateTool) => void;
   /** Turn Model on or off in Pose's 3D view: view state, never history. */
@@ -3071,12 +3085,15 @@ export interface DiagramSliceActions {
   /**
    * Land an import's steps at `anchor` as one undo step, the first of them
    * filling an empty step there and selected; `assets` is what they name that
-   * the diagram may not have. The steps' ids, or null when nothing landed.
+   * the diagram may not have. `foldLines` is whether the app draws their fold
+   * lines; null, or left out, as it does other new steps'. The steps' ids, or
+   * null when nothing landed.
    */
   landDiagramImport: (
     steps: readonly DiagramStep[],
     assets: readonly KnownDiagramAsset[],
-    anchor: DiagramAddAnchor
+    anchor: DiagramAddAnchor,
+    foldLines?: boolean | null
   ) => string[] | null;
   /**
    * Choose a step's pattern: select it and show the pattern picker for it.

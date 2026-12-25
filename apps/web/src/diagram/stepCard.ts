@@ -12,3 +12,8 @@ export function stepCard(stepId: string): HTMLElement | null {
 export function stepDetail(): HTMLElement | null {
   return document.querySelector<HTMLElement>('[data-step-detail]');
 }
+
+/** Where a step is shown, for focus to go to: its card, else the view of the step open in detail. */
+export function shownStep(stepId: string | null): HTMLElement | null {
+  return (stepId === null ? null : stepCard(stepId)) ?? stepDetail();
+}

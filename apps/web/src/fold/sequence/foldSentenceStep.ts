@@ -38,6 +38,7 @@
  */
 import type { SheetCorner, SheetDiagonal, SheetSide } from '../../lib/foldSentences';
 import {
+  collapseEffect,
   foldTurn3dKind,
   isLockedStep,
   turnKindOf,
@@ -220,11 +221,14 @@ export function foldSentenceStepOf(
       return { op: 'cp-jump', ...(op.source ? { collapse: true } : {}) };
     case 'adjust-order':
       return { op: 'adjust-order' };
-    case 'collapse':
+    case 'collapse': {
+      const does = collapseEffect(op);
+      if (does !== 'folds') return { op: 'collapse', does };
       return {
         op: 'collapse',
         ...(op.newCreases?.length || op.newMarks?.length ? { adding: true } : {}),
       };
+    }
     // Compound folds (plan D4), one block per family.
     case 'inside-reverse':
     case 'outside-reverse':

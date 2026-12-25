@@ -249,16 +249,33 @@
     "width": "宽度",
     "writingPdf": "正在生成 PDF…"
   },
+  "diagramFoldLines": {
+    "caption": "步骤 {{number}}，画有折到步骤 {{next}} 的折线",
+    "no": "不用了",
+    "text": "添加步骤时，Ori Studio 可以把它的折叠以山折线和谷折线绘制在前一个步骤上。以后可以在“设置”中更改，也可以在“步骤”窗格中只为一个图解更改。",
+    "title": "要自动绘制折线吗？",
+    "yes": "绘制折线"
+  },
   "drawPattern": {
     "apply": "应用",
     "discard": "你对此图样的更改尚未加入折纸图解。关闭并放弃更改？",
+    "discardStep": "你对此图样的更改尚未加入折叠顺序。关闭并放弃更改？",
+    "edgeMoved": "纸张边缘已更改：请先撤销该更改，再添加此步骤",
     "editTitle": "编辑图样",
+    "fixToAdd": "请先修复可折叠性错误，再添加此步骤",
     "fixToAddFolded": "请先修复可折叠性错误，再添加为折叠图",
     "fixToApply": "请先修复可折叠性错误，再应用此图样",
     "fixToApplyFolded": "请先修复可折叠性错误，再应用为折叠图",
+    "fromSheet": "来自平整的纸",
+    "fromSheetInsert": "来自平整的纸；后续步骤会重新折叠",
     "fromStep": "来自第 {{number}} 步",
     "fromStepChanged": "来自第 {{number}} 步，此后已在编辑中更改",
-    "title": "绘制图样"
+    "fromStepInsert": "来自第 {{number}} 步；后续步骤会重新折叠",
+    "noOrderDialog": "它有多种层叠顺序，但“层叠顺序”对话框无法打开它们。",
+    "sequenceChanged": "此窗口打开后，折叠顺序已更改。",
+    "title": "绘制图样",
+    "unassigned": "它有多种折法。请将未指定的线设为山折或谷折，以确定是哪一种。",
+    "unchanged": "尚无任何更改"
   },
   "export": {
     "allPatterns": "所有折痕图",
@@ -944,6 +961,11 @@
       "light": "浅色"
     },
     "close": "关闭设置",
+    "diagram": {
+      "autoFoldLines": "自动绘制折线",
+      "autoFoldLinesHint": "添加步骤时，会把折成该步骤所需的折叠以山折线和谷折线绘制在前一个步骤上。",
+      "foldLines": "折线"
+    },
     "general": {
       "analytics": "发送匿名使用分析数据和崩溃报告以帮助改进 Ori Studio",
       "privacy": "隐私",
@@ -1158,10 +1180,11 @@
     },
     "tab": {
       "appearance": "外观",
+      "diagram": "图解工作区",
       "general": "常规",
       "paper": "纸张",
       "shortcuts": "快捷键",
-      "workspace": "工作区"
+      "workspace": "编辑工作区"
     },
     "title": "设置",
     "updates": {

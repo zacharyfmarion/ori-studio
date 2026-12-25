@@ -11,6 +11,14 @@ import {
   type DiagramStepPlace,
 } from '../../diagram/document/diagramDocument';
 import { cpStep } from '../../diagram/document/diagramSteps.fixtures';
+import { stepsWithFoldLines } from '../../diagram/foldLines/foldLineCounts';
+import {
+  BOOK,
+  BOOK_CREASE,
+  diagramOf,
+  foldedStep,
+  patternStep,
+} from '../../diagram/foldLines/foldLines.fixtures';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramBatchStepPane } from './DiagramBatchStepPane';
@@ -217,12 +225,19 @@ describe('DiagramBatchStepPane', () => {
   it('offers its sections with Picture last, and leaves out what cannot act', () => {
     install();
     select('s1', 's3');
-    expect(sectionTitles()).toEqual(['Selection', 'Order', 'Pose', 'On the Page', 'Picture']);
+    expect(sectionTitles()).toEqual([
+      'Selection',
+      'Order',
+      'Pose',
+      'Annotations',
+      'On the Page',
+      'Picture',
+    ]);
     expect(row('refresh-picture')?.textContent).toBe('Refresh 2 Pictures');
     expect(row('reset-layout')?.textContent).toBe('Reset Layout');
     // Nothing behind, nothing placed: no Picture, no On the Page.
     select('t1', 's4');
-    expect(sectionTitles()).toEqual(['Selection', 'Order', 'Pose']);
+    expect(sectionTitles()).toEqual(['Selection', 'Order', 'Pose', 'Annotations']);
   });
 
   it('moves nothing above Picture when a run ends and takes its Stop away', () => {
@@ -337,6 +352,40 @@ describe('DiagramBatchStepPane', () => {
     );
     expect(row('reset-layout')).toBeNull();
     expect(analytics.trackDiagramStepsActedOn).toHaveBeenCalledWith('reset_layout', 2, 'pane');
+  });
+
+  it('draws the fold lines of the selected steps, waiting while they are worked out, and takes them away', async () => {
+    const steps = [
+      patternStep('sheet', 'blank'),
+      foldedStep('book', 'book', BOOK),
+      foldedStep('last', 'book', BOOK),
+    ];
+    act(() =>
+      state().installDiagram({
+        document: diagramOf(steps, { blank: [], book: [BOOK_CREASE] }),
+        readOnly: false,
+        raw: {},
+      })
+    );
+    select('sheet', 'book');
+    act(() => row('add-fold-lines')!.click());
+    expect(row('add-fold-lines')!.getAttribute('aria-disabled')).toBe('true');
+    await act(() => vi.waitFor(() => expect(stepsWithFoldLines(state().diagram)).toBe(1)));
+    expect(row('add-fold-lines')).toBeNull();
+    expect(analytics.trackDiagramStepsActedOn).toHaveBeenLastCalledWith(
+      'add_fold_lines',
+      2,
+      'pane'
+    );
+    await act(async () => row('remove-fold-lines')!.click());
+    expect(stepsWithFoldLines(state().diagram)).toBe(0);
+    expect(row('add-fold-lines')?.getAttribute('aria-disabled')).toBeNull();
+    expect(analytics.trackDiagramStepsActedOn).toHaveBeenLastCalledWith(
+      'remove_fold_lines',
+      2,
+      'pane'
+    );
+    expect(state().diagramHistory.past).toHaveLength(2);
   });
 
   it('says which selected steps a newer build made, and does not offer to copy them', () => {

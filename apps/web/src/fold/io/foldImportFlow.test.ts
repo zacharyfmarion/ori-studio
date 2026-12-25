@@ -24,6 +24,7 @@ import type {
   FoldImportSource,
   FoldImportTarget,
 } from '../engine/foldEngineIoWire';
+import type { FoldEngineIoCalls } from '../engine/foldEngineIoCalls';
 import type { FoldEngineOutcome, FoldEngineRefused, FoldScene } from '../engine/foldEngineWire';
 import { FOLD_MAX_FACES } from '../foldFaceCap';
 import { createFoldSession, type FoldLandedStep, type FoldSession } from '../session/foldSession';
@@ -329,11 +330,11 @@ function setup(
 }
 
 const SAMPLE: FoldImportRequest = { kind: 'sample', sample: 'waterbomb-base' };
-const FILE: FoldImportRequest = {
+const FILE = {
   kind: 'file',
   name: 'crane.cp',
   source: { format: 'cp', text: '1 0 0 1 1' },
-};
+} as const satisfies FoldImportRequest;
 
 /** An insert held until the test answers it: what it was handed, and the way to answer. */
 function heldInsert() {
@@ -711,6 +712,18 @@ describe('Import CP’s flow', () => {
     const count = io().calls.length;
     await flow.searchLonger();
     expect(io().calls).toHaveLength(count);
+  });
+
+  it('searches with the limits a request comes with, and its step says where a pattern of the app’s came from', async () => {
+    const { flow, io, source, imported } = setup(sequenceOf([step('a', null)]), 'a');
+    await settle();
+    const importCp = vi.spyOn(io().engine as unknown as FoldEngineIoCalls, 'importCp');
+    await flow.open({ ...FILE, origin: 'project_cp' }, { limits: { maxNodes: 9 } });
+    expect(importCp).toHaveBeenCalledExactlyOnceWith(FILE.source, expect.anything(), {
+      maxNodes: 9,
+    });
+    expect(source.commits).toMatchObject([{ op: { kind: 'cp-jump', origin: 'project_cp' } }]);
+    expect(imported).toHaveBeenCalledExactlyOnceWith('project_cp', 'insert', { state: 'flat' });
   });
 
   it('refuses a file it cannot read before the engine is asked', async () => {

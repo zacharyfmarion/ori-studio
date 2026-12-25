@@ -321,8 +321,8 @@ function leftReason(
   }
 }
 
-/** Why steps whose picture a view cannot be given to are left: {@link leftReason}. */
-function needRefreshReason(t: TFunction, steps: string, count: number): string {
+/** Why steps whose picture is too old for what is asked of them are left: {@link leftReason}. */
+export function needRefreshReason(t: TFunction, steps: string, count: number): string {
   return t('panels:diagram.pose.copyViewLeftRefresh', {
     count,
     steps,

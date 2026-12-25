@@ -27,6 +27,7 @@ import { shadeFor, type Vec3Like } from './shading.js';
 import { linesAsLateAsUncovered, type DrawShape } from './lineDrawOrder.js';
 import { EDGE_CODE } from './edgeCodes.js';
 import { EDGE_BOUNDARY_A, EDGE_BOUNDARY_B, edgeBoundaryFlags } from './edgeBoundary.js';
+import { creaseRunAt, type CreaseRun } from './creaseRuns.js';
 import { withVirtualVertices } from './auxOverlay.js';
 import {
   CREASE_DEPTH_BIAS_NDC,
@@ -51,10 +52,20 @@ export type ScenePoint = [number, number];
  * pens; a References step and a Diagram step's annotations emit them.
  * `'diagram-hidden'` is a diagram's hidden line, an edge behind the layers in
  * front of it (the "X-ray" line), drawn in the edge's pen, dotted; only a
- * Diagram step's annotations emit it.
+ * Diagram step's annotations emit it. `'diagram-mountain-hidden'` /
+ * `'diagram-valley-hidden'` are an instruction where it lies behind them, drawn
+ * in its own diagram-crease pen, dotted; they emit those too.
  */
 export type PaperLineRole =
-  'edge' | 'mountain' | 'valley' | 'diagram-mountain' | 'diagram-valley' | 'diagram-hidden' | 'aux';
+  | 'edge'
+  | 'mountain'
+  | 'valley'
+  | 'diagram-mountain'
+  | 'diagram-valley'
+  | 'diagram-hidden'
+  | 'diagram-mountain-hidden'
+  | 'diagram-valley-hidden'
+  | 'aux';
 
 export type PaperSide = 'front' | 'back';
 
@@ -116,6 +127,14 @@ export interface PaperLineItem {
    * crease, whose `a`, `b` and `onBoundary` then say it all.
    */
   whole?: PaperLineWhole;
+  /**
+   * The crease an aux line is a piece of, seen from `whole`, or from the line
+   * where that is absent: how far it goes on past either end, however the paper
+   * bends there. For a producer that knows; absent, the crease is what the
+   * scene's lines make up end to end. Never on a line a file holds, which
+   * states a crease those lines would not make up as its `whole`.
+   */
+  run?: CreaseRun;
   /**
    * Whether each end continues into another line of the scene — the rest of
    * its own crease past a cut, or another crease or edge meeting it at a
@@ -537,6 +556,7 @@ export function meshToPaperScene(
         vertexAt,
         toScreen,
         boundary,
+        topology.auxRuns,
         linesAt,
         faceOfLine[item.ref],
         isHidden
@@ -862,6 +882,7 @@ function lineItem(
   vertexAt: (vertex: number) => Vec3,
   toScreen: (point: Vec3) => ScenePoint,
   boundary: Uint8Array,
+  auxRuns: Float32Array | undefined,
   linesAt: Uint32Array,
   face: number | undefined,
   hidden: boolean
@@ -906,6 +927,7 @@ function lineItem(
     b: screen[1]!,
     onBoundary: [ownsA && onBoundary[0], ownsB && onBoundary[1]],
     ...(whole ? { whole } : {}),
+    ...(auxRuns && role === 'aux' ? { run: creaseRunAt(auxRuns, crease.edge) } : {}),
     ...(joined[0] || joined[1] ? { joined } : {}),
     ...(face === undefined ? {} : { face }),
     hidden,

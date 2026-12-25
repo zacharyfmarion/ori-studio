@@ -1,6 +1,10 @@
 import type { LayerSpreadOptions } from '../cp-workspace/folded/foldedLayerSpread';
 import type { FoldRebaseReport } from '../fold/document/foldRebase';
-import type { FoldCpOrigin, FoldOpKind } from '../fold/document/foldSequenceDocument';
+import type {
+  FoldCollapseOp,
+  FoldCpOrigin,
+  FoldOpKind,
+} from '../fold/document/foldSequenceDocument';
 import type { FoldInsertOutcome, FoldInsertProgress } from '../fold/session/foldSessionInsert';
 import type { FoldLineToolId } from '../fold/tools/foldToolCatalog';
 import {
@@ -56,6 +60,18 @@ export interface FoldStep3dDetails {
   angleInput?: FoldStepAngleInput;
 }
 
+/** How a Collapse was made, beyond what its step stores. */
+export interface FoldCollapseMade {
+  /** How many layer orders it had to choose among. */
+  orders: number;
+  /** Crease through all layers was on for a click or a line. */
+  throughAllLayers: boolean;
+  /** Where its lines were drawn. */
+  drawnOn: FoldStepCollapseDrawnOn;
+  /** What it held still: the paper picked with the pin, or its own. */
+  hold: FoldStepCollapseHold;
+}
+
 /** What a committed step says beyond its kind: how its line was located, how far it turned, or how it named its lines. */
 type FoldStepAddedDetails =
   | {
@@ -79,14 +95,10 @@ type FoldStepAddedDetails =
    * were drawn on, and what it held still.
    */
   | {
-      collapse: {
+      collapse: FoldCollapseMade & {
         creases: number;
         newCreases: number;
         openCreases: number;
-        orders: number;
-        throughAllLayers: boolean;
-        drawnOn: FoldStepCollapseDrawnOn;
-        hold: FoldStepCollapseHold;
       };
     }
   | {
@@ -140,6 +152,22 @@ export function trackFoldStepAdded(
     ...detailProperties(details),
     ...(placement ? { placement } : {}),
   });
+}
+
+/** What {@link trackFoldStepAdded} says of a Collapse: what its step changes and adds, and how it was made. */
+export function foldCollapseDetails(
+  { creases, newCreases = [], newMarks = [] }: FoldCollapseOp,
+  made: FoldCollapseMade
+): FoldStepAddedDetails {
+  return {
+    collapse: {
+      creases: creases.length,
+      newCreases: newCreases.length + newMarks.length,
+      // Its folds short of flat, as stored: an entry carries an angle only then.
+      openCreases: [...creases, ...newCreases].filter(({ angle }) => angle !== undefined).length,
+      ...made,
+    },
+  };
 }
 
 function detailProperties(

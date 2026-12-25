@@ -1089,6 +1089,7 @@
       "xRayNothing": "Nothing to take away in this window"
     },
     "batch": {
+      "annotationActions": "Annotation actions",
       "delete": "Delete {{entries}}",
       "duplicate": "Duplicate {{entries}}",
       "lockedNote_one": "{{steps}} was made with a newer Ori Studio. It can be moved or deleted here, not copied or changed.",
@@ -1291,6 +1292,34 @@
       "unknown": "Not checked yet: Fold is still folding its steps",
       "withTurn": "With the turn before it"
     },
+    "foldLines": {
+      "add": "Add Fold Lines",
+      "adding": "Finding the folds between these steps",
+      "allHelp": "Draws the folds that make each step on the step before it, as mountain and valley lines. A step you turned off yourself stays off.",
+      "anotherDesign": "Step {{number}} is a different crease pattern",
+      "automatic": "Automatic Fold Lines",
+      "hidden": "The folds to step {{number}} are hidden in this picture",
+      "lines_one": "{{count}} line from step {{number}}",
+      "lines_other": "{{count}} lines from step {{number}}",
+      "linesSomeRemoved_one": "{{count}} line from step {{number}}, {{removed}} removed",
+      "linesSomeRemoved_other": "{{count}} lines from step {{number}}, {{removed}} removed",
+      "needsRefresh": "Refresh this picture to draw them",
+      "newStepsOnly": "New steps only",
+      "nextShowsFolds": "Step {{number}} shows its own folds",
+      "noNewFold": "Step {{number}} makes no new fold",
+      "noNext": "Drawn once a step follows",
+      "noPaper": "This picture can’t have them",
+      "notFlat": "Only flat pictures can have them",
+      "nothingToCompare": "Step {{number}} has no crease pattern to compare",
+      "notNewSteps": "Off for new steps",
+      "own": "You drew these folds yourself",
+      "remove": "Remove Fold Lines",
+      "removed": "You removed the lines from step {{number}}",
+      "showsFolds": "This picture shows its own folds",
+      "someSteps_one": "On for {{on}} of {{count}} step",
+      "someSteps_other": "On for {{on}} of {{count}} steps",
+      "tooMany": "Too many to draw"
+    },
     "grid": {
       "addStep": "Add step",
       "insertHere": "Add a step here",
@@ -1337,8 +1366,11 @@
       "folderTooLarge": "The folder has more than 10,000 entries. Choose a smaller folder.",
       "foldFailed": "Folding failed; the step keeps its crease pattern.",
       "foldingHeading": "Folding",
+      "foldLines": "Draw fold lines",
+      "foldLinesHelp": "Draws the folds that make each step on the step before it, as mountain and valley lines.",
       "foldTimeout": "Folding took longer than the time limit; the step keeps its crease pattern.",
       "formats": "CP · Defox · SVG · PNG · JPEG · WebP",
+      "lined": "Steps with fold lines: {{total}}",
       "linesOutside_one": "1 line outside the paper was left out.",
       "linesOutside_other": "{{count}} lines outside the paper were left out.",
       "menu": "Import steps…",
@@ -1931,6 +1963,7 @@
       "revealHint": "Drag to reveal layers · Scroll to zoom"
     },
     "stepPane": {
+      "allSteps": "All steps",
       "annotate": "Annotate",
       "annotations": "Annotations",
       "areaStepOutOfDate": "Out of date: step {{number}}",
@@ -2089,6 +2122,7 @@
       "brokenHint": "This step no longer folds.",
       "deleteStep": "Delete this step",
       "deleteStepAndFollowing": "Delete this step and what follows",
+      "drawPatternTitle": "Draw the next step’s whole crease pattern",
       "exportFold": "Export FOLD…",
       "exportSteps": "Export steps…",
       "foldKind": "Fold",
@@ -2330,6 +2364,8 @@
       "collapse": "Collapse along the saved crease pattern.",
       "collapseAdding": "Collapse, adding new creases.",
       "collapseCreases": "Collapse along existing creases.",
+      "collapseMarks": "Fold and unfold along new creases.",
+      "collapseUnfolds": "Unfold along existing creases.",
       "cpJump": "Collapse into the imported crease pattern.",
       "crimp": {
         "inside": {
@@ -3456,6 +3492,8 @@
     }
   },
   "fold3dVerdict": {
+    "faceCrossing_one": "The paper passes through itself along one line.",
+    "faceCrossing_other": "The paper passes through itself along {{count}} lines.",
     "localCrossing_one": "The paper passes through itself at one vertex.",
     "localCrossing_other": "The paper passes through itself at {{count}} vertices.",
     "localCrossingLabel": "Passes through itself",

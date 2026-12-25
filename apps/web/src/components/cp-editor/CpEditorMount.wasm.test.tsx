@@ -196,10 +196,11 @@ describe.skipIf(!wasmAvailable)('the crease pattern editor’s window', () => {
       [{ surface: 'diagram', start: 'empty' }],
       [{ surface: 'diagram', start: 'empty' }],
     ]);
+    const surface = 'diagram';
     expect(events.closed.mock.calls).toEqual([
-      [{ outcome: 'cancelled', gate: expect.toBeOneOf([null, 'ok']), start: 'previous' }],
-      [{ outcome: 'committed', gate: 'ok', start: 'blank' }],
-      [{ outcome: 'failed', gate: null, start: 'none' }],
+      [{ surface, outcome: 'cancelled', gate: expect.toBeOneOf([null, 'ok']), start: 'previous' }],
+      [{ surface, outcome: 'committed', gate: 'ok', start: 'blank' }],
+      [{ surface, outcome: 'failed', gate: null, start: 'none' }],
     ]);
   });
 

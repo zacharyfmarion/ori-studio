@@ -166,13 +166,13 @@ import type { Point } from '../../lib/geometry';
 import { tiledOutline } from '../../lib/tiledOutline';
 import {
   between,
-  entirelyPrecreased,
+  cutOf,
   HAIRLINE,
   stretchesBetween,
   uncoveredStretches,
   type Ends,
-  type Stretch,
-} from './foldCreaseCoverage';
+} from './creaseStretches';
+import { entirelyPrecreased } from './foldCreaseCoverage';
 import { foldMirrorPair } from './foldMirrorPair';
 import { sunkArea, type FoldSunkArea } from './foldSunkArea';
 import { tuckPocket, type FoldTuckPocket } from './foldTuckPocket';
@@ -608,11 +608,6 @@ const unit = (v: Point): Point | null => {
 };
 const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y;
 const sub = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y });
-/** A stretch of a segment, as a segment. */
-const cutOf = ({ from, to }: Ends, [start, end]: Stretch): Ends => ({
-  from: between(from, to, start),
-  to: between(from, to, end),
-});
 const along = (from: Point, direction: Point, by: number): Point => ({
   x: from.x + direction.x * by,
   y: from.y + direction.y * by,

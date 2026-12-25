@@ -257,16 +257,33 @@
     "width": "Width",
     "writingPdf": "Writing PDF…"
   },
+  "diagramFoldLines": {
+    "caption": "Step {{number}}, with the folds that make step {{next}}",
+    "no": "No Thanks",
+    "text": "When you add a step, Ori Studio can draw its folds on the step before it, as mountain and valley lines. You can change this later in Settings, or for one diagram in the Step pane.",
+    "title": "Draw fold lines automatically?",
+    "yes": "Draw Fold Lines"
+  },
   "drawPattern": {
     "apply": "Apply",
     "discard": "Your changes to this pattern aren’t in the diagram yet. Close and discard them?",
+    "discardStep": "Your changes to this pattern aren’t in the folding sequence yet. Close and discard them?",
+    "edgeMoved": "The paper’s edge has changed: undo that to add the step",
     "editTitle": "Edit pattern",
+    "fixToAdd": "Fix the foldability errors to add this step",
     "fixToAddFolded": "Fix the foldability errors to add it as a folded figure",
     "fixToApply": "Fix the foldability errors to apply this pattern",
     "fixToApplyFolded": "Fix the foldability errors to apply it as a folded figure",
+    "fromSheet": "from the flat sheet",
+    "fromSheetInsert": "from the flat sheet; later steps fold again",
     "fromStep": "from step {{number}}",
     "fromStepChanged": "from step {{number}}, changed in Edit since",
-    "title": "Draw pattern"
+    "fromStepInsert": "from step {{number}}; later steps fold again",
+    "noOrderDialog": "It folds in several layer orders, and the Layer order dialog can’t open on them.",
+    "sequenceChanged": "The folding sequence has changed since this window opened.",
+    "title": "Draw pattern",
+    "unassigned": "It folds in several ways. Make the unassigned lines mountain or valley to say which.",
+    "unchanged": "Nothing has changed yet"
   },
   "export": {
     "allPatterns": "All patterns",
@@ -977,6 +994,11 @@
       "light": "Light"
     },
     "close": "Close settings",
+    "diagram": {
+      "autoFoldLines": "Draw fold lines automatically",
+      "autoFoldLinesHint": "When you add a step, the folds that make it are drawn on the step before it as mountain and valley lines.",
+      "foldLines": "Fold lines"
+    },
     "general": {
       "analytics": "Send anonymous usage analytics and crash reports to help improve Ori Studio",
       "privacy": "Privacy",
@@ -1195,10 +1217,11 @@
     },
     "tab": {
       "appearance": "Appearance",
+      "diagram": "Diagram Workspace",
       "general": "General",
       "paper": "Paper",
       "shortcuts": "Shortcuts",
-      "workspace": "Workspace"
+      "workspace": "Edit Workspace"
     },
     "title": "Settings",
     "updates": {

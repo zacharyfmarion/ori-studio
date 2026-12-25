@@ -122,6 +122,7 @@ export type WorkspaceCapabilityId =
 
 /** Fold's imports, hand-offs and exports: `fold.` and the action catalog's id where it has one. */
 export type FoldIoCapabilityId =
+  | 'fold.draw-pattern'
   | 'fold.import-cp'
   | 'fold.import-sample-preliminary-base'
   | 'fold.import-sample-waterbomb-base'
@@ -1632,6 +1633,10 @@ function foldIoCapabilities(
       ? null
       : t('common:capability.foldGoToStep', 'Go to a step to export it'));
   return {
+    'fold.draw-pattern': importing(
+      t('common:capability.foldDrawPattern', 'Draw Pattern...'),
+      t('panels:fold.actions.drawPatternTitle', 'Draw the next step’s whole crease pattern')
+    ),
     'fold.import-cp': importing(
       t('common:capability.foldImportCp', 'Import CP...'),
       t(

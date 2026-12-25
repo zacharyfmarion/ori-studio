@@ -731,6 +731,11 @@ export function getMenuBarDef(
           shortcut: shortcut('fold.delete-step', resolution),
         },
         { type: 'separator' },
+        {
+          type: 'action',
+          id: 'fold.draw-pattern',
+          label: t('menu:fold.drawPattern', 'Draw Pattern...'),
+        },
         { type: 'action', id: 'fold.import-cp', label: t('menu:fold.importCp', 'Import CP...') },
         {
           type: 'submenu',

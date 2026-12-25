@@ -9,6 +9,7 @@ import { trackDiagramStepAdded, trackDiagramStepShownAs } from '../../analytics'
 import type { CpEditorCommit, CpEditorDraft } from '../../cp-editor/cpEditorGateway';
 import { insideEvenOdd } from '../../cp-workspace/picking/polygonContains';
 import { boundariesMatch } from '../../cp-workspace/regions/regionReference';
+import { patternSheetsRefusal } from '../../cp-workspace/sheets/patternSheetsRefusal';
 import i18n from '../../i18n';
 import { humanizeError } from '../../lib/toastMessages';
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -65,6 +66,7 @@ import {
   type DiagramStep,
 } from '../document/diagramDocument';
 import { newDiagram } from '../document/newDiagram';
+import { countFoldLinesDrawn } from '../foldLines/countFoldLinesDrawn';
 import { stepDiagramStyle } from '../pictures/stepDiagramStyle';
 
 const store = { get: useWorkspaceStore.getState, set: useWorkspaceStore.setState };
@@ -122,8 +124,13 @@ export async function commitPattern(
     if (owned.status !== 'ready') return refused(patternRefusal(owned, t));
     // The very pattern the step has: its picture and its layer order are still its own.
     if (was?.pattern === owned.asset.id) return { status: 'unchanged' };
-    const land = (link: Pick<PatternLanding, 'source' | 'picture' | 'asset'>) =>
-      store.get().landDiagramPattern(target, { step: made, pattern: owned.asset, ...link });
+    const land = (link: Pick<PatternLanding, 'source' | 'picture' | 'asset'>) => {
+      const before = store.get().diagram;
+      const landing = { step: made, pattern: owned.asset, ...link };
+      const landed = store.get().landDiagramPattern(target, landing);
+      countFoldLinesDrawn('pattern_editor', before, store.get().diagram);
+      return landed;
+    };
     const unlanded = (status: 'unchanged' | PatternLandingRefusal): CpEditorCommit =>
       status === 'unchanged' ? { status } : refused(landingRefusal(status, t));
     if (was && !as && needsPose(step)) {
@@ -278,23 +285,6 @@ async function capturePattern(
       await client.freeDocument(loaded.handle);
     }
   });
-}
-
-/**
- * Why a pattern with `count` sheets cannot be a step's, or null for one: what
- * the button that lands it says while it cannot.
- */
-export function patternSheetsRefusal(count: number, t: TFunction): string | null {
-  if (count === 1) return null;
-  return count === 0
-    ? t(
-        'panels:diagram.pattern.noSheet',
-        'No sheet of paper was found: the pattern needs a closed border'
-      )
-    : t(
-        'panels:diagram.pattern.severalSheets',
-        'A step shows one sheet of paper: delete the others'
-      );
 }
 
 function doesNotFold(t: TFunction): string {

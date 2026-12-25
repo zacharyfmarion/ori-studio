@@ -249,16 +249,33 @@
     "width": "幅",
     "writingPdf": "PDF を作成中…"
   },
+  "diagramFoldLines": {
+    "caption": "ステップ {{next}} への折りを描いたステップ {{number}}",
+    "no": "描かない",
+    "text": "Ori Studio は、ステップを追加したときに、その折りを前のステップに山折り線と谷折り線で描けます。あとから「設定」で変更でき、折り図ごとにはステップペインで変更できます。",
+    "title": "折り線を自動で描きますか？",
+    "yes": "折り線を描く"
+  },
   "drawPattern": {
     "apply": "適用",
     "discard": "このパターンへの変更はまだ折り図に反映されていません。閉じて破棄しますか？",
+    "discardStep": "このパターンへの変更はまだ折り順に反映されていません。閉じて破棄しますか？",
+    "edgeMoved": "用紙の縁が変わっています。ステップを追加するには元に戻してください",
     "editTitle": "パターンを編集",
+    "fixToAdd": "このステップを追加するには、折り可能性エラーを修正してください",
     "fixToAddFolded": "折り上がり図として追加するには、折り可能性エラーを修正してください",
     "fixToApply": "このパターンを適用するには、折り可能性エラーを修正してください",
     "fixToApplyFolded": "折り上がり図として適用するには、折り可能性エラーを修正してください",
+    "fromSheet": "平らな紙から",
+    "fromSheetInsert": "平らな紙から（後のステップは折り直されます）",
     "fromStep": "ステップ {{number}} から",
     "fromStepChanged": "ステップ {{number}} から（その後、編集で変更あり）",
-    "title": "パターンを描く"
+    "fromStepInsert": "ステップ {{number}} から（後のステップは折り直されます）",
+    "noOrderDialog": "重なり順が複数ありますが、「重なり順」ダイアログで開くことができません。",
+    "sequenceChanged": "このウィンドウを開いた後に折り順が変更されました。",
+    "title": "パターンを描く",
+    "unassigned": "折り方が複数あります。未割り当ての線を山折りか谷折りにして、どれかを決めてください。",
+    "unchanged": "まだ何も変更されていません"
   },
   "export": {
     "allPatterns": "すべてのパターン",
@@ -944,6 +961,11 @@
       "light": "ライト"
     },
     "close": "設定を閉じる",
+    "diagram": {
+      "autoFoldLines": "折り線を自動で描く",
+      "autoFoldLinesHint": "ステップを追加すると、そのステップになる折りを、前のステップに山折り線と谷折り線で描きます。",
+      "foldLines": "折り線"
+    },
     "general": {
       "analytics": "Ori Studio の改善に役立てるため、匿名の利用状況データとクラッシュレポートを送信する",
       "privacy": "プライバシー",
@@ -1158,10 +1180,11 @@
     },
     "tab": {
       "appearance": "外観",
+      "diagram": "折り図ワークスペース",
       "general": "一般",
       "paper": "用紙",
       "shortcuts": "ショートカット",
-      "workspace": "ワークスペース"
+      "workspace": "編集ワークスペース"
     },
     "title": "設定",
     "updates": {

@@ -59,6 +59,8 @@ export type DiagramStepActionId =
   | 'open-in-fold'
   | 'replace-from-references'
   | 'make-marks-editable'
+  | 'add-fold-lines'
+  | 'remove-fold-lines'
   | 'adjust-pose'
   | 'annotate'
   | 'export-picture'
@@ -212,6 +214,12 @@ export interface DiagramStepActionState {
    */
   cardMarks: CardMarksGate | null;
   /**
+   * What Add and Remove Fold Lines have to do on the step (`foldLineVerbs`),
+   * each offered only while it has something. Absent, neither is: the Step
+   * pane has a switch in their place.
+   */
+  foldLines?: { add: boolean; remove: boolean };
+  /**
    * An enlarged step whose area is in the diagram (review fix 4): the number
    * of the step it is on, which Update places the frame again from; whether
    * the step is out of date (`areaStatus.ts` `outOfDate`), which Update is
@@ -295,6 +303,8 @@ export interface DiagramStepActionDeps {
   replaceFromReferences: () => void;
   /** Lift a References step's card's marks out of its picture into annotations (17e). */
   makeMarksEditable: () => void;
+  /** Have the app draw the step's fold lines, or take them away. */
+  switchFoldLines: (on: boolean) => void;
   /** Show a linked step's pattern another way (D19). */
   showAs: (way: DiagramShowAs) => void;
   /** A copy of a linked step after it, shown another way (D19). */
@@ -776,6 +786,23 @@ export function buildDiagramStepActions(
           state.locked || !state.cardMarks.fits,
           state.locked ? lockedEditHint : tooManyMarksHint(state.cardMarks, t)
         );
+  const addFoldLines = !state.foldLines?.add
+    ? null
+    : command(
+        'add-fold-lines',
+        addFoldLinesLabel(t),
+        () => deps.switchFoldLines(true),
+        state.capturing,
+        capturingHint
+      );
+  const removeFoldLines = !state.foldLines?.remove
+    ? null
+    : command(
+        'remove-fold-lines',
+        removeFoldLinesLabel(t),
+        () => deps.switchFoldLines(false),
+        false
+      );
   const openInReferences = !sent
     ? null
     : command(
@@ -838,6 +865,8 @@ export function buildDiagramStepActions(
     ...present(
       replaceFromReferences,
       makeMarksEditable,
+      addFoldLines,
+      removeFoldLines,
       refreshFirst ? null : refresh,
       updateFirst ? null : update,
       updateAll,
@@ -877,6 +906,14 @@ export function buildDiagramStepActions(
     ),
   ];
 }
+
+/** Add Fold Lines, named the same for one step and for several. */
+export const addFoldLinesLabel = (t: TFunction): string =>
+  t('panels:diagram.foldLines.add', 'Add Fold Lines');
+
+/** Remove Fold Lines, likewise. */
+export const removeFoldLinesLabel = (t: TFunction): string =>
+  t('panels:diagram.foldLines.remove', 'Remove Fold Lines');
 
 /** Make Marks Editable's gate (17e): the marks it would lift, the step's total with them, and whether that fits. */
 export interface CardMarksGate {

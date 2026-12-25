@@ -265,16 +265,33 @@
     "width": "Largeur",
     "writingPdf": "Création du PDF…"
   },
+  "diagramFoldLines": {
+    "caption": "Étape {{number}}, avec les plis qui forment l’étape {{next}}",
+    "no": "Non merci",
+    "text": "Quand vous ajoutez une étape, Ori Studio peut tracer ses plis sur l’étape précédente, en lignes montagne et vallée. Vous pourrez changer ce choix dans les Paramètres ou, pour un seul diagramme, dans le panneau Étape.",
+    "title": "Tracer les lignes de pli automatiquement\u00a0?",
+    "yes": "Tracer les lignes de pli"
+  },
   "drawPattern": {
     "apply": "Appliquer",
     "discard": "Vos modifications de ce patron ne sont pas encore dans le diagramme. Fermer et les abandonner\u00a0?",
+    "discardStep": "Vos modifications de ce patron ne sont pas encore dans la séquence de pliage. Fermer et les abandonner\u00a0?",
+    "edgeMoved": "Le bord du papier a changé\u00a0: annulez ce changement pour ajouter l’étape",
     "editTitle": "Modifier le patron",
+    "fixToAdd": "Corrigez les erreurs de pliabilité pour ajouter cette étape",
     "fixToAddFolded": "Corrigez les erreurs de pliabilité pour l’ajouter comme figure pliée",
     "fixToApply": "Corrigez les erreurs de pliabilité pour appliquer ce patron",
     "fixToApplyFolded": "Corrigez les erreurs de pliabilité pour l’appliquer comme figure pliée",
+    "fromSheet": "de la feuille à plat",
+    "fromSheetInsert": "de la feuille à plat\u00a0; les étapes suivantes sont de nouveau pliées",
     "fromStep": "de l’étape {{number}}",
     "fromStepChanged": "de l’étape {{number}}, modifié depuis dans Édition",
-    "title": "Dessiner un patron"
+    "fromStepInsert": "de l’étape {{number}}\u00a0; les étapes suivantes sont de nouveau pliées",
+    "noOrderDialog": "Il se plie avec plusieurs ordres des couches, et la boîte de dialogue Ordre des couches ne peut pas les ouvrir.",
+    "sequenceChanged": "La séquence de pliage a changé depuis l’ouverture de cette fenêtre.",
+    "title": "Dessiner un patron",
+    "unassigned": "Il se plie de plusieurs façons. Passez les lignes non attribuées en montagne ou en vallée pour indiquer laquelle.",
+    "unchanged": "Rien n’a encore changé"
   },
   "export": {
     "allPatterns": "Tous les patrons",
@@ -1010,6 +1027,11 @@
       "light": "Clair"
     },
     "close": "Fermer les paramètres",
+    "diagram": {
+      "autoFoldLines": "Tracer les lignes de pli automatiquement",
+      "autoFoldLinesHint": "Quand vous ajoutez une étape, les plis qui la forment sont tracés sur l’étape précédente, en lignes montagne et vallée.",
+      "foldLines": "Lignes de pli"
+    },
     "general": {
       "analytics": "Envoyer des statistiques d’utilisation anonymes et des rapports de plantage pour améliorer Ori Studio",
       "privacy": "Confidentialité",
@@ -1232,10 +1254,11 @@
     },
     "tab": {
       "appearance": "Apparence",
+      "diagram": "Espace Diagramme",
       "general": "Général",
       "paper": "Papier",
       "shortcuts": "Raccourcis",
-      "workspace": "Espace de travail"
+      "workspace": "Espace Édition"
     },
     "title": "Paramètres",
     "updates": {

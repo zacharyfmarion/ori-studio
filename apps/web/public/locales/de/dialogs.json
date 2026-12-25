@@ -257,16 +257,33 @@
     "width": "Breite",
     "writingPdf": "PDF wird erstellt …"
   },
+  "diagramFoldLines": {
+    "caption": "Schritt {{number}} mit den Faltungen, die zu Schritt {{next}} führen",
+    "no": "Nein danke",
+    "text": "Beim Hinzufügen eines Schritts kann Ori Studio seine Faltungen als Berg- und Talfaltlinien auf dem Schritt davor zeichnen. Das lässt sich später in den Einstellungen ändern, für ein einzelnes Diagramm im Bereich Schritt.",
+    "title": "Faltlinien automatisch zeichnen?",
+    "yes": "Faltlinien zeichnen"
+  },
   "drawPattern": {
     "apply": "Anwenden",
     "discard": "Deine Änderungen an diesem Muster sind noch nicht im Diagramm. Schließen und verwerfen?",
+    "discardStep": "Deine Änderungen an diesem Muster sind noch nicht in der Faltfolge. Schließen und verwerfen?",
+    "edgeMoved": "Die Papierkante hat sich geändert: Mach das rückgängig, um den Schritt hinzuzufügen",
     "editTitle": "Muster bearbeiten",
+    "fixToAdd": "Behebe die Faltbarkeitsfehler, um diesen Schritt hinzuzufügen",
     "fixToAddFolded": "Behebe die Faltbarkeitsfehler, um es als gefaltete Figur hinzuzufügen",
     "fixToApply": "Behebe die Faltbarkeitsfehler, um dieses Muster anzuwenden",
     "fixToApplyFolded": "Behebe die Faltbarkeitsfehler, um es als gefaltete Figur anzuwenden",
+    "fromSheet": "aus dem flachen Blatt",
+    "fromSheetInsert": "aus dem flachen Blatt; spätere Schritte werden neu gefaltet",
     "fromStep": "aus Schritt {{number}}",
     "fromStepChanged": "aus Schritt {{number}}, seitdem in Bearbeiten geändert",
-    "title": "Muster zeichnen"
+    "fromStepInsert": "aus Schritt {{number}}; spätere Schritte werden neu gefaltet",
+    "noOrderDialog": "Es faltet sich in mehreren Lagenreihenfolgen, und der Dialog „Lagenreihenfolge“ kann sie nicht öffnen.",
+    "sequenceChanged": "Die Faltfolge hat sich geändert, seit dieses Fenster geöffnet wurde.",
+    "title": "Muster zeichnen",
+    "unassigned": "Es faltet sich auf mehrere Arten. Mach die nicht zugewiesenen Linien zu Berg- oder Talfalten, um festzulegen, auf welche.",
+    "unchanged": "Es hat sich noch nichts geändert"
   },
   "export": {
     "allPatterns": "Alle Muster",
@@ -977,6 +994,11 @@
       "light": "Hell"
     },
     "close": "Einstellungen schließen",
+    "diagram": {
+      "autoFoldLines": "Faltlinien automatisch zeichnen",
+      "autoFoldLinesHint": "Beim Hinzufügen eines Schritts werden die Faltungen, die zu ihm führen, als Berg- und Talfaltlinien auf dem Schritt davor gezeichnet.",
+      "foldLines": "Faltlinien"
+    },
     "general": {
       "analytics": "Anonyme Nutzungsstatistiken und Absturzberichte senden, um Ori Studio zu verbessern",
       "privacy": "Datenschutz",
@@ -1195,10 +1217,11 @@
     },
     "tab": {
       "appearance": "Darstellung",
+      "diagram": "Diagramm",
       "general": "Allgemein",
       "paper": "Papier",
       "shortcuts": "Tastenkürzel",
-      "workspace": "Arbeitsbereich"
+      "workspace": "Bearbeiten"
     },
     "title": "Einstellungen",
     "updates": {

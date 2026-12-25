@@ -24,11 +24,12 @@ describe('the crease pattern editor’s events', () => {
   });
 
   it('say how it closed, and leave out a verdict there never was', () => {
-    trackPatternEditorClosed({ outcome: 'committed', gate: 'warn', start: 'file' });
-    trackPatternEditorClosed({ outcome: 'cancelled', gate: null, start: 'none' });
+    const surface = 'fold';
+    trackPatternEditorClosed({ surface, outcome: 'committed', gate: 'warn', start: 'file' });
+    trackPatternEditorClosed({ surface, outcome: 'cancelled', gate: null, start: 'none' });
     expect(runtime.track.mock.calls).toEqual([
-      ['pattern editor closed', { outcome: 'committed', gate: 'warn', start: 'file' }],
-      ['pattern editor closed', { outcome: 'cancelled', start: 'none' }],
+      ['pattern editor closed', { surface, outcome: 'committed', gate: 'warn', start: 'file' }],
+      ['pattern editor closed', { surface, outcome: 'cancelled', start: 'none' }],
     ]);
   });
 });

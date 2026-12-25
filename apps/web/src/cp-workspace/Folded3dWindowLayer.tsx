@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { OrbitView } from '@treemaker/origami-simulator';
+import type { CameraUniforms, OrbitView } from '@treemaker/origami-simulator';
 import { useCpOverlayViews } from './cpOverlayViewStore';
 import { overlayCssPerModel, overlayModelToCss } from './annotations/annotationTransform';
 import { canvasWindowPlacement, windowScreenAngle } from './canvasObjects/canvasWindowPlacement';
@@ -16,9 +16,14 @@ import {
 import { folded3dFigureModel } from './folded/folded3dWindowFigures';
 import { subscribeFolded3dOrbitCamera } from './folded/folded3dRuntime';
 import { useObjectPaperStyle } from './paper/objectPaperStyle';
-import { useFolded3dMeshRuntime } from '../paper3d/useFolded3dMeshRuntime';
+import {
+  useFolded3dMeshRuntime,
+  type Folded3dMeshFrameSource,
+} from '../paper3d/useFolded3dMeshRuntime';
 import { useSpatialFoldedMesh } from './folded/useSpatialFoldedMesh';
 import { spatialAmount } from './folded/folded3dSpread';
+import { folded3dConflictFills, folded3dConflictLines } from './folded/folded3dConflictMarks';
+import { Folded3dConflictLines, type Folded3dConflictLinesHandle } from './Folded3dConflictLines';
 import { SimulatorViewport, type SimulatorViewportHandle } from '../simulator/SimulatorViewport';
 import { DEFAULT_SIMULATOR_SETTINGS } from '../lib/simulatorSettings';
 import type { OristudioCpFoldedFigureEntry } from '../engine/oristudioCpTypes';
@@ -170,6 +175,7 @@ function Folded3dWindow({
 }) {
   const { t } = useTranslation();
   const viewportRef = useRef<SimulatorViewportHandle | null>(null);
+  const conflictLinesRef = useRef<Folded3dConflictLinesHandle | null>(null);
   const [, setCanvasEl] = useState<HTMLCanvasElement | null>(null);
 
   // Built once per render model. This is `earcut` over every cell ring, which is
@@ -182,22 +188,32 @@ function Folded3dWindow({
   // The document's aux lines on the figure: asked for again whenever they
   // change (`folded3dAuxLinesSync`), so the mesh is rebuilt when they land.
   const aux = useFolded3dAuxLines(figure.handle);
+  // The red: a tint on the faces the fold proved at fault, and the lines where
+  // the paper passes through itself. The mesh records its faces only when there
+  // is something to tint, so every other figure draws exactly as it would.
+  const conflictFills = useMemo(() => (model ? folded3dConflictFills(model) : null), [model]);
+  const conflictLines = useMemo(() => (model ? folded3dConflictLines(model) : null), [model]);
   const legacyMesh = useMemo(() => {
     if (!model) return null;
-    const result = folded3dMesh(model, aux);
+    const result = folded3dMesh(model, aux, { faceRuns: conflictFills !== null });
     return result.kind === 'mesh' ? result.mesh : null;
-  }, [model, aux]);
+  }, [model, aux, conflictFills]);
   const spatialMesh = useSpatialFoldedMesh(figure, model, aux);
   const amount = spatialAmount(figure);
   const mesh = amount != null && amount > 0 ? spatialMesh : legacyMesh;
 
-  const presentFrame = useCallback((bitmap: ImageBitmap) => {
-    viewportRef.current?.presentBitmap(bitmap);
-  }, []);
-  const { status, setCamera, setRenderSettings } = useFolded3dMeshRuntime({
+  const presentFrame = useCallback(
+    (bitmap: ImageBitmap, camera: CameraUniforms, drawn: Folded3dMeshFrameSource) => {
+      viewportRef.current?.presentBitmap(bitmap);
+      conflictLinesRef.current?.follow(camera, drawn);
+    },
+    []
+  );
+  const { status, setCamera, setRenderSettings, setFaceFills } = useFolded3dMeshRuntime({
     mesh,
     onFrame: presentFrame,
   });
+  useEffect(() => setFaceFills(conflictFills), [setFaceFills, conflictFills]);
 
   // The figure's effective paper style: the app's display style with the
   // figure's own pins on top. The kernel model's colours are a mirror of the
@@ -303,6 +319,7 @@ function Folded3dWindow({
           'Folded model, in three dimensions'
         )}
       />
+      {conflictLines && <Folded3dConflictLines ref={conflictLinesRef} lines={conflictLines} />}
       {badgeStyle && status === 'error' && (
         <span
           className="cp-folded-figure-window__badge cp-folded-figure-window__badge--error"
