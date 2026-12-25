@@ -84,7 +84,7 @@ describe('DiagramFoldLinesQuestion', () => {
     ask();
     await press('Draw Fold Lines');
     expect(dialog()).toBeNull();
-    expect(lines()).toHaveLength(1);
+    await act(() => vi.waitFor(() => expect(lines()).toHaveLength(1)));
     expect(setting()).toBe(true);
   });
 

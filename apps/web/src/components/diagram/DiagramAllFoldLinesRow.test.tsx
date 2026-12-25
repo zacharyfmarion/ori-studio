@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DiagramStep } from '../../diagram/document/diagramDocument';
 import { stepsWithFoldLines } from '../../diagram/foldLines/foldLineCounts';
 import {
@@ -36,7 +36,12 @@ const toggle = () =>
   host.querySelector<HTMLButtonElement>('[aria-label="Automatic Fold Lines"][aria-checked]')!;
 const checked = () => toggle().getAttribute('aria-checked');
 const note = () => host.querySelector('[data-field-note]')!.textContent;
-const press = () => act(async () => toggle().click());
+/** A press, once what it does has landed: lines are worked out a slice at a time. */
+const press = () => {
+  const before = state().diagram;
+  act(() => toggle().click());
+  return act(() => vi.waitFor(() => expect(state().diagram).not.toBe(before)));
+};
 
 beforeEach(() => {
   useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);

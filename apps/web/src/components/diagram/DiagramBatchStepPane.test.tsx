@@ -370,8 +370,7 @@ describe('DiagramBatchStepPane', () => {
     select('sheet', 'book');
     act(() => row('add-fold-lines')!.click());
     expect(row('add-fold-lines')!.getAttribute('aria-disabled')).toBe('true');
-    await act(async () => {});
-    expect(stepsWithFoldLines(state().diagram)).toBe(1);
+    await act(() => vi.waitFor(() => expect(stepsWithFoldLines(state().diagram)).toBe(1)));
     expect(row('add-fold-lines')).toBeNull();
     expect(analytics.trackDiagramStepsActedOn).toHaveBeenLastCalledWith(
       'add_fold_lines',
