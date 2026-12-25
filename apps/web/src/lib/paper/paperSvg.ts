@@ -22,7 +22,7 @@ import type {
   ScenePoint,
 } from './paperScene';
 import { hexToUnitRgb, unitRgbToHex } from './paperStyleResolve';
-import { PT_TO_CSS_PX, type Hex, type PaperStyle, type Pen } from './paperStyle';
+import { PT_TO_CSS_PX, type Hex, type PaperStyle, type Pen, type PenCap } from './paperStyle';
 import { escapeXml } from '../xmlEscape';
 
 /** Points per CSS px: the screen, at 96 px per inch. */
@@ -217,32 +217,105 @@ export function paperSceneSvgBody(
 function sceneElements(
   scene: PaperScene,
   style: PaperStyle,
-  { project, unitsPerPt, keepHiddenFaces }: PaperSvgBodyOptions
+  options: PaperSvgBodyOptions
 ): string[] {
-  // Erode is a fraction of the sheet in the scene's own px, before any
-  // projection, so a page scale does not change it.
-  const erodePx = style.erode * scene.sheet;
   const elements: string[] = [];
   let group: string | undefined;
-  for (const item of scene.items) {
-    if (item.hidden && !keepHiddenFaces) continue;
-    const element =
-      item.kind === 'face'
-        ? faceElement(item, style, erodePx, project, unitsPerPt)
-        : item.kind === 'line'
-          ? lineElement(item, style, erodePx, project, unitsPerPt)
-          : markupElement(item, project);
-    if (!element) continue;
-    const next = item.kind === 'markup' ? undefined : item.group;
+  for (const { group: next, inks } of paperSceneInk(scene, style, options)) {
     if (next !== group) {
       if (group !== undefined) elements.push('  </g>');
       if (next !== undefined) elements.push(`  <g id="${escapeXml(next)}">`);
       group = next;
     }
-    elements.push(element);
+    for (const ink of inks) elements.push(inkElement(ink));
   }
   if (group !== undefined) elements.push('  </g>');
   return elements;
+}
+
+/**
+ * Something to put on a page as it stands: the style's rules are all applied,
+ * and its places and widths are the page's units.
+ */
+export type PaperInk =
+  | {
+      kind: 'face';
+      /** Several are one even-odd set: the inner ones are holes whichever way they turn. */
+      rings: ScenePoint[][];
+      fill: Hex;
+      stroke: Hex;
+      width: number;
+    }
+  | {
+      kind: 'line';
+      from: ScenePoint;
+      to: ScenePoint;
+      color: Hex;
+      width: number;
+      cap: PenCap;
+      dash: { runs: number[]; offset: number } | null;
+    }
+  | { kind: 'dot'; at: ScenePoint; radius: number; color: Hex }
+  /** Markup in scene px, and the SVG `transform` that places it. */
+  | { kind: 'markup'; svg: string; transform: string };
+
+/**
+ * The ink of a scene, in the order it goes on the page: item by item, but for
+ * those the style draws nothing of. Everything the style says of a line or a
+ * face is decided here, so that the SVG page and the canvas
+ * (`paperCanvas.ts`) are one picture.
+ */
+export function* paperSceneInk(
+  scene: PaperScene,
+  style: PaperStyle,
+  { project, unitsPerPt, keepHiddenFaces }: PaperSvgBodyOptions
+): Generator<{ group: string | undefined; inks: PaperInk[] }> {
+  // Erode is a fraction of the sheet in the scene's own px, before any
+  // projection, so a page scale does not change it.
+  const erodePx = style.erode * scene.sheet;
+  for (const item of scene.items) {
+    if (item.hidden && !keepHiddenFaces) continue;
+    const inks =
+      item.kind === 'face'
+        ? faceInk(item, style, erodePx, project, unitsPerPt)
+        : item.kind === 'line'
+          ? lineInk(item, style, erodePx, project, unitsPerPt)
+          : markupInk(item, project);
+    if (inks.length > 0) yield { group: item.kind === 'markup' ? undefined : item.group, inks };
+  }
+}
+
+/** An ink as SVG: a face as one `<path>` — never a polygon, since a drawing editor's node tool reshapes only paths. */
+function inkElement(ink: PaperInk): string {
+  switch (ink.kind) {
+    case 'face': {
+      const { rings, fill, stroke, width } = ink;
+      const d = rings.map((ring) => `M${ring.map(pointText).join('L')}Z`).join('');
+      return (
+        `  <path d="${d}"${rings.length > 1 ? ' fill-rule="evenodd"' : ''} fill="${fill}" ` +
+        `stroke="${stroke}" stroke-width="${num(width)}"/>`
+      );
+    }
+    case 'line': {
+      const { from, to, color, width, cap, dash } = ink;
+      const dashAttr = dash
+        ? ` stroke-dasharray="${dash.runs.map(num).join(' ')}" ` +
+          `stroke-dashoffset="${num(dash.offset)}"`
+        : '';
+      return (
+        `  <line x1="${num(from[0])}" y1="${num(from[1])}" ` +
+        `x2="${num(to[0])}" y2="${num(to[1])}" ` +
+        `stroke="${color}" stroke-width="${num(width)}" ` +
+        `stroke-linecap="${cap}"${dashAttr}/>`
+      );
+    }
+    case 'dot': {
+      const { at, radius, color } = ink;
+      return `  <circle cx="${num(at[0])}" cy="${num(at[1])}" r="${num(radius)}" fill="${color}"/>`;
+    }
+    case 'markup':
+      return `  <g transform="${ink.transform}">${ink.svg}</g>`;
+  }
 }
 
 /**
@@ -257,12 +330,12 @@ function sceneElements(
  * any size. A References step is built so, and its arrows, rings and letters
  * are the size they are on screen on every page.
  */
-function markupElement(
-  markup: PaperMarkupItem,
+function markupInk(
+  { svg }: PaperMarkupItem,
   project: (point: ScenePoint) => ScenePoint
-): string | null {
-  if (markup.svg.trim() === '') return null;
-  return `  <g transform="${markupTransform(project)}">${markup.svg}</g>`;
+): PaperInk[] {
+  if (svg.trim() === '') return [];
+  return [{ kind: 'markup', svg, transform: markupTransform(project) }];
 }
 
 /**
@@ -343,39 +416,32 @@ export function penForRole(style: PaperStyle, role: PaperLineRole): Pen | null {
 }
 
 /**
- * A face as one `<path>` — never a polygon, since a drawing editor's node tool
- * reshapes only paths — stroked with its outline's pen when it draws one, so
- * the fill and the outline move together. A dashed pen draws a line per edge
- * after the fill instead, each dash centred on its edge as an outline drawn in
- * lines is.
+ * A face, stroked with its outline's pen when it draws one, so the fill and
+ * the outline move together. A dashed pen draws a line per edge after the fill
+ * instead, each dash centred on its edge as an outline drawn in lines is.
  */
-function faceElement(
+function faceInk(
   face: PaperFaceItem,
   style: PaperStyle,
   erodePx: number,
   place: (point: ScenePoint) => ScenePoint,
   unitsPerPt: number
-): string | null {
-  const rings = face.rings.filter((ring) => ring.length >= 3);
-  if (rings.length === 0) return null;
+): PaperInk[] {
+  const rings = face.rings
+    .filter((ring) => ring.length >= 3)
+    .map((ring) => ring.map((point) => place(point)));
+  if (rings.length === 0) return [];
   const fill = paperFaceFill(style, face.side, face.shade);
-  // Several rings are one even-odd set: the inner ones are holes whichever
-  // way they turn.
-  const d = rings
-    .map((ring) => `M${ring.map((point) => pointText(place(point))).join('L')}Z`)
-    .join('');
-  const shape = `d="${d}"${rings.length > 1 ? ' fill-rule="evenodd"' : ''} fill="${fill}"`;
   const pen = face.outline ? penForRole(style, face.outline) : null;
   if (pen && !pen.dash) {
-    return `  <path ${shape} stroke="${pen.color}" stroke-width="${num(pen.width * unitsPerPt)}"/>`;
+    return [{ kind: 'face', rings, fill, stroke: pen.color, width: pen.width * unitsPerPt }];
   }
-  const seam = num(SEAM_STROKE_WIDTH_PT * unitsPerPt);
-  const element = `  <path ${shape} stroke="${fill}" stroke-width="${seam}"/>`;
-  if (!pen) return element;
-  const lines = faceOutlineLines(face).map((line) =>
-    lineElement(line, style, erodePx, place, unitsPerPt)
+  const width = SEAM_STROKE_WIDTH_PT * unitsPerPt;
+  const inks: PaperInk[] = [{ kind: 'face', rings, fill, stroke: fill, width }];
+  if (!pen) return inks;
+  return inks.concat(
+    faceOutlineLines(face).flatMap((line) => lineInk(line, style, erodePx, place, unitsPerPt))
   );
-  return [element, ...lines.filter((line) => line !== null)].join('\n');
 }
 
 /**
@@ -403,26 +469,24 @@ export function faceOutlineLines(face: PaperFaceItem): PaperLineItem[] {
     );
 }
 
-function lineElement(
+function lineInk(
   line: PaperLineItem,
   style: PaperStyle,
   erodePx: number,
   place: (point: ScenePoint) => ScenePoint,
   unitsPerPt: number
-): string | null {
+): PaperInk[] {
   const pen = penForRole(style, line.role);
-  if (!pen) return null;
+  if (!pen) return [];
   const eroded = erodeLine(line, erodePx);
-  if (!eroded) return null;
+  if (!eroded) return [];
   const from = place(eroded[0]);
   const to = place(eroded[1]);
   const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
-  if (!(length > 0)) return null;
-  const dash = penDashPt(pen)?.map((run) => run * unitsPerPt) ?? null;
-  const dashAttr = dash
-    ? ` stroke-dasharray="${dash.map(num).join(' ')}" ` +
-      `stroke-dashoffset="${num(centredDashOffset(dash, length, line.dashCentre))}"`
-    : '';
+  if (!(length > 0)) return [];
+  const runs = penDashPt(pen)?.map((run) => run * unitsPerPt) ?? null;
+  const dash = runs && { runs, offset: centredDashOffset(runs, length, line.dashCentre) };
+  const { color } = pen;
   const width = pen.width * unitsPerPt;
   const [joinsA, joinsB] = joints(line, eroded, pen, dash !== null);
   // Joined at both ends, the line is all joint; at one, the pen's cap stays on
@@ -430,17 +494,12 @@ function lineElement(
   // shorter than its own width, drawn round, is a blob — where a crease peeks
   // out from under a face by a sliver — and the pieces either side each reach
   // half a width into the span it covers, so it draws nothing they do not.
-  if (joinsA && joinsB && length < width) return null;
+  if (joinsA && joinsB && length < width) return [];
   const cap = joinsA && joinsB ? 'round' : pen.cap;
-  const dot = joinsA !== joinsB ? (joinsA ? from : to) : null;
-  const element =
-    `  <line x1="${num(from[0])}" y1="${num(from[1])}" ` +
-    `x2="${num(to[0])}" y2="${num(to[1])}" ` +
-    `stroke="${pen.color}" stroke-width="${num(width)}" ` +
-    `stroke-linecap="${cap}"${dashAttr}/>`;
-  return dot
-    ? `${element}\n  <circle cx="${num(dot[0])}" cy="${num(dot[1])}" r="${num(width / 2)}" fill="${pen.color}"/>`
-    : element;
+  const inks: PaperInk[] = [{ kind: 'line', from, to, color, width, cap, dash }];
+  if (joinsA !== joinsB)
+    inks.push({ kind: 'dot', at: joinsA ? from : to, radius: width / 2, color });
+  return inks;
 }
 
 /**

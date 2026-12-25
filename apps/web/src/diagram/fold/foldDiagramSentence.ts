@@ -15,6 +15,7 @@
  * Pure and React-free.
  */
 import type { TFunction } from 'i18next';
+import { entirelyPrecreased } from '../../fold/sequence/foldCreaseCoverage';
 import type { FoldStateFrame } from '../../fold/sequence/foldStateFrame';
 import {
   foldStepSentence,
@@ -22,7 +23,6 @@ import {
   type FoldSentenceStep,
 } from '../../fold/stepSentence';
 import { foldAngleText } from '../../fold/stepSentenceAngle';
-import { entirelyPrecreased } from './foldCreaseCoverage';
 
 /** An Axiom 6 step entirely on existing creases takes the ordinary fold instruction. */
 export function diagramCreaseWords(

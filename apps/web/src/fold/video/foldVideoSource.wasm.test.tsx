@@ -1,7 +1,8 @@
 /**
  * A sequence read for a video over the real engine, beside the strip showing
  * the same one: each step says what its card says, whatever the paper on
- * either side of it, and has a time for each fold the engine makes of it.
+ * either side of it, has a time for each fold the engine makes of it, and
+ * shows what it folds on its crease pattern.
  *
  * The engine's motion is stood in for: what is checked is what is asked of it.
  * Skipped when the bridge has not been built; CI builds it first.
@@ -32,7 +33,7 @@ import { clearFoldStateFrames } from '../sequence/useFoldStateFrames';
 import { createFoldSession, type FoldSession } from '../session/foldSession';
 import { inProcessFoldRuntime, settle } from '../session/foldSession.fixtures';
 import type { FoldSentenceStep } from '../stepSentence';
-import type { FoldVideoReading } from './foldVideo';
+import type { FoldVideoReading, FoldVideoStepRead } from './foldVideo';
 import { legOf, stillOf } from './foldVideoPaper.fixtures';
 import { foldVideoReader } from './foldVideoSource';
 
@@ -171,7 +172,7 @@ async function readBesideStrip(document: FoldSequenceDocument) {
       )
   );
   const said: FoldSentenceStep[] = [];
-  const legs: number[] = [];
+  const steps: FoldVideoStepRead[] = [];
   const readings: FoldVideoReading[] = [];
   await act(() =>
     foldVideoReader({
@@ -184,7 +185,7 @@ async function readBesideStrip(document: FoldSequenceDocument) {
     })({
       studio: {
         open: async () => true,
-        addStep: async (_step, read) => void legs.push(read.legs.length),
+        addStep: async (_step, read) => void steps.push(read),
         spans: async () => [],
         addDrawing: async () => undefined,
         canRecord: async () => true,
@@ -198,7 +199,7 @@ async function readBesideStrip(document: FoldSequenceDocument) {
     })
   );
   await act(() => settle(10));
-  return { said, legs, reading: readings[0]!, strip: strip! };
+  return { said, steps, reading: readings[0]!, strip: strip! };
 }
 
 let root: Root;
@@ -230,13 +231,24 @@ describe.skipIf(!existsSync(WASM))('a sequence read for a video, beside the stri
   });
 
   it.each(SEQUENCES)('says and numbers what the strip does: %s', async (_name, sequence) => {
-    const { said, legs, reading, strip } = await readBesideStrip(sequence());
+    const { said, steps, reading, strip } = await readBesideStrip(sequence());
     expect(reading.shown).toBe(strip.cursor - 1);
     expect(said).toEqual(strip.words.slice(1));
     expect(reading.script.steps.map((each) => each.number)).toEqual(
       strip.entries.slice(1).map((entry) => entry.number)
     );
-    expect(reading.script.steps.map((each) => each.folds.length)).toEqual(legs);
+    expect(reading.script.steps.map((each) => each.folds.length)).toEqual(
+      steps.map((read) => read.legs.length)
+    );
+  });
+
+  it.each([
+    ['every fold a Repeat makes', 'fold-regressions/repeat-behind-diagonal.osf', 6],
+    ['no more than an import folds', 'fold-regressions/collapse-person-step-28.osf', 17],
+  ])('has for a step’s own on its crease pattern %s', async (_name, file, own) => {
+    const { steps } = await readBesideStrip(saved(file));
+    const lines = steps.at(-1)!.pattern!.items.filter((item) => item.kind === 'line');
+    expect(lines.filter((line) => line.role.startsWith('diagram-'))).toHaveLength(own);
   });
 
   it.each([

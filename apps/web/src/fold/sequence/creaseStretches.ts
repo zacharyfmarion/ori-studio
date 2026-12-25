@@ -5,10 +5,10 @@
  *
  * Pure.
  */
-import { alongLine, lineThrough, sideOf } from '../../fold/canvas/foldCanvasGeometry';
-import type { FoldSceneCreaseMark } from '../../fold/engine/foldEngineWire';
 import type { Point } from '../../lib/geometry';
 import { uncoveredSpans } from '../../lib/uncoveredSpans';
+import { alongLine, lineThrough, sideOf } from '../canvas/foldCanvasGeometry';
+import type { FoldSceneCreaseMark } from '../engine/foldEngineWire';
 
 /** A segment by its ends: a crease's or a mark's, in sheet coordinates. */
 export type Ends = Pick<FoldSceneCreaseMark, 'from' | 'to'>;

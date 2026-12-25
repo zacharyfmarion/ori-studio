@@ -11,6 +11,7 @@
  *
  * Pure but for the memos.
  */
+import type { Ends } from '../../fold/sequence/creaseStretches';
 import { MAX_STEP_ANNOTATIONS, type PicturePoint } from '../annotate/annotationModel';
 import {
   drawnInPerspective,
@@ -24,7 +25,6 @@ import {
   type DiagramEntry,
   type DiagramStep,
 } from '../document/diagramDocument';
-import type { Ends } from '../fold/creaseStretches';
 import { leastLineLength } from '../fold/foldLineLength';
 import { intoBox, outlineIntoBox, stepWindow, trimmedAtFrame } from '../zoom/zoomFrames';
 import { paperFacesOnce, type StepFaces } from '../zoom/zoomImprint';

@@ -1,8 +1,8 @@
 /**
  * Reads the sequence on screen into a video's studio
  * (`implementation-plans/fold-video-export.md`): its steps, numbered and
- * worded as the strip has them, how long each plays, and how its paper moves,
- * as the Fold engine works it out.
+ * worded as the strip has them, the crease pattern of each, how long it plays,
+ * and how its paper moves, as the Fold engine works it out.
  *
  * Pure but for what it is handed: no React, no store, no worker of its own.
  */
@@ -12,7 +12,7 @@ import {
   foldStoredPaperStyle,
   type FoldStepNode,
 } from '../document/foldSequenceDocument';
-import { flatSceneOf, isPlacedFoldScene, type FoldStateScene } from '../engine/foldEngineWire';
+import { flatSceneOf, isPlacedFoldScene } from '../engine/foldEngineWire';
 import type { FoldHandOffBlock } from '../io/foldHandOffs';
 import { foldPathReady, type FoldPathReady } from '../io/foldSessionWaits';
 import { foldCardEye, foldPlacedSides, type FoldPlacedSides } from '../sequence/foldSeenSides';
@@ -28,6 +28,7 @@ import {
 import type { FoldSentenceStep } from '../stepSentence';
 import type { FoldVideoReading, ReadFoldVideo } from './foldVideo';
 import { foldVideoFolds, foldVideoPace } from './foldVideoPace';
+import { foldVideoPatternOf, type FoldVideoPatternState } from './foldVideoPattern';
 import { unlessStopped } from './unlessStopped';
 
 export interface FoldVideoReaderOptions {
@@ -59,13 +60,13 @@ export function foldVideoReader({ session, t, sentence }: FoldVideoReaderOptions
       const ask = askAlong(session, path);
 
       const [opening, sheet] = await wait(
-        ask(null, (engine, state) => Promise.all([engine.still(state), engine.scene(state)]))
+        ask(null, (engine, state) => Promise.all([engine.still(state), readState(engine, state)]))
       );
       const motionOf = (step: number) => {
         const id = path.steps[step]?.id;
         if (id === undefined) return null;
         const asked = ask(id, (engine, state) =>
-          Promise.all([engine.motion(state), engine.scene(state)])
+          Promise.all([engine.motion(state), readState(engine, state)])
         );
         // Should the reading end before its turn comes, nobody waits for it.
         asked.catch(() => undefined);
@@ -82,20 +83,22 @@ export function foldVideoReader({ session, t, sentence }: FoldVideoReaderOptions
 
       let before = pictureOf(sheet, null);
       for (let step = 0; coming; step += 1) {
-        const [legs, scene] = await wait(coming);
+        const [legs, state] = await wait(coming);
         coming = motionOf(step + 1);
-        const after = pictureOf(scene, entries[step + 1]?.node);
+        const { op } = path.steps[step]!;
+        const after = pictureOf(state, entries[step + 1]?.node);
         const words = foldEntrySentenceStep(entries, step + 1, {
           parent: before.frame,
           child: after.frame,
           placedParent: before.sides,
         });
-        const played = foldVideoFolds(path.steps[step]!.op, legs);
+        const played = foldVideoFolds(op, legs);
         await wait(
           studio.addStep(step, {
             ...(step === 0 && { opening }),
             legs: played.legs,
             words: sentence(t, words),
+            pattern: foldVideoPatternOf(before.state, after.state, [op]),
           })
         );
         onStep(step, { folds: played.folds, cut: legs.find((leg) => leg.cut)?.cut ?? null });
@@ -163,17 +166,28 @@ function askAlong(session: FoldSession, landed: FoldPathReady) {
   };
 }
 
-/** What a step's words read off the paper on either side of it. */
+const readState: FoldStateCall<FoldVideoPatternState> = async (engine, id) => {
+  const [scene, summary] = await Promise.all([engine.scene(id), engine.summary(id)]);
+  return { scene, summary };
+};
+
+/** What a step's words and its crease pattern read off the paper on either side of it. */
 interface StatePicture {
+  state: FoldVideoPatternState;
   /** Where flat paper lies on the screen; null for paper in 3D. */
   frame: FoldStateFrame | null;
   /** Which side of paper in 3D is seen, from where its card is drawn; null for flat paper. */
   sides: FoldPlacedSides | null;
 }
 
-function pictureOf(scene: FoldStateScene, landedBy: FoldStepNode | null | undefined): StatePicture {
+function pictureOf(
+  state: FoldVideoPatternState,
+  landedBy: FoldStepNode | null | undefined
+): StatePicture {
+  const { scene } = state;
   const flat = flatSceneOf(scene);
   return {
+    state,
     frame: flat && foldStateFrame(flat),
     sides: isPlacedFoldScene(scene)
       ? foldPlacedSides(scene, foldCardEye(foldStepLandsAtTurnView(landedBy)))

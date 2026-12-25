@@ -61,6 +61,8 @@ function readerOf({ steps = FOUR_STEPS, cursor = null, ...rest }: Reading = {}) 
   const told: string[] = [];
   const words: string[] = [];
   const legs: (readonly FoldMotionLeg[])[] = [];
+  /** What is folded on each step's crease pattern, by the role it is drawn in. */
+  const patterns: (string[] | undefined)[] = [];
   const found: FoldVideoStepFound[] = [];
   const readings: FoldVideoReading[] = [];
   const tell = (line: string) => {
@@ -105,6 +107,9 @@ function readerOf({ steps = FOUR_STEPS, cursor = null, ...rest }: Reading = {}) 
       told.push(`studio takes ${at}`);
       words[at] = taken.words;
       legs[at] = taken.legs;
+      patterns[at] = taken.pattern?.items.flatMap((item) =>
+        item.kind === 'line' && item.role !== 'edge' ? [item.role] : []
+      );
     },
     spans: async () => [],
     addDrawing: async () => undefined,
@@ -121,6 +126,7 @@ function readerOf({ steps = FOUR_STEPS, cursor = null, ...rest }: Reading = {}) 
     told,
     words,
     legs,
+    patterns,
     found,
     readings,
     runtime,
@@ -255,6 +261,12 @@ describe('reading a sequence for a video', () => {
       'Valley fold in half, bringing the top-left corner onto the bottom-right corner, through all layers.',
       'Turn over, side to side.',
     ]);
+  });
+
+  it('gives each step the crease pattern of what it folds to, its own fold as the instruction', async () => {
+    const reading = readerOf();
+    await reading.read();
+    expect(reading.patterns).toEqual([['diagram-valley'], ['valley'], ['valley'], ['valley']]);
   });
 
   it('tells why a step’s paper jumps, whichever of its folds does', async () => {

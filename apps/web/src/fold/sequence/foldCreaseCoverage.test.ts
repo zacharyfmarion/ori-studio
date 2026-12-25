@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { FoldSceneCrease } from '../../fold/engine/foldEngineWire';
-import { diagonalStandingScene } from '../../fold/sequence/foldScene.fixtures';
+import type { FoldSceneCrease } from '../engine/foldEngineWire';
 import type { Ends } from './creaseStretches';
 import { collapseCreases } from './foldCreaseCoverage';
+import { diagonalStandingScene } from './foldScene.fixtures';
 
 /** A segment across the sheet at height `y`, and one up it at `x`. */
 const across = (y: number, from: number, to: number): Ends => ({

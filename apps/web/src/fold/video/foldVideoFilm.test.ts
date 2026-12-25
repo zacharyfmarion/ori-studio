@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { PaperScene } from '../../lib/paper/paperScene';
 import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import type { Vec3 } from '../canvas/placed/foldPlacedCamera';
 import type {
@@ -19,6 +20,7 @@ import {
   stillOf,
   windowOf,
 } from './foldVideoPaper.fixtures';
+import { foldVideoLayout } from './foldVideoLayout';
 import { FOLD_VIDEO_LEAD_MS, foldVideoMomentAt, planFoldVideo } from './foldVideoPlan';
 
 const SHEET: Vec3[] = [
@@ -388,6 +390,41 @@ describe('the steps of a diagram', () => {
     const cut = legOf({ cut: 'no_path', paper: paperOf([SHEET]) });
     film.addStep(3, { ...reads[3]!, legs: [cut] });
     expect(at(standing(1))!.next).toBe(reads[3]!.opening!.paper);
+  });
+});
+
+describe('the crease pattern of a step', () => {
+  const TALL = { width: 360, height: 640 };
+  const ABOVE = { ...LOOK, pattern: true };
+  const sheet = (size: number): PaperScene => ({
+    items: [],
+    sheet: size,
+    bounds: { minX: 0, minY: 0, maxX: size, maxY: size },
+  });
+  const PATTERNS = [sheet(1), null, sheet(1)];
+  const film = new FoldVideoFilm(SCRIPT);
+  STEPS.forEach((read, step) =>
+    film.addStep(step, { ...read, pattern: PATTERNS[step] ?? undefined })
+  );
+  const at = (step: number, look = ABOVE, size = TALL) =>
+    frameAt(film, PLAN.steps[step]!.start + 1, look, size)!;
+
+  it('shows above the model where it is asked for and there is room, in steps that have one', () => {
+    const { pattern: box } = foldVideoLayout(ABOVE, TALL);
+    expect(at(0).pattern).toEqual({ step: 0, pattern: PATTERNS[0], box });
+    expect(at(0).pattern!.pattern).toBe(PATTERNS[0]);
+    expect(at(1).pattern).toBeNull();
+    expect(at(2).pattern!.pattern).toBe(PATTERNS[2]);
+
+    expect(at(0, LOOK).pattern).toBeNull();
+    expect(at(0, ABOVE, SIZE).pattern).toBeNull();
+  });
+
+  it('makes another picture of the same paper', () => {
+    const shown = at(0);
+    expect(sameFoldVideoFrame(shown, at(0))).toBe(true);
+    expect(sameFoldVideoFrame(shown, { ...shown, pattern: at(2).pattern })).toBe(false);
+    expect(sameFoldVideoFrame(shown, { ...shown, pattern: null })).toBe(false);
   });
 });
 
