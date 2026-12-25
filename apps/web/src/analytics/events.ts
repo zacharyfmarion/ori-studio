@@ -715,11 +715,12 @@ export type DiagramCaptureVia =
 export type DiagramShowAsName = 'crease_pattern' | 'folded' | 'simulated';
 
 /**
- * Where a linked step was shown another way: the Step pane's Show as row, the
- * pattern picker's, or the card's Show as and Duplicate as menus. Pose's own
+ * Where the way a step shows its pattern was chosen: the Step pane's Show as
+ * row, the pattern picker's, the card's Show as and Duplicate as menus, or the
+ * button that landed what was drawn in the crease pattern editor. Pose's own
  * switch is counted by `diagram picture posed`.
  */
-export type DiagramShowAsVia = 'pane' | 'picker' | 'card' | 'duplicate';
+export type DiagramShowAsVia = 'pane' | 'picker' | 'card' | 'duplicate' | 'pattern_editor';
 
 /**
  * Where a step started its flat pose afresh, offered the step before it to

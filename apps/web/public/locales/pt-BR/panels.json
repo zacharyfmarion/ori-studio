@@ -1627,7 +1627,9 @@
     },
     "pattern": {
       "addAsCreasePattern": "Adicionar como padrão de vincos",
+      "addAsFoldedFigure": "Adicionar como figura dobrada",
       "applyAsCreasePattern": "Aplicar como padrão de vincos",
+      "applyAsFoldedFigure": "Aplicar como figura dobrada",
       "gone": "O passo de onde veio este padrão não existe mais ou agora mostra outra coisa",
       "noSheet": "Nenhuma folha de papel foi encontrada: o padrão precisa de uma borda fechada",
       "notAdded": "Não foi possível adicionar este passo",
