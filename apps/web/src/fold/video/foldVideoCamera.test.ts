@@ -524,11 +524,12 @@ describe('the frame', () => {
     });
 
   it('draws papers that are much of a size at one, and larger from where they are clearly smaller', () => {
-    expect(resizedFor(look())).toEqual([4]);
+    // Half the sheet, and then far less of it.
+    expect(resizedFor(look())).toEqual([2, 4]);
   });
 
   it('changes size for the same steps however the model is turned, so a drag never makes it jump', () => {
-    for (const orbit of ORBITS) expect(resizedFor(look({ orbit }))).toEqual([4]);
+    for (const orbit of ORBITS) expect(resizedFor(look({ orbit }))).toEqual([2, 4]);
   });
 
   it('changes little when the model is turned a little', () => {

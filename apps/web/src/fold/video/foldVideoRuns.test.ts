@@ -15,11 +15,12 @@ describe('foldVideoRuns', () => {
 
   it('draws a few steps smaller rather than changing size for them', () => {
     expect(lengths([500, 250, 500, 250, 500])).toEqual([5]);
-    expect(lengths([500, 500, 250])).toEqual([3]);
+    expect(lengths([500, 250])).toEqual([2]);
+    expect(lengths([500, 500, 500, 400])).toEqual([4]);
   });
 
   it('changes size where many steps would be drawn much smaller than they could be', () => {
-    expect(lengths([250, 250, 500, 500, 500, 500])).toEqual([2, 4]);
+    expect(lengths([250, 250, 500, 500])).toEqual([2, 2]);
     expect(lengths([500, 500, 500, 500, 250, 250, 1000, 1000, 1000, 1000])).toEqual([4, 2, 4]);
   });
 

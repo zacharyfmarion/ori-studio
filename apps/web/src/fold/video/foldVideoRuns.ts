@@ -5,8 +5,8 @@
  */
 import type { FoldVideoRange } from './foldVideo';
 
-/** What one change of size costs: as much as three steps drawn at half the size they could have, or seven at three quarters of it. */
-const CHANGE = 2;
+/** What one change of size costs: as much as one step drawn at a third of the size it could have, or three at seven tenths of it. */
+const CHANGE = 1;
 
 /**
  * The steps drawn at each size, in order. `sizes` is the largest that each step
