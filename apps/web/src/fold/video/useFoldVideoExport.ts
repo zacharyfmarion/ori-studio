@@ -7,7 +7,6 @@
  * studio draws the preview and makes the file, one thing at a time, so the
  * player holds still while a file is being made.
  */
-import { proxy } from 'comlink';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -175,7 +174,7 @@ export function useFoldVideoExport({
       if (stopped.signal.aborted) return null;
       const from = services.clock.now();
       const onProgress = (share: number) => setPercent(Math.floor(share * 100));
-      const bytes = await studio.record(recording, proxy(onProgress));
+      const bytes = await studio.record(recording, onProgress);
       if (!bytes) return null;
       made.current = { key, bytes, encodeMs: services.clock.now() - from };
       // Stopped as the last picture went in: kept, but nobody is asked where to save it.
