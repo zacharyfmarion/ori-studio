@@ -52,9 +52,11 @@ past the cut. The rest of the arrow is in front of that paper wherever it crosse
 it, so one that curls back can have its tail in front of the very flap its tip is
 under.
 
-- In front, the arrow is drawn as ever, its fill and its outline clipped by
-  that paper: nested clips, one even-odd path each, as a tucked head's are. The
-  PDF writer keeps those as vector clips.
+- In front, the arrow is drawn as ever, its fill and its outline clipped to what
+  that paper leaves open, as a tucked head is. That is one even-odd path however
+  many layers there are, which the PDF writer keeps as a vector clip. A clip for
+  each face, one inside the other, let a faint line of ink show where two faces
+  meet, and on a step with thousands of layers was more than a browser can draw.
 - An arrow that some paper lies over outside its part as well is cut in two between
   the two places (`arrowParts.ts`), and each part is clipped by the paper that can
   hide it, alone. The fills are drawn first and then the outlines, so the cut does
@@ -169,6 +171,7 @@ marks with the same ends do (`diagram-annotate-multi-select.md`).
 - [x] Draw it: clipped in front, dotted or left out under the paper, tucked tip
 - [x] An arrow that curls back keeps the end that is in front there whole
 - [x] The room a page leaves it follows what is drawn
+- [x] One clip however many layers are over it, and each flap's edge read once
 - [x] Lines dotted in their own pen; saved ones as they were
 - [x] One dot on each corner, on a white arrow and on a fold arrow's head
 - [x] Every mark with a Depth cut along the edge it goes under, no dot past that

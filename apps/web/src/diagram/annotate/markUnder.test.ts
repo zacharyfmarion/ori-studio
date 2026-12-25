@@ -434,9 +434,9 @@ describe('a white or solid arrow at its Depths', () => {
       at(SOLID, { to: 1, hidden: true }),
     ].map(reach);
     expect(dotted).toBeCloseTo(front!, 1);
-    expect(left! - edge).toBeGreaterThan(0);
-    // A quarter of a 4 mm head past it, and its pen.
-    expect(left! - edge).toBeLessThan(1.6);
+    // As far as the line that edge is drawn in, and none of its head past it.
+    expect(left).toBeGreaterThan(edge - HALF_EDGE);
+    expect(left).toBeLessThan(edge);
   });
 });
 
@@ -651,7 +651,7 @@ describe('a fold arrow drawn going under the paper (Behind: Hidden)', () => {
     expect(distanceToEdge(goesUnder, cover) / mm).toBeCloseTo(HALF_EDGE, 2);
   });
 
-  it('is measured on a page as far as it is drawn, its tucked head whole and none of the flaps it is clipped by', () => {
+  it('is measured on a page as far as it is drawn, its head as far as the line of the flap it goes under', () => {
     const ink = (annotation: KnownDiagramAnnotation) =>
       pictureInk(
         paintAnnotations([annotation], PAGE, 283.46, DEFAULT_DIAGRAM_STYLE, BEHIND_LAYERS)!.markup
@@ -660,8 +660,8 @@ describe('a fold arrow drawn going under the paper (Behind: Hidden)', () => {
     // The flap's edge the arrow goes under, in mm on the page.
     const edge = (PAGE.x + FLAP!.box[0] * PAGE.width) / PT_PER_MM;
     expect(ink(at(INTO_FLAP, { to: 1 })).maxX).toBeGreaterThan(left.maxX + 10);
-    expect(left.maxX).toBeGreaterThan(edge);
-    expect(left.maxX).toBeLessThan(edge + 1);
+    expect(left.maxX).toBeGreaterThan(edge - HALF_EDGE);
+    expect(left.maxX).toBeLessThan(edge);
   });
 
   it('goes under the same flaps on every picture, though a loop keeps its print size and lands elsewhere', () => {

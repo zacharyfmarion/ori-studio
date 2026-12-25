@@ -9,6 +9,8 @@
  *
  * Pure.
  */
+import { convexHull, twiceSignedArea } from '../geometry';
+import { tiledLoops } from '../tiledOutline';
 import { dotOutline, type OutlineDot } from './outlineDots';
 import type { DiagramProjector, SheetPoint, SvgPoint } from './stepDiagramGeometry';
 import type { GoingUnder, PaperCover } from './stepDiagramModel';
@@ -72,6 +74,64 @@ export function paperOver(
     holds: (dot, gap = DOT_FROM_EDGE) =>
       hides(dot) && isOverRound(dot.at, (Math.SQRT1_2 + gap) * pen + line),
   };
+}
+
+type Ring = readonly SvgPoint[];
+
+/**
+ * What of a convex ring some faces are not over: its boundary, in loops
+ * ({@link tiledLoops}), without slivers narrower than `thin`. Null where they are
+ * over none of it. Each face is convex but for a side as short as a hair, which can
+ * be turned round in one moved back in ({@link coverOfInk}).
+ */
+export function leftOpen(ring: Ring, faces: readonly Ring[], thin: number): Ring[] | null {
+  const largestFirst = faces
+    .map((face) => convexHull(face))
+    .map((hull) => ({ hull, size: twiceSignedArea(hull) }))
+    .filter(({ size }) => size > 0)
+    .sort((a, b) => b.size - a.size);
+  let open = [ring];
+  // Most of a deep pile is under a few of its faces.
+  for (const { hull } of largestFirst) open = open.flatMap((piece) => outside(piece, hull, thin));
+  // Cut from one ring, the pieces meet, but for rounding.
+  return open[0] === ring ? null : tiledLoops(open, thin / 100);
+}
+
+/**
+ * What of a convex ring lies outside another, counter-clockwise, in convex pieces
+ * edge to edge, without slivers narrower than `thin`: the ring itself where all of it
+ * does.
+ */
+function outside(ring: Ring, other: Ring, thin: number): Ring[] {
+  const pieces: Ring[] = [];
+  let rest = ring;
+  for (const [i, a] of other.entries()) {
+    const b = other[(i + 1) % other.length]!;
+    // How far past this side each corner is, times how long the side is.
+    const past = rest.map((p) => (p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x));
+    if (Math.max(...past) <= thin * Math.hypot(b.x - a.x, b.y - a.y)) continue;
+    // All that is left of it is past this side, so none of it is in the other.
+    if (Math.min(...past) >= 0) return [ring];
+    pieces.push(partPast(rest, past));
+    rest = partPast(
+      rest,
+      past.map((by) => -by)
+    );
+  }
+  return pieces;
+}
+
+/** The part of a convex ring past a line, which each of its corners is `past` by so much. */
+function partPast(ring: Ring, past: readonly number[]): Ring {
+  return ring.flatMap((a, i) => {
+    const next = (i + 1) % ring.length;
+    const [b, from, to] = [ring[next]!, past[i]!, past[next]!];
+    const met = from / (from - to);
+    return [
+      ...(from >= 0 ? [a] : []),
+      ...(from * to < 0 ? [{ x: a.x + (b.x - a.x) * met, y: a.y + (b.y - a.y) * met }] : []),
+    ];
+  });
 }
 
 /** Some paper as far as it hides a mark's ink, which goes `lap` over the line it ends in. */

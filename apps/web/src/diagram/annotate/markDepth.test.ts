@@ -239,6 +239,15 @@ describe('how deep an arrow goes at its tail and at its tip', () => {
       // It stops short of the edge, which shows.
       expect(tail(0.45)).toEqual([[0, at(0.5)]]);
     });
+
+    it('comes out from under a deep pile, each flap over the edge of the last, in no time', () => {
+      const pile = Array.from({ length: 500 }, (_, i) => flap(i, rect(0, 0, 0.2 + i / 1000, 1)));
+      const started = performance.now();
+      const { stretches } = arrowDepths(ACROSS, pile).hidden({ from: 1 });
+      // Seconds even on a slow machine, if each edge is read again from under every flap beneath it.
+      expect(performance.now() - started).toBeLessThan(3000);
+      expect(rounded(stretches)).toEqual([[0, at(0.699)]]);
+    });
   });
 
   it('parts at its middle where no fold line crosses it, and at one it would cross if that ran on', () => {

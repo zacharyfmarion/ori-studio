@@ -13,18 +13,7 @@
  *
  * Pure.
  */
-import type { Point } from './geometry';
-
-/** Twice the signed area a ring closes: positive when it runs counter-clockwise (x right, y up). */
-function twiceSignedArea(ring: readonly Point[]): number {
-  let twice = 0;
-  for (let i = 0; i < ring.length; i += 1) {
-    const a = ring[i]!;
-    const b = ring[(i + 1) % ring.length]!;
-    twice += a.x * b.y - b.x * a.y;
-  }
-  return twice;
-}
+import { twiceSignedArea, type Point } from './geometry';
 
 const cross = (a: Point, b: Point) => a.x * b.y - a.y * b.x;
 const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y;
@@ -161,13 +150,11 @@ function uncancelled(edges: readonly Edge[]): Edge[] {
 }
 
 /**
- * The outline of `pieces`, which tile a region edge to edge without
- * overlapping (see the module docs): one ring per part of the region that
- * touches no other but at a corner, a hole in it joined to it by a cut there
- * and back. Each ring is the region's way round, counter-clockwise; none for
- * pieces that close no area.
+ * The boundary of the region `pieces` tile edge to edge without overlapping (see
+ * the module docs): counter-clockwise round each part of it, and clockwise round
+ * each hole in one.
  */
-export function tiledOutline(pieces: readonly (readonly Point[])[], tolerance: number): Point[][] {
+export function tiledLoops(pieces: readonly (readonly Point[])[], tolerance: number): Point[][] {
   const corners: Point[] = [];
   // The corners pieces share are mostly one to the bit, and found by that.
   const met = new Map<string, number>();
@@ -261,6 +248,18 @@ export function tiledOutline(pieces: readonly (readonly Point[])[], tolerance: n
       loops.push(points);
     }
   }
+  return loops;
+}
+
+/**
+ * The outline of `pieces`, which tile a region edge to edge without
+ * overlapping (see the module docs): one ring per part of the region that
+ * touches no other but at a corner, a hole in it joined to it by a cut there
+ * and back. Each ring is the region's way round, counter-clockwise; none for
+ * pieces that close no area.
+ */
+export function tiledOutline(pieces: readonly (readonly Point[])[], tolerance: number): Point[][] {
+  const loops = tiledLoops(pieces, tolerance);
   // Each hole joined to the smallest ring round it.
   const outers = loops.filter((loop) => twiceSignedArea(loop) > 0);
   const holes = loops.filter((loop) => twiceSignedArea(loop) < 0);

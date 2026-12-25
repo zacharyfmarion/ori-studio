@@ -317,13 +317,14 @@ export function shareEnds(
   give: (own: End, under: readonly FlapRun[], run: Run, side: Run) => void
 ): void {
   const { length } = laid;
-  const fromTail = runsFromTail(laid);
+  const edges = edgeReader(laid);
+  const fromTail = runsFromTail(laid, edges);
   for (const [flap, runs] of laid.under) {
     runs.forEach((run, i) => {
       const [start, end] = run;
       const whole = { flap, run };
       if (!fromTail.has(run)) return give('to', [whole], run, [0, length]);
-      const out = runsOut(laid, whole);
+      const out = runsOut(whole, edges);
       const edge = Math.max(...out.map((each) => each.run[1]));
       if (edge < length) give('from', out, [start, edge], [0, length]);
       else give('from', out, [start, cut.canvas], [0, cut.drawing]);
@@ -391,11 +392,11 @@ interface FlapRun {
  * The runs an arrow does not come onto over an edge that shows: those that
  * start at its tail, and those whose edge lies out of sight beneath one of them.
  */
-function runsFromTail(laid: Laid): ReadonlySet<Run> {
+function runsFromTail({ under }: Laid, edges: EdgeReader): ReadonlySet<Run> {
   const fromTail = new Set<Run>();
-  const all = [...laid.under].flatMap(([flap, runs]) => runs.map((run) => ({ flap, run })));
+  const all = [...under].flatMap(([flap, runs]) => runs.map((run) => ({ flap, run })));
   for (const each of all.sort((a, b) => a.run[0] - b.run[0]))
-    if (each.run[0] === 0 || overEdge(laid, each, 0).some(({ run }) => fromTail.has(run)))
+    if (each.run[0] === 0 || edges(each, 0).some(({ run }) => fromTail.has(run)))
       fromTail.add(each.run);
   return fromTail;
 }
@@ -404,12 +405,23 @@ function runsFromTail(laid: Laid): ReadonlySet<Run> {
  * The runs an arrow under a flap comes out from under together: its run there,
  * and where that ends out of sight, those over its edge, and over theirs.
  */
-function runsOut(laid: Laid, own: FlapRun): FlapRun[] {
-  const out = [own];
-  for (const each of out)
-    for (const over of overEdge(laid, each, 1))
-      if (!out.some(({ run }) => run === over.run)) out.push(over);
-  return out;
+function runsOut(own: FlapRun, edges: EdgeReader): FlapRun[] {
+  const out = new Map([[own.run, own]]);
+  for (const each of out.values()) for (const over of edges(each, 1)) out.set(over.run, over);
+  return [...out.values()];
+}
+
+/** What hides the edge an arrow's run under a flap starts or ends at ({@link overEdge}). */
+type EdgeReader = (own: FlapRun, side: 0 | 1) => readonly FlapRun[];
+
+/** Reads each edge once: in a deep pile of flaps, it is asked for from under every flap beneath it. */
+function edgeReader(laid: Laid): EdgeReader {
+  const read = [new Map<Run, readonly FlapRun[]>(), new Map<Run, readonly FlapRun[]>()] as const;
+  return (own, side) => {
+    const over = read[side].get(own.run) ?? overEdge(laid, own, side);
+    read[side].set(own.run, over);
+    return over;
+  };
 }
 
 /**

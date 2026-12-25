@@ -67,7 +67,7 @@ import type {
 } from './stepDiagramModel';
 import { arrowAtDepths, arrowUnder, type ArrowPrimitive } from './arrowUnder';
 import { dotOutline } from './outlineDots';
-import { coverOfInk } from './paperOver';
+import { coverOfInk, leftOpen } from './paperOver';
 import { lineUnder, ringUnder } from './strokeUnder';
 import { whiteArrowInk } from './whiteArrowUnder';
 import { centredDashOffset } from '../paper/paperSvg';
@@ -714,18 +714,21 @@ interface PaperClip {
 
 const UNCLIPPED: PaperClip = { ink: (shape) => shape, hollow: (shape) => shape };
 
+/** How narrow a sliver of a mark nobody would see, in pens. */
+const UNSEEN = 0.01;
+
 /**
  * How a head tucked under a flap with its arrow is clipped by the papers `over`
  * its end, so they hide its point, as they hide the stretch of arrow under them:
- * the clips (`defs`), and the head's parts wrapped in them. Each face that comes
- * near the head is a clip of its own, the box round the head less the face
- * (evenodd), and the clips are nested, so the head is drawn only where it is
- * under none of them: one evenodd path of every face would draw it again where
- * two of them overlap, and the faces over one end are stacked. `reach` is the
- * head's outline, `pen` the stroke drawn round it, if any, and `isHollow`
- * whether it is filled with more than its ink. Each clip's id is its outline's
- * hash, so two drawings that share an id share its geometry. Null with no face
- * near the head: it is drawn as it is.
+ * the clip (`defs`), and the head's parts wrapped in it. It is what their faces
+ * leave open of the box round the head, all in one outline. With a clip for each
+ * face, one inside the other, a line of ink would show between two that meet, as
+ * the edge of each clip is smoothed on its own, and under a deep pile they would be
+ * more than a browser can draw. `reach` is the head's outline, `pen` the stroke
+ * drawn round it, if any, and `isHollow` whether it is filled with more than its
+ * ink. A clip's id is its outline's hash, so two drawings that share an id share its
+ * geometry. Null with no face over the head, which is drawn as it is; with none of it
+ * left open, nothing is.
  *
  * A white arrow is clipped the same way, each part of it by the papers over that.
  */
@@ -747,37 +750,32 @@ function underCover(
     Math.max(...xs) + pad,
     Math.max(...ys) + pad,
   ];
-  const box = polygonPathData([
+  const box = [
     { x: minX, y: minY },
     { x: maxX, y: minY },
     { x: maxX, y: maxY },
     { x: minX, y: maxY },
-  ]);
-  const near = (ring: readonly SvgPoint[]) =>
-    ring.length >= 3 &&
-    ring.some((point) => point.x > minX) &&
-    ring.some((point) => point.x < maxX) &&
-    ring.some((point) => point.y > minY) &&
-    ring.some((point) => point.y < maxY);
-  const clipsOf = (cover: PaperCover) =>
-    [
-      ...new Set(
-        cover
-          .map((ring) => ring.map((point) => project(point)))
-          .filter(near)
-          .map((ring) => `${box} ${polygonPathData(ring)}`)
-      ),
-    ].map((d) => ({ d, id: `step-diagram-tuck-${textHash(d)}` }));
-  const ofInk = clipsOf(over.flatMap(coverOfInk));
+  ];
+  const clipOf = (cover: PaperCover) => {
+    const faces = cover.map((ring) => ring.map((point) => project(point)));
+    const open = leftOpen(box, faces, UNSEEN * pen);
+    if (!open) return null;
+    const d = open.map(polygonPathData).join(' ');
+    return { d, id: `step-diagram-tuck-${textHash(d)}` };
+  };
+  const ofInk = clipOf(over.flatMap(coverOfInk));
   const ofHollow =
-    isHollow && over.some(({ lap }) => lap) ? clipsOf(over.flatMap(({ cover }) => cover)) : [];
-  if (ofInk.length + ofHollow.length === 0) return null;
-  const through = (clips: typeof ofInk) => (shape: ReactNode) =>
-    clips.reduceRight<ReactNode>((inner, { id }) => <g clipPath={`url(#${id})`}>{inner}</g>, shape);
+    isHollow && over.some(({ lap }) => lap) ? clipOf(over.flatMap(({ cover }) => cover)) : ofInk;
+  if (!ofInk && !ofHollow) return null;
+  const clips = new Map([ofInk, ofHollow].flatMap((clip) => (clip?.d ? [[clip.id, clip.d]] : [])));
+  const through = (clip: typeof ofInk) => (shape: ReactNode) => {
+    if (!clip) return shape;
+    return clip.d ? <g clipPath={`url(#${clip.id})`}>{shape}</g> : null;
+  };
   return {
-    defs: (
+    defs: clips.size > 0 && (
       <defs>
-        {[...ofInk, ...ofHollow].map(({ d, id }) => (
+        {[...clips].map(([id, d]) => (
           <clipPath key={id} id={id}>
             <path d={d} clipRule="evenodd" />
           </clipPath>
@@ -785,7 +783,7 @@ function underCover(
       </defs>
     ),
     ink: through(ofInk),
-    hollow: through(ofHollow.length > 0 ? ofHollow : ofInk),
+    hollow: through(ofHollow),
   };
 }
 

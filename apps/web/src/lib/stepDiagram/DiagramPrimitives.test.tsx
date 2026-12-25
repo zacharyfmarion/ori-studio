@@ -122,6 +122,20 @@ const outlines = (document: Document) =>
 const tuckClips = (document: Document) =>
   document.querySelectorAll('clipPath[id^="step-diagram-tuck-"]');
 
+/** The loops of a clip's outline. */
+const loopsOf = (clip: Element) =>
+  clip
+    .querySelector('path')!
+    .getAttribute('d')!
+    .split('Z')
+    .slice(0, -1)
+    .map((loop) =>
+      [...loop.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(([, x, y]) => ({
+        x: Number(x),
+        y: Number(y),
+      }))
+    );
+
 /** What is drawn in dashes: a mark's stretches behind a flap, saved before it had a Depth. */
 const dashed = (document: Document) => document.querySelectorAll('[stroke-dasharray]');
 
@@ -135,7 +149,7 @@ describe('a fold arrow whose stretches under the paper are left out (Behind: Hid
       const strokes = name.includes('unfold') ? 2 : 1;
       expect(outlines(left)).toEqual([strokes, strokes]);
       expect(dashed(left)).toHaveLength(0);
-      // Its clip written once, the box round the head less the face, for both of its drawings.
+      // Its clip written once, what the face leaves open of the box round the head, for both of its drawings.
       const clips = tuckClips(left);
       expect(clips).toHaveLength(1);
       const id = clips[0]!.getAttribute('id')!;
@@ -167,24 +181,37 @@ describe('a fold arrow whose stretches under the paper are left out (Behind: Hid
     expect(painted(left)).toHaveLength(0);
   });
 
-  it('clips the head by each face that comes near it, nested, and by none that does not', () => {
-    // The flap over the tip, a face over its corner that reaches past it, and one far off.
-    const cover = [...OVER_TIP, box(0.5, 0.3, 0.7, 0.7), box(0.9, 0.9, 0.95, 0.95)];
-    const arrow: StepDiagramPrimitive = {
-      kind: 'one-way-arrow',
-      out: OUT,
-      fold: 'valley',
-      ...under(0.6, 1, cover),
-      leftOut: true,
-    };
-    const left = drawn([arrow]);
-    const ids = [...tuckClips(left)].map((clip) => clip.getAttribute('id'));
-    expect(ids).toHaveLength(2);
-    const [outer, inner] = ids;
-    const nested = left.querySelector(
-      `g[clip-path="url(#${outer})"] > g[clip-path="url(#${inner})"]`
-    );
-    expect(nested!.contains(headOf(left))).toBe(true);
+  it('clips the head by one outline, of what no face over it covers', () => {
+    // The flap over the tip in two faces, one's edge short of the other's, and one far off.
+    const cover = [box(0.55, -1, 2, 0.55), box(0.52, 0.5, 2, 2), box(0.9, 0.9, 0.95, 0.95)];
+    const left = drawn([
+      { kind: 'one-way-arrow', out: OUT, fold: 'valley', ...under(0.6, 1, cover), leftOut: true },
+    ]);
+    const clips = tuckClips(left);
+    expect(clips).toHaveLength(1);
+    const [outline, ...more] = loopsOf(clips[0]!);
+    expect(more).toEqual([]);
+    // Down the one edge, and in to the other.
+    const steps = [
+      [0.55, 0.5],
+      [0.52, 0.5],
+    ] as const;
+    for (const step of steps) {
+      const { x, y } = PROJECT(step);
+      expect(outline!.some((at) => Math.hypot(at.x - x, at.y - y) < 1e-3)).toBe(true);
+    }
+    expect(outline).toHaveLength(6);
+  });
+
+  it('clips it by no more under a deep pile of flaps', () => {
+    const pile = Array.from({ length: 1000 }, (_, i) => box(0.55 + i / 1e4, -1, 2, 2));
+    const [one, all] = [OVER_TIP, pile].map((cover) => {
+      const left = drawn([
+        { kind: 'one-way-arrow', out: OUT, fold: 'valley', ...under(0.6, 1, cover), leftOut: true },
+      ]);
+      return left.documentElement.innerHTML;
+    });
+    expect(all).toBe(one);
   });
 });
 
@@ -192,19 +219,14 @@ describe('a fold arrow whose stretches under the paper are left out (Behind: Hid
 const inside = (document: Document) =>
   document.querySelectorAll<SVGPathElement>('path.step-diagram__sheet');
 
-/** How far across a drawing the paper that clips a path in it starts. */
+/** How far across a drawing the paper over its right starts, that clips a path in it: where what it leaves open ends. */
 const paperFrom = (path: Element) => {
   const [, id] = path
     .closest('g[clip-path]')!
     .getAttribute('clip-path')!
     .match(/#(.+)\)/)!;
-  const paper = path.ownerDocument.querySelector(`clipPath[id="${id}"] path`)!.getAttribute('d')!;
-  // After the box round what is clipped.
-  const numbers = paper
-    .split('Z')[1]!
-    .match(/-?[\d.]+/g)!
-    .map(Number);
-  return Math.min(...numbers.filter((_, i) => i % 2 === 0));
+  const loops = loopsOf(path.ownerDocument.querySelector(`clipPath[id="${id}"]`)!);
+  return Math.max(...loops.flat().map(({ x }) => x));
 };
 
 describe('a white or solid arrow under the paper', () => {
@@ -253,19 +275,25 @@ describe('a white or solid arrow under the paper', () => {
     expect(painted(whole)).toHaveLength(0);
   });
 
-  it('is clipped by one path to a clip, each inside the last, which a PDF keeps as clips', () => {
-    const cover = [...OVER_TIP, box(0.5, 0.3, 0.7, 0.7)];
+  it('is clipped by one path, however many faces are over it, which a PDF keeps as a clip', () => {
+    const cover = [...OVER_TIP, box(0.5, 0.3, 0.7, 0.45), box(0.6, 0.3, 0.7, 0.7)];
     const document = drawn([arrow('white', underPaper(0.5, cover))]);
     const clips = [...tuckClips(document)];
-    expect(clips).toHaveLength(2);
-    for (const clip of clips) {
-      expect(clip.children).toHaveLength(1);
-      expect(clip.children[0]!.getAttribute('clip-rule')).toBe('evenodd');
-      expect(clip.hasAttribute('clip-path')).toBe(false);
-    }
-    // Its fill in them, and its outline, on the paper and off it.
-    const [outer, inner] = clips.map((clip) => `g[clip-path="url(#${clip.id})"]`);
-    expect(document.querySelectorAll(`${outer} > ${inner}`)).toHaveLength(4);
+    expect(clips).toHaveLength(1);
+    const [clip] = clips;
+    expect(clip!.children).toHaveLength(1);
+    expect(clip!.children[0]!.getAttribute('clip-rule')).toBe('evenodd');
+    expect(clip!.hasAttribute('clip-path')).toBe(false);
+    // Its fill in it, and its outline, on the paper and off it.
+    expect(document.querySelectorAll(`g[clip-path="url(#${clip!.id})"]`)).toHaveLength(4);
+  });
+
+  it.each(FILLS)('has the %s arrow in dots alone where the paper is over all of it', (fill) => {
+    const document = drawn([arrow(fill, underPaper(0.35 / 0.6, [box(-1, -1, 2, 2)]))]);
+    expect(tuckClips(document)).toHaveLength(0);
+    // Its dots, on the paper and off it.
+    expect(painted(document)).toHaveLength(2);
+    expect(outlines(document).every((dots) => dots > 10)).toBe(true);
   });
 
   it('has its ink go a lap over the line of the paper it is one in colour with, and never the white in it', () => {
