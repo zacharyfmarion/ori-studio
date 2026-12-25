@@ -66,6 +66,13 @@
       "someSpreadFailed_other": "Não foi possível separar as camadas de {{count}} passos com Padrão, então eles as mostram sem separar. Tente Afim ou Profundidade.",
       "stepGone": "Esse passo não está mais na sequência de Dobrar."
     },
+    "foldLines": {
+      "drawn_one": "Linhas de dobra desenhadas em {{count}} passo",
+      "drawn_many": "Linhas de dobra desenhadas em {{count}} passos",
+      "drawn_other": "Linhas de dobra desenhadas em {{count}} passos",
+      "none": "Não há linhas de dobra para desenhar nestes passos",
+      "noneOnStep": "Não há linhas de dobra para desenhar no passo {{number}}"
+    },
     "layerOrder": {
       "chosenOrderRemoved": "A ordem das camadas escolhida para o passo era do padrão antigo, então foi removida. Desfazer a traz de volta.",
       "copyNotFolded": "Não foi possível mostrar a cópia dobrada, porque as restrições de camadas deste passo precisam de atenção.",

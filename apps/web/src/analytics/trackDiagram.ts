@@ -534,7 +534,7 @@ export function trackDiagramViewCopied({
   });
 }
 
-/** A linked step shown another way (D19), and from where. */
+/** The way a step shows its pattern, chosen (D19), and from where. */
 export function trackDiagramStepShownAs(showAs: DiagramShowAsName, via: DiagramShowAsVia): void {
   track(ANALYTICS_EVENTS.diagramStepShownAs, { show_as: showAs, via });
 }

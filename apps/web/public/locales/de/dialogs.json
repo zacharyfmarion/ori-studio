@@ -257,12 +257,20 @@
     "width": "Breite",
     "writingPdf": "PDF wird erstellt …"
   },
+  "diagramFoldLines": {
+    "caption": "Schritt {{number}} mit den Faltungen, die zu Schritt {{next}} führen",
+    "no": "Nein danke",
+    "text": "Beim Hinzufügen eines Schritts kann Ori Studio seine Faltungen als Berg- und Talfaltlinien auf dem Schritt davor zeichnen. Das lässt sich später in den Einstellungen ändern, für ein einzelnes Diagramm im Bereich Schritt.",
+    "title": "Faltlinien automatisch zeichnen?",
+    "yes": "Faltlinien zeichnen"
+  },
   "drawPattern": {
     "apply": "Anwenden",
     "discard": "Deine Änderungen an diesem Muster sind noch nicht im Diagramm. Schließen und verwerfen?",
     "editTitle": "Muster bearbeiten",
-    "fixToAdd": "Behebe die Faltbarkeitsfehler, um diesen Schritt hinzuzufügen",
+    "fixToAddFolded": "Behebe die Faltbarkeitsfehler, um es als gefaltete Figur hinzuzufügen",
     "fixToApply": "Behebe die Faltbarkeitsfehler, um dieses Muster anzuwenden",
+    "fixToApplyFolded": "Behebe die Faltbarkeitsfehler, um es als gefaltete Figur anzuwenden",
     "fromStep": "aus Schritt {{number}}",
     "fromStepChanged": "aus Schritt {{number}}, seitdem in Bearbeiten geändert",
     "title": "Muster zeichnen"
@@ -976,6 +984,11 @@
       "light": "Hell"
     },
     "close": "Einstellungen schließen",
+    "diagram": {
+      "autoFoldLines": "Faltlinien automatisch zeichnen",
+      "autoFoldLinesHint": "Beim Hinzufügen eines Schritts werden die Faltungen, die zu ihm führen, als Berg- und Talfaltlinien auf dem Schritt davor gezeichnet.",
+      "foldLines": "Faltlinien"
+    },
     "general": {
       "analytics": "Anonyme Nutzungsstatistiken und Absturzberichte senden, um Ori Studio zu verbessern",
       "privacy": "Datenschutz",
@@ -1194,10 +1207,11 @@
     },
     "tab": {
       "appearance": "Darstellung",
+      "diagram": "Diagramm",
       "general": "Allgemein",
       "paper": "Papier",
       "shortcuts": "Tastenkürzel",
-      "workspace": "Arbeitsbereich"
+      "workspace": "Bearbeiten"
     },
     "title": "Einstellungen",
     "updates": {

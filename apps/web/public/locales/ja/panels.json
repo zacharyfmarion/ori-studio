@@ -1049,6 +1049,7 @@
       "xRayNothing": "この窓には取り除くものがありません"
     },
     "batch": {
+      "annotationActions": "注記の操作",
       "delete": "{{entries}}を削除",
       "duplicate": "{{entries}}を複製",
       "lockedNote_other": "{{steps}} は新しい Ori Studio で作成されました。ここでは移動と削除ができますが、複製や変更はできません。",
@@ -1234,6 +1235,31 @@
       "unknown": "未確認：折りがまだステップを折っています",
       "withTurn": "直前の向きの変更も含める"
     },
+    "foldLines": {
+      "add": "折り線を追加",
+      "adding": "ステップ間の折りを調べています",
+      "allHelp": "各ステップになる折りを、その前のステップに山折り線と谷折り線で描きます。自分でオフにしたステップはオフのままです。",
+      "anotherDesign": "ステップ {{number}} は別の展開図です",
+      "automatic": "折り線の自動描画",
+      "hidden": "ステップ {{number}} への折りは、この図では隠れています",
+      "lines_other": "ステップ {{number}} からの線 {{count}} 本",
+      "linesSomeRemoved_other": "ステップ {{number}} からの線 {{count}} 本、{{removed}} 本は削除済み",
+      "needsRefresh": "この図を更新すると描けます",
+      "newStepsOnly": "新しいステップのみ",
+      "nextShowsFolds": "ステップ {{number}} の図に折り線が出ています",
+      "noNewFold": "ステップ {{number}} に新しい折りはありません",
+      "noNext": "次のステップができると描かれます",
+      "noPaper": "この図には描けません",
+      "notFlat": "平らな図にだけ描けます",
+      "nothingToCompare": "ステップ {{number}} には比べる展開図がありません",
+      "notNewSteps": "新しいステップではオフ",
+      "own": "この折りは自分で描いてあります",
+      "remove": "折り線を削除",
+      "removed": "ステップ {{number}} からの線は削除してあります",
+      "showsFolds": "この図に折り線が出ています",
+      "someSteps_other": "{{count}} ステップ中 {{on}} ステップでオン",
+      "tooMany": "多すぎて描けません"
+    },
     "grid": {
       "addStep": "ステップを追加",
       "insertHere": "ここにステップを追加",
@@ -1279,8 +1305,11 @@
       "folderTooLarge": "フォルダーの項目が10,000を超えています。もっと小さいフォルダーを選んでください。",
       "foldFailed": "折りたたみに失敗しました。手順には展開図が残ります。",
       "foldingHeading": "折りたたみ",
+      "foldLines": "折り線を描く",
+      "foldLinesHelp": "各ステップになる折りを、その前のステップに山折り線と谷折り線で描きます。",
       "foldTimeout": "折りたたみが制限時間を超えました。手順には展開図が残ります。",
       "formats": "CP · Defox · SVG · PNG · JPEG · WebP",
+      "lined": "折り線を描いた手順: {{total}}",
       "linesOutside_other": "紙の外にある{{count}}本の線は取り込まれませんでした。",
       "menu": "手順をインポート…",
       "menuButton": "インポート",
@@ -1495,7 +1524,9 @@
     },
     "pattern": {
       "addAsCreasePattern": "展開図として追加",
+      "addAsFoldedFigure": "折り上がり図として追加",
       "applyAsCreasePattern": "展開図として適用",
+      "applyAsFoldedFigure": "折り上がり図として適用",
       "gone": "このパターンの元のステップはもうないか、別のものを表示しています",
       "noSheet": "紙が見つかりませんでした。パターンには閉じた輪郭が必要です",
       "notAdded": "このステップを追加できませんでした",
@@ -1836,6 +1867,7 @@
       "revealHint": "ドラッグして層を見せる · スクロールで拡大縮小"
     },
     "stepPane": {
+      "allSteps": "すべてのステップ",
       "annotate": "注記",
       "annotations": "注記",
       "areaStepOutOfDate": "要更新：ステップ {{number}}",

@@ -52,10 +52,20 @@ export type ScenePoint = [number, number];
  * pens; a References step and a Diagram step's annotations emit them.
  * `'diagram-hidden'` is a diagram's hidden line, an edge behind the layers in
  * front of it (the "X-ray" line), drawn in the edge's pen, dotted; only a
- * Diagram step's annotations emit it.
+ * Diagram step's annotations emit it. `'diagram-mountain-hidden'` /
+ * `'diagram-valley-hidden'` are an instruction where it lies behind them, drawn
+ * in its own diagram-crease pen, dotted; they emit those too.
  */
 export type PaperLineRole =
-  'edge' | 'mountain' | 'valley' | 'diagram-mountain' | 'diagram-valley' | 'diagram-hidden' | 'aux';
+  | 'edge'
+  | 'mountain'
+  | 'valley'
+  | 'diagram-mountain'
+  | 'diagram-valley'
+  | 'diagram-hidden'
+  | 'diagram-mountain-hidden'
+  | 'diagram-valley-hidden'
+  | 'aux';
 
 export type PaperSide = 'front' | 'back';
 

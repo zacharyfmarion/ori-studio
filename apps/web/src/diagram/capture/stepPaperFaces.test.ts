@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { precreasedBook } from '../../cp-workspace/folded/foldedPrecrease.fixtures';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import {
@@ -11,6 +12,7 @@ import {
 } from '../document/diagramDocument';
 import { cpStep, scenePicture } from '../document/diagramSteps.fixtures';
 import { NO_HELD_SPOTS } from '../../cp-workspace/held/heldSpots';
+import { olderCapture } from '../pictures/olderCapture.fixtures';
 import {
   BEFORE_HELD_FACES,
   cpDocument,
@@ -57,9 +59,10 @@ const edited = () =>
  * as a build before them kept it: the same picture, no faces.
  */
 async function captured(
-  render: DiagramCpRender = FLAT
+  render: DiagramCpRender = FLAT,
+  kernel = runtime()
 ): Promise<{ now: DiagramStep; older: DiagramStep }> {
-  const result = await captureStep(runtime(), {
+  const result = await captureStep(kernel, {
     document: cpDocument(),
     sheets,
     scope,
@@ -135,6 +138,23 @@ describe('a flat step captured before its faces were kept (Revision 2)', () => {
     expect(await stepWithPaperFaces(runtime(), request(older))).toEqual({
       status: 'faces',
       step: now,
+    });
+  });
+
+  it('works for a step whose outlines an earlier build stored in another order, which stay as stored', async () => {
+    const precreased = () =>
+      fakeCaptureRuntime({ paperScene: vi.fn(async () => precreasedBook()) });
+    const { now, older } = await captured(FLAT, precreased());
+    if (now.picture?.kind !== 'scene' || older.picture?.kind !== 'scene') throw new Error('scenes');
+    const stored = { ...older, picture: olderCapture(older.picture) };
+    expect(await stepWithPaperFaces(precreased(), request(stored))).toEqual({
+      status: 'faces',
+      step: { ...stored, picture: { ...stored.picture, paperFaces: now.picture.paperFaces } },
+    });
+    // Another fold's faces are still refused.
+    expect(await stepWithPaperFaces(runtime(), request(stored))).toEqual({
+      status: 'refresh',
+      why: 'redrawn',
     });
   });
 

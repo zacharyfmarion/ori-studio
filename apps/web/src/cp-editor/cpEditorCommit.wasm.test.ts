@@ -65,6 +65,8 @@ const GATE: CpEditorGate = {
   blockedReason: 'Fix the errors',
   condition: ({ sheetCount }) => (sheetCount === 1 ? null : `${sheetCount} sheets`),
 };
+/** What a crease pattern is landed by, errors and all. */
+const UNCHECKED: CpEditorGate = { condition: GATE.condition };
 
 const examinedNow = ({ examined, revision }: PrivateCpEditorState) =>
   examined?.check.revision === revision;
@@ -73,7 +75,8 @@ const opened: { editor: PrivateCpEditor; committing: CpEditorCommitting }[] = []
 /** An editor on a pattern, not checked yet, and a commit that answers with `answer`. */
 async function open(
   document: OristudioCpDocumentSnapshot,
-  answer: CpEditorRequest['commit'] = async () => ({ status: 'committed' })
+  answer: CpEditorRequest['commit'] = async () => ({ status: 'committed' }),
+  instead?: CpEditorRequest['instead']
 ) {
   const editor = createPrivateCpEditor(document, {
     viewOptions: () => DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
@@ -81,7 +84,7 @@ async function open(
   });
   const commit = vi.fn(answer);
   const land = vi.fn();
-  const committing = createCpEditorCommit(editor, { gate: GATE, commit }, land);
+  const committing = createCpEditorCommit(editor, { gate: GATE, instead, commit }, land);
   opened.push({ editor, committing });
   await settled(editor, (state) => !state.opening);
   return { editor, committing, commit, land };
@@ -152,6 +155,12 @@ describe.skipIf(!wasmAvailable)('what keeps a pattern from being landed', () => 
     expect(cpCommitBlock({ check, sheets: null }, GATE)).toEqual({ by: 'checks' });
     expect(cpCommitBlock({ check: { ...check, result: null }, sheets: null }, GATE)).toBeNull();
   });
+
+  it('is the condition alone where the findings are left out', async () => {
+    expect(cpCommitBlock(await examined(STRAY), UNCHECKED)).toBeNull();
+    const block = cpCommitBlock(await examined(NO_SHEET), UNCHECKED);
+    expect(block).toEqual({ by: 'condition', reason: '0 sheets' });
+  });
 });
 
 describe.skipIf(!wasmAvailable)('a press', () => {
@@ -160,7 +169,7 @@ describe.skipIf(!wasmAvailable)('a press', () => {
     const { editor, committing, commit, land } = await openChecked(CLEAN, late.commit);
     const pressing = committing.press();
     await vi.waitFor(() => expect(commit).toHaveBeenCalledOnce());
-    expect(committing.getState()).toEqual({ busy: true, note: null });
+    expect(committing.getState()).toEqual({ busy: true, instead: false, note: null });
     expect(commit.mock.calls[0]![0].document).toBe(editor.getState().document!.document);
     expect(await editor.setGridSize(16)).toBe(false);
     void committing.press();
@@ -186,7 +195,7 @@ describe.skipIf(!wasmAvailable)('a press', () => {
     expect(examinedNow(editor.getState())).toBe(false);
     expect(await committing.press()).toBe(true);
     expect(commit).not.toHaveBeenCalled();
-    expect(committing.getState()).toEqual({ busy: false, note: null });
+    expect(committing.getState()).toMatchObject({ busy: false, note: null });
   });
 
   it('goes by the pattern once the changes asked for before it are in', async () => {
@@ -269,6 +278,27 @@ describe.skipIf(!wasmAvailable)('a press', () => {
     expect(land.mock.calls).toEqual([['committed']]);
   });
 
+  it('in the request’s other way is refused by that way’s gate alone', async () => {
+    const late = waiting();
+    const instead = { label: 'Add it unfolded', gate: UNCHECKED };
+    const { committing, commit, editor } = await openChecked(STRAY, late.commit, instead);
+    expect(await committing.press()).toBe(true);
+    expect(commit).not.toHaveBeenCalled();
+
+    const pressing = committing.press(true);
+    await vi.waitFor(() => expect(commit).toHaveBeenCalledOnce());
+    expect(commit.mock.lastCall![2]).toBe(true);
+    expect(committing.getState()).toEqual({ busy: true, instead: true, note: null });
+    late.give({ status: 'stopped' });
+    expect(await pressing).toBe(false);
+
+    await editor.putPattern(NO_SHEET, 'Import');
+    await settled(editor, examinedNow);
+    expect(await committing.press(true)).toBe(false);
+    expect(committing.getState().note).toMatchObject({ title: '0 sheets' });
+    expect(commit).toHaveBeenCalledOnce();
+  });
+
   it('that breaks the opener says so, reports it and lets the pattern go', async () => {
     const { committing, editor } = await openChecked(CLEAN, () => {
       throw new Error('boom');
@@ -288,7 +318,7 @@ describe.skipIf(!wasmAvailable)('a stop', () => {
     const pressing = committing.press();
     await vi.waitFor(() => expect(late.signals).toHaveLength(1));
     expect(committing.stop()).toBe(true);
-    expect(committing.getState()).toEqual({ busy: false, note: null });
+    expect(committing.getState()).toMatchObject({ busy: false, note: null });
     expect(late.signals[0]!.aborted).toBe(true);
     late.give({ status: 'committed' });
     expect(await pressing).toBe(false);
@@ -337,7 +367,7 @@ describe.skipIf(!wasmAvailable)('a stop', () => {
 
 describe.skipIf(!wasmAvailable)('an engine that dies', () => {
   const quiet = ({ committing, land }: Awaited<ReturnType<typeof open>>) => {
-    expect(committing.getState()).toEqual({ busy: false, note: null });
+    expect(committing.getState()).toMatchObject({ busy: false, note: null });
     expect(land).not.toHaveBeenCalled();
     const surfaces = vi.mocked(reportError).mock.calls.map(([, about]) => about?.surface);
     expect(surfaces).toEqual(['cp-editor:engine']);

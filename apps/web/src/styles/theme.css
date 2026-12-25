@@ -641,8 +641,8 @@
 
 .settings-modal__document {
   display: grid;
-  grid-template-columns: 164px minmax(0, 1fr);
-  width: min(680px, calc(100vw - var(--space-6)));
+  grid-template-columns: 184px minmax(0, 1fr);
+  width: min(700px, calc(100vw - var(--space-6)));
   height: min(560px, calc(100vh - var(--space-6)));
   min-height: 360px;
   overflow: hidden;
@@ -680,7 +680,6 @@
   align-items: center;
   gap: var(--space-2);
   width: 100%;
-  min-width: 0;
   min-height: 34px;
   padding: 0 var(--space-4);
   border: 0;

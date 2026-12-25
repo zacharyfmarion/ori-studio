@@ -1,13 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { FoldSceneCrease } from '../../fold/engine/foldEngineWire';
 import { diagonalStandingScene } from '../../fold/sequence/foldScene.fixtures';
-import {
-  collapseCreases,
-  type Ends,
-  HAIRLINE,
-  stretchesBetween,
-  uncoveredStretches,
-} from './foldCreaseCoverage';
+import type { Ends } from './creaseStretches';
+import { collapseCreases } from './foldCreaseCoverage';
 
 /** A segment across the sheet at height `y`, and one up it at `x`. */
 const across = (y: number, from: number, to: number): Ends => ({
@@ -17,48 +12,6 @@ const across = (y: number, from: number, to: number): Ends => ({
 const up = (x: number, from: number, to: number): Ends => ({
   from: { x, y: from },
   to: { x, y: to },
-});
-const LINE = across(0.5, 0, 1);
-
-describe('uncoveredStretches', () => {
-  it('leaves what none of the others lies along, counting them together', () => {
-    expect(uncoveredStretches(LINE, [])).toEqual([[0, 1]]);
-    expect(uncoveredStretches(LINE, [across(0.5, 0, 0.4), across(0.5, 1, 0.4)])).toEqual([]);
-    expect(
-      uncoveredStretches(LINE, [across(0.5, 0.25, 0.5), across(0.6, 0, 1), up(0.8, 0, 1)])
-    ).toEqual([
-      [0, 0.25],
-      [0.5, 1],
-    ]);
-  });
-
-  it('takes less than the tolerance as rounding, left or covered', () => {
-    const near = across(0.5006, 6e-4, 1 - 6e-4);
-    expect(uncoveredStretches(LINE, [near], HAIRLINE)).toEqual([]);
-    expect(uncoveredStretches(LINE, [near])).toEqual([[0, 1]]);
-    expect(uncoveredStretches(LINE, [across(0.5, 0.5, 0.5006)], HAIRLINE)).toEqual([[0, 1]]);
-    // One that meets its end, there by a rounding error.
-    expect(uncoveredStretches(LINE, [across(0.5, -1, 1e-16)])).toEqual([[0, 1]]);
-  });
-
-  it('leaves nothing of a segment shorter than the tolerance', () => {
-    const speck = across(0.5, 0.2, 0.2001);
-    expect(uncoveredStretches(speck, [], HAIRLINE)).toEqual([]);
-    expect(uncoveredStretches(speck, [LINE], HAIRLINE)).toEqual([]);
-  });
-});
-
-describe('stretchesBetween', () => {
-  it('cuts a segment where another crosses it or ends on it, not where one stops short or meets its end', () => {
-    expect(stretchesBetween(LINE, [])).toEqual([[0, 1]]);
-    expect(
-      stretchesBetween(LINE, [up(0.5, 0, 0.5), up(0.25, 0, 1), up(0.75, 0, 0.4), up(1, 0, 1)])
-    ).toEqual([
-      [0, 0.25],
-      [0.25, 0.5],
-      [0.5, 1],
-    ]);
-  });
 });
 
 describe('collapseCreases', () => {

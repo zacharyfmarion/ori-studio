@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PicturePoint } from '../annotate/annotationModel';
-import type { DiagramZoomOutline } from '../document/diagramDocument';
+import type { DiagramPaperFaces, DiagramZoomOutline } from '../document/diagramDocument';
 import { IMPRINT_CASES, craneStep, defaultSpreadStep, imprintCase } from './zoom.fixtures';
 import {
   anchorPoint,
@@ -284,6 +284,23 @@ describe('off and onto a Default spread, whose stored scene keeps only the piece
     const s = spread();
     expect(s.pieces.map(({ face }) => face)).toEqual([top, top, bottom, bottom]);
     expect(s.order).toEqual([bottom, top]);
+    expect(topUnspread(s, middle)).toBe(top);
+  });
+
+  it('finds none on top that shows nowhere, whatever its level: a buried face the kernel could not place has the front’s', () => {
+    const step = defaultSpreadStep();
+    if (step.picture?.kind !== 'scene') throw new Error('a stored scene');
+    const faces = JSON.parse(step.picture.paperFaces!) as DiagramPaperFaces;
+    const more = <T>(each: readonly T[] | undefined): T[] => [...each!, each![bottom]!];
+    const paperFaces = JSON.stringify({
+      ...faces,
+      rings: more(faces.rings),
+      levels: [...faces.levels, 0],
+      triangles: more(faces.triangles),
+      drawn: more(faces.drawn),
+    });
+    const s = paperFacesOf({ ...step, picture: { ...step.picture, paperFaces } })!;
+    expect(s.order).toEqual([2, bottom, top]);
     expect(topUnspread(s, middle)).toBe(top);
   });
 

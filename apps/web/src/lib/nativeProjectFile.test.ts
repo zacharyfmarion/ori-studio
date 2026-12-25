@@ -742,6 +742,8 @@ describe('native project file', () => {
       'diagram-mountain',
       'diagram-valley',
       'diagram-hidden',
+      'diagram-mountain-hidden',
+      'diagram-valley-hidden',
       'aux',
     ];
     const { serialized } = roundTripCp([folded3dFigure()]);

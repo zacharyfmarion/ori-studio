@@ -22,13 +22,40 @@ import type {
   WhiteArrowTail,
 } from './stepDiagramGeometry';
 
-/**
- * The faces a fold arrow's head goes under the edge of, as rings in the
- * primitives' space, one for each face: what the head is clipped by, and what
- * a fold-and-unfold arrow's return, which the compile never lays, is seen to
- * go under beside its tail (`tuckedArrowGeometry`).
- */
-export type DiagramHeadCover = readonly (readonly SheetPoint[])[];
+/** Paper over a mark, as convex rings in the primitives' space, each as far as the outside of the line its edge is drawn in. */
+export type PaperCover = readonly (readonly SheetPoint[])[];
+
+/** The paper over a stretch of a mark, which is drawn passing under its edge (`strokeUnder`). */
+export interface GoingUnder {
+  /** None where no edge hides what goes under there. */
+  cover: PaperCover;
+  /** Half the pen of the line that paper ends in, which dots stay clear of, in sheet units. */
+  edge: number;
+  /** How far over that line the mark's ink goes, one in colour with it, so that no light shows between them. */
+  lap?: number;
+}
+
+/** What of a white arrow is under the paper, and how it is drawn there (`whiteArrowUnder`). */
+export interface WhiteArrowUnder {
+  /** The paper over it, for each stretch of it that goes under. */
+  papers: readonly WhiteArrowPaper[];
+  /**
+   * Where its tip goes under, as a share of its path: past 1 for one that
+   * stops just short of the flap it goes under. Unsaid, its tip is in front.
+   */
+  tip?: number;
+  /** Left out there, rather than its outline dotted. */
+  leftOut?: true;
+}
+
+/** The paper over a stretch of a white arrow. */
+export interface WhiteArrowPaper extends GoingUnder {
+  /**
+   * The part of the arrow it can hide, from one share of its path to another.
+   * The rest is in front of it, wherever that crosses it.
+   */
+  part: readonly [from: number, to: number];
+}
 
 export type DiagramLineStyleName =
   /** A crease an earlier step made: the paper as it stands. */
@@ -96,6 +123,7 @@ export type StepDiagramPrimitive =
        * solid line's. References never sets it.
        */
       hidden?: HiddenStretches;
+      goesUnder?: readonly GoingUnder[];
     }
   | {
       kind: 'arc';
@@ -120,27 +148,25 @@ export type StepDiagramPrimitive =
       out: DiagramArc;
       hidden?: HiddenStretches;
       /**
+       * The paper over each of its `hidden` stretches in turn: where those are
+       * its Depths', and it is drawn passing under the paper's edge
+       * (`arrowUnder`). Unsaid, on one saved with an end behind a flap, whose
+       * stretches there are dotted and nothing else. The same on every mark.
+       */
+      goesUnder?: readonly GoingUnder[];
+      /**
        * Its head under the paper too, dotted as its `hidden` stretches are where
-       * it is drawn full size (`headReadsInDots`). Only with `hidden`. The same
-       * on every fold arrow and a pleat arrow.
+       * it is drawn full size (`headReadsInDots`). Only with `goesUnder`. The
+       * same on every fold arrow and a pleat arrow.
        */
       headDotted?: true;
       /**
        * Its `hidden` stretches left out rather than dotted: the arrow stops
        * where it goes under the paper, and a head whose own end is behind is
-       * laid there, its point tucked under the flap's edge
-       * (`tuckedArrowGeometry`). Only with `hidden`. The same on every fold
-       * arrow.
+       * laid there, its point tucked under the flap's edge. Only with
+       * `goesUnder`. The same on every fold arrow.
        */
       leftOut?: true;
-      /**
-       * The faces its head goes under the edge of: what the tucked head is
-       * clipped by, so the paper hides its point, and on a fold-and-unfold
-       * arrow where its return goes under there. Only with `leftOut`; unsaid
-       * where the head goes under at the fold line. The same on every fold
-       * arrow.
-       */
-      headCover?: DiagramHeadCover;
       /**
        * A head the pen's full size however short the arrow is, and a return
        * that opens as wide as a long arrow's (`arrowheadSize`,
@@ -176,9 +202,9 @@ export type StepDiagramPrimitive =
       out: DiagramArc;
       fold: 'valley' | 'mountain';
       hidden?: HiddenStretches;
+      goesUnder?: readonly GoingUnder[];
       headDotted?: true;
       leftOut?: true;
-      headCover?: DiagramHeadCover;
       constantHead?: true;
     }
   /**
@@ -200,9 +226,9 @@ export type StepDiagramPrimitive =
       fold: PathArrowFold;
       back?: readonly DiagramCubic[];
       hidden?: HiddenStretches;
+      goesUnder?: readonly GoingUnder[];
       headDotted?: true;
       leftOut?: true;
-      headCover?: DiagramHeadCover;
       constantHead?: true;
       hook?: PathArrowHook;
       /**
@@ -241,6 +267,7 @@ export type StepDiagramPrimitive =
       kinks: number;
       mirrored: boolean;
       hidden?: HiddenStretches;
+      goesUnder?: readonly GoingUnder[];
       headDotted?: true;
       constantHead?: true;
     }
@@ -269,6 +296,7 @@ export type StepDiagramPrimitive =
       width: DiagramWhiteArrowWidth;
       tail: WhiteArrowTail;
       fill: DiagramWhiteArrowFill;
+      under?: WhiteArrowUnder;
     }
   /**
    * Turn the model round in its plane, centred on `at`: a circle of two
@@ -374,6 +402,7 @@ export type StepDiagramPrimitive =
       at: readonly [number, number];
       style: DiagramPointStyleName;
       hidden?: HiddenStretches;
+      goesUnder?: readonly GoingUnder[];
       radius?: number;
     }
   | { kind: 'label'; at: readonly [number, number]; text: string; style: DiagramPointStyleName };

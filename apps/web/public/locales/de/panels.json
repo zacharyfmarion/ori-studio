@@ -1089,6 +1089,7 @@
       "xRayNothing": "In diesem Fenster ist nichts abzutragen"
     },
     "batch": {
+      "annotationActions": "Annotationsaktionen",
       "delete": "{{entries}} löschen",
       "duplicate": "{{entries}} duplizieren",
       "lockedNote_one": "{{steps}} wurde mit einem neueren Ori Studio erstellt. Er lässt sich hier verschieben oder löschen, aber nicht kopieren oder ändern.",
@@ -1291,6 +1292,34 @@
       "unknown": "Noch nicht geprüft: Falten faltet seine Schritte noch",
       "withTurn": "Mit der Drehung davor"
     },
+    "foldLines": {
+      "add": "Faltlinien hinzufügen",
+      "adding": "Faltungen zwischen diesen Schritten werden gesucht",
+      "allHelp": "Zeichnet die Faltungen, die zu jedem Schritt führen, als Berg- und Talfaltlinien auf dem Schritt davor. Ein von Hand ausgeschalteter Schritt bleibt aus.",
+      "anotherDesign": "Schritt {{number}} ist ein anderes Faltmuster",
+      "automatic": "Automatische Faltlinien",
+      "hidden": "Die Faltungen zu Schritt {{number}} sind in diesem Bild verdeckt",
+      "lines_one": "{{count}} Linie aus Schritt {{number}}",
+      "lines_other": "{{count}} Linien aus Schritt {{number}}",
+      "linesSomeRemoved_one": "{{count}} Linie aus Schritt {{number}}, {{removed}} entfernt",
+      "linesSomeRemoved_other": "{{count}} Linien aus Schritt {{number}}, {{removed}} entfernt",
+      "needsRefresh": "Dieses Bild aktualisieren, um sie zu zeichnen",
+      "newStepsOnly": "Nur neue Schritte",
+      "nextShowsFolds": "Schritt {{number}} zeigt seine Faltungen selbst",
+      "noNewFold": "In Schritt {{number}} kommt keine Faltung hinzu",
+      "noNext": "Werden gezeichnet, sobald ein Schritt folgt",
+      "noPaper": "Dieses Bild kann keine haben",
+      "notFlat": "Nur flache Bilder können welche haben",
+      "nothingToCompare": "Schritt {{number}} hat kein Faltmuster zum Vergleichen",
+      "notNewSteps": "Bei neuen Schritten aus",
+      "own": "Diese Faltungen sind schon von Hand gezeichnet",
+      "remove": "Faltlinien entfernen",
+      "removed": "Die Linien aus Schritt {{number}} wurden entfernt",
+      "showsFolds": "Dieses Bild zeigt seine Faltungen selbst",
+      "someSteps_one": "Bei {{on}} von {{count}} Schritt an",
+      "someSteps_other": "Bei {{on}} von {{count}} Schritten an",
+      "tooMany": "Zu viele zum Zeichnen"
+    },
     "grid": {
       "addStep": "Schritt hinzufügen",
       "insertHere": "Hier einen Schritt hinzufügen",
@@ -1337,8 +1366,11 @@
       "folderTooLarge": "Der Ordner enthält mehr als 10.000 Einträge. Wählen Sie einen kleineren Ordner.",
       "foldFailed": "Die Faltung ist fehlgeschlagen; der Schritt behält sein Faltmuster.",
       "foldingHeading": "Falten",
+      "foldLines": "Faltlinien zeichnen",
+      "foldLinesHelp": "Zeichnet die Faltungen, die zu jedem Schritt führen, als Berg- und Talfaltlinien auf dem Schritt davor.",
       "foldTimeout": "Die Faltung hat das Zeitlimit überschritten; der Schritt behält sein Faltmuster.",
       "formats": "CP · Defox · SVG · PNG · JPEG · WebP",
+      "lined": "Schritte mit Faltlinien: {{total}}",
       "linesOutside_one": "1 Linie außerhalb des Papiers wurde weggelassen.",
       "linesOutside_other": "{{count}} Linien außerhalb des Papiers wurden weggelassen.",
       "menu": "Schritte importieren…",
@@ -1561,7 +1593,9 @@
     },
     "pattern": {
       "addAsCreasePattern": "Als Faltmuster hinzufügen",
+      "addAsFoldedFigure": "Als gefaltete Figur hinzufügen",
       "applyAsCreasePattern": "Als Faltmuster anwenden",
+      "applyAsFoldedFigure": "Als gefaltete Figur anwenden",
       "gone": "Der Schritt, aus dem dieses Muster stammt, ist nicht mehr da oder zeigt jetzt etwas anderes",
       "noSheet": "Es wurde kein Blatt Papier gefunden: Das Muster braucht einen geschlossenen Rand",
       "notAdded": "Dieser Schritt konnte nicht hinzugefügt werden",
@@ -1929,6 +1963,7 @@
       "revealHint": "Ziehen, um Lagen sichtbar zu machen · Scrollen zum Zoomen"
     },
     "stepPane": {
+      "allSteps": "Alle Schritte",
       "annotate": "Annotieren",
       "annotations": "Annotationen",
       "areaStepOutOfDate": "Veraltet: Schritt {{number}}",

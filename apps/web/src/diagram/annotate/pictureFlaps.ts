@@ -5,37 +5,25 @@
  *
  * Pure.
  */
+import { joinedLayers } from '../pictures/paperLayers';
 import { pointToPicture, ringArea, type StepFaces } from '../zoom/zoomImprint';
 import type { PictureCover, PictureFlap, PictureLayers } from './pictureGeometry';
 
 /**
  * The flaps of a fold whose faces on the paper are kept, each face where the
- * picture draws it. Two faces that share a side of the paper are one flap when
- * they lie the same way up: folded along that side, one is turned over.
+ * picture draws it: a flap is a layer of the paper ({@link joinedLayers}).
  */
 export function pictureFlaps(faces: StepFaces): PictureFlap[] {
   const { paper, unspread, drawn, levels } = faces;
-  const wayUp = paper.map((ring, face) => Math.sign(ringArea(ring) * ringArea(unspread[face]!)));
-  const joinedTo = paper.map((_, face) => face);
-  const flapOf = (face: number): number => {
-    let at = face;
-    while (joinedTo[at] !== at) at = joinedTo[at] = joinedTo[joinedTo[at]!]!;
-    return at;
-  };
-  const faceBeside = new Map<string, number>();
-  paper.forEach((ring, face) => {
-    ring.forEach((corner, i) => {
-      const side = [corner, ring[(i + 1) % ring.length]!].map(String).sort().join(' ');
-      const other = faceBeside.get(side);
-      if (other === undefined) faceBeside.set(side, face);
-      else if (wayUp[other] === wayUp[face]) joinedTo[flapOf(face)] = flapOf(other);
-    });
-  });
+  const layerOf = joinedLayers(
+    paper.map((ring) => ring.map(String)),
+    paper.map((ring, face) => Math.sign(ringArea(ring) * ringArea(unspread[face]!)))
+  );
   const flaps = new Map<number, PictureCover[]>();
   paper.forEach((ring, face) => {
     if (ring.length < 3) return;
     const at = drawn[face]?.length === ring.length ? drawn[face] : unspread[face]!;
-    const flap = flapOf(face);
+    const flap = layerOf[face]!;
     const own = flaps.get(flap) ?? [];
     own.push(
       pictureCover(

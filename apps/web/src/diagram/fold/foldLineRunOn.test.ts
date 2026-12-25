@@ -8,7 +8,7 @@ import {
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
 import { linesRunOn } from './foldLineRunOn';
-import { leastLineLength } from './foldLineSides';
+import { leastLineLength } from './foldLineLength';
 
 const mm = mmInPictureUnits;
 const FRAME: PictureFrame = { width: 1, height: 1 };

@@ -514,6 +514,24 @@ describe('lines', () => {
     ]);
   });
 
+  it('draws an instruction behind the paper in its own pen, dotted', () => {
+    const style: PaperStyle = {
+      ...DEFAULT_PAPER_STYLE,
+      edges: { width: 0.8, color: '#123456', dash: null, cap: 'round' },
+      mountainDiagramCreases: { width: 0.5, color: '#bb0000', dash: [8, 2, 1, 2], cap: 'round' },
+      valleyDiagramCreases: { width: 1.25, color: '#0000bb', dash: [4, 2], cap: 'round' },
+    };
+    const scene = sceneOf([
+      line('diagram-mountain-hidden', [0, 10], [100, 10]),
+      line('diagram-valley-hidden', [0, 20], [100, 20]),
+    ]);
+    const dotted = { 'stroke-linecap': 'butt' };
+    expect(lines(paint(scene, style).svg)).toMatchObject([
+      { ...dotted, stroke: '#bb0000', 'stroke-width': '0.50', 'stroke-dasharray': '0.50 1.00' },
+      { ...dotted, stroke: '#0000bb', 'stroke-width': '1.25', 'stroke-dasharray': '1.25 2.50' },
+    ]);
+  });
+
   it('keeps a simulation’s valley in the fold pen while a step’s takes the diagram-crease pen', () => {
     const style: PaperStyle = {
       ...DEFAULT_PAPER_STYLE,

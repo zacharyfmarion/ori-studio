@@ -17,7 +17,7 @@ import {
 } from '../document/diagramDocument';
 import { markObstacle } from './foldArrowLooks';
 import { linesRunOn } from './foldLineRunOn';
-import { leastLineLength } from './foldLineSides';
+import { leastLineLength } from './foldLineLength';
 import { foldStepPicture } from './foldStepPicture';
 
 const mm = mmInPictureUnits;

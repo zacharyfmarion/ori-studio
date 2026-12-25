@@ -35,6 +35,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { DrawPatternIcon } from '../../components/ui/DrawPatternIcon';
+import { FoldLinesIcon, FoldLinesOffIcon } from '../../components/ui/FoldLinesIcon';
 import type { DiagramStepActionId, DiagramStepChoice, DiagramStepGroup } from './diagramActions';
 
 /** Everything in the step catalog that is drawn with an icon: a verb, a choice, a group. */
@@ -90,6 +91,8 @@ export const DIAGRAM_ACTION_ICONS: Readonly<Record<DiagramActionIconId, LucideIc
   'open-in-fold': FoldVertical,
   'replace-from-references': Replace,
   'make-marks-editable': Ungroup,
+  'add-fold-lines': FoldLinesIcon,
+  'remove-fold-lines': FoldLinesOffIcon,
   'export-picture': Download,
   'remove-picture': ImageOff,
   // The pin the card wears while the step is placed by hand, which these undo.

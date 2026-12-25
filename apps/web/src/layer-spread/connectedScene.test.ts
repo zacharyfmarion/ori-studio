@@ -270,3 +270,28 @@ it('erodes a piece of a crease that runs on past its face at the paper’s edge 
     ],
   ]);
 });
+
+it('draws a layer’s precreases beneath its outline, whose pieces are left to end as they do', () => {
+  const kernel = crossPrecreased();
+  const source = connectedSpreadSource(kernel);
+  // Every layer at the reference plane, as above.
+  const still = {
+    heights: source.input.xy.map(() => 0),
+    references: [{ plane: [0, 0, 0] }, { plane: [0, 0, 0] }],
+  } as unknown as SpreadSolution;
+  const scene = foldedFlatPaperScene(kernel, {
+    connected: { source, solution: still },
+    spread: DEFAULT_CONNECTED_SPREAD,
+    live: true,
+    markHidden: false,
+    scale: 1,
+    toScenePx: ({ x, y }): [number, number] => [x, y],
+  });
+  const lines = scene.items.filter((item): item is PaperLineItem => item.kind === 'line');
+  expect(lines.map(({ role }) => role)).toEqual([
+    ...Array<string>(8).fill('aux'),
+    ...Array<string>(8).fill('edge'),
+  ]);
+  // Joins are the clip's to make, where it cuts a line, and it cut none.
+  for (const { joined } of lines) expect(joined ?? [false, false]).toEqual([false, false]);
+});
