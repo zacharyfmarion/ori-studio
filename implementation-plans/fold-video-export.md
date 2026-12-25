@@ -1,6 +1,6 @@
 # Fold: export a sequence as a video
 
-Status: being built, 2026-12-24.
+Status: built, 2026-12-24.
 
 ## Goal
 
@@ -52,13 +52,18 @@ describes the start and the goal. Then, in order:
 2. **A reverse fold.** The tip is two rigid halves about the turning spine. The
    body opens just enough to let it through. The body's two walls are flat
    sheets that shear and stretch as little as they can (local/global iteration,
-   with inequalities that keep each layer on its side of the next).
+   with inequalities that keep each layer on its side of the next). Left to
+   itself the body turns about the tip; where that swings its paper into itself
+   (a fold square to the spine), it is tried again with the spine held still.
 3. **The gate.** 33 places along the way: both ends match the states, no panel
-   passes through another, no layer is on the wrong side near either end, and
-   the walls stretch no more than the limit. A motion that fails is a cut, with
-   its reason.
+   passes through another, no crease folds past flat, no layer is on the wrong
+   side near either end or where layers first part, and the walls stretch no
+   more than the limit. A motion that fails is a cut, with its reason.
 
-Work is bounded: a leg over the size or time limit is a cut (`too_large`).
+Work is bounded: a step over the size limit, or one that takes more than a
+billion multiplications to work out, is a cut (`too_large`). It is a count and
+not a clock, so a sequence plays alike on every machine. That is about a second;
+of the external corpus no step that moves needs a twentieth of it.
 
 The engine's answer is `FoldMotionLeg` (`foldEngineMotionWire.ts`): places for
 33 moments, and three orders of the same panels — as they lay at the start,
@@ -90,6 +95,9 @@ is that the paper moves under it:
   flap that starts to rise does not cover half of the line it turns about.
 - One WebGL context, one set of programs, drawn to the canvas's own antialiased
   buffer.
+- Paper is lit by the side of it the screen shows. The rule before read that
+  from the sign of its normal's depth, which is only rounding on paper that
+  stands upright to the eye, and so speckled it. Every 3D view shares the rule.
 
 ### 3. When and from where (`foldVideoPlan.ts`, `foldVideoCamera.ts`)
 
@@ -155,16 +163,39 @@ prop from `workspaces/`, because Fold may not import the Diagram.
   settings, analytics, locales
 - `apps/tauri/src-tauri/src/lib.rs`: saving a binary file from raw bytes
 
+## Measured
+
+On an M1 Max shared with other work (a load average of 80 to 160 on ten cores),
+so a quiet machine is faster. The film is the flapping bird: 26 steps, 68 s.
+
+| What | Result |
+| --- | --- |
+| Folds that move, over the external corpus | 8,072 of 8,911 (90.6%); 94.4% without imported patterns; no errors in 10,379 steps |
+| The same, counting a step once where several files hold it | 3,526 of 4,013 (87.9%); 92.1% without imported patterns |
+| The engine's time for a whole sequence | median 22 ms, 9 in 10 under 127 ms, longest 0.9 s |
+| One step of the densest imported patterns, 700 to 1,550 faces | up to 2 s, up to 200 MB |
+| Press to first picture, Chrome | 219 to 241 ms the first time in a session, about 175 ms after |
+| Preview, time between pictures | Chrome 8.3 ms (95th percentile 9.8), WebKit 16.7 ms (25.1) |
+| Making the film, 1080 × 1080 | Chrome 22 s, WebKit 28 s, Firefox 57 s; 12 MB |
+
+The 15 seconds for a minute of video has not been shown yet: it needs a quiet
+machine. Headless Firefox always composites in software, and there the blur
+behind the app's dialogs holds the preview to a few pictures a second; an
+ordinary Firefox window has not been measured.
+
+Not tried: iPhone and iPad, encoders on Windows and Linux, and the save dialog
+of the desktop app with a real video.
+
 ## Checklist
 
-- [ ] The motion engine: turning panels, reverse folds, the gate, the time limit
-- [ ] The bridge: `still` and `motion`, tested over the committed fixtures
-- [ ] The painter: a moving mesh, posed per frame, tested against a rebuilt one
-- [ ] The plan and the camera
-- [ ] Reading a sequence: script, motion, words
-- [ ] The MP4 writer, checked in Chrome, Firefox, WebKit and the desktop web view
-- [ ] The studio worker: preview pictures and recording
-- [ ] The window, its command, menus, settings, analytics and 8 translations
-- [ ] Desktop saves raw bytes
-- [ ] Measured: first picture, preview frame time, export time, engine time
-- [ ] Looked at: the flapping bird and the regression fixtures, start to end
+- [x] The motion engine: turning panels, reverse folds, the gate, the work limit
+- [x] The bridge: `still` and `motion`, tested over the committed fixtures
+- [x] The painter: a moving mesh, posed per frame, tested against a rebuilt one
+- [x] The plan and the camera
+- [x] Reading a sequence: script, motion, words
+- [x] The MP4 writer, checked in Chrome, Firefox, WebKit and the desktop web view
+- [x] The studio worker: preview pictures and recording
+- [x] The window, its command, menus, settings, analytics and 8 translations
+- [x] Desktop saves raw bytes
+- [x] Measured: first picture, preview frame time, export time, engine time
+- [x] Looked at: the flapping bird and the regression fixtures, start to end
