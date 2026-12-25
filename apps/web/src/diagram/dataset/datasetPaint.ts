@@ -71,7 +71,7 @@ export function sideBySide(
 ): [string | null, string | null] {
   const { pattern, simulated } = paintingOf(render);
   const scenes = [before, after].map((json) =>
-    json ? paintedScene(asPicture(json), simulated) : null
+    json ? paintedScene(asPicture(json), { pattern, simulated }) : null
   );
   const reference = scenes[0] ?? scenes[1];
   if (!reference) return [null, null];
@@ -95,6 +95,7 @@ export function sideBySide(
         project: ([x, y]) => [(x - minX) * ptPerPx + margin, (y - minY) * ptPerPx + margin],
         unitsPerPt: 1,
         keepHiddenFaces: false,
+        foldedFigure: !pattern,
       }),
       '  </g>',
       '</svg>',
