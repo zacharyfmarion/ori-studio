@@ -147,9 +147,10 @@ step in the rest between two.
 So a step can be drawn no larger than the widest of its folds leaves room for,
 and a sheet whose larger side swings over takes twice its own width. Steps are
 drawn at one size in runs (`foldVideoRuns.ts`): a change of size costs as much as
-three steps drawn at half the size they could have. Over the external corpus the
-size changes at about 6% of the steps, and the paper fills 60% of the room at the
-median. The same sheet in two steps running is drawn in the same place.
+one step drawn at a third of the size it could have, or three at seven tenths of
+it. Over the external corpus the size changes at about one step in eight, and the
+paper fills 64% of the room at the median. The same sheet in two steps running is
+drawn in the same place.
 
 ### 4. The diagrams (`apps/web/src/diagram/fold/foldVideoMarks.ts`)
 
@@ -207,7 +208,7 @@ stopped after about 8 seconds. The desktop app's window asks it not to
 (`backgroundThrottling` in `tauri.conf.json`, macOS 14 and later), so an export
 goes on while you work in another window.
 
-### 7. Diagrams, paper styles and crease patterns (under way)
+### 7. Diagrams, paper styles and crease patterns
 
 **A diagram's film.** "Export video…" in the Diagram opens the same window. The
 steps are the diagram's own: its pictures, numbers, words, order, zooms and
@@ -232,11 +233,20 @@ cameras.
   steps, follow the rules of part 3. The viewer does not turn the model.
 - *Zoomed steps* are seen through their outline, centered and as large as a whole
   step, the paper clipped by it and the line round it as the page draws it. They
-  fold inside it.
+  fold inside it. A line drawn only where it cuts through paper runs on past the
+  paper by up to a tenth of the outline's shorter side; on a dark background it is
+  light beside the paper.
 - *Diagram first* shows the step as its card does: its own paper, layer spread
   included, with its marks. Both fade as the paper starts to move, or stay to the
   end of a step that stands still. With the switch off a step that has no paper to
-  fold shows its picture without its marks.
+  fold shows its picture without its marks, and a turn with no paper on either side
+  its symbol. The switch is on for a diagram until you choose, and off for a
+  sequence. On a dark background a mark is as light beside the paper as it is dark on
+  it, and keeps its hue.
+- *A stored 3D picture* may lie a few px off the paper under it: it is centered on the
+  mean of the corners Fold's engine cut the paper into when it was drawn, and a later
+  engine may cut it otherwise. So its middle is laid on the middle of the paper, from
+  the same camera.
 
 **A picture is a stack of layers** (`FoldVideoFrame`), one but where one thing fades
 into another: a step's paper under its drawing, or a step that does not go on from
@@ -259,9 +269,11 @@ is not remembered. The marks and the crease patterns are drawn in it too.
 
 **Crease patterns above the model.** For a picture made for a phone (at least 1.7 times
 as tall as wide) a switch shows each step's crease pattern over the model, in the
-paper style with its line types: the step's own creases as the instruction, every
-earlier one in the pen of what it is. Front side up and never turned. It changes with
-the words. The worker draws it, so a new style or size costs no wait.
+paper style with its line types: the creases the step makes, and those it folds along
+though the paper had them already, as the instruction; every earlier one in the pen of
+what it is. Front side up and never turned. It changes with the words. The worker
+draws it, so a new style or size costs no wait. A step that is only a picture shows
+the pattern its link keeps, on paper too, with no crease marked as its own.
 
 ### Choices made, and why
 
@@ -286,11 +298,17 @@ the words. The worker draws it, so a new style or size costs no wait.
 - `apps/web/src/paper3d/foldedMeshSource.ts`, `packages/origami-simulator`'s
   `MeshRenderer` (programs shared by context)
 - `apps/web/src/lib/video/`, `mediabunny`, `NOTICE`, `LICENSING.md`
-- `apps/web/src/diagram/fold/foldVideoMarks.ts`,
-  `workspaces/FoldVideoExportWithDiagram.tsx`, and `lib/uncoveredSpans.ts`, which
-  the Diagram's pictures now use too
-- `apps/web/src/components/fold/video/`, Fold's action catalog and menus,
-  settings, analytics, locales
+- `apps/web/src/diagram/video/`: a diagram's steps, cameras, drawings and crease
+  patterns; `diagram/fold/foldVideoMarks.ts`; `stepDrawing` of
+  `diagram/pictures/useStepPictureUrl.ts` and `patternScene` of
+  `diagram/pages/titleBlockContent.ts`, which it shares with the cards and the title
+  block
+- `apps/web/src/workspaces/FoldVideoExportWithDiagram.tsx`, where the window meets the
+  Diagram; `lib/uncoveredSpans.ts`, which the Diagram's pictures now use too
+- `apps/web/src/lib/paper/paperSvg.ts` and `paperCanvas.ts`: one painter for a crease
+  pattern as SVG and on a canvas
+- `apps/web/src/components/fold/video/`, Fold's action catalog, the Diagram's Export
+  button, menus, settings, analytics, locales
 - `apps/tauri/src-tauri/src/lib.rs`: saving a binary file from raw bytes;
   `tauri.conf.json`: a covered window keeps running
 
@@ -350,9 +368,9 @@ answered it).
 - [x] Measured: first picture, preview frame time, export time, engine time
 - [x] Looked at: the flapping bird and the regression fixtures, start to end
 - [x] What a fold does not move stands still; the paper is centered as each step starts
-- [ ] The film: steps with their own opening, pose, drawing and outline; fades
-- [ ] A crease pattern above the model
-- [ ] The outline of a zoomed step, and drawings that bring their own paper
-- [ ] A diagram read into a film: folds, turns, stills, words
-- [ ] Each picture's camera and drawing, checked against the stored picture
-- [ ] The way in from the Diagram; the paper style and crease pattern rows; analytics
+- [x] The film: steps with their own opening, pose, drawing and outline; fades
+- [x] A crease pattern above the model
+- [x] The outline of a zoomed step, and drawings that bring their own paper
+- [x] A diagram read into a film: folds, turns, stills, words
+- [x] Each picture's camera and drawing, checked against the stored picture
+- [x] The way in from the Diagram; the paper style and crease pattern rows; analytics
