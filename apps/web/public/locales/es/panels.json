@@ -1627,7 +1627,9 @@
     },
     "pattern": {
       "addAsCreasePattern": "Añadir como patrón de pliegues",
+      "addAsFoldedFigure": "Añadir como figura plegada",
       "applyAsCreasePattern": "Aplicar como patrón de pliegues",
+      "applyAsFoldedFigure": "Aplicar como figura plegada",
       "gone": "El paso del que procede este patrón ya no está o ahora muestra otra cosa",
       "noSheet": "No se encontró ninguna hoja de papel: el patrón necesita un borde cerrado",
       "notAdded": "No se pudo añadir este paso",

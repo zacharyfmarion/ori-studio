@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { sheetWithCrease } from '../../lib/paper/paperScene.fixtures';
 import {
   annotationsOutOfStep,
   createDiagram,
@@ -13,6 +14,7 @@ import {
   type DiagramUnder,
   type KnownDiagramAnnotation,
 } from './diagramDocument';
+import { storedSceneJson } from './diagramFile';
 import {
   cpStep,
   foldStepSource,
@@ -53,7 +55,10 @@ describe('a Fold step’s capture committed (D17)', () => {
   it('swaps the fold’s marks for the capture’s when the state changed upstream, and keeps the author’s', () => {
     const { document, replaced } = setFoldStepPicture(linked(), 'step-1', {
       source: foldStepSource({ state: 'fs1:another' }),
-      picture: { ...scenePicture(), key: 'scene-new' },
+      picture: {
+        ...scenePicture('scene-new'),
+        sceneJson: storedSceneJson(sheetWithCrease('valley'))!,
+      },
       marks: [fold('f-2', { from: [0.1, 0.1] })],
     });
     const step = stepsIn(document)[0]!;

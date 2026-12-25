@@ -28,33 +28,42 @@ function useUnready({ editor, importing }: CpEditorOpening, t: TFunction): strin
 }
 
 /**
- * The window's commit button. While it cannot be pressed to any effect it says
- * why, and still takes the press: under a finger there is no tooltip.
+ * The window's commit button, or the one beside it that lands the pattern in the
+ * request's other way (`instead`). While it cannot be pressed to any effect it
+ * says why, and still takes the press: under a finger there is no tooltip.
  * `findingsId` is what names the check's findings.
  */
 export function CpEditorCommitButton({
   opening,
+  instead = false,
   findingsId,
   buttonRef,
   onPress,
 }: {
   opening: CpEditorOpening;
+  instead?: boolean;
   findingsId: string;
-  buttonRef: Ref<HTMLButtonElement>;
+  buttonRef?: Ref<HTMLButtonElement>;
   onPress: () => void;
 }) {
   const { t } = useTranslation();
   const { request, editor, committing } = opening;
-  const { busy } = useSyncExternalStore(committing.subscribe, committing.getState);
+  const { label, gate } = (instead && request.instead) || {
+    label: request.commitLabel,
+    gate: request.gate,
+  };
+  const landing = useSyncExternalStore(committing.subscribe, committing.getState);
+  // A way that only the note names has no button of its own: the one there is shows it.
+  const busy = landing.busy && (landing.instead === instead || !request.instead);
   // Of an older pattern while a check is on its way: the button keeps its last verdict.
   const examined = usePrivateCpEditor(editor, (state) => state.examined);
-  const block = examined && cpCommitBlock(examined, request.gate);
+  const block = examined && cpCommitBlock(examined, gate);
   const unready = useUnready(opening, t);
   const reasonId = useId();
 
   const byFindings = !unready && block?.by === 'checks';
   const reason =
-    unready ?? (block?.by === 'condition' ? block.reason : block && request.gate.blockedReason);
+    unready ?? (block?.by === 'condition' ? block.reason : block && gate.blockedReason);
 
   return (
     <>
@@ -63,19 +72,19 @@ export function CpEditorCommitButton({
           <Button
             ref={buttonRef}
             size="sm"
-            variant="primary"
-            aria-disabled={busy || reason ? true : undefined}
+            variant={instead ? 'secondary' : 'primary'}
+            aria-disabled={landing.busy || reason ? true : undefined}
             aria-busy={busy || undefined}
             aria-describedby={reason ? (byFindings ? findingsId : reasonId) : undefined}
             onClick={onPress}
           >
             {busy && <Spinner size={13} />}
             <span className={styles.label} data-busy={busy || undefined}>
-              {request.commitLabel}
+              {label}
             </span>
           </Button>
         </TooltipTrigger>
-        {reason && !busy && <TooltipContent>{reason}</TooltipContent>}
+        {reason && !landing.busy && <TooltipContent>{reason}</TooltipContent>}
       </Tooltip>
       {reason && !byFindings && (
         <span id={reasonId} hidden>

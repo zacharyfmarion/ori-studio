@@ -2456,7 +2456,9 @@ until he says otherwise. The ones he made himself are at the end.
   step takes the nearest earlier step's way, and the Step pane changes it
   afterwards. The control was proposed only because, under the first D1
   recommendation, Show as decided whether errors block. Errors now always
-  block, so nothing in the modal depends on it.
+  block, so nothing in the modal depends on it. *Replaced 2026-12-24 by two
+  buttons, Add as folded figure and Add as crease pattern
+  (`draw-pattern-add-as.md`).*
 - **D3. A picture that cannot be made.** Recommend what section 6 says: the
   modal stays open with the reason and offers "Add as crease pattern", so an
   edit is never lost and no step lands broken.
@@ -2493,7 +2495,9 @@ until he says otherwise. The ones he made himself are at the end.
 - **D8.** The commit button reads "Add step", or "Apply" when it changes a
   step that exists (section 7). That includes Add step ▾ › Draw pattern… with
   one empty step selected, which fills it. The alternative names the step:
-  "Add step after step {{number}}" and "Fill step {{number}}".
+  "Add step after step {{number}}" and "Fill step {{number}}". *Since
+  2026-12-24 a new step and an empty one have two buttons, which say how the
+  step is shown (`draw-pattern-add-as.md`). Edit pattern… keeps "Apply".*
 - **D9.** Source reads "Its own pattern · {Show as}", and Pattern says nothing
   while the step is up to date.
 - **D10.** With no Edit pattern, an empty step's card offers "Go to Edit" in
@@ -2624,7 +2628,9 @@ until he says otherwise. The ones he made himself are at the end.
   valleys, no mountains), so while the rule blocks that step cannot be added
   with both drawn as folds. With the earlier fold drawn as an aux line it
   passes: the check counts only edges, mountains and valleys
-  (`crates/oristudio-cp/src/checks.rs:416-424`).
+  (`crates/oristudio-cp/src/checks.rs:416-424`). *Changed by Zach on
+  2026-12-24, for that very step: errors block a folded figure, and not a
+  crease pattern (`draw-pattern-add-as.md`).*
 - **D25. The panel** is Edit's foldability panel, where Edit has it: the
   canvas's top-right corner (section 5). Zach, 2026-12-22: "can you just use
   the same foldability ui in the top left instead of this", then "foldability

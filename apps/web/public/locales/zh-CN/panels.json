@@ -1495,7 +1495,9 @@
     },
     "pattern": {
       "addAsCreasePattern": "添加为折痕图",
+      "addAsFoldedFigure": "添加为折叠图",
       "applyAsCreasePattern": "应用为折痕图",
+      "applyAsFoldedFigure": "应用为折叠图",
       "gone": "此图样所属的步骤已不存在，或现在显示的是其他内容",
       "noSheet": "未找到纸张：图样需要闭合的边界",
       "notAdded": "无法添加此步骤",

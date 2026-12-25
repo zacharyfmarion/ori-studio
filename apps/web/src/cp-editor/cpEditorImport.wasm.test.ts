@@ -59,7 +59,7 @@ async function open(on: CpEditorStart): Promise<void> {
   });
   committing = false;
   importing = createCpEditorImport(editor, {
-    getState: () => ({ busy: committing, note: null }),
+    getState: () => ({ busy: committing, instead: false, note: null }),
     subscribe: (listener) => {
       commits = listener;
       return () => undefined;

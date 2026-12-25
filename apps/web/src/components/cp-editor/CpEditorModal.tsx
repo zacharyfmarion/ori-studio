@@ -112,9 +112,20 @@ export function CpEditorModal({ opening }: { opening: CpEditorOpening }) {
         }
         actions={
           <>
-            <Button size="sm" variant="ghost" onClick={cancel}>
-              {t('dialogs:common.cancel', 'Cancel')}
-            </Button>
+            {/* On a phone the two ways need the whole row. The bar's close button cancels too. */}
+            {!(narrow && request.instead) && (
+              <Button size="sm" variant="ghost" onClick={cancel}>
+                {t('dialogs:common.cancel', 'Cancel')}
+              </Button>
+            )}
+            {request.instead && (
+              <CpEditorCommitButton
+                opening={opening}
+                instead
+                findingsId={headlineId}
+                onPress={() => commit(true)}
+              />
+            )}
             <CpEditorCommitButton
               opening={opening}
               findingsId={headlineId}
