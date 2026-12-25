@@ -9,8 +9,9 @@
 //!   receiving side), comes back through Import CP of Edit's pattern — the
 //!   added lines as Edit's FOLD export writes them, with the order Edit's
 //!   figure keeps — as the same 3D state: the same `fs1` keys, imported
-//!   after the step it was sent from. The order comes from the figure; with
-//!   none, from Edit's search; from a FOLD file's own `faceOrders` as well.
+//!   after the step it was sent from. The order comes from the figure, or
+//!   from a FOLD file's own `faceOrders`; with neither, from the step, whose
+//!   layers did not move.
 //! - **The step** is a `spatial` jump whose `cpJson` keeps the angles, and a
 //!   replay of it through `Bridge::apply` lands the same keys with no search.
 //!   A flat import's op and text are what they always were.
@@ -337,15 +338,8 @@ fn a_raised_book_comes_back_from_edit_with_its_order() {
         OrderSource::Carried,
         "carried",
     );
-    // Without the figure's order, Edit's own search finds the same one.
-    import_back(
-        &mut bridge,
-        raised,
-        &text,
-        &[],
-        OrderSource::Searched,
-        "searched",
-    );
+    // Without the figure's order, the layers stay as the step has them.
+    import_back(&mut bridge, raised, &text, &[], OrderSource::Kept, "kept");
 }
 
 /// A FOLD file whose root frame orders its own faces (`faceOrders` over
@@ -355,7 +349,7 @@ fn a_raised_book_comes_back_from_edit_with_its_order() {
 /// text winds its rings clockwise, which face the paper's back, so the
 /// order's signs, which say which side of g's front f lies on, are turned
 /// over to be written there. Written as they are, the order is read the
-/// other way round: the gate refuses it, and Edit's search is taken.
+/// other way round: the gate refuses it, and the step's own is taken.
 #[test]
 fn a_fold_files_own_face_orders_are_carried() {
     let mut bridge = Bridge::new();
@@ -431,7 +425,7 @@ fn a_fold_files_own_face_orders_are_carried() {
         raised,
         &written(false),
         &[],
-        OrderSource::Searched,
+        OrderSource::Kept,
         "faceOrders signed against the front",
     );
 }

@@ -3,7 +3,8 @@
 //!
 //! - the kernel round trip — Send to Edit, then Import CP, gives the same
 //!   state, `fs1` keys equal — over the classic sequences and seeded random
-//!   states, and the import's own completion offers that order;
+//!   states, and the import's own completion offers that order first, since
+//!   none of its paper moved;
 //! - an Import-CP golden through `.cp` and `.fold`: the same state from
 //!   both, its letters where the files draw them, front and back;
 //! - the samples that ship with Fold each import to their one order;
@@ -90,7 +91,7 @@ fn round_trip(state: &State) -> State {
 fn completions(state: &State) -> Completions {
     let input = input_of_cp_json(&sent(state)).unwrap_or_else(|e| panic!("{e}"));
     ImportedPattern::new(&input, ImportTarget::After(state))
-        .and_then(|pattern| pattern.complete(&CompletionLimits::default()))
+        .and_then(|pattern| pattern.complete_after(state.into(), &CompletionLimits::default()))
         .unwrap_or_else(|e| panic!("{}: {e}", e.code()))
 }
 
@@ -139,9 +140,8 @@ fn same_to_a_unit(a: &BTreeSet<String>, b: &BTreeSet<String>) -> bool {
         })
 }
 
-/// The round trip lands the same state, and whenever Import CP's completion
-/// lists every order the letters allow, the state's is among them. Returns
-/// the completion.
+/// The round trip lands the same state, and of the orders the letters allow
+/// Import CP's completion lists the state's first. Returns the completion.
 fn assert_round_trips(name: &str, state: &State) -> Completions {
     let jumped = round_trip(state);
     assert_eq!(keys(&jumped), keys(state), "{name} step {}", state.step());
@@ -162,18 +162,18 @@ fn assert_round_trips_to_a_unit(name: &str, state: &State) -> Completions {
     offers_itself(name, state, &jumped)
 }
 
-/// Import CP's completion of `state`'s pattern, which must offer the
-/// order `jumped` landed whenever it lists every one.
+/// Import CP's completion of `state`'s pattern, which must list the order
+/// `jumped` landed first: all of the paper stayed where it was, so its layers
+/// did too.
 fn offers_itself(name: &str, state: &State, jumped: &State) -> Completions {
     let completions = completions(state);
-    if completions.count().exact {
-        // The jump's faces are the completion's: one import of one text.
-        assert!(
-            completions.choice_of(jumped.order()).is_some(),
-            "{name} step {}: the letters do not offer the state's order",
-            state.step()
-        );
-    }
+    // The jump's faces are the completion's: one import of one text.
+    assert_eq!(
+        completions.choice_of(jumped.order()),
+        Some(vec![0; completions.components().len()]),
+        "{name} step {}: the state's order is not the first",
+        state.step()
+    );
     completions
 }
 
@@ -664,32 +664,41 @@ fn every_choice(sizes: &[usize]) -> Vec<Vec<usize>> {
     out
 }
 
+/// `state` sent to Edit and the file opened after it, within `limits`.
+fn opened_after(bridge: &Bridge, imports: &mut Imports, state: u32, limits: &Limits) -> Opened {
+    let text = send_to_edit(bridge, state, None)
+        .map(|sent| sent.text)
+        .unwrap_or_default();
+    let target = Target::After {
+        state,
+        up: None,
+        held: None,
+    };
+    let file = CpFile::of(CpFormat::Fold);
+    match imports.open(bridge, file, text.as_bytes(), target, limits) {
+        Ok(Outcome::Ok(opened)) => opened,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The step the order `choice` picks of an import lands.
+fn picked(bridge: &mut Bridge, imports: &Imports, import: u32, choice: &[usize]) -> Landed {
+    match imports.pick(bridge, import, choice) {
+        Ok(Outcome::Ok(picked)) => picked,
+        other => panic!("pick {choice:?}: {other:?}"),
+    }
+}
+
 /// Send `state` to Edit and open the file after it: every order the
-/// letters allow, each picked and landed as a step, exactly one of them the
-/// state that was sent, and each op landing its state again from the parent.
-/// Returns the import and the components' sizes.
+/// letters allow, each picked and landed as a step, only the first of them
+/// the state that was sent, and each op landing its state again from the
+/// parent. Returns the import and the components' sizes.
 fn assert_offers_itself(
     bridge: &mut Bridge,
     imports: &mut Imports,
     state: u32,
 ) -> (u32, Vec<usize>) {
-    let text = send_to_edit(bridge, state, None)
-        .map(|sent| sent.text)
-        .unwrap_or_default();
-    let opened = match imports.open(
-        bridge,
-        CpFile::of(CpFormat::Fold),
-        text.as_bytes(),
-        Target::After {
-            state,
-            up: None,
-            held: None,
-        },
-        &Limits::default(),
-    ) {
-        Ok(Outcome::Ok(opened)) => opened,
-        other => panic!("{other:?}"),
-    };
+    let opened = opened_after(bridge, imports, state, &Limits::default());
     assert_eq!(
         opened.paper, None,
         "after a state the sheet is the sequence's"
@@ -700,12 +709,9 @@ fn assert_offers_itself(
     let choices = every_choice(&sizes);
     assert!(opened.count.exact);
     assert_eq!(choices.len() as u64, opened.count.orders);
-    let mut same = 0;
+    let mut same = Vec::new();
     for choice in &choices {
-        let picked = match imports.pick(bridge, opened.import, choice) {
-            Ok(Outcome::Ok(picked)) => picked,
-            other => panic!("pick {choice:?}: {other:?}"),
-        };
+        let picked = picked(bridge, imports, opened.import, choice);
         let JumpOp::CpJump(op) = &picked.op else {
             panic!("an import lands a cp-jump")
         };
@@ -716,11 +722,12 @@ fn assert_offers_itself(
             "the jump is a step after its parent"
         );
         let picked_keys = held_keys(bridge, picked.state);
-        same += usize::from(picked_keys == want);
+        same.push(picked_keys == want);
         let replayed = landed(apply(bridge, state, json_of(&picked.op)));
         assert_eq!(held_keys(bridge, replayed), picked_keys);
     }
-    assert_eq!(same, 1, "{} orders", choices.len());
+    assert!(same[0], "{choices:?}: {same:?}");
+    assert_eq!(same.iter().filter(|&&same| same).count(), 1, "{same:?}");
     (opened.import, sizes)
 }
 
@@ -747,8 +754,32 @@ fn opening_after_a_state_offers_its_order_and_a_pick_lands_it() {
         })
         .unwrap_or_else(|| panic!("no state leaves a choice"));
     let held = hold(&mut bridge, &several);
-    let (_, sizes) = assert_offers_itself(&mut bridge, &mut imports, held);
+    let (orders, sizes) = assert_offers_itself(&mut bridge, &mut imports, held);
     assert!(sizes.iter().product::<usize>() >= 3, "{name}: {sizes:?}");
+    // Each of them, landed and sent, comes back first too, cut short to one
+    // order, and searched on from there.
+    let one = Limits {
+        per_component: Some(1),
+        ..Limits::default()
+    };
+    for choice in every_choice(&sizes) {
+        let state = picked(&mut bridge, &imports, orders, &choice).state;
+        let opened = opened_after(&bridge, &mut imports, state, &one);
+        assert!(!opened.count.exact);
+        let first = vec![0; opened.components.len()];
+        let searched = match imports.search(opened.import, &first, &Limits::default()) {
+            Ok(Outcome::Ok(searched)) => searched,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(searched.choice, first);
+        assert_eq!(
+            searched.opened.count.orders as usize,
+            sizes.iter().product::<usize>()
+        );
+        let first = picked(&mut bridge, &imports, opened.import, &first).state;
+        assert_eq!(held_keys(&bridge, first), held_keys(&bridge, state));
+        assert!(imports.release(opened.import));
+    }
 
     // A caller's mistakes are thrown: a choice that names no order, an
     // import or a state that is not held.

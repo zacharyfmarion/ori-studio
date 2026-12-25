@@ -25,8 +25,9 @@
 //! **A crease folded short of flat** (an entry's `angle`,
 //! `implementation-plans/fold-collapse-fold-angles.md`) lands the Collapse
 //! in 3D, as Import CP lands a pattern with angles. Opened, it is held with
-//! its one order, ‹ 1 of 1 ›: the first the 3D gate accepts of the orders
-//! the same Collapse has folded flat, else Edit's search
+//! its one order, ‹ 1 of 1 ›: one that keeps the parent's layers, else the
+//! first the 3D gate accepts of the orders the same Collapse has folded
+//! flat, else the first Edit's search finds
 //! ([`crate::io::Imports::open_collapse`]). Its stored order is the 3D one,
 //! every pair the state orders as a FOLD triple
 //! (`oristudio_fold::spatial_order_witnesses`), read back with no search.
