@@ -107,6 +107,7 @@ describe('the catalog’s context', () => {
       state: 'ready',
       path: 'ready',
       atTip: false,
+      laterLocked: false,
       readOnly: false,
       foldKind: 'mountain',
       stepCount: 3,
@@ -116,6 +117,26 @@ describe('the catalog’s context', () => {
       atTip: false,
       readOnly: true,
     });
+  });
+
+  it('says when a step after it was made by a newer build, on any branch', () => {
+    const document = sequenceOf([
+      step('a', null),
+      step('b', 'a', valleyAt(0.25)),
+      step('c', 'b', valleyAt(0.75)),
+      { id: 'd', parent: 'b', unknown: { op: { kind: 'sink' } } },
+    ]);
+    const entries = foldPathEntries(
+      document,
+      ['a', 'b', 'c'],
+      FOLD_PENDING_NODE,
+      new Map(),
+      FOLD_PENDING_NODE
+    );
+    const locked = (at: number) =>
+      foldActionContext(document, entries, at, false, null).laterLocked;
+    // The sheet and the first step have it among what follows; the step beside it and the tip do not.
+    expect([0, 1, 2, 3].map(locked)).toEqual([true, true, false, false]);
   });
 
   it('offers Repeat on a 3D step, and on a step folded from one, as on a flat step (fold-3d-repeat R1)', () => {
@@ -255,13 +276,13 @@ describe('running the verbs', () => {
     state().moveFoldCursor(shownSteps()[0]!.id);
     await settle();
     const refused = vi.fn();
-    // Rotate and Unfold to step take their tools; Import CP dispatches its row.
-    for (const id of ['rotate', 'unfold-last', 'unfold-to', 'import-cp'] as const) {
+    // Rotate and Unfold to step take their tools; Draw pattern and Import CP dispatch their rows.
+    for (const id of ['rotate', 'unfold-last', 'unfold-to', 'draw-pattern', 'import-cp'] as const) {
       expect(runFoldMenuVerb(t, { kind: 'command', id }, refused), id).toBe(true);
       foldTools().putDown();
     }
     expect(refused).not.toHaveBeenCalled();
-    expect(menu.handleMenuAction.mock.calls).toEqual([['fold.import-cp']]);
+    expect(menu.handleMenuAction.mock.calls).toEqual([['fold.draw-pattern'], ['fold.import-cp']]);
   });
 
   it('deletes the step on screen and what follows, and nothing at the sheet', async () => {

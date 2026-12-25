@@ -8,8 +8,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const toasts = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn() }));
 vi.mock('sonner', () => ({ toast: toasts }));
+const pattern = vi.hoisted(() => ({ drawFoldPattern: vi.fn(() => new Promise<void>(() => {})) }));
+vi.mock('../pattern/drawFoldPattern', () => pattern);
 
-import { foldHandOffDeps } from './foldIoCommands';
+import { foldHandOffDeps, runFoldIoCommand } from './foldIoCommands';
 
 afterEach(() => {
   toasts.info.mockReset();
@@ -28,5 +30,12 @@ describe('foldHandOffDeps', () => {
       'This sequence is too large to export as one FOLD file.'
     );
     expect(toasts.info).not.toHaveBeenCalled();
+  });
+});
+
+describe('runFoldIoCommand', () => {
+  it('opens Draw pattern’s window without waiting for it to close', async () => {
+    await expect(runFoldIoCommand({ kind: 'draw-pattern' })).resolves.toBe(true);
+    expect(pattern.drawFoldPattern).toHaveBeenCalledOnce();
   });
 });

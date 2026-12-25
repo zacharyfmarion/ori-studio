@@ -26,21 +26,18 @@ function CommandButton({
   command,
   active,
   label = command.label,
-  className,
 }: {
   command: FoldCommand;
   active?: boolean;
   /** A shorter name than the menus give it, with the full one as its tooltip. */
   label?: string;
-  className?: string;
 }) {
   return (
     <Button
       size="sm"
       variant="secondary"
-      className={className}
       disabled={command.disabled}
-      title={command.hint ?? (label === command.label ? undefined : command.label)}
+      title={command.hint ?? command.title ?? (label === command.label ? undefined : command.label)}
       isActive={active}
       aria-pressed={active === undefined ? undefined : active}
       onClick={command.run}
@@ -61,7 +58,7 @@ function commandRow(
         kind: 'action',
         id: command.id,
         label: command.label,
-        title: command.hint,
+        title: command.hint ?? command.title,
         icon: <FoldActionIcon icon={command.icon} />,
         disabled: command.disabled,
         opensDialog,
@@ -72,20 +69,20 @@ function commandRow(
 
 /**
  * What the header gives up, a level at a time, while its row is too narrow
- * for it (`useFitLevel`). A tablet's — or a narrow window's — first moves the
- * verbs but Export into the `⋯` menu, then Export too, which is the phone's
- * arrangement; a phone's, whose verbs are always the menu, then drops the
- * Tools pill's word and keeps the tool's glyph. A wide enough row gives up
- * nothing, as before.
+ * for it (`useFitLevel`). A tablet's — or a narrow window's — first drops
+ * Repeat, which the rail offers too, then moves the verbs but Export into the
+ * `⋯` menu, then Export too, which is the phone's arrangement; a phone's,
+ * whose verbs are always the menu, then drops the Tools pill's word and keeps
+ * the tool's glyph. A wide enough row gives up nothing.
  */
-const HEADER_FIT_LEVELS = 3;
+const HEADER_FIT_LEVELS = 4;
 const PHONE_FIT_LEVELS = 2;
 
 /**
  * The verbs for the whole sequence as the `⋯` menu holds them, in the
- * header's order: Unfold to step; Import CP; Send to Edit and its variants,
- * as the split button offers them; and the two exports, unless Export is
- * still a button of its own (`exports: false`).
+ * header's order: Unfold to step; Draw pattern and Import CP; Send to Edit
+ * and its variants, as the split button offers them; and the two exports,
+ * unless Export is still a button of its own (`exports: false`).
  */
 function menuVerbGroups(
   actions: readonly FoldAction[],
@@ -118,9 +115,15 @@ function menuVerbGroups(
         ]
       : [commandRow(sendToEdit, false)];
   const groups: { id: string; items: (ViewportToolbarAction | null)[] }[] = [
-    // Repeat is the wide header's alone: the rail, or a phone's tool sheet, offers it.
+    // Repeat is the row's alone, while it fits: the rail, or a phone's tool sheet, offers it.
     { id: 'return', items: [commandRow(foldCommand(actions, 'unfold-to'), false)] },
-    { id: 'in', items: [commandRow(foldCommand(actions, 'import-cp'), true)] },
+    {
+      id: 'in',
+      items: [
+        commandRow(foldCommand(actions, 'draw-pattern'), true),
+        commandRow(foldCommand(actions, 'import-cp'), true),
+      ],
+    },
     { id: 'send', items: send },
     {
       id: 'out',
@@ -143,10 +146,10 @@ function menuVerbGroups(
 /**
  * The Fold workspace's header (plan D14, shot-0): the count of steps, then
  * the verbs that act on the whole sequence — Unfold to step and Repeat, which
- * take their tools in hand and show pressed while they are; Import CP, Send to
- * Edit, and the exports — as the action catalog words and gates them
- * (`fold/foldActions`), so they read here as they do in the menus. Repeat is
- * left to the rail where the header is narrow (`wideOnly`).
+ * take their tools in hand and show pressed while they are; Draw pattern,
+ * Import CP, Send to Edit, and the exports — as the action catalog words and
+ * gates them (`fold/foldActions`), so they read here as they do in the menus.
+ * Repeat is the first the row gives up where it is narrow (`HEADER_FIT_LEVELS`).
  *
  * Send to Edit is the design kinds' split button when `sendToEdit` is given
  * (its variants behind the caret), and the catalog's plain button otherwise.
@@ -193,12 +196,13 @@ export function FoldHeader({
   const phone = useIsPhoneLayout();
   const { level, rowRef } = useFitLevel(phone ? PHONE_FIT_LEVELS : HEADER_FIT_LEVELS);
   // The verbs are one menu on a phone, and on a tablet whose row cannot hold them.
-  const verbsMenu = phone || level >= 1;
-  const exportButton = !phone && level < 2;
+  const verbsMenu = phone || level >= 2;
+  const exportButton = !phone && level < 3;
   const unfold = foldCommand(actions, 'unfold-to');
   const repeat = foldCommand(actions, 'repeat');
   // Unfold to step and Repeat take their tools in hand: pressed while they are.
   const tool = useFoldTools((state) => state.tool);
+  const drawPattern = foldCommand(actions, 'draw-pattern');
   const importCp = foldCommand(actions, 'import-cp');
   const sendToEdit = foldCommand(actions, 'send-to-edit');
   const exportFold = foldCommand(actions, 'export-fold');
@@ -226,14 +230,14 @@ export function FoldHeader({
         ) : (
           <>
             {unfold && <CommandButton command={unfold} active={tool === 'unfold-to'} />}
-            {repeat && (
+            {repeat && level === 0 && (
               <CommandButton
                 command={repeat}
                 active={tool === 'repeat'}
                 label={t('panels:fold.repeat.label', 'Repeat')}
-                className={styles.wideOnly}
               />
             )}
+            {drawPattern && <CommandButton command={drawPattern} />}
             {importCp && <CommandButton command={importCp} />}
             {sendToEdit &&
               (sendToEditButton ? (

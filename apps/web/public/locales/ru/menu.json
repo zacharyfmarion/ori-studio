@@ -107,6 +107,7 @@
   },
   "fold": {
     "delete-step": "Удалить шаг",
+    "drawPattern": "Нарисовать паттерн...",
     "exportFold": "Экспорт FOLD...",
     "exportStep": "Экспорт шага...",
     "exportSteps": "Экспорт шагов...",

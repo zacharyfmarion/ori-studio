@@ -44,6 +44,7 @@ const INSERTED: FoldInsertOutcome = {
   fingerprint: 'fs1:x',
   report: CLEAN,
 };
+const CANCELLED: FoldInsertOutcome = { status: 'cancelled', by: 'user', during: 'refolding' };
 const LANDED = { op: VALLEY } as unknown as FoldLandedStep;
 
 /** A session whose verbs a case answers, its snapshot idle with step `a` on screen. */
@@ -77,9 +78,42 @@ describe('addFoldStep', () => {
     await expect(addFoldStep(session, VALLEY, undefined, { placement: 'append' })).resolves.toEqual(
       { status: 'added', stepId: 'x', fingerprint: 'fs1:x', placement: 'append' }
     );
-    expect(commitStep).toHaveBeenCalledExactlyOnceWith(VALLEY, undefined);
+    expect(commitStep).toHaveBeenCalledExactlyOnceWith(VALLEY, undefined, undefined);
     expect(insertStep).not.toHaveBeenCalled();
     expect(tracked.insertEnded).not.toHaveBeenCalled();
+  });
+
+  it('adds nothing once it is called off: a commit is told, and an insert is cancelled, never one that comes later', async () => {
+    const session = sessionOf();
+    const called = new AbortController();
+    const { signal } = called;
+    const commitStep = vi.spyOn(session, 'commitStep');
+    const insertStep = vi.spyOn(session, 'insertStep');
+    const cancelInsert = vi.spyOn(session, 'cancelInsert');
+    await addFoldStep(session, VALLEY, undefined, { placement: 'append', signal });
+    expect(commitStep).toHaveBeenCalledExactlyOnceWith(VALLEY, undefined, signal);
+
+    let answer: (outcome: FoldInsertOutcome) => void = () => undefined;
+    insertStep.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    cancelInsert.mockImplementation(() => {
+      answer(CANCELLED);
+      return true;
+    });
+    const adding = addFoldStep(session, VALLEY, undefined, { placement: 'insert', signal });
+    called.abort();
+    await expect(adding).resolves.toEqual({ status: 'not-added', outcome: CANCELLED });
+    for (const placement of ['append', 'insert'] as const) {
+      await expect(addFoldStep(session, VALLEY, undefined, { placement, signal })).resolves.toEqual(
+        { status: 'not-added', outcome: { status: 'stale' } }
+      );
+    }
+    expect(commitStep).toHaveBeenCalledOnce();
+    expect(insertStep).toHaveBeenCalledOnce();
+
+    const over = new AbortController();
+    await addFoldStep(session, VALLEY, undefined, { placement: 'insert', signal: over.signal });
+    over.abort();
+    expect(cancelInsert).toHaveBeenCalledOnce();
   });
 
   it('puts any step in before the next step from a step before the tip, through insertStep, and says how it ended (D8)', async () => {

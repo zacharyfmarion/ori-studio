@@ -2122,6 +2122,7 @@
       "brokenHint": "Dieser Schritt lässt sich nicht mehr falten.",
       "deleteStep": "Diesen Schritt löschen",
       "deleteStepAndFollowing": "Diesen Schritt und alle folgenden löschen",
+      "drawPatternTitle": "Das ganze Faltmuster des nächsten Schritts zeichnen",
       "exportFold": "FOLD exportieren…",
       "exportSteps": "Schritte exportieren…",
       "foldKind": "Faltart",
@@ -2363,6 +2364,8 @@
       "collapse": "Entlang des gespeicherten Faltmusters zusammenfalten.",
       "collapseAdding": "Zusammenfalten und dabei neue Falzlinien hinzufügen.",
       "collapseCreases": "Entlang vorhandener Falzlinien zusammenfalten.",
+      "collapseMarks": "Entlang neuer Falzlinien falten und wieder öffnen.",
+      "collapseUnfolds": "Entlang vorhandener Falzlinien auffalten.",
       "cpJump": "Lege das Papier entlang des importierten Faltmusters zusammen.",
       "crimp": {
         "inside": {

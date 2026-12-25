@@ -197,6 +197,11 @@ export default function App() {
       <OverlayErrorBoundary id="diagram-fold">
         <DiagramFoldModal />
       </OverlayErrorBoundary>
+      {/* The crease pattern editor, from the Diagram and from Fold. What Fold asks to land the
+          drawing, an insert's review or a layer order, comes up over it. */}
+      <OverlayErrorBoundary id="cp-editor">
+        <CpEditorMount />
+      </OverlayErrorBoundary>
       {/* Fold's Import CP, under every other modal for the same reason. */}
       <OverlayErrorBoundary id="fold-import">
         <FoldImportOverlay />
@@ -212,11 +217,8 @@ export default function App() {
       <OverlayErrorBoundary id="layer-order">
         <LayerOrderDialogMount />
       </OverlayErrorBoundary>
-      {/* The crease pattern editor, from a Diagram step: under every other modal too. */}
-      <OverlayErrorBoundary id="cp-editor">
-        <CpEditorMount />
-      </OverlayErrorBoundary>
-      {/* Whether to draw fold lines at all, over the Diagram only, once that editor has closed. */}
+      {/* Whether to draw fold lines at all, over the Diagram only, once the crease pattern
+          editor has closed. */}
       <OverlayErrorBoundary id="diagram-fold-lines">
         <DiagramFoldLinesQuestion />
       </OverlayErrorBoundary>

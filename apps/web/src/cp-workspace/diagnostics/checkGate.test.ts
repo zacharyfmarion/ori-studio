@@ -6,6 +6,7 @@ import type {
 import {
   cpGateKeys,
   evaluateCpCheckGate,
+  withoutKnownFindings,
   type CpGateAction,
   type CpGateKey,
   type CpGatePolicy,
@@ -26,14 +27,14 @@ const NOT_ERRORS: Readonly<Record<string, string>> = {
 
 function finding(
   rule: string,
-  { color = 'Unknown', severity = NOT_ERRORS[rule] ?? 'error' } = {}
+  { color = 'Unknown', severity = NOT_ERRORS[rule] ?? 'error', x = 0 } = {}
 ): OristudioCpDiagnosticEntry {
   return {
     id: `${rule}-${color}`,
     kind: 'VertexFlatFoldability',
     severity,
     message: rule,
-    point: { x: 0, y: 0 },
+    point: { x, y: 0 },
     rule,
     violation_color: color,
   };
@@ -168,5 +169,36 @@ describe('evaluateCpCheckGate', () => {
     const noKawasaki = cpCheckSuppressionRules(['kawasaki']);
     expect(gate([finding('Angles')], rules, noKawasaki)).toBe('ok');
     expect(gate([finding('Angles', { color: 'Equal' })], rules, noKawasaki)).toBe('blocked');
+  });
+});
+
+describe('withoutKnownFindings', () => {
+  const left = (
+    entries: OristudioCpDiagnosticEntry[],
+    ...known: OristudioCpDiagnosticEntry[]
+  ): OristudioCpDiagnosticEntry[] | undefined =>
+    withoutKnownFindings({ revision: 4, result: checked(...entries) }, known).result!
+      .diagnostic_entries;
+
+  it('leaves out the faults an earlier pattern had, and no others', () => {
+    const known = finding('Angles');
+    const elsewhere = finding('Angles', { x: 1 });
+    const other = finding('Maekawa');
+    // The same vertex, which has the wrong count of folds now too.
+    const worse = finding('Angles', { color: 'NotEnoughMountain' });
+    expect(left([known, elsewhere, other, worse], known)).toEqual([elsewhere, other, worse]);
+    expect(left([finding('Angles', { x: 1e-9 })], known)).toEqual([]);
+  });
+
+  it('keeps a finding with no place of its own', () => {
+    const nowhere = { ...finding('Angles'), point: null };
+    expect(left([nowhere], nowhere)).toEqual([nowhere]);
+  });
+
+  it('leaves alone a check that could not run, and one with nothing to leave out', () => {
+    const failed = { revision: 4, result: null };
+    expect(withoutKnownFindings(failed, [finding('Angles')])).toBe(failed);
+    const clean = { revision: 4, result: checked(finding('Angles')) };
+    expect(withoutKnownFindings(clean, [])).toBe(clean);
   });
 });

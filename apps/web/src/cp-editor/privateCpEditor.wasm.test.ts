@@ -8,6 +8,7 @@ import {
 } from '../lib/creasePatternViewport';
 import { copyCpLines, pasteCpLines } from './cpClipboard';
 import { MAX_CP_HISTORY } from './cpCommandRules';
+import { fetchDocumentAndGeometry } from './cpDocumentBinding';
 import { wasmAvailable } from './inProcessCpKernel.testSupport';
 import {
   createPrivateCpEditor,
@@ -101,6 +102,19 @@ describe.skipIf(!wasmAvailable)('opening', () => {
     give(DIAGONAL);
     await settled(editor, (state) => !state.opening);
     expect(lines(editor)).toHaveLength(5);
+  });
+
+  it('lends its engine to what looks for the pattern', async () => {
+    const editor = start((withKernel) =>
+      withKernel(async (client) => {
+        const handle = await client.loadDocument(DIAGONAL);
+        await client.executeCommand(handle, 'CreaseMakeValley', { line_ids: [5] });
+        return (await fetchDocumentAndGeometry(client, handle)).document;
+      })
+    );
+    await settled(editor, (state) => !state.opening);
+    expect(color(editor)).toBe('Blue2');
+    expect(engines).toHaveLength(1);
   });
 
   it('is empty, and says why, when the pattern could not be had', async () => {
@@ -552,7 +566,10 @@ describe.skipIf(!wasmAvailable)('the check', () => {
     const editor = await open();
     await settled(editor, examinedNow);
     expect(found(editor)).toEqual([]);
-    expect(editor.getState().examined!.sheets!.sheetCount).toBe(1);
+    expect(editor.getState().examined!.drawing).toMatchObject({
+      sheets: { sheetCount: 1 },
+      from: 'start',
+    });
 
     const changes = [
       () => editor.putPattern(STRAY, 'Import'),
@@ -571,7 +588,10 @@ describe.skipIf(!wasmAvailable)('the check', () => {
       await settled(editor, examinedNow);
     }
     expect(found(editor).length).toBeGreaterThan(0);
-    expect(editor.getState().checkResult).toBe(editor.getState().examined!.check.result);
+    const { examined, checkResult, document } = editor.getState();
+    expect(checkResult).toBe(examined!.check.result);
+    expect(examined!.drawing).toMatchObject({ from: 'file' });
+    expect(examined!.drawing!.document).toBe(document!.document);
   });
 
   it('is not asked for by a selection, nor by taking one back', async () => {
@@ -592,7 +612,7 @@ describe.skipIf(!wasmAvailable)('the check', () => {
     const stop = editor.showIn({ frameModelBounds });
     await editor.runCommand('CheckCamv');
     expect(examinedNow(editor.getState())).toBe(true);
-    expect(editor.getState().examined!.sheets!.sheetCount).toBe(1);
+    expect(editor.getState().examined!.drawing!.sheets.sheetCount).toBe(1);
     const [first] = found(editor);
     expect(editor.getState().activeFinding).toBe(first!.id);
     expect(frameModelBounds).toHaveBeenCalledTimes(1);
@@ -613,7 +633,7 @@ describe.skipIf(!wasmAvailable)('the check', () => {
     const editor = await open(STRAY);
     await settled(editor, examinedNow);
     expect(editor.getState().examined!.check.result).toBeNull();
-    expect(editor.getState().examined!.sheets!.sheetCount).toBe(1);
+    expect(editor.getState().examined!.drawing!.sheets.sheetCount).toBe(1);
     expect(editor.getState().checkResult).toBeNull();
   });
 });

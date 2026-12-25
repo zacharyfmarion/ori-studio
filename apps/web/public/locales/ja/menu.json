@@ -107,6 +107,7 @@
   },
   "fold": {
     "delete-step": "ステップを削除",
+    "drawPattern": "パターンを描く...",
     "exportFold": "FOLD をエクスポート...",
     "exportStep": "このステップをエクスポート...",
     "exportSteps": "ステップをエクスポート...",
