@@ -7,9 +7,10 @@
  * every older step.
  *
  * The faces must be the stored picture's, so they are only taken from a fold
- * that draws that picture again: the link current, and the capture's picture
- * key the stored one. Anything else changes the picture, which is Refresh's
- * to do ("Refresh step N to anchor the frame to its paper").
+ * that draws that picture again: the link current, and the capture painted as
+ * the stored one is with its faces (`paintedAlike`). Anything else changes the
+ * picture, which is Refresh's to do ("Refresh step N to anchor the frame to
+ * its paper").
  *
  * The kernel is injected, as `captureStep`'s is: no store here.
  */
@@ -23,6 +24,7 @@ import {
   type DiagramStep,
   type DiagramStyle,
 } from '../document/diagramDocument';
+import { paintedAlike } from '../pictures/storedScene';
 import type { SanitizeEnv } from '../upload/svgSanitize';
 import { knownCreasesOf } from './captureCreases';
 import { captureStep, type CpCaptureRuntime } from './captureFolded';
@@ -164,11 +166,9 @@ export async function stepWithPaperFaces(
   // Refused, or routed to another folder: not the stored picture.
   if (result.status !== 'captured') return { status: 'refresh', why: 'redrawn' };
   const captured = result.captured.kind === 'picture' ? result.captured.picture : null;
-  if (captured?.kind !== 'scene' || captured.key !== picture.key)
-    return { status: 'refresh', why: 'redrawn' };
+  if (captured?.kind !== 'scene') return { status: 'refresh', why: 'redrawn' };
+  const withFaces = { ...picture, paperFaces: captured.paperFaces };
+  if (!paintedAlike(withFaces, captured)) return { status: 'refresh', why: 'redrawn' };
   if (captured.paperFaces === undefined) return { status: 'none' };
-  return {
-    status: 'faces',
-    step: { ...step, picture: { ...picture, paperFaces: captured.paperFaces } },
-  };
+  return { status: 'faces', step: { ...step, picture: withFaces } };
 }

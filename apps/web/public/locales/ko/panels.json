@@ -1495,7 +1495,9 @@
     },
     "pattern": {
       "addAsCreasePattern": "전개도로 추가",
+      "addAsFoldedFigure": "접힌 도형으로 추가",
       "applyAsCreasePattern": "전개도로 적용",
+      "applyAsFoldedFigure": "접힌 도형으로 적용",
       "gone": "이 패턴이 있던 단계가 없어졌거나 이제 다른 것을 보여 줍니다",
       "noSheet": "종이를 찾지 못했습니다. 패턴에는 닫힌 테두리가 필요합니다",
       "notAdded": "이 단계를 추가하지 못했습니다",

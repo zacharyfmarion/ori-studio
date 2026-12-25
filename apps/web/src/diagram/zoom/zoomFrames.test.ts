@@ -24,9 +24,12 @@ import {
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
 import { readDiagram, storedSceneJson, writeDiagram } from '../document/diagramFile';
+import { precreasedBook } from '../../cp-workspace/folded/foldedPrecrease.fixtures';
+import { flatScenePicture } from '../capture/captureFolded';
 import { CAPTURE_PX_PER_UNIT } from '../capture/captureGeometry';
 import { face as sceneFace, sceneOf } from '../../lib/paper/paperScene.fixtures';
 import { cpStep, referencesStep, scenePicture } from '../document/diagramSteps.fixtures';
+import { olderCapture } from '../pictures/olderCapture.fixtures';
 import { storedScene } from '../pictures/storedScene';
 import { craneStep, imprintCase, turnedCapture } from './zoom.fixtures';
 import { imprintOn } from './zoomCapture';
@@ -1104,6 +1107,31 @@ describe('an enlarged step’s own picture changed, by any edit of it (16g)', ()
     expect(back.zoom!.frame!.centre[1]).toBeCloseTo(frame.centre[1], 9);
     expect(back.annotations).toEqual([mark]);
     expect(back.annotatedPictureKey).toBe('scene-back');
+  });
+
+  it('captured again as it was, though an earlier build stored it another way, moves nothing: its frame stays, its marks in step', () => {
+    const captured = flatScenePicture(precreasedBook(), 0);
+    if (captured.kind !== 'picture' || captured.picture.kind !== 'scene') throw new Error('scene');
+    const now = captured.picture;
+    const render = { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 } as const;
+    const whole = cpStep('step-n', render, olderCapture(now));
+    const frame = { centre: [0.4, 0.45] as PicturePoint, radius: 0.1 };
+    const zoom = {
+      from: 'area-gone',
+      shape: 'circle' as const,
+      frame,
+      imprint: imprintOn(whole, frame)!,
+    };
+    const document = insertSteps(
+      createDiagram({ title: 'Book' }),
+      [{ ...marked(whole, 'step-n'), zoom }],
+      0
+    );
+    const source = { ...(whole.source as DiagramCpSource), fingerprint: 'fp-refolded' };
+    const refreshed = step(setLinkedPicture(document, 'step-n', { source, picture: now }));
+    expect(distance(refreshed.zoom!.frame!.centre, frame.centre)).toBeLessThan(1e-9);
+    expect(refreshed.annotations).toEqual(step(document).annotations);
+    expect(refreshed.annotatedPictureKey).toBe(now.key);
   });
 
   it('an upload turned or flipped, with no faces, carries its frame and its marks by the pose’s move, in step', () => {
