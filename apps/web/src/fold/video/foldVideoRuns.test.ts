@@ -23,6 +23,15 @@ describe('foldVideoRuns', () => {
     expect(lengths([500, 500, 500, 500, 250, 250, 1000, 1000, 1000, 1000])).toEqual([4, 2, 4]);
   });
 
+  it('changes size freely where a step starts anew', () => {
+    const anew = [false, true, true, false];
+    expect(foldVideoRuns([500, 400, 100, 110], anew)).toEqual([
+      { first: 0, last: 0 },
+      { first: 1, last: 1 },
+      { first: 2, last: 3 },
+    ]);
+  });
+
   it('covers every step once, in order', () => {
     const sizes = Array.from({ length: 60 }, (_, k) => 300 * (1.5 + Math.sin(k * 1.7)) * 1.03 ** k);
     let next = 0;

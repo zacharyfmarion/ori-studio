@@ -1,7 +1,8 @@
 /**
  * Where a video is seen from (`implementation-plans/fold-video-export.md`,
- * section 3): its track (`foldVideoTrack.ts`) as the viewer has turned the
- * model, in the room the picture has for it (`foldVideoLayout.ts`).
+ * parts 3 and 7): its track (`foldVideoTrack.ts`) as the viewer has turned the
+ * model, or as the steps' poses have it, in the room the picture has for it
+ * (`foldVideoLayout.ts`).
  *
  * Every step starts with its paper in the middle of the picture, and the
  * camera stands still until its folds are made: what a fold does not move is
@@ -11,15 +12,19 @@
  */
 import { multiplyMat3, transposeMat3, type Mat3 } from '@treemaker/origami-simulator';
 import { FOLDED_3D_CAMERA_DISTANCE_FACTOR } from '../../paper3d/folded3dFrame';
-import { applyMat3, foldOrbitRotation } from '../canvas/placed/foldPlacedCamera';
-import { FOLD_TURN_VIEW, invertFrameMotion } from '../canvas/placed/foldPlacedViews';
+import { applyMat3, foldOrbitRotation, IDENTITY } from '../canvas/placed/foldPlacedCamera';
+import {
+  FOLD_TURN_VIEW,
+  foldRotationToward,
+  invertFrameMotion,
+  type FoldFrameMotion,
+} from '../canvas/placed/foldPlacedViews';
 import type { FoldVideoLook, FoldVideoShot, FoldVideoSize } from './foldVideo';
 import type { FoldVideoPoints } from './foldVideoExtent';
 import { foldVideoLayout, type FoldVideoBox } from './foldVideoLayout';
 import type { FoldVideoMoment } from './foldVideoPlan';
 import { foldVideoRuns } from './foldVideoRuns';
 import {
-  foldVideoPictureIn,
   foldVideoViewAt,
   type FoldVideoPaperName,
   type FoldVideoPlacedPaper,
@@ -43,14 +48,19 @@ export type FoldVideoSight = Pick<FoldVideoLook, 'captions' | 'pattern' | 'orbit
 const USUAL_SIGHT: FoldVideoSight = { captions: true, pattern: false, orbit: FOLD_TURN_VIEW };
 const USUAL_SIZE: FoldVideoSize = { width: 1, height: 1 };
 
-/** What a picture shows: a paper, how far along it is, and where it is seen from. */
+/** What a picture shows, and where that is seen from. */
 export interface FoldVideoScene {
-  paper: FoldVideoPaperName;
-  /** The paper's own progress: 1 where it is at rest, whatever its step is doing. */
+  /** Null for a step that has none, only a drawing. */
+  paper: FoldVideoScenePaper | null;
+  /** The shot of the film's own frame. */
+  film: FoldVideoShot;
+}
+
+export interface FoldVideoScenePaper {
+  name: FoldVideoPaperName;
+  /** Its own progress: 1 where it is at rest, whatever its step is doing. */
   progress: number;
   shot: FoldVideoShot;
-  /** The same shot of the plane its drawing lies in (`FoldVideoDrawing`), as the step starts. */
-  picture: FoldVideoShot;
 }
 
 /** Steps drawn at one size (`foldVideoRuns.ts`): the same ones however the model is turned, so that turning it never makes the size jump. */
@@ -69,8 +79,10 @@ export class FoldVideoCamera {
 
   constructor(private readonly steps: readonly FoldVideoTrackStep[]) {
     const usual = viewfinderOf(USUAL_SIGHT, USUAL_SIZE);
-    const alone = steps.map((step) => courseIn(step, eyeOf(step), usual).largest);
-    this.runs = foldVideoRuns(alone).flatMap(({ first, last }) => {
+    const alone = steps.map((step) => courseIn(step, radiusOf(step), usual).largest);
+    // A step that fades in, or that an outline opens or closes on, has no size to keep to.
+    const anew = steps.map(({ apart, zoomed }, k) => apart || zoomed !== steps[k - 1]?.zoomed);
+    this.runs = foldVideoRuns(alone, anew).flatMap(({ first, last }) => {
       const own = steps.slice(first, last + 1);
       const run = { reach: Math.max(...own.map(({ reach }) => reach)), steps: own };
       return own.map(() => run);
@@ -85,41 +97,56 @@ export class FoldVideoCamera {
 
   /** What a video shows at one moment. */
   sceneAt(
-    { step, fold, progress, camera }: FoldVideoMoment,
+    {
+      step,
+      fold,
+      progress,
+      camera,
+    }: Pick<FoldVideoMoment, 'step' | 'fold' | 'progress' | 'camera'>,
     sight: FoldVideoSight,
     size: FoldVideoSize
   ): FoldVideoScene {
     const leg = this.steps[step]?.legs[fold];
     if (!leg) throw new RangeError(`no fold ${fold} in step ${step}`);
-    const shown = shownBy(leg, progress);
-
     const finder = viewfinderOf(sight, size);
-    const view = multiplyMat3(finder.orbit, shown.view);
-    const { from, to, settled } = camera;
-    const aim =
-      from === to
-        ? this.aimAt(from, fold + progress, finder)
-        : aimBetween(
-            this.aimAt(from, Infinity, finder),
-            to === null ? this.aimAtLanded(from, finder) : this.aimAt(to, 0, finder),
-            settled,
-            view
-          );
-
-    const { frame, name } = shown.paper;
-    const { r, t } = invertFrameMotion(frame);
-    const [x, y, z] = applyMat3(r, aim.centre);
-    const [a, b, c] = foldVideoPictureIn(this.steps[step]!.legs[0]!, aim.centre).t;
+    const shown = shownBy(leg, progress);
+    const film = this.filmAt(camera, { fold: fold + progress, view: shown.view }, finder);
     return {
-      paper: name,
-      progress: shown.progress,
-      shot: {
-        ...aim,
-        rotation: multiplyMat3(view, frame.r),
-        centre: [x + t[0], y + t[1], z + t[2]],
+      paper: shown.paper && {
+        name: shown.paper.name,
+        progress: shown.progress,
+        shot: shotOf(shown.paper.frame, film),
       },
-      picture: { ...aim, rotation: finder.orbit, centre: [-a, -b, -c] },
+      film,
     };
+  }
+
+  /** The shot of the plane a step's drawing lies in (`FoldVideoDrawing`), in a scene. */
+  planeOf(step: number, { film }: FoldVideoScene): FoldVideoShot {
+    return shotOf(this.steps[step]!.plane, film);
+  }
+
+  /** Where the film is seen from: `on` a step with so many of its folds made, or on the way between two. */
+  private filmAt(
+    { from, to, settled }: FoldVideoMoment['camera'],
+    on: { fold: number; view: Mat3 },
+    finder: Viewfinder
+  ): FoldVideoShot {
+    const turn = turnOf(this.steps[from]!, finder);
+    const here = multiplyMat3(turn, on.view);
+    if (from === to) return { ...this.aimAt(from, on.fold, finder), rotation: here };
+    const left = this.aimAt(from, Infinity, finder);
+    if (to === null) {
+      const landed = this.aimAtLanded(from, finder);
+      return { ...aimBetween(left, landed, settled, here), rotation: here };
+    }
+    const [last, next] = [this.steps[from]!.legs.at(-1)!, this.steps[to]!.legs[0]!];
+    const rotation = foldRotationToward(
+      multiplyMat3(turn, last.goal),
+      multiplyMat3(turnOf(this.steps[to]!, finder), next.start),
+      settled
+    );
+    return { ...aimBetween(left, this.aimAt(to, 0, finder), settled, rotation), rotation };
   }
 
   /** Where it stands at a step, so many `folds` of the way through it: 1.5 is halfway through its second. */
@@ -133,19 +160,20 @@ export class FoldVideoCamera {
 
   /** Where it stands for what a step comes to. */
   private aimAtLanded(step: number, finder: Viewfinder): Aim {
-    const { after } = this.steps[step]!;
-    const landed = extentOf(after, finder.orbit, eyeOf(this.runs[step]!));
+    const shown = this.steps[step]!;
+    const eye = eyeOf(radiusOf(shown, this.runs[step]));
+    const landed = extentOf(shown.after, turnOf(shown, finder), eye);
     return this.aimOn(step, middleOf(landed), finder);
   }
 
   /** Where it stands to draw a step at its run's size with `spot` in the middle of the paper's box. */
   private aimOn(step: number, spot: Spot, finder: Viewfinder): Aim {
-    const run = this.runs[step]!;
+    const [shown, run] = [this.steps[step]!, this.runs[step]!];
     const scale = this.sizeOf(run, finder);
     const [x, y] = finder.middle;
     return {
-      centre: this.steps[step]!.centre,
-      radius: run.reach,
+      centre: shown.centre,
+      radius: radiusOf(shown, run),
       scale,
       principal: [x - scale * spot[0], y + scale * spot[1]],
     };
@@ -159,7 +187,7 @@ export class FoldVideoCamera {
   }
 
   private courseOf(step: FoldVideoTrackStep, run: Run, finder: Viewfinder): Course {
-    return asked(this.courses, step, finder.of, () => courseIn(step, eyeOf(run), finder));
+    return asked(this.courses, step, finder.of, () => courseIn(step, radiusOf(step, run), finder));
   }
 }
 
@@ -181,7 +209,7 @@ function asked<K, T>(answers: Map<K, Asked<T>>, about: K, of: string, answer: ()
 function shownBy(
   leg: FoldVideoTrackLeg,
   progress: number
-): { paper: FoldVideoPlacedPaper; progress: number; view: Mat3 } {
+): { paper: FoldVideoPlacedPaper | null; progress: number; view: Mat3 } {
   if (leg.paper === 'jumps' && progress < CUT_AT)
     return { paper: leg.before, progress: 1, view: leg.start };
   return {
@@ -239,8 +267,27 @@ function viewfinderOf(sight: FoldVideoSight, size: FoldVideoSize): Viewfinder {
   };
 }
 
-/** Where the camera stands and how large it draws: a shot, but for the paper's own frame. `centre` is the film's. */
+/** Where the camera stands and how large it draws: a shot of the film's frame, but for the way it looks. */
 type Aim = Omit<FoldVideoShot, 'rotation'>;
+
+/** The shot of what is given in a frame that lies at `frame` in the film's. */
+function shotOf(frame: FoldFrameMotion, film: FoldVideoShot): FoldVideoShot {
+  const { r, t } = invertFrameMotion(frame);
+  const [x, y, z] = applyMat3(r, film.centre);
+  return {
+    ...film,
+    rotation: multiplyMat3(film.rotation, frame.r),
+    centre: [x + t[0], y + t[1], z + t[2]],
+  };
+}
+
+/** How the viewer has turned the model. */
+const turnOf = ({ posed }: FoldVideoTrackStep, { orbit }: Viewfinder): Mat3 =>
+  posed ? IDENTITY : orbit;
+
+/** A step's shots' `radius`: its own, or that of the steps it is drawn at one size with. */
+const radiusOf = (step: FoldVideoTrackStep, run: Pick<Run, 'reach'> = step): number =>
+  step.radius ?? run.reach;
 
 /** A step as it is seen. */
 interface Course {
@@ -250,21 +297,22 @@ interface Course {
   largest: number;
 }
 
-/** A step seen from `eye` off. */
-function courseIn(
-  { reach, before, drawing, after, legs }: FoldVideoTrackStep,
-  eye: number,
-  { rest, clear, orbit }: Viewfinder
-): Course {
-  const extent = (points: FoldVideoPoints) => extentOf(points, orbit, eye);
+/** A step seen with that `radius`. */
+function courseIn(step: FoldVideoTrackStep, radius: number, finder: Viewfinder): Course {
+  const { reach, before, drawing, after, legs, posed } = step;
+  const { rest, clear } = finder;
+  const [turn, eye] = [turnOf(step, finder), eyeOf(radius)];
+  const extent = (points: FoldVideoPoints) => extentOf(points, turn, eye);
   const [starts, lands] = [extent(before), extent(after)];
   let spot = middleOf(starts);
   const sizes = [
-    (LARGEST * Math.max(rest.right - rest.left, rest.top - rest.bottom)) / (2 * reach),
     largestIn(rest, spot, starts),
     largestIn(rest, middleOf(lands), lands),
     largestIn(clear, spot, extent(drawing)),
   ];
+  // Nobody turns a step with a pose: it is seen end on for as long as it plays.
+  if (!posed)
+    sizes.push((LARGEST * Math.max(rest.right - rest.left, rest.top - rest.bottom)) / (2 * reach));
   const ways = legs.map(({ seen, turns }): readonly Spot[] => {
     const extents = seen.map(extent);
     const way = turns ? alongWith(extents, spot) : [spot];
@@ -290,8 +338,8 @@ const partWay = (from: Spot, to: Spot, share: number): Spot => [
   from[1] + (to[1] - from[1]) * share,
 ];
 
-/** How far off the eye stands from what reaches so far. */
-const eyeOf = ({ reach }: Pick<Run, 'reach'>) => reach * FOLDED_3D_CAMERA_DISTANCE_FACTOR;
+/** How far off the eye stands. */
+const eyeOf = (radius: number) => radius * FOLDED_3D_CAMERA_DISTANCE_FACTOR;
 
 /** The largest something can be drawn within `room` around `spot`. */
 function largestIn(room: Extent, [x, y]: Spot, { left, right, bottom, top }: Extent): number {

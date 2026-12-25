@@ -1,9 +1,10 @@
 /**
  * When each step of a video plays (`foldVideo.ts`): its words come up, the
  * marks the Diagram draws on its paper stand and go if the video shows them,
- * its folds are made one after another, and it rests before the next. The
- * camera moves to where a step is seen from as the step before rests and its
- * own words come up. Times are milliseconds at normal speed.
+ * its folds are made one after another, and it rests before the next. A step
+ * without folds only stands, its marks with it. As a step rests and the words
+ * of the next come up, the camera moves to where that is seen from, or the one
+ * fades into the other. Times are milliseconds at normal speed.
  */
 import { easeInOutSine } from '../../lib/foldMotion/foldPlayback';
 import {
@@ -23,8 +24,10 @@ export const FOLD_VIDEO_REST_MS = 320;
 export const FOLD_VIDEO_END_MS = 1600;
 /** How long a step's marks take to come up, as its lead ends, and to go once they have stood. */
 export const FOLD_VIDEO_FADE_MS = 300;
-/** The camera's time to move from one step to the next. */
-const PAN_MS = FOLD_VIDEO_REST_MS + FOLD_VIDEO_LEAD_MS;
+/** How long a step without folds stands, or longer where its marks do. */
+export const FOLD_VIDEO_STILL_MS = 2200;
+/** From one step to the next: the camera on its way, or the one fading into the other. */
+const PASS_MS = FOLD_VIDEO_REST_MS + FOLD_VIDEO_LEAD_MS;
 
 interface Span {
   start: number;
@@ -32,9 +35,14 @@ interface Span {
 }
 
 export interface FoldVideoPlanStep extends Span {
-  /** While its marks stand; empty for a step that shows none. */
-  diagram: Span;
+  /** While it stands before its paper moves; empty for a step that does not. */
+  stands: Span;
+  /** Whether its marks show then. */
+  marked: boolean;
+  /** None for a step that only stands. */
   folds: readonly Span[];
+  /** The step before it fades into it. */
+  apart: boolean;
 }
 
 export interface FoldVideoPlan {
@@ -42,24 +50,29 @@ export interface FoldVideoPlan {
   steps: readonly FoldVideoPlanStep[];
 }
 
-/** What a video shows at one time. */
-export interface FoldVideoMoment {
-  /** The step whose words show. */
+/** A step at one time. */
+export interface FoldVideoStepAt {
   step: number;
   /** How much its marks show, 0 to 1. */
   marks: number;
   /** The fold of it that is under way, and how far: 0 before it moves, 1 once it has landed. */
   fold: number;
   progress: number;
+}
+
+/** What a video shows at one time: the step whose words show. */
+export interface FoldVideoMoment extends FoldVideoStepAt {
   /**
    * Where the camera is: `settled` (0 to 1) of the way from where one step is
    * seen to where another is, or to where the last picture is (null).
    */
   camera: { from: number; to: number | null; settled: number };
+  /** The step it fades into, or out of, and how much that one shows, 0 to 1: the camera is on each for itself. */
+  fading?: FoldVideoStepAt & { share: number };
 }
 
 export function planFoldVideo(steps: readonly FoldVideoStep[], pace: FoldVideoPace): FoldVideoPlan {
-  // They stand as long as was asked for, however fast the paper moves.
+  // Marks stand as long as was asked for, however fast the paper moves.
   const standing = pace.diagram * pace.rate;
   let clock = 0;
   const pass = (length: number): Span => {
@@ -69,17 +82,18 @@ export function planFoldVideo(steps: readonly FoldVideoStep[], pace: FoldVideoPa
   };
   return {
     pace,
-    steps: steps.map((step) => {
+    steps: steps.map((step): FoldVideoPlanStep => {
       const { start } = pass(FOLD_VIDEO_LEAD_MS);
-      const shows = standing > 0 && step.marked === true;
-      const diagram = pass(shows ? standing : 0);
-      if (shows) pass(FOLD_VIDEO_FADE_MS);
+      const marked = standing > 0 && step.marked === true;
+      const least = step.folds.length > 0 ? 0 : FOLD_VIDEO_STILL_MS;
+      const stands = pass(Math.max(least, marked ? standing : 0));
+      if (marked && step.folds.length > 0) pass(FOLD_VIDEO_FADE_MS);
       const folds = step.folds.map((length, index) => {
         if (index > 0) pass(FOLD_VIDEO_BETWEEN_MS);
         return pass(length);
       });
       const { end } = pass(FOLD_VIDEO_REST_MS);
-      return { start, end, diagram, folds };
+      return { start, end, stands, marked, folds, apart: step.apart === true };
     }),
   };
 }
@@ -118,49 +132,81 @@ export function foldVideoMomentAt(
   const time = (plan.steps[range.first]?.start ?? 0) + Math.max(0, at);
   let step = range.first;
   while (step < range.last && plan.steps[step + 1]!.start <= time) step += 1;
-  const { diagram, folds, end } = plan.steps[step] ?? NO_STEP;
-  let fold = 0;
-  while (fold + 1 < folds.length && folds[fold + 1]!.start <= time) fold += 1;
-  const span = folds[fold];
-  return {
-    step,
-    marks: diagram.end > diagram.start ? shareOfMarks(diagram, time, step === range.first) : 0,
-    fold,
-    progress: span ? easeInOutSine((time - span.start) / (span.end - span.start)) : 1,
-    camera: cameraAt(step, range, {
-      resting: time - (end - FOLD_VIDEO_REST_MS),
-      lead: diagram.start - time,
-    }),
-  };
+  return { ...stepAt(plan, range, step, time), ...passingAt(plan, range, step, time) };
 }
 
 const NO_STEP: FoldVideoPlanStep = {
   start: 0,
   end: 0,
-  diagram: { start: 0, end: 0 },
+  stands: { start: 0, end: 0 },
+  marked: false,
   folds: [],
+  apart: false,
 };
 
-/** Where the camera is once a step has been `resting` for a time, or with some of its `lead` still to come. */
-function cameraAt(
+function stepAt(
+  plan: FoldVideoPlan,
+  range: FoldVideoRange,
   step: number,
-  { first, last }: FoldVideoRange,
-  { resting, lead }: { resting: number; lead: number }
-): FoldVideoMoment['camera'] {
-  if (resting >= 0) {
-    const to = step < last ? step + 1 : null;
-    return { from: step, to, settled: easeInOutSine(resting / PAN_MS) };
-  }
-  if (lead > 0 && step > first)
-    return { from: step - 1, to: step, settled: easeInOutSine(1 - lead / PAN_MS) };
-  return { from: step, to: step, settled: 1 };
+  time: number
+): FoldVideoStepAt {
+  const { folds } = plan.steps[step] ?? NO_STEP;
+  let fold = 0;
+  while (fold + 1 < folds.length && folds[fold + 1]!.start <= time) fold += 1;
+  const span = folds[fold];
+  return {
+    step,
+    marks: shareOfMarks(plan, range, step, time),
+    fold,
+    progress: span ? easeInOutSine((time - span.start) / (span.end - span.start)) : 1,
+  };
 }
 
-/** How much of a step's marks shows. Those of the step a video opens on are there from its first picture. */
-function shareOfMarks({ start, end }: Span, time: number, opens: boolean): number {
-  const come = opens ? Infinity : time - (start - FOLD_VIDEO_FADE_MS);
-  const go = end + FOLD_VIDEO_FADE_MS - time;
-  return easeInOutSine(Math.min(come, go) / FOLD_VIDEO_FADE_MS);
+/** How it comes from the step before, or goes on to the next. */
+function passingAt(
+  plan: FoldVideoPlan,
+  range: FoldVideoRange,
+  step: number,
+  time: number
+): Pick<FoldVideoMoment, 'camera' | 'fading'> {
+  const { stands, end, apart } = plan.steps[step] ?? NO_STEP;
+  const [rested, lead] = [time - (end - FOLD_VIDEO_REST_MS), stands.start - time];
+  const still = { camera: { from: step, to: step, settled: 1 } };
+  const fading = (other: number, share: number) => ({
+    ...still,
+    fading: { ...stepAt(plan, range, other, time), share },
+  });
+  if (rested >= 0) {
+    const settled = easeInOutSine(rested / PASS_MS);
+    if (step === range.last) return { camera: { from: step, to: null, settled } };
+    if (plan.steps[step + 1]!.apart) return fading(step + 1, settled);
+    return { camera: { from: step, to: step + 1, settled } };
+  }
+  if (lead > 0 && step > range.first) {
+    const settled = easeInOutSine(1 - lead / PASS_MS);
+    if (apart) return fading(step - 1, 1 - settled);
+    return { camera: { from: step - 1, to: step, settled } };
+  }
+  return still;
+}
+
+/**
+ * How much of a step's marks shows. Those of a step that a video opens on, or
+ * that another fades into, are there from the first; those of one without folds
+ * stay to its end, and go by then only where the next starts on the same paper.
+ */
+function shareOfMarks(
+  { steps }: FoldVideoPlan,
+  { first, last }: FoldVideoRange,
+  step: number,
+  time: number
+): number {
+  const { stands, end, marked, folds, apart } = steps[step] ?? NO_STEP;
+  if (!marked) return 0;
+  const goesOn = step < last && !steps[step + 1]!.apart;
+  const come = step === first || apart ? Infinity : time - (stands.start - FOLD_VIDEO_FADE_MS);
+  const gone = folds.length > 0 ? stands.end + FOLD_VIDEO_FADE_MS : goesOn ? end : Infinity;
+  return easeInOutSine(Math.min(come, gone - time) / FOLD_VIDEO_FADE_MS);
 }
 
 /**
@@ -184,10 +230,10 @@ export function foldVideoSamePlace(
 /** The times at which one part of a range ends and the next begins: as many for the same steps in any plan. */
 function turnsOf(plan: FoldVideoPlan, range: FoldVideoRange): number[] {
   const steps = plan.steps.slice(range.first, range.last + 1);
-  const turns = steps.flatMap(({ start, diagram, folds, end }) => [
+  const turns = steps.flatMap(({ start, stands, folds, end }) => [
     start,
-    diagram.start,
-    diagram.end,
+    stands.start,
+    stands.end,
     ...folds.flatMap((fold) => [fold.start, fold.end]),
     end,
   ]);

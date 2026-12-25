@@ -1,10 +1,10 @@
 /** Paper for the video's tests: corners at places over time, with nothing said of its panels or its layers. */
-import type { Vec3 } from '../canvas/placed/foldPlacedCamera';
+import { IDENTITY, type Vec3 } from '../canvas/placed/foldPlacedCamera';
 import type { FoldMotionLeg, FoldMovingPaper, FoldStill } from '../engine/foldEngineMotionWire';
 import type { FoldView } from '../engine/foldEngineWire';
 import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import { FOLD_TURN_VIEW } from '../canvas/placed/foldPlacedViews';
-import type { FoldVideoDrawing, FoldVideoLook } from './foldVideo';
+import type { FoldVideoDrawing, FoldVideoLook, FoldVideoPose, FoldVideoWindow } from './foldVideo';
 
 export const FRONT: FoldView = { flipped: false, rotation: 0 };
 export const BACK: FoldView = { flipped: true, rotation: 0 };
@@ -45,6 +45,27 @@ export const stillOf = (places: readonly Vec3[], view = FRONT): FoldStill => ({
 export function legOf(leg: Partial<FoldMotionLeg> = {}): FoldMotionLeg {
   return { start_view: FRONT, goal_view: FRONT, landing: null, cut: null, paper: null, ...leg };
 }
+
+/** A step of a diagram drawn flat and from the front, its paper a unit sheet, but for what is said of it. */
+export const poseOf = (pose: Partial<FoldVideoPose> = {}): FoldVideoPose => ({
+  rotation: IDENTITY,
+  origin: [0, 0, 0],
+  radius: null,
+  box: { left: 0, right: 1, bottom: 0, top: 1 },
+  window: null,
+  ...pose,
+});
+
+/** The outline of a zoomed step: a circle about a corner of a unit sheet, but for what is said of it. */
+export const windowOf = (window: Partial<FoldVideoWindow> = {}): FoldVideoWindow => ({
+  centre: [1, 1],
+  width: 0.2,
+  height: 0.2,
+  corner: 0.1,
+  angle: 0,
+  edge: 'cut',
+  ...window,
+});
 
 /** What the window opens with, but for what is said of it. */
 export const lookOf = (look: Partial<FoldVideoLook> = {}): FoldVideoLook => ({

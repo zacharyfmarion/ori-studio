@@ -250,7 +250,7 @@ describe('the marks of a step', () => {
     expect(marked.at(-1)).toBeNull();
 
     // Coming up, standing, and going.
-    const { start, end } = plan.steps[1]!.diagram;
+    const { start, end } = plan.steps[1]!.stands;
     for (const at of [start - 100, start, end + 100]) await studio.draw(asked(at));
     expect(openPicture).toHaveBeenCalledOnce();
     const last = marked.at(-1)!;
@@ -268,7 +268,7 @@ describe('the marks of a step', () => {
     await studio.addStep(0, { opening: OPENING, legs: [legOf({ paper })], words: '' });
     await studio.addDrawing(0, marksOf({ lines: Float32Array.of(0, 0, 0.5, 0) }));
     // On their way out: over the paper as it is without them.
-    await studio.draw(asked(plan.steps[0]!.diagram.end + 100));
+    await studio.draw(asked(plan.steps[0]!.stands.end + 100));
     const papers = drawn.at(-1)!.layers.map((layer) => layer.paper!.paper);
     expect(papers).toEqual([paper, expect.anything()]);
     expect(papers[1]).not.toBe(paper);

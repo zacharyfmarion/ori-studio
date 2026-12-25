@@ -15,10 +15,11 @@ import {
   type FoldVideoShape,
   type FoldVideoShot,
   type FoldVideoSize,
+  type FoldVideoStepRead,
 } from './foldVideo';
-import { FoldVideoCamera, type FoldVideoScene, type FoldVideoSight } from './foldVideoCamera';
+import { FoldVideoCamera, type FoldVideoSight } from './foldVideoCamera';
 import { foldVideoLayout, type FoldVideoBox } from './foldVideoLayout';
-import { BACK, FRONT, legOf, paperOf, stillOf } from './foldVideoPaper.fixtures';
+import { BACK, FRONT, legOf, paperOf, poseOf, stillOf, windowOf } from './foldVideoPaper.fixtures';
 import type { FoldVideoMoment } from './foldVideoPlan';
 import { foldVideoReach, foldVideoTrack } from './foldVideoTrack';
 
@@ -148,16 +149,24 @@ function drawn(shot: FoldVideoShot, place: Place, size = SQUARE): [number, numbe
 }
 
 /** A whole video of made-up steps, to be looked at like the studio does. */
-function videoOf(opening: FoldStill, steps: readonly (readonly FoldMotionLeg[])[]) {
-  const camera = new FoldVideoCamera(
-    foldVideoTrack(
-      steps.map((legs, step) => foldVideoReach({ ...(step === 0 && { opening }), legs }))
-    )
-  );
+const videoOf = (opening: FoldStill, steps: readonly (readonly FoldMotionLeg[])[]) =>
+  videoRead(steps.map((legs, step) => ({ ...(step === 0 && { opening }), legs })));
+
+function videoRead(steps: readonly Pick<FoldVideoStepRead, 'opening' | 'legs' | 'pose'>[]) {
+  const camera = new FoldVideoCamera(foldVideoTrack(steps.map(foldVideoReach)));
+  /** What shows at a moment, and the plane its step's drawing lies in. */
+  const sceneAt = (moment: FoldVideoMoment, seen = look(), size = SQUARE) => {
+    const scene = camera.sceneAt(moment, seen, size);
+    const { name: paper, progress, shot } = scene.paper!;
+    return { paper, progress, shot, picture: camera.planeOf(moment.step, scene) };
+  };
   /** Where every corner of a scene's paper is, in the paper's own frame. */
-  const placesIn = ({ paper, progress }: FoldVideoScene): Place[] => {
-    const { places, moments } =
-      paper.leg === null ? opening.paper : steps[paper.step]![paper.leg]!.paper!;
+  const placesIn = ({
+    paper,
+    progress,
+  }: Pick<ReturnType<typeof sceneAt>, 'paper' | 'progress'>): Place[] => {
+    const { opening, legs } = steps[paper.step]!;
+    const { places, moments } = paper.leg === null ? opening!.paper : legs[paper.leg]!.paper!;
     const at = Math.round(progress * (moments.length - 1));
     const stride = places.length / moments.length;
     return Array.from({ length: stride / 3 }, (_, k): Place => {
@@ -165,11 +174,14 @@ function videoOf(opening: FoldStill, steps: readonly (readonly FoldMotionLeg[])[
       return [places[from]!, places[from + 1]!, places[from + 2]!];
     });
   };
-  const sceneAt = (moment: FoldVideoMoment, seen = look(), size = SQUARE) =>
-    camera.sceneAt(moment, seen, size);
   return {
     sceneAt,
     placesIn,
+    /** Where places in the plane of a step's drawing are in the picture. */
+    planeAt: (moment: FoldVideoMoment, places: readonly Place[], size = SQUARE) => {
+      const shot = camera.planeOf(moment.step, camera.sceneAt(moment, look(), size));
+      return places.map((place) => drawn(shot, place, size));
+    },
     /** Every corner of the paper drawn at a moment, where it is in the picture. */
     pictureAt: (moment: FoldVideoMoment, seen = look(), size = SQUARE) => {
       const scene = sceneAt(moment, seen, size);
@@ -672,5 +684,154 @@ describe('the middle of the picture', () => {
         video.pictureAt(during(step, { progress: 1 }))
       );
     }
+  });
+});
+
+describe('a step with a pose', () => {
+  const flat = (steps: readonly Partial<FoldVideoStepRead>[]) =>
+    videoRead(
+      steps.map((step, k) => ({
+        ...(k === 0 && { opening: stillOf(SHEET) }),
+        legs: [legOf()],
+        pose: poseOf(),
+        ...step,
+      }))
+    );
+  /** How large and where one picture is drawn, given that it is another moved and resized. */
+  function likeness(from: readonly [number, number][], to: readonly [number, number][]) {
+    const [ax, bx] = [from, to].map((picture) => picture.map(([x]) => x));
+    const wide = (values: number[]) => Math.max(...values) - Math.min(...values);
+    const scale = wide(bx!) / wide(ax!);
+    const [dx, dy] = [to[0]![0] - scale * from[0]![0], to[0]![1] - scale * from[0]![1]];
+    expectSamePicture(
+      from.map(([x, y]): [number, number] => [scale * x + dx, scale * y + dy]),
+      to
+    );
+    return scale;
+  }
+
+  it('is seen by it and by nothing else, until its folds are made', () => {
+    const back = poseOf({ rotation: foldHomeRotation({ flipped: true, rotation: 0.6 }) });
+    // Its fold lands in another frame, and turns the model as well.
+    const landing = rigid([0, 0, 1], 0.7, [0.3, -0.2, 0]);
+    const fold = foldAt(SHEET, 0.75, { landing, goal_view: BACK });
+    const { sceneAt } = flat([{ pose: back, legs: [fold] }]);
+    for (const orbit of ORBITS) {
+      for (const progress of [0, 0.5, 1])
+        expect(sceneAt(during(0, { progress }), look({ orbit })).shot.rotation).toEqual(
+          back.rotation
+        );
+    }
+  });
+
+  it('is drawn as its own picture was, from as far off', () => {
+    const up = foldedOver(SHEET, 0.5, 0.4);
+    const rotation = foldHomeRotation({
+      ...FRONT,
+      tilt: rigid([1, 0, 0], -0.8, [0, 0, 0]).r,
+    });
+    const origin: Vec3 = [0.4, 0.5, 0.1];
+    const own = { rotation, centre: origin, radius: 0.8, scale: 100, principal: [0, 0] } as const;
+    const picture = up.map((place) => drawn(own, place));
+    const { pictureAt } = flat([
+      { opening: stillOf(up), pose: poseOf({ rotation, origin, radius: 0.8 }) },
+    ]);
+    expect(likeness(picture, pictureAt(during(0)))).toBeGreaterThan(1);
+    expect(offMiddle(pictureAt(during(0)))).toBeLessThan(1);
+  });
+
+  it('has its drawing on its paper', () => {
+    // The sheet seen from behind, about a point of it that is not its corner.
+    const rotation = foldHomeRotation({ flipped: true, rotation: 0.6 });
+    const origin: Vec3 = [0.2, 0.7, 0];
+    const { pictureAt, planeAt } = flat([{ pose: poseOf({ rotation, origin }) }]);
+    const inPlane = SHEET.map(([x, y]) => applyMat3(rotation, [x - origin[0], y - origin[1], 0]));
+    expectSamePicture(planeAt(during(0), inPlane), pictureAt(during(0)));
+  });
+
+  it('that only turns the model turns it from one to the other, in the middle all the way', () => {
+    const turned = foldHomeRotation(BACK);
+    const { sceneAt, pictureAt } = flat([
+      {},
+      { pose: poseOf({ turned }) },
+      { pose: poseOf({ rotation: turned }) },
+    ]);
+    expect(sceneAt(during(1, { progress: 1 })).shot.rotation).toEqual(turned);
+    for (const progress of [0, 0.3, 0.5, 0.8, 1])
+      expect(offMiddle(pictureAt(during(1, { progress })))).toBeLessThan(5);
+    expectSamePicture(pictureAt(during(1, { progress: 1 })), pictureAt(during(2)));
+  });
+
+  it('is turned to while the camera is on its way there', () => {
+    const next = foldHomeRotation({ flipped: false, rotation: 1.2 });
+    const { sceneAt, pictureAt } = flat([{}, { pose: poseOf({ rotation: next }) }]);
+    expectSamePicture(pictureAt(coming(1, 0)), pictureAt(during(0, { progress: 1 })));
+    expectSamePicture(pictureAt(coming(1, 1)), pictureAt(during(1)));
+    const midway = foldHomeRotation({ flipped: false, rotation: 0.6 });
+    sceneAt(coming(1, 0.5)).shot.rotation.forEach((value, k) =>
+      expect(value).toBeCloseTo(midway[k]!, 9)
+    );
+    // The words may still be those of the step before.
+    expectSamePicture(pictureAt(leaving(0, 0.5)), pictureAt(coming(1, 0.5)));
+  });
+
+  it('that is zoomed has its outline in the middle, as large as there is room for, whatever its paper does', () => {
+    const window = windowOf({
+      centre: [0.9, 0.3],
+      width: 0.3,
+      height: 0.2,
+      corner: 0.02,
+      angle: 0.5,
+    });
+    const fold = foldAt(SHEET, 0.5);
+    const { sceneAt, planeAt } = flat([{}, { pose: poseOf({ window }), legs: [fold] }, {}]);
+    const { paper } = ROOM;
+    const [cos, sin] = [Math.cos(0.5), Math.sin(0.5)];
+    const corners = [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ].map(([x, y]): Place => {
+      const [across, up] = [0.15 * x!, 0.1 * y!];
+      return [0.9 + cos * across - sin * up, 0.3 + sin * across + cos * up, 0];
+    });
+    const outline = planeAt(during(1), corners);
+    expect(offMiddle(outline)).toBeLessThan(1);
+    const up = outline.map(([, y]) => y);
+    const across = outline.map(([x]) => x);
+    const filled = Math.max(
+      (Math.max(...up) - Math.min(...up)) / paper.height,
+      (Math.max(...across) - Math.min(...across)) / paper.width
+    );
+    expect(filled).toBeGreaterThan(0.85);
+    expect(filled).toBeLessThan(0.95);
+    const { shot } = sceneAt(during(1));
+    for (const progress of [0.5, 1]) expect(sceneAt(during(1, { progress })).shot).toEqual(shot);
+    // Those beside it are as large as they would be without it.
+    const beside = flat([{}, {}, {}]).sceneAt(during(0)).shot.scale;
+    for (const step of [0, 2]) expect(sceneAt(during(step)).shot.scale).toBeCloseTo(beside, 9);
+  });
+
+  it('that has no paper is seen as large as its drawing has room', () => {
+    const box = { left: -0.1, right: 0.4, bottom: 0.2, top: 0.6 };
+    const { planeAt } = flat([{}, { opening: null, pose: poseOf({ box }) }]);
+    const picture = planeAt(during(1), [
+      [box.left, box.bottom, 0],
+      [box.right, box.top, 0],
+    ]);
+    expect(offMiddle(picture)).toBeLessThan(1);
+    expectInside(picture, ROOM.paper);
+    expect(picture[1]![0] - picture[0]![0]).toBeGreaterThan(0.85 * ROOM.paper.width);
+  });
+
+  it('that starts on another paper starts the film’s frame, and its size, anew', () => {
+    const small = SHEET.map(([x, y]): Place => [5 + x / 10, y / 10, 0]);
+    const { pictureAt } = flat([{}, { opening: stillOf(small) }]);
+    expect(likeness(pictureAt(during(0)), pictureAt(during(1)))).toBeCloseTo(1, 2);
+  });
+
+  it('needs a pose where it has no paper', () => {
+    expect(() => videoRead([{ opening: null, legs: [legOf()] }])).toThrow(Error);
   });
 });

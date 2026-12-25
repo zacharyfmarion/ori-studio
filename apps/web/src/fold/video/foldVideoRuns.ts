@@ -8,8 +8,14 @@ import type { FoldVideoRange } from './foldVideo';
 /** What one change of size costs: as much as three steps drawn at half the size they could have, or seven at three quarters of it. */
 const CHANGE = 2;
 
-/** The steps drawn at each size, in order. `sizes` is the largest that each step could be drawn on its own. */
-export function foldVideoRuns(sizes: readonly number[]): readonly FoldVideoRange[] {
+/**
+ * The steps drawn at each size, in order. `sizes` is the largest that each step
+ * could be drawn on its own; to one that starts `anew` another size costs nothing.
+ */
+export function foldVideoRuns(
+  sizes: readonly number[],
+  anew: readonly boolean[] = []
+): readonly FoldVideoRange[] {
   /** The least that the steps before each can cost, and where the last run of them starts then. */
   const costs = [0];
   const firsts: number[] = [];
@@ -23,7 +29,7 @@ export function foldVideoRuns(sizes: readonly number[]): readonly FoldVideoRange
       smallest = Math.min(smallest, size);
       sum += size;
       const drawnSmaller = sum - smallest * (last - first + 1);
-      const cost = costs[first]! + (first > 0 ? CHANGE : 0) + drawnSmaller;
+      const cost = costs[first]! + (first > 0 && !anew[first] ? CHANGE : 0) + drawnSmaller;
       if (cost >= least) continue;
       least = cost;
       best = first;

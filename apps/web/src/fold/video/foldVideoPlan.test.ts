@@ -6,6 +6,7 @@ import {
   FOLD_VIDEO_FADE_MS,
   FOLD_VIDEO_LEAD_MS,
   FOLD_VIDEO_REST_MS,
+  FOLD_VIDEO_STILL_MS,
   foldVideoFrameMs,
   foldVideoFrames,
   foldVideoLength,
@@ -163,9 +164,108 @@ describe('the diagram before a step', () => {
 
   it('stands as long however fast the paper moves', () => {
     for (const rate of [0.5, 1, 3]) {
-      const { diagram } = planFoldVideo(STEPS, { rate, diagram: 1500 }).steps[0]!;
-      expect((diagram.end - diagram.start) / rate).toBeCloseTo(1500, 9);
+      const { stands } = planFoldVideo(STEPS, { rate, diagram: 1500 }).steps[0]!;
+      expect((stands.end - stands.start) / rate).toBeCloseTo(1500, 9);
     }
+  });
+});
+
+describe('a step without folds', () => {
+  /** A fold, a step that only stands, and another fold on the same paper. */
+  const steps: readonly FoldVideoStep[] = [
+    { number: 1, folds: [1000], marked: true },
+    { number: 2, folds: [], marked: true },
+    { number: 3, folds: [1000], marked: true },
+  ];
+  const bare = planFoldVideo(steps, NORMAL);
+
+  it('stands for a while, its paper at rest', () => {
+    const start = foldVideoStepStart(bare, all, 1);
+    expect(foldVideoStepStart(bare, all, 2) - start).toBe(
+      FOLD_VIDEO_LEAD_MS + FOLD_VIDEO_STILL_MS + FOLD_VIDEO_REST_MS
+    );
+    for (const time of [FOLD_VIDEO_LEAD_MS, FOLD_VIDEO_LEAD_MS + FOLD_VIDEO_STILL_MS - 1])
+      expect(foldVideoMomentAt(bare, all, start + time)).toEqual({
+        step: 1,
+        marks: 0,
+        fold: 0,
+        progress: 1,
+        camera: still(1),
+      });
+  });
+
+  it('stands longer for marks that do, and no shorter for others', () => {
+    const lengthWith = (diagram: number) => {
+      const { stands } = planFoldVideo(steps, { rate: 1, diagram }).steps[1]!;
+      return stands.end - stands.start;
+    };
+    expect(lengthWith(5000)).toBe(5000);
+    expect(lengthWith(500)).toBe(FOLD_VIDEO_STILL_MS);
+  });
+
+  it('keeps its marks until the next step’s paper, which is its own, is on its way', () => {
+    const shown = planFoldVideo(steps, { rate: 1, diagram: 1500 });
+    const next = foldVideoStepStart(shown, all, 2);
+    const marksAt = (time: number) => foldVideoMomentAt(shown, all, time).marks;
+    expect(marksAt(next - FOLD_VIDEO_FADE_MS)).toBe(1);
+    expect(marksAt(next - FOLD_VIDEO_FADE_MS / 2)).toBeCloseTo(0.5, 12);
+    expect(marksAt(next - 1e-6)).toBeCloseTo(0, 6);
+    expect(marksAt(next)).toBe(0);
+  });
+
+  it('keeps them to the end where the video ends on it', () => {
+    const shown = planFoldVideo(steps, { rate: 1, diagram: 1500 });
+    const upTo = { first: 0, last: 1 };
+    const length = foldVideoLength(shown, upTo);
+    for (const time of [length - FOLD_VIDEO_END_MS - 100, length - FOLD_VIDEO_END_MS, length])
+      expect(foldVideoMomentAt(shown, upTo, time)).toMatchObject({ step: 1, marks: 1 });
+  });
+});
+
+describe('a step that does not go on from the one before', () => {
+  const steps: readonly FoldVideoStep[] = [
+    { number: 1, folds: [], marked: true },
+    { number: 2, folds: [1000], marked: true, apart: true },
+    { number: 3, folds: [1000], marked: true, apart: true },
+  ];
+  const shown = planFoldVideo(steps, { rate: 1, diagram: 1500 });
+  const at = (time: number) => foldVideoMomentAt(shown, all, time);
+
+  it('fades in over it, the camera still on each and the marks of both there', () => {
+    const next = foldVideoStepStart(shown, all, 1);
+    const [first, second] = [
+      { step: 0, marks: 1, fold: 0, progress: 1 },
+      { step: 1, marks: 1, fold: 0, progress: 0 },
+    ];
+    const [starts, ends] = [next - FOLD_VIDEO_REST_MS, next + FOLD_VIDEO_LEAD_MS];
+    expect(at(starts - 1)).toEqual({ ...first, camera: still(0) });
+    expect(at(starts)).toEqual({ ...first, camera: still(0), fading: { ...second, share: 0 } });
+    const middle = at((starts + ends) / 2);
+    expect(middle).toMatchObject({ ...second, camera: still(1), fading: first });
+    expect(middle.fading!.share).toBeCloseTo(0.5, 12);
+    // One picture on either side of the words changing.
+    expect(at(next - 1e-6).fading!.share).toBeCloseTo(1 - at(next).fading!.share, 6);
+    expect(at(ends)).toEqual({ ...second, camera: still(1) });
+  });
+
+  it('fades in once the folds of the one before are made and its marks are gone', () => {
+    const next = foldVideoStepStart(shown, all, 2);
+    expect(at(next - 1)).toMatchObject({ step: 1, marks: 0, progress: 1, fading: { step: 2 } });
+    expect(at(next)).toMatchObject({ step: 2, fading: { step: 1, marks: 0, progress: 1 } });
+  });
+
+  it('does not where the video opens on it, or ends before it', () => {
+    expect(foldVideoMomentAt(shown, { first: 1, last: 2 }, 0)).toEqual({
+      step: 1,
+      marks: 1,
+      fold: 0,
+      progress: 0,
+      camera: still(1),
+    });
+    const alone = { first: 1, last: 1 };
+    const end = foldVideoMomentAt(shown, alone, foldVideoLength(shown, alone));
+    expect(end.fading).toBeUndefined();
+    expect(end.camera).toEqual({ from: 1, to: null, settled: 1 });
   });
 });
 
@@ -181,6 +281,16 @@ describe('the same place in another plan', () => {
       expect(now).toMatchObject({ step: was.step, fold: was.fold });
       expect(now.progress).toBeCloseTo(was.progress, 9);
     }
+  });
+
+  it('is as far through a step without folds, whether its marks have come or not', () => {
+    const steps = [{ number: 1, folds: [] }, ...STEPS.slice(1)];
+    const marked = [{ ...steps[0]!, marked: true }, ...steps.slice(1)];
+    const [was, now] = [steps, marked].map((steps) =>
+      planFoldVideo(steps, { rate: 1, diagram: 4400 })
+    );
+    const at = FOLD_VIDEO_LEAD_MS + FOLD_VIDEO_STILL_MS / 4;
+    expect(foldVideoSamePlace(was!, now!, all, at)).toBeCloseTo(FOLD_VIDEO_LEAD_MS + 1100, 9);
   });
 
   it('is the start at the start and the end at the end, and the way back leads back', () => {

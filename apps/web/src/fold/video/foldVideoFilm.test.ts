@@ -9,7 +9,16 @@ import type {
 } from './foldVideo';
 import { FoldVideoFilm, sameFoldVideoFrame, type FoldVideoFrame } from './foldVideoFilm';
 import { foldedStrip } from './foldMovingPaper.testSupport';
-import { BACK, legOf, lookOf, marksOf, paperOf, stillOf } from './foldVideoPaper.fixtures';
+import {
+  BACK,
+  legOf,
+  lookOf,
+  marksOf,
+  paperOf,
+  poseOf,
+  stillOf,
+  windowOf,
+} from './foldVideoPaper.fixtures';
 import { FOLD_VIDEO_LEAD_MS, foldVideoMomentAt, planFoldVideo } from './foldVideoPlan';
 
 const SHEET: Vec3[] = [
@@ -215,6 +224,127 @@ describe('the marks of a step', () => {
     mark(film, 0, marksOf({ left: -1, right: 2 }));
     expect(scaleOf(diagrams)).toBeLessThan(usual * 0.95);
     expect(scaleOf(LOOK)).toBeCloseTo(usual, 9);
+  });
+});
+
+describe('the steps of a diagram', () => {
+  /** A fold, a zoomed step that stands on what that comes to, one with no paper, and one that starts on another. */
+  const steps = [
+    { number: 1, folds: [1000], marked: true },
+    { number: 2, folds: [], marked: true },
+    { number: 3, folds: [], marked: true, apart: true },
+    { number: 4, folds: [1000], marked: true, apart: true },
+  ];
+  const fold = legOf({ paper: paperOf([SHEET, MIDWAY, OVER]) });
+  const window = windowOf({ centre: [0, 0] });
+  const light = { ...DEFAULT_PAPER_STYLE.light, azimuth: 1 };
+  const reads: FoldVideoStepRead[] = [
+    { opening: stillOf(SHEET), legs: [fold], words: '', pose: poseOf() },
+    { legs: [legOf()], words: '', pose: poseOf({ window }), light },
+    { opening: null, legs: [legOf()], words: '', pose: poseOf() },
+    { opening: stillOf(OVER), legs: [fold], words: '', pose: poseOf() },
+  ];
+  const range = { first: 0, last: 3 };
+  const plan = planFoldVideo(steps, { rate: 1, diagram: 2000 });
+  const drawing = (rest: Partial<FoldVideoDrawing> = {}) =>
+    marksOf({ paper: {} as ImageBitmap, ...rest });
+
+  function filmed(drawn: readonly number[] = [0, 1, 2, 3]) {
+    const film = new FoldVideoFilm({ steps });
+    reads.forEach((read, step) => film.addStep(step, read));
+    const places = steps.map((_, step) =>
+      drawn.includes(step) ? mark(film, step, drawing()) : undefined
+    );
+    const at = (time: number, diagrams = true) =>
+      film.frameAt({
+        range,
+        moment: foldVideoMomentAt(plan, range, time),
+        look: { ...LOOK, diagrams },
+        size: SIZE,
+      });
+    /** What each layer is of. */
+    const layersAt = (time: number, diagrams = true) =>
+      at(time, diagrams)!.layers.map(({ share, paper, drawing, window }) => ({
+        share,
+        paper: paper?.paper ?? null,
+        drawn: drawing && {
+          step: places.indexOf(drawing.drawing),
+          paper: drawing.paper,
+          marks: drawing.marks,
+        },
+        window: window?.window ?? null,
+      }));
+    return { film, at, layersAt };
+  }
+  const start = (step: number) => plan.steps[step]!.start;
+  const standing = (step: number) => plan.steps[step]!.stands.start + 1000;
+  const all = (step: number) => ({ step, paper: true, marks: true });
+
+  it('stand as their own drawings, paper and all, with nothing of the video’s own behind them', () => {
+    const { layersAt } = filmed();
+    expect(layersAt(standing(0))).toEqual([{ share: 1, paper: null, drawn: all(0), window: null }]);
+    // As they fade, the paper that is about to move comes up under them.
+    const [under, over] = layersAt(plan.steps[0]!.stands.end + 150);
+    expect(under).toEqual({ share: 1, paper: fold.paper, drawn: null, window: null });
+    expect(over!.share).toBeCloseTo(0.5, 9);
+    expect(over!.drawn).toEqual(all(0));
+  });
+
+  it('show the paper through the outline of one that is zoomed, which comes as the camera goes there', () => {
+    const { at, layersAt } = filmed();
+    expect(layersAt(standing(1), false)).toEqual([
+      { share: 1, paper: fold.paper, drawn: null, window },
+    ]);
+    expect(layersAt(standing(1))).toEqual([{ share: 1, paper: null, drawn: all(1), window }]);
+    const coming = layersAt(start(1), false);
+    expect(coming.map(({ window }) => window)).toEqual([null, window]);
+    expect(coming[1]!.share).toBeGreaterThan(0.1);
+    expect(coming[1]!.share).toBeLessThan(0.9);
+    // It lies on the paper: about the corner that has not moved.
+    const { paper, window: shown } = at(standing(1), false)!.layers[0]!;
+    const { r, t } = { r: shown!.shot.rotation, t: shown!.shot.centre };
+    expect(r).toEqual(paper!.shot.rotation);
+    t.forEach((value, k) => expect(value).toBeCloseTo(paper!.shot.centre[k]!, 9));
+  });
+
+  it('are in the light of their own, and one style for as long as they show', () => {
+    const { at } = filmed();
+    const styleAt = (time: number) => at(time, false)!.layers.at(-1)!.paper!.style;
+    expect(styleAt(standing(0))).toBe(LOOK.style);
+    expect(styleAt(standing(1))).toEqual({ ...LOOK.style, light });
+    expect(styleAt(standing(1) + 100)).toBe(styleAt(standing(1)));
+  });
+
+  it('are only their drawing where they have no paper, with its marks where those show', () => {
+    const { layersAt } = filmed();
+    expect(layersAt(standing(2))).toEqual([{ share: 1, paper: null, drawn: all(2), window: null }]);
+    expect(layersAt(standing(2), false)).toEqual([
+      { share: 1, paper: null, drawn: { ...all(2), marks: false }, window: null },
+    ]);
+  });
+
+  it('fade into one that does not go on from them', () => {
+    const { layersAt } = filmed();
+    const before = layersAt(start(3) - 1e-6);
+    expect(before.map(({ drawn }) => drawn)).toEqual([all(2), all(3)]);
+    const after = layersAt(start(3));
+    expect(after.map(({ drawn }) => drawn)).toEqual([all(3), all(2)]);
+    expect(before[1]!.share).toBeCloseTo(1 - after[1]!.share, 6);
+    const bare = layersAt(start(3), false);
+    expect(bare.map(({ paper }) => paper)).toEqual([fold.paper, null]);
+  });
+
+  it('are not to be seen until every one with no paper has its drawing', () => {
+    expect(filmed([0, 1, 3]).at(0, false)).toBeNull();
+    expect(filmed([2]).at(0, false)).not.toBeNull();
+  });
+
+  it('say which paper comes next, the one a step starts with too where no fold moves it', () => {
+    const { film, at } = filmed();
+    expect(at(standing(1))!.next).toBe(fold.paper);
+    const cut = legOf({ cut: 'no_path', paper: paperOf([SHEET]) });
+    film.addStep(3, { ...reads[3]!, legs: [cut] });
+    expect(at(standing(1))!.next).toBe(reads[3]!.opening!.paper);
   });
 });
 
