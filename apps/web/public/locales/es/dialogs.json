@@ -269,8 +269,9 @@
     "apply": "Aplicar",
     "discard": "Tus cambios en este patrón todavía no están en el diagrama. ¿Cerrar y descartarlos?",
     "editTitle": "Editar patrón",
-    "fixToAdd": "Corrige los errores de plegabilidad para añadir este paso",
+    "fixToAddFolded": "Corrige los errores de plegabilidad para añadirlo como figura plegada",
     "fixToApply": "Corrige los errores de plegabilidad para aplicar este patrón",
+    "fixToApplyFolded": "Corrige los errores de plegabilidad para aplicarlo como figura plegada",
     "fromStep": "del paso {{number}}",
     "fromStepChanged": "del paso {{number}}, modificado en Editar desde entonces",
     "title": "Dibujar patrón"

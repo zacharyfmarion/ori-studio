@@ -1561,7 +1561,9 @@
     },
     "pattern": {
       "addAsCreasePattern": "Als Faltmuster hinzufügen",
+      "addAsFoldedFigure": "Als gefaltete Figur hinzufügen",
       "applyAsCreasePattern": "Als Faltmuster anwenden",
+      "applyAsFoldedFigure": "Als gefaltete Figur anwenden",
       "gone": "Der Schritt, aus dem dieses Muster stammt, ist nicht mehr da oder zeigt jetzt etwas anderes",
       "noSheet": "Es wurde kein Blatt Papier gefunden: Das Muster braucht einen geschlossenen Rand",
       "notAdded": "Dieser Schritt konnte nicht hinzugefügt werden",
