@@ -198,6 +198,11 @@
     "missingFiles": "Las fuentes del diagrama no tienen {{characters}}: los archivos dibujan un recuadro en su lugar.",
     "missingPdf": "Las fuentes del diagrama no tienen {{characters}}, así que no se puede crear el PDF. Cambia el texto o exporta los archivos de los pasos.",
     "missingSvg": "Las fuentes del diagrama no tienen {{characters}}: el SVG los deja a las fuentes de la aplicación que lo abra.",
+    "modelDiagram": "Como el diagrama",
+    "modelFill": "Llenar",
+    "modelOne": "Una escala",
+    "modelSize": "Tamaño del modelo",
+    "modelSizeHelp": "«Como el diagrama» amplía cuando el modelo se hace pequeño. «Llenar» dibuja cada paso tan grande como quepa en su archivo. «Una escala» nunca amplía, así que el modelo se reduce al plegarlo.",
     "moreSteps_one": "{{count}} más",
     "moreSteps_many": "{{count}} más",
     "moreSteps_other": "{{count}} más",
@@ -205,8 +210,6 @@
     "nextPage": "Página siguiente",
     "nextSpread": "Doble página siguiente",
     "nothing": "Aún no hay ningún paso con imagen: no hay nada que exportar.",
-    "number": "Número del paso",
-    "numberHelp": "Dibuja el número del paso en su archivo.",
     "pageCount_one": "{{count}} página",
     "pageCount_many": "{{count}} páginas",
     "pageCount_other": "{{count}} páginas",
@@ -233,8 +236,8 @@
     "printShopHint": "{{bleed}} mm de sangrado, caja de corte y marcas de corte.",
     "resolution": "Resolución",
     "retry": "Reintentar",
-    "sameSize": "Mismo tamaño para todos los pasos",
-    "sameSizeHelp": "Cada archivo tiene el tamaño de abajo, para que los pasos queden alineados. Si se desactiva, cada archivo se recorta a su dibujo. En ambos casos, todos los pasos se dibujan a la misma escala.",
+    "sameSize": "Mismo lienzo para todos los pasos",
+    "sameSizeHelp": "Cada archivo tiene el tamaño de abajo, para que los pasos queden alineados. Si se desactiva, cada archivo se recorta a su dibujo.",
     "saveFailed": "No se pudo exportar: {{message}}",
     "sizeMm": "{{width}} × {{height}} mm",
     "sizePx": "{{width}} × {{height}} px",
@@ -243,6 +246,7 @@
     "spreadCount_other": "{{count}} dobles páginas",
     "spreadLabel": "Páginas {{first}}–{{last}}",
     "stepLabel": "Paso {{number}}",
+    "stepNumbersHelp": "Cómo se imprime el número de cada paso en su archivo: en la esquina superior izquierda, junto a la parte superior izquierda de lo que dibuja el paso, en negrita antes de su texto, o no se imprime. Igual que en las páginas hasta que lo cambies.",
     "steps": "Archivos de pasos (ZIP)",
     "stepsHint": "Una imagen de cada paso, para una maquetación propia.",
     "stop": "Detener",
@@ -261,6 +265,13 @@
     "width": "Ancho",
     "writingPdf": "Creando el PDF…"
   },
+  "diagramFoldLines": {
+    "caption": "Paso {{number}}, con los pliegues que forman el paso {{next}}",
+    "no": "No, gracias",
+    "text": "Al añadir un paso, Ori Studio puede dibujar sus pliegues en el paso anterior, como líneas de monte y de valle. Puedes cambiarlo más tarde en Configuración o, para un solo diagrama, en el panel Paso.",
+    "title": "¿Dibujar líneas de pliegue automáticamente?",
+    "yes": "Dibujar líneas de pliegue"
+  },
   "drawPattern": {
     "apply": "Aplicar",
     "discard": "Tus cambios en este patrón todavía no están en el diagrama. ¿Cerrar y descartarlos?",
@@ -268,7 +279,9 @@
     "edgeMoved": "El borde del papel ha cambiado: deshaz ese cambio para añadir el paso",
     "editTitle": "Editar patrón",
     "fixToAdd": "Corrige los errores de plegabilidad para añadir este paso",
+    "fixToAddFolded": "Corrige los errores de plegabilidad para añadirlo como figura plegada",
     "fixToApply": "Corrige los errores de plegabilidad para aplicar este patrón",
+    "fixToApplyFolded": "Corrige los errores de plegabilidad para aplicarlo como figura plegada",
     "fromSheet": "de la hoja plana",
     "fromSheetInsert": "de la hoja plana; los pasos siguientes se vuelven a plegar",
     "fromStep": "del paso {{number}}",
@@ -1014,6 +1027,11 @@
       "light": "Claro"
     },
     "close": "Cerrar configuración",
+    "diagram": {
+      "autoFoldLines": "Dibujar líneas de pliegue automáticamente",
+      "autoFoldLinesHint": "Al añadir un paso, los pliegues que lo forman se dibujan en el paso anterior como líneas de monte y de valle.",
+      "foldLines": "Líneas de pliegue"
+    },
     "general": {
       "analytics": "Enviar analíticas de uso anónimas e informes de fallos para ayudar a mejorar Ori Studio",
       "privacy": "Privacidad",
@@ -1236,10 +1254,11 @@
     },
     "tab": {
       "appearance": "Apariencia",
+      "diagram": "Espacio Diagrama",
       "general": "General",
       "paper": "Papel",
       "shortcuts": "Atajos",
-      "workspace": "Espacio de trabajo"
+      "workspace": "Espacio Edición"
     },
     "title": "Configuración",
     "updates": {

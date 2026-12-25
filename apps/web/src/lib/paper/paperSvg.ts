@@ -87,6 +87,8 @@ const LINE_ROLES = [
   'diagram-mountain',
   'diagram-valley',
   'diagram-hidden',
+  'diagram-mountain-hidden',
+  'diagram-valley-hidden',
   'aux',
 ] as const satisfies readonly PaperLineRole[];
 
@@ -299,10 +301,16 @@ export function paperFaceFill(style: PaperStyle, side: PaperFaceItem['side'], sh
 }
 
 /**
- * A hidden line's dots, in widths of the edge pen it is drawn in: the style
- * has no pen of its own for one, and a diagram draws it as its edges, dotted.
+ * A hidden line's dots, in widths of the pen it is drawn in. The style has no
+ * pen of its own for one: a diagram draws a hidden edge as its edges, dotted,
+ * and an instruction behind the paper in its own pen, dotted.
  */
 const HIDDEN_LINE_DASH = [1, 2];
+
+/** A pen as it draws what lies behind the paper. */
+function dottedPen(pen: Pen): Pen {
+  return { ...pen, dash: HIDDEN_LINE_DASH, cap: 'butt' };
+}
 
 /**
  * The pen a line's role draws with, or null when the style leaves that role
@@ -324,7 +332,11 @@ export function penForRole(style: PaperStyle, role: PaperLineRole): Pen | null {
     case 'diagram-valley':
       return style.valleyDiagramCreases;
     case 'diagram-hidden':
-      return { ...style.edges, dash: HIDDEN_LINE_DASH, cap: 'butt' };
+      return dottedPen(style.edges);
+    case 'diagram-mountain-hidden':
+      return dottedPen(style.mountainDiagramCreases);
+    case 'diagram-valley-hidden':
+      return dottedPen(style.valleyDiagramCreases);
     case 'aux':
       return style.auxCreases.visible ? style.auxCreases.pen : null;
   }
@@ -409,7 +421,7 @@ function lineElement(
   const dash = penDashPt(pen)?.map((run) => run * unitsPerPt) ?? null;
   const dashAttr = dash
     ? ` stroke-dasharray="${dash.map(num).join(' ')}" ` +
-      `stroke-dashoffset="${num(centredDashOffset(dash, length))}"`
+      `stroke-dashoffset="${num(centredDashOffset(dash, length, line.dashCentre))}"`
     : '';
   const width = pen.width * unitsPerPt;
   const [joinsA, joinsB] = joints(line, eroded, pen, dash !== null);
@@ -458,26 +470,54 @@ export function penDashPt(pen: Pen): number[] | null {
 }
 
 /**
+ * The run of a pen's dash a line's pattern is centred on: its first, a dash;
+ * or its third, the dot of a pen that has one — a mountain pen's 8:2:1:2
+ * (`PaperLineItem.dashCentre`).
+ */
+export type DashCentre = 'dash' | 'dot';
+
+/** A dash's period: the sum of its runs, twice that when they are odd in number, as SVG repeats them to keep on and off alternating. */
+export function dashPeriod(runs: readonly number[]): number {
+  const sum = runs.reduce((total, run) => total + run, 0);
+  return runs.length % 2 === 1 ? sum * 2 : sum;
+}
+
+/**
+ * Where along its dash the middle of a line centred on `on` lies: the middle
+ * of the first run, or of the dot — the third of an even number of runs —
+ * where the pen has one.
+ */
+export function dashCentreAt(runs: readonly number[], on: DashCentre): number {
+  const [dash = 0, gap = 0, dot] = runs;
+  if (on === 'dot' && dot !== undefined && runs.length % 2 === 0) return dash + gap + dot / 2;
+  return dash / 2;
+}
+
+/**
  * The `stroke-dashoffset` that centres a dash pattern on a segment of this
- * length, so both ends of a fold line look the same.
+ * length, so both ends of a fold line look the same: on the middle of its
+ * first run, or of its dot (`on`).
  *
  * A pattern of runs `r₀ r₁ … rₙ` repeats with period `P = Σr` (twice that when
  * the list is odd, since SVG doubles it to keep on and off alternating), and is
  * mirror-symmetric about the middle of its first run — position `r₀/2` — for
- * every pattern this app writes (`8 2 1 2`, `4 2`, `1 2`, Oriedita's). With an
+ * every pattern this app writes (`8 2 1 2`, `4 2`, `1 2`, Oriedita's), and
+ * about the middle of its dot, `r₀ + r₁ + r₂/2`, where it has one. With an
  * offset `d` the pattern position at distance `s` along the segment is
- * `s + d`, so the midpoint `L/2` lands on `r₀/2` when
+ * `s + d`, so the midpoint `L/2` lands on the centre `c` when
  *
- *     d ≡ r₀/2 − L/2  (mod P),
+ *     d ≡ c − L/2  (mod P),
  *
  * reduced into `[0, P)` because a negative offset is legal but reads badly.
  */
-export function centredDashOffset(runsPt: readonly number[], lengthPt: number): number {
-  const sum = runsPt.reduce((total, run) => total + run, 0);
-  if (!(sum > 0)) return 0;
-  const period = runsPt.length % 2 === 1 ? sum * 2 : sum;
-  const first = runsPt[0] ?? 0;
-  const offset = (first / 2 - lengthPt / 2) % period;
+export function centredDashOffset(
+  runsPt: readonly number[],
+  lengthPt: number,
+  on: DashCentre = 'dash'
+): number {
+  const period = dashPeriod(runsPt);
+  if (!(period > 0)) return 0;
+  const offset = (dashCentreAt(runsPt, on) - lengthPt / 2) % period;
   return offset < 0 ? offset + period : offset;
 }
 

@@ -8,6 +8,43 @@ import {
 import { SelectRow } from '../ui/fieldRows';
 
 /**
+ * The Step numbers row: how each step's number prints, `choices` of the ways
+ * there are. The Page pane shows one for the diagram's pages and the export
+ * dialog one for its step files, so the two say each choice the same way.
+ */
+export function StepNumbersRow({
+  value,
+  choices,
+  help,
+  disabled,
+  onChange,
+}: {
+  value: DiagramStepNumberChoice;
+  choices: readonly DiagramStepNumberChoice[];
+  help: string;
+  disabled?: boolean;
+  onChange: (choice: DiagramStepNumberChoice) => void;
+}) {
+  const { t } = useTranslation();
+  const labels: Record<DiagramStepNumberChoice, string> = {
+    box: t('panels:diagram.pagePane.stepNumbersBox', 'At corner'),
+    ink: t('panels:diagram.pagePane.stepNumbersInk', 'By drawing'),
+    caption: t('panels:diagram.pagePane.stepNumbersCaption', 'Before text'),
+    hidden: t('panels:diagram.pagePane.stepNumbersHidden', 'Hidden'),
+  };
+  return (
+    <SelectRow
+      label={t('panels:diagram.pagePane.stepNumbers', 'Step numbers')}
+      help={help}
+      value={value}
+      disabled={disabled}
+      options={choices.map((id) => ({ id, label: labels[id] }))}
+      onChange={(id) => onChange(id as DiagramStepNumberChoice)}
+    />
+  );
+}
+
+/**
  * The Page pane's Step numbers row, in its Layout section
  * (`implementation-plans/step-number-display.md`): how each step's number
  * prints, on either layout — apart, at its box's or cell's corner or, in the
@@ -26,15 +63,8 @@ export function DiagramStepNumbersRow({
   setStepNumbers: (choice: DiagramStepNumberChoice) => Promise<void>;
 }) {
   const { t } = useTranslation();
-  const labels: Record<DiagramStepNumberChoice, string> = {
-    box: t('panels:diagram.pagePane.stepNumbersBox', 'At corner'),
-    ink: t('panels:diagram.pagePane.stepNumbersInk', 'By drawing'),
-    caption: t('panels:diagram.pagePane.stepNumbersCaption', 'Before text'),
-    hidden: t('panels:diagram.pagePane.stepNumbersHidden', 'Hidden'),
-  };
   return (
-    <SelectRow
-      label={t('panels:diagram.pagePane.stepNumbers', 'Step numbers')}
+    <StepNumbersRow
       help={
         page.layout === 'flow'
           ? t(
@@ -47,9 +77,9 @@ export function DiagramStepNumbersRow({
             )
       }
       value={stepNumberChoice(page)}
+      choices={stepNumberChoices(page.layout)}
       disabled={readOnly}
-      options={stepNumberChoices(page.layout).map((id) => ({ id, label: labels[id] }))}
-      onChange={(id) => void setStepNumbers(id as DiagramStepNumberChoice)}
+      onChange={(choice) => void setStepNumbers(choice)}
     />
   );
 }

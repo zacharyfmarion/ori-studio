@@ -47,6 +47,7 @@ vi.mock('sonner', () => ({ toast: toasts }));
 const analytics = vi.hoisted(() => ({
   trackDiagramStepAdded: vi.fn(),
   trackDiagramPictureCaptured: vi.fn(),
+  trackDiagramStepShownAs: vi.fn(),
 }));
 vi.mock('../../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../analytics')>()),
@@ -75,6 +76,14 @@ function square(lines: [number, number, number, number, string][] = []) {
 }
 const VALLEY = () => square([[-200, -200, 200, 200, 'Blue2']]);
 const MOUNTAIN = () => square([[-200, -200, 200, 200, 'Red1']]);
+/** Valleys both ways, which meet in the middle: a foldability error. */
+const BOTH_WAYS = () =>
+  square([
+    [-200, -200, 0, 0, 'Blue2'],
+    [0, 0, 200, 200, 'Blue2'],
+    [-200, 200, 0, 0, 'Blue2'],
+    [0, 0, 200, -200, 'Blue2'],
+  ]);
 
 /** The pattern open in Edit: another's work, which no commit may touch. */
 const EDIT = {
@@ -149,6 +158,25 @@ describe.skipIf(!wasmAvailable)('a drawn pattern landed in the diagram', () => {
     await land(MOUNTAIN());
     expect(ids()[0]).toBe(first);
     expect(ids()).toHaveLength(2);
+  });
+
+  it('lands with foldability errors, and is edited with them', async () => {
+    given();
+    select(null);
+    expect(await land(BOTH_WAYS())).toEqual({ status: 'committed' });
+    const [stepId] = ids();
+    expect(stepById(diagram(), stepId!)!.picture?.kind).toBe('scene');
+    expect(sourceOf(stepId!).render).toEqual({ mode: 'crease-pattern', rotationDeg: 0 });
+    expect(statusOf(stepId!)).toBe('current');
+
+    const { pattern } = sourceOf(stepId!);
+    const more = BOTH_WAYS();
+    more.crease_pattern.line_segments.pop();
+    const target = diagramPatternTarget(state(), { kind: 'step', stepId: stepId! });
+    expect(await commitPattern(await draw(more), live, target)).toEqual({ status: 'committed' });
+    expect(sourceOf(stepId!).pattern).not.toBe(pattern);
+    expect(sourceOf(stepId!).render).toEqual({ mode: 'crease-pattern', rotationDeg: 0 });
+    expect(statusOf(stepId!)).toBe('current');
   });
 
   it('lands after the selected entry, a turn too', async () => {
@@ -338,7 +366,8 @@ describe.skipIf(!wasmAvailable)('a drawn pattern landed in the diagram', () => {
         },
       },
       live,
-      diagramPatternTarget(state())
+      diagramPatternTarget(state()),
+      'crease-pattern'
     );
     expect(outcome).toMatchObject({
       status: 'refused',
@@ -462,6 +491,8 @@ describe.skipIf(!wasmAvailable)('a drawn pattern landed in the diagram', () => {
       detail: 'A step shows one sheet of paper: delete the others',
     });
     const draft = await draw(VALLEY());
+    const landed = (given: CpEditorDraft) =>
+      commitPattern(given, live, diagramPatternTarget(state()), 'crease-pattern');
     const lines = draft.document.crease_pattern.line_segments;
     const holding = (segments: typeof lines): CpEditorDraft => ({
       ...draft,
@@ -471,12 +502,12 @@ describe.skipIf(!wasmAvailable)('a drawn pattern landed in the diagram', () => {
       },
     });
     const large = holding(Array.from({ length: 80_000 }, () => lines[0]!));
-    expect(await commitPattern(large, live, diagramPatternTarget(state()))).toMatchObject({
+    expect(await landed(large)).toMatchObject({
       status: 'refused',
       detail: expect.stringMatching(/takes 1\d(\.\d)? MB, and a step can take 8 MB/),
     });
     const lost = holding(lines.map((line) => ({ ...line, a: { x: NaN, y: 0 } })));
-    expect(await commitPattern(lost, live, diagramPatternTarget(state()))).toMatchObject({
+    expect(await landed(lost)).toMatchObject({
       status: 'failed',
       title: 'Couldn’t add this step',
     });
@@ -498,7 +529,8 @@ describe.skipIf(!wasmAvailable)('a drawn pattern landed in the diagram', () => {
         return result;
       },
     };
-    expect(await commitPattern(stopping, stop.signal, diagramPatternTarget(state()))).toEqual({
+    const target = diagramPatternTarget(state());
+    expect(await commitPattern(stopping, stop.signal, target, 'crease-pattern')).toEqual({
       status: 'stopped',
     });
     expect(freed).toHaveBeenCalledOnce();
@@ -508,7 +540,7 @@ describe.skipIf(!wasmAvailable)('a drawn pattern landed in the diagram', () => {
         throw new Error('The engine went away');
       },
     };
-    expect(await commitPattern(broken, live, diagramPatternTarget(state()))).toEqual({
+    expect(await commitPattern(broken, live, target, 'crease-pattern')).toEqual({
       status: 'failed',
       title: 'Couldn’t add this step',
       detail: 'The engine went away',
@@ -522,7 +554,8 @@ describe.skipIf(!wasmAvailable)('a drawn pattern landed in the diagram', () => {
     const loaded = vi.spyOn(kernel, 'loadDocument');
     const freed = vi.spyOn(kernel, 'freeDocument');
     vi.spyOn(kernel, 'sheetIndex').mockRejectedValueOnce(new Error('No index'));
-    expect(await commitPattern(draft, live, diagramPatternTarget(state()))).toMatchObject({
+    const target = diagramPatternTarget(state());
+    expect(await commitPattern(draft, live, target, 'crease-pattern')).toMatchObject({
       status: 'failed',
     });
     expect(freed.mock.calls).toEqual([[await loaded.mock.results[0]!.value]]);
@@ -562,8 +595,12 @@ describe.skipIf(!wasmAvailable)('a drawn pattern landed in the diagram', () => {
     expect(paper?.kind === 'face' && paper.rings).toHaveLength(2);
   });
 
-  it('counts a new step, and the picture of every one, by enums alone', async () => {
-    const { trackDiagramStepAdded: added, trackDiagramPictureCaptured: captured } = analytics;
+  it('counts a new step, the picture of every one and the way its button named, by enums alone', async () => {
+    const {
+      trackDiagramStepAdded: added,
+      trackDiagramPictureCaptured: captured,
+      trackDiagramStepShownAs: shown,
+    } = analytics;
     given(empty('step-e'));
     await land(VALLEY(), { kind: 'fill', stepId: 'step-e' });
     expect(added).not.toHaveBeenCalled();
@@ -573,6 +610,15 @@ describe.skipIf(!wasmAvailable)('a drawn pattern landed in the diagram', () => {
       ['crease_pattern', 'ok', 'pattern_editor'],
       ['crease_pattern', 'ok', 'pattern_editor'],
     ]);
+    expect(shown.mock.calls).toEqual([
+      ['crease_pattern', 'pattern_editor'],
+      ['crease_pattern', 'pattern_editor'],
+    ]);
+    // Apply names none: the step is shown as it was.
+    const target = diagramPatternTarget(state(), { kind: 'step', stepId: 'step-e' });
+    await commitPattern(await draw(MOUNTAIN()), live, target);
+    expect(captured).toHaveBeenCalledTimes(3);
+    expect(shown).toHaveBeenCalledTimes(2);
   });
 
   it('keeps an instruction typed while the picture was taken', async () => {

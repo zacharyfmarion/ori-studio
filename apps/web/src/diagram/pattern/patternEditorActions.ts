@@ -5,6 +5,7 @@
 import { dialogOpener } from '../../components/ui/useModalDialog';
 import {
   openCpEditor,
+  type CpEditorDrawing,
   type CpEditorPattern,
   type CpEditorRequest,
 } from '../../cp-editor/cpEditorGateway';
@@ -24,13 +25,14 @@ import {
   createStep,
   isLockedStep,
   ownsPattern,
+  showAsOf,
   stepById,
   stepNumber,
   type DiagramDocument,
 } from '../document/diagramDocument';
 import { newDiagram } from '../document/newDiagram';
-import { stepCard, stepDetail } from '../stepCard';
-import { commitPattern } from './commitPattern';
+import { shownStep } from '../stepCard';
+import { asCreasePattern, commitPattern } from './commitPattern';
 import {
   ownPattern,
   previousPattern,
@@ -92,7 +94,6 @@ async function openOn(
   const { place } = target;
   const number = numberIn(store.diagram ?? newDiagram(), place);
   const edits = place.kind === 'step';
-  const applies = edits || place.kind === 'fill';
   // The Step pane's list of picture verbs, opened from one of its rows: Draw
   // Pattern…'s goes once the step has a pattern, and the list stays.
   const verbs =
@@ -108,20 +109,11 @@ async function openOn(
     subject:
       number === null ? undefined : t('panels:diagram.card.number', 'Step {{number}}', { number }),
     start,
-    commitLabel: applies
-      ? t('dialogs:drawPattern.apply', 'Apply')
-      : t('panels:diagram.header.addStep', 'Add step'),
+    ...landingWays(store.diagram, place),
     discardMessage: t(
       'dialogs:drawPattern.discard',
       'Your changes to this pattern aren’t in the diagram yet. Close and discard them?'
     ),
-    gate: {
-      checks: FOLDS_FLAT_POLICY,
-      blockedReason: applies
-        ? t('dialogs:drawPattern.fixToApply', 'Fix the foldability errors to apply this pattern')
-        : t('dialogs:drawPattern.fixToAdd', 'Fix the foldability errors to add this step'),
-      condition: ({ sheets }) => patternSheetsRefusal(sheets.sheetCount, t),
-    },
     commit: async (draft, signal, instead) => {
       const as = instead ? 'crease-pattern' : undefined;
       const ending = await commitPattern(draft, signal, target, as);
@@ -132,13 +124,58 @@ async function openOn(
       if (landed && !edits) {
         const { diagramSelectedStepId: selected } = useWorkspaceStore.getState();
         const verb = verbs?.querySelector<HTMLElement>('[data-action]:not(:disabled)');
-        const shown = verb ?? (selected !== null ? stepCard(selected) : null) ?? stepDetail();
+        const shown = verb ?? shownStep(selected);
         if (shown) return shown;
       }
       if (opener?.isConnected) return opener;
-      return 'stepId' in place ? (stepCard(place.stepId) ?? stepDetail()) : null;
+      return 'stepId' in place ? shownStep(place.stepId) : null;
     },
   });
+}
+
+/**
+ * The buttons that land what is drawn at `place`. A step made or filled has one
+ * for each way it can be shown; one that has a pattern stays as it is shown.
+ * Only a fold needs a pattern without errors.
+ */
+function landingWays(
+  diagram: DiagramDocument | null,
+  place: DiagramPatternPlace
+): Pick<CpEditorRequest, 'commitLabel' | 'gate' | 'instead'> {
+  const t = i18n.t;
+  const condition = ({ sheets }: CpEditorDrawing) => patternSheetsRefusal(sheets.sheetCount, t);
+  if (place.kind === 'step') {
+    const source = diagram && stepById(diagram, place.stepId)?.source;
+    const folds = !ownsPattern(source) || showAsOf(source.render) !== 'crease-pattern';
+    const blockedReason = t(
+      'dialogs:drawPattern.fixToApply',
+      'Fix the foldability errors to apply this pattern'
+    );
+    return {
+      commitLabel: t('dialogs:drawPattern.apply', 'Apply'),
+      gate: folds ? { checks: FOLDS_FLAT_POLICY, blockedReason, condition } : { condition },
+    };
+  }
+  const fills = place.kind === 'fill';
+  return {
+    commitLabel: fills
+      ? t('panels:diagram.pattern.applyAsFoldedFigure', 'Apply as folded figure')
+      : t('panels:diagram.pattern.addAsFoldedFigure', 'Add as folded figure'),
+    gate: {
+      checks: FOLDS_FLAT_POLICY,
+      blockedReason: fills
+        ? t(
+            'dialogs:drawPattern.fixToApplyFolded',
+            'Fix the foldability errors to apply it as a folded figure'
+          )
+        : t(
+            'dialogs:drawPattern.fixToAddFolded',
+            'Fix the foldability errors to add it as a folded figure'
+          ),
+      condition,
+    },
+    instead: { label: asCreasePattern(fills, t), gate: { condition } },
+  };
 }
 
 /** The pattern before `place` for a new one to go on from, or nothing. */

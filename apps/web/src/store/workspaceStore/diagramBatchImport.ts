@@ -30,8 +30,16 @@ export function importTarget(): ImportTarget {
   return { loadId: s.diagramLoadId, diagram: s.diagram, anchor: diagramAddAnchor(s) };
 }
 
-/** The import's only publication point: one undo step of the Diagram's, and nothing of Edit's. How many steps it added. */
-export function commitDiagramImport(groups: readonly ImportGroup[], target: ImportTarget): number {
+/**
+ * The import's only publication point: one undo step of the Diagram's, and
+ * nothing of Edit's. `foldLines` is whether its steps have their fold lines
+ * drawn, null as other new steps do. How many steps it added.
+ */
+export function commitDiagramImport(
+  groups: readonly ImportGroup[],
+  target: ImportTarget,
+  foldLines: boolean | null = null
+): number {
   const store = useWorkspaceStore.getState();
   const { loadId, diagram, anchor } = target;
   if (store.diagramLoadId !== loadId || store.diagram !== diagram)
@@ -46,7 +54,7 @@ export function commitDiagramImport(groups: readonly ImportGroup[], target: Impo
   );
   const landed = uploads
     ? store.addDiagramPictures(assets.filter(isPictureAsset), { loadId, anchor })?.stepIds
-    : store.landDiagramImport(steps, assets, anchor);
+    : store.landDiagramImport(steps, assets, anchor, foldLines);
   if (!landed) throw new Error(destinationChanged());
   return landed.length;
 }

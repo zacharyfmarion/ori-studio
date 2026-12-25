@@ -6,6 +6,7 @@ import type {
 } from '../../lib/stepDiagram/diagramInk';
 import type { WhiteArrowTail } from '../../lib/stepDiagram/stepDiagramGeometry';
 import { DEFAULT_WHITE_ARROW, type WhiteArrowLook } from '../../diagram/annotate/annotationModel';
+import { chosenValue, sharedValue } from '../../diagram/annotate/sharedValue';
 import type { KnownDiagramAnnotation } from '../../diagram/document/diagramDocument';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { FieldRow } from '../ui/fieldRows';
@@ -48,8 +49,8 @@ const TAIL_MARKS: Readonly<Record<WhiteArrowTail, string>> = {
 };
 
 /**
- * A selected white arrow's look in the Step pane (Q13, decision 14): its
- * width — three print sizes, in ink, as every mark's is — its tail, and its
+ * The selected white arrows' look in the Step pane (Q13, decision 14): their
+ * width — three print sizes, in ink, as every mark's is — their tail, and their
  * fill, the page's white or the arrow's ink (15d), each one undo step. One
  * unsaid is the template's (`DEFAULT_WHITE_ARROW`), and white. Each
  * option is a small arrow drawn as it would be, named by its tooltip and to
@@ -57,11 +58,11 @@ const TAIL_MARKS: Readonly<Record<WhiteArrowTail, string>> = {
  * iPad's.
  */
 export function DiagramWhiteArrowControls({
-  annotation,
+  marks,
   editable,
   onChange,
 }: {
-  annotation: KnownDiagramAnnotation;
+  marks: readonly KnownDiagramAnnotation[];
   editable: boolean;
   onChange: (look: WhiteArrowLook) => void;
 }) {
@@ -100,7 +101,7 @@ export function DiagramWhiteArrowControls({
           size="sm"
           iconsOnly
           aria-label={widthName}
-          value={annotation.width ?? DEFAULT_WHITE_ARROW.width}
+          value={chosenValue(sharedValue(marks, ({ width }) => width ?? DEFAULT_WHITE_ARROW.width))}
           disabled={!editable}
           options={WIDTHS.map((width) => ({
             value: width,
@@ -116,7 +117,7 @@ export function DiagramWhiteArrowControls({
           size="sm"
           iconsOnly
           aria-label={tailName}
-          value={annotation.tail ?? DEFAULT_WHITE_ARROW.tail}
+          value={chosenValue(sharedValue(marks, ({ tail }) => tail ?? DEFAULT_WHITE_ARROW.tail))}
           disabled={!editable}
           options={TAILS.map((tail) => ({
             value: tail,
@@ -132,7 +133,7 @@ export function DiagramWhiteArrowControls({
           size="sm"
           iconsOnly
           aria-label={fillName}
-          value={annotation.fill ?? 'white'}
+          value={chosenValue(sharedValue(marks, ({ fill }) => fill ?? 'white'))}
           disabled={!editable}
           options={FILLS.map((fill) => ({
             value: fill,

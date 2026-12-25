@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useCreasePatternSide } from '../../diagram/capture/useCreasePatternSide';
 import { useDiagramStepHeldFace } from '../../diagram/capture/useDiagramStepHeldFace';
 import { useDiagramStepLayerOrder } from '../../diagram/capture/useDiagramStepLayerOrder';
+import { isStepViewMode, stepViewModeOf } from '../../diagram/capture/stepViewCarry';
 import { useDiagramStepLink } from '../../diagram/capture/useStepLink';
 import { stepCanBeAnnotated } from '../../diagram/pictures/pictureFrame';
 import {
@@ -20,7 +21,9 @@ import {
 import type { SanitizeNotice } from '../../diagram/upload/svgSanitize';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { isDiagramAnnotating } from '../../store/workspaceStore/diagramState';
+import { DiagramAllFoldLinesRow } from '../diagram/DiagramAllFoldLinesRow';
 import { DiagramBatchStepPane } from '../diagram/DiagramBatchStepPane';
+import { DiagramCopyViewSection } from '../diagram/DiagramCopyViewFromRow';
 import { DiagramPatternPicker } from '../diagram/DiagramPatternPicker';
 import { DiagramStepAnnotations } from '../diagram/DiagramStepAnnotations';
 import { DiagramStepEnlarged } from '../diagram/DiagramStepEnlarged';
@@ -42,8 +45,8 @@ const NO_NOTICES: readonly SanitizeNotice[] = [];
  *
  * A composition site (AGENTS.md › Panel components) that only chooses: with
  * several steps and turns selected, the batch pane (`DiagramBatchStepPane`),
- * whose verbs act on them all; else the one step or turn selected, or a word
- * on what to select.
+ * whose verbs act on them all; else the one step or turn selected; with none,
+ * what is set for them all, and a word on what to select.
  */
 export function DiagramStepPanel() {
   const several = useWorkspaceStore((state) => state.diagramSelectedStepIds.length > 1);
@@ -63,23 +66,27 @@ export function DiagramStepPanel() {
  * The verbs come from the action catalog through `useDiagramStepActions`, and
  * the rows are the shared field rows. A linked step's Show as leads, the
  * choice everything under it is about (D19) — with, for a crease pattern, its
- * paper's colour, front or back. In Annotate, Annotate's own section leads
- * (D13): the Snap switch, and a notice when the picture changed under the
- * marks — the list and the selected one's controls are the Layers pane's
- * (`DiagramLayersPanel`);
- * elsewhere the Annotations section between the picture and the instruction
- * counts them and leads in. Enlarged follows Show as: in Annotate, where an
- * area is drawn and a frame moved, the section that turns it on and sets it
- * (`DiagramStepEnlarged`); out of the step detail, what it is
- * (`DiagramStepZoomStatus`); in Pose, nothing — Pose only draws the frame —
- * but on a step Annotate cannot open yet, with no picture (one made after an
- * enlarged step starts enlarged), what it is, read-only, as out of the detail.
+ * paper's colour, front or back. The Pose section follows: in Pose, how the
+ * picture is posed (`DiagramStepPose`); out of the step detail, Copy view from
+ * alone, as with several steps selected
+ * (`implementation-plans/diagram-batch-copy-view.md`). In Annotate, Annotate's
+ * own section leads (D13): the Snap switch, and a notice when the picture
+ * changed under the marks — the list and the selected one's controls are the
+ * Layers pane's (`DiagramLayersPanel`); elsewhere the Annotations section
+ * between the picture and the instruction counts them and leads in. Enlarged
+ * comes next: in Annotate, where an area is drawn and a frame moved, the
+ * section that turns it on and sets it (`DiagramStepEnlarged`); out of the
+ * step detail, what it is (`DiagramStepZoomStatus`); in Pose, nothing — Pose
+ * only draws the frame — but on a step Annotate cannot open yet, with no
+ * picture (one made after an enlarged step starts enlarged), what it is,
+ * read-only, as out of the detail.
  * Where a step sits on the page is the Pages view's Layers pane's
  * (`DiagramPageLayers`), with the page it is on.
  */
 function DiagramEntryPane() {
   const { t } = useTranslation();
   const stepId = useWorkspaceStore((state) => state.diagramSelectedStepId);
+  const selectedStepIds = useWorkspaceStore((state) => state.diagramSelectedStepIds);
   const step = useWorkspaceStore((state) =>
     state.diagram && stepId !== null ? (stepById(state.diagram, stepId) ?? null) : null
   );
@@ -135,6 +142,9 @@ function DiagramEntryPane() {
     return (
       <section className="panel-shell">
         <div className={`panel-body ${styles.empty}`}>
+          <CollapsibleSection title={t('panels:diagram.stepPane.allSteps', 'All steps')}>
+            <DiagramAllFoldLinesRow />
+          </CollapsibleSection>
           <p className={styles.emptyNote}>
             {entryCount === 0
               ? t('panels:diagram.stepPane.noSteps', 'Add a step to write its instruction here.')
@@ -185,6 +195,9 @@ function DiagramEntryPane() {
             layerOrder={layerOrder.row}
             heldFace={heldFace}
           />
+        )}
+        {!detailOpen && isStepViewMode(stepViewModeOf(step)) && (
+          <DiagramCopyViewSection stepIds={selectedStepIds} />
         )}
         {!locked && annotating && <DiagramStepEnlarged step={step} actions={actions} />}
         {!locked && !annotating && (!detailOpen || !annotatable) && (

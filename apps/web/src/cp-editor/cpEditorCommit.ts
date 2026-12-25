@@ -16,8 +16,9 @@ import type { CpExamination, PrivateCpEditor } from './privateCpEditor';
 export type CpCommitBlock =
   { readonly by: 'condition'; readonly reason: string } | { readonly by: 'checks' };
 
-/** What the check's findings do to the button. */
+/** What the check's findings do to a button. */
 export function cpCheckVerdict(check: CpCheckAnswer, gate: CpEditorGate): CpGateState {
+  if (!gate.checks) return 'ok';
   const counted = withoutKnownFindings(check, gate.known?.() ?? []);
   return evaluateCpCheckGate(counted, check.revision, gate.checks);
 }
@@ -43,6 +44,8 @@ export interface CpCommitNote {
 
 export interface CpCommitState {
   readonly busy: boolean;
+  /** Whether what it is busy with is the other way to land the pattern. */
+  readonly instead: boolean;
   readonly note: CpCommitNote | null;
 }
 
@@ -50,8 +53,9 @@ export interface CpEditorCommitting {
   readonly getState: () => CpCommitState;
   readonly subscribe: (listener: () => void) => () => void;
   /**
-   * Land the pattern as it is now, or `instead` in the way the note names.
-   * Answers true when it is the check's findings that keep it.
+   * Land the pattern as it is now, or `instead` in the other way: the request's,
+   * or the one the note names. Answers true when it is the check's findings that
+   * keep it.
    */
   readonly press: (instead?: boolean) => Promise<boolean>;
   /** Give up on what a press started. Whether there was anything to give up. */
@@ -76,10 +80,10 @@ const whenAborted = (signal: AbortSignal): Promise<Ending> =>
 
 export function createCpEditorCommit(
   editor: PrivateCpEditor,
-  request: Pick<CpEditorRequest, 'gate' | 'commit'>,
+  request: Pick<CpEditorRequest, 'gate' | 'instead' | 'commit'>,
   land: (outcome: 'committed' | 'unchanged') => void
 ): CpEditorCommitting {
-  const store = createStore<CpCommitState>(() => ({ busy: false, note: null }));
+  const store = createStore<CpCommitState>(() => ({ busy: false, instead: false, note: null }));
   let running: AbortController | null = null;
   /** The last press's hold on the pattern, given back. A stopped one can be late. */
   let last: Promise<unknown> = Promise.resolve();
@@ -116,7 +120,8 @@ export function createCpEditorCommit(
       // An engine that died meanwhile took a change asked for before the press with it.
       if (signal.aborted || !isRunning() || !examined) return STOPPED;
       const { draft } = hold;
-      const block = cpCommitBlock({ check: examined.check, drawing: draft }, request.gate);
+      const { gate } = (instead && request.instead) || request;
+      const block = cpCommitBlock({ check: examined.check, drawing: draft }, gate);
       if (block) return { status: 'blocked', block };
       const ending = await Promise.race([request.commit(draft, signal, instead), given]);
       // The opener takes a dead engine for a failure of its own: that has its notice.
@@ -147,7 +152,7 @@ export function createCpEditorCommit(
       if (running || !isRunning() || !editor.getState().document) return false;
       // Not by the answers in hand: a change asked for and not in yet may mend the pattern.
       const mine = (running = new AbortController());
-      store.setState({ busy: true, note: null });
+      store.setState({ busy: true, instead, note: null });
       const run = last.then(() => attempt(mine.signal, instead)).catch(failure);
       last = run;
       const ending = await run;

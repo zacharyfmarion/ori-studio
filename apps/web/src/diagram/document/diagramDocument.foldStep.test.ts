@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { sheetWithCrease } from '../../lib/paper/paperScene.fixtures';
 import {
   annotationsOutOfStep,
   createDiagram,
@@ -10,8 +11,10 @@ import {
   pullReferencesSteps,
   setFoldStepPicture,
   type DiagramStep,
+  type DiagramUnder,
   type KnownDiagramAnnotation,
 } from './diagramDocument';
+import { storedSceneJson } from './diagramFile';
 import {
   cpStep,
   foldStepSource,
@@ -52,7 +55,10 @@ describe('a Fold step’s capture committed (D17)', () => {
   it('swaps the fold’s marks for the capture’s when the state changed upstream, and keeps the author’s', () => {
     const { document, replaced } = setFoldStepPicture(linked(), 'step-1', {
       source: foldStepSource({ state: 'fs1:another' }),
-      picture: { ...scenePicture(), key: 'scene-new' },
+      picture: {
+        ...scenePicture('scene-new'),
+        sceneJson: storedSceneJson(sheetWithCrease('valley'))!,
+      },
       marks: [fold('f-2', { from: [0.1, 0.1] })],
     });
     const step = stepsIn(document)[0]!;
@@ -85,6 +91,53 @@ describe('a Fold step’s capture committed (D17)', () => {
       marks: [fold('f-2')],
     });
     expect(stepsIn(document)[0]!.annotations.map((mark) => mark.id)).toEqual(['f-1', 'mine']);
+  });
+
+  it('puts the fold’s marks as deep as the capture lays them when its layers are spread, but for any that were changed', () => {
+    const place = (y: number): Pick<KnownDiagramAnnotation, 'from' | 'to'> => ({
+      from: [0.2, y],
+      to: [0.6, y],
+    });
+    const marks: KnownDiagramAnnotation[] = [
+      fold('f-1', { ...place(0.1), under: { to: 1 } }),
+      fold('f-2', { ...place(0.2), under: { from: 1 } }),
+      fold('f-3', { ...place(0.3), under: { to: 1 }, imported: 'edited' }),
+      // Saved before marks had Depths.
+      fold('f-4', { ...place(0.4), behind: { to: 1 } }),
+      // Laid somewhere else now.
+      fold('f-5', { ...place(0.5), under: { to: 1 } }),
+      { ...AUTHOR, kind: 'valley-arrow', ...place(0.1), under: { to: 1 } },
+    ];
+    const under: DiagramUnder = { from: 2, to: 2, hidden: true };
+    const { document } = setFoldStepPicture(linked(marks), 'step-1', {
+      source: foldStepSource({
+        render: {
+          mode: 'folded-flat',
+          side: 'front',
+          rotationDeg: 0,
+          foldCase: 1,
+          spread: { kind: 'depth', amount: 0.2, toward: 'down' },
+        },
+      }),
+      picture: { ...scenePicture(), key: 'scene-spread' },
+      marks: [
+        fold('g-1', { ...place(0.1), under }),
+        fold('g-2', place(0.2)),
+        fold('g-3', { ...place(0.3), under }),
+        fold('g-4', { ...place(0.4), under }),
+        fold('g-5', { ...place(0.6), under }),
+      ],
+    });
+    const after = stepsIn(document)[0]!.annotations as KnownDiagramAnnotation[];
+    expect(after.map((mark) => [mark.id, mark.under ?? mark.behind])).toEqual([
+      ['f-1', under],
+      ['f-2', undefined],
+      ['f-3', { to: 1 }],
+      ['f-4', { to: 1 }],
+      ['f-5', { to: 1 }],
+      ['mine', { to: 1 }],
+    ]);
+    expect(after[3]).not.toHaveProperty('under');
   });
 
   it('words the step anew while its words are still the sentence it was captured with', () => {

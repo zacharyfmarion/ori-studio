@@ -39,6 +39,8 @@ import { CAPTURE_PX_PER_UNIT, storedSceneStep } from '../capture/captureGeometry
 import {
   creasesFlipped,
   posedRenderOf,
+  type DiagramCreasePatternRender,
+  type DiagramFlatRender,
   type DiagramScenePicture,
   type DiagramStep,
   type DiagramZoomOutline,
@@ -81,7 +83,8 @@ export interface StepFaces {
   clipped: boolean;
   /**
    * Whole faces, back to front: in the stored scene's paint order, or by level
-   * ({@link rankedFaces}) when it is {@link clipped}.
+   * ({@link rankedFaces}) when it is {@link clipped}, those that show nowhere
+   * behind the rest.
    */
   order: number[];
   /** Every one-ring face item the stored scene paints, back to front — woven patches too — each by its face. */
@@ -100,6 +103,33 @@ export interface StepFaces {
 
 const memo = new WeakMap<DiagramScenePicture, { render: string; faces: StepFaces | null }>();
 
+type FacedRender = DiagramFlatRender | DiagramCreasePatternRender;
+
+/** The picture and render a step's faces are read from; null for a step whose picture has none to anchor to. */
+function facedPicture(
+  step: Pick<DiagramStep, 'picture' | 'source'>
+): { picture: DiagramScenePicture; render: FacedRender } | null {
+  const { picture } = step;
+  // A newer build's step that this build reads has faces as any other (decision 2 of the launch review).
+  const render = posedRenderOf(step.source);
+  if (picture?.kind !== 'scene' || !render) return null;
+  if (render.mode !== 'folded-flat' && render.mode !== 'crease-pattern') return null;
+  return { picture, render };
+}
+
+function readFaces(picture: DiagramScenePicture, render: FacedRender): StepFaces | null {
+  const scene = storedScene(picture);
+  if (!scene) return null;
+  return render.mode === 'crease-pattern'
+    ? creasePatternFaces(scene, render.rotationDeg, creasesFlipped(render))
+    : // A fold whose layers could not be spread is drawn unspread, whatever its spread.
+      flatFaces(
+        scene,
+        picture.paperFaces,
+        render.spread !== undefined && picture.spreadFailed !== true
+      );
+}
+
 /**
  * A step's faces: a flat fold's stored `paperFaces`, a crease pattern's one
  * face — the paper — from its render; null for a step with no faces to anchor
@@ -107,29 +137,28 @@ const memo = new WeakMap<DiagramScenePicture, { render: string; faces: StepFaces
  * capture made before it kept them, none at all). Read once per picture.
  */
 export function paperFacesOf(step: Pick<DiagramStep, 'picture' | 'source'>): StepFaces | null {
-  const { picture } = step;
-  // A newer build's step that this build reads has faces as any other (decision 2 of the launch review).
-  const render = posedRenderOf(step.source);
-  if (picture?.kind !== 'scene' || !render) return null;
-  if (render.mode !== 'folded-flat' && render.mode !== 'crease-pattern') return null;
+  const faced = facedPicture(step);
+  if (!faced) return null;
+  const { picture, render } = faced;
   const key = JSON.stringify(render);
   const cached = memo.get(picture);
   if (cached?.render === key) return cached.faces;
-  const scene = storedScene(picture);
-  let faces: StepFaces | null = null;
-  if (scene) {
-    faces =
-      render.mode === 'crease-pattern'
-        ? creasePatternFaces(scene, render.rotationDeg, creasesFlipped(render))
-        : // A fold whose layers could not be spread is drawn unspread, whatever its spread.
-          flatFaces(
-            scene,
-            picture.paperFaces,
-            render.spread !== undefined && picture.spreadFailed !== true
-          );
-  }
+  const faces = readFaces(picture, render);
   memo.set(picture, { render: key, faces });
   return faces;
+}
+
+/**
+ * {@link paperFacesOf}, for going through every step of a diagram once: what
+ * is read here is not kept, since a long diagram's faces take some 150 MB.
+ */
+export function paperFacesOnce(step: Pick<DiagramStep, 'picture' | 'source'>): StepFaces | null {
+  const faced = facedPicture(step);
+  if (!faced) return null;
+  const cached = memo.get(faced.picture);
+  return cached?.render === JSON.stringify(faced.render)
+    ? cached.faces
+    : readFaces(faced.picture, faced.render);
 }
 
 /** The face items a stored scene paints in one ring, in order. */
@@ -171,8 +200,12 @@ function flatFaces(
   );
   // A Default spread keeps each face only as the pieces of it that show, its whole drawn rings beside them, and
   // stores those face by face, by number (`visibleFragments`): in no painter's order, so its faces go by level.
+  // A buried one the kernel could not place among the layers over it has the front's: none that shows nowhere is on top.
   const clipped = spread && read.faces.drawn !== undefined;
-  const order = clipped ? rankedFaces({ paper, levels }) : painted;
+  const ranked = clipped ? rankedFaces({ paper, levels }) : [];
+  const order = clipped
+    ? [...ranked.filter((face) => !whole.has(face)), ...ranked.filter((face) => whole.has(face))]
+    : painted;
   return {
     kind: 'flat',
     triangles: read.faces.triangles,
@@ -629,6 +662,24 @@ export function topUnspread(faces: StepFaces, point: Pt): number | null {
     if (ring && ring.length >= 3 && holds(ring, point, faces.epsilon)) return face;
   }
   return null;
+}
+
+/**
+ * Whether only the spread shows a face at a point of it, on the strip it
+ * opens: a face in front lies over the point there, at `unspread`, and is
+ * drawn clear of it, at `drawn`. One drawn over it too is no judge: what the
+ * picture paints there says which is on top, woven layers included.
+ */
+export function baredBySpread(faces: StepFaces, face: number, unspread: Pt, drawn: Pt): boolean {
+  if (!faces.spread) return false;
+  for (let i = faces.order.length - 1; i >= 0; i -= 1) {
+    const over = faces.order[i]!;
+    if (over === face) return false;
+    const [lying, moved] = [faces.unspread[over]!, faces.drawn[over]!];
+    if (lying.length < 3 || !holds(lying, unspread, faces.epsilon)) continue;
+    if (moved.length < 3 || !holds(moved, drawn, faces.epsilon)) return true;
+  }
+  return false;
 }
 
 /** The face drawn on top at a drawn point: the last piece the stored scene paints there, woven patches too. */

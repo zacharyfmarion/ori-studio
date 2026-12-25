@@ -21,8 +21,10 @@ import {
   createDiagram,
   createStep,
   createTurn,
+  DEFAULT_SIMULATED_VIEW,
   insertSteps,
   type DiagramAsset,
+  type DiagramCpRender,
   type DiagramEntry,
 } from '../document/diagramDocument';
 import { cpDocumentAsset, cpStep, ownedStep } from '../document/diagramSteps.fixtures';
@@ -102,7 +104,8 @@ describe('Draw pattern…', () => {
       title: 'Draw pattern',
       subject: 'Step 1',
       start: { kind: 'empty' },
-      commitLabel: 'Add step',
+      commitLabel: 'Add as folded figure',
+      instead: { label: 'Add as crease pattern' },
       discardMessage:
         'Your changes to this pattern aren’t in the diagram yet. Close and discard them?',
     });
@@ -122,8 +125,14 @@ describe('Draw pattern…', () => {
 
   it('is for the selected step when that is empty, and then applies', async () => {
     const request = await asked([empty('one'), step('two')], 'one');
-    expect(request).toMatchObject({ subject: 'Step 1', commitLabel: 'Apply' });
-    expect(request.gate.blockedReason).toBe('Fix the foldability errors to apply this pattern');
+    expect(request).toMatchObject({
+      subject: 'Step 1',
+      commitLabel: 'Apply as folded figure',
+      instead: { label: 'Apply as crease pattern' },
+    });
+    expect(request.gate.blockedReason).toBe(
+      'Fix the foldability errors to apply it as a folded figure'
+    );
     await request.commit(DRAFT, signal, false);
     expect(vi.mocked(commitPattern).mock.lastCall![2].place).toEqual({
       kind: 'fill',
@@ -136,7 +145,7 @@ describe('Draw pattern…', () => {
     const request = await asked(steps, 'three', 'two');
     expect(request).toMatchObject({
       subject: 'Step 2',
-      commitLabel: 'Apply',
+      commitLabel: 'Apply as folded figure',
       start: { kind: 'previous', byline: 'from step 1' },
     });
     await request.commit(DRAFT, signal, false);
@@ -153,8 +162,8 @@ describe('Draw pattern…', () => {
     expect(vi.mocked(commitPattern).mock.lastCall![2].place).toMatchObject({ stepId: 'one' });
   });
 
-  it('blocks on every foldability error, and on any count of sheets but one', async () => {
-    const { gate } = await asked();
+  it('holds a folded figure for every foldability error, and a crease pattern for none', async () => {
+    const { gate, instead } = await asked();
     expect(gate.checks).toEqual({
       numberOfFolds: 'block',
       maekawa: 'block',
@@ -166,10 +175,17 @@ describe('Draw pattern…', () => {
       undecided: 'ignore',
       unexamined: 'ignore',
     });
-    expect(gate.blockedReason).toBe('Fix the foldability errors to add this step');
-    expect(gate.condition!(sheets(1))).toBeNull();
-    expect(gate.condition!(sheets(0))).toMatch(/No sheet of paper/);
-    expect(gate.condition!(sheets(2))).toMatch(/one sheet of paper/);
+    expect(gate.blockedReason).toBe('Fix the foldability errors to add it as a folded figure');
+    expect(instead!.gate.checks).toBeUndefined();
+  });
+
+  it('holds both for any count of sheets but one', async () => {
+    const { gate, instead } = await asked();
+    for (const { condition } of [gate, instead!.gate]) {
+      expect(condition!(sheets(1))).toBeNull();
+      expect(condition!(sheets(0))).toMatch(/No sheet of paper/);
+      expect(condition!(sheets(2))).toMatch(/one sheet of paper/);
+    }
   });
 
   it('puts down a point being picked, and opens nothing on a diagram that can’t change', async () => {
@@ -252,7 +268,7 @@ describe('Edit Pattern…', () => {
     await editStepPattern(...call);
     return vi.mocked(openCpEditor).mock.lastCall?.[0] as CpEditorRequest | undefined;
   }
-  const own = (id: string) => ownedStep(id, 'drawn');
+  const own = (id: string, render?: DiagramCpRender) => ownedStep(id, 'drawn', render);
 
   it('opens on the step’s own pattern, to be applied to it', async () => {
     const request = await editing([own('one'), empty('two'), own('three')], null, 'three');
@@ -263,11 +279,8 @@ describe('Edit Pattern…', () => {
       start: { kind: 'step', document: cpDocumentOf(DRAWN) },
       commitLabel: 'Apply',
     });
-    expect(request!.gate.blockedReason).toBe('Fix the foldability errors to apply this pattern');
-    // As a new step's is asked for: the same checks, and one sheet.
-    const { gate } = await asked();
-    expect(request!.gate.checks).toEqual(gate.checks);
-    expect(request!.gate.condition!(sheets(2))).toMatch(/one sheet of paper/);
+    // The step stays as it is shown: there is no other way to choose.
+    expect(request!.instead).toBeUndefined();
 
     const ending = { status: 'unchanged' } as const;
     vi.mocked(commitPattern).mockResolvedValue(ending);
@@ -277,6 +290,24 @@ describe('Edit Pattern…', () => {
       loadId: state().diagramLoadId,
       place,
     });
+  });
+
+  it('is held by the errors of a step that is shown as a fold, not as its crease pattern', async () => {
+    const { gate: folded } = await asked();
+    const gateOf = async (render: DiagramCpRender) =>
+      (await editing([own('one', render)], null, 'one'))!.gate;
+    for (const render of [
+      { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 },
+      { mode: 'simulated', foldPercent: 40, view: DEFAULT_SIMULATED_VIEW },
+    ] as const) {
+      const gate = await gateOf(render);
+      expect(gate.checks).toEqual(folded.checks);
+      expect(gate.blockedReason).toBe('Fix the foldability errors to apply this pattern');
+      expect(gate.condition!(sheets(2))).toMatch(/one sheet of paper/);
+    }
+    const drawn = await gateOf({ mode: 'crease-pattern', rotationDeg: 90 });
+    expect(drawn.checks).toBeUndefined();
+    expect(drawn.condition!(sheets(2))).toMatch(/one sheet of paper/);
   });
 
   it('selects the step, and leaves it open in Pose with no point being picked', async () => {

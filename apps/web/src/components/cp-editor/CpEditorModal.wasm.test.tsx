@@ -70,10 +70,11 @@ const put = (document: OristudioCpDocumentSnapshot) =>
   act(async () => void (await editor!.putPattern(document, 'Import')));
 
 const add = () => button('Add step');
-const held = () => add().getAttribute('aria-disabled') === 'true';
+const held = (on = add()) => on.getAttribute('aria-disabled') === 'true';
+const busy = (on = add()) => on.getAttribute('aria-busy') === 'true';
 /** What a screen reader says of the button after its name. */
-const description = () => {
-  const id = add().getAttribute('aria-describedby');
+const description = (on = add()) => {
+  const id = on.getAttribute('aria-describedby');
   return id && document.getElementById(id)?.textContent;
 };
 const headline = () => button(/Foldability Error/);
@@ -181,6 +182,55 @@ describe.skipIf(!wasmAvailable)('the commit button', () => {
   });
 });
 
+describe.skipIf(!wasmAvailable)('the button for the opener’s other way', () => {
+  const OTHER = 'Add as crease pattern';
+  const other = () => button(OTHER);
+
+  it('lands a pattern the findings hold the commit button for', async () => {
+    const commit = vi.fn<CpEditorRequest['commit']>(async () => ({ status: 'committed' }));
+    const opened = await openOn(STRAY, { commit, instead: { label: OTHER, gate: {} } });
+    expect([held(), held(other())]).toEqual([true, false]);
+    expect(description(other())).toBeNull();
+    await press(OTHER);
+    await until(() => expect(opened.outcome).toBe('committed'));
+    expect(commit).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.anything(), true);
+  });
+
+  it('shows what it does, and keeps the focus, while the commit button waits', async () => {
+    const late = waiting();
+    await openOn(DIAGONAL, { commit: late.commit, instead: { label: OTHER, gate: {} } });
+    act(() => other().focus());
+    await press(OTHER);
+    await until(() => expect(late.commit).toHaveBeenCalledOnce());
+    expect([busy(), busy(other())]).toEqual([false, true]);
+    expect([held(), held(other())]).toEqual([true, true]);
+    expect(document.activeElement).toBe(other());
+    await late.give({ status: 'refused', title: 'Couldn’t add this step' });
+    expect([held(), held(other())]).toEqual([false, false]);
+    expect(document.activeElement).toBe(other());
+
+    await press('Add step');
+    await until(() => expect(late.commit).toHaveBeenCalledTimes(2));
+    expect([busy(), busy(other())]).toEqual([true, false]);
+  });
+
+  it('is held by a condition of its own, and by there being no pattern', async () => {
+    const instead = { label: OTHER, gate: { condition: () => TWO_SHEETS } };
+    await openOn(STRAY, { instead });
+    expect(held(other())).toBe(true);
+    expect(description(other())).toBe(TWO_SHEETS);
+    await press(OTHER);
+    expect(said()).toEqual([TWO_SHEETS]);
+    expect(listIsOpen()).toBe(false);
+    await press('Cancel');
+
+    show(<CpEditorMount />);
+    open({ instead });
+    await until(() => expect(description(other())).toMatch(/Import a pattern/));
+    expect(held(other())).toBe(true);
+  });
+});
+
 describe.skipIf(!wasmAvailable)('a commit under way', () => {
   it('shows on the button, which keeps the focus', async () => {
     const late = waiting();
@@ -188,7 +238,7 @@ describe.skipIf(!wasmAvailable)('a commit under way', () => {
     act(() => add().focus());
     await press('Add step');
     await until(() => expect(late.commit).toHaveBeenCalledOnce());
-    expect(add().getAttribute('aria-busy')).toBe('true');
+    expect(busy()).toBe(true);
     expect(held()).toBe(true);
     expect(add().querySelector('[data-spinner]')).not.toBeNull();
     expect(document.activeElement).toBe(add());
@@ -206,7 +256,7 @@ describe.skipIf(!wasmAvailable)('a commit under way', () => {
     await press('Add step');
     await until(() => expect(late.commit).toHaveBeenCalledOnce());
     await leave();
-    expect(add().getAttribute('aria-busy')).toBeNull();
+    expect(busy()).toBe(false);
     await late.give({ status: 'committed' });
     expect(editorWindow()).not.toBeNull();
     expect(opened.outcome).toBeNull();
@@ -246,7 +296,7 @@ describe.skipIf(!wasmAvailable)('a commit under way', () => {
     await until(() => expect(late.commit).toHaveBeenCalledTimes(2));
     expect(late.commit.mock.lastCall![2]).toBe(true);
     expect(said()).toEqual([]);
-    expect(add().getAttribute('aria-busy')).toBe('true');
+    expect(busy()).toBe(true);
     expect(document.activeElement).toBe(add());
     await late.give({ status: 'refused', title: 'Couldn’t add this step' });
     expect(said()).toEqual(['Couldn’t add this step']);
@@ -308,7 +358,7 @@ describe.skipIf(!wasmAvailable)('a command that cannot be run', () => {
     const error = vi.spyOn(toast, 'error').mockReturnValue(1);
     await openOn(DIAGONAL, { commit: waiting().commit });
     await press('Add step');
-    await until(() => expect(add().getAttribute('aria-busy')).toBe('true'));
+    await until(() => expect(busy()).toBe(true));
     await lengthen();
     expect(error).toHaveBeenCalledExactlyOnceWith(
       'Ori Studio error',
@@ -332,18 +382,36 @@ describe.skipIf(!wasmAvailable)('a command that cannot be run', () => {
 });
 
 describe.skipIf(!wasmAvailable)('a small window with a mouse', () => {
-  it('has the import in its bar from the start, beside the view tools', async () => {
+  const names = () => allByRole(document, 'button').map(accessibleName);
+
+  beforeEach(() => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query === MODAL_FULL_SCREEN_QUERY,
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
     }));
+  });
+
+  it('has the import in its bar from the start, beside the view tools', async () => {
     show(<CpEditorMount />);
     open();
     await until(() => expect(button('Start with a blank square')).toBeTruthy());
-    const names = allByRole(document, 'button').map(accessibleName);
-    expect(names).toContain('Import CP…');
-    expect(names).toContain('Snapping');
+    expect(names()).toContain('Import CP…');
+    expect(names()).toContain('Snapping');
+  });
+
+  it('gives two ways to land the pattern the whole foot, and cancels from its bar', async () => {
+    const instead = { label: 'Add as crease pattern', gate: {} };
+    const opened = await openOn(DIAGONAL, { instead });
+    expect(names()).toEqual(expect.arrayContaining(['Add as crease pattern', 'Add step']));
+    expect(names()).not.toContain('Cancel');
+    await press('Close Draw pattern');
+    await until(() => expect(opened.outcome).toBe('cancelled'));
+  });
+
+  it('keeps Cancel beside the one way there is', async () => {
+    await openOn(DIAGONAL);
+    expect(names()).toContain('Cancel');
   });
 });
 

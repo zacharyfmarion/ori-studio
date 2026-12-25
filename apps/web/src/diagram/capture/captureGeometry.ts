@@ -55,6 +55,11 @@ export function storedSceneStep(sheet: number): number {
   return Math.min(0.01, Math.max(sheet, 1e-9) / 40_000);
 }
 
+/** `value` to a multiple of `step` ({@link storedSceneStep}), without the division's own noise, and never -0. */
+export function roundedTo(value: number, step: number): number {
+  return Number((Math.round(value / step) * step).toPrecision(12)) + 0;
+}
+
 /**
  * A scene as a step keeps it (D2): nothing hidden — a page never shows a buried
  * face — no markup, and every coordinate to a fixed step
@@ -62,12 +67,7 @@ export function storedSceneStep(sheet: number): number {
  */
 export function storableScene(scene: PaperScene): PaperScene {
   const step = storedSceneStep(scene.sheet);
-  const snap = (value: number) => {
-    const snapped = Math.round(value / step) * step;
-    // Round off the division's own noise, and never write -0.
-    return Number(snapped.toPrecision(12)) + 0;
-  };
-  const point = ([x, y]: ScenePoint): ScenePoint => [snap(x), snap(y)];
+  const point = ([x, y]: ScenePoint): ScenePoint => [roundedTo(x, step), roundedTo(y, step)];
   const items: PaperItem[] = [];
   for (const item of scene.items) {
     if (item.hidden || item.kind === 'markup') continue;

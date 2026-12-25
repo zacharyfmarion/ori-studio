@@ -131,6 +131,7 @@ import {
 } from './foldSessionInsert';
 import {
   FOLD_SCENE_QUERY,
+  FOLD_STEP_ACTION_QUERY,
   FOLD_STEP_SUMMARY_QUERY,
   foldActionQuery,
   foldCrossSectionQuery,
@@ -1209,8 +1210,8 @@ export function createFoldSession({
   /**
    * A preview the engine answered, as the pending step shows it, with what
    * its turn read kept for the surfaces that ask: the landed state's scene
-   * and step summary (`FOLD_SCENE_QUERY`, `FOLD_STEP_SUMMARY_QUERY`), and the
-   * parent's answers.
+   * and step summary (`FOLD_SCENE_QUERY`, `FOLD_STEP_SUMMARY_QUERY`), its
+   * step's picture (`FOLD_STEP_ACTION_QUERY`), and the parent's answers.
    */
   const settlePreviewed = (
     parent: FoldEngineStateHandle,
@@ -1229,6 +1230,13 @@ export function createFoldSession({
         state,
         FOLD_STEP_SUMMARY_QUERY as FoldStateCall<unknown>,
         previewed.stepSummary.value
+      );
+    }
+    if (previewed.stepAction && 'value' in previewed.stepAction) {
+      answers.put(
+        state,
+        FOLD_STEP_ACTION_QUERY as FoldStateCall<unknown>,
+        previewed.stepAction.value
       );
     }
     return { status: 'landed', request, parent, state, ...foldStateDetailsOf(landed) };

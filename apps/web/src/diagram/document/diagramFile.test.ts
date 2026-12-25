@@ -2774,6 +2774,313 @@ describe('annotations in the file', () => {
     });
   });
 
+  describe('a fold-and-unfold arrow whose return is drawn beside it', () => {
+    const ends = { from: [0.12, 0.3], to: [0.12, 0.7] };
+    const tight = {
+      id: 't-1',
+      kind: 'fold-unfold-arrow',
+      ...ends,
+      bend: -0.134,
+      tightReturn: true,
+    };
+
+    it('round-trips', () => {
+      const read = withAnnotations([tight]);
+      expect(read).toEqual([tight]);
+      const document = { ...sampleDiagram() };
+      document.steps = [{ ...stepsIn(document)[0]!, annotations: read }, stepsIn(document)[1]!];
+      expect(stepsIn(throughJson(writeDiagram(document)))[0].annotations).toEqual([tight]);
+    });
+
+    it('stays unsaid on an arrow saved before it, so its return draws as it did', () => {
+      const before = { id: 't-2', kind: 'fold-unfold-arrow', ...ends, bend: -0.134 };
+      const document = { ...sampleDiagram() };
+      document.steps = [
+        { ...stepsIn(document)[0]!, annotations: withAnnotations([before]) },
+        stepsIn(document)[1]!,
+      ];
+      const written = stepsIn(throughJson(writeDiagram(document)))[0].annotations;
+      expect(written).toEqual([before]);
+      expect(Object.hasOwn(written[0]!, 'tightReturn')).toBe(false);
+      // Said no: the same as unsaid.
+      expect(withAnnotations([{ ...before, tightReturn: false }])).toEqual([before]);
+    });
+
+    it('carries one on another kind as a newer build writes it', () => {
+      const newer = [{ id: 't-3', kind: 'valley-arrow', ...ends, bend: 0.134, tightReturn: true }];
+      expect(withAnnotations(newer)).toEqual(
+        newer.map((entry) => ({ id: entry.id, unknown: entry }))
+      );
+    });
+
+    it('drops one whose choice is not a yes or a no', () => {
+      expect(withAnnotations([{ ...tight, tightReturn: 'yes' }])).toEqual([]);
+    });
+  });
+
+  describe('a hooked fold arrow', () => {
+    const ends = { from: [0.2, 0.5], to: [0.6, 0.45] };
+    const hooked = [
+      { id: 'h-1', kind: 'valley-arrow', ...ends, bend: 0.13, constantHead: true, hook: true },
+      { id: 'h-2', kind: 'mountain-arrow', ...ends, bend: -0.13, constantHead: true, hook: true },
+    ];
+    const roundTrip = (annotations: unknown[]) => {
+      const document = { ...sampleDiagram() };
+      document.steps = [
+        { ...stepsIn(document)[0]!, annotations: withAnnotations(annotations) },
+        stepsIn(document)[1]!,
+      ];
+      return stepsIn(throughJson(writeDiagram(document)))[0].annotations;
+    };
+
+    it('round-trips on a valley and a mountain arrow, its side the sign of its bend', () => {
+      expect(withAnnotations(hooked)).toEqual(hooked);
+      expect(roundTrip(hooked)).toEqual(hooked);
+    });
+
+    it('keeps its side beside a path shaped by hand, so Reset Shape can bring the hook back', () => {
+      const path = [
+        { at: [0.2, 0.5], out: [0.18, 0.48] },
+        { at: [0.6, 0.45], in: [0.3, 0.3] },
+      ];
+      const shaped = [{ ...hooked[0], path }];
+      expect(roundTrip(shaped)).toEqual(shaped);
+    });
+
+    it('carries an arc and a path both as a newer build writes them, when it is not hooked', () => {
+      const newer = [
+        {
+          id: 'n-3',
+          kind: 'valley-arrow',
+          ...ends,
+          bend: 0.13,
+          path: [{ at: [0.2, 0.5] }, { at: [0.6, 0.45] }],
+        },
+      ];
+      expect(withAnnotations(newer)).toEqual(
+        newer.map((entry) => ({ id: entry.id, unknown: entry }))
+      );
+    });
+
+    it('round-trips on a fold-and-unfold arrow, which loops as a valley arrow does', () => {
+      const looped = [
+        { id: 'u-1', kind: 'fold-unfold-arrow', ...ends, bend: 0.13, hook: true },
+        { id: 'u-2', kind: 'fold-unfold-arrow', ...ends, bend: -0.13, hook: 'tip' },
+      ];
+      expect(withAnnotations(looped)).toEqual(looped);
+      expect(roundTrip(looped)).toEqual(looped);
+    });
+
+    it('carries one on a kind that is never hooked as a newer build writes it', () => {
+      const newer = [
+        { id: 'n-4', kind: 'pleat-arrow', ...ends, hook: true },
+        { id: 'n-5', kind: 'push-arrow', ...ends, hook: true },
+      ];
+      expect(withAnnotations(newer)).toEqual(
+        newer.map((entry) => ({ id: entry.id, unknown: entry }))
+      );
+    });
+
+    it('round-trips a tip loop, beside a path shaped by hand too', () => {
+      const tip = [
+        { id: 't-1', kind: 'mountain-arrow', ...ends, bend: -0.13, hook: 'tip' },
+        { id: 't-2', kind: 'valley-arrow', ...ends, bend: 0.13, hook: 'tip' },
+      ];
+      expect(withAnnotations(tip)).toEqual(tip);
+      expect(roundTrip(tip)).toEqual(tip);
+      const shaped = [
+        {
+          ...tip[0],
+          path: [
+            { at: [0.2, 0.5], out: [0.18, 0.48] },
+            { at: [0.6, 0.45], in: [0.3, 0.3] },
+          ],
+        },
+      ];
+      expect(roundTrip(shaped)).toEqual(shaped);
+    });
+
+    it('carries a look it has no name for as a newer build’s, and drops one that is no word, yes or no', () => {
+      const newer = [{ ...hooked[0], hook: 'spiral' }];
+      expect(withAnnotations(newer)).toEqual(
+        newer.map((entry) => ({ id: entry.id, unknown: entry }))
+      );
+      expect(withAnnotations([{ ...hooked[0], hook: 3 }])).toEqual([]);
+      // Said no: the same as unsaid, and written as nothing.
+      const { hook: _unsaid, ...arc } = hooked[0]!;
+      expect(withAnnotations([{ ...hooked[0], hook: false }])).toEqual([arc]);
+    });
+
+    it('round-trips the tip a mountain fold’s U stands on, and leaves it unsaid on one laid before it', () => {
+      const standing = [{ ...hooked[1], standsOn: [0.4, 0.3] }];
+      expect(withAnnotations(standing)).toEqual(standing);
+      expect(roundTrip(standing)).toEqual(standing);
+      // A U written before it, read and written again, stands between its ends as it did.
+      const written = roundTrip([hooked[1]]);
+      expect(written).toEqual([hooked[1]]);
+      expect(Object.hasOwn(written[0]!, 'standsOn')).toBe(false);
+      // Beside a path shaped by hand, so Reset Shape stands it on the tip again.
+      const path = [
+        { at: [0.2, 0.5], out: [0.3, 0.2] },
+        { at: [0.6, 0.45], in: [0.5, 0.2] },
+      ];
+      const shaped = [{ ...standing[0], path }];
+      expect(roundTrip(shaped)).toEqual(shaped);
+    });
+
+    it('carries a tip beside anything but a mountain fold’s U as a newer build writes it, and drops a damaged one', () => {
+      const newer = [
+        { ...hooked[0], id: 'n-6', standsOn: [0.4, 0.3] },
+        { ...hooked[1], id: 'n-7', hook: 'tip', standsOn: [0.4, 0.3] },
+        { id: 'n-8', kind: 'mountain-arrow', ...ends, bend: -0.13, standsOn: [0.4, 0.3] },
+        { ...hooked[1], id: 'n-9', standsOn: [40, 0.3] },
+      ];
+      expect(withAnnotations(newer)).toEqual(
+        newer.map((entry) => ({ id: entry.id, unknown: entry }))
+      );
+      expect(withAnnotations([{ ...hooked[1], standsOn: 'the top' }])).toEqual([]);
+      expect(withAnnotations([{ ...hooked[1], standsOn: [0.4] }])).toEqual([]);
+    });
+  });
+
+  describe('how deep a mark goes in the folds', () => {
+    const ends = { from: [0.2, 0.5], to: [0.6, 0.45] };
+    const valley = { kind: 'valley-arrow', ...ends, bend: 0.13 };
+    const roundTrip = (annotations: unknown[]) => {
+      const document = { ...sampleDiagram() };
+      document.steps = [
+        { ...stepsIn(document)[0]!, annotations: withAnnotations(annotations) },
+        stepsIn(document)[1]!,
+      ];
+      return stepsIn(throughJson(writeDiagram(document)))[0].annotations;
+    };
+
+    it('round-trips at an arrow’s two ends, left out or dotted, and on a line and a circle', () => {
+      const marks = [
+        { id: 'u-1', ...valley, under: { from: 2, to: 1 } },
+        { id: 'u-2', ...valley, kind: 'mountain-arrow', under: { to: 12, hidden: true } },
+        { id: 'u-3', ...valley, kind: 'fold-unfold-arrow', under: { from: 1, hidden: true } },
+        { id: 'u-4', kind: 'pleat-arrow', ...ends, under: { from: 1, to: 1 } },
+        { id: 'u-5', kind: 'mountain-line', ...ends, under: { from: 3 } },
+        { id: 'u-6', kind: 'circle', from: [0.5, 0.5], to: [0.5, 0.5], under: { from: 1 } },
+      ];
+      expect(withAnnotations(marks)).toEqual(marks);
+      expect(roundTrip(marks)).toEqual(marks);
+    });
+
+    it('round-trips on a white arrow and a solid one', () => {
+      const path = [{ at: ends.from, out: [0.3, 0.4] }, { at: ends.to }];
+      const white = { kind: 'white-arrow', ...ends, path, width: 'regular', tail: 'pointed' };
+      const marks = [
+        { id: 'w-1', ...white, under: { from: 1, to: 2 } },
+        { id: 'w-2', ...white, fill: 'black', under: { to: 1, hidden: true } },
+      ];
+      expect(withAnnotations(marks)).toEqual(marks);
+      expect(roundTrip(marks)).toEqual(marks);
+      // It was never saved behind a flap, before marks had Depths.
+      const behind = { id: 'w-3', ...white, behind: { to: 1 } };
+      expect(withAnnotations([behind])).toEqual([{ id: 'w-3', unknown: behind }]);
+    });
+
+    it('keeps the pen a valley or mountain line’s dots are in, and leaves one that says none as it is', () => {
+      const marks = [
+        { id: 'o-1', kind: 'valley-line', ...ends, under: { from: 1, ownPen: true } },
+        { id: 'o-2', kind: 'mountain-line', ...ends, under: { from: 2 } },
+      ];
+      expect(withAnnotations(marks)).toEqual(marks);
+      expect(roundTrip(marks)).toEqual(marks);
+      const inFront = { id: 'o-3', kind: 'valley-line', ...ends };
+      expect(withAnnotations([{ ...inFront, under: { ownPen: true } }])).toEqual([inFront]);
+      expect(withAnnotations([{ ...inFront, under: { from: 1, ownPen: 'yes' } }])).toEqual([]);
+    });
+
+    it('is not said on a mark in front', () => {
+      const front = { id: 'u-7', ...valley };
+      expect(withAnnotations([{ ...front, under: {} }])).toEqual([front]);
+      expect(withAnnotations([{ ...front, under: { hidden: true } }])).toEqual([front]);
+    });
+
+    it('carries what a newer build might write: another end, more to say, a line left out, or a mark with both fields', () => {
+      const newer = [
+        { id: 'n-1', kind: 'circle', from: [0.5, 0.5], to: [0.5, 0.5], under: { to: 1 } },
+        { id: 'n-2', kind: 'valley-line', ...ends, under: { from: 1, to: 1 } },
+        { id: 'n-3', kind: 'valley-line', ...ends, under: { from: 1, hidden: true } },
+        { id: 'n-4', ...valley, under: { to: 1, middle: 1 } },
+        { id: 'n-5', ...valley, under: { to: 1 }, behind: { to: 1 } },
+        { id: 'n-6', kind: 'push-arrow', ...ends, under: { from: 1 } },
+        { id: 'n-7', kind: 'solid-line', ...ends, under: { from: 1, ownPen: true } },
+      ];
+      expect(withAnnotations(newer)).toEqual(
+        newer.map((entry) => ({ id: entry.id, unknown: entry }))
+      );
+    });
+
+    it('drops one that is no record, or whose Depth is no whole number from one', () => {
+      const damaged = [true, { from: 0 }, { to: 1.5 }, { to: '1' }, { to: 1, hidden: 'yes' }];
+      expect(
+        withAnnotations(damaged.map((under, i) => ({ id: `d-${i}`, ...valley, under })))
+      ).toEqual([]);
+    });
+
+    it('reads what this change’s first builds wrote: an arrow left out behind a flap, and a tuck’s pocket', () => {
+      const pocket = [[ends.from, ends.to, [0.7, 0.7]]];
+      const left = { id: 'f-1', ...valley, behind: { to: 1 }, behindLook: 'hidden', pocket };
+      const tuck = { id: 'f-2', ...valley, behind: { to: 1 }, pocket };
+      expect(withAnnotations([left, tuck])).toEqual([
+        { id: 'f-1', ...valley, under: { to: 1, hidden: true } },
+        { id: 'f-2', ...valley, behind: { to: 1 } },
+      ]);
+    });
+  });
+
+  describe('a fold line too short to read, run on past its ends', () => {
+    const ends = { from: [0.4, 0.5], to: [0.45, 0.5] };
+    const runOn = [
+      { id: 'r-1', kind: 'valley-line', ...ends, runsOn: { from: 2.5, to: 0 } },
+      { id: 'r-2', kind: 'mountain-line', ...ends, runsOn: { from: 1.5, to: 3.25, first: 'to' } },
+    ];
+
+    it('round-trips each end’s room and the end it runs on past first', () => {
+      expect(withAnnotations(runOn)).toEqual(runOn);
+      const document = { ...sampleDiagram() };
+      document.steps = [
+        { ...stepsIn(document)[0]!, annotations: withAnnotations(runOn) },
+        stepsIn(document)[1]!,
+      ];
+      expect(stepsIn(throughJson(writeDiagram(document)))[0].annotations).toEqual(runOn);
+    });
+
+    it('reads an end alone, as the first builds wrote it, as running on past that end as far as it needs', () => {
+      const alone = [
+        { id: 'r-3', kind: 'valley-line', ...ends, runsOn: 'to' },
+        { id: 'r-4', kind: 'mountain-line', ...ends, runsOn: 'from' },
+      ];
+      expect(withAnnotations(alone)).toEqual([
+        { ...alone[0], runsOn: { from: 0, to: 1000 } },
+        { ...alone[1], runsOn: { from: 1000, to: 0 } },
+      ]);
+    });
+
+    it('carries a word, a field or a first end it does not know as a newer build writes it', () => {
+      const newer = [
+        { id: 'n-1', kind: 'valley-line', ...ends, runsOn: 'both' },
+        { id: 'n-2', kind: 'mountain-line', ...ends, runsOn: { from: 1, to: 1, upTo: 2 } },
+        { id: 'n-3', kind: 'mountain-line', ...ends, runsOn: { from: 1, to: 1, first: 'middle' } },
+      ];
+      expect(withAnnotations(newer)).toEqual(
+        newer.map((entry) => ({ id: entry.id, unknown: entry }))
+      );
+    });
+
+    it('drops one whose room is not a length, or whose run-on is no record', () => {
+      expect(withAnnotations([{ ...runOn[0], runsOn: { from: -1, to: 1 } }])).toEqual([]);
+      expect(withAnnotations([{ ...runOn[0], runsOn: { from: '1', to: 1 } }])).toEqual([]);
+      expect(withAnnotations([{ ...runOn[0], runsOn: { from: 1 } }])).toEqual([]);
+      expect(withAnnotations([{ ...runOn[0], runsOn: 3 }])).toEqual([]);
+      expect(withAnnotations([{ ...runOn[1], runsOn: { from: 1, to: 1, first: 2 } }])).toEqual([]);
+    });
+  });
+
   describe('a fold-and-unfold arrow whose stroke starts at its tail', () => {
     const before = {
       id: 't-1',

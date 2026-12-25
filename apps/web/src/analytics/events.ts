@@ -431,8 +431,9 @@ export type DiagramTextStyleOption = 'bold' | 'halo' | 'size';
  * Dividers; a star's Fill; a star's, an eye's, an oval's or a rectangle's
  * size or turn — by its transform box on the canvas, or its turn typed in
  * the Layers pane's Rotation row; an x-ray's Depth and Anchor; a fold or
- * pleat arrow's Constant Arrowhead Size; a push arrow's Shape; and a repeat
- * arrow's Repeats.
+ * pleat arrow's Constant Arrowhead Size; a push arrow's Shape, and a valley,
+ * mountain or fold-and-unfold arrow's; a repeat arrow's Repeats; and a fold
+ * arrow's Behind, how its stretches behind a flap are drawn.
  */
 export type DiagramMarkStyleOption =
   | 'short_dividers'
@@ -445,10 +446,17 @@ export type DiagramMarkStyleOption =
   | 'visibility'
   | 'constant_head'
   | 'shape'
-  | 'repeats';
+  | 'repeats'
+  | 'behind_look';
 
 /** A push arrow's Shape: the straight arrow, or Lang's fishtail. */
 export type DiagramPushShapeName = 'straight' | 'fishtail';
+
+/** A valley, mountain or fold-and-unfold arrow's Shape: an arc, or hooked. */
+export type DiagramFoldArrowShapeName = 'arc' | 'hook';
+
+/** How a fold arrow's stretches behind a flap are drawn, as its Behind row sets it: dotted, or left out. */
+export type DiagramBehindLookName = 'dotted' | 'hidden';
 
 /** An x-ray's depth, bucketed (Revision 3): one layer, two, or three and more. Never the count itself past that. */
 export type DiagramXRayDepthBucket = '1' | '2' | '3+';
@@ -461,14 +469,16 @@ export type DiagramRepeatsBucket = '1' | '2' | '3+';
  * on or off; a star filled or an outline; a size or a turn set by the
  * transform box's handles (`handle`) or typed in its row (`field`); an
  * x-ray's depth, bucketed, and its anchor picked on the canvas or put back
- * to the window's centre (`auto`); a push arrow's shape; a repeat arrow's
- * count, bucketed.
+ * to the window's centre (`auto`); a push arrow's shape, or a fold arrow's;
+ * a repeat arrow's count, bucketed; a fold arrow's look behind a flap.
  */
 export type DiagramMarkStyleValue =
   | 'on'
   | 'off'
   | DiagramStarFillName
   | DiagramPushShapeName
+  | DiagramFoldArrowShapeName
+  | DiagramBehindLookName
   | 'handle'
   | 'field'
   | DiagramXRayDepthBucket
@@ -493,10 +503,10 @@ export type DiagramShapedArrowHalf = 'out' | 'return';
  * or a corner, a node taken out, or a node nudged with the arrow keys.
  */
 /**
- * Which ends of a mark were first put behind a flap (15e): its tail (a line's
- * start), its tip (a line's end), both, or a circle's whole ring.
+ * Which of a mark's Depths first put it under a flap (15e): an arrow's at its
+ * tail or at its tip, or the one a line or a circle has for the whole of it.
  */
-export type DiagramBehindEnds = 'tail' | 'tip' | 'both' | 'whole';
+export type DiagramBehindEnds = 'tail' | 'tip' | 'whole';
 
 /**
  * How an enlarged step got its frame (Revision 2): the Enlarged toggle turned
@@ -536,7 +546,7 @@ export type DiagramEnlargementValue =
 /** A fixed Size, bucketed: never the value. */
 export const DIAGRAM_ENLARGE_SIZE_BUCKETS = [1.5, 2, 3, 6] as const;
 
-/** How many layers lie over an end put behind a flap: one, two, or three and more. */
+/** How many flaps a mark first goes under: one, two, or three and more. */
 export type DiagramBehindLayers = '1' | '2' | '3+';
 
 /** Which way a mark was flipped in Annotate: left to right, or top to bottom. */
@@ -707,11 +717,12 @@ export type DiagramCaptureVia =
 export type DiagramShowAsName = 'crease_pattern' | 'folded' | 'simulated';
 
 /**
- * Where a linked step was shown another way: the Step pane's Show as row, the
- * pattern picker's, or the card's Show as and Duplicate as menus. Pose's own
+ * Where the way a step shows its pattern was chosen: the Step pane's Show as
+ * row, the pattern picker's, the card's Show as and Duplicate as menus, or the
+ * button that landed what was drawn in the crease pattern editor. Pose's own
  * switch is counted by `diagram picture posed`.
  */
-export type DiagramShowAsVia = 'pane' | 'picker' | 'card' | 'duplicate';
+export type DiagramShowAsVia = 'pane' | 'picker' | 'card' | 'duplicate' | 'pattern_editor';
 
 /**
  * Where a step started its flat pose afresh, offered the step before it to
@@ -733,8 +744,11 @@ export type DiagramPoseCarryResult =
 /** The share of the paper a carried pose keeps where it was, bucketed. */
 export type DiagramPoseCarryKept = '<50%' | '<90%' | '<100%' | '100%';
 
-/** Which of Copy view from's entries a view was copied from: Previous step, or a step picked by its number. */
-export type DiagramViewCopiedFrom = 'previous' | 'step';
+/**
+ * Which of Copy view from's entries a view was copied from: Previous step, a
+ * step picked by its number, or, with several steps selected, one of them.
+ */
+export type DiagramViewCopiedFrom = 'previous' | 'step' | 'selected';
 
 /** How the step a view was copied onto shows its paper: in 3D, folded flat, or as a crease pattern. */
 export type DiagramViewCopiedRender = 'folded_3d' | 'folded_flat' | 'crease_pattern';
@@ -755,12 +769,59 @@ export type DiagramExampleOutcome = 'opened' | 'cancelled' | 'failed' | 'unavail
 /**
  * What was done to several selected steps at once
  * (`implementation-plans/diagram-batch-step-actions.md`): deleted,
- * duplicated, their pictures refreshed, or their layout on the pages reset.
+ * duplicated, their pictures refreshed, their layout on the pages reset, or
+ * their fold lines drawn or taken away.
  */
-export type DiagramStepsAction = 'delete' | 'duplicate' | 'refresh' | 'reset_layout';
+export type DiagramStepsAction =
+  'delete' | 'duplicate' | 'refresh' | 'reset_layout' | 'add_fold_lines' | 'remove_fold_lines';
+
+/**
+ * How the fold lines between two steps came to be drawn
+ * (`implementation-plans/diagram-fold-lines-between-steps.md`): a step drawn
+ * in the crease pattern editor, linked to a pattern, or imported, steps
+ * switched on by hand, or a yes to the question whether to draw them.
+ */
+export type DiagramFoldLinesDrawnVia = 'pattern_editor' | 'link' | 'import' | 'switch' | 'question';
+
+/** What fold lines were switched to. */
+export type DiagramFoldLinesSwitch = 'on' | 'off';
+
+/**
+ * Whose fold lines were switched, and where: one step's, by the Step pane's
+ * switch or the card's menu; every step's, by the diagram's own switch; or, in
+ * Settings, those of the steps to come in any diagram.
+ */
+export type DiagramFoldLinesSwitchedVia = 'pane' | 'card' | 'diagram' | 'settings';
+
+/**
+ * What the author said the first time there were fold lines to draw: to draw
+ * them from now on, not to, or neither, the question closed.
+ */
+export type DiagramFoldLinesAnswer = 'yes' | 'no' | 'closed';
+
+/** What the author did to fold lines the app drew: changed them, which makes them theirs, or deleted them. */
+export type DiagramFoldLinesEdit = 'changed' | 'deleted';
 
 /** Where a verb on several selected steps was pressed: the Step pane, a menu, or the keys. */
 export type DiagramStepsActionVia = 'pane' | 'menu' | 'keys';
+
+/**
+ * What was done to several selected marks of a step at once
+ * (`implementation-plans/diagram-annotate-multi-select.md`): moved, turned
+ * over, their arcs flipped, their shapes reset, one of the controls they
+ * share changed (`style`), copied, cut or deleted.
+ */
+export type DiagramMarksAction =
+  'move' | 'flip' | 'flip_arc' | 'reset_shape' | 'style' | 'copy' | 'cut' | 'delete';
+
+/** Where a verb on several selected marks was done: on the canvas, in the Layers pane, or by the keys, the Edit menu's rows among them. */
+export type DiagramMarksActionVia = 'canvas' | 'pane' | 'keys';
+
+/**
+ * How several marks came to be selected: a row added in the Layers list, a
+ * mark added on the canvas, a box dragged round them, or Select All.
+ */
+export type DiagramMarksSelectedVia = 'list' | 'canvas' | 'box' | 'all';
 
 /**
  * How steps were moved in the order: dragged, Move Earlier or Later by the
@@ -1229,7 +1290,8 @@ export type PaperExportLastSave = 'none' | 'cancelled' | 'failed' | 'stopped';
  * so the taxonomy stays a leaf with no app imports; a test pins it to
  * `SettingsTab` both ways.
  */
-export type SettingsSectionName = 'general' | 'appearance' | 'paper' | 'shortcuts' | 'workspace';
+export type SettingsSectionName =
+  'general' | 'appearance' | 'paper' | 'shortcuts' | 'workspace' | 'diagram';
 
 /** The surfaces a document object can pin a paper-style field on. */
 export type PaperOverrideSurface = 'inline-simulation' | 'folded-3d' | 'folded-flat';
@@ -2160,7 +2222,10 @@ export const ANALYTICS_EVENTS = {
   diagramPicturePosed: 'diagram picture posed',
   /** A step's fresh flat pose carried from the step before it, or why not: whether the carry lands. */
   diagramPoseCarried: 'diagram pose carried',
-  /** Copy view from's Apply gave a step another step's view, and its layer spread: whether matching two steps' views gets used. */
+  /**
+   * Copy view from's Apply gave a step, or the steps selected, another step's
+   * view, and its layer spread: whether matching steps' views gets used.
+   */
   diagramViewCopied: 'diagram view copied',
   /** Pose's play button over a Simulated step saved before it settled: the solver let go on from there. */
   diagramSimulationResumed: 'diagram simulation resumed',
@@ -2174,6 +2239,18 @@ export const ANALYTICS_EVENTS = {
   diagramAnnotationBehind: 'diagram annotation behind',
   /** A mark flipped horizontally or vertically from the Layers pane: its kind, which way. */
   diagramAnnotationFlipped: 'diagram annotation flipped',
+  /**
+   * Several marks selected in Annotate, from one or none — in the list, on
+   * the canvas, by a box or Select All — and how many: whether it is found,
+   * and which way.
+   */
+  diagramMarksSelected: 'diagram marks selected',
+  /**
+   * A verb done to several selected marks at once — moved, flipped, restyled,
+   * copied, cut, deleted — how many, and where: what selecting several is
+   * for. One mark's verbs have events of their own.
+   */
+  diagramMarksActedOn: 'diagram marks acted on',
   /** A solid line's or a label's colour changed in the Layers pane (17a, 17b): its kind, the colour by name. Once per pick. */
   diagramAnnotationRecolored: 'diagram annotation recolored',
   /** A label's Bold, Halo or Size changed in the Layers pane (17b): which, and to what. */
@@ -2232,10 +2309,25 @@ export const ANALYTICS_EVENTS = {
   diagramViewSwitched: 'diagram view switched',
   /**
    * A verb done to several selected steps at once — Delete, Duplicate,
-   * Refresh, Reset Layout — how many, and where it was pressed: whether
-   * selecting several steps is found, and what it is for.
+   * Refresh, Reset Layout, Add or Remove Fold Lines — how many, and where it
+   * was pressed: whether selecting several steps is found, and what it is for.
    */
   diagramStepsActedOn: 'diagram steps acted on',
+  /**
+   * Lines drawn for the folds between two steps as a step was drawn, linked
+   * or imported, as steps were switched on, or as the author said yes to them:
+   * which way, and how many. Whether steps come with their fold lines.
+   */
+  diagramFoldLinesDrawn: 'diagram fold lines drawn',
+  /**
+   * Fold lines switched on or off, and where: one step's, the whole diagram's,
+   * or the setting's. Whether what is drawn is wanted.
+   */
+  diagramFoldLinesSwitched: 'diagram fold lines switched',
+  /** The question whether to draw fold lines at all, and the answer. Asked once: until it is answered, once each time the app is opened. */
+  diagramFoldLinesAsked: 'diagram fold lines asked',
+  /** Fold lines the app drew changed or deleted by the author, once per edit, and how many: how often the rule is wrong. */
+  diagramFoldLinesEdited: 'diagram fold lines edited',
   /**
    * Steps moved in the order — dragged, nudged by the keys, given a Position,
    * or moved from a menu — how many, and whether a split selection was
@@ -2614,6 +2706,9 @@ export const DIAGRAM_PAGE_COUNT_BUCKETS = [1, 2, 5, 10, 25] as const;
 
 /** How many steps one verb moved or acted on: one, two, a few, a page, most of a diagram. */
 export const DIAGRAM_STEP_BATCH_BUCKETS = [1, 2, 5, 10, 20, 50] as const;
+
+/** How many marks of a step were selected or acted on together: two, a few, a sequence of creases, most of a step. */
+export const DIAGRAM_MARKS_BUCKETS = [2, 5, 10, 20, 50] as const;
 
 /** How many of a diagram's steps had no picture when it was exported: none, one, a few, many. */
 export const DIAGRAM_EMPTY_STEP_BUCKETS = [0, 1, 5, 20] as const;

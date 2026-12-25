@@ -33,18 +33,18 @@
       "layerOrderKept": "Les contraintes de couches de cette étape demandent votre attention, elle garde donc son image.",
       "missing": "Ce patron ne fait plus partie du patron de plis.",
       "needsPose": "Une étape pliée en partie dans le simulateur se capture dans Pose : ouvrez-la avec Ajuster la pose.",
-      "noLayerOrder": "Ses couches n’ont pas pu être ordonnées\u00a0: l’étape montre le papier plié en transparence.",
+      "noLayerOrder": "Ses couches n’ont pas pu être ordonnées : l’étape montre le papier plié en transparence.",
       "noPattern": "Ouvrez d’abord un patron de plis dans Édition.",
       "orderNotKept": "L’ordre des couches de cette étape n’a pas pu être conservé sur la face que sa feuille immobilise désormais, l’étape n’a donc pas été modifiée.",
       "poseAgain": "L’image de cette étape montre encore son ancien patron. Refaites la pose pour la mettre à jour.",
       "readOnly": "Ce diagramme a été créé avec une version plus récente d’Ori Studio et s’ouvre en lecture seule.",
       "refused": "Ce patron ne se plie pas",
       "spreadFailed": "Ses couches n’ont pas pu être écartées avec Par défaut, l’étape les montre donc sans écart. Essayez plutôt Affine ou Profondeur.",
-      "tooDetailed": "Trop détaillé pour rester un dessin\u00a0: l’étape le garde comme image.",
+      "tooDetailed": "Trop détaillé pour rester un dessin : l’étape le garde comme image.",
       "unavailable": "Ce motif ne peut pas être simulé.",
       "unknown": "Le patron de plis n’est pas encore prêt. Réessayez dans un instant."
     },
-    "dropReadOnly": "Ce diagramme a été créé avec une version plus récente d’Ori Studio et s’ouvre en lecture seule\u00a0: on ne peut pas y ajouter d’images.",
+    "dropReadOnly": "Ce diagramme a été créé avec une version plus récente d’Ori Studio et s’ouvre en lecture seule : on ne peut pas y ajouter d’images.",
     "fold": {
       "locked": "Cette étape a été créée avec une version plus récente d’Ori Studio.",
       "missing": "Cette étape n’est plus dans la séquence de Plier, ou ne se plie plus.",
@@ -65,6 +65,13 @@
       "someSpreadFailed_many": "Les couches de {{count}} étapes n’ont pas pu être écartées avec Par défaut, elles les montrent donc sans écart. Essayez plutôt Affine ou Profondeur.",
       "someSpreadFailed_other": "Les couches de {{count}} étapes n’ont pas pu être écartées avec Par défaut, elles les montrent donc sans écart. Essayez plutôt Affine ou Profondeur.",
       "stepGone": "Cette étape n’est plus dans la séquence de Plier."
+    },
+    "foldLines": {
+      "drawn_one": "Lignes de pli tracées sur {{count}} étape",
+      "drawn_many": "Lignes de pli tracées sur {{count}} étapes",
+      "drawn_other": "Lignes de pli tracées sur {{count}} étapes",
+      "none": "Aucune ligne de pli à tracer sur ces étapes",
+      "noneOnStep": "Aucune ligne de pli à tracer sur l’étape {{number}}"
     },
     "layerOrder": {
       "chosenOrderRemoved": "L’ordre des couches choisi pour l’étape concernait son ancien patron, il a donc été retiré. Annuler le rétablit.",
@@ -132,13 +139,13 @@
     "refreshedAll_other": "{{count}} étapes actualisées",
     "titleBlockPattern": {
       "noFolds": "Ce patron de plis n’a aucun pli montagne ni vallée à montrer.",
-      "trimmed": "Ce patron de plis a plus de lignes qu’un diagramme n’en garde\u00a0; ses plis les plus courts ont donc été omis.",
+      "trimmed": "Ce patron de plis a plus de lignes qu’un diagramme n’en garde ; ses plis les plus courts ont donc été omis.",
       "unreadable": "Impossible de lire ce fichier comme un patron de plis."
     },
     "uploadFailed_one": "Une image n’a pas pu être ajoutée",
     "uploadFailed_many": "{{count}} images n’ont pas pu être ajoutées",
     "uploadFailed_other": "{{count}} images n’ont pas pu être ajoutées",
-    "uploadFailureLine": "{{name}}\u00a0: {{reason}}",
+    "uploadFailureLine": "{{name}} : {{reason}}",
     "uploadFailureMore_one": "et 1 autre",
     "uploadFailureMore_many": "et {{count}} autres",
     "uploadFailureMore_other": "et {{count}} autres",
@@ -149,6 +156,9 @@
     "uploadTooLarge": "il est trop volumineux",
     "uploadUnreadable": "l’image n’a pas pu être lue",
     "uploadUnsupported": "ce n’est pas une image",
+    "viewGiven_one": "{{count}} étape affiche maintenant la vue de l’étape {{number}}",
+    "viewGiven_many": "{{count}} étapes affichent maintenant la vue de l’étape {{number}}",
+    "viewGiven_other": "{{count}} étapes affichent maintenant la vue de l’étape {{number}}",
     "zoom": {
       "updatedList": "Étapes agrandies {{numbers}} mises à jour",
       "updatedOne": "Étape agrandie {{number}} mise à jour",
@@ -178,7 +188,7 @@
   "foldIo": {
     "imported3dFirstOrder": "Importé en 3D avec le premier ordre des couches trouvé. D’autres ordres des couches pourraient aussi plier ce patron.",
     "noStep": "Il n’y a encore aucune étape à exporter.",
-    "pathBroken": "Une étape de cette séquence ne se plie plus\u00a0: les étapes ne peuvent être ni envoyées ni exportées.",
+    "pathBroken": "Une étape de cette séquence ne se plie plus : les étapes ne peuvent être ni envoyées ni exportées.",
     "sheetOnScreen": "Allez à une étape pour l’exporter.",
     "tooLarge": "Cette séquence est trop grande pour être exportée dans un seul fichier FOLD.",
     "unavailable": "Le moteur de pliage s’est arrêté avant d’avoir fini. Réessayez."

@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { StepPress } from '../../../lib/steps/stepSelection';
+import type { ListPress } from '../../../lib/listSelection';
 import type { TurnKind } from '../../../lib/steps/turn';
 import { StepCard, StepCardBadge } from './StepCard';
 import { StepsGrid, type StepsGridDropTarget } from './StepsGrid';
@@ -64,7 +64,7 @@ function render(
     /** Each press by id alone, and a press between the cards as null. */
     onSelect?: (id: string | null) => void;
     /** Each press with its modifiers. */
-    onPress?: (id: string, press: StepPress) => void;
+    onPress?: (id: string, press: ListPress) => void;
     onDelete?: (id: string) => void;
     dropTarget?: StepsGridDropTarget | null;
     insert?: { label: string; onInsertBefore: (id: string) => void };

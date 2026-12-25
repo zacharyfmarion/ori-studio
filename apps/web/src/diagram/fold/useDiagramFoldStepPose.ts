@@ -37,6 +37,7 @@ import {
   type DiagramScenePicture,
   type DiagramStep,
 } from '../document/diagramDocument';
+import type { CapturedPicture } from '../capture/captureFolded';
 import type { FoldStepCaptureInput } from './foldStepCapture';
 import { spreadDiagramFoldStep, turnDiagramFoldStepTo } from './foldStepActions';
 import { storedTurnOf, type DiagramStepTurn } from '../capture/stepTurn';
@@ -170,7 +171,18 @@ function pictureKey(stepId: string, source: DiagramFoldStepSource): string {
   ]);
 }
 
-/** The picture `source` would show with `spread`, from what it is drawn from; null when that is not read yet. */
+/** A captured picture as a scene a preview shows; null for none, or one kept as a drawing. */
+function scenePictureOf(captured: CapturedPicture | null): DiagramScenePicture | null {
+  return captured?.kind === 'picture' && captured.picture.kind === 'scene'
+    ? captured.picture
+    : null;
+}
+
+/**
+ * The picture `source` would show with `spread`, from what it is drawn from;
+ * null when that is not read yet. The picture alone, as every preview draws
+ * it: the step's marks are laid once, by the capture the drag's end makes.
+ */
 function drawWith(
   key: string,
   source: DiagramFoldStepSource,
@@ -189,13 +201,13 @@ function drawWith(
     input.picture.shown.spatial
   )
     return null;
-  const { captured } = fold.foldStepPicture(input.picture, { ...source.render, spread });
-  return captured.kind === 'picture' && captured.picture.kind === 'scene' ? captured.picture : null;
+  return scenePictureOf(fold.foldStepCapturedPicture(input.picture, { ...source.render, spread }));
 }
 
 /**
  * The picture `source` would show turned to `turn`, from what it is drawn
- * from: null when that is not read yet, or for a Default spread, whose live
+ * from, the picture alone as {@link drawWith}'s: null when that is not read
+ * yet, for a state that went 3D since, or for a Default spread, whose live
  * view turns itself.
  */
 function drawTurned(
@@ -209,11 +221,9 @@ function drawTurned(
   const input = inputs.get(key);
   const fold = loadedFold();
   if (!fold || !input || input === 'reading') return null;
-  const { captured } = fold.foldStepPicture(input.picture, {
-    ...render,
-    rotationDeg: storedTurnOf(turn),
-  });
-  return captured.kind === 'picture' && captured.picture.kind === 'scene' ? captured.picture : null;
+  return scenePictureOf(
+    fold.foldStepCapturedPicture(input.picture, { ...render, rotationDeg: storedTurnOf(turn) })
+  );
 }
 
 /**

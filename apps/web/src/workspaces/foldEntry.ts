@@ -9,7 +9,7 @@
  */
 
 // The panes: the workspace's dock panel and its side panes (docked, or a phone's drawer).
-export { FoldPanel } from '../components/panels/FoldPanel';
+export { FoldPanelWithArrows as FoldPanel } from './FoldPanelWithArrows';
 export { FoldPaperPanel } from '../components/panels/FoldPaperPanel';
 export { FoldStepPanel } from '../components/panels/FoldStepPanel';
 // The overlays the App root mounts: Import CP, an insert's own dialog, and the Diagram's From
@@ -20,7 +20,7 @@ export { DiagramFoldBrowser } from '../components/diagram/DiagramFoldBrowser';
 // The session that replays the shown sequence on the fold engine, and what Diagram reads from it.
 export { foldSession } from '../store/workspaceStore/foldSession';
 export { captureFoldStep, readFoldStepCapture } from '../diagram/fold/foldStepCapture';
-export { foldStepPicture } from '../diagram/fold/foldStepPicture';
+export { foldStepCapturedPicture } from '../diagram/fold/foldStepPicture';
 export { readFoldStep3dView } from '../diagram/fold/foldStep3dView';
 export { pullFoldTargets } from '../diagram/fold/foldPull';
 export { foldPathMerges } from '../diagram/fold/foldStepMergeSession';

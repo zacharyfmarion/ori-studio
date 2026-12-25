@@ -192,13 +192,16 @@
     "missingFiles": "图解的字体中没有 {{characters}}：文件中会各显示为一个方框。",
     "missingPdf": "图解的字体中没有 {{characters}}，因此无法生成 PDF。请修改文字，或导出步骤文件。",
     "missingSvg": "图解的字体中没有 {{characters}}：SVG 中会交由打开它的应用的字体显示。",
+    "modelDiagram": "与图解一致",
+    "modelFill": "填满",
+    "modelOne": "同一比例",
+    "modelSize": "模型大小",
+    "modelSizeHelp": "“与图解一致”会在模型变小后放大绘制。“填满”把每一步放大到文件能容纳的最大尺寸。“同一比例”从不放大，因此模型会随折叠变小。",
     "moreSteps_other": "另外 {{count}} 步",
     "nextFile": "下一步",
     "nextPage": "下一页",
     "nextSpread": "下一个跨页",
     "nothing": "还没有带图的步骤：没有可导出的内容。",
-    "number": "步骤编号",
-    "numberHelp": "在每个文件中绘入步骤编号。",
     "pageCount_other": "{{count}} 页",
     "pageLabel": "第 {{number}} 页",
     "pagerLabel": "{{label}} · 第 {{index}}/{{total}}",
@@ -221,14 +224,15 @@
     "printShopHint": "{{bleed}} 毫米出血、裁切框和裁切标记。",
     "resolution": "分辨率",
     "retry": "重试",
-    "sameSize": "所有步骤尺寸相同",
-    "sameSizeHelp": "每个文件都采用下面的尺寸，使各步骤对齐。关闭后，每个文件按其图裁切。无论哪种方式，所有步骤都以同一比例绘制。",
+    "sameSize": "所有步骤画布相同",
+    "sameSizeHelp": "每个文件都采用下面的尺寸，使各步骤对齐。关闭后，每个文件按其图裁切。",
     "saveFailed": "无法导出：{{message}}",
     "sizeMm": "{{width}} × {{height}} 毫米",
     "sizePx": "{{width}} × {{height}} 像素",
     "spreadCount_other": "{{count}} 个跨页",
     "spreadLabel": "第 {{first}}–{{last}} 页",
     "stepLabel": "第 {{number}} 步",
+    "stepNumbersHelp": "每个步骤编号在其文件中的印法：在左上角，在步骤所画内容的左上方，以粗体放在文字之前，或不印。更改之前与页面相同。",
     "steps": "步骤文件 (ZIP)",
     "stepsHint": "每一步一张图，可用于你自己的版式。",
     "stop": "停止",
@@ -245,6 +249,13 @@
     "width": "宽度",
     "writingPdf": "正在生成 PDF…"
   },
+  "diagramFoldLines": {
+    "caption": "步骤 {{number}}，画有折到步骤 {{next}} 的折线",
+    "no": "不用了",
+    "text": "添加步骤时，Ori Studio 可以把它的折叠以山折线和谷折线绘制在前一个步骤上。以后可以在“设置”中更改，也可以在“步骤”窗格中只为一个图解更改。",
+    "title": "要自动绘制折线吗？",
+    "yes": "绘制折线"
+  },
   "drawPattern": {
     "apply": "应用",
     "discard": "你对此图样的更改尚未加入折纸图解。关闭并放弃更改？",
@@ -252,7 +263,9 @@
     "edgeMoved": "纸张边缘已更改：请先撤销该更改，再添加此步骤",
     "editTitle": "编辑图样",
     "fixToAdd": "请先修复可折叠性错误，再添加此步骤",
+    "fixToAddFolded": "请先修复可折叠性错误，再添加为折叠图",
     "fixToApply": "请先修复可折叠性错误，再应用此图样",
+    "fixToApplyFolded": "请先修复可折叠性错误，再应用为折叠图",
     "fromSheet": "来自平整的纸",
     "fromSheetInsert": "来自平整的纸；后续步骤会重新折叠",
     "fromStep": "来自第 {{number}} 步",
@@ -948,6 +961,11 @@
       "light": "浅色"
     },
     "close": "关闭设置",
+    "diagram": {
+      "autoFoldLines": "自动绘制折线",
+      "autoFoldLinesHint": "添加步骤时，会把折成该步骤所需的折叠以山折线和谷折线绘制在前一个步骤上。",
+      "foldLines": "折线"
+    },
     "general": {
       "analytics": "发送匿名使用分析数据和崩溃报告以帮助改进 Ori Studio",
       "privacy": "隐私",
@@ -1162,10 +1180,11 @@
     },
     "tab": {
       "appearance": "外观",
+      "diagram": "图解工作区",
       "general": "常规",
       "paper": "纸张",
       "shortcuts": "快捷键",
-      "workspace": "工作区"
+      "workspace": "编辑工作区"
     },
     "title": "设置",
     "updates": {

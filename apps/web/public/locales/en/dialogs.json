@@ -195,14 +195,17 @@
     "missingFiles": "The diagram’s fonts have no {{characters}}: the files draw a box for each.",
     "missingPdf": "The diagram’s fonts have no {{characters}}, so a PDF can’t be made. Change the text, or export step files.",
     "missingSvg": "The diagram’s fonts have no {{characters}}: the SVG leaves them to the fonts of whatever opens it.",
+    "modelDiagram": "Match diagram",
+    "modelFill": "Fill",
+    "modelOne": "One scale",
+    "modelSize": "Model size",
+    "modelSizeHelp": "Match diagram zooms in as the model gets small. Fill draws each step as large as its file holds. One scale never zooms, so the model shrinks as it is folded.",
     "moreSteps_one": "{{count}} more",
     "moreSteps_other": "{{count}} more",
     "nextFile": "Next step",
     "nextPage": "Next page",
     "nextSpread": "Next spread",
     "nothing": "No step has a picture yet: there is nothing to export.",
-    "number": "Step number",
-    "numberHelp": "Draws the step’s number into its file.",
     "pageCount_one": "{{count}} page",
     "pageCount_other": "{{count}} pages",
     "pageLabel": "Page {{number}}",
@@ -227,8 +230,8 @@
     "printShopHint": "{{bleed}} mm bleed, trim box and crop marks.",
     "resolution": "Resolution",
     "retry": "Try again",
-    "sameSize": "Same size for every step",
-    "sameSizeHelp": "Every file is the size below, so the steps line up. Off, each file is cut to its drawing. Either way every step is drawn at one scale.",
+    "sameSize": "Same canvas for every step",
+    "sameSizeHelp": "Every file is the size below, so the steps line up. Off, each file is cut to its drawing.",
     "saveFailed": "Couldn’t export: {{message}}",
     "sizeMm": "{{width}} × {{height}} mm",
     "sizePx": "{{width}} × {{height}} px",
@@ -236,6 +239,7 @@
     "spreadCount_other": "{{count}} spreads",
     "spreadLabel": "Pages {{first}}–{{last}}",
     "stepLabel": "Step {{number}}",
+    "stepNumbersHelp": "How each step’s number prints in its file: at the top left corner, by the top left of what the step draws, in bold before its text, or not at all. The same as on the pages until you change it.",
     "steps": "Step files (ZIP)",
     "stepsHint": "A picture of each step, for a layout of your own.",
     "stop": "Stop",
@@ -253,6 +257,13 @@
     "width": "Width",
     "writingPdf": "Writing PDF…"
   },
+  "diagramFoldLines": {
+    "caption": "Step {{number}}, with the folds that make step {{next}}",
+    "no": "No Thanks",
+    "text": "When you add a step, Ori Studio can draw its folds on the step before it, as mountain and valley lines. You can change this later in Settings, or for one diagram in the Step pane.",
+    "title": "Draw fold lines automatically?",
+    "yes": "Draw Fold Lines"
+  },
   "drawPattern": {
     "apply": "Apply",
     "discard": "Your changes to this pattern aren’t in the diagram yet. Close and discard them?",
@@ -260,7 +271,9 @@
     "edgeMoved": "The paper’s edge has changed: undo that to add the step",
     "editTitle": "Edit pattern",
     "fixToAdd": "Fix the foldability errors to add this step",
+    "fixToAddFolded": "Fix the foldability errors to add it as a folded figure",
     "fixToApply": "Fix the foldability errors to apply this pattern",
+    "fixToApplyFolded": "Fix the foldability errors to apply it as a folded figure",
     "fromSheet": "from the flat sheet",
     "fromSheetInsert": "from the flat sheet; later steps fold again",
     "fromStep": "from step {{number}}",
@@ -981,6 +994,11 @@
       "light": "Light"
     },
     "close": "Close settings",
+    "diagram": {
+      "autoFoldLines": "Draw fold lines automatically",
+      "autoFoldLinesHint": "When you add a step, the folds that make it are drawn on the step before it as mountain and valley lines.",
+      "foldLines": "Fold lines"
+    },
     "general": {
       "analytics": "Send anonymous usage analytics and crash reports to help improve Ori Studio",
       "privacy": "Privacy",
@@ -1199,10 +1217,11 @@
     },
     "tab": {
       "appearance": "Appearance",
+      "diagram": "Diagram Workspace",
       "general": "General",
       "paper": "Paper",
       "shortcuts": "Shortcuts",
-      "workspace": "Workspace"
+      "workspace": "Edit Workspace"
     },
     "title": "Settings",
     "updates": {

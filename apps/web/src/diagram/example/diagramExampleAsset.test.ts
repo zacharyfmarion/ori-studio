@@ -47,4 +47,18 @@ describe('the Diagram’s example', () => {
     expect(document?.page.titleBlock?.enabled).toBe(true);
     expect(document?.titleBlockContent?.subtitle).toBeTruthy();
   });
+
+  // Else Annotate opens the step with "The picture changed since these annotations were
+  // drawn." To clear one: check its marks there, press Keep Them Here, and save the file.
+  it('has every step’s annotations drawn on the picture the step shows', () => {
+    const document = readDiagram(diagram)?.document;
+    const steps = document ? stepsOf(document) : [];
+    expect(steps.some((step) => step.annotations.length > 0)).toBe(true);
+    const outOfStep = steps.flatMap((step, index) =>
+      step.annotations.length > 0 && step.annotatedPictureKey !== step.picture?.key
+        ? [`step ${index + 1}`]
+        : []
+    );
+    expect(outOfStep).toEqual([]);
+  });
 });

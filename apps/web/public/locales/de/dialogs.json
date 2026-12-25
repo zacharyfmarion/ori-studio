@@ -195,14 +195,17 @@
     "missingFiles": "Die Schriften des Diagramms haben kein {{characters}}: Die Dateien zeigen stattdessen je ein Kästchen.",
     "missingPdf": "Die Schriften des Diagramms haben kein {{characters}}, daher kann kein PDF erstellt werden. Ändere den Text oder exportiere die Schrittdateien.",
     "missingSvg": "Die Schriften des Diagramms haben kein {{characters}}: Das SVG überlässt sie den Schriften des Programms, das es öffnet.",
+    "modelDiagram": "Wie Diagramm",
+    "modelFill": "Füllen",
+    "modelOne": "Ein Maßstab",
+    "modelSize": "Modellgröße",
+    "modelSizeHelp": "„Wie Diagramm“ vergrößert, wenn das Modell klein wird. „Füllen“ zeichnet jeden Schritt so groß, wie er in seine Datei passt. „Ein Maßstab“ vergrößert nie, sodass das Modell beim Falten kleiner wird.",
     "moreSteps_one": "{{count}} weiterer",
     "moreSteps_other": "{{count}} weitere",
     "nextFile": "Nächster Schritt",
     "nextPage": "Nächste Seite",
     "nextSpread": "Nächste Doppelseite",
     "nothing": "Noch kein Schritt hat ein Bild: Es gibt nichts zu exportieren.",
-    "number": "Schrittnummer",
-    "numberHelp": "Zeichnet die Nummer des Schritts in seine Datei.",
     "pageCount_one": "{{count}} Seite",
     "pageCount_other": "{{count}} Seiten",
     "pageLabel": "Seite {{number}}",
@@ -227,8 +230,8 @@
     "printShopHint": "{{bleed}} mm Anschnitt, Endformat-Rahmen und Schnittmarken.",
     "resolution": "Auflösung",
     "retry": "Erneut versuchen",
-    "sameSize": "Gleiche Größe für jeden Schritt",
-    "sameSizeHelp": "Jede Datei hat die Größe unten, damit die Schritte zueinander passen. Ausgeschaltet wird jede Datei auf ihre Zeichnung zugeschnitten. In beiden Fällen werden alle Schritte im selben Maßstab gezeichnet.",
+    "sameSize": "Gleiche Fläche für jeden Schritt",
+    "sameSizeHelp": "Jede Datei hat die Größe unten, damit die Schritte zueinander passen. Ausgeschaltet wird jede Datei auf ihre Zeichnung zugeschnitten.",
     "saveFailed": "Export nicht möglich: {{message}}",
     "sizeMm": "{{width}} × {{height}} mm",
     "sizePx": "{{width}} × {{height}} px",
@@ -236,6 +239,7 @@
     "spreadCount_other": "{{count}} Doppelseiten",
     "spreadLabel": "Seiten {{first}}–{{last}}",
     "stepLabel": "Schritt {{number}}",
+    "stepNumbersHelp": "Wie die Nummer jedes Schritts in seiner Datei gedruckt wird: in der oberen linken Ecke, links oberhalb dessen, was der Schritt zeichnet, fett vor seinem Text oder gar nicht. Wie auf den Seiten, bis du es änderst.",
     "steps": "Schrittdateien (ZIP)",
     "stepsHint": "Ein Bild je Schritt, für ein eigenes Layout.",
     "stop": "Stoppen",
@@ -253,6 +257,13 @@
     "width": "Breite",
     "writingPdf": "PDF wird erstellt …"
   },
+  "diagramFoldLines": {
+    "caption": "Schritt {{number}} mit den Faltungen, die zu Schritt {{next}} führen",
+    "no": "Nein danke",
+    "text": "Beim Hinzufügen eines Schritts kann Ori Studio seine Faltungen als Berg- und Talfaltlinien auf dem Schritt davor zeichnen. Das lässt sich später in den Einstellungen ändern, für ein einzelnes Diagramm im Bereich Schritt.",
+    "title": "Faltlinien automatisch zeichnen?",
+    "yes": "Faltlinien zeichnen"
+  },
   "drawPattern": {
     "apply": "Anwenden",
     "discard": "Deine Änderungen an diesem Muster sind noch nicht im Diagramm. Schließen und verwerfen?",
@@ -260,7 +271,9 @@
     "edgeMoved": "Die Papierkante hat sich geändert: Mach das rückgängig, um den Schritt hinzuzufügen",
     "editTitle": "Muster bearbeiten",
     "fixToAdd": "Behebe die Faltbarkeitsfehler, um diesen Schritt hinzuzufügen",
+    "fixToAddFolded": "Behebe die Faltbarkeitsfehler, um es als gefaltete Figur hinzuzufügen",
     "fixToApply": "Behebe die Faltbarkeitsfehler, um dieses Muster anzuwenden",
+    "fixToApplyFolded": "Behebe die Faltbarkeitsfehler, um es als gefaltete Figur anzuwenden",
     "fromSheet": "aus dem flachen Blatt",
     "fromSheetInsert": "aus dem flachen Blatt; spätere Schritte werden neu gefaltet",
     "fromStep": "aus Schritt {{number}}",
@@ -981,6 +994,11 @@
       "light": "Hell"
     },
     "close": "Einstellungen schließen",
+    "diagram": {
+      "autoFoldLines": "Faltlinien automatisch zeichnen",
+      "autoFoldLinesHint": "Beim Hinzufügen eines Schritts werden die Faltungen, die zu ihm führen, als Berg- und Talfaltlinien auf dem Schritt davor gezeichnet.",
+      "foldLines": "Faltlinien"
+    },
     "general": {
       "analytics": "Anonyme Nutzungsstatistiken und Absturzberichte senden, um Ori Studio zu verbessern",
       "privacy": "Datenschutz",
@@ -1199,10 +1217,11 @@
     },
     "tab": {
       "appearance": "Darstellung",
+      "diagram": "Diagramm",
       "general": "Allgemein",
       "paper": "Papier",
       "shortcuts": "Tastenkürzel",
-      "workspace": "Arbeitsbereich"
+      "workspace": "Bearbeiten"
     },
     "title": "Einstellungen",
     "updates": {

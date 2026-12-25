@@ -66,6 +66,7 @@ import {
   foldArrowTrim,
   foldReturnOffset,
   halfArrowheadPath,
+  headReadsInDots,
   oneWayArrow,
   oneWayArrowDrawn,
   pleatArrowDrawn,
@@ -77,6 +78,7 @@ import {
   repeatArrowPathData,
   repeatArrowShape,
   repeatArrowSize,
+  returnStroke,
   reversedStretches,
   ringPieces,
   strokePieces,
@@ -448,6 +450,29 @@ describe('arrowheadSize', () => {
   });
 });
 
+describe('headReadsInDots', () => {
+  const long = (length: number, turn = 0) =>
+    arrowheadAt({ x: 31, y: 47 }, { x: Math.cos(turn), y: Math.sin(turn) }, length);
+
+  it('is so of a head at the pen’s full size, whichever way it points, and of no smaller one', () => {
+    for (let turn = 0; turn < 2 * Math.PI; turn += 0.1) {
+      expect(headReadsInDots(long(8.5 * CARD.ink, turn), CARD)).toBe(true);
+      expect(headReadsInDots(long(8.4 * CARD.ink, turn), CARD)).toBe(false);
+    }
+  });
+
+  it('is so of every head of a pen heavy enough to draw them all longer than that', () => {
+    const heavy = withPens(CARD, {
+      ...DIAGRAM_LINE_INK,
+      arrow: { ...DIAGRAM_LINE_INK.arrow, width: 4 },
+    });
+    const tiny = foldArrowArc([0.5, 0.5], [0.52, 0.5], CENTRE);
+    if (!tiny) throw new Error('no arc');
+    expect(headReadsInDots(oneWayArrowDrawn(tiny, heavy, []).head, heavy)).toBe(true);
+    expect(headReadsInDots(oneWayArrowDrawn(tiny, CARD, []).head, CARD)).toBe(false);
+  });
+});
+
 /** The arrow's stroke width in a projector's own units. */
 function stroke(project: typeof CARD): number {
   return project.pens.arrow.width * project.ink;
@@ -730,6 +755,50 @@ describe('foldArrowTrim', () => {
       expect(ratio).toBeGreaterThan(0.85);
       expect(ratio).toBeLessThan(1.2);
     }
+  });
+});
+
+describe('a return drawn beside its arrow (`tightReturn`)', () => {
+  /** A fold across the card, bowed `bend` of its length, its return both ways, in sheet units. */
+  function returns(bend: number) {
+    const out = arcThroughPoints([1, 0.5], [0.5, 0.5 + bend], [0, 0.5]);
+    if (!out) throw new Error('no arc');
+    const offset = foldReturnOffset(out, CARD) / CARD.scale;
+    const usual = returnStroke(out, offset);
+    const tight = returnStroke(out, offset, true);
+    if (!usual || !tight) throw new Error('no return');
+    return { out, usual, tight };
+  }
+  const near = (a: readonly [number, number], b: readonly [number, number]) =>
+    Math.hypot(a[0] - b[0], a[1] - b[1]);
+  /** How far outside its arrow's circle a return runs at most: none where it crosses back inside. */
+  const standsOff = (back: DiagramArc, out: DiagramArc) =>
+    arcPolyline(back).map((p) => near(p, out.center) - out.radius);
+
+  it('runs from the same turn to the same end as the usual return, turning as its arrow does', () => {
+    const { out, usual, tight } = returns(0.134);
+    const [beside, wide] = [arcPolyline(tight), arcPolyline(usual)];
+    expect(near(beside[0]!, wide[0]!)).toBeLessThan(1e-12);
+    expect(near(beside.at(-1)!, wide.at(-1)!)).toBeLessThan(1e-12);
+    expect(arcExtent(tight)).toBeCloseTo(arcExtent(out), 9);
+    expect(arcExtent(tight)).toBeLessThan(arcExtent(usual));
+  });
+
+  it('runs nearer its arrow than the usual return, on its outer side the whole way', () => {
+    const { out, usual, tight } = returns(0.134);
+    const [beside, wide] = [standsOff(tight, out), standsOff(usual, out)];
+    // Never farther out than at its end, beside the tail, where the usual return bows out past that.
+    expect(Math.max(...beside)).toBeCloseTo(beside.at(-1)!, 9);
+    expect(Math.max(...wide)).toBeGreaterThan(1.3 * wide.at(-1)!);
+    // Halfway back, half as far out or less; and never across its arrow.
+    const half = (each: number[]) => each[Math.floor(each.length / 2)]!;
+    expect(half(beside)).toBeLessThan(half(wide) / 2);
+    expect(Math.min(...beside)).toBeGreaterThan(-1e-9);
+  });
+
+  it('turns no more than the usual return where its arrow turns further', () => {
+    const { usual, tight } = returns(0.3);
+    expect(tight).toEqual(usual);
   });
 });
 

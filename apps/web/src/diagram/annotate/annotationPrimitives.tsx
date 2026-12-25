@@ -13,7 +13,8 @@
  * - A fold arrow, a push, a white arrow, the turn-over and rotate glyphs are
  *   step-diagram primitives drawn by `diagramShapes`, in the style's arrow
  *   ink, with no paper to clip to: an annotation is the author's own mark,
- *   one ink wherever it lies.
+ *   one ink wherever it lies. A hooked fold arrow is a path arrow whose hook
+ *   is worked out where it is drawn, at that drawing's ink, as a head's size is.
  * - A circle is References' ring round a point (`point`, highlight), in the
  *   annotation pen — three quarters of the style's arrow pen, in its ink
  *   (decision 7) — so an arrow that lands on it stops at its rim, as
@@ -88,7 +89,7 @@ import {
   strokeAttributes,
   type DiagramRenderContext,
 } from '../../lib/stepDiagram/DiagramPrimitives';
-import type { StepDiagramPrimitive } from '../../lib/stepDiagram/stepDiagramModel';
+import type { GoingUnder, StepDiagramPrimitive } from '../../lib/stepDiagram/stepDiagramModel';
 import { diagramInlineInk, type DiagramInlineInk } from '../../lib/stepDiagram/diagramColors';
 import { markRingWidth } from '../../lib/stepDiagram/labelLayout';
 import { markReach, type DiagramMarkPrimitive } from '../../lib/stepDiagram/markReach';
@@ -100,11 +101,20 @@ import {
 } from '../../lib/stepDiagram/sheetHalo';
 import { canvasDiagramInk, canvasDiagramPens, penInk } from '../../lib/stepDiagram/diagramInk';
 import {
+  middleOf,
+  partOutlines,
+  runsUnderPaper,
+  stretchesUnder,
+  strokeParts,
+  type MarkUnder,
+} from '../../lib/stepDiagram/strokeUnder';
+import {
   arcThroughPoints,
   createOverlayProjector,
   divisionsDrawn,
+  polygonPathData,
   strokePieces,
-  type HiddenStretches,
+  type DiagramProjector,
   type PathArrowFold,
 } from '../../lib/stepDiagram/stepDiagramGeometry';
 import { referencesPaperTokens } from '../../cp-workspace/references/usePaperStyleTokens';
@@ -112,10 +122,11 @@ import type {
   PaperItem,
   PaperLineItem,
   PaperLineRole,
+  PaperMarkupItem,
   PaperScene,
 } from '../../lib/paper/paperScene';
-import { mmToCssPx, penForRole } from '../../lib/paper/paperSvg';
-import { PT_TO_CSS_PX, type PaperStyle } from '../../lib/paper/paperStyle';
+import { mmToCssPx, penDashPt, penForRole } from '../../lib/paper/paperSvg';
+import { PT_TO_CSS_PX, type PaperStyle, type Pen } from '../../lib/paper/paperStyle';
 import { applyPaperStylePolicy, PAPER_STYLE_POLICIES } from '../../lib/paper/paperStyleResolve';
 import { graphemesOf } from '../../lib/paper/textWrap';
 import { REFERENCE_COLORS } from '../../themes/applyTheme';
@@ -136,7 +147,6 @@ import type { DiagramFontKey } from '../fonts/diagramFontFaces';
 import {
   arrowApex,
   arrowShape,
-  behindEnds,
   CALLOUT_TEXT_SIZE,
   calloutDrawnBox,
   calloutShape,
@@ -150,7 +160,8 @@ import {
   DEFAULT_WHITE_ARROW,
   glyphAngleOf,
   glyphScaleOf,
-  isArrowKind,
+  hookedArrowCubics,
+  hookStand,
   LABEL_SIZE,
   labelHalfWidth,
   pathCubics,
@@ -158,20 +169,24 @@ import {
   repeatCount,
   shadeCorners,
   MIN_SHADE_CORNERS,
+  startsFromTail,
   straightPath,
   type CalloutShape,
   type CloseUpShape,
   type PictureFrame,
   type PicturePoint,
 } from './annotationModel';
-import { arrowPolyline } from './annotationHit';
+import type { DrawnArrowhead } from './annotationHit';
 import { areaBox, areaOutlineOf, type AreaOutline } from './areaOutline';
 import { frameWindow, zoomCornerRadius, zoomOutlineOf, zoomShapeOf } from '../zoom/zoomModel';
 import { ANNOTATION_INK_MM } from './canvasInk';
-import { hiddenArcs, hiddenStretches } from './behindFlaps';
+import type { CoverOver } from './markDepth';
+import { underPaper, type MarkUnderPaper } from './markUnder';
 import { perAnnotation } from './perAnnotation';
 import { TEXT_HALO_EMS } from './textStyle';
 import { PICTURE_POINT_EPSILON, type PictureLayers } from './pictureGeometry';
+import { drawnRunOn } from './runOnDrawn';
+import { drawnHeads } from './runOnHeads';
 import { shadedColor, shadePaint, type ShadePaint } from './shadeColor';
 import { shadeOutline, type InkedLine } from './shadeOutline';
 
@@ -326,6 +341,10 @@ export interface AnnotationLine {
   halfWidth: number;
   /** Its piece, from its start: a line behind a flap is drawn in pieces, each in its role's pen (15e). */
   part?: number;
+  /** `dot` where its pen's dash is centred on the dot rather than a dash: a short mountain line run on (`runOnDrawn.ts`). */
+  dashCentre?: 'dot';
+  /** What of it is drawn, as outlines to fill, on one that passes under the paper's edge (`strokeUnder`): as a line in its pen, unsaid. */
+  cut?: { d: string; color: string };
 }
 
 /** A References line, as a solid line compiles to one (17a). */
@@ -484,6 +503,12 @@ const annotationInk = perSeenStyle((seen): DiagramInlineInk => {
   };
 });
 
+/** What a line is where it is under the paper, dotted in its own pen; one that does not say so is a hidden line there. */
+const OWN_DOTS: Partial<Record<PaperLineRole, PaperLineRole>> = {
+  'diagram-valley': 'diagram-valley-hidden',
+  'diagram-mountain': 'diagram-mountain-hidden',
+};
+
 /** The head a shaped fold arrow carries, by its kind. */
 const PATH_FOLD = {
   'valley-arrow': 'valley',
@@ -567,7 +592,36 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
             fold: PATH_FOLD[annotation.kind],
             ...back,
             ...constantHeadOf(annotation),
+            // A hooked one's loop, shaped by hand, still starts on its corner, as its hook did.
+            ...(startsFromTail(annotation) ? { fromTail: true } : {}),
+          },
+        };
+      }
+      if (shape.kind === 'hook') {
+        // Drawn along its hook, worked out from its ends where the drawing's ink
+        // is known (`pathArrowPath`): its path is the hook as the canvas draws it,
+        // for a reader that does not work it out. One whose ends meet draws nothing.
+        const hook = hookedArrowCubics(annotation);
+        if (!hook) return null;
+        return {
+          kind: 'mark',
+          primitive: {
+            kind: 'path-arrow',
+            path: hook.map(([a, b, c, d]) => [up(a), up(b), up(c), up(d)] as const),
+            fold: PATH_FOLD[annotation.kind],
+            // Its side unchanged: the page's left of its travel is the left with y up, as `up` turns it.
+            hook: {
+              from: up(from),
+              to: up(to),
+              side: shape.side,
+              look: shape.look,
+              // A U standing on a tip, drawn at its print size wherever it is drawn.
+              ...(shape.standsOn ? { stand: hookStand(shape.standsOn, up) } : {}),
+            },
+            ...constantHeadOf(annotation),
             ...fromTailOf(annotation),
+            // Only when set: a loop laid before it draws its return as it did.
+            ...(annotation.tightReturn === true ? { tightReturn: true } : {}),
           },
         };
       }
@@ -577,7 +631,14 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
         kind: 'mark',
         primitive:
           annotation.kind === 'fold-unfold-arrow'
-            ? { kind: 'fold-arrow', out, ...constantHeadOf(annotation), ...fromTailOf(annotation) }
+            ? {
+                kind: 'fold-arrow',
+                out,
+                ...constantHeadOf(annotation),
+                ...fromTailOf(annotation),
+                // Only when set: a return laid before it draws as it did.
+                ...(annotation.tightReturn === true ? { tightReturn: true } : {}),
+              }
             : {
                 kind: 'one-way-arrow',
                 out,
@@ -794,46 +855,99 @@ export function annotationTextRuns(
 }
 
 /**
- * Where a mark lies behind a flap (15e), as shares of its length from its
- * tail — a circle's, of its ring — worked out along the line it is drawn
- * along: a fold arrow's arc or path, a pleat arrow's or a line's chord.
- * Nothing for a mark in front, or of a kind no end of which is ever behind.
+ * A mark's primitive as it is drawn: whole, or, where the mark is `under` the
+ * paper ({@link underPaper}), its stretches there dotted, and its head where
+ * that is under it too; or, hidden there, not drawn, an arrow's head tucked
+ * under the paper it goes under. At its Depths it is drawn passing under the
+ * paper's edge at each place it goes under one.
  */
-function behindStretches(
-  annotation: KnownDiagramAnnotation,
-  layers: PictureLayers,
-  ringRadius: number
-): HiddenStretches | undefined {
-  const { behind } = annotation;
-  if (!behind || behindEnds(annotation.kind).length === 0) return undefined;
-  if (annotation.kind === 'circle')
-    return behind.from ? hiddenArcs(annotation.from, ringRadius, behind.from, layers) : undefined;
-  const line = isArrowKind(annotation.kind)
-    ? arrowPolyline(annotation)
-    : [annotation.from, annotation.to];
-  return hiddenStretches(line, behind, layers);
-}
-
-/** A mark drawn with its `hidden` stretches dotted: the kinds a stretch behind a flap is drawn on. */
-function withHidden(primitive: AnnotationPrimitive, hidden: HiddenStretches): AnnotationPrimitive {
+export function underFlaps(
+  primitive: AnnotationPrimitive,
+  mark: KnownDiagramAnnotation,
+  under: MarkUnderPaper | null
+): AnnotationPrimitive {
+  if (!under) return primitive;
+  const { stretches, head, tip } = under;
+  const goesUnder = goingUnder(under);
+  const leftOut = mark.under?.hidden === true;
+  if (primitive.kind === 'white-arrow') {
+    const papers = (goesUnder ?? []).flatMap(({ part = [0, 1], ...paper }) =>
+      paper.cover.length > 0 ? [{ ...paper, part }] : []
+    );
+    if (papers.length === 0 && tip === undefined) return primitive;
+    return {
+      ...primitive,
+      under: {
+        papers,
+        ...(tip === undefined ? {} : { tip }),
+        ...(leftOut ? { leftOut } : {}),
+      },
+    };
+  }
+  if (stretches.length === 0) return primitive;
+  const hidden = { hidden: stretches, ...(goesUnder ? { goesUnder } : {}) };
   switch (primitive.kind) {
     case 'fold-arrow':
     case 'one-way-arrow':
     case 'path-arrow':
+      return {
+        ...primitive,
+        ...hidden,
+        ...(leftOut ? { leftOut } : head ? { headDotted: true } : {}),
+      };
     case 'pleat-arrow':
+      return { ...primitive, ...hidden, ...(head ? { headDotted: true } : {}) };
     case 'point':
     case 'line':
-      return { ...primitive, hidden };
+      return { ...primitive, ...hidden };
     default:
       return primitive;
   }
 }
 
+/** The paper over a mark at its Depths, in the primitives' space; none said of one without Depths. */
+function goingUnder({
+  covers,
+}: MarkUnderPaper): (GoingUnder & Pick<CoverOver, 'part'>)[] | undefined {
+  return covers?.map(({ cover, ...line }) => ({
+    cover: cover.map((ring) => ring.map(up)),
+    ...line,
+  }));
+}
+
+/**
+ * What is drawn of a line `from` one point to another in the drawing at its
+ * Depth, as outlines to fill, for each of its pieces in turn (`strokePieces`):
+ * what is in front, in `pen`, cut along the paper's edge, or its dots there,
+ * in `dotPen`.
+ */
+function cutLine(
+  ends: readonly [from: readonly [number, number], to: readonly [number, number]],
+  under: MarkUnder,
+  project: DiagramProjector,
+  { pen, dotPen }: { pen: Pen; dotPen: Pen }
+): { d: string; color: string }[] {
+  const middle = middleOf(ends.map(([x, y]) => ({ x, y })));
+  const pens = {
+    pen: pen.width * PT_TO_CSS_PX,
+    dotPen: dotPen.width * PT_TO_CSS_PX,
+    round: pen.cap === 'round',
+    dash: penDashPt(pen)?.map((run) => run * PT_TO_CSS_PX),
+  };
+  const stretches = stretchesUnder(under, project, pens.dotPen);
+  const runs = runsUnderPaper(middle, middle.length, stretches, pens);
+  return strokeParts(middle, runs, pens).map((part) => ({
+    d: partOutlines(part, pens).map(polygonPathData).join(' '),
+    color: (part.hidden ? dotPen : pen).color,
+  }));
+}
+
 /**
  * The annotations compiled for a frame `frame` whose longer side is `framePx`
  * CSS px. One this build cannot read is not drawn: only its own build knows
- * what it is. Given its picture's `layers` — a flat fold's — a mark behind a
- * flap is dotted where it is under it (15e); without, it is drawn in front.
+ * what it is. Given its picture's `layers` — a flat fold's — a mark is dotted
+ * where it is under the paper (15e), or left out there, an arrow that is
+ * hidden; without, it is drawn in front.
  * Given its `paper` — a References picture's (17b) — a label's halo is
  * filled with the face it stands on, and across the sheet's edge with the
  * face on it and the page's white off it (rf6); without, with the page's
@@ -888,24 +1002,42 @@ export function annotationDrawing(
   // A callout's pens: the arrow pen round its box, the annotation pen — a circle's ring's — along its line.
   const boxPen = calloutPen(style);
   const linePen = markRingWidth(project);
-  // A circle's ring, in picture units: where a ring behind a flap is worked out.
-  const ringRadius = (project.marks.ringRadius * project.ink) / framePx;
+  // The sizes a mark goes under a flap at, in picture units: a circle's ring's, and the pens it is drawn beside.
+  const inPicture = ({ width, color }: Pen) => ({ width: (width * PT_TO_CSS_PX) / framePx, color });
+  const sizes = {
+    ink: ink / framePx,
+    ringRadius: (project.marks.ringRadius * project.ink) / framePx,
+    pens: {
+      edge: inPicture(surface.edges),
+      valley: inPicture(surface.valleyDiagramCreases),
+      mountain: inPicture(surface.mountainDiagramCreases),
+      arrow: inPicture(seen.arrows),
+    },
+  };
+  // The step's arrowheads as drawn here, which a short line's run-on keeps clear of: worked out once, when one runs on.
+  let heads: readonly DrawnArrowhead[] | null = null;
+  const headsDrawn = () => (heads ??= drawnHeads(annotations, framePx, ink));
   for (const annotation of annotations) {
     if (!isKnownAnnotation(annotation)) continue;
     const compiled = compiledAnnotation(annotation);
     if (!compiled) continue;
-    // Behind a flap, on a picture that knows its layers.
-    const hidden =
-      layers && annotation.behind
-        ? behindStretches(
-            annotation,
-            layers,
-            annotation.kind === 'circle' ? (annotation.radius ?? ringRadius) : ringRadius
-          )
-        : undefined;
+    // Under the paper, on a picture that knows its layers.
+    const under = layers && underPaper(annotation, { layers, marks: annotations, ...sizes });
+    const hidden = under?.stretches;
     switch (compiled.kind) {
       case 'line': {
         const [a, b] = [at(compiled.from), at(compiled.to)];
+        if (!hidden?.length && annotation.runsOn) {
+          // Too short to read at this size: run on past its ends until it shows its pattern.
+          const pen = penForRole(surface, compiled.role);
+          lines.push({
+            id: annotation.id,
+            role: compiled.role,
+            ...drawnRunOn(a, b, annotation.runsOn, pen, headsDrawn),
+            halfWidth: ((pen?.width ?? 0) * PT_TO_CSS_PX) / 2,
+          });
+          break;
+        }
         if (!hidden?.length) {
           lines.push({
             id: annotation.id,
@@ -916,9 +1048,17 @@ export function annotationDrawing(
           });
           break;
         }
-        // A line behind a flap is a drawn piece and a hidden-line piece, each its role's pen.
+        // A line behind a flap is a drawn piece and a dotted one, each its role's pen.
+        const behind =
+          (annotation.under?.ownPen && OWN_DOTS[compiled.role]) || ('diagram-hidden' as const);
+        const goesUnder = goingUnder(under!);
+        const [pen, dotPen] = [compiled.role, behind].map((role) => penForRole(surface, role));
+        const cut =
+          goesUnder && pen && dotPen
+            ? cutLine([a, b], { hidden, goesUnder }, project, { pen, dotPen })
+            : [];
         strokePieces(0, 1, hidden).forEach((piece, part) => {
-          const role = piece.hidden ? 'diagram-hidden' : compiled.role;
+          const role = piece.hidden ? behind : compiled.role;
           lines.push({
             id: annotation.id,
             part,
@@ -926,6 +1066,7 @@ export function annotationDrawing(
             a: [a[0] + (b[0] - a[0]) * piece.start, a[1] + (b[1] - a[1]) * piece.start],
             b: [a[0] + (b[0] - a[0]) * piece.end, a[1] + (b[1] - a[1]) * piece.end],
             halfWidth: ((penForRole(surface, role)?.width ?? 0) * PT_TO_CSS_PX) / 2,
+            ...(cut[part] ? { cut: cut[part] } : {}),
           });
         });
         break;
@@ -1071,9 +1212,7 @@ export function annotationDrawing(
         break;
       }
       case 'mark':
-        primitives.push(
-          hidden?.length ? withHidden(compiled.primitive, hidden) : compiled.primitive
-        );
+        primitives.push(underFlaps(compiled.primitive, annotation, under));
         primitiveIds.push(annotation.id);
         break;
     }
@@ -1598,6 +1737,23 @@ export function annotationMarks(
   );
 }
 
+/** What is drawn of a line that passes under the paper's edge. */
+export function cutLineElement({ d, color }: NonNullable<AnnotationLine['cut']>): ReactNode {
+  return <path d={d} fill={color} />;
+}
+
+/**
+ * SVG shapes as markup, rendered inside an `<svg>` that is then left off.
+ * React takes a camel-cased tag (a tucked head's `clipPath`) for SVG's only
+ * inside one, and outside it warns that the tag is mis-cased; what it writes
+ * for the shapes is the same either way.
+ */
+function svgMarkup(shapes: ReactNode): string {
+  const open = '<svg>';
+  const close = '</svg>';
+  return renderToStaticMarkup(<svg>{shapes}</svg>).slice(open.length, -close.length);
+}
+
 /**
  * The drawing as a paper scene: its shades as one markup item under
  * everything, then its ovals and rectangles as one (Revision 3, R3-11d B),
@@ -1607,23 +1763,28 @@ export function annotationMarks(
  * nothing.
  */
 export function annotationScene(drawing: AnnotationDrawing): PaperScene | null {
-  const lines: PaperLineItem[] = drawing.lines.map((line) => ({
-    kind: 'line',
-    role: line.role,
-    a: line.a,
-    b: line.b,
-    onBoundary: [false, false],
-    face: 0,
-    hidden: false,
-  }));
-  const svg = renderToStaticMarkup(annotationMarks(drawing)).replaceAll(
+  const svg = svgMarkup(annotationMarks(drawing)).replaceAll(
     `font-family="${INLINE_LABEL_FONT}"`,
     `font-family="${uploadTextFamily('latin')}"`
   );
   const bounds = { minX: 0, minY: 0, maxX: drawing.width, maxY: drawing.height };
+  const lines = drawing.lines.map((line): PaperLineItem | PaperMarkupItem =>
+    line.cut
+      ? { kind: 'markup', svg: svgMarkup(cutLineElement(line.cut)), bounds, hidden: false }
+      : {
+          kind: 'line',
+          role: line.role,
+          a: line.a,
+          b: line.b,
+          onBoundary: [false, false],
+          ...(line.dashCentre ? { dashCentre: line.dashCentre } : {}),
+          face: 0,
+          hidden: false,
+        }
+  );
   // Most steps have no shades or areas, and a render of none is no markup.
-  const shades = drawing.shades.length > 0 ? renderToStaticMarkup(annotationShades(drawing)) : '';
-  const areas = drawing.areas.length > 0 ? renderToStaticMarkup(annotationAreas(drawing)) : '';
+  const shades = drawing.shades.length > 0 ? svgMarkup(annotationShades(drawing)) : '';
+  const areas = drawing.areas.length > 0 ? svgMarkup(annotationAreas(drawing)) : '';
   const items: PaperItem[] = [];
   if (shades !== '') items.push({ kind: 'markup', svg: shades, bounds, hidden: false });
   if (areas !== '') items.push({ kind: 'markup', svg: areas, bounds, hidden: false });

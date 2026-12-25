@@ -96,9 +96,11 @@ import {
   angleMarkArms,
   arrowShape,
   behindEnds,
+  canHideUnder,
   CLOSE_UP_SCALE,
   DEFAULT_ROTATION,
   DEFAULT_WHITE_ARROW,
+  depthEnds,
   DIVISIONS_OFFSET_MM,
   DIVISIONS_PARTS,
   GLYPH_SCALE,
@@ -117,6 +119,7 @@ import {
   isPointKind,
   isWithinReach,
   rectangleAngle,
+  saysOwnPen,
   sinkArrowOf,
   unitsPerFrame,
   type AnnotationReach,
@@ -181,7 +184,9 @@ import {
   type DiagramAnnotation,
   type DiagramAnnotationKind,
   type DiagramBehind,
+  type DiagramFoldArrowHook,
   type DiagramImportedMark,
+  type DiagramLineRunOn,
   type DiagramPathNode,
   type DiagramPleatKinks,
   type DiagramRotation,
@@ -215,6 +220,7 @@ import {
   type DiagramTitleBlockPatternSource,
   type DiagramTitleBlockSource,
   type DiagramTurn,
+  type DiagramUnder,
   type DiagramPaperFaces,
   type DiagramScenePicture,
   type DiagramStepPlace,
@@ -226,6 +232,7 @@ import {
   type QuarterTurns,
   type ReferencesPlanSettings,
 } from './diagramDocument';
+import { readFoldLines, writeFoldLines } from './foldLinesFile';
 import { readPageArrangements, writePageArrangements } from './pageArrangements';
 import { CP_DOCUMENT_KEYS, readCpDocumentAsset, writeCpDocumentAsset } from './cpDocumentAsset';
 import { readStepLight, writeStepLight } from './stepLightFile';
@@ -278,7 +285,8 @@ export function readDiagram(value: unknown, options: ReadDiagramOptions = {}): R
   );
   const arranged = readPageArrangements(value.pageArrangements);
   const titleBlock = readTitleBlockContent(value.titleBlockContent, assets);
-  const newer = readNewerFields(value, arranged.newer, titleBlock.newer);
+  const { foldLines, newer: newerFoldLines } = readFoldLines(value.foldLines);
+  const newer = readNewerFields(value, arranged.newer, titleBlock.newer, newerFoldLines);
   const document: DiagramDocument = {
     formatVersion: DIAGRAM_FORMAT_VERSION,
     id: typeof value.id === 'string' && value.id.length > 0 ? value.id : newId('diagram'),
@@ -297,6 +305,7 @@ export function readDiagram(value: unknown, options: ReadDiagramOptions = {}): R
     ...(Object.keys(titleBlock.content).length > 0
       ? { titleBlockContent: titleBlock.content }
       : {}),
+    ...(foldLines ? { foldLines } : {}),
     ...(newer ? { newer } : {}),
   };
   // The entries only a newer build's writing names go back with it, as they came.
@@ -322,6 +331,7 @@ const DOCUMENT_KEYS = new Set([
   'thumbnails',
   'pageArrangements',
   'titleBlockContent',
+  'foldLines',
 ]);
 /**
  * The page fields a build once wrote that this one has retired (the rule at
@@ -375,12 +385,14 @@ const CUSTOM_SIZE_KEYS: ReadonlySet<string> = new Set(['widthMm', 'heightMm']);
  * page arrangement this build does not read (`pageArrangements`, read by
  * `readPageArrangements`): the page is packed here as if none were stored.
  * And so is a part of the title block's content (`readTitleBlockContent`):
- * shown as the nearest here.
+ * shown as the nearest here. A field of the fold lines it has no name for
+ * (`readFoldLines`) goes back beside this build's own.
  */
 function readNewerFields(
   value: Record<string, unknown>,
   pageArrangements: Record<string, unknown>,
-  titleBlockContent: Record<string, unknown>
+  titleBlockContent: Record<string, unknown>,
+  foldLines: DiagramNewerFields['foldLines']
 ): DiagramNewerFields | undefined {
   const fields = Object.fromEntries(
     Object.entries(value).filter(([key]) => !DOCUMENT_KEYS.has(key))
@@ -397,6 +409,7 @@ function readNewerFields(
     ...(page ? { page } : {}),
     ...(Object.keys(pageArrangements).length > 0 ? { pageArrangements } : {}),
     ...(Object.keys(titleBlockContent).length > 0 ? { titleBlockContent } : {}),
+    ...(foldLines ? { foldLines } : {}),
   };
   return Object.keys(newer).length > 0 ? newer : undefined;
 }
@@ -608,6 +621,7 @@ export function writeDiagram(
     document.page.layout === 'flow' ? document.pageArrangements : undefined,
     newer?.pageArrangements
   );
+  const foldLines = writeFoldLines(document.foldLines, newer?.foldLines);
   return {
     formatVersion: DIAGRAM_FORMAT_VERSION,
     id: document.id,
@@ -621,6 +635,7 @@ export function writeDiagram(
       Object.entries(document.assets).map(([id, asset]) => [id, writeAsset(asset)])
     ),
     ...(pageArrangements ? { pageArrangements } : {}),
+    ...(foldLines ? { foldLines } : {}),
     ...thumbnails.table(),
     ...newer?.fields,
   };
@@ -808,6 +823,10 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     path,
     back,
     constantHead,
+    tightReturn,
+    hook,
+    standsOn,
+    runsOn,
     fromTail,
     look,
     width,
@@ -833,6 +852,7 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     offset,
     numbered,
     shortDividers,
+    under,
     behind,
     radius,
     depth,
@@ -857,6 +877,14 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     ...(back !== undefined ? { back: back.map(writePathNode) } : {}),
     // Only when set: an arrow drawn before the choice is written as it was, and draws as it did.
     ...(constantHead ? { constantHead } : {}),
+    // Only when set: a return laid before it is written as it was, and draws as it did.
+    ...(tightReturn ? { tightReturn } : {}),
+    // Only when set: a fold arrow drawn before the choice is written as it was, and draws as it did.
+    ...(hook ? { hook } : {}),
+    // Only when set: a U laid before it is written as it was, and draws between its ends as it did.
+    ...(standsOn !== undefined ? { standsOn: [standsOn[0], standsOn[1]] } : {}),
+    // Only when set: a line laid before it is written as it was, and draws between its ends as it did.
+    ...(runsOn !== undefined ? { runsOn: writeRunsOn(runsOn) } : {}),
     // Only when set: a fold-and-unfold arrow drawn before the choice is written as it was, and draws as it did.
     ...(fromTail ? { fromTail } : {}),
     // Only when set: a push arrow drawn before the choice is written as it was, and draws as it did.
@@ -896,6 +924,16 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
     // A mark lifted from a References card (17d); the author's own are written as every mark was.
     ...(imported !== undefined ? { imported } : {}),
     // From end to end, as a reader expects it.
+    ...(under !== undefined
+      ? {
+          under: {
+            ...(under.from !== undefined ? { from: under.from } : {}),
+            ...(under.to !== undefined ? { to: under.to } : {}),
+            ...(under.hidden ? { hidden: under.hidden } : {}),
+            ...(under.ownPen ? { ownPen: under.ownPen } : {}),
+          },
+        }
+      : {}),
     ...(behind !== undefined
       ? {
           behind: {
@@ -915,6 +953,11 @@ function writePathNode(node: DiagramPathNode): Record<string, unknown> {
     ...(node.out !== undefined ? { out: node.out } : {}),
     ...(node.type !== undefined ? { type: node.type } : {}),
   };
+}
+
+/** How a line runs on, every field named: its first end only when it has one. */
+function writeRunsOn({ from, to, first }: DiagramLineRunOn): Record<string, unknown> {
+  return { from, to, ...(first !== undefined ? { first } : {}) };
 }
 
 function writeAsset(asset: DiagramAsset): Record<string, unknown> {
@@ -2145,24 +2188,28 @@ const ANNOTATION_FIELDS: Readonly<Record<DiagramAnnotationKind, ReadonlySet<stri
   // Every kind can be a mark lifted from a References card (17d).
   const base = ['id', 'kind', 'from', 'to', 'imported'];
   const fields = (...more: string[]) => new Set([...base, ...more]);
+  // `behindLook` and `pocket` only as this change's first builds wrote them.
+  const fold = ['bend', 'path', 'under', 'behind', 'behindLook', 'pocket', 'constantHead', 'hook'];
   return {
-    'valley-arrow': fields('bend', 'path', 'behind', 'constantHead'),
-    'mountain-arrow': fields('bend', 'path', 'behind', 'constantHead'),
-    'fold-unfold-arrow': fields('bend', 'path', 'behind', 'back', 'constantHead', 'fromTail'),
-    'pleat-arrow': fields('kinks', 'mirrored', 'behind', 'constantHead'),
+    'valley-arrow': fields(...fold),
+    'mountain-arrow': fields(...fold, 'standsOn'),
+    // `hook`, a fold-and-unfold arrow's loop over its tip; `tightReturn`, its arc's return drawn beside it;
+    // `fromTail`, its stroke started at its tail.
+    'fold-unfold-arrow': fields(...fold, 'back', 'tightReturn', 'fromTail'),
+    'pleat-arrow': fields('kinks', 'mirrored', 'under', 'behind', 'constantHead'),
     // `fishtail` only as this change's first builds wrote it (`readPushLook`).
     'push-arrow': fields('look', 'fishtail'),
-    'white-arrow': fields('path', 'width', 'tail', 'fill'),
+    'white-arrow': fields('path', 'width', 'tail', 'fill', 'under'),
     'repeat-arrow': fields('repeats'),
     'turn-over': fields('axis'),
     rotate: fields('rotate'),
-    'valley-line': fields('behind'),
-    'mountain-line': fields('behind'),
+    'valley-line': fields('under', 'behind', 'runsOn'),
+    'mountain-line': fields('under', 'behind', 'runsOn'),
     'hidden-line': fields(),
     'uncreased-line': fields(),
-    'solid-line': fields('color', 'behind'),
+    'solid-line': fields('color', 'under', 'behind'),
     label: fields('text', 'color', 'bold', 'halo', 'sizePt', 'offsetPt'),
-    circle: fields('behind', 'radius'),
+    circle: fields('under', 'behind', 'radius'),
     'right-angle': fields(),
     callout: fields('text'),
     'angle-mark': fields('other', 'ticks', 'radiusMm', 'hidden'),
@@ -2246,13 +2293,29 @@ function readAnnotationOfKind(
       : readAnnotationPoint(entry.to, reach);
   if (from === null || to === null) return null;
   if (from === NEWER || to === NEWER) return NEWER;
-  // The ends behind a flap, for a kind that has them: news before damage, as for the rest.
+  // How deep it goes in the folds, or the ends an older build put behind a flap: news before damage, as for the rest.
+  const under = readUnder(entry.under, kind);
+  if (under === NEWER || under === null) return under;
   const behind = readBehind(entry.behind, behindEnds(kind));
   if (behind === NEWER || behind === null) return behind;
+  // No build writes both.
+  if (under && behind) return NEWER;
   // An arrow's head kept its size however short it is: only a kind whose
   // fields name it gets this far with one. Unsaid, it shrinks, as it did.
   const constantHead = readFlag(entry.constantHead);
   if (constantHead === null) return null;
+  // A fold-and-unfold arc's return drawn beside it: only that kind's fields name it. Unsaid, it bows wider, as it did.
+  const tightReturn = readFlag(entry.tightReturn);
+  if (tightReturn === null) return null;
+  // A fold arrow drawn hooked: only a kind whose fields name it gets this far with one.
+  const hook = readHook(entry.hook);
+  if (hook === null || hook === NEWER) return hook;
+  // The tip a mountain fold's U stands on: only that kind's fields name it, and
+  // only its U stands on one — no build of this one writes it beside anything else.
+  const standsOn =
+    entry.standsOn === undefined ? undefined : readAnnotationPoint(entry.standsOn, reach);
+  if (standsOn === null || standsOn === NEWER) return standsOn;
+  if (standsOn && hook !== true) return NEWER;
   // A fold-and-unfold arrow's stroke started at its tail: unsaid, a rim in, as it was.
   const fromTail = readFlag(entry.fromTail);
   if (fromTail === null) return null;
@@ -2261,8 +2324,14 @@ function readAnnotationOfKind(
     kind,
     from,
     to: [to[0], to[1]],
-    ...(behind ? { behind } : {}),
+    ...(under ? { under } : {}),
+    // This change's first builds left out what was behind an end with a `behindLook` of its own.
+    ...(behind && entry.behindLook === 'hidden' ? { under: { ...behind, hidden: true } } : {}),
+    ...(behind && entry.behindLook !== 'hidden' ? { behind } : {}),
     ...(constantHead ? { constantHead: true } : {}),
+    ...(tightReturn ? { tightReturn: true } : {}),
+    ...(hook ? { hook } : {}),
+    ...(standsOn ? { standsOn } : {}),
     ...(fromTail ? { fromTail: true } : {}),
   };
   switch (kind) {
@@ -2271,8 +2340,11 @@ function readAnnotationOfKind(
     case 'fold-unfold-arrow': {
       // A shaped arrow first, before an absent bend is filled in: a path is not the default arc.
       if (entry.path !== undefined) {
-        // An arc and a path both: no build of this one writes that.
-        if (entry.bend !== undefined) return NEWER;
+        // An arc and a path both: no build of this one writes that, but for a hooked arrow shaped by hand, which
+        // keeps its side for Reset Shape.
+        if (entry.bend !== undefined && !hook) return NEWER;
+        const bend = readBend(entry.bend);
+        if (bend === null || bend === NEWER) return bend;
         const path = readPath(entry.path, reach);
         if (path === null || path === NEWER) return path;
         const first = path[0]!.at;
@@ -2280,13 +2352,14 @@ function readAnnotationOfKind(
         // The arrow's ends are its path's: one that says otherwise does not read.
         if (first[0] !== from[0] || first[1] !== from[1] || last[0] !== to[0] || last[1] !== to[1])
           return null;
-        if (entry.back === undefined) return { ...annotation, path };
+        const shaped = { ...annotation, ...(bend !== undefined ? { bend } : {}), path };
+        if (entry.back === undefined) return shaped;
         // A fold-and-unfold arrow's return shaped by hand: a path from the tip.
         const back = readPath(entry.back, reach);
         if (back === null || back === NEWER) return back;
         const start = back[0]!.at;
         if (start[0] !== to[0] || start[1] !== to[1]) return null;
-        return { ...annotation, path, back };
+        return { ...shaped, back };
       }
       // A return with no path to return along: no build of this one writes that.
       if (entry.back !== undefined) return NEWER;
@@ -2294,9 +2367,9 @@ function readAnnotationOfKind(
         const shape = arrowShape(annotation);
         return shape.kind === 'arc' ? { ...annotation, bend: shape.bend } : annotation;
       }
-      if (typeof entry.bend !== 'number' || !Number.isFinite(entry.bend) || entry.bend === 0)
-        return null;
-      return Math.abs(entry.bend) > MAX_BEND ? NEWER : { ...annotation, bend: entry.bend };
+      const bend = readBend(entry.bend);
+      if (bend === null || bend === NEWER) return bend;
+      return { ...annotation, bend: bend! };
     }
     case 'white-arrow': {
       // Always a path, with its two presets: a value either preset does not
@@ -2514,7 +2587,7 @@ function readAnnotationOfKind(
       // before damage. Its anchor, a point on the paper, dropped alone when it
       // does not read, and the window counted at its centre.
       const radius = readCloseUpRadius(entry.radius, unitsPerFrame(reach));
-      const depth = readXRayDepth(entry.depth);
+      const depth = readDepth(entry.depth);
       if (radius === NEWER) return NEWER;
       if (radius === null || depth === null) return null;
       const anchor = readPaperPoint(entry.anchor);
@@ -2532,7 +2605,12 @@ function readAnnotationOfKind(
     // Nothing beyond the fields every kind has. Each kind is named, so a new
     // one is a compile error here until it says what it reads.
     case 'valley-line':
-    case 'mountain-line':
+    case 'mountain-line': {
+      // How a line too short to show its pattern runs on past its ends.
+      const runsOn = readRunsOn(entry.runsOn);
+      if (runsOn === NEWER || runsOn === null) return runsOn;
+      return runsOn ? { ...annotation, runsOn } : annotation;
+    }
     case 'hidden-line':
     case 'uncreased-line':
       return annotation;
@@ -2618,8 +2696,8 @@ function readPath(value: unknown, reach: AnnotationReach): DiagramPathNode[] | t
   return past ? NEWER : nodes;
 }
 
-/** An x-ray's depth (Revision 3): a whole number from one, always written; anything else — unsaid too — damage. */
-function readXRayDepth(value: unknown): number | null {
+/** A mark's or an x-ray's depth: a whole number from one; anything else — unsaid too — damage. */
+function readDepth(value: unknown): number | null {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : null;
 }
 
@@ -2645,6 +2723,29 @@ function readLabelText(value: unknown): string | typeof NEWER | null {
 function readFlag(value: unknown): boolean | null {
   if (value === undefined) return false;
   return typeof value === 'boolean' ? value : null;
+}
+
+/**
+ * A fold arrow's bend: unsaid, none; a finite number other than 0 within
+ * `MAX_BEND` either way, that bend; a larger one, a newer build's; anything
+ * else, damage.
+ */
+function readBend(value: unknown): number | undefined | typeof NEWER | null {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value === 0) return null;
+  return Math.abs(value) > MAX_BEND ? NEWER : value;
+}
+
+/**
+ * How a fold arrow is hooked: unsaid or no, not; yes, its kind's own hook; a
+ * look this build draws (`tip`), that look; any other word, a newer build's;
+ * anything else, damage.
+ */
+function readHook(value: unknown): DiagramFoldArrowHook | undefined | typeof NEWER | null {
+  if (value === undefined || value === false) return undefined;
+  if (value === true) return true;
+  if (typeof value !== 'string') return null;
+  return value === 'tip' ? value : NEWER;
 }
 
 /**
@@ -2718,6 +2819,42 @@ function readFill(value: unknown): 'black' | undefined | typeof NEWER | null {
 }
 
 /**
+ * How deep a mark goes in the folds: unsaid or empty, not at all. An end its
+ * kind has no Depth at, `hidden` on a kind that is only dotted, or `ownPen` on
+ * one that never says, is a newer build's; a Depth that is not a whole number
+ * from one, or not a record, is damage.
+ */
+function readUnder(
+  value: unknown,
+  kind: DiagramAnnotationKind
+): DiagramUnder | undefined | typeof NEWER | null {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) return null;
+  const ends = depthEnds(kind);
+  const known: readonly string[] = [
+    ...ends,
+    ...(canHideUnder(kind) ? ['hidden'] : []),
+    ...(saysOwnPen(kind) ? ['ownPen'] : []),
+  ];
+  if (Object.keys(value).some((key) => !known.includes(key))) return NEWER;
+  const under: DiagramUnder = {};
+  for (const end of ends) {
+    if (value[end] === undefined) continue;
+    const depth = readDepth(value[end]);
+    if (depth === null) return null;
+    under[end] = depth;
+  }
+  const [hidden, ownPen] = [readFlag(value.hidden), readFlag(value.ownPen)];
+  if (hidden === null || ownPen === null) return null;
+  if (under.from === undefined && under.to === undefined) return undefined;
+  return {
+    ...under,
+    ...(hidden ? { hidden: true as const } : {}),
+    ...(ownPen ? { ownPen: true as const } : {}),
+  };
+}
+
+/**
  * The ends of a mark behind a flap (15e): unsaid or empty, none. An end its
  * kind has no name for, or more layers than this build counts, is a newer
  * build's; a count that is not a whole number of layers, or not a record,
@@ -2739,6 +2876,36 @@ function readBehind(
     behind[end] = layers;
   }
   return behind.from !== undefined || behind.to !== undefined ? behind : undefined;
+}
+
+/** The fields a line's run-on is written with; any other makes the line a newer build's. */
+const RUN_ON_FIELDS: ReadonlySet<string> = new Set(['from', 'to', 'first']);
+
+/** The room an end alone gives a line past that end, in its lengths: as far as it needs, for any line longer than a thousandth of the length it must show. */
+const AS_FAR_AS_IT_NEEDS = 1000;
+
+/**
+ * How a line too short to show its pattern runs on (`DiagramLineRunOn`):
+ * unsaid, it does not. Its room past each end, in lengths of the line, and
+ * the end it runs on past first, where it has one. A field it has no name
+ * for, or a first end that is a word but no end, is a newer build's; a room
+ * that is not a length, or no record, is damage. An end alone, as this
+ * change's first builds wrote it, runs on past that end as far as it needs,
+ * and not past the other.
+ */
+function readRunsOn(value: unknown): DiagramLineRunOn | undefined | typeof NEWER | null {
+  if (value === undefined) return undefined;
+  if (value === 'from') return { from: AS_FAR_AS_IT_NEEDS, to: 0 };
+  if (value === 'to') return { from: 0, to: AS_FAR_AS_IT_NEEDS };
+  if (typeof value === 'string') return NEWER;
+  if (!isRecord(value)) return null;
+  if (hasNewerKey(value, RUN_ON_FIELDS)) return NEWER;
+  const [from, to] = [finiteNumber(value.from), finiteNumber(value.to)];
+  if (from === null || to === null || from < 0 || to < 0) return null;
+  const { first } = value;
+  if (first === undefined) return { from, to };
+  if (first === 'from' || first === 'to') return { from, to, first };
+  return typeof first === 'string' ? NEWER : null;
 }
 
 /**

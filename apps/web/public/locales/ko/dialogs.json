@@ -192,13 +192,16 @@
     "missingFiles": "도해 글꼴에 {{characters}}이(가) 없어 파일에는 각각 네모로 표시됩니다.",
     "missingPdf": "도해 글꼴에 {{characters}}이(가) 없어 PDF를 만들 수 없습니다. 텍스트를 바꾸거나 단계 파일로 내보내세요.",
     "missingSvg": "도해 글꼴에 {{characters}}이(가) 없어 SVG에서는 여는 앱의 글꼴로 표시됩니다.",
+    "modelDiagram": "도해에 맞춤",
+    "modelFill": "채우기",
+    "modelOne": "같은 축척",
+    "modelSize": "모델 크기",
+    "modelSizeHelp": "‘도해에 맞춤’은 모델이 작아지면 확대합니다. ‘채우기’는 각 단계를 파일에 들어가는 가장 큰 크기로 그립니다. ‘같은 축척’은 확대하지 않으므로 접을수록 모델이 작아집니다.",
     "moreSteps_other": "그 외 {{count}}개",
     "nextFile": "다음 단계",
     "nextPage": "다음 페이지",
     "nextSpread": "다음 펼침면",
     "nothing": "아직 그림이 있는 단계가 없어 내보낼 것이 없습니다.",
-    "number": "단계 번호",
-    "numberHelp": "각 파일에 단계 번호를 그려 넣습니다.",
     "pageCount_other": "{{count}}페이지",
     "pageLabel": "{{number}}페이지",
     "pagerLabel": "{{label}} · {{total}}개 중 {{index}}",
@@ -221,14 +224,15 @@
     "printShopHint": "재단 여백 {{bleed}}mm, 재단 상자, 재단선.",
     "resolution": "해상도",
     "retry": "다시 시도",
-    "sameSize": "모든 단계를 같은 크기로",
-    "sameSizeHelp": "모든 파일을 아래 크기로 만들어 단계들이 나란히 맞도록 합니다. 끄면 각 파일이 그림에 맞게 잘립니다. 어느 쪽이든 모든 단계는 같은 축척으로 그려집니다.",
+    "sameSize": "모든 단계를 같은 캔버스로",
+    "sameSizeHelp": "모든 파일을 아래 크기로 만들어 단계들이 나란히 맞도록 합니다. 끄면 각 파일이 그림에 맞게 잘립니다.",
     "saveFailed": "내보내지 못했습니다: {{message}}",
     "sizeMm": "{{width}} × {{height}}mm",
     "sizePx": "{{width}} × {{height}}px",
     "spreadCount_other": "펼침면 {{count}}개",
     "spreadLabel": "{{first}}–{{last}}페이지",
     "stepLabel": "{{number}}단계",
+    "stepNumbersHelp": "각 단계 번호를 파일에 인쇄하는 방식: 왼쪽 위 모서리, 단계가 그린 것의 왼쪽 위 옆, 텍스트 앞에 굵게, 또는 인쇄하지 않음. 바꾸기 전까지는 페이지와 같습니다.",
     "steps": "단계 파일 (ZIP)",
     "stepsHint": "단계별 그림. 나만의 레이아웃에 쓸 수 있습니다.",
     "stop": "중지",
@@ -245,6 +249,13 @@
     "width": "너비",
     "writingPdf": "PDF 만드는 중…"
   },
+  "diagramFoldLines": {
+    "caption": "단계 {{next}}(으)로 가는 접기를 그린 단계 {{number}}",
+    "no": "아니요",
+    "text": "단계를 추가하면 Ori Studio가 그 접기를 이전 단계에 산접기 선과 골접기 선으로 그릴 수 있습니다. 나중에 설정에서 바꿀 수 있고, 도해 하나에서만 바꾸려면 단계 창을 사용하세요.",
+    "title": "접는 선을 자동으로 그릴까요?",
+    "yes": "접는 선 그리기"
+  },
   "drawPattern": {
     "apply": "적용",
     "discard": "이 패턴의 변경 사항이 아직 도해에 반영되지 않았습니다. 닫고 버릴까요?",
@@ -252,7 +263,9 @@
     "edgeMoved": "종이 가장자리가 바뀌었습니다. 단계를 추가하려면 실행 취소하세요",
     "editTitle": "패턴 편집",
     "fixToAdd": "이 단계를 추가하려면 접힘 가능성 오류를 수정하세요",
+    "fixToAddFolded": "접힌 도형으로 추가하려면 접힘 가능성 오류를 수정하세요",
     "fixToApply": "이 패턴을 적용하려면 접힘 가능성 오류를 수정하세요",
+    "fixToApplyFolded": "접힌 도형으로 적용하려면 접힘 가능성 오류를 수정하세요",
     "fromSheet": "평평한 종이에서",
     "fromSheetInsert": "평평한 종이에서, 이후 단계는 다시 접힘",
     "fromStep": "{{number}}단계에서",
@@ -948,6 +961,11 @@
       "light": "밝음"
     },
     "close": "설정 닫기",
+    "diagram": {
+      "autoFoldLines": "접는 선을 자동으로 그리기",
+      "autoFoldLinesHint": "단계를 추가하면 그 단계를 만드는 접기를 이전 단계에 산접기 선과 골접기 선으로 그립니다.",
+      "foldLines": "접는 선"
+    },
     "general": {
       "analytics": "Ori Studio 개선에 도움이 되도록 익명 사용 통계와 오류 보고서 보내기",
       "privacy": "개인정보 보호",
@@ -1162,10 +1180,11 @@
     },
     "tab": {
       "appearance": "모양",
+      "diagram": "도해 작업 공간",
       "general": "일반",
       "paper": "종이",
       "shortcuts": "단축키",
-      "workspace": "작업 공간"
+      "workspace": "편집 작업 공간"
     },
     "title": "설정",
     "updates": {

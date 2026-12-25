@@ -19,19 +19,14 @@ import {
   escapePutsPickDown,
   isDiagramAnnotating,
   isDiagramTurningModel,
-  selectedDiagramAnnotation,
+  selectedDiagramAnnotations,
   selectedDiagramPathNode,
 } from '../store/workspaceStore/diagramState';
 import { flipKeyEdit, nudgePathNodeEdit } from './annotate/annotationActions';
 import { xrayStandingNow } from './xray/useXRayStanding';
 import { xrayToolHeld } from './annotate/annotateTools';
 import { applyAnnotationEdit } from './annotate/applyAnnotationEdit';
-import {
-  indexForStepNumber,
-  stepById,
-  stepsOf,
-  type KnownDiagramAnnotation,
-} from './document/diagramDocument';
+import { indexForStepNumber, stepById, stepsOf } from './document/diagramDocument';
 import { focusOwnsArrowKeys } from '../keyboard/arrowKeyOwners';
 import {
   focusLeavesEnterToSteps,
@@ -64,7 +59,8 @@ function keyState(state: WorkspaceState): DiagramKeyState {
           tool: state.diagramAnnotateTool,
           lineType: useSettingsStore.getState().diagramAnnotateLineType,
           selectedAnnotationId: state.diagramSelectedAnnotationId,
-          canFlipArc: offersFlipArc(selectedDiagramAnnotation(state)),
+          // F's verb on what is selected, where it would change it (a straight arrow's key falls through).
+          canFlipArc: flipKeyEdit(selectedDiagramAnnotations(state)) !== null,
           selectedPathNode: selectedDiagramPathNode(state),
           enlarged:
             state.diagram && state.diagramSelectedStepId !== null
@@ -83,11 +79,6 @@ function xrayHeldOn(state: WorkspaceState): boolean {
       ? stepById(state.diagram, state.diagramSelectedStepId)
       : null;
   return step !== null && xrayToolHeld(xrayStandingNow(step));
-}
-
-/** Whether F flips the selected annotation: one with F's verb, which would change it (a straight arrow's key falls through). */
-function offersFlipArc(annotation: KnownDiagramAnnotation | null): boolean {
-  return annotation !== null && flipKeyEdit(annotation) !== null;
 }
 
 /** The step whose card has focus, if one does. */
@@ -125,10 +116,9 @@ function keyActions(state: WorkspaceState): DiagramKeyActions {
     selectPathNode: state.selectDiagramPathNode,
     flipArc: () => {
       const stepId = state.diagramSelectedStepId;
-      const annotation = selectedDiagramAnnotation(state);
-      const edit = annotation && flipKeyEdit(annotation);
+      const edit = flipKeyEdit(selectedDiagramAnnotations(state));
       if (stepId === null || !edit) return;
-      // The Layers pane's Flip Arc — on an eye, its Flip Horizontal — by the same edit (`annotationActions.ts`).
+      // The Layers pane's Flip Arc — on eyes, their Flip Horizontal — by the same edit (`annotationActions.ts`).
       applyAnnotationEdit(state, stepId, edit);
     },
     nudgePathNode: (delta) => {

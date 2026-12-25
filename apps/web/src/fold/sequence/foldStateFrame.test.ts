@@ -21,6 +21,12 @@ describe('foldStateFrame', () => {
     expect(frame.creases.size).toBe(4);
   });
 
+  it("builds a scene's frame once, whoever asks for it", () => {
+    const scene = squareScene();
+    expect(foldStateFrame(scene)).toBe(foldStateFrame(scene));
+    expect(foldStateFrame(squareScene())).not.toBe(foldStateFrame(scene));
+  });
+
   it('takes a sheet point to the screen through the face it lies in', () => {
     const frame = foldStateFrame(diagonalHalfScene());
     // The top-left corner was folded onto the bottom-right.

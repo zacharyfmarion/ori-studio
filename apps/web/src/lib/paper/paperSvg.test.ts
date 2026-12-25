@@ -513,6 +513,24 @@ describe('lines', () => {
     ]);
   });
 
+  it('draws an instruction behind the paper in its own pen, dotted', () => {
+    const style: PaperStyle = {
+      ...DEFAULT_PAPER_STYLE,
+      edges: { width: 0.8, color: '#123456', dash: null, cap: 'round' },
+      mountainDiagramCreases: { width: 0.5, color: '#bb0000', dash: [8, 2, 1, 2], cap: 'round' },
+      valleyDiagramCreases: { width: 1.25, color: '#0000bb', dash: [4, 2], cap: 'round' },
+    };
+    const scene = sceneOf([
+      line('diagram-mountain-hidden', [0, 10], [100, 10]),
+      line('diagram-valley-hidden', [0, 20], [100, 20]),
+    ]);
+    const dotted = { 'stroke-linecap': 'butt' };
+    expect(lines(paint(scene, style).svg)).toMatchObject([
+      { ...dotted, stroke: '#bb0000', 'stroke-width': '0.50', 'stroke-dasharray': '0.50 1.00' },
+      { ...dotted, stroke: '#0000bb', 'stroke-width': '1.25', 'stroke-dasharray': '1.25 2.50' },
+    ]);
+  });
+
   it('keeps a simulation’s valley in the fold pen while a step’s takes the diagram-crease pen', () => {
     const style: PaperStyle = {
       ...DEFAULT_PAPER_STYLE,
@@ -742,6 +760,17 @@ describe('centredDashOffset', () => {
 
   it('is zero for a pattern with no ink', () => {
     expect(centredDashOffset([0, 0], 10)).toBe(0);
+  });
+
+  it('lands the midpoint on the middle of the dot where asked, for a short mountain line’s dash, dot, dash', () => {
+    const runs = [6, 1.5, 0.75, 1.5]; // the dot's middle: 6 + 1.5 + 0.375
+    const period = 9.75;
+    const atMidpoint = (length: number) =>
+      (((length / 2 + centredDashOffset(runs, length, 'dot')) % period) + period) % period;
+    expect(atMidpoint(15.75)).toBeCloseTo(7.875, 9);
+    expect(atMidpoint(9.75 * 3 + 2)).toBeCloseTo(7.875, 9);
+    // A pattern with no dot is centred on its dash.
+    expect(centredDashOffset([4, 2], 20, 'dot')).toBeCloseTo(centredDashOffset([4, 2], 20), 12);
   });
 });
 

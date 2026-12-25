@@ -238,6 +238,8 @@ solid one.
 - Analytics: `diagram annotation behind` {`kind`, `ends`
   (`tail`/`tip`/`both`/`whole`), `layers` (`1`/`2`/`3+`)} when a mark is
   first put behind.
+- Since 2026-12-22 an arrow has a Tail Depth and a Tip Depth, and a line or
+  a circle one Depth, in place of these rows (`arrow-depth.md`).
 
 ### 6. Close-ups (15f)
 

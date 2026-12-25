@@ -51,10 +51,20 @@ export type ScenePoint = [number, number];
  * pens; a References step and a Diagram step's annotations emit them.
  * `'diagram-hidden'` is a diagram's hidden line, an edge behind the layers in
  * front of it (the "X-ray" line), drawn in the edge's pen, dotted; only a
- * Diagram step's annotations emit it.
+ * Diagram step's annotations emit it. `'diagram-mountain-hidden'` /
+ * `'diagram-valley-hidden'` are an instruction where it lies behind them, drawn
+ * in its own diagram-crease pen, dotted; they emit those too.
  */
 export type PaperLineRole =
-  'edge' | 'mountain' | 'valley' | 'diagram-mountain' | 'diagram-valley' | 'diagram-hidden' | 'aux';
+  | 'edge'
+  | 'mountain'
+  | 'valley'
+  | 'diagram-mountain'
+  | 'diagram-valley'
+  | 'diagram-hidden'
+  | 'diagram-mountain-hidden'
+  | 'diagram-valley-hidden'
+  | 'aux';
 
 export type PaperSide = 'front' | 'back';
 
@@ -125,6 +135,13 @@ export interface PaperLineItem {
    * the line's own and take its pen's cap.
    */
   joined?: [boolean, boolean];
+  /**
+   * Where the painter centres its pen's dash on it: `dot`, on the dot of a
+   * pen that has one — a mountain pen's 8:2:1:2 — rather than on its first
+   * dash. A short mountain line run on to show its pattern is, where centred
+   * on a dash it would put its dot on one of its own ends. Absent, on a dash.
+   */
+  dashCentre?: 'dot';
   /** The face the line is drawn on, when one is known. */
   face?: number;
   hidden: boolean;

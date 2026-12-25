@@ -23,7 +23,12 @@ import type { TFunction } from 'i18next';
 import { applyIsometry, invertIsometry } from '../../fold/canvas/foldCanvasGeometry';
 import { foldStepTree, pathBetween } from '../../fold/document/foldStepTree';
 import { isLockedStep, type FoldStepNode } from '../../fold/document/foldSequenceDocument';
-import { flatSceneOf, type FoldIsometry, type FoldScene } from '../../fold/engine/foldEngineWire';
+import {
+  flatSceneOf,
+  type FoldGrip,
+  type FoldIsometry,
+  type FoldScene,
+} from '../../fold/engine/foldEngineWire';
 import { foldStepReady, type FoldStepReady } from '../../fold/io/foldSessionWaits';
 import { compose } from '../../fold/repeat/repeatGeometry';
 import { foldNodeSentenceStep } from '../../fold/sequence/foldSentenceStep';
@@ -33,7 +38,17 @@ import { FOLD_SCENE_QUERY } from '../../fold/session/foldStateQueries';
 import type { Point } from '../../lib/geometry';
 import { diagramCreaseWords, foldDiagramMergedSentence } from './foldDiagramSentence';
 import { isRepeatRun } from './foldPrecreaseMerge';
-import { foldStepAction, type FoldStepAction } from './foldStepMarkPlan';
+import {
+  foldStepAction,
+  type FoldArrowTail,
+  type FoldArrowTails,
+  type FoldFarthestCorner,
+  type FoldFreeEdge,
+  type FoldFreeEdges,
+  type FoldStepAction,
+  type FoldTipAcross,
+  type FoldTuckFlap,
+} from './foldStepMarkPlan';
 import { isMergeableStep, runMergeRelation, type FoldMergeStep } from './foldStepMerge';
 import { sharedFoldMergeCache } from './foldStepMergeSession';
 import {
@@ -51,55 +66,114 @@ interface SeenAction {
   view: FoldIsometry;
 }
 
-/** `action`, drawn in the frame of a state with view `from`, as the frame of one with view `to` draws it. */
-function actionSeenIn(
+/**
+ * How each field of a `T` is carried into another frame: a map for every key
+ * `T` names, optional ones included. A field `T` gains that is given no map
+ * does not compile, rather than being left behind or carried unmoved.
+ */
+type FieldMaps<T> = {
+  readonly [K in keyof T]-?: (value: Exclude<T[K], undefined>) => Exclude<T[K], undefined>;
+};
+
+/** `value` with every field it has carried by its own map; a field it does not have stays out. */
+function carried<T extends object>(value: T, maps: FieldMaps<T>): T {
+  const out: Partial<T> = {};
+  for (const key of Object.keys(maps) as (keyof T)[]) {
+    const field = value[key];
+    if (field === undefined) continue;
+    const map = maps[key] as (each: T[keyof T]) => T[keyof T];
+    out[key] = map(field);
+  }
+  return out as T;
+}
+
+/** A fact no frame changes, carried as it is. */
+const kept = <V>(value: V): V => value;
+
+/**
+ * `action`, drawn in the frame of a state with view `from`, as the frame of
+ * one with view `to` draws it: every field the step's picture has, each with
+ * how it is carried ({@link FieldMaps}) — a point moved, a way only turned, a
+ * side's facts seen from the other side where the map turns the paper over.
+ */
+export function actionSeenIn(
   action: FoldStepAction,
   from: FoldIsometry,
   to: FoldIsometry
 ): FoldStepAction {
   const map = compose(to, invertIsometry(from));
   const at = (point: Point): Point => applyIsometry(map, point);
-  // A map that turns the paper over sees from one side what the other saw from the other.
+  // A way, a unit vector, turns with the picture and is not moved.
+  const way = ({ x, y }: Point): Point => ({
+    x: map[0] * x + map[1] * y,
+    y: map[3] * x + map[4] * y,
+  });
+  // A map that turns the paper over sees from one side what the other saw from the other: a fact said for each side
+  // has its sides swapped, then each carried by its own map like any other field.
   const over = map[0] * map[4] - map[1] * map[3] < 0;
+  const seenSides = <T extends { front?: unknown; back?: unknown }>(each: T): T =>
+    over ? { ...each, front: each.back, back: each.front } : each;
+  const ends = ([a, b]: readonly [Point, Point]) => [at(a), at(b)] as const;
   const rings = (each: readonly (readonly Point[])[]) => each.map((ring) => ring.map(at));
-  return {
-    ...action,
-    line: action.line ? [at(action.line[0]), at(action.line[1])] : null,
-    spans: action.spans.map((span) => ({ ...span, from: at(span.from), to: at(span.to) })),
-    grip: action.grip
-      ? { ...action.grip, at: at(action.grip.at), image: at(action.grip.image) }
-      : null,
-    ...(action.secondGrip
-      ? {
-          secondGrip: {
-            ...action.secondGrip,
-            at: at(action.secondGrip.at),
-            image: at(action.secondGrip.image),
-          },
-        }
-      : {}),
-    ...(action.push ? { push: { at: at(action.push.at), toward: at(action.push.toward) } } : {}),
-    ...(action.pleat
-      ? { pleat: { ...action.pleat, from: at(action.pleat.from), to: at(action.pleat.to) } }
-      : {}),
-    ...(action.rings ? { rings: action.rings.map((ring) => ({ ...ring, at: at(ring.at) })) } : {}),
-    ...(action.uncreased
-      ? {
-          uncreased: action.uncreased.map((stretch) => ({
-            from: at(stretch.from),
-            to: at(stretch.to),
-          })),
-        }
-      : {}),
-    ...(action.sunk
-      ? {
-          sunk: {
-            front: rings(over ? action.sunk.back : action.sunk.front),
-            back: rings(over ? action.sunk.front : action.sunk.back),
-          },
-        }
-      : {}),
-  };
+  const grip = (each: FoldGrip): FoldGrip =>
+    carried(each, { at, image: at, hidden_at: kept, hidden_image: kept });
+  const grips = ([a, b]: readonly [FoldGrip, FoldGrip]) => [grip(a), grip(b)] as const;
+  // A tip a U stands across, and a corner wider than a tip an edge U stands across: placed alike.
+  const acrossTheTip: FieldMaps<FoldTipAcross> = { from: at, sides: ends };
+  const edge = (each: FoldFreeEdge): FoldFreeEdge =>
+    carried(each, {
+      from: at,
+      at,
+      ends,
+      tip: grip,
+      farthest: kept,
+      across: (tip) => carried(tip, acrossTheTip),
+      landsOff: at,
+      under: rings,
+      wide: (corner) => carried(corner, { ...acrossTheTip, at }),
+    });
+  const farthest = (each: FoldFarthestCorner): FoldFarthestCorner =>
+    carried(each, {
+      grip,
+      flap: rings,
+      along: kept,
+      fromEdge: (fromEdge) => carried(fromEdge, { grip, inward: way }),
+    });
+  // Every fact an arrow's tail is drawn by: on an edge, the way in from it its tail is set in along; the corner it
+  // runs from; the corner set aside for one that crosses a creased segment; and where the paper gives it more room.
+  const tail = (each: FoldArrowTail): FoldArrowTail =>
+    carried(each, { onEdge: kept, inward: way, corner: farthest, farthest, roomier: farthest });
+  const tails = (each: FoldArrowTails) => carried(seenSides(each), { front: tail, back: tail });
+  const pair = ([a, b]: readonly [FoldArrowTails, FoldArrowTails]) => [tails(a), tails(b)] as const;
+  const edges = (each: FoldFreeEdges) => carried(seenSides(each), { front: edge, back: edge });
+  const flap = (each: FoldTuckFlap): FoldTuckFlap =>
+    carried(each, { corners: (corners) => corners.map(at), edges: (edges) => edges.map(ends) });
+  return carried(action, {
+    kind: kept,
+    direction: kept,
+    line: (line) => line && [at(line[0]), at(line[1])],
+    spans: (spans) =>
+      spans.map((span) => carried(span, { from: at, to: at, direction: kept, hidden: kept })),
+    moving: kept,
+    grip: (each) => each && grip(each),
+    push: (push) => carried(push, { at, toward: at }),
+    pleat: (pleat) => carried(pleat, { from: at, to: at, kinks: kept }),
+    secondGrip: grip,
+    rings: (each) => each.map((ring) => carried(ring, { at, behind: kept })),
+    uncreased: (each) => each.map((stretch) => carried(stretch, { from: at, to: at })),
+    creasesSegment: kept,
+    sunk: (sunk) => carried(seenSides(sunk), { front: rings, back: rings }),
+    solidPush: kept,
+    earGrips: (ears) => carried(ears, { tangent: grips, middle: grips }),
+    bareSheetFold: kept,
+    freeEdges: (each) => carried(each, { grip: edges, secondGrip: edges }),
+    squash: kept,
+    reverse: kept,
+    tails: (each) => carried(each, { grip: tails, secondGrip: tails, tangent: pair, middle: pair }),
+    movingPaper: (paper) => carried(seenSides(paper), { front: rings, back: rings }),
+    pocket: (pocket) => carried(seenSides(pocket), { front: rings, back: rings }),
+    tuckFlap: (flaps) => carried(seenSides(flaps), { front: flap, back: flap }),
+  });
 }
 
 /**

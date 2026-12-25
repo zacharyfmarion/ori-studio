@@ -57,9 +57,10 @@ export type CpEditorCommit =
 
 /** What keeps a pattern from being landed. */
 export interface CpEditorGate {
-  readonly checks: CpGatePolicy;
-  /** What the button says while the check's findings block it. */
-  readonly blockedReason: string;
+  /** Left out, the check's findings keep nothing back. */
+  readonly checks?: CpGatePolicy;
+  /** What the button says while they block it. */
+  readonly blockedReason?: string;
   /** Findings that do not count: those of the pattern this one goes on from. */
   known?(): readonly OristudioCpDiagnosticEntry[];
   /**
@@ -94,9 +95,12 @@ export interface CpEditorRequest {
   readonly commitLabel: string;
   readonly discardMessage: string;
   readonly gate: CpEditorGate;
+  /** Another way to land it, with a button of its own beside the commit button. */
+  readonly instead?: { readonly label: string; readonly gate: CpEditorGate };
   /**
-   * Land the pattern, or `instead` in the other way the last answer named.
-   * Nothing may land once `signal` aborts: the answer is not read.
+   * Land the pattern, or `instead` in the other way: the one above, or the one
+   * the last answer named. Nothing may land once `signal` aborts: the answer is
+   * not read.
    */
   commit(draft: CpEditorDraft, signal: AbortSignal, instead: boolean): Promise<CpEditorCommit>;
   /** Where focus goes as it closes. */

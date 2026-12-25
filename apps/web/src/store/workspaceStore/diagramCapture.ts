@@ -117,10 +117,25 @@ export interface DiagramCaptureRequest extends DiagramCapturePattern {
   label: string;
   /**
    * An undo entry to fold this capture into, when it is still the newest:
-   * Refresh all's one entry for the whole run. Anything recorded since starts
-   * an entry of its own rather than being merged into.
+   * the one entry of a run over several steps (`diagram/capture/stepsRun.ts`).
+   * Anything recorded since starts an entry of its own rather than being
+   * merged into.
    */
   joinEntry?: object;
+  /** Whether what it captures is still wanted as it lands, or is dropped: a run's, ended while it was part way. */
+  current?: () => boolean;
+  /**
+   * A light the capture gives the step, drawn in and committed with its
+   * picture as one undo step ({@link StepCaptureStart.light}): null for the
+   * diagram's. Absent, the step's own as it is.
+   */
+  light?: PaperLight | null;
+  /**
+   * Its render has another step's view and layer spread: a view given to
+   * several steps (`diagram/capture/applyViewToSteps.ts`), taken only on a step
+   * that folds as it did, and without a spread its 3D fold has no layers for.
+   */
+  viewApplied?: true;
   /**
    * The step's layer order record (`DiagramCpSource.layerOrder`), carried on
    * the source the capture makes and drawn when it folds flat (layer order
@@ -243,6 +258,16 @@ export interface DiagramCaptureRun {
   runId: number | null;
   /** A discrete pose change is preparing its replacement picture. Live gesture captures do not block Pose. */
   blocksPose?: true;
+}
+
+/** A run over several steps' pictures (`diagram/capture/stepsRun.ts`): what its progress and its Stop are shown from. */
+export interface DiagramStepsRun {
+  /** A Refresh, of all the out-of-date steps or the selected ones; or a view given to the selected steps (Copy view from). */
+  kind: 'refresh' | 'view';
+  /** How many steps it captures again; 0 while it has none to: a view worked out, or given by turning pictures as they are. */
+  total: number;
+  /** How many of those it is done with. */
+  done: number;
 }
 
 /** The store as a capture uses it. */
@@ -507,7 +532,7 @@ export function commitStepLayerOrder(
 ): { changed: boolean } | null {
   const now = store.get();
   const { stepId } = start.guard;
-  if (!capturedStep(store, start.guard)) return null;
+  if (start.guard.current?.() === false || !capturedStep(store, start.guard)) return null;
   const join = joinEntry !== undefined && now.diagramHistory.past.at(-1) === joinEntry;
   const next = commit(label, (diagram) => setLinkedLayerOrder(diagram, stepId, layerOrder), join);
   return { changed: next !== null };
@@ -553,6 +578,7 @@ export function captureStepRequest(
     scope: request.scope,
     known: request.known ?? null,
     render: request.render,
+    ...(request.viewApplied ? { viewApplied: true } : {}),
     style,
     simulateFlat: pattern.simulateFlat,
     sheetPaper: pattern.sheetPaper,
@@ -635,7 +661,7 @@ export function stepCaptureFailure(
 }
 
 /** The slice's commit: one undo step, the project dirty, nothing for an edit that changes nothing. */
-export type DiagramCommit = ProjectDocumentCommit<DiagramDocument>;
+export type DiagramCommit = ProjectDocumentCommit<WorkspaceState, DiagramDocument>;
 
 /** Capture a step's picture from its pattern as it stands, and commit it. */
 export async function runDiagramCapture(
@@ -644,8 +670,9 @@ export async function runDiagramCapture(
   stepId: string,
   request: DiagramCaptureRequest
 ): Promise<DiagramCaptureOutcome> {
-  const start = beginStepCapture(store, stepId, false, undefined, request);
+  const start = beginStepCapture(store, stepId, false, request.light, request);
   if ('status' in start) return start;
+  start.guard.current = request.current;
   // A capture from outside Pose — Refresh, Refresh All, Show as, a Relink, an
   // Apply — restores the step's record afresh: a solutions cursor stepping it
   // goes (layer order H9), and the next press makes one from what it lands.

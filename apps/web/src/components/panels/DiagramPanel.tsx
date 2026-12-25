@@ -26,8 +26,9 @@ import {
   revealDiagramPane,
   useDiagramPaneReveal,
 } from '../../diagram/useDiagramPaneReveal';
-import { refreshAllDiagramSteps, stopRefreshAll } from '../../diagram/capture/captureQueue';
+import { refreshAllDiagramSteps } from '../../diagram/capture/captureQueue';
 import { openDiagramPatternPicker } from '../../diagram/capture/stepCaptureActions';
+import { stopStepsRun } from '../../diagram/capture/stepsRun';
 import { useDiagramCardLinks } from '../../diagram/capture/useCardLinks';
 import { useDiagramLinkedPose } from '../../diagram/capture/useDiagramLinkedPose';
 import { useEditPatternOpen } from '../../diagram/capture/useEditPattern';
@@ -132,7 +133,7 @@ export function DiagramPanel() {
   const selectedStepId = useWorkspaceStore((state) => state.diagramSelectedStepId);
   const selectedStepIds = useWorkspaceStore((state) => state.diagramSelectedStepIds);
   const selectStep = useWorkspaceStore((state) => state.selectDiagramStep);
-  const pressStep = useWorkspaceStore((state) => state.pressDiagramStep);
+  const pressListEntry = useWorkspaceStore((state) => state.pressDiagramStep);
   const clearSelection = useWorkspaceStore((state) => state.clearDiagramSelection);
   const detail = useWorkspaceStore((state) => state.diagramDetail);
   const closeStep = useWorkspaceStore((state) => state.closeDiagramStep);
@@ -147,7 +148,7 @@ export function DiagramPanel() {
   const links = useDiagramCardLinks(steps, style);
   const patternOpen = useEditPatternOpen();
   const foldSteps = useWorkspaceStore(hasFoldSteps);
-  const refreshing = useWorkspaceStore((state) => state.diagramRefreshAll);
+  const stepsRun = useWorkspaceStore((state) => state.diagramStepsRun);
   const diagram = useWorkspaceStore((state) => state.diagram);
   const view = useWorkspaceStore((state) => state.diagramView);
   useDiagramPaneReveal();
@@ -246,9 +247,9 @@ export function DiagramPanel() {
         onAddTurn={addTurn}
         staleCount={links.refreshable}
         poseAgainCount={links.poseAgain}
-        refreshing={refreshing}
+        stepsRun={stepsRun}
         onRefreshAll={refreshAll}
-        onStopRefreshing={stopRefreshAll}
+        onStopRun={stopStepsRun}
         onExport={() => void handleMenuAction('file.exportDiagram')}
         onPrint={() => void handleMenuAction('file.printDiagram')}
         printing={printing}
@@ -304,7 +305,7 @@ export function DiagramPanel() {
             selectedStepIds={selectedStepIds}
             dropTarget={dropTarget}
             readOnly={readOnly}
-            onPress={pressStep}
+            onPress={pressListEntry}
             onClear={clearSelection}
             onMenu={menu.openStepMenuAt}
             onOpen={openOnDoubleClick}

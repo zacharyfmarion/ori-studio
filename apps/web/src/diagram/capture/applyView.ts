@@ -19,6 +19,7 @@ import {
   drawnInPerspective,
   type DiagramCpRender,
 } from '../document/diagramDocument';
+import type { DiagramLinkStatus } from './linkStatus';
 
 /** The undo step an Apply makes, named after its button. */
 export const APPLY_VIEW_LABEL = 'Apply view';
@@ -33,6 +34,22 @@ export const APPLY_VIEW_LABEL = 'Apply view';
  * refused, stopped or failed, each said as a pose's is (`not-applied`).
  */
 export type AppliedStepView = 'applied' | 'same' | 'refused' | 'not-applied';
+
+/**
+ * Why a step shown `render` cannot take a view while its link stands at
+ * `link`; null when it can. Its pattern or Fold step is gone, and it cannot be
+ * posed at all (`unread`); or that changed since, and a folded step's picture
+ * is not of what Apply would pose (`needs-refresh`). A link that cannot be
+ * told yet (`unknown`) holds nothing: the press finds out.
+ */
+export function heldByLink(
+  render: DiagramCpRender,
+  link: DiagramLinkStatus | null
+): 'needs-refresh' | 'unread' | null {
+  if (link === 'missing') return 'unread';
+  const folded = render.mode === 'folded-flat' || render.mode === 'folded-3d';
+  return folded && link === 'stale' ? 'needs-refresh' : null;
+}
 
 /**
  * `render` with the layer spread `from` shows: in 3D its spatial spread, or

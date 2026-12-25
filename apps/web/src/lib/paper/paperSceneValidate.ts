@@ -180,6 +180,8 @@ export function readSceneLineRole(value: unknown): PaperLineRole | null {
     value === 'diagram-mountain' ||
     value === 'diagram-valley' ||
     value === 'diagram-hidden' ||
+    value === 'diagram-mountain-hidden' ||
+    value === 'diagram-valley-hidden' ||
     value === 'aux'
     ? value
     : null;

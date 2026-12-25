@@ -13,6 +13,7 @@ import {
   carriedFlatPose,
   foldOfScene,
   pageOfPaperFaces,
+  pageShownAt,
   poseCarryFor,
   type PaperMap,
 } from './poseCarry';
@@ -265,6 +266,38 @@ describe('carriedFlatPose', () => {
       status: 'not-carried',
       why: 'too-little-kept',
     });
+  });
+});
+
+describe('pageShownAt', () => {
+  const posed = (side: 'front' | 'back', degrees: number): Place =>
+    then(side === 'back' ? mirrored : (point) => point, turned(degrees));
+  /** Where a page lays the corners of its faces, one number after another. */
+  const laid = ({ faces }: PaperMap) =>
+    faces.flatMap(({ ring, map }) =>
+      ring.flatMap((corner) => map!.map(([x, y]) => x * corner[0]! + y * corner[1]!))
+    );
+
+  it('is the page the same fold is kept on when it is posed so', () => {
+    const poses = [
+      ['front', 0],
+      ['front', 127.5],
+      ['back', 0],
+      ['back', 300],
+    ] as const;
+    for (const [side, rotationDeg] of poses) {
+      const was = page(bookFold('left'), posed(side, rotationDeg));
+      for (const [to, degrees] of poses) {
+        const shown = laid(
+          pageShownAt(was, { side, rotationDeg }, { side: to, rotationDeg: degrees })
+        );
+        const kept = laid(page(bookFold('left'), posed(to, degrees)));
+        expect(shown).toHaveLength(16);
+        shown.forEach((value, index) => {
+          expect(value, `${side} ${rotationDeg} to ${to} ${degrees}`).toBeCloseTo(kept[index]!, 9);
+        });
+      }
+    }
   });
 });
 

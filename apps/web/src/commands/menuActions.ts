@@ -12,12 +12,18 @@ import { useSelectionUiStore } from '../store/selectionUiStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useWorkspaceStore } from '../store/workspaceStore';
 import {
+  canSelectAllDiagramMarks,
   canSelectAllDiagramSteps,
   selectWorkspaceCapabilities,
 } from '../store/workspaceStore/capabilities';
-import { isDiagramAnnotating, selectedDiagramPathNode } from '../store/workspaceStore/diagramState';
+import {
+  isDiagramAnnotating,
+  selectedDiagramAnnotations,
+  selectedDiagramPathNode,
+} from '../store/workspaceStore/diagramState';
 import { deleteKeyEdit } from '../diagram/annotate/annotationActions';
 import { applyAnnotationEdit } from '../diagram/annotate/applyAnnotationEdit';
+import { countMarksSelected } from '../diagram/annotate/countMarksSelected';
 import type { WorkspaceCapabilities, WorkspaceCapabilityId } from '../lib/workspaceCapabilities';
 import { requestPositiveNumber, type NumberDialogOptions } from '../store/commandDialogStore';
 import { showActiveWorkspace } from '../routing/workspaceUrlSync';
@@ -275,10 +281,12 @@ export interface WorkspaceCommands {
   diagramView: WorkspaceState['diagramView'];
   diagramDetail: DiagramDetailMode | null;
   diagramSelectedAnnotationId: string | null;
+  diagramSelectedAnnotationIds: readonly string[];
   diagramAnnotateTool: WorkspaceState['diagramAnnotateTool'];
   diagramSelectedPathNode: WorkspaceState['diagramSelectedPathNode'];
   confirmDeleteDiagramSteps(stepIds: readonly string[]): Promise<boolean>;
   selectAllDiagramSteps(): void;
+  selectAllDiagramAnnotations(): void;
   editDiagramAnnotations: WorkspaceState['editDiagramAnnotations'];
 }
 
@@ -742,14 +750,14 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
         if (deps.workspace.activeEditingContext === 'diagram') {
           const stepId = deps.workspace.diagramSelectedStepId;
           if (stepId === null) return false;
-          // Annotate deletes the selected annotation, and only that: the step
-          // it is drawn on is not what the key was pressed at. In Edit Path,
-          // the node selected on it, while there is one.
+          // Annotate deletes the selected annotations, and only those: the step
+          // they are drawn on is not what the key was pressed at. In Edit Path,
+          // the node selected on one, while there is one.
           if (isDiagramAnnotating(deps.workspace)) {
-            const annotationId = deps.workspace.diagramSelectedAnnotationId;
-            if (annotationId === null) return false;
-            // The Step pane's Delete or Delete Node, by the same edit (`annotationActions.ts`).
-            const edit = deleteKeyEdit(annotationId, selectedDiagramPathNode(deps.workspace));
+            const ids = selectedDiagramAnnotations(deps.workspace).map(({ id }) => id);
+            if (ids.length === 0) return false;
+            // The Layers pane's Delete or Delete Node, by the same edit (`annotationActions.ts`).
+            const edit = deleteKeyEdit(ids, selectedDiagramPathNode(deps.workspace));
             return applyAnnotationEdit(deps.workspace, stepId, edit);
           }
           // Every entry selected: several are asked about together, as the
@@ -779,10 +787,13 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
       }
       case 'edit.selectAll':
         // The Diagram owns Select All, as it owns Delete: every step and turn
-        // in the Steps view's grid (D1). The Pages view and the step detail
-        // show one step, and select no more.
+        // in the Steps view's grid (D1), and every mark of the step open in
+        // Annotate. The Pages view and Pose show one step, and select no more.
         if (deps.workspace.activeEditingContext === 'diagram') {
-          if (canSelectAllDiagramSteps(deps.workspace)) deps.workspace.selectAllDiagramSteps();
+          const { workspace } = deps;
+          if (canSelectAllDiagramSteps(workspace)) workspace.selectAllDiagramSteps();
+          else if (canSelectAllDiagramMarks(workspace))
+            countMarksSelected('all', workspace.selectAllDiagramAnnotations);
           return true;
         }
         deps.workspace.selectAll();

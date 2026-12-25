@@ -15,6 +15,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { PaperExportModal } from './components/paperExport/PaperExportModal';
 import { DiagramExportModal } from './components/diagram/DiagramExportModal';
 import { DiagramReferencesModal } from './components/diagram/DiagramReferencesBrowser';
+import { DiagramFoldLinesQuestion } from './components/diagram/DiagramFoldLinesQuestion';
 import { DiagramFoldModal } from './components/diagram/DiagramFoldModal';
 import { FoldImportOverlay, FoldInsertOverlay } from './components/fold/FoldGate';
 import { CpEditorMount } from './components/cp-editor/CpEditorMount';
@@ -215,6 +216,11 @@ export default function App() {
           (`layer-order/dialog/layerOrderDialogGateway.ts`). */}
       <OverlayErrorBoundary id="layer-order">
         <LayerOrderDialogMount />
+      </OverlayErrorBoundary>
+      {/* Whether to draw fold lines at all, over the Diagram only, once the crease pattern
+          editor has closed. */}
+      <OverlayErrorBoundary id="diagram-fold-lines">
+        <DiagramFoldLinesQuestion />
       </OverlayErrorBoundary>
       <OverlayErrorBoundary id="help">
         <HelpModal />

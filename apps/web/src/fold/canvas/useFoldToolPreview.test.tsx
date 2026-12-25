@@ -78,7 +78,8 @@ const engine = {
     section: SECTION,
     spatial: { plane: 0, flipped: false },
   })),
-  action: vi.fn(async () => ({ status: 'refused' })),
+  action: vi.fn(async (): Promise<unknown> => ({ status: 'refused' })),
+  stepAction: vi.fn(async (): Promise<unknown> => ({ status: 'ok', action: null })),
   scene: vi.fn(async () => TURNED),
   stepSummary: vi.fn(async () => ({ status: 'ok', summary: null })),
   compoundAnalysis: vi.fn(tipCannotOpen),
@@ -151,6 +152,7 @@ const session = (): FoldSessionSurface =>
   ({
     ...verbs,
     cursor: { state: PARENT },
+    cursorId: 'fstep-1',
     analysis,
     pending,
   }) as unknown as FoldSessionSurface;
@@ -218,6 +220,52 @@ function answer(status: 'working' | 'analysed', side: 'positive' | 'negative' = 
     status === 'working'
       ? { status, op, parent: PARENT }
       : { status, op, parent: PARENT, analysis: analysisOf(side) };
+}
+
+/** The session's answer for the step the hook last asked to preview: landed, as the state `id`, or refused as too close to a point. */
+function settle(outcome: 'landed' | 'refused', id = 9): void {
+  const step = seen?.step;
+  if (!step) throw new Error('no step');
+  const request = step.choices ? { op: step.op, choices: step.choices } : { op: step.op };
+  pending =
+    outcome === 'landed'
+      ? {
+          status: 'landed',
+          request,
+          parent: PARENT,
+          state: { generation: 1, id },
+          summary: { step: 20 },
+        }
+      : {
+          status: 'refused',
+          request,
+          parent: PARENT,
+          refused: { refusal: { code: 'near_miss' }, fixes: [] },
+        };
+}
+
+/** A 3D state's scene, as the engine answers it: a book fold's, with planes. */
+const PLACED = {
+  ...bookScene(),
+  spatial: { render: { edge_fold_degrees: [] }, edge_ids: [] },
+} as unknown;
+
+/** The next layer orders the engine is asked for, answered when the test says. */
+function deferredOrders(): () => void {
+  let answerIt: () => void = () => {};
+  engine.orderSelection.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        answerIt = () =>
+          resolve({
+            status: 'ok',
+            count: { orders: 1, exact: true },
+            index: 0,
+            completion: null,
+          });
+      })
+  );
+  return () => answerIt();
 }
 
 const point = (x: number, y: number): FoldPick => ({
@@ -1212,38 +1260,18 @@ describe('Rotate’s turn', () => {
 });
 
 describe('a fold that lands on 3D paper', () => {
-  /** A 3D state's scene, as the engine answers it: the book's, with planes. */
-  const PLACED = {
-    ...bookScene(),
-    spatial: { render: { edge_fold_degrees: [] }, edge_ids: [] },
-  } as unknown;
-
-  /** The session's answer for the step the hook last asked to preview: landed, as the state `id`. */
-  function land(id: number): void {
-    const step = seen?.step;
-    if (!step) throw new Error('no step');
-    const request = step.choices ? { op: step.op, choices: step.choices } : { op: step.op };
-    pending = {
-      status: 'landed',
-      request,
-      parent: PARENT,
-      state: { generation: 1, id },
-      summary: { step: 20 },
-    };
-  }
-
   it('gives the crease pattern no landed state of any tool but Repeat: its 3D preview is its own (fold-3d-repeat §6)', async () => {
     await render(FREE_LINE);
     answer('analysed');
     // Landed flat: the crease pattern draws what it adds.
-    land(9);
+    settle('landed');
     await render(FREE_LINE);
     expect(seen?.landed).not.toBeNull();
     expect(seen?.landedPlaced ?? null).toBeNull();
     // Landed 3D: its scene asked as a flat landing's is, and nothing kept of it, flat or 3D.
     engine.scene.mockImplementation(async () => PLACED);
     try {
-      land(10);
+      settle('landed', 10);
       await render(FREE_LINE);
       expect(engine.scene).toHaveBeenLastCalledWith({ generation: 1, id: 10 });
       expect(seen?.landed).toBeNull();
@@ -1255,46 +1283,6 @@ describe('a fold that lands on 3D paper', () => {
 });
 
 describe('a flap picked or unpicked on a fold already answered (owner report, 2026-10-21)', () => {
-  /** The session's answer for the step the hook last asked to preview: landed, or refused as too close to a point. */
-  function settle(outcome: 'landed' | 'refused'): void {
-    const step = seen?.step;
-    if (!step) throw new Error('no step');
-    const request = step.choices ? { op: step.op, choices: step.choices } : { op: step.op };
-    pending =
-      outcome === 'landed'
-        ? {
-            status: 'landed',
-            request,
-            parent: PARENT,
-            state: { generation: 1, id: 9 },
-            summary: { step: 20 },
-          }
-        : {
-            status: 'refused',
-            request,
-            parent: PARENT,
-            refused: { refusal: { code: 'near_miss' }, fixes: [] },
-          };
-  }
-
-  /** The next layer orders the engine is asked for, answered when the test says. */
-  function deferredOrders(): () => void {
-    let answerIt: () => void = () => {};
-    engine.orderSelection.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          answerIt = () =>
-            resolve({
-              status: 'ok',
-              count: { orders: 1, exact: true },
-              index: 0,
-              completion: null,
-            });
-        })
-    );
-    return () => answerIt();
-  }
-
   /** The window the shown preview draws: its layers and refusal, as the folder sees them. */
   const windowOf = (tools: FoldToolState) =>
     foldToolWindow(
@@ -1516,6 +1504,102 @@ describe('a flap picked or unpicked on a fold already answered (owner report, 20
     expect(seen?.step).toBeNull();
     expect(seen?.held).toBeNull();
     expect(verbs.cancel).toHaveBeenCalled();
+  });
+});
+
+describe('what the arrows of the step previewed are drawn from', () => {
+  /** The step's picture, as asked before it is made, and as landed. */
+  const ASKED = { kind: 'fold', direction: 'valley', grip: null };
+  const MADE = { ...ASKED, grip: { hidden_image: null } };
+  const stepOf = (over: object) => ({
+    parent: view.index?.scene,
+    child: TURNED,
+    op: seen?.step?.op,
+    action: MADE,
+    follows: 'fstep-1',
+    ...over,
+  });
+  /** Every answer put on screen since `commits` was last emptied, once each. */
+  const shownSteps = () => [
+    ...new Set(commits.map((preview) => foldShownPreview(preview).arrowStep)),
+  ];
+
+  beforeEach(() => {
+    engine.action.mockImplementation(async () => ({ status: 'ok', action: ASKED }));
+    engine.stepAction.mockImplementation(async () => ({ status: 'ok', action: MADE }));
+  });
+  afterEach(() => {
+    engine.action.mockImplementation(async () => ({ status: 'refused' }));
+    engine.stepAction.mockImplementation(async () => ({ status: 'ok', action: null }));
+    engine.scene.mockImplementation(async () => TURNED);
+  });
+
+  it('is the step as it landed, and nothing until then, though its picture as asked is in', async () => {
+    await render(FREE_LINE);
+    answer('analysed');
+    await render(FREE_LINE);
+    expect(seen?.action).toMatchObject(ASKED);
+    expect(shownSteps()).toEqual([null]);
+    settle('landed');
+    await render(FREE_LINE);
+    expect(seen?.arrowStep).toEqual(stepOf({}));
+    // Drawn once: no arrow of the step as asked came first.
+    expect(shownSteps()).toEqual([null, seen?.arrowStep]);
+  });
+
+  it('is the step as asked where it was refused, and has no flat state where it landed 3D', async () => {
+    await render(FREE_LINE);
+    answer('analysed');
+    settle('refused');
+    await render(FREE_LINE);
+    expect(seen?.arrowStep).toEqual(stepOf({ child: null, action: ASKED }));
+    engine.scene.mockImplementation(async () => PLACED);
+    settle('landed', 10);
+    await render(FREE_LINE);
+    expect(seen?.arrowStep).toEqual(stepOf({ child: null }));
+  });
+
+  it('stays the last seed’s until the new one’s lands, so no arrow goes and comes back', async () => {
+    await render(FREE_LINE);
+    answer('analysed');
+    settle('landed');
+    await render(FREE_LINE);
+    const last = seen?.arrowStep;
+    commits = [];
+    const orders = deferredOrders();
+    const both: FoldToolState = {
+      ...FREE_LINE,
+      seed: { scope: 'flaps', flaps: [FLAPS[0]!, FLAPS[1]!] },
+    };
+    await render(both);
+    orders();
+    await render(both);
+    expect(shownSteps()).toEqual([last]);
+    settle('landed', 11);
+    await render(both);
+    expect(seen?.arrowStep).toEqual(stepOf({}));
+    expect(seen?.arrowStep).not.toEqual(last);
+  });
+
+  it('is nothing on a 3D state, and for a step with no picture', async () => {
+    await render(FREE_LINE, { ...view, placed: true } as unknown as FoldStateView);
+    answer('analysed');
+    settle('landed');
+    await render(FREE_LINE, { ...view, placed: true } as unknown as FoldStateView);
+    expect(seen?.landing).toBe(false);
+    expect(seen?.arrowStep).toBeNull();
+    engine.stepAction.mockClear();
+    const rotating: FoldToolState = {
+      ...FOLD_TOOL_INITIAL,
+      tool: 'rotate',
+      rotation: { amount: 'half', direction: 'cw' },
+    };
+    await render(rotating);
+    settle('landed');
+    await render(rotating);
+    expect(seen?.landing).toBe(false);
+    expect(seen?.arrowStep).toBeNull();
+    expect(engine.stepAction).not.toHaveBeenCalled();
   });
 });
 

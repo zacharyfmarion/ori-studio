@@ -1,5 +1,5 @@
 import { useId, type Ref } from 'react';
-import { NumberField } from '../NumberField';
+import { NumberField, type SeveralNumbers } from '../NumberField';
 import { FieldRow } from './FieldRow';
 
 /**
@@ -11,6 +11,7 @@ export function NumberRow({
   label,
   help,
   value,
+  several,
   min,
   max,
   step,
@@ -22,14 +23,17 @@ export function NumberRow({
   minChars,
   fieldRef,
   divider,
+  note,
   onCommit,
   onReset,
 }: {
   label: string;
   /** What the row means, behind a help mark beside its label (`FieldRow.help`). */
   help?: string;
-  /** Null while there is no number to show: the field is empty (`NumberField`). */
+  /** Null while there is no number to show: the field is empty (`NumberField`) — or, with `several`, says they differ. */
   value: number | null;
+  /** The numbers it stands for, where the row is several things' (`NumberField.several`). */
+  several?: SeveralNumbers;
   min?: number;
   max?: number;
   step?: number;
@@ -45,10 +49,13 @@ export function NumberRow({
   fieldRef?: Ref<HTMLInputElement>;
   /** The rule under the row (`FieldRow.divider`). */
   divider?: boolean;
+  /** Why the number cannot be changed now, under its label, read with it (`FieldRow.note`). */
+  note?: string;
   onCommit: (value: number) => void;
   onReset?: () => void;
 }) {
   const inputId = useId();
+  const noteId = useId();
   return (
     <FieldRow
       label={label}
@@ -58,12 +65,15 @@ export function NumberRow({
       disabled={disabled}
       title={title}
       divider={divider}
+      noteId={noteId}
+      note={note}
       onReset={onReset}
     >
       <NumberField
         id={inputId}
         label={label}
         value={value}
+        several={several}
         min={min}
         max={max}
         step={step}
@@ -72,6 +82,7 @@ export function NumberRow({
         disabled={disabled}
         normalize={normalize}
         minChars={minChars}
+        describedBy={note === undefined ? undefined : noteId}
         inputRef={fieldRef}
         onCommit={onCommit}
       />
