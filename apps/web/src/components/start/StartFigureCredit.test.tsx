@@ -87,6 +87,21 @@ describe('StartFigureCredit', () => {
     });
   });
 
+  it('links the woven heart to its designer’s page, and to no diagram', () => {
+    render('woven-heart');
+
+    expect(container.textContent).toBe('Designed by Neel Origami');
+    expect(allByRole(container, 'link')).toHaveLength(1);
+    const link = byRole(container, 'link', 'Neel Origami');
+    expect(link.getAttribute('href')).toBe('https://www.instagram.com/neel.origami/');
+
+    follow(link);
+    expect(trackDesignerLink).toHaveBeenCalledExactlyOnceWith({
+      model: 'woven-heart',
+      surface: 'start-screen',
+    });
+  });
+
   it('waits for the figure before it appears', () => {
     render('christmas-tree-card', false);
     expect(container.querySelector('[data-shown]')).toBeNull();

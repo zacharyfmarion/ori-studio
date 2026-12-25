@@ -24,7 +24,7 @@ export interface PaperSheetSize {
 }
 
 /**
- * What a size in mm measures on a picture.
+ * What a size in mm measures on a picture, by what the picture is of.
  *
  * `'sheet'`: the unfolded sheet, edge to edge — for a picture that shows it,
  * a diagram step, where the sheet is the frame the reader reads the step in.

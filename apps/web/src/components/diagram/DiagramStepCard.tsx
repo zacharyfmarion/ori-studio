@@ -1,4 +1,4 @@
-import { memo, useId, useMemo, type ReactNode } from 'react';
+import { memo, useCallback, useId, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ImagePlus,
@@ -13,7 +13,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { TFunction } from 'i18next';
-import type { StepPress } from '../../lib/steps/stepSelection';
+import type { ListPress } from '../../lib/listSelection';
 import type { StepSlot } from '../../lib/steps/stepSlots';
 import type { TurnBetween } from '../../lib/steps/turn';
 import { turnCardWords } from '../../lib/steps/turnWords';
@@ -37,8 +37,10 @@ import {
 import type { StepPageFit } from '../../diagram/pages/pageOverflow';
 import { stepPictureSource, type StepPictureSource } from '../../diagram/pictures/paintDiagramStep';
 import { useStepPictureUrl } from '../../diagram/pictures/useStepPictureUrl';
+import { useStepInstruction } from '../../diagram/useStepInstruction';
 import { Button } from '../ui/Button';
 import { DrawPatternIcon } from '../ui/DrawPatternIcon';
+import { TextField } from '../ui/fieldRows';
 import type { DiagramImportWayId } from '../../diagram/actions/diagramImportWays';
 import { DiagramImportMenu } from './DiagramImportMenu';
 import { DiagramPicturePreview } from './DiagramPicturePreview';
@@ -46,6 +48,7 @@ import {
   StepCard,
   StepCardBadge,
   StepCardDeleteVerb,
+  StepCardInstructionEditor,
   StepCardPlaceholder,
   StepCardVerb,
 } from '../ui/steps/StepCard';
@@ -74,6 +77,9 @@ import { capturedStyleChange } from '../../diagram/pictures/lighting';
  * Every card a diagram can change has a Delete over its well's corner, beside
  * Adjust pose and Annotate (D24), and an empty one offers to be a turn instead
  * of a step: Turn over and Rotate, beside the ways to give it a picture.
+ *
+ * A double-click on its instruction writes it there; anywhere else on the card
+ * it opens the step.
  *
  * Memoized: the virtualized grid hands every card stable props, so an edit to
  * one step repaints only its own card, not every dense picture beside it.
@@ -131,7 +137,7 @@ export const DiagramStepCard = memo(function DiagramStepCard({
   dragged?: boolean;
   readOnly: boolean;
   /** A press on the card, with its modifiers. */
-  onPress: (stepId: string, press: StepPress) => void;
+  onPress: (stepId: string, press: ListPress) => void;
   /** Open this step in detail. */
   onOpen: (stepId: string) => void;
   /** Pick a picture for this step. Called from the click itself. */
@@ -178,6 +184,8 @@ export const DiagramStepCard = memo(function DiagramStepCard({
   const { t } = useTranslation();
   const labelId = useId();
   const locked = isLockedStep(step);
+  const [writing, setWriting] = useState(false);
+  const writable = !readOnly && !locked;
   const text = step.text.trim();
   const picture = stepPictureSource(step, assets);
   const linked = linkedSourceOf(step);
@@ -320,6 +328,13 @@ export const DiagramStepCard = memo(function DiagramStepCard({
       instruction={text === '' ? t('panels:diagram.card.noInstruction', 'No instruction') : text}
       instructionId={`${labelId}-text`}
       instructionEmpty={text === ''}
+      onEditInstruction={writable ? () => setWriting(true) : undefined}
+      editInstructionHint={t('panels:diagram.card.editInstruction', 'Double-click to edit')}
+      instructionEditor={
+        writing && writable ? (
+          <DiagramCardInstruction step={step} onDone={() => setWriting(false)} />
+        ) : undefined
+      }
       onPress={onPress}
       onOpen={onOpen}
     >
@@ -432,6 +447,22 @@ export const DiagramStepCard = memo(function DiagramStepCard({
   );
 });
 
+/** A step's instruction being written on its card: the panes' field (`useStepInstruction`), where the text was. */
+function DiagramCardInstruction({ step, onDone }: { step: DiagramStep; onDone: () => void }) {
+  const field = useStepInstruction(step, 'card');
+  // As it opens, with the caret after what is there: a double-click, then type.
+  const open = useCallback((element: HTMLTextAreaElement | null) => {
+    if (!element) return;
+    element.focus({ preventScroll: true });
+    element.setSelectionRange(element.value.length, element.value.length);
+  }, []);
+  return (
+    <StepCardInstructionEditor onDone={onDone}>
+      <TextField {...field} lines="many" bare fieldRef={open} />
+    </StepCardInstructionEditor>
+  );
+}
+
 /**
  * A step card's well: its picture, or what stands in for one — a newer build's
  * lock, a link not captured yet, or an empty step's "No picture yet" and the
@@ -542,7 +573,7 @@ export const DiagramTurnCard = memo(function DiagramTurnCard({
   dragged?: boolean;
   readOnly: boolean;
   /** A press on the card, with its modifiers. */
-  onPress: (id: string, press: StepPress) => void;
+  onPress: (id: string, press: ListPress) => void;
   onDelete: (id: string) => void;
 }) {
   return (

@@ -1,8 +1,4 @@
-import {
-  edgeBoundaryFlags,
-  type FoldAssignment,
-  type VirtualVertices,
-} from '@treemaker/origami-simulator';
+import type { FoldAssignment, VirtualVertices } from '@treemaker/origami-simulator';
 import { EDGE_ASSIGNMENT_CODES, type SimulatorModelInfo } from './simulatorSession';
 
 /**
@@ -21,13 +17,12 @@ export interface SimulatorRenderModel {
   edgesAssignment: FoldAssignment[];
   /** One `EDGE_CODE` per edge; see `SimulatorModelInfo.edgeCodes`. */
   edgeCodes: Uint8Array;
-  /**
-   * Which ends of each edge retreat under erode — `edgeBoundaryFlags`, the
-   * rule the GPU pass and the vector scene read. Per topology, so once here.
-   */
-  edgeBoundary: Uint8Array;
+  /** The crease each edge is a piece of; see `SimulatorModelInfo.creaseRuns`. */
+  creaseRuns: Float32Array;
+  /** Where each aux edge's crease ends; see `SimulatorModelInfo.creaseEnds`. */
+  creaseEnds?: Int32Array;
   facesEdges: number[][];
-  /** The unfolded sheet's extent in world units, the unit erode is a fraction of. */
+  /** The unfolded sheet's extent in world units, the unit erode and the shortest aux crease are fractions of. */
   sheet: number;
   /** One per triangle: its crease-pattern face, the id pins and picks use. */
   faceGroups: Int32Array;
@@ -78,10 +73,8 @@ export function inflateRenderModel(info: SimulatorModelInfo): SimulatorRenderMod
     edgesVertices,
     edgesAssignment,
     edgeCodes,
-    edgeBoundary: edgeBoundaryFlags(
-      { edgeIndices: edgePairs, edgeAssignments: edgeCodes, auxEnds: new Uint8Array(info.auxEnds) },
-      info.vertexCount
-    ),
+    creaseRuns: new Float32Array(info.creaseRuns),
+    ...(info.creaseEnds ? { creaseEnds: new Int32Array(info.creaseEnds) } : {}),
     facesEdges,
     sheet: info.sheet,
     faceGroups: new Int32Array(info.faceGroups ?? new ArrayBuffer(0)),

@@ -19,6 +19,7 @@ import { TooltipProvider } from '../ui/Tooltip';
 const tracked = vi.hoisted(() => ({
   trackDiagramEnlargementChanged: vi.fn(),
   trackDiagramStepEnlarged: vi.fn(),
+  trackDiagramMarksActedOn: vi.fn(),
 }));
 /** What the pages lay each enlarged step out at, as the Diagram panel publishes it. */
 const printed = vi.hoisted(() => ({
@@ -316,6 +317,78 @@ describe('an enlarge area’s row and controls', () => {
   });
 });
 
+describe('several enlarge areas’ controls', () => {
+  /** The crane's step 1 with the head's area and another, both selected. */
+  function twoAreas(more: Partial<KnownDiagramAnnotation> = {}) {
+    const stepId = crane();
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Add', (list) => [
+        ...list,
+        {
+          ...(list[0] as KnownDiagramAnnotation),
+          id: 'area-2',
+          from: [0.6, 0.6],
+          to: [0.6, 0.6],
+          ...more,
+        },
+      ]);
+      state().selectDiagramAnnotations(['area-head', 'area-2']);
+    });
+    return () => stepById(state().diagram!, stepId)!.annotations as KnownDiagramAnnotation[];
+  }
+  const inspector = () => host!.querySelector('[data-layers-inspector]')!;
+  const chosen = (group: string) =>
+    [...inspector().querySelectorAll(`[role="group"][aria-label="${group}"] button`)]
+      .filter((each) => each.getAttribute('aria-pressed') === 'true')
+      .map((each) => each.getAttribute('aria-label') ?? each.textContent);
+  const times = () =>
+    inspector().querySelector<HTMLInputElement>('input[aria-label="Times the area"]');
+
+  it('are their Shape, Size and Edge, with no anchor, no read-out and none of one area’s verbs', () => {
+    twoAreas();
+    expect(
+      [...inspector().querySelectorAll('[data-field-row] [data-field-label]')].map(
+        (each) => each.textContent
+      )
+    ).toEqual(['Shape', 'Size', 'Edge']);
+    expect(host!.querySelectorAll('[data-zoom-action]')).toHaveLength(0);
+  });
+
+  it('set each on every one as one undo step, counted once for them all', () => {
+    const areas = twoAreas({ edge: 'whole' });
+    expect([chosen('Shape'), chosen('Edge')]).toEqual([['Circle'], []]);
+    const was = past();
+    act(() => labelled('Rounded rectangle')!.click());
+    expect(areas().every(({ size }) => size !== undefined)).toBe(true);
+    act(() => buttonNamed('Whole').click());
+    expect(areas().map(({ edge }) => edge)).toEqual(['whole', 'whole']);
+    expect(past()).toBe(was + 2);
+    expect(tracked.trackDiagramMarksActedOn.mock.calls).toEqual([
+      ['style', 2, 'pane'],
+      ['style', 2, 'pane'],
+    ]);
+    expect(tracked.trackDiagramEnlargementChanged).not.toHaveBeenCalled();
+  });
+
+  it('fix the Size of one that fills at the least, one fixed already keeping its own, then step or set them', () => {
+    const areas = twoAreas({ scale: 2 });
+    expect(chosen('Size')).toEqual([]);
+    expect(times()).toBeNull();
+    act(() => buttonNamed('Fixed').click());
+    expect(areas().map(({ scale }) => scale)).toEqual([1.25, 2]);
+    expect([chosen('Size'), times()!.value, times()!.placeholder]).toEqual([
+      ['Fixed'],
+      '',
+      'Mixed',
+    ]);
+    act(() => labelled('Increase Times the area')!.click());
+    expect(areas().map(({ scale }) => scale)).toEqual([1.5, 2.25]);
+    act(() => buttonNamed('Fill').click());
+    expect(areas().map(({ scale }) => scale)).toEqual([undefined, undefined]);
+    expect(times()).toBeNull();
+  });
+});
+
 describe('an enlarged step’s frame in Layers', () => {
   async function enlarged() {
     const areaStep = crane();
@@ -340,6 +413,35 @@ describe('an enlarged step’s frame in Layers', () => {
     act(() => zoomAction('go-to-area')!.click());
     expect(state().diagramSelectedStepId).toBe(areaStep);
     expect(state().diagramSelectedAnnotationId).toBe('area-head');
+  });
+
+  it('is selected alone, never with a mark: Cmd adds neither to the other', async () => {
+    await enlarged();
+    act(() => {
+      state().editDiagramAnnotations('step-2', 'Add', () =>
+        ['A', 'B'].map((text): KnownDiagramAnnotation => ({
+          id: text,
+          kind: 'label',
+          from: [0.5, 0.5],
+          to: [0.5, 0.5],
+          text,
+        }))
+      );
+    });
+    const [frame, a, b] = rows() as [HTMLButtonElement, HTMLButtonElement, HTMLButtonElement];
+    const cmd = (row: HTMLButtonElement) =>
+      act(() => {
+        row.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true, ctrlKey: true }));
+      });
+    const selected = () => [...state().diagramSelectedAnnotationIds];
+    act(() => a.click());
+    cmd(b);
+    expect(selected()).toEqual(['A', 'B']);
+    cmd(frame);
+    expect(selected()).toEqual([ZOOM_FRAME_ID]);
+    expect(host!.querySelector('[data-zoom-controls="frame"]')).not.toBeNull();
+    cmd(a);
+    expect(selected()).toEqual(['A']);
   });
 
   it('says its area changed, or was deleted, in the Step pane’s words (review of review fix 4)', async () => {

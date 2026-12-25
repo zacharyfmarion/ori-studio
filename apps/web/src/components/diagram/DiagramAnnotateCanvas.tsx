@@ -12,10 +12,15 @@ import {
   rightAngleGrips,
   rightAngleInPicture,
 } from '../../diagram/annotate/annotationHit';
+import { DIAGRAM_STAR_INK } from '../../lib/stepDiagram/diagramInk';
 import {
   angleMarkArcPoints,
   divisionsStrokes,
+  eyePathData,
+  eyeShape,
+  polygonPathData,
   rightAnglePathData,
+  starPoints,
   type SvgPoint,
 } from '../../lib/stepDiagram/stepDiagramGeometry';
 import {
@@ -24,6 +29,7 @@ import {
   visiblePathHandles,
 } from '../../diagram/annotate/annotationPath';
 import { annotationDrawing } from '../../diagram/annotate/annotationPrimitives';
+import { areaOutlineOf, areaOutlinePoints } from '../../diagram/annotate/areaOutline';
 import { useCloseUpInsides } from '../../diagram/annotate/useCloseUpInsides';
 import { useXRayInsides } from '../../diagram/xray/useXRayInsides';
 import type { SnapTarget } from '../../diagram/annotate/pictureSnap';
@@ -46,6 +52,8 @@ import {
   calloutShape,
   canBeShaped,
   closeUpShape,
+  glyphAngleOf,
+  glyphScaleOf,
   LABEL_SIZE,
   shadeCorners,
 } from '../../diagram/annotate/annotationModel';
@@ -93,6 +101,8 @@ const ANCHOR_FACE_PX = 1.25;
 const ANCHOR_POINT_PX = 5;
 const ANCHOR_DOT_PX = 1.5;
 const PICK_FACE_PX = 1;
+/** The line of the box dragged over marks to select them, in screen px. */
+const MARK_BOX_PX = 1;
 
 /**
  * The Annotate canvas (D8): the step's picture alone, with its annotations
@@ -101,7 +111,8 @@ const PICK_FACE_PX = 1;
  * will print. A hairline marks the picture's frame. The selected annotation
  * shows where it is and, for a line or an arrow, a dot at each end — a
  * callout's at its point — or, in Edit Path, a fold arrow's nodes and the
- * handles beside the selected one.
+ * handles beside the selected one. Several show only where they are, as do
+ * those a box dragged from empty canvas has reached.
  * The behaviour is `useAnnotateCanvas`'s; its presses are the whole stage's.
  * The tool window floats over its bottom right while a tool is in hand and
  * the diagram can change.
@@ -119,7 +130,7 @@ export function DiagramAnnotateCanvas({
 }) {
   const { t } = useTranslation();
   const canvas = useAnnotateCanvas({ step, assets, style, readOnly });
-  const { camera, overlay, url, layout, shown, tool, selectedId, onPointerDownCapture, handlers } =
+  const { camera, overlay, url, layout, shown, tool, selectedIds, onPointerDownCapture, handlers } =
     canvas;
   const {
     containerRef,
@@ -175,10 +186,14 @@ export function DiagramAnnotateCanvas({
     framePx: CARD_FRAME_PX,
     xRays: closeUpXRays,
   });
-  const selected = shown.find(
-    (annotation): annotation is KnownDiagramAnnotation =>
-      annotation.id === selectedId && isKnownAnnotation(annotation)
-  );
+  const selected = useMemo(() => {
+    const ids = new Set(selectedIds);
+    return shown.filter(
+      (annotation): annotation is KnownDiagramAnnotation =>
+        ids.has(annotation.id) && isKnownAnnotation(annotation)
+    );
+  }, [shown, selectedIds]);
+  const alone = selectedIds.length === 1 && canvas.box === null;
   const zoom = Math.max(zoomPercent, 1) / 100;
   // The view as an element, for the tool window to anchor to once it is laid out.
   const [view, setView] = useState<HTMLDivElement | null>(null);
@@ -270,7 +285,9 @@ export function DiagramAnnotateCanvas({
                     'Annotations on the step’s picture'
                   )}
                 >
-                  {selected && <SelectionUnder annotation={selected} layout={layout} />}
+                  {selected.map((annotation) => (
+                    <SelectionUnder key={annotation.id} annotation={annotation} layout={layout} />
+                  ))}
                   {drawing && (
                     <g
                       transform={`translate(${layout.frame.x} ${layout.frame.y}) scale(${layout.unit / CARD_FRAME_PX})`}
@@ -280,10 +297,11 @@ export function DiagramAnnotateCanvas({
                       <DiagramAnnotationLayer drawing={drawing} style={style} />
                     </g>
                   )}
-                  {selected &&
-                    (canvas.editingPath && canBeShaped(selected.kind) ? (
+                  {selected.map((annotation) =>
+                    canvas.editingPath && canBeShaped(annotation.kind) ? (
                       <PathSelection
-                        annotation={selected}
+                        key={annotation.id}
+                        annotation={annotation}
                         layout={layout}
                         zoom={zoom}
                         selectedNode={canvas.selectedNode}
@@ -292,14 +310,17 @@ export function DiagramAnnotateCanvas({
                     ) : (
                       // Edit Path moves nothing it cannot shape: no ends to offer.
                       <Selection
-                        annotation={selected}
+                        key={annotation.id}
+                        annotation={annotation}
                         layout={layout}
                         zoom={zoom}
-                        movable={!readOnly && !canvas.editingPath}
+                        alone={alone}
+                        movable={alone && !readOnly && !canvas.editingPath}
                         calloutPen={calloutPenUnits(style)}
                         coarse={canvas.coarse}
                       />
-                    ))}
+                    )
+                  )}
                   {canvas.anchorRing && (
                     <FaceRing
                       ring={canvas.anchorRing}
@@ -326,6 +347,17 @@ export function DiagramAnnotateCanvas({
                       zoom={zoom}
                       movable={!readOnly}
                       frame
+                    />
+                  )}
+                  {canvas.box && (
+                    <rect
+                      className={styles.markBox}
+                      x={layout.frame.x + canvas.box.x * layout.unit}
+                      y={layout.frame.y + canvas.box.y * layout.unit}
+                      width={canvas.box.width * layout.unit}
+                      height={canvas.box.height * layout.unit}
+                      strokeWidth={MARK_BOX_PX / zoom}
+                      data-mark-box=""
                     />
                   )}
                   <PickMarks preview={canvas.pickPreview} layout={layout} zoom={zoom} />
@@ -365,7 +397,7 @@ function box({ x, y, width, height }: { x: number; y: number; width: number; hei
 }
 
 /**
- * Where the selected annotation is, over everything: a wash along it — a
+ * Where a selected annotation is, over everything: a wash along it — a
  * solid line's is under it (`SelectionUnder`) — and a dot at each end of a
  * line or an arrow to take hold of (`annotationEnds`) — a callout's at its
  * point; its box is taken where it is drawn. Sized for the screen at any zoom.
@@ -374,6 +406,7 @@ function Selection({
   annotation,
   layout,
   zoom,
+  alone,
   movable,
   calloutPen,
   coarse,
@@ -381,7 +414,9 @@ function Selection({
   annotation: KnownDiagramAnnotation;
   layout: AnnotateLayout;
   zoom: number;
-  /** Whether its ends can be taken hold of: not on a diagram that cannot change. */
+  /** It is the one selected: of several, a star, an eye or a shape is washed as the rest are, not in its transform box. */
+  alone: boolean;
+  /** Whether its ends can be taken hold of: not on a diagram that cannot change, nor of several. */
   movable: boolean;
   /** A callout's outline's pen, in picture units: its box is washed where it is stroked. */
   calloutPen: number;
@@ -537,7 +572,13 @@ function Selection({
     case 'oval':
     case 'rectangle':
       // Its transform box, as an image's on the Edit canvas (Revision 3).
-      return (
+      return !alone ? (
+        <path
+          className={styles.selection}
+          d={outlineOnCanvas(annotation, layout)}
+          data-selection=""
+        />
+      ) : (
         <TransformBoxSelection
           annotation={annotation}
           layout={layout}
@@ -1004,6 +1045,36 @@ function AnchorPoint({
 
 function polylinePoints(points: readonly (readonly number[])[]): string {
   return points.map((point) => point.join(',')).join(' ');
+}
+
+/**
+ * The outline of a star, an eye, an oval or a rectangle as the canvas draws
+ * it, as a path's data in world px: what it is washed along among several
+ * selected.
+ */
+function outlineOnCanvas(
+  annotation: KnownDiagramAnnotation,
+  { frame, unit }: Pick<AnnotateLayout, 'frame' | 'unit'>
+): string {
+  const world = ([u, v]: readonly [number, number]): SvgPoint => ({
+    x: frame.x + u * unit,
+    y: frame.y + v * unit,
+  });
+  const ink = glyphScaleOf(annotation) * INK_UNITS * unit;
+  const angle = glyphAngleOf(annotation);
+  switch (annotation.kind) {
+    case 'star':
+      return polygonPathData(
+        starPoints(world(annotation.from), DIAGRAM_STAR_INK.radius * ink, angle)
+      );
+    case 'eye': {
+      const turn = (angle * Math.PI) / 180;
+      const look = { x: Math.cos(turn), y: Math.sin(turn) };
+      return eyePathData(eyeShape(world(annotation.from), look, ink));
+    }
+    default:
+      return polygonPathData(areaOutlinePoints(areaOutlineOf(annotation)).map(world));
+  }
 }
 
 /**

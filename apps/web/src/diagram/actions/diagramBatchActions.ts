@@ -1,19 +1,22 @@
 import type { TFunction } from 'i18next';
 import type { ShortcutActionId } from '../../keyboard/shortcuts';
 import { formatStepRanges } from '../../lib/steps/stepRanges';
-import type {
-  DiagramStepAction,
-  DiagramStepActionId,
-  DiagramStepCommand,
-  DiagramStepGroup,
+import type { DiagramStepsRun } from '../../store/workspaceStore/diagramCapture';
+import {
+  addFoldLinesLabel,
+  removeFoldLinesLabel,
+  type DiagramStepAction,
+  type DiagramStepActionId,
+  type DiagramStepCommand,
+  type DiagramStepGroup,
 } from './diagramActions';
 
 /**
  * The verbs several selected steps and turns offer at once
  * (`implementation-plans/diagram-batch-step-actions.md`, D2): Refresh their
- * pictures, Duplicate, Move Earlier and Later, Position, Reset Layout and
- * Delete. The Step pane's batch pane, the batch context menu and the keys
- * all read this list, so they agree.
+ * pictures, Duplicate, Move Earlier and Later, Position, Add and Remove Fold
+ * Lines, Reset Layout and Delete. The Step pane's batch pane, the batch
+ * context menu and the keys all read this list, so they agree.
  *
  * `foldedFigureActions.ts`'s shape, as the one-step catalog
  * (`diagramActions.ts`) has it: React-free and store-free, taking what the
@@ -24,7 +27,8 @@ import type {
  * A verb that cannot act on the selection is left out rather than greyed
  * (D2): Duplicate with a newer build's entry among them, or turns alone;
  * Move Earlier at the start and Later at the end; Refresh with nothing
- * behind; Reset Layout with nothing placed by hand. On a diagram that opens
+ * behind; Add Fold Lines with every step's drawn already, and Remove with
+ * none; Reset Layout with nothing placed by hand. On a diagram that opens
  * read-only, the verbs that would change it are offered greyed, saying why,
  * as one step's are.
  */
@@ -54,19 +58,28 @@ export interface DiagramBatchActionState {
   canMoveLater: boolean;
   /**
    * How many selected steps Refresh captures again: those linked to a
-   * pattern or a Fold step that are behind it (`refreshKind`). Never a step
+   * pattern or a Fold step that are behind it (`selectedRefreshKind`). Never a step
    * from References, whose picture is a snapshot (D6).
    */
   refreshable: number;
   /** How many selected steps are behind but folded part way in the simulator: only Pose captures them again (D19). */
   poseAgain: number;
   /**
-   * A refresh run that is going — this selection's, or the header's Refresh
-   * out-of-date steps, one at a time — and how far it is; null for none.
+   * The run over steps' pictures that is going, one at a time, and how far it
+   * is: a refresh — this selection's, or the header's Refresh out-of-date
+   * steps — or a view given to the selected steps (Copy view from); null for
+   * none.
    */
-  refreshing: { done: number; total: number } | null;
+  run: DiagramStepsRun | null;
   /** A selected step this build may change is placed by hand on the pages: Reset Layout has something to take back. */
   placed: boolean;
+  /** A selected step is shown flat, in 3D or as a crease pattern: it can take another's view. */
+  takesView: boolean;
+  /**
+   * What Add and Remove Fold Lines have to do on a selected step
+   * (`foldLineVerbs`); and whether they are being worked out, which Add waits for.
+   */
+  foldLines: { add: boolean; remove: boolean; adding: boolean };
 }
 
 export interface DiagramBatchActionDeps {
@@ -80,6 +93,8 @@ export interface DiagramBatchActionDeps {
   move: (direction: 'earlier' | 'later') => void;
   /** Move the selection, gathered, so its first step is this 1-based number. */
   moveTo: (number: number) => void;
+  /** Have the app draw the selected steps' fold lines, or take them away. */
+  switchFoldLines: (on: boolean) => void;
   /** Take back every selected step's hand placement. */
   resetLayout: () => void;
   remove: () => void;
@@ -100,12 +115,15 @@ export interface DiagramBatchActions {
   title: string;
   /**
    * The verbs, in the batch menu's order: Refresh N Pictures (or Stop
-   * Refreshing while a run goes), Duplicate, Move › Earlier / Later, Reset
-   * Layout, then Delete after a rule. The pane takes each where it shows it.
+   * Refreshing while a run goes), Duplicate, Move › Earlier / Later, Add and
+   * Remove Fold Lines, Reset Layout, then Delete after a rule. The pane takes
+   * each where it shows it.
    */
   actions: DiagramStepAction[];
   /** Position, for the Order section; null for turns alone, which have no number. */
   position: DiagramBatchPosition | null;
+  /** Whether any of them can take another step's view: the Pose section has Copy view from. */
+  takesView: boolean;
   /**
    * The selected steps and turns a newer build made, named — the steps by
    * number, the turns counted — and what that leaves them; null for none.
@@ -163,30 +181,33 @@ export function buildDiagramBatchActions(
     id: DiagramStepActionId,
     label: string,
     run: () => void,
-    extra: Partial<Pick<DiagramStepCommand, 'hint' | 'danger'>> = {}
+    extra: Partial<Pick<DiagramStepCommand, 'hint' | 'danger' | 'disabled' | 'waiting'>> = {}
   ): DiagramStepCommand => {
     const shortcutId = BATCH_SHORTCUTS[id];
     return {
       kind: 'command',
       id,
       label,
-      disabled: state.readOnly,
+      disabled: state.readOnly || !!extra.disabled,
       ...(state.readOnly ? { hint: readOnlyHint } : extra.hint ? { hint: extra.hint } : {}),
       ...(extra.danger ? { danger: true } : {}),
+      ...(extra.waiting ? { waiting: true } : {}),
       ...(shortcutId ? { shortcutId } : {}),
       run,
     };
   };
   const entries = countedEntries(state.numbers.length, state.turns, t);
 
-  // While any run goes — this one or the header's — its Stop takes the row's place.
-  const refresh: DiagramStepCommand | null = state.refreshing
+  // While any refresh goes — this one or the header's — its Stop takes the row's place.
+  // A view being given to steps, whose Stop is Copy view from's, is waited for.
+  const refreshing = state.run?.kind === 'refresh' ? state.run : null;
+  const refresh: DiagramStepCommand | null = refreshing
     ? {
         kind: 'command',
         id: 'stop-refreshing',
         label: t('panels:diagram.batch.stopRefreshing', 'Stop Refreshing ({{done}} of {{total}})', {
-          done: state.refreshing.done,
-          total: state.refreshing.total,
+          done: refreshing.done,
+          total: refreshing.total,
         }),
         disabled: false,
         run: deps.stopRefreshing,
@@ -200,17 +221,25 @@ export function buildDiagramBatchActions(
             defaultValue_other: 'Refresh {{count}} Pictures',
           }),
           deps.refresh,
-          // The steps it leaves for Pose, named as the header's Refresh names them.
-          state.poseAgain > 0
+          state.run !== null
             ? {
-                hint: t('panels:diagram.header.onlyPoseAgain', {
-                  count: state.poseAgain,
-                  defaultValue_one: '1 step folded part way in the simulator needs Pose Again.',
-                  defaultValue_other:
-                    '{{count}} steps folded part way in the simulator need Pose Again.',
-                }),
+                disabled: true,
+                hint: t(
+                  'panels:diagram.batch.waitForView',
+                  'Steps are being given a view. Wait for that to finish, or stop it.'
+                ),
               }
-            : {}
+            : // The steps it leaves for Pose, named as the header's Refresh names them.
+              state.poseAgain > 0
+              ? {
+                  hint: t('panels:diagram.header.onlyPoseAgain', {
+                    count: state.poseAgain,
+                    defaultValue_one: '1 step folded part way in the simulator needs Pose Again.',
+                    defaultValue_other:
+                      '{{count}} steps folded part way in the simulator need Pose Again.',
+                  }),
+                }
+              : {}
         )
       : null;
 
@@ -246,6 +275,24 @@ export function buildDiagramBatchActions(
           items: moves,
         };
 
+  const { foldLines } = state;
+  const addFoldLines = foldLines.add
+    ? command(
+        'add-fold-lines',
+        addFoldLinesLabel(t),
+        () => deps.switchFoldLines(true),
+        foldLines.adding
+          ? {
+              waiting: true,
+              hint: t('panels:diagram.foldLines.adding', 'Finding the folds between these steps'),
+            }
+          : {}
+      )
+    : null;
+  const removeFoldLines = foldLines.remove
+    ? command('remove-fold-lines', removeFoldLinesLabel(t), () => deps.switchFoldLines(false))
+    : null;
+
   const resetLayout = state.placed
     ? command(
         'reset-layout',
@@ -279,11 +326,14 @@ export function buildDiagramBatchActions(
       ...(refresh ? [refresh] : []),
       ...(duplicate ? [duplicate] : []),
       ...(move ? [move] : []),
+      ...(addFoldLines ? [addFoldLines] : []),
+      ...(removeFoldLines ? [removeFoldLines] : []),
       ...(resetLayout ? [resetLayout] : []),
       { kind: 'separator', id: 'before-delete' },
       remove,
     ],
     position,
+    takesView: state.takesView,
     lockedNote: lockedNoteOf(state.lockedNumbers, state.lockedTurns, t),
   };
 }

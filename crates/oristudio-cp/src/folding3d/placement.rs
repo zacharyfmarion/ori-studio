@@ -870,6 +870,12 @@ pub(crate) fn sub(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
+/// The point `t` of the way from one end of a line to the other.
+pub(crate) fn between(line: (Vec3, Vec3), t: f64) -> Vec3 {
+    let along = sub(line.1, line.0);
+    [0, 1, 2].map(|i| line.0[i] + along[i] * t)
+}
+
 pub(crate) fn unit(a: Vec3) -> Vec3 {
     let n = norm(a);
     if n == 0.0 {

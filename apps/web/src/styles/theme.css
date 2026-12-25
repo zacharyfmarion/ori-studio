@@ -603,58 +603,6 @@
   }
 }
 
-.toggle-switch {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  width: 44px;
-  height: 24px;
-  flex-shrink: 0;
-  padding: 0;
-  border: 1px solid var(--border-default);
-  border-radius: 999px;
-  background: var(--bg-secondary);
-  cursor: pointer;
-  transition:
-    background-color 0.15s ease,
-    border-color 0.15s ease,
-    opacity 0.15s ease;
-}
-
-.toggle-switch[data-state='checked'] {
-  border-color: color-mix(in srgb, var(--accent-primary) 68%, var(--border-default));
-  background: var(--accent-primary);
-}
-
-.toggle-switch:focus {
-  outline: none;
-}
-
-.toggle-switch:focus-visible {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-primary) 48%, transparent);
-}
-
-.toggle-switch:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-.toggle-switch__thumb {
-  display: block;
-  width: 20px;
-  height: 20px;
-  border-radius: 999px;
-  background: #ffffff;
-  box-shadow: 0 1px 4px var(--shadow-overlay);
-  transform: translateX(1px);
-  transition: transform 0.12s ease;
-  will-change: transform;
-}
-
-.toggle-switch__thumb[data-state='checked'] {
-  transform: translateX(21px);
-}
-
 /*
  * Every full-screen overlay's inset, in one place.
  *
@@ -693,8 +641,8 @@
 
 .settings-modal__document {
   display: grid;
-  grid-template-columns: 164px minmax(0, 1fr);
-  width: min(680px, calc(100vw - var(--space-6)));
+  grid-template-columns: 184px minmax(0, 1fr);
+  width: min(700px, calc(100vw - var(--space-6)));
   height: min(560px, calc(100vh - var(--space-6)));
   min-height: 360px;
   overflow: hidden;
@@ -732,7 +680,6 @@
   align-items: center;
   gap: var(--space-2);
   width: 100%;
-  min-width: 0;
   min-height: 34px;
   padding: 0 var(--space-4);
   border: 0;
@@ -1518,8 +1465,8 @@
  *
  * No focus rule either: the row is a mouse hit target, not a tab stop. A switch
  * row holds a Radix switch — a `button`, never an `input` — and that switch
- * carries its own ring via `.toggle-switch:focus-visible`. A `--field` row holds
- * a real input instead, which owns both the click and the ring; see below.
+ * carries its own ring (`Toggle.module.css`). A `--field` row holds a real input
+ * instead, which owns both the click and the ring; see below.
  */
 .settings-toggle-row {
   display: flex;
@@ -5654,23 +5601,6 @@ button.cp-folded-figure-toolbar__notice:hover {
      own modules. */
   .symmetry-menu__item {
     min-height: var(--touch-target);
-  }
-
-  /*
-   * The switch keeps its 44x24 pill — growing it would put the 20px thumb in a
-   * lozenge and break the translate that moves it — and gets the missing 20px of
-   * target from a transparent box instead. It grows vertically only: the settings
-   * rows it lives in have room above and below, whereas a wider box would reach
-   * into the label beside it and swallow taps meant for the row's own control.
-   */
-  .toggle-switch::after {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 0;
-    right: 0;
-    height: var(--touch-target);
-    transform: translateY(-50%);
   }
 
   /*

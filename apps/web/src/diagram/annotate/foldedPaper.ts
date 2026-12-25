@@ -21,10 +21,10 @@
  * the stored scene's px (`zoomImprint.ts`). Pure but for the faces' memo.
  */
 import type { DiagramStep } from '../document/diagramDocument';
+import { partsOver, runsOver } from '../zoom/faceStretches';
 import { fromBox, intoBox, stepWindow } from '../zoom/zoomFrames';
 import {
   faceSpreadPieces,
-  holds,
   offSpread,
   paperFacesOf,
   pointToPicture,
@@ -203,7 +203,6 @@ export function lineThroughSpread(
   const on = (t: number): Pt => [line.at[0] + t * way[0], line.at[1] + t * way[1]];
   const along = ([x, y]: Pt) => (x - line.at[0]) * way[0] + (y - line.at[1]) * way[1];
   const { epsilon } = faces;
-  const boxes = faces.pieces.map((piece) => boundsOf(piece.ring));
   const covered: [number, number][] = [];
   const shown: Shown[] = [];
   for (const face of faces.order) {
@@ -214,7 +213,7 @@ export function lineThroughSpread(
       for (const piece of faceSpreadPieces(faces, face, on(start), on(end))) {
         const from = start + piece.start * (end - start);
         const to = start + piece.end * (end - start);
-        for (const [v0, v1] of shownParts(faces, boxes, face, piece.from, piece.to)) {
+        for (const [v0, v1] of shownParts(faces, face, piece.from, piece.to)) {
           shown.push({
             from: lerp(piece.from, piece.to, v0),
             to: lerp(piece.from, piece.to, v1),
@@ -255,7 +254,7 @@ export function lineThroughSpread(
   }));
   /** A stretch off the paper, from `from` to `to`, where the picture shows no paper over it. */
   const offPaper = (key: number, from: Pt, to: Pt) => {
-    for (const [v0, v1] of shownParts(faces, boxes, null, from, to))
+    for (const [v0, v1] of shownParts(faces, null, from, to))
       pieces.push({ key, from: lerp(from, to, v0), to: lerp(from, to, v1) });
   };
   const first = runsOnFrom(-1, paper[0]![0]) ?? runsOnFrom(-1);
@@ -275,112 +274,12 @@ export function lineThroughSpread(
 }
 
 /**
- * Where the line through `at` along `way`, a unit, runs over a ring: its
- * stretches inside it, or on its sides, as distances along it from `at`.
- */
-function runsOver(ring: readonly Pt[], at: Pt, way: Pt, epsilon: number): [number, number][] {
-  const cuts: number[] = [];
-  for (let i = 0; i < ring.length; i += 1) {
-    const a = ring[i]!;
-    const b = ring[(i + 1) % ring.length]!;
-    const [sx, sy] = [b[0] - a[0], b[1] - a[1]];
-    const denominator = way[0] * sy - way[1] * sx;
-    // A side the line runs along is found by the sides either end of it.
-    if (Math.abs(denominator) <= 1e-12 * Math.hypot(sx, sy)) continue;
-    const [qx, qy] = [a[0] - at[0], a[1] - at[1]];
-    const u = (qx * way[1] - qy * way[0]) / denominator;
-    if (u >= -1e-9 && u <= 1 + 1e-9) cuts.push((qx * sy - qy * sx) / denominator);
-  }
-  cuts.sort((x, y) => x - y);
-  const runs: [number, number][] = [];
-  for (let k = 1; k < cuts.length; k += 1) {
-    const [start, end] = [cuts[k - 1]!, cuts[k]!];
-    if (end - start <= epsilon) continue;
-    const middle = (start + end) / 2;
-    if (!holds(ring, [at[0] + middle * way[0], at[1] + middle * way[1]], epsilon)) continue;
-    const previous = runs[runs.length - 1];
-    if (previous && start - previous[1] <= epsilon) previous[1] = end;
-    else runs.push([start, end]);
-  }
-  return runs;
-}
-
-interface Bounds {
-  minX: number;
-  minY: number;
-  maxX: number;
-  maxY: number;
-}
-
-function boundsOf(ring: readonly Pt[]): Bounds {
-  const xs = ring.map(([x]) => x);
-  const ys = ring.map(([, y]) => y);
-  return {
-    minX: Math.min(...xs),
-    minY: Math.min(...ys),
-    maxX: Math.max(...xs),
-    maxY: Math.max(...ys),
-  };
-}
-
-/**
  * The shares of the drawn segment from `from` to `to` where `face` is the
  * face drawn on top — where it shows — or, for no face, where no paper is
- * drawn. Between two places where the segment crosses a side of a painted
- * piece the face on top is one face, so the middle of each such stretch
- * says it.
+ * drawn.
  */
-function shownParts(
-  faces: StepFaces,
-  boxes: readonly Bounds[],
-  face: number | null,
-  from: Pt,
-  to: Pt
-): [number, number][] {
-  const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
-  const length = Math.hypot(dx, dy);
-  if (!(length > faces.epsilon)) return [];
-  const span = {
-    minX: Math.min(from[0], to[0]) - faces.epsilon,
-    minY: Math.min(from[1], to[1]) - faces.epsilon,
-    maxX: Math.max(from[0], to[0]) + faces.epsilon,
-    maxY: Math.max(from[1], to[1]) + faces.epsilon,
-  };
-  const cuts = [0, 1];
-  faces.pieces.forEach(({ ring }, index) => {
-    const box = boxes[index]!;
-    if (
-      box.maxX < span.minX ||
-      box.minX > span.maxX ||
-      box.maxY < span.minY ||
-      box.minY > span.maxY
-    )
-      return;
-    for (let i = 0; i < ring.length; i += 1) {
-      const a = ring[i]!;
-      const b = ring[(i + 1) % ring.length]!;
-      const [sx, sy] = [b[0] - a[0], b[1] - a[1]];
-      const denominator = dx * sy - dy * sx;
-      if (Math.abs(denominator) <= 1e-12 * length * Math.hypot(sx, sy)) continue;
-      const [qx, qy] = [a[0] - from[0], a[1] - from[1]];
-      const v = (qx * sy - qy * sx) / denominator;
-      const u = (qx * dy - qy * dx) / denominator;
-      if (v > 0 && v < 1 && u >= -1e-9 && u <= 1 + 1e-9) cuts.push(v);
-    }
-  });
-  cuts.sort((x, y) => x - y);
-  const hair = faces.epsilon / length;
-  const parts: [number, number][] = [];
-  for (let k = 1; k < cuts.length; k += 1) {
-    const [v0, v1] = [cuts[k - 1]!, cuts[k]!];
-    if (v1 - v0 <= hair) continue;
-    if (topDrawn(faces, lerp(from, to, (v0 + v1) / 2)) !== face) continue;
-    const previous = parts[parts.length - 1];
-    if (previous && v0 - previous[1] <= hair) previous[1] = v1;
-    else parts.push([v0, v1]);
-  }
-  return parts;
-}
+const shownParts = (faces: StepFaces, face: number | null, from: Pt, to: Pt) =>
+  partsOver(faces, from, to, (middle) => topDrawn(faces, middle) === face);
 
 /** Stretches along the line, overlapping or touching ones joined, in order. */
 function merged(stretches: readonly [number, number][], epsilon: number): [number, number][] {

@@ -36,10 +36,34 @@
   line-height: 1.45;
 }
 
+/* Standing where the text it edits was read: that place's type, as tall as its
+   lines, its focus shown by the place. The place may turn selection off, as a
+   card pressed and dragged does, and WebKit takes no typing in a field that
+   inherits it. */
+.field[data-bare] {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  resize: none;
+  field-sizing: content;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 .field:focus {
   border-color: var(--accent-primary);
   outline: none;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-primary) 22%, transparent);
+}
+
+.field[data-bare]:focus {
+  box-shadow: none;
 }
 
 .field::placeholder {
@@ -65,6 +89,10 @@
      says it again); and a one-line field stands as tall as the buttons beside
      it, a finger's height. */
   .field {
+    font-size: 16px;
+  }
+
+  .field[data-bare] {
     font-size: 16px;
   }
 

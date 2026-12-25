@@ -1,8 +1,8 @@
-import { forwardRef, type MouseEvent, type ReactNode } from 'react';
+import { forwardRef, type FocusEvent, type MouseEvent, type ReactNode } from 'react';
 import { Trash2 } from 'lucide-react';
-import { isPrimaryModifier } from '../../../lib/platform';
-import type { StepPress } from '../../../lib/steps/stepSelection';
+import type { ListPress } from '../../../lib/listSelection';
 import { Badge } from '../Badge';
+import { listPressHandlers } from '../listPressHandlers';
 import styles from './StepCard.module.css';
 
 export interface StepCardProps {
@@ -52,10 +52,19 @@ export interface StepCardProps {
   /** The instruction is a stand-in for none, shown quieter. */
   instructionEmpty?: boolean;
   /**
+   * Write the instruction on the card, from a double-click on it, which then
+   * opens nothing; absent where it cannot be written.
+   */
+  onEditInstruction?: () => void;
+  /** What a hover on an instruction that can be written says. */
+  editInstructionHint?: string;
+  /** The field the instruction is being written in, in its place (`StepCardInstructionEditor`); absent while it is only read. */
+  instructionEditor?: ReactNode;
+  /**
    * A press on the card, as the click completes, with its modifiers: Cmd
    * (Ctrl off Apple) to add or take away, Shift for a range.
    */
-  onPress: (id: string, press: StepPress) => void;
+  onPress: (id: string, press: ListPress) => void;
   /** Open the entry in detail, from a double-click; absent for one with no detail. */
   onOpen?: (id: string) => void;
 }
@@ -101,6 +110,9 @@ export const StepCard = forwardRef<HTMLDivElement, StepCardProps>(function StepC
     instruction,
     instructionId,
     instructionEmpty = false,
+    onEditInstruction,
+    editInstructionHint,
+    instructionEditor,
     onPress,
     onOpen,
   },
@@ -124,14 +136,7 @@ export const StepCard = forwardRef<HTMLDivElement, StepCardProps>(function StepC
       data-dragged={dragged || undefined}
       data-step-id={id}
       {...attributes}
-      // Shift extends the selection, not the page's text selection; the card
-      // still takes focus, as any press gives it.
-      onMouseDown={(event) => {
-        if (!event.shiftKey) return;
-        event.preventDefault();
-        event.currentTarget.focus({ preventScroll: true });
-      }}
-      onClick={(event) => onPress(id, { toggle: isPrimaryModifier(event), range: event.shiftKey })}
+      {...listPressHandlers((press) => onPress(id, press))}
       onDoubleClick={onOpen && (() => onOpen(id))}
     >
       <div className={styles.header}>
@@ -145,16 +150,81 @@ export const StepCard = forwardRef<HTMLDivElement, StepCardProps>(function StepC
         {shownVerbs ? <span className={styles.verbs}>{shownVerbs}</span> : null}
         {overlay}
       </div>
-      <p
-        id={instructionId}
-        className={styles.instruction}
-        data-empty={instructionEmpty || undefined}
-      >
-        {instruction}
-      </p>
+      {instructionEditor ?? (
+        <div
+          className={styles.caption}
+          data-step-instruction=""
+          data-editable={onEditInstruction ? '' : undefined}
+          title={onEditInstruction && editInstructionHint}
+          onDoubleClick={
+            onEditInstruction &&
+            ((event) => {
+              event.stopPropagation();
+              onEditInstruction();
+            })
+          }
+        >
+          <p
+            id={instructionId}
+            className={styles.instruction}
+            data-empty={instructionEmpty || undefined}
+          >
+            {instruction}
+          </p>
+        </div>
+      )}
     </div>
   );
 });
+
+/**
+ * The field a card's instruction is written in, standing where it was read
+ * (`StepCard`'s `instructionEditor`).
+ *
+ * Presses in it are the text's — placing the caret, selecting words, the
+ * browser's own menu — never the card's: they select, open and drag nothing.
+ * It is done when focus leaves it for anything but another window, and where
+ * focus goes nowhere, as from Escape, the card takes it back, for the arrows
+ * to walk on from.
+ *
+ * A pointer's shortcut, as the verbs over the well are: a listbox's options
+ * hold no controls for assistive technology, and the surface's pane has the
+ * field for it.
+ */
+export function StepCardInstructionEditor({
+  onDone,
+  children,
+}: {
+  onDone: () => void;
+  /** A bare `TextField`. */
+  children: ReactNode;
+}) {
+  const keep = (event: { stopPropagation: () => void }) => event.stopPropagation();
+  return (
+    <div
+      className={styles.editor}
+      data-step-instruction-editor=""
+      onPointerDown={keep}
+      onMouseDown={(event) => {
+        event.stopPropagation();
+        // The room round the text is the field's too: a press there keeps it.
+        if (event.target === event.currentTarget) event.preventDefault();
+      }}
+      onClick={keep}
+      onDoubleClick={keep}
+      onContextMenu={keep}
+      onBlur={(event: FocusEvent<HTMLDivElement>) => {
+        // The window lost focus, not the field: it is still there to come back to.
+        if (document.activeElement === event.target) return;
+        const card = event.currentTarget.closest<HTMLElement>('[role="option"]');
+        onDone();
+        if (event.relatedTarget === null) card?.focus({ preventScroll: true });
+      }}
+    >
+      {children}
+    </div>
+  );
+}
 
 /** The card's kind, a badge in its header: on one line, so whatever stands beside it gives way, not it. */
 export function StepCardBadge({ id, children }: { id?: string; children: ReactNode }) {

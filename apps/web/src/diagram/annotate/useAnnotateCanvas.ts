@@ -22,12 +22,13 @@ import {
 import { useViewportSurface } from '../../hooks/useViewportSurface';
 import { readHeldModifiers, subscribeHeldModifiers } from '../../keyboard/heldModifiers';
 import { unionPlotRect, type PlotRect } from '../../lib/geometry';
+import { listSelectionOf } from '../../lib/listSelection';
 import { isPrimaryModifier } from '../../lib/platform';
 import { transformHandleSizes } from '../../lib/transformBox';
 import { useIsCoarsePointerSurface } from '../../platform/pointerSurface';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { selectedDiagramPathNode } from '../../store/workspaceStore/diagramState';
+import { marksSelected, selectedDiagramPathNode } from '../../store/workspaceStore/diagramState';
 import {
   isKnownAnnotation,
   stepById,
@@ -88,7 +89,7 @@ import {
   snapsWhenPlaced,
   type PlacedPoint,
 } from './annotateSnap';
-import { annotationActionEdit, editAnnotation } from './annotationActions';
+import { nodeActionEdit, editAnnotation, editTogether, onSeveral } from './annotationActions';
 import { annotationEventDetail, annotationEventKind } from './annotationEventKind';
 import {
   circleRadius,
@@ -106,7 +107,11 @@ import {
   splitPathSegment,
   type PathRepresentation,
 } from './annotationPath';
+import { moveAnnotations } from './annotationSet';
+import { annotationsInBox } from './annotationsInBox';
 import { applyAnnotationEdit } from './applyAnnotationEdit';
+import { boxLeaves, setBoxedMarks, useBoxedMarks } from './boxedMarks';
+import { countMarksSelected } from './countMarksSelected';
 import { dragPath, pathDragEdit, pathGripAnchor, type PathModifiers } from './editPathGesture';
 import {
   LABEL_SIZE,
@@ -186,6 +191,8 @@ const REACH_PX = { fine: 8, coarse: 18 } as const;
 const DOUBLE_PRESS = { ms: 500, px: { fine: 6, touch: 16 } } as const;
 
 const DRAFT_ID = 'annotation-draft';
+const NO_DRAFTS: readonly KnownDiagramAnnotation[] = [];
+const NONE_SELECTED: readonly string[] = [];
 
 /** How far the canvas zooms in and out: the camera's bounds. */
 export const ANNOTATE_CAMERA_SCALE = { min: 0.1, max: 12 } as const;
@@ -252,7 +259,18 @@ type PointerInput = Pick<
 >;
 
 /**
- * A press in progress: a new annotation being drawn, one being moved, or —
+ * What letting go of a mark without a drag does to the selection, where the
+ * press could not say: a Shift- or ⌘-click adds the mark or takes it away
+ * (`toggle`), and a plain click on one of several leaves it `alone`.
+ */
+interface MarkClick {
+  id: string;
+  does: 'toggle' | 'alone';
+}
+
+/**
+ * A press in progress: a new annotation being drawn, one being moved or
+ * several together, a box drawn round some from empty canvas, or —
  * in Edit Path — a fold arrow's node, handle or curve taken hold of. A path
  * gesture keeps where the part was (`anchor`) and what the arrow was made of
  * (`representation`), and is let go if an edit under it changes that. A
@@ -282,7 +300,18 @@ type Gesture =
       original: KnownDiagramAnnotation;
       start: PicturePoint;
       px: number;
+      click: MarkClick | null;
     })
+  /** Several marks taken hold of by one of them, `original`, and moved as one, each of them whole (D6). */
+  | (Press & {
+      mode: 'set';
+      original: KnownDiagramAnnotation;
+      originals: readonly KnownDiagramAnnotation[];
+      start: PicturePoint;
+      click: MarkClick | null;
+    })
+  /** A box from empty canvas, whose marks are selected as it lands (D1): beside those selected already where it `adds`. */
+  | (Press & { mode: 'box'; start: PicturePoint; adds: boolean })
   /** An enlarged step's frame taken hold of (Revision 2): moved by its centre or rim, resized by a grip, in the canvas's units. */
   | (Press & { mode: 'frame'; grip: ZoomGrip; original: DiagramZoomOutline; start: PicturePoint })
   | (Press & {
@@ -510,6 +539,12 @@ function layoutFor(painted: {
  * selects, and moves nothing. A double-click on a fold arrow with Select
  * picks Edit Path up.
  *
+ * With Select, Shift or ⌘ (Ctrl) held at the press adds to the marks selected
+ * (`implementation-plans/diagram-annotate-multi-select.md`): let go on a mark
+ * it adds it or takes it away, and dragged from empty canvas it adds what its
+ * box touches. A drag of one of several moves them all. A mark's ends and its
+ * transform box are there to take hold of only while it is the one selected.
+ *
  * Presses are the whole stage's — the view the camera pans, past the picture
  * and its margin, as far as an annotation may reach — but never a control's
  * floating over it, as the zoom pill does. `handlers` go on the view.
@@ -547,7 +582,16 @@ export function useAnnotateCanvas({
   const starFill = useSettingsStore((state) => state.diagramAnnotateStarFill);
   // The shape the Push Arrow tool draws in.
   const pushShape = useSettingsStore((state) => state.diagramAnnotatePushShape);
-  const selectedId = useWorkspaceStore((state) => state.diagramSelectedAnnotationId);
+  const primary = useWorkspaceStore((state) => state.diagramSelectedAnnotationId);
+  const selectedSet = useWorkspaceStore((state) => state.diagramSelectedAnnotationIds);
+  const selectedIds = useMemo(
+    () => listSelectionOf(primary, selectedSet, null).ids,
+    [primary, selectedSet]
+  );
+  // The one mark selected, or an enlarged step's frame: what has grips. None of several has.
+  const selectedId = selectedIds.length === 1 ? primary : null;
+  // What a box in hand would leave selected: shown in place of what is, until it lands.
+  const boxed = useBoxedMarks();
   const selectedNode = useWorkspaceStore(selectedDiagramPathNode);
   // The picture, from what it is made of: a text or an annotation edit keeps
   // these, so it is neither repainted nor taken for another picture.
@@ -629,7 +673,10 @@ export function useAnnotateCanvas({
   const lastPress = useRef<LastPress | null>(null);
   /** The last pointer over the stage, for a key that changes what it would snap to without a move. */
   const lastPointer = useRef<PointerInput | null>(null);
-  const [draft, setDraft] = useState<KnownDiagramAnnotation | null>(null);
+  /** What is in hand as it would land now: the mark being drawn, the one being moved, or all of several. */
+  const [drafts, setDrafts] = useState(NO_DRAFTS);
+  /** The box being dragged from empty canvas, in picture units. */
+  const [box, setBox] = useState<PictureBox | null>(null);
   /** Screen px per picture unit at the zoom the canvas is at now; 0 before the picture is laid out. */
   const screenPerUnit = useCallback(() => {
     const screen = layout && overlayScreen(overlay.current, layout.world.width);
@@ -668,16 +715,22 @@ export function useAnnotateCanvas({
     []
   );
 
+  /** Nothing in hand any more: what showed it is put away. */
+  const letGo = useCallback(() => {
+    gesture.current = null;
+    setDrafts(NO_DRAFTS);
+    setFrameDraft(null);
+    setBox(null);
+    setBoxedMarks(null);
+  }, []);
   const cancel = useCallback(() => {
     showSnap([]);
     showRightAngle(null);
     showLineHover(null);
     if (!gesture.current) return false;
-    gesture.current = null;
-    setDraft(null);
-    setFrameDraft(null);
+    letGo();
     return true;
-  }, [showSnap, showRightAngle, showLineHover]);
+  }, [showSnap, showRightAngle, showLineHover, letGo]);
   // A tool picked, another step or another picture: whatever was in hand is
   // dropped, and what the last press could not do is no longer said.
   useEffect(
@@ -775,21 +828,24 @@ export function useAnnotateCanvas({
   useEffect(() => registerDiagramGestureCancel(() => cancel() || unpick()), [cancel, unpick]);
 
   /**
-   * The annotations as the canvas draws them: the step's, and the one in hand
-   * where it is now. Only a drag joins them — anything shown over the marks
-   * for a moment stays out — so a pointer's every move recompiles at most the
-   * one annotation that moved (`compiledAnnotation`), and nothing else redraws
+   * The annotations as the canvas draws them: the step's, and those in hand
+   * where they are now. Only a drag joins them — anything shown over the marks
+   * for a moment stays out — so a pointer's every move recompiles only the
+   * annotations it moves (`compiledAnnotation`), and nothing else redraws
    * the marks.
    */
+  const drawing = drafts[0]?.id === DRAFT_ID;
   const shown = useMemo<readonly DiagramAnnotation[]>(() => {
-    const withDraft = !draft
-      ? viewed
-      : draft.id === DRAFT_ID
-        ? [...viewed, draft]
-        : viewed.map((annotation) => (annotation.id === draft.id ? draft : annotation));
+    const inHand = new Map<string, DiagramAnnotation>(drafts.map((each) => [each.id, each]));
+    const withDrafts =
+      drafts.length === 0
+        ? viewed
+        : drawing
+          ? [...viewed, ...drafts]
+          : viewed.map((annotation) => inHand.get(annotation.id) ?? annotation);
     // What a pick tool's next press would draw, under the pointer.
-    return picker.drafts.length === 0 ? withDraft : [...withDraft, ...picker.drafts];
-  }, [viewed, draft, picker.drafts]);
+    return picker.drafts.length === 0 ? withDrafts : [...withDrafts, ...picker.drafts];
+  }, [viewed, drafts, drawing, picker.drafts]);
 
   const known = useCallback(
     (id: string) =>
@@ -981,13 +1037,28 @@ export function useAnnotateCanvas({
    * (decision 9): a drawing's end — a circle's centre — or a line's end, or
    * a callout's point, taken hold of with Select, never onto the annotation
    * itself (an arrow's end, never: `snapsWhenPlaced`); a circle moved whole, its centre, the press
-   * keeping its offset from it. A callout's box never snaps (`snapsEnd`).
+   * keeping its offset from it. Of several moved together, the one taken hold of snaps as it does
+   * alone, onto none of them. A callout's box never snaps (`snapsEnd`).
    * With ⌘ (Ctrl) held (`free`), where the pointer is. Edit Path's nodes and
    * handles never snap.
    */
   const placeInHand = useCallback(
     (current: Gesture, at: PicturePoint, free: boolean, shift = false): PlacedInHand => {
       const loose = { at, target: null };
+      // A mark moved whole from where it was pressed: a circle's centre or a right angle's corner lands on what is near it.
+      const whole = (
+        { original, start }: Extract<Gesture, { mode: 'move' | 'set' }>,
+        ignore: readonly string[]
+      ): PlacedPoint => {
+        const { kind, from } = original;
+        if (!snapsWhenPlaced(kind) || !(isPointKind(kind) || isCornerKind(kind))) return loose;
+        const centre: PicturePoint = [from[0] + at[0] - start[0], from[1] + at[1] - start[1]];
+        const landed = placePoint(snapContext(), centre, { free, ignore });
+        return {
+          at: [at[0] + landed.at[0] - centre[0], at[1] + landed.at[1] - centre[1]],
+          target: landed.target,
+        };
+      };
       switch (current.mode) {
         case 'draw':
           // A line along a guide: its end on the guide, snapped to what lies on it.
@@ -1024,9 +1095,9 @@ export function useAnnotateCanvas({
             return { at: opens ? along(original.from, opens) : original.to, target: null };
           }
           // A right angle whose corner lands on a point opens into the right angle there nearest the way it opened.
-          const squared = (landed: PlacedPoint) =>
-            isCornerKind(original.kind) && landed.target
-              ? squaredOpening(snapContext(), landed.at, rightAngleDiagonal(original), {
+          const squared = ({ target }: PlacedPoint) =>
+            isCornerKind(original.kind) && target
+              ? squaredOpening(snapContext(), target.at, rightAngleDiagonal(original), {
                   free: false,
                 })
               : undefined;
@@ -1037,25 +1108,21 @@ export function useAnnotateCanvas({
             anchor ||
             ((grip.part === 'from' || grip.part === 'to') && snapsEnd(original.kind, grip.part))
           ) {
-            const landed = placePoint(snapContext(), at, { free, ignore: original.id });
+            const landed = placePoint(snapContext(), at, { free, ignore: [original.id] });
             return { ...landed, opens: squared(landed) };
           }
-          if (grip.part === 'from' || grip.part === 'to') return loose;
-          if (grip.part !== 'body' || !(isPointKind(original.kind) || isCornerKind(original.kind)))
-            return loose;
-          const centre: PicturePoint = [
-            original.from[0] + at[0] - current.start[0],
-            original.from[1] + at[1] - current.start[1],
-          ];
-          const landed = placePoint(snapContext(), centre, { free, ignore: original.id });
-          return {
-            at: [at[0] + landed.at[0] - centre[0], at[1] + landed.at[1] - centre[1]],
-            target: landed.target,
-            opens: squared(landed),
-          };
+          if (grip.part !== 'body') return loose;
+          const landed = whole(current, [original.id]);
+          return { ...landed, opens: squared(landed) };
         }
+        case 'set':
+          return whole(
+            current,
+            current.originals.map(({ id }) => id)
+          );
         case 'path':
         case 'frame':
+        case 'box':
           return loose;
       }
     },
@@ -1094,7 +1161,7 @@ export function useAnnotateCanvas({
           added !== null && added.annotationId === selected.id && added.node === grip.node;
         if (count.count >= 2 && !justAdded && !readOnly) {
           const id = isCornerNode(selected, grip.node) ? 'smooth-node' : 'corner-node';
-          const edit = annotationActionEdit(id, selected.id, { node: grip.node });
+          const edit = nodeActionEdit(id, selected.id, { node: grip.node });
           applyAnnotationEdit(store, step.id, edit, { loadId: press.loadId });
           store.selectDiagramPathNode(grip.node);
           // Spent: the press after it starts a count of its own, as a third click is no second double-click.
@@ -1120,6 +1187,56 @@ export function useAnnotateCanvas({
       };
     },
     [selectedId, known, hitSizes, selectedNode, viewed, pressable, step.id, readOnly]
+  );
+
+  /**
+   * A press with Select on `original`, at its `grip`: what a drag of it moves,
+   * and what letting go without one does. A plain press selects the mark at
+   * once, but on one of several it waits, since a drag moves them all: let go
+   * where it was pressed, it leaves that mark alone. With Shift or ⌘ held
+   * (`adds`) it waits as well: let go, the mark drawn there is added or taken
+   * away, whatever grip of the one selected lies over it, as a grip is for
+   * dragging; dragged, it moves what it would without them. Nothing drags on a
+   * diagram that cannot change, so there the press is the click.
+   */
+  const pressMark = useCallback(
+    (
+      grip: AnnotationGrip,
+      original: KnownDiagramAnnotation,
+      at: PicturePoint,
+      { adds, press, count }: { adds: boolean; press: Press; count: LastPress }
+    ): Gesture | null => {
+      const store = useWorkspaceStore.getState();
+      const together = selectedIds.length > 1 && selectedIds.includes(original.id);
+      if (!adds && !together) store.selectDiagramAnnotation(original.id);
+      const there = adds ? hitAnnotation(viewed, at, hitSizes(), null, pressable) : null;
+      const click: MarkClick | null = adds
+        ? there && { id: there.annotationId, does: 'toggle' }
+        : together
+          ? { id: original.id, does: 'alone' }
+          : null;
+      if (readOnly) {
+        clickMark(click);
+        return null;
+      }
+      if (!adds && count.count >= 2 && canBeShaped(original.kind)) {
+        // A double-click on a fold arrow: Edit Path, to shape it. Spent: the
+        // click after it is Edit Path's first, which picks a node.
+        store.selectDiagramAnnotation(original.id);
+        store.setDiagramAnnotateTool(EDIT_PATH);
+        lastPress.current = null;
+        return null;
+      }
+      const held = { original, start: at, click, ...press };
+      return together
+        ? {
+            mode: 'set',
+            originals: marksSelected(step.annotations, primary, selectedIds),
+            ...held,
+          }
+        : { mode: 'move', grip, px: hitSizes().px, ...held };
+    },
+    [selectedIds, primary, viewed, hitSizes, pressable, readOnly, step.annotations]
   );
 
   /** A press anywhere on the canvas takes the keyboard there, as Edit's does: shortcuts pick tools. */
@@ -1180,6 +1297,7 @@ export function useAnnotateCanvas({
           original: handle.original,
           start: at,
           px: hitSizes().px,
+          click: null,
           ...press,
         };
       } else if (kind !== null) {
@@ -1255,8 +1373,9 @@ export function useAnnotateCanvas({
           frameGrip !== null ||
           (!grip && frameOutline !== null && distanceToRim(frameOutline, at) <= reach);
         const original = grip ? known(grip.annotationId) : undefined;
-        store.selectDiagramAnnotation(onFrame ? ZOOM_FRAME_ID : (grip?.annotationId ?? null));
+        const adds = event.shiftKey || isPrimaryModifier(event);
         if (onFrame && frameOutline) {
+          store.selectDiagramAnnotation(ZOOM_FRAME_ID);
           if (readOnly) return;
           gesture.current = {
             mode: 'frame',
@@ -1265,23 +1384,12 @@ export function useAnnotateCanvas({
             start: at,
             ...press,
           };
+        } else if (grip && original) {
+          const started = pressMark(grip, original, at, { adds, press, count });
+          if (!started) return;
+          gesture.current = started;
         } else {
-          if (readOnly || !grip || !original) return;
-          if (count.count >= 2 && canBeShaped(original.kind)) {
-            // A double-click on a fold arrow: Edit Path, to shape it. Spent: the
-            // click after it is Edit Path's first, which picks a node.
-            store.setDiagramAnnotateTool(EDIT_PATH);
-            lastPress.current = null;
-            return;
-          }
-          gesture.current = {
-            mode: 'move',
-            grip,
-            original,
-            start: at,
-            px: hitSizes().px,
-            ...press,
-          };
+          gesture.current = { mode: 'box', start: at, adds, ...press };
         }
       }
       // Held by the stage, not the view: a browser shows the cursor of the
@@ -1315,6 +1423,7 @@ export function useAnnotateCanvas({
       handlesInHand,
       handleGripAt,
       pressPath,
+      pressMark,
       transformRef,
       snapContext,
       showSnap,
@@ -1524,6 +1633,13 @@ export function useAnnotateCanvas({
     ]
   );
 
+  /** The marks a box in hand touches with the pointer at `at`. */
+  const touchedBy = useCallback(
+    ({ start }: Extract<Gesture, { mode: 'box' }>, at: PicturePoint) =>
+      annotationsInBox(viewed, boxOf([start, at]), hitSizes(), pressable),
+    [viewed, hitSizes, pressable]
+  );
+
   const pointerMoved = useCallback(
     (event: PointerInput) => {
       lastPointer.current = pick(event);
@@ -1542,9 +1658,17 @@ export function useAnnotateCanvas({
       }
       const pointer = toPicture(event.clientX, event.clientY);
       if (!pointer) return;
+      // Pressed with Shift or ⌘ held, a mark not selected waited to be a click: dragged, it is selected as a plain press selects it.
+      if (!current.moved && current.mode === 'move')
+        useWorkspaceStore.getState().selectDiagramAnnotation(current.original.id);
       current.moved = true;
       // The drag draws the mark itself now.
       showRightAngle(null);
+      if (current.mode === 'box') {
+        setBox(boxOf([current.start, pointer]));
+        setBoxedMarks(boxLeaves(selectedIds, touchedBy(current, pointer), current.adds));
+        return;
+      }
       if (current.mode === 'frame') {
         // An outline over the picture as it is: nothing is painted again until it lands.
         setFrameDraft(
@@ -1567,14 +1691,14 @@ export function useAnnotateCanvas({
           return;
         }
         current.modifiers = { shift: event.shiftKey, alt: event.altKey };
-        setDraft(pathDragged(current, current.original, pointer, current.modifiers));
+        setDrafts([pathDragged(current, current.original, pointer, current.modifiers)]);
         return;
       }
       const placed = placeInHand(current, pointer, isPrimaryModifier(event), event.shiftKey);
       if (current.mode === 'draw') {
         const point = isPointKind(current.kind) && current.kind !== 'circle';
         const start = point ? placed.at : current.start;
-        setDraft(
+        setDrafts([
           laid(
             current.kind,
             current.look,
@@ -1584,14 +1708,21 @@ export function useAnnotateCanvas({
             { shift: event.shiftKey, alt: event.altKey },
             () => DRAFT_ID,
             calloutText
-          )
-        );
+          ),
+        ]);
         showSnap([point ? null : current.startTarget, placed.target]);
         return;
       }
-      setDraft(
+      setDrafts(
         withAnnotationReach(reach, () =>
-          moved(current, current.original, placed, { shift: event.shiftKey, alt: event.altKey })
+          current.mode === 'set'
+            ? moveAnnotations(current.originals, travelled(current.start, placed.at))
+            : [
+                moved(current, current.original, placed, {
+                  shift: event.shiftKey,
+                  alt: event.altKey,
+                }),
+              ]
         )
       );
       showSnap([placed.target]);
@@ -1607,6 +1738,8 @@ export function useAnnotateCanvas({
       showRightAngle,
       calloutText,
       reach,
+      selectedIds,
+      touchedBy,
     ]
   );
 
@@ -1851,9 +1984,7 @@ export function useAnnotateCanvas({
       release(event.pointerId);
       const current = gesture.current;
       if (!current || current.pointerId !== event.pointerId) return;
-      gesture.current = null;
-      setDraft(null);
-      setFrameDraft(null);
+      letGo();
       showSnap([]);
       showRightAngle(null);
       if (!layout) return;
@@ -1958,10 +2089,41 @@ export function useAnnotateCanvas({
         landPath(current, event);
         return;
       }
-      if (!current.moved) return;
       const pointer = toPicture(event.clientX, event.clientY);
+      if (current.mode === 'box') {
+        if (!current.moved) {
+          // A click on empty canvas lets the selection go, unless it was held to add to.
+          if (!current.adds) store.selectDiagramAnnotation(null);
+          return;
+        }
+        if (!pointer) return;
+        const left = boxLeaves(selectedIds, touchedBy(current, pointer), current.adds);
+        if (left !== selectedIds)
+          countMarksSelected('box', () => store.selectDiagramAnnotations(left));
+        return;
+      }
+      if (!current.moved) {
+        clickMark(current.click);
+        return;
+      }
       if (!pointer) return;
       const placed = placeInHand(current, pointer, free, event.shiftKey);
+      if (current.mode === 'set') {
+        // The marks as they are now, as below, moved by one delta held once within reach for them all.
+        const ids = current.originals.map(({ id }) => id);
+        const delta = travelled(current.start, placed.at);
+        applyAnnotationEdit(
+          store,
+          step.id,
+          {
+            label: 'Move annotations',
+            edit: editTogether(ids, (annotations) => moveAnnotations(annotations, delta)),
+            ...onSeveral('move', ids),
+          },
+          { loadId, via: 'canvas' }
+        );
+        return;
+      }
       const area = current.original.kind === 'zoom';
       // A star's, an eye's or a shape's box (Revision 3): resized or turned, the Edit canvas's own words for each.
       const transform = current.grip.part === 'transform' ? current.grip.handle : null;
@@ -2009,8 +2171,11 @@ export function useAnnotateCanvas({
       assets,
       style,
       release,
+      letGo,
       landPath,
       landFrame,
+      selectedIds,
+      touchedBy,
       showSnap,
       showRightAngle,
       placeInHand,
@@ -2056,7 +2221,10 @@ export function useAnnotateCanvas({
     layout,
     shown,
     tool,
-    selectedId: draft?.id === DRAFT_ID ? null : selectedId,
+    /** The marks shown selected, by id: the store's, or what a box in hand would leave; none while one is drawn. */
+    selectedIds: drawing ? NONE_SELECTED : (boxed ?? selectedIds),
+    /** The box being dragged from empty canvas, in picture units, or null. */
+    box,
     /** Edit Path is in hand: the selected fold arrow shows its nodes. */
     editingPath: tool === EDIT_PATH,
     selectedNode,
@@ -2098,6 +2266,19 @@ function opening(
   opens: PicturePoint | undefined
 ): KnownDiagramAnnotation {
   return opens ? { ...mark, ...rightAngleAt(mark.from, opens) } : mark;
+}
+
+/** A press let go on a mark without a drag, where the press left it to say what that does ({@link MarkClick}). */
+function clickMark(click: MarkClick | null): void {
+  if (!click) return;
+  const store = useWorkspaceStore.getState();
+  if (click.does === 'alone') store.selectDiagramAnnotation(click.id);
+  else countMarksSelected('canvas', () => store.toggleDiagramAnnotation(click.id));
+}
+
+/** How far a drag from `start` has gone, put down at `at`. */
+function travelled(start: PicturePoint, at: PicturePoint): PicturePoint {
+  return [at[0] - start[0], at[1] - start[1]];
 }
 
 /** Whether two lines are one, end for end. */
@@ -2236,7 +2417,7 @@ function pathDragged(
   );
 }
 
-/** The upright box round a ring's points. */
+/** The upright box round some points: a ring's, or a drag's two ends. */
 function boxOf(ring: readonly PicturePoint[]): PictureBox {
   const xs = ring.map(([x]) => x);
   const ys = ring.map(([, y]) => y);

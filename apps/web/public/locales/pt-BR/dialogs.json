@@ -198,6 +198,11 @@
     "missingFiles": "As fontes do diagrama não têm {{characters}}: os arquivos desenham um quadrado no lugar.",
     "missingPdf": "As fontes do diagrama não têm {{characters}}, então não é possível criar o PDF. Altere o texto ou exporte os arquivos dos passos.",
     "missingSvg": "As fontes do diagrama não têm {{characters}}: o SVG os deixa para as fontes do aplicativo que o abrir.",
+    "modelDiagram": "Diagrama",
+    "modelFill": "Preencher",
+    "modelOne": "Uma escala",
+    "modelSize": "Tamanho do modelo",
+    "modelSizeHelp": "“Diagrama” amplia quando o modelo fica pequeno. “Preencher” desenha cada passo no maior tamanho que cabe no arquivo. “Uma escala” nunca amplia, então o modelo diminui ao ser dobrado.",
     "moreSteps_one": "mais {{count}}",
     "moreSteps_many": "mais {{count}}",
     "moreSteps_other": "mais {{count}}",
@@ -205,8 +210,6 @@
     "nextPage": "Próxima página",
     "nextSpread": "Próxima página dupla",
     "nothing": "Nenhum passo tem imagem ainda: não há nada para exportar.",
-    "number": "Número do passo",
-    "numberHelp": "Desenha o número do passo no arquivo.",
     "pageCount_one": "{{count}} página",
     "pageCount_many": "{{count}} páginas",
     "pageCount_other": "{{count}} páginas",
@@ -233,8 +236,8 @@
     "printShopHint": "{{bleed}} mm de sangria, caixa de corte e marcas de corte.",
     "resolution": "Resolução",
     "retry": "Tentar de novo",
-    "sameSize": "Mesmo tamanho para todos os passos",
-    "sameSizeHelp": "Cada arquivo tem o tamanho abaixo, para que os passos fiquem alinhados. Desativado, cada arquivo é recortado no seu desenho. Em ambos os casos, todos os passos são desenhados na mesma escala.",
+    "sameSize": "Mesma área para todos os passos",
+    "sameSizeHelp": "Cada arquivo tem o tamanho abaixo, para que os passos fiquem alinhados. Desativado, cada arquivo é recortado no seu desenho.",
     "saveFailed": "Não foi possível exportar: {{message}}",
     "sizeMm": "{{width}} × {{height}} mm",
     "sizePx": "{{width}} × {{height}} px",
@@ -243,6 +246,7 @@
     "spreadCount_other": "{{count}} páginas duplas",
     "spreadLabel": "Páginas {{first}}–{{last}}",
     "stepLabel": "Passo {{number}}",
+    "stepNumbersHelp": "Como o número de cada passo é impresso no seu arquivo: no canto superior esquerdo, junto ao alto à esquerda do que o passo desenha, em negrito antes do texto, ou não é impresso. Igual às páginas até você mudar.",
     "steps": "Arquivos dos passos (ZIP)",
     "stepsHint": "Uma imagem de cada passo, para um layout próprio.",
     "stop": "Parar",
@@ -261,12 +265,20 @@
     "width": "Largura",
     "writingPdf": "Criando o PDF…"
   },
+  "diagramFoldLines": {
+    "caption": "Passo {{number}}, com as dobras que formam o passo {{next}}",
+    "no": "Não, obrigado",
+    "text": "Ao adicionar um passo, o Ori Studio pode desenhar as dobras dele no passo anterior, como linhas de monte e de vale. Você pode mudar isso depois em Configurações ou, para um só diagrama, no painel Passo.",
+    "title": "Desenhar linhas de dobra automaticamente?",
+    "yes": "Desenhar linhas de dobra"
+  },
   "drawPattern": {
     "apply": "Aplicar",
     "discard": "Suas alterações neste padrão ainda não estão no diagrama. Fechar e descartá-las?",
     "editTitle": "Editar padrão",
-    "fixToAdd": "Corrija os erros de dobrabilidade para adicionar este passo",
+    "fixToAddFolded": "Corrija os erros de dobrabilidade para adicioná-lo como figura dobrada",
     "fixToApply": "Corrija os erros de dobrabilidade para aplicar este padrão",
+    "fixToApplyFolded": "Corrija os erros de dobrabilidade para aplicá-lo como figura dobrada",
     "fromStep": "do passo {{number}}",
     "fromStepChanged": "do passo {{number}}, alterado em Editar desde então",
     "title": "Desenhar padrão"
@@ -1005,6 +1017,11 @@
       "light": "Claro"
     },
     "close": "Fechar configurações",
+    "diagram": {
+      "autoFoldLines": "Desenhar linhas de dobra automaticamente",
+      "autoFoldLinesHint": "Ao adicionar um passo, as dobras que o formam são desenhadas no passo anterior, como linhas de monte e de vale.",
+      "foldLines": "Linhas de dobra"
+    },
     "general": {
       "analytics": "Enviar análises de uso anônimas e relatórios de falhas para ajudar a melhorar o Ori Studio",
       "privacy": "Privacidade",
@@ -1227,10 +1244,11 @@
     },
     "tab": {
       "appearance": "Aparência",
+      "diagram": "Diagrama",
       "general": "Geral",
       "paper": "Papel",
       "shortcuts": "Atalhos",
-      "workspace": "Workspace"
+      "workspace": "Edição"
     },
     "title": "Configurações",
     "updates": {

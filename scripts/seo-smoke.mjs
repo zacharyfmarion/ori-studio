@@ -145,7 +145,7 @@ const CHECKS = [
   },
   {
     name: 'the OpenGraph image is served',
-    path: '/og-default.png',
+    path: '/og-penguin.png',
     contentType: 'image/png',
   },
 ];

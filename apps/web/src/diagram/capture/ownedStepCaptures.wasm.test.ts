@@ -21,7 +21,7 @@ import {
   type DiagramShowAs,
 } from '../document/diagramDocument';
 import { readPaperFaces } from '../document/paperFacesFile';
-import { refreshAllDiagramSteps, stopRefreshAll } from './captureQueue';
+import { refreshAllDiagramSteps } from './captureQueue';
 import { HALVED, InProcessWorker, RAISED, WorkerErrorEvent } from './inProcessWorkers.testSupport';
 import { openInEdit as openPattern, ownStep } from './ownedStep.testSupport';
 import {
@@ -30,6 +30,7 @@ import {
   refreshDiagramStep,
   showLinkedStepAs,
 } from './stepCaptureActions';
+import { stopStepsRun } from './stepsRun';
 import { linkStatusNow } from './useLinkStatus';
 
 const edit = vi.hoisted(() => ({
@@ -291,7 +292,9 @@ describe.skipIf(!wasmAvailable)('a step’s own pattern, captured', () => {
       useLayoutStore.setState({ activeWorkspace: 'edit' });
       const running = refreshAllDiagramSteps();
       await vi.waitFor(() => expect(own.map(status)).toEqual(['current', 'current']));
-      await vi.waitFor(() => expect(state().diagramRefreshAll).toEqual({ total: 3, done: 2 }));
+      await vi.waitFor(() =>
+        expect(state().diagramStepsRun).toEqual({ kind: 'refresh', total: 3, done: 2 })
+      );
       expect(status(linked!)).toBe('stale');
       // Nothing is held open while it waits.
       await vi.waitFor(() => expect(count()).toEqual([1, 0]));
@@ -299,7 +302,7 @@ describe.skipIf(!wasmAvailable)('a step’s own pattern, captured', () => {
       for (const listener of [...edit.lost]) listener({ engine: 'oristudio-cp' });
       expect(await running).toBe(2);
       expect(status(linked!)).toBe('stale');
-      expect(state().diagramRefreshAll).toBeNull();
+      expect(state().diagramStepsRun).toBeNull();
     });
 
     it('goes on with the owned steps when Edit’s engine goes while one of them folds', async () => {
@@ -352,7 +355,7 @@ describe.skipIf(!wasmAvailable)('a step’s own pattern, captured', () => {
       });
       linkThen(() => useLayoutStore.setState({ activeWorkspace: 'edit' }));
       const running = refreshAllDiagramSteps();
-      await vi.waitFor(() => expect(state().diagramRefreshAll?.done).toBe(1));
+      await vi.waitFor(() => expect(state().diagramStepsRun?.done).toBe(1));
       await vi.waitFor(() => expect(InProcessWorker.running()).toBe(0));
       useWorkspaceStore.setState({
         diagram: {
@@ -405,9 +408,9 @@ describe.skipIf(!wasmAvailable)('a step’s own pattern, captured', () => {
       outOfDate(...own);
       const before = diagram();
       const started = engines.length;
-      expect(await whileFolding(refreshAllDiagramSteps, stopRefreshAll)).toBe(0);
+      expect(await whileFolding(refreshAllDiagramSteps, stopStepsRun)).toBe(0);
       expect(diagram()).toBe(before);
-      expect(state().diagramRefreshAll).toBeNull();
+      expect(state().diagramStepsRun).toBeNull();
       expect(count()).toEqual([started + 1, 0]);
       expect(toasts.error).not.toHaveBeenCalled();
 

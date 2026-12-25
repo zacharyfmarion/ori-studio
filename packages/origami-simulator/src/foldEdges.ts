@@ -17,10 +17,20 @@
 // no angle to measure and counts as folded, as every fold did before there was
 // an angle.
 //
+// A line is measured and eroded as the crease it is a piece of (`creaseRuns.ts`).
+// A fold short of the angle is measured by the fold it is a piece of, as an aux
+// crease is by its crease, and never retreats. An aux crease's run is found on
+// the flat sheet, where every fold is an edge, so it ends at each fold it
+// meets, and its ends there retreat only while that fold is past the angle.
+// Across a fold short of it the crease is drawn on unbroken, but measured on
+// each side of the fold: a stretch shorter than the shortest aux crease drawn,
+// between two such folds close together or past one, is left out.
+//
 // The scene producer and the canvas-2D fallback read `foldEdgesInFrame`; the
 // GPU edge pass uploads the same tables (`foldEdgeTexels`) and runs the same
 // test in its vertex shader, so all three draw the same lines.
 import type { VirtualVertices } from './auxOverlay.js';
+import { CREASE_RUN_STRIDE, edgeCreaseRuns } from './creaseRuns.js';
 import {
   EDGE_BOUNDARY_A,
   EDGE_BOUNDARY_B,
@@ -47,6 +57,14 @@ export interface FoldEdgeTables {
    * triangle beside it, -1 for a triangle it does not have.
    */
   quads: Int32Array;
+  /** Per edge, the crease it is a piece of on the flat sheet (`edgeCreaseRuns`): what a frame redraws. */
+  runs: Float32Array;
+  /**
+   * Per edge, 2: the vertices an aux edge's crease ends at, before its first
+   * vertex and after its second (`auxRunEnds`; its own ends where that is
+   * absent); -1 on every other edge.
+   */
+  creaseEnds: Int32Array;
   /**
    * Per vertex — the nodes, then the drawn-on aux lines' ends — 1 when it is
    * on the outline whatever the folds do: a border edge meets it, or it was
@@ -75,19 +93,21 @@ export function foldRows(edgeAssignments: ArrayLike<number>): Int32Array {
 }
 
 /**
- * The tables the per-frame test reads, from a topology and its erode flags
- * (`edgeBoundaryFlags`, the default).
+ * The tables the per-frame test reads, from a topology, its erode flags
+ * (`edgeBoundaryFlags`, the default) and the creases its edges are pieces of
+ * (`edgeCreaseRuns`, the default).
  *
- * A vertex is on the outline where the flags say an aux crease's end is, so
- * the tables only say what each such end depends on: a node by the edges
- * meeting it; a drawn-on line's end by where it was placed — on a node, which
- * it follows, or on the side of a border or fold edge. An end the flags put on
- * the outline that none of that explains is put on it for good, so with every
- * fold past the angle the frame's flags are the flags.
+ * A vertex is on the outline where the flags say an aux line's end is, or the
+ * runs an aux crease's, so the tables only say what each such end depends on:
+ * a node by the edges meeting it; a drawn-on line's end by where it was placed
+ * — on a node, which it follows, or on the side of a border or fold edge. An
+ * end put on the outline that none of that explains is put on it for good, so
+ * with every fold past the angle the frame's flags and runs are these.
  */
 export function foldEdgeTables(
   topology: FoldEdgeTopology,
-  flags: ArrayLike<number> = edgeBoundaryFlags(topology)
+  flags: ArrayLike<number> = edgeBoundaryFlags(topology),
+  runs: ArrayLike<number> = edgeCreaseRuns(topology)
 ): FoldEdgeTables {
   const edgeCount = topology.edgeAssignments.length;
   const virtual = topology.virtual;
@@ -141,25 +161,35 @@ export function foldEdgeTables(
     if (fold < 0) always[vertex] = 1;
     else folds[vertex] = [fold];
   };
+  const depend = (vertex: number) => {
+    if (vertex < 0 || vertex >= vertices) return;
+    // A node is on the outline by the edges meeting it, which are listed
+    // already, or by the flat sheet alone.
+    if (vertex < nodes) {
+      if (!always[vertex] && !folds[vertex]?.length) always[vertex] = 1;
+      return;
+    }
+    const placed = placementOf(virtual!, vertex - nodes);
+    if (placed.length === 1) onNode(vertex, placed[0]!);
+    else if (placed.length === 2) onSide(vertex, placed[0]!, placed[1]!);
+    else always[vertex] = 1;
+  };
+  const creaseEnds = new Int32Array(edgeCount * 2).fill(-1);
+  const stated = topology.auxRunEnds;
   for (let edge = 0; edge < edgeCount; edge += 1) {
     if (topology.edgeAssignments[edge] !== EDGE_CODE.aux) continue;
-    const ends = flags[edge] ?? 0;
-    for (const [bit, vertex] of [
-      [EDGE_BOUNDARY_A, topology.edgeIndices[edge * 2]!],
-      [EDGE_BOUNDARY_B, topology.edgeIndices[edge * 2 + 1]!],
-    ] as const) {
-      if ((ends & bit) === 0 || vertex >= vertices) continue;
-      // A node is on the outline by the edges meeting it, which are listed
-      // already, or by the flat sheet alone.
-      if (vertex < nodes) {
-        if (!always[vertex] && !folds[vertex]?.length) always[vertex] = 1;
-        continue;
-      }
-      const placed = placementOf(virtual!, vertex - nodes);
-      if (placed.length === 1) onNode(vertex, placed[0]!);
-      else if (placed.length === 2) onSide(vertex, placed[0]!, placed[1]!);
-      else always[vertex] = 1;
-    }
+    const a = topology.edgeIndices[edge * 2]!;
+    const b = topology.edgeIndices[edge * 2 + 1]!;
+    const own = flags[edge] ?? 0;
+    if (own & EDGE_BOUNDARY_A) depend(a);
+    if (own & EDGE_BOUNDARY_B) depend(b);
+    const first = stated ? stated[edge * 2]! : a;
+    const last = stated ? stated[edge * 2 + 1]! : b;
+    creaseEnds[edge * 2] = first;
+    creaseEnds[edge * 2 + 1] = last;
+    const retreats = runs[edge * CREASE_RUN_STRIDE + 2] ?? 0;
+    if (retreats & EDGE_BOUNDARY_A) depend(first);
+    if (retreats & EDGE_BOUNDARY_B) depend(last);
   }
 
   const listStart = new Uint32Array(vertices + 1);
@@ -174,7 +204,15 @@ export function foldEdgeTables(
     const list = folds[vertex];
     if (list) lists.set(list, listStart[vertex]!);
   }
-  return { foldOf, quads, always, listStart, lists };
+  return {
+    foldOf,
+    quads,
+    runs: Float32Array.from(runs),
+    creaseEnds,
+    always,
+    listStart,
+    lists,
+  };
 }
 
 /** One past the largest index the topology's triangles and edges name. */
@@ -266,18 +304,26 @@ export interface FoldEdgeFrame {
    * `edgeBoundaryFlags` says them. A fold keeps its own, short of the angle too.
    */
   flags: Uint8Array;
+  /**
+   * Per edge, the crease it is a piece of in this frame, as `edgeCreaseRuns`
+   * packs it: a fold's is the fold, which never retreats and by which one
+   * short of the angle is measured; an aux crease's ends retreat where the
+   * frame's outline still holds them.
+   */
+  runs: Float32Array;
 }
 
 /**
- * Each edge's code and erode ends in a frame whose nodes are at `positions`
- * (3 each), a fold being an edge once it is folded to `degrees` (within the
- * slack of {@link foldEdgeCosine}).
+ * Each edge's code, erode ends and crease in a frame whose nodes are at
+ * `positions` (3 each), a fold being an edge once it is folded to `degrees`
+ * (within the slack of {@link foldEdgeCosine}).
  *
  * A fold past the angle is drawn as it always was. One short of it takes the
  * aux code, for the aux pen, and keeps a fold's ends: the paper bends along
  * it, so it does not stop short of the outline as a line lying on a face does.
- * An aux crease's ends retreat where the frame's outline still holds them:
- * always at a border, and at a fold only while that fold is past the angle.
+ * An aux line's ends, and its crease's, retreat where the frame's outline
+ * still holds them: always at a border, and at a fold only while that fold is
+ * past the angle.
  */
 export function foldEdgesInFrame(
   topology: FoldEdgeTopology,
@@ -295,7 +341,7 @@ export function foldEdgesInFrame(
   // Per vertex, 0 not yet asked, 1 on the outline, 2 not.
   const asked = new Uint8Array(tables.always.length);
   const onOutline = (vertex: number): boolean => {
-    if (vertex >= asked.length) return false;
+    if (vertex < 0 || vertex >= asked.length) return false;
     if (asked[vertex] === 0) {
       let on = tables.always[vertex] === 1;
       for (let i = tables.listStart[vertex]!; !on && i < tables.listStart[vertex + 1]!; i += 1) {
@@ -306,9 +352,15 @@ export function foldEdgesInFrame(
     return asked[vertex] === 1;
   };
 
+  // Of the ends `bits` names, `first` and `last`, those this frame's outline still holds.
+  const held = (bits: number, first: number, last: number): number =>
+    ((bits & EDGE_BOUNDARY_A) !== 0 && onOutline(first) ? EDGE_BOUNDARY_A : 0) |
+    ((bits & EDGE_BOUNDARY_B) !== 0 && onOutline(last) ? EDGE_BOUNDARY_B : 0);
+
   const edgeCount = topology.edgeAssignments.length;
   const codes = new Uint8Array(edgeCount);
   const frameFlags = new Uint8Array(edgeCount);
+  const runs = tables.runs.slice();
   for (let edge = 0; edge < edgeCount; edge += 1) {
     const code = topology.edgeAssignments[edge]!;
     const fold = tables.foldOf[edge] ?? -1;
@@ -320,14 +372,15 @@ export function foldEdgesInFrame(
       frameFlags[edge] = flags[edge] ?? 0;
       continue;
     }
-    const ends = flags[edge] ?? 0;
-    const a = topology.edgeIndices[edge * 2]!;
-    const b = topology.edgeIndices[edge * 2 + 1]!;
-    frameFlags[edge] =
-      ((ends & EDGE_BOUNDARY_A) !== 0 && onOutline(a) ? EDGE_BOUNDARY_A : 0) |
-      ((ends & EDGE_BOUNDARY_B) !== 0 && onOutline(b) ? EDGE_BOUNDARY_B : 0);
+    frameFlags[edge] = held(
+      flags[edge] ?? 0,
+      topology.edgeIndices[edge * 2]!,
+      topology.edgeIndices[edge * 2 + 1]!
+    );
+    const at = edge * CREASE_RUN_STRIDE + 2;
+    runs[at] = held(runs[at]!, tables.creaseEnds[edge * 2]!, tables.creaseEnds[edge * 2 + 1]!);
   }
-  return { codes, flags: frameFlags };
+  return { codes, flags: frameFlags, runs };
 }
 
 /**

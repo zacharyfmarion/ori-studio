@@ -2,3 +2,8 @@
 .notice {
   padding: 0 var(--space-3) var(--space-2);
 }
+
+/* Several marks' Delete, ruled off from the rows under it as the flips over it are. */
+.verbs {
+  border-bottom: 1px solid var(--border-subtle);
+}

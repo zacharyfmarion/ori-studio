@@ -106,6 +106,12 @@ export function sideOf(line: FoldModelLine, { x, y }: Point): number {
   return line.n[0] * x + line.n[1] * y - line.d;
 }
 
+/** A point's mirror image in the line. */
+export function mirroredIn(line: FoldModelLine, point: Point): Point {
+  const by = 2 * sideOf(line, point);
+  return { x: point.x - by * line.n[0], y: point.y - by * line.n[1] };
+}
+
 /** The line with its normal turned round: the same points, the other side positive. */
 export function flipLine(line: FoldModelLine): FoldModelLine {
   return { n: [-line.n[0], -line.n[1]], d: -line.d };

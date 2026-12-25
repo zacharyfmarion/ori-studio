@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EDGE_BOUNDARY_A, EDGE_CODE, type RenderSettings } from '@treemaker/origami-simulator';
+import {
+  EDGE_CODE,
+  packCreaseRuns,
+  type CreaseRun,
+  type RenderSettings,
+} from '@treemaker/origami-simulator';
 import {
   drawFrame,
   drawnCameraOf,
@@ -81,7 +86,7 @@ const MODEL: SimulatorRenderModel = {
   ],
   edgesAssignment: ['B', 'B', 'B'],
   edgeCodes: new Uint8Array([EDGE_CODE.border, EDGE_CODE.border, EDGE_CODE.border]),
-  edgeBoundary: new Uint8Array([0, 0, 0]),
+  creaseRuns: new Float32Array(9),
   facesEdges: [[0, 1, 2]],
   sheet: 2,
   faceGroups: new Int32Array([0]),
@@ -112,7 +117,7 @@ const SPLIT_MODEL: SimulatorRenderModel = {
     EDGE_CODE.border,
     EDGE_CODE.aux,
   ]),
-  edgeBoundary: new Uint8Array([0, 0, 0, 0, EDGE_BOUNDARY_A]),
+  creaseRuns: splitRuns({ before: 0, after: 0, onBoundary: [true, false] }),
   facesEdges: [
     [0, 4, 3],
     [1, 2, 4],
@@ -121,6 +126,11 @@ const SPLIT_MODEL: SimulatorRenderModel = {
   // Split by an aux crease, not a triangulation diagonal: two faces.
   faceGroups: new Int32Array([0, 1]),
 };
+/** The split sheet's crease runs: `aux` its one aux edge's. */
+function splitRuns(aux: CreaseRun): Float32Array {
+  return packCreaseRuns([null, null, null, null, aux])!;
+}
+
 // The split sheet's positions: vertex 3 at the middle of the base.
 const SPLIT_SHEET = frameOf([-1, 0, -1, 1, 0, -1, -1, 0, 1, 0, 0, -1]);
 
@@ -140,7 +150,7 @@ const KINDS_MODEL: SimulatorRenderModel = {
     EDGE_CODE.border,
     EDGE_CODE.mountain,
   ]),
-  edgeBoundary: new Uint8Array([0, 0, 0, 0, 0]),
+  creaseRuns: new Float32Array(15),
 };
 
 function frameOf(positions: number[]): SimulatorFrameView {
@@ -515,6 +525,82 @@ describe('drawFrame edges', () => {
     expect(flat[4]).toEqual(aux);
     // Folded to it, the fold is itself again.
     expect(pens(foldedFlat, { foldEdgeAngle: 90 })[4]).toEqual(mountain);
+  });
+
+  it('measures a fold short of the angle by the fold it is a piece of, as the GPU pass does', () => {
+    const strokesOf = (mountain: CreaseRun) => {
+      recorded = recordingContext(720, 720);
+      vi.spyOn(canvas, 'getContext').mockImplementation(
+        () => recorded.ctx as unknown as ReturnType<HTMLCanvasElement['getContext']>
+      );
+      // The mountain, √5 long, is 0.56% of this sheet's side: too short to
+      // draw as an aux crease of its own.
+      drawFrame(
+        canvas,
+        {
+          ...KINDS_MODEL,
+          sheet: 400,
+          creaseRuns: packCreaseRuns([null, null, null, null, mountain])!,
+        },
+        SPLIT_SHEET,
+        VIEW,
+        paintWith({ showFaces: false, showEdges: true, showAux: true, foldEdgeAngle: 90 }),
+        EMPTY_HIGHLIGHTS
+      );
+      return strokes().length;
+    };
+    // Flat, it is short of the angle, in the aux pen: the four other lines…
+    expect(strokesOf({ before: 0, after: 0, onBoundary: [false, false] })).toBe(4);
+    // …and it too, as a piece of a fold twice its length.
+    expect(strokesOf({ before: 0.5, after: 0.5, onBoundary: [false, false] })).toBe(5);
+  });
+
+  it('pulls in the same end whichever way a triangle walks the edge', () => {
+    // Paper seen through draws each triangle's sides as it goes, so the aux
+    // line is stroked twice: from the base by one triangle, to it by the other.
+    const aux: number[][] = [];
+    const last = (method: unknown) =>
+      (method as { mock: { calls: number[][] } }).mock.calls.at(-1)!;
+    recorded.ctx.stroke = vi.fn(() => {
+      if (recorded.ctx.strokeStyle !== 'rgb(0 255 0)') return;
+      aux.push([...last(recorded.ctx.moveTo), ...last(recorded.ctx.lineTo)]);
+    });
+    drawFrame(
+      canvas,
+      SPLIT_MODEL,
+      SPLIT_SHEET,
+      VIEW,
+      paintWith({ showEdges: true, showAux: true, auxColor, erode: 0.1, faceAlpha: 0.5 }),
+      EMPTY_HIGHLIGHTS
+    );
+    expect(aux).toHaveLength(2);
+    const [first, second] = aux as [number[], number[]];
+    [second[2]!, second[3]!, second[0]!, second[1]!].forEach((value, i) =>
+      expect(value).toBeCloseTo(first[i]!, 6)
+    );
+  });
+
+  it('leaves out an aux crease too short to read as a line, and keeps a piece of a longer one', () => {
+    const strokesOf = (aux: CreaseRun) => {
+      recorded = recordingContext(720, 720);
+      vi.spyOn(canvas, 'getContext').mockImplementation(
+        () => recorded.ctx as unknown as ReturnType<HTMLCanvasElement['getContext']>
+      );
+      // The aux line, √5 long, is 0.56% of this sheet's side.
+      drawFrame(
+        canvas,
+        { ...SPLIT_MODEL, sheet: 400, creaseRuns: splitRuns(aux) },
+        SPLIT_SHEET,
+        VIEW,
+        paintWith({ showFaces: false, showEdges: true, showAux: true, auxColor }),
+        EMPTY_HIGHLIGHTS
+      );
+      return strokes().length;
+    };
+    const onBoundary: [boolean, boolean] = [false, false];
+    // The four borders, no longer than it, are drawn either way.
+    expect(strokesOf({ before: 0, after: 0, onBoundary })).toBe(4);
+    expect(strokesOf({ before: 0.5, after: 0.5, onBoundary })).toBe(5);
   });
 });
 

@@ -12,8 +12,8 @@
  *
  * The thumbnails are `SheetThumbnail`s, fitted as the pattern pickers fit one
  * (`fitSheetThumbnail`) and held to what a Diagram file takes back
- * (`storedSheetThumbnail`, snapped to a tenth as a captured step's is), so a
- * Diagram step linked to a Fold step can keep the same picture (plan D17).
+ * (`storedSheetThumbnail`), so a Diagram step linked to a Fold step can keep
+ * the same picture (plan D17).
  *
  * Pure: no React, no store, no engine.
  */
@@ -25,6 +25,7 @@ import {
   type SheetThumbnail,
 } from '../../cp-workspace/sheets/sheetThumbnail';
 import type { Point } from '../../lib/geometry';
+import { sheetGrid, type SheetBox } from '../canvas/sheetGrid';
 import type { SheetPoint } from '../document/foldSequenceDocument';
 import type {
   FoldIsometry,
@@ -154,10 +155,29 @@ const pointOf = ({ x, y }: Point): [number, number] => [x, y];
 // ---------------------------------------------------------------------------
 // The frame
 
+/** Each frame's faces by where they lie on the sheet, kept until the frame goes. */
+const bySheet = new WeakMap<FoldStateFrame, ReturnType<typeof sheetGrid>>();
+
+/** The faces of a frame that may hold a sheet point, by index, in order. */
+function facesNear(frame: FoldStateFrame, point: SheetPoint): readonly number[] {
+  let near = bySheet.get(frame);
+  if (!near) {
+    const boxes = frame.faces.map(({ sheet }): SheetBox => {
+      const [xs, ys] = [sheet.map(([x]) => x), sheet.map(([, y]) => y)];
+      return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    });
+    near = sheetGrid(boxes, POINT_TOLERANCE);
+    bySheet.set(frame, near);
+  }
+  return near(point);
+}
+
 /** Where a sheet point is on screen: through the face it lies in. Null for a point on no face. */
 export function sheetToScene(frame: FoldStateFrame, point: SheetPoint): FoldModelPoint | null {
-  const face = frame.faces.find((each) => ringContains(each.sheet, point));
-  return face ? applyIsometry(face.toScene, point) : null;
+  const held = facesNear(frame, point).find((face) =>
+    ringContains(frame.faces[face]!.sheet, point)
+  );
+  return held === undefined ? null : applyIsometry(frame.faces[held]!.toScene, point);
 }
 
 /** A scene point in the model frame, where a step's stored line lives. */
@@ -166,7 +186,20 @@ export function sceneToModel(frame: FoldStateFrame, point: FoldModelPoint): Fold
   return inverse ? applyIsometry(inverse, point) : null;
 }
 
+/** Each scene's frame, kept until the scene goes. */
+const built = new WeakMap<FoldScene, FoldStateFrame>();
+
+/** A scene's frame, built once. */
 export function foldStateFrame(scene: FoldScene): FoldStateFrame {
+  let frame = built.get(scene);
+  if (!frame) {
+    frame = builtFrame(scene);
+    built.set(scene, frame);
+  }
+  return frame;
+}
+
+function builtFrame(scene: FoldScene): FoldStateFrame {
   const faces = scene.faces.map((face, k): FoldFrameFace => ({
     sheet: face.points.map((index) => {
       const point = scene.sheet_points[index];
@@ -222,7 +255,7 @@ function stroke(
   return { x1: from[0], y1: -from[1], x2: to[0], y2: -to[1], role };
 }
 
-/** Fitted, snapped to a tenth of its 100-unit box and held to what a file takes back, as a captured step's is. */
+/** Fitted, snapped to a tenth of its 100-unit box and held to what a file takes back. */
 function storedThumbnail(strokes: readonly SheetStroke[]): SheetThumbnail | null {
   const fitted = fitSheetThumbnail(strokes);
   return fitted ? storedSheetThumbnail(fitted) : null;

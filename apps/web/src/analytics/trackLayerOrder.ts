@@ -1,4 +1,7 @@
-import type { LayerOrderFact } from '../layer-order/model/layerOrderAnalytics';
+import type {
+  LayerOrderFact,
+  LayerOrderRecordSurface,
+} from '../layer-order/model/layerOrderAnalytics';
 import { ANALYTICS_EVENTS } from './events';
 import { track } from './runtime';
 
@@ -23,21 +26,6 @@ export function trackLayerOrderFact(fact: LayerOrderFact): void {
 }
 
 /**
- * Where a host's layer order lives: an Edit figure, an Edit selection, a Diagram step, Pose,
- * Fold's Import CP, Fold's Adjust order, the Export crease pattern dialog's figure, the Share
- * modal's card.
- */
-type LayerOrderSurface =
-  | 'edit_figure'
-  | 'edit_pattern'
-  | 'diagram_step'
-  | 'pose'
-  | 'fold_import'
-  | 'fold_adjust_order'
-  | 'crease_export'
-  | 'share_card';
-
-/**
  * A host's saved layer constraints need attention after an edit (spec §10):
  * where, and how many did not hold, bucketed by the Layer order model's own
  * ladder (`needsAttentionFact`, `layer-order/model/layerOrderAnalytics.ts`),
@@ -45,7 +33,7 @@ type LayerOrderSurface =
  * count itself.
  */
 export function trackLayerConstraintsNeedAttention(properties: {
-  surface: LayerOrderSurface;
+  surface: LayerOrderRecordSurface;
   broken_count_bucket: string;
 }): void {
   track(ANALYTICS_EVENTS.layerConstraintsNeedAttention, properties);
@@ -57,7 +45,7 @@ export function trackLayerConstraintsNeedAttention(properties: {
  * constraints it held, bucketed by the dialog's ladder (`dismissedFact`).
  */
 export function trackLayerConstraintsDismissed(properties: {
-  surface: LayerOrderSurface;
+  surface: LayerOrderRecordSurface;
   constraint_count_bucket: string;
 }): void {
   track(ANALYTICS_EVENTS.layerConstraintsDismissed, properties);

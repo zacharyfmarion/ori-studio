@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ZOOM_SCALE } from '../../diagram/annotate/annotationModel';
+import { chosenValue, sharedNumber, sharedValue } from '../../diagram/annotate/sharedValue';
 import type { ZoomControls } from '../../diagram/zoom/useZoomControls';
 import { zoomNumber, zoomReadoutText } from '../../diagram/zoom/zoomActions';
 import { NumberRow, SegmentedRow } from '../ui/fieldRows';
@@ -16,16 +17,18 @@ const SIZE_STEP = 0.25;
  * (`DiagramZoomControls`), and Annotate's Enlarged section in the Step pane
  * (`DiagramStepEnlarged`), so the two cannot drift.
  *
- * Size: Fill, or a fixed multiple of the area as it prints, with its field.
+ * Size: Fill, or a fixed multiple of the area as it prints, with its field —
+ * several areas' while every one is fixed.
  */
 export function ZoomSizeRows({ controls }: { controls: ZoomControls }) {
   const { t } = useTranslation();
-  const { editable, scale } = controls;
+  const { editable, looks } = controls;
+  const fixed = looks.flatMap(({ scale }) => (scale === null ? [] : [scale]));
   return (
     <>
       <SegmentedRow
         label={t('panels:diagram.annotations.enlargeSize', 'Size')}
-        value={scale === null ? 'fill' : 'fixed'}
+        value={chosenValue(sharedValue(looks, ({ scale }) => (scale === null ? 'fill' : 'fixed')))}
         disabled={!editable}
         help={t(
           'panels:diagram.annotations.enlargeSizeHelp',
@@ -35,18 +38,17 @@ export function ZoomSizeRows({ controls }: { controls: ZoomControls }) {
           { id: 'fill', label: t('panels:diagram.annotations.enlargeFill', 'Fill') },
           { id: 'fixed', label: t('panels:diagram.annotations.enlargeFixed', 'Fixed') },
         ]}
-        onChange={(next) => controls.setScale(next === 'fill' ? null : (scale ?? ZOOM_SCALE.min))}
+        onChange={(next) => controls.setFixed(next === 'fixed')}
       />
-      {scale !== null && (
+      {fixed.length === looks.length && (
         <NumberRow
           label={t('panels:diagram.annotations.enlargeTimesLabel', 'Times the area')}
-          value={scale}
+          {...sharedNumber(fixed, (scale) => scale, controls.setTimes)}
           min={ZOOM_SCALE.min}
           max={ZOOM_SCALE.max}
           step={SIZE_STEP}
           suffix="×"
           disabled={!editable}
-          onCommit={(next) => controls.setScale(next)}
         />
       )}
     </>
@@ -83,7 +85,8 @@ export function ZoomAnchorRow({ controls }: { controls: ZoomControls }) {
  */
 export function ZoomReadout({ controls }: { controls: ZoomControls }) {
   const { t, i18n } = useTranslation();
-  const { readout, scale } = controls;
+  const { readout, looks } = controls;
+  const scale = looks[0]?.scale ?? null;
   return (
     <ZoomNote readout={readout?.kind ?? 'size'} warn={readout?.warn === true}>
       {readout

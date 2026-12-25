@@ -172,23 +172,24 @@ export function useFoldNodeQuery<T>(id: string | null, call: FoldStateCall<T>): 
  * and for no state. As {@link useFoldNodeQuery}, the query should be a
  * module-level function or memoised, and pure: the session asks it once per
  * state for every surface (`FoldSession.query`), so an answer another
- * surface already has is there on the first render.
+ * surface already has is there on the first render. A hook handed its session
+ * asks that one.
  */
 export function useFoldStateQuery<T>(
   state: FoldEngineStateHandle | null,
-  call: FoldStateCall<T>
+  call: FoldStateCall<T>,
+  { peek, query }: Pick<FoldSession, 'peek' | 'query'> = foldSession()
 ): T | null {
-  const session = foldSession();
   const [answer, setAnswer] = useState<{
     state: FoldEngineStateHandle;
     call: FoldStateCall<T>;
     value: T;
   } | null>(null);
-  const held = state ? session.peek(state, call) : null;
+  const held = state ? peek(state, call) : null;
   useEffect(() => {
-    if (!state || session.peek(state, call)) return undefined;
+    if (!state || peek(state, call)) return undefined;
     let current = true;
-    void session.query(state, call).then(
+    void query(state, call).then(
       (result) => {
         if (current && result.status === 'answered')
           setAnswer({ state, call, value: result.value });
@@ -200,7 +201,7 @@ export function useFoldStateQuery<T>(
     return () => {
       current = false;
     };
-  }, [session, state, call]);
+  }, [peek, query, state, call]);
   if (held) return held.value;
   // An answer about another state, or to another query, is not this one's.
   return answer && answer.call === call && sameFoldState(answer.state, state) ? answer.value : null;

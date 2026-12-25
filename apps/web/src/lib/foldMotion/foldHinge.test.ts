@@ -64,6 +64,8 @@ describe('seenFromOtherFace', () => {
     expect(seenFromOtherFace('valley')).toBe('mountain');
     expect(seenFromOtherFace('diagram-mountain')).toBe('diagram-valley');
     expect(seenFromOtherFace('diagram-valley')).toBe('diagram-mountain');
+    expect(seenFromOtherFace('diagram-mountain-hidden')).toBe('diagram-valley-hidden');
+    expect(seenFromOtherFace('diagram-valley-hidden')).toBe('diagram-mountain-hidden');
     for (const role of ['edge', 'aux', 'diagram-hidden'] as const) {
       expect(seenFromOtherFace(role)).toBe(role);
     }

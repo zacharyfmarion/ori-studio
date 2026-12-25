@@ -6,9 +6,11 @@ import {
 } from '../../diagram/actions/diagramActionIcons';
 import { diagramStepCommand, type DiagramStepCommand } from '../../diagram/actions/diagramActions';
 import { useDiagramBatchActions } from '../../diagram/useDiagramBatchActions';
+import { useWorkspaceStore } from '../../store/workspaceStore';
 import { ActionList, type ActionListItem } from '../ui/ActionList';
 import { CollapsibleSection } from '../ui/CollapsibleSection';
 import { FieldRow } from '../ui/fieldRows';
+import { DiagramCopyViewSection } from './DiagramCopyViewFromRow';
 import { DiagramPaneHeader, DiagramStepPosition } from './DiagramStepHeader';
 import styles from './DiagramBatchStepPane.module.css';
 
@@ -21,6 +23,7 @@ function row(command: DiagramStepCommand | null): ActionListItem[] {
       label: command.label,
       icon: DIAGRAM_ACTION_ICONS[command.id],
       disabled: command.disabled,
+      waiting: command.waiting,
       hint: command.hint,
       ...(command.danger ? { tone: 'danger' as const } : {}),
       run: command.run,
@@ -37,13 +40,17 @@ function row(command: DiagramStepCommand | null): ActionListItem[] {
  * what they take, first, so nothing above them comes or goes with a click: as
  * the header's icons they were missed (QA, 2026-12-15). Order moves the
  * selection so its first step is the number typed, a split selection gathered
- * there; On the Page takes back their hand placement; Picture refreshes the
- * selected steps that are behind, or stops the refresh going. A verb that
- * cannot act is not offered (D2), and a section with none is left out.
+ * there; Pose gives them one step's view, where the one-step pane does
+ * (`implementation-plans/diagram-batch-copy-view.md`); Annotations has the
+ * app draw their fold lines or takes them away; On the Page takes back their
+ * hand placement; Picture refreshes the selected steps that are behind, or
+ * stops the refresh going. A verb that cannot act is not offered (D2), and a
+ * section with none is left out.
  */
 export function DiagramBatchStepPane() {
   const { t } = useTranslation();
   const batch = useDiagramBatchActions();
+  const stepIds = useWorkspaceStore((state) => state.diagramSelectedStepIds);
   const positionId = useId();
   if (!batch) return null;
   const command = (id: Parameters<typeof diagramStepCommand>[1]) =>
@@ -52,6 +59,7 @@ export function DiagramBatchStepPane() {
   const remove = command('delete');
   // While a run goes, its Stop is the row; else Refresh, when anything is behind.
   const picture = command('stop-refreshing') ?? command('refresh-picture');
+  const foldLines = [...row(command('add-fold-lines')), ...row(command('remove-fold-lines'))];
   const resetLayout = command('reset-layout');
   const { position } = batch;
 
@@ -92,6 +100,15 @@ export function DiagramBatchStepPane() {
                 onMoveTo={position.moveTo}
               />
             </FieldRow>
+          </CollapsibleSection>
+        )}
+        {batch.takesView && <DiagramCopyViewSection stepIds={stepIds} />}
+        {foldLines.length > 0 && (
+          <CollapsibleSection title={t('panels:diagram.stepPane.annotations', 'Annotations')}>
+            <ActionList
+              aria-label={t('panels:diagram.batch.annotationActions', 'Annotation actions')}
+              groups={[foldLines]}
+            />
           </CollapsibleSection>
         )}
         {resetLayout && (

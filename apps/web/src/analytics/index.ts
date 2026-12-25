@@ -54,6 +54,7 @@ export type {
   DiagramRepackVia,
   DiagramSourceWorkspace,
   DiagramExampleOutcome,
+  DiagramInstructionEditedVia,
   DiagramStepOpenedVia,
   DiagramStyleChoiceName,
   DiagramTitleBlockBand,
@@ -64,6 +65,12 @@ export type {
   DiagramTitleBlockSize,
   DiagramTitleBlockTextShown,
   DiagramView,
+  DiagramMarksAction,
+  DiagramMarksActionVia,
+  DiagramMarksSelectedVia,
+  DiagramFoldLinesAnswer,
+  DiagramFoldLinesDrawnVia,
+  DiagramFoldLinesSwitchedVia,
   DiagramStepsAction,
   DiagramStepsActionVia,
   DiagramStepsReorderMethod,
@@ -199,10 +206,13 @@ export {
   trackDiagramPictureUploaded,
   trackDiagramStepAdded,
   trackDiagramTurnAdded,
+  trackDiagramInstructionEdited,
   trackDiagramStepOpened,
   trackDiagramPageSetupChanged,
   trackDiagramPagesRepacked,
   trackDiagramViewSwitched,
+  trackDiagramMarksActedOn,
+  trackDiagramMarksSelected,
   trackDiagramStepsActedOn,
   trackDiagramStepsReordered,
   spreadTracking,
@@ -210,6 +220,12 @@ export {
   trackDiagramTutorialOpened,
 } from './trackDiagram';
 export { trackDiagramEnlargementChanged, trackDiagramStepEnlarged } from './trackDiagramZoom';
+export {
+  trackDiagramFoldLinesAsked,
+  trackDiagramFoldLinesDrawn,
+  trackDiagramFoldLinesEdited,
+  trackDiagramFoldLinesSwitched,
+} from './trackFoldLines';
 export { trackDesktopDownload } from './trackDesktopDownload';
 export { trackPaperStyleSettingsOpened } from './trackPaperStyle';
 export { trackSpatialSpreadChanged } from './trackSpatialSpread';

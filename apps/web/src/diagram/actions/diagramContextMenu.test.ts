@@ -52,6 +52,7 @@ function actions(state: Partial<DiagramStepActionState> = {}) {
       openInReferences: vi.fn(),
       openInFold: vi.fn(),
       makeMarksEditable: vi.fn(),
+      switchFoldLines: vi.fn(),
       replaceFromReferences: vi.fn(),
       fromReferences: vi.fn(),
       fromFold: vi.fn(),

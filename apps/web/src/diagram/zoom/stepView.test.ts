@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { pictureGeometry } from '../annotate/pictureGeometry';
+import type { PicturePoint } from '../annotate/annotationModel';
 import { INK_UNITS } from '../annotate/canvasInk';
+import { CANVAS_SIZES, underPaper } from '../annotate/markUnder';
+import { flapsOf } from '../annotate/pictureFlaps';
+import { pictureGeometry, type PictureLayers } from '../annotate/pictureGeometry';
 import {
   createDiagram,
   insertSteps,
@@ -99,6 +102,51 @@ describe('what a step shows', () => {
     // Worked out once per picture and window.
     expect(viewGeometry(view, NO_ASSETS, undefined, 0.1)).toBe(geometry);
   });
+
+  it.each([
+    ['kept its faces on the paper', true],
+    ['kept none, each face it painted a flap', false],
+  ])(
+    'keeps every flap whole where the capture %s, so an arrow running on out of the window goes under what it does on the whole picture',
+    (_, faces) => {
+      const step = craneStep('S.none', { faces });
+      const view = viewOfStep({
+        ...step,
+        zoom: {
+          from: 'area-1',
+          shape: 'circle',
+          frame: { centre: [0.1, 0.5], size: [0.06, 0.06], angle: 0 },
+        },
+      });
+      const all = pictureGeometry(step, NO_ASSETS).layers!;
+      const near = viewGeometry(view, NO_ASSETS).layers!;
+      // Only a mark saved before it had Depths is read against the faces near the window.
+      expect(near.covers.length).toBeLessThan(all.covers.length);
+      expect(flapsOf(near)).toEqual(flapsOf(all));
+
+      const stretches = (layers: PictureLayers, from: PicturePoint, to: PicturePoint) => {
+        const arrow: KnownDiagramAnnotation = {
+          id: 'arrow',
+          kind: 'valley-arrow',
+          from,
+          to,
+          bend: 0.1,
+          under: { to: 1 },
+        };
+        return underPaper(arrow, { layers, marks: [arrow], ...CANVAS_SIZES })!.stretches;
+      };
+      const ends: [PicturePoint, PicturePoint] = [
+        [0.1, 0.5],
+        [0.8, 0.7],
+      ];
+      const [whole] = stretches(all, ...ends);
+      expect(whole![1] - whole![0]).toBeGreaterThan(0.1);
+      const [from, to] = ends.map((end) => intoBox(view.window!, end)) as typeof ends;
+      const [enlarged] = stretches(near, from, to);
+      expect(enlarged![0]).toBeCloseTo(whole![0], 6);
+      expect(enlarged![1]).toBeCloseTo(whole![1], 6);
+    }
+  );
 
   it('keeps only the last window it read a picture through, so a frame dragged across it holds no trail of copies', () => {
     const at = (x: number): DiagramStep => ({

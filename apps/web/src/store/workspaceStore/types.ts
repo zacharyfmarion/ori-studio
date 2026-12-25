@@ -41,7 +41,7 @@ import type {
   OristudioCpViewportOptions,
 } from '../../lib/creasePatternViewport';
 import type { SelectablePartKind } from '../../lib/selection';
-import type { StepPress, StepSelectionDirection } from '../../lib/steps/stepSelection';
+import type { ListPress, ListSelectionDirection } from '../../lib/listSelection';
 import type { ExploriSendSource, HeldFaceVia } from '../../analytics/events';
 import type { ExploriDbConfig, ExploriResult } from '../../explori/types';
 import type { TreeSelectionTarget, TreeVertexUpdate } from '../../tree-editor/model';
@@ -66,6 +66,7 @@ import type { KeptCamera } from '../../hooks/useViewportSurface';
 import type { FoldArtifactStatus } from './foldArtifactResource';
 import type { SnapshotEntry, SnapshotHistory } from './snapshotHistory';
 import type {
+  CapturedLink,
   DiagramAddAnchor,
   DiagramCpSource,
   DiagramPullAnchor,
@@ -99,6 +100,7 @@ import type {
   DiagramCaptureOutcome,
   DiagramCaptureRequest,
   DiagramCaptureRun,
+  DiagramStepsRun,
   SpreadFailure,
 } from './diagramCapture';
 import type { DiagramFoldCaptureOutcome, DiagramFoldCaptureRequest } from './diagramFoldCapture';
@@ -2551,10 +2553,28 @@ export interface DiagramSliceState {
    */
   diagramPoseSimulatorTool: SimulatorToolId;
   /**
-   * The annotation selected on the selected step, if any: what Delete, Flip
-   * arc and the Step pane's fields act on. Cleared with the step's selection.
+   * The annotation selected on the selected step, or the primary of several:
+   * the last one pressed, which Edit Path keeps when it is taken up. What an
+   * anchor's pick and Edit Path act on. Cleared with the step's selection.
    */
   diagramSelectedAnnotationId: string | null;
+  /**
+   * Every selected annotation, in the step's order
+   * (`implementation-plans/diagram-annotate-multi-select.md`): none without a
+   * primary, and otherwise one holding it, `[primary]` for one. What Delete,
+   * Cut, Copy, the flips, a drag and the Layers pane's rows act on. An
+   * enlarged step's frame (`ZOOM_FRAME_ID`) is only ever selected alone.
+   */
+  diagramSelectedAnnotationIds: readonly string[];
+  /** Where a Shift-click's range in the Layers list starts: the last annotation pressed alone or with Cmd. */
+  diagramAnnotationAnchorId: string | null;
+  /**
+   * Nothing is selected because what was went from under the reader's hand in
+   * Layers — deleted, cut, or let go in its list — so the pane stays in front
+   * rather than give its tab back (`useDiagramPaneReveal`). Until anything is
+   * selected, or let go on the canvas or by Escape.
+   */
+  diagramKeepsLayers: boolean;
   /**
    * The node of the selected arrow Edit Path has selected: what Delete, the
    * arrow keys and the Step pane's node verbs act on. Stored with the arrow
@@ -2576,8 +2596,8 @@ export interface DiagramSliceState {
    * picker for it while it is the selected step.
    */
   diagramPatternPicker: string | null;
-  /** Refresh all out-of-date steps, while it runs: how far it has got. */
-  diagramRefreshAll: { total: number; done: number } | null;
+  /** The run over several steps' pictures that is going, a Refresh or a view given to them, and how far it is; one at a time. */
+  diagramStepsRun: DiagramStepsRun | null;
   /**
    * The References browser, while it is open in the Diagram's centre (D20):
    * where what it adds goes, which list it shows, and which pattern.
@@ -2624,6 +2644,12 @@ export interface DiagramSliceState {
     nonce: number;
     entry: SnapshotEntry<DiagramDocument | null> | null;
   } | null;
+  /**
+   * The step whose fold lines its author is asked about, by id: the first an
+   * edit would have drawn lines on, had they said they want them
+   * (`diagram/foldLines/`). Null when nothing is asked. Not saved.
+   */
+  diagramFoldLineQuestion: string | null;
   /**
    * The newest paste of annotations (18d review): the step it landed on, the
    * ids of the marks it put there, and a `nonce` that is new with every
@@ -2903,17 +2929,17 @@ export interface DiagramSliceActions {
   selectDiagramStep: (stepId: string | null) => void;
   /**
    * A press on a step or turn in the Steps grid, with its modifiers
-   * (`pressStep`, Finder's rules): alone, Cmd to add or take away, Shift for
+   * (`pressListEntry`, Finder's rules): alone, Cmd to add or take away, Shift for
    * the range from the anchor, both to add the range. Several selected close
    * the detail.
    */
-  pressDiagramStep: (stepId: string, press: StepPress) => void;
+  pressDiagramStep: (stepId: string, press: ListPress) => void;
   /**
    * Shift+an arrow: the selection extended one entry earlier or later
-   * (`extendStepSelection`) — with nothing selected, on from `from`, the
+   * (`extendListSelection`) — with nothing selected, on from `from`, the
    * entry whose card has focus.
    */
-  extendDiagramSelection: (direction: StepSelectionDirection, from?: string | null) => void;
+  extendDiagramSelection: (direction: ListSelectionDirection, from?: string | null) => void;
   /** Select All: every step and turn, the primary kept. */
   selectAllDiagramSteps: () => void;
   /** Nothing selected, as Escape leaves it. */
@@ -2928,6 +2954,14 @@ export interface DiagramSliceActions {
   closeDiagramStep: () => void;
   /** Keep a step's annotations where they are on the picture it has now (`keepStepAnnotations`). */
   keepDiagramAnnotations: (stepId: string) => boolean;
+  /** Turn the fold lines the app draws on or off for these steps (`diagram/foldLines/`). Whether any changed. */
+  setDiagramFoldLines: (stepIds: readonly string[], on: boolean) => boolean;
+  /** The diagram's own switch (`setAllFoldLines`): on or off for every step, and the steps to come. */
+  setDiagramAllFoldLines: (on: boolean) => boolean;
+  /** Draw fold lines on the steps that wait for their author's word. Whether any did. */
+  drawWaitingDiagramFoldLines: () => boolean;
+  /** Stop asking about {@link diagramFoldLineQuestion}. */
+  closeDiagramFoldLineQuestion: () => void;
   /** Choose what Annotate draws next: a kind, Edit Path, or null for Select. */
   setDiagramAnnotateTool: (tool: AnnotateTool) => void;
   /** Turn Model on or off in Pose's 3D view: view state, never history. */
@@ -2940,13 +2974,37 @@ export interface DiagramSliceActions {
    * and has that node.
    */
   selectDiagramPathNode: (node: number | null) => void;
-  /** Select one of the selected step's annotations, or none. */
+  /**
+   * Select one of the selected step's annotations alone, or an enlarged
+   * step's frame, or — null — none, as a click on empty canvas and Escape do.
+   */
   selectDiagramAnnotation: (annotationId: string | null) => void;
+  /**
+   * A Shift-click or a Cmd-click on a mark on the canvas: added to those
+   * selected, or taken away. The frame, which is selected alone, is selected
+   * as a plain press selects it.
+   */
+  toggleDiagramAnnotation: (annotationId: string) => void;
+  /**
+   * A press on a row of the Layers list, with its modifiers
+   * (`pressListEntry`, as the Steps grid's cards take them): alone — the only
+   * row selected let go — Cmd to add or take away, Shift for the range from
+   * the anchor, both to add the range. The frame's row is selected alone.
+   * Layers stays in front of a list with none left selected
+   * (`diagramKeepsLayers`).
+   */
+  pressDiagramLayer: (annotationId: string, press: ListPress) => void;
+  /** Select these of the selected step's marks together, the last of them the primary: what a box touched. None for none. */
+  selectDiagramAnnotations: (annotationIds: readonly string[]) => void;
+  /** Select All in Annotate: every mark on the selected step, with Select in hand to move them. */
+  selectAllDiagramAnnotations: () => void;
   /**
    * Edit a step's annotations as one undo step called `label`: `edit` gets
    * the ones this build reads and returns them as they should be
-   * (`editStepAnnotations`). `select` selects one afterwards (null: none;
-   * absent: the selection stays, while its annotation does). `session` names
+   * (`editStepAnnotations`). `select` selects one afterwards, or several
+   * together (null: none; absent: the selection stays, while its annotations
+   * do); an edit that takes away every one selected keeps Layers in front
+   * (`diagramKeepsLayers`). `session` names
    * one sitting at a label's field: its commits are one undo step, as an
    * instruction's are. `loadId` drops an edit that outlived its diagram.
    * `selectPathNode` selects a node of the selected arrow afterwards (null:
@@ -2957,7 +3015,7 @@ export interface DiagramSliceActions {
     label: string,
     edit: (annotations: readonly KnownDiagramAnnotation[]) => readonly KnownDiagramAnnotation[],
     options?: {
-      select?: string | null;
+      select?: string | null | readonly string[];
       selectPathNode?: number | null;
       session?: number;
       loadId?: number;
@@ -3011,6 +3069,12 @@ export interface DiagramSliceActions {
     label: string
   ) => { changed: boolean } | null;
   /**
+   * Give linked steps, by id, the sources and pictures `links` has for them,
+   * made with nothing captured (`capture/turnedFlatPicture.ts`), as one undo
+   * step named `label`. Whether anything changed.
+   */
+  setDiagramStepPictures: (links: ReadonlyMap<string, CapturedLink>, label: string) => boolean;
+  /**
    * Land a drawn pattern, its picture taken, in a step that owns it, as one
    * undo step; a step it lands in anew is selected. Or why it did not land.
    */
@@ -3021,12 +3085,15 @@ export interface DiagramSliceActions {
   /**
    * Land an import's steps at `anchor` as one undo step, the first of them
    * filling an empty step there and selected; `assets` is what they name that
-   * the diagram may not have. The steps' ids, or null when nothing landed.
+   * the diagram may not have. `foldLines` is whether the app draws their fold
+   * lines; null, or left out, as it does other new steps'. The steps' ids, or
+   * null when nothing landed.
    */
   landDiagramImport: (
     steps: readonly DiagramStep[],
     assets: readonly KnownDiagramAsset[],
-    anchor: DiagramAddAnchor
+    anchor: DiagramAddAnchor,
+    foldLines?: boolean | null
   ) => string[] | null;
   /**
    * Choose a step's pattern: select it and show the pattern picker for it.

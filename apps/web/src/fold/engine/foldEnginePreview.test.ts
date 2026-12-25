@@ -63,6 +63,10 @@ function engine(
       overrides.stepSummary ??
         (() => ({ status: 'ok', summary: { diff: { added: [1], reversed: [] } } }))
     ),
+    stepAction: logged(
+      'stepAction',
+      overrides.stepAction ?? (() => ({ status: 'ok', action: { kind: 'fold', made: true } }))
+    ),
     axiomCandidates: logged(
       'axiomCandidates',
       overrides.axiomCandidates ?? (() => ({ status: 'ok', candidates: [] }))
@@ -76,13 +80,14 @@ function engine(
 }
 
 describe('a preview’s turn', () => {
-  it('lands the step, then reads the parent’s analysis and picture and the landed state’s scene and step summary', () => {
+  it('lands the step, then reads the parent’s analysis and picture and the landed state’s scene, step summary and picture', () => {
     const { calls, log } = engine();
     const previewed = previewStep(calls, 3, VALLEY, undefined, BOTH);
-    expect(log).toEqual(['apply', 'analyse', 'action', 'scene', 'stepSummary']);
+    expect(log).toEqual(['apply', 'analyse', 'action', 'scene', 'stepSummary', 'stepAction']);
     expect(calls.apply).toHaveBeenCalledWith(3, VALLEY, undefined);
     expect(calls.analyse).toHaveBeenCalledWith(3, VALLEY, undefined);
     expect(calls.scene).toHaveBeenCalledWith(9);
+    expect(calls.stepAction).toHaveBeenCalledWith(9);
     expect(previewed).toEqual({
       op: VALLEY,
       landed: { status: 'ok', state: 9, report: null, summary: SUMMARY },
@@ -90,6 +95,7 @@ describe('a preview’s turn', () => {
       action: { value: { status: 'ok', action: { kind: 'fold' } } },
       scene: { value: SCENE },
       stepSummary: { value: { summary: { diff: { added: [1], reversed: [] } } } },
+      stepAction: { value: { kind: 'fold', made: true } },
     });
   });
 
@@ -109,10 +115,12 @@ describe('a preview’s turn', () => {
     ).toEqual({ analysis: false, action: true });
     expect(foldPreviewWants(VALLEY)).toEqual(BOTH);
     const { calls, log } = engine();
-    previewStep(calls, 3, VALLEY, { root: { n: [0, 1], d: 0.5 } } as FoldChoices, {
-      analysis: false,
-      action: false,
-    });
+    const landedOnly: FoldPreviewWants = { analysis: false, action: false };
+    previewStep(calls, 3, VALLEY, { root: { n: [0, 1], d: 0.5 } } as FoldChoices, landedOnly);
+    // The step’s own picture once it has landed: its arrow’s, whoever asks for the parent’s answers.
+    expect(log).toEqual(['apply', 'scene', 'stepSummary', 'stepAction']);
+    log.length = 0;
+    previewStep(calls, 3, { kind: 'turn', axis: 'vertical' }, undefined, landedOnly);
     expect(log).toEqual(['apply', 'scene', 'stepSummary']);
   });
 
@@ -133,7 +141,7 @@ describe('a preview’s turn', () => {
     expect(log).toEqual(['apply', 'analyse', 'action']);
   });
 
-  it('fails only the answer an envelope fails, and the summary of a released parent is none, as the query has it', () => {
+  it('fails only the answer an envelope fails, and the summary and picture of a released parent’s step are none, as the queries have them', () => {
     const { calls } = engine({
       action: () => {
         throw { code: 'invalid_input', message: 'no picture' };
@@ -141,10 +149,14 @@ describe('a preview’s turn', () => {
       stepSummary: () => {
         throw { code: 'parent_released', message: 'gone' };
       },
+      stepAction: () => {
+        throw { code: 'parent_released', message: 'gone' };
+      },
     });
     const previewed = previewStep(calls, 3, VALLEY, undefined, BOTH);
     expect(previewed.action).toEqual({ error: { code: 'invalid_input', message: 'no picture' } });
     expect(previewed.stepSummary).toEqual({ value: { summary: null } });
+    expect(previewed.stepAction).toEqual({ value: null });
     expect(previewed.scene).toEqual({ value: SCENE });
   });
 
@@ -199,7 +211,7 @@ describe('the step a fold’s orders resolve', () => {
       {},
       BOTH
     );
-    expect(log).toEqual(['apply', 'analyse', 'action', 'scene', 'stepSummary']);
+    expect(log).toEqual(['apply', 'analyse', 'action', 'scene', 'stepSummary', 'stepAction']);
     expect(calls.apply).toHaveBeenCalledWith(3, { ...VALLEY, landing: against }, undefined);
     expect(resolved.preview?.op).toEqual({ ...VALLEY, landing: against });
 

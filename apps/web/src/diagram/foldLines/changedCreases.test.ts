@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest';
+import { changedCreases, type ChangedCrease } from './changedCreases';
+import type { CreaseRole, SheetCrease, StepPattern } from './stepPattern';
+
+type Crease = [role: CreaseRole, x1: number, y1: number, x2: number, y2: number];
+
+const BORDER: Crease[] = [
+  ['edge', -0.5, -0.5, 0.5, -0.5],
+  ['edge', 0.5, -0.5, 0.5, 0.5],
+  ['edge', 0.5, 0.5, -0.5, 0.5],
+  ['edge', -0.5, 0.5, -0.5, -0.5],
+];
+
+const pattern = (creases: Crease[], patch: Partial<StepPattern> = {}): StepPattern => ({
+  creases: [...BORDER, ...creases].map(([role, x1, y1, x2, y2]): SheetCrease => ({
+    from: { x: x1, y: y1 },
+    to: { x: x2, y: y2 },
+    role,
+  })),
+  width: 1,
+  height: 1,
+  unit: 100,
+  rounding: 0,
+  ...patch,
+});
+
+const say = (creases: readonly ChangedCrease[]) =>
+  creases.map(({ letter, from, to }) =>
+    [
+      letter ?? 'flat',
+      ...[from.x, from.y, to.x, to.y].map((v) => Math.round(v * 1000) / 1000),
+    ].join(' ')
+  );
+/** What changes, in words. */
+const change = (now: Crease[], next: Crease[], patch?: Partial<StepPattern>) => {
+  const found = changedCreases(pattern(now), pattern(next, patch));
+  return found && { folds: say(found.folds), creases: say(found.creases), turns: found.turns };
+};
+
+const ACROSS: Crease = ['valley', -0.5, 0, 0.5, 0];
+
+describe('what a next pattern changes', () => {
+  it('is nothing between the same creases, however each cuts them up and whichever way it draws them', () => {
+    const same = { folds: [], creases: [], turns: false };
+    expect(change([ACROSS], [ACROSS])).toEqual(same);
+    const pieces: Crease[] = [
+      ['valley', 0.5, 0, 0.1, 0],
+      ['valley', -0.5, 0, 0.1, 0],
+    ];
+    expect(change([ACROSS], pieces)).toEqual(same);
+    expect(change(pieces, [ACROSS])).toEqual(same);
+  });
+
+  it('is a fold where there was no crease, or one lying flat', () => {
+    expect(change([], [ACROSS])).toMatchObject({ folds: ['valley -0.5 0 0.5 0'], turns: false });
+    expect(change([['flat', -0.5, 0, 0.5, 0]], [ACROSS])).toMatchObject({
+      folds: ['valley -0.5 0 0.5 0'],
+      creases: [],
+    });
+  });
+
+  it('is only the stretch of a crease that is new', () => {
+    const half: Crease = ['valley', -0.5, 0, -0.1, 0];
+    expect(change([half], [ACROSS])!.folds).toEqual(['valley -0.1 0 0.5 0']);
+  });
+
+  it('says a fold that turns the other way turns, and does not call it new', () => {
+    const over: Crease = ['mountain', -0.5, 0, 0.5, 0];
+    expect(change([ACROSS], [over])).toEqual({ folds: [], creases: [], turns: true });
+    // The stretch it adds past it is new; what it had turns.
+    expect(change([['valley', -0.5, 0, 0, 0]], [over])).toEqual({
+      folds: ['mountain 0 0 0.5 0'],
+      creases: [],
+      turns: true,
+    });
+  });
+
+  it('is a crease left lying flat only where the paper had none, its edge among them', () => {
+    const flat: Crease = ['flat', 0, -0.5, 0, 0.5];
+    expect(change([], [flat])).toEqual({ folds: [], creases: ['flat 0 -0.5 0 0.5'], turns: false });
+    expect(change([['valley', 0, -0.5, 0, 0.5]], [flat])).toMatchObject({ creases: [] });
+    expect(change([], [['flat', -0.5, -0.5, 0.5, -0.5]])).toMatchObject({ creases: [] });
+  });
+
+  it('is nothing for a fold that opens or a crease that goes', () => {
+    expect(change([ACROSS, ['flat', 0, -0.5, 0, 0.5]], [])).toEqual({
+      folds: [],
+      creases: [],
+      turns: false,
+    });
+  });
+
+  it('takes creases a hair apart as one, and two drawings each rounded for as much as they are', () => {
+    const near: Crease = ['valley', -0.5, 0.0009, 0.5, -0.0009];
+    expect(change([ACROSS], [near])!.folds).toEqual([]);
+    const off: Crease = ['valley', -0.5, 0.0016, 0.5, 0.0016];
+    expect(change([ACROSS], [off])!.folds).toHaveLength(1);
+    expect(change([ACROSS], [off], { rounding: 7e-4 })!.folds).toEqual([]);
+  });
+
+  it('is unknown on a sheet of another shape', () => {
+    expect(change([], [ACROSS], { height: 0.5 })).toBeNull();
+  });
+
+  describe('of another design', () => {
+    const rows = (role: CreaseRole, ...at: number[]): Crease[] =>
+      at.map((y) => [role, -0.5, y, 0.5, y]);
+    const columns = (role: CreaseRole, ...at: number[]): Crease[] =>
+      at.map((x) => [role, x, -0.5, x, 0.5]);
+
+    it('is unknown when most of four folds or more are gone from it', () => {
+      const now = rows('valley', -0.3, -0.1, 0.1, 0.3);
+      expect(change(now, columns('valley', -0.3, 0.3))).toBeNull();
+      expect(change(now, [...rows('valley', -0.3), ...columns('valley', 0)])).toBeNull();
+      // Half of them there still, or all of them unfolded: the same paper, further on.
+      expect(change(now, [...rows('valley', -0.3, 0.3), ...columns('valley', 0)])).not.toBeNull();
+      expect(
+        change(now, [...rows('flat', -0.3, -0.1, 0.1, 0.3), ...columns('valley', 0)])
+      ).not.toBeNull();
+    });
+
+    it('is never said of a fold or two, however many pieces they are drawn in', () => {
+      const pieces: Crease[] = [
+        ['valley', -0.5, 0, -0.3, 0],
+        ['valley', -0.3, 0, -0.1, 0],
+        ['valley', -0.1, 0, 0.2, 0],
+        ['valley', 0.2, 0, 0.5, 0],
+      ];
+      expect(change(pieces, columns('valley', 0))!.folds).toHaveLength(1);
+    });
+  });
+});

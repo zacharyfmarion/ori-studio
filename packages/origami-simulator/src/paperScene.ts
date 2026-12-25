@@ -27,6 +27,7 @@ import { shadeFor, type Vec3Like } from './shading.js';
 import { linesAsLateAsUncovered, type DrawShape } from './lineDrawOrder.js';
 import { EDGE_CODE } from './edgeCodes.js';
 import { EDGE_BOUNDARY_A, EDGE_BOUNDARY_B, edgeBoundaryFlags } from './edgeBoundary.js';
+import { creaseRunAt, type CreaseRun } from './creaseRuns.js';
 import { withVirtualVertices } from './auxOverlay.js';
 import { foldEdgesInFrame } from './foldEdges.js';
 import {
@@ -52,10 +53,20 @@ export type ScenePoint = [number, number];
  * pens; a References step and a Diagram step's annotations emit them.
  * `'diagram-hidden'` is a diagram's hidden line, an edge behind the layers in
  * front of it (the "X-ray" line), drawn in the edge's pen, dotted; only a
- * Diagram step's annotations emit it.
+ * Diagram step's annotations emit it. `'diagram-mountain-hidden'` /
+ * `'diagram-valley-hidden'` are an instruction where it lies behind them, drawn
+ * in its own diagram-crease pen, dotted; they emit those too.
  */
 export type PaperLineRole =
-  'edge' | 'mountain' | 'valley' | 'diagram-mountain' | 'diagram-valley' | 'diagram-hidden' | 'aux';
+  | 'edge'
+  | 'mountain'
+  | 'valley'
+  | 'diagram-mountain'
+  | 'diagram-valley'
+  | 'diagram-hidden'
+  | 'diagram-mountain-hidden'
+  | 'diagram-valley-hidden'
+  | 'aux';
 
 export type PaperSide = 'front' | 'back';
 
@@ -118,6 +129,15 @@ export interface PaperLineItem {
    */
   whole?: PaperLineWhole;
   /**
+   * The crease an aux line is a piece of, seen from `whole`, or from the line
+   * where that is absent: how far it goes on past either end, however the paper
+   * bends there. A fold drawn in the aux pen (`foldEdgeAngle`) is a piece of
+   * the fold. For a producer that knows; absent, the crease is what the
+   * scene's lines make up end to end. Never on a line a file holds, which
+   * states a crease those lines would not make up as its `whole`.
+   */
+  run?: CreaseRun;
+  /**
    * Whether each end continues into another line of the scene — the rest of
    * its own crease past a cut, or another crease or edge meeting it at a
    * vertex — where the painter joins the two rather than capping the end. A
@@ -126,6 +146,13 @@ export interface PaperLineItem {
    * the line's own and take its pen's cap.
    */
   joined?: [boolean, boolean];
+  /**
+   * Where the painter centres its pen's dash on it: `dot`, on the dot of a
+   * pen that has one — a mountain pen's 8:2:1:2 — rather than on its first
+   * dash. A short mountain line run on to show its pattern is, where centred
+   * on a dash it would put its dot on one of its own ends. Absent, on a dash.
+   */
+  dashCentre?: 'dot';
   /** The face the line is drawn on, when one is known. */
   face?: number;
   hidden: boolean;
@@ -270,8 +297,9 @@ export interface MeshToPaperSceneOptions {
    * Degrees a mountain or valley fold has to be folded to (within half a
    * degree, `foldEdgeCosine`) to be drawn as a fold. Short of it, it is an
    * `aux` line that still runs to both its ends, the paper bent along it, and
-   * the aux lines meeting it do not stop short of it (`foldEdgesInFrame`).
-   * Absent, every fold is a fold however little it is folded.
+   * is measured by the fold it is a piece of; and the aux lines meeting it do
+   * not stop short of it (`foldEdgesInFrame`). Absent, every fold is a fold
+   * however little it is folded.
    * `RenderSettings.foldEdgeAngle` on screen.
    */
   foldEdgeAngle?: number;
@@ -350,6 +378,15 @@ export function meshToPaperScene(
   const owners = creaseOwners(creases, triangles, topology.edgeTriangles);
   const faceOfLine = lineFaces(owners, triangles, attributes);
   const boundary = frame?.flags ?? everyFold;
+  // The crease each aux line is a piece of, where the topology states them: in
+  // a frame that draws a fold as one only past an angle, a fold short of it is
+  // measured by its fold, and an aux crease's ends retreat as the frame's
+  // outline says.
+  const lineRuns = frame
+    ? topology.auxRuns || topology.foldRuns
+      ? frame.runs
+      : undefined
+    : topology.auxRuns;
   // How many drawn lines end at each vertex: an end another one shares is a
   // joint, not an end of the line.
   const linesAt = new Uint32Array(projected.count);
@@ -551,6 +588,7 @@ export function meshToPaperScene(
         vertexAt,
         toScreen,
         boundary,
+        lineRuns,
         linesAt,
         faceOfLine[item.ref],
         isHidden
@@ -876,6 +914,7 @@ function lineItem(
   vertexAt: (vertex: number) => Vec3,
   toScreen: (point: Vec3) => ScenePoint,
   boundary: Uint8Array,
+  runs: ArrayLike<number> | undefined,
   linesAt: Uint32Array,
   face: number | undefined,
   hidden: boolean
@@ -920,6 +959,7 @@ function lineItem(
     b: screen[1]!,
     onBoundary: [ownsA && onBoundary[0], ownsB && onBoundary[1]],
     ...(whole ? { whole } : {}),
+    ...(runs && role === 'aux' ? { run: creaseRunAt(runs, crease.edge) } : {}),
     ...(joined[0] || joined[1] ? { joined } : {}),
     ...(face === undefined ? {} : { face }),
     hidden,

@@ -1,4 +1,5 @@
 import {
+  DEFAULT_CREASE_DEPTH_BIAS,
   GlCore,
   MeshRenderer,
   viewDepthAxis,
@@ -61,8 +62,8 @@ export interface Folded3dMeshPayload {
   edgeIndices: ArrayBuffer;
   /** One assignment code per crease, `Uint8`. */
   edgeAssignments: ArrayBuffer;
-  /** Per crease, the aux-cut ends on their layer's outline, `Uint8` — `MeshTopology.auxEnds`. */
-  auxEnds: ArrayBuffer;
+  /** Per edge, the crease it is a piece of, `Float32` — `edgeCreaseRuns`, `MeshTopology.auxRuns`. */
+  creaseRuns: ArrayBuffer;
   /** Camera fit — the mesh is already centroid-relative, so this is the origin. */
   center: [number, number, number];
   radius: number;
@@ -85,6 +86,8 @@ export interface Folded3dMeshPayload {
    * Absent on a spatial mesh.
    */
   faceRuns?: { start: ArrayBuffer; face: ArrayBuffer };
+  /** See `Folded3dMesh.perspectiveDepth`. A spatial mesh is always drawn so. */
+  perspectiveDepth?: boolean;
 }
 
 export class FoldedMeshSource {
@@ -96,6 +99,8 @@ export class FoldedMeshSource {
   private skinsTints: SkinsTintRuns | null = null;
   /** A skins mesh's faces per run of indices, read only when fills arrive. */
   private faceRuns?: Folded3dFaceRuns;
+  /** Whether a skins mesh is drawn at its true depth, which its creases' lift is converted to. */
+  private perspectiveDepth = false;
 
   private constructor(
     private readonly core: GlCore,
@@ -117,7 +122,11 @@ export class FoldedMeshSource {
     private readonly maskRuns?: SpatialMaskCopy['runs']
   ) {}
 
-  static create(canvas: OffscreenCanvas, payload: Folded3dMeshPayload): FoldedMeshSource | null {
+  /** On the worker's canvas, or straight on a visible one, as the start screen's figure is. */
+  static create(
+    canvas: HTMLCanvasElement | OffscreenCanvas,
+    payload: Folded3dMeshPayload
+  ): FoldedMeshSource | null {
     const core = GlCore.create(canvas);
     if (!core) return null;
     const dim = payload.textureDim;
@@ -184,11 +193,14 @@ export class FoldedMeshSource {
           faceIndices: layout?.faceIndices ?? new Uint32Array(payload.faceIndices),
           edgeIndices: new Uint32Array(payload.edgeIndices),
           edgeAssignments: new Uint8Array(payload.edgeAssignments),
-          auxEnds: new Uint8Array(payload.auxEnds),
+          auxRuns: new Float32Array(payload.creaseRuns),
           textureDim: dim,
           ...(maskCopy ? { maskIndices: maskCopy.indices } : {}),
         },
-        { sheet: payload.sheet, perspectiveDepth: !!payload.spatial }
+        {
+          sheet: payload.sheet,
+          perspectiveDepth: !!payload.spatial || !!payload.perspectiveDepth,
+        }
       );
       const source = new FoldedMeshSource(
         core,
@@ -209,6 +221,7 @@ export class FoldedMeshSource {
           face: new Int32Array(payload.faceRuns.face),
         };
       }
+      source.perspectiveDepth = !!payload.perspectiveDepth;
       return source;
     } catch {
       core.dispose();
@@ -282,10 +295,13 @@ export class FoldedMeshSource {
       // A wireframe paints no paper, so it has nothing to tint.
       settings.showFaces ? this.skinsTints : null
     );
+    const creaseDepthBias = this.perspectiveDepth
+      ? perspectiveCreaseDepthBias(settings.creaseDepthBias ?? DEFAULT_CREASE_DEPTH_BIAS, camera)
+      : settings.creaseDepthBias;
     for (const pass of passes) {
       this.mesh.render(
         camera,
-        { ...settings, showEdges: pass.showEdges, faceAlpha: pass.faceAlpha },
+        { ...settings, creaseDepthBias, showEdges: pass.showEdges, faceAlpha: pass.faceAlpha },
         target,
         {
           clear: pass.clear,
@@ -302,6 +318,18 @@ export class FoldedMeshSource {
     this.mesh.dispose();
     this.core.dispose();
   }
+}
+
+/**
+ * `bias`, a crease's lift off its paper (`RenderSettings.creaseDepthBias`), for
+ * paper drawn at its true depth: the same distance at the figure's centre.
+ * Unconverted it would be about eight times that, and creases tucked inside a
+ * fold would show through the paper over them as specks.
+ */
+export function perspectiveCreaseDepthBias(bias: number, camera: CameraUniforms): number {
+  const near = camera.camDist * 0.1;
+  const far = camera.camDist + 2 * camera.depthRange;
+  return (bias * camera.depthRange * 2 * far * near) / ((far - near) * camera.camDist ** 2);
 }
 
 /** One `MeshRenderer.render` call of a folded figure's frame. */

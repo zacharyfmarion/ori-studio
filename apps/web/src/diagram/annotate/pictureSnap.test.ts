@@ -2,13 +2,27 @@ import { describe, expect, it } from 'vitest';
 import type { StepDiagramModel } from '../../lib/stepDiagram/stepDiagramModel';
 import type { ScenePoint } from '../../lib/paper/paperScene';
 import { face, line, SQUARE } from '../../lib/paper/paperScene.fixtures';
+import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import { referencesStep, stepDiagramPicture } from '../document/diagramSteps.fixtures';
 import { PICTURE_REACH } from './annotationModel';
 import { guideAcross, pictureGeometry, type DrawnGuide, type GuideLine } from './pictureGeometry';
 import { annotationSnapPoints, guideSnapTarget, ON_GUIDE, pictureSnapTarget } from './pictureSnap';
 import { pointOntoPointLine } from './axiomLine';
-import { annotation, FLAT, IN_3D, NO_ASSETS, sceneStep, uploadStep } from './pictureSnap.fixtures';
-import type { KnownDiagramAnnotation } from '../document/diagramDocument';
+import {
+  annotation,
+  FLAT,
+  IN_3D,
+  NO_ASSETS,
+  PATTERN,
+  sceneStep,
+  uploadStep,
+} from './pictureSnap.fixtures';
+import {
+  DEFAULT_DIAGRAM_STYLE,
+  type DiagramCpRender,
+  type DiagramStyle,
+  type KnownDiagramAnnotation,
+} from '../document/diagramDocument';
 import { rect, stackedStep } from '../xray/xray.fixtures';
 import { defaultSpreadStep } from '../zoom/zoom.fixtures';
 
@@ -241,7 +255,7 @@ describe('pictureSnapTarget on annotations', () => {
     expect(
       pictureSnapTarget(step, NO_ASSETS, [0.46, 0.34], 0.05, {
         annotations: [circle],
-        ignore: circle.id,
+        ignore: [circle.id],
       })
     ).toBeNull();
   });
@@ -261,7 +275,7 @@ describe('pictureSnapTarget on annotations', () => {
     expect(
       pictureSnapTarget(step, NO_ASSETS, [0.46, 0.34], 0.05, {
         annotations: [star],
-        ignore: star.id,
+        ignore: [star.id],
       })
     ).toBeNull();
   });
@@ -291,7 +305,7 @@ describe('pictureSnapTarget on annotations', () => {
     expect(
       pictureSnapTarget(step, NO_ASSETS, [0.7, 0.61], 0.05, {
         annotations: [line],
-        ignore: line.id,
+        ignore: [line.id],
       })
     ).toBeNull();
   });
@@ -498,6 +512,30 @@ describe('pictureGeometry', () => {
     const flat = pictureGeometry({ ...step, source: sceneStep(CROSSED, FLAT).source }, NO_ASSETS);
     expect(flat).not.toBe(first);
     expect(flat.kind).toBe('flat-fold');
+  });
+
+  it('holds a fold’s aux creases as its painters draw them: none the style leaves out, none too short to read', () => {
+    // On a sheet of 100, a crease 0.6 long, and the 0.3 that shows of one 40 long.
+    const items = [
+      face([SQUARE], { outline: 'edge' }),
+      line('aux', [20, 20], [20.6, 20]),
+      line('aux', [60, 60], [60.3, 60], {
+        whole: { a: [60, 60], b: [100, 60], onBoundary: [false, true] },
+      }),
+    ];
+    const heldBy = (render: DiagramCpRender, style?: DiagramStyle) =>
+      pictureGeometry(sceneStep(items, render), NO_ASSETS, style)
+        .segments.filter(({ a, b }) => a.y === b.y && a.y > 0 && a.y < 1)
+        .map(({ a }) => a.y);
+    expect(heldBy(FLAT, DEFAULT_DIAGRAM_STYLE)).toEqual([0.6]);
+    expect(heldBy(FLAT)).toEqual([0.2, 0.6]);
+    // A crease pattern draws every line it holds.
+    expect(heldBy(PATTERN, DEFAULT_DIAGRAM_STYLE)).toEqual([0.2, 0.6]);
+    const { auxCreases } = DEFAULT_PAPER_STYLE;
+    const without = {
+      style: { ...DEFAULT_PAPER_STYLE, auxCreases: { ...auxCreases, visible: false } },
+    };
+    expect(heldBy(FLAT, without)).toEqual([]);
   });
 
   it('says whether a picture’s angles are the paper’s', () => {

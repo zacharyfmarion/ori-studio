@@ -38,11 +38,15 @@ import {
   type DiagramStepDiagramPicture,
   type DiagramStyle,
 } from '../document/diagramDocument';
-import { diagramPaperStyle, diagramScenePaintStyle } from '../pictures/diagramPaperStyle';
+import { auxDrawnAt, auxLinesDrawn, type AuxLinesDrawn } from '../pictures/auxLinesDrawn';
+import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
 import { stepPictureSource } from '../pictures/paintDiagramStep';
 import { stepDiagramToPicture } from '../pictures/paintStepDiagram';
 import { storedScene } from '../pictures/storedScene';
+import { paperFacesOf } from '../zoom/zoomImprint';
+import type { PictureBox } from '../zoom/zoomModel';
 import type { AnnotationReach, PicturePoint } from './annotationModel';
+import { pictureFlaps, withFlaps } from './pictureFlaps';
 
 /** What a step's picture is, as far as its points and angles go. */
 export type PictureGeometryKind =
@@ -111,6 +115,18 @@ export interface PictureLayers {
   orders: readonly number[];
   /** The faces as painted, each with its paint order and its box. */
   covers: readonly PictureCover[];
+  /**
+   * Its flaps (`pictureFlaps.ts`), or null for a capture that kept no faces on
+   * the paper to join: the whole picture's, in its units.
+   */
+  flaps?: () => readonly PictureFlap[] | null;
+  /** An enlarged step's window, which all but its flaps are in the units of. */
+  window?: PictureBox;
+}
+
+/** One flap of a flat fold: its faces joined across the creases it leaves flat. */
+export interface PictureFlap {
+  faces: readonly PictureCover[];
 }
 
 export interface PictureCover {
@@ -150,7 +166,10 @@ const NO_GEOMETRY: PictureGeometry = {
   ink: null,
 };
 
-const scenes = new WeakMap<DiagramScenePicture, { geometry: PictureGeometry; aux: boolean }>();
+const scenes = new WeakMap<
+  DiagramScenePicture,
+  { geometry: PictureGeometry; aux: AuxLinesDrawn }
+>();
 const stepDiagrams = new WeakMap<
   DiagramStepDiagramPicture,
   { geometry: PictureGeometry; aux: boolean }
@@ -160,7 +179,8 @@ const stepDiagrams = new WeakMap<
  * A step's picture's geometry, worked out once per picture object — a
  * picture is never changed in place, so one worked out is right for as long
  * as anything holds it. Empty for a step with nothing to read. Its aux lines
- * count only where the diagram's `style` draws them, as its painters decide
+ * count only where the diagram's `style` draws them, as its painters decide:
+ * none it leaves out, and of a fold none too short to read as a line
  * (every one when no style is given).
  */
 export function pictureGeometry(
@@ -172,13 +192,14 @@ export function pictureGeometry(
   switch (source?.kind) {
     case 'scene': {
       const kind = sceneKind(step, source.picture);
-      // A crease pattern always shows its aux lines; a fold, as the style says (`paintScene`).
-      const aux = !style || diagramScenePaintStyle(style, source.pattern).auxCreases.visible;
+      const aux = auxLinesDrawn(style, source.pattern);
       const cached = scenes.get(source.picture);
       // One picture is shown one way; asked another, it is read again rather than misread.
       if (cached?.geometry.kind === kind && cached.aux === aux) return cached.geometry;
       const scene = storedScene(source.picture);
-      const geometry = scene ? sceneGeometry(scene, kind, aux) : { ...NO_GEOMETRY, kind };
+      const geometry = scene
+        ? withStepFlaps(sceneGeometry(scene, kind, auxDrawnAt(scene, aux)), step)
+        : { ...NO_GEOMETRY, kind };
       scenes.set(source.picture, { geometry, aux });
       return geometry;
     }
@@ -196,6 +217,19 @@ export function pictureGeometry(
     case undefined:
       return NO_GEOMETRY;
   }
+}
+
+/** A flat fold's geometry with its flaps, from the faces its step keeps on the paper. */
+function withStepFlaps(
+  geometry: PictureGeometry,
+  { picture, source }: DiagramStep
+): PictureGeometry {
+  if (!geometry.layers) return geometry;
+  const layers = withFlaps(geometry.layers, () => {
+    const faces = paperFacesOf({ picture, source });
+    return faces && pictureFlaps(faces);
+  });
+  return { ...geometry, layers };
 }
 
 /**
@@ -226,7 +260,7 @@ function sceneKind(
 function sceneGeometry(
   scene: PaperScene,
   kind: 'crease-pattern' | 'flat-fold' | 'projected',
-  aux: boolean
+  auxDrawn: (order: number) => boolean
 ): PictureGeometry {
   const { minX, minY, maxX, maxY } = scene.bounds;
   const longer = Math.max(maxX - minX, maxY - minY);
@@ -250,15 +284,15 @@ function sceneGeometry(
       // Its sides are inked only by an outline of its own, in a pen the style
       // draws, round a ring it fills (`faceOutlineLines`): a patch strokes
       // none, nor a face whose edges go out as lines of their own.
-      const strokes = item.outline !== undefined && (item.outline !== 'aux' || aux);
+      const strokes = item.outline !== undefined && (item.outline !== 'aux' || auxDrawn(order));
       for (const ring of item.rings) {
         const corners = ring.map(toPicture);
         builder.ring(corners, kind === 'crease-pattern', strokes && ring.length >= 3);
         if (layered) builder.cover(corners);
       }
     } else if (item.kind === 'line') {
-      // An aux line the style leaves out is no line of the picture.
-      if (item.role === 'aux' && !aux) continue;
+      // An aux line the painters leave out is no line of the picture.
+      if (item.role === 'aux' && !auxDrawn(order)) continue;
       // A piece cut where another layer covers it ends at the cut; its crease
       // ends at its vertices, and is one line however many pieces carry it.
       const { a, b } = item.whole ?? item;

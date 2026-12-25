@@ -714,6 +714,42 @@ describe('captureStep, 3D', () => {
     expect(runtime.free).not.toHaveBeenCalled();
   });
 
+  describe('given another step’s view (diagram-batch-copy-view.md)', () => {
+    const spread = { kind: 'spatial', version: 1, amount: 0.5 } as const;
+    const unspread = {
+      mode: 'folded-3d',
+      side: 'front',
+      camera: DEFAULT_FOLDED_3D_CAMERA,
+    } as const satisfies DiagramCpRender;
+    const view: DiagramCpRender = { ...unspread, spread };
+
+    it.each([
+      ['takes its spread while the fold has a layer order', 'folded', view, spread],
+      ['takes its spread on paper that passes through itself', 'local_crossing', view, spread],
+      ['takes none on a fold with no layer order', 'no_layer_order', unspread, undefined],
+    ])('%s', async (_what, verdict, kept, drawn) => {
+      folded3dStoredScene.folded3dFigureScene.mockClear().mockReturnValue(sheetWithCrease());
+      const fold = { ...placed, snapshot: { verdict: { verdict } } as never };
+      const runtime = fakeCaptureRuntime({ fold3d: vi.fn(async () => fold) });
+      const result = await captureStep(
+        runtime,
+        request(view, { document: partial(), viewApplied: true })
+      );
+      expect(result.status === 'captured' && result.source.render).toEqual(kept);
+      const [figure] = folded3dStoredScene.folded3dFigureScene.mock.calls[0]!;
+      expect(figure.spread).toEqual(drawn);
+    });
+
+    it('is refused where the creases fold another way than the step is shown, and nothing folds', async () => {
+      const runtime = fakeCaptureRuntime();
+      expect(await captureStep(runtime, request(view, { viewApplied: true }))).toEqual({
+        status: 'view-refused',
+      });
+      expect(runtime.fold).not.toHaveBeenCalled();
+      expect(runtime.fold3d).not.toHaveBeenCalled();
+    });
+  });
+
   // Creases a 3D Send to Edit landed (fold-3d-folds plan, Phase 3: "the Diagram's capture of a 3D pattern folds
   // with a given order"): drawn in the order Fold sent, as Edit's figure of the send draws them.
   it('folds creases Fold sent an order with in that order, and never searches them', async () => {

@@ -1,5 +1,7 @@
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
+import { Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import type { ListPress } from '../../lib/listSelection';
 import type { AnnotationAction } from '../../diagram/annotate/annotationActions';
 import { annotationLabel, lineTypeLabel } from '../../diagram/annotate/annotateTools';
 import {
@@ -7,8 +9,8 @@ import {
   lineTypeOf,
   type DiagramLineType,
 } from '../../diagram/annotate/lineTypes';
-import { annotationInkColor, autoShadeTones } from '../../diagram/annotate/annotationPrimitives';
 import {
+  canHook,
   carriesColor,
   carriesConstantHead,
   carriesText,
@@ -18,21 +20,30 @@ import {
   closeUpScale,
   closeUpScaleWithin,
   DEFAULT_PLEAT_KINKS,
+  foldArrowShapeOf,
+  hookLookOf,
   isSolidArrow,
   LABEL_MAX_LENGTH,
   PLEAT_KINKS,
   pleatKinks,
   pushShapeOf,
   REPEAT_COUNT,
+  hasTicks,
   repeatCount,
 } from '../../diagram/annotate/annotationModel';
-import { pushShapeLabel } from '../../diagram/annotate/annotateTools';
+import { foldArrowShapeLabel, pushShapeLabel } from '../../diagram/annotate/annotateTools';
+import { FOLD_ARROW_SHAPES, isFoldArrowShape } from '../../diagram/annotate/foldArrowShape';
 import { isPushShape, PUSH_SHAPES, pushLookFor } from '../../diagram/annotate/pushShape';
 import { layerNames } from '../../diagram/annotate/layerNames';
+import {
+  chosenValue,
+  sharedNumber,
+  sharedValue,
+  switchedValue,
+} from '../../diagram/annotate/sharedValue';
 import { useFieldFocusRequest } from '../../diagram/annotate/useFieldFocusRequest';
 import { useStepAnnotations } from '../../diagram/annotate/useStepAnnotations';
 import {
-  DEFAULT_DIAGRAM_STYLE,
   stepNumber,
   type DiagramStep,
   type KnownDiagramAnnotation,
@@ -45,6 +56,7 @@ import { ZOOM_FRAME_ID, zoomShapeOf } from '../../diagram/zoom/zoomModel';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { shortcutLabelForAction } from '../../keyboard/shortcuts';
 import { useShortcutResolution } from '../../store/shortcutStore';
+import { ActionList } from '../ui/ActionList';
 import { FieldRow, NumberRow, SegmentedRow, TextAreaRow, ToggleRow } from '../ui/fieldRows';
 import { Notice } from '../ui/Notice';
 import { SegmentedControl } from '../ui/SegmentedControl';
@@ -55,15 +67,14 @@ import {
   SolidArrowGlyph,
 } from './DiagramAnnotateToolGlyph';
 import { DiagramAnnotationIconVerb, DiagramAnnotationToolbar } from './DiagramAnnotationToolbar';
-import { DiagramBehindControls } from './DiagramBehindControls';
+import { DiagramDepthControls } from './DiagramDepthControls';
 import { DiagramCardMarksNotice } from './DiagramCardMarksNotice';
-import { DiagramColorSelect } from './DiagramColorSelect';
-import { DiagramColorWell } from './DiagramColorWell';
 import { DiagramDivisionsControls } from './DiagramDivisionsControls';
 import { DiagramInspectorHeader } from './DiagramInspectorHeader';
 import { DiagramLayerList, DiagramLayerRow, DiagramLayersHeader } from './DiagramLayerList';
 import { DiagramLayersSplit } from './DiagramLayersSplit';
 import { DiagramLineTypeMark } from './DiagramLineTypeMark';
+import { DiagramMarkColorRow } from './DiagramMarkColorRow';
 import { DiagramPathNodeControls } from './DiagramPathNodeControls';
 import { DiagramTextStyleRows } from './DiagramTextStyleRows';
 import { DiagramAngleMarkControls } from './DiagramAngleMarkControls';
@@ -79,7 +90,7 @@ import styles from './DiagramLayers.module.css';
 
 /**
  * The Layers pane's body (Zach, 2026-10-05; redesign, 2026-10-18): what is
- * drawn on the step open in Annotate and the selected one's inspector, in two
+ * drawn on the step open in Annotate and the selected ones' inspector, in two
  * regions (`DiagramLayersSplit`).
  *
  * Over the list, the step and how many marks it holds; on a References step
@@ -87,22 +98,24 @@ import styles from './DiagramLayers.module.css';
  * show, Annotate's notice that says so, with Make Editable (17e); and a notice
  * when some were made by a newer Ori Studio, which the list leaves out. The
  * list, one line a mark in the order they were drawn, a kind drawn twice
- * numbered (`layerNames`); a press selects one as a press on the canvas does.
+ * numbered (`layerNames`); a press selects one as a press on the canvas does,
+ * and with Cmd or Shift adds to those selected
+ * (`implementation-plans/diagram-annotate-multi-select.md`, D1).
  * An enlarged step's frame is its first row (Revision 2); a mark lying wholly
  * outside its window, which it keeps but sizes nothing by — and far off it, no
  * longer draws — is greyed; an enlarge area's row says which steps were
  * enlarged from it.
  *
  * Under the separator, the selection's inspector: the frame's controls
- * (`DiagramZoomControls`), or a mark's (`SelectedAnnotation`). The Snap switch
+ * (`DiagramZoomControls`), or the marks' (`SelectedMarks`). The Snap switch
  * and the notice that the picture changed stay in the Step pane, with the
  * step (`DiagramStepAnnotations`).
  */
 export function DiagramLayers({ step }: { step: DiagramStep }) {
   const { t } = useTranslation();
   const annotations = useStepAnnotations(step);
-  const { known, selected, editable } = annotations;
-  const selectedId = useWorkspaceStore((state) => state.diagramSelectedAnnotationId);
+  const { known, selected, selectedIds, editable } = annotations;
+  const chosen = useMemo(() => new Set(selectedIds), [selectedIds]);
   const number = useWorkspaceStore((state) =>
     state.diagram ? stepNumber(state.diagram, step.id) : null
   );
@@ -133,7 +146,7 @@ export function DiagramLayers({ step }: { step: DiagramStep }) {
       ),
     [known, t]
   );
-  const frameSelected = frame !== null && selectedId === ZOOM_FRAME_ID;
+  const frameSelected = frame !== null && chosen.has(ZOOM_FRAME_ID);
   const stepName = t('panels:diagram.pages.step', 'Step {{number}}', { number: number ?? '' });
   const instruction = step.text.trim();
   const place = instruction
@@ -143,15 +156,17 @@ export function DiagramLayers({ step }: { step: DiagramStep }) {
       })
     : stepName;
 
+  const markCount = (count: number) =>
+    t('panels:diagram.layers.markCount', {
+      count,
+      defaultValue_one: '{{count}} mark',
+      defaultValue_other: '{{count}} marks',
+    });
+  const nameOf = (annotation: KnownDiagramAnnotation) =>
+    names.get(annotation.id) ?? annotationLabel(t, annotation);
+
   const header = (
-    <DiagramLayersHeader
-      title={stepName}
-      count={t('panels:diagram.layers.markCount', {
-        count: known.length + (frame ? 1 : 0),
-        defaultValue_one: '{{count}} mark',
-        defaultValue_other: '{{count}} marks',
-      })}
-    />
+    <DiagramLayersHeader title={stepName} count={markCount(known.length + (frame ? 1 : 0))} />
   );
   const list = (
     <>
@@ -188,7 +203,7 @@ export function DiagramLayers({ step }: { step: DiagramStep }) {
               step={step}
               shape={frame.zoom.shape}
               selected={frameSelected}
-              onSelect={annotations.select}
+              onPress={(press) => annotations.press(ZOOM_FRAME_ID, press)}
             />
           </li>
         )}
@@ -196,10 +211,11 @@ export function DiagramLayers({ step }: { step: DiagramStep }) {
           <li key={annotation.id}>
             <AnnotationRow
               annotation={annotation}
-              name={names.get(annotation.id) ?? annotationLabel(t, annotation)}
-              selected={annotation.id === selected?.id}
+              name={nameOf(annotation)}
+              selected={chosen.has(annotation.id)}
+              withOthers={selected.length > 1 && chosen.has(annotation.id)}
               outside={outside?.has(annotation.id) ?? false}
-              onSelect={annotations.select}
+              onPress={annotations.press}
               onRemove={editable ? annotations.remove : null}
             />
           </li>
@@ -215,11 +231,11 @@ export function DiagramLayers({ step }: { step: DiagramStep }) {
       />
       <DiagramZoomControls step={step} target={FRAME_TARGET} />
     </>
-  ) : selected ? (
-    <SelectedAnnotation
+  ) : selected.length > 0 ? (
+    <SelectedMarks
       step={step}
-      annotation={selected}
-      name={names.get(selected.id) ?? annotationLabel(t, selected)}
+      marks={selected}
+      name={selected.length === 1 ? nameOf(selected[0]!) : markCount(selected.length)}
       place={place}
       editable={editable}
       annotations={annotations}
@@ -239,12 +255,12 @@ function FrameRow({
   step,
   shape,
   selected,
-  onSelect,
+  onPress,
 }: {
   step: DiagramStep;
   shape: 'circle' | 'rounded';
   selected: boolean;
-  onSelect: (id: string | null) => void;
+  onPress: (press: ListPress) => void;
 }) {
   const { t } = useTranslation();
   const diagram = useWorkspaceStore((state) => state.diagram);
@@ -256,7 +272,7 @@ function FrameRow({
       name={t('panels:diagram.annotations.enlargedFrame', 'Enlarged frame')}
       note={frameSubtitle(t, area)}
       pressed={selected}
-      onPress={() => onSelect(selected ? null : ZOOM_FRAME_ID)}
+      onPress={onPress}
       data={FRAME_ROW}
     />
   );
@@ -268,21 +284,28 @@ const FRAME_ROW = { 'data-zoom-frame-row': '' } as const;
  * A mark's row: its glyph, its name, and after it — for an enlarge area —
  * which steps were enlarged from it; greyed, saying why on hover, when it
  * lies wholly outside an enlarged step's frame; and at its end its own
- * Delete. Pressed again, it lets the mark go.
+ * Delete, which takes that mark alone. Pressed again, it lets the mark go.
+ * Selected with others it has no Delete, only its room: the inspector's
+ * takes them all (`diagram-annotate-multi-select.md`, D4). Drawn again only
+ * when something of its own changes: a box dragged on the canvas changes the
+ * selection as it goes, in a list of up to five hundred.
  */
-function AnnotationRow({
+const AnnotationRow = memo(function AnnotationRow({
   annotation,
   name,
   selected,
+  withOthers,
   outside,
-  onSelect,
+  onPress,
   onRemove,
 }: {
   annotation: KnownDiagramAnnotation;
   name: string;
   selected: boolean;
+  /** Selected as one of several. */
+  withOthers: boolean;
   outside: boolean;
-  onSelect: (id: string | null) => void;
+  onPress: (id: string, press: ListPress) => void;
   /** Its own Delete; null where the step's marks cannot change. */
   onRemove: ((id: string) => void) | null;
 }) {
@@ -313,72 +336,82 @@ function AnnotationRow({
           : undefined
       }
       remove={
-        onRemove
-          ? {
-              label: t('panels:diagram.layers.deleteMark', 'Delete {{name}}', { name }),
-              onRemove: () => onRemove(annotation.id),
-            }
-          : undefined
+        !onRemove
+          ? undefined
+          : withOthers
+            ? 'space'
+            : {
+                label: t('panels:diagram.layers.deleteMark', 'Delete {{name}}', { name }),
+                onRemove: () => onRemove(annotation.id),
+              }
       }
       pressed={selected}
-      onPress={() => onSelect(selected ? null : annotation.id)}
+      onPress={(press) => onPress(annotation.id, press)}
       data={outside ? OUTSIDE_ROW : undefined}
     />
   );
-}
+});
 
 const OUTSIDE_ROW = { 'data-outside-frame': '' } as const;
 
 /**
- * The selected annotation's inspector: its name over its step, its verbs
- * (`DiagramAnnotationToolbar`), Edit Path's node verbs, its own controls by
- * its kind, and its place in the folds.
+ * The selected marks' inspector: one mark's name over its step, or how many
+ * they are; their verbs (`DiagramAnnotationToolbar`), Edit Path's node verbs,
+ * and their place in the folds. Between, the rows of a kind's own controls —
+ * those every one of them has, each showing what they share and setting it on
+ * them all (`implementation-plans/diagram-annotate-multi-select.md`, D2 and
+ * D3). Text, Edit Path and an anchor are one mark's.
  */
-function SelectedAnnotation({
+function SelectedMarks({
   step,
-  annotation,
+  marks,
   name,
   place,
   editable,
   annotations,
 }: {
   step: DiagramStep;
-  annotation: KnownDiagramAnnotation;
-  /** Its name in the list: numbered among marks of its kind. */
+  /** One or more, in the list's order. */
+  marks: readonly KnownDiagramAnnotation[];
+  /** One mark's name in the list, numbered among marks of its kind; or how many are selected. */
   name: string;
-  /** Its step, and the step's instruction. */
+  /** Their step, and the step's instruction. */
   place: string;
   editable: boolean;
   annotations: ReturnType<typeof useStepAnnotations>;
 }) {
   const { t } = useTranslation();
   const resolution = useShortcutResolution();
-  const { id } = annotation;
+  const only = marks.length === 1 ? marks[0]! : null;
+  const ids = marks.map(({ id }) => id);
+  // One field per selection: an uncommitted draft, or a colour pick still under way, ends with it rather than carrying
+  // over to the next. Each row's own, as they lie side by side: two with one key, and the first is left behind.
+  const keyOf = (row: string) => `${row} ${ids.join(' ')}`;
   // A label or a callout just put down on the canvas asks for its text (D8).
-  const field = useFieldFocusRequest<HTMLTextAreaElement>(id, 'text');
+  const field = useFieldFocusRequest<HTMLTextAreaElement>(only?.id ?? null, 'text');
+  /** Whether every one of them is of a kind that has a row. */
+  const all = (has: (kind: KnownDiagramAnnotation['kind']) => boolean) =>
+    marks.every((mark) => has(mark.kind));
 
   const keyed = ({ label, shortcutId }: Pick<AnnotationAction, 'label' | 'shortcutId'>) => {
-    const key = shortcutId ? shortcutLabelForAction(shortcutId, resolution) : undefined;
-    return key ? `${label} (${key})` : label;
+    const shortcut = shortcutId ? shortcutLabelForAction(shortcutId, resolution) : undefined;
+    return shortcut ? `${label} (${shortcut})` : label;
   };
   const nodeActions = annotations.actions.filter((action) => action.group === 'node');
-  // Delete beside the mark's name, so a mark with no other verb takes no line for them (Zach, 2026-10-18).
+  // Delete beside the mark's name, so a mark with no other verb takes no line for them (Zach, 2026-10-18); several's
+  // is a row that says how many it takes.
   const remove = annotations.actions.find((action) => action.id === 'delete');
-  // A star's turn, and its Rotation row: a mark with a transform box (Revision 3).
-  const boxed = boxedMarkOf(annotation);
-  const lineType = lineTypeOf(annotation.kind);
   const typeName = t('panels:diagram.annotations.lineType', 'Type');
-  const colorName = t('panels:diagram.annotations.color', 'Color');
-  const style = useWorkspaceStore((state) => state.diagram?.style ?? DEFAULT_DIAGRAM_STYLE);
-  // A shade's Auto, by the tones it lays on the paper.
-  const shadeTones = annotation.kind === 'shade' ? autoShadeTones(style) : undefined;
+  const rotations = marks.flatMap((mark) =>
+    mark.kind === 'rotate' && mark.rotate ? [mark.rotate] : []
+  );
 
   return (
     <>
       <DiagramInspectorHeader
         title={name}
         detail={place}
-        action={remove ? <DiagramAnnotationIconVerb action={remove} keyed={keyed} /> : null}
+        action={remove && only ? <DiagramAnnotationIconVerb action={remove} keyed={keyed} /> : null}
       />
       <DiagramAnnotationToolbar
         label={name}
@@ -387,6 +420,26 @@ function SelectedAnnotation({
         )}
         keyed={keyed}
       />
+      {remove && !only && (
+        <div className={styles.verbs}>
+          <ActionList
+            aria-label={t('panels:diagram.batch.selectionActions', 'Selection actions')}
+            groups={[
+              [
+                {
+                  id: remove.id,
+                  label: remove.label,
+                  icon: Trash2,
+                  disabled: remove.disabled,
+                  hint: keyed(remove),
+                  tone: 'danger',
+                  run: remove.run,
+                },
+              ],
+            ]}
+          />
+        </div>
+      )}
       {nodeActions.length > 0 && (
         <DiagramPathNodeControls
           actions={nodeActions}
@@ -395,39 +448,37 @@ function SelectedAnnotation({
           keyed={keyed}
         />
       )}
-      {carriesText(annotation.kind) && (
+      {only && carriesText(only.kind) && (
         <TextAreaRow
-          // One field per label or callout: a draft never carries over to the next one.
-          key={id}
+          key={keyOf('text')}
           label={t('panels:diagram.annotations.text', 'Text')}
-          value={annotation.text ?? ''}
+          value={only.text ?? ''}
           rows={1}
           singleLine
           maxLength={LABEL_MAX_LENGTH}
           disabled={!editable}
           fieldRef={field}
           onEscape={annotations.finishText}
-          onCommit={(text, session) => annotations.setText(id, text, session)}
+          onCommit={(text, session) => annotations.setText(only.id, text, session)}
         />
       )}
-      {annotation.kind === 'rotate' && annotation.rotate && (
+      {rotations.length === marks.length && (
         <DiagramRotationControls
-          // One field per mark: an uncommitted angle never carries over to the next one.
-          key={id}
-          rotation={annotation.rotate}
+          key={keyOf('turn')}
+          rotations={rotations}
           amountLabel={t('panels:diagram.annotations.turn', 'Turn')}
           target="mark"
           disabled={!editable}
-          onChange={(rotate) => annotations.setRotation(id, rotate)}
+          onChange={(change) => annotations.setRotation(ids, change)}
         />
       )}
-      {lineType !== null && (
+      {all((kind) => lineTypeOf(kind) !== null) && (
         <FieldRow label={typeName} kind="segmented" disabled={!editable}>
           <SegmentedControl<DiagramLineType>
             size="sm"
             iconsOnly
             aria-label={typeName}
-            value={lineType}
+            value={chosenValue(sharedValue(marks, ({ kind }) => lineTypeOf(kind)))}
             disabled={!editable}
             options={DIAGRAM_LINE_TYPES.map((type) => ({
               value: type,
@@ -435,104 +486,118 @@ function SelectedAnnotation({
               tooltip: lineTypeLabel(t, type),
               icon: <DiagramLineTypeMark type={type} />,
             }))}
-            onChange={(type) => annotations.setLineType(id, type)}
+            onChange={(type) => annotations.setLineType(ids, type)}
           />
         </FieldRow>
       )}
-      {carriesColor(annotation.kind) && (
-        // A solid line's colour (17a), or a label's (17b): the rail's select, on the mark. A shade's is Auto or
-        // picked by hand in a well, as the tool hint offers it.
-        <FieldRow label={colorName} kind="select" disabled={!editable}>
-          {shadeTones ? (
-            <DiagramColorWell
-              // One per mark, as the select is.
-              key={id}
-              variant="row"
-              label={colorName}
-              value={annotation.color ?? null}
-              auto={shadeTones}
-              disabled={!editable}
-              onChange={(color, pick) => annotations.setColor(id, color, pick)}
-            />
-          ) : (
-            <DiagramColorSelect
-              // One per mark: a pick still under way when another is selected ends with the select, its picker closing with its input, rather than going on to recolour the next one in the same undo step.
-              key={id}
-              variant="row"
-              label={colorName}
-              value={annotation.color ?? null}
-              ink={annotationInkColor(style)}
-              disabled={!editable}
-              onChange={(color, pick) => annotations.setColor(id, color, pick)}
-            />
-          )}
-        </FieldRow>
+      {all(carriesColor) && (
+        <DiagramMarkColorRow
+          key={keyOf('color')}
+          marks={marks}
+          editable={editable}
+          onChange={(color, pick) => annotations.setColor(ids, color, pick)}
+        />
       )}
-      {carriesTextStyle(annotation.kind) && (
+      {all(carriesTextStyle) && (
         // A label's Bold, Halo and Size (17b), under its colour.
         <DiagramTextStyleRows
-          annotation={annotation}
+          marks={marks}
           editable={editable}
-          onChange={(option) => annotations.setTextStyle(id, option)}
+          onChange={(option) => annotations.setTextStyle(ids, option)}
         />
       )}
-      {annotation.kind === 'angle-mark' && (
-        <>
-          <DiagramAngleMarkControls
-            annotation={annotation}
-            editable={editable}
-            onVisible={(visible) => annotations.setAngleVisible(id, visible)}
-            onRadius={(radius) => annotations.setAngleRadius(id, radius)}
-          />
-          <DiagramTicksRow
-            value={annotation.ticks}
-            disabled={!editable || !!annotation.hidden}
-            onChange={(ticks) => annotations.setTicks(id, ticks)}
-          />
-        </>
+      {all((kind) => kind === 'angle-mark') && (
+        <DiagramAngleMarkControls
+          marks={marks}
+          editable={editable}
+          onVisible={(visible) => annotations.setAngleVisible(ids, visible)}
+          onRadius={(radiusOf) => annotations.setAngleRadius(ids, radiusOf)}
+        />
       )}
-      {annotation.kind === 'divisions' && (
+      {all((kind) => kind === 'divisions') ? (
         <DiagramDivisionsControls
-          // One set of fields per mark, so an uncommitted draft never carries to the next selection.
-          key={id}
+          key={keyOf('divisions')}
           step={step}
-          annotation={annotation}
+          marks={marks}
           editable={editable}
-          onParts={(parts) => annotations.setParts(id, parts)}
-          onOffset={(offset) => annotations.setDivisionsOffset(id, offset)}
-          onTicks={(ticks) => annotations.setTicks(id, ticks)}
-          onNumbered={(numbered) => annotations.setNumbered(id, numbered)}
-          onShortDividers={(short) => annotations.setShortDividers(id, short)}
+          onParts={(partsOf) => annotations.setParts(ids, partsOf)}
+          onOffset={(offsetOf) => annotations.setDivisionsOffset(ids, offsetOf)}
+          onTicks={(ticks) => annotations.setTicks(ids, ticks)}
+          onNumbered={(numbered) => annotations.setNumbered(ids, numbered)}
+          onShortDividers={(short) => annotations.setShortDividers(ids, short)}
         />
+      ) : (
+        all(hasTicks) && (
+          <DiagramTicksRow
+            marks={marks}
+            disabled={!editable || marks.every(({ hidden }) => hidden)}
+            onChange={(ticks) => annotations.setTicks(ids, ticks)}
+          />
+        )
       )}
-      {annotation.kind === 'pleat-arrow' && (
+      {all((kind) => kind === 'pleat-arrow') && (
         <NumberRow
           label={t('panels:diagram.annotations.kinks', 'Kinks')}
-          value={annotation.kinks ?? DEFAULT_PLEAT_KINKS}
+          {...sharedNumber(
+            marks,
+            ({ kinks }) => kinks ?? DEFAULT_PLEAT_KINKS,
+            (kinksOf) => annotations.setKinks(ids, kinksOf)
+          )}
           min={1}
           max={PLEAT_KINKS.length}
           disabled={!editable}
           normalize={pleatKinks}
-          onCommit={(kinks) => annotations.setKinks(id, pleatKinks(kinks))}
         />
       )}
-      {annotation.kind === 'repeat-arrow' && (
+      {all((kind) => kind === 'repeat-arrow') && (
         <NumberRow
           label={t('panels:diagram.annotations.repeats', 'Repeats')}
           help={t(
             'panels:diagram.annotations.repeatsHelp',
             'How many times the step is repeated: one stroke across the arrow for each.'
           )}
-          value={repeatCount(annotation.repeats)}
+          {...sharedNumber(
+            marks,
+            ({ repeats }) => repeatCount(repeats),
+            (repeatsOf) => annotations.setRepeats(ids, repeatsOf)
+          )}
           min={REPEAT_COUNT.min}
           max={REPEAT_COUNT.max}
           minChars={2}
           disabled={!editable}
           normalize={repeatCount}
-          onCommit={(repeats) => annotations.setRepeats(id, repeats)}
         />
       )}
-      {carriesConstantHead(annotation.kind) && (
+      {all((kind) => hookLookOf(kind) !== null) && (
+        // A valley, mountain or fold-and-unfold arrow's: the arc every arrow is laid as, or hooked to the side it bulged.
+        <SegmentedRow
+          label={t('panels:diagram.annotations.foldArrowShape', 'Shape')}
+          help={t(
+            'panels:diagram.annotations.foldArrowShapeHelp',
+            'Hook loops a valley or fold-and-unfold arrow behind its tail, and takes a mountain arrow round the edge of the paper. Flip Arc moves the hook to the other side.'
+          )}
+          value={chosenValue(sharedValue(marks, foldArrowShapeOf))}
+          disabled={!editable}
+          options={FOLD_ARROW_SHAPES.map((shape) =>
+            // A hook is drawn between two ends apart: one whose ends meet has none to draw.
+            shape === 'hook' && !marks.some(canHook)
+              ? {
+                  id: shape,
+                  label: foldArrowShapeLabel(t, shape),
+                  disabled: true,
+                  tooltip: t(
+                    'panels:diagram.annotations.foldArrowHookTooShort',
+                    'Its ends are too close together to draw a hook between them.'
+                  ),
+                }
+              : { id: shape, label: foldArrowShapeLabel(t, shape) }
+          )}
+          onChange={(shape) => {
+            if (isFoldArrowShape(shape)) annotations.setFoldArrowShape(ids, shape);
+          }}
+        />
+      )}
+      {all(carriesConstantHead) && (
         // On for every arrow drawn now; off on one saved before, which draws as it did.
         <ToggleRow
           label={t('panels:diagram.annotations.constantHead', 'Constant Arrowhead Size')}
@@ -540,12 +605,12 @@ function SelectedAnnotation({
             'panels:diagram.annotations.constantHeadHelp',
             'Keep the arrowhead full size, however short the arrow.'
           )}
-          checked={annotation.constantHead === true}
+          checked={switchedValue(sharedValue(marks, ({ constantHead }) => constantHead === true))}
           disabled={!editable}
-          onChange={(constant) => annotations.setConstantHead(id, constant)}
+          onChange={(constant) => annotations.setConstantHead(ids, constant)}
         />
       )}
-      {annotation.kind === 'push-arrow' && (
+      {all((kind) => kind === 'push-arrow') && (
         // The shape the tool hint's Shape laid it in; straight on one saved before the fishtail. Each the push it draws.
         <SegmentedRow
           label={t('panels:diagram.annotations.pushShape', 'Shape')}
@@ -553,7 +618,7 @@ function SelectedAnnotation({
             'panels:diagram.annotations.pushShapeHelp',
             'Fishtail is drawn at a fixed size, pointing at the spot pushed. Straight stretches between its ends.'
           )}
-          value={pushShapeOf(annotation)}
+          value={chosenValue(sharedValue(marks, pushShapeOf))}
           disabled={!editable}
           options={PUSH_SHAPES.map((shape) => ({
             id: shape,
@@ -561,62 +626,57 @@ function SelectedAnnotation({
             icon: <PushShapeGlyph shape={shape} />,
           }))}
           onChange={(shape) =>
-            annotations.setPushLook(id, isPushShape(shape) ? pushLookFor(shape) : null)
+            annotations.setPushLook(ids, isPushShape(shape) ? pushLookFor(shape) : null)
           }
         />
       )}
-      {annotation.kind === 'close-up' && (
+      {all((kind) => kind === 'close-up') && (
         <NumberRow
           label={t('panels:diagram.annotations.scale', 'Scale')}
-          value={closeUpScale(annotation)}
+          {...sharedNumber(marks, closeUpScale, (scaleOf) =>
+            annotations.setCloseUpScale(ids, scaleOf)
+          )}
           min={CLOSE_UP_SCALE.min}
           max={CLOSE_UP_SCALE.max}
           step={CLOSE_UP_SCALE_STEP}
           suffix="×"
           disabled={!editable}
           normalize={closeUpScaleWithin}
-          onCommit={(scale) => annotations.setCloseUpScale(id, scale)}
         />
       )}
-      {annotation.kind === 'white-arrow' && (
+      {all((kind) => kind === 'white-arrow') && (
         <DiagramWhiteArrowControls
-          annotation={annotation}
+          marks={marks}
           editable={editable}
-          onChange={(look) => annotations.setWhiteArrowLook(id, look)}
+          onChange={(look) => annotations.setWhiteArrowLook(ids, look)}
         />
       )}
-      {annotation.kind === 'zoom' && (
-        <DiagramZoomControls step={step} target={{ kind: 'area', area: annotation }} />
+      {all((kind) => kind === 'zoom') && (
+        <DiagramZoomControls step={step} target={{ kind: 'area', areas: marks }} />
       )}
-      {annotation.kind === 'x-ray' && (
-        // One set of rows per X-ray, so a draft stays with its selection.
-        <DiagramXRayControls key={id} step={step} annotation={annotation} />
+      {all((kind) => kind === 'x-ray') && (
+        <DiagramXRayControls key={keyOf('x-ray')} step={step} marks={marks} />
       )}
-      {annotation.kind === 'star' && (
+      {all((kind) => kind === 'star') && (
         <DiagramStarControls
-          annotation={annotation}
+          marks={marks}
           editable={editable}
-          onFill={(fill) => annotations.setStarFill(id, fill)}
+          onFill={(fill) => annotations.setStarFill(ids, fill)}
         />
       )}
-      {boxed && (
+      {marks.every((mark) => boxedMarkOf(mark) !== null) && (
+        // A star's turn, an eye's, an oval's: any mark with a transform box (Revision 3).
         <DiagramRotationRow
-          degrees={boxed.degrees}
+          marks={marks}
           editable={editable}
-          onCommit={(degrees) => annotations.setMarkAngle(id, degrees)}
+          onChange={(degreesOf) => annotations.setMarkAngle(ids, degreesOf)}
         />
       )}
-      <DiagramBehindControls
-        annotation={annotation}
-        editable={editable}
-        knowsFlaps={annotations.knowsFlaps}
-        onEnd={(end, behind) => annotations.setBehind(id, end, behind)}
-        onLayers={(layers) => annotations.setBehindLayers(id, layers)}
-      />
-      {annotation.kind === 'turn-over' && (
+      <DiagramDepthControls step={step} marks={marks} editable={editable} />
+      {all((kind) => kind === 'turn-over') && (
         <SegmentedRow
           label={t('panels:diagram.annotations.axis', 'Turns')}
-          value={annotation.axis ?? 'vertical'}
+          value={chosenValue(sharedValue(marks, ({ axis }) => axis ?? 'vertical'))}
           disabled={!editable}
           options={[
             { id: 'vertical', label: t('panels:diagram.annotations.sideToSide', 'Side to Side') },
@@ -625,7 +685,7 @@ function SelectedAnnotation({
               label: t('panels:diagram.annotations.topToBottom', 'Top to Bottom'),
             },
           ]}
-          onChange={(axis) => annotations.setAxis(id, axis as 'vertical' | 'horizontal')}
+          onChange={(axis) => annotations.setAxis(ids, axis as 'vertical' | 'horizontal')}
         />
       )}
     </>

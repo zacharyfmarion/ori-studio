@@ -56,6 +56,11 @@
       "someSpreadFailed_other": "단계 {{count}}개는 ‘기본값’으로 층을 벌리지 못해 층을 벌리지 않고 보여 줍니다. 대신 ‘아핀’이나 ‘깊이’를 사용해 보세요.",
       "stepGone": "그 단계는 접기 시퀀스에 더 이상 없습니다."
     },
+    "foldLines": {
+      "drawn_other": "단계 {{count}}개에 접는 선을 그렸습니다",
+      "none": "이 단계들에는 그릴 접는 선이 없습니다",
+      "noneOnStep": "단계 {{number}}에는 그릴 접는 선이 없습니다"
+    },
     "layerOrder": {
       "chosenOrderRemoved": "이 단계에서 선택한 겹침 순서는 이전 패턴의 것이어서 제거했습니다. 실행 취소하면 되돌아옵니다.",
       "copyNotFolded": "이 단계의 겹침 제약을 확인해야 해서 복사본을 접은 모양으로 보여 줄 수 없었습니다.",
@@ -107,6 +112,7 @@
     "uploadTooLarge": "파일이 너무 큽니다",
     "uploadUnreadable": "그림을 읽을 수 없습니다",
     "uploadUnsupported": "그림 파일이 아닙니다",
+    "viewGiven_other": "단계 {{count}}개가 이제 단계 {{number}}의 보기를 표시합니다",
     "zoom": {
       "updatedList": "확대한 단계 {{numbers}}을(를) 업데이트했습니다",
       "updatedOne": "확대한 단계 {{number}}을(를) 업데이트했습니다",

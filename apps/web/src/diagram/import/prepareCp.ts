@@ -72,7 +72,7 @@ const CREASE_PATTERN: DiagramCpRender = { mode: 'crease-pattern', rotationDeg: 0
 export class CpImportPreparer {
   private readonly engine = createPatternEngine();
   /** The diagram's assets and the import's own so far: what a pattern is looked for among. */
-  private readonly assets: Record<string, DiagramAsset>;
+  readonly assets: Record<string, DiagramAsset>;
   private readonly style: DiagramStyle;
   private readonly limits: CpImportLimits;
 

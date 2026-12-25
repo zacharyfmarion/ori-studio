@@ -29,7 +29,7 @@
   <line x1="44.33" y1="70.93" x2="55.85" y2="98.75" stroke="#231f20" stroke-width="1.00" stroke-linecap="butt" stroke-dasharray="8.00 2.00 1.00 2.00" stroke-dashoffset="1.95"/>
   <line x1="69.68" y1="137.40" x2="55.85" y2="98.75" stroke="#231f20" stroke-width="1.00" stroke-linecap="butt" stroke-dasharray="4.00 2.00" stroke-dashoffset="5.47"/>
   <line x1="111.48" y1="98.75" x2="44.33" y2="70.93" stroke="#231f20" stroke-width="1.00" stroke-linecap="butt" stroke-dasharray="4.00 2.00" stroke-dashoffset="1.66"/>
-  <g transform="translate(3.78 3.78) scale(1)"><g><path d="M 52.983 116.571 A 12.006 12.006 0 0 0 56.821 116.37" stroke-width="1" stroke-linecap="round" fill="none" stroke="#231f20"></path><path d="M 65.337 114.529 L 55.612 119.829 Q 58.691 115.966 54.292 113.72 Z" fill="#231f20"></path></g></g>
+  <g transform="translate(3.78 3.78) scale(1)"><g><path d="M 52.983 116.571 A 12.937 12.937 0 0 0 57.086 114.066" stroke-width="1" stroke-linecap="round" fill="none" stroke="#231f20"></path><path d="M 63.549 108.223 L 57.763 117.666 Q 58.505 112.783 53.572 113.03 Z" fill="#231f20"></path></g></g>
 </g></svg>
 <path d="M199.66,95H219.66M214.66,90.5L219.66,95L214.66,99.5" fill="none" stroke="#8c8480" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
 <svg x="231.66" y="0.85" width="188.34" height="188.3" viewBox="0 0 143.63 143.59"><svg xmlns="http://www.w3.org/2000/svg" width="107.72pt" height="107.69pt" viewBox="0 0 107.72 107.69" role="img" aria-label="Folded paper">

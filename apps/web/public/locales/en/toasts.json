@@ -61,6 +61,12 @@
       "someSpreadFailed_other": "{{count}} steps’ layers couldn’t be spread by Default, so they show them unspread. Try Affine or Depth instead.",
       "stepGone": "That step isn’t in the Fold sequence any more."
     },
+    "foldLines": {
+      "drawn_one": "Fold lines drawn on {{count}} step",
+      "drawn_other": "Fold lines drawn on {{count}} steps",
+      "none": "No fold lines to draw on these steps",
+      "noneOnStep": "No fold lines to draw on step {{number}}"
+    },
     "layerOrder": {
       "chosenOrderRemoved": "The step’s chosen layer order was for its old pattern, so it was removed. Undo brings it back.",
       "copyNotFolded": "The copy couldn’t be shown folded, because this step’s layer constraints need attention.",
@@ -128,6 +134,8 @@
     "uploadTooLarge": "it is too large",
     "uploadUnreadable": "the picture could not be read",
     "uploadUnsupported": "it is not a picture",
+    "viewGiven_one": "1 step now shows step {{number}}’s view",
+    "viewGiven_other": "{{count}} steps now show step {{number}}’s view",
     "zoom": {
       "updatedList": "Updated enlarged steps {{numbers}}",
       "updatedOne": "Updated enlarged step {{number}}",

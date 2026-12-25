@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { KnownDiagramAnnotation } from '../document/diagramDocument';
 import { stepsIn } from '../document/diagramSteps.fixtures';
-import { annotationActionEdit, nudgePathNodeEdit } from './annotationActions';
+import { annotationActionEdit, nodeActionEdit, nudgePathNodeEdit } from './annotationActions';
 import { ARROW_BEND } from './annotationModel';
 import { applyAnnotationEdit } from './applyAnnotationEdit';
 
@@ -10,6 +10,7 @@ const tracked = vi.hoisted(() => ({
   trackDiagramArrowShaped: vi.fn(),
   trackDiagramAnnotationFlipped: vi.fn(),
   trackDiagramEnlargementChanged: vi.fn(),
+  trackDiagramMarksActedOn: vi.fn(),
 }));
 vi.mock('../../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../analytics')>()),
@@ -40,6 +41,7 @@ beforeEach(() => {
   tracked.trackDiagramArrowShaped.mockClear();
   tracked.trackDiagramAnnotationFlipped.mockClear();
   tracked.trackDiagramEnlargementChanged.mockClear();
+  tracked.trackDiagramMarksActedOn.mockClear();
 });
 
 describe('applyAnnotationEdit', () => {
@@ -50,11 +52,11 @@ describe('applyAnnotationEdit', () => {
       { id: 'x', kind: 'x-ray', from: [0.6, 0.4], to: [0.6, 0.4], radius: 0.1, depth: 2 },
       { id: 'z', kind: 'zoom', from: [0.3, 0.3], to: [0.3, 0.3], size: [0.2, 0.2] },
     ]);
-    expect(applyAnnotationEdit(state(), stepId, annotationActionEdit('delete', 'o'))).toBe(true);
-    expect(applyAnnotationEdit(state(), stepId, annotationActionEdit('delete', 'r'))).toBe(true);
-    expect(applyAnnotationEdit(state(), stepId, annotationActionEdit('delete', 'x'))).toBe(true);
+    expect(applyAnnotationEdit(state(), stepId, annotationActionEdit('delete', ['o']))).toBe(true);
+    expect(applyAnnotationEdit(state(), stepId, annotationActionEdit('delete', ['r']))).toBe(true);
+    expect(applyAnnotationEdit(state(), stepId, annotationActionEdit('delete', ['x']))).toBe(true);
     expect(tracked.trackDiagramEnlargementChanged).not.toHaveBeenCalled();
-    expect(applyAnnotationEdit(state(), stepId, annotationActionEdit('delete', 'z'))).toBe(true);
+    expect(applyAnnotationEdit(state(), stepId, annotationActionEdit('delete', ['z']))).toBe(true);
     expect(tracked.trackDiagramEnlargementChanged.mock.calls).toEqual([['area', 'deleted']]);
     expect(annotations()).toEqual([]);
   });
@@ -74,13 +76,13 @@ describe('applyAnnotationEdit', () => {
       { id: 'l', kind: 'valley-line', from: [0.2, 0.7], to: [0.6, 0.7] },
     ]);
     const past = state().diagramHistory.past.length;
-    expect(applyAnnotationEdit(state(), stepId, annotationActionEdit('flip-vertical', 's'))).toBe(
+    expect(applyAnnotationEdit(state(), stepId, annotationActionEdit('flip-vertical', ['s']))).toBe(
       true
     );
     expect(state().diagramHistory.past).toHaveLength(past + 1);
     expect(state().diagramHistory.past.at(-1)?.label).toBe('Flip vertical');
     // A level line turned over top to bottom is itself: nothing changed, nothing counted.
-    expect(applyAnnotationEdit(state(), stepId, annotationActionEdit('flip-vertical', 'l'))).toBe(
+    expect(applyAnnotationEdit(state(), stepId, annotationActionEdit('flip-vertical', ['l']))).toBe(
       false
     );
     expect(tracked.trackDiagramAnnotationFlipped.mock.calls).toEqual([['solid_arrow', 'vertical']]);
@@ -95,7 +97,7 @@ describe('applyAnnotationEdit', () => {
     expect(annotations()[0]!.path).toHaveLength(2);
     expect(state().diagramHistory.past).toHaveLength(past + 1);
     expect(tracked.trackDiagramArrowShaped.mock.calls).toEqual([['mountain_arrow', 'nudge']]);
-    applyAnnotationEdit(state(), stepId, annotationActionEdit('add-node', 'm', { node: 0 }));
+    applyAnnotationEdit(state(), stepId, nodeActionEdit('add-node', 'm', { node: 0 }));
     expect(annotations()[0]!.path).toHaveLength(3);
     expect(tracked.trackDiagramArrowShaped).toHaveBeenCalledOnce();
   });
@@ -121,15 +123,15 @@ describe('applyAnnotationEdit', () => {
     applyAnnotationEdit(
       state(),
       stepId,
-      annotationActionEdit('reset-path', 'u', { frame: { width: 1, height: 1 } })
+      annotationActionEdit('reset-path', ['u'], { frame: { width: 1, height: 1 } })
     );
     expect(annotations()[0]!.back).toBeUndefined();
     // The return first, after a Reset; the tip moved counts as the outgoing half's.
-    applyAnnotationEdit(state(), stepId, annotationActionEdit('add-node', 'u', { node: 1 }));
+    applyAnnotationEdit(state(), stepId, nodeActionEdit('add-node', 'u', { node: 1 }));
     applyAnnotationEdit(
       state(),
       stepId,
-      annotationActionEdit('reset-path', 'u', { frame: { width: 1, height: 1 } })
+      annotationActionEdit('reset-path', ['u'], { frame: { width: 1, height: 1 } })
     );
     applyAnnotationEdit(state(), stepId, nudgePathNodeEdit('u', 1, [0, 0.01]));
     expect(tracked.trackDiagramArrowShaped.mock.calls).toEqual([
@@ -143,10 +145,10 @@ describe('applyAnnotationEdit', () => {
     const stepId = stepWith([
       { id: 'f', kind: 'fold-unfold-arrow', from: [0.2, 0.5], to: [0.6, 0.5], bend: 0.5 },
     ]);
-    applyAnnotationEdit(state(), stepId, annotationActionEdit('corner-node', 'f', { node: 1 }));
-    applyAnnotationEdit(state(), stepId, annotationActionEdit('reset-path', 'f'));
+    applyAnnotationEdit(state(), stepId, nodeActionEdit('corner-node', 'f', { node: 1 }));
+    applyAnnotationEdit(state(), stepId, annotationActionEdit('reset-path', ['f']));
     expect(annotations()[0]!.path).toBeUndefined();
-    applyAnnotationEdit(state(), stepId, annotationActionEdit('add-node', 'f', { node: 0 }));
+    applyAnnotationEdit(state(), stepId, nodeActionEdit('add-node', 'f', { node: 0 }));
     expect(tracked.trackDiagramArrowShaped.mock.calls).toEqual([
       ['fold_unfold_arrow', 'node_type', 'out'],
       ['fold_unfold_arrow', 'add_node', 'out'],
@@ -169,17 +171,17 @@ describe('applyAnnotationEdit', () => {
         tail: 'pointed',
       },
     ]);
-    applyAnnotationEdit(state(), stepId, annotationActionEdit('add-node', 'w', { node: 0 }));
+    applyAnnotationEdit(state(), stepId, nodeActionEdit('add-node', 'w', { node: 0 }));
     expect(annotations()[0]!.path).toHaveLength(3);
     applyAnnotationEdit(state(), stepId, nudgePathNodeEdit('w', 1, [0, 0.05]));
     expect(tracked.trackDiagramArrowShaped.mock.calls).toEqual([['white_arrow', 'add_node']]);
-    applyAnnotationEdit(state(), stepId, annotationActionEdit('reset-path', 'w'));
+    applyAnnotationEdit(state(), stepId, annotationActionEdit('reset-path', ['w']));
     expect(annotations()[0]!.path).toEqual(straight);
     // Its tip moved: a straight arrow between other ends, not shaped.
     applyAnnotationEdit(state(), stepId, nudgePathNodeEdit('w', 1, [0, 0.05]));
     expect(annotations()[0]!.path).toHaveLength(2);
     expect(tracked.trackDiagramArrowShaped).toHaveBeenCalledOnce();
-    applyAnnotationEdit(state(), stepId, annotationActionEdit('add-node', 'w', { node: 0 }));
+    applyAnnotationEdit(state(), stepId, nodeActionEdit('add-node', 'w', { node: 0 }));
     expect(tracked.trackDiagramArrowShaped.mock.calls).toEqual([
       ['white_arrow', 'add_node'],
       ['white_arrow', 'add_node'],
@@ -192,12 +194,12 @@ describe('applyAnnotationEdit', () => {
     ]);
     // A 60° arc has no node between its ends to make a corner of.
     expect(
-      applyAnnotationEdit(state(), stepId, annotationActionEdit('corner-node', 'v', { node: 0 }))
+      applyAnnotationEdit(state(), stepId, nodeActionEdit('corner-node', 'v', { node: 0 }))
     ).toBe(false);
-    applyAnnotationEdit(state(), stepId, annotationActionEdit('flip-arc', 'v'));
+    applyAnnotationEdit(state(), stepId, annotationActionEdit('flip-arc', ['v']));
     expect(annotations()[0]!.bend).toBeCloseTo(-ARROW_BEND, 12);
     // Its last node out of two: the arrow goes, unshaped.
-    applyAnnotationEdit(state(), stepId, annotationActionEdit('delete-node', 'v', { node: 1 }));
+    applyAnnotationEdit(state(), stepId, nodeActionEdit('delete-node', 'v', { node: 1 }));
     expect(annotations()).toHaveLength(0);
     expect(tracked.trackDiagramArrowShaped).not.toHaveBeenCalled();
   });
@@ -207,7 +209,30 @@ describe('applyAnnotationEdit', () => {
       { id: 'v', kind: 'valley-arrow', from: [0.2, 0.5], to: [0.6, 0.5], bend: ARROW_BEND },
     ]);
     state().selectDiagramAnnotation('v');
-    applyAnnotationEdit(state(), stepId, annotationActionEdit('add-node', 'v', { node: 0 }));
+    applyAnnotationEdit(state(), stepId, nodeActionEdit('add-node', 'v', { node: 0 }));
     expect(state().diagramSelectedPathNode).toEqual({ annotationId: 'v', node: 1, nodes: 3 });
+  });
+
+  it('counts a verb on several marks once, for how many it took and where it was done, and none of it as one mark’s', () => {
+    const stepId = stepWith([
+      { id: 'v', kind: 'valley-arrow', from: [0.2, 0.5], to: [0.6, 0.5], bend: 0.2 },
+      { id: 'm', kind: 'mountain-arrow', from: [0.2, 0.7], to: [0.6, 0.7], bend: 0.2 },
+      { id: 'l', kind: 'valley-line', from: [0.1, 0.2], to: [0.5, 0.3] },
+    ]);
+    const apply = (edit: Parameters<typeof applyAnnotationEdit>[2], via?: 'pane') =>
+      applyAnnotationEdit(state(), stepId, edit, via ? { via } : {});
+    expect(apply(annotationActionEdit('flip-vertical', ['v', 'm', 'l']), 'pane')).toBe(true);
+    expect(apply(annotationActionEdit('flip-arc', ['v', 'm']))).toBe(true);
+    expect(apply(annotationActionEdit('delete', ['v', 'l']))).toBe(true);
+    expect(tracked.trackDiagramMarksActedOn.mock.calls).toEqual([
+      ['flip', 3, 'pane'],
+      ['flip_arc', 2, 'keys'],
+      ['delete', 2, 'keys'],
+    ]);
+    expect(tracked.trackDiagramAnnotationFlipped).not.toHaveBeenCalled();
+    // One mark is one mark's: nothing here.
+    expect(apply(annotationActionEdit('delete', ['m']))).toBe(true);
+    expect(tracked.trackDiagramMarksActedOn).toHaveBeenCalledTimes(3);
+    expect(annotations()).toEqual([]);
   });
 });

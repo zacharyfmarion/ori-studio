@@ -9,8 +9,12 @@ import { kernelFace } from '../cp-workspace/folded/foldedPrecrease.fixtures';
 import { DEFAULT_CONNECTED_SPREAD } from '../cp-workspace/folded/layerSpreadSettings';
 import type { OristudioCpFoldedPaperScene } from '../engine/oristudioCpTypes';
 import type { PaperLineItem } from '../lib/paper/paperScene';
-import { erodeLine } from '../lib/paper/paperSvg';
-import { connectedDrawing } from './connectedScene';
+import { DEFAULT_PAPER_STYLE } from '../lib/paper/paperStyle';
+import { PAPER_STYLE_POLICIES } from '../lib/paper/paperStyleResolve';
+import { erodeLine, figureDrawsLine } from '../lib/paper/paperSvg';
+import { isAuxLine, withWholeCreases } from '../lib/paper/wholeCreases';
+import { connectedDrawing, type ConnectedPaperScene } from './connectedScene';
+import { spreadGeometry } from './spreadGeometry';
 
 /**
  * A 2 × 2 sheet precreased in half both ways: four square faces around the
@@ -135,6 +139,69 @@ it.each([0, 1])(
   }
 );
 
+it('draws the same aux creases live and captured, each by its whole length', () => {
+  // A 10 × 10 square under a flap that covers it from x 5.02: a precrease 0.06 long, and one 4 long, that each show 0.03.
+  const square = (x: number): Array<[number, number]> => [
+    [x, 0],
+    [10, 0],
+    [10, 10],
+    [x, 10],
+  ];
+  const border = ['border', 'border', 'border', 'border'] as const;
+  const point = ([x, y]: [number, number]) => ({ x, y });
+  const kernel: OristudioCpFoldedPaperScene = {
+    schema_version: 3,
+    flipped: false,
+    sheet: 10,
+    faces: [
+      kernelFace(square(0), [0, 1, 2, 3], [...border]),
+      kernelFace(square(5.02), [4, 5, 6, 7], [...border]),
+    ],
+    subfaces: [
+      {
+        polygon: [point([0, 0]), point([5.02, 0]), point([5.02, 10]), point([0, 10])],
+        faces_top_to_bottom: [0],
+      },
+      { polygon: square(5.02).map(point), faces_top_to_bottom: [1, 0] },
+    ],
+    aux_lines: [
+      { from: { x: 4.99, y: 5 }, to: { x: 5.05, y: 5 }, face: 0 },
+      { from: { x: 4.99, y: 3 }, to: { x: 9, y: 3 }, face: 0 },
+    ],
+    sheet_points: [...square(0), ...square(5.02)].map(point),
+  };
+  const reference = { plane: [0, 0, 0] as Point3, center: [0, 0, 0] as Point3, samples: 1, rms: 0 };
+  // Every layer at the reference plane, so the spread moves nothing.
+  const solution = {
+    heights: Array.from({ length: 8 }, () => 0),
+    references: [reference, reference],
+  } as unknown as SpreadSolution;
+  const scene = (live: boolean) =>
+    foldedFlatPaperScene(kernel, {
+      connected: { source: connectedSpreadSource(kernel), solution },
+      spread: DEFAULT_CONNECTED_SPREAD,
+      live,
+      markHidden: false,
+      scale: 100,
+      toScenePx: ({ x, y }) => [100 * x, 100 * y],
+    });
+  const captured = scene(false);
+  const shown = withWholeCreases(captured).items.filter(isAuxLine);
+  const heights = (lines: PaperLineItem[]) => [...new Set(lines.map(({ a }) => Math.round(a[1])))];
+  expect(heights(shown).sort()).toEqual([300, 500]);
+  for (const { a, b } of shown) expect(Math.max(a[0], b[0])).toBeLessThan(502.01);
+  expect(heights(shown.filter((line) => figureDrawsLine(line, 0, captured.sheet)))).toEqual([300]);
+
+  const { faces } = spreadGeometry(scene(true) as ConnectedPaperScene, DEFAULT_PAPER_STYLE, {
+    policy: PAPER_STYLE_POLICIES.fold,
+  });
+  const { a, b, count } = faces[0]!.strokes;
+  const across = Array.from({ length: count }, (_, k) => [a[2 * k + 1]!, b[2 * k + 1]!]).flatMap(
+    ([from, to]) => (from === to && from! > 0 && from! < 1000 ? [from] : [])
+  );
+  expect([...new Set(across)]).toEqual([300]);
+});
+
 it('erodes a piece of a crease that runs on past its face at the paper’s edge only, in the scene’s units', () => {
   // One flat layer: two unit squares side by side, the crease between them at x = 1.
   const strip: ConnectedSpreadSource = {
@@ -202,4 +269,29 @@ it('erodes a piece of a crease that runs on past its face at the paper’s edge 
       [10, 5],
     ],
   ]);
+});
+
+it('draws a layer’s precreases beneath its outline, whose pieces are left to end as they do', () => {
+  const kernel = crossPrecreased();
+  const source = connectedSpreadSource(kernel);
+  // Every layer at the reference plane, as above.
+  const still = {
+    heights: source.input.xy.map(() => 0),
+    references: [{ plane: [0, 0, 0] }, { plane: [0, 0, 0] }],
+  } as unknown as SpreadSolution;
+  const scene = foldedFlatPaperScene(kernel, {
+    connected: { source, solution: still },
+    spread: DEFAULT_CONNECTED_SPREAD,
+    live: true,
+    markHidden: false,
+    scale: 1,
+    toScenePx: ({ x, y }): [number, number] => [x, y],
+  });
+  const lines = scene.items.filter((item): item is PaperLineItem => item.kind === 'line');
+  expect(lines.map(({ role }) => role)).toEqual([
+    ...Array<string>(8).fill('aux'),
+    ...Array<string>(8).fill('edge'),
+  ]);
+  // Joins are the clip's to make, where it cuts a line, and it cut none.
+  for (const { joined } of lines) expect(joined ?? [false, false]).toEqual([false, false]);
 });

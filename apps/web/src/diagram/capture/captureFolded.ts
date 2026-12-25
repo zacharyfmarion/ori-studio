@@ -39,6 +39,7 @@ import {
 } from '../../cp-workspace/folded/folded3dStoredScene';
 import type { SpatialSpread } from '../../cp-workspace/folded/foldedFigureSpread';
 import { foldedFigureExportDocument } from '../../cp-workspace/folded/foldedFigureExport';
+import { folded3dHasLayerOrder } from '../../cp-workspace/folded/foldedFigureState';
 import { foldedFlatPaperScene } from '../../cp-workspace/folded/foldedFlatScene';
 import type { LayerSpreadOptions } from '../../cp-workspace/folded/foldedLayerSpread';
 import { resolveFoldRoute } from '../../cp-workspace/folded/foldRoute';
@@ -571,6 +572,14 @@ export interface CaptureStepRequest {
    */
   known?: KnownCreases | null;
   render: DiagramCpRender;
+  /**
+   * `render` has another step's view and layer spread (`applyView.ts`), which
+   * a step takes as Pose's `apply-view` has it take them (`linkedPose.ts`):
+   * only while its creases fold the way it is shown, and in 3D without a
+   * spread where the fold has no layer order, which leaves no layers to
+   * spread. Absent, the render is the step's own.
+   */
+  viewApplied?: true;
   style: DiagramStyle;
   /** The simulator, for a step shown as Simulated; absent, it cannot be captured. */
   simulateFlat?: SimulateFlat;
@@ -666,6 +675,8 @@ export type CaptureStepResult =
   | { status: 'layer-order-lost'; cause: LayerOrderLossCause }
   /** Stopped while the step's layer order was being restored. */
   | { status: 'stopped' }
+  /** Asked to take another step's view (`viewApplied`), and its creases fold another way than it is shown. */
+  | { status: 'view-refused' }
   | { status: 'missing' }
   | { status: 'unknown' }
   | { status: 'refused'; refusal: OristudioCpFold3dRefusal }
@@ -785,6 +796,7 @@ export async function captureStep(
   const route = resolveFoldRoute(document, creases.foldLineIds);
   if (route.kind === 'none') return { status: 'missing' };
   const render = renderForRoute(request.render, route.kind, request.spreadStart);
+  if (request.viewApplied && render.mode !== request.render.mode) return { status: 'view-refused' };
 
   if (render.mode === 'folded-3d') {
     // Folded front up: a 3D figure's side is where the camera stands, and the
@@ -801,12 +813,15 @@ export async function captureStep(
       order
     );
     if (result.status === 'refused') return { status: 'refused', refusal: result.refusal };
+    const { spread: _given, ...unspread } = render;
+    const shown: typeof render =
+      request.viewApplied && !folded3dHasLayerOrder(result.snapshot) ? unspread : render;
     try {
       const aux = await runtime.aux3d(result.handle);
       // Its record waits for the creases to fold flat again (D13).
       return unfolded(
-        render,
-        await capture3dPicture(result, render.camera, style, aux, render.spread),
+        shown,
+        await capture3dPicture(result, shown.camera, style, aux, shown.spread),
         true
       );
     } finally {

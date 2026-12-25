@@ -16,16 +16,16 @@ import { onFieldFocusRequest, takeFieldFocus, type FocusField } from './fieldFoc
  * back on the next frame, from the sheet and only from it. A field disabled
  * when asked — an x-ray's Depth while the faces of the step it was laid on are
  * fetched (Revision 3) — leaves the request waiting, and takes it as it is
- * enabled.
+ * enabled. A field several marks share is no one mark's to ask for: null.
  */
 export function useFieldFocusRequest<T extends HTMLInputElement | HTMLTextAreaElement>(
-  annotationId: string,
+  annotationId: string | null,
   field: FocusField
 ): RefObject<T | null> {
   const ref = useRef<T | null>(null);
   useEffect(() => {
     const element = ref.current;
-    if (!element) return;
+    if (!element || annotationId === null) return;
     let frame = 0;
     const focus = () => {
       element.focus();

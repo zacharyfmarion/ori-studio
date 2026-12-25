@@ -124,7 +124,9 @@ describe('placePoint', () => {
     expect(
       placePoint(context({ enabled: false }), [0.61, 0.21], { free: false }).target
     ).toBeNull();
-    expect(placePoint(context(), [0.61, 0.21], { free: false, ignore: line.id }).target).toBeNull();
+    expect(
+      placePoint(context(), [0.61, 0.21], { free: false, ignore: [line.id] }).target
+    ).toBeNull();
   });
 });
 

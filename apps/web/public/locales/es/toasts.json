@@ -66,6 +66,13 @@
       "someSpreadFailed_other": "No se pudieron separar las capas de {{count}} pasos con Predeterminado, así que las muestran sin separar. Prueba con Afín o Profundidad.",
       "stepGone": "Ese paso ya no está en la secuencia de Plegar."
     },
+    "foldLines": {
+      "drawn_one": "Líneas de pliegue dibujadas en {{count}} paso",
+      "drawn_many": "Líneas de pliegue dibujadas en {{count}} pasos",
+      "drawn_other": "Líneas de pliegue dibujadas en {{count}} pasos",
+      "none": "No hay líneas de pliegue que dibujar en estos pasos",
+      "noneOnStep": "No hay líneas de pliegue que dibujar en el paso {{number}}"
+    },
     "layerOrder": {
       "chosenOrderRemoved": "El orden de capas elegido para el paso era de su patrón anterior, así que se quitó. Deshacer lo recupera.",
       "copyNotFolded": "La copia no se pudo mostrar plegada, porque las restricciones de capas de este paso necesitan atención.",
@@ -149,6 +156,9 @@
     "uploadTooLarge": "es demasiado grande",
     "uploadUnreadable": "no se pudo leer la imagen",
     "uploadUnsupported": "no es una imagen",
+    "viewGiven_one": "1 paso muestra ahora la vista del paso {{number}}",
+    "viewGiven_many": "{{count}} pasos muestran ahora la vista del paso {{number}}",
+    "viewGiven_other": "{{count}} pasos muestran ahora la vista del paso {{number}}",
     "zoom": {
       "updatedList": "Pasos ampliados {{numbers}} actualizados",
       "updatedOne": "Paso ampliado {{number}} actualizado",

@@ -1,7 +1,7 @@
 import { shadeColor } from '@treemaker/origami-simulator';
 import { describe, expect, it } from 'vitest';
-import type { PaperPage } from './paperPage';
-import type { PaperLineWhole, ScenePoint } from './paperScene';
+import type { PaperPage, PaperSizeMeasure } from './paperPage';
+import type { PaperItem, PaperLineWhole, ScenePoint } from './paperScene';
 import {
   FIXTURE_PAGE,
   FIXTURE_SHEET_PX,
@@ -424,6 +424,7 @@ describe('groups', () => {
         project: ([x, y]) => [x, y],
         unitsPerPt: 1,
         keepHiddenFaces: true,
+        foldedFigure: false,
       }
     );
     expect(body.startsWith('  <g id="patches-1">')).toBe(true);
@@ -510,6 +511,24 @@ describe('lines', () => {
         'stroke-dasharray': '0.80 1.60',
         'stroke-linecap': 'butt',
       },
+    ]);
+  });
+
+  it('draws an instruction behind the paper in its own pen, dotted', () => {
+    const style: PaperStyle = {
+      ...DEFAULT_PAPER_STYLE,
+      edges: { width: 0.8, color: '#123456', dash: null, cap: 'round' },
+      mountainDiagramCreases: { width: 0.5, color: '#bb0000', dash: [8, 2, 1, 2], cap: 'round' },
+      valleyDiagramCreases: { width: 1.25, color: '#0000bb', dash: [4, 2], cap: 'round' },
+    };
+    const scene = sceneOf([
+      line('diagram-mountain-hidden', [0, 10], [100, 10]),
+      line('diagram-valley-hidden', [0, 20], [100, 20]),
+    ]);
+    const dotted = { 'stroke-linecap': 'butt' };
+    expect(lines(paint(scene, style).svg)).toMatchObject([
+      { ...dotted, stroke: '#bb0000', 'stroke-width': '0.50', 'stroke-dasharray': '0.50 1.00' },
+      { ...dotted, stroke: '#0000bb', 'stroke-width': '1.25', 'stroke-dasharray': '1.25 2.50' },
     ]);
   });
 
@@ -690,6 +709,7 @@ describe('markup', () => {
       project: ([x, y]) => [x * 2 + 300, y * 2],
       unitsPerPt: 4 / 3,
       keepHiddenFaces: true,
+      foldedFigure: false,
     });
     expect(body).toBe(`  <g transform="translate(300.00 0.00) scale(2)">${symbols}</g>`);
   });
@@ -742,6 +762,17 @@ describe('centredDashOffset', () => {
 
   it('is zero for a pattern with no ink', () => {
     expect(centredDashOffset([0, 0], 10)).toBe(0);
+  });
+
+  it('lands the midpoint on the middle of the dot where asked, for a short mountain line’s dash, dot, dash', () => {
+    const runs = [6, 1.5, 0.75, 1.5]; // the dot's middle: 6 + 1.5 + 0.375
+    const period = 9.75;
+    const atMidpoint = (length: number) =>
+      (((length / 2 + centredDashOffset(runs, length, 'dot')) % period) + period) % period;
+    expect(atMidpoint(15.75)).toBeCloseTo(7.875, 9);
+    expect(atMidpoint(9.75 * 3 + 2)).toBeCloseTo(7.875, 9);
+    // A pattern with no dot is centred on its dash.
+    expect(centredDashOffset([4, 2], 20, 'dot')).toBeCloseTo(centredDashOffset([4, 2], 20), 12);
   });
 });
 
@@ -860,11 +891,88 @@ describe('erode', () => {
   });
 });
 
+describe('the shortest aux crease drawn', () => {
+  /** A sheet 1000 px across, so 0.75% of it is 7.5 px. */
+  const SHEET = 1000;
+  const style: PaperStyle = {
+    ...DEFAULT_PAPER_STYLE,
+    auxCreases: { ...DEFAULT_PAPER_STYLE.auxCreases, visible: true },
+  };
+  const aux = (length: number, onBoundary: [boolean, boolean], whole?: PaperLineWhole) =>
+    line('aux', [0, 50], [length, 50], { onBoundary, face: 0, ...(whole ? { whole } : {}) });
+  /** How many of `items` a picture of `measure` draws as lines, its creases pulled in by `erode` of the sheet. */
+  const drawn = (
+    items: PaperItem[],
+    { erode = 0, measure = 'figure' }: { erode?: number; measure?: PaperSizeMeasure } = {}
+  ) =>
+    lines(paperSceneToSvg(sceneOf(items, SHEET), { ...style, erode }, TIGHT, measure).svg).length;
+
+  it('leaves out of a folded figure one shorter than 0.75% of the sheet', () => {
+    expect(drawn([aux(7.4, [false, false])])).toBe(0);
+    expect(drawn([aux(7.5, [false, false])])).toBe(1);
+  });
+
+  it('measures what the gap at its ends leaves of it', () => {
+    // A gap of 5 px at each end on the outline.
+    const erode = 0.005;
+    expect(drawn([aux(17, [true, true])], { erode })).toBe(0);
+    expect(drawn([aux(18, [true, true])], { erode })).toBe(1);
+    expect(drawn([aux(12, [true, false])], { erode })).toBe(0);
+    expect(drawn([aux(13, [true, false])], { erode })).toBe(1);
+  });
+
+  it('measures the crease, however little of it shows', () => {
+    const whole: PaperLineWhole = { a: [0, 50], b: [40, 50], onBoundary: [true, true] };
+    // 2 px past the gap, all that a flap leaves of a crease 40 long.
+    expect(drawn([aux(7, [true, false], whole)], { erode: 0.005 })).toBe(1);
+    // And all of the pieces that crossings cut one into.
+    const pieces = [0, 3, 6, 9].map((x) =>
+      line('aux', [x, 50], [x + 3, 50], { onBoundary: [x === 0, x === 9], face: 0 })
+    );
+    expect(drawn(pieces)).toBe(4);
+    expect(drawn(pieces.slice(0, 2))).toBe(0);
+  });
+
+  it('leaves every other line, and the outline of a face, however short', () => {
+    const roles = ['edge', 'mountain', 'valley', 'diagram-valley'] as const;
+    const short = roles.map((role) => line(role, [0, 50], [2, 50], { onBoundary: [true, true] }));
+    expect(drawn(short)).toBe(roles.length);
+    const corner: ScenePoint[] = [
+      [0, 0],
+      [3, 0],
+      [0, 3],
+    ];
+    const [sheet] = faces(
+      paperSceneToSvg(sceneOf([face([corner], { outline: 'aux' })], SHEET), style, TIGHT, 'figure')
+        .svg
+    );
+    expect(sheet!.stroke).toBe(style.auxCreases.pen.color);
+  });
+
+  it('keeps every line of a picture of the sheet, a crease pattern or a step', () => {
+    expect(drawn([aux(2, [false, false])], { measure: 'sheet' })).toBe(1);
+    const body = (foldedFigure: boolean) =>
+      paperSceneSvgBody(sceneOf([aux(2, [false, false])], SHEET), style, {
+        project: (point) => point,
+        unitsPerPt: 1,
+        keepHiddenFaces: false,
+        foldedFigure,
+      });
+    expect(lines(body(false))).toHaveLength(1);
+    expect(lines(body(true))).toHaveLength(0);
+  });
+});
+
 describe('paperSceneSvgBody', () => {
   /** A page in px at twice the scene, shifted right: the crease-pattern export's shape. */
   const project = ([x, y]: [number, number]): [number, number] => [x * 2 + 300, y * 2];
   const body = (scene = sheetWithCrease(), style = DEFAULT_PAPER_STYLE, keepHiddenFaces = true) =>
-    paperSceneSvgBody(scene, style, { project, unitsPerPt: 4 / 3, keepHiddenFaces });
+    paperSceneSvgBody(scene, style, {
+      project,
+      unitsPerPt: 4 / 3,
+      keepHiddenFaces,
+      foldedFigure: false,
+    });
 
   it('writes the elements alone, at the caller’s projection, with no wrapper', () => {
     const svg = body();

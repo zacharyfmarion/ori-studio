@@ -198,6 +198,11 @@
     "missingFiles": "Les polices du diagramme n’ont pas {{characters}} : les fichiers dessinent un carré à la place.",
     "missingPdf": "Les polices du diagramme n’ont pas {{characters}} : impossible de créer le PDF. Modifiez le texte ou exportez les fichiers des étapes.",
     "missingSvg": "Les polices du diagramme n’ont pas {{characters}} : le SVG les laisse aux polices de l’application qui l’ouvre.",
+    "modelDiagram": "Diagramme",
+    "modelFill": "Remplir",
+    "modelOne": "Une échelle",
+    "modelSize": "Taille du modèle",
+    "modelSizeHelp": "« Diagramme » agrandit quand le modèle devient petit. « Remplir » dessine chaque étape aussi grande que son fichier le permet. « Une échelle » n’agrandit jamais : le modèle rétrécit au fil des plis.",
     "moreSteps_one": "{{count}} autre",
     "moreSteps_many": "{{count}} autres",
     "moreSteps_other": "{{count}} autres",
@@ -205,8 +210,6 @@
     "nextPage": "Page suivante",
     "nextSpread": "Double page suivante",
     "nothing": "Aucune étape n’a encore d’image : rien à exporter.",
-    "number": "Numéro de l’étape",
-    "numberHelp": "Dessine le numéro de l’étape dans son fichier.",
     "pageCount_one": "{{count}} page",
     "pageCount_many": "{{count}} pages",
     "pageCount_other": "{{count}} pages",
@@ -233,8 +236,8 @@
     "printShopHint": "{{bleed}} mm de fond perdu, zone de coupe et traits de coupe.",
     "resolution": "Résolution",
     "retry": "Réessayer",
-    "sameSize": "Même taille pour chaque étape",
-    "sameSizeHelp": "Chaque fichier a la taille ci-dessous, pour que les étapes s’alignent. Désactivé, chaque fichier est recadré sur son dessin. Dans les deux cas, toutes les étapes sont dessinées à la même échelle.",
+    "sameSize": "Même cadre pour chaque étape",
+    "sameSizeHelp": "Chaque fichier a la taille ci-dessous, pour que les étapes s’alignent. Désactivé, chaque fichier est recadré sur son dessin.",
     "saveFailed": "Exportation impossible : {{message}}",
     "sizeMm": "{{width}} × {{height}} mm",
     "sizePx": "{{width}} × {{height}} px",
@@ -243,6 +246,7 @@
     "spreadCount_other": "{{count}} doubles pages",
     "spreadLabel": "Pages {{first}}–{{last}}",
     "stepLabel": "Étape {{number}}",
+    "stepNumbersHelp": "Comment s’imprime le numéro de chaque étape dans son fichier : dans le coin supérieur gauche, près du haut à gauche de ce que l’étape dessine, en gras avant son texte, ou pas du tout. Comme sur les pages tant que vous ne le modifiez pas.",
     "steps": "Fichiers d’étapes (ZIP)",
     "stepsHint": "Une image de chaque étape, pour votre propre mise en page.",
     "stop": "Arrêter",
@@ -261,12 +265,20 @@
     "width": "Largeur",
     "writingPdf": "Création du PDF…"
   },
+  "diagramFoldLines": {
+    "caption": "Étape {{number}}, avec les plis qui forment l’étape {{next}}",
+    "no": "Non merci",
+    "text": "Quand vous ajoutez une étape, Ori Studio peut tracer ses plis sur l’étape précédente, en lignes montagne et vallée. Vous pourrez changer ce choix dans les Paramètres ou, pour un seul diagramme, dans le panneau Étape.",
+    "title": "Tracer les lignes de pli automatiquement\u00a0?",
+    "yes": "Tracer les lignes de pli"
+  },
   "drawPattern": {
     "apply": "Appliquer",
     "discard": "Vos modifications de ce patron ne sont pas encore dans le diagramme. Fermer et les abandonner\u00a0?",
     "editTitle": "Modifier le patron",
-    "fixToAdd": "Corrigez les erreurs de pliabilité pour ajouter cette étape",
+    "fixToAddFolded": "Corrigez les erreurs de pliabilité pour l’ajouter comme figure pliée",
     "fixToApply": "Corrigez les erreurs de pliabilité pour appliquer ce patron",
+    "fixToApplyFolded": "Corrigez les erreurs de pliabilité pour l’appliquer comme figure pliée",
     "fromStep": "de l’étape {{number}}",
     "fromStepChanged": "de l’étape {{number}}, modifié depuis dans Édition",
     "title": "Dessiner un patron"
@@ -1005,6 +1017,11 @@
       "light": "Clair"
     },
     "close": "Fermer les paramètres",
+    "diagram": {
+      "autoFoldLines": "Tracer les lignes de pli automatiquement",
+      "autoFoldLinesHint": "Quand vous ajoutez une étape, les plis qui la forment sont tracés sur l’étape précédente, en lignes montagne et vallée.",
+      "foldLines": "Lignes de pli"
+    },
     "general": {
       "analytics": "Envoyer des statistiques d’utilisation anonymes et des rapports de plantage pour améliorer Ori Studio",
       "privacy": "Confidentialité",
@@ -1227,10 +1244,11 @@
     },
     "tab": {
       "appearance": "Apparence",
+      "diagram": "Espace Diagramme",
       "general": "Général",
       "paper": "Papier",
       "shortcuts": "Raccourcis",
-      "workspace": "Espace de travail"
+      "workspace": "Espace Édition"
     },
     "title": "Paramètres",
     "updates": {

@@ -192,13 +192,16 @@
     "missingFiles": "折り図のフォントには {{characters}} がありません。ファイルではそれぞれ四角で表示されます。",
     "missingPdf": "折り図のフォントには {{characters}} がないため、PDF を作成できません。テキストを変更するか、ステップのファイルを書き出してください。",
     "missingSvg": "折り図のフォントには {{characters}} がありません。SVG では、開いたアプリのフォントで表示されます。",
+    "modelDiagram": "折り図に合わせる",
+    "modelFill": "いっぱい",
+    "modelOne": "同じ縮尺",
+    "modelSize": "モデルの大きさ",
+    "modelSizeHelp": "「折り図に合わせる」はモデルが小さくなると拡大します。「いっぱい」は各ステップをファイルに収まる最大の大きさで描きます。「同じ縮尺」は拡大しないため、折るにつれてモデルが小さくなります。",
     "moreSteps_other": "ほか {{count}} 件",
     "nextFile": "次のステップ",
     "nextPage": "次のページ",
     "nextSpread": "次の見開き",
     "nothing": "図のあるステップがまだありません。書き出すものがありません。",
-    "number": "ステップ番号",
-    "numberHelp": "各ファイルにステップ番号を描き込みます。",
     "pageCount_other": "{{count}} ページ",
     "pageLabel": "{{number}} ページ",
     "pagerLabel": "{{label}} · {{total}} 件中 {{index}}",
@@ -221,14 +224,15 @@
     "printShopHint": "裁ち落とし {{bleed}} mm、仕上がり枠、トンボ付き。",
     "resolution": "解像度",
     "retry": "再試行",
-    "sameSize": "すべてのステップを同じサイズに",
-    "sameSizeHelp": "すべてのファイルを下のサイズにして、ステップの図をそろえます。オフにすると、各ファイルはその図に合わせて切り取られます。どちらの場合も、すべてのステップは同じ縮尺で描かれます。",
+    "sameSize": "すべてのステップを同じ画面サイズに",
+    "sameSizeHelp": "すべてのファイルを下のサイズにして、ステップの図をそろえます。オフにすると、各ファイルはその図に合わせて切り取られます。",
     "saveFailed": "書き出せませんでした: {{message}}",
     "sizeMm": "{{width}} × {{height}} mm",
     "sizePx": "{{width}} × {{height}} px",
     "spreadCount_other": "見開き {{count}} 組",
     "spreadLabel": "{{first}}–{{last}} ページ",
     "stepLabel": "ステップ {{number}}",
+    "stepNumbersHelp": "ファイルでの各ステップの番号の印刷のしかた：左上の角、ステップが描くものの左上のそば、テキストの前に太字で、または印刷しない。変更するまではページと同じです。",
     "steps": "ステップファイル (ZIP)",
     "stepsHint": "ステップごとの図。自分のレイアウトに使えます。",
     "stop": "中止",
@@ -245,12 +249,20 @@
     "width": "幅",
     "writingPdf": "PDF を作成中…"
   },
+  "diagramFoldLines": {
+    "caption": "ステップ {{next}} への折りを描いたステップ {{number}}",
+    "no": "描かない",
+    "text": "Ori Studio は、ステップを追加したときに、その折りを前のステップに山折り線と谷折り線で描けます。あとから「設定」で変更でき、折り図ごとにはステップペインで変更できます。",
+    "title": "折り線を自動で描きますか？",
+    "yes": "折り線を描く"
+  },
   "drawPattern": {
     "apply": "適用",
     "discard": "このパターンへの変更はまだ折り図に反映されていません。閉じて破棄しますか？",
     "editTitle": "パターンを編集",
-    "fixToAdd": "このステップを追加するには、折り可能性エラーを修正してください",
+    "fixToAddFolded": "折り上がり図として追加するには、折り可能性エラーを修正してください",
     "fixToApply": "このパターンを適用するには、折り可能性エラーを修正してください",
+    "fixToApplyFolded": "折り上がり図として適用するには、折り可能性エラーを修正してください",
     "fromStep": "ステップ {{number}} から",
     "fromStepChanged": "ステップ {{number}} から（その後、編集で変更あり）",
     "title": "パターンを描く"
@@ -939,6 +951,11 @@
       "light": "ライト"
     },
     "close": "設定を閉じる",
+    "diagram": {
+      "autoFoldLines": "折り線を自動で描く",
+      "autoFoldLinesHint": "ステップを追加すると、そのステップになる折りを、前のステップに山折り線と谷折り線で描きます。",
+      "foldLines": "折り線"
+    },
     "general": {
       "analytics": "Ori Studio の改善に役立てるため、匿名の利用状況データとクラッシュレポートを送信する",
       "privacy": "プライバシー",
@@ -1153,10 +1170,11 @@
     },
     "tab": {
       "appearance": "外観",
+      "diagram": "折り図ワークスペース",
       "general": "一般",
       "paper": "用紙",
       "shortcuts": "ショートカット",
-      "workspace": "ワークスペース"
+      "workspace": "編集ワークスペース"
     },
     "title": "設定",
     "updates": {

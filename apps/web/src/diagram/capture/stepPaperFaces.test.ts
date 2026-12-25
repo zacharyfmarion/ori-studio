@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { precreasedBook } from '../../cp-workspace/folded/foldedPrecrease.fixtures';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import {
@@ -11,6 +12,7 @@ import {
 } from '../document/diagramDocument';
 import { cpStep, scenePicture } from '../document/diagramSteps.fixtures';
 import { NO_HELD_SPOTS } from '../../cp-workspace/held/heldSpots';
+import { olderCapture } from '../pictures/olderCapture.fixtures';
 import {
   BEFORE_HELD_FACES,
   cpDocument,
@@ -21,7 +23,13 @@ import {
   type FixtureLine,
 } from './capture.fixtures';
 import { captureStep } from './captureFolded';
-import { lacksPaperFaces, lacksXRayCreases, stepWithPaperFaces } from './stepPaperFaces';
+import { refreshKind } from './linkStatus';
+import {
+  lacksPaperFaces,
+  lacksXRayCreases,
+  selectedRefreshKind,
+  stepWithPaperFaces,
+} from './stepPaperFaces';
 
 const sheets = twoSquaresIndex();
 const [left] = sheetRegions(sheets);
@@ -51,9 +59,10 @@ const edited = () =>
  * as a build before them kept it: the same picture, no faces.
  */
 async function captured(
-  render: DiagramCpRender = FLAT
+  render: DiagramCpRender = FLAT,
+  kernel = runtime()
 ): Promise<{ now: DiagramStep; older: DiagramStep }> {
-  const result = await captureStep(runtime(), {
+  const result = await captureStep(kernel, {
     document: cpDocument(),
     sheets,
     scope,
@@ -99,6 +108,17 @@ describe('a flat step captured before its faces were kept (Revision 2)', () => {
     expect(lacksPaperFaces({ ...older, unknown: {} })).toBe(false);
   });
 
+  it('is refreshed with the steps selected, its picture right as it is, and not by Refresh all', async () => {
+    const { now, older } = await captured();
+    expect(selectedRefreshKind(older, 'current', DEFAULT_DIAGRAM_STYLE)).toBe('refresh');
+    expect(refreshKind(older, 'current', DEFAULT_DIAGRAM_STYLE)).toBeNull();
+    expect(selectedRefreshKind(now, 'current', DEFAULT_DIAGRAM_STYLE)).toBeNull();
+    // Whatever Refresh all takes it takes too, and nothing whose link cannot be told.
+    expect(selectedRefreshKind(now, 'stale', DEFAULT_DIAGRAM_STYLE)).toBe('refresh');
+    for (const link of ['unknown', 'missing', undefined] as const)
+      expect(selectedRefreshKind(older, link, DEFAULT_DIAGRAM_STYLE)).toBeNull();
+  });
+
   it('gets them from its pattern folded again while its link is current: the faces a capture keeps, the picture as it was', async () => {
     const { now, older } = await captured();
     const kernel = runtime();
@@ -118,6 +138,23 @@ describe('a flat step captured before its faces were kept (Revision 2)', () => {
     expect(await stepWithPaperFaces(runtime(), request(older))).toEqual({
       status: 'faces',
       step: now,
+    });
+  });
+
+  it('works for a step whose outlines an earlier build stored in another order, which stay as stored', async () => {
+    const precreased = () =>
+      fakeCaptureRuntime({ paperScene: vi.fn(async () => precreasedBook()) });
+    const { now, older } = await captured(FLAT, precreased());
+    if (now.picture?.kind !== 'scene' || older.picture?.kind !== 'scene') throw new Error('scenes');
+    const stored = { ...older, picture: olderCapture(older.picture) };
+    expect(await stepWithPaperFaces(precreased(), request(stored))).toEqual({
+      status: 'faces',
+      step: { ...stored, picture: { ...stored.picture, paperFaces: now.picture.paperFaces } },
+    });
+    // Another fold's faces are still refused.
+    expect(await stepWithPaperFaces(runtime(), request(stored))).toEqual({
+      status: 'refresh',
+      why: 'redrawn',
     });
   });
 

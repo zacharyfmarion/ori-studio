@@ -1,16 +1,17 @@
 import {
   DEFAULT_HIGHLIGHT_COLOR,
   DEFAULT_HIGHLIGHT_MIX,
-  EDGE_BOUNDARY_A,
-  EDGE_BOUNDARY_B,
   EDGE_CODE,
+  auxEdgeInk,
   cameraUniforms,
   creaseFrameScale,
+  creaseRunAt,
   creaseWidthsPx,
   erodePx,
   fitExtent,
   foldEdgeTables,
   foldEdgesInFrame,
+  reversedRun,
   shadeColor,
   shadeFor,
   viewRotationFor,
@@ -24,7 +25,6 @@ import type {
   FoldEdgeTopology,
   Vec3Like,
 } from '@treemaker/origami-simulator';
-import { erodeSegment } from '../lib/paper/paperSvg';
 import {
   createFramingFollow,
   anchorFraming,
@@ -254,9 +254,10 @@ export function drawFrame(
     x: width / 2 + point.x * scale,
     y: height / 2 - point.y * scale,
   });
-  // The erode distance in this frame's pixels — the same sum the GPU pass
-  // makes per draw, from the same sheet extent.
+  // The erode distance and the sheet in this frame's pixels — the same sums the
+  // GPU pass makes per draw, from the same sheet extent.
   palette.erodePx = erodePx(render, model.sheet, { scale });
+  palette.sheetPx = model.sheet * scale;
 
   const triangles = triangleOrder(model.indices, projected);
   const xray = render.faceAlpha < 1;
@@ -343,11 +344,11 @@ export function drawFrame(
 /** Per model, the topology and tables the fold-angle rule reads, built by the first frame that asks. */
 const foldEdgeModels = new WeakMap<
   SimulatorRenderModel,
-  { topology: FoldEdgeTopology; tables: FoldEdgeTables }
+  { topology: FoldEdgeTopology; ownEnds: Uint8Array; tables: FoldEdgeTables }
 >();
 
 /**
- * The model with this frame's edge codes and erode ends, a fold being one only
+ * The model with this frame's edge codes and creases, a fold being one only
  * once it is folded to `degrees` (`RenderSettings.foldEdgeAngle`): what the GPU
  * pass and the scene draw, from the same rule.
  */
@@ -362,19 +363,17 @@ function modelInFrame(
       faceIndices: model.indices,
       edgeIndices: Uint32Array.from(model.edgesVertices.flat()),
       edgeAssignments: model.edgeCodes,
+      ...(model.creaseEnds ? { auxRunEnds: model.creaseEnds } : {}),
       ...(model.virtual ? { virtual: model.virtual } : {}),
     };
-    rule = { topology, tables: foldEdgeTables(topology, model.edgeBoundary) };
+    // No line's own ends: the fallback erodes and measures each line by its
+    // crease alone (`creaseRuns`).
+    const ownEnds = new Uint8Array(model.edgeCodes.length);
+    rule = { topology, ownEnds, tables: foldEdgeTables(topology, ownEnds, model.creaseRuns) };
     foldEdgeModels.set(model, rule);
   }
-  const frame = foldEdgesInFrame(
-    rule.topology,
-    positions,
-    degrees,
-    model.edgeBoundary,
-    rule.tables
-  );
-  return { ...model, edgeCodes: frame.codes, edgeBoundary: frame.flags };
+  const frame = foldEdgesInFrame(rule.topology, positions, degrees, rule.ownEnds, rule.tables);
+  return { ...model, edgeCodes: frame.codes, creaseRuns: frame.runs };
 }
 
 /**
@@ -493,8 +492,10 @@ interface SimulatorPalette {
   /** The auxiliary crease pen, drawn only when {@link showAux}. */
   aux: string;
   showAux: boolean;
-  /** How far a flagged crease end retreats, in device px; 0 draws to the ends. */
+  /** How far a crease end that retreats does, in device px; 0 draws to the ends. */
   erodePx: number;
+  /** The unfolded sheet's extent in device px, what the shortest aux crease drawn is a share of. */
+  sheetPx: number;
 }
 
 /**
@@ -534,6 +535,7 @@ function paletteFrom(paint: SimulatorPaint, width: number, height: number): Simu
     showAux: render.showAux ?? false,
     // Set per frame, once the camera's scale is known.
     erodePx: 0,
+    sheetPx: 0,
   };
 }
 
@@ -568,28 +570,43 @@ function edgeInk(
 }
 
 /**
- * Erode (D8) as the painter and the GPU pass apply it: the flagged ends of an
- * edge retreat by the frame's erode distance, in device px, or the edge is
- * dropped when the pull would reach its midpoint. Applied to the whole edge
- * before it is cut into visible pieces — a cut end is nobody's boundary.
+ * Where on screen the ink of an edge, drawn from its vertex `from` to `to`,
+ * starts and ends; null for none of it. The edge's own ends, but for an aux
+ * crease: the pull at its ends and the shortest one drawn are the crease's,
+ * which this edge may be a piece of (`auxEdgeInk`), as the GPU pass has it.
+ * Taken before the edge is cut into visible pieces, whose ends are nobody's
+ * boundary.
  */
-function erodeEdge(
-  a: { x: number; y: number },
-  b: { x: number; y: number },
-  flags: number,
-  distance: number
-): [{ x: number; y: number }, { x: number; y: number }] | null {
-  const eroded = erodeSegment(
-    [a.x, a.y],
-    [b.x, b.y],
-    [(flags & EDGE_BOUNDARY_A) !== 0, (flags & EDGE_BOUNDARY_B) !== 0],
-    distance
+function inkEnds(
+  model: SimulatorRenderModel,
+  edgeIndex: number,
+  from: number,
+  to: number,
+  projected: ProjectedPoint[],
+  map: (point: ProjectedPoint) => { x: number; y: number },
+  palette: SimulatorPalette
+): [ProjectedPoint, ProjectedPoint] | null {
+  const place = (vertex: number): ProjectedPoint => {
+    const point = projected[vertex] ?? { x: 0, y: 0, depth: 0 };
+    return { ...map(point), depth: point.depth };
+  };
+  const a = place(from);
+  const b = place(to);
+  if (model.edgeCodes[edgeIndex] !== EDGE_CODE.aux) return [a, b];
+  const run = creaseRunAt(model.creaseRuns, edgeIndex);
+  const span = auxEdgeInk(
+    Math.hypot(b.x - a.x, b.y - a.y),
+    model.edgesVertices[edgeIndex]?.[0] === from ? run : reversedRun(run),
+    palette.erodePx,
+    palette.sheetPx
   );
-  if (!eroded) return null;
-  return [
-    { x: eroded[0][0], y: eroded[0][1] },
-    { x: eroded[1][0], y: eroded[1][1] },
-  ];
+  if (!span) return null;
+  const at = (t: number): ProjectedPoint => ({
+    x: a.x + (b.x - a.x) * t,
+    y: a.y + (b.y - a.y) * t,
+    depth: a.depth + (b.depth - a.depth) * t,
+  });
+  return [at(span[0]), at(span[1])];
 }
 
 function triangleOrder(indices: Uint32Array, projected: ProjectedPoint[]): OrderedTriangle[] {
@@ -947,12 +964,7 @@ function drawEdgeSegment(
     widthScale
   );
   if (!ink) return;
-  const ends = erodeEdge(
-    map(projected[from] ?? { x: 0, y: 0, depth: 0 }),
-    map(projected[to] ?? { x: 0, y: 0, depth: 0 }),
-    model.edgeBoundary[edgeIndex] ?? 0,
-    palette.erodePx
-  );
+  const ends = inkEnds(model, edgeIndex, from, to, projected, map, palette);
   if (!ends) return;
   const [a, b] = ends;
   const highlighted = highlights.creases.has(edgeIndex);
@@ -987,26 +999,9 @@ function drawVisibleEdgeSegment(
   const assignment = model.edgesAssignment[edgeIndex];
   const ink = edgeInk(model.edgeCodes[edgeIndex] ?? EDGE_CODE.border, assignment, palette, 1);
   if (!ink) return;
-  const fromProjected = projected[from] ?? { x: 0, y: 0, depth: 0 };
-  const toProjected = projected[to] ?? { x: 0, y: 0, depth: 0 };
-  // The whole edge retreats first; the pieces are then cut from what is left,
-  // so a cut end never erodes and the erosion is the painter's.
-  const ends = erodeEdge(
-    map(fromProjected),
-    map(toProjected),
-    model.edgeBoundary[edgeIndex] ?? 0,
-    palette.erodePx
-  );
+  const ends = inkEnds(model, edgeIndex, from, to, projected, map, palette);
   if (!ends) return;
   const [a, b] = ends;
-  const fullA = map(fromProjected);
-  const fullB = map(toProjected);
-  const fullLength = Math.hypot(fullB.x - fullA.x, fullB.y - fullA.y);
-  // Where each eroded end sits along the uneroded edge, for its depth.
-  const along = (point: { x: number; y: number }) =>
-    fullLength > 0 ? Math.hypot(point.x - fullA.x, point.y - fullA.y) / fullLength : 0;
-  const depthA = fromProjected.depth + (toProjected.depth - fromProjected.depth) * along(a);
-  const depthB = fromProjected.depth + (toProjected.depth - fromProjected.depth) * along(b);
   const highlighted = highlights.creases.has(edgeIndex);
   const previousLineWidth = ctx.lineWidth;
   ctx.lineWidth = ink.width;
@@ -1032,7 +1027,7 @@ function drawVisibleEdgeSegment(
     const point = {
       x: a.x + (b.x - a.x) * t,
       y: a.y + (b.y - a.y) * t,
-      depth: depthA + (depthB - depthA) * t,
+      depth: a.depth + (b.depth - a.depth) * t,
     };
     if (edgePointIsVisible(point, depthSurface)) {
       segmentStart ??= point;

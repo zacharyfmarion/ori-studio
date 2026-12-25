@@ -113,15 +113,38 @@
   text-align: center;
 }
 
-.instruction {
-  display: -webkit-box;
-  margin: 0;
+/*
+ * The instruction's place, read (.caption) or written (.editor): the rest of
+ * the card, however tall its row, so all of it can be double-clicked. One box
+ * for both, so the words stay where they are as the field opens on them.
+ */
+.caption,
+.editor {
+  min-width: 0;
   padding: var(--space-2);
-  overflow: hidden;
   border-top: 1px solid var(--border-subtle);
   color: var(--text-secondary);
   font-size: 0.74rem;
   line-height: 1.4;
+}
+
+.caption[data-editable] {
+  cursor: text;
+}
+
+/* Inset, and rounded as the card's bottom corners are: the card clips what is outside it. */
+.editor {
+  border-radius: 0 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px);
+  background: var(--bg-secondary);
+  box-shadow: inset 0 0 0 2px var(--accent-primary);
+  color: var(--text-primary);
+  cursor: text;
+}
+
+.instruction {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
   overflow-wrap: anywhere;
   white-space: pre-line;
   -webkit-box-orient: vertical;

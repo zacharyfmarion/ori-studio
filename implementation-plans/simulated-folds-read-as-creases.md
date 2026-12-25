@@ -67,13 +67,38 @@ Pose's Simulated view needs WebGL2, so the canvas-2D fallback is not reachable
 from Pose today; it reads the option all the same, so the surface option means
 one thing on every path.
 
+### With the shortest aux crease (#863)
+
+Main leaves out an aux crease under 0.75% of the sheet, judged on the whole
+crease: each edge carries the run it is a piece of (`creaseRuns.ts`), found on
+the flat sheet, where every fold is an edge, so a run stops at each fold, and
+it is eroded at its crease's ends rather than its own. A fold short of the
+angle is drawn in the aux pen, so both rules reach it:
+
+- It is measured as one aux crease is, by its whole fold: `meshFoldRuns` joins
+  the fold edges on one line, mountain or valley, into a run that never
+  retreats (`foldRuns`). A fold's pieces are never left out for their own
+  length, then, and it still runs to both its ends.
+- An aux crease's run keeps its flat-sheet length, but each of its ends
+  retreats only while the frame's outline holds that end: the crease's ends,
+  not its piece's (`meshAuxCreases` states them as `auxRunEnds`;
+  `foldEdgesInFrame` returns the frame's runs, and the shader asks
+  `onOutline` about `a_endA`/`a_endB`).
+
+Left as it is: across a fold short of the angle an aux crease is drawn
+unbroken but measured on each side of the fold, so a stretch under 0.75% of
+the sheet between two such folds, or past one, is left out though the line
+carries on. Measuring it whole would mean joining runs across the frame's
+bent folds every frame, on the GPU too.
+
 ## Affected Areas
 
-- `packages/origami-simulator/src/foldEdges.ts` (new), `paperScene.ts`,
+- `packages/origami-simulator/src/foldEdges.ts` (new), `creaseRuns.ts` (fold
+  runs, crease ends), `edgeBoundary.ts`, `paperScene.ts`,
   `webgl/meshRenderer.ts`, `index.ts`, and their tests.
 - `apps/web/src/simulator/` — `simulatorSession.ts` (scene options),
   `SimulatorViewport.tsx` and `simulatorPalette.ts` (surface option),
-  `canvas2dFrame.ts` (fallback).
+  `canvas2dFrame.ts` (fallback), `renderModel.ts` (crease ends).
 - `apps/web/src/diagram/pictures/diagramPaperStyle.ts` (the constant),
   `components/diagram/DiagramPoseSimulatedView.tsx`,
   `diagram/capture/useDiagramSimulatedPose.ts`,
@@ -101,3 +126,7 @@ one thing on every path.
   rule, the shader and the scene, with tests.
 - [x] The headless 0% capture keeps the rule where main moved it
   (`simulateFlatFrom`), with a test that fails without it.
+- [x] Merged with main's shortest aux crease (#863): a fold short of the angle
+  is measured by its whole fold, and an aux crease's ends retreat per frame,
+  in the scene, the shader and the fallback, with tests (the scene's fails
+  with main's runs put back).

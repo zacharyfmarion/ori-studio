@@ -141,10 +141,12 @@ function createDeps() {
       diagramView: 'steps' as WorkspaceState['diagramView'],
       diagramDetail: null as 'pose' | 'annotate' | null,
       diagramSelectedAnnotationId: null as string | null,
+      diagramSelectedAnnotationIds: [] as readonly string[],
       diagramAnnotateTool: null as WorkspaceState['diagramAnnotateTool'],
       diagramSelectedPathNode: null as WorkspaceState['diagramSelectedPathNode'],
       confirmDeleteDiagramSteps: vi.fn().mockResolvedValue(true),
       selectAllDiagramSteps: vi.fn(),
+      selectAllDiagramAnnotations: vi.fn(),
       editDiagramAnnotations: vi.fn().mockReturnValue(true),
     },
     layout: {
@@ -638,7 +640,16 @@ describe('menu actions', () => {
       0,
       (prefix) => (prefix === 'step' ? 'step-2' : `${prefix}-1`)
     );
-    deps.workspace.diagram = document;
+    const marks = ['annotation-a', 'annotation-b', 'annotation-c'].map((id) => ({
+      id,
+      kind: 'circle' as const,
+      from: [0.5, 0.5] as [number, number],
+      to: [0.5, 0.5] as [number, number],
+    }));
+    deps.workspace.diagram = {
+      ...document,
+      steps: [{ ...document.steps[0]!, annotations: marks }],
+    };
     deps.workspace.diagramSelectedStepId = 'step-2';
     deps.workspace.diagramDetail = 'annotate';
     const handle = createMenuActionHandler(deps);
@@ -655,6 +666,13 @@ describe('menu actions', () => {
     const kept = edit([{ id: 'annotation-a' }, { id: 'annotation-b' }]);
     expect(kept).toEqual([{ id: 'annotation-a' }]);
     expect(deps.workspace.confirmDeleteDiagramSteps).not.toHaveBeenCalled();
+
+    // Several selected: all of them, as one edit.
+    deps.workspace.diagramSelectedAnnotationIds = ['annotation-a', 'annotation-b'];
+    await expect(handle('edit.delete')).resolves.toBe(true);
+    const [, label, editSeveral] = deps.workspace.editDiagramAnnotations.mock.calls[1]!;
+    expect(label).toBe('Delete annotations');
+    expect(editSeveral(marks).map(({ id }: { id: string }) => id)).toEqual(['annotation-c']);
 
     // A step with nothing to annotate shows Pose, and Delete is the step's again.
     deps.workspace.diagram = {
@@ -1792,9 +1810,39 @@ describe('Select All in the Diagram', () => {
     state().setDiagramView('pages');
     expect(selectWorkspaceCapabilities(state())['edit.selectAll']).toMatchObject({
       enabled: false,
-      reason: 'Select All works in the Steps view',
+      reason: 'Select All works in the Steps view and in Annotate',
     });
     await expect(handleMenuAction('edit.selectAll')).resolves.toBe(false);
     expect(state().diagramSelectedStepIds).toEqual([first]);
+  });
+
+  it('selects every mark on the step in Annotate, and says to draw first where there is none', async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3" viewBox="0 0 4 3"/>';
+    state().addDiagramPictures([
+      { id: 'asset-1', kind: 'svg', svg, widthPx: 4, heightPx: 3, bytes: svg.length },
+    ]);
+    const stepId = state().diagramSelectedStepId!;
+    state().openDiagramStep(stepId, 'annotate');
+    expect(selectWorkspaceCapabilities(state())['edit.selectAll']).toMatchObject({
+      enabled: false,
+      reason: 'Draw on this step first',
+    });
+    await expect(handleMenuAction('edit.selectAll')).resolves.toBe(false);
+
+    const mark = (id: string, x: number) =>
+      ({ id, kind: 'star', from: [x, 0.3], to: [x, 0.3] }) as const;
+    state().editDiagramAnnotations(stepId, 'Add', () => [mark('a', 0.2), mark('b', 0.6)] as never);
+    expect(selectWorkspaceCapabilities(state())['edit.selectAll']).toMatchObject({
+      enabled: true,
+      reason: 'Select every annotation on this step',
+    });
+    await expect(handleMenuAction('edit.selectAll')).resolves.toBe(true);
+    expect(state().diagramSelectedAnnotationIds).toEqual(['a', 'b']);
+    // The steps' own selection is untouched, and Annotate still open.
+    expect(state().diagramSelectedStepIds).toEqual([stepId]);
+    expect(state().diagramDetail).toBe('annotate');
+    // Pose has no marks to select.
+    state().openDiagramStep(stepId, 'pose');
+    expect(selectWorkspaceCapabilities(state())['edit.selectAll'].enabled).toBe(false);
   });
 });

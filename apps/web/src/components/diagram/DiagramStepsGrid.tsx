@@ -15,7 +15,7 @@ import type { DiagramCardLinks } from '../../diagram/capture/useCardLinks';
 import type { StepPageFit } from '../../diagram/pages/pageOverflow';
 import { enlargedChips } from '../../diagram/zoom/zoomActions';
 import { useDiagramStepsDrag } from '../../diagram/useDiagramStepsDrag';
-import type { StepPress } from '../../lib/steps/stepSelection';
+import type { ListPress } from '../../lib/listSelection';
 import { StepsGrid, type StepsGridDropTarget } from '../ui/steps/StepsGrid';
 import { DiagramStepCard, DiagramTurnCard, diagramDragFace } from './DiagramStepCard';
 
@@ -75,7 +75,7 @@ export function DiagramStepsGrid({
   dropTarget: string | null;
   readOnly: boolean;
   /** A press on a card, with its modifiers (`pressDiagramStep`). */
-  onPress: (stepId: string, press: StepPress) => void;
+  onPress: (stepId: string, press: ListPress) => void;
   /** A press between or below the cards: nothing selected. */
   onClear: () => void;
   /** A card's menu at a point: a finger's long press on a selected card, let go where it held. */

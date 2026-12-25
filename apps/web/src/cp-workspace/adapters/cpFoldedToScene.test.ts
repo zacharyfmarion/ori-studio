@@ -4,6 +4,7 @@ import type {
   PaperItem,
   PaperLineItem,
   PaperScene,
+  ScenePoint,
 } from '@treemaker/origami-simulator';
 import { DEFAULT_PAPER_PAGE } from '../../lib/paper/paperPage';
 import { builtInPaperPreset } from '../../lib/paper/paperPresets';
@@ -23,7 +24,7 @@ import {
 import { paperSceneToSvg } from '../../lib/paper/paperSvg';
 import {
   applyFoldedPlacementToPoint,
-  cpContradictionFaceFills,
+  cpConflictFaceFills,
   cpUserAnchorForLineIds,
   placeFoldedFigureBesideCp,
   cpFoldedToScene,
@@ -632,7 +633,7 @@ describe('foldedFigureUserBounds', () => {
   });
 });
 
-describe('cpContradictionFaceFills', () => {
+describe('cpConflictFaceFills', () => {
   const quad = (x: number, y: number) => [
     { x, y },
     { x: x + 10, y },
@@ -650,11 +651,11 @@ describe('cpContradictionFaceFills', () => {
   }
 
   it('is empty when no figure has a contradiction', () => {
-    expect(cpContradictionFaceFills([figureWithContradiction(null)]).count).toBe(0);
+    expect(cpConflictFaceFills([figureWithContradiction(null)]).count).toBe(0);
   });
 
   it('triangulates both contradicting faces as translucent red, in model coords', () => {
-    const geo = cpContradictionFaceFills([
+    const geo = cpConflictFaceFills([
       figureWithContradiction({ upper: quad(0, 0), lower: quad(20, 0) }),
     ]);
     // two quads -> 2 triangles each -> 12 vertices
@@ -672,7 +673,7 @@ describe('cpContradictionFaceFills', () => {
   });
 
   it('skips degenerate (sub-triangle) face rings', () => {
-    const geo = cpContradictionFaceFills([
+    const geo = cpConflictFaceFills([
       figureWithContradiction({
         upper: [
           { x: 0, y: 0 },
@@ -1486,6 +1487,23 @@ describe('a stored PaperScene', () => {
     expect(eroded.strokes.count).toBe(1);
     expect(eroded.strokes.a[0]).toBeGreaterThan(0);
     expect(eroded.strokes.b[0]).toBeLessThan(10);
+  });
+
+  it('leaves out an aux crease too short to read as a line, as the figure’s file does', () => {
+    // A sheet of 1000: 7.5 is the shortest. One crease 7 long, and the two pieces, 5 and 4, of one 9 long.
+    const aux = (a: ScenePoint, b: ScenePoint): PaperLineItem => ({
+      ...MOUNTAIN,
+      role: 'aux',
+      a,
+      b,
+    });
+    const items = [aux([0, 2], [7, 2]), aux([0, 4], [5, 4]), aux([5, 4], [9, 4]), MOUNTAIN];
+    const drawn = cpFoldedToScene([sceneFigure(items, 1000)], undefined, undefined, undefined, () =>
+      style()
+    );
+    expect(drawn.strokes.count).toBe(3);
+    const { svg } = paperSceneToSvg(scene(items, 1000), style(), DEFAULT_PAPER_PAGE, 'figure');
+    expect(svg.match(/<line /g)).toHaveLength(3);
   });
 
   it('boxes and pivots a framed figure on its frame, not on the picture inside it', () => {

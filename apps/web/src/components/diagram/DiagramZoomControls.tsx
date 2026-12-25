@@ -4,6 +4,7 @@ import type {
   DiagramZoomEdge,
   DiagramZoomShape,
 } from '../../diagram/document/diagramDocument';
+import { chosenValue, sharedValue } from '../../diagram/annotate/sharedValue';
 import { useZoomControls, type ZoomControlsTarget } from '../../diagram/zoom/useZoomControls';
 import { FieldRow } from '../ui/fieldRows';
 import { SegmentedControl } from '../ui/SegmentedControl';
@@ -23,7 +24,7 @@ import styles from './DiagramZoomControls.module.css';
  * Go to its area, with a note on what places the frame again. Each change is
  * one undo step (`useZoomControls`). Size, the Anchor row and the read-out
  * are the rows Annotate's Step pane draws for the step's frame too
- * (`DiagramZoomRows`).
+ * (`DiagramZoomRows`). Several areas have their Shape, Size and Edge alone.
  */
 export function DiagramZoomControls({
   step,
@@ -34,7 +35,7 @@ export function DiagramZoomControls({
 }) {
   const { t } = useTranslation();
   const controls = useZoomControls(step, target);
-  const { editable, shape, edge } = controls;
+  const { editable, looks } = controls;
   const shapeLabel = t('panels:diagram.annotations.enlargeShape', 'Shape');
   const edgeLabel = t('panels:diagram.annotations.enlargeEdge', 'Edge');
   const noOutline = t(
@@ -49,7 +50,7 @@ export function DiagramZoomControls({
           size="sm"
           iconsOnly
           aria-label={shapeLabel}
-          value={shape}
+          value={chosenValue(sharedValue(looks, ({ shape }) => shape))}
           disabled={!editable}
           options={(['circle', 'rounded'] as const).map((value) => {
             const label =
@@ -66,7 +67,9 @@ export function DiagramZoomControls({
         <SegmentedControl<DiagramZoomEdge>
           size="sm"
           aria-label={edgeLabel}
-          value={controls.cutAvailable ? edge : 'whole'}
+          value={
+            controls.cutAvailable ? chosenValue(sharedValue(looks, ({ edge }) => edge)) : 'whole'
+          }
           disabled={!editable}
           options={[
             {
@@ -90,7 +93,7 @@ export function DiagramZoomControls({
         />
       </FieldRow>
       <ZoomAnchorRow controls={controls} />
-      <ZoomReadout controls={controls} />
+      {!controls.several && <ZoomReadout controls={controls} />}
       {controls.on === 'frame' && (
         // Update is offered only while the step is out of date (review of review fix 4), which the row's subtitle says.
         <ZoomNote>

@@ -1,5 +1,5 @@
-import { createInstance, type TFunction } from 'i18next';
 import { describe, expect, it, vi } from 'vitest';
+import { englishT } from '../../i18n/english.testSupport';
 import { diagramStepCommand, type DiagramStepAction } from './diagramActions';
 import {
   buildDiagramBatchActions,
@@ -7,13 +7,6 @@ import {
   type DiagramBatchActionState,
 } from './diagramBatchActions';
 import { diagramStepMenuItems } from './diagramContextMenu';
-
-/** English, from the inline defaults: plurals resolved as the app resolves them. */
-function englishT(): TFunction {
-  const instance = createInstance();
-  void instance.init({ lng: 'en', resources: {}, initImmediate: false });
-  return instance.t.bind(instance) as TFunction;
-}
 
 const t = englishT();
 
@@ -30,8 +23,10 @@ const BASE: DiagramBatchActionState = {
   canMoveLater: true,
   refreshable: 2,
   poseAgain: 0,
-  refreshing: null,
+  run: null,
   placed: true,
+  takesView: true,
+  foldLines: { add: true, remove: false, adding: false },
 };
 
 function build(state: Partial<DiagramBatchActionState> = {}) {
@@ -42,6 +37,7 @@ function build(state: Partial<DiagramBatchActionState> = {}) {
     duplicate: vi.fn(),
     move: vi.fn(),
     moveTo: vi.fn(),
+    switchFoldLines: vi.fn(),
     resetLayout: vi.fn(),
     remove: vi.fn(),
   };
@@ -67,6 +63,7 @@ describe('the verbs on several selected steps', () => {
       'refresh-picture',
       'duplicate',
       'move › move-earlier, move-later',
+      'add-fold-lines',
       'reset-layout',
       '—',
       'delete',
@@ -77,6 +74,7 @@ describe('the verbs on several selected steps', () => {
     expect(label('duplicate')).toBe('Duplicate 4 Steps');
     expect(label('move-earlier')).toBe('Earlier');
     expect(label('move-later')).toBe('Later');
+    expect(label('add-fold-lines')).toBe('Add Fold Lines');
     expect(label('reset-layout')).toBe('Reset Layout');
     expect(label('delete')).toBe('Delete 4 Steps');
     expect(diagramStepCommand(batch.actions, 'delete')?.danger).toBe(true);
@@ -134,8 +132,12 @@ describe('what is left out', () => {
     expect(both.some((row) => row.startsWith('move'))).toBe(false);
   });
 
-  it('leaves Refresh out with nothing behind, and Reset Layout with nothing placed', () => {
-    const { batch } = build({ refreshable: 0, placed: false });
+  it('leaves Refresh out with nothing behind, Reset Layout with nothing placed, and either fold lines verb with nothing to do', () => {
+    const { batch } = build({
+      refreshable: 0,
+      placed: false,
+      foldLines: { add: false, remove: false, adding: false },
+    });
     expect(rows(batch.actions)).toEqual([
       'duplicate',
       'move › move-earlier, move-later',
@@ -199,6 +201,7 @@ describe('what is left out', () => {
       canDuplicate: false,
       refreshable: 0,
       placed: false,
+      foldLines: { add: false, remove: false, adding: false },
     });
     expect(batch.title).toBe('2 turns');
     expect(batch.position).toBeNull();
@@ -207,11 +210,43 @@ describe('what is left out', () => {
   });
 });
 
+describe('fold lines', () => {
+  it('are added to the steps without and taken from those with, both offered on a mixed selection', () => {
+    const { batch, deps } = build({ foldLines: { add: true, remove: true, adding: false } });
+    const ids = rows(batch.actions);
+    expect(ids.slice(ids.indexOf('add-fold-lines'))).toEqual([
+      'add-fold-lines',
+      'remove-fold-lines',
+      'reset-layout',
+      '—',
+      'delete',
+    ]);
+    diagramStepCommand(batch.actions, 'add-fold-lines')!.run();
+    diagramStepCommand(batch.actions, 'remove-fold-lines')!.run();
+    expect(deps.switchFoldLines.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it('wait, saying so, while they are worked out', () => {
+    const { batch } = build({ foldLines: { add: true, remove: false, adding: true } });
+    expect(diagramStepCommand(batch.actions, 'add-fold-lines')).toMatchObject({
+      disabled: false,
+      waiting: true,
+      hint: 'Finding the folds between these steps',
+    });
+  });
+});
+
 describe('a diagram that opens read-only', () => {
   it('offers the verbs that would change it greyed, saying why, and Position fixed', () => {
     const { batch } = build({ readOnly: true });
     const hint = 'This diagram was made with a newer Ori Studio and opens read-only';
-    for (const id of ['refresh-picture', 'duplicate', 'reset-layout', 'delete'] as const) {
+    for (const id of [
+      'refresh-picture',
+      'duplicate',
+      'add-fold-lines',
+      'reset-layout',
+      'delete',
+    ] as const) {
       expect(diagramStepCommand(batch.actions, id), id).toMatchObject({ disabled: true, hint });
     }
     const move = batch.actions.find((action) => action.kind === 'group');
@@ -223,7 +258,7 @@ describe('a diagram that opens read-only', () => {
 describe('while a refresh runs', () => {
   it('offers its Stop in Refresh’s place, how far it is, whether or not this selection started it', () => {
     for (const refreshable of [2, 0]) {
-      const { batch, deps } = build({ refreshable, refreshing: { done: 1, total: 2 } });
+      const { batch, deps } = build({ refreshable, run: { kind: 'refresh', done: 1, total: 2 } });
       expect(rows(batch.actions)[0]).toBe('stop-refreshing');
       const stop = diagramStepCommand(batch.actions, 'stop-refreshing')!;
       expect(stop).toMatchObject({ label: 'Stop Refreshing (1 of 2)', disabled: false });
