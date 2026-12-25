@@ -1338,8 +1338,14 @@ export interface DiagramBehind {
 export interface DiagramUnder {
   from?: number;
   to?: number;
-  /** A fold arrow left out where it is under the paper, rather than dotted. */
+  /** A fold, white or solid arrow left out where it is under the paper, rather than dotted. */
   hidden?: true;
+  /**
+   * A valley or mountain line dotted in its own pen where it is under the
+   * paper. Unsaid, in the edges': one saved before it could say. Only ever
+   * written true.
+   */
+  ownPen?: true;
 }
 
 /**
@@ -1473,9 +1479,9 @@ export interface KnownDiagramAnnotation {
    */
   shortDividers?: true;
   /**
-   * How deep a fold or pleat arrow, a valley, mountain or solid line, or a
-   * circle goes in the folds: dotted where it is under the paper, on a flat
-   * fold, the one picture that knows its layers. Unsaid, in front.
+   * How deep a fold, pleat, white or solid arrow, a valley, mountain or solid
+   * line, or a circle goes in the folds: dotted where it is under the paper, on
+   * a flat fold, the one picture that knows its layers. Unsaid, in front.
    */
   under?: DiagramUnder;
   /**
@@ -2850,7 +2856,8 @@ const SAME_PLACE = 0.01;
 /**
  * A mark a capture brought, with the Depths a new one gives it: those of the
  * one of `laid` that runs from the same place to the same place. As it is with
- * no such mark, and for one from before marks had Depths (`behind`).
+ * no such mark, and for one from before marks had Depths (`behind`); and one
+ * under the paper already keeps the pen its dots are in.
  */
 function asDeepAs(
   laid: readonly KnownDiagramAnnotation[],
@@ -2861,7 +2868,9 @@ function asDeepAs(
   const same = laid.find(
     (each) => each.kind === mark.kind && near(each.from, mark.from) && near(each.to, mark.to)
   );
-  return same && !mark.behind ? withUnder(mark, same.under ?? {}) : mark;
+  if (!same || mark.behind) return mark;
+  const { ownPen } = mark.under ?? same.under ?? {};
+  return withUnder(mark, { ...same.under, ownPen });
 }
 
 /** The side of the paper a render shows: a flat fold's, or a crease pattern's paper colour; the front for a view that says none. */

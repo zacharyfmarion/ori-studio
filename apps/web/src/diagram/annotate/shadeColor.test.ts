@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   autoShadePaint,
+  colorsApart,
   MAX_PICKED_OPACITY,
   pickedShadePaint,
   shadedColor,
@@ -56,5 +57,15 @@ describe('a picked shade colour', () => {
     expect(pickedShadePaint('#000000')).toEqual({ color: '#000000', opacity: MAX_PICKED_OPACITY });
     expect(shadedColor('#ffffff', pickedShadePaint('#000000'))).toBe('#333333');
     expect(pickedShadePaint('#ffffff').opacity).toBe(0);
+  });
+});
+
+describe('how far apart two colours look', () => {
+  it('is nothing for one and the same, 100 for black and white, and as much for a hue as for a tone', () => {
+    expect(colorsApart('#0033cc', '#0033CC')).toBe(0);
+    expect(colorsApart('#000000', '#ffffff')).toBeCloseTo(100, 1);
+    // A dark grey is nearer black than the darkest blue is.
+    expect(colorsApart('#000000', '#222222')).toBeLessThan(15);
+    expect(colorsApart('#000000', '#000080')).toBeGreaterThan(50);
   });
 });

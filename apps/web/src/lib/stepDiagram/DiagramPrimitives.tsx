@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import type {
   Arrowhead,
   DiagramProjector,
@@ -15,7 +15,6 @@ import {
   arcExtent,
   arcPieces,
   arcPathData,
-  arrowheadCorners,
   arrowheadExtent,
   arrowheadPath,
   angleMarkDrawn,
@@ -27,7 +26,6 @@ import {
   erodeCreaseOnSheet,
   foldArrowDrawn,
   halfArrowheadPath,
-  headReadsInDots,
   offPaperPathData,
   oneWayArrowDrawn,
   paperRingPoints,
@@ -40,7 +38,6 @@ import {
   polygonPathData,
   polylinePathData,
   polylinePieces,
-  projectPath,
   projectedPathLength,
   pushArrowDrawn,
   pushArrowMiterLimit,
@@ -58,17 +55,21 @@ import {
   eyePathData,
   strokePieces,
   turnOverDrawn,
-  whiteArrowDrawn,
   STAR_MITER_LIMIT,
   EYE_MITER_LIMIT,
   WHITE_ARROW_MITER_LIMIT,
 } from './stepDiagramGeometry';
 import type {
-  DiagramHeadCover,
   DiagramLineStyleName,
+  GoingUnder,
+  PaperCover,
   StepDiagramPrimitive,
 } from './stepDiagramModel';
-import { tuckedFoldArrow, tuckedOneWayArrow, tuckedPathArrow } from './tuckedArrowGeometry';
+import { arrowAtDepths, arrowUnder, type ArrowPrimitive } from './arrowUnder';
+import { dotOutline } from './outlineDots';
+import { coverOfInk, leftOpen } from './paperOver';
+import { lineUnder, ringUnder } from './strokeUnder';
+import { whiteArrowInk } from './whiteArrowUnder';
 import { centredDashOffset } from '../paper/paperSvg';
 import { turnRotationGlyphText } from '../steps/turn';
 import type { DiagramInlineInk, DiagramInlineStroke } from './diagramColors';
@@ -314,17 +315,9 @@ function hiddenDots(width: number, length: number) {
   };
 }
 
-/**
- * One side of a head under the paper, dotted: one pen on, one off, closer than
- * a stroke's, as a side is only a few pens long, with a dot on each corner.
- */
-function headDots(width: number, length: number) {
-  const period = length / Math.max(1, Math.round(length / (2 * width)));
-  return {
-    strokeDasharray: `${width} ${Math.max(0, period - width)}`,
-    strokeDashoffset: width / 2,
-    strokeLinecap: 'butt' as const,
-  };
+/** Whether a mark's stretches behind a flap reach its end. */
+function endsHidden(hidden: HiddenStretches | undefined): boolean {
+  return hidden?.[hidden.length - 1]?.[1] === 1;
 }
 
 /** A run of lines' length. */
@@ -596,131 +589,157 @@ function strokeInk(stroke: DiagramInlineStroke, penOpacity: number | undefined) 
  * A fold arrow's head: filled, or a mountain fold's an outline in the shaft's
  * pen but solid, its one barb standing away from `mountain`. On the paper that
  * one is hollow. Off it there is nothing to cover, and at the end of a stretch
- * under the paper (`hidden`) what shows inside is the paper over it. Either is
- * an outline in dots there where it is `dotted`, at its full size
- * ({@link headReadsInDots}).
+ * `under` the paper what shows inside is the paper over it.
  */
 function foldArrowhead(
   inks: DiagramRenderContext,
   stroke: ReturnType<typeof strokeAttributes>,
-  {
-    head,
-    mountain,
-    hidden,
-    dotted,
-  }: {
-    head: Arrowhead;
-    mountain: SvgPoint | null;
-    hidden?: HiddenStretches;
-    dotted?: boolean;
-  }
+  { head, mountain, under }: { head: Arrowhead; mountain: SvgPoint | null; under: boolean },
+  clip: PaperClip = UNCLIPPED
 ): ReactNode {
-  const arrowInk = inked(inks, 'step-diagram__arc step-diagram__line--arrow', (ink) =>
-    strokeInk(ink.lines.arrow, stroke.strokeOpacity)
-  );
-  if (dotted && headReadsInDots(head, inks.project)) {
-    const corners = arrowheadCorners(head, mountain);
-    return (
-      <>
-        {corners.map((corner, side) => {
-          const next = corners[(side + 1) % corners.length]!;
-          return (
-            <path
-              key={side}
-              d={polylinePathData([
-                [corner.x, corner.y],
-                [next.x, next.y],
-              ])}
-              {...stroke}
-              {...headDots(stroke.strokeWidth, Math.hypot(next.x - corner.x, next.y - corner.y))}
-              {...arrowInk}
-            />
-          );
-        })}
-      </>
-    );
-  }
   if (!mountain)
-    return (
+    return clip.ink(
       <path
         d={arrowheadPath(head)}
         {...inked(inks, 'step-diagram__arrowhead', (ink) => ({ fill: ink.arrowhead }))}
       />
     );
   const d = halfArrowheadPath(head, mountain);
-  const under = hidden?.[hidden.length - 1]?.[1] === 1;
   return (
     <>
-      {!under && !inks.offPaper && hollow(inks, d)}
-      <path d={d} {...stroke} strokeDasharray={undefined} strokeLinejoin="miter" {...arrowInk} />
+      {!under && !inks.offPaper && clip.hollow(hollow(inks, d))}
+      {clip.ink(
+        <path
+          d={d}
+          {...stroke}
+          strokeDasharray={undefined}
+          strokeLinejoin="miter"
+          {...inked(inks, 'step-diagram__arc step-diagram__line--arrow', (ink) =>
+            strokeInk(ink.lines.arrow, stroke.strokeOpacity)
+          )}
+        />
+      )}
     </>
   );
 }
 
 /**
- * A fold arrow whose stretches under the paper are left out
- * (`tuckedArrowGeometry`): its strokes in front as SVG path data, solid, and
- * its head ({@link foldArrowhead}) clipped by the faces it goes under the edge
- * of (`cover`). The clips are written once, beside the arrow, however many
- * times the paper's edge has it drawn.
+ * Closed outlines filled in one of the pens' ink: what is drawn of a mark that
+ * goes under the paper (`strokeUnder`). On screen they are an arrowhead's; only
+ * an annotation goes under the paper, and its colours are always its own.
  */
-function leftOutArrow(
-  context: DiagramRenderContext,
-  index: number,
-  arrow: {
-    strokes: readonly string[];
-    head: Arrowhead;
-    mountain: SvgPoint | null;
-    cover: DiagramHeadCover | undefined;
-  }
+function filledOutlines(
+  inks: DiagramRenderContext,
+  outlines: readonly (readonly SvgPoint[])[],
+  pen: (ink: DiagramInlineInk) => DiagramInlineStroke,
+  penOpacity?: number
 ): ReactNode {
-  const { project } = context;
-  const stroke = strokeAttributes('arrow', project.ink, project.dashScale, project.pens);
-  const under = underCover(arrowheadExtent(arrow.head), stroke.strokeWidth, arrow.cover, project);
-  const drawn = onAndOffPaper(context, index, (inks) => {
-    const arrowInk = inked(inks, 'step-diagram__arc step-diagram__line--arrow', (ink) =>
-      strokeInk(ink.lines.arrow, stroke.strokeOpacity)
-    );
-    const head = foldArrowhead(inks, stroke, arrow);
-    return (
-      <g key={index} {...inked(inks, 'step-diagram__arrow', () => ({}))}>
-        {arrow.strokes.map((d, part) => (
-          <path key={part} d={d} {...stroke} {...arrowInk} />
-        ))}
-        {under ? under.clip(head) : head}
-      </g>
-    );
-  });
-  return under ? (
-    <g key={index}>
-      {under.defs}
-      {drawn}
-    </g>
-  ) : (
-    drawn
+  if (outlines.length === 0) return null;
+  return (
+    <path
+      d={outlines.map(polygonPathData).join(' ')}
+      {...inked(inks, 'step-diagram__arrowhead', (ink) => {
+        const { stroke, strokeOpacity } = strokeInk(pen(ink), penOpacity);
+        return { fill: stroke, fillOpacity: strokeOpacity };
+      })}
+    />
   );
 }
 
 /**
- * How a head tucked under a flap with its arrow is clipped by the faces over
- * its end — `cover`, rings in the primitives' space — so the paper hides its
- * point, as it hides the stretch of arrow under it: the clips (`defs`), and
- * the head wrapped in them (`clip`). Each face that comes near the head is a
- * clip of its own, the box round the head less the face (evenodd), and the
- * clips are nested, so the head is drawn only where it is under none of
- * them: one evenodd path of every face would draw it again where two of them
- * overlap, and the faces over one end are stacked. `reach` is the head's
- * outline, and `pen` the stroke drawn round it, if any. Each clip's id is its
- * outline's hash, so two drawings that share an id share its geometry. Null
- * with no face near the head: it is drawn as it is.
+ * An arrow at its Depths ({@link arrowUnder}): its strokes and dots, and its
+ * head where that is solid, clipped by the paper over it.
+ */
+function arrowUnderPaper(
+  context: DiagramRenderContext,
+  index: number,
+  primitive: ArrowPrimitive
+): ReactNode {
+  const { project } = context;
+  const arrow = arrowUnder(primitive, project, context.marks);
+  if (!arrow) return null;
+  const { ink, head } = arrow;
+  const stroke = strokeAttributes('arrow', project.ink, 1, project.pens);
+  const reach = head ? arrowheadExtent(head.head) : [];
+  return clippedByPaper(
+    index,
+    [
+      underCover(
+        reach,
+        stroke.strokeWidth,
+        head?.over ? [head.over] : [],
+        project,
+        Boolean(head?.mountain)
+      ),
+    ],
+    ([clip]) =>
+      onAndOffPaper(context, index, (inks) => (
+        <g key={index} {...inked(inks, 'step-diagram__arrow', () => ({}))}>
+          {filledOutlines(inks, ink, ({ lines }) => lines.arrow, stroke.strokeOpacity)}
+          {head && foldArrowhead(inks, stroke, head, clip)}
+        </g>
+      ))
+  );
+}
+
+/**
+ * A mark whose parts are drawn through the clips of the paper over each, or, with
+ * none, as they are. The clips are written once, beside the mark, however many
+ * times the paper's edge has it drawn.
+ */
+function clippedByPaper(
+  index: number,
+  under: readonly ReturnType<typeof underCover>[],
+  draw: (clips: readonly PaperClip[]) => ReactNode
+): ReactNode {
+  const shapes = draw(under.map((clip) => clip ?? UNCLIPPED));
+  if (under.every((clip) => clip === null)) return shapes;
+  return (
+    <g key={index}>
+      {under.map((clip, part) => (
+        <Fragment key={part}>{clip?.defs}</Fragment>
+      ))}
+      {shapes}
+    </g>
+  );
+}
+
+/** A shape as the paper over it leaves it to be seen. */
+interface PaperClip {
+  /** Its ink, which may go a hair over the line that paper ends in (`GoingUnder.lap`). */
+  ink(shape: ReactNode): ReactNode;
+  /** What it is filled with where it is hollow, which goes over no line. */
+  hollow(shape: ReactNode): ReactNode;
+}
+
+const UNCLIPPED: PaperClip = { ink: (shape) => shape, hollow: (shape) => shape };
+
+/** How narrow a sliver of a mark nobody would see, in pens. */
+const UNSEEN = 0.01;
+
+/**
+ * How a head tucked under a flap with its arrow is clipped by the papers `over`
+ * its end, so they hide its point, as they hide the stretch of arrow under them:
+ * the clip (`defs`), and the head's parts wrapped in it. It is what their faces
+ * leave open of the box round the head, all in one outline. With a clip for each
+ * face, one inside the other, a line of ink would show between two that meet, as
+ * the edge of each clip is smoothed on its own, and under a deep pile they would be
+ * more than a browser can draw. `reach` is the head's outline, `pen` the stroke
+ * drawn round it, if any, and `isHollow` whether it is filled with more than its
+ * ink. A clip's id is its outline's hash, so two drawings that share an id share its
+ * geometry. Null with no face over the head, which is drawn as it is; with none of it
+ * left open, nothing is.
+ *
+ * A white arrow is clipped the same way, each part of it by the papers over that.
  */
 function underCover(
   reach: readonly SvgPoint[],
   pen: number,
-  cover: DiagramHeadCover | undefined,
-  project: DiagramProjector
-): { defs: ReactNode; clip: (head: ReactNode) => ReactNode } | null {
-  if (!cover?.length || reach.length === 0) return null;
+  over: readonly Pick<GoingUnder, 'cover' | 'lap'>[],
+  project: DiagramProjector,
+  isHollow: boolean
+): (PaperClip & { defs: ReactNode }) | null {
+  if (over.length === 0 || reach.length === 0) return null;
   // Round the head and its stroke, mitred: nothing of it is clipped by the box.
   const pad = 4 * pen;
   const xs = reach.map((point) => point.x);
@@ -731,43 +750,40 @@ function underCover(
     Math.max(...xs) + pad,
     Math.max(...ys) + pad,
   ];
-  const box = polygonPathData([
+  const box = [
     { x: minX, y: minY },
     { x: maxX, y: minY },
     { x: maxX, y: maxY },
     { x: minX, y: maxY },
-  ]);
-  const near = (ring: readonly SvgPoint[]) =>
-    ring.length >= 3 &&
-    ring.some((point) => point.x > minX) &&
-    ring.some((point) => point.x < maxX) &&
-    ring.some((point) => point.y > minY) &&
-    ring.some((point) => point.y < maxY);
-  const outlines = [
-    ...new Set(
-      cover
-        .map((ring) => ring.map((point) => project(point)))
-        .filter(near)
-        .map((ring) => `${box} ${polygonPathData(ring)}`)
-    ),
   ];
-  if (outlines.length === 0) return null;
-  const clips = outlines.map((d) => ({ d, id: `step-diagram-tuck-${textHash(d)}` }));
+  const clipOf = (cover: PaperCover) => {
+    const faces = cover.map((ring) => ring.map((point) => project(point)));
+    const open = leftOpen(box, faces, UNSEEN * pen);
+    if (!open) return null;
+    const d = open.map(polygonPathData).join(' ');
+    return { d, id: `step-diagram-tuck-${textHash(d)}` };
+  };
+  const ofInk = clipOf(over.flatMap(coverOfInk));
+  const ofHollow =
+    isHollow && over.some(({ lap }) => lap) ? clipOf(over.flatMap(({ cover }) => cover)) : ofInk;
+  if (!ofInk && !ofHollow) return null;
+  const clips = new Map([ofInk, ofHollow].flatMap((clip) => (clip?.d ? [[clip.id, clip.d]] : [])));
+  const through = (clip: typeof ofInk) => (shape: ReactNode) => {
+    if (!clip) return shape;
+    return clip.d ? <g clipPath={`url(#${clip.id})`}>{shape}</g> : null;
+  };
   return {
-    defs: (
+    defs: clips.size > 0 && (
       <defs>
-        {clips.map(({ d, id }) => (
+        {[...clips].map(([id, d]) => (
           <clipPath key={id} id={id}>
             <path d={d} clipRule="evenodd" />
           </clipPath>
         ))}
       </defs>
     ),
-    clip: (head) =>
-      clips.reduceRight<ReactNode>(
-        (inner, { id }) => <g clipPath={`url(#${id})`}>{inner}</g>,
-        head
-      ),
+    ink: through(ofInk),
+    hollow: through(ofHollow),
   };
 }
 
@@ -783,6 +799,8 @@ function diagramPrimitiveShape(
   // The face, which the sheet is filled with and a letter on it is haloed
   // in — not the projector's handedness (`DiagramRenderContext.back`).
   const { project, back } = context;
+  const atDepths = arrowAtDepths(primitive);
+  if (atDepths) return arrowUnderPaper(context, index, atDepths);
   switch (primitive.kind) {
     case 'sheet': {
       // Two opposite corners, not a top-left and a size: a mirrored
@@ -869,8 +887,21 @@ function diagramPrimitiveShape(
         x: from.x + (to.x - from.x) * share,
         y: from.y + (to.y - from.y) * share,
       });
+      const { goesUnder, hidden = [] } = primitive;
+      const under =
+        goesUnder &&
+        lineUnder([from, to], { hidden, goesUnder }, project, project.pens[primitive.style]);
       const draw = (inks: DiagramRenderContext) =>
-        pieces ? (
+        under ? (
+          <g key={index}>
+            {filledOutlines(
+              inks,
+              under,
+              ({ lines }) => ({ ...lines[primitive.style], ...(own ? { color: own } : {}) }),
+              stroke.strokeOpacity
+            )}
+          </g>
+        ) : pieces ? (
           <g key={index}>
             {pieces.map((piece, part) => {
               const [a, b] = [along(piece.start), along(piece.end)];
@@ -933,26 +964,6 @@ function diagramPrimitiveShape(
         primitive.tightReturn === true
       );
       if (!arrow) return null;
-      // Under the paper with its stretches there left out.
-      if (primitive.leftOut && primitive.hidden?.length) {
-        const left = tuckedFoldArrow(
-          primitive.out,
-          arrow,
-          project,
-          primitive.hidden,
-          primitive.headCover,
-          primitive.constantHead === true
-        );
-        return (
-          left &&
-          leftOutArrow(context, index, {
-            strokes: left.strokes.map((arc) => arcPathData(arc, project)),
-            head: left.head,
-            mountain: null,
-            cover: primitive.headCover,
-          })
-        );
-      }
       const stroke = strokeAttributes('arrow', project.ink, project.dashScale, project.pens);
       // Behind a flap (15e), its stretches there dotted: the return, running
       // back beside the stroke out, takes them from its other end.
@@ -977,11 +988,7 @@ function diagramPrimitiveShape(
               <path key={part} d={d} {...stroke} {...dots} {...arrowInk} />
             ))}
             {/* On the return's end and along it, so the stroke runs into the notch and its cap is buried in the head. */}
-            {foldArrowhead(inks, stroke, {
-              head: arrow.head,
-              mountain: null,
-              dotted: primitive.headDotted,
-            })}
+            {foldArrowhead(inks, stroke, { head: arrow.head, mountain: null, under: false })}
           </g>
         );
       });
@@ -995,26 +1002,6 @@ function diagramPrimitiveShape(
         primitive.constantHead === true
       );
       const mountain = primitive.fold === 'mountain' ? project(primitive.out.center) : null;
-      // Under the paper with its stretches there left out.
-      if (primitive.leftOut && primitive.hidden?.length) {
-        const left = tuckedOneWayArrow(
-          primitive.out,
-          arrow,
-          project,
-          primitive.hidden,
-          primitive.headCover,
-          primitive.constantHead === true
-        );
-        return (
-          left &&
-          leftOutArrow(context, index, {
-            strokes: left.strokes.map((arc) => arcPathData(arc, project)),
-            head: left.head,
-            mountain,
-            cover: primitive.headCover,
-          })
-        );
-      }
       const stroke = strokeAttributes('arrow', project.ink, project.dashScale, project.pens);
       // Behind a flap (15e), its stretches there dotted.
       const shaft = arrow.shaft
@@ -1037,8 +1024,7 @@ function diagramPrimitiveShape(
             {foldArrowhead(inks, stroke, {
               head: arrow.head,
               mountain,
-              hidden: primitive.hidden,
-              dotted: primitive.headDotted,
+              under: endsHidden(primitive.hidden),
             })}
           </g>
         );
@@ -1058,28 +1044,6 @@ function diagramPrimitiveShape(
         pathArrowFromTail(primitive)
       );
       if (!arrow) return null;
-      // Under the paper with its stretches there left out, measured along the
-      // path the arrow was just laid along.
-      if (primitive.leftOut && primitive.hidden?.length) {
-        const left = tuckedPathArrow(
-          projectPath(path, project),
-          primitive.fold,
-          arrow,
-          project,
-          primitive.hidden,
-          primitive.headCover,
-          primitive.constantHead === true
-        );
-        return (
-          left &&
-          leftOutArrow(context, index, {
-            strokes: [...left.shaft.map(cubicPathData), ...left.back.map(polylinePathData)],
-            head: left.head,
-            mountain: primitive.fold === 'mountain' ? left.inside : null,
-            cover: primitive.headCover,
-          })
-        );
-      }
       const stroke = strokeAttributes('arrow', project.ink, project.dashScale, project.pens);
       // Behind a flap (15e), its stretches there dotted, measured along the
       // path it was shaped as; the return takes them from its other end.
@@ -1112,8 +1076,7 @@ function diagramPrimitiveShape(
             {foldArrowhead(inks, stroke, {
               head: arrow.head,
               mountain: primitive.fold === 'mountain' ? arrow.inside : null,
-              hidden: primitive.hidden,
-              dotted: primitive.headDotted,
+              under: endsHidden(primitive.hidden),
             })}
           </g>
         );
@@ -1159,11 +1122,7 @@ function diagramPrimitiveShape(
               )}
             />
           ))}
-          {foldArrowhead(inks, stroke, {
-            head: arrow.head,
-            mountain: null,
-            dotted: primitive.headDotted,
-          })}
+          {foldArrowhead(inks, stroke, { head: arrow.head, mountain: null, under: false })}
         </g>
       ));
     }
@@ -1216,37 +1175,69 @@ function diagramPrimitiveShape(
       ));
     }
     case 'white-arrow': {
-      const outline = whiteArrowDrawn(primitive.path, primitive.width, primitive.tail, project);
-      if (!outline) return null;
-      const d = polygonPathData(outline);
       const stroke = strokeAttributes('arrow', project.ink, 1, project.pens);
+      const pen = stroke.strokeWidth;
+      const arrow = whiteArrowInk(primitive, project, pen);
+      if (!arrow) return null;
+      const isHollow = primitive.fill !== 'black';
+      const parts = arrow.parts.map(({ outline, sides, under }) => ({
+        clip: underCover(outline, pen, under, project, isHollow),
+        inside: polygonPathData(outline),
+        round: sides
+          ? sides.map((side) => polylinePathData(side.map(({ x, y }) => [x, y]))).join(' ')
+          : polygonPathData(outline),
+      }));
       // A push arrow's look along a path: hollow, the paper's face inside —
       // or solid (15d), the arrow's ink, as a filled head is — the outline in
       // the arrow's pen, solid, mitred to the white arrow's own limit, which
-      // its outline's corners were shaped to.
-      return onAndOffPaper(context, index, (inks) => (
-        <g key={index} {...inked(inks, 'step-diagram__arrow', () => ({}))}>
-          {primitive.fill === 'black' ? (
-            <path
-              d={d}
-              stroke="none"
-              {...inked(inks, 'step-diagram__arrowhead', (ink) => ({ fill: ink.arrowhead }))}
-            />
-          ) : (
-            hollow(inks, d)
-          )}
-          <path
-            d={d}
-            {...stroke}
-            strokeDasharray={undefined}
-            strokeLinejoin="miter"
-            strokeMiterlimit={WHITE_ARROW_MITER_LIMIT}
-            {...inked(inks, 'step-diagram__arc step-diagram__line--arrow', (line) =>
-              strokeInk(line.lines.arrow, stroke.strokeOpacity)
-            )}
-          />
-        </g>
-      ));
+      // its outline's corners were shaped to. Under the paper, its outline
+      // alone, in dots, or nothing.
+      return clippedByPaper(
+        index,
+        parts.map(({ clip }) => clip),
+        (clips) =>
+          onAndOffPaper(context, index, (inks) => (
+            <g key={index} {...inked(inks, 'step-diagram__arrow', () => ({}))}>
+              {isHollow &&
+                parts.map(({ inside }, part) => (
+                  <Fragment key={part}>{clips[part]!.hollow(hollow(inks, inside))}</Fragment>
+                ))}
+              {parts.map(({ inside, round }, part) => (
+                <Fragment key={part}>
+                  {clips[part]!.ink(
+                    <>
+                      {!isHollow && (
+                        <path
+                          d={inside}
+                          stroke="none"
+                          {...inked(inks, 'step-diagram__arrowhead', (ink) => ({
+                            fill: ink.arrowhead,
+                          }))}
+                        />
+                      )}
+                      <path
+                        d={round}
+                        {...stroke}
+                        strokeDasharray={undefined}
+                        strokeLinejoin="miter"
+                        strokeMiterlimit={WHITE_ARROW_MITER_LIMIT}
+                        {...inked(inks, 'step-diagram__arc step-diagram__line--arrow', (line) =>
+                          strokeInk(line.lines.arrow, stroke.strokeOpacity)
+                        )}
+                      />
+                    </>
+                  )}
+                </Fragment>
+              ))}
+              {filledOutlines(
+                inks,
+                arrow.dots.map((dot) => dotOutline(dot, pen)),
+                ({ lines }) => lines.arrow,
+                stroke.strokeOpacity
+              )}
+            </g>
+          ))
+      );
     }
     case 'rotate': {
       const glyph = rotateGlyphDrawn(primitive.at, primitive.direction, project);
@@ -1488,6 +1479,13 @@ function diagramPrimitiveShape(
           ? project.marks.ringRadius * project.ink
           : primitive.radius * project.scale;
       const width = markRingWidth(project);
+      const { goesUnder, hidden = [] } = primitive;
+      if (goesUnder) {
+        const ring = ringUnder(primitive.at, radius, { hidden, goesUnder }, project, width);
+        return onAndOffPaper(context, index, (inks) => (
+          <g key={index}>{filledOutlines(inks, ring, ({ mark }) => ({ color: mark }))}</g>
+        ));
+      }
       // Behind a flap (15e): its ring in arcs, those under the flap dotted.
       const arcs = primitive.hidden?.length
         ? ringPieces(primitive.at, radius, primitive.hidden, project)

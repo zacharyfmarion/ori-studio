@@ -12,7 +12,12 @@ import {
 } from './labelAdvances';
 import { scriptFonts, textCjkKey } from '../fonts/fontScripts';
 import { graphemesOf } from '../../lib/paper/textWrap';
-import type { DiagramPathNode, KnownDiagramAnnotation } from '../document/diagramDocument';
+import type {
+  DiagramPathNode,
+  DiagramUnder,
+  KnownDiagramAnnotation,
+} from '../document/diagramDocument';
+import type { DiagramLineKind } from './lineTypes';
 import { arcToPath, bendPathSegment, pathNodesOf, resetPath } from './annotationPath';
 import { compiledAnnotation } from './annotationPrimitives';
 import {
@@ -121,8 +126,10 @@ import {
   pathSide,
   withHook,
   withStandingEnds,
+  saysOwnPen,
   type PictureMove,
   type PicturePoint,
+  withLineKind,
   withUnder,
 } from './annotationModel';
 import { EDGE_HOOK_REACH_MM, HOOK_INK_MM } from '../../lib/stepDiagram/hookedArrowGeometry';
@@ -2240,6 +2247,7 @@ describe('how deep a mark goes in the folds', () => {
       'mountain-arrow',
       'fold-unfold-arrow',
       'pleat-arrow',
+      'white-arrow',
     ]);
     expect(ends('from')).toEqual([
       ...ends('to'),
@@ -2252,7 +2260,10 @@ describe('how deep a mark goes in the folds', () => {
       'valley-arrow',
       'mountain-arrow',
       'fold-unfold-arrow',
+      'white-arrow',
     ]);
+    // No white arrow was ever saved behind a flap, before marks had Depths.
+    expect(behindEnds('white-arrow')).toEqual([]);
   });
 
   it('writes only the ends under the paper, and nothing on a mark in front', () => {
@@ -2266,13 +2277,53 @@ describe('how deep a mark goes in the folds', () => {
     expect(withUnder(arrow, { from: -1, to: 1.5 })).toEqual(arrow);
   });
 
-  it('leaves out only a fold arrow, and only one that goes under', () => {
+  it('leaves out only a fold arrow or a white one, and only one that goes under', () => {
     expect(withUnder(arrow, { to: 1, hidden: true }).under).toEqual({ to: 1, hidden: true });
     expect(withUnder(arrow, { to: 1, hidden: false }).under).toEqual({ to: 1 });
+    const white = withUnder({ ...arrow, kind: 'white-arrow' }, { from: 1, hidden: true });
+    expect(white.under).toEqual({ from: 1, hidden: true });
     const pleat = withUnder({ ...arrow, kind: 'pleat-arrow' }, { from: 1, hidden: true });
     expect(pleat.under).toEqual({ from: 1 });
     const line = withUnder({ ...arrow, kind: 'valley-line' }, { from: 2, to: 1, hidden: true });
     expect(line.under).toEqual({ from: 2 });
+  });
+
+  it('dots a valley or a mountain line in its own pen, and says so on no other mark', () => {
+    const deep = { from: 1, ownPen: true };
+    expect(ANNOTATION_KINDS.filter(saysOwnPen)).toEqual(['valley-line', 'mountain-line']);
+    for (const kind of ['valley-line', 'mountain-line'] as const) {
+      const line = withUnder({ ...arrow, kind }, deep);
+      expect(line.under).toEqual({ from: 1, ownPen: true });
+      expect(withUnder(line, { from: 0, ownPen: true })).toEqual({ ...arrow, kind });
+      // One saved before is read as it was, dotted in the edges’ pen.
+      const saved: KnownDiagramAnnotation = { ...arrow, kind, under: { from: 1 } };
+      expect(cleanAnnotation(saved)).toBe(saved);
+    }
+    for (const kind of ['valley-arrow', 'white-arrow', 'solid-line'] as const)
+      expect(withUnder({ ...arrow, kind }, deep).under).toEqual({ from: 1 });
+  });
+
+  it('keeps a line’s dots as they were when it is made another type', () => {
+    const line = (kind: DiagramLineKind, under: DiagramUnder): KnownDiagramAnnotation => ({
+      id: 'l-1',
+      kind,
+      from: [0.25, 0.5],
+      to: [0.75, 0.5],
+      under,
+    });
+    const [old, own] = [{ from: 1 }, { from: 1, ownPen: true as const }];
+    // A solid line's dots are always its own, and it says nothing of them.
+    expect(withLineKind(line('solid-line', old), 'valley-line')).toEqual(line('valley-line', own));
+    const solid = cleanAnnotation(withLineKind(line('valley-line', own), 'solid-line'));
+    expect(solid).toEqual(line('solid-line', old));
+    expect(withLineKind(solid, 'mountain-line')).toEqual(line('mountain-line', own));
+    // One saved with its dots in the edges’ pen keeps them.
+    expect(withLineKind(line('valley-line', old), 'mountain-line')).toEqual(
+      line('mountain-line', old)
+    );
+    // A hidden line has no Depth.
+    const hidden = cleanAnnotation(withLineKind(line('valley-line', own), 'hidden-line'));
+    expect(hidden).not.toHaveProperty('under');
   });
 
   it('takes the place of the ends a mark was saved with behind a flap', () => {

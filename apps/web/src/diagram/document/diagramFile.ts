@@ -119,6 +119,7 @@ import {
   isPointKind,
   isWithinReach,
   rectangleAngle,
+  saysOwnPen,
   sinkArrowOf,
   unitsPerFrame,
   type AnnotationReach,
@@ -920,6 +921,7 @@ function writeAnnotation(annotation: DiagramAnnotation): Record<string, unknown>
             ...(under.from !== undefined ? { from: under.from } : {}),
             ...(under.to !== undefined ? { to: under.to } : {}),
             ...(under.hidden ? { hidden: under.hidden } : {}),
+            ...(under.ownPen ? { ownPen: under.ownPen } : {}),
           },
         }
       : {}),
@@ -2188,7 +2190,7 @@ const ANNOTATION_FIELDS: Readonly<Record<DiagramAnnotationKind, ReadonlySet<stri
     'pleat-arrow': fields('kinks', 'mirrored', 'under', 'behind', 'constantHead'),
     // `fishtail` only as this change's first builds wrote it (`readPushLook`).
     'push-arrow': fields('look', 'fishtail'),
-    'white-arrow': fields('path', 'width', 'tail', 'fill'),
+    'white-arrow': fields('path', 'width', 'tail', 'fill', 'under'),
     'repeat-arrow': fields('repeats'),
     'turn-over': fields('axis'),
     rotate: fields('rotate'),
@@ -2809,9 +2811,9 @@ function readFill(value: unknown): 'black' | undefined | typeof NEWER | null {
 
 /**
  * How deep a mark goes in the folds: unsaid or empty, not at all. An end its
- * kind has no Depth at, or `hidden` on a kind that is only dotted, is a newer
- * build's; a Depth that is not a whole number from one, or not a record, is
- * damage.
+ * kind has no Depth at, `hidden` on a kind that is only dotted, or `ownPen` on
+ * one that never says, is a newer build's; a Depth that is not a whole number
+ * from one, or not a record, is damage.
  */
 function readUnder(
   value: unknown,
@@ -2820,7 +2822,11 @@ function readUnder(
   if (value === undefined) return undefined;
   if (!isRecord(value)) return null;
   const ends = depthEnds(kind);
-  const known: readonly string[] = canHideUnder(kind) ? [...ends, 'hidden'] : ends;
+  const known: readonly string[] = [
+    ...ends,
+    ...(canHideUnder(kind) ? ['hidden'] : []),
+    ...(saysOwnPen(kind) ? ['ownPen'] : []),
+  ];
   if (Object.keys(value).some((key) => !known.includes(key))) return NEWER;
   const under: DiagramUnder = {};
   for (const end of ends) {
@@ -2829,10 +2835,14 @@ function readUnder(
     if (depth === null) return null;
     under[end] = depth;
   }
-  const hidden = readFlag(value.hidden);
-  if (hidden === null) return null;
+  const [hidden, ownPen] = [readFlag(value.hidden), readFlag(value.ownPen)];
+  if (hidden === null || ownPen === null) return null;
   if (under.from === undefined && under.to === undefined) return undefined;
-  return hidden ? { ...under, hidden: true } : under;
+  return {
+    ...under,
+    ...(hidden ? { hidden: true as const } : {}),
+    ...(ownPen ? { ownPen: true as const } : {}),
+  };
 }
 
 /**
