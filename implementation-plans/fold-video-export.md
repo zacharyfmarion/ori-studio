@@ -1,7 +1,8 @@
 # Fold: export a sequence as a video
 
 Status: built, 2026-12-24. Sizes, a resolution, your own speed, a background color
-and the diagram of each step came on 2026-12-25.
+and the diagram of each step came on 2026-12-25. Under way: the same export from the
+Diagram, a paper style, and crease patterns above the model (part 7).
 
 ## Goal
 
@@ -206,6 +207,62 @@ stopped after about 8 seconds. The desktop app's window asks it not to
 (`backgroundThrottling` in `tauri.conf.json`, macOS 14 and later), so an export
 goes on while you work in another window.
 
+### 7. Diagrams, paper styles and crease patterns (under way)
+
+**A diagram's film.** "Export video…" in the Diagram opens the same window. The
+steps are the diagram's own: its pictures, numbers, words, order, zooms and
+cameras.
+
+- *Which folds a step plays.* A picture linked to Fold shows a state of the
+  sequence. The step plays every step of the sequence from that state to the one
+  the next picture shows, so the paper goes from picture to picture whole. Where
+  the next picture shows no later state of the same sequence, the step plays its
+  own folds, and the next one fades in. Several folds in one step are quickened to
+  about eight seconds in all.
+- *Steps that stand still*: those with no link to Fold (uploads, linked crease
+  patterns), those whose step is gone from the sequence, and those whose next
+  picture shows the same state.
+- *Turns.* An entry that turns the model over or round plays as a turn of the model,
+  from the camera of the step before to that of the step after. Turns of the
+  sequence inside a step play nothing: the step's camera says how it is seen.
+- *The camera.* Each step is seen by the camera its own picture was drawn with
+  (`FoldVideoPose`): for a 3D picture the same direction, middle and perspective,
+  for a flat one the same side and rotation. It holds that until the step's folds
+  are made, whatever they do. How large the paper is drawn, and the moves between
+  steps, follow the rules of part 3. The viewer does not turn the model.
+- *Zoomed steps* are seen through their outline, centered and as large as a whole
+  step, the paper clipped by it and the line round it as the page draws it. They
+  fold inside it.
+- *Diagram first* shows the step as its card does: its own paper, layer spread
+  included, with its marks. Both fade as the paper starts to move, or stay to the
+  end of a step that stands still. With the switch off a step that has no paper to
+  fold shows its picture without its marks.
+
+**A picture is a stack of layers** (`FoldVideoFrame`), one but where one thing fades
+into another: a step's paper under its drawing, or a step that does not go on from
+the one before it. Each has its paper, its drawing, and the outline it is seen
+through. A crossfade joins them. The words and the crease pattern lie over them all.
+
+**The drawing's plane.** What the Diagram draws of a step is flat. It lies in the plane
+through the pose's `origin` that faces the eye as the step starts, in the paper's
+units, so it turns with the paper and covers it exactly. Units: a flat picture's
+588 px a sheet unit; a 3D picture's 1.47 px a kernel unit times its zoom, at the depth
+of the model's middle; any other picture's own, its longer side one unit.
+
+**Pens** are as heavy in every step, however much of the paper it shows
+(`FoldVideoStudio.spans`): the paper's as the film's own paper has them, the marks'
+as those of a card three quarters as wide as the picture.
+
+**A paper style** can be chosen for the video, from the same list the Fold pane and the
+Diagram offer. It starts as the sequence's or the diagram's own, changes neither, and
+is not remembered. The marks and the crease patterns are drawn in it too.
+
+**Crease patterns above the model.** For a picture made for a phone (at least 1.7 times
+as tall as wide) a switch shows each step's crease pattern over the model, in the
+paper style with its line types: the step's own creases as the instruction, every
+earlier one in the pen of what it is. Front side up and never turned. It changes with
+the words. The worker draws it, so a new style or size costs no wait.
+
 ### Choices made, and why
 
 - **One worker for preview and file.** The main thread stays free, and what is
@@ -292,3 +349,10 @@ answered it).
 - [x] The diagram of each step before it folds
 - [x] Measured: first picture, preview frame time, export time, engine time
 - [x] Looked at: the flapping bird and the regression fixtures, start to end
+- [x] What a fold does not move stands still; the paper is centered as each step starts
+- [ ] The film: steps with their own opening, pose, drawing and outline; fades
+- [ ] A crease pattern above the model
+- [ ] The outline of a zoomed step, and drawings that bring their own paper
+- [ ] A diagram read into a film: folds, turns, stills, words
+- [ ] Each picture's camera and drawing, checked against the stored picture
+- [ ] The way in from the Diagram; the paper style and crease pattern rows; analytics

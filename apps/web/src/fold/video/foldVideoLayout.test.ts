@@ -5,7 +5,8 @@ import { foldVideoLayout, type FoldVideoBox } from './foldVideoLayout';
 const SHAPES: FoldVideoShape[] = ['square', 'wide', 'tall'];
 const laidOut = (shape: FoldVideoShape, captions: boolean, scale = 1) => {
   const { width, height } = FOLD_VIDEO_SIZES[shape];
-  return foldVideoLayout({ captions }, { width: width * scale, height: height * scale });
+  const look = { captions, pattern: false };
+  return foldVideoLayout(look, { width: width * scale, height: height * scale });
 };
 const bottom = (box: FoldVideoBox) => box.y + box.height;
 const right = (box: FoldVideoBox) => box.x + box.width;
@@ -13,7 +14,7 @@ const right = (box: FoldVideoBox) => box.x + box.width;
 describe('foldVideoLayout', () => {
   it.each(SHAPES)('gives the paper the whole %s picture without captions', (shape) => {
     const all = { x: 0, y: 0, ...FOLD_VIDEO_SIZES[shape] };
-    expect(laidOut(shape, false)).toEqual({ paper: all, clear: all, words: null });
+    expect(laidOut(shape, false)).toEqual({ paper: all, clear: all, words: null, pattern: null });
   });
 
   it.each(SHAPES)('sets the words right under the paper in a %s picture, centred', (shape) => {

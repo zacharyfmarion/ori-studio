@@ -47,22 +47,47 @@ const CUT_MS = 2200;
 /** The same for the folds of a precrease, which are seen there and back. */
 const PRECREASE_CUT_MS = 1500;
 
-/** The longest a Repeat's folds play, with the gaps between them. */
+/** The longest a Repeat's folds play, with the gaps between them, and those of several steps played as one. */
 const REPEAT_MS = 4000;
+const RUN_MS = 8000;
 /** The least of its own length a fold is quickened to: less is a flicker, so a Repeat of more than a dozen folds plays longer. */
 const QUICKEST = 0.15;
+
+/** How long a step that only turns the model plays. */
+export const FOLD_VIDEO_TURN_MS = LENGTHS.turn;
+
+const HOME: FoldView = { flipped: false, rotation: 0 };
+/** The motion of a step that stands still, and of one whose pose alone says how it turns the model. */
+export const FOLD_VIDEO_NO_MOTION: FoldMotionLeg = {
+  start_view: HOME,
+  goal_view: HOME,
+  landing: null,
+  cut: null,
+  paper: null,
+};
+
+/** What a step plays: its motions, and how long each takes. */
+export type FoldVideoFolds = Pick<FoldVideoStepRead, 'legs'> & Pick<FoldVideoStep, 'folds'>;
 
 /** One length for each leg of the motion the engine gives `op` (`FoldEngineMotionCalls.motion`), in its order, as if all of them moved. */
 export function foldVideoPace(op: FoldOp): readonly number[] {
   const lengths = ownLengths(op);
-  return op.kind === 'repeat' ? quickened(lengths) : lengths;
+  return op.kind === 'repeat' ? quickened(lengths, REPEAT_MS) : lengths;
+}
+
+/** Several steps of a sequence as one of a video: no longer than a viewer keeps the first of them in mind. */
+export function foldVideoRun(steps: readonly FoldVideoFolds[]): FoldVideoFolds {
+  return {
+    legs: steps.flatMap(({ legs }) => legs),
+    folds: quickened(
+      steps.flatMap(({ folds }) => folds),
+      RUN_MS
+    ),
+  };
 }
 
 /** The motion the engine gives `op` as the video plays it, once it is known which of its legs jump to their result and which turn the model too. */
-export function foldVideoFolds(
-  op: FoldOp,
-  legs: readonly FoldMotionLeg[]
-): Pick<FoldVideoStepRead, 'legs'> & Pick<FoldVideoStep, 'folds'> {
+export function foldVideoFolds(op: FoldOp, legs: readonly FoldMotionLeg[]): FoldVideoFolds {
   const own = ownLengths(op);
   if (own.length !== legs.length)
     throw new RangeError(`A ${op.kind} has ${legs.length} motions, and time for ${own.length}`);
@@ -80,7 +105,7 @@ export function foldVideoFolds(
   const lengths = played.map(({ length }) => length);
   return {
     legs: played.map(({ leg }) => leg),
-    folds: op.kind === 'repeat' ? quickened(lengths) : lengths,
+    folds: op.kind === 'repeat' ? quickened(lengths, REPEAT_MS) : lengths,
   };
 }
 
@@ -115,8 +140,9 @@ function ownLengths(op: FoldOp): readonly number[] {
   return [LENGTHS[op.kind]];
 }
 
-function quickened(lengths: readonly number[]): readonly number[] {
-  const room = REPEAT_MS - FOLD_VIDEO_BETWEEN_MS * (lengths.length - 1);
+/** Lengths that with the gaps between them come to no more than `most`. */
+function quickened(lengths: readonly number[], most: number): readonly number[] {
+  const room = most - FOLD_VIDEO_BETWEEN_MS * (lengths.length - 1);
   const total = lengths.reduce((sum, length) => sum + length, 0);
   const share = Math.min(1, Math.max(QUICKEST, room / total));
   return lengths.map((length) => length * share);

@@ -10,7 +10,7 @@
  */
 import type { Mat3 } from '@treemaker/origami-simulator';
 import type { DocumentPaperStyle } from '../../lib/paper/documentPaperStyle';
-import type { PaperLineRole } from '../../lib/paper/paperScene';
+import type { PaperScene } from '../../lib/paper/paperScene';
 import type { PaperStyle } from '../../lib/paper/paperStyle';
 import type { FoldOrbitAngles, Vec3 } from '../canvas/placed/foldPlacedCamera';
 import type { FoldCutReason, FoldMotionLeg, FoldStill } from '../engine/foldEngineMotionWire';
@@ -66,8 +66,8 @@ export interface FoldVideoStepRead {
   words: string;
   /** Where it is seen from, for a step of a diagram. Any other is seen from its own view, as the viewer has turned that. */
   pose?: FoldVideoPose;
-  /** The crease pattern of what it folds to; left out where there is none to show. */
-  pattern?: FoldVideoPattern;
+  /** The crease pattern of what it folds to, as it is drawn above the model (`foldVideoPattern.ts`); left out where there is none to show. */
+  pattern?: PaperScene;
   /** The light on its paper, for a step that has one of its own. */
   light?: PaperStyle['light'];
 }
@@ -113,24 +113,6 @@ export interface FoldVideoWindow {
   /** Whether all of the outline is drawn, or only where it cuts through paper. */
   edge: 'whole' | 'cut';
 }
-
-/** A crease pattern as it is drawn above the model: front side up, the way the sheet lies in Fold. */
-export interface FoldVideoPattern {
-  /** The sheet's corners, `x, y` each, in the paper's units. */
-  sheet: Float32Array;
-  /** Its lines back to front, `x0, y0, x1, y1` each, and for each its role by its place in `FOLD_VIDEO_PATTERN_ROLES`. */
-  lines: Float32Array;
-  roles: Uint8Array;
-}
-
-export const FOLD_VIDEO_PATTERN_ROLES = [
-  'edge',
-  'mountain',
-  'valley',
-  'aux',
-  'diagram-mountain',
-  'diagram-valley',
-] as const satisfies readonly PaperLineRole[];
 
 /**
  * What the Diagram draws of a step before its paper moves: the marks on it, the

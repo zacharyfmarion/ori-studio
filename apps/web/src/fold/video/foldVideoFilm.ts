@@ -4,6 +4,7 @@
  * and the file cannot differ.
  */
 import { multiplyMat3, transposeMat3 } from '@treemaker/origami-simulator';
+import type { PaperScene } from '../../lib/paper/paperScene';
 import type { PaperStyle } from '../../lib/paper/paperStyle';
 import { applyMat3 } from '../canvas/placed/foldPlacedCamera';
 import type { FoldFrameMotion } from '../canvas/placed/foldPlacedViews';
@@ -11,7 +12,6 @@ import type { FoldMovingPaper } from '../engine/foldEngineMotionWire';
 import { foldPaperUnderMarks } from './foldPaperUnderMarks';
 import type {
   FoldVideoDrawingPlace,
-  FoldVideoPattern,
   FoldVideoPicture,
   FoldVideoScript,
   FoldVideoShot,
@@ -39,7 +39,7 @@ export interface FoldVideoCaption {
 /** A step's crease pattern, and where in the picture. */
 export interface FoldVideoShownPattern {
   step: number;
-  pattern: FoldVideoPattern;
+  pattern: PaperScene;
   box: FoldVideoBox;
 }
 
@@ -141,6 +141,7 @@ export class FoldVideoFilm {
     if (!camera) return null;
     const { step, fold } = moment;
     const { number, words } = this.steps[step]!;
+    const { pattern } = this.steps[step]!;
     const { style } = look;
     const { paper: name, progress, shot, picture } = camera.sceneAt(moment, look, size);
     const paper = { paper: this.paperOf(name)!, progress, shot, style };
@@ -155,14 +156,14 @@ export class FoldVideoFilm {
         window: null,
       });
     }
-    const box = foldVideoLayout(look, size).words;
+    const boxes = foldVideoLayout(look, size);
     return {
       size,
       background: look.background,
       layers: whatShows(layers),
       style,
-      pattern: null,
-      caption: box && { step, number, sentence: words, box },
+      pattern: (pattern && boxes.pattern && { step, pattern, box: boxes.pattern }) ?? null,
+      caption: boxes.words && { step, number, sentence: words, box: boxes.words },
       next: this.paperAfter(step, fold, range.last),
     };
   }

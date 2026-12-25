@@ -10,12 +10,14 @@ import type { FoldVideoFrame, FoldVideoLayer } from './foldVideoFilm';
 import { FoldVideoI420 } from './foldVideoI420';
 import { foldVideoInkOn } from './foldVideoInk';
 import { FoldVideoPainter } from './foldVideoPainter';
+import { FoldVideoPatternOverPaper } from './foldVideoPatternOverPaper';
 import type { FoldVideoCanvas, FoldVideoOpenDrawings } from './foldVideoStudio';
 import { FoldVideoWordsOverPaper } from './foldVideoWordsOverPaper';
 
 export class FoldVideoSurface implements FoldVideoCanvas {
   private readonly crossfade: FoldVideoCrossfade;
   private readonly drawing: FoldVideoDrawingOverPaper;
+  private readonly pattern: FoldVideoPatternOverPaper;
   private readonly words: FoldVideoWordsOverPaper;
   private readonly encoded: FoldVideoI420;
 
@@ -26,6 +28,7 @@ export class FoldVideoSurface implements FoldVideoCanvas {
   ) {
     this.crossfade = new FoldVideoCrossfade(gl);
     this.drawing = new FoldVideoDrawingOverPaper(gl);
+    this.pattern = new FoldVideoPatternOverPaper(gl);
     this.words = new FoldVideoWordsOverPaper(gl);
     this.encoded = new FoldVideoI420(gl);
   }
@@ -49,7 +52,7 @@ export class FoldVideoSurface implements FoldVideoCanvas {
   }
 
   draw(frame: FoldVideoFrame, drawings: FoldVideoOpenDrawings): void {
-    const { size, background, layers, caption } = frame;
+    const { size, style, background, layers, pattern, caption } = frame;
     const { canvas, crossfade } = this;
     // Setting either, even to what it was, makes the browser start the canvas over.
     if (canvas.width !== size.width) canvas.width = size.width;
@@ -59,6 +62,7 @@ export class FoldVideoSurface implements FoldVideoCanvas {
       this.drawLayer(layer, frame, drawings);
       if (k > 0) crossfade.lay(1 - layer.share, size);
     });
+    if (pattern) this.pattern.draw(pattern, style, background, size);
     if (caption) this.words.draw(caption, foldVideoInkOn(background), size.height);
   }
 
