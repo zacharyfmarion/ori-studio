@@ -141,6 +141,10 @@ const CASES: [FoldSentenceStep, string][] = [
   [{ op: 'unfold-to', sheet: false }, 'Unfold.'],
   [{ op: 'cp-jump' }, 'Collapse.'],
   [{ op: 'cp-jump', collapse: true }, 'Collapse.'],
+  [{ op: 'collapse' }, 'Collapse.'],
+  // One that folds nothing: it only opens folds, or only adds crease marks.
+  [{ op: 'collapse', does: 'unfolds' }, 'Unfold.'],
+  [{ op: 'collapse', does: 'marks' }, 'Fold and unfold.'],
 ];
 
 describe('a Fold step’s instruction in the Diagram', () => {

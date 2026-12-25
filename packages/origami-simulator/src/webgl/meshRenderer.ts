@@ -15,12 +15,15 @@ import { sheetExtent, type CameraUniforms, type Mat3 } from './camera.js';
 import type { FoldAssignment } from '../types.js';
 import { SHADE_GLSL, shadeStrength } from '../shading.js';
 import { EDGE_CODE } from '../edgeCodes.js';
+import { AUX_END_ON_OUTLINE_RELATIVE, auxEndsOnOutline } from '../edgeBoundary.js';
 import {
-  AUX_END_ON_OUTLINE_RELATIVE,
-  auxEndsOnOutline,
-  edgeBoundaryFlags,
-} from '../edgeBoundary.js';
-import type { AuxOverlay, VirtualVertices } from '../auxOverlay.js';
+  CREASE_RUN_STRIDE,
+  CREASE_STRAIGHT_RELATIVE,
+  edgeCreaseRuns,
+  meshCreaseRuns,
+  shortestAuxCrease,
+} from '../creaseRuns.js';
+import { withVirtualVertices, type AuxOverlay, type VirtualVertices } from '../auxOverlay.js';
 import {
   assertNoOpenDrawBatch,
   drawBatchState,
@@ -46,6 +49,11 @@ export interface MeshTopology {
    * edge shares the vertex, for erode — see `EdgeBoundaryTopology.auxEnds`.
    */
   auxEnds?: Uint8Array;
+  /**
+   * The crease each aux edge is a piece of, for erode and for the shortest
+   * crease drawn — see `EdgeBoundaryTopology.auxRuns`.
+   */
+  auxRuns?: Float32Array;
   /**
    * Aux lines drawn on the paper (`auxOverlay`): their ends, placed in
    * triangles. Edge indices at or past `virtual.start` name these rather than
@@ -456,7 +464,9 @@ export function meshTopologyFor(
     /**
      * The flat sheet, 3 per vertex. With it, an aux crease laid over the faces
      * rather than into them has the ends that lie on the paper's edge or a
-     * fold stated (`auxEndsOnOutline`), so erode finds them.
+     * fold stated (`auxEndsOnOutline`), so erode finds them, and each aux edge
+     * has the crease it is a piece of (`meshCreaseRuns`). Without it, each is
+     * taken for a crease of its own.
      */
     originalPositions?: Float32Array;
     /** The mesh's node count: where the drawn-on lines' ends are numbered from. */
@@ -491,7 +501,17 @@ export function meshTopologyFor(
     flat && auxEndsOnOutline(topology, flat, AUX_END_ON_OUTLINE_RELATIVE * sheetExtent(flat));
   if (auxEnds) topology.auxEnds = auxEnds;
   const start = prepared.vertexCount ?? (flat ? flat.length / 3 : 0);
-  return prepared.auxOverlay ? withAuxPieces(topology, prepared.auxOverlay, start) : topology;
+  const drawn = prepared.auxOverlay
+    ? withAuxPieces(topology, prepared.auxOverlay, start)
+    : topology;
+  const auxRuns =
+    flat &&
+    meshCreaseRuns(
+      drawn,
+      withVirtualVertices(flat, drawn.virtual),
+      CREASE_STRAIGHT_RELATIVE * sheetExtent(flat)
+    );
+  return auxRuns ? { ...drawn, auxRuns } : drawn;
 }
 
 /**
@@ -524,8 +544,8 @@ function withAuxPieces(topology: MeshTopology, overlay: AuxOverlay, start: numbe
   };
 }
 
-// Interleaved edge-vertex layout: [this, a, b, side, assignment, shrink].
-export const EDGE_STRIDE = 6;
+// Interleaved edge-vertex layout: [this, a, b, side, assignment, shrink, before, after].
+export const EDGE_STRIDE = 8;
 const EDGE_ATTRS: ReadonlyArray<readonly [string, number]> = [
   ['a_this', 0],
   ['a_a', 1],
@@ -533,6 +553,8 @@ const EDGE_ATTRS: ReadonlyArray<readonly [string, number]> = [
   ['a_side', 3],
   ['a_assignment', 4],
   ['a_shrink', 5],
+  ['a_before', 6],
+  ['a_after', 7],
 ];
 
 /** Vertices per quad of a drawn crease's ribbon: two triangles. */
@@ -552,10 +574,10 @@ export const EDGE_QUAD_VERTICES = 6;
  * would draw the wrong creases on any model with a facet edge in it. `start` is
  * `edgeCount + 1` long, so edges `[i, j)` own vertices `[start[i], start[j])`.
  *
- * Each vertex carries its edge's erode flags (`edgeBoundaryFlags`, the bits
- * `EDGE_BOUNDARY_A` / `EDGE_BOUNDARY_B`) as `shrink`, so the vertex shader
- * knows which end of the ribbon retreats. Exported for the tests; the renderer
- * is its only caller.
+ * Each vertex carries the crease its edge is a piece of (`edgeCreaseRuns`):
+ * which of the crease's ends retreat as `shrink`, and how far it goes on past
+ * the edge, so the vertex shader erodes and measures the crease rather than
+ * the ribbon. Exported for the tests; the renderer is its only caller.
  */
 export function buildEdgeQuads(topology: MeshTopology): {
   interleaved: Float32Array;
@@ -566,7 +588,7 @@ export function buildEdgeQuads(topology: MeshTopology): {
   for (let e = 0; e < edgeCount; e += 1) {
     if (topology.edgeAssignments[e]! <= EDGE_CODE.aux) drawn += 1;
   }
-  const shrink = edgeBoundaryFlags(topology);
+  const runs = edgeCreaseRuns(topology);
   /** The `a_side` each quad of a ribbon runs from and to. */
   const quads: readonly (readonly [left: number, right: number])[] = topology.edgeBeside
     ? [
@@ -578,38 +600,32 @@ export function buildEdgeQuads(topology: MeshTopology): {
   const out = new Float32Array(drawn * quads.length * EDGE_QUAD_VERTICES * EDGE_STRIDE);
   const vertexStart = new Uint32Array(edgeCount + 1);
   let v = 0;
-  const emit = (
-    thisIndex: number,
-    a: number,
-    b: number,
-    side: number,
-    assignment: number,
-    flags: number
-  ) => {
-    out[v] = thisIndex;
-    out[v + 1] = a;
-    out[v + 2] = b;
-    out[v + 3] = side;
-    out[v + 4] = assignment;
-    out[v + 5] = flags;
-    v += EDGE_STRIDE;
-  };
-
   for (let e = 0; e < edgeCount; e += 1) {
     vertexStart[e] = v / EDGE_STRIDE;
     const assignment = topology.edgeAssignments[e]!;
     if (assignment > EDGE_CODE.aux) continue;
     const a = topology.edgeIndices[e * 2]!;
     const b = topology.edgeIndices[e * 2 + 1]!;
-    const flags = shrink[e]!;
+    const run = e * CREASE_RUN_STRIDE;
+    const emit = (thisIndex: number, side: number) => {
+      out[v] = thisIndex;
+      out[v + 1] = a;
+      out[v + 2] = b;
+      out[v + 3] = side;
+      out[v + 4] = assignment;
+      out[v + 5] = runs[run + 2]!;
+      out[v + 6] = runs[run]!;
+      out[v + 7] = runs[run + 1]!;
+      v += EDGE_STRIDE;
+    };
     for (const [left, right] of quads) {
       // Two triangles: (Aleft, Aright, Bleft) and (Aright, Bright, Bleft).
-      emit(a, a, b, left, assignment, flags);
-      emit(a, a, b, right, assignment, flags);
-      emit(b, a, b, left, assignment, flags);
-      emit(a, a, b, right, assignment, flags);
-      emit(b, a, b, right, assignment, flags);
-      emit(b, a, b, left, assignment, flags);
+      emit(a, left);
+      emit(a, right);
+      emit(b, left);
+      emit(a, right);
+      emit(b, right);
+      emit(b, left);
     }
   }
   vertexStart[edgeCount] = v / EDGE_STRIDE;
@@ -802,7 +818,9 @@ in float a_a;          // edge endpoint A (for direction)
 in float a_b;          // edge endpoint B
 in float a_side;       // +1 / -1 across the ribbon, 0 on the edge itself
 in float a_assignment; // crease type
-in float a_shrink;     // erode flags: bit 1 = end A retreats, bit 2 = end B
+in float a_shrink;     // which ends of the crease retreat: bit 1 = A's side, bit 2 = B's
+in float a_before;     // how far the crease goes on past A, in lengths of the edge
+in float a_after;      // and past B
 in vec3 a_beside;      // 1 + a vertex of its paper, 1 + one across it (0 = none), 1 if that draws it too
 uniform sampler2D u_lastPosition;
 uniform sampler2D u_originalPosition;
@@ -818,6 +836,7 @@ ${VIEW_GLSL}
 uniform float u_halfWidthPx[${DASH_KINDS}];
 uniform float u_showAux;
 uniform float u_erodePx;
+uniform float u_minAuxPx;
 uniform float u_depthBias;
 // The same dash uniforms the fragment stage reads; see EDGE_FRAG.
 uniform float u_dashRuns[${DASH_KINDS * MAX_DASH_RUNS}];
@@ -925,23 +944,34 @@ void main(){
   vec2 pxB = toNdc(viewB) * halfViewport;
   vec2 dirPx = pxB - pxA;
   float len = length(dirPx);
-  // Erode (D8), as the vector painter's erodeSegment: a flagged end is pulled
-  // toward the other by the erode distance, an unflagged end stays, and a pull
-  // that would reach the midpoint collapses the crease — both ends meet there,
-  // the ribbon has no area and nothing is drawn — where the painter drops it.
+  // The crease this ribbon is a piece of, as creaseRuns.ts's auxEdgeInk has it:
+  // its length on screen, and which of its ends retreat.
   int shrink = int(a_shrink + 0.5);
   bool shrinkA = (shrink & 1) != 0;
   bool shrinkB = (shrink & 2) != 0;
+  float crease = len * (1.0 + a_before + a_after);
+  // An auxiliary crease too short to read as a line once its ends are pulled
+  // in is not drawn.
+  if (v_assignment == ${EDGE_CODE.aux} &&
+      crease - u_erodePx * (float(shrinkA) + float(shrinkB)) < u_minAuxPx){
+    gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+    v_alongPx = 0.0;
+    return;
+  }
+  // Erode (D8), as the vector painter's erodeLine: a retreating end of the
+  // crease is pulled in by the erode distance and the ribbon keeps what that
+  // leaves of its own span, an end that stays is drawn to, and a pull that
+  // would reach the crease's midpoint collapses it — the ribbon has no area
+  // and nothing is drawn — where the painter drops it.
   float tA = 0.0;
   float tB = 1.0;
   if (u_erodePx > 0.0 && (shrinkA || shrinkB) && len > 0.0){
-    if (u_erodePx >= len * 0.5){
+    if (u_erodePx >= crease * 0.5){
       tA = 0.5;
       tB = 0.5;
     } else {
-      float t = u_erodePx / len;
-      if (shrinkA) tA = t;
-      if (shrinkB) tB = 1.0 - t;
+      if (shrinkA) tA = clamp(u_erodePx / len - a_before, 0.0, 1.0);
+      if (shrinkB) tB = 1.0 - clamp(u_erodePx / len - a_after, 0.0, 1.0);
     }
   }
   float t = atA ? tA : tB;
@@ -1139,6 +1169,16 @@ export function erodePx(
   return erode * sheet * camera.scale;
 }
 
+/**
+ * The least length of an aux crease drawn in this frame, in the camera's
+ * pixels: {@link shortestAuxCrease} at its scale. 0, which draws every crease,
+ * for a renderer that does not know its sheet.
+ */
+export function minAuxPx(sheet: number, camera: Pick<CameraUniforms, 'scale'>): number {
+  if (!(sheet > 0) || !(camera.scale > 0)) return 0;
+  return shortestAuxCrease(sheet) * camera.scale;
+}
+
 /** Clamp a face-index count or offset into `[0, limit]`. */
 function clampRange(value: number, limit: number): number {
   if (!Number.isFinite(value) || value <= 0) return 0;
@@ -1157,8 +1197,9 @@ export interface MeshRendererOptions {
   perspectiveDepth?: boolean;
   /**
    * The unfolded sheet's extent in the mesh's world units (`sheetExtent`), the
-   * unit {@link RenderSettings.erode} is a fraction of. Absent or 0, erode
-   * draws nothing — a renderer that does not know its sheet cannot erode.
+   * unit {@link RenderSettings.erode} and the shortest aux crease drawn
+   * ({@link minAuxPx}) are fractions of. Absent or 0, neither applies — a
+   * renderer that does not know its sheet cannot measure by it.
    */
   sheet?: number;
 }
@@ -1296,10 +1337,10 @@ export class MeshRenderer {
     }
 
     // Edge pass: each drawn crease becomes a 2-triangle screen-space ribbon (6
-    // vertices), interleaved as [this, a, b, side, assignment, shrink]. Facet
-    // edges (the triangulation diagonals, 4) are skipped — they are not lines
-    // anyone drew; auxiliary creases (3) are built and clipped away by the
-    // shader unless the settings show them.
+    // vertices), interleaved as `EDGE_ATTRS` lists it. Facet edges (the
+    // triangulation diagonals, 4) are skipped — they are not lines anyone drew;
+    // auxiliary creases (3) are built and clipped away by the shader unless the
+    // settings show them.
     const { interleaved, vertexStart } = buildEdgeQuads(topology);
     this.edgeVertexCount = interleaved.length / EDGE_STRIDE;
     this.edgeVertexStart = vertexStart;
@@ -1600,6 +1641,12 @@ export class MeshRenderer {
           this.edgeUniforms,
           'u_erodePx',
           erodePx(settings, this.sheet, camera)
+        );
+        this.setFloat(
+          this.edgeProgram,
+          this.edgeUniforms,
+          'u_minAuxPx',
+          minAuxPx(this.sheet, camera)
         );
         this.setFloat(
           this.edgeProgram,

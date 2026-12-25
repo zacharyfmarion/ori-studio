@@ -2026,6 +2026,7 @@
       "brokenHint": "此步骤已无法折叠。",
       "deleteStep": "删除此步骤",
       "deleteStepAndFollowing": "删除此步骤及之后的步骤",
+      "drawPatternTitle": "绘制下一步的完整折痕图",
       "exportFold": "导出 FOLD…",
       "exportSteps": "导出步骤…",
       "exportVideo": "导出视频…",
@@ -2253,6 +2254,8 @@
       "collapse": "沿已保存的展开图收拢。",
       "collapseAdding": "收拢，并添加新折痕。",
       "collapseCreases": "沿已有折痕收拢。",
+      "collapseMarks": "沿新折痕折叠后展开。",
+      "collapseUnfolds": "沿已有折痕展开。",
       "cpJump": "按导入的折痕图折叠。",
       "crimp": {
         "inside": {

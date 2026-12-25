@@ -124,6 +124,7 @@ describe('a Collapse opened at the Fold engine’s boundary', () => {
         },
         { perComponent: 64 },
         undefined,
+        undefined,
       ],
       [
         3,
@@ -132,6 +133,7 @@ describe('a Collapse opened at the Fold engine’s boundary', () => {
           newCreases: [],
           newMarks: [{ a: [0.5, 0], b: [0.5, 1], letter: 'valley' }],
         },
+        undefined,
         undefined,
         undefined,
       ],
@@ -145,7 +147,13 @@ describe('a Collapse opened at the Fold engine’s boundary', () => {
     calls.collapseOpen(3, NAMED, undefined, null);
     calls.collapseOpen(3, NAMED);
     expect(heard.map((args) => args[3])).toEqual([[0.25, 0.75], undefined, undefined]);
-    expect(heard[0]).toHaveLength(4);
+  });
+
+  it('hands the engine whether to keep the state’s layer order', () => {
+    const { calls, heard } = engineHearing();
+    calls.collapseOpen(3, NAMED, undefined, null, true);
+    calls.collapseOpen(3, NAMED);
+    expect(heard.map((args) => args[4])).toEqual([true, undefined]);
   });
 
   it.each([

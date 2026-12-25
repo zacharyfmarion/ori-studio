@@ -108,6 +108,7 @@
   },
   "fold": {
     "delete-step": "단계 삭제",
+    "drawPattern": "패턴 그리기...",
     "exportFold": "FOLD 내보내기...",
     "exportStep": "이 단계 내보내기...",
     "exportSteps": "단계 내보내기...",

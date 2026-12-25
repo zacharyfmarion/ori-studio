@@ -144,6 +144,7 @@
     "flipVertical": "Отразить по вертикали",
     "fold": "Складывание",
     "foldDeleteStep": "Удалить шаг",
+    "foldDrawPattern": "Нарисовать паттерн...",
     "foldExportFold": "Экспорт FOLD...",
     "foldExportFoldHint": "Экспортировать показанные шаги одним файлом FOLD, по кадру на шаг",
     "foldExportStep": "Экспорт шага...",

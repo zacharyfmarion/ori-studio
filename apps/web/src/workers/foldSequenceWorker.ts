@@ -669,15 +669,17 @@ const api = {
    * Collapse: a held state's own crease pattern with `named.creases` changed
    * and its new lines added, imported after it and held under an import
    * handle, the paper under `held` (a sheet point) kept still, or with none
-   * the paper that leaves the most of the sheet where it was.
+   * the paper that leaves the most of the sheet where it was. `keepOrder`
+   * asks for the orders that leave the state's layers as they are.
    */
   async collapseOpen(
     state: number,
     named: FoldCollapseNamed,
     limits?: FoldImportLimits,
-    held?: SheetPoint | null
+    held?: SheetPoint | null,
+    keepOrder?: boolean
   ): Promise<FoldEngineOutcome<FoldCollapseOpened>> {
-    return changing((calls) => calls.collapseOpen(state, named, limits, held));
+    return changing((calls) => calls.collapseOpen(state, named, limits, held, keepOrder));
   },
 
   /** Collapse: the `collapse` op an order of a held Collapse lands, as its step stores it. Nothing lands. */

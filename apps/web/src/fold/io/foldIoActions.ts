@@ -18,6 +18,7 @@ import { foldSendToEditSource, type FoldActionDeps, type FoldCommand } from '../
 
 /** The action catalog's io commands, by the menu id each dispatches. */
 export const FOLD_IO_COMMAND_MENU_IDS = {
+  'draw-pattern': 'fold.draw-pattern',
   'import-cp': 'fold.import-cp',
   'send-to-edit': 'fold.send-to-edit',
   'send-to-diagram': 'fold.send-to-diagram',
@@ -31,11 +32,18 @@ const dispatch = (id: MenuActionId) => () => {
   void handleMenuAction(id);
 };
 
-/** `buildFoldActions`' io bindings: Import CP, Send to Edit, Send to Diagram and the exports. */
+/** `buildFoldActions`' io bindings: Draw pattern, Import CP, Send to Edit, Send to Diagram and the exports. */
 export const FOLD_IO_ACTION_DEPS: Pick<
   FoldActionDeps,
-  'importCp' | 'sendToEdit' | 'sendToDiagram' | 'exportFold' | 'exportSteps' | 'exportVideo'
+  | 'drawPattern'
+  | 'importCp'
+  | 'sendToEdit'
+  | 'sendToDiagram'
+  | 'exportFold'
+  | 'exportSteps'
+  | 'exportVideo'
 > = {
+  drawPattern: dispatch(FOLD_IO_COMMAND_MENU_IDS['draw-pattern']),
   importCp: dispatch(FOLD_IO_COMMAND_MENU_IDS['import-cp']),
   sendToEdit: dispatch(FOLD_IO_COMMAND_MENU_IDS['send-to-edit']),
   sendToDiagram: (scope) =>

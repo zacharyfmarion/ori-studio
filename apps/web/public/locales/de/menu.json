@@ -108,6 +108,7 @@
   },
   "fold": {
     "delete-step": "Schritt löschen",
+    "drawPattern": "Muster zeichnen...",
     "exportFold": "FOLD exportieren...",
     "exportStep": "Schritt exportieren...",
     "exportSteps": "Schritte exportieren...",

@@ -144,6 +144,7 @@
     "flipVertical": "Vertikal spiegeln",
     "fold": "Falten",
     "foldDeleteStep": "Schritt löschen",
+    "foldDrawPattern": "Muster zeichnen...",
     "foldExportFold": "FOLD exportieren...",
     "foldExportFoldHint": "Die gezeigten Schritte als eine FOLD-Datei exportieren, ein Frame pro Schritt",
     "foldExportStep": "Schritt exportieren...",

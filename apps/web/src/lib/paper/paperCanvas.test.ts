@@ -17,6 +17,7 @@ const BARE: PaperStyle = {
 const PAGE = {
   project: ([x, y]: ScenePoint): ScenePoint => [3 * x + 7, 3 * y + 5],
   unitsPerPt: 8 / 3,
+  foldedFigure: false,
 };
 
 const num = (value: number) => value.toFixed(2);

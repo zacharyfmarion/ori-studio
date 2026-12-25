@@ -144,6 +144,7 @@
     "flipVertical": "上下反転",
     "fold": "折り",
     "foldDeleteStep": "ステップを削除",
+    "foldDrawPattern": "パターンを描く...",
     "foldExportFold": "FOLD をエクスポート...",
     "foldExportFoldHint": "表示中のステップを、ステップごとに 1 フレームの FOLD ファイル 1 つとしてエクスポート",
     "foldExportStep": "このステップをエクスポート...",

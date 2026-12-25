@@ -2220,6 +2220,7 @@
       "brokenHint": "Este paso ya no se puede doblar.",
       "deleteStep": "Eliminar este paso",
       "deleteStepAndFollowing": "Eliminar este paso y los siguientes",
+      "drawPatternTitle": "Dibuja el patrón de pliegues completo del siguiente paso",
       "exportFold": "Exportar FOLD…",
       "exportSteps": "Exportar pasos…",
       "exportVideo": "Exportar vídeo…",
@@ -2477,6 +2478,8 @@
       "collapse": "Colapsa siguiendo el patrón de pliegues guardado.",
       "collapseAdding": "Colapsa añadiendo pliegues nuevos.",
       "collapseCreases": "Colapsa siguiendo los pliegues existentes.",
+      "collapseMarks": "Dobla y desdobla por pliegues nuevos.",
+      "collapseUnfolds": "Desdobla por los pliegues existentes.",
       "cpJump": "Pliega el papel según el patrón de pliegues importado.",
       "crimp": {
         "inside": {

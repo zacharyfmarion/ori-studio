@@ -2220,6 +2220,7 @@
       "brokenHint": "Este passo não dobra mais.",
       "deleteStep": "Excluir este passo",
       "deleteStepAndFollowing": "Excluir este passo e os seguintes",
+      "drawPatternTitle": "Desenhar o padrão de vincos completo do próximo passo",
       "exportFold": "Exportar FOLD…",
       "exportSteps": "Exportar passos…",
       "exportVideo": "Exportar vídeo…",
@@ -2477,6 +2478,8 @@
       "collapse": "Colapse seguindo o padrão de dobras salvo.",
       "collapseAdding": "Colapse adicionando novas dobras.",
       "collapseCreases": "Colapse seguindo as dobras existentes.",
+      "collapseMarks": "Dobre e desdobre por novos vincos.",
+      "collapseUnfolds": "Desdobre pelos vincos existentes.",
       "cpJump": "Dobre o papel segundo o padrão de vincos importado.",
       "crimp": {
         "inside": {

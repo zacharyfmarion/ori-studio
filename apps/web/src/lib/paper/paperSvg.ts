@@ -11,7 +11,7 @@
  * store, no CP-workspace imports: the simulator worker can call it, and a test
  * can read the page off a hand-built scene.
  */
-import { shadeColor } from '@treemaker/origami-simulator';
+import { drawsAuxCrease, shadeColor } from '@treemaker/origami-simulator';
 import type { PaperPage, PaperSizeMeasure } from './paperPage';
 import type {
   PaperFaceItem,
@@ -23,6 +23,7 @@ import type {
 } from './paperScene';
 import { hexToUnitRgb, unitRgbToHex } from './paperStyleResolve';
 import { PT_TO_CSS_PX, type Hex, type PaperStyle, type Pen, type PenCap } from './paperStyle';
+import { withWholeCreases } from './wholeCreases';
 import { escapeXml } from '../xmlEscape';
 
 /** Points per CSS px: the screen, at 96 px per inch. */
@@ -130,7 +131,9 @@ export function pageMarginPt(style: PaperStyle, page: PaperPage): number {
  * hidden pieces included, so the page does not move when they are dropped —
  * with the margin ({@link pageMarginPt}) around it, at the scale that gives
  * what `measure` names the page's size. The pens keep their pt widths
- * whatever the scale, as a drawing editor's do.
+ * whatever the scale, as a drawing editor's do. A picture measured by its
+ * figure is of folded paper, and leaves out the aux creases too short to read
+ * as lines ({@link figureDrawsLine}).
  */
 export function paperSceneToSvg(
   scene: PaperScene,
@@ -159,6 +162,7 @@ export function paperSceneToSvg(
     project: place,
     unitsPerPt: 1,
     keepHiddenFaces: page.keepHiddenFaces,
+    foldedFigure: measure === 'figure',
   });
   // One at a time, not spread: a large pattern's elements overflow the
   // argument limit (ORI-STUDIO-T).
@@ -189,6 +193,13 @@ export interface PaperSvgBodyOptions {
    */
   unitsPerPt: number;
   keepHiddenFaces: boolean;
+  /**
+   * Whether the scene is of folded paper — a folded figure or a simulation —
+   * rather than of the sheet: what leaves out the aux creases too short to
+   * read as lines ({@link figureDrawsLine}). A crease pattern or a step's sheet
+   * keeps every line it holds.
+   */
+  foldedFigure: boolean;
 }
 
 /**
@@ -268,13 +279,15 @@ export type PaperInk =
 export function* paperSceneInk(
   scene: PaperScene,
   style: PaperStyle,
-  { project, unitsPerPt, keepHiddenFaces }: PaperSvgBodyOptions
+  { project, unitsPerPt, keepHiddenFaces, foldedFigure }: PaperSvgBodyOptions
 ): Generator<{ group: string | undefined; inks: PaperInk[] }> {
   // Erode is a fraction of the sheet in the scene's own px, before any
   // projection, so a page scale does not change it.
   const erodePx = style.erode * scene.sheet;
-  for (const item of scene.items) {
+  for (const item of (foldedFigure ? withWholeCreases(scene) : scene).items) {
     if (item.hidden && !keepHiddenFaces) continue;
+    if (foldedFigure && item.kind === 'line' && !figureDrawsLine(item, erodePx, scene.sheet))
+      continue;
     const inks =
       item.kind === 'face'
         ? faceInk(item, style, erodePx, project, unitsPerPt)
@@ -581,11 +594,30 @@ export function centredDashOffset(
 }
 
 /**
+ * Whether a folded figure draws a line: every one but an aux crease so short,
+ * once its ends are pulled in from the outline, that it would read as a dot
+ * rather than a line (`drawsAuxCrease`). The crease is what is measured
+ * (`withWholeCreases`), not the line: the end of a long crease that shows from
+ * under a layer is drawn however little of it shows, and so is a line that
+ * does not say what crease it is of. Lengths in the scene's px, `sheet` the
+ * scene's.
+ */
+export function figureDrawsLine(
+  { role, whole }: Pick<PaperLineItem, 'role' | 'whole'>,
+  erodePx: number,
+  sheet: number
+): boolean {
+  if (role !== 'aux' || !whole) return true;
+  const { a, b, onBoundary } = whole;
+  return drawsAuxCrease(Math.hypot(b[0] - a[0], b[1] - a[1]), onBoundary, erodePx, sheet);
+}
+
+/**
  * A line's ink under erode: the segment to draw, or null for none.
  *
- * A whole crease erodes as {@link erodeSegment} says. A piece the tree cut
- * from a longer crease (`line.whole`) is the span of that crease between its
- * cuts, and the crease is what retreats — as the edge shader and the canvas-2D
+ * A whole crease erodes as {@link erodeSegment} says. A piece of a longer
+ * crease (`line.whole`) is the span of that crease between its cuts, and the
+ * crease is what retreats — as the edge shader and the canvas-2D
  * fallback measure it, on the whole edge — so the piece is what is left of
  * its span once the crease's flagged ends have pulled in: a piece cut 10 px
  * from a flagged end with an 8 px erode keeps its last 2 px rather than

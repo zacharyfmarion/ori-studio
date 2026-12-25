@@ -10,6 +10,8 @@ import type { FoldEntryStatus } from '../sequence/foldSequencePath';
 
 const toasts = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn() }));
 vi.mock('sonner', () => ({ toast: toasts }));
+const pattern = vi.hoisted(() => ({ drawFoldPattern: vi.fn(() => new Promise<void>(() => {})) }));
+vi.mock('../pattern/drawFoldPattern', () => pattern);
 /** How the last step of the path on screen stands. */
 const tip = vi.hoisted(() => ({ status: 'ok' as FoldEntryStatus }));
 vi.mock('../sequence/foldCommands', async (importOriginal) => ({
@@ -74,4 +76,11 @@ describe('Export video', () => {
       );
     }
   );
+});
+
+describe('runFoldIoCommand', () => {
+  it('opens Draw pattern’s window without waiting for it to close', async () => {
+    await expect(runFoldIoCommand({ kind: 'draw-pattern' })).resolves.toBe(true);
+    expect(pattern.drawFoldPattern).toHaveBeenCalledOnce();
+  });
 });

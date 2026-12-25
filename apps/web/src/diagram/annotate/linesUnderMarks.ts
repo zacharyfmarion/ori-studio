@@ -26,11 +26,8 @@ import {
   type DiagramStyle,
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
-import {
-  diagramScenePaintStyle,
-  diagramStyleKey,
-  diagramSurfaceStyle,
-} from '../pictures/diagramPaperStyle';
+import { auxDrawnAt, auxLinesDrawn } from '../pictures/auxLinesDrawn';
+import { diagramStyleKey, diagramSurfaceStyle } from '../pictures/diagramPaperStyle';
 import { stepPictureSource } from '../pictures/paintDiagramStep';
 import { stepDiagramScene, stepDiagramSheetBox } from '../pictures/paintStepDiagram';
 import { storedScene } from '../pictures/storedScene';
@@ -222,7 +219,7 @@ function offLine(
   return Math.abs((x - ax) * (by - ay) - (y - ay) * (bx - ax)) / length;
 }
 
-/** The lines of each picture a mark can hide, by what decides them: whether its aux lines are drawn, or its style. */
+/** The lines of each picture a mark can hide, by what decides them: which of its aux lines are drawn, or its style. */
 const hideableByScene = new WeakMap<
   DiagramScenePicture,
   { key: string; lines: readonly HideableLine[] }
@@ -251,8 +248,8 @@ function hideableLines(
   const source = stepPictureSource(step, assets);
   switch (source?.kind) {
     case 'scene': {
-      const aux = diagramScenePaintStyle(style, source.pattern).auxCreases.visible;
-      const key = aux ? 'aux' : '';
+      const aux = auxLinesDrawn(style, source.pattern);
+      const key = `${aux}`;
       const known = hideableByScene.get(source.picture);
       if (known?.key === key) return known.lines;
       const scene = storedScene(source.picture);
@@ -260,7 +257,7 @@ function hideableLines(
       const longer = Math.max(maxX - minX, maxY - minY);
       const lines =
         scene && longer > 0
-          ? hideableSceneLines(scene, aux).map(([a, b]) =>
+          ? hideableSceneLines(scene, auxDrawnAt(scene, aux)).map(([a, b]) =>
               hideableLine(
                 [(a[0] - minX) / longer, (a[1] - minY) / longer],
                 [(b[0] - minX) / longer, (b[1] - minY) / longer]
@@ -283,9 +280,10 @@ function hideableLines(
       ];
       const lines =
         longer > 0
-          ? hideableSceneLines(stepDiagramScene(model, mirrored, style, READ_SHEET_MM), true).map(
-              ([a, b]) => hideableLine(toPicture(a), toPicture(b))
-            )
+          ? hideableSceneLines(
+              stepDiagramScene(model, mirrored, style, READ_SHEET_MM),
+              () => true
+            ).map(([a, b]) => hideableLine(toPicture(a), toPicture(b)))
           : [];
       hideableByStepDiagram.set(source.picture, { key, lines });
       return lines;

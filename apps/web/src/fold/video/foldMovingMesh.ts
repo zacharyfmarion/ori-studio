@@ -15,11 +15,24 @@ import {
 } from '@oristudio/layer-spread';
 import {
   AUX_END_ON_OUTLINE_RELATIVE,
+  EDGE_BOUNDARY_A,
+  EDGE_BOUNDARY_B,
   EDGE_CODE,
   auxEndsOnOutline,
+  edgeBoundaryFlags,
+  edgeCreaseRuns,
+  packCreaseRuns,
   sheetExtent,
+  type CreaseRun,
+  type EdgeBoundaryTopology,
   type EdgeCode,
 } from '@treemaker/origami-simulator';
+import {
+  creaseJoins,
+  joinedCreases,
+  runAlong,
+  type CreaseStretch,
+} from '../../lib/paper/wholeCreases';
 import type { Folded3dRange } from '../../paper3d/folded3dMesh';
 import type { Folded3dMeshPayload } from '../../paper3d/foldedMeshSource';
 import { triangulateSpreadFace } from '../../paper3d/triangulateSpreadFace';
@@ -59,6 +72,8 @@ export interface FoldMovingMesh {
 const TOUCH = AUX_END_ON_OUTLINE_RELATIVE / 2;
 /** The shortest part of a mark worth a line of its own, as a share of the mark. */
 const SHORTEST_PIECE = 1e-4;
+/** How near two ends on the sheet are to be one place, as a share of its longer side. */
+const SAME_PLACE = 1e-5;
 
 /** A panel edge's pen. {@link FOLD_PANEL_EDGE.none} has none. */
 const PENS: Partial<Record<number, EdgeCode>> = {
@@ -286,11 +301,8 @@ export function foldStackingPayload(
     });
   });
   const sheet = sheetExtent(flat);
-  const auxEnds = auxEndsOnOutline(
-    { edgeIndices, edgeAssignments },
-    flat,
-    sheet * AUX_END_ON_OUTLINE_RELATIVE
-  );
+  const lines = { edgeIndices, edgeAssignments };
+  const auxRuns = packCreaseRuns(creasesOf(lines, flat, sheet));
   const planes = stackingPlanes(stacking);
   turnFoldPlanes(mesh, stacking.lead, planes);
   return {
@@ -300,7 +312,7 @@ export function foldStackingPayload(
     faceIndices: Uint32Array.from(faceIndices).buffer as ArrayBuffer,
     edgeIndices: Uint32Array.from(edgeIndices).buffer as ArrayBuffer,
     edgeAssignments: Uint8Array.from(edgeAssignments).buffer as ArrayBuffer,
-    auxEnds: (auxEnds ?? new Uint8Array(edgeAssignments.length)).buffer as ArrayBuffer,
+    creaseRuns: edgeCreaseRuns({ ...lines, auxRuns }).buffer as ArrayBuffer,
     edgeBeside: Int32Array.from(edgeBeside).buffer as ArrayBuffer,
     sheet,
     spatial: { planes, ranges, triangleFaces, edgeFaces },
@@ -312,6 +324,41 @@ export function foldStackingPayload(
     undetermined: NOTHING,
     undeterminedFaceAlpha: 1,
   };
+}
+
+/**
+ * Per line, the crease it is a piece of; null for a paper edge or a fold. Its
+ * pieces meet end to end on the sheet, however the paper lies (`folded3dCreaseRuns`).
+ */
+function creasesOf(
+  lines: EdgeBoundaryTopology,
+  flat: Float32Array,
+  sheet: number
+): (CreaseRun | null)[] {
+  const auxEnds = auxEndsOnOutline(lines, flat, sheet * AUX_END_ON_OUTLINE_RELATIVE);
+  const outline = edgeBoundaryFlags({ ...lines, auxEnds }, flat.length / 3);
+  const at = (end: number): Point => {
+    const vertex = 3 * lines.edgeIndices[end]!;
+    return [flat[vertex]!, flat[vertex + 1]!];
+  };
+  const creases = Array.from(lines.edgeAssignments, (pen, line) => ({ pen, line })).filter(
+    ({ pen }) => pen === EDGE_CODE.aux
+  );
+  const stretches = creases.map(({ line }): CreaseStretch => ({
+    a: at(2 * line),
+    b: at(2 * line + 1),
+    onBoundary: [
+      (outline[line]! & EDGE_BOUNDARY_A) !== 0,
+      (outline[line]! & EDGE_BOUNDARY_B) !== 0,
+    ],
+    layer: undefined,
+  }));
+  const whole = joinedCreases(stretches, creaseJoins(stretches, sheet * SAME_PLACE));
+  const runs = new Array<CreaseRun | null>(lines.edgeAssignments.length).fill(null);
+  creases.forEach(({ line }, k) => {
+    runs[line] = runAlong(stretches[k]!, whole[k]!);
+  });
+  return runs;
 }
 
 /**

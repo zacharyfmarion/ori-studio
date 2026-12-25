@@ -9,6 +9,7 @@ import {
   type PaperScene,
 } from '../src/paperScene.js';
 import { EDGE_CODE } from '../src/edgeCodes.js';
+import { meshCreaseRuns, packCreaseRuns, type CreaseRun } from '../src/creaseRuns.js';
 import { cameraUniforms, projectVertices } from '../src/webgl/camera.js';
 import { SHADE_MAX, shadeFor } from '../src/shading.js';
 import type { SvgMeshTopology } from '../src/projectedMesh.js';
@@ -1152,5 +1153,77 @@ describe('which endpoints lie on a boundary', () => {
       [false, true],
       [true, false],
     ]);
+  });
+});
+
+describe('the crease an aux line is a piece of', () => {
+  /**
+   * A strip two squares long, with an aux crease down its middle in two edges:
+   * 3 to 4 on the first square, 4 to 5 on the second.
+   */
+  const FLAT = new Float32Array([
+    -1, 0, -1, 0, 0, -1, 1, 0, -1, -1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 1, 0, 0, 1, 1, 0, 1,
+  ]);
+  const border = [0, 1, 1, 2, 2, 5, 5, 8, 8, 7, 7, 6, 6, 3, 3, 0];
+  const strip: SvgMeshTopology = {
+    faceIndices: new Uint32Array([
+      0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4, 3, 4, 7, 3, 7, 6, 4, 5, 8, 4, 8, 7,
+    ]),
+    edgeIndices: new Uint32Array([...border, 3, 4, 4, 5, 1, 4, 4, 7]),
+    edgeAssignments: new Uint8Array([
+      ...Array<number>(8).fill(EDGE_CODE.border),
+      EDGE_CODE.aux,
+      EDGE_CODE.aux,
+      EDGE_CODE.facet,
+      EDGE_CODE.facet,
+    ]),
+  };
+  /** The strip with its second square turned up out of the first's plane. */
+  const bent = (degrees: number) => {
+    const at = FLAT.slice();
+    const angle = (degrees * Math.PI) / 180;
+    for (const vertex of [2, 5, 8]) {
+      at[vertex * 3] = Math.cos(angle);
+      at[vertex * 3 + 1] = Math.sin(angle);
+    }
+    return at;
+  };
+  const auxRuns = meshCreaseRuns(strip, FLAT, 1e-6);
+
+  it('is what the mesh states, however the paper bends', () => {
+    for (const degrees of [0, 60]) {
+      const drawn = lines(scene({}, bent(degrees), { ...strip, auxRuns }, OVERHEAD));
+      const runs = drawn.filter(({ role }) => role === 'aux').map(({ run }) => run);
+      const onBoundary = [true, true];
+      expect(runs).toHaveLength(2);
+      expect(runs).toContainEqual({ before: 0, after: 1, onBoundary });
+      expect(runs).toContainEqual({ before: 1, after: 0, onBoundary });
+      for (const { role, run } of drawn) if (role !== 'aux') expect(run).toBeUndefined();
+    }
+  });
+
+  it('is not said where the mesh states none', () => {
+    for (const drawn of lines(scene({}, bent(60), strip, OVERHEAD))) {
+      expect(drawn).not.toHaveProperty('run');
+    }
+  });
+
+  it('is seen from the edge a cut line was cut from', () => {
+    // The aux edge along the first triangle's base crosses the second's plane.
+    const crossing = new Float32Array([-1, -1, 0, 1, -1, 0, 0, 1, 0, 0, -1, -1, 0, -1, 1, 0, 1, 0]);
+    const run: CreaseRun = { before: 0.5, after: 2, onBoundary: [true, false] };
+    const mesh: SvgMeshTopology = {
+      faceIndices: new Uint32Array([0, 1, 2, 3, 4, 5]),
+      edgeIndices: new Uint32Array([0, 1]),
+      edgeAssignments: new Uint8Array([EDGE_CODE.aux]),
+      auxRuns: packCreaseRuns([run]),
+    };
+    const camera = cameraUniforms({ yaw: 0.6, pitch: -0.5, zoom: 1 }, [0, 0, 0], 1.5, 400, 400);
+    const pieces = lines(meshToPaperScene(crossing, mesh, camera, { sheet: 2 }));
+    expect(pieces).toHaveLength(2);
+    for (const piece of pieces) {
+      expect(piece.whole).toBeDefined();
+      expect(piece.run).toEqual(run);
+    }
   });
 });

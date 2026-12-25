@@ -37,6 +37,18 @@ describe('the edge shader source', () => {
     expect(EDGE_VERT).toContain('(shrink & 2) != 0');
   });
 
+  it('measures the crease a ribbon is a piece of, not the ribbon', () => {
+    // `auxEdgeInk` in GLSL: the same length, the same two ends, the same floor.
+    expect(EDGE_VERT).toContain('in float a_before;');
+    expect(EDGE_VERT).toContain('in float a_after;');
+    expect(EDGE_VERT).toContain('float crease = len * (1.0 + a_before + a_after);');
+    expect(EDGE_VERT).toContain('uniform float u_minAuxPx;');
+    expect(EDGE_VERT).toContain(
+      'crease - u_erodePx * (float(shrinkA) + float(shrinkB)) < u_minAuxPx'
+    );
+    expect(EDGE_VERT).toContain('u_erodePx >= crease * 0.5');
+  });
+
   it('clips a hidden aux ribbon in the vertex stage and inks a shown one in its pen', () => {
     expect(EDGE_VERT).toContain(`v_assignment == ${EDGE_CODE.aux} && u_showAux < 0.5`);
     expect(EDGE_FRAG).toContain(`v_assignment == ${EDGE_CODE.aux}`);

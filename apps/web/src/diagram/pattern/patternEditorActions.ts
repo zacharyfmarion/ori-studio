@@ -5,11 +5,12 @@
 import { dialogOpener } from '../../components/ui/useModalDialog';
 import {
   openCpEditor,
+  type CpEditorDrawing,
   type CpEditorPattern,
   type CpEditorRequest,
 } from '../../cp-editor/cpEditorGateway';
-import type { CpGatePolicy } from '../../cp-workspace/diagnostics/checkGate';
-import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
+import { FOLDS_FLAT_POLICY } from '../../cp-workspace/diagnostics/checkGate';
+import { patternSheetsRefusal } from '../../cp-workspace/sheets/patternSheetsRefusal';
 import i18n from '../../i18n';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { editPattern } from '../../store/workspaceStore/diagramPatternSources';
@@ -31,26 +32,13 @@ import {
 } from '../document/diagramDocument';
 import { newDiagram } from '../document/newDiagram';
 import { shownStep } from '../stepCard';
-import { asCreasePattern, commitPattern, patternSheetsRefusal } from './commitPattern';
+import { asCreasePattern, commitPattern } from './commitPattern';
 import {
   ownPattern,
   previousPattern,
   settledPreviousPattern,
   type PreviousPattern,
 } from './previousPattern';
-
-/** A step shows a pattern folded that folds flat. What the check cannot decide is let through. */
-const STEP_CHECKS: CpGatePolicy = {
-  numberOfFolds: 'block',
-  maekawa: 'block',
-  kawasaki: 'block',
-  bigLittleBig: 'block',
-  vertexClosure: 'block',
-  interiorBorder: 'warn',
-  checkFailed: 'warn',
-  undecided: 'ignore',
-  unexamined: 'ignore',
-};
 
 /**
  * Draw pattern…: an empty step's pattern (`stepId`), or by Add step's rule a
@@ -155,7 +143,7 @@ function landingWays(
   place: DiagramPatternPlace
 ): Pick<CpEditorRequest, 'commitLabel' | 'gate' | 'instead'> {
   const t = i18n.t;
-  const condition = ({ sheetCount }: CpSheetIndex) => patternSheetsRefusal(sheetCount, t);
+  const condition = ({ sheets }: CpEditorDrawing) => patternSheetsRefusal(sheets.sheetCount, t);
   if (place.kind === 'step') {
     const source = diagram && stepById(diagram, place.stepId)?.source;
     const folds = !ownsPattern(source) || showAsOf(source.render) !== 'crease-pattern';
@@ -165,7 +153,7 @@ function landingWays(
     );
     return {
       commitLabel: t('dialogs:drawPattern.apply', 'Apply'),
-      gate: folds ? { checks: STEP_CHECKS, blockedReason, condition } : { condition },
+      gate: folds ? { checks: FOLDS_FLAT_POLICY, blockedReason, condition } : { condition },
     };
   }
   const fills = place.kind === 'fill';
@@ -174,7 +162,7 @@ function landingWays(
       ? t('panels:diagram.pattern.applyAsFoldedFigure', 'Apply as folded figure')
       : t('panels:diagram.pattern.addAsFoldedFigure', 'Add as folded figure'),
     gate: {
-      checks: STEP_CHECKS,
+      checks: FOLDS_FLAT_POLICY,
       blockedReason: fills
         ? t(
             'dialogs:drawPattern.fixToApplyFolded',

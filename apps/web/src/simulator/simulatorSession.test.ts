@@ -1599,7 +1599,7 @@ describe('folded-figure meshes', () => {
     faceIndices: new Uint32Array([0, 1, 2]).buffer,
     edgeIndices: new Uint32Array([0, 1]).buffer,
     edgeAssignments: new Uint8Array([1]).buffer,
-    auxEnds: new Uint8Array([0]).buffer,
+    creaseRuns: new Float32Array(3).buffer,
     center: [0, 0, 0] as [number, number, number],
     radius: 1,
     sheet: 1,

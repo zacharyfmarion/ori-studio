@@ -1006,7 +1006,8 @@ export function fittedScene(scene: PaperScene, style: PaperStyle, boxMm: PageBox
     -inkPt(style)
   );
   const { minX, minY, maxX, maxY } = scene.bounds;
-  return placedScene(scene, style, box, fitScale(box, maxX - minX, maxY - minY, null)).markup;
+  const ptPerPx = fitScale(box, maxX - minX, maxY - minY, null);
+  return placedScene(scene, style, box, ptPerPx, false).markup;
 }
 
 type Rect = { x: number; y: number; width: number; height: number };
@@ -1099,7 +1100,7 @@ function draw(
 ): DrawnPicture | null {
   switch (source.kind) {
     case 'scene': {
-      const scene = paintedScene(source.picture, source.simulated ?? false);
+      const scene = paintedScene(source.picture, source);
       if (!scene) return null;
       const scale = source.picture.paperScale;
       const { minX, minY, maxX, maxY } = scene.bounds;
@@ -1111,7 +1112,7 @@ function draw(
             : PT_PER_CSS_PX;
       const drawn = storedSceneUnderMarks(sceneCulledTo(scene, cull), source.covering);
       const paint = sceneSourcePaintStyle(style, source);
-      const placed = placedScene(drawn, paint, box, ptPerPx);
+      const placed = placedScene(drawn, paint, box, ptPerPx, !source.pattern);
       // A scene's frame is its bounds; its ink reaches past them.
       return {
         ...placed,
@@ -1139,7 +1140,7 @@ function draw(
         source.covering
       );
       // Built at its size on the page: one scene px is one CSS px of it.
-      const placed = placedScene(scene, stepDiagramPaintStyle(style), box, PT_PER_CSS_PX);
+      const placed = placedScene(scene, stepDiagramPaintStyle(style), box, PT_PER_CSS_PX, false);
       const letters = labelsOf(source.picture);
       // Its frame is its sheet, wherever its letters reach; its lines' ink reaches past it.
       const sheet = stepDiagramSheetBox(model, mirrored, sheetMm);
@@ -1288,7 +1289,13 @@ function drawZoomed(
 }
 
 /** A scene's elements at `ptPerPx`, its drawing centred in the box, and the box it fills. */
-function placedScene(scene: PaperScene, style: PaperStyle, box: Rect, ptPerPx: number) {
+function placedScene(
+  scene: PaperScene,
+  style: PaperStyle,
+  box: Rect,
+  ptPerPx: number,
+  foldedFigure: boolean
+) {
   const { bounds } = scene;
   const width = (bounds.maxX - bounds.minX) * ptPerPx;
   const height = (bounds.maxY - bounds.minY) * ptPerPx;
@@ -1301,6 +1308,7 @@ function placedScene(scene: PaperScene, style: PaperStyle, box: Rect, ptPerPx: n
     ],
     unitsPerPt: 1,
     keepHiddenFaces: false,
+    foldedFigure,
   });
   return {
     // Round joins, as the painter's own page has them.

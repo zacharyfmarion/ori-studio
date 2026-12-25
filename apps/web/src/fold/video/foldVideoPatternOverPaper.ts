@@ -76,6 +76,7 @@ function placeFoldVideoPattern(
       drawPaperScene(pen, pattern, inks, {
         project: ([u, v]) => [left + (u - minX) * scale, top + (v - minY) * scale],
         unitsPerPt,
+        foldedFigure: false,
       }),
   };
 }

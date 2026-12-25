@@ -190,6 +190,7 @@ export const MENU_ACTION_IDS = [
   'fold.delete-step',
   // Fold's imports and hand-offs (plan D16, D10, D11): `fold.` and the action
   // catalog's command id (`fold/foldActions.ts`) where it has one.
+  'fold.draw-pattern',
   'fold.import-cp',
   'fold.import-sample-preliminary-base',
   'fold.import-sample-waterbomb-base',
@@ -379,6 +380,7 @@ const FOLD_SEQUENCE_ACTIONS: Partial<Record<MenuActionId, FoldMenuVerb>> = {
  * the engine bridge and the dialogs behind it stay out of the shell's chunk).
  */
 const FOLD_IO_ACTIONS: Partial<Record<MenuActionId, FoldIoCommand>> = {
+  'fold.draw-pattern': { kind: 'draw-pattern' },
   'fold.import-cp': { kind: 'import-cp' },
   'fold.import-sample-preliminary-base': { kind: 'import-sample', sample: 'preliminary-base' },
   'fold.import-sample-waterbomb-base': { kind: 'import-sample', sample: 'waterbomb-base' },
@@ -413,6 +415,7 @@ const OPEN_EXAMPLE_PREFIX = 'file.openExample:';
  * document under it, or load another into it: the File menu's New, Open,
  * Import (Add), Import Diagram Steps and Detect CP from Image, and Fold's
  * Import CP, Start from Edit's Folded Figure, Send to Edit and Send to Diagram.
+ * Fold's Draw Pattern would open its window on the sequence the dialog covers.
  * So are the Edit menu's clipboard, Delete and selection verbs, which act on
  * what is selected behind the dialog.
  * The examples and Fold's samples are held by their prefix
@@ -438,6 +441,7 @@ const HELD_BEHIND_MODAL_ACTIONS: ReadonlySet<MenuActionId> = new Set<MenuActionI
   'file.importAdd',
   'file.importDiagramSteps',
   'file.detectCpImage',
+  'fold.draw-pattern',
   'fold.import-cp',
   'fold.start-from-edit-folded-figure',
   'fold.send-to-edit',

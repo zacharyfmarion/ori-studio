@@ -144,6 +144,7 @@
     "flipVertical": "Retourner verticalement",
     "fold": "Plier",
     "foldDeleteStep": "Supprimer l’étape",
+    "foldDrawPattern": "Dessiner un patron...",
     "foldExportFold": "Exporter FOLD...",
     "foldExportFoldHint": "Exporter les étapes affichées dans un seul fichier FOLD, une image par étape",
     "foldExportStep": "Exporter l’étape...",

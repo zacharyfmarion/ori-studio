@@ -23,6 +23,7 @@ import type {
   ScenePoint,
 } from '../../lib/paper/paperScene';
 import { faceOutlineLines } from '../../lib/paper/paperSvg';
+import { sceneCutTo } from '../../lib/paper/wholeCreases';
 import { coveringLine, spansNotUnder, type CoveringLine } from '../../lib/uncoveredSpans';
 
 /** A point as a mark's ends are kept: in picture units, the frame's longer side one, y down. */
@@ -42,19 +43,20 @@ export interface CoveringMarks {
 
 /**
  * The lines of `scene` a mark drawn along one leaves out, in scene px, as they
- * are drawn: every line some pixel shows — an aux line only where `auxDrawn` —
- * and each side of a face that strokes its own outline. What a mark is tried
- * against before a picture is painted under it ({@link sceneUnderMarks}), so
- * a mark along none of them paints nothing new.
+ * are drawn: every line some pixel shows — one in the aux pen only where
+ * `auxDrawn` of its place in the scene (`auxDrawnAt`) — and each side of a
+ * face that strokes its own outline. What a mark is tried against before a
+ * picture is painted under it ({@link sceneUnderMarks}), so a mark along none
+ * of them paints nothing new.
  */
 export function hideableSceneLines(
   scene: PaperScene,
-  auxDrawn: boolean
+  auxDrawn: (order: number) => boolean
 ): (readonly [ScenePoint, ScenePoint])[] {
-  const drawn = (role: PaperLineItem['role']) => auxDrawn || role !== 'aux';
   const lines: (readonly [ScenePoint, ScenePoint])[] = [];
-  for (const item of scene.items) {
+  for (const [order, item] of scene.items.entries()) {
     if (item.hidden) continue;
+    const drawn = (role: PaperLineItem['role']) => role !== 'aux' || auxDrawn(order);
     if (item.kind === 'line' && drawn(item.role)) lines.push([item.a, item.b]);
     else if (item.kind === 'face' && item.outline !== undefined && drawn(item.outline)) {
       for (const side of faceOutlineLines(item)) lines.push([side.a, side.b]);
@@ -128,7 +130,7 @@ export function sceneUnderMarks(
       changed = true;
     } else items.push(item);
   }
-  return changed ? { ...scene, items } : scene;
+  return changed ? sceneCutTo(scene, items) : scene;
 }
 
 /**

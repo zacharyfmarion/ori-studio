@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  EDGE_BOUNDARY_A,
-  EDGE_BOUNDARY_B,
-  EDGE_CODE,
-  projectVertices,
-} from '@treemaker/origami-simulator';
+import { EDGE_CODE, creaseRunAt, projectVertices } from '@treemaker/origami-simulator';
 import { emulateSpatialFrame } from '../../paper3d/spatialFrameEmulator.testSupport';
 import { FRAME_SETTINGS } from '../../paper3d/spatialFrameCalls.testSupport';
 import { spatialDrawLayout } from '../../paper3d/spatialDrawLayout';
@@ -49,22 +44,30 @@ function payloadOf(mesh: FoldMovingMesh, stage: FoldMovingStage) {
 
 /**
  * The lines an order draws: the panel each is on, its pen, its two ends, which
- * of them are held back, and a corner of the paper to its left and to its right.
+ * of them are held back, how long the crease is that it is a piece of, and a
+ * corner of the paper to its left and to its right.
  */
 function linesOf(mesh: FoldMovingMesh, stage: FoldMovingStage) {
   const { payload } = payloadOf(mesh, stage);
   const ends = new Uint32Array(payload.edgeIndices);
   const pens = new Uint8Array(payload.edgeAssignments);
-  const held = new Uint8Array(payload.auxEnds);
+  const runs = new Float32Array(payload.creaseRuns);
   const beside = new Int32Array(payload.edgeBeside!);
-  return payload.spatial.edgeFaces.map((panel, line) => ({
-    panel,
-    pen: pens[line]!,
-    from: ends[2 * line]!,
-    to: ends[2 * line + 1]!,
-    held: [!!(held[line]! & EDGE_BOUNDARY_A), !!(held[line]! & EDGE_BOUNDARY_B)],
-    beside: Array.from(beside.subarray(2 * line, 2 * line + 2)),
-  }));
+  const onSheet = (vertex: number) => mesh.flat.subarray(3 * vertex, 3 * vertex + 2);
+  return payload.spatial.edgeFaces.map((panel, line) => {
+    const [from, to] = [ends[2 * line]!, ends[2 * line + 1]!];
+    const { before, after, onBoundary } = creaseRunAt(runs, line);
+    const [[x, y], [u, v]] = [onSheet(from), onSheet(to)];
+    return {
+      panel,
+      pen: pens[line]!,
+      from,
+      to,
+      held: [before, after].map((beyond, end) => onBoundary[end]! && beyond < 1e-5),
+      crease: Math.hypot(u! - x!, v! - y!) * (1 + before + after),
+      beside: Array.from(beside.subarray(2 * line, 2 * line + 2)),
+    };
+  });
 }
 
 describe('the mesh of a moving paper', () => {
@@ -187,6 +190,16 @@ describe('the mesh of a moving paper', () => {
       );
       expect(on).toBe(before);
       expect(after).toBeGreaterThan(before!);
+    });
+
+    it('says how long the crease is that a part of a mark is of: up to the folds it crosses', () => {
+      const mesh = marked();
+      const lengths = marksOf(mesh, 'goal').map(({ panel, from, crease }) => {
+        const across = Math.abs(mesh.flat[3 * from + 1]! - 0.4) < 1e-6;
+        return [panel, across, Number(crease.toFixed(5))];
+      });
+      expect(lengths.length).toBeGreaterThan(3);
+      for (const [, across, length] of lengths) expect(length).toBe(across ? 0.3 : 0.1);
     });
 
     it('stops a mark short of a fold and of the paper’s edge, and nowhere else', () => {

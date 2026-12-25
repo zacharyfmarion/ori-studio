@@ -65,8 +65,8 @@ export interface Folded3dMeshPayload {
   edgeIndices: ArrayBuffer;
   /** One assignment code per crease, `Uint8`. */
   edgeAssignments: ArrayBuffer;
-  /** Per crease, the aux-cut ends on their layer's outline, `Uint8` — `MeshTopology.auxEnds`. */
-  auxEnds: ArrayBuffer;
+  /** Per edge, the crease it is a piece of, `Float32` — `edgeCreaseRuns`, `MeshTopology.auxRuns`. */
+  creaseRuns: ArrayBuffer;
   /**
    * Per crease, a vertex of the paper on either side, its own panel's first,
    * `Int32`. The lines then lie on that paper (`MeshTopology.edgeBeside`), and a
@@ -201,7 +201,7 @@ export class FoldedMeshSource {
           faceIndices: layout?.faceIndices ?? new Uint32Array(payload.faceIndices),
           edgeIndices,
           edgeAssignments: new Uint8Array(payload.edgeAssignments),
-          auxEnds: new Uint8Array(payload.auxEnds),
+          auxRuns: new Float32Array(payload.creaseRuns),
           ...(edgeBeside
             ? { edgeBeside, edgeTwice: linesDrawnTwice(spatialInk ?? [], edgeIndices) }
             : {}),

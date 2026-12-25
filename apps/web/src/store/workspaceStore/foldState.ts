@@ -64,6 +64,18 @@ export function discardFoldState(): FoldScopedState {
   };
 }
 
+/** Whether the sequences, and where the reader is in them, are still what they were in `before`. */
+export function sameFoldPlace(
+  before: Pick<WorkspaceState, 'foldLoadId' | 'foldSequences' | 'foldReader'>,
+  now: Pick<WorkspaceState, 'foldLoadId' | 'foldSequences' | 'foldReader'>
+): boolean {
+  return (
+    now.foldLoadId === before.foldLoadId &&
+    now.foldSequences === before.foldSequences &&
+    now.foldReader === before.foldReader
+  );
+}
+
 /** The fold-scoped state as it stands, to put back with one `set`. */
 export function pickFoldState(state: WorkspaceState): FoldScopedState {
   return pickScopedState(state, FOLD_SCOPED_KEYS);

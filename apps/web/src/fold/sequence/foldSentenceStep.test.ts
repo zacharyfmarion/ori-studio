@@ -235,12 +235,22 @@ describe('a stored step as its sentence reads it', () => {
         none
       )
     ).toEqual({ op: 'collapse', adding: true });
+    const newMarks = [{ a: [0, 0.5], b: [1, 0.5], letter: 'valley' }] as const;
+    expect(foldSentenceStepOf({ ...collapse, newMarks }, none)).toEqual({
+      op: 'collapse',
+      adding: true,
+    });
+    // One that folds nothing says what it does instead.
+    expect(foldSentenceStepOf({ ...collapse, creases: [], newMarks }, none)).toEqual({
+      op: 'collapse',
+      does: 'marks',
+    });
     expect(
       foldSentenceStepOf(
-        { ...collapse, creases: [], newMarks: [{ a: [0, 0.5], b: [1, 0.5], letter: 'valley' }] },
+        { ...collapse, creases: [{ a: [0, 0], b: [1, 1], to: 'open' }], newMarks },
         none
       )
-    ).toEqual({ op: 'collapse', adding: true });
+    ).toEqual({ op: 'collapse', does: 'unfolds' });
     const line = {
       via: 'free',
       through: [

@@ -144,6 +144,7 @@
     "flipVertical": "垂直翻转",
     "fold": "折叠",
     "foldDeleteStep": "删除步骤",
+    "foldDrawPattern": "绘制图样...",
     "foldExportFold": "导出 FOLD...",
     "foldExportFoldHint": "将显示的步骤导出为一个 FOLD 文件，每步一帧",
     "foldExportStep": "导出此步骤...",
