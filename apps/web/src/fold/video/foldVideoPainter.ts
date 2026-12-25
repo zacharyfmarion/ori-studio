@@ -13,12 +13,12 @@ import {
   type RenderSettings,
 } from '@treemaker/origami-simulator';
 import type { PaperStyle } from '../../lib/paper/paperStyle';
-import { hexToRgbColor } from '../../lib/rgbColor';
+import { hexToUnitRgb } from '../../lib/paper/paperStyleResolve';
 import { FOLDED_3D_CAMERA_DISTANCE_FACTOR } from '../../paper3d/folded3dFrame';
 import { folded3dWindowRenderSettings } from '../../paper3d/folded3dWindow';
 import { FoldedMeshSource } from '../../paper3d/foldedMeshSource';
 import type { FoldMovingPaper, FoldStacking } from '../engine/foldEngineMotionWire';
-import type { FoldVideoShot } from './foldVideo';
+import type { FoldVideoShot, FoldVideoSize } from './foldVideo';
 import {
   foldCoveringTriangles,
   foldMovingMesh,
@@ -37,6 +37,10 @@ import {
 
 /** The short edge, in pixels, of a picture whose lines are as wide as the style says. */
 const PEN_EDGE = 540;
+
+/** How many of a picture's pixels one of those its lines are measured in is. */
+export const foldVideoPixelRatio = ({ width, height }: FoldVideoSize) =>
+  Math.min(width, height) / PEN_EDGE;
 
 /**
  * The most triangles that may hide others in one picture: four times what the
@@ -86,7 +90,7 @@ export class FoldVideoPainter {
     depthRange: 1,
     camDist: 1,
   };
-  private pens: (FoldVideoInk & { shortEdge: number; settings: RenderSettings }) | null = null;
+  private pens: (FoldVideoInk & { pixelRatio: number; settings: RenderSettings }) | null = null;
 
   private constructor(
     private readonly canvas: OffscreenCanvas | HTMLCanvasElement,
@@ -114,6 +118,14 @@ export class FoldVideoPainter {
     turnFoldPlanes(mesh, stage.lead, stage.planes);
     stage.source.pose(mesh.places, stage.planes);
     stage.source.render(camera, this.settings(ink));
+  }
+
+  /** Clear the canvas to `background`, for a picture with no paper in it. */
+  clear(background: string): void {
+    if (this.core.contextLost) throw new WebGlContextLostError();
+    const { gl } = this.core;
+    gl.clearColor(...hexToUnitRgb(background), 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   }
 
   /** Let go of every paper but these. */
@@ -180,23 +192,22 @@ export class FoldVideoPainter {
   }
 
   private settings({ style, background }: FoldVideoInk): RenderSettings {
-    const shortEdge = Math.min(this.canvas.width, this.canvas.height);
+    const pixelRatio = foldVideoPixelRatio(this.canvas);
     if (
       this.pens?.style !== style ||
       this.pens.background !== background ||
-      this.pens.shortEdge !== shortEdge
+      this.pens.pixelRatio !== pixelRatio
     ) {
-      const { red, green, blue } = hexToRgbColor(background);
       const settings: RenderSettings = {
         ...folded3dWindowRenderSettings({
           style,
           displayStyle: 'Paper5',
-          devicePixelRatio: shortEdge / PEN_EDGE,
+          devicePixelRatio: pixelRatio,
         }),
-        background: [red / 255, green / 255, blue / 255],
+        background: hexToUnitRgb(background),
         backgroundAlpha: 1,
       };
-      this.pens = { style, background, shortEdge, settings };
+      this.pens = { style, background, pixelRatio, settings };
     }
     return this.pens.settings;
   }

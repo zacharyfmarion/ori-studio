@@ -1,7 +1,8 @@
 /**
- * The canvas a video's pictures are drawn on (`foldVideoStudio.ts`): the paper,
- * and the step's drawing and words over it. One for the preview and the file
- * alike.
+ * The canvas a video's pictures are drawn on (`foldVideoStudio.ts`): its layers
+ * one over another, each the paper, the outline it is seen through and the
+ * marks on it, and the step's crease pattern and words over them all. One for
+ * the preview and the file alike.
  */
 import type { FoldMovingPaper } from '../engine/foldEngineMotionWire';
 import { FoldVideoCrossfade } from './foldVideoCrossfade';
@@ -12,18 +13,21 @@ import { foldVideoInkOn } from './foldVideoInk';
 import { FoldVideoPainter } from './foldVideoPainter';
 import { FoldVideoPatternOverPaper } from './foldVideoPatternOverPaper';
 import type { FoldVideoCanvas, FoldVideoOpenDrawings } from './foldVideoStudio';
+import { FoldVideoWindowOverPaper } from './foldVideoWindowOverPaper';
 import { FoldVideoWordsOverPaper } from './foldVideoWordsOverPaper';
 
 export class FoldVideoSurface implements FoldVideoCanvas {
   private readonly crossfade: FoldVideoCrossfade;
   private readonly drawing: FoldVideoDrawingOverPaper;
+  /** Made for the first zoomed step: few videos have one. */
+  private window: FoldVideoWindowOverPaper | null = null;
   private readonly pattern: FoldVideoPatternOverPaper;
   private readonly words: FoldVideoWordsOverPaper;
   private readonly encoded: FoldVideoI420;
 
   private constructor(
     private readonly canvas: OffscreenCanvas,
-    gl: WebGL2RenderingContext,
+    private readonly gl: WebGL2RenderingContext,
     private readonly painter: FoldVideoPainter
   ) {
     this.crossfade = new FoldVideoCrossfade(gl);
@@ -57,6 +61,7 @@ export class FoldVideoSurface implements FoldVideoCanvas {
     // Setting either, even to what it was, makes the browser start the canvas over.
     if (canvas.width !== size.width) canvas.width = size.width;
     if (canvas.height !== size.height) canvas.height = size.height;
+    this.drawing.keep(drawings);
     layers.forEach((layer, k) => {
       if (k > 0) crossfade.keep(size);
       this.drawLayer(layer, frame, drawings);
@@ -67,17 +72,22 @@ export class FoldVideoSurface implements FoldVideoCanvas {
   }
 
   private drawLayer(
-    { paper, drawing }: FoldVideoLayer,
-    { size, background }: FoldVideoFrame,
+    { paper, drawing, window }: FoldVideoLayer,
+    { size, style, background }: FoldVideoFrame,
     drawings: FoldVideoOpenDrawings
   ): void {
     if (paper) {
-      const { style, progress, shot } = paper;
-      this.painter.draw(paper.paper, progress, shot, { style, background });
-    }
+      const { progress, shot } = paper;
+      this.painter.draw(paper.paper, progress, shot, { style: paper.style, background });
+    } else this.painter.clear(background);
     const pictures = drawing && drawings.get(drawing.drawing);
+    if (drawing?.paper && pictures?.paper) this.drawing.drawPaper(drawing, pictures.paper, size);
+    if (window) {
+      this.window ??= new FoldVideoWindowOverPaper(this.gl);
+      this.window.draw(window, style.edges, background, size);
+    }
     if (drawing?.marks && pictures?.marks)
-      this.drawing.draw(drawing, pictures.marks, size, foldVideoInkOn(background).light);
+      this.drawing.drawMarks(drawing, pictures.marks, size, foldVideoInkOn(background).light);
   }
 
   take(): ImageBitmap {

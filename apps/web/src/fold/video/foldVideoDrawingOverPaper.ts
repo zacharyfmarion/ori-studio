@@ -1,13 +1,18 @@
 /**
- * The marks the Diagram draws on a step's paper (`FoldVideoDrawing`), laid on
- * it: one flat picture, turned with the paper and never hidden by it. It is
- * seen from the front alone, as the Diagram draws it.
+ * What the Diagram draws of a step (`FoldVideoDrawing`), as flat pictures that
+ * turn with its paper: the marks, which lie on the paper and are never hidden
+ * by it, and the paper itself where the video has no other. It is seen from
+ * the front alone, as the Diagram draws it.
  */
-import { FOLDED_3D_CAMERA_DISTANCE_FACTOR } from '../../paper3d/folded3dFrame';
-import { applyMat3 } from '../canvas/placed/foldPlacedCamera';
 import type { FoldVideoDrawingPlace, FoldVideoShot, FoldVideoSize } from './foldVideo';
 import type { FoldVideoShownDrawing } from './foldVideoFilm';
-import { drawFoldVideoRectangle, foldVideoProgram } from './foldVideoProgram';
+import {
+  BEHIND_PAPER,
+  drawFoldVideoRectangle,
+  foldVideoPlacePixel,
+  foldVideoProgram,
+} from './foldVideoProgram';
+import type { FoldVideoOpenDrawings } from './foldVideoStudio';
 
 const VERTEX = `#version 300 es
 uniform vec4 corners[4];
@@ -17,7 +22,7 @@ void main() {
   gl_Position = corners[gl_VertexID];
 }`;
 
-const FRAGMENT = `#version 300 es
+const MARKS = `#version 300 es
 precision mediump float;
 uniform sampler2D marks;
 uniform bool light;
@@ -28,39 +33,50 @@ void main() {
   color = vec4(light ? ink.a - ink.rgb : ink.rgb, ink.a);
 }`;
 
-/** Behind all of the paper (`FoldVideoShot.radius`) and in front of the empty picture: which of the two is there decides the ink. */
-const DEPTH = 0.99;
+/** To the depth test, what is drawn over it lies on paper here, and on the empty picture around it. */
+const PAPER = `#version 300 es
+precision highp float;
+uniform sampler2D paper;
+in vec2 at;
+out vec4 color;
+void main() {
+  color = texture(paper, vec2(at.x, 1.0 - at.y));
+  gl_FragDepth = color.a < 0.5 ? 1.0 : 0.0;
+}`;
+
+/** Where a drawing lies in its plane, and where that is seen from. */
+type Placed = Pick<FoldVideoShownDrawing, 'drawing' | 'shot'>;
 
 export class FoldVideoDrawingOverPaper {
-  private readonly program: WebGLProgram;
-  private readonly texture: WebGLTexture;
+  private readonly marks: WebGLProgram;
+  private readonly paper: WebGLProgram;
   private readonly sharpen: EXT_texture_filter_anisotropic | null;
-  private printed: ImageBitmap | null = null;
+  /** The pictures the graphics card has, each in a texture of its own. */
+  private readonly prints = new Map<ImageBitmap, WebGLTexture>();
+  /** The textures of those it no longer needs, for the next. */
+  private readonly spare: WebGLTexture[] = [];
 
   constructor(private readonly gl: WebGL2RenderingContext) {
-    this.program = foldVideoProgram(gl, VERTEX, FRAGMENT);
-    this.texture = gl.createTexture();
+    this.marks = foldVideoProgram(gl, VERTEX, MARKS);
+    this.paper = foldVideoProgram(gl, VERTEX, PAPER);
     this.sharpen = gl.getExtension('EXT_texture_filter_anisotropic');
   }
 
+  /** Let go of every picture but those of `drawings`. */
+  keep(drawings: FoldVideoOpenDrawings): void {
+    const open = new Set([...drawings.values()].flatMap(({ paper, marks }) => [paper, marks]));
+    for (const [picture, texture] of this.prints) {
+      if (open.has(picture)) continue;
+      this.prints.delete(picture);
+      this.spare.push(texture);
+    }
+  }
+
   /** `light` for a background dark ink would be lost on: there the marks are drawn light, and on the paper as they are. */
-  draw(
-    { drawing, shot }: Pick<FoldVideoShownDrawing, 'drawing' | 'shot'>,
-    picture: ImageBitmap,
-    size: FoldVideoSize,
-    light: boolean
-  ): void {
-    // Seen from behind they are on the far side of the paper.
-    if (shot.rotation[8] <= 0) return;
-    const { gl, program } = this;
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.texture);
-    if (this.printed !== picture) this.print(picture);
-    const uniform = (name: string) => gl.getUniformLocation(program, name);
-    drawFoldVideoRectangle(gl, program, () => {
-      gl.viewport(0, 0, size.width, size.height);
-      gl.uniform4fv(uniform('corners'), cornersIn(drawing, shot, size));
-      gl.uniform1i(uniform('light'), 0);
+  drawMarks(placed: Placed, picture: ImageBitmap, size: FoldVideoSize, light: boolean): void {
+    const { gl, marks } = this;
+    this.lay(marks, placed, picture, size, () => {
+      gl.uniform1i(gl.getUniformLocation(marks, 'light'), 0);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       if (!light) {
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -70,16 +86,52 @@ export class FoldVideoDrawingOverPaper {
       gl.depthMask(false);
       gl.depthFunc(gl.GREATER);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      gl.uniform1i(uniform('light'), 1);
+      gl.uniform1i(gl.getUniformLocation(marks, 'light'), 1);
       gl.depthFunc(gl.LESS);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.depthMask(true);
     });
   }
 
-  /** Copies the picture to the texture that is bound. */
-  private print(picture: ImageBitmap): void {
-    const { gl, sharpen } = this;
+  /** The paper, on an empty picture. */
+  drawPaper(placed: Placed, picture: ImageBitmap, size: FoldVideoSize): void {
+    const { gl } = this;
+    this.lay(this.paper, placed, picture, size, () => {
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.ALWAYS);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    });
+  }
+
+  /** Has the picture lie in its plane, for `draw` to draw. */
+  private lay(
+    program: WebGLProgram,
+    { drawing, shot }: Placed,
+    picture: ImageBitmap,
+    size: FoldVideoSize,
+    draw: () => void
+  ): void {
+    // Seen from behind it is on the far side of the paper.
+    if (shot.rotation[8] <= 0) return;
+    const { gl } = this;
+    this.bind(picture);
+    drawFoldVideoRectangle(gl, program, () => {
+      gl.viewport(0, 0, size.width, size.height);
+      gl.uniform4fv(gl.getUniformLocation(program, 'corners'), cornersIn(drawing, shot, size));
+      draw();
+    });
+  }
+
+  /** Binds the picture's texture, with a copy of it made when there is none. */
+  private bind(picture: ImageBitmap): void {
+    const { gl, prints, sharpen } = this;
+    const print = prints.get(picture);
+    const texture = print ?? this.spare.pop() ?? gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    if (print) return;
+    prints.set(picture, texture);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -87,17 +139,15 @@ export class FoldVideoDrawingOverPaper {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     // Paper that leans away is shrunk one way more than the other.
     if (sharpen) gl.texParameterf(gl.TEXTURE_2D, sharpen.TEXTURE_MAX_ANISOTROPY_EXT, 4);
-    this.printed = picture;
   }
 }
 
-/** The corners as the paper's own would be drawn (`meshRenderer.ts`, `FACE_VERT`): bottom left, bottom right, top left, top right. */
+/** The corners as a program takes them: bottom left, bottom right, top left, top right. */
 function cornersIn(
   { left, right, bottom, top }: FoldVideoDrawingPlace,
-  { rotation, centre, radius, scale, principal }: FoldVideoShot,
+  shot: FoldVideoShot,
   { width, height }: FoldVideoSize
 ): Float32Array {
-  const eye = radius * FOLDED_3D_CAMERA_DISTANCE_FACTOR;
   const corners = [
     [left, bottom],
     [right, bottom],
@@ -106,14 +156,8 @@ function cornersIn(
   ] as const;
   return Float32Array.from(
     corners.flatMap(([u, v]) => {
-      const [x, y, z] = applyMat3(rotation, [u - centre[0], v - centre[1], -centre[2]]);
-      const w = (eye - z) / eye;
-      return [
-        (2 / width) * (scale * x + principal[0] * w),
-        (2 / height) * (scale * y - principal[1] * w),
-        DEPTH * w,
-        w,
-      ];
+      const [x, y, w] = foldVideoPlacePixel(shot, u, v);
+      return [(2 / width) * x, (2 / height) * y, BEHIND_PAPER * w, w];
     })
   );
 }

@@ -143,6 +143,7 @@ describe('drawing a moving paper', () => {
     on.painter.prepare(paper);
     vi.spyOn(on.machine.gl, 'isContextLost').mockReturnValue(true);
     expect(() => on.picture(paper, 0.5)).toThrow('The WebGL context was lost');
+    expect(() => on.painter.clear('#ffffff')).toThrow('The WebGL context was lost');
     expect(() => on.painter.prepare(flapsAround())).toThrow('The WebGL context was lost');
   });
 });
