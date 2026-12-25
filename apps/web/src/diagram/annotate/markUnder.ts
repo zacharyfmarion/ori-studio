@@ -198,8 +198,9 @@ export function depthsShown(
 ): { from: number; to: number } {
   if (!mark.under) {
     const dotted = behindStretches(mark, on);
+    if (dotted.length === 0) return { from: 0, to: 0 };
     const near = nearestDepths(depths, dotted);
-    if (dotted.length === 0 || near.from > 0 || near.to > 0) return near;
+    if (near.from > 0 || near.to > 0) return near;
     const { from: tail, to: tip } = mark.behind!;
     return depths.shape === 'arrow' ? { from: tail ? 1 : 0, to: tip ? 1 : 0 } : { from: 1, to: 0 };
   }

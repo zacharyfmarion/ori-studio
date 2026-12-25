@@ -1,6 +1,6 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { measurePath, pathPointAt } from '../../lib/cubicBezier';
 import { documentPaperStyleOf } from '../../lib/paper/documentPaperStyle';
 import { PT_TO_CSS_PX } from '../../lib/paper/paperStyle';
@@ -570,6 +570,13 @@ describe('the Depths shown for a mark', () => {
     expect(shown(deeper)).toEqual({ from: 0, to: 0 });
     expect(shown(at(deeper, { to: 2 }))).toEqual({ from: 0, to: 2 });
     expect(shown(at(deeper, { from: 9, to: 9 }))).toEqual({ from: 1, to: 2 });
+  });
+
+  it('are none for one in front, without a look at what each would hide, which in a deep pile is many', () => {
+    const depths = markDepths(INTO_FLAP, on())!;
+    const hidden = vi.fn(depths.hidden);
+    expect(depthsShown(INTO_FLAP, { ...depths, hidden }, on())).toEqual({ from: 0, to: 0 });
+    expect(hidden).not.toHaveBeenCalled();
   });
 
   it('are, for one saved with an end behind a flap, those that draw it most nearly as it is drawn', () => {
