@@ -23,7 +23,7 @@ import {
 import { buildBsp, traverseBsp, type BspItem, type Vec3 } from './bsp.js';
 import { findVisiblePieces, type DrawnPiece } from './hiddenPieces.js';
 import { coplanarRuns, outlineOf, sourceFaceGroups, type RunPiece } from './coplanarRuns.js';
-import { shadeFor, type Vec3Like } from './shading.js';
+import { shadeFor, shownNormal, type Vec3Like } from './shading.js';
 import { linesAsLateAsUncovered, type DrawShape } from './lineDrawOrder.js';
 import { EDGE_CODE } from './edgeCodes.js';
 import { EDGE_BOUNDARY_A, EDGE_BOUNDARY_B, edgeBoundaryFlags } from './edgeBoundary.js';
@@ -770,7 +770,11 @@ function triangleAttributes(
         ? 'front'
         : 'back',
     shade: lightDir
-      ? shadeFor(viewNormal(triangle, projected), lightDir, options.lightStrength)
+      ? shadeFor(
+          shownNormal(viewNormal(triangle, projected), triangle.winding),
+          lightDir,
+          options.lightStrength
+        )
       : 1,
   }));
 }

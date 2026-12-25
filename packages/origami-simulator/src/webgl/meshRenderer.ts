@@ -754,6 +754,7 @@ vec3 hueToRgb(float h){
 ${SHADE_GLSL}
 
 void main(){
+  // Right on screen, then up: the cross product points out of the side that shows.
   vec3 normal = normalize(cross(dFdx(v_view), dFdy(v_view)));
   vec3 base = gl_FrontFacing ? u_frontColor : u_backColor;
   vec3 color;

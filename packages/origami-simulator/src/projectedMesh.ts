@@ -137,7 +137,8 @@ export function viewPoints(projected: ProjectedVertices, indices: readonly numbe
 
 /**
  * The triangle's geometric normal in view space, unnormalised — what the face
- * shader's flat lighting reads, oriented by `shadeFor` toward the viewer.
+ * shader's flat lighting reads once `shownNormal` has turned it to the side that
+ * shows.
  */
 export function viewNormal(triangle: Triangle, projected: ProjectedVertices): Vec3 {
   const at = (vertex: number) =>

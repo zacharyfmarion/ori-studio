@@ -183,6 +183,35 @@ describe('the scene a mesh makes', () => {
     expect(blind.every((face) => face.shade === 1)).toBe(true);
   });
 
+  it('shades a wall as one surface, and by the side that shows, on both sides of upright', () => {
+    // A wall to the right of the middle, seen from above. The eye sees its inner side
+    // when it stands upright and still does when its top leans in a little, where the
+    // depth of that side's normal is negative.
+    const light = [-0.45, 0.58, 0.68] as const;
+    const wall = (lean: number) =>
+      faces(
+        scene(
+          { showEdges: false, lighting: true, lightDir: light },
+          new Float32Array([1, 0, -1, 1, 0, 1, 1 + lean, 1, 1, 1 + lean, 1, -1]),
+          {
+            // Wound alike, but split so that rounding differs between the two.
+            faceIndices: new Uint32Array([0, 1, 2, 2, 3, 0]),
+            edgeIndices: new Uint32Array(),
+            edgeAssignments: new Uint8Array(),
+          },
+          OVERHEAD
+        )
+      );
+    for (const lean of [-0.02, -1e-7, 0, 1e-7, 0.02]) {
+      const drawn = wall(lean);
+      expect(drawn).toHaveLength(2);
+      expect(new Set(drawn.map((face) => face.side)).size).toBe(1);
+      for (const face of drawn) {
+        expect(face.shade).toBeCloseTo(shadeFor([-1, 0, lean], light), 6);
+      }
+    }
+  });
+
   it('measures the sheet in scene px at the camera', () => {
     expect(scene().sheet).toBe(SHEET * CAMERA.scale);
   });
