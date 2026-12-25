@@ -330,6 +330,10 @@ describe('what a browser can write', () => {
   it('says no where the browser has no H.264, or no encoder at all', async () => {
     StandInEncoder.supports = () => false;
     expect(await canWriteMp4(SQUARE)).toBe(false);
+    StandInEncoder.supports = () => {
+      throw new TypeError('Not a config.');
+    };
+    expect(await canWriteMp4(SQUARE)).toBe(false);
     vi.stubGlobal('VideoEncoder', undefined);
     expect(await canWriteMp4(SQUARE)).toBe(false);
   });

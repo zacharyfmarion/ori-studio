@@ -208,8 +208,16 @@ async function encoderConfig(format: Mp4Format): Promise<VideoEncoderConfig | nu
       latencyMode: 'quality',
       avc: { format: 'avc' },
     };
-    const { supported } = await VideoEncoder.isConfigSupported(config);
-    if (supported) return config;
+    if (await isSupported(config)) return config;
   }
   return null;
+}
+
+/** A browser that throws at the question cannot do it either. */
+async function isSupported(config: VideoEncoderConfig): Promise<boolean> {
+  try {
+    return (await VideoEncoder.isConfigSupported(config)).supported === true;
+  } catch {
+    return false;
+  }
 }
