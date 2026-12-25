@@ -326,11 +326,12 @@ export function trackFoldChoiceOffered(choiceKind: FoldChoiceKind, count: number
 }
 
 /**
- * How a canvas review's accepted order was chosen: paged to and taken with Use
- * this order (`pager`), or chosen in the Layer order dialog by a Collapse's Add
- * constraints… (`dialog`).
+ * How an order accepted on the canvas was chosen: paged to in its review and
+ * taken with Use this order (`pager`), or chosen in the Layer order dialog
+ * that a Collapse's Edit layer order… opens, from its review (`dialog`) or
+ * from Collapse's own window, no review asked (`window`).
  */
-export type FoldOrderResolvedVia = 'pager' | 'dialog';
+export type FoldOrderResolvedVia = 'pager' | 'dialog' | 'window';
 
 /**
  * Explicit order review, without model data or candidate indices. The callers'

@@ -418,7 +418,9 @@ describe('foldInsertWindow', () => {
 
   it('holds Collapse’s own controls still while an insert runs, the Hold still pin kept at the head of its row', () => {
     // A letter or an angle set would change what the tools hold, and so stop the insert; the pin
-    // would pick other paper to hold still. None may change the step the insert writes.
+    // would pick other paper to hold still; the dialog's Apply would add the step a second time.
+    // None may change the step the insert writes.
+    const open = vi.fn(() => true);
     const model = foldToolWindow(
       t,
       {
@@ -441,7 +443,8 @@ describe('foldInsertWindow', () => {
           findings: [],
           refusedLine: null,
           orders: 1,
-          spatial: true,
+          layerOrder: { ready: true, busy: false, failed: null, open, prefetch: vi.fn() },
+          spatial: false,
           pinning: false,
         },
       },
@@ -464,6 +467,7 @@ describe('foldInsertWindow', () => {
       angle: shown?.creaseCollapse?.angle.disabled,
       throughAll: shown?.creaseCollapse?.throughAll.disabled,
       pin: shown?.footer?.lead?.disabled,
+      layerOrder: shown?.footer?.layerOrder?.disabled,
     });
     expect(controls(model)).toEqual({
       mode: false,
@@ -471,6 +475,7 @@ describe('foldInsertWindow', () => {
       angle: false,
       throughAll: false,
       pin: false,
+      layerOrder: false,
     });
     // While it waits to start, while it refolds, and while it asks.
     for (const insert of [
@@ -485,10 +490,25 @@ describe('foldInsertWindow', () => {
         angle: true,
         throughAll: true,
         pin: true,
+        layerOrder: true,
       });
-      // Still first in the row, as it is pressed or not: Cancel and the commit beside it never move.
-      expect(Object.keys(shown!.footer!)).toEqual(['lead', 'cancel', 'commit']);
+      // Still in their places, pressed or not: Cancel and the commit beside them never move.
+      expect(Object.keys(shown!.footer!)).toEqual(['lead', 'layerOrder', 'cancel', 'commit']);
       expect(shown!.footer!.lead).toMatchObject({ icon: 'pin', pressed: false });
+      expect(shown!.footer!.layerOrder).toMatchObject({ label: 'Edit layer order…' });
+      shown!.footer!.layerOrder!.open();
     }
+    // Nor where the step cannot be made: the commit takes no click there, and neither does it.
+    const blocked = foldInsertWindow(
+      t,
+      model,
+      view({ busy: false, blocked: { reason: 'locked' } })
+    )!;
+    expect(blocked.footer).toMatchObject({
+      layerOrder: { disabled: true },
+      commit: { disabled: true },
+    });
+    blocked.footer!.layerOrder!.open();
+    expect(open).not.toHaveBeenCalled();
   });
 });

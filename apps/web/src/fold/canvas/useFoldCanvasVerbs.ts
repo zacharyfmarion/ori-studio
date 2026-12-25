@@ -243,11 +243,12 @@ export interface FoldCanvasVerbs {
   acceptOrder?: () => boolean;
   /**
    * Commit `op` in place of a Collapse's order on screen: the Collapse's op
-   * for the order Edit layer order… chose in the Layer order dialog, for the
-   * step whose key was `stepKey` when the dialog opened
+   * for the order Edit layer order… chose in the Layer order dialog, from the
+   * review or from Collapse's window, for the step whose key was `stepKey`
+   * when the dialog opened
    * (`fold/creaseCollapse/useFoldCreaseCollapseConstraints`). Whether it
-   * committed: not when Use this order could not, nor once the step on
-   * screen is another, or not a Collapse.
+   * committed: not when the order on screen could not be committed, nor once
+   * the step on screen is another, or not a Collapse.
    */
   acceptCollapseOrder?: (op: FoldCollapseOp, stepKey: string) => boolean;
   /** Escape's rung: let go of what the tool holds; whether it held anything. */
@@ -815,7 +816,7 @@ export function useFoldCanvasVerbs(
       const { preview, session } = live.current;
       const resolution = preview.orderResolution;
       if (
-        !resolution?.active ||
+        !resolution ||
         resolution.waiting ||
         resolution.failed ||
         !preview.step ||
@@ -827,7 +828,7 @@ export function useFoldCanvasVerbs(
         resolution.inputKey !== foldToolInputKey(state())
       )
         return null;
-      return { step: preview.step, count: resolution.count };
+      return { step: preview.step, count: resolution.count, reviewed: resolution.active };
     };
     /** Commit once the step for the tools' input `tool` lands on the step on screen now. */
     const queue = (tool: FoldToolState) =>
@@ -1770,7 +1771,7 @@ export function useFoldCanvasVerbs(
 
       acceptOrder: () => {
         const accepted = acceptable();
-        if (!accepted) return false;
+        if (!accepted?.reviewed) return false;
         setQueued(null);
         trackFoldOrderResolved('accepted', 'tool', accepted.count, 'pager');
         commitOp(accepted.step.op, accepted.step.choices);
@@ -1781,7 +1782,12 @@ export function useFoldCanvasVerbs(
         if (!accepted || accepted.step.key !== stepKey || accepted.step.op.kind !== 'collapse')
           return false;
         setQueued(null);
-        trackFoldOrderResolved('accepted', 'tool', accepted.count, 'dialog');
+        trackFoldOrderResolved(
+          'accepted',
+          'tool',
+          accepted.count,
+          accepted.reviewed ? 'dialog' : 'window'
+        );
         commitOp(op, accepted.step.choices);
         return true;
       },

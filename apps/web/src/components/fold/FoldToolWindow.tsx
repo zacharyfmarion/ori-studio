@@ -15,6 +15,7 @@ import {
 } from '../../fold/tools/foldToolCatalog';
 import type {
   FoldWindowButton,
+  FoldWindowLayerOrder,
   FoldWindowLead,
   FoldWindowProgress,
   FoldToolWindowModel,
@@ -26,6 +27,7 @@ import { useIsPhoneLayout } from '../../platform/phoneLayout';
 import { Button } from '../ui/Button';
 import { FloatingPanelDock } from '../ui/FloatingPanel';
 import { IconButton } from '../ui/IconButton';
+import { LayerOrderIcon } from '../ui/LayerOrderIcon';
 import { FieldRow } from '../ui/fieldRows/FieldRow';
 import { NumberRow } from '../ui/fieldRows/NumberRow';
 import { SegmentedRow } from '../ui/fieldRows/SegmentedRow';
@@ -118,6 +120,25 @@ function LeadToggle({ lead }: { lead: FoldWindowLead }) {
       data-fold-window-lead={lead.icon}
     >
       <Pin size={14} aria-hidden="true" />
+    </IconButton>
+  );
+}
+
+/** Opens the Layer order dialog, by the layer order's mark and its name alone (`FoldWindowLayerOrder`). */
+function LayerOrderButton({ button }: { button: FoldWindowLayerOrder }) {
+  return (
+    <IconButton
+      size="sm"
+      variant="toolbar"
+      aria-label={button.label}
+      title={button.label}
+      disabled={button.disabled}
+      onClick={button.open}
+      onPointerEnter={button.prefetch}
+      onFocus={button.prefetch}
+      data-fold-window-layer-order=""
+    >
+      <LayerOrderIcon size={14} />
     </IconButton>
   );
 }
@@ -763,8 +784,13 @@ export function FoldToolWindow({
                     {footer.aside.label}
                   </Button>
                 )}
-                {/* A toggle of the tool's own, by its icon, before the pair: always in the row, so the pair never moves. */}
-                {footer.lead && <LeadToggle lead={footer.lead} />}
+                {/* The tool's own, by their icons, before the pair: always in the row, so the pair never moves. */}
+                {footer.lead && (
+                  <div className={styles.lead}>
+                    <LeadToggle lead={footer.lead} />
+                    {footer.layerOrder && <LayerOrderButton button={footer.layerOrder} />}
+                  </div>
+                )}
                 {footer.cancel && (
                   <FooterButton
                     button={footer.cancel}

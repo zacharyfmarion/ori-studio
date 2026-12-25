@@ -205,23 +205,29 @@ export interface FoldImportOpened {
   paper: FoldImportAdoptedPaper | null;
   /** The true ‹ n of m ›: every order the letters allow when `exact`, a lower bound otherwise. */
   count: { orders: number; exact: boolean };
-  /** Per independent component, its listed orders. A choice picks one index below each; all zeros is the default. */
+  /**
+   * Per independent component, its listed orders. A choice picks one index
+   * below each; all zeros is the default: after a state, the order that keeps
+   * the layers of the paper that did not move, where the letters allow one.
+   */
   components: { orders: number; truncated: boolean; pairs?: [number, number][] }[];
   /** Search nodes the completion used. */
   nodes: number;
   /**
    * A pattern with creases folded short of flat, which lands as a 3D state
    * with one order (‹ 1 of 1 ›, no component to choose in): the order the
-   * source carried, the only one when no paper stacks, or the first Edit's
-   * own search found that the 3D state's gate accepts, with whether its search
-   * had `others`. Absent for a flat pattern.
+   * source carried, one that keeps the layers of the paper that did not move,
+   * the only one when no paper stacks, or the first Edit's own search found
+   * that the 3D state's gate accepts, with whether its search had `others`.
+   * Absent for a flat pattern.
    */
   spatial?: FoldImportOpenedSpatial;
 }
 
 /** Where a 3D import's one order came from (`FoldImportOpened.spatial`). */
 export interface FoldImportOpenedSpatial {
-  order: 'carried' | 'unstacked' | 'searched';
+  order: 'carried' | 'kept' | 'unstacked' | 'searched';
+  /** Its search had others: for a `kept` one, others that keep the same layers. */
   others: boolean;
 }
 
@@ -354,6 +360,12 @@ export interface FoldCollapseHeld {
 /** A Collapse opened (`collapse_open`): an import, and what it holds still when the engine can say. */
 export interface FoldCollapseOpened extends FoldImportOpened {
   held?: FoldCollapseHeld;
+  /**
+   * Opened to keep the state's layers (`keepOrder`), a flat Collapse has
+   * orders beside those listed: orders that move layers of paper that did not
+   * move. Absent when it has none, and in 3D.
+   */
+  others?: true;
 }
 
 /**

@@ -103,6 +103,14 @@ it('says how an order accepted on the canvas was chosen, and nothing of it other
     count_bucket: '>8',
     via: 'dialog',
   });
+  // From Collapse's own window, which listed one order and asked nothing.
+  trackFoldOrderResolved('accepted', 'tool', 1, 'window');
+  expect(runtime.track).toHaveBeenLastCalledWith('fold order resolved', {
+    result: 'accepted',
+    source: 'tool',
+    count_bucket: '<=2',
+    via: 'window',
+  });
   trackFoldOrderResolved('accepted', 'cp', 2);
   expect(runtime.track).toHaveBeenLastCalledWith('fold order resolved', {
     result: 'accepted',
