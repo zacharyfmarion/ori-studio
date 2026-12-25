@@ -98,20 +98,27 @@ fn crease(a: Point, b: Point, degrees: f64) -> LineSegment {
 
 /// A strip of `angles.len() + 1` unit squares, creased between each pair.
 fn strip(angles: &[f64]) -> Vec<LineSegment> {
-    let panels = angles.len() + 1;
+    strip_of(angles, &vec![100.0; angles.len() + 1])
+}
+
+/// [`strip`], with each panel's width given.
+fn strip_of(angles: &[f64], widths: &[f64]) -> Vec<LineSegment> {
+    let panels = widths.len();
+    assert_eq!(panels, angles.len() + 1);
     let width = 100.0;
-    let far = width * panels as f64;
+    let edge = |index: usize| widths[..index].iter().sum::<f64>();
+    let far = edge(panels);
     let mut segments = vec![
         border(Point::new(0.0, 0.0), Point::new(0.0, width)),
         border(Point::new(far, 0.0), Point::new(far, width)),
     ];
     for index in 0..panels {
-        let (x0, x1) = (width * index as f64, width * (index + 1) as f64);
+        let (x0, x1) = (edge(index), edge(index + 1));
         segments.push(border(Point::new(x0, 0.0), Point::new(x1, 0.0)));
         segments.push(border(Point::new(x0, width), Point::new(x1, width)));
     }
     for (index, &degrees) in angles.iter().enumerate() {
-        let x = width * (index + 1) as f64;
+        let x = edge(index + 1);
         segments.push(crease(Point::new(x, 0.0), Point::new(x, width), degrees));
     }
     segments
@@ -686,6 +693,32 @@ fn bending_a_folded_strip_the_wrong_way_admits_no_layer_order() {
                 );
             }
             (legal, other) => panic!("{angles:?}: expected legal={legal}, got {other:?}"),
+        }
+    }
+}
+
+/// Two orders that only an unfolded crease ties together, decided against each
+/// other.
+///
+/// The flap folds back over the second panel and reaches just past the open
+/// crease onto the first. Its own crease says which side of the second panel it
+/// lies on, the wall standing on its far edge says which side of the first, and
+/// the open crease says those are the same side. That is a proof, so it names
+/// the layers, and it is reached before the search. With the wall turned the
+/// other way the two agree and the figure has an order.
+#[test]
+fn a_contradiction_through_a_coupling_is_proven_before_the_search() {
+    for (flap, wall, legal) in [
+        (180.0, 90.0, false),
+        (-180.0, -90.0, false),
+        (180.0, -90.0, true),
+        (-180.0, 90.0, true),
+    ] {
+        let outcome = solve(&strip_of(&[0.0, flap, wall], &[100.0, 110.0, 120.0, 130.0]));
+        match (legal, outcome) {
+            (true, Ok(solved)) => assert_eq!(solved.couplings, 1, "{flap} {wall}"),
+            (false, Err(Fold3dOrderError::ContradictoryLayers { .. })) => {}
+            (legal, other) => panic!("{flap} {wall}: expected legal={legal}, got {other:?}"),
         }
     }
 }

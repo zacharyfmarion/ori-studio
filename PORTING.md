@@ -688,7 +688,7 @@ next `upstream-drift` sweep reads the real gaps instead of an all-clear:
 | `WireFrame_Worker.java:168` | 1 | `FoldGraph::face_positions` — **finer than upstream**, which polls per BFS *round*; one round is F·k work, so we poll per face in the round. |
 | `WireFrame_Worker.java:245`, `:291` | 2 | **Not mapped.** Point-set construction from a line-segment set. |
 | `ChainPermutationGenerator.java:165` | 1 | `SubFacePermutationSearch`'s `while changed != 0`, stride 64 — deliberately one level *above* upstream's site. A mid-loop return from `next_core` leaves `PairGuide::score` elevated for the confirmed prefix while the next call retracts from `num_digits` downwards, so `is_not_ready` lies. |
-| `CombinationGenerator.java:120` | 1 | `run_combination_generator`, the caller. `CombinationGenerator::process` returns `bool` where `false` means "no combinations left", so a cancelled `false` would be a fabricated algorithmic verdict. |
+| `CombinationGenerator.java:120` | 1 | `CombinationGenerator::process`, every step, as upstream. It returns `Ok(false)` only for "no combinations left"; a stop, and a search with an iteration budget running out of steps, are errors of their own, so neither can pass for a verdict. (The poll used to sit in the caller, on the belief that one call was short. On a figure with no layer order one call ran for minutes, and Stop did nothing.) |
 | `FoldedFigure_Worker.java:134` | 1 | **Not mapped.** |
 | `IntersectDivide.java:26` | 1 | `operations::arrangement::divide_intersections`, which became fallible solely to carry a cancel. |
 | `PointLineMap.java:39` | 1 | **Not mapped.** `PointLineMap` has no counterpart on our fold path. |

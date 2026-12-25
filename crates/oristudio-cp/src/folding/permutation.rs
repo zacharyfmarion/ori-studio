@@ -1,4 +1,6 @@
-use super::combination::{CombinationGenerator, CombinationInferenceFailure};
+use super::combination::{
+    CombinationGenerator, CombinationInferenceFailure, CombinationInterrupted,
+};
 use super::{
     AdditionalEstimationError, EquivalenceCondition, EquivalenceConditionSet, FaceOrder,
     FoldGraphError, FoldSetupError, HierarchySeedError, HierarchyTable, InitialHierarchy,
@@ -17,6 +19,11 @@ pub enum PermutationError {
     InvalidDigit {
         digit: usize,
         num_digits: usize,
+    },
+    /// The combination generator spent its step allowance. Not a statement about
+    /// the subface: see [`WorkerOverlapSearchError::Exhausted`], which it becomes.
+    Exhausted {
+        steps: u64,
     },
     /// The user stopped the fold. See [`crate::cancel`].
     Cancelled,
@@ -295,13 +302,18 @@ impl WorkerOverlapSearchError {
 
 impl From<SubFaceSearchError> for WorkerOverlapSearchError {
     fn from(error: SubFaceSearchError) -> Self {
-        Self::SubFace(error)
+        match error {
+            SubFaceSearchError::Permutation(PermutationError::Exhausted { steps }) => {
+                Self::Exhausted { iterations: steps }
+            }
+            error => Self::SubFace(error),
+        }
     }
 }
 
 impl From<PermutationError> for WorkerOverlapSearchError {
     fn from(error: PermutationError) -> Self {
-        Self::SubFace(SubFaceSearchError::Permutation(error))
+        SubFaceSearchError::Permutation(error).into()
     }
 }
 
@@ -503,6 +515,9 @@ pub struct WorkerOverlapEnumerator {
     /// Outer iterations this search may spend before giving up, or `None` for
     /// upstream's unbounded loop.
     ///
+    /// Each subface's combination generator gets the same number of steps per
+    /// search, because one outer iteration can otherwise run inside it forever.
+    ///
     /// **Iterations, never wall clock.** `Fold3dSession` promises solution *N*
     /// is the same solution on every run of the same segments, and a clock makes
     /// that depend on the machine, the build and the load.
@@ -686,6 +701,10 @@ impl WorkerOverlapEnumerator {
         let mut changed_subface = 1usize;
         let conditions = self.conditions.clone();
         let conditions = conditions.as_ref();
+        for entry in &mut self.entries {
+            entry.search.combination_budget = self.iteration_budget;
+            entry.search.combination_steps_left = self.iteration_budget;
+        }
         let mut iterations = 0u64;
         while changed_subface != 0 {
             iterations += 1;
@@ -1070,6 +1089,11 @@ pub struct SubFacePermutationSearch {
     /// Oriedita `SubFace.cgTotal`: permutations counted before each generator
     /// reset the accelerator drives, so the reported total keeps accumulating.
     combination_total: usize,
+    /// Steps [`Self::combination`] may take per search, from the owning
+    /// enumerator's iteration budget; `None` is upstream's unbounded loop.
+    combination_budget: Option<u64>,
+    /// What is left of [`Self::combination_budget`] in the current search.
+    combination_steps_left: Option<u64>,
 }
 
 impl SubFacePermutationSearch {
@@ -1084,6 +1108,8 @@ impl SubFacePermutationSearch {
             quadruple_conditions: Vec::new(),
             combination: None,
             combination_total: 0,
+            combination_budget: None,
+            combination_steps_left: None,
         }
     }
 
@@ -1206,16 +1232,18 @@ impl SubFacePermutationSearch {
     /// no combinations left (0).
     fn run_combination_generator(&mut self) -> Result<usize, PermutationError> {
         loop {
-            // Site 6. `CombinationGenerator::process` returns `bool`, where
-            // `false` means "no combinations left" — so its own body must not be
-            // made fallible, or a cancel becomes that answer. The checkpoint
-            // lives here instead, in the caller that already returns `Result`.
-            crate::cancel::check()?;
             let Some(combination) = self.combination.as_mut() else {
                 return Ok(0);
             };
-            if !combination.process() {
-                return Ok(0);
+            match combination.process(&mut self.combination_steps_left) {
+                Ok(true) => {}
+                Ok(false) => return Ok(0),
+                Err(CombinationInterrupted::Cancelled) => return Err(PermutationError::Cancelled),
+                Err(CombinationInterrupted::Exhausted) => {
+                    return Err(PermutationError::Exhausted {
+                        steps: self.combination_budget.unwrap_or(0),
+                    });
+                }
             }
             let digit = combination.add_guide_and_check(&mut self.generator)?;
             if digit == 0 {
