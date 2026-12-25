@@ -1008,6 +1008,21 @@ describe('exporting', () => {
     }
   });
 
+  it('goes on saying so while nothing is chosen but what was, whatever the browser answers', async () => {
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    studio.canRecord = async (size) => {
+      if (size.width !== 1080 || size.height !== 1080) await answered;
+      return true;
+    };
+    await ready();
+    await click(exportButton());
+    await studio.fail('The encoder stopped answering.');
+    await act(async () => answer());
+    await choose('Normal');
+    expect(alert()).toContain('Couldn’t export: The encoder stopped answering.');
+  });
+
   it('says when the steps could not be read, and reads them again when asked', async () => {
     open();
     reader.open();
