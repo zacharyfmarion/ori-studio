@@ -411,7 +411,7 @@ function DiagramTab() {
           label={t('dialogs:settings.diagram.autoFoldLines', 'Draw fold lines automatically')}
           description={t(
             'dialogs:settings.diagram.autoFoldLinesHint',
-            'When you add a step, the folds that make it are drawn on the step before it as mountain and valley lines. To change this for one diagram, select no step and use the Step pane.'
+            'When you add a step, the folds that make it are drawn on the step before it as mountain and valley lines.'
           )}
           checked={drawsFoldLines === true}
           onChange={(on) => {

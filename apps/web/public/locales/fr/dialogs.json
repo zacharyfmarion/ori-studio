@@ -1018,7 +1018,7 @@
     "close": "Fermer les paramètres",
     "diagram": {
       "autoFoldLines": "Tracer les lignes de pli automatiquement",
-      "autoFoldLinesHint": "Quand vous ajoutez une étape, les plis qui la forment sont tracés sur l’étape précédente, en lignes montagne et vallée. Pour changer ce réglage dans un seul diagramme, utilisez le panneau Étape sans aucune étape sélectionnée.",
+      "autoFoldLinesHint": "Quand vous ajoutez une étape, les plis qui la forment sont tracés sur l’étape précédente, en lignes montagne et vallée.",
       "foldLines": "Lignes de pli"
     },
     "general": {

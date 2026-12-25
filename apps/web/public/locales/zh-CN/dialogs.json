@@ -952,7 +952,7 @@
     "close": "关闭设置",
     "diagram": {
       "autoFoldLines": "自动绘制折线",
-      "autoFoldLinesHint": "添加步骤时，会把折成该步骤所需的折叠以山折线和谷折线绘制在前一个步骤上。要只为一个图解更改此设置，请不选中任何步骤，再使用“步骤”窗格。",
+      "autoFoldLinesHint": "添加步骤时，会把折成该步骤所需的折叠以山折线和谷折线绘制在前一个步骤上。",
       "foldLines": "折线"
     },
     "general": {

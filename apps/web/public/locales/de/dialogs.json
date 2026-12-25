@@ -985,7 +985,7 @@
     "close": "Einstellungen schließen",
     "diagram": {
       "autoFoldLines": "Faltlinien automatisch zeichnen",
-      "autoFoldLinesHint": "Beim Hinzufügen eines Schritts werden die Faltungen, die zu ihm führen, als Berg- und Talfaltlinien auf dem Schritt davor gezeichnet. Für ein einzelnes Diagramm lässt sich das im Bereich Schritt ändern, wenn kein Schritt ausgewählt ist.",
+      "autoFoldLinesHint": "Beim Hinzufügen eines Schritts werden die Faltungen, die zu ihm führen, als Berg- und Talfaltlinien auf dem Schritt davor gezeichnet.",
       "foldLines": "Faltlinien"
     },
     "general": {

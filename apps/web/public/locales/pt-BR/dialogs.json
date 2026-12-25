@@ -1018,7 +1018,7 @@
     "close": "Fechar configurações",
     "diagram": {
       "autoFoldLines": "Desenhar linhas de dobra automaticamente",
-      "autoFoldLinesHint": "Ao adicionar um passo, as dobras que o formam são desenhadas no passo anterior, como linhas de monte e de vale. Para mudar isso em um só diagrama, use o painel Passo sem nenhum passo selecionado.",
+      "autoFoldLinesHint": "Ao adicionar um passo, as dobras que o formam são desenhadas no passo anterior, como linhas de monte e de vale.",
       "foldLines": "Linhas de dobra"
     },
     "general": {

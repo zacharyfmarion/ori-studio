@@ -1018,7 +1018,7 @@
     "close": "Cerrar configuración",
     "diagram": {
       "autoFoldLines": "Dibujar líneas de pliegue automáticamente",
-      "autoFoldLinesHint": "Al añadir un paso, los pliegues que lo forman se dibujan en el paso anterior como líneas de monte y de valle. Para cambiarlo en un solo diagrama, usa el panel Paso sin ningún paso seleccionado.",
+      "autoFoldLinesHint": "Al añadir un paso, los pliegues que lo forman se dibujan en el paso anterior como líneas de monte y de valle.",
       "foldLines": "Líneas de pliegue"
     },
     "general": {
