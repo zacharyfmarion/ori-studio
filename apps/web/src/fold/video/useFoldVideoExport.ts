@@ -31,12 +31,6 @@ import { useFoldVideoChoices, type FoldVideoChoices } from './useFoldVideoChoice
 import { useFoldVideoMarks } from './useFoldVideoMarks';
 import { useFoldVideoReading, type FoldVideoReadingBinding } from './useFoldVideoReading';
 
-/** A press of Export that saved nothing, and the choices it was made with, as text. */
-interface FailedExport {
-  why: string;
-  chosen: string;
-}
-
 /** What Export is doing: making the file, ending that on Stop, or waiting for the save dialog. */
 export type FoldVideoWork = 'making' | 'stopping' | 'saving';
 
@@ -90,7 +84,16 @@ export function useFoldVideoExport({
     () =>
       new FoldVideoPlayer({
         clock: services.clock,
-        draw: async (picture) => (await session.current?.studio.draw(picture)) ?? null,
+        draw: async (picture) => {
+          const at = session.current;
+          try {
+            return (await at?.studio.draw(picture)) ?? null;
+          } catch (cause) {
+            // A studio that has been ended draws no more: that is no failure.
+            if (at?.signal.aborted) return null;
+            throw cause;
+          }
+        },
         onFailed: (cause) => reportFoldVideoFailure('draw', cause),
       })
   );
@@ -143,9 +146,7 @@ export function useFoldVideoExport({
 
   const [work, setWork] = useState<FoldVideoWork | null>(null);
   const [percent, setPercent] = useState<number | null>(null);
-  const [failure, setFailure] = useState<FailedExport | null>(null);
-  const chosen = JSON.stringify([settings, scope]);
-  const exportError = failure?.chosen === chosen ? failure.why : null;
+  const [exportError, setExportError] = useState<string | null>(null);
   const made = useRef<MadeVideo | null>(null);
   const stop = useRef<AbortController | null>(null);
   const lastSave = useRef<PaperExportLastSave>('none');
@@ -156,8 +157,7 @@ export function useFoldVideoExport({
   const exportFailed = (stage: 'encode' | 'save', cause: unknown) => {
     lastSave.current = 'failed';
     reportFoldVideoFailure(stage, cause);
-    const why = cause instanceof Error ? cause.message : String(cause);
-    setFailure({ why, chosen });
+    setExportError(cause instanceof Error ? cause.message : String(cause));
   };
 
   /** The file, made now or kept from the last press; null when it was stopped or could not be made. */
@@ -222,7 +222,7 @@ export function useFoldVideoExport({
   const exportNow = async () => {
     if (!canExport || !range) return;
     lastSave.current = 'none';
-    setFailure(null);
+    setExportError(null);
     const video = await make({ range, plan, look: { ...look, orbit: orbit.current }, size });
     if (video) await save(video, range);
     setWork(null);
@@ -243,9 +243,22 @@ export function useFoldVideoExport({
 
   return {
     ...read,
+    retry: () => {
+      setExportError(null);
+      player.reset();
+      marks.retry();
+      read.retry();
+    },
     ...choices,
+    patch: (next) => {
+      setExportError(null);
+      choices.patch(next);
+    },
     scope,
-    setScope,
+    setScope: (next) => {
+      setExportError(null);
+      setScope(next);
+    },
     range,
     diagramsMissing,
     retryDiagrams: marks.retry,

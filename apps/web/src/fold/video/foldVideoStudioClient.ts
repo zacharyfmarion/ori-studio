@@ -28,6 +28,8 @@ export function startFoldVideoStudio(): FoldVideoStudioClient {
     // The window says so itself.
     return 'handled';
   });
+  // Unheard here, it would reach the page, whose own message would say it a second time.
+  worker.addEventListener('error', (event) => event.preventDefault());
   const ask = <T>(call: () => Promise<T>) =>
     new Promise<T>((resolve, reject) => {
       if (over) {

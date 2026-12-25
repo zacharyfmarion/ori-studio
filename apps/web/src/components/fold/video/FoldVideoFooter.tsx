@@ -56,15 +56,6 @@ function Note({ binding }: { binding: FoldVideoExportBinding }) {
       <ProgressBar label={t('dialogs:foldVideo.making', 'Making the video')} percent={percent} />
     );
   }
-  if (exportError !== null) {
-    return (
-      <DialogFootNote tone="danger" layout="wide">
-        {t('dialogs:paperExport.saveFailed', 'Couldn’t export: {{message}}', {
-          message: exportError,
-        })}
-      </DialogFootNote>
-    );
-  }
   if (status === 'failed') {
     return (
       <DialogFootNote tone="danger" layout="wide" action={{ label: tryAgain, run: retry }}>
@@ -80,14 +71,16 @@ function Note({ binding }: { binding: FoldVideoExportBinding }) {
       </DialogFootNote>
     );
   }
-  if (picture === 'failed') {
+  if (exportError !== null || picture === 'failed') {
+    // Without a preview the studio itself may be gone: only another can make the file.
+    const action = picture === 'failed' ? { label: tryAgain, run: retry } : undefined;
     return (
-      <DialogFootNote
-        tone="danger"
-        layout="wide"
-        action={{ label: tryAgain, run: () => player.retry() }}
-      >
-        {t('dialogs:foldVideo.drawFailed', 'Couldn’t draw the preview.')}
+      <DialogFootNote tone="danger" layout="wide" action={action}>
+        {exportError === null
+          ? t('dialogs:foldVideo.drawFailed', 'Couldn’t draw the preview.')
+          : t('dialogs:paperExport.saveFailed', 'Couldn’t export: {{message}}', {
+              message: exportError,
+            })}
       </DialogFootNote>
     );
   }

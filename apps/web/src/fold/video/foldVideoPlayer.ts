@@ -139,9 +139,10 @@ export class FoldVideoPlayer {
     this.ask();
   }
 
-  /** Ask once more for the picture that could not be drawn. */
-  retry(): void {
-    this.ask();
+  /** Another studio takes over: there is nothing to show, or to ask for, until {@link begin}. */
+  reset(): void {
+    void this.hold();
+    this.publish('none');
   }
 
   /** On from here, or over again from the end. */

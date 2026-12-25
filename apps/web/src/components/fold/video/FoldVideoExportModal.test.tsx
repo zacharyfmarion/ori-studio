@@ -230,18 +230,22 @@ function open(): void {
   );
 }
 
-/** Open, with every step in and the first picture up. */
-async function ready(
+/** Every step is in, and the first picture up. */
+async function readAll(
   reading: Partial<FoldVideoReading> = {},
   cuts: readonly number[] = []
 ): Promise<void> {
-  open();
   reader.open(reading);
   (reading.script ?? READING.script).steps.forEach((_, step) =>
     reader.step(step, cuts.includes(step))
   );
   await reader.finish();
   await act(async () => {});
+}
+
+async function ready(...read: Parameters<typeof readAll>): Promise<void> {
+  open();
+  await readAll(...read);
 }
 
 const isOpen = () => useFoldVideoUiStore.getState().request !== null;
@@ -532,17 +536,40 @@ describe('the preview', () => {
     expect(studio.picture.look.orbit).toEqual(FOLD_TURN_VIEW);
   });
 
-  it('says when a picture cannot be drawn, once, and tries again when asked', async () => {
-    studio.drawFails = true;
+  it('says when a picture cannot be drawn, once, and starts over in another studio when asked', async () => {
+    remember({ diagrams: true });
     await ready();
-    expect(alert()).toContain('Couldn’t draw the preview.');
+    await diagrams.finish();
+    studio.drawFails = true;
+    await playFor(1000);
+    expect(alert()).toBe('Couldn’t draw the preview.Try again');
     expect(button('Play')).toBeDefined();
     expect(reportError).toHaveBeenCalledOnce();
+    // It may still make the file.
+    expect(isOff(exportButton())).toBe(false);
+
     studio.drawFails = false;
     await choose('Try again');
+    expect(end).toHaveBeenCalledOnce();
+    expect(startStudio).toHaveBeenCalledTimes(2);
     expect(alert()).toBeNull();
-    // It can still make the file.
+    expect(isOff(exportButton())).toBe(true);
+    await readAll();
+    expect(diagrams.requests).toHaveLength(2);
+    await diagrams.finish();
+    expect(alert()).toBeNull();
+    expect(button('Pause')).toBeDefined();
     expect(isOff(exportButton())).toBe(false);
+  });
+
+  it('is no failure when the window closes as a picture is being drawn', async () => {
+    let giveUp = (_reason: Error) => {};
+    studio.draw = () => new Promise((_, reject) => (giveUp = reject));
+    end.mockImplementation(() => giveUp(new DOMException('The video was closed.', 'AbortError')));
+    await ready();
+    await act(async () => root.render(null));
+    expect(end).toHaveBeenCalledOnce();
+    expect(reportError).not.toHaveBeenCalled();
   });
 });
 
@@ -1006,9 +1033,12 @@ describe('exporting', () => {
       expect(alert()).toBeNull();
       expect(isOff(exportButton())).toBe(false);
     }
+    // Nor once it is what it was.
+    await choose('All steps');
+    expect(alert()).toBeNull();
   });
 
-  it('goes on saying so while nothing is chosen but what was, whatever the browser answers', async () => {
+  it('goes on saying so when the browser has answered about another size', async () => {
     let answer = () => {};
     const answered = new Promise<void>((resolve) => (answer = resolve));
     studio.canRecord = async (size) => {
@@ -1019,8 +1049,41 @@ describe('exporting', () => {
     await click(exportButton());
     await studio.fail('The encoder stopped answering.');
     await act(async () => answer());
-    await choose('Normal');
-    expect(alert()).toContain('Couldn’t export: The encoder stopped answering.');
+    expect(alert()).toBe('Couldn’t export: The encoder stopped answering.');
+  });
+
+  it('says it is the size, where Export was pressed before the browser had refused it', async () => {
+    await ready();
+    await pick('Size', 'Custom');
+    let refuse = () => {};
+    studio.canRecord = () => new Promise((resolve) => (refuse = () => resolve(false)));
+    await fill('Width', '2000');
+    await click(exportButton());
+    await studio.fail('This browser cannot encode a 2000 × 1080 video.');
+    expect(alert()).toContain('Couldn’t export');
+    await act(async () => refuse());
+    expect(alert()).toBe('This device can’t make a video of this size.');
+  });
+
+  it('offers to start over where the studio that failed can draw no more either', async () => {
+    await ready();
+    await click(exportButton());
+    studio.drawFails = true;
+    await studio.fail('Out of memory.');
+    expect(alert()).toBe('Couldn’t export: Out of memory.Try again');
+    studio.drawFails = false;
+    await choose('Try again');
+    expect(startStudio).toHaveBeenCalledTimes(2);
+    await readAll();
+    expect(alert()).toBeNull();
+    expect(isOff(exportButton())).toBe(false);
+  });
+
+  it('says when the steps could not be read, even if the studio opens after that', async () => {
+    open();
+    await reader.fail('The engine stopped.');
+    reader.open();
+    expect(alert()).toBe('Couldn’t work out how the paper moves.Try again');
   });
 
   it('says when the steps could not be read, and reads them again when asked', async () => {

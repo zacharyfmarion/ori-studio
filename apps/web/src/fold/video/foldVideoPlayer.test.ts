@@ -309,6 +309,24 @@ describe('FoldVideoPlayer', () => {
     expect(onFailed).toHaveBeenCalledTimes(2);
   });
 
+  it('shows nothing and asks for nothing once another studio takes over, until it begins', async () => {
+    await playing();
+    clock.frame(20);
+    await studio.fail();
+    const asked = studio.asked.length;
+    player.reset();
+    expect(player.picture()).toBe('none');
+    const orbit = { yaw: 1, pitch: -1, roll: 0 };
+    player.turn(orbit);
+    player.play();
+    expect(studio.asked).toHaveLength(asked);
+    player.begin(true);
+    expect(studio.last).toMatchObject({ moment: momentAt(0), look: { orbit } });
+    await studio.answer();
+    expect(player.picture()).toBe('shown');
+    expect(player.playing()).toBe(true);
+  });
+
   it('lets go of a picture that arrives after its screen has gone', async () => {
     player.begin(true);
     player.setScreen(null);

@@ -37,7 +37,7 @@ class StubWorker extends EventTarget {
 
 class StubErrorEvent extends Event {
   constructor(readonly message: string) {
-    super('error');
+    super('error', { cancelable: true });
   }
 }
 
@@ -117,11 +117,14 @@ it('lets go of whoever still waits when it is ended', async () => {
   expect(workers[0]!.terminate).toHaveBeenCalledOnce();
 });
 
-it('tells whoever still waits why the worker is gone', async () => {
+it('tells whoever still waits why the worker is gone, and nobody else', async () => {
   const said = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   const { studio } = startFoldVideoStudio();
   const recording = studio.record(RECORDING, () => undefined);
-  workers[0]!.dispatchEvent(new StubErrorEvent('out of memory'));
+  const crash = new StubErrorEvent('out of memory');
+  workers[0]!.dispatchEvent(crash);
+  // Else the page's own message would say it too.
+  expect(crash.defaultPrevented).toBe(true);
   await expect(recording).rejects.toThrow('out of memory');
   await expect(studio.stop()).rejects.toThrow('out of memory');
   expect(workers[0]!.terminate).toHaveBeenCalledOnce();

@@ -71,10 +71,9 @@ export function useFoldVideoReading({
       studio,
       signal,
       onOpen: (reading) => {
-        const { draws } = reading;
-        tell({ reading, status: draws ? 'reading' : 'undrawable' });
+        tell(reading.draws ? { reading } : { reading, status: 'undrawable' });
         // Nobody will see how the paper moves, so there is no working it out.
-        if (!draws) controller.abort();
+        if (!reading.draws) controller.abort();
       },
       onStep: (_step, learned) => {
         found = [...found, learned];
