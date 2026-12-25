@@ -78,21 +78,26 @@ export function createFoldVideoStudio(tools: FoldVideoStudioTools): FoldVideoStu
     canvas?.prepare(paper);
   };
 
+  /** Draws on the canvas there is, or on another where that is gone. */
+  const paintOnce = (frame: FoldVideoFrame): FoldVideoCanvas => {
+    if (!canvas) {
+      canvas = tools.openCanvas();
+      ready = [];
+    }
+    if (!canvas) throw new Error('This browser cannot draw the video.');
+    prepare(frame.paper);
+    canvas.draw(frame, opened().style);
+    return canvas;
+  };
+
   const paint = (frame: FoldVideoFrame): FoldVideoCanvas => {
-    const drawOn = (it: FoldVideoCanvas | null) => {
-      if (!it) throw new Error('This browser cannot draw the video.');
-      prepare(frame.paper);
-      it.draw(frame, opened().style);
-      return it;
-    };
     try {
-      return drawOn(canvas);
+      return paintOnce(frame);
     } catch (error) {
       if (!(error instanceof WebGlContextLostError)) throw error;
       // The browser took the canvas back (a graphics reset, too many in use): start another.
-      canvas = tools.openCanvas();
-      ready = [];
-      return drawOn(canvas);
+      canvas = null;
+      return paintOnce(frame);
     }
   };
 

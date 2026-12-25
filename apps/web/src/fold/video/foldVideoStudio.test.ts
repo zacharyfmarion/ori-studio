@@ -40,6 +40,8 @@ const OPENING = stillOf([
   [1, 1, 0],
 ]);
 
+type StubCanvas = ReturnType<typeof stubCanvas>;
+
 /** A canvas that only notes what it is asked. */
 function stubCanvas() {
   const drawn: FoldVideoFrame[] = [];
@@ -52,6 +54,15 @@ function stubCanvas() {
     read: (pixels) => void pixels.fill(drawn.length),
   };
   return { canvas, drawn, prepared };
+}
+
+/** A canvas the browser has taken back. */
+function lostCanvas(): StubCanvas {
+  const lost = stubCanvas();
+  lost.canvas.draw = () => {
+    throw new WebGlContextLostError();
+  };
+  return lost;
 }
 
 function stubFile(add: Mp4Writer['add'] = async () => undefined) {
@@ -76,8 +87,8 @@ function setUp({
   canvases = [stubCanvas()],
   file = stubFile(),
   canWrite = true,
-}: { canvases?: ReturnType<typeof stubCanvas>[]; file?: Mp4Writer; canWrite?: boolean } = {}) {
-  const spare = canvases.map(({ canvas }) => canvas);
+}: { canvases?: (StubCanvas | null)[]; file?: Mp4Writer; canWrite?: boolean } = {}) {
+  const spare = canvases.map((stub) => stub?.canvas);
   let clock = 0;
   const studio = createFoldVideoStudio({
     openCanvas: () => spare.shift() ?? null,
@@ -153,24 +164,19 @@ describe('the preview', () => {
   });
 
   it('starts another canvas when the browser takes one back', async () => {
-    const lost = stubCanvas();
-    lost.canvas.draw = () => {
-      throw new WebGlContextLostError();
-    };
     const spare = stubCanvas();
-    const { studio } = await ready({ canvases: [lost, spare] });
+    const { studio } = await ready({ canvases: [lostCanvas(), spare] });
     expect(await studio.draw(picture(0))).not.toBeNull();
     expect(spare.drawn).toHaveLength(1);
     expect(spare.prepared).toHaveLength(1);
   });
 
-  it('says so when there is no other canvas to be had', async () => {
-    const lost = stubCanvas();
-    lost.canvas.draw = () => {
-      throw new WebGlContextLostError();
-    };
-    const { studio } = await ready({ canvases: [lost] });
+  it('says so when there is no other canvas to be had, and asks for one again', async () => {
+    const spare = stubCanvas();
+    const { studio } = await ready({ canvases: [lostCanvas(), null, spare] });
     await expect(studio.draw(picture(0))).rejects.toThrow('cannot draw');
+    expect(await studio.draw(picture(0))).not.toBeNull();
+    expect(spare.prepared).toHaveLength(1);
   });
 });
 
