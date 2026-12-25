@@ -275,6 +275,31 @@ describe('the marks of a step', () => {
     expect(prepared).toEqual([papers[1], paper]);
   });
 
+  it('of two steps are both open for as long as one fades into the other', async () => {
+    const canvas = stubCanvas();
+    const shown: (number | null)[][] = [];
+    canvas.canvas.draw = ({ layers }, drawings) => {
+      shown.push(
+        layers.map(({ drawing }) => {
+          const marks = drawing && drawings.get(drawing.drawing)?.marks;
+          return marks ? pictureOf(marks) : null;
+        })
+      );
+    };
+    const { studio, openPicture } = await ready({ canvases: [canvas] });
+    await studio.addStep(1, { opening: OPENING, legs: [legOf()], words: '' });
+    for (const step of [0, 1])
+      await studio.addDrawing(step, { ...numbered(step), paper: stubPicture(step) });
+    const steps = [0, 1].map((number) => ({ number, folds: [], marked: true, apart: number > 0 }));
+    const stills = planFoldVideo(steps, { rate: 1, diagram: 1000 });
+    const { start } = stills.steps[1]!;
+    for (const at of [start - 400, start - 10, start + 10, start + 1000])
+      await studio.draw({ ...asked(0), moment: foldVideoMomentAt(stills, BOTH, at) });
+    expect(shown).toEqual([[0], [0, 1], [1, 0], [1]]);
+    // The paper and the marks of each, once.
+    expect(openPicture).toHaveBeenCalledTimes(4);
+  });
+
   it('go into the file', async () => {
     const { studio, drawn } = await ready();
     await studio.addDrawing(1, numbered(1));
