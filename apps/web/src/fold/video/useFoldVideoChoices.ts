@@ -37,10 +37,15 @@ type Answers = Readonly<Record<string, boolean>>;
 
 const keyOf = ({ width, height }: FoldVideoSize) => `${width} × ${height}`;
 
-export function useFoldVideoChoices(
-  session: FoldVideoReadingBinding['session'],
-  reading: FoldVideoReading | null
-): FoldVideoChoices {
+export function useFoldVideoChoices({
+  session,
+  reading,
+  pictured,
+}: Pick<FoldVideoReadingBinding, 'session'> & {
+  reading: FoldVideoReading | null;
+  /** The preview has a picture up. */
+  pictured: boolean;
+}): FoldVideoChoices {
   const [draft, setDraft] = useState(() => useSettingsStore.getState().foldVideoExport);
   const patch = useCallback(
     (next: Partial<FoldVideoSettings>) =>
@@ -60,11 +65,14 @@ export function useFoldVideoChoices(
   );
   const size = useMemo(() => foldVideoPixels(settings), [settings]);
 
+  // Every size with a name, so that none waits as it is chosen: but only once the first picture
+  // is up, which they would hold up, or at once where the size chosen is refused.
+  const asksAll = pictured || Object.values(answers).includes(false);
   useEffect(() => {
     const studio = session.current?.studio;
     if (!reading || !studio) return;
-    // Every size with a name at once, so that none waits as it is chosen.
-    const unknown = [...FOLD_VIDEO_NAMED_SIZES, size].filter((each) => !(keyOf(each) in answers));
+    const wanted = asksAll ? [size, ...FOLD_VIDEO_NAMED_SIZES] : [size];
+    const unknown = wanted.filter((each) => !(keyOf(each) in answers));
     if (unknown.length === 0) return;
     Promise.all(
       unknown.map(async (each) => [keyOf(each), await studio.canRecord(each)] as const)
@@ -72,7 +80,7 @@ export function useFoldVideoChoices(
       (said) => setAnswers((known) => ({ ...known, ...Object.fromEntries(said) })),
       () => undefined
     );
-  }, [session, reading, size, answers]);
+  }, [session, reading, size, asksAll, answers]);
 
   const said = answers[keyOf(size)] ?? null;
   // Until it has said of a new size, what it said of the one before: nothing blinks.

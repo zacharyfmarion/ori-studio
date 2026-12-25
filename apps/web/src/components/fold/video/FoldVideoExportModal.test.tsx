@@ -838,6 +838,26 @@ describe('the size', () => {
     expect(isOff(exportButton())).toBe(false);
   });
 
+  it.each([
+    ['only once the first picture is up', '1080p', 1],
+    ['at once where the one chosen is refused', '4k', 16],
+  ] as const)('has the browser asked about every other, %s', async (_name, resolution, atFirst) => {
+    const asked = new Set<string>();
+    studio.canRecord = async (size) => {
+      asked.add(`${size.width} × ${size.height}`);
+      return upTo1440p(size);
+    };
+    remember({ size: 'youtube', resolution });
+    open();
+    reader.open();
+    await act(async () => {});
+    expect(asked.size).toBe(atFirst);
+    READING.script.steps.forEach((_, step) => reader.step(step));
+    await reader.finish();
+    await act(async () => {});
+    expect(asked.size).toBe(16);
+  });
+
   it('refuses nothing before the browser has', async () => {
     let answer = () => {};
     const answered = new Promise<void>((resolve) => (answer = resolve));

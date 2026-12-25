@@ -8,7 +8,7 @@
  * player holds still while a file is being made.
  */
 import { proxy } from 'comlink';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import type { PaperExportLastSave } from '../../analytics/events';
@@ -87,7 +87,17 @@ export function useFoldVideoExport({
   const { session, ...read } = useFoldVideoReading(services);
   const { reading, steps, cuts, status } = read;
 
-  const choices = useFoldVideoChoices(session, reading);
+  const [player] = useState(
+    () =>
+      new FoldVideoPlayer({
+        clock: services.clock,
+        draw: async (picture) => (await session.current?.studio.draw(picture)) ?? null,
+        onFailed: (cause) => reportFoldVideoFailure('draw', cause),
+      })
+  );
+  const pictured = useSyncExternalStore(player.subscribe, player.picture) !== 'none';
+
+  const choices = useFoldVideoChoices({ session, reading, pictured });
   const { settings, size, records } = choices;
   const { captions, background } = settings;
   const marks = useFoldVideoMarks({ status, session }, services, settings.diagrams);
@@ -110,14 +120,6 @@ export function useFoldVideoExport({
   const [scope, setScope] = useState<FoldVideoScope>('all');
   const range = useMemo(() => (reading ? rangeOf(reading, scope) : null), [reading, scope]);
 
-  const [player] = useState(
-    () =>
-      new FoldVideoPlayer({
-        clock: services.clock,
-        draw: async (picture) => (await session.current?.studio.draw(picture)) ?? null,
-        onFailed: (cause) => reportFoldVideoFailure('draw', cause),
-      })
-  );
   useEffect(() => {
     if (range) player.setProgramme({ plan, range, look });
   }, [player, plan, range, look]);
