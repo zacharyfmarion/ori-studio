@@ -112,7 +112,7 @@ const MOST_WORK: u64 = 1_000_000_000;
 
 /// The paper of `state` as it lies there.
 pub fn at_rest(state: &StatePoses) -> Result<MovingPaper, CutReason> {
-    let paper = Paper::read(state, state, state)?;
+    let paper = Paper::read(state, state)?;
     let marks: Vec<[Point; 2]> = state.marks.iter().map(mark_ends).collect();
     Ok(MovingPaper {
         start_marks: marks.len(),
@@ -131,8 +131,7 @@ pub fn at_rest(state: &StatePoses) -> Result<MovingPaper, CutReason> {
     })
 }
 
-/// The motion from `from` to `to`, two states of one sheet of which one has
-/// every crease of the other.
+/// The motion from `from` to `to`, two states of one sheet.
 pub fn transition(from: &StatePoses, to: &StatePoses) -> Result<Motion, CutReason> {
     let trial = attempt(from, to, &mut Work::of(MOST_WORK))?;
     match trial.faults.reason() {
@@ -148,7 +147,7 @@ pub fn landing(from: &StatePoses, to: &StatePoses) -> Option<Pose> {
     if too_many_panels(from, to) {
         return None;
     }
-    let paper = Paper::loose(creased(from, to), from, to).ok()?;
+    let paper = Paper::loose(from, to).ok()?;
     let still = paper.largest(|panel| paper.stays(panel));
     Some(paper.landing(still.or_else(|| paper.largest(|_| true))?))
 }
@@ -157,15 +156,6 @@ fn too_many_panels(from: &StatePoses, to: &StatePoses) -> bool {
     [from, to]
         .iter()
         .any(|state| state.faces.len() > MOST_PANELS)
-}
-
-/// The state that has every crease of the other.
-fn creased<'a>(from: &'a StatePoses, to: &'a StatePoses) -> &'a StatePoses {
-    if from.faces.len() > to.faces.len() {
-        from
-    } else {
-        to
-    }
 }
 
 /// A motion, and how far it falls short of one paper could make.
@@ -226,7 +216,7 @@ fn attempt(from: &StatePoses, to: &StatePoses, work: &mut Work) -> Result<Trial,
     if too_many_panels(from, to) || too_many_pairs(from) || too_many_pairs(to) {
         return Err(CutReason::TooLarge);
     }
-    let paper = Paper::read(creased(from, to), from, to)?;
+    let paper = Paper::read(from, to)?;
     let Way {
         mut path,
         landing,

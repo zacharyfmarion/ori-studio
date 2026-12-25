@@ -52,8 +52,8 @@ impl Bridge {
         })
     }
 
-    /// How the paper gets to `to`, from `from` or else from what `to`'s step
-    /// was made from, which must still be held. An import, made from nothing,
+    /// How the paper gets to `to`, from `from` or else from the state `to`'s
+    /// step was made on, which must still be held. A sheet, made on nothing,
     /// jumps.
     pub fn motion(&self, from: Option<u32>, to: u32) -> Result<Vec<Leg>, BridgeError> {
         let held = self.held(to)?;
@@ -169,8 +169,8 @@ impl FoldEngine {
             .into())
     }
 
-    /// How the paper gets to `to`, from `from` or else from what `to`'s step
-    /// was made from: `FoldMotionLeg[]` in TS.
+    /// How the paper gets to `to`, from `from` or else from the state `to`'s
+    /// step was made on: `FoldMotionLeg[]` in TS.
     pub fn motion(&self, from: Option<u32>, to: u32) -> Result<Vec<JsValue>, JsValue> {
         let legs = self.inner.motion(from, to).map_err(bridge_error)?;
         legs.iter().map(leg_object).collect()

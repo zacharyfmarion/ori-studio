@@ -12,11 +12,11 @@ import type { FoldRigidMotion } from './foldEngineSpatialWire';
 
 /**
  * Why the paper jumps to where a step leaves it instead of moving there: the
- * two states are not one sheet (an imported pattern), a turning crease is held
- * by paper that does not turn, no way was found that keeps the paper whole,
- * the paper would have to stretch, it would pass through itself, a layer would
- * leave or arrive on the wrong side of another, or the model is too large to
- * work out in the time a film can wait.
+ * two states are not one sheet, a turning crease is held by paper that does
+ * not turn, no way was found that keeps the paper whole, the paper would have
+ * to stretch, it would pass through itself, a layer would leave or arrive on
+ * the wrong side of another, or the model is too large to work out in the time
+ * a film can wait.
  */
 export type FoldCutReason =
   'other_paper' | 'held' | 'no_path' | 'strain' | 'crossing' | 'order' | 'too_large';

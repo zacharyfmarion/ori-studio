@@ -11,9 +11,9 @@
 //! A held state remembers the step that landed it — its parent's handle and,
 //! for a fold, the fold — so the step's summary and its picture are asked of
 //! the child alone, computed when asked rather than on every step a replay
-//! lands, while the parent is still held. An import keeps no parent: it
-//! replaces the state rather than changing it, so nothing about it is asked
-//! of the state before it. A compound fold, of any family, is held one way
+//! lands, while the parent is still held. An import replaces the state rather
+//! than changing it, so nothing is asked of the state before it but how the
+//! paper gets from there (`crate::motion`). A compound fold, of any family, is held one way
 //! (`crate::compound`), whether `apply` landed it or its family's own call.
 //!
 //! A held state is flat or 3D (`implementation-plans/fold-3d-folds.md`):
@@ -91,6 +91,7 @@ pub(crate) enum Held {
     Jump {
         state: Normalised,
         rebase: Option<Pose>,
+        parent: u32,
     },
     /// A return to an earlier step's pose (Unfold to step), flat or 3D.
     Returned { state: Normalised, parent: u32 },
@@ -120,11 +121,13 @@ pub(crate) fn shape(state: &Normalised) -> StateRef<'_> {
 }
 
 impl Held {
-    /// The state its step was made from; none for a sheet and an import.
+    /// The state its step was made from, or the one an import replaced; none
+    /// for a sheet.
     pub(crate) fn made_from(&self) -> Option<u32> {
         match self {
-            Held::Sheet(_) | Held::Jump { .. } => None,
+            Held::Sheet(_) => None,
             Held::View { parent, .. }
+            | Held::Jump { parent, .. }
             | Held::Fold { parent, .. }
             | Held::Spatial { parent, .. }
             | Held::PlacedCompound { parent, .. }
@@ -809,7 +812,7 @@ fn apply_flat(
         && jump.spatial
     {
         return Ok(settle(check_choices(op.takes(), choices))?
-            .and_then(|()| land_jump(StateRef::Flat(parent), jump)));
+            .and_then(|()| land_jump(StateRef::Flat(parent), handle, jump)));
     }
     // A valley or mountain: today's fold, or a 3D one short of flat.
     if let (Op::Valley(plain) | Op::Mountain(plain), Some(letter)) = (op, letter_of(op)) {
@@ -851,9 +854,13 @@ fn apply_flat(
 
 /// A `cp-jump` landed after `parent`, flat or in 3D, with the re-base a 3D
 /// parent's root took to the table (`crate::io::jump`).
-fn land_jump(parent: StateRef<'_>, jump: &crate::io::CpJump) -> Result<Held, Refusal> {
+fn land_jump(parent: StateRef<'_>, handle: u32, jump: &crate::io::CpJump) -> Result<Held, Refusal> {
     crate::io::jump::land_after(parent, jump)
-        .map(|(state, rebase)| Held::Jump { state, rebase })
+        .map(|(state, rebase)| Held::Jump {
+            state,
+            rebase,
+            parent: handle,
+        })
         .map_err(|refusal| crate::wire::BridgeRefusal::Io(refusal).into())
 }
 
@@ -902,6 +909,7 @@ fn land_flat(
                 rebase: None,
             },
             rebase: None,
+            parent: handle,
         }),
         // Every compound family lands through the seam.
         Ok(Resolved::Compound(compound)) => compound.apply(parent).map(|landed| Held::Compound {
@@ -978,7 +986,7 @@ fn apply_placed(
             Ok(state) => view(state),
             Err(refusal) => Err(refusal.into()),
         },
-        Op::CpJump(jump) => land_jump(StateRef::Spatial(parent), jump),
+        Op::CpJump(jump) => land_jump(StateRef::Spatial(parent), handle, jump),
         Op::Unfold(_) | Op::Refold(_) | Op::AdjustOrder(_) | Op::Collapse(_) => {
             Err(placed_parent(op))
         }

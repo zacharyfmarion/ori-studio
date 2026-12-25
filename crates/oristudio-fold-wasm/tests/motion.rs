@@ -15,6 +15,8 @@ use std::f64::consts::PI;
 use oristudio_fold::spatial::Pose;
 use oristudio_fold::spatial::transition::{CutReason, MovingPaper, PanelEdge};
 use oristudio_fold_wasm::bridge::Bridge;
+use oristudio_fold_wasm::io::kernel::{cp_json, load};
+use oristudio_fold_wasm::io::{CpFormat, jump, send_to_edit_text};
 use oristudio_fold_wasm::keys::op_from_json;
 use oristudio_fold_wasm::motion::Leg;
 use oristudio_fold_wasm::wire::{BridgeError, Choices, Outcome, Paper};
@@ -92,6 +94,19 @@ fn raised(bridge: &mut Bridge) -> (u32, u32) {
         json!({ "landing": { "kind": "outer" }, "angle": 90.0, "on": [0.75, 0.5] }),
     );
     (square, land(bridge, square, fold))
+}
+
+/// The step an import of `state`'s own crease pattern and order makes.
+fn import_of(bridge: &Bridge, state: u32) -> Value {
+    let state = bridge.flat_state(state).unwrap_or_else(|e| panic!("{e}"));
+    let text = send_to_edit_text(state, None).unwrap_or_else(|e| panic!("{e}"));
+    let model = load(CpFormat::Fold, text.as_bytes()).unwrap_or_else(|e| panic!("{e}"));
+    json!({
+        "kind": "cp-jump",
+        "cpJson": cp_json(&model).unwrap_or_else(|e| panic!("{e}")),
+        "orderJson": jump::order_json(state).unwrap_or_else(|e| panic!("{e}")),
+        "origin": "fold",
+    })
 }
 
 fn motion(bridge: &Bridge, from: Option<u32>, to: u32) -> Vec<Leg> {
@@ -554,6 +569,60 @@ fn a_state_made_from_nothing_jumps_and_a_state_let_go_is_the_callers_mistake() {
     ));
 }
 
+#[test]
+fn an_import_moves_the_paper_the_step_before_left_standing() {
+    let mut bridge = Bridge::new();
+    // Neither half lies on the table, so the import says which side is up.
+    let (_, raised) = raised(&mut bridge);
+    let leans = with(
+        along("valley", [[0.5, 0.0], [0.5, 1.0]], [0.25, 0.5]),
+        json!({ "angle": 45.0, "on": [0.25, 0.5] }),
+    );
+    let standing = land(&mut bridge, raised, leans);
+    let sheet = square(&mut bridge);
+    let half = along("valley", [[0.5, 0.0], [0.5, 1.0]], [0.75, 0.5]);
+    let folded = land(&mut bridge, sheet, half);
+    for up in ["front", "back"] {
+        let step = with(import_of(&bridge, folded), json!({ "up": up }));
+        let flat = land(&mut bridge, standing, step);
+        let leg = only(motion(&bridge, None, flat));
+        assert!(leg.landing.is_some());
+        joins(&leg, &still(&bridge, standing), &still(&bridge, flat));
+        assert!(stretch(moving(&leg)) < 1e-9);
+    }
+}
+
+#[test]
+fn an_import_moves_paper_neither_pattern_has_all_the_creases_of() {
+    let mut bridge = Bridge::new();
+    let corner = |ends: [Point; 2], moving: Point| along("valley", ends, moving);
+    let near = corner([[0.5, 0.0], [0.0, 0.5]], [0.1, 0.1]);
+    let far = corner([[1.0, 0.5], [0.5, 1.0]], [0.9, 0.9]);
+    let [sheet, other] = [(); 2].map(|()| square(&mut bridge));
+    let start = land(&mut bridge, sheet, near);
+    let goal = land(&mut bridge, other, far);
+    let step = import_of(&bridge, goal);
+    let landed = land(&mut bridge, start, step);
+    let leg = only(motion(&bridge, None, landed));
+    assert_eq!(moving(&leg).panels.len(), 3);
+    joins(&leg, &still(&bridge, start), &still(&bridge, landed));
+}
+
+#[test]
+fn an_import_moves_paper_whose_old_crease_runs_down_the_middle_of_a_new_panel() {
+    let mut bridge = Bridge::new();
+    let across = |kind: &str, x: f64, moving: f64| along(kind, [[x, 0.0], [x, 1.0]], [moving, 0.5]);
+    let [sheet, other] = [(); 2].map(|()| square(&mut bridge));
+    let start = land(&mut bridge, sheet, across("valley", 0.5, 0.9));
+    let left = land(&mut bridge, other, across("mountain", 0.25, 0.1));
+    let goal = land(&mut bridge, left, across("mountain", 0.75, 0.9));
+    let step = import_of(&bridge, goal);
+    let landed = land(&mut bridge, start, step);
+    let leg = only(motion(&bridge, None, landed));
+    assert_eq!(moving(&leg).panels.len(), 4);
+    joins(&leg, &still(&bridge, start), &still(&bridge, landed));
+}
+
 /// Every step of the saved examples moves from where the step before leaves
 /// it to where it lands itself, but for the kinds no motion is worked out for
 /// and the steps named here: paper put into a pocket, and folds whose paper
@@ -592,6 +661,7 @@ fn the_saved_examples_move_but_for_a_known_few() {
         "compound-folds-on-standing-paper 14 outside-reverse",
         "compound-folds-on-standing-paper 70 swivel",
         "compound-folds-on-standing-paper 72 swivel",
+        "crimp-lines-meet-on-fold 3 cp-jump",
         "pockets-on-standing-paper 9 squash",
         "stacked-reverse-on-standing-paper 4 inside-reverse",
         "stacked-reverse-on-standing-paper 5 inside-reverse",
@@ -640,7 +710,7 @@ fn cuts_of(name: &str, document: &Value) -> Vec<String> {
         }
         let legs = motion(&bridge, None, applied.state);
         let jumps = legs.iter().any(|leg| leg.cut.is_some());
-        if ["cp-jump", "crimp", "open-sink", "closed-sink", "unsink"].contains(&kind.as_str()) {
+        if ["crimp", "open-sink", "closed-sink", "unsink"].contains(&kind.as_str()) {
             assert!(jumps, "{name} step {} has a motion now", k + 1);
         } else if jumps {
             cuts.push(format!("{name} {} {kind}", k + 1));
@@ -651,8 +721,10 @@ fn cuts_of(name: &str, document: &Value) -> Vec<String> {
             let [start, goal] = [parent, applied.state].map(|state| still(&bridge, state));
             match leg.cut {
                 None => joins(leg, &start, &goal),
-                Some(CutReason::OtherPaper) => assert!(leg.landing.is_none()),
-                Some(_) => holds(&format!("{name} step {}", k + 1), leg, &start, &goal),
+                Some(reason) => {
+                    assert_ne!(reason, CutReason::OtherPaper, "{name} step {}", k + 1);
+                    holds(&format!("{name} step {}", k + 1), leg, &start, &goal);
+                }
             }
         }
     }

@@ -1,22 +1,25 @@
-//! One sheet, two places: the faces of one state with the pose each has
-//! before and after the motion.
+//! One sheet, two places: panels with the pose each has before and after the
+//! motion.
 //!
-//! The faces are the *material* state's, usually the landed one: a step only
-//! ever adds creases, so each of its faces lies inside one face of the state
-//! before it and one of the state after it. Every pose and every crease's
-//! angle at either end is then read from those.
+//! A panel lies in one face of the state before and in one of the state
+//! after, and every pose and every crease's angle at either end is read from
+//! those. A step mostly adds creases, so the panels are the faces of the state
+//! that has more of them. A step that brings its own crease pattern can drop
+//! some and add others: then the sheet is cut along both ([`Cut::across`]).
 
 use std::collections::BTreeMap;
 use std::f64::consts::PI;
 
 use oristudio_geometry::convex;
 
-use crate::pattern::FaceId;
+use crate::import::arrangement::{Kind, Placed, refine};
+use crate::pattern::{FaceId, Letter};
+use crate::sheet::Sheet;
 use crate::spatial::FoldAngle;
 use crate::spatial::pose::{Pose, Vec3, cross, distance, dot, sub, unit};
 use crate::spatial::poses::StatePoses;
 
-use super::CutReason;
+use super::{CutReason, MOST_PANELS};
 
 pub(super) type Point = [f64; 2];
 
@@ -24,7 +27,7 @@ pub(super) type Point = [f64; 2];
 /// faces only share an edge.
 const SLIVER: f64 = 1e-7;
 
-/// A face of the material.
+/// A piece of the sheet that stays flat.
 #[derive(Debug, Clone)]
 pub(super) struct Panel {
     /// Its corners, counter-clockwise on the sheet: indices into
@@ -93,13 +96,15 @@ pub(super) struct Paper {
 type Within = [Vec<usize>; 2];
 
 impl Paper {
-    pub fn read(
-        material: &StatePoses,
-        from: &StatePoses,
-        to: &StatePoses,
-    ) -> Result<Paper, CutReason> {
+    /// The panels of a sheet on its way from one state to another, and how
+    /// they meet.
+    pub fn read(from: &StatePoses, to: &StatePoses) -> Result<Paper, CutReason> {
         let [before, after] = [from, to].map(Placement::of);
-        let (paper, [in_before, in_after]) = Paper::lying(material, &before, &after)?;
+        let (mut paper, mut within) = Paper::lying(&Cut::of(creased(from, to)), &before, &after)?;
+        if !(before.hold(&paper, &within[0]) && after.hold(&paper, &within[1])) {
+            (paper, within) = Paper::lying(&Cut::across(from, to)?, &before, &after)?;
+        }
+        let [in_before, in_after] = within;
         let seams = seams(&paper.panels, |[a, b], ends| {
             Some(Seam {
                 panels: [a, b],
@@ -117,51 +122,41 @@ impl Paper {
         })
     }
 
-    /// The panels alone: where each lies, and nothing of how they meet.
-    pub fn loose(
-        material: &StatePoses,
-        from: &StatePoses,
-        to: &StatePoses,
-    ) -> Result<Paper, CutReason> {
+    /// The faces of the state that has more of them, each where its middle
+    /// lies: near enough to see what stays put, and nothing of how they meet.
+    pub fn loose(from: &StatePoses, to: &StatePoses) -> Result<Paper, CutReason> {
         let [before, after] = [from, to].map(Placement::of);
-        Ok(Paper::lying(material, &before, &after)?.0)
+        Ok(Paper::lying(&Cut::of(creased(from, to)), &before, &after)?.0)
     }
 
     fn lying(
-        material: &StatePoses,
+        cut: &Cut,
         before: &Placement<'_>,
         after: &Placement<'_>,
     ) -> Result<(Paper, Within), CutReason> {
-        let points: Vec<Point> = material.sheet_points.iter().map(|p| [p.x, p.y]).collect();
-        let mut panels = Vec::with_capacity(material.faces.len());
-        let mut within = [(); 2].map(|()| Vec::with_capacity(material.faces.len()));
-        for face in &material.faces {
-            let ring: Vec<usize> = face.ring.iter().map(|v| v.index()).collect();
-            let outline: Vec<Point> = ring.iter().map(|&v| points[v]).collect();
+        let mut panels = Vec::with_capacity(cut.panels.len());
+        let mut within = [(); 2].map(|()| Vec::with_capacity(cut.panels.len()));
+        for (face, ring) in &cut.panels {
+            let outline: Vec<Point> = ring.iter().map(|&v| cut.points[v]).collect();
             let centre = mean(&outline);
-            let start = before.holding(face.id, centre)?;
-            let goal = after.holding(face.id, centre)?;
+            let start = before.holding(*face, centre)?;
+            let goal = after.holding(*face, centre)?;
             within[0].push(start);
             within[1].push(goal);
             let [start, goal] = [&before.state.faces[start], &after.state.faces[goal]];
             panels.push(Panel {
                 area: convex::signed_area(&outline).abs(),
-                ring,
+                ring: ring.clone(),
                 start: start.pose,
                 goal: goal.pose,
                 planes: [start.plane, goal.plane],
             });
         }
-        let root = material
-            .faces
-            .iter()
-            .position(|face| face.id == material.root)
-            .unwrap_or(0);
         let paper = Paper {
-            points,
+            points: cut.points.clone(),
             panels,
             seams: Vec::new(),
-            root,
+            root: cut.root,
             start_contacts: Vec::new(),
             goal_contacts: Vec::new(),
         };
@@ -283,6 +278,90 @@ impl Paper {
     }
 }
 
+/// The state that has more faces.
+fn creased<'a>(from: &'a StatePoses, to: &'a StatePoses) -> &'a StatePoses {
+    if from.faces.len() > to.faces.len() {
+        from
+    } else {
+        to
+    }
+}
+
+/// The sheet in pieces.
+struct Cut {
+    points: Vec<Point>,
+    /// Each piece's corners, counter-clockwise, and the face it is, if it is
+    /// one.
+    panels: Vec<(Option<FaceId>, Vec<usize>)>,
+    /// The piece the model is held by.
+    root: usize,
+}
+
+impl Cut {
+    /// Along the creases of one state.
+    fn of(state: &StatePoses) -> Cut {
+        Cut {
+            points: state.sheet_points.iter().map(|p| [p.x, p.y]).collect(),
+            panels: state
+                .faces
+                .iter()
+                .map(|face| {
+                    let ring = face.ring.iter().map(|v| v.index()).collect();
+                    (Some(face.id), ring)
+                })
+                .collect(),
+            root: state
+                .faces
+                .iter()
+                .position(|face| face.id == state.root)
+                .unwrap_or(0),
+        }
+    }
+
+    /// Along the creases of both.
+    fn across(from: &StatePoses, to: &StatePoses) -> Result<Cut, CutReason> {
+        let creases: Vec<Placed> = [from, to]
+            .iter()
+            .flat_map(|state| &state.creases)
+            .map(|crease| Placed {
+                ends: [[crease.from.x, crease.from.y], [crease.to.x, crease.to.y]],
+                // One kind for all but the border: where two run together they are one.
+                kind: match crease.letter {
+                    None => Kind::Border,
+                    Some(_) => Kind::Flat(Letter::Valley),
+                },
+                segment: 0,
+            })
+            .collect();
+        let graph = Sheet::patch(to.outline.clone())
+            .ok()
+            .and_then(|sheet| refine(&creases, &sheet).ok())
+            .ok_or(CutReason::OtherPaper)?;
+        if graph.faces.len() > MOST_PANELS {
+            return Err(CutReason::TooLarge);
+        }
+        let mut cut = Cut {
+            points: graph.vertices,
+            panels: graph.faces.into_iter().map(|ring| (None, ring)).collect(),
+            root: 0,
+        };
+        let held = Placement::of(to);
+        let root = held.by_id.get(&to.root).copied();
+        cut.root = (0..cut.panels.len())
+            .find(|&k| held.holding(None, mean(&cut.outline(k))).ok() == root)
+            .unwrap_or(0);
+        Ok(cut)
+    }
+
+    fn outline(&self, panel: usize) -> Vec<Point> {
+        self.panels[panel]
+            .1
+            .iter()
+            .map(|&v| self.points[v])
+            .collect()
+    }
+}
+
 /// A state's faces, looked up by where they lie on the sheet.
 struct Placement<'a> {
     state: &'a StatePoses,
@@ -357,21 +436,30 @@ impl<'a> Placement<'a> {
 
     /// The face a sheet point lies in: the one of that id where it still
     /// holds the point, else whichever does.
-    fn holding(&self, id: FaceId, at: Point) -> Result<usize, CutReason> {
+    fn holding(&self, id: Option<FaceId>, at: Point) -> Result<usize, CutReason> {
+        /// On a crease, the face on either side of it holds the point.
+        const ON_CREASE: f64 = 1e-6;
+        let box_of_point = [at[0], at[1], at[0], at[1]];
         let holds = |k: usize| {
-            let [x0, y0, x1, y1] = self.bounds[k];
-            at[0] >= x0
-                && at[0] <= x1
-                && at[1] >= y0
-                && at[1] <= y1
-                && convex::contains_point(&self.outlines[k], at, 0.0)
+            convex::boxes_overlap(&self.bounds[k], &box_of_point, ON_CREASE)
+                && convex::contains_point(&self.outlines[k], at, -ON_CREASE)
         };
-        self.by_id
-            .get(&id)
-            .copied()
+        id.and_then(|id| self.by_id.get(&id).copied())
             .filter(|&k| holds(k))
             .or_else(|| (0..self.state.faces.len()).find(|&k| holds(k)))
             .ok_or(CutReason::OtherPaper)
+    }
+
+    /// Whether each panel lies whole in the face named for it.
+    fn hold(&self, paper: &Paper, within: &[usize]) -> bool {
+        /// Rounding: no crease is this short.
+        const ROUNDING: f64 = 1e-5;
+        paper.panels.iter().zip(within).all(|(panel, &face)| {
+            panel
+                .ring
+                .iter()
+                .all(|&v| convex::contains_point(&self.outlines[face], paper.points[v], -ROUNDING))
+        })
     }
 
     /// The angle between two faces that share an edge; 0 inside one face.
