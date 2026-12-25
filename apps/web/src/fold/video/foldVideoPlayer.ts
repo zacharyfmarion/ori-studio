@@ -119,6 +119,9 @@ export class FoldVideoPlayer {
     this.ask();
   }
 
+  /** The studio has more to draw from than when the last picture was asked for. */
+  readonly refresh = (): void => this.ask();
+
   /** From the beginning, every step being in; `plays` from when its first picture is up. */
   begin(plays: boolean): void {
     this.drawable = true;

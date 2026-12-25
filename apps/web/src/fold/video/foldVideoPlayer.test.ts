@@ -126,7 +126,7 @@ describe('FoldVideoPlayer', () => {
     await studio.answer(null);
     expect(player.picture()).toBe('none');
     expect(player.playing()).toBe(false);
-    player.setProgramme(ALL);
+    player.refresh();
     await studio.answer();
     expect(player.picture()).toBe('shown');
     expect(player.playing()).toBe(true);

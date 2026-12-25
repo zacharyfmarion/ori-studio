@@ -261,7 +261,7 @@ const alone = (
   left: null,
 });
 
-/** The drawing of a step with nothing to draw: the video shows no picture until every step without paper has one. */
+/** The drawing of a step with nothing to draw: the video has no picture of a step with neither paper nor a drawing. */
 const nothingAt = ({ box }: FoldVideoPose): FoldVideoDrawing => ({
   ...box,
   paper: null,

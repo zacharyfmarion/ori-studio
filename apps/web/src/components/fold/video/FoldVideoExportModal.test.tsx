@@ -1006,6 +1006,20 @@ describe('a diagram’s video', () => {
     expect(studio.recordings[0]?.range).toEqual({ first: 0, last: 1 });
   });
 
+  it('asks for its picture again with each drawing that comes, and plays once it has them all', async () => {
+    open('diagram');
+    await readAll(CARDS);
+    const asked = studio.pictures.length;
+    for (const step of [0, 1]) {
+      await act(async () => diagrams.requests[0]?.onStep(step, true));
+      expect(studio.pictures).toHaveLength(asked + step + 1);
+      expect(studio.picture.moment.step).toBe(0);
+      expect(button('Play')).toBeDefined();
+    }
+    await diagrams.finish();
+    expect(button('Pause')).toBeDefined();
+  });
+
   it('waits for the pictures that are all a step has, though it shows no diagrams', async () => {
     remember({ diagrams: false }, 'diagram');
     open('diagram');

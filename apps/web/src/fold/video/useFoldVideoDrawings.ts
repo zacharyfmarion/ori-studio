@@ -42,7 +42,9 @@ export function useFoldVideoDrawings(
   source: FoldVideoSource,
   { status, session }: Pick<FoldVideoReadingBinding, 'status' | 'session'>,
   { readDrawings }: Pick<FoldVideoServices, 'readDrawings'>,
-  { all, style }: FoldVideoDrawingsWanted
+  { all, style }: FoldVideoDrawingsWanted,
+  /** Hears of each one once the studio has it. */
+  onDrawn: () => void
 ): FoldVideoDrawingsBinding {
   const [read, setRead] = useState<Read | null>(null);
   const [refused, setRefused] = useState<FoldVideoDrawingsWanted | null>(null);
@@ -58,7 +60,10 @@ export function useFoldVideoDrawings(
     const { signal } = controller;
     let whole = false;
     const marked: boolean[] = [];
-    const onStep = (step: number, has: boolean) => void (marked[step] = has);
+    const onStep = (step: number, has: boolean) => {
+      marked[step] = has;
+      onDrawn();
+    };
     readDrawings({ studio, signal, style, all, onStep }).then(
       () => {
         if (signal.aborted) return;
@@ -77,7 +82,7 @@ export function useFoldVideoDrawings(
       if (whole) return;
       setRead((was) => (was === null || was.style === style ? was : { ...was, style: null }));
     };
-  }, [asks, all, style, readDrawings, session, source]);
+  }, [asks, all, style, readDrawings, onDrawn, session, source]);
 
   const retry = useCallback(() => setRefused(null), []);
   const reset = useCallback(() => {

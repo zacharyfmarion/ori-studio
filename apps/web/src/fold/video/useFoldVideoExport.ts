@@ -132,10 +132,13 @@ export function useFoldVideoExport({
   const ownStyle = reading?.style ?? keptStyle;
   const documentStyle = chosenStyle ?? ownStyle;
   const style = documentPaperStyleOf(documentStyle);
-  const drawings = useFoldVideoDrawings(source, { status, session }, services, {
-    all: settings.diagrams || (posed ? false : null),
-    style,
-  });
+  const drawings = useFoldVideoDrawings(
+    source,
+    { status, session },
+    services,
+    { all: settings.diagrams || (posed ? false : null), style },
+    player.refresh
+  );
   const { marked, missing: diagramsMissing } = drawings;
   // None before all of them are there: the video would change its length again and again.
   const diagrams = settings.diagrams && marked !== null;
@@ -153,10 +156,9 @@ export function useFoldVideoExport({
   const [scope, setScope] = useState<FoldVideoScope>('all');
   const range = useMemo(() => (reading ? rangeOf(reading, scope) : null), [reading, scope]);
 
-  // Again for drawings that have come: the picture that is up may have been without them.
   useEffect(() => {
     if (range) player.setProgramme({ plan, range, look });
-  }, [player, plan, range, look, diagramsMissing]);
+  }, [player, plan, range, look]);
   // Once every step is in, and again for each choice of steps. A video that is to open with its
   // diagrams waits for them on its first picture; asked for later, or in another style, they join
   // it where it is.

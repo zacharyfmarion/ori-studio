@@ -399,9 +399,13 @@ describe('the steps of a diagram', () => {
     expect(bare.map(({ paper }) => paper)).toEqual([fold.paper, null]);
   });
 
-  it('are not to be seen until every one with no paper has its drawing', () => {
-    expect(filmed([0, 1, 3]).at(0, false)).toBeNull();
-    expect(filmed([2]).at(0, false)).not.toBeNull();
+  it('are seen up to one with no paper and no drawing yet, as it comes and goes too', () => {
+    const { at } = filmed([0, 1, 3]);
+    expect(at(0, false)).not.toBeNull();
+    expect(at(standing(1), false)).not.toBeNull();
+    for (const time of [start(2) - 1e-6, standing(2), start(3)]) expect(at(time, false)).toBeNull();
+    expect(at(standing(3), false)).not.toBeNull();
+    expect(filmed([2]).at(standing(2), false)).not.toBeNull();
   });
 
   it('say which paper comes next, the one a step starts with too where no fold moves it', () => {

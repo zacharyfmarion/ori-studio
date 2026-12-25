@@ -140,11 +140,11 @@ export class FoldVideoFilm {
     return camera.spans();
   }
 
-  /** What one picture is drawn from; null until every step is in, and the drawing of every one that has no paper. */
+  /** What one picture is drawn from; null until every step is in, and the drawing of any it shows that has no paper. */
   frameAt({ range, moment, look, size }: FoldVideoPicture): FoldVideoFrame | null {
-    if (!this.steps.every((step, k) => step && (step.opening !== null || this.drawings[k])))
-      return null;
     const { step, fold, fading } = moment;
+    const shows = (k: number) => this.steps[k]!.opening !== null || this.drawings[k] !== undefined;
+    if (!this.steps.every(Boolean) || !shows(step) || (fading && !shows(fading.step))) return null;
     const { number, words, pattern } = this.steps[step]!;
     const layers = this.layersAt(moment, look, size);
     if (fading) {

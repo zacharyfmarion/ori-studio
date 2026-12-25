@@ -225,7 +225,7 @@ export interface FoldVideoStudio {
   spans: () => Promise<readonly number[]>;
   /** What the Diagram draws of a step, in place of what it drew before: for the videos that show it, and for a step with no other paper. */
   addDrawing: (step: number, drawing: FoldVideoDrawing) => Promise<void>;
-  /** One picture; null when it is the one drawn last, and until every step has been added and every one with no other paper has its drawing. */
+  /** One picture; null when it is the one drawn last, until every step has been added, and while a step it shows has neither paper nor its drawing. */
   draw: (picture: FoldVideoPicture) => Promise<ImageBitmap | null>;
   /** Whether this browser can make a file of that size. */
   canRecord: (size: FoldVideoSize) => Promise<boolean>;
