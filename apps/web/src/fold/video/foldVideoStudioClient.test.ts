@@ -46,6 +46,7 @@ beforeEach(() => {
   answers = {
     open: vi.fn(async () => true),
     addStep: vi.fn(async () => undefined),
+    spans: vi.fn(async () => [2]),
     addMarks: vi.fn(async () => undefined),
     draw: vi.fn(async () => null),
     canRecord: vi.fn(async ({ width }) => width < 5000),
@@ -74,6 +75,7 @@ it('asks the worker, handing it the papers rather than copies of them', async ()
   expect(await studio.open(script, opening)).toBe(true);
   expect(await studio.canRecord({ width: 8192, height: 8192 })).toBe(false);
   await studio.addStep(0, { legs, words: 'Fold and unfold.' });
+  expect(await studio.spans()).toEqual([2]);
   const marks = marksOf({ picture: Uint8Array.of(1, 2, 3) });
   await studio.addMarks(0, marks);
 

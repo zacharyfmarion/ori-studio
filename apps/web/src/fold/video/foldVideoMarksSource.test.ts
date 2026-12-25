@@ -37,6 +37,7 @@ function readerOf(marks: FoldVideoMarksOf, engine?: FakeFoldEngineOptions) {
   const controller = new AbortController();
   const read = foldVideoMarksReader({ session, t: i18n.t.bind(i18n), marksOf: marks });
   const studio = {
+    spans: async () => [3, 1, 2],
     addMarks: async (at: number, of: FoldVideoMarks) => {
       told.push(`studio takes ${at}`);
       taken[at] = of;
@@ -64,7 +65,11 @@ describe('the marks read for a video', () => {
     const { told, taken, read } = readerOf(marks);
     await read();
     expect(marks.mock.calls.map(([, asked]) => asked)).toEqual(
-      ['a', 'b', 'c'].map((step) => ({ sequence: DOCUMENT.id, step }))
+      [
+        ['a', 3],
+        ['b', 1],
+        ['c', 2],
+      ].map(([step, span]) => ({ sequence: DOCUMENT.id, step, span }))
     );
     expect(told).toEqual([
       'studio takes 0',

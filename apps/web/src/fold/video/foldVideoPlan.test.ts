@@ -128,7 +128,8 @@ describe('the diagram before a step', () => {
   const shown = planFoldVideo(STEPS, { rate: 1, diagram: 1500 });
 
   it('stands before the paper of a step that has marks moves, and fades', () => {
-    const at = (time: number) => foldVideoMomentAt(shown, all, time);
+    const start = foldVideoStepStart(shown, all, 1);
+    const at = (time: number) => foldVideoMomentAt(shown, all, start + time);
     const [standing, gone] = [
       FOLD_VIDEO_LEAD_MS + 1500,
       FOLD_VIDEO_LEAD_MS + 1500 + FOLD_VIDEO_FADE_MS,
@@ -137,8 +138,18 @@ describe('the diagram before a step', () => {
     expect(at(FOLD_VIDEO_LEAD_MS - FOLD_VIDEO_FADE_MS / 2).marks).toBeCloseTo(0.5, 12);
     for (const time of [FOLD_VIDEO_LEAD_MS, standing]) expect(at(time).marks).toBe(1);
     expect(at(standing + FOLD_VIDEO_FADE_MS / 2).marks).toBeCloseTo(0.5, 12);
-    expect(at(gone)).toMatchObject({ marks: 0, progress: 0, camera: still(0) });
-    expect(at(gone + 500).progress).toBeCloseTo(0.5, 12);
+    expect(at(gone)).toMatchObject({ marks: 0, progress: 0, camera: still(1) });
+    expect(at(gone + 400).progress).toBeCloseTo(0.5, 12);
+  });
+
+  it('is what a video opens on, whichever step that is', () => {
+    for (const first of [0, 1])
+      expect(foldVideoMomentAt(shown, { first, last: 2 }, 0)).toMatchObject({
+        step: first,
+        marks: 1,
+        progress: 0,
+        camera: still(first),
+      });
   });
 
   it('leaves a step without marks as it was', () => {

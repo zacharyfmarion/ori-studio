@@ -82,6 +82,7 @@ class StandInStudio implements FoldVideoStudio {
 
   open = async () => true;
   addStep = async () => undefined;
+  spans = async () => [1, 1, 1];
   addMarks = async () => undefined;
   canRecord = async (size: FoldVideoSize) => this.records(size);
   draw = async (picture: FoldVideoPicture) => {

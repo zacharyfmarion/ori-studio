@@ -106,6 +106,7 @@ function readerOf({ steps = FOUR_STEPS, cursor = null, ...rest }: Reading = {}) 
       words[at] = taken.words;
       legs[at] = taken.legs;
     },
+    spans: async () => [],
     addMarks: async () => undefined,
     canRecord: async () => true,
     draw: async () => null,

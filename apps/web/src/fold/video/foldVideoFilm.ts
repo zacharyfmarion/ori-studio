@@ -5,10 +5,11 @@
  */
 import { multiplyMat3, transposeMat3 } from '@treemaker/origami-simulator';
 import { applyMat3 } from '../canvas/placed/foldPlacedCamera';
-import type { FoldFrameMotion } from '../canvas/placed/foldPlacedViews';
+import { FOLD_TURN_VIEW, type FoldFrameMotion } from '../canvas/placed/foldPlacedViews';
 import type { FoldMovingPaper, FoldStill } from '../engine/foldEngineMotionWire';
 import { foldPaperUnderMarks } from './foldPaperUnderMarks';
 import type {
+  FoldVideoLook,
   FoldVideoMarks,
   FoldVideoPicture,
   FoldVideoScript,
@@ -61,6 +62,15 @@ export interface FoldVideoFrame {
   next: FoldMovingPaper | null;
 }
 
+/** The picture its steps' paper is measured in ({@link FoldVideoFilm.spans}). */
+const USUAL_LOOK: FoldVideoLook = {
+  captions: true,
+  diagrams: false,
+  background: '#ffffff',
+  orbit: FOLD_TURN_VIEW,
+};
+const USUAL_SIZE: FoldVideoSize = { width: 1, height: 1 };
+
 interface FilmStep extends FoldVideoStepRead {
   number: number | null;
   reach: FoldVideoReach;
@@ -93,6 +103,17 @@ export class FoldVideoFilm {
     this.marks[step] = marks;
     this.under[step] = undefined;
     this.tracks = { ...this.tracks, marked: undefined };
+  }
+
+  /** How much of its paper each step is seen with as it starts (`FoldVideoStudio.spans`). */
+  spans(): readonly number[] {
+    const track = this.trackOf(false);
+    if (!track) throw new Error('The video still lacks some of its steps.');
+    return this.steps.map((_, step) => {
+      const camera = { from: step, to: step, settled: 1 };
+      const start = { step, marks: 0, fold: 0, progress: 0, camera };
+      return USUAL_SIZE.width / foldVideoShotAt(track, start, USUAL_LOOK, USUAL_SIZE).shot.scale;
+    });
   }
 
   /** What one picture is drawn from; null until every step is in. */

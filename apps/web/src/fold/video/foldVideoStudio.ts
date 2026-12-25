@@ -130,6 +130,8 @@ export function createFoldVideoStudio(tools: FoldVideoStudioTools): FoldVideoStu
       opened().film.addStep(step, read);
     },
 
+    spans: async () => opened().film.spans(),
+
     async addMarks(step, of) {
       opened().film.addMarks(step, of);
     },

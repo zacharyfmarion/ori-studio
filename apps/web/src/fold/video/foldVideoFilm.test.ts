@@ -114,6 +114,13 @@ describe('a film', () => {
     expect(frameAt(filmOf(), 0, { ...LOOK, background: '#102030' })!.background).toBe('#102030');
   });
 
+  it('says how much of its paper each step is seen with', () => {
+    expect(() => filmOf([0, 1]).spans()).toThrow(Error);
+    const film = filmOf();
+    const seen = SCRIPT.steps.map((_, step) => during(film, step, 0, 0).shot.scale);
+    film.spans().forEach((span, step) => expect(span).toBeCloseTo(SIZE.width / seen[step]!, 9));
+  });
+
   it('refuses a step its script does not have', () => {
     expect(() => filmOf().addStep(3, STEPS[1]!)).toThrow(RangeError);
     expect(() => filmOf().addMarks(-1, marksOf())).toThrow(RangeError);

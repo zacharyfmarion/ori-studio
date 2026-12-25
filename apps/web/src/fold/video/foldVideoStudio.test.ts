@@ -225,27 +225,26 @@ describe('the marks of a step', () => {
       moment: foldVideoMomentAt(plan, BOTH, at),
       look: { ...LOOK, diagrams: true },
     });
-  const second = plan.steps[1]!.diagram.start;
 
   it('are opened once they show, and kept until another’s do', async () => {
     const { studio, openPicture, marked } = await ready();
     await studio.addMarks(0, numbered(0));
     await studio.addMarks(1, numbered(1));
-    await studio.draw(asked(0));
+    await studio.draw(asked(plan.steps[0]!.folds[0]!.start));
     expect(openPicture).not.toHaveBeenCalled();
     expect(marked.at(-1)).toBeNull();
 
     // Coming up, standing, and going.
-    const { start, end } = plan.steps[0]!.diagram;
+    const { start, end } = plan.steps[1]!.diagram;
     for (const at of [start - 100, start, end + 100]) await studio.draw(asked(at));
-    expect(openPicture).toHaveBeenCalledExactlyOnceWith(Uint8Array.of(0));
-    const first = marked.at(-1)!;
-    expect(marked.slice(1)).toEqual([first, first, first]);
+    expect(openPicture).toHaveBeenCalledExactlyOnceWith(Uint8Array.of(1));
+    const last = marked.at(-1)!;
+    expect(marked.slice(1)).toEqual([last, last, last]);
 
-    await studio.draw(asked(second));
-    expect(openPicture).toHaveBeenLastCalledWith(Uint8Array.of(1));
-    expect(first.close).toHaveBeenCalledOnce();
-    expect(marked.at(-1)).not.toBe(first);
+    await studio.draw(asked(0));
+    expect(openPicture).toHaveBeenLastCalledWith(Uint8Array.of(0));
+    expect(last.close).toHaveBeenCalledOnce();
+    expect(marked.at(-1)).not.toBe(last);
   });
 
   it('have the paper ready with and without the lines they are drawn along', async () => {
@@ -261,7 +260,7 @@ describe('the marks of a step', () => {
 
   it('go into the file', async () => {
     const { studio, drawn } = await ready();
-    await studio.addMarks(0, numbered(0));
+    await studio.addMarks(1, numbered(1));
     const look = { ...LOOK, diagrams: true };
     await studio.record({ range: BOTH, plan, look, size: SIZE }, () => undefined);
     const shares = drawn.flatMap(({ marks }) => marks?.shown ?? []);

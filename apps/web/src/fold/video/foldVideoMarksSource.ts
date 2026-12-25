@@ -11,10 +11,17 @@ import type { FoldVideoMarks, ReadFoldVideoMarks } from './foldVideo';
 import { FoldVideoReadError } from './foldVideoSource';
 import { unlessStopped } from './unlessStopped';
 
+/** A step, and how much of its paper a picture is across as it starts (`FoldVideoStudio.spans`). */
+export interface FoldVideoMarkedStep {
+  sequence: string;
+  step: string;
+  span: number;
+}
+
 /** What the Diagram draws on a step's paper; null where it draws nothing. Handed in, since Fold does not import the Diagram. */
 export type FoldVideoMarksOf = (
   session: FoldSession,
-  step: { sequence: string; step: string },
+  step: FoldVideoMarkedStep,
   t: TFunction
 ) => Promise<FoldVideoMarks | null>;
 
@@ -36,8 +43,9 @@ export function foldVideoMarksReader({
       const sequence = session.store.getState().sequence?.id;
       if (path.status !== 'ready' || sequence === undefined)
         throw new FoldVideoReadError('unavailable');
+      const spans = await wait(studio.spans());
       for (const [step, { id }] of path.steps.entries()) {
-        const marks = await wait(marksOf(session, { sequence, step: id }, t));
+        const marks = await wait(marksOf(session, { sequence, step: id, span: spans[step]! }, t));
         if (marks) await wait(studio.addMarks(step, marks));
         onStep(step, marks !== null);
       }

@@ -149,6 +149,13 @@ export interface FoldVideoStudio {
   open: (script: FoldVideoScript, opening: FoldStill) => Promise<boolean>;
   /** What a step does and says, by its place in the script. In any order; every step once; `open` need not have answered. */
   addStep: (step: number, read: FoldVideoStepRead) => Promise<void>;
+  /**
+   * How much of its paper each step is seen with as it starts, once all have
+   * been added: what a picture is across there, in the paper's units. Of a
+   * square picture with words, which the steps of others are close to in
+   * proportion.
+   */
+  spans: () => Promise<readonly number[]>;
   /** What the Diagram draws on a step's paper, for the videos that show it. */
   addMarks: (step: number, marks: FoldVideoMarks) => Promise<void>;
   /** One picture; null when it is the one drawn last, and until every step has been added. */

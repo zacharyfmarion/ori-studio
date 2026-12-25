@@ -27,8 +27,12 @@ vi.mock('../../lib/svgToPng', () => ({
 
 let session: FoldSession;
 
-/** The marks of an example's steps, those up to and at `last` on screen. */
-async function marksOf(example: string, last: number): Promise<(FoldVideoMarks | null)[]> {
+/** The marks of an example's steps, those up to and at `last` on screen, in a picture `span` of the paper's units across. */
+async function marksOf(
+  example: string,
+  last: number,
+  span = 1.5
+): Promise<(FoldVideoMarks | null)[]> {
   const whole = openedExample(example);
   const at = exampleStep(whole, last).id;
   const document = exampleThrough(whole, at);
@@ -43,7 +47,7 @@ async function marksOf(example: string, last: number): Promise<(FoldVideoMarks |
   const marks: (FoldVideoMarks | null)[] = [];
   for (const { id } of path.steps)
     marks.push(
-      await foldVideoMarks(session, { sequence: document.id, step: id }, i18n.t.bind(i18n))
+      await foldVideoMarks(session, { sequence: document.id, step: id, span }, i18n.t.bind(i18n))
     );
   return marks;
 }
@@ -99,6 +103,31 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)('a step’s marks for a video, over the re
     // Wide enough for a line to cover the crease it is drawn along, and no more.
     expect(reach).toBeGreaterThan(0.001);
     expect(reach).toBeLessThan(0.01);
+  });
+
+  it('are drawn with one pen beside the picture, however much of the paper is in it', async () => {
+    /** The widest line drawn, and how near a crease lies under it, as shares of the picture. */
+    const pensIn = async (span: number) => {
+      drawn.length = 0;
+      const [first] = await marksOf('petal-fold.osf', 0, span);
+      const { left, right, reach, lines } = first!;
+      const { svg } = drawn[0]!;
+      const [, box] = /viewBox="([^"]+)"/.exec(svg)!;
+      const units = (right - left) / Number(box!.split(' ')[2]);
+      const widths = [...svg.matchAll(/stroke-width="([\d.]+)"/g)].map(([, width]) =>
+        Number(width)
+      );
+      return {
+        pen: (Math.max(...widths) * units) / span,
+        reach: reach / span,
+        lines: rounded(lines),
+      };
+    };
+    const [near, far] = [await pensIn(1), await pensIn(2)];
+    expect(near.pen).toBeGreaterThan(0.002);
+    expect(far.pen).toBeCloseTo(near.pen, 6);
+    expect(far.reach).toBeCloseTo(near.reach, 9);
+    expect(far.lines).toEqual(near.lines);
   });
 
   it('are none where the Diagram marks no fold on flat paper', async () => {

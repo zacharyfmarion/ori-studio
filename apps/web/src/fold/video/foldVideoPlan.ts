@@ -124,7 +124,7 @@ export function foldVideoMomentAt(
   const span = folds[fold];
   return {
     step,
-    marks: diagram.end > diagram.start ? shareOfMarks(diagram, time) : 0,
+    marks: diagram.end > diagram.start ? shareOfMarks(diagram, time, step === range.first) : 0,
     fold,
     progress: span ? easeInOutSine((time - span.start) / (span.end - span.start)) : 1,
     camera: cameraAt(step, range, {
@@ -156,8 +156,10 @@ function cameraAt(
   return { from: step, to: step, settled: 1 };
 }
 
-function shareOfMarks({ start, end }: Span, time: number): number {
-  const [come, go] = [time - (start - FOLD_VIDEO_FADE_MS), end + FOLD_VIDEO_FADE_MS - time];
+/** How much of a step's marks shows. Those of the step a video opens on are there from its first picture. */
+function shareOfMarks({ start, end }: Span, time: number, opens: boolean): number {
+  const come = opens ? Infinity : time - (start - FOLD_VIDEO_FADE_MS);
+  const go = end + FOLD_VIDEO_FADE_MS - time;
   return easeInOutSine(Math.min(come, go) / FOLD_VIDEO_FADE_MS);
 }
 

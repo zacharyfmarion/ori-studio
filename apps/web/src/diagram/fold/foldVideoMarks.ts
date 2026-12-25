@@ -2,7 +2,8 @@
  * What the Diagram draws on a step's flat paper, as one clear picture for a
  * video to lay there before the step folds (`fold/video/foldVideo.ts`): the
  * marks a pull gives the step, on its layers unspread, as the video shows
- * them, and as large beside the paper as on a card.
+ * them. The pen is as heavy beside the picture in every step, however large
+ * the step's paper is drawn there.
  */
 import { flatSceneOf } from '../../fold/engine/foldEngineWire';
 import type { FoldVideoMarksOf } from '../../fold/video/foldVideoMarksSource';
@@ -16,15 +17,17 @@ import { FOLD_PULL_RENDER } from './foldPull';
 import { readFoldStepCapture } from './foldStepCapture';
 import { foldStepPicture, pictureLayers, pictureOnState } from './foldStepPicture';
 
+/** The share of a video's picture a card would take up with its marks as heavy as the video's. */
+const CARD_SHARE = 0.75;
 /** The picture's pixels for each of a card's, and the most it has across, for marks that reach far past the paper. */
-const SHARPNESS = 8;
+const SHARPNESS = 9;
 const LONGEST = 2048;
 
 /**
  * Null for a step the Diagram draws no lines or arrows for: one of 3D paper, a
  * turn, or a Repeat, whose callout says what the video's own words do.
  */
-export const foldVideoMarks: FoldVideoMarksOf = async (session, { sequence, step }, t) => {
+export const foldVideoMarks: FoldVideoMarksOf = async (session, { sequence, step, span }, t) => {
   const read = await readFoldStepCapture(session, { sequence, step, moment: 'before' }, t);
   if (read.status !== 'ready')
     throw new Error(`The step’s marks could not be read: ${read.status}`);
@@ -34,14 +37,11 @@ export const foldVideoMarks: FoldVideoMarksOf = async (session, { sequence, step
   const paper = pictureOnState(captured);
   if (!paper || marks.length === 0) return null;
   const { origin, unit, frame } = paper;
-  const card = {
-    x: 0,
-    y: 0,
-    width: frame.width * CARD_FRAME_PX,
-    height: frame.height * CARD_FRAME_PX,
-  };
+  // The frame's own size on that card, on which a pen is what it is on any.
+  const framePx = (CARD_FRAME_PX * unit) / (CARD_SHARE * span);
+  const card = { x: 0, y: 0, width: frame.width * framePx, height: frame.height * framePx };
   const layers = pictureLayers(captured, FOLD_PULL_RENDER);
-  const placed = placeAnnotations(marks, card, CARD_FRAME_PX, DEFAULT_DIAGRAM_STYLE, layers);
+  const placed = placeAnnotations(marks, card, framePx, DEFAULT_DIAGRAM_STYLE, layers);
   const box = placed?.inkBounds;
   if (!placed || !box) return null;
 
@@ -51,11 +51,8 @@ export const foldVideoMarks: FoldVideoMarksOf = async (session, { sequence, step
     `viewBox="${box.x} ${box.y} ${box.width} ${box.height}">${placed.markup()}</svg>`;
   const onPaper = ([u, v]: readonly [number, number]) =>
     [origin.x + unit * u, origin.y - unit * v] as const;
-  const [left, top] = onPaper([box.x / CARD_FRAME_PX, box.y / CARD_FRAME_PX]);
-  const [right, bottom] = onPaper([
-    (box.x + box.width) / CARD_FRAME_PX,
-    (box.y + box.height) / CARD_FRAME_PX,
-  ]);
+  const [left, top] = onPaper([box.x / framePx, box.y / framePx]);
+  const [right, bottom] = onPaper([(box.x + box.width) / framePx, (box.y + box.height) / framePx]);
   const lines = marks.filter(hidesLinesUnder);
   return {
     picture: await svgToPng(svg, box.width * scale, box.height * scale),
@@ -64,6 +61,6 @@ export const foldVideoMarks: FoldVideoMarksOf = async (session, { sequence, step
     bottom,
     top,
     lines: Float32Array.from(lines.flatMap(({ from, to }) => [...onPaper(from), ...onPaper(to)])),
-    reach: markReach(DEFAULT_DIAGRAM_STYLE) * unit,
+    reach: markReach(DEFAULT_DIAGRAM_STYLE) * CARD_SHARE * span,
   };
 };
