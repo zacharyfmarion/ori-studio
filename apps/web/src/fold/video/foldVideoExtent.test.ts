@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../canvas/placed/foldPlacedCamera';
-import { ballAround, joinPoints, outerPoints } from './foldVideoExtent';
+import { joinPoints, middleOfPoints, outerPoints } from './foldVideoExtent';
 
 /** A sheet of many corners, half of it caught on its way over, and the tip of a flap standing on it. */
 const sheet = Array.from({ length: 41 * 41 }, (_, k): Vec3 => {
@@ -35,25 +35,32 @@ describe('outerPoints', () => {
     }
   });
 
+  it('keeps the corners of flat paper alone, whatever is creased on it', () => {
+    const corners = [
+      [0, 0, 0.2],
+      [1, 0, 0.2],
+      [1, 1, 0.2],
+      [0, 1, 0.2],
+    ];
+    const creased = [...corners, [0.5, 0, 0.2], [0.5, 1, 0.2], [0.3, 0.6, 0.2]];
+    const kept = (points: number[][]) => {
+      const outer = outerPoints(Float64Array.from(points.flat()));
+      return Array.from({ length: outer.length / 3 }, (_, k) => [...outer.slice(3 * k, 3 * k + 3)]);
+    };
+    expect(kept(creased)).toEqual(kept(corners));
+    expect(kept(creased)).toHaveLength(4);
+  });
+
   it('keeps all of a few points', () => {
     const few = cloud.slice(0, 300);
     expect(outerPoints(few)).toEqual(few);
   });
 });
 
-describe('ballAround', () => {
-  it('holds every point, in a ball hardly larger than the smallest', () => {
-    const square = Float64Array.from([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0.5, 0.6, 0]);
-    const { centre, radius } = ballAround(square);
-    for (let at = 0; at < square.length; at += 3) {
-      const distance = Math.hypot(
-        square[at]! - centre[0],
-        square[at + 1]! - centre[1],
-        square[at + 2]! - centre[2]
-      );
-      expect(distance).toBeLessThanOrEqual(radius + 1e-12);
-    }
-    expect(radius).toBeLessThan(Math.SQRT1_2 * 1.02);
+describe('middleOfPoints', () => {
+  it('is that of the box they lie in, however many are on one side', () => {
+    const points = Float64Array.from([0, 0, 0, 0.1, 0, 0, 0.2, 0, 0, 1, 3, -2]);
+    expect(middleOfPoints(points)).toEqual([0.5, 1.5, -1]);
   });
 });
 

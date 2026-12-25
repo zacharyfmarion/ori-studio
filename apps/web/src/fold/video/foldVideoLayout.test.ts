@@ -12,10 +12,8 @@ const right = (box: FoldVideoBox) => box.x + box.width;
 
 describe('foldVideoLayout', () => {
   it.each(SHAPES)('gives the paper the whole %s picture without captions', (shape) => {
-    expect(laidOut(shape, false)).toEqual({
-      paper: { x: 0, y: 0, ...FOLD_VIDEO_SIZES[shape] },
-      words: null,
-    });
+    const all = { x: 0, y: 0, ...FOLD_VIDEO_SIZES[shape] };
+    expect(laidOut(shape, false)).toEqual({ paper: all, clear: all, words: null });
   });
 
   it.each(SHAPES)('sets the words right under the paper in a %s picture, centred', (shape) => {
@@ -29,6 +27,12 @@ describe('foldVideoLayout', () => {
       expect(right(box)).toBeLessThanOrEqual(width);
       expect(bottom(box)).toBeLessThanOrEqual(height + 1e-9);
     }
+  });
+
+  it.each(SHAPES)('lets paper on the move into all of a %s picture but the words', (shape) => {
+    const { clear, words } = laidOut(shape, true);
+    const { width } = FOLD_VIDEO_SIZES[shape];
+    expect(clear).toEqual({ x: 0, y: 0, width, height: words!.y });
   });
 
   it.each(['square', 'wide'] as const)(
@@ -52,7 +56,7 @@ describe('foldVideoLayout', () => {
 
   it.each(SHAPES)('lays the preview of a %s video out as the file', (shape) => {
     const [file, preview] = [laidOut(shape, true), laidOut(shape, true, 0.3)];
-    for (const part of ['paper', 'words'] as const) {
+    for (const part of ['paper', 'clear', 'words'] as const) {
       for (const side of ['x', 'y', 'width', 'height'] as const)
         expect(preview[part]![side]).toBeCloseTo(file[part]![side] * 0.3, 9);
     }

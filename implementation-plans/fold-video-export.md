@@ -22,7 +22,8 @@ paper moving from each step to the next.
   little; no crease travels across them and no panel is broken into pieces.
 - Where no good motion is found, the video cuts to the result, and the window
   says which steps do. A cut stays on screen longer than a fold would.
-- Every step starts with its paper in the middle of the picture.
+- Every step starts with its paper in the middle of the picture, and paper that a
+  fold does not move stays where it is.
 - Layers are drawn at 0% spread, in the engine's own order: nothing shows
   through the paper in front of it.
 - It is quick. The preview is up in about 200 ms and plays at 60 frames a second
@@ -137,10 +138,17 @@ show for the whole video. A step with none (a turn, a Repeat, 3D paper) starts a
 once.
 
 The camera stands in front, 50° up (`FOLD_TURN_VIEW`). Every step starts with its
-paper in the middle. The camera stays there while paper moves, slides only as far
-as a flap that would leave the picture needs, and goes to the middle of what has
-become of the paper in the rest between two steps. Steps whose papers are much of
-a size are drawn at one size.
+paper in the middle, and the camera then stands still until the step's folds are
+made: what a fold does not move is not moved, though its paper may end off the
+middle. The camera goes along only where a step turns the model, and to the next
+step in the rest between two.
+
+So a step can be drawn no larger than the widest of its folds leaves room for,
+and a sheet whose larger side swings over takes twice its own width. Steps are
+drawn at one size in runs (`foldVideoRuns.ts`): a change of size costs as much as
+three steps drawn at half the size they could have. Over the external corpus the
+size changes at about 6% of the steps, and the paper fills 60% of the room at the
+median. The same sheet in two steps running is drawn in the same place.
 
 ### 4. The diagrams (`apps/web/src/diagram/fold/foldVideoMarks.ts`)
 

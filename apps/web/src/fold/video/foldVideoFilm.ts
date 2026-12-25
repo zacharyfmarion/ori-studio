@@ -5,11 +5,10 @@
  */
 import { multiplyMat3, transposeMat3 } from '@treemaker/origami-simulator';
 import { applyMat3 } from '../canvas/placed/foldPlacedCamera';
-import { FOLD_TURN_VIEW, type FoldFrameMotion } from '../canvas/placed/foldPlacedViews';
+import type { FoldFrameMotion } from '../canvas/placed/foldPlacedViews';
 import type { FoldMovingPaper, FoldStill } from '../engine/foldEngineMotionWire';
 import { foldPaperUnderMarks } from './foldPaperUnderMarks';
 import type {
-  FoldVideoLook,
   FoldVideoMarksPlace,
   FoldVideoPicture,
   FoldVideoScript,
@@ -17,14 +16,9 @@ import type {
   FoldVideoSize,
   FoldVideoStepRead,
 } from './foldVideo';
-import {
-  foldVideoReach,
-  foldVideoShotAt,
-  foldVideoTrack,
-  type FoldVideoReach,
-  type FoldVideoTrack,
-} from './foldVideoCamera';
+import { FoldVideoCamera } from './foldVideoCamera';
 import { foldVideoLayout, type FoldVideoBox } from './foldVideoLayout';
+import { foldVideoReach, foldVideoTrack, type FoldVideoReach } from './foldVideoTrack';
 
 /** What a step says, and where in the picture. */
 export interface FoldVideoCaption {
@@ -62,15 +56,6 @@ export interface FoldVideoFrame {
   next: FoldMovingPaper | null;
 }
 
-/** The picture its steps' paper is measured in ({@link FoldVideoFilm.spans}). */
-const USUAL_LOOK: FoldVideoLook = {
-  captions: true,
-  diagrams: false,
-  background: '#ffffff',
-  orbit: FOLD_TURN_VIEW,
-};
-const USUAL_SIZE: FoldVideoSize = { width: 1, height: 1 };
-
 interface FilmStep extends FoldVideoStepRead {
   number: number | null;
   reach: FoldVideoReach;
@@ -82,7 +67,7 @@ export class FoldVideoFilm {
   /** The paper each step's marks are laid on (`FoldVideoShownMarks.under`), found once it is asked for. */
   private readonly under: (FoldMovingPaper | null | undefined)[] = [];
   /** Where it is seen from, with the marks of its steps and without: each found once it is asked for. */
-  private tracks: { bare?: FoldVideoTrack; marked?: FoldVideoTrack } = {};
+  private cameras: { bare?: FoldVideoCamera; marked?: FoldVideoCamera } = {};
 
   constructor(
     private readonly script: FoldVideoScript,
@@ -95,34 +80,30 @@ export class FoldVideoFilm {
   addStep(step: number, read: FoldVideoStepRead): void {
     const { number } = this.asked(step);
     this.steps[step] = { ...read, number, reach: foldVideoReach(read.legs) };
-    this.tracks = {};
+    this.cameras = {};
   }
 
   addMarks(step: number, marks: FoldVideoMarksPlace): void {
     this.asked(step);
     this.marks[step] = marks;
     this.under[step] = undefined;
-    this.tracks = { ...this.tracks, marked: undefined };
+    this.cameras = { ...this.cameras, marked: undefined };
   }
 
   /** How much of its paper each step is seen with as it starts (`FoldVideoStudio.spans`). */
   spans(): readonly number[] {
-    const track = this.trackOf(false);
-    if (!track) throw new Error('The video still lacks some of its steps.');
-    return this.steps.map((_, step) => {
-      const camera = { from: step, to: step, settled: 1 };
-      const start = { step, marks: 0, fold: 0, progress: 0, camera };
-      return USUAL_SIZE.width / foldVideoShotAt(track, start, USUAL_LOOK, USUAL_SIZE).shot.scale;
-    });
+    const camera = this.cameraFor(false);
+    if (!camera) throw new Error('The video still lacks some of its steps.');
+    return camera.spans();
   }
 
   /** What one picture is drawn from; null until every step is in. */
   frameAt({ range, moment, look, size }: FoldVideoPicture): FoldVideoFrame | null {
-    const track = this.trackOf(look.diagrams);
-    if (!track) return null;
+    const camera = this.cameraFor(look.diagrams);
+    if (!camera) return null;
     const { step, fold } = moment;
     const { number, words } = this.steps[step]!;
-    const scene = foldVideoShotAt(track, moment, look, size);
+    const scene = camera.sceneAt(moment, look, size);
     const { progress, shot, picture } = scene;
     const paper = this.paperOf(scene.paper) ?? this.opening.paper;
     const marks = look.diagrams && moment.marks > 0 ? this.marks[step] : undefined;
@@ -150,13 +131,20 @@ export class FoldVideoFilm {
   }
 
   /** Null until every step is in: where one is seen from depends on the others. */
-  private trackOf(diagrams: boolean): FoldVideoTrack | null {
+  private cameraFor(diagrams: boolean): FoldVideoCamera | null {
     const steps = this.steps.flatMap((step) => step ?? []);
     if (steps.length < this.steps.length) return null;
-    const reaches = steps.map(({ reach }) => reach);
+    const camera = (marks?: readonly (FoldVideoMarksPlace | undefined)[]) =>
+      new FoldVideoCamera(
+        foldVideoTrack(
+          this.opening,
+          steps.map(({ reach }) => reach),
+          marks
+        )
+      );
     return diagrams
-      ? (this.tracks.marked ??= foldVideoTrack(this.opening, reaches, this.marks))
-      : (this.tracks.bare ??= foldVideoTrack(this.opening, reaches));
+      ? (this.cameras.marked ??= camera(this.marks))
+      : (this.cameras.bare ??= camera());
   }
 
   private paperOf(name: { step: number; leg: number } | null): FoldMovingPaper | null {

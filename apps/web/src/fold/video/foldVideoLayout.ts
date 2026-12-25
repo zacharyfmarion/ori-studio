@@ -13,7 +13,10 @@ export interface FoldVideoBox {
 }
 
 export interface FoldVideoLayout {
+  /** What a step's paper fills, in the middle of it, as the step starts. */
   paper: FoldVideoBox;
+  /** All of the picture that paper on the move may go into: everything but the words. */
+  clear: FoldVideoBox;
   /** Null without captions. */
   words: FoldVideoBox | null;
 }
@@ -31,7 +34,8 @@ export function foldVideoLayout(
   { captions }: Pick<FoldVideoLook, 'captions'>,
   { width, height }: FoldVideoSize
 ): FoldVideoLayout {
-  if (!captions) return { paper: { x: 0, y: 0, width, height }, words: null };
+  const picture = { x: 0, y: 0, width, height };
+  if (!captions) return { paper: picture, clear: picture, words: null };
   const shortEdge = Math.min(width, height);
   const wordsHeight = shortEdge * WORDS;
   const floor = height >= width * PHONE ? height * PHONE_FLOOR : height;
@@ -41,6 +45,7 @@ export function foldVideoLayout(
   const paperTop = Math.max(0, top - width);
   return {
     paper: { x: 0, y: paperTop, width, height: top - paperTop },
+    clear: { x: 0, y: 0, width, height: top },
     words: { x: (width - line) / 2, y: top, width: line, height: wordsHeight },
   };
 }

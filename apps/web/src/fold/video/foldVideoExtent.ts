@@ -1,8 +1,9 @@
 /**
  * How far a cloud of points reaches: what a camera has to know of the paper to
- * keep all of it in the picture (`foldVideoCamera.ts`). Points are
- * `x, y, z` one after another.
+ * keep all of it in the picture (`foldVideoTrack.ts`). Points are `x, y, z`
+ * one after another.
  */
+import { convexHull } from '../../lib/geometry';
 import type { Vec3 } from '../canvas/placed/foldPlacedCamera';
 
 export type FoldVideoPoints = Float64Array<ArrayBuffer>;
@@ -17,12 +18,14 @@ const LINES = Array.from({ length: LINE_COUNT }, (_, k): Vec3 => {
 });
 
 /**
- * The points that lie furthest out, both ways along each of {@link LINES}: a
- * few hundred, which reach as far as all of them do whichever way they are
- * looked at, give or take a hundredth or two. Fewer than those lines have ends
- * are kept as they are.
+ * The points that lie furthest out. Of flat paper they are its corners, the
+ * same ones whatever is creased on it; of any other, the ends of it along each
+ * of {@link LINES}: a few hundred, which reach as far as all of them do
+ * whichever way they are looked at, give or take a hundredth or two. Fewer
+ * than those lines have ends are kept as they are.
  */
 export function outerPoints(points: FoldVideoPoints): FoldVideoPoints {
+  if (isLevel(points)) return cornersOf(points);
   if (points.length <= 2 * LINE_COUNT * 3) return points;
   const outer = new Set<number>();
   for (const line of LINES) markEnds(points, line, outer);
@@ -33,6 +36,21 @@ export function outerPoints(points: FoldVideoPoints): FoldVideoPoints {
     next += 3;
   }
   return kept;
+}
+
+function isLevel(points: FoldVideoPoints): boolean {
+  for (let at = 5; at < points.length; at += 3) if (points[at] !== points[2]) return false;
+  return true;
+}
+
+/** The corners of what level points lie in. */
+function cornersOf(points: FoldVideoPoints): FoldVideoPoints {
+  const z = points[2] ?? 0;
+  const flat = Array.from({ length: points.length / 3 }, (_, k) => ({
+    x: points[3 * k]!,
+    y: points[3 * k + 1]!,
+  }));
+  return Float64Array.from(convexHull(flat).flatMap(({ x, y }) => [x, y, z]));
 }
 
 /** Where in `points` the ends are along one line. Run for every line, so written to allocate nothing. */
@@ -68,44 +86,16 @@ export function joinPoints(parts: readonly FoldVideoPoints[]): FoldVideoPoints {
   return all;
 }
 
-export interface FoldVideoBall {
-  centre: Vec3;
-  radius: number;
-}
-
-/** Steps toward the smallest ball: enough to be within a hundredth of it. */
-const ROUNDS = 100;
-
-/** A ball around every point, hardly larger than the smallest there is. */
-export function ballAround(points: FoldVideoPoints): FoldVideoBall {
-  let centre: Vec3 = [points[0] ?? 0, points[1] ?? 0, points[2] ?? 0];
-  // Bădoiu and Clarkson: toward the furthest point, by less each time.
-  for (let round = 1; round <= ROUNDS; round += 1) {
-    const at = furthestFrom(centre, points);
-    const step = (axis: 0 | 1 | 2) =>
-      centre[axis] + ((points[at + axis] ?? centre[axis]) - centre[axis]) / (round + 1);
-    centre = [step(0), step(1), step(2)];
-  }
-  const at = furthestFrom(centre, points);
-  return { centre, radius: Math.sqrt(squareTo(centre, points, at)) };
-}
-
-function furthestFrom(centre: Vec3, points: FoldVideoPoints): number {
-  let furthest = 0;
-  let most = -1;
-  for (let at = 0; at < points.length; at += 3) {
-    const square = squareTo(centre, points, at);
-    if (square > most) {
-      most = square;
-      furthest = at;
+/** The middle of the upright box that some points lie in. */
+export function middleOfPoints(points: FoldVideoPoints): Vec3 {
+  const middle = (axis: 0 | 1 | 2) => {
+    let least = Infinity;
+    let most = -Infinity;
+    for (let at = axis; at < points.length; at += 3) {
+      least = Math.min(least, points[at]!);
+      most = Math.max(most, points[at]!);
     }
-  }
-  return furthest;
-}
-
-function squareTo(centre: Vec3, points: FoldVideoPoints, at: number): number {
-  const x = points[at]! - centre[0];
-  const y = points[at + 1]! - centre[1];
-  const z = points[at + 2]! - centre[2];
-  return x * x + y * y + z * z;
+    return (least + most) / 2;
+  };
+  return [middle(0), middle(1), middle(2)];
 }
