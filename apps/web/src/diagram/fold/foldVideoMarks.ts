@@ -1,0 +1,69 @@
+/**
+ * What the Diagram draws on a step's flat paper, as one clear picture for a
+ * video to lay there before the step folds (`fold/video/foldVideo.ts`): the
+ * marks a pull gives the step, on its layers unspread, as the video shows
+ * them, and as large beside the paper as on a card.
+ */
+import { flatSceneOf } from '../../fold/engine/foldEngineWire';
+import type { FoldVideoMarksOf } from '../../fold/video/foldVideoMarksSource';
+import { svgToPng } from '../../lib/svgToPng';
+import { CARD_FRAME_PX } from '../annotate/canvasInk';
+import { hidesLinesUnder, markReach } from '../annotate/linesUnderMarks';
+import { placeAnnotations } from '../annotate/paintAnnotations';
+import { DEFAULT_DIAGRAM_STYLE } from '../document/diagramDocument';
+import { SVG_NS } from '../upload/svgSanitize';
+import { FOLD_PULL_RENDER } from './foldPull';
+import { readFoldStepCapture } from './foldStepCapture';
+import { foldStepPicture, pictureLayers, pictureOnState } from './foldStepPicture';
+
+/** The picture's pixels for each of a card's, and the most it has across, for marks that reach far past the paper. */
+const SHARPNESS = 8;
+const LONGEST = 2048;
+
+/**
+ * Null for a step the Diagram draws no lines or arrows for: one of 3D paper, a
+ * turn, or a Repeat, whose callout says what the video's own words do.
+ */
+export const foldVideoMarks: FoldVideoMarksOf = async (session, { sequence, step }, t) => {
+  const read = await readFoldStepCapture(session, { sequence, step, moment: 'before' }, t);
+  if (read.status !== 'ready')
+    throw new Error(`The step’s marks could not be read: ${read.status}`);
+  const { repeat: _callout, ...input } = read.input.picture;
+  if (!input.action || !flatSceneOf(input.shown)) return null;
+  const { captured, marks } = foldStepPicture(input, FOLD_PULL_RENDER);
+  const paper = pictureOnState(captured);
+  if (!paper || marks.length === 0) return null;
+  const { origin, unit, frame } = paper;
+  const card = {
+    x: 0,
+    y: 0,
+    width: frame.width * CARD_FRAME_PX,
+    height: frame.height * CARD_FRAME_PX,
+  };
+  const layers = pictureLayers(captured, FOLD_PULL_RENDER);
+  const placed = placeAnnotations(marks, card, CARD_FRAME_PX, DEFAULT_DIAGRAM_STYLE, layers);
+  const box = placed?.inkBounds;
+  if (!placed || !box) return null;
+
+  const scale = Math.min(SHARPNESS, LONGEST / Math.max(box.width, box.height));
+  const svg =
+    `<svg xmlns="${SVG_NS}" width="${box.width}" height="${box.height}" ` +
+    `viewBox="${box.x} ${box.y} ${box.width} ${box.height}">${placed.markup()}</svg>`;
+  const onPaper = ([u, v]: readonly [number, number]) =>
+    [origin.x + unit * u, origin.y - unit * v] as const;
+  const [left, top] = onPaper([box.x / CARD_FRAME_PX, box.y / CARD_FRAME_PX]);
+  const [right, bottom] = onPaper([
+    (box.x + box.width) / CARD_FRAME_PX,
+    (box.y + box.height) / CARD_FRAME_PX,
+  ]);
+  const lines = marks.filter(hidesLinesUnder);
+  return {
+    picture: await svgToPng(svg, box.width * scale, box.height * scale),
+    left,
+    right,
+    bottom,
+    top,
+    lines: Float32Array.from(lines.flatMap(({ from, to }) => [...onPaper(from), ...onPaper(to)])),
+    reach: markReach(DEFAULT_DIAGRAM_STYLE) * unit,
+  };
+};

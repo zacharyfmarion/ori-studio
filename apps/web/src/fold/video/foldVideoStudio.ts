@@ -94,6 +94,7 @@ export function createFoldVideoStudio(tools: FoldVideoStudioTools): FoldVideoStu
       ready = [];
     }
     if (!canvas) throw new Error('This browser cannot draw the video.');
+    if (frame.marks?.under) prepare(frame.marks.under);
     prepare(frame.paper);
     canvas.draw(frame, opened().style, drawn);
     return canvas;

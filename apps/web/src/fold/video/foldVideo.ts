@@ -65,6 +65,13 @@ export interface FoldVideoMarks {
   right: number;
   bottom: number;
   top: number;
+  /**
+   * The straight lines among them, `x0, y0, x1, y1` each, there too. A line of
+   * the paper one is drawn along, no further off than `reach`, is left out
+   * while it shows (`foldPaperUnderMarks.ts`).
+   */
+  lines: Float32Array;
+  reach: number;
 }
 
 /** What is known of a video before the engine has worked out how its paper moves. */
@@ -193,3 +200,17 @@ export interface FoldVideoStepFound extends Pick<FoldVideoStep, 'folds'> {
  * when the engine cannot answer.
  */
 export type ReadFoldVideo = (request: FoldVideoReadRequest) => Promise<void>;
+
+export interface FoldVideoMarksRequest {
+  studio: FoldVideoStudio;
+  signal: AbortSignal;
+  /** The studio has what the Diagram draws on a step's paper, if it draws anything there. */
+  onStep: (step: number, marked: boolean) => void;
+}
+
+/**
+ * Reads what the Diagram draws on the paper of each step into a studio that
+ * has the steps (`foldVideoMarksSource.ts`), in order. Resolves and rejects as
+ * `ReadFoldVideo` does.
+ */
+export type ReadFoldVideoMarks = (request: FoldVideoMarksRequest) => Promise<void>;

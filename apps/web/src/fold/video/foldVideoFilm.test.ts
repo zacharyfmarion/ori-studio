@@ -2,14 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import type { Vec3 } from '../canvas/placed/foldPlacedCamera';
 import { FOLD_TURN_VIEW } from '../canvas/placed/foldPlacedViews';
-import type {
-  FoldVideoLook,
-  FoldVideoMarks,
-  FoldVideoScript,
-  FoldVideoStepRead,
-} from './foldVideo';
+import type { FoldVideoLook, FoldVideoScript, FoldVideoStepRead } from './foldVideo';
 import { FoldVideoFilm, sameFoldVideoFrame } from './foldVideoFilm';
-import { BACK, legOf, paperOf, stillOf } from './foldVideoPaper.fixtures';
+import { foldedStrip } from './foldMovingPaper.testSupport';
+import { BACK, legOf, marksOf, paperOf, stillOf } from './foldVideoPaper.fixtures';
 import { FOLD_VIDEO_LEAD_MS, foldVideoMomentAt, planFoldVideo } from './foldVideoPlan';
 
 const SHEET: Vec3[] = [
@@ -120,14 +116,9 @@ describe('a film', () => {
 
   it('refuses a step its script does not have', () => {
     expect(() => filmOf().addStep(3, STEPS[1]!)).toThrow(RangeError);
-    expect(() => filmOf().addMarks(-1, marks())).toThrow(RangeError);
+    expect(() => filmOf().addMarks(-1, marksOf())).toThrow(RangeError);
   });
 });
-
-/** Marks on the unit sheet; those of a step that reach past it, if they do. */
-function marks(box: Partial<FoldVideoMarks> = {}): FoldVideoMarks {
-  return { picture: Uint8Array.of(1), left: 0.1, right: 0.9, bottom: 0.2, top: 0.8, ...box };
-}
 
 describe('the marks of a step', () => {
   const standing = foldVideoMomentAt(
@@ -144,7 +135,7 @@ describe('the marks of a step', () => {
   it('show for as much as the moment says, in the videos that have them', () => {
     const film = filmOf();
     expect(film.frameAt({ ...picture, look: diagrams })!.marks).toBeNull();
-    const drawn = marks();
+    const drawn = marksOf();
     film.addMarks(0, drawn);
     expect(film.frameAt({ ...picture, look: diagrams })!.marks).toMatchObject({
       marks: drawn,
@@ -157,13 +148,47 @@ describe('the marks of a step', () => {
     expect(film.frameAt({ ...picture, moment: gone, look: diagrams })!.marks).toBeNull();
   });
 
+  it('lie on the paper without the lines they are drawn along, as the step’s own view has them', () => {
+    // Turned over, a crease along the strip is seen from its other end.
+    const strip = foldedStrip({
+      columns: [0, 0.6, 1],
+      rows: [0, 0.5, 1],
+      folds: [[0, 180]],
+      start: [[0, 1]],
+      goal: [[0], [1]],
+    });
+    const film = new FoldVideoFilm(
+      { ...SCRIPT, steps: SCRIPT.steps.slice(0, 1) },
+      stillOf(SHEET, BACK)
+    );
+    const leg = legOf({ start_view: BACK, goal_view: BACK, paper: strip });
+    film.addStep(0, { legs: [leg], words: '' });
+    const underThem = (lines: number[]) => {
+      film.addMarks(0, marksOf({ left: -1, right: 0, lines: Float32Array.from(lines) }));
+      const shown = () =>
+        film.frameAt({
+          range: { first: 0, last: 0 },
+          moment: standing,
+          look: diagrams,
+          size: SIZE,
+        })!;
+      const { paper, marks } = shown();
+      expect(paper).toBe(strip);
+      expect(shown().marks!.under).toBe(marks!.under);
+      return marks!.under;
+    };
+    expect(underThem([-0.6, 0.5, 0, 0.5])).not.toBeNull();
+    expect(underThem([0, 0.5, 0.6, 0.5])).toBeNull();
+    expect(underThem([])).toBeNull();
+  });
+
   it('make room for themselves, and only where they show', () => {
     const film = filmOf();
     const scaleOf = (look: FoldVideoLook) => film.frameAt({ ...picture, look })!.shot.scale;
     const usual = scaleOf(LOOK);
-    film.addMarks(0, marks());
+    film.addMarks(0, marksOf());
     expect(scaleOf(diagrams)).toBeCloseTo(usual, 9);
-    film.addMarks(0, marks({ left: -1, right: 2 }));
+    film.addMarks(0, marksOf({ left: -1, right: 2 }));
     expect(scaleOf(diagrams)).toBeLessThan(usual * 0.95);
     expect(scaleOf(LOOK)).toBeCloseTo(usual, 9);
   });
@@ -192,7 +217,7 @@ describe('two frames are one picture', () => {
 
   it('nor while marks come up or go', () => {
     const marked = filmOf();
-    marked.addMarks(0, marks());
+    marked.addMarks(0, marksOf());
     const shown = (share: number) =>
       marked.frameAt({
         range: ALL,

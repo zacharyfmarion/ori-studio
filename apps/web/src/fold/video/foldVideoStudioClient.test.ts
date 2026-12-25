@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import { FOLD_TURN_VIEW } from '../canvas/placed/foldPlacedViews';
 import type { FoldVideoRecording, FoldVideoStudio } from './foldVideo';
-import { legOf, paperOf, stillOf } from './foldVideoPaper.fixtures';
+import { legOf, marksOf, paperOf, stillOf } from './foldVideoPaper.fixtures';
 import { planFoldVideo } from './foldVideoPlan';
 import { startFoldVideoStudio } from './foldVideoStudioClient';
 
@@ -74,7 +74,7 @@ it('asks the worker, handing it the papers rather than copies of them', async ()
   expect(await studio.open(script, opening)).toBe(true);
   expect(await studio.canRecord({ width: 8192, height: 8192 })).toBe(false);
   await studio.addStep(0, { legs, words: 'Fold and unfold.' });
-  const marks = { picture: Uint8Array.of(1, 2, 3), left: 0, right: 1, bottom: 0, top: 1 };
+  const marks = marksOf({ picture: Uint8Array.of(1, 2, 3) });
   await studio.addMarks(0, marks);
 
   expect(vi.mocked(answers.addStep).mock.lastCall).toMatchObject([

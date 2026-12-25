@@ -5,6 +5,7 @@
  */
 import type { PaperStyle } from '../../lib/paper/paperStyle';
 import type { FoldMovingPaper } from '../engine/foldEngineMotionWire';
+import { FoldVideoCrossfade } from './foldVideoCrossfade';
 import type { FoldVideoFrame } from './foldVideoFilm';
 import { foldVideoInkOn } from './foldVideoInk';
 import { FoldVideoMarksOverPaper } from './foldVideoMarksOverPaper';
@@ -13,6 +14,7 @@ import type { FoldVideoCanvas } from './foldVideoStudio';
 import { FoldVideoWordsOverPaper } from './foldVideoWordsOverPaper';
 
 export class FoldVideoSurface implements FoldVideoCanvas {
+  private readonly crossfade: FoldVideoCrossfade;
   private readonly marks: FoldVideoMarksOverPaper;
   private readonly words: FoldVideoWordsOverPaper;
 
@@ -21,6 +23,7 @@ export class FoldVideoSurface implements FoldVideoCanvas {
     private readonly gl: WebGL2RenderingContext,
     private readonly painter: FoldVideoPainter
   ) {
+    this.crossfade = new FoldVideoCrossfade(gl);
     this.marks = new FoldVideoMarksOverPaper(gl);
     this.words = new FoldVideoWordsOverPaper(gl);
   }
@@ -52,7 +55,17 @@ export class FoldVideoSurface implements FoldVideoCanvas {
     // Setting either, even to what it was, makes the browser start the canvas over.
     if (canvas.width !== size.width) canvas.width = size.width;
     if (canvas.height !== size.height) canvas.height = size.height;
-    this.painter.draw(paper, progress, shot, { style, background });
+    const paint = (one: FoldMovingPaper, along: number) =>
+      this.painter.draw(one, along, shot, { style, background });
+    if (!marks?.under) paint(paper, progress);
+    else {
+      paint(marks.under, 1);
+      if (marks.shown < 1) {
+        this.crossfade.keep(size);
+        paint(paper, progress);
+        this.crossfade.lay(marks.shown, size);
+      }
+    }
     const ink = foldVideoInkOn(background);
     if (marks && picture) this.marks.draw(marks, picture, size, ink.light);
     if (caption) this.words.draw(caption, ink, size.height);

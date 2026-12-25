@@ -3,7 +3,11 @@
  * joined into what any one picture of it is drawn from. Pure, so the preview
  * and the file cannot differ.
  */
+import { multiplyMat3, transposeMat3 } from '@treemaker/origami-simulator';
+import { applyMat3 } from '../canvas/placed/foldPlacedCamera';
+import type { FoldFrameMotion } from '../canvas/placed/foldPlacedViews';
 import type { FoldMovingPaper, FoldStill } from '../engine/foldEngineMotionWire';
+import { foldPaperUnderMarks } from './foldPaperUnderMarks';
 import type {
   FoldVideoMarks,
   FoldVideoPicture,
@@ -36,6 +40,8 @@ export interface FoldVideoShownMarks {
   shown: number;
   /** Where the flat picture they are laid on is seen from. */
   shot: FoldVideoShot;
+  /** The paper without the lines they are drawn along, which go as they come; null where they are along none. */
+  under: FoldMovingPaper | null;
 }
 
 /** Everything one picture is drawn from. */
@@ -63,6 +69,8 @@ interface FilmStep extends FoldVideoStepRead {
 export class FoldVideoFilm {
   private readonly steps: (FilmStep | undefined)[];
   private readonly marks: (FoldVideoMarks | undefined)[];
+  /** The paper each step's marks are laid on (`FoldVideoShownMarks.under`), found once it is asked for. */
+  private readonly under: (FoldMovingPaper | null | undefined)[] = [];
   /** Where it is seen from, with the marks of its steps and without: each found once it is asked for. */
   private tracks: { bare?: FoldVideoTrack; marked?: FoldVideoTrack } = {};
 
@@ -83,6 +91,7 @@ export class FoldVideoFilm {
   addMarks(step: number, marks: FoldVideoMarks): void {
     this.asked(step);
     this.marks[step] = marks;
+    this.under[step] = undefined;
     this.tracks = { ...this.tracks, marked: undefined };
   }
 
@@ -92,15 +101,21 @@ export class FoldVideoFilm {
     if (!track) return null;
     const { step, fold } = moment;
     const { number, words } = this.steps[step]!;
-    const { paper, progress, shot, picture } = foldVideoShotAt(track, moment, look, size);
+    const scene = foldVideoShotAt(track, moment, look, size);
+    const { progress, shot, picture } = scene;
+    const paper = this.paperOf(scene.paper) ?? this.opening.paper;
     const marks = look.diagrams && moment.marks > 0 ? this.marks[step] : undefined;
+    if (marks && this.under[step] === undefined)
+      this.under[step] = foldPaperUnderMarks(paper, progress, liesIn(picture, shot), marks);
     const box = foldVideoLayout(look, size).words;
     return {
       size,
-      paper: this.paperOf(paper) ?? this.opening.paper,
+      paper,
       progress,
       shot,
-      marks: marks ? { marks, shown: moment.marks, shot: picture } : null,
+      marks: marks
+        ? { marks, shown: moment.marks, shot: picture, under: this.under[step] ?? null }
+        : null,
       background: look.background,
       caption: box && { step, number, sentence: words, box },
       next: this.paperAfter(step, fold, range.last),
@@ -135,6 +150,14 @@ export class FoldVideoFilm {
     }
     return null;
   }
+}
+
+/** Takes the frame of a paper that `shot` is of to that of the flat picture `picture` is the same shot of. */
+function liesIn(picture: FoldVideoShot, shot: FoldVideoShot): FoldFrameMotion {
+  const r = multiplyMat3(transposeMat3(picture.rotation), shot.rotation);
+  const [x, y, z] = applyMat3(r, shot.centre);
+  const [a, b, c] = picture.centre;
+  return { r, t: [a - x, b - y, c - z] };
 }
 
 /** Whether two frames are one picture. */

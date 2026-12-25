@@ -29,6 +29,7 @@ import {
 import type { FoldSentenceStep } from '../stepSentence';
 import type { FoldVideoReading, ReadFoldVideo } from './foldVideo';
 import { foldVideoFolds, foldVideoPace } from './foldVideoPace';
+import { unlessStopped } from './unlessStopped';
 
 export interface FoldVideoReaderOptions {
   session: FoldSession;
@@ -48,17 +49,17 @@ export class FoldVideoReadError extends Error {
 export function foldVideoReader({ session, t, sentence }: FoldVideoReaderOptions): ReadFoldVideo {
   return async ({ studio, signal, onOpen, onStep }) => {
     if (signal.aborted) return;
-    const unlessStopped = waitUntil(signal);
+    const wait = unlessStopped(signal);
     const release = session.retain();
     try {
-      const path = await unlessStopped(foldPathReady(session));
+      const path = await wait(foldPathReady(session));
       if (path.status !== 'ready')
         throw new FoldVideoReadError(path.reason === 'no-state' ? 'path-broken' : 'unavailable');
       const snapshot = session.store.getState();
       const entries = entriesOf(snapshot);
       const ask = askAlong(session, path);
 
-      const [opening, sheet] = await unlessStopped(
+      const [opening, sheet] = await wait(
         ask(null, (engine, state) => Promise.all([engine.still(state), engine.scene(state)]))
       );
       const motionOf = (step: number) => {
@@ -75,14 +76,14 @@ export function foldVideoReader({ session, t, sentence }: FoldVideoReaderOptions
       // The engine works on each step while the studio takes what came before it.
       let coming = motionOf(0);
       const script = scriptOf(snapshot, entries, path);
-      const opened = unlessStopped(studio.open(script, opening)).then((draws) =>
+      const opened = wait(studio.open(script, opening)).then((draws) =>
         onOpen({ script, shown: shownOf(snapshot, entries), draws })
       );
       opened.catch(() => undefined);
 
       let before = pictureOf(sheet, null);
       for (let step = 0; coming; step += 1) {
-        const [legs, scene] = await unlessStopped(coming);
+        const [legs, scene] = await wait(coming);
         coming = motionOf(step + 1);
         const after = pictureOf(scene, entries[step + 1]?.node);
         const words = foldEntrySentenceStep(entries, step + 1, {
@@ -92,7 +93,7 @@ export function foldVideoReader({ session, t, sentence }: FoldVideoReaderOptions
         });
         const played = foldVideoFolds(path.steps[step]!.op, legs);
         const read = { legs: played.legs, words: sentence(t, words) };
-        await unlessStopped(studio.addStep(step, read));
+        await wait(studio.addStep(step, read));
         onStep(step, { folds: played.folds, cut: legs.find((leg) => leg.cut)?.cut ?? null });
         before = after;
       }
@@ -137,19 +138,6 @@ function shownOf(
 ): FoldVideoReading['shown'] {
   const index = cursorIndex(entries, cursor);
   return index === 0 ? null : index - 1;
-}
-
-/**
- * Waits for work, but only until `signal` aborts: whoever stops a reading ends
- * its studio too, and a call to a worker that was ended never comes back.
- */
-function waitUntil(signal: AbortSignal): <T>(work: Promise<T>) => Promise<T> {
-  const stopped = new Promise<never>((_, reject) => {
-    signal.addEventListener('abort', () => reject(new Error('stopped')), { once: true });
-  });
-  stopped.catch(() => undefined);
-  // First, so that work done already does not go on once it is stopped.
-  return (work) => Promise.race([stopped, work]);
 }
 
 /**

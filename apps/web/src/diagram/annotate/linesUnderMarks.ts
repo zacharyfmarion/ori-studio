@@ -65,7 +65,7 @@ const LINE_MARKS: ReadonlySet<DiagramAnnotationKind> = new Set<DiagramAnnotation
  * is snapped to. Read once per style object, which a diagram replaces rather
  * than edits.
  */
-function markReach(style: DiagramStyle): number {
+export function markReach(style: DiagramStyle): number {
   let reach = reachByStyle.get(style);
   if (reach === undefined) {
     const { valleyDiagramCreases, mountainDiagramCreases, edges } = diagramSurfaceStyle(style);

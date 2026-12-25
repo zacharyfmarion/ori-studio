@@ -6,14 +6,14 @@ import { FOLD_TURN_VIEW } from '../canvas/placed/foldPlacedViews';
 import type { FoldMotionLeg, FoldMovingPaper } from '../engine/foldEngineMotionWire';
 import type {
   FoldVideoLook,
-  FoldVideoMarks,
   FoldVideoPicture,
   FoldVideoRange,
   FoldVideoRecording,
   FoldVideoScript,
 } from './foldVideo';
 import type { FoldVideoFrame } from './foldVideoFilm';
-import { legOf, paperOf, stillOf } from './foldVideoPaper.fixtures';
+import { flapOver } from './foldMovingPaper.testSupport';
+import { legOf, marksOf, paperOf, stillOf } from './foldVideoPaper.fixtures';
 import { foldVideoMomentAt, planFoldVideo } from './foldVideoPlan';
 import { createFoldVideoStudio, type FoldVideoCanvas } from './foldVideoStudio';
 
@@ -219,13 +219,7 @@ describe('the marks of a step', () => {
     SCRIPT.steps.map((step) => ({ ...step, marked: true })),
     { rate: 1, diagram: 1000 }
   );
-  const marksOf = (step: number): FoldVideoMarks => ({
-    picture: Uint8Array.of(step),
-    left: 0,
-    right: 1,
-    bottom: 0,
-    top: 1,
-  });
+  const numbered = (step: number) => marksOf({ picture: Uint8Array.of(step) });
   const asked = (at: number) =>
     picture(0, {
       moment: foldVideoMomentAt(plan, BOTH, at),
@@ -235,8 +229,8 @@ describe('the marks of a step', () => {
 
   it('are opened once they show, and kept until another’s do', async () => {
     const { studio, openPicture, marked } = await ready();
-    await studio.addMarks(0, marksOf(0));
-    await studio.addMarks(1, marksOf(1));
+    await studio.addMarks(0, numbered(0));
+    await studio.addMarks(1, numbered(1));
     await studio.draw(asked(0));
     expect(openPicture).not.toHaveBeenCalled();
     expect(marked.at(-1)).toBeNull();
@@ -254,9 +248,20 @@ describe('the marks of a step', () => {
     expect(marked.at(-1)).not.toBe(first);
   });
 
+  it('have the paper ready with and without the lines they are drawn along', async () => {
+    const { studio, drawn, prepared } = await ready();
+    const paper = flapOver();
+    await studio.addStep(0, { legs: [legOf({ paper })], words: '' });
+    await studio.addMarks(0, marksOf({ lines: Float32Array.of(0, 0, 0.5, 0) }));
+    await studio.draw(asked(plan.steps[0]!.diagram.start));
+    const { under } = drawn.at(-1)!.marks!;
+    expect(under).not.toBeNull();
+    expect(prepared).toEqual([under, paper]);
+  });
+
   it('go into the file', async () => {
     const { studio, drawn } = await ready();
-    await studio.addMarks(0, marksOf(0));
+    await studio.addMarks(0, numbered(0));
     const look = { ...LOOK, diagrams: true };
     await studio.record({ range: BOTH, plan, look, size: SIZE }, () => undefined);
     const shares = drawn.flatMap(({ marks }) => marks?.shown ?? []);

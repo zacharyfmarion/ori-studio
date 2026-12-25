@@ -2,6 +2,7 @@
 import type { Vec3 } from '../canvas/placed/foldPlacedCamera';
 import type { FoldMotionLeg, FoldMovingPaper, FoldStill } from '../engine/foldEngineMotionWire';
 import type { FoldView } from '../engine/foldEngineWire';
+import type { FoldVideoMarks } from './foldVideo';
 
 export const FRONT: FoldView = { flipped: false, rotation: 0 };
 export const BACK: FoldView = { flipped: true, rotation: 0 };
@@ -41,4 +42,18 @@ export const stillOf = (places: readonly Vec3[], view = FRONT): FoldStill => ({
 /** A fold that turns nothing and moves nothing, but for what is said of it. */
 export function legOf(leg: Partial<FoldMotionLeg> = {}): FoldMotionLeg {
   return { start_view: FRONT, goal_view: FRONT, landing: null, cut: null, paper: null, ...leg };
+}
+
+/** A step's marks over all of a unit sheet, none of them a line. */
+export function marksOf(marks: Partial<FoldVideoMarks> = {}): FoldVideoMarks {
+  return {
+    picture: Uint8Array.of(1),
+    left: 0,
+    right: 1,
+    bottom: 0,
+    top: 1,
+    lines: new Float32Array(),
+    reach: 0.005,
+    ...marks,
+  };
 }
