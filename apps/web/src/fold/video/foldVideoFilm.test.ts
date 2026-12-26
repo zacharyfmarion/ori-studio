@@ -428,7 +428,9 @@ describe('the steps of a diagram', () => {
 
 describe('the crease pattern of a step', () => {
   const TALL = { width: 360, height: 640 };
-  const ABOVE = { ...LOOK, pattern: true, phone: true };
+  const WIDE = { width: 640, height: 360 };
+  const ABOVE: FoldVideoLook = { ...LOOK, pattern: 'above', phone: true };
+  const BESIDE: FoldVideoLook = { ...LOOK, pattern: 'beside' };
   const sheet = (size: number): PaperScene => ({
     items: [],
     sheet: size,
@@ -442,15 +444,16 @@ describe('the crease pattern of a step', () => {
   const at = (step: number, look = ABOVE, size = TALL) =>
     frameAt(film, PLAN.steps[step]!.start + 1, look, size)!;
 
-  it('shows above the model where it is asked for and there is room, in steps that have one', () => {
-    const { pattern: box } = foldVideoLayout(ABOVE, TALL);
-    expect(at(0).pattern).toEqual({ step: 0, pattern: PATTERNS[0], box });
-    expect(at(0).pattern!.pattern).toBe(PATTERNS[0]);
-    expect(at(1).pattern).toBeNull();
-    expect(at(2).pattern!.pattern).toBe(PATTERNS[2]);
-
-    expect(at(0, { ...ABOVE, pattern: false }).pattern).toBeNull();
-    expect(at(0, { ...ABOVE, phone: false }).pattern).toBeNull();
+  it.each([
+    ['above', ABOVE, TALL],
+    ['beside', BESIDE, WIDE],
+  ])('shows %s the model where it is asked for, in steps that have one', (_, look, size) => {
+    const { pattern: box } = foldVideoLayout(look, size);
+    expect(at(0, look, size).pattern).toEqual({ step: 0, pattern: PATTERNS[0], box });
+    expect(at(0, look, size).pattern!.pattern).toBe(PATTERNS[0]);
+    expect(at(1, look, size).pattern).toBeNull();
+    expect(at(2, look, size).pattern!.pattern).toBe(PATTERNS[2]);
+    expect(at(0, { ...look, pattern: null }, size).pattern).toBeNull();
   });
 
   it('makes another picture of the same paper', () => {

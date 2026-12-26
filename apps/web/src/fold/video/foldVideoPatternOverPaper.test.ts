@@ -69,7 +69,7 @@ function patternOf(width = 100, height = 100): PaperScene {
   ]);
 }
 
-const ABOVE = { captions: true, pattern: true, phone: true };
+const ABOVE = { captions: true, pattern: 'above', phone: true } as const;
 const FIRST = {
   pattern: patternOf(),
   style: DEFAULT_PAPER_STYLE,
@@ -97,7 +97,7 @@ function easel() {
 const strokeOf = (pen: Pen) => strokes.find(({ color }) => color === pen.color);
 const middle = ({ x, y, width, height }: FoldVideoBox) => [x + width / 2, y + height / 2] as const;
 
-describe('drawing a crease pattern above the model', () => {
+describe('drawing a crease pattern next to the model', () => {
   it.each([
     ['a square', 100, 100],
     ['a long strip', 400, 100],

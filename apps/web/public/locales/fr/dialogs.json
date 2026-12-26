@@ -583,6 +583,7 @@
     "pattern": "Patron de plis",
     "patternHelp": "Affiche le patron de plis de chaque étape au-dessus du modèle.",
     "position": "Position dans la vidéo",
+    "patternHelpBeside": "Affiche le patron de plis de chaque étape à droite du modèle.",
     "positionOf": "{{time}} sur {{total}}",
     "rate": "Vitesse personnalisée",
     "readFailed": "Impossible de calculer le mouvement du papier.",

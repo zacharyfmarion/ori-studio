@@ -583,6 +583,7 @@
     "pattern": "Padrão de vincos",
     "patternHelp": "Mostra o padrão de vincos de cada passo acima do modelo.",
     "position": "Posição no vídeo",
+    "patternHelpBeside": "Mostra o padrão de vincos de cada passo à direita do modelo.",
     "positionOf": "{{time}} de {{total}}",
     "rate": "Velocidade personalizada",
     "readFailed": "Não foi possível calcular como o papel se move.",

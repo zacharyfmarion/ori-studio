@@ -570,6 +570,7 @@
     "pattern": "Faltmuster",
     "patternHelp": "Zeigt über dem Modell das Faltmuster jedes Schritts.",
     "position": "Position im Video",
+    "patternHelpBeside": "Zeigt rechts neben dem Modell das Faltmuster jedes Schritts.",
     "positionOf": "{{time}} von {{total}}",
     "rate": "Eigenes Tempo",
     "readFailed": "Die Bewegung des Papiers konnte nicht berechnet werden.",

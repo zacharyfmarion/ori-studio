@@ -673,7 +673,7 @@ describe('the choices', () => {
         look: {
           captions: false,
           diagrams: true,
-          pattern: false,
+          pattern: null,
           phone: false,
           background: '#102030',
           style: DEFAULT_DOCUMENT_PAPER_STYLE.style,
@@ -961,10 +961,16 @@ describe('the crease pattern of each step', () => {
     expect(pattern()).toBeNull();
     await pick('Size', 'Reels and Shorts · 9:16');
     expect(pattern()).toBe(allByRole(host, 'switch').at(-1));
+    expect(byRole(host, 'button', /crease pattern above the model/)).toBeDefined();
     await pick('Size', 'Instagram post · 4:5');
     expect(pattern()).toBeNull();
+    await pick('Size', 'YouTube video · 16:9');
+    expect(pattern()).toBe(allByRole(host, 'switch').at(-1));
+    expect(byRole(host, 'button', /crease pattern to the right of the model/)).toBeDefined();
     await pick('Size', 'Custom');
-    await fill('Height', '2000');
+    await fill('Width', '1200');
+    expect(pattern()).toBeNull();
+    await fill('Height', '2040');
     expect(pattern()).not.toBeNull();
   });
 
@@ -976,29 +982,43 @@ describe('the crease pattern of each step', () => {
     await toggle('Crease pattern');
     const { look, size } = studio.picture;
     expect(size.height / size.width).toBeLessThan(1.7);
-    expect(look).toMatchObject({ pattern: true, phone: true });
+    expect(look).toMatchObject({ pattern: 'above', phone: true });
     await fill('Height', '1834');
-    expect(studio.picture.look).toMatchObject({ pattern: false, phone: false });
+    expect(studio.picture.look).toMatchObject({ pattern: null, phone: false });
   });
 
   it('shows where the video goes on, and is remembered through a size without room for it', async () => {
     await ready();
     await pick('Size', 'Reels and Shorts · 9:16');
     await playFor(2000);
-    expect(studio.picture.look.pattern).toBe(false);
+    expect(studio.picture.look.pattern).toBeNull();
     await toggle('Crease pattern');
-    expect(studio.picture.look.pattern).toBe(true);
+    expect(studio.picture.look.pattern).toBe('above');
     expectPictureOf(2000);
     await pick('Size', 'Square · 1:1');
-    expect(studio.picture.look.pattern).toBe(false);
+    expect(studio.picture.look.pattern).toBeNull();
     await click(exportButton());
-    expect(studio.recordings[0]?.look.pattern).toBe(false);
+    expect(studio.recordings[0]?.look.pattern).toBeNull();
     await studio.finish();
     expect(track).toHaveBeenLastCalledWith(
       'fold video exported',
       expect.objectContaining({ pattern: 'off' })
     );
     expect(remembered().pattern).toBe(true);
+  });
+
+  it('is in the file of a YouTube video too, beside the model', async () => {
+    await ready();
+    await pick('Size', 'YouTube video · 16:9');
+    await toggle('Crease pattern');
+    expect(studio.picture.look).toMatchObject({ pattern: 'beside', phone: false });
+    await click(exportButton());
+    expect(studio.recordings[0]?.look.pattern).toBe('beside');
+    await studio.finish();
+    expect(track).toHaveBeenLastCalledWith(
+      'fold video exported',
+      expect.objectContaining({ size: 'youtube', pattern: 'on' })
+    );
   });
 });
 

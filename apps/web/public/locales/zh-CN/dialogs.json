@@ -557,6 +557,7 @@
     "pattern": "折痕图",
     "patternHelp": "在模型上方显示每个步骤的折痕图。",
     "position": "视频中的位置",
+    "patternHelpBeside": "在模型右侧显示每个步骤的折痕图。",
     "positionOf": "{{time}}，共 {{total}}",
     "rate": "自定义速度",
     "readFailed": "未能算出纸张如何运动。",

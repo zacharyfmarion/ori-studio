@@ -557,6 +557,7 @@
     "pattern": "展開図",
     "patternHelp": "各ステップの展開図を、モデルの上側に表示します。",
     "position": "動画内の位置",
+    "patternHelpBeside": "各ステップの展開図を、モデルの右側に表示します。",
     "positionOf": "{{total}} 中 {{time}}",
     "rate": "カスタム速度",
     "readFailed": "紙の動きを計算できませんでした。",

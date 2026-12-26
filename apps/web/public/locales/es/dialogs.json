@@ -583,6 +583,7 @@
     "pattern": "Patrón de pliegues",
     "patternHelp": "Muestra el patrón de pliegues de cada paso encima del modelo.",
     "position": "Posición en el vídeo",
+    "patternHelpBeside": "Muestra el patrón de pliegues de cada paso a la derecha del modelo.",
     "positionOf": "{{time}} de {{total}}",
     "rate": "Velocidad personalizada",
     "readFailed": "No se pudo calcular cómo se mueve el papel.",

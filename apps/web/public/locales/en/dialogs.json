@@ -570,6 +570,7 @@
     "pattern": "Crease pattern",
     "patternHelp": "Shows each step’s crease pattern above the model.",
     "position": "Position in the video",
+    "patternHelpBeside": "Shows each step’s crease pattern to the right of the model.",
     "positionOf": "{{time}} of {{total}}",
     "rate": "Custom speed",
     "readFailed": "Couldn’t work out how the paper moves.",

@@ -557,6 +557,7 @@
     "pattern": "전개도",
     "patternHelp": "모델 위쪽에 각 단계의 전개도를 표시합니다.",
     "position": "동영상 안의 위치",
+    "patternHelpBeside": "모델 오른쪽에 각 단계의 전개도를 표시합니다.",
     "positionOf": "{{total}} 중 {{time}}",
     "rate": "사용자 지정 속도",
     "readFailed": "종이가 어떻게 움직이는지 계산하지 못했습니다.",

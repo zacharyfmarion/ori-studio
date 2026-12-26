@@ -1,5 +1,5 @@
 /**
- * Draws a step's crease pattern over a picture, above the model
+ * Draws a step's crease pattern over a picture, next to the model
  * (`foldVideoPattern.ts`), as the app draws one on paper: once for each step,
  * style and size.
  */
