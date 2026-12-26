@@ -1983,7 +1983,8 @@ export const ANALYTICS_EVENTS = {
    * one of these. `last_save` is how the last press of Export went: `none`,
    * `cancelled` (the save dialog was dismissed), `failed`, or `stopped` (closed
    * while a ZIP's pages were still painting). Changed their mind, against
-   * something in the way.
+   * something in the way. Fold's is a tab of its export window: only when it is
+   * the one on show as that closes.
    */
   paperExportDismissed: 'paper export dismissed',
   /**
@@ -2440,8 +2441,16 @@ export const ANALYTICS_EVENTS = {
    */
   foldSequenceSentToEdit: 'fold sequence sent to edit',
   /**
+   * A Fold sequence was saved as one FOLD file from its export window, and how
+   * many steps fold in it, bucketed. How often the file is wanted beside the
+   * window's video (`fold video exported`) and step pictures (`paper exported`):
+   * the file service's `file exported` fires for the same save, and for Edit's
+   * FOLD files too. Never a title.
+   */
+  foldSequenceExported: 'fold sequence exported',
+  /**
    * A Fold sequence or a diagram (`workspace`) was saved as a video from its
-   * export window: the step on screen or all of them (`scope`), the window's
+   * export window: the step on screen or all of them (`scope`), the tab's
    * choices, whether its paper style is another than the document's own
    * (`style_changed`) and which of the list it is (`style`), whether the model
    * was turned from the angle it opens at (`turned`), whether any step in it
@@ -2454,14 +2463,14 @@ export const ANALYTICS_EVENTS = {
    */
   foldVideoExported: 'fold video exported',
   /**
-   * The reader closed the video's window without saving a file, so every
-   * window is one `fold video exported` or one of these. `last_save` is how
-   * the last press of Export went: never pressed, the save dialog dismissed,
-   * failed, or stopped.
+   * The reader closed an export window from its Video tab without saving a
+   * file: one left from another tab, or by saving another kind of file, sends
+   * nothing. `last_save` is how the last press of Export went: never pressed,
+   * the save dialog dismissed, failed, or stopped.
    */
   foldVideoExportDismissed: 'fold video export dismissed',
   /**
-   * Something in the video's window failed, by `stage`: reading the steps'
+   * Something in an export window's Video tab failed, by `stage`: reading the steps'
    * motion, drawing their diagrams or the preview, making the file, or saving
    * it. The error itself goes to Sentry. Never the message.
    */

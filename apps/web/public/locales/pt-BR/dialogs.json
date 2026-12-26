@@ -238,16 +238,15 @@
     "retry": "Tentar de novo",
     "sameSize": "Mesma área para todos os passos",
     "sameSizeHelp": "Cada arquivo tem o tamanho abaixo, para que os passos fiquem alinhados. Desativado, cada arquivo é recortado no seu desenho.",
-    "saveFailed": "Não foi possível exportar: {{message}}",
     "sizeMm": "{{width}} × {{height}} mm",
     "sizePx": "{{width}} × {{height}} px",
     "spreadCount_one": "{{count}} página dupla",
     "spreadCount_many": "{{count}} páginas duplas",
     "spreadCount_other": "{{count}} páginas duplas",
     "spreadLabel": "Páginas {{first}}–{{last}}",
+    "stepFiles": "Arquivos dos passos",
     "stepLabel": "Passo {{number}}",
     "stepNumbersHelp": "Como o número de cada passo é impresso no seu arquivo: no canto superior esquerdo, junto ao alto à esquerda do que o passo desenha, em negrito antes do texto, ou não é impresso. Igual às páginas até você mudar.",
-    "steps": "Arquivos dos passos (ZIP)",
     "stepsHint": "Uma imagem de cada passo, para um layout próprio.",
     "stop": "Parar",
     "svg": "SVG",
@@ -262,6 +261,7 @@
     "turnsLeftOut_other": "As {{count}} viradas entre passos são impressas nas páginas; os arquivos de passo as deixam de fora.",
     "unfitPage": "A página {{pages}} não comporta seus passos, nem no menor tamanho, e é impressa além das margens.",
     "unfitPages": "As páginas {{pages}} não comportam seus passos, nem no menor tamanho, e são impressas além das margens.",
+    "video": "Vídeo",
     "width": "Largura",
     "writingPdf": "Criando o PDF…"
   },
@@ -380,7 +380,10 @@
     "vertexUnsplitJunction": "Os vincos se encontram num ponto que não é um vértice, então esse vértice não pode ser dobrado."
   },
   "foldExport": {
-    "title": "Exportar sequência de dobras"
+    "fold": "FOLD",
+    "foldHint": "Todos os passos em um único arquivo, começando pela folha plana.",
+    "oneFile": "{{steps}} · 1 arquivo",
+    "title": "Exportar a sequência"
   },
   "foldImport": {
     "batch": {
@@ -567,7 +570,7 @@
     "dragHelp": "Arraste a imagem para escolher o ângulo.",
     "drawFailed": "Não foi possível desenhar a pré-visualização.",
     "drawingDiagrams": "Desenhando os diagramas…",
-    "loadFailed": "Não foi possível carregar a exportação de vídeo. Verifique a conexão e tente de novo.",
+    "loadFailed": "Não foi possível carregar a exportação de vídeo. Verifique a conexão e recarregue o Ori Studio.",
     "making": "Criando o vídeo",
     "noStepSelected": "Selecione um passo que tenha imagem para exportá-lo sozinho.",
     "notOnDesktop": "O aplicativo para desktop não consegue criar vídeos neste computador: tente o Ori Studio no Chrome ou no Firefox.",
@@ -599,7 +602,6 @@
     "speedNormal": "Normal",
     "speedSlow": "Lenta",
     "then": "{{first}} {{next}}",
-    "title": "Exportar vídeo",
     "undrawable": "Este navegador não consegue desenhar o modelo em 3D, então não há vídeo para exportar.",
     "unrecordable": "Este navegador não consegue criar vídeos MP4: tente um navegador atual ou o aplicativo para desktop."
   },

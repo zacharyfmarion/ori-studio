@@ -2027,9 +2027,6 @@
       "deleteStep": "이 단계 삭제",
       "deleteStepAndFollowing": "이 단계와 이후 단계 삭제",
       "drawPatternTitle": "다음 단계의 전개도 전체를 그립니다",
-      "exportFold": "FOLD 내보내기…",
-      "exportSteps": "단계 내보내기…",
-      "exportVideo": "동영상 내보내기…",
       "foldKind": "접기",
       "importCp": "CP 가져오기…",
       "lockedHint": "이 단계는 최신 Ori Studio에서 만들어졌습니다.",
@@ -2079,7 +2076,6 @@
       "update": "전개도에서 업데이트"
     },
     "header": {
-      "moreExports": "다른 내보내기 방법",
       "moreVerbs": "가져오기, 보내기, 내보내기",
       "moreVerbsButExport": "펼치기, 가져오기, 보내기"
     },

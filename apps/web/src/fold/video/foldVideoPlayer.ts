@@ -73,7 +73,7 @@ export class FoldVideoPlayer {
   private from = 0;
   private since: number | null = null;
   private frame = 0;
-  /** Plays once the picture of now is up, so no moment is lost to a slow first one. */
+  /** Plays once the picture of now is up, so no moment is lost to a slow first one, or while there is no screen. */
   private playsNext = false;
 
   /** The studio is free for pictures: not before every step is in, nor while it makes the file. */
@@ -114,10 +114,16 @@ export class FoldVideoPlayer {
     this.moveTo(at);
   }
 
-  /** Null while there is nowhere to show a picture. */
+  /** Null while there is nowhere to show a picture: it stands still, and plays on from there once there is. */
   setScreen(screen: FoldVideoScreen | null): void {
     this.screen = screen;
-    this.ask();
+    if (screen) {
+      this.ask();
+    } else if (this.since !== null) {
+      this.stopClock(this.at());
+      this.playsNext = true;
+      this.publish();
+    }
   }
 
   turn(orbit: FoldOrbitAngles): void {
@@ -255,19 +261,20 @@ export class FoldVideoPlayer {
         look: { ...look, orbit: this.orbit },
         size: screen.size,
       })
-      .then(this.drawn, this.failed);
+      .then((picture) => this.drawn(picture, screen), this.failed);
   }
 
-  private readonly drawn = (picture: ImageBitmap | null): void => {
+  private drawn(picture: ImageBitmap | null, screen: FoldVideoScreen): void {
     this.drawing = null;
-    if (picture && this.screen) this.screen.show(picture);
-    else picture?.close();
+    // On the screen it was asked for, though that may be out of sight by now: the studio would not
+    // draw the same one again.
+    if (picture) screen.show(picture);
     // Null for the picture that is up, or before the first while a step's drawing is still to come.
     const isUp = picture !== null || this.state.picture !== 'none';
     if (isUp) this.publish('shown');
     if (this.stale) this.ask();
-    else if (isUp && this.playsNext) this.play();
-  };
+    else if (isUp && this.playsNext && this.screen) this.play();
+  }
 
   /** Stands still without asking again, which would fail for ever: the next change asks. */
   private readonly failed = (cause: unknown): void => {

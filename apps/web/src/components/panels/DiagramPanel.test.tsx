@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { readDiagram } from '../../diagram/document/diagramFile';
 import { drawPattern, editStepPattern } from '../../diagram/pattern/patternEditorActions';
 import { stepCard, stepDetail } from '../../diagram/stepCard';
-import { useFoldVideoUiStore } from '../../fold/video/foldVideoUiStore';
 import { handleMenuAction } from '../../commands/menuActions';
 import { handleShortcutRuntimeKeyDown } from '../../keyboard/shortcutRuntime';
+import { useDiagramExportUiStore } from '../../store/diagramExportUiStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { CommandDialogModal } from '../CommandDialogModal';
 import { TooltipProvider } from '../ui/Tooltip';
@@ -140,22 +140,17 @@ describe('DiagramPanel', () => {
     expect(drawPattern).toHaveBeenCalledOnce();
   });
 
-  it('offers the video behind Export…, both off until there is a step', async () => {
-    onTestFinished(() => useFoldVideoUiStore.setState({ request: null }));
-    const caret = host!.querySelector<HTMLButtonElement>(
-      'button[aria-label="More ways to export"]'
-    )!;
-    for (const half of [buttonNamed('Export…')!, caret]) expect(half.disabled).toBe(true);
+  it('opens the export window from Export…, which is off until there is a step', async () => {
+    onTestFinished(() => useDiagramExportUiStore.setState({ request: null }));
+    const button = buttonNamed('Export…')!;
+    expect(button.disabled).toBe(true);
     addSteps(1);
-    act(() => {
-      caret.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
-    });
-    expect(menuItems()).toEqual(['Export video…']);
-    await act(async () => document.querySelector<HTMLElement>('[role="menuitem"]')!.click());
-    const { request } = useFoldVideoUiStore.getState();
-    expect(request).toMatchObject({ source: 'diagram', loadId: state().diagramLoadId });
+    button.focus();
+    await act(async () => button.click());
+    const { request } = useDiagramExportUiStore.getState();
+    expect(request).toMatchObject({ loadId: state().diagramLoadId });
     // Apart from the match: two elements that differ take minutes to compare deeply.
-    expect(request!.returnFocus).toBe(caret);
+    expect(request!.returnFocus).toBe(button);
   });
 
   it('draws a pattern from the empty state, and an empty step’s from its card and its detail', () => {

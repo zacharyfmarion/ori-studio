@@ -117,6 +117,12 @@
   outline-offset: -2px;
 }
 
+/* Not to be chosen now: faded as a button is, with no ground under the pointer. */
+.trigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.68;
+}
+
 .title {
   overflow: hidden;
   white-space: nowrap;
@@ -227,6 +233,20 @@
 [data-tone='peers'] .tab:hover {
   color: var(--text-primary);
   background: var(--bg-secondary);
+}
+
+/* Beside a dialog's title: larger words, wider apart but where they share a phone's width. */
+.strip[data-size='md'] .tab {
+  --tab-pad-x: var(--space-4);
+}
+
+.strip[data-size='md'][data-fill] .tab {
+  --tab-pad-x: var(--space-2);
+}
+
+.strip[data-size='md'] .trigger {
+  font-size: 13px;
+  font-weight: 600;
 }
 
 /* The tabs share the strip's width, each a thumb-sized target (a phone). */

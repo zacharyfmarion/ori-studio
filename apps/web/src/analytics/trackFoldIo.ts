@@ -72,6 +72,13 @@ export function trackFoldSequenceSentToEdit(): void {
   track(ANALYTICS_EVENTS.foldSequenceSentToEdit);
 }
 
+/** A Fold sequence was saved as one FOLD file: how many of its steps fold, bucketed. */
+export function trackFoldSequenceExported(steps: number): void {
+  track(ANALYTICS_EVENTS.foldSequenceExported, {
+    step_count_bucket: bucketCount(steps, COUNT_BUCKETS),
+  });
+}
+
 /** Where Fold steps were sent to the Diagram from: Fold's Send to Diagram, or the Diagram's Fold browser. */
 export type FoldSentToDiagramVia = 'fold' | 'diagram_browser';
 

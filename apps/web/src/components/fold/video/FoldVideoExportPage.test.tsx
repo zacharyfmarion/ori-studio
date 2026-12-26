@@ -21,7 +21,6 @@ import {
   type FoldVideoSettings,
   type FoldVideoSource,
 } from '../../../fold/video/foldVideoSettings';
-import { useFoldVideoUiStore } from '../../../fold/video/foldVideoUiStore';
 import { installFocusOriginTracker } from '../../../keyboard/focusOrigin';
 import { FakeFoldClock } from '../../../lib/foldMotion/foldTransport.fixtures';
 import { DEFAULT_DOCUMENT_PAPER_STYLE } from '../../../lib/paper/documentPaperStyle';
@@ -30,8 +29,9 @@ import type { FileService } from '../../../platform/fileService';
 import { useSettingsStore } from '../../../store/settingsStore';
 import { useWorkspaceStore } from '../../../store/workspaceStore';
 import { allByRole, byRole, queryByRole } from '../../../test/roleQueries';
+import { PreviewDialogFrame } from '../../ui/PreviewDialog';
 import { TooltipProvider } from '../../ui/Tooltip';
-import { FoldVideoExportModal } from './FoldVideoExportModal';
+import { FoldVideoExportPage, type FoldVideoSubject } from './FoldVideoExportPage';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -167,6 +167,8 @@ let startStudio: ReturnType<typeof vi.fn<FoldVideoServices['startStudio']>>;
 let end: ReturnType<typeof vi.fn<() => void>>;
 let saveBinaryFile: ReturnType<typeof vi.fn<FileService['saveBinaryFile']>>;
 let stopTrackingFocus: () => void;
+/** What the window that is open is of; null for none. */
+let subject: FoldVideoSubject | null = null;
 
 beforeAll(() => {
   // jsdom has none of what an open list asks for.
@@ -195,8 +197,8 @@ beforeEach(() => {
   startStudio = vi.fn(() => ({ studio, end }));
   saveBinaryFile = vi.fn(async ({ suggestedName }) => ({ name: suggestedName, path: null }));
   useSettingsStore.setState({ foldVideoExport: DEFAULT_FOLD_VIDEO_SETTINGS });
-  useWorkspaceStore.setState({ workspaceTitle: 'Box', foldLoadId: 7 });
-  useFoldVideoUiStore.setState({ request: null });
+  useWorkspaceStore.setState({ workspaceTitle: 'Box' });
+  subject = null;
   for (const mock of [track, toastSuccess, reportError]) mock.mockClear();
   host = document.createElement('div');
   document.body.append(host);
@@ -222,6 +224,24 @@ const remember = (settings: Partial<FoldVideoSettings>, source: FoldVideoSource 
 const remembered = (source: FoldVideoSource = 'fold') =>
   useSettingsStore.getState().foldVideoExport[source];
 
+/** The window with the page alone in it, on show or behind another tab. */
+function show(active: boolean): void {
+  act(() =>
+    root.render(
+      <TooltipProvider>
+        <PreviewDialogFrame title="Export video" icon={null} returnFocus={null}>
+          <FoldVideoExportPage subject={subject!} active={active} close={close} />
+        </PreviewDialogFrame>
+      </TooltipProvider>
+    )
+  );
+}
+function close(): void {
+  subject = null;
+  act(() => root.render(null));
+}
+const isOpen = () => subject !== null;
+
 /** The window as it opens: nothing read. */
 function open(source: FoldVideoSource = 'fold', style = READING.style): void {
   const services: FoldVideoServices = {
@@ -231,25 +251,13 @@ function open(source: FoldVideoSource = 'fold', style = READING.style): void {
     fileService: () => ({ saveBinaryFile }) as unknown as FileService,
     clock,
   };
-  const { foldLoadId } = useWorkspaceStore.getState();
-  act(() => useFoldVideoUiStore.getState().open(null, foldLoadId, source));
-  const { request } = useFoldVideoUiStore.getState();
-  if (!request) throw new Error('The window was not asked for.');
-  act(() =>
-    root.render(
-      <TooltipProvider>
-        <FoldVideoExportModal
-          request={request}
-          subject={{
-            loadId: (state) => state.foldLoadId,
-            title: (state) => state.workspaceTitle,
-            style: () => style,
-            services: () => services,
-          }}
-        />
-      </TooltipProvider>
-    )
-  );
+  subject = {
+    source,
+    title: (state) => state.workspaceTitle,
+    style: () => style,
+    services: () => services,
+  };
+  show(true);
 }
 
 /** Every step is in, and the first picture up. */
@@ -270,7 +278,6 @@ async function ready(...read: Parameters<typeof readAll>): Promise<void> {
   await readAll(...read);
 }
 
-const isOpen = () => useFoldVideoUiStore.getState().request !== null;
 const button = (name: string) => byRole(host, 'button', name) as HTMLButtonElement;
 const exportButton = () => host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
 const isOff = (control: HTMLButtonElement | HTMLInputElement) =>
@@ -384,14 +391,34 @@ describe('opening the window', () => {
     expect(host.textContent).not.toContain('everything else moves');
   });
 
-  it('opens once: asked for again, it goes on as it is', async () => {
+  it('stands still behind another tab, and goes on from there as it was', async () => {
     await ready();
+    await choose('Slow');
     await playFor(2000);
-    const { request } = useFoldVideoUiStore.getState();
-    act(() => useFoldVideoUiStore.getState().open(null, 0));
-    expect(useFoldVideoUiStore.getState().request).toBe(request);
+    const at = time();
+    const asked = studio.pictures.length;
+    show(false);
+    await playFor(3000);
+    expect(studio.pictures).toHaveLength(asked);
+    show(true);
+    await act(async () => {});
+    expect(time()).toBe(at);
+    expect(button('Pause')).toBeDefined();
+    expect(isChosen('Slow')).toBe(true);
     expect(startStudio).toHaveBeenCalledOnce();
-    expect(time()).toBe('0:02 / 0:06');
+    expect(reader.requests).toHaveLength(1);
+  });
+
+  it('reads on behind another tab, and starts playing when it is back', async () => {
+    open();
+    show(false);
+    await readAll();
+    expect(studio.pictures).toEqual([]);
+    show(true);
+    await act(async () => {});
+    expectPictureOf(0);
+    expect(button('Pause')).toBeDefined();
+    expect(isOff(exportButton())).toBe(false);
   });
 
   it('has no step to export alone while the flat sheet is on screen, and says why', async () => {
@@ -1435,18 +1462,8 @@ describe('exporting', () => {
     expect(signal?.aborted).toBe(false);
     await choose('Cancel');
     expect(isOpen()).toBe(false);
-    act(() => root.render(null));
     expect(signal?.aborted).toBe(true);
     expect(end).toHaveBeenCalledOnce();
-  });
-
-  it('closes, uncounted, when the sequence it was opened on goes', () => {
-    open();
-    expect(queryByRole(document, 'dialog', 'Export video')).not.toBeNull();
-    act(() => useWorkspaceStore.setState({ foldLoadId: 8 }));
-    expect(queryByRole(document, 'dialog', 'Export video')).toBeNull();
-    expect(isOpen()).toBe(false);
-    expect(track).not.toHaveBeenCalledWith('fold video export dismissed', expect.anything());
   });
 });
 

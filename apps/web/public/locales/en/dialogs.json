@@ -232,15 +232,14 @@
     "retry": "Try again",
     "sameSize": "Same canvas for every step",
     "sameSizeHelp": "Every file is the size below, so the steps line up. Off, each file is cut to its drawing.",
-    "saveFailed": "Couldn’t export: {{message}}",
     "sizeMm": "{{width}} × {{height}} mm",
     "sizePx": "{{width}} × {{height}} px",
     "spreadCount_one": "{{count}} spread",
     "spreadCount_other": "{{count}} spreads",
     "spreadLabel": "Pages {{first}}–{{last}}",
+    "stepFiles": "Step files",
     "stepLabel": "Step {{number}}",
     "stepNumbersHelp": "How each step’s number prints in its file: at the top left corner, by the top left of what the step draws, in bold before its text, or not at all. The same as on the pages until you change it.",
-    "steps": "Step files (ZIP)",
     "stepsHint": "A picture of each step, for a layout of your own.",
     "stop": "Stop",
     "svg": "SVG",
@@ -254,6 +253,7 @@
     "turnsLeftOut_other": "The {{count}} turns between steps print on the pages; the step files leave them out.",
     "unfitPage": "Page {{pages}} can’t hold its steps, even at the smallest size, and prints past its margins.",
     "unfitPages": "Pages {{pages}} can’t hold their steps, even at the smallest size, and print past their margins.",
+    "video": "Video",
     "width": "Width",
     "writingPdf": "Writing PDF…"
   },
@@ -372,7 +372,10 @@
     "vertexUnsplitJunction": "Creases meet at a point that is not a vertex, so the vertex cannot be folded."
   },
   "foldExport": {
-    "title": "Export Fold Sequence"
+    "fold": "FOLD",
+    "foldHint": "Every step in one file, starting from the flat sheet.",
+    "oneFile": "{{steps}} · 1 file",
+    "title": "Export sequence"
   },
   "foldImport": {
     "batch": {
@@ -555,7 +558,7 @@
     "dragHelp": "Drag the picture to choose the angle.",
     "drawFailed": "Couldn’t draw the preview.",
     "drawingDiagrams": "Drawing the diagrams…",
-    "loadFailed": "The video export couldn’t be loaded. Check your connection and try again.",
+    "loadFailed": "The video export couldn’t be loaded. Check your connection, then reload Ori Studio.",
     "making": "Making the video",
     "noStepSelected": "Select a step that has a picture to export it alone.",
     "notOnDesktop": "The desktop app can’t make videos on this computer: try Ori Studio in Chrome or Firefox.",
@@ -586,7 +589,6 @@
     "speedNormal": "Normal",
     "speedSlow": "Slow",
     "then": "{{first}} {{next}}",
-    "title": "Export video",
     "undrawable": "This browser can’t draw the model in 3D, so there is no video to export.",
     "unrecordable": "This browser can’t make MP4 videos: try a current one, or the desktop app."
   },

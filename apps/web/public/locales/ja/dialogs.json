@@ -226,14 +226,13 @@
     "retry": "再試行",
     "sameSize": "すべてのステップを同じ画面サイズに",
     "sameSizeHelp": "すべてのファイルを下のサイズにして、ステップの図をそろえます。オフにすると、各ファイルはその図に合わせて切り取られます。",
-    "saveFailed": "書き出せませんでした: {{message}}",
     "sizeMm": "{{width}} × {{height}} mm",
     "sizePx": "{{width}} × {{height}} px",
     "spreadCount_other": "見開き {{count}} 組",
     "spreadLabel": "{{first}}–{{last}} ページ",
+    "stepFiles": "ステップファイル",
     "stepLabel": "ステップ {{number}}",
     "stepNumbersHelp": "ファイルでの各ステップの番号の印刷のしかた：左上の角、ステップが描くものの左上のそば、テキストの前に太字で、または印刷しない。変更するまではページと同じです。",
-    "steps": "ステップファイル (ZIP)",
     "stepsHint": "ステップごとの図。自分のレイアウトに使えます。",
     "stop": "中止",
     "svg": "SVG",
@@ -246,6 +245,7 @@
     "turnsLeftOut_other": "ステップ間の{{count}}件の裏返し・回転はページに印刷されますが、ステップごとのファイルには含まれません。",
     "unfitPage": "{{pages}} ページは最小サイズでもステップが収まらず、余白の外まで印刷されます。",
     "unfitPages": "{{pages}} ページは最小サイズでもステップが収まらず、余白の外まで印刷されます。",
+    "video": "動画",
     "width": "幅",
     "writingPdf": "PDF を作成中…"
   },
@@ -364,7 +364,10 @@
     "vertexUnsplitJunction": "頂点ではない点で折り線が交わっているため、その頂点を折れません。"
   },
   "foldExport": {
-    "title": "折りシーケンスをエクスポート"
+    "fold": "FOLD",
+    "foldHint": "平らな紙から始まるすべてのステップを、1 つのファイルに。",
+    "oneFile": "{{steps}} · 1 ファイル",
+    "title": "シーケンスをエクスポート"
   },
   "foldImport": {
     "batch": {
@@ -543,7 +546,7 @@
     "dragHelp": "画像をドラッグすると、見る角度を選べます。",
     "drawFailed": "プレビューを描画できませんでした。",
     "drawingDiagrams": "折り図を描画中…",
-    "loadFailed": "動画の書き出し機能を読み込めませんでした。接続を確認して、もう一度お試しください。",
+    "loadFailed": "動画の書き出し機能を読み込めませんでした。接続を確認してから、Ori Studio を再読み込みしてください。",
     "making": "動画を作成中",
     "noStepSelected": "1 つのステップだけを書き出すには、図のあるステップを選択してください。",
     "notOnDesktop": "このコンピューターでは、デスクトップアプリで動画を作成できません。Chrome か Firefox で Ori Studio をお試しください。",
@@ -573,7 +576,6 @@
     "speedNormal": "標準",
     "speedSlow": "ゆっくり",
     "then": "{{first}}{{next}}",
-    "title": "動画を書き出す",
     "undrawable": "このブラウザーではモデルを 3D で描画できないため、書き出せる動画がありません。",
     "unrecordable": "このブラウザーでは MP4 動画を作成できません。新しいブラウザーか、デスクトップアプリをお試しください。"
   },

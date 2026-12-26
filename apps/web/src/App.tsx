@@ -18,9 +18,9 @@ import { DiagramReferencesModal } from './components/diagram/DiagramReferencesBr
 import { DiagramFoldLinesQuestion } from './components/diagram/DiagramFoldLinesQuestion';
 import { DiagramFoldModal } from './components/diagram/DiagramFoldModal';
 import {
+  FoldExportOverlay,
   FoldImportOverlay,
   FoldInsertOverlay,
-  FoldVideoExportOverlay,
 } from './components/fold/FoldGate';
 import { CpEditorMount } from './components/cp-editor/CpEditorMount';
 import { LayerOrderDialogMount } from './components/layer-order/LayerOrderDialogMount';
@@ -248,8 +248,8 @@ export default function App() {
       <OverlayErrorBoundary id="diagram-export">
         <DiagramExportModal />
       </OverlayErrorBoundary>
-      <OverlayErrorBoundary id="fold-video-export">
-        <FoldVideoExportOverlay />
+      <OverlayErrorBoundary id="fold-export">
+        <FoldExportOverlay />
       </OverlayErrorBoundary>
       <OverlayErrorBoundary id="settings">
         <SettingsModal />

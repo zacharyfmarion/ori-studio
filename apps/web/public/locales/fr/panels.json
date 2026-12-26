@@ -2221,9 +2221,6 @@
       "deleteStep": "Supprimer cette étape",
       "deleteStepAndFollowing": "Supprimer cette étape et les suivantes",
       "drawPatternTitle": "Dessiner le patron de plis complet de l’étape suivante",
-      "exportFold": "Exporter FOLD…",
-      "exportSteps": "Exporter les étapes…",
-      "exportVideo": "Exporter en vidéo…",
       "foldKind": "Pli",
       "importCp": "Importer un CP…",
       "lockedHint": "Cette étape a été créée avec une version plus récente d’Ori Studio.",
@@ -2273,7 +2270,6 @@
       "update": "Mettre à jour depuis le CP"
     },
     "header": {
-      "moreExports": "Autres façons d’exporter",
       "moreVerbs": "Importer, envoyer et exporter",
       "moreVerbsButExport": "Déplier, importer et envoyer"
     },

@@ -6,9 +6,9 @@
  *
  * Draw pattern opens its window (`fold/pattern/drawFoldPattern`). Import CP,
  * a sample and "Start from Edit's folded figure" open the one dialog
- * (`foldImportUiStore`), which runs the import; Send to Edit and the exports
- * run the hand-offs (`foldHandOffs.ts`). A video has a window of its own
- * (`foldVideoUiStore`), which opens at once and reads the steps itself.
+ * (`foldImportUiStore`), which runs the import; Send to Edit runs its hand-off
+ * (`foldHandOffs.ts`). The exports share one window (`foldExportUiStore`),
+ * which opens at once and reads the steps itself.
  */
 
 import { toast } from 'sonner';
@@ -16,27 +16,20 @@ import { trackFoldSequenceSentToEdit } from '../../analytics/trackFoldIo';
 import { dialogOpener } from '../../components/ui/useModalDialog';
 import { openSentFoldedFigure } from '../../cp-workspace/folded/openSentFoldedFigure';
 import i18n from '../../i18n';
-import { exportPaperStyle } from '../../lib/paperStyleSettings';
 import type { PaperExportScope } from '../../paperExport/paperExportTarget';
-import { getFileService, type FileService } from '../../platform/fileService';
+import { useFoldExportUiStore, type FoldExportTab } from '../../store/foldExportUiStore';
 import { useLayoutStore } from '../../store/layoutStore';
-import { focusedElement, usePaperExportUiStore } from '../../store/paperExportUiStore';
-import { useSettingsStore } from '../../store/settingsStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { foldSession } from '../../store/workspaceStore/foldSession';
 import { shownFoldTitle } from '../../store/workspaceStore/foldState';
 import type { FoldSampleId } from '../engine/foldEngineIoSamples';
 import { drawFoldPattern } from '../pattern/drawFoldPattern';
 import { actionStatus, currentFoldPath } from '../sequence/foldCommands';
-import { useFoldVideoUiStore } from '../video/foldVideoUiStore';
-import {
-  exportFoldSequence,
-  openFoldStepsExport,
-  sendFoldSequenceToEdit,
-  type FoldHandOffBlock,
-  type FoldHandOffDeps,
-} from './foldHandOffs';
+import { foldedStepCount } from '../sequence/foldSequencePath';
+import { sendFoldSequenceToEdit, type FoldHandOffDeps } from './foldHandOffs';
+import { foldHandOffBlockedWords } from './foldHandOffWords';
 import { useFoldImportUiStore } from './foldImportUiStore';
+import type { FoldHandOffBlock } from './foldLandedPath';
 
 /** A Fold io verb, as the menu's table names it. */
 export type FoldIoCommand =
@@ -45,41 +38,19 @@ export type FoldIoCommand =
   | { readonly kind: 'import-sample'; readonly sample: FoldSampleId }
   | { readonly kind: 'start-from-edit-folded-figure' }
   | { readonly kind: 'send-to-edit' }
-  | { readonly kind: 'export-fold' }
-  | { readonly kind: 'export-steps'; readonly scope: PaperExportScope }
-  | { readonly kind: 'export-video' };
+  /** Open the export window: where it opens by itself, or on the `tab` the verb names. */
+  | { readonly kind: 'export'; readonly tab?: FoldExportTab; readonly scope?: PaperExportScope };
 
-function blockedMessage(why: FoldHandOffBlock): string {
-  const t = i18n.t.bind(i18n);
-  switch (why) {
-    case 'path-broken':
-      return t(
-        'toasts:foldIo.pathBroken',
-        'A step of this sequence no longer folds, so the steps cannot be sent or exported.'
-      );
-    case 'unavailable':
-      return t(
-        'toasts:foldIo.unavailable',
-        'The fold engine stopped before it finished. Try again.'
-      );
-    case 'no-step':
-      return t('toasts:foldIo.noStep', 'There is no step to export yet.');
-    case 'sheet-on-screen':
-      return t('toasts:foldIo.sheetOnScreen', 'Go to a step to export it.');
-    case 'too-large':
-      return t('toasts:foldIo.tooLarge', 'This sequence is too large to export as one FOLD file.');
-  }
-}
+const blocked = (why: FoldHandOffBlock) =>
+  toast.error(foldHandOffBlockedWords(i18n.t.bind(i18n), why));
 
-/** The app's bindings for the hand-offs, made as a verb runs. */
-export function foldHandOffDeps(fileService: FileService = getFileService()): FoldHandOffDeps {
-  // Before any await: the element the verb ran from, while it still has focus.
-  const returnFocus = focusedElement();
+/** The app's bindings for Send to Edit, made as the verb runs. */
+export function foldHandOffDeps(): FoldHandOffDeps {
   return {
     session: foldSession(),
     t: i18n.t.bind(i18n),
     title: () => shownFoldTitle(useWorkspaceStore.getState()),
-    blocked: (why) => toast.error(blockedMessage(why)),
+    blocked,
     sendToEdit: async (payload) => {
       const store = useWorkspaceStore.getState();
       // The Edit pattern first, so the merge has a document to land in, as every Send to Edit does.
@@ -90,18 +61,11 @@ export function foldHandOffDeps(fileService: FileService = getFileService()): Fo
     },
     openSentFigure: (sent) => openSentFoldedFigure(sent, i18n.t.bind(i18n)),
     sentToEdit: trackFoldSequenceSentToEdit,
-    fileService: () => fileService,
-    exportStyle: () => exportPaperStyle(useSettingsStore.getState().paperStyle),
-    openPaperExport: (target, scope) =>
-      usePaperExportUiStore.getState().open({ target, format: null, scope, returnFocus }),
   };
 }
 
 /** Run a Fold io verb; whether it did what it says. */
-export async function runFoldIoCommand(
-  command: FoldIoCommand,
-  fileService?: FileService
-): Promise<boolean> {
+export async function runFoldIoCommand(command: FoldIoCommand): Promise<boolean> {
   const imports = useFoldImportUiStore.getState();
   switch (command.kind) {
     case 'draw-pattern':
@@ -118,23 +82,31 @@ export async function runFoldIoCommand(
       imports.open({ kind: 'edit-folded-figure' });
       return true;
     case 'send-to-edit':
-      return sendFoldSequenceToEdit(foldHandOffDeps(fileService));
-    case 'export-fold':
-      return exportFoldSequence(foldHandOffDeps(fileService));
-    case 'export-steps':
-      return openFoldStepsExport(foldHandOffDeps(fileService), command.scope);
-    case 'export-video':
-      return openFoldVideo();
+      return sendFoldSequenceToEdit(foldHandOffDeps());
+    case 'export':
+      return openFoldExport(command);
   }
 }
 
-/** Open the video's window, unless a step no longer folds: the header's button knows that, the menu bar's row does not. */
-function openFoldVideo(): boolean {
-  const path = actionStatus(currentFoldPath().entries.at(-1)?.status ?? 'pending');
-  if (path === 'broken' || path === 'locked') {
-    toast.error(blockedMessage('path-broken'));
+/** Open the export window, or say why there is nothing for it to export. */
+function openFoldExport({ tab, scope }: Extract<FoldIoCommand, { kind: 'export' }>): boolean {
+  const why = foldExportBlock(tab, scope);
+  if (why !== null) {
+    blocked(why);
     return false;
   }
-  useFoldVideoUiStore.getState().open(dialogOpener(), useWorkspaceStore.getState().foldLoadId);
+  const { foldLoadId: loadId } = useWorkspaceStore.getState();
+  useFoldExportUiStore.getState().open({ returnFocus: dialogOpener(), loadId, tab, scope });
   return true;
+}
+
+/** What the menu bar's rows do not know: whether the path folds, and whether it has the steps asked for. */
+function foldExportBlock(tab?: FoldExportTab, scope?: PaperExportScope): FoldHandOffBlock | null {
+  const { entries, cursor } = currentFoldPath();
+  const path = actionStatus(entries.at(-1)?.status ?? 'pending');
+  if (path === 'broken' || path === 'locked') return 'path-broken';
+  if (tab !== 'steps') return null;
+  if (foldedStepCount(entries) === 0) return 'no-step';
+  const upToShown = entries.slice(0, cursor + 1);
+  return scope === 'this' && foldedStepCount(upToShown) === 0 ? 'sheet-on-screen' : null;
 }

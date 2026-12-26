@@ -1,23 +1,3 @@
-/* What the video's window has to say, beside its two buttons (FoldVideoFooter.tsx). */
-.footer {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.note {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  min-width: 0;
-  color: var(--text-tertiary);
-  font-size: 0.72rem;
-  font-variant-numeric: tabular-nums;
-}
-
 /* A long name gives way to the size after it. */
 .name {
   min-width: 0;
@@ -49,16 +29,4 @@
 /* To be read, on a button that is off. */
 .share {
   color: var(--text-primary);
-}
-
-/* The note has a line of its own over the buttons, whatever it says: they stay in place. */
-@media (max-width: 620px) {
-  .footer {
-    flex-wrap: wrap;
-  }
-
-  .note {
-    flex: 1 1 100%;
-    min-height: 1.5em;
-  }
 }

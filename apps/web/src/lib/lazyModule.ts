@@ -14,8 +14,11 @@ export interface LazyModule<T> {
    * Load it, once, whoever asks. A failed load (offline, say) is forgotten, so the next ask
    * imports again; but a browser keeps a module that failed to load as failed for the page's
    * life, so that import fails the same way until the page reloads.
+   *
+   * `asked` speaks for this ask alone. One that joins a load already under way takes that
+   * load's.
    */
-  load(): Promise<T>;
+  load(asked?: LazyModuleOptions): Promise<T>;
   /** It, if it has loaded, without asking for it. */
   loaded(): T | null;
   /** It once it has loaded, for a render: re-renders when it lands. Never asks for it. */
@@ -43,15 +46,13 @@ export function lazyModule<T>(
   let loaded: T | null = null;
   const listeners = new Set<() => void>();
 
-  const load = (): Promise<T> => {
+  const load = ({ reload = options.reload }: LazyModuleOptions = {}): Promise<T> => {
     if (loading) return loading;
-    const pending = (options.reload === false ? importer() : importOrReload(importer)).then(
-      (module) => {
-        loaded = module;
-        for (const listener of listeners) listener();
-        return module;
-      }
-    );
+    const pending = (reload === false ? importer() : importOrReload(importer)).then((module) => {
+      loaded = module;
+      for (const listener of listeners) listener();
+      return module;
+    });
     pending.catch(() => {
       if (loading === pending) loading = null;
     });

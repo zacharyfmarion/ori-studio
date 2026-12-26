@@ -46,9 +46,7 @@ function deps(): FoldActionDeps {
     importCp: vi.fn(),
     sendToEdit: vi.fn(),
     sendToDiagram: vi.fn(),
-    exportFold: vi.fn(),
-    exportSteps: vi.fn(),
-    exportVideo: vi.fn(),
+    export: vi.fn(),
   };
 }
 
@@ -106,26 +104,11 @@ describe('FoldHeader', () => {
     act(() => button('Draw pattern…')?.click());
     act(() => button('Import CP…')?.click());
     act(() => button('Send to Edit')?.click());
-    act(() => button('Export FOLD…')?.click());
+    act(() => button('Export…')?.click());
     expect(bound.drawPattern).toHaveBeenCalledOnce();
     expect(bound.importCp).toHaveBeenCalledOnce();
     expect(bound.sendToEdit).toHaveBeenCalledOnce();
-    expect(bound.exportFold).toHaveBeenCalledOnce();
-  });
-
-  it('keeps the other exports behind the caret, the steps then the video', () => {
-    const bound = render({});
-    const caret = host.querySelector('button[aria-label="More ways to export"]');
-    act(() => {
-      caret?.dispatchEvent(
-        new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 })
-      );
-    });
-    const rows = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')];
-    expect(rows.map((row) => row.textContent)).toEqual(['Export steps…', 'Export video…']);
-    act(() => rows[1]?.click());
-    expect(bound.exportVideo).toHaveBeenCalledOnce();
-    expect(bound.exportSteps).not.toHaveBeenCalled();
+    expect(bound.export).toHaveBeenCalledOnce();
   });
 
   it('takes Unfold to step and Repeat in hand from their buttons, each pressed while its tool is', () => {
@@ -207,7 +190,7 @@ describe('FoldHeader', () => {
     expect(host.querySelector('[data-phone]')).not.toBeNull();
     expect(host.textContent).not.toContain('3 steps');
     // No verb on the row itself.
-    for (const name of ['Draw pattern…', 'Import CP…', 'Send to Edit', 'Export FOLD…']) {
+    for (const name of ['Draw pattern…', 'Import CP…', 'Send to Edit', 'Export…']) {
       expect(button(name), name).toBeUndefined();
       expect(host.querySelector(`button[aria-label="${name}"]`), name).toBeNull();
     }
@@ -226,9 +209,7 @@ describe('FoldHeader', () => {
       'Draw pattern…',
       'Import CP…',
       'Send to Edit',
-      'Export FOLD…',
-      'Export steps…',
-      'Export video…',
+      'Export…',
     ]);
     act(() => rows.find((row) => row.textContent === 'Import CP…')?.click());
     expect(bound.importCp).toHaveBeenCalledOnce();
@@ -278,29 +259,29 @@ describe('FoldHeader', () => {
       act(() => root.unmount());
       root = createRoot(host);
       // A little narrower: Repeat goes, which the rail offers too, and every other verb stays.
-      rowWidth = 800;
+      rowWidth = 700;
       render({});
       expect(host.querySelector('[data-fit-level]')?.getAttribute('data-fit-level')).toBe('1');
       expect(shown()).not.toContain('Repeat');
       expect(shown()).toEqual(
-        expect.arrayContaining(['Unfold to step…', 'Draw pattern…', 'Import CP…', 'Export FOLD…'])
+        expect.arrayContaining(['Unfold to step…', 'Draw pattern…', 'Import CP…', 'Export…'])
       );
       act(() => root.unmount());
       root = createRoot(host);
       // Narrower: the verbs but Export in the menu.
-      rowWidth = 600;
+      rowWidth = 500;
       render({});
       expect(host.querySelector('[data-fit-level]')?.getAttribute('data-fit-level')).toBe('2');
       expect(shown()).not.toContain('Import CP…');
-      expect(shown()).toContain('Export FOLD…');
+      expect(shown()).toContain('Export…');
       expect(shown()).toContain('Unfold, import and send');
       act(() => root.unmount());
       root = createRoot(host);
       // Narrower still: Export too, as a phone has it.
-      rowWidth = 300;
+      rowWidth = 200;
       render({});
       expect(host.querySelector('[data-fit-level]')?.getAttribute('data-fit-level')).toBe('3');
-      expect(shown()).not.toContain('Export FOLD…');
+      expect(shown()).not.toContain('Export…');
       expect(shown()).toContain('Import, send and export');
       // The count stays: a tablet has no strip numbers to leave it to.
       expect(host.textContent).toContain('1 step');

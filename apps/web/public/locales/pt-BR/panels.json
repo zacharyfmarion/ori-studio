@@ -2221,9 +2221,6 @@
       "deleteStep": "Excluir este passo",
       "deleteStepAndFollowing": "Excluir este passo e os seguintes",
       "drawPatternTitle": "Desenhar o padrão de vincos completo do próximo passo",
-      "exportFold": "Exportar FOLD…",
-      "exportSteps": "Exportar passos…",
-      "exportVideo": "Exportar vídeo…",
       "foldKind": "Dobra",
       "importCp": "Importar CP…",
       "lockedHint": "Este passo foi criado com uma versão mais recente do Ori Studio.",
@@ -2273,7 +2270,6 @@
       "update": "Atualizar a partir do CP"
     },
     "header": {
-      "moreExports": "Mais formas de exportar",
       "moreVerbs": "Importar, enviar e exportar",
       "moreVerbsButExport": "Desdobrar, importar e enviar"
     },

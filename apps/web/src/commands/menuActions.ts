@@ -7,7 +7,6 @@ import { useHelpStore } from '../store/helpStore';
 import { useLayoutStore } from '../store/layoutStore';
 import { useBpOptimizerUiStore } from '../store/bpOptimizerUiStore';
 import { useDiagramExportUiStore } from '../store/diagramExportUiStore';
-import { focusedElement } from '../store/paperExportUiStore';
 import { useSelectionUiStore } from '../store/selectionUiStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useWorkspaceStore } from '../store/workspaceStore';
@@ -24,6 +23,7 @@ import {
 import { deleteKeyEdit } from '../diagram/annotate/annotationActions';
 import { applyAnnotationEdit } from '../diagram/annotate/applyAnnotationEdit';
 import { countMarksSelected } from '../diagram/annotate/countMarksSelected';
+import type { DiagramExportTab } from '../diagram/export/diagramExportSettings';
 import type { WorkspaceCapabilities, WorkspaceCapabilityId } from '../lib/workspaceCapabilities';
 import { requestPositiveNumber, type NumberDialogOptions } from '../store/commandDialogStore';
 import { showActiveWorkspace } from '../routing/workspaceUrlSync';
@@ -57,7 +57,6 @@ import { runUpdateCheck } from '../lib/updateController';
 import { announceUpdateCheck } from '../lib/updateFeedback';
 import { endOpenCanvasSessions } from '../cp-workspace/canvasObjects/canvasSessions';
 import type { FoldMenuVerb } from '../fold/sequence/foldCommands';
-import { useFoldVideoUiStore } from '../fold/video/foldVideoUiStore';
 import { dialogOpener } from '../components/ui/useModalDialog';
 import { loadFold } from '../workspaces/foldGateway';
 import { runToolHistory } from '../workspaces/toolHistory';
@@ -199,6 +198,8 @@ export const MENU_ACTION_IDS = [
   'fold.send-to-edit',
   'fold.send-to-diagram',
   'fold.send-path-to-diagram',
+  // The export window: where it opens by itself, or on the tab each names.
+  'fold.export',
   'fold.export-fold',
   'fold.export-step',
   'fold.export-steps',
@@ -387,10 +388,11 @@ const FOLD_IO_ACTIONS: Partial<Record<MenuActionId, FoldIoCommand>> = {
   'fold.import-sample-pleat-in-eighths': { kind: 'import-sample', sample: 'pleat-in-eighths' },
   'fold.start-from-edit-folded-figure': { kind: 'start-from-edit-folded-figure' },
   'fold.send-to-edit': { kind: 'send-to-edit' },
-  'fold.export-fold': { kind: 'export-fold' },
-  'fold.export-step': { kind: 'export-steps', scope: 'this' },
-  'fold.export-steps': { kind: 'export-steps', scope: 'all' },
-  'fold.export-video': { kind: 'export-video' },
+  'fold.export': { kind: 'export' },
+  'fold.export-fold': { kind: 'export', tab: 'fold' },
+  'fold.export-step': { kind: 'export', tab: 'steps', scope: 'this' },
+  'fold.export-steps': { kind: 'export', tab: 'steps', scope: 'all' },
+  'fold.export-video': { kind: 'export', tab: 'video' },
 };
 
 /**
@@ -509,7 +511,7 @@ const APP_ACTIONS: ReadonlySet<MenuActionId> = new Set<MenuActionId>([
 ]);
 
 /** The app's own by a prefix: every export. */
-const APP_ACTION_PREFIXES: readonly string[] = ['file.export', 'fold.export-'];
+const APP_ACTION_PREFIXES: readonly string[] = ['file.export', 'fold.export'];
 
 /**
  * A command with a dialog open that answers the menus itself
@@ -550,6 +552,12 @@ function runOnDialog(id: string, dialog: ModalShortcuts | null): Promise<boolean
  * they differ only in the `CpExactSolveRunKind` each run is registered under.
  */
 export const CP_EXACT_SOLVE_REQUEST_EVENT = 'ori-studio:cp-exact-solve';
+
+/** Open the Diagram's export window: where it was left, or on the `tab` the verb names. */
+function openDiagramExport(tab?: DiagramExportTab): void {
+  const { diagramLoadId: loadId } = useWorkspaceStore.getState();
+  useDiagramExportUiStore.getState().open({ returnFocus: dialogOpener(), loadId, tab });
+}
 
 /** Is Edit's crease pattern what the Edit menu acts on now? */
 function isCreasePatternEdited(workspace: WorkspaceCommands): boolean {
@@ -685,7 +693,7 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
 
     const foldIo = FOLD_IO_ACTIONS[id];
     if (foldIo) {
-      return (await loadFold()).runFoldIoCommand(foldIo, deps.fileService);
+      return (await loadFold()).runFoldIoCommand(foldIo);
     }
 
     const toDiagram = FOLD_TO_DIAGRAM_ACTIONS[id];
@@ -711,15 +719,10 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
           .open();
         return true;
       case 'file.exportDiagram':
-        useDiagramExportUiStore
-          .getState()
-          .open(focusedElement(), useWorkspaceStore.getState().diagramLoadId);
+        openDiagramExport();
         return true;
       case 'file.exportDiagramVideo':
-        // The window is Fold's code, which its overlay loads (`FoldVideoExportOverlay`).
-        useFoldVideoUiStore
-          .getState()
-          .open(dialogOpener(), useWorkspaceStore.getState().diagramLoadId, 'diagram');
+        openDiagramExport('video');
         return true;
       case 'file.printDiagram':
         // Its pages, as the PDF prints them, through the runtime's print dialog.

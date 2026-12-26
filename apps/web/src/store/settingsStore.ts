@@ -931,6 +931,9 @@ export const useSettingsStore = create<SettingsState>()(
         const next = normalizeFoldVideoSettings(settings, source);
         writeJson(FOLD_VIDEO_EXPORT_KEYS[source], next);
         set({ foldVideoExport: { ...get().foldVideoExport, [source]: next } });
+        // One of the kinds of file the Diagram exports, whose window opens on the last.
+        const { diagramExport, rememberDiagramExport } = get();
+        if (source === 'diagram') rememberDiagramExport({ ...diagramExport, kind: 'video' });
       },
     }),
     { name: 'SettingsStore' }

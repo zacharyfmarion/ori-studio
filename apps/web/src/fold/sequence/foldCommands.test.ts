@@ -325,14 +325,8 @@ describe('running the verbs', () => {
     expect(refused).toHaveBeenCalledTimes(2);
   });
 
-  it('dispatches Import CP, Send to Edit and the exports by the catalog’s ids', () => {
-    const ids = [
-      'import-cp',
-      'send-to-edit',
-      'export-fold',
-      'export-steps',
-      'export-video',
-    ] as const;
+  it('dispatches Import CP, Send to Edit and Export by the catalog’s ids', () => {
+    const ids = ['import-cp', 'send-to-edit', 'export'] as const;
     for (const id of ids) {
       const command = currentFoldActions(t).find(
         (action) => action.kind === 'command' && action.id === id
@@ -342,9 +336,7 @@ describe('running the verbs', () => {
     expect(menu.handleMenuAction.mock.calls).toEqual([
       ['fold.import-cp'],
       ['fold.send-to-edit'],
-      ['fold.export-fold'],
-      ['fold.export-steps'],
-      ['fold.export-video'],
+      ['fold.export'],
     ]);
     expect(foldCommandActionId('delete-step')).toBe('fold.delete-step');
   });

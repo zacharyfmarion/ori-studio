@@ -1,9 +1,9 @@
 import { act, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { byRole } from '../../test/roleQueries';
+import { allByRole, byRole } from '../../test/roleQueries';
 import { NumberField } from './NumberField';
-import { PreviewDialog } from './PreviewDialog';
+import { PreviewDialog, PreviewDialogFrame, PreviewDialogPage } from './PreviewDialog';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -55,16 +55,26 @@ function press(target: EventTarget, key: string): KeyboardEvent {
 }
 
 describe('PreviewDialog', () => {
-  it('closes on a press beside it, unless that would cost something', () => {
+  it('closes on a press beside it, but not while that would end what is being made', () => {
     const { onClose } = render();
     pressBeside();
     expect(onClose).toHaveBeenCalledOnce();
 
-    const kept = render({ closeOnBackdrop: false });
+    const kept = render({ working: true });
     pressBeside();
     expect(kept.onClose).not.toHaveBeenCalled();
     press(window, 'Escape');
     expect(kept.onClose).toHaveBeenCalledOnce();
+    act(() => byRole(dialog(), 'button', 'Close Export').click());
+    expect(kept.onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('cannot be closed while a save is in flight', () => {
+    const { onClose } = render({ busy: true, working: true });
+    pressBeside();
+    press(window, 'Escape');
+    act(() => byRole(dialog(), 'button', 'Close Export').click());
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('hears its own keys wherever focus is, and before the control they were aimed at', () => {
@@ -97,5 +107,133 @@ describe('PreviewDialog', () => {
     over.remove();
     press(document.body, ' ');
     expect(onKeyDown).toHaveBeenCalledOnce();
+  });
+});
+
+describe('a dialog with tabs', () => {
+  type Page = Partial<ComponentProps<typeof PreviewDialogPage>>;
+  const verbs = {
+    film: { onClose: vi.fn(), onSubmit: vi.fn(), onKeyDown: vi.fn() },
+    files: { onClose: vi.fn(), onSubmit: vi.fn(), onKeyDown: vi.fn() },
+  };
+  const onValueChange = vi.fn();
+  const onHeldChange = vi.fn();
+
+  beforeEach(() => {
+    for (const page of Object.values(verbs))
+      Object.values(page).forEach((verb) => verb.mockClear());
+    onValueChange.mockClear();
+    onHeldChange.mockClear();
+  });
+
+  /** Both pages, `value`'s the one on show. */
+  function renderTabs(value: 'film' | 'files', film: Page = {}): void {
+    const page = (name: 'film' | 'files', props: Page = {}) => (
+      <PreviewDialogPage
+        active={value === name}
+        busy={false}
+        preview={<p>The picture</p>}
+        options={<input aria-label={`Name of the ${name}`} defaultValue="Crane" />}
+        footer={<button type="submit">Export {name}</button>}
+        {...verbs[name]}
+        {...props}
+      />
+    );
+    act(() =>
+      root.render(
+        <PreviewDialogFrame
+          title="Export"
+          icon={null}
+          returnFocus={null}
+          tabs={{
+            label: 'Export as',
+            value,
+            onValueChange,
+            onHeldChange,
+            list: [
+              { value: 'film', label: 'Film', icon: null },
+              { value: 'files', label: 'Files', icon: null },
+            ],
+          }}
+        >
+          {page('film', film)}
+          {page('files')}
+        </PreviewDialogFrame>
+      )
+    );
+  }
+
+  const surface = () => dialog().querySelector<HTMLElement>('[role="document"]')!;
+  const tab = (name: string) => byRole(dialog(), 'tab', name) as HTMLButtonElement;
+  const choose = (name: string) =>
+    act(() => {
+      tab(name).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+    });
+
+  it('names the tabs, and the page by its own', () => {
+    renderTabs('film');
+    expect(allByRole(byRole(dialog(), 'tablist', 'Export as'), 'tab')).toHaveLength(2);
+    expect(tab('Film').getAttribute('aria-selected')).toBe('true');
+    const shown = byRole(dialog(), 'tabpanel', 'Film');
+    expect(tab('Film').getAttribute('aria-controls')).toBe(shown.id);
+    expect(shown.hidden).toBe(false);
+    // The other's page is only out of sight, so its tab points at nothing.
+    expect(tab('Files').hasAttribute('aria-controls')).toBe(false);
+    choose('Files');
+    expect(onValueChange).toHaveBeenCalledExactlyOnceWith('files');
+  });
+
+  it('keeps what was typed on a page that is left', () => {
+    renderTabs('film');
+    const name = () => dialog().querySelector<HTMLInputElement>('[aria-label="Name of the film"]')!;
+    name().value = 'Swan';
+    renderTabs('files');
+    expect(name().closest('[role="tabpanel"]')?.hasAttribute('hidden')).toBe(true);
+    renderTabs('film');
+    expect(name().value).toBe('Swan');
+    expect(name().closest('[role="tabpanel"]')?.hasAttribute('hidden')).toBe(false);
+  });
+
+  it('sends its keys, its Enter and its closing to the page on show', () => {
+    renderTabs('film');
+    renderTabs('files');
+    press(document.body, 'ArrowRight');
+    press(surface(), 'Enter');
+    press(window, 'Escape');
+    pressBeside();
+    act(() => byRole(dialog(), 'button', 'Close Export').click());
+    expect(verbs.files.onKeyDown).toHaveBeenCalled();
+    expect(verbs.files.onSubmit).toHaveBeenCalledOnce();
+    expect(verbs.files.onClose).toHaveBeenCalledTimes(3);
+    for (const verb of Object.values(verbs.film)) expect(verb).not.toHaveBeenCalled();
+  });
+
+  it('stays on a page that is making something', () => {
+    renderTabs('film');
+    expect(onHeldChange).toHaveBeenLastCalledWith(false);
+    for (const work of [{ working: true }, { busy: true }]) {
+      renderTabs('film', work);
+      expect(onHeldChange).toHaveBeenLastCalledWith(true);
+      expect(tab('Film').disabled).toBe(false);
+      expect(tab('Files').disabled).toBe(true);
+      choose('Files');
+      expect(onValueChange).not.toHaveBeenCalled();
+      pressBeside();
+      expect(verbs.film.onClose).not.toHaveBeenCalled();
+    }
+    renderTabs('film');
+    expect(onHeldChange).toHaveBeenLastCalledWith(false);
+    expect(tab('Files').disabled).toBe(false);
+  });
+
+  it('takes the focus back from a page that goes out of sight', () => {
+    renderTabs('film');
+    act(() => dialog().querySelector<HTMLElement>('[aria-label="Name of the film"]')!.focus());
+    // As the menu bar turns the window: no press on a tab.
+    renderTabs('files');
+    expect(document.activeElement).toBe(surface());
+    act(() => tab('Files').focus());
+    renderTabs('film');
+    expect(document.activeElement).toBe(tab('Files'));
   });
 });

@@ -2221,9 +2221,6 @@
       "deleteStep": "Eliminar este paso",
       "deleteStepAndFollowing": "Eliminar este paso y los siguientes",
       "drawPatternTitle": "Dibuja el patrón de pliegues completo del siguiente paso",
-      "exportFold": "Exportar FOLD…",
-      "exportSteps": "Exportar pasos…",
-      "exportVideo": "Exportar vídeo…",
       "foldKind": "Pliegue",
       "importCp": "Importar CP…",
       "lockedHint": "Este paso se creó con una versión más reciente de Ori Studio.",
@@ -2273,7 +2270,6 @@
       "update": "Actualizar desde CP"
     },
     "header": {
-      "moreExports": "Más formas de exportar",
       "moreVerbs": "Importar, enviar y exportar",
       "moreVerbsButExport": "Desplegar, importar y enviar"
     },

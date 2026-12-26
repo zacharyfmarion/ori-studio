@@ -1,0 +1,29 @@
+.foot {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.note {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  color: var(--text-tertiary);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 620px) {
+  .foot {
+    flex-wrap: wrap;
+  }
+
+  .note {
+    flex: 1 1 100%;
+    min-height: 1.5em;
+  }
+}

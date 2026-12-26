@@ -11,6 +11,7 @@ import { foldVideoLackNote } from '../../../fold/video/foldVideoLackNote';
 import type { FoldVideoPlayer } from '../../../fold/video/foldVideoPlayer';
 import type { FoldVideoExportBinding } from '../../../fold/video/useFoldVideoExport';
 import { useOrbitCamera } from '../../../paper3d/orbit/useOrbitCamera';
+import { ExportStage } from '../../paperExport/ExportStage';
 import { Button } from '../../ui/Button';
 import { observeResizeDeferred } from '../../ui/observeResizeDeferred';
 import { PictureLoading } from '../../ui/PictureLoading';
@@ -18,7 +19,14 @@ import { FoldVideoPlayerRow } from './FoldVideoPlayerRow';
 import styles from './FoldVideoPreview.module.css';
 
 /** The video as it will look, played, and turned by dragging it where its steps have no poses. */
-export function FoldVideoPreview({ binding }: { binding: FoldVideoExportBinding }) {
+export function FoldVideoPreview({
+  binding,
+  active,
+}: {
+  binding: FoldVideoExportBinding;
+  /** Whether it is in sight: out of it, the video stands still. */
+  active: boolean;
+}) {
   const { t } = useTranslation();
   const { player, status, work, reading, range } = binding;
   const live = status === 'ready' && work === null;
@@ -32,26 +40,34 @@ export function FoldVideoPreview({ binding }: { binding: FoldVideoExportBinding 
     );
   }
   return (
-    <div className={styles.column}>
-      <div className={styles.stage} aria-busy={status === 'reading'}>
-        {nothing !== null ? (
-          <p className={styles.nothing} role="alert">
-            {nothing}
-          </p>
-        ) : (
-          <Picture binding={binding} live={live} />
-        )}
-      </div>
-      <FoldVideoPlayerRow player={player} disabled={!live || nothing !== null} />
-    </div>
+    <ExportStage
+      busy={status === 'reading'}
+      under={<FoldVideoPlayerRow player={player} disabled={!live || nothing !== null} />}
+    >
+      {nothing !== null ? (
+        <p className={styles.nothing} role="alert">
+          {nothing}
+        </p>
+      ) : (
+        <Picture binding={binding} active={active} live={live} />
+      )}
+    </ExportStage>
   );
 }
 
-function Picture({ binding, live }: { binding: FoldVideoExportBinding; live: boolean }) {
+function Picture({
+  binding,
+  active,
+  live,
+}: {
+  binding: FoldVideoExportBinding;
+  active: boolean;
+  live: boolean;
+}) {
   const { t } = useTranslation();
   const { player, settings, size, status, diagramsMissing, posed, turned, turn } = binding;
   const aspect = size.width / size.height;
-  const canvasRef = useScreen(player, aspect);
+  const canvasRef = useScreen(player, aspect, active);
   const picture = useSyncExternalStore(player.subscribe, player.picture);
   const coming = status !== 'failed' && diagramsMissing !== 'failed';
   const turnable = live && !posed;
@@ -103,13 +119,13 @@ function Picture({ binding, live }: { binding: FoldVideoExportBinding; live: boo
   );
 }
 
-/** Shows the player's pictures on the canvas, asking for them at the size it is laid out at. */
-function useScreen(player: FoldVideoPlayer, aspect: number) {
+/** Shows the player's pictures on the canvas while it is in sight, asking for them at the size it is laid out at. */
+function useScreen(player: FoldVideoPlayer, aspect: number, active: boolean) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
     const context = canvas?.getContext('bitmaprenderer');
-    if (!canvas || !context) return;
+    if (!active || !canvas || !context) return;
     const show = (picture: ImageBitmap) => {
       // The canvas does not take a picture's size with it, and would stretch it.
       if (canvas.width !== picture.width) canvas.width = picture.width;
@@ -119,12 +135,13 @@ function useScreen(player: FoldVideoPlayer, aspect: number) {
     const fit = () => player.setScreen({ size: pixelsOf(canvas), show });
     fit();
     const stop = typeof ResizeObserver === 'undefined' ? null : observeResizeDeferred(canvas, fit);
-    return () => {
-      stop?.();
-      player.setScreen(null);
-    };
+    return () => stop?.();
     // A new shape is another size of canvas.
-  }, [player, aspect]);
+  }, [player, aspect, active]);
+  useLayoutEffect(() => {
+    if (!active) return;
+    return () => player.setScreen(null);
+  }, [player, active]);
   return canvasRef;
 }
 

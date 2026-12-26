@@ -2,17 +2,22 @@
 
 Status: built, 2026-12-24. On 2026-12-25 came sizes, a resolution, your own speed, a
 background color and the diagram of each step; then the same export from the Diagram,
-a paper style, and crease patterns above the model (part 7).
+a paper style, and crease patterns above the model (part 7). On 2026-12-26 each
+workspace's exports moved into one window with tabs, of which Video is one (part 6).
 
 ## Goal
 
-"Export video…" in the Fold workspace makes an MP4 of the sequence, with the
-paper moving from each step to the next. In the Diagram workspace it makes one of
-the diagram, step by step as its cards show it (part 7).
+The Video tab of the Fold workspace's export window makes an MP4 of the sequence,
+with the paper moving from each step to the next. In the Diagram workspace it makes
+one of the diagram, step by step as its cards show it (part 7).
 
-- The window opens under "Export steps…" and looks like it: a preview on the
-  left that plays, and the choices on the right. In Fold, drag the preview to turn
-  the model. The angle you leave it at is the angle of the video.
+- Each workspace has one "Export…" button and one window, with a tab in its title
+  bar for each kind of file: Video, Step files and FOLD in Fold, which opens on
+  Video; PDF, SVG, Step files and Video in the Diagram, which opens on the kind
+  exported last.
+- Every tab looks alike: a preview on the left, which plays on Video, and the
+  choices on the right. In Fold, drag the video's preview to turn the model. The
+  angle you leave it at is the angle of the video.
 - The choices are Steps; Size (square, YouTube video, Reels and Shorts,
   Instagram post, or your own width and height) with a Resolution up to 4K;
   Speed (Slow, Normal, Fast, or your own); Captions; Paper style; Background, any
@@ -198,11 +203,29 @@ largest model in the corpus smear while it moves; at 3 no pixel is off by more
 than 8 of 255, and above that the file stops growing: 11 MB for the flapping
 bird's 68 seconds, 17 MB for a minute of the largest.
 
-### 6. The window (`apps/web/src/components/fold/video/`)
+### 6. The window (`components/paperExport/`, `components/fold/export/`, `components/fold/video/`)
 
-The Diagram's export window is the pattern: the frame, the busy states, focus,
-Stop, and what is remembered. New: the player row (play, position, time).
-Playback time never goes through React state.
+**One window for each workspace, a tab for each kind of file.** `PreviewDialog` holds
+the frame and the tabs, which are the Diagram's own "Steps | Pages" strip
+(`WorkspaceTabStrip`) beside the title, or in a row of their own on a phone. Each tab
+is a page of it: preview, options, footer. The paper surfaces' own export windows
+(References, folded figures, simulations) are the same frame with one page and no
+tabs, and the import of steps is too.
+
+- `store/exportWindowStore.ts` makes each workspace's store: open or not, on which tab,
+  and for which steps. The header's button opens it where it opens by itself; the menu's
+  entries on their own tab. An entry chosen while the window is up, as the desktop's
+  menu bar allows, turns it to that tab.
+- A tab's page is made when it is first shown and stays until the window closes, so its
+  choices are still there on the way back. The preview pauses while another tab is on
+  show, and goes on from there.
+- While a file is made or saved, the other tabs are off and a press beside the window
+  does nothing. Escape, Stop and ✕ stop it.
+- The Diagram's window does not hold Fold's code: its Video tab loads it when first
+  shown, and says so if it cannot.
+
+New for the video: the player row (play, position, time). Playback time never goes
+through React state.
 
 Captions are the step's sentence in the Diagram's wording, without the parts
 that name points or lines, since the video names none.
@@ -214,7 +237,7 @@ goes on while you work in another window.
 
 ### 7. Diagrams, paper styles and crease patterns
 
-**A diagram's film.** "Export video…" in the Diagram opens the same window. The
+**A diagram's film.** The Diagram's Video tab is the same page as Fold's. The
 steps are the diagram's own: its pictures, numbers, words, order, zooms and
 cameras.
 
@@ -292,8 +315,12 @@ the pattern its link keeps, on paper too, with no crease marked as its own.
   previewed is what is saved.
 - **The window waits for every step's motion before it plays.** Framing and
   length are then settled once. Most sequences take well under a second.
+- **One Export button, and the kinds of file as tabs of one window.** Beside an arrow
+  with a list, a video was easy to miss, and each kind had a window of its own. Fold
+  opens on Video, its most asked-for export. A FOLD file, which has nothing to choose,
+  takes a click more than it did.
 - **Stop ends the export and leaves the window open**, with the angle and the
-  choices as they were. The Diagram's Stop closes its window; here the choices
+  choices as they were. The Diagram's other tabs close it; here the choices
   include an angle you set by hand.
 - **A background color, but no floor or shadow.** White unless you choose, as the
   Diagram's pages are.
@@ -315,8 +342,12 @@ the pattern its link keeps, on paper too, with no crease marked as its own.
   `diagram/pictures/useStepPictureUrl.ts` and `patternScene` of
   `diagram/pages/titleBlockContent.ts`, which it shares with the cards and the title
   block
-- `apps/web/src/workspaces/FoldVideoExportWithDiagram.tsx`, where the window meets the
+- `apps/web/src/workspaces/FoldExportWithDiagram.tsx`, where Fold's window meets the
   Diagram; `lib/uncoveredSpans.ts`, which the Diagram's pictures now use too
+- `apps/web/src/components/ui/PreviewDialog.tsx` and `WorkspaceTabStrip.tsx`;
+  `components/paperExport/`; `components/fold/export/`;
+  `components/diagram/DiagramExportModal.tsx` with its pages; `store/exportWindowStore.ts`
+  and the two stores it makes
 - `apps/web/src/lib/paper/paperSvg.ts` and `paperCanvas.ts`: one painter for a crease
   pattern as SVG and on a canvas
 - `apps/web/src/components/fold/video/`, Fold's action catalog, the Diagram's Export
@@ -406,3 +437,6 @@ answered it).
 - [x] The way in from the Diagram; the paper style and crease pattern rows; analytics
 - [x] Out-of-date pictures stand still, and the window names them
 - [x] Every private diagram read, and two of them exported in Chrome, Firefox and the Mac app
+- [x] One export window for each workspace, with tabs: a file made from every tab, keys and
+      focus in Chrome's and Safari's engines, the title bar in nine languages down to 360 px,
+      and the other export windows unchanged

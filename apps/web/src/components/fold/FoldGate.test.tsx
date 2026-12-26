@@ -11,9 +11,7 @@ vi.mock('../../workspaces/foldEntry', () => ({
   FoldStepPanel: () => <section aria-label="Step">fold step</section>,
   FoldPaperPanel: () => <section aria-label="Paper">fold paper</section>,
   FoldImportModal: () => <div role="dialog">import</div>,
-  FoldVideoExportModal: ({ request }: { request: FoldVideoRequest }) => (
-    <div role="dialog">video of a {request.source}</div>
-  ),
+  FoldExportModal: () => <div role="dialog">export</div>,
 }));
 const importMocks = vi.hoisted(() => ({
   importOrReload: vi.fn(<T,>(load: () => Promise<T>) => load()),
@@ -21,16 +19,12 @@ const importMocks = vi.hoisted(() => ({
 vi.mock('../../lib/importOrReload', () => importMocks);
 const offlineOnce = () =>
   importMocks.importOrReload.mockImplementationOnce(() => Promise.reject(new Error('offline')));
-const toastError = vi.hoisted(() => vi.fn());
-vi.mock('sonner', () => ({ toast: { error: toastError } }));
 
-import { useFoldVideoUiStore, type FoldVideoRequest } from '../../fold/video/foldVideoUiStore';
-import { useLayoutStore } from '../../store/layoutStore';
 import { loadFold, resetFoldForTest } from '../../workspaces/foldGateway';
 import {
+  FoldExportOverlay,
   FoldGate,
   FoldImportOverlay,
-  FoldVideoExportOverlay,
   LazyFoldPanel,
   LazyFoldStepPanel,
 } from './FoldGate';
@@ -108,60 +102,20 @@ describe('FoldGate', () => {
     expect(failed).toHaveBeenCalledTimes(1);
   });
 
-  it('never asks for Fold’s code for the Import CP dialog, which only opens over Fold', async () => {
-    act(() => root!.render(<FoldImportOverlay />));
-    await settle();
-    expect(container!.innerHTML).toBe('');
-    await act(async () => {
-      await loadFold();
-    });
-    expect(container!.querySelector('[role="dialog"]')?.textContent).toBe('import');
-  });
-});
-
-describe('the video’s window', () => {
-  const dialog = () => container!.querySelector('[role="dialog"]')?.textContent;
-  let opener: HTMLButtonElement;
-
-  beforeEach(() => {
-    useLayoutStore.setState({ activeWorkspace: 'diagram' });
-    useFoldVideoUiStore.setState({ request: null });
-    opener = document.createElement('button');
-    document.body.append(opener);
-    act(() => root!.render(<FoldVideoExportOverlay />));
-  });
-  afterEach(() => opener.remove());
-
-  const ask = () => act(() => useFoldVideoUiStore.getState().open(opener, 1, 'diagram'));
-
-  it('asks for Fold’s code when it is asked for, and shows once that has come', async () => {
-    await settle();
-    expect(importMocks.importOrReload).not.toHaveBeenCalled();
-    ask();
-    expect(dialog()).toBeUndefined();
-    await settle();
-    expect(dialog()).toBe('video of a diagram');
-  });
-
-  it('says so when that does not come, and can be asked for again', async () => {
-    offlineOnce();
-    ask();
-    await settle();
-    expect(dialog()).toBeUndefined();
-    expect(toastError).toHaveBeenCalledExactlyOnceWith(
-      'The video export couldn’t be loaded. Check your connection and try again.'
-    );
-    expect(document.activeElement).toBe(opener);
-    ask();
-    await settle();
-    expect(dialog()).toBe('video of a diagram');
-  });
-
-  it('does not come up over another workspace, gone to while it was loading', async () => {
-    ask();
-    act(() => useLayoutStore.setState({ activeWorkspace: 'edit' }));
-    await settle();
-    expect(dialog()).toBeUndefined();
-    expect(useFoldVideoUiStore.getState().request).toBeNull();
-  });
+  it.each([
+    ['import', FoldImportOverlay],
+    ['export', FoldExportOverlay],
+  ])(
+    'never asks for Fold’s code for its %s dialog, which only that code opens',
+    async (name, Overlay) => {
+      act(() => root!.render(<Overlay />));
+      await settle();
+      expect(container!.innerHTML).toBe('');
+      expect(importMocks.importOrReload).not.toHaveBeenCalled();
+      await act(async () => {
+        await loadFold();
+      });
+      expect(container!.querySelector('[role="dialog"]')?.textContent).toBe(name);
+    }
+  );
 });

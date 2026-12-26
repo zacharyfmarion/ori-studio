@@ -238,16 +238,15 @@
     "retry": "Réessayer",
     "sameSize": "Même cadre pour chaque étape",
     "sameSizeHelp": "Chaque fichier a la taille ci-dessous, pour que les étapes s’alignent. Désactivé, chaque fichier est recadré sur son dessin.",
-    "saveFailed": "Exportation impossible : {{message}}",
     "sizeMm": "{{width}} × {{height}} mm",
     "sizePx": "{{width}} × {{height}} px",
     "spreadCount_one": "{{count}} double page",
     "spreadCount_many": "{{count}} doubles pages",
     "spreadCount_other": "{{count}} doubles pages",
     "spreadLabel": "Pages {{first}}–{{last}}",
+    "stepFiles": "Fichiers d’étapes",
     "stepLabel": "Étape {{number}}",
     "stepNumbersHelp": "Comment s’imprime le numéro de chaque étape dans son fichier : dans le coin supérieur gauche, près du haut à gauche de ce que l’étape dessine, en gras avant son texte, ou pas du tout. Comme sur les pages tant que vous ne le modifiez pas.",
-    "steps": "Fichiers d’étapes (ZIP)",
     "stepsHint": "Une image de chaque étape, pour votre propre mise en page.",
     "stop": "Arrêter",
     "svg": "SVG",
@@ -262,6 +261,7 @@
     "turnsLeftOut_other": "Les {{count}} mouvements entre étapes s’impriment sur les pages\u00a0; les fichiers d’étape les omettent.",
     "unfitPage": "La page {{pages}} ne peut pas contenir ses étapes, même à la plus petite taille, et s’imprime au-delà de ses marges.",
     "unfitPages": "Les pages {{pages}} ne peuvent pas contenir leurs étapes, même à la plus petite taille, et s’impriment au-delà de leurs marges.",
+    "video": "Vidéo",
     "width": "Largeur",
     "writingPdf": "Création du PDF…"
   },
@@ -380,7 +380,10 @@
     "vertexUnsplitJunction": "Des plis se rejoignent en un point qui n’est pas un sommet, ce sommet ne peut donc pas être plié."
   },
   "foldExport": {
-    "title": "Exporter la séquence de pliage"
+    "fold": "FOLD",
+    "foldHint": "Toutes les étapes dans un seul fichier, à partir de la feuille à plat.",
+    "oneFile": "{{steps}} · 1 fichier",
+    "title": "Exporter la séquence"
   },
   "foldImport": {
     "batch": {
@@ -567,7 +570,7 @@
     "dragHelp": "Faites glisser l’image pour choisir l’angle.",
     "drawFailed": "Impossible de dessiner l’aperçu.",
     "drawingDiagrams": "Dessin des diagrammes…",
-    "loadFailed": "L’exportation vidéo n’a pas pu être chargée. Vérifiez votre connexion et réessayez.",
+    "loadFailed": "L’exportation vidéo n’a pas pu être chargée. Vérifiez votre connexion, puis rechargez Ori Studio.",
     "making": "Création de la vidéo",
     "noStepSelected": "Sélectionnez une étape qui a une image pour l’exporter seule.",
     "notOnDesktop": "L’application de bureau ne peut pas créer de vidéos sur cet ordinateur\u00a0: essayez Ori Studio dans Chrome ou Firefox.",
@@ -599,7 +602,6 @@
     "speedNormal": "Normale",
     "speedSlow": "Lente",
     "then": "{{first}} {{next}}",
-    "title": "Exporter en vidéo",
     "undrawable": "Ce navigateur ne peut pas dessiner le modèle en 3D, il n’y a donc pas de vidéo à exporter.",
     "unrecordable": "Ce navigateur ne peut pas créer de vidéos MP4\u00a0: essayez un navigateur récent ou l’application de bureau."
   },

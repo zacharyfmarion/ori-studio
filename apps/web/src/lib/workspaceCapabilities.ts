@@ -132,6 +132,7 @@ export type FoldIoCapabilityId =
   | 'fold.send-to-edit'
   | 'fold.send-to-diagram'
   | 'fold.send-path-to-diagram'
+  | 'fold.export'
   | 'fold.export-fold'
   | 'fold.export-step'
   | 'fold.export-steps'
@@ -650,7 +651,7 @@ export function getWorkspaceCapabilities(
       input.diagramStepCount > 0
         ? t(
             'common:capability.exportDiagramHint',
-            'Export the diagram as a PDF, as one SVG or as a file for each step'
+            'Export the diagram as a PDF, as one SVG, as a file for each step or as a video'
           )
         : t('common:capability.noDiagramToExport', 'Add a step to the diagram to export it')
     ),
@@ -1705,6 +1706,13 @@ function foldIoCapabilities(
       t(
         'common:capability.foldSendPathToDiagramHint',
         'Add every step up to the one on screen to the end of the diagram, linked to them'
+      )
+    ),
+    'fold.export': out(
+      t('common:capability.foldExport', 'Export Sequence...'),
+      t(
+        'common:capability.foldExportHint',
+        'Export the steps shown as a video, as a picture of each or as one FOLD file'
       )
     ),
     // A 3D state is written as a 3D frame (`implementation-plans/fold-3d-folds.md`, "Downstream").

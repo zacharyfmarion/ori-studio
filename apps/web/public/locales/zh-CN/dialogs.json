@@ -226,14 +226,13 @@
     "retry": "重试",
     "sameSize": "所有步骤画布相同",
     "sameSizeHelp": "每个文件都采用下面的尺寸，使各步骤对齐。关闭后，每个文件按其图裁切。",
-    "saveFailed": "无法导出：{{message}}",
     "sizeMm": "{{width}} × {{height}} 毫米",
     "sizePx": "{{width}} × {{height}} 像素",
     "spreadCount_other": "{{count}} 个跨页",
     "spreadLabel": "第 {{first}}–{{last}} 页",
+    "stepFiles": "步骤文件",
     "stepLabel": "第 {{number}} 步",
     "stepNumbersHelp": "每个步骤编号在其文件中的印法：在左上角，在步骤所画内容的左上方，以粗体放在文字之前，或不印。更改之前与页面相同。",
-    "steps": "步骤文件 (ZIP)",
     "stepsHint": "每一步一张图，可用于你自己的版式。",
     "stop": "停止",
     "svg": "SVG",
@@ -246,6 +245,7 @@
     "turnsLeftOut_other": "步骤之间的 {{count}} 个翻面或旋转会印在页面上，但单步文件中不包含。",
     "unfitPage": "第 {{pages}} 页即使缩到最小也放不下它的步骤，会超出页边距打印。",
     "unfitPages": "第 {{pages}} 页即使缩到最小也放不下各自的步骤，会超出页边距打印。",
+    "video": "视频",
     "width": "宽度",
     "writingPdf": "正在生成 PDF…"
   },
@@ -364,7 +364,10 @@
     "vertexUnsplitJunction": "折线相交于一个并非顶点的位置，因此该顶点无法折叠。"
   },
   "foldExport": {
-    "title": "导出折叠序列"
+    "fold": "FOLD",
+    "foldHint": "从平整的纸开始，所有步骤都在一个文件里。",
+    "oneFile": "{{steps}} · 1 个文件",
+    "title": "导出序列"
   },
   "foldImport": {
     "batch": {
@@ -543,7 +546,7 @@
     "dragHelp": "拖动画面可选择视角。",
     "drawFailed": "无法绘制预览。",
     "drawingDiagrams": "正在绘制图解…",
-    "loadFailed": "无法加载视频导出功能。请检查网络连接后重试。",
+    "loadFailed": "无法加载视频导出功能。请检查网络连接，然后重新加载 Ori Studio。",
     "making": "正在制作视频",
     "noStepSelected": "请先选择一个带图的步骤，再单独导出它。",
     "notOnDesktop": "桌面应用无法在这台电脑上制作视频，请尝试在 Chrome 或 Firefox 中使用 Ori Studio。",
@@ -573,7 +576,6 @@
     "speedNormal": "正常",
     "speedSlow": "慢",
     "then": "{{first}}{{next}}",
-    "title": "导出视频",
     "undrawable": "此浏览器无法以 3D 绘制模型，因此没有可导出的视频。",
     "unrecordable": "此浏览器无法制作 MP4 视频，请尝试更新的浏览器或桌面应用。"
   },

@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { foldVideoLackNote } from '../../../fold/video/foldVideoLackNote';
 import type { FoldVideoExportBinding } from '../../../fold/video/useFoldVideoExport';
+import { ExportFoot } from '../../paperExport/ExportFoot';
 import { Button } from '../../ui/Button';
 import { DialogFootNote } from '../../ui/DialogFootNote';
 import { ProgressBar } from '../../ui/ProgressBar';
@@ -14,10 +15,7 @@ export function FoldVideoFooter({ binding }: { binding: FoldVideoExportBinding }
   const settling = work === 'stopping' || work === 'saving';
   const confirm = t('dialogs:foldVideo.confirm', 'Export video');
   return (
-    <div className={styles.footer}>
-      <div className={styles.note}>
-        <Note binding={binding} />
-      </div>
+    <ExportFoot note={<Note binding={binding} />}>
       {/* Refused rather than disabled while they wait: disabled, the one just pressed would drop focus. */}
       <Button
         size="sm"
@@ -39,7 +37,7 @@ export function FoldVideoFooter({ binding }: { binding: FoldVideoExportBinding }
           )}
         </span>
       </Button>
-    </div>
+    </ExportFoot>
   );
 }
 

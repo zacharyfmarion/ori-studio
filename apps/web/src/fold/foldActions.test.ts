@@ -24,9 +24,7 @@ function deps(): FoldActionDeps {
     importCp: vi.fn(),
     sendToEdit: vi.fn(),
     sendToDiagram: vi.fn(),
-    exportFold: vi.fn(),
-    exportSteps: vi.fn(),
-    exportVideo: vi.fn(),
+    export: vi.fn(),
   };
 }
 
@@ -74,9 +72,7 @@ describe('buildFoldActions', () => {
       'send-to-edit',
       'send-to-diagram',
       'send-path-to-diagram',
-      'export-fold',
-      'export-steps',
-      'export-video',
+      'export',
       '—',
       'delete-step',
     ]);
@@ -229,16 +225,9 @@ describe('buildFoldActions', () => {
   it('exports the active path once it has folded, read-only or not', () => {
     const bound = deps();
     const actions = buildFoldActions(at({ readOnly: true, state: 'broken' }), bound);
-    const out = ['export-fold', 'export-steps', 'export-video'] as const;
-    expect(out.map((id) => [command(actions, id).label, command(actions, id).disabled])).toEqual([
-      ['Export FOLD…', false],
-      ['Export steps…', false],
-      ['Export video…', false],
-    ]);
-    for (const id of out) command(actions, id).run();
-    expect(bound.exportFold).toHaveBeenCalledOnce();
-    expect(bound.exportSteps).toHaveBeenCalledOnce();
-    expect(bound.exportVideo).toHaveBeenCalledOnce();
+    expect(command(actions, 'export')).toMatchObject({ label: 'Export…', disabled: false });
+    command(actions, 'export').run();
+    expect(bound.export).toHaveBeenCalledOnce();
 
     const cases = [
       ['replaying', 'Still folding the steps.'],
@@ -247,12 +236,11 @@ describe('buildFoldActions', () => {
     ] as const;
     for (const [path, hint] of cases) {
       const blocked = buildFoldActions(at({ path }), deps());
-      for (const id of out) expect(command(blocked, id)).toMatchObject({ disabled: true, hint });
+      expect(command(blocked, 'export')).toMatchObject({ disabled: true, hint });
     }
     // The flat sheet alone has nothing to carry, as the menu's capability says.
     const empty = buildFoldActions(at({ stepCount: 0 }), deps());
-    for (const id of out)
-      expect(command(empty, id)).toMatchObject({ disabled: true, hint: 'Fold a step first' });
+    expect(command(empty, 'export')).toMatchObject({ disabled: true, hint: 'Fold a step first' });
   });
 
   it('sends the ready selected state to Edit regardless of later steps or read-only status', () => {

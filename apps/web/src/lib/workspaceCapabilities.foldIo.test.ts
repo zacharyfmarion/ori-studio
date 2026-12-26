@@ -14,6 +14,7 @@ const FOLD_IO: WorkspaceCapabilityId[] = [
   'fold.import-sample-pleat-in-eighths',
   'fold.start-from-edit-folded-figure',
   'fold.send-to-edit',
+  'fold.export',
   'fold.export-fold',
   'fold.export-step',
   'fold.export-steps',

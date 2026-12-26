@@ -1,4 +1,4 @@
-import { lazyModule } from '../lib/lazyModule';
+import { lazyModule, type LazyModuleOptions } from '../lib/lazyModule';
 import type * as FoldEntry from './foldEntry';
 
 /**
@@ -23,8 +23,8 @@ export type Fold = typeof FoldEntry;
 const fold = lazyModule<Fold>(() => import('./foldEntry'));
 
 /** Load Fold's code, once, whoever asks; a failed load is not remembered. */
-export function loadFold(): Promise<Fold> {
-  return fold.load();
+export function loadFold(asked?: LazyModuleOptions): Promise<Fold> {
+  return fold.load(asked);
 }
 
 /** Fold's code if it has loaded, without asking for it. */

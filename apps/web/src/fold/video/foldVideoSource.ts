@@ -13,7 +13,7 @@ import {
   type FoldStepNode,
 } from '../document/foldSequenceDocument';
 import { flatSceneOf, isPlacedFoldScene } from '../engine/foldEngineWire';
-import type { FoldHandOffBlock } from '../io/foldHandOffs';
+import type { FoldHandOffBlock } from '../io/foldLandedPath';
 import { foldPathReady, type FoldPathReady } from '../io/foldSessionWaits';
 import { isCollapse } from '../sequence/foldCreaseCoverage';
 import { foldCardEye, foldPlacedSides, type FoldPlacedSides } from '../sequence/foldSeenSides';

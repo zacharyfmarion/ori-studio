@@ -361,13 +361,68 @@ describe('FoldVideoPlayer', () => {
     expect(player.playing()).toBe(true);
   });
 
-  it('lets go of a picture that arrives after its screen has gone', async () => {
+  it('stands still while its screen is gone, and plays on from there once it is back', async () => {
+    await playing();
+    clock.frame(500);
+    // The picture of the start, then the one of now.
+    await studio.answer();
+    await studio.answer();
+    player.setScreen(null);
+    expect(player.playing()).toBe(false);
+    expect(clock.pendingFrames).toBe(0);
+    clock.wait(5000);
+    const asked = studio.asked.length;
+    player.refresh();
+    expect(studio.asked).toHaveLength(asked);
+
+    player.setScreen({ size: { width: 400, height: 400 }, show });
+    expect(studio.last.moment).toEqual(momentAt(500));
+    // The picture that is on the screen already.
+    await studio.answer(null);
+    expect(player.playing()).toBe(true);
+    clock.frame(500);
+    await studio.answer(null);
+    expect(studio.last.moment).toEqual(momentAt(1000));
+  });
+
+  it('does not play on by itself where it was paused, or had ended', async () => {
+    const leaveAndComeBack = async () => {
+      player.setScreen(null);
+      player.setScreen({ size: { width: 400, height: 400 }, show });
+      await studio.answer(null);
+    };
+    await playing();
+    player.pause();
+    await studio.answer(null);
+    await leaveAndComeBack();
+    expect(player.playing()).toBe(false);
+    player.play();
+    clock.frame(LENGTH);
+    await studio.answer();
+    await studio.answer();
+    await leaveAndComeBack();
+    expect(player.playing()).toBe(false);
+    expect(player.position().frame).toBe(player.position().frames);
+  });
+
+  it('that begins while its screen is gone starts once it is there', async () => {
+    player.setScreen(null);
+    player.begin(true);
+    expect(studio.asked).toEqual([]);
+    clock.wait(5000);
+    player.setScreen({ size: { width: 400, height: 400 }, show });
+    expect(studio.last.moment).toEqual(momentAt(0));
+    await studio.answer();
+    expect(player.playing()).toBe(true);
+  });
+
+  it('shows a picture that arrives late on the screen it was asked for: it is not drawn twice', async () => {
     player.begin(true);
     player.setScreen(null);
     const late = bitmap();
     await studio.answer(late);
-    expect(show).not.toHaveBeenCalled();
-    expect(late.close).toHaveBeenCalled();
+    expect(show).toHaveBeenCalledExactlyOnceWith(late);
+    expect(player.playing()).toBe(false);
   });
 
   it('tells its listeners only of what they can see', async () => {

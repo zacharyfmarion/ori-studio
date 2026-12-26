@@ -251,7 +251,6 @@ export function DiagramPanel() {
         onRefreshAll={refreshAll}
         onStopRun={stopStepsRun}
         onExport={() => void handleMenuAction('file.exportDiagram')}
-        onExportVideo={() => void handleMenuAction('file.exportDiagramVideo')}
         onPrint={() => void handleMenuAction('file.printDiagram')}
         printing={printing}
         drawerSlot={setViewDrawerSlot}

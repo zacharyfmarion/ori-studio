@@ -2319,9 +2319,6 @@
       "deleteStep": "Удалить этот шаг",
       "deleteStepAndFollowing": "Удалить этот шаг и все следующие",
       "drawPatternTitle": "Нарисовать весь паттерн складок следующего шага",
-      "exportFold": "Экспорт FOLD…",
-      "exportSteps": "Экспорт шагов…",
-      "exportVideo": "Экспорт видео…",
       "foldKind": "Складка",
       "importCp": "Импорт CP…",
       "lockedHint": "Этот шаг создан в более новой версии Ori Studio.",
@@ -2371,7 +2368,6 @@
       "update": "Обновить из CP"
     },
     "header": {
-      "moreExports": "Другие способы экспорта",
       "moreVerbs": "Импорт, отправка и экспорт",
       "moreVerbsButExport": "Разворачивание, импорт и отправка"
     },

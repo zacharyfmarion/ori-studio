@@ -238,16 +238,15 @@
     "retry": "Reintentar",
     "sameSize": "Mismo lienzo para todos los pasos",
     "sameSizeHelp": "Cada archivo tiene el tamaño de abajo, para que los pasos queden alineados. Si se desactiva, cada archivo se recorta a su dibujo.",
-    "saveFailed": "No se pudo exportar: {{message}}",
     "sizeMm": "{{width}} × {{height}} mm",
     "sizePx": "{{width}} × {{height}} px",
     "spreadCount_one": "{{count}} doble página",
     "spreadCount_many": "{{count}} dobles páginas",
     "spreadCount_other": "{{count}} dobles páginas",
     "spreadLabel": "Páginas {{first}}–{{last}}",
+    "stepFiles": "Archivos de pasos",
     "stepLabel": "Paso {{number}}",
     "stepNumbersHelp": "Cómo se imprime el número de cada paso en su archivo: en la esquina superior izquierda, junto a la parte superior izquierda de lo que dibuja el paso, en negrita antes de su texto, o no se imprime. Igual que en las páginas hasta que lo cambies.",
-    "steps": "Archivos de pasos (ZIP)",
     "stepsHint": "Una imagen de cada paso, para una maquetación propia.",
     "stop": "Detener",
     "svg": "SVG",
@@ -262,6 +261,7 @@
     "turnsLeftOut_other": "Las {{count}} vueltas entre pasos se imprimen en las páginas; los archivos de pasos las omiten.",
     "unfitPage": "La página {{pages}} no puede contener sus pasos, ni siquiera al tamaño más pequeño, y se imprime fuera de sus márgenes.",
     "unfitPages": "Las páginas {{pages}} no pueden contener sus pasos, ni siquiera al tamaño más pequeño, y se imprimen fuera de sus márgenes.",
+    "video": "Vídeo",
     "width": "Ancho",
     "writingPdf": "Creando el PDF…"
   },
@@ -380,7 +380,10 @@
     "vertexUnsplitJunction": "Los pliegues se cruzan en un punto que no es un vértice, así que ese vértice no se puede plegar."
   },
   "foldExport": {
-    "title": "Exportar secuencia de plegado"
+    "fold": "FOLD",
+    "foldHint": "Todos los pasos en un solo archivo, empezando por la hoja plana.",
+    "oneFile": "{{steps}} · 1 archivo",
+    "title": "Exportar la secuencia"
   },
   "foldImport": {
     "batch": {
@@ -567,7 +570,7 @@
     "dragHelp": "Arrastra la imagen para elegir el ángulo.",
     "drawFailed": "No se pudo dibujar la vista previa.",
     "drawingDiagrams": "Dibujando los diagramas…",
-    "loadFailed": "No se pudo cargar la exportación de vídeo. Revisa la conexión e inténtalo de nuevo.",
+    "loadFailed": "No se pudo cargar la exportación de vídeo. Revisa la conexión y recarga Ori Studio.",
     "making": "Creando el vídeo",
     "noStepSelected": "Selecciona un paso que tenga imagen para exportarlo solo.",
     "notOnDesktop": "La aplicación de escritorio no puede crear vídeos en este ordenador: prueba con Ori Studio en Chrome o Firefox.",
@@ -599,7 +602,6 @@
     "speedNormal": "Normal",
     "speedSlow": "Lenta",
     "then": "{{first}} {{next}}",
-    "title": "Exportar vídeo",
     "undrawable": "Este navegador no puede dibujar el modelo en 3D, así que no hay ningún vídeo que exportar.",
     "unrecordable": "Este navegador no puede crear vídeos MP4: prueba con uno actual o con la aplicación de escritorio."
   },

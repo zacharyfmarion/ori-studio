@@ -1,0 +1,18 @@
+.name,
+.error {
+  margin-right: auto;
+  font-size: 0.72rem;
+}
+
+.error {
+  color: var(--status-danger);
+}
+
+/* Cut short where the footer has no room for all of it. */
+.name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

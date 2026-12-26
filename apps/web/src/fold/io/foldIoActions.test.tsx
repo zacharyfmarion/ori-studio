@@ -46,16 +46,12 @@ describe('Fold’s io verbs beside the menu', () => {
     FOLD_IO_ACTION_DEPS.drawPattern();
     FOLD_IO_ACTION_DEPS.importCp();
     FOLD_IO_ACTION_DEPS.sendToEdit();
-    FOLD_IO_ACTION_DEPS.exportFold();
-    FOLD_IO_ACTION_DEPS.exportSteps();
-    FOLD_IO_ACTION_DEPS.exportVideo();
+    FOLD_IO_ACTION_DEPS.export();
     expect(menu.handleMenuAction.mock.calls).toEqual([
       ['fold.draw-pattern'],
       ['fold.import-cp'],
       ['fold.send-to-edit'],
-      ['fold.export-fold'],
-      ['fold.export-steps'],
-      ['fold.export-video'],
+      ['fold.export'],
     ]);
   });
 

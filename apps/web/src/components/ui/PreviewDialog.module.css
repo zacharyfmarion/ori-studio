@@ -7,3 +7,74 @@
 .surface:focus {
   outline: none;
 }
+
+/*
+ * The title bar with tabs in it: as tall as the plain one
+ * (`simple-modal__header`) and with its words set the same. Its ground is the
+ * darker one, so that the chosen tab, on the dialog's own, is one with the page
+ * under it.
+ */
+.bar {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--border-default);
+  background: var(--bg-primary);
+}
+
+.title {
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: stretch;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-right: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+/* Over the bar's own line, which the chosen tab covers and the others let through. */
+.tabs {
+  min-width: 0;
+  margin-bottom: -1px;
+}
+
+.close {
+  flex: none;
+  margin: var(--space-3) var(--space-3) var(--space-3) auto;
+}
+
+/* Where the window is narrow, the tabs are a row of their own under the title. */
+.bar[data-stacked] {
+  display: grid;
+  grid-template: 'title close' auto 'tabs tabs' auto / minmax(0, 1fr) auto;
+}
+
+.bar[data-stacked] .title {
+  grid-area: title;
+  min-width: 0;
+  border-right: 0;
+}
+
+.bar[data-stacked] .tabs {
+  grid-area: tabs;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.bar[data-stacked] .close {
+  grid-area: close;
+}
+
+/* The page of one tab: as tall as the dialog lets it be, which its form fills. */
+.panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.panel[hidden] {
+  display: none;
+}
