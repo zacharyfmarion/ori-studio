@@ -14,9 +14,11 @@ import {
 import { cpStep } from '../../diagram/document/diagramSteps.fixtures';
 import { DEFAULT_DIAGRAM_EXPORT_SETTINGS } from '../../diagram/export/diagramExportSettings';
 import type { PdfWriter } from '../../diagram/export/diagramPdf';
+import * as stepFiles from '../../diagram/export/stepFiles';
 import type { DiagramExportDependencies } from '../../diagram/export/useDiagramExport';
 import { FIXTURE_FONTS, fixtureSubsetter } from '../../diagram/fonts/diagramFonts.fixtures';
 import type { FontSubsetter } from '../../diagram/fonts/fontSubset';
+import * as diagramPages from '../../diagram/pages/diagramPages';
 import { overflowingDiagram } from '../../diagram/pages/pageOverflow.fixtures';
 import type { FileService } from '../../platform/fileService';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -635,6 +637,23 @@ describe('DiagramExportDialog', () => {
     expect(exportButton().textContent).toBe('Export PNGs as ZIP');
     // Only an export is remembered.
     expect(useSettingsStore.getState().diagramExport).toEqual(DEFAULT_DIAGRAM_EXPORT_SETTINGS);
+  });
+
+  it('lays the pages and the step files out once each, however often their tabs are gone back to', async () => {
+    const pages = vi.spyOn(diagramPages, 'preparedPages');
+    const files = vi.spyOn(stepFiles, 'prepareStepFiles');
+    try {
+      await open();
+      expect(files).not.toHaveBeenCalled();
+      for (const name of ['Step files', 'PDF', 'Video', 'SVG', 'Step files', 'PDF'])
+        await choose(name);
+      expect(caption()).toBe('210 × 297 mm · 1 page');
+      expect(pages).toHaveBeenCalledOnce();
+      expect(files).toHaveBeenCalledOnce();
+    } finally {
+      pages.mockRestore();
+      files.mockRestore();
+    }
   });
 
   it('opens on the kind of file exported last, a video too', async () => {

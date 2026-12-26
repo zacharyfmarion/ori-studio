@@ -24,6 +24,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { trackDiagramExported } from '../../analytics';
 import { reportError } from '../../monitoring';
+import { useLastShown } from '../../components/paperExport/useLastShown';
 import { paperPngSize } from '../../lib/paper/paperPng';
 import { PT_PER_MM, type PaperSvgResult } from '../../lib/paper/paperSvg';
 import { pngCanvasLimitForPlatform, pngFitsCanvas } from '../../lib/paper/pngCanvasLimits';
@@ -228,17 +229,21 @@ export function useDiagramExport(
 
   const pdf = draft.kind === 'pdf';
   const svg = draft.kind === 'svg';
-  // The PDF and the SVG print the pages; switching between them keeps them.
+  // The PDF and the SVG print the pages. They and the step files are each laid
+  // out when a tab of theirs is first shown, and kept for when it is gone back to.
   const printed = pdf || svg;
-  const pages = useMemo<PreparedDiagramPages | null>(
-    () => (ready && printed ? preparedPages(document, ready.fonts, ready.subsetter) : null),
-    [ready, printed, document]
+  const pagesShown = useLastShown(kind, ['pdf', 'svg']) !== null;
+  const filesShown = useLastShown(kind, ['steps']) !== null;
+  const laidOut = useMemo<PreparedDiagramPages | null>(
+    () => (ready && pagesShown ? preparedPages(document, ready.fonts, ready.subsetter) : null),
+    [ready, pagesShown, document]
   );
+  const pages = printed ? laidOut : null;
   const sheetLayout = useMemo(() => (pages && svg ? sheetLayoutOf(pages) : null), [pages, svg]);
   const { number, text, sameSize, modelSize, widthMm, heightMm, transparent } = draft;
-  const files = useMemo<PreparedStepFiles | null>(
+  const prepared = useMemo<PreparedStepFiles | null>(
     () =>
-      ready && !printed
+      ready && filesShown
         ? prepareStepFiles(document, ready.fonts, ready.subsetter, {
             number,
             text,
@@ -249,8 +254,9 @@ export function useDiagramExport(
             transparent,
           })
         : null,
-    [ready, printed, document, number, text, sameSize, modelSize, widthMm, heightMm, transparent]
+    [ready, filesShown, document, number, text, sameSize, modelSize, widthMm, heightMm, transparent]
   );
+  const files = printed ? null : prepared;
 
   const count = pages ? pages.layout.pages.length : (files?.files.length ?? 0);
   // The pager walks the SVG's spreads, and the others' pages or files.
