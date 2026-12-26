@@ -51,6 +51,7 @@
 //! advances the *smallest* component, leaves the silhouette identical, and reads
 //! as a broken button.
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::cancel::Cancelled;
@@ -111,7 +112,7 @@ pub enum Fold3dOrderError {
         second: (SeedKind, usize),
     },
     /// Two layers that each have to lie above the other, once what the paper
-    /// forces is followed through the layers between them ([`explain`]).
+    /// forces is followed through the layers between them ([`contradiction`]).
     ///
     /// As much of a proof as [`Self::ContradictorySeeds`], but no two creases
     /// say it by themselves, so there are none to name.
@@ -371,7 +372,16 @@ impl Fold3dOrderEnumerator {
         cells: &CellIndex,
         constraints: &Fold3dConstraints,
     ) -> Result<Self, Fold3dOrderError> {
-        let plan = plan(census, cells, constraints)?;
+        let plan = match plan(census, cells, constraints) {
+            Ok(plan) => plan,
+            Err(error) => return Err(explain(error, census, cells, constraints)?),
+        };
+        // Before the search, not after it: over layers that contradict each
+        // other the search has nothing to find, and can take longer than anyone
+        // will wait to run out of places to look.
+        if let Some((upper, lower)) = contradiction(census, cells, constraints)? {
+            return Err(Fold3dOrderError::ContradictoryLayers { upper, lower });
+        }
         let mut components = Vec::with_capacity(plan.components.len());
         for (position, component) in plan.components.into_iter().enumerate() {
             components.push(ComponentSolver::new(position, component)?);
@@ -628,15 +638,18 @@ impl ComponentSolver {
         }
         // Same reasoning as `search_error`: the odometer polls for a stop, so
         // discarding its error discards the cancel with it.
-        let next = self
-            .enumerator
-            .next(self.enumerator.valid_count())
-            .map_err(|error| match error {
-                PermutationError::Cancelled => Fold3dOrderError::Cancelled,
-                PermutationError::InvalidDigit { .. } => Fold3dOrderError::SearchFailed {
+        let next = match self.enumerator.next(self.enumerator.valid_count()) {
+            Ok(next) => next,
+            Err(PermutationError::Cancelled) => return Err(Fold3dOrderError::Cancelled),
+            // Giving up on the solution after this one is no reason to lose this
+            // one.
+            Err(PermutationError::Exhausted { .. }) => 0,
+            Err(PermutationError::InvalidDigit { .. }) => {
+                return Err(Fold3dOrderError::SearchFailed {
                     component: self.position,
-                },
-            })?;
+                });
+            }
+        };
         self.has_next = next > 0;
         self.current = overlap.hierarchy;
         Ok(true)
@@ -779,13 +792,10 @@ fn plan(
     })
 }
 
-/// `error`, told as exactly as it can be: a search that came back with nothing
-/// becomes the two layers that prove there is nothing to find, when there are
+/// `error`, told as exactly as it can be: a problem that could not be put
+/// together becomes the two layers that prove it has no answer, when there are
 /// two such.
-///
-/// The search cannot tell the two apart itself. It can stop early, and what it
-/// runs into can follow from its own guesses.
-pub fn explain(
+fn explain(
     error: Fold3dOrderError,
     census: &Fold3dCensus,
     cells: &CellIndex,
@@ -806,6 +816,12 @@ pub fn explain(
 /// Every relation read here is forced by the paper, so both halves of the pair
 /// are too. A pair that two creases settle outright comes before one that takes
 /// the layers between them to see.
+///
+/// A coupling is followed as what it is, one pair's order giving another's, and
+/// not through the cut the search reads it against. It can carry an order from
+/// one component to another, so the components are closed again until nothing
+/// new comes out. Only what is forced is followed: `None` is not a promise that
+/// an order exists.
 pub fn contradiction(
     census: &Fold3dCensus,
     cells: &CellIndex,
@@ -815,21 +831,98 @@ pub fn contradiction(
     let mut components = Vec::with_capacity(groups.builders.len());
     for (position, builder) in groups.builders.iter().enumerate() {
         match builder.localise(position) {
-            Ok(component) => components.push(component),
+            Ok(component) => components.push(Some(component)),
             Err(error) if error.is_cancelled() => return Err(Cancelled),
             Err(error) => {
                 if let Some(pair) = error.contradicting_layers() {
                     return Ok(Some(pair));
                 }
+                components.push(None);
             }
         }
     }
-    for component in &components {
-        if let Some(pair) = component.contradiction()? {
-            return Ok(Some(pair));
+
+    let owner: BTreeMap<(usize, usize), usize> = groups
+        .variables
+        .iter()
+        .zip(&groups.label)
+        .map(|(variable, &group)| (variable.faces, group))
+        .collect();
+    let couplings: Vec<&Coupling> = constraints
+        .couplings
+        .iter()
+        .filter(|coupling| {
+            owner.contains_key(&ordered(coupling.first))
+                && owner.contains_key(&ordered(coupling.second))
+        })
+        .collect();
+
+    // Whether the lower-numbered face of a pair is the upper layer.
+    let mut decided: BTreeMap<(usize, usize), bool> = BTreeMap::new();
+    let mut open: BTreeSet<usize> = (0..components.len()).collect();
+    while !open.is_empty() {
+        for position in std::mem::take(&mut open) {
+            let Some(component) = components[position].as_mut() else {
+                continue;
+            };
+            if let Some(pair) = component.close_or_contradict()? {
+                return Ok(Some(pair));
+            }
+            for relation in &component.hierarchy.relations {
+                let upper = component.global_faces[relation.upper_face];
+                let lower = component.global_faces[relation.lower_face];
+                if decide(&mut decided, upper, lower) == Some(false) {
+                    return Ok(Some((upper, lower)));
+                }
+            }
+        }
+        for coupling in &couplings {
+            for (from, to) in [
+                (coupling.first, coupling.second),
+                (coupling.second, coupling.first),
+            ] {
+                let Some(&low_is_upper) = decided.get(&ordered(from)) else {
+                    continue;
+                };
+                let from_holds = low_is_upper == (from.0 < from.1);
+                let (upper, lower) = if from_holds == coupling.same {
+                    to
+                } else {
+                    (to.1, to.0)
+                };
+                match decide(&mut decided, upper, lower) {
+                    Some(true) => {}
+                    Some(false) => return Ok(Some((upper, lower))),
+                    None => {
+                        let position = owner[&ordered(to)];
+                        if let Some(component) = components[position].as_mut()
+                            && component.relate(upper, lower)
+                        {
+                            open.insert(position);
+                        }
+                    }
+                }
+            }
         }
     }
     Ok(None)
+}
+
+/// Record `upper` above `lower`: `None` when that is new, and otherwise whether
+/// it agrees with what was already recorded.
+fn decide(
+    decided: &mut BTreeMap<(usize, usize), bool>,
+    upper: usize,
+    lower: usize,
+) -> Option<bool> {
+    let low_is_upper = upper < lower;
+    match decided.entry(ordered((upper, lower))) {
+        Entry::Occupied(entry) => Some(*entry.get() == low_is_upper),
+        Entry::Vacant(entry) => {
+            entry.insert(low_is_upper);
+            None
+        }
+    }
 }
 
 /// Which constraints a problem is put together from.
@@ -837,8 +930,9 @@ pub fn contradiction(
 enum Scope {
     /// All of them: what the search has to satisfy.
     Search,
-    /// Only what the paper forces. A coupling is read against a cut, which is a
-    /// tie-break of ours, so what follows from one proves nothing.
+    /// Only what the paper forces. The search reads a coupling against a cut,
+    /// which is a tie-break of ours, so what follows from one that way proves
+    /// nothing; [`contradiction`] follows them itself.
     Proof,
 }
 
@@ -1236,10 +1330,30 @@ impl ComponentInput {
         }
     }
 
-    /// Two layers the given relations put above each other both ways, in global
-    /// face ids. Only a proof when every relation is ([`Scope::Proof`]).
-    fn contradiction(&self) -> Result<Option<(usize, usize)>, Cancelled> {
+    /// Add `upper` above `lower`, given as global face ids. `false` when this
+    /// component does not hold both.
+    fn relate(&mut self, upper: usize, lower: usize) -> bool {
+        let local = |face: usize| self.global_faces.binary_search(&face).ok();
+        let (Some(upper_face), Some(lower_face)) = (local(upper), local(lower)) else {
+            return false;
+        };
+        self.hierarchy.relations.push(HierarchyRelation {
+            upper_face,
+            lower_face,
+        });
+        true
+    }
+
+    /// Close the given relations in place, or name two layers they put above
+    /// each other both ways, in global face ids. Only a proof when every
+    /// relation is ([`Scope::Proof`]).
+    fn close_or_contradict(&mut self) -> Result<Option<(usize, usize)>, Cancelled> {
         match self.closure() {
+            Ok((hierarchy, conditions)) => {
+                self.hierarchy = hierarchy;
+                self.conditions = conditions;
+                Ok(None)
+            }
             Err(AdditionalEstimationError::Contradiction {
                 upper_face,
                 lower_face,
@@ -1249,7 +1363,7 @@ impl ComponentInput {
                 .copied()
                 .zip(self.global_faces.get(lower_face).copied())),
             Err(error) if error.is_cancelled() => Err(Cancelled),
-            Ok(_) | Err(_) => Ok(None),
+            Err(_) => Ok(None),
         }
     }
 }

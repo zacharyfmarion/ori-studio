@@ -1296,7 +1296,10 @@ profile), and what is the largest plausible `faces_total` (it sets the
   **do** become fallible, deliberately and with an enumerated four-line test
   diff; that is the one exception and it is argued in
   [the adjudication](#adjudicating-the-token-threading-strategy).
-- **Do not make `CombinationGenerator::process` fallible** (`combination.rs:249`).
+- **Superseded 2026-12-25:** `process` now returns a typed error for a stop, apart
+  from `Ok(false)`, because one call can run for minutes and the ≤15 ms bound for
+  site 6 was wrong. As written: do not make `CombinationGenerator::process`
+  fallible (`combination.rs:249`).
   It returns `bool` where `false` means "no combinations left"; a cancelled
   `false` is a fabricated algorithmic result. Checkpoint its caller
   (`permutation.rs:902`), which already returns a `Result`.

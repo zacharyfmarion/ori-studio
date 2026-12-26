@@ -253,7 +253,7 @@ pub fn cell_index(
         let mut covering: BTreeSet<Vec<usize>> = BTreeSet::new();
         for component in connected_components(&segments) {
             out.components += 1;
-            let graph = FoldGraph::from_segments(&component, true);
+            let graph = FoldGraph::from_cell_segments(&component);
             if !graph.include_faces {
                 return Err(CellError::ArrangementRefused {
                     plane: plane_id,
@@ -492,6 +492,52 @@ mod tests {
             let graph = FoldGraph::from_segments(&part, true);
             assert!(graph.include_faces);
             assert_eq!(graph.faces.len(), 1);
+        }
+    }
+
+    /// One layer's 1,200 edge under another's two 600 edges, whose shared vertex
+    /// rounding left 8.77e-8 off it: near enough to be the same line, and at this
+    /// size just past what the ported parallel test accepts, so the overlay
+    /// leaves the long edge whole. The same sheet at half the size is split.
+    ///
+    /// The numbers are a user's figure's, drawn twice in one file at those two
+    /// sizes, where only the smaller copy got a layer order.
+    #[test]
+    fn an_edge_left_whole_by_its_size_still_traces() {
+        let overlay = |scale: f64| {
+            let p = |x: f64, y: f64| Point::new(x * scale, y * scale);
+            let middle = p(600.0, 8.77e-8);
+            let rings = [
+                vec![p(0.0, 0.0), p(1200.0, 0.0), p(1200.0, 400.0), p(0.0, 400.0)],
+                vec![
+                    p(0.0, 0.0),
+                    middle,
+                    p(1200.0, 0.0),
+                    p(1200.0, 300.0),
+                    p(0.0, 300.0),
+                ],
+            ];
+            let mut segments = Vec::new();
+            for ring in &rings {
+                for k in 0..ring.len() {
+                    segments.push(LineSegment::with_color(
+                        ring[k],
+                        ring[(k + 1) % ring.len()],
+                        LineColor::Black0,
+                    ));
+                }
+            }
+            prepare_subface_segments(&segments).expect("not cancellable in a test")
+        };
+
+        for (scale, traces) in [(1.0, false), (0.5, true)] {
+            let graph = FoldGraph::from_segments(&overlay(scale), true);
+            assert_eq!(graph.include_faces, traces, "unsealed, scale {scale}");
+        }
+        for scale in [1.0, 0.5] {
+            let graph = FoldGraph::from_cell_segments(&overlay(scale));
+            assert!(graph.include_faces, "scale {scale}");
+            assert_eq!(graph.faces.len(), 2, "scale {scale}");
         }
     }
 
