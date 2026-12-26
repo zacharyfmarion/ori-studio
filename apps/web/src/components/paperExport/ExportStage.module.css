@@ -1,0 +1,90 @@
+/*
+ * The preview side of an export page (ExportStage.tsx). The ground is a
+ * container of a known size, so a picture can be a box of its own shape at fit
+ * in it, which its shadow and its background then cover, and no more.
+ */
+.column {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-auto-rows: auto;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 0;
+}
+
+.stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 280px;
+  overflow: hidden;
+  /* No border, as the other export dialogs draw none (theirs names a token theme.css lacks). */
+  border-radius: var(--radius);
+  background: var(--bg-primary);
+  container-type: size;
+}
+
+.stage > * {
+  grid-area: 1 / 1;
+}
+
+.sheet {
+  --inset: var(--space-3);
+
+  position: relative;
+  width: min(
+    calc(100cqw - 2 * var(--inset)),
+    calc((100cqh - 2 * var(--inset)) * var(--page-aspect, 1))
+  );
+  aspect-ratio: var(--page-aspect, 1);
+}
+
+.sheet[data-ground='white'],
+.sheet[data-ground='transparent'] {
+  background: #ffffff;
+  box-shadow: 0 0 0 1px var(--border-subtle);
+}
+
+.sheet[data-ground='transparent'] {
+  background: repeating-conic-gradient(#dcdcdc 0% 25%, #ffffff 0% 50%) 0 0 / 12px 12px;
+}
+
+.sheet > img:only-child {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.note {
+  position: absolute;
+  inset: auto var(--space-3) var(--space-3);
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  text-align: center;
+}
+
+.caption {
+  min-height: 1.2em;
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.note[data-tone='error'],
+.caption[data-tone='error'] {
+  color: var(--status-danger);
+}
+
+/* Its share of a narrow window is the window's to give. */
+@media (max-width: 620px) {
+  .stage {
+    min-height: 0;
+  }
+}

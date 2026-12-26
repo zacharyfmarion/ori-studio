@@ -1,0 +1,26 @@
+/*
+ * What a FOLD file holds, on its sheet (FoldFilePage.tsx): the crease pattern up
+ * and to the right, the model over its corner. Each is as large as its box lets
+ * it be, whatever its shape, and keeps to the box's outer corner.
+ */
+.pattern,
+.model {
+  position: absolute;
+  object-fit: contain;
+}
+
+.pattern {
+  top: 13%;
+  right: 12%;
+  width: 64%;
+  height: 64%;
+  object-position: right top;
+}
+
+.model {
+  bottom: 13%;
+  left: 11%;
+  width: 48%;
+  height: 48%;
+  object-position: left bottom;
+}

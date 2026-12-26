@@ -49,6 +49,23 @@ vi.mock('../../analytics/runtime', async (importOriginal) => ({
   track,
 }));
 vi.mock('sonner', () => ({ toast: { success: toastSuccess, error: vi.fn() } }));
+// Fold's code, as the gateway imports it: the page of the Video tab (`DiagramVideoPage.test.tsx`).
+vi.mock('../../workspaces/foldEntry', async () => {
+  const { PreviewDialogPage } = await import('../ui/PreviewDialog');
+  return {
+    DiagramVideoExportPage: ({ active, close }: { active: boolean; close: () => void }) => (
+      <PreviewDialogPage
+        active={active}
+        onClose={close}
+        onSubmit={() => undefined}
+        busy={false}
+        preview={null}
+        options={null}
+        footer={<button type="submit">Export video</button>}
+      />
+    ),
+  };
+});
 
 let subsetter: FontSubsetter;
 beforeAll(async () => {
@@ -84,6 +101,7 @@ beforeEach(() => {
     }
   );
   useSettingsStore.setState({ diagramExport: DEFAULT_DIAGRAM_EXPORT_SETTINGS });
+  useDiagramExportUiStore.setState({ request: null, held: false });
   saveBinaryFile = vi.fn(async (options: { suggestedName: string }) => ({
     name: options.suggestedName,
     path: null,
@@ -113,15 +131,26 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The window its store has open, on `document`. */
+function OpenDialog({ document }: { document: DiagramDocument }) {
+  const request = useDiagramExportUiStore((state) => state.request);
+  if (!request) return null;
+  return (
+    <DiagramExportDialog
+      key={request.id}
+      request={request}
+      diagram={document}
+      dependencies={dependencies}
+    />
+  );
+}
+
 async function open(document: DiagramDocument = diagram()) {
+  act(() => useDiagramExportUiStore.getState().open({ returnFocus: null, loadId: 0 }));
   act(() =>
     root.render(
       <TooltipProvider>
-        <DiagramExportDialog
-          request={{ id: 1, returnFocus: null, loadId: 0 }}
-          diagram={document}
-          dependencies={dependencies}
-        />
+        <OpenDialog document={document} />
       </TooltipProvider>
     )
   );
@@ -132,7 +161,13 @@ async function open(document: DiagramDocument = diagram()) {
 
 const button = (name: string) =>
   [...host.querySelectorAll('button')].find((candidate) => candidate.textContent?.trim() === name)!;
-const exportButton = () => host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+/** The page on show's: another tab's stays behind it. */
+const exportButton = () =>
+  [...host.querySelectorAll<HTMLButtonElement>('button[type="submit"]')].find(
+    (candidate) => !candidate.closest('[hidden]')
+  )!;
+const tab = (name: string) => byRole(host, 'tab', name) as HTMLButtonElement;
+const shownTab = () => host.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
 const caption = () => host.querySelector('p[aria-live="polite"]')!.textContent;
 const notice = () => host.querySelector('[role="status"]')?.textContent ?? '';
 const radio = (name: string) =>
@@ -143,6 +178,14 @@ const radio = (name: string) =>
 async function click(element: HTMLElement) {
   await act(async () => {
     element.click();
+  });
+  await act(async () => {});
+}
+
+/** Turns to a tab as a press on it does. */
+async function choose(name: string) {
+  await act(async () => {
+    tab(name).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
   });
   await act(async () => {});
 }
@@ -165,7 +208,7 @@ describe('DiagramExportDialog', () => {
     // The setup it lays out, and the name the save is offered.
     expect(host.textContent).toContain('Page setupA4 Portrait · Flow, 9 steps per page');
     expect(host.textContent).toContain('Crane.pdf');
-    await click(radio('Step files (ZIP)'));
+    await choose('Step files');
     expect(host.textContent).toContain('Crane.zip');
   });
 
@@ -254,7 +297,7 @@ describe('DiagramExportDialog', () => {
 
   it('writes a file for each step with a picture, one at a time in the pager, into one ZIP', async () => {
     await open();
-    await click(radio('Step files (ZIP)'));
+    await choose('Step files');
     expect(caption()).toBe('80 × 100 mm · 2 files · ZIP');
     expect(notice()).toContain('Step 2 has no picture and will be skipped.');
     expect(host.textContent).toContain('Step 1 · 1 of 2');
@@ -315,7 +358,7 @@ describe('DiagramExportDialog', () => {
 
     it('starts as the pages print them, offers the pages’ choices, and remembers the one picked', async () => {
       await open();
-      await click(radio('Step files (ZIP)'));
+      await choose('Step files');
       expect(stepNumbers().textContent).toBe('By drawing');
       expect(shownText()).toEqual(['1', 'Fold in half.']);
       expect(await pick('Before text')).toEqual([
@@ -345,7 +388,7 @@ describe('DiagramExportDialog', () => {
         page: { ...made.page, stepNumberDisplay: 'caption' as const },
       };
       await open(caption);
-      await click(radio('Step files (ZIP)'));
+      await choose('Step files');
       expect(stepNumbers().textContent).toBe('Before text');
       await pick('At corner');
       await pick('Before text');
@@ -355,7 +398,7 @@ describe('DiagramExportDialog', () => {
 
     it('offers Before text only while the files print their instructions, and comes back to it', async () => {
       await open();
-      await click(radio('Step files (ZIP)'));
+      await choose('Step files');
       await pick('Before text');
       await click(instruction());
       // With no text to go before, by the drawing, as the pages put a number standing apart.
@@ -381,7 +424,7 @@ describe('DiagramExportDialog', () => {
       ...document,
       page: { ...document.page, titleBlock: PAGE_SETTINGS.titleBlock.legacy },
     });
-    await click(radio('SVG'));
+    await choose('SVG');
     expect(host.textContent).toContain('Every page on one sheet, as spreads.');
     expect(host.textContent).toContain('First page: Left');
     expect(host.textContent).toContain('Crane.svg');
@@ -426,7 +469,7 @@ describe('DiagramExportDialog', () => {
       0
     );
     await open({ ...document, page: { ...document.page, firstPageSide: 'right' } });
-    await click(radio('SVG'));
+    await choose('SVG');
     expect(host.textContent).toContain('First page: Right');
     expect(caption()).toBe('420 × 604 mm · 2 pages · 2 spreads');
     expect(host.textContent).toContain('Page 1 · 1 of 2');
@@ -469,7 +512,7 @@ describe('DiagramExportDialog', () => {
       expect.objectContaining({ format: 'pdf', enlarged_step_bucket: '<=1' })
     );
     await open(document);
-    await click(radio('Step files (ZIP)'));
+    await choose('Step files');
     expect(notice()).toContain(
       'Enlarge arrows print only on the pages; the step files leave them out.'
     );
@@ -495,7 +538,7 @@ describe('DiagramExportDialog', () => {
         0
       )
     );
-    await click(radio('Step files (ZIP)'));
+    await choose('Step files');
     expect(notice()).not.toContain('Enlarge arrows');
     expect(notice()).not.toContain('enlarge arrows');
   });
@@ -504,10 +547,10 @@ describe('DiagramExportDialog', () => {
     await open(diagram('Fold 𠀀'));
     expect(notice()).toContain('so a PDF can’t be made');
     expect(exportButton().disabled).toBe(true);
-    await click(radio('Step files (ZIP)'));
+    await choose('Step files');
     expect(notice()).toContain('the files draw a box for each');
     expect(exportButton().disabled).toBe(false);
-    await click(radio('SVG'));
+    await choose('SVG');
     expect(notice()).toContain('the SVG leaves them to the fonts of whatever opens it');
     expect(exportButton().disabled).toBe(false);
   });
@@ -537,7 +580,7 @@ describe('DiagramExportDialog', () => {
       text: 'Fold the corner up to the edge, then unfold. '.repeat(300),
     };
     await open({ ...document, steps: [document.steps[0]!, document.steps[1]!, long] });
-    await click(radio('Step files (ZIP)'));
+    await choose('Step files');
     await click(button('PNG'));
     await click(button('600 dpi'));
     await click(
@@ -571,6 +614,81 @@ describe('DiagramExportDialog', () => {
     } finally {
       activatePanel.mockRestore();
     }
+  });
+
+  it('keeps what was chosen on each tab while others are looked at', async () => {
+    await open();
+    expect(allByRole(host, 'tab').map(accessibleName)).toEqual([
+      'PDF',
+      'SVG',
+      'Step files',
+      'Video',
+    ]);
+    await click(radio('Print shop'));
+    await choose('Step files');
+    await click(button('PNG'));
+    await choose('Video');
+    await choose('PDF');
+    expect(radio('Print shop').getAttribute('aria-checked')).toBe('true');
+    expect(exportButton().textContent).toBe('Export PDF');
+    await choose('Step files');
+    expect(exportButton().textContent).toBe('Export PNGs as ZIP');
+    // Only an export is remembered.
+    expect(useSettingsStore.getState().diagramExport).toEqual(DEFAULT_DIAGRAM_EXPORT_SETTINGS);
+  });
+
+  it('opens on the kind of file exported last, a video too', async () => {
+    await open();
+    expect(shownTab()).toBe('PDF');
+    await choose('Step files');
+    await click(exportButton());
+    expect(useDiagramExportUiStore.getState().request).toBeNull();
+    await open();
+    expect(shownTab()).toBe('Step files');
+    act(() => {
+      const { request, closeRequest } = useDiagramExportUiStore.getState();
+      closeRequest(request!.id);
+      useSettingsStore.setState({
+        diagramExport: { ...DEFAULT_DIAGRAM_EXPORT_SETTINGS, kind: 'video' },
+      });
+    });
+    await open();
+    expect(shownTab()).toBe('Video');
+    // The pages are not laid out for a tab that has not been shown.
+    expect(host.querySelector('p[aria-live="polite"]')).toBeNull();
+    await choose('PDF');
+    expect(caption()).toBe('210 × 297 mm · 1 page');
+  });
+
+  it('says why a file was not written on its own tab alone', async () => {
+    writePdf.mockRejectedValueOnce(new Error('The disk is full.'));
+    const alert = () => host.querySelector('[role="alert"]')?.textContent;
+    await open();
+    await click(exportButton());
+    expect(alert()).toBe('Couldn’t export: The disk is full.');
+    expect(reportError).toHaveBeenCalledOnce();
+    await choose('SVG');
+    expect(alert()).toBeUndefined();
+    await choose('PDF');
+    expect(alert()).toBe('Couldn’t export: The disk is full.');
+  });
+
+  it('stays on its tab while the file is being written, whatever asks for another', async () => {
+    let fail: (cause: Error) => void = () => {};
+    writePdf.mockImplementation(() => new Promise((_, reject) => (fail = reject)));
+    await open();
+    await click(exportButton());
+    expect(tab('Video').disabled).toBe(true);
+    await choose('Video');
+    // As the desktop's menu bar asks.
+    act(() =>
+      useDiagramExportUiStore.getState().open({ returnFocus: null, loadId: 0, tab: 'video' })
+    );
+    expect(shownTab()).toBe('PDF');
+    await act(async () => fail(new Error('The disk is full.')));
+    expect(tab('Video').disabled).toBe(false);
+    await choose('Video');
+    expect(shownTab()).toBe('Video');
   });
 
   it('stops a PDF being written when the dialog closes, and saves nothing', async () => {
@@ -611,7 +729,7 @@ describe('DiagramExportModal', () => {
   it('closes a request whose diagram goes away or is replaced, rather than reopening it on another', () => {
     const dialog = () => host.querySelector('[role="dialog"]');
     act(() => useWorkspaceStore.setState({ diagram: diagram(), diagramLoadId: 7 }));
-    act(() => useDiagramExportUiStore.getState().open(null, 7));
+    act(() => useDiagramExportUiStore.getState().open({ returnFocus: null, loadId: 7 }));
     act(() =>
       root.render(
         <TooltipProvider>
@@ -628,7 +746,7 @@ describe('DiagramExportModal', () => {
     expect(dialog()).toBeNull();
 
     // Another project's diagram in its place: closed too.
-    act(() => useDiagramExportUiStore.getState().open(null, 7));
+    act(() => useDiagramExportUiStore.getState().open({ returnFocus: null, loadId: 7 }));
     expect(dialog()).not.toBeNull();
     act(() => useWorkspaceStore.setState({ diagram: diagram(), diagramLoadId: 8 }));
     expect(useDiagramExportUiStore.getState().request).toBeNull();

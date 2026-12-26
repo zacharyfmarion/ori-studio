@@ -2123,8 +2123,6 @@
       "deleteStep": "Delete this step",
       "deleteStepAndFollowing": "Delete this step and what follows",
       "drawPatternTitle": "Draw the next step’s whole crease pattern",
-      "exportFold": "Export FOLD…",
-      "exportSteps": "Export steps…",
       "foldKind": "Fold",
       "importCp": "Import CP…",
       "lockedHint": "This step was made with a newer Ori Studio.",
@@ -2174,7 +2172,6 @@
       "update": "Update from CP"
     },
     "header": {
-      "moreExports": "More ways to export",
       "moreVerbs": "Import, send and export",
       "moreVerbsButExport": "Unfold, import and send"
     },

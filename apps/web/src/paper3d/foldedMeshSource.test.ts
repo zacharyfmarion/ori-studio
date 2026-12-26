@@ -1,8 +1,21 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { Point3 } from '@oristudio/layer-spread';
 import { cameraUniforms, type CameraUniforms } from '@treemaker/origami-simulator';
-import { shaderScreenPoint } from '@treemaker/origami-simulator/testing';
-import { folded3dDrawPasses, perspectiveCreaseDepthBias } from './foldedMeshSource';
+import {
+  createGlStateMachine,
+  describeGlEvent,
+  shaderScreenPoint,
+} from '@treemaker/origami-simulator/testing';
+import {
+  FoldedMeshSource,
+  folded3dDrawPasses,
+  perspectiveCreaseDepthBias,
+  type Folded3dMeshPayload,
+} from './foldedMeshSource';
 import type { Folded3dSkin } from './folded3dMesh';
+import { folded3dMeshPayload } from './folded3dWindow';
+import { precreasedStacks } from './spatialFrameEmulator.testSupport';
+import { FRAME_SETTINGS } from './spatialFrameCalls.testSupport';
 
 const OPAQUE = { showFaces: true, showEdges: true, faceAlpha: 1 };
 
@@ -202,6 +215,95 @@ describe('breaking a folded figure into draws', () => {
     );
     expect(fallback).toHaveLength(1);
     expect(fallback[0]!.edgeRange).toEqual({ start: 0, count: 2 });
+  });
+});
+
+describe('posing a mesh’s paper', () => {
+  const NOTHING = { faceIndexStart: 0, faceIndexCount: 0, edgeStart: 0, edgeCount: 0 };
+
+  /** Three layers of paper lying flat, each point of them put through `place`. */
+  function stack(place: (p: Point3) => Point3): Folded3dMeshPayload {
+    const { order, mesh } = precreasedStacks(2, [{ columns: 2, layers: 3 }]);
+    const xyz = Array.from(mesh.positions);
+    const positions = Array.from({ length: xyz.length / 3 }, (_, v) =>
+      place(xyz.slice(3 * v, 3 * v + 3) as Point3)
+    );
+    const creases = mesh.edgeIndices.length / 2;
+    return folded3dMeshPayload({
+      positions: Float32Array.from(positions.flat()),
+      topology: {
+        faceIndices: mesh.faceIndices,
+        edgeIndices: mesh.edgeIndices,
+        edgeAssignments: new Uint8Array(creases),
+        textureDim: Math.ceil(Math.sqrt(positions.length)),
+      },
+      center: [0, 0, 0],
+      radius: 2,
+      sheet: 2,
+      skins: [],
+      translucent: NOTHING,
+      undetermined: NOTHING,
+      spatial: {
+        ...order,
+        planes: order.planes.map((plane) => ({
+          ...plane,
+          normal: place(plane.normal),
+          origin: place(plane.origin),
+        })),
+      },
+    }).payload;
+  }
+  const flat = stack((p) => p);
+  const turnedOver = stack(([x, y, z]) => [x, -y, -z]);
+
+  /** A source drawing `payload`, the draws of its next frame, and the places it last sent. */
+  function drawn(payload: Folded3dMeshPayload) {
+    const machine = createGlStateMachine({ width: 256, height: 256 });
+    const uploads = vi.spyOn(machine.gl, 'texImage2D');
+    const source = FoldedMeshSource.create(
+      {
+        getContext: () => machine.gl,
+        addEventListener: () => undefined,
+      } as unknown as OffscreenCanvas,
+      payload
+    )!;
+    const frame = (camera: CameraUniforms) => {
+      const first = machine.events.length;
+      source.render(camera, FRAME_SETTINGS);
+      return machine.events.slice(first).map(describeGlEvent);
+    };
+    const places = () =>
+      uploads.mock.calls
+        .map((call) => (call as unknown[])[8])
+        .filter((data) => data instanceof Float32Array)
+        .at(-1);
+    return { source, frame, places };
+  }
+
+  /** The stack lies across the depth axis, so these see it from its two sides. */
+  const above = cameraUniforms({ yaw: 0, pitch: -Math.PI / 2, zoom: 1 }, [0, 0, 0], 2, 256, 256);
+  const below = cameraUniforms({ yaw: 0, pitch: Math.PI / 2, zoom: 1 }, [0, 0, 0], 2, 256, 256);
+
+  it('draws it as a mesh made where it now is, from either side', () => {
+    const posed = drawn(flat);
+    posed.source.pose(new Float32Array(turnedOver.positions), turnedOver.spatial!.planes);
+    const made = drawn(turnedOver);
+    expect(posed.places()).toEqual(made.places());
+    for (const camera of [above, below]) expect(posed.frame(camera)).toEqual(made.frame(camera));
+    // Turning it over is turning it over: another layer is on top than was.
+    expect(posed.frame(above)).not.toEqual(drawn(flat).frame(above));
+  });
+
+  it('leaves the payload’s planes where they were', () => {
+    const before = structuredClone(flat.spatial!.planes);
+    drawn(flat).source.pose(new Float32Array(turnedOver.positions), turnedOver.spatial!.planes);
+    expect(flat.spatial!.planes).toEqual(before);
+  });
+
+  it('refuses a pose that does not place every plane', () => {
+    expect(() => drawn(flat).source.pose(new Float32Array(flat.positions), [])).toThrow(
+      'every plane'
+    );
   });
 });
 

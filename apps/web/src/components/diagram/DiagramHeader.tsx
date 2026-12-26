@@ -74,7 +74,7 @@ export function DiagramHeader({
   stepsRun: DiagramStepsRun | null;
   onRefreshAll: () => void;
   onStopRun: () => void;
-  /** Open the export dialog: a PDF of the pages, or a file for each step. */
+  /** Open the export window: the pages as a PDF or an SVG, a file for each step, or a video. */
   onExport: () => void;
   /** Print the pages, as the PDF prints them, through the print dialog. */
   onPrint: () => void;

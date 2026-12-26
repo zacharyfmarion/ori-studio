@@ -239,6 +239,23 @@ impl State {
             .map_err(|refused| self.with_direction_fix(op, refused, State::precrease_plain))
     }
 
+    /// This paper while a precrease of it is folded along the whole line,
+    /// before it is unfolded again; `report` is the precrease's. Refused when
+    /// no such fold moves just the layers the precrease creased.
+    pub fn precrease_folded(&self, report: &FoldReport) -> Result<State, Refused> {
+        let analysis = &report.analysis;
+        // The report's direction is the model's; the view turns it to the
+        // viewer's as it does the other way.
+        let seen = self.view().model_direction(analysis.direction);
+        let op = PlainFold::new(analysis.line, analysis.side, seen);
+        let seed = ResolvedSeed::Faces(analysis.moving.clone());
+        let folded = self.fold_as(&op, &seed, self.step() + 1)?;
+        if folded.report.analysis.moving != analysis.moving {
+            return Err(FoldRefusal::PrecreaseUnfoldMovedMore.into());
+        }
+        Ok(folded.state)
+    }
+
     /// Turn the model over: the view mirrors; no layer or letter changes.
     pub fn turn_over(&self) -> State {
         self.with_view(self.view().turned_over(), self.step() + 1)

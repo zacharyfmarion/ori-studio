@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { BookOpen, FileText, Images, Printer, Scissors } from 'lucide-react';
+import { Printer, Scissors } from 'lucide-react';
 import {
   STEP_FILE_DPIS,
   type DiagramExportSettings,
@@ -19,6 +19,7 @@ import { outsideMarginSentence } from '../../diagram/pages/marginLabels';
 import { exportUnfitSentence } from '../../diagram/pages/overflowLabels';
 import { pageSetupSummary, pageSideLabel } from '../../diagram/pages/pageSetupLabels';
 import { formatStepNumbers } from '../../lib/stepNumberList';
+import { ExportLead } from '../paperExport/ExportLead';
 import { Button } from '../ui/Button';
 import { NumberRow, SegmentedRow, StackedRow, ToggleRow } from '../ui/fieldRows';
 import { Notice } from '../ui/Notice';
@@ -28,12 +29,11 @@ import { StepNumbersRow } from './DiagramStepNumbersRow';
 import styles from './DiagramExportOptions.module.css';
 
 /**
- * The export dialog's options (D11): a PDF of the pages, to print at home or
- * at a print shop, the pages as one SVG in printed spreads, or a file for each
- * step, and how those are made; then a Notice of what the export will leave
- * out or cut. Presentation over the
- * dialog's draft (`useDiagramExport`): every control patches the draft and
- * nothing else.
+ * The export dialog's options (D11): what the tab's file is — a PDF of the
+ * pages, the pages as one SVG in printed spreads, or a file for each step —
+ * and how it is made; then a Notice of what the export will leave out or cut.
+ * Presentation over the dialog's draft (`useDiagramExport`): every control
+ * patches the draft and nothing else.
  */
 export function DiagramExportOptions({
   binding,
@@ -81,40 +81,16 @@ export function DiagramExportOptions({
 
   return (
     <>
-      <section className={styles.section}>
-        <OptionCards<DiagramExportSettings['kind']>
-          label={t('dialogs:diagramExport.kind', 'Export as')}
-          value={draft.kind}
-          onChange={(kind) => patch({ kind })}
-          columns={3}
-          options={[
-            {
-              value: 'pdf',
-              label: t('dialogs:diagramExport.pdf', 'PDF'),
-              description: t('dialogs:diagramExport.pdfHint', 'Every page, ready to print.'),
-              icon: <FileText size={16} />,
-            },
-            {
-              value: 'svg',
-              label: t('dialogs:diagramExport.svg', 'SVG'),
-              description: t(
-                'dialogs:diagramExport.svgHint',
-                'Every page on one sheet, as spreads.'
-              ),
-              icon: <BookOpen size={16} />,
-            },
-            {
-              value: 'steps',
-              label: t('dialogs:diagramExport.steps', 'Step files (ZIP)'),
-              description: t(
+      <ExportLead>
+        {pdf
+          ? t('dialogs:diagramExport.pdfHint', 'Every page, ready to print.')
+          : svg
+            ? t('dialogs:diagramExport.svgHint', 'Every page on one sheet, as spreads.')
+            : t(
                 'dialogs:diagramExport.stepsHint',
                 'A picture of each step, for a layout of your own.'
-              ),
-              icon: <Images size={16} />,
-            },
-          ]}
-        />
-      </section>
+              )}
+      </ExportLead>
 
       {pdf ? (
         <section className={styles.section}>

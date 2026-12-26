@@ -2,7 +2,6 @@ import {
   Undo2,
   BookImage,
   Download,
-  Images,
   RotateCcwSquare,
   RotateCw,
   Send,
@@ -52,10 +51,8 @@ export function FoldActionIcon({ icon, size = 14 }: { icon: FoldActionIconName; 
       return <Send size={size} aria-hidden="true" />;
     case 'send-to-diagram':
       return <BookImage size={size} aria-hidden="true" />;
-    case 'export-fold':
+    case 'export':
       return <Download size={size} aria-hidden="true" />;
-    case 'export-steps':
-      return <Images size={size} aria-hidden="true" />;
     case 'delete':
       return <Trash2 size={size} aria-hidden="true" />;
   }

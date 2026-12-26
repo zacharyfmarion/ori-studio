@@ -1,0 +1,27 @@
+/* What the video is to be, beside its preview (FoldVideoOptions.tsx). */
+.options {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+}
+
+.section {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* Off from the note under it, when there is one. */
+.section:not(:last-child) {
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+/* In line with the rows' own labels. */
+.help {
+  margin: 0;
+  padding-inline: var(--space-3);
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  line-height: 1.45;
+  text-wrap: pretty;
+}

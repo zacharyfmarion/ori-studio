@@ -1,0 +1,32 @@
+/* A long name gives way to the size after it. */
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.size {
+  flex: none;
+  white-space: pre;
+}
+
+/* The share done stands over the button's own words, which keep its width. */
+.export {
+  display: grid;
+  place-items: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.export > * {
+  grid-area: 1 / 1;
+}
+
+.export > [data-covered] {
+  visibility: hidden;
+}
+
+/* To be read, on a button that is off. */
+.share {
+  color: var(--text-primary);
+}

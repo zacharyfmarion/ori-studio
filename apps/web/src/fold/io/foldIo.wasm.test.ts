@@ -13,9 +13,7 @@ import {
 } from '../../generated/oristudio-cp-wasm/oristudio_cp_wasm';
 import { foldMagnitudeToDegrees } from '../../lib/foldAngle';
 import { parseNativeProjectFile } from '../../lib/nativeProjectFile';
-import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
-import type { FileService } from '../../platform/fileService';
-import type { PaperExportTarget } from '../../paperExport/paperExportTarget';
+import { DEFAULT_PAPER_STYLE, setPaperStyleField } from '../../lib/paper/paperStyle';
 import { createFoldEngineCalls } from '../engine/foldEngineCalls';
 import { createFoldEngineIoCalls } from '../engine/foldEngineIoCalls';
 import { FOLD_SAMPLES } from '../engine/foldEngineIoSamples';
@@ -45,9 +43,10 @@ import {
 import { foldHeldOnPaper } from './foldHeldSpot';
 import type { FoldHeldOnPaper } from '../engine/foldEngineIoWire';
 import { flatSceneOf, type FoldIsometry, type FoldScene } from '../engine/foldEngineWire';
+import { foldFilePicture } from './foldFilePicture';
 import {
-  exportFoldSequence,
-  openFoldStepsExport,
+  foldSequenceFile,
+  foldStepsTarget,
   sendFoldSequenceToEdit,
   type FoldHandOffDeps,
 } from './foldHandOffs';
@@ -60,8 +59,8 @@ import { lookingFrom } from '../canvas/placed/foldPlacedPicks.fixtures';
  * engine the worker runs — samples and a fixture `.cp` imported into an
  * empty sequence and committed as they landed, a pattern with several orders
  * pictured and chosen, a refusal said, then the sequence sent to Edit (which
- * the CP kernel's own loader reads back), exported as FOLD and as pages; and
- * a path through 3D states exported as FOLD, its 3D states as 3D frames.
+ * the CP kernel's own loader reads back), as FOLD and as pages; and a path
+ * through 3D states as FOLD, its 3D states as 3D frames, with its picture.
  *
  * Skipped when either bridge has not been built (a fresh worktree before
  * `build:wasm`); CI builds them before the web tests run.
@@ -183,9 +182,7 @@ function holdsStill(scene: FoldScene, at: readonly [number, number]): boolean {
 }
 
 function handOffDeps(session: FoldSession) {
-  const saved: string[] = [];
   const sent: string[] = [];
-  const exported: PaperExportTarget[] = [];
   const deps: FoldHandOffDeps = {
     session,
     t,
@@ -197,18 +194,12 @@ function handOffDeps(session: FoldSession) {
     },
     openSentFigure: vi.fn(async () => true),
     sentToEdit: vi.fn(),
-    fileService: () =>
-      ({
-        saveTextFile: async (options) => {
-          saved.push(options.contents);
-          return { name: options.suggestedName, path: null };
-        },
-      }) as FileService,
-    exportStyle: () => DEFAULT_PAPER_STYLE,
-    openPaperExport: (target) => exported.push(target),
   };
-  return { deps, saved, sent, exported };
+  return { deps, sent };
 }
+
+/** An SVG data URL's drawing. */
+const drawingOf = (url: string | null) => decodeURIComponent(url?.split(',')[1] ?? '');
 
 describe.skipIf(!available)('Import CP and the hand-offs over the built bridge', () => {
   beforeAll(async () => {
@@ -247,6 +238,16 @@ describe.skipIf(!available)('Import CP and the hand-offs over the built bridge',
       }
     }
     expect(deps.blocked).not.toHaveBeenCalled();
+
+    // The file has them, so its picture does, in a style that leaves them out of the model.
+    const lines = async (visible: boolean) => {
+      const style = setPaperStyleField(DEFAULT_PAPER_STYLE, 'auxCreases.visible', visible);
+      const { pattern, model } = await foldFilePicture(session, style);
+      return [pattern, model].map((url) => drawingOf(url).match(/<(path|line)/g)?.length);
+    };
+    const [shown, hidden] = [await lines(true), await lines(false)];
+    expect(hidden[0]).toBe(shown[0]);
+    expect(hidden[1]).toBeLessThan(shown[1]!);
   });
 
   it('imports each sample into an empty sequence, committed as it landed and replayed to the same state', async () => {
@@ -402,21 +403,42 @@ describe.skipIf(!available)('Import CP and the hand-offs over the built bridge',
     expect(await settled(flow)).toMatchObject({ phase: 'done', origin: 'fold' });
     expect(source.read().held?.document.steps).toHaveLength(1);
 
-    const { deps, saved, sent, exported } = handOffDeps(session);
+    const { deps, sent } = handOffDeps(session);
     await expect(sendFoldSequenceToEdit(deps)).resolves.toBe(true);
     const document = load_fold_file(sent[0]!);
     const snapshot = document_snapshot(document) as OristudioCpDocumentSnapshot;
     free_document(document);
     expect(snapshot.crease_pattern.line_segments.length).toBeGreaterThan(4);
 
-    await expect(exportFoldSequence(deps)).resolves.toBe(true);
-    const fold = JSON.parse(saved[0]!) as { file_title: string; file_frames: unknown[] };
+    expect(deps.blocked).not.toHaveBeenCalled();
+
+    const fold = JSON.parse(await foldSequenceFile(session, 'Imported')) as {
+      file_title: string;
+      file_frames: unknown[];
+    };
     expect(fold.file_title).toBe('Imported');
     expect(fold.file_frames).toHaveLength(2);
+    const { pattern, model } = await foldFilePicture(session, DEFAULT_PAPER_STYLE);
+    for (const drawing of [pattern, model]) expect(drawingOf(drawing)).toContain('<path');
 
-    await expect(openFoldStepsExport(deps, 'all')).resolves.toBe(true);
-    expect(exported[0]?.pages?.list.map((page) => page.label)).toEqual(['Step 1']);
-    expect(deps.blocked).not.toHaveBeenCalled();
+    const failed = vi.fn();
+    const steps = foldStepsTarget({
+      session,
+      t,
+      title: 'Imported',
+      exportStyle: DEFAULT_PAPER_STYLE,
+      failed,
+    });
+    expect(steps.pages?.list.map((page) => page.label)).toEqual(['Step 1']);
+    const page = await steps.buildScene({
+      page: 0,
+      style: DEFAULT_PAPER_STYLE,
+      markHidden: false,
+      background: null,
+      sheet: { mm: 60 },
+    });
+    expect(page?.items.length).toBeGreaterThan(4);
+    expect(failed).not.toHaveBeenCalled();
   });
 
   it('exports a path through 3D states, each as a 3D frame, and Edit opens its root with the open angles (raise-flap-3d.osf)', async () => {
@@ -428,9 +450,7 @@ describe.skipIf(!available)('Import CP and the hand-offs over the built bridge',
     if (!held) throw new Error('the fixture holds no sequence');
     // The reader as the file opens: the newest branch, the right half raised and then the corner beside it.
     source.set({ held, reader: initialFoldReaderState(held.document.id) });
-    const { deps, saved } = handOffDeps(session);
-    await expect(exportFoldSequence(deps)).resolves.toBe(true);
-    expect(deps.blocked).not.toHaveBeenCalled();
+    const text = await foldSequenceFile(session, 'Raised');
 
     interface Frame {
       frame_attributes: string[];
@@ -442,7 +462,7 @@ describe.skipIf(!available)('Import CP and the hand-offs over the built bridge',
       'oristudio:faces_matrix'?: number[][];
       'oristudio:faces_matrix3d'?: number[][];
     }
-    const fold = JSON.parse(saved[0]!) as { file_frames: Frame[] };
+    const fold = JSON.parse(text) as { file_frames: Frame[] };
     const frames = fold.file_frames;
     expect(frames.map((frame) => frame['oristudio:fold-step'])).toMatchObject([
       { schema: 1, step: 0 },
@@ -467,7 +487,7 @@ describe.skipIf(!available)('Import CP and the hand-offs over the built bridge',
     expect(frames[0]!['oristudio:faces_matrix']).toHaveLength(frames[0]!.faces_vertices.length);
 
     // Edit's kernel opens the file's root: the last state's creases, the two open ones at 90°.
-    const document = load_fold_file(saved[0]!);
+    const document = load_fold_file(text);
     const snapshot = document_snapshot(document) as OristudioCpDocumentSnapshot;
     free_document(document);
     const magnitudes = snapshot.crease_pattern.line_segments
@@ -475,6 +495,10 @@ describe.skipIf(!available)('Import CP and the hand-offs over the built bridge',
       .filter((magnitude): magnitude is number => magnitude != null)
       .map(foldMagnitudeToDegrees);
     expect(magnitudes).toEqual([90, 90]);
+
+    // The model as it stands in space, not flat, over the pattern.
+    const { pattern, model } = await foldFilePicture(session, DEFAULT_PAPER_STYLE);
+    for (const drawing of [pattern, model]) expect(drawingOf(drawing)).toContain('<path');
   });
 
   it('replays linked snapshots offline and marks affected descendants after an explicit update', async () => {

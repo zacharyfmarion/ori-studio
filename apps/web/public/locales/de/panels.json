@@ -2123,8 +2123,6 @@
       "deleteStep": "Diesen Schritt löschen",
       "deleteStepAndFollowing": "Diesen Schritt und alle folgenden löschen",
       "drawPatternTitle": "Das ganze Faltmuster des nächsten Schritts zeichnen",
-      "exportFold": "FOLD exportieren…",
-      "exportSteps": "Schritte exportieren…",
       "foldKind": "Faltart",
       "importCp": "CP importieren…",
       "lockedHint": "Dieser Schritt wurde mit einem neueren Ori Studio erstellt.",
@@ -2174,7 +2172,6 @@
       "update": "Aus CP aktualisieren"
     },
     "header": {
-      "moreExports": "Weitere Exportmöglichkeiten",
       "moreVerbs": "Importieren, senden und exportieren",
       "moreVerbsButExport": "Entfalten, importieren und senden"
     },

@@ -164,18 +164,19 @@ export function creaseRuns(
   const runs: (CreaseRun | null)[] = edges.map(() => null);
   edges.forEach((edge, start) => {
     if (!edge.joins || runs[start]) return;
-    // Back to the run's first edge and the vertex it starts at, then along
-    // it to its last; a straight run never closes, and the bounds say so.
-    let first = start;
-    let entry = edge.u;
-    for (let step = 0; step < edges.length; step += 1) {
-      const next = onward(first, entry);
+    // Each edge with the vertex the run enters it by: from this one back to
+    // the run's first, then on to its last. A long edge can carry on into a
+    // short one that does not carry on into it, its own far end being further
+    // off, so the way back is kept, not walked again. A straight run never
+    // closes, and the bounds say so.
+    const chain: Array<{ id: number; from: number }> = [{ id: start, from: edge.u }];
+    while (chain.length < edges.length) {
+      const { id, from } = chain[0]!;
+      const next = onward(id, from);
       if (next === undefined || next === start) break;
-      entry = far(next, entry);
-      first = next;
+      chain.unshift({ id: next, from: far(next, from) });
     }
-    // Each edge with the vertex the run enters it by.
-    const chain: Array<{ id: number; from: number }> = [{ id: first, from: entry }];
+    const first = chain[0]!.id;
     while (chain.length < edges.length) {
       const { id, from } = chain[chain.length - 1]!;
       const exit = far(id, from);

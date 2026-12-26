@@ -1237,6 +1237,33 @@ describe('SettingsModal', () => {
     ).toBe('M');
   });
 
+  it('takes the keyboard to its open section, keeps Tab inside, and hands it back as it closes', () => {
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    opener.focus();
+    renderModal('paper');
+    expect(document.activeElement).toBe(findExactButton('Paper'));
+
+    // Shift+Tab from its first control goes round to its last.
+    act(() => findExactButton('General').focus());
+    act(() => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Tab',
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+    });
+    expect(container?.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(findExactButton('General'));
+
+    act(() => useSettingsStore.getState().closeSettings());
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
   it('closes on Escape', () => {
     renderModal();
 

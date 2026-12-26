@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { cameraUniforms, type CameraUniforms, type OrbitView } from '@treemaker/origami-simulator';
+import {
+  cameraUniforms,
+  shadeFor,
+  type CameraUniforms,
+  type OrbitView,
+} from '@treemaker/origami-simulator';
 import { shaderScreenPoint } from '@treemaker/origami-simulator/testing';
 import fixture from '../../../../tests/fixtures/fold-angle-3d/spread-strip.render.json';
 import type { OristudioCpFolded3dRenderModel } from '../engine/oristudioCpTypes';
 import { DEFAULT_PAPER_STYLE } from '../lib/paper/paperStyle';
+import { lightVector } from '../lib/paper/paperStyleResolve';
 import {
   prepareSpatialMaterial,
   spatialMaterialMesh,
@@ -84,6 +90,14 @@ const vertex = (positions: Float32Array, v: number): [number, number, number] =>
   positions[3 * v + 1]!,
   positions[3 * v + 2]!,
 ];
+type Vector = readonly [number, number, number];
+const sub = (a: Vector, b: Vector): Vector => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a: Vector, b: Vector) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Vector, b: Vector): Vector => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
 /** Float32 on the GPU against float64 here, over frames under 1,000 px. */
 const PIXEL = 2e-3;
 
@@ -152,6 +166,34 @@ describe('the spatial projection agrees with the GPU', () => {
         }
       });
     }
+  });
+
+  it('lights every triangle on the side the eye sees, as the face shader does', () => {
+    const { azimuth, elevation } = DEFAULT_PAPER_STYLE.light;
+    const light = lightVector(azimuth, elevation);
+    // Straight down on one plane, or nearly: the other stands upright, or a little past
+    // it, and the eye, which is a point, still sees the side turned to it.
+    const above = [0, -0.05].map((yaw) =>
+      cameraFor(rest, { yaw, pitch: Math.PI / 2, zoom: 1 }, frames[0]!)
+    );
+    let past = 0;
+    for (const camera of [...cameras(rest), ...above]) {
+      const { corners, projected } = projectSpatialMesh(rest, camera);
+      const faces = spatialPaperScene(rest, camera, DEFAULT_PAPER_STYLE).items.filter(
+        (item) => item.kind === 'face' && item.hidden
+      );
+      expect(faces).toHaveLength(projected.triangles.length);
+      faces.forEach((face, t) => {
+        if (face.kind !== 'face') return;
+        const [a, b, c] = projected.triangles[t]!.map((v) => corners[v]!.view);
+        const normal = cross(sub(b!, a!), sub(c!, a!));
+        const seen =
+          dot(normal, sub([0, 0, camera.camDist], a!)) > 0 ? normal : sub([0, 0, 0], normal);
+        if (seen[2] <= 0) past++;
+        expect(face.shade).toBeCloseTo(shadeFor(seen, light), 9);
+      });
+    }
+    expect(past).toBeGreaterThan(0);
   });
 
   it('places a spread state where the spread uniform does (D17)', () => {

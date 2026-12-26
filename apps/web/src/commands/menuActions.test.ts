@@ -993,16 +993,25 @@ describe('menu actions', () => {
     }
   });
 
-  it('opens the Diagram export dialog from the File menu, to give focus back where it was', async () => {
+  it('opens the Diagram’s export window from the File menu, a video on its own tab, to give focus back where it was', async () => {
     const button = document.createElement('button');
     document.body.append(button);
     button.focus();
+    const { diagramLoadId: loadId } = useWorkspaceStore.getState();
+    const handle = createMenuActionHandler(createDeps());
     try {
-      await expect(createMenuActionHandler(createDeps())('file.exportDiagram')).resolves.toBe(true);
-      expect(useDiagramExportUiStore.getState().request).toMatchObject({ returnFocus: button });
+      await expect(handle('file.exportDiagram')).resolves.toBe(true);
+      const { request } = useDiagramExportUiStore.getState();
+      expect(request).toMatchObject({ loadId, tab: 'pdf' });
+      expect(request!.returnFocus).toBe(button);
+      // On the desktop its menu bar is live over the window, which turns to the tab asked for.
+      await expect(handle('file.exportDiagramVideo')).resolves.toBe(true);
+      expect(useDiagramExportUiStore.getState().request).toMatchObject({
+        id: request!.id,
+        tab: 'video',
+      });
     } finally {
-      const request = useDiagramExportUiStore.getState().request;
-      if (request) useDiagramExportUiStore.getState().closeRequest(request.id);
+      useDiagramExportUiStore.setState(useDiagramExportUiStore.getInitialState(), true);
       button.remove();
     }
   });

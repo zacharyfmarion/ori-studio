@@ -2,9 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const io = vi.hoisted(() => ({
-  runFoldIoCommand: vi.fn<(command: unknown, fileService?: unknown) => Promise<boolean>>(
-    async () => true
-  ),
+  runFoldIoCommand: vi.fn<(command: unknown) => Promise<boolean>>(async () => true),
   sendFoldStepsToDiagram: vi.fn<(scope: unknown) => Promise<boolean>>(async () => true),
 }));
 vi.mock('../fold/io/foldIoCommands', () => ({ runFoldIoCommand: io.runFoldIoCommand }));
@@ -67,17 +65,16 @@ describe('Fold’s imports and hand-offs in the menu', () => {
       'fold.export-fold',
       'fold.export-step',
       'fold.export-steps',
+      'fold.export-video',
     ]);
     expect(actionIds(fold?.items ?? []).every(isMenuActionId)).toBe(true);
   });
 
-  it('runs each as its Fold io verb, with the dispatcher’s file service', async () => {
-    const fileService = { surface: 'web' } as MenuActionDependencies['fileService'];
-    const handle = createMenuActionHandler({ fileService } as unknown as MenuActionDependencies);
+  it('runs each as its Fold io verb: every export the one window, on the tab it names', async () => {
+    const handle = createMenuActionHandler({} as unknown as MenuActionDependencies);
     const ran = async (id: string) => {
       io.runFoldIoCommand.mockClear();
       await expect(handle(id)).resolves.toBe(true);
-      expect(io.runFoldIoCommand.mock.calls[0]?.[1]).toBe(fileService);
       return io.runFoldIoCommand.mock.calls[0]?.[0];
     };
     expect(await ran('fold.draw-pattern')).toEqual({ kind: 'draw-pattern' });
@@ -90,9 +87,11 @@ describe('Fold’s imports and hand-offs in the menu', () => {
       kind: 'start-from-edit-folded-figure',
     });
     expect(await ran('fold.send-to-edit')).toEqual({ kind: 'send-to-edit' });
-    expect(await ran('fold.export-fold')).toEqual({ kind: 'export-fold' });
-    expect(await ran('fold.export-step')).toEqual({ kind: 'export-steps', scope: 'this' });
-    expect(await ran('fold.export-steps')).toEqual({ kind: 'export-steps', scope: 'all' });
+    expect(await ran('fold.export')).toEqual({ kind: 'export' });
+    expect(await ran('fold.export-fold')).toEqual({ kind: 'export', tab: 'fold' });
+    expect(await ran('fold.export-step')).toEqual({ kind: 'export', tab: 'steps', scope: 'this' });
+    expect(await ran('fold.export-steps')).toEqual({ kind: 'export', tab: 'steps', scope: 'all' });
+    expect(await ran('fold.export-video')).toEqual({ kind: 'export', tab: 'video' });
   });
 
   it('runs Send to Diagram as the Diagram’s own pull, by what it sends, not as a Fold io verb', async () => {
@@ -189,6 +188,6 @@ describe('Fold’s imports and hand-offs behind a modal dialog', () => {
 
     await expect(handleMenuAction('fold.export-fold')).resolves.toBe(true);
 
-    expect(io.runFoldIoCommand.mock.calls[0]?.[0]).toEqual({ kind: 'export-fold' });
+    expect(io.runFoldIoCommand.mock.calls[0]?.[0]).toEqual({ kind: 'export', tab: 'fold' });
   });
 });

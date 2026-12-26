@@ -1104,6 +1104,23 @@ describe('FieldRow', () => {
     expect(view.querySelector('[data-field-row]')?.getAttribute('data-divider')).toBe('none');
   });
 
+  it('gives a control with several words the room its short label leaves, where asked', () => {
+    const options = [
+      { id: 'square', label: 'Square' },
+      { id: 'wide', label: 'Wide' },
+    ];
+    const view = render(
+      <SegmentedRow label="Shape" value="square" options={options} onChange={() => {}} />
+    );
+    const row = () => view.querySelector('[data-field-row]');
+    expect(row()?.hasAttribute('data-short-label')).toBe(false);
+
+    rerender(
+      <SegmentedRow label="Shape" shortLabel value="square" options={options} onChange={() => {}} />
+    );
+    expect(row()?.hasAttribute('data-short-label')).toBe(true);
+  });
+
   it('is a button end to end for an action, holding nothing but text', () => {
     const onClick = vi.fn();
     const view = render(

@@ -24,7 +24,7 @@ import type {
 } from '../../lib/paper/paperScene';
 import { faceOutlineLines } from '../../lib/paper/paperSvg';
 import { sceneCutTo } from '../../lib/paper/wholeCreases';
-import { uncoveredSpans } from '../../lib/uncoveredSpans';
+import { coveringLine, spansNotUnder, type CoveringLine } from '../../lib/uncoveredSpans';
 
 /** A point as a mark's ends are kept: in picture units, the frame's longer side one, y down. */
 export type MarkPoint = readonly [number, number];
@@ -39,14 +39,6 @@ export interface CoveringMarks {
   lines: readonly (readonly [MarkPoint, MarkPoint])[];
   tolerance: number;
   key: string;
-}
-
-/** A mark as the filter tests it, in scene px. */
-interface SceneMark {
-  a: ScenePoint;
-  b: ScenePoint;
-  length: number;
-  box: readonly [number, number, number, number];
 }
 
 /**
@@ -112,7 +104,7 @@ export function sceneUnderMarks(
 ): PaperScene {
   const tolerance = covering.tolerance * unitPx;
   const marks = covering.lines.flatMap(([from, to]) =>
-    sceneMark(toScene(from), toScene(to), tolerance)
+    coveringLine(toScene(from), toScene(to), tolerance)
   );
   if (marks.length === 0) return scene;
   let changed = false;
@@ -141,25 +133,12 @@ export function sceneUnderMarks(
   return changed ? sceneCutTo(scene, items) : scene;
 }
 
-/** A mark in scene px, or nothing for one no longer than the tolerance: it lies along every line through its point. */
-function sceneMark(a: ScenePoint, b: ScenePoint, tolerance: number): SceneMark[] {
-  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  if (!(length > tolerance)) return [];
-  const box = [
-    Math.min(a[0], b[0]) - tolerance,
-    Math.min(a[1], b[1]) - tolerance,
-    Math.max(a[0], b[0]) + tolerance,
-    Math.max(a[1], b[1]) + tolerance,
-  ] as const;
-  return [{ a, b, length, box }];
-}
-
 /**
  * Whether any of `marks` comes within a face's box: a flat fold outlines
  * nearly every face, and one no mark comes near keeps its outline without its
  * sides being read.
  */
-function nearAMark(face: PaperFaceItem, marks: readonly SceneMark[]): boolean {
+function nearAMark(face: PaperFaceItem, marks: readonly CoveringLine[]): boolean {
   let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const ring of face.rings) {
     for (const [x, y] of ring) {
@@ -194,52 +173,11 @@ function outlineSides(face: PaperFaceItem): PaperLineItem[] {
  */
 function lineLeft(
   line: PaperLineItem,
-  marks: readonly SceneMark[],
+  marks: readonly CoveringLine[],
   tolerance: number
 ): PaperLineItem[] | null {
-  const [ax, ay] = line.a;
-  const [bx, by] = line.b;
-  const dx = bx - ax;
-  const dy = by - ay;
-  const length = Math.hypot(dx, dy);
-  if (!(length > tolerance)) return null;
-  const covered: (readonly [number, number])[] = [];
-  for (const mark of marks) {
-    const [minX, minY, maxX, maxY] = mark.box;
-    if (
-      Math.max(ax, bx) < minX ||
-      Math.min(ax, bx) > maxX ||
-      Math.max(ay, by) < minY ||
-      Math.min(ay, by) > maxY
-    )
-      continue;
-    // The shorter on the longer's line: run on past the shorter's ends, a stored point's rounding would tilt it.
-    const along =
-      length <= mark.length
-        ? offLine(line.a, mark.a, mark.b, mark.length) <= tolerance &&
-          offLine(line.b, mark.a, mark.b, mark.length) <= tolerance
-        : offLine(mark.a, line.a, line.b, length) <= tolerance &&
-          offLine(mark.b, line.a, line.b, length) <= tolerance;
-    if (!along) continue;
-    const at = ([x, y]: ScenePoint) => ((x - ax) * dx + (y - ay) * dy) / (length * length);
-    const [u, v] = [at(mark.a), at(mark.b)];
-    const overlap = (Math.min(1, Math.max(u, v)) - Math.max(0, Math.min(u, v))) * length;
-    if (overlap > tolerance) covered.push([u, v]);
-  }
-  if (covered.length === 0) return null;
-  return uncoveredSpans(covered, tolerance / length).map(([start, end]) =>
-    linePart(line, start, end)
-  );
-}
-
-/** How far `point` lies off the line through `a` and `b`, `length` apart. */
-function offLine(
-  [x, y]: ScenePoint,
-  [ax, ay]: ScenePoint,
-  [bx, by]: ScenePoint,
-  length: number
-): number {
-  return Math.abs((x - ax) * (by - ay) - (y - ay) * (bx - ax)) / length;
+  const left = spansNotUnder(line.a, line.b, marks, tolerance);
+  return left && left.map(([start, end]) => linePart(line, start, end));
 }
 
 /**

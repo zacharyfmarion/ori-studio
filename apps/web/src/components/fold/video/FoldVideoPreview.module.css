@@ -1,0 +1,51 @@
+/*
+ * The video's preview (FoldVideoPreview.tsx): its picture at fit on the stage
+ * (`ExportStage`), in the shape the file will have.
+ */
+/* A picture of the shape before stays whole until the first of the new one: it is never stretched. */
+.picture {
+  --inset: var(--space-3);
+
+  width: min(
+    calc(100cqw - 2 * var(--inset)),
+    calc((100cqh - 2 * var(--inset)) * var(--picture-aspect, 1))
+  );
+  aspect-ratio: var(--picture-aspect, 1);
+  background: var(--picture-background, #ffffff);
+  box-shadow: 0 0 0 1px var(--border-subtle);
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.picture[data-blank] {
+  background: none;
+}
+
+.picture[data-turnable] {
+  cursor: grab;
+  /* A finger turns the model here; it never scrolls the window. */
+  touch-action: none;
+}
+
+.picture[data-turnable]:active {
+  cursor: grabbing;
+}
+
+/* Why there is no picture to come. */
+.nothing {
+  max-width: 36ch;
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  text-align: center;
+}
+
+/* Over the corner, so nothing moves as it comes and goes. */
+.reset {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+}

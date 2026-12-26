@@ -1,6 +1,6 @@
 /**
  * The Diagram's export dialog: its options, what they would write, the
- * preview and the save (D11).
+ * preview and the save (D11), for the `kind` of file its tab is.
  *
  * The dialog edits a draft seeded from the remembered options, so closing it
  * without saving changes nothing, and a save remembers the draft. It exports
@@ -51,6 +51,7 @@ import { svgDataUrl } from '../pictures/stepPictureCache';
 import { browserPdfWriter, DiagramPdfError } from './browserPdfWriter';
 import {
   normalizeDiagramExportSettings,
+  type DiagramExportKind,
   type DiagramExportSettings,
 } from './diagramExportSettings';
 import { diagramPdfInput, type PdfWriter } from './diagramPdf';
@@ -64,10 +65,13 @@ export type DiagramExportStatus = 'loading' | 'ready' | 'failed';
 /** Where a save has got: writing (which closing stops), then saving (which it cannot). */
 export type DiagramExportPhase = 'writing' | 'saving';
 
+/** The options, but for the kind of file, which the tab says. */
+type DiagramExportOptionsDraft = Omit<DiagramExportSettings, 'kind'>;
+
 export interface DiagramExportBinding {
-  draft: DiagramExportSettings;
+  draft: DiagramExportOptionsDraft & { kind: DiagramExportKind };
   /** Change some options; nothing is remembered until a file is saved. */
-  patch: (next: Partial<DiagramExportSettings>) => void;
+  patch: (next: Partial<DiagramExportOptionsDraft>) => void;
   /** The fonts and the subsetter loading, ready, or not to be had. */
   status: DiagramExportStatus;
   /** The PDF's or the SVG's pages, or the step files: how many. */
@@ -180,6 +184,7 @@ function stepFilePreview(files: PreparedStepFiles, index: number) {
 
 export function useDiagramExport(
   document: DiagramDocument,
+  kind: DiagramExportKind,
   close: () => void,
   dependencies: DiagramExportDependencies = BROWSER_DIAGRAM_EXPORT
 ): DiagramExportBinding {
@@ -188,14 +193,15 @@ export function useDiagramExport(
   const { page } = document;
   // Through the normaliser, so a canvas that the number and the text no
   // longer fit grows to fit them.
-  const [draft, setDraft] = useState(() =>
+  const [options, setOptions] = useState<DiagramExportOptionsDraft>(() =>
     normalizeDiagramExportSettings(useSettingsStore.getState().diagramExport, page)
   );
   const patch = useCallback(
-    (next: Partial<DiagramExportSettings>) =>
-      setDraft((current) => normalizeDiagramExportSettings({ ...current, ...next }, page)),
+    (next: Partial<DiagramExportOptionsDraft>) =>
+      setOptions((current) => normalizeDiagramExportSettings({ ...current, ...next }, page)),
     [page]
   );
+  const draft = useMemo(() => ({ ...options, kind }), [options, kind]);
 
   const [loaded, setLoaded] = useState<Loaded | 'failed' | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -304,7 +310,8 @@ export function useDiagramExport(
 
   const [phase, setPhase] = useState<DiagramExportPhase | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  // Said on the tab it happened on, and no other.
+  const [failure, setFailure] = useState<{ kind: DiagramExportKind; message: string } | null>(null);
   const canExport =
     ready !== null && count > 0 && phase === null && !pngTooLarge && !(pdf && missing.length > 0);
 
@@ -321,7 +328,7 @@ export function useDiagramExport(
     const signal = aborter.current?.signal;
     if (!canExport || !ready || !signal) return;
     setPhase('writing');
-    setSaveError(null);
+    setFailure(null);
     // A frame for "Exporting…" before the pages are composed.
     await new Promise((resolve) => setTimeout(resolve, 0));
     const stem = fileStemOf(document);
@@ -366,13 +373,12 @@ export function useDiagramExport(
           );
           if (at >= 0) {
             const size = paperPngSize(written[at]!.page, draft.dpi);
-            setSaveError(
-              t(
-                'dialogs:diagramExport.pngFileTooLarge',
-                'Step {{number}} would be {{width}} × {{height}} px, too large for a PNG. Lower the resolution or the size.',
-                { number: files.files[at]!.number, width: size.width, height: size.height }
-              )
+            const message = t(
+              'dialogs:diagramExport.pngFileTooLarge',
+              'Step {{number}} would be {{width}} × {{height}} px, too large for a PNG. Lower the resolution or the size.',
+              { number: files.files[at]!.number, width: size.width, height: size.height }
             );
+            setFailure({ kind, message });
             return;
           }
         }
@@ -423,7 +429,7 @@ export function useDiagramExport(
     } catch (cause) {
       if (signal.aborted || (cause instanceof DOMException && cause.name === 'AbortError')) return;
       reportError(cause, { surface: 'diagram:export' });
-      setSaveError(saveErrorMessage(cause, t));
+      setFailure({ kind, message: saveErrorMessage(cause, t) });
     } finally {
       if (!signal.aborted) {
         setPhase(null);
@@ -434,6 +440,7 @@ export function useDiagramExport(
     canExport,
     ready,
     document,
+    kind,
     pdf,
     svg,
     pages,
@@ -490,7 +497,7 @@ export function useDiagramExport(
     phase,
     progress,
     busy: phase === 'saving',
-    saveError,
+    saveError: failure?.kind === kind ? failure.message : null,
     filename: exportFilename(fileStemOf(document), pdf ? 'pdf' : svg ? 'svg' : 'zip'),
     canExport,
     exportNow,

@@ -2027,8 +2027,6 @@
       "deleteStep": "このステップを削除",
       "deleteStepAndFollowing": "このステップと以降を削除",
       "drawPatternTitle": "次のステップの展開図全体を描きます",
-      "exportFold": "FOLD をエクスポート…",
-      "exportSteps": "ステップをエクスポート…",
       "foldKind": "折り方",
       "importCp": "CP をインポート…",
       "lockedHint": "このステップは新しい Ori Studio で作成されました。",
@@ -2078,7 +2076,6 @@
       "update": "展開図から更新"
     },
     "header": {
-      "moreExports": "その他の書き出し方法",
       "moreVerbs": "読み込み・送信・書き出し",
       "moreVerbsButExport": "展開・読み込み・送信"
     },

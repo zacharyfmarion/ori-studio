@@ -58,6 +58,10 @@
 //!   /** Each face's pose, plane and isometry there, the planes, the order as
 //!    *  sides and each crease's angle, flat or 3D: what Repeat compares. */
 //!   poses(state: number): FoldStatePoses;
+//!   /** The paper as it lies in `state`, for a film's painter ([`motion`]). */
+//!   still(state: number): FoldStill;
+//!   /** How the paper gets to `to` from `from`, or from what its step was made from. */
+//!   motion(from: number | undefined, to: number): FoldMotionLeg[];
 //!   /** Landmarks with provenance and visibility; marks are sheet points. */
 //!   landmarks(state: number, marks: Point[]): Landmarks;
 //!   /** The face seen at a model-frame point, and the sheet point there. */
@@ -92,9 +96,11 @@
 pub mod bridge;
 pub mod canonical;
 pub mod compound;
+mod fields;
 pub mod io;
 pub mod joins;
 pub mod keys;
+pub mod motion;
 pub mod order_selection;
 pub mod partial;
 pub mod resolve;

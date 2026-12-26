@@ -1142,6 +1142,21 @@ describe('usePaperExportDialog on a target with several pages', () => {
     ]);
   });
 
+  it('starts on All steps where none of them is on show, whatever was asked for, and says why', async () => {
+    const { target } = stepsTarget();
+    const pages = { ...target.pages!, current: 0, noneOnShow: 'Go to a step to export it alone.' };
+    const dialog = await open({ ...target, pages }, null, 'this');
+    expect(dialog().scopes).toMatchObject({
+      scope: 'all',
+      noneOnShow: 'Go to a step to export it alone.',
+    });
+    expect(dialog().title).toBe('Export all steps');
+    expect(tracked).toContainEqual({
+      event: 'paper export opened',
+      properties: { surface: 'references', scope: 'all' },
+    });
+  });
+
   it('offers no scopes on a target with one page, and exports that page alone when asked for all', async () => {
     const { target, builtPages } = stepsTarget([STEP_PAGES[1]!], 0);
     const dialog = await open(target, null, 'all');

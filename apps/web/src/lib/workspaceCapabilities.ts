@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next';
 import { DESIGN_KINDS, designKindRegistry } from '../designKinds/registry';
 import type { DesignKindDescriptor } from '../designKinds/types';
 import type { AppStatus, Selection } from './sampleProject';
+import { FOLD_EXPORTS_ON_OFFER, type FoldExportTab } from '../store/foldExportUiStore';
 import type { EditingContext } from '../workspaces/editingContext';
 import type { ToolHistoryAnswer } from '../workspaces/toolHistory';
 
@@ -29,6 +30,7 @@ export type WorkspaceCapabilityId =
   | 'file.exportSvg'
   | 'file.exportPng'
   | 'file.exportDiagram'
+  | 'file.exportDiagramVideo'
   | 'file.printDiagram'
   | 'file.exportFoldedFold'
   | 'file.exportObj'
@@ -131,9 +133,11 @@ export type FoldIoCapabilityId =
   | 'fold.send-to-edit'
   | 'fold.send-to-diagram'
   | 'fold.send-path-to-diagram'
+  | 'fold.export'
   | 'fold.export-fold'
   | 'fold.export-step'
-  | 'fold.export-steps';
+  | 'fold.export-steps'
+  | 'fold.export-video';
 
 /** The Fold sequence's verbs, by the action catalog's ids (`fold/foldActions`). */
 export type FoldSequenceCapabilityId =
@@ -648,7 +652,17 @@ export function getWorkspaceCapabilities(
       input.diagramStepCount > 0
         ? t(
             'common:capability.exportDiagramHint',
-            'Export the diagram as a PDF, as one SVG or as a file for each step'
+            'Export the diagram as a PDF, as one SVG, as a file for each step or as a video'
+          )
+        : t('common:capability.noDiagramToExport', 'Add a step to the diagram to export it')
+    ),
+    'file.exportDiagramVideo': capability(
+      input.diagramStepCount > 0,
+      t('common:capability.exportDiagramVideo', 'Export Diagram Video...'),
+      input.diagramStepCount > 0
+        ? t(
+            'common:capability.exportDiagramVideoHint',
+            'Export the diagram as an MP4 video, one step after another'
           )
         : t('common:capability.noDiagramToExport', 'Add a step to the diagram to export it')
     ),
@@ -1626,6 +1640,18 @@ function foldIoCapabilities(
   const outBlock =
     sequence.stepCount > 0 ? null : t('common:capability.foldNoSteps', 'Fold a step first');
   const out = (label: string, reason: string) => fold(label, reason, outBlock);
+  // An entry for one tab of the export window: there with the tab.
+  const exporting = (
+    tab: FoldExportTab,
+    label: string,
+    reason: string,
+    blocked: string | null = outBlock
+  ): WorkspaceCapability => {
+    const entry = fold(label, reason, blocked);
+    return FOLD_EXPORTS_ON_OFFER.includes(tab)
+      ? entry
+      : { ...entry, visible: false, enabled: false };
+  };
   // The step on screen's page: none with the sheet on screen, or a turn before the first step.
   const pageBlock =
     outBlock ??
@@ -1695,15 +1721,24 @@ function foldIoCapabilities(
         'Add every step up to the one on screen to the end of the diagram, linked to them'
       )
     ),
+    'fold.export': out(
+      t('common:capability.foldExport', 'Export Sequence...'),
+      t(
+        'common:capability.foldExportHint',
+        'Export the steps shown as a video, as a picture of each or as one FOLD file'
+      )
+    ),
     // A 3D state is written as a 3D frame (`implementation-plans/fold-3d-folds.md`, "Downstream").
-    'fold.export-fold': out(
+    'fold.export-fold': exporting(
+      'fold',
       t('common:capability.foldExportFold', 'Export FOLD...'),
       t(
         'common:capability.foldExportFoldHint',
         'Export the steps shown as one FOLD file, a frame per step'
       )
     ),
-    'fold.export-step': fold(
+    'fold.export-step': exporting(
+      'steps',
       t('common:capability.foldExportStep', 'Export Step...'),
       t(
         'common:capability.foldExportStepHint',
@@ -1711,9 +1746,18 @@ function foldIoCapabilities(
       ),
       pageBlock
     ),
-    'fold.export-steps': out(
+    'fold.export-steps': exporting(
+      'steps',
       t('common:capability.foldExportSteps', 'Export Steps...'),
       t('common:capability.foldExportStepsHint', 'Export each step’s crease pattern, as one ZIP')
+    ),
+    'fold.export-video': exporting(
+      'video',
+      t('common:capability.foldExportVideo', 'Export Video...'),
+      t(
+        'common:capability.foldExportVideoHint',
+        'Export the steps shown as an MP4 video of the paper being folded'
+      )
     ),
   };
 }

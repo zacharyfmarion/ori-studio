@@ -11,7 +11,7 @@ import type {
   ViewportToolbarAction,
   ViewportToolbarOverflowGroup,
 } from '../panels/viewportToolbarLayout';
-import { Button } from '../ui/Button';
+import { Button, type ButtonProps } from '../ui/Button';
 import { SplitButton } from '../ui/SplitButton';
 import { TouchHistoryButtons } from '../ui/TouchHistoryButtons';
 import { FoldActionIcon } from './FoldActionIcon';
@@ -26,16 +26,18 @@ function CommandButton({
   command,
   active,
   label = command.label,
+  variant = 'secondary',
 }: {
   command: FoldCommand;
   active?: boolean;
   /** A shorter name than the menus give it, with the full one as its tooltip. */
   label?: string;
+  variant?: ButtonProps['variant'];
 }) {
   return (
     <Button
       size="sm"
-      variant="secondary"
+      variant={variant}
       disabled={command.disabled}
       title={command.hint ?? command.title ?? (label === command.label ? undefined : command.label)}
       isActive={active}
@@ -81,8 +83,8 @@ const PHONE_FIT_LEVELS = 2;
 /**
  * The verbs for the whole sequence as the `⋯` menu holds them, in the
  * header's order: Unfold to step; Draw pattern and Import CP; Send to Edit
- * and its variants, as the split button offers them; and the two exports,
- * unless Export is still a button of its own (`exports: false`).
+ * and its variants, as the split button offers them; and Export, unless it is
+ * still a button of its own (`exports: false`).
  */
 function menuVerbGroups(
   actions: readonly FoldAction[],
@@ -125,15 +127,7 @@ function menuVerbGroups(
       ],
     },
     { id: 'send', items: send },
-    {
-      id: 'out',
-      items: exports
-        ? [
-            commandRow(foldCommand(actions, 'export-fold'), true),
-            commandRow(foldCommand(actions, 'export-steps'), true),
-          ]
-        : [],
-    },
+    { id: 'out', items: exports ? [commandRow(foldCommand(actions, 'export'), true)] : [] },
   ];
   return groups
     .map((group) => ({
@@ -147,7 +141,7 @@ function menuVerbGroups(
  * The Fold workspace's header (plan D14, shot-0): the count of steps, then
  * the verbs that act on the whole sequence — Unfold to step and Repeat, which
  * take their tools in hand and show pressed while they are; Draw pattern,
- * Import CP, Send to Edit, and the exports — as the action catalog words and
+ * Import CP, Send to Edit, and Export — as the action catalog words and
  * gates them (`fold/foldActions`), so they read here as they do in the menus.
  * Repeat is the first the row gives up where it is narrow (`HEADER_FIT_LEVELS`).
  *
@@ -205,8 +199,7 @@ export function FoldHeader({
   const drawPattern = foldCommand(actions, 'draw-pattern');
   const importCp = foldCommand(actions, 'import-cp');
   const sendToEdit = foldCommand(actions, 'send-to-edit');
-  const exportFold = foldCommand(actions, 'export-fold');
-  const exportSteps = foldCommand(actions, 'export-steps');
+  const exportSequence = foldCommand(actions, 'export');
   return (
     <div
       ref={rowRef}
@@ -258,31 +251,8 @@ export function FoldHeader({
           </>
         )}
         {/* The primary verb, the last a tablet's row gives up. */}
-        {exportButton && exportFold && (
-          <SplitButton
-            size="sm"
-            variant="primary"
-            icon={<FoldActionIcon icon={exportFold.icon} />}
-            label={exportFold.label}
-            title={exportFold.hint}
-            disabled={exportFold.disabled}
-            onClick={exportFold.run}
-            menuLabel={t('panels:fold.header.moreExports', 'More ways to export')}
-            actions={
-              exportSteps
-                ? [
-                    {
-                      id: exportSteps.id,
-                      label: exportSteps.label,
-                      title: exportSteps.hint,
-                      disabled: exportSteps.disabled,
-                      opensDialog: true,
-                      onSelect: exportSteps.run,
-                    },
-                  ]
-                : []
-            }
-          />
+        {exportButton && exportSequence && (
+          <CommandButton command={exportSequence} variant="primary" />
         )}
         {tools?.({ compact: phone && level >= 1 })}
         <div className="panel-toolbar__pills" ref={drawerSlot} />

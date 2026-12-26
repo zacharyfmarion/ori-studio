@@ -15,6 +15,11 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 
+/* A label of one short word keeps no room it does not use (`FieldRow.shortLabel`). */
+.row[data-short-label] {
+  grid-template-columns: auto minmax(80px, 1fr);
+}
+
 /* No rule under it: the last row of a group that ends itself, or a row in a
    window that divides its own sections. */
 .row[data-divider='none'] {

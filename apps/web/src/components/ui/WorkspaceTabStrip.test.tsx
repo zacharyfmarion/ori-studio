@@ -76,9 +76,20 @@ describe('WorkspaceTabStrip', () => {
   });
 
   it('takes its variations as props, on its root', () => {
-    expect(render().dataset).toMatchObject({ tone: 'documents' });
-    const strip = render({ embedded: true, tone: 'peers', fill: true, className: 'placed' });
-    expect(strip.dataset).toMatchObject({ embedded: 'true', tone: 'peers', fill: 'true' });
+    expect(render().dataset).toMatchObject({ tone: 'documents', size: 'sm' });
+    const strip = render({
+      embedded: true,
+      tone: 'peers',
+      size: 'md',
+      fill: true,
+      className: 'placed',
+    });
+    expect(strip.dataset).toMatchObject({
+      embedded: 'true',
+      tone: 'peers',
+      size: 'md',
+      fill: 'true',
+    });
     expect(strip.classList.contains('placed')).toBe(true);
   });
 });
