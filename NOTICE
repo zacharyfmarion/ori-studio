@@ -10,10 +10,12 @@ licensing posture, including the open question about the GPL version of the
 ReferenceFinder modifications.
 
 The whole bundles two GPL works — TreeMaker (section 1) and ReferenceFinder
-(section 9) — together with the permissively licensed, GPL-compatible works
-listed between them, except section 7. Section 7 is fonts under the SIL Open
-Font License, distributed alongside the program rather than combined with it
-under the GPL: they keep their own licence, which travels with every copy.
+(section 10) — together with the GPL-compatible works listed between them,
+except section 7. Those are permissively licensed, apart from section 9, whose
+Mozilla Public License 2.0 allows this use and asks that its own source stay
+available. Section 7 is fonts under the SIL Open Font License, distributed
+alongside the program rather than combined with it under the GPL: they keep
+their own licence, which travels with every copy.
 Copyright and permission notices are reproduced here to satisfy their
 attribution requirements. Nothing in this file narrows the GPL obligations
 that govern the combined distribution.
@@ -169,8 +171,25 @@ Bundled as: harfbuzz-subset.wasm, which cuts each diagram page's fonts
   HarfBuzz: Copyright © the HarfBuzz authors, under the licence in its COPYING
 
 --------------------------------------------------------------------------------
-9. ReferenceFinder — Robert J. Lang (original); Mu-Tsun Tsai and Omri Shavit
-   (web/Emscripten build and modifications)
+9. Mediabunny — Vanilagy and contributors
+--------------------------------------------------------------------------------
+License:  Mozilla Public License, version 2.0. None of its source files carries
+          the "Incompatible With Secondary Licenses" notice, so section 3.3 of
+          that licence lets it be distributed under the GPL with this program.
+Upstream: https://github.com/Vanilagy/mediabunny
+Bundled as: the part of the npm package that writes MP4 files, unchanged, in the
+             worker that makes a Fold video (apps/web/src/lib/video/)
+
+  Copyright (c) 2026-present, Vanilagy and contributors
+
+  Its source is the src/ folder of the npm package "mediabunny", in the exact
+  version apps/web/package.json names, or that version's release at the address
+  above. The licence is in the package's LICENSE and at
+  https://mozilla.org/MPL/2.0/.
+
+--------------------------------------------------------------------------------
+10. ReferenceFinder — Robert J. Lang (original); Mu-Tsun Tsai and Omri Shavit
+    (web/Emscripten build and modifications)
 --------------------------------------------------------------------------------
 License:  GNU GPL, version 2. Lang's original distribution grants version 2 or
           (at your option) any later version; the fork's LICENSE says only
@@ -197,7 +216,7 @@ Vendored source: third_party/reference-finder (see its LICENSE)
   scripts/reference-finder-emsdk.json.
 
 --------------------------------------------------------------------------------
-10. ExplOri 22.5 — Brandon Wong (theplantpsychologist)
+11. ExplOri 22.5 — Brandon Wong (theplantpsychologist)
 --------------------------------------------------------------------------------
 Service, not a port. Nothing from ExplOri is vendored, ported, or bundled, so
 this section carries no license grant to reproduce — it is here because the

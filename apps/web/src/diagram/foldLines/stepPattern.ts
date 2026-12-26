@@ -13,6 +13,7 @@
  */
 import { creaseRoleOf } from '../../cp-workspace/references/creaseRole';
 import type { SheetStroke, SheetThumbnail } from '../../cp-workspace/sheets/sheetThumbnail';
+import type { Ends } from '../../fold/sequence/creaseStretches';
 import { partialFoldDegrees } from '../../lib/foldAngle';
 import type { Point } from '../../lib/geometry';
 import { cpDocumentOf } from '../document/cpDocumentAsset';
@@ -23,7 +24,6 @@ import {
   type DiagramCpDocumentAsset,
   type DiagramStep,
 } from '../document/diagramDocument';
-import type { Ends } from '../fold/creaseStretches';
 
 /** What a crease is in a flat fold of its pattern: folded one way or the other, lying flat, or the paper's edge. */
 export type CreaseRole = 'mountain' | 'valley' | 'flat' | 'edge';

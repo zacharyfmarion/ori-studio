@@ -105,7 +105,6 @@
 
 use js_sys::{Float64Array, Int32Array, Object, Reflect, Uint8Array, Uint32Array};
 use oristudio_cp::folding::FoldedFigureModel;
-use serde::Serialize;
 use serde::de::DeserializeOwned;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -116,6 +115,7 @@ use super::wire::{
     LayerRefusal, LayerRestored, LayerSolutionCaps, LayerStepBy, Opening, PackedStacks, Previewed,
     Restoring, Saving, Showing, Sides, Stepping, direction_of, side_of,
 };
+use crate::fields::Fields;
 use crate::{FoldEngine, js_error, parse, to_js_value};
 
 #[wasm_bindgen]
@@ -513,49 +513,6 @@ fn step_by_of(by: JsValue) -> Result<oristudio_fold::steer::StepBy, JsValue> {
     }
     let by: LayerStepBy = parse("by", by)?;
     by.step_by().map_err(thrown)
-}
-
-/// A plain JS object, built field by field: serde for the small parts, typed
-/// arrays copied out of the heap for the large ones.
-struct Fields(Object);
-
-impl Fields {
-    fn new() -> Fields {
-        Fields(Object::new())
-    }
-
-    /// `value`'s plain object, to add fields to.
-    fn of(value: &impl Serialize) -> Result<Fields, JsValue> {
-        to_js_value(value)?
-            .dyn_into::<Object>()
-            .map(Fields)
-            .map_err(|_| js_error("js_value", "a result is not an object".to_string()))
-    }
-
-    fn set(self, key: &str, value: impl Into<JsValue>) -> Result<Fields, JsValue> {
-        Reflect::set(&self.0, &JsValue::from_str(key), &value.into())?;
-        Ok(self)
-    }
-
-    fn text(self, key: &str, value: &str) -> Result<Fields, JsValue> {
-        self.set(key, JsValue::from_str(value))
-    }
-
-    /// A count, as JavaScript's number.
-    fn number(self, key: &str, value: impl Into<f64>) -> Result<Fields, JsValue> {
-        self.set(key, JsValue::from_f64(value.into()))
-    }
-
-    fn plain(self, key: &str, value: &impl Serialize) -> Result<Fields, JsValue> {
-        let value = to_js_value(value)?;
-        self.set(key, value)
-    }
-}
-
-impl From<Fields> for JsValue {
-    fn from(fields: Fields) -> JsValue {
-        fields.0.into()
-    }
 }
 
 fn opening(opening: Opening) -> Result<JsValue, JsValue> {

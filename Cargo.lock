@@ -3446,6 +3446,7 @@ dependencies = [
  "oristudio-cp-compiler",
  "oristudio-cp-detect",
  "ort",
+ "percent-encoding",
  "reqwest",
  "serde",
  "serde_json",

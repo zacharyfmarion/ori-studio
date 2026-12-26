@@ -10,8 +10,6 @@
  * Pure.
  */
 import type { FoldLetter } from '../../fold/engine/foldEngineWire';
-import { BoundsIndex, type IndexedBounds } from '../../lib/boundsIndex';
-import { uncoveredSpans } from '../../lib/uncoveredSpans';
 import {
   alongOneLine,
   cutOf,
@@ -19,7 +17,9 @@ import {
   uncoveredStretches,
   type Ends,
   type Stretch,
-} from '../fold/creaseStretches';
+} from '../../fold/sequence/creaseStretches';
+import { BoundsIndex, type IndexedBounds } from '../../lib/boundsIndex';
+import { uncoveredSpans } from '../../lib/uncoveredSpans';
 import type { CreaseRole, SheetCrease, StepPattern } from './stepPattern';
 
 /**

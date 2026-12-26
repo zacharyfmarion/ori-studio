@@ -1,7 +1,11 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_DOCUMENT_PAPER_STYLE } from '../../lib/paper/documentPaperStyle';
+import {
+  DEFAULT_DOCUMENT_PAPER_STYLE,
+  type DocumentPaperStyle,
+} from '../../lib/paper/documentPaperStyle';
+import { builtInPaperPreset } from '../../lib/paper/paperPresets';
 import { useSettingsStore } from '../../store/settingsStore';
 import { TooltipProvider } from '../ui/Tooltip';
 import { PaperStyleChoiceRow } from './PaperStyleChoiceRow';
@@ -29,11 +33,17 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
+  show();
+});
+
+/** The row on the built-in Diagram style; `own`, the document's where that is another. */
+function show(own?: DocumentPaperStyle): void {
   act(() =>
     root.render(
       <TooltipProvider>
         <PaperStyleChoiceRow
           value={DEFAULT_DOCUMENT_PAPER_STYLE}
+          own={own}
           disabled={false}
           label="Style"
           keptLabel="This diagram’s own"
@@ -43,7 +53,7 @@ beforeEach(() => {
       </TooltipProvider>
     )
   );
-});
+}
 
 afterEach(() => {
   act(() => root.unmount());
@@ -98,5 +108,25 @@ describe('PaperStyleChoiceRow › New style…', () => {
     });
     expect(useSettingsStore.getState().isSettingsOpen).toBe(false);
     expect(analytics.trackPaperStyleSettingsOpened).not.toHaveBeenCalled();
+  });
+});
+
+describe('PaperStyleChoiceRow › the document’s own style', () => {
+  const keptOption = () =>
+    options().find((option) => option.textContent?.trim() === 'This diagram’s own');
+
+  it('stays in the list while another is shown in its place, to go back to', async () => {
+    const plain = builtInPaperPreset('default').style;
+    const own = { style: { ...plain, paper: { ...plain.paper, front: '#123456' } } };
+    show(own);
+    await open();
+    await act(async () => keptOption()!.click());
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ style: own }));
+  });
+
+  it('is not listed twice where it is one of the choices', async () => {
+    show(DEFAULT_DOCUMENT_PAPER_STYLE);
+    await open();
+    expect(keptOption()).toBeUndefined();
   });
 });

@@ -129,6 +129,8 @@ export interface PaperExportPages {
   list: readonly PaperExportPage[];
   /** The page the surface was showing: the one "this step" exports. */
   current: number;
+  /** Where it was showing none of them: why "this step" cannot be chosen, in a sentence. */
+  noneOnShow?: string;
   /** The dialog's title while it exports every page: "Export all steps". */
   title: string;
   /** The ZIP's name, before sanitising and without an extension. */

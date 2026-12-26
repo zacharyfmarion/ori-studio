@@ -165,6 +165,31 @@ describe('creaseRuns', () => {
     ]);
   });
 
+  it('joins a short piece and a long one where only the long one runs straight on', () => {
+    // The long one ends 0.005 off the short one's line, which ends a tenth of that off the long one's.
+    const points: [number, number][] = [
+      [0, 0],
+      [1, 0],
+      [11, 0.005],
+    ];
+    const short = { before: 0, after: expect.closeTo(10, 4), onBoundary: [true, false] };
+    const long = { before: expect.closeTo(0.1, 4), after: 0, onBoundary: [true, false] };
+    const runsOf = (pairs: [number, number][]) =>
+      creaseRuns(graph(points, pairs), (vertex) => vertex === 0, 1e-3);
+    expect(
+      runsOf([
+        [0, 1],
+        [1, 2],
+      ])
+    ).toEqual([short, long]);
+    expect(
+      runsOf([
+        [1, 2],
+        [0, 1],
+      ])
+    ).toEqual([long, short]);
+  });
+
   it('has none for an edge that is no crease', () => {
     const [edge] = graph(
       [

@@ -5,7 +5,11 @@ import {
   type FoldSentenceLine,
   type FoldSentenceStep,
 } from '../../fold/stepSentence';
-import { foldDiagramMergedSentence, foldDiagramSentence } from './foldDiagramSentence';
+import {
+  foldDiagramMergedSentence,
+  foldDiagramSentence,
+  withoutLines,
+} from './foldDiagramSentence';
 
 const t = i18n.t.bind(i18n);
 
@@ -179,6 +183,11 @@ describe('a Fold step’s instruction in the Diagram', () => {
       );
       expect(foldDiagramSentence(t, { ...fold, line: { ...line, moving: [1, 3] } })).toBe(
         `${verb} fold.`
+      );
+      // Beside a picture that shows no such lines, as a video's.
+      expect(foldDiagramSentence(t, withoutLines(fold))).toBe(`${verb} fold.`);
+      expect(foldDiagramSentence(t, withoutLines(precrease))).toBe(
+        direction === 'valley' ? 'Fold and unfold.' : 'Mountain fold and unfold.'
       );
     }
   );

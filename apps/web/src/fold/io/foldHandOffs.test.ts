@@ -1,13 +1,12 @@
 /**
  * What leaves a Fold sequence, over the session and a fake engine: each
  * hand-off holds the engine and waits for the states it needs — Send to Edit
- * the selected step's crease pattern, the FOLD export every state of
- * the path, the paper export a page per numbered step — or says why not.
+ * the selected step's crease pattern, the FOLD file every state of the path,
+ * the step pictures a page per numbered step — or says why not.
  */
 import type { TFunction } from 'i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
-import type { FileService } from '../../platform/fileService';
 import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderState';
 import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import type { FoldSequenceDocument } from '../document/foldSequenceDocument';
@@ -21,8 +20,9 @@ import {
   memoryFoldDocument,
 } from '../session/foldSession.fixtures';
 import {
-  exportFoldSequence,
-  openFoldStepsExport,
+  foldFilename,
+  foldSequenceFile,
+  foldStepsTarget,
   sendFoldSequenceToEdit,
   type FoldHandOffDeps,
 } from './foldHandOffs';
@@ -63,7 +63,7 @@ function setup(
   document: FoldSequenceDocument = sequence(),
   cursor: string | null = 'c',
   exportRefusal?: string,
-  /** What the engine throws for Send to Edit and the FOLD export: a 3D state's `placed_parent` for the export, as the bridge does. */
+  /** What the engine throws whatever it is asked: a 3D state's `placed_parent` for the FOLD file, as the bridge does. */
   thrown?: { code: string; message: string },
   /** What the engine sends with the text: a 3D state's figure. */
   folded?: FoldSentFolded
@@ -92,6 +92,7 @@ function setup(
       },
       scene(state: number): FoldScene {
         asked.push(`scene:${base.trail(state)?.at(-1)}`);
+        if (thrown) throw thrown;
         return { creases: [] } as unknown as FoldScene;
       },
     }) as FoldEngineCalls;
@@ -102,7 +103,6 @@ function setup(
   });
   const session = createFoldSession({ document: source, runtime });
   sessions.push(session);
-  const saved: Parameters<FileService['saveTextFile']>[0][] = [];
   const deps: FoldHandOffDeps = {
     session,
     t,
@@ -111,17 +111,39 @@ function setup(
     sendToEdit: vi.fn(async () => true),
     openSentFigure: vi.fn(async () => true),
     sentToEdit: vi.fn(),
-    fileService: () =>
-      ({
-        saveTextFile: async (options) => {
-          saved.push(options);
-          return { name: options.suggestedName, path: null };
-        },
-      }) as FileService,
-    exportStyle: () => DEFAULT_PAPER_STYLE,
-    openPaperExport: vi.fn(),
   };
-  return { deps, asked, runtime, saved, session, source };
+  return { deps, asked, runtime, session, source };
+}
+
+/** The steps as the export window has them, and each page's picture or why there is none. */
+function stepsOf(session: FoldSession) {
+  const failed = vi.fn();
+  const target = foldStepsTarget({
+    session,
+    t,
+    title: 'Crane',
+    exportStyle: DEFAULT_PAPER_STYLE,
+    failed,
+  });
+  const draw = (page: number) =>
+    target.buildScene({
+      page,
+      style: DEFAULT_PAPER_STYLE,
+      markHidden: false,
+      background: null,
+      sheet: { mm: 60 },
+    });
+  return { target, draw, failed };
+}
+
+/** A path whose last step a newer build made. */
+function lockedSequence(): FoldSequenceDocument {
+  const locked = {
+    id: 'd',
+    parent: 'c',
+    unknown: { id: 'd', parent: 'c', op: { kind: 'sink' } },
+  };
+  return { ...sequence(), steps: [...sequence().steps, locked] };
 }
 
 describe('Fold’s hand-offs', () => {
@@ -205,19 +227,12 @@ describe('Fold’s hand-offs', () => {
     expect(asked).toEqual(['sendToEdit:sheet:square:front>valley@0.5:Crane']);
   });
 
-  it('sends an earlier state even when a later step cannot land, while refusing a whole-path export', async () => {
-    const locked = {
-      id: 'd',
-      parent: 'c',
-      unknown: { id: 'd', parent: 'c', op: { kind: 'sink' } },
-    };
-    const document = { ...sequence(), steps: [...sequence().steps, locked] };
-    const { deps, asked } = setup(document, 'a');
+  it('sends an earlier state even when a later step cannot land, while refusing the whole path as a file', async () => {
+    const { deps, asked, session } = setup(lockedSequence(), 'a');
     await expect(sendFoldSequenceToEdit(deps)).resolves.toBe(true);
     expect(deps.blocked).not.toHaveBeenCalled();
     expect(asked).toEqual(['sendToEdit:sheet:square:front>valley@0.5:Crane']);
-    await expect(exportFoldSequence(deps)).resolves.toBe(false);
-    expect(deps.blocked).toHaveBeenCalledWith('path-broken');
+    await expect(foldSequenceFile(session, 'Crane')).rejects.toMatchObject({ why: 'path-broken' });
   });
 
   it('counts a Send to Edit only when Edit took it', async () => {
@@ -227,85 +242,24 @@ describe('Fold’s hand-offs', () => {
     expect(deps.sentToEdit).not.toHaveBeenCalled();
   });
 
-  it('exports every state of the active path, the sheet first, as one FOLD file', async () => {
-    const { deps, asked, saved } = setup(sequence(), 'a');
-    await expect(exportFoldSequence(deps)).resolves.toBe(true);
-    expect(asked).toEqual(['exportFold:4:Crane']);
-    expect(saved).toEqual([
-      {
-        title: 'Export Fold Sequence',
-        contents: '{"frames":4}',
-        suggestedName: 'Crane.fold',
-        extensions: ['fold'],
-      },
-    ]);
-  });
-
-  it('names the files by the rule every export is named by, so a title is never read as a path', async () => {
-    const { deps, asked, saved } = setup();
+  it('names a file by the rule every export is named by, so a title is never read as a path', async () => {
+    expect(foldFilename('Crane 1/2: base')).toBe('Crane-1-2-base.fold');
+    const { deps, asked } = setup();
     deps.title = () => 'Crane 1/2: base';
-    await expect(exportFoldSequence(deps)).resolves.toBe(true);
     await expect(sendFoldSequenceToEdit(deps)).resolves.toBe(true);
-    expect(saved.map((options) => options.suggestedName)).toEqual(['Crane-1-2-base.fold']);
     expect(vi.mocked(deps.sendToEdit).mock.calls[0]?.[0].filename).toBe('Crane-1-2-base.fold');
     // The title inside the file is the sequence's, as it is written.
-    expect(asked.every((call) => call.endsWith(':Crane 1/2: base'))).toBe(true);
-  });
-
-  it('says when a FOLD file would be too large', async () => {
-    const { deps, saved } = setup(sequence(), 'c', 'fold_export_too_large');
-    await expect(exportFoldSequence(deps)).resolves.toBe(false);
-    expect(deps.blocked).toHaveBeenCalledWith('too-large');
-    expect(saved).toEqual([]);
-  });
-
-  it('opens the paper export on a page per numbered step, the step on screen in view', async () => {
-    const { deps, asked } = setup(sequence(), 'b');
-    await expect(openFoldStepsExport(deps, 'this')).resolves.toBe(true);
-    // The turn gets no page; the step on screen is the turn, so its page is the one before.
-    expect(asked).toEqual(['scene:valley@0.5', 'scene:valley@0.25']);
-    const [target, scope] = vi.mocked(deps.openPaperExport).mock.calls[0]!;
-    expect(scope).toBe('this');
-    expect(target.surface).toBe('fold');
-    expect(target.pages?.list.map((page) => page.label)).toEqual(['Step 1', 'Step 2']);
-    expect(target.pages?.current).toBe(0);
-  });
-
-  it('has no step to export with the flat sheet on screen, and says to go to one, but every step for all of them', async () => {
-    const { deps } = setup(sequence(), null);
-    await expect(openFoldStepsExport(deps, 'this')).resolves.toBe(false);
-    expect(deps.blocked).toHaveBeenCalledExactlyOnceWith('sheet-on-screen');
-    await expect(openFoldStepsExport(deps, 'all')).resolves.toBe(true);
-  });
-
-  it('has no page for a turn before the first step, though the sequence has steps', async () => {
-    const document = sequenceOf([
-      step('t', null, { kind: 'turn', axis: 'vertical' }),
-      step('a', 't', valleyAt(0.5)),
-    ]);
-    const { deps } = setup(document, 't');
-    await expect(openFoldStepsExport(deps, 'this')).resolves.toBe(false);
-    expect(deps.blocked).toHaveBeenCalledExactlyOnceWith('sheet-on-screen');
-  });
-
-  it('has nothing to export from a path of turns alone', async () => {
-    const document = sequenceOf([step('t', null, { kind: 'turn', axis: 'vertical' })]);
-    const { deps } = setup(document, 't');
-    await expect(openFoldStepsExport(deps, 'all')).resolves.toBe(false);
-    expect(deps.blocked).toHaveBeenCalledExactlyOnceWith('no-step');
+    expect(asked[0]).toMatch(/:Crane 1\/2: base$/);
   });
 
   it('hands off no path with a step that does not land', async () => {
-    const locked = {
-      id: 'd',
-      parent: 'c',
-      unknown: { id: 'd', parent: 'c', op: { kind: 'sink' } },
-    };
-    const document = { ...sequence(), steps: [...sequence().steps, locked] };
-    const { deps, asked } = setup(document, 'd');
+    const { deps, asked, session } = setup(lockedSequence(), 'd');
     await expect(sendFoldSequenceToEdit(deps)).resolves.toBe(false);
-    await expect(exportFoldSequence(deps)).resolves.toBe(false);
-    expect(deps.blocked).toHaveBeenCalledWith('path-broken');
+    expect(deps.blocked).toHaveBeenCalledExactlyOnceWith('path-broken');
+    await expect(foldSequenceFile(session, 'Crane')).rejects.toMatchObject({ why: 'path-broken' });
+    const { draw, failed } = stepsOf(session);
+    await expect(draw(0)).rejects.toThrow('A step of this sequence no longer folds');
+    expect(failed).not.toHaveBeenCalled();
     expect(asked).toEqual([]);
   });
 
@@ -316,12 +270,66 @@ describe('Fold’s hand-offs', () => {
       message: 'state 3 is 3D, and export_fold needs flat paper',
     };
     for (const thrown of [{ code: 'internal', message: 'a defect' }, placed]) {
-      const { deps, saved, runtime } = setup(sequence(), 'c', undefined, thrown);
+      const { deps, session, runtime } = setup(sequence(), 'c', undefined, thrown);
       await expect(sendFoldSequenceToEdit(deps)).rejects.toMatchObject({ code: thrown.code });
-      await expect(exportFoldSequence(deps)).rejects.toMatchObject({ code: thrown.code });
+      await expect(foldSequenceFile(session, 'Crane')).rejects.toMatchObject({ code: thrown.code });
       expect(deps.blocked).not.toHaveBeenCalled();
-      expect(saved).toEqual([]);
+      const { draw, failed } = stepsOf(session);
+      await expect(draw(0)).rejects.toMatchObject({ code: thrown.code });
+      await expect(draw(1)).rejects.toMatchObject({ code: thrown.code });
+      expect(failed).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(thrown));
       expect(runtime.holders()).toBe(0);
     }
+  });
+});
+
+describe('the sequence as one FOLD file', () => {
+  it('holds every state of the active path, the sheet first, wherever the reader is', async () => {
+    const { session, asked, runtime } = setup(sequence(), 'a');
+    await expect(foldSequenceFile(session, 'Crane')).resolves.toBe('{"frames":4}');
+    await foldSequenceFile(session, '  ');
+    expect(asked).toEqual(['exportFold:4:Crane', 'exportFold:4:Untitled']);
+    expect(runtime.holders()).toBe(0);
+  });
+
+  it('is not made where it would be too large', async () => {
+    const { session } = setup(sequence(), 'c', 'fold_export_too_large');
+    await expect(foldSequenceFile(session, 'Crane')).rejects.toMatchObject({ why: 'too-large' });
+  });
+});
+
+describe('the steps as pictures', () => {
+  it('are a page for each numbered step, the step on screen in view', async () => {
+    const { session, asked, runtime } = setup(sequence(), 'b');
+    const { target, draw } = stepsOf(session);
+    // The turn gets no page; it is on screen, so the page on show is the one before.
+    expect(target.pages?.list.map((page) => page.label)).toEqual(['Step 1', 'Step 2']);
+    expect(target.pages).toMatchObject({ current: 0, noneOnShow: undefined });
+    expect(target).toMatchObject({ surface: 'fold', fileStem: 'Crane step 1' });
+    // They are there before the steps have folded, so a reader can choose how they look.
+    expect(asked).toEqual([]);
+    await expect(draw(1)).resolves.not.toBeNull();
+    expect(asked).toEqual(['scene:valley@0.5', 'scene:valley@0.25']);
+    await draw(0);
+    expect(asked).toHaveLength(2);
+    expect(runtime.holders()).toBe(0);
+  });
+
+  it.each([
+    ['the flat sheet', sequence(), null],
+    [
+      'a turn before the first step',
+      sequenceOf([
+        step('t', null, { kind: 'turn', axis: 'vertical' }),
+        step('a', 't', valleyAt(0.5)),
+      ]),
+      't',
+    ],
+  ])('say there is none on show, with %s on screen', (_name, document, cursor) => {
+    const { target } = stepsOf(setup(document, cursor).session);
+    expect(target.pages).toMatchObject({
+      current: 0,
+      noneOnShow: 'The flat sheet is on screen. Go to a step to export it alone.',
+    });
   });
 });

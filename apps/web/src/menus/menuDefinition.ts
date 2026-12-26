@@ -185,6 +185,11 @@ export function getMenuBarDef(
               id: 'file.exportDiagram',
               label: t('menu:file.exportDiagram', 'Export Diagram...'),
             },
+            {
+              type: 'action',
+              id: 'file.exportDiagramVideo',
+              label: t('menu:file.exportDiagramVideo', 'Export Diagram Video...'),
+            },
           ],
         },
         {
@@ -794,6 +799,11 @@ export function getMenuBarDef(
           type: 'action',
           id: 'fold.export-steps',
           label: t('menu:fold.exportSteps', 'Export Steps...'),
+        },
+        {
+          type: 'action',
+          id: 'fold.export-video',
+          label: t('menu:fold.exportVideo', 'Export Video...'),
         },
       ],
     },

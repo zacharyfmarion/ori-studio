@@ -43,8 +43,7 @@ export type FoldActionIcon =
   | 'import-cp'
   | 'send-to-edit'
   | 'send-to-diagram'
-  | 'export-fold'
-  | 'export-steps'
+  | 'export'
   | 'delete';
 
 export type FoldCommandId =
@@ -58,8 +57,7 @@ export type FoldCommandId =
   | 'send-to-edit'
   | 'send-to-diagram'
   | 'send-path-to-diagram'
-  | 'export-fold'
-  | 'export-steps'
+  | 'export'
   | 'delete-step';
 
 export interface FoldCommand {
@@ -157,10 +155,8 @@ export interface FoldActionDeps {
    * end of the Diagram, linked to it (plan D17).
    */
   sendToDiagram: (scope: 'step' | 'path') => void;
-  /** Open the FOLD export. */
-  exportFold: () => void;
-  /** Open the paper export on the steps (`surface: 'fold'`, one page per step). */
-  exportSteps: () => void;
+  /** Open the export window: a video, a picture of each step, or one FOLD file. */
+  export: () => void;
 }
 
 const TURN_OVER: TurnKind = { kind: 'turn-over', axis: 'vertical' };
@@ -299,10 +295,10 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
   });
 
   const outCommand = (
-    id: 'send-to-edit' | 'export-fold' | 'export-steps',
+    id: 'send-to-edit' | 'export',
     label: string,
     run: () => void,
-    blocked: string | null = outBlock
+    blocked: string | null
   ): FoldCommand => ({
     kind: 'command',
     id,
@@ -405,13 +401,8 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
       hint: toDiagram ?? undefined,
       run: () => deps.sendToDiagram('path'),
     },
-    // A 3D state is written as a 3D frame (`implementation-plans/fold-3d-folds.md`, "FOLD export").
-    outCommand('export-fold', t('panels:fold.actions.exportFold', 'Export FOLD…'), deps.exportFold),
-    outCommand(
-      'export-steps',
-      t('panels:fold.actions.exportSteps', 'Export steps…'),
-      deps.exportSteps
-    ),
+    // One verb for every file: the window has a tab for each (`FoldExportTab`).
+    outCommand('export', t('panels:diagram.header.export', 'Export…'), deps.export, outBlock),
     { kind: 'separator', id: 'before-delete' },
     {
       kind: 'command',

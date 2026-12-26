@@ -4,6 +4,7 @@
  *
  * Pure.
  */
+import { uncoveredStretches, type Ends } from '../../fold/sequence/creaseStretches';
 import type { PicturePoint } from '../annotate/annotationModel';
 import { isFoldKind, isFoldLine } from '../document/cardMarks';
 import type {
@@ -11,7 +12,6 @@ import type {
   DiagramStep,
   KnownDiagramAnnotation,
 } from '../document/diagramDocument';
-import { uncoveredStretches, type Ends } from '../fold/creaseStretches';
 import { lengthOf } from './changedCreases';
 import type { FoldLine } from './foldLinesBetween';
 

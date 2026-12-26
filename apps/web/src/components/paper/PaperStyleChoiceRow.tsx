@@ -35,6 +35,7 @@ const NEW_STYLE = 'new-style';
  */
 export function PaperStyleChoiceRow({
   value,
+  own = value,
   disabled,
   label,
   help,
@@ -43,6 +44,8 @@ export function PaperStyleChoiceRow({
   onChange,
 }: {
   value: DocumentPaperStyle;
+  /** The document's own, where `value` can be another that does not replace it: it stays in the list. */
+  own?: DocumentPaperStyle;
   disabled: boolean;
   label: string;
   help?: string;
@@ -59,6 +62,10 @@ export function PaperStyleChoiceRow({
   const paperStyle = useSettingsStore((state) => state.paperStyle);
   const choices = useMemo(() => documentPaperStyleChoices(paperStyle), [paperStyle]);
   const chosen = chosenDocumentPaperStyle(value, choices);
+  const kept: DocumentPaperStyleChoice | null =
+    chosen && chosenDocumentPaperStyle(own, choices)
+      ? null
+      : { id: KEPT, style: own, builtIn: null, presetName: null, analytics: 'custom' };
   const name = (choice: DocumentPaperStyleChoice) =>
     choice.builtIn
       ? paperPresetLabel(t, choice.builtIn)
@@ -67,7 +74,7 @@ export function PaperStyleChoiceRow({
         : (choice.presetName ?? '');
   const options = [
     ...choices.map((choice) => ({ id: choice.id, label: name(choice) })),
-    ...(chosen ? [] : [{ id: KEPT, label: keptLabel }]),
+    ...(kept ? [{ id: KEPT, label: keptLabel }] : []),
     {
       id: NEW_STYLE,
       label: t('panels:diagram.pagePane.newStyle', 'New style…'),
@@ -86,7 +93,7 @@ export function PaperStyleChoiceRow({
           opening.current = true;
           return;
         }
-        const choice = choices.find((entry) => entry.id === id);
+        const choice = id === KEPT ? kept : choices.find((entry) => entry.id === id);
         if (choice) onChange(choice);
       }}
       contentProps={{

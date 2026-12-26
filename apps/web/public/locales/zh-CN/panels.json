@@ -2027,8 +2027,6 @@
       "deleteStep": "删除此步骤",
       "deleteStepAndFollowing": "删除此步骤及之后的步骤",
       "drawPatternTitle": "绘制下一步的完整折痕图",
-      "exportFold": "导出 FOLD…",
-      "exportSteps": "导出步骤…",
       "foldKind": "折法",
       "importCp": "导入 CP…",
       "lockedHint": "此步骤由更新版本的 Ori Studio 创建。",
@@ -2078,7 +2076,6 @@
       "update": "从展开图更新"
     },
     "header": {
-      "moreExports": "更多导出方式",
       "moreVerbs": "导入、发送和导出",
       "moreVerbsButExport": "展开、导入和发送"
     },

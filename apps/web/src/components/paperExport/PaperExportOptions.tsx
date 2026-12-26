@@ -152,11 +152,18 @@ export function PaperExportOptions({
               value={scopes.scope}
               onChange={scopes.setScope}
               options={[
-                { value: 'this', label: t('dialogs:paperExport.scopeThis', 'This step') },
+                {
+                  value: 'this',
+                  label: t('dialogs:paperExport.scopeThis', 'This step'),
+                  disabled: scopes.noneOnShow !== null,
+                },
                 { value: 'all', label: t('dialogs:paperExport.scopeAll', 'All steps') },
               ]}
             />
           </div>
+          {scopes.noneOnShow !== null && (
+            <small className="export-modal__hint">{scopes.noneOnShow}</small>
+          )}
         </section>
       )}
       {formatSection}

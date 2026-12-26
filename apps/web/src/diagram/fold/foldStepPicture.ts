@@ -672,9 +672,12 @@ interface FoldStepMarks {
 /**
  * Where the space a flat picture's marks are drawn in, y up, lies on the Fold
  * state it shows from the front: the point its origin is at, and how long one
- * of its units is. Null for a picture with no extent.
+ * of its units is; and how far the picture goes in it. Null for a picture with
+ * no extent.
  */
-export function pictureOnState(captured: CapturedPicture): { origin: Point; unit: number } | null {
+export function pictureOnState(
+  captured: CapturedPicture
+): { origin: Point; unit: number; frame: PictureFrame } | null {
   const scene = capturedScene(captured);
   const framed = scene && sceneFrame(scene);
   if (!scene || !framed) return null;
@@ -683,6 +686,7 @@ export function pictureOnState(captured: CapturedPicture): { origin: Point; unit
   return {
     origin: { x: minX / pxPerUnit, y: -minY / pxPerUnit },
     unit: framed.longer / pxPerUnit,
+    frame: framed.frame,
   };
 }
 

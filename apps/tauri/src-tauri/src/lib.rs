@@ -1,6 +1,9 @@
+use std::borrow::Cow;
 use std::fs;
 use std::sync::Mutex;
 
+use serde::Deserialize;
+use tauri::ipc::{InvokeBody, Request};
 // Used by the macOS/mobile `RunEvent::Opened` path and by the argv path that
 // serves Windows and Linux, so every target we build reaches one of them.
 use tauri::Emitter;
@@ -129,9 +132,44 @@ fn write_text_file(path: String, contents: String) -> Result<(), String> {
     fs::write(path, contents).map_err(|error| error.to_string())
 }
 
-#[tauri::command]
-fn write_binary_file(path: String, bytes: Vec<u8>) -> Result<(), String> {
-    fs::write(path, bytes).map_err(|error| error.to_string())
+/// The header that says where a file goes. The renderer writes it
+/// (`fileService.ts`).
+const PATH_HEADER: &str = "x-file-path";
+
+/// The file's bytes are the request's whole body, for the reason
+/// [`read_binary_file`] gives. Off the main thread, so the window keeps up while
+/// a large one is written.
+///
+/// Written straight to its place: macOS's save panel lets the app into the one
+/// file that was chosen, and a second beside it may make the system ask about the
+/// whole folder.
+#[tauri::command(async)]
+fn write_binary_file(request: Request<'_>) -> Result<(), String> {
+    let path = request
+        .headers()
+        .get(PATH_HEADER)
+        .ok_or("the request does not say where the file goes")?;
+    fs::write(decoded_path(path.as_bytes())?, body_bytes(request.body())?)
+        .map_err(|error| error.to_string())
+}
+
+/// A header is ASCII and a path need not be, so it comes percent-encoded.
+fn decoded_path(encoded: &[u8]) -> Result<String, String> {
+    percent_encoding::percent_decode(encoded)
+        .decode_utf8()
+        .map(Cow::into_owned)
+        .map_err(|error| error.to_string())
+}
+
+/// Where a webview blocks Tauri's own protocol, a request comes as a message
+/// instead, and its bytes as JSON after all.
+fn body_bytes(body: &InvokeBody) -> Result<Cow<'_, [u8]>, String> {
+    match body {
+        InvokeBody::Raw(bytes) => Ok(Cow::Borrowed(bytes)),
+        InvokeBody::Json(numbers) => Vec::deserialize(numbers)
+            .map(Cow::Owned)
+            .map_err(|error| error.to_string()),
+    }
 }
 
 #[tauri::command]
@@ -470,8 +508,31 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{FILE_TOO_LARGE, argv_osf_paths, clamped_to_min, opened_osf_paths, read_capped};
+    use super::{
+        FILE_TOO_LARGE, argv_osf_paths, body_bytes, clamped_to_min, decoded_path, opened_osf_paths,
+        read_capped,
+    };
     use std::path::Path;
+    use tauri::ipc::InvokeBody;
+
+    #[test]
+    fn a_path_comes_through_its_header_whatever_it_is_written_in() {
+        // As `fileService.test.ts` sends it.
+        assert_eq!(
+            decoded_path(b"%2FUsers%2Fme%2FMy%20models%2F%E6%8A%98%E3%82%8A%E9%B6%B4%20cr%C3%A2ne%20100%25.mp4").unwrap(),
+            "/Users/me/My models/折り鶴 crâne 100%.mp4"
+        );
+        assert!(decoded_path(b"/tmp/%FF.mp4").is_err());
+    }
+
+    #[test]
+    fn a_files_bytes_are_read_raw_or_as_numbers() {
+        assert_eq!(*body_bytes(&vec![0, 7, 255].into()).unwrap(), [0, 7, 255]);
+        let numbers = |json: &str| InvokeBody::Json(serde_json::from_str(json).unwrap());
+        assert_eq!(*body_bytes(&numbers("[0, 7, 255]")).unwrap(), [0, 7, 255]);
+        assert!(body_bytes(&numbers("[0, 256]")).is_err());
+        assert!(body_bytes(&numbers("{}")).is_err());
+    }
 
     #[test]
     fn reads_a_file_whole_without_a_cap_and_up_to_one() {
