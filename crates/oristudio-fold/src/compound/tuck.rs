@@ -641,6 +641,16 @@ pub(crate) trait TuckPrepared: Clone {
 
     /// The block landed in `order`, a whole order of the problem.
     fn land_order(&self, order: LayerOrder) -> Result<Self::Folded, Self::Refusal>;
+
+    /// The refusal every order of the block meets as it lands, whatever the
+    /// order; none on flat paper, whose landing is its completion's. A
+    /// plane view's turn can take a hinge past flat that flat paper's
+    /// toggle unfolds: it prepares the block as flat paper does, so that
+    /// its completion says first whether any order fits (`crate::spatial`,
+    /// which the `kernel` feature builds).
+    fn refused_landing(&self) -> Option<Self::Refusal> {
+        None
+    }
 }
 
 /// Why a stored choice did not land again.
@@ -921,6 +931,11 @@ pub(crate) fn land_placed<L: Layers, Q: TuckPrepared>(
             }
         }
     };
+    // An order fits, but the paper lands none: refused as it lands, one
+    // order or a choice of them.
+    if let Some(refusal) = prepared.refused_landing() {
+        return Err(Unplaced::Fold(refusal));
+    }
     if completions.is_unique() {
         let order = completions
             .order(&vec![0; completions.components().len()])
@@ -1121,6 +1136,10 @@ fn tuck_lands<P: TuckPaper>(
     let Ok(prepared) = paper.prepare(tuck, moving) else {
         return Some(false);
     };
+    // A block the paper lands in no order lands against nothing.
+    if prepared.refused_landing().is_some() {
+        return Some(false);
+    }
     // Strict only: which closure a tuck moves is decided as it always
     // was, so every tuck that landed before moves what it did.
     let ids: Vec<FaceId> = targets.iter().map(|&t| layers.faces()[t].id).collect();
@@ -1189,6 +1208,10 @@ fn tuck_fixes<P: TuckPaper>(
     target: usize,
     limits: &CompletionLimits,
 ) -> Vec<Fix> {
+    // Every other target moves the same block, which lands in no order.
+    if unplaced.refused_landing().is_some() {
+        return Vec::new();
+    }
     let layers = paper.layers();
     let faces = layers.faces();
     let under = tuck.under();
