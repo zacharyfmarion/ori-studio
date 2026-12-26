@@ -721,3 +721,24 @@ name steps by their ids, and the summary, which stdout prints too. The
 script's header lists the columns and the options. The summary and the
 progress are counts only, and only counts go into a PR: never a file name, a
 step or a row.
+
+## Motion across a corpus
+
+`scripts/fold-motion-corpus.mjs` asks the engine how the paper of every step of
+every Fold sequence moves, as the Export video window does
+(`implementation-plans/fold-video-export.md`), and counts by kind of step how
+many move, why the rest jump to where they land, and how long an answer takes.
+Run it on the fixtures and the external Fold corpus, read in place:
+
+```sh
+export PATH="$HOME/.nvm/versions/node/v22.14.0/bin:$PATH"   # Node 22, as CI
+node scripts/fold-motion-corpus.mjs tests/fixtures/fold-regressions tests/fixtures/fold-examples
+node scripts/fold-motion-corpus.mjs \
+  <corpus>/models/completed <corpus>/models/in-progress <corpus>/models/regressions
+```
+
+It keeps no goldens. After a change to how paper moves, run it on both builds:
+`--before` takes the first run's rows, counts the steps whose answer changed, and
+lists them in `changes.jsonl`. Output goes to `artifacts/fold-motion-corpus/`
+(gitignored); the script's header lists the columns and the other options. Only
+the summary, which is counts, goes into a PR.

@@ -720,7 +720,12 @@ class TauriFileService implements FileService {
       options.path ??
       (await this.chooseSavePath(options.title, options.suggestedName, options.extensions));
     if (!path) return null;
-    await invoke('write_binary_file', { path, bytes: Array.from(options.bytes) });
+    // The bytes are the request's whole body: as an argument they would cross as
+    // JSON, tens of MB of text for a film. So the path goes in a header, which
+    // holds ASCII only.
+    await invoke('write_binary_file', options.bytes, {
+      headers: { 'x-file-path': encodeURIComponent(path) },
+    });
     return { name: filenameFromPath(path), path };
   }
 

@@ -49,7 +49,7 @@ import {
   type FoldStepNode,
   type SheetPoint,
 } from '../document/foldSequenceDocument';
-import type { FoldedLine } from '../engine/foldEngineCompoundWire';
+import { foldedLineOf, squashPocketsOf, type FoldedLine } from '../engine/foldEngineCompoundWire';
 import type { FoldSpatialFoldReport } from '../engine/foldEngineSpatialWire';
 import type { FoldEngineLine, FoldEngineOp } from '../engine/foldEngineWire';
 import type {
@@ -63,6 +63,7 @@ import type {
   RepeatEarlierRange,
 } from '../stepSentence';
 import { flatSeenSide, placedSeenSide, type FoldPlacedSides } from './foldSeenSides';
+import type { FoldPathEntry } from './foldSequencePath';
 import { sceneToModel, sheetToScene, type FoldStateFrame } from './foldStateFrame';
 
 /** What the engine said about the states either side of a step. Each is null while unknown. */
@@ -141,6 +142,42 @@ export function repeatEarlierOf(
   if (op?.kind !== 'repeat' || op.source.last === parent) return null;
   const number = (id: string) => entries.find((entry) => entry.id === id)?.number ?? null;
   return { first: number(op.source.first), last: number(op.source.last) };
+}
+
+/**
+ * The number of the step an Unfold to… goes back to, read off the path it is
+ * on: 0 for the sheet, null for any other op.
+ */
+export function returnStepOf(
+  op: FoldEngineOp | null | undefined,
+  entries: readonly { id: string | null; number: number | null }[]
+): number | null {
+  if (op?.kind !== 'unfold-to') return null;
+  return entries.find((entry) => entry.id === op.target)?.number ?? null;
+}
+
+/**
+ * The step at `index` of a path as its sentence reads it, from what the
+ * session said of it and the pictures either side of it. Every reader of a
+ * whole path — the strip, a video of it — words its steps here, so they say
+ * the same. The sheet, which no sentence is about, reads as unknown.
+ */
+export function foldEntrySentenceStep(
+  entries: readonly FoldPathEntry[],
+  index: number,
+  pictures: Pick<FoldSentenceContext, 'parent' | 'child' | 'placedParent'>
+): FoldSentenceStep {
+  const entry = entries[index];
+  if (!entry?.node) return { op: 'unknown' };
+  const { node, session } = entry;
+  return foldNodeSentenceStep(node, {
+    ...pictures,
+    returnStep: returnStepOf(node.op, entries),
+    repeatEarlier: repeatEarlierOf(node.op, node.parent, entries),
+    report: foldedLineOf(session),
+    pockets: squashPocketsOf(session),
+    spatial: session.spatial ?? null,
+  });
 }
 
 /** An op — stored, or one a tool is previewing — as its sentence reads it. */

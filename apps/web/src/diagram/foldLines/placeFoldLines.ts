@@ -24,11 +24,16 @@
  */
 import type { FoldLetter } from '../../fold/engine/foldEngineWire';
 import { lineThrough, mirroredIn } from '../../fold/canvas/foldCanvasGeometry';
+import {
+  cutOf,
+  uncoveredStretches,
+  type Ends,
+  type Stretch,
+} from '../../fold/sequence/creaseStretches';
 import { BoundsIndex } from '../../lib/boundsIndex';
 import type { Point } from '../../lib/geometry';
 import type { SceneBounds } from '../../lib/paper/paperScene';
 import type { PicturePoint } from '../annotate/annotationModel';
-import { cutOf, uncoveredStretches, type Ends, type Stretch } from '../fold/creaseStretches';
 import { boundsMeet, cutsAlong, partsBetween, ringBounds, runsOver } from '../zoom/faceStretches';
 import {
   facePlacement,

@@ -647,23 +647,24 @@ describe('workspace capabilities', () => {
     ).toBe(false);
   });
 
-  it('exports a diagram with a step from any workspace, while an engine works too', () => {
-    expect(
-      capabilities({ hasProjectDocument: true, diagramStepCount: 0 })['file.exportDiagram']
-    ).toMatchObject({
-      enabled: false,
-      reason: 'Add a step to the diagram to export it',
-    });
-    for (const activeEditingContext of ['diagram', 'treemaker-tree', 'crease-pattern'] as const) {
-      const state = capabilities({
-        activeEditingContext,
-        status: 'optimizing',
-        hasProjectDocument: true,
-        diagramStepCount: 3,
+  it.each(['file.exportDiagram', 'file.exportDiagramVideo'] as const)(
+    'offers %s for a diagram with a step from any workspace, while an engine works too',
+    (id) => {
+      expect(capabilities({ hasProjectDocument: true, diagramStepCount: 0 })[id]).toMatchObject({
+        enabled: false,
+        reason: 'Add a step to the diagram to export it',
       });
-      expect(state['file.exportDiagram'].enabled, activeEditingContext).toBe(true);
+      for (const activeEditingContext of ['diagram', 'treemaker-tree', 'crease-pattern'] as const) {
+        const state = capabilities({
+          activeEditingContext,
+          status: 'optimizing',
+          hasProjectDocument: true,
+          diagramStepCount: 3,
+        });
+        expect(state[id].enabled, activeEditingContext).toBe(true);
+      }
     }
-  });
+  );
 
   it('prints a diagram with a step from any workspace, as it exports one', () => {
     expect(

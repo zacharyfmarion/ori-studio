@@ -619,6 +619,13 @@ function axisAngle(m: Mat3): { axis: Vec3; angle: number } | null {
   return axis ? { axis, angle } : null;
 }
 
+/** The rotation a fraction `share` of the way from `from` to `to`, as one turn about one axis: `from` itself where there is none to make, exactly `to` at the end. */
+export function foldRotationToward(from: Mat3, to: Mat3, share: number): Mat3 {
+  if (share >= 1) return to;
+  const turn = axisAngle(multiplyMat3(to, transposeMat3(from)));
+  return turn ? multiplyMat3(rotationAbout(turn.axis, turn.angle * share), from) : from;
+}
+
 /**
  * The orbit a fraction `progress` of the way from `from` to `to` (both under
  * the same home camera) as one turn about one axis, eased in and out: the
@@ -633,11 +640,9 @@ export function foldOrbitTurnAt(
   progress: number
 ): FoldOrbitAngles {
   if (progress >= 1) return to;
-  const start = foldOrbitRotation(from);
-  const turn = axisAngle(multiplyMat3(foldOrbitRotation(to), transposeMat3(start)));
-  if (!turn) return from;
+  if (isFoldOrbitStill(from, to)) return from;
   const t = 0.5 - Math.cos(Math.PI * Math.max(0, progress)) / 2;
-  return foldOrbitAnglesOf(multiplyMat3(rotationAbout(turn.axis, turn.angle * t), start));
+  return foldOrbitAnglesOf(foldRotationToward(foldOrbitRotation(from), foldOrbitRotation(to), t));
 }
 
 /**
@@ -649,6 +654,9 @@ export function foldOrbitTurnAt(
  * over as none and lands at once rather than tweening a few 1e-8 rad.
  */
 export function isFoldOrbitStill(from: FoldOrbitAngles, to: FoldOrbitAngles): boolean {
-  const between = multiplyMat3(foldOrbitRotation(to), transposeMat3(foldOrbitRotation(from)));
-  return axisAngle(between) === null;
+  return isSameFoldRotation(foldOrbitRotation(from), foldOrbitRotation(to));
 }
+
+/** Whether two rotations are one, to within rounding. */
+export const isSameFoldRotation = (one: Mat3, other: Mat3): boolean =>
+  axisAngle(multiplyMat3(other, transposeMat3(one))) === null;

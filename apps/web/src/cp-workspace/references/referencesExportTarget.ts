@@ -37,8 +37,13 @@ import {
 
 /** One step, as the target keeps it: its picture, and its names as a page. */
 export interface StepDiagramExportPage {
-  /** The step as a page carries it: References' is `ReferencesHighlights.pageDiagram`. */
-  diagram: StepDiagramModel;
+  /**
+   * The step as a page carries it: References' is
+   * `ReferencesHighlights.pageDiagram`. A promise for a surface that is still
+   * working it out: the page is drawn once it lands, and a rejection is what
+   * the preview says.
+   */
+  diagram: StepDiagramModel | Promise<StepDiagramModel>;
   /** It is read on the paper's back. */
   mirrored: boolean;
   /** Its name in the dialog's pager. */
@@ -56,6 +61,8 @@ interface StepDiagramExportPages {
   steps: readonly StepDiagramExportPage[];
   /** The step on show. */
   current: number;
+  /** Why there is none, where there is none (`PaperExportPages.noneOnShow`). */
+  noneOnShow?: string;
   /** The dialog's title and the file's stem for the step on show. */
   title: string;
   fileStem: string;
@@ -102,6 +109,7 @@ export function stepDiagramExportTarget(capture: StepDiagramExportCapture): Pape
     pages: {
       list: steps.map((step) => ({ label: step.label, fileStem: step.entryStem })),
       current: capture.current,
+      noneOnShow: capture.noneOnShow,
       title: capture.allTitle,
       zipStem: capture.zipStem,
     },
@@ -124,7 +132,7 @@ export function stepDiagramExportTarget(capture: StepDiagramExportCapture): Pape
     buildScene: async ({ page, style, background, marks = DEFAULT_PAPER_EXPORT_MARKS, sheet }) => {
       const step = steps[page];
       if (!step) return null;
-      return stepScene(referencesStepDiagramMarks(step.diagram, marks), {
+      return stepScene(referencesStepDiagramMarks(await step.diagram, marks), {
         style,
         mirrored: step.mirrored,
         sheetCssPx: referencesStepSheetCssPx(sheet),

@@ -23,18 +23,17 @@ export const FOLD_IO_COMMAND_MENU_IDS = {
   'send-to-edit': 'fold.send-to-edit',
   'send-to-diagram': 'fold.send-to-diagram',
   'send-path-to-diagram': 'fold.send-path-to-diagram',
-  'export-fold': 'fold.export-fold',
-  'export-steps': 'fold.export-steps',
+  export: 'fold.export',
 } as const satisfies Record<string, MenuActionId>;
 
 const dispatch = (id: MenuActionId) => () => {
   void handleMenuAction(id);
 };
 
-/** `buildFoldActions`' io bindings: Draw pattern, Import CP, Send to Edit, Send to Diagram and the two exports. */
+/** `buildFoldActions`' io bindings: Draw pattern, Import CP, Send to Edit, Send to Diagram and Export. */
 export const FOLD_IO_ACTION_DEPS: Pick<
   FoldActionDeps,
-  'drawPattern' | 'importCp' | 'sendToEdit' | 'sendToDiagram' | 'exportFold' | 'exportSteps'
+  'drawPattern' | 'importCp' | 'sendToEdit' | 'sendToDiagram' | 'export'
 > = {
   drawPattern: dispatch(FOLD_IO_COMMAND_MENU_IDS['draw-pattern']),
   importCp: dispatch(FOLD_IO_COMMAND_MENU_IDS['import-cp']),
@@ -43,8 +42,7 @@ export const FOLD_IO_ACTION_DEPS: Pick<
     dispatch(
       FOLD_IO_COMMAND_MENU_IDS[scope === 'step' ? 'send-to-diagram' : 'send-path-to-diagram']
     )(),
-  exportFold: dispatch(FOLD_IO_COMMAND_MENU_IDS['export-fold']),
-  exportSteps: dispatch(FOLD_IO_COMMAND_MENU_IDS['export-steps']),
+  export: dispatch(FOLD_IO_COMMAND_MENU_IDS.export),
 };
 
 /**

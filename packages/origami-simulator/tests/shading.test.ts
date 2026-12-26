@@ -9,6 +9,7 @@ import {
   shadeColor,
   shadeFor,
   shadeStrength,
+  shownNormal,
 } from '../src/shading.js';
 
 /**
@@ -25,8 +26,17 @@ describe('shadeFor', () => {
     expect(shadeFor([0, 0, 1], light)).toBeCloseTo(0.74 + lz * 0.3 + 0.04, 12);
   });
 
-  it('orients the normal toward the viewer, so both sides shade alike', () => {
-    expect(shadeFor([0.2, -0.3, -1], light)).toBe(shadeFor([-0.2, 0.3, 1], light));
+  it('lights the side that shows, whichever way its triangle is wound', () => {
+    const seen = shadeFor([-0.2, 0.3, 1], light);
+    expect(shadeFor(shownNormal([-0.2, 0.3, 1], 4), light)).toBe(seen);
+    expect(shadeFor(shownNormal([0.2, -0.3, -1], -4), light)).toBe(seen);
+  });
+
+  it('does not jump as the paper it lights passes upright', () => {
+    // The depth of its normal goes through zero there; the side that shows is the same.
+    const [before, upright, after] = [0.001, 0, -0.001].map((z) => shadeFor([-1, 0, z], light));
+    expect(before).toBeCloseTo(upright!, 3);
+    expect(after).toBeCloseTo(upright!, 3);
   });
 
   it('clamps to the band and leaves a sliver unlit', () => {
@@ -79,9 +89,14 @@ describe('SHADE_GLSL', () => {
     expect(SHADE_GLSL).toContain('mix(1.0, band, clamp(strength, 0.0, 1.0))');
   });
 
+  it('turns no normal by the sign of its depth, which is noise on upright paper', () => {
+    expect(SHADE_GLSL).not.toContain('-normal');
+    expect(SHADE_GLSL).not.toContain('<');
+  });
+
   it('prints every constant as a float literal', () => {
     // `clamp(1 + ...)` would be an int in GLSL and fail to compile.
-    // Numbers only, not the 3 in `vec3` or the z in `n.z`.
+    // Numbers only, not the 3 in `vec3`.
     const literals = SHADE_GLSL.match(/(?<![\w.])\d+(?:\.\d+)?(?!\w)/g) ?? [];
     expect(literals.length).toBeGreaterThanOrEqual(5);
     for (const literal of literals) {

@@ -92,6 +92,13 @@ export function shownFoldSequence(
   return state.foldSequences[0] ?? null;
 }
 
+/** What a file made of the sequence on screen is named after: its own title, or the project's. */
+export function shownFoldTitle(
+  state: Pick<WorkspaceState, 'foldSequences' | 'workspaceTitle'>
+): string {
+  return shownFoldSequence(state)?.document.title || state.workspaceTitle;
+}
+
 /** Whether the sequence on screen is a newer build's: shown, never changed. */
 export function isShownFoldSequenceReadOnly(state: Pick<WorkspaceState, 'foldSequences'>): boolean {
   return shownFoldSequence(state)?.readOnlyRaw != null;

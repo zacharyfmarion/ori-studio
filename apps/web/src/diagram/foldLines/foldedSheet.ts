@@ -11,8 +11,8 @@
  */
 import { alongLine, lineThrough, mirroredIn, sideOf } from '../../fold/canvas/foldCanvasGeometry';
 import type { FoldModelLine } from '../../fold/document/foldSequenceDocument';
+import { alongOneLine, HAIRLINE } from '../../fold/sequence/creaseStretches';
 import type { Point } from '../../lib/geometry';
-import { alongOneLine, HAIRLINE } from '../fold/creaseStretches';
 import type { SheetCrease, StepPattern } from './stepPattern';
 
 /**

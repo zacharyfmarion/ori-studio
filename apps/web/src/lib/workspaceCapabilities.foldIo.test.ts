@@ -1,9 +1,22 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FoldExportTab } from '../store/foldExportUiStore';
 import {
   getWorkspaceCapabilities,
   type WorkspaceCapabilityId,
   type WorkspaceCapabilityInput,
 } from './workspaceCapabilities';
+
+// Every export on offer, also while the app holds some back.
+const offer = vi.hoisted(() => ({ exports: [] as FoldExportTab[] }));
+vi.mock('../store/foldExportUiStore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../store/foldExportUiStore')>()),
+  get FOLD_EXPORTS_ON_OFFER() {
+    return offer.exports;
+  },
+}));
+beforeEach(() => {
+  offer.exports = ['video', 'steps', 'fold'];
+});
 
 /** Fold's imports and hand-offs, by the menu ids they are dispatched as. */
 const FOLD_IO: WorkspaceCapabilityId[] = [
@@ -14,9 +27,11 @@ const FOLD_IO: WorkspaceCapabilityId[] = [
   'fold.import-sample-pleat-in-eighths',
   'fold.start-from-edit-folded-figure',
   'fold.send-to-edit',
+  'fold.export',
   'fold.export-fold',
   'fold.export-step',
   'fold.export-steps',
+  'fold.export-video',
 ];
 
 const IMPORTS = FOLD_IO.filter((id) => id.startsWith('fold.import') || id === 'fold.draw-pattern');
@@ -104,6 +119,17 @@ describe('Fold’s imports and hand-offs as capabilities', () => {
     // The rest of the sequence still leaves it.
     for (const id of OUT.filter((each) => each !== 'fold.export-step'))
       expect(onSheet[id].enabled, id).toBe(true);
+  });
+
+  it('leave out an export whose tab is not on offer: no entry, and no running it', () => {
+    offer.exports = ['video'];
+    const folded = capabilities({
+      foldSequence: { stepCount: 2, readOnly: false, pageAtCursor: true },
+    });
+    for (const id of ['fold.export-fold', 'fold.export-step', 'fold.export-steps'] as const)
+      expect(folded[id], id).toMatchObject({ visible: false, enabled: false });
+    for (const id of ['fold.export', 'fold.export-video'] as const)
+      expect(folded[id], id).toMatchObject({ visible: true, enabled: true });
   });
 
   it('import nothing into a newer build’s sequence, and into any other after a step', () => {

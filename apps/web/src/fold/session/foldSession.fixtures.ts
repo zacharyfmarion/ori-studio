@@ -24,6 +24,8 @@ import {
   isFoldTurnOp,
   SQUARE_PAPER,
   type FoldIdFactory,
+  type FoldPaper,
+  type FoldSequenceDocument,
 } from '../document/foldSequenceDocument';
 import {
   appendFoldStep,
@@ -33,6 +35,7 @@ import {
   type FoldInsertLater,
   type FoldStepDraft,
 } from '../document/foldSequenceEdits';
+import { foldStepTree, pathTo } from '../document/foldStepTree';
 import type { FoldEngineCalls } from '../engine/foldEngineCalls';
 import type { FoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
 import { previewStep, resolveOrdersWithPreview } from '../engine/foldEnginePreview';
@@ -206,6 +209,17 @@ function notFaked(call: string): never {
 export const fakeFoldFingerprint = (trail: readonly string[]) =>
   foldStateFingerprint({ keys: trail.map((label, k) => `${k}:${label}`) });
 
+const sheetLabel = ({ shape, startSide }: FoldPaper) =>
+  `sheet:${shape.kind}:${startSide ?? 'front'}`;
+
+/** The fingerprint of what the fake folds a step of `sequence` to, and of its sheet for null. */
+export const fakeFoldFingerprintIn =
+  ({ paper, steps }: FoldSequenceDocument) =>
+  (step: string | null) => {
+    const path = step === null ? [] : pathTo(foldStepTree(steps), step)!;
+    return fakeFoldFingerprint([sheetLabel(paper), ...path.map(({ op }) => foldOpLabel(op!))]);
+  };
+
 /**
  * The flat unit square, one face lying on the table — `x` to the right — as
  * `poses` gives it after `trail`, with `creases` flat creases across it.
@@ -328,7 +342,7 @@ export function fakeFoldEngine({
 
     sheet(paper) {
       log.push('sheet');
-      const trail = [`sheet:${paper.shape.kind}:${paper.startSide ?? 'front'}`];
+      const trail = [sheetLabel(paper)];
       return {
         status: 'ok',
         state: land(trail),
@@ -408,6 +422,7 @@ export function fakeFoldEngine({
     landmarks: () => notFaked('landmarks'),
     topVisibleAt: () => notFaked('topVisibleAt'),
     defaultPinchLength: () => notFaked('defaultPinchLength'),
+    foldsMade: () => notFaked('foldsMade'),
   };
 }
 

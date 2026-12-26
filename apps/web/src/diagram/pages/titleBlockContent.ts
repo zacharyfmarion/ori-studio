@@ -177,6 +177,9 @@ function resolvePart(
   return part('auto', auto(document));
 }
 
+/** The pen of each kind of a pattern's stored lines, null where they are left out. */
+export type PatternRoles = Readonly<Record<SheetStrokeRole, PaperLineRole | null>>;
+
 /**
  * The pen each of a pattern's stored lines is drawn in (T-14 A): the final
  * crease pattern's mountain and valley folds in the fold pens, solid, and its
@@ -186,7 +189,7 @@ function resolvePart(
  * state's flat crease or crease mark, which that step's own Crease pattern
  * picture still draws.
  */
-const PATTERN_ROLES: Readonly<Record<SheetStrokeRole, PaperLineRole | null>> = {
+const PATTERN_ROLES: PatternRoles = {
   edge: 'edge',
   mountain: 'mountain',
   valley: 'valley',
@@ -201,15 +204,18 @@ export interface TitleBlockPatternThumbnail {
 
 /**
  * A stored pattern as a scene for the shared painter (`paperSceneSvgBody`):
- * the lines the block draws ({@link PATTERN_ROLES}) in their roles, in the
- * thumbnail's own units, its bounds its box. No paper is filled, so the
- * pattern sits on the page and the model in front covers it with its own.
- * Null where it has no line to draw.
+ * the lines the block draws ({@link PATTERN_ROLES}, unless `roles` says
+ * others) in their roles, in the thumbnail's own units, its bounds its box. No
+ * paper is filled, so the pattern sits on the page and the model in front
+ * covers it with its own. Null where it has no line to draw.
  */
-export function patternScene({ thumbnail }: TitleBlockPatternThumbnail): PaperScene | null {
+export function patternScene(
+  { thumbnail }: TitleBlockPatternThumbnail,
+  roles: PatternRoles = PATTERN_ROLES
+): PaperScene | null {
   const box = thumbnailBox(thumbnail);
   const items = thumbnail.strokes.flatMap((stroke): PaperLineItem[] => {
-    const role = PATTERN_ROLES[stroke.role];
+    const role = roles[stroke.role];
     return role
       ? [
           {
