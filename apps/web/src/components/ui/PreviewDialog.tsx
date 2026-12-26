@@ -47,7 +47,7 @@ interface FrameOfPages {
   /** The page on show, as of its latest render. */
   setVerbs: (verbs: PageVerbs) => void;
   setWork: (work: PageWork) => void;
-  /** The panel the chosen tab shows; null in a dialog with no tabs. */
+  /** The panel the chosen tab shows; null in a dialog with no tabs to choose between. */
   panel: { id: string; label: string } | null;
 }
 
@@ -66,6 +66,7 @@ export interface PreviewDialogTabs {
   onValueChange: (value: string) => void;
   /** Something is under way on the page on show, or is no more: until then no other tab can be chosen. */
   onHeldChange?: (held: boolean) => void;
+  /** One alone is no choice: it is not shown, and the title stands by itself. */
   list: readonly PreviewDialogTab[];
 }
 
@@ -163,7 +164,9 @@ export function PreviewDialogFrame({
   }, [tab, rootRef, documentRef]);
 
   const panelId = useId();
-  const panelLabel = tabs?.list.find(({ value }) => value === tab)?.label;
+  const panelLabel = hasChoice(tabs)
+    ? tabs.list.find(({ value }) => value === tab)?.label
+    : undefined;
   const frame = useMemo<FrameOfPages>(
     () => ({
       setVerbs,
@@ -297,6 +300,10 @@ export function PreviewDialogPage({
   );
 }
 
+function hasChoice(tabs: PreviewDialogTabs | undefined): tabs is PreviewDialogTabs {
+  return tabs !== undefined && tabs.list.length > 1;
+}
+
 function usePreviewDialogFrame(): FrameOfPages {
   const frame = useContext(PreviewDialogContext);
   if (!frame) throw new Error('A PreviewDialogPage has no PreviewDialogFrame around it.');
@@ -320,40 +327,43 @@ function TabbedTitleBar({
   held: boolean;
   close: ReactNode;
 }) {
-  const stacked = useModalFullScreen();
+  const choice = hasChoice(tabs);
+  const stacked = useModalFullScreen() && choice;
   return (
     <header className={styles.bar} data-stacked={stacked || undefined}>
       <span className={styles.title}>
         {icon}
         {title}
       </span>
-      <WorkspaceTabStrip
-        className={styles.tabs}
-        label={tabs.label}
-        value={tabs.value}
-        onValueChange={tabs.onValueChange}
-        // Arrowing past a tab must not start what its page does.
-        activationMode="manual"
-        embedded
-        tone="peers"
-        size="md"
-        fill={stacked}
-      >
-        {tabs.list.map((tab) => {
-          const chosen = tab.value === tabs.value;
-          return (
-            <WorkspaceTab
-              key={tab.value}
-              value={tab.value}
-              title={tab.label}
-              // Words alone where they share a phone's width, which four take up in some languages.
-              icon={stacked ? undefined : tab.icon}
-              panelId={chosen ? panelId : undefined}
-              disabled={held && !chosen}
-            />
-          );
-        })}
-      </WorkspaceTabStrip>
+      {choice && (
+        <WorkspaceTabStrip
+          className={styles.tabs}
+          label={tabs.label}
+          value={tabs.value}
+          onValueChange={tabs.onValueChange}
+          // Arrowing past a tab must not start what its page does.
+          activationMode="manual"
+          embedded
+          tone="peers"
+          size="md"
+          fill={stacked}
+        >
+          {tabs.list.map((tab) => {
+            const chosen = tab.value === tabs.value;
+            return (
+              <WorkspaceTab
+                key={tab.value}
+                value={tab.value}
+                title={tab.label}
+                // Words alone where they share a phone's width, which four take up in some languages.
+                icon={stacked ? undefined : tab.icon}
+                panelId={chosen ? panelId : undefined}
+                disabled={held && !chosen}
+              />
+            );
+          })}
+        </WorkspaceTabStrip>
+      )}
       {close}
     </header>
   );

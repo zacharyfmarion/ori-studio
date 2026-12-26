@@ -4,6 +4,7 @@ import { File, Film, Images } from 'lucide-react';
 import { foldedStepCount } from '../../../fold/sequence/foldSequencePath';
 import { useFoldPath } from '../../../fold/sequence/useFoldPath';
 import {
+  FOLD_EXPORTS_ON_OFFER,
   useFoldExportUiStore,
   type FoldExportRequest,
   type FoldExportTab,
@@ -19,7 +20,8 @@ import { FoldStepFilesPage } from './FoldStepFilesPage';
 /**
  * Fold's export window, mounted once at the app root and opened by
  * `fold.export` and the menu's `fold.export-*`: the shown sequence as a video,
- * a picture of each step or one FOLD file, each a tab.
+ * a picture of each step or one FOLD file, each a tab where it is on offer
+ * (`FOLD_EXPORTS_ON_OFFER`).
  */
 export function FoldExportModal({
   video,
@@ -71,8 +73,12 @@ function FoldExportDialog({
       title={t('dialogs:foldExport.title', 'Export sequence')}
       request={request}
       store={useFoldExportUiStore}
-      // A sequence that only turns the paper has no step to draw.
-      tabs={steps > 0 ? tabs : tabs.filter(({ value }) => value !== 'steps')}
+      tabs={tabs.filter(
+        ({ value }) =>
+          FOLD_EXPORTS_ON_OFFER.includes(value) &&
+          // A sequence that only turns the paper has no step to draw.
+          (value !== 'steps' || steps > 0)
+      )}
     >
       {shown.video && (
         <FoldVideoExportPage subject={video} active={tab === 'video'} close={close} />

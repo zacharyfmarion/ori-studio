@@ -13,8 +13,8 @@ export interface ExportWindowTab<Tab extends string> extends PreviewDialogTab {
 
 /**
  * A workspace's one export window, with a tab in its title bar for each kind of
- * file it can write: Fold's (`FoldExportModal`) and the Diagram's
- * (`DiagramExportModal`). A tab's page (`PreviewDialogPage`) is mounted the
+ * file it can write, where there is more than one: Fold's (`FoldExportModal`)
+ * and the Diagram's (`DiagramExportModal`). A tab's page (`PreviewDialogPage`) is mounted the
  * first time it is shown (`useLastShown`) and stays, so what was chosen there
  * is still there on the way back; opening the window makes only what its first
  * tab needs.

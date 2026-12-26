@@ -25,17 +25,27 @@ import { FoldExportModal } from './FoldExportModal';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const { app, service, foldFilePicture, track, reportError, toastSuccess } = vi.hoisted(() => ({
-  app: { session: null as FoldSession | null },
-  service: { saveTextFile: vi.fn(), saveBinaryFile: vi.fn() },
-  foldFilePicture: vi.fn(),
-  track: vi.fn(),
-  reportError: vi.fn(),
-  toastSuccess: vi.fn(),
-}));
+const { app, offer, service, foldFilePicture, track, reportError, toastSuccess } = vi.hoisted(
+  () => ({
+    app: { session: null as FoldSession | null },
+    offer: { exports: [] as FoldExportTab[] },
+    service: { saveTextFile: vi.fn(), saveBinaryFile: vi.fn() },
+    foldFilePicture: vi.fn(),
+    track: vi.fn(),
+    reportError: vi.fn(),
+    toastSuccess: vi.fn(),
+  })
+);
 vi.mock('../../../store/workspaceStore/foldSession', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../store/workspaceStore/foldSession')>()),
   foldSession: () => app.session!,
+}));
+// Every export on offer, also while the app holds some back.
+vi.mock('../../../store/foldExportUiStore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../store/foldExportUiStore')>()),
+  get FOLD_EXPORTS_ON_OFFER() {
+    return offer.exports;
+  },
 }));
 vi.mock('../../../platform/fileService', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../platform/fileService')>()),
@@ -95,6 +105,7 @@ beforeEach(() => {
       disconnect() {}
     }
   );
+  offer.exports = ['video', 'steps', 'fold'];
   exportFold = vi.fn(() => ({ status: 'ok', text: '{"frames":4}' }));
   foldFilePicture.mockReset().mockResolvedValue(PICTURE);
   const saved = async ({ suggestedName }: { suggestedName: string }) => ({
@@ -198,6 +209,16 @@ describe('Fold’s export window', () => {
     await press(button('Cancel'));
     expect(isOpen()).toBe(false);
     expect(host.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('has a tab only for what is on offer, and none for one alone', async () => {
+    offer.exports = ['video', 'fold'];
+    await open();
+    expect(allByRole(host, 'tab').map(accessibleName)).toEqual(['Video', 'FOLD']);
+    offer.exports = ['video'];
+    await open();
+    expect(allByRole(host, 'tab')).toEqual([]);
+    expect(byRole(document, 'dialog', 'Export sequence').textContent).toContain('The video');
   });
 
   it('has no step files of a sequence that only turns the paper', async () => {

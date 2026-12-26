@@ -126,8 +126,13 @@ describe('a dialog with tabs', () => {
     onHeldChange.mockClear();
   });
 
-  /** Both pages, `value`'s the one on show. */
-  function renderTabs(value: 'film' | 'files', film: Page = {}): void {
+  const LIST = [
+    { value: 'film', label: 'Film', icon: null },
+    { value: 'files', label: 'Files', icon: null },
+  ];
+
+  /** Both pages, `value`'s the one on show, and a tab for each of `list`. */
+  function renderTabs(value: 'film' | 'files', film: Page = {}, list = LIST): void {
     const page = (name: 'film' | 'files', props: Page = {}) => (
       <PreviewDialogPage
         active={value === name}
@@ -150,14 +155,11 @@ describe('a dialog with tabs', () => {
             value,
             onValueChange,
             onHeldChange,
-            list: [
-              { value: 'film', label: 'Film', icon: null },
-              { value: 'files', label: 'Files', icon: null },
-            ],
+            list,
           }}
         >
           {page('film', film)}
-          {page('files')}
+          {list.length > 1 && page('files')}
         </PreviewDialogFrame>
       )
     );
@@ -181,6 +183,14 @@ describe('a dialog with tabs', () => {
     expect(tab('Files').hasAttribute('aria-controls')).toBe(false);
     choose('Files');
     expect(onValueChange).toHaveBeenCalledExactlyOnceWith('files');
+  });
+
+  it('shows no tab where there is only one: the title, and its page', () => {
+    renderTabs('film', { working: true }, LIST.slice(0, 1));
+    expect(dialog().querySelector('[role="tablist"], [role="tab"], [role="tabpanel"]')).toBeNull();
+    expect(dialog().querySelector('header')?.textContent).toBe('Export');
+    expect(dialog().textContent).toContain('The picture');
+    expect(onHeldChange).toHaveBeenLastCalledWith(true);
   });
 
   it('keeps what was typed on a page that is left', () => {

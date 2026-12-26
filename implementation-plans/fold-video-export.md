@@ -14,7 +14,8 @@ one of the diagram, step by step as its cards show it (part 7).
 - Each workspace has one "Export…" button and one window, with a tab in its title
   bar for each kind of file: Video, Step files and FOLD in Fold, which opens on
   Video; PDF, SVG, Step files and Video in the Diagram, which opens on the kind
-  exported last.
+  exported last. For now Fold offers Video alone: Step files and FOLD, and the
+  menu's entries for them, are held back to be refined (`FOLD_EXPORTS_ON_OFFER`).
 - Every tab looks alike: a preview on the left, which plays on Video, and the
   choices on the right. In Fold, drag the video's preview to turn the model. The
   angle you leave it at is the angle of the video.

@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next';
 import { DESIGN_KINDS, designKindRegistry } from '../designKinds/registry';
 import type { DesignKindDescriptor } from '../designKinds/types';
 import type { AppStatus, Selection } from './sampleProject';
+import { FOLD_EXPORTS_ON_OFFER, type FoldExportTab } from '../store/foldExportUiStore';
 import type { EditingContext } from '../workspaces/editingContext';
 import type { ToolHistoryAnswer } from '../workspaces/toolHistory';
 
@@ -1639,6 +1640,18 @@ function foldIoCapabilities(
   const outBlock =
     sequence.stepCount > 0 ? null : t('common:capability.foldNoSteps', 'Fold a step first');
   const out = (label: string, reason: string) => fold(label, reason, outBlock);
+  // An entry for one tab of the export window: there with the tab.
+  const exporting = (
+    tab: FoldExportTab,
+    label: string,
+    reason: string,
+    blocked: string | null = outBlock
+  ): WorkspaceCapability => {
+    const entry = fold(label, reason, blocked);
+    return FOLD_EXPORTS_ON_OFFER.includes(tab)
+      ? entry
+      : { ...entry, visible: false, enabled: false };
+  };
   // The step on screen's page: none with the sheet on screen, or a turn before the first step.
   const pageBlock =
     outBlock ??
@@ -1716,14 +1729,16 @@ function foldIoCapabilities(
       )
     ),
     // A 3D state is written as a 3D frame (`implementation-plans/fold-3d-folds.md`, "Downstream").
-    'fold.export-fold': out(
+    'fold.export-fold': exporting(
+      'fold',
       t('common:capability.foldExportFold', 'Export FOLD...'),
       t(
         'common:capability.foldExportFoldHint',
         'Export the steps shown as one FOLD file, a frame per step'
       )
     ),
-    'fold.export-step': fold(
+    'fold.export-step': exporting(
+      'steps',
       t('common:capability.foldExportStep', 'Export Step...'),
       t(
         'common:capability.foldExportStepHint',
@@ -1731,11 +1746,13 @@ function foldIoCapabilities(
       ),
       pageBlock
     ),
-    'fold.export-steps': out(
+    'fold.export-steps': exporting(
+      'steps',
       t('common:capability.foldExportSteps', 'Export Steps...'),
       t('common:capability.foldExportStepsHint', 'Export each step’s crease pattern, as one ZIP')
     ),
-    'fold.export-video': out(
+    'fold.export-video': exporting(
+      'video',
       t('common:capability.foldExportVideo', 'Export Video...'),
       t(
         'common:capability.foldExportVideoHint',
