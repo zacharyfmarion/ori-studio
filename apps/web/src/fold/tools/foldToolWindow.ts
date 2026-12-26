@@ -498,6 +498,20 @@ export interface FoldWindowLead {
 }
 
 /**
+ * The Layer order dialog's button, by the layer order's mark alone, beside
+ * that toggle: Collapse's Edit layer order…. The dialog's Apply adds the step,
+ * so it takes no click wherever the commit takes none.
+ */
+export interface FoldWindowLayerOrder {
+  /** Its name, and its tooltip. */
+  label: string;
+  disabled: boolean;
+  open: () => void;
+  /** Load the dialog, as the pointer or the focus reaches the button. */
+  prefetch?: () => void;
+}
+
+/**
  * A step of the path to choose, by its key: Unfold to step's step to return
  * to, Repeat's first step and its last. Only the steps the tool can take are
  * offered.
@@ -576,10 +590,12 @@ export interface FoldToolWindowModel {
   /**
    * Cancel and the commit; a window that offers one thing (Adjust order's) has
    * no Cancel, and one with a verb of its own that is no step has it aside. A
-   * toggle of the tool's own leads the row (`FoldWindowLead`).
+   * toggle of the tool's own leads the row (`FoldWindowLead`), then the Layer
+   * order dialog's button (`FoldWindowLayerOrder`).
    */
   footer: {
     lead?: FoldWindowLead;
+    layerOrder?: FoldWindowLayerOrder;
     aside?: FoldWindowAside;
     cancel?: FoldWindowButton;
     commit: FoldWindowButton;

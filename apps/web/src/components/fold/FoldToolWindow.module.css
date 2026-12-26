@@ -66,13 +66,23 @@
   grid-template-columns: 1fr;
 }
 
-/* A toggle of the tool's own leads the row (Collapse's Hold still pin): its own width, the pair sharing the rest. */
+/*
+ * The tool's own lead the row (Collapse's Hold still pin and its Edit layer
+ * order…): their own width, the pair sharing the rest. Labels too long for it,
+ * as some are on a phone, put the last on a row of its own.
+ */
 .footer[data-lead] {
-  grid-template-columns: auto 1fr 1fr;
+  display: flex;
+  flex-wrap: wrap;
 }
 
-.footer[data-lead][data-single] {
-  grid-template-columns: auto 1fr;
+.footer[data-lead] > button {
+  flex: 1 1 0;
+}
+
+.lead {
+  display: flex;
+  gap: var(--space-1);
 }
 
 /* A verb of the tool's own that is no step (Rotate's Set upright on a 3D state): the window's width, above the pair. */

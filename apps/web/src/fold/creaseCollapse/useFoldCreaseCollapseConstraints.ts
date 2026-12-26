@@ -19,7 +19,7 @@ import type { FoldCreaseCollapseTool } from './useFoldCreaseCollapseTool';
  */
 export type FoldCollapseConstrainFailure = 'open' | 'apply';
 
-/** Edit layer order… while a Collapse's orders are reviewed: what its button shows, and its verbs. */
+/** Edit layer order… in Collapse's window, and while its orders are reviewed: what its button shows, and its verbs. */
 export interface FoldCollapseConstraints {
   /** The order on screen has landed, so the dialog can open on it; until then the button waits, disabled. */
   ready: boolean;
@@ -34,29 +34,32 @@ export interface FoldCollapseConstraints {
 }
 
 /**
- * Edit layer order… (`implementation-plans/fold-order-constraints.md`): while
- * a Collapse's orders are reviewed, open the Layer order dialog on the order
+ * Edit layer order… (`implementation-plans/fold-order-constraints.md`,
+ * `implementation-plans/fold-keep-still-layers.md`): from Collapse's window,
+ * or while its orders are reviewed, open the Layer order dialog on the order
  * on screen (`creaseCollapseLayerOrder.ts`), and commit the order its Apply
- * chose as Use this order commits the order on screen (`accept`, given the
- * Collapse's op for that order and the key of the step on screen when the
- * dialog opened). The engine opens on the held Collapse
+ * chose as Collapse, or Use this order, commits the order on screen
+ * (`accept`, given the Collapse's op for that order and the key of the step
+ * on screen when the dialog opened). The engine opens on the held Collapse
  * (`collapseLayerOpening`) and turns Apply's relations into its op
  * (`collapsePickLayerOrder`); nothing is folded until the commit. Cancel
- * leaves the review as it was; leaving the review withdraws the dialog.
+ * leaves the window as it was; another order on screen, going into or out of
+ * the review, or putting the tool down withdraws the dialog.
  *
- * Null while no Collapse's orders are reviewed, and for one that lands in 3D.
+ * Null while the Collapse on screen has no other order to choose
+ * (`FoldCreaseCollapseTool.orderShown`).
  */
 export function useFoldCreaseCollapseConstraints(
   session: FoldSessionSurface,
   collapse: FoldCreaseCollapseTool | null,
   accept: ((op: FoldCollapseOp, stepKey: string) => boolean) | undefined
 ): FoldCollapseConstraints | null {
-  const active = collapse?.resolution?.active === true;
-  const shown = active ? (collapse?.orderShown ?? null) : null;
+  const shown = collapse?.orderShown ?? null;
   const step = shown ? (collapse?.step ?? null) : null;
+  const reviewing = collapse?.resolution?.active === true;
   const { pending, withState, readOnly, cursor } = session;
   const handle = cursor.state;
-  // The order on screen has landed: the review's Use this order could commit it now.
+  // The order on screen has landed: Collapse, or the review's Use this order, could commit it now.
   const landed =
     step !== null && pending.status === 'landed' && foldStepInputKey(pending.request) === step.key;
 
@@ -66,11 +69,15 @@ export function useFoldCreaseCollapseConstraints(
     at: FoldCollapseConstrainFailure;
   } | null>(null);
   const asking = useRef<AbortController | null>(null);
-  // The dialog never outlives the review: leaving it, or putting the tool down, withdraws it.
-  useEffect(() => {
-    if (!active) asking.current?.abort();
-  }, [active]);
-  useEffect(() => () => asking.current?.abort(), []);
+  // Neither the dialog nor a press that failed outlives the order it was for, or the review or window it was in.
+  const at = step?.key ?? null;
+  useEffect(
+    () => () => {
+      asking.current?.abort();
+      setFailed(null);
+    },
+    [at, reviewing]
+  );
 
   const open = useCallback((): boolean => {
     if (!shown || !step || step.op.kind !== 'collapse' || !landed || !handle || !accept)
@@ -117,7 +124,7 @@ export function useFoldCreaseCollapseConstraints(
         if (!accept(chosen, key)) setFailed({ key, at: 'apply' });
       } catch (error) {
         reportError(error, { surface: 'fold:collapse-order-constraints' });
-        setFailed({ key, at: 'open' });
+        if (!asked.signal.aborted) setFailed({ key, at: 'open' });
       } finally {
         if (asking.current === asked) asking.current = null;
         setBusy(false);

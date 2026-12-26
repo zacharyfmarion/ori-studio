@@ -208,7 +208,7 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
   // when the state is its own step being committed.
   useFoldPlacedToolDrop(tools, committing);
   useEffect(() => registerFoldCanvasVerbs(verbs), [verbs]);
-  // A Collapse's orders reviewed: the Layer order dialog chooses among them, as Edit layer order… asks.
+  // Edit layer order… in Collapse's window and its review: the Layer order dialog on the order on screen.
   const constrain = useFoldCreaseCollapseConstraints(
     session,
     preview.creaseCollapse ?? null,
@@ -609,7 +609,9 @@ export function FoldCanvas({ sendToEdit }: { sendToEdit?: ReactNode }) {
         ...(preview.unfold ? { unfold: preview.unfold.view } : {}),
         ...(preview.repeat ? { repeat: preview.repeat.view } : {}),
         ...(preview.adjustOrder ? { adjustOrder: preview.adjustOrder.view } : {}),
-        ...(preview.creaseCollapse ? { creaseCollapse: preview.creaseCollapse.view } : {}),
+        ...(preview.creaseCollapse
+          ? { creaseCollapse: { ...preview.creaseCollapse.view, layerOrder: constrain } }
+          : {}),
       },
       {
         ...verbs,

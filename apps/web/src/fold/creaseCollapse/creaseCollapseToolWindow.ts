@@ -25,8 +25,13 @@
  *   (`implementation-plans/fold-collapse-hold-still.md`), offered once the
  *   creases set fold: pressed, the next click on either pane picks the paper
  *   that stays where the step on screen has it, and the instructions say so;
- *   Cancel lets go of every crease set; Collapse adds the step, through the
- *   layer order chooser when there is more than one.
+ *   Edit layer order…, by the layer order's mark beside it
+ *   (`implementation-plans/fold-keep-still-layers.md`): it opens the Layer
+ *   order dialog on the order on screen, whose Apply adds the step, and is
+ *   greyed while there is no other order to choose; Cancel lets go of every
+ *   crease set; Collapse adds the step, through the layer order chooser when
+ *   it has several to page: those that keep the layers that did not move, or
+ *   all of them when none does.
  *
  * The window is pinned by its bottom edge, so whatever changes between the
  * two modes — the instructions, Snap to points — sits above the Crease row,
@@ -55,6 +60,10 @@ import {
 } from '../tools/foldToolWindow';
 import type { FoldCollapseMode } from './creaseCollapseHistory';
 import type { FoldCollapseLineRefusal } from './creaseCollapseNewCrease';
+import type {
+  FoldCollapseConstrainFailure,
+  FoldCollapseConstraints,
+} from './useFoldCreaseCollapseConstraints';
 
 /** Where a Collapse stands: nothing set, being worked out, landed, refused, or failed (the worker, not the paper). */
 export type FoldCreaseCollapseStatus = 'empty' | 'working' | 'landed' | 'refused' | 'failed';
@@ -108,8 +117,10 @@ export interface FoldCreaseCollapseWindowView {
   findings: readonly FoldCollapseFinding[];
   /** Why the last line drawn added nothing, until the next click, line or setting. */
   refusedLine: FoldCollapseLineRefusal | null;
-  /** How many layer orders it lands in, once landed. */
+  /** How many layer orders it lists, once landed: those that keep the layers that did not move, or every order when none does. */
   orders: number | null;
+  /** Edit layer order…, while there is another order than the one on screen; null, or absent, greys its button in its place. */
+  layerOrder?: FoldCollapseConstraints | null;
   /** It lands in 3D, a crease set short of flat: one order, nothing to count (D11). */
   spatial: boolean;
   /** The Hold still pin is pressed: the next click picks the paper that holds still. */
@@ -166,7 +177,7 @@ export interface FoldCreaseCollapseControls {
    * appear (`CpDiagnosticGlyph`, titled with Edit's legend). Empty otherwise.
    */
   glyphs: readonly FoldCollapseFinding[];
-  /** The status is why it does not fold, or why a line added nothing. */
+  /** The status is why it does not fold, why a line added nothing, or why Edit layer order… did not work. */
   refused: boolean;
 }
 
@@ -278,6 +289,22 @@ function refusedWords(t: TFunction, collapse: FoldCreaseCollapseWindowView): str
   }
 }
 
+/** Why a press of Edit layer order… did not work, in Adjust order's words for the same. */
+function layerOrderFailedWords(t: TFunction, failed: FoldCollapseConstrainFailure): string {
+  switch (failed) {
+    case 'open':
+      return t(
+        'tools:fold.adjustOrder.unreadable',
+        'The Layer order dialog can’t read this step’s layers.'
+      );
+    case 'apply':
+      return t(
+        'tools:fold.adjustOrder.failed',
+        'That order could not be added as a step. Open the dialog and try again.'
+      );
+  }
+}
+
 function statusLine(t: TFunction, view: FoldCreaseCollapseWindowView): string | null {
   switch (view.status) {
     case 'empty':
@@ -320,6 +347,8 @@ function steps(t: TFunction, collapse: FoldCreaseCollapseWindowView, coarse: boo
 const holdPin = (t: TFunction) => t('dialogs:layerOrder.hold.pin', 'Hold still');
 const holdTip = (t: TFunction) => t('dialogs:layerOrder.hold.tip', 'Pick the face that stays put');
 
+const NOTHING = () => {};
+
 /** Collapse's window (see the module docs). */
 export function creaseCollapseToolWindow(
   t: TFunction,
@@ -331,6 +360,8 @@ export function creaseCollapseToolWindow(
   const readOnly = view.readOnly !== null;
   const drawing = collapse.mode === 'new';
   const own = verbs.creaseCollapse;
+  const layerOrder = collapse.layerOrder ?? null;
+  const layerOrderFailed = layerOrder?.failed ?? null;
   const controls: FoldCreaseCollapseControls = {
     mode: {
       label: t('tools:fold.collapse.mode', 'Crease'),
@@ -386,7 +417,9 @@ export function creaseCollapseToolWindow(
     // A line refused is the latest word: it stays until the next click, line or setting.
     status: collapse.refusedLine
       ? refusedLineWords(t, collapse.refusedLine)
-      : statusLine(t, collapse),
+      : layerOrderFailed
+        ? layerOrderFailedWords(t, layerOrderFailed)
+        : statusLine(t, collapse),
     // The vertices counted, beside the shapes they are marked with (plan D5), flat or in 3D.
     glyphs:
       !collapse.refusedLine &&
@@ -394,7 +427,8 @@ export function creaseCollapseToolWindow(
       (collapse.problem === 'vertex' || collapse.problem === 'closure')
         ? legendOf(collapse.findings)
         : [],
-    refused: collapse.refusedLine !== null || collapse.status === 'refused',
+    refused:
+      collapse.refusedLine !== null || layerOrderFailed !== null || collapse.status === 'refused',
   };
   // On touch the Free point latch is on screen, and no key is named.
   const notes = host.coarse
@@ -439,6 +473,13 @@ export function creaseCollapseToolWindow(
         pressed: collapse.pinning,
         disabled: readOnly || collapse.status !== 'landed',
         set: own?.setPinning ?? (() => {}),
+      },
+      // Beside it, always too: offered while there is another order to choose.
+      layerOrder: {
+        label: t('tools:fold.adjustOrder.open', 'Edit layer order…'),
+        disabled: readOnly || collapse.status !== 'landed' || !layerOrder?.ready || layerOrder.busy,
+        open: layerOrder?.open ?? NOTHING,
+        ...(layerOrder ? { prefetch: layerOrder.prefetch } : {}),
       },
       cancel: {
         label: t('tools:fold.window.cancel', 'Cancel'),

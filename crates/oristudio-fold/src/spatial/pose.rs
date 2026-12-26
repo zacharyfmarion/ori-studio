@@ -101,6 +101,12 @@ impl Pose {
         [self.r[0][2], self.r[1][2], self.r[2][2]]
     }
 
+    /// Whether the fronts of two faces that lie in one plane look the same
+    /// way, or opposite ways.
+    pub(crate) fn same_facing(&self, other: &Pose) -> bool {
+        dot(self.normal(), other.normal()) > 0.0
+    }
+
     /// `self ∘ other`: `other` first.
     pub fn compose(&self, other: &Pose) -> Pose {
         let mut r = [[0.0; 3]; 3];

@@ -118,6 +118,20 @@ const ACROSS: FoldOp = {
  */
 const LETTER = [valleyAt(2 / 3, 0.9), valleyAt(1 / 3, 0.1)];
 
+/** A flap from the left over the middle, then one from the right over the first one's end. */
+const FLAPS = [valleyAt(0.375, 0.1), valleyAt(0.75, 0.9)];
+
+/** The stack of `scene`'s tallest cell, top to bottom, each face named by the strip of `FLAPS`' sheet it is. */
+function tallestStack(scene: FoldScene): string[] {
+  const stacked = scene.subfaces.map((cell) => cell.faces_top_to_bottom);
+  const tallest = stacked.reduce((a, b) => (b.length > a.length ? b : a), []);
+  return tallest.map((face) => {
+    const corners = scene.faces[face]!.points.map((vertex) => scene.sheet_points[vertex]!);
+    const x = corners.reduce((sum, corner) => sum + corner.x, 0) / corners.length;
+    return x < 0.375 ? 'left' : x < 0.75 ? 'middle' : 'right';
+  });
+}
+
 /** Waits, in real time, for the session, the engine and the hooks until `ready` holds. */
 async function until<T>(ready: () => T | null | undefined | false, what: string): Promise<T> {
   const end = Date.now() + 15_000;
@@ -805,6 +819,39 @@ describe.skipIf(!FOLD_FLOW_AVAILABLE)(
       expect(op.newCreases).toHaveLength(12);
       expect(cursor().status).toBe('ok');
       expect(cursor().summary?.spatial).toBeUndefined();
+    });
+
+    it('keeps the layers of the paper that did not move, adds the step without asking, and has the other orders one press away', async () => {
+      await folded(FLAPS);
+      const { scene, view } = await onScreen();
+      expect(tallestStack(scene)).toEqual(['right', 'left', 'middle']);
+      const seen = await collapseOn(view, 'new', true);
+      // Folded in half, across every layer: the flaps could weave between one another's halves.
+      const { at, past } = onFolded(scene);
+      const [from, to] = [at([0.375, 0.5]), at([0.75, 0.5])];
+      await draw(seen, past(to, from, 1.2), past(from, to, 1.2));
+      const preview = await landedPreview(seen);
+      expect(preview.creaseCollapse!.view.orders).toBe(1);
+      expect(preview.orderResolution).toMatchObject({ required: false, count: 1, exact: true });
+      // Each half has them as they were, the half folded over turned upside down on the other.
+      const half = ['right', 'left', 'middle'];
+      const turned = [...half].reverse();
+      const kept = [
+        [...half, ...turned],
+        [...turned, ...half],
+      ];
+      expect(kept).toContainEqual(tallestStack(preview.landed!.scene as FoldScene));
+      // Those that weave are left out, and Edit layer order… has them: it opens on this one,
+      // which is the import's only order, so nothing of it is chosen.
+      expect(preview.creaseCollapse!.orderShown).toMatchObject({ choice: [] });
+      await commitPreviewed(session, seen);
+      expect(stepsAdded.at(-1)).toEqual([
+        'collapse',
+        { collapse: expect.objectContaining({ orders: 1 }) },
+        'append',
+      ]);
+      const { child } = await stepRead();
+      expect(kept).toContainEqual(tallestStack(child));
     });
 
     it('holds the paper picked with the Hold still pin where the book has it, one step of its Undo, and stores the point', async () => {

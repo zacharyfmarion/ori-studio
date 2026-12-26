@@ -130,25 +130,25 @@ const render = (pending: FoldPendingStep = FOLD_IDLE) => {
 /** The moment Collapse waits after a click, and the engine's answers after it. */
 const answered = () => act(() => vi.advanceTimersByTimeAsync(CREASE_COLLAPSE_DELAY_MS));
 
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.clearAllMocks();
+  engine.collapseOpen.mockImplementation(() => OPENED);
+  engine.collapseOp.mockImplementation(() => ({ status: 'ok', op: OP }));
+  found = null;
+  const store = createFoldTools();
+  store.selectTool('collapse');
+  store.setCollapsePicks([pick]);
+  tools = store.store.getState();
+  root = createRoot(document.createElement('div'));
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  vi.useRealTimers();
+});
+
 describe('Collapse while its next step is on its way', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.clearAllMocks();
-    engine.collapseOpen.mockImplementation(() => OPENED);
-    engine.collapseOp.mockImplementation(() => ({ status: 'ok', op: OP }));
-    found = null;
-    const store = createFoldTools();
-    store.selectTool('collapse');
-    store.setCollapsePicks([pick]);
-    tools = store.store.getState();
-    root = createRoot(document.createElement('div'));
-  });
-
-  afterEach(() => {
-    act(() => root.unmount());
-    vi.useRealTimers();
-  });
-
   it('is coming from a click until its answer and the op of the order shown are in', async () => {
     const asked = render();
     expect(asked.coming).toBe(true);
@@ -202,4 +202,42 @@ describe('Collapse while its next step is on its way', () => {
     const shown = render(landed(OP)).held;
     expect(shown).toMatchObject({ faces: [[0], [1]], held: 0, heldFace: 0 });
   });
+});
+
+describe('the layer orders a Collapse lists', () => {
+  const answers = async (over: Record<string, unknown>) => {
+    engine.collapseOpen.mockImplementation(() => ({ ...OPENED, ...over }));
+    render();
+    await answered();
+    return render();
+  };
+
+  it('asks for the orders that keep the layers of the paper that did not move', async () => {
+    await answers({});
+    // Its last argument, after the state, what it names, no limits and nothing held.
+    expect(engine.collapseOpen).toHaveBeenCalledExactlyOnceWith(
+      1,
+      expect.objectContaining({ creases: [expect.objectContaining({ to: 'mountain' })] }),
+      undefined,
+      null,
+      true
+    );
+  });
+
+  it.each<[string, Record<string, unknown>, boolean, boolean]>([
+    ['one order, the only one', {}, false, false],
+    ['one order that keeps them, and others that do not', { others: true }, false, true],
+    ['several', { count: { orders: 4, exact: true }, components: [{ orders: 4 }] }, true, true],
+    ['one, of a search cut short', { count: { orders: 1, exact: false } }, true, true],
+    ['its one order in 3D', { spatial: { order: 'kept', others: true } }, false, false],
+  ])(
+    'with %s, asks before it adds the step only among several, and says when there is another to choose',
+    async (_listed, opened, asks, another) => {
+      const shown = await answers(opened);
+      expect(shown.view.status).toBe('landed');
+      expect(shown.resolution?.required).toBe(asks);
+      expect(shown.orderShown !== null).toBe(another);
+      if (another) expect(shown.orderShown?.import).toBe(7);
+    }
+  );
 });

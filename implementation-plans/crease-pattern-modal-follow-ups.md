@@ -186,12 +186,13 @@ changed under the modal. Stop, or Back, while it works withdraws the Layer order
 dialog or the insert's review and writes nothing.
 
 **The layer order that stays** is the engine's (`kept_order` in
-`crates/oristudio-fold/src/import/hold.rs`), asked for with `keepOrder` on
-`collapseOpen`. Paper joined by creases older than the step moved as one, so its
-faces are stacked as they were, the other way up where it turned over. Those
-pairs go to the order search as fixed. Without this, adding one crease mark to a
-design with several orders asked for its layer order again, and showed another
-model than the one on screen. The Collapse tool does not ask for it.
+`crates/oristudio-fold/src/import/keep.rs`), asked for with `keepOrder` on
+`collapseOpen`, as the Collapse tool asks for it too. Paper joined by creases
+older than the step moved as one, so its faces are stacked as they were, the
+other way up where it turned over. Those pairs go to the order search as fixed.
+Without this, adding one crease mark to a design with several orders asked for
+its layer order again, and showed another model than the one on screen. The rule
+in full is in `fold-keep-still-layers.md`.
 
 **Dialogs on top of the modal.** `CpEditorMount` comes before `FoldImportOverlay`
 in `App.tsx`. They share a z-index, so the later one is on top.
@@ -363,7 +364,7 @@ Each stands as recommended (Zach, 2026-12-23: "designs look good").
 
 ## Affected Areas
 
-- `crates/oristudio-fold/src/` (`import/hold.rs`, `collapse.rs`, `unordered.rs`)
+- `crates/oristudio-fold/src/` (`import/keep.rs`, `collapse.rs`, `unordered.rs`)
   and `crates/oristudio-fold-wasm/src/io/`: the layer order that stays.
 - `apps/web/src/fold/pattern/` (new), `fold/foldActions.ts`, `fold/stepWords.ts`,
   `fold/stepSentence.ts`, `fold/sequence/`, and `fold/document/foldRebase.ts` and

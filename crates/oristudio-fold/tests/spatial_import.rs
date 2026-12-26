@@ -257,7 +257,9 @@ fn a_crease_short_of_flat_lands_in_3d_and_the_flat_call_refuses_it() {
     };
     let summary = pattern.summary();
     assert_eq!((summary.valleys, summary.open, summary.faces), (1, 1, 2));
-    let ordered = pattern.ordered(&[], None).unwrap_or_else(|e| panic!("{e}"));
+    let ordered = pattern
+        .ordered(&[], None, None)
+        .unwrap_or_else(|e| panic!("{e}"));
     // No paper stacks: the empty order, with no search.
     assert_eq!(
         (ordered.source, ordered.others),
@@ -415,7 +417,9 @@ fn in_a_3d_pattern_an_unassigned_crease_is_a_precrease() {
         ),
         (1, 1, 1, 0)
     );
-    let ordered = pattern.ordered(&[], None).unwrap_or_else(|e| panic!("{e}"));
+    let ordered = pattern
+        .ordered(&[], None, None)
+        .unwrap_or_else(|e| panic!("{e}"));
     realised(&ordered.state, "a precrease beside a crease at 90°");
     let parts = ordered.state.parts();
     let at_quarter: Vec<CreaseKind> = parts
@@ -479,7 +483,7 @@ fn a_3d_states_pattern_imported_after_it_is_the_same_state() {
         let pattern = imported_after(&original);
         assert_eq!(pattern.parts().step, original.parts().step + 1, "{case}");
         let ordered = pattern
-            .ordered(&[], None)
+            .ordered(&[], None, None)
             .unwrap_or_else(|e| panic!("{case}: {e}"));
         assert_eq!(ordered.source, OrderSource::Unstacked, "{case}");
         realised(&ordered.state, &case);
@@ -523,7 +527,7 @@ fn after_a_3d_state_whose_root_stands_a_3d_pattern_lands_rebased() {
     };
     assert!(pattern.rebase().is_some(), "re-based");
     let landed = pattern
-        .ordered(&[], None)
+        .ordered(&[], None, None)
         .unwrap_or_else(|e| panic!("{e}"))
         .state;
     realised(&landed, "re-based");
@@ -556,7 +560,7 @@ fn the_order_the_source_carries_comes_first() {
     };
     // Taken though Edit's search could not run at all.
     let ordered = pattern
-        .ordered(std::slice::from_ref(&carried), Some(expired()))
+        .ordered(std::slice::from_ref(&carried), None, Some(expired()))
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(
         (ordered.source, ordered.others),
@@ -574,7 +578,7 @@ fn the_order_the_source_carries_comes_first() {
     };
     assert!(pattern.with_carried(&turned).is_err());
     let searched = pattern
-        .ordered(&[turned], None)
+        .ordered(&[turned], None, None)
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(searched.source, OrderSource::Searched);
     realised(&searched.state, "searched");
@@ -612,7 +616,7 @@ fn a_carried_order_keeps_only_the_pairs_the_gate_counts() {
     };
     // Carried, though Edit's search could not run at all.
     let ordered = pattern
-        .ordered(&[carried], Some(expired()))
+        .ordered(&[carried], None, Some(expired()))
         .unwrap_or_else(|e| panic!("{}: {e}", e.code()));
     assert_eq!(ordered.source, OrderSource::Carried);
     same_state(
@@ -625,7 +629,7 @@ fn a_carried_order_keeps_only_the_pairs_the_gate_counts() {
 #[test]
 fn edits_search_past_its_deadline_gives_up_and_says_so() {
     let pattern = imported_after(&raised_book());
-    match pattern.ordered(&[], Some(expired())) {
+    match pattern.ordered(&[], None, Some(expired())) {
         Err(ImportRefusal::NoOrder3d { why, gate }) => {
             assert_eq!((why, gate), (NoOrder3dWhy::GaveUp, None));
         }
@@ -664,7 +668,7 @@ fn a_pattern_no_order_folds_is_refused_and_never_folded_flat() {
         panic!("the strip is no 3D pattern Edit admits");
     };
     assert!(!pattern.pairs().is_empty());
-    match pattern.ordered(&[], None) {
+    match pattern.ordered(&[], None, None) {
         Err(ImportRefusal::NoOrder3d { why, .. }) => {
             assert!(
                 matches!(why, NoOrder3dWhy::None | NoOrder3dWhy::Refused),

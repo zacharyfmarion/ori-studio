@@ -21,11 +21,23 @@ vi.mock('../../store/workspaceStore/foldSession', async (importOriginal) => {
   };
 });
 
+/** How an order accepted on the canvas is counted: the last argument says how it was chosen. */
+const resolved = vi.hoisted(() => vi.fn());
+vi.mock('../../analytics/trackFold', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../analytics/trackFold')>()),
+  trackFoldOrderResolved: resolved,
+}));
+
 import { installAppKeyboardListener } from '../../lib/appKeyboard';
 import type { Selection } from '../../lib/sampleProject';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
-import type { FoldOp, FoldPrecreaseExtent, SheetPoint } from '../document/foldSequenceDocument';
+import type {
+  FoldCollapseOp,
+  FoldOp,
+  FoldPrecreaseExtent,
+  SheetPoint,
+} from '../document/foldSequenceDocument';
 import { FOLD_LAYER_PICK_ATTRIBUTE } from '../sequence/foldLayerPickFocus';
 import { useFoldKeyboard } from '../sequence/foldKeys';
 import { FOLD_INSERT_IDLE } from '../session/foldSessionInsert';
@@ -216,6 +228,15 @@ const FOLDS: {
   },
 ];
 
+/** A Collapse with the order on screen, its step's key, and with the one the Layer order dialog chose. */
+const SHOWN: FoldCollapseOp = {
+  kind: 'collapse',
+  creases: [{ a: [0.5, 0], b: [0.5, 1], to: 'valley' }],
+  orderJson: 'shown',
+};
+const SHOWN_KEY = JSON.stringify(SHOWN);
+const CHOSEN: FoldCollapseOp = { ...SHOWN, orderJson: 'chosen' };
+
 const index = foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []);
 const DIAGONAL_SCENE = { n: [Math.SQRT1_2, -Math.SQRT1_2] as [number, number], d: 0 };
 const along = {
@@ -321,6 +342,9 @@ function Fold({
       <button type="button" onClick={() => verbs.acceptOrder?.()}>
         Use this order
       </button>
+      <button type="button" onClick={() => verbs.acceptCollapseOrder?.(CHOSEN, SHOWN_KEY)}>
+        Apply in the Layer order dialog
+      </button>
       <input aria-label="Ratio" defaultValue="0.5" />
       <select aria-label="Locate line" defaultValue="axiom-2">
         <option value="axiom-2">Axiom 2</option>
@@ -351,6 +375,7 @@ beforeEach(() => {
   );
   session = surface(commitStep);
   tools = createFoldTools();
+  resolved.mockClear();
 });
 
 afterEach(() => {
@@ -656,4 +681,32 @@ describe('explicit layer-order acceptance', () => {
     });
     expect(commitStep).toHaveBeenCalledOnce();
   });
+  it('commits the order the Layer order dialog chose, from the review or from Collapse’s window', () => {
+    const press = () => act(() => button('Apply in the Layer order dialog').click());
+    const shown = { ...landed(SHOWN), landed: {} as NonNullable<FoldToolPreview['landed']> };
+    // The window, where Collapse lists one order and asks nothing: Use this order is the review's alone.
+    const inWindow = { active: false, required: false, count: 1 };
+    render({ ...shown, orderResolution: resolution(inWindow) });
+    act(() => button('Use this order').click());
+    expect(commitStep).not.toHaveBeenCalled();
+    press();
+    expect(commitStep).toHaveBeenCalledExactlyOnceWith(CHOSEN, undefined);
+    expect(resolved).toHaveBeenCalledExactlyOnceWith('accepted', 'tool', 1, 'window');
+  });
+  it.each([
+    ['is being reviewed', {}, {}, 1],
+    ['still lands', {}, { landing: true }, 0],
+    ['is waited for', { waiting: true }, {}, 0],
+    ['is for other creases now', {}, { step: { op: SHOWN, key: 'another' } }, 0],
+    ['is another tool’s', {}, { step: { op: FOLDS[0]!.op, key: SHOWN_KEY } }, 0],
+  ] as const)(
+    'takes the dialog’s order only while the one it opened on stands: it %s',
+    (_name, reviewed, over, commits) => {
+      const shown = { ...landed(SHOWN), landed: {} as NonNullable<FoldToolPreview['landed']> };
+      render({ ...shown, ...over, orderResolution: resolution(reviewed) });
+      act(() => button('Apply in the Layer order dialog').click());
+      expect(commitStep).toHaveBeenCalledTimes(commits);
+      if (commits) expect(resolved).toHaveBeenLastCalledWith('accepted', 'tool', 2, 'dialog');
+    }
+  );
 });

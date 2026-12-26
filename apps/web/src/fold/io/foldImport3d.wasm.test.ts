@@ -201,9 +201,10 @@ describe.skipIf(!available)('Import CP of a 3D pattern from Edit, over both buil
         expect(orders, name).toHaveLength(1);
         expect(orders[0]!.orders, name).toHaveLength(pairs);
 
+        // Without Edit's order, the layers the step on screen has stay as they are.
         for (const [carrying, source] of [
           [orders, 'carried'],
-          [[], pairs > 0 ? 'searched' : 'unstacked'],
+          [[], pairs > 0 ? 'kept' : 'unstacked'],
         ] as const) {
           const opened = landed(
             calls.importCp({ format: 'fold', text, orders: carrying }, { kind: 'after', state })

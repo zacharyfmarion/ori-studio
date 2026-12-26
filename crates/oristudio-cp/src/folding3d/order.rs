@@ -352,10 +352,28 @@ impl Fold3dOrderEnumerator {
         census: &Fold3dCensus,
         tolerances: Fold3dTolerances,
     ) -> Result<Self, Fold3dOrderError> {
+        Self::keeping(placement, index, census, tolerances, &[])
+    }
+
+    /// Same, over the orders that hold every relation of `kept` alone: pairs a
+    /// caller knows the answer to, such as the layers of the model this one was
+    /// folded from (Fold's Import CP and Collapse).
+    ///
+    /// They narrow the search and never the paper: a relation over a pair that
+    /// is no ordering variable is dropped, and relations no order holds together
+    /// are an error, [`Fold3dOrderError::ContradictorySeeds`] or
+    /// [`Fold3dOrderError::NoLayerOrder`], where [`Self::new`] may find an order.
+    pub fn keeping(
+        placement: &Placement3d,
+        index: &PlaneIndex,
+        census: &Fold3dCensus,
+        tolerances: Fold3dTolerances,
+        kept: &[HierarchyRelation],
+    ) -> Result<Self, Fold3dOrderError> {
         let cells = cell_index(index, census, placement.span, tolerances)?;
         let lines = folded_line_index(placement, index, tolerances);
         let constraints = build_constraints(placement, index, &lines, tolerances);
-        Self::with_constraints(census, &cells, &constraints)
+        Self::build(census, &cells, &constraints, kept)
     }
 
     /// Same, over the cells and constraints the caller already has.
@@ -371,7 +389,16 @@ impl Fold3dOrderEnumerator {
         cells: &CellIndex,
         constraints: &Fold3dConstraints,
     ) -> Result<Self, Fold3dOrderError> {
-        let plan = plan(census, cells, constraints)?;
+        Self::build(census, cells, constraints, &[])
+    }
+
+    fn build(
+        census: &Fold3dCensus,
+        cells: &CellIndex,
+        constraints: &Fold3dConstraints,
+        kept: &[HierarchyRelation],
+    ) -> Result<Self, Fold3dOrderError> {
+        let plan = plan(census, cells, constraints, kept)?;
         let mut components = Vec::with_capacity(plan.components.len());
         for (position, component) in plan.components.into_iter().enumerate() {
             components.push(ComponentSolver::new(position, component)?);
@@ -741,18 +768,20 @@ struct Plan {
     couplings: usize,
 }
 
-/// Build every component's search input from the placed geometry.
+/// Build every component's search input from the placed geometry, and the
+/// relations `kept` ([`Fold3dOrderEnumerator::keeping`]).
 fn plan(
     census: &Fold3dCensus,
     cells: &CellIndex,
     constraints: &Fold3dConstraints,
+    kept: &[HierarchyRelation],
 ) -> Result<Plan, Fold3dOrderError> {
     let Groups {
         builders,
         variables,
         label,
         couplings,
-    } = group(census, cells, constraints, Scope::Search);
+    } = group(census, cells, constraints, Scope::Search { kept });
 
     let mut order: Vec<usize> = (0..builders.len()).collect();
     order.sort_by_key(|&group| {
@@ -834,11 +863,13 @@ pub fn contradiction(
 
 /// Which constraints a problem is put together from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Scope {
-    /// All of them: what the search has to satisfy.
-    Search,
+enum Scope<'a> {
+    /// All of them, and the relations the caller keeps: what the search has to
+    /// satisfy.
+    Search { kept: &'a [HierarchyRelation] },
     /// Only what the paper forces. A coupling is read against a cut, which is a
-    /// tie-break of ours, so what follows from one proves nothing.
+    /// tie-break of ours, and a relation kept is the caller's own, so what
+    /// follows from either proves nothing.
     Proof,
 }
 
@@ -855,8 +886,12 @@ fn group(
     census: &Fold3dCensus,
     cells: &CellIndex,
     constraints: &Fold3dConstraints,
-    scope: Scope,
+    scope: Scope<'_>,
 ) -> Groups {
+    let (couples, kept) = match scope {
+        Scope::Search { kept } => (true, kept),
+        Scope::Proof => (false, &[][..]),
+    };
     let variables: Vec<OrderVariable> = census
         .pairs
         .iter()
@@ -879,7 +914,7 @@ fn group(
         .couplings
         .iter()
         .filter(|coupling| {
-            scope == Scope::Search
+            couples
                 && slot.contains_key(&ordered(coupling.first))
                 && slot.contains_key(&ordered(coupling.second))
         })
@@ -942,7 +977,7 @@ fn group(
             variables: members[group].len(),
             subfaces: Vec::new(),
             relations: Vec::new(),
-            cut_relations: Vec::new(),
+            unruled: Vec::new(),
             conditions: EquivalenceConditionSet {
                 triple_conditions: Vec::new(),
                 quadruple_conditions: Vec::new(),
@@ -1001,6 +1036,14 @@ fn group(
             builders[group].relations.push(*seed);
         }
     }
+    for relation in kept {
+        let pair = [relation.upper_face, relation.lower_face];
+        if slot.contains_key(&ordered((pair[0], pair[1])))
+            && let Some(group) = owner(&pair)
+        {
+            builders[group].unruled.push(*relation);
+        }
+    }
     for condition in &constraints.conditions.triple_conditions {
         if let Some(group) = owner(&[condition.a, condition.b, condition.d]) {
             builders[group]
@@ -1023,7 +1066,7 @@ fn group(
             continue;
         };
         builders[group].subfaces.push(SubFace { face_ids: faces });
-        builders[group].cut_relations.extend(coupling.cut());
+        builders[group].unruled.extend(coupling.cut());
         let conditions = &mut builders[group].conditions;
         match coupling.condition {
             CouplingCondition::Quadruple(condition) => {
@@ -1046,7 +1089,9 @@ struct Builder {
     variables: usize,
     subfaces: Vec<SubFace>,
     relations: Vec<Fold3dSeed>,
-    cut_relations: Vec<HierarchyRelation>,
+    /// Relations no geometric rule gives: a coupling's cut, and those the
+    /// caller keeps.
+    unruled: Vec<HierarchyRelation>,
     conditions: EquivalenceConditionSet,
 }
 
@@ -1085,7 +1130,7 @@ impl Builder {
         // error, so two rules that disagree would otherwise leave whichever came
         // first in the vector standing — a definite, silent, order-dependent
         // answer — and `normalized_pair`-style role assignment would inherit it.
-        let mut relations = Vec::with_capacity(self.relations.len() + self.cut_relations.len());
+        let mut relations = Vec::with_capacity(self.relations.len() + self.unruled.len());
         let mut decided: BTreeMap<(usize, usize), (bool, SeedKind, usize)> = BTreeMap::new();
         for seed in &self.relations {
             let (upper, lower) = (
@@ -1113,7 +1158,7 @@ impl Builder {
                 lower_face: lower,
             });
         }
-        for relation in &self.cut_relations {
+        for relation in &self.unruled {
             relations.push(HierarchyRelation {
                 upper_face: map(relation.upper_face)?,
                 lower_face: map(relation.lower_face)?,
@@ -1123,9 +1168,9 @@ impl Builder {
             faces_total,
             relations,
         };
-        // The cross-slot scaffolding can only disagree with itself or with a
-        // determination, and neither names a geometric rule, so this arm reports
-        // the pair alone.
+        // The cross-slot scaffolding, or a relation kept, can only disagree with
+        // another or with a determination, and neither names a geometric rule, so
+        // this arm reports the pair alone.
         validate_initial_hierarchy(&hierarchy).map_err(|error| match error {
             // Kept off the `ContradictorySeeds` path: that arm reports two faces
             // as geometrically irreconcilable, which a cancel is not.
@@ -1321,7 +1366,7 @@ mod tests {
             variables: 1,
             subfaces: vec![SubFace { face_ids: subface }],
             relations: Vec::new(),
-            cut_relations: Vec::new(),
+            unruled: Vec::new(),
             conditions: EquivalenceConditionSet {
                 triple_conditions: Vec::new(),
                 quadruple_conditions: Vec::new(),

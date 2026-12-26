@@ -40,9 +40,13 @@
 //! [`SEARCH_3D_BUDGET_MS`] that the 3D state's gate accepts — so it is held
 //! with that one order, ‹ 1 of 1 ›, and its pick lands a `spatial` jump. The
 //! search runs in the engine's worker, never on the page. A Collapse with a
-//! crease folded short of flat is held the same way, its orders carried from
-//! the same Collapse folded flat, and its pick lands a `collapse` step
-//! ([`Imports::open_collapse`]).
+//! crease folded short of flat is held the same way, and its pick lands a
+//! `collapse` step ([`Imports::open_collapse`]).
+//!
+//! **Layers that did not move stay as they were**
+//! (`implementation-plans/fold-keep-still-layers.md`): after a step, the
+//! first order a flat import lists, and the one a 3D import is held with,
+//! keep them, when an order does. A Collapse lists only those that do.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -305,16 +309,24 @@ pub(crate) enum Parent<'a> {
     Empty(StartSide, Option<[f64; 2]>),
 }
 
-impl Parent<'_> {
+impl<'a> Parent<'a> {
     /// `target` with its state looked up: a handle not held is the caller's
     /// mistake, whatever the file holds.
-    pub(crate) fn of(bridge: &Bridge, target: Target) -> Result<Parent<'_>, IoCallError> {
+    pub(crate) fn of(bridge: &'a Bridge, target: Target) -> Result<Parent<'a>, IoCallError> {
         Ok(match target {
             Target::After { state, up, held } => {
                 Parent::After(state, bridge.state(state)?, up, held)
             }
             Target::Empty { start_side, held } => Parent::Empty(start_side, held),
         })
+    }
+
+    /// The state the import lands after, whose layers it keeps.
+    fn previous(&self) -> Option<StateRef<'a>> {
+        match self {
+            Parent::After(_, previous, ..) => Some(*previous),
+            Parent::Empty(..) => None,
+        }
     }
 }
 
@@ -369,7 +381,8 @@ impl Imports {
     /// creases (`given`, witnesses in the file's coordinates: Edit's 3D
     /// figures of a Send to Edit). A pattern that lands in 3D takes the first
     /// that its gate accepts, after the file's own `faceOrders`; otherwise
-    /// Edit's search, within [`SEARCH_3D_BUDGET_MS`]. A flat pattern reads
+    /// one that keeps the layers of the step before, or any that Edit's
+    /// search finds, within [`SEARCH_3D_BUDGET_MS`]. A flat pattern reads
     /// none of them.
     pub fn open_carrying(
         &mut self,
@@ -386,14 +399,19 @@ impl Imports {
             // The stored text, read back: what every replay will import.
             let input = input_of_cp_json(&cp_json)?;
             let (imported, placed) = import_any(&input, parent)?;
+            let previous = parent.previous();
             Ok(match imported {
                 Imported::Flat(pattern) => {
-                    let completions = pattern.complete(&limits.completion())?;
+                    let limits = limits.completion();
+                    let completions = match previous {
+                        Some(previous) => pattern.complete_after(previous, &limits)?,
+                        None => pattern.complete(&limits)?,
+                    };
                     Opening::Flat(cp_json, pattern, placed, completions)
                 }
                 Imported::Spatial(pattern) => {
                     let carried = carried_orders(file.format, bytes, given);
-                    let ordered = pattern.ordered(&carried, Some(search_deadline()))?;
+                    let ordered = pattern.ordered(&carried, previous, Some(search_deadline()))?;
                     let jump = CpJump {
                         cp_json,
                         order_json: jump::spatial_order_json(&ordered.state)?,
@@ -443,6 +461,7 @@ impl Imports {
                     },
                     components: Vec::new(),
                     nodes: 0,
+                    others: false,
                     spatial: Some(spatial),
                     held: None,
                 }
@@ -475,15 +494,16 @@ impl Imports {
     /// `implementation-plans/fold-collapse-fold-angles.md`) lands it in 3D,
     /// through Edit's 3D gate, as Import CP lands a pattern with angles:
     /// held with its one order, ‹ 1 of 1 ›, and the answer's `spatial` says
-    /// where that came from — the same Collapse folded flat (`carried`, D6),
-    /// no stacking at all, or Edit's search within [`SEARCH_3D_BUDGET_MS`]
-    /// (`searched`). Edit's marks then include its 3D findings at the
-    /// vertices a fold short of flat meets (D9).
+    /// where that came from — the parent's layers kept (`kept`), the same
+    /// Collapse folded flat (`carried`, D6), no stacking at all, or Edit's
+    /// search within [`SEARCH_3D_BUDGET_MS`] (`searched`). Edit's marks then
+    /// include its 3D findings at the vertices a fold short of flat meets
+    /// (D9).
     ///
-    /// With `keep_order` only the orders that leave the parent's layers as
-    /// they are are listed ([`Collapsing::kept_orders`]), or all of them when
-    /// none does: what a drawn step asks
-    /// (`implementation-plans/crease-pattern-modal-follow-ups.md`).
+    /// With `keep_order` a flat one lists only the orders that leave the
+    /// parent's layers as they are ([`Collapsing::kept_orders`]), and says
+    /// whether it has `others`; or all of them, when none does
+    /// (`implementation-plans/fold-keep-still-layers.md`).
     pub fn open_collapse(
         &mut self,
         bridge: &Bridge,
@@ -506,12 +526,15 @@ impl Imports {
                 let landing = match collapsing.flat() {
                     Some(pattern) => {
                         let limits = limits.completion();
-                        let kept = keep_order.then(|| collapsing.kept_orders(parent, &limits));
-                        let completions = match kept.flatten() {
-                            Some(kept) => kept,
-                            None => pattern.complete(&limits)?,
+                        let (completions, others) = if !keep_order {
+                            (pattern.complete(&limits)?, false)
+                        } else if let Some(kept) = collapsing.kept_orders(parent, &limits) {
+                            let others = pattern.has_others(&kept, &limits);
+                            (kept, others)
+                        } else {
+                            (pattern.complete_nearest(parent.into(), &limits)?, false)
                         };
-                        CollapseLanding::Flat(Box::new(pattern.clone()), completions)
+                        CollapseLanding::Flat(Box::new(pattern.clone()), completions, others)
                     }
                     None => {
                         let ordered = collapsing
@@ -549,12 +572,15 @@ impl Imports {
         let named = collapsing.named();
         let placed = Placed::After(state, None);
         let opened = match landing {
-            CollapseLanding::Flat(pattern, completions) => {
+            CollapseLanding::Flat(pattern, completions, others) => {
                 let source = Source::Collapse {
                     named: named.clone(),
                     held_at,
                 };
-                self.hold_opened(placed, source, *pattern, completions, limits)
+                Opened {
+                    others,
+                    ..self.hold_opened(placed, source, *pattern, completions, limits)
+                }
             }
             CollapseLanding::Spatial(order_json, spatial) => {
                 let stored = JumpOp::Collapse(Collapse::of(named, held_at, order_json));
@@ -568,6 +594,7 @@ impl Imports {
                     },
                     components: Vec::new(),
                     nodes: 0,
+                    others: false,
                     spatial: Some(spatial),
                     held: None,
                 }
@@ -690,6 +717,7 @@ impl Imports {
             count,
             components,
             nodes,
+            others: false,
             spatial: None,
             held: None,
         }
@@ -697,6 +725,7 @@ impl Imports {
 
     /// Expand a held search and locate the previously displayed local order by
     /// its actual relations, never by a potentially shifted enumeration index.
+    /// The order listed first stays first.
     pub fn search(
         &mut self,
         import: u32,
@@ -708,9 +737,14 @@ impl Imports {
             .completions
             .order(choice)
             .ok_or_else(|| IoCallError::invalid("invalid previous choice"))?;
+        let first = held.completions.first();
         let completions = match held.pattern.complete(&limits.completion()) {
             Ok(value) => value,
             Err(error) => return Ok(Outcome::Refused(IoRefusal::from(error).into())),
+        };
+        let completions = match &first {
+            Some(first) => completions.led_by(first),
+            None => completions,
         };
         let choice = completions
             .choice_of(&previous)
@@ -730,6 +764,7 @@ impl Imports {
                     truncated: c.truncated,
                 })
                 .collect(),
+            others: false,
             spatial: None,
             held: None,
         };
@@ -1176,11 +1211,11 @@ fn no_choice(import: u32, choice: &[usize]) -> Result<(), IoCallError> {
     }
 }
 
-/// A Collapse opened, before it is held: flat with its orders completed, or
-/// in 3D with its one order, as its step stores it, and where that came
-/// from.
+/// A Collapse opened, before it is held: flat with its orders completed and
+/// whether it has others ([`Opened::others`]), or in 3D with its one order,
+/// as its step stores it, and where that came from.
 enum CollapseLanding {
-    Flat(Box<ImportedPattern>, Completions),
+    Flat(Box<ImportedPattern>, Completions, bool),
     Spatial(String, OpenedSpatial),
 }
 

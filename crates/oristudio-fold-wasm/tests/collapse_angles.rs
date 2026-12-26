@@ -15,8 +15,8 @@
 //!   stores the angle on its entry and the 3D order; it lands a 3D state,
 //!   and lands it again the same; a pick lands that op and that state; the
 //!   Layer order dialog does not open on it, and no choice picks in it;
-//! - a crease through both layers at 90° lands in 3D, stacked as the same
-//!   Collapse is folded flat (`spatial.order: "carried"`), in two pieces;
+//! - a crease through both layers at 90° lands in 3D, the layers either side
+//!   of it stacked as they were (`spatial.order: "kept"`), in two pieces;
 //! - the top layer alone at 90° is refused by Edit's 3D gate, with Edit's 3D
 //!   finding at its vertex and no sentence;
 //! - a stored 3D Collapse replays with no search: an order that does not
@@ -207,17 +207,17 @@ fn the_books_fold_opened_to_ninety_degrees_opens_lands_and_replays_in_3d() {
 }
 
 #[test]
-fn a_crease_through_both_layers_at_ninety_degrees_lands_in_3d_stacked_as_it_folds_flat() {
+fn a_crease_through_both_layers_at_ninety_degrees_lands_in_3d_with_its_layers_as_they_were() {
     let mut bridge = Bridge::new();
     let parent = book(&mut bridge);
     let mut imports = Imports::new();
     let opened = open(&mut imports, &bridge, parent, &across(true));
-    // The two layers stay stacked either side of the new crease: the order
-    // is the one the same Collapse has folded flat.
+    // The two layers stay stacked either side of the new crease, as the book
+    // has them.
     let answer = serde_json::to_value(&opened).unwrap_or_default();
     assert_eq!(
         answer["spatial"],
-        json!({ "order": "carried", "others": false })
+        json!({ "order": "kept", "others": false })
     );
     let held = opened
         .held

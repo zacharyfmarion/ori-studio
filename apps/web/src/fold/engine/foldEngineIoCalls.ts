@@ -261,7 +261,8 @@ export interface FoldEngineIoCalls {
    * which, and the paper that moves as one (`FoldCollapseOpened.held`).
    *
    * With `keepOrder`, its orders are those that leave the state's layers as
-   * they are in the paper that moves as one, or every order when none does.
+   * they are in the paper that moves as one, or every order when none does,
+   * and the answer says when it left any out (`FoldCollapseOpened.others`).
    */
   collapseOpen(
     state: number,

@@ -564,26 +564,58 @@ mod in_3d {
         assert_eq!(replayed.parts(), state.parts());
     }
 
-    #[test]
-    fn opened_paper_is_stacked_as_the_same_collapse_folds_flat() {
-        let parent = quartered();
-        let named = half_opened(&parent, 90.0);
-        let collapsing = collapsing(&parent, &named, CollapseHold::Root);
-        let ordered = ordered(&parent, &collapsing);
-        // The flat twin's order, taken by the gate: no search.
-        assert_eq!(ordered.source, OrderSource::Carried);
-        assert!(!ordered.others);
-        // Two layers on the table, two standing: a pair in each plane, each
-        // on the side it is on folded flat, which here is the parent.
+    /// Two layers on the table and two standing, a pair in each plane, are on
+    /// the sides they are on in the flat `state`.
+    fn assert_stacked_as(ordered: &Ordered3d, state: &State) {
         let stored = spatial_order_witnesses(&ordered.state).unwrap_or_else(|| panic!("witnesses"));
         assert_eq!(stored.orders.len(), 2, "{stored:?}");
         for &(f, g, s) in &stored.orders {
             let (f, g) = (stored.faces[f as usize], stored.faces[g as usize]);
-            assert_eq!(s == 1, on_front_flat(&parent, f, g), "{f:?} {g:?}");
+            assert_eq!(s == 1, on_front_flat(state, f, g), "{f:?} {g:?}");
         }
+    }
+
+    #[test]
+    fn opened_paper_keeps_the_layers_it_has() {
+        let parent = quartered();
+        let named = half_opened(&parent, 90.0);
+        let ordered = ordered(&parent, &collapsing(&parent, &named, CollapseHold::Root));
+        assert_eq!((ordered.source, ordered.others), (OrderSource::Kept, false));
+        assert_stacked_as(&ordered, &parent);
         // It replays from what its step stores.
         let replayed = replayed(&parent, &named, None, &ordered.state);
         assert_eq!(replayed.parts(), ordered.state.parts());
+    }
+
+    #[test]
+    fn paper_with_no_layers_yet_is_stacked_as_the_same_collapse_folds_flat() {
+        // The sheet folded in half and across, the second fold to `degrees`.
+        let parent = square();
+        let named = |degrees| {
+            adding(vec![
+                new_crease([0.5, 0.0], [0.5, 1.0], Letter::Valley, None),
+                new_crease([0.0, 0.5], [0.5, 0.5], Letter::Valley, degrees),
+                new_crease([0.5, 0.5], [1.0, 0.5], Letter::Mountain, degrees),
+            ])
+        };
+        let raised = collapsing(&parent, &named(Some(90.0)), CollapseHold::Root);
+        let ordered = ordered(&parent, &raised);
+        // The flat twin's order, taken by the gate: no search.
+        assert_eq!(
+            (ordered.source, ordered.others),
+            (OrderSource::Carried, false)
+        );
+        let flat = collapsing(&parent, &named(None), CollapseHold::Root);
+        let flat = flat.flat().unwrap_or_else(|| panic!("lands in 3D"));
+        let order = flat
+            .complete(&CompletionLimits::default())
+            .unwrap_or_else(|e| panic!("{} {e}", e.code()))
+            .first()
+            .unwrap_or_else(|| panic!("no order"));
+        let twin = flat
+            .state(order)
+            .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+        assert_stacked_as(&ordered, &twin);
     }
 
     #[test]
@@ -603,7 +635,7 @@ mod in_3d {
         };
         assert!(spatial.with_carried(&flipped).is_err());
         let searched = spatial
-            .ordered(&[flipped], None)
+            .ordered(&[flipped], None, None)
             .unwrap_or_else(|e| panic!("{} {e}", e.code()));
         assert_eq!(searched.source, OrderSource::Searched);
         // The letters leave one order, so the search finds the twin's.

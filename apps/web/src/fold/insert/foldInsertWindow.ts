@@ -69,15 +69,27 @@ export interface FoldInsertWindowView {
 const NOTHING = () => undefined;
 
 /**
+ * `footer` with Edit layer order… taking no click, as the commit takes none:
+ * the dialog it opens would add the step. Greyed in its place, so nothing
+ * moves.
+ */
+function noLayerOrder(footer: FoldToolWindowModel['footer']): FoldToolWindowModel['footer'] {
+  return footer?.layerOrder
+    ? { ...footer, layerOrder: { ...footer.layerOrder, disabled: true, open: NOTHING } }
+    : footer;
+}
+
+/**
  * `model` with the controls that make the crease held still: what an insert
  * writes is the crease it folded the later steps again on top of. Collapse's
  * own are its mode, the letter and the angle in hand, Crease through all
- * layers and the Hold still pin, which stays in the footer's row so nothing
- * beside it moves.
+ * layers, the Hold still pin and Edit layer order…, which stay in the
+ * footer's row so nothing beside them moves.
  */
 function heldStill(model: FoldToolWindowModel): FoldToolWindowModel {
   const collapse = model.creaseCollapse;
-  const lead = model.footer?.lead;
+  const footer = noLayerOrder(model.footer);
+  const lead = footer?.lead;
   return {
     ...model,
     lineMode: model.lineMode && { ...model.lineMode, disabled: true },
@@ -96,8 +108,8 @@ function heldStill(model: FoldToolWindowModel): FoldToolWindowModel {
           },
         }
       : {}),
-    footer: model.footer && {
-      ...model.footer,
+    footer: footer && {
+      ...footer,
       ...(lead ? { lead: { ...lead, disabled: true } } : {}),
     },
   };
@@ -115,6 +127,7 @@ function blockedWindow(
   blocked: FoldInsertBlocked
 ): FoldToolWindowModel {
   const { title, text } = foldBlockedNotice(t, blocked.reason);
+  const footer = noLayerOrder(model.footer);
   return {
     ...model,
     refusal: {
@@ -126,9 +139,9 @@ function blockedWindow(
     },
     held: false,
     // The commit keeps its label, so nothing moves, and takes no click.
-    footer: model.footer && {
-      ...model.footer,
-      commit: { ...model.footer.commit, disabled: true, busy: false, run: () => undefined },
+    footer: footer && {
+      ...footer,
+      commit: { ...footer.commit, disabled: true, busy: false, run: () => undefined },
     },
   };
 }
@@ -165,6 +178,7 @@ export function foldInsertWindow(
   };
   const footer = (commit: FoldWindowButton): FoldToolWindowModel['footer'] => ({
     ...(model.footer?.lead ? { lead: model.footer.lead } : {}),
+    ...(model.footer?.layerOrder ? { layerOrder: model.footer.layerOrder } : {}),
     ...(model.footer?.aside ? { aside: model.footer.aside } : {}),
     cancel,
     commit,
