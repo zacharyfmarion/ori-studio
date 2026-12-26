@@ -8,7 +8,9 @@
  * verbs right-aligned under the tabs. On a wide desktop the row never wraps,
  * so the frame's one-row height holds.
  */
-.header {
+/* Outrank the shared .panel-toolbar padding regardless of stylesheet order. */
+div.header {
+  padding-left: 0;
   flex-wrap: wrap;
   column-gap: var(--space-2);
 }
