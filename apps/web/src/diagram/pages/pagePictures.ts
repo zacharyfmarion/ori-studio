@@ -132,7 +132,9 @@ const UNSIZED: NonNullable<LayoutStep['picture']> = {
 /**
  * A frame so large, in mm, that what a mark keeps at its pt size is nothing
  * beside it: a picture measured at it reaches only as far as its marks lie,
- * and grows as fast as it ever can.
+ * and grows as fast as it ever can. Marks are measured whole at it: the part of
+ * one under the paper is inside the frame and adds nothing to the reach, and
+ * finding it means walking the mark in steps of its pen, millions of them here.
  */
 const GROWN_MM = 1e6;
 
@@ -487,21 +489,22 @@ export function layoutPicture(
   // Where an x-ray's window is drawn, it is measured by its rim: on a picture with layers (Revision 3).
   const xRays = annotated && annotatedXRaySurface(step) !== null;
   /**
-   * The picture measured by `at(frameMm)`, which gives the frame and what it
-   * reaches with its marks, in px, its frame `frameMm` across its longer
-   * side: at the size it prints, a little smaller, and at a vast size. An
-   * enlarged step's (`window`): its frame its content, `window` of its units
-   * across, at its window `frameMm` across. `ink`, px: how far its paper's
-   * own pen reaches past its frame on every side, whatever its size.
+   * The picture measured by `at(frameMm, layers)`, which gives the frame and
+   * what it reaches with its marks, in px, its frame `frameMm` across its
+   * longer side and its marks among `layers` (null: all in front): at the size
+   * it prints, a little smaller, and at a vast size. An enlarged step's
+   * (`window`): its frame its content, `window` of its units across, at its
+   * window `frameMm` across. `ink`, px: how far its paper's own pen reaches
+   * past its frame on every side, whatever its size.
    */
   const measured = (
     units: number | null,
-    at: (frameMm: number) => { frame: Rect; reached: Rect } | null,
+    at: (frameMm: number, layers: PictureLayers | null) => { frame: Rect; reached: Rect } | null,
     { window, ink = 0 }: { window?: number; ink?: number } = {}
   ) => {
-    const printed = at(frameMm(units));
-    const near = at(frameMm(units) * (1 - MEASURE_NEAR));
-    const vast = at(GROWN_MM);
+    const printed = at(frameMm(units), layers);
+    const near = at(frameMm(units) * (1 - MEASURE_NEAR), layers);
+    const vast = at(GROWN_MM, null);
     if (!printed || !near || !vast) return UNSIZED;
     const paper = units !== null && units > 0 && Number.isFinite(units);
     const unitsAcross = window ?? (paper ? units : 1);
@@ -584,7 +587,7 @@ export function layoutPicture(
     if (!(longer > 0) || !Number.isFinite(longer)) return UNSIZED;
     return measured(
       units,
-      (mm) => {
+      (mm, layers) => {
         const framePx = mmToCssPx(mm);
         const frame = {
           x: 0,
@@ -619,7 +622,7 @@ export function layoutPicture(
     const marked = hasDrawnAnnotations(touching);
     return measured(
       null,
-      (mm) => {
+      (mm, layers) => {
         const unitPx = mmToCssPx(mm);
         const frame = { x: 0, y: 0, width: window.width * unitPx, height: window.height * unitPx };
         const paper = {
@@ -656,7 +659,7 @@ export function layoutPicture(
       const ink = inkPt(stepDiagramPaintStyle(style)) / PT_PER_CSS_PX;
       return measured(
         unitsAcross(source, step),
-        (mm) => {
+        (mm, layers) => {
           const { drawing, sheet } = stepDiagramBoxes(source.picture, style, mm);
           if (!(longerOf(sheet) > 0)) return null;
           const inked = union(drawing, grown(sheet, ink));
