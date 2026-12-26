@@ -98,12 +98,16 @@ export function foldPlacedPictureScene(
   return picture.items.length > 0 ? picture : null;
 }
 
-function svgUrl(picture: PaperScene | null, style: PaperStyle): string | null {
+function svgUrl(
+  picture: PaperScene | null,
+  style: PaperStyle,
+  mm: number = CARD_PAGE.sheet.mm
+): string | null {
   if (!picture) return null;
   const { svg } = paperSceneToSvg(
     picture,
     surfacePaperStyle(style, PAPER_STYLE_POLICIES['folded-3d']),
-    CARD_PAGE,
+    { ...CARD_PAGE, sheet: { mm } },
     'figure'
   );
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
@@ -112,14 +116,15 @@ function svgUrl(picture: PaperScene | null, style: PaperStyle): string | null {
 /**
  * The 3D state's card as an SVG data URL, its layers at rest, at the turn
  * view where `atTurnView` says a 3D turn landed it; null when it has nothing
- * to draw.
+ * to draw. `mm` is its page's, as a flat state's (`foldStatePictureUrl`).
  */
 export function foldPlacedPictureUrl(
   scene: FoldPlacedScene,
   style: PaperStyle,
-  atTurnView = false
+  atTurnView = false,
+  mm?: number
 ): string | null {
-  return svgUrl(foldPlacedPictureScene(scene, style, undefined, undefined, atTurnView), style);
+  return svgUrl(foldPlacedPictureScene(scene, style, undefined, undefined, atTurnView), style, mm);
 }
 
 /**

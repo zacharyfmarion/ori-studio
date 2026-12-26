@@ -1,13 +1,14 @@
-import { foldOpenCreaseAngles } from '../../fold/canvas/foldCreasePatternLines';
+import { uncoveredSpans } from '../../lib/uncoveredSpans';
+import { foldOpenCreaseAngles } from '../canvas/foldCreasePatternLines';
+import type { FoldOp } from '../document/foldSequenceDocument';
 import type {
   FoldScene,
   FoldSceneCrease,
   FoldSceneCreaseMark,
   FoldStateScene,
-} from '../../fold/engine/foldEngineWire';
-import type { FoldStateFrame } from '../../fold/sequence/foldStateFrame';
-import { uncoveredSpans } from '../../lib/uncoveredSpans';
+} from '../engine/foldEngineWire';
 import { cutOf, HAIRLINE, uncoveredStretches, type Ends, type Stretch } from './creaseStretches';
+import type { FoldStateFrame } from './foldStateFrame';
 
 type Pattern = Pick<FoldScene | FoldStateFrame, 'creases' | 'crease_marks'>;
 type Segment = Ends & Pick<FoldSceneCreaseMark, 'made_at'>;
@@ -22,6 +23,10 @@ function foldedBy({ spatial }: Creases): (fold: FoldSceneCrease) => number {
   const open = foldOpenCreaseAngles(spatial);
   return ({ id }) => open.get(id) ?? 180;
 }
+
+/** Whether a step is a collapse: a crease pattern folded all at once, imported or by the Collapse tool. */
+export const isCollapse = (op: FoldOp | null | undefined): boolean =>
+  op?.kind === 'cp-jump' || op?.kind === 'collapse';
 
 /**
  * A collapse's creases, dated by what it folds: the step's own are the stretches it folds that the state

@@ -166,7 +166,7 @@ describe.skipIf(!wasmAvailable)('a drawn pattern, folded', () => {
   /** A pattern as the editor hands it over: read from the kernel it is drawn on. */
   async function draw(pattern: OristudioCpDocumentSnapshot): Promise<CpEditorDraft> {
     const { document, sheets } = await loadCpDocument(kernel, pattern);
-    return { document, sheets, changed: true, withKernel: (work) => work(kernel) };
+    return { document, sheets, from: 'start', changed: true, withKernel: (work) => work(kernel) };
   }
   const commit = async (
     pattern: OristudioCpDocumentSnapshot,

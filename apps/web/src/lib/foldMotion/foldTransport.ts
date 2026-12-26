@@ -87,7 +87,8 @@ export interface FoldTransportOptions<P extends FoldProgramme = FoldProgramme> {
 /** How long a card sits before auto-play starts, so stepping through with a key does not. */
 export const AUTO_PLAY_SETTLE_MS = 120;
 
-const browserClock: FoldTransportClock = {
+/** The browser's own clock: what plays on screen keeps time by it. */
+export const browserClock: FoldTransportClock = {
   now: () => performance.now(),
   requestFrame: (callback) => requestAnimationFrame(callback),
   cancelFrame: (handle) => cancelAnimationFrame(handle),

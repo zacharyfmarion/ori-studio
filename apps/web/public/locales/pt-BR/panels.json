@@ -2220,8 +2220,7 @@
       "brokenHint": "Este passo não dobra mais.",
       "deleteStep": "Excluir este passo",
       "deleteStepAndFollowing": "Excluir este passo e os seguintes",
-      "exportFold": "Exportar FOLD…",
-      "exportSteps": "Exportar passos…",
+      "drawPatternTitle": "Desenhar o padrão de vincos completo do próximo passo",
       "foldKind": "Dobra",
       "importCp": "Importar CP…",
       "lockedHint": "Este passo foi criado com uma versão mais recente do Ori Studio.",
@@ -2271,7 +2270,6 @@
       "update": "Atualizar a partir do CP"
     },
     "header": {
-      "moreExports": "Mais formas de exportar",
       "moreVerbs": "Importar, enviar e exportar",
       "moreVerbsButExport": "Desdobrar, importar e enviar"
     },
@@ -2476,6 +2474,8 @@
       "collapse": "Colapse seguindo o padrão de dobras salvo.",
       "collapseAdding": "Colapse adicionando novas dobras.",
       "collapseCreases": "Colapse seguindo as dobras existentes.",
+      "collapseMarks": "Dobre e desdobre por novos vincos.",
+      "collapseUnfolds": "Desdobre pelos vincos existentes.",
       "cpJump": "Dobre o papel segundo o padrão de vincos importado.",
       "crimp": {
         "inside": {

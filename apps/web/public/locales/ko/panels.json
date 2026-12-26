@@ -2026,8 +2026,7 @@
       "brokenHint": "이 단계는 더 이상 접히지 않습니다.",
       "deleteStep": "이 단계 삭제",
       "deleteStepAndFollowing": "이 단계와 이후 단계 삭제",
-      "exportFold": "FOLD 내보내기…",
-      "exportSteps": "단계 내보내기…",
+      "drawPatternTitle": "다음 단계의 전개도 전체를 그립니다",
       "foldKind": "접기",
       "importCp": "CP 가져오기…",
       "lockedHint": "이 단계는 최신 Ori Studio에서 만들어졌습니다.",
@@ -2077,7 +2076,6 @@
       "update": "전개도에서 업데이트"
     },
     "header": {
-      "moreExports": "다른 내보내기 방법",
       "moreVerbs": "가져오기, 보내기, 내보내기",
       "moreVerbsButExport": "펼치기, 가져오기, 보내기"
     },
@@ -2252,6 +2250,8 @@
       "collapse": "저장된 전개도를 따라 접어 모양을 만듭니다.",
       "collapseAdding": "새 접는 선을 더해 접어 모양을 만듭니다.",
       "collapseCreases": "기존 접는 선을 따라 접어 모양을 만듭니다.",
+      "collapseMarks": "새 접는 선을 따라 접었다가 펼칩니다.",
+      "collapseUnfolds": "기존 접는 선을 따라 펼칩니다.",
       "cpJump": "가져온 전개도대로 접습니다.",
       "crimp": {
         "inside": {

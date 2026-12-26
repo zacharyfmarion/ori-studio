@@ -3,6 +3,7 @@ import i18n from '../i18n';
 import type { FoldSentenceStep } from './stepSentence';
 import {
   cpOriginLabel,
+  cpOriginOf,
   creaseDiffLines,
   extentLabel,
   lineLabel,
@@ -75,6 +76,18 @@ describe('operationLabel and operationBadge', () => {
       'Tuck',
       'Newer',
     ]);
+  });
+
+  it('name a Collapse by what it does', () => {
+    const steps: FoldSentenceStep[] = [
+      { op: 'collapse' },
+      { op: 'collapse', adding: true },
+      { op: 'collapse', does: 'unfolds' },
+      { op: 'collapse', does: 'marks' },
+    ];
+    const names = ['Collapse', 'Collapse', 'Unfold', 'Precrease'];
+    expect(steps.map((step) => operationLabel(t, step))).toEqual(names);
+    expect(steps.map((step) => operationBadge(t, step))).toEqual(names);
   });
 });
 
@@ -198,6 +211,15 @@ describe('extentLabel', () => {
       })
     ).toBe('Segment');
     expect(extentLabel(t, fold('valley'))).toBeNull();
+  });
+});
+
+describe('cpOriginOf', () => {
+  it('names no source for a pattern drawn for its step: it came from none', () => {
+    const source = { documentId: 'crease-pattern', revision: 'revision-1' };
+    expect(cpOriginOf({ origin: 'project_cp', source })).toBe('project_cp');
+    expect(cpOriginOf({ origin: 'project_cp' })).toBeNull();
+    expect(cpOriginOf({ origin: 'cp' })).toBe('cp');
   });
 });
 

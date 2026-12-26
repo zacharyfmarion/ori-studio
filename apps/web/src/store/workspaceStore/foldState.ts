@@ -64,6 +64,18 @@ export function discardFoldState(): FoldScopedState {
   };
 }
 
+/** Whether the sequences, and where the reader is in them, are still what they were in `before`. */
+export function sameFoldPlace(
+  before: Pick<WorkspaceState, 'foldLoadId' | 'foldSequences' | 'foldReader'>,
+  now: Pick<WorkspaceState, 'foldLoadId' | 'foldSequences' | 'foldReader'>
+): boolean {
+  return (
+    now.foldLoadId === before.foldLoadId &&
+    now.foldSequences === before.foldSequences &&
+    now.foldReader === before.foldReader
+  );
+}
+
 /** The fold-scoped state as it stands, to put back with one `set`. */
 export function pickFoldState(state: WorkspaceState): FoldScopedState {
   return pickScopedState(state, FOLD_SCOPED_KEYS);
@@ -78,6 +90,13 @@ export function shownFoldSequence(
   state: Pick<WorkspaceState, 'foldSequences'>
 ): HeldFoldSequence | null {
   return state.foldSequences[0] ?? null;
+}
+
+/** What a file made of the sequence on screen is named after: its own title, or the project's. */
+export function shownFoldTitle(
+  state: Pick<WorkspaceState, 'foldSequences' | 'workspaceTitle'>
+): string {
+  return shownFoldSequence(state)?.document.title || state.workspaceTitle;
 }
 
 /** Whether the sequence on screen is a newer build's: shown, never changed. */

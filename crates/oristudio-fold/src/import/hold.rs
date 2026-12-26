@@ -31,6 +31,12 @@
 //! The pieces are read from the faces' isometries alone, before any layer
 //! order: what an import derives first, and cheaply.
 //!
+//! **The order it had** ([`kept_order`]). Paper still joined by creases the
+//! step left alone moved as one, so its layers are still stacked as they
+//! were, the other way up where it turned over. A crease the step folded,
+//! opened or turned round joins nothing: what lies on its two sides may have
+//! passed one another.
+//!
 //! **In 3D** (`implementation-plans/fold-collapse-fold-angles.md`, D7) a
 //! face's motion is its pose after the previous state's place for its paper,
 //! lifted off the table ([`Motion`]), grouped by the same rule: read flat, a
@@ -42,17 +48,21 @@
 //! chooses is found as it is flat.
 
 use oristudio_geometry::convex;
+use oristudio_layer_order::FacePair;
 
 #[cfg(feature = "kernel")]
 use super::ImportedSpatial;
 use super::placement::Placement;
 use super::{HeldPoint, face_under};
+use crate::complete::{FixedKind, FixedPair};
 use crate::isometry::Isometry;
 use crate::numerics::{MIN_FEATURE, TOL};
 use crate::pattern::{Face, FaceId};
 #[cfg(feature = "kernel")]
 use crate::spatial::Pose;
 use crate::state::{Geometry, State, StateParts, sheet_checks};
+use crate::union_find::UnionFind;
+use crate::unordered::Unordered;
 
 type Point = [f64; 2];
 
@@ -130,9 +140,9 @@ impl<'a> Before<'a> {
         }
     }
 
-    /// The isometry of the one face that holds `p` by more than the
-    /// tolerance; None on a crease, or off the paper.
-    fn isometry_at(&self, p: Point) -> Option<Isometry> {
+    /// The one face, by position, that holds `p` by more than the tolerance;
+    /// None on a crease, or off the paper.
+    fn face_at(&self, p: Point) -> Option<usize> {
         let mut hits =
             self.polygons
                 .iter()
@@ -146,11 +156,53 @@ impl<'a> Before<'a> {
                         && convex::contains_point(ring, p, TOL)
                 });
         let (first, _) = hits.next()?;
-        if hits.next().is_some() {
-            return None;
-        }
-        self.state.geometry().isometries.get(first).copied()
+        hits.next().is_none().then_some(first)
     }
+
+    /// The isometry of [`Before::face_at`]'s face.
+    fn isometry_at(&self, p: Point) -> Option<Isometry> {
+        let face = self.face_at(p)?;
+        self.state.geometry().isometries.get(face).copied()
+    }
+}
+
+/// How `previous` stacks the faces of `unordered`, flat parts read after it
+/// whose creases it dated, that the creases older than this step still join
+/// (see the module docs): as seeds, one for each two that lie on one another.
+pub(crate) fn kept_order(previous: &State, unordered: &Unordered) -> Vec<FixedPair> {
+    let mut joined = UnionFind::new(unordered.parts().faces.len());
+    for (crease, faces) in unordered.joints() {
+        if let [Some(f), Some(g)] = faces.map(|face| unordered.position(face))
+            && crease.made_at <= previous.step()
+        {
+            joined.join(f, g);
+        }
+    }
+    let before = Before::of(previous);
+    let places = &unordered.geometry().isometries;
+    // Per face: what it is joined to, the face it was part of, and whether it has turned over since.
+    let was: Vec<Option<(usize, FaceId, bool)>> = (unordered.parts().faces.iter().zip(places))
+        .enumerate()
+        .map(|(f, (face, place))| {
+            let old = before.face_at(unordered.face_witness(face.id)?)?;
+            let turned = previous.geometry().isometries[old].front_up() != place.front_up();
+            Some((joined.root(f), previous.faces()[old].id, turned))
+        })
+        .collect();
+    let kept = |pair: &FacePair| {
+        let (piece, f, turned) = was[unordered.position(pair.lo())?]?;
+        let (other, g, _) = was[unordered.position(pair.hi())?]?;
+        let above = previous.order().above(f, g).filter(|_| piece == other)?;
+        let [upper, lower] = if above == turned {
+            [pair.hi(), pair.lo()]
+        } else {
+            [pair.lo(), pair.hi()]
+        };
+        let kind = FixedKind::Seed;
+        Some(FixedPair { upper, lower, kind })
+    };
+    let pairs = unordered.problem().variables();
+    pairs.iter().filter_map(kept).collect()
 }
 
 /// A piece of the paper that moves as one (see the module docs).

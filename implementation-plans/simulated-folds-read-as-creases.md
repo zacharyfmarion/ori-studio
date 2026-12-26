@@ -130,3 +130,7 @@ bent folds every frame, on the GPU too.
   is measured by its whole fold, and an aux crease's ends retreat per frame,
   in the scene, the shader and the fallback, with tests (the scene's fails
   with main's runs put back).
+- [x] Merged with main's shared programs (#862): every mesh on a canvas draws
+  with one pair of programs, so what the fold rule's uniforms hold is kept
+  with the programs (`MeshPrograms.foldRule`), not with a mesh; two tests draw
+  two meshes on one canvas, and both fail with a per-mesh cache.

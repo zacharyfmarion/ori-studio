@@ -51,7 +51,7 @@ import {
  *
  * Same shape as `precreaseWorker.ts`: lazy `init()`, one `call()` wrapper.
  */
-import { expose } from 'comlink';
+import { expose, transfer } from 'comlink';
 import init, {
   FoldEngine,
   fold_engine_version,
@@ -96,6 +96,15 @@ import {
 } from '../fold/engine/foldEngineCrimpTuckCalls';
 import type { FoldEngineCrimpOp, FoldEngineTuckOp } from '../fold/engine/foldEngineCrimpTuckWire';
 import { createFoldEngineIoCalls, type FoldEngineIoCalls } from '../fold/engine/foldEngineIoCalls';
+import {
+  createFoldEngineMotionCalls,
+  type FoldEngineMotionCalls,
+} from '../fold/engine/foldEngineMotionCalls';
+import {
+  foldMovingPaperBuffers,
+  type FoldMotionLeg,
+  type FoldStill,
+} from '../fold/engine/foldEngineMotionWire';
 import {
   createFoldEngineReachCalls,
   type FoldEngineReachCalls,
@@ -172,6 +181,7 @@ import type {
 
 /** The step calls, the reach, a 3D state's plane calls, the io calls, the compound question and each compound family's own calls, over one engine. */
 type FoldWorkerCalls = FoldEngineCalls &
+  FoldEngineMotionCalls &
   FoldEngineReachCalls &
   FoldEnginePlaneCalls &
   FoldEngineIoCalls &
@@ -192,8 +202,10 @@ function ensureReady(): Promise<FoldWorkerCalls> {
   if (ready) return ready;
   const starting = init().then(() => {
     const engine = new FoldEngine();
+    const steps = createFoldEngineCalls(engine);
     return {
-      ...createFoldEngineCalls(engine),
+      ...steps,
+      ...createFoldEngineMotionCalls(engine, steps.foldsMade),
       ...createFoldEngineReachCalls(engine),
       ...createFoldEnginePlaneCalls(engine),
       ...createFoldEngineIoCalls(engine),
@@ -520,6 +532,21 @@ const api = {
     return call((calls) => calls.stepAction(state));
   },
 
+  /** The paper as it lies in `state`, ready to be drawn moving on from there (`foldEngineMotionWire.ts`). */
+  async still(state: number): Promise<FoldStill> {
+    const still = await call((calls) => calls.still(state));
+    return transfer(still, foldMovingPaperBuffers(still.paper));
+  },
+
+  /** How the paper moves in the step that landed `state`: one leg for each fold it makes. */
+  async motion(state: number): Promise<FoldMotionLeg[]> {
+    const legs = await call((calls) => calls.motion(state));
+    return transfer(
+      legs,
+      legs.flatMap((leg) => (leg.paper ? foldMovingPaperBuffers(leg.paper) : []))
+    );
+  },
+
   /** A flat state's scene, or a 3D state's with its `spatial` block. */
   async scene(state: number): Promise<FoldStateScene> {
     return call((calls) => calls.scene(state));
@@ -642,15 +669,17 @@ const api = {
    * Collapse: a held state's own crease pattern with `named.creases` changed
    * and its new lines added, imported after it and held under an import
    * handle, the paper under `held` (a sheet point) kept still, or with none
-   * the paper that leaves the most of the sheet where it was.
+   * the paper that leaves the most of the sheet where it was. `keepOrder`
+   * asks for the orders that leave the state's layers as they are.
    */
   async collapseOpen(
     state: number,
     named: FoldCollapseNamed,
     limits?: FoldImportLimits,
-    held?: SheetPoint | null
+    held?: SheetPoint | null,
+    keepOrder?: boolean
   ): Promise<FoldEngineOutcome<FoldCollapseOpened>> {
-    return changing((calls) => calls.collapseOpen(state, named, limits, held));
+    return changing((calls) => calls.collapseOpen(state, named, limits, held, keepOrder));
   },
 
   /** Collapse: the `collapse` op an order of a held Collapse lands, as its step stores it. Nothing lands. */

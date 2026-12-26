@@ -9,7 +9,7 @@ import {
 } from '../../cp-editor/cpEditorGateway';
 import type { PrivateCpEditor } from '../../cp-editor/privateCpEditor';
 import { resetTestEngines } from '../../cp-editor/privateCpEditor.testSupport';
-import type { CpGatePolicy } from '../../cp-workspace/diagnostics/checkGate';
+import { FOLDS_FLAT_POLICY } from '../../cp-workspace/diagnostics/checkGate';
 import { stubCanvas } from '../../cp-workspace/editing/canvasGestures.testSupport';
 import { byRole, queryByRole } from '../../test/roleQueries';
 import { TooltipProvider } from '../ui/Tooltip';
@@ -22,19 +22,6 @@ export const drawn = new Map<string, unknown>();
 export const testRenderer = () =>
   new Proxy({}, { get: (_target, key: string) => (value: unknown) => drawn.set(key, value) });
 
-/** As a Diagram step decides. */
-export const STEP_CHECKS: CpGatePolicy = {
-  numberOfFolds: 'block',
-  maekawa: 'block',
-  kawasaki: 'block',
-  bigLittleBig: 'block',
-  vertexClosure: 'block',
-  interiorBorder: 'warn',
-  checkFailed: 'warn',
-  undecided: 'ignore',
-  unexamined: 'ignore',
-};
-
 export function request(given: Partial<CpEditorRequest> = {}): CpEditorRequest {
   return {
     surface: 'diagram',
@@ -43,7 +30,10 @@ export function request(given: Partial<CpEditorRequest> = {}): CpEditorRequest {
     start: { kind: 'empty' },
     commitLabel: 'Add step',
     discardMessage: 'Your changes will be lost.',
-    gate: { checks: STEP_CHECKS, blockedReason: 'Fix the foldability errors to add this step' },
+    gate: {
+      checks: FOLDS_FLAT_POLICY,
+      blockedReason: 'Fix the foldability errors to add this step',
+    },
     commit: async () => ({ status: 'committed' }),
     returnFocus: () => null,
     ...given,

@@ -26,6 +26,7 @@ export function SegmentedRow({
   help,
   aside,
   divider,
+  shortLabel,
   onChange,
   onReset,
 }: {
@@ -40,6 +41,8 @@ export function SegmentedRow({
   aside?: ReactNode;
   /** The rule under the row (`FieldRow.divider`). */
   divider?: boolean;
+  /** Whether the options get the room a short label leaves (`FieldRow.shortLabel`). */
+  shortLabel?: boolean;
   onChange: (value: string) => void;
   onReset?: () => void;
 }) {
@@ -52,6 +55,7 @@ export function SegmentedRow({
       help={help}
       aside={aside}
       divider={divider}
+      shortLabel={shortLabel}
       onReset={onReset}
     >
       <SegmentedControl

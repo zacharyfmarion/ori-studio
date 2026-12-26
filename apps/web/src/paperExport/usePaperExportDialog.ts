@@ -44,6 +44,7 @@ import {
 } from '../lib/paperExportSettings';
 import { paperPresetRows } from '../lib/paperPresetRows';
 import { reportError } from '../monitoring';
+import { exportFilename } from '../platform/exportFilename';
 import { isAppleMobilePlatform } from '../platform/runtime';
 import { useSettingsStore } from '../store/settingsStore';
 import type { PaperExportRequest } from '../store/paperExportUiStore';
@@ -114,6 +115,8 @@ function saveErrorMessage(cause: unknown, t: ReturnType<typeof useTranslation>['
 export interface PaperExportDialogBinding {
   /** The dialog's title: the page's, or the set's while it exports every page. */
   title: string;
+  /** The name the save dialog is offered. */
+  filename: string;
   /** The picture is fixed: only the format can be chosen. */
   fixed: boolean;
   /**
@@ -128,7 +131,12 @@ export interface PaperExportDialogBinding {
   /** Change some options; nothing is remembered until a file is saved. */
   patch: (next: Partial<PaperExportSettings>) => void;
   /** Whether the target has pages to choose between, and which the export writes. */
-  scopes: { scope: PaperExportScope; setScope: (scope: PaperExportScope) => void } | null;
+  scopes: {
+    scope: PaperExportScope;
+    setScope: (scope: PaperExportScope) => void;
+    /** Why "this step" cannot be chosen; null while it can. */
+    noneOnShow: string | null;
+  } | null;
   /**
    * The pager while every page is exported: which page the preview shows, of
    * how many, and its name.
@@ -179,7 +187,7 @@ export interface PaperExportDialogBinding {
  * save that settles after its dialog was replaced cannot close the newer one.
  */
 export function usePaperExportDialog(
-  request: PaperExportRequest,
+  request: Pick<PaperExportRequest, 'target' | 'format' | 'scope'>,
   close: () => void
 ): PaperExportDialogBinding {
   const { t } = useTranslation();
@@ -213,7 +221,11 @@ export function usePaperExportDialog(
     [fixed]
   );
   const choosable = pages !== null && pages.list.length > 1;
-  const [scope, setScope] = useState<PaperExportScope>(choosable ? request.scope : 'this');
+  const noneOnShow = pages?.noneOnShow ?? null;
+  const [scope, setScope] = useState<PaperExportScope>(() => {
+    if (!choosable) return 'this';
+    return noneOnShow === null ? request.scope : 'all';
+  });
   const [pagerIndex, setPagerIndex] = useState(pages?.current ?? 0);
   const all = scope === 'all' && pages !== null;
   // The pages the options call for, and which of them the preview shows.
@@ -423,12 +435,15 @@ export function usePaperExportDialog(
   }, [close, painting, scope, target.surface]);
   return {
     title: all ? pages.title : target.title,
+    filename: all
+      ? exportFilename(pages.zipStem, 'zip')
+      : exportFilename(target.fileStem, draft.format),
     fixed: fixed !== null,
     objSpread,
     paintedStyle,
     draft,
     patch,
-    scopes: choosable ? { scope, setScope } : null,
+    scopes: choosable ? { scope, setScope, noneOnShow } : null,
     pager:
       all && pages
         ? {

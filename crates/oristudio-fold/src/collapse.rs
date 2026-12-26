@@ -122,13 +122,13 @@ use oristudio_geometry::convex;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::complete::CompletionLimits;
 #[cfg(feature = "kernel")]
 use crate::complete::Deadline;
+use crate::complete::{CompletionLimits, Completions};
 use crate::crease_marks::CreaseMark;
 #[cfg(feature = "kernel")]
 use crate::import::Ordered3d;
-use crate::import::hold::{HeldPieces, held_pieces};
+use crate::import::hold::{HeldPieces, held_pieces, kept_order};
 use crate::import::{
     CreasePatternInput, HeldPoint, ImportKind, ImportRefusal, ImportSegment, ImportSpace,
     ImportTarget, Imported, ImportedPattern, Reading, degrees_of_units, open_units,
@@ -791,6 +791,16 @@ impl Collapsing {
                 )
             }
         }
+    }
+
+    /// The orders of [`Collapsing::flat`]'s pattern that leave `parent`'s
+    /// layers as they are in the paper this moves as one
+    /// ([`crate::import::hold`]): one order when what it moves can lie only
+    /// one way among them. None when no order does, and in 3D.
+    pub fn kept_orders(&self, parent: &State, limits: &CompletionLimits) -> Option<Completions> {
+        let pattern = self.flat()?;
+        let kept = kept_order(parent, pattern.unordered());
+        pattern.complete_with(&kept, limits).ok()
     }
 
     /// The lists as a step stores them: each merged where one entry

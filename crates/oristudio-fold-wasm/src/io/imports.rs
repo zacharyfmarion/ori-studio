@@ -479,6 +479,11 @@ impl Imports {
     /// no stacking at all, or Edit's search within [`SEARCH_3D_BUDGET_MS`]
     /// (`searched`). Edit's marks then include its 3D findings at the
     /// vertices a fold short of flat meets (D9).
+    ///
+    /// With `keep_order` only the orders that leave the parent's layers as
+    /// they are are listed ([`Collapsing::kept_orders`]), or all of them when
+    /// none does: what a drawn step asks
+    /// (`implementation-plans/crease-pattern-modal-follow-ups.md`).
     pub fn open_collapse(
         &mut self,
         bridge: &Bridge,
@@ -486,6 +491,7 @@ impl Imports {
         named: &CollapseNamed,
         limits: &Limits,
         held: Option<[f64; 2]>,
+        keep_order: bool,
     ) -> Result<Outcome<Opened>, IoCallError> {
         // A Collapse changes a flat state's own creases (plan D6).
         let parent = match bridge.flat_parent(state, "collapse")? {
@@ -499,7 +505,12 @@ impl Imports {
                 let collapsing = Collapsing::from_derived(parent, derived.clone(), hold)?;
                 let landing = match collapsing.flat() {
                     Some(pattern) => {
-                        let completions = pattern.complete(&limits.completion())?;
+                        let limits = limits.completion();
+                        let kept = keep_order.then(|| collapsing.kept_orders(parent, &limits));
+                        let completions = match kept.flatten() {
+                            Some(kept) => kept,
+                            None => pattern.complete(&limits)?,
+                        };
                         CollapseLanding::Flat(Box::new(pattern.clone()), completions)
                     }
                     None => {

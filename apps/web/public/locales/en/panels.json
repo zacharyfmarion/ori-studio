@@ -2122,8 +2122,7 @@
       "brokenHint": "This step no longer folds.",
       "deleteStep": "Delete this step",
       "deleteStepAndFollowing": "Delete this step and what follows",
-      "exportFold": "Export FOLD…",
-      "exportSteps": "Export steps…",
+      "drawPatternTitle": "Draw the next step’s whole crease pattern",
       "foldKind": "Fold",
       "importCp": "Import CP…",
       "lockedHint": "This step was made with a newer Ori Studio.",
@@ -2173,7 +2172,6 @@
       "update": "Update from CP"
     },
     "header": {
-      "moreExports": "More ways to export",
       "moreVerbs": "Import, send and export",
       "moreVerbsButExport": "Unfold, import and send"
     },
@@ -2363,6 +2361,8 @@
       "collapse": "Collapse along the saved crease pattern.",
       "collapseAdding": "Collapse, adding new creases.",
       "collapseCreases": "Collapse along existing creases.",
+      "collapseMarks": "Fold and unfold along new creases.",
+      "collapseUnfolds": "Unfold along existing creases.",
       "cpJump": "Collapse into the imported crease pattern.",
       "crimp": {
         "inside": {

@@ -20,11 +20,11 @@ function deps(): FoldActionDeps {
     rotate: vi.fn(),
     unfold: vi.fn(),
     deleteStep: vi.fn(),
+    drawPattern: vi.fn(),
     importCp: vi.fn(),
     sendToEdit: vi.fn(),
     sendToDiagram: vi.fn(),
-    exportFold: vi.fn(),
-    exportSteps: vi.fn(),
+    export: vi.fn(),
   };
 }
 
@@ -33,6 +33,7 @@ const CONTEXT: FoldActionContext = {
   state: 'ready',
   path: 'ready',
   atTip: true,
+  laterLocked: false,
   readOnly: false,
   foldKind: 'valley',
   stepCount: 2,
@@ -65,13 +66,13 @@ describe('buildFoldActions', () => {
       'unfold-to',
       'repeat',
       '—',
+      'draw-pattern',
       'import-cp',
       '—',
       'send-to-edit',
       'send-to-diagram',
       'send-path-to-diagram',
-      'export-fold',
-      'export-steps',
+      'export',
       '—',
       'delete-step',
     ]);
@@ -126,7 +127,15 @@ describe('buildFoldActions', () => {
   });
 
   it('offers every verb that adds a step anywhere along the path, as at the tip: it goes in before the next step (D8)', () => {
-    const ids = ['turn-over', 'rotate', 'unfold-last', 'unfold-to', 'import-cp', 'repeat'] as const;
+    const ids = [
+      'turn-over',
+      'rotate',
+      'unfold-last',
+      'unfold-to',
+      'draw-pattern',
+      'import-cp',
+      'repeat',
+    ] as const;
     const bound = { ...deps(), repeat: vi.fn() };
     const tip = buildFoldActions(CONTEXT, bound);
     for (const id of ids) expect(command(tip, id)).toMatchObject({ disabled: false });
@@ -153,7 +162,7 @@ describe('buildFoldActions', () => {
     for (const [context, hint] of cases) {
       const actions = buildFoldActions(context, deps());
       expect(choice(actions)).toMatchObject({ disabled: true, hint });
-      for (const id of ['turn-over', 'rotate', 'import-cp'] as const) {
+      for (const id of ['turn-over', 'rotate', 'draw-pattern', 'import-cp'] as const) {
         expect(command(actions, id)).toMatchObject({ disabled: true, hint });
       }
     }
@@ -216,14 +225,9 @@ describe('buildFoldActions', () => {
   it('exports the active path once it has folded, read-only or not', () => {
     const bound = deps();
     const actions = buildFoldActions(at({ readOnly: true, state: 'broken' }), bound);
-    const out = ['export-fold', 'export-steps'] as const;
-    expect(out.map((id) => [command(actions, id).label, command(actions, id).disabled])).toEqual([
-      ['Export FOLD…', false],
-      ['Export steps…', false],
-    ]);
-    for (const id of out) command(actions, id).run();
-    expect(bound.exportFold).toHaveBeenCalledOnce();
-    expect(bound.exportSteps).toHaveBeenCalledOnce();
+    expect(command(actions, 'export')).toMatchObject({ label: 'Export…', disabled: false });
+    command(actions, 'export').run();
+    expect(bound.export).toHaveBeenCalledOnce();
 
     const cases = [
       ['replaying', 'Still folding the steps.'],
@@ -232,12 +236,11 @@ describe('buildFoldActions', () => {
     ] as const;
     for (const [path, hint] of cases) {
       const blocked = buildFoldActions(at({ path }), deps());
-      for (const id of out) expect(command(blocked, id)).toMatchObject({ disabled: true, hint });
+      expect(command(blocked, 'export')).toMatchObject({ disabled: true, hint });
     }
     // The flat sheet alone has nothing to carry, as the menu's capability says.
     const empty = buildFoldActions(at({ stepCount: 0 }), deps());
-    for (const id of out)
-      expect(command(empty, id)).toMatchObject({ disabled: true, hint: 'Fold a step first' });
+    expect(command(empty, 'export')).toMatchObject({ disabled: true, hint: 'Fold a step first' });
   });
 
   it('sends the ready selected state to Edit regardless of later steps or read-only status', () => {
@@ -269,6 +272,26 @@ describe('buildFoldActions', () => {
     expect(command(buildFoldActions(at({ step: null }), deps()), 'send-to-edit').disabled).toBe(
       false
     );
+  });
+
+  it('draws a pattern through its binding, and says what that is', () => {
+    const bound = deps();
+    const draw = command(buildFoldActions(CONTEXT, bound), 'draw-pattern');
+    expect(draw).toMatchObject({
+      label: 'Draw pattern…',
+      title: 'Draw the next step’s whole crease pattern',
+    });
+    draw.run();
+    expect(bound.drawPattern).toHaveBeenCalledOnce();
+  });
+
+  it('draws no pattern before a newer build’s step, which nothing can go in before', () => {
+    const actions = buildFoldActions(at({ atTip: false, laterLocked: true }), deps());
+    expect(command(actions, 'draw-pattern')).toMatchObject({
+      disabled: true,
+      hint: 'A step on this path was made with a newer Ori Studio.',
+    });
+    expect(command(actions, 'import-cp').disabled).toBe(false);
   });
 
   it('opens Import CP through its binding', () => {

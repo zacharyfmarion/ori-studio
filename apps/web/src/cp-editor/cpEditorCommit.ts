@@ -2,6 +2,7 @@
 import { createStore } from 'zustand/vanilla';
 import {
   evaluateCpCheckGate,
+  withoutKnownFindings,
   type CpCheckAnswer,
   type CpGateState,
 } from '../cp-workspace/diagnostics/checkGate';
@@ -16,16 +17,18 @@ export type CpCommitBlock =
   { readonly by: 'condition'; readonly reason: string } | { readonly by: 'checks' };
 
 /** What the check's findings do to a button. */
-export function cpCheckVerdict(check: CpCheckAnswer, { checks }: CpEditorGate): CpGateState {
-  return checks ? evaluateCpCheckGate(check, check.revision, checks) : 'ok';
+export function cpCheckVerdict(check: CpCheckAnswer, gate: CpEditorGate): CpGateState {
+  if (!gate.checks) return 'ok';
+  const counted = withoutKnownFindings(check, gate.known?.() ?? []);
+  return evaluateCpCheckGate(counted, check.revision, gate.checks);
 }
 
 /** The condition comes first: with no sheet there is nothing the findings are about. */
 export function cpCommitBlock(
-  { check, sheets }: CpExamination,
+  { check, drawing }: CpExamination,
   gate: CpEditorGate
 ): CpCommitBlock | null {
-  const reason = sheets && gate.condition?.(sheets);
+  const reason = drawing && gate.condition?.(drawing);
   if (reason) return { by: 'condition', reason };
   return cpCheckVerdict(check, gate) === 'blocked' ? { by: 'checks' } : null;
 }
@@ -118,7 +121,7 @@ export function createCpEditorCommit(
       if (signal.aborted || !isRunning() || !examined) return STOPPED;
       const { draft } = hold;
       const { gate } = (instead && request.instead) || request;
-      const block = cpCommitBlock({ check: examined.check, sheets: draft.sheets }, gate);
+      const block = cpCommitBlock({ check: examined.check, drawing: draft }, gate);
       if (block) return { status: 'blocked', block };
       const ending = await Promise.race([request.commit(draft, signal, instead), given]);
       // The opener takes a dead engine for a failure of its own: that has its notice.

@@ -30,7 +30,7 @@ export async function ownStep(
   if (into === undefined)
     useWorkspaceStore.setState({ diagramSelectedStepId: null, diagramSelectedStepIds: [] });
   const landed = await commitPattern(
-    { document, sheets, changed: true, withKernel: (work) => work(kernel) },
+    { document, sheets, from: 'start', changed: true, withKernel: (work) => work(kernel) },
     new AbortController().signal,
     diagramPatternTarget(state(), into === undefined ? undefined : { kind: 'step', stepId: into }),
     'crease-pattern'

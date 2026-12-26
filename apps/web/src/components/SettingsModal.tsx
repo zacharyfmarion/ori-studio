@@ -76,6 +76,7 @@ import { useThemeStore } from '../store/themeStore';
 import type { TreeMakerTheme } from '../themes';
 import { Button } from './ui/Button';
 import { IconButton } from './ui/IconButton';
+import { dialogOpener, useTabStaysInside } from './ui/useModalDialog';
 
 const TABS: Array<{ key: SettingsTab; icon: typeof Palette }> = [
   { key: 'general', icon: SlidersHorizontal },
@@ -1164,6 +1165,17 @@ function SettingsModalContent({
     openTab.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [activeTab]);
 
+  const root = useRef<HTMLDivElement>(null);
+  useTabStaysInside(root);
+  // The keyboard goes to the open section, and back to where it was as Settings closes.
+  useEffect(() => {
+    const opener = dialogOpener();
+    openTab.current?.focus({ preventScroll: true });
+    return () => {
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, []);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
@@ -1179,6 +1191,7 @@ function SettingsModalContent({
 
   return (
     <div
+      ref={root}
       role="dialog"
       aria-modal="true"
       // Owns every key while it is open: the arrows that scroll its list must

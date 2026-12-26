@@ -69,7 +69,7 @@ describe('the arrows of a step previewed', () => {
     const step = halved('valley');
     const { space } = layFoldPreviewArrows(step, [])!;
     // The primitives' space hangs from the square's top-left corner, y up, a unit to its side.
-    expect(space).toEqual({ origin: { x: 0, y: 1 }, unit: 1 });
+    expect(space).toMatchObject({ origin: { x: 0, y: 1 }, unit: 1 });
     expect(arrowAt(step)).toMatchObject({ kind: 'one-way-arrow', fold: 'valley' });
   });
 

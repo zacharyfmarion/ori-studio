@@ -27,6 +27,16 @@ describe('an import that did not land, as the dialog says it', () => {
     }
   });
 
+  it('words what turns a Collapse down as what turns an import down, where they are one thing', () => {
+    const words = (code: string) => {
+      const { title, text } = engine({ code });
+      return { title, text };
+    };
+    expect(words('collapse_not_flat_at_vertex')).toEqual(words('import_not_flat_foldable'));
+    expect(words('collapse_crease_twice')).toEqual(words('import_conflicting_creases'));
+    expect(words('collapse_new_line_on_line')).toEqual(words('import_conflicting_creases'));
+  });
+
   it('names the format a file failed to read as, and the two sheets that disagree', () => {
     expect(engine({ code: 'import_unreadable', format: 'cp' }).text).toBe(
       'The file could not be read as a .cp crease pattern.'

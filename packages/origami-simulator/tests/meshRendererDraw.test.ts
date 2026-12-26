@@ -670,6 +670,45 @@ describe('a frame that draws a fold as one only past an angle', () => {
     expect(recorded.floats.has('u_foldsByAngle')).toBe(false);
     expect(recorded.textureUploads).toBe(0);
   });
+
+  // Every mesh on a canvas draws with one pair of programs, so the rule's
+  // uniforms hold whatever the mesh that drew last left in them.
+  it('turns the test off for a mesh drawn after one that left it on', () => {
+    const shared = recorder();
+    const byAngle = new MeshRenderer(shared.core, fanTopology());
+    const plain = new MeshRenderer(shared.core, fanTopology());
+    const atAngle = { ...SETTINGS, showEdges: true, foldEdgeAngle: 90 };
+    byAngle.render(CAMERA, atAngle, null);
+    expect(shared.floats.get('u_foldsByAngle')).toBe(1);
+    plain.render(CAMERA, { ...SETTINGS, showEdges: true }, null);
+    expect(shared.floats.get('u_foldsByAngle')).toBe(0);
+    // And back on, at its angle, when the first draws again.
+    shared.floats.clear();
+    byAngle.render(CAMERA, atAngle, null);
+    expect(shared.floats.get('u_foldsByAngle')).toBe(1);
+    expect(shared.floats.get('u_foldCos')).toBeCloseTo(foldEdgeCosine(90), 6);
+  });
+
+  it('draws each mesh by its own fold table, whichever drew before it', () => {
+    const shared = recorder();
+    const ints = vi.spyOn(shared.gl, 'uniform1i');
+    const twoFolds = fanTopology();
+    twoFolds.edgeAssignments[5] = EDGE_CODE.valley;
+    const one = new MeshRenderer(shared.core, fanTopology());
+    const two = new MeshRenderer(shared.core, twoFolds);
+    // The table's vertex rows start past its folds: one row for each.
+    const vertexRow = () =>
+      ints.mock.calls
+        .filter(([at]) => (at as { name: string } | null)?.name === 'u_foldVertexRow')
+        .at(-1)?.[1];
+    const atAngle = { ...SETTINGS, showEdges: true, foldEdgeAngle: 90 };
+    one.render(CAMERA, atAngle, null);
+    expect(vertexRow()).toBe(1);
+    two.render(CAMERA, atAngle, null);
+    expect(vertexRow()).toBe(2);
+    one.render(CAMERA, atAngle, null);
+    expect(vertexRow()).toBe(1);
+  });
 });
 
 describe('drawing the aux pass and the erode', () => {

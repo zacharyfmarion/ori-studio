@@ -114,7 +114,7 @@ fn across(both: bool) -> CollapseNamed {
 }
 
 fn open(imports: &mut Imports, bridge: &Bridge, state: u32, named: &CollapseNamed) -> Opened {
-    match imports.open_collapse(bridge, state, named, &Limits::default(), None) {
+    match imports.open_collapse(bridge, state, named, &Limits::default(), None, false) {
         Ok(Outcome::Ok(opened)) => opened,
         Ok(Outcome::Refused(r)) => panic!("refused: {:?}", r.refusal),
         Err(e) => panic!("{e}"),
@@ -241,13 +241,17 @@ fn the_top_layer_alone_at_ninety_degrees_is_refused_with_edits_3d_finding_at_its
     let mut bridge = Bridge::new();
     let parent = book(&mut bridge);
     let mut imports = Imports::new();
-    let body =
-        match imports.open_collapse(&bridge, parent, &across(false), &Limits::default(), None) {
-            Ok(Outcome::Refused(r)) => {
-                serde_json::to_value(&r).unwrap_or_default()["refusal"].clone()
-            }
-            other => panic!("{other:?}"),
-        };
+    let body = match imports.open_collapse(
+        &bridge,
+        parent,
+        &across(false),
+        &Limits::default(),
+        None,
+        false,
+    ) {
+        Ok(Outcome::Refused(r)) => serde_json::to_value(&r).unwrap_or_default()["refusal"].clone(),
+        other => panic!("{other:?}"),
+    };
     assert!(imports.is_empty());
     assert_eq!(body["code"], "import_not_foldable_3d", "{body}");
     assert_eq!(body["reason"], "vertex_closure", "{body}");
@@ -292,7 +296,14 @@ fn a_stored_3d_collapse_replays_with_no_search_and_needs_flat_paper() {
         refused(&mut bridge, landed_3d, &op(stored)),
         "placed_parent"
     );
-    match imports.open_collapse(&bridge, landed_3d, &opened_book(), &Limits::default(), None) {
+    match imports.open_collapse(
+        &bridge,
+        landed_3d,
+        &opened_book(),
+        &Limits::default(),
+        None,
+        false,
+    ) {
         Ok(Outcome::Refused(r)) => assert_eq!(r.code(), "placed_parent"),
         other => panic!("{other:?}"),
     }
