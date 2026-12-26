@@ -239,6 +239,7 @@ const oristudioCpMocks = vi.hoisted(() => ({
   getOristudioCpOperationDescriptors: vi.fn(),
   insertOristudioCpLineSegments: vi.fn(),
   importAddOristudioCpDocumentFromText: vi.fn(),
+  lastOristudioCpImportAddPlacement: vi.fn(),
   loadOristudioCpDocumentFromText: vi.fn(),
   previewOristudioCpCommand: vi.fn(),
   releaseOristudioCpDocument: vi.fn(),
@@ -397,6 +398,7 @@ vi.mock('./oristudioCpRuntime', async (importOriginal) => {
     getOristudioCpOperationDescriptors: oristudioCpMocks.getOristudioCpOperationDescriptors,
     insertOristudioCpLineSegments: oristudioCpMocks.insertOristudioCpLineSegments,
     importAddOristudioCpDocumentFromText: oristudioCpMocks.importAddOristudioCpDocumentFromText,
+    lastOristudioCpImportAddPlacement: oristudioCpMocks.lastOristudioCpImportAddPlacement,
     loadOristudioCpDocumentFromText: oristudioCpMocks.loadOristudioCpDocumentFromText,
     previewOristudioCpCommand: oristudioCpMocks.previewOristudioCpCommand,
     releaseOristudioCpDocument: oristudioCpMocks.releaseOristudioCpDocument,
@@ -417,6 +419,7 @@ import { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
 import type { EngineClient } from './engineRuntime';
 import { hasDeletableDiagramSelection, selectWorkspaceCapabilities } from './capabilities';
 import { useWorkspaceStore } from './store';
+import { takeCpRegionFocus } from '../../cp-workspace/regions/regionFocusRequest';
 import { cpStep, stepsIn } from '../../diagram/document/diagramSteps.fixtures';
 
 type SnapshotOptions = Partial<
@@ -1720,6 +1723,7 @@ function resetStores(snapshot = makeSnapshot()) {
   oristudioCpMocks.importAddOristudioCpDocumentFromText
     .mockReset()
     .mockImplementation(async () => editableCpState([cpLine({ x: 0, y: 0 }, { x: 1, y: 0 })]));
+  oristudioCpMocks.lastOristudioCpImportAddPlacement.mockReset().mockReturnValue(null);
   oristudioCpMocks.restoreOristudioCpDocument
     .mockReset()
     .mockImplementation(
@@ -3644,6 +3648,61 @@ describe('workspace store slices', () => {
     // The merge is recorded so undo can revert the import.
     expect(useWorkspaceStore.getState().oristudioCpHistoryPast.length).toBe(historyBefore + 1);
     expect(useWorkspaceStore.getState().projectMessage).toBe('Import (add)');
+  });
+
+  it('fits the Edit view to the pattern every Send to Edit adds', async () => {
+    resetStores(seedSnapshot());
+    await useWorkspaceStore.getState().loadCreasePatternText('1 0 0 1 0', {
+      filename: 'base.cp',
+      path: '/tmp/base.cp',
+    });
+    takeCpRegionFocus();
+    const added = { minX: 300, minY: -200, maxX: 700, maxY: 200 };
+    oristudioCpMocks.lastOristudioCpImportAddPlacement.mockReturnValue({
+      bounds: added,
+      centered: false,
+      addedFrom: 1,
+    });
+
+    await expect(
+      useWorkspaceStore.getState().importAddOristudioCpText({
+        text: '2 0 0 5 5',
+        format: 'cp',
+        label: 'Send to Edit',
+        filename: 'design.cp',
+      })
+    ).resolves.toBe(true);
+
+    // A fit, not a jump: the addition sits beside the existing pattern, so the
+    // view has to be free to zoom out to it.
+    expect(takeCpRegionFocus()).toEqual({ bounds: added, fit: true });
+  });
+
+  it('leaves the Edit view alone when a Send to Edit merge fails', async () => {
+    resetStores(seedSnapshot());
+    await useWorkspaceStore.getState().loadCreasePatternText('1 0 0 1 0', {
+      filename: 'base.cp',
+      path: '/tmp/base.cp',
+    });
+    takeCpRegionFocus();
+    oristudioCpMocks.importAddOristudioCpDocumentFromText.mockRejectedValueOnce(
+      new Error('refused')
+    );
+    oristudioCpMocks.lastOristudioCpImportAddPlacement.mockReturnValue({
+      bounds: { minX: 0, minY: 0, maxX: 1, maxY: 1 },
+      centered: false,
+      addedFrom: 1,
+    });
+
+    await expect(
+      useWorkspaceStore.getState().importAddOristudioCpText({
+        text: '2 0 0 5 5',
+        format: 'cp',
+        label: 'Send to Edit',
+        filename: 'design.cp',
+      })
+    ).resolves.toBe(false);
+    expect(takeCpRegionFocus()).toBeNull();
   });
 
   it('rejects import (add) when the chosen file is not a crease pattern', async () => {
