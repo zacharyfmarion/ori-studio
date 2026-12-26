@@ -732,6 +732,25 @@ describe('a Diagram step’s picture (flatScene, sessionCapture)', () => {
     session.dispose();
   }, 30_000);
 
+  it('draws a fold as one only past the angle it is asked for', async () => {
+    // A barely turned fold is a crease lying on the paper (`foldEdgeAngle`).
+    const session = createSimulatorSession();
+    const fold = miura(6, 6);
+    const roles = (scene: PaperScene | null | undefined) =>
+      new Set(scene?.items.flatMap((item) => (item.kind === 'line' ? [item.role] : [])));
+    const byAngle = { ...still, foldEdgeAngle: 90 };
+    // Flat, every fold is short of it; asked for no angle, every fold is one.
+    expect([...roles(session.flatScene(fold, byAngle))].sort()).toEqual(['aux', 'edge']);
+    expect(roles(session.flatScene(fold, still))).toEqual(new Set(['edge', 'mountain', 'valley']));
+    // Folded well past it, they are folds again.
+    const info = session.load(fold, {});
+    session.setFoldPercent(100, info.token);
+    await session.settle(20_000, { token: info.token });
+    const folded = roles(session.sessionCapture({ ...byAngle, token: info.token })?.scene);
+    expect(folded.has('mountain') && folded.has('valley')).toBe(true);
+    session.dispose();
+  }, 30_000);
+
   it('is the same picture whatever size it is framed in, scaled', async () => {
     // Content-bounded: the frame's size is a scale, never a different shape.
     const session = createSimulatorSession();

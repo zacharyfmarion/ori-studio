@@ -5,7 +5,9 @@
 // rules are about the crease and not the piece. Erode pulls in the crease's
 // ends (`edgeBoundary.ts` says which), and a crease too short to read as a line
 // is not drawn at all. So each piece carries its run: how far the crease goes
-// on past either end of it, and which of the crease's ends retreat.
+// on past either end of it, and which of the crease's ends retreat. A fold a
+// frame draws in the aux pen, short of the angle it is an edge at
+// (`foldEdges.ts`), is measured as one, by the fold it is a piece of.
 import { EDGE_CODE } from './edgeCodes.js';
 import {
   EDGE_BOUNDARY_A,
@@ -138,6 +140,72 @@ export function creaseRuns(
   retreats: (vertex: number) => boolean,
   epsilon: number
 ): (CreaseRun | null)[] {
+  return graphCreases(edges, retreats, epsilon).runs;
+}
+
+/**
+ * Per edge of a crease graph, the vertices the run it is a piece of ends at,
+ * read in its own direction: the end before `u`, then the one after `v`; null
+ * for an edge that `joins` nothing. The runs are {@link creaseRuns}'.
+ */
+export function creaseRunEnds(
+  edges: readonly RunGraphEdge[],
+  retreats: (vertex: number) => boolean,
+  epsilon: number
+): ([number, number] | null)[] {
+  return graphCreases(edges, retreats, epsilon).ends;
+}
+
+/** {@link creaseRuns} and {@link creaseRunEnds} from one walk of the graph. */
+function graphCreases(
+  edges: readonly RunGraphEdge[],
+  retreats: (vertex: number) => boolean,
+  epsilon: number
+): { runs: (CreaseRun | null)[]; ends: ([number, number] | null)[] } {
+  const runs: (CreaseRun | null)[] = edges.map(() => null);
+  const ends: ([number, number] | null)[] = edges.map(() => null);
+  for (const {
+    pieces,
+    ends: [first, last],
+  } of runChains(edges, retreats, epsilon)) {
+    const lengths = pieces.map(({ id }) => distance(edges[id]!.from, edges[id]!.to));
+    const total = lengths.reduce((sum, length) => sum + length, 0);
+    const retreating: [boolean, boolean] = [retreats(first), retreats(last)];
+    let along = 0;
+    pieces.forEach(({ id: piece, from: entered }, k) => {
+      const length = lengths[k]!;
+      const run: CreaseRun =
+        length > 0
+          ? {
+              before: along / length,
+              after: (total - along - length) / length,
+              onBoundary: retreating,
+            }
+          : { before: 0, after: 0, onBoundary: [false, false] };
+      along += length;
+      // In the edge's own direction, `u` to `v`.
+      const forward = entered === edges[piece]!.u;
+      runs[piece] = forward ? run : reversedRun(run);
+      ends[piece] = forward ? [first, last] : [last, first];
+    });
+  }
+  return { runs, ends };
+}
+
+/** A run as {@link runChains} walks it. */
+interface RunChain {
+  /** Its edges in order, each with the vertex the run enters it by. */
+  pieces: Array<{ id: number; from: number }>;
+  /** The vertex it starts at, and the one it ends at. */
+  ends: [number, number];
+}
+
+/** The runs of a crease graph, each walked from its first edge to its last: see {@link creaseRuns}. */
+function runChains(
+  edges: readonly RunGraphEdge[],
+  retreats: (vertex: number) => boolean,
+  epsilon: number
+): RunChain[] {
   const at = new Map<number, number[]>();
   edges.forEach((edge, id) => {
     if (!edge.joins) return;
@@ -161,9 +229,10 @@ export function creaseRuns(
     );
   };
 
-  const runs: (CreaseRun | null)[] = edges.map(() => null);
+  const chains: RunChain[] = [];
+  const walked = new Uint8Array(edges.length);
   edges.forEach((edge, start) => {
-    if (!edge.joins || runs[start]) return;
+    if (!edge.joins || walked[start]) return;
     // Back to the run's first edge and the vertex it starts at, then along
     // it to its last; a straight run never closes, and the bounds say so.
     let first = start;
@@ -183,24 +252,11 @@ export function creaseRuns(
       if (next === undefined || next === first) break;
       chain.push({ id: next, from: exit });
     }
-    const lengths = chain.map(({ id }) => distance(edges[id]!.from, edges[id]!.to));
-    const total = lengths.reduce((sum, length) => sum + length, 0);
-    const startVertex = chain[0]!.from;
-    const endVertex = far(chain[chain.length - 1]!.id, chain[chain.length - 1]!.from);
-    const ends: [boolean, boolean] = [retreats(startVertex), retreats(endVertex)];
-    let along = 0;
-    chain.forEach(({ id: piece, from: entered }, k) => {
-      const length = lengths[k]!;
-      const run: CreaseRun =
-        length > 0
-          ? { before: along / length, after: (total - along - length) / length, onBoundary: ends }
-          : { before: 0, after: 0, onBoundary: [false, false] };
-      along += length;
-      // In the edge's own direction, `u` to `v`.
-      runs[piece] = entered === edges[piece]!.u ? run : reversedRun(run);
-    });
+    for (const { id } of chain) walked[id] = 1;
+    const last = chain[chain.length - 1]!;
+    chains.push({ pieces: chain, ends: [chain[0]!.from, far(last.id, last.from)] });
   });
-  return runs;
+  return chains;
 }
 
 function distance(a: RunPoint, b: RunPoint): number {
@@ -226,8 +282,9 @@ function carriesOn(back: RunPoint, here: RunPoint, next: RunPoint, epsilon: numb
 export const CREASE_RUN_STRIDE = 3;
 
 /**
- * {@link EdgeBoundaryTopology.auxRuns} from a run per edge, null for an edge
- * that is no aux crease; undefined when none is one.
+ * A run per edge packed as {@link EdgeBoundaryTopology.auxRuns} and
+ * {@link EdgeBoundaryTopology.foldRuns} keep them, null for an edge that is a
+ * piece of none; undefined when none is.
  */
 export function packCreaseRuns(runs: readonly (CreaseRun | null)[]): Float32Array | undefined {
   if (!runs.some((run) => run)) return undefined;
@@ -258,16 +315,24 @@ export function creaseRunAt(runs: ArrayLike<number>, edge: number): CreaseRun {
  * Per edge of a mesh, the crease it is a piece of, {@link CREASE_RUN_STRIDE}
  * numbers each: what every renderer of the mesh erodes and measures by. An aux
  * edge's is what the topology states (`auxRuns`); stated none, each is a crease
- * of its own. Every other edge ends where it ends and never retreats.
+ * of its own. A fold's is the fold it is a piece of (`foldRuns`), which never
+ * retreats: what a frame that draws a fold short of an angle in the aux pen
+ * measures it by. Every other edge ends where it ends and never retreats.
  */
 export function edgeCreaseRuns(topology: EdgeBoundaryTopology, vertexCount?: number): Float32Array {
   const edgeCount = topology.edgeAssignments.length;
   const runs = new Float32Array(edgeCount * CREASE_RUN_STRIDE);
   const stated = topology.auxRuns;
+  const folds = topology.foldRuns;
   let flags: Uint8Array | undefined;
   for (let edge = 0; edge < edgeCount; edge += 1) {
-    if (topology.edgeAssignments[edge] !== EDGE_CODE.aux) continue;
+    const code = topology.edgeAssignments[edge];
     const at = edge * CREASE_RUN_STRIDE;
+    if (code === EDGE_CODE.mountain || code === EDGE_CODE.valley) {
+      if (folds) [runs[at], runs[at + 1]] = [folds[at]!, folds[at + 1]!];
+      continue;
+    }
+    if (code !== EDGE_CODE.aux) continue;
     if (stated) for (let i = 0; i < CREASE_RUN_STRIDE; i += 1) runs[at + i] = stated[at + i]!;
     else runs[at + 2] = (flags ??= edgeBoundaryFlags(topology, vertexCount))[edge]!;
   }
@@ -290,29 +355,100 @@ export function meshCreaseRuns(
   positions: ArrayLike<number>,
   tolerance: number
 ): Float32Array | undefined {
+  return meshAuxCreases(topology, positions, tolerance)?.runs;
+}
+
+/**
+ * The creases a mesh's aux edges are pieces of, as {@link meshCreaseRuns}
+ * finds them, from one walk: each edge's run, for
+ * {@link EdgeBoundaryTopology.auxRuns}, and, 2 per edge, the vertices its
+ * crease ends at, before the edge's first vertex and after its second, for
+ * {@link EdgeBoundaryTopology.auxRunEnds} (-1 on every other edge). Undefined
+ * when the mesh has no aux edge.
+ */
+export function meshAuxCreases(
+  topology: EdgeBoundaryTopology,
+  positions: ArrayLike<number>,
+  tolerance: number
+): { runs: Float32Array; ends: Int32Array } | undefined {
+  const graph = auxRunGraph(topology, positions);
+  if (!graph) return undefined;
   const edgeCount = topology.edgeAssignments.length;
-  const aux: number[] = [];
-  for (let edge = 0; edge < edgeCount; edge += 1) {
-    if (topology.edgeAssignments[edge] === EDGE_CODE.aux) aux.push(edge);
+  const runs = new Array<CreaseRun | null>(edgeCount).fill(null);
+  const ends = new Int32Array(edgeCount * 2).fill(-1);
+  const found = graphCreases(graph.edges, graph.retreats, tolerance);
+  graph.ids.forEach((edge, i) => {
+    runs[edge] = found.runs[i]!;
+    const pair = found.ends[i];
+    if (pair) ends.set(pair, edge * 2);
+  });
+  const packed = packCreaseRuns(runs);
+  return packed ? { runs: packed, ends } : undefined;
+}
+
+/**
+ * The folds a mesh's mountain and valley edges are pieces of, found on the
+ * flat sheet, for {@link EdgeBoundaryTopology.foldRuns}: fold edges that share
+ * a vertex and lie on one line are one fold, whichever way each is folded. A
+ * fold never retreats. Undefined when the mesh has no fold.
+ *
+ * `positions` are the flat sheet's, 3 per vertex; `tolerance` is in their units.
+ */
+export function meshFoldRuns(
+  topology: EdgeBoundaryTopology,
+  positions: ArrayLike<number>,
+  tolerance: number
+): Float32Array | undefined {
+  const graph = runGraph(
+    topology,
+    positions,
+    (code) => code === EDGE_CODE.mountain || code === EDGE_CODE.valley
+  );
+  if (!graph) return undefined;
+  const runs = new Array<CreaseRun | null>(topology.edgeAssignments.length).fill(null);
+  creaseRuns(graph.edges, () => false, tolerance).forEach((run, i) => {
+    runs[graph.ids[i]!] = run;
+  });
+  return packCreaseRuns(runs);
+}
+
+/** A mesh's edges of one kind as a crease graph on the flat sheet: each graph edge's mesh edge, and the graph. */
+function runGraph(
+  topology: EdgeBoundaryTopology,
+  positions: ArrayLike<number>,
+  kind: (code: number) => boolean
+): { ids: number[]; edges: RunGraphEdge[] } | undefined {
+  const ids: number[] = [];
+  for (let edge = 0; edge < topology.edgeAssignments.length; edge += 1) {
+    if (kind(topology.edgeAssignments[edge]!)) ids.push(edge);
   }
-  if (aux.length === 0) return undefined;
-  const flags = edgeBoundaryFlags(topology, Math.floor(positions.length / 3));
-  const onOutline = new Set<number>();
+  if (ids.length === 0) return undefined;
   const at = (vertex: number): RunPoint => ({
     x: positions[vertex * 3]!,
     y: positions[vertex * 3 + 1]!,
     z: positions[vertex * 3 + 2]!,
   });
-  const edges = aux.map((edge): RunGraphEdge => {
+  const edges = ids.map((edge): RunGraphEdge => {
     const u = topology.edgeIndices[edge * 2]!;
     const v = topology.edgeIndices[edge * 2 + 1]!;
-    if (flags[edge]! & EDGE_BOUNDARY_A) onOutline.add(u);
-    if (flags[edge]! & EDGE_BOUNDARY_B) onOutline.add(v);
     return { u, v, from: at(u), to: at(v), joins: true };
   });
-  const runs = new Array<CreaseRun | null>(edgeCount).fill(null);
-  creaseRuns(edges, (vertex) => onOutline.has(vertex), tolerance).forEach((run, i) => {
-    runs[aux[i]!] = run;
+  return { ids, edges };
+}
+
+/** A mesh's aux edges as a crease graph, and where a crease of them retreats: where the flat sheet's outline holds an end of one. */
+function auxRunGraph(
+  topology: EdgeBoundaryTopology,
+  positions: ArrayLike<number>
+): { ids: number[]; edges: RunGraphEdge[]; retreats: (vertex: number) => boolean } | undefined {
+  const graph = runGraph(topology, positions, (code) => code === EDGE_CODE.aux);
+  if (!graph) return undefined;
+  const flags = edgeBoundaryFlags(topology, Math.floor(positions.length / 3));
+  const onOutline = new Set<number>();
+  graph.edges.forEach(({ u, v }, i) => {
+    const edge = graph.ids[i]!;
+    if (flags[edge]! & EDGE_BOUNDARY_A) onOutline.add(u);
+    if (flags[edge]! & EDGE_BOUNDARY_B) onOutline.add(v);
   });
-  return packCreaseRuns(runs);
+  return { ...graph, retreats: (vertex) => onOutline.has(vertex) };
 }

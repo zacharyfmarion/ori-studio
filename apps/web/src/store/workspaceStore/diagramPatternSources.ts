@@ -34,6 +34,7 @@ import {
 import type { DiagramPattern } from '../../diagram/capture/patternSource';
 import { cpDocumentOf } from '../../diagram/document/cpDocumentAsset';
 import { isCpDocumentAsset } from '../../diagram/document/diagramDocument';
+import { SIMULATED_FOLD_EDGE_ANGLE } from '../../diagram/pictures/diagramPaperStyle';
 import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
 import type { FoldArtifacts, FoldDocument } from '../../engine/types';
@@ -240,10 +241,11 @@ export const SIMULATED_FRAME_PX = 512;
 /**
  * The simulator's flat sheet for a sheet (D19), bound to its pattern: the
  * sheet's own triangulated mesh, as an inline simulation's is, and the
- * simulator's worker, held only for the call. Null when the sheet has no
- * faces in that mesh.
+ * simulator's worker, held only for the call. Its folds are drawn as Pose
+ * draws them (`SIMULATED_FOLD_EDGE_ANGLE`). Null when the sheet has no faces
+ * in that mesh.
  */
-function simulateFlatFrom(simulationFold: DiagramPattern['simulationFold']): SimulateFlat {
+export function simulateFlatFrom(simulationFold: DiagramPattern['simulationFold']): SimulateFlat {
   return async (sheet, view, style) => {
     const fold = await simulationFold(sheet);
     if (!fold) return null;
@@ -254,6 +256,7 @@ function simulateFlatFrom(simulationFold: DiagramPattern['simulationFold']): Sim
         size: SIMULATED_FRAME_PX,
         style,
         markHidden: true,
+        foldEdgeAngle: SIMULATED_FOLD_EDGE_ANGLE,
       });
     } finally {
       releaseSimulatorClient();

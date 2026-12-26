@@ -16,6 +16,7 @@ import { viewRotation, type CameraUniforms } from '../src/webgl/camera.js';
 import { EDGE_CODE } from '../src/edgeCodes.js';
 import { EDGE_BOUNDARY_A, EDGE_BOUNDARY_B } from '../src/edgeBoundary.js';
 import { packCreaseRuns, shortestAuxCrease } from '../src/creaseRuns.js';
+import { foldEdgeCosine } from '../src/foldEdges.js';
 
 // WebGL2 does not exist in Node, so this covers the *command stream* the renderer
 // issues rather than the pixels it produces: which clears happen, and which slice
@@ -61,6 +62,7 @@ function recorder(): Recorder {
   const floats = new Map<string, number>();
   const arrays = new Map<string, number[]>();
   let blends = 0;
+  let textureUploads = 0;
   const clearScissors: ([number, number, number, number] | null)[] = [];
   let scissorEnabled = false;
   let scissorBox: [number, number, number, number] | null = null;
@@ -107,6 +109,12 @@ function recorder(): Recorder {
     getProgramParameter: () => true,
     getProgramInfoLog: () => '',
     createBuffer: object,
+    createTexture: object,
+    texParameteri: () => {},
+    texImage2D: () => {
+      textureUploads += 1;
+    },
+    getParameter: () => 4096,
     bindBuffer: () => {},
     bufferData: () => {},
     createVertexArray: object,
@@ -189,6 +197,9 @@ function recorder(): Recorder {
     arrays,
     get blends() {
       return blends;
+    },
+    get textureUploads() {
+      return textureUploads;
     },
     clearScissors,
   };
@@ -566,6 +577,98 @@ describe('building the edge ribbons', () => {
       expect(attributeOf(quads, edge, before)).toEqual(Array(6).fill(0));
       expect(attributeOf(quads, edge, after)).toEqual(Array(6).fill(0));
     }
+  });
+
+  it('carries each fold’s row among the folds on every vertex of its ribbon, and -1 elsewhere', () => {
+    const quads = buildEdgeQuads(fanTopology());
+    const fold = 10;
+    // The mountain spoke is the only fold, row 0 of the fold table.
+    expect(attributeOf(quads, 4, fold)).toEqual(Array(6).fill(0));
+    for (const edge of [0, 1, 2, 3, 5])
+      expect(attributeOf(quads, edge, fold)).toEqual(Array(6).fill(-1));
+  });
+
+  it('carries where an aux edge’s crease ends, its own ends where none is stated, and -1 on any other edge', () => {
+    const [endA, endB] = [8, 9];
+    const plain = buildEdgeQuads(fanTopology());
+    // The aux spoke runs from corner 1 to the centre, 4, and is a crease of its own.
+    expect(attributeOf(plain, 5, endA)).toEqual(Array(6).fill(1));
+    expect(attributeOf(plain, 5, endB)).toEqual(Array(6).fill(4));
+    for (const edge of [0, 4]) {
+      expect(attributeOf(plain, edge, endA)).toEqual(Array(6).fill(-1));
+      expect(attributeOf(plain, edge, endB)).toEqual(Array(6).fill(-1));
+    }
+    const topology = fanTopology();
+    const auxRunEnds = new Int32Array(topology.edgeAssignments.length * 2).fill(-1);
+    auxRunEnds.set([7, 9], 5 * 2);
+    const stated = buildEdgeQuads({ ...topology, auxRunEnds });
+    expect(attributeOf(stated, 5, endA)).toEqual(Array(6).fill(7));
+    expect(attributeOf(stated, 5, endB)).toEqual(Array(6).fill(9));
+  });
+
+  it('carries how far a fold goes on past its edge, which never retreats', () => {
+    const topology = fanTopology();
+    const foldRuns = packCreaseRuns(
+      Array.from(topology.edgeAssignments, (code) =>
+        code === EDGE_CODE.mountain ? { before: 2, after: 0.25, onBoundary: [true, true] } : null
+      )
+    )!;
+    const quads = buildEdgeQuads({ ...topology, foldRuns });
+    const [before, after] = [6, 7];
+    expect(attributeOf(quads, 4, before)).toEqual(Array(6).fill(2));
+    expect(attributeOf(quads, 4, after)).toEqual(Array(6).fill(0.25));
+    expect(shrinkOf(quads, 4)).toEqual(Array(6).fill(0));
+  });
+});
+
+describe('a frame that draws a fold as one only past an angle', () => {
+  it('measures the folds on the GPU only when the frame asks for an angle', () => {
+    const plain = recorder();
+    new MeshRenderer(plain.core, fanTopology()).render(
+      CAMERA,
+      { ...SETTINGS, showEdges: true },
+      null
+    );
+    // Nothing is sent: a program links with every uniform at zero, which is
+    // off, and every other view draws this way.
+    expect(plain.floats.has('u_foldsByAngle')).toBe(false);
+    expect(plain.floats.has('u_foldCos')).toBe(false);
+    expect(plain.textureUploads).toBe(0);
+
+    const byAngle = recorder();
+    const mesh = new MeshRenderer(byAngle.core, fanTopology());
+    mesh.render(CAMERA, { ...SETTINGS, showEdges: true, foldEdgeAngle: 60 }, null);
+    expect(byAngle.floats.get('u_foldsByAngle')).toBe(1);
+    // The rule's cosine, its half degree of slack included.
+    expect(byAngle.floats.get('u_foldCos')).toBeCloseTo(foldEdgeCosine(60), 6);
+    // The tables are uploaded once, by the first frame that wants them, and
+    // the uniforms are sent again only when they change.
+    byAngle.floats.clear();
+    mesh.render(CAMERA, { ...SETTINGS, showEdges: true, foldEdgeAngle: 60 }, null);
+    expect(byAngle.textureUploads).toBe(1);
+    expect(byAngle.floats.has('u_foldsByAngle')).toBe(false);
+    expect(byAngle.floats.has('u_foldCos')).toBe(false);
+    // A later frame without an angle turns the test off again.
+    mesh.render(CAMERA, { ...SETTINGS, showEdges: true }, null);
+    expect(byAngle.floats.get('u_foldsByAngle')).toBe(0);
+    // And one at another angle turns it back on, at that angle.
+    mesh.render(CAMERA, { ...SETTINGS, showEdges: true, foldEdgeAngle: 80 }, null);
+    expect(byAngle.floats.get('u_foldsByAngle')).toBe(1);
+    expect(byAngle.floats.get('u_foldCos')).toBeCloseTo(foldEdgeCosine(80), 6);
+    expect(byAngle.textureUploads).toBe(1);
+  });
+
+  it('leaves the test off for a mesh with no fold, which no angle changes', () => {
+    const noFold = fanTopology();
+    noFold.edgeAssignments[4] = EDGE_CODE.aux;
+    const recorded = recorder();
+    new MeshRenderer(recorded.core, noFold).render(
+      CAMERA,
+      { ...SETTINGS, showEdges: true, foldEdgeAngle: 90 },
+      null
+    );
+    expect(recorded.floats.has('u_foldsByAngle')).toBe(false);
+    expect(recorded.textureUploads).toBe(0);
   });
 });
 

@@ -197,6 +197,12 @@ export interface SimulatorModelInfo {
    */
   creaseRuns: ArrayBuffer;
   /**
+   * Per edge, 2, `Int32`: the vertices an aux edge's crease ends at
+   * (`MeshTopology.auxRunEnds`), for a frame that draws a fold as one only past
+   * an angle. Absent, each aux edge ends its own crease.
+   */
+  creaseEnds?: ArrayBuffer;
+  /**
    * The ends of aux lines drawn on the paper (`MeshTopology.virtual`): edge
    * indices from `start` name them, placed in triangles by `nodes` (`Uint32`)
    * and `weights` (`Float32`), 3 each. Null when the model draws none.
@@ -495,6 +501,12 @@ export interface SimulatorExportSceneOptions {
   style: PaperStyle;
   /** Mark the pieces no pixel shows: asked for only when the page drops them. */
   markHidden: boolean;
+  /**
+   * Draw a fold as one only once it is folded to this many degrees, as a
+   * diagram's step does (`MeshToPaperSceneOptions.foldEdgeAngle`). Absent,
+   * every fold is one.
+   */
+  foldEdgeAngle?: number;
 }
 
 /** Everything a scene of a frame is built from. */
@@ -557,7 +569,7 @@ export interface SimulatorSessionCapture {
  */
 function sceneOfFrame(
   frame: SceneFrame,
-  { style, markHidden }: SimulatorExportSceneOptions
+  { style, markHidden, foldEdgeAngle }: SimulatorExportSceneOptions
 ): PaperScene | null {
   // As the simulator draws the style: the fields its policy applies, the
   // rest at their defaults. The inline-simulation policy applies the same
@@ -575,6 +587,7 @@ function sceneOfFrame(
     lineWidth: widestPenCssPx(drawn),
     showFaces: frame.showFaces,
     showEdges: frame.showEdges,
+    ...(foldEdgeAngle === undefined ? {} : { foldEdgeAngle }),
   });
   return scene.items.length === 0 ? null : scene;
 }
@@ -1483,6 +1496,7 @@ const api = {
 
     const edgeCodes = topology.edgeAssignments;
     const creaseRuns = edgeCreaseRuns(topology);
+    const creaseEnds = topology.auxRunEnds?.slice();
     const edgeTriangles =
       topology.edgeTriangles?.slice() ?? new Int32Array(edgeCodes.length).fill(-1);
     const virtual = topology.virtual
@@ -1512,6 +1526,7 @@ const api = {
         edgesAssignment: edgesAssignment.buffer as ArrayBuffer,
         edgeCodes: edgeCodes.buffer as ArrayBuffer,
         creaseRuns: creaseRuns.buffer as ArrayBuffer,
+        ...(creaseEnds ? { creaseEnds: creaseEnds.buffer as ArrayBuffer } : {}),
         virtual,
         edgeTriangles: edgeTriangles.buffer as ArrayBuffer,
         facesEdges: facesEdges.buffer as ArrayBuffer,
@@ -1528,6 +1543,7 @@ const api = {
         edgesAssignment.buffer as ArrayBuffer,
         edgeCodes.buffer as ArrayBuffer,
         creaseRuns.buffer as ArrayBuffer,
+        ...(creaseEnds ? [creaseEnds.buffer as ArrayBuffer] : []),
         edgeTriangles.buffer as ArrayBuffer,
         ...(virtual ? [virtual.nodes, virtual.weights] : []),
         facesEdges.buffer as ArrayBuffer,

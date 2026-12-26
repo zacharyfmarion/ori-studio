@@ -20,10 +20,12 @@ import {
   CREASE_RUN_STRIDE,
   CREASE_STRAIGHT_RELATIVE,
   edgeCreaseRuns,
-  meshCreaseRuns,
+  meshAuxCreases,
+  meshFoldRuns,
   shortestAuxCrease,
 } from '../creaseRuns.js';
 import { withVirtualVertices, type AuxOverlay, type VirtualVertices } from '../auxOverlay.js';
+import { foldEdgeCosine, foldEdgeTables, foldEdgeTexels, foldRows } from '../foldEdges.js';
 import {
   assertNoOpenDrawBatch,
   drawBatchState,
@@ -54,6 +56,16 @@ export interface MeshTopology {
    * crease drawn — see `EdgeBoundaryTopology.auxRuns`.
    */
   auxRuns?: Float32Array;
+  /**
+   * Where each aux edge's crease ends, for a frame that draws a fold as one
+   * only past an angle — see `EdgeBoundaryTopology.auxRunEnds`.
+   */
+  auxRunEnds?: Int32Array;
+  /**
+   * The fold each fold edge is a piece of, for such a frame's shortest line
+   * drawn in the aux pen — see `EdgeBoundaryTopology.foldRuns`.
+   */
+  foldRuns?: Float32Array;
   /**
    * Aux lines drawn on the paper (`auxOverlay`): their ends, placed in
    * triangles. Edge indices at or past `virtual.start` name these rather than
@@ -183,6 +195,18 @@ export interface RenderSettings {
    * per frame — a device-px figure would go stale on the first zoom.
    */
   erode?: number;
+  /**
+   * Degrees a mountain or valley fold has to be folded to (within half a
+   * degree, `foldEdgeCosine`) to be drawn as a fold. Short of it, it is drawn
+   * in the aux pen, hidden with the aux creases and measured as one by the fold
+   * it is a piece of, but still runs to both its ends, the paper bent along it;
+   * and the aux creases meeting it do not stop short of it, since erode's
+   * outline keeps only the folds folded to it (`foldEdgesInFrame`). Measured
+   * per frame on the GPU, from the positions it draws. Absent, every fold is a
+   * fold however little it is folded. `MeshToPaperSceneOptions.foldEdgeAngle`
+   * in a scene.
+   */
+  foldEdgeAngle?: number;
   lightDir: [number, number, number];
   background: [number, number, number];
   /**
@@ -450,9 +474,10 @@ export function meshTopologyFor(
     /**
      * The flat sheet, 3 per vertex. With it, an aux crease laid over the faces
      * rather than into them has the ends that lie on the paper's edge or a
-     * fold stated (`auxEndsOnOutline`), so erode finds them, and each aux edge
-     * has the crease it is a piece of (`meshCreaseRuns`). Without it, each is
-     * taken for a crease of its own.
+     * fold stated (`auxEndsOnOutline`), so erode finds them, each aux edge
+     * has the crease it is a piece of and where that crease ends
+     * (`meshAuxCreases`), and each fold edge the fold
+     * (`meshFoldRuns`). Without it, each is taken for a crease of its own.
      */
     originalPositions?: Float32Array;
     /** The mesh's node count: where the drawn-on lines' ends are numbered from. */
@@ -490,14 +515,16 @@ export function meshTopologyFor(
   const drawn = prepared.auxOverlay
     ? withAuxPieces(topology, prepared.auxOverlay, start)
     : topology;
-  const auxRuns =
-    flat &&
-    meshCreaseRuns(
-      drawn,
-      withVirtualVertices(flat, drawn.virtual),
-      CREASE_STRAIGHT_RELATIVE * sheetExtent(flat)
-    );
-  return auxRuns ? { ...drawn, auxRuns } : drawn;
+  if (!flat) return drawn;
+  const sheet = withVirtualVertices(flat, drawn.virtual);
+  const straight = CREASE_STRAIGHT_RELATIVE * sheetExtent(flat);
+  const aux = meshAuxCreases(drawn, sheet, straight);
+  const foldRuns = meshFoldRuns(drawn, sheet, straight);
+  return {
+    ...drawn,
+    ...(aux ? { auxRuns: aux.runs, auxRunEnds: aux.ends } : {}),
+    ...(foldRuns ? { foldRuns } : {}),
+  };
 }
 
 /**
@@ -530,8 +557,9 @@ function withAuxPieces(topology: MeshTopology, overlay: AuxOverlay, start: numbe
   };
 }
 
-// Interleaved edge-vertex layout: [this, a, b, side, assignment, shrink, before, after].
-export const EDGE_STRIDE = 8;
+// Interleaved edge-vertex layout:
+// [this, a, b, side, assignment, shrink, before, after, endA, endB, fold].
+export const EDGE_STRIDE = 11;
 const EDGE_ATTRS: ReadonlyArray<readonly [string, number]> = [
   ['a_this', 0],
   ['a_a', 1],
@@ -541,6 +569,9 @@ const EDGE_ATTRS: ReadonlyArray<readonly [string, number]> = [
   ['a_shrink', 5],
   ['a_before', 6],
   ['a_after', 7],
+  ['a_endA', 8],
+  ['a_endB', 9],
+  ['a_fold', 10],
 ];
 
 /** Ribbon vertices per drawn crease: two triangles. */
@@ -560,9 +591,13 @@ export const EDGE_QUAD_VERTICES = 6;
  * `edgeCount + 1` long, so edges `[i, j)` own vertices `[start[i], start[j])`.
  *
  * Each vertex carries the crease its edge is a piece of (`edgeCreaseRuns`):
- * which of the crease's ends retreat as `shrink`, and how far it goes on past
- * the edge, so the vertex shader erodes and measures the crease rather than
- * the ribbon. Exported for the tests; the renderer is its only caller.
+ * which of the crease's ends retreat as `shrink`, how far it goes on past the
+ * edge, and, for an aux crease, the vertices it ends at (`auxRunEnds`, -1 on
+ * any other line), so the vertex shader erodes and measures the crease rather
+ * than the ribbon. And its edge's row among the folds (`foldRows`, -1 for any
+ * other line) as `fold`, for a frame that draws a fold as one only past an
+ * angle: such a frame asks whether a crease's end is on its outline. Exported
+ * for the tests; the renderer is its only caller.
  */
 export function buildEdgeQuads(topology: MeshTopology): {
   interleaved: Float32Array;
@@ -574,6 +609,8 @@ export function buildEdgeQuads(topology: MeshTopology): {
     if (topology.edgeAssignments[e]! <= EDGE_CODE.aux) drawn += 1;
   }
   const runs = edgeCreaseRuns(topology);
+  const folds = foldRows(topology.edgeAssignments);
+  const creaseEnds = topology.auxRunEnds;
 
   const out = new Float32Array(drawn * EDGE_QUAD_VERTICES * EDGE_STRIDE);
   const vertexStart = new Uint32Array(edgeCount + 1);
@@ -585,6 +622,10 @@ export function buildEdgeQuads(topology: MeshTopology): {
     const a = topology.edgeIndices[e * 2]!;
     const b = topology.edgeIndices[e * 2 + 1]!;
     const run = e * CREASE_RUN_STRIDE;
+    const aux = assignment === EDGE_CODE.aux;
+    const endA = aux ? (creaseEnds ? creaseEnds[e * 2]! : a) : -1;
+    const endB = aux ? (creaseEnds ? creaseEnds[e * 2 + 1]! : b) : -1;
+    const fold = folds[e]!;
     const emit = (thisIndex: number, side: number) => {
       out[v] = thisIndex;
       out[v + 1] = a;
@@ -594,6 +635,9 @@ export function buildEdgeQuads(topology: MeshTopology): {
       out[v + 5] = runs[run + 2]!;
       out[v + 6] = runs[run]!;
       out[v + 7] = runs[run + 1]!;
+      out[v + 8] = endA;
+      out[v + 9] = endB;
+      out[v + 10] = fold;
       v += EDGE_STRIDE;
     };
     // Two triangles: (Aleft, Aright, Bleft) and (Aright, Bright, Bleft).
@@ -779,6 +823,9 @@ in float a_assignment; // crease type
 in float a_shrink;     // which ends of the crease retreat: bit 1 = A's side, bit 2 = B's
 in float a_before;     // how far the crease goes on past A, in lengths of the edge
 in float a_after;      // and past B
+in float a_endA;       // the vertex an aux crease ends at past A, and past B; -1 on any other line
+in float a_endB;
+in float a_fold;       // the fold this ribbon draws: its row in u_foldTable, or -1
 uniform sampler2D u_lastPosition;
 uniform sampler2D u_originalPosition;
 uniform int u_textureDim;
@@ -787,6 +834,16 @@ uniform int u_textureDim;
 uniform sampler2D u_virtual;
 uniform int u_virtualStart;
 uniform int u_virtualDim;
+// A fold drawn as one only past an angle (RenderSettings.foldEdgeAngle); off
+// while u_foldsByAngle is 0, and then nothing below reads the table. Its rows,
+// one per texel, are foldEdgeTexels': a fold's four nodes from row 0, a
+// vertex's folds from u_foldVertexRow, the fold lists from u_foldListRow.
+uniform float u_foldsByAngle;
+uniform float u_foldCos;
+uniform sampler2D u_foldTable;
+uniform int u_foldTableDim;
+uniform int u_foldVertexRow;
+uniform int u_foldListRow;
 ${VIEW_GLSL}
 // Half of each kind's ribbon width, indexed by assignment code as the dash
 // arrays are: every line is drawn at its own pen's width.
@@ -829,6 +886,36 @@ ivec2 virtualTexel(int at){
   return ivec2(at % u_virtualDim, at / u_virtualDim);
 }
 
+vec4 foldRow(int row){
+  return texelFetch(u_foldTable, ivec2(row % u_foldTableDim, row / u_foldTableDim), 0);
+}
+
+// foldEdges.ts's foldedPast, line for line: the two triangles' normals about
+// the fold's edge, whose angle is the fold's.
+bool foldedPast(int fold){
+  vec4 quad = foldRow(fold);
+  if (quad.z < 0.0 || quad.w < 0.0) return true;
+  vec3 a = nodePosition(int(quad.x + 0.5));
+  vec3 e = nodePosition(int(quad.y + 0.5)) - a;
+  vec3 n1 = cross(e, nodePosition(int(quad.z + 0.5)) - a);
+  vec3 n2 = cross(e, nodePosition(int(quad.w + 0.5)) - a);
+  float scale = length(n1) * length(n2);
+  if (!(scale > 0.0)) return true;
+  return -dot(n1, n2) < u_foldCos * scale;
+}
+
+// Whether a vertex is on this frame's outline: foldEdgesInFrame's onOutline.
+bool onOutline(int vertex){
+  vec4 entry = foldRow(u_foldVertexRow + vertex);
+  if (entry.z > 0.5) return true;
+  int start = u_foldListRow + int(entry.x + 0.5);
+  int count = int(entry.y + 0.5);
+  for (int i = 0; i < count; i++){
+    if (foldedPast(int(foldRow(start + i).x + 0.5))) return true;
+  }
+  return false;
+}
+
 // A node, or a point of a triangle placed by its weights, which ride the
 // triangle wherever the solver moves its nodes.
 vec3 fetchPosition(int index){
@@ -853,6 +940,12 @@ float projectDepth(int index){
 
 void main(){
   v_assignment = int(a_assignment + 0.5);
+  // A fold short of the angle draws in the aux pen, and is measured as an aux
+  // crease is, by the fold it is a piece of. The paper still bends along it,
+  // so it keeps a fold's ends, which never retreat.
+  bool byAngle = u_foldsByAngle > 0.5;
+  bool bent = byAngle && a_fold > -0.5 && !foldedPast(int(a_fold + 0.5));
+  if (bent) v_assignment = ${EDGE_CODE.aux};
   // An auxiliary crease the style hides: put every vertex of its ribbon behind
   // the far plane, so the triangle is clipped before it costs a fragment.
   if (v_assignment == ${EDGE_CODE.aux} && u_showAux < 0.5){
@@ -889,8 +982,13 @@ void main(){
   vec2 dirPx = pxB - pxA;
   float len = length(dirPx);
   // The crease this ribbon is a piece of, as creaseRuns.ts's auxEdgeInk has it:
-  // its length on screen, and which of its ends retreat.
+  // its length on screen, and which of its ends retreat. An aux crease's end
+  // retreats only while this frame's outline holds it.
   int shrink = int(a_shrink + 0.5);
+  if (byAngle && !bent && v_assignment == ${EDGE_CODE.aux}){
+    if ((shrink & 1) != 0 && !onOutline(int(a_endA + 0.5))) shrink &= 2;
+    if ((shrink & 2) != 0 && !onOutline(int(a_endB + 0.5))) shrink &= 1;
+  }
   bool shrinkA = (shrink & 1) != 0;
   bool shrinkB = (shrink & 2) != 0;
   float crease = len * (1.0 + a_before + a_after);
@@ -1152,6 +1250,13 @@ export class MeshRenderer {
   private readonly edgeVertexStart: Uint32Array;
   /** The drawn-on aux lines' ends (`MeshTopology.virtual`), or null for none. */
   private readonly virtual: { texture: WebGLTexture; start: number; width: number } | null;
+  /**
+   * The fold tables (`foldEdgeTexels`) on the GPU, built by the first frame
+   * that draws a fold as one only past an angle: undefined until then, null
+   * for a mesh with no fold. The topology is held until they are built.
+   */
+  private foldTable: FoldTable | null | undefined;
+  private foldTopology: MeshTopology | null;
   private readonly textureDim: number;
   /** See {@link MeshRendererOptions.sheet}. */
   private readonly sheet: number;
@@ -1172,6 +1277,12 @@ export class MeshRenderer {
   private loadedTint: readonly [number, number, number, number] | null = null;
   /** The clipped tint the face program holds now (`u_clipOn` on), or null while it holds none. */
   private loadedClip: NonNullable<MeshDrawOptions['tintClip']> | null = null;
+  /**
+   * The fold rule's cosine the edge program holds now, or null while the rule
+   * is off, as a program links with every uniform at zero: so a renderer never
+   * given an angle sends none of the rule's uniforms.
+   */
+  private loadedFoldCos: number | null = null;
   /** Scoped to one synchronous frame; nothing survives another context user. */
   private drawBatch: {
     /** The program and the VAO bound by the batch's last draw. */
@@ -1277,6 +1388,7 @@ export class MeshRenderer {
 
     gl.bindVertexArray(null);
     this.virtual = uploadVirtualVertices(gl, topology.virtual);
+    this.foldTopology = topology;
   }
 
   /**
@@ -1514,6 +1626,7 @@ export class MeshRenderer {
       if (!reuse) {
         this.bindCommon(this.edgeProgram, this.edgeUniforms, camera);
         this.bindVirtual();
+        this.bindFoldTable(settings.foldEdgeAngle);
         this.setFloat(
           this.edgeProgram,
           this.edgeUniforms,
@@ -1623,6 +1736,7 @@ export class MeshRenderer {
       gl.deleteVertexArray(this.masks.vao);
     }
     if (this.virtual) gl.deleteTexture(this.virtual.texture);
+    if (this.foldTable) gl.deleteTexture(this.foldTable.texture);
     if (this.highlightElements) gl.deleteBuffer(this.highlightElements);
     if (this.highlightVao) gl.deleteVertexArray(this.highlightVao);
   }
@@ -1664,6 +1778,39 @@ export class MeshRenderer {
       this.virtual?.start ?? NO_VIRTUAL_VERTICES
     );
     this.setInt(this.edgeProgram, this.edgeUniforms, 'u_virtualDim', this.virtual?.width ?? 1);
+  }
+
+  /**
+   * The fold tables on unit 4 and the angle's cosine, for a frame that draws a
+   * fold as one only past an angle; off for any other, and for a mesh with no
+   * fold, which no angle changes. Built on the unit they are bound to, so the
+   * upload unbinds nothing another unit holds. The uniforms are sent only when
+   * they change: see `loadedFoldCos`.
+   */
+  private bindFoldTable(angle: number | undefined): void {
+    const gl = this.gl;
+    let table: FoldTable | null = null;
+    if (angle !== undefined) {
+      gl.activeTexture(gl.TEXTURE4);
+      if (this.foldTable === undefined) {
+        const topology = this.foldTopology!;
+        this.foldTopology = null;
+        this.foldTable = uploadFoldTable(gl, foldEdgeTables(topology));
+      }
+      table = this.foldTable;
+      if (table) gl.bindTexture(gl.TEXTURE_2D, table.texture);
+    }
+    const cos = table && angle !== undefined ? foldEdgeCosine(angle) : null;
+    if (cos === this.loadedFoldCos) return;
+    this.loadedFoldCos = cos;
+    this.setFloat(this.edgeProgram, this.edgeUniforms, 'u_foldsByAngle', cos === null ? 0 : 1);
+    // Off, the shader reads none of the rest.
+    if (!table || cos === null) return;
+    this.setInt(this.edgeProgram, this.edgeUniforms, 'u_foldTable', 4);
+    this.setInt(this.edgeProgram, this.edgeUniforms, 'u_foldTableDim', table.width);
+    this.setInt(this.edgeProgram, this.edgeUniforms, 'u_foldVertexRow', table.vertexRow);
+    this.setInt(this.edgeProgram, this.edgeUniforms, 'u_foldListRow', table.listRow);
+    this.setFloat(this.edgeProgram, this.edgeUniforms, 'u_foldCos', cos);
   }
 
   private bindCommon(
@@ -1915,6 +2062,48 @@ function uploadVirtualVertices(
   );
   gl.bindTexture(gl.TEXTURE_2D, null);
   return { texture, start: virtual.start, width: table.width };
+}
+
+/** The fold tables on the GPU, and where their vertex and list rows start. */
+interface FoldTable {
+  texture: WebGLTexture;
+  width: number;
+  vertexRow: number;
+  listRow: number;
+}
+
+/** Upload `foldEdgeTexels` to the bound unit; null for a mesh with no fold. */
+function uploadFoldTable(
+  gl: WebGL2RenderingContext,
+  tables: ReturnType<typeof foldEdgeTables>
+): FoldTable | null {
+  const texels = foldEdgeTexels(tables, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
+  if (!texels) return null;
+  const texture = gl.createTexture();
+  if (!texture) throw new Error('Unable to create the fold table texture');
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  // As the aux line table: no mipmaps, or texelFetch reads zeros.
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texImage2D(
+    gl.TEXTURE_2D,
+    0,
+    gl.RGBA32F,
+    texels.width,
+    texels.height,
+    0,
+    gl.RGBA,
+    gl.FLOAT,
+    texels.data
+  );
+  return {
+    texture,
+    width: texels.width,
+    vertexRow: texels.vertexRow,
+    listRow: texels.listRow,
+  };
 }
 
 function uploadElements(gl: WebGL2RenderingContext, data: Uint32Array): WebGLBuffer {

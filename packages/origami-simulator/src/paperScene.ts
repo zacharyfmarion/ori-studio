@@ -29,6 +29,7 @@ import { EDGE_CODE } from './edgeCodes.js';
 import { EDGE_BOUNDARY_A, EDGE_BOUNDARY_B, edgeBoundaryFlags } from './edgeBoundary.js';
 import { creaseRunAt, type CreaseRun } from './creaseRuns.js';
 import { withVirtualVertices } from './auxOverlay.js';
+import { foldEdgesInFrame } from './foldEdges.js';
 import {
   CREASE_DEPTH_BIAS_NDC,
   collectCreases,
@@ -130,7 +131,8 @@ export interface PaperLineItem {
   /**
    * The crease an aux line is a piece of, seen from `whole`, or from the line
    * where that is absent: how far it goes on past either end, however the paper
-   * bends there. For a producer that knows; absent, the crease is what the
+   * bends there. A fold drawn in the aux pen (`foldEdgeAngle`) is a piece of
+   * the fold. For a producer that knows; absent, the crease is what the
    * scene's lines make up end to end. Never on a line a file holds, which
    * states a crease those lines would not make up as its `whole`.
    */
@@ -291,6 +293,16 @@ export interface MeshToPaperSceneOptions {
   showFaces?: boolean;
   /** Leave lines out of the scene entirely. On by default. */
   showEdges?: boolean;
+  /**
+   * Degrees a mountain or valley fold has to be folded to (within half a
+   * degree, `foldEdgeCosine`) to be drawn as a fold. Short of it, it is an
+   * `aux` line that still runs to both its ends, the paper bent along it, and
+   * is measured by the fold it is a piece of; and the aux lines meeting it do
+   * not stop short of it (`foldEdgesInFrame`). Absent, every fold is a fold
+   * however little it is folded.
+   * `RenderSettings.foldEdgeAngle` on screen.
+   */
+  foldEdgeAngle?: number;
 }
 
 const DEFAULT_LINE_WIDTH = 1.2;
@@ -347,14 +359,34 @@ export function meshToPaperScene(
   // Collected even when faces are not drawn: they are what tells a line which
   // face it is drawn on.
   const triangles = collectFaces(topology, projected);
+  // The ends that erode with every fold an edge; and, when a fold is one only
+  // past an angle, what each edge draws as in this frame.
+  const everyFold = edgeBoundaryFlags(topology, projected.count);
+  const frame =
+    options.foldEdgeAngle === undefined
+      ? null
+      : foldEdgesInFrame(topology, positions, options.foldEdgeAngle, everyFold);
   const creases =
     options.showEdges === false
       ? []
-      : collectCreases(topology, projected, (code) => code <= EDGE_CODE.aux);
+      : collectCreases(
+          frame ? { ...topology, edgeAssignments: frame.codes } : topology,
+          projected,
+          (code) => code <= EDGE_CODE.aux
+        );
   const attributes = triangleAttributes(triangles, topology, projected, options);
   const owners = creaseOwners(creases, triangles, topology.edgeTriangles);
   const faceOfLine = lineFaces(owners, triangles, attributes);
-  const boundary = edgeBoundaryFlags(topology, projected.count);
+  const boundary = frame?.flags ?? everyFold;
+  // The crease each aux line is a piece of, where the topology states them: in
+  // a frame that draws a fold as one only past an angle, a fold short of it is
+  // measured by its fold, and an aux crease's ends retreat as the frame's
+  // outline says.
+  const lineRuns = frame
+    ? topology.auxRuns || topology.foldRuns
+      ? frame.runs
+      : undefined
+    : topology.auxRuns;
   // How many drawn lines end at each vertex: an end another one shares is a
   // joint, not an end of the line.
   const linesAt = new Uint32Array(projected.count);
@@ -556,7 +588,7 @@ export function meshToPaperScene(
         vertexAt,
         toScreen,
         boundary,
-        topology.auxRuns,
+        lineRuns,
         linesAt,
         faceOfLine[item.ref],
         isHidden
@@ -882,7 +914,7 @@ function lineItem(
   vertexAt: (vertex: number) => Vec3,
   toScreen: (point: Vec3) => ScenePoint,
   boundary: Uint8Array,
-  auxRuns: Float32Array | undefined,
+  runs: ArrayLike<number> | undefined,
   linesAt: Uint32Array,
   face: number | undefined,
   hidden: boolean
@@ -927,7 +959,7 @@ function lineItem(
     b: screen[1]!,
     onBoundary: [ownsA && onBoundary[0], ownsB && onBoundary[1]],
     ...(whole ? { whole } : {}),
-    ...(auxRuns && role === 'aux' ? { run: creaseRunAt(auxRuns, crease.edge) } : {}),
+    ...(runs && role === 'aux' ? { run: creaseRunAt(runs, crease.edge) } : {}),
     ...(joined[0] || joined[1] ? { joined } : {}),
     ...(face === undefined ? {} : { face }),
     hidden,

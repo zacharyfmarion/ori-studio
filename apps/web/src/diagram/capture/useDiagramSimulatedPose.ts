@@ -42,7 +42,7 @@ import {
   type DiagramSimulatedShape,
   type DiagramSimulatedView,
 } from '../document/diagramDocument';
-import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
+import { diagramPaperStyle, SIMULATED_FOLD_EDGE_ANGLE } from '../pictures/diagramPaperStyle';
 import { stepDiagramStyle } from '../pictures/stepDiagramStyle';
 import type { PaperLight } from '../../lib/paper/paperStyle';
 import { trackDiagramSimulationFoldedAgain, trackDiagramSimulationResumed } from '../../analytics';
@@ -377,6 +377,7 @@ export function useDiagramSimulatedPose({
         size: SIMULATED_FRAME_PX,
         style: diagramPaperStyle(drawn),
         markHidden: true,
+        foldEdgeAngle: SIMULATED_FOLD_EDGE_ANGLE,
         ...(keepPull ? { keepPull: true } : {}),
       };
       return {

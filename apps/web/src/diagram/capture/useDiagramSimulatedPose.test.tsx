@@ -8,7 +8,7 @@ import {
   type DiagramSimulatedView,
 } from '../document/diagramDocument';
 import { cpDocumentAsset, cpSource, cpStep, ownedStep } from '../document/diagramSteps.fixtures';
-import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
+import { diagramPaperStyle, SIMULATED_FOLD_EDGE_ANGLE } from '../pictures/diagramPaperStyle';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { SimulatorFrameView } from '../../simulator/useSimulatorRuntime';
 import type { SimulatorShapeRead, SimulatorShapeRestore } from '../../simulator/simulatorSession';
@@ -318,7 +318,12 @@ describe('useDiagramSimulatedPose', () => {
     unmount();
     expect(sim.log.slice(0, 3)).toEqual(['worker held', 'capture asked', 'runtime released']);
     expect(stillCapture).toHaveBeenCalledWith(
-      expect.objectContaining({ view: { ...VIEW, yaw: 1.2 }, size: 512 })
+      expect.objectContaining({
+        view: { ...VIEW, yaw: 1.2 },
+        size: 512,
+        // Drawn as the live view drew it: a fold is one only past the angle.
+        foldEdgeAngle: SIMULATED_FOLD_EDGE_ANGLE,
+      })
     );
     // Nothing settled first: the capture is the worker's as it is.
     expect(stillCapture.mock.calls[0]![0]).not.toHaveProperty('settleSteps');

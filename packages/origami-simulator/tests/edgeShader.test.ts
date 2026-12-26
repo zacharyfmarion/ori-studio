@@ -65,6 +65,47 @@ describe('the edge shader source', () => {
     expect(EDGE_FRAG).toContain('u_creaseAlpha[v_assignment]');
   });
 
+  it('draws a fold short of the angle in the aux pen before the aux clip hides it', () => {
+    // `foldEdgesInFrame`: the fold takes the aux code, and with it the aux
+    // pen's width, colour, dash and alpha, and the aux switch.
+    expect(EDGE_VERT).toContain('in float a_fold;');
+    expect(EDGE_VERT).toContain('uniform float u_foldsByAngle;');
+    const demoted = EDGE_VERT.indexOf('!foldedPast(int(a_fold + 0.5))');
+    const clipped = EDGE_VERT.indexOf(`v_assignment == ${EDGE_CODE.aux} && u_showAux < 0.5`);
+    expect(demoted).toBeGreaterThan(0);
+    expect(demoted).toBeLessThan(clipped);
+  });
+
+  it('keeps a fold short of the angle to both its ends, as foldEdgesInFrame does', () => {
+    // Its shrink is the fold's own, and only an aux crease's ends ask the outline.
+    expect(EDGE_VERT).toContain(`if (bent) v_assignment = ${EDGE_CODE.aux};`);
+    expect(EDGE_VERT).not.toMatch(/shrink\s*=\s*3/);
+    expect(EDGE_VERT).toContain(`if (byAngle && !bent && v_assignment == ${EDGE_CODE.aux}){`);
+  });
+
+  it('measures a fold as foldedPast does, and keeps an end only where the outline holds it', () => {
+    // The JS test, statement for statement.
+    expect(EDGE_VERT).toContain('if (quad.z < 0.0 || quad.w < 0.0) return true;');
+    expect(EDGE_VERT).toContain('if (!(scale > 0.0)) return true;');
+    expect(EDGE_VERT).toContain('return -dot(n1, n2) < u_foldCos * scale;');
+    // A vertex's row: list start, count, and whether it is always on the outline.
+    expect(EDGE_VERT).toContain('vec4 entry = foldRow(u_foldVertexRow + vertex);');
+    expect(EDGE_VERT).toContain('if (entry.z > 0.5) return true;');
+    // An aux crease's end, not its piece's, is what the outline holds or not.
+    expect(EDGE_VERT).toContain('(shrink & 1) != 0 && !onOutline(int(a_endA + 0.5))');
+    expect(EDGE_VERT).toContain('(shrink & 2) != 0 && !onOutline(int(a_endB + 0.5))');
+  });
+
+  it('measures a fold short of the angle as an aux crease, by its fold, and never erodes it', () => {
+    // The pen and the hide clip read the frame's code, so a bent fold goes
+    // with the aux creases from the first line that asks.
+    expect(EDGE_VERT).toContain(`if (bent) v_assignment = ${EDGE_CODE.aux};`);
+    // Its crease is its fold (`foldRuns`), measured by the shortest-aux test…
+    expect(EDGE_VERT).toContain('float crease = len * (1.0 + a_before + a_after);');
+    // …and the frame's outline is asked only about an aux crease's ends.
+    expect(EDGE_VERT).toContain(`if (byAngle && !bent && v_assignment == ${EDGE_CODE.aux}){`);
+  });
+
   it('centres the dash on the eroded segment, as the painter does', () => {
     // `erodeSegment` runs before `centredDashOffset` in the painter, so the
     // phase is a function of the length that is actually drawn.

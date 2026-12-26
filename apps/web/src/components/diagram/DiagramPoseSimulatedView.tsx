@@ -12,7 +12,11 @@ import {
   type DiagramSimulatedPoseRender,
 } from '../../diagram/capture/useDiagramSimulatedPose';
 import type { DiagramCpScope, DiagramStyle } from '../../diagram/document/diagramDocument';
-import { diagramPaperStyle, foldedModelPens } from '../../diagram/pictures/diagramPaperStyle';
+import {
+  diagramPaperStyle,
+  foldedModelPens,
+  SIMULATED_FOLD_EDGE_ANGLE,
+} from '../../diagram/pictures/diagramPaperStyle';
 import { poseCreaseReferenceEdge } from '../../diagram/pictures/poseLineWeight';
 import { simulatedCaptureFrame } from '../../diagram/pictures/simulatedCaptureFrame';
 import { poseGhostMarkup } from '../../diagram/zoom/paintZoomed';
@@ -221,6 +225,7 @@ export function DiagramPoseSimulatedView({
                 creaseWidthReferenceEdge={poseCreaseReferenceEdge(simulatorDevicePixelRatio())}
                 creaseWidthShrinkExponent={1}
                 creaseWidthGrows
+                foldEdgeAngle={SIMULATED_FOLD_EDGE_ANGLE}
                 viewSettings={DEFAULT_SIMULATOR_SETTINGS}
                 paperStyle={paperStyle}
                 viewCube

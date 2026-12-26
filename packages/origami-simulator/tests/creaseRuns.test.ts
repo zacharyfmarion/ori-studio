@@ -5,10 +5,13 @@ import {
   MIN_AUX_CREASE,
   auxEdgeInk,
   creaseRunAt,
+  creaseRunEnds,
   creaseRuns,
   drawsAuxCrease,
   edgeCreaseRuns,
+  meshAuxCreases,
   meshCreaseRuns,
+  meshFoldRuns,
   packCreaseRuns,
   reversedRun,
   runOver,
@@ -174,6 +177,52 @@ describe('creaseRuns', () => {
       [[0, 1]]
     );
     expect(creaseRuns([{ ...edge!, joins: false }], () => false, 1e-9)).toEqual([null]);
+    expect(creaseRunEnds([{ ...edge!, joins: false }], () => false, 1e-9)).toEqual([null]);
+  });
+
+  it('says where each crease ends, in each piece’s own direction', () => {
+    // The crossing above: 0–1–2 along x, its middle piece stored 2 to 1, and
+    // 3–1–4 across it.
+    const edges = graph(
+      [
+        [0, 0],
+        [2, 0],
+        [6, 0],
+        [2, -1],
+        [2, 3],
+      ],
+      [
+        [0, 1],
+        [2, 1],
+        [3, 1],
+        [1, 4],
+      ]
+    );
+    expect(creaseRunEnds(edges, (vertex) => vertex === 0, 1e-9)).toEqual([
+      [0, 2],
+      [2, 0],
+      [3, 4],
+      [3, 4],
+    ]);
+    // A crease that retreats or turns ends there.
+    const bent = graph(
+      [
+        [0, 0],
+        [2, 0],
+        [6, 0],
+        [6, 4],
+      ],
+      [
+        [0, 1],
+        [1, 2],
+        [2, 3],
+      ]
+    );
+    expect(creaseRunEnds(bent, (vertex) => vertex === 1, 1e-9)).toEqual([
+      [0, 1],
+      [1, 2],
+      [2, 3],
+    ]);
   });
 });
 
@@ -245,6 +294,40 @@ describe('meshCreaseRuns', () => {
   });
 });
 
+describe('meshAuxCreases', () => {
+  it('finds each aux edge’s crease and where it ends, from one walk', () => {
+    const { runs, ends } = meshAuxCreases(STRIP.topology, STRIP.positions, 1e-9)!;
+    expect([...runs]).toEqual([...meshCreaseRuns(STRIP.topology, STRIP.positions, 1e-9)!]);
+    // The crease runs 8 to 11; its middle piece is stored 10 to 9.
+    expect([...ends.slice(20, 26)]).toEqual([8, 11, 11, 8, 8, 11]);
+    // No other edge has one.
+    for (const edge of [0, 4, 9, 13])
+      expect([...ends.slice(edge * 2, edge * 2 + 2)]).toEqual([-1, -1]);
+  });
+});
+
+describe('meshFoldRuns', () => {
+  /** The strip with its crease a fold: a mountain, a valley, a mountain. */
+  const FOLDED = {
+    ...STRIP.topology,
+    edgeAssignments: STRIP.topology.edgeAssignments.map((code, edge) =>
+      code !== EDGE_CODE.aux ? code : edge === 11 ? EDGE_CODE.valley : EDGE_CODE.mountain
+    ),
+  };
+
+  it('joins the pieces of a straight fold, whichever way each is folded, and never retreats', () => {
+    const runs = meshFoldRuns(FOLDED, STRIP.positions, 1e-9)!;
+    expect(creaseRunAt(runs, 10)).toEqual({ before: 0, after: 2, onBoundary: [false, false] });
+    expect(creaseRunAt(runs, 11)).toEqual({ before: 1, after: 1, onBoundary: [false, false] });
+    expect(creaseRunAt(runs, 12)).toEqual({ before: 2, after: 0, onBoundary: [false, false] });
+    for (const edge of [0, 4, 9, 13]) expect(creaseRunAt(runs, edge)).toEqual(ALONE);
+  });
+
+  it('has nothing to state for a mesh with no fold', () => {
+    expect(meshFoldRuns(STRIP.topology, STRIP.positions, 1e-9)).toBeUndefined();
+  });
+});
+
 describe('edgeCreaseRuns', () => {
   it('is what the topology states of its aux edges', () => {
     const auxRuns = meshCreaseRuns(STRIP.topology, STRIP.positions, 1e-9)!;
@@ -264,6 +347,20 @@ describe('edgeCreaseRuns', () => {
     const runs = edgeCreaseRuns({ ...STRIP.topology, auxRuns });
     expect(creaseRunAt(runs, 0)).toEqual(ALONE);
     expect(creaseRunAt(runs, 10)).toEqual({ before: 3, after: 3, onBoundary: [true, true] });
+  });
+
+  it('gives a fold the fold it is a piece of where that is stated, and never lets it retreat', () => {
+    const edgeAssignments = STRIP.topology.edgeAssignments.map((code) =>
+      code === EDGE_CODE.aux ? EDGE_CODE.valley : code
+    );
+    const folded = { ...STRIP.topology, edgeAssignments };
+    // Stated none, a fold is one of its own.
+    expect(creaseRunAt(edgeCreaseRuns(folded), 11)).toEqual(ALONE);
+    const foldRuns = new Float32Array(edgeAssignments.length * 3).fill(3);
+    const runs = edgeCreaseRuns({ ...folded, foldRuns });
+    expect(creaseRunAt(runs, 11)).toEqual({ before: 3, after: 3, onBoundary: [false, false] });
+    // The paper's edge has none, whatever is stated.
+    expect(creaseRunAt(runs, 0)).toEqual(ALONE);
   });
 });
 

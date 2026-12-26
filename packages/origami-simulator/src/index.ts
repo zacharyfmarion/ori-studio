@@ -103,10 +103,13 @@ export {
   MIN_AUX_CREASE,
   auxEdgeInk,
   creaseRunAt,
+  creaseRunEnds,
   creaseRuns,
   drawsAuxCrease,
   edgeCreaseRuns,
+  meshAuxCreases,
   meshCreaseRuns,
+  meshFoldRuns,
   packCreaseRuns,
   reversedRun,
   runOver,
@@ -114,6 +117,13 @@ export {
   type RunGraphEdge,
   type RunPoint,
 } from './creaseRuns.js';
+export {
+  foldEdgeTables,
+  foldEdgesInFrame,
+  type FoldEdgeFrame,
+  type FoldEdgeTables,
+  type FoldEdgeTopology,
+} from './foldEdges.js';
 export {
   SHADE_AMBIENT,
   SHADE_DIFFUSE,
