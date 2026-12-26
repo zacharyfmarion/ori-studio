@@ -15,6 +15,7 @@ vi.mock('../runtime', async (importOriginal) => {
 const {
   trackSimulatorModelPulled,
   trackSimulatorPinnedFoldMoved,
+  trackSimulatorPinRemoved,
   trackSimulatorPinsCleared,
   trackSimulatorPinsEdited,
   trackSimulatorPoseReleased,
@@ -71,17 +72,25 @@ describe('simulator tool events', () => {
     trackSimulatorPinsEdited({
       ...SIMULATE,
       gesture: 'click',
-      mode: 'replace',
+      mode: 'toggle',
       depth: 'front',
-      outcome: 'empty',
+      outcome: 'changed',
       pinnedCount: 0,
     });
     trackSimulatorPinsCleared({ ...SIMULATE, source: 'tool-window', pinnedCount: 1 });
+    trackSimulatorPinRemoved({ ...SIMULATE, pinnedCount: 0 });
     expect(
       runtime.track.mock.calls.map(
         (call) => (call[1] as Record<string, unknown>).pinned_count_bucket
       )
-    ).toEqual(['<=0', '<=1']);
+    ).toEqual(['<=0', '<=1', '<=0']);
+  });
+
+  it('reports a pin removed from the list with its host and the count after', () => {
+    trackSimulatorPinRemoved({ surface: 'diagram-pose', pinnedCount: 4 });
+    expect(runtime.track.mock.calls).toEqual([
+      ['simulator pin removed', { surface: 'diagram-pose', pinned_count_bucket: '<=5' }],
+    ]);
   });
 
   it('reports an option as on or off', () => {

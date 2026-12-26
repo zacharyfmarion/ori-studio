@@ -143,6 +143,8 @@ export class WebglSolver implements SolverBackend {
   private meshRenderer: MeshRenderer | null = null;
   /** Held until the renderer exists; see {@link setHighlightTriangles}. */
   private highlightTriangles: ArrayLike<number> | null = null;
+  /** Held until the renderer exists; see {@link setEmphasisTriangles}. */
+  private emphasisTriangles: ArrayLike<number> | null = null;
   private readonly edgesVertices: [number, number][];
   private readonly shortestRestLength: number;
   /** Creases aim at the rest angles thetaCalc carries, not the fold target. */
@@ -630,6 +632,16 @@ export class WebglSolver implements SolverBackend {
     this.meshRenderer?.setHighlightTriangles(triangles);
   }
 
+  /**
+   * The triangles a frame drawn with `highlight` draws over every layer — a pin
+   * the user is pointing at. Held as the highlight is; see
+   * {@link MeshRenderer.setEmphasisTriangles}.
+   */
+  setEmphasisTriangles(triangles: ArrayLike<number> | null): void {
+    this.emphasisTriangles = triangles;
+    this.meshRenderer?.setEmphasisTriangles(triangles);
+  }
+
   private renderer(): MeshRenderer {
     if (!this.meshRenderer) {
       // The sheet's extent is what the style's erode is a fraction of; the
@@ -638,6 +650,7 @@ export class WebglSolver implements SolverBackend {
         sheet: sheetExtent(this.originalPositions),
       });
       this.meshRenderer.setHighlightTriangles(this.highlightTriangles);
+      this.meshRenderer.setEmphasisTriangles(this.emphasisTriangles);
     }
     return this.meshRenderer;
   }

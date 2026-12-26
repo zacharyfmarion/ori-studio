@@ -12,22 +12,18 @@ import type {
  *
  * | Gesture | Pins become |
  * | --- | --- |
- * | box | the faces it reaches (an empty box empties the set, as Box Select does) |
- * | Shift+box | the set plus the faces it reaches |
- * | click | the face in front under the press (a miss empties the set) |
- * | Shift+click | the set with that face toggled |
- * | finger box | the set plus the faces it reaches |
- * | finger tap | the set with that face toggled |
+ * | box | the set plus the faces it reaches |
+ * | click or tap | the set with the face in front under the press toggled |
  *
- * A finger never replaces: there is no Shift on a phone, and a tap that missed
- * the paper by a millimetre must not throw away every pin.
+ * Pins only ever accumulate from a gesture, so a box never throws away the
+ * faces clicks pinned, and a click that missed the paper by a millimetre
+ * changes nothing. Clear is what empties the set.
  */
 export function pinIntentFor(
   gesture: Exclude<SimulatorGesture, { kind: 'pull' }>,
   options: SimulatorToolOptions,
   surface: CssSize
 ): SimulatorPickFacesIntent {
-  const keeps = gesture.shift || gesture.touch;
   if (gesture.kind === 'box') {
     const { left, top, right, bottom } = gesture.rect;
     return {
@@ -35,7 +31,7 @@ export function pinIntentFor(
       gesture: 'box',
       region: { kind: 'box', left, top, right, bottom },
       reach: options.pinThroughLayers ? 'all-layers' : 'visible',
-      mode: keeps ? 'add' : 'replace',
+      mode: 'add',
       surface,
     };
   }
@@ -44,7 +40,7 @@ export function pinIntentFor(
     gesture: gesture.touch ? 'tap' : 'click',
     region: { kind: 'point', x: gesture.point.x, y: gesture.point.y },
     reach: 'front',
-    mode: keeps ? 'toggle' : 'replace',
+    mode: 'toggle',
     surface,
   };
 }
