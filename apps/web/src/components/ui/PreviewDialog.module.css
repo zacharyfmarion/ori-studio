@@ -9,14 +9,17 @@
 }
 
 /*
- * The title bar with tabs in it: as tall as the plain one
- * (`simple-modal__header`) and with its words set the same. Its ground is the
- * darker one, so that the chosen tab, on the dialog's own, is one with the page
- * under it.
+ * The title bar with tabs in it: its words set as in the plain one
+ * (`simple-modal__header`), and lower than it, as a row of tabs is. Its ground
+ * is the darker one, so that the chosen tab, on the dialog's own, is one with
+ * the page under it.
  */
 .bar {
+  /* No lower: with its line, it just holds a close button of a finger's size. */
+  --bar-height: 45px;
   display: flex;
   align-items: center;
+  min-height: var(--bar-height);
   border-bottom: 1px solid var(--border-default);
   background: var(--bg-primary);
 }
@@ -27,7 +30,7 @@
   align-items: center;
   align-self: stretch;
   gap: var(--space-2);
-  padding: var(--space-3);
+  padding: 0 var(--space-3);
   border-right: 1px solid var(--border-subtle);
   color: var(--text-primary);
   font-size: 0.9rem;
@@ -43,13 +46,13 @@
 
 .close {
   flex: none;
-  margin: var(--space-3) var(--space-3) var(--space-3) auto;
+  margin: 0 var(--space-3) 0 auto;
 }
 
 /* Where the window is narrow, the tabs are a row of their own under the title. */
 .bar[data-stacked] {
   display: grid;
-  grid-template: 'title close' auto 'tabs tabs' auto / minmax(0, 1fr) auto;
+  grid-template: 'title close' var(--bar-height) 'tabs tabs' auto / minmax(0, 1fr) auto;
 }
 
 .bar[data-stacked] .title {
