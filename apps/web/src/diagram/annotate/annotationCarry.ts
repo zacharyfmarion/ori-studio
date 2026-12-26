@@ -52,6 +52,7 @@ import {
   type QuarterTurns,
 } from '../document/diagramDocument';
 import { stepPictureFrame } from '../pictures/pictureFrame';
+import { scenesDrawAlike } from '../pictures/scenesDrawAlike';
 import { paintedAlike, storedScene } from '../pictures/storedScene';
 import { followOwnPicture, type OwnPictureChange } from '../zoom/zoomFrames';
 import {
@@ -258,6 +259,46 @@ function recolouredOnly(before: DiagramStep, after: DiagramStep): boolean {
   );
 }
 
+/** Preserve marks when a scale upgrade in the same pose actually preserves the drawing. */
+function equalOpeningKept(before: DiagramStep, after: DiagramStep): boolean {
+  const [from, to] = [before.source, after.source];
+  const [was, is] = [before.picture, after.picture];
+  if (!isPosedSource(from) || !isPosedSource(to) || was?.kind !== 'scene' || is?.kind !== 'scene')
+    return false;
+  if (was.paperScale !== is.paperScale || !samePosedLink(from, to)) return false;
+  const [a, b] = [from.render, to.render];
+  if (a.mode === 'folded-3d' && b.mode === 'folded-3d') {
+    return (
+      a.spread?.version === 1 &&
+      b.spread?.version === 2 &&
+      a.side === b.side &&
+      JSON.stringify(a.camera) === JSON.stringify(b.camera) &&
+      drawnAlike(was, is)
+    );
+  }
+  if (a.mode !== 'folded-flat' || b.mode !== 'folded-flat') return false;
+  const [old, updated] = [a.spread, b.spread];
+  return (
+    old?.kind === 'connected' &&
+    old.version < 3 &&
+    updated?.kind === 'connected' &&
+    updated.version === 3 &&
+    JSON.stringify(a.presentation) === JSON.stringify(b.presentation) &&
+    a.side === b.side &&
+    a.rotationDeg === b.rotationDeg &&
+    sameLayerOrder(a, b, from, to) &&
+    old.reveal[0] === updated.reveal[0] &&
+    old.reveal[1] === updated.reveal[1] &&
+    drawnAlike(was, is)
+  );
+}
+
+/** Whether two scene pictures draw alike (`scenesDrawAlike`); not when either does not read. */
+function drawnAlike(was: DiagramScenePicture, is: DiagramScenePicture): boolean {
+  const [a, b] = [storedScene(was), storedScene(is)];
+  return a !== null && b !== null && scenesDrawAlike(a, b);
+}
+
 /**
  * Whether `after`'s picture is `before`'s captured again as it was: posed
  * alike, and painted alike, though an earlier build stored it another way
@@ -277,9 +318,14 @@ function capturedAgain(before: DiagramStep, after: DiagramStep): boolean {
   );
 }
 
-/** Whether a picture changed with nothing in it moved. */
+/**
+ * Whether a picture changed with nothing in it moved: recoloured, captured
+ * again as it was, or updated to equal opening where that keeps the picture.
+ */
 function nothingMoved(before: DiagramStep, after: DiagramStep): boolean {
-  return recolouredOnly(before, after) || capturedAgain(before, after);
+  return (
+    recolouredOnly(before, after) || capturedAgain(before, after) || equalOpeningKept(before, after)
+  );
 }
 
 /**
@@ -638,13 +684,13 @@ function insideRing(ring: readonly ScenePoint[], point: { x: number; y: number }
  * carry or the change was not a move. Only annotations in step with the
  * picture are carried — ones drawn on another picture were never placed on
  * this one, and stay where they are, still out of step. A picture only
- * recoloured, or captured again as it was, moves nothing: every annotation
- * stays exactly where it is, in step with it. An annotation this build cannot
- * read cannot be moved, so a step carrying one keeps all the author's where
- * they were, and says the picture changed. The marks made for the picture
- * (`isPictureMark`) — the ones a References card brought (17d), the fold lines
- * the app drew — are never out of step: they go with every move, whatever the
- * author's do.
+ * recoloured, captured again as it was, or updated to equal opening where that
+ * keeps it, moves nothing: every annotation stays exactly where it is, in step
+ * with it. An annotation this build cannot read cannot be moved, so a step
+ * carrying one keeps all the author's where they were, and says the picture
+ * changed. The marks made for the picture (`isPictureMark`) — the ones a
+ * References card brought (17d), the fold lines the app drew — are never out
+ * of step: they go with every move, whatever the author's do.
  *
  * Every edit of a step's own picture comes through here — a re-pose, a
  * Refresh, a relink, a References step's side or way, an upload's pose, and

@@ -245,6 +245,28 @@ describe('the layer spread a view brings', () => {
     expect(spreadAlike(PATTERN, flatUnspread)).toBe(true);
     expect(spreadAlike(PATTERN, FLAT)).toBe(false);
   });
+
+  // A spread's version says what its Amount means (`implementation-plans/spread-equal-opening.md`).
+  it('copies a spread with its version, so the step draws the Amount as the view does', () => {
+    const shared = { ...DEFAULT_CONNECTED_SPREAD, version: 3 } as const;
+    const older = flatWith(DEFAULT_CONNECTED_SPREAD);
+    expect(withSpreadOf(older, flatWith(shared))).toEqual(flatWith(shared));
+    // The same Amount at another version is another spread: Apply still has work to do.
+    expect(spreadAlike(older, flatWith(shared))).toBe(false);
+    // A Perspective presentation left behind goes back to Diagram, the version the view's.
+    const stale = { ...FLAT, presentation: PERSPECTIVE } as DiagramCpRender;
+    expect(withSpreadOf(stale, flatWith(shared))).toEqual({
+      ...FLAT,
+      spread: shared,
+      presentation: { ...PERSPECTIVE, kind: 'diagram' },
+    });
+    const gained = { kind: 'spatial', version: 2, amount: 0.3 } as const;
+    expect(withSpreadOf(SPATIAL, { ...SPATIAL, spread: gained })).toEqual({
+      ...SPATIAL,
+      spread: gained,
+    });
+    expect(spreadAlike(SPATIAL, { ...SPATIAL, spread: gained })).toBe(false);
+  });
 });
 
 describe('what an Apply came to', () => {

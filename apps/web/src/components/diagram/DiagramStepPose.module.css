@@ -5,6 +5,11 @@
   gap: var(--space-1);
 }
 
+/* A notice under the section's rows (SpreadEqualOpeningNotice), inset as they are. */
+.notice {
+  padding: var(--space-2) var(--space-3) var(--space-3);
+}
+
 /* A Simulated picture's line about what the hands left on it: a fact to read,
    set as a field row's label is, with no control beside it. */
 .hand {

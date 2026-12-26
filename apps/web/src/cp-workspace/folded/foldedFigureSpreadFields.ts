@@ -30,6 +30,7 @@ import type {
   FieldNote,
   PropertyField,
   PropertySection,
+  PropertyNotice,
   PropertySupport,
   ToggleField,
 } from '../../lib/propertyDescriptors';
@@ -50,6 +51,7 @@ import {
   type LayerSpreadChoice,
 } from './layerSpreadControls';
 import {
+  DEFAULT_SPATIAL_SPREAD,
   DEFAULT_SPATIAL_SPREAD_AMOUNT,
   spatialSpreadFromPercent,
   spatialSpreadPercent,
@@ -79,6 +81,7 @@ export interface FoldedFigureSpreadFieldDeps {
   locale: string;
   /** Where the figure's spread stands on the canvas (`foldedFigureSpreadStatus.ts`); read, never written. */
   spreadStatus: FoldedFigureSpreadStatus | null;
+  spacingNotice?: PropertyNotice;
   /** True while another surface holds the folded layer's bracket. */
   held: boolean;
   /** Open the layer's bracket for a continuous field; false when refused. */
@@ -171,15 +174,17 @@ export function foldedFigureSpreadSection(
       deps.setSpread(
         on
           ? figure.folded3d
-            ? { kind: 'spatial', version: 1, amount: DEFAULT_SPATIAL_SPREAD_AMOUNT }
+            ? DEFAULT_SPATIAL_SPREAD
             : { kind: 'record', spread: deps.spreadStarts().any }
           : null
       ),
   };
   if (figure.spread?.kind === 'spatial' && figure.folded3d) {
+    const spatial = figure.spread;
     return {
       id: 'spread',
       title: t('panels:cpProperties.folded.spread', 'Spread'),
+      notice: deps.spacingNotice,
       fields: [
         toggle,
         {
@@ -202,8 +207,7 @@ export function foldedFigureSpreadSection(
             deps.writeSpread({ verb: 'spread-amount', amount: spatialSpreadFromPercent(amount) }),
           end: () => deps.end(undoLabel),
           held: deps.held,
-          reset: () =>
-            deps.setSpread({ kind: 'spatial', version: 1, amount: DEFAULT_SPATIAL_SPREAD_AMOUNT }),
+          reset: () => deps.setSpread({ ...spatial, amount: DEFAULT_SPATIAL_SPREAD_AMOUNT }),
         },
       ],
     };
@@ -214,6 +218,7 @@ export function foldedFigureSpreadSection(
   return {
     id: 'spread',
     title: t('panels:cpProperties.folded.spread', 'Spread'),
+    notice: deps.spacingNotice,
     fields: shown ? [toggle, ...spreadValueFields(shown, held, undoLabel, deps)] : [toggle],
   };
 }
