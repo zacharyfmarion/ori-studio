@@ -7,6 +7,7 @@ import {
   type InputHTMLAttributes,
   type ReactNode,
 } from 'react';
+import { Badge } from './Badge';
 import { IconButton } from './IconButton';
 import styles from './WorkspaceTabStrip.module.css';
 
@@ -111,6 +112,8 @@ export interface WorkspaceTabProps extends Omit<HTMLAttributes<HTMLDivElement>, 
   /** The tab's label. */
   title: ReactNode;
   icon?: ReactNode;
+  /** A word in a {@link Badge} after the title, such as “New”: part of the tab's name. */
+  badge?: string;
   /** The trigger's tooltip. */
   hint?: string;
   /**
@@ -143,6 +146,7 @@ export function WorkspaceTab({
   value,
   title,
   icon,
+  badge,
   hint,
   iconOnly = false,
   panelId,
@@ -170,6 +174,11 @@ export function WorkspaceTab({
           >
             {title}
           </span>
+          {badge !== undefined && (
+            <span className={styles.badge}>
+              <Badge>{badge}</Badge>
+            </span>
+          )}
         </Tabs.Trigger>
       )}
       {close}

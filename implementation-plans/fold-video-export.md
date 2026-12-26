@@ -226,6 +226,11 @@ tabs, and the import of steps is too.
   does nothing. Escape, Stop and ✕ stop it.
 - The Diagram's window does not hold Fold's code: its Video tab loads it when first
   shown, and says so if it cannot.
+- That tab wears a "New" badge until it has been opened once on the device
+  (`diagramVideoSeen`). It goes with the window it was first opened in, not at the press:
+  the tabs would shift. Where the bar runs out of room for it, the window's title is cut
+  short, never a tab. Whether the badge works shows in how many of the windows opened end
+  on Video (`fold video exported` and `fold video export dismissed`).
 
 New for the video: the player row (play, position, time). Playback time never goes
 through React state.
@@ -312,10 +317,6 @@ by where they lie. Front side up and never turned. It changes with the words. Th
 draws it, so a new style or size costs no wait. A step that is only a picture shows
 the pattern its link keeps, on paper too, with no crease marked as its own.
 
-### Choices made, and why
-
-- **One worker for preview and file.** The main thread stays free, and what is
-  previewed is what is saved.
 Where it goes is decided by the file's proportions (`foldVideoPatternPlace`), and all of
 the layout is in `foldVideoLayout.ts`:
 
@@ -333,6 +334,10 @@ the layout is in `foldVideoLayout.ts`:
 A step with no crease pattern of its own leaves that room empty, so that the model does
 not move from side to side between steps.
 
+### Choices made, and why
+
+- **One worker for preview and file.** The main thread stays free, and what is
+  previewed is what is saved.
 - **The window waits for every step's motion before it plays.** Framing and
   length are then settled once. Most sequences take well under a second.
 - **One Export button, and the kinds of file as tabs of one window.** Beside an arrow
@@ -397,12 +402,12 @@ B has 50 and lasts 3:47.
 | Diagrams read, all the private ones there are | 82, with 2,469 steps, no errors; the paper folds in 908 |
 | Their paper against the picture stored of it, in 921 steps | ends within 5 px of it, of 540; at most 3.1% of it shows beside the picture |
 | Crease patterns above the model | 15,545 steps of 519 sequences, no errors |
+| The model in a Shorts video with crease patterns, against how large it was before 2026-12-26 | 17 to 18% larger in each of 114 steps (three models) |
+| The model with its crease pattern beside it, 1920 × 1080, against the same without one | as large in 109 of those steps, 2 to 5% smaller in five |
 | Press to first picture, Chrome | a sequence about 240 ms the first time in a session, 170 to 195 ms after; diagrams A and B 360 to 490 ms, then 300 to 405 ms |
 | The same for the largest diagram, whose sequence has 346 steps | 16 to 17 s, while the window counts the steps |
 | Preview, time between pictures | Chrome 8.2 ms (95th percentile 10 to 12); WebKit 16.8 ms (23.4) on 2026-12-24 |
 
-| The model in a Shorts video with crease patterns, against how large it was before 2026-12-26 | 17 to 18% larger in each of 114 steps (three models) |
-| The model with its crease pattern beside it, 1920 × 1080, against the same without one | as large in 109 of those steps, 2 to 5% smaller in five |
 | Making the film | Chrome | Firefox | Mac app |
 | --- | --- | --- | --- |
 | The sequence, 1080 × 1080 | 6.8 to 7.6 s, 10 MB | 9.3 and 12.7 s | 7.5 s |
@@ -453,13 +458,14 @@ answered it).
 - [x] What a fold does not move stands still; the paper is centered as each step starts
 - [x] The film: steps with their own opening, pose, drawing and outline; fades
 - [x] A crease pattern above the model
+- [x] The same beside it in a wide picture, and more of a phone's picture used
 - [x] The outline of a zoomed step, and drawings that bring their own paper
 - [x] A diagram read into a film: folds, turns, stills, words
 - [x] Each picture's camera and drawing, checked against the stored picture
 - [x] The way in from the Diagram; the paper style and crease pattern rows; analytics
-- [x] The same beside it in a wide picture, and more of a phone's picture used
 - [x] Out-of-date pictures stand still, and the window names them
 - [x] Every private diagram read, and two of them exported in Chrome, Firefox and the Mac app
 - [x] One export window for each workspace, with tabs: a file made from every tab, keys and
       focus in Chrome's and Safari's engines, the title bar in nine languages down to 360 px,
       and the other export windows unchanged
+- [x] A "New" badge on the Diagram's Video tab until it has been opened
