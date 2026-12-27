@@ -235,6 +235,18 @@ describe('Settings ▸ Paper on a computer', () => {
     vi.useRealTimers();
   });
 
+  it('draws again only what a change shows in, for a drag draws at every move of it', () => {
+    show();
+    press(partButton('valleyFolds'));
+    const drawn = (part: PaperPart) =>
+      host.querySelector(`[data-paper-picture="pattern"] g[data-part="${part}"] > *`);
+    const before = { front: drawn('front'), valley: drawn('valleyFolds') };
+    type(field('Width')!, '2.5');
+    expect(onScreen().valleyFolds.width).toBe(2.5);
+    expect(before.valley!.isConnected).toBe(false);
+    expect(drawn('front')).toBe(before.front);
+  });
+
   it('closes what is open in it on Escape before Settings closes', () => {
     show();
     press(button('Enlarge: Folded figure'));

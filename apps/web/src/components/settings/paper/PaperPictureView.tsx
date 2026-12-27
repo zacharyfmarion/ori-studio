@@ -142,12 +142,15 @@ function Markup({
   layer: PictureLayer;
   faded?: boolean;
 }) {
+  const { part, markup } = layer;
+  // React writes it to the page again for every new object, whether or not the markup in it is new.
+  const html = useMemo(() => ({ __html: markup }), [markup]);
   return (
     <g
       className={className}
-      data-part={layer.part}
+      data-part={part}
       data-faded={faded || undefined}
-      dangerouslySetInnerHTML={{ __html: layer.markup }}
+      dangerouslySetInnerHTML={html}
     />
   );
 }
