@@ -1437,6 +1437,23 @@ How identity is proven:
 - `oristudio-fold`'s campaign digests (`tests/compound_digest.rs`,
   `tests/random.rs`) print the same values before and after.
 
+### Performance-only divergence (2026-12-27)
+
+Recognising the folds between the steps of a diagram
+(`implementation-plans/recognise-folds-between-patterns.md`) solves many small
+problems, and spent a good part of its time on `CC`. `TacoComponents::build` no
+longer makes a map of sets for every face: the pairs are put in one array, one
+face's graph after another's, and joined there by union-find. The numbers are
+upstream's, which counts a graph's components as it meets their first faces in
+ascending order (`components_are_numbered_by_first_face` checks them against a
+plain walk).
+
+- The differential harness above writes the same bytes for all 484 crease
+  patterns of the local cpoogle benchmark, at a budget of 20,000 nodes.
+- Reading three long diagrams step by step takes 4 to 12% less time (51 s to
+  45 s, 13.0 s to 11.5 s, 7.5 s to 7.2 s; one thread, back to back, twice). The
+  benchmark's own patterns, one large problem each, take as long as before.
+
 ### The completion session (an addition)
 
 `CompletionSession` (`session.rs`) is not a port: it answers many questions
