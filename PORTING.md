@@ -127,6 +127,23 @@ are unchanged:
   `closest_grid_point_matches_oriedita_oracle` and
   `angle_restricted_5_with_grid_matches_oriedita_oracle` gate both against the
   real `Grid` class.
+- **Drawing also snaps to a crossing that has no vertex.** Upstream's
+  `getClosestPoint` offers line ends, circle centres and grid points. That
+  reaches the crossings Oriedita makes, because each edit there cuts the lines
+  it makes cross (`divideLineSegmentWithNewLines`; moving, copying and pasting
+  included). A document here can hold crossings nothing cut:
+  `insert_line_segments` and `replace_line_segments`, behind paste, the menu's
+  Flip and Rotate and a drag of the selection, place lines as they are given,
+  and files saved after an earlier Delete Extra Vertices have aux lines joined
+  through their crossings (see that entry below). They look like any other
+  crossing, so the app's point snap offers them too (`nearestCpJunctionTarget`
+  in `apps/web/src/lib/creasePatternViewport.ts`), and a crease drawn to one
+  cuts both lines there. A tool that asks what is already there, instead of
+  putting a point, keeps upstream's targets: one that picks a vertex or the line
+  to cut, or that acts on the lines a guide runs over
+  (`snapsToCreaseCrossings`). The kernel's own snapping, for angle-restricted
+  drawing, already lands on such a crossing: it ends the line where the allowed
+  direction meets the nearest line.
 - **A disconnected fold graph is a typed refusal.** `FoldGraph::face_positions`
   returns `FoldGraphError::DisconnectedFaces { reached, unreached }` instead of
   walking off the end of a dual graph that has more than one component.
