@@ -1,31 +1,32 @@
-import { useId, type Ref } from 'react';
+import { memo, useCallback, useId, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Upload } from 'lucide-react';
 import type { PaperPresetRow } from '../../../lib/paperPresetRows';
 import { Button } from '../../ui/Button';
 import { PaperExportsChoice } from './PaperExportsChoice';
 import { NewPaperStyleCard, PaperStyleCard } from './PaperStyleCard';
+import type { LivePaperStyles } from './paperStyleHistory';
 import { PaperTextButton } from './PaperTextButton';
 import type { PaperStylesBinding } from './usePaperStyles';
 import styles from './PaperStyleList.module.css';
 
 /** The paper styles: a strip of cards, New style first, and which of them exports use. */
-export function PaperStyleList({
+export const PaperStyleList = memo(function PaperStyleList({
   binding,
+  live,
   phone,
   strip,
-  onUse,
   onAdd,
   onDuplicate,
   onDelete,
   onImport,
 }: {
   binding: PaperStylesBinding;
+  live: LivePaperStyles;
   /** On a phone the choice for exports is at the foot of the screen, and a style's ⋯ by its name. */
   phone: boolean;
   /** The strip itself, for whoever scrolls it. */
   strip: Ref<HTMLDivElement>;
-  onUse: (row: PaperPresetRow) => void;
   onAdd: () => void;
   onDuplicate: (row: PaperPresetRow) => void;
   onDelete: (row: PaperPresetRow) => void;
@@ -33,7 +34,11 @@ export function PaperStyleList({
 }) {
   const { t } = useTranslation();
   const titleId = useId();
-  const { rows, inUse, exportsUse, nameOf } = binding;
+  const { rows, inUse, exportsUse, nameOf, exportFile } = binding;
+  const exportFromCard = useCallback(
+    (row: PaperPresetRow) => void exportFile(row, 'card'),
+    [exportFile]
+  );
   const importLabel = t('dialogs:settings.paper.presets.import', 'Import…');
   return (
     <section className={styles.list} aria-labelledby={titleId}>
@@ -65,18 +70,19 @@ export function PaperStyleList({
             // same card, with its menu.
             key={row.builtIn ?? rows.length - index}
             row={row}
+            live={live}
             name={nameOf(row)}
             inUse={row.key === inUse.key}
             forExports={row.key === exportsUse?.key}
             phone={phone}
-            onUse={() => onUse(row)}
-            onRename={(name) => binding.rename(row, name)}
-            onDuplicate={() => onDuplicate(row)}
-            onExport={() => void binding.exportFile(row, 'card')}
-            onDelete={() => onDelete(row)}
+            onUse={binding.use}
+            onRename={binding.rename}
+            onDuplicate={onDuplicate}
+            onExport={exportFromCard}
+            onDelete={onDelete}
           />
         ))}
       </div>
     </section>
   );
-}
+});

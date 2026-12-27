@@ -1,35 +1,34 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { memo, useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeftRight } from 'lucide-react';
-import type { PaperStyle } from '../../../lib/paper/paperStyle';
+import type { PaperPartRowState } from './PaperPartRow';
 import { paperPartLabel } from './paperPartLabels';
-import { PAPER_SIDE_PARTS, type PaperPart } from './paperParts';
+import { PAPER_SIDE_PARTS, type PaperSidePart } from './paperParts';
+import type { LivePaperStyles } from './paperStyleHistory';
+import { usePaperStyleOnScreen } from './usePaperStyleOnScreen';
 import styles from './PaperSides.module.css';
 
 /** The two sides of the paper, their colours, and a button between them that swaps them. */
-export function PaperSides({
-  style,
+export const PaperSides = memo(function PaperSides({
+  live,
   open,
+  quiet,
   phone,
   onToggle,
   onPoint,
   onSwap,
   children,
-}: {
-  style: PaperStyle;
-  /** The part that is open, a side or not. */
-  open: PaperPart | null;
-  phone: boolean;
-  onToggle: (part: PaperPart) => void;
-  onPoint: (part: PaperPart | null) => void;
+}: Omit<PaperPartRowState, 'open'> & {
+  live: LivePaperStyles;
+  /** The side that is open, or null. */
+  open: PaperSidePart | null;
   onSwap: () => void;
-  /** The open side's controls. */
-  children?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const paper = usePaperStyleOnScreen(live, (style) => style.paper);
   const editorId = useId();
   const root = useRef<HTMLDivElement>(null);
-  const isOpen = open === 'front' || open === 'back';
+  const isOpen = open !== null;
   // One a press on a picture opened can be out of sight.
   useEffect(() => {
     if (isOpen) root.current?.scrollIntoView?.({ block: 'nearest' });
@@ -44,28 +43,28 @@ export function PaperSides({
             type="button"
             className={styles.well}
             data-paper-part={side}
-            data-quiet={(open !== null && open !== side) || undefined}
+            data-quiet={(quiet && open !== side) || undefined}
             aria-expanded={phone ? undefined : open === side}
             aria-controls={open === side ? editorId : undefined}
             onClick={() => onToggle(side)}
             onPointerEnter={(event) => {
-              if (event.pointerType !== 'touch') onPoint(side);
+              if (event.pointerType !== 'touch') onPoint(side, 'row');
             }}
             onPointerLeave={(event) => {
-              if (event.pointerType !== 'touch') onPoint(null);
+              if (event.pointerType !== 'touch') onPoint(null, 'row');
             }}
           >
-            <span className={styles.color} style={{ background: style.paper[side] }} />
+            <span className={styles.color} style={{ background: paper[side] }} />
             <span className={styles.label}>
               {paperPartLabel(t, side)}
-              <span className={styles.hex}>{style.paper[side].toUpperCase()}</span>
+              <span className={styles.hex}>{paper[side].toUpperCase()}</span>
             </span>
           </button>
         ))}
         <button
           type="button"
           className={styles.swap}
-          data-quiet={open !== null || undefined}
+          data-quiet={quiet || undefined}
           aria-label={swapLabel}
           title={swapLabel}
           onClick={onSwap}
@@ -85,4 +84,4 @@ export function PaperSides({
       )}
     </div>
   );
-}
+});

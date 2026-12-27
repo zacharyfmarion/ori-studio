@@ -1,17 +1,24 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useRef, useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Plus } from 'lucide-react';
-import { PT_TO_CSS_PX, type PaperStyle } from '../../../lib/paper/paperStyle';
+import { Check, Lock, Plus } from 'lucide-react';
+import type { PaperStyle } from '../../../lib/paper/paperStyle';
 import type { PaperPresetRow } from '../../../lib/paperPresetRows';
-import { drawPicture, PAPER_PICTURES } from './paperPictures';
+import { drawPicture, PAPER_PICTURES, showOn } from './paperPictures';
 import { StyleSwatch } from './PaperSamples';
+import type { LivePaperStyles } from './paperStyleHistory';
 import { PaperStyleMenu } from './PaperStyleMenu';
 import { PaperStyleNameField } from './PaperStyleNameField';
+import { usePaintedCanvas } from './usePaintedCanvas';
+import { usePaperStyleOnScreen } from './usePaperStyleOnScreen';
 import styles from './PaperStyleCard.module.css';
 
-/** A style in the strip: the folded figure in it, and its name. The one in use is pressed in. */
-export function PaperStyleCard({
+/**
+ * A style in the strip: the folded figure in it, and its name, with a lock on a built-in. The one in
+ * use is pressed in.
+ */
+export const PaperStyleCard = memo(function PaperStyleCard({
   row,
+  live,
   name,
   inUse,
   forExports,
@@ -23,6 +30,7 @@ export function PaperStyleCard({
   onDelete,
 }: {
   row: PaperPresetRow;
+  live: LivePaperStyles;
   name: string;
   inUse: boolean;
   /** Exported pictures use it, and not the one on screen. */
@@ -32,13 +40,14 @@ export function PaperStyleCard({
    * use, and what exports use at the foot of the screen.
    */
   phone: boolean;
-  onUse: () => void;
-  onRename: (name: string) => void;
-  onDuplicate: () => void;
-  onExport: () => void;
-  onDelete: () => void;
+  onUse: (row: PaperPresetRow) => void;
+  onRename: (row: PaperPresetRow, name: string) => void;
+  onDuplicate: (row: PaperPresetRow) => void;
+  onExport: (row: PaperPresetRow) => void;
+  onDelete: (row: PaperPresetRow) => void;
 }) {
   const { t } = useTranslation();
+  const builtIn = row.builtIn !== null;
   const [renaming, setRenaming] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const pick = useRef<HTMLButtonElement>(null);
@@ -60,21 +69,21 @@ export function PaperStyleCard({
         type="button"
         className={styles.pick}
         aria-pressed={inUse}
-        title={name}
-        onClick={onUse}
-        onDoubleClick={!phone && row.builtIn === null ? rename : undefined}
+        title={
+          builtIn
+            ? `${name}\n${t('dialogs:settings.paper.styles.builtInNote', 'Built in. Edits make a copy.')}`
+            : name
+        }
+        onClick={() => onUse(row)}
+        onDoubleClick={!phone && !builtIn ? rename : undefined}
       >
-        <StylePicture style={row.preset.style} />
-        <span className={styles.label}>
-          {!phone && <StyleSwatch style={row.preset.style} />}
-          <span className={styles.name}>{name}</span>
-        </span>
+        <CardFace row={row} live={live} name={name} inUse={inUse} />
       </button>
       {renaming && (
         <PaperStyleNameField
           className={styles.rename}
           name={name}
-          onRename={onRename}
+          onRename={(to) => onRename(row, to)}
           onDone={() => setRenaming(false)}
           onKeyedOut={() => pick.current?.focus({ preventScroll: true })}
           takesFocus={() => {
@@ -90,9 +99,9 @@ export function PaperStyleCard({
             row={row}
             name={name}
             onRename={rename}
-            onDuplicate={onDuplicate}
-            onExport={onExport}
-            onDelete={onDelete}
+            onDuplicate={() => onDuplicate(row)}
+            onExport={() => onExport(row)}
+            onDelete={() => onDelete(row)}
             onOpenChange={setMenuOpen}
           />
         </span>
@@ -108,6 +117,29 @@ export function PaperStyleCard({
         </span>
       )}
     </div>
+  );
+});
+
+/** What a card has of its style. The one in use may be being changed: it is as a drag has it now. */
+function CardFace({
+  row,
+  live,
+  name,
+  inUse,
+}: Pick<ComponentProps<typeof PaperStyleCard>, 'row' | 'live' | 'name' | 'inUse'>) {
+  const { builtIn, preset } = row;
+  const style = usePaperStyleOnScreen(live, (now) => (inUse ? now : preset.style));
+  return (
+    <>
+      <StylePicture style={style} />
+      <span className={styles.label}>
+        <span className={styles.swatch}>
+          <StyleSwatch style={style} />
+        </span>
+        <span className={styles.name}>{name}</span>
+        {builtIn && <Lock className={styles.lock} size={12} aria-hidden="true" />}
+      </span>
+    </>
   );
 }
 
@@ -127,39 +159,28 @@ export function NewPaperStyleCard({ phone, onAdd }: { phone: boolean; onAdd: () 
   );
 }
 
-/**
- * A card's picture, in px: as wide for its height as the lowest card is, so that any other shows less
- * of its sides and all of its height.
- */
-const PICTURE = { width: 212, height: 96 };
-/** The figure in it, in the picture's own px. */
-const FIGURE = { x: 16, y: 8, width: 368, height: 280 };
+/** What is on show of the folded figure: all of it, with room around it. */
+const FIGURE = { x: 0, y: -44, width: 400, height: 384 };
 /** A figure this small has its lines drawn this much heavier than to scale. */
-const PEN_BOOST = 2.1;
+const PEN_SCALE = 2.6;
 /** The finest edges it is drawn with, in pt: finer, and it has no outline. */
 const FINEST_EDGE_PT = 0.5;
 
-/** The folded figure in a style, painted again only when the style changes. */
 function StylePicture({ style }: { style: PaperStyle }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const context = canvas.current?.getContext('2d');
-    if (!canvas.current || !context) return;
-    const dpr = Math.max(2, window.devicePixelRatio || 1);
-    canvas.current.width = PICTURE.width * dpr;
-    canvas.current.height = PICTURE.height * dpr;
-    const scale = (PICTURE.height / FIGURE.height) * dpr;
-    const left = (PICTURE.width * dpr - FIGURE.width * scale) / 2;
-    context.clearRect(0, 0, canvas.current.width, canvas.current.height);
-    drawPicture(
-      context,
-      PAPER_PICTURES.folded,
-      { ...style, edges: { ...style.edges, width: Math.max(FINEST_EDGE_PT, style.edges.width) } },
-      {
-        project: ([x, y]) => [left + (x - FIGURE.x) * scale, (y - FIGURE.y) * scale],
-        unitsPerPt: PT_TO_CSS_PX * scale * PEN_BOOST,
-      }
-    );
-  }, [style]);
+  const canvas = usePaintedCanvas(
+    useCallback(
+      (context, width, height) => {
+        const { edges } = style;
+        showOn(context, FIGURE, width, height);
+        drawPicture(
+          context,
+          PAPER_PICTURES.folded,
+          { ...style, edges: { ...edges, width: Math.max(FINEST_EDGE_PT, edges.width) } },
+          { penScale: PEN_SCALE }
+        );
+      },
+      [style]
+    )
+  );
   return <canvas ref={canvas} className={styles.picture} aria-hidden="true" />;
 }

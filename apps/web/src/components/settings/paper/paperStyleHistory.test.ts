@@ -1,23 +1,32 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PaperStyles } from '../../../lib/paperStyleList';
 import { useSettingsStore } from '../../../store/settingsStore';
 import { createPaperStyleHistory, paperStylesIn } from './paperStyleHistory';
 
 const START = paperStylesIn(useSettingsStore.getInitialState());
 
-/** A history over styles held here, and a clock to move. */
+/** A history over styles that are saved here, and a clock to move. */
 function history() {
-  const held = { styles: START, at: 0 };
+  const saved = { styles: START, times: 0, at: 0 };
+  const listeners = new Set<() => void>();
   const steps = createPaperStyleHistory(
     {
-      read: () => held.styles,
+      read: () => saved.styles,
       write: (styles) => {
-        held.styles = styles;
+        saved.styles = styles;
+        saved.times += 1;
+        listeners.forEach((listener) => listener());
+      },
+      subscribe: (onChange) => {
+        listeners.add(onChange);
+        return () => listeners.delete(onChange);
       },
     },
-    () => held.at
+    () => saved.at
   );
-  const erode = () => held.styles.paperStyle.display.erode;
+  const erodeOf = (styles: PaperStyles) => styles.paperStyle.display.erode;
+  const erode = () => erodeOf(steps.styles());
+  const savedErode = () => erodeOf(saved.styles);
   /** Something changed about the styles that is easy to read back. */
   const to =
     (value: number) =>
@@ -28,7 +37,7 @@ function history() {
         display: { ...styles.paperStyle.display, erode: value },
       },
     });
-  return { steps, erode, to, held };
+  return { steps, erode, savedErode, to, saved };
 }
 
 describe('the history of the paper styles', () => {
@@ -51,19 +60,19 @@ describe('the history of the paper styles', () => {
   });
 
   it('takes a change that changes nothing for none', () => {
-    const { steps, held } = history();
+    const { steps, saved } = history();
     expect(steps.change((styles) => styles)).toBe(false);
     expect(steps.canUndo()).toBe(false);
-    expect(held.styles).toBe(START);
+    expect([saved.styles, saved.times]).toEqual([START, 0]);
   });
 
   it('makes one step of a drag: changes of one name, close together', () => {
-    const { steps, erode, to, held } = history();
+    const { steps, erode, to, saved } = history();
     expect(steps.change(to(0.01), 'erode')).toBe(true);
-    held.at += 1000;
+    saved.at += 1000;
     expect(steps.change(to(0.02), 'erode')).toBe(false);
     // As long as each is close to the last, however long it goes on.
-    held.at += 1000;
+    saved.at += 1000;
     expect(steps.change(to(0.03), 'erode')).toBe(false);
     steps.undo();
     expect([erode(), steps.canUndo()]).toEqual([START.paperStyle.display.erode, false]);
@@ -72,10 +81,10 @@ describe('the history of the paper styles', () => {
   });
 
   it('makes one step of a press, however long it rests, and another of the next', () => {
-    const { steps, to, held } = history();
+    const { steps, to, saved } = history();
     steps.press(true);
     expect(steps.change(to(0.01), 'erode')).toBe(true);
-    held.at += 60_000;
+    saved.at += 60_000;
     expect(steps.change(to(0.02), 'erode')).toBe(false);
     steps.press(false);
     // At once, on the same control.
@@ -84,14 +93,14 @@ describe('the history of the paper styles', () => {
     steps.press(false);
     // The keys go by the time between them.
     expect(steps.change(to(0.04), 'erode')).toBe(false);
-    held.at += 1200;
+    saved.at += 1200;
     expect(steps.change(to(0.05), 'erode')).toBe(true);
   });
 
   it('starts another step after a pause, for another control, and after a plain change', () => {
-    const { steps, to, held } = history();
+    const { steps, to, saved } = history();
     expect(steps.change(to(0.01), 'erode')).toBe(true);
-    held.at += 1200;
+    saved.at += 1200;
     expect(steps.change(to(0.02), 'erode')).toBe(true);
     expect(steps.change(to(0.03), 'light')).toBe(true);
     expect(steps.change(to(0.04))).toBe(true);
@@ -128,18 +137,97 @@ describe('the history of the paper styles', () => {
     expect([undone, erode()]).toEqual([60, 0.005]);
   });
 
-  it('says when what can be undone changes, until it is not listened to', () => {
-    const { steps, to } = history();
-    const changed = vi.fn();
-    const stop = steps.subscribe(changed);
+  it('says of every change, held, saved or made elsewhere, until it is not listened to', () => {
+    const { steps, erode, to, saved } = history();
+    const heard: number[] = [];
+    const stop = steps.subscribe(() => heard.push(erode()));
+    const since = () => [...new Set(heard.splice(0))];
     steps.change(to(0.01), 'erode');
+    expect(since()).toEqual([0.01]);
     steps.change(to(0.02), 'erode');
-    expect(changed).toHaveBeenCalledTimes(1);
+    expect(since()).toEqual([0.02]);
     steps.undo();
+    expect(since()).toEqual([START.paperStyle.display.erode]);
     steps.redo();
-    expect(changed).toHaveBeenCalledTimes(3);
+    expect(since()).toEqual([0.02]);
     stop();
     steps.undo();
-    expect(changed).toHaveBeenCalledTimes(3);
+    expect([since(), saved.styles]).toEqual([[], START]);
+  });
+});
+
+describe('a drag, held until it rests', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('is seen here at every move, and saved as it starts and once it rests', () => {
+    const { steps, erode, savedErode, to, saved } = history();
+    for (const value of [0.01, 0.02, 0.03, 0.04]) {
+      steps.change(to(value), 'erode');
+      vi.advanceTimersByTime(200);
+      expect(erode()).toBe(value);
+    }
+    expect([savedErode(), saved.times]).toEqual([0.01, 1]);
+    vi.advanceTimersByTime(50);
+    expect([erode(), savedErode(), saved.times]).toEqual([0.04, 0.04, 2]);
+    vi.advanceTimersByTime(5000);
+    expect(saved.times).toBe(2);
+  });
+
+  it('is saved at once as the press that drags it ends, and before another one starts', () => {
+    const { steps, savedErode, to } = history();
+    steps.press(true);
+    steps.change(to(0.01), 'erode');
+    steps.change(to(0.02), 'erode');
+    steps.press(false);
+    expect(savedErode()).toBe(0.02);
+    // By the keys, and then a press on something else.
+    steps.change(to(0.03), 'erode');
+    expect(savedErode()).toBe(0.02);
+    steps.press(true);
+    expect(savedErode()).toBe(0.03);
+  });
+
+  it('is saved when it is asked for, and only what is held is', () => {
+    const { steps, savedErode, to, saved } = history();
+    steps.change(to(0.01), 'erode');
+    steps.change(to(0.02), 'erode');
+    steps.settle();
+    expect([savedErode(), saved.times]).toEqual([0.02, 2]);
+    steps.settle();
+    vi.advanceTimersByTime(1000);
+    expect(saved.times).toBe(2);
+  });
+
+  it('goes back and forward again as one step, with what was held of it', () => {
+    const { steps, savedErode, to } = history();
+    steps.change(to(0.01), 'erode');
+    steps.change(to(0.02), 'erode');
+    steps.undo();
+    expect(savedErode()).toBe(START.paperStyle.display.erode);
+    // What was held does not come back by itself.
+    vi.advanceTimersByTime(1000);
+    expect(savedErode()).toBe(START.paperStyle.display.erode);
+    steps.redo();
+    expect(savedErode()).toBe(0.02);
+  });
+
+  it('is part of whatever is changed next, and is not lost', () => {
+    const { steps, savedErode, to, saved } = history();
+    steps.change(to(0.01), 'erode');
+    steps.change(to(0.02), 'erode');
+    const before: PaperStyles[] = [];
+    steps.change((styles) => {
+      before.push(styles);
+      return { ...styles };
+    });
+    expect(before.map((styles) => styles.paperStyle.display.erode)).toEqual([0.02]);
+    expect([savedErode(), saved.times]).toEqual([0.02, 2]);
+    steps.undo();
+    expect(savedErode()).toBe(0.02);
   });
 });

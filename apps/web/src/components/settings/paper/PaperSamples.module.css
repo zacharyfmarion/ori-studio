@@ -2,8 +2,8 @@
 .sample {
   --edge: color-mix(in srgb, var(--text-primary) 22%, transparent);
   flex: none;
-  width: 46px;
-  height: 26px;
+  width: 52px;
+  height: 28px;
   border-radius: var(--radius-sm);
 }
 
@@ -33,7 +33,7 @@
 /* WINDOW_FULL_SCREEN_QUERY (ui/ModalFrame.tsx). */
 @media (max-width: 720px), (max-height: 500px) {
   .sample {
-    width: 53px;
-    height: 30px;
+    width: 59px;
+    height: 32px;
   }
 }

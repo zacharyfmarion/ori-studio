@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { memo, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/Select';
 import { StyleSwatch } from './PaperSamples';
@@ -8,7 +8,7 @@ import styles from './PaperExportsChoice.module.css';
 const ON_SCREEN = 'on-screen';
 
 /** Which style exported pictures use: the one on screen, or another whatever that is. */
-export function PaperExportsChoice({
+export const PaperExportsChoice = memo(function PaperExportsChoice({
   rows,
   exportsUse,
   setExportsUse,
@@ -46,4 +46,4 @@ export function PaperExportsChoice({
       </div>
     </div>
   );
-}
+});

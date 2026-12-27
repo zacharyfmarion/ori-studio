@@ -19,14 +19,13 @@ export type PaperSidePart = (typeof PAPER_SIDE_PARTS)[number];
 
 /** The lines the paper itself has. */
 export const SHEET_LINE_PARTS = ['edges', 'mountainFolds', 'valleyFolds', 'auxCreases'] as const;
-/** The ones only a diagram's step draws, on the back of the paper. */
+/** The ones only a diagram's step draws. */
 export const STEP_LINE_PARTS = [
   'mountainDiagramCreases',
   'valleyDiagramCreases',
   'arrows',
 ] as const;
-export type PaperStepPart = (typeof STEP_LINE_PARTS)[number];
-export type PaperLinePart = (typeof SHEET_LINE_PARTS)[number] | PaperStepPart;
+export type PaperLinePart = (typeof SHEET_LINE_PARTS | typeof STEP_LINE_PARTS)[number];
 
 export type PaperPart = PaperSidePart | PaperLinePart | 'light';
 
@@ -38,10 +37,6 @@ export function isPaperLinePart(part: PaperPart): part is PaperLinePart {
   return !isPaperSidePart(part) && part !== 'light';
 }
 
-export function isPaperStepPart(part: PaperPart): part is PaperStepPart {
-  return (STEP_LINE_PARTS as readonly PaperPart[]).includes(part);
-}
-
 /** The field of the style that holds a line's pen. */
 export type PaperPenField = Exclude<PaperLinePart, 'auxCreases'> | 'auxCreases.pen';
 
@@ -51,6 +46,11 @@ export function penField(part: PaperLinePart): PaperPenField {
 
 export function penOf(style: PaperStyle, part: PaperLinePart): Pen {
   return getPaperStyleField(style, penField(part));
+}
+
+/** A line's pen, or null for lines the style does not show. */
+export function penShown(style: PaperStyle, part: PaperLinePart): Pen | null {
+  return part === 'auxCreases' && !style.auxCreases.visible ? null : penOf(style, part);
 }
 
 export function withPen(style: PaperStyle, part: PaperLinePart, pen: Pen): PaperStyle {

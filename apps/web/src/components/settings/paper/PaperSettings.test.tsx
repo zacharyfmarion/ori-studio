@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FileService } from '../../../platform/fileService';
@@ -17,6 +17,18 @@ import { paperStyleHistory } from './paperStyleHistory';
 if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};
 // jsdom scrolls nothing.
 Element.prototype.scrollTo ??= () => {};
+
+/** Told the part of every row that is drawn. */
+const drawnRow = vi.hoisted(() => vi.fn<(part: string) => void>());
+vi.mock('./PaperPartRow', async (importOriginal) => {
+  const { PaperPartRow } = await importOriginal<typeof import('./PaperPartRow')>();
+  return {
+    PaperPartRow: (props: ComponentProps<typeof PaperPartRow>) => {
+      drawnRow(props.part);
+      return PaperPartRow(props);
+    },
+  };
+});
 
 const saveTextFile = vi.fn<FileService['saveTextFile']>();
 const fileService: FileService = {
@@ -83,14 +95,18 @@ const partButton = (part: PaperPart) =>
 const partOf = (element: Element | null) => element?.getAttribute('data-paper-part');
 const button = (name: string | RegExp) => byRole(host, 'button', name);
 const press = (element: HTMLElement) => act(() => element.click());
+const cardButtons = () => [
+  ...host.querySelectorAll<HTMLButtonElement>('[data-paper-style] > button'),
+];
 /** The styles in the strip, in order, the one in use in brackets. */
 const cards = () =>
-  [...host.querySelectorAll<HTMLElement>('[data-paper-style]')].map((card) => {
-    const name = card.querySelector('button')!.title;
-    return card.hasAttribute('data-in-use') ? `[${name}]` : name;
+  cardButtons().map((pick) => {
+    const name = accessibleName(pick);
+    return pick.closest('[data-in-use]') ? `[${name}]` : name;
   });
-const card = (name: string) =>
-  host.querySelector<HTMLButtonElement>(`[data-paper-style] > button[title="${name}"]`)!;
+const card = (name: string) => cardButtons().find((pick) => accessibleName(pick) === name)!;
+/** The line in a row's sample. */
+const lineIn = (part: PaperPart) => partButton(part).querySelector('svg path')!;
 const field = (name: string) => host.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`);
 
 function type(input: HTMLInputElement, text: string) {
@@ -223,28 +239,58 @@ describe('Settings ▸ Paper on a computer', () => {
         vi.advanceTimersByTime(80);
       });
     };
-    const faded = () =>
-      new Set(
-        [...host.querySelectorAll('[data-faded]')].map((layer) => layer.getAttribute('data-part'))
-      );
+    const pointing = () =>
+      [...host.querySelectorAll('[data-pointed-out]')].map((picture) => [
+        picture.closest('[data-paper-picture]')!.getAttribute('data-paper-picture'),
+        picture.getAttribute('data-pointed-out'),
+      ]);
     // React takes a pointer's entering from its going over.
     over('pointerover');
-    expect(faded()).toEqual(new Set(['edges', 'valleyFolds', 'auxCreases']));
+    expect(pointing()).toEqual([
+      ['pattern', 'mountainFolds'],
+      ['simulation', 'mountainFolds'],
+    ]);
     over('pointerout');
-    expect(faded()).toEqual(new Set());
+    expect(pointing()).toEqual([]);
     vi.useRealTimers();
   });
 
-  it('draws again only what a change shows in, for a drag draws at every move of it', () => {
+  it('draws the row that is dragged again at each move, and no other', () => {
     show();
     press(partButton('valleyFolds'));
-    const drawn = (part: PaperPart) =>
-      host.querySelector(`[data-paper-picture="pattern"] g[data-part="${part}"] > *`);
-    const before = { front: drawn('front'), valley: drawn('valleyFolds') };
+    // The first makes a copy of the built-in: a card more, and a name to change.
+    type(field('Width')!, '2');
+    drawnRow.mockClear();
     type(field('Width')!, '2.5');
-    expect(onScreen().valleyFolds.width).toBe(2.5);
-    expect(before.valley!.isConnected).toBe(false);
-    expect(drawn('front')).toBe(before.front);
+    expect(partButton('valleyFolds').textContent).toContain('2.5 pt');
+    expect(new Set(drawnRow.mock.calls.flat())).toEqual(new Set(['valleyFolds']));
+  });
+
+  it('shows each line on both sides of the paper', () => {
+    show();
+    const { front, back } = onScreen().paper;
+    for (const part of ['edges', 'mountainDiagramCreases', 'arrows'] as const) {
+      const sides = [...partButton(part).querySelectorAll('svg rect')];
+      expect(sides.map((side) => side.getAttribute('fill'))).toEqual([back, front]);
+      const [behind, over] = sides.map((side) => Number(side.getAttribute('width')));
+      expect(over).toBe(behind! / 2);
+      expect(lineIn(part).getAttribute('stroke')).toBe(onScreen()[part].color);
+    }
+  });
+
+  it('says which styles are built in, and that a change makes a copy of one', () => {
+    show();
+    press(host.querySelector<HTMLElement>('[data-new-paper-style]')!);
+    const locked = (element: Element) => element.querySelector('.lucide-lock') !== null;
+    expect(cardButtons().map((pick) => [accessibleName(pick), locked(pick), pick.title])).toEqual([
+      ['New style', false, 'New style'],
+      ['Default', true, 'Default\nBuilt in. Edits make a copy.'],
+      ['Diagram', true, 'Diagram\nBuilt in. Edits make a copy.'],
+    ]);
+    const inspector = byRole(host, 'region', 'The style in use');
+    expect(locked(inspector)).toBe(false);
+    press(card('Diagram'));
+    expect(locked(inspector)).toBe(true);
   });
 
   it('closes what is open in it on Escape before Settings closes', () => {

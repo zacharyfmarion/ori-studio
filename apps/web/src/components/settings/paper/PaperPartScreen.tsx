@@ -5,6 +5,7 @@ import { PaperHistoryButtons } from './PaperHistoryButtons';
 import { PaperPartEditor } from './PaperPartEditor';
 import { paperPartHeading } from './paperPartLabels';
 import type { PaperPart } from './paperParts';
+import type { LivePaperStyles } from './paperStyleHistory';
 import { PaperTextButton } from './PaperTextButton';
 import type { PaperStylesBinding } from './usePaperStyles';
 import styles from './PaperPartScreen.module.css';
@@ -16,10 +17,12 @@ import styles from './PaperPartScreen.module.css';
 export function PaperPartScreen({
   part,
   binding,
+  live,
   onBack,
 }: {
   part: PaperPart;
   binding: PaperStylesBinding;
+  live: LivePaperStyles;
   onBack: () => void;
 }) {
   const { t } = useTranslation();
@@ -42,7 +45,7 @@ export function PaperPartScreen({
           <PaperHistoryButtons {...binding} />
         </div>
       </div>
-      <PaperPartEditor key={part} part={part} style={binding.style} edit={binding.edit} />
+      <PaperPartEditor key={part} part={part} live={live} edit={binding.edit} />
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Redo2, Undo2 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/Tooltip';
@@ -6,7 +6,7 @@ import type { PaperStylesBinding } from './usePaperStyles';
 import styles from './PaperHistoryButtons.module.css';
 
 /** Undo and redo of what has been done to the paper styles while Settings is open. */
-export function PaperHistoryButtons({
+export const PaperHistoryButtons = memo(function PaperHistoryButtons({
   undo,
   redo,
   canUndo,
@@ -23,7 +23,7 @@ export function PaperHistoryButtons({
       </HistoryButton>
     </>
   );
-}
+});
 
 /**
  * Not an `IconButton`, which is a box while it is disabled: with nothing to undo yet, these would be

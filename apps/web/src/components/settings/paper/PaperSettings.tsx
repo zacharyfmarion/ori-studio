@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, type FocusEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PaperStylePartSource } from '../../../analytics';
+import { useEventCallback } from '../../../hooks/useEventCallback';
 import type { PaperPresetRow } from '../../../lib/paperPresetRows';
 import type { FileService } from '../../../platform/fileService';
 import { useSettingsEscape, useSettingsOwnBack } from '../settingsSection';
@@ -29,6 +30,9 @@ const bringClear = (event: FocusEvent<HTMLElement>) => {
  * Settings ▸ Paper: the paper styles, the one on screen in pictures of everything it is used for,
  * and beside them its parts to change. On a phone one picture stays put, and everything else is
  * in one scroll under it.
+ *
+ * A drag changes the style at every move, and is held in the `history` until it rests. Nothing here
+ * follows it but the few things that draw what it changes (`usePaperStyleOnScreen`).
  */
 export function PaperSettings({
   history,
@@ -42,7 +46,7 @@ export function PaperSettings({
 }) {
   const { t } = useTranslation();
   const binding = usePaperStyles(history, fileService);
-  const parts = usePaperParts(binding.style);
+  const parts = usePaperParts(history);
   const { open } = parts;
 
   const root = useRef<HTMLDivElement>(null);
@@ -94,6 +98,10 @@ export function PaperSettings({
     };
     parts.close();
   };
+  const toggle = useEventCallback((part: PaperPart) =>
+    part === open ? close() : show(part, 'row')
+  );
+  const pick = useEventCallback((part: PaperPart) => show(part, 'picture'));
 
   const focusCardInUse = (options?: FocusOptions) =>
     strip.current?.querySelector<HTMLElement>('[data-in-use] > button')?.focus(options);
@@ -109,16 +117,23 @@ export function PaperSettings({
     nameStarts.current = true;
     parts.show('front');
   };
-  const duplicate = (row: PaperPresetRow) => {
+  const add = useEventCallback(() => {
+    binding.add();
+    made();
+  });
+  const duplicate = useEventCallback((row: PaperPresetRow) => {
     binding.duplicate(row);
     made();
-  };
-  const remove = (row: PaperPresetRow) => {
+  });
+  const remove = useEventCallback((row: PaperPresetRow) => {
     parts.close();
     // What the keyboard was on is gone, or is another style's.
     then.current = focusCardInUse;
     binding.remove(row);
-  };
+  });
+  const importFile = useEventCallback(async () => {
+    if (await binding.importFile()) strip.current?.scrollTo({ left: 0 });
+  });
 
   useSettingsOwnBack(phone && open !== null);
   useSettingsEscape(() => {
@@ -129,37 +144,32 @@ export function PaperSettings({
   });
 
   const pictures = {
-    style: binding.style,
-    lit: parts.lit,
+    live: history,
+    pointed: parts.pointed,
     onPoint: parts.point,
-    onPick: (part: PaperPart) => show(part, 'picture'),
+    onPick: pick,
   };
   const list = (
     <PaperStyleList
       binding={binding}
+      live={history}
       phone={phone}
       strip={strip}
-      onUse={binding.use}
-      onAdd={() => {
-        binding.add();
-        made();
-      }}
+      onAdd={add}
       onDuplicate={duplicate}
       onDelete={remove}
-      onImport={() =>
-        void binding.importFile().then((imported) => {
-          if (imported) strip.current?.scrollTo({ left: 0 });
-        })
-      }
+      onImport={importFile}
     />
   );
   const inspector = (
     <PaperInspector
       binding={binding}
-      parts={parts}
+      live={history}
+      open={phone ? null : open}
       phone={phone}
       nameTakesFocus={nameTakesFocus}
-      onToggle={(part) => (part === open ? close() : show(part, 'row'))}
+      onToggle={toggle}
+      onPoint={parts.point}
       onDuplicate={duplicate}
       onDelete={remove}
     />
@@ -173,7 +183,7 @@ export function PaperSettings({
             that it draws a ring around whatever the next screen puts the keyboard on. */}
         <div ref={scroll} className={styles.scroll} tabIndex={-1} onFocus={bringClear}>
           {open ? (
-            <PaperPartScreen part={open} binding={binding} onBack={close} />
+            <PaperPartScreen part={open} binding={binding} live={history} onBack={close} />
           ) : (
             <>
               {list}

@@ -31,6 +31,19 @@
   white-space: nowrap;
 }
 
+/* Its name, and the lock that says it stays as it is. */
+.builtIn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.builtIn > svg {
+  flex: none;
+  color: var(--text-secondary);
+}
+
 /* Its text is in line with what is under it, and its box starts before that. */
 .nameField {
   width: calc(100% + 10px);
@@ -93,24 +106,8 @@
   padding: 0 8px;
 }
 
-.note,
-.export,
-.title,
-.switch {
-  transition: opacity 0.16s;
-}
-
 :is(.note, .export, .title, .switch)[data-quiet]:not(:hover, :has(:focus-visible)) {
   opacity: 0.55;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .note,
-  .export,
-  .title,
-  .switch {
-    transition: none;
-  }
 }
 
 /* WINDOW_FULL_SCREEN_QUERY (ui/ModalFrame.tsx): one of the things the screen scrolls through. */

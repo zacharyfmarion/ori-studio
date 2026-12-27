@@ -115,10 +115,17 @@ describe('the paper styles in Settings', () => {
       ...style,
       light: { ...style.light, strength },
     });
-    for (const strength of [0.9, 0.8, 0.7]) {
-      act(() => styles().edit('light', dim(strength), { run: true }));
-    }
+    act(() => styles().edit('light', dim(0.9), { run: true }));
+    const dragging = styles();
+    act(() => styles().edit('light', dim(0.8), { run: true }));
+    act(() => styles().edit('light', dim(0.7), { run: true }));
+    // Nothing that has the list draws again for a move, nor does the app behind Settings.
+    expect(styles()).toBe(dragging);
+    expect(stored().display.light.strength).toBe(0.9);
+    expect(history.styles().paperStyle.display.light.strength).toBe(0.7);
+    act(() => history.settle());
     expect(stored().display.light.strength).toBe(0.7);
+    expect(stored().presets[0]!.style).toEqual(stored().display);
     expect(counted().filter(([event]) => event === 'paper style changed')).toHaveLength(1);
     act(() => styles().undo());
     expect(onScreen()).toBe('Default');
@@ -126,6 +133,34 @@ describe('the paper styles in Settings', () => {
     expect([styles().canUndo, styles().canRedo]).toEqual([false, true]);
     act(() => styles().redo());
     expect([onScreen(), stored().display.light.strength]).toEqual(['My Default', 0.7]);
+  });
+
+  it('has what is still held of a drag in a copy, in a file, and in the settings once it is gone', async () => {
+    const drag = (front: string) =>
+      act(() => styles().edit('paper.front', withFront(front), { run: true }));
+    drag('#111111');
+    drag('#222222');
+    act(() => styles().duplicate(rowOf('My Default')));
+    expect(stored().display.paper.front).toBe('#222222');
+
+    drag('#333333');
+    drag('#444444');
+    saveTextFile.mockResolvedValue(null);
+    await act(() => styles().exportFile(styles().inUse, 'button'));
+    const read = parsePaperStylePreset(saveTextFile.mock.calls[0]![0].contents);
+    expect(read.ok && read.preset.style.paper.front).toBe('#444444');
+
+    drag('#555555');
+    expect(stored().display.paper.front).not.toBe('#555555');
+    act(() => root.render(null));
+    expect(stored().display.paper.front).toBe('#555555');
+  });
+
+  it('saves what is held of a drag as the page goes', () => {
+    act(() => styles().edit('paper.front', withFront('#111111'), { run: true }));
+    act(() => styles().edit('paper.front', withFront('#222222'), { run: true }));
+    act(() => void window.dispatchEvent(new Event('pagehide')));
+    expect(stored().display.paper.front).toBe('#222222');
   });
 
   it('takes back one press at a time: where the light is from, then how strong it is', () => {

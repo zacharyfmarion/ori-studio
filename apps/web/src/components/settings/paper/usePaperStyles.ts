@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { toast } from 'sonner';
@@ -41,13 +41,15 @@ import { getFileService, type FileService } from '../../../platform/fileService'
 import { useSettingsStore } from '../../../store/settingsStore';
 import { paperStylesIn, type PaperStyleHistory } from './paperStyleHistory';
 
-/** The paper styles as Settings ▸ Paper has them, and everything done to them there. */
+/**
+ * The paper styles as they are saved, and everything Settings ▸ Paper does to them. It is the same
+ * object for as long as something is dragged: what follows a drag takes the `LivePaperStyles`.
+ */
 export interface PaperStylesBinding {
   /** The person's own, newest first, then the built-ins. */
   rows: PaperPresetRow[];
-  /** The one on screen, and its values: what the editors change. */
+  /** The one on screen. */
   inUse: PaperPresetRow;
-  style: PaperStyle;
   /** The one exported pictures use, or null for the one on screen. */
   exportsUse: PaperPresetRow | null;
   nameOf: (row: PaperPresetRow) => string;
@@ -113,35 +115,27 @@ export function usePaperStyles(
     const press = ({ type }: PointerEvent) => history.press(type === 'pointerdown');
     const kinds = ['pointerdown', 'pointerup', 'pointercancel'] as const;
     for (const kind of kinds) window.addEventListener(kind, press, true);
+    window.addEventListener('pagehide', history.settle);
     return () => {
       for (const kind of kinds) window.removeEventListener(kind, press, true);
+      window.removeEventListener('pagehide', history.settle);
       history.press(false);
     };
   }, [history]);
 
-  const add = useCallback(
-    (name: string, style: PaperStyle, how: 'new' | 'duplicate') => {
-      history.change((now) => withStyleAdded(now, { version: 1, name, style }, names));
-      track(ANALYTICS_EVENTS.paperPresetSaved, { how });
-    },
-    [history, names]
-  );
-
-  return useMemo<PaperStylesBinding>(() => {
-    const { paperStyle } = styles;
+  const actions = useMemo(() => {
     const files = () => fileService ?? getFileService();
     const extension = PAPER_PRESET_FILE_EXTENSION.slice(1);
-    const all = paperPresetRows(paperStyle.presets);
     const nameOf = (row: PaperPresetRow) => paperPresetRowLabel(t, row);
+    /** A row with its style as of now, which a drag may have changed since the list was drawn. */
+    const asOfNow = (row: PaperPresetRow) =>
+      paperPresetRows(history.styles().paperStyle.presets).find(({ key }) => key === row.key) ??
+      row;
+    const add = (name: string, style: PaperStyle, how: 'new' | 'duplicate') => {
+      history.change((now) => withStyleAdded(now, { version: 1, name, style }, names));
+      track(ANALYTICS_EVENTS.paperPresetSaved, { how });
+    };
     return {
-      rows: [
-        ...all.filter((row) => row.builtIn === null).reverse(),
-        ...all.filter((row) => row.builtIn !== null),
-      ],
-      // `withStylesNamed` leaves neither slot without one.
-      inUse: paperStyleInUse(paperStyle, 'display') as PaperPresetRow,
-      style: paperStyle.display,
-      exportsUse: paperStyle.export === null ? null : paperStyleInUse(paperStyle, 'export'),
       nameOf,
       edit: (field, to, { run = false } = {}) => {
         let copied = false;
@@ -157,12 +151,12 @@ export function usePaperStyles(
         if (isStep) track(ANALYTICS_EVENTS.paperStyleChanged, { source: 'settings', field });
       },
       use: (row) => {
-        if (!history.change((now) => withStyleOnScreen(now, row))) return;
+        if (!history.change((now) => withStyleOnScreen(now, asOfNow(row)))) return;
         track(ANALYTICS_EVENTS.paperPresetApplied, { slot: 'display', preset: countedName(row) });
       },
       setExportsUse: (row) => {
-        const wasLinked = paperStyle.export === null;
-        if (!history.change((now) => withExportStyle(now, row))) return;
+        const wasLinked = history.styles().paperStyle.export === null;
+        if (!history.change((now) => withExportStyle(now, row && asOfNow(row)))) return;
         if (wasLinked !== (row === null)) {
           track(ANALYTICS_EVENTS.paperExportLinkChanged, { linked: row === null });
         }
@@ -171,11 +165,15 @@ export function usePaperStyles(
         }
       },
       add: () =>
-        add(t('dialogs:settings.paper.styles.new', 'New style'), paperStyle.display, 'new'),
+        add(
+          t('dialogs:settings.paper.styles.new', 'New style'),
+          history.styles().paperStyle.display,
+          'new'
+        ),
       duplicate: (row) =>
         add(
           t('dialogs:settings.paper.styles.copyOf', '{{name}} copy', { name: nameOf(row) }),
-          row.preset.style,
+          asOfNow(row).preset.style,
           'duplicate'
         ),
       rename: (row, name) => {
@@ -205,7 +203,7 @@ export function usePaperStyles(
         const name = nameOf(row);
         const saved = await files().saveTextFile({
           title: t('dialogs:settings.paper.exportTitle', 'Export Paper Style'),
-          contents: serializePaperStylePreset(row.preset),
+          contents: serializePaperStylePreset(asOfNow(row).preset),
           suggestedName: exportFilename(name, extension),
           path: null,
           extensions: [extension],
@@ -216,10 +214,27 @@ export function usePaperStyles(
       },
       undo: history.undo,
       redo: history.redo,
-      canUndo,
-      canRedo,
+    } satisfies Partial<PaperStylesBinding>;
+  }, [fileService, history, names, t]);
+
+  const list = useMemo(() => {
+    const { paperStyle } = styles;
+    const all = paperPresetRows(paperStyle.presets);
+    return {
+      rows: [
+        ...all.filter((row) => row.builtIn === null).reverse(),
+        ...all.filter((row) => row.builtIn !== null),
+      ],
+      // `withStylesNamed` leaves neither slot without one.
+      inUse: paperStyleInUse(paperStyle, 'display') as PaperPresetRow,
+      exportsUse: paperStyle.export === null ? null : paperStyleInUse(paperStyle, 'export'),
     };
-  }, [add, canRedo, canUndo, fileService, history, names, styles, t]);
+  }, [styles]);
+
+  return useMemo(
+    () => ({ ...list, ...actions, canUndo, canRedo }),
+    [actions, canRedo, canUndo, list]
+  );
 }
 
 /** A deletion's message. Its Undo is of that step: a change to the styles, wherever, puts it away. */

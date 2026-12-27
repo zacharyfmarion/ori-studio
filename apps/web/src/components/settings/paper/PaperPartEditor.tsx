@@ -1,35 +1,46 @@
 import { useTranslation } from 'react-i18next';
-import { setPaperStyleField, type PaperStyle } from '../../../lib/paper/paperStyle';
+import { setPaperStyleField } from '../../../lib/paper/paperStyle';
 import { PaperColorEditor } from './PaperColorEditor';
 import { PaperLightEditor } from './PaperLightEditor';
 import { paperPartHeading } from './paperPartLabels';
-import { colorField, isPaperLinePart, isPaperSidePart, type PaperPart } from './paperParts';
+import {
+  colorField,
+  isPaperLinePart,
+  isPaperSidePart,
+  type PaperPart,
+  type PaperSidePart,
+} from './paperParts';
 import { PaperPenEditor } from './PaperPenEditor';
+import type { LivePaperStyles } from './paperStyleHistory';
 import { PAPER_SWATCHES } from './paperSwatches';
 import type { PaperStylesBinding } from './usePaperStyles';
+import { usePaperStyleOnScreen } from './usePaperStyleOnScreen';
+
+interface EditorProps {
+  live: LivePaperStyles;
+  edit: PaperStylesBinding['edit'];
+}
 
 /** The controls of whichever part of the style is open. */
-export function PaperPartEditor({
-  part,
-  style,
-  edit,
-}: {
-  part: PaperPart;
-  style: PaperStyle;
-  edit: PaperStylesBinding['edit'];
-}) {
+export function PaperPartEditor({ part, ...style }: EditorProps & { part: PaperPart }) {
+  if (isPaperLinePart(part)) return <PaperPenEditor part={part} {...style} />;
+  if (isPaperSidePart(part)) return <SideEditor part={part} {...style} />;
+  return <PaperLightEditor {...style} />;
+}
+
+/** The colour of a side of the paper. */
+function SideEditor({ part, live, edit }: EditorProps & { part: PaperSidePart }) {
   const { t } = useTranslation();
-  if (isPaperLinePart(part)) return <PaperPenEditor part={part} style={style} edit={edit} />;
-  if (!isPaperSidePart(part)) return <PaperLightEditor style={style} edit={edit} />;
+  const color = usePaperStyleOnScreen(live, ({ paper }) => paper[part]);
   return (
     <PaperColorEditor
       label={paperPartHeading(t, part)}
-      value={style.paper[part]}
+      value={color}
       swatches={PAPER_SWATCHES}
-      onChange={(color, options) =>
+      onChange={(to, options) =>
         edit(
           colorField(part),
-          (current) => setPaperStyleField(current, `paper.${part}`, color),
+          (current) => setPaperStyleField(current, `paper.${part}`, to),
           options
         )
       }

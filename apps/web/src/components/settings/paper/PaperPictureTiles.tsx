@@ -1,13 +1,11 @@
-import { useRef, type PointerEvent, type ReactNode } from 'react';
+import { memo, useRef, type ComponentProps, type PointerEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Maximize2, Minimize2 } from 'lucide-react';
-import type { PaperStyle } from '../../../lib/paper/paperStyle';
 import { DesignedBy } from '../../start/DesignedBy';
 import { START_FIGURES } from '../../start/startFigures';
 import { IconButton } from '../../ui/IconButton';
 import { SegmentedControl } from '../../ui/SegmentedControl';
-import type { PaperPart } from './paperParts';
 import { PAPER_PICTURE_IDS, type PaperPictureId } from './paperPictures';
 import { PaperPictureView } from './PaperPictureView';
 import styles from './PaperPictureTiles.module.css';
@@ -52,13 +50,7 @@ function PictureNote({ id }: { id: PaperPictureId }): ReactNode {
 
 const HAS_NOTE: ReadonlySet<PaperPictureId> = new Set(['folded', 'step']);
 
-export interface PaperPicturesProps {
-  style: PaperStyle;
-  /** The part of the style to point out. */
-  lit: PaperPart | null;
-  onPoint: (part: PaperPart | null) => void;
-  onPick: (part: PaperPart) => void;
-}
+type PaperPicturesProps = Omit<ComponentProps<typeof PaperPictureView>, 'id'>;
 
 /** The style in the four things it is used for, all at once; or one of them, larger. */
 export function PaperPictureTiles({
@@ -69,10 +61,6 @@ export function PaperPictureTiles({
   enlarged: PaperPictureId | null;
   onEnlarge: (id: PaperPictureId | null) => void;
 }) {
-  const { t } = useTranslation();
-  const sizeLabel = enlarged
-    ? t('dialogs:settings.paper.picture.showAll', 'Show all four')
-    : t('dialogs:settings.paper.picture.enlarge', 'Enlarge');
   return (
     <div className={styles.look}>
       <div className={styles.pictures} data-enlarged={enlarged ? '' : undefined}>
@@ -81,30 +69,52 @@ export function PaperPictureTiles({
             <div className={styles.canvas}>
               <PaperPictureView id={id} {...picture} />
             </div>
-            <span className={styles.size}>
-              <IconButton
-                size="sm"
-                title={sizeLabel}
-                aria-label={`${sizeLabel}: ${pictureName(t, id)}`}
-                onClick={() => onEnlarge(enlarged ? null : id)}
-              >
-                {enlarged ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-              </IconButton>
-            </span>
-            <figcaption className={styles.caption}>
-              {pictureName(t, id)}
-              {HAS_NOTE.has(id) && (
-                <span className={styles.note}>
-                  <PictureNote id={id} />
-                </span>
-              )}
-            </figcaption>
+            <TileFoot id={id} enlarged={enlarged !== null} onEnlarge={onEnlarge} />
           </figure>
         ))}
       </div>
     </div>
   );
 }
+
+/** What a picture is of, and the button that has it alone, or all four again. */
+const TileFoot = memo(function TileFoot({
+  id,
+  enlarged,
+  onEnlarge,
+}: {
+  id: PaperPictureId;
+  enlarged: boolean;
+  onEnlarge: (id: PaperPictureId | null) => void;
+}) {
+  const { t } = useTranslation();
+  const name = pictureName(t, id);
+  const sizeLabel = enlarged
+    ? t('dialogs:settings.paper.picture.showAll', 'Show all four')
+    : t('dialogs:settings.paper.picture.enlarge', 'Enlarge');
+  return (
+    <>
+      <span className={styles.size}>
+        <IconButton
+          size="sm"
+          title={sizeLabel}
+          aria-label={`${sizeLabel}: ${name}`}
+          onClick={() => onEnlarge(enlarged ? null : id)}
+        >
+          {enlarged ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+        </IconButton>
+      </span>
+      <figcaption className={styles.caption}>
+        {name}
+        {HAS_NOTE.has(id) && (
+          <span className={styles.note}>
+            <PictureNote id={id} />
+          </span>
+        )}
+      </figcaption>
+    </>
+  );
+});
 
 /** How far a finger goes across a picture to turn to the next, in px. */
 const SWIPE_PX = 44;

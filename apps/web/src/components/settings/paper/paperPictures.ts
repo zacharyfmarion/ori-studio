@@ -20,10 +20,12 @@ import type {
   ScenePoint,
 } from '../../../lib/paper/paperScene';
 import {
+  DEFAULT_PAPER_STYLE,
   PT_TO_CSS_PX,
   lightStrength,
   type PaperLight,
   type PaperStyle,
+  type Pen,
 } from '../../../lib/paper/paperStyle';
 import {
   PAPER_STYLE_POLICIES,
@@ -31,13 +33,10 @@ import {
   surfacePaperStyle,
   type Vec3,
 } from '../../../lib/paper/paperStyleResolve';
-import { paperSceneSvgBody } from '../../../lib/paper/paperSvg';
 import { sceneCutTo, statingCreases } from '../../../lib/paper/wholeCreases';
 import stored from './paperPictures.json';
 import {
   isPaperLinePart,
-  penOf,
-  withPen,
   type PaperLinePart,
   type PaperPart,
   type PaperSidePart,
@@ -56,8 +55,8 @@ interface PictureItem {
 
 export interface PaperPicture {
   id: PaperPictureId;
-  /** What it is drawn on, in its own px, of which a pen of 1 pt is 4/3. */
-  size: { width: number; height: number };
+  /** What is on show of it, in its own px, of which a pen of 1 pt is 4/3. */
+  view: PictureBox;
   /** The unfolded sheet across. */
   sheet: number;
   items: PictureItem[];
@@ -128,6 +127,10 @@ function readItem(from: StoredItem, face: number): PictureItem {
   return { item, part: ROLE_PARTS[role] ?? 'edges', normal: null };
 }
 
+/** A step has its text under it, so more is on show than its drawing. */
+export const STEP_TEXT = { x: 58, y: 294, width: 284, height: 40 };
+const STEP_VIEW: PictureBox = { x: -33, y: 2, width: 466, height: 344 };
+
 function readPicture(id: PaperPictureId): PaperPicture {
   const pictures = stored.pictures as unknown as Record<PaperPictureId, StoredPicture>;
   const { sheet, rims, items: storedItems, frame, annotations } = pictures[id];
@@ -139,7 +142,7 @@ function readPicture(id: PaperPictureId): PaperPicture {
   const [x, y, frameWidth, frameHeight] = frame ?? [];
   return {
     id,
-    size: { width, height },
+    view: id === 'step' ? STEP_VIEW : { x: 0, y: 0, width, height },
     sheet,
     items,
     rims: { front: rims[0]!, back: rims[1]! },
@@ -185,26 +188,35 @@ const FOLDS: ReadonlySet<PaperPart> = new Set(['mountainFolds', 'valleyFolds']);
 /** The part of a style that something of a picture is drawn from: its own, or the edges for a fold drawn as one. */
 function partDrawn<Part extends PaperPart>(
   { id }: PaperPicture,
-  style: PaperStyle,
+  { foldsAsEdges }: Pick<PaperStyle, 'foldsAsEdges'>,
   part: Part
 ): Part | 'edges' {
-  return id === 'simulation' && style.foldsAsEdges && FOLDS.has(part) ? 'edges' : part;
+  return id === 'simulation' && foldsAsEdges && FOLDS.has(part) ? 'edges' : part;
 }
 
 /**
  * Whether something of a picture is drawn from a part of the style: whether to have it on show while
  * that is being changed. A fold drawn as an edge is the edges', though its own pen says how wide it is.
  */
-export function pictureShows(picture: PaperPicture, style: PaperStyle, part: PaperPart): boolean {
+export function pictureShows(
+  picture: PaperPicture,
+  style: Pick<PaperStyle, 'foldsAsEdges'>,
+  part: PaperPart
+): boolean {
   return [...picture.shows].some((shown) => partDrawn(picture, style, shown) === part);
 }
 
 /** A picture as the painter takes it, its faces in the style's light. */
-function sceneIn({ size, sheet, items }: PaperPicture, light: PaperLight): PaperScene {
+function sceneIn({ view, sheet, items }: PaperPicture, light: PaperLight): PaperScene {
   const direction = lightVector(light.azimuth, light.elevation);
   const strength = lightStrength(light);
   return statingCreases({
-    bounds: { minX: 0, minY: 0, maxX: size.width, maxY: size.height },
+    bounds: {
+      minX: view.x,
+      minY: view.y,
+      maxX: view.x + view.width,
+      maxY: view.y + view.height,
+    },
     sheet,
     items: items.map(({ item, normal }) =>
       item.kind === 'face' && normal && light.enabled
@@ -217,7 +229,7 @@ function sceneIn({ size, sheet, items }: PaperPicture, light: PaperLight): Paper
 /** The stretches of a picture, in the order they are drawn, that are drawn from one part each. */
 function forEachRun(
   picture: PaperPicture,
-  style: PaperStyle,
+  style: Pick<PaperStyle, 'foldsAsEdges'>,
   visit: (part: PaperSidePart | PaperLinePart, start: number, end: number) => void
 ): void {
   const parts = picture.items.map(({ part }) => partDrawn(picture, style, part));
@@ -229,20 +241,28 @@ function forEachRun(
   });
 }
 
-/** Where a press on a picture lands on a part of the style, in stretches as {@link pictureLayers}. */
+/** Where a press on a picture lands on a part of the style: a stretch of what it draws, all of one part. */
 export interface PictureTarget {
   part: PaperSidePart | PaperLinePart;
   /** SVG path data: the inside of a side of the paper, or lines to be pressed near. */
   path: string;
 }
 
-/** What of a picture can be pressed, whatever it is drawn in. Its marks are not among them. */
-export function pictureTargets(picture: PaperPicture, style: PaperStyle): PictureTarget[] {
-  // Not `style`'s own answer: a step has the creases that are in its paper, hidden or not.
-  const auxShows = styleDrawn(picture.id, style).auxCreases.visible;
+/** All of a style that what can be pressed goes by. */
+export interface PressStyle {
+  foldsAsEdges: boolean;
+  /** Whether the style shows auxiliary creases. A step has the ones in its paper anyway. */
+  auxShows: boolean;
+}
+
+/** What of a picture can be pressed, in the order it is drawn. Its marks are not among them. */
+export function pictureTargets(
+  picture: PaperPicture,
+  { foldsAsEdges, auxShows }: PressStyle
+): PictureTarget[] {
   const targets: PictureTarget[] = [];
-  forEachRun(picture, style, (part, start, end) => {
-    if (part === 'auxCreases' && !auxShows) return;
+  forEachRun(picture, { foldsAsEdges }, (part, start, end) => {
+    if (part === 'auxCreases' && !auxShows && picture.id !== 'step') return;
     const path = picture.items.slice(start, end).map(({ item }) => pathOf(item));
     targets.push({ part, path: path.join('') });
   });
@@ -254,66 +274,57 @@ function pathOf(item: PictureItem['item']): string {
   return item.rings.map((ring) => `M${ring.map((point) => point.join(' ')).join('L')}Z`).join('');
 }
 
-/** How much wider a pen is drawn while its lines are pointed out, in pt. */
-const POINTED_OUT_PT = 0.5;
-
-/** A stretch of a picture in the order it is drawn, all of one part of the style. */
-export interface PictureLayer {
-  part: PaperSidePart | PaperLinePart;
-  /** SVG elements, in the picture's own px. */
-  markup: string;
+/** Has what is drawn on a canvas `width` by `height` be a box of a picture, as large as it fits, in the middle. */
+export function showOn(
+  context: Pick<CanvasRenderingContext2D, 'scale' | 'translate'>,
+  box: PictureBox,
+  width: number,
+  height: number
+): void {
+  const scale = Math.min(width / box.width, height / box.height);
+  context.translate(width / 2, height / 2);
+  context.scale(scale, scale);
+  context.translate(-(box.x + box.width / 2), -(box.y + box.height / 2));
 }
+
+/** How much is left of the other lines while those of one part are pointed out. */
+export const STEPPED_BACK = 0.18;
 
 /**
- * A picture painted in a style, in stretches of one part each. The lines of `pointedOut` are
- * drawn a little wider than their pen, to be found by.
+ * Draws a picture's faces and lines in a style, in the picture's own px. The lines of `pointedOut` are
+ * found by the others stepping back: a line is as wide as its pen, whatever is pointed out.
  */
-export function pictureLayers(
-  picture: PaperPicture,
-  style: PaperStyle,
-  pointedOut: PaperPart | null = null
-): PictureLayer[] {
-  const drawn = styleDrawn(picture.id, style);
-  const scene = sceneIn(picture, drawn.light);
-  const penned = (part: PaperSidePart | PaperLinePart): PaperStyle => {
-    if (part !== pointedOut || !isPaperLinePart(part)) return drawn;
-    const pen = penOf(drawn, part);
-    return withPen(drawn, part, { ...pen, width: pen.width + POINTED_OUT_PT });
-  };
-  const layers: PictureLayer[] = [];
-  forEachRun(picture, style, (part, start, end) => {
-    const markup = paperSceneSvgBody(
-      sceneCutTo(scene, scene.items.slice(start, end)),
-      penned(part),
-      {
-        project: (point) => point,
-        unitsPerPt: PT_TO_CSS_PX,
-        keepHiddenFaces: false,
-        foldedFigure: isFolded(picture.id),
-      }
-    );
-    if (markup) layers.push({ part, markup });
-  });
-  if (picture.marks) {
-    const { frame, annotations } = picture.marks;
-    const framePx = Math.max(frame.width, frame.height);
-    const placed = placeAnnotations(annotations, frame, framePx, { style: penned('arrows') });
-    if (placed) layers.push({ part: 'arrows', markup: placed.markup() });
-  }
-  return layers;
-}
-
-/** A picture's faces and lines on a canvas, its px at `scale` and its pens at `penScale`. */
 export function drawPicture(
-  context: PaperCanvasContext,
+  context: PaperCanvasContext & Pick<CanvasRenderingContext2D, 'globalAlpha'>,
   picture: PaperPicture,
   style: PaperStyle,
-  { project, unitsPerPt }: { project: (point: ScenePoint) => ScenePoint; unitsPerPt: number }
+  { pointedOut = null, penScale = 1 }: { pointedOut?: PaperPart | null; penScale?: number } = {}
 ): void {
   const drawn = styleDrawn(picture.id, style);
-  drawPaperScene(context, sceneIn(picture, drawn.light), drawn, {
-    project,
-    unitsPerPt,
-    foldedFigure: isFolded(picture.id),
+  const scene = sceneIn(picture, drawn.light);
+  const draw = (items: PaperScene) =>
+    drawPaperScene(context, items, drawn, {
+      project: (point) => point,
+      unitsPerPt: PT_TO_CSS_PX * penScale,
+      foldedFigure: isFolded(picture.id),
+    });
+  if (!pointedOut || !isPaperLinePart(pointedOut)) {
+    draw(scene);
+    return;
+  }
+  forEachRun(picture, style, (part, start, end) => {
+    context.globalAlpha = isPaperLinePart(part) && part !== pointedOut ? STEPPED_BACK : 1;
+    draw(sceneCutTo(scene, scene.items.slice(start, end)));
   });
+  context.globalAlpha = 1;
+}
+
+/** A step's arrows in their pen, as SVG over the rest; empty for a picture that has none. */
+export function pictureMarks({ marks }: PaperPicture, arrows: Pen): string {
+  if (!marks) return '';
+  const { frame, annotations } = marks;
+  const placed = placeAnnotations(annotations, frame, Math.max(frame.width, frame.height), {
+    style: { ...DEFAULT_PAPER_STYLE, arrows },
+  });
+  return placed?.markup() ?? '';
 }

@@ -8,6 +8,7 @@
 }
 
 .card {
+  container: card / inline-size;
   position: relative;
   background: var(--bg-surface);
   box-shadow: inset 0 0 0 1px var(--border-default);
@@ -55,7 +56,6 @@
   height: 96px;
   border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
   background: var(--bg-canvas);
-  object-fit: cover;
 }
 
 .label {
@@ -73,6 +73,23 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.swatch {
+  display: flex;
+  flex: none;
+}
+
+/* The name has the room there is: the picture shows the same two colours. */
+@container card (max-width: 159px) {
+  .swatch {
+    display: none;
+  }
+}
+
+.lock {
+  flex: none;
+  color: var(--text-secondary);
 }
 
 .menu {

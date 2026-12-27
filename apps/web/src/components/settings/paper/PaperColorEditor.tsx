@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pipette } from 'lucide-react';
+import { useEventCallback } from '../../../hooks/useEventCallback';
 import { parseHex, type Hex } from '../../../lib/paper/paperStyle';
 import { Button } from '../../ui/Button';
 import { useModalFullScreen } from '../../ui/ModalFrame';
@@ -29,26 +30,15 @@ export function PaperColorEditor({
   const { t } = useTranslation();
   const phone = useModalFullScreen('window');
   const picker = useRef<HTMLInputElement>(null);
+  const pick = useEventCallback((color: Hex) => onChange(color));
   return (
     <div className={styles.editor}>
-      <div className={styles.swatches} role="group" aria-label={label}>
-        {swatches.map(({ name, color }) => {
-          const swatchLabel = paperSwatchLabel(t, name);
-          return (
-            <button
-              key={name}
-              type="button"
-              className={styles.swatch}
-              aria-label={swatchLabel}
-              title={swatchLabel}
-              aria-pressed={color === value}
-              onClick={() => onChange(color)}
-            >
-              <span style={{ background: color }} />
-            </button>
-          );
-        })}
-      </div>
+      <Swatches
+        label={label}
+        swatches={swatches}
+        picked={swatches.find(({ color }) => color === value) ?? null}
+        onPick={pick}
+      />
       <div className={styles.other}>
         <HexField value={value} onChange={onChange} />
         <span className={styles.more}>
@@ -76,6 +66,42 @@ export function PaperColorEditor({
     </div>
   );
 }
+
+const Swatches = memo(function Swatches({
+  label,
+  swatches,
+  picked,
+  onPick,
+}: {
+  label: string;
+  swatches: readonly PaperSwatch[];
+  /** The one that is the colour now, or null: a drag from one colour to another leaves them be. */
+  picked: PaperSwatch | null;
+  onPick: (color: Hex) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className={styles.swatches} role="group" aria-label={label}>
+      {swatches.map((swatch) => {
+        const { name, color } = swatch;
+        const swatchLabel = paperSwatchLabel(t, name);
+        return (
+          <button
+            key={name}
+            type="button"
+            className={styles.swatch}
+            aria-label={swatchLabel}
+            title={swatchLabel}
+            aria-pressed={swatch === picked}
+            onClick={() => onPick(color)}
+          >
+            <span style={{ background: color }} />
+          </button>
+        );
+      })}
+    </div>
+  );
+});
 
 /** `#rrggbb` from what was typed or pasted: with or without its `#`, or the short form. */
 function hexFrom(text: string): Hex | undefined {

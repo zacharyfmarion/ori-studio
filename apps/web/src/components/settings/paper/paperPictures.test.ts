@@ -1,39 +1,56 @@
 import { describe, expect, it } from 'vitest';
-import type { PaperCanvasContext } from '../../../lib/paper/paperCanvas';
 import { DEFAULT_PAPER_STYLE, PT_TO_CSS_PX, type PaperStyle } from '../../../lib/paper/paperStyle';
 import stored from './paperPictures.json';
 import {
   drawPicture,
   PAPER_PICTURE_IDS,
   PAPER_PICTURES,
-  pictureLayers,
+  pictureMarks,
   pictureShows,
   pictureTargets,
+  showOn,
+  STEP_TEXT,
+  STEPPED_BACK,
   type PaperPictureId,
 } from './paperPictures';
-import { colorOf, penOf, withPen, type PaperPart } from './paperParts';
+import {
+  colorOf,
+  isPaperLinePart,
+  penOf,
+  type PaperLinePart,
+  type PaperPart,
+  type PaperSidePart,
+} from './paperParts';
 
 const { pattern, simulation, folded, step } = PAPER_PICTURES;
 
-/** A style whose every part has a colour of its own, in no light. */
+/** A style whose every part has a colour and a width of its own, in no light. */
 const PLAIN: PaperStyle = {
   ...DEFAULT_PAPER_STYLE,
   paper: { front: '#110000', back: '#220000' },
-  edges: { ...DEFAULT_PAPER_STYLE.edges, color: '#330000' },
-  mountainFolds: { ...DEFAULT_PAPER_STYLE.mountainFolds, color: '#440000' },
-  valleyFolds: { ...DEFAULT_PAPER_STYLE.valleyFolds, color: '#550000' },
-  mountainDiagramCreases: { ...DEFAULT_PAPER_STYLE.mountainDiagramCreases, color: '#660000' },
-  valleyDiagramCreases: { ...DEFAULT_PAPER_STYLE.valleyDiagramCreases, color: '#770000' },
-  arrows: { ...DEFAULT_PAPER_STYLE.arrows, color: '#880000' },
+  edges: { ...DEFAULT_PAPER_STYLE.edges, color: '#330000', width: 1.1 },
+  mountainFolds: { ...DEFAULT_PAPER_STYLE.mountainFolds, color: '#440000', width: 1.2 },
+  valleyFolds: { ...DEFAULT_PAPER_STYLE.valleyFolds, color: '#550000', width: 1.3 },
+  mountainDiagramCreases: {
+    ...DEFAULT_PAPER_STYLE.mountainDiagramCreases,
+    color: '#660000',
+    width: 1.4,
+  },
+  valleyDiagramCreases: {
+    ...DEFAULT_PAPER_STYLE.valleyDiagramCreases,
+    color: '#770000',
+    width: 1.5,
+  },
+  arrows: { ...DEFAULT_PAPER_STYLE.arrows, color: '#880000', width: 1.6 },
   auxCreases: {
     visible: true,
-    pen: { ...DEFAULT_PAPER_STYLE.auxCreases.pen, color: '#990000' },
+    pen: { ...DEFAULT_PAPER_STYLE.auxCreases.pen, color: '#990000', width: 0.7 },
   },
   light: { ...DEFAULT_PAPER_STYLE.light, enabled: false },
   foldsAsEdges: false,
 };
 
-const COLORED: PaperPart[] = [
+const COLORED = [
   'front',
   'back',
   'edges',
@@ -43,15 +60,73 @@ const COLORED: PaperPart[] = [
   'mountainDiagramCreases',
   'valleyDiagramCreases',
   'arrows',
-];
+] as const satisfies (PaperSidePart | PaperLinePart)[];
 
-/** The colours the paper itself is filled in: a line's round end is a filled circle. */
-const paperFills = (markup: string) =>
-  new Set([...markup.matchAll(/<path [^>]*fill="(#[0-9a-f]{6})"/g)].map(([, color]) => color));
-const all = (id: PaperPictureId, style: PaperStyle, pointedOut: PaperPart | null = null) =>
-  pictureLayers(PAPER_PICTURES[id], style, pointedOut)
-    .map(({ markup }) => markup)
-    .join('');
+/** Something a picture fills or strokes. */
+interface Paint {
+  color: string;
+  /** How wide it is stroked; null for a fill. */
+  width: number | null;
+  alpha: number;
+  path: string;
+}
+
+/** All that a picture paints of its paper, in order. */
+function painted(
+  id: PaperPictureId,
+  style: PaperStyle,
+  options?: Parameters<typeof drawPicture>[3]
+): Paint[] {
+  const paints: Paint[] = [];
+  let path = '';
+  const add = (color: unknown, width: number | null) =>
+    paints.push({ color: String(color), width, alpha: context.globalAlpha, path });
+  const context: Parameters<typeof drawPicture>[0] = {
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    lineCap: 'butt',
+    lineJoin: 'miter',
+    lineDashOffset: 0,
+    globalAlpha: 1,
+    beginPath: () => {
+      path = '';
+    },
+    moveTo: (x, y) => {
+      path += `M${x} ${y}`;
+    },
+    lineTo: (x, y) => {
+      path += `L${x} ${y}`;
+    },
+    closePath: () => {
+      path += 'Z';
+    },
+    arc: (x, y, radius) => {
+      path += `O${x} ${y} ${radius}`;
+    },
+    setLineDash: () => {},
+    fill: () => add(context.fillStyle, null),
+    stroke: () => add(context.strokeStyle, context.lineWidth),
+  };
+  drawPicture(context, PAPER_PICTURES[id], style, options);
+  return paints;
+}
+
+/** Whose colour something is painted in. */
+const partIn = (style: PaperStyle, color: string) =>
+  COLORED.find((part) => colorOf(style, part) === color);
+const partsPainted = (paints: Paint[]) =>
+  new Set(paints.map(({ color }) => partIn(PLAIN, color) ?? color));
+/** The colours the paper is filled in. A line's round end is a filled circle. */
+const paperFills = (paints: Paint[]) =>
+  new Set(
+    paints
+      .filter(({ width, path }) => width === null && path.endsWith('Z'))
+      .map((each) => each.color)
+  );
+/** What a picture's paper and lines are drawn from. Its arrows are drawn over them. */
+const drawnOf = (id: PaperPictureId): Set<PaperPart> =>
+  new Set([...PAPER_PICTURES[id].shows].filter((part) => part !== 'light' && part !== 'arrows'));
 
 describe('the file of the pictures', () => {
   it('gives away the paper that shows and nothing else of its design', () => {
@@ -112,65 +187,93 @@ describe('the pictures', () => {
     });
   });
 
-  it.each(PAPER_PICTURE_IDS)('keep to their frame: the %s', (id) => {
-    const { size, items } = PAPER_PICTURES[id];
+  it.each(PAPER_PICTURE_IDS)('keep to what is on show of them: the %s', (id) => {
+    const { view, items } = PAPER_PICTURES[id];
     const points = items.flatMap(({ item }) =>
       item.kind === 'face' ? item.rings.flat() : [item.a, item.b]
     );
     expect(points.length).toBeGreaterThan(0);
     for (const [x, y] of points) {
-      expect(x).toBeGreaterThanOrEqual(0);
-      expect(x).toBeLessThanOrEqual(size.width);
-      expect(y).toBeGreaterThanOrEqual(0);
-      expect(y).toBeLessThanOrEqual(size.height);
+      expect(x).toBeGreaterThanOrEqual(view.x);
+      expect(x).toBeLessThanOrEqual(view.x + view.width);
+      expect(y).toBeGreaterThanOrEqual(view.y);
+      // A step has its text under it.
+      expect(y).toBeLessThanOrEqual(id === 'step' ? STEP_TEXT.y : view.y + view.height);
     }
   });
 
-  it.each(PAPER_PICTURE_IDS)('draw each part in its own colour and no other’s: the %s', (id) => {
-    const layers = pictureLayers(PAPER_PICTURES[id], PLAIN);
-    for (const { part, markup } of layers) {
-      const colors = COLORED.filter((other) =>
-        markup.includes(colorOf(PLAIN, other as Exclude<PaperPart, 'light'>))
-      );
-      expect(colors).toEqual([part]);
-    }
-    const parts = new Set<PaperPart>(layers.map(({ part }) => part));
-    expect(parts).toEqual(
-      new Set([...PAPER_PICTURES[id].shows].filter((part) => part !== 'light'))
-    );
+  it.each(PAPER_PICTURE_IDS)('draw each part in its own colour: the %s', (id) => {
+    expect(partsPainted(painted(id, PLAIN))).toEqual(drawnOf(id));
   });
+
+  it.each(PAPER_PICTURE_IDS)(
+    'draw each line exactly as wide as its pen, whatever is pointed out: the %s',
+    (id) => {
+      const widths = (paints: Paint[]) => {
+        const found = new Map<PaperPart, Set<number>>();
+        for (const { color, width } of paints) {
+          const part = partIn(PLAIN, color)!;
+          if (width === null || !isPaperLinePart(part)) continue;
+          found.set(part, (found.get(part) ?? new Set()).add(width));
+        }
+        return found;
+      };
+      const lines = [...drawnOf(id)].filter(isPaperLinePart);
+      const own = new Map(
+        lines.map((part) => [part, new Set([penOf(PLAIN, part).width * PT_TO_CSS_PX])])
+      );
+      for (const pointedOut of [null, ...PAPER_PICTURES[id].shows]) {
+        expect(widths(painted(id, PLAIN, { pointedOut }))).toEqual(own);
+      }
+    }
+  );
+
+  it.each(PAPER_PICTURE_IDS)(
+    'point out a kind of line by the others stepping back, and nothing else: the %s',
+    (id) => {
+      const plain = painted(id, PLAIN);
+      expect(new Set(plain.map(({ alpha }) => alpha))).toEqual(new Set([1]));
+      for (const pointedOut of [...drawnOf(id)].filter(isPaperLinePart)) {
+        const pointing = painted(id, PLAIN, { pointedOut });
+        expect(pointing.map((paint) => ({ ...paint, alpha: 1 }))).toEqual(plain);
+        for (const { color, alpha } of pointing) {
+          const part = partIn(PLAIN, color)!;
+          expect(alpha).toBe(isPaperLinePart(part) && part !== pointedOut ? STEPPED_BACK : 1);
+        }
+      }
+      // The paper is pointed out by its rim, and the light by nothing.
+      for (const pointedOut of ['front', 'back', 'light'] as const) {
+        expect(painted(id, PLAIN, { pointedOut })).toEqual(plain);
+      }
+    }
+  );
 
   it('shade folded paper by the style’s light, and never the sheet', () => {
     const lit = { ...PLAIN, light: { ...DEFAULT_PAPER_STYLE.light, enabled: true } };
     const weak = { ...lit, light: { ...lit.light, strength: 0.2 } };
     for (const id of ['simulation', 'folded'] as const) {
       // Two flat colours in no light, and each of them in more than one shade in some.
-      expect(paperFills(all(id, PLAIN))).toEqual(new Set(['#110000', '#220000']));
-      expect(paperFills(all(id, lit)).size).toBeGreaterThan(2);
-      expect(all(id, weak)).not.toBe(all(id, lit));
+      expect(paperFills(painted(id, PLAIN))).toEqual(new Set(['#110000', '#220000']));
+      expect(paperFills(painted(id, lit)).size).toBeGreaterThan(2);
+      expect(painted(id, weak)).not.toEqual(painted(id, lit));
     }
-    for (const id of ['pattern', 'step'] as const) expect(all(id, lit)).toBe(all(id, PLAIN));
-  });
-
-  it('draw the lines that are pointed out half a point wider, and all else as it was', () => {
-    const pen = penOf(PLAIN, 'mountainFolds');
-    const wider = withPen(PLAIN, 'mountainFolds', { ...pen, width: pen.width + 0.5 });
-    expect(all('pattern', wider)).not.toBe(all('pattern', PLAIN));
-    expect(pictureLayers(pattern, PLAIN, 'mountainFolds')).toEqual(pictureLayers(pattern, wider));
-    // The paper is pointed out by its rim, not by its drawing.
-    expect(all('pattern', PLAIN, 'front')).toBe(all('pattern', PLAIN));
+    for (const id of ['pattern', 'step'] as const) {
+      expect(painted(id, lit)).toEqual(painted(id, PLAIN));
+    }
   });
 
   it('leave out auxiliary creases a style hides, but for the ones in the paper of a step', () => {
     const hidden = { ...PLAIN, auxCreases: { ...PLAIN.auxCreases, visible: false } };
     const drawn = (id: PaperPictureId, style: PaperStyle) =>
-      pictureLayers(PAPER_PICTURES[id], style).some(({ part }) => part === 'auxCreases');
-    const pressed = (id: PaperPictureId, style: PaperStyle) =>
-      pictureTargets(PAPER_PICTURES[id], style).some(({ part }) => part === 'auxCreases');
+      partsPainted(painted(id, style)).has('auxCreases');
+    const pressed = (id: PaperPictureId, auxShows: boolean) =>
+      pictureTargets(PAPER_PICTURES[id], { foldsAsEdges: false, auxShows }).some(
+        ({ part }) => part === 'auxCreases'
+      );
     for (const id of ['pattern', 'simulation', 'step'] as const) {
-      expect([drawn(id, PLAIN), pressed(id, PLAIN)]).toEqual([true, true]);
+      expect([drawn(id, PLAIN), pressed(id, true)]).toEqual([true, true]);
       const still = id === 'step';
-      expect([drawn(id, hidden), pressed(id, hidden)]).toEqual([still, still]);
+      expect([drawn(id, hidden), pressed(id, false)]).toEqual([still, still]);
     }
   });
 
@@ -180,41 +283,55 @@ describe('the pictures', () => {
       expect(pictureShows(simulation, PLAIN, fold)).toBe(true);
       expect(pictureShows(simulation, asEdges, fold)).toBe(false);
       expect(pictureShows(pattern, asEdges, fold)).toBe(true);
-      expect(all('simulation', asEdges)).not.toContain(colorOf(PLAIN, fold));
-      expect(pictureTargets(simulation, asEdges).map(({ part }) => part)).not.toContain(fold);
+      expect(partsPainted(painted('simulation', asEdges))).not.toContain(fold);
+      const targets = pictureTargets(simulation, { foldsAsEdges: true, auxShows: true });
+      expect(targets.map(({ part }) => part)).not.toContain(fold);
+    }
+  });
+
+  it('can be pressed wherever they are drawn, on what is seen there', () => {
+    for (const id of PAPER_PICTURE_IDS) {
+      const targets = pictureTargets(PAPER_PICTURES[id], { foldsAsEdges: false, auxShows: true });
+      expect(new Set(targets.map(({ part }) => part))).toEqual(drawnOf(id));
+      expect(targets.every(({ path }) => /^M[-\d. MLZe]+$/u.test(path))).toBe(true);
     }
   });
 
   it('have arrows only on the step, in the pen of arrows', () => {
     expect([pattern, simulation, folded].map(({ marks }) => marks)).toEqual([null, null, null]);
+    expect([pattern, simulation, folded].map((each) => pictureMarks(each, PLAIN.arrows))).toEqual([
+      '',
+      '',
+      '',
+    ]);
     expect(step.marks?.annotations).toHaveLength(3);
-    expect(pictureLayers(step, PLAIN).at(-1)?.part).toBe('arrows');
+    const colors = pictureMarks(step, PLAIN.arrows).match(/#[0-9a-f]{6}/gu);
+    expect(new Set(colors)).toEqual(new Set([PLAIN.arrows.color]));
   });
 
-  it('come out the same on a canvas', () => {
-    const filled: string[] = [];
-    const nothing = () => {};
-    const context: PaperCanvasContext = {
-      fillStyle: '',
-      strokeStyle: '',
-      lineWidth: 1,
-      lineCap: 'butt',
-      lineJoin: 'miter',
-      lineDashOffset: 0,
-      beginPath: nothing,
-      moveTo: nothing,
-      lineTo: nothing,
-      closePath: nothing,
-      arc: nothing,
-      stroke: nothing,
-      setLineDash: nothing,
-      fill: () => filled.push(String(context.fillStyle)),
+  it('have heavier lines on a card, where they are small', () => {
+    const [edge] = painted('folded', PLAIN, { penScale: 2 }).filter(
+      ({ color }) => color === PLAIN.edges.color
+    );
+    expect(edge?.width).toBeCloseTo(2 * PLAIN.edges.width * PT_TO_CSS_PX, 12);
+  });
+
+  it('are shown whole and in the middle, whatever the shape of the canvas', () => {
+    const at = { x: 0, y: 0, scale: 1 };
+    const context = {
+      translate: (x: number, y: number) => {
+        at.x += x * at.scale;
+        at.y += y * at.scale;
+      },
+      scale: (by: number) => {
+        at.scale *= by;
+      },
     };
-    drawPicture(context, folded, DEFAULT_PAPER_STYLE, {
-      project: (point) => point,
-      unitsPerPt: PT_TO_CSS_PX,
-    });
-    expect(filled.length).toBeGreaterThan(0);
-    expect(new Set(filled)).toEqual(paperFills(all('folded', DEFAULT_PAPER_STYLE)));
+    showOn(context, { x: 10, y: 20, width: 100, height: 50 }, 400, 400);
+    const place = (x: number, y: number) => [at.x + x * at.scale, at.y + y * at.scale];
+    expect([place(10, 20), place(110, 70)]).toEqual([
+      [0, 100],
+      [400, 300],
+    ]);
   });
 });

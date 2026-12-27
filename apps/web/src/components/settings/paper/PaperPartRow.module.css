@@ -1,7 +1,6 @@
 /* A part of a paper style as a row (PaperPartRow.tsx), its controls under it while it is open. */
 .row {
   border-radius: var(--radius);
-  transition: opacity 0.16s;
   /* Clear of the name over it, which stays put, and of the sidebar's foot. */
   scroll-margin: 98px 0 18px;
 }
@@ -13,7 +12,7 @@
 .head {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 10px;
   width: 100%;
   height: 40px;
   padding: 0 8px;
@@ -45,18 +44,14 @@
 .sample {
   display: flex;
   flex: none;
-  transition:
-    opacity 0.16s,
-    filter 0.16s;
 }
 
+/* A long one takes a second line, for which a row has the height. */
 .name {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.2;
 }
 
 .value,
@@ -65,15 +60,11 @@
 }
 
 .value {
-  transition: opacity 0.16s;
   white-space: nowrap;
 }
 
 .chevron {
   flex: none;
-  transition:
-    transform 0.16s,
-    opacity 0.16s;
 }
 
 .row[data-open] > .head {
@@ -105,15 +96,6 @@
   opacity: 0;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .row,
-  .sample,
-  .value,
-  .chevron {
-    transition: none;
-  }
-}
-
 @media (pointer: coarse) {
   .head {
     height: var(--touch-target);
@@ -123,7 +105,7 @@
 /* WINDOW_FULL_SCREEN_QUERY (ui/ModalFrame.tsx). */
 @media (max-width: 720px), (max-height: 500px) {
   .head {
-    gap: 14px;
+    gap: 12px;
     height: 52px;
     font-size: 15.5px;
   }

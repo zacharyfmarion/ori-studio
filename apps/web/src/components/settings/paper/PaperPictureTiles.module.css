@@ -40,11 +40,6 @@
   grid-area: 1 / 1 / auto / -1;
 }
 
-.canvas > svg {
-  position: absolute;
-  inset: 0;
-}
-
 /* The note goes under the name where there is no room for it beside it. */
 .caption {
   display: flex;
@@ -136,10 +131,6 @@
     min-height: 150px;
     border-radius: 0;
     touch-action: pan-y;
-  }
-
-  .look > .tile > .canvas {
-    margin-top: 6px;
   }
 
   .look > .tile > .caption {

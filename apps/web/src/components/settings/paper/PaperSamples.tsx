@@ -8,26 +8,29 @@ import {
 } from '../../../lib/paper/paperStyle';
 import { lightVector, penDashDevicePx, type Vec3 } from '../../../lib/paper/paperStyleResolve';
 import { paperFaceFill } from '../../../lib/paper/paperSvg';
-import { isPaperStepPart, penOf, type PaperLinePart } from './paperParts';
+import { penShown, type PaperLinePart } from './paperParts';
+import type { LivePaperStyles } from './paperStyleHistory';
+import { usePaperStyleOnScreen } from './usePaperStyleOnScreen';
 import styles from './PaperSamples.module.css';
 
 /** The finest line a sample draws, in px: a pen of a tenth of a point is still a line. */
 const FINEST_PX = 0.6;
 
-/** A line of a style, as its pen draws it, on the side of the paper it is seen on. */
-export function LineSample({ style, part }: { style: PaperStyle; part: PaperLinePart }) {
-  const pen = penOf(style, part);
-  const hidden = part === 'auxCreases' && !style.auxCreases.visible;
+/**
+ * A line as its pen draws it, across the front of the paper and the back; the paper alone where the
+ * style does not show it.
+ */
+export function LineSample({ part, live }: { part: PaperLinePart; live: LivePaperStyles }) {
+  const pen = usePaperStyleOnScreen(live, (style) => penShown(style, part));
+  const paper = usePaperStyleOnScreen(live, (style) => style.paper);
   return (
-    <svg className={styles.sample} data-sheet="" viewBox="0 0 46 26" aria-hidden="true">
-      <rect
-        width="46"
-        height="26"
-        fill={isPaperStepPart(part) ? style.paper.back : style.paper.front}
-      />
-      {!hidden && (
+    <svg className={styles.sample} data-sheet="" viewBox="0 0 52 28" aria-hidden="true">
+      {/* All of it: where two halves met, what is behind them would show between. */}
+      <rect width="52" height="28" fill={paper.back} />
+      <rect width="26" height="28" fill={paper.front} />
+      {pen && (
         <path
-          d={part === 'arrows' ? 'M8 19C14 10 24 7 33 9' : 'M6 13H40'}
+          d={part === 'arrows' ? 'M8 21C15 11 27 7 38 9.5' : 'M5 14H47'}
           fill="none"
           stroke={pen.color}
           strokeWidth={Math.max(FINEST_PX, ptToDevicePx(pen.width, 1))}
@@ -35,27 +38,30 @@ export function LineSample({ style, part }: { style: PaperStyle; part: PaperLine
           strokeLinecap={pen.cap}
         />
       )}
-      {part === 'arrows' && <path d="M40 10.5 31.5 13.5 33.5 9.3 31 5.3Z" fill={pen.color} />}
+      {pen && part === 'arrows' && (
+        <path d="M45 11.5 36.5 14 38.5 9.8 36.2 5.8Z" fill={pen.color} />
+      )}
     </svg>
   );
 }
 
 /** Two facets of the front of the paper, turned either way in the style's light. */
-export function LightSample({ style }: { style: PaperStyle }) {
-  const { light } = style;
+export function LightSample({ live }: { live: LivePaperStyles }) {
+  const light = usePaperStyleOnScreen(live, (style) => style.light);
+  const paper = usePaperStyleOnScreen(live, (style) => style.paper);
   const lit = (normal: Vec3) =>
     paperFaceFill(
-      style,
+      { paper },
       'front',
       light.enabled
         ? shadeFor(normal, lightVector(light.azimuth, light.elevation), lightStrength(light))
         : 1
     );
   return (
-    <svg className={styles.sample} viewBox="0 0 46 26" aria-hidden="true">
-      <path d="M2 23 23 3V23Z" fill={lit([-0.6, 0, 0.8])} />
-      <path d="M23 3 44 23H23Z" fill={lit([0.6, 0, 0.8])} />
-      <path className={styles.edge} d="M2 23 23 3 44 23Z" />
+    <svg className={styles.sample} viewBox="0 0 52 28" aria-hidden="true">
+      <path d="M3 25 26 4V25Z" fill={lit([-0.6, 0, 0.8])} />
+      <path d="M26 4 49 25H26Z" fill={lit([0.6, 0, 0.8])} />
+      <path className={styles.edge} d="M3 25 26 4 49 25Z" />
     </svg>
   );
 }
