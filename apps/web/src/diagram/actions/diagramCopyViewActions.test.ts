@@ -71,6 +71,10 @@ describe('the Copy view from row', () => {
     expect(row({ target: 'crease-pattern' }).row.apply.hint).toBe(
       'Give this step the view of step 2'
     );
+    // Lit, with no layers to spread.
+    expect(row({ target: 'simulated' }).row.apply.hint).toBe(
+      'Give this step the view and light of step 2'
+    );
   });
 
   it('chooses an entry by its value, and names the step it copies from', () => {
@@ -148,6 +152,7 @@ describe('the Copy view from row', () => {
       'Step 2 is a crease pattern'
     );
     expect(reasons({ kind: 'shown-as', mode: 'folded-flat' })).toBe('Step 2 is flat');
+    expect(reasons({ kind: 'shown-as', mode: 'simulated' })).toBe('Step 2 is Simulated');
     expect(reasons({ kind: 'no-view' })).toBe('Step 2 has no view to copy');
     // A picture alone: no Refresh would give it faces, so none is promised.
     expect(reasons({ kind: 'picture-only' })).toBe('Step 2 has no view to copy');
@@ -176,6 +181,9 @@ describe('the Copy view from row', () => {
     expect(held({ kind: 'unread', whose: 'source' })).toBe('Step 2’s view couldn’t be read');
     expect(held({ kind: 'unread', whose: 'target' })).toBe('This step’s view couldn’t be read');
     expect(held({ kind: 'refresh-target' })).toBe('Refresh this step to copy a view onto it');
+    // Simulated: named as what puts it right is, out of Pose and in it.
+    expect(held({ kind: 'pose-target' })).toBe('Open this step in Pose to copy a view onto it');
+    expect(held({ kind: 'fold-again' })).toBe('Fold this step again to copy a view onto it');
   });
 
   it('locks the dropdown, empty, with the reason, when no step can be chosen', () => {
@@ -198,6 +206,7 @@ describe('the Copy view from row', () => {
     });
     expect(none('folded-3d').reason).toBe('No other step is shown in 3D');
     expect(none('crease-pattern').reason).toBe('No other step is shown as a crease pattern');
+    expect(none('simulated').reason).toBe('No other step is Simulated');
     // The step before shown this way, but unable to give its view: its own reason says what to do.
     expect(none('folded-flat', { kind: 'no-faces' }).reason).toBe(
       'Refresh step 2 to copy its view'
@@ -306,6 +315,8 @@ describe('the Copy view from row for several steps', () => {
       'Give 2 steps the view, layer spread and light of step 2'
     );
     expect(hint('crease-pattern', 'given', 'same')).toBe('Give 1 step the view of step 2');
+    expect(hint('simulated', 'given', 'same')).toBe('Give 1 step the view and light of step 2');
+    expect(hint('simulated', 'given', 'given')).toBe('Give 2 steps the view and light of step 2');
   });
 
   it('counts the steps that cannot take it, never holding Apply for the others', () => {
@@ -539,11 +550,13 @@ describe('the Copy view from row for one step selected, out of Pose', () => {
       [{}, {}],
       [{ alone: 'folded-3d' }, { target: 'folded-3d' }],
       [{ alone: 'crease-pattern' }, { target: 'crease-pattern' }],
+      [{ alone: 'simulated' }, { target: 'simulated' }],
       [{ chosen: { kind: 'step', stepId: 'd' } }, { chosen: { kind: 'step', stepId: 'd' } }],
       [{ came: null }, { apply: { kind: 'reading' } }],
       [{ came: 'unread' }, { apply: { kind: 'unread', whose: 'source' } }],
       [{ came: new Map([['c', 'same']]) }, { apply: { kind: 'same' } }],
       [left('needs-refresh'), { apply: { kind: 'refresh-target' } }],
+      [left('needs-pose'), { apply: { kind: 'pose-target' } }],
       [left('too-little-kept'), { apply: { kind: 'not-carried', why: 'too-little-kept' } }],
       [left('paper-size'), { apply: { kind: 'not-carried', why: 'paper-size' } }],
       [left('shown-another-way'), { apply: { kind: 'not-carried', why: 'different-mode' } }],
@@ -622,18 +635,20 @@ describe('the steps a view left as they were', () => {
 
   it('has its words for every reason, for one step and for several', () => {
     const said = (why: Parameters<typeof stepsLeftLines>[2]) =>
-      (['folded-flat', 'folded-3d', 'crease-pattern'] as const).map(
+      (['folded-flat', 'folded-3d', 'crease-pattern', 'simulated'] as const).map(
         (mode) => stepsLeftLines(english, mode, why)[0]
       );
     expect(said(new Map([['shown-another-way', [7]]]))).toEqual([
       'Step 7 isn’t shown flat',
       'Step 7 isn’t shown in 3D',
       'Step 7 isn’t shown as a crease pattern',
+      'Step 7 isn’t Simulated',
     ]);
     expect(said(new Map([['shown-another-way', [7, 8]]]))).toEqual([
       'Steps 7–8 aren’t shown flat',
       'Steps 7–8 aren’t shown in 3D',
       'Steps 7–8 aren’t shown as a crease pattern',
+      'Steps 7–8 aren’t Simulated',
     ]);
     const flat = (why: StepLeftWhy) =>
       [[7], [7, 8]].map(
@@ -642,6 +657,10 @@ describe('the steps a view left as they were', () => {
     expect(flat('needs-refresh')).toEqual([
       'Step 7 needs a Refresh first',
       'Steps 7–8 need a Refresh first',
+    ]);
+    expect(flat('needs-pose')).toEqual([
+      'Step 7 must be opened in Pose first',
+      'Steps 7–8 must be opened in Pose first',
     ]);
     expect(flat('unread')).toEqual(['Step 7 couldn’t be read', 'Steps 7–8 couldn’t be read']);
     expect(flat('paper-size')).toEqual([

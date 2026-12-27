@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
-import type { DiagramCpRender } from '../document/diagramDocument';
+import { DEFAULT_SIMULATED_VIEW, type DiagramCpRender } from '../document/diagramDocument';
 import { cpStep } from '../document/diagramSteps.fixtures';
 import type { PassedStepView } from './passedStepViews';
 import {
@@ -48,6 +48,24 @@ describe('what a step given a view comes to', () => {
     );
     // A crease pattern behind its own is captured from it as it is now.
     expect(stepGivenView(pattern, view(false), 'stale')).toBe('given');
+  });
+
+  it('is left for Pose when only that has its model, but not when it shows the view already', () => {
+    const simulated = (shape?: object) =>
+      cpStep('simulated', {
+        mode: 'simulated',
+        foldPercent: 50,
+        view: DEFAULT_SIMULATED_VIEW,
+        ...(shape ? { shape } : {}),
+      } as DiagramCpRender);
+    const kept = simulated({ sheet: 'sk1:sheet', state: 'ss1:AAAAAA==', settled: true });
+    expect(stepGivenView(kept, view(false), 'current')).toBe('given');
+    expect(stepGivenView(kept, view(false), 'stale')).toBe('needs-pose');
+    expect(stepGivenView(simulated(), view(false), 'current')).toBe('needs-pose');
+    // Its picture is right as it is: nothing would be drawn.
+    expect(stepGivenView(simulated(), view(true), 'current')).toBe('same');
+    expect(stepGivenView(simulated(), view(true), 'stale')).toBe('needs-pose');
+    expect(stepGivenView(simulated(), view(true), 'missing')).toBe('unread');
   });
 
   it('is left for what no Refresh would change, whatever its link', () => {

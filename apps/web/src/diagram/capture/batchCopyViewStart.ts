@@ -86,10 +86,17 @@ function stepsTurned(before: DiagramDocument, after: DiagramDocument): DiagramSt
   });
 }
 
-/** What an Apply gives of `step`: its render, and in 3D its light. */
+/** What an Apply gives of `step`: its render, and in 3D its light; of one shown as Simulated, its camera and light. */
 function viewOf(step: DiagramStep) {
   const render = posedRenderOf(step.source);
-  return { render, light: render?.mode === 'folded-3d' ? step.light : undefined };
+  switch (render?.mode) {
+    case 'folded-3d':
+      return { render, light: step.light };
+    case 'simulated':
+      return { mode: render.mode, view: render.view, light: step.light };
+    default:
+      return { render };
+  }
 }
 
 /** Whether each of `others` shown the way `first` is shows its view already, asked no further than the first that does not. */

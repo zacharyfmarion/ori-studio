@@ -71,6 +71,15 @@ const spatial = (yaw: number): DiagramCpRender => ({
   camera: { ...DEFAULT_FOLDED_3D_CAMERA, yaw },
   side: 'front',
 });
+const simulated = (
+  yaw: number,
+  extra: Partial<Extract<DiagramCpRender, { mode: 'simulated' }>> = {}
+): DiagramCpRender => ({
+  mode: 'simulated',
+  foldPercent: 50,
+  view: { ...DEFAULT_SIMULATED_VIEW, yaw },
+  ...extra,
+});
 
 let root: Root;
 let host: HTMLDivElement;
@@ -188,16 +197,37 @@ describe('Copy view from, for several steps', () => {
   it('has its place in the pane, for a selection that can take a view', () => {
     install(
       cpStep('a', pattern(0)),
-      cpStep('b', { mode: 'simulated', foldPercent: 50, view: DEFAULT_SIMULATED_VIEW }),
+      cpStep('b', { mode: 'defox', snapshot: 'snap' }),
       createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'turn'),
-      cpStep('c', { mode: 'simulated', foldPercent: 50, view: DEFAULT_SIMULATED_VIEW }),
+      cpStep('c', { mode: 'defox', snapshot: 'snap' }),
       cpStep('d', pattern(0))
     );
     select('a', 'b');
     expect(sections()).toEqual(['Selection', 'Order', 'Pose', 'Annotations']);
     // Nothing here can take one: no row, as the pane offers no other verb that cannot act.
     select('b', 'c');
-    expect(sections()).toEqual(['Selection', 'Order']);
+    expect(sections()).not.toContain('Pose');
+  });
+
+  it('gives simulated steps a view as any others, naming those only Pose can turn', async () => {
+    const shape = { sheet: 'sk1:sheet', state: 'ss1:AAAAAA==', settled: true };
+    install(
+      cpStep('a', simulated(1, { shape })),
+      cpStep('b', simulated(0, { shape })),
+      cpStep('c', simulated(0)),
+      cpStep('d', simulated(0, { foldPercent: 0 })),
+      cpStep('e', simulated(1)),
+      cpStep('f', pattern(0))
+    );
+    select('a', 'f');
+    await applySays('Give 2 steps the view and light of step 1');
+    expect(line().textContent).toBe('2 steps can’t take it');
+    // Step 5 shows it already, so there is nothing to draw it for.
+    expect(line().title).toBe('Step 3 must be opened in Pose first\nStep 6 isn’t Simulated');
+    await click(button('Apply')!);
+    expect(press.applyViewToSteps.mock.calls).toEqual([
+      ['a', ['a', 'b', 'c', 'd', 'e', 'f'], 'selected'],
+    ]);
   });
 
   it('starts on the step turned last, and gives the others its view', async () => {
@@ -351,7 +381,7 @@ describe('Copy view from, for the one step selected', () => {
   it('is under Show as, for a step that can take a view', () => {
     install(
       cpStep('a', pattern(0)),
-      cpStep('b', { mode: 'simulated', foldPercent: 50, view: DEFAULT_SIMULATED_VIEW }),
+      cpStep('b', { mode: 'defox', snapshot: 'snap' }),
       createStep(() => 'empty'),
       createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'turn')
     );
@@ -422,6 +452,18 @@ describe('Copy view from, for the one step selected', () => {
     await click(button('Apply')!);
     expect(line().textContent).toBe('Too little of the paper lines up with step 1');
     expect(views.readStepView).not.toHaveBeenCalled();
+  });
+
+  it('says of a simulated step that it must be opened in Pose, and that no other is Simulated', () => {
+    install(cpStep('a', simulated(1)), cpStep('b', simulated(0)), cpStep('c', pattern(0)));
+    select('b');
+    expect(list().textContent).toBe('Previous step (1)');
+    expect(line().textContent).toBe('Open this step in Pose to copy a view onto it');
+    expect(button('Apply')!.getAttribute('aria-disabled')).toBe('true');
+    install(cpStep('a', simulated(1)), cpStep('c', pattern(0)));
+    select('a');
+    expect(line().textContent).toBe('No other step is Simulated');
+    expect(list().disabled).toBe(true);
   });
 
   it('is Stop while its picture is captured, with nothing beside it to count', async () => {

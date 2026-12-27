@@ -37,7 +37,7 @@ vi.mock('./spatialPoseCarry', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./spatialPoseCarry')>()),
   ...spatial,
 }));
-const open = vi.hoisted(() => ({ openLinkedPoseOf: vi.fn() }));
+const open = vi.hoisted(() => ({ openLinkedPoseOf: vi.fn(), openSimulatorOf: vi.fn() }));
 vi.mock('./openLinkedPose', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./openLinkedPose')>()),
   ...open,
@@ -73,6 +73,7 @@ function linked(render: DiagramCpRender, faces = true): DiagramStep {
 beforeEach(() => {
   vi.clearAllMocks();
   open.openLinkedPoseOf.mockReturnValue(null);
+  open.openSimulatorOf.mockReturnValue(null);
   links.linkStatusNow.mockReturnValue('unknown');
 });
 
@@ -155,14 +156,27 @@ describe('a step’s end of a carry, as far as it can be had with no fold', () =
     }
   });
 
-  it('has nothing to read on a step with no folded view of its own', () => {
-    expect(stepViewNow(referencesStep('r'), 'source')).toEqual({ status: 'unread' });
-    const simulated = linked({
+  it('reads a simulated step from its render, wherever its positions are, as the step a view is copied from', () => {
+    const simulated: DiagramCpRender = {
       mode: 'simulated',
       foldPercent: 50,
       view: { yaw: 0, pitch: 0, zoom: 1 },
-    } as never);
-    expect(stepViewNow(simulated, 'source')).toEqual({ status: 'unread' });
+    };
+    const read = { status: 'read', end: { render: simulated, model: { mode: 'simulated' } } };
+    expect(stepViewNow(linked(simulated), 'source')).toEqual(read);
+    // Saved with no positions, it has a view to give and none to take: only Pose has its model.
+    expect(stepViewNow(linked(simulated), 'target')).toEqual({ status: 'needs-pose' });
+    const live = { open: null, link: 'stale' } as const;
+    expect(stepViewNow(linked(simulated), 'target', { ...live, simulating: true })).toEqual(read);
+    expect(stepViewNow(linked(simulated), 'target', live)).toEqual({ status: 'needs-pose' });
+    const shape = { sheet: 'sk1:sheet', state: 'ss1:AAAAAA==', settled: true };
+    expect(stepViewNow(linked({ ...simulated, shape }), 'target')).toMatchObject({
+      status: 'read',
+    });
+  });
+
+  it('has nothing to read on a step with no folded view of its own', () => {
+    expect(stepViewNow(referencesStep('r'), 'source')).toEqual({ status: 'unread' });
     expect(stepViewNow({ ...linked(PATTERN), unknown: {} }, 'source')).toEqual({
       status: 'unread',
     });
@@ -180,6 +194,18 @@ describe('a step’s end of a carry, read on a press', () => {
       status: 'read',
       end: { render: FLAT, model: { mode: 'folded-flat', page: pageOfFold(fold, 90) } },
     });
+  });
+
+  it('reads a simulated step Pose’s simulator shows, whatever the step keeps of its model', async () => {
+    const simulated = linked({
+      mode: 'simulated',
+      foldPercent: 50,
+      view: { yaw: 0, pitch: 0, zoom: 1 },
+    });
+    expect(await readStepView(simulated, 'target')).toEqual({ status: 'needs-pose' });
+    open.openSimulatorOf.mockReturnValue({ state: 'ready' });
+    expect(await readStepView(simulated, 'target')).toMatchObject({ status: 'read' });
+    expect(open.openSimulatorOf).toHaveBeenCalledWith('s');
   });
 
   it('is unread when Pose holds no fold, and reports a read that failed', async () => {

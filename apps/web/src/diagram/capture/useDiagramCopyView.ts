@@ -16,7 +16,13 @@ import { stepById, type DiagramCpRender, type DiagramStep } from '../document/di
 import { applyDiagramFoldStepView } from '../fold/foldStepActions';
 import { lightAlike, spreadAlike } from './applyView';
 import { copyViewSourcesOf, type CopyViewSources } from './copyViewSources';
-import { openLinkedPoseOf, useOpenLinkedPose } from './openLinkedPose';
+import {
+  openLinkedPoseOf,
+  openSimulatorOf,
+  useOpenLinkedPose,
+  useOpenSimulator,
+  type OpenSimulator,
+} from './openLinkedPose';
 import { passedStepViews, type PassedStepViews } from './passedStepViews';
 import { cardsBetween } from './stepCards';
 import { queueStepPoseEdit } from './stepPoseQueue';
@@ -36,9 +42,14 @@ import { dropWaitingOrbit } from './waitingOrbit';
  * and Apply itself: queued behind any capture of the step as a pose's edits
  * are (`queueStepPoseEdit`), through the step's own pose path, the chosen
  * step's view and its layer spread as one undo step "Apply view"
- * (`implementation-plans/diagram-copy-view-spread.md`), and in 3D its light
- * (`implementation-plans/diagram-step-light.md`, D9). What a press finds
- * holds Apply, said beside it, until the choice or either step changes.
+ * (`implementation-plans/diagram-copy-view-spread.md`), and in 3D or
+ * Simulated its light (`implementation-plans/diagram-step-light.md`, D9).
+ * What a press finds holds Apply, said beside it, until the choice or either
+ * step changes.
+ *
+ * A step shown as Simulated takes it in Pose's simulator, which is not where
+ * the step is saved until Pose is left: turned away from it, Apply turns it
+ * back even where the step has the view already.
  *
  * The view reaches the step passed along the steps between the two, as it
  * does with several steps selected (`passedStepViews.ts`), so a step gets the
@@ -46,7 +57,7 @@ import { dropWaitingOrbit } from './waitingOrbit';
  *
  * What Apply would come to is worked out again only when something it is
  * read from changes: a step's source, picture or light, or a card, on the way
- * (`passedViewsKey`), the live 3D view of the step, or how its link stands. An
+ * (`passedViewsKey`), the live view of the step, or how its link stands. An
  * edit elsewhere — a step's text, its marks, a step further off — replays no
  * Fold state, and leaves Apply as it was.
  */
@@ -59,6 +70,7 @@ export function useDiagramCopyView(
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const busy = useWorkspaceStore((state) => Object.hasOwn(state.diagramCaptures, step.id));
   const openSpatial = useOpenLinkedPose(step.id)?.spatial ?? null;
+  const simulator = useOpenSimulator(step.id);
 
   const [choice, setChoice] = useState<DiagramCopyViewChoice>({ kind: 'previous' });
   const [applying, setApplying] = useState(false);
@@ -79,9 +91,10 @@ export function useDiagramCopyView(
   const onto = useViewOf((document && stepById(document, step.id)) ?? step);
   const linked = useMemo(() => [onto], [onto]);
   const link = useDiagramLinkStatuses(linked).get(onto.id) ?? null;
+  const simulating = simulator !== null;
   const own = useMemo(
-    () => stepViewNow(onto, 'target', { open: openSpatial, link }),
-    [onto, openSpatial, link]
+    () => stepViewNow(onto, 'target', { open: openSpatial, link, simulating }),
+    [onto, openSpatial, link, simulating]
   );
 
   const passing = usePassing(document, chosen?.source.id ?? null, asked);
@@ -95,17 +108,22 @@ export function useDiagramCopyView(
   const passed = useStepViewWalk(passing?.walk ?? null, reads);
 
   const ahead = useMemo(
-    (): DiagramCopyViewApply => (passing ? applyOf(passed, own, onto.id).apply : { kind: 'ready' }),
-    [passing, passed, own, onto]
+    (): DiagramCopyViewApply =>
+      passing ? applyOf(passed, own, onto.id, simulator).apply : { kind: 'ready' },
+    [passing, passed, own, onto, simulator]
   );
   const shownFound =
-    found && sameChoice(found.choice, choice) && found.passing === passing && found.own === own
+    found &&
+    sameChoice(found.choice, choice) &&
+    found.passing === passing &&
+    found.own === own &&
+    found.simulator === simulator
       ? found.apply
       : null;
 
   const apply = useCallback(async () => {
     if (!chosen) return;
-    const pressed = { choice, passing, own };
+    const pressed = { choice, passing, own, simulator };
     const press: { found: DiagramCopyViewApply | null; copied: Copied | null } = {
       found: null,
       copied: null,
@@ -153,7 +171,8 @@ export function useDiagramCopyView(
             each.id === step.id ? read : (ends.get(each.id) ?? { status: 'unread' })
           ),
           read,
-          step.id
+          step.id,
+          openSimulatorOf(step.id)
         );
         if (!carry.render || read.status !== 'read') {
           press.found = carry.apply;
@@ -167,6 +186,8 @@ export function useDiagramCopyView(
         if (applied === 'same') press.found = { kind: 'same' };
         // Its creases fold another way than when it was posed: a Refresh first.
         if (applied === 'refused') press.found = { kind: 'refresh-target' };
+        // Its model is one only a simulator has, and Pose has none up here.
+        if (applied === 'needs-pose') press.found = { kind: 'unread', whose: 'target' };
         if (applied === 'applied')
           press.copied = {
             render: carry.render,
@@ -189,7 +210,7 @@ export function useDiagramCopyView(
         spreadChanged: press.copied.spreadChanged,
         lightChanged: press.copied.lightChanged,
       });
-  }, [chosen, choice, passing, own, asked, step.id]);
+  }, [chosen, choice, passing, own, simulator, asked, step.id]);
 
   return useMemo(
     () =>
@@ -221,6 +242,7 @@ interface Found {
   choice: DiagramCopyViewChoice;
   passing: Passing | null;
   own: StepViewNow;
+  simulator: OpenSimulator | null;
   apply: DiagramCopyViewApply;
 }
 
@@ -230,7 +252,7 @@ interface Copied {
   acrossTurn: boolean;
   /** It asked the step's layers spread another way than they were. */
   spreadChanged: boolean;
-  /** It gave a 3D step another light than its own (D9). */
+  /** It gave a step shown lit another light than its own (D9). */
   lightChanged: boolean;
 }
 
@@ -239,7 +261,7 @@ const NO_SOURCES: CopyViewSources = { previous: null, listed: [] };
 /**
  * `step` as far as its view goes: the same object for as long as its source
  * and picture are, which are all a view is read from (`stepViewNow`), and its
- * light, which a view in 3D gives with it (D9).
+ * light, which a view shown lit gives with it (D9).
  */
 function useViewOf(step: DiagramStep): DiagramStep {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- held by what a view is read from
@@ -266,18 +288,28 @@ interface CarryOutcome {
 /**
  * What Apply comes to for the step `stepId`, its own end as far as it is
  * read, once the view is passed along to it (`passed`, null while it is still
- * being): the carried render, and in 3D the source's light, when it changes
- * the step; otherwise why not, or that the press is still to work it out.
+ * being): the carried render, and the source's light where it is shown lit,
+ * when it changes the step, or the `simulator` Pose shows it in; otherwise
+ * why not, or that the press is still to work it out.
  */
-function applyOf(passed: PassedStepViews | null, own: StepViewNow, stepId: string): CarryOutcome {
+function applyOf(
+  passed: PassedStepViews | null,
+  own: StepViewNow,
+  stepId: string,
+  simulator: OpenSimulator | null
+): CarryOutcome {
+  if (simulator?.state === 'loading') return { apply: { kind: 'reading' } };
+  if (simulator?.state === 'outdated') return { apply: { kind: 'fold-again' } };
   if (own.status === 'needs-refresh') return { apply: { kind: 'refresh-target' } };
   if (!passed) return { apply: { kind: 'reading' } };
   if (passed.status === 'unread') return { apply: { kind: 'unread', whose: 'source' } };
-  if (own.status === 'unread') return { apply: { kind: 'unread', whose: 'target' } };
+  // In Pose with no simulator to show it: nothing here has the model it needs.
+  if (own.status === 'unread' || own.status === 'needs-pose')
+    return { apply: { kind: 'unread', whose: 'target' } };
   const view = passed.views.get(stepId);
   // A step or the source read only by a fold: the press finds out.
   if (!view || view.kind === 'on-press') return { apply: { kind: 'ready' } };
   if (view.kind === 'left') return { apply: leftApply(view.why) };
-  if (view.same) return { apply: { kind: 'same' } };
+  if (view.same && !simulator?.turned) return { apply: { kind: 'same' } };
   return { apply: { kind: 'ready' }, render: view.render, light: view.light };
 }

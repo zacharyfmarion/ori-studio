@@ -37,9 +37,9 @@ import { foldLinesOf } from '../foldLines/foldLinesBetween';
 import { drawsFoldLines } from '../foldLines/foldLineSwitches';
 import {
   APPLY_VIEW_LABEL,
-  heldByLink,
   lightAlike,
   spreadAlike,
+  viewHeldBy,
   withAppliedView,
 } from './applyView';
 import {
@@ -130,7 +130,7 @@ function stepsToRead(
   if (!in3d(stepById(document, sourceId))) return 0;
   return stepsOf(document).filter((step) => {
     const render = asked.has(step.id) && in3d(step) ? posedRenderOf(step.source) : null;
-    return render && !heldByLink(render, linkStatusNow(step));
+    return render && !viewHeldBy(render, linkStatusNow(step));
   }).length;
 }
 
@@ -283,8 +283,9 @@ function capturesOf(
       return applied === 'applied';
     },
     captured: (outcome, _asked, stepId) => {
-      // Its creases fold another way than when it was posed: a Refresh first.
-      if (outcome.status === 'view-refused') came(stepId, 'needs-refresh');
+      // Its creases fold another way than when it was posed: a Refresh first. Or its model is not kept.
+      if (outcome.status === 'view-refused')
+        came(stepId, outcome.needsPose ? 'needs-pose' : 'needs-refresh');
       if (outcome.status === 'captured' && !outcome.changed) came(stepId, 'same');
     },
   };

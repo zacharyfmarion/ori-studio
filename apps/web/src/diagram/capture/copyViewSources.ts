@@ -24,9 +24,9 @@ import { isStepViewMode, stepViewModeOf, type StepViewMode } from './stepViewCar
 /** Whether a step can give its view to one of the steps asked for, or why not. */
 export type CopyViewGives =
   | { kind: 'view' }
-  /** It shows its paper another way than any of them: flat, in 3D or as a crease pattern. */
+  /** It shows its paper another way than any of them: flat, in 3D, as a crease pattern or Simulated. */
   | { kind: 'shown-as'; mode: StepViewMode }
-  /** It has no view to give: an upload, a References step, Simulated, Defox, Perspective, a newer build's step. */
+  /** It has no view to give: an upload, a References step, Defox, Perspective, a newer build's step. */
   | { kind: 'no-view' }
   /**
    * A flat fold kept as a picture alone — an image, too detailed for a

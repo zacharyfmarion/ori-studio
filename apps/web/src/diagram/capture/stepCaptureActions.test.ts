@@ -382,7 +382,7 @@ describe('showLinkedStepAs', () => {
     showAs: vi.fn(async () => landed),
     setSide: vi.fn(async () => landed),
     setFlipCreases: vi.fn(async () => landed),
-    simulate: async () => {},
+    simulate: async () => null,
     wantsSave: () => false,
     spread: null,
     preview: null,

@@ -8,7 +8,8 @@
  *   before they were kept, or a picture alone, an image or a fixed drawing —
  *   from the fold its pose controller holds: on a press, since holding it is
  *   a capture.
- * - A crease pattern is its render.
+ * - A crease pattern is its render, and so is a simulated step
+ *   (`carriedExactly`).
  * - A Fold step in 3D, from Fold's state (`readFoldStep3dView`), the Fold
  *   session retained while it is read, as Pose's own view of it is.
  * - A crease pattern in 3D, Edit's or the step's own, open in Pose, from the
@@ -16,8 +17,8 @@
  *   beside the capture session on a press, holding its own face as its
  *   picture does, freed at once and kept per step.
  *
- * The step a view is copied onto is held first when its link says Apply
- * cannot pose what its picture shows (`heldByLink`).
+ * The step a view is copied onto is held first when Apply cannot pose what
+ * its picture shows (`viewHeldBy`).
  *
  * Store-bound, React-free.
  */
@@ -36,12 +37,12 @@ import {
   type DiagramFoldStepSource,
   type DiagramStep,
 } from '../document/diagramDocument';
-import { heldByLink } from './applyView';
+import { viewHeldBy } from './applyView';
 import { chooseStepCreases, knownCreasesOf } from './captureCreases';
 import { capture3dFold, captureModel } from './captureFolded';
 import { CaptureEngineLostError } from './engineLoss';
 import type { DiagramLinkStatus } from './linkStatus';
-import { openLinkedPoseOf } from './openLinkedPose';
+import { openLinkedPoseOf, openSimulatorOf } from './openLinkedPose';
 import type { DiagramPattern } from './patternSource';
 import type { DiagramPoseSpatialView } from './poseController';
 import { flatPageOf, pageOfFold } from './poseCarry';
@@ -67,6 +68,8 @@ export type StepViewRead =
    * Apply would pose.
    */
   | { status: 'needs-refresh' }
+  /** The step a view is copied onto is Simulated, folded part way, and only Pose has its model (`viewHeldBy`). */
+  | { status: 'needs-pose' }
   /** Its paper could not be read, or the step it is cannot be posed. */
   | { status: 'unread' };
 
@@ -79,6 +82,8 @@ export interface StepViewLive {
   open: DiagramPoseSpatialView | null;
   /** How its link stands now (`linkStatusNow`); null for a step that is not linked. */
   link: DiagramLinkStatus | null;
+  /** Pose's simulator is up on it, shown as Simulated (`openSimulatorOf`): it has the model, whatever the step keeps. */
+  simulating?: boolean;
 }
 
 const NOTHING_LIVE: StepViewLive = { open: null, link: null };
@@ -100,11 +105,12 @@ export function stepViewNow(
   if (isLockedStep(step) || (source?.kind !== 'cp' && source?.kind !== 'fold-step'))
     return { status: 'unread' };
   const { render } = source;
-  const held = role === 'target' ? heldByLink(render, live.link) : null;
+  const held = role === 'target' ? viewHeldBy(render, live.link, live.simulating) : null;
   if (held) return { status: held };
   switch (render.mode) {
     case 'crease-pattern':
-      return read(render, { mode: 'crease-pattern' });
+    case 'simulated':
+      return read(render, { mode: render.mode });
     case 'folded-flat': {
       // A picture alone keeps no faces, nor would a Refresh: a crease pattern open in Pose holds its fold.
       if (step.picture?.kind !== 'scene') {
@@ -139,7 +145,11 @@ export async function readStepView(step: DiagramStep, role: StepViewRole): Promi
   try {
     const live: StepViewLive =
       role === 'target'
-        ? { open: openLinkedPoseOf(step.id)?.spatial ?? null, link: linkStatusNow(step) }
+        ? {
+            open: openLinkedPoseOf(step.id)?.spatial ?? null,
+            link: linkStatusNow(step),
+            simulating: openSimulatorOf(step.id) !== null,
+          }
         : NOTHING_LIVE;
     const now = stepViewNow(step, role, live);
     if (now.status !== 'replay' && now.status !== 'on-press') return now;

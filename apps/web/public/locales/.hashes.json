@@ -7807,7 +7807,18 @@
     "dialogs:diagramExport.brokenLinkStep": "633d12366c20",
     "dialogs:diagramExport.brokenLinkSteps": "aa901b534144",
     "dialogs:diagramExport.newBadge": "18fdd549b2ed",
-    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79",
+    "panels:diagram.pose.copyViewApplySimulatedHint": "a11e56e648f8",
+    "panels:diagram.pose.copyViewApplyStepsSimulatedHint_one": "e1a13e9b4819",
+    "panels:diagram.pose.copyViewApplyStepsSimulatedHint_other": "87c11e06c65b",
+    "panels:diagram.pose.copyViewFoldAgain": "8826253623b2",
+    "panels:diagram.pose.copyViewLeftNotSimulated_one": "affa6a63ab98",
+    "panels:diagram.pose.copyViewLeftNotSimulated_other": "5dacbb2fb746",
+    "panels:diagram.pose.copyViewLeftPose_one": "183bdf04cab8",
+    "panels:diagram.pose.copyViewLeftPose_other": "183bdf04cab8",
+    "panels:diagram.pose.copyViewNoneSimulated": "bb385f7294f6",
+    "panels:diagram.pose.copyViewPoseTarget": "a48ab261e1d8",
+    "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15617,7 +15628,18 @@
     "dialogs:diagramExport.brokenLinkStep": "633d12366c20",
     "dialogs:diagramExport.brokenLinkSteps": "aa901b534144",
     "dialogs:diagramExport.newBadge": "18fdd549b2ed",
-    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79",
+    "panels:diagram.pose.copyViewApplySimulatedHint": "a11e56e648f8",
+    "panels:diagram.pose.copyViewApplyStepsSimulatedHint_one": "e1a13e9b4819",
+    "panels:diagram.pose.copyViewApplyStepsSimulatedHint_other": "87c11e06c65b",
+    "panels:diagram.pose.copyViewFoldAgain": "8826253623b2",
+    "panels:diagram.pose.copyViewLeftNotSimulated_one": "affa6a63ab98",
+    "panels:diagram.pose.copyViewLeftNotSimulated_other": "5dacbb2fb746",
+    "panels:diagram.pose.copyViewLeftPose_one": "183bdf04cab8",
+    "panels:diagram.pose.copyViewLeftPose_other": "183bdf04cab8",
+    "panels:diagram.pose.copyViewNoneSimulated": "bb385f7294f6",
+    "panels:diagram.pose.copyViewPoseTarget": "a48ab261e1d8",
+    "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -23429,7 +23451,18 @@
     "dialogs:diagramExport.brokenLinkStep": "633d12366c20",
     "dialogs:diagramExport.brokenLinkSteps": "aa901b534144",
     "dialogs:diagramExport.newBadge": "18fdd549b2ed",
-    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79",
+    "panels:diagram.pose.copyViewApplySimulatedHint": "a11e56e648f8",
+    "panels:diagram.pose.copyViewApplyStepsSimulatedHint_one": "e1a13e9b4819",
+    "panels:diagram.pose.copyViewApplyStepsSimulatedHint_other": "87c11e06c65b",
+    "panels:diagram.pose.copyViewFoldAgain": "8826253623b2",
+    "panels:diagram.pose.copyViewLeftNotSimulated_one": "affa6a63ab98",
+    "panels:diagram.pose.copyViewLeftNotSimulated_other": "5dacbb2fb746",
+    "panels:diagram.pose.copyViewLeftPose_one": "183bdf04cab8",
+    "panels:diagram.pose.copyViewLeftPose_other": "183bdf04cab8",
+    "panels:diagram.pose.copyViewNoneSimulated": "bb385f7294f6",
+    "panels:diagram.pose.copyViewPoseTarget": "a48ab261e1d8",
+    "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -30764,7 +30797,15 @@
     "dialogs:diagramExport.brokenLinkStep": "633d12366c20",
     "dialogs:diagramExport.brokenLinkSteps": "aa901b534144",
     "dialogs:diagramExport.newBadge": "18fdd549b2ed",
-    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79",
+    "panels:diagram.pose.copyViewApplySimulatedHint": "a11e56e648f8",
+    "panels:diagram.pose.copyViewApplyStepsSimulatedHint_other": "87c11e06c65b",
+    "panels:diagram.pose.copyViewFoldAgain": "8826253623b2",
+    "panels:diagram.pose.copyViewLeftNotSimulated_other": "5dacbb2fb746",
+    "panels:diagram.pose.copyViewLeftPose_other": "183bdf04cab8",
+    "panels:diagram.pose.copyViewNoneSimulated": "bb385f7294f6",
+    "panels:diagram.pose.copyViewPoseTarget": "a48ab261e1d8",
+    "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -38099,7 +38140,15 @@
     "dialogs:diagramExport.brokenLinkStep": "633d12366c20",
     "dialogs:diagramExport.brokenLinkSteps": "aa901b534144",
     "dialogs:diagramExport.newBadge": "18fdd549b2ed",
-    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79",
+    "panels:diagram.pose.copyViewApplySimulatedHint": "a11e56e648f8",
+    "panels:diagram.pose.copyViewApplyStepsSimulatedHint_other": "87c11e06c65b",
+    "panels:diagram.pose.copyViewFoldAgain": "8826253623b2",
+    "panels:diagram.pose.copyViewLeftNotSimulated_other": "5dacbb2fb746",
+    "panels:diagram.pose.copyViewLeftPose_other": "183bdf04cab8",
+    "panels:diagram.pose.copyViewNoneSimulated": "bb385f7294f6",
+    "panels:diagram.pose.copyViewPoseTarget": "a48ab261e1d8",
+    "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -45909,7 +45958,18 @@
     "dialogs:diagramExport.brokenLinkStep": "633d12366c20",
     "dialogs:diagramExport.brokenLinkSteps": "aa901b534144",
     "dialogs:diagramExport.newBadge": "18fdd549b2ed",
-    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79",
+    "panels:diagram.pose.copyViewApplySimulatedHint": "a11e56e648f8",
+    "panels:diagram.pose.copyViewApplyStepsSimulatedHint_one": "e1a13e9b4819",
+    "panels:diagram.pose.copyViewApplyStepsSimulatedHint_other": "87c11e06c65b",
+    "panels:diagram.pose.copyViewFoldAgain": "8826253623b2",
+    "panels:diagram.pose.copyViewLeftNotSimulated_one": "affa6a63ab98",
+    "panels:diagram.pose.copyViewLeftNotSimulated_other": "5dacbb2fb746",
+    "panels:diagram.pose.copyViewLeftPose_one": "183bdf04cab8",
+    "panels:diagram.pose.copyViewLeftPose_other": "183bdf04cab8",
+    "panels:diagram.pose.copyViewNoneSimulated": "bb385f7294f6",
+    "panels:diagram.pose.copyViewPoseTarget": "a48ab261e1d8",
+    "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -53719,7 +53779,18 @@
     "dialogs:diagramExport.brokenLinkStep": "633d12366c20",
     "dialogs:diagramExport.brokenLinkSteps": "aa901b534144",
     "dialogs:diagramExport.newBadge": "18fdd549b2ed",
-    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79",
+    "panels:diagram.pose.copyViewApplySimulatedHint": "a11e56e648f8",
+    "panels:diagram.pose.copyViewApplyStepsSimulatedHint_one": "e1a13e9b4819",
+    "panels:diagram.pose.copyViewApplyStepsSimulatedHint_other": "87c11e06c65b",
+    "panels:diagram.pose.copyViewFoldAgain": "8826253623b2",
+    "panels:diagram.pose.copyViewLeftNotSimulated_one": "affa6a63ab98",
+    "panels:diagram.pose.copyViewLeftNotSimulated_other": "5dacbb2fb746",
+    "panels:diagram.pose.copyViewLeftPose_one": "183bdf04cab8",
+    "panels:diagram.pose.copyViewLeftPose_other": "183bdf04cab8",
+    "panels:diagram.pose.copyViewNoneSimulated": "bb385f7294f6",
+    "panels:diagram.pose.copyViewPoseTarget": "a48ab261e1d8",
+    "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -61054,6 +61125,14 @@
     "dialogs:diagramExport.brokenLinkStep": "633d12366c20",
     "dialogs:diagramExport.brokenLinkSteps": "aa901b534144",
     "dialogs:diagramExport.newBadge": "18fdd549b2ed",
-    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79",
+    "panels:diagram.pose.copyViewApplySimulatedHint": "a11e56e648f8",
+    "panels:diagram.pose.copyViewApplyStepsSimulatedHint_other": "87c11e06c65b",
+    "panels:diagram.pose.copyViewFoldAgain": "8826253623b2",
+    "panels:diagram.pose.copyViewLeftNotSimulated_other": "5dacbb2fb746",
+    "panels:diagram.pose.copyViewLeftPose_other": "183bdf04cab8",
+    "panels:diagram.pose.copyViewNoneSimulated": "bb385f7294f6",
+    "panels:diagram.pose.copyViewPoseTarget": "a48ab261e1d8",
+    "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337"
   }
 }

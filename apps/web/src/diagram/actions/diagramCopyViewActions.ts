@@ -15,9 +15,9 @@ import type { StepViewMode } from '../capture/stepViewCarry';
  * Out of Pose, the same row for the steps selected, one or several
  * (`implementation-plans/diagram-batch-copy-view.md`).
  *
- * The row is always there for a step shown in 3D, flat or as a crease
- * pattern, held with its reason when nothing can be copied, so the rows under
- * it never move; the reason sits in a place kept for it under the controls.
+ * The row is always there for a step shown in 3D, flat, as a crease pattern
+ * or Simulated, held with its reason when nothing can be copied, so the rows
+ * under it never move; the reason sits in a place kept for it under the controls.
  * Text says only what blocks: a view the press is still working out, or one
  * being read, says nothing.
  *
@@ -56,7 +56,11 @@ export type DiagramCopyViewApply =
    * than when it was posed, so it refused the view; or it is a Fold step's
    * flat picture keeping no faces on the paper, which a Refresh keeps.
    */
-  | { kind: 'refresh-target' };
+  | { kind: 'refresh-target' }
+  /** The step selected, Simulated and folded part way, keeps no model to draw again, which only Pose has. */
+  | { kind: 'pose-target' }
+  /** The step open in Pose shows its picture until Fold Again: its model is an earlier version's. */
+  | { kind: 'fold-again' };
 
 export interface DiagramCopyViewState {
   target: DiagramCopyViewTarget;
@@ -141,6 +145,10 @@ function shownAs(t: TFunction, mode: StepViewMode, number: number): string {
         'Step {{number}} is a crease pattern',
         { number }
       );
+    case 'simulated':
+      return t('panels:diagram.pose.copyViewShownSimulated', 'Step {{number}} is Simulated', {
+        number,
+      });
   }
 }
 
@@ -192,6 +200,8 @@ function rowHeldReason(t: TFunction, target: DiagramCopyViewTarget): string {
         'panels:diagram.pose.copyViewNoneCreasePattern',
         'No other step is shown as a crease pattern'
       );
+    case 'simulated':
+      return t('panels:diagram.pose.copyViewNoneSimulated', 'No other step is Simulated');
   }
 }
 
@@ -252,6 +262,16 @@ function applyHeldReason(t: TFunction, apply: DiagramCopyViewApply, number: numb
         'panels:diagram.pose.copyViewRefreshTarget',
         'Refresh this step to copy a view onto it'
       );
+    case 'pose-target':
+      return t(
+        'panels:diagram.pose.copyViewPoseTarget',
+        'Open this step in Pose to copy a view onto it'
+      );
+    case 'fold-again':
+      return t(
+        'panels:diagram.pose.copyViewFoldAgain',
+        'Fold this step again to copy a view onto it'
+      );
   }
 }
 
@@ -265,6 +285,8 @@ export function leftApply(why: StepLeftWhy): DiagramCopyViewApply {
       return { kind: 'not-carried', why };
     case 'needs-refresh':
       return { kind: 'refresh-target' };
+    case 'needs-pose':
+      return { kind: 'pose-target' };
     case 'unread':
       return { kind: 'unread', whose: 'target' };
     // The list holds no step past a newer build's card, so only an edit since the choice.
@@ -290,6 +312,13 @@ function leftReason(
       return notShownReason(t, mode, steps, count);
     case 'needs-refresh':
       return needRefreshReason(t, steps, count);
+    case 'needs-pose':
+      return t('panels:diagram.pose.copyViewLeftPose', {
+        count,
+        steps,
+        defaultValue_one: '{{steps}} must be opened in Pose first',
+        defaultValue_other: '{{steps}} must be opened in Pose first',
+      });
     case 'unread':
       return t('panels:diagram.pose.copyViewLeftUnread', {
         count,
@@ -355,6 +384,13 @@ function notShownReason(t: TFunction, mode: StepViewMode, steps: string, count: 
         defaultValue_one: '{{steps}} isn’t shown as a crease pattern',
         defaultValue_other: '{{steps}} aren’t shown as a crease pattern',
       });
+    case 'simulated':
+      return t('panels:diagram.pose.copyViewLeftNotSimulated', {
+        count,
+        steps,
+        defaultValue_one: '{{steps}} isn’t Simulated',
+        defaultValue_other: '{{steps}} aren’t Simulated',
+      });
   }
 }
 
@@ -396,9 +432,9 @@ function stepsLeftLine(
 /**
  * What Apply does, as its tooltip says it: a folded step takes the layer
  * spread with the view (`implementation-plans/diagram-copy-view-spread.md`),
- * and in 3D the light, which is fixed to the view
- * (`implementation-plans/diagram-step-light.md`, D9); a crease pattern has
- * no layers.
+ * and in 3D or Simulated the light, which is fixed to the view
+ * (`implementation-plans/diagram-step-light.md`, D9); a crease pattern and a
+ * simulated step have no layers to spread.
  */
 function applyHint(t: TFunction, target: DiagramCopyViewTarget, number: number): string {
   switch (target) {
@@ -412,6 +448,12 @@ function applyHint(t: TFunction, target: DiagramCopyViewTarget, number: number):
       return t(
         'panels:diagram.pose.copyViewApply3dHint',
         'Give this step the view, layer spread and light of step {{number}}',
+        { number }
+      );
+    case 'simulated':
+      return t(
+        'panels:diagram.pose.copyViewApplySimulatedHint',
+        'Give this step the view and light of step {{number}}',
         { number }
       );
     default:
@@ -440,6 +482,13 @@ function applyStepsHint(t: TFunction, mode: StepViewMode, count: number, number:
         defaultValue_one: 'Give {{count}} step the view, layer spread and light of step {{number}}',
         defaultValue_other:
           'Give {{count}} steps the view, layer spread and light of step {{number}}',
+      });
+    case 'simulated':
+      return t('panels:diagram.pose.copyViewApplyStepsSimulatedHint', {
+        count,
+        number,
+        defaultValue_one: 'Give {{count}} step the view and light of step {{number}}',
+        defaultValue_other: 'Give {{count}} steps the view and light of step {{number}}',
       });
     case 'folded-flat':
       return t('panels:diagram.pose.copyViewApplyStepsSpreadHint', {
@@ -517,9 +566,9 @@ function rowAround(
 }
 
 /**
- * The Copy view from row for a step shown in 3D, flat or as a crease
- * pattern. Previous step is chosen until another entry is, and is held — the
- * dropdown empty — when the step before cannot give its view; an entry
+ * The Copy view from row for a step shown in 3D, flat, as a crease pattern
+ * or Simulated. Previous step is chosen until another entry is, and is held —
+ * the dropdown empty — when the step before cannot give its view; an entry
  * chosen that is no longer listed is no choice.
  */
 export function buildDiagramCopyViewRow(

@@ -13,6 +13,13 @@
  * - 3D: `spatialPoseCarry.ts`, the same vote over each face's 3D frame;
  * - the cards between the two steps: `stepCards.ts`.
  *
+ * Simulated steps are the exception
+ * (`implementation-plans/diagram-simulated-copy-view-and-turn-model.md`): the
+ * simulator holds no face still, so its model turns a little as it folds and
+ * bends all over, and two of them share too little paper at one angle to vote
+ * by. It keeps the same frame at every fold %, so the camera itself is the
+ * view, and is copied, the cards applied.
+ *
  * The source's layer spread goes with its view, copied as it is
  * (`withSpreadOf`, `implementation-plans/diagram-copy-view-spread.md`): a
  * choice about the picture, which every pose verb keeps as it is, so no paper
@@ -20,6 +27,7 @@
  *
  * Pure: no React, no store, no engine.
  */
+import { IDENTITY_MAT3 } from '@treemaker/origami-simulator';
 import type { TurnKind } from '../../lib/steps/turn';
 import {
   creasePatternSide,
@@ -50,7 +58,7 @@ import {
 import { storedTurnOf } from './stepTurn';
 
 /** The ways a view is carried between two steps: a step takes a view only from a step shown its own way. */
-export type StepViewMode = 'folded-3d' | 'folded-flat' | 'crease-pattern';
+export type StepViewMode = 'folded-3d' | 'folded-flat' | 'crease-pattern' | 'simulated';
 
 /** Why a step has no view to give or take in this build. */
 export type StepViewAbsence =
@@ -58,8 +66,6 @@ export type StepViewAbsence =
   | 'locked'
   /** An upload, a References step, or a step not folded from creases. */
   | 'not-folded'
-  /** Simulated: a new view means drawing it again from the simulator. */
-  | 'simulated'
   /** A Defox picture. */
   | 'defox'
   /** A flat fold drawn in Perspective (`drawnInPerspective`): its page is not kept (a follow-up). */
@@ -67,7 +73,21 @@ export type StepViewAbsence =
 
 /** Whether a step shown so has a view to give and to take. */
 export function isStepViewMode(mode: StepViewMode | StepViewAbsence): mode is StepViewMode {
-  return mode === 'folded-3d' || mode === 'folded-flat' || mode === 'crease-pattern';
+  return (
+    mode === 'folded-3d' ||
+    mode === 'folded-flat' ||
+    mode === 'crease-pattern' ||
+    mode === 'simulated'
+  );
+}
+
+/**
+ * Whether a view shown `mode` is all in the render, so it is carried exactly
+ * however far apart two steps are: a crease pattern is the paper itself, and
+ * a simulated step's view is its camera.
+ */
+export function carriedExactly(mode: StepViewMode): boolean {
+  return mode === 'crease-pattern' || mode === 'simulated';
 }
 
 /** How a render shows its paper, for a view carry, or why it has no view to carry. */
@@ -75,8 +95,6 @@ function viewModeOfRender(render: DiagramCpRender): StepViewMode | StepViewAbsen
   switch (render.mode) {
     case 'defox':
       return 'defox';
-    case 'simulated':
-      return 'simulated';
     case 'folded-flat':
       return drawnInPerspective(render) ? 'perspective' : 'folded-flat';
     default:
@@ -100,8 +118,8 @@ export type StepViewModel =
    * turn applied, as a stored picture keeps it (`flatPageOf`).
    */
   | { mode: 'folded-flat'; page: PaperMap }
-  /** A crease pattern is the paper itself: its render says all. */
-  | { mode: 'crease-pattern' };
+  /** A crease pattern is the paper itself, and a simulated step's view its camera: the render says all (`carriedExactly`). */
+  | { mode: 'crease-pattern' | 'simulated' };
 
 /** One end of a carry: the step's render now, and its paper. */
 export interface StepViewEnd {
@@ -118,12 +136,13 @@ export type CarriedStepView =
        * (`withSpreadOf`): in 3D the camera's yaw, pitch and orient and the
        * spread (its zoom and side its own); flat, the side, the turn and the
        * spread (its layer solution and presentation its own); a crease
-       * pattern's turn, side and Flip creases.
+       * pattern's turn, side and Flip creases; a simulated step's camera, as
+       * in 3D (its zoom, fold % and positions its own).
        */
       render: DiagramCpRender;
       /** The target already shows this view, its layers spread alike: applying it would change nothing. */
       same: boolean;
-      /** The share of the paper the view keeps where the source shows it, 0–1; 1 for a crease pattern. */
+      /** The share of the paper the view keeps where the source shows it, 0–1; 1 where none is asked (`carriedExactly`). */
       kept: number;
     }
   | {
@@ -249,6 +268,15 @@ export function carriedStepView(
   if (from.mode === 'crease-pattern' && to.mode === 'crease-pattern') {
     const render = carriedCreasePattern(from, to, cards);
     return { status: 'carried', render, same: sameCreasePattern(render, to), kept: 1 };
+  }
+  if (from.mode === 'simulated' && to.mode === 'simulated') {
+    const view = carriedSpatialCamera(from.view, to.view, IDENTITY_MAT3, cards);
+    return {
+      status: 'carried',
+      render: { ...to, view },
+      same: sameSpatialView(view, to.view),
+      kept: 1,
+    };
   }
   return { status: 'not-carried', why: 'different-mode', kept: 0 };
 }

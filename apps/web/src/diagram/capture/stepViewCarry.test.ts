@@ -97,6 +97,11 @@ describe('stepViewModeOf', () => {
         cpStep('c', { mode: 'folded-3d', camera: DEFAULT_FOLDED_3D_CAMERA, side: 'front' })
       )
     ).toBe('folded-3d');
+    expect(
+      stepViewModeOf(
+        cpStep('s', { mode: 'simulated', foldPercent: 50, view: DEFAULT_SIMULATED_VIEW })
+      )
+    ).toBe('simulated');
     expect(stepViewModeOf(foldStepStep('d'))).toBe('folded-flat');
     const diagramShown = {
       kind: 'diagram' as const,
@@ -120,11 +125,6 @@ describe('stepViewModeOf', () => {
     expect(stepViewModeOf({ ...cpStep('a'), unknown: { later: true } })).toBe('locked');
     expect(stepViewModeOf(createStep(() => 'b'))).toBe('not-folded');
     expect(stepViewModeOf(referencesStep('c'))).toBe('not-folded');
-    expect(
-      stepViewModeOf(
-        cpStep('d', { mode: 'simulated', foldPercent: 50, view: DEFAULT_SIMULATED_VIEW })
-      )
-    ).toBe('simulated');
     expect(stepViewModeOf(cpStep('e', { mode: 'defox', snapshot: 'snap' }))).toBe('defox');
     const perspective = {
       kind: 'perspective' as const,
@@ -588,16 +588,98 @@ describe('carriedStepView between 3D steps', () => {
   });
 });
 
+describe('carriedStepView between simulated steps', () => {
+  const source: FoldedFigureCamera = { yaw: 0.7, pitch: -0.4, zoom: 1.3 };
+  const simulatedEnd = (
+    view: FoldedFigureCamera,
+    extra: Partial<Extract<DiagramCpRender, { mode: 'simulated' }>> = {}
+  ): StepViewEnd => ({
+    render: { mode: 'simulated', foldPercent: 40, view, ...extra },
+    model: { mode: 'simulated' },
+  });
+
+  it('gives the camera as it is, at any two fold percents, the target’s zoom, fold % and positions its own', () => {
+    const shape = { sheet: 'sk1:sheet', state: 'ss1:AAAAAA==', settled: true };
+    const target = simulatedEnd({ yaw: 2, pitch: 0.1, zoom: 0.8 }, { foldPercent: 95, shape });
+    expect(carriedStepView(simulatedEnd(source), target, [])).toEqual({
+      status: 'carried',
+      render: {
+        mode: 'simulated',
+        foldPercent: 95,
+        view: { yaw: source.yaw, pitch: source.pitch, zoom: 0.8 },
+        shape,
+      },
+      same: false,
+      kept: 1,
+    });
+  });
+
+  it('is the same view when the target is turned so already, whatever its zoom and fold %', () => {
+    const target = simulatedEnd({ ...source, zoom: 2 }, { foldPercent: 0 });
+    const carried = carriedStepView(simulatedEnd(source), target, []);
+    expect(carried).toMatchObject({ status: 'carried', render: target.render, same: true });
+  });
+
+  it('keeps the model turned as the source shows it turned (`orient`), and turns none that is not', () => {
+    const orient = [...rotationAbout(normalize([1, 2, -0.5])!, 2.2)] as Mat3;
+    const turned = simulatedEnd({ ...source, orient });
+    const plain = simulatedEnd({ ...source, zoom: 1 });
+    const there = carriedRender(turned, plain, []);
+    if (there.mode !== 'simulated') throw new Error('simulated');
+    expect(apart(viewRotationFor(there.view), viewRotationFor({ ...source, orient }))).toBeLessThan(
+      1e-12
+    );
+    const back = carriedRender(simulatedEnd(source), turned, []);
+    if (back.mode !== 'simulated') throw new Error('simulated');
+    expect(apart(viewRotationFor(back.view), viewRotationFor(source))).toBeLessThan(1e-12);
+  });
+
+  it('turns by the cards between the two as a 3D step does, there and back', () => {
+    const model = fixture('hinge_90');
+    for (const cards of CARD_SETS) {
+      const there = carriedRender(
+        simulatedEnd(source),
+        simulatedEnd(DEFAULT_SIMULATED_VIEW),
+        cards
+      );
+      const spatial = carriedRender(
+        spatialEnd(model, source),
+        spatialEnd(model, DEFAULT_SIMULATED_VIEW),
+        cards
+      );
+      if (there.mode !== 'simulated' || spatial.mode !== 'folded-3d') throw new Error('mode');
+      expect(apart(viewRotationFor(there.view), viewRotationFor(spatial.camera))).toBeLessThan(
+        1e-12
+      );
+      const again = carriedRender(
+        simulatedEnd(there.view),
+        simulatedEnd(DEFAULT_SIMULATED_VIEW),
+        undoneCards(cards)
+      );
+      if (again.mode !== 'simulated') throw new Error('simulated');
+      expect(apart(viewRotationFor(again.view), viewRotationFor(source))).toBeLessThan(1e-12);
+    }
+  });
+});
+
 describe('carriedStepView between steps shown different ways', () => {
-  it('carries nothing between a flat step, a crease pattern and a 3D step', () => {
+  it('carries nothing between a flat step, a crease pattern, a 3D step and a simulated one', () => {
     const flat = flatEnd(bookFold('left'), 'front', 30);
     const pattern = patternEnd({ mode: 'crease-pattern', rotationDeg: 0 });
     const spatial = spatialEnd(fixture('box_90'), DEFAULT_FOLDED_3D_CAMERA);
+    const simulated: StepViewEnd = {
+      render: { mode: 'simulated', foldPercent: 40, view: DEFAULT_SIMULATED_VIEW },
+      model: { mode: 'simulated' },
+    };
     const none = { status: 'not-carried', why: 'different-mode', kept: 0 };
     expect(carriedStepView(flat, pattern, [])).toEqual(none);
     expect(carriedStepView(pattern, flat, [])).toEqual(none);
     expect(carriedStepView(spatial, flat, [])).toEqual(none);
     expect(carriedStepView(flat, spatial, [])).toEqual(none);
+    for (const other of [flat, pattern, spatial]) {
+      expect(carriedStepView(simulated, other, [])).toEqual(none);
+      expect(carriedStepView(other, simulated, [])).toEqual(none);
+    }
     // A render and a model that disagree carry nothing either.
     expect(carriedStepView({ ...flat, model: { mode: 'crease-pattern' } }, flat, [])).toEqual(none);
   });
@@ -605,12 +687,12 @@ describe('carriedStepView between steps shown different ways', () => {
   it('carries nothing from or onto a picture with no view to carry', () => {
     const flat = flatEnd(bookFold('left'), 'front', 30);
     const none = { status: 'not-carried', why: 'different-mode', kept: 0 };
-    const simulated: StepViewEnd = {
-      render: { mode: 'simulated', foldPercent: 40, view: DEFAULT_SIMULATED_VIEW },
+    const defox: StepViewEnd = {
+      render: { mode: 'defox', snapshot: 'snap' },
       model: { mode: 'crease-pattern' },
     };
-    expect(carriedStepView(simulated, flat, [])).toEqual(none);
-    expect(carriedStepView(simulated, simulated, [])).toEqual(none);
+    expect(carriedStepView(defox, flat, [])).toEqual(none);
+    expect(carriedStepView(defox, defox, [])).toEqual(none);
     const presentation = {
       kind: 'perspective',
       camera: DEFAULT_FOLDED_3D_CAMERA,

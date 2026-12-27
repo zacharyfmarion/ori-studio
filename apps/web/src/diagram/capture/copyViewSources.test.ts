@@ -16,7 +16,7 @@ vi.mock('./stepViewCarry', async (importOriginal) => ({
   stepViewModeOf: (step: { id: string }) => modes.get(step.id) ?? 'not-folded',
 }));
 
-type Shown = 'folded-3d' | 'folded-flat' | 'crease-pattern' | 'simulated';
+type Shown = 'folded-3d' | 'folded-flat' | 'crease-pattern' | 'simulated' | 'defox';
 
 /** A step shown `shown`; a flat one keeps its faces on the paper unless `faces` is false. */
 function step(id: string, shown: Shown, faces = true): DiagramStep {
@@ -39,7 +39,7 @@ describe('the steps Copy view from offers', () => {
       step('b', 'folded-3d'),
       step('c', 'folded-flat', false),
       step('d', 'crease-pattern'),
-      step('e', 'simulated'),
+      step('e', 'defox'),
       step('f', 'folded-flat'),
       step('g', 'folded-flat')
     );
@@ -82,6 +82,23 @@ describe('the steps Copy view from offers', () => {
       listed: [{ id: 'c', number: 3, gives: { kind: 'view' } }],
     });
     expect(copyViewSourcesOf(document, new Set(['c'])).listed.map(({ id }) => id)).toEqual(['b']);
+  });
+
+  it('lists a simulated step for the simulated ones alone, whatever else is shown in 3D', () => {
+    const document = diagram(
+      step('a', 'simulated', false),
+      step('b', 'folded-3d'),
+      step('c', 'simulated')
+    );
+    expect(copyViewSourcesOf(document, new Set(['c']))).toEqual({
+      previous: { id: 'b', number: 2, gives: { kind: 'shown-as', mode: 'folded-3d' } },
+      listed: [{ id: 'a', number: 1, gives: { kind: 'view' } }],
+    });
+    expect(copyViewSourcesOf(document, new Set(['b'])).previous).toEqual({
+      id: 'a',
+      number: 1,
+      gives: { kind: 'shown-as', mode: 'simulated' },
+    });
   });
 
   it('asks a flat step for its faces on the paper, and a 3D step or a crease pattern for none', () => {

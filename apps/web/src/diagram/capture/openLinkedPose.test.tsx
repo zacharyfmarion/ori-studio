@@ -1,7 +1,14 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
-import { publishOpenLinkedPose, useOpenLinkedPose } from './openLinkedPose';
+import {
+  openSimulatorOf,
+  publishOpenLinkedPose,
+  publishOpenSimulator,
+  useOpenLinkedPose,
+  useOpenSimulator,
+  type OpenSimulator,
+} from './openLinkedPose';
 import type { DiagramLinkedPose } from './useDiagramLinkedPose';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -24,7 +31,7 @@ const pose = (): DiagramLinkedPose => ({
   showAs: async () => true,
   setSide: async () => true,
   setFlipCreases: async () => true,
-  simulate: async () => {},
+  simulate: async () => null,
   wantsSave: () => false,
   spread: null,
   preview: null,
@@ -49,6 +56,46 @@ describe('the open step’s linked Pose', () => {
     expect(seen.at(-1)).toBeNull();
     act(() => root.render(<Probe stepId="step-a" />));
     act(() => publishOpenLinkedPose(null, null));
+    expect(seen.at(-1)).toBeNull();
+    act(() => root.unmount());
+  });
+});
+
+describe('the live simulator Pose shows for a step', () => {
+  const simulator = (state: OpenSimulator['state']): OpenSimulator => ({
+    state,
+    turned: false,
+    applyView: async () => 'applied',
+  });
+
+  it('reaches a surface asking for that step, and no other, for as long as it is up', () => {
+    const seen: (OpenSimulator | null)[] = [];
+    function Probe({ stepId }: { stepId: string }) {
+      seen.push(useOpenSimulator(stepId));
+      return null;
+    }
+    const root = createRoot(document.createElement('div'));
+    act(() => root.render(<Probe stepId="step-a" />));
+    const [loading, ready, next] = [simulator('loading'), simulator('ready'), simulator('loading')];
+    let takeBack = () => {};
+    act(() => void (takeBack = publishOpenSimulator('step-a', loading)));
+    expect(seen.at(-1)).toBe(loading);
+    expect(openSimulatorOf('step-a')).toBe(loading);
+    expect(openSimulatorOf('step-b')).toBeNull();
+    let takeReady = () => {};
+    act(() => {
+      takeBack();
+      takeReady = publishOpenSimulator('step-a', ready);
+    });
+    expect(seen.at(-1)).toBe(ready);
+    act(() => root.render(<Probe stepId="step-b" />));
+    expect(seen.at(-1)).toBeNull();
+    // Another step's came up before the first one's was taken back: that leaves it alone.
+    let takeNext = () => {};
+    act(() => void (takeNext = publishOpenSimulator('step-b', next)));
+    act(() => takeReady());
+    expect(seen.at(-1)).toBe(next);
+    act(() => takeNext());
     expect(seen.at(-1)).toBeNull();
     act(() => root.unmount());
   });

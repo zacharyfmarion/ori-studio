@@ -158,6 +158,25 @@ describe('the rings’ target', () => {
     expect(gesture.move(pointer(onCircle(40), finger))).toBe(false);
   });
 
+  it('offers the open hand over a ring, the closed one while it holds one, and none elsewhere', () => {
+    const bound = binding();
+    const { target } = targetOf();
+    mount(bound, target);
+    const gesture = rings.gesture!;
+    const hover = (at: readonly [number, number]) => gesture.move({ ...pointer(at), buttons: 0 });
+    expect(gesture.cursor!()).toBeNull();
+    hover(onCircle(45));
+    expect(gesture.cursor!()).toBe('grab');
+    gesture.down(pointer(onCircle(45), { type: 'pointerdown' }));
+    expect(gesture.cursor!()).toBe('grabbing');
+    // Off the circle, still in hand.
+    gesture.move(pointer([600, 100]));
+    expect(gesture.cursor!()).toBe('grabbing');
+    gesture.end(pointer(onCircle(60), { type: 'pointerup' }));
+    hover([100, 100]);
+    expect(gesture.cursor!()).toBeNull();
+  });
+
   it('builds the gesture once for a binding and a target, however often the pane renders', () => {
     const bound = binding();
     const { target } = targetOf();

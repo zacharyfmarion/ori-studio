@@ -8,7 +8,7 @@
  * Pure: no React, no store.
  */
 import { posedRenderOf, type DiagramStep } from '../document/diagramDocument';
-import { heldByLink } from './applyView';
+import { viewHeldBy } from './applyView';
 import type { DiagramLinkStatus } from './linkStatus';
 import type { PassedStepView, PassedStepViews, StepLeftWhy } from './passedStepViews';
 
@@ -27,10 +27,13 @@ export function stepGivenView(
   const left = view.kind === 'left' ? view.why : null;
   // Told whatever its link says: a Refresh would give it the view no more than it has it now.
   if (left === 'shown-another-way' || left === 'past-newer-card') return left;
+  const same = view.kind === 'view' && view.same;
+  // Its pattern as it was, a step that shows the view already has nothing to be drawn from again.
+  if (same && link !== 'stale' && link !== 'missing') return 'same';
   const render = posedRenderOf(step.source);
-  const held = render && heldByLink(render, link);
+  const held = render && viewHeldBy(render, link);
   if (held) return held;
-  return left ?? (view.kind === 'view' && view.same ? 'same' : 'given');
+  return left ?? (same ? 'same' : 'given');
 }
 
 /**

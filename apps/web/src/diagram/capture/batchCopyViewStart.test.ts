@@ -62,9 +62,11 @@ function start(edits: readonly DiagramDocument[], now: DiagramDocument, ids: rea
     ),
     (step): StepViewNow => {
       read.push(step.id);
+      const { render } = step.source as { render: DiagramCpRender };
+      if (render.mode === 'simulated')
+        return { status: 'read', end: { render, model: { mode: 'simulated' } } };
       const page = flatPageOf(step);
       if (typeof page === 'string') throw new Error(page);
-      const { render } = step.source as { render: DiagramCpRender };
       return { status: 'read', end: { render, model: { mode: 'folded-flat', page } } };
     }
   );
@@ -151,6 +153,23 @@ describe('what the list of steps to copy from starts on', () => {
     const other = edited(run, spatial('3', 2));
     expect(start([], other, ['2', '3'])).toEqual({ starts: '2', read: [] });
     expect(start([run], other, ['2', '3'])).toEqual({ starts: '3', read: [] });
+  });
+
+  it('tells simulated steps by their cameras and lights, never by how far they are folded', () => {
+    const simulated = (id: string, yaw: number, foldPercent: number): DiagramStep =>
+      cpStep(id, {
+        mode: 'simulated',
+        foldPercent,
+        view: { ...DEFAULT_FOLDED_3D_CAMERA, yaw },
+      });
+    const run = diagram(simulated('1', 1, 0), simulated('2', 1, 30), simulated('3', 1, 60));
+    expect(start([run], edited(run, simulated('3', 2, 60)), ['2', '3']).starts).toBe('3');
+    // Folded further: no view changed, and no view is copied by it.
+    expect(start([run], edited(run, simulated('3', 1, 90)), ['2', '3']).starts).toBe('previous');
+    const light = { enabled: true, azimuth: 10, elevation: 45 };
+    expect(start([run], edited(run, { ...simulated('3', 1, 60), light }), ['2', '3']).starts).toBe(
+      '3'
+    );
   });
 
   it('counts a light for a step in 3D, which is given with its view, and for no other', () => {

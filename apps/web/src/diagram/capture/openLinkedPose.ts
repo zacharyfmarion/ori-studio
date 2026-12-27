@@ -10,6 +10,8 @@
  */
 import { useSyncExternalStore } from 'react';
 import type { PaperLight } from '../../lib/paper/paperStyle';
+import type { DiagramSimulatedView } from '../document/diagramDocument';
+import type { AppliedStepView } from './applyView';
 import type { DiagramLinkedPose } from './useDiagramLinkedPose';
 
 let open: { stepId: string; pose: DiagramLinkedPose } | null = null;
@@ -47,7 +49,7 @@ export function openLinkedPoseOf(stepId: string): DiagramLinkedPose | null {
  * the light with its picture (`diagram-step-light.md`, D7). Registered by the
  * view while it is up.
  */
-type SimulatedSaveNow = (light?: PaperLight | null) => Promise<void> | void;
+type SimulatedSaveNow = (light?: PaperLight | null) => Promise<unknown> | void;
 
 let saveNow: { stepId: string; run: SimulatedSaveNow } | null = null;
 
@@ -76,7 +78,57 @@ export function simulatedSaveNow(stepId: string): boolean {
 export function simulatedRelightNow(
   stepId: string,
   light: PaperLight | null
-): Promise<void> | null {
+): Promise<unknown> | null {
   if (saveNow === null || saveNow.stepId !== stepId) return null;
   return saveNow.run(light) ?? Promise.resolve();
+}
+
+/** The live simulator Pose shows for a step, as Copy view from asks of it. */
+export interface OpenSimulator {
+  /** Its model is still loading, it is live, or it shows the step's picture until Fold Again (`outdated`). */
+  readonly state: 'loading' | 'ready' | 'outdated';
+  /** Its camera is turned away from where the step is saved: another step's view turns it even if the step has it. */
+  readonly turned: boolean;
+  /**
+   * Turn it to look the way `view` does, its zoom its own, and save what it
+   * shows from there as one undo step "Apply view": the paper as it is, moved
+   * or not since the step was saved, in `light`, given to the step with its
+   * picture (null for the diagram's; undefined leaves the step's own).
+   */
+  readonly applyView: (
+    view: DiagramSimulatedView,
+    light?: PaperLight | null
+  ) => Promise<AppliedStepView>;
+}
+
+let simulator: { stepId: string; view: OpenSimulator } | null = null;
+const simulatorListeners = new Set<() => void>();
+
+function subscribeSimulator(listener: () => void): () => void {
+  simulatorListeners.add(listener);
+  return () => simulatorListeners.delete(listener);
+}
+
+/** Say how `stepId`'s live simulator stands, until the returned function takes it back. */
+export function publishOpenSimulator(stepId: string, view: OpenSimulator): () => void {
+  const entry = { stepId, view };
+  const set = (next: typeof simulator) => {
+    simulator = next;
+    for (const listener of simulatorListeners) listener();
+  };
+  set(entry);
+  return () => {
+    if (simulator === entry) set(null);
+  };
+}
+
+/** The live simulator Pose shows for `stepId`; null while it shows none. */
+export function useOpenSimulator(stepId: string): OpenSimulator | null {
+  const current = useSyncExternalStore(subscribeSimulator, () => simulator);
+  return current !== null && current.stepId === stepId ? current.view : null;
+}
+
+/** The live simulator Pose shows for `stepId`, for a verb run outside React. */
+export function openSimulatorOf(stepId: string): OpenSimulator | null {
+  return simulator !== null && simulator.stepId === stepId ? simulator.view : null;
 }

@@ -20,7 +20,11 @@ import {
   SIMULATOR_SHEET_KEY_PREFIX,
   type SimulatorShape,
 } from '../../simulator/simulatorShape';
-import type { DiagramSavedShape, DiagramSimulatedShape } from '../document/diagramDocument';
+import type {
+  DiagramSavedShape,
+  DiagramSimulatedRender,
+  DiagramSimulatedShape,
+} from '../document/diagramDocument';
 
 /** The fields Pose saves positions with: a shape with any other is another build's (decision 5). */
 const SAVED_SHAPE_KEYS: ReadonlySet<string> = new Set([
@@ -93,6 +97,17 @@ export function simulatorShapeOf(shape: DiagramSimulatedShape | undefined): Simu
   if (!state || !pins) return null;
   const opened: SimulatorShape = { sheet: saved.sheet, pins, posed: saved.posed === true, state };
   return simulatorShapeFits(opened) ? opened : null;
+}
+
+/**
+ * Whether a step's simulated picture can be drawn again, from another camera,
+ * with no simulator open (`recaptureSimulated`): from the positions it keeps,
+ * or, at 0% with none, from its flat sheet. Not one folded and saved without
+ * them, as every step was before they were kept, nor one whose positions
+ * another build saved: only Pose, folding it again, has those models.
+ */
+export function redrawnOutsidePose({ foldPercent, shape }: DiagramSimulatedRender): boolean {
+  return shape === undefined ? foldPercent === 0 : savedShapeOf(shape) !== null;
 }
 
 /** What the hands did to a step's stored shape: how many faces it pins, and whether it holds a pull's pose. */

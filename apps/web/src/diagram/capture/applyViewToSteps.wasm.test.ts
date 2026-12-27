@@ -12,17 +12,24 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { OristudioCpWorkerApi } from '../../workers/oristudioCpWorkerApi';
 import {
   createDiagram,
+  DEFAULT_SIMULATED_VIEW,
   stepById,
   type DiagramCpRender,
   type DiagramCpSource,
   type DiagramDocument,
   type DiagramPicture,
+  type DiagramSavedShape,
 } from '../document/diagramDocument';
+import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
+import { createSimulatorSession } from '../../simulator/simulatorSession';
+import { stepPattern } from '../../store/workspaceStore/diagramPatternSources';
 import { applyViewToSteps } from './applyViewToSteps';
 import { knownCreasesOf } from './captureCreases';
 import { refreshAllDiagramSteps, refreshDiagramSteps } from './captureQueue';
 import { HALVED, InProcessWorker, RAISED, WorkerErrorEvent } from './inProcessWorkers.testSupport';
+import { stepSheet } from './linkStatus';
 import { openInEdit, ownStep } from './ownedStep.testSupport';
+import { storedSimulatedShape } from './simulatedShape';
 import { patternOf, showLinkedStepAs } from './stepCaptureActions';
 import { keepStepHold } from './stepHold';
 import { stopStepsRun } from './stepsRun';
@@ -125,6 +132,49 @@ describe.skipIf(!wasmAvailable)('one step’s view given to several', () => {
     ) as DiagramDocument['steps'];
     useWorkspaceStore.setState({ diagram: { ...diagram(), steps } });
     expect(linkStatusNow(step(stepId))).toBe('stale');
+  }
+
+  /** A simulated step's render changed as `change` says, its picture left as it was: a file's. */
+  function shown(stepId: string, change: object): void {
+    const steps = diagram().steps.map((entry) =>
+      entry.id === stepId
+        ? {
+            ...entry,
+            source: { ...source(stepId), render: { ...source(stepId).render, ...change } },
+          }
+        : entry
+    ) as DiagramDocument['steps'];
+    useWorkspaceStore.setState({ diagram: { ...diagram(), steps } });
+  }
+
+  /** The positions Pose keeps with the step `stepId`, its simulator folded to `percent`. */
+  async function foldedTo(stepId: string, percent: number): Promise<DiagramSavedShape> {
+    const own = source(stepId);
+    const pattern = stepPattern(
+      { get: useWorkspaceStore.getState, set: useWorkspaceStore.setState } as never,
+      own.pattern!
+    )!;
+    const sheet = stepSheet(
+      own.scope,
+      knownCreasesOf(own),
+      pattern.document,
+      await pattern.sheets()
+    );
+    const fold = await pattern.simulationFold(sheet!);
+    await pattern.close();
+    const session = createSimulatorSession();
+    const { token } = session.load(fold!, {});
+    session.setFoldPercent(percent, token);
+    for (let tick = 0; tick < 5; tick += 1) await session.tick({ token });
+    const captured = session.sessionCapture({
+      view: DEFAULT_SIMULATED_VIEW,
+      size: 512,
+      style: diagramPaperStyle(diagram().style),
+      markHidden: true,
+      token,
+    })!;
+    session.dispose();
+    return storedSimulatedShape(captured.shape, captured.settled)!;
   }
 
   const nothingToUndo = () =>
@@ -477,6 +527,63 @@ describe.skipIf(!wasmAvailable)('one step’s view given to several', () => {
     expect(foldsSince(next)).toBe(0);
     expect(asked).not.toHaveBeenCalled();
     expect(undoable()).toEqual(['Apply view']);
+  });
+
+  it('gives a simulated step’s view, and its light, to those with a model to draw again, folding none', async () => {
+    const [first, flat, folded, old] = [
+      await ownStep(kernel, RAISED),
+      await ownStep(kernel, RAISED),
+      await ownStep(kernel, RAISED),
+      await ownStep(kernel, RAISED),
+    ];
+    const steps = [first, flat, folded, old];
+    for (const stepId of steps)
+      expect(await showLinkedStepAs(stepId, 'simulated', 'card')).toBe(true);
+    const light = { enabled: true, elevation: 45, azimuth: 210 };
+    // Turned at 0%, where a capture draws the flat sheet from any camera.
+    await pose(first, { view: { yaw: 1.1, pitch: 0.35, zoom: 1.5 } }, { azimuth: 210 });
+    // Posed part way: its positions kept with it, as Pose keeps them, and once without.
+    const shape = await foldedTo(folded, 60);
+    shown(folded, { foldPercent: 60, shape });
+    shown(old, { foldPercent: 60 });
+    nothingToUndo();
+    const before = diagram();
+    const next = engines.length;
+
+    const came = await applyViewToSteps(first, steps, 'selected');
+    expect(came).toEqual(
+      new Map([
+        [flat, 'given'],
+        [folded, 'given'],
+        [old, 'needs-pose'],
+      ])
+    );
+    const own = source(flat).render as Extract<DiagramCpRender, { mode: 'simulated' }>;
+    const view = { yaw: 1.1, pitch: 0.35, zoom: DEFAULT_SIMULATED_VIEW.zoom };
+    expect(own).toEqual({ mode: 'simulated', foldPercent: 0, view });
+    // The very paper it was posed as: nothing about the model changed.
+    expect(source(folded).render).toEqual({ mode: 'simulated', foldPercent: 60, view, shape });
+    expect(step(flat).light).toEqual(light);
+    expect(step(folded).light).toEqual(light);
+    // One is flat and one folded, drawn from one camera: two pictures, each of its own model.
+    expect((step(folded).picture as ScenePicture).sceneJson).not.toBe(
+      (step(flat).picture as ScenePicture).sceneJson
+    );
+    expect(step(folded).picture).not.toEqual(stepById(before, folded)!.picture);
+    expect(step(old)).toEqual(stepById(before, old));
+    expect(foldsSince(next)).toBe(0);
+    expect(undoable()).toEqual(['Apply view']);
+    expect(analytics.trackDiagramViewCopied).toHaveBeenCalledWith({
+      from: 'selected',
+      render: 'simulated',
+      acrossTurn: false,
+      spreadChanged: false,
+      lightChanged: true,
+      count: 2,
+    });
+    state().undoDiagram();
+    expect(diagram()).toBe(before);
+    await vi.waitFor(() => expect(InProcessWorker.running()).toBe(0));
   });
 
   it('says the view could not be read when the step it is taken from has none', async () => {

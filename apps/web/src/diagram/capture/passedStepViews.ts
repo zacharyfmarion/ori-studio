@@ -13,8 +13,8 @@
  * - A step shown another way, one whose paper cannot be read and one that
  *   shares too little of it are passed over: the next step takes the view
  *   from the last one that had it.
- * - A crease pattern is the paper itself, which carries a view exactly: each
- *   takes it straight from the source.
+ * - A view carried exactly, as a crease pattern's and a simulated step's are
+ *   (`carriedExactly`), each takes straight from the source.
  *
  * A walk asks for each step's end as it comes to it (`StepViewWalk`), so how
  * they are read — at once, a few between frames, or by a replay or a fold —
@@ -37,6 +37,7 @@ import { appliedLightOf, lightAlike } from './applyView';
 import { pageShownAt } from './poseCarry';
 import { cardsBetween } from './stepCards';
 import {
+  carriedExactly,
   carriedStepView,
   isStepViewMode,
   stepViewModeOf,
@@ -47,10 +48,12 @@ import type { StepViewWalk } from './stepViewWalk';
 
 /** Why a step is left as it is. */
 export type StepLeftWhy =
-  /** It is not shown the way the source is: flat, in 3D or as a crease pattern. */
+  /** It is not shown the way the source is: flat, in 3D, as a crease pattern or Simulated. */
   | 'shown-another-way'
   /** Its picture keeps no faces on the paper, which a Refresh keeps. */
   | 'needs-refresh'
+  /** It is Simulated, folded part way, and only Pose has its model (`viewHeldBy`). */
+  | 'needs-pose'
   /** Its paper could not be read. */
   | 'unread'
   /** Its paper is another size than the last step's that had the view. */
@@ -100,6 +103,7 @@ export function* passedStepViews(
   if (first.status !== 'read' && !onPress) return { status: 'unread' };
 
   const views = new Map<string, PassedStepView>();
+  const exactly = carriedExactly(mode);
   const at = stepIndex(document, sourceId);
   const ways = [document.steps.slice(at + 1), document.steps.slice(0, at).reverse()];
   for (const way of ways) {
@@ -107,9 +111,9 @@ export function* passedStepViews(
     let had: HadView = { stepId: sourceId, mode, end: first.status === 'read' ? first.end : null };
     for (const step of stepsToLastAsked(way, asked)) {
       const wanted = asked.has(step.id);
-      if (!wanted && (mode === 'crease-pattern' || stepViewModeOf(step) !== mode)) continue;
+      if (!wanted && (exactly || stepViewModeOf(step) !== mode)) continue;
       const { view, end } = yield* passedOnto(document, had, step, source.light ?? null);
-      if (end && mode !== 'crease-pattern') had = { stepId: step.id, mode, end };
+      if (end && !exactly) had = { stepId: step.id, mode, end };
       if (!wanted) continue;
       views.set(step.id, view);
       if (enough(view)) return { status: 'passed', views };
@@ -164,8 +168,7 @@ function* passedOnto(
 
 /**
  * A step's end once it shows `render`, a view it was given: a flat fold's
- * page posed anew; a 3D model and a crease pattern are the same paper from
- * any view.
+ * page posed anew; any other's paper is the same from any view.
  */
 function endShowing(end: StepViewEnd, render: DiagramCpRender): StepViewEnd {
   if (
