@@ -23,9 +23,10 @@ The design was agreed as a clickable mockup, computer and phone, in four rounds.
   mounted in it, so focus, Escape, nested dialogs and undo are the frame's, and the
   dialog's own copies of them go (`SettingsNestedDialogContext` with them).
 - On a computer: the sections at the side, icons only when the window is narrow.
-  On a phone: the list of sections, each with its current value where it has one,
-  then the section, with Back. Opening Settings on a section (New style… in a
-  document's style list) opens that section, and Back goes to the list.
+  On a tablet, which has no tooltips, each name is under its icon. On a phone: the
+  list of sections, each with its current value where it has one, then the section,
+  with Back. Opening Settings on a section (New style… in a document's style list)
+  opens that section, and Back goes to the list.
 - `SettingsModal.tsx` is only the switch; `settings/SettingsWindow.tsx` is the
   window. Each section is a file of its own under `components/settings/`, built
   from `SettingsPage` (its heading), `SettingsGroup` (a title over a card),
@@ -38,8 +39,8 @@ The design was agreed as a clickable mockup, computer and phone, in four rounds.
   another picked under "Exported pictures use".
 - **Changes save as they are made.** An edit writes the style in use, and every
   slot showing it. A built-in is never written to: an edit to one makes a copy
-  ("My Default") and uses that. Every change can be undone while Settings is open,
-  a drag or a run of typing as one step.
+  ("My Default") and uses that. Every change can be undone while Settings is open:
+  one press is one step, however long it rests, and so is a run of a slider's keys.
 - Edits made in Simulate, the one other place that changes the style on screen,
   write the person's own style in use too. On a built-in they stay the slot's own
   values, as now, so flipping the light off and on again there leaves Default;
@@ -72,6 +73,8 @@ The design was agreed as a clickable mockup, computer and phone, in four rounds.
   kind of line stands out and the others fade. Clicking a line or a face in a
   picture opens its controls.
 - One part is open at a time, and the rest of the inspector goes quiet around it.
+- The auxiliary creases' pen stays at hand while they are hidden: a diagram's crease
+  patterns and References draw them all the same.
 - On a phone the picture and its tabs stay at the top and everything else scrolls
   under them. A part opens in place of the list, with Back right under the tabs.
 
@@ -87,6 +90,20 @@ the command dialog and the CP detector's rights question, so it stays.
 list move into its own module unchanged, with its own block, in a commit of their
 own.
 
+### What changes elsewhere
+
+The window uses three shared pieces more than anything did before, and what was wrong
+with them is mended for every screen:
+
+- Safari on an iPhone and an iPad opens a color picker only for a field that has the
+  keyboard: `openColorPicker` gives it that first. The Diagram's color buttons opened
+  nothing there either.
+- A `Slider`'s empty track is `--slider-track`, of the text's color: a subtle border's
+  is the panel's own in some themes. Under a finger it waits to see whether it is slid
+  or scrolled past: Chrome on Android moves it the moment the finger lands.
+- A press on a dialog's backdrop leaves the field with the keyboard before it closes, so
+  what was typed is kept. An empty search field leaves Escape to its dialog.
+
 ### Analytics
 
 - `paper preset saved` gets `how` (`new`, `duplicate`, `edit`): whether styles are
@@ -99,7 +116,10 @@ own.
 ## Affected Areas
 
 - `apps/web/src/components/SettingsModal.tsx`, `components/settings/**`
-- `apps/web/src/components/ui/ModalFrame.tsx` (+module)
+- `apps/web/src/components/ui/ModalFrame.tsx`, `ui/Slider.tsx` (+modules),
+  `ui/openColorPicker.ts`, `keyboard/shortcutDispatcher.ts` (`usesEscape`)
+- `apps/web/src/components/paper/PaperLightDisc.tsx` (from Settings),
+  `components/diagram/DiagramStepLight.tsx` (shows the light's angles itself)
 - `apps/web/src/lib/paperStyleList.ts` (new), `lib/paperPresetRows.ts`,
   `store/settingsStore.ts`
 - `apps/web/src/lib/paper/paperThumbnail.ts` (goes, with the cards that used it)
@@ -124,5 +144,7 @@ own.
 - [x] Analytics and `docs/analytics.md`
 - [x] Strings: eight locales, stamped, `i18n:check`
 - [x] Old styles out of `theme.css`, the ratchet lowered
-- [ ] Browser: computer, narrow window, phone upright and on its side, dark and light
-- [ ] Lint, typecheck, unit tests, build; draft PR
+- [x] Browser: computer, narrow window, phone upright and on its side, dark and light;
+      Chrome, Safari and Firefox; an iPhone and an iPad in the iOS Simulator
+- [x] Two independent reviews, what they found mended
+- [x] Lint, typecheck, unit tests, build; draft PR
