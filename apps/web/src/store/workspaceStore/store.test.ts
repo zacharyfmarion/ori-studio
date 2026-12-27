@@ -2469,6 +2469,28 @@ describe('workspace store slices', () => {
     }
   });
 
+  /** A crease pattern alone, saved as /tmp/existing.osf. */
+  const existingCreasePatternProject = () =>
+    serializeNativeProjectFile(
+      createNativeCreasePatternProjectFile({
+        title: 'Existing',
+        filename: 'existing.osf',
+        path: '/tmp/existing.osf',
+        document: editableCpState([cpLine({ x: 0, y: 0 }, { x: 1, y: 0 })]).document,
+        source: { format: 'osf', filename: 'existing.osf', path: '/tmp/existing.osf' },
+        foldProjection: JSON.parse(editableCpFoldText),
+        sourceFold: null,
+        foldArtifacts: null,
+        creaseColorMode: 'mvf',
+        selection: emptyOristudioCpSelection(),
+        viewport: DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
+        foldedFigures: [],
+        activeFoldedFigureId: null,
+        lineage: importedCpLineage(),
+        appVersion: '0.5.2',
+      })
+    );
+
   /**
    * Save writes over the file that was opened, whichever workspace it is pressed
    * in — never a new file. A null `path` is what makes the file service ask where
@@ -2486,25 +2508,7 @@ describe('workspace store slices', () => {
       resetStores(seedSnapshot());
       loadSnapshotIntoStore(seedSnapshot());
       const fileService = createFileService({
-        text: serializeNativeProjectFile(
-          createNativeCreasePatternProjectFile({
-            title: 'Existing',
-            filename: 'existing.osf',
-            path: '/tmp/existing.osf',
-            document: editableCpState([cpLine({ x: 0, y: 0 }, { x: 1, y: 0 })]).document,
-            source: { format: 'osf', filename: 'existing.osf', path: '/tmp/existing.osf' },
-            foldProjection: JSON.parse(editableCpFoldText),
-            sourceFold: null,
-            foldArtifacts: null,
-            creaseColorMode: 'mvf',
-            selection: emptyOristudioCpSelection(),
-            viewport: DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
-            foldedFigures: [],
-            activeFoldedFigureId: null,
-            lineage: importedCpLineage(),
-            appVersion: '0.5.2',
-          })
-        ),
+        text: existingCreasePatternProject(),
         name: 'existing.osf',
         path: '/tmp/existing.osf',
       });
@@ -2625,6 +2629,201 @@ describe('workspace store slices', () => {
     await expect(useWorkspaceStore.getState().saveProject(fileService)).resolves.toBe(true);
 
     expect(useWorkspaceStore.getState().savedNotice).toBeNull();
+  });
+
+  /**
+   * Save a Copy writes the project to another file and stays on the one that is
+   * open. What it does to the session is the thing to pin, and that is nothing: a
+   * copy that moved the name or the target would send the next Save to the wrong
+   * file, and one that cleared the unsaved mark would let work go unsaved.
+   */
+  describe('Save a Copy', () => {
+    const state = () => useWorkspaceStore.getState();
+
+    /** What a save did to the session: every key it wrote, by identity. */
+    const keysChangedSince = (before: ReturnType<typeof state>) =>
+      (Object.keys(state()) as (keyof typeof before)[]).filter(
+        (key) => !Object.is(before[key], state()[key])
+      );
+
+    const lastSave = (fileService: ReturnType<typeof createFileService>) =>
+      fileService.saveTextFile.mock.lastCall?.[0] as SaveTextFileOptions;
+
+    /** Open `text` as /tmp/`name`, and leave it with a change not saved yet. */
+    async function openAndEdit(text: string, name = 'existing.osf') {
+      resetStores(seedSnapshot());
+      loadSnapshotIntoStore(seedSnapshot());
+      const path = `/tmp/${name}`;
+      await expect(state().openProject(createFileService({ text, name, path }))).resolves.toBe(
+        true
+      );
+      useWorkspaceStore.setState({ dirty: true });
+    }
+
+    const existingDesignProject = () =>
+      serializeNativeProjectFile(
+        createNativeTreeProjectFile({
+          title: 'Existing',
+          filename: 'existing.osf',
+          path: '/tmp/existing.osf',
+          tmd5Text: 'native tree tmd5',
+          appVersion: '0.5.2',
+        })
+      );
+
+    it.each([
+      ['a crease pattern', existingCreasePatternProject],
+      ['a design', existingDesignProject],
+    ])('writes %s to another file, and leaves the project on its own', async (_, project) => {
+      await openAndEdit(project());
+      const fileService = createFileService();
+      const before = state();
+      oristudioCpMocks.setOristudioCpDocumentSource.mockClear();
+
+      await expect(state().saveProjectCopy(fileService)).resolves.toBe(true);
+
+      const copy = lastSave(fileService);
+      expect(copy).toMatchObject({
+        title: 'Save a Copy',
+        suggestedName: 'existing copy.osf',
+        path: null,
+        extensions: ['osf'],
+        reusableTarget: true,
+      });
+      // Only the toast that says so: same file, same name, still unsaved.
+      expect(keysChangedSince(before)).toEqual(['savedNotice']);
+      expect(state()).toMatchObject({
+        currentFileName: 'existing.osf',
+        currentFilePath: '/tmp/existing.osf',
+        dirty: true,
+        savedNotice: 'existing copy.osf',
+      });
+      // Where the engine has its pattern from, which the store does not show.
+      expect(oristudioCpMocks.setOristudioCpDocumentSource).not.toHaveBeenCalled();
+
+      // The next Save goes to the open file, and writes what the copy holds.
+      await expect(state().saveProject(fileService)).resolves.toBe(true);
+      const save = lastSave(fileService);
+      expect(save).toMatchObject({ suggestedName: 'existing.osf', path: '/tmp/existing.osf' });
+      expect(parseNativeProjectFile(copy.contents).workspace).toEqual(
+        parseNativeProjectFile(save.contents).workspace
+      );
+      expect(state().dirty).toBe(false);
+    });
+
+    it('leaves a project never saved with no file of its own', async () => {
+      resetStores(seedSnapshot());
+      useWorkspaceStore.setState({ engineReady: true, status: 'ready' });
+      state().addDiagramStep();
+      const before = state();
+      const fileService = createFileService();
+
+      await expect(state().saveProjectCopy(fileService)).resolves.toBe(true);
+
+      expect(lastSave(fileService).suggestedName).toBe('Untitled copy.osf');
+      expect(keysChangedSince(before)).toEqual(['savedNotice']);
+      expect(state()).toMatchObject({ currentFilePath: null, dirty: true });
+    });
+
+    it('copies an Oriedita file as an .osf, and stays on the .ori', async () => {
+      await openAndEdit('{"@version":"v1.1","title":"existing","lineSegments":[]}', 'existing.ori');
+      const before = state();
+      const fileService = createFileService();
+
+      await expect(state().saveProjectCopy(fileService)).resolves.toBe(true);
+
+      expect(lastSave(fileService)).toMatchObject({
+        // By its title, as Save As names an `.osf` made from one.
+        suggestedName: 'native-ori copy.osf',
+        path: null,
+        extensions: ['osf'],
+      });
+      expect(() => parseNativeProjectFile(lastSave(fileService).contents)).not.toThrow();
+      expect(keysChangedSince(before)).toEqual(['savedNotice']);
+
+      await expect(state().saveProject(fileService)).resolves.toBe(true);
+      expect(lastSave(fileService)).toMatchObject({
+        title: 'Save Oriedita ORI Document',
+        path: '/tmp/existing.ori',
+      });
+    });
+
+    it('offers the file’s name as it is written, whatever is in it', async () => {
+      await openAndEdit(existingCreasePatternProject(), '$1 crane & <moth>.v2.osf');
+      const fileService = createFileService();
+
+      await state().saveProjectCopy(fileService);
+
+      expect(lastSave(fileService).suggestedName).toBe('$1 crane & <moth>.v2 copy.osf');
+    });
+
+    it('does nothing when its dialog is dismissed', async () => {
+      await openAndEdit(existingCreasePatternProject());
+      const before = state();
+      const fileService = createFileService();
+      fileService.saveTextFile.mockResolvedValue(null);
+      analyticsMocks.track.mockClear();
+
+      await expect(state().saveProjectCopy(fileService)).resolves.toBe(false);
+
+      expect(fileService.saveTextFile).toHaveBeenCalledOnce();
+      expect(keysChangedSince(before)).toEqual([]);
+      expect(analyticsMocks.track).not.toHaveBeenCalledWith('project saved', expect.anything());
+    });
+
+    it('says why, each time, when it cannot be written, and does nothing else', async () => {
+      const said = vi.spyOn(toast, 'error').mockImplementation(() => 1);
+      await openAndEdit(existingDesignProject());
+      const before = state();
+      const fileService = createFileService();
+      // What the desktop shell answers on a full disk: its words, as a string.
+      const full = 'No space left on device (os error 28)';
+      fileService.saveTextFile.mockRejectedValue(full);
+
+      await expect(state().saveProjectCopy(fileService)).resolves.toBe(false);
+      await expect(state().saveProjectCopy(fileService)).resolves.toBe(false);
+
+      expect(said.mock.calls.map(([, options]) => options?.description)).toEqual([full, full]);
+      expect(keysChangedSince(before)).toEqual([]);
+      said.mockRestore();
+    });
+
+    // Save As shows in the title bar; a copy shows nowhere, so it says so on
+    // desktop too. A download the browser announces itself.
+    it.each([
+      ['on desktop', 'desktop', '/tmp/existing copy.osf', 'existing copy.osf'],
+      ['through a browser’s save dialog', 'web', 'web-save:1', 'existing copy.osf'],
+      ['but not of a download', 'web', null, null],
+    ] as const)('says the copy was saved, %s', async (_, surface, path, notice) => {
+      await openAndEdit(existingCreasePatternProject());
+      const fileService = { ...createFileService(), surface };
+      fileService.saveTextFile.mockImplementation(async (options: SaveTextFileOptions) => ({
+        name: options.suggestedName,
+        path,
+      }));
+
+      await expect(state().saveProjectCopy(fileService)).resolves.toBe(true);
+
+      expect(state().savedNotice).toBe(notice);
+    });
+
+    it('is counted as a save, and as a copy', async () => {
+      await openAndEdit(existingCreasePatternProject());
+      const fileService = createFileService();
+      const saves = () =>
+        analyticsMocks.track.mock.calls.filter(([name]) => name === 'project saved');
+      analyticsMocks.track.mockClear();
+
+      await state().saveProjectCopy(fileService);
+      expect(saves()).toEqual([['project saved', { format: 'osf', copy: true }]]);
+
+      await state().saveProjectAs(fileService);
+      await state().saveProject(fileService);
+      expect(saves().slice(1)).toEqual([
+        ['project saved', { format: 'osf' }],
+        ['project saved', { format: 'osf' }],
+      ]);
+    });
   });
 
   // A file we rejected on its own terms already carries the whole reason; the
