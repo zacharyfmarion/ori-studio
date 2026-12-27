@@ -173,7 +173,7 @@ function workedOut(
   const showsFolds =
     posedRenderOf(next.source)?.mode === 'crease-pattern' && next.importStatus === undefined;
   const folds = showsFolds ? [] : drawn(change.folds, { folded: foldedSheet(then) });
-  const folding = !showsFolds && (change.turns || some(change.folds));
+  const folding = !showsFolds && (some(change.turned) || some(change.folds));
   const had = now.creases.filter(({ role }) => role === 'flat');
   const lines = folds.length > 0 || folding ? folds : drawn(change.creases, { had });
   if (lines.length > MAX_STEP_ANNOTATIONS) return { none: 'too-many' };

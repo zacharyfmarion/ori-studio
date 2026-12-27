@@ -3,7 +3,10 @@
 Status: built, 2026-12-24. On 2026-12-25 came sizes, a resolution, your own speed, a
 background color and the diagram of each step; then the same export from the Diagram,
 a paper style, and crease patterns above the model (part 7). On 2026-12-26 each
-workspace's exports moved into one window with tabs, of which Video is one (part 6).
+workspace's exports moved into one window with tabs, of which Video is one (part 6);
+then everything in a Shorts video with crease patterns got larger, and YouTube videos
+got them too, right of the model. On 2026-12-27 the patterns got a look of their own,
+red and blue, in which what a step folds is bright (part 7).
 
 ## Goal
 
@@ -23,9 +26,9 @@ one of the diagram, step by step as its cards show it (part 7).
   Instagram post, or your own width and height) with a Resolution up to 4K;
   Speed (Slow, Normal, Fast, or your own); Captions; Paper style; Background, any
   color; Diagram first, which opens each step with its diagram for as long as you
-  set, fades the lines and arrows, and then folds the paper; and, for Reels and
-  Shorts and anything as tall, Crease pattern, which shows each step's above the
-  model.
+  set, fades the lines and arrows, and then folds the paper; and Crease pattern,
+  which shows each step's above the model for Reels and Shorts and anything as tall,
+  and to the right of it for a YouTube video and anything about as wide.
 - The paper moves as paper does. Flat panels turn about their creases. Where a
   fold cannot be made without bending paper (an inside reverse fold), the model
   opens, the reversed tip turns rigidly, and the two walls of the body give a
@@ -224,6 +227,11 @@ tabs, and the import of steps is too.
   does nothing. Escape, Stop and ✕ stop it.
 - The Diagram's window does not hold Fold's code: its Video tab loads it when first
   shown, and says so if it cannot.
+- That tab wears a "New" badge until it has been opened once on the device
+  (`diagramVideoSeen`). It goes with the window it was first opened in, not at the press:
+  the tabs would shift. Where the bar runs out of room for it, the window's title is cut
+  short, never a tab. Whether the badge works shows in how many of the windows opened end
+  on Video (`fold video exported` and `fold video export dismissed`).
 
 New for the video: the player row (play, position, time). Playback time never goes
 through React state.
@@ -298,17 +306,49 @@ as those of a card three quarters as wide as the picture.
 
 **A paper style** can be chosen for the video, from the same list the Fold pane and the
 Diagram offer. It starts as the sequence's or the diagram's own, changes neither, and
-is not remembered. The marks and the crease patterns are drawn in it too. A style that
-is edited in Settings while the window is open changes in the video with it.
+is not remembered. The marks are drawn in it too, the crease patterns are not. A style
+that is edited in Settings while the window is open changes in the video with it.
 
-**Crease patterns above the model.** For a video made for a phone (at least 1.7 times
-as tall as wide) a switch shows each step's crease pattern over the model, in the
-paper style with its line types: the creases the step makes, and those it folds along
-though the paper had them already, as the instruction; every earlier one in the pen of
-what it is. An imported pattern takes the dates off the creases before it, so a step
-that folds some, and then imports a pattern, knows its own by where they lie. Front side up and never turned. It changes with the words. The worker
-draws it, so a new style or size costs no wait. A step that is only a picture shows
-the pattern its link keeps, on paper too, with no crease marked as its own.
+**Crease patterns next to the model.** Where the picture has room, a switch shows each
+step's crease pattern: every crease the paper has once the step is folded, front side up
+and never turned. It changes with the words. The worker draws it, so a new size costs no
+wait. The step's own creases are those it makes, and those it folds along though the
+paper had them already. An imported pattern takes the dates off the creases before it, so
+a step that folds some, and then imports a pattern, knows its own by where they lie.
+
+A step that is only a picture shows the pattern its link keeps, which is that of the paper
+in the picture (`diagramVideoPattern.ts`). The link does not say which creases are the
+step's own, so they are what the pattern has that the last one had not, or had folded the
+other way, by the comparison the lines between steps use (`changedCreases.ts`). Where
+nothing is folded they are the creases made, as valley folds, as those lines are. While the
+steps go on showing one pattern it is drawn as it was first, so a diagram that has one for
+all its steps has it bright all through. In the first pattern, and in one of another design
+or sheet, every fold is new.
+
+**A pattern is red and blue, whatever the paper style** (`foldVideoPatternOverPaper.ts`):
+mountains red and valleys blue, in the app's own inks, on white. The step's own creases are
+bright and 1.125 points wide, the folds before it pale and 0.5, the creases that lie flat
+gray and 0.35. All are solid. In the paper style's pens dashes said which way a fold goes,
+and in a dense pattern many folds have no room for one: in three such models half of the
+creases a step makes are under 22 to 37 px long at 1080p, and one dash of a mountain line
+was 34.
+
+Where it goes is decided by the file's proportions (`foldVideoPatternPlace`), and all of
+the layout is in `foldVideoLayout.ts`:
+
+- *Above the model* in a video made for a phone, at least 1.7 times as tall as wide.
+  Height is what is short there, so the picture is used from 7% of its height, under the
+  controls a phone lays over the top, down to 87%. One or two lines of words end more
+  than 300 px above the bottom of 1920; only a third line, which few steps have, comes
+  nearer. The pattern, the model's room and the words are each 18% larger than when the
+  words stood where they do without a pattern. A phone video without one is laid out as
+  before: its model is already as wide as the picture.
+- *Right of the model* in one at least 1.5 times as wide as tall. The model's room is
+  still about as wide as it is tall there, so few models are drawn smaller for the
+  pattern beside them. The words stay where they are.
+
+A step with no crease pattern of its own leaves that room empty, so that the model does
+not move from side to side between steps.
 
 ### Choices made, and why
 
@@ -340,9 +380,8 @@ the pattern its link keeps, on paper too, with no crease marked as its own.
 - `apps/web/src/lib/video/`, `mediabunny`, `NOTICE`, `LICENSING.md`
 - `apps/web/src/diagram/video/`: a diagram's steps, cameras, drawings and crease
   patterns; `diagram/fold/foldVideoMarks.ts`; `stepDrawing` of
-  `diagram/pictures/useStepPictureUrl.ts` and `patternScene` of
-  `diagram/pages/titleBlockContent.ts`, which it shares with the cards and the title
-  block
+  `diagram/pictures/useStepPictureUrl.ts`, which it shares with the cards;
+  `diagram/foldLines/`, whose comparison of two patterns it uses
 - `apps/web/src/workspaces/FoldExportWithDiagram.tsx`, where Fold's window meets the
   Diagram; `lib/uncoveredSpans.ts`, which the Diagram's pictures now use too
 - `apps/web/src/components/ui/PreviewDialog.tsx` and `WorkspaceTabStrip.tsx`;
@@ -378,6 +417,8 @@ B has 50 and lasts 3:47.
 | Diagrams read, all the private ones there are | 82, with 2,469 steps, no errors; the paper folds in 908 |
 | Their paper against the picture stored of it, in 921 steps | ends within 5 px of it, of 540; at most 3.1% of it shows beside the picture |
 | Crease patterns above the model | 15,545 steps of 519 sequences, no errors |
+| The model in a Shorts video with crease patterns, against how large it was before 2026-12-26 | 17 to 18% larger in each of 114 steps (three models) |
+| The model with its crease pattern beside it, 1920 × 1080, against the same without one | as large in 109 of those steps, 2 to 5% smaller in five |
 | Press to first picture, Chrome | a sequence about 240 ms the first time in a session, 170 to 195 ms after; diagrams A and B 360 to 490 ms, then 300 to 405 ms |
 | The same for the largest diagram, whose sequence has 346 steps | 16 to 17 s, while the window counts the steps |
 | Preview, time between pictures | Chrome 8.2 ms (95th percentile 10 to 12); WebKit 16.8 ms (23.4) on 2026-12-24 |
@@ -432,6 +473,8 @@ answered it).
 - [x] What a fold does not move stands still; the paper is centered as each step starts
 - [x] The film: steps with their own opening, pose, drawing and outline; fades
 - [x] A crease pattern above the model
+- [x] The same beside it in a wide picture, and more of a phone's picture used
+- [x] In red and blue, what a step folds bright, picture steps too
 - [x] The outline of a zoomed step, and drawings that bring their own paper
 - [x] A diagram read into a film: folds, turns, stills, words
 - [x] Each picture's camera and drawing, checked against the stored picture
@@ -441,3 +484,4 @@ answered it).
 - [x] One export window for each workspace, with tabs: a file made from every tab, keys and
       focus in Chrome's and Safari's engines, the title bar in nine languages down to 360 px,
       and the other export windows unchanged
+- [x] A "New" badge on the Diagram's Video tab until it has been opened

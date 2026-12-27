@@ -7828,7 +7828,9 @@
     "dialogs:settings.shortcuts.defaultKeys": "36a40f9ebfd7",
     "dialogs:settings.workspace.scrolling": "9b97629352c7",
     "dialogs:settings.workspace.workspaceLayout": "c1667bb208d6",
-    "toasts:paperPreset.deleted": "249e8a3228d8"
+    "toasts:paperPreset.deleted": "249e8a3228d8",
+    "dialogs:diagramExport.newBadge": "18fdd549b2ed",
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15659,7 +15661,9 @@
     "dialogs:settings.shortcuts.defaultKeys": "36a40f9ebfd7",
     "dialogs:settings.workspace.scrolling": "9b97629352c7",
     "dialogs:settings.workspace.workspaceLayout": "c1667bb208d6",
-    "toasts:paperPreset.deleted": "249e8a3228d8"
+    "toasts:paperPreset.deleted": "249e8a3228d8",
+    "dialogs:diagramExport.newBadge": "18fdd549b2ed",
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -23492,7 +23496,9 @@
     "dialogs:settings.shortcuts.defaultKeys": "36a40f9ebfd7",
     "dialogs:settings.workspace.scrolling": "9b97629352c7",
     "dialogs:settings.workspace.workspaceLayout": "c1667bb208d6",
-    "toasts:paperPreset.deleted": "249e8a3228d8"
+    "toasts:paperPreset.deleted": "249e8a3228d8",
+    "dialogs:diagramExport.newBadge": "18fdd549b2ed",
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -30848,7 +30854,9 @@
     "dialogs:settings.shortcuts.defaultKeys": "36a40f9ebfd7",
     "dialogs:settings.workspace.scrolling": "9b97629352c7",
     "dialogs:settings.workspace.workspaceLayout": "c1667bb208d6",
-    "toasts:paperPreset.deleted": "249e8a3228d8"
+    "toasts:paperPreset.deleted": "249e8a3228d8",
+    "dialogs:diagramExport.newBadge": "18fdd549b2ed",
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -38204,7 +38212,9 @@
     "dialogs:settings.shortcuts.defaultKeys": "36a40f9ebfd7",
     "dialogs:settings.workspace.scrolling": "9b97629352c7",
     "dialogs:settings.workspace.workspaceLayout": "c1667bb208d6",
-    "toasts:paperPreset.deleted": "249e8a3228d8"
+    "toasts:paperPreset.deleted": "249e8a3228d8",
+    "dialogs:diagramExport.newBadge": "18fdd549b2ed",
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -46035,7 +46045,9 @@
     "dialogs:settings.shortcuts.defaultKeys": "36a40f9ebfd7",
     "dialogs:settings.workspace.scrolling": "9b97629352c7",
     "dialogs:settings.workspace.workspaceLayout": "c1667bb208d6",
-    "toasts:paperPreset.deleted": "249e8a3228d8"
+    "toasts:paperPreset.deleted": "249e8a3228d8",
+    "dialogs:diagramExport.newBadge": "18fdd549b2ed",
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -53866,7 +53878,9 @@
     "dialogs:settings.shortcuts.defaultKeys": "36a40f9ebfd7",
     "dialogs:settings.workspace.scrolling": "9b97629352c7",
     "dialogs:settings.workspace.workspaceLayout": "c1667bb208d6",
-    "toasts:paperPreset.deleted": "249e8a3228d8"
+    "toasts:paperPreset.deleted": "249e8a3228d8",
+    "dialogs:diagramExport.newBadge": "18fdd549b2ed",
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -61222,6 +61236,8 @@
     "dialogs:settings.shortcuts.defaultKeys": "36a40f9ebfd7",
     "dialogs:settings.workspace.scrolling": "9b97629352c7",
     "dialogs:settings.workspace.workspaceLayout": "c1667bb208d6",
-    "toasts:paperPreset.deleted": "249e8a3228d8"
+    "toasts:paperPreset.deleted": "249e8a3228d8",
+    "dialogs:diagramExport.newBadge": "18fdd549b2ed",
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
   }
 }

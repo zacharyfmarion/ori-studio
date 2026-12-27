@@ -138,6 +138,13 @@
   clip-path: inset(50%);
 }
 
+/* On one line, and whole: where there is too little room, the title gives way. */
+.badge {
+  display: flex;
+  flex: none;
+  white-space: nowrap;
+}
+
 /* Lifted out of the row and floated over the trigger's reserved padding. As a
    flex sibling it was an 18px box in a 32px tab, so the strips directly above
    and below it fell through to the wrapper and swallowed the click; the trigger
@@ -242,6 +249,11 @@
 
 .strip[data-size='md'][data-fill] .tab {
   --tab-pad-x: var(--space-2);
+}
+
+/* A badge needs some of that width: closer still, for the longest words on the narrowest phones. */
+.strip[data-size='md'][data-fill] .list:has(.badge) .tab {
+  --tab-pad-x: 6px;
 }
 
 .strip[data-size='md'] .trigger {

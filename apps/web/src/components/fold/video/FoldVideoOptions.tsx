@@ -1,6 +1,7 @@
 import { useId, useRef } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
+import type { FoldVideoPatternPlace } from '../../../fold/video/foldVideo';
 import { foldVideoCutNote } from '../../../fold/video/foldVideoCutNote';
 import { foldVideoLackNote } from '../../../fold/video/foldVideoLackNote';
 import { foldVideoOutdatedNote } from '../../../fold/video/foldVideoOutdatedNote';
@@ -97,13 +98,10 @@ export function FoldVideoOptions({ binding }: { binding: FoldVideoExportBinding 
         />
         <DiagramRows binding={rows} />
         {/* The last row, so that a size with room for it moves none of the others. */}
-        {binding.fitsPattern && (
+        {binding.patternPlace && (
           <ToggleRow
             label={t('dialogs:foldVideo.pattern', 'Crease pattern')}
-            help={t(
-              'dialogs:foldVideo.patternHelp',
-              'Shows each step’s crease pattern above the model.'
-            )}
+            help={patternHelp(binding.patternPlace, t)}
             checked={settings.pattern}
             disabled={disabled}
             divider={false}
@@ -120,6 +118,16 @@ export function FoldVideoOptions({ binding }: { binding: FoldVideoExportBinding 
       )}
     </div>
   );
+}
+
+/** What the crease pattern's switch does in a picture with that room for one. */
+function patternHelp(place: FoldVideoPatternPlace, t: TFunction): string {
+  return place === 'above'
+    ? t('dialogs:foldVideo.patternHelp', 'Shows each step’s crease pattern above the model.')
+    : t(
+        'dialogs:foldVideo.patternHelpBeside',
+        'Shows each step’s crease pattern to the right of the model.'
+      );
 }
 
 /** Why there is no step to export alone. */
@@ -254,8 +262,9 @@ function SpeedRows({ binding }: { binding: FoldVideoExportBinding }) {
 
 function DiagramRows({ binding }: { binding: FoldVideoExportBinding }) {
   const { t } = useTranslation();
-  const { settings, patch, work, fitsPattern } = binding;
+  const { settings, patch, work, patternPlace } = binding;
   const disabled = work !== null;
+  const fitsPattern = patternPlace !== null;
   return (
     <>
       <ToggleRow

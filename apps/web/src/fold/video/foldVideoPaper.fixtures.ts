@@ -71,7 +71,7 @@ export const windowOf = (window: Partial<FoldVideoWindow> = {}): FoldVideoWindow
 export const lookOf = (look: Partial<FoldVideoLook> = {}): FoldVideoLook => ({
   captions: true,
   diagrams: false,
-  pattern: false,
+  pattern: null,
   phone: false,
   background: '#ffffff',
   style: DEFAULT_PAPER_STYLE,

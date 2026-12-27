@@ -32,6 +32,7 @@ import { FOLD_VIDEO_NO_MOTION, FOLD_VIDEO_TURN_MS } from '../../fold/video/foldV
 import { foldVideoPatternOf, type FoldVideoPatternState } from '../../fold/video/foldVideoPattern';
 import type { FoldVideoServices } from '../../fold/video/foldVideoServices';
 import { unlessStopped } from '../../fold/video/unlessStopped';
+import type { PaperScene } from '../../lib/paper/paperScene';
 import { cardOnTable } from '../capture/spatialPoseCarry';
 import { cardOf } from '../capture/stepCards';
 import {
@@ -41,14 +42,13 @@ import {
   type DiagramStep,
   type DiagramTurn,
 } from '../document/diagramDocument';
-import { givesPattern } from '../pages/titleBlockContent';
 import { diagramVideoDrawing } from './diagramVideoDrawing';
 import {
   holdDiagramVideoEngine,
   type DiagramVideoEngine,
   type DiagramVideoMotion,
 } from './diagramVideoEngine';
-import { diagramVideoPattern } from './diagramVideoPattern';
+import { diagramVideoPatterns } from './diagramVideoPattern';
 import { diagramVideoPose, diagramVideoTurnPose } from './diagramVideoPose';
 import {
   diagramVideoScript,
@@ -133,12 +133,17 @@ export function diagramVideoReaders({
 
       const drawn: DrawnStep[] = [];
       given.set(studio, drawn);
+      const patternOf = diagramVideoPatterns();
       // The engine works on each step while the studio takes what came before it.
       await oneAhead(steps, wait, {
         make: async ({ entry, paper }, k, before: ReadStep | null) =>
           isTurn(entry)
             ? readTurn(entry, before, steps[k + 1])
-            : readStep(entry, paper, before?.left ?? null, engine),
+            : readStep(entry, paper, {
+                pattern: patternOf(entry) ?? undefined,
+                lying: before?.left ?? null,
+                engine,
+              }),
         take: async ({ read, found }, { entry }, k) => {
           await wait(studio.addStep(k, read));
           drawn.push({ entry, pose: read.pose, alone: read.opening === null });
@@ -156,8 +161,16 @@ export function diagramVideoReaders({
   const readStep = async (
     step: DiagramStep,
     paper: DiagramVideoPaper | null,
-    lying: LyingPaper | null,
-    engine: DiagramVideoEngine | null
+    {
+      pattern,
+      lying,
+      engine,
+    }: {
+      /** The one its link keeps, for a step without paper. */
+      pattern: PaperScene | undefined;
+      lying: LyingPaper | null;
+      engine: DiagramVideoEngine | null;
+    }
   ): Promise<ReadStep> => {
     const { light } = step;
     // On one line: the video breaks its words into lines of its own.
@@ -168,8 +181,7 @@ export function diagramVideoReaders({
         : paper && (await engine?.still(paper.from));
     if (!paper || !start) {
       const pose = diagramVideoPose(step, assets, null) ?? diagramVideoTurnPose();
-      const pattern = givesPattern(step) ? diagramVideoPattern(step.source) : null;
-      return alone({ words, pose, light, pattern: pattern ?? undefined });
+      return alone({ words, pose, light, pattern });
     }
     const { scene } = start.state;
     const pose = diagramVideoPose(step, assets, scene) ?? {

@@ -56,7 +56,7 @@ export class FoldVideoSurface implements FoldVideoCanvas {
   }
 
   draw(frame: FoldVideoFrame, drawings: FoldVideoOpenDrawings): void {
-    const { size, style, background, layers, pattern, caption } = frame;
+    const { size, background, layers, pattern, caption } = frame;
     const { canvas, crossfade } = this;
     // Setting either, even to what it was, makes the browser start the canvas over.
     if (canvas.width !== size.width) canvas.width = size.width;
@@ -67,7 +67,7 @@ export class FoldVideoSurface implements FoldVideoCanvas {
       this.drawLayer(layer, frame, drawings);
       if (k > 0) crossfade.lay(1 - layer.share, size);
     });
-    if (pattern) this.pattern.draw(pattern, style, background, size);
+    if (pattern) this.pattern.draw(pattern, background, size);
     if (caption) this.words.draw(caption, foldVideoInkOn(background), size.height);
   }
 
