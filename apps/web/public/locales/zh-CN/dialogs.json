@@ -164,6 +164,8 @@
   "diagramExport": {
     "arrowsLeftOut": "放大箭头只印在页面上，单步文件中不包含。",
     "bleedNote": "含 {{bleed}} 毫米出血",
+    "brokenLinkStep": "第 {{steps}} 步引用的步骤已删除，其编号将打印为“?”。",
+    "brokenLinkSteps": "第 {{steps}} 步引用的步骤已删除，其编号将打印为“?”。",
     "confirmPdf": "导出 PDF",
     "confirmSvg": "导出 SVG",
     "confirmZip": "将 {{format}} 导出为 ZIP",

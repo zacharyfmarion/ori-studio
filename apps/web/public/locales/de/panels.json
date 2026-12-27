@@ -1143,6 +1143,7 @@
       "goToEdit": "Zu Bearbeiten wechseln",
       "lightingChanged": "Beleuchtung geändert",
       "link": "Verknüpfen…",
+      "linkBroken": "Verknüpfter Schritt gelöscht",
       "locked": "Mit einem neueren Ori Studio erstellt",
       "lockedTurn": "Mit einem neueren Ori Studio erstellt",
       "missing": "Muster fehlt",
@@ -1961,6 +1962,15 @@
       "presentation": "Darstellung",
       "reveal": "Lagenversatz",
       "revealHint": "Ziehen, um Lagen sichtbar zu machen · Scrollen zum Zoomen"
+    },
+    "stepLink": {
+      "broken": "Der verknüpfte Schritt wurde gelöscht. Wähle einen anderen oder überschreibe die Nummer.",
+      "button": "Schrittnummer",
+      "first": "Klicke auf einen Schritt",
+      "hint": "Mit einem Schritt verknüpfen (#)",
+      "last": "Klicke für einen Bereich auf den letzten Schritt",
+      "list": "Mit einem Schritt verknüpfen",
+      "unlink": "Verknüpfung lösen"
     },
     "stepPane": {
       "allSteps": "Alle Schritte",

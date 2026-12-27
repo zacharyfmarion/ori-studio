@@ -1,9 +1,12 @@
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DiagramInstructionEditedVia } from '../../analytics';
 import type { DiagramStep } from '../../diagram/document/diagramDocument';
 import { useStepInstruction } from '../../diagram/useStepInstruction';
 import { CollapsibleSection } from '../ui/CollapsibleSection';
-import { TextAreaRow } from '../ui/fieldRows';
+import { StackedRow } from '../ui/fieldRows';
+import { DiagramStepLinkButton, DiagramStepLinkField } from './DiagramStepLinkField';
+import styles from './DiagramStepInstruction.module.css';
 
 /**
  * A step's instruction, in a section of its own: the Step pane's, and the
@@ -20,17 +23,33 @@ export function DiagramStepInstruction({
   /** Which pane it is in, for the count of where instructions are written. */
   via: Exclude<DiagramInstructionEditedVia, 'card'>;
 }) {
+  // One field per step: a draft never carries over to the next one.
+  return <InstructionSection key={step.id} step={step} via={via} />;
+}
+
+function InstructionSection({
+  step,
+  via,
+}: {
+  step: DiagramStep;
+  via: DiagramInstructionEditedVia;
+}) {
   const { t } = useTranslation();
-  const field = useStepInstruction(step, via);
+  const fieldId = useId();
+  const { link, look } = useStepInstruction(step, via);
+  const { label, ...field } = look;
   return (
-    <CollapsibleSection title={t('panels:diagram.stepPane.instruction', 'Instruction')}>
-      <TextAreaRow
-        // One field per step: a draft never carries over to the next one.
-        key={step.id}
-        {...field}
-        labelHidden
-        rows={4}
-      />
+    <CollapsibleSection
+      title={t('panels:diagram.stepPane.instruction', 'Instruction')}
+      action={
+        <span className={styles.action}>
+          <DiagramStepLinkButton link={link} disabled={field.disabled} />
+        </span>
+      }
+    >
+      <StackedRow label={label} labelFor={fieldId} labelHidden disabled={field.disabled}>
+        <DiagramStepLinkField {...field} id={fieldId} link={link} lines="many" rows={4} />
+      </StackedRow>
     </CollapsibleSection>
   );
 }

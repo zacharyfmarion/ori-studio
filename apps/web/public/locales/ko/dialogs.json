@@ -164,6 +164,8 @@
   "diagramExport": {
     "arrowsLeftOut": "확대 화살표는 페이지에만 인쇄되며 단계별 파일에는 들어가지 않습니다.",
     "bleedNote": "재단 여백 {{bleed}}mm 포함",
+    "brokenLinkStep": "{{steps}}단계가 가리키는 단계가 삭제되어 그 번호가 “?”로 인쇄됩니다.",
+    "brokenLinkSteps": "{{steps}}단계가 가리키는 단계가 삭제되어 그 번호가 “?”로 인쇄됩니다.",
     "confirmPdf": "PDF 내보내기",
     "confirmSvg": "SVG 내보내기",
     "confirmZip": "{{format}}를 ZIP으로 내보내기",

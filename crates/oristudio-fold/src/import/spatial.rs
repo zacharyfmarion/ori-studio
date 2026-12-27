@@ -21,11 +21,15 @@
 //!    Edit's own reading of a given order does; one in no face, or a pair
 //!    ordered both ways, means the order does not describe these creases.
 //!    Only the pairs the gate holds an order to are kept.
-//! 2. **Paper that stacks nowhere** has one order, the empty one.
-//! 3. **Edit's own search** ([`Admitted::edit_search`]), with a deadline: the
+//! 2. **An order that keeps the layers the model has**
+//!    ([`ImportedSpatial::kept`]): after a step, the paper that moved as one
+//!    lies as it did ([`super::keep`]), and Edit's own search orders the rest
+//!    around it.
+//! 3. **Paper that stacks nowhere** has one order, the empty one.
+//! 4. **Edit's own search** ([`Admitted::edit_search`]), with a deadline: the
 //!    first order it finds that Fold's gate accepts. When it has others, the
 //!    import says so ([`Ordered3d::others`]).
-//! 4. Otherwise the import is refused, with why
+//! 5. Otherwise the import is refused, with why
 //!    ([`ImportRefusal::NoOrder3d`]). Never a flat guess.
 //!
 //! # Replay
@@ -46,16 +50,23 @@ use crate::complete::Deadline;
 use crate::crease_marks::CreaseMark;
 use crate::pattern::{CreaseKind, EdgeId, FaceId};
 use crate::refusal::FoldRefusal;
+use crate::reversal::StateRef;
 use crate::sheet::Sheet;
 use crate::spatial::{
     Admitted, EditSearchEnd, FoldAngle, Pose, SideOrder, SpatialParts, SpatialRefusal, SpatialState,
 };
 use crate::witness::{Broken, BrokenWitness, WitnessOrder};
 
+use super::keep::kept_sides;
 use super::placement::Placement;
 use super::{ImportRefusal, ImportSummary, NoOrder3dWhy, Read};
 
 type Point = [f64; 2];
+
+/// How much of the time an order search has left a try to keep the layers of
+/// the state before may spend ([`ImportedSpatial::kept`]). There are two at
+/// most, so the search for any order that may follow has 64% of it at least.
+const KEPT_SHARE: f64 = 0.2;
 
 /// A crease pattern that folds in 3D, imported and admitted by Edit's gate,
 /// its order still to be given ([`ImportedSpatial::ordered`]).
@@ -78,6 +89,9 @@ pub enum OrderSource {
     /// The source carried it (Fold's order, through Edit's figure or FOLD
     /// `faceOrders`).
     Carried,
+    /// The layers of the state it was made after, where the paper moved as
+    /// one, and Edit's own search for the rest.
+    Kept,
     /// No paper stacks in one plane: the empty order is the only one.
     Unstacked,
     /// Edit's own search found it.
@@ -85,7 +99,8 @@ pub enum OrderSource {
 }
 
 /// A 3D import ordered: the state, where its order came from, and whether
-/// Edit's search had other orders after the one taken.
+/// Edit's search had other orders after the one taken, of those that keep
+/// what this one keeps.
 #[derive(Debug, Clone)]
 pub struct Ordered3d {
     pub state: SpatialState,
@@ -243,11 +258,14 @@ impl ImportedSpatial {
     }
 
     /// The state, by the first order that works (see the module docs):
-    /// one of `carried` (witnesses in the input's coordinates), the empty
-    /// order when no paper stacks, or Edit's search stopped at `deadline`.
+    /// one of `carried` (witnesses in the input's coordinates), one that
+    /// keeps the layers of `previous`, the state this was imported after,
+    /// the empty order when no paper stacks, or Edit's search stopped at
+    /// `deadline`.
     pub fn ordered(
         &self,
         carried: &[Fold3dGivenOrder],
+        previous: Option<StateRef<'_>>,
         deadline: Option<Deadline>,
     ) -> Result<Ordered3d, ImportRefusal> {
         let taken = |state, source| Ordered3d {
@@ -260,6 +278,9 @@ impl ImportedSpatial {
             .find_map(|given| self.with_carried(given).ok())
         {
             return Ok(taken(state, OrderSource::Carried));
+        }
+        if let Some(kept) = previous.and_then(|previous| self.kept(previous, deadline)) {
+            return Ok(kept);
         }
         if self.admitted.pairs().is_empty() {
             return self
@@ -289,6 +310,25 @@ impl ImportedSpatial {
                 gate: Some(last.code()),
             }),
         }
+    }
+
+    /// The state with the layers of `previous`, the state this was made
+    /// after, as they are in the paper that moved as one, and in the rest
+    /// that moved the same way when they can be ([`super::keep`]): by the
+    /// first order of Edit's search that keeps them. Each try may spend
+    /// [`KEPT_SHARE`] of what is left until `deadline`, so that a search for
+    /// any order has most of it. None when no such paper stacks, or it finds
+    /// none.
+    pub fn kept(&self, previous: StateRef<'_>, deadline: Option<Deadline>) -> Option<Ordered3d> {
+        let found = kept_sides(previous, self).iter().find_map(|kept| {
+            let deadline = deadline.map(|deadline| deadline.share(KEPT_SHARE));
+            self.admitted.edit_search_keeping(kept, deadline).ok()
+        })?;
+        Some(Ordered3d {
+            state: found.state,
+            source: OrderSource::Kept,
+            others: found.others,
+        })
     }
 
     /// The state with an order the source carried (see the module docs):

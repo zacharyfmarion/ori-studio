@@ -164,6 +164,8 @@
   "diagramExport": {
     "arrowsLeftOut": "拡大の矢印はページにだけ印刷され、ステップごとのファイルには含まれません。",
     "bleedNote": "裁ち落とし {{bleed}} mm 付き",
+    "brokenLinkStep": "ステップ {{steps}} が参照するステップは削除されたため、その番号は「?」と印刷されます。",
+    "brokenLinkSteps": "ステップ {{steps}} が参照するステップは削除されたため、その番号は「?」と印刷されます。",
     "confirmPdf": "PDF を書き出す",
     "confirmSvg": "SVG を書き出す",
     "confirmZip": "{{format}} を ZIP で書き出す",

@@ -1,0 +1,17 @@
+/* A listed step's picture (DiagramStepThumbnail.tsx). */
+
+/* Its well: the whole of the cell the list gives it, empty until its row is near the view. */
+.thumbnail {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* On the paper it is printed on, as its card's well shows it. */
+.picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #ffffff;
+}

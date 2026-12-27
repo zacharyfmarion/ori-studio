@@ -166,6 +166,8 @@
   "diagramExport": {
     "arrowsLeftOut": "Enlarge arrows print only on the pages; the step files leave them out.",
     "bleedNote": "with {{bleed}} mm bleed",
+    "brokenLinkStep": "A step that step {{steps}} refers to was deleted, so its number prints as “?”.",
+    "brokenLinkSteps": "Steps that steps {{steps}} refer to were deleted, so their numbers print as “?”.",
     "confirmPdf": "Export PDF",
     "confirmSvg": "Export SVG",
     "confirmZip": "Export {{format}}s as ZIP",
