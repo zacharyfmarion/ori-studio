@@ -273,7 +273,7 @@ impl SinkFolded {
 /// A sink whose completion left more than one order (plan D4).
 #[derive(Debug, Clone)]
 pub struct SinkChoice {
-    pending: Pending,
+    pub(crate) pending: Pending,
     context: Context,
 }
 

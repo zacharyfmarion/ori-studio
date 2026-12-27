@@ -1,0 +1,225 @@
+//! Which folds take one crease pattern to the next: the steps of a diagram
+//! whose folds nobody wrote down
+//! (`implementation-plans/recognise-folds-between-patterns.md`).
+//!
+//! A step is given as its crease pattern, with what its picture shows of the
+//! folded paper when it has one. [`recognise`] says what was done to the paper
+//! since the state the step before left ([`Done`]): the engine's own folds,
+//! each landed, or that it does not know. It never says a fold that does not
+//! lead to the pattern.
+//!
+//! 1. **The goal** ([`goal`]): the pattern as it folds after that state, seen
+//!    as its picture shows it.
+//! 2. **The change** ([`change`]): how each piece of the sheet moved, and
+//!    which creases were folded, opened or turned round. The patterns alone
+//!    say it.
+//! 3. **Guesses** ([`propose`]): the folds that move paper so.
+//! 4. **The search** ([`search`]): each guess is folded with the engine and
+//!    compared with the pattern.
+//!
+//! What a step is recognised as is a list of the engine's operations, made on
+//! one another's states, so whatever can be done with a fold made in Fold can
+//! be done with one found here: played, drawn with its arrows, put in words.
+//! Nothing here knows of any of those.
+
+mod aim;
+mod change;
+mod creases;
+mod fold;
+mod goal;
+mod layers;
+mod moving;
+mod picture;
+mod propose;
+mod search;
+
+pub use fold::{Fold, Found};
+pub use picture::{Picture, SeenFace};
+
+use std::cell::OnceCell;
+
+use aim::Aim;
+use change::FlatPaper;
+use goal::Goal;
+use search::Search;
+
+use crate::complete::CompletionLimits;
+use crate::import::{CreasePatternInput, ImportRefusal};
+use crate::state::State;
+
+/// What recognising one step may spend.
+#[derive(Debug, Clone, Copy)]
+pub struct Limits {
+    /// Guesses folded.
+    pub tries: usize,
+    /// Folds one step is taken to make at most.
+    pub folds: usize,
+    /// For each layer order looked for. Its deadline ends the whole.
+    pub orders: CompletionLimits,
+}
+
+impl Default for Limits {
+    fn default() -> Limits {
+        Limits {
+            tries: 30,
+            folds: 7,
+            orders: CompletionLimits {
+                per_component: 64,
+                max_nodes: Some(20_000),
+                deadline: None,
+            },
+        }
+    }
+}
+
+/// What a step does to the paper.
+#[derive(Debug, Clone)]
+pub enum Done {
+    /// Nothing: it is folded as it was. Any new creases it has are not known
+    /// to be the precreases of one step.
+    Nothing,
+    /// Nothing, but for these creases, each folded and unfolded again.
+    Creased(Vec<Found>),
+    /// These folds, one after another.
+    Folded(Vec<Found>),
+    /// It undoes these folds: they lead from the step's own state back to the
+    /// one before, so they are undone from the last to the first.
+    Undone(Vec<Found>),
+    /// The paper moved, and no folds were found that explain how.
+    Unknown,
+}
+
+/// A step recognised.
+#[derive(Debug, Clone)]
+pub struct Step {
+    /// The state it starts from, when that is not the one given: the same
+    /// paper, and the same to look at, with layers that were hidden put as
+    /// this step shows them to have been.
+    pub start: Option<State>,
+    pub done: Done,
+    /// The step's own pattern folded, its layers as the folds found leave
+    /// them: what the next step is read after.
+    pub state: State,
+}
+
+/// What takes `from` to the step drawn as `pattern`, of which `picture` is the
+/// picture. A first step comes after nothing, and is only folded. Refused when
+/// the pattern does not fold flat, or no order of its layers was found.
+pub fn recognise(
+    from: Option<&State>,
+    pattern: &CreasePatternInput,
+    picture: &Picture,
+    limits: &Limits,
+) -> Result<Step, ImportRefusal> {
+    let goal = Goal::read(pattern, from, picture)?;
+    let step = match from {
+        Some(from) => between(from, &goal, limits),
+        None => goal.state(None, &limits.orders).map(|state| Step {
+            start: None,
+            done: Done::Nothing,
+            state,
+        }),
+    };
+    step.ok_or_else(|| goal.refusal(&limits.orders))
+}
+
+/// What takes `from` to `goal`. None when no order of its layers was found.
+fn between(from: &State, goal: &Goal, limits: &Limits) -> Option<Step> {
+    let step = as_held(from, goal, limits);
+    let known = step
+        .as_ref()
+        .is_some_and(|step| !matches!(step.done, Done::Unknown));
+    match &goal.most_held {
+        Some(goal) if !known => as_held(from, goal, limits).or(step),
+        _ => step,
+    }
+}
+
+/// [`between`] with the paper held that `goal` holds.
+fn as_held(from: &State, goal: &Goal, limits: &Limits) -> Option<Step> {
+    let paper = FlatPaper::of_pattern(goal.pattern.unordered())?;
+    // The goal with its layers as well as they can be told without the folds.
+    let own = OnceCell::new();
+    let own = || {
+        own.get_or_init(|| goal.state(Some(from), &limits.orders))
+            .as_ref()
+    };
+    let aim = Aim::new(paper, goal.seen.clone(), |f, g| {
+        let state = own()?;
+        state.above(state.faces()[f].id, state.faces()[g].id)
+    });
+    if aim.change_from(&FlatPaper::of_state(from))?.is_none() {
+        let state = goal.like(from, &limits.orders)?;
+        let precreases = creases::precreases(from, &state, &aim, limits);
+        return Some(Step {
+            start: None,
+            done: precreases.map_or(Done::Nothing, Done::Creased),
+            state,
+        });
+    }
+    let folds = |state: &State| Search::new(&aim, limits).run(state);
+    let mut start = None;
+    let mut found = folds(from);
+    if found.is_none() {
+        start = layers::restacked(from, own()?, &limits.orders);
+        found = start.as_ref().and_then(folds);
+    }
+    // Undoing one fold can be told as several others, or undoing a reverse
+    // fold as an unsink, neither of which is how anyone would tell it.
+    let strain = found.as_ref().map(|folds| strain(folds));
+    let limits = Limits {
+        folds: match strain {
+            Some((folds, sinks)) => folds - usize::from(sinks == 0),
+            None => limits.folds,
+        },
+        ..*limits
+    };
+    if limits.folds > 0 {
+        let own = own()?;
+        let simpler =
+            |undone: &Vec<Found>| strain.is_none_or(|strain| self::strain(undone) < strain);
+        if let Some(undone) = undone(from, own, &limits).filter(simpler) {
+            return Some(Step {
+                start: layers::relaid(from, &undone.last()?.state),
+                done: Done::Undone(undone),
+                state: own.clone(),
+            });
+        }
+    }
+    Some(match found {
+        Some(folds) => Step {
+            start,
+            state: goal.like(&folds.last()?.state, &limits.orders)?,
+            done: Done::Folded(folds),
+        },
+        None => Step {
+            start: None,
+            done: Done::Unknown,
+            state: own()?.clone(),
+        },
+    })
+}
+
+/// How far-fetched `folds` are as an account of a step: how many there are,
+/// and how many of them sinks, since an unsink also brings out what a reverse
+/// fold pushed in.
+fn strain(folds: &[Found]) -> (usize, usize) {
+    let sinks = folds
+        .iter()
+        .filter(|found| matches!(found.fold, Fold::Sink { .. } | Fold::Unsink { .. }));
+    (folds.len(), sinks.count())
+}
+
+/// The folds that take `to` back to what shows of `from`.
+fn undone(from: &State, to: &State, limits: &Limits) -> Option<Vec<Found>> {
+    let position = |id| from.face_position(id);
+    let known = layers::showing(from)
+        .into_iter()
+        .filter_map(|[upper, lower]| Some([position(upper)?, position(lower)?]))
+        .collect();
+    let faces = from.faces();
+    let aim = Aim::new(FlatPaper::of_state(from), known, |f, g| {
+        from.above(faces[f].id, faces[g].id)
+    });
+    Search::new(&aim, limits).run(to)
+}

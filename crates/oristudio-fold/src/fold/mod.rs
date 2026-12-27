@@ -266,7 +266,9 @@ impl State {
         self.with_view(self.view().rotated(angle), self.step() + 1)
     }
 
-    fn fold_plain(&self, op: &PlainFold) -> Result<Folded, Refused> {
+    /// [`State::fold`], without working out what would have folded instead when
+    /// it is refused.
+    pub(crate) fn fold_plain(&self, op: &PlainFold) -> Result<Folded, Refused> {
         self.fold_as(op, &ResolvedSeed::from(&op.seed), self.step() + 1)
     }
 

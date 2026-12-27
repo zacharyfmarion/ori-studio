@@ -65,6 +65,10 @@ impl CreaseMark {
         distance(self.a, self.b)
     }
 
+    fn bounds(&self) -> [f64; 4] {
+        convex::bounding_box(&[self.a, self.b])
+    }
+
     /// The point a fraction `u` of the way from `a` to `b`.
     pub fn at(&self, u: f64) -> Point {
         lerp(self.a, self.b, u)
@@ -178,10 +182,7 @@ pub(crate) fn check(parts: &StateParts) -> Result<(), FoldRefusal> {
             return Err(FoldRefusal::MarkTooShort { mark, length });
         }
     }
-    let boxes: Vec<[f64; 4]> = marks
-        .iter()
-        .map(|m| convex::bounding_box(&[m.a, m.b]))
-        .collect();
+    let boxes: Vec<[f64; 4]> = marks.iter().map(CreaseMark::bounds).collect();
     for crease in parts.creases.iter() {
         let [a, b] = crease.vertices.map(|v| parts.vertices[v.index()]);
         let bounds = convex::bounding_box(&[a, b]);
@@ -216,15 +217,12 @@ pub(crate) fn carry(
     if marks.is_empty() {
         return Vec::new();
     }
-    let segments: Vec<[Point; 2]> = creases
+    let segments: Vec<Covering> = creases
         .iter()
         .filter(|c| c.kind != CreaseKind::Border)
-        .map(|c| c.vertices.map(|v| vertices[v.index()]))
+        .map(|c| Covering::of(c.vertices.map(|v| vertices[v.index()])))
         .collect();
-    marks
-        .iter()
-        .flat_map(|m| subtract(m, segments.iter().copied()))
-        .collect()
+    marks.iter().flat_map(|m| subtract(m, &segments)).collect()
 }
 
 /// `older` with the marks a step makes added beside them, on a sheet with
@@ -267,38 +265,83 @@ pub(crate) fn add_read(
 /// `older` less the parts the `newer` marks cover, then `newer`: what a
 /// partial precrease's marks leave beside the ones before them.
 pub(crate) fn add(older: &[CreaseMark], newer: Vec<CreaseMark>) -> Vec<CreaseMark> {
-    let covering: Vec<[Point; 2]> = newer.iter().map(|m| [m.a, m.b]).collect();
-    let mut out: Vec<CreaseMark> = older
-        .iter()
-        .flat_map(|m| subtract(m, covering.iter().copied()))
-        .collect();
+    let covering: Vec<Covering> = newer.iter().map(|m| Covering::of([m.a, m.b])).collect();
+    let mut out: Vec<CreaseMark> = older.iter().flat_map(|m| subtract(m, &covering)).collect();
     out.extend(newer);
     out
 }
 
+/// Marks read one after another, each newer than those before it, as adding
+/// them one by one ([`add`]) leaves them: a pattern's unfolded lines, of which
+/// there can be thousands.
+pub(crate) fn add_in_turn(marks: impl IntoIterator<Item = CreaseMark>) -> Vec<CreaseMark> {
+    let mut out: Vec<CreaseMark> = Vec::new();
+    let mut boxes: Vec<[f64; 4]> = Vec::new();
+    for newer in marks {
+        let covering = [Covering::of([newer.a, newer.b])];
+        let [Covering { bounds, .. }] = covering;
+        // From the last, so that the places still to be looked at stay.
+        for k in (0..out.len()).rev() {
+            if !convex::boxes_overlap(&boxes[k], &bounds, TOL) {
+                continue;
+            }
+            let rest = subtract(&out[k], &covering);
+            boxes.splice(k..=k, rest.iter().map(CreaseMark::bounds));
+            out.splice(k..=k, rest);
+        }
+        out.push(newer);
+        boxes.push(bounds);
+    }
+    out
+}
+
+/// A segment that may cover part of a mark, with its box.
+struct Covering {
+    ends: [Point; 2],
+    bounds: [f64; 4],
+}
+
+impl Covering {
+    fn of(ends: [Point; 2]) -> Covering {
+        Covering {
+            ends,
+            bounds: convex::bounding_box(&ends),
+        }
+    }
+}
+
 /// `mark` less the parts the collinear `segments` cover: its remaining
 /// parts at least the minimum feature long, in order along it.
-fn subtract(mark: &CreaseMark, segments: impl Iterator<Item = [Point; 2]>) -> Vec<CreaseMark> {
-    let bounds = convex::bounding_box(&[mark.a, mark.b]);
-    let mut cut: Vec<[f64; 2]> = segments
-        .filter(|[a, b]| convex::boxes_overlap(&bounds, &convex::bounding_box(&[*a, *b]), TOL))
-        .filter_map(|[a, b]| covered(mark, a, b))
+fn subtract(mark: &CreaseMark, segments: &[Covering]) -> Vec<CreaseMark> {
+    let bounds = mark.bounds();
+    let cut: Vec<[f64; 2]> = segments
+        .iter()
+        .filter(|s| convex::boxes_overlap(&bounds, &s.bounds, TOL))
+        .filter_map(|s| covered(mark, s.ends[0], s.ends[1]))
         .collect();
     if cut.is_empty() {
         return vec![*mark];
     }
-    cut.sort_by(|x, y| x[0].total_cmp(&y[0]));
-    let length = mark.length();
+    uncovered(cut, mark.length(), MIN_FEATURE)
+        .into_iter()
+        .map(|[u0, u1]| mark.part(u0, u1))
+        .collect()
+}
+
+/// What the stretches `covered` leave of a segment `length` long, each at
+/// least `least` long: all in fractions of the way along it, in order.
+pub(crate) fn uncovered(mut covered: Vec<[f64; 2]>, length: f64, least: f64) -> Vec<[f64; 2]> {
+    covered.sort_by(|x, y| x[0].total_cmp(&y[0]));
     let mut out = Vec::new();
     let mut from = 0.0_f64;
-    for [u0, u1] in cut {
-        if (u0 - from) * length >= MIN_FEATURE {
-            out.push(mark.part(from, u0));
+    for [u0, u1] in covered {
+        if (u0 - from) * length >= least {
+            out.push([from, u0]);
         }
         from = from.max(u1);
     }
-    if (1.0 - from) * length >= MIN_FEATURE {
-        out.push(mark.part(from, 1.0));
+    if (1.0 - from) * length >= least {
+        out.push([from, 1.0]);
     }
     out
 }
@@ -309,39 +352,58 @@ fn subtract(mark: &CreaseMark, segments: impl Iterator<Item = [Point; 2]>) -> Ve
 /// than the tolerance. The one predicate [`check`], [`carry`] and [`add`]
 /// share, so whatever they cut passes the check.
 pub(crate) fn covered(mark: &CreaseMark, a: Point, b: Point) -> Option<[f64; 2]> {
-    let length = mark.length();
+    covered_within([mark.a, mark.b], [a, b], TOL)
+}
+
+/// The part of the segment `on` that the segment `by` covers, as [`covered`]
+/// has it, two that are within `off` of each other counting as one.
+pub(crate) fn covered_within(on: [Point; 2], by: [Point; 2], off: f64) -> Option<[f64; 2]> {
+    let [from, to] = on;
+    let length = distance(from, to);
     if length == 0.0 {
         return None;
     }
-    let d = [
-        (mark.b[0] - mark.a[0]) / length,
-        (mark.b[1] - mark.a[1]) / length,
-    ];
-    let off = |p: Point| ((p[0] - mark.a[0]) * d[1] - (p[1] - mark.a[1]) * d[0]).abs();
-    if off(a) > TOL || off(b) > TOL {
+    let d = [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
+    let aside = |p: Point| ((p[0] - from[0]) * d[1] - (p[1] - from[1]) * d[0]).abs();
+    if by.iter().any(|&p| aside(p) > off) {
         return None;
     }
-    let along = |p: Point| ((p[0] - mark.a[0]) * d[0] + (p[1] - mark.a[1]) * d[1]) / length;
-    let (ta, tb) = (along(a), along(b));
+    let along = |p: Point| ((p[0] - from[0]) * d[0] + (p[1] - from[1]) * d[1]) / length;
+    let [ta, tb] = by.map(along);
     let (lo, hi) = (ta.min(tb).max(0.0), ta.max(tb).min(1.0));
-    ((hi - lo) * length > TOL).then_some([lo, hi])
+    ((hi - lo) * length > off).then_some([lo, hi])
 }
 
 /// Pieces of one step, merged where two of one letter lie on one line and
 /// touch or overlap: a mark across several faces of one layer is one mark.
+///
+/// The first two that join are joined in the first's place, and the search
+/// begins again. A piece just joined is the only one that changed, so of the
+/// pieces before it only what joins to it is looked for again.
 pub(crate) fn merge(mut pieces: Vec<CreaseMark>) -> Vec<CreaseMark> {
-    let mut merged = true;
-    while merged {
-        merged = false;
-        'search: for i in 0..pieces.len() {
-            for j in i + 1..pieces.len() {
-                if let Some(joined) = join(&pieces[i], &pieces[j]) {
-                    pieces[i] = joined;
-                    pieces.remove(j);
-                    merged = true;
-                    break 'search;
-                }
-            }
+    let mut boxes: Vec<[f64; 4]> = pieces.iter().map(CreaseMark::bounds).collect();
+    // Ends a tolerance apart along the line and across it join (`join`).
+    let near = |a: &[f64; 4], b: &[f64; 4]| convex::boxes_overlap(a, b, 2.0 * TOL);
+    let mut i = 0;
+    while i < pieces.len() {
+        let after = (i + 1..pieces.len())
+            .filter(|&j| near(&boxes[i], &boxes[j]))
+            .find_map(|j| Some((j, join(&pieces[i], &pieces[j])?)));
+        let Some((j, joined)) = after else {
+            i += 1;
+            continue;
+        };
+        (pieces[i], boxes[i]) = (joined, joined.bounds());
+        pieces.remove(j);
+        boxes.remove(j);
+        while let Some((k, joined)) = (0..i)
+            .filter(|&k| near(&boxes[k], &boxes[i]))
+            .find_map(|k| Some((k, join(&pieces[k], &pieces[i])?)))
+        {
+            (pieces[k], boxes[k]) = (joined, joined.bounds());
+            pieces.remove(i);
+            boxes.remove(i);
+            i = k;
         }
     }
     pieces
@@ -432,12 +494,12 @@ mod tests {
         assert_eq!(covered(&m, [0.1, 0.5 + 1e-5], [0.3, 0.5 + 1e-5]), None);
         assert_eq!(covered(&m, [0.2, 0.0], [0.2, 1.0]), None);
         assert_eq!(covered(&m, [0.4, 0.5], [0.9, 0.5]), None);
-        let parts = subtract(&m, [[[0.1, 0.5], [0.3, 0.5]]].into_iter());
+        let parts = subtract(&m, &[Covering::of([[0.1, 0.5], [0.3, 0.5]])]);
         assert_eq!(parts.len(), 2);
         assert!(close(parts[0].a, [0.0, 0.5]) && close(parts[0].b, [0.1, 0.5]));
         assert!(close(parts[1].a, [0.3, 0.5]) && close(parts[1].b, [0.4, 0.5]));
         // What is left shorter than the minimum feature goes.
-        let parts = subtract(&m, [[[MIN_FEATURE / 2.0, 0.5], [0.5, 0.5]]].into_iter());
+        let parts = subtract(&m, &[Covering::of([[MIN_FEATURE / 2.0, 0.5], [0.5, 0.5]])]);
         assert!(parts.is_empty(), "{parts:?}");
     }
 
@@ -457,6 +519,79 @@ mod tests {
         assert_eq!(merged.len(), 3, "{merged:?}");
         assert!(close(merged[0].a, [0.0, 0.5]) && close(merged[0].b, [0.75, 0.5]));
         assert_eq!(merged[1].letter, Letter::Mountain);
+    }
+
+    /// Marks end to end, over one another and crossing, on a few lines of a
+    /// grid, some off their line by about the tolerance.
+    fn many(seed: u64, count: usize) -> Vec<CreaseMark> {
+        let mut next = seed;
+        let mut below = move |n: u64| {
+            next = next
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (next >> 33) % n
+        };
+        (0..count)
+            .map(|_| {
+                let [line, from, long, way] = [below(4), below(12), 1 + below(3), below(3)];
+                let off = (below(5) as f64 - 2.0) * 0.6 * TOL;
+                let along = [from, from + long].map(|u| u as f64 / 16.0 + off);
+                let across = (line + 1) as f64 / 5.0 + off;
+                let at = |u: f64| match way {
+                    0 => [u, across],
+                    1 => [across, u],
+                    _ => [u, (u + across) / 2.0],
+                };
+                let [a, b] = if below(2) == 0 {
+                    along
+                } else {
+                    [along[1], along[0]]
+                }
+                .map(at);
+                let letter = if below(4) == 0 {
+                    Letter::Mountain
+                } else {
+                    Letter::Valley
+                };
+                CreaseMark {
+                    letter,
+                    ..mark(a, b)
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn merging_joins_the_first_two_that_join_until_none_do() {
+        let one_by_one = |mut pieces: Vec<CreaseMark>| {
+            let first = |pieces: &[CreaseMark]| {
+                (0..pieces.len()).find_map(|i| {
+                    (i + 1..pieces.len()).find_map(|j| Some((i, j, join(&pieces[i], &pieces[j])?)))
+                })
+            };
+            while let Some((i, j, joined)) = first(&pieces) {
+                pieces[i] = joined;
+                pieces.remove(j);
+            }
+            pieces
+        };
+        for seed in 0..200 {
+            let pieces = many(seed, 40);
+            let merged = merge(pieces.clone());
+            assert!(merged.len() < pieces.len(), "seed {seed}");
+            assert_eq!(merged, one_by_one(pieces), "seed {seed}");
+        }
+    }
+
+    #[test]
+    fn marks_in_turn_are_marks_added_one_by_one() {
+        for seed in 0..200 {
+            let marks = many(seed, 40);
+            let one_by_one = marks
+                .iter()
+                .fold(Vec::new(), |before, &m| add(&before, vec![m]));
+            assert_eq!(add_in_turn(marks), one_by_one, "seed {seed}");
+        }
     }
 
     #[test]

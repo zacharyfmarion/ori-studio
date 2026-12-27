@@ -119,7 +119,7 @@ pub struct VertexFolded {
 /// A vertex fold whose completion left more than one order (plan D4).
 #[derive(Debug, Clone)]
 pub struct VertexChoice {
-    pending: Pending,
+    pub(crate) pending: Pending,
     context: Context,
 }
 

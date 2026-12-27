@@ -15,13 +15,19 @@
 //! made after the segment was picked splits it, and moves nothing) or along
 //! it (a segment on a hinge, which both faces map alike). A folded crease
 //! across it bends it, and it names no line.
+//!
+//! The other way round, [`State::anchor_at`], [`State::anchors_along`] and
+//! [`State::anchor_beside`] name a point, a line and a side of the model frame
+//! by the paper there: how a fold worked out in the model is stored.
 
 use oristudio_geometry::{Line, convex};
 use serde::{Deserialize, Serialize};
 
 use crate::fold::layers::Layers;
+use crate::fold::section::clip_line;
 use crate::numerics::{MIN_FEATURE, TOL};
 use crate::pattern::FaceId;
+use crate::refusal::Side;
 use crate::state::State;
 
 type Point = [f64; 2];
@@ -88,6 +94,60 @@ impl State {
     /// set by rounding) or a folded crease bends it (see the module docs).
     pub fn resolve_segment(&self, segment: &SheetSegment) -> Option<Line> {
         resolve_segment_in(self, segment)
+    }
+
+    /// A sheet point whose image is `at`: on the layer the viewer sees there,
+    /// or where creases meet on any layer that has them. None off the paper.
+    pub fn anchor_at(&self, at: Point) -> Option<Point> {
+        if let Some((_, seen)) = self.top_visible_at(at) {
+            return Some(seen);
+        }
+        let geometry = self.geometry();
+        let holding = geometry.images.iter().position(|image| holds(image, at))?;
+        Some(geometry.isometries[holding].inverse().apply(at))
+    }
+
+    /// The ends of the longest stretch of `line` across one face, on the
+    /// sheet: a segment of the paper whose image lies on it. None where no
+    /// paper is on the line for the minimum feature.
+    pub fn anchors_along(&self, line: &Line) -> Option<SheetSegment> {
+        let geometry = self.geometry();
+        let (from, along) = (line.point_at(0.0), line.direction());
+        let longest = |margin: f64| {
+            let stretch = |face: usize| {
+                let [lo, hi] = clip_line(&geometry.images[face], from, along, margin)?;
+                (hi - lo >= MIN_FEATURE).then_some((hi - lo, face, [lo, hi]))
+            };
+            (0..geometry.images.len())
+                .filter_map(stretch)
+                .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)))
+        };
+        // Rounding can put a line along an edge just past it.
+        let (_, face, ends) = longest(0.0).or_else(|| longest(TOL / 2.0))?;
+        let to_sheet = geometry.isometries[face].inverse();
+        let [a, b] = ends.map(|t| to_sheet.apply(line.point_at(t)));
+        Some(SheetSegment::new(a, b))
+    }
+
+    /// A sheet point whose image is well on one side of `line`: the middle of
+    /// the largest piece of a face there. None when no paper is.
+    pub fn anchor_beside(&self, line: &Line, side: Side) -> Option<Point> {
+        let plane = convex::HalfPlane::new(line.n, line.d).map(|plane| match side {
+            Side::Positive => plane,
+            Side::Negative => plane.complement(),
+        })?;
+        let geometry = self.geometry();
+        let beyond = |image: &Vec<Point>| convex::split(image, &plane, TOL).inside;
+        let (_, face, piece) = geometry
+            .images
+            .iter()
+            .map(beyond)
+            .enumerate()
+            .filter(|(_, piece)| piece.len() > 2)
+            .map(|(face, piece)| (convex::signed_area(&piece), face, piece))
+            .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)))?;
+        let to_sheet = geometry.isometries[face].inverse();
+        Some(to_sheet.apply(convex::centroid(&piece)?))
     }
 
     /// Positions of the faces holding `p`.
@@ -226,6 +286,44 @@ mod tests {
         // Too short to have a direction.
         let short = SheetSegment::new([0.2, 0.2], [0.2, 0.2 + MIN_FEATURE / 2.0]);
         assert!(s.resolve_segment(&short).is_none());
+    }
+
+    #[test]
+    fn points_lines_and_sides_of_the_model_are_named_by_the_paper_there() {
+        let s = book();
+        let near = |a: Point, b: Point| (a[0] - b[0]).hypot(a[1] - b[1]) < 1e-12;
+        // On the layer that shows, on the bend, and at a corner.
+        assert!(
+            s.anchor_at([0.25, 0.25])
+                .is_some_and(|p| near(p, [0.75, 0.25]))
+        );
+        for at in [[0.5, 0.3], [0.0, 0.0], [0.5, 1.0]] {
+            let named = s.anchor_at(at).and_then(|p| s.resolve_point(p));
+            assert!(named.is_some_and(|p| near(p, at)), "{at:?}");
+        }
+        assert!(s.anchor_at([0.6, 0.5]).is_none());
+
+        for along in [
+            line([0.0, 1.0], 0.4),
+            line([1.0, 0.0], 0.5),
+            line([0.6, 0.8], 0.5),
+        ] {
+            let named = s.anchors_along(&along).and_then(|p| s.resolve_segment(&p));
+            assert!(named.is_some_and(|l| l.approx_eq(&along)), "{along:?}");
+        }
+        assert!(s.anchors_along(&line([1.0, 0.0], 0.6)).is_none());
+
+        let across = line([1.0, 0.0], 0.1);
+        for (side, at) in [(Side::Positive, 0.3), (Side::Negative, 0.05)] {
+            let named = s
+                .anchor_beside(&across, side)
+                .and_then(|p| s.resolve_point(p));
+            assert!(named.is_some_and(|p| near(p, [at, 0.5])), "{named:?}");
+        }
+        assert!(
+            s.anchor_beside(&line([1.0, 0.0], 0.5), Side::Positive)
+                .is_none()
+        );
     }
 
     #[test]

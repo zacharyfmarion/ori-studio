@@ -983,7 +983,7 @@ fn read(input: &CreasePatternInput, target: ImportTarget<'_>) -> Result<Read, Im
                     ..mark
                 };
                 if mark.length() >= MIN_FEATURE {
-                    marks = crease_marks::add(&marks, vec![mark]);
+                    marks.push(mark);
                 }
             }
             continue;
@@ -1067,6 +1067,7 @@ fn read(input: &CreasePatternInput, target: ImportTarget<'_>) -> Result<Read, Im
         .collect();
     // Active creases and the border own any coincident stretch. Deduplicate
     // first, then merge split export fragments so import is idempotent.
+    marks = crease_marks::add_in_turn(marks);
     marks = crease_marks::carry(&marks, &arrangement.vertices, &creases);
     marks.retain(|m| {
         !creases.iter().any(|c| {

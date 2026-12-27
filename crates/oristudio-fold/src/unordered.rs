@@ -290,18 +290,23 @@ impl Unordered {
     }
 
     /// Every order `fixed` and the constraints allow. After an operation, the
-    /// search runs around the faces it moved.
+    /// search runs around the faces it moved; where some of `fixed` is carried
+    /// ([`FixedKind::Carried`]), around the rest.
     pub fn complete(
         &self,
         fixed: &[FixedPair],
         limits: &CompletionLimits,
     ) -> Result<Completions, CompletionRefusal> {
-        match &self.after {
-            Some(after) => {
-                complete::complete_around(&self.view, &self.problem, fixed, &after.focus, limits)
-            }
-            None => complete::complete(&self.view, &self.problem, fixed, limits),
+        let around =
+            |focus| complete::complete_around(&self.view, &self.problem, fixed, focus, limits);
+        if let Some(after) = &self.after {
+            return around(&after.focus);
         }
+        let seeds = fixed.iter().filter(|pair| pair.kind == FixedKind::Seed);
+        if seeds.clone().count() == fixed.len() {
+            return complete::complete(&self.view, &self.problem, fixed, limits);
+        }
+        around(&seeds.flat_map(|pair| [pair.upper, pair.lower]).collect())
     }
 
     /// A session for checking many choices against `fixed` (the Layer order

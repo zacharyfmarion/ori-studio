@@ -103,12 +103,14 @@ pub mod numerics;
 pub mod pattern;
 #[cfg(feature = "random-sequences")]
 pub mod random;
+pub mod recognise;
 pub mod refusal;
 pub mod remedy;
 pub mod reorder;
 pub mod reversal;
 pub mod scene;
 pub mod sheet;
+mod sheet_faces;
 pub mod silhouette;
 #[cfg(feature = "kernel")]
 pub mod spatial;

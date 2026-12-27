@@ -421,6 +421,18 @@ impl Completions {
     /// These, with the listed order of each component that has the most of
     /// `wanted` first, the first of any that tie, and the rest as they came.
     pub fn nearest_first(mut self, wanted: &[FixedPair]) -> Completions {
+        let nearest = self.nearest(wanted);
+        for (component, at) in self.components.iter_mut().zip(nearest) {
+            if let Some(led) = component.orders.get_mut(..=at) {
+                led.rotate_right(1);
+            }
+        }
+        self
+    }
+
+    /// The choice of the listed order of each component that has the most of
+    /// `wanted`, the first of any that tie.
+    pub fn nearest(&self, wanted: &[FixedPair]) -> Vec<usize> {
         let wanted: BTreeMap<FacePair, bool> = wanted
             .iter()
             .filter_map(|fixed| {
@@ -428,24 +440,24 @@ impl Completions {
                 Some((pair, pair.lo() == fixed.upper))
             })
             .collect();
-        for component in &mut self.components {
+        let nearest = |component: &ComponentChoices| {
             let asked: Vec<(usize, bool)> = component
                 .pairs
                 .iter()
                 .enumerate()
                 .filter_map(|(at, pair)| Some((at, *wanted.get(pair)?)))
                 .collect();
+            let orders = &component.orders;
             let missed = |order: &[bool]| {
                 let missed = asked.iter().filter(|&&(at, above)| order[at] != above);
                 missed.count()
             };
-            let orders = &mut component.orders;
-            let nearest = (0..orders.len()).min_by_key(|&at| missed(&orders[at]));
-            if let Some(at) = nearest {
-                orders[..=at].rotate_right(1);
-            }
-        }
-        self
+            (0..orders.len()).min_by_key(|&at| missed(&orders[at]))
+        };
+        self.components
+            .iter()
+            .map(|component| nearest(component).unwrap_or(0))
+            .collect()
     }
 
     /// The choice that gives `order` on every open pair; `None` when no
