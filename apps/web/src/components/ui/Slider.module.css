@@ -7,7 +7,7 @@
 }
 
 .slider {
-  --track: var(--border-subtle);
+  --track: var(--slider-track);
   height: 5px;
   appearance: none;
   -webkit-appearance: none;

@@ -39,7 +39,9 @@ const CEILINGS: Record<string, number> = {
   // 4651 -> 4654: `--card-stack-one` / `--card-stack-two`, the stack of card
   // edges a Fold pull card and a Steps grid drag both draw — a token, since the
   // two do not know about each other and must look the same.
-  'styles/theme.css': 3608,
+  // 3608 -> 3609: `--slider-track`, which every slider and every row that draws
+  // its slider's track itself agree on.
+  'styles/theme.css': 3609,
 };
 
 /** How far under its ceiling a stylesheet may sit before the ceiling follows it down. */

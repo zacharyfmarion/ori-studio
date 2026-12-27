@@ -126,6 +126,9 @@
    * #eaeef2 card), which a fixed near-black would not.
    */
   --segmented-track: var(--bg-canvas);
+  /* What a slider has yet to fill (`Slider`, and the track `SliderRow` draws itself).
+     Of the text's color: a border's is the panel's own in some themes. */
+  --slider-track: color-mix(in srgb, var(--text-primary) 24%, transparent);
 
   --shadow-overlay: rgba(0, 0, 0, 0.35);
   --shadow-context-menu: 0 4px 12px rgba(0, 0, 0, 0.35);

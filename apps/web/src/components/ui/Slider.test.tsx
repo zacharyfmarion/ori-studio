@@ -39,6 +39,54 @@ describe('a slider', () => {
     expect(onChange).toHaveBeenCalledWith(4);
   });
 
+  describe('under a finger', () => {
+    /** What a browser says of a finger: a pointer event, and the slider's own as it moves to it. */
+    const finger = (slider: HTMLInputElement, kind: string, value?: string) => {
+      act(() => {
+        const event = new MouseEvent(kind, { bubbles: true });
+        Object.defineProperty(event, 'pointerType', { value: 'touch' });
+        slider.dispatchEvent(event);
+        if (value !== undefined) slide(slider, value);
+      });
+    };
+    const slide = (slider: HTMLInputElement, value: string) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+        slider,
+        value
+      );
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+
+    it('stays as it was where the finger was there to scroll', () => {
+      const { slider, onChange } = render();
+      finger(slider, 'pointerdown', '5');
+      expect(slider.value).toBe('2');
+      finger(slider, 'pointercancel');
+      finger(slider, 'pointerup');
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('goes to where it is tapped once the finger lifts', () => {
+      const { slider, onChange } = render();
+      finger(slider, 'pointerdown', '5');
+      expect(onChange).not.toHaveBeenCalled();
+      finger(slider, 'pointerup');
+      expect(onChange.mock.calls).toEqual([[5]]);
+    });
+
+    it('follows it from the moment it slides', () => {
+      const { slider, onChange } = render();
+      finger(slider, 'pointerdown', '5');
+      act(() => slide(slider, '4'));
+      act(() => slide(slider, '3'));
+      finger(slider, 'pointerup');
+      expect(onChange.mock.calls).toEqual([[4], [3]]);
+      // The keys, after that, are as ever.
+      act(() => slide(slider, '4'));
+      expect(onChange).toHaveBeenLastCalledWith(4);
+    });
+  });
+
   it('fills its track up to its value, or with the paint its caller draws under it', () => {
     expect(render().slider.style.getPropertyValue('--track')).toContain('0% 25%');
     // One with nowhere to go has nothing to fill.
