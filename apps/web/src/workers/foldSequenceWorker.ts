@@ -110,6 +110,11 @@ import {
   type FoldEngineReachCalls,
 } from '../fold/engine/foldEngineReachCalls';
 import {
+  createFoldEngineRecogniseCalls,
+  type FoldEngineRecogniseCalls,
+} from '../fold/engine/foldEngineRecogniseCalls';
+import type { FoldDrawnStep, FoldRecognised } from '../fold/engine/foldEngineRecogniseWire';
+import {
   createFoldEnginePlaneCalls,
   type FoldEnginePlaneCalls,
   type FoldPlaneLandmarks,
@@ -182,6 +187,7 @@ import type {
 /** The step calls, the reach, a 3D state's plane calls, the io calls, the compound question and each compound family's own calls, over one engine. */
 type FoldWorkerCalls = FoldEngineCalls &
   FoldEngineMotionCalls &
+  FoldEngineRecogniseCalls &
   FoldEngineReachCalls &
   FoldEnginePlaneCalls &
   FoldEngineIoCalls &
@@ -206,6 +212,7 @@ function ensureReady(): Promise<FoldWorkerCalls> {
     return {
       ...steps,
       ...createFoldEngineMotionCalls(engine, steps.foldsMade),
+      ...createFoldEngineRecogniseCalls(engine),
       ...createFoldEngineReachCalls(engine),
       ...createFoldEnginePlaneCalls(engine),
       ...createFoldEngineIoCalls(engine),
@@ -545,6 +552,20 @@ const api = {
       legs,
       legs.flatMap((leg) => (leg.paper ? foldMovingPaperBuffers(leg.paper) : []))
     );
+  },
+
+  /** How the paper moves from one state to another in one go. */
+  async motionBetween(from: number, to: number): Promise<FoldMotionLeg> {
+    const leg = await call((calls) => calls.motionBetween(from, to));
+    return transfer(leg, leg.paper ? foldMovingPaperBuffers(leg.paper) : []);
+  },
+
+  /** What takes the paper of `from` to a step that was drawn, its folds landed as steps; null for the first of several. */
+  async recognise(
+    from: number | null,
+    step: FoldDrawnStep
+  ): Promise<FoldEngineOutcome<FoldRecognised>> {
+    return changing((calls) => calls.recognise(from, step));
   },
 
   /** A flat state's scene, or a 3D state's with its `spatial` block. */

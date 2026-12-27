@@ -191,6 +191,9 @@ function readerOf({ entries, sequence = SEQUENCE, broken = [], motion = {}, ...r
         const leg = legOf({ paper: PAPERS[name]!, ...motion[name] });
         return name === 'd' ? [leg, leg] : [leg];
       },
+      motionBetween: () => {
+        throw new Error('a diagram of Fold steps asks for no motion between two states');
+      },
     };
     return engine;
   });
