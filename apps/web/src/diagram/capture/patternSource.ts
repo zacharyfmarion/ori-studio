@@ -19,6 +19,7 @@ import type {
   CpCaptureRuntime,
   SheetPaper,
   SimulateFlat,
+  SimulatePaper,
   SimulateShape,
 } from './captureFolded';
 import type { CaptureSessionDeps } from './captureSession';
@@ -58,6 +59,7 @@ export interface DiagramPattern {
   readonly sheetPaper: SheetPaper;
   readonly simulateFlat: SimulateFlat;
   readonly simulateShape: SimulateShape;
+  readonly simulatePaper: SimulatePaper;
   /** The model the simulator folds for a sheet; null when it has none. */
   simulationFold(sheet: CpSheetRegion): Promise<FoldDocument | null>;
   /** The kernel's calls outside a fold run. */

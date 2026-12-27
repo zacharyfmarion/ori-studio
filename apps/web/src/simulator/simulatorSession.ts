@@ -60,6 +60,7 @@ import {
   type SimulatorOptions,
   type SimulationRecovery,
   type SolverBackend,
+  type SolverShape,
   type PullOutcome,
 } from '@treemaker/origami-simulator';
 import {
@@ -71,6 +72,7 @@ import {
   type SimulatorPullStart,
   type SimulatorScreenPoint,
 } from './pickQuery';
+import { sampleSheet } from './sheetSamples';
 import {
   facesAtPinPoints,
   pinPointsOf,
@@ -1971,16 +1973,63 @@ const api = {
   ): PaperScene | 'mismatch' | null {
     const model = stillModel(fold);
     const { prepared, originalPositions } = model;
-    const sheet = modelSheetOf(model);
-    if (sheet.key === null || sheet.key !== shape.sheet) return 'mismatch';
-    const solverShape = solverShapeOf(sheet, shape.state);
+    const solverShape = savedSolverShape(model, shape);
     if (!solverShape) return 'mismatch';
-    // As both solvers hold them: a shape is each node's way from the flat sheet.
-    const positions = originalPositions.map((flat, at) => flat + solverShape.offsets[at]!);
     return sceneOfFrame(
-      stillFrame(positions, prepared, originalPositions, options.view, options.size),
+      stillFrame(
+        shapePositions(model, solverShape),
+        prepared,
+        originalPositions,
+        options.view,
+        options.size
+      ),
       options
     );
+  },
+
+  /**
+   * Where `places` on the flat sheet (`sheetSamples.ts`) are in a shape it was
+   * saved in, or on the sheet itself for none, with no session and no solver:
+   * the paper a view is carried by between two steps shown as Simulated.
+   * `mismatch` as {@link shapeScene} says it.
+   */
+  shapeSamples(
+    fold: FoldDocument,
+    shape: SimulatorShape | null,
+    places: Float32Array
+  ): Float32Array | 'mismatch' {
+    const model = stillModel(fold);
+    const { prepared, originalPositions } = model;
+    let positions = originalPositions;
+    if (shape) {
+      const solverShape = savedSolverShape(model, shape);
+      if (!solverShape) return 'mismatch';
+      positions = shapePositions(model, solverShape);
+    }
+    const samples = sampleSheet(
+      { flat: originalPositions, positions, triangles: prepared.indices },
+      places
+    );
+    return transfer(samples, [samples.buffer as ArrayBuffer]);
+  },
+
+  /**
+   * Where `places` on the flat sheet are in a live session's model now, as
+   * {@link shapeSamples} says of a saved one. Null when the session has gone.
+   */
+  sessionSamples(places: Float32Array, token?: SimulatorSessionToken): Float32Array | null {
+    const active = sessionFor(token);
+    if (!active) return null;
+    const { prepared, originalPositions } = active.model;
+    const samples = sampleSheet(
+      {
+        flat: originalPositions,
+        positions: picturedPositions(active),
+        triangles: prepared.indices,
+      },
+      places
+    );
+    return transfer(samples, [samples.buffer as ArrayBuffer]);
   },
 
   /**
@@ -1995,22 +2044,16 @@ const api = {
     const active = sessionFor(options.token);
     if (!active) return null;
     if (options.keepPull && active.backend.pulling) letGo(active, 'keep');
-    const prepared = active.model.prepared;
-    const { originalPositions } = active.model;
-    // At 0% the model is its flat sheet, drawn from where it started rather
-    // than from the solver's float noise around it — noise that can split a
-    // face the flat sheet draws whole, so a step posed back to 0% would not be
-    // the picture `flatScene` gives it. Unless something holds it off the
-    // sheet: pins keep their faces where they were pinned, through a scrub
-    // back to 0%, and a pull (in the hand or kept) is not the fold target.
-    const flat = active.foldPercent === 0 && !active.backend.posed && !active.pinnedNodes;
-    let positions = originalPositions;
-    if (!flat) {
-      positions = new Float32Array(prepared.vertexCount * 3);
-      active.backend.readPositions(positions);
-    }
+    const { prepared, originalPositions } = active.model;
+    const flat = picturedFlat(active);
     const scene = sceneOfFrame(
-      stillFrame(positions, prepared, originalPositions, options.view, options.size),
+      stillFrame(
+        picturedPositions(active),
+        prepared,
+        originalPositions,
+        options.view,
+        options.size
+      ),
       options
     );
     // The flat sheet's shape where the picture is the flat sheet, at rest: a
@@ -2834,9 +2877,21 @@ function modelSheetOf({
   });
 }
 
+/** A shape a step saved, as `model`'s solver holds one; null for a shape of another sheet, or of another mesh of this one. */
+function savedSolverShape(model: OrigamiModel, shape: SimulatorShape): SolverShape | null {
+  const sheet = modelSheetOf(model);
+  return sheet.key !== null && sheet.key === shape.sheet ? solverShapeOf(sheet, shape.state) : null;
+}
+
+/** Where a shape has each node, as both solvers hold them: a shape is each node's way from the flat sheet. */
+function shapePositions({ originalPositions }: OrigamiModel, shape: SolverShape): Float32Array {
+  return originalPositions.map((flat, at) => flat + shape.offsets[at]!);
+}
+
 /**
- * A model for a picture taken with no session (`flatScene`, `shapeScene`):
- * prepared as a load prepares one, but afresh, not through `preparedModels`.
+ * A model for a step's paper with no session (`flatScene`, `shapeScene`,
+ * `shapeSamples`): prepared as a load prepares one, but afresh, not through
+ * `preparedModels`.
  * That small cache is the live windows', and a step's capture must not evict
  * one of theirs.
  */
@@ -2871,6 +2926,26 @@ function shapeOf(active: Session): SimulatorShapeRead {
     posed: active.poseKept,
     state: shapeStateOf(sheet, solverShape),
   };
+}
+
+/**
+ * Whether a session is its flat sheet, for a step's picture: at 0%, drawn from
+ * where it started rather than from the solver's float noise around it — noise
+ * that can split a face the flat sheet draws whole, so a step posed back to 0%
+ * would not be the picture `flatScene` gives it. Unless something holds it off
+ * the sheet: pins keep their faces where they were pinned, through a scrub
+ * back to 0%, and a pull (in the hand or kept) is not the fold target.
+ */
+function picturedFlat(active: Session): boolean {
+  return active.foldPercent === 0 && !active.backend.posed && !active.pinnedNodes;
+}
+
+/** Where a step's picture has each node of a session's model: its flat sheet ({@link picturedFlat}), or as the solver holds it. */
+function picturedPositions(active: Session): Float32Array {
+  if (picturedFlat(active)) return active.model.originalPositions;
+  const positions = new Float32Array(active.model.prepared.vertexCount * 3);
+  active.backend.readPositions(positions);
+  return positions;
 }
 
 /** The flat sheet as a session's shape: every node where it started, every crease unfolded. */

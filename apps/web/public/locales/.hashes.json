@@ -7818,7 +7818,8 @@
     "panels:diagram.pose.copyViewLeftPose_other": "183bdf04cab8",
     "panels:diagram.pose.copyViewNoneSimulated": "bb385f7294f6",
     "panels:diagram.pose.copyViewPoseTarget": "a48ab261e1d8",
-    "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337"
+    "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337",
+    "panels:diagram.pose.copyViewPoseSource": "c62440ef7d52"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15639,7 +15640,8 @@
     "panels:diagram.pose.copyViewLeftPose_other": "183bdf04cab8",
     "panels:diagram.pose.copyViewNoneSimulated": "bb385f7294f6",
     "panels:diagram.pose.copyViewPoseTarget": "a48ab261e1d8",
-    "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337"
+    "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337",
+    "panels:diagram.pose.copyViewPoseSource": "c62440ef7d52"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -23462,7 +23464,8 @@
     "panels:diagram.pose.copyViewLeftPose_other": "183bdf04cab8",
     "panels:diagram.pose.copyViewNoneSimulated": "bb385f7294f6",
     "panels:diagram.pose.copyViewPoseTarget": "a48ab261e1d8",
-    "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337"
+    "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337",
+    "panels:diagram.pose.copyViewPoseSource": "c62440ef7d52"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -30805,7 +30808,8 @@
     "panels:diagram.pose.copyViewLeftPose_other": "183bdf04cab8",
     "panels:diagram.pose.copyViewNoneSimulated": "bb385f7294f6",
     "panels:diagram.pose.copyViewPoseTarget": "a48ab261e1d8",
-    "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337"
+    "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337",
+    "panels:diagram.pose.copyViewPoseSource": "c62440ef7d52"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -38148,7 +38152,8 @@
     "panels:diagram.pose.copyViewLeftPose_other": "183bdf04cab8",
     "panels:diagram.pose.copyViewNoneSimulated": "bb385f7294f6",
     "panels:diagram.pose.copyViewPoseTarget": "a48ab261e1d8",
-    "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337"
+    "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337",
+    "panels:diagram.pose.copyViewPoseSource": "c62440ef7d52"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -45969,7 +45974,8 @@
     "panels:diagram.pose.copyViewLeftPose_other": "183bdf04cab8",
     "panels:diagram.pose.copyViewNoneSimulated": "bb385f7294f6",
     "panels:diagram.pose.copyViewPoseTarget": "a48ab261e1d8",
-    "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337"
+    "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337",
+    "panels:diagram.pose.copyViewPoseSource": "c62440ef7d52"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -53790,7 +53796,8 @@
     "panels:diagram.pose.copyViewLeftPose_other": "183bdf04cab8",
     "panels:diagram.pose.copyViewNoneSimulated": "bb385f7294f6",
     "panels:diagram.pose.copyViewPoseTarget": "a48ab261e1d8",
-    "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337"
+    "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337",
+    "panels:diagram.pose.copyViewPoseSource": "c62440ef7d52"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -61133,6 +61140,7 @@
     "panels:diagram.pose.copyViewLeftPose_other": "183bdf04cab8",
     "panels:diagram.pose.copyViewNoneSimulated": "bb385f7294f6",
     "panels:diagram.pose.copyViewPoseTarget": "a48ab261e1d8",
-    "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337"
+    "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337",
+    "panels:diagram.pose.copyViewPoseSource": "c62440ef7d52"
   }
 }

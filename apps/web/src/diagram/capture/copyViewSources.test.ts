@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   createDiagram,
   createTurn,
+  DEFAULT_SIMULATED_VIEW,
   type DiagramDocument,
   type DiagramEntry,
   type DiagramStep,
@@ -49,6 +50,7 @@ describe('the steps Copy view from offers', () => {
         { id: 'a', number: 1, gives: { kind: 'view' } },
         { id: 'g', number: 7, gives: { kind: 'view' } },
       ],
+      toPose: null,
     });
   });
 
@@ -57,6 +59,7 @@ describe('the steps Copy view from offers', () => {
     expect(copyViewSourcesOf(document, new Set(['b']))).toEqual({
       previous: { id: 'a', number: 1, gives: { kind: 'view' } },
       listed: [{ id: 'a', number: 1, gives: { kind: 'view' } }],
+      toPose: null,
     });
   });
 
@@ -80,6 +83,7 @@ describe('the steps Copy view from offers', () => {
     expect(copyViewSourcesOf(document, new Set(['b']))).toEqual({
       previous: { id: 'a', number: 1, gives: { kind: 'past-newer-card' } },
       listed: [{ id: 'c', number: 3, gives: { kind: 'view' } }],
+      toPose: null,
     });
     expect(copyViewSourcesOf(document, new Set(['c'])).listed.map(({ id }) => id)).toEqual(['b']);
   });
@@ -93,6 +97,7 @@ describe('the steps Copy view from offers', () => {
     expect(copyViewSourcesOf(document, new Set(['c']))).toEqual({
       previous: { id: 'b', number: 2, gives: { kind: 'shown-as', mode: 'folded-3d' } },
       listed: [{ id: 'a', number: 1, gives: { kind: 'view' } }],
+      toPose: null,
     });
     expect(copyViewSourcesOf(document, new Set(['b'])).previous).toEqual({
       id: 'a',
@@ -106,6 +111,7 @@ describe('the steps Copy view from offers', () => {
     expect(copyViewSourcesOf(flat, new Set(['b']))).toEqual({
       previous: { id: 'a', number: 1, gives: { kind: 'no-faces' } },
       listed: [],
+      toPose: null,
     });
     const spatial = diagram(step('a', 'folded-3d', false), step('b', 'folded-3d'));
     expect(copyViewSourcesOf(spatial, new Set(['b'])).listed).toHaveLength(1);
@@ -133,6 +139,7 @@ describe('the steps Copy view from offers', () => {
       expect(copyViewSourcesOf(flat, new Set(['b']))).toEqual({
         previous: { id: 'a', number: 1, gives: { kind: 'picture-only' } },
         listed: [],
+        toPose: null,
       });
     }
   });
@@ -142,11 +149,60 @@ describe('the steps Copy view from offers', () => {
     expect(copyViewSourcesOf(document, new Set(['a']))).toEqual({
       previous: null,
       listed: [{ id: 'b', number: 2, gives: { kind: 'view' } }],
+      toPose: null,
     });
     expect(copyViewSourcesOf(document, new Set(['gone']))).toEqual({
       previous: null,
       listed: [],
+      toPose: null,
     });
+  });
+});
+
+describe('a simulated step folded part way that keeps no model', () => {
+  /** A step Simulated at `foldPercent`, keeping its positions or, as every file saved before they were kept, none. */
+  function simulated(id: string, foldPercent: number, kept: boolean): DiagramStep {
+    modes.set(id, 'simulated');
+    const shape = { sheet: 'sk1:sheet', state: 'ss1:AAAAAA==', settled: true };
+    const view = DEFAULT_SIMULATED_VIEW;
+    return cpStep(id, { mode: 'simulated', foldPercent, view, ...(kept ? { shape } : {}) });
+  }
+  const NEEDS_POSE = { kind: 'needs-pose' };
+
+  it('has no view to give until Pose folds it again, where one keeping its positions and a flat sheet do', () => {
+    const document = diagram(
+      simulated('kept', 60, true),
+      simulated('flat', 0, false),
+      simulated('old', 60, false),
+      simulated('open', 60, true)
+    );
+    expect(copyViewSourcesOf(document, new Set(['open']))).toEqual({
+      previous: { id: 'old', number: 3, gives: NEEDS_POSE },
+      listed: [
+        { id: 'kept', number: 1, gives: { kind: 'view' } },
+        { id: 'flat', number: 2, gives: { kind: 'view' } },
+      ],
+      toPose: null,
+    });
+  });
+
+  it('is the one to open in Pose when there is no other: the nearest before, or else after', () => {
+    const document = diagram(
+      simulated('first', 30, false),
+      simulated('near', 60, false),
+      step('b', 'crease-pattern'),
+      simulated('open', 60, true),
+      simulated('after', 80, false),
+      simulated('last', 90, false)
+    );
+    const toPose = (at: DiagramDocument, id: string) => copyViewSourcesOf(at, new Set([id])).toPose;
+    expect(toPose(document, 'open')).toEqual({ id: 'near', number: 2, gives: NEEDS_POSE });
+    const rest = diagram(...document.steps.slice(2));
+    expect(toPose(rest, 'open')).toEqual({ id: 'after', number: 3, gives: NEEDS_POSE });
+    // Itself is no source, nor one past a turn this build cannot read.
+    expect(toPose(diagram(simulated('open', 60, false)), 'open')).toBeNull();
+    const past = diagram(simulated('first', 30, false), newerTurn(), simulated('open', 60, true));
+    expect(toPose(past, 'open')).toBeNull();
   });
 });
 

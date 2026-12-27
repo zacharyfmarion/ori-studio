@@ -110,6 +110,19 @@ export function redrawnOutsidePose({ foldPercent, shape }: DiagramSimulatedRende
   return shape === undefined ? foldPercent === 0 : savedShapeOf(shape) !== null;
 }
 
+/**
+ * The positions a step's simulated picture is drawn again in
+ * ({@link redrawnOutsidePose}): those it keeps, or null, at 0% with none, for
+ * its flat sheet. `not-kept` for a model only Pose has.
+ */
+export function redrawnShapeOf({
+  foldPercent,
+  shape,
+}: DiagramSimulatedRender): SimulatorShape | null | 'not-kept' {
+  if (shape === undefined) return foldPercent === 0 ? null : 'not-kept';
+  return simulatorShapeOf(shape) ?? 'not-kept';
+}
+
 /** What the hands did to a step's stored shape: how many faces it pins, and whether it holds a pull's pose. */
 export interface SimulatedShapeHand {
   pins: number;

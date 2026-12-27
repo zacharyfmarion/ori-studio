@@ -28,6 +28,7 @@ import {
 } from './flatPaper.testSupport';
 import { flatPageOf } from './poseCarry';
 import { passedStepViews, type PassedStepView, type PassedStepViews } from './passedStepViews';
+import { FLAT_SHEET, flapUp, simulatedPaper } from './simulatedPaper.testSupport';
 import { cardsBetween } from './stepCards';
 import { carriedStepView } from './stepViewCarry';
 import type { SpatialPaperMap } from './spatialPoseCarry';
@@ -87,13 +88,18 @@ const diagram = (...steps: DiagramEntry[]): DiagramDocument => ({
   steps,
 });
 
-/** Each step read as the app reads it with no fold: a flat one's page, a crease pattern's render. */
+/** Each step read as the app reads it with no fold: a flat one's page, a crease pattern's render; a simulated one's paper, as a press puts it back, flat. */
 function readNow(step: DiagramStep): StepViewNow {
   const source = step.source;
   if (source?.kind !== 'cp' && source?.kind !== 'fold-step') return { status: 'unread' };
   const { render } = source;
-  if (render.mode === 'crease-pattern' || render.mode === 'simulated')
-    return { status: 'read', end: { render, model: { mode: render.mode } } };
+  if (render.mode === 'crease-pattern')
+    return { status: 'read', end: { render, model: { mode: 'crease-pattern' } } };
+  if (render.mode === 'simulated')
+    return {
+      status: 'read',
+      end: { render, model: { mode: 'simulated', paper: simulatedPaper(FLAT_SHEET) } },
+    };
   if (render.mode === 'folded-3d') return { status: 'on-press' };
   const page = flatPageOf(step);
   if (page === 'no-faces') return { status: 'needs-refresh' };
@@ -409,6 +415,38 @@ describe('simulated steps', () => {
     if (result.status !== 'passed') throw new Error(result.status);
     expect(result.views.get('old')).toEqual({ kind: 'left', why: 'needs-pose' });
     expect(result.views.get('b')).toMatchObject({ kind: 'view', render: { view: { yaw: 1 } } });
+  });
+
+  it('get nothing from one only Pose has the model of, which says so', () => {
+    const document = diagram(simulated('old', 1), simulated('b', 0));
+    const read: string[] = [];
+    const result = passed(document, 'old', ['b'], (step) => {
+      read.push(step.id);
+      return step.id === 'old' ? { status: 'needs-pose' } : readNow(step);
+    });
+    expect(result).toEqual({ status: 'needs-pose' });
+    expect(read).toEqual(['old']);
+  });
+
+  it('are left to the press where their model is read on one alone, and one of other paper is left', () => {
+    const document = diagram(simulated('a', 1), simulated('b', 0), simulated('c', 0));
+    const ahead = passed(document, 'a', ['b', 'c'], () => ({ status: 'on-press' }));
+    if (ahead.status !== 'passed') throw new Error(ahead.status);
+    expect([...ahead.views.values()]).toEqual([{ kind: 'on-press' }, { kind: 'on-press' }]);
+    // Each against the source, whatever the one between them came to.
+    const paper = {
+      b: simulatedPaper(FLAT_SHEET, { width: 300 }),
+      c: simulatedPaper(flapUp(0.5, 1)),
+    };
+    const onPress = passed(document, 'a', ['b', 'c'], (step) => {
+      const now = readNow(step);
+      if (now.status !== 'read' || step.id === 'a') return now;
+      const model = { mode: 'simulated', paper: paper[step.id as 'b' | 'c'] } as const;
+      return { status: 'read', end: { ...now.end, model } };
+    });
+    if (onPress.status !== 'passed') throw new Error(onPress.status);
+    expect(onPress.views.get('b')).toEqual({ kind: 'left', why: 'paper-size' });
+    expect(onPress.views.get('c')).toMatchObject({ kind: 'view', render: { view: { yaw: 1 } } });
   });
 });
 

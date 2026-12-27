@@ -712,6 +712,72 @@ describe('a Diagram step’s picture (flatScene, shapeScene, sessionCapture)', (
     session.dispose();
   });
 
+  describe('where its paper is (shapeSamples, sessionSamples)', () => {
+    /** The corners of the sheet's box and places all over it, 0 to 1 each way. */
+    const PLACES = Float32Array.from(
+      Array.from({ length: 200 }, (_, k) => [(k * 0.137) % 1, (k * 0.311) % 1]).flat()
+    );
+    const samplesOf = (read: Float32Array | 'mismatch' | null): Float32Array => {
+      if (!(read instanceof Float32Array)) throw new Error(`expected samples, got ${read}`);
+      return read;
+    };
+
+    it('is one read, of a live session or of the shape a step saved of it, however it was folded', async () => {
+      const session = createSimulatorSession();
+      const fold = miura(6, 6);
+      const { token } = session.load(fold, {});
+      const flat = samplesOf(session.shapeSamples(fold, null, PLACES));
+      expect(samplesOf(session.sessionSamples(PLACES, token))).toEqual(flat);
+
+      session.setFoldPercent(60, token);
+      for (let tick = 0; tick < 3; tick += 1) await session.tick({ token });
+      const { shape } = session.sessionCapture({ ...still, token })!;
+      if (typeof shape === 'string') throw new Error(`expected a shape, got ${shape}`);
+      const live = samplesOf(session.sessionSamples(PLACES, token));
+      const saved = samplesOf(session.shapeSamples(fold, shape, PLACES));
+      expect(live).not.toEqual(flat);
+      expect(live).toHaveLength((PLACES.length / 2) * 3);
+      // One bit of paper in both, on it or off: the solver's positions, and the way each node went.
+      live.forEach((value, at) => {
+        if (Number.isNaN(value)) expect(saved[at]).toBeNaN();
+        else expect(saved[at]).toBeCloseTo(value, 5);
+      });
+
+      // Back at 0% it is the sheet itself, as its picture is.
+      session.setFoldPercent(0, token);
+      await session.tick({ token });
+      expect(samplesOf(session.sessionSamples(PLACES, token))).toEqual(flat);
+      session.dispose();
+    }, 30_000);
+
+    it('finds one place on the paper alike in a sheet creased more finely', () => {
+      const session = createSimulatorSession();
+      const coarse = samplesOf(session.shapeSamples(miura(6, 6), null, PLACES));
+      const fine = samplesOf(
+        session.shapeSamples(miura(6, 6, { auxDiagonals: true }), null, PLACES)
+      );
+      const both = [...coarse].flatMap((value, at) =>
+        Number.isFinite(value) && Number.isFinite(fine[at]) ? [Math.abs(value - fine[at]!)] : []
+      );
+      expect(both.length).toBeGreaterThan(400);
+      expect(Math.max(...both)).toBeLessThan(1e-5);
+      session.dispose();
+    });
+
+    it('is not to be had of a shape of another sheet, or of a session that has gone', () => {
+      const session = createSimulatorSession();
+      const fold = miura(6, 6);
+      const { token } = session.load(fold, {});
+      const { shape } = session.sessionCapture({ ...still, token })!;
+      if (typeof shape === 'string') throw new Error(`expected a shape, got ${shape}`);
+      expect(session.shapeSamples(miura(4, 4), shape, PLACES)).toBe('mismatch');
+      const short = { ...shape, state: shape.state.slice(1) };
+      expect(session.shapeSamples(fold, short, PLACES)).toBe('mismatch');
+      expect(session.sessionSamples(PLACES, token + 1)).toBeNull();
+      session.dispose();
+    });
+  });
+
   it('is the flat sheet at rest at 0%, its shape too', async () => {
     const session = createSimulatorSession();
     const fold = miura(6, 6);

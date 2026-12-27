@@ -11,14 +11,10 @@
  * - flat: `poseCarry.ts` (`carriedFlatPose`, the vote a new linked step's
  *   pose is carried by), from the source's page onto the target's fold;
  * - 3D: `spatialPoseCarry.ts`, the same vote over each face's 3D frame;
+ * - Simulated: `simulatedPoseCarry.ts`, one model fitted onto the other. The
+ *   simulator holds no face still and its paper bends all over, so two of its
+ *   models share too little paper at one angle to vote by;
  * - the cards between the two steps: `stepCards.ts`.
- *
- * Simulated steps are the exception
- * (`implementation-plans/diagram-simulated-copy-view-and-turn-model.md`): the
- * simulator holds no face still, so its model turns a little as it folds and
- * bends all over, and two of them share too little paper at one angle to vote
- * by. It keeps the same frame at every fold %, so the camera itself is the
- * view, and is copied, the cards applied.
  *
  * The source's layer spread goes with its view, copied as it is
  * (`withSpreadOf`, `implementation-plans/diagram-copy-view-spread.md`): a
@@ -27,7 +23,6 @@
  *
  * Pure: no React, no store, no engine.
  */
-import { IDENTITY_MAT3 } from '@treemaker/origami-simulator';
 import type { TurnKind } from '../../lib/steps/turn';
 import {
   creasePatternSide,
@@ -49,7 +44,9 @@ import {
   sameFlatPose,
   type PaperMap,
 } from './poseCarry';
+import { simulatedPaperRotation, type SimulatedPaperMap } from './simulatedPoseCarry';
 import {
+  carriedCamera,
   carriedSpatialCamera,
   sameSpatialView,
   spatialPaperRotation,
@@ -82,11 +79,14 @@ export function isStepViewMode(mode: StepViewMode | StepViewAbsence): mode is St
 }
 
 /**
- * Whether a view shown `mode` is all in the render, so it is carried exactly
- * however far apart two steps are: a crease pattern is the paper itself, and
- * a simulated step's view is its camera.
+ * Whether each step takes a view shown `mode` straight from the step it is
+ * copied from, rather than passed along the steps between the two: a crease
+ * pattern is the paper itself, however far apart two steps are; and one
+ * simulated model is fitted onto another by all of its paper, which says as
+ * much of two steps far apart as of two neighbours, where passed along each
+ * fit would add its own error.
  */
-export function carriedExactly(mode: StepViewMode): boolean {
+export function carriedStraight(mode: StepViewMode): boolean {
   return mode === 'crease-pattern' || mode === 'simulated';
 }
 
@@ -118,8 +118,10 @@ export type StepViewModel =
    * turn applied, as a stored picture keeps it (`flatPageOf`).
    */
   | { mode: 'folded-flat'; page: PaperMap }
-  /** A crease pattern is the paper itself, and a simulated step's view its camera: the render says all (`carriedExactly`). */
-  | { mode: 'crease-pattern' | 'simulated' };
+  /** Where the paper is in the simulator's model of it, as the step's picture shows it (`simulatedPaperOf`). */
+  | { mode: 'simulated'; paper: SimulatedPaperMap }
+  /** A crease pattern is the paper itself: the render says all. */
+  | { mode: 'crease-pattern' };
 
 /** One end of a carry: the step's render now, and its paper. */
 export interface StepViewEnd {
@@ -142,7 +144,7 @@ export type CarriedStepView =
       render: DiagramCpRender;
       /** The target already shows this view, its layers spread alike: applying it would change nothing. */
       same: boolean;
-      /** The share of the paper the view keeps where the source shows it, 0–1; 1 where none is asked (`carriedExactly`). */
+      /** The share of the paper the view keeps where the source shows it, 0–1. */
       kept: number;
     }
   | {
@@ -269,13 +271,22 @@ export function carriedStepView(
     const render = carriedCreasePattern(from, to, cards);
     return { status: 'carried', render, same: sameCreasePattern(render, to), kept: 1 };
   }
-  if (from.mode === 'simulated' && to.mode === 'simulated') {
-    const view = carriedSpatialCamera(from.view, to.view, IDENTITY_MAT3, cards);
+  if (
+    from.mode === 'simulated' &&
+    to.mode === 'simulated' &&
+    source.model.mode === 'simulated' &&
+    target.model.mode === 'simulated'
+  ) {
+    const carried = simulatedPaperRotation(source.model.paper, target.model.paper);
+    if (carried.status !== 'carried') {
+      return { status: 'not-carried', why: carried.why, kept: carried.kept };
+    }
+    const view = carriedCamera(from.view, to.view, carried.rotation, cards);
     return {
       status: 'carried',
       render: { ...to, view },
       same: sameSpatialView(view, to.view),
-      kept: 1,
+      kept: carried.kept,
     };
   }
   return { status: 'not-carried', why: 'different-mode', kept: 0 };

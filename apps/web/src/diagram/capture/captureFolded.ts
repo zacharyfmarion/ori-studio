@@ -101,7 +101,8 @@ import {
 import { creasesThumbnail } from './captureThumbnail';
 import { CAPTURE_PX_PER_UNIT, storableScene, turnClockwise } from './captureGeometry';
 import { foldHeldFlat, type HeldFlatRefusal, type ReheldOrderEngine } from './captureHold';
-import { simulatorShapeOf } from './simulatedShape';
+import type { SimulatedPaperMap } from './simulatedPoseCarry';
+import { redrawnShapeOf } from './simulatedShape';
 import { foldsHeld, sheetHoldOf, stepFoldPlan, type StepHoldRequest } from './stepHold';
 import {
   foldAppliedOrder,
@@ -274,18 +275,15 @@ export interface SimulatedStills {
 export async function recaptureSimulated(
   { simulateFlat, simulateShape }: SimulatedStills,
   creases: StepCreases,
-  { foldPercent, view, shape }: DiagramSimulatedRender,
+  render: DiagramSimulatedRender,
   style: DiagramStyle
 ): Promise<CapturedPicture | 'not-kept' | null> {
-  if (shape === undefined) {
-    return foldPercent === 0
-      ? captureSimulated(flatStill(simulateFlat, creases), view, style)
-      : 'not-kept';
-  }
-  const kept = simulatorShapeOf(shape);
-  if (!kept) return 'not-kept';
+  const { view } = render;
+  const shape = redrawnShapeOf(render);
+  if (shape === 'not-kept') return shape;
+  if (!shape) return captureSimulated(flatStill(simulateFlat, creases), view, style);
   const scene =
-    (await simulateShape?.(creases.sheet, kept, view, diagramPaperStyle(style))) ?? null;
+    (await simulateShape?.(creases.sheet, shape, view, diagramPaperStyle(style))) ?? null;
   return scene === 'mismatch' ? 'not-kept' : captureSimulated(async () => scene, view, style);
 }
 
@@ -576,6 +574,17 @@ export type SimulateShape = (
   view: DiagramSimulatedView,
   style: PaperStyle
 ) => Promise<PaperScene | 'mismatch' | null>;
+
+/**
+ * Where a sheet's paper is in the simulator's model of it, in the positions a
+ * step saved or, for none, flat: what its view is carried by
+ * (`simulatedPoseCarry.ts`), bound as {@link SimulateFlat} is and answering as
+ * {@link SimulateShape} does.
+ */
+export type SimulatePaper = (
+  sheet: CpSheetRegion,
+  shape: SimulatorShape | null
+) => Promise<SimulatedPaperMap | 'mismatch' | null>;
 
 /**
  * The paper a sheet's own faces cover: its outline, less any hole they leave —

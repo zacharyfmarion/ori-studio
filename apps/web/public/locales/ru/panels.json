@@ -1924,6 +1924,7 @@
       "copyViewNoView": "У шага {{number}} нет вида для копирования",
       "copyViewPaperSize": "Бумага шага {{number}} другого размера",
       "copyViewPerspective": "Пока недоступно для 3D-перспективы",
+      "copyViewPoseSource": "Откройте шаг {{number}} в режиме «Положение», чтобы скопировать его вид",
       "copyViewPoseTarget": "Откройте этот шаг в режиме «Положение», чтобы скопировать на него вид",
       "copyViewPrevious": "Предыдущий шаг ({{number}})",
       "copyViewPreviousNone": "Предыдущий шаг",

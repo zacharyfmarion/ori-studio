@@ -34,21 +34,46 @@ Simulated lacked:
 
 ### A. Copy view
 
-**The rule: the same camera.** A step's simulated model holds nothing still: it
-folds about its own middle, in the sheet's own axes, so one camera shows two of
-them from the same side of the same sheet. The step takes the source's yaw,
-pitch and orientation as they are, the turn and rotate symbols between the two
-applied (`carriedSpatialCamera` with no turn of the paper), its own zoom kept.
-Its fold percent, shape, pins and pull stay its own. The source's light goes with
-its view, as a 3D step's does.
+**The rule: the paper is seen from the same side**, as between two 3D steps. The
+simulator holds nothing still, so the model swings round as it folds, about a pin
+or about nothing, and one camera shows two simulations from two sides: 14 to 41°
+apart between neighbouring real steps. How the model turned is found from the
+paper and taken out of the view (`simulatedPoseCarry.ts`):
 
-- Exact, as a crease pattern's copy is: read at once from the steps, taken
-  straight from the source, and never refused for too little shared paper.
-- Between Simulated steps only, as every other way of showing a step copies
-  from its own kind.
-- A best fit of the paper instead was measured: it turns the camera 0.3–14°
-  between neighbouring fold percents (42° from 0 to 95 %), which is a view the
-  source never showed. Not used.
+- **The same places on the paper are read in both models**: the 2,304 samples a
+  3D step's faces are voted at, each found in the triangle it lies in
+  (`simulator/sheetSamples.ts`). They are places on the sheet, not nodes of the
+  mesh, so two patterns creased and triangulated apart compare.
+- **Where 60 % of the paper still fits together as one piece in both**, within 5 %
+  of the model's size, that piece says how the model turned, and it is shown just
+  as the source shows it. A flap folded over turns nothing.
+- **Where less does, all the paper says**: the rotation that lays the whole model
+  closest to where the source has it, leaning 1 % toward no turn. A sheet folded
+  in half and shut lies on the flat sheet as well after a quarter turn about its
+  fold as before one, so without the lean the least bend would swing the view up to
+  90°. With it, a real neighbour comes within 2° of the closest fit.
+- **Papers of two sizes are refused**, as between two 3D steps.
+- **Each step is matched straight with the one chosen**, not passed along the steps
+  between: the fit says as much of two steps far apart as of two neighbours, and
+  passed along each would add its own error.
+
+The step takes the source's yaw, pitch and orientation with that turn taken out and
+the turn and rotate symbols between the two applied (`carriedCamera`, which the 3D
+carry shares), its own zoom kept. Its fold percent, shape, pins and pull stay its
+own. The source's light goes with its view, as a 3D step's does. Between Simulated
+steps only, as every other way of showing a step copies from its own kind.
+
+*First built as the source's camera copied as it is*, on the belief that every
+simulation is held in its sheet's own axes. Zach's QA, 2026-12-27: "i tried copying
+the view … and it seems like its a different angle." The fit had been measured
+beforehand, 0.3–14° between neighbouring fold percents, and taken for a view the
+source never showed. It is the model's own swing, which one camera leaves in.
+
+**Reading a model** starts the pattern's engine and the simulator, about 0.2 s a
+step, so a row merely shown reads none: a Simulated step is read when Apply is
+pressed, and the row says what it can tell without. The step copied from needs a
+model as the one copied onto does. One folded part way that keeps none, as in every
+file saved before a step kept its shape, says "Open step 3 in Pose to copy its view".
 
 **Drawing it.** The step keeps the solver's shape since
 `diagram-simulated-pose-save-on-done.md`, and its key names the sheet it belongs
@@ -130,20 +155,22 @@ Upright starts the count again, and the hint says what a drag does.
 
 ### Not in this plan
 
-- Copying a view between a 3D step and a Simulated one. One camera would show both
-  from the same side, but a 3D step holds a face on the table and a simulation
-  holds nothing, so the model can lean differently in the two.
-- Correcting for a model a Pull swung round with nothing pinned, or for a pattern
-  drawn turned in Edit: the same camera shows it turned.
+- Copying a view between a 3D step and a Simulated one. The model can lean
+  differently in the two, as a 3D step holds a face on the table and a simulation
+  holds nothing. The fit above could say by how much.
+- A pattern drawn turned in Edit between the two steps: the paper is matched by its
+  place on the sheet, as 3D steps' is.
 
 ## Affected Areas
 
-- `apps/web/src/simulator/`: `simulatorSession.ts` (`shapeScene`, frames with
-  their camera, measured positions), `useSimulatorRuntime.ts`,
+- `apps/web/src/simulator/`: `simulatorSession.ts` (`shapeScene`, `shapeSamples`,
+  `sessionSamples`, frames with their camera, measured positions),
+  `sheetSamples.ts`, `useSimulatorRuntime.ts`,
   `SimulatorViewport.tsx` (fingers counted before the host's gesture, its cursor).
 - `apps/web/src/diagram/capture/`: the copy-view modules (`stepViewCarry`,
-  `applyView`, `stepViewModels`, `passedStepViews`, `stepsGivenView`,
-  `batchCopyViewStart`, `applyViewToSteps`), `captureFolded.ts`, `linkedPose.ts`,
+  `simulatedPoseCarry`, `spatialPoseCarry`, `applyView`, `stepViewModels`,
+  `copyViewSources`, `passedStepViews`, `stepsGivenView`, `batchCopyViewStart`,
+  `applyViewToSteps`), `captureFolded.ts`, `linkedPose.ts`,
   `poseController.ts`, `openLinkedPose.ts`, `useDiagramSimulatedPose.ts`,
   `usePoseTurn.ts`, and `useSimulatedPoseRoom.ts`, the floor and the rings on the
   simulated view.
@@ -154,7 +181,8 @@ Upright starts the count again, and the hint says what a drag does.
 - `apps/web/src/components/diagram/`: `DiagramStepPose.tsx`,
   `DiagramPoseSimulatedView.tsx`, `DiagramStepDetail.tsx`.
 - `apps/web/src/paper3d/turn/`: `turnRingsSource.ts`, `turnRings.ts`,
-  `useTurnRings.ts`; `apps/web/src/lib/pointerGesture.ts`.
+  `useTurnRings.ts`; `paper3d/rotationFit.ts` (`rotationOnto`);
+  `apps/web/src/lib/pointerGesture.ts`.
 - Analytics (`diagram view copied`, `turn_model`), `docs/analytics.md`, the
   locale catalogs.
 
@@ -168,6 +196,8 @@ Upright starts the count again, and the hint says what a drag does.
 - [x] The carry, the reads and the passing on for Simulated.
 - [x] The step open in Pose takes the view live, as one undo step.
 - [x] The row, its words and reasons, one step and several.
+- [x] The view matched by the paper: samples of both models, the fit, a source that
+      keeps no model.
 - [x] Analytics and docs.
 
 ### B. Turn Model

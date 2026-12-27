@@ -12,6 +12,7 @@ import { useSyncExternalStore } from 'react';
 import type { PaperLight } from '../../lib/paper/paperStyle';
 import type { DiagramSimulatedView } from '../document/diagramDocument';
 import type { AppliedStepView } from './applyView';
+import type { SimulatedPaperMap } from './simulatedPoseCarry';
 import type { DiagramLinkedPose } from './useDiagramLinkedPose';
 
 let open: { stepId: string; pose: DiagramLinkedPose } | null = null;
@@ -89,6 +90,12 @@ export interface OpenSimulator {
   readonly state: 'loading' | 'ready' | 'outdated';
   /** Its camera is turned away from where the step is saved: another step's view turns it even if the step has it. */
   readonly turned: boolean;
+  /**
+   * Where the paper is in the model it shows now, moved or not since the step
+   * was saved: what another step's view is carried onto it by. Null with no
+   * model up.
+   */
+  readonly readPaper: () => Promise<SimulatedPaperMap | null>;
   /**
    * Turn it to look the way `view` does, its zoom its own, and save what it
    * shows from there as one undo step "Apply view": the paper as it is, moved

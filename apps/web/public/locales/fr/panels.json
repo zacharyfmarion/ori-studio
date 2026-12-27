@@ -1838,6 +1838,7 @@
       "copyViewNoView": "L’étape {{number}} n’a pas de vue à copier",
       "copyViewPaperSize": "Le papier de l’étape {{number}} n’a pas la même taille",
       "copyViewPerspective": "Pas encore disponible en Perspective 3D",
+      "copyViewPoseSource": "Ouvrez l’étape {{number}} dans Pose pour copier sa vue",
       "copyViewPoseTarget": "Ouvrez cette étape dans Pose pour y copier une vue",
       "copyViewPrevious": "Étape précédente ({{number}})",
       "copyViewPreviousNone": "Étape précédente",

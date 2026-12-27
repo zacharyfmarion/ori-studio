@@ -1752,6 +1752,7 @@
       "copyViewNoView": "Schritt {{number}} hat keine Ansicht zum Kopieren",
       "copyViewPaperSize": "Das Papier von Schritt {{number}} hat eine andere Größe",
       "copyViewPerspective": "Noch nicht für 3D-Perspektive",
+      "copyViewPoseSource": "Öffnen Sie Schritt {{number}} in „Pose“, um seine Ansicht zu kopieren",
       "copyViewPoseTarget": "Öffnen Sie diesen Schritt in „Pose“, um eine Ansicht darauf zu kopieren",
       "copyViewPrevious": "Vorheriger Schritt ({{number}})",
       "copyViewPreviousNone": "Vorheriger Schritt",

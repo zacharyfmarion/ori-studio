@@ -65,6 +65,7 @@ describe('the live simulator Pose shows for a step', () => {
   const simulator = (state: OpenSimulator['state']): OpenSimulator => ({
     state,
     turned: false,
+    readPaper: async () => null,
     applyView: async () => 'applied',
   });
 

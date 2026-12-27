@@ -1666,6 +1666,7 @@
       "copyViewNoView": "步骤 {{number}} 没有可复制的视图",
       "copyViewPaperSize": "步骤 {{number}} 的纸张尺寸不同",
       "copyViewPerspective": "透视 3D 暂不支持",
+      "copyViewPoseSource": "在姿态中打开步骤 {{number}} 后才能复制其视图",
       "copyViewPoseTarget": "在姿态中打开此步骤后才能向其复制视图",
       "copyViewPrevious": "上一步（{{number}}）",
       "copyViewPreviousNone": "上一步",

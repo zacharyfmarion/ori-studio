@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { englishT } from '../../i18n/english.testSupport';
-import type { CopyViewGives, CopyViewSource } from '../capture/copyViewSources';
+import type { CopyViewGives, CopyViewSource, CopyViewSources } from '../capture/copyViewSources';
 import type { StepLeftWhy } from '../capture/passedStepViews';
 import type { StepGivenView } from '../capture/stepsGivenView';
 import {
@@ -19,10 +19,22 @@ const t = ((_key: string, fallback: string, values?: Record<string, unknown>) =>
 const source = (id: string, number: number, gives: CopyViewGives = { kind: 'view' }) =>
   ({ id, number, gives }) satisfies CopyViewSource;
 
+const NEEDS_POSE = { kind: 'needs-pose' } as const;
+
+/** The step before, and the steps listed; with none, the one there is to open in Pose first. */
+const sources = (
+  previous: CopyViewSource | null,
+  ...listed: readonly CopyViewSource[]
+): CopyViewSources => ({ previous, listed, toPose: null });
+const noneListed = (
+  previous: CopyViewSource | null,
+  toPose: CopyViewSource | null = null
+): CopyViewSources => ({ previous, listed: [], toPose });
+
 function state(patch: Partial<DiagramCopyViewState> = {}): DiagramCopyViewState {
   return {
     target: 'folded-flat',
-    sources: { previous: source('b', 2), listed: [source('a', 1), source('b', 2), source('d', 4)] },
+    sources: sources(source('b', 2), source('a', 1), source('b', 2), source('d', 4)),
     chosen: { kind: 'previous' },
     apply: { kind: 'ready' },
     readOnly: false,
@@ -118,10 +130,7 @@ describe('the Copy view from row', () => {
 
   it('holds Previous step, saying why, when the step before cannot give its view', () => {
     const shown3d = row({
-      sources: {
-        previous: source('b', 2, { kind: 'shown-as', mode: 'folded-3d' }),
-        listed: [source('a', 1)],
-      },
+      sources: sources(source('b', 2, { kind: 'shown-as', mode: 'folded-3d' }), source('a', 1)),
     }).row;
     expect(shown3d.entries[0]).toEqual({
       value: 'previous',
@@ -137,7 +146,7 @@ describe('the Copy view from row', () => {
       apply: { disabled: true, hint: 'Step 2 is in 3D' },
     });
 
-    const first = row({ sources: { previous: null, listed: [source('a', 2)] } }).row;
+    const first = row({ sources: sources(null, source('a', 2)) }).row;
     expect(first.entries[0]).toMatchObject({
       label: 'Previous step',
       stepId: null,
@@ -147,7 +156,7 @@ describe('the Copy view from row', () => {
     expect(first.reason).toBe('This is the first step');
 
     const reasons = (gives: CopyViewGives) =>
-      row({ sources: { previous: source('b', 2, gives), listed: [source('a', 1)] } }).row.reason;
+      row({ sources: sources(source('b', 2, gives), source('a', 1)) }).row.reason;
     expect(reasons({ kind: 'shown-as', mode: 'crease-pattern' })).toBe(
       'Step 2 is a crease pattern'
     );
@@ -157,6 +166,7 @@ describe('the Copy view from row', () => {
     // A picture alone: no Refresh would give it faces, so none is promised.
     expect(reasons({ kind: 'picture-only' })).toBe('Step 2 has no view to copy');
     expect(reasons({ kind: 'no-faces' })).toBe('Refresh step 2 to copy its view');
+    expect(reasons(NEEDS_POSE)).toBe('Open step 2 in Pose to copy its view');
     expect(reasons({ kind: 'past-newer-card' })).toBe(
       'Step 2 is past a turn from a newer Ori Studio'
     );
@@ -180,6 +190,7 @@ describe('the Copy view from row', () => {
     );
     expect(held({ kind: 'unread', whose: 'source' })).toBe('Step 2’s view couldn’t be read');
     expect(held({ kind: 'unread', whose: 'target' })).toBe('This step’s view couldn’t be read');
+    expect(held({ kind: 'pose-source' })).toBe('Open step 2 in Pose to copy its view');
     expect(held({ kind: 'refresh-target' })).toBe('Refresh this step to copy a view onto it');
     // Simulated: named as what puts it right is, out of Pose and in it.
     expect(held({ kind: 'pose-target' })).toBe('Open this step in Pose to copy a view onto it');
@@ -187,14 +198,11 @@ describe('the Copy view from row', () => {
   });
 
   it('locks the dropdown, empty, with the reason, when no step can be chosen', () => {
-    const none = (target: DiagramCopyViewState['target'], gives?: CopyViewGives) =>
-      row({
-        target,
-        sources: {
-          previous: source('b', 2, gives ?? { kind: 'shown-as', mode: 'folded-3d' }),
-          listed: [],
-        },
-      }).row;
+    const none = (
+      target: DiagramCopyViewState['target'],
+      gives: CopyViewGives = { kind: 'shown-as', mode: 'folded-3d' },
+      toPose: CopyViewSource | null = null
+    ) => row({ target, sources: noneListed(source('b', 2, gives), toPose) }).row;
     const flat = none('folded-flat');
     expect(flat).toMatchObject({
       entries: [],
@@ -215,6 +223,22 @@ describe('the Copy view from row', () => {
     expect(none('folded-flat', { kind: 'past-newer-card' }).reason).toBe(
       'Step 2 is past a turn from a newer Ori Studio'
     );
+  });
+
+  it('names the step to open in Pose first, the one before or one further off, when no other can give its view', () => {
+    const none = (previous: CopyViewSource | null, toPose: CopyViewSource) =>
+      row({ target: 'simulated', sources: noneListed(previous, toPose) }).row;
+    const before = none(source('b', 2, NEEDS_POSE), source('b', 2, NEEDS_POSE));
+    expect(before).toMatchObject({
+      entries: [],
+      locked: true,
+      reason: 'Open step 2 in Pose to copy its view',
+      apply: { disabled: true, hint: 'Open step 2 in Pose to copy its view' },
+    });
+    const further = source('d', 4, NEEDS_POSE);
+    const pattern = source('b', 2, { kind: 'shown-as', mode: 'crease-pattern' });
+    for (const previous of [pattern, null])
+      expect(none(previous, further).reason).toBe('Open step 4 in Pose to copy its view');
   });
 
   it('is held whole in Perspective, whatever the steps', () => {
@@ -263,10 +287,7 @@ describe('the Copy view from row for several steps', () => {
     const built = buildDiagramBatchCopyViewRow(
       {
         alone: null,
-        sources: {
-          previous: source('a', 1),
-          listed: [source('a', 1), source('b', 2), source('c', 3)],
-        },
+        sources: sources(source('a', 1), source('a', 1), source('b', 2), source('c', 3)),
         chosen: { kind: 'step', stepId: 'b' },
         mode: 'folded-flat',
         came: comesTo('given', 'given', 'given', 'given'),
@@ -362,6 +383,10 @@ describe('the Copy view from row for several steps', () => {
       'Step 2’s view couldn’t be read',
       'Step 2’s view couldn’t be read',
     ]);
+    expect(held({ came: 'needs-pose', mode: 'simulated' })).toEqual([
+      'Open step 2 in Pose to copy its view',
+      'Open step 2 in Pose to copy its view',
+    ]);
   });
 
   it('is Stop while it captures, says how far that is, and takes no other choice', () => {
@@ -391,8 +416,7 @@ describe('the Copy view from row for several steps', () => {
 
     // Pressed on another selection, whatever this one could be given.
     expect(
-      batch({ run: { kind: 'view', total: 3, done: 0 }, sources: { previous: null, listed: [] } })
-        .row
+      batch({ run: { kind: 'view', total: 3, done: 0 }, sources: noneListed(null) }).row
     ).toMatchObject({ reason: '0 of 3', locked: true, apply: { label: 'Stop', disabled: false } });
   });
 
@@ -444,13 +468,13 @@ describe('the Copy view from row for several steps', () => {
 
   it('says why Previous step cannot be chosen', () => {
     const chosen = { kind: 'previous' } as const;
-    const listed = [source('b', 2)];
+    const listed = source('b', 2);
     const previous = (gives: CopyViewGives) =>
       batch({
         chosen,
         mode: null,
         came: null,
-        sources: { previous: source('a', 1, gives), listed },
+        sources: sources(source('a', 1, gives), listed),
       }).row;
     expect(previous({ kind: 'no-faces' })).toMatchObject({
       value: null,
@@ -462,7 +486,7 @@ describe('the Copy view from row for several steps', () => {
       chosen,
       mode: null,
       came: null,
-      sources: { previous: null, listed },
+      sources: sources(null, listed),
     }).row;
     expect(first.entries[0]).toMatchObject({ description: 'No step comes before these' });
     expect(first.reason).toBe('No step comes before these');
@@ -477,12 +501,16 @@ describe('the Copy view from row for several steps', () => {
   });
 
   it('says what is in the way when no step can be chosen', () => {
-    const none = (previous: CopyViewSource | null, needRefresh = 0) =>
+    const none = (
+      previous: CopyViewSource | null,
+      needRefresh = 0,
+      toPose: CopyViewSource | null = null
+    ) =>
       batch({
         chosen: { kind: 'previous' },
         mode: null,
         came: null,
-        sources: { previous, listed: [] },
+        sources: noneListed(previous, toPose),
         needRefresh,
       }).row;
     const otherwise = none(source('a', 1, { kind: 'shown-as', mode: 'folded-3d' }));
@@ -499,6 +527,10 @@ describe('the Copy view from row for several steps', () => {
     // The selected steps' own pictures are what is in the way: what the pane's Refresh is for.
     expect(none(source('a', 1, { kind: 'no-faces' }), 3).reason).toBe(
       '3 steps need a Refresh first'
+    );
+    // Simulated steps that keep no model: the one to open in Pose, among them or not.
+    expect(none(null, 0, source('c', 3, NEEDS_POSE)).reason).toBe(
+      'Open step 3 in Pose to copy its view'
     );
   });
 
@@ -554,6 +586,7 @@ describe('the Copy view from row for one step selected, out of Pose', () => {
       [{ chosen: { kind: 'step', stepId: 'd' } }, { chosen: { kind: 'step', stepId: 'd' } }],
       [{ came: null }, { apply: { kind: 'reading' } }],
       [{ came: 'unread' }, { apply: { kind: 'unread', whose: 'source' } }],
+      [{ came: 'needs-pose' }, { apply: { kind: 'pose-source' } }],
       [{ came: new Map([['c', 'same']]) }, { apply: { kind: 'same' } }],
       [left('needs-refresh'), { apply: { kind: 'refresh-target' } }],
       [left('needs-pose'), { apply: { kind: 'pose-target' } }],
@@ -564,10 +597,14 @@ describe('the Copy view from row for one step selected, out of Pose', () => {
       [{ busy: true }, { busy: true }],
       [{ readOnly: true }, { readOnly: true }],
       ...[
-        { previous: null, listed: [source('d', 4)] },
-        { previous: null, listed: [] },
-        { previous: source('b', 2, { kind: 'no-faces' }), listed: [] },
-      ].map((sources): [object, object] => [{ sources, mode: null, came: null }, { sources }]),
+        sources(null, source('d', 4)),
+        noneListed(null),
+        noneListed(source('b', 2, { kind: 'no-faces' })),
+        noneListed(null, source('d', 4, NEEDS_POSE)),
+      ].map((from): [object, object] => [
+        { sources: from, mode: null, came: null },
+        { sources: from },
+      ]),
     ];
     for (const [patch, inPose] of same)
       expect(shown(alone(patch).row), JSON.stringify(patch)).toEqual(shown(row(inPose).row));

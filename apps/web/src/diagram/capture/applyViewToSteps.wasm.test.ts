@@ -4,9 +4,11 @@
  * way.
  */
 import '../../layer-spread/captureWorker.testSupport';
+import { viewRotationFor, type FoldDocument } from '@treemaker/origami-simulator';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { wasmAvailable } from '../../cp-workspace/sheets/sheetsWasmTestSupport';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
+import { applyMat3, normalize, type Vec3 } from '../../paper3d/roomCamera';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { OristudioCpWorkerApi } from '../../workers/oristudioCpWorkerApi';
@@ -26,10 +28,16 @@ import { stepPattern } from '../../store/workspaceStore/diagramPatternSources';
 import { applyViewToSteps } from './applyViewToSteps';
 import { knownCreasesOf } from './captureCreases';
 import { refreshAllDiagramSteps, refreshDiagramSteps } from './captureQueue';
-import { HALVED, InProcessWorker, RAISED, WorkerErrorEvent } from './inProcessWorkers.testSupport';
+import {
+  HALVED,
+  InProcessWorker,
+  RAISED,
+  sheetOf,
+  WorkerErrorEvent,
+} from './inProcessWorkers.testSupport';
 import { stepSheet } from './linkStatus';
 import { openInEdit, ownStep } from './ownedStep.testSupport';
-import { storedSimulatedShape } from './simulatedShape';
+import { simulatorShapeOf, storedSimulatedShape } from './simulatedShape';
 import { patternOf, showLinkedStepAs } from './stepCaptureActions';
 import { keepStepHold } from './stepHold';
 import { stopStepsRun } from './stepsRun';
@@ -55,6 +63,18 @@ vi.mock('../../analytics', async (importOriginal) => ({
 }));
 
 type ScenePicture = Extract<DiagramPicture, { kind: 'scene' }>;
+type Simulated = Extract<DiagramCpRender, { mode: 'simulated' }>;
+
+/** A square with a flap raised to a right angle, a third of it: the rest stays one flat piece. */
+const FLAP = sheetOf([
+  [-200, -200, 70, -200, 'Black0'],
+  [70, -200, 200, -200, 'Black0'],
+  [200, -200, 200, 200, 'Black0'],
+  [200, 200, 70, 200, 'Black0'],
+  [70, 200, -200, 200, 'Black0'],
+  [-200, 200, -200, -200, 'Black0'],
+  [70, -200, 70, 200, 'Blue2', 90],
+]);
 
 const { engines, instead } = InProcessWorker;
 const state = () => useWorkspaceStore.getState();
@@ -147,8 +167,8 @@ describe.skipIf(!wasmAvailable)('one step’s view given to several', () => {
     useWorkspaceStore.setState({ diagram: { ...diagram(), steps } });
   }
 
-  /** The positions Pose keeps with the step `stepId`, its simulator folded to `percent`. */
-  async function foldedTo(stepId: string, percent: number): Promise<DiagramSavedShape> {
+  /** What the simulator folds for the step `stepId`: its pattern's sheet as Pose loads it. */
+  async function simulatedFold(stepId: string): Promise<FoldDocument> {
     const own = source(stepId);
     const pattern = stepPattern(
       { get: useWorkspaceStore.getState, set: useWorkspaceStore.setState } as never,
@@ -162,8 +182,14 @@ describe.skipIf(!wasmAvailable)('one step’s view given to several', () => {
     );
     const fold = await pattern.simulationFold(sheet!);
     await pattern.close();
+    return fold!;
+  }
+
+  /** The positions Pose keeps with the step `stepId`, its simulator folded to `percent`. */
+  async function foldedTo(stepId: string, percent: number): Promise<DiagramSavedShape> {
+    const fold = await simulatedFold(stepId);
     const session = createSimulatorSession();
-    const { token } = session.load(fold!, {});
+    const { token } = session.load(fold, {});
     session.setFoldPercent(percent, token);
     for (let tick = 0; tick < 5; tick += 1) await session.tick({ token });
     const captured = session.sessionCapture({
@@ -529,16 +555,23 @@ describe.skipIf(!wasmAvailable)('one step’s view given to several', () => {
     expect(undoable()).toEqual(['Apply view']);
   });
 
-  it('gives a simulated step’s view, and its light, to those with a model to draw again, folding none', async () => {
-    const [first, flat, folded, old] = [
-      await ownStep(kernel, RAISED),
-      await ownStep(kernel, RAISED),
-      await ownStep(kernel, RAISED),
-      await ownStep(kernel, RAISED),
-    ];
-    const steps = [first, flat, folded, old];
-    for (const stepId of steps)
+  /** Steps that own `drawing`, as many as `count`, shown Simulated: at 0%, their flat sheet. */
+  async function simulatedSteps(
+    drawing: OristudioCpDocumentSnapshot,
+    count: number
+  ): Promise<string[]> {
+    const steps: string[] = [];
+    for (let at = 0; at < count; at += 1) {
+      const stepId = await ownStep(kernel, drawing);
       expect(await showLinkedStepAs(stepId, 'simulated', 'card')).toBe(true);
+      steps.push(stepId);
+    }
+    return steps;
+  }
+
+  it('gives a simulated step’s view, and its light, to those with a model to draw again, folding none', async () => {
+    const steps = await simulatedSteps(RAISED, 4);
+    const [first, flat, folded, old] = steps as [string, string, string, string];
     const light = { enabled: true, elevation: 45, azimuth: 210 };
     // Turned at 0%, where a capture draws the flat sheet from any camera.
     await pose(first, { view: { yaw: 1.1, pitch: 0.35, zoom: 1.5 } }, { azimuth: 210 });
@@ -550,8 +583,10 @@ describe.skipIf(!wasmAvailable)('one step’s view given to several', () => {
     const before = diagram();
     const next = engines.length;
 
-    const came = await applyViewToSteps(first, steps, 'selected');
-    expect(came).toEqual(
+    const running = applyViewToSteps(first, steps, 'selected');
+    // Their models are read first: its Stop is there at once, for the two that can take it.
+    expect(state().diagramStepsRun).toEqual({ kind: 'view', total: 2, done: 0 });
+    expect(await running).toEqual(
       new Map([
         [flat, 'given'],
         [folded, 'given'],
@@ -561,8 +596,8 @@ describe.skipIf(!wasmAvailable)('one step’s view given to several', () => {
     const own = source(flat).render as Extract<DiagramCpRender, { mode: 'simulated' }>;
     const view = { yaw: 1.1, pitch: 0.35, zoom: DEFAULT_SIMULATED_VIEW.zoom };
     expect(own).toEqual({ mode: 'simulated', foldPercent: 0, view });
-    // The very paper it was posed as: nothing about the model changed.
-    expect(source(folded).render).toEqual({ mode: 'simulated', foldPercent: 60, view, shape });
+    // The very paper it was posed as: nothing about the model changed, only the side it is seen from.
+    expect(source(folded).render).toMatchObject({ foldPercent: 60, view, shape });
     expect(step(flat).light).toEqual(light);
     expect(step(folded).light).toEqual(light);
     // One is flat and one folded, drawn from one camera: two pictures, each of its own model.
@@ -584,6 +619,72 @@ describe.skipIf(!wasmAvailable)('one step’s view given to several', () => {
     state().undoDiagram();
     expect(diagram()).toBe(before);
     await vi.waitFor(() => expect(InProcessWorker.running()).toBe(0));
+  });
+
+  it('shows a simulated step’s paper from the side the step copied from shows it, however the model swung round as it folded', async () => {
+    const [first, folded] = (await simulatedSteps(FLAP, 2)) as [string, string];
+    await pose(first, { view: { yaw: 1.1, pitch: 0.35, zoom: 1.5 } });
+    shown(folded, { foldPercent: 60, shape: await foldedTo(folded, 60) });
+
+    // Two edges of the paper that kept its shape, as a step's camera shows them.
+    const fold = await simulatedFold(first);
+    const corners = Float32Array.of(0.02, 0.02, 0.6, 0.02, 0.02, 0.98);
+    const edgesOf = (stepId: string, camera = stepId): Vec3[] => {
+      const { shape } = source(stepId).render as Simulated;
+      const { view } = source(camera).render as Simulated;
+      const session = createSimulatorSession();
+      const at = session.shapeSamples(fold, shape ? simulatorShapeOf(shape) : null, corners);
+      session.dispose();
+      const corner = (k: number) => [...at.slice(k * 3, k * 3 + 3)] as unknown as Vec3;
+      const [from, ...to] = [corner(0), corner(1), corner(2)] as [Vec3, Vec3, Vec3];
+      return to.map((end) =>
+        normalize(
+          applyMat3(viewRotationFor(view), [end[0] - from[0], end[1] - from[1], end[2] - from[2]])
+        )!
+      );
+    };
+    /** How far apart two steps show those edges, in degrees, at the most. */
+    const apart = (a: Vec3[], b: Vec3[]) =>
+      Math.max(
+        ...a.map((edge, k) => {
+          const cosine = edge[0] * b[k]![0] + edge[1] * b[k]![1] + edge[2] * b[k]![2];
+          return (Math.acos(Math.min(1, cosine)) * 180) / Math.PI;
+        })
+      );
+    // One camera on both would show them many degrees round from each other.
+    expect(apart(edgesOf(first), edgesOf(folded, first))).toBeGreaterThan(10);
+    expect(await applyViewToSteps(first, [first, folded], 'selected')).toEqual(
+      new Map([[folded, 'given']])
+    );
+    expect(apart(edgesOf(first), edgesOf(folded))).toBeLessThan(0.5);
+
+    // Given again, it shows it already; and taken back from it, the first shows what it did.
+    const { view } = source(first).render as Simulated;
+    expect(await applyViewToSteps(first, [first, folded], 'selected')).toEqual(
+      new Map([[folded, 'same']])
+    );
+    expect(await applyViewToSteps(folded, [first, folded], 'selected')).toEqual(
+      new Map([[first, 'same']])
+    );
+    expect((source(first).render as Simulated).view).toEqual(view);
+    await vi.waitFor(() => expect(InProcessWorker.running()).toBe(0));
+  });
+
+  it('gives no simulated step’s view that only Pose has the model of, and says so', async () => {
+    const [old, other] = (await simulatedSteps(RAISED, 2)) as [string, string];
+    // Folded part way with none kept; and with positions of another mesh than its sheet has.
+    const shape = await foldedTo(other, 60);
+    for (const change of [{}, { shape: { ...shape, sheet: 'sk1:another' } }]) {
+      shown(old, { foldPercent: 60, shape: undefined, ...change });
+      nothingToUndo();
+      expect(await applyViewToSteps(old, [old, other], 'selected')).toBe('needs-pose');
+      // Nor does it take one.
+      expect(await applyViewToSteps(other, [old, other], 'selected')).toEqual(
+        new Map([[old, 'needs-pose']])
+      );
+      expect(undoable()).toEqual([]);
+    }
+    expect(state().diagramStepsRun).toBeNull();
   });
 
   it('says the view could not be read when the step it is taken from has none', async () => {

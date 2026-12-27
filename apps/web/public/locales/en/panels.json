@@ -1752,6 +1752,7 @@
       "copyViewNoView": "Step {{number}} has no view to copy",
       "copyViewPaperSize": "Step {{number}}’s paper is another size",
       "copyViewPerspective": "Not for Perspective 3D yet",
+      "copyViewPoseSource": "Open step {{number}} in Pose to copy its view",
       "copyViewPoseTarget": "Open this step in Pose to copy a view onto it",
       "copyViewPrevious": "Previous step ({{number}})",
       "copyViewPreviousNone": "Previous step",

@@ -1666,6 +1666,7 @@
       "copyViewNoView": "ステップ {{number}} にはコピーできる表示がありません",
       "copyViewPaperSize": "ステップ {{number}} は紙の大きさが違います",
       "copyViewPerspective": "透視投影3D ではまだ使えません",
+      "copyViewPoseSource": "表示をコピーするには、ステップ {{number}} をポーズで開いてください",
       "copyViewPoseTarget": "表示をコピーするには、このステップをポーズで開いてください",
       "copyViewPrevious": "前のステップ（{{number}}）",
       "copyViewPreviousNone": "前のステップ",

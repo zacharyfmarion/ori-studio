@@ -1666,6 +1666,7 @@
       "copyViewNoView": "단계 {{number}}에는 복사할 보기가 없습니다",
       "copyViewPaperSize": "단계 {{number}}의 종이 크기가 다릅니다",
       "copyViewPerspective": "원근 3D에서는 아직 사용할 수 없습니다",
+      "copyViewPoseSource": "보기를 복사하려면 단계 {{number}}을(를) 포즈에서 여세요",
       "copyViewPoseTarget": "보기를 복사하려면 이 단계를 포즈에서 여세요",
       "copyViewPrevious": "이전 단계({{number}})",
       "copyViewPreviousNone": "이전 단계",

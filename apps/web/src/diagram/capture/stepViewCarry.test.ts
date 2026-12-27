@@ -37,6 +37,13 @@ import {
   type Face,
   type Point,
 } from './flatPaper.testSupport';
+import {
+  FLAT_SHEET,
+  flapUp,
+  simulatedPaper,
+  turnedFold,
+  type PaperFold,
+} from './simulatedPaper.testSupport';
 import { spatialPaperMapOf } from './spatialPoseCarry';
 import { cardsBetween, undoneCards } from './stepCards';
 import { carriedStepView, stepViewModeOf, type StepViewEnd } from './stepViewCarry';
@@ -592,73 +599,115 @@ describe('carriedStepView between simulated steps', () => {
   const source: FoldedFigureCamera = { yaw: 0.7, pitch: -0.4, zoom: 1.3 };
   const simulatedEnd = (
     view: FoldedFigureCamera,
+    fold: PaperFold = FLAT_SHEET,
     extra: Partial<Extract<DiagramCpRender, { mode: 'simulated' }>> = {}
   ): StepViewEnd => ({
     render: { mode: 'simulated', foldPercent: 40, view, ...extra },
-    model: { mode: 'simulated' },
+    model: { mode: 'simulated', paper: simulatedPaper(fold) },
   });
+  /** The camera `target` gets from `from`. */
+  const viewCarried = (from: StepViewEnd, target: StepViewEnd, cards: TurnKind[] = []) => {
+    const render = carriedRender(from, target, cards);
+    if (render.mode !== 'simulated') throw new Error('simulated');
+    return render.view;
+  };
+  /** A flap folded up, most of the paper where it was; the model then swung round by `SWUNG`. */
+  const FLAP = flapUp(0.4, 1.9);
+  const SWUNG = rotationAbout(normalize([1, 2, -0.5])!, 0.6);
 
-  it('gives the camera as it is, at any two fold percents, the target’s zoom, fold % and positions its own', () => {
+  it('gives the camera as it is where the paper kept still, the target’s zoom, fold % and positions its own', () => {
     const shape = { sheet: 'sk1:sheet', state: 'ss1:AAAAAA==', settled: true };
-    const target = simulatedEnd({ yaw: 2, pitch: 0.1, zoom: 0.8 }, { foldPercent: 95, shape });
-    expect(carriedStepView(simulatedEnd(source), target, [])).toEqual({
-      status: 'carried',
-      render: {
-        mode: 'simulated',
-        foldPercent: 95,
-        view: { yaw: source.yaw, pitch: source.pitch, zoom: 0.8 },
-        shape,
-      },
-      same: false,
-      kept: 1,
+    const target = simulatedEnd({ yaw: 2, pitch: 0.1, zoom: 0.8 }, FLAP, {
+      foldPercent: 95,
+      shape,
     });
+    const carried = carriedStepView(simulatedEnd(source), target, []);
+    expect(carried).toMatchObject({ status: 'carried', same: false });
+    expect(carried.status === 'carried' && carried.render).toEqual({
+      mode: 'simulated',
+      foldPercent: 95,
+      view: { yaw: source.yaw, pitch: source.pitch, zoom: 0.8 },
+      shape,
+    });
+    // Most of the paper, not all: the flap moved.
+    expect(carried.kept).toBeGreaterThan(0.65);
+    expect(carried.kept).toBeLessThan(0.75);
   });
 
-  it('is the same view when the target is turned so already, whatever its zoom and fold %', () => {
-    const target = simulatedEnd({ ...source, zoom: 2 }, { foldPercent: 0 });
+  it('shows the paper from the same side however the model swung round, there and back', () => {
+    const swung = turnedFold(FLAP, SWUNG, [0.4, -2, 1]);
+    const there = viewCarried(simulatedEnd(source), simulatedEnd(DEFAULT_SIMULATED_VIEW, swung));
+    // Each bit of the paper that kept its shape: turned with the model, it is seen as it was.
+    expect(
+      apart(multiplyMat3(viewRotationFor(there), SWUNG), viewRotationFor(source))
+    ).toBeLessThan(1e-5);
+    expect(there.zoom).toBe(DEFAULT_SIMULATED_VIEW.zoom);
+    const back = viewCarried(
+      simulatedEnd(there, swung),
+      simulatedEnd({ yaw: 0, pitch: 0, zoom: 1 })
+    );
+    expect(apart(viewRotationFor(back), viewRotationFor(source))).toBeLessThan(1e-5);
+  });
+
+  it('is the same view when the target shows the paper so already, whatever its zoom and fold %', () => {
+    const target = simulatedEnd({ ...source, zoom: 2 }, FLAP, { foldPercent: 0 });
     const carried = carriedStepView(simulatedEnd(source), target, []);
     expect(carried).toMatchObject({ status: 'carried', render: target.render, same: true });
+    // One camera on two models that lie two ways shows the paper from two sides.
+    const swung = turnedFold(FLAP, SWUNG);
+    expect(carriedStepView(simulatedEnd(source), simulatedEnd(source, swung), [])).toMatchObject({
+      status: 'carried',
+      same: false,
+    });
+    const shown = viewCarried(simulatedEnd(source), simulatedEnd(source, swung));
+    expect(carriedStepView(simulatedEnd(source), simulatedEnd(shown, swung), [])).toMatchObject({
+      status: 'carried',
+      same: true,
+    });
   });
 
   it('keeps the model turned as the source shows it turned (`orient`), and turns none that is not', () => {
     const orient = [...rotationAbout(normalize([1, 2, -0.5])!, 2.2)] as Mat3;
     const turned = simulatedEnd({ ...source, orient });
     const plain = simulatedEnd({ ...source, zoom: 1 });
-    const there = carriedRender(turned, plain, []);
-    if (there.mode !== 'simulated') throw new Error('simulated');
-    expect(apart(viewRotationFor(there.view), viewRotationFor({ ...source, orient }))).toBeLessThan(
-      1e-12
-    );
-    const back = carriedRender(simulatedEnd(source), turned, []);
-    if (back.mode !== 'simulated') throw new Error('simulated');
-    expect(apart(viewRotationFor(back.view), viewRotationFor(source))).toBeLessThan(1e-12);
+    expect(
+      apart(viewRotationFor(viewCarried(turned, plain)), viewRotationFor({ ...source, orient }))
+    ).toBeLessThan(1e-12);
+    expect(
+      apart(viewRotationFor(viewCarried(simulatedEnd(source), turned)), viewRotationFor(source))
+    ).toBeLessThan(1e-12);
   });
 
   it('turns by the cards between the two as a 3D step does, there and back', () => {
     const model = fixture('hinge_90');
     for (const cards of CARD_SETS) {
-      const there = carriedRender(
-        simulatedEnd(source),
-        simulatedEnd(DEFAULT_SIMULATED_VIEW),
-        cards
-      );
+      const there = viewCarried(simulatedEnd(source), simulatedEnd(DEFAULT_SIMULATED_VIEW), cards);
       const spatial = carriedRender(
         spatialEnd(model, source),
         spatialEnd(model, DEFAULT_SIMULATED_VIEW),
         cards
       );
-      if (there.mode !== 'simulated' || spatial.mode !== 'folded-3d') throw new Error('mode');
-      expect(apart(viewRotationFor(there.view), viewRotationFor(spatial.camera))).toBeLessThan(
-        1e-12
-      );
-      const again = carriedRender(
-        simulatedEnd(there.view),
+      if (spatial.mode !== 'folded-3d') throw new Error('mode');
+      expect(apart(viewRotationFor(there), viewRotationFor(spatial.camera))).toBeLessThan(1e-12);
+      const again = viewCarried(
+        simulatedEnd(there),
         simulatedEnd(DEFAULT_SIMULATED_VIEW),
         undoneCards(cards)
       );
-      if (again.mode !== 'simulated') throw new Error('simulated');
-      expect(apart(viewRotationFor(again.view), viewRotationFor(source))).toBeLessThan(1e-12);
+      expect(apart(viewRotationFor(again), viewRotationFor(source))).toBeLessThan(1e-12);
     }
+  });
+
+  it('carries nothing between papers of two sizes', () => {
+    const wide: StepViewEnd = {
+      render: { mode: 'simulated', foldPercent: 40, view: source },
+      model: { mode: 'simulated', paper: simulatedPaper(FLAT_SHEET, { width: 300 }) },
+    };
+    expect(carriedStepView(simulatedEnd(source), wide, [])).toEqual({
+      status: 'not-carried',
+      why: 'paper-size',
+      kept: 0,
+    });
   });
 });
 
@@ -669,7 +718,7 @@ describe('carriedStepView between steps shown different ways', () => {
     const spatial = spatialEnd(fixture('box_90'), DEFAULT_FOLDED_3D_CAMERA);
     const simulated: StepViewEnd = {
       render: { mode: 'simulated', foldPercent: 40, view: DEFAULT_SIMULATED_VIEW },
-      model: { mode: 'simulated' },
+      model: { mode: 'simulated', paper: simulatedPaper(FLAT_SHEET) },
     };
     const none = { status: 'not-carried', why: 'different-mode', kept: 0 };
     expect(carriedStepView(flat, pattern, [])).toEqual(none);

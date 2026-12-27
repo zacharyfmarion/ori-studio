@@ -13,8 +13,8 @@
  * - A step shown another way, one whose paper cannot be read and one that
  *   shares too little of it are passed over: the next step takes the view
  *   from the last one that had it.
- * - A view carried exactly, as a crease pattern's and a simulated step's are
- *   (`carriedExactly`), each takes straight from the source.
+ * - A crease pattern's view and a simulated step's each takes straight from
+ *   the source (`carriedStraight`).
  *
  * A walk asks for each step's end as it comes to it (`StepViewWalk`), so how
  * they are read — at once, a few between frames, or by a replay or a fold —
@@ -37,8 +37,8 @@ import { appliedLightOf, lightAlike } from './applyView';
 import { pageShownAt } from './poseCarry';
 import { cardsBetween } from './stepCards';
 import {
-  carriedExactly,
   carriedStepView,
+  carriedStraight,
   isStepViewMode,
   stepViewModeOf,
   type StepViewEnd,
@@ -80,9 +80,14 @@ export type PassedStepView =
 
 /** What passing a view along came to. */
 export type PassedStepViews =
-  | { status: 'passed'; views: ReadonlyMap<string, PassedStepView> }
-  /** The source has no view to give, or its paper could not be read. */
-  | { status: 'unread' };
+  { status: 'passed'; views: ReadonlyMap<string, PassedStepView> } | { status: SourceUnread };
+
+/**
+ * Why no step gets the source's view: it has none to give, or its paper could
+ * not be read (`unread`); or it is Simulated, folded part way, and only Pose
+ * has its model (`needs-pose`).
+ */
+export type SourceUnread = 'unread' | 'needs-pose';
 
 /**
  * What each step of `asked` gets when the view of the step `sourceId` is
@@ -100,10 +105,11 @@ export function* passedStepViews(
   if (!source || !mode || !isStepViewMode(mode)) return { status: 'unread' };
   const first = yield source;
   const onPress = first.status === 'on-press' || first.status === 'replay';
-  if (first.status !== 'read' && !onPress) return { status: 'unread' };
+  if (first.status !== 'read' && !onPress)
+    return { status: first.status === 'needs-pose' ? 'needs-pose' : 'unread' };
 
   const views = new Map<string, PassedStepView>();
-  const exactly = carriedExactly(mode);
+  const straight = carriedStraight(mode);
   const at = stepIndex(document, sourceId);
   const ways = [document.steps.slice(at + 1), document.steps.slice(0, at).reverse()];
   for (const way of ways) {
@@ -111,9 +117,9 @@ export function* passedStepViews(
     let had: HadView = { stepId: sourceId, mode, end: first.status === 'read' ? first.end : null };
     for (const step of stepsToLastAsked(way, asked)) {
       const wanted = asked.has(step.id);
-      if (!wanted && (exactly || stepViewModeOf(step) !== mode)) continue;
+      if (!wanted && (straight || stepViewModeOf(step) !== mode)) continue;
       const { view, end } = yield* passedOnto(document, had, step, source.light ?? null);
-      if (end && !exactly) had = { stepId: step.id, mode, end };
+      if (end && !straight) had = { stepId: step.id, mode, end };
       if (!wanted) continue;
       views.set(step.id, view);
       if (enough(view)) return { status: 'passed', views };

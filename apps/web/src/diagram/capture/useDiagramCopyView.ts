@@ -6,6 +6,7 @@ import {
   buildDiagramCopyViewRow,
   chosenCopyViewSource,
   leftApply,
+  unreadApply,
   type DiagramCopyViewApply,
   type DiagramCopyViewChoice,
   type DiagramCopyViewRow,
@@ -38,7 +39,8 @@ import { dropWaitingOrbit } from './waitingOrbit';
  * the entry chosen — Previous step until another is, never saved, and
  * Previous step again for each step opened, the row being keyed by its step —
  * what Apply would come to, worked out before the press wherever the steps'
- * models are cheap to read (never a linked pattern's 3D source, which folds),
+ * models are cheap to read (never a linked pattern's 3D source, which folds,
+ * nor a simulated model, which is put back),
  * and Apply itself: queued behind any capture of the step as a pose's edits
  * are (`queueStepPoseEdit`), through the step's own pose path, the chosen
  * step's view and its layer spread as one undo step "Apply view"
@@ -155,7 +157,7 @@ export function useDiagramCopyView(
         }
       );
       if (before.status !== 'passed') {
-        press.found = { kind: 'unread', whose: 'source' };
+        press.found = unreadApply(before.status);
         return;
       }
       await queueStepPoseEdit(step.id, 'apply-view', async (current) => {
@@ -256,7 +258,7 @@ interface Copied {
   lightChanged: boolean;
 }
 
-const NO_SOURCES: CopyViewSources = { previous: null, listed: [] };
+const NO_SOURCES: CopyViewSources = { previous: null, listed: [], toPose: null };
 
 /**
  * `step` as far as its view goes: the same object for as long as its source
@@ -302,12 +304,12 @@ function applyOf(
   if (simulator?.state === 'outdated') return { apply: { kind: 'fold-again' } };
   if (own.status === 'needs-refresh') return { apply: { kind: 'refresh-target' } };
   if (!passed) return { apply: { kind: 'reading' } };
-  if (passed.status === 'unread') return { apply: { kind: 'unread', whose: 'source' } };
+  if (passed.status !== 'passed') return { apply: unreadApply(passed.status) };
   // In Pose with no simulator to show it: nothing here has the model it needs.
   if (own.status === 'unread' || own.status === 'needs-pose')
     return { apply: { kind: 'unread', whose: 'target' } };
   const view = passed.views.get(stepId);
-  // A step or the source read only by a fold: the press finds out.
+  // A step or the source read only on a press, which finds out.
   if (!view || view.kind === 'on-press') return { apply: { kind: 'ready' } };
   if (view.kind === 'left') return { apply: leftApply(view.why) };
   if (view.same && !simulator?.turned) return { apply: { kind: 'same' } };

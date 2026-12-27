@@ -11,7 +11,7 @@ import { stepById, stepNumbers, stepsOf, type DiagramStep } from '../document/di
 import { applyViewToSteps } from './applyViewToSteps';
 import { batchCopyViewStart, stepTurnedLast } from './batchCopyViewStart';
 import { copyViewSourcesOf, type CopyViewSources } from './copyViewSources';
-import { passedViewsKey } from './passedStepViews';
+import { passedViewsKey, type SourceUnread } from './passedStepViews';
 import { stepsGivenViewAhead, type StepsGivenView } from './stepsGivenView';
 import { stopStepsRun } from './stepsRun';
 import { isStepViewMode, stepViewModeOf, type StepViewMode } from './stepViewCarry';
@@ -23,10 +23,10 @@ import { usePassing, useStepViewWalk } from './useStepViewWalk';
 /** What a press came to, for as long as what it was worked out from stays as it left it (`Passing.key`). */
 interface Found {
   key: string;
-  came: StepsGivenView | 'unread';
+  came: StepsGivenView | SourceUnread;
 }
 
-/** Each step's paper as far as it can be had with no fold, a Fold state replayed: a selection folds nothing. */
+/** Each step's paper as far as it can be had with no fold and no simulator, a Fold state replayed: a selection runs neither. */
 const READS: StepViewReads = {
   now: (step) => stepViewNow(step, 'source'),
   replay: (step) => readStepView(step, 'source'),
@@ -34,7 +34,7 @@ const READS: StepViewReads = {
 
 const PREVIOUS: DiagramCopyViewChoice = { kind: 'previous' };
 const NO_STEPS: readonly DiagramStep[] = [];
-const NO_SOURCES: CopyViewSources = { previous: null, listed: [] };
+const NO_SOURCES: CopyViewSources = { previous: null, listed: [], toPose: null };
 const NO_NUMBERS: ReadonlyMap<string, number> = new Map();
 
 /**

@@ -128,7 +128,13 @@ describe('what several steps come to ahead of a press', () => {
 
   it('is not told while it is worked out, nor for a view that cannot be read', () => {
     expect(stepsGivenViewAhead([flat], null, new Map(), null)).toBeNull();
-    expect(stepsGivenViewAhead([flat], { status: 'unread' }, new Map(), null)).toBe('unread');
+    for (const status of ['unread', 'needs-pose'] as const) {
+      expect(stepsGivenViewAhead([flat], { status }, new Map(), null)).toBe(status);
+      // Found by a press of a source only one can read.
+      const views = new Map([['flat', { kind: 'on-press' } as const]]);
+      const passed = { status: 'passed', views } as const;
+      expect(stepsGivenViewAhead([flat], passed, new Map(), status)).toBe(status);
+    }
   });
 });
 

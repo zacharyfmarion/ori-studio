@@ -55,6 +55,7 @@ import {
   type OpenSimulator,
 } from './openLinkedPose';
 import { sameCamera, type SimulatedCapture, type SimulatedSave } from './poseController';
+import { SIMULATED_SAMPLES, simulatedPaperOf, type SimulatedPaperMap } from './simulatedPoseCarry';
 import { savedShapeOf, simulatorShapeOf, storedSimulatedShape } from './simulatedShape';
 import { sameSpatialView } from './spatialPoseCarry';
 import { useDiagramSimulatedHand, type DiagramSimulatedHand } from './useDiagramSimulatedHand';
@@ -606,6 +607,7 @@ export function useDiagramSimulatedPose({
     reset,
     restoreShape: putBack,
     stillCapture,
+    samplePaper,
     status: runtimeStatus,
     model: loaded,
   } = runtime;
@@ -952,11 +954,23 @@ export function useDiagramSimulatedPose({
   const runVerb = (id: SimulatorShortcutId, source: SimulatorVerbSource) =>
     void runSimulatorShortcut(id, shortcuts, FOLD_STEP_PERCENT, source);
 
+  /** Where the paper is in the model shown now: {@link OpenSimulator.readPaper}. */
+  const readPaper = useCallback(async (): Promise<SimulatedPaperMap | null> => {
+    // Held for the answer: Pose may be left while it is on its way.
+    retainSimulatorClient();
+    try {
+      const positions = await samplePaper(SIMULATED_SAMPLES);
+      return fold && positions && simulatedPaperOf(fold, positions);
+    } finally {
+      releaseSimulatorClient();
+    }
+  }, [fold, samplePaper]);
+
   // Told to the Step pane beside it, whose Copy view from turns it and saves it.
   const turned = view !== null && !sameSpatialView(view, render.view);
   const open = useMemo(
-    (): OpenSimulator | null => state && { state, turned, applyView },
-    [state, turned, applyView]
+    (): OpenSimulator | null => state && { state, turned, readPaper, applyView },
+    [state, turned, readPaper, applyView]
   );
   useEffect(() => (open ? publishOpenSimulator(stepId, open) : undefined), [stepId, open]);
 

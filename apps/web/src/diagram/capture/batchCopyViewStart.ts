@@ -17,6 +17,7 @@ import type { DiagramCopyViewChoice } from '../actions/diagramCopyViewActions';
 import {
   isStep,
   posedRenderOf,
+  type DiagramCpRender,
   type DiagramDocument,
   type DiagramStep,
 } from '../document/diagramDocument';
@@ -99,6 +100,11 @@ function viewOf(step: DiagramStep) {
   }
 }
 
+/** The camera a step in 3D or Simulated is seen from. */
+function cameraOf(render: Extract<DiagramCpRender, { mode: 'folded-3d' | 'simulated' }>) {
+  return render.mode === 'folded-3d' ? render.camera : render.view;
+}
+
 /** Whether each of `others` shown the way `first` is shows its view already, asked no further than the first that does not. */
 function* othersShowIt(
   document: DiagramDocument,
@@ -106,11 +112,12 @@ function* othersShowIt(
   others: readonly DiagramStep[]
 ): StepViewWalk<boolean> {
   const render = posedRenderOf(first.source);
-  if (render?.mode === 'folded-3d') {
-    // By their cameras alone: to read a 3D model is to fold or replay it, too much to say where a list starts.
+  if (render?.mode === 'folded-3d' || render?.mode === 'simulated') {
+    // By their cameras alone: to read a 3D or simulated model is to fold it, replay it or put it back,
+    // too much to say where a list starts.
     return others.every((step) => {
       const own = posedRenderOf(step.source);
-      return own?.mode !== 'folded-3d' || sameSpatialView(own.camera, render.camera);
+      return own?.mode !== render.mode || sameSpatialView(cameraOf(own), cameraOf(render));
     });
   }
   const changes = (view: PassedStepView) => view.kind === 'view' && !view.same;

@@ -335,6 +335,11 @@ export interface SimulatorRuntime {
   stillCapture: (
     options: Omit<SimulatorSessionCaptureOptions, 'token'>
   ) => Promise<SimulatorSessionCapture | null>;
+  /**
+   * Where `places` on the flat sheet (`sheetSamples.ts`) are in the model now,
+   * as a still capture would draw it; null when the session is gone.
+   */
+  samplePaper: (places: Float32Array) => Promise<Float32Array | null>;
 }
 
 export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): SimulatorRuntime {
@@ -1133,6 +1138,12 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
     []
   );
 
+  const samplePaper = useCallback(async (places: Float32Array): Promise<Float32Array | null> => {
+    const client = clientRef.current;
+    const token = tokenRef.current;
+    return client && token !== undefined ? client.sessionSamples(places, token) : null;
+  }, []);
+
   // Opt-in perf logging: set `oristudio:sim-perf` to `1` in localStorage, then
   // reload. Shared with every other simulator surface — see
   // `useSimulatorPerfLog`, which is one poller per page rather than one per
@@ -1164,6 +1175,7 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
     restoreShape,
     beginExport,
     stillCapture,
+    samplePaper,
   };
 }
 

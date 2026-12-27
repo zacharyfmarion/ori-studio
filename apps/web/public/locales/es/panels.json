@@ -1838,6 +1838,7 @@
       "copyViewNoView": "El paso {{number}} no tiene vista que copiar",
       "copyViewPaperSize": "El papel del paso {{number}} es de otro tamaño",
       "copyViewPerspective": "Aún no disponible en Perspectiva 3D",
+      "copyViewPoseSource": "Abre el paso {{number}} en Pose para copiar su vista",
       "copyViewPoseTarget": "Abre este paso en Pose para copiarle una vista",
       "copyViewPrevious": "Paso anterior ({{number}})",
       "copyViewPreviousNone": "Paso anterior",

@@ -23,6 +23,7 @@ import { poseTurnOrient } from './poseTurn';
 import type { UseDiagramSimulatedHandOptions } from './useDiagramSimulatedHand';
 import { openSimulatorOf, simulatedRelightNow, simulatedSaveNow } from './openLinkedPose';
 import type { SimulatedSave } from './poseController';
+import { SIMULATED_SAMPLES } from './simulatedPoseCarry';
 import {
   useDiagramSimulatedPose,
   type DiagramSimulatedPose,
@@ -146,6 +147,12 @@ const restoreShape = vi.fn(
     _shape: SimulatorShape | null
   ): Promise<SimulatorShapeRestore | null> => ({ pins: [], posed: false })
 );
+/** Where the paper is in the model the worker holds: at the places asked, or null with none. */
+const samplePaper = vi.fn(async (_places: Float32Array): Promise<Float32Array | null> => {
+  sim.log.push('paper read');
+  return SAMPLED;
+});
+const SAMPLED = Float32Array.of(1, 2, 3);
 const setFoldPercent = vi.fn();
 const setCamera = vi.fn<(view: SimulatorOrbitView, width: number, height: number) => void>();
 const runtime = {
@@ -158,6 +165,7 @@ const runtime = {
   reset: () => {},
   restoreShape,
   stillCapture,
+  samplePaper,
   get model() {
     return sim.model;
   },
@@ -187,7 +195,14 @@ vi.mock('../../store/workspaceStore/cpSimulationAuxLines', () => ({
 const MESHED_LINES = 'dl1:sheet-lines';
 vi.mock('../../store/workspaceStore/diagramCapture', () => ({
   SIMULATED_FRAME_PX: 512,
-  storeSimulationFold: async () => ({ faces_vertices: [[0, 1, 2]] }),
+  storeSimulationFold: async () => ({
+    faces_vertices: [[0, 1, 2]],
+    vertices_coords: [
+      [10, 5],
+      [50, 5],
+      [50, 35],
+    ],
+  }),
 }));
 vi.mock('../../store/workspaceStore/simulatorRuntime', () => ({
   retainSimulatorClient: () => void sim.log.push('worker held'),
@@ -696,6 +711,30 @@ describe('useDiagramSimulatedPose', () => {
       const save = await landed(onSave);
       expect(save).toMatchObject({ foldPercent: 45, view: VIEW, viewApplied: true });
       expect('light' in save).toBe(false);
+    });
+
+    it('is carried by where the paper is in the model it shows, the worker held until it answers', async () => {
+      sim.model = PUT_BACK;
+      const step = {
+        render: { foldPercent: 45, view: VIEW, shape: stored(true) },
+        wantsSave: vi.fn(() => false),
+      };
+      mount(step);
+      await act(async () => {});
+      push(VIEW);
+      sim.log = [];
+      const reading = open()!.readPaper();
+      // Left while it is on its way.
+      unmount();
+      expect(await reading).toEqual({ positions: SAMPLED, width: 40, height: 30 });
+      expect(samplePaper).toHaveBeenLastCalledWith(SIMULATED_SAMPLES);
+      expect(sim.log).toEqual(['worker held', 'paper read', 'runtime released', 'worker let go']);
+
+      // No model in the worker any more: nothing to carry by.
+      mount(step);
+      await act(async () => {});
+      samplePaper.mockResolvedValueOnce(null);
+      expect(await open()!.readPaper()).toBeNull();
     });
 
     it('says what the save came to: the same picture, or none', async () => {

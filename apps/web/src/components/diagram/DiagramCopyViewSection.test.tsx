@@ -80,6 +80,8 @@ const simulated = (
   view: { ...DEFAULT_SIMULATED_VIEW, yaw },
   ...extra,
 });
+/** The positions a simulated step keeps, as far as a row looks at them. */
+const shape = { sheet: 'sk1:sheet', state: 'ss1:AAAAAA==', settled: true };
 
 let root: Root;
 let host: HTMLDivElement;
@@ -210,7 +212,6 @@ describe('Copy view from, for several steps', () => {
   });
 
   it('gives simulated steps a view as any others, naming those only Pose can turn', async () => {
-    const shape = { sheet: 'sk1:sheet', state: 'ss1:AAAAAA==', settled: true };
     install(
       cpStep('a', simulated(1, { shape })),
       cpStep('b', simulated(0, { shape })),
@@ -221,9 +222,9 @@ describe('Copy view from, for several steps', () => {
     );
     select('a', 'f');
     await applySays('Give 2 steps the view and light of step 1');
-    expect(line().textContent).toBe('2 steps can’t take it');
-    // Step 5 shows it already, so there is nothing to draw it for.
-    expect(line().title).toBe('Step 3 must be opened in Pose first\nStep 6 isn’t Simulated');
+    expect(line().textContent).toBe('3 steps can’t take it');
+    // Step 5 has step 1's camera, and no model to tell whether that shows its paper from the same side.
+    expect(line().title).toBe('Steps 3, 5 must be opened in Pose first\nStep 6 isn’t Simulated');
     await click(button('Apply')!);
     expect(press.applyViewToSteps.mock.calls).toEqual([
       ['a', ['a', 'b', 'c', 'd', 'e', 'f'], 'selected'],
@@ -455,10 +456,15 @@ describe('Copy view from, for the one step selected', () => {
   });
 
   it('says of a simulated step that it must be opened in Pose, and that no other is Simulated', () => {
-    install(cpStep('a', simulated(1)), cpStep('b', simulated(0)), cpStep('c', pattern(0)));
+    const row = () => [list().textContent, line().textContent];
+    install(cpStep('a', simulated(1, { shape })), cpStep('b', simulated(0)));
     select('b');
-    expect(list().textContent).toBe('Previous step (1)');
-    expect(line().textContent).toBe('Open this step in Pose to copy a view onto it');
+    expect(row()).toEqual(['Previous step (1)', 'Open this step in Pose to copy a view onto it']);
+    expect(button('Apply')!.getAttribute('aria-disabled')).toBe('true');
+    // The step before it is the one with no model to go by.
+    install(cpStep('a', simulated(1)), cpStep('b', simulated(0, { shape })));
+    select('b');
+    expect(row()).toEqual(['Choose a step', 'Open step 1 in Pose to copy its view']);
     expect(button('Apply')!.getAttribute('aria-disabled')).toBe('true');
     install(cpStep('a', simulated(1)), cpStep('c', pattern(0)));
     select('a');
