@@ -20,6 +20,7 @@ import {
   parkDesign,
   serializeDesign,
 } from '../../../engines/designHandles';
+import { showErrorToast } from '../../../lib/errorToast';
 import { flushPendingEdits } from '../../../lib/pendingEdits';
 import { designPayloadFormat } from '../../../lib/nativeProjectDesigns';
 import type { DesignKindId } from '../../../designKinds';
@@ -463,6 +464,25 @@ function isOrieditaOrhFilename(filename: string): boolean {
 function defaultNativeFilename(title: string): string {
   return defaultFilename(title, NATIVE_PROJECT_EXTENSION);
 }
+
+/**
+ * The name Save a Copy offers: the one Save As would, marked as a copy, so taking
+ * it as offered never lands on the file that is open.
+ */
+function copyFilename(filename: string): string {
+  const name = basenameWithoutProjectExtension(filename);
+  return ensureExtension(
+    i18n.t('dialogs:saveCopy.filename', '{{name}} copy', { name }),
+    NATIVE_PROJECT_EXTENSION
+  );
+}
+
+/**
+ * The File menu's three ways to write the project. They write the same thing;
+ * after Save and Save As the project is the file just written, and after Save a
+ * Copy it is still the file it was, with its unsaved mark if it had one.
+ */
+type SaveCommand = Extract<WorkspaceCapabilityId, 'file.save' | 'file.saveAs' | 'file.saveCopy'>;
 
 /**
  * Ask before throwing away unsaved work. Reads `dirty` through a getter, after
@@ -1596,15 +1616,28 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
     return api.saveTmd5(treeHandle);
   };
 
-  const nativeSaveTarget = () => {
+  /** What the save dialog says and offers, and the file to write without one, if any. */
+  const nativeSaveTarget = (command: SaveCommand) => {
     const canOverwriteNative = isNativeProjectFilename(get().currentFileName);
-    const suggestedName = canOverwriteNative
+    const filename = canOverwriteNative
       ? get().currentFileName
       : defaultNativeFilename(get().workspaceTitle);
-    return {
-      suggestedName,
-      path: canOverwriteNative ? get().currentFilePath : null,
-    };
+    switch (command) {
+      case 'file.save':
+        return {
+          title: 'Save Ori Studio Project',
+          suggestedName: filename,
+          path: canOverwriteNative ? get().currentFilePath : null,
+        };
+      case 'file.saveAs':
+        return { title: 'Save Ori Studio Project As', suggestedName: filename, path: null };
+      case 'file.saveCopy':
+        return {
+          title: i18n.t('dialogs:saveCopy.title', 'Save a Copy'),
+          suggestedName: copyFilename(filename),
+          path: null,
+        };
+    }
   };
 
   /**
@@ -1652,7 +1685,7 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
    */
   const saveNativeWorkspaceProject = async (
     fileService: FileService,
-    forceSaveAs: boolean
+    command: SaveCommand
   ): Promise<SaveFileResult | null> => {
     const tabs = get().designTabs;
     const activeId = get().activeDesignId;
@@ -1726,16 +1759,14 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
         appVersion: APP_VERSION,
       })
     );
-    const target = nativeSaveTarget();
     const result = await fileService.saveTextFile({
-      title: forceSaveAs ? 'Save Ori Studio Project As' : 'Save Ori Studio Project',
+      ...nativeSaveTarget(command),
       contents,
-      suggestedName: target.suggestedName,
-      path: forceSaveAs ? null : target.path,
       extensions: [NATIVE_PROJECT_EXTENSION],
       reusableTarget: true,
     });
     if (!result) return null;
+    if (command === 'file.saveCopy') return result;
     // `activeId`, captured before any of this: saving goes through a file dialog
     // the user can leave open, and stamping the saved filename onto whichever
     // design is in front when it returns would mark a *different* design clean
@@ -2060,7 +2091,7 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
 
   const saveEditableCreasePattern = async (
     fileService: FileService,
-    forceSaveAs: boolean
+    command: SaveCommand
   ): Promise<SaveFileResult | null> => {
     const documentState = get().oristudioCpDocument;
     if (!documentState) {
@@ -2077,7 +2108,7 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
     // sequence), so a project that has one is saved as `.osf` instead — through a dialog,
     // because the target is not a native file (`nativeSaveTarget`), never over
     // the `.ori` it came from.
-    const keepsOriedita = !forceSaveAs && !hasProjectDocument(get());
+    const keepsOriedita = command === 'file.save' && !hasProjectDocument(get());
     if (keepsOriedita && isOrieditaOriFilename(get().currentFileName)) {
       return saveEditableCreasePatternAsOri(fileService);
     }
@@ -2093,16 +2124,14 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
     const embeddedBytes = embeddedPictureBytes();
     const written = get();
     const contents = serializeNativeProjectFile(createNativeCreasePatternProjectFile(input));
-    const target = nativeSaveTarget();
     const result = await fileService.saveTextFile({
-      title: forceSaveAs ? 'Save Ori Studio Project As' : 'Save Ori Studio Project',
+      ...nativeSaveTarget(command),
       contents,
-      suggestedName: target.suggestedName,
-      path: forceSaveAs ? null : target.path,
       extensions: [NATIVE_PROJECT_EXTENSION],
       reusableTarget: true,
     });
     if (!result) return null;
+    if (command === 'file.saveCopy') return result;
 
     const source = {
       format: 'osf' as const,
@@ -2185,13 +2214,17 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
    * toast is the only confirmation there is. A null path is the download
    * fallback: nothing to write to a second time, nothing to confirm.
    *
-   * Desktop saves silently too. It is deliberately not included: it has always
-   * behaved this way, and this is scoped to the browser change.
+   * Desktop saves silently too. Save and Save As there are deliberately not
+   * included: they have always behaved this way, and the title bar shows them,
+   * by the unsaved mark or the name. A copy changes neither, so it is.
    */
-  const savedWithoutTrace = (fileService: FileService, result: SaveFileResult) =>
-    fileService.surface === 'web' && result.path !== null;
+  const savedWithoutTrace = (
+    fileService: FileService,
+    result: SaveFileResult,
+    command: SaveCommand
+  ) => result.path !== null && (fileService.surface === 'web' || command === 'file.saveCopy');
 
-  const saveActiveProject = async (fileService: FileService, forceSaveAs: boolean) => {
+  const saveActiveProject = async (fileService: FileService, command: SaveCommand) => {
     // "Is there a design" is a question about the **tabs**, not about the active
     // one's content. It used to ask whether the active design had nodes or a BP
     // document, which with tabs means saving from an empty-but-real design tab —
@@ -2209,14 +2242,33 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
     const documentsOnly = get().oristudioCpDocument === null && hasProjectDocument(get());
     const result =
       hasDesign || documentsOnly
-        ? await saveNativeWorkspaceProject(fileService, forceSaveAs)
-        : await saveEditableCreasePattern(fileService, forceSaveAs);
+        ? await saveNativeWorkspaceProject(fileService, command)
+        : await saveEditableCreasePattern(fileService, command);
     // Both branches write the native .osf; a null result means the user
     // cancelled the save dialog. `file exported` deliberately skips osf.
     if (!result) return false;
-    track('project saved', { format: 'osf' });
-    if (savedWithoutTrace(fileService, result)) set({ savedNotice: result.name });
+    track('project saved', {
+      format: 'osf',
+      ...(command === 'file.saveCopy' && { copy: true }),
+    });
+    if (savedWithoutTrace(fileService, result, command)) set({ savedNotice: result.name });
     return true;
+  };
+
+  const runSave = async (fileService: FileService, command: SaveCommand): Promise<boolean> => {
+    try {
+      // Before the capability check: a draft may be what makes there something to save.
+      flushPendingEdits();
+      if (rejectDisabled(command)) return false;
+      return await saveActiveProject(fileService, command);
+    } catch (error) {
+      const failure = engineError(error);
+      // A copy that was not written is no error of the project's: it is said, as
+      // often as it happens, and the project's own state is left alone.
+      if (command === 'file.saveCopy') showErrorToast(failure, i18n.t);
+      else set({ status: 'error', error: failure });
+      return false;
+    }
   };
 
   /**
@@ -2749,28 +2801,9 @@ export const createProjectSlice: WorkspaceSliceCreator<ProjectSlice> = (set, get
       }
     },
 
-    saveProject: async (fileService = getFileService()) => {
-      try {
-        // Before the capability check: a draft may be what makes there something to save.
-        flushPendingEdits();
-        if (rejectDisabled('file.save')) return false;
-        return await saveActiveProject(fileService, false);
-      } catch (error) {
-        set({ status: 'error', error: engineError(error) });
-        return false;
-      }
-    },
-
-    saveProjectAs: async (fileService = getFileService()) => {
-      try {
-        flushPendingEdits();
-        if (rejectDisabled('file.saveAs')) return false;
-        return await saveActiveProject(fileService, true);
-      } catch (error) {
-        set({ status: 'error', error: engineError(error) });
-        return false;
-      }
-    },
+    saveProject: (fileService = getFileService()) => runSave(fileService, 'file.save'),
+    saveProjectAs: (fileService = getFileService()) => runSave(fileService, 'file.saveAs'),
+    saveProjectCopy: (fileService = getFileService()) => runSave(fileService, 'file.saveCopy'),
 
     exportV5: async (fileService = getFileService()) => {
       try {

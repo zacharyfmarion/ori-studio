@@ -276,6 +276,8 @@
     "rotateSelectedCpLinesRight": "Ausgewählte Faltmuster-Linien nach rechts drehen",
     "save": "Speichern",
     "saveAs": "Speichern unter...",
+    "saveCopy": "Kopie speichern...",
+    "saveCopyToNewFile": "Eine Kopie als neue Datei speichern und in der aktuellen Datei weiterarbeiten",
     "saveEditableCpAsNewProject": "Bearbeitbares Faltmuster als neues Ori Studio-Projekt speichern",
     "saveEditableCpAsProject": "Bearbeitbares Faltmuster als Ori Studio-Projekt speichern",
     "saveProject": "Ori Studio-Projekt speichern",

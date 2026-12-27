@@ -104,6 +104,7 @@
     "printDiagram": "Imprimer le diagramme...",
     "save": "Enregistrer",
     "saveAs": "Enregistrer sous...",
+    "saveCopy": "Enregistrer une copie...",
     "settings": "Paramètres"
   },
   "fold": {

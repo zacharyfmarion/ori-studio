@@ -131,6 +131,12 @@ export function getMenuBarDef(
           label: t('menu:file.saveAs', 'Save As...'),
           shortcut: shortcut('file.saveAs', resolution),
         },
+        {
+          type: 'action',
+          id: 'file.saveCopy',
+          label: t('menu:file.saveCopy', 'Save a Copy...'),
+          shortcut: shortcut('file.saveCopy', resolution),
+        },
         { type: 'separator' },
         {
           type: 'submenu',
