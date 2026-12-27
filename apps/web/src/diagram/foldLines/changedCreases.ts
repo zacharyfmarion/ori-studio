@@ -52,6 +52,10 @@ const DESIGN_FOLDS = 4;
 /** A next pattern that has less than this much of a design's folds is another design's. */
 const SAME_DESIGN = 0.5;
 
+/** How far apart one crease is drawn in two patterns, at most. */
+export const toleranceOf = (one: StepPattern, other: StepPattern) =>
+  HAIRLINE + one.rounding + other.rounding;
+
 /** The box a crease lies in, `by` wider on every side. */
 export const boundsOf = ({ from, to }: Ends, by = 0): IndexedBounds => ({
   minX: Math.min(from.x, to.x) - by,
@@ -61,7 +65,7 @@ export const boundsOf = ({ from, to }: Ends, by = 0): IndexedBounds => ({
 });
 
 /** A pattern's creases to look others up among. */
-interface Lookup {
+export interface PatternLookup {
   /** What of `crease` no crease of the pattern in one of `roles` lies along. */
   uncovered(crease: Ends, roles: readonly CreaseRole[]): Stretch[];
 }
@@ -71,7 +75,7 @@ interface Lookup {
  * both its ends where another's are is found by them; the rest by the box
  * they lie in, or two unrelated patterns would take every pair of creases.
  */
-function lookup({ creases }: StepPattern, tolerance: number): Lookup {
+export function patternLookup({ creases }: StepPattern, tolerance: number): PatternLookup {
   const place = (value: number) => Math.round((value / HAIRLINE) * 100);
   const keyOf = ({ from, to }: Ends) => {
     const [a, b] = [`${place(from.x)},${place(from.y)}`, `${place(to.x)},${place(to.y)}`];
@@ -107,7 +111,7 @@ function isDesign(folds: readonly SheetCrease[], tolerance: number): boolean {
 function isAnotherDesign(now: StepPattern, next: StepPattern, tolerance: number): boolean {
   const folds = now.creases.filter(({ role }) => role === 'mountain' || role === 'valley');
   if (!isDesign(folds, tolerance)) return false;
-  const later = lookup(next, tolerance);
+  const later = patternLookup(next, tolerance);
   let [all, gone] = [0, 0];
   for (const fold of folds) {
     const length = lengthOf(fold);
@@ -124,13 +128,13 @@ function isAnotherDesign(now: StepPattern, next: StepPattern, tolerance: number)
  * design that keeps too little of the folds this step already has.
  */
 export function changedCreases(now: StepPattern, next: StepPattern): CreaseChange | null {
-  const tolerance = HAIRLINE + now.rounding + next.rounding;
+  const tolerance = toleranceOf(now, next);
   if (
     Math.abs(now.width - next.width) > tolerance ||
     Math.abs(now.height - next.height) > tolerance
   )
     return null;
-  const before = lookup(now, tolerance);
+  const before = patternLookup(now, tolerance);
   const folds: ChangedCrease[] = [];
   const turned: ChangedCrease[] = [];
   const creases: ChangedCrease[] = [];

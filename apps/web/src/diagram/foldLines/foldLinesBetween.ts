@@ -16,15 +16,13 @@ import { MAX_STEP_ANNOTATIONS, type PicturePoint } from '../annotate/annotationM
 import {
   drawnInPerspective,
   isLockedStep,
-  isTurn,
   ownsPattern,
   posedRenderOf,
-  stepHasPicture,
   type DiagramAsset,
   type DiagramDocument,
-  type DiagramEntry,
   type DiagramStep,
 } from '../document/diagramDocument';
+import { stepAfter } from '../document/neighbourSteps';
 import { leastLineLength } from '../fold/foldLineLength';
 import { intoBox, outlineIntoBox, stepWindow, trimmedAtFrame } from '../zoom/zoomFrames';
 import { paperFacesOnce, type StepFaces } from '../zoom/zoomImprint';
@@ -82,30 +80,6 @@ const SHORTEST_BARED: Readonly<Record<FoldLine['kind'], number>> = {
   'mountain-line': leastLineLength('mountain-line', 1),
   'valley-line': leastLineLength('valley-line', 1),
 };
-
-/** For each step, by its id, the one after it; once per order. */
-const following = new WeakMap<readonly DiagramEntry[], ReadonlyMap<string, DiagramStep>>();
-
-/**
- * The step whose creases say what a step folds: the first after it with a
- * picture, turns and steps with none yet passed over; null for the last.
- */
-export function stepAfter(document: DiagramDocument, stepId: string): DiagramStep | null {
-  const { steps } = document;
-  let after = following.get(steps);
-  if (!after) {
-    const found = new Map<string, DiagramStep>();
-    let next: DiagramStep | null = null;
-    for (let at = steps.length - 1; at >= 0; at -= 1) {
-      const entry = steps[at]!;
-      if (isTurn(entry)) continue;
-      if (next) found.set(entry.id, next);
-      if (isLockedStep(entry) || stepHasPicture(entry)) next = entry;
-    }
-    following.set(steps, (after = found));
-  }
-  return after.get(stepId) ?? null;
-}
 
 const isFold = ({ role }: StepPattern['creases'][number]) =>
   role === 'mountain' || role === 'valley';

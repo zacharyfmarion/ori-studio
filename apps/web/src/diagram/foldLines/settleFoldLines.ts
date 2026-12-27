@@ -36,15 +36,10 @@ import {
   type DiagramStep,
   type DiagramStepFoldLines,
 } from '../document/diagramDocument';
+import { stepAfter } from '../document/neighbourSteps';
 import { stepReach } from '../zoom/zoomModel';
 import { hasFoldLines } from './foldLineCounts';
-import {
-  foldLinesFrom,
-  foldLinesOf,
-  samePartsAs,
-  stepAfter,
-  type FoldLine,
-} from './foldLinesBetween';
+import { foldLinesFrom, foldLinesOf, samePartsAs, type FoldLine } from './foldLinesBetween';
 import { linesOnStep } from './linesOnStep';
 import {
   foldLineSwitch,
