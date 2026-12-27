@@ -1095,6 +1095,7 @@
       "goToEdit": "편집으로 이동",
       "lightingChanged": "조명이 바뀌었습니다",
       "link": "연결…",
+      "linkBroken": "연결된 단계 삭제됨",
       "locked": "최신 Ori Studio에서 만듦",
       "lockedTurn": "최신 Ori Studio에서 만듦",
       "missing": "패턴 없음",
@@ -1865,6 +1866,15 @@
       "presentation": "표현 방식",
       "reveal": "층 드러내기",
       "revealHint": "드래그하여 층 드러내기 · 스크롤하여 확대/축소"
+    },
+    "stepLink": {
+      "broken": "연결된 단계가 삭제되었습니다. 다른 단계를 선택하거나 덮어쓰세요.",
+      "button": "단계 번호",
+      "first": "단계를 클릭하세요",
+      "hint": "단계에 연결 (#)",
+      "last": "범위의 마지막 단계를 클릭하세요",
+      "list": "단계에 연결",
+      "unlink": "연결 해제"
     },
     "stepPane": {
       "allSteps": "모든 단계",

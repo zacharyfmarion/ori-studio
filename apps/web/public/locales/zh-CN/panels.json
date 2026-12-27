@@ -1095,6 +1095,7 @@
       "goToEdit": "前往编辑",
       "lightingChanged": "光照已更改",
       "link": "链接…",
+      "linkBroken": "链接的步骤已删除",
       "locked": "由更新版本的 Ori Studio 创建",
       "lockedTurn": "由更新版本的 Ori Studio 创建",
       "missing": "图样缺失",
@@ -1865,6 +1866,15 @@
       "presentation": "显示方式",
       "reveal": "层次显示",
       "revealHint": "拖动以显示层次 · 滚动以缩放"
+    },
+    "stepLink": {
+      "broken": "链接的步骤已删除。请选择其他步骤，或直接改写。",
+      "button": "步骤编号",
+      "first": "单击一个步骤",
+      "hint": "链接到步骤 (#)",
+      "last": "单击范围的最后一步",
+      "list": "链接到步骤",
+      "unlink": "取消链接"
     },
     "stepPane": {
       "allSteps": "所有步骤",

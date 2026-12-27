@@ -1095,6 +1095,7 @@
       "goToEdit": "編集へ移動",
       "lightingChanged": "照明が変わりました",
       "link": "リンク…",
+      "linkBroken": "リンク先のステップ削除済み",
       "locked": "新しい Ori Studio で作成",
       "lockedTurn": "新しい Ori Studio で作成",
       "missing": "パターンなし",
@@ -1865,6 +1866,15 @@
       "presentation": "表示方式",
       "reveal": "層のずれ",
       "revealHint": "ドラッグして層を見せる · スクロールで拡大縮小"
+    },
+    "stepLink": {
+      "broken": "リンク先のステップは削除されました。別のステップを選ぶか、上書きしてください。",
+      "button": "ステップ番号",
+      "first": "ステップをクリック",
+      "hint": "ステップにリンク (#)",
+      "last": "範囲にするには最後のステップをクリック",
+      "list": "ステップにリンク",
+      "unlink": "リンクを解除"
     },
     "stepPane": {
       "allSteps": "すべてのステップ",

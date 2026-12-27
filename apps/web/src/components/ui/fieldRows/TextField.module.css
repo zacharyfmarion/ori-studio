@@ -1,4 +1,4 @@
-/* A text field in the panes (TextField.tsx): one line, one line wrapped, or
+/* A text field in the panes (TextFieldBox.tsx): one line, one line wrapped, or
    several. One look for every stacked row's field and every list of fields. */
 .field {
   width: 100%;
@@ -7,6 +7,13 @@
   border-radius: var(--radius);
   background: var(--bg-primary);
   color: var(--text-primary);
+}
+
+/* The type and the room round it, the field's (.field) and that of the same
+   words behind a field with tints (.words): one rule for both, so the two break
+   their lines in the same places. */
+.field,
+.words {
   font: inherit;
   font-size: 0.74rem;
 }
@@ -21,17 +28,25 @@
    as its lines once it wraps — never the prose field's box. */
 .field[data-lines='wrap'] {
   min-height: 26px;
-  padding: 4px 7px;
   resize: none;
   field-sizing: content;
+}
+
+.field[data-lines='wrap'],
+.words[data-lines='wrap'] {
+  padding: 4px 7px;
   line-height: 16px;
 }
 
 /* Prose: room for a few lines, and the author can make it taller. */
 .field[data-lines='many'] {
   min-height: 64px;
-  padding: 6px 7px;
   resize: vertical;
+}
+
+.field[data-lines='many'],
+.words[data-lines='many'] {
+  padding: 6px 7px;
   font-size: 0.78rem;
   line-height: 1.45;
 }
@@ -44,16 +59,83 @@
   display: block;
   min-height: 0;
   padding: 0;
-  border: 0;
   border-radius: 0;
   background: transparent;
   color: inherit;
-  font-size: inherit;
-  line-height: inherit;
   resize: none;
   field-sizing: content;
   -webkit-user-select: text;
   user-select: text;
+}
+
+.field[data-bare],
+.words[data-bare] {
+  border: 0;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+/* Text at the very edge of its box: room round the box for a tint that starts a line. */
+.words[data-bare] {
+  inset: -2px;
+  padding: 2px;
+}
+
+/* A field with stretches of its text tinted. Its ground is drawn here, so the
+   tints lie on it and under the field's own words. */
+.marked {
+  position: relative;
+  display: block;
+  border-radius: var(--radius);
+  background: var(--bg-primary);
+}
+
+.marked[data-bare] {
+  border-radius: 0;
+  background: none;
+}
+
+.field[data-marked] {
+  position: relative;
+  display: block;
+  background: transparent;
+}
+
+.marked:has(> .field:disabled) {
+  opacity: 0.6;
+}
+
+.field[data-marked]:disabled {
+  opacity: 1;
+}
+
+/* The field's words again, unseen but for the ground of the tinted ones: in a
+   box as wide as the field's, with a scroll bar where it has one. */
+.words {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  overflow: auto;
+  border: 1px solid transparent;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+  visibility: hidden;
+}
+
+/* Wider than its words without moving them, whole again where it wraps. */
+.tint {
+  --tint: color-mix(in srgb, var(--accent-primary) 24%, transparent);
+  border-radius: 3px;
+  background: var(--tint);
+  box-shadow: 0 0 0 1.5px var(--tint);
+  color: transparent;
+  visibility: visible;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.tint[data-text-mark='warning'] {
+  --tint: color-mix(in srgb, var(--status-warning) 36%, transparent);
 }
 
 .field:focus {
@@ -88,11 +170,12 @@
      global rule for every `textarea` loses to this module's class, so the field
      says it again); and a one-line field stands as tall as the buttons beside
      it, a finger's height. */
-  .field {
-    font-size: 16px;
-  }
-
-  .field[data-bare] {
+  .field,
+  .field[data-lines='many'],
+  .field[data-bare],
+  .words,
+  .words[data-lines='many'],
+  .words[data-bare] {
     font-size: 16px;
   }
 

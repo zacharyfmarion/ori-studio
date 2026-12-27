@@ -13,6 +13,7 @@ import {
   annotationClipboard,
   copiedView,
   pastedAnnotations,
+  pastedLinks,
   pastedOnto,
 } from '../../../diagram/annotate/annotationClipboard';
 import { applyAnnotationEdit } from '../../../diagram/annotate/applyAnnotationEdit';
@@ -103,6 +104,7 @@ export const createClipboardSlice: WorkspaceSliceCreator<ClipboardSlice> = (set,
         set({
           clipboard: annotationClipboard(annotations, stepId, {
             view: copiedViewOf(get().diagram, stepId),
+            document: get().diagram,
           }),
           clipboardPasteCount: 0,
         });
@@ -145,6 +147,7 @@ export const createClipboardSlice: WorkspaceSliceCreator<ClipboardSlice> = (set,
       if (annotations.length === 0 || stepId === null || !canPasteDiagramAnnotations(get())) return;
       // The view they were drawn in, as it was before they were taken out.
       const view = copiedViewOf(get().diagram, stepId);
+      const document = get().diagram;
       const ids = annotations.map(({ id }) => id);
       const cut = applyAnnotationEdit(get(), stepId, {
         ...annotationActionEdit('delete', ids),
@@ -153,7 +156,7 @@ export const createClipboardSlice: WorkspaceSliceCreator<ClipboardSlice> = (set,
       });
       if (cut)
         set({
-          clipboard: annotationClipboard(annotations, stepId, { cut: true, view }),
+          clipboard: annotationClipboard(annotations, stepId, { cut: true, view, document }),
           clipboardPasteCount: 0,
         });
       return;
@@ -185,7 +188,8 @@ export const createClipboardSlice: WorkspaceSliceCreator<ClipboardSlice> = (set,
       )
         return;
       // A step is enlarged or holds areas, not both (Revision 2): an area pasted on an enlarged step is left out.
-      const target = get().diagram ? stepById(get().diagram!, stepId) : undefined;
+      const { diagram } = get();
+      const target = diagram ? stepById(diagram, stepId) : undefined;
       // On the picture they came from, on the same paper: an enlarged step's window or its whole picture.
       const copies = pastedAnnotations(clipboard, stepId, undefined, target ?? undefined);
       const pasted = target?.zoom
@@ -196,6 +200,7 @@ export const createClipboardSlice: WorkspaceSliceCreator<ClipboardSlice> = (set,
       const label = pasted.length === 1 ? 'Paste annotation' : 'Paste annotations';
       const changed = get().editDiagramAnnotations(stepId, label, (list) => [...list, ...pasted], {
         select: pasted.map(({ id }) => id),
+        ...(clipboard.links && diagram ? { links: pastedLinks(diagram, clipboard, copies) } : {}),
       });
       if (!changed) return;
       // Told to the step's canvas, which steps back to show it if it lies out of view (18d review).

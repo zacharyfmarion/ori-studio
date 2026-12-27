@@ -1191,6 +1191,7 @@
       "goToEdit": "Aller dans Édition",
       "lightingChanged": "L’éclairage a changé",
       "link": "Lier…",
+      "linkBroken": "Étape liée supprimée",
       "locked": "Créée avec une version plus récente d’Ori Studio",
       "lockedTurn": "Créée avec une version plus récente d’Ori Studio",
       "missing": "Patron introuvable",
@@ -2057,6 +2058,15 @@
       "presentation": "Présentation",
       "reveal": "Décalage des couches",
       "revealHint": "Glisser pour révéler les couches · Défiler pour zoomer"
+    },
+    "stepLink": {
+      "broken": "L’étape liée a été supprimée. Choisissez-en une autre ou écrivez par-dessus.",
+      "button": "Numéro d’étape",
+      "first": "Cliquez sur une étape",
+      "hint": "Lier à une étape (#)",
+      "last": "Cliquez sur la dernière étape d’une plage",
+      "list": "Lier à une étape",
+      "unlink": "Dissocier"
     },
     "stepPane": {
       "allSteps": "Toutes les étapes",

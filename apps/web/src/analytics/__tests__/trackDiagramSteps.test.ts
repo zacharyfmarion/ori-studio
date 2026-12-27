@@ -14,8 +14,12 @@ vi.mock('../runtime', async (importOriginal) => {
   return { ...actual, track: runtime.track };
 });
 
-const { trackDiagramInstructionEdited, trackDiagramStepsActedOn, trackDiagramStepsReordered } =
-  await import('../trackDiagram');
+const {
+  trackDiagramInstructionEdited,
+  trackDiagramStepLinkChanged,
+  trackDiagramStepsActedOn,
+  trackDiagramStepsReordered,
+} = await import('../trackDiagram');
 
 beforeEach(() => {
   runtime.track.mockClear();
@@ -66,6 +70,16 @@ describe('trackDiagramInstructionEdited', () => {
     trackDiagramInstructionEdited('card');
     expect(runtime.track).toHaveBeenCalledExactlyOnceWith('diagram instruction edited', {
       via: 'card',
+    });
+  });
+});
+
+describe('trackDiagramStepLinkChanged', () => {
+  it('sends how a number was linked or let go, and where, and nothing of it', () => {
+    trackDiagramStepLinkChanged('typed', 'callout');
+    expect(runtime.track).toHaveBeenCalledExactlyOnceWith('diagram step link changed', {
+      action: 'typed',
+      place: 'callout',
     });
   });
 });

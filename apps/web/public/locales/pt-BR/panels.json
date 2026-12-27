@@ -1191,6 +1191,7 @@
       "goToEdit": "Ir para Editar",
       "lightingChanged": "A iluminação mudou",
       "link": "Vincular…",
+      "linkBroken": "Passo vinculado excluído",
       "locked": "Criado com uma versão mais recente do Ori Studio",
       "lockedTurn": "Criado com uma versão mais recente do Ori Studio",
       "missing": "Padrão ausente",
@@ -2057,6 +2058,15 @@
       "presentation": "Apresentação",
       "reveal": "Exibição de camadas",
       "revealHint": "Arraste para revelar as camadas · Role para ampliar"
+    },
+    "stepLink": {
+      "broken": "O passo vinculado foi excluído. Escolha outro ou digite por cima.",
+      "button": "Número do passo",
+      "first": "Clique em um passo",
+      "hint": "Vincular a um passo (#)",
+      "last": "Clique no último passo de um intervalo",
+      "list": "Vincular a um passo",
+      "unlink": "Desvincular"
     },
     "stepPane": {
       "allSteps": "Todos os passos",

@@ -60,6 +60,7 @@ import { diagramSheetFile, sheetLayoutOf } from './diagramSheet';
 import { stepFileNumber } from './stepFileNumber';
 import { prepareStepFiles, stepFileMinHeightMm, type PreparedStepFiles } from './stepFiles';
 import { stepsOf } from '../document/diagramDocument';
+import { stepsWithBrokenLinks } from '../stepLinks/stepLinks';
 
 export type DiagramExportStatus = 'loading' | 'ready' | 'failed';
 
@@ -95,6 +96,8 @@ export interface DiagramExportBinding {
   empty: number[];
   /** The steps whose instruction is cut. */
   cut: number[];
+  /** The steps where a linked step number has lost its step, and prints as "?" (`diagram/stepLinks/`). */
+  brokenLinks: number[];
   placed: number;
   /** The steps with a part past the margin (`outsideMarginSteps`): all that is said of where steps land. */
   outsideMargin: number[];
@@ -305,6 +308,10 @@ export function useDiagramExport(
         : (files?.cut ?? []),
     [pages, files]
   );
+  const brokenLinks = useMemo(() => {
+    const broken = stepsWithBrokenLinks(document);
+    return stepsOf(document).flatMap((step, at) => (broken.has(step.id) ? [at + 1] : []));
+  }, [document]);
   const missing = pages?.missing ?? files?.missing ?? [];
   // Counted by the layout's own rule, so the notice says what the pages print.
   const enlargeArrows = useMemo(() => enlargeArrowCount(document), [document]);
@@ -487,6 +494,7 @@ export function useDiagramExport(
         : null,
     empty,
     cut,
+    brokenLinks,
     placed: stepsOf(document).filter((step) => step.place || step.placeNewer).length,
     outsideMargin: pages ? outsideMarginSteps(pages.layout) : [],
     unfitPages: pages ? unfitPages(pages.layout) : [],

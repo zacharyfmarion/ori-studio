@@ -325,6 +325,12 @@ export type DiagramStepOpenedVia = 'keyboard' | 'double_click' | 'card' | 'comma
  */
 export type DiagramInstructionEditedVia = 'card' | 'step_pane' | 'layers_pane';
 
+/** How a step's number in a text was linked to its step — by typing it, or from the list of steps — or let go. */
+export type DiagramStepLinkAction = 'typed' | 'picked' | 'unlinked';
+
+/** The text the number is in: a step's instruction, a callout's or a label's. */
+export type DiagramStepLinkPlace = 'instruction' | 'callout' | 'label';
+
 /** Which half of the detail a step opened in. */
 export type DiagramStepOpenedMode = 'pose' | 'annotate';
 
@@ -2244,6 +2250,8 @@ export const ANALYTICS_EVENTS = {
   diagramStepOpened: 'diagram step opened',
   /** A step's instruction written, once a sitting at a field: whether writing on the cards is found and used. */
   diagramInstructionEdited: 'diagram instruction edited',
+  /** A step's number in a text linked to its step, or let go: whether links are used, and by which way in. */
+  diagramStepLinkChanged: 'diagram step link changed',
   /** An uploaded picture turned or flipped from the step detail or the Step pane. */
   diagramPicturePosed: 'diagram picture posed',
   /** A step's fresh flat pose carried from the step before it, or why not: whether the carry lands. */
