@@ -106,6 +106,17 @@ describe('a modal frame', () => {
     expect(onClose).toHaveBeenCalledTimes(3);
   });
 
+  it('has a field take what was typed before a press on the backdrop closes it', () => {
+    const order: string[] = [];
+    render({
+      onClose: () => order.push('closed'),
+      children: <input aria-label="Name" onBlur={() => order.push('taken')} />,
+    });
+    act(() => dialog().querySelector('input')!.focus());
+    press(dialog(), 'mousedown');
+    expect(order).toEqual(['taken', 'closed']);
+  });
+
   it('gives Escape to onEscape when given one, and still claims the key', () => {
     const onEscape = vi.fn();
     const { onClose } = render({ onEscape });

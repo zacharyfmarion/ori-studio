@@ -210,6 +210,15 @@ export function ModalFrame({
     return registerModalShortcuts(root, shortcuts);
   }, [shortcuts, rootRef]);
 
+  /** Closes from a press outside: a field that has the keyboard first takes what was typed, as it does when it is left. */
+  const closeFromOutside = () => {
+    const { activeElement } = document;
+    if (activeElement instanceof HTMLElement && rootRef.current?.contains(activeElement)) {
+      activeElement.blur();
+    }
+    onClose();
+  };
+
   const [layer, setLayer] = useState<HTMLElement | null>(null);
   const [foot, setFoot] = useState<HTMLElement | null>(null);
   useToastsAbove(size === 'viewport' ? foot : null);
@@ -244,7 +253,7 @@ export function ModalFrame({
       data-shortcut-barrier=""
       className={styles.backdrop}
       data-size={size}
-      onMouseDown={closeOnBackdrop ? onClose : undefined}
+      onMouseDown={closeOnBackdrop ? closeFromOutside : undefined}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
