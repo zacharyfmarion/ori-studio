@@ -7805,7 +7805,9 @@
     "panels:diagram.stepLink.list": "fff2afe91cea",
     "panels:diagram.stepLink.unlink": "b90108da0bd2",
     "dialogs:diagramExport.brokenLinkStep": "633d12366c20",
-    "dialogs:diagramExport.brokenLinkSteps": "aa901b534144"
+    "dialogs:diagramExport.brokenLinkSteps": "aa901b534144",
+    "dialogs:diagramExport.newBadge": "18fdd549b2ed",
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15613,7 +15615,9 @@
     "panels:diagram.stepLink.list": "fff2afe91cea",
     "panels:diagram.stepLink.unlink": "b90108da0bd2",
     "dialogs:diagramExport.brokenLinkStep": "633d12366c20",
-    "dialogs:diagramExport.brokenLinkSteps": "aa901b534144"
+    "dialogs:diagramExport.brokenLinkSteps": "aa901b534144",
+    "dialogs:diagramExport.newBadge": "18fdd549b2ed",
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -23423,7 +23427,9 @@
     "panels:diagram.stepLink.list": "fff2afe91cea",
     "panels:diagram.stepLink.unlink": "b90108da0bd2",
     "dialogs:diagramExport.brokenLinkStep": "633d12366c20",
-    "dialogs:diagramExport.brokenLinkSteps": "aa901b534144"
+    "dialogs:diagramExport.brokenLinkSteps": "aa901b534144",
+    "dialogs:diagramExport.newBadge": "18fdd549b2ed",
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -30756,7 +30762,9 @@
     "panels:diagram.stepLink.list": "fff2afe91cea",
     "panels:diagram.stepLink.unlink": "b90108da0bd2",
     "dialogs:diagramExport.brokenLinkStep": "633d12366c20",
-    "dialogs:diagramExport.brokenLinkSteps": "aa901b534144"
+    "dialogs:diagramExport.brokenLinkSteps": "aa901b534144",
+    "dialogs:diagramExport.newBadge": "18fdd549b2ed",
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -38089,7 +38097,9 @@
     "panels:diagram.stepLink.list": "fff2afe91cea",
     "panels:diagram.stepLink.unlink": "b90108da0bd2",
     "dialogs:diagramExport.brokenLinkStep": "633d12366c20",
-    "dialogs:diagramExport.brokenLinkSteps": "aa901b534144"
+    "dialogs:diagramExport.brokenLinkSteps": "aa901b534144",
+    "dialogs:diagramExport.newBadge": "18fdd549b2ed",
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -45897,7 +45907,9 @@
     "panels:diagram.stepLink.list": "fff2afe91cea",
     "panels:diagram.stepLink.unlink": "b90108da0bd2",
     "dialogs:diagramExport.brokenLinkStep": "633d12366c20",
-    "dialogs:diagramExport.brokenLinkSteps": "aa901b534144"
+    "dialogs:diagramExport.brokenLinkSteps": "aa901b534144",
+    "dialogs:diagramExport.newBadge": "18fdd549b2ed",
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -53705,7 +53717,9 @@
     "panels:diagram.stepLink.list": "fff2afe91cea",
     "panels:diagram.stepLink.unlink": "b90108da0bd2",
     "dialogs:diagramExport.brokenLinkStep": "633d12366c20",
-    "dialogs:diagramExport.brokenLinkSteps": "aa901b534144"
+    "dialogs:diagramExport.brokenLinkSteps": "aa901b534144",
+    "dialogs:diagramExport.newBadge": "18fdd549b2ed",
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -61038,6 +61052,8 @@
     "panels:diagram.stepLink.list": "fff2afe91cea",
     "panels:diagram.stepLink.unlink": "b90108da0bd2",
     "dialogs:diagramExport.brokenLinkStep": "633d12366c20",
-    "dialogs:diagramExport.brokenLinkSteps": "aa901b534144"
+    "dialogs:diagramExport.brokenLinkSteps": "aa901b534144",
+    "dialogs:diagramExport.newBadge": "18fdd549b2ed",
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
   }
 }

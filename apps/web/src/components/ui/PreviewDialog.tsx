@@ -57,6 +57,8 @@ export interface PreviewDialogTab {
   value: string;
   label: string;
   icon: ReactNode;
+  /** A word that points it out, such as “New”. */
+  badge?: string;
 }
 
 export interface PreviewDialogTabs {
@@ -333,7 +335,7 @@ function TabbedTitleBar({
     <header className={styles.bar} data-stacked={stacked || undefined}>
       <span className={styles.title}>
         {icon}
-        {title}
+        <span className={styles.words}>{title}</span>
       </span>
       {choice && (
         <WorkspaceTabStrip
@@ -357,6 +359,7 @@ function TabbedTitleBar({
                 title={tab.label}
                 // Words alone where they share a phone's width, which four take up in some languages.
                 icon={stacked ? undefined : tab.icon}
+                badge={tab.badge}
                 panelId={chosen ? panelId : undefined}
                 disabled={held && !chosen}
               />

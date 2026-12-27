@@ -1,6 +1,6 @@
 /**
- * The crease pattern of a step, as a video draws it above the model: front side
- * up, the way the sheet lies in Fold, with the step's own creases as the
+ * The crease pattern of a step, as a video draws it next to the model: front
+ * side up, the way the sheet lies in Fold, with the step's own creases as the
  * instruction and every earlier one in the pen of what it is.
  */
 import type { PaperScene } from '../../lib/paper/paperScene';

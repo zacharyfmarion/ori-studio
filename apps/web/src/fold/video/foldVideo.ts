@@ -71,7 +71,7 @@ export interface FoldVideoStepRead {
   words: string;
   /** Where it is seen from, for a step of a diagram. Any other is seen from its own view, as the viewer has turned that. */
   pose?: FoldVideoPose;
-  /** The crease pattern of what it folds to, as it is drawn above the model (`foldVideoPattern.ts`); left out where there is none to show. */
+  /** The crease pattern of what it folds to, as it is drawn next to the model (`foldVideoPattern.ts`); left out where there is none to show. */
   pattern?: PaperScene;
   /** The light on its paper, for a step that has one of its own. */
   light?: PaperStyle['light'];
@@ -167,14 +167,17 @@ export interface FoldVideoPace {
   diagram: number;
 }
 
+/** Where a step's crease pattern shows: above the model, or to its right. */
+export type FoldVideoPatternPlace = 'above' | 'beside';
+
 /** What the viewer chooses that changes the picture. */
 export interface FoldVideoLook {
   captions: boolean;
   /** Whether each step first stands as the Diagram draws it, which can take more room. */
   diagrams: boolean;
-  /** Whether each step's crease pattern shows above the model. */
-  pattern: boolean;
-  /** Whether it is laid out for a phone (`isFoldVideoForPhone`): said of the file, since a preview has its proportions only to the pixel. */
+  /** Where each step's crease pattern shows (`foldVideoPatternPlace`); null for nowhere. Said of the file, since a preview has its proportions only to the pixel. */
+  pattern: FoldVideoPatternPlace | null;
+  /** Whether it is laid out for a phone (`isFoldVideoForPhone`): said of the file as well. */
   phone: boolean;
   /** The color behind the paper, as `#rrggbb`. */
   background: string;

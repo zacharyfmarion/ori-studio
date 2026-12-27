@@ -1,50 +1,98 @@
 /**
- * The crease pattern of a step that is only a picture, as a video draws one
- * above the model: the pattern its link keeps, on paper, as those read from
- * Fold are (`foldVideoPatternOf`). A link does not say which creases are the
- * step's own, so each is in the pen of what it is.
+ * The crease patterns of a diagram's steps that are only pictures, as a video
+ * draws them next to the model: each the one the step's link keeps, on paper,
+ * as those read from Fold are (`foldVideoPatternOf`). A link does not say
+ * which creases are the step's own: they are what its pattern has that the
+ * last one did not.
  */
-import type { PaperLineItem, PaperScene, ScenePoint } from '../../lib/paper/paperScene';
-import {
-  patternScene,
-  type PatternRoles,
-  type TitleBlockPatternThumbnail,
-} from '../pages/titleBlockContent';
+import type { Ends } from '../../fold/sequence/creaseStretches';
+import type { Point } from '../../lib/geometry';
+import type {
+  PaperItem,
+  PaperLineItem,
+  PaperLineRole,
+  PaperScene,
+  ScenePoint,
+} from '../../lib/paper/paperScene';
+import type { DiagramStep } from '../document/diagramDocument';
+import { changedCreases, lengthOf, SPECK, type ChangedCrease } from '../foldLines/changedCreases';
+import { drawnPattern, type CreaseRole, type StepPattern } from '../foldLines/stepPattern';
+import { givesPattern } from '../pages/titleBlockContent';
 import { ringArea } from '../zoom/zoomImprint';
-import { distanceToSegment } from '../zoom/zoomModel';
 
-/** Every line, the creases that lie flat too: the patterns before it and after it show them. */
-const ROLES: PatternRoles = {
-  edge: 'edge',
-  mountain: 'mountain',
-  valley: 'valley',
-  unassigned: 'aux',
-  aux: 'aux',
-};
-
-/** How near a crease ends to the sheet's edge to end on it, as a share of the sheet: a link's lines are rounded to .001. */
-const ON_EDGE = 0.002;
-
-/** Null where the link keeps no line. */
-export function diagramVideoPattern(source: TitleBlockPatternThumbnail): PaperScene | null {
-  const scene = patternScene(source, ROLES);
-  if (!scene) return null;
-  const lines = scene.items.filter((item): item is PaperLineItem => item.kind === 'line');
-  const edges = lines.filter(({ role }) => role === 'edge');
-  const outline = outlineOf(edges);
-  if (!outline) return scene;
-  const onEdge = (at: ScenePoint) =>
-    edges.some(({ a, b }) => distanceToSegment(at, a, b) <= ON_EDGE * scene.sheet);
-  return {
-    ...scene,
-    items: [
-      { kind: 'face', face: 0, side: 'front', rings: [outline], shade: 1, hidden: false },
-      ...lines.map((line): PaperLineItem =>
-        line.role === 'aux' ? { ...line, onBoundary: [onEdge(line.a), onEdge(line.b)] } : line
-      ),
-    ],
+/** Draws the patterns of a video's steps, asked for one after the other; null for a step whose link keeps none. */
+export function diagramVideoPatterns(): (step: DiagramStep) => PaperScene | null {
+  let last: StepPattern | null = null;
+  let own: readonly ChangedCrease[] = [];
+  return (step) => {
+    const pattern = givesPattern(step) ? drawnPattern(step.source.thumbnail) : null;
+    if (!pattern) return null;
+    const added = newIn(pattern, last);
+    // While the steps go on showing one pattern, it is drawn as it was first.
+    if (!last || added.length > 0 || newIn(last, pattern).length > 0) own = added;
+    last = pattern;
+    return sceneOf(pattern, own);
   };
 }
+
+/**
+ * What it takes to get from `last` to `now`: the folds that were not there or
+ * went the other way or, where nothing is folded, the creases made. All of
+ * `now` is new after none, or one of another design.
+ */
+function newIn(now: StepPattern, last: StepPattern | null): readonly ChangedCrease[] {
+  const change =
+    (last && changedCreases(last, now)) ?? changedCreases({ ...now, creases: [] }, now)!;
+  const lines = (creases: readonly ChangedCrease[]) =>
+    creases.filter((crease) => lengthOf(crease) > SPECK);
+  const folds = lines([...change.folds, ...change.turned]);
+  return folds.length > 0 ? folds : lines(change.creases);
+}
+
+/** The pattern on paper, the creases a step made of it over the rest: one it left flat is a valley, folded and unfolded. */
+function sceneOf(
+  { creases, width, height }: StepPattern,
+  own: readonly ChangedCrease[]
+): PaperScene {
+  const linesOf = (role: CreaseRole, pen: PaperLineRole) =>
+    creases.flatMap((crease) => (crease.role === role ? [lineOf(pen, crease)] : []));
+  const edges = linesOf('edge', 'edge');
+  const outline = outlineOf(edges);
+  const items: PaperItem[] = [
+    ...linesOf('flat', 'aux'),
+    ...linesOf('mountain', 'mountain'),
+    ...linesOf('valley', 'valley'),
+    ...own.map((crease) =>
+      lineOf(crease.letter === 'mountain' ? 'diagram-mountain' : 'diagram-valley', crease)
+    ),
+    ...edges,
+  ];
+  if (outline)
+    items.unshift({
+      kind: 'face',
+      face: 0,
+      side: 'front',
+      rings: [outline],
+      shade: 1,
+      hidden: false,
+    });
+  return {
+    bounds: { minX: -width / 2, minY: -height / 2, maxX: width / 2, maxY: height / 2 },
+    sheet: Math.max(width, height),
+    items,
+  };
+}
+
+const at = ({ x, y }: Point): ScenePoint => [x, y];
+
+const lineOf = (role: PaperLineRole, { from, to }: Ends): PaperLineItem => ({
+  kind: 'line',
+  role,
+  a: at(from),
+  b: at(to),
+  onBoundary: [false, false],
+  hidden: false,
+});
 
 /** A place edges meet, and the places they lead to. */
 interface Corner {

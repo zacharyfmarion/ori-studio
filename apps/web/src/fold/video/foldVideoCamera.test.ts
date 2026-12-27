@@ -18,7 +18,12 @@ import {
   type FoldVideoStepRead,
 } from './foldVideo';
 import { FoldVideoCamera, type FoldVideoSight } from './foldVideoCamera';
-import { foldVideoLayout, isFoldVideoForPhone, type FoldVideoBox } from './foldVideoLayout';
+import {
+  foldVideoLayout,
+  foldVideoPatternPlace,
+  isFoldVideoForPhone,
+  type FoldVideoBox,
+} from './foldVideoLayout';
 import { BACK, FRONT, legOf, paperOf, poseOf, stillOf, windowOf } from './foldVideoPaper.fixtures';
 import type { FoldVideoMoment } from './foldVideoPlan';
 import { foldVideoReach, foldVideoTrack } from './foldVideoTrack';
@@ -112,7 +117,7 @@ const moved = ({ r, t }: FoldRigidMotion, places: readonly Place[]): Place[] =>
 const SQUARE: FoldVideoSize = FOLD_VIDEO_SIZES.square;
 const look = (rest: Partial<FoldVideoSight> = {}): FoldVideoSight => ({
   captions: true,
-  pattern: false,
+  pattern: null,
   phone: false,
   orbit: FOLD_TURN_VIEW,
   ...rest,
@@ -441,9 +446,15 @@ describe('the frame', () => {
     'keeps all of the paper in a %s picture, however the model is turned',
     (shape) => {
       const size = FOLD_VIDEO_SIZES[shape];
-      for (const captions of [true, false]) {
+      const phone = isFoldVideoForPhone(size);
+      const sights = [
+        { captions: true, pattern: null },
+        { captions: false, pattern: null },
+        { captions: true, pattern: foldVideoPatternPlace(size) },
+      ];
+      for (const sight of sights) {
         for (const orbit of ORBITS) {
-          const seen = look({ captions, orbit, phone: isFoldVideoForPhone(size) });
+          const seen = look({ ...sight, orbit, phone });
           const { paper, clear } = foldVideoLayout(seen, size);
           STORY.forEach((legs, step) => {
             expectInside(pictureAt(during(step), seen, size), paper);

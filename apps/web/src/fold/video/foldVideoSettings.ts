@@ -40,7 +40,7 @@ export interface FoldVideoSettings {
   /** Whether each step first stands as the Diagram draws it, and for how many seconds. */
   diagrams: boolean;
   diagramSeconds: number;
-  /** Whether each step's crease pattern shows above the model, in a picture with room for it. */
+  /** Whether each step's crease pattern shows next to the model, in a picture with room for it. */
   pattern: boolean;
 }
 
