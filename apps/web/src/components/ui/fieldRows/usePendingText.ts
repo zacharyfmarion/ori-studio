@@ -6,15 +6,15 @@ import { registerPendingEditFlush } from '../../../lib/pendingEdits';
 let lastSession = 0;
 
 /** What is typed but not yet committed, and where it commits to. */
-interface PendingEdit {
-  text: string;
+interface PendingEdit<Text> {
+  text: Text;
   /**
    * The `onCommit` that was current when this run of typing began. A pending
    * edit belongs to the thing it was typed into: if the field is re-pointed
    * mid-run — at another step, or at a diagram that replaced its own — the
    * draft still lands where it was written, and that callback can refuse it.
    */
-  commit: (text: string, session: number) => void;
+  commit: (text: Text, session: number) => void;
   session: number;
 }
 
@@ -31,26 +31,33 @@ interface PendingEdit {
  * nothing.
  *
  * The field shows `shown`, and calls `begin` on focus, `change` with each new
- * text and `end` on blur.
+ * text and `end` on blur. An edit that is no typing — one picked from a list —
+ * is an entry of its own between an `end` before it and one after, and
+ * `commit` lands what is pending at once.
+ *
+ * A text that is more than words (`diagram/stepLinks/`) says with `same` when
+ * two are one.
  */
-export function usePendingText({
+export function usePendingText<Text = string>({
   value,
   idleMs,
+  same = Object.is,
   onCommit,
 }: {
-  value: string;
+  value: Text;
   idleMs: number;
-  onCommit: (value: string, session: number) => void;
+  same?: (a: Text, b: Text) => boolean;
+  onCommit: (value: Text, session: number) => void;
 }) {
   // Shown while there is uncommitted typing; otherwise the field shows `value`,
   // so an undo or a reload reaches it at once.
-  const [draft, setDraft] = useState<string | null>(null);
-  const pending = useRef<PendingEdit | null>(null);
+  const [draft, setDraft] = useState<{ text: Text } | null>(null);
+  const pending = useRef<PendingEdit<Text> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const session = useRef(0);
-  const latest = useRef({ onCommit, value });
+  const latest = useRef({ onCommit, value, same });
   useEffect(() => {
-    latest.current = { onCommit, value };
+    latest.current = { onCommit, value, same };
   });
 
   const flush = useCallback(() => {
@@ -62,7 +69,7 @@ export function usePendingText({
     if (!edit) return;
     pending.current = null;
     setDraft(null);
-    if (edit.text !== latest.current.value) edit.commit(edit.text, edit.session);
+    if (!latest.current.same(edit.text, latest.current.value)) edit.commit(edit.text, edit.session);
   }, []);
 
   // An undo about to run commits this first, so the undo takes it back rather
@@ -79,9 +86,9 @@ export function usePendingText({
   };
 
   return {
-    shown: draft ?? value,
+    shown: draft ? draft.text : value,
     begin,
-    change(text: string) {
+    change(text: Text) {
       // A change can arrive without a focus event (a test, an assistive
       // tool setting the value); it still needs a session of its own.
       if (session.current === 0) begin();
@@ -90,10 +97,11 @@ export function usePendingText({
         commit: pending.current?.commit ?? latest.current.onCommit,
         session: session.current,
       };
-      setDraft(text);
+      setDraft({ text });
       if (timer.current !== null) clearTimeout(timer.current);
       timer.current = setTimeout(flush, idleMs);
     },
+    commit: flush,
     end() {
       flush();
       session.current = 0;
