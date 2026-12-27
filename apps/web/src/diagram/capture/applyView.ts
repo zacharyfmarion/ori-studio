@@ -2,10 +2,11 @@
  * Copy view from's Apply (`implementation-plans/diagram-copy-step-view.md`):
  * a view carried from another step (`carriedStepView`), with that step's
  * layer spread (`implementation-plans/diagram-copy-view-spread.md`) and, in
- * 3D, its light (`appliedLightOf`), taken
- * onto a step as it stands when the Apply runs, through that step's own pose
- * path — a linked pattern's `apply-view` request (`linkedPose.ts`), a Fold
- * step's capture (`applyDiagramFoldStepView`).
+ * 3D or Simulated, its light (`appliedLightOf`), taken onto a step as it
+ * stands when the Apply runs, through that step's own pose path — a linked
+ * pattern's `apply-view` request (`linkedPose.ts`), Pose's live simulator
+ * where that shows it (`openSimulatorOf`), a Fold step's capture
+ * (`applyDiagramFoldStepView`).
  *
  * Pure: no React, no store.
  */
@@ -19,7 +20,9 @@ import {
   drawnInPerspective,
   type DiagramCpRender,
 } from '../document/diagramDocument';
+import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 import type { DiagramLinkStatus } from './linkStatus';
+import { redrawnOutsidePose } from './simulatedShape';
 
 /** The undo step an Apply makes, named after its button. */
 export const APPLY_VIEW_LABEL = 'Apply view';
@@ -29,11 +32,12 @@ export const APPLY_VIEW_LABEL = 'Apply view';
  * could not be drawn and its record is flagged anew, one undo step either way
  * (`applied`); it showed it already, so nothing was recorded (`same`); the
  * step cannot take the view as it is shown now, its creases folding another
- * way than when it was posed — a Refresh's to sort out (`refused`); or
- * nothing changed — the step shown another way since, or its capture
- * refused, stopped or failed, each said as a pose's is (`not-applied`).
+ * way than when it was posed — a Refresh's to sort out (`refused`) — or its
+ * model one only Pose's simulator has (`needs-pose`); or nothing changed —
+ * the step shown another way since, or its capture refused, stopped or
+ * failed, each said as a pose's is (`not-applied`).
  */
-export type AppliedStepView = 'applied' | 'same' | 'refused' | 'not-applied';
+export type AppliedStepView = 'applied' | 'same' | 'refused' | 'needs-pose' | 'not-applied';
 
 /**
  * Why a step shown `render` cannot take a view while its link stands at
@@ -41,14 +45,30 @@ export type AppliedStepView = 'applied' | 'same' | 'refused' | 'not-applied';
  * posed at all (`unread`); or that changed since, and a folded step's picture
  * is not of what Apply would pose (`needs-refresh`). A link that cannot be
  * told yet (`unknown`) holds nothing: the press finds out.
+ *
+ * A step shown as Simulated also has to have a model to draw from the new
+ * camera (`redrawnOutsidePose`): folded part way with none, only Pose, which
+ * folds it again, can take its picture (`needs-pose`). While Pose's simulator
+ * shows it (`simulating`), nothing holds it: what Apply saves is the model on
+ * screen, of the pattern as it is now, as leaving Pose would.
  */
-export function heldByLink(
+export function viewHeldBy(
   render: DiagramCpRender,
-  link: DiagramLinkStatus | null
-): 'needs-refresh' | 'unread' | null {
+  link: DiagramLinkStatus | null,
+  simulating = false
+): 'needs-refresh' | 'needs-pose' | 'unread' | null {
   if (link === 'missing') return 'unread';
-  const folded = render.mode === 'folded-flat' || render.mode === 'folded-3d';
-  return folded && link === 'stale' ? 'needs-refresh' : null;
+  const stale = link === 'stale';
+  switch (render.mode) {
+    case 'folded-flat':
+    case 'folded-3d':
+      return stale ? 'needs-refresh' : null;
+    case 'simulated':
+      if (simulating || (!stale && redrawnOutsidePose(render))) return null;
+      return render.foldPercent > 0 ? 'needs-pose' : 'needs-refresh';
+    default:
+      return null;
+  }
 }
 
 /**
@@ -83,16 +103,16 @@ export function withSpreadOf(render: DiagramCpRender, from: DiagramCpRender): Di
 /**
  * The light an Apply gives a step shown `render` from a step lit `from` —
  * its own light, Custom or Off, or null for the diagram's
- * (`implementation-plans/diagram-step-light.md`, D9): in 3D that light, which
- * is fixed to the view as the camera is, so a step given another's camera
- * looks lit the same way only in that step's light too. Undefined for a view
- * not drawn lit, which leaves the step's light as it is.
+ * (`implementation-plans/diagram-step-light.md`, D9): in 3D or Simulated that
+ * light, which is fixed to the view as the camera is, so a step given
+ * another's camera looks lit the same way only in that step's light too.
+ * Undefined for a view not drawn lit, which leaves the step's light as it is.
  */
 export function appliedLightOf(
   render: DiagramCpRender,
   from: PaperLight | null
 ): PaperLight | null | undefined {
-  return render.mode === 'folded-3d' ? from : undefined;
+  return render.mode === 'folded-3d' || render.mode === 'simulated' ? from : undefined;
 }
 
 /** Whether a step lit `own` (null: the diagram's) is lit `light` already; any light is, for undefined. */
@@ -115,27 +135,34 @@ function spreadOf(render: DiagramCpRender) {
   return render.mode === 'folded-flat' || render.mode === 'folded-3d' ? render.spread : undefined;
 }
 
+/** `camera` turned to look the way `view` does, its zoom its own. */
+export function turnedAs(camera: FoldedFigureCamera, view: FoldedFigureCamera): FoldedFigureCamera {
+  const { orient: _own, ...rest } = camera;
+  const { yaw, pitch, orient } = view;
+  return { ...rest, yaw, pitch, ...(orient ? { orient } : {}) };
+}
+
 /**
  * `render` with the view `view` shows, and its layer spread (`withSpreadOf`),
  * and nothing else of `view`: in 3D the camera's yaw, pitch and orient, its
  * zoom and side `render`'s own; flat, the side and the turn, its layer
  * solution and presentation `render`'s own; a crease pattern's turn, side and
- * Flip creases, which are all its render holds. Taken from the step as it
- * stands, so what changed since the view was carried — a zoom, a layer
- * order — stays. Null when the two are shown different ways, or `render` is
- * drawn in Perspective (`drawnInPerspective`), whose view is its camera's.
+ * Flip creases, which are all its render holds; Simulated, the camera's yaw,
+ * pitch and orient, its zoom, fold % and positions `render`'s own. Taken from
+ * the step as it stands, so what changed since the view was carried — a zoom,
+ * a layer order — stays. Null when the two are shown different ways, or
+ * `render` is drawn in Perspective (`drawnInPerspective`), whose view is its
+ * camera's.
  */
 export function withAppliedView(
   render: DiagramCpRender,
   view: DiagramCpRender
 ): DiagramCpRender | null {
   if (render.mode === 'folded-3d' && view.mode === 'folded-3d') {
-    const { orient: _own, ...camera } = render.camera;
-    const { yaw, pitch, orient } = view.camera;
-    return withSpreadOf(
-      { ...render, camera: { ...camera, yaw, pitch, ...(orient ? { orient } : {}) } },
-      view
-    );
+    return withSpreadOf({ ...render, camera: turnedAs(render.camera, view.camera) }, view);
+  }
+  if (render.mode === 'simulated' && view.mode === 'simulated') {
+    return { ...render, view: turnedAs(render.view, view.view) };
   }
   if (render.mode === 'folded-flat' && view.mode === 'folded-flat') {
     if (drawnInPerspective(render)) return null;
@@ -164,7 +191,7 @@ export function appliedViewOf(
     case 'needs-attention':
       return outcome.changed ? 'applied' : 'not-applied';
     case 'view-refused':
-      return 'refused';
+      return outcome.needsPose ? 'needs-pose' : 'refused';
     default:
       return 'not-applied';
   }

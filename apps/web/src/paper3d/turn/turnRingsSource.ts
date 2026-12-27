@@ -34,11 +34,18 @@ import { askedCameras } from '../askedCameras';
 import type { Turn3d, TurnRing } from './turnGimbal';
 import { turnRingsDrawn, type TurnRingsDrawn } from './turnRings';
 
+/**
+ * How far out the rings stand, in the camera's world units: a number, or read
+ * off the camera a frame was painted with (`turnRingRadiusIn`), for a view
+ * whose framing moves between the ask and the frame.
+ */
+export type TurnRingsRadius = number | ((camera: CameraUniforms) => number);
+
 /** What the rings need of a camera the pane asked for, beyond the camera. */
 interface TurnRingsAsked {
   room: Mat3;
   turn: Turn3d;
-  radius: number;
+  radius: TurnRingsRadius;
 }
 
 /** Equal exactly: a number, or an array of numbers element for element. */
@@ -66,7 +73,7 @@ function sameFields(a: object, b: object): boolean {
 /** The rings' frames, as the pane feeds them and the rings read them. */
 export interface TurnRingsSource {
   /** A camera was asked for, with the rings up: what they need to be drawn with it. */
-  asked: (rotation: readonly number[], room: Mat3, turn: Turn3d, radius: number) => void;
+  asked: (rotation: readonly number[], room: Mat3, turn: Turn3d, radius: TurnRingsRadius) => void;
   /** A frame was painted with `camera`: the rings are drawn at it, when it was asked for with them. */
   painted: (camera: CameraUniforms) => void;
   /** The rings are down: nothing asked for is drawn, and nothing is shown. */
@@ -88,16 +95,17 @@ export function turnRingsSource(): TurnRingsSource {
     painted: (camera) => {
       const asked = asks.painted(camera.rotation);
       if (!asked) return;
+      const radius = typeof asked.radius === 'number' ? asked.radius : asked.radius(camera);
       // Drawn already, at this camera from this ask: drawing again would change nothing.
       if (
         drawn &&
         sameFields(drawn.camera, camera) &&
         sameValue(drawn.room, asked.room) &&
         sameFields(drawn.turn, asked.turn) &&
-        drawn.radius === asked.radius
+        drawn.radius === radius
       )
         return;
-      drawn = turnRingsDrawn(camera, asked.room, asked.radius, asked.turn);
+      drawn = turnRingsDrawn(camera, asked.room, radius, asked.turn);
       tell();
     },
     clear: () => {

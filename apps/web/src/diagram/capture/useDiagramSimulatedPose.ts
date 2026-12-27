@@ -10,6 +10,7 @@ import {
 import type { KnownCreases } from './captureCreases';
 import { foldedFigureCameraOf } from '../../paper3d/folded3dCamera';
 import type { SimulatorOrbitView } from '../../paper3d/orbit/simulatorOrbit';
+import type { PaperFloorBinding } from '../../paper3d/paperFloor';
 import { DEFAULT_SIMULATOR_SETTINGS, simulatorMaterialOptions } from '../../lib/simulatorSettings';
 import { FoldPlayhead } from '../../simulator/foldPlayhead';
 import type {
@@ -46,11 +47,21 @@ import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
 import { stepDiagramStyle } from '../pictures/stepDiagramStyle';
 import type { PaperLight } from '../../lib/paper/paperStyle';
 import { trackDiagramSimulationFoldedAgain, trackDiagramSimulationResumed } from '../../analytics';
-import { registerSimulatedSaveNow } from './openLinkedPose';
+import type { DiagramCaptureOutcome } from '../../store/workspaceStore/diagramCapture';
+import { appliedViewOf, turnedAs, type AppliedStepView } from './applyView';
+import {
+  publishOpenSimulator,
+  registerSimulatedSaveNow,
+  type OpenSimulator,
+} from './openLinkedPose';
 import { sameCamera, type SimulatedCapture, type SimulatedSave } from './poseController';
+import { SIMULATED_SAMPLES, simulatedPaperOf, type SimulatedPaperMap } from './simulatedPoseCarry';
 import { savedShapeOf, simulatorShapeOf, storedSimulatedShape } from './simulatedShape';
+import { sameSpatialView } from './spatialPoseCarry';
 import { useDiagramSimulatedHand, type DiagramSimulatedHand } from './useDiagramSimulatedHand';
+import type { PoseTurn } from './usePoseTurn';
 import { useSimulatedModel, type OwnSimulatorPattern } from './useSimulatedModel';
+import { useSimulatedPoseRoom, type SimulatedPoseRoom } from './useSimulatedPoseRoom';
 
 /** Fold % per arrow press and per Step: Simulate's and an inline window's. */
 const FOLD_STEP_PERCENT = 5;
@@ -129,6 +140,9 @@ interface SentSave {
   /** The paper was still when captured: settled, or held. */
   still: boolean;
 }
+
+/** What a save gives the step beside its pose: a light it is drawn in, and another step's view, which it is drawn from. */
+type SaveGives = Pick<SimulatedSave, 'light'> & { view?: DiagramSimulatedView };
 
 /** A hand change waiting for the paper to rest (`commitAtRest`). */
 interface WaitingCommit {
@@ -209,6 +223,10 @@ export interface DiagramSimulatedPose {
    * while {@link status} is `ready`.
    */
   hand: DiagramSimulatedHand;
+  /** Turn Model on the model: its rings, their gesture, and what they turned. */
+  turn: PoseTurn;
+  /** The floor under the model (`useSimulatedPoseRoom`), for the stage to lay under the canvas with the rings. */
+  floor: PaperFloorBinding;
 }
 
 /**
@@ -227,10 +245,11 @@ export interface DiagramSimulatedPose {
  * shown, the fold % and whether the solver had settled, read in one worker
  * call, the worker held until it answers; a pull in the hand is kept first.
  * So does Refresh on the step while it is open here
- * (`registerSimulatedSaveNow`). A view untouched since it opened on the
- * step's own positions — or since its own last save landed — saves nothing,
- * unless the step's picture is out of date (`wantsSave`): what it shows is
- * the step as it is.
+ * (`registerSimulatedSaveNow`), and Copy view from's Apply, once the view is
+ * turned to the other step's (`publishOpenSimulator`). A view untouched since
+ * it opened on the step's own positions — or since its own last save landed —
+ * saves nothing, unless the step's picture is out of date (`wantsSave`): what
+ * it shows is the step as it is.
  *
  * What the hands do is one deliberate act each, so each commits on its own
  * (`commitAtRest`): once the paper comes to rest after it, as one "Adjust
@@ -250,6 +269,7 @@ export function useDiagramSimulatedPose({
   render,
   onSave,
   wantsSave,
+  turnModel = false,
 }: {
   stepId: string;
   scope: DiagramCpScope;
@@ -259,9 +279,12 @@ export function useDiagramSimulatedPose({
   own?: OwnSimulatorPattern | null;
   /** The step's simulated pose: what the view opens at, and follows on an undo. */
   render: DiagramSimulatedPoseRender;
-  onSave: (save: SimulatedSave) => Promise<void>;
+  /** Commit a save, and say what it came to; null for one replaced before its turn, or never made. */
+  onSave: (save: SimulatedSave) => Promise<DiagramCaptureOutcome | null>;
   /** Whether a save would commit anything, `untouched` the view still the step's own positions. */
   wantsSave: (untouched: boolean) => boolean;
+  /** Turn Model is on, and the step's pose can change: its rings on the model. */
+  turnModel?: boolean;
 }): DiagramSimulatedPose {
   const model = useSimulatedModel({ stepId, scope, known, own });
   const { stale, fold } = model;
@@ -329,6 +352,8 @@ export function useDiagramSimulatedPose({
   const restoringRef = useRef(0);
   /** The hands, once bound: what the frames, the follow and Fold Again tell them. */
   const handRef = useRef<DiagramSimulatedHand | null>(null);
+  /** The floor and Turn Model's rings, once up: what each frame tells them, and what a save asks of them. */
+  const roomRef = useRef<SimulatedPoseRoom | null>(null);
   const lastPublishedRef = useRef(0);
   const captureRef = useRef<SimulatorRuntime['stillCapture'] | null>(null);
   /** Set the solver going from where it is; see `wake`. */
@@ -354,12 +379,12 @@ export function useDiagramSimulatedPose({
   /**
    * What a save of the view now asks the worker for: the fold % and camera
    * shown — the stored camera while the view is still at it, so float noise
-   * is no change — in the style the step is drawn in, in its own light or in
-   * `light`, the one it is being given (null, the diagram's); null with no
-   * diagram.
+   * is no change — or the camera it is being given; in the style the step is
+   * drawn in, in its own light or in `light`, the one it is being given
+   * (null, the diagram's); null with no diagram.
    */
   const captureRequest = useCallback(
-    (keepPull: boolean, light?: PaperLight | null) => {
+    (keepPull: boolean, { light, view: given }: SaveGives = {}) => {
       const { diagram } = useWorkspaceStore.getState();
       if (!diagram) return null;
       // A step gone by now has nothing to save; the controller drops what lands for it.
@@ -369,7 +394,7 @@ export function useDiagramSimulatedPose({
         light === undefined ? step : light === null ? {} : { light }
       );
       const stored = followedRef.current;
-      const shown = viewRef.current ?? stored.view;
+      const shown = given ?? viewRef.current ?? stored.view;
       const atStoredCamera = sameCamera(shown, stored.view);
       const view = atStoredCamera ? stored.view : shown;
       const options: Omit<SimulatorSessionCaptureOptions, 'token'> = {
@@ -397,17 +422,18 @@ export function useDiagramSimulatedPose({
    * no model up, or nothing a save would commit.
    */
   const save = useCallback(
-    (leaving: boolean, light?: PaperLight | null): Promise<void> | undefined => {
+    (leaving: boolean, gives: SaveGives = {}): ReturnType<typeof onSave> | undefined => {
       // An outdated step's picture stays until Fold Again: what the paused solver holds was never shown.
       if (outdatedRef.current) return;
       const capture = captureRef.current;
-      const request = captureRequest(leaving, light);
+      const request = captureRequest(leaving, gives);
       if (!capture || !request || !readyRef.current) return;
       // A pull in the hand is the hand's change, though not yet let go.
       const pulling = handRef.current?.pulling() ?? false;
-      // A light given is a change of its own, whatever the paper did.
-      const untouched =
-        light === undefined && ownShapeRef.current && request.atStoredCamera && !pulling;
+      // A light or a view given is a change of its own, whatever the paper did.
+      const { light } = gives;
+      const givesNothing = light === undefined && gives.view === undefined;
+      const untouched = givesNothing && ownShapeRef.current && request.atStoredCamera && !pulling;
       if (!handOver.current.wantsSave(untouched)) return;
       const { view, foldPercent } = request;
       // Held positions are the unsettled ones they were saved as, whatever the still solver says.
@@ -438,14 +464,29 @@ export function useDiagramSimulatedPose({
         })
         .finally(releaseSimulatorClient);
       sentRef.current.push(sent);
+      const turned = roomRef.current?.turn.source.turned();
       return handOver.current.onSave({
         foldPercent,
         view,
         capture: pending,
         ...(light !== undefined ? { light } : {}),
+        ...(gives.view ? { viewApplied: true } : {}),
+        ...(turned ? { turned } : {}),
       });
     },
     [captureRequest]
+  );
+
+  /** Turn to look the way another step's view does, and save what is shown from there: {@link OpenSimulator.applyView}. */
+  const applyView = useCallback(
+    async (view: DiagramSimulatedView, light?: PaperLight | null): Promise<AppliedStepView> => {
+      const shown = viewRef.current;
+      if (!shown || !readyRef.current) return 'not-applied';
+      const turned = turnedAs(shown, view);
+      viewportRef.current?.setView(turned);
+      return appliedViewOf((await save(false, { light, view: turned })) ?? null);
+    },
+    [save]
   );
 
   /** Drop the hand commit waiting, and its capture if one is on its way: the paper it was of is gone. */
@@ -489,6 +530,7 @@ export function useDiagramSimulatedPose({
     if (!handOver.current.wantsSave(false)) return;
     const asked = commitsRef.current;
     const edits = editsRef.current;
+    const turned = roomRef.current?.turn.source.turned();
     retainSimulatorClient();
     void capture(request.options)
       .then((captured) => {
@@ -505,7 +547,12 @@ export function useDiagramSimulatedPose({
         const committed: SimulatedCapture = shape
           ? { scene: captured.scene, shape }
           : { scene: captured.scene };
-        void handOver.current.onSave({ foldPercent, view, capture: Promise.resolve(committed) });
+        void handOver.current.onSave({
+          foldPercent,
+          view,
+          capture: Promise.resolve(committed),
+          ...(turned ? { turned } : {}),
+        });
       })
       .catch(() => undefined)
       .finally(releaseSimulatorClient);
@@ -514,6 +561,8 @@ export function useDiagramSimulatedPose({
   const handleFrame = useCallback(
     (frame: SimulatorFrameView) => {
       viewportRef.current?.showFrame(frame);
+      // In the task that presents the frame: the floor and the rings move with the paper, never ahead of it.
+      roomRef.current?.painted(frame);
       handRef.current?.tools.observeFrame(frame);
       const wasConverged = convergedRef.current;
       convergedRef.current = frame.converged;
@@ -547,6 +596,8 @@ export function useDiagramSimulatedPose({
     paused: outdated,
     // Pinned or posed paper is framed on its shape, as the step's picture is (D3).
     framing: 'shape',
+    // Turn Model's floor lies under it, and its rings are covered by it.
+    sendMeasured: true,
     initialShape,
     onFrame: handleFrame,
   });
@@ -556,6 +607,7 @@ export function useDiagramSimulatedPose({
     reset,
     restoreShape: putBack,
     stillCapture,
+    samplePaper,
     status: runtimeStatus,
     model: loaded,
   } = runtime;
@@ -640,6 +692,21 @@ export function useDiagramSimulatedPose({
   }, [hand]);
   const { adoptRestored } = hand.tools;
 
+  // The stage's: up while there is a model to show, or one on its way.
+  const state = status === 'ready' || status === 'loading' || status === 'outdated' ? status : null;
+  const room = useSimulatedPoseRoom({
+    stepId,
+    turnModel,
+    live: state !== null,
+    triangles: status === 'ready' ? loaded : null,
+    stored: render.view,
+    viewportRef,
+  });
+  useLayoutEffect(() => {
+    roomRef.current = room;
+  });
+  const { ask: askRoom } = room;
+
   // A model up: on the step's own positions when they were put back — held
   // there if they were saved unsettled — waiting on Fold Again when they are
   // another build's mesh of the same sheet, or folded from flat when the step
@@ -663,7 +730,7 @@ export function useDiagramSimulatedPose({
     () =>
       registerSimulatedSaveNow(stepId, (light) => {
         // A light given saves now, in it; a Refresh lets a hand commit waiting save it once the paper rests.
-        if (light !== undefined) return save(false, light);
+        if (light !== undefined) return save(false, { light });
         if (!waitRef.current) void save(false);
       }),
     [stepId, save]
@@ -748,6 +815,8 @@ export function useDiagramSimulatedPose({
 
   const pushCamera = useCallback(
     (orbit: SimulatorOrbitView, width: number, height: number) => {
+      // The floor and the rings first, so the frame this camera paints finds them asked.
+      askRoom(orbit);
       setCamera(orbit, width, height);
       // As the step stores it: its roll kept in the orientation.
       const shown = foldedFigureCameraOf(orbit);
@@ -755,7 +824,7 @@ export function useDiagramSimulatedPose({
       setView(shown);
       setSize((was) => (was?.width === width && was.height === height ? was : { width, height }));
     },
-    [setCamera]
+    [askRoom, setCamera]
   );
 
   const scrub = useCallback(
@@ -857,8 +926,9 @@ export function useDiagramSimulatedPose({
   // The simulator's keys while it is shown, as in Simulate: its scope sits
   // ahead of the Diagram's, so Space, the arrows, Home, R, the view keys and
   // the tools' O, P, U are its, and `[` / `]` and Undo are still Pose's.
-  // Escape cancels a gesture, then puts Orbit in the hand; at Orbit it
-  // declines, and the Diagram's Escape leaves Pose. The context menu's rows
+  // Escape puts back a ring of Turn Model's in the hand, or cancels a gesture,
+  // then puts Orbit in the hand; at Orbit it declines, and the Diagram's
+  // Escape turns Turn Model off, then leaves Pose. The context menu's rows
   // run the same handlers (`runVerb`).
   const shortcuts: SimulatorShortcutHandlers = {
     playPause: togglePlay,
@@ -871,7 +941,10 @@ export function useDiagramSimulatedPose({
     },
     resetView: () => viewportRef.current?.resetView(),
     zoomBy: (factor) => viewportRef.current?.zoomBy(factor),
-    tools: hand.tools.shortcuts,
+    tools: {
+      ...hand.tools.shortcuts,
+      exitTool: () => room.turn.source.cancelDrag() || hand.tools.shortcuts.exitTool(),
+    },
   };
   useSimulatorShortcuts({
     active: status === 'ready',
@@ -880,6 +953,26 @@ export function useDiagramSimulatedPose({
   });
   const runVerb = (id: SimulatorShortcutId, source: SimulatorVerbSource) =>
     void runSimulatorShortcut(id, shortcuts, FOLD_STEP_PERCENT, source);
+
+  /** Where the paper is in the model shown now: {@link OpenSimulator.readPaper}. */
+  const readPaper = useCallback(async (): Promise<SimulatedPaperMap | null> => {
+    // Held for the answer: Pose may be left while it is on its way.
+    retainSimulatorClient();
+    try {
+      const positions = await samplePaper(SIMULATED_SAMPLES);
+      return fold && positions && simulatedPaperOf(fold, positions);
+    } finally {
+      releaseSimulatorClient();
+    }
+  }, [fold, samplePaper]);
+
+  // Told to the Step pane beside it, whose Copy view from turns it and saves it.
+  const turned = view !== null && !sameSpatialView(view, render.view);
+  const open = useMemo(
+    (): OpenSimulator | null => state && { state, turned, readPaper, applyView },
+    [state, turned, readPaper, applyView]
+  );
+  useEffect(() => (open ? publishOpenSimulator(stepId, open) : undefined), [stepId, open]);
 
   const atStored =
     (settled || held) &&
@@ -908,5 +1001,7 @@ export function useDiagramSimulatedPose({
     rewind,
     runVerb,
     hand,
+    floor: room.floor,
+    turn: room.turn,
   };
 }
