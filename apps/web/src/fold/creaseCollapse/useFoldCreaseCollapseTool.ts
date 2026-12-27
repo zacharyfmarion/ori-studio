@@ -111,9 +111,11 @@ export interface FoldCreaseCollapseTool {
   resolution: FoldOrderResolution | null;
   /**
    * The order on screen as the engine names it — the held Collapse and one
-   * listed order per component — which Edit layer order… opens the Layer
-   * order dialog on (`useFoldCreaseCollapseConstraints`). Null while no
-   * Collapse is held, and for one that lands in 3D, which has its one order.
+   * listed order per component — while there is another to choose in its
+   * place, listed or left out: what Edit layer order… opens the Layer order
+   * dialog on (`useFoldCreaseCollapseConstraints`). Null while no Collapse is
+   * held, where the creases set stack one way only, and in 3D, where a
+   * Collapse has its one order.
    */
   orderShown: FoldCollapseOrderShown | null;
   /** How many layer orders the creases set land in; 1 while one or none. */
@@ -398,6 +400,11 @@ export function collapseProblem(
  * order chooser before the step is added, and nothing is drawn meanwhile. A
  * refusal names where the creases do not fold.
  *
+ * The orders are those that keep the layers of paper that did not move
+ * (`implementation-plans/fold-keep-still-layers.md`), so most Collapses have
+ * one and are added without asking; where no order keeps them, every order
+ * is listed. Edit layer order… offers the ones left out (`orderShown`).
+ *
  * What holds still (`implementation-plans/fold-collapse-hold-still.md`): the
  * paper under the point picked with the window's Hold still pin, or with
  * none the paper that leaves the most of the sheet where it was. Picking it
@@ -503,7 +510,7 @@ export function useFoldCreaseCollapseTool(
     let current = true;
     const timer = setTimeout(() => {
       void withState(handle, (engine, state) =>
-        engine.collapseOpen(state, named, undefined, hold)
+        engine.collapseOpen(state, named, undefined, hold, true)
       ).then(
         (answer) => {
           const outcome = answer.status === 'answered' ? answer.value : null;
@@ -591,12 +598,13 @@ export function useFoldCreaseCollapseTool(
     // The import is read through the key it was opened for.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opKey, withState]);
+  const several = live !== null && (count > 1 || !live.count.exact);
   const orderShown = useMemo<FoldCollapseOrderShown | null>(
     () =>
-      live && key !== null && live.spatial === undefined
+      live && key !== null && live.spatial === undefined && (several || live.others === true)
         ? { import: live.import, choice: collapseChoice(live.components, nav.index) }
         : null,
-    [live, key, nav.index]
+    [live, key, several, nav.index]
   );
   const builtHere = built && built.key === opKey ? built : null;
   const op = builtHere?.op ?? null;
@@ -636,7 +644,7 @@ export function useFoldCreaseCollapseTool(
       key,
       inputKey,
       active: nav.reviewing,
-      required: count > 1 || !live.count.exact,
+      required: several,
       waiting: step === null && !opFailed,
       searching: false,
       searched: false,
@@ -656,7 +664,7 @@ export function useFoldCreaseCollapseTool(
     };
     // `nav` is read through its fields.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, key, live, inputKey, nav.index, nav.reviewing, count, step, opFailed]);
+  }, [active, key, live, inputKey, nav.index, nav.reviewing, count, several, step, opFailed]);
 
   // While an order is chosen nothing is drawn, as nothing is picked: a start placed is let go, and the pin.
   const reviewing = active && nav.reviewing;

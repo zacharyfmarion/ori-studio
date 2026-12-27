@@ -446,8 +446,8 @@ describe('reading a diagram for a video', () => {
       ['diagram-valley'],
       ['valley'],
       ['valley'],
-      ['mountain'],
-      ['mountain'],
+      ['mountain', 'diagram-mountain'],
+      ['mountain', 'diagram-mountain'],
     ]);
   });
 

@@ -11,8 +11,8 @@
 //!   its parent's flat creases, which Edit folds into other faces than the
 //!   pattern's, where Adjust order's match reads them many to one. Nothing
 //!   is held: a Collapse chooses its whole order, so the dialog offers every
-//!   order of the paper, as the ‹ n of m › lists them, those its search
-//!   never reached included.
+//!   order of the paper. The ‹ n of m › may list fewer: only those that
+//!   leave the parent's layers as they are, or those its search reached.
 //! - **The pick** decides the order from Apply's relations over the same
 //!   paper, as Adjust order's does, checking the digest the dialog
 //!   analysed, and answers the op that lands it, built as the ‹ n of m ›

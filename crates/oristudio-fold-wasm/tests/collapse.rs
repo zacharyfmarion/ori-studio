@@ -45,6 +45,9 @@
 //!   the state its order on screen lands, and an Apply of any order of it
 //!   comes back as the op the ‹ n of m › builds for that order, byte for
 //!   byte (Edit layer order…, `implementation-plans/fold-order-constraints.md`);
+//! - asked to keep the layers that do not move, it lists the orders that do,
+//!   and says when there are others
+//!   (`implementation-plans/fold-keep-still-layers.md`);
 //! - a stored op whose order no longer reads, whose stretch the parent no
 //!   longer has, or whose new entry carries a key it does not know, is
 //!   refused.
@@ -64,7 +67,7 @@ use oristudio_fold_wasm::bridge::Bridge;
 use oristudio_fold_wasm::canonical::{canonical_keys, spatial_canonical_keys};
 use oristudio_fold_wasm::io::{
     Collapse, CpFile, CpFormat, HeldMove, Imports, IoCallError, JumpOp, LayerOpening, Limits,
-    OpenedHeld, Target, collapse_order, reorder,
+    Opened, OpenedHeld, Target, collapse_order, reorder,
 };
 use oristudio_fold_wasm::keys::op_from_json;
 use oristudio_fold_wasm::wire::{Choices, Op, Outcome, Paper};
@@ -436,8 +439,8 @@ fn the_layer_order_dialog_chooses_a_collapses_order_as_its_op() {
     assert!(collapse_order::opening(&imports, import, &all[0]).is_err());
 }
 
-/// A drawn step's Collapse (`keep_order`): under a new crease line the flaps
-/// keep the order they have, whichever of the four that is.
+/// With `keep_order`, under a new crease line the flaps keep the order they
+/// have, whichever of the four that is.
 #[test]
 fn a_collapse_that_keeps_the_order_lists_the_one_the_paper_has() {
     let mut bridge = Bridge::new();
@@ -454,9 +457,13 @@ fn a_collapse_that_keeps_the_order_lists_the_one_the_paper_has() {
             other => panic!("{other:?}"),
         };
         let parent = landed(&mut bridge, book, &step);
-        assert_eq!(counted(&mut imports, &bridge, parent, &line, false).1, 4);
-        let (import, orders) = counted(&mut imports, &bridge, parent, &line, true);
-        assert_eq!(orders, 1);
+        let every = listed(&mut imports, &bridge, parent, &line, false);
+        assert_eq!((every.count.orders, every.others), (4, false));
+        assert_eq!(serde_json::to_value(&every).unwrap()["others"], Value::Null);
+        let kept = listed(&mut imports, &bridge, parent, &line, true);
+        assert_eq!((kept.count.orders, kept.others), (1, true));
+        assert_eq!(serde_json::to_value(&kept).unwrap()["others"], true);
+        let import = kept.import;
         let step = Op::Collapse(first_op(&imports, import));
         let state = landed(&mut bridge, parent, &step);
         let order = |state: u32| bridge.flat_state(state).map(|s| s.order().clone());
@@ -489,25 +496,22 @@ fn a_collapse_whose_layers_must_pass_lists_every_order() {
         stretch([0.0, 1.0], CollapseTo::Valley),
     ]);
     for keep_order in [false, true] {
-        assert_eq!(
-            counted(&mut imports, &bridge, parent, &turned, keep_order).1,
-            1
-        );
+        let listed = listed(&mut imports, &bridge, parent, &turned, keep_order);
+        assert_eq!((listed.count.orders, listed.others), (1, false));
     }
 }
 
-/// A Collapse opened, keeping its parent's order or not: its handle, and how
-/// many orders it lists.
-fn counted(
+/// A Collapse opened, keeping its parent's order or not.
+fn listed(
     imports: &mut Imports,
     bridge: &Bridge,
     state: u32,
     named: &CollapseNamed,
     keep_order: bool,
-) -> (u32, u64) {
+) -> Opened {
     let limits = Limits::default();
     match imports.open_collapse(bridge, state, named, &limits, None, keep_order) {
-        Ok(Outcome::Ok(opened)) => (opened.import, opened.count.orders),
+        Ok(Outcome::Ok(opened)) => opened,
         other => panic!("{other:?}"),
     }
 }

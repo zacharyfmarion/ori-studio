@@ -3,7 +3,12 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { allByRole, byRole } from '../../test/roleQueries';
 import { NumberField } from './NumberField';
-import { PreviewDialog, PreviewDialogFrame, PreviewDialogPage } from './PreviewDialog';
+import {
+  PreviewDialog,
+  PreviewDialogFrame,
+  PreviewDialogPage,
+  type PreviewDialogTab,
+} from './PreviewDialog';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -132,7 +137,11 @@ describe('a dialog with tabs', () => {
   ];
 
   /** Both pages, `value`'s the one on show, and a tab for each of `list`. */
-  function renderTabs(value: 'film' | 'files', film: Page = {}, list = LIST): void {
+  function renderTabs(
+    value: 'film' | 'files',
+    film: Page = {},
+    list: readonly PreviewDialogTab[] = LIST
+  ): void {
     const page = (name: 'film' | 'files', props: Page = {}) => (
       <PreviewDialogPage
         active={value === name}
@@ -183,6 +192,13 @@ describe('a dialog with tabs', () => {
     expect(tab('Files').hasAttribute('aria-controls')).toBe(false);
     choose('Files');
     expect(onValueChange).toHaveBeenCalledExactlyOnceWith('files');
+  });
+
+  it('points a tab out with its badge, which is no part of what its page is called', () => {
+    renderTabs('files', {}, [LIST[0]!, { ...LIST[1]!, badge: 'New' }]);
+    expect(tab('Files New').getAttribute('aria-controls')).toBe(
+      byRole(dialog(), 'tabpanel', 'Files').id
+    );
   });
 
   it('shows no tab where there is only one: the title, and its page', () => {

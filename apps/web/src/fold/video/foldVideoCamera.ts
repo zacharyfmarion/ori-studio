@@ -47,7 +47,7 @@ export type FoldVideoSight = Pick<FoldVideoLook, 'captions' | 'pattern' | 'phone
 /** The picture its steps are measured in: a square one with words, of a model nobody has turned. */
 const USUAL_SIGHT: FoldVideoSight = {
   captions: true,
-  pattern: false,
+  pattern: null,
   phone: false,
   orbit: FOLD_TURN_VIEW,
 };

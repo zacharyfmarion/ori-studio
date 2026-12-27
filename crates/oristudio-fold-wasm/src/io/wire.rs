@@ -367,6 +367,10 @@ pub struct Opened {
     pub components: Vec<ComponentCount>,
     /// Search nodes the completion used.
     pub nodes: u64,
+    /// The pattern has orders beside those counted, which a Collapse left
+    /// out as they move layers that could stay. Left out when it has none.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub others: bool,
     /// A pattern that lands as a 3D state: it has one order, where it came
     /// from and whether Edit's search had others. Left out for a flat one.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -395,9 +399,10 @@ pub struct OpenedHeld {
     pub root: usize,
 }
 
-/// A 3D import's order, as [`Opened::spatial`] says it: the source's, the
-/// only one (no paper stacks in one plane), or the first Edit's search found
-/// that the 3D state's gate accepts, with whether its search had `others`.
+/// A 3D import's order, as [`Opened::spatial`] says it: the source's, one
+/// that keeps the layers of the step before, the only one (no paper stacks in
+/// one plane), or the first Edit's search found that the 3D state's gate
+/// accepts, with whether its search had `others`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct OpenedSpatial {
     pub order: oristudio_fold::OrderSource,

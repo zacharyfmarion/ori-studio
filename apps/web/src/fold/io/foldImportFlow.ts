@@ -26,9 +26,10 @@
  * - **A pattern with creases folded short of flat lands in 3D**
  *   (`implementation-plans/fold-3d-folds.md`, Import CP of a pattern with fold
  *   angles): the engine finds its one order as it opens — the one the source
- *   carries, the only one, or the first Edit's search finds — so it commits at
- *   once, as a pattern with one order does, and the pane turns 3D on it. When
- *   Edit's search had others, `onImported` says so.
+ *   carries, one that keeps the layers of the paper that did not move, the
+ *   only one, or the first Edit's search finds — so it commits at once, as a
+ *   pattern with one order does, and the pane turns 3D on it. When its search
+ *   had others, `onImported` says so.
  * - **The step lands once.** The pick that is committed is the state the
  *   session's replay then takes (`commitLanded`); nothing is folded twice.
  * - **The engine is held while the flow lives**, so a menu or a drop can
@@ -261,8 +262,8 @@ export type FoldImportFlowState =
  * What an imported step landed: a flat state, or a 3D one for a pattern with
  * creases folded short of flat (`implementation-plans/fold-3d-folds.md`,
  * Import CP of a pattern with fold angles), which takes one layer order —
- * `firstOfSeveral` when Edit's search found it first among others, which the
- * app says.
+ * `firstOfSeveral` when a search found it first among others, which the app
+ * says.
  */
 export interface FoldImportLandedAs {
   readonly state: 'flat' | '3d';
@@ -583,7 +584,7 @@ export function createFoldImportFlow({
     const landedAs: FoldImportLandedAs = landed.op.spatial
       ? {
           state: '3d',
-          ...(spatial?.order === 'searched' && spatial.others ? { firstOfSeveral: true } : {}),
+          ...(spatial?.others ? { firstOfSeveral: true } : {}),
         }
       : { state: 'flat' };
     const over = where.empty ? sidesOverCap(adopt) : null;
