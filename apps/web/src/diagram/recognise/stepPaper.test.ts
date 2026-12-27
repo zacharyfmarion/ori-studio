@@ -1,0 +1,209 @@
+import { describe, expect, it } from 'vitest';
+import { CAPTURE_PX_PER_UNIT as PX } from '../capture/captureGeometry';
+import { cpDocumentOf } from '../document/cpDocumentAsset';
+import type { DiagramScenePicture, DiagramStep } from '../document/diagramDocument';
+import {
+  cpStep,
+  fixedPicture,
+  foldStepStep,
+  referencesStep,
+} from '../document/diagramSteps.fixtures';
+import {
+  BOOK,
+  BOOK_CREASE,
+  foldedStep,
+  mirrored,
+  patternAsset,
+  patternStep,
+  strip,
+  type Drawn,
+  type FoldedFace,
+} from '../foldLines/foldLines.fixtures';
+import { showsItsPaper, stepPaperOf, type StepPaper } from './stepPaper';
+
+/** The paper of a step drawn from these creases, on a square 100 units across. */
+function paperOf(step: DiagramStep, creases: readonly Drawn[]): StepPaper | null {
+  if (!showsItsPaper(step)) throw new Error('its picture does not show its paper');
+  const { crease_pattern } = cpDocumentOf(patternAsset('own', creases))!;
+  const { boundary } = step.source.scope.region;
+  return stepPaperOf(step, { lines: crease_pattern.line_segments, sheet: boundary });
+}
+
+/** The faces the engine is told of, a row each. */
+const facesOf = (paper: StepPaper | null) =>
+  Array.from({ length: paper!.drawn.faces.length / 5 }, (_, face) =>
+    [...paper!.drawn.faces.subarray(5 * face, 5 * face + 5)].map((value) =>
+      Number(value.toFixed(6))
+    )
+  );
+
+/** The outlines it is told were painted, back to front. */
+function paintedOf({ drawn: { painted, paintedEnds } }: StepPaper) {
+  let start = 0;
+  return [...paintedEnds].map((end) => {
+    const corners = Array.from({ length: end - start }, (_, k) => [
+      painted[2 * (start + k)]!,
+      painted[2 * (start + k) + 1]!,
+    ]);
+    start = end;
+    return corners.map((corner) => corner.map((value) => Number(value.toFixed(4))));
+  });
+}
+
+const TURNED = Number(Math.PI.toFixed(6));
+
+describe('a step that shows its paper', () => {
+  it('is one drawn from a crease pattern, folded flat with its faces or as the pattern', () => {
+    expect(showsItsPaper(foldedStep('book', 'own', BOOK))).toBe(true);
+    expect(showsItsPaper(patternStep('sheet', 'own'))).toBe(true);
+    // Its picture was taken before they kept where their faces are.
+    expect(showsItsPaper(foldedStep('book', 'own', BOOK, { stored: false }))).toBe(false);
+    const camera = { yaw: 0, pitch: 0, zoom: 1 };
+    for (const step of [
+      cpStep('3d', { mode: 'folded-3d', side: 'front', camera }),
+      cpStep('simulated', { mode: 'simulated', foldPercent: 100, view: camera }),
+      cpStep('drawn', undefined, fixedPicture()),
+      cpStep('empty', undefined, null),
+      foldStepStep('fold'),
+      referencesStep('references'),
+    ])
+      expect(showsItsPaper(step), step.id).toBe(false);
+  });
+});
+
+describe('the paper of a step', () => {
+  it('is its pattern about the middle of the sheet, and how each face lies', () => {
+    const paper = paperOf(foldedStep('book', 'own', BOOK), [BOOK_CREASE])!;
+    expect([...paper.drawn.lines.subarray(0, 4)]).toEqual([-50, -50, 50, -50]);
+    expect([...paper.drawn.lines.subarray(16)]).toEqual([0, -50, 0, 50]);
+    // Four edges and the valley.
+    expect([...paper.drawn.kinds]).toEqual([0, 0, 0, 0, 2]);
+    // The left half where it was, front up, and the right one over it, turned over side to side.
+    const [left, right] = facesOf(paper);
+    expect(left).toEqual([-25, 0, 0, 1, 1]);
+    expect([right![0], right![1], Math.abs(right![2]!), ...right!.slice(3)]).toEqual([
+      25,
+      0,
+      TURNED,
+      0,
+      0,
+    ]);
+    expect(paper.drawn.open).toBe(false);
+    expect(paper.scale).toBeCloseTo(PX, 9);
+    // Both halves are drawn at the same place.
+    for (const { seen } of paper.places) {
+      expect(seen[0]).toBeCloseTo(-25 * PX, 6);
+      expect(seen[1]).toBeCloseTo(0, 6);
+    }
+  });
+
+  it('has a crease of 0° as one that lies flat, and none folded part way', () => {
+    const step = foldedStep('sheet', 'own', [{ paper: strip(-0.5, 0.5) }]);
+    const [, from, to] = BOOK_CREASE;
+    const flat = paperOf(step, [
+      ['mountain', from, to, 0],
+      ['aux', [-0.5, 0], [0.5, 0]],
+    ]);
+    expect([...flat!.drawn.kinds.subarray(4)]).toEqual([3, 3]);
+    expect(paperOf(step, [['mountain', from, to, 90]])).toBeNull();
+    // One shown as its pattern lies open whatever is drawn on it.
+    expect(paperOf(patternStep('sheet', 'own'), [['mountain', from, to, 90]])).not.toBeNull();
+  });
+
+  it('is what was painted over what, whole faces and the parts of one woven through', () => {
+    const doors: FoldedFace[] = [
+      { paper: strip(-0.25, 0.25) },
+      { paper: strip(-0.5, -0.25), lay: ([x, y]) => [-0.5 - x, y], side: 'back' },
+    ];
+    const crease: Drawn = ['valley', [-0.25, -0.5], [-0.25, 0.5]];
+    const flat = foldedStep('door', 'own', doors);
+    const spread = foldedStep('door', 'own', [
+      { ...doors[0]!, spread: [0.02, 0] },
+      { ...doors[1]!, spread: [-0.03, 0.01] },
+    ]);
+    const whole = [strip(-0.25, 0.25), strip(-0.5, -0.25)].map((ring) =>
+      ring.map((corner) => corner.map((value) => 100 * value))
+    );
+    expect(paintedOf(paperOf(flat, [crease])!)).toEqual(whole);
+    // Where its layers are spread the picture has them moved, and the paper has not.
+    expect(paintedOf(paperOf(spread, [crease])!)).toEqual(whole);
+
+    // The first face comes out over the second once more, along its lower half.
+    const woven = withPiece(flat, 0, strip(-0.2, -0.1, 0, 0.5));
+    expect(paintedOf(paperOf(woven, [crease])!)).toEqual([
+      ...whole,
+      strip(-0.2, -0.1, 0, 0.5).map((corner) => corner.map((value) => 100 * value)),
+    ]);
+  });
+
+  it('has nothing painted where a picture keeps only the parts of its faces that show', () => {
+    const spread = foldedStep('book', 'own', [BOOK[0]!, { ...BOOK[1]!, spread: [0.01, 0] }]);
+    const picture = spread.picture as DiagramScenePicture;
+    const faces = JSON.parse(picture.paperFaces!) as { rings: number[][]; points: number[][] };
+    const drawn = faces.rings.map((ring) => ring.map((at) => faces.points[at]!.slice(2)));
+    const clipped = { ...picture, paperFaces: JSON.stringify({ ...faces, drawn }) };
+    const paper = paperOf({ ...spread, picture: clipped }, [BOOK_CREASE])!;
+    expect(facesOf(paper)).toHaveLength(2);
+    expect(paper.drawn.paintedEnds).toHaveLength(0);
+  });
+
+  it('is turned with its picture, and seen from behind with its back shown', () => {
+    const turned = foldedStep('book', 'own', [
+      { paper: strip(-0.5, 0.5), lay: ([x, y]) => [-y, x] },
+    ]);
+    // A quarter turn clockwise, as the page shows it.
+    expect(facesOf(paperOf(turned, []))[0]![2]).toBeCloseTo(-Math.PI / 2, 5);
+    const over = foldedStep('book', 'own', [
+      { paper: strip(-0.5, 0.5), lay: mirrored, side: 'back' },
+    ]);
+    const [[, , turn, , front]] = facesOf(paperOf(over, [])) as [number[]];
+    expect([Math.abs(turn!), front]).toEqual([TURNED, 0]);
+  });
+
+  it('is the open sheet where a step is shown as its pattern', () => {
+    const creases: Drawn[] = [BOOK_CREASE, ['aux', [-0.5, 0], [0.5, 0]]];
+    const paper = paperOf(patternStep('sheet', 'own'), creases)!;
+    expect(paper.drawn.open).toBe(true);
+    expect(facesOf(paper)).toEqual([[0, 0, 0, 0, 1]]);
+    expect(paper.drawn.paintedEnds).toHaveLength(0);
+    // From behind it is turned over side to side, with its creases or under them.
+    const flipped = patternStep('sheet', 'own', { render: { side: 'back', flipCreases: true } });
+    const under = patternStep('sheet', 'own', { render: { side: 'back' } });
+    for (const step of [flipped, under]) {
+      const [[x, y, turn, level, front]] = facesOf(paperOf(step, creases)) as [number[]];
+      expect([Math.abs(x!), y, Math.abs(turn!), level, front]).toEqual([0, 0, TURNED, 0, 0]);
+    }
+  });
+
+  it('is found by places its picture draws, seen from behind too', () => {
+    // A quarter of the sheet's left side, so that its middle is off the sheet's.
+    const [x, y] = [-0.375, 0];
+    const cut = (step: DiagramStep) => {
+      const picture = step.picture as DiagramScenePicture;
+      const scene = JSON.parse(picture.sceneJson) as { items: { rings?: number[][][] }[] };
+      const ring = strip(-0.5, -0.25).map((at) => at.map((value) => 100 * value * PX));
+      scene.items[0]!.rings = [ring];
+      return { ...step, picture: { ...picture, sceneJson: JSON.stringify(scene) } };
+    };
+    const seenAt = (render: { side?: 'back'; flipCreases?: true }) => {
+      const [place] = paperOf(cut(patternStep('sheet', 'own', { render })), [])!.places;
+      return [...place!.at, ...place!.seen].map((value) => Number(value.toFixed(4)));
+    };
+    const drawn = [100 * x * PX, 100 * y * PX].map((value) => Number(value.toFixed(4)));
+    expect(seenAt({})).toEqual([100 * x, 100 * y, ...drawn]);
+    // Turned over with its creases, what is on the picture's left is the sheet's right.
+    expect(seenAt({ side: 'back', flipCreases: true })).toEqual([-100 * x, 100 * y, ...drawn]);
+    // And so it is under creases drawn as from the front.
+    expect(seenAt({ side: 'back' })).toEqual([-100 * x, 100 * y, ...drawn]);
+  });
+});
+
+/** A step's picture with one more piece of a face painted on top, given on the sheet. */
+function withPiece(step: DiagramStep, face: number, ring: number[][]): DiagramStep {
+  const picture = step.picture as DiagramScenePicture;
+  const scene = JSON.parse(picture.sceneJson) as { items: Record<string, unknown>[] };
+  const like = scene.items.find((item) => item.kind === 'face' && item.face === face)!;
+  const rings = [ring.map((corner) => corner.map((value) => 100 * value * PX))];
+  const sceneJson = JSON.stringify({ ...scene, items: [...scene.items, { ...like, rings }] });
+  return { ...step, picture: { ...picture, sceneJson } };
+}
