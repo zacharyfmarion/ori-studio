@@ -7819,7 +7819,12 @@
     "panels:diagram.pose.copyViewNoneSimulated": "bb385f7294f6",
     "panels:diagram.pose.copyViewPoseTarget": "a48ab261e1d8",
     "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337",
-    "panels:diagram.pose.copyViewPoseSource": "c62440ef7d52"
+    "panels:diagram.pose.copyViewPoseSource": "c62440ef7d52",
+    "common:capability.saveCopy": "609665ca37af",
+    "common:capability.saveCopyToNewFile": "c1e495ab4a5c",
+    "menu:file.saveCopy": "609665ca37af",
+    "dialogs:saveCopy.filename": "6305eb6721a4",
+    "dialogs:saveCopy.title": "f11bf8fcfddf"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15641,7 +15646,12 @@
     "panels:diagram.pose.copyViewNoneSimulated": "bb385f7294f6",
     "panels:diagram.pose.copyViewPoseTarget": "a48ab261e1d8",
     "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337",
-    "panels:diagram.pose.copyViewPoseSource": "c62440ef7d52"
+    "panels:diagram.pose.copyViewPoseSource": "c62440ef7d52",
+    "common:capability.saveCopy": "609665ca37af",
+    "common:capability.saveCopyToNewFile": "c1e495ab4a5c",
+    "menu:file.saveCopy": "609665ca37af",
+    "dialogs:saveCopy.filename": "6305eb6721a4",
+    "dialogs:saveCopy.title": "f11bf8fcfddf"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -23465,7 +23475,12 @@
     "panels:diagram.pose.copyViewNoneSimulated": "bb385f7294f6",
     "panels:diagram.pose.copyViewPoseTarget": "a48ab261e1d8",
     "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337",
-    "panels:diagram.pose.copyViewPoseSource": "c62440ef7d52"
+    "panels:diagram.pose.copyViewPoseSource": "c62440ef7d52",
+    "common:capability.saveCopy": "609665ca37af",
+    "common:capability.saveCopyToNewFile": "c1e495ab4a5c",
+    "menu:file.saveCopy": "609665ca37af",
+    "dialogs:saveCopy.filename": "6305eb6721a4",
+    "dialogs:saveCopy.title": "f11bf8fcfddf"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -30809,7 +30824,12 @@
     "panels:diagram.pose.copyViewNoneSimulated": "bb385f7294f6",
     "panels:diagram.pose.copyViewPoseTarget": "a48ab261e1d8",
     "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337",
-    "panels:diagram.pose.copyViewPoseSource": "c62440ef7d52"
+    "panels:diagram.pose.copyViewPoseSource": "c62440ef7d52",
+    "common:capability.saveCopy": "609665ca37af",
+    "common:capability.saveCopyToNewFile": "c1e495ab4a5c",
+    "menu:file.saveCopy": "609665ca37af",
+    "dialogs:saveCopy.filename": "6305eb6721a4",
+    "dialogs:saveCopy.title": "f11bf8fcfddf"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -38153,7 +38173,12 @@
     "panels:diagram.pose.copyViewNoneSimulated": "bb385f7294f6",
     "panels:diagram.pose.copyViewPoseTarget": "a48ab261e1d8",
     "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337",
-    "panels:diagram.pose.copyViewPoseSource": "c62440ef7d52"
+    "panels:diagram.pose.copyViewPoseSource": "c62440ef7d52",
+    "common:capability.saveCopy": "609665ca37af",
+    "common:capability.saveCopyToNewFile": "c1e495ab4a5c",
+    "menu:file.saveCopy": "609665ca37af",
+    "dialogs:saveCopy.filename": "6305eb6721a4",
+    "dialogs:saveCopy.title": "f11bf8fcfddf"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -45975,7 +46000,12 @@
     "panels:diagram.pose.copyViewNoneSimulated": "bb385f7294f6",
     "panels:diagram.pose.copyViewPoseTarget": "a48ab261e1d8",
     "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337",
-    "panels:diagram.pose.copyViewPoseSource": "c62440ef7d52"
+    "panels:diagram.pose.copyViewPoseSource": "c62440ef7d52",
+    "common:capability.saveCopy": "609665ca37af",
+    "common:capability.saveCopyToNewFile": "c1e495ab4a5c",
+    "menu:file.saveCopy": "609665ca37af",
+    "dialogs:saveCopy.filename": "6305eb6721a4",
+    "dialogs:saveCopy.title": "f11bf8fcfddf"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -53797,7 +53827,12 @@
     "panels:diagram.pose.copyViewNoneSimulated": "bb385f7294f6",
     "panels:diagram.pose.copyViewPoseTarget": "a48ab261e1d8",
     "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337",
-    "panels:diagram.pose.copyViewPoseSource": "c62440ef7d52"
+    "panels:diagram.pose.copyViewPoseSource": "c62440ef7d52",
+    "common:capability.saveCopy": "609665ca37af",
+    "common:capability.saveCopyToNewFile": "c1e495ab4a5c",
+    "menu:file.saveCopy": "609665ca37af",
+    "dialogs:saveCopy.filename": "6305eb6721a4",
+    "dialogs:saveCopy.title": "f11bf8fcfddf"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -61141,6 +61176,11 @@
     "panels:diagram.pose.copyViewNoneSimulated": "bb385f7294f6",
     "panels:diagram.pose.copyViewPoseTarget": "a48ab261e1d8",
     "panels:diagram.pose.copyViewShownSimulated": "cf6e9b26c337",
-    "panels:diagram.pose.copyViewPoseSource": "c62440ef7d52"
+    "panels:diagram.pose.copyViewPoseSource": "c62440ef7d52",
+    "common:capability.saveCopy": "609665ca37af",
+    "common:capability.saveCopyToNewFile": "c1e495ab4a5c",
+    "menu:file.saveCopy": "609665ca37af",
+    "dialogs:saveCopy.filename": "6305eb6721a4",
+    "dialogs:saveCopy.title": "f11bf8fcfddf"
   }
 }

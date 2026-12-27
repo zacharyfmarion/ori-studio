@@ -276,6 +276,8 @@
     "rotateSelectedCpLinesRight": "선택한 전개도 선 오른쪽으로 회전",
     "save": "저장",
     "saveAs": "다른 이름으로 저장...",
+    "saveCopy": "복사본 저장...",
+    "saveCopyToNewFile": "복사본을 새 파일로 저장하고 현재 파일에서 계속 작업",
     "saveEditableCpAsNewProject": "편집 가능한 전개도를 새 Ori Studio 프로젝트로 저장",
     "saveEditableCpAsProject": "편집 가능한 전개도를 Ori Studio 프로젝트로 저장",
     "saveProject": "Ori Studio 프로젝트 저장",

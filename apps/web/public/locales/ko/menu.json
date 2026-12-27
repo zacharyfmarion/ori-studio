@@ -104,6 +104,7 @@
     "printDiagram": "도해 인쇄...",
     "save": "저장",
     "saveAs": "다른 이름으로 저장...",
+    "saveCopy": "복사본 저장...",
     "settings": "설정"
   },
   "fold": {

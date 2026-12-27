@@ -58,10 +58,11 @@ export function GlobalToasts() {
     clearProjectMessage();
   }, [clearProjectMessage, projectMessage]);
 
-  // The one save that leaves no trace of itself: the browser's File System
+  // The saves that leave no trace of themselves: the browser's File System
   // Access path writes the file straight through its handle, with no download
-  // for the browser to announce. Shown once and cleared, so a later save that
-  // lands on the same filename still gets its own toast.
+  // for the browser to announce, and on desktop a copy leaves the title bar as
+  // it was. Shown once and cleared, so a later save that lands on the same
+  // filename still gets its own toast.
   useEffect(() => {
     if (!savedNotice) return;
     toast.success(t('toasts:global.saved', '{{name}} saved', { name: savedNotice }), {

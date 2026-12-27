@@ -20,6 +20,7 @@ export type WorkspaceCapabilityId =
   | 'file.detectCpImage'
   | 'file.save'
   | 'file.saveAs'
+  | 'file.saveCopy'
   | 'file.exportV5'
   | 'file.exportV4'
   | 'file.exportCp'
@@ -461,6 +462,23 @@ export function getWorkspaceCapabilities(
               'common:capability.editableCpKernelUnavailable',
               'Editable crease-pattern kernel is unavailable'
             )
+    ),
+    'file.saveCopy': capability(
+      canSaveProject && !isBusy,
+      t('common:capability.saveCopy', 'Save a Copy...'),
+      canSaveProject
+        ? busyOr(
+            t(
+              'common:capability.saveCopyToNewFile',
+              'Save a copy as a new file and keep working in this one'
+            ),
+            input.status,
+            t
+          )
+        : t(
+            'common:capability.editableCpKernelUnavailable',
+            'Editable crease-pattern kernel is unavailable'
+          )
     ),
     'file.exportV5': capability(
       treeMode && !isBusy,

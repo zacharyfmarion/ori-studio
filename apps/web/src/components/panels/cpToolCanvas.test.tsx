@@ -96,11 +96,11 @@ describe('what a point snaps to', () => {
     expect(snapped(near(FROM))).toMatchObject({ point: FROM, snapped: true });
   });
 
-  it('is a crossing of creases for Insert vertex alone', async () => {
+  it('is a crossing of creases too, except for a tool that picks a vertex', async () => {
     surface.setSnapToGrid(false);
-    await pickOnRail('DrawCreaseFree');
+    await pickOnRail('DeletePoint');
     expect(snapped({ x: 1, y: 1 }).snapped).toBe(false);
-    await pickOnRail('VertexInsertOnCreases');
+    await pickOnRail('DrawCreaseFree');
     const { point, kind } = snapped({ x: 1, y: 1 });
     expect(kind).toBe('crossing');
     expect(point.x).toBeCloseTo(0);
