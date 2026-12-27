@@ -673,7 +673,7 @@ impl ComponentSolver {
             Err(PermutationError::Cancelled) => return Err(Fold3dOrderError::Cancelled),
             // Giving up on the solution after this one is no reason to lose this
             // one.
-            Err(PermutationError::Exhausted { .. }) => 0,
+            Err(PermutationError::Exhausted) => 0,
             Err(PermutationError::InvalidDigit { .. }) => {
                 return Err(Fold3dOrderError::SearchFailed {
                     component: self.position,
