@@ -28,8 +28,13 @@ import { exportFilename } from '../../platform/exportFilename';
 import { useSettingsStore } from '../../store/settingsStore';
 import type { FoldOrbitAngles } from '../canvas/placed/foldPlacedCamera';
 import { FOLD_TURN_VIEW, isFoldOrbitStill } from '../canvas/placed/foldPlacedViews';
-import type { FoldVideoRange, FoldVideoReading, FoldVideoRecording } from './foldVideo';
-import { isFoldVideoForPhone } from './foldVideoLayout';
+import type {
+  FoldVideoPatternPlace,
+  FoldVideoRange,
+  FoldVideoReading,
+  FoldVideoRecording,
+} from './foldVideo';
+import { foldVideoPatternPlace, isFoldVideoForPhone } from './foldVideoLayout';
 import { planFoldVideo } from './foldVideoPlan';
 import { FoldVideoPlayer } from './foldVideoPlayer';
 import type { FoldVideoServices } from './foldVideoServices';
@@ -61,8 +66,8 @@ export interface FoldVideoExportBinding
   setStyle: (choice: DocumentPaperStyleChoice) => void;
   /** The style it is kept in, to go back to. */
   ownStyle: DocumentPaperStyle;
-  /** Whether a picture of its size has room for each step's crease pattern. */
-  fitsPattern: boolean;
+  /** Where a picture of its size has room for each step's crease pattern; null where it has none. */
+  patternPlace: FoldVideoPatternPlace | null;
   /** The diagrams it needs are not there in its style: on their way, or they could not be drawn. */
   diagramsMissing: 'coming' | 'failed' | null;
   retryDiagrams: () => void;
@@ -128,7 +133,8 @@ export function useFoldVideoExport({
   const { settings, size, records } = choices;
   const { captions, background } = settings;
   const phone = isFoldVideoForPhone(size);
-  const pattern = settings.pattern && phone;
+  const patternPlace = foldVideoPatternPlace(size);
+  const pattern = settings.pattern ? patternPlace : null;
   const ownStyle = reading?.style ?? keptStyle;
   const [styleId, setStyleId] = useState<string | null>(null);
   const paperStyle = useSettingsStore((state) => state.paperStyle);
@@ -253,7 +259,7 @@ export function useFoldVideoExport({
       trackFoldVideoExported(source, {
         ...settings,
         scope,
-        pattern,
+        pattern: pattern !== null,
         style: choice?.analytics ?? 'custom',
         styleChanged: !paperStyleEquals(style, documentPaperStyleOf(ownStyle)),
         turned,
@@ -316,7 +322,7 @@ export function useFoldVideoExport({
       setStyleId(id);
     },
     ownStyle,
-    fitsPattern: phone,
+    patternPlace,
     diagramsMissing,
     retryDiagrams: drawings.retry,
     player,

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   projectViewPoint,
   toViewSpace,
@@ -39,7 +39,12 @@ import { defaultCaptureCamera } from './captureFolded';
 import { openPoseTurnOf } from './openPoseTurn';
 import { sameCamera } from './poseController';
 import { poseTurnOf, poseTurnOrient } from './poseTurn';
-import { poseTurnSource, type PoseTurnConfig, type PoseTurnSource } from './usePoseTurn';
+import {
+  meshTurnModel,
+  poseTurnSource,
+  type PoseTurnConfig,
+  type PoseTurnSource,
+} from './usePoseTurn';
 
 /**
  * Turn Model in Pose's 3D view (`implementation-plans/pose-floor-rotation.md`,
@@ -153,8 +158,7 @@ function mounted({
     stepId: 'step-a',
     on,
     rest,
-    mesh: MESH,
-    amount: 0,
+    model: meshTurnModel(MESH, 0),
     stored,
     setView: push,
   };
@@ -670,6 +674,56 @@ describe('undo and redo with Turn Model on (L12, L13)', () => {
     expect(lastOf(view).camera.orient).toEqual(
       poseTurnOrient({ frontBack: 0, leftRight: 0, spin: 10 }, unseen.orient)
     );
+    view.source.dispose();
+  });
+});
+
+describe('a view that saves its camera without pushing it again, as the simulator does on a hand change', () => {
+  it('has nothing turned once the camera on screen is the step’s, the angles where they are', () => {
+    const view = mounted();
+    drag(view, 'spin', [30]);
+    expect(view.source.turned()).toBe('rings');
+    const spun = lastOf(view).camera;
+    // Another camera stored is not it.
+    view.update({ stored: { ...DEFAULT_FOLDED_3D_CAMERA, yaw: 3 } });
+    expect(view.source.turned()).toBe('rings');
+    view.update({ stored: spun });
+    expect(view.source.turned()).toBeUndefined();
+    expect(view.source.turn()).toEqual({ frontBack: 0, leftRight: 0, spin: 30 });
+    expect(view.source.binding.drawn()?.turn).toEqual(view.source.turn());
+    // An orbit from there is an orbit.
+    view.push({ ...view.view(), yaw: 1 });
+    expect(lastOf(view).turned).toBeUndefined();
+    view.source.dispose();
+  });
+
+  it('brings the angles back when an undo returns to it, as one it has shown the step at', () => {
+    const view = mounted();
+    view.source.setRing('spin', 30);
+    const spun = lastOf(view).camera;
+    view.update({ stored: spun });
+    view.source.setRing('spin', 75);
+    view.update({ stored: lastOf(view).camera });
+    arrive(view, spun);
+    expect(view.source.turn()).toEqual({ frontBack: 0, leftRight: 0, spin: 30 });
+    view.source.dispose();
+  });
+});
+
+describe('another model drawn', () => {
+  it('has the rings round it at once, at the frame on screen, and its own paper over their far halves', () => {
+    const view = mounted();
+    const point = [WIDTH / 2, HEIGHT / 2] as const;
+    const covers = vi.fn(() => true);
+    view.update({ model: { ringRadius: 2, covers } });
+    const drawn = view.source.binding.drawn()!;
+    expect(drawn.camera).toBe(view.frame());
+    expect(drawn.radius).toBe(2);
+    expect(view.source.binding.covered(drawn, point)).toBe(true);
+    expect(covers).toHaveBeenCalledWith(drawn.camera, point);
+    view.update({ model: null });
+    expect(view.source.binding.drawn()).toBeNull();
+    expect(view.source.binding.covered(drawn, point)).toBe(false);
     view.source.dispose();
   });
 });

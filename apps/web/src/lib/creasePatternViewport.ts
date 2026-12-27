@@ -1013,19 +1013,20 @@ function nearestLineTarget(
 }
 
 /**
- * The lines whose nearest point to `point` is within `reach`, in document
- * order: what filtering every line by that test would keep.
+ * The lines whose nearest point to `point` is within `reach`, and how far that
+ * is, in document order: what filtering every line by that test would keep.
  */
 function linesWithin(
   segments: readonly OristudioCpLineSegment[],
   point: Point,
   reach: number
-): number[] {
-  const found: number[] = [];
+): { line: number; away: number }[] {
+  const found: { line: number; away: number }[] = [];
   cpSnapIndexFor(segments).forEachLineNear(point.x, point.y, reach, (line) => {
-    if (distance(closestPointOnSegment(point, segments[line]), point) <= reach) found.push(line);
+    const away = distance(closestPointOnSegment(point, segments[line]), point);
+    if (away <= reach) found.push({ line, away });
   });
-  return found.sort((first, second) => first - second);
+  return found.sort((first, second) => first.line - second.line);
 }
 
 export function nearestOrieditaDrawPointTarget(
@@ -1081,11 +1082,12 @@ export function nearestOrieditaDrawPointTarget(
  * {@link nearestOrieditaDrawPointTarget} cannot answer the second half. It knows
  * endpoints, bare points, circle centres, paper corners and grid points — every
  * position something is already *at* — and a crossing is by definition none of
- * those. That gap does not matter for the tools that draw: it matters for
- * `VertexInsertOnCreases`, which splits at the point it is given, at 1e-4 model
- * units, and whose dominant case is exactly a crossing with no vertex on it.
- * Without this the tool degrades to Oriedita's Draw point — it would split the
- * crease the cursor happened to be nearest and leave the other one whole.
+ * those. Oriedita gets by with that because its lines are cut wherever they
+ * cross; `snapsToCreaseCrossings` says how ours come not to be, and which tools
+ * ask here. A line drawn to within a hair of such a crossing would miss it and
+ * cut slivers off both lines, and `VertexInsertOnCreases`, which splits at the
+ * point it is given, at 1e-4 model units, would split one and leave the other
+ * whole.
  *
  * Crossings join the *vertex* class rather than outranking it: both compete at
  * `POINT_SNAP_DISTANCE_MULTIPLIER × maxDistance` and the nearer wins, so a
@@ -1095,12 +1097,11 @@ export function nearestOrieditaDrawPointTarget(
  * A pair that merely *touches* — one crease ending on another's interior, or two
  * sharing an endpoint — is not a crossing: the meeting point is already an
  * endpoint, so the vertex snap owns it and reporting it twice would only make
- * the two answers race. Hence the strictly-interior test on both parameters.
+ * the two answers race. {@link segmentCrossingPoint} tells the two apart.
  *
- * Cost is `O(n + k²)` where `k` is the creases within `maxDistance` of the
- * cursor — a handful at any usable snap radius — because the pairwise pass runs
- * only over those. A naive all-pairs sweep would be 2.7M pairs per pointer move
- * on the hard bucket's 2,321 creases.
+ * This runs on every pointer move, and trying every pair of lines near the
+ * cursor is slow where they are many. A crossing is no nearer than either of its
+ * lines, so a line further off than the best target so far is left out.
  */
 export function nearestCpJunctionTarget(
   document: OristudioCpDocumentSnapshot,
@@ -1112,35 +1113,45 @@ export function nearestCpJunctionTarget(
   const best = nearestOrieditaDrawPointTarget(document, point, bounds, options, maxDistance);
   if (!options.snapToVertices) return best;
 
-  const reach = maxDistance * POINT_SNAP_DISTANCE_MULTIPLIER;
+  let reach = Math.min(
+    maxDistance * POINT_SNAP_DISTANCE_MULTIPLIER,
+    best ? best.distance : Infinity
+  );
   const segments = document.crease_pattern.line_segments;
-  const near = linesWithin(segments, point, reach).map((index) => ({
-    index,
-    segment: segments[index],
-  }));
+  const near = linesWithin(segments, point, reach);
 
-  let crossing: CpSnapTarget | null = best;
+  let nearest: CpSnapTarget | null = best;
   for (let i = 0; i < near.length; i += 1) {
+    const first = near[i];
+    if (first.away > reach) continue;
     for (let j = i + 1; j < near.length; j += 1) {
-      const at = segmentCrossingPoint(near[i].segment, near[j].segment);
+      const second = near[j];
+      if (second.away > reach) continue;
+      const at = segmentCrossingPoint(segments[first.line], segments[second.line]);
       if (!at) continue;
-      const target = pointTarget(
+      const away = distance(at, point);
+      if (away > reach || (nearest && away >= nearest.distance)) continue;
+      nearest = pointTarget(
         at,
         point,
         'crossing',
-        `line ${near[i].index + 1} x line ${near[j].index + 1}`
+        `line ${first.line + 1} x line ${second.line + 1}`
       );
-      if (target.distance > reach) continue;
-      if (!crossing || target.distance < crossing.distance) crossing = target;
+      reach = away;
     }
   }
 
-  return crossing;
+  return nearest;
 }
 
+/** The kernel welds two points this near into one (`Epsilon::POINT`). */
+const WELD_DISTANCE = 2.5e-4;
+
 /**
- * Where two segments cross in both their interiors, or null when they are
- * parallel, miss, or only touch at an end.
+ * Where two segments cross, each having an end on either side of the other. An
+ * end within the weld distance of the other line is on neither side: rounding
+ * carries many an end a hair past the line it stops at, and sets two lines drawn
+ * one along the other a hair apart, to cross anywhere.
  */
 function segmentCrossingPoint(
   first: OristudioCpLineSegment,
@@ -1154,7 +1165,11 @@ function segmentCrossingPoint(
   const offset = { x: second.a.x - first.a.x, y: second.a.y - first.a.y };
   const t = (offset.x * s.y - offset.y * s.x) / denominator;
   const u = (offset.x * r.y - offset.y * r.x) / denominator;
-  if (t <= 0 || t >= 1 || u <= 0 || u >= 1) return null;
+  // The weld distance, square to the other line, as a part of each segment.
+  const hairOfFirst = (WELD_DISTANCE * Math.hypot(s.x, s.y)) / Math.abs(denominator);
+  const hairOfSecond = (WELD_DISTANCE * Math.hypot(r.x, r.y)) / Math.abs(denominator);
+  if (t <= hairOfFirst || t >= 1 - hairOfFirst) return null;
+  if (u <= hairOfSecond || u >= 1 - hairOfSecond) return null;
 
   return { x: first.a.x + r.x * t, y: first.a.y + r.y * t };
 }

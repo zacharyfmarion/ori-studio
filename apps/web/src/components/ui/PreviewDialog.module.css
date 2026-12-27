@@ -26,7 +26,9 @@
 
 .title {
   display: flex;
-  flex: none;
+  /* Where the bar runs out of room its words are cut short before the tabs are. */
+  flex: 0 1000 auto;
+  min-width: 0;
   align-items: center;
   align-self: stretch;
   gap: var(--space-2);
@@ -35,6 +37,15 @@
   font-size: 0.9rem;
   font-weight: 750;
   white-space: nowrap;
+}
+
+.title > svg {
+  flex: none;
+}
+
+.words {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Over the bar's own line, which the chosen tab covers and the others let through. */
@@ -57,7 +68,6 @@
 
 .bar[data-stacked] .title {
   grid-area: title;
-  min-width: 0;
 }
 
 .bar[data-stacked] .tabs {

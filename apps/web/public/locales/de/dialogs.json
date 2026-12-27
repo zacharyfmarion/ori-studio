@@ -166,6 +166,8 @@
   "diagramExport": {
     "arrowsLeftOut": "Vergrößerungspfeile werden nur auf die Seiten gedruckt; die Schrittdateien lassen sie weg.",
     "bleedNote": "mit {{bleed}} mm Anschnitt",
+    "brokenLinkStep": "Ein Schritt, auf den Schritt {{steps}} verweist, wurde gelöscht; seine Nummer wird als „?“ gedruckt.",
+    "brokenLinkSteps": "Schritte, auf die die Schritte {{steps}} verweisen, wurden gelöscht; ihre Nummern werden als „?“ gedruckt.",
     "confirmPdf": "PDF exportieren",
     "confirmSvg": "SVG exportieren",
     "confirmZip": "{{format}}-Dateien als ZIP exportieren",
@@ -202,6 +204,7 @@
     "modelSizeHelp": "„Wie Diagramm“ vergrößert, wenn das Modell klein wird. „Füllen“ zeichnet jeden Schritt so groß, wie er in seine Datei passt. „Ein Maßstab“ vergrößert nie, sodass das Modell beim Falten kleiner wird.",
     "moreSteps_one": "{{count}} weiterer",
     "moreSteps_other": "{{count}} weitere",
+    "newBadge": "Neu",
     "nextFile": "Nächster Schritt",
     "nextPage": "Nächste Seite",
     "nextSpread": "Nächste Doppelseite",
@@ -569,6 +572,7 @@
     "paperStyleHelp": "Nur für dieses Video.",
     "pattern": "Faltmuster",
     "patternHelp": "Zeigt über dem Modell das Faltmuster jedes Schritts.",
+    "patternHelpBeside": "Zeigt rechts neben dem Modell das Faltmuster jedes Schritts.",
     "position": "Position im Video",
     "positionOf": "{{time}} von {{total}}",
     "rate": "Eigenes Tempo",
@@ -1020,6 +1024,10 @@
     "failedTitle": "Planung fehlgeschlagen",
     "message": "Diese Sequenz enthält näherungsweise Faltungen. Stammt dieses Crease Pattern aus „CP aus Bild erkennen“, ist die Erkennung möglicherweise zu einer ungenauen Lösung konvergiert. Bitte prüfe, ob alle Referenzpunkte stimmen.",
     "title": "Näherungsweise Faltungen"
+  },
+  "saveCopy": {
+    "filename": "{{name}} Kopie",
+    "title": "Kopie speichern"
   },
   "selectByIndex": {
     "available": "Verfügbar: {{ids}}",

@@ -20,6 +20,7 @@ import { FIXTURE_FONTS, fixtureSubsetter } from '../../diagram/fonts/diagramFont
 import type { FontSubsetter } from '../../diagram/fonts/fontSubset';
 import * as diagramPages from '../../diagram/pages/diagramPages';
 import { overflowingDiagram } from '../../diagram/pages/pageOverflow.fixtures';
+import { readBoolean, removeKey, storageKey, STORAGE_KEYS, writeBoolean } from '../../lib/storage';
 import type { FileService } from '../../platform/fileService';
 import { useSettingsStore } from '../../store/settingsStore';
 import { accessibleName, allByRole, byRole } from '../../test/roleQueries';
@@ -86,6 +87,9 @@ function diagram(text = 'Fold in half.'): DiagramDocument {
   );
 }
 
+/** What ends the Video tab's badge. */
+const VIDEO_SEEN = storageKey(STORAGE_KEYS.diagramVideoSeen);
+
 let host: HTMLDivElement;
 let root: Root;
 let saveBinaryFile: ReturnType<typeof vi.fn>;
@@ -104,6 +108,7 @@ beforeEach(() => {
   );
   useSettingsStore.setState({ diagramExport: DEFAULT_DIAGRAM_EXPORT_SETTINGS });
   useDiagramExportUiStore.setState({ request: null, held: false });
+  writeBoolean(VIDEO_SEEN, true);
   saveBinaryFile = vi.fn(async (options: { suggestedName: string }) => ({
     name: options.suggestedName,
     path: null,
@@ -198,6 +203,23 @@ describe('DiagramExportDialog', () => {
     expect(host.querySelector('[data-overflow]')).toBeNull();
     expect(host.querySelector('[data-outside-margin]')).toBeNull();
     expect(notice()).not.toMatch(/no longer fit|Re-pack/);
+  });
+
+  it('says which steps refer to one that was deleted, on the pages and in the step files', async () => {
+    const lost = (text: string) => ({
+      text,
+      links: [{ start: text.length - 1, end: text.length, steps: null, between: '' }],
+    });
+    const written = insertSteps(
+      createDiagram({ title: 'Crane' }),
+      ['step-a', 'step-b', 'step-c'].map((id) => ({ ...cpStep(id), text: 'Repeat step ?' })),
+      0
+    );
+    await open({ ...written, stepLinks: { 'step-b': lost('Repeat step ?') } });
+    const one = 'A step that step 2 refers to was deleted, so its number prints as “?”.';
+    expect(notice()).toContain(one);
+    await choose('Step files');
+    expect(notice()).toContain(one);
   });
 
   it('opens on a PDF of the pages: one shown, its size, and the steps that print blank', async () => {
@@ -677,6 +699,29 @@ describe('DiagramExportDialog', () => {
     expect(host.querySelector('p[aria-live="polite"]')).toBeNull();
     await choose('PDF');
     expect(caption()).toBe('210 × 297 mm · 1 page');
+  });
+
+  it('points the Video tab out as new until a window in which it was opened has closed', async () => {
+    removeKey(VIDEO_SEEN);
+    const names = () => allByRole(host, 'tab').map(accessibleName);
+    const reopen = async () => {
+      act(() => {
+        const { request, closeRequest } = useDiagramExportUiStore.getState();
+        closeRequest(request!.id);
+      });
+      await open();
+    };
+    await open();
+    expect(names()).toEqual(['PDF', 'SVG', 'Step files', 'Video New']);
+    await choose('Step files');
+    await reopen();
+    expect(names()).toContain('Video New');
+    await choose('Video New');
+    // No tab changes its width as it is pressed.
+    expect(names()).toContain('Video New');
+    expect(readBoolean(VIDEO_SEEN, false)).toBe(true);
+    await reopen();
+    expect(names()).toEqual(['PDF', 'SVG', 'Step files', 'Video']);
   });
 
   it('says why a file was not written on its own tab alone', async () => {

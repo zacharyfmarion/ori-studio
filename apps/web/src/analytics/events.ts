@@ -325,6 +325,12 @@ export type DiagramStepOpenedVia = 'keyboard' | 'double_click' | 'card' | 'comma
  */
 export type DiagramInstructionEditedVia = 'card' | 'step_pane' | 'layers_pane';
 
+/** How a step's number in a text was linked to its step — by typing it, or from the list of steps — or let go. */
+export type DiagramStepLinkAction = 'typed' | 'picked' | 'unlinked';
+
+/** The text the number is in: a step's instruction, a callout's or a label's. */
+export type DiagramStepLinkPlace = 'instruction' | 'callout' | 'label';
+
 /** Which half of the detail a step opened in. */
 export type DiagramStepOpenedMode = 'pose' | 'annotate';
 
@@ -630,8 +636,9 @@ export type DiagramPictureHand = 'none' | 'pinned' | 'posed';
 export type DiagramTurnedBy = 'stop' | 'slider' | 'typed';
 
 /**
- * What turned a 3D model in Pose since its camera was last captured, for
- * `diagram picture posed`'s `turn_model`: Turn Model's rings, the Step pane's
+ * What turned the model in Pose since its camera was last captured, for
+ * `diagram picture posed`'s `turn_model` (3D), and its `simulate` when a turn
+ * is in the camera saved (Simulated): Turn Model's rings, the Step pane's
  * angle fields, or both. Never an angle.
  */
 export type DiagramTurnModelInput = 'rings' | 'fields' | 'mixed';
@@ -750,8 +757,8 @@ export type DiagramPoseCarryKept = '<50%' | '<90%' | '<100%' | '100%';
  */
 export type DiagramViewCopiedFrom = 'previous' | 'step' | 'selected';
 
-/** How the step a view was copied onto shows its paper: in 3D, folded flat, or as a crease pattern. */
-export type DiagramViewCopiedRender = 'folded_3d' | 'folded_flat' | 'crease_pattern';
+/** How the step a view was copied onto shows its paper: in 3D, folded flat, as a crease pattern, or Simulated. */
+export type DiagramViewCopiedRender = 'folded_3d' | 'folded_flat' | 'crease_pattern' | 'simulated';
 
 /**
  * The workspace a diagram step's Open in… went to: its pattern in Edit, its
@@ -2238,6 +2245,8 @@ export const ANALYTICS_EVENTS = {
   diagramStepOpened: 'diagram step opened',
   /** A step's instruction written, once a sitting at a field: whether writing on the cards is found and used. */
   diagramInstructionEdited: 'diagram instruction edited',
+  /** A step's number in a text linked to its step, or let go: whether links are used, and by which way in. */
+  diagramStepLinkChanged: 'diagram step link changed',
   /** An uploaded picture turned or flipped from the step detail or the Step pane. */
   diagramPicturePosed: 'diagram picture posed',
   /** A step's fresh flat pose carried from the step before it, or why not: whether the carry lands. */

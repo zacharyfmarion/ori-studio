@@ -50,6 +50,7 @@ import {
   withUnder,
 } from '../annotate/annotationModel';
 import { followAreaRecords, recordAreaBeforeEdit } from '../zoom/areaRecord';
+import type { LinkedText } from '../stepLinks/stepLinkText';
 import { marksIntoUnits, startsWhole } from '../zoom/zoomFrames';
 import { stepReach } from '../zoom/zoomModel';
 import {
@@ -574,6 +575,9 @@ function creasePatternRender(
 
 /** A flat fold's render. */
 export type DiagramFlatRender = Extract<DiagramCpRender, { mode: 'folded-flat' }>;
+
+/** A step shown as Simulated: the simulator's model at a fold %, from a camera (D19). */
+export type DiagramSimulatedRender = Extract<DiagramCpRender, { mode: 'simulated' }>;
 
 /**
  * Whether a render draws its fold in Perspective 3D: a flat fold whose layers
@@ -1974,6 +1978,13 @@ export interface DiagramDocument {
   titleBlockContent?: DiagramTitleBlockContent;
   /** Which steps have the app draw their fold lines (`foldLines/`); absent where none was ever asked. */
   foldLines?: DiagramFoldLines;
+  /**
+   * The step numbers in the diagram's words that follow their steps
+   * (`stepLinks/`), by the id of the step whose instruction, or of the mark
+   * whose text, they are in; absent where none is linked. Kept up as every
+   * edit lands (`settleStepLinks`).
+   */
+  stepLinks?: Readonly<Record<string, LinkedText>>;
   /** What a newer build wrote here that this build cannot read, written back as it came. */
   newer?: DiagramNewerFields;
 }
@@ -2215,6 +2226,17 @@ export interface DiagramNewerFields {
   foldLines?: {
     readonly fields?: Readonly<Record<string, unknown>>;
     readonly steps?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  };
+  /**
+   * Fields of the linked step numbers this build has no name for, and the
+   * texts whose links it does not read — one with such a field, and one in a
+   * step or a mark of a newer build's — each under its id, as they came: their
+   * numbers are plain here, and they are written back until one is linked in
+   * that text here.
+   */
+  stepLinks?: {
+    readonly fields?: Readonly<Record<string, unknown>>;
+    readonly texts?: Readonly<Record<string, unknown>>;
   };
 }
 
@@ -3563,7 +3585,8 @@ function jsonOnce(value: object): string {
  * Everything a newer build wrote that this build carries without reading, as
  * JSON, one part each: its steps and turns, the annotations and assets this
  * build cannot read, and the document's own fields, page fields, style, page
- * arrangements, title block parts and fold line fields it does not read. An asset or a thumbnail named anywhere in it is kept, since
+ * arrangements, title block parts, fold line fields and linked step numbers it
+ * does not read. An asset or a thumbnail named anywhere in it is kept, since
  * only that newer build knows what the name is for. The thumbnails carried
  * for those steps are no part of it: they are what it keeps.
  */
@@ -3590,6 +3613,7 @@ export function carriedJson(
     newer?.pageArrangements,
     newer?.titleBlockContent,
     newer?.foldLines,
+    newer?.stepLinks,
   ]) {
     if (part) parts.push(jsonOnce(part));
   }

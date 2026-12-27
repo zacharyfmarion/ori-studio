@@ -22,7 +22,17 @@
 /* The label and its help mark, on one line as a `FieldRow`'s are, at the
    label's size so the line is no taller than the label alone. */
 .head {
+  position: relative;
   font-size: 0.74rem;
+}
+
+/* A button at the end of the label's line, over it: the line keeps its height. */
+.action {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  display: flex;
+  translate: 0 -50%;
 }
 
 /* Named for assistive technology only; the section title shows it. */

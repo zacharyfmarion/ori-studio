@@ -168,6 +168,8 @@
   "diagramExport": {
     "arrowsLeftOut": "Las flechas de ampliación solo se imprimen en las páginas; los archivos de pasos las omiten.",
     "bleedNote": "con {{bleed}} mm de sangrado",
+    "brokenLinkStep": "Se eliminó un paso al que se refiere el paso {{steps}}, así que su número se imprime como «?».",
+    "brokenLinkSteps": "Se eliminaron pasos a los que se refieren los pasos {{steps}}, así que sus números se imprimen como «?».",
     "confirmPdf": "Exportar PDF",
     "confirmSvg": "Exportar SVG",
     "confirmZip": "Exportar {{format}} en un ZIP",
@@ -206,6 +208,7 @@
     "moreSteps_one": "{{count}} más",
     "moreSteps_many": "{{count}} más",
     "moreSteps_other": "{{count}} más",
+    "newBadge": "Nuevo",
     "nextFile": "Paso siguiente",
     "nextPage": "Página siguiente",
     "nextSpread": "Doble página siguiente",
@@ -582,6 +585,7 @@
     "paperStyleHelp": "Solo para este vídeo.",
     "pattern": "Patrón de pliegues",
     "patternHelp": "Muestra el patrón de pliegues de cada paso encima del modelo.",
+    "patternHelpBeside": "Muestra el patrón de pliegues de cada paso a la derecha del modelo.",
     "position": "Posición en el vídeo",
     "positionOf": "{{time}} de {{total}}",
     "rate": "Velocidad personalizada",
@@ -1056,6 +1060,10 @@
     "failedTitle": "La planificación falló",
     "message": "Esta secuencia contiene pliegues aproximados. Si este patrón de pliegues proviene de «Detectar CP desde imagen», la detección puede haber convergido en una solución inexacta. Verifica que todos los puntos de referencia sean correctos.",
     "title": "Pliegues aproximados"
+  },
+  "saveCopy": {
+    "filename": "{{name}} copia",
+    "title": "Guardar una copia"
   },
   "selectByIndex": {
     "available": "Disponibles: {{ids}}",

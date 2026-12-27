@@ -8,7 +8,9 @@
 //!    *  `limits` may be undefined. A pattern with creases folded short of
 //!    *  flat lands in 3D with one order: the first of `orders` (FOLD
 //!    *  `faceOrders` over witnesses in the file's coordinates) or of the
-//!    *  file's own that its gate accepts, else Edit's search's. */
+//!    *  file's own that its gate accepts, else Edit's search's. After a
+//!    *  step, the first order listed, or the one Edit's search is asked for,
+//!    *  leaves the layers that did not move as they are, when one does. */
 //!   import_cp(file: { format: 'cp' | 'fold' | 'ori' | 'orh'; sample?: boolean;
 //!       orders?: { faces: [number, number][]; orders: [number, number, 1 | -1][] }[] },
 //!     bytes: Uint8Array, target: ImportTarget, limits?: ImportLimits):
@@ -80,7 +82,8 @@
 //!    *  the Collapse in 3D with one order, as Import CP lands a pattern with
 //!    *  angles, and the answer's `spatial` is set. With `keepOrder`, the
 //!    *  orders are those that leave the state's layers as they are in the
-//!    *  paper that moves as one, or every order when none does. */
+//!    *  paper that moves as one, with `others` when there are more; or
+//!    *  every order when none does. */
 //!   collapse_open(state: number,
 //!     named: {
 //!       creases: { a: [number, number]; b: [number, number];
@@ -91,7 +94,7 @@
 //!         letter: 'mountain' | 'valley' }[] },
 //!     limits?: ImportLimits,
 //!     held?: [number, number] | null,
-//!     keepOrder?: boolean): Outcome<ImportOpened & { held?: {
+//!     keepOrder?: boolean): Outcome<ImportOpened & { others?: true; held?: {
 //!       at: [number, number]; pieces: [number, number][][];
 //!       piece: number; root: number } }>;
 //!   /** Collapse: the `collapse` op one listed order per component lands,
@@ -336,9 +339,9 @@ impl FoldEngine {
     /// under an import's handle. The paper under `held`, a sheet point or
     /// `undefined` or `null`, holds still; with none, the paper that keeps
     /// the most of the sheet where it was. With `keep_order`, only the orders
-    /// that leave the state's layers as they are, when there is one. Both
-    /// last, so a caller from before them holds the most paper and lists
-    /// every order.
+    /// that leave the state's layers as they are, when there is one, and
+    /// whether there are `others`. Both last, so a caller from before them
+    /// holds the most paper and lists every order.
     pub fn collapse_open(
         &mut self,
         state: u32,

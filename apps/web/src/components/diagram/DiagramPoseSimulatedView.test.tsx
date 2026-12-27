@@ -1,10 +1,11 @@
-import { act, type ComponentProps } from 'react';
+import { act, type ComponentProps, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { PostHogClientLike } from '../../analytics/bootstrap';
 import { AnalyticsRuntimeProvider } from '../../analytics/runtime';
 import type { KnownCreases } from '../../diagram/capture/captureCreases';
 import type { DiagramSimulatedPose } from '../../diagram/capture/useDiagramSimulatedPose';
+import { poseTurnSource } from '../../diagram/capture/usePoseTurn';
 import {
   DEFAULT_DIAGRAM_STYLE,
   DEFAULT_SIMULATED_VIEW,
@@ -12,6 +13,8 @@ import {
 } from '../../diagram/document/diagramDocument';
 import type { DiagramSimulatedHand } from '../../diagram/capture/useDiagramSimulatedHand';
 import type { SimulatorShortcutId } from '../../keyboard/shortcuts';
+import type { SimulatorViewHandle } from '../../simulator/simulatorViewRegistry';
+import type { SimulatorViewportHandle } from '../../simulator/SimulatorViewport';
 import type { SimulatorToolWindowModel } from '../../simulator/tools/actions';
 import type { SimulatorToolId } from '../../simulator/tools/types';
 import { accessibleName, allByRole, byRole } from '../../test/roleQueries';
@@ -20,9 +23,10 @@ import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramPoseSimulatedView } from './DiagramPoseSimulatedView';
 
 /**
- * Pose's Simulated view keeps its stage as it was: Fold's floor is the 3D
- * view's alone (`implementation-plans/pose-floor-rotation.md`, section 4).
- * A step whose saved shape this build cannot put back keeps its picture, with
+ * Pose's Simulated view. With Turn Model on it lays the floor and the rings
+ * round the model, and with it off nothing
+ * (`implementation-plans/diagram-simulated-copy-view-and-turn-model.md`,
+ * part B). A step whose saved shape this build cannot put back keeps its picture, with
  * Fold Again (`implementation-plans/diagram-outdated-simulated-shape.md`).
  * While it runs, the simulator's tools are on its canvas and its rail, their
  * window in the stage's corner, Simulate's rows on its right-click, and on a
@@ -32,21 +36,38 @@ import { DiagramPoseSimulatedView } from './DiagramPoseSimulatedView';
  */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const simulated = vi.hoisted(() => ({ pose: null as DiagramSimulatedPose | null }));
+const simulated = vi.hoisted(() => ({
+  pose: null as DiagramSimulatedPose | null,
+  /** What the view asked its simulator for. */
+  options: null as Record<string, unknown> | null,
+}));
 vi.mock('../../diagram/capture/useDiagramSimulatedPose', () => ({
-  useDiagramSimulatedPose: () => simulated.pose,
+  useDiagramSimulatedPose: (options: Record<string, unknown>) => {
+    simulated.options = options;
+    return simulated.pose;
+  },
 }));
 const layout = vi.hoisted(() => ({ phone: false }));
 vi.mock('../../platform/phoneLayout', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/phoneLayout')>()),
   useIsPhoneLayout: () => layout.phone,
 }));
-/** What the canvas was handed of the tools. */
+/** What the canvas was handed of the tools and of Turn Model. */
 const canvas = vi.hoisted(() => ({ props: null as Record<string, unknown> | null }));
 vi.mock('../../simulator/SimulatorViewport', () => ({
-  SimulatorViewport: (props: { ariaLabel?: string; className?: string; title?: string }) => {
+  SimulatorViewport: (props: {
+    ariaLabel?: string;
+    className?: string;
+    title?: string;
+    overlay?: ReactNode;
+  }) => {
     canvas.props = props;
-    return <canvas aria-label={props.ariaLabel} title={props.title} className={props.className} />;
+    return (
+      <>
+        <canvas aria-label={props.ariaLabel} title={props.title} className={props.className} />
+        {props.overlay}
+      </>
+    );
   },
 }));
 
@@ -118,6 +139,16 @@ function fakeHand(
   } as unknown as DiagramSimulatedHand;
 }
 
+/** Turn Model on the model, its rings `up` or not, with no frame drawn yet. */
+function fakeTurn(up: boolean) {
+  return {
+    up,
+    source: { ...poseTurnSource(), restart: vi.fn() },
+    focus: { focus: () => null, subscribe: () => () => undefined, leave: () => undefined },
+    gesture: up ? { down: () => false, move: () => false, end: () => false } : undefined,
+  } satisfies DiagramSimulatedPose['turn'];
+}
+
 const PROPS: ComponentProps<typeof DiagramPoseSimulatedView> = {
   stepId: 'step-1',
   scope: {} as DiagramCpScope,
@@ -125,7 +156,7 @@ const PROPS: ComponentProps<typeof DiagramPoseSimulatedView> = {
   render: { foldPercent: 100, view: DEFAULT_SIMULATED_VIEW },
   style: DEFAULT_DIAGRAM_STYLE,
   annotations: null,
-  onSave: async () => undefined,
+  onSave: async () => null,
   wantsSave: () => false,
   fallback: <img src="fallback.svg" alt="" />,
   // The transport goes to the detail's Pose bar: here a toolbar of its own, marked as the detail
@@ -165,7 +196,11 @@ beforeEach(() => {
     rewind: () => undefined,
     runVerb: vi.fn(),
     hand: fakeHand(),
+    turn: fakeTurn(false),
+    floor: { shown: () => null, subscribe: () => () => undefined },
   };
+  // jsdom draws no canvas: the rings' layers find no context, and draw nothing.
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   layout.phone = false;
   canvas.props = null;
   localStorage.clear();
@@ -249,11 +284,65 @@ function layOutStage() {
   } as DOMRect);
 }
 
-it('lays nothing under its canvas: no floor on the Simulated view’s stage', () => {
+it('lays nothing round its canvas with Turn Model off: no floor, no rings, and the orbit’s hint', () => {
   show();
+  expect(simulated.options).toMatchObject({ stepId: 'step-1', turnModel: false });
   expect(host.querySelector('[data-status="ready"] canvas')).not.toBeNull();
   expect(host.querySelector('[data-under]')).toBeNull();
   expect(host.querySelector('[data-fold-floor]')).toBeNull();
+  expect(host.querySelector('[data-fold-rings]')).toBeNull();
+  expect(canvas.props).toMatchObject({ gesture: undefined, overlay: undefined });
+  expect(stageHint()).toBe('Drag to turn · Double-click to reset');
+});
+
+it('lays the floor and the rings round the model with Turn Model on, lends the canvas their press, and says how to turn it', () => {
+  layOutStage();
+  const turn = fakeTurn(true);
+  simulated.pose = { ...simulated.pose!, turn };
+  show(null, { turnModel: true });
+  expect(simulated.options).toMatchObject({ turnModel: true });
+  const [floor, far, near] = [
+    '[data-fold-floor]',
+    '[data-fold-rings="far"]',
+    '[data-fold-rings="near"]',
+  ].map((selector) => stage().querySelector(selector)!);
+  const model = stage().querySelector('canvas[aria-label]')!;
+  // Floor, far halves, the paper, the near halves: the order the 3D view paints them in.
+  const follows = (a: Element, b: Element) =>
+    (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  expect([follows(floor!, far!), follows(far!, model), follows(model, near!)]).toEqual([
+    true,
+    true,
+    true,
+  ]);
+  expect(far!.getAttribute('data-ground')).toBe('stage');
+  expect(near!.getAttribute('data-ground')).toBe('stage');
+  // The rings' press beside the tools', which stay on the canvas.
+  expect(canvas.props).toMatchObject({ gesture: turn.gesture, toolInput: TOOL_INPUT });
+  expect(stageHint()).toBe('Drag a ring to turn the model · Drag elsewhere to turn the view');
+
+  // A tool with something to say still has the corner, the rings where they were.
+  simulated.pose = { ...simulated.pose, hand: fakeHand('pin') };
+  show(null, { turnModel: true });
+  expect(toolWindow()).not.toBeNull();
+  expect(stageHint()).toBeNull();
+  expect(stage().querySelector('[data-fold-rings="far"]')).toBe(far);
+});
+
+it('counts Turn Model’s turn from the upright the bar’s Set Upright sets', () => {
+  const said: string[] = [];
+  const turn = fakeTurn(true);
+  turn.source.restart.mockImplementation(() => void said.push('count restarted'));
+  const viewport = { setUpright: () => void said.push('set upright') };
+  simulated.pose = {
+    ...simulated.pose!,
+    turn,
+    viewportRef: { current: viewport as unknown as SimulatorViewportHandle },
+  };
+  const registerLiveView = vi.fn((_view: SimulatorViewHandle) => () => undefined);
+  show(null, { registerLiveView, turnModel: true });
+  act(() => registerLiveView.mock.calls[0]![0].setUpright());
+  expect(said).toEqual(['set upright', 'count restarted']);
 });
 
 it('keeps the picture of a step whose saved shape this build cannot put back, with Fold Again', () => {

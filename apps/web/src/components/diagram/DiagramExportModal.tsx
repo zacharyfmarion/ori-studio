@@ -1,8 +1,9 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BookOpen, FileText, Film, Images } from 'lucide-react';
 import type { DiagramDocument } from '../../diagram/document/diagramDocument';
 import type { DiagramExportDependencies } from '../../diagram/export/useDiagramExport';
+import { readBoolean, storageKey, STORAGE_KEYS, writeBoolean } from '../../lib/storage';
 import {
   useDiagramExportUiStore,
   type DiagramExportRequest,
@@ -49,6 +50,7 @@ export function DiagramExportDialog({
   const { tab } = request;
   const kind = useLastShown(tab, FILES);
   const video = useLastShown(tab, ['video']);
+  const isVideoNew = useIsVideoNew(video !== null);
   return (
     <ExportWindow
       title={t('dialogs:diagramExport.title', 'Export diagram')}
@@ -74,6 +76,7 @@ export function DiagramExportDialog({
           value: 'video',
           label: t('dialogs:diagramExport.video', 'Video'),
           icon: <Film size={14} aria-hidden="true" />,
+          badge: isVideoNew ? t('dialogs:diagramExport.newBadge', 'New') : undefined,
         },
       ]}
     >
@@ -89,4 +92,19 @@ export function DiagramExportDialog({
       {video && <DiagramVideoPage active={tab === video} close={close} />}
     </ExportWindow>
   );
+}
+
+const VIDEO_SEEN_KEY = storageKey(STORAGE_KEYS.diagramVideoSeen);
+
+/**
+ * Whether the Video tab is still to be pointed out: until it has been opened
+ * once on this device. The window it is first opened in points it out to the
+ * end, so that no tab changes its width as it is pressed.
+ */
+function useIsVideoNew(opened: boolean): boolean {
+  const [isNew] = useState(() => !readBoolean(VIDEO_SEEN_KEY, false));
+  useEffect(() => {
+    if (opened) writeBoolean(VIDEO_SEEN_KEY, true);
+  }, [opened]);
+  return isNew;
 }

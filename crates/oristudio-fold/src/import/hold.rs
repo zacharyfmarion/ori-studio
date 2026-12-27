@@ -29,13 +29,8 @@
 //!   leaves the paper on both sides of it in one piece.
 //!
 //! The pieces are read from the faces' isometries alone, before any layer
-//! order: what an import derives first, and cheaply.
-//!
-//! **The order it had** ([`kept_order`]). Paper still joined by creases the
-//! step left alone moved as one, so its layers are still stacked as they
-//! were, the other way up where it turned over. A crease the step folded,
-//! opened or turned round joins nothing: what lies on its two sides may have
-//! passed one another.
+//! order: what an import derives first, and cheaply. How the layers of the
+//! paper that moved as one lie is [`super::keep`]'s.
 //!
 //! **In 3D** (`implementation-plans/fold-collapse-fold-angles.md`, D7) a
 //! face's motion is its pose after the previous state's place for its paper,
@@ -48,39 +43,48 @@
 //! chooses is found as it is flat.
 
 use oristudio_geometry::convex;
-use oristudio_layer_order::FacePair;
 
 #[cfg(feature = "kernel")]
 use super::ImportedSpatial;
 use super::placement::Placement;
 use super::{HeldPoint, face_under};
-use crate::complete::{FixedKind, FixedPair};
 use crate::isometry::Isometry;
 use crate::numerics::{MIN_FEATURE, TOL};
 use crate::pattern::{Face, FaceId};
+use crate::reversal::StateRef;
 #[cfg(feature = "kernel")]
 use crate::spatial::Pose;
 use crate::state::{Geometry, State, StateParts, sheet_checks};
-use crate::union_find::UnionFind;
-use crate::unordered::Unordered;
 
 type Point = [f64; 2];
 
 /// Two motions are one within this, entry by entry (see the module docs).
 const SAME_MOTION: f64 = MIN_FEATURE / 4.0;
 
-/// How a face moved from where the previous state has its paper (see the
-/// module docs): an isometry of the table, or a pose in 3D.
+/// A face's place, and how it moved to it from where the previous state has
+/// its paper (see the module docs): an isometry of the table, or a pose in 3D.
 pub(crate) trait Motion: Copy {
+    /// Where `state` has its face at position `face`. A 3D state has no
+    /// isometry for one.
+    fn of(state: StateRef<'_>, face: usize) -> Option<Self>;
+
     /// The motion that takes the paper from `was`, the previous state's
     /// place for it, to this place.
-    fn since(&self, was: &Isometry) -> Self;
+    fn since(&self, was: &Self) -> Self;
 
     /// Whether two motions are one: entry by entry within [`SAME_MOTION`].
     fn same(&self, other: &Self) -> bool;
 }
 
 impl Motion for Isometry {
+    fn of(state: StateRef<'_>, face: usize) -> Option<Isometry> {
+        match state {
+            StateRef::Flat(state) => state.geometry().isometries.get(face).copied(),
+            #[cfg(feature = "kernel")]
+            StateRef::Spatial(_) => None,
+        }
+    }
+
     fn since(&self, was: &Isometry) -> Isometry {
         self.after(&was.inverse())
     }
@@ -92,8 +96,15 @@ impl Motion for Isometry {
 
 #[cfg(feature = "kernel")]
 impl Motion for Pose {
-    fn since(&self, was: &Isometry) -> Pose {
-        self.compose(&Pose::embed(was).inverse())
+    fn of(state: StateRef<'_>, face: usize) -> Option<Pose> {
+        match state {
+            StateRef::Flat(_) => Isometry::of(state, face).map(|place| Pose::embed(&place)),
+            StateRef::Spatial(state) => state.poses().get(face).copied(),
+        }
+    }
+
+    fn since(&self, was: &Pose) -> Pose {
+        self.compose(&was.inverse())
     }
 
     fn same(&self, other: &Pose) -> bool {
@@ -113,36 +124,32 @@ fn within<'a>(a: impl Iterator<Item = &'a f64>, b: impl Iterator<Item = &'a f64>
 /// difference.
 const SAME_AREA: f64 = MIN_FEATURE * MIN_FEATURE;
 
-/// The previous state's paper, face by face: where each face is on the sheet
-/// and where the state has it. Read once, to find the face under a point of
-/// every face of the pattern, by [`State::face_at`]'s rule.
-struct Before<'a> {
-    state: &'a State,
+/// Faces on the sheet, read once to find the one under each of many points,
+/// by [`State::face_at`]'s rule: a state's, for every face of a pattern read
+/// after it.
+pub(super) struct SheetFaces {
     polygons: Vec<Vec<Point>>,
     boxes: Vec<[f64; 4]>,
 }
 
-impl<'a> Before<'a> {
-    fn of(state: &'a State) -> Before<'a> {
-        let polygons: Vec<Vec<Point>> = state
-            .faces()
-            .iter()
-            .map(|f| f.ring.iter().map(|v| state.vertices()[v.index()]).collect())
-            .collect();
+impl SheetFaces {
+    pub(super) fn of(faces: &[Face], vertices: &[Point]) -> SheetFaces {
+        let polygons = polygons(faces, vertices);
         let boxes = polygons
             .iter()
             .map(|ring| convex::bounding_box(ring))
             .collect();
-        Before {
-            state,
-            polygons,
-            boxes,
-        }
+        SheetFaces { polygons, boxes }
+    }
+
+    /// The middle of each face, by position.
+    pub(super) fn middles(&self) -> impl Iterator<Item = Option<Point>> + '_ {
+        self.polygons.iter().map(|ring| convex::centroid(ring))
     }
 
     /// The one face, by position, that holds `p` by more than the tolerance;
     /// None on a crease, or off the paper.
-    fn face_at(&self, p: Point) -> Option<usize> {
+    pub(super) fn at(&self, p: Point) -> Option<usize> {
         let mut hits =
             self.polygons
                 .iter()
@@ -158,51 +165,32 @@ impl<'a> Before<'a> {
         let (first, _) = hits.next()?;
         hits.next().is_none().then_some(first)
     }
-
-    /// The isometry of [`Before::face_at`]'s face.
-    fn isometry_at(&self, p: Point) -> Option<Isometry> {
-        let face = self.face_at(p)?;
-        self.state.geometry().isometries.get(face).copied()
-    }
 }
 
-/// How `previous` stacks the faces of `unordered`, flat parts read after it
-/// whose creases it dated, that the creases older than this step still join
-/// (see the module docs): as seeds, one for each two that lie on one another.
-pub(crate) fn kept_order(previous: &State, unordered: &Unordered) -> Vec<FixedPair> {
-    let mut joined = UnionFind::new(unordered.parts().faces.len());
-    for (crease, faces) in unordered.joints() {
-        if let [Some(f), Some(g)] = faces.map(|face| unordered.position(face))
-            && crease.made_at <= previous.step()
-        {
-            joined.join(f, g);
+/// The previous state's paper, face by face: where each face is on the sheet
+/// and where the state has it.
+struct Before<'a> {
+    state: &'a State,
+    faces: SheetFaces,
+}
+
+impl<'a> Before<'a> {
+    fn of(state: &'a State) -> Before<'a> {
+        Before {
+            state,
+            faces: SheetFaces::of(state.faces(), state.vertices()),
         }
     }
-    let before = Before::of(previous);
-    let places = &unordered.geometry().isometries;
-    // Per face: what it is joined to, the face it was part of, and whether it has turned over since.
-    let was: Vec<Option<(usize, FaceId, bool)>> = (unordered.parts().faces.iter().zip(places))
-        .enumerate()
-        .map(|(f, (face, place))| {
-            let old = before.face_at(unordered.face_witness(face.id)?)?;
-            let turned = previous.geometry().isometries[old].front_up() != place.front_up();
-            Some((joined.root(f), previous.faces()[old].id, turned))
-        })
-        .collect();
-    let kept = |pair: &FacePair| {
-        let (piece, f, turned) = was[unordered.position(pair.lo())?]?;
-        let (other, g, _) = was[unordered.position(pair.hi())?]?;
-        let above = previous.order().above(f, g).filter(|_| piece == other)?;
-        let [upper, lower] = if above == turned {
-            [pair.hi(), pair.lo()]
-        } else {
-            [pair.lo(), pair.hi()]
-        };
-        let kind = FixedKind::Seed;
-        Some(FixedPair { upper, lower, kind })
-    };
-    let pairs = unordered.problem().variables();
-    pairs.iter().filter_map(kept).collect()
+
+    /// Where the state has the paper at `p`: the place of the one face
+    /// [`SheetFaces::at`] finds there.
+    fn place_at<M: Motion>(&self, p: Point) -> Option<M> {
+        M::of(self.state.into(), self.faces.at(p)?)
+    }
+
+    fn isometry_at(&self, p: Point) -> Option<Isometry> {
+        self.place_at(p)
+    }
 }
 
 /// A piece of the paper that moves as one (see the module docs).
@@ -285,7 +273,7 @@ fn pieces<M: Motion>(before: &Before, polygons: &[Vec<Point>], places: &[M]) -> 
         let Some(place) = places.get(f) else {
             continue;
         };
-        let Some(was) = convex::centroid(ring).and_then(|middle| before.isometry_at(middle)) else {
+        let Some(was) = convex::centroid(ring).and_then(|middle| before.place_at(middle)) else {
             continue;
         };
         let motion = place.since(&was);

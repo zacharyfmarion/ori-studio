@@ -102,8 +102,9 @@ bent folds every frame, on the GPU too.
 - `apps/web/src/diagram/pictures/diagramPaperStyle.ts` (the constant),
   `components/diagram/DiagramPoseSimulatedView.tsx`,
   `diagram/capture/useDiagramSimulatedPose.ts`,
-  `store/workspaceStore/diagramPatternSources.ts` (the headless 0% capture,
-  moved there from `diagramCapture.ts` on main).
+  `store/workspaceStore/diagramPatternSources.ts` (the headless captures,
+  moved there from `diagramCapture.ts` on main: the flat sheet at 0%, and,
+  since #872, a step's saved shape for Copy view from).
 
 ## Checklist
 
@@ -125,7 +126,8 @@ bent folds every frame, on the GPU too.
 - [x] A fold short of the angle keeps a fold's ends: no erode gap, in the
   rule, the shader and the scene, with tests.
 - [x] The headless 0% capture keeps the rule where main moved it
-  (`simulateFlatFrom`), with a test that fails without it.
+  (`simulateFlatFrom`, now `simulatedStillsFrom`), with a test that fails
+  without it.
 - [x] Merged with main's shortest aux crease (#863): a fold short of the angle
   is measured by its whole fold, and an aux crease's ends retreat per frame,
   in the scene, the shader and the fallback, with tests (the scene's fails
@@ -134,3 +136,6 @@ bent folds every frame, on the GPU too.
   with one pair of programs, so what the fold rule's uniforms hold is kept
   with the programs (`MeshPrograms.foldRule`), not with a mesh; two tests draw
   two meshes on one canvas, and both fail with a per-mesh cache.
+- [x] Merged with main's Copy view on Simulated steps (#872): its new
+  headless picture of a step's saved shape (`simulateShape`, beside the flat
+  sheet's, both in `simulatedStillsFrom`) draws with the rule too, with a test.

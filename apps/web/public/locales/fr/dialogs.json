@@ -168,6 +168,8 @@
   "diagramExport": {
     "arrowsLeftOut": "Les flèches d’agrandissement ne s’impriment que sur les pages ; les fichiers d’étape les omettent.",
     "bleedNote": "avec {{bleed}} mm de fond perdu",
+    "brokenLinkStep": "Une étape à laquelle l’étape {{steps}} se réfère a été supprimée\u00a0: son numéro s’imprime «\u00a0?\u00a0».",
+    "brokenLinkSteps": "Des étapes auxquelles les étapes {{steps}} se réfèrent ont été supprimées\u00a0: leurs numéros s’impriment «\u00a0?\u00a0».",
     "confirmPdf": "Exporter le PDF",
     "confirmSvg": "Exporter le SVG",
     "confirmZip": "Exporter les {{format}} en ZIP",
@@ -206,6 +208,7 @@
     "moreSteps_one": "{{count}} autre",
     "moreSteps_many": "{{count}} autres",
     "moreSteps_other": "{{count}} autres",
+    "newBadge": "Nouveau",
     "nextFile": "Étape suivante",
     "nextPage": "Page suivante",
     "nextSpread": "Double page suivante",
@@ -582,6 +585,7 @@
     "paperStyleHelp": "Pour cette vidéo uniquement.",
     "pattern": "Patron de plis",
     "patternHelp": "Affiche le patron de plis de chaque étape au-dessus du modèle.",
+    "patternHelpBeside": "Affiche le patron de plis de chaque étape à droite du modèle.",
     "position": "Position dans la vidéo",
     "positionOf": "{{time}} sur {{total}}",
     "rate": "Vitesse personnalisée",
@@ -1056,6 +1060,10 @@
     "failedTitle": "Échec de la planification",
     "message": "Cette séquence contient des plis approximatifs. Si ce patron de pliage provient de « Détecter le CP depuis une image », la détection a peut-être convergé vers une solution inexacte. Vérifiez que tous les points de référence sont corrects.",
     "title": "Plis approximatifs"
+  },
+  "saveCopy": {
+    "filename": "{{name}} copie",
+    "title": "Enregistrer une copie"
   },
   "selectByIndex": {
     "available": "Disponible : {{ids}}",

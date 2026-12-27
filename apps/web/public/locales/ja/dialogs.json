@@ -164,6 +164,8 @@
   "diagramExport": {
     "arrowsLeftOut": "拡大の矢印はページにだけ印刷され、ステップごとのファイルには含まれません。",
     "bleedNote": "裁ち落とし {{bleed}} mm 付き",
+    "brokenLinkStep": "ステップ {{steps}} が参照するステップは削除されたため、その番号は「?」と印刷されます。",
+    "brokenLinkSteps": "ステップ {{steps}} が参照するステップは削除されたため、その番号は「?」と印刷されます。",
     "confirmPdf": "PDF を書き出す",
     "confirmSvg": "SVG を書き出す",
     "confirmZip": "{{format}} を ZIP で書き出す",
@@ -198,6 +200,7 @@
     "modelSize": "モデルの大きさ",
     "modelSizeHelp": "「折り図に合わせる」はモデルが小さくなると拡大します。「いっぱい」は各ステップをファイルに収まる最大の大きさで描きます。「同じ縮尺」は拡大しないため、折るにつれてモデルが小さくなります。",
     "moreSteps_other": "ほか {{count}} 件",
+    "newBadge": "新機能",
     "nextFile": "次のステップ",
     "nextPage": "次のページ",
     "nextSpread": "次の見開き",
@@ -556,6 +559,7 @@
     "paperStyleHelp": "この動画だけに使われます。",
     "pattern": "展開図",
     "patternHelp": "各ステップの展開図を、モデルの上側に表示します。",
+    "patternHelpBeside": "各ステップの展開図を、モデルの右側に表示します。",
     "position": "動画内の位置",
     "positionOf": "{{total}} 中 {{time}}",
     "rate": "カスタム速度",
@@ -984,6 +988,10 @@
     "failedTitle": "計画に失敗しました",
     "message": "この手順には近似の折りが含まれています。この展開図が「画像から CP を検出」で作られたものなら、検出が不正確な結果に収束した可能性があります。基準点が正しいか確認してください。",
     "title": "近似の折り"
+  },
+  "saveCopy": {
+    "filename": "{{name}}のコピー",
+    "title": "コピーを保存"
   },
   "selectByIndex": {
     "available": "利用可能: {{ids}}",

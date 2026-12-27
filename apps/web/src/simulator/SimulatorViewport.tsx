@@ -380,8 +380,11 @@ export interface SimulatorViewportProps {
   /**
    * A pointer gesture the host lends the canvas: Pose's rings. It is asked
    * first on every press, move and release, before the tool input and the
-   * orbit, and an event it takes goes no further. A press it takes is its own
-   * to the end:
+   * orbit, and an event it takes goes no further. With {@link toolInput}, the
+   * fingers down are counted before it, as they are before a tool: two of them
+   * are a pinch, never its, and one that makes a pinch of a press it holds is
+   * told to it, so it puts back what it had in hand. A press it takes is its
+   * own to the end:
    *   - the camera holds a drag from that press until its pointer is released,
    *     cancelled or loses its capture, whatever the gesture answers then
    *     (one it dropped early, on Escape or a second finger, answers false),
@@ -476,6 +479,7 @@ export function SimulatorViewport({
   // without tools keeps the single-pointer handling it always had.
   const arbiterRef = useRef<TouchArbiter | null>(null);
   const toolInputRef = useRef(toolInput);
+  const gestureRef = useRef(gesture);
   // The host gesture's presses (`gesture`): those it took and that are still
   // down, by pointer, which hold the camera's drag; and whether it took each of
   // the last two presses, the two of a double click.
@@ -790,27 +794,30 @@ export function SimulatorViewport({
   );
 
   /**
-   * The canvas's cursor, when it has tools: what a press here would do. Set
-   * inline, as Edit's is, so the global `.simulator-canvas` rule is left alone;
-   * a surface without tools keeps that rule's grab hand.
+   * The canvas's cursor, when it has tools: what a press here would do, over
+   * something the host's gesture would take first. Set inline, as Edit's is, so
+   * the global `.simulator-canvas` rule is left alone; a surface without tools
+   * keeps that rule's grab hand.
    */
   const updateCursor = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const input = toolInputRef.current;
     canvas.style.cursor = input
-      ? simulatorCanvasCursor({
+      ? (gestureRef.current?.cursor?.() ??
+        simulatorCanvasCursor({
           tool: input.cursor,
           orbiting: orbitPointer.active(),
           pulling: dragRef.current?.grabsPaper ?? false,
           refused: input.refused ?? false,
           navigateModifierHeld: readHeldModifiers().meta,
-        })
+        }))
       : '';
   }, [orbitPointer]);
 
   useEffect(() => {
     toolInputRef.current = toolInput;
+    gestureRef.current = gesture;
     updateCursor();
   });
 
@@ -892,6 +899,19 @@ export function SimulatorViewport({
     return true;
   };
 
+  /** A pointer let go, told to the host's gesture; whether the press was the gesture's, so nothing else ends with it. */
+  const endGesturePress = (event: ReactPointerEvent<HTMLCanvasElement>): boolean => {
+    const took = gesture?.end(event) ?? false;
+    const gesturePress = releaseGesturePress(event.pointerId);
+    if (!took && !gesturePress) return false;
+    updateCursor();
+    return true;
+  };
+
+  /** A pointer let go, counted off the fingers down; null on a surface without tools, which counts none. */
+  const liftFinger = (event: ReactPointerEvent<HTMLCanvasElement>) =>
+    toolInputRef.current && arbiterRef.current ? arbiterRef.current.up(event.nativeEvent) : null;
+
   /** Drop the tool gesture in flight, with nothing to show for it. */
   function abandonGesture(): boolean {
     const drag = dragRef.current;
@@ -915,30 +935,39 @@ export function SimulatorViewport({
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     if (!interactiveRef.current) return;
-    // The host's gesture first, before the tool and the orbit: a press it
+    const input = toolInputRef.current;
+    if (input) {
+      // The fingers first, whoever gets the press: one the host's gesture takes
+      // is counted too, or the next would pass for the only one down.
+      arbiterRef.current ??= createTouchArbiter();
+      const verdict = arbiterRef.current.down(event.nativeEvent);
+      // A second finger turns the press into a pinch: whatever the first one
+      // started — a box, an orbit — goes, and nothing of it is applied.
+      const aborted = verdict.abort.includes('canvas');
+      if (aborted) {
+        abandonOrbit();
+        abandonGesture();
+      }
+      if (verdict.action !== 'forward') {
+        // The host's gesture hears of it only while it holds that first finger,
+        // and puts back what it had in hand.
+        if (aborted && gesturePressesRef.current.size > 0) gesture?.down(event);
+        updateCursor();
+        if (verdict.action === 'transform') event.currentTarget.setPointerCapture(event.pointerId);
+        return;
+      }
+    }
+    // The host's gesture next, before the tool and the orbit: a press it
     // takes is its own to the end (`gesture`).
     const took = gesture?.down(event) ?? false;
     tookPressesRef.current = [tookPressesRef.current[1], took];
     if (took) {
       holdGesturePress(event.pointerId);
+      updateCursor();
       return;
     }
-    const input = toolInputRef.current;
     if (!input) {
       orbitPointer.down(event);
-      return;
-    }
-
-    arbiterRef.current ??= createTouchArbiter();
-    const verdict = arbiterRef.current.down(event.nativeEvent);
-    // A second finger turns the press into a pinch: whatever the first one
-    // started — a box, an orbit — goes, and nothing of it is applied.
-    if (verdict.abort.includes('canvas')) {
-      abandonOrbit();
-      abandonGesture();
-    }
-    if (verdict.action !== 'forward') {
-      if (verdict.action === 'transform') event.currentTarget.setPointerCapture(event.pointerId);
       return;
     }
 
@@ -978,7 +1007,6 @@ export function SimulatorViewport({
   };
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (gesture?.move(event)) return;
     if (toolInputRef.current && arbiterRef.current) {
       const verdict = arbiterRef.current.move(event.nativeEvent);
       if (verdict.action === 'transform') {
@@ -987,6 +1015,12 @@ export function SimulatorViewport({
         return;
       }
       if (verdict.action === 'ignore') return;
+    }
+    if (gesture) {
+      const took = gesture.move(event);
+      // Over what it would take, or off it again.
+      updateCursor();
+      if (took) return;
     }
     if (orbitPointer.move(event)) return;
     const drag = dragRef.current;
@@ -998,16 +1032,11 @@ export function SimulatorViewport({
   };
 
   const handlePointerEnd = (event: ReactPointerEvent<HTMLCanvasElement>) => {
-    const took = gesture?.end(event) ?? false;
-    const gesturePress = releaseGesturePress(event.pointerId);
-    if (took || gesturePress) return;
-    const input = toolInputRef.current;
-    if (input && arbiterRef.current) {
-      const verdict = arbiterRef.current.up(event.nativeEvent);
-      if (verdict.action === 'ignore') {
-        releaseCapture(event.pointerId);
-        return;
-      }
+    const verdict = liftFinger(event);
+    if (endGesturePress(event)) return;
+    if (verdict?.action === 'ignore') {
+      releaseCapture(event.pointerId);
+      return;
     }
     if (orbitPointer.up(event)) {
       updateCursor();
@@ -1030,9 +1059,10 @@ export function SimulatorViewport({
   // reports the capture lost as well, and the orbit follows nothing by then.
   // A press the host's gesture took ends there the same way, and so does its hold.
   const handleLostPointerCapture = (event: ReactPointerEvent<HTMLCanvasElement>) => {
-    const took = gesture?.end(event) ?? false;
-    const gesturePress = releaseGesturePress(event.pointerId);
-    if (took || gesturePress) return;
+    if (endGesturePress(event)) {
+      liftFinger(event);
+      return;
+    }
     if (orbitPointer.up(event)) updateCursor();
   };
 

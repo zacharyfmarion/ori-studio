@@ -168,6 +168,8 @@
   "diagramExport": {
     "arrowsLeftOut": "As setas de ampliação são impressas só nas páginas; os arquivos de passo as deixam de fora.",
     "bleedNote": "com {{bleed}} mm de sangria",
+    "brokenLinkStep": "Um passo a que o passo {{steps}} se refere foi excluído, então o número dele é impresso como “?”.",
+    "brokenLinkSteps": "Passos a que os passos {{steps}} se referem foram excluídos, então os números deles são impressos como “?”.",
     "confirmPdf": "Exportar PDF",
     "confirmSvg": "Exportar SVG",
     "confirmZip": "Exportar {{format}} em ZIP",
@@ -206,6 +208,7 @@
     "moreSteps_one": "mais {{count}}",
     "moreSteps_many": "mais {{count}}",
     "moreSteps_other": "mais {{count}}",
+    "newBadge": "Novo",
     "nextFile": "Próximo passo",
     "nextPage": "Próxima página",
     "nextSpread": "Próxima página dupla",
@@ -582,6 +585,7 @@
     "paperStyleHelp": "Só para este vídeo.",
     "pattern": "Padrão de vincos",
     "patternHelp": "Mostra o padrão de vincos de cada passo acima do modelo.",
+    "patternHelpBeside": "Mostra o padrão de vincos de cada passo à direita do modelo.",
     "position": "Posição no vídeo",
     "positionOf": "{{time}} de {{total}}",
     "rate": "Velocidade personalizada",
@@ -1056,6 +1060,10 @@
     "failedTitle": "O planejamento falhou",
     "message": "Esta sequência contém dobras aproximadas. Se este padrão de vincos veio de “Detectar CP a partir de imagem”, a detecção pode ter convergido para uma solução imprecisa. Verifique se todos os pontos de referência estão corretos.",
     "title": "Dobras aproximadas"
+  },
+  "saveCopy": {
+    "filename": "{{name}} cópia",
+    "title": "Salvar uma cópia"
   },
   "selectByIndex": {
     "available": "Disponível: {{ids}}",

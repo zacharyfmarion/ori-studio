@@ -128,7 +128,7 @@ use crate::complete::{CompletionLimits, Completions};
 use crate::crease_marks::CreaseMark;
 #[cfg(feature = "kernel")]
 use crate::import::Ordered3d;
-use crate::import::hold::{HeldPieces, held_pieces, kept_order};
+use crate::import::hold::{HeldPieces, held_pieces};
 use crate::import::{
     CreasePatternInput, HeldPoint, ImportKind, ImportRefusal, ImportSegment, ImportSpace,
     ImportTarget, Imported, ImportedPattern, Reading, degrees_of_units, open_units,
@@ -576,9 +576,9 @@ pub struct Collapsing {
     imported: Imported,
     named: CollapseNamed,
     /// A 3D Collapse's flat twin: its derived pattern with every fold at
-    /// 180°, whose flat orders its gate is offered first
-    /// ([`Collapsing::ordered`], plan D6). None for a flat Collapse. Read
-    /// only as an order is chosen, never on replay.
+    /// 180°, whose flat orders its gate is offered when none keeps the
+    /// parent's layers ([`Collapsing::ordered`], plan D6). None for a flat
+    /// Collapse. Read only as an order is chosen, never on replay.
     #[cfg(feature = "kernel")]
     twin: Option<CreasePatternInput>,
 }
@@ -710,14 +710,19 @@ impl Collapsing {
         })
     }
 
-    /// A 3D Collapse ordered after `parent`, the state it was made after
-    /// (plan D6): stacked as the same Collapse folds flat, where the gate
-    /// takes one of the flat twin's first orders ([`TWIN_ORDERS`]) for the
-    /// pairs it holds; Edit's search stopped at `deadline` when it takes
-    /// none, or the twin does not fold flat; refused when neither orders it
-    /// ([`ImportRefusal::NoOrder3d`]). All of it is Import CP's
-    /// ([`ImportedSpatial::ordered`]), the twin's orders carried as a FOLD
-    /// file's are. None for a flat Collapse, whose orders are its pattern's
+    /// A 3D Collapse ordered after `parent`, the state it was made after:
+    ///
+    /// 1. the layers `parent` has kept in the paper that moved as one, by the
+    ///    first order of Edit's search that keeps them
+    ///    ([`ImportedSpatial::kept`]);
+    /// 2. stacked as the same Collapse folds flat (plan D6), where the gate
+    ///    takes one of the flat twin's first orders ([`TWIN_ORDERS`]) for the
+    ///    pairs it holds, carried as a FOLD file's are;
+    /// 3. Edit's search stopped at `deadline`, when it takes none, or the
+    ///    twin does not fold flat;
+    /// 4. refused when none orders it ([`ImportRefusal::NoOrder3d`]).
+    ///
+    /// None for a flat Collapse, whose orders are its pattern's
     /// ([`Collapsing::flat`]).
     #[cfg(feature = "kernel")]
     pub fn ordered(
@@ -729,12 +734,15 @@ impl Collapsing {
         let Imported::Spatial(spatial) = &self.imported else {
             return None;
         };
+        if let Some(kept) = spatial.kept(parent.into(), deadline) {
+            return Some(Ok(kept));
+        }
         let carried = self
             .twin
             .as_ref()
             .map(|twin| twin_orders(parent, twin, limits))
             .unwrap_or_default();
-        Some(spatial.ordered(&carried, deadline))
+        Some(spatial.ordered(&carried, None, deadline))
     }
 
     /// The import the pattern is, flat or in 3D.
@@ -795,12 +803,10 @@ impl Collapsing {
 
     /// The orders of [`Collapsing::flat`]'s pattern that leave `parent`'s
     /// layers as they are in the paper this moves as one
-    /// ([`crate::import::hold`]): one order when what it moves can lie only
-    /// one way among them. None when no order does, and in 3D.
+    /// ([`ImportedPattern::kept`]). None when there are none to leave or no
+    /// order does, and in 3D.
     pub fn kept_orders(&self, parent: &State, limits: &CompletionLimits) -> Option<Completions> {
-        let pattern = self.flat()?;
-        let kept = kept_order(parent, pattern.unordered());
-        pattern.complete_with(&kept, limits).ok()
+        self.flat()?.kept(parent.into(), limits)
     }
 
     /// The lists as a step stores them: each merged where one entry

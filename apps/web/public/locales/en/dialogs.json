@@ -166,6 +166,8 @@
   "diagramExport": {
     "arrowsLeftOut": "Enlarge arrows print only on the pages; the step files leave them out.",
     "bleedNote": "with {{bleed}} mm bleed",
+    "brokenLinkStep": "A step that step {{steps}} refers to was deleted, so its number prints as “?”.",
+    "brokenLinkSteps": "Steps that steps {{steps}} refer to were deleted, so their numbers print as “?”.",
     "confirmPdf": "Export PDF",
     "confirmSvg": "Export SVG",
     "confirmZip": "Export {{format}}s as ZIP",
@@ -202,6 +204,7 @@
     "modelSizeHelp": "Match diagram zooms in as the model gets small. Fill draws each step as large as its file holds. One scale never zooms, so the model shrinks as it is folded.",
     "moreSteps_one": "{{count}} more",
     "moreSteps_other": "{{count}} more",
+    "newBadge": "New",
     "nextFile": "Next step",
     "nextPage": "Next page",
     "nextSpread": "Next spread",
@@ -569,6 +572,7 @@
     "paperStyleHelp": "For this video only.",
     "pattern": "Crease pattern",
     "patternHelp": "Shows each step’s crease pattern above the model.",
+    "patternHelpBeside": "Shows each step’s crease pattern to the right of the model.",
     "position": "Position in the video",
     "positionOf": "{{time}} of {{total}}",
     "rate": "Custom speed",
@@ -1020,6 +1024,10 @@
     "failedTitle": "Planning failed",
     "message": "This sequence contains approximated folds. If this crease pattern came from Detect CP from Image, the detection may have converged on an inaccurate solution. Please verify that any reference points are correct.",
     "title": "Approximated folds"
+  },
+  "saveCopy": {
+    "filename": "{{name}} copy",
+    "title": "Save a Copy"
   },
   "selectByIndex": {
     "available": "Available: {{ids}}",

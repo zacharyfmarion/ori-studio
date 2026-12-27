@@ -9,3 +9,5 @@ export { TextRow } from './TextRow';
 export { TextAreaRow } from './TextAreaRow';
 export { StackedRow } from './StackedRow';
 export { TextField } from './TextField';
+export { TextFieldBox, type TextFieldLook, type TextFieldMark } from './TextFieldBox';
+export { usePendingText } from './usePendingText';

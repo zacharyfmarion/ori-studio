@@ -1305,7 +1305,7 @@ Sizes are at the 50 mm frame.
     (`foldTurns`). A pinwheel keeps its turn.
   - Measured: of 611 mirrored pairs, 173 were not mirror images; now 164 of
     610. Mirror images now: ghost 5, pinwheel 4, 6-pointed-star 15,
-    heart-card-2 9, squid 2, vase 21 and 23, hedgehog 5; a false pair in
+    heart-card-2 9, squid 2, vase 21 and 23, and one more; a false pair in
     leviathan 14 no longer counts, and leviathan 13's pair bows apart rather
     than crossing. Still not mirror images, outside turns: 27 in sets read
     as turns (skull 2, skull-advanced 2, snowflake 2, wallet 5), 4 half

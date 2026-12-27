@@ -20,7 +20,7 @@ import {
 } from '../../cp-workspace/sheets/cpSheetArtifacts';
 import { ensureCpSheetIndex, peekCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
 import type { CpSheetRegion } from '../../cp-workspace/sheets/cpSheetRegions';
-import type { SheetPaper, SimulateFlat } from '../../diagram/capture/captureFolded';
+import type { SheetPaper } from '../../diagram/capture/captureFolded';
 import { figuresGivenOrder } from '../../diagram/capture/captureGivenOrder';
 import { abandonOnEngineLoss, CaptureEngineLostError } from '../../diagram/capture/engineLoss';
 import type { DiagramLinkContext } from '../../diagram/capture/linkStatus';
@@ -32,6 +32,7 @@ import {
   type PatternEngine,
 } from '../../diagram/capture/ownedPatternSession';
 import type { DiagramPattern } from '../../diagram/capture/patternSource';
+import { SIMULATED_SAMPLES, simulatedPaperOf } from '../../diagram/capture/simulatedPoseCarry';
 import { cpDocumentOf } from '../../diagram/document/cpDocumentAsset';
 import { isCpDocumentAsset } from '../../diagram/document/diagramDocument';
 import { SIMULATED_FOLD_EDGE_ANGLE } from '../../diagram/pictures/diagramPaperStyle';
@@ -42,6 +43,7 @@ import { onEngineLost } from '../../engines/engineHost';
 import { buildSegmentSimulationFold, resolveCpSegments } from '../../lib/creasePatternSegmentation';
 import { DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS } from '../../lib/creasePatternViewport';
 import { FOLD_RUN_NONE } from '../../lib/foldCancellation';
+import type { PaperScene } from '../../lib/paper/paperScene';
 import { createCpCaptureRuntime } from './cpFoldRuntimeBindings';
 import { selectCpAuxLinesAreFacets } from './cpSimulationAuxLines';
 import type { DiagramCaptureStore } from './diagramCapture';
@@ -72,7 +74,7 @@ export function editPattern(store: DiagramCaptureStore): DiagramPattern | null {
     heldSpots: () => store.get().oristudioCpHeldSpots,
     givenOrder: () => figuresGivenOrder(document, store.get().oristudioCpFoldedFigures),
     sheetPaper: editSheetPaper(store),
-    simulateFlat: simulateFlatFrom(simulationFold),
+    ...simulatedStillsFrom(simulationFold),
     simulationFold,
     runtime: () => runtimeFor(FOLD_RUN_NONE),
     runFold: (kind, work, options) =>
@@ -125,7 +127,7 @@ export function ownedDiagramPattern(
   const on = engine ?? createPatternEngine();
   const session = openOwnedPattern(document, on);
   let index: CpSheetIndex | null = null;
-  const simulationFold = async (sheet: CpSheetRegion) => {
+  const meshedFold = async (sheet: CpSheetRegion) => {
     const pattern = await session.loaded();
     const lines = pattern.sheets.lines(sheet.id);
     const artifacts = sheetArtifactsFromFold(
@@ -136,6 +138,7 @@ export function ownedDiagramPattern(
       await meshedSheetArtifacts(document, lines, artifacts, false, pattern.exportLines)
     );
   };
+  const simulationFold = (sheet: CpSheetRegion) => facesOrNone(meshedFold(sheet));
   // Built once a sheet, as Edit's faces are: every pose of a step asks for its paper.
   const papers = new Map<number, ReturnType<SheetPaper>>();
   const sheetPaper: SheetPaper = (sheet) => {
@@ -154,8 +157,8 @@ export function ownedDiagramPattern(
     heldSpots: () => NO_HELD_SPOTS,
     givenOrder: () => undefined,
     sheetPaper,
-    simulateFlat: simulateFlatFrom((sheet) => facesOrNone(simulationFold(sheet))),
-    simulationFold: (sheet) => facesOrNone(simulationFold(sheet)),
+    ...simulatedStillsFrom(simulationFold),
+    simulationFold,
     runtime: () => session.runtime(),
     fold: session.fold,
     runFold: (kind, work, options) =>
@@ -239,28 +242,48 @@ export function watchEditPattern(watcher: EditPatternWatcher): () => void {
 export const SIMULATED_FRAME_PX = 512;
 
 /**
- * The simulator's flat sheet for a sheet (D19), bound to its pattern: the
- * sheet's own triangulated mesh, as an inline simulation's is, and the
- * simulator's worker, held only for the call. Its folds are drawn as Pose
- * draws them (`SIMULATED_FOLD_EDGE_ANGLE`). Null when the sheet has no faces
- * in that mesh.
+ * The simulator's model of a sheet with nothing folded (D19), bound to its
+ * pattern: pictures of the sheet flat and in the positions a step keeps, and
+ * where its paper is in either. Of the sheet's own triangulated mesh, as an
+ * inline simulation's is, by the simulator's worker, held only for the call.
+ * Its pictures draw the folds as Pose draws them (`SIMULATED_FOLD_EDGE_ANGLE`).
+ * Null when the sheet has no faces in that mesh.
  */
-export function simulateFlatFrom(simulationFold: DiagramPattern['simulationFold']): SimulateFlat {
-  return async (sheet, view, style) => {
+export function simulatedStillsFrom(
+  simulationFold: DiagramPattern['simulationFold']
+): Pick<DiagramPattern, 'simulateFlat' | 'simulateShape' | 'simulatePaper'> {
+  const still = async <T>(
+    sheet: CpSheetRegion,
+    read: (client: ReturnType<typeof retainSimulatorClient>, fold: FoldDocument) => Promise<T>
+  ): Promise<T | null> => {
     const fold = await simulationFold(sheet);
     if (!fold) return null;
     const client = retainSimulatorClient();
     try {
-      return await client.flatScene(fold, {
-        view,
-        size: SIMULATED_FRAME_PX,
-        style,
-        markHidden: true,
-        foldEdgeAngle: SIMULATED_FOLD_EDGE_ANGLE,
-      });
+      return await read(client, fold);
     } finally {
       releaseSimulatorClient();
     }
+  };
+  const framed = {
+    size: SIMULATED_FRAME_PX,
+    markHidden: true,
+    foldEdgeAngle: SIMULATED_FOLD_EDGE_ANGLE,
+  };
+  return {
+    simulateFlat: (sheet, view, style) =>
+      still<PaperScene | null>(sheet, (client, fold) =>
+        client.flatScene(fold, { view, style, ...framed })
+      ),
+    simulateShape: (sheet, shape, view, style) =>
+      still<PaperScene | 'mismatch' | null>(sheet, (client, fold) =>
+        client.shapeScene(fold, shape, { view, style, ...framed })
+      ),
+    simulatePaper: (sheet, shape) =>
+      still(sheet, async (client, fold) => {
+        const positions = await client.shapeSamples(fold, shape, SIMULATED_SAMPLES);
+        return positions === 'mismatch' ? positions : simulatedPaperOf(fold, positions);
+      }),
   };
 }
 

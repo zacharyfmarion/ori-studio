@@ -114,10 +114,12 @@ const isRounded = ({ strokes }: SheetThumbnail) => {
 };
 
 /**
- * A linked step's drawing. It was fitted to all its lines, an aux line that
- * overhangs the paper among them, so the sheet in it is the box of its edges.
+ * A linked step's drawing; null for one without an edge. It was fitted to all
+ * its lines, an aux line that overhangs the paper among them, so the sheet in
+ * it is the box of its edges. `sheet` is the sheet it was drawn from, for a
+ * pattern in that one's units rather than the drawing's.
  */
-function drawnPattern(thumbnail: SheetThumbnail, sheet: Box): StepPattern | null {
+export function drawnPattern(thumbnail: SheetThumbnail, sheet?: Box): StepPattern | null {
   const drawn = boxOf(
     thumbnail.strokes
       .filter(({ role }) => role === 'edge')
@@ -129,7 +131,7 @@ function drawnPattern(thumbnail: SheetThumbnail, sheet: Box): StepPattern | null
   if (!drawn) return null;
   const off = (ROUNDED_TO / 2) * Math.SQRT2;
   const rounding = isRounded(thumbnail) ? off / Math.max(drawn.width, drawn.height) : 0;
-  return patternOn(sheet, onSheet(drawn, thumbnail.strokes), rounding);
+  return patternOn(sheet ?? drawn, onSheet(drawn, thumbnail.strokes), rounding);
 }
 
 /** The patterns read last, the latest first. */

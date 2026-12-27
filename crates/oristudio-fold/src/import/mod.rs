@@ -26,7 +26,9 @@
 //!    constraints are Fold's own (D8). Every order offered reproduces the
 //!    imported letters; the one picked is stored by witnesses
 //!    ([`WitnessOrder::of_state`], the step's `orderJson`) and replayed with
-//!    [`ImportedPattern::replay`].
+//!    [`ImportedPattern::replay`]. After a step, one that leaves the layers
+//!    that did not move as they were is listed first
+//!    ([`ImportedPattern::complete_after`], [`keep`]).
 //!
 //! The kernel's loaders (`.cp`, `.fold`, `.ori`, `.orh`) stay behind the
 //! bridge; this module takes plain segments, so it needs no kernel.
@@ -79,6 +81,7 @@
 
 pub(crate) mod arrangement;
 pub(crate) mod hold;
+pub(crate) mod keep;
 mod placement;
 #[cfg(feature = "kernel")]
 mod spatial;
@@ -100,6 +103,7 @@ use crate::isometry::Isometry;
 use crate::numerics::{MIN_FEATURE, TOL};
 use crate::pattern::{Crease, CreaseKind, EdgeId, Face, FaceId, Letter, VertexId};
 use crate::refusal::FoldRefusal;
+use crate::reversal::StateRef;
 use crate::sheet::{Sheet, SheetShape};
 #[cfg(feature = "kernel")]
 use crate::spatial::{Pose, SpatialRefusal, SpatialState, UpSide};
@@ -109,6 +113,7 @@ use crate::view::{StartSide, View};
 use crate::witness::{Broken, WitnessOrder};
 
 use arrangement::{Kind, Placed};
+use keep::{Layers, kept_order};
 use placement::{Placement, Recovered};
 #[cfg(feature = "kernel")]
 pub use spatial::{ImportedSpatial, OrderSource, Ordered3d, spatial_order_witnesses};
@@ -1270,6 +1275,71 @@ impl ImportedPattern {
         self.unordered
             .complete(&all, limits)
             .map_err(|r| self.refused_order(r))
+    }
+
+    /// The orders that leave the layers of `previous`, the state this was
+    /// imported after, as they are in the paper that moved as one ([`keep`]):
+    /// one, when what moved can lie only one way among them. The first keeps
+    /// the most of the rest that moved the same way. None when no paper that
+    /// moved as one has layers, or no order keeps them.
+    pub fn kept(&self, previous: StateRef<'_>, limits: &CompletionLimits) -> Option<Completions> {
+        let Layers { as_one, alike } = kept_order(previous, &self.unordered);
+        if as_one.is_empty() {
+            return None;
+        }
+        let kept = self.complete_with(&as_one, limits).ok()?;
+        Some(kept.nearest_first(&alike))
+    }
+
+    /// [`ImportedPattern::complete`] with the one nearest the layers of
+    /// `previous` listed first: the first that keeps them, when there is one
+    /// ([`ImportedPattern::kept`]), or the one listed that keeps the most.
+    pub fn complete_after(
+        &self,
+        previous: StateRef<'_>,
+        limits: &CompletionLimits,
+    ) -> Result<Completions, ImportRefusal> {
+        let every = self.complete(limits)?;
+        if every.is_unique() {
+            return Ok(every);
+        }
+        let kept = self.kept(previous, limits);
+        Ok(match kept.and_then(|kept| kept.first()) {
+            Some(first) => every.led_by(&first),
+            None => self.nearest_first(every, previous),
+        })
+    }
+
+    /// [`ImportedPattern::complete_after`] once no order is known to keep the
+    /// layers of `previous` ([`ImportedPattern::kept`]): the one that keeps
+    /// the most of them listed first.
+    pub fn complete_nearest(
+        &self,
+        previous: StateRef<'_>,
+        limits: &CompletionLimits,
+    ) -> Result<Completions, ImportRefusal> {
+        Ok(self.nearest_first(self.complete(limits)?, previous))
+    }
+
+    fn nearest_first(&self, every: Completions, previous: StateRef<'_>) -> Completions {
+        let Layers { as_one, alike } = kept_order(previous, &self.unordered);
+        every.nearest_first(&[as_one, alike].concat())
+    }
+
+    /// Whether the pattern has orders beside those `listed`, some of its own.
+    /// Yes, too, when `limits` end before that is known.
+    pub fn has_others(&self, listed: &Completions, limits: &CompletionLimits) -> bool {
+        let listed = listed.count().orders;
+        // One component with more than are listed in all is enough to tell.
+        let enough = usize::try_from(listed.saturating_add(1)).unwrap_or(usize::MAX);
+        let limits = CompletionLimits {
+            per_component: limits.per_component.min(enough),
+            ..*limits
+        };
+        self.complete(&limits).map_or(true, |every| {
+            let every = every.count();
+            every.orders > listed || !every.exact
+        })
     }
 
     /// A session over the imported letters, for checking choices one after
