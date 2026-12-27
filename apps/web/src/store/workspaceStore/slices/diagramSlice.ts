@@ -61,6 +61,13 @@ import {
   turnOnWaitingSteps,
 } from '../../../diagram/foldLines/foldLineSwitches';
 import { foldLinesToAskAbout, settleFoldLines } from '../../../diagram/foldLines/settleFoldLines';
+import { orderGestureBetween } from '../../../diagram/document/orderGesture';
+import {
+  copyStepLinks,
+  settleStepLinks,
+  withMarkLinks,
+  withStepLinks,
+} from '../../../diagram/stepLinks/stepLinks';
 import { requestConfirmation } from '../../commandDialogStore';
 import { useSettingsStore } from '../../settingsStore';
 import {
@@ -427,11 +434,14 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       const { diagramFoldLineQuestion: asked } = get();
       const asks = turnsOn === null && !useSettingsStore.getState().diagramAutoFoldLinesPutOff;
       const askAbout = asks ? foldLinesToAskAbout(base, lined, asked) : asked;
+      // The step numbers linked in the diagram's words follow their steps, in the same undo step
+      // (`diagram-linked-step-numbers.md`): one rule, here, whatever the edit was.
+      const numbered = settleStepLinks(base, lined, orderGestureBetween(base, edited));
       // An asset nothing refers to any more goes as the edit lands. Each undo
       // snapshot keeps its own assets table, so undo still has the picture a
       // replace took away; and with the current diagram no longer holding it,
       // the history byte cap (`trimDiagramHistory`) sees what only history keeps.
-      const next = withReferencedAssets(lined);
+      const next = withReferencedAssets(numbered);
       // Where the edit changed the title block's words, the next layout measures the room they need (Zach, 2026-10-15).
       noteTitleBlockEdit(before, next);
       return {
@@ -730,10 +740,10 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
           const result = duplicateSteps(document, stepIds);
           if (!result) return document;
           copies = { originals: result.originalIds, copyIds: result.copyIds };
-          return copyFoldLineSwitches(
-            result.document,
-            result.copyIds.map((copyId, index) => [copyId, result.originalIds[index]!])
+          const pairs = result.copyIds.map(
+            (copyId, index) => [copyId, result.originalIds[index]!] as const
           );
+          return copyStepLinks(copyFoldLineSwitches(result.document, pairs), pairs);
         }
       );
       const made = copies as { originals: string[]; copyIds: string[] } | null;
@@ -759,19 +769,23 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
         const result = duplicateStep(document, stepId);
         if (!result) return document;
         copyId = result.stepId;
-        return copyFoldLineSwitches(result.document, [[copyId, stepId]]);
+        const pairs = [[copyId, stepId]] as const;
+        return copyStepLinks(copyFoldLineSwitches(result.document, pairs), pairs);
       });
       if (!next || copyId === null) return null;
       set(selection(copyId));
       return copyId;
     },
 
-    setDiagramStepText: (stepId, text, { loadId, session } = {}) => {
+    setDiagramStepText: (stepId, text, { loadId, session, links } = {}) => {
       if (loadId !== undefined && loadId !== get().diagramLoadId) return false;
       const { extend, remember } = sessionFor(`text:${stepId}`, session);
       const next = commit(
         'Edit instruction',
-        (document) => setStepText(document, stepId, text),
+        (document) => {
+          const written = setStepText(document, stepId, text);
+          return links ? withStepLinks(written, stepId, { text, links }) : written;
+        },
         extend
       );
       if (!next) return false;
@@ -783,14 +797,17 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
       stepId,
       label,
       edit,
-      { select, selectPathNode, session, loadId } = {}
+      { select, selectPathNode, session, loadId, links } = {}
     ) => {
       if (loadId !== undefined && loadId !== get().diagramLoadId) return false;
       const { extend, remember } = sessionFor(`annotations:${stepId}`, session);
       const was = get().diagram ? stepById(get().diagram!, stepId) : null;
       const next = commit(
         label,
-        (document) => editStepAnnotations(document, stepId, edit),
+        (document) => {
+          const edited = editStepAnnotations(document, stepId, edit);
+          return links ? withMarkLinks(edited, stepId, links) : edited;
+        },
         extend,
         (document) => marksAfterEdit(document, select)
       );

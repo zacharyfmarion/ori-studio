@@ -1,0 +1,66 @@
+/*
+ * A field whose step numbers follow their steps (DiagramStepLinkField.tsx):
+ * its button, the frame its list floats in, and the line under it.
+ */
+
+/* As tall as a row's own small controls, so the line it stands on grows no taller. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.button:hover:not(:disabled),
+.button[aria-expanded='true'] {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.list {
+  z-index: var(--z-portaled-popover);
+  box-sizing: border-box;
+  min-width: 200px;
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--shadow-overlay) 28%, transparent);
+  color: var(--text-primary);
+}
+
+.broken {
+  color: var(--status-warning);
+  font-size: 0.66rem;
+  line-height: 1.35;
+}
+
+/* A fingertip's room round the button, which itself stays the line's height. */
+@media (pointer: coarse) {
+  .button {
+    position: relative;
+  }
+
+  .button::after {
+    position: absolute;
+    inset: calc((22px - var(--touch-target)) / 2) 0;
+    content: '';
+  }
+}

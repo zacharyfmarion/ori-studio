@@ -200,6 +200,23 @@ describe('DiagramExportDialog', () => {
     expect(notice()).not.toMatch(/no longer fit|Re-pack/);
   });
 
+  it('says which steps refer to one that was deleted, on the pages and in the step files', async () => {
+    const lost = (text: string) => ({
+      text,
+      links: [{ start: text.length - 1, end: text.length, steps: null, between: '' }],
+    });
+    const written = insertSteps(
+      createDiagram({ title: 'Crane' }),
+      ['step-a', 'step-b', 'step-c'].map((id) => ({ ...cpStep(id), text: 'Repeat step ?' })),
+      0
+    );
+    await open({ ...written, stepLinks: { 'step-b': lost('Repeat step ?') } });
+    const one = 'A step that step 2 refers to was deleted, so its number prints as “?”.';
+    expect(notice()).toContain(one);
+    await choose('Step files');
+    expect(notice()).toContain(one);
+  });
+
   it('opens on a PDF of the pages: one shown, its size, and the steps that print blank', async () => {
     await open();
     expect(host.querySelector('img')?.getAttribute('src')).toMatch(/^data:image\/svg\+xml/);

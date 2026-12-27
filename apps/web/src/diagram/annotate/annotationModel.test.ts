@@ -42,7 +42,7 @@ import {
   CALLOUT_HALF_HEIGHT_EMS,
   CALLOUT_PAD_EMS,
   CALLOUT_TEXT_SIZE,
-  LABEL_MAX_LENGTH,
+  LABEL_KEPT_LENGTH,
   NEW_CALLOUT_TEXT,
   annotationEnds,
   arrowApex,
@@ -1908,7 +1908,7 @@ describe('a callout', () => {
     // Kept to what a label may say.
     expect(
       createAnnotation('callout', [0.2, 0.3], [0.6, 0.1], SQUARE, id, `a\nb${'x'.repeat(200)}`).text
-    ).toHaveLength(LABEL_MAX_LENGTH);
+    ).toHaveLength(LABEL_KEPT_LENGTH);
   });
 
   it('puts its box beside its point for a click, out from the middle, its near corner a gap out each way', () => {

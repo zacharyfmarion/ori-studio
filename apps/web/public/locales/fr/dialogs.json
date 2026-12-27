@@ -168,6 +168,8 @@
   "diagramExport": {
     "arrowsLeftOut": "Les flèches d’agrandissement ne s’impriment que sur les pages ; les fichiers d’étape les omettent.",
     "bleedNote": "avec {{bleed}} mm de fond perdu",
+    "brokenLinkStep": "Une étape à laquelle l’étape {{steps}} se réfère a été supprimée\u00a0: son numéro s’imprime «\u00a0?\u00a0».",
+    "brokenLinkSteps": "Des étapes auxquelles les étapes {{steps}} se réfèrent ont été supprimées\u00a0: leurs numéros s’impriment «\u00a0?\u00a0».",
     "confirmPdf": "Exporter le PDF",
     "confirmSvg": "Exporter le SVG",
     "confirmZip": "Exporter les {{format}} en ZIP",

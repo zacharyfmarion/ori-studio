@@ -104,7 +104,7 @@ import {
   DIVISIONS_OFFSET_MM,
   DIVISIONS_PARTS,
   GLYPH_SCALE,
-  LABEL_MAX_LENGTH,
+  LABEL_KEPT_LENGTH,
   MAX_BEHIND_LAYERS,
   MAX_BEND,
   MAX_CLOSE_UP_RADIUS,
@@ -163,6 +163,7 @@ import {
   TITLE_BLOCK_ART_SIZE_RANGE,
   TITLE_BLOCK_PARTS,
   TITLE_BLOCK_SHARE_RANGE,
+  isStep,
   isTurn,
   canHoldLight,
   showAsOf,
@@ -233,6 +234,8 @@ import {
   type ReferencesPlanSettings,
 } from './diagramDocument';
 import { readFoldLines, writeFoldLines } from './foldLinesFile';
+import { renumberedDocument, stepOrder } from '../stepLinks/stepLinks';
+import { readStepLinks, writeStepLinks } from './stepLinksFile';
 import { readPageArrangements, writePageArrangements } from './pageArrangements';
 import { CP_DOCUMENT_KEYS, readCpDocumentAsset, writeCpDocumentAsset } from './cpDocumentAsset';
 import { readStepLight, writeStepLight } from './stepLightFile';
@@ -286,8 +289,18 @@ export function readDiagram(value: unknown, options: ReadDiagramOptions = {}): R
   const arranged = readPageArrangements(value.pageArrangements);
   const titleBlock = readTitleBlockContent(value.titleBlockContent, assets);
   const { foldLines, newer: newerFoldLines } = readFoldLines(value.foldLines);
-  const newer = readNewerFields(value, arranged.newer, titleBlock.newer, newerFoldLines);
-  const document: DiagramDocument = {
+  const { stepLinks, newer: newerStepLinks } = readStepLinks(
+    value.stepLinks,
+    steps.filter(isStep).map(({ id }) => id)
+  );
+  const newer = readNewerFields(
+    value,
+    arranged.newer,
+    titleBlock.newer,
+    newerFoldLines,
+    newerStepLinks
+  );
+  const read: DiagramDocument = {
     formatVersion: DIAGRAM_FORMAT_VERSION,
     id: typeof value.id === 'string' && value.id.length > 0 ? value.id : newId('diagram'),
     title: typeof value.title === 'string' ? xmlText(value.title) : '',
@@ -306,8 +319,11 @@ export function readDiagram(value: unknown, options: ReadDiagramOptions = {}): R
       ? { titleBlockContent: titleBlock.content }
       : {}),
     ...(foldLines ? { foldLines } : {}),
+    ...(stepLinks ? { stepLinks } : {}),
     ...(newer ? { newer } : {}),
   };
+  // A build that does not know linked numbers may have moved the steps under them.
+  const document = renumberedDocument(read);
   // The entries only a newer build's writing names go back with it, as they came.
   const carried = thumbnails.carriedBy(carriedJson(document));
   return {
@@ -332,6 +348,7 @@ const DOCUMENT_KEYS = new Set([
   'pageArrangements',
   'titleBlockContent',
   'foldLines',
+  'stepLinks',
 ]);
 /**
  * The page fields a build once wrote that this one has retired (the rule at
@@ -386,13 +403,15 @@ const CUSTOM_SIZE_KEYS: ReadonlySet<string> = new Set(['widthMm', 'heightMm']);
  * `readPageArrangements`): the page is packed here as if none were stored.
  * And so is a part of the title block's content (`readTitleBlockContent`):
  * shown as the nearest here. A field of the fold lines it has no name for
- * (`readFoldLines`) goes back beside this build's own.
+ * (`readFoldLines`) goes back beside this build's own, and a text's linked
+ * step numbers with one (`readStepLinks`) go back until one is linked here.
  */
 function readNewerFields(
   value: Record<string, unknown>,
   pageArrangements: Record<string, unknown>,
   titleBlockContent: Record<string, unknown>,
-  foldLines: DiagramNewerFields['foldLines']
+  foldLines: DiagramNewerFields['foldLines'],
+  stepLinks: DiagramNewerFields['stepLinks']
 ): DiagramNewerFields | undefined {
   const fields = Object.fromEntries(
     Object.entries(value).filter(([key]) => !DOCUMENT_KEYS.has(key))
@@ -410,6 +429,7 @@ function readNewerFields(
     ...(Object.keys(pageArrangements).length > 0 ? { pageArrangements } : {}),
     ...(Object.keys(titleBlockContent).length > 0 ? { titleBlockContent } : {}),
     ...(foldLines ? { foldLines } : {}),
+    ...(stepLinks ? { stepLinks } : {}),
   };
   return Object.keys(newer).length > 0 ? newer : undefined;
 }
@@ -622,6 +642,7 @@ export function writeDiagram(
     newer?.pageArrangements
   );
   const foldLines = writeFoldLines(document.foldLines, newer?.foldLines);
+  const stepLinks = writeStepLinks(document.stepLinks, newer?.stepLinks, stepOrder(document));
   return {
     formatVersion: DIAGRAM_FORMAT_VERSION,
     id: document.id,
@@ -636,6 +657,7 @@ export function writeDiagram(
     ),
     ...(pageArrangements ? { pageArrangements } : {}),
     ...(foldLines ? { foldLines } : {}),
+    ...(stepLinks ? { stepLinks } : {}),
     ...thumbnails.table(),
     ...newer?.fields,
   };
@@ -2712,7 +2734,7 @@ function readTicks(value: unknown): DiagramTicks | undefined | typeof NEWER | nu
 function readLabelText(value: unknown): string | typeof NEWER | null {
   if (typeof value !== 'string') return null;
   const text = xmlText(value);
-  return text.length > LABEL_MAX_LENGTH ? NEWER : text;
+  return text.length > LABEL_KEPT_LENGTH ? NEWER : text;
 }
 
 /**

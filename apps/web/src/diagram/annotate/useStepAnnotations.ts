@@ -71,6 +71,7 @@ import type { NumberOfMark } from './sharedValue';
 import type { DiagramStarFill } from './starFill';
 import { boxedMarkOf } from './transformGrips';
 import { useSelectedMarkIds, useSelectedMarks } from './useSelectedMarks';
+import type { LinkedText } from '../stepLinks/stepLinkText';
 import { viewFrame, viewOfStep } from '../zoom/stepView';
 import { makeStepMarksEditable } from '../references/makeMarksEditable';
 import { editableCardMarks } from '../references/referencesCardMarks';
@@ -143,10 +144,13 @@ export function useStepAnnotations(step: DiagramStep | null) {
       edit: (annotation: KnownDiagramAnnotation) => KnownDiagramAnnotation,
       {
         session,
+        links,
         counted = true,
         event,
       }: {
         session?: number;
+        /** The marks' words with the step numbers linked in them, by id, as the edit leaves them. */
+        links?: Readonly<Record<string, LinkedText>>;
         counted?: boolean;
         event?: (after: KnownDiagramAnnotation, before: KnownDiagramAnnotation) => void;
       } = {}
@@ -162,7 +166,7 @@ export function useStepAnnotations(step: DiagramStep | null) {
           edit: editTogether(ids, (annotations) => annotations.map(edit)),
           ...(counted ? onSeveral('style', ids) : {}),
         },
-        { loadId, session, via: 'pane' }
+        { loadId, session, links, via: 'pane' }
       );
       const after = before && counted ? current(before.id) : null;
       if (before && after) event?.(after, before);
@@ -200,9 +204,12 @@ export function useStepAnnotations(step: DiagramStep | null) {
         if (stepId !== null) makeStepMarksEditable(stepId, via);
       },
       finishText: () => store().setDiagramAnnotateTool(null),
-      /** One label's or callout's words: never several marks'. */
-      setText: (id: string, text: string, session: number) =>
-        restyle([id], 'Edit label', (annotation) => ({ ...annotation, text }), { session }),
+      /** One label's or callout's words, with the step numbers linked in them: never several marks'. */
+      setText: (id: string, linked: LinkedText, session: number) =>
+        restyle([id], 'Edit label', (annotation) => ({ ...annotation, text: linked.text }), {
+          session,
+          links: { [id]: linked },
+        }),
       /** Rotate marks' turn changed, each from its own: a new Amount keeps the way each turns. */
       setRotation: (ids: readonly string[], change: (rotate: DiagramRotation) => DiagramRotation) =>
         restyle(ids, 'Change rotation', (annotation) =>

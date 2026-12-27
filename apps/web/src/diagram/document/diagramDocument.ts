@@ -50,6 +50,7 @@ import {
   withUnder,
 } from '../annotate/annotationModel';
 import { followAreaRecords, recordAreaBeforeEdit } from '../zoom/areaRecord';
+import type { LinkedText } from '../stepLinks/stepLinkText';
 import { marksIntoUnits, startsWhole } from '../zoom/zoomFrames';
 import { stepReach } from '../zoom/zoomModel';
 import {
@@ -1974,6 +1975,13 @@ export interface DiagramDocument {
   titleBlockContent?: DiagramTitleBlockContent;
   /** Which steps have the app draw their fold lines (`foldLines/`); absent where none was ever asked. */
   foldLines?: DiagramFoldLines;
+  /**
+   * The step numbers in the diagram's words that follow their steps
+   * (`stepLinks/`), by the id of the step whose instruction, or of the mark
+   * whose text, they are in; absent where none is linked. Kept up as every
+   * edit lands (`settleStepLinks`).
+   */
+  stepLinks?: Readonly<Record<string, LinkedText>>;
   /** What a newer build wrote here that this build cannot read, written back as it came. */
   newer?: DiagramNewerFields;
 }
@@ -2216,6 +2224,12 @@ export interface DiagramNewerFields {
     readonly fields?: Readonly<Record<string, unknown>>;
     readonly steps?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   };
+  /**
+   * Linked step numbers with a field this build has no name for, each under
+   * the id of the text they are in, as they came: plain numbers here, written
+   * back until one is linked in that text here.
+   */
+  stepLinks?: Readonly<Record<string, unknown>>;
 }
 
 export type DiagramIdFactory = IdFactory<'diagram' | 'step' | 'turn' | 'annotation' | 'asset'>;

@@ -1,0 +1,124 @@
+# Linked step numbers in the Diagram
+
+## Goal
+
+"Repeat steps 6-9 behind" names steps by number. Add a step before them and the
+words go wrong, one callout and one instruction at a time. A step number written
+in an instruction or in a callout should follow its steps: insert, delete, move
+or undo, and the words say the right numbers.
+
+Zach chose option A of the four designs on 2026-12-26: **the author types what
+they type today**, "steps 6-9", and the number links itself.
+
+## Approach
+
+### What the author sees
+
+- **Typing links.** A number after "step" or "steps" (in any of the app's nine
+  languages), typed after `#`, or alone in a callout, is linked once it is
+  finished: at the next character, or on leaving the field. "Fold 2 flaps", "In
+  this step 2 flaps", "Repeat the step 3 times" and a step that does not exist
+  stay plain. So does every number already in a file.
+- **A linked number is tinted in its field**, nowhere else. Pages, pictures and
+  exports print plain words.
+- **A list of steps** opens from the field's Step number button, from `#`, or
+  from a press on a linked number, a finger's included. One click picks a step,
+  a second makes it a range, with a dash between its numbers (6–9) where the
+  author had not typed something else. Unlink, at its foot, leaves the number as
+  plain text.
+- **Backspace takes a linked number whole**, and typing into one lets it go.
+- **When every step it named is deleted** the number reads "?": tinted as a
+  warning, with a line under the field, a chip on the step's card and a line in
+  the export window.
+
+### The rules when steps change
+
+A range follows its two ends.
+
+| What happens to 6-9 | It reads |
+| --- | --- |
+| a step added before it | 7-10 |
+| a step added inside it | 6-10 |
+| a step added just after it | 6-9 |
+| an end or a middle deleted | 6-8 |
+| an end or a middle dragged out | 6-8 |
+| a step dragged in | 6-10 |
+| its steps rearranged within it | 6-9 |
+| all four deleted | ? |
+
+A single number follows its step wherever it goes.
+
+An edit says which step it dragged. A file an older build reordered does not,
+nor does a callout copied before a drag and pasted after it: there the range
+takes as few of its steps as it can for the ones that moved, those out of order
+with the rest.
+
+### How it is kept
+
+- **The words stay plain text with the numbers in them.** Everything that
+  prints, searches, names or exports text goes on reading `step.text` and
+  `annotation.text`, and an older build shows the numbers as last saved.
+- **The links stand beside the text**, on the document (`stepLinks`), by the id
+  of the step whose instruction or the mark whose text they are in. A field on
+  the step itself would make every older build lock the step as a newer one's;
+  an unknown field of the document is carried by them and written back.
+- **Each entry keeps the text its links were placed in.** Where the text has
+  changed since — an edit that knows nothing of links, or an older build — the
+  links follow the change as they follow typing, so no path can leave one
+  pointing at the wrong words.
+- **One rule, as every edit lands** (`settleStepLinks`, in the store's
+  `beforeCommit`): links follow their steps' new order and the numbers are
+  written into the text, in the edit's own undo step. No verb has to remember.
+- **A file names every step of a range**, not only its ends, so a range still
+  finds its place after an older build deleted one of them or dragged it away.
+- Copies keep their links: a duplicated step, and a callout pasted in the same
+  diagram, with its numbers as the steps stand by then. In another diagram,
+  where those steps are not, the words are plain.
+- A label's field still takes 80 characters. Its text is kept up to 100, so a
+  number that grows as steps are added never cuts the last word.
+
+### Modules
+
+- `diagram/stepLinks/stepLinkText.ts` — a text and its links: renumbering,
+  refitting a range, following an edit.
+- `diagram/stepLinks/stepReferences.ts` — finding a step number in words, by
+  language.
+- `diagram/stepLinks/stepLinkTyping.ts` — what typing does to them.
+- `diagram/stepLinks/stepLinks.ts` — a document's links: read, set, copied and
+  settled.
+- `diagram/document/stepLinksFile.ts` — the file's `stepLinks`.
+- `diagram/stepLinks/useStepLinkField.ts` — a field's draft and its list.
+- `diagram/stepLinks/useStepsWithBrokenLinks.ts` — which cards say a linked step
+  was deleted.
+- `components/diagram/DiagramStepLinkField.tsx` — the field and its button, for
+  the Step pane, the Layers pane (`DiagramMarkTextRow.tsx`) and the step card.
+- `components/diagram/DiagramStepLinkList.tsx` — the list of steps, its pictures
+  the ones Copy view from lists (`DiagramStepThumbnail.tsx`).
+- `components/ui/fieldRows/TextFieldBox.tsx` — the text field's look without
+  its typing, with stretches of its text tinted: behind the field stand the same
+  words, laid out by the same rules and unseen, each tint under its own. So the
+  field and those words share one rule for type and padding
+  (`TextField.module.css`), on touch too, where the many-line field had been
+  left below the 16px that keeps iOS from zooming.
+
+## Affected Areas
+
+- `apps/web/src/diagram/` (document, file, store hooks), the diagram slice and
+  the clipboard
+- The Step pane, the Layers pane, the Steps view's cards, the export window
+- `apps/web/src/analytics/` and `docs/analytics.md`: `diagram step link changed`
+- The nine locales
+
+Not here: Fold's own Repeat steps pulled into the Diagram stay plain text. They
+could arrive linked, as a change of its own.
+
+## Checklist
+
+- [x] Rules and words, with tests
+- [x] The document's links, the file, copies and the store's rule, with tests
+- [x] The field, its button and its list, with tests
+- [x] The card's chip and the export window's line
+- [x] Analytics, documentation and nine locales
+- [x] Tried in the app, light and dark, and with touch (iPad Safari included)
+- [x] A file saved with links opened, edited and saved by the build before this
+- [x] Lint, typecheck and unit tests
