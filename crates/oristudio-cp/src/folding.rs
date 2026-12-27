@@ -1450,6 +1450,16 @@ impl FoldingEstimateError {
             Self::WorkerOverlap(worker) => worker.is_cancelled(),
         }
     }
+
+    /// Whether the fold ended part-way rather than in an answer: the user
+    /// stopped it, or a seeded search gave up.
+    fn is_cut_short(&self) -> bool {
+        self.is_cancelled()
+            || matches!(
+                self,
+                Self::WorkerOverlap(WorkerOverlapSearchError::Exhausted { .. })
+            )
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -2017,9 +2027,11 @@ impl FoldingEstimateSession {
         self.transactional(|session| session.folding_estimated_inner(order))
     }
 
-    /// Snapshot the mutable state, run `f`, and restore it if `f` was cancelled.
+    /// Snapshot the mutable state, run `f`, and restore it if `f` was cut short:
+    /// cancelled, or a seeded search that gave up
+    /// ([`WorkerOverlapSearchError::Exhausted`]).
     ///
-    /// > **Invariant.** A cancelled fold leaves the session exactly as it was
+    /// > **Invariant.** A fold cut short leaves the session exactly as it was
     /// > before the call — no partial solution, no advanced enumerator, no stale
     /// > case counter.
     ///
@@ -2044,14 +2056,14 @@ impl FoldingEstimateSession {
         // `FOLD_RUN_NONE` rather than `RunId::BACKGROUND` for exactly this
         // reason. Nothing can stop them either way, and binding them would pay
         // the snapshot per replay step on the platform with the recorded
-        // large-CP OOM.
-        if crate::cancel::current().is_none() {
+        // large-CP OOM. An unseeded search does not give up either.
+        if crate::cancel::current().is_none() && self.seeds.is_empty() {
             return f(self);
         }
         let estimate = self.estimate.clone();
         let worker = self.worker.as_ref().map(|worker| worker.snapshot_mutable());
         let outcome = f(self);
-        if matches!(&outcome, Err(error) if error.is_cancelled()) {
+        if matches!(&outcome, Err(error) if error.is_cut_short()) {
             self.estimate = estimate;
             if let (Some(worker), Some(restore)) = (self.worker.as_mut(), worker) {
                 worker.restore_mutable(restore);
@@ -2223,7 +2235,7 @@ impl FoldingEstimateSession {
         // `self.seeds`, so a seeded figure restarts, and "another solution"
         // wraps, onto its own order rather than the unseeded first one.
         let outcome = self.folding_estimated_inner(EstimationOrder::Order5);
-        if matches!(&outcome, Err(error) if error.is_cancelled()) {
+        if matches!(&outcome, Err(error) if error.is_cut_short()) {
             // The original worker, not the half-rebuilt one: the enclosing
             // transaction's snapshot was taken from *this* object, so restoring
             // it is what makes that snapshot apply to the thing it came from.
@@ -2251,8 +2263,8 @@ fn run_folding_estimated_05(
             // the middle of an enumeration already known to be longer.
             estimate.current_fold_case = estimate.discovered_fold_cases;
         }
-        let next_subface = worker.next(worker.valid_count())?;
-        estimate.find_another_overlap_valid = overlap.found && next_subface > 0;
+        let more = worker.step_past_order()?;
+        estimate.find_another_overlap_valid = overlap.found && more;
         estimate.overlap = Some(overlap);
     }
 
@@ -6790,6 +6802,63 @@ mod seeded_closure_tests {
             seeded.iteration_budget(),
             Some(SEEDED_FOLD_ITERATION_BUDGET)
         );
+    }
+
+    /// Looking for the order after this one can run out of steps. That is no
+    /// reason to refuse the order already found.
+    #[test]
+    fn giving_up_on_the_next_order_keeps_the_one_found() {
+        let mut worker = WorkerOverlapEnumerator::out_of_steps_after_this_order();
+        let mut estimate = FoldingEstimateSession::new(&[], 1).estimate;
+        estimate.estimation_step = EstimationStep::Step4;
+        estimate.find_another_overlap_valid = true;
+        assert_eq!(
+            run_folding_estimated_05(&mut estimate, Some(&mut worker)),
+            Ok(())
+        );
+        assert_eq!(estimate.discovered_fold_cases, 1);
+        assert!(!estimate.find_another_overlap_valid);
+    }
+
+    /// A seeded search that gives up part-way leaves the figure as it was, as a
+    /// stop does. The next press would otherwise go on from the middle of it.
+    #[test]
+    fn giving_up_part_way_leaves_a_seeded_figure_as_it_was() {
+        let above = |upper_face, lower_face| HierarchyRelation {
+            upper_face,
+            lower_face,
+        };
+        let stack = |face_ids: &[usize]| SubFace {
+            face_ids: face_ids.to_vec(),
+        };
+        // The first stack starts with 0 over 1, which the second cannot have, so
+        // the search has moved on once before it is out of iterations.
+        let worker = WorkerOverlapEnumerator::from_ordered_subfaces(
+            &[stack(&[0, 1]), stack(&[0, 1, 2])],
+            &[0, 1],
+            2,
+            &InitialHierarchy {
+                faces_total: 3,
+                relations: vec![above(1, 2), above(2, 0)],
+            },
+            None,
+        )
+        .expect("two stacks");
+        let mut session =
+            FoldingEstimateSession::with_seeds(&kabuto_segments(), 1, vec![above(1, 2)]);
+        session.estimate.estimation_step = EstimationStep::Step5;
+        session.estimate.discovered_fold_cases = 1;
+        session.estimate.find_another_overlap_valid = true;
+
+        session.worker = Some(worker.clone().within_iteration_budget(2));
+        assert!(fold_another(&mut session.clone()).is_ok(), "two are enough");
+        session.worker = Some(worker.within_iteration_budget(1));
+        let before = format!("{session:?}");
+        assert_eq!(
+            fold_another(&mut session),
+            Err(WorkerOverlapSearchError::Exhausted { iterations: 2 }.into())
+        );
+        assert_eq!(format!("{session:?}"), before);
     }
 
     /// A seed that names no face, relates a face to itself, or reverses one of

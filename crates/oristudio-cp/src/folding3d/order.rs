@@ -58,7 +58,7 @@ use crate::cancel::Cancelled;
 use crate::folding::AdditionalEstimationError;
 use crate::folding::{
     EquivalenceCondition, EquivalenceConditionSet, FOLD_3D_ITERATION_BUDGET, HierarchyRelation,
-    InitialHierarchy, PermutationError, SubFace, WorkerOverlapEnumerator, WorkerOverlapSearchError,
+    InitialHierarchy, SubFace, WorkerOverlapEnumerator, WorkerOverlapSearchError,
     close_hierarchy_with_removal, validate_initial_hierarchy,
 };
 use crate::folding3d::Fold3dTolerances;
@@ -440,7 +440,7 @@ impl Fold3dOrderEnumerator {
                 has_next: false,
             },
         };
-        out.has_next = Self::lookahead(&out.components);
+        out.has_next = Self::lookahead(&out.components)?;
         out.current = out.assemble();
         Ok(out)
     }
@@ -477,11 +477,17 @@ impl Fold3dOrderEnumerator {
     ///
     /// A probe that errors reads as "no next". The real [`Self::advance`] would
     /// surface the same error, and reporting a solution we cannot reach is the
-    /// worse of the two wrong answers.
-    fn lookahead(components: &[ComponentSolver]) -> bool {
-        components
-            .iter()
-            .any(|component| component.has_next() && component.probe_next().unwrap_or(false))
+    /// worse of the two wrong answers. A stop is not such an error: it stops the
+    /// fold the probe belongs to.
+    fn lookahead(components: &[ComponentSolver]) -> Result<bool, Cancelled> {
+        for component in components.iter().filter(|component| component.has_next()) {
+            match component.probe_next() {
+                Ok(true) => return Ok(true),
+                Err(error) if error.is_cancelled() => return Err(Cancelled),
+                Ok(false) | Err(_) => {}
+            }
+        }
+        Ok(false)
     }
 
     /// Move to the next solution, wrapping to the first when exhausted.
@@ -495,7 +501,8 @@ impl Fold3dOrderEnumerator {
     /// solution is there — so a digit that says yes and then finds nothing is
     /// exhausted rather than broken, and carries like any other. Which is
     /// exactly why the stream's own `has_next` cannot be the OR of them; see
-    /// [`Self::lookahead`].
+    /// [`Self::lookahead`]. A digit that gives up looking carries too, since the
+    /// others may still have solutions.
     ///
     /// Where you **are** and how many have been **seen** are two counters, and
     /// only the second is monotone. Deriving the first from the second gets the
@@ -506,7 +513,7 @@ impl Fold3dOrderEnumerator {
     pub fn advance(&mut self) -> Result<Advance, Fold3dOrderError> {
         let mut wrapped = true;
         for digit in 0..self.components.len() {
-            if self.components[digit].has_next() && self.components[digit].step()? {
+            if self.components[digit].step_on()? {
                 wrapped = false;
                 break;
             }
@@ -518,7 +525,7 @@ impl Fold3dOrderEnumerator {
             self.position += 1;
             self.discovered = self.discovered.max(self.position);
         }
-        self.has_next = Self::lookahead(&self.components);
+        self.has_next = Self::lookahead(&self.components)?;
         self.current = self.assemble();
         Ok(if wrapped {
             Advance::WrappedToFirst
@@ -668,21 +675,24 @@ impl ComponentSolver {
         }
         // Same reasoning as `search_error`: the odometer polls for a stop, so
         // discarding its error discards the cancel with it.
-        let next = match self.enumerator.next(self.enumerator.valid_count()) {
-            Ok(next) => next,
-            Err(PermutationError::Cancelled) => return Err(Fold3dOrderError::Cancelled),
-            // Giving up on the solution after this one is no reason to lose this
-            // one.
-            Err(PermutationError::Exhausted) => 0,
-            Err(PermutationError::InvalidDigit { .. }) => {
-                return Err(Fold3dOrderError::SearchFailed {
-                    component: self.position,
-                });
-            }
-        };
-        self.has_next = next > 0;
+        self.has_next = self
+            .enumerator
+            .step_past_order()
+            .map_err(|error| search_error(self.position, &self.input, error.into()))?;
         self.current = overlap.hierarchy;
         Ok(true)
+    }
+
+    /// [`Self::step`] to a further solution, for a caller with somewhere else to
+    /// go when there is none, or none it can find.
+    fn step_on(&mut self) -> Result<bool, Fold3dOrderError> {
+        if !self.has_next() {
+            return Ok(false);
+        }
+        match self.step() {
+            Err(Fold3dOrderError::SearchExhausted { .. }) => Ok(false),
+            stepped => stepped,
+        }
     }
 
     fn restart(&mut self) -> Result<(), Fold3dOrderError> {
@@ -1476,6 +1486,8 @@ pub fn order_segments(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::folding3d::census::CoplanarPair;
+    use crate::folding3d::conflicts::Fold3dConflicts;
 
     fn builder(global_faces: Vec<usize>, subface: Vec<usize>) -> Builder {
         Builder {
@@ -1557,6 +1569,120 @@ mod tests {
                 first: (SeedKind::Wall, 8),
                 second: (SeedKind::FullFold, 3),
             })
+        );
+    }
+
+    /// Pairs of layers that touch nothing but each other, so each pair is a
+    /// component of its own until a condition joins it to another.
+    fn stacked(pairs: &[(usize, usize)]) -> (Fold3dCensus, CellIndex, Fold3dConstraints) {
+        let faces: BTreeSet<usize> = pairs.iter().flat_map(|&(a, b)| [a, b]).collect();
+        let census = Fold3dCensus {
+            pairs: pairs
+                .iter()
+                .map(|&faces| CoplanarPair {
+                    plane: 0,
+                    faces,
+                    area: 1.0,
+                    edge_adjacent: false,
+                })
+                .collect(),
+            plane_count: 1,
+            patch_count: 1,
+            face_count: faces.len(),
+            overlapping_pair_count: pairs.len(),
+            non_adjacent_pair_count: pairs.len(),
+            faces_in_overlap: faces.len(),
+            full_fold_creases: 0,
+            full_fold_pairs: 0,
+            min_accepted_area_relative: Some(1.0),
+            max_rejected_area_relative: 0.0,
+        };
+        let cells = CellIndex {
+            cells: Vec::new(),
+            subfaces: pairs
+                .iter()
+                .map(|&(a, b)| SubFace {
+                    face_ids: vec![a, b],
+                })
+                .collect(),
+            subface_plane: vec![0; pairs.len()],
+            groups: pairs.len(),
+            components: pairs.len(),
+            cells_below_bar: 0,
+        };
+        let constraints = Fold3dConstraints {
+            seeds: Vec::new(),
+            conditions: EquivalenceConditionSet {
+                triple_conditions: Vec::new(),
+                quadruple_conditions: Vec::new(),
+            },
+            couplings: Vec::new(),
+            crossings: Vec::new(),
+            crossing_count: 0,
+            conflicts: Fold3dConflicts::default(),
+            full_fold_seeds: 0,
+            wall_seeds: 0,
+        };
+        (census, cells, constraints)
+    }
+
+    /// Two layers with one more order to come, and no steps to look past it.
+    fn out_of_steps() -> ComponentSolver {
+        let input = builder(vec![0, 1], vec![0, 1]).localise(0).expect("input");
+        let mut component = ComponentSolver::new(0, input).expect("two layers");
+        component.enumerator = WorkerOverlapEnumerator::out_of_steps_after_this_order();
+        component
+    }
+
+    /// A component that gives up looking for its next order is done, as one that
+    /// has looked everywhere is: another one moves, or the stream wraps.
+    #[test]
+    fn a_component_that_gives_up_lets_another_one_move() {
+        let (census, cells, constraints) = stacked(&[(0, 1), (2, 3)]);
+        let mut stream =
+            Fold3dOrderEnumerator::with_constraints(&census, &cells, &constraints).expect("stacks");
+        let first = stream.current().relations.clone();
+        assert!(stream.can_advance());
+
+        stream.components[0].enumerator.set_iteration_budget(0);
+        assert_eq!(stream.advance(), Ok(Advance::Next));
+        let second = stream.current().relations.clone();
+        assert_eq!(second[0], first[0], "the pair that gave up is where it was");
+        assert_ne!(second[1], first[1], "the other pair moved");
+
+        stream.components[0].enumerator.set_iteration_budget(0);
+        assert_eq!(stream.advance(), Ok(Advance::WrappedToFirst));
+        assert_eq!(stream.current().relations, first);
+    }
+
+    /// Giving up on the order after this one is no reason to lose this one.
+    #[test]
+    fn a_component_out_of_steps_keeps_the_order_it_found() {
+        let mut component = out_of_steps();
+        assert_eq!(component.step(), Ok(true));
+        assert!(!component.has_next());
+    }
+
+    /// Whether there is another order is a search too, and a stop during it is a
+    /// stop. Read as "there is none", it would finish the fold the user stopped
+    /// and tell them so.
+    #[test]
+    fn a_stop_while_looking_ahead_is_a_stop() {
+        struct Stopped;
+        impl crate::cancel::CancelSource for Stopped {
+            fn cancelled_run(&self) -> u32 {
+                1
+            }
+        }
+        let components = [out_of_steps()];
+        assert_eq!(Fold3dOrderEnumerator::lookahead(&components), Ok(true));
+        let _bound = crate::cancel::bind(Some(crate::cancel::CancelHandle::new(
+            std::sync::Arc::new(Stopped),
+            crate::cancel::RunId::new(1).expect("non-zero"),
+        )));
+        assert_eq!(
+            Fold3dOrderEnumerator::lookahead(&components),
+            Err(Cancelled)
         );
     }
 

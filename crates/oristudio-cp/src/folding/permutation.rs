@@ -678,6 +678,34 @@ impl WorkerOverlapEnumerator {
         self.iteration_budget
     }
 
+    /// Two layers at the last order they can have, already handed to the
+    /// combination generator, which has no steps left to look for another.
+    #[cfg(test)]
+    pub(crate) fn out_of_steps_after_this_order() -> Self {
+        let hierarchy = InitialHierarchy {
+            faces_total: 2,
+            relations: Vec::new(),
+        };
+        let subfaces = [SubFace {
+            face_ids: vec![0, 1],
+        }];
+        let mut worker = Self::from_subfaces(&subfaces, &[0], &hierarchy, None)
+            .expect("two layers")
+            .within_iteration_budget(1);
+        worker.combination_budget = Some(0);
+        let search = &mut worker.entries[0].search;
+        assert_ne!(search.next(2), Ok(0), "on to the second order of two");
+        search.combination = CombinationGenerator::new(
+            &search.face_ids,
+            &search.global_face_id_map(),
+            &[],
+            &[],
+            &HierarchyTable::from_initial(&hierarchy),
+        )
+        .ok();
+        worker
+    }
+
     pub fn valid_count(&self) -> usize {
         self.valid_count
     }
@@ -705,6 +733,19 @@ impl WorkerOverlapEnumerator {
             subface_count,
             self.valid_count,
         )
+    }
+
+    /// Step off the order the last search found, and say whether there is
+    /// anything left to search.
+    ///
+    /// Running out of steps here reads as nothing left. It is the order after
+    /// this one that was given up on, which is no reason to lose this one.
+    pub fn step_past_order(&mut self) -> Result<bool, PermutationError> {
+        match self.next(self.valid_count) {
+            Ok(changed) => Ok(changed > 0),
+            Err(PermutationError::Exhausted) => Ok(false),
+            Err(error) => Err(error),
+        }
     }
 
     pub fn possible_overlapping_search(
