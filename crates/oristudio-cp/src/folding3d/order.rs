@@ -913,6 +913,11 @@ pub fn contradiction(
             for relation in &component.hierarchy.relations {
                 let upper = component.global_faces[relation.upper_face];
                 let lower = component.global_faces[relation.lower_face];
+                // Two faces that share no paper have no order for two components
+                // to disagree about, whatever each made of its own conditions.
+                if !owner.contains_key(&ordered((upper, lower))) {
+                    continue;
+                }
                 if decide(&mut decided, upper, lower) == Some(false) {
                     return Ok(Some((upper, lower)));
                 }
@@ -1572,6 +1577,13 @@ mod tests {
         );
     }
 
+    fn relation(upper_face: usize, lower_face: usize) -> HierarchyRelation {
+        HierarchyRelation {
+            upper_face,
+            lower_face,
+        }
+    }
+
     /// Pairs of layers that touch nothing but each other, so each pair is a
     /// component of its own until a condition joins it to another.
     fn stacked(pairs: &[(usize, usize)]) -> (Fold3dCensus, CellIndex, Fold3dConstraints) {
@@ -1683,6 +1695,42 @@ mod tests {
         assert_eq!(
             Fold3dOrderEnumerator::lookahead(&components),
             Err(Cancelled)
+        );
+    }
+
+    /// Two parts of a figure may each say something about two faces that share
+    /// no paper, and disagree: there is no order between those two to get wrong.
+    /// The search ignores it ([`Fold3dOrderEnumerator::assemble`]), and so must
+    /// the proof that there is nothing to search for.
+    #[test]
+    fn faces_that_share_no_paper_contradict_nothing() {
+        // The first condition puts 0 over 1 by way of 2 and 3, the second puts 1
+        // over 0 by way of 4 and 5, and 0 and 1 never lie on each other.
+        let (census, cells, mut constraints) = stacked(&[(0, 3), (0, 4), (1, 2), (1, 5)]);
+        let across = |a, b, c, d| EquivalenceCondition { a, b, c, d };
+        constraints.conditions.quadruple_conditions = vec![across(0, 2, 3, 1), across(1, 4, 5, 0)];
+        constraints.seeds = [(0, 3), (2, 1), (1, 5), (4, 0)]
+            .into_iter()
+            .enumerate()
+            .map(|(line, (upper, lower))| Fold3dSeed {
+                relation: relation(upper, lower),
+                kind: SeedKind::FullFold,
+                line,
+            })
+            .collect();
+        assert_eq!(contradiction(&census, &cells, &constraints), Ok(None));
+        let ordering = Fold3dOrderEnumerator::with_constraints(&census, &cells, &constraints)
+            .expect("an order exists")
+            .current()
+            .clone();
+        assert_eq!(
+            ordering.relations,
+            [
+                relation(0, 3),
+                relation(4, 0),
+                relation(2, 1),
+                relation(1, 5)
+            ]
         );
     }
 
