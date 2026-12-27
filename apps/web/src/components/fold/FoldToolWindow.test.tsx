@@ -1383,6 +1383,13 @@ describe('FoldToolWindow', () => {
       setThroughAll: vi.fn(),
       setPinning: vi.fn(),
     };
+    const layerOrder = {
+      ready: true,
+      busy: false,
+      failed: null,
+      open: vi.fn(() => true),
+      prefetch: vi.fn(),
+    };
     const model = foldToolWindow(
       t,
       {
@@ -1404,6 +1411,7 @@ describe('FoldToolWindow', () => {
           findings: [],
           refusedLine: null,
           orders: 1,
+          layerOrder,
           spatial: false,
           pinning: false,
         },
@@ -1425,28 +1433,31 @@ describe('FoldToolWindow', () => {
     );
     const window = fold()!;
     const footer = window.querySelector<HTMLElement>('[data-footer]')!;
-    // The pin keeps its place before Cancel and the busy commit, as when no insert runs.
+    // Each keeps its place before Cancel and the busy commit, as when no insert runs.
     expect(allByRole(footer, 'button').map((button) => accessibleName(button))).toEqual([
       'Hold still',
+      'Edit layer order…',
       'Cancel',
       'Refolding 2 of 5',
     ]);
     const rows = window.querySelector<HTMLElement>('[data-fold-collapse]')!;
     const pressable = [
       byRole(footer, 'button', 'Hold still'),
+      byRole(footer, 'button', 'Edit layer order…'),
       ...allByRole(rows, 'button'),
       ...allByRole(rows, 'switch'),
       ...rows.querySelectorAll('input[type="range"]'),
     ] as HTMLButtonElement[];
-    // The pin, Existing and New, the three letters, the Fold angle's exact field and slider,
-    // and Crease through all layers.
-    expect(pressable).toHaveLength(9);
+    // The pin, Edit layer order…, Existing and New, the three letters, the Fold angle's exact
+    // field and slider, and Crease through all layers.
+    expect(pressable).toHaveLength(10);
     expect(pressable.every((control) => control.disabled)).toBe(true);
     // Pressed anyway, none reaches the tool.
     act(() => {
       for (const control of pressable) control.click();
     });
     expect(Object.values(own).map((verb) => verb.mock.calls.length)).toEqual([0, 0, 0, 0, 0]);
+    expect(layerOrder.open).not.toHaveBeenCalled();
   });
 
   it('says the review as a warning with no buttons of its own, over Cancel and Insert anyway, which takes a click', () => {
@@ -1647,6 +1658,7 @@ describe('FoldToolWindow', () => {
     // In the row from the start, before Cancel and Collapse: offering it moves neither.
     expect(allByRole(footer(), 'button').map((button) => accessibleName(button))).toEqual([
       'Hold still',
+      'Edit layer order…',
       'Cancel',
       'Collapse',
     ]);
@@ -1663,6 +1675,54 @@ describe('FoldToolWindow', () => {
     expect(fold()!.textContent).toContain('Pick the face that stays put');
     act(() => pin().click());
     expect(calls.creaseCollapse.setPinning).toHaveBeenLastCalledWith(false);
+  });
+
+  it('has Edit layer order… beside the pin, greyed until there is another order to choose', () => {
+    const layerOrder = {
+      ready: true,
+      busy: false,
+      failed: null,
+      open: vi.fn(() => true),
+      prefetch: vi.fn(),
+    };
+    const collapse = (order: typeof layerOrder | null) =>
+      render({
+        tool: 'collapse',
+        creaseCollapse: {
+          mode: 'existing',
+          creased: true,
+          to: 'valley',
+          angle: 180,
+          throughAll: false,
+          creases: 2,
+          starting: false,
+          status: 'landed',
+          problem: null,
+          findings: [],
+          refusedLine: null,
+          orders: 1,
+          spatial: false,
+          pinning: false,
+          layerOrder: order,
+        },
+      });
+    const button = () =>
+      byRole(
+        fold()!.querySelector<HTMLElement>('[data-footer]')!,
+        'button',
+        'Edit layer order…'
+      ) as HTMLButtonElement;
+    collapse(null);
+    expect(button().disabled).toBe(true);
+    collapse(layerOrder);
+    expect(button().disabled).toBe(false);
+    // No toggle, as the pin beside it is: a press opens the dialog.
+    expect(button().hasAttribute('aria-pressed')).toBe(false);
+    // The dialog's code is on its way before the press.
+    act(() => button().focus());
+    expect(layerOrder.prefetch).toHaveBeenCalledTimes(1);
+    act(() => button().click());
+    expect(layerOrder.open).toHaveBeenCalledTimes(1);
   });
 
   it('puts Collapse’s Fold angle under Set to, sets the angle in hand, and keeps it in place with Auxiliary', () => {

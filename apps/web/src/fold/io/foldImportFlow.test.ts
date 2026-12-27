@@ -542,6 +542,12 @@ describe('Import CP’s flow', () => {
         { state: '3d', firstOfSeveral: true },
       ],
       [{ order: 'searched', others: false }, { state: '3d' }],
+      // Several orders keep the layers of the paper that did not move: this is the first of them.
+      [
+        { order: 'kept', others: true },
+        { state: '3d', firstOfSeveral: true },
+      ],
+      [{ order: 'kept', others: false }, { state: '3d' }],
       // A carried order is the source's: there is nothing to say of others.
       [{ order: 'carried', others: false }, { state: '3d' }],
       [{ order: 'unstacked', others: false }, { state: '3d' }],

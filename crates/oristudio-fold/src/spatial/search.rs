@@ -18,10 +18,15 @@
 //! Only the pairs the planes' own problems count are kept from Edit's
 //! relations, the pairs validity 6 holds the order to: Edit orders its
 //! touching strips too, which Fold does not count.
+//!
+//! A caller that knows some of the order asks for the orders that hold it
+//! ([`Admitted::edit_search_keeping`]): the layers a step leaves as the model
+//! before it has them.
 
 use std::sync::Arc;
 
 use oristudio_cp::cancel::{self, CancelHandle, CancelSource, RunId};
+use oristudio_cp::folding::HierarchyRelation;
 use oristudio_cp::folding3d::{
     Advance, Fold3dOrderEnumerator, Fold3dOrderError, Fold3dOrdering, Fold3dTolerances, PlaneIndex,
     census_placement,
@@ -80,6 +85,16 @@ impl Admitted {
     /// these parts (see the module docs), stopped at `deadline` if one is
     /// given. The parts' own order is not read.
     pub fn edit_search(&self, deadline: Option<Deadline>) -> Result<EditSearched, EditSearchEnd> {
+        self.edit_search_keeping(&SideOrder::new(), deadline)
+    }
+
+    /// [`Admitted::edit_search`] among the orders that hold every side of
+    /// `kept`: [`EditSearchEnd::None`] when there is none.
+    pub fn edit_search_keeping(
+        &self,
+        kept: &SideOrder,
+        deadline: Option<Deadline>,
+    ) -> Result<EditSearched, EditSearchEnd> {
         let handle = deadline
             .zip(RunId::new(DEADLINE_RUN))
             .map(|(deadline, run)| {
@@ -92,8 +107,10 @@ impl Admitted {
         let tolerances = Fold3dTolerances::DEFAULT;
         let placement = &self.derived.judgement.admission.placement;
         let (index, census) = census_placement(placement, tolerances);
-        let mut enumerator = Fold3dOrderEnumerator::new(placement, &index, &census, tolerances)
-            .map_err(|error| ended(&error))?;
+        let kept = self.relations_of(kept, &index);
+        let mut enumerator =
+            Fold3dOrderEnumerator::keeping(placement, &index, &census, tolerances, &kept)
+                .map_err(|error| ended(&error))?;
         let wanted = self.pairs();
         let mut last = None;
         for _ in 0..MAX_ORDERS {
@@ -123,6 +140,40 @@ impl Admitted {
             Some(last) => EditSearchEnd::Refused { last },
             None => EditSearchEnd::None,
         })
+    }
+
+    /// Sides on these parts' faces as Edit's relations, the inverse of
+    /// [`Admitted::sides_of`]. A pair that lies in no one plane is left out.
+    fn relations_of(&self, sides: &SideOrder, index: &PlaneIndex) -> Vec<HierarchyRelation> {
+        let judgement = &self.derived.judgement;
+        let normals = &judgement.admission.placement.face_normals;
+        let mut edit_of_face = vec![None; self.parts.faces.len()];
+        for (e, &f) in judgement.face_of_edit.iter().enumerate() {
+            if let Some(edit) = edit_of_face.get_mut(f) {
+                *edit = Some(e);
+            }
+        }
+        let edit_face = |id| edit_of_face[self.parts.face_position(id)?];
+        sides
+            .pairs()
+            .filter_map(|(pair, lo_on_hi_front)| {
+                let (lo, hi) = (edit_face(pair.lo())?, edit_face(pair.hi())?);
+                let plane = *index.plane_of.get(hi)?;
+                if index.plane_of.get(lo) != Some(&plane) {
+                    return None;
+                }
+                let hi_looks_up = dot(*normals.get(hi)?, index.planes.get(plane)?.up) > 0.0;
+                let (upper_face, lower_face) = if lo_on_hi_front == hi_looks_up {
+                    (lo, hi)
+                } else {
+                    (hi, lo)
+                };
+                Some(HierarchyRelation {
+                    upper_face,
+                    lower_face,
+                })
+            })
+            .collect()
     }
 
     /// One of Edit's orderings as sides on these parts' faces, kept to the
