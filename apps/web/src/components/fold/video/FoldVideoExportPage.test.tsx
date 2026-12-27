@@ -1084,18 +1084,18 @@ describe('a diagram’s video', () => {
     expect(isOff(exportButton())).toBe(false);
   });
 
-  it('says which of its steps Fold has other paper for, before the rest is said of them', async () => {
+  it('says which of its steps are out of date, before the rest is said of them', async () => {
     const steps = CARDS.script!.steps.map((step, k) => ({ ...step, outdated: k === 0 || k === 3 }));
     open('diagram');
     reader.open({ ...CARDS, script: { steps } });
-    const note = 'Steps 1 and 3 no longer match Fold, so they stand still.';
+    const note = 'Steps 1 and 3 are out of date, so they stand still.';
     expect(host.textContent).toContain(note);
     await readAll({ ...CARDS, script: { steps } }, [1]);
     await diagrams.finish();
     expect(host.textContent).toContain(`${note} Step 2 cuts to its result.`);
     // The turn alone.
     await choose('This step');
-    expect(host.textContent).not.toContain('no longer');
+    expect(host.textContent).not.toContain('out of date');
   });
 
   it('is one also where nothing in it moves', async () => {
