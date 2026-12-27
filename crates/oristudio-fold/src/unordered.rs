@@ -43,6 +43,22 @@ use crate::witness::{Broken, WitnessOrder};
 
 type Point = [f64; 2];
 
+impl State {
+    /// All of this paper moved by `motion`, turned over when that mirrors it,
+    /// and seen from where it was. None when it does not fold there, which only
+    /// a defect makes happen.
+    pub(crate) fn moved(&self, motion: &Isometry) -> Option<State> {
+        let mut parts = self.parts().clone();
+        parts.root_isometry = motion.after(&parts.root_isometry);
+        let order = if motion.front_up() {
+            self.order().clone()
+        } else {
+            self.order().turned_over()
+        };
+        Unordered::new(parts, None).ok()?.state(order).ok()
+    }
+}
+
 /// Parts whose order is still to be decided, checked up to it.
 #[derive(Debug, Clone)]
 pub struct Unordered {

@@ -65,6 +65,12 @@ Each guess is one of the engine's own operations: the line from the seams, the f
 from the paper that moves, the side from the letters. A family of tools is a file, so
 another can be added without touching the rest.
 
+A new flat crease does not say how it was folded. It is taken for the side with less
+paper, turned toward the viewer, and for a flap where not every layer has it. Near an
+edge with a strip folded behind it, the flap with the crease in its top layer alone
+would be all the rest of the model. Then it is the edge that was turned over, and the
+strip with it.
+
 **Fold and compare** (`fold.rs`, `search.rs`). Nothing is named on the strength of its
 motions. The engine makes the fold, and where the fold asks something (which way a
 flap opens, which order the layers take) the pattern answers (`aim.rs`). A guess
@@ -204,7 +210,8 @@ some step starts from one.
 - `crates/oristudio-fold/src/recognise/`, new
 - `crates/oristudio-fold/src/`: `crease_marks.rs`, `sheet_faces.rs` and `import/`,
   faster; `unordered.rs`, a layer order looked for around what is open; the compound
-  folds, landed without their fixes for a search
+  folds, landed without their fixes for a search; `fold/halfway.rs`, how a precrease
+  through chosen layers is folded on the way, where it jumped before
 - `crates/treemaker-flatfold/src/tables.rs`: the solver's tables, built faster
 - `crates/oristudio-fold-wasm/src/recognise.rs`, new; `wire.rs` and the op modules
 - `apps/web/src/fold/engine/`, `workers/foldSequenceWorker.ts`: the call and its wire types

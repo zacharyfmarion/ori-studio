@@ -539,22 +539,8 @@ fn new_creases_are_the_precreases_that_leave_them() {
 #[test]
 fn a_crease_in_a_flap_is_that_flap_folded() {
     let creased = |state: &State, line: Line, layer: Point| {
-        let toward = state.image_of(layer).unwrap_or(layer);
-        let op = all(line, toward, Direction::Valley).with_seed(Seed::Flaps { at: vec![layer] });
-        let folded = state.precrease_chosen(&op, &Extent::Whole);
-        let folded = folded.unwrap_or_else(|e| panic!("{e}")).state;
-        match checked(state, &folded).done {
-            Done::Creased(found) => match &found[..] {
-                [
-                    Found {
-                        fold: Fold::Precrease { op, chosen, .. },
-                        ..
-                    },
-                ] => (op.direction, *chosen),
-                other => panic!("{other:?}"),
-            },
-            other => panic!("{other:?}"),
-        }
+        let (op, chosen) = told_creased(state, line, layer);
+        (op.direction, chosen)
     };
     let quarter = x_eq(0.25);
     let [front, back] = [[0.9, 0.5], [0.1, 0.5]];
@@ -578,6 +564,50 @@ fn a_crease_in_a_flap_is_that_flap_folded() {
     });
     let middle = creased(&letter, x_eq(0.5), [0.45, 0.5]);
     assert_eq!(middle, (Direction::Valley, true));
+}
+
+/// What a step that creases only the layer at `layer` along `line` is told as:
+/// its precrease, and whether through chosen layers.
+fn told_creased(state: &State, line: Line, layer: Point) -> (PlainFold, bool) {
+    let toward = state.image_of(layer).unwrap_or(layer);
+    let op = all(line, toward, Direction::Valley).with_seed(Seed::Flaps { at: vec![layer] });
+    let folded = state.precrease_chosen(&op, &Extent::Whole);
+    let folded = folded.unwrap_or_else(|e| panic!("{e}")).state;
+    let Done::Creased(found) = checked(state, &folded).done else {
+        panic!("not creased");
+    };
+    match &found[..] {
+        [
+            Found {
+                fold: Fold::Precrease { op, chosen, .. },
+                ..
+            },
+        ] => (op.clone(), *chosen),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// With a strip folded behind the edge that is creased, or in front of it, the
+/// one flap that has the crease and no other is all the rest of the model. It
+/// is the edge that was turned over, the way that it goes.
+#[test]
+fn most_of_a_model_is_not_turned_over_a_strip_of_it() {
+    let square = cases::square();
+    let near = x_eq(0.15);
+    for (strip, goes) in [
+        (
+            figures::mountain(&square, x_eq(0.1), [0.05, 0.5]),
+            Direction::Valley,
+        ),
+        (
+            figures::valley(&square, x_eq(0.1), [0.05, 0.5]),
+            Direction::Mountain,
+        ),
+    ] {
+        let (op, chosen) = told_creased(&strip, near, [0.6, 0.5]);
+        assert_eq!((op.direction, chosen), (goes, true));
+        assert_eq!(op.side, side(&op.line, [0.1, 0.5]));
+    }
 }
 
 /// Creases drawn in all at once, a grid, are not the work of one step, and

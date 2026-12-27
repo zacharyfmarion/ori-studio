@@ -10,7 +10,10 @@
 //! A line that is not folded does not say which way it was. Each is taken for
 //! a valley to someone looking at the model, and for the turning over of the
 //! side with less paper: what a diagram mostly shows. One that is not in every
-//! layer is a flap's, which may lie so that it only folds another way.
+//! layer is a flap's, which may lie so that it only folds another way. Nobody
+//! turns most of a model over a strip of it, though: when only that would
+//! crease the paper so, it is the strip that was turned, and its layers are
+//! said to have been creased by themselves.
 
 use oristudio_geometry::{Line, convex};
 
@@ -55,12 +58,12 @@ pub(super) fn precreases(
             made.iter().all(|&ends| goal.has(ends))
                 && line.pieces.iter().all(|piece| all.has(piece.ends))
         };
-        let precrease = line
-            .guesses(state)
-            .into_iter()
-            .filter_map(|fold| fold.land(state, aim, &limits.orders).ok())
-            .find(leaves_them)?;
-        found.push(precrease);
+        let land = |fold: Fold| fold.land(state, aim, &limits.orders).ok();
+        let mut precreases = line.guesses(state).into_iter().filter_map(land);
+        let precrease = precreases.find(leaves_them)?;
+        let turning_less = line.turning_less(state, &precrease.fold);
+        let turning_less = turning_less.and_then(land).filter(leaves_them);
+        found.push(turning_less.unwrap_or(precrease));
     }
     Some(found)
 }
@@ -142,8 +145,8 @@ enum Through {
     /// Those of the flaps that have the new creases, folded as any flap is.
     Flaps(Side, Direction),
     /// The layers that have the new creases, by themselves, whatever they are
-    /// joined to away from the line. No motion shows how that is folded.
-    Chosen,
+    /// joined to away from the line.
+    Chosen(Direction),
 }
 
 /// `pieces` by the line they are on in the model, in the order they were drawn.
@@ -194,7 +197,7 @@ impl NewLine {
                     [Direction::Valley, Direction::Mountain]
                         .map(|direction| Through::Flaps(side, direction))
                 });
-                ways.chain([Through::Chosen]).collect()
+                ways.chain([Through::Chosen(Direction::Valley)]).collect()
             };
             through
                 .into_iter()
@@ -211,9 +214,20 @@ impl NewLine {
         guesses
     }
 
+    /// The same crease as the precrease `fold` leaves, by turning the other
+    /// side of the line; none when `fold` turns no more than half of the paper.
+    fn turning_less(&self, state: &State, fold: &Fold) -> Option<Fold> {
+        let Fold::Precrease { op, extent, .. } = fold else {
+            return None;
+        };
+        let through = Through::Chosen(op.direction);
+        turns_most(state, op).then(|| self.precrease(state, op.side.opposite(), *extent, through))
+    }
+
     fn precrease(&self, state: &State, lighter: Side, extent: Extent, through: Through) -> Fold {
         let (side, direction) = match through {
-            Through::Every | Through::Chosen => (lighter, Direction::Valley),
+            Through::Every => (lighter, Direction::Valley),
+            Through::Chosen(direction) => (lighter, direction),
             Through::Flaps(side, direction) => (side, direction),
         };
         let mut op = PlainFold::new(self.line, side, direction);
@@ -223,7 +237,7 @@ impl NewLine {
                 at: self.pieces.iter().filter_map(beside).collect(),
             };
         }
-        let chosen = matches!(through, Through::Chosen);
+        let chosen = matches!(through, Through::Chosen(_));
         Fold::Precrease { op, extent, chosen }
     }
 
@@ -298,11 +312,9 @@ fn beyond(polygon: &[Point], line: &Line, side: Side) -> Vec<Point> {
 /// The side of `line` with less paper; of two with as much, the lower one as
 /// the model is seen, or the right one.
 fn lighter_side(state: &State, line: &Line) -> Side {
-    let paper = [Side::Positive, Side::Negative].map(|side| {
-        let images = state.geometry().images.iter();
-        let half = |image: &Vec<Point>| convex::signed_area(&beyond(image, line, side));
-        images.map(half).sum::<f64>()
-    });
+    let faces = 0..state.faces().len();
+    let paper =
+        [Side::Positive, Side::Negative].map(|side| paper_beyond(state, faces.clone(), line, side));
     let positive_is_lighter = if (paper[0] - paper[1]).abs() > LEAST * (paper[0] + paper[1]) {
         paper[0] < paper[1]
     } else {
@@ -320,6 +332,29 @@ fn lighter_side(state: &State, line: &Line) -> Side {
     } else {
         Side::Negative
     }
+}
+
+/// Whether a fold turns more than half of the paper.
+fn turns_most(state: &State, op: &PlainFold) -> bool {
+    let Ok(fold) = state.analyse_fold(op) else {
+        return false;
+    };
+    let faces = fold.moving.iter();
+    let faces = faces.filter_map(|&face| state.face_position(face));
+    let turned = paper_beyond(state, faces, &op.line, op.side);
+    let all: f64 = {
+        let images = state.geometry().images.iter();
+        images.map(|image| convex::signed_area(image)).sum()
+    };
+    2.0 * turned > (1.0 + LEAST) * all
+}
+
+/// How much of these faces, by position, is on one side of a line.
+fn paper_beyond(state: &State, faces: impl Iterator<Item = usize>, line: &Line, side: Side) -> f64 {
+    let images = &state.geometry().images;
+    faces
+        .map(|face| convex::signed_area(&beyond(&images[face], line, side)))
+        .sum()
 }
 
 /// The creases that a state's last step made.

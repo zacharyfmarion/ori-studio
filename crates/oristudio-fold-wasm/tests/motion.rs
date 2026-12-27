@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use std::f64::consts::PI;
 
 use oristudio_fold::spatial::Pose;
-use oristudio_fold::spatial::transition::{CutReason, MovingPaper, PanelEdge};
+use oristudio_fold::spatial::transition::{CutReason, Moment, MovingPaper, PanelEdge};
 use oristudio_fold_wasm::bridge::Bridge;
 use oristudio_fold_wasm::io::kernel::{cp_json, load};
 use oristudio_fold_wasm::io::{CpFormat, jump, send_to_edit_text};
@@ -392,11 +392,21 @@ fn a_precrease_goes_there_and_back() {
             "kind": "pinch", "at": { "kind": "point", "at": [x, 0.5] }, "length": 0.1
         } })
     };
-    for (parent, step, marks) in [
-        (square, flat.clone(), 0),
-        (square, with(flat, pinch(0.3)), 1),
-        (raised, standing.clone(), 0),
-        (raised, with(standing, pinch(0.8)), 1),
+    // The edge that a strip is folded behind, creased in its top layer only.
+    let behind = along("mountain", [[0.1, 0.0], [0.1, 1.0]], [0.05, 0.5]);
+    let behind = land(&mut bridge, square, behind);
+    let edge = precrease(
+        [[0.15, 0.0], [0.15, 1.0]],
+        [0.12, 0.5],
+        json!({ "seed": { "scope": "flaps", "at": [[0.12, 0.5]] }, "layers": "chosen" }),
+    );
+    let [left, right] = [[0.0, 0.0], [1.0, 0.0]];
+    for (parent, step, marks, stays) in [
+        (square, flat.clone(), 0, right),
+        (square, with(flat, pinch(0.3)), 1, right),
+        (raised, standing.clone(), 0, left),
+        (raised, with(standing, pinch(0.8)), 1, left),
+        (behind, edge, 0, right),
     ] {
         let landed = land(&mut bridge, parent, step);
         let legs = motion(&bridge, None, landed);
@@ -405,11 +415,19 @@ fn a_precrease_goes_there_and_back() {
         assert!(stretch(there) < 1e-9 && stretch(back) < 1e-9);
         // It ends as it began, creased, with the flap over it in between.
         joins(&legs[0], &still(&bridge, parent), &resting_goal(&legs[0]));
-        joins(&legs[1], &resting_goal(&legs[0]), &still(&bridge, landed));
-        assert!(!there.goal.orders.is_empty());
-        assert!(back.goal.orders.is_empty());
+        let landed = still(&bridge, landed);
+        joins(&legs[1], &resting_goal(&legs[0]), &landed);
+        assert!(there.goal.orders.len() > landed.goal.orders.len());
+        assert_eq!(back.goal.orders.len(), landed.goal.orders.len());
         assert_eq!([there.marks.len(), back.start_marks], [0, 0]);
         assert_eq!(back.marks.len(), marks);
+        // The paper on the other side of the crease never moves.
+        for paper in [there, back] {
+            let stays = vertex(paper, stays);
+            let lies = paper.moments[0].places[stays];
+            let moves = |moment: &Moment| distance(moment.places[stays], lies) > 1e-9;
+            assert!(!paper.moments.iter().any(moves));
+        }
     }
 }
 

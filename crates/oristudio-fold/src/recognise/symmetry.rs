@@ -28,7 +28,6 @@ use crate::pattern::{CreaseKind, FaceId, Letter};
 use crate::scene::top_first;
 use crate::sheet_faces::SheetFaces;
 use crate::state::State;
-use crate::unordered::Unordered;
 use crate::view::View;
 
 /// One of those ways.
@@ -137,15 +136,7 @@ impl Symmetry {
     /// `state` turned so, which looks as it did from where it is seen. None
     /// when that does not fold, which only a defect makes happen.
     pub(super) fn turned(&self, state: &State) -> Option<State> {
-        let motion = self.motion(&state.geometry().isometries);
-        let mut parts = state.parts().clone();
-        parts.root_isometry = motion.after(&parts.root_isometry);
-        let order = if motion.front_up() {
-            state.order().clone()
-        } else {
-            state.order().turned_over()
-        };
-        Unordered::new(parts, None).ok()?.state(order).ok()
+        state.moved(&self.motion(&state.geometry().isometries))
     }
 
     /// `state` seen from where it looks as it does from its own view.

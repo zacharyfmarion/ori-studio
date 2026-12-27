@@ -100,7 +100,7 @@ fn halfway(held: &Held, parent: StateRef<'_>) -> Option<Option<StatePoses>> {
             },
             StateRef::Flat(parent),
         ) => {
-            let folded = parent.precrease_folded(&folded.report).ok();
+            let folded = parent.precrease_folded(folded).ok();
             Some(folded.map(|folded| poses(StateRef::Flat(&folded))))
         }
         // Any other fold turns a hinge.
