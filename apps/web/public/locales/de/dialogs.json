@@ -1046,7 +1046,7 @@
       "dark": "Dunkel",
       "light": "Hell"
     },
-    "close": "Einstellungen schließen",
+    "back": "Alle Einstellungen",
     "diagram": {
       "autoFoldLines": "Faltlinien automatisch zeichnen",
       "autoFoldLinesHint": "Beim Hinzufügen eines Schritts werden die Faltungen, die zu ihm führen, als Berg- und Talfaltlinien auf dem Schritt davor gezeichnet.",
@@ -1064,7 +1064,8 @@
     },
     "models": {
       "current": "Aktuell",
-      "description": "Die Faltmuster-Erkennung lädt ihr Modell einmalig herunter und behält es auf diesem Gerät. Ein neueres Modell wird hier und im Erkennen-Dialog angeboten; nichts wird heruntergeladen, ohne dass zuvor die Größe angezeigt wird.",
+      "detector": "Faltmuster-Erkennung",
+      "detectorDescription": "Lädt ihr Modell einmalig herunter und behält es auf diesem Gerät. Ein neueres Modell wird hier und im Erkennen-Dialog angeboten; nichts wird heruntergeladen, ohne dass zuvor die Größe angezeigt wird.",
       "download": "Herunterladen",
       "downloading": "Wird heruntergeladen — {{loaded}} von {{total}}",
       "downloadingStart": "Wird heruntergeladen…",
@@ -1084,75 +1085,100 @@
       "updateAvailable": "Neuer als das installierte Modell"
     },
     "paper": {
-      "auxVisible": "Hilfsfalten anzeigen",
-      "auxVisibleHint": "Die Hilfslinien des Faltmusters, gezeichnet auf Simulationen, gefalteten Figuren und Schritten.",
+      "aux": {
+        "hidden": "Ausgeblendet",
+        "show": "Anzeigen"
+      },
       "back": "Rückseite",
       "cap": {
         "butt": "Flach",
         "round": "Rund"
       },
+      "color": {
+        "custom": "Eine andere Farbe",
+        "hex": "Hex-Farbwert",
+        "more": "Mehr…"
+      },
       "dash": {
-        "custom": "Eigen",
-        "customField": "Eigenes Strichmuster",
-        "customNamed": "Eigen · {{runs}}",
-        "customUnit": "× Breite",
         "dashDot": "Strichpunkt",
         "dashDoubleDot": "Strich-Zweipunkt",
         "dashed": "Gestrichelt",
         "dotted": "Gepunktet",
         "fineDash": "Fein gestrichelt",
         "longDash": "Lang gestrichelt",
+        "other": "Andere…",
+        "pattern": "Strichmuster",
+        "patternHint": "Strich, Lücke, Strich, Lücke…",
         "solid": "Durchgezogen"
       },
-      "erode": "Einrücken",
-      "erodeAmount": "{{percent}} % des Papiers",
-      "erodeCloseUp": "Nahaufnahme",
-      "erodeHint": "Hilfsfalten ziehen sich vom Rand der Fläche zurück, auf der sie liegen; Berg- und Talfalten reichen bis an ihn heran.",
-      "erodeOff": "Aus",
-      "erodePreview": "Nahaufnahme eines Zehntels des Bogens: eine Talfalte, die bis an die Papierkante reicht, und eine Hilfsfalte, die davor endet",
+      "diagramSteps": "Diagrammschritte",
+      "erode": "Abstand",
+      "erodeNote": "Zieht ihre Enden von den Papierrändern zurück.",
+      "exports": {
+        "onScreen": "Wie auf dem Bildschirm",
+        "use": "Exportierte Bilder verwenden"
+      },
       "exportTitle": "Papierstil exportieren",
       "foldedPaperTitle": "Gefaltetes Papier",
-      "foldsAsEdges": "Alle Falten als Kanten zeichnen",
-      "foldsAsEdgesHint": "In Simulationen, die Falten sonst nach Richtung zeichnen. Gefaltete Figuren zeichnen sie immer als Kanten.",
+      "folds": {
+        "asEdges": "Falten als Kanten zeichnen",
+        "asEdgesNote": "In Simulationen"
+      },
       "front": "Vorderseite",
       "importTitle": "Papierstil importieren",
       "light": {
         "disc": "Lichtrichtung: Azimut {{azimuth}}, Höhe {{elevation}}",
-        "discHint": "Ziehen Sie das Glanzlicht. Die Mitte zeigt direkt auf das Papier."
+        "discHint": "Ziehen Sie das Glanzlicht. Die Mitte zeigt direkt auf das Papier.",
+        "hint": "Ziehe den Punkt dorthin, wo das Licht herkommt.",
+        "off": "Aus",
+        "shade": "Gefaltetes Papier schattieren"
       },
       "lightAzimuth": "Azimut",
       "lightElevation": "Höhe",
-      "lightEnabled": "Gerichtetes Licht",
-      "lightEnabledHint": "Schattiert gefaltetes Papier. Flache Figuren bleiben unbeleuchtet.",
-      "lightHint": "Simulator, gefaltete Figuren",
       "lightStrength": "Stärke",
-      "lightStrengthAmount": "{{percent}} %",
-      "lightStrengthHint": "Wie stark das Licht Flächen abdunkelt, die von ihm abgewandt sind. Niedriger bleibt jede Seite näher an ihrer eigenen Farbe.",
-      "linesHint": "Simulationen, gefaltete Figuren, das Faltmuster in Referenzen",
       "linesTitle": "Linien",
-      "link": {
-        "detach": "Lösen",
-        "detached": "Exporte haben einen eigenen Stil und folgen dem Anzeigestil nicht mehr.",
-        "follow": "Anzeige folgen",
-        "linked": "Exporte verwenden den Anzeigestil. Lösen Sie sie, um ihnen einen eigenen Stil zu geben."
-      },
+      "loadFailed": "Die Papierstile konnten nicht geladen werden. Prüfe die Verbindung und lade Ori Studio dann neu.",
+      "loading": "Papierstile werden geladen",
       "paperTitle": "Papier",
+      "part": {
+        "backOfPaper": "Rückseite des Papiers",
+        "frontOfPaper": "Vorderseite des Papiers",
+        "light": "Licht",
+        "mountainToMake": "Auszuführende Bergfalte",
+        "valleyToMake": "Auszuführende Talfalte"
+      },
       "pen": {
         "arrows": "Pfeile",
         "auxCreases": "Hilfsfalten",
+        "color": "Farbe",
+        "dashes": "Striche",
         "edges": "Kanten",
-        "mountainDiagramCreases": "Diagramm-Bergfalten",
+        "ends": "Enden",
         "mountainFolds": "Bergfalten",
-        "valleyDiagramCreases": "Diagramm-Talfalten",
-        "valleyFolds": "Talfalten"
+        "points": "{{width}} pt",
+        "valleyFolds": "Talfalten",
+        "widthInPoints": "Breite in Punkt",
+        "widthLabel": "Breite"
       },
-      "penCap": "Linienende",
-      "penCapNamed": "Linienende für {{pen}}",
       "penColorNamed": "Farbe für {{pen}}",
-      "penDash": "Strichmuster",
-      "penDashNamed": "Strichmuster für {{pen}}",
-      "penWidth": "Breite (pt)",
-      "penWidthNamed": "Breite für {{pen}}",
+      "picture": {
+        "enlarge": "Vergrößern",
+        "folded": "Gefaltete Figur",
+        "foldedAlt": "Ein gefalteter Pinguin in diesem Stil",
+        "foldedTab": "Gefaltet",
+        "pattern": "Faltmuster",
+        "patternAlt": "Das Faltmuster eines Kranichs in diesem Stil",
+        "patternTab": "Muster",
+        "showAll": "Alle vier anzeigen",
+        "simulation": "Simulation",
+        "simulationAlt": "Die Grundform eines Kranichs, teilweise zusammengefaltet, in diesem Stil",
+        "step": "Diagrammschritt",
+        "stepAlt": "Ein Schritt aus dem Diagramm eines Kranichs in diesem Stil",
+        "stepNote": "Diagramme behalten ihren eigenen Stil",
+        "stepTab": "Schritt",
+        "stepText": "Die Grundform entlang der gezeigten Falten zusammenfalten.",
+        "tabs": "Bild"
+      },
       "preset": {
         "default": "Standard",
         "diagram": "Diagramm"
@@ -1160,49 +1186,51 @@
       "presetChip": {
         "custom": "Eigener Stil",
         "fromDisplay": "{{preset}}, von der Anzeige",
-        "modified": "{{preset}} · geändert",
-        "revert": "Zurücksetzen",
-        "update": "Aktualisieren"
+        "modified": "{{preset}} · geändert"
       },
       "presets": {
-        "builtIn": "Integriert",
         "by": "Von {{author}}",
         "delete": "Löschen",
-        "deleteNamed": "{{name}} löschen",
-        "download": "Voreinstellung herunterladen",
-        "downloadNamed": "Voreinstellung {{name}} herunterladen",
         "export": "Exportieren…",
-        "exportConfirm": "Exportieren",
-        "exportUnsaved": "Dieser Stil ist nicht als Voreinstellung gespeichert. Gib ihm einen Namen für die Datei.",
-        "import": "Importieren…",
-        "name": "Name der Voreinstellung",
-        "save": "Speichern",
-        "saveAs": "Aktuellen speichern als…",
-        "saveThenApply": "Benenne eine Voreinstellung für deine Änderungen. {{preset}} wird nach dem Speichern angewendet.",
-        "title": "Voreinstellungen",
-        "yours": "Von dir gespeichert"
+        "import": "Importieren…"
       },
-      "slot": {
-        "display": "Anzeigestil",
-        "displayHint": "Simulationen, gefaltete Figuren und Schritte, auf dem Bildschirm.",
-        "export": "Exportstil",
-        "exportHint": "Wird für jedes SVG und PNG verwendet, das die App schreibt.",
-        "exportLinked": "Exportstil · verknüpft",
-        "title": "Stil"
+      "styles": {
+        "builtInNote": "Integriert. Änderungen legen eine Kopie an.",
+        "copyOf": "Kopie von {{name}}",
+        "duplicate": "Duplizieren",
+        "forExports": "Für Exporte",
+        "inspector": "Der verwendete Stil",
+        "more": "Weitere Optionen für {{name}}",
+        "myDefault": "Mein Standard",
+        "myDiagram": "Mein Diagramm",
+        "myStyle": "Mein Stil",
+        "name": "Name des Stils",
+        "new": "Neuer Stil",
+        "newNote": "Beginnt als Kopie des verwendeten",
+        "ownNote": "Änderungen werden laufend gespeichert.",
+        "rename": "Umbenennen",
+        "title": "Papierstile"
       },
-      "stepsHintFold": "Referenzen und Falten",
-      "stepsTitle": "Schritte",
-      "unsaved": {
-        "custom": "Dieser Stil ist nicht als Voreinstellung gespeichert. Wenn du {{next}} anwendest, wird er ersetzt.",
-        "discard": "Änderungen verwerfen",
-        "discardHint": "Wende {{next}} an, ohne deine Änderungen zu behalten.",
-        "modified": "Du hast die Voreinstellung {{preset}} geändert. Wenn du {{next}} anwendest, werden deine Änderungen ersetzt.",
-        "revert": "Du hast die Voreinstellung {{preset}} geändert. Erneutes Anwenden macht deine Änderungen rückgängig.",
-        "save": "Als neue Voreinstellung speichern…",
-        "saveHint": "Behalte deine Änderungen als eigene Voreinstellung und wende dann {{next}} an.",
-        "title": "Nicht gespeicherte Änderungen",
-        "update": "{{preset}} aktualisieren",
-        "updateHint": "Speichere deine Änderungen in {{preset}} und wende dann {{next}} an."
+      "swap": "Vorder- und Rückseite tauschen",
+      "swatch": {
+        "black": "Schwarz",
+        "blue": "Blau",
+        "brown": "Braun",
+        "gray": "Grau",
+        "green": "Grün",
+        "indigo": "Indigo",
+        "ink": "Tinte",
+        "ivory": "Elfenbein",
+        "kraft": "Kraftpapier",
+        "lemon": "Zitronengelb",
+        "marigold": "Ringelblume",
+        "orange": "Orange",
+        "pink": "Rosa",
+        "plum": "Pflaume",
+        "red": "Rot",
+        "sky": "Himmelblau",
+        "teal": "Petrol",
+        "white": "Weiß"
       }
     },
     "sections": "Einstellungsbereiche",
@@ -1227,6 +1255,7 @@
       "categoryTransform": "Transformieren",
       "categoryViewport": "Viewport",
       "clear": "{{label}}-Tastenkürzel löschen",
+      "defaultKeys": "Standard: {{chord}}",
       "defaultsChangeClash_one": "{{count}} von dir angepasste Tastenkürzel kollidieren jetzt: {{clashes}}.",
       "defaultsChangeClash_other": "{{count}} von dir angepasste Tastenkürzel kollidieren jetzt: {{clashes}}.",
       "defaultsChangeCount_one": "Das ändert {{count}} Tastenkürzel.",
@@ -1259,7 +1288,7 @@
       "search": "Tastenkürzel suchen",
       "softReserved": "{{chord}} wurde zugewiesen, aber einige Browser reservieren es möglicherweise.",
       "softReservedWebview": "{{chord}} wurde zugewiesen, aber die Web-Engine der Desktop-App greift es möglicherweise zuerst ab.",
-      "unassigned": "Nicht zugewiesen",
+      "unassigned": "Nicht festgelegt",
       "unbindConfirm": "Entfernen und zuweisen",
       "unbindMessage": "{{blocker}} verwendet {{chord}}. Wird sie {{label}} zugewiesen, bleibt {{blocker}} unbelegt.",
       "unbindTitle": "{{label}} entfernen?",
@@ -1299,11 +1328,13 @@
       "resetButton": "Arbeitsbereichslayout zurücksetzen",
       "resetMessage": "Das Standardlayout für den aktuellen Arbeitsbereich wiederherstellen?",
       "resetTitle": "Arbeitsbereichslayout zurücksetzen",
+      "scrolling": "Scrollen",
       "snapRadius": "Einrastradius",
-      "snapRadiusHint": "Wie nah der Zeiger an einen Eckpunkt, eine Falzlinie oder einen Rasterpunkt kommen muss, damit er dort einrastet – in Papiereinheiten: Das Papier ist 400 breit, also ist es dieselbe Zahl wie in Oriedita.",
+      "snapRadiusHint": "Wie nah der Zeiger an einen Eckpunkt, eine Falzlinie oder einen Rasterpunkt kommen muss, damit er dort einrastet – in Papiereinheiten. Das Papier ist 400 breit.",
       "wheelGestureHint": "Zwei-Finger-Geste und Cmd/Strg+Scrollen zoomen immer, unabhängig von der Auswahl.",
       "wheelPans": "Scrollen verschiebt, Zwei-Finger-Geste zoomt",
-      "wheelZooms": "Scrollen zoomt"
+      "wheelZooms": "Scrollen zoomt",
+      "workspaceLayout": "Arbeitsbereichslayout"
     }
   },
   "share": {

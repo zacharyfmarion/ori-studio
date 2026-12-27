@@ -1046,7 +1046,7 @@
       "dark": "Dark",
       "light": "Light"
     },
-    "close": "Close settings",
+    "back": "All settings",
     "diagram": {
       "autoFoldLines": "Draw fold lines automatically",
       "autoFoldLinesHint": "When you add a step, the folds that make it are drawn on the step before it as mountain and valley lines.",
@@ -1064,7 +1064,8 @@
     },
     "models": {
       "current": "Current",
-      "description": "The crease-pattern detector downloads its model once and keeps it on this device. A newer model is offered here and in the Detect dialog; nothing downloads without its size shown first.",
+      "detector": "Crease-pattern detector",
+      "detectorDescription": "Downloads its model once and keeps it on this device. A newer model is offered here and in the Detect dialog; nothing downloads without its size shown first.",
       "download": "Download",
       "downloading": "Downloading — {{loaded}} of {{total}}",
       "downloadingStart": "Downloading…",
@@ -1084,75 +1085,100 @@
       "updateAvailable": "Newer than what is installed"
     },
     "paper": {
-      "auxVisible": "Show auxiliary creases",
-      "auxVisibleHint": "The crease pattern’s auxiliary lines, drawn on simulations, folded figures and steps.",
+      "aux": {
+        "hidden": "Hidden",
+        "show": "Show them"
+      },
       "back": "Back",
       "cap": {
         "butt": "Flat",
         "round": "Round"
       },
+      "color": {
+        "custom": "Any other color",
+        "hex": "Hex color",
+        "more": "More…"
+      },
       "dash": {
-        "custom": "Custom",
-        "customField": "Custom dash",
-        "customNamed": "Custom · {{runs}}",
-        "customUnit": "× width",
         "dashDot": "Dash-dot",
         "dashDoubleDot": "Dash double-dot",
         "dashed": "Dashed",
         "dotted": "Dotted",
         "fineDash": "Fine dash",
         "longDash": "Long dash",
+        "other": "Other…",
+        "pattern": "Dash pattern",
+        "patternHint": "line, gap, line, gap…",
         "solid": "Solid"
       },
+      "diagramSteps": "Diagram steps",
       "erode": "Erode",
-      "erodeAmount": "{{percent}}% of the sheet",
-      "erodeCloseUp": "Close-up",
-      "erodeHint": "Auxiliary creases pull back from the edge of the face they lie on; folds run to it.",
-      "erodeOff": "Off",
-      "erodePreview": "Close-up of a tenth of the sheet: a valley fold running to the paper’s edge, and an auxiliary crease stopping short of it",
+      "erodeNote": "Pulls their ends back from the edges of the paper.",
+      "exports": {
+        "onScreen": "Same as on screen",
+        "use": "Exported pictures use"
+      },
       "exportTitle": "Export Paper Style",
       "foldedPaperTitle": "Folded paper",
-      "foldsAsEdges": "Render all creases as edges",
-      "foldsAsEdgesHint": "In simulations, which draw folds by direction otherwise. Folded figures always draw them as edges.",
+      "folds": {
+        "asEdges": "Draw folds as edges",
+        "asEdgesNote": "In simulations"
+      },
       "front": "Front",
       "importTitle": "Import Paper Style",
       "light": {
         "disc": "Light direction: azimuth {{azimuth}}, elevation {{elevation}}",
-        "discHint": "Drag the highlight. Centre is straight at the paper."
+        "discHint": "Drag the highlight. Centre is straight at the paper.",
+        "hint": "Drag the dot to where the light comes from.",
+        "off": "Off",
+        "shade": "Shade folded paper"
       },
       "lightAzimuth": "Azimuth",
       "lightElevation": "Elevation",
-      "lightEnabled": "Directional light",
-      "lightEnabledHint": "Shades folded paper. Flat figures stay unlit.",
-      "lightHint": "Simulator, folded figures",
       "lightStrength": "Strength",
-      "lightStrengthAmount": "{{percent}}%",
-      "lightStrengthHint": "How much the light darkens faces turned away from it. Lower keeps each side nearer its own colour.",
-      "linesHint": "Simulations, folded figures, the pattern in References",
       "linesTitle": "Lines",
-      "link": {
-        "detach": "Detach",
-        "detached": "Exports have their own style and no longer follow the display style.",
-        "follow": "Follow display",
-        "linked": "Exports use the display style. Detach to give exports their own style."
-      },
+      "loadFailed": "The paper styles couldn’t be loaded. Check your connection, then reload Ori Studio.",
+      "loading": "Loading paper styles",
       "paperTitle": "Paper",
+      "part": {
+        "backOfPaper": "Back of the paper",
+        "frontOfPaper": "Front of the paper",
+        "light": "Light",
+        "mountainToMake": "Mountain fold to make",
+        "valleyToMake": "Valley fold to make"
+      },
       "pen": {
         "arrows": "Arrows",
         "auxCreases": "Auxiliary creases",
+        "color": "Color",
+        "dashes": "Dashes",
         "edges": "Edges",
-        "mountainDiagramCreases": "Mountain diagram creases",
+        "ends": "Ends",
         "mountainFolds": "Mountain folds",
-        "valleyDiagramCreases": "Valley diagram creases",
-        "valleyFolds": "Valley folds"
+        "points": "{{width}} pt",
+        "valleyFolds": "Valley folds",
+        "widthInPoints": "Width in points",
+        "widthLabel": "Width"
       },
-      "penCap": "Cap",
-      "penCapNamed": "{{pen}} cap",
       "penColorNamed": "{{pen}} color",
-      "penDash": "Dash",
-      "penDashNamed": "{{pen}} dash",
-      "penWidth": "Width (pt)",
-      "penWidthNamed": "{{pen}} width",
+      "picture": {
+        "enlarge": "Enlarge",
+        "folded": "Folded figure",
+        "foldedAlt": "A folded penguin in this style",
+        "foldedTab": "Folded",
+        "pattern": "Crease pattern",
+        "patternAlt": "A crane’s crease pattern in this style",
+        "patternTab": "Pattern",
+        "showAll": "Show all four",
+        "simulation": "Simulation",
+        "simulationAlt": "A crane’s base part way through its collapse, in this style",
+        "step": "Diagram step",
+        "stepAlt": "A step of a crane’s diagram in this style",
+        "stepNote": "Diagrams keep their own style",
+        "stepTab": "Step",
+        "stepText": "Collapse the base along the shown creases.",
+        "tabs": "Picture"
+      },
       "preset": {
         "default": "Default",
         "diagram": "Diagram"
@@ -1160,49 +1186,51 @@
       "presetChip": {
         "custom": "Custom",
         "fromDisplay": "{{preset}}, from display",
-        "modified": "{{preset}} · modified",
-        "revert": "Revert",
-        "update": "Update"
+        "modified": "{{preset}} · modified"
       },
       "presets": {
-        "builtIn": "Built in",
         "by": "By {{author}}",
         "delete": "Delete",
-        "deleteNamed": "Delete {{name}}",
-        "download": "Download preset",
-        "downloadNamed": "Download preset {{name}}",
         "export": "Export…",
-        "exportConfirm": "Export",
-        "exportUnsaved": "This style isn’t saved as a preset. Name it for the file.",
-        "import": "Import…",
-        "name": "Preset name",
-        "save": "Save",
-        "saveAs": "Save current as…",
-        "saveThenApply": "Name a preset for your changes. {{preset}} is applied once it is saved.",
-        "title": "Presets",
-        "yours": "Saved by you"
+        "import": "Import…"
       },
-      "slot": {
-        "display": "Display style",
-        "displayHint": "Simulations, folded figures and steps, on screen.",
-        "export": "Export style",
-        "exportHint": "Used by every SVG and PNG the app writes.",
-        "exportLinked": "Export style · linked",
-        "title": "Style"
+      "styles": {
+        "builtInNote": "Built in. Edits make a copy.",
+        "copyOf": "{{name}} copy",
+        "duplicate": "Duplicate",
+        "forExports": "For exports",
+        "inspector": "The style in use",
+        "more": "More for {{name}}",
+        "myDefault": "My Default",
+        "myDiagram": "My Diagram",
+        "myStyle": "My style",
+        "name": "Style name",
+        "new": "New style",
+        "newNote": "Starts as a copy of the one in use",
+        "ownNote": "Changes save as you go.",
+        "rename": "Rename",
+        "title": "Paper styles"
       },
-      "stepsHintFold": "References and Fold",
-      "stepsTitle": "Steps",
-      "unsaved": {
-        "custom": "This style isn’t saved as a preset. Applying {{next}} replaces it.",
-        "discard": "Discard changes",
-        "discardHint": "Apply {{next}} without keeping your changes.",
-        "modified": "You’ve changed {{preset}}. Applying {{next}} replaces your changes.",
-        "revert": "You’ve changed {{preset}}. Applying it again undoes your changes.",
-        "save": "Save as a new preset…",
-        "saveHint": "Keep your changes as a preset of your own, then apply {{next}}.",
-        "title": "Unsaved changes",
-        "update": "Update {{preset}}",
-        "updateHint": "Save your changes into {{preset}}, then apply {{next}}."
+      "swap": "Swap front and back",
+      "swatch": {
+        "black": "Black",
+        "blue": "Blue",
+        "brown": "Brown",
+        "gray": "Gray",
+        "green": "Green",
+        "indigo": "Indigo",
+        "ink": "Ink",
+        "ivory": "Ivory",
+        "kraft": "Kraft",
+        "lemon": "Lemon",
+        "marigold": "Marigold",
+        "orange": "Orange",
+        "pink": "Pink",
+        "plum": "Plum",
+        "red": "Red",
+        "sky": "Sky",
+        "teal": "Teal",
+        "white": "White"
       }
     },
     "sections": "Settings sections",
@@ -1227,6 +1255,7 @@
       "categoryTransform": "Transform",
       "categoryViewport": "Viewport",
       "clear": "Clear {{label}} shortcut",
+      "defaultKeys": "default {{chord}}",
       "defaultsChangeClash_one": "1 shortcut you customized now clashes: {{clashes}}.",
       "defaultsChangeClash_other": "{{count}} shortcuts you customized now clash: {{clashes}}.",
       "defaultsChangeCount_one": "This changes 1 shortcut.",
@@ -1259,7 +1288,7 @@
       "search": "Search shortcuts",
       "softReserved": "{{chord}} was assigned, but some browsers may reserve it.",
       "softReservedWebview": "{{chord}} was assigned, but the desktop web engine may take it first.",
-      "unassigned": "Unassigned",
+      "unassigned": "Not set",
       "unbindConfirm": "Unbind and assign",
       "unbindMessage": "{{blocker}} uses {{chord}}. Assigning it to {{label}} leaves {{blocker}} unassigned.",
       "unbindTitle": "Unbind {{label}}?",
@@ -1299,11 +1328,13 @@
       "resetButton": "Reset Workspace Layout",
       "resetMessage": "Restore the default layout for the current workspace?",
       "resetTitle": "Reset Workspace Layout",
+      "scrolling": "Scrolling",
       "snapRadius": "Snap radius",
-      "snapRadiusHint": "How close the pointer has to come to a vertex, crease or grid point to snap to it, in paper units — the paper is 400 across, so this is the same number as Oriedita uses.",
+      "snapRadiusHint": "How close the pointer has to come to a vertex, crease or grid point to snap to it, in paper units. The paper is 400 across.",
       "wheelGestureHint": "Pinch and Cmd/Ctrl+scroll always zoom, whichever you choose.",
       "wheelPans": "Scroll pans, pinch zooms",
-      "wheelZooms": "Scroll zooms"
+      "wheelZooms": "Scroll zooms",
+      "workspaceLayout": "Workspace layout"
     }
   },
   "share": {

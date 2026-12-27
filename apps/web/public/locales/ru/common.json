@@ -2,6 +2,7 @@
   "actions": {
     "undo": "Отменить"
   },
+  "back": "Назад",
   "cancel": "Отмена",
   "capability": {
     "absorbAllStrainIntoLengths": "Поглотить всё натяжение в длины рёбер",

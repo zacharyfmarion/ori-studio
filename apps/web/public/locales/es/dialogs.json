@@ -1082,7 +1082,7 @@
       "dark": "Oscuro",
       "light": "Claro"
     },
-    "close": "Cerrar configuración",
+    "back": "Toda la configuración",
     "diagram": {
       "autoFoldLines": "Dibujar líneas de pliegue automáticamente",
       "autoFoldLinesHint": "Al añadir un paso, los pliegues que lo forman se dibujan en el paso anterior como líneas de monte y de valle.",
@@ -1100,7 +1100,8 @@
     },
     "models": {
       "current": "Actual",
-      "description": "El detector de patrones de pliegues descarga su modelo una sola vez y lo conserva en este dispositivo. Si hay un modelo más reciente, se ofrece aquí y en el diálogo Detectar; nada se descarga sin mostrar antes su tamaño.",
+      "detector": "Detector de patrones de pliegues",
+      "detectorDescription": "Descarga su modelo una sola vez y lo conserva en este dispositivo. Si hay un modelo más reciente, se ofrece aquí y en el diálogo Detectar; nada se descarga sin mostrar antes su tamaño.",
       "download": "Descargar",
       "downloading": "Descargando — {{loaded}} de {{total}}",
       "downloadingStart": "Descargando…",
@@ -1120,75 +1121,100 @@
       "updateAvailable": "Más reciente que el instalado"
     },
     "paper": {
-      "auxVisible": "Mostrar los pliegues auxiliares",
-      "auxVisibleHint": "Las líneas auxiliares del patrón de pliegues, dibujadas en simulaciones, figuras plegadas y pasos.",
+      "aux": {
+        "hidden": "Ocultos",
+        "show": "Mostrarlos"
+      },
       "back": "Reverso",
       "cap": {
         "butt": "Plano",
         "round": "Redondo"
       },
+      "color": {
+        "custom": "Cualquier otro color",
+        "hex": "Color hexadecimal",
+        "more": "Más…"
+      },
       "dash": {
-        "custom": "Personalizado",
-        "customField": "Trazo personalizado",
-        "customNamed": "Personalizado · {{runs}}",
-        "customUnit": "× anchura",
         "dashDot": "Raya-punto",
         "dashDoubleDot": "Raya-punto-punto",
         "dashed": "Discontinuo",
         "dotted": "Punteado",
         "fineDash": "Raya fina",
         "longDash": "Raya larga",
+        "other": "Otro…",
+        "pattern": "Patrón de trazos",
+        "patternHint": "trazo, hueco, trazo, hueco…",
         "solid": "Continuo"
       },
+      "diagramSteps": "Pasos de diagrama",
       "erode": "Retraer",
-      "erodeAmount": "{{percent}} % del papel",
-      "erodeCloseUp": "Primer plano",
-      "erodeHint": "Los pliegues auxiliares se retraen desde el borde de la cara en la que están; los pliegues en monte y en valle llegan hasta él.",
-      "erodeOff": "Desactivado",
-      "erodePreview": "Primer plano de una décima parte de la hoja: un pliegue en valle que llega al borde del papel y un pliegue auxiliar que se detiene antes",
+      "erodeNote": "Aparta sus extremos de los bordes del papel.",
+      "exports": {
+        "onScreen": "Igual que en pantalla",
+        "use": "Las imágenes exportadas usan"
+      },
       "exportTitle": "Exportar estilo de papel",
       "foldedPaperTitle": "Papel plegado",
-      "foldsAsEdges": "Dibujar todos los pliegues como bordes",
-      "foldsAsEdgesHint": "En las simulaciones, que si no dibujan los pliegues según su dirección. Las figuras plegadas siempre los dibujan como bordes.",
+      "folds": {
+        "asEdges": "Dibujar los pliegues como bordes",
+        "asEdgesNote": "En las simulaciones"
+      },
       "front": "Anverso",
       "importTitle": "Importar estilo de papel",
       "light": {
         "disc": "Dirección de la luz: acimut {{azimuth}}, elevación {{elevation}}",
-        "discHint": "Arrastra el brillo. El centro apunta directo al papel."
+        "discHint": "Arrastra el brillo. El centro apunta directo al papel.",
+        "hint": "Arrastra el punto hacia donde viene la luz.",
+        "off": "Apagada",
+        "shade": "Sombrear el papel plegado"
       },
       "lightAzimuth": "Acimut",
       "lightElevation": "Elevación",
-      "lightEnabled": "Luz direccional",
-      "lightEnabledHint": "Sombrea el papel plegado. Las figuras planas quedan sin iluminar.",
-      "lightHint": "Simulador, figuras plegadas",
       "lightStrength": "Intensidad",
-      "lightStrengthAmount": "{{percent}} %",
-      "lightStrengthHint": "Cuánto oscurece la luz las caras que no miran hacia ella. Con menos, cada lado queda más cerca de su propio color.",
-      "linesHint": "Simulaciones, figuras plegadas, el patrón en Referencias",
       "linesTitle": "Líneas",
-      "link": {
-        "detach": "Separar",
-        "detached": "Las exportaciones tienen su propio estilo y ya no siguen el estilo de pantalla.",
-        "follow": "Seguir la pantalla",
-        "linked": "Las exportaciones usan el estilo de pantalla. Sepáralas para darles su propio estilo."
-      },
+      "loadFailed": "No se pudieron cargar los estilos de papel. Revisa la conexión y recarga Ori Studio.",
+      "loading": "Cargando los estilos de papel",
       "paperTitle": "Papel",
+      "part": {
+        "backOfPaper": "Reverso del papel",
+        "frontOfPaper": "Anverso del papel",
+        "light": "Luz",
+        "mountainToMake": "Nuevo pliegue en monte",
+        "valleyToMake": "Nuevo pliegue en valle"
+      },
       "pen": {
         "arrows": "Flechas",
         "auxCreases": "Pliegues auxiliares",
+        "color": "Color",
+        "dashes": "Trazos",
         "edges": "Bordes",
-        "mountainDiagramCreases": "Pliegues en monte del diagrama",
+        "ends": "Puntas",
         "mountainFolds": "Pliegues en monte",
-        "valleyDiagramCreases": "Pliegues en valle del diagrama",
-        "valleyFolds": "Pliegues en valle"
+        "points": "{{width}} pt",
+        "valleyFolds": "Pliegues en valle",
+        "widthInPoints": "Ancho en puntos",
+        "widthLabel": "Ancho"
       },
-      "penCap": "Extremo",
-      "penCapNamed": "Extremo de {{pen}}",
       "penColorNamed": "Color de {{pen}}",
-      "penDash": "Trazo",
-      "penDashNamed": "Trazo de {{pen}}",
-      "penWidth": "Anchura (pt)",
-      "penWidthNamed": "Anchura de {{pen}}",
+      "picture": {
+        "enlarge": "Ampliar",
+        "folded": "Figura plegada",
+        "foldedAlt": "Un pingüino plegado con este estilo",
+        "foldedTab": "Plegada",
+        "pattern": "Patrón de pliegues",
+        "patternAlt": "El patrón de pliegues de una grulla con este estilo",
+        "patternTab": "Patrón",
+        "showAll": "Mostrar las cuatro",
+        "simulation": "Simulación",
+        "simulationAlt": "La base de una grulla a medio colapsar con este estilo",
+        "step": "Paso de diagrama",
+        "stepAlt": "Un paso del diagrama de una grulla con este estilo",
+        "stepNote": "Cada diagrama tiene su propio estilo",
+        "stepTab": "Paso",
+        "stepText": "Colapsa la base por los pliegues indicados.",
+        "tabs": "Imagen"
+      },
       "preset": {
         "default": "Predeterminado",
         "diagram": "Diagrama"
@@ -1196,49 +1222,51 @@
       "presetChip": {
         "custom": "Personalizado",
         "fromDisplay": "{{preset}}, desde la pantalla",
-        "modified": "{{preset}} · modificado",
-        "revert": "Revertir",
-        "update": "Actualizar"
+        "modified": "{{preset}} · modificado"
       },
       "presets": {
-        "builtIn": "Integrados",
         "by": "Por {{author}}",
         "delete": "Eliminar",
-        "deleteNamed": "Eliminar {{name}}",
-        "download": "Descargar predefinido",
-        "downloadNamed": "Descargar el predefinido {{name}}",
         "export": "Exportar…",
-        "exportConfirm": "Exportar",
-        "exportUnsaved": "Este estilo no está guardado como predefinido. Ponle un nombre para el archivo.",
-        "import": "Importar…",
-        "name": "Nombre del predefinido",
-        "save": "Guardar",
-        "saveAs": "Guardar el actual como…",
-        "saveThenApply": "Ponle nombre a un predefinido con tus cambios. {{preset}} se aplicará al guardarlo.",
-        "title": "Predefinidos",
-        "yours": "Guardados por ti"
+        "import": "Importar…"
       },
-      "slot": {
-        "display": "Estilo de pantalla",
-        "displayHint": "Simulaciones, figuras plegadas y pasos, en pantalla.",
-        "export": "Estilo de exportación",
-        "exportHint": "Se usa en cada SVG y PNG que escribe la aplicación.",
-        "exportLinked": "Estilo de exportación · vinculado",
-        "title": "Estilo"
+      "styles": {
+        "builtInNote": "Integrado. Al editarlo se crea una copia.",
+        "copyOf": "Copia de {{name}}",
+        "duplicate": "Duplicar",
+        "forExports": "Para exportar",
+        "inspector": "El estilo en uso",
+        "more": "Más opciones de {{name}}",
+        "myDefault": "Mi predeterminado",
+        "myDiagram": "Mi diagrama",
+        "myStyle": "Mi estilo",
+        "name": "Nombre del estilo",
+        "new": "Nuevo estilo",
+        "newNote": "Empieza como copia del que está en uso",
+        "ownNote": "Los cambios se guardan al momento.",
+        "rename": "Cambiar el nombre",
+        "title": "Estilos de papel"
       },
-      "stepsHintFold": "Referencias y Plegar",
-      "stepsTitle": "Pasos",
-      "unsaved": {
-        "custom": "Este estilo no está guardado como predefinido. Aplicar {{next}} lo reemplaza.",
-        "discard": "Descartar cambios",
-        "discardHint": "Aplica {{next}} sin conservar tus cambios.",
-        "modified": "Has cambiado {{preset}}. Aplicar {{next}} reemplaza tus cambios.",
-        "revert": "Has cambiado {{preset}}. Volver a aplicarlo deshace tus cambios.",
-        "save": "Guardar como nuevo predefinido…",
-        "saveHint": "Conserva tus cambios como un predefinido propio y luego aplica {{next}}.",
-        "title": "Cambios sin guardar",
-        "update": "Actualizar {{preset}}",
-        "updateHint": "Guarda tus cambios en {{preset}} y luego aplica {{next}}."
+      "swap": "Intercambiar anverso y reverso",
+      "swatch": {
+        "black": "Negro",
+        "blue": "Azul",
+        "brown": "Marrón",
+        "gray": "Gris",
+        "green": "Verde",
+        "indigo": "Índigo",
+        "ink": "Tinta",
+        "ivory": "Marfil",
+        "kraft": "Kraft",
+        "lemon": "Limón",
+        "marigold": "Caléndula",
+        "orange": "Naranja",
+        "pink": "Rosa",
+        "plum": "Ciruela",
+        "red": "Rojo",
+        "sky": "Celeste",
+        "teal": "Verde azulado",
+        "white": "Blanco"
       }
     },
     "sections": "Secciones de configuración",
@@ -1263,6 +1291,7 @@
       "categoryTransform": "Transformar",
       "categoryViewport": "Vista",
       "clear": "Borrar el atajo de {{label}}",
+      "defaultKeys": "predeterminado: {{chord}}",
       "defaultsChangeClash_one": "{{count}} atajos que personalizaste ahora chocan: {{clashes}}.",
       "defaultsChangeClash_many": "{{count}} atajos que personalizaste ahora chocan: {{clashes}}.",
       "defaultsChangeClash_other": "{{count}} atajos que personalizaste ahora chocan: {{clashes}}.",
@@ -1299,7 +1328,7 @@
       "search": "Buscar atajos",
       "softReserved": "{{chord}} se asignó, pero algunos navegadores podrían reservarlo.",
       "softReservedWebview": "{{chord}} se asignó, pero el motor web del escritorio podría interceptarlo antes.",
-      "unassigned": "Sin asignar",
+      "unassigned": "Sin definir",
       "unbindConfirm": "Quitar y asignar",
       "unbindMessage": "{{blocker}} usa {{chord}}. Asignarla a {{label}} deja {{blocker}} sin asignar.",
       "unbindTitle": "¿Quitar {{label}}?",
@@ -1339,11 +1368,13 @@
       "resetButton": "Restablecer disposición del espacio de trabajo",
       "resetMessage": "¿Restaurar la disposición predeterminada del espacio de trabajo actual?",
       "resetTitle": "Restablecer disposición del espacio de trabajo",
+      "scrolling": "Desplazamiento",
       "snapRadius": "Radio de ajuste",
-      "snapRadiusHint": "A qué distancia debe llegar el puntero de un vértice, un pliegue o un punto de la cuadrícula para ajustarse a él, en unidades de papel: el papel mide 400 de ancho, así que es el mismo número que usa Oriedita.",
+      "snapRadiusHint": "A qué distancia debe llegar el puntero de un vértice, un pliegue o un punto de la cuadrícula para ajustarse a él, en unidades de papel. El papel mide 400 de ancho.",
       "wheelGestureHint": "El pellizco y Cmd/Ctrl+desplazamiento siempre amplían, elijas lo que elijas.",
       "wheelPans": "Desplazar mueve, pellizcar amplía",
-      "wheelZooms": "Desplazar amplía"
+      "wheelZooms": "Desplazar amplía",
+      "workspaceLayout": "Disposición del espacio de trabajo"
     }
   },
   "share": {

@@ -2,6 +2,7 @@
   "actions": {
     "undo": "撤销"
   },
+  "back": "返回",
   "cancel": "取消",
   "capability": {
     "absorbAllStrainIntoLengths": "将所有张力吸收到边长中",

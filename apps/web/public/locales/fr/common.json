@@ -2,6 +2,7 @@
   "actions": {
     "undo": "Annuler"
   },
+  "back": "Retour",
   "cancel": "Annuler",
   "capability": {
     "absorbAllStrainIntoLengths": "Absorber toute la tension dans les longueurs d'arête",
