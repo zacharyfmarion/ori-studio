@@ -9,7 +9,7 @@
 //! lead to the pattern.
 //!
 //! 1. **The goal** ([`goal`]): the pattern as it folds after that state, seen
-//!    as its picture shows it.
+//!    as its picture shows it, with the paper held that was ([`held`]).
 //! 2. **The change** ([`change`]): how each piece of the sheet moved, and
 //!    which creases were folded, opened or turned round. The patterns alone
 //!    say it.
@@ -25,13 +25,16 @@
 mod aim;
 mod change;
 mod creases;
+mod drawn;
 mod fold;
 mod goal;
+mod held;
 mod layers;
 mod moving;
 mod picture;
 mod propose;
 mod search;
+mod symmetry;
 
 pub use fold::{Fold, Found};
 pub use picture::{Picture, SeenFace};
@@ -92,9 +95,9 @@ pub enum Done {
 /// A step recognised.
 #[derive(Debug, Clone)]
 pub struct Step {
-    /// The state it starts from, when that is not the one given: the same
-    /// paper, and the same to look at, with layers that were hidden put as
-    /// this step shows them to have been.
+    /// The state it starts from, when that is not the one given: the same to
+    /// look at, but turned as nobody could tell, or with layers that were
+    /// hidden put as this step shows them to have been.
     pub start: Option<State>,
     pub done: Done,
     /// The step's own pattern folded, its layers as the folds found leave
@@ -118,30 +121,29 @@ pub fn recognise(
         true => Some(creases::before_folding(pattern, from)?),
         false => None,
     };
-    let goal = Goal::read(open.as_ref().unwrap_or(pattern), from, picture)?;
-    let step = match from {
-        Some(from) => between(from, &goal, limits),
-        None => goal
+    let pattern = open.as_ref().unwrap_or(pattern);
+    let Some(from) = from else {
+        let goal = Goal::first(pattern, picture)?;
+        let step = goal
             .state(None, &limits.orders)
-            .map(|state| goal.step(None, Done::Nothing, state)),
+            .map(|state| goal.step(None, Done::Nothing, state));
+        return step.ok_or_else(|| goal.refusal(&limits.orders));
+    };
+    let (goal, most_held) = Goal::after(from, pattern, picture, &limits.orders)?;
+    let step = between(from, &goal, limits);
+    let known = step
+        .as_ref()
+        .is_some_and(|step| !matches!(step.done, Done::Unknown));
+    let step = match most_held {
+        Some(goal) if !known => between(from, &goal, limits).or(step),
+        _ => step,
     };
     step.ok_or_else(|| goal.refusal(&limits.orders))
 }
 
 /// What takes `from` to `goal`. None when no order of its layers was found.
 fn between(from: &State, goal: &Goal, limits: &Limits) -> Option<Step> {
-    let step = as_held(from, goal, limits);
-    let known = step
-        .as_ref()
-        .is_some_and(|step| !matches!(step.done, Done::Unknown));
-    match &goal.most_held {
-        Some(goal) if !known => as_held(from, goal, limits).or(step),
-        _ => step,
-    }
-}
-
-/// [`between`] with the paper held that `goal` holds.
-fn as_held(from: &State, goal: &Goal, limits: &Limits) -> Option<Step> {
+    let from = goal.start.as_ref().unwrap_or(from);
     let paper = FlatPaper::of_pattern(goal.pattern.unordered())?;
     // The goal with its layers as well as they can be told without the folds.
     let own = OnceCell::new();

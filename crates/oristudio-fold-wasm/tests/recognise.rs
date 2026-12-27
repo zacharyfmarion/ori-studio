@@ -23,7 +23,7 @@ use oristudio_fold_wasm::bridge::Bridge;
 use oristudio_fold_wasm::keys::op_from_json;
 use oristudio_fold_wasm::recognise::{Recognised, What};
 use oristudio_fold_wasm::wire::{Choices, Outcome};
-use seen::{look_the_same, pattern_of, picture_of, same_paper};
+use seen::{looks_like, pattern_of, picture_of, same_paper};
 use serde_json::json;
 use support::*;
 
@@ -56,9 +56,9 @@ fn named(step: &Recognised) -> String {
 fn checked(bridge: &mut Bridge, from: &State, to: &State) -> Recognised {
     let first = told(bridge, None, from);
     assert_eq!(first.done, What::Nothing);
-    assert!(look_the_same(flat(bridge, first.state), from));
+    assert!(looks_like(flat(bridge, first.state), from, first.laid));
     let step = told(bridge, Some(first.state), to);
-    assert!(look_the_same(flat(bridge, step.state), to));
+    assert!(looks_like(flat(bridge, step.state), to, step.laid));
 
     let start = step.start.unwrap_or(first.state);
     let (mut at, last) = match step.done {

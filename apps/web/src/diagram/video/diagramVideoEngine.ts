@@ -4,7 +4,8 @@
  * does (`implementation-plans/fold-video-export.md`, part 7). Of a state of the
  * sequence the Fold session knows, of any other picture the recogniser.
  */
-import type { FoldStill } from '../../fold/engine/foldEngineMotionWire';
+import type { FoldMotionLeg, FoldStill } from '../../fold/engine/foldEngineMotionWire';
+import type { FoldView } from '../../fold/engine/foldEngineWire';
 import { foldVideoRun, type FoldVideoFolds } from '../../fold/video/foldVideoPace';
 import type { FoldVideoPatternState } from '../../fold/video/foldVideoPattern';
 import { readFoldVideoState } from '../../fold/video/foldVideoSource';
@@ -31,10 +32,15 @@ export interface DiagramVideoEngine {
   still: (
     place: DiagramVideoPlace
   ) => Promise<{ state: DiagramVideoState; opening: FoldStill } | null>;
-  /** How a step's paper is moved from `start`. Null as for `still`. */
+  /**
+   * How a step's paper is moved from `start`. `lyingAfter` says how the diagram
+   * has it lying by the next picture, once some legs have moved it. Null as for
+   * `still`.
+   */
   motion: (
     paper: DiagramVideoPaper,
-    start: DiagramVideoState
+    start: DiagramVideoState,
+    lyingAfter: (legs: readonly FoldMotionLeg[]) => FoldView
   ) => Promise<DiagramVideoMotion | null>;
 }
 
@@ -85,12 +91,13 @@ export function diagramVideoEngine({
   /** What takes the paper on to a place the sequence says nothing of. */
   const foldsTo = async (
     place: DiagramVideoPlace,
-    from: DiagramVideoState
+    from: DiagramVideoState,
+    lying: FoldView
   ): Promise<{ folds: readonly FoldVideoFolds[]; state: DiagramVideoState } | null> => {
     if (isDrawn(place)) {
       return isDrawnState(from)
-        ? recognised!.folded(from.held, from.at, place)
-        : recognised!.folded(await sequence!.handleOf(from.at), null, place);
+        ? recognised!.folded(from.held, from.at, place, lying)
+        : recognised!.folded(await sequence!.handleOf(from.at), null, place, lying);
     }
     if (!isDrawnState(from)) return null;
     const folds = await recognised!.between(from.held, await sequence!.handleOf(place));
@@ -107,12 +114,15 @@ export function diagramVideoEngine({
       if (still) kept(still.state);
       return still;
     },
-    motion: async (paper, start) => {
+    motion: async (paper, start, lyingAfter) => {
       const told = await answered(toldFolds(paper, start));
       if (!told) return null;
       const { state, collapsed } = told;
-      const on = paper.then === undefined ? null : await answered(foldsTo(paper.then, state));
-      const played = foldVideoRun([...told.folds, ...(on?.folds ?? [])].map(withoutTurns));
+      const folds = told.folds.map(withoutTurns);
+      const lying = lyingAfter(folds.flatMap(({ legs }) => legs));
+      const on =
+        paper.then === undefined ? null : await answered(foldsTo(paper.then, state, lying));
+      const played = foldVideoRun([...folds, ...(on?.folds ?? []).map(withoutTurns)]);
       return { ...played, state, collapsed, left: kept(on?.state ?? state) };
     },
   };

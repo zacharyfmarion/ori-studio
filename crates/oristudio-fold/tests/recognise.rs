@@ -19,7 +19,7 @@ use oristudio_fold::random::{self, Rng, Sequence};
 use oristudio_fold::recognise::{Done, Fold, Found, Limits, Picture, Step, recognise};
 use oristudio_fold::*;
 use oristudio_geometry::Line;
-use seen::{look_the_same, pattern_of, picture_of, same_paper};
+use seen::{looks_like, pattern_of, picture_of, same_paper};
 use support::*;
 
 /// The step from one state to the next, told from the second's pattern and
@@ -56,7 +56,7 @@ fn named(step: &Step) -> String {
 /// to its own, or back again for folds undone; and that looks as it should.
 fn checked(from: &State, to: &State) -> Step {
     let step = step(from, to);
-    assert!(look_the_same(&step.state, to), "{}", named(&step));
+    assert!(looks_like(&step.state, to, step.laid), "{}", named(&step));
     let start = step.start.as_ref().unwrap_or(from);
     let (found, first, last) = match &step.done {
         Done::Folded(found) => (found, start, &step.state),
@@ -203,6 +203,209 @@ fn a_step_is_seen_as_its_picture_shows_it() {
         };
         let to = fold(folded, &all(y_eq(0.3), [0.5, 0.1], tip)).state;
         assert_eq!(named(&checked(folded, &to)), name);
+    }
+}
+
+/// How the model is turned from what a step starts from to its own picture, by
+/// how the paper that holds still is seen: over, and by how many degrees.
+fn turned(from: &State, step: &Step) -> (bool, f64) {
+    turned_between(step.start.as_ref().unwrap_or(from), &step.state)
+}
+
+fn turned_between(from: &State, to: &State) -> (bool, f64) {
+    let [was, is] = [from, to].map(|state| state.view().transform());
+    let turn = is.after(&was.inverse());
+    let [a, _, _, d, _, _] = turn.0;
+    let degrees = d.atan2(a).to_degrees().round();
+    (!turn.front_up(), degrees.rem_euclid(360.0))
+}
+
+const NOT_TURNED: (bool, f64) = (false, 0.0);
+
+/// The preliminary base, with one flap petal folded, and with both: each with
+/// its middle upright, so that turning it over leaves its outline as it was.
+fn bird_base() -> [State; 3] {
+    let upright = |state: &State| {
+        let lean = std::f64::consts::FRAC_PI_4;
+        state.rotate(if state.view().flipped { -lean } else { lean })
+    };
+    let route = cases::bird_base_points(false, false);
+    let [(preliminary, petal), (_, bird)] = &route.steps[..] else {
+        panic!("not two petal folds");
+    };
+    [preliminary, &petal.state, &bird.state].map(upright)
+}
+
+/// A base looks the same from both sides. Its pictures, each from the side its
+/// author liked, do not turn it over: what one shows on the other side was
+/// folded there.
+#[test]
+fn a_model_that_looks_the_same_is_not_turned_over() {
+    let [preliminary, petal, bird] = &bird_base();
+    let over = State::turn_over;
+    for pictures in [
+        [preliminary.clone(), petal.clone(), bird.clone()],
+        [preliminary.clone(), over(petal), bird.clone()],
+        [preliminary.clone(), over(petal), over(bird)],
+        [over(preliminary), petal.clone(), over(bird)],
+        [preliminary.clone(), petal.clone(), over(bird)],
+    ] {
+        let mut from = pictures[0].clone();
+        for to in &pictures[1..] {
+            let step = checked(&from, to);
+            assert_eq!(named(&step), "petal");
+            assert_eq!(turned(&from, &step), NOT_TURNED);
+            from = step.state;
+        }
+    }
+    let step = checked(bird, &over(bird));
+    assert_eq!(
+        (named(&step).as_str(), turned(bird, &step)),
+        ("nothing", NOT_TURNED)
+    );
+}
+
+/// A square is the same at every quarter turn, before it is folded and once it
+/// is open again.
+#[test]
+fn a_sheet_that_looks_the_same_is_not_turned_round() {
+    let square = cases::square();
+    let off_middle = valley(&square, x_eq(0.4), [0.1, 0.5]);
+    for quarters in 0..4 {
+        let turn = f64::from(quarters) * std::f64::consts::FRAC_PI_2;
+        for (from, to, name) in [
+            (&square, &off_middle, "valley"),
+            (&off_middle, &square, "unfold"),
+        ] {
+            let step = checked(from, &to.rotate(turn));
+            assert_eq!(named(&step), name);
+            assert_eq!(turned(from, &step), NOT_TURNED, "{name}, {quarters}");
+        }
+    }
+    // Not at any other.
+    let step = checked(&square, &off_middle.rotate(0.5));
+    assert!(!turned(&square, &step).0 && turned(&square, &step).1 != 0.0);
+}
+
+/// Whoever folds along can tell, by a crease, a layer or the paper's edge.
+#[test]
+fn a_model_that_can_be_told_is_turned() {
+    let square = cases::square();
+    let marked = precrease(&square, &all(x_eq(0.3), [0.1, 0.5], Direction::Valley)).state;
+    // One door over the other: the pattern is the same turned half round, and
+    // which edge shows is not.
+    let doors = valley(
+        &valley(&square, x_eq(0.3), [0.1, 0.5]),
+        x_eq(0.7),
+        [0.9, 0.5],
+    );
+    let (_, reversed) = reversed(ReverseKind::Inside);
+    for state in [&marked, &doors, &reversed] {
+        let half_round = checked(state, &state.rotate(std::f64::consts::PI));
+        assert_eq!(named(&half_round), "nothing");
+        assert_eq!(turned(state, &half_round), (false, 180.0));
+        assert!(turned(state, &checked(state, &state.turn_over())).0);
+    }
+}
+
+/// Paper keeps a crease of every fold that was opened again. It gives a model
+/// away on the side it shows on, and nowhere inside.
+#[test]
+fn a_crease_tells_where_it_shows() {
+    let creased = |state: &State, line: Line, at: Point, layer: usize| {
+        let stack = state.stack_at(at).unwrap_or_default();
+        let place = state.isometry(stack[layer]).unwrap_or_default();
+        let seed = Seed::Flaps {
+            at: vec![place.inverse().apply(at)],
+        };
+        let op = all(line, at, Direction::Valley).with_seed(seed);
+        let done = state.precrease_chosen(&op, &Extent::Whole);
+        done.unwrap_or_else(|e| panic!("{e}")).state
+    };
+
+    // The outer two of the four layers show, one from each side.
+    let [preliminary, _, _] = &bird_base();
+    let across = at_angle([0.15, 0.15], 135.0);
+    for (layer, shows) in [(0, true), (1, false), (3, true)] {
+        let base = creased(preliminary, across, [0.1, 0.05], layer);
+        for from in [&base, &base.turn_over()] {
+            let step = checked(from, &from.turn_over());
+            assert_eq!(named(&step), "nothing");
+            assert_eq!(turned(from, &step).0, shows, "layer {layer}");
+        }
+    }
+
+    // Four corners to the middle, one of them creased across its tip. From
+    // the back, one quarter turn is like another.
+    let quarter = std::f64::consts::FRAC_PI_2;
+    let corners = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    let blintz = corners.iter().fold(cases::square(), |state, &[x, y]| {
+        cases::valley(&state, [x, 0.5], [0.5, y], [x, y])
+    });
+    let front = creased(&blintz, at_angle([0.4, 0.4], 135.0), [0.45, 0.42], 0);
+    let step = checked(&front, &front.rotate(quarter));
+    assert_eq!(turned(&front, &step), (false, 90.0));
+    let back = front.turn_over();
+    let halved = valley(&back, x_eq(0.45), [0.3, 0.5]);
+    let picture = Picture {
+        before: Some(back.view()),
+        ..picture_of(&halved.rotate(quarter))
+    };
+    let step = step_seen(&front, &halved, &picture);
+    assert_eq!(turned(&front, &step), turned_between(&front, &back));
+    // Said as it is from the front, where the step is told.
+    assert_eq!(named(&step), "mountain");
+
+    // Two doors with a gap between them. A crease along the edge of one is
+    // no more than that edge.
+    let doors = valley(
+        &valley(&cases::square(), x_eq(0.2), [0.1, 0.5]),
+        x_eq(0.8),
+        [0.9, 0.5],
+    );
+    for (at, half_round) in [(0.4, 0.0), (0.45, 180.0)] {
+        let doors = creased(&doors, x_eq(at), [0.5, 0.5], 0);
+        let step = checked(&doors, &doors.rotate(std::f64::consts::PI));
+        assert_eq!(turned(&doors, &step), (false, half_round), "{at}");
+    }
+}
+
+/// What the diagram says of turning the model between two pictures is taken
+/// from it, not guessed at.
+#[test]
+fn a_model_is_turned_as_the_diagram_says() {
+    let told = |from: &State, to: &State, turned: &State| {
+        let picture = Picture {
+            before: Some(turned.view()),
+            ..picture_of(to)
+        };
+        step_seen(from, to, &picture)
+    };
+
+    // The back of the sheet shows, once the corner is open. It did before as
+    // well, on the corner.
+    let square = cases::square();
+    let corner = cases::valley(&square, [0.7, 0.0], [1.0, 0.3], [1.0, 0.0]);
+    let open = square.turn_over();
+    let is_held = |step: &Step, p: Point| {
+        let place = |state: &State| state.isometry(face(state, p));
+        place(&step.state) == place(&corner)
+    };
+    let guessed = checked(&corner, &open);
+    assert!(is_held(&guessed, [0.95, 0.05]) && !is_held(&guessed, [0.5, 0.5]));
+    let step = told(&corner, &open, &corner.turn_over());
+    assert_eq!(named(&step), "unfold");
+    assert!(is_held(&step, [0.5, 0.5]) && !is_held(&step, [0.95, 0.05]));
+    assert!(turned(&corner, &step).0);
+
+    // Turned over, a base looks as it did. The next fold is made on the side
+    // that shows then, whichever its picture is drawn from.
+    let [preliminary, petal, _] = &bird_base();
+    let over = preliminary.turn_over();
+    for to in [petal.clone(), petal.turn_over()] {
+        let step = told(preliminary, &to, &over);
+        assert_eq!(named(&step), "petal");
+        assert!(turned(preliminary, &step).0);
     }
 }
 

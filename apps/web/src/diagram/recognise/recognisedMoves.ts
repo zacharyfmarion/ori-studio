@@ -19,8 +19,8 @@ export function recognisedMoves(
   from: FoldEngineStateHandle,
   { state, start, done, folds }: Pick<RecognisedStep, 'state' | 'start' | 'done' | 'folds'>
 ): RecognisedMove[] {
-  if (done === 'unknown') return [{ op: null, from, to: state }];
   const first = start ?? from;
+  if (done === 'unknown') return [{ op: null, from: first, to: state }];
   const last = folds.length - 1;
   if (done === 'undone') {
     // They were found the other way round, from the step's own state back.

@@ -56,7 +56,7 @@ pub fn picture_of(state: &State) -> Picture {
     Picture {
         faces: (0..faces.len()).map(shown).collect(),
         painted,
-        open: false,
+        ..Picture::default()
     }
 }
 
@@ -93,27 +93,32 @@ pub fn same_paper(a: &State, b: &State) -> bool {
     folds_agree(a, b) && folds_agree(b, a) && layers_agree(a, b)
 }
 
-/// Whether two states of one pattern look the same: every face at the same
-/// turn and the same side up, and the same paper showing.
-pub fn look_the_same(a: &State, b: &State) -> bool {
-    let (fine, coarse) = finer(a, b);
+/// Whether a state looks as another does, where `laid` puts the paper of the
+/// other on its sheet: every face at the same turn and the same side up, and
+/// the same paper showing.
+pub fn looks_like(state: &State, other: &State, laid: [f64; 6]) -> bool {
+    let laid = Isometry(laid);
+    if other.faces().len() < state.faces().len() {
+        return looks_like(other, state, laid.inverse().0);
+    }
     let turned_alike = |face: &Face| {
-        let there = coarse.face_at(middle(fine, face));
+        let there = state.face_at(laid.apply(middle(other, face)));
         there.is_some_and(|there| {
-            let [a, b] = [turn(fine, face.id), turn(coarse, there)];
-            (0..4).all(|k| (a[k] - b[k]).abs() < 1e-6)
+            let turned = turn(other, face.id, &Isometry::IDENTITY);
+            let there = turn(state, there, &laid);
+            (0..4).all(|k| (turned[k] - there[k]).abs() < 1e-6)
         })
     };
     let shown_alike = |cell: &oristudio_layer_order::Cell| {
         let at = convex::centroid(&cell.polygon).unwrap_or_default();
         cell.faces.iter().all(|&face| {
-            let place = fine.isometry(face).unwrap_or_default();
+            let place = other.isometry(face).unwrap_or_default();
             let on_sheet = place.inverse().apply(at);
-            shows(fine, on_sheet) == shows(coarse, on_sheet)
+            shows(other, on_sheet) == shows(state, laid.apply(on_sheet))
         })
     };
-    fine.faces().iter().all(turned_alike)
-        && fine.problem().overlay().cells().iter().all(shown_alike)
+    other.faces().iter().all(turned_alike)
+        && other.problem().overlay().cells().iter().all(shown_alike)
 }
 
 /// The one with more creases first.
@@ -163,10 +168,11 @@ fn middle(state: &State, face: &Face) -> Point {
     convex::centroid(&ring(state, face)).unwrap_or_default()
 }
 
-/// How the viewer has a face turned.
-fn turn(state: &State, face: FaceId) -> [f64; 4] {
+/// How the viewer has a face turned, on whose sheet `laid` puts another.
+fn turn(state: &State, face: FaceId, laid: &Isometry) -> [f64; 4] {
     let place = state.isometry(face).unwrap_or_default();
-    let [a, b, _, d, e, _] = state.view().transform().after(&place).0;
+    let seen = state.view().transform().after(&place);
+    let [a, b, _, d, e, _] = seen.after(laid).0;
     [a, b, d, e]
 }
 

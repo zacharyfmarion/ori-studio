@@ -9,7 +9,7 @@
  */
 import { isFoldEngineLoss, type FoldEngineStateHandle } from '../../fold/engine/foldEnginePort';
 import type { FoldRecognised, FoldRecognisedFold } from '../../fold/engine/foldEngineRecogniseWire';
-import type { FoldStateScene, FoldStateSummary } from '../../fold/engine/foldEngineWire';
+import type { FoldStateScene, FoldStateSummary, FoldView } from '../../fold/engine/foldEngineWire';
 import type { FoldSessionRuntime, FoldSessionWorker } from '../../fold/session/foldSession';
 import type { DiagramStep } from '../document/diagramDocument';
 import { pictureOnPaper, type PictureOnPaper } from './pictureOnPaper';
@@ -40,13 +40,15 @@ export interface StepRecogniserOptions {
 export interface StepRecogniser {
   /**
    * What was done to the paper in `from` to make it a step's; for the first of
-   * several steps, after null, only how that lies. Null where the step's paper
-   * is not known, its pattern does not fold to what its picture shows, or the
-   * engine stopped.
+   * several steps, after null, only how that lies. `before` is how the diagram
+   * has `from` lying by then (`turnedView`), if not as it is. Null where the
+   * step's paper is not known, its pattern does not fold to what its picture
+   * shows, or the engine stopped.
    */
   recognise: (
     from: FoldEngineStateHandle | null,
-    step: DiagramStep
+    step: DiagramStep,
+    before?: FoldView | null
   ) => Promise<RecognisedStep | null>;
   /** Asks the engine about these states; null once the engine that had them has stopped. */
   ask: <T>(
@@ -92,12 +94,12 @@ export function createStepRecogniser({ runtime, paperOf }: StepRecogniserOptions
     if (ids.length > 0) runtime.source.release(ids.map(({ id }) => id)).catch(() => undefined);
   };
 
-  const recognise: StepRecogniser['recognise'] = async (from, step) => {
+  const recognise: StepRecogniser['recognise'] = async (from, step, before = null) => {
     const paper = paperOf(step);
     if (!paper) return null;
     const generation = runtime.generation();
     const answer = await ask(from ? [from] : [], (engine) =>
-      engine.recognise(from && from.id, paper.drawn)
+      engine.recognise(from && from.id, paper.drawn, before)
     );
     if (answer?.status !== 'ok') return null;
     const handle = (id: number): FoldEngineStateHandle => ({ generation, id });

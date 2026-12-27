@@ -64,6 +64,17 @@ impl View {
         }
     }
 
+    /// The view that shows the model frame the way `seen` does, wherever on
+    /// the display that puts it.
+    pub(crate) fn of(seen: &Isometry) -> View {
+        let flipped = !seen.front_up();
+        let [a, _, _, d, _, _] = seen.0;
+        View {
+            flipped,
+            rotation: if flipped { (-d).atan2(-a) } else { d.atan2(a) },
+        }
+    }
+
     /// Model frame to display frame: the rotation after the mirror image
     /// `x ↦ −x` when turned over. A linear map; the display places the camera.
     pub fn transform(&self) -> Isometry {
@@ -176,6 +187,20 @@ mod tests {
         assert!(!v.turned_over().transform().front_up());
         // Twice is the identity.
         assert_eq!(v.turned_over().turned_over(), v);
+    }
+
+    #[test]
+    fn a_view_is_known_by_how_it_shows_the_model() {
+        for view in [
+            View::default(),
+            View::default().rotated(2.5),
+            View::default().turned_over(),
+            View::default().turned_over().rotated(-1.2),
+        ] {
+            let seen = View::of(&view.transform());
+            assert_eq!(seen.flipped, view.flipped);
+            assert!((seen.rotation - view.rotation).abs() < 1e-12);
+        }
     }
 
     #[test]

@@ -15,14 +15,14 @@
 //! state is ([`crate::ImportTarget::Holding`]): the paper held still then has
 //! no motion, which is the first of [`Change::motions`].
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use oristudio_geometry::convex;
 
 use crate::import::arrangement::{Kind, Placed, refine};
 use crate::import::hold::Motion;
 use crate::isometry::Isometry;
-use crate::pattern::{Crease, CreaseKind, Letter};
+use crate::pattern::{Crease, CreaseKind, EdgeId, Letter, VertexId};
 use crate::sheet_faces::SheetFaces;
 use crate::state::{State, StateParts, Topology};
 use crate::unordered::Unordered;
@@ -46,9 +46,10 @@ pub(super) enum Bend {
 }
 
 impl Bend {
-    fn of(crease: &Crease, unsaid: bool) -> Bend {
+    fn of(crease: &Crease, unsaid: Option<&BTreeSet<EdgeId>>) -> Bend {
+        let is_unsaid = |crease: &Crease| unsaid.is_some_and(|all| all.contains(&crease.id));
         match crease.kind {
-            CreaseKind::Folded(_) if unsaid => Bend::Unsaid,
+            CreaseKind::Folded(_) if is_unsaid(crease) => Bend::Unsaid,
             CreaseKind::Folded(letter) => Bend::Folded(letter),
             CreaseKind::Border | CreaseKind::Flat(_) => Bend::Open,
         }
@@ -79,6 +80,8 @@ pub(super) struct FlatPaper<'a> {
     parts: &'a StateParts,
     places: &'a [Isometry],
     faces: SheetFaces,
+    /// The folded creases that the pattern does not say the way of.
+    unsaid: Option<&'a BTreeSet<EdgeId>>,
     /// Between two faces that meet, by position, the lower first.
     bends: HashMap<[usize; 2], Bend>,
 }
@@ -89,7 +92,7 @@ impl<'a> FlatPaper<'a> {
             state.parts(),
             &state.geometry().isometries,
             &state.topology().crease_faces,
-            |_| false,
+            None,
         )
     }
 
@@ -102,7 +105,7 @@ impl<'a> FlatPaper<'a> {
             parts,
             &unordered.geometry().isometries,
             &topology.crease_faces,
-            |crease| unordered.unknown_letters().contains(&crease.id),
+            Some(unordered.unknown_letters()),
         ))
     }
 
@@ -110,7 +113,7 @@ impl<'a> FlatPaper<'a> {
         parts: &'a StateParts,
         places: &'a [Isometry],
         crease_faces: &[Vec<usize>],
-        unsaid: impl Fn(&Crease) -> bool,
+        unsaid: Option<&'a BTreeSet<EdgeId>>,
     ) -> FlatPaper<'a> {
         let bends = parts
             .creases
@@ -120,24 +123,57 @@ impl<'a> FlatPaper<'a> {
                 let &[f, g] = faces.as_slice() else {
                     return None;
                 };
-                Some(([f.min(g), f.max(g)], Bend::of(crease, unsaid(crease))))
+                Some(([f.min(g), f.max(g)], Bend::of(crease, unsaid)))
             })
             .collect();
         FlatPaper {
             parts,
             places,
             faces: SheetFaces::of(&parts.faces, &parts.vertices),
+            unsaid,
             bends,
         }
+    }
+
+    pub(super) fn outline(&self) -> &[Point] {
+        self.parts.sheet.outline()
+    }
+
+    /// Every crease that is folded: its ends on the sheet, and the way it is.
+    pub(super) fn folds(&self) -> impl Iterator<Item = ([Point; 2], Bend)> + '_ {
+        let creases = self.parts.creases.iter();
+        let bends = creases.map(|crease| (crease, Bend::of(crease, self.unsaid)));
+        let folded = bends.filter(|(_, bend)| bend.is_folded());
+        let corner = |v: VertexId| self.parts.vertices[v.index()];
+        folded.map(move |(crease, bend)| (crease.vertices.map(corner), bend))
+    }
+
+    fn face_count(&self) -> usize {
+        self.places.len()
+    }
+
+    /// Where the faces are in the model, by position.
+    pub(super) fn places(&self) -> &[Isometry] {
+        self.places
     }
 
     pub(super) fn place(&self, face: usize) -> &Isometry {
         &self.places[face]
     }
 
+    /// The corners of a face on the sheet, counter-clockwise.
+    pub(super) fn ring(&self, face: usize) -> &[Point] {
+        self.faces.polygon(face)
+    }
+
     /// The face that holds a sheet point, by position.
     pub(super) fn face_at(&self, p: Point) -> Option<usize> {
         self.faces.at(p)
+    }
+
+    /// A face that a sheet point is in or on the edge of, by position.
+    pub(super) fn face_about(&self, p: Point) -> Option<usize> {
+        self.faces.touching(p).first().copied()
     }
 
     /// How the paper is folded between two faces; None when they do not meet.
@@ -157,10 +193,6 @@ impl<'a> FlatPaper<'a> {
             &[f, g] => self.between(f, g),
             _ => None,
         }
-    }
-
-    fn face_count(&self) -> usize {
-        self.places.len()
     }
 }
 
@@ -302,10 +334,10 @@ impl Cut {
         };
         let mut panels = Vec::with_capacity(fine.face_count());
         for (own, face) in fine.parts.faces.iter().enumerate() {
-            let ring = fine.faces.polygon(own);
+            let ring = fine.ring(own);
             let middle = convex::centroid(ring)?;
             let other = coarse.face_at(middle)?;
-            let around = coarse.faces.polygon(other);
+            let around = coarse.ring(other);
             if !ring
                 .iter()
                 .all(|&p| convex::contains_point(around, p, -ROUNDING))

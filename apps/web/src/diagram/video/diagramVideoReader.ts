@@ -33,6 +33,7 @@ import { foldVideoPatternOf } from '../../fold/video/foldVideoPattern';
 import type { FoldVideoServices } from '../../fold/video/foldVideoServices';
 import { unlessStopped } from '../../fold/video/unlessStopped';
 import type { PaperScene } from '../../lib/paper/paperScene';
+import type { TurnKind } from '../../lib/steps/turn';
 import type { DiagramLinkContext } from '../capture/linkStatus';
 import { cardOnTable } from '../capture/spatialPoseCarry';
 import { cardOf } from '../capture/stepCards';
@@ -47,6 +48,7 @@ import {
 } from '../document/diagramDocument';
 import { linksToEdit, stepPapers, type StepPapers } from '../recognise/stepPapers';
 import { createStepRecogniser, type StepRecogniser } from '../recognise/stepRecogniser';
+import { turnedView } from '../recognise/turnedView';
 import { diagramVideoDrawing } from './diagramVideoDrawing';
 import {
   diagramVideoEngine,
@@ -164,6 +166,7 @@ export function diagramVideoReaders({
             : readStep(entry, paper, {
                 pattern: patternOf(entry) ?? undefined,
                 lying: before?.left ?? null,
+                turns: turnsAfter(steps, k),
                 engine,
               }),
         take: async ({ read, found }, { entry }, k) => {
@@ -201,11 +204,14 @@ export function diagramVideoReaders({
     {
       pattern,
       lying,
+      turns,
       engine,
     }: {
       /** The one its link keeps, for a step that Fold does not have the paper of. */
       pattern: PaperScene | undefined;
       lying: LyingPaper | null;
+      /** How the model is turned before the next step. */
+      turns: readonly TurnKind[];
       engine: DiagramVideoEngine;
     }
   ): Promise<ReadStep> => {
@@ -225,7 +231,9 @@ export function diagramVideoReaders({
       ...diagramVideoTurnPose(),
       rotation: foldHomeRotation(state.scene.view),
     };
-    const moved = (await engine.motion(paper, state)) ?? stillIn(state);
+    const lyingAfter = (legs: readonly FoldMotionLeg[]) =>
+      turnedView(cameraAfter(pose, legs).rotation, turns);
+    const moved = (await engine.motion(paper, state, lyingAfter)) ?? stillIn(state);
     const { legs, folds } = moved;
     return {
       read: {
@@ -297,6 +305,15 @@ export function diagramVideoReaders({
   };
 
   return { read, readDrawings };
+}
+
+/** The turns of the model between a step and the next one. */
+function turnsAfter(steps: readonly DiagramVideoStep[], at: number): TurnKind[] {
+  const later = steps.slice(at + 1);
+  const next = later.findIndex(({ entry }) => !isTurn(entry));
+  return later
+    .slice(0, next < 0 ? undefined : next)
+    .flatMap(({ entry }) => (isTurn(entry) ? [cardOf(entry)!] : []));
 }
 
 /** What a step plays that the engine has no answer for. */

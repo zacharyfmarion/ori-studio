@@ -38,6 +38,10 @@ pub struct Picture {
     /// It shows the sheet lying open with the pattern drawn on it, so the
     /// pattern's mountains and valleys are folds still to be made.
     pub open: bool,
+    /// How it would show the state before, had nothing been folded since: from
+    /// another side or at another turn when the diagram says to turn the model
+    /// in between. None for that state's own view.
+    pub before: Option<View>,
 }
 
 /// One face of a picture of folded paper.

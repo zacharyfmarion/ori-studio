@@ -53,9 +53,9 @@ export interface FoldRecognised {
   /** The step's own crease pattern, folded: what the next step is told from. */
   state: number;
   /**
-   * The state its folds start from, where that is not the one given: the same
-   * paper, and the same to look at, with layers that were hidden put as this
-   * step shows them to have been. Null where it is the one given.
+   * The state it starts from, where that is not the one given: the same to look
+   * at, but turned as nobody could tell, or with layers that were hidden put as
+   * this step shows them to have been. Null where it is the one given.
    */
   start: number | null;
   /**

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { valleyAt } from '../../fold/document/foldSequence.fixtures';
 import type { FoldRecognised } from '../../fold/engine/foldEngineRecogniseWire';
-import type { FoldEngineOutcome } from '../../fold/engine/foldEngineWire';
+import type { FoldEngineOutcome, FoldView } from '../../fold/engine/foldEngineWire';
 import { fakeFoldEngine, inProcessFoldRuntime } from '../../fold/session/foldSession.fixtures';
 import type { DiagramStep } from '../document/diagramDocument';
 import { cpStep } from '../document/diagramSteps.fixtures';
@@ -49,14 +49,20 @@ function recogniserOver({
   paperOf?: (step: DiagramStep) => StepPaper | null;
 } = {}) {
   const asked: (number | null)[] = [];
+  const lying: (FoldView | null)[] = [];
   const runtime = inProcessFoldRuntime(() => {
     const engine = fakeFoldEngine();
     const landed = () => {
       const sheet = engine.sheet({ shape: { kind: 'square' } } as never);
       return sheet.status === 'ok' ? sheet.state : 0;
     };
-    const recognise = (from: number | null): FoldEngineOutcome<FoldRecognised> => {
+    const recognise = (
+      from: number | null,
+      _step: unknown,
+      before: FoldView | null
+    ): FoldEngineOutcome<FoldRecognised> => {
       asked.push(from);
+      lying.push(before);
       const given = answer(from);
       if (given instanceof Error) throw given;
       if (given === 'refused')
@@ -77,10 +83,18 @@ function recogniserOver({
     return { ...engine, recognise, scene: () => SCENE as never };
   });
   const recogniser = createStepRecogniser({ runtime, paperOf });
-  return { runtime, recogniser, asked, live: () => runtime.engine().live() };
+  return { runtime, recogniser, asked, lying, live: () => runtime.engine().live() };
 }
 
 const STEP = cpStep('step');
+
+it('asks what was done to the paper as the diagram has it lying by then', async () => {
+  const { recogniser, lying } = recogniserOver();
+  const first = await recogniser.recognise(null, STEP);
+  const over = { flipped: true, rotation: 1 };
+  await recogniser.recognise(first!.state, STEP, over);
+  expect(lying).toEqual([null, over]);
+});
 
 describe('what a recogniser holds', () => {
   it('is every state it was answered with, until it lets them go', async () => {

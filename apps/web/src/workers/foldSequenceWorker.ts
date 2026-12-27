@@ -182,6 +182,7 @@ import type {
   FoldStepLanded,
   FoldStepSummarised,
   FoldTopVisible,
+  FoldView,
 } from '../fold/engine/foldEngineWire';
 
 /** The step calls, the reach, a 3D state's plane calls, the io calls, the compound question and each compound family's own calls, over one engine. */
@@ -563,9 +564,10 @@ const api = {
   /** What takes the paper of `from` to a step that was drawn, its folds landed as steps; null for the first of several. */
   async recognise(
     from: number | null,
-    step: FoldDrawnStep
+    step: FoldDrawnStep,
+    before: FoldView | null
   ): Promise<FoldEngineOutcome<FoldRecognised>> {
-    return changing((calls) => calls.recognise(from, step));
+    return changing((calls) => calls.recognise(from, step, before));
   },
 
   /** A flat state's scene, or a 3D state's with its `spatial` block. */

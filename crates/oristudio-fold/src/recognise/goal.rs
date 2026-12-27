@@ -6,23 +6,21 @@
 //! from one is a valley or a mountain as someone looking at that picture has
 //! it.
 //!
-//! **What holds still.** A step's picture is laid out again for each step, so
-//! nothing says where the model stands on the page; but paper that nobody
-//! touched is drawn as it was, neither turned nor turned over. The most paper
-//! that is, holds still. When none is, the whole model having been turned, or
-//! there is no picture, it is the most paper that moved as one
-//! ([`HeldPoint::MostPaper`]). A model turned over can also bring what was
-//! folded back to look as it did; so when no fold explains a step with less
-//! paper held, it is read with the most paper held after all.
+//! **What holds still**, and whether the model was turned in a way nobody could
+//! tell: see [`super::held`].
 //!
 //! **How its layers lie.** As the picture shows them; see [`super::picture`].
 
+use std::cell::LazyCell;
 use std::collections::BTreeSet;
 
-use super::change::{Change, FlatPaper, Point};
+use oristudio_layer_order::LayerOrder;
+
+use super::change::FlatPaper;
+use super::held::{self, Held, Shown};
 use super::layers::{self, both};
-use super::moving::STILL;
 use super::picture::{Look, Picture};
+use super::symmetry::Symmetry;
 use super::{Done, Step};
 use crate::complete::{CompletionLimits, Completions, FixedKind, FixedPair};
 use crate::import::keep::{Layers, kept_order};
@@ -32,62 +30,119 @@ use crate::pattern::FaceId;
 use crate::state::State;
 use crate::view::StartSide;
 
-/// Two turns are one within this, by the sines and cosines: a picture is
-/// drawn to a hundredth of a unit, and models turn by whole degrees.
-const DRAWN_ALIKE: f64 = 0.01;
-
 /// See the module docs.
 pub(super) struct Goal {
     pub(super) pattern: ImportedPattern,
+    /// The state it was read after, when that is the one before the step
+    /// turned ([`Held::before`]).
+    pub(super) start: Option<State>,
+    /// How the pattern's own model is turned ([`Held::after`]).
+    turned: Option<Symmetry>,
     /// Two of its faces, by position, that lie on one another in the picture,
     /// the upper first: one that shows, and one it covers.
     pub(super) seen: Vec<[usize; 2]>,
     /// The same for every two the picture's levels tell apart.
     levels: Vec<[usize; 2]>,
-    /// The step with the most paper held, when this one holds less.
-    pub(super) most_held: Option<Box<Goal>>,
 }
 
 impl Goal {
-    /// `input` read after the state it follows, or as a first step.
-    pub(super) fn read(
+    /// `input` as a first step.
+    pub(super) fn first(
         input: &CreasePatternInput,
-        after: Option<&State>,
         picture: &Picture,
     ) -> Result<Goal, ImportRefusal> {
-        let Some(after) = after else {
-            let start = StartSide::Front;
-            let pattern = ImportedPattern::new(input, ImportTarget::Empty { start })?;
-            return Ok(Goal::seen_in(pattern, picture));
-        };
-        let read = |held| {
+        let start = StartSide::Front;
+        let pattern = ImportedPattern::new(input, ImportTarget::Empty { start })?;
+        Ok(Goal::seen_in(pattern, picture))
+    }
+
+    /// `input` read after the state it follows, held the likeliest way; and
+    /// with the most paper held, when that holds less.
+    pub(super) fn after(
+        state: &State,
+        input: &CreasePatternInput,
+        picture: &Picture,
+        limits: &CompletionLimits,
+    ) -> Result<(Goal, Option<Goal>), ImportRefusal> {
+        let read = |after: &State, held: HeldPoint| -> Result<Goal, ImportRefusal> {
             let pattern = ImportedPattern::new(input, ImportTarget::Holding { after, held })?;
             Ok(Goal::seen_in(pattern, picture))
         };
-        let most_held = read(HeldPoint::MostPaper)?;
-        // Seldom: a step mostly moves less paper than it leaves.
-        let Some(still) = most_held.drawn_as_it_was(after) else {
-            return Ok(most_held);
+        let as_it_is = read(state, HeldPoint::MostPaper)?;
+        let (likeliest, most_held) = as_it_is.ways(state, picture, limits);
+        let mut as_it_is = Some(as_it_is);
+        let mut held = |way: Held| -> Result<Goal, ImportRefusal> {
+            let start = way.before.and_then(|symmetry| symmetry.turned(state));
+            let is_read = start.is_none() && way.still.is_none();
+            let goal = match as_it_is.take_if(|_| is_read) {
+                Some(goal) => goal,
+                None => read(
+                    start.as_ref().unwrap_or(state),
+                    way.still.map_or(HeldPoint::MostPaper, HeldPoint::Sheet),
+                )?,
+            };
+            Ok(Goal {
+                start,
+                turned: way.after,
+                ..goal
+            })
         };
-        Ok(Goal {
-            most_held: Some(Box::new(most_held)),
-            ..read(HeldPoint::Sheet(still))?
-        })
+        Ok((held(likeliest)?, most_held.map(held).transpose()?))
+    }
+
+    /// [`held::ways`], this goal being read after `before` with the most paper
+    /// held.
+    fn ways(
+        &self,
+        before: &State,
+        picture: &Picture,
+        limits: &CompletionLimits,
+    ) -> (Held, Option<Held>) {
+        let unordered = self.pattern.unordered();
+        let was = FlatPaper::of_state(before);
+        let seen_before = picture.before.unwrap_or(before.view());
+        let Some(now) = FlatPaper::of_pattern(unordered) else {
+            return Default::default();
+        };
+        let mut starts = Symmetry::all(&was);
+        starts.retain(|symmetry| symmetry.looks_the_same(before, &seen_before));
+        let layered = LazyCell::new(|| self.state(Some(before), limits));
+        let mut ends = Symmetry::all(&now);
+        ends.retain(|symmetry| {
+            let layered = layered.as_ref();
+            layered.is_some_and(|state| symmetry.looks_the_same(state, &state.view()))
+        });
+        let before = Shown {
+            paper: was,
+            view: seen_before,
+            symmetries: starts,
+        };
+        let after = Shown {
+            paper: now,
+            view: unordered.parts().view,
+            symmetries: ends,
+        };
+        held::ways(&before, &after)
     }
 
     /// The step it is, `done` having led to `state`.
     pub(super) fn step(&self, start: Option<State>, done: Done, state: State) -> Step {
+        let laid = self.pattern.laid();
         Step {
-            start,
+            start: start.or_else(|| self.start.clone()),
             done,
+            laid: match self.turned_in(&state) {
+                // The paper the picture shows somewhere is what lies there now.
+                Some(symmetry) => symmetry.sheet.inverse().after(&Isometry(laid)).0,
+                None => laid,
+            },
             state,
-            laid: self.pattern.laid(),
         }
     }
 
     fn seen_in(mut pattern: ImportedPattern, picture: &Picture) -> Goal {
         let look = Look::of(&pattern, picture);
-        if let Some(view) = look.view {
+        if let Some(view) = look.view.or(picture.before) {
             if view.flipped != pattern.unordered().parts().view.flipped {
                 pattern.turn_over_view();
             }
@@ -95,38 +150,11 @@ impl Goal {
         }
         Goal {
             pattern,
+            start: None,
+            turned: None,
             seen: look.seen,
             levels: look.levels,
-            most_held: None,
         }
-    }
-
-    /// A sheet point of the most paper drawn as it was, when that is not the
-    /// paper already held (see the module docs).
-    fn drawn_as_it_was(&self, after: &State) -> Option<Point> {
-        let unordered = self.pattern.unordered();
-        let [was, now] = [after.view(), unordered.parts().view].map(|view| view.transform());
-        // What a motion does to paper that looks the same in both views.
-        let unturned = now.inverse().after(&was);
-        let looks_alike = |motion: &Isometry| {
-            let linear = [0, 1, 3, 4];
-            linear
-                .iter()
-                .all(|&k| (motion.0[k] - unturned.0[k]).abs() < DRAWN_ALIKE)
-        };
-        let paper = FlatPaper::of_pattern(unordered)?;
-        let change = Change::between(&FlatPaper::of_state(after), &paper)?;
-        let mut paper_of = vec![0.0; change.motions.len()];
-        for panel in &change.panels {
-            paper_of[panel.motion] += panel.area;
-        }
-        let still = (0..change.motions.len())
-            .filter(|&motion| looks_alike(&change.motions[motion]))
-            .max_by(|&a, &b| paper_of[a].total_cmp(&paper_of[b]))
-            .filter(|&motion| motion != STILL)?;
-        let panels = change.panels.iter().filter(|panel| panel.motion == still);
-        let largest = panels.max_by(|a, b| a.area.total_cmp(&b.area))?;
-        Some(largest.middle)
     }
 
     /// The pattern folded, its layers as the picture has them. Where the
@@ -171,16 +199,14 @@ impl Goal {
     pub(super) fn like(&self, state: &State, limits: &CompletionLimits) -> Option<State> {
         let unordered = self.pattern.unordered();
         let whole = layers::like(state, unordered);
-        whole
-            .and_then(|order| self.pattern.state(order).ok())
-            .or_else(|| {
-                let known = layers::as_in(state, unordered);
-                let letters = unordered.letter_seeds();
-                let none = BTreeSet::new();
-                let keeping = || layers::keeping(unordered, &letters, &known, none.clone(), limits);
-                let any = || unordered.complete(&letters, limits).ok();
-                self.first_of(&[&keeping, &any], &known)
-            })
+        whole.and_then(|order| self.folded(order)).or_else(|| {
+            let known = layers::as_in(state, unordered);
+            let letters = unordered.letter_seeds();
+            let none = BTreeSet::new();
+            let keeping = || layers::keeping(unordered, &letters, &known, none.clone(), limits);
+            let any = || unordered.complete(&letters, limits).ok();
+            self.first_of(&[&keeping, &any], &known)
+        })
     }
 
     /// The first of these that is an order the pattern lands with, the one of
@@ -192,8 +218,24 @@ impl Goal {
     ) -> Option<State> {
         orders.iter().find_map(|orders| {
             let order = orders()?.nearest_first(wanted).first()?;
-            self.pattern.state(order).ok()
+            self.folded(order)
         })
+    }
+
+    /// The pattern folded with its layers in this order.
+    fn folded(&self, order: LayerOrder) -> Option<State> {
+        let state = self.pattern.state(order).ok()?;
+        Some(match self.turned_in(&state) {
+            Some(symmetry) => symmetry.seen(&state),
+            None => state,
+        })
+    }
+
+    /// How `state`, which is the pattern folded, is turned: not at all, when
+    /// its layers would tell.
+    fn turned_in(&self, state: &State) -> Option<&Symmetry> {
+        let turned = self.turned.as_ref();
+        turned.filter(|symmetry| symmetry.looks_the_same(state, &state.view()))
     }
 
     fn pairs(&self, faces: &[[usize; 2]]) -> Vec<FixedPair> {

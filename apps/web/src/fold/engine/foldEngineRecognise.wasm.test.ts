@@ -81,10 +81,10 @@ function recognised(outcome: FoldEngineOutcome<FoldRecognised>): FoldRecognised 
 describe.skipIf(!existsSync(WASM))('what a drawn step did', () => {
   it('is a fold that can be made again, and moves', async () => {
     const calls = await engine();
-    const blank = recognised(calls.recognise(null, BLANK));
+    const blank = recognised(calls.recognise(null, BLANK, null));
     expect(blank).toMatchObject({ done: 'nothing', start: null, folds: [] });
 
-    const step = recognised(calls.recognise(blank.state, FOLDED));
+    const step = recognised(calls.recognise(blank.state, FOLDED, null));
     expect(step).toMatchObject({
       done: 'folded',
       start: null,
@@ -104,8 +104,8 @@ describe.skipIf(!existsSync(WASM))('what a drawn step did', () => {
 
   it('is a crease folded and unfolded, where its paper has not moved', async () => {
     const calls = await engine();
-    const blank = recognised(calls.recognise(null, BLANK));
-    const step = recognised(calls.recognise(blank.state, CREASED));
+    const blank = recognised(calls.recognise(null, BLANK, null));
+    const step = recognised(calls.recognise(blank.state, CREASED, null));
     expect(step).toMatchObject({ done: 'creased', folds: [{ op: { kind: 'precrease' } }] });
     const [over, back] = calls.motion(step.folds[0]!.state);
     expect([over!.cut, back!.cut]).toEqual([null, null]);
@@ -113,7 +113,7 @@ describe.skipIf(!existsSync(WASM))('what a drawn step did', () => {
 
   it('is on the sheet where `laid` has the pattern', async () => {
     const calls = await engine();
-    const { laid } = recognised(calls.recognise(null, FOLDED));
+    const { laid } = recognised(calls.recognise(null, FOLDED, null));
     const [a, b, c, d, e, f] = laid;
     // The sheet has its corner at the origin and its longer side 1, y up.
     for (const [x, y, u, v] of [
@@ -122,6 +122,17 @@ describe.skipIf(!existsSync(WASM))('what a drawn step did', () => {
     ] as const) {
       expect(a * x + b * y + c).toBeCloseTo(u, 12);
       expect(d * x + e * y + f).toBeCloseTo(v, 12);
+    }
+  });
+
+  it('is told of the paper as it was turned before it', async () => {
+    const calls = await engine();
+    const { state } = recognised(calls.recognise(null, BLANK, null));
+    // A picture that does not say which way up its paper lies.
+    const plain = { ...CREASED, faces: new Float64Array() };
+    for (const before of [null, { flipped: true, rotation: 0.5 }]) {
+      const step = recognised(calls.recognise(state, plain, before));
+      expect(calls.scene(step.state).view).toEqual(before ?? { flipped: false, rotation: 0 });
     }
   });
 
@@ -135,9 +146,9 @@ describe.skipIf(!existsSync(WASM))('what a drawn step did', () => {
       ],
       []
     );
-    const { state } = recognised(calls.recognise(null, BLANK));
+    const { state } = recognised(calls.recognise(null, BLANK, null));
     const held = calls.live();
-    expect(calls.recognise(state, star)).toMatchObject({
+    expect(calls.recognise(state, star, null)).toMatchObject({
       status: 'refused',
       refusal: { code: 'import_not_flat_foldable' },
     });
@@ -151,9 +162,9 @@ describe.skipIf(!existsSync(WASM))('what a drawn step did', () => {
     const lines = [0, 0, 1, 1] as unknown as Float64Array;
     const half = { ...FOLDED, lines: FOLDED.lines.subarray(1) };
     for (const step of [{ ...BLANK, lines }, half])
-      expect(() => calls.recognise(null, step)).toThrow(
+      expect(() => calls.recognise(null, step, null)).toThrow(
         expect.objectContaining({ code: expect.any(String) })
       );
-    expect(recognised(calls.recognise(null, BLANK)).done).toBe('nothing');
+    expect(recognised(calls.recognise(null, BLANK, null)).done).toBe('nothing');
   });
 });

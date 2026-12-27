@@ -10,7 +10,7 @@
 mod written;
 
 use oristudio_fold::recognise::{Done, Found, Limits, Picture, SeenFace, recognise};
-use oristudio_fold::{CreasePatternInput, ImportKind, ImportSegment, ImportSpace, Letter};
+use oristudio_fold::{CreasePatternInput, ImportKind, ImportSegment, ImportSpace, Letter, View};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
@@ -25,9 +25,8 @@ use written::Naming;
 pub struct Recognised {
     /// The step's own crease pattern folded: what the next is told from.
     pub state: u32,
-    /// The state its folds start from, when that is not the one given: the
-    /// same paper, and the same to look at, with layers that were hidden put
-    /// as this step shows them to have been.
+    /// The state it starts from, when that is not the one given
+    /// (`oristudio_fold::recognise::Step::start`).
     pub start: Option<u32>,
     pub done: What,
     /// The folds made, each on the one before. Those `undone` lead from
@@ -93,25 +92,16 @@ impl Bridge {
             Some(parent) => self.land_all(parent, found)?,
             None => Some(Vec::new()),
         };
-        let laid = step.laid;
-        Ok(Outcome::Ok(match folds {
-            Some(folds) => Recognised {
-                state,
-                start,
-                done,
-                folds,
-                laid,
-            },
-            None => {
-                start.map(|start| self.release(start));
-                Recognised {
-                    state,
-                    start: None,
-                    done: What::Unknown,
-                    folds: Vec::new(),
-                    laid,
-                }
-            }
+        let (done, folds) = match folds {
+            Some(folds) => (done, folds),
+            None => (What::Unknown, Vec::new()),
+        };
+        Ok(Outcome::Ok(Recognised {
+            state,
+            start,
+            done,
+            folds,
+            laid: step.laid,
         }))
     }
 
@@ -195,13 +185,15 @@ fn kind_of(kind: u8) -> Result<ImportKind, BridgeError> {
 
 /// Its picture: five numbers a face ([`SeenFace`]), a point of it, how it is
 /// turned, how deep it lies and whether its front shows; the outlines it
-/// paints, two numbers a corner, each up to where in the corners it ends; and
-/// whether it shows the sheet open, its folds only drawn on it.
+/// paints, two numbers a corner, each up to where in the corners it ends;
+/// whether it shows the sheet open, its folds only drawn on it; and how it
+/// would show the state before ([`view_of`]).
 fn picture_of(
     faces: &[f64],
     painted: &[f64],
     ends: &[u32],
     open: bool,
+    before: &[f64],
 ) -> Result<Picture, BridgeError> {
     let (faces, rest) = faces.as_chunks::<5>();
     let (corners, odd) = painted.as_chunks::<2>();
@@ -232,7 +224,21 @@ fn picture_of(
         faces: faces.iter().map(seen).collect(),
         painted: painted.ok_or_else(|| malformed("an outline ends past the corners there are"))?,
         open,
+        before: view_of(before)?,
     })
+}
+
+/// A view in two numbers: whether it is of the back, and how far it is
+/// turned. None at all for no view.
+fn view_of(numbers: &[f64]) -> Result<Option<View>, BridgeError> {
+    match *numbers {
+        [] => Ok(None),
+        [flipped, rotation] if rotation.is_finite() => Ok(Some(View {
+            flipped: flipped != 0.0,
+            rotation,
+        })),
+        _ => Err(malformed("a view is a side and a finite turn")),
+    }
 }
 
 fn malformed(message: &str) -> BridgeError {
@@ -254,11 +260,12 @@ impl FoldEngine {
         painted: &[f64],
         painted_ends: &[u32],
         open: bool,
+        before: &[f64],
     ) -> Result<JsValue, JsValue> {
-        let step = pattern_of(lines, kinds)
-            .and_then(|pattern| Ok((pattern, picture_of(faces, painted, painted_ends, open)?)));
-        let recognised =
-            step.and_then(|(pattern, picture)| self.inner.recognise(from, &pattern, &picture));
+        let recognised = pattern_of(lines, kinds).and_then(|pattern| {
+            let picture = picture_of(faces, painted, painted_ends, open, before)?;
+            self.inner.recognise(from, &pattern, &picture)
+        });
         to_js_value(&recognised.map_err(bridge_error)?)
     }
 }
@@ -284,9 +291,15 @@ mod tests {
         assert!(pattern_of(&[0.0; 4], &[4]).is_err());
 
         let corners: Vec<f64> = (0..14).map(f64::from).collect();
-        let picture = picture_of(&[0.5, 0.25, 3.0, 2.0, 1.0], &corners, &[3, 7], true);
+        let faces = [0.5, 0.25, 3.0, 2.0, 1.0];
+        let picture = picture_of(&faces, &corners, &[3, 7], true, &[1.0, 0.5]);
         let picture = picture.unwrap_or_default();
         assert!(picture.open);
+        let over = View {
+            flipped: true,
+            rotation: 0.5,
+        };
+        assert_eq!(picture.before, Some(over));
         assert_eq!(
             picture.faces,
             [SeenFace {
@@ -299,8 +312,12 @@ mod tests {
         let sizes: Vec<usize> = picture.painted.iter().map(Vec::len).collect();
         assert_eq!(sizes, [3, 4]);
         assert_eq!(picture.painted[1][0], [6.0, 7.0]);
-        assert!(picture_of(&[], &corners, &[3, 8], false).is_err());
-        assert!(picture_of(&[], &corners, &[4, 3], false).is_err());
-        assert!(picture_of(&[f64::NAN; 5], &[], &[], false).is_err());
+        let none = picture_of(&[], &[], &[], false, &[]);
+        assert_eq!(none.unwrap_or_default(), Picture::default());
+        assert!(picture_of(&[], &corners, &[3, 8], false, &[]).is_err());
+        assert!(picture_of(&[], &corners, &[4, 3], false, &[]).is_err());
+        assert!(picture_of(&[f64::NAN; 5], &[], &[], false, &[]).is_err());
+        assert!(picture_of(&[], &[], &[], false, &[1.0]).is_err());
+        assert!(picture_of(&[], &[], &[], false, &[0.0, f64::NAN]).is_err());
     }
 }

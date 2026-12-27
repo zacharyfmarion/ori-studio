@@ -6,10 +6,16 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use oristudio_layer_order::{LayerOrder, LayerOrderBuilder};
+use oristudio_geometry::convex;
+use oristudio_layer_order::{Cell, LayerOrder, LayerOrderBuilder};
 
+use super::change::Point;
+use super::drawn::{LEAST, length};
 use crate::complete::{CompletionLimits, Completions, FixedKind, FixedPair};
+use crate::crease_marks::{span_inside, uncovered};
 use crate::import::keep::{Layers, kept_order};
+use crate::index::BoxIndex;
+use crate::numerics::{MIN_FEATURE, TOL};
 use crate::pattern::FaceId;
 use crate::reorder::Reordering;
 use crate::state::State;
@@ -141,15 +147,12 @@ pub(super) fn restacked(state: &State, next: &State, limits: &CompletionLimits) 
 /// with each it covers, the upper first.
 pub(super) fn showing(state: &State) -> Vec<[FaceId; 2]> {
     let flipped = state.view().flipped;
-    let order = state.order();
-    let before = |f: FaceId, g: FaceId| order.above(f, g).is_some_and(|above| above != flipped);
     let mut pairs = Vec::new();
     for cell in state.problem().overlay().cells() {
-        let faces = cell.faces.iter().copied();
-        let nearer = |front, face| if before(face, front) { face } else { front };
-        let Some(shows) = faces.clone().reduce(nearer) else {
+        let Some(shows) = front(state, cell, flipped) else {
             continue;
         };
+        let faces = cell.faces.iter().copied();
         pairs.extend(faces.filter(|&face| face != shows).map(|hidden| {
             if flipped {
                 [hidden, shows]
@@ -161,4 +164,59 @@ pub(super) fn showing(state: &State) -> Vec<[FaceId; 2]> {
     pairs.sort_unstable();
     pairs.dedup();
     pairs
+}
+
+/// The face that shows, of those that lie on one another in a cell; from the
+/// other side, when `flipped`.
+fn front(state: &State, cell: &Cell, flipped: bool) -> Option<FaceId> {
+    let before = |f, g| state.above(f, g).is_some_and(|above| above != flipped);
+    let nearer = |front, face| if before(face, front) { face } else { front };
+    cell.faces.iter().copied().reduce(nearer)
+}
+
+/// How far beside a crease the paper is looked at to see whether it shows.
+const BESIDE: f64 = MIN_FEATURE;
+
+/// The paper that shows from one side, where it is on the sheet.
+pub(super) struct InSight {
+    /// Convex pieces, counter-clockwise.
+    pieces: Vec<Vec<Point>>,
+    boxes: BoxIndex,
+}
+
+impl InSight {
+    /// From the back, when `flipped`.
+    pub(super) fn of(state: &State, flipped: bool) -> InSight {
+        let places = &state.geometry().isometries;
+        let on_sheet = |cell: &Cell| {
+            let front = front(state, cell, flipped)?;
+            let place = places[state.face_position(front)?].inverse();
+            let piece: Vec<Point> = cell.polygon.iter().map(|&p| place.apply(p)).collect();
+            Some(convex::normalize(&piece))
+        };
+        let cells = state.problem().overlay().cells();
+        let pieces: Vec<Vec<Point>> = cells.iter().filter_map(on_sheet).collect();
+        let boxes = pieces.iter().map(|piece| convex::bounding_box(piece));
+        InSight {
+            boxes: BoxIndex::new(boxes.collect()),
+            pieces,
+        }
+    }
+
+    /// Whether some of a crease shows, the paper on both its sides. With one
+    /// side hidden it is no more than the edge of what hides it.
+    pub(super) fn shows(&self, crease: [Point; 2]) -> bool {
+        let long = length(crease);
+        let [a, b] = crease;
+        let aside = [a[1] - b[1], b[0] - a[0]].map(|d| d * BESIDE / long);
+        let hidden = [1.0, -1.0].map(|side| {
+            let [a, b] = crease.map(|p| [p[0] + side * aside[0], p[1] + side * aside[1]]);
+            let near = self.boxes.query(&convex::bounding_box(&[a, b]), 0.0);
+            let seen = near
+                .into_iter()
+                .filter_map(|k| span_inside(a, b, &self.pieces[k]));
+            uncovered(seen.collect(), long, TOL)
+        });
+        !uncovered(hidden.concat(), long, LEAST).is_empty()
+    }
 }

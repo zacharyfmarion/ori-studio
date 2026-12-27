@@ -17,7 +17,7 @@ import type { FoldEngineMotionCalls } from '../../fold/engine/foldEngineMotionCa
 import type { FoldMotionLeg, FoldStill } from '../../fold/engine/foldEngineMotionWire';
 import type { FoldEngineRecogniseCalls } from '../../fold/engine/foldEngineRecogniseCalls';
 import type { FoldRecognised } from '../../fold/engine/foldEngineRecogniseWire';
-import type { FoldStateScene } from '../../fold/engine/foldEngineWire';
+import type { FoldStateScene, FoldView } from '../../fold/engine/foldEngineWire';
 import { diagonalHalfScene, squareScene } from '../../fold/sequence/foldScene.fixtures';
 import { createFoldSession, MAX_RESTARTS, type FoldSession } from '../../fold/session/foldSession';
 import {
@@ -189,6 +189,8 @@ function readerOf({
 }: Reading) {
   /** What the engine was asked, and what the studio was given and the window told, each in order. */
   const asked: string[] = [];
+  /** How the paper lay before each picture of a crease pattern, as the engine was told. */
+  const lying: (FoldView | null)[] = [];
   const told: string[] = [];
   const reads: FoldVideoStepRead[] = [];
   const found: FoldVideoStepFound[] = [];
@@ -240,7 +242,8 @@ function readerOf({
         heard(`motion from ${stateOf(from)} to ${name}`);
         return legOf({ paper: PAPERS[name]!, ...motion[name] });
       },
-      recognise: (from, step) => {
+      recognise: (from, step, before) => {
+        lying.push(before);
         const name = drawnIn(step);
         heard(`recognise ${name}${from === null ? '' : ` from ${stateOf(from)}`}`);
         const did = from === null ? 'nothing' : (done[name] ?? 'folded');
@@ -310,6 +313,7 @@ function readerOf({
   });
   return {
     asked,
+    lying,
     told,
     reads,
     found,
@@ -609,6 +613,19 @@ describe('pictures of crease patterns', () => {
     await reading.read();
     expect(reading.openings()).toEqual(['one', '—', '—', '—']);
     expect(reading.found.map(({ folds }) => folds)).toEqual([[1050], [1400], [], [1400]]);
+  });
+
+  it('are read as the step before them and the turns since have the paper lying', async () => {
+    const entries = [one, over(), two, clockwise(), over('again'), three];
+    const reading = readerOf({ entries, sequence: null });
+    await reading.read();
+    const [first, ...later] = reading.lying;
+    expect(first).toBeNull();
+    // A quarter turn clockwise, then over: as over, then a quarter turn the other way.
+    expect(later).toEqual([
+      { flipped: true, rotation: expect.closeTo(0) },
+      { flipped: true, rotation: expect.closeTo(Math.PI / 2) },
+    ]);
   });
 
   it('are seen on the paper as their pictures lie on it', async () => {

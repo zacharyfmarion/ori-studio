@@ -28,12 +28,15 @@ describe('how the paper gets to a step', () => {
     ]);
   });
 
-  it('starts where its folds do, once layers nobody saw are put right', () => {
+  it('starts where the step does, once what nobody saw is put right', () => {
     expect(recognisedMoves(BEFORE, step('folded', [ONE], START))).toEqual([
       { op: ONE, from: START, to: OWN },
     ]);
     expect(recognisedMoves(BEFORE, step('undone', [ONE], START))).toEqual([
       { op: ONE, from: START, to: OWN },
+    ]);
+    expect(recognisedMoves(BEFORE, step('unknown', [], START))).toEqual([
+      { op: null, from: START, to: OWN },
     ]);
   });
 

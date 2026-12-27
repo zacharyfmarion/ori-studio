@@ -6,6 +6,7 @@
  */
 import type { FoldEngineStateHandle } from '../../fold/engine/foldEnginePort';
 import type { FoldMotionLeg, FoldStill } from '../../fold/engine/foldEngineMotionWire';
+import type { FoldView } from '../../fold/engine/foldEngineWire';
 import type { FoldSessionWorker } from '../../fold/session/foldSession';
 import { foldVideoFolds, type FoldVideoFolds } from '../../fold/video/foldVideoPace';
 import type { FoldVideoPatternState } from '../../fold/video/foldVideoPattern';
@@ -37,14 +38,15 @@ export interface DiagramVideoRecognised {
   still: (step: PatternStep) => Promise<{ state: DrawnState; opening: FoldStill } | null>;
   /**
    * What takes the paper from a state of the engine's to where the picture of
-   * a step shows it, `last` being the step it is drawn in now, if it is one.
-   * Null where that cannot be made out, or there is no telling that it is the
-   * same model.
+   * a step shows it, `last` being the step it is drawn in now, if it is one,
+   * and `lying` how the diagram has it lying by then (`turnedView`). Null where
+   * that cannot be made out, or there is no telling that it is the same model.
    */
   folded: (
     from: FoldEngineStateHandle,
     last: PatternStep | null,
-    step: PatternStep
+    step: PatternStep,
+    lying: FoldView
   ) => Promise<RecognisedFolds | null>;
   /** What takes the paper from one state of the engine's to another, whatever was done to it; null where nothing the eye can follow does. */
   between: (
@@ -72,8 +74,8 @@ export function diagramVideoRecognised(
         found && (await recogniser.ask([found.state], (engine) => engine.still(found.state.id)));
       return found && opening && { state: stateOf(step, found), opening };
     },
-    folded: async (from, last, step) => {
-      const found = await recogniser.recognise(from, step);
+    folded: async (from, last, step, lying) => {
+      const found = await recogniser.recognise(from, step, lying);
       if (!found) return null;
       const moves = recognisedMoves(from, found);
       const legs = await recogniser.ask(

@@ -10,7 +10,7 @@
  */
 import { invalidInput, requireHandle, requireObject } from './foldEngineCalls';
 import type { FoldDrawnStep, FoldRecognised } from './foldEngineRecogniseWire';
-import type { FoldEngineOutcome } from './foldEngineWire';
+import type { FoldEngineOutcome, FoldView } from './foldEngineWire';
 
 /** The wasm class's recogniser, as the generated `FoldEngine` has it. */
 export interface FoldWasmRecogniseEngine {
@@ -21,17 +21,24 @@ export interface FoldWasmRecogniseEngine {
     faces: Float64Array,
     painted: Float64Array,
     painted_ends: Uint32Array,
-    open: boolean
+    open: boolean,
+    before: Float64Array
   ): unknown;
 }
 
 export interface FoldEngineRecogniseCalls {
   /**
    * What takes the paper of a state to a drawn step. The first of several
-   * comes after null, and is only folded. Refused where its pattern does not
-   * fold flat.
+   * comes after null, and is only folded. `before` is how that state would be
+   * seen in the step's picture, had nothing been folded since: from another side
+   * where the diagram says to turn the model over first. Null is as the state is
+   * seen itself. Refused where the step's pattern does not fold flat.
    */
-  recognise(from: number | null, step: FoldDrawnStep): FoldEngineOutcome<FoldRecognised>;
+  recognise(
+    from: number | null,
+    step: FoldDrawnStep,
+    before: FoldView | null
+  ): FoldEngineOutcome<FoldRecognised>;
 }
 
 /** By tag rather than `instanceof`: a list made in another realm (a test's) is one all the same. */
@@ -46,7 +53,7 @@ export function createFoldEngineRecogniseCalls(
   engine: FoldWasmRecogniseEngine
 ): FoldEngineRecogniseCalls {
   return {
-    recognise(from, step) {
+    recognise(from, step, before) {
       const { lines, kinds, faces, painted, paintedEnds, open } = requireObject('step', step);
       return engine.recognise(
         from === null ? undefined : requireHandle('from', from),
@@ -55,7 +62,8 @@ export function createFoldEngineRecogniseCalls(
         requireRows('faces', 'Float64Array', faces),
         requireRows('painted', 'Float64Array', painted),
         requireRows('paintedEnds', 'Uint32Array', paintedEnds),
-        open === true
+        open === true,
+        Float64Array.from(before ? [Number(before.flipped), before.rotation] : [])
       ) as FoldEngineOutcome<FoldRecognised>;
     },
   };

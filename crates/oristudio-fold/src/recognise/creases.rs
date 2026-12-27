@@ -16,27 +16,20 @@ use oristudio_geometry::{Line, convex};
 use super::Limits;
 use super::aim::Aim;
 use super::change::Point;
+use super::drawn::{Drawn, LEAST, SAME_PLACE, between, creases_of, ends_of};
 use super::fold::{Fold, Found};
-use crate::crease_marks::{Extent, covered_within, uncovered};
+use crate::crease_marks::Extent;
 use crate::fold::section::clip_line;
 use crate::fold::{PlainFold, Seed};
 use crate::import::{
     CreasePatternInput, ImportKind, ImportRefusal, ImportSegment, ImportTarget, ImportedPattern,
 };
-use crate::index::BoxIndex;
 use crate::isometry::Isometry;
 use crate::numerics::{MIN_FEATURE, TOL};
-use crate::pattern::{Crease, CreaseKind, Letter};
+use crate::pattern::{CreaseKind, Letter};
 use crate::refusal::Side;
 use crate::state::State;
 use crate::view::Direction;
-
-/// How far apart the same crease can be in two files that round it, which is
-/// still far nearer than two creases ever are.
-const SAME_PLACE: f64 = 1e-3;
-
-/// A shorter piece of crease is what rounding leaves over.
-const LEAST: f64 = 5e-3;
 
 /// The precreases that take `from` to `to`, which is folded the same and has
 /// creases that `from` has not. None when there are none, or when they are not
@@ -169,7 +162,7 @@ impl NewLine {
     /// it; and if it stops short, for as far as it goes.
     fn guesses(&self, state: &State) -> Vec<Fold> {
         let known = {
-            let mut creases = drawn_on(state);
+            let mut creases = creases_of(state, |kind| kind != CreaseKind::Border);
             creases.extend(self.pieces.iter().map(|piece| piece.ends));
             Drawn::new(creases)
         };
@@ -299,73 +292,6 @@ fn lighter_side(state: &State, line: &Line) -> Side {
     }
 }
 
-/// Creases by where they are on the sheet.
-struct Drawn {
-    creases: Vec<[Point; 2]>,
-    boxes: BoxIndex,
-}
-
-impl Drawn {
-    fn new(creases: Vec<[Point; 2]>) -> Drawn {
-        let boxes = creases.iter().map(|ends| convex::bounding_box(ends));
-        Drawn {
-            boxes: BoxIndex::new(boxes.collect()),
-            creases,
-        }
-    }
-
-    fn of_state(state: &State) -> Drawn {
-        Drawn::new(drawn_on(state))
-    }
-
-    /// Where along a segment none of these is, in fractions of the way.
-    fn gaps(&self, segment: [Point; 2]) -> Vec<[f64; 2]> {
-        let near = self
-            .boxes
-            .query(&convex::bounding_box(&segment), SAME_PLACE);
-        let covered = near
-            .into_iter()
-            .filter_map(|k| covered_within(segment, self.creases[k], SAME_PLACE))
-            .collect();
-        uncovered(covered, length(segment), LEAST)
-    }
-
-    /// Where along a segment one of these is.
-    fn stretches(&self, segment: [Point; 2]) -> Vec<[f64; 2]> {
-        uncovered(self.gaps(segment), length(segment), LEAST)
-    }
-
-    /// The parts of a segment where none of these is.
-    fn missing(&self, segment: [Point; 2]) -> Vec<[Point; 2]> {
-        let gaps = self.gaps(segment).into_iter();
-        gaps.map(|span| span.map(|u| between(segment, u))).collect()
-    }
-
-    fn has(&self, segment: [Point; 2]) -> bool {
-        self.gaps(segment).is_empty()
-    }
-}
-
-fn length([a, b]: [Point; 2]) -> f64 {
-    (b[0] - a[0]).hypot(b[1] - a[1])
-}
-
-/// The point a fraction of the way from one point to another.
-fn between([a, b]: [Point; 2], u: f64) -> Point {
-    [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]
-}
-
-/// Every crease of a state on the sheet, folded or not.
-fn drawn_on(state: &State) -> Vec<[Point; 2]> {
-    let creases = state.creases().iter();
-    let inside = creases.filter(|crease| crease.kind != CreaseKind::Border);
-    let marks = state.crease_marks().iter().map(|mark| [mark.a, mark.b]);
-    inside
-        .map(|crease| ends_of(state, crease))
-        .chain(marks)
-        .collect()
-}
-
 /// The creases that a state's last step made.
 fn made_last(state: &State) -> Vec<[Point; 2]> {
     let step = state.step();
@@ -376,8 +302,4 @@ fn made_last(state: &State) -> Vec<[Point; 2]> {
     made.map(|crease| ends_of(state, crease))
         .chain(marked.map(|mark| [mark.a, mark.b]))
         .collect()
-}
-
-fn ends_of(state: &State, crease: &Crease) -> [Point; 2] {
-    crease.vertices.map(|v| state.vertices()[v.index()])
 }
