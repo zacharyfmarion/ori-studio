@@ -41,6 +41,7 @@ export function PaperStyleCard({
   const { t } = useTranslation();
   const [renaming, setRenaming] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const pick = useRef<HTMLButtonElement>(null);
   /** Whether the name's field has yet to take the keyboard. */
   const starts = useRef(false);
   const rename = () => {
@@ -55,6 +56,7 @@ export function PaperStyleCard({
       data-menu-open={menuOpen || undefined}
     >
       <button
+        ref={pick}
         type="button"
         className={styles.pick}
         aria-pressed={inUse}
@@ -74,6 +76,7 @@ export function PaperStyleCard({
           name={name}
           onRename={onRename}
           onDone={() => setRenaming(false)}
+          onKeyedOut={() => pick.current?.focus({ preventScroll: true })}
           takesFocus={() => {
             const now = starts.current;
             starts.current = false;

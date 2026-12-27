@@ -59,9 +59,11 @@ export function PaperStyleList({
       </div>
       <div ref={strip} className={styles.strip} role="group" aria-labelledby={titleId}>
         <NewPaperStyleCard phone={phone} onAdd={onAdd} />
-        {rows.map((row) => (
+        {rows.map((row, index) => (
           <PaperStyleCard
-            key={row.key}
+            // By its place from the end: one that is renamed, or has another come before it, is the
+            // same card, with its menu.
+            key={row.builtIn ?? rows.length - index}
             row={row}
             name={nameOf(row)}
             inUse={row.key === inUse.key}

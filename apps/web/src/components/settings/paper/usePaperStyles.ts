@@ -1,14 +1,8 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useSyncExternalStore,
-} from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { toast } from 'sonner';
+import { shallow } from 'zustand/shallow';
 import { useShallow } from 'zustand/react/shallow';
 import {
   ANALYTICS_EVENTS,
@@ -114,16 +108,16 @@ export function usePaperStyles(
   const canUndo = useSyncExternalStore(history.subscribe, history.canUndo);
   const canRedo = useSyncExternalStore(history.subscribe, history.canRedo);
 
-  // The Undo a deletion's message offers is of that step: another change puts the message away.
-  const deleted = useRef<string | number | null>(null);
-  useEffect(
-    () =>
-      history.subscribe(() => {
-        if (deleted.current !== null) toast.dismiss(deleted.current);
-        deleted.current = null;
-      }),
-    [history]
-  );
+  // What one press drags is one step to undo, however long it rests on the way.
+  useEffect(() => {
+    const press = ({ type }: PointerEvent) => history.press(type === 'pointerdown');
+    const kinds = ['pointerdown', 'pointerup', 'pointercancel'] as const;
+    for (const kind of kinds) window.addEventListener(kind, press, true);
+    return () => {
+      for (const kind of kinds) window.removeEventListener(kind, press, true);
+      history.press(false);
+    };
+  }, [history]);
 
   const add = useCallback(
     (name: string, style: PaperStyle, how: 'new' | 'duplicate') => {
@@ -189,10 +183,7 @@ export function usePaperStyles(
       },
       remove: (row) => {
         if (!history.change((now) => withStyleDeleted(now, row.preset.name))) return;
-        deleted.current = toast(
-          t('toasts:paperPreset.deleted', 'Deleted {{name}}', { name: nameOf(row) }),
-          { action: { label: t('common:actions.undo', 'Undo'), onClick: () => history.undo() } }
-        );
+        sayDeleted(t, nameOf(row), history.undo);
       },
       importFile: async () => {
         const file = await files().openTextFile({
@@ -229,6 +220,21 @@ export function usePaperStyles(
       canRedo,
     };
   }, [add, canRedo, canUndo, fileService, history, names, styles, t]);
+}
+
+/** A deletion's message. Its Undo is of that step: a change to the styles, wherever, puts it away. */
+function sayDeleted(t: TFunction, name: string, undo: () => void): void {
+  const message = toast(t('toasts:paperPreset.deleted', 'Deleted {{name}}', { name }), {
+    action: { label: t('common:actions.undo', 'Undo'), onClick: undo },
+    onDismiss: () => stop(),
+    onAutoClose: () => stop(),
+  });
+  const deleted = paperStylesIn(useSettingsStore.getState());
+  const stop = useSettingsStore.subscribe((state) => {
+    if (shallow(paperStylesIn(state), deleted)) return;
+    stop();
+    toast.dismiss(message);
+  });
 }
 
 function importFailureMessage(t: TFunction, reason: PaperPresetParseFailure): string {

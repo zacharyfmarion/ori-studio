@@ -71,6 +71,23 @@ describe('the history of the paper styles', () => {
     expect(erode()).toBe(0.03);
   });
 
+  it('makes one step of a press, however long it rests, and another of the next', () => {
+    const { steps, to, held } = history();
+    steps.press(true);
+    expect(steps.change(to(0.01), 'erode')).toBe(true);
+    held.at += 60_000;
+    expect(steps.change(to(0.02), 'erode')).toBe(false);
+    steps.press(false);
+    // At once, on the same control.
+    steps.press(true);
+    expect(steps.change(to(0.03), 'erode')).toBe(true);
+    steps.press(false);
+    // The keys go by the time between them.
+    expect(steps.change(to(0.04), 'erode')).toBe(false);
+    held.at += 1200;
+    expect(steps.change(to(0.05), 'erode')).toBe(true);
+  });
+
   it('starts another step after a pause, for another control, and after a plain change', () => {
     const { steps, to, held } = history();
     expect(steps.change(to(0.01), 'erode')).toBe(true);

@@ -2931,7 +2931,7 @@ async function hostLookCases(page, url, record) {
   await openFigureInEdit(page, url, { theme: null, file: 'flat-folder/kabuto.fold' });
   const edit = await page.evaluate(async (fields) => {
     const { useSettingsStore } = await import('/src/store/settingsStore.ts');
-    useSettingsStore.getState().setPaperStyleFields('display', fields);
+    useSettingsStore.getState().setPaperStyleFields(fields);
     const store = window.__treemakerWorkspaceStore;
     // Every line, as a selection of the whole pattern folds it.
     const lineIds = Array.from(

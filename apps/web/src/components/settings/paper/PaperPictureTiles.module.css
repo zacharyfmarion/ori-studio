@@ -25,7 +25,7 @@
 .tile {
   container: tile / inline-size;
   display: grid;
-  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto;
   min-width: 0;
   min-height: 0;
   margin: 0;
@@ -37,6 +37,7 @@
 /* The picture fits the room the caption leaves: a height of its own would push the caption out. */
 .canvas {
   position: relative;
+  grid-area: 1 / 1 / auto / -1;
 }
 
 .canvas > svg {
@@ -44,26 +45,27 @@
   inset: 0;
 }
 
+/* The note goes under the name where there is no room for it beside it. */
 .caption {
   display: flex;
+  flex-wrap: wrap;
   grid-area: 2 / 1;
-  align-items: center;
-  height: 34px;
-  padding: 0 11px;
+  align-content: center;
+  align-items: baseline;
+  gap: 0 7px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 6px 11px;
   color: var(--text-primary);
   font-size: 12.5px;
   font-weight: 600;
-  white-space: nowrap;
 }
 
 .note {
   min-width: 0;
-  margin: 0 23px 0 7px;
-  overflow: hidden;
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 400;
-  text-overflow: ellipsis;
 }
 
 .designer {
@@ -71,26 +73,31 @@
   white-space: nowrap;
 }
 
-/* At the end of the caption's first line. */
+/* Beside the caption's first line. */
 .size {
-  z-index: 1;
-  grid-area: 2 / 1;
-  place-self: start end;
+  grid-area: 2 / 2;
+  align-self: start;
   margin: 3px 4px 0 0;
 }
 
-/* Too narrow for one line: the note goes under the name. */
-@container tile (max-width: 299px) {
-  .pictures .caption:has(> .note) {
-    display: block;
-    height: auto;
-    padding-block: 8px;
-    white-space: normal;
+/* A finger's button is higher than the line it is beside, which stays as it is. */
+@media (pointer: coarse) {
+  .size {
+    margin: -5px 0;
+  }
+}
+
+/* A narrow one has the caption all across, and the button in the corner of the picture. */
+@container tile (max-width: 259px) {
+  .pictures .caption {
+    grid-column: 1 / -1;
   }
 
-  .pictures .note {
-    display: block;
-    margin: 1px 0 0;
+  .pictures .size {
+    z-index: 1;
+    grid-area: 1 / 1 / auto / -1;
+    place-self: end;
+    margin: 0;
   }
 }
 
@@ -136,13 +143,10 @@
   }
 
   .look > .tile > .caption {
+    grid-column: 1 / -1;
     justify-content: center;
-    height: 26px;
+    min-height: 26px;
     padding: 4px 16px 0;
-  }
-
-  .look > .tile .note {
-    margin: 0;
   }
 
   .tabs {

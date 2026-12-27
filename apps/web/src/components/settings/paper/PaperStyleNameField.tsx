@@ -8,6 +8,7 @@ export function PaperStyleNameField({
   name,
   onRename,
   onDone,
+  onKeyedOut,
   takesFocus,
   className,
   quiet = false,
@@ -16,6 +17,8 @@ export function PaperStyleNameField({
   onRename: (name: string) => void;
   /** The field was left, whatever came of it. */
   onDone?: () => void;
+  /** It was left by Enter or Escape: for the keyboard to go on from something else. */
+  onKeyedOut?: () => void;
   /** Asked after each render: true to put the keyboard in the field, its text selected. */
   takesFocus?: () => boolean;
   className?: string;
@@ -48,6 +51,13 @@ export function PaperStyleNameField({
       onBlur={() => {
         field.onBlur();
         onDone?.();
+      }}
+      onKeyDown={(event) => {
+        field.onKeyDown(event);
+        if (!onKeyedOut || document.activeElement === event.currentTarget) return;
+        // Or the same key would press what the keyboard goes on from.
+        event.preventDefault();
+        onKeyedOut();
       }}
     />
   );

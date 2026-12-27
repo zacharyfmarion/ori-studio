@@ -80,8 +80,8 @@ export function PaperSettings({
   const past = useRef(0);
 
   const show = (part: PaperPart, from: PaperStylePartSource) => {
-    if (phone && !open) {
-      past.current = (scroll.current?.scrollTop ?? 0) - downList(part);
+    if (phone) {
+      if (!open) past.current = (scroll.current?.scrollTop ?? 0) - downList(part);
       then.current = () => scroll.current?.scrollTo({ top: 0 });
     }
     parts.show(part, from);

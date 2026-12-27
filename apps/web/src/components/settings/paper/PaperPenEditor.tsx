@@ -15,7 +15,6 @@ import {
   type PaperStyle,
   type Pen,
 } from '../../../lib/paper/paperStyle';
-import { useModalFullScreen } from '../../ui/ModalFrame';
 import { NumberField } from '../../ui/NumberField';
 import { SegmentedControl } from '../../ui/SegmentedControl';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/Select';
@@ -26,6 +25,7 @@ import { penField, penOf, withPen, type PaperLinePart } from './paperParts';
 import { DashSample } from './PaperSamples';
 import { LINE_SWATCHES } from './paperSwatches';
 import { PaperSwitch } from './PaperSwitch';
+import { usePaperSliderSize } from './usePaperSliderSize';
 import type { PaperStylesBinding } from './usePaperStyles';
 import { useTypedText } from './useTypedText';
 import styles from './PaperPenEditor.module.css';
@@ -47,7 +47,7 @@ export function PaperPenEditor({
 }) {
   const { t } = useTranslation();
   const id = useId();
-  const sliderSize = useModalFullScreen('window') ? 'lg' : 'md';
+  const sliderSize = usePaperSliderSize();
   const pen = penOf(style, part);
   const change = (to: Partial<Pen>, options?: { run?: boolean }) =>
     edit(
@@ -60,6 +60,7 @@ export function PaperPenEditor({
 
   return (
     <div className={styles.editor}>
+      {/* Hidden, a diagram still draws the ones already in its paper: their pen stays here. */}
       {isAux && (
         <PaperSwitch
           label={t('dialogs:settings.paper.aux.show', 'Show them')}
@@ -71,65 +72,61 @@ export function PaperPenEditor({
           }
         />
       )}
-      {(!isAux || style.auxCreases.visible) && (
-        <>
-          <Row label={t('dialogs:settings.paper.pen.color', 'Color')} tall wide>
-            <PaperColorEditor
-              label={t('dialogs:settings.paper.penColorNamed', '{{pen}} color', {
-                pen: paperPartLabel(t, part),
-              })}
-              value={pen.color}
-              swatches={LINE_SWATCHES}
-              onChange={(color, options) => change({ color }, options)}
-            />
-          </Row>
-          <Row label={widthLabel}>
-            <div className={styles.slider}>
-              <Slider
-                size={sliderSize}
-                aria-label={widthLabel}
-                aria-valuetext={t('dialogs:settings.paper.pen.points', '{{width}} pt', {
-                  width: roundWidth(pen.width),
-                })}
-                min={PEN_WIDTH_RANGE.min}
-                max={SLIDER_WIDTH_MAX}
-                step={PEN_WIDTH_RANGE.step}
-                value={Math.min(pen.width, SLIDER_WIDTH_MAX)}
-                onChange={(width) => change({ width: roundWidth(width) }, { run: true })}
-              />
-              <NumberField
-                className={styles.width}
-                label={t('dialogs:settings.paper.pen.widthInPoints', 'Width in points')}
-                value={roundWidth(pen.width)}
-                min={PEN_WIDTH_RANGE.min}
-                max={PEN_WIDTH_RANGE.max}
-                step={PEN_WIDTH_RANGE.step}
-                suffix="pt"
-                steppers={false}
-                normalize={roundWidth}
-                onCommit={(width) => change({ width })}
-              />
-            </div>
-          </Row>
-          <Row label={t('dialogs:settings.paper.pen.dashes', 'Dashes')} labelId={`${id}-dash`} tall>
-            <DashEditor labelId={`${id}-dash`} pen={pen} onChange={(dash) => change({ dash })} />
-          </Row>
-          <Row label={t('dialogs:settings.paper.pen.ends', 'Ends')} labelId={`${id}-ends`}>
-            <SegmentedControl
-              aria-labelledby={`${id}-ends`}
-              size="sm"
-              fill
-              value={pen.cap}
-              onChange={(cap) => change({ cap })}
-              options={[
-                { value: 'butt', label: penCapLabel(t, 'butt') },
-                { value: 'round', label: penCapLabel(t, 'round') },
-              ]}
-            />
-          </Row>
-          {isAux && <ErodeRow style={style} edit={edit} sliderSize={sliderSize} />}
-        </>
-      )}
+      <Row label={t('dialogs:settings.paper.pen.color', 'Color')} tall wide>
+        <PaperColorEditor
+          label={t('dialogs:settings.paper.penColorNamed', '{{pen}} color', {
+            pen: paperPartLabel(t, part),
+          })}
+          value={pen.color}
+          swatches={LINE_SWATCHES}
+          onChange={(color, options) => change({ color }, options)}
+        />
+      </Row>
+      <Row label={widthLabel}>
+        <div className={styles.slider}>
+          <Slider
+            size={sliderSize}
+            aria-label={widthLabel}
+            aria-valuetext={t('dialogs:settings.paper.pen.points', '{{width}} pt', {
+              width: roundWidth(pen.width),
+            })}
+            min={PEN_WIDTH_RANGE.min}
+            max={SLIDER_WIDTH_MAX}
+            step={PEN_WIDTH_RANGE.step}
+            value={Math.min(pen.width, SLIDER_WIDTH_MAX)}
+            onChange={(width) => change({ width: roundWidth(width) }, { run: true })}
+          />
+          <NumberField
+            className={styles.width}
+            label={t('dialogs:settings.paper.pen.widthInPoints', 'Width in points')}
+            value={roundWidth(pen.width)}
+            min={PEN_WIDTH_RANGE.min}
+            max={PEN_WIDTH_RANGE.max}
+            step={PEN_WIDTH_RANGE.step}
+            suffix="pt"
+            steppers={false}
+            normalize={roundWidth}
+            onCommit={(width) => change({ width })}
+          />
+        </div>
+      </Row>
+      <Row label={t('dialogs:settings.paper.pen.dashes', 'Dashes')} labelId={`${id}-dash`} tall>
+        <DashEditor labelId={`${id}-dash`} pen={pen} onChange={(dash) => change({ dash })} />
+      </Row>
+      <Row label={t('dialogs:settings.paper.pen.ends', 'Ends')} labelId={`${id}-ends`}>
+        <SegmentedControl
+          aria-labelledby={`${id}-ends`}
+          size="sm"
+          fill
+          value={pen.cap}
+          onChange={(cap) => change({ cap })}
+          options={[
+            { value: 'butt', label: penCapLabel(t, 'butt') },
+            { value: 'round', label: penCapLabel(t, 'round') },
+          ]}
+        />
+      </Row>
+      {isAux && <ErodeRow style={style} edit={edit} sliderSize={sliderSize} />}
     </div>
   );
 }
@@ -174,16 +171,18 @@ function DashEditor({
   onChange: (dash: number[] | null) => void;
 }) {
   const { t } = useTranslation();
-  // Other… keeps the field open over a dash that has a name, which is what one is typed from.
-  const [typing, setTyping] = useState(false);
+  /** The dash that Other… opened the field over, where that is one with a name. */
+  const [typedOver, setTypedOver] = useState<number[] | null>(null);
   const field = useRef<HTMLInputElement>(null);
   /** Other… was just picked: the keyboard goes to its field as the list shuts. */
   const fieldNext = useRef(false);
-  const choice: DashChoice = typing ? 'custom' : dashPresetOf(pen);
+  // Another dash than that, from an undo or another style, goes by its own name again.
+  const choice: DashChoice =
+    typedOver !== null && pen.dash === typedOver ? 'custom' : dashPresetOf(pen);
   const nameOf = (dash: DashChoice) =>
     dash === 'custom' ? t('dialogs:settings.paper.dash.other', 'Other…') : dashPresetLabel(t, dash);
   const pick = (dash: DashChoice) => {
-    setTyping(dash === 'custom');
+    setTypedOver(dash === 'custom' ? pen.dash : null);
     fieldNext.current = dash === 'custom';
     if (dash !== 'custom') onChange(dashPresetRuns(dash));
     else if (!pen.dash) onChange(FIRST_TYPED_DASH);
@@ -270,6 +269,10 @@ function ErodeRow({
   sliderSize: 'md' | 'lg';
 }) {
   const { t } = useTranslation();
+  // As far as this style goes, where that is more than the slider's own range: a file can say so.
+  // It never comes down again under the drag that lowers it.
+  const [most, setMost] = useState<number>(ERODE_SLIDER_RANGE.max);
+  if (style.erode > most) setMost(style.erode);
   const label = t('dialogs:settings.paper.erode', 'Erode');
   const percent = `${Math.round(style.erode * 10_000) / 100}%`;
   return (
@@ -281,9 +284,9 @@ function ErodeRow({
             aria-label={label}
             aria-valuetext={percent}
             min={ERODE_SLIDER_RANGE.min}
-            max={ERODE_SLIDER_RANGE.max}
+            max={most}
             step={ERODE_SLIDER_RANGE.step}
-            value={Math.min(style.erode, ERODE_SLIDER_RANGE.max)}
+            value={style.erode}
             onChange={(erode) =>
               edit('erode', (current) => setPaperStyleField(current, 'erode', erode), { run: true })
             }

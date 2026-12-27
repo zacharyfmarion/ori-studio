@@ -134,6 +134,15 @@
   }
 }
 
+@media (pointer: coarse) {
+  .swap {
+    top: 7px;
+    width: var(--touch-target);
+    height: var(--touch-target);
+    margin-left: calc(var(--touch-target) / -2);
+  }
+}
+
 /* WINDOW_FULL_SCREEN_QUERY (ui/ModalFrame.tsx). */
 @media (max-width: 720px), (max-height: 500px) {
   .color {

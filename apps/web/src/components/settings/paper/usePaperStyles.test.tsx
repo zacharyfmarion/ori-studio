@@ -128,6 +128,25 @@ describe('the paper styles in Settings', () => {
     expect([onScreen(), stored().display.light.strength]).toEqual(['My Default', 0.7]);
   });
 
+  it('takes back one press at a time: where the light is from, then how strong it is', () => {
+    const lit = (light: Partial<PaperStyle['light']>) => (style: PaperStyle) => ({
+      ...style,
+      light: { ...style.light, ...light },
+    });
+    const drag = (light: Partial<PaperStyle['light']>) => {
+      act(() => void window.dispatchEvent(new Event('pointerdown')));
+      act(() => styles().edit('light', lit(light), { run: true }));
+      act(() => void window.dispatchEvent(new Event('pointerup')));
+    };
+    drag({ azimuth: 10 });
+    drag({ strength: 0.5 });
+    act(() => styles().undo());
+    expect([stored().display.light.azimuth, stored().display.light.strength]).toEqual([
+      10,
+      DEFAULT_PAPER_STYLE.light.strength,
+    ]);
+  });
+
   it('puts another style on screen, and counts it as a built-in or the person’s own', () => {
     act(() => styles().use(rowOf('Diagram')));
     expect(onScreen()).toBe('Diagram');
@@ -211,6 +230,17 @@ describe('the paper styles in Settings', () => {
     act(() => styles().remove(rowOf('New style')));
     act(() => styles().use(rowOf('Diagram')));
     expect(toast.dismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts a deletion’s way back away for a change in a pane too, with Settings closed', () => {
+    act(() => styles().add());
+    act(() => styles().remove(rowOf('New style')));
+    act(() => root.render(null));
+    // Something else about the app is no change to the styles.
+    act(() => useSettingsStore.getState().setFoldWarningEnabled(false));
+    expect(toast.dismiss).not.toHaveBeenCalled();
+    act(() => useSettingsStore.getState().setPaperStyleField('paper.back', '#abcdef'));
+    expect(toast.dismiss).toHaveBeenCalledExactlyOnceWith('message');
   });
 
   it('gives a name to a style a pane changed while a built-in was in use', () => {

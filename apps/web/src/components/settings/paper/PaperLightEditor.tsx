@@ -10,6 +10,7 @@ import { PaperLightDisc } from '../../paper/PaperLightDisc';
 import { useModalFullScreen } from '../../ui/ModalFrame';
 import { Slider } from '../../ui/Slider';
 import { PaperSwitch } from './PaperSwitch';
+import { usePaperSliderSize } from './usePaperSliderSize';
 import type { PaperStylesBinding } from './usePaperStyles';
 import styles from './PaperLightEditor.module.css';
 
@@ -26,6 +27,7 @@ export function PaperLightEditor({
   const { t } = useTranslation();
   const strengthId = useId();
   const phone = useModalFullScreen('window');
+  const sliderSize = usePaperSliderSize();
   const { light } = style;
   const percent = Math.round(lightStrength(light) * 100);
   const change = (to: (light: PaperLight) => PaperLight, options?: { run?: boolean }) =>
@@ -56,7 +58,7 @@ export function PaperLightEditor({
           </label>
           <Slider
             id={strengthId}
-            size={phone ? 'lg' : 'md'}
+            size={sliderSize}
             aria-valuetext={`${percent}%`}
             min={0}
             max={100}

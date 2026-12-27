@@ -7,16 +7,19 @@ import type { ModalHistory } from '../../../keyboard/dialogShortcuts';
 import type { PaperStyles } from '../../../lib/paperStyleList';
 import { useSettingsStore } from '../../../store/settingsStore';
 
-/** Changes of one run this close together are one step: a slider's drag, a colour picker's. */
+/** Changes of one run this close together are one step: a slider's from the keys, a colour picker's. */
 const RUN_MS = 1200;
 const STEPS_KEPT = 60;
 
 export interface PaperStyleHistory extends ModalHistory {
   /**
    * Makes a change, and answers whether it is a step of its own to undo. `run` names what is being
-   * dragged: changes with the same one, close together, are one step.
+   * dragged: changes with the same one are one step, as long as they are of one press or, where
+   * nothing is pressed, close together.
    */
   change: (edit: (styles: PaperStyles) => PaperStyles, run?: string) => boolean;
+  /** Something is pressed, or let go of. */
+  press: (down: boolean) => void;
   subscribe: (onChange: () => void) => () => void;
 }
 
@@ -32,6 +35,7 @@ export function createPaperStyleHistory(
   let done: PaperStyles[] = [];
   let undone: PaperStyles[] = [];
   let run: { name: string; at: number } | null = null;
+  let pressed = false;
   const listeners = new Set<() => void>();
   const changed = () => {
     for (const listener of [...listeners]) listener();
@@ -51,7 +55,7 @@ export function createPaperStyleHistory(
       const after = edit(before);
       if (after === before) return false;
       const at = now();
-      const goesOn = name !== undefined && run?.name === name && at - run.at < RUN_MS;
+      const goesOn = name !== undefined && run?.name === name && (pressed || at - run.at < RUN_MS);
       run = name === undefined ? null : { name, at };
       write(after);
       if (goesOn) return false;
@@ -59,6 +63,10 @@ export function createPaperStyleHistory(
       undone = [];
       changed();
       return true;
+    },
+    press: (down) => {
+      pressed = down;
+      if (down) run = null;
     },
     undo: () => go(done, undone),
     redo: () => go(undone, done),

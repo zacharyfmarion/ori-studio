@@ -107,13 +107,14 @@ const settle = () =>
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
+/** Presses a key, and answers with its event: whether the browser is left to act on it too. */
 async function key(target: Element, name: string) {
+  const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true });
   await act(async () => {
-    target.dispatchEvent(
-      new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })
-    );
+    target.dispatchEvent(event);
   });
   await settle();
+  return event;
 }
 
 const rows = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
@@ -340,16 +341,41 @@ describe('Settings ▸ Paper on a computer', () => {
     expect([onScreen().edges.dash, field('Dash pattern')]).toEqual([null, null]);
   });
 
-  it('puts the auxiliary creases’ own controls away while they are hidden', () => {
+  it('goes by a dash’s name again after an undo, or in another style', async () => {
+    show();
+    press(partButton('mountainDiagramCreases'));
+    const list = () => byRole(host, 'combobox', 'Dashes').textContent;
+    await pick('Dashes', 'Dotted');
+    await pick('Dashes', 'Dashed');
+    await pick('Dashes', 'Other…');
+    expect([list(), field('Dash pattern')?.value]).toEqual(['Other…', '4 2']);
+    press(button('Undo'));
+    expect([list(), field('Dash pattern')]).toEqual(['Dotted', null]);
+
+    await pick('Dashes', 'Other…');
+    press(card('Default'));
+    expect(list()).not.toBe('Other…');
+    expect(field('Dash pattern')).toBeNull();
+  });
+
+  it('keeps the auxiliary creases’ pen at hand while they are hidden: a diagram draws some still', () => {
     show();
     press(partButton('auxCreases'));
     const visible = () => byRole(host, 'switch', 'Show them');
-    if (visible().getAttribute('aria-checked') === 'false') press(visible());
-    expect(field('Erode')).not.toBeNull();
-    press(visible());
+    if (visible().getAttribute('aria-checked') === 'true') press(visible());
     expect(onScreen().auxCreases.visible).toBe(false);
-    expect([field('Width'), field('Erode')]).toEqual([null, null]);
     expect(partButton('auxCreases').textContent).toContain('Hidden');
+    expect([field('Width'), field('Erode')]).not.toContain(null);
+  });
+
+  it('has Erode go as far as the style does, and back up again once it is lowered', () => {
+    act(() => useSettingsStore.getState().setPaperStyleField('erode', 0.1));
+    show();
+    press(partButton('auxCreases'));
+    const erode = () => field('Erode')!;
+    expect([erode().max, erode().value]).toEqual(['0.1', '0.1']);
+    type(erode(), '0.05');
+    expect([onScreen().erode, erode().max]).toEqual([0.05, '0.1']);
   });
 
   it('turns the light on by aiming it', async () => {
@@ -406,8 +432,11 @@ describe('Settings ▸ Paper on a computer', () => {
     await chooseFor('Diagram copy', 'Rename');
     expect(document.activeElement).toBe(onCard());
     type(onCard()!, 'Ink');
-    await key(onCard()!, 'Enter');
+    const enter = await key(onCard()!, 'Enter');
     expect([cards(), onCard()]).toEqual([['Ink', '[Default]', 'Diagram'], null]);
+    // The keyboard goes on from the card, and the browser does not press it with the same key.
+    expect(document.activeElement).toBe(card('Ink'));
+    expect(enter.defaultPrevented).toBe(true);
 
     act(() => {
       card('Ink').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
@@ -420,6 +449,16 @@ describe('Settings ▸ Paper on a computer', () => {
       card('Diagram').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     });
     expect(onCard()).toBeNull();
+  });
+
+  it('keeps a card as its style is renamed: a press on its ⋯ ends the name and opens the menu', async () => {
+    show();
+    press(host.querySelector<HTMLElement>('[data-new-paper-style]')!);
+    const more = button('More for New style');
+    type(field('Style name')!, 'Ink');
+    act(() => field('Style name')!.blur());
+    expect(cards()[0]).toBe('[Ink]');
+    expect(button('More for Ink')).toBe(more);
   });
 
   it('deletes a style and leaves the keyboard on the one now in use', async () => {
@@ -506,6 +545,19 @@ describe('Settings ▸ Paper on a phone', () => {
     expect(setOwnBack).toHaveBeenLastCalledWith(false);
     expect(partOf(document.activeElement)).toBe('valleyFolds');
     expect(scroll().scrollTop).toBe(420);
+  });
+
+  it('starts at the top of a part, also of one picked in the picture while another is open', () => {
+    show({ phone: true });
+    const tops: unknown[] = [];
+    scroll().scrollTo = ((options: ScrollToOptions) => tops.push(options.top)) as never;
+    press(partButton('auxCreases'));
+    const line = host.querySelector('[data-paper-picture] path[data-part="valleyFolds"]')!;
+    act(() => {
+      line.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(byRole(host, 'region', 'Valley folds')).not.toBeNull();
+    expect(tops).toEqual([0, 0]);
   });
 
   it('goes back to the row where it was, though the list over it has grown', () => {
