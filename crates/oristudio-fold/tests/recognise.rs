@@ -503,17 +503,49 @@ fn new_creases_are_the_precreases_that_leave_them() {
     };
     assert!(!chosen && close(from, [0.5, 0.3]) && close(to, [0.5, 0.6]));
 
-    // In both layers of a flap, and in the one on top.
-    let book = book();
     let line = all(x_eq(0.25), [0.1, 0.5], Direction::Valley);
-    let whole = precrease(&book, &line).state;
-    assert_eq!(extent_of(&checked(&book, &whole)), (Extent::Whole, false));
-    let top = line.with_seed(Seed::Flaps {
-        at: vec![[0.9, 0.5]],
+    let whole = precrease(&book(), &line).state;
+    assert_eq!(extent_of(&checked(&book(), &whole)), (Extent::Whole, false));
+}
+
+/// A crease in some of the layers is that of a flap folded by itself and back,
+/// toward whichever side it is free. Only one in a layer that is joined to
+/// others on either side of it is said to be in layers chosen.
+#[test]
+fn a_crease_in_a_flap_is_that_flap_folded() {
+    let creased = |state: &State, line: Line, layer: Point| {
+        let toward = state.image_of(layer).unwrap_or(layer);
+        let op = all(line, toward, Direction::Valley).with_seed(Seed::Flaps { at: vec![layer] });
+        let folded = state.precrease_chosen(&op, &Extent::Whole);
+        let folded = folded.unwrap_or_else(|e| panic!("{e}")).state;
+        match checked(state, &folded).done {
+            Done::Creased(found) => match &found[..] {
+                [
+                    Found {
+                        fold: Fold::Precrease { op, chosen, .. },
+                        ..
+                    },
+                ] => (op.direction, *chosen),
+                other => panic!("{other:?}"),
+            },
+            other => panic!("{other:?}"),
+        }
+    };
+    let quarter = x_eq(0.25);
+    let [front, back] = [[0.9, 0.5], [0.1, 0.5]];
+    assert_eq!(creased(&book(), quarter, front), (Direction::Valley, false));
+    assert_eq!(
+        creased(&book(), quarter, back),
+        (Direction::Mountain, false)
+    );
+
+    // Three layers in a strip, the middle one joined to the others at its two sides.
+    let thirds = [(2.0, [0.9, 0.5]), (1.0, [0.1, 0.5])];
+    let letter = thirds.iter().fold(cases::square(), |state, &(k, toward)| {
+        figures::valley(&state, x_eq(k / 3.0), toward)
     });
-    let top = book.precrease_chosen(&top, &Extent::Whole);
-    let top = top.unwrap_or_else(|e| panic!("{e}")).state;
-    assert_eq!(extent_of(&checked(&book, &top)), (Extent::Whole, true));
+    let middle = creased(&letter, x_eq(0.5), [0.45, 0.5]);
+    assert_eq!(middle, (Direction::Valley, true));
 }
 
 /// Creases drawn in all at once, a grid, are not the work of one step, and

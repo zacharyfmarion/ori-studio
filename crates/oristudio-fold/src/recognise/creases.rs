@@ -9,7 +9,8 @@
 //!
 //! A line that is not folded does not say which way it was. Each is taken for
 //! a valley to someone looking at the model, and for the turning over of the
-//! side with less paper: what a diagram mostly shows.
+//! side with less paper: what a diagram mostly shows. One that is not in every
+//! layer is a flap's, which may lie so that it only folds another way.
 
 use oristudio_geometry::{Line, convex};
 
@@ -134,6 +135,17 @@ struct NewLine {
     pieces: Vec<Piece>,
 }
 
+/// The layers a precrease goes through.
+#[derive(Clone, Copy)]
+enum Through {
+    Every,
+    /// Those of the flaps that have the new creases, folded as any flap is.
+    Flaps(Side, Direction),
+    /// The layers that have the new creases, by themselves, whatever they are
+    /// joined to away from the line. No motion shows how that is folded.
+    Chosen,
+}
+
 /// `pieces` by the line they are on in the model, in the order they were drawn.
 fn by_line(pieces: Vec<Piece>) -> Vec<NewLine> {
     let mut lines: Vec<NewLine> = Vec::new();
@@ -161,6 +173,7 @@ impl NewLine {
     /// whole line through every layer, or through only the layers that have
     /// it; and if it stops short, for as far as it goes.
     fn guesses(&self, state: &State) -> Vec<Fold> {
+        let lighter = lighter_side(state, &self.line);
         let known = {
             let mut creases = creases_of(state, |kind| kind != CreaseKind::Border);
             creases.extend(self.pieces.iter().map(|piece| piece.ends));
@@ -173,27 +186,44 @@ impl NewLine {
                 span[1] - span[0] < LEAST || known.has(chord.part(&self.line, span))
             })
         };
-        let precrease = |extent, chosen| self.precrease(state, extent, chosen);
+        let within = |span, extent| -> Vec<Fold> {
+            let through = if in_every_layer(span) {
+                vec![Through::Every]
+            } else {
+                let ways = [lighter, lighter.opposite()].into_iter().flat_map(|side| {
+                    [Direction::Valley, Direction::Mountain]
+                        .map(|direction| Through::Flaps(side, direction))
+                });
+                ways.chain([Through::Chosen]).collect()
+            };
+            through
+                .into_iter()
+                .map(|through| self.precrease(state, lighter, extent, through))
+                .collect()
+        };
         let whole = [f64::NEG_INFINITY, f64::INFINITY];
-        if in_every_layer(whole) {
-            return vec![precrease(Extent::Whole, false)];
-        }
-        let mut guesses = vec![precrease(Extent::Whole, true)];
-        if let Some((span, extent)) = self.extent() {
-            guesses.push(precrease(extent, !in_every_layer(span)));
+        let mut guesses = within(whole, Extent::Whole);
+        if !in_every_layer(whole)
+            && let Some((span, extent)) = self.extent()
+        {
+            guesses.extend(within(span, extent));
         }
         guesses
     }
 
-    fn precrease(&self, state: &State, extent: Extent, chosen: bool) -> Fold {
-        let side = lighter_side(state, &self.line);
-        let mut op = PlainFold::new(self.line, side, Direction::Valley);
-        if chosen {
+    fn precrease(&self, state: &State, lighter: Side, extent: Extent, through: Through) -> Fold {
+        let (side, direction) = match through {
+            Through::Every | Through::Chosen => (lighter, Direction::Valley),
+            Through::Flaps(side, direction) => (side, direction),
+        };
+        let mut op = PlainFold::new(self.line, side, direction);
+        if !matches!(through, Through::Every) {
             let beside = |piece| self.beside(state, side, piece);
             op.seed = Seed::Flaps {
                 at: self.pieces.iter().filter_map(beside).collect(),
             };
         }
+        let chosen = matches!(through, Through::Chosen);
         Fold::Precrease { op, extent, chosen }
     }
 
