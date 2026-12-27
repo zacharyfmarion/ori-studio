@@ -6,7 +6,6 @@
  * the step's paper is drawn there.
  */
 import { flatSceneOf } from '../../fold/engine/foldEngineWire';
-import { FOLD_VIDEO_CARD_SHARE } from '../../fold/video/foldVideo';
 import type { FoldVideoDrawingOf } from '../../fold/video/foldVideoDrawingsSource';
 import { svgToBitmap } from '../../lib/svgToPng';
 import { CARD_FRAME_PX } from '../annotate/canvasInk';
@@ -17,13 +16,15 @@ import { FOLD_PULL_RENDER } from './foldPull';
 import { readFoldStepCapture } from './foldStepCapture';
 import { foldStepPicture, pictureLayers, pictureOnState } from './foldStepPicture';
 
+/** The share of a video's picture a card would take up with its marks as heavy as the video's. */
+const CARD_SHARE = 0.75;
 /** The picture's pixels for each of a card's, and the most it has across, for marks that reach far past the paper. */
 const SHARPNESS = 9;
 const LONGEST = 2048;
 
 /** How long `length` of the paper is on that card, in CSS px, where the video's picture is `span` of it across. */
 export const lengthOnCard = (length: number, span: number): number =>
-  (CARD_FRAME_PX * length) / (FOLD_VIDEO_CARD_SHARE * span);
+  (CARD_FRAME_PX * length) / (CARD_SHARE * span);
 
 /** How many pixels a picture that takes up `box` of the card has for each of the card's. */
 export const cardSharpness = ({ width, height }: { width: number; height: number }): number =>
@@ -70,6 +71,6 @@ export const foldVideoMarks: FoldVideoDrawingOf = async (session, asked, t) => {
     bottom,
     top,
     lines: Float32Array.from(lines.flatMap(({ from, to }) => [...onPaper(from), ...onPaper(to)])),
-    reach: markReach(style) * FOLD_VIDEO_CARD_SHARE * span,
+    reach: markReach(style) * CARD_SHARE * span,
   };
 };

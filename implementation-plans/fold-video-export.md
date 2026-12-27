@@ -4,8 +4,9 @@ Status: built, 2026-12-24. On 2026-12-25 came sizes, a resolution, your own spee
 background color and the diagram of each step; then the same export from the Diagram,
 a paper style, and crease patterns above the model (part 7). On 2026-12-26 each
 workspace's exports moved into one window with tabs, of which Video is one (part 6);
-then everything in a Shorts video with crease patterns got larger, YouTube videos got
-them too, right of the model, and their lines became as heavy as the model's (part 7).
+then everything in a Shorts video with crease patterns got larger, and YouTube videos
+got them too, right of the model. On 2026-12-27 the patterns got a look of their own,
+red and blue, in which what a step folds is bright (part 7).
 
 ## Goal
 
@@ -305,26 +306,32 @@ as those of a card three quarters as wide as the picture.
 
 **A paper style** can be chosen for the video, from the same list the Fold pane and the
 Diagram offer. It starts as the sequence's or the diagram's own, changes neither, and
-is not remembered. The marks and the crease patterns are drawn in it too. A style that
-is edited in Settings while the window is open changes in the video with it.
+is not remembered. The marks are drawn in it too, the crease patterns are not. A style
+that is edited in Settings while the window is open changes in the video with it.
 
 **Crease patterns next to the model.** Where the picture has room, a switch shows each
-step's crease pattern, in the paper style with its line types: the creases the step
-makes, and those it folds along though the paper had them already, as the instruction;
-every earlier one in the pen of what it is. An imported pattern takes the dates off the
-creases before it, so a step that folds some, and then imports a pattern, knows its own
-by where they lie. Front side up and never turned. It changes with the words. The worker
-draws it, so a new style or size costs no wait. A step that is only a picture shows
-the pattern its link keeps, on paper too, with no crease marked as its own.
+step's crease pattern: every crease the paper has once the step is folded, front side up
+and never turned. It changes with the words. The worker draws it, so a new size costs no
+wait. The step's own creases are those it makes, and those it folds along though the
+paper had them already. An imported pattern takes the dates off the creases before it, so
+a step that folds some, and then imports a pattern, knows its own by where they lie.
 
-Each of its lines is as heavy as the same line on the model (`foldVideoPatternOverPaper.ts`).
-What is folded is an edge there, so no fold is thinner than the style's edges; the creases
-the step makes are as heavy as its marks; the creases the paper has already, and the edge
-of the sheet, are in their own pens. In the style's own pens alone a fold was half as heavy
-as the model's edges, under a pixel wide at 1080p, and a new crease half as heavy as its
-line on the model. Dashes that heavy are long, and the creases of a beak would be solid, or
-its mountains look like valleys: a crease too short to show its dash has it shortened to
-fit, and centred on its dot, as a diagram centres a short mountain line.
+A step that is only a picture shows the pattern its link keeps, which is that of the paper
+in the picture (`diagramVideoPattern.ts`). The link does not say which creases are the
+step's own, so they are what the pattern has that the last one had not, or had folded the
+other way, by the comparison the lines between steps use (`changedCreases.ts`). Where
+nothing is folded they are the creases made, as valley folds, as those lines are. While the
+steps go on showing one pattern it is drawn as it was first, so a diagram that has one for
+all its steps has it bright all through. In the first pattern, and in one of another design
+or sheet, every fold is new.
+
+**A pattern is red and blue, whatever the paper style** (`foldVideoPatternOverPaper.ts`):
+mountains red and valleys blue, in the app's own inks, on white. The step's own creases are
+bright and 1.125 points wide, the folds before it pale and 0.5, the creases that lie flat
+gray and 0.35. All are solid. In the paper style's pens dashes said which way a fold goes,
+and in a dense pattern many folds have no room for one: in three such models half of the
+creases a step makes are under 22 to 37 px long at 1080p, and one dash of a mountain line
+was 34.
 
 Where it goes is decided by the file's proportions (`foldVideoPatternPlace`), and all of
 the layout is in `foldVideoLayout.ts`:
@@ -373,9 +380,8 @@ not move from side to side between steps.
 - `apps/web/src/lib/video/`, `mediabunny`, `NOTICE`, `LICENSING.md`
 - `apps/web/src/diagram/video/`: a diagram's steps, cameras, drawings and crease
   patterns; `diagram/fold/foldVideoMarks.ts`; `stepDrawing` of
-  `diagram/pictures/useStepPictureUrl.ts` and `patternScene` of
-  `diagram/pages/titleBlockContent.ts`, which it shares with the cards and the title
-  block
+  `diagram/pictures/useStepPictureUrl.ts`, which it shares with the cards;
+  `diagram/foldLines/`, whose comparison of two patterns it uses
 - `apps/web/src/workspaces/FoldExportWithDiagram.tsx`, where Fold's window meets the
   Diagram; `lib/uncoveredSpans.ts`, which the Diagram's pictures now use too
 - `apps/web/src/components/ui/PreviewDialog.tsx` and `WorkspaceTabStrip.tsx`;
@@ -468,7 +474,7 @@ answered it).
 - [x] The film: steps with their own opening, pose, drawing and outline; fades
 - [x] A crease pattern above the model
 - [x] The same beside it in a wide picture, and more of a phone's picture used
-- [x] Its lines as heavy as the model's
+- [x] In red and blue, what a step folds bright, picture steps too
 - [x] The outline of a zoomed step, and drawings that bring their own paper
 - [x] A diagram read into a film: folds, turns, stills, words
 - [x] Each picture's camera and drawing, checked against the stored picture
