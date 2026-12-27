@@ -44,7 +44,7 @@ import {
 import { marksInWindow } from '../zoom/stepView';
 import { stepWindow, unitsMove } from '../zoom/zoomFrames';
 import { stepReach, type PictureBox } from '../zoom/zoomModel';
-import type { LinkedText } from '../stepLinks/stepLinkText';
+import { linkedAt, type LinkedText } from '../stepLinks/stepLinkText';
 import { linkedHere, stepOrder } from '../stepLinks/stepLinks';
 import {
   DIVISIONS_OFFSET_MM,
@@ -128,7 +128,7 @@ export function annotationClipboard(
 ): DiagramAnnotationClipboardPayload {
   const texts = Object.fromEntries(
     annotations.flatMap(({ id }) => {
-      const linked = document?.stepLinks?.[id];
+      const linked = linkedAt(document?.stepLinks, id);
       return linked ? [[id, linked]] : [];
     })
   );
@@ -236,7 +236,7 @@ export function pastedLinks(
 ): Readonly<Record<string, LinkedText>> {
   return Object.fromEntries(
     annotations.flatMap(({ id }, index) => {
-      const linked = links?.texts[id];
+      const linked = linkedAt(links?.texts, id);
       const copy = copies[index];
       return linked && copy ? [[copy.id, linkedHere(document, linked, links!.order)]] : [];
     })

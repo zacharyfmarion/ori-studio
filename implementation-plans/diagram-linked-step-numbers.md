@@ -15,18 +15,25 @@ they type today**, "steps 6-9", and the number links itself.
 ### What the author sees
 
 - **Typing links.** A number after "step" or "steps" (in any of the app's nine
-  languages), typed after `#`, or alone in a callout, is linked once it is
-  finished: at the next character, or on leaving the field. "Fold 2 flaps", "In
-  this step 2 flaps", "Repeat the step 3 times" and a step that does not exist
-  stay plain. So does every number already in a file.
+  languages), typed after `#`, or alone in a callout, is linked as it is typed.
+  Two make a range with a dash, an arrow, "..." or a word such as "to" between
+  them. "Fold 2 flaps", "In this step 2 flaps", "Repeat the step 3 times" and a
+  step that does not exist stay plain. So does every number already in a file.
+- **The field shows what was typed until the caret leaves the number**: more
+  digits lengthen it, Backspace takes one of them, and its `#` is there. The
+  diagram has it linked, without the `#`, from the next pause in the typing, a
+  save, or a change to the steps. So a pause never changes what typing does.
 - **A linked number is tinted in its field**, nowhere else. Pages, pictures and
   exports print plain words.
 - **A list of steps** opens from the field's Step number button, from `#`, or
   from a press on a linked number, a finger's included. One click picks a step,
   a second makes it a range, with a dash between its numbers (6–9) where the
-  author had not typed something else. Unlink, at its foot, leaves the number as
-  plain text.
-- **Backspace takes a linked number whole**, and typing into one lets it go.
+  author had not typed something else. The range a second click would make shows
+  in the list alone; the text changes with the click. What is selected in the
+  field is replaced, as by typing. Unlink, at the list's foot and after its last
+  step for the arrow keys, leaves the number as plain text.
+- **Backspace takes a linked number whole** once the caret has left it, and
+  typing into one lets it go.
 - **When every step it named is deleted** the number reads "?": tinted as a
   warning, with a line under the field, a chip on the step's card and a line in
   the export window.
@@ -49,9 +56,9 @@ A range follows its two ends.
 A single number follows its step wherever it goes.
 
 An edit says which step it dragged. A file an older build reordered does not,
-nor does a callout copied before a drag and pasted after it: there the range
-takes as few of its steps as it can for the ones that moved, those out of order
-with the rest.
+nor does a callout copied before a drag and pasted after it. There the order the
+steps were in is kept with the links, and the ones dragged are taken to be the
+fewest that leave all the others in order (`movedBetween`).
 
 ### How it is kept
 
@@ -69,8 +76,20 @@ with the rest.
 - **One rule, as every edit lands** (`settleStepLinks`, in the store's
   `beforeCommit`): links follow their steps' new order and the numbers are
   written into the text, in the edit's own undo step. No verb has to remember.
-- **A file names every step of a range**, not only its ends, so a range still
-  finds its place after an older build deleted one of them or dragged it away.
+- **A file names every step of a range**, not only its ends, **and the order of
+  all the steps**, so a range still finds its place after an older build deleted
+  one of them or dragged it away:
+
+  ```json
+  "stepLinks": {
+    "order": ["s1", "s2", "s3"],
+    "texts": { "s3": { "text": "Repeat steps 1-2", "links": [{ "at": [13, 16], "steps": ["s1", "s2"] }] } }
+  }
+  ```
+
+- **What a newer build wrote is carried as it came**: an entry with a field this
+  build has no name for, and the links of a step or a mark this build cannot
+  read, whose words nothing here may change.
 - Copies keep their links: a duplicated step, and a callout pasted in the same
   diagram, with its numbers as the steps stand by then. In another diagram,
   where those steps are not, the words are plain.
@@ -87,7 +106,9 @@ with the rest.
 - `diagram/stepLinks/stepLinks.ts` — a document's links: read, set, copied and
   settled.
 - `diagram/document/stepLinksFile.ts` — the file's `stepLinks`.
-- `diagram/stepLinks/useStepLinkField.ts` — a field's draft and its list.
+- `diagram/stepLinks/useStepLinkField.ts` — a field's draft and its list. What
+  lands and what the field shows are two texts while a number is being typed
+  (`components/ui/fieldRows/usePendingText.ts`).
 - `diagram/stepLinks/useStepsWithBrokenLinks.ts` — which cards say a linked step
   was deleted.
 - `components/diagram/DiagramStepLinkField.tsx` — the field and its button, for
@@ -122,3 +143,7 @@ could arrive linked, as a change of its own.
 - [x] Tried in the app, light and dark, and with touch (iPad Safari included)
 - [x] A file saved with links opened, edited and saved by the build before this
 - [x] Lint, typecheck and unit tests
+- [x] Two reviews' findings: more words between two numbers, files an older build
+      reordered, links in a newer build's steps and marks, typing that goes on
+      after a pause, a selection replaced from the list, and the list in a short
+      window

@@ -18,8 +18,7 @@ const INSTRUCTION_MAX_LENGTH = 1000;
  * pane, the Layers pane, the step's own card — so they never drift: what it is
  * called, how long it may be, whether it can change, and what typing in it
  * does (`link`, `useStepLinkField`: a step's number written in it follows the
- * step). A sitting at a field is one undo step, and counted once, if it
- * changed anything.
+ * step). A sitting at a field is counted once, if it changed anything.
  */
 export function useStepInstruction(step: DiagramStep, via: DiagramInstructionEditedVia) {
   const { t } = useTranslation();
@@ -29,10 +28,10 @@ export function useStepInstruction(step: DiagramStep, via: DiagramInstructionEdi
   const counted = useRef<number | null>(null);
   const stepId = step.id;
   const onCommit = useCallback(
-    ({ text, links }: LinkedText, session: number) => {
+    ({ text, links }: LinkedText, session: number, sitting: number) => {
       if (!setStepText(stepId, text, { loadId, session, links })) return;
-      if (counted.current === session) return;
-      counted.current = session;
+      if (counted.current === sitting) return;
+      counted.current = sitting;
       trackDiagramInstructionEdited(via);
     },
     [setStepText, stepId, loadId, via]

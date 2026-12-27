@@ -784,7 +784,10 @@ export const createDiagramSlice: WorkspaceSliceCreator<DiagramSlice> = (set, get
         'Edit instruction',
         (document) => {
           const written = setStepText(document, stepId, text);
-          return links ? withStepLinks(written, stepId, { text, links }) : written;
+          // Typing can land once its step is gone.
+          return links && stepById(written, stepId)
+            ? withStepLinks(written, stepId, { text, links })
+            : written;
         },
         extend
       );

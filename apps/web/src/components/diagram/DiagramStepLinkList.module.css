@@ -1,10 +1,12 @@
 /*
- * The steps a number can follow (DiagramStepLinkList.tsx): six rows and the
- * line under them, in the frame its field floats (DiagramStepLinkField).
+ * The steps a number can follow (DiagramStepLinkList.tsx): up to six rows, and
+ * the line under them, in the frame its field floats (DiagramStepLinkField),
+ * which is no taller than the window has room for.
  */
 .steps {
   position: relative;
-  height: 288px;
+  min-height: 0;
+  max-height: 288px;
   box-sizing: border-box;
   padding: 4px;
   overflow-y: auto;
@@ -78,6 +80,7 @@
 
 .foot {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
@@ -101,7 +104,8 @@
   font-weight: 600;
 }
 
-.unlink:hover {
+.unlink:hover,
+.unlink[data-over] {
   background: color-mix(in srgb, var(--accent-primary) 12%, transparent);
 }
 

@@ -8,7 +8,7 @@
  *
  * Pure: each returns the very text it was given where nothing changes.
  */
-import { numbersIn } from './stepReferences';
+import { numbersIn, stepReferences } from './stepReferences';
 
 /** The steps a linked number names: one, the same twice, or the ends of a range. */
 export interface LinkedSteps {
@@ -44,6 +44,12 @@ export interface TextSpan {
   readonly start: number;
   readonly end: number;
 }
+
+/** What `texts` holds for the text `id`: a file's id may be a word every object answers to. */
+export const linkedAt = (
+  texts: Readonly<Record<string, LinkedText>> | undefined,
+  id: string
+): LinkedText | undefined => (texts && Object.hasOwn(texts, id) ? texts[id] : undefined);
 
 /** `text` with none of its numbers linked. */
 export const plainText = (text: string): LinkedText => ({ text, links: [] });
@@ -95,8 +101,8 @@ function inOrder(places: readonly number[]): readonly number[] {
   const ends: number[] = [];
   const before = new Map<number, number | undefined>();
   for (const place of places) {
-    const longer = ends.findIndex((end) => end >= place);
-    const length = longer < 0 ? ends.length : longer;
+    const rises = place > (ends.at(-1) ?? -1);
+    const length = rises ? ends.length : ends.findIndex((end) => end >= place);
     before.set(place, ends[length - 1]);
     ends[length] = place;
   }
@@ -105,18 +111,33 @@ function inOrder(places: readonly number[]): readonly number[] {
   return run.reverse();
 }
 
+const NONE: ReadonlySet<string> = new Set();
+
+/**
+ * The steps that moved as the steps went from `was` to `now`, where no edit
+ * says which it picked up and put down, as in a file another build changed:
+ * the fewest that leave all the others in the order they had.
+ */
+export function movedBetween(was: readonly string[], now: readonly string[]): ReadonlySet<string> {
+  const places = new Map(now.map((id, index) => [id, index]));
+  const both = was.filter((id) => places.has(id));
+  const still = new Set(inOrder(both.map((id) => places.get(id)!)));
+  return still.size === both.length
+    ? NONE
+    : new Set(both.filter((id) => !still.has(places.get(id)!)));
+}
+
 /**
  * What a range that named the steps `named`, in that order, names once the
- * steps are `now`. It keeps the steps it had: an end that goes, or is moved
- * away, hands over to the step next to it in the range, and a step now between
- * its ends is in it. `moved` are the steps an edit says it picked up and put
- * down elsewhere; where none says, as in a file another build changed, they
- * are those out of order with the rest. Null once no step is left.
+ * steps are `now` and `moved` are the ones put down elsewhere. It keeps the
+ * steps it had: an end that goes, or is moved away, hands over to the step
+ * next to it in the range, and a step now between its ends is in it. Null once
+ * no step is left.
  */
 export function fitted(
   named: readonly string[],
   now: readonly string[],
-  moved: ReadonlySet<string> = NONE
+  moved: ReadonlySet<string>
 ): LinkedSteps | null {
   const places = new Map(now.map((id, index) => [id, index]));
   const own = new Set(named.filter((id) => places.has(id)));
@@ -131,14 +152,12 @@ export function fitted(
   return { from: now[first]!, to: now[last]! };
 }
 
-const NONE: ReadonlySet<string> = new Set();
-
-/** The steps a link names once the steps went from `was` to `now` ({@link fitted}). */
+/** The steps a link names once the steps went from `was` to `now`, `moved` put down elsewhere ({@link fitted}). */
 export function refitted(
   steps: LinkedSteps,
   was: readonly string[],
   now: readonly string[],
-  moved?: ReadonlySet<string>
+  moved: ReadonlySet<string>
 ): LinkedSteps | null {
   const ends = [was.indexOf(steps.from), was.indexOf(steps.to)];
   if (ends.includes(-1)) return now.includes(steps.from) && now.includes(steps.to) ? steps : null;
@@ -151,7 +170,7 @@ export function reordered(
   linked: LinkedText,
   was: readonly string[],
   now: readonly string[],
-  moved?: ReadonlySet<string>
+  moved: ReadonlySet<string> = movedBetween(was, now)
 ): LinkedText {
   const links = linked.links.map((link) => {
     const steps = link.steps && refitted(link.steps, was, now, moved);
@@ -180,6 +199,10 @@ export function changeBetween(text: string, next: string): TextChange {
     tail += 1;
   return { start, end: text.length - tail, put: next.slice(start, next.length - tail) };
 }
+
+/** Where the place `at` in a text is once `change` is made to it: from inside what is replaced, at the end of it. */
+export const placeAfter = ({ start, end, put }: TextChange, at: number): number =>
+  at <= start ? at : Math.max(at, end) - end + start + put.length;
 
 /** Whether a change reaches into a link: an insertion inside it, or a replacement of any of it. */
 export const reachesInto = (change: TextSpan, link: TextSpan): boolean =>
@@ -219,7 +242,7 @@ export function wholeLinks(linked: LinkedText): LinkedText {
 /**
  * `linked` once its text became `text`, by an edit that said nothing of its
  * links. One the change reaches into is kept only where the text still has its
- * number, once: a sentence reworded all round it.
+ * number, once, and still says it is a step's: a sentence reworded all round it.
  */
 export function followed(linked: LinkedText, text: string): LinkedText {
   if (linked.text === text) return linked;
@@ -229,11 +252,13 @@ export function followed(linked: LinkedText, text: string): LinkedText {
     const found = numbersIn(within).filter(({ start, end }) => within.slice(start, end) === words);
     return found.length === 1 ? found[0]! : null;
   };
+  const steps = new Set(stepReferences(text).map(({ start }) => start));
   const kept = linked.links.flatMap((link) => {
     const words = linked.text.slice(link.start, link.end);
     const now = only(linked.text, words) && only(text, words);
-    const taken = now && next.links.some(({ start }) => start === now.start);
-    return now && !taken ? [{ ...link, start: now.start, end: now.end }] : [];
+    if (!now || !steps.has(now.start)) return [];
+    const taken = next.links.some(({ start }) => start === now.start);
+    return taken ? [] : [{ ...link, start: now.start, end: now.end }];
   });
   return { text, links: [...next.links, ...kept].sort((a, b) => a.start - b.start) };
 }

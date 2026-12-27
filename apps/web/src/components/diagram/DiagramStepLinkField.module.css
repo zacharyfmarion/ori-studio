@@ -36,6 +36,8 @@
 
 .list {
   z-index: var(--z-portaled-popover);
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
   min-width: 200px;
   overflow: hidden;

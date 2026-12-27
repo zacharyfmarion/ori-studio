@@ -234,7 +234,7 @@ import {
   type ReferencesPlanSettings,
 } from './diagramDocument';
 import { readFoldLines, writeFoldLines } from './foldLinesFile';
-import { renumberedDocument, stepOrder } from '../stepLinks/stepLinks';
+import { renumberedDocument } from '../stepLinks/stepLinks';
 import { readStepLinks, writeStepLinks } from './stepLinksFile';
 import { readPageArrangements, writePageArrangements } from './pageArrangements';
 import { CP_DOCUMENT_KEYS, readCpDocumentAsset, writeCpDocumentAsset } from './cpDocumentAsset';
@@ -289,10 +289,7 @@ export function readDiagram(value: unknown, options: ReadDiagramOptions = {}): R
   const arranged = readPageArrangements(value.pageArrangements);
   const titleBlock = readTitleBlockContent(value.titleBlockContent, assets);
   const { foldLines, newer: newerFoldLines } = readFoldLines(value.foldLines);
-  const { stepLinks, newer: newerStepLinks } = readStepLinks(
-    value.stepLinks,
-    steps.filter(isStep).map(({ id }) => id)
-  );
+  const { stepLinks, newer: newerStepLinks } = readStepLinks(value.stepLinks, steps.filter(isStep));
   const newer = readNewerFields(
     value,
     arranged.newer,
@@ -642,7 +639,7 @@ export function writeDiagram(
     newer?.pageArrangements
   );
   const foldLines = writeFoldLines(document.foldLines, newer?.foldLines);
-  const stepLinks = writeStepLinks(document.stepLinks, newer?.stepLinks, stepOrder(document));
+  const stepLinks = writeStepLinks(document);
   return {
     formatVersion: DIAGRAM_FORMAT_VERSION,
     id: document.id,

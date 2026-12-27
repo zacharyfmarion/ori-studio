@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  carriedJson,
   createDiagram,
   createStep,
   duplicateStep,
@@ -162,7 +163,10 @@ describe('the linked step numbers of a diagram', () => {
     expect(pasted(document)).toBe('6-9');
     expect(pasted(insertSteps(document, [step('new')], 0))).toBe('7-10');
     expect(pasted(removeSteps(document, ['s9']))).toBe('6-8');
-    expect(pasted(moveStep(document, 's9', 0))).toBe('7-9');
+    for (const id of ['s6', 's7', 's9']) {
+      expect(pasted(moveStep(document, id, 0)), id).toBe('7-9');
+      expect(pasted(moveStep(document, id, document.steps.length - 1)), id).toBe('6-8');
+    }
     const without = removeSteps(document, ['s6', 's7', 's8', 's9']);
     expect(pasted(without)).toBe('?');
     const other = { ...createDiagram({ title: 'Other' }), steps: [step('other')] };
@@ -178,14 +182,30 @@ describe('linked step numbers in a diagram file', () => {
   const file = (document: DiagramDocument) =>
     JSON.parse(JSON.stringify(writeDiagram(document))) as Record<string, unknown>;
   const read = (value: unknown) => readDiagram(value)!.document;
-  type Written = Record<string, { text: string; links: { at: number[]; steps: string[] }[] }>;
+  interface Written {
+    order: string[];
+    texts: Record<string, { text: string; links: { at: number[]; steps: string[] }[] }>;
+  }
+  const savedLinks = (document: DiagramDocument) => file(document).stepLinks as Written;
+  type Entry = Record<string, unknown> & { id: string; annotations: Record<string, unknown>[] };
+  /** The file with its tenth step as `change` leaves it. */
+  const withTenth = (value: Record<string, unknown>, change: (step: Entry) => object) => ({
+    ...value,
+    steps: (value.steps as Entry[]).map((each) => (each.id === 's10' ? change(each) : each)),
+  });
 
   it('come back as they were written, every step of a range named', () => {
     const document = tenSteps();
     const value = file(document);
-    expect((value.stepLinks as Written).s10).toEqual({
-      text: 'Repeat steps 6-9 behind',
-      links: [{ at: [13, 16], steps: ['s6', 's7', 's8', 's9'] }],
+    expect(savedLinks(document)).toEqual({
+      order: stepOrder(document),
+      texts: {
+        s10: {
+          text: 'Repeat steps 6-9 behind',
+          links: [{ at: [13, 16], steps: ['s6', 's7', 's8', 's9'] }],
+        },
+        c1: { text: '6-9', links: [{ at: [0, 3], steps: ['s6', 's7', 's8', 's9'] }] },
+      },
     });
     expect(read(value).stepLinks).toEqual(document.stepLinks);
     expect(file(createDiagram({ title: 'None' }))).not.toHaveProperty('stepLinks');
@@ -208,12 +228,14 @@ describe('linked step numbers in a diagram file', () => {
       ],
     };
     expect(words(read(older))).toEqual(['Repeat steps 7-9 behind', '7-9']);
-    // The last of them dragged to the front.
-    const dragged = [
-      ...steps.filter(({ id }) => id === 's9'),
-      ...steps.filter(({ id }) => id !== 's9'),
-    ];
-    expect(words(read({ ...value, steps: dragged }))).toEqual(['Repeat steps 7-9 behind', '7-9']);
+    // Any one of them dragged to the front, or to the end.
+    for (const id of ['s6', 's7', 's8', 's9']) {
+      const it = steps.filter((each) => each.id === id);
+      const rest = steps.filter((each) => each.id !== id);
+      const dragged = (to: object[]) => words(read({ ...value, steps: to }));
+      expect(dragged([...it, ...rest]), id).toEqual(['Repeat steps 7-9 behind', '7-9']);
+      expect(dragged([...rest, ...it]), id).toEqual(['Repeat steps 6-8 behind', '6-8']);
+    }
     // Its words changed round the number, and at it.
     const reworded = (text: string) =>
       read({
@@ -224,6 +246,7 @@ describe('linked step numbers in a diagram file', () => {
       words(edit(reworded('Now repeat steps 6-9'), (d) => insertSteps(d, [step('n')], 0)))[0]
     ).toBe('Now repeat steps 7-10');
     expect(reworded('Repeat steps 2-3 behind').stepLinks).not.toHaveProperty('s10');
+    expect(reworded('Fold 6-9 mm behind').stepLinks).not.toHaveProperty('s10');
   });
 
   it('drop what does not read, alone', () => {
@@ -231,7 +254,7 @@ describe('linked step numbers in a diagram file', () => {
     const links = (...entries: unknown[]) =>
       read({
         ...file(document),
-        stepLinks: { s10: { text: 'Repeat steps 6-9 behind', links: entries } },
+        stepLinks: { texts: { s10: { text: 'Repeat steps 6-9 behind', links: entries } } },
       }).stepLinks;
     const good = { at: [13, 16], steps: ['s6', 's9'] };
     expect(links(good)!.s10!.links).toHaveLength(1);
@@ -241,16 +264,39 @@ describe('linked step numbers in a diagram file', () => {
       { at: [12, 16], steps: ['s6'] },
       { at: ['13', 16], steps: ['s6'] },
       { at: [13, 16], steps: 's6' },
+      { at: [13, 16], steps: [] },
+      { at: [13, 16], steps: [6, 9] },
     ])
       expect(links(bad), JSON.stringify(bad)).toBeUndefined();
     expect(links(good, good)!.s10!.links).toHaveLength(1);
-    for (const stepLinks of [
+    for (const texts of [
       [1],
       { s10: null },
       { s10: { text: 4, links: [] } },
       { gone: { text: '6', links: [{ at: [0, 1], steps: ['s6'] }] } },
-    ])
-      expect(read({ ...file(document), stepLinks }).stepLinks).toBeUndefined();
+    ]) {
+      const opened = read({ ...file(document), stepLinks: { order: 7, texts } });
+      expect(opened.stepLinks).toBeUndefined();
+      expect(file(opened)).not.toHaveProperty('stepLinks');
+    }
+    expect(read({ ...file(document), stepLinks: [1] }).stepLinks).toBeUndefined();
+  });
+
+  it('read a step named after what every object has', () => {
+    const plain = file({
+      ...createDiagram({ title: 'Names' }),
+      steps: [step('constructor'), step('__proto__', { text: 'See step 1' }), step('toString')],
+    });
+    expect(words(read(plain), 'constructor')).toEqual(['']);
+    const document = read(plain);
+    const linked = withStepLinks(document, '__proto__', written(document, 'See step 1'));
+    const opened = read(file(linked));
+    expect(
+      words(
+        edit(opened, (d) => insertSteps(d, [step('n')], 0)),
+        '__proto__'
+      )
+    ).toEqual(['See step 2']);
   });
 
   it('keep a newer build’s, until a number is linked in that text here', () => {
@@ -259,13 +305,44 @@ describe('linked step numbers in a diagram file', () => {
       text: '6-9',
       links: [{ at: [0, 3], steps: ['s6', 's9'], figure: 'back' }],
     };
-    const newer = read({ ...file(document), stepLinks: { c1: entry } });
+    const stepLinks = { order: ['s6'], texts: { c1: entry }, numerals: 'roman' };
+    const newer = read({ ...file(document), stepLinks });
     expect(newer.stepLinks).toBeUndefined();
-    expect(file(newer).stepLinks).toEqual({ c1: entry });
+    expect(savedLinks(newer)).toEqual({ ...stepLinks, order: stepOrder(document) });
     const linked = withMarkLinks(newer, 's10', { c1: written(newer, '6-9', true) });
-    expect((file(linked).stepLinks as Written).c1!.links).toEqual([
+    expect(savedLinks(linked).texts.c1!.links).toEqual([
       { at: [0, 3], steps: ['s6', 's7', 's8', 's9'] },
     ]);
+    // It goes with the mark it is in.
+    expect(savedLinks(removeSteps(newer, ['s10'])).texts).toEqual({});
+  });
+
+  it('go back as they came with a newer build’s step, and with its mark', () => {
+    const value = file(tenSteps());
+    const { texts } = value.stepLinks as Written;
+    const locked = read(withTenth(value, (each) => ({ ...each, figure: 'back' })));
+    expect(locked.stepLinks).toBeUndefined();
+    const added = edit(locked, (each) => insertSteps(each, [step('new')], 0));
+    expect(words(added)).toEqual(['Repeat steps 6-9 behind', '6-9']);
+    expect(savedLinks(added).texts).toEqual(texts);
+    // That newer build, which can change it, finds its steps.
+    const again = withTenth(file(added), ({ figure: _figure, ...each }) => each);
+    expect(words(read(again))).toEqual(['Repeat steps 7-10 behind', '7-10']);
+
+    const marked = read(
+      withTenth(value, (each) => ({
+        ...each,
+        annotations: each.annotations.map((mark) => ({ ...mark, font: 'serif' })),
+      }))
+    );
+    expect(Object.keys(marked.stepLinks!)).toEqual(['s10']);
+    expect(savedLinks(marked).texts).toEqual(texts);
+  });
+
+  it('keep an asset that a newer build’s entry names', () => {
+    const newer = { stepLinks: { texts: { c1: { text: '6-9', links: [], picture: 'a9' } } } };
+    expect(carriedJson({ ...tenSteps(), newer }).join()).toContain('"a9"');
+    expect(carriedJson(tenSteps())).toEqual([]);
   });
 });
 

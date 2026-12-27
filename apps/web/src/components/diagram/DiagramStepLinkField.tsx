@@ -21,6 +21,14 @@ import styles from './DiagramStepLinkField.module.css';
 /** A press that leaves the focus, and the caret, in the field. */
 const keepFocus = (event: MouseEvent) => event.preventDefault();
 
+interface OnScreen {
+  getBoundingClientRect: () => { top: number };
+}
+
+/** How far over the top of `field` its button starts, on the line above it: none for a field with no button. */
+const buttonOver = (button: OnScreen | null, field: OnScreen): number =>
+  button ? Math.max(0, field.getBoundingClientRect().top - button.getBoundingClientRect().top) : 0;
+
 /**
  * A field whose step numbers follow their steps (`useStepLinkField`): the
  * linked ones tinted, the list of steps over the field while it is open, and a
@@ -47,12 +55,17 @@ export function DiagramStepLinkField({
     placement: 'bottom-start',
     strategy: 'fixed',
     middleware: [
-      offset(4),
+      // Over the field, the list is over its button too: a second press there is the button's, not Unlink's.
+      offset(({ placement, elements }) =>
+        placement === 'bottom-start' ? 4 : 4 + buttonOver(link.button.current, elements.reference)
+      ),
       flip({ padding: 8 }),
       shift({ padding: 8 }),
       size({
-        apply: ({ rects, elements }) => {
+        padding: 8,
+        apply: ({ rects, elements, availableHeight }) => {
           elements.floating.style.width = `${rects.reference.width}px`;
+          elements.floating.style.maxHeight = `${availableHeight}px`;
         },
       }),
     ],
@@ -75,7 +88,10 @@ export function DiagramStepLinkField({
         describedBy={link.broken ? brokenId : undefined}
         list={
           list
-            ? { id: listId, activeId: list.over ? stepLinkOptionId(listId, list.over) : undefined }
+            ? {
+                id: listId,
+                activeId: list.over === null ? undefined : stepLinkOptionId(listId, list.over),
+              }
             : undefined
         }
         onFocus={link.onFocus}

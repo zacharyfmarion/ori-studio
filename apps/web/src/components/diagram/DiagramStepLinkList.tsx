@@ -1,12 +1,12 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { stepById } from '../../diagram/document/diagramDocument';
-import type { StepLinkList } from '../../diagram/stepLinks/useStepLinkField';
+import { UNLINK, type StepLinkList } from '../../diagram/stepLinks/useStepLinkField';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { DiagramStepThumbnail } from './DiagramStepThumbnail';
 import styles from './DiagramStepLinkList.module.css';
 
-/** The id of a step's row in the list `listId`, for the field's keys to be at. */
+/** The id of a step's row in the list `listId`, or of Unlink, for the field's keys to be at. */
 export const stepLinkOptionId = (listId: string, stepId: string) => `${listId}-${stepId}`;
 
 const rowOf = (listId: string, stepId: string | null) =>
@@ -101,7 +101,13 @@ export function DiagramStepLinkList({ id, list }: { id: string; list: StepLinkLi
             : t('panels:diagram.stepLink.first', 'Click a step')}
         </span>
         {list.unlink && (
-          <button type="button" className={styles.unlink} onClick={list.unlink}>
+          <button
+            type="button"
+            id={stepLinkOptionId(id, UNLINK)}
+            className={styles.unlink}
+            data-over={over === UNLINK || undefined}
+            onClick={list.unlink}
+          >
             {t('panels:diagram.stepLink.unlink', 'Unlink')}
           </button>
         )}

@@ -181,6 +181,18 @@ describe('linked step numbers in the store', () => {
     expect(diagram().stepLinks).toBeUndefined();
   });
 
+  it('leave the diagram as it is where the step or the mark they were typed in is gone', () => {
+    const linked = written('See step 3 ');
+    const mark = written('3', true);
+    const was = diagram();
+    expect(state().setDiagramStepText('gone', linked.text, { links: linked.links })).toBe(false);
+    expect(
+      state().editDiagramAnnotations('s10', 'Edit label', (list) => list, { links: { gone: mark } })
+    ).toBe(false);
+    expect(diagram()).toBe(was);
+    expect(state().diagramHistory.past).toHaveLength(entries);
+  });
+
   it('are one undo step with the typing of a sitting, and unlinking is one of its own', () => {
     const linked = written('See step 3 ');
     state().setDiagramStepText('s1', 'See step 3', { session: 901, links: [] });

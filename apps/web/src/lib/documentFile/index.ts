@@ -16,7 +16,7 @@
  */
 export { readEntries } from './entries';
 export { randomId, type IdFactory } from './ids';
-export { NEWER, hasNewerKey } from './newer';
+export { NEWER, hasNewerKey, newerFields } from './newer';
 export { finiteNumber, isRecord, sameJson } from './values';
 export {
   readVersioned,

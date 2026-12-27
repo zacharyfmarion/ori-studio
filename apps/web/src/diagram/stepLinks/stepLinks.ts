@@ -25,6 +25,8 @@ import type { StepOrderGesture } from '../document/orderGesture';
 import {
   followed,
   hasBrokenLink,
+  linkedAt,
+  movedBetween,
   plainText,
   refitted,
   renumbered,
@@ -49,7 +51,7 @@ export function linkedTextOf(
   id: string,
   text: string
 ): LinkedText {
-  const linked = document.stepLinks?.[id];
+  const linked = linkedAt(document.stepLinks, id);
   return linked ? followed(linked, text) : plainText(text);
 }
 
@@ -59,7 +61,7 @@ export function withStepLinks(
   id: string,
   linked: LinkedText
 ): DiagramDocument {
-  const was = document.stepLinks?.[id];
+  const was = linkedAt(document.stepLinks, id);
   if (was ? sameLinkedText(was, linked) : linked.links.length === 0) return document;
   return withLinkedTexts(document, { ...document.stepLinks, [id]: linked });
 }
@@ -71,10 +73,10 @@ export function withMarkLinks(
   links: Readonly<Record<string, LinkedText>>
 ): DiagramDocument {
   const marks = stepById(document, stepId)?.annotations ?? [];
-  return marks.reduce(
-    (next, { id }) => (links[id] ? withStepLinks(next, id, links[id]) : next),
-    document
-  );
+  return marks.reduce((next, { id }) => {
+    const linked = linkedAt(links, id);
+    return linked ? withStepLinks(next, id, linked) : next;
+  }, document);
 }
 
 /** `document` with `texts` its linked texts, those with no link left out. */
@@ -111,21 +113,21 @@ function settleTexts(
 ): DiagramDocument {
   const were = document.stepLinks;
   if (!were) return document;
-  const texts: Record<string, LinkedText> = {};
+  const texts = new Map<string, LinkedText>();
   const steps = document.steps.map((entry) =>
     isTurn(entry)
       ? entry
       : mapTexts(entry, (id, text) => {
-          const linked = were[id];
+          const linked = linkedAt(were, id);
           if (!linked) return text;
-          texts[id] = settle(followed(linked, text));
-          return texts[id].text;
+          const settled = settle(followed(linked, text));
+          texts.set(id, settled);
+          return settled.text;
         })
   );
   const ids = Object.keys(were);
-  const same =
-    ids.length === Object.keys(texts).length && ids.every((id) => texts[id] === were[id]);
-  const settled = same ? document : withLinkedTexts(document, texts);
+  const same = ids.length === texts.size && ids.every((id) => texts.get(id) === were[id]);
+  const settled = same ? document : withLinkedTexts(document, Object.fromEntries(texts));
   return steps.every((entry, index) => entry === document.steps[index])
     ? settled
     : { ...settled, steps };
@@ -134,22 +136,25 @@ function settleTexts(
 /**
  * `edited`, the document an edit of `base` makes, with its linked numbers
  * following their steps. `gesture` is what the edit says it picked up and put
- * down (`orderGestureBetween`): the two orders alone cannot say whether a step
- * was dragged out of a range or the rest dragged past it.
+ * down (`orderGestureBetween`): the two orders alone cannot always say whether
+ * a step was dragged out of a range or the rest dragged past it.
  */
 export function settleStepLinks(
   base: DiagramDocument,
   edited: DiagramDocument,
   gesture: StepOrderGesture | null
 ): DiagramDocument {
+  if (!edited.stepLinks) return edited;
   if (base.steps === edited.steps && base.stepLinks === edited.stepLinks) return edited;
   const was = stepOrder(base);
   const now = stepOrder(edited);
-  const moved = new Set(
-    gesture?.kind === 'moved' ? gesture.ids : gesture?.swaps.flatMap(({ run }) => run)
-  );
+  const moved = gesture ? pickedUp(gesture) : movedBetween(was, now);
   return settleTexts(edited, (linked) => reordered(linked, was, now, moved));
 }
+
+/** The steps an order edit says it picked up and put down. */
+const pickedUp = (gesture: StepOrderGesture): ReadonlySet<string> =>
+  gesture.kind === 'moved' ? gesture.ids : new Set(gesture.swaps.flatMap(({ run }) => run));
 
 /** `document` as read from a file, its linked numbers as its steps are numbered. */
 export const renumberedDocument = (document: DiagramDocument): DiagramDocument =>
@@ -167,7 +172,7 @@ export function copyStepLinks(
   if (!were) return document;
   const texts = { ...were };
   const copyText = (copyId: string, originalId: string) => {
-    const linked = were[originalId];
+    const linked = linkedAt(were, originalId);
     if (linked) texts[copyId] = linked;
   };
   for (const [copyId, originalId] of copies) {
@@ -208,11 +213,12 @@ export function linkedHere(
   const now = stepOrder(document);
   const here = new Set(now);
   const elsewhere = !was.some((id) => here.has(id));
+  const moved = movedBetween(was, now);
   return {
     ...linked,
     links: linked.links.flatMap((link) => {
       if (!link.steps) return [link];
-      return elsewhere ? [] : [{ ...link, steps: refitted(link.steps, was, now) }];
+      return elsewhere ? [] : [{ ...link, steps: refitted(link.steps, was, now, moved) }];
     }),
   };
 }

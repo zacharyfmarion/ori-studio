@@ -9,6 +9,7 @@ import {
   type KnownDiagramAnnotation,
 } from '../../diagram/document/diagramDocument';
 import { useStepAnnotations } from '../../diagram/annotate/useStepAnnotations';
+import { flushPendingEdits } from '../../lib/pendingEdits';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { DiagramMarkTextRow } from './DiagramMarkTextRow';
 import { DiagramStepInstruction } from './DiagramStepInstruction';
@@ -18,7 +19,10 @@ import { DiagramStepInstruction } from './DiagramStepInstruction';
  * (`implementation-plans/diagram-linked-step-numbers.md`), through its field:
  * typed, picked from the list, let go, and lost.
  */
-const analytics = vi.hoisted(() => ({ trackDiagramStepLinkChanged: vi.fn() }));
+const analytics = vi.hoisted(() => ({
+  trackDiagramStepLinkChanged: vi.fn(),
+  trackDiagramInstructionEdited: vi.fn(),
+}));
 vi.mock('../../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../analytics')>()),
   ...analytics,
@@ -147,7 +151,21 @@ const click = (target: Element) =>
   });
 const hover = (target: Element) =>
   act(() => void target.dispatchEvent(new MouseEvent('mousemove', { bubbles: true })));
+const leave = () =>
+  act(() => void listbox()!.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })));
 const blur = () => act(() => field().blur());
+/** `text` found in the field and selected, as a double-click selects a word. */
+const select = (text: string) => {
+  act(() => field().focus());
+  const at = field().value.indexOf(text);
+  field().setSelectionRange(at, at + text.length);
+};
+/** Where the caret is, a bar in the field's text. */
+const caret = () => {
+  const { value, selectionStart: at, selectionEnd } = field();
+  expect(selectionEnd).toBe(at);
+  return `${value.slice(0, at)}|${value.slice(at)}`;
+};
 /** A click in the field, with the caret at `at`, on none of its linked numbers. */
 const pressAt = (at: number) => {
   act(() => field().focus());
@@ -183,13 +201,16 @@ const addStep = () =>
     state().addDiagramStep();
   });
 const undo = () => act(() => void state().undoDiagram());
+const remove = (...ids: string[]) => act(() => void state().deleteDiagramSteps(ids));
 
 beforeEach(() => {
   setUp('callout', '');
   analytics.trackDiagramStepLinkChanged.mockClear();
+  analytics.trackDiagramInstructionEdited.mockClear();
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   act(() => root?.unmount());
   root = null;
@@ -198,10 +219,12 @@ afterEach(() => {
 });
 
 describe('typing a step’s number', () => {
-  it('links it once the caret has left it, tints it, and it follows a step added', () => {
+  it('tints it as it is typed, and it follows a step added', () => {
     show(<Row />);
-    type('Repeat steps 6-9');
-    expect(tints()).toEqual([]);
+    type('Repeat steps 6-');
+    expect(tints()).toEqual([['6', 'accent']]);
+    type('9');
+    expect(tints()).toEqual([['6-9', 'accent']]);
     type(' behind');
     expect(tints()).toEqual([['6-9', 'accent']]);
     blur();
@@ -220,6 +243,111 @@ describe('typing a step’s number', () => {
     blur();
     addStep();
     expect(mark().text).toBe('7-10');
+  });
+
+  it('has it linked in the diagram, however it lands there, with the caret still at it', () => {
+    show(<Row />);
+    type('Repeat steps 6-9');
+    act(() => flushPendingEdits());
+    remove('s2');
+    expect(caret()).toBe('Repeat steps 5-8|');
+    blur();
+    act(() => field().focus());
+    input('See step 3');
+    act(() => root!.unmount());
+    root = null;
+    addStep();
+    expect(mark().text).toBe('See step 4');
+  });
+
+  it('is still being typed after it lands: more can come, and Backspace takes one character', () => {
+    vi.useFakeTimers();
+    const pause = () => act(() => void vi.advanceTimersByTime(700));
+    show(<Row />);
+    type('Steps 4-12');
+    pause();
+    press('Backspace');
+    pause();
+    expect(field().value).toBe('Steps 4-1');
+    type('1');
+    blur();
+    expect(tints()).toEqual([['4-11', 'accent']]);
+    // No word but its # says this one is a step's.
+    act(() => field().focus());
+    input('Like #1');
+    pause();
+    expect(mark().text).toBe('Like 1');
+    expect(caret()).toBe('Like #1|');
+    // The window left and come back to.
+    act(() => void field().dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
+    type('0');
+    expect(field().value).toBe('Like #10');
+    blur();
+    expect(field().value).toBe('Like 10');
+    addStep();
+    expect(field().value).toBe('Like 11');
+  });
+
+  it('means the steps as they were typed, where they change before it lands', () => {
+    show(<Row />);
+    type('Repeat steps 6-9');
+    remove('s2', 's9');
+    blur();
+    expect(field().value).toBe('Repeat steps 5-7');
+    addStep();
+    expect(mark().text).toBe('Repeat steps 6-8');
+  });
+
+  it('is of the steps as they stand when it is typed, where they changed a moment before', () => {
+    show(<Row />);
+    type('Repeat steps 3 and ');
+    addStep();
+    expect(field().value).toBe('Repeat steps 4 and ');
+    type('8');
+    blur();
+    expect(mark().text).toBe('Repeat steps 4 and 8');
+    addStep();
+    expect(mark().text).toBe('Repeat steps 5 and 9');
+  });
+
+  it('is not one that comes back in its place', () => {
+    setUp('callout', 'See step 10');
+    show(<Row />);
+    select('10');
+    type('9');
+    act(() => flushPendingEdits());
+    undo();
+    type(' now');
+    expect(field().value).toBe('See step 10 now');
+    expect(tints()).toEqual([]);
+  });
+
+  it('keeps the caret where it is in the words as the numbers change round it', () => {
+    vi.useFakeTimers();
+    show(<Row />);
+    type('Steps 9, 10 now');
+    act(() => void vi.advanceTimersByTime(700));
+    field().setSelectionRange(11, 11);
+    addStep();
+    expect(caret()).toBe('Steps 10, 11| now');
+    // The # of one just typed goes with a press elsewhere.
+    type(' and #1');
+    act(() => void vi.advanceTimersByTime(700));
+    pressAt(16);
+    expect(caret()).toBe('Steps 10, 11 and| 1 now');
+    pressAt(field().value.length);
+    expect(caret()).toBe('Steps 10, 11 and 1 now|');
+  });
+
+  it('counts a number the caret leaves after typing paused', () => {
+    vi.useFakeTimers();
+    show(<Row />);
+    type('Repeat steps 6-9');
+    act(() => void vi.advanceTimersByTime(700));
+    expect(tints()).toEqual([['6-9', 'accent']]);
+    expect(analytics.trackDiagramStepLinkChanged).not.toHaveBeenCalled();
+    blur();
+    expect(analytics.trackDiagramStepLinkChanged.mock.calls).toEqual([['typed', 'callout']]);
   });
 
   it('leaves a label’s bare number, and any that names no step', () => {
@@ -253,6 +381,15 @@ describe('typing a step’s number', () => {
     act(() => field().focus());
     input('#4 ', 3, true);
     expect(field().value).toBe('#4 ');
+    act(() => flushPendingEdits());
+    expect(field().value).toBe('#4 ');
+    // Once it is done with it, the number is linked and its # goes.
+    input('#4 a');
+    expect(field().value).toBe('4 a');
+    expect(tints()).toEqual([['4', 'accent']]);
+    input('#5 ', 3, true);
+    blur();
+    expect(mark().text).toBe('5 ');
   });
 });
 
@@ -271,8 +408,7 @@ describe('the list of steps', () => {
     expect(foot()).toBe('Click the last step of a range');
     hover(option(9));
     expect(named()).toEqual([6, 7, 8, 9]);
-    expect(field().value).toBe('Repeat 6–9 behind');
-    expect(mark().text).toBe('Repeat 6 behind');
+    expect(field().value).toBe('Repeat 6 behind');
     click(option(9));
     expect(listbox()).toBeNull();
     expect(mark().text).toBe('Repeat 6–9 behind');
@@ -280,6 +416,109 @@ describe('the list of steps', () => {
     expect(analytics.trackDiagramStepLinkChanged.mock.calls).toEqual([['picked', 'callout']]);
     undo();
     expect(mark().text).toBe('Repeat behind');
+  });
+
+  it('leaves the field and its caret alone as the pointer goes over it', () => {
+    setUp('callout', 'Repeat behind');
+    show(<Row />);
+    pressAt(6);
+    click(button());
+    click(option(6));
+    hover(option(8));
+    expect(caret()).toBe('Repeat 6| behind');
+    leave();
+    expect(named()).toEqual([6]);
+    // What is typed with the pointer on a step picks nothing.
+    hover(option(7));
+    type(' too');
+    expect(caret()).toBe('Repeat 6 too| behind');
+    expect(listbox()).toBeNull();
+    blur();
+    expect(mark().text).toBe('Repeat 6 too behind');
+  });
+
+  it('puts a step in place of what is selected, from # or the button', () => {
+    setUp('callout', 'Text');
+    show(<Row />);
+    select('Text');
+    input('#');
+    expect(listbox()).not.toBeNull();
+    click(option(4));
+    press('Escape');
+    expect(field().value).toBe('4');
+    input('Repeat these behind');
+    select('these');
+    click(button());
+    click(option(6));
+    click(option(9));
+    expect(caret()).toBe('Repeat 6–9| behind');
+    // A double-click may select the space after a word too.
+    input('Repeat these behind');
+    select('these ');
+    click(button());
+    click(option(6));
+    click(option(9));
+    expect(caret()).toBe('Repeat 6–9| behind');
+    // All of a linked number, which a double-click may select, is that number.
+    select('6–9');
+    click(button());
+    expect(named()).toEqual([6, 7, 8, 9]);
+    press('Escape');
+    // Once the field is left nothing shows as selected, so nothing is replaced.
+    select('Repeat');
+    blur();
+    click(button());
+    click(option(3));
+    expect(field().value).toBe('Repeat 3 6–9 behind');
+  });
+
+  it('puts back the very number it had, straight after the typing that took it', () => {
+    show(<Row />);
+    type('See step 4 now');
+    blur();
+    pressAt('See step 4'.length);
+    press('Backspace');
+    type('#');
+    click(option(4));
+    expect(field().value).toBe('See step 4 now');
+    expect(mark().text).toBe('See step 4 now');
+    expect(tints()).toEqual([['4', 'accent']]);
+  });
+
+  it('gives a step to what is selected before a number that has lost its own', () => {
+    show(<Row />);
+    type('Like step 3, then these');
+    blur();
+    remove('s3');
+    expect(field().value).toBe('Like step ?, then these');
+    select('these');
+    click(button());
+    click(option(4));
+    press('Escape');
+    expect(field().value).toBe('Like step ?, then 4');
+    pressAt(0);
+    click(button());
+    click(option(5));
+    press('Escape');
+    expect(field().value).toBe('Like step 5, then 4');
+  });
+
+  it('is of the steps as they are now, straight after typing', () => {
+    show(<Row />);
+    type('Repeat #');
+    expect(options()).toHaveLength(11);
+    addStep();
+    expect(options()).toHaveLength(12);
+  });
+
+  it('is not there for a diagram’s only step', () => {
+    remove(
+      ...Array.from({ length: 12 }, (_step, index) => `s${index + 1}`).filter((id) => id !== 's10')
+    );
+    show(<Row />);
+    type('#');
+    expect(listbox()).toBeNull();
+    expect(button().disabled).toBe(true);
   });
 
   it('takes a range from either end, and one step clicked twice', () => {
@@ -348,6 +587,14 @@ describe('the list of steps', () => {
     // The click a tap away from the caret sends after it is the same press again.
     pressOn('6-9');
     expect(named()).toEqual([6, 7, 8, 9]);
+  });
+
+  it('does not open on a finger’s tap in a field that cannot change', () => {
+    show(<Row />);
+    type('Repeat steps 6-9 ');
+    show(<Row editable={false} />);
+    tapOn('6-9');
+    expect(listbox()).toBeNull();
   });
 
   it('opens at #, which goes as a step is picked or its number typed', () => {
@@ -447,6 +694,50 @@ describe('the list of steps', () => {
     expect(document.activeElement).not.toBe(field());
   });
 
+  it('stays open on a number pressed straight after a # one was typed', () => {
+    vi.useFakeTimers();
+    show(<Row />);
+    type('#4 or 10, like #6');
+    pressOn('4');
+    expect(field().value).toBe('4 or 10, like 6');
+    act(() => void vi.advanceTimersByTime(700));
+    expect(named()).toEqual([4]);
+    press('Escape');
+    // One after the # that goes moves back with its words.
+    type('');
+    field().setSelectionRange(0, 0);
+    type('#3, ');
+    pressOn('6');
+    expect(named()).toEqual([6]);
+    expect(field().value).toBe('3, 4 or 10, like 6');
+  });
+
+  it('has Unlink among its stops, after the last step and before the first', () => {
+    show(<Row />);
+    type('Repeat steps 6-9 behind');
+    pressOn('6-9');
+    // 11, 12: 10 is the callout's own.
+    press('ArrowDown');
+    press('ArrowDown');
+    press('ArrowDown');
+    const unlink = () => document.getElementById(field().getAttribute('aria-activedescendant')!);
+    expect(unlink()).toBe(buttonNamed('Unlink'));
+    press('ArrowDown');
+    expect(unlink()).toBe(option(1));
+    press('ArrowUp');
+    press('Enter');
+    expect(listbox()).toBeNull();
+    expect(tints()).toEqual([]);
+    expect(field().value).toBe('Repeat steps 6-9 behind');
+    // With one end of a range picked there is nothing to unlink: the first step is next to the last.
+    click(button());
+    press('ArrowUp');
+    press('Enter');
+    hover(option(1));
+    press('ArrowUp');
+    expect(unlink()).toBe(option(12));
+  });
+
   it('shuts from its button, and is not there for a mark that cannot change', () => {
     show(<Row />);
     click(button());
@@ -487,4 +778,18 @@ it('a step’s instruction links the same way, from its section’s own button',
   addStep();
   expect(instruction()).toBe('Do 10. Repeat steps 7 to 10.');
   expect(analytics.trackDiagramStepLinkChanged.mock.calls).toEqual([['typed', 'instruction']]);
+});
+
+it('a sitting at an instruction is counted once, with what is picked in it', () => {
+  show(<Instruction />);
+  type(' as at #');
+  click(option(3));
+  press('Escape');
+  type(' again');
+  blur();
+  expect(instruction()).toBe('Do 10 as at 3 again');
+  expect(analytics.trackDiagramInstructionEdited.mock.calls).toEqual([['step_pane']]);
+  type('.');
+  blur();
+  expect(analytics.trackDiagramInstructionEdited).toHaveBeenCalledTimes(2);
 });

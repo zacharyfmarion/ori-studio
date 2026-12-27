@@ -77,15 +77,34 @@ describe('a range of steps in a text', () => {
 
   it.each([
     ['its last, to the front', moving('s9', 's1'), 'Repeat steps 7-9 behind'],
+    ['its last, to the end', moving('s9', null), 'Repeat steps 6-8 behind'],
+    ['its first, to the front', moving('s6', 's1'), 'Repeat steps 7-9 behind'],
     ['its first, to the end', moving('s6', null), 'Repeat steps 6-8 behind'],
+    ['one from the middle, to the front', moving('s7', 's1'), 'Repeat steps 7-9 behind'],
     ['one within it', moving('s7', 's9'), 'Repeat steps 6-9 behind'],
+    ['another, in', moving('s2', 's8'), 'Repeat steps 5-9 behind'],
     [
-      'its last, where it may be the rest that were put between',
-      moving('s9', null),
-      'Repeat steps 6-12 behind',
+      'all of it, to the front',
+      ['s6', 's7', 's8', 's9', 's1', 's2', 's3', 's4', 's5', 's10', 's11', 's12'],
+      'Repeat steps 1-4 behind',
     ],
-  ])('takes a step out of order for the one moved, where no edit says: %s', (_what, now, text) => {
-    expect(after(now)).toBe(text);
+    [
+      'its last, with a step deleted and one added',
+      ['s9', 'new', ...without('s3', 's9')],
+      'Repeat steps 7-9 behind',
+    ],
+  ])(
+    'takes the step out of order for the one moved, where no edit says: %s',
+    (_what, now, text) => {
+      expect(reordered(REPEAT, TWELVE, now).text).toBe(text);
+    }
+  );
+
+  it('is of two steps still where one of them was moved away, and no edit says', () => {
+    const pair = linked('Repeat steps [6-7] behind');
+    expect(reordered(pair, TWELVE, moving('s7', 's1')).text).toBe('Repeat steps 7 behind');
+    const three = linked('Repeat steps [6-8] behind');
+    expect(reordered(three, TWELVE, moving('s6', 's1')).text).toBe('Repeat steps 7-8 behind');
   });
 
   it('follows its steps moved together, and a single number its step', () => {
@@ -138,6 +157,13 @@ describe('the links of a text changed by an edit that says nothing of them', () 
 
   it('are let go where it cannot tell which number is theirs', () => {
     expect(followed(REPEAT, 'Do steps 6-9, not 6-9 mm').links).toEqual([]);
+  });
+
+  it('are let go where the words no longer say a step', () => {
+    const three = linked('Repeat step [3] behind');
+    for (const text of ['Fold 3 flaps behind', 'Repeat 3 times behind', 'Fold in 3 parts'])
+      expect(followed(three, text).links, text).toEqual([]);
+    expect(followed(three, 'As at step 3, again').links).toHaveLength(1);
   });
 
   it.each(['Repeat steps 6-8 behind', 'Repeat steps 6-99 behind', 'Repeat steps 16-9 behind', ''])(

@@ -19,7 +19,7 @@ import {
   type LinkedText,
   type TextChange,
 } from './stepLinkText';
-import { countsTimes, numbersIn, stepReferences, type NumberInText } from './stepReferences';
+import { countsTimes, DASH, numbersIn, stepReferences, type NumberInText } from './stepReferences';
 
 /** What the numbers in a text are read against. */
 export interface StepLinkContext {
@@ -27,6 +27,8 @@ export interface StepLinkContext {
   readonly order: readonly string[];
   /** A text that is only a number names a step, as a repeat callout's does. */
   readonly alone: boolean;
+  /** An input method is still at the text, and what it has put there may not be changed yet. */
+  readonly composing?: boolean;
 }
 
 export interface Typed {
@@ -34,8 +36,8 @@ export interface Typed {
   /** Where the caret goes: the text may be shorter than what was typed. */
   readonly caret: number;
   /**
-   * Where a step's number the caret is still at starts, not linked yet: more
-   * of it may be coming. {@link finished} links it.
+   * Where a step's number that is not linked yet starts: more of it may be
+   * coming, at the caret, or its `#` cannot go yet. {@link finished} links it.
    */
   readonly unfinished: number | null;
   /** Whether a number was linked. */
@@ -43,7 +45,7 @@ export interface Typed {
 }
 
 /** After a number, up to the caret: nothing, or a dash another number may follow. */
-const GOES_ON = /^(?:\s*[-‐‑‒–—−~～〜]\s*)?$/;
+const GOES_ON = new RegExp(`^(?:\\s*${DASH}\\s*)?$`);
 
 const hashesIn = (text: string): number => text.split('#').length - 1;
 
@@ -107,7 +109,7 @@ export function typed(
   next: string,
   caret: number,
   unfinished: number | null,
-  { order, alone }: StepLinkContext
+  { order, alone, composing = false }: StepLinkContext
 ): Typed {
   const change = wholeNumberTaken(now, changeBetween(now.text, next));
   const after = changed(now, change);
@@ -137,7 +139,8 @@ export function typed(
   let links = false;
   // From the last to the first, so one that loses its `#` moves none still to come.
   for (const number of fresh) {
-    if (number.end <= to && GOES_ON.test(linked.text.slice(number.end, to))) {
+    const atCaret = number.end <= to && GOES_ON.test(linked.text.slice(number.end, to));
+    if (atCaret || (composing && number.hash)) {
       still = number.start;
       continue;
     }
@@ -151,7 +154,7 @@ export function typed(
   return { linked, caret: to, unfinished: still, links };
 }
 
-/** `linked` with the number typing left `unfinished` linked, for when the author leaves it. */
+/** `linked` with the number typing left `unfinished` linked, as far as it goes: for when it is left there, or saved. */
 export function finished(
   linked: LinkedText,
   unfinished: number | null,

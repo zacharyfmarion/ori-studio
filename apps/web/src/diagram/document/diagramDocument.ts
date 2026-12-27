@@ -2225,11 +2225,16 @@ export interface DiagramNewerFields {
     readonly steps?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   };
   /**
-   * Linked step numbers with a field this build has no name for, each under
-   * the id of the text they are in, as they came: plain numbers here, written
-   * back until one is linked in that text here.
+   * Fields of the linked step numbers this build has no name for, and the
+   * texts whose links it does not read — one with such a field, and one in a
+   * step or a mark of a newer build's — each under its id, as they came: their
+   * numbers are plain here, and they are written back until one is linked in
+   * that text here.
    */
-  stepLinks?: Readonly<Record<string, unknown>>;
+  stepLinks?: {
+    readonly fields?: Readonly<Record<string, unknown>>;
+    readonly texts?: Readonly<Record<string, unknown>>;
+  };
 }
 
 export type DiagramIdFactory = IdFactory<'diagram' | 'step' | 'turn' | 'annotation' | 'asset'>;
@@ -3577,7 +3582,8 @@ function jsonOnce(value: object): string {
  * Everything a newer build wrote that this build carries without reading, as
  * JSON, one part each: its steps and turns, the annotations and assets this
  * build cannot read, and the document's own fields, page fields, style, page
- * arrangements, title block parts and fold line fields it does not read. An asset or a thumbnail named anywhere in it is kept, since
+ * arrangements, title block parts, fold line fields and linked step numbers it
+ * does not read. An asset or a thumbnail named anywhere in it is kept, since
  * only that newer build knows what the name is for. The thumbnails carried
  * for those steps are no part of it: they are what it keeps.
  */
@@ -3604,6 +3610,7 @@ export function carriedJson(
     newer?.pageArrangements,
     newer?.titleBlockContent,
     newer?.foldLines,
+    newer?.stepLinks,
   ]) {
     if (part) parts.push(jsonOnce(part));
   }
