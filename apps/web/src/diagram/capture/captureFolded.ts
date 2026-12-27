@@ -77,6 +77,7 @@ import {
   type DiagramLayerSpread,
   type DiagramPaperFaces,
   type DiagramScenePicture,
+  type DiagramSimulatedRender,
   type DiagramSimulatedView,
   type DiagramStyle,
 } from '../document/diagramDocument';
@@ -84,6 +85,7 @@ import { storedCpSource, storedSceneJson } from '../document/diagramFile';
 import { storedPaperFaces } from '../document/paperFacesFile';
 import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
 import { simulatorSceneStyleKey } from '../../simulator/simulatorExportTarget';
+import type { SimulatorShape } from '../../simulator/simulatorShape';
 import type { PaperStyle } from '../../lib/paper/paperStyle';
 import type { CpSheetRegion } from '../../cp-workspace/sheets/cpSheetRegions';
 import { digest } from '../pictures/pictureKey';
@@ -99,6 +101,8 @@ import {
 import { creasesThumbnail } from './captureThumbnail';
 import { CAPTURE_PX_PER_UNIT, storableScene, turnClockwise } from './captureGeometry';
 import { foldHeldFlat, type HeldFlatRefusal, type ReheldOrderEngine } from './captureHold';
+import type { SimulatedPaperMap } from './simulatedPoseCarry';
+import { redrawnShapeOf } from './simulatedShape';
 import { foldsHeld, sheetHoldOf, stepFoldPlan, type StepHoldRequest } from './stepHold';
 import {
   foldAppliedOrder,
@@ -251,6 +255,45 @@ export async function captureSimulated(
   const drawn = diagramPaperStyle(style);
   const scene = await still(view, drawn);
   return scene ? storeScene(scene, null, simulatorSceneStyleKey(drawn)) : null;
+}
+
+/** The simulator as a capture outside Pose asks it for a sheet's picture: nothing is folded or settled for it. */
+export interface SimulatedStills {
+  /** The sheet flat, for a step shown as Simulated at 0%; absent, it cannot be captured. */
+  simulateFlat?: SimulateFlat;
+  /** The sheet in the positions a step keeps, for one given another step's view; absent, it cannot be. */
+  simulateShape?: SimulateShape;
+}
+
+/**
+ * A step shown as Simulated drawn again from its render's camera, which is
+ * another step's now (Copy view from), its paper left where it was: in the
+ * positions it keeps, or, at 0% with none, as its flat sheet. `not-kept` for a
+ * model only Pose has (`redrawnOutsidePose`), or whose positions are of
+ * another mesh of its sheet; null when the sheet has no model to simulate.
+ */
+export async function recaptureSimulated(
+  { simulateFlat, simulateShape }: SimulatedStills,
+  creases: StepCreases,
+  render: DiagramSimulatedRender,
+  style: DiagramStyle
+): Promise<CapturedPicture | 'not-kept' | null> {
+  const { view } = render;
+  const shape = redrawnShapeOf(render);
+  if (shape === 'not-kept') return shape;
+  if (!shape) return captureSimulated(flatStill(simulateFlat, creases), view, style);
+  const scene =
+    (await simulateShape?.(creases.sheet, shape, view, diagramPaperStyle(style))) ?? null;
+  return scene === 'mismatch' ? 'not-kept' : captureSimulated(async () => scene, view, style);
+}
+
+/**
+ * A simulated step that cannot take another step's view, its model not kept
+ * (`recaptureSimulated`): folded, only Pose can take its picture again; at 0%
+ * a Refresh draws its flat sheet.
+ */
+export function simulatedViewRefused({ foldPercent }: DiagramSimulatedRender): ViewRefused {
+  return foldPercent > 0 ? { status: 'view-refused', needsPose: true } : { status: 'view-refused' };
 }
 
 /**
@@ -520,6 +563,30 @@ export type SimulateFlat = (
 ) => Promise<PaperScene | null>;
 
 /**
+ * The simulator's model of a sheet in the positions a step saved, from a
+ * camera, in a style's light (`SimulatorWorkerApi.shapeScene`), bound as
+ * {@link SimulateFlat} is. `mismatch` for positions of another mesh than the
+ * sheet has now; null when it has no model to simulate.
+ */
+export type SimulateShape = (
+  sheet: CpSheetRegion,
+  shape: SimulatorShape,
+  view: DiagramSimulatedView,
+  style: PaperStyle
+) => Promise<PaperScene | 'mismatch' | null>;
+
+/**
+ * Where a sheet's paper is in the simulator's model of it, in the positions a
+ * step saved or, for none, flat: what its view is carried by
+ * (`simulatedPoseCarry.ts`), bound as {@link SimulateFlat} is and answering as
+ * {@link SimulateShape} does.
+ */
+export type SimulatePaper = (
+  sheet: CpSheetRegion,
+  shape: SimulatorShape | null
+) => Promise<SimulatedPaperMap | 'mismatch' | null>;
+
+/**
  * The paper a sheet's own faces cover: its outline, less any hole they leave —
  * an empty border loop inside it, wherever the kernel certifies the faces.
  * Null when the faces cannot be built, and the outline is the paper.
@@ -558,7 +625,7 @@ export type CaptureLayerOrder =
       held?: AppliedHold;
     };
 
-export interface CaptureStepRequest {
+export interface CaptureStepRequest extends SimulatedStills {
   /** The document snapshot the capture starts from, and is fingerprinted against. */
   document: OristudioCpDocumentSnapshot;
   /** The asset `document` is kept in, for a step's own pattern; absent for the open one. */
@@ -577,12 +644,11 @@ export interface CaptureStepRequest {
    * a step takes as Pose's `apply-view` has it take them (`linkedPose.ts`):
    * only while its creases fold the way it is shown, and in 3D without a
    * spread where the fold has no layer order, which leaves no layers to
-   * spread. Absent, the render is the step's own.
+   * spread; shown as Simulated, in the positions it keeps, which stay with it
+   * (`recaptureSimulated`). Absent, the render is the step's own.
    */
   viewApplied?: true;
   style: DiagramStyle;
-  /** The simulator, for a step shown as Simulated; absent, it cannot be captured. */
-  simulateFlat?: SimulateFlat;
   /** A sheet's paper, holes included, for a crease-pattern picture; absent, its outline. */
   sheetPaper?: SheetPaper;
   /**
@@ -627,6 +693,17 @@ export interface CaptureStepRequest {
    * every 3D capture searches.
    */
   givenOrder?: CaptureGivenOrder;
+}
+
+/**
+ * Another step's view, which a step cannot take as it is shown now (Copy view
+ * from's Apply): its creases fold another way than when it was posed, or it
+ * is shown another way. Nothing is written; a Refresh first, or Pose.
+ */
+export interface ViewRefused {
+  status: 'view-refused';
+  /** It is shown as Simulated, and only Pose has the model it was drawn from ({@link simulatedViewRefused}). */
+  needsPose?: true;
 }
 
 export type CaptureStepResult =
@@ -675,8 +752,8 @@ export type CaptureStepResult =
   | { status: 'layer-order-lost'; cause: LayerOrderLossCause }
   /** Stopped while the step's layer order was being restored. */
   | { status: 'stopped' }
-  /** Asked to take another step's view (`viewApplied`), and its creases fold another way than it is shown. */
-  | { status: 'view-refused' }
+  /** Asked to take another step's view (`viewApplied`), which it cannot. */
+  | ViewRefused
   | { status: 'missing' }
   | { status: 'unknown' }
   | { status: 'refused'; refusal: OristudioCpFold3dRefusal }
@@ -686,9 +763,9 @@ export type CaptureStepResult =
   | { status: 'unavailable' };
 
 /**
- * A render as a capture stores it: without Pose's stored positions, which were
- * the picture's this capture replaces (Refresh and Refresh All ask with the
- * step's render as it stands, Relink with it at 0%).
+ * A render as a capture of the flat sheet stores it: without Pose's stored
+ * positions, which were the picture's this capture replaces (Refresh and
+ * Refresh All ask with the step's render as it stands, Relink with it at 0%).
  */
 function withoutPoseMesh(render: DiagramCpRender): DiagramCpRender {
   if (render.mode !== 'simulated' || render.shape === undefined) return render;
@@ -747,7 +824,8 @@ export async function captureStep(
       fingerprint: creasesFingerprint(creases, render),
       ...(drawnFingerprint ? { drawnFingerprint } : {}),
       thumbnail,
-      render: withoutPoseMesh(render),
+      // Given another step's view, it is drawn in the positions it keeps, and goes on keeping them.
+      render: request.viewApplied ? render : withoutPoseMesh(render),
       ...(layerOrder ? { layerOrder: layerOrder.json } : {}),
       ...(held ? { held } : {}),
     });
@@ -783,6 +861,11 @@ export async function captureStep(
   }
 
   if (request.render.mode === 'simulated') {
+    if (request.viewApplied) {
+      const picture = await recaptureSimulated(request, creases, request.render, style);
+      if (picture === 'not-kept') return simulatedViewRefused(request.render);
+      return picture ? unfolded(request.render, picture) : { status: 'unavailable' };
+    }
     // A fold % above 0 is a solver's settling, which only a Pose holds (D19).
     if (request.render.foldPercent > 0) return { status: 'needs-pose' };
     const picture = await captureSimulated(

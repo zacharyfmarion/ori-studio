@@ -3,7 +3,7 @@
 ## Goal
 
 Editing a large crease pattern should feel like editing a small one. The
-reference file is `Hedgehog.osf` (a community design, not committed): one Edit canvas
+reference file is a real one, kept outside the repo: one Edit canvas
 with **144,297 lines** in **104 sheets** of 1,200–1,650 lines each, and a
 112-step diagram linked to them. On `main` today:
 
@@ -205,7 +205,8 @@ lines. Add what this plan is judged on: `--transform copy|move` (the two-click
 tools on the sheet selected last, timed to the line count or selection
 changing), `--paste`, and pointer-move statistics (p50/p95 per move) for the
 Line tool's hover and for the Move and Copy previews. Every later PR records
-before and after on Hedgehog and `bodo_large.osf`, both kept outside the repo.
+before and after on the reference file and `bodo_large.osf`, both kept outside
+the repo.
 
 As shipped with Phase 2: `--pointer line-hover|move|copy` times 60 moves
 each (the round trip, and the canvas's own handler between a capturing and a
@@ -242,12 +243,12 @@ test proves it rather than trusting the argument.
   fill every cell they cross), so its size stays bounded. And building the grid
   costs about what today's loop spends visiting eight lines, for each line the
   grid holds: when the new lines' own scans would cost less (two lines at
-  opposite corners of Hedgehog: ~5 ms to index the whole pattern, under 1 ms to
-  scan it twice), the division starts with today's loop and builds the grid
-  only once its scans have cost as much.
+  opposite corners of the reference file: ~5 ms to index the whole pattern,
+  under 1 ms to scan it twice), the division starts with today's loop and builds
+  the grid only once its scans have cost as much.
 
-  Spiked outside the repo and measured natively. In 28 of 28 Hedgehog
-  scenarios the whole `CreasePatternModel` (every field of every line,
+  Spiked outside the repo and measured natively. In 28 of 28 scenarios on the
+  reference file the whole `CreasePatternModel` (every field of every line,
   coordinates compared bit for bit) equals what `execute_command` produces
   today, and in 112 of 112 runs of two variants:
 
@@ -263,12 +264,12 @@ test proves it rather than trusting the argument.
   | A diagonal across all 104 sheets | 0.29 s | 0.43 s, so today's loop |
 
   As shipped, natively against main's kernel (medians): a sheet copy to empty
-  space 2.0 s → 0.67 ms on Hedgehog and 15.8 s → 3.0 ms on `bodo_large.osf`; a
-  sheet copied onto itself 5.8 s → 3.3 ms and 43 s → 12 ms; two lines at
-  opposite corners 4.3 → 2.6 ms and 21.7 → 9.3 ms; the diagonal 276 → 100 ms
-  and 1.69 → 0.71 s. In the browser (Hedgehog, production build), Copy of a
-  1,340-line selection went from 3.0 s to 150–160 ms and Move from 2.2 s to
-  127–130 ms.
+  space 2.0 s → 0.67 ms on the reference file and 15.8 s → 3.0 ms on
+  `bodo_large.osf`; a sheet copied onto itself 5.8 s → 3.3 ms and 43 s → 12 ms;
+  two lines at opposite corners 4.3 → 2.6 ms and 21.7 → 9.3 ms; the diagonal
+  276 → 100 ms and 1.69 → 0.71 s. In the browser (the reference file, production
+  build), Copy of a 1,340-line selection went from 3.0 s to 150–160 ms and Move
+  from 2.2 s to 127–130 ms.
 - **1.2 The cheap test first.** `divide_intersections_fast` compares boxes on
   borrowed segments and clones only the pairs that pass: 9.1 → 3.3 ns per
   pair, measured. That also makes the fallback loop 2.8× faster than today's.
@@ -282,11 +283,11 @@ test proves it rather than trusting the argument.
   existing (0,0)–(10,0) red, then (−5,0)–(15,0) red and (5,−5)–(5,5) blue
   added in one batch, Oriedita ends with 6 lines and the crossing split at
   (5, 0), the kernel with 4 and the crossing unsplit; added in the other
-  order, both give 6. It did not occur in Hedgehog's scenarios (27 crops small
-  enough for the oracle, identical lines from both). The fix tests "was ever
-  flag 1", exactly the set the index from 1.1 holds, and adds oracle fixtures
-  for it and for batches of several new lines, which the suite does not have
-  today (its divide fixtures add one line to one:
+  order, both give 6. It did not occur in the reference file's scenarios (27
+  crops small enough for the oracle, identical lines from both). The fix tests
+  "was ever flag 1", exactly the set the index from 1.1 holds, and adds oracle
+  fixtures for it and for batches of several new lines, which the suite does not
+  have today (its divide fixtures add one line to one:
   `oriedita_operations_oracle.rs:222`). It changes stored results, so it waits
   until 1.1 is proven identical to today's kernel. A smaller difference goes in
   the same PR if a fixture shows it: Oriedita recolours the first line equal to
@@ -318,11 +319,12 @@ does, 127–160 ms in the browser (measured), and Phase 3 takes on the rest.
   query, the same target as today's scan in 1,000 of 1,000 queries.
 
   As shipped (`lib/cpSnapIndex.ts`): the grid is built once per
-  `line_segments` array, 2.5 ms on Hedgehog and 9.3 ms on `bodo_large.osf`
-  (Node), and a query costs 0.009 and 0.015 ms against 15.6 and 50.3 ms for
-  today's scan, with the same answer in 12,000 of 12,000 queries on each file.
-  Hovering the Line tool on Hedgehog, the canvas's handler went from 9.4 to
-  0.57 ms (p50), so a move fits one frame at 120 Hz (round trip 16.7 → 8.4 ms).
+  `line_segments` array, 2.5 ms on the reference file and 9.3 ms on
+  `bodo_large.osf` (Node), and a query costs 0.009 and 0.015 ms against 15.6 and
+  50.3 ms for today's scan, with the same answer in 12,000 of 12,000 queries on
+  each file. Hovering the Line tool on the reference file, the canvas's handler
+  went from 9.4 to 0.57 ms (p50), so a move fits one frame at 120 Hz (round trip
+  16.7 → 8.4 ms).
 - **2.2 Move preview patches its own instances.** Once per gesture, find the
   slots the selected lines occupy in the stroke buffer (the inverse of
   `cpLayeredDrawOrder`, plus their hint overlays) and the vertices that move.
@@ -341,12 +343,12 @@ does, 127–160 ms in the browser (measured), and Phase 3 takes on the rest.
   scene instead of rebuilding it. The tests compare patched buffers with
   fresh builds byte for byte, and in the browser a preview reached by a path
   of moves is pixel-identical to the same preview built in one jump (Move,
-  Move Vertex, the Eraser highlight, Hedgehog), and to main's but for one
-  pixel under the translucent toolbar, which differs between main's own two
-  shots as well. Move preview on
-  Hedgehog: handler 34.5 → 0.68 ms p50 and 64.6 → 1.18 ms p95 (medians of
-  three runs), one frame per move (round trip 41.8 → 8.3 ms); on `bodo_large.osf` 118 → 0.57 ms p50 and
-  216 → 0.81 ms p95, where main spent 7.8 s of the 60 moves in long tasks.
+  Move Vertex, the Eraser highlight, on the reference file), and to main's but
+  for one pixel under the translucent toolbar, which differs between main's own
+  two shots as well. Move preview on the reference file: handler 34.5 → 0.68 ms
+  p50 and 64.6 → 1.18 ms p95 (medians of three runs), one frame per move (round
+  trip 41.8 → 8.3 ms); on `bodo_large.osf` 118 → 0.57 ms p50 and 216 → 0.81 ms
+  p95, where main spent 7.8 s of the 60 moves in long tasks.
 - **2.3 One draw per frame.** Pointer handlers mark the canvas dirty and a
   `requestAnimationFrame` draws once, instead of drawing on every event (each
   draw is ~3 ms of GPU here, and a pointer can report several times a frame).
@@ -381,24 +383,22 @@ does, 127–160 ms in the browser (measured), and Phase 3 takes on the rest.
   per anchor.
 
   As shipped (`nearestCpSnapTargetOfAnchors`): for a 1,400-line selection on
-  Hedgehog, main's loop took 44 s for one move and the index 1.2–2.0 ms (Node;
-  a drag's first move also builds the index, 48 ms), with the same answer on
-  the move run both ways in full. The route is still not
-  reachable from the UI: the panel re-arms Box Select whenever the tool goes
-  idle, in Box Select a press on a selected crease draws a box, and the
-  select-then-apply commands are not on the rail. So it is untimed in the
-  browser.
+  the reference file, main's loop took 44 s for one move and the index 1.2–2.0
+  ms (Node; a drag's first move also builds the index, 48 ms), with the same
+  answer on the move run both ways in full. The route is still not reachable
+  from the UI: the panel re-arms Box Select whenever the tool goes idle, in Box
+  Select a press on a selected crease draws a box, and the select-then-apply
+  commands are not on the rail. So it is untimed in the browser.
 
-After Phase 2 a pointer move on Hedgehog costs the canvas 0.5–0.7 ms (p50,
-production build) and every one fits a 120 Hz frame; on `bodo_large.osf`
-0.4–0.6 ms, where main took 30 ms to hover and 118 ms to preview a move.
-Commits are unchanged, as planned: profiled on their own on Hedgehog
-(six copies of a sheet and their undos), main-thread time per copy went from
-155 to 135 ms (no snap scan on the press, no fold-angle filter on the
-render) and per undo from 145 to 146 ms. Timed in runs without pointer
-moves, commits and undos land within run-to-run noise of main's, except a
-session's first commit, 7–10 ms slower on the branch in every comparison and
-not yet explained.
+After Phase 2 a pointer move on the reference file costs the canvas 0.5–0.7 ms
+(p50, production build) and every one fits a 120 Hz frame; on `bodo_large.osf`
+0.4–0.6 ms, where main took 30 ms to hover and 118 ms to preview a move. Commits
+are unchanged, as planned: profiled on their own on the reference file (six
+copies of a sheet and their undos), main-thread time per copy went from 155 to
+135 ms (no snap scan on the press, no fold-angle filter on the render) and per
+undo from 145 to 146 ms. Timed in runs without pointer moves, commits and undos
+land within run-to-run noise of main's, except a session's first commit, 7–10 ms
+slower on the branch in every comparison and not yet explained.
 
 ### Phase 3 — a commit rebuilds only what it must
 
@@ -520,8 +520,9 @@ Every phase is held to "the same picture, the same picks, the same file":
   requires identical models: every field of every line, in order. The
   Oriedita oracle suite (`tools/oriedita-oracle`) passes unchanged; this
   worktree's oracle build lacks `RecordingGraphics2D.class`, so rebuild it
-  first. Locally, every sheet of Hedgehog and `bodo_large.osf` is copied and
-  moved to four destinations and compared, as the spike did for 28 cases.
+  first. Locally, every sheet of the reference file and `bodo_large.osf` is
+  copied and moved to four destinations and compared, as the spike did for 28
+  cases.
 - **Snapping (2.1, 2.5).** Today's scans stay as the oracle in a randomized
   test: fixtures, random cursor positions and tolerances, same point, kind,
   label and distance.
@@ -565,7 +566,7 @@ Every phase is held to "the same picture, the same picks, the same file":
 ## Checklist
 
 Phase 0
-- [x] Harness: `--transform copy|move`, `--paste`, pointer-move p50/p95 for Line hover and the Move and Copy previews; before numbers on Hedgehog and `bodo_large.osf`
+- [x] Harness: `--transform copy|move`, `--paste`, pointer-move p50/p95 for Line hover and the Move and Copy previews; before numbers on the reference file and `bodo_large.osf`
 
 Phase 1
 - [x] 1.1 Candidate index in `divide_line_segment_with_new_lines`, ascending order kept, today's loop as the fallback

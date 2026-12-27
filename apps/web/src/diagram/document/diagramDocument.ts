@@ -576,6 +576,9 @@ function creasePatternRender(
 /** A flat fold's render. */
 export type DiagramFlatRender = Extract<DiagramCpRender, { mode: 'folded-flat' }>;
 
+/** A step shown as Simulated: the simulator's model at a fold %, from a camera (D19). */
+export type DiagramSimulatedRender = Extract<DiagramCpRender, { mode: 'simulated' }>;
+
 /**
  * Whether a render draws its fold in Perspective 3D: a flat fold whose layers
  * are spread connected, presented in perspective. A presentation left behind

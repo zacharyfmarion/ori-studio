@@ -3,7 +3,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DiagramLinkedPoseAction } from '../../diagram/actions/diagramLinkedPoseActions';
 import type { DiagramLinkedPose } from '../../diagram/capture/useDiagramLinkedPose';
-import { DEFAULT_DIAGRAM_STYLE, type DiagramStep } from '../../diagram/document/diagramDocument';
+import {
+  DEFAULT_DIAGRAM_STYLE,
+  DEFAULT_SIMULATED_VIEW,
+  type DiagramStep,
+} from '../../diagram/document/diagramDocument';
 import { storedSceneJson } from '../../diagram/document/diagramFile';
 import { cpStep, scenePicture } from '../../diagram/document/diagramSteps.fixtures';
 import { craneStep } from '../../diagram/zoom/zoom.fixtures';
@@ -16,10 +20,20 @@ import { DiagramStepDetail } from './DiagramStepDetail';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+/** The simulated view as the detail mounts it: the simulator in it is its own tests'. */
+const simulated = vi.hoisted(() => ({ props: null as Record<string, unknown> | null }));
+vi.mock('./DiagramPoseSimulatedView', () => ({
+  DiagramPoseSimulatedView: (props: Record<string, unknown>) => {
+    simulated.props = props;
+    return null;
+  },
+}));
+
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
 afterEach(() => {
+  simulated.props = null;
   vi.unstubAllGlobals();
   act(() => root?.unmount());
   root = null;
@@ -52,7 +66,7 @@ function linkedPose(
     showAs: async () => true,
     setSide: async () => true,
     setFlipCreases: async () => true,
-    simulate: async () => {},
+    simulate: async () => null,
     wantsSave: () => false,
     spread: null,
     preview,
@@ -65,7 +79,7 @@ function show(
   mode: 'pose' | 'annotate' = 'pose',
   actions: DiagramLinkedPoseAction[] = [],
   onMode: (mode: 'pose' | 'annotate') => void = () => {},
-  preparing = false
+  open: Partial<DiagramLinkedPose> = {}
 ) {
   host ??= document.body.appendChild(document.createElement('div'));
   root ??= createRoot(host);
@@ -83,7 +97,7 @@ function show(
           onMode={onMode}
           onAnnotateTool={() => {}}
           poseActions={[]}
-          linkedPose={{ ...linkedPose(preview, actions), connectedPreparing: preparing }}
+          linkedPose={{ ...linkedPose(preview, actions), ...open }}
           onBack={() => {}}
           onStep={() => {}}
           onUpload={() => {}}
@@ -215,6 +229,18 @@ describe('DiagramStepDetail in Pose', () => {
   });
 });
 
+it('turns a Simulated step’s model in its live view while Turn Model is on, as a 3D step’s', () => {
+  const step = cpStep('step-sim', {
+    mode: 'simulated',
+    foldPercent: 40,
+    view: DEFAULT_SIMULATED_VIEW,
+  });
+  show(step, null, 'pose', [], undefined, { turnModel: true });
+  expect(simulated.props).toMatchObject({ stepId: 'step-sim', turnModel: true });
+  show(step, null, 'pose', [], undefined, { turnModel: false });
+  expect(simulated.props).toMatchObject({ turnModel: false });
+});
+
 describe('DiagramStepDetail in Annotate', () => {
   const realRect = HTMLElement.prototype.getBoundingClientRect;
   afterEach(() => {
@@ -316,7 +342,7 @@ it('shows startup over the model in Pose only, keeping navigation enabled', () =
     }
   );
   const step = cpStep('step-1', FLAT);
-  show(step, null, 'pose', [], () => {}, true);
+  show(step, null, 'pose', [], () => {}, { connectedPreparing: true });
   expect(host!.querySelector('[data-pose-loading]')).not.toBeNull();
   expect(host!.querySelector('[aria-busy="true"]')).not.toBeNull();
   const done = [...host!.querySelectorAll('button')].find(
@@ -325,6 +351,6 @@ it('shows startup over the model in Pose only, keeping navigation enabled', () =
   expect(done.disabled).toBe(false);
   show(step, null);
   expect(host!.querySelector('[data-pose-loading]')).toBeNull();
-  show(step, null, 'annotate', [], () => {}, true);
+  show(step, null, 'annotate', [], () => {}, { connectedPreparing: true });
   expect(host!.querySelector('[data-pose-loading]')).toBeNull();
 });

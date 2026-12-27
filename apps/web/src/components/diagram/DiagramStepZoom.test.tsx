@@ -151,7 +151,7 @@ function linkedPose(): DiagramLinkedPose {
     showAs: async () => true,
     setSide: async () => true,
     setFlipCreases: async () => true,
-    simulate: async () => {},
+    simulate: async () => null,
     wantsSave: () => false,
     spread: null,
     preview: null,

@@ -8,7 +8,7 @@ import type { DiagramCpRender } from '../document/diagramDocument';
 import {
   appliedLightOf,
   appliedViewOf,
-  heldByLink,
+  viewHeldBy,
   lightAlike,
   spreadAlike,
   withAppliedView,
@@ -36,25 +36,59 @@ const FLAT: DiagramCpRender = {
   spread: { kind: 'affine', amount: 0.4 } as never,
 };
 const PATTERN: DiagramCpRender = { mode: 'crease-pattern', rotationDeg: 90 };
+const SHAPE = { sheet: 'sk1:sheet', state: 'ss1:AAAAAA==', settled: true };
+/** Simulated, folded part way, its positions kept with it. */
+const SIMULATED: DiagramCpRender = {
+  mode: 'simulated',
+  foldPercent: 75,
+  view: { yaw: 0.8, pitch: -0.9, zoom: 1.4 },
+  shape: SHAPE,
+};
 /** A model stood on its side: a quarter turn about x. */
 const ON_ITS_SIDE = [1, 0, 0, 0, 0, -1, 0, 1, 0] as const;
 
 describe('a step’s link and a view given to it', () => {
   it('holds a step whose pattern is gone, however it is shown', () => {
     for (const render of [SPATIAL, FLAT, PATTERN])
-      expect(heldByLink(render, 'missing')).toBe('unread');
+      expect(viewHeldBy(render, 'missing')).toBe('unread');
   });
 
   it('asks a folded step whose pattern changed for a Refresh, and no crease pattern', () => {
-    expect(heldByLink(SPATIAL, 'stale')).toBe('needs-refresh');
-    expect(heldByLink(FLAT, 'stale')).toBe('needs-refresh');
-    expect(heldByLink(PATTERN, 'stale')).toBeNull();
+    expect(viewHeldBy(SPATIAL, 'stale')).toBe('needs-refresh');
+    expect(viewHeldBy(FLAT, 'stale')).toBe('needs-refresh');
+    expect(viewHeldBy(PATTERN, 'stale')).toBeNull();
   });
 
   it('holds nothing while the link is current, or cannot be told yet', () => {
-    for (const render of [SPATIAL, FLAT, PATTERN])
+    for (const render of [SPATIAL, FLAT, PATTERN, SIMULATED])
       for (const link of ['current', 'unknown', null] as const)
-        expect(heldByLink(render, link)).toBeNull();
+        expect(viewHeldBy(render, link)).toBeNull();
+  });
+
+  it('sends a simulated step whose model only Pose has to Pose, and at 0% to a Refresh', () => {
+    const without = { ...SIMULATED, shape: undefined } as DiagramCpRender;
+    const another = { ...SIMULATED, shape: { ...SHAPE, more: 1 } } as DiagramCpRender;
+    const flat = { ...without, foldPercent: 0 } as DiagramCpRender;
+    // Saved before positions were kept, or by another build: nothing here to draw it from.
+    expect(viewHeldBy(without, 'current')).toBe('needs-pose');
+    expect(viewHeldBy(another, 'current')).toBe('needs-pose');
+    // Its creases changed: its positions are of another sheet.
+    expect(viewHeldBy(SIMULATED, 'stale')).toBe('needs-pose');
+    // The flat sheet is drawn from the creases, by a Refresh where they changed.
+    expect(viewHeldBy(flat, 'current')).toBeNull();
+    expect(viewHeldBy(flat, 'stale')).toBe('needs-refresh');
+    expect(viewHeldBy({ ...another, foldPercent: 0 } as DiagramCpRender, 'current')).toBe(
+      'needs-refresh'
+    );
+    expect(viewHeldBy(SIMULATED, 'missing')).toBe('unread');
+  });
+
+  it('holds nothing Pose’s simulator shows, which has the model, but a step whose pattern is gone', () => {
+    const without = { ...SIMULATED, shape: undefined } as DiagramCpRender;
+    for (const render of [SIMULATED, without])
+      for (const link of ['current', 'stale', 'unknown'] as const)
+        expect(viewHeldBy(render, link, true)).toBeNull();
+    expect(viewHeldBy(SIMULATED, 'missing', true)).toBe('unread');
   });
 });
 
@@ -134,6 +168,22 @@ describe('taking another step’s view', () => {
         }
       )
     ).toEqual({ mode: 'crease-pattern', rotationDeg: 0 });
+  });
+
+  it('takes a simulated step’s camera direction, keeping the step’s own zoom, fold % and positions', () => {
+    const view: DiagramCpRender = {
+      mode: 'simulated',
+      foldPercent: 20,
+      view: { yaw: 2, pitch: 0.5, zoom: 3, orient: ON_ITS_SIDE },
+      shape: { ...SHAPE, state: 'ss1:AACAPw==' },
+    };
+    expect(withAppliedView(SIMULATED, view)).toEqual({
+      ...SIMULATED,
+      view: { yaw: 2, pitch: 0.5, zoom: 1.4, orient: ON_ITS_SIDE },
+    });
+    // Another way of showing it: neither gives the other a view.
+    expect(withAppliedView(SIMULATED, SPATIAL)).toBeNull();
+    expect(withAppliedView(SPATIAL, view)).toBeNull();
   });
 
   it('takes none onto a step shown another way, or drawn in Perspective', () => {
@@ -264,6 +314,8 @@ describe('what an Apply came to', () => {
 
   it('is refused when the step cannot take the view as it is shown now, which a Refresh sorts out', () => {
     expect(appliedViewOf({ status: 'view-refused' })).toBe('refused');
+    // Simulated, its model one only Pose has: a Refresh would not do.
+    expect(appliedViewOf({ status: 'view-refused', needsPose: true })).toBe('needs-pose');
   });
 
   it('is applied when its layer order could not be drawn and its record was flagged anew, as one undo step', () => {
@@ -283,6 +335,8 @@ describe('the light a view brings (diagram-step-light D9)', () => {
     expect(appliedLightOf(SPATIAL, OWN)).toBe(OWN);
     expect(appliedLightOf(SPATIAL, { ...OWN, enabled: false })).toEqual({ ...OWN, enabled: false });
     expect(appliedLightOf(SPATIAL, null)).toBeNull();
+    expect(appliedLightOf(SIMULATED, OWN)).toBe(OWN);
+    expect(appliedLightOf(SIMULATED, null)).toBeNull();
   });
 
   it('leaves the light of a step given a view not drawn lit as it is', () => {

@@ -8,6 +8,7 @@ import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { sheetWithCrease } from '../../lib/paper/paperScene.fixtures';
 import type { PaperStyle } from '../../lib/paper/paperStyle';
 import type { SpreadKind } from '../../cp-workspace/folded/foldedLayerSpread';
+import { encodeSimulatorShapeState } from '../../simulator/simulatorShape';
 import {
   DEFAULT_AFFINE_SPREAD,
   DEFAULT_DIAGRAM_STYLE,
@@ -496,6 +497,50 @@ describe('showing it simulated (D19)', () => {
         ? result.picture.picture.styleKey
         : null
     ).not.toBeNull();
+  });
+
+  it('takes another step’s camera with no simulator open, in the positions it keeps, folding nothing', async () => {
+    const { session, runtime } = sessionWith();
+    const document = cpDocument();
+    const shape = {
+      sheet: 'sk1:sheet',
+      state: encodeSimulatorShapeState(new Float32Array([0.5, 0, -0.25, 1.5]))!,
+      settled: true,
+    };
+    const own = { yaw: 0, pitch: -0.5, zoom: 2 };
+    const render: DiagramCpRender = { mode: 'simulated', foldPercent: 75, view: own, shape };
+    const view: DiagramCpRender = {
+      mode: 'simulated',
+      foldPercent: 20,
+      view: { yaw: 1, pitch: 0.4, zoom: 1 },
+    };
+    const simulateShape = vi.fn(async () => sheetWithCrease());
+    const given = (from: DiagramCpRender) =>
+      poseLinkedStep(
+        session,
+        {
+          document,
+          creases: creasesOf(document),
+          startingFace: 1,
+          render: from,
+          style: DEFAULT_DIAGRAM_STYLE,
+          simulateShape,
+        },
+        { verb: 'apply-view', view }
+      );
+    expect(await given(render)).toMatchObject({
+      status: 'posed',
+      render: { mode: 'simulated', foldPercent: 75, view: { yaw: 1, pitch: 0.4, zoom: 2 }, shape },
+    });
+    expect(simulateShape).toHaveBeenCalledOnce();
+    expect(runtime.fold).not.toHaveBeenCalled();
+    // Saved with no positions, folded part way: only Pose, folding it again, has its model.
+    expect(await given({ mode: 'simulated', foldPercent: 75, view: own })).toEqual({
+      status: 'view-refused',
+      needsPose: true,
+    });
+    // Shown another way: no camera of a simulation is its.
+    expect(await given(CP)).toEqual({ status: 'view-refused' });
   });
 
   it('says the region cannot be simulated', async () => {

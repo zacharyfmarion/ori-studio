@@ -17,6 +17,7 @@ import {
   type CapturedPicture,
   type CaptureStepRequest,
   type CpCaptureRuntime,
+  type ViewRefused,
 } from '../../diagram/capture/captureFolded';
 import type { KnownCreases } from '../../diagram/capture/captureCreases';
 import type { CarriedFlatPose, PoseCarrySource } from '../../diagram/capture/poseCarry';
@@ -236,12 +237,8 @@ export type DiagramCaptureOutcome =
   | { status: 'unavailable' }
   | { status: 'stopped' }
   | { status: 'discarded' }
-  /**
-   * Another step's view, which the step cannot take as it is shown now
-   * (Copy view from's Apply, `linkedPose.ts`): its creases fold another way
-   * than when it was posed, or it is shown another way. Nothing was written.
-   */
-  | { status: 'view-refused' }
+  /** Another step's view, which the step cannot take as it is shown now (Copy view from's Apply). */
+  | ViewRefused
   | { status: 'busy' }
   | { status: 'read-only' }
   /** The step owns its pattern, and the capture asked for Edit's: nothing was written. */
@@ -557,7 +554,7 @@ export interface PictureLook {
 /** What a capture reads of the pattern it is taken from. */
 export type CapturedPattern = Pick<
   DiagramPattern,
-  'id' | 'document' | 'sheetPaper' | 'simulateFlat' | 'heldSpots' | 'givenOrder'
+  'id' | 'document' | 'sheetPaper' | 'simulateFlat' | 'simulateShape' | 'heldSpots' | 'givenOrder'
 >;
 
 /**
@@ -581,6 +578,7 @@ export function captureStepRequest(
     ...(request.viewApplied ? { viewApplied: true } : {}),
     style,
     simulateFlat: pattern.simulateFlat,
+    simulateShape: pattern.simulateShape,
     sheetPaper: pattern.sheetPaper,
     spreadStart,
     hold: request.hold,

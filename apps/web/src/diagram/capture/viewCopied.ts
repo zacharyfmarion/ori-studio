@@ -10,6 +10,8 @@ export function viewCopiedRender(render: DiagramCpRender): DiagramViewCopiedRend
       return 'folded_flat';
     case 'crease-pattern':
       return 'crease_pattern';
+    case 'simulated':
+      return 'simulated';
     default:
       return null;
   }

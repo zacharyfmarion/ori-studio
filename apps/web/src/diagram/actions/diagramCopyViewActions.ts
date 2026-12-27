@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next';
 import { formatStepCount, formatStepRanges } from '../../lib/steps/stepRanges';
 import type { DiagramStepsRun } from '../../store/workspaceStore/diagramCapture';
 import type { CopyViewSource, CopyViewSources } from '../capture/copyViewSources';
-import type { StepLeftWhy } from '../capture/passedStepViews';
+import type { SourceUnread, StepLeftWhy } from '../capture/passedStepViews';
 import { countOf, stepsLeft, type StepsGivenView } from '../capture/stepsGivenView';
 import type { StepViewMode } from '../capture/stepViewCarry';
 
@@ -15,9 +15,9 @@ import type { StepViewMode } from '../capture/stepViewCarry';
  * Out of Pose, the same row for the steps selected, one or several
  * (`implementation-plans/diagram-batch-copy-view.md`).
  *
- * The row is always there for a step shown in 3D, flat or as a crease
- * pattern, held with its reason when nothing can be copied, so the rows under
- * it never move; the reason sits in a place kept for it under the controls.
+ * The row is always there for a step shown in 3D, flat, as a crease pattern
+ * or Simulated, held with its reason when nothing can be copied, so the rows
+ * under it never move; the reason sits in a place kept for it under the controls.
  * Text says only what blocks: a view the press is still working out, or one
  * being read, says nothing.
  *
@@ -50,13 +50,19 @@ export type DiagramCopyViewApply =
   | { kind: 'not-carried'; why: 'different-mode' | 'paper-size' | 'too-little-kept' }
   /** One step's model could not be read, or the step open in Pose cannot be posed: its link is gone. */
   | { kind: 'unread'; whose: 'source' | 'target' }
+  /** The chosen step, Simulated and folded part way, keeps no model to carry its view by, which only Pose has. */
+  | { kind: 'pose-source' }
   /**
    * The step open in Pose needs a Refresh first: its link is out of date, so
    * its picture is not of what Apply would pose; its creases fold another way
    * than when it was posed, so it refused the view; or it is a Fold step's
    * flat picture keeping no faces on the paper, which a Refresh keeps.
    */
-  | { kind: 'refresh-target' };
+  | { kind: 'refresh-target' }
+  /** The step selected, Simulated and folded part way, keeps no model to draw again, which only Pose has. */
+  | { kind: 'pose-target' }
+  /** The step open in Pose shows its picture until Fold Again: its model is an earlier version's. */
+  | { kind: 'fold-again' };
 
 export interface DiagramCopyViewState {
   target: DiagramCopyViewTarget;
@@ -141,7 +147,22 @@ function shownAs(t: TFunction, mode: StepViewMode, number: number): string {
         'Step {{number}} is a crease pattern',
         { number }
       );
+    case 'simulated':
+      return t('panels:diagram.pose.copyViewShownSimulated', 'Step {{number}} is Simulated', {
+        number,
+      });
   }
+}
+
+/** That step `number`, Simulated, has no model to copy its view by until Pose folds it again. */
+function sourceNeedsPoseReason(t: TFunction, number: number): string {
+  return t(
+    'panels:diagram.pose.copyViewPoseSource',
+    'Open step {{number}} in Pose to copy its view',
+    {
+      number,
+    }
+  );
 }
 
 /** Why the step before the open one, or before the `several` selected, cannot give its view; null when it can. */
@@ -169,6 +190,8 @@ function previousHeldReason(
       return t('panels:diagram.pose.copyViewNoFaces', 'Refresh step {{number}} to copy its view', {
         number,
       });
+    case 'needs-pose':
+      return sourceNeedsPoseReason(t, number);
     case 'past-newer-card':
       return t(
         'panels:diagram.pose.copyViewNewerTurn',
@@ -176,6 +199,20 @@ function previousHeldReason(
         { number }
       );
   }
+}
+
+/**
+ * Why no step of `sources` shown the way a view is wanted can give it: the
+ * step before's own reason, or that another has to be opened in Pose first.
+ * Null when none is shown that way.
+ */
+function onlyHeldReason(
+  t: TFunction,
+  { previous, toPose }: CopyViewSources,
+  previousReason: string | null
+): string | null {
+  if (isOnlyHeld(previous)) return previousReason;
+  return toPose ? sourceNeedsPoseReason(t, toPose.number) : null;
 }
 
 /** Why no step can be chosen at all: Perspective, or none shown this way. */
@@ -192,6 +229,8 @@ function rowHeldReason(t: TFunction, target: DiagramCopyViewTarget): string {
         'panels:diagram.pose.copyViewNoneCreasePattern',
         'No other step is shown as a crease pattern'
       );
+    case 'simulated':
+      return t('panels:diagram.pose.copyViewNoneSimulated', 'No other step is Simulated');
   }
 }
 
@@ -226,11 +265,13 @@ function sameReason(t: TFunction, number: number): string {
   return t('panels:diagram.pose.copyViewSame', 'Same view as step {{number}}', { number });
 }
 
-/** That the view of step `number` could not be read. */
-function sourceUnreadReason(t: TFunction, number: number): string {
-  return t('panels:diagram.pose.copyViewSourceUnread', 'Step {{number}}’s view couldn’t be read', {
-    number,
-  });
+/** Why the view of step `number` is not to be had: it could not be read, or Pose has to fold its model again. */
+function sourceUnreadReason(t: TFunction, why: SourceUnread, number: number): string {
+  return why === 'needs-pose'
+    ? sourceNeedsPoseReason(t, number)
+    : t('panels:diagram.pose.copyViewSourceUnread', 'Step {{number}}’s view couldn’t be read', {
+        number,
+      });
 }
 
 /** Why Apply is held for the chosen step, numbered `number`; null when it is not. */
@@ -245,14 +286,31 @@ function applyHeldReason(t: TFunction, apply: DiagramCopyViewApply, number: numb
       return notCarriedReason(t, apply.why, number);
     case 'unread':
       return apply.whose === 'source'
-        ? sourceUnreadReason(t, number)
+        ? sourceUnreadReason(t, 'unread', number)
         : t('panels:diagram.pose.copyViewTargetUnread', 'This step’s view couldn’t be read');
+    case 'pose-source':
+      return sourceUnreadReason(t, 'needs-pose', number);
     case 'refresh-target':
       return t(
         'panels:diagram.pose.copyViewRefreshTarget',
         'Refresh this step to copy a view onto it'
       );
+    case 'pose-target':
+      return t(
+        'panels:diagram.pose.copyViewPoseTarget',
+        'Open this step in Pose to copy a view onto it'
+      );
+    case 'fold-again':
+      return t(
+        'panels:diagram.pose.copyViewFoldAgain',
+        'Fold this step again to copy a view onto it'
+      );
   }
+}
+
+/** Why a source's view is not to be had, as {@link applyHeldReason} says it. */
+export function unreadApply(why: SourceUnread): DiagramCopyViewApply {
+  return why === 'needs-pose' ? { kind: 'pose-source' } : { kind: 'unread', whose: 'source' };
 }
 
 /** Why the one step a view was given to is left as it is, as {@link applyHeldReason} says it. */
@@ -265,6 +323,8 @@ export function leftApply(why: StepLeftWhy): DiagramCopyViewApply {
       return { kind: 'not-carried', why };
     case 'needs-refresh':
       return { kind: 'refresh-target' };
+    case 'needs-pose':
+      return { kind: 'pose-target' };
     case 'unread':
       return { kind: 'unread', whose: 'target' };
     // The list holds no step past a newer build's card, so only an edit since the choice.
@@ -290,6 +350,13 @@ function leftReason(
       return notShownReason(t, mode, steps, count);
     case 'needs-refresh':
       return needRefreshReason(t, steps, count);
+    case 'needs-pose':
+      return t('panels:diagram.pose.copyViewLeftPose', {
+        count,
+        steps,
+        defaultValue_one: '{{steps}} must be opened in Pose first',
+        defaultValue_other: '{{steps}} must be opened in Pose first',
+      });
     case 'unread':
       return t('panels:diagram.pose.copyViewLeftUnread', {
         count,
@@ -355,6 +422,13 @@ function notShownReason(t: TFunction, mode: StepViewMode, steps: string, count: 
         defaultValue_one: '{{steps}} isn’t shown as a crease pattern',
         defaultValue_other: '{{steps}} aren’t shown as a crease pattern',
       });
+    case 'simulated':
+      return t('panels:diagram.pose.copyViewLeftNotSimulated', {
+        count,
+        steps,
+        defaultValue_one: '{{steps}} isn’t Simulated',
+        defaultValue_other: '{{steps}} aren’t Simulated',
+      });
   }
 }
 
@@ -396,9 +470,9 @@ function stepsLeftLine(
 /**
  * What Apply does, as its tooltip says it: a folded step takes the layer
  * spread with the view (`implementation-plans/diagram-copy-view-spread.md`),
- * and in 3D the light, which is fixed to the view
- * (`implementation-plans/diagram-step-light.md`, D9); a crease pattern has
- * no layers.
+ * and in 3D or Simulated the light, which is fixed to the view
+ * (`implementation-plans/diagram-step-light.md`, D9); a crease pattern and a
+ * simulated step have no layers to spread.
  */
 function applyHint(t: TFunction, target: DiagramCopyViewTarget, number: number): string {
   switch (target) {
@@ -412,6 +486,12 @@ function applyHint(t: TFunction, target: DiagramCopyViewTarget, number: number):
       return t(
         'panels:diagram.pose.copyViewApply3dHint',
         'Give this step the view, layer spread and light of step {{number}}',
+        { number }
+      );
+    case 'simulated':
+      return t(
+        'panels:diagram.pose.copyViewApplySimulatedHint',
+        'Give this step the view and light of step {{number}}',
         { number }
       );
     default:
@@ -440,6 +520,13 @@ function applyStepsHint(t: TFunction, mode: StepViewMode, count: number, number:
         defaultValue_one: 'Give {{count}} step the view, layer spread and light of step {{number}}',
         defaultValue_other:
           'Give {{count}} steps the view, layer spread and light of step {{number}}',
+      });
+    case 'simulated':
+      return t('panels:diagram.pose.copyViewApplyStepsSimulatedHint', {
+        count,
+        number,
+        defaultValue_one: 'Give {{count}} step the view and light of step {{number}}',
+        defaultValue_other: 'Give {{count}} steps the view and light of step {{number}}',
       });
     case 'folded-flat':
       return t('panels:diagram.pose.copyViewApplyStepsSpreadHint', {
@@ -517,9 +604,9 @@ function rowAround(
 }
 
 /**
- * The Copy view from row for a step shown in 3D, flat or as a crease
- * pattern. Previous step is chosen until another entry is, and is held — the
- * dropdown empty — when the step before cannot give its view; an entry
+ * The Copy view from row for a step shown in 3D, flat, as a crease pattern
+ * or Simulated. Previous step is chosen until another entry is, and is held —
+ * the dropdown empty — when the step before cannot give its view; an entry
  * chosen that is no longer listed is no choice.
  */
 export function buildDiagramCopyViewRow(
@@ -537,9 +624,8 @@ export function buildDiagramCopyViewRow(
   // One reason, the first that holds: the row's — the step before's own where it is shown this
   // way but cannot give its view — then the step before's while it stays chosen, then Apply's.
   const reason = nothing
-    ? state.target !== 'perspective' && isOnlyHeld(previous)
-      ? previousReason
-      : rowHeldReason(t, state.target)
+    ? ((state.target !== 'perspective' ? onlyHeldReason(t, state.sources, previousReason) : null) ??
+      rowHeldReason(t, state.target))
     : chosen
       ? applyReason
       : state.chosen.kind === 'previous'
@@ -578,6 +664,7 @@ export function buildDiagramCopyViewRow(
 function isOnlyHeld(previous: CopyViewSource | null): boolean {
   switch (previous?.gives.kind) {
     case 'no-faces':
+    case 'needs-pose':
     case 'picture-only':
     case 'past-newer-card':
       return true;
@@ -595,8 +682,8 @@ export interface DiagramBatchCopyViewState {
   chosen: DiagramCopyViewChoice | null;
   /** How the chosen step shows its paper; null with none chosen. */
   mode: StepViewMode | null;
-  /** What each step but the chosen one comes to; null while that is worked out, `unread` where the chosen step's own view cannot be read. */
-  came: StepsGivenView | 'unread' | null;
+  /** What each step but the chosen one comes to; null while that is worked out, or why the chosen step's own view cannot be read. */
+  came: StepsGivenView | SourceUnread | null;
   /** Every step's number, by its id. */
   numbers: ReadonlyMap<string, number>;
   /** How many of them could give a view, and take one, after a Refresh: asked only when no step can now. */
@@ -624,13 +711,13 @@ interface CameTo {
 
 function cameTo(
   t: TFunction,
-  came: StepsGivenView | 'unread',
+  came: StepsGivenView | SourceUnread,
   numbers: ReadonlyMap<string, number>,
   mode: StepViewMode,
   number: number
 ): CameTo {
-  if (came === 'unread') {
-    const reason = sourceUnreadReason(t, number);
+  if (typeof came === 'string') {
+    const reason = sourceUnreadReason(t, came, number);
     return { given: 0, reason, inFull: reason };
   }
   const given = countOf(came, 'given');
@@ -682,7 +769,7 @@ function rowOfOne(
 /** What Apply comes to for the one step `came` tells of, as Pose's row takes it. */
 function applyToOne(came: DiagramBatchCopyViewState['came']): DiagramCopyViewApply {
   if (came === null) return { kind: 'reading' };
-  if (came === 'unread') return { kind: 'unread', whose: 'source' };
+  if (typeof came === 'string') return unreadApply(came);
   const [given = 'given'] = came.values();
   if (given === 'given') return { kind: 'ready' };
   return given === 'same' ? { kind: 'same' } : leftApply(given);
@@ -798,16 +885,17 @@ function duringStepsRun(
   };
 }
 
-/** Why no step can be chosen for several: they need a Refresh, the step before's own reason, or no other is shown as they are. */
+/** Why no step can be chosen for several: they need a Refresh, what holds the ones shown as they are, or no other is. */
 function nothingToChooseReason(
   t: TFunction,
   { sources, needRefresh }: Pick<DiagramBatchCopyViewState, 'sources' | 'needRefresh'>,
   previousReason: string | null
 ): string | null {
   if (needRefresh > 0) return needRefreshReason(t, formatStepCount(needRefresh, t), needRefresh);
-  return isOnlyHeld(sources.previous)
-    ? previousReason
-    : t('panels:diagram.pose.copyViewNoneSameWay', 'No other step is shown the same way');
+  return (
+    onlyHeldReason(t, sources, previousReason) ??
+    t('panels:diagram.pose.copyViewNoneSameWay', 'No other step is shown the same way')
+  );
 }
 
 /**

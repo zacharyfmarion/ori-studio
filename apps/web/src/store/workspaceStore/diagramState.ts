@@ -98,12 +98,13 @@ export function isDiagramAnnotating(
 }
 
 /**
- * Whether Turn Model is on for the step open in Pose's 3D view
+ * Whether Turn Model is on for the step open in a live view of Pose's
  * (`implementation-plans/pose-floor-rotation.md`, L7, L10): on, with the
  * detail showing Pose — open, and not annotating ({@link isDiagramAnnotating})
  * — on a diagram that can change, for a crease pattern's or a Fold step's
- * picture shown in 3D. The toggle is kept across steps and modes, so this,
- * not the stored flag, is what Escape asks before it puts it down.
+ * picture shown in 3D, or a crease pattern's shown Simulated. The toggle is
+ * kept across steps and modes, so this, not the stored flag, is what Escape
+ * asks before it puts it down.
  */
 export function isDiagramTurningModel(
   state: Pick<
@@ -118,8 +119,8 @@ export function isDiagramTurningModel(
   const { diagram, diagramDetail, diagramSelectedStepId } = state;
   if (!state.diagramPoseTurnModel || state.diagramReadOnly || diagramDetail === null) return false;
   if (!diagram || diagramSelectedStepId === null || isDiagramAnnotating(state)) return false;
-  const source = stepById(diagram, diagramSelectedStepId)?.source;
-  return posedRenderOf(source)?.mode === 'folded-3d';
+  const mode = posedRenderOf(stepById(diagram, diagramSelectedStepId)?.source)?.mode;
+  return mode === 'folded-3d' || mode === 'simulated';
 }
 
 /**
