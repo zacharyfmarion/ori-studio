@@ -140,7 +140,7 @@ describe.skipIf(!wasmAvailable)('refolding creases whose layers have no order', 
     expect(foldConflictOutlines(refolded)).toEqual(foldConflictOutlines(folded));
   });
 
-  it('gives the folded model back on one undo', async () => {
+  it('gives the folded model back on one undo, and takes it again on a redo', async () => {
     const { id, snapshot } = await refoldedCrossed();
     expect(snapshot?.outcome).toBe('Contradiction');
     await state().undo();
@@ -149,11 +149,13 @@ describe.skipIf(!wasmAvailable)('refolding creases whose layers have no order', 
     expect(back.snapshot?.outcome).toBe('Solved');
     expect(primitives(back)).toBeGreaterThan(0);
     expect(foldConflictOutlines(back)).toEqual([]);
+    await state().redo();
+    expect(figureOf(id)).toMatchObject({ status: 'ready', displayStyle: 'Transparent3' });
+    expect(foldConflictOutlines(figureOf(id))).toHaveLength(2);
   });
 
-  it('is Paper again once the creases fold', async () => {
-    const { id, displayStyle } = await refoldedCrossed();
-    expect(displayStyle).toBe('Transparent3');
+  /** Take the second mountain out again, and refold. */
+  async function mend(id: string): Promise<OristudioCpFoldedFigureEntry> {
     const [from, to] = CROSSED;
     const crossing = lineIds(
       ({ color, a, b }) =>
@@ -162,9 +164,14 @@ describe.skipIf(!wasmAvailable)('refolding creases whose layers have no order', 
     );
     expect(crossing).toHaveLength(1);
     await state().executeOristudioCpCommand('LineSegmentDelete', { line_ids: crossing });
-
     await expect(refold(id)).resolves.toBe(true);
-    const mended = figureOf(id);
+    return figureOf(id);
+  }
+
+  it('is Paper again once the creases fold', async () => {
+    const { id, displayStyle } = await refoldedCrossed();
+    expect(displayStyle).toBe('Transparent3');
+    const mended = await mend(id);
     expect(mended.snapshot?.outcome).toBe('Solved');
     expect(mended.displayStyle).toBe('Paper5');
     expect(foldConflictOutlines(mended)).toEqual([]);
@@ -176,14 +183,11 @@ describe.skipIf(!wasmAvailable)('refolding creases whose layers have no order', 
     expect(primitives(wireframe)).toBeGreaterThan(0);
     expect(foldConflictOutlines(wireframe)).toHaveLength(2);
 
-    await open(HALVED);
-    const { id } = await fold();
-    await verbs.setFoldedFigureDisplayStyle(id, 'Transparent3', t);
-    await state().executeOristudioCpCommand('CreaseMakeValley', {
-      line_ids: lineIds(({ color }) => color === 'Red1'),
-    });
-    await expect(refold(id)).resolves.toBe(true);
-    expect(figureOf(id)).toMatchObject({ status: 'ready', displayStyle: 'Transparent3' });
+    const xray = await refoldedCrossed('Transparent3');
+    expect(xray.snapshot?.outcome).toBe('Contradiction');
+    const mended = await mend(xray.id);
+    expect(mended.snapshot?.outcome).toBe('Solved');
+    expect(mended.displayStyle).toBe('Transparent3');
   });
 
   it('shows creases no order works for, where no two faces are to blame', async () => {
@@ -209,7 +213,9 @@ describe.skipIf(!wasmAvailable)('refolding creases whose layers have no order', 
     const contradicted = await fold();
     await verbs.setFoldedFigureDisplayStyle(contradicted.id, 'Paper5', t);
     expect(figureOf(contradicted.id)).toEqual(contradicted);
-    expect(state().error?.message).toBe('Layer order couldn’t be determined for this figure.');
+    expect(state().error?.message).toBe(
+      'This fold has no layer order, so it can’t be drawn as paper'
+    );
 
     await open(pleated('mountain'));
     const unordered = await fold();

@@ -25,7 +25,12 @@ import {
 } from '../../../analytics';
 import type { FoldMode, FoldVerdict, HeldFaceVia } from '../../../analytics';
 import { projectFromSnapshot } from '../../../engine/snapshotMapper';
-import type { FoldArtifacts, FoldDocument, OptimizationReport } from '../../../engine/types';
+import type {
+  FoldArtifacts,
+  FoldDocument,
+  OptimizationReport,
+  WasmErrorEnvelope,
+} from '../../../engine/types';
 import {
   DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
   emptyOristudioCpSelection,
@@ -216,6 +221,11 @@ import {
   reportedSolutions,
   sameFoldedOrder,
 } from '../../../cp-workspace/folded/foldedFigureState';
+import { foldedFigureDraws } from '../../../cp-workspace/folded/foldedFigureCapabilities';
+import {
+  foldedFigureStyleBlock,
+  refoldedDisplayStyle,
+} from '../../../cp-workspace/folded/foldedFigureDisplayStyle';
 import {
   foldedFiguresAtRest,
   foldedSelectionAtRest,
@@ -1121,21 +1131,6 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
   }
 
   /**
-   * Whether a completed fold actually produced something to draw.
-   *
-   * A fold can return without a result: a global flat-foldability contradiction
-   * concludes at the transparent development with no layer ordering
-   * (`conclude_with_contradiction`). Mirrors the canvas's own renderability test
-   * so "we will show this" and "we will keep this" cannot disagree.
-   */
-  function isDrawableFoldResult(
-    snapshot: OristudioCpFoldedFigureEntry['snapshot'],
-    renderSnapshot: OristudioCpFoldedFigureEntry['renderSnapshot']
-  ): boolean {
-    return Boolean(renderSnapshot?.primitives.length || snapshot?.wireframe);
-  }
-
-  /**
    * The analytics verdict for a fold that produced a drawable figure.
    *
    * Reads the kernel's own `outcome` rather than re-deriving it from
@@ -1272,10 +1267,16 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
    * Put a figure back exactly as it was and report why, for a refold that could
    * not produce a replacement. The figure itself was never invalid — the crease
    * pattern is — so destroying it would lose work over someone else's problem.
+   * `why` is a sentence for the user, or the engine's error whole: `humanizeError`
+   * picks its sentence by the code.
    */
-  function restorePreviousFigure(previous: OristudioCpFoldedFigureEntry, message: string): boolean {
+  function restorePreviousFigure(
+    previous: OristudioCpFoldedFigureEntry,
+    why: string | WasmErrorEnvelope
+  ): boolean {
     restorePreviousFigureQuietly(previous);
-    set({ oristudioCpError: message, error: { code: 'invalid_operation', message } });
+    const error = typeof why === 'string' ? { code: 'invalid_operation', message: why } : why;
+    set({ oristudioCpError: error.message, error });
     return false;
   }
 
@@ -1379,7 +1380,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         foldedFigureIndex(figure.id),
         select
       );
-      if (!isDrawableFoldResult(folded.snapshot, renderSnapshot)) {
+      if (!foldedFigureDraws({ renderSnapshot })) {
         await free();
         return false;
       }
@@ -1857,7 +1858,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
           foldedFigureIndex(figure.id),
           select
         );
-        if (!isDrawableFoldResult(result.snapshot, renderSnapshot)) {
+        if (!foldedFigureDraws({ renderSnapshot })) {
           await giveBack();
           restorePreviousFigureQuietly(figure);
           return { status: 'refused', reason: 'not-drawn' };
@@ -1918,7 +1919,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         restorePreviousFigureQuietly(figure);
         return { status: 'stopped' };
       }
-      restorePreviousFigure(figure, engineError(error).message);
+      restorePreviousFigure(figure, engineError(error));
       return { status: 'refused', reason: 'not-drawn' };
     } finally {
       release();
@@ -2326,7 +2327,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       const shown = foldedFigureLayerOrder(
         layerOrderRecordFromSource(resolution.record, EDIT_PAPER_FRAME)
       );
-      if (!isDrawableFoldResult(result.snapshot, renderSnapshot) || !shown.ok) {
+      if (!foldedFigureDraws({ renderSnapshot }) || !shown.ok) {
         await giveBack();
         return keepFigureLayerOrderFlagged(figure, held, refused(), landing, report);
       }
@@ -2370,7 +2371,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
       // Its figure moved on while it folded: the new fold is gone, and there is nothing to put back.
       if (error instanceof FoldMovedOn) return false;
       if (isFoldCancellation(error)) return restorePreviousFigureQuietly(figure);
-      return restorePreviousFigure(figure, engineError(error).message);
+      return restorePreviousFigure(figure, engineError(error));
     }
   }
 
@@ -3913,7 +3914,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         // selection the Euler gate rejects lands as a `ready` figure that draws
         // nothing and says nothing — a placed canvas object with no content, on
         // the one path where the user has no earlier figure to compare it to.
-        if (!isDrawableFoldResult(result.snapshot, renderSnapshot)) {
+        if (!foldedFigureDraws({ renderSnapshot })) {
           await freeOristudioCpFoldedFigure(result.handle).catch(() => {});
           completed('not-drawable', result.snapshot.discovered_fold_cases);
           return discardFoldedFigureDraft(
@@ -4385,6 +4386,13 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         return false;
       }
 
+      // The controls hold it back; for a call that reaches here without them.
+      const blocked = foldedFigureStyleBlock(figure, displayStyle, i18n.t);
+      if (blocked !== null) {
+        set({ oristudioCpError: blocked, error: { code: 'invalid_operation', message: blocked } });
+        return false;
+      }
+
       // A 3D figure's picture is made here, not by the kernel, so a style change
       // is a re-projection rather than a round trip. Ungated it would reach
       // `folded_figure_render_snapshot`, whose `flat(handle)` rejects a spatial
@@ -4583,8 +4591,8 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
 
     /**
      * Re-run the fold for a figure whose source creases have changed, keeping
-     * the figure itself: same id, placement, display style, model and starting
-     * face, new geometry.
+     * the figure itself: same id, placement, display style (while the new fold
+     * has it: `refoldedDisplayStyle`), model and starting face, new geometry.
      *
      * Oriedita refolds in place only when the creases are *unchanged*, and
      * discards the figure when they differ (`FoldingServiceImpl.fold`). We
@@ -4685,10 +4693,12 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
           }
           landing.check(result.handle);
           const camera = defaultFolded3dCamera(result.render, result.snapshot.model.state);
+          // A 3D fold has Paper with or without an order.
+          const style = refoldedDisplayStyle(figure, 'Paper5');
           const scene = project3dScene(
             result.render,
             result.snapshot,
-            figure.displayStyle,
+            style.displayStyle,
             camera,
             // The frame is resized to the refolded geometry below, so the
             // picture is built at that frame and not at the one being replaced.
@@ -4708,6 +4718,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
                     ...(layerOrder ? { layerOrder } : {}),
                     handle: result.handle,
                     status: 'ready',
+                    ...style,
                     snapshot: null,
                     folded3d: result.snapshot,
                     renderSnapshot: null,
@@ -4751,7 +4762,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         } catch (error) {
           if (error instanceof FoldMovedOn) return await foldLandedOnNothing(error);
           if (isFoldCancellation(error)) return restorePreviousFigureQuietly(figure);
-          return restorePreviousFigure(figure, engineError(error).message);
+          return restorePreviousFigure(figure, engineError(error));
         } finally {
           atRest();
         }
@@ -4785,18 +4796,20 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
             runId
           )
         );
+        // Layers with no order are a result, as for a first fold: drawn
+        // see-through, the two faces at fault red on the crease pattern.
+        const style = refoldedDisplayStyle(figure, result.snapshot.display_style);
         const renderSnapshot = await landing.picture(
           result.handle,
-          figure.displayStyle,
+          style.displayStyle,
           foldedFigureIndex(figure.id),
           true
         );
-        // A fold that *returns* has not necessarily produced anything: a global
-        // flat-foldability contradiction concludes at the transparent
-        // development with no layer ordering and nothing to draw. Swapping that
-        // in would replace a perfectly good figure with an empty one, so treat
-        // it exactly like a throw and keep what the user is looking at.
-        if (!isDrawableFoldResult(result.snapshot, renderSnapshot)) {
+        // A fold that *returns* has not necessarily produced anything: its
+        // picture can be empty. Swapping that in would replace a perfectly good
+        // figure with an empty one, so treat it exactly like a throw and keep
+        // what the user is looking at.
+        if (!foldedFigureDraws({ renderSnapshot })) {
           await freeOristudioCpFoldedFigure(result.handle).catch(() => {});
           return restorePreviousFigure(
             figure,
@@ -4813,6 +4826,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
                   ...withoutSavedSpreadScene(candidate),
                   handle: result.handle,
                   status: 'ready',
+                  ...style,
                   snapshot: result.snapshot,
                   // The other half of the kind swap: a figure whose creases have
                   // since been made classic refolds flat, and must stop claiming
@@ -4854,7 +4868,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         // Stopping one is the same no-op with nothing to say about it.
         if (error instanceof FoldMovedOn) return await foldLandedOnNothing(error);
         if (isFoldCancellation(error)) return restorePreviousFigureQuietly(figure);
-        return restorePreviousFigure(figure, engineError(error).message);
+        return restorePreviousFigure(figure, engineError(error));
       } finally {
         atRest();
       }
@@ -5660,7 +5674,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         // Its figure moved on while it folded: the new fold is gone, and there is nothing to put back.
         if (error instanceof FoldMovedOn) return false;
         if (isFoldCancellation(error)) return restorePreviousFigureQuietly(figure);
-        return restorePreviousFigure(figure, engineError(error).message);
+        return restorePreviousFigure(figure, engineError(error));
       } finally {
         atRest();
       }
@@ -5685,8 +5699,8 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
         return { status: 'blocked' };
       }
       const model = figure.snapshot.model;
-      const notDrawn = (message: string): OristudioCpFigureSolutionStep => {
-        restorePreviousFigure(figure, message);
+      const notDrawn = (why: string | WasmErrorEnvelope): OristudioCpFigureSolutionStep => {
+        restorePreviousFigure(figure, why);
         return { status: 'not-drawn' };
       };
 
@@ -5779,7 +5793,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
           restorePreviousFigureQuietly(figure);
           return { status: 'stopped' };
         }
-        return notDrawn(engineError(error).message);
+        return notDrawn(engineError(error));
       } finally {
         atRest();
         turn.end(

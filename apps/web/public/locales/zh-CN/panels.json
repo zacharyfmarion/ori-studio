@@ -250,6 +250,7 @@
       "layerOrderSolution": "解 {{number}}",
       "layerOrderUndetermined": "无法确定此模型的层序。",
       "layerOrderWaiting": "正在查找其层序",
+      "paperNeedsLayerOrder": "此折叠没有层序，因此无法以纸张显示",
       "pitch": "俯仰",
       "placement": "位置",
       "pose": "姿态",

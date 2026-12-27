@@ -7824,7 +7824,8 @@
     "common:capability.saveCopyToNewFile": "c1e495ab4a5c",
     "menu:file.saveCopy": "609665ca37af",
     "dialogs:saveCopy.filename": "6305eb6721a4",
-    "dialogs:saveCopy.title": "f11bf8fcfddf"
+    "dialogs:saveCopy.title": "f11bf8fcfddf",
+    "panels:cpProperties.folded.paperNeedsLayerOrder": "2eed07a76fed"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15651,7 +15652,8 @@
     "common:capability.saveCopyToNewFile": "c1e495ab4a5c",
     "menu:file.saveCopy": "609665ca37af",
     "dialogs:saveCopy.filename": "6305eb6721a4",
-    "dialogs:saveCopy.title": "f11bf8fcfddf"
+    "dialogs:saveCopy.title": "f11bf8fcfddf",
+    "panels:cpProperties.folded.paperNeedsLayerOrder": "2eed07a76fed"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -23480,7 +23482,8 @@
     "common:capability.saveCopyToNewFile": "c1e495ab4a5c",
     "menu:file.saveCopy": "609665ca37af",
     "dialogs:saveCopy.filename": "6305eb6721a4",
-    "dialogs:saveCopy.title": "f11bf8fcfddf"
+    "dialogs:saveCopy.title": "f11bf8fcfddf",
+    "panels:cpProperties.folded.paperNeedsLayerOrder": "2eed07a76fed"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -30829,7 +30832,8 @@
     "common:capability.saveCopyToNewFile": "c1e495ab4a5c",
     "menu:file.saveCopy": "609665ca37af",
     "dialogs:saveCopy.filename": "6305eb6721a4",
-    "dialogs:saveCopy.title": "f11bf8fcfddf"
+    "dialogs:saveCopy.title": "f11bf8fcfddf",
+    "panels:cpProperties.folded.paperNeedsLayerOrder": "2eed07a76fed"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -38178,7 +38182,8 @@
     "common:capability.saveCopyToNewFile": "c1e495ab4a5c",
     "menu:file.saveCopy": "609665ca37af",
     "dialogs:saveCopy.filename": "6305eb6721a4",
-    "dialogs:saveCopy.title": "f11bf8fcfddf"
+    "dialogs:saveCopy.title": "f11bf8fcfddf",
+    "panels:cpProperties.folded.paperNeedsLayerOrder": "2eed07a76fed"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -46005,7 +46010,8 @@
     "common:capability.saveCopyToNewFile": "c1e495ab4a5c",
     "menu:file.saveCopy": "609665ca37af",
     "dialogs:saveCopy.filename": "6305eb6721a4",
-    "dialogs:saveCopy.title": "f11bf8fcfddf"
+    "dialogs:saveCopy.title": "f11bf8fcfddf",
+    "panels:cpProperties.folded.paperNeedsLayerOrder": "2eed07a76fed"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -53832,7 +53838,8 @@
     "common:capability.saveCopyToNewFile": "c1e495ab4a5c",
     "menu:file.saveCopy": "609665ca37af",
     "dialogs:saveCopy.filename": "6305eb6721a4",
-    "dialogs:saveCopy.title": "f11bf8fcfddf"
+    "dialogs:saveCopy.title": "f11bf8fcfddf",
+    "panels:cpProperties.folded.paperNeedsLayerOrder": "2eed07a76fed"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -61181,6 +61188,7 @@
     "common:capability.saveCopyToNewFile": "c1e495ab4a5c",
     "menu:file.saveCopy": "609665ca37af",
     "dialogs:saveCopy.filename": "6305eb6721a4",
-    "dialogs:saveCopy.title": "f11bf8fcfddf"
+    "dialogs:saveCopy.title": "f11bf8fcfddf",
+    "panels:cpProperties.folded.paperNeedsLayerOrder": "2eed07a76fed"
   }
 }

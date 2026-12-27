@@ -588,6 +588,40 @@ describe('PropertySheetView', () => {
     expect(onCommit.mock.calls).toEqual([['displayStyle']]);
   });
 
+  it.each(['beside', 'stacked'] as const)(
+    'greys the one choice a %s field holds back, which commits nothing',
+    (layout) => {
+      const commit = vi.fn();
+      render(
+        sheetOf({
+          id: 'displayStyle',
+          kind: 'segmented',
+          layout,
+          label: 'Render as',
+          support: 'supported',
+          options: [
+            { id: 'paper', label: 'Paper', reason: 'No layer order' },
+            { id: 'wireframe', label: 'Wireframe' },
+            { id: 'xray', label: 'X-ray' },
+          ],
+          protocol: 'discrete',
+          value: 'xray',
+          commit,
+        })
+      );
+      const options = [...container!.querySelectorAll<HTMLButtonElement>('[aria-pressed]')];
+      expect(options.map((option) => option.getAttribute('aria-disabled'))).toEqual([
+        'true',
+        null,
+        null,
+      ]);
+      act(() => options[0]?.click());
+      expect(commit).not.toHaveBeenCalled();
+      act(() => options[1]?.click());
+      expect(commit).toHaveBeenCalledWith('wireframe');
+    }
+  );
+
   it('draws a segmented field’s credit beside its label, in either layout, and none for a field without one', () => {
     const spreadBy = (layout: 'beside' | 'stacked', credit?: 'affine-spread'): PropertyField => ({
       id: 'spreadKind',

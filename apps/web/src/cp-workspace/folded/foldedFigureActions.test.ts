@@ -685,6 +685,11 @@ describe('Layer order…, the dialog’s entry on a figure (H3)', () => {
       expect(
         foldedFigureNotice(tp, { ...detached, sourceFingerprint: 'cs1:another' })
       ).toMatchObject({ label: 'Not applied' });
+      // Refolded into creases with no layer order: the dialog has nothing to open on.
+      const unordered = { outcome: 'Contradiction', discovered_fold_cases: 0 } as const;
+      expect(
+        foldedFigureNotice(tp, { ...detached, snapshot: { ...plain.snapshot!, ...unordered } })
+      ).toMatchObject({ label: 'Not applied', action: null });
       // Taken up by an Apply, or let go with Dismiss: nothing to show.
       for (const settled of ['reattached', 'dismissed'] as const) {
         expect(
