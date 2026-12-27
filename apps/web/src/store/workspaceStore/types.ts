@@ -92,6 +92,7 @@ import type {
   DiagramPlaceReset,
 } from '../../diagram/document/diagramDocument';
 import type { ReadDiagram } from '../../diagram/document/diagramFile';
+import type { LinkedText, StepLink } from '../../diagram/stepLinks/stepLinkText';
 import type { DiagramStepPlacePatch } from '../../diagram/document/stepPlace';
 import type { AnnotateTool } from '../../diagram/annotate/annotateTools';
 import type { SanitizeNotice } from '../../diagram/upload/svgSanitize';
@@ -2812,12 +2813,14 @@ export interface DiagramSliceActions {
    * outlives its diagram is dropped, not written into the one that replaced it.
    * `session` names one sitting at the field (`TextAreaRow` passes one per
    * focus): successive commits of a session are one undo step, as long as
-   * nothing else was recorded in between.
+   * nothing else was recorded in between. `links` are the numbers in `text`
+   * that follow their steps (`diagram/stepLinks/`); absent, those already in
+   * the instruction follow what changed.
    */
   setDiagramStepText: (
     stepId: string,
     text: string,
-    options?: { loadId?: number; session?: number }
+    options?: { loadId?: number; session?: number; links?: readonly StepLink[] }
   ) => boolean;
   /**
    * Add uploaded pictures, already imported, as one undo step (D2's insertion
@@ -3008,7 +3011,9 @@ export interface DiagramSliceActions {
    * one sitting at a label's field: its commits are one undo step, as an
    * instruction's are. `loadId` drops an edit that outlived its diagram.
    * `selectPathNode` selects a node of the selected arrow afterwards (null:
-   * none; absent: as it was). Whether anything changed.
+   * none; absent: as it was). `links`: the text of each mark named, by id, with
+   * the numbers in it that follow their steps, as the edit leaves it. Whether
+   * anything changed.
    */
   editDiagramAnnotations: (
     stepId: string,
@@ -3019,6 +3024,7 @@ export interface DiagramSliceActions {
       selectPathNode?: number | null;
       session?: number;
       loadId?: number;
+      links?: Readonly<Record<string, LinkedText>>;
     }
   ) => boolean;
   /** Turn or flip an upload's picture; refused for a step `poseBlocker` names. */

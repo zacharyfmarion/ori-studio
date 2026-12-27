@@ -37,12 +37,15 @@ import {
   stepDiagramCardKey,
   type DiagramAnnotation,
   type DiagramIdFactory,
+  type DiagramDocument,
   type DiagramStep,
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
 import { marksInWindow } from '../zoom/stepView';
 import { stepWindow, unitsMove } from '../zoom/zoomFrames';
 import { stepReach, type PictureBox } from '../zoom/zoomModel';
+import { linkedAt, type LinkedText } from '../stepLinks/stepLinkText';
+import { linkedHere, stepOrder } from '../stepLinks/stepLinks';
 import {
   DIVISIONS_OFFSET_MM,
   PICTURE_REACH,
@@ -74,6 +77,11 @@ export interface DiagramAnnotationClipboardPayload {
   pastes: Readonly<Record<string, number>>;
   /** The view they were copied from; absent from a step with no picture. */
   view?: DiagramAnnotationView;
+  /** The words of those with a step number linked in them (`diagram/stepLinks/`), by their ids, and the steps then. */
+  links?: {
+    readonly texts: Readonly<Record<string, LinkedText>>;
+    readonly order: readonly string[];
+  };
 }
 
 /** The view a step's marks are drawn on now: its picture's and its units; null for a step with no picture. */
@@ -107,13 +115,31 @@ export const PASTE_DIVISIONS_OFFSET_MM = 2.5;
 export function annotationClipboard(
   annotations: readonly KnownDiagramAnnotation[],
   stepId: string,
-  { cut = false, view }: { cut?: boolean; view?: DiagramAnnotationView } = {}
+  {
+    cut = false,
+    view,
+    document,
+  }: {
+    cut?: boolean;
+    view?: DiagramAnnotationView;
+    /** The diagram they are copied from, for the step numbers linked in them. */
+    document?: DiagramDocument | null;
+  } = {}
 ): DiagramAnnotationClipboardPayload {
+  const texts = Object.fromEntries(
+    annotations.flatMap(({ id }) => {
+      const linked = linkedAt(document?.stepLinks, id);
+      return linked ? [[id, linked]] : [];
+    })
+  );
   return {
     kind: 'diagram-annotations',
     annotations: [...annotations],
     pastes: cut ? {} : { [stepId]: 1 },
     ...(view ? { view } : {}),
+    ...(document && Object.keys(texts).length > 0
+      ? { links: { texts, order: stepOrder(document) } }
+      : {}),
   };
 }
 
@@ -200,6 +226,21 @@ export function pastedAnnotations(
       id: newId('annotation'),
     }));
   });
+}
+
+/** The linked words of the `copies` a paste makes in `document` ({@link pastedAnnotations}), by the copies' ids. */
+export function pastedLinks(
+  document: DiagramDocument,
+  { annotations, links }: DiagramAnnotationClipboardPayload,
+  copies: readonly KnownDiagramAnnotation[]
+): Readonly<Record<string, LinkedText>> {
+  return Object.fromEntries(
+    annotations.flatMap(({ id }, index) => {
+      const linked = linkedAt(links?.texts, id);
+      const copy = copies[index];
+      return linked && copy ? [[copy.id, linkedHere(document, linked, links!.order)]] : [];
+    })
+  );
 }
 
 /** The clipboard once its annotations have been pasted on `stepId` again. */

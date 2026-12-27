@@ -168,6 +168,8 @@
   "diagramExport": {
     "arrowsLeftOut": "Las flechas de ampliación solo se imprimen en las páginas; los archivos de pasos las omiten.",
     "bleedNote": "con {{bleed}} mm de sangrado",
+    "brokenLinkStep": "Se eliminó un paso al que se refiere el paso {{steps}}, así que su número se imprime como «?».",
+    "brokenLinkSteps": "Se eliminaron pasos a los que se refieren los pasos {{steps}}, así que sus números se imprimen como «?».",
     "confirmPdf": "Exportar PDF",
     "confirmSvg": "Exportar SVG",
     "confirmZip": "Exportar {{format}} en un ZIP",

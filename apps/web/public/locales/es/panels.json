@@ -1191,6 +1191,7 @@
       "goToEdit": "Ir a Editar",
       "lightingChanged": "Cambió la iluminación",
       "link": "Vincular…",
+      "linkBroken": "Paso vinculado eliminado",
       "locked": "Creado con una versión más reciente de Ori Studio",
       "lockedTurn": "Creado con una versión más reciente de Ori Studio",
       "missing": "Falta el patrón",
@@ -2057,6 +2058,15 @@
       "presentation": "Presentación",
       "reveal": "Capas visibles",
       "revealHint": "Arrastra para mostrar las capas · Desplaza para ampliar"
+    },
+    "stepLink": {
+      "broken": "Se eliminó el paso vinculado. Elige otro o escribe encima.",
+      "button": "Número de paso",
+      "first": "Haz clic en un paso",
+      "hint": "Vincular a un paso (#)",
+      "last": "Haz clic en el último paso de un intervalo",
+      "list": "Vincular a un paso",
+      "unlink": "Desvincular"
     },
     "stepPane": {
       "allSteps": "Todos los pasos",

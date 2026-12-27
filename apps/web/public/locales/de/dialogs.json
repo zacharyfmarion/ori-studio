@@ -166,6 +166,8 @@
   "diagramExport": {
     "arrowsLeftOut": "Vergrößerungspfeile werden nur auf die Seiten gedruckt; die Schrittdateien lassen sie weg.",
     "bleedNote": "mit {{bleed}} mm Anschnitt",
+    "brokenLinkStep": "Ein Schritt, auf den Schritt {{steps}} verweist, wurde gelöscht; seine Nummer wird als „?“ gedruckt.",
+    "brokenLinkSteps": "Schritte, auf die die Schritte {{steps}} verweisen, wurden gelöscht; ihre Nummern werden als „?“ gedruckt.",
     "confirmPdf": "PDF exportieren",
     "confirmSvg": "SVG exportieren",
     "confirmZip": "{{format}}-Dateien als ZIP exportieren",

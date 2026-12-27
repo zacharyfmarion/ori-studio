@@ -23,7 +23,6 @@ import {
   foldArrowShapeOf,
   hookLookOf,
   isSolidArrow,
-  LABEL_MAX_LENGTH,
   PLEAT_KINKS,
   pleatKinks,
   pushShapeOf,
@@ -57,7 +56,7 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import { shortcutLabelForAction } from '../../keyboard/shortcuts';
 import { useShortcutResolution } from '../../store/shortcutStore';
 import { ActionList } from '../ui/ActionList';
-import { FieldRow, NumberRow, SegmentedRow, TextAreaRow, ToggleRow } from '../ui/fieldRows';
+import { FieldRow, NumberRow, SegmentedRow, ToggleRow } from '../ui/fieldRows';
 import { Notice } from '../ui/Notice';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import {
@@ -73,6 +72,7 @@ import { DiagramDivisionsControls } from './DiagramDivisionsControls';
 import { DiagramInspectorHeader } from './DiagramInspectorHeader';
 import { DiagramLayerList, DiagramLayerRow, DiagramLayersHeader } from './DiagramLayerList';
 import { DiagramLayersSplit } from './DiagramLayersSplit';
+import { DiagramMarkTextRow } from './DiagramMarkTextRow';
 import { DiagramLineTypeMark } from './DiagramLineTypeMark';
 import { DiagramMarkColorRow } from './DiagramMarkColorRow';
 import { DiagramPathNodeControls } from './DiagramPathNodeControls';
@@ -449,17 +449,14 @@ function SelectedMarks({
         />
       )}
       {only && carriesText(only.kind) && (
-        <TextAreaRow
+        <DiagramMarkTextRow
           key={keyOf('text')}
-          label={t('panels:diagram.annotations.text', 'Text')}
-          value={only.text ?? ''}
-          rows={1}
-          singleLine
-          maxLength={LABEL_MAX_LENGTH}
-          disabled={!editable}
+          mark={only}
+          stepId={step.id}
+          editable={editable}
           fieldRef={field}
           onEscape={annotations.finishText}
-          onCommit={(text, session) => annotations.setText(only.id, text, session)}
+          onCommit={annotations.setText}
         />
       )}
       {rotations.length === marks.length && (

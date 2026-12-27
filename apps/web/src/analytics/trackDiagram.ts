@@ -80,6 +80,8 @@ import type {
   DiagramRotationTarget,
   DiagramStepOpenedMode,
   DiagramInstructionEditedVia,
+  DiagramStepLinkAction,
+  DiagramStepLinkPlace,
   DiagramStepOpenedVia,
   DiagramStyleChoiceName,
   DiagramTitleBlockBand,
@@ -174,6 +176,18 @@ export function trackDiagramSimulationFoldedAgain(): void {
  */
 export function trackDiagramInstructionEdited(via: DiagramInstructionEditedVia): void {
   track(ANALYTICS_EVENTS.diagramInstructionEdited, { via });
+}
+
+/**
+ * A step's number in a text was linked to its step, or let go: `typed` once a
+ * sitting at the field, `picked` once a visit to the list. Placed by hand: a
+ * field is no menu action. Never the words, the numbers or the steps.
+ */
+export function trackDiagramStepLinkChanged(
+  action: DiagramStepLinkAction,
+  place: DiagramStepLinkPlace
+): void {
+  track(ANALYTICS_EVENTS.diagramStepLinkChanged, { action, place });
 }
 
 /** A step opened in detail, and in which half. */

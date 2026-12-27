@@ -9,7 +9,7 @@
  *   newer build's: kept apart ({@link DiagramNewerFields.foldLines}) and
  *   written back with them.
  */
-import { finiteNumber, isRecord } from '../../lib/documentFile';
+import { finiteNumber, isRecord, newerFields } from '../../lib/documentFile';
 import type {
   DiagramFoldLines,
   DiagramNewerFields,
@@ -19,15 +19,6 @@ import type {
 
 const FIELD_KEYS: ReadonlySet<string> = new Set(['on', 'steps']);
 const SWITCH_KEYS: ReadonlySet<string> = new Set(['on', 'removed']);
-
-/** The fields of `value` with no name in `known`; null for none. */
-function unnamed(
-  value: Record<string, unknown>,
-  known: ReadonlySet<string>
-): Record<string, unknown> | null {
-  const fields = Object.entries(value).filter(([key]) => !known.has(key));
-  return fields.length > 0 ? Object.fromEntries(fields) : null;
-}
 
 function readStretch(value: unknown): DiagramSheetStretch | null {
   if (!Array.isArray(value) || value.length !== 4) return null;
@@ -65,10 +56,10 @@ export function readFoldLines(value: unknown): {
     const read = readSwitch(entry);
     if (!read) continue;
     steps.push([id, read]);
-    const fields = unnamed(entry as Record<string, unknown>, SWITCH_KEYS);
+    const fields = newerFields(entry as Record<string, unknown>, SWITCH_KEYS);
     if (fields) stepFields.push([id, fields]);
   }
-  const fields = unnamed(value, FIELD_KEYS);
+  const fields = newerFields(value, FIELD_KEYS);
   const on = typeof value.on === 'boolean' ? value.on : undefined;
   return {
     ...(on !== undefined || steps.length > 0

@@ -168,6 +168,8 @@
   "diagramExport": {
     "arrowsLeftOut": "As setas de ampliação são impressas só nas páginas; os arquivos de passo as deixam de fora.",
     "bleedNote": "com {{bleed}} mm de sangria",
+    "brokenLinkStep": "Um passo a que o passo {{steps}} se refere foi excluído, então o número dele é impresso como “?”.",
+    "brokenLinkSteps": "Passos a que os passos {{steps}} se referem foram excluídos, então os números deles são impressos como “?”.",
     "confirmPdf": "Exportar PDF",
     "confirmSvg": "Exportar SVG",
     "confirmZip": "Exportar {{format}} em ZIP",

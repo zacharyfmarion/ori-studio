@@ -6,6 +6,7 @@ import {
 } from '../../analytics';
 import type { DiagramMarksActionVia, DiagramShapedArrowKind } from '../../analytics/events';
 import type { WorkspaceState } from '../../store/workspaceStore/types';
+import type { LinkedText } from '../stepLinks/stepLinkText';
 import {
   isKnownAnnotation,
   stepById,
@@ -38,7 +39,12 @@ export function applyAnnotationEdit(
   {
     via = 'keys',
     ...options
-  }: { loadId?: number; session?: number; via?: DiagramMarksActionVia } = {}
+  }: {
+    loadId?: number;
+    session?: number;
+    via?: DiagramMarksActionVia;
+    links?: Readonly<Record<string, LinkedText>>;
+  } = {}
 ): boolean {
   const before = shapes ? annotationIn(workspace.diagram, stepId, shapes.annotationId) : null;
   const flipped = flips ? annotationIn(workspace.diagram, stepId, flips.annotationId) : null;

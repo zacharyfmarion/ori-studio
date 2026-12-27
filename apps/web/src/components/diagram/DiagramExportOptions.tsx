@@ -227,6 +227,7 @@ export function DiagramExportOptions({
 
       {(binding.empty.length > 0 ||
         binding.cut.length > 0 ||
+        binding.brokenLinks.length > 0 ||
         (printed && (outsideMargin || overflowing)) ||
         (!printed && binding.placed > 0) ||
         binding.missing.length > 0 ||
@@ -293,6 +294,11 @@ export function DiagramExportOptions({
             )}
             {binding.cut.length > 0 && (
               <li>{cutSentence(t, steps(binding.cut), binding.cut.length)}</li>
+            )}
+            {binding.brokenLinks.length > 0 && (
+              <li>
+                {brokenLinkSentence(t, steps(binding.brokenLinks), binding.brokenLinks.length)}
+              </li>
             )}
             {!printed && binding.enlargeArrows > 0 && (
               <li>
@@ -370,6 +376,21 @@ function cutSentence(t: TFunction, steps: string, count: number): string {
     : t(
         'dialogs:diagramExport.cutSteps',
         'The instructions of steps {{steps}} don’t fit and are cut.',
+        { steps }
+      );
+}
+
+/** The sentence about the step numbers that lost their steps, chosen as {@link emptySentence}'s is. */
+function brokenLinkSentence(t: TFunction, steps: string, count: number): string {
+  return count === 1
+    ? t(
+        'dialogs:diagramExport.brokenLinkStep',
+        'A step that step {{steps}} refers to was deleted, so its number prints as “?”.',
+        { steps }
+      )
+    : t(
+        'dialogs:diagramExport.brokenLinkSteps',
+        'Steps that steps {{steps}} refer to were deleted, so their numbers print as “?”.',
         { steps }
       );
 }
