@@ -6,6 +6,11 @@ Delete Extra Vertices should also remove the extra vertices on auxiliary
 (cyan) lines. Today an aux line left in pieces, for example a diagonal split at
 three points where nothing else meets it, survives the command unchanged.
 
+**Corrected in December 2026.** The pass built here also joined an aux line
+where a crease crosses it, which took away the only point drawing could snap to.
+It now leaves the aux line split there: see
+[snap-to-uncut-crossings.md](snap-to-uncut-crossings.md).
+
 ## Approach
 
 Upstream (`FoldLineSet.del_V_all` / `del_V_all_cc`) cannot do this: its

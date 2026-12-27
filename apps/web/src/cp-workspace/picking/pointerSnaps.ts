@@ -86,8 +86,8 @@ export function snapDrawPoint(
   operationId: OristudioCpOperationId | undefined
 ): { point: Point; snapped: boolean; kind?: CpSnapTarget['kind'] } {
   if (!document) return { point: rawPoint, snapped: false };
-  // Insert vertex also snaps to crease crossings; every other tool keeps
-  // Oriedita's point snap exactly. See `snapsToCreaseCrossings`.
+  // A crossing nothing is cut at is as good as a vertex to a tool that puts a
+  // point. See `snapsToCreaseCrossings`.
   const nearestTarget = snapsToCreaseCrossings(operationId)
     ? nearestCpJunctionTarget
     : nearestOrieditaDrawPointTarget;
@@ -145,10 +145,15 @@ export function firstPickKind(
   pointPriorityModel: number
 ): 'point' | 'line' {
   if (!document) return 'point';
-  // A crease endpoint / paper corner / bare point within the tight radius wins
-  // outright — grid points are excluded here so a click near a grid point on a
-  // crease still falls through to the line contest below.
-  const vertex = nearestOrieditaDrawPointTarget(
+  // A crossing with no vertex counts while the click can snap to it. With that
+  // off it would put a point beside the crossing instead of picking the crease.
+  const nearestPointTarget = viewport.snapToVertices
+    ? nearestCpJunctionTarget
+    : nearestOrieditaDrawPointTarget;
+  // A crease endpoint / crossing / paper corner / bare point within the tight
+  // radius wins outright — grid points are excluded here so a click near a grid
+  // point on a crease still falls through to the line contest below.
+  const vertex = nearestPointTarget(
     document,
     rawPoint,
     bounds,
@@ -156,7 +161,7 @@ export function firstPickKind(
     pointPriorityModel
   );
   if (vertex && vertex.distance <= pointPriorityModel) return 'point';
-  const point = nearestOrieditaDrawPointTarget(
+  const point = nearestPointTarget(
     document,
     rawPoint,
     bounds,

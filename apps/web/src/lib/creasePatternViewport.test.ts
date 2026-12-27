@@ -809,6 +809,30 @@ describe('nearestCpJunctionTarget', () => {
     ).toMatchObject({ kind: 'vertex', point: { x: 0, y: 0 } });
   });
 
+  /**
+   * Real files are full of these: an end computed onto another line lands a
+   * rounding to one side of it. The vertex is there, and it is what was hit.
+   */
+  it('calls an end that rounding carried past the other line that end', () => {
+    const tee = patternOf([segment(-10, 0, 10, 0), segment(0, -1e-12, 0, 10)]);
+
+    expect(
+      nearestCpJunctionTarget(tee, { x: 0.4, y: 0.4 }, ORIEDITA_PAPER_BOUNDS, options, 4)
+    ).toMatchObject({ kind: 'vertex', point: { x: 0, y: -1e-12 } });
+  });
+
+  /**
+   * A crease traced along an aux line, or a line drawn twice. Rounding sets the
+   * two a hair apart, to cross in the middle of nowhere.
+   */
+  it('sees no crossing between two lines that lie along each other', () => {
+    const traced = patternOf([segment(-20, 0, 20, 0), segment(-10, 1e-12, 10, -1e-12)]);
+
+    expect(
+      nearestCpJunctionTarget(traced, { x: 0, y: 0.5 }, ORIEDITA_PAPER_BOUNDS, options, 4)
+    ).toBeNull();
+  });
+
   it('ignores parallel creases and creases that do not reach each other', () => {
     const apart = patternOf([
       segment(-10, 0, 10, 0),
@@ -869,15 +893,23 @@ describe('snapping near the cursor', () => {
     return { x: segment.a.x + dx * t, y: segment.a.y + dy * t };
   }
 
+  /** How far `p` is off the line, to its left or (negative) its right. */
+  function offLine(p: Point, { a, b }: Segment): number {
+    const run = { x: b.x - a.x, y: b.y - a.y };
+    return (run.x * (p.y - a.y) - run.y * (p.x - a.x)) / Math.hypot(run.x, run.y);
+  }
+
+  /** Where the two cross: each ends on both sides of the other, by more than the weld distance. */
   function crossingOf(first: Segment, second: Segment): Point | null {
+    const spans = (line: Segment, other: Segment) => {
+      const [a, b] = [offLine(line.a, other), offLine(line.b, other)];
+      return Math.min(a, b) < -2.5e-4 && Math.max(a, b) > 2.5e-4;
+    };
+    if (!spans(first, second) || !spans(second, first)) return null;
     const r = { x: first.b.x - first.a.x, y: first.b.y - first.a.y };
     const s = { x: second.b.x - second.a.x, y: second.b.y - second.a.y };
-    const denominator = r.x * s.y - r.y * s.x;
-    if (denominator === 0) return null;
     const offset = { x: second.a.x - first.a.x, y: second.a.y - first.a.y };
-    const t = (offset.x * s.y - offset.y * s.x) / denominator;
-    const u = (offset.x * r.y - offset.y * r.x) / denominator;
-    if (t <= 0 || t >= 1 || u <= 0 || u >= 1) return null;
+    const t = (offset.x * s.y - offset.y * s.x) / (r.x * s.y - r.y * s.x);
     return { x: first.a.x + r.x * t, y: first.a.y + r.y * t };
   }
 

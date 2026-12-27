@@ -34,14 +34,20 @@ const say = (creases: readonly ChangedCrease[]) =>
 /** What changes, in words. */
 const change = (now: Crease[], next: Crease[], patch?: Partial<StepPattern>) => {
   const found = changedCreases(pattern(now), pattern(next, patch));
-  return found && { folds: say(found.folds), creases: say(found.creases), turns: found.turns };
+  return (
+    found && {
+      folds: say(found.folds),
+      turned: say(found.turned),
+      creases: say(found.creases),
+    }
+  );
 };
 
 const ACROSS: Crease = ['valley', -0.5, 0, 0.5, 0];
 
 describe('what a next pattern changes', () => {
   it('is nothing between the same creases, however each cuts them up and whichever way it draws them', () => {
-    const same = { folds: [], creases: [], turns: false };
+    const same = { folds: [], turned: [], creases: [] };
     expect(change([ACROSS], [ACROSS])).toEqual(same);
     const pieces: Crease[] = [
       ['valley', 0.5, 0, 0.1, 0],
@@ -52,7 +58,7 @@ describe('what a next pattern changes', () => {
   });
 
   it('is a fold where there was no crease, or one lying flat', () => {
-    expect(change([], [ACROSS])).toMatchObject({ folds: ['valley -0.5 0 0.5 0'], turns: false });
+    expect(change([], [ACROSS])).toMatchObject({ folds: ['valley -0.5 0 0.5 0'], turned: [] });
     expect(change([['flat', -0.5, 0, 0.5, 0]], [ACROSS])).toMatchObject({
       folds: ['valley -0.5 0 0.5 0'],
       creases: [],
@@ -64,20 +70,24 @@ describe('what a next pattern changes', () => {
     expect(change([half], [ACROSS])!.folds).toEqual(['valley -0.1 0 0.5 0']);
   });
 
-  it('says a fold that turns the other way turns, and does not call it new', () => {
+  it('tells a fold that turns the other way from a new one', () => {
     const over: Crease = ['mountain', -0.5, 0, 0.5, 0];
-    expect(change([ACROSS], [over])).toEqual({ folds: [], creases: [], turns: true });
+    expect(change([ACROSS], [over])).toEqual({
+      folds: [],
+      turned: ['mountain -0.5 0 0.5 0'],
+      creases: [],
+    });
     // The stretch it adds past it is new; what it had turns.
     expect(change([['valley', -0.5, 0, 0, 0]], [over])).toEqual({
       folds: ['mountain 0 0 0.5 0'],
+      turned: ['mountain -0.5 0 0 0'],
       creases: [],
-      turns: true,
     });
   });
 
   it('is a crease left lying flat only where the paper had none, its edge among them', () => {
     const flat: Crease = ['flat', 0, -0.5, 0, 0.5];
-    expect(change([], [flat])).toEqual({ folds: [], creases: ['flat 0 -0.5 0 0.5'], turns: false });
+    expect(change([], [flat])).toEqual({ folds: [], turned: [], creases: ['flat 0 -0.5 0 0.5'] });
     expect(change([['valley', 0, -0.5, 0, 0.5]], [flat])).toMatchObject({ creases: [] });
     expect(change([], [['flat', -0.5, -0.5, 0.5, -0.5]])).toMatchObject({ creases: [] });
   });
@@ -85,8 +95,8 @@ describe('what a next pattern changes', () => {
   it('is nothing for a fold that opens or a crease that goes', () => {
     expect(change([ACROSS, ['flat', 0, -0.5, 0, 0.5]], [])).toEqual({
       folds: [],
+      turned: [],
       creases: [],
-      turns: false,
     });
   });
 

@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createGlStateMachine } from '@treemaker/origami-simulator/testing';
 import type { PaperScene, ScenePoint } from '../../lib/paper/paperScene';
 import { face, line, sceneOf } from '../../lib/paper/paperScene.fixtures';
-import { DEFAULT_PAPER_STYLE, type Pen } from '../../lib/paper/paperStyle';
 import { FOLD_VIDEO_SIZES } from './foldVideo';
 import { foldVideoLayout, type FoldVideoBox } from './foldVideoLayout';
 import { FoldVideoPatternOverPaper } from './foldVideoPatternOverPaper';
@@ -11,6 +10,7 @@ interface Stroke {
   color: string;
   width: number;
   points: ScenePoint[];
+  dash: number[];
 }
 
 /** What the pattern was last drawn with, in the picture's own pixels. */
@@ -19,6 +19,7 @@ let strokes: Stroke[] = [];
 /** A canvas that keeps the strokes made on it. */
 class StandInCanvas {
   private points: ScenePoint[] = [];
+  private dash: number[] = [];
   private readonly pen = {
     canvas: this,
     strokeStyle: '',
@@ -30,7 +31,7 @@ class StandInCanvas {
     lineTo: (x: number, y: number) => this.points.push([x, y]),
     stroke: () => {
       const { strokeStyle: color, lineWidth: width } = this.pen;
-      strokes.push({ color, width, points: this.points });
+      strokes.push({ color, width, points: this.points, dash: this.dash });
     },
     fillRect: () => {
       strokes = [];
@@ -38,7 +39,9 @@ class StandInCanvas {
     translate: () => undefined,
     closePath: () => undefined,
     fill: () => undefined,
-    setLineDash: () => undefined,
+    setLineDash: (runs: number[]) => {
+      this.dash = runs;
+    },
   };
 
   constructor(
@@ -69,10 +72,9 @@ function patternOf(width = 100, height = 100): PaperScene {
   ]);
 }
 
-const ABOVE = { captions: true, pattern: true, phone: true };
+const ABOVE = { captions: true, pattern: 'above', phone: true } as const;
 const FIRST = {
   pattern: patternOf(),
-  style: DEFAULT_PAPER_STYLE,
   background: '#ffffff',
   size: FOLD_VIDEO_SIZES.tall,
 };
@@ -83,9 +85,9 @@ function easel() {
   const painter = new FoldVideoPatternOverPaper(machine.gl);
   return {
     drawn: () => machine.calls.get('texImage2D') ?? 0,
-    draw({ pattern, style, background, size }: typeof FIRST): FoldVideoBox {
+    draw({ pattern, background, size }: typeof FIRST): FoldVideoBox {
       const box = foldVideoLayout(ABOVE, size).pattern!;
-      painter.draw({ step: 0, pattern, box }, style, background, size);
+      painter.draw({ step: 0, pattern, box }, background, size);
       const event = machine.events.at(-1)!;
       if (event.kind !== 'draw') throw new Error('Nothing was laid over the picture.');
       const [x, up, width, height] = event.draw.state.viewport;
@@ -94,10 +96,9 @@ function easel() {
   };
 }
 
-const strokeOf = (pen: Pen) => strokes.find(({ color }) => color === pen.color);
 const middle = ({ x, y, width, height }: FoldVideoBox) => [x + width / 2, y + height / 2] as const;
 
-describe('drawing a crease pattern above the model', () => {
+describe('drawing a crease pattern next to the model', () => {
   it.each([
     ['a square', 100, 100],
     ['a long strip', 400, 100],
@@ -116,34 +117,38 @@ describe('drawing a crease pattern above the model', () => {
       ScenePoint,
     ];
     expect((right - left) / (bottom - top)).toBeCloseTo(w / h, 9);
-    const pen = (DEFAULT_PAPER_STYLE.edges.width * 1080) / 405;
+    const pen = Math.max(...strokes.map((stroke) => stroke.width));
     expect(left - taken.x).toBeGreaterThanOrEqual(pen / 2);
     expect(taken.y + taken.height - bottom).toBeGreaterThanOrEqual(pen / 2);
   });
 
   it.each([1080, 2160])(
-    'has the model’s pens in a picture %d wide: a point is a 405th of that',
+    'tells mountains from valleys by color alone, and what the step folds by its weight, in a picture %d wide',
     (width) => {
-      easel().draw({ ...FIRST, size: { width, height: (width * 16) / 9 } });
-      const pen = DEFAULT_PAPER_STYLE.valleyDiagramCreases;
-      expect(strokeOf(pen)!.width).toBeCloseTo((pen.width * width) / 405, 9);
+      const looks = [
+        ['aux', '#d3d5da', 0.35],
+        ['mountain', '#f2aeb0', 0.5],
+        ['valley', '#adc4f1', 0.5],
+        ['diagram-mountain', '#db1f24', 1.125],
+        ['diagram-valley', '#1c5cd9', 1.125],
+        ['edge', '#231f20', 0.5],
+      ] as const;
+      const lines = looks.map(([role], k) => line(role, [0, 10 * k], [100, 10 * k]));
+      const size = { width, height: (width * 16) / 9 };
+      easel().draw({ ...FIRST, pattern: sceneOf(lines), size });
+      expect(strokes.map(({ color, width, dash }) => [color, width, dash])).toEqual(
+        // A point is a 405th of the picture.
+        looks.map(([, color, points]) => [color, expect.closeTo((points * width) / 405, 9), []])
+      );
     }
   );
 
-  it('shows the creases the paper has already, though the style hides a model’s', () => {
-    const { pen } = DEFAULT_PAPER_STYLE.auxCreases;
-    const style = { ...DEFAULT_PAPER_STYLE, auxCreases: { visible: false, pen } };
-    easel().draw({ ...FIRST, style });
-    expect(strokeOf(pen)).toBeDefined();
-  });
-
-  it('is drawn once, and again for another step, style, background or size', () => {
+  it('is drawn once, and again for another step, background or size', () => {
     const { draw, drawn } = easel();
     let shown = FIRST;
     [
       {},
       { pattern: patternOf() },
-      { style: { ...DEFAULT_PAPER_STYLE } },
       { background: '#000000' },
       { size: { width: 540, height: 960 } },
     ].forEach((change, k) => {
