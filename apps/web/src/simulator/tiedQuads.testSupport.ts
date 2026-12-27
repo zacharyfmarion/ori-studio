@@ -12,13 +12,13 @@ type Crease = [from: number, to: number, assignment: 'M' | 'V' | 'B'];
 
 /**
  * A pattern as the crease-pattern kernel exports one, turned by the angle of a
- * 3-4-5 triangle: no side stays upright, where every engine's rounding agrees,
- * and the corners are the same to the last digit on any machine.
+ * 20-21-29 triangle: no side stays upright, where every engine's rounding
+ * agrees, and the corners are the same to the last digit on any machine.
  */
 function exported(points: [number, number][], creases: Crease[], faces: number[][]): FoldDocument {
   return {
     file_spec: 1.2,
-    vertices_coords: points.map(([x, y]) => [0.6 * x - 0.8 * y, 0.8 * x + 0.6 * y]),
+    vertices_coords: points.map(([x, y]) => [(20 * x - 21 * y) / 29, (21 * x + 20 * y) / 29]),
     edges_vertices: creases.map(([from, to]) => [from, to]),
     edges_assignment: creases.map(([, , assignment]) => assignment),
     faces_vertices: faces,
@@ -142,17 +142,3 @@ export const OTHER_ENGINES: readonly EngineMath[] = [
   roundedOtherwise((bits) => bits - 1n),
   roundedOtherwise((bits) => bits ^ 1n),
 ];
-
-/**
- * An engine whose math is arithmetic, so that its last digits, and what they
- * once decided, are the same on every machine. Its arccosine is the chord of the
- * angle, which puts angles in the same order.
- */
-export const ARITHMETIC_ENGINE: EngineMath = {
-  hypot: (...sides) => {
-    const most = Math.max(...sides.map(Math.abs));
-    if (most === 0) return 0;
-    return most * Math.sqrt(sides.reduce((sum, side) => sum + (side / most) * (side / most), 0));
-  },
-  acos: (cosine) => Math.sqrt(2 - 2 * cosine),
-};

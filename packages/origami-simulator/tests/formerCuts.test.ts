@@ -1,15 +1,16 @@
-// Poses kept from before quads had a rule for a tie (`formerCuts.ts`): the mesh
-// they were made on is told from today's, and they still fit the paper.
+// Poses kept from before quads had a rule for a tie (`formerCuts.ts`): the meshes
+// they were made on are told from today's, and they still fit the paper.
 import { describe, expect, it } from 'vitest';
 import { makeMiura } from '../bench/fixtures.js';
 import {
   createSolverShape,
   EDGES_RECUT_KEY,
-  formerMeshOf,
+  formerMeshesOf,
   OrigamiModel,
   prepareFoldModel,
   ReferenceSolver,
   shapeFromFormerMesh,
+  type FormerMesh,
   type SolverShape,
 } from '../src/index.js';
 import { maxPositionDelta } from '../src/testing.js';
@@ -20,7 +21,7 @@ const ROWS = [0, 3, 5, 8];
 
 /**
  * Rectangles, folded across and down as a map is. Upright and in whole numbers,
- * so both cuts of one come out alike to the last digit in any engine, where the
+ * so both cuts of one come out alike to the last digit in every engine, where the
  * former rule took the first: from the corner a face is listed from. Every other
  * face is listed from one that is not on today's cut.
  */
@@ -65,15 +66,21 @@ const triangles = (indices: Uint32Array): number[][] =>
     ...indices.subarray(face * 3, face * 3 + 3),
   ]);
 
-/** The former mesh as a model of its own, its nodes, edges and creases numbered as `prepared`'s are. */
-function formerModelOf(prepared: PreparedOrigamiModel): OrigamiModel {
-  const former = formerMeshOf(prepared)!;
+/** The one former mesh of a sheet every engine cut alike. */
+function onlyFormerMeshOf(prepared: PreparedOrigamiModel): FormerMesh {
+  const meshes = formerMeshesOf(prepared);
+  expect(meshes).toHaveLength(1);
+  return meshes[0]!;
+}
+
+/** A former mesh as a model of its own, its nodes, edges and creases numbered as `prepared`'s are. */
+function modelOn(prepared: PreparedOrigamiModel, mesh: FormerMesh): OrigamiModel {
   return new OrigamiModel(
     prepareFoldModel(
       {
         ...prepared.fold,
-        edges_vertices: former.edgesVertices,
-        faces_vertices: triangles(former.indices),
+        edges_vertices: mesh.edgesVertices,
+        faces_vertices: triangles(mesh.indices),
       },
       { triangulate: false }
     )
@@ -98,10 +105,10 @@ function posedOn(model: OrigamiModel): SolverShape {
   return shape;
 }
 
-describe('the mesh a sheet had before quads had a tie rule', () => {
-  it('is told by the diagonals that were cut the other way, through a second preparation', () => {
+describe('the meshes a sheet had before quads had a tie rule', () => {
+  it('are told by the diagonals that were cut the other way, through a second preparation', () => {
     const once = prepareFoldModel(map());
-    const recut = once.edgesRecut!.flatMap((is, edge) => (is ? [edge] : []));
+    const { recut } = onlyFormerMeshOf(once);
     expect(recut).toHaveLength(6);
     for (const edge of recut) expect(once.edgesFacet[edge]).toBe(true);
 
@@ -109,16 +116,30 @@ describe('the mesh a sheet had before quads had a tie rule', () => {
     expect(prepareFoldModel(once.fold, { triangulate: false }).edgesRecut).toEqual(once.edgesRecut);
   });
 
-  it('is today’s where no cut was a tie', () => {
+  it('are none but today’s where no cut was a tie', () => {
     const prepared = prepareFoldModel(makeMiura(3, 3));
     expect(prepared.edgesRecut).toBeUndefined();
-    expect(formerMeshOf(prepared)).toBeNull();
+    expect(formerMeshesOf(prepared)).toEqual([]);
   });
 
-  it('cuts each tied face from the corner it is listed from, and winds as today’s does', () => {
+  it('have this engine’s own among them, when it rounds as none of the known ones do', () => {
+    // It makes the diagonal from a rectangle's leftmost corner, today's, a hair
+    // too long, and so took the other in every face.
+    const { hypot } = Math;
+    Math.hypot = (x, y, z) => hypot(x!, y!, z!) * (x! * z! > 0 ? 1 + 1e-12 : 1);
+    try {
+      const prepared = prepareFoldModel(map());
+      const recut = formerMeshesOf(prepared).map((mesh) => mesh.recut.length);
+      expect(recut).toEqual([map().faces_vertices.length, 6]);
+    } finally {
+      Math.hypot = hypot;
+    }
+  });
+
+  it('cut each tied face from the corner it is listed from, and wind as today’s does', () => {
     const sheet = map();
     const prepared = prepareFoldModel(sheet);
-    const former = formerMeshOf(prepared)!;
+    const former = onlyFormerMeshOf(prepared);
     const corners = (faces: number[][]) => faces.map((face) => [...face].sort().join()).sort();
     expect(corners(triangles(former.indices))).toEqual(
       corners(
@@ -137,18 +158,19 @@ describe('the mesh a sheet had before quads had a tie rule', () => {
     };
     expect(triangles(former.indices).map(winding)).toEqual(prepared.facesVertices.map(winding));
     // And its edges are its triangles' sides.
-    expect(formerModelOf(prepared).diagnostics().warnings).toEqual([]);
+    expect(modelOn(prepared, former).diagnostics().warnings).toEqual([]);
   });
 });
 
-describe('a shape kept on that mesh', () => {
+describe('a shape kept on one of them', () => {
   it('holds still on today’s, where it was left', () => {
     const model = new OrigamiModel(prepareFoldModel(map()));
-    const former = formerModelOf(model.prepared);
+    const mesh = onlyFormerMeshOf(model.prepared);
+    const former = modelOn(model.prepared, mesh);
     const kept = posedOn(former);
 
     const solver = new ReferenceSolver(model, { foldPercent: 20 });
-    solver.writeShape(shapeFromFormerMesh(model, kept), true);
+    solver.writeShape(shapeFromFormerMesh(model, mesh, kept), true);
     const left = former.positions;
     expect(Array.from(model.positions)).toEqual(Array.from(left));
     solver.step(1000);
@@ -183,8 +205,9 @@ describe('a shape kept on that mesh', () => {
       ],
     };
     const model = new OrigamiModel(prepareFoldModel(sheet));
-    const { creaseParams, edgesRecut } = model.prepared;
-    expect(edgesRecut!.filter(Boolean)).toHaveLength(2);
+    const { creaseParams } = model.prepared;
+    const mesh = onlyFormerMeshOf(model.prepared);
+    expect(mesh.recut).toHaveLength(2);
     const side = creaseParams.findIndex((crease) => crease.edge === 6);
 
     for (const angle of [190, -190]) {
@@ -197,7 +220,7 @@ describe('a shape kept on that mesh', () => {
         kept.offsets[node * 3] = reach * (Math.cos(turn) - 1);
         kept.offsets[node * 3 + 1] = reach * Math.sin(turn);
       }
-      const { theta } = shapeFromFormerMesh(model, kept);
+      const { theta } = shapeFromFormerMesh(model, mesh, kept);
       creaseParams.forEach((_, crease) =>
         expect(theta[crease]).toBeCloseTo(crease === side ? turn : 0, 5)
       );

@@ -58,11 +58,11 @@ export interface PreparedOrigamiModel {
    */
   edgesFacet: boolean[];
   /**
-   * Per edge, whether it is a diagonal this engine used to cut the other way,
-   * before quads had a tie rule: what tells a pose saved then from another
-   * mesh's (`formerCuts.ts`). Absent when there is none.
+   * Per edge, which engines cut it the other way before quads had a tie rule, a
+   * bit for each, and 0 for an edge that is no such diagonal: what tells a pose
+   * saved then from another sheet's (`formerCuts.ts`). Absent when there is none.
    */
-  edgesRecut?: boolean[];
+  edgesRecut?: number[];
   edgesFoldAngle: Array<number | null>;
   facesVertices: number[][];
   facesEdges: number[][];

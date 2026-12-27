@@ -1,6 +1,6 @@
 import earcut from 'earcut';
 import { auxLinesOf, cutAuxLines, withAuxLinesMapped } from './auxOverlay.js';
-import { EDGES_RECUT_KEY, formerlyCutAcross02 } from './formerCuts.js';
+import { EDGES_RECUT_KEY, enginesThatCutOtherwise } from './formerCuts.js';
 import {
   assignmentFoldAngle,
   buildEdgeIndex,
@@ -61,10 +61,11 @@ export function prepareFoldModel(
   const creaseParams = buildCreaseParams(fold, edgesFaces);
   // Looked up by vertex pair rather than by position, because the degenerate
   // pass above renumbers the edges it keeps.
-  const marked = (keys: Set<number>) =>
-    fold.edges_vertices.map(([a, b]) => keys.has(edgeKey(a, b)));
-  const edgesFacet = marked(facetKeys);
-  const edgesRecut = recutKeys.size > 0 ? marked(recutKeys) : null;
+  const edgesFacet = fold.edges_vertices.map(([a, b]) => facetKeys.has(edgeKey(a, b)));
+  const edgesRecut =
+    recutKeys.size > 0
+      ? fold.edges_vertices.map(([a, b]) => recutKeys.get(edgeKey(a, b)) ?? 0)
+      : null;
 
   return {
     fold: {
@@ -135,20 +136,20 @@ export const EDGES_FACET_KEY = 'oristudio:edges_facet';
  * survives the canonicalisation keeps its flag and one that does not simply has
  * none — for the facets, erring toward drawing a line rather than hiding one.
  */
-function inheritedKeys(fold: FoldDocument, extension: string): Set<number> {
+function inheritedFlags<T>(fold: FoldDocument, extension: string): Map<number, T> {
   const flags = fold[extension];
-  const keys = new Set<number>();
-  if (!Array.isArray(flags) || flags.length !== fold.edges_vertices.length) return keys;
+  const byPair = new Map<number, T>();
+  if (!Array.isArray(flags) || flags.length !== fold.edges_vertices.length) return byPair;
   fold.edges_vertices.forEach(([a, b], index) => {
-    if (flags[index] === true) keys.add(edgeKey(a, b));
+    if (flags[index]) byPair.set(edgeKey(a, b), flags[index] as T);
   });
-  return keys;
+  return byPair;
 }
 
 /**
  * The normalised, triangulated document, and the vertex-pair keys of the edges
  * triangulation invented — see {@link PreparedOrigamiModel.edgesFacet} — and of
- * those it used to cut the other way ({@link PreparedOrigamiModel.edgesRecut}).
+ * those some engine used to cut the other way ({@link PreparedOrigamiModel.edgesRecut}).
  * A document prepared before carries its earlier diagonals under
  * {@link EDGES_FACET_KEY} and {@link EDGES_RECUT_KEY}, and those count too.
  */
@@ -156,10 +157,10 @@ function normalizeFold(
   source: FoldDocument,
   options: PrepareFoldOptions,
   diagnostics: SimulatorDiagnostics
-): { fold: FoldDocument; facetKeys: Set<number>; recutKeys: Set<number> } {
+): { fold: FoldDocument; facetKeys: Set<number>; recutKeys: Map<number, number> } {
   const fold = withAuxLinesMapped(cloneFold(source), (point) => normalizePoint([...point]));
-  const facetKeys = inheritedKeys(fold, EDGES_FACET_KEY);
-  const recutKeys = inheritedKeys(fold, EDGES_RECUT_KEY);
+  const facetKeys = new Set(inheritedFlags<true>(fold, EDGES_FACET_KEY).keys());
+  const recutKeys = inheritedFlags<number>(fold, EDGES_RECUT_KEY);
   fold.vertices_coords = fold.vertices_coords.map((coord) => normalizePoint(coord));
   fold.edges_assignment = fold.edges_vertices.map((_, index) =>
     normalizeAssignment(fold.edges_assignment?.[index])
@@ -509,11 +510,11 @@ function removeDegenerateGeometry(fold: FoldDocument, diagnostics: SimulatorDiag
 
 /**
  * Returns the vertex-pair keys of the diagonals it appended, and adds to
- * `recutKeys` those of the ones it used to cut the other way.
+ * `recutKeys` those of the ones some engine used to cut the other way.
  */
 function triangulateFold(
   fold: FoldDocument,
-  recutKeys: Set<number>,
+  recutKeys: Map<number, number>,
   diagnostics: SimulatorDiagnostics
 ): Set<number> {
   // One O(edges) index, kept in sync as triangulation appends diagonal edges, so
@@ -772,7 +773,7 @@ function triangulateQuad(
   face: number[],
   nextFaces: number[][],
   edgeIndex: Map<number, number>,
-  recutKeys: Set<number>,
+  recutKeys: Map<number, number>,
   threshold: number
 ): void {
   const [v0, v1, v2, v3] = [face[0] ?? 0, face[1] ?? 0, face[2] ?? 0, face[3] ?? 0];
@@ -817,7 +818,8 @@ function triangulateQuad(
   nextFaces.push(...(cutAcross02 ? across02 : across13));
 
   // Only a tie was ever cut the other way.
-  if (tied && formerlyCutAcross02(a, b, c, d) !== cutAcross02) recutKeys.add(edgeKey(from, to));
+  const recut = tied ? enginesThatCutOtherwise([a, b, c, d], cutAcross02) : 0;
+  if (recut) recutKeys.set(edgeKey(from, to), recut);
 }
 
 /**

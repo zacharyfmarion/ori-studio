@@ -29,7 +29,7 @@
  */
 import {
   createSolverShape,
-  formerMeshOf,
+  formerMeshesOf,
   shapeFromFormerMesh,
   type OrigamiModel,
   type PreparedOrigamiModel,
@@ -296,12 +296,13 @@ export function savedSolverShape(
   sheet: SimulatorSheet = modelSheetOf(model)
 ): SolverShape | null {
   if (sheet.key === shape.sheet) return solverShapeOf(sheet, shape.state);
-  const formerMesh = formerMeshOf(model.prepared);
-  if (!formerMesh) return null;
-  const formerSheet = modelSheetOf(model, formerMesh);
-  if (formerSheet.key !== shape.sheet) return null;
-  const formerShape = solverShapeOf(formerSheet, shape.state);
-  return formerShape && shapeFromFormerMesh(model, formerShape);
+  for (const mesh of formerMeshesOf(model.prepared)) {
+    const formerSheet = modelSheetOf(model, mesh);
+    if (formerSheet.key !== shape.sheet) continue;
+    const formerShape = solverShapeOf(formerSheet, shape.state);
+    return formerShape && shapeFromFormerMesh(model, mesh, formerShape);
+  }
+  return null;
 }
 
 /** What pins are taken from: the flat sheet, its triangles, and each triangle's face. */

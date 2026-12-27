@@ -1,23 +1,23 @@
 /**
- * The mesh a pose saved before quads had a tie rule was made on, and how to put
+ * The meshes a pose saved before quads had a tie rule may be of, and how to put
  * that pose on today's.
  *
  * Where a four-cornered face's two cuts are equally good, as on every rectangle,
  * `triangulateQuad` takes the one from its leftmost corner. It used to take
- * whichever the last digit of `Math.hypot` and `Math.acos` favoured, which each
- * JavaScript engine rounds its own way. A pose a diagram keeps is kept only for
- * the very mesh it was made on (`simulatorSheetKey` in apps/web), so those saved
- * by v0.11.0 to v0.14.0, and on the site until the rule, name a mesh that is no
- * longer built. Its nodes are where they were, though, so the pose still fits:
+ * whichever the last digit of `Math.hypot` favoured, which each JavaScript engine
+ * rounds its own way. A pose a diagram keeps is kept only for the very mesh it
+ * was made on (`simulatorSheetKey` in apps/web), so those saved by v0.11.0 to
+ * v0.14.0, and on the site until the rule, name a mesh that is no longer built.
+ * Its nodes are where they were, though, so the pose still fits:
  *
- * - `prepareFoldModel` marks each diagonal this engine used to cut the other way
- *   ({@link PreparedOrigamiModel.edgesRecut}),
- * - {@link formerMeshOf} turns those back, which gives the mesh to recognise, and
- * - {@link shapeFromFormerMesh} moves the pose from it.
+ * - `prepareFoldModel` marks each diagonal that any of those engines cut the
+ *   other way ({@link PreparedOrigamiModel.edgesRecut}),
+ * - {@link formerMeshesOf} turns each engine's back, which gives the meshes to
+ *   recognise, and
+ * - {@link shapeFromFormerMesh} moves the pose from the one it is of.
  *
- * Only in the engine that saved it, as ever: another's rounding is not to be had
- * here. A pose saved since needs none of this, so the file can go, with its three
- * uses, once those older ones need not open.
+ * A pose saved since needs none of this, so the file can go, and the marks with
+ * it, once those older ones need not open.
  */
 import type { OrigamiModel } from './model.js';
 import type { SolverShape } from './solverBackend.js';
@@ -33,41 +33,118 @@ type Point = readonly [number, number, number];
 export const EDGES_RECUT_KEY = 'oristudio:edges_recut';
 
 /**
- * Whether the former rule cut a face, by its corners in order, from the first to
- * the third. Its last digit is what decided, so the functions and the order of
- * the arithmetic stay exactly as they were: tidied, it names other meshes.
+ * `Math.hypot` as the engines that saved poses round it. All but the first are
+ * worked out in arithmetic that rounds alike everywhere, so that each engine
+ * opens what another saved: on 484 real patterns they give the very meshes those
+ * made. The last digit is the whole point, so none of them can be simplified.
  */
-export function formerlyCutAcross02(a: Point, b: Point, c: Point, d: Point): boolean {
-  const side = (p: Point, q: Point) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
-  const [ab, bc, cd, da] = [side(a, b), side(b, c), side(c, d), side(d, a)];
-  const [ac, bd] = [side(a, c), side(b, d)];
-  return (
-    Math.min(smallestAngle(ab, bc, ac), smallestAngle(ac, cd, da)) >=
-    Math.min(smallestAngle(ab, bd, da), smallestAngle(bc, cd, bd))
-  );
-}
+const FORMER_ENGINES: readonly ((x: number, y: number, z: number) => number)[] = [
+  // This one, whichever it is: a browser not worked out here still opens its own.
+  (x, y, z) => Math.hypot(x, y, z),
+  // Chrome. Firefox has a formula of its own, and made the same meshes of them all.
+  chromeHypot,
+  // Safari where a square is added in one step, as on Apple's chips,
+  (x, y, z) => Math.sqrt(plusSquare(plusSquare(y * y, x), z)),
+  // and where that takes two, as in its Intel build.
+  (x, y, z) => Math.sqrt(x * x + y * y + z * z),
+];
 
-/** The angle opposite a triangle's shortest side, via the law of cosines. */
-function smallestAngle(...sides: [number, number, number]): number {
-  const [shortest, mid, longest] = sides.sort((x, y) => x - y) as [number, number, number];
-  const cosine = (mid ** 2 + longest ** 2 - shortest ** 2) / (2 * mid * longest);
-  return Math.acos(Math.max(-1, Math.min(1, cosine)));
+/** Scaled by the longest side, and summed with each step's rounding made up for in the next. */
+function chromeHypot(x: number, y: number, z: number): number {
+  const longest = Math.max(Math.abs(x), Math.abs(y), Math.abs(z));
+  if (longest === 0) return 0;
+  let sum = 0;
+  let excess = 0;
+  for (const side of [x, y, z]) {
+    const scaled = side / longest;
+    const term = scaled * scaled - excess;
+    const next = sum + term;
+    excess = next - sum - term;
+    sum = next;
+  }
+  return Math.sqrt(sum) * longest;
 }
 
 /**
- * The triangles and edges `prepared` had under the former rule, or null when it
- * had the same ones. Nodes, edges and creases keep their numbers: a re-cut face's
- * two triangles and its diagonal are turned in place.
+ * `sum + side * side` in one step: rounded once at the end, and not after the
+ * product too. The product and the sum are each taken with what their own
+ * rounding leaves out.
  */
-export function formerMeshOf(
-  prepared: PreparedOrigamiModel
-): Pick<PreparedOrigamiModel, 'indices' | 'edgesVertices'> | null {
-  if (!prepared.edgesRecut) return null;
+function plusSquare(sum: number, side: number): number {
+  const square = side * side;
+  const split = 134217729 * side; // 2 ** 27 + 1, which parts the side's digits in two
+  const high = split - (split - side);
+  const low = side - high;
+  const squareRest = high * high - square + 2 * high * low + low * low;
+  const total = square + sum;
+  const added = total - square;
+  const totalRest = square - (total - added) + (sum - added);
+  return total + (totalRest + squareRest);
+}
+
+/**
+ * Which of the {@link FORMER_ENGINES}, a bit for each, cut a face the other way
+ * from `cutAcross02`: whether it is cut from its first corner to its third, the
+ * corners in order.
+ */
+export function enginesThatCutOtherwise(
+  [a, b, c, d]: readonly [Point, Point, Point, Point],
+  cutAcross02: boolean
+): number {
+  let engines = 0;
+  FORMER_ENGINES.forEach((hypot, engine) => {
+    const side = (p: Point, q: Point) => hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+    const [ab, bc, cd, da] = [side(a, b), side(b, c), side(c, d), side(d, a)];
+    const [ac, bd] = [side(a, c), side(b, d)];
+    const formerly =
+      Math.max(smallestAngleCosine(ab, bc, ac), smallestAngleCosine(ac, cd, da)) <=
+      Math.max(smallestAngleCosine(ab, bd, da), smallestAngleCosine(bc, cd, bd));
+    if (formerly !== cutAcross02) engines |= 1 << engine;
+  });
+  return engines;
+}
+
+/**
+ * The cosine of the angle opposite a triangle's shortest side, by the law of
+ * cosines. The angle itself was compared, which comes to the same: where two
+ * cuts tie it is 45 degrees at most, and there an angle's last digit is finer
+ * than its cosine's.
+ */
+function smallestAngleCosine(p: number, q: number, r: number): number {
+  const shortest = Math.min(p, q, r);
+  const mid = Math.max(Math.min(p, q), Math.min(Math.max(p, q), r));
+  const longest = Math.max(p, q, r);
+  return (mid * mid + longest * longest - shortest * shortest) / (2 * mid * longest);
+}
+
+/** A mesh a sheet had under the former rule, and which of its edges are diagonals turned since. */
+export interface FormerMesh extends Pick<PreparedOrigamiModel, 'indices' | 'edgesVertices'> {
+  recut: readonly number[];
+}
+
+/**
+ * Each mesh `prepared` had under the former rule, in one engine or another, but
+ * for the one it has. Nodes, edges and creases keep their numbers: a re-cut
+ * face's two triangles and its diagonal are turned in place.
+ */
+export function formerMeshesOf(prepared: PreparedOrigamiModel): FormerMesh[] {
+  const { edgesRecut } = prepared;
+  if (!edgesRecut) return [];
+  const meshes = new Map<string, FormerMesh>();
+  FORMER_ENGINES.forEach((_, engine) => {
+    const recut = edgesRecut.flatMap((engines, edge) => (engines & (1 << engine) ? [edge] : []));
+    const name = recut.join();
+    if (recut.length > 0 && !meshes.has(name)) meshes.set(name, meshTurnedBack(prepared, recut));
+  });
+  return [...meshes.values()];
+}
+
+function meshTurnedBack(prepared: PreparedOrigamiModel, recut: readonly number[]): FormerMesh {
   const indices = prepared.indices.slice();
   const edgesVertices = prepared.edgesVertices.slice();
-  prepared.edgesRecut.forEach((recut, edge) => {
+  for (const edge of recut) {
     const [first, second] = prepared.edgesFaces[edge] ?? [];
-    if (!recut || first === undefined || second === undefined) return;
+    if (first === undefined || second === undefined) continue;
     const diagonal = prepared.edgesVertices[edge]!;
     // Each triangle from its corner off the diagonal, round the way it winds.
     // The two run along the diagonal in opposite directions, so `u` and `v` are
@@ -77,8 +154,8 @@ export function formerMeshOf(
     indices.set([p, u, q], first * 3);
     indices.set([q, v, p], second * 3);
     edgesVertices[edge] = [p, q];
-  });
-  return { indices, edgesVertices };
+  }
+  return { indices, edgesVertices, recut };
 }
 
 function fromApex(
@@ -92,22 +169,27 @@ function fromApex(
 }
 
 /**
- * A shape of {@link formerMeshOf}, for `model`'s solver. Every node stays where
- * the shape has it. A crease's angle is between two triangles, so the angles
- * along a re-cut face, its sides' and its diagonal's, are measured again on the
- * triangles it has now: a kept pose rests at its angles, and would creep off
- * toward the old ones.
+ * A shape of `mesh`, one of {@link formerMeshesOf}, for `model`'s solver. Every
+ * node stays where the shape has it. A crease's angle is between two triangles,
+ * so the angles along a re-cut face, its sides' and its diagonal's, are measured
+ * again on the triangles it has now: a kept pose rests at its angles, and would
+ * creep off toward the old ones.
  */
-export function shapeFromFormerMesh(model: OrigamiModel, shape: SolverShape): SolverShape {
-  const { creaseParams, edgesFaces, edgesRecut } = model.prepared;
-  const recutTriangles = new Set(edgesFaces.filter((_, edge) => edgesRecut?.[edge]).flat());
+export function shapeFromFormerMesh(
+  model: OrigamiModel,
+  mesh: FormerMesh,
+  shape: SolverShape
+): SolverShape {
+  const { creaseParams, edgesFaces } = model.prepared;
+  const recutEdges = new Set(mesh.recut);
+  const recutTriangles = new Set(mesh.recut.flatMap((edge) => edgesFaces[edge] ?? []));
   const theta = shape.theta.slice();
   creaseParams.forEach((crease, index) => {
     if (!recutTriangles.has(crease.face1) && !recutTriangles.has(crease.face2)) return;
     const angle = creaseAngle(model, shape.offsets, crease);
     // On the turn nearest the angle kept, so a side folded past ±π stays there.
     // The diagonal has none to be near: what is kept is the other one's bend.
-    const kept = edgesRecut?.[crease.edge] ? angle : theta[index]!;
+    const kept = recutEdges.has(crease.edge) ? angle : theta[index]!;
     theta[index] = angle + 2 * Math.PI * Math.round((kept - angle) / (2 * Math.PI));
   });
   return { offsets: shape.offsets, theta };
