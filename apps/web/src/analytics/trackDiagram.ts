@@ -80,6 +80,8 @@ import type {
   DiagramRotationTarget,
   DiagramStepOpenedMode,
   DiagramInstructionEditedVia,
+  DiagramStepLinkAction,
+  DiagramStepLinkPlace,
   DiagramStepOpenedVia,
   DiagramStyleChoiceName,
   DiagramTitleBlockBand,
@@ -174,6 +176,18 @@ export function trackDiagramSimulationFoldedAgain(): void {
  */
 export function trackDiagramInstructionEdited(via: DiagramInstructionEditedVia): void {
   track(ANALYTICS_EVENTS.diagramInstructionEdited, { via });
+}
+
+/**
+ * A step's number in a text was linked to its step, or let go: `typed` once a
+ * sitting at the field, `picked` once a visit to the list. Placed by hand: a
+ * field is no menu action. Never the words, the numbers or the steps.
+ */
+export function trackDiagramStepLinkChanged(
+  action: DiagramStepLinkAction,
+  place: DiagramStepLinkPlace
+): void {
+  track(ANALYTICS_EVENTS.diagramStepLinkChanged, { action, place });
 }
 
 /** A step opened in detail, and in which half. */
@@ -358,10 +372,10 @@ export function trackDiagramArrowShaped(
  * order host engine rather than the kernel's orders, is `constrained` (sent
  * only then), as Edit's `fold solution cycled` is. A turn set on the Rotation
  * slider says how (`turned_by`): let go on a stop, between stops, by a key,
- * or typed. A 3D camera captured with a turn of Turn Model's in it says what
- * turned it (`input`): the rings, the fields, or both — never an angle. A
- * Simulated picture says what the simulator's hands left on it (`hand`):
- * posed, pinned, or neither — never which faces, nor how many.
+ * or typed. A 3D or Simulated camera saved with a turn of Turn Model's in it
+ * says what turned it (`input`): the rings, the fields, or both — never an
+ * angle. A Simulated picture says what the simulator's hands left on it
+ * (`hand`): posed, pinned, or neither — never which faces, nor how many.
  */
 export function trackDiagramPicturePosed(
   action: DiagramPoseAction,

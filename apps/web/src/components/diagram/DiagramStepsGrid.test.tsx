@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  createDiagram,
   createStep,
   createTurn,
   DEFAULT_DIAGRAM_STYLE,
@@ -9,6 +10,7 @@ import {
   type DiagramCpSource,
   type DiagramEntry,
   type DiagramStep,
+  type KnownDiagramAnnotation,
 } from '../../diagram/document/diagramDocument';
 import type { ListPress } from '../../lib/listSelection';
 import {
@@ -915,6 +917,35 @@ describe('DiagramStepsGrid', () => {
     ).toBe(true);
   });
 
+  it('says a step number in a card’s text or marks has lost its step, after what its picture needs', () => {
+    const lost = { text: 'See step ?', links: [{ start: 9, end: 10, steps: null, between: '' }] };
+    const callout: KnownDiagramAnnotation = {
+      id: 'mark',
+      kind: 'callout',
+      from: [0.3, 0.3],
+      to: [0.6, 0.2],
+      text: 'See step ?',
+    };
+    const written = { ...cpStep('step-text'), text: 'See step ?' };
+    const marked = { ...cpStep('step-mark'), annotations: [callout] };
+    const steps = [written, marked, { ...cpStep('step-stale'), text: 'See step ?' }, cpStep('s')];
+    useWorkspaceStore.getState().installDiagram({
+      document: {
+        ...createDiagram({ title: 'Crane' }),
+        steps,
+        stepLinks: { 'step-text': lost, mark: lost, 'step-stale': lost },
+      },
+      readOnly: false,
+      raw: {},
+    });
+    render(null, vi.fn(), {
+      steps,
+      links: { statuses: new Map(steps.map(({ id }, at) => [id, at === 2 ? 'stale' : 'current'])) },
+    });
+    const chips = options().map((card) => card.querySelector('[data-tone]')?.textContent ?? null);
+    expect(chips).toEqual(['Linked step deleted', 'Linked step deleted', 'Out of date', null]);
+  });
+
   describe('writing a step’s text on its card', () => {
     const caption = (id: string) =>
       host!.querySelector<HTMLElement>(`[data-step-id="${id}"] [data-step-instruction]`)!;
@@ -979,6 +1010,7 @@ describe('DiagramStepsGrid', () => {
       expect(setText).toHaveBeenCalledExactlyOnceWith('step-a', 'Fold in half', {
         loadId: 7,
         session: expect.any(Number),
+        links: [],
       });
       expect(analytics.trackDiagramInstructionEdited).toHaveBeenCalledExactlyOnceWith('card');
       expect(field()).toBeNull();

@@ -19,6 +19,7 @@ export function StackedRow({
   labelHidden = false,
   help,
   aside,
+  action,
   nested = false,
   disabled = false,
   title,
@@ -37,6 +38,8 @@ export function StackedRow({
   help?: string;
   /** A mark of the caller's own after the label and its help mark, as a `FieldRow`'s (`FieldRow.aside`). */
   aside?: ReactNode;
+  /** A small button at the end of the label's line, which it makes no taller. */
+  action?: ReactNode;
   /** A step in, for a row that belongs to the one above it (`FieldRow.nested`). */
   nested?: boolean;
   disabled?: boolean;
@@ -65,12 +68,13 @@ export function StackedRow({
       data-disabled={disabled || undefined}
       title={title}
     >
-      {help || aside ? (
+      {help || aside || action ? (
         // Beside the label, not in it: a mark inside would join the field's name.
         <span className={styles.head}>
           {labelElement}
           {help && <FieldRowHelp help={help} />}
           {aside}
+          {action && <span className={styles.action}>{action}</span>}
         </span>
       ) : (
         labelElement

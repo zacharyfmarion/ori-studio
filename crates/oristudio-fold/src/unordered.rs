@@ -359,7 +359,8 @@ impl Unordered {
             .map_err(|refusal| Broken::Gate { refusal })
     }
 
-    fn position(&self, id: FaceId) -> Option<usize> {
+    /// The face's position among the parts' faces.
+    pub(crate) fn position(&self, id: FaceId) -> Option<usize> {
         self.parts.faces.binary_search_by_key(&id, |f| f.id).ok()
     }
 }

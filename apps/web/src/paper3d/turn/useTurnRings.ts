@@ -76,7 +76,9 @@ function placeIn(
  *   `cancelFoldRingDrag`), so the target holds no ring, and the rest of the
  *   drag does nothing; so does a second finger, which puts it back
  *   (`target.cancelDrag`) and goes on to orbit or zoom.
- * - **Hover** lights the ring a press would take, and the pill names it.
+ * - **Hover** lights the ring a press would take, and the pill names it; a
+ *   surface with tools shows the open hand there, and the closed one on a ring
+ *   in hand (`cursor`).
  *
  * Null `binding`, no rings: no gesture.
  */
@@ -218,6 +220,7 @@ export function useTurnRings(
         );
         return true;
       },
+      cursor: () => (dragRef.current ? 'grabbing' : focusRef.current ? 'grab' : null),
     };
     // `setFocus` writes refs only: the first render's is every render's.
   }, [binding, target]);

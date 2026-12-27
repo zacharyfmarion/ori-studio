@@ -12,6 +12,7 @@ import {
   reversedRun,
   shadeColor,
   shadeFor,
+  shownNormal,
   viewRotationFor,
   withVirtualVertices,
 } from '@treemaker/origami-simulator';
@@ -716,8 +717,10 @@ function triangleShadedRgb(
   lighting: boolean
 ): Rgb {
   const base = triangleFaceColor(triangle, projected, palette);
+  const normal = triangleNormal(triangle, projected);
+  // This view has no perspective, so the normal's own depth is the winding on screen.
   const shade = lighting
-    ? shadeFor(triangleNormal(triangle, projected), palette.lightDir, palette.lightStrength)
+    ? shadeFor(shownNormal(normal, normal[2]), palette.lightDir, palette.lightStrength)
     : 1;
   return renderColorToRgb(shadeColor(base, shade));
 }

@@ -314,6 +314,8 @@ describe('the Fold panel', () => {
   it('runs the sequence’s verbs from its header through the commands every surface dispatches', async () => {
     stubPointer(false);
     await render();
+    act(() => button('Draw pattern…')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(menu.handleMenuAction).toHaveBeenCalledWith('fold.draw-pattern');
     act(() => button('Import CP…')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     expect(menu.handleMenuAction).toHaveBeenCalledWith('fold.import-cp');
     // Nothing on the path to send or export yet but the sheet: nothing to carry.

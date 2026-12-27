@@ -35,6 +35,7 @@
  * Pure.
  */
 import { projectViewPoint, type CameraUniforms, type Mat3 } from '@treemaker/origami-simulator';
+import { FOLDED_3D_CAMERA_DISTANCE_FACTOR } from '../folded3dFrame';
 import { applyMat3, cross, dot, type Vec3 } from '../roomCamera';
 import {
   TURN_RINGS,
@@ -100,6 +101,16 @@ function pointOn(frame: TurnRingFrame, t: number): Vec3 {
     c * frame.u[1] + s * frame.w[1],
     c * frame.u[2] + s * frame.w[2],
   ];
+}
+
+/**
+ * A ring's radius for the frame `camera` drew, in its world units: for a view
+ * whose framing follows its model, and so is known only once a frame is drawn.
+ * The eye stands a fixed number of the frame's radii back (`cameraUniforms`),
+ * which is where the radius is read from.
+ */
+export function turnRingRadiusIn(camera: Pick<CameraUniforms, 'camDist'>): number {
+  return (TURN_RING_RADIUS * camera.camDist) / FOLDED_3D_CAMERA_DISTANCE_FACTOR;
 }
 
 /** The rings as a frame drawn with `camera` shows them, for the fields' turn `turn`. */

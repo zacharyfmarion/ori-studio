@@ -1,3 +1,4 @@
+import type { SpatialPlane } from '@oristudio/layer-spread';
 import {
   DEFAULT_CREASE_DEPTH_BIAS,
   GlCore,
@@ -20,6 +21,7 @@ import {
   spatialDrawSchedule,
   type SpatialDrawPlane,
 } from './spatialDrawPlan';
+import { linesDrawnTwice, type SpatialLines } from './spatialHingeInk';
 import { prepareSpatialInkPlan, type SpatialInkGroup } from './spatialInkPlan';
 import { spatialMaskCopy, type SpatialMaskCopy } from './spatialMaskCopy';
 import {
@@ -35,11 +37,12 @@ import { skinsTintRuns, tintedDrawPasses, type SkinsTintRuns } from './skinsFace
  * A 3D folded figure as something the worker can draw, with no solver behind it.
  *
  * `MeshRenderer` reads every vertex from a position *texture* the solver
- * normally rewrites each step. A folded figure's geometry never moves, so the
- * texture is written once at load and never again: after that a frame is a
- * uniform change and a draw. That is the whole reason a document can hold tens
- * of live 3D figures where it can only hold one running simulation — a figure
- * costs a *mesh*, not a session.
+ * normally rewrites each step. A folded figure's geometry does not move, so the
+ * texture is written once at load: after that a frame is a uniform change and a
+ * draw. That is the whole reason a document can hold tens of live 3D figures
+ * where it can only hold one running simulation — a figure costs a *mesh*, not a
+ * session. Paper that does move, in a video of its folds, is this same mesh
+ * posed again for each picture ({@link FoldedMeshSource.pose}).
  *
  * Shares the worker's one WebGL2 context, exactly as the solver sessions do:
  * `getContext('webgl2')` on an already-contexted canvas returns the context that
@@ -64,6 +67,12 @@ export interface Folded3dMeshPayload {
   edgeAssignments: ArrayBuffer;
   /** Per edge, the crease it is a piece of, `Float32` — `edgeCreaseRuns`, `MeshTopology.auxRuns`. */
   creaseRuns: ArrayBuffer;
+  /**
+   * Per crease, a vertex of the paper on either side, its own panel's first,
+   * `Int32`. The lines then lie on that paper (`MeshTopology.edgeBeside`), and a
+   * fold is as wide in a plane as between two of them (`nearerInkOwner`).
+   */
+  edgeBeside?: ArrayBuffer;
   /** Camera fit — the mesh is already centroid-relative, so this is the origin. */
   center: [number, number, number];
   radius: number;
@@ -119,7 +128,9 @@ export class FoldedMeshSource {
     private readonly spatialPlan?: SpatialDrawPlane[],
     private readonly spatialInk?: SpatialInkGroup[],
     /** Where the mesh's mask copy holds each mask it copied (`spatialMaskCopy`). */
-    private readonly maskRuns?: SpatialMaskCopy['runs']
+    private readonly maskRuns?: SpatialMaskCopy['runs'],
+    /** Where the lines of a mesh with `edgeBeside` run now. */
+    private readonly lines?: SpatialLines
   ) {}
 
   /** On the worker's canvas, or straight on a visible one, as the start screen's figure is. */
@@ -130,12 +141,14 @@ export class FoldedMeshSource {
     const core = GlCore.create(canvas);
     if (!core) return null;
     const dim = payload.textureDim;
+    const edgeIndices = new Uint32Array(payload.edgeIndices);
+    const edgeBeside = payload.edgeBeside && new Int32Array(payload.edgeBeside);
     try {
       // A spatial mesh's triangles go to the GPU a display layer at a time,
       // so a layer's masks are runs (`spatialDrawLayout`); the plans and the
       // renderer use the ranges of that copy.
       const layout = payload.spatial
-        ? spatialDrawLayout(payload.spatial, new Uint32Array(payload.faceIndices))
+        ? spatialDrawLayout(withOwnPlanes(payload.spatial), new Uint32Array(payload.faceIndices))
         : null;
       const spatial = layout?.order;
       // One schedule for both plans: the ink's owners are the fill's masks.
@@ -145,12 +158,7 @@ export class FoldedMeshSource {
       const spatialPlan = spatial ? prepareSpatialDrawPlan(spatial, spatialSchedule) : undefined;
       const spatialInk =
         spatial && spatialPlan
-          ? prepareSpatialInkPlan(
-              spatial,
-              spatialPlan,
-              new Uint32Array(payload.edgeIndices),
-              spatialSchedule
-            )
+          ? prepareSpatialInkPlan(spatial, spatialPlan, edgeIndices, spatialSchedule)
           : undefined;
       // Each mask the plans would write in more than one call, copied into one
       // run of a second index buffer the mesh holds beside its own, and freed
@@ -191,9 +199,12 @@ export class FoldedMeshSource {
         core,
         {
           faceIndices: layout?.faceIndices ?? new Uint32Array(payload.faceIndices),
-          edgeIndices: new Uint32Array(payload.edgeIndices),
+          edgeIndices,
           edgeAssignments: new Uint8Array(payload.edgeAssignments),
           auxRuns: new Float32Array(payload.creaseRuns),
+          ...(edgeBeside
+            ? { edgeBeside, edgeTwice: linesDrawnTwice(spatialInk ?? [], edgeIndices) }
+            : {}),
           textureDim: dim,
           ...(maskCopy ? { maskIndices: maskCopy.indices } : {}),
         },
@@ -213,7 +224,12 @@ export class FoldedMeshSource {
         spatial,
         spatialPlan,
         spatialInk,
-        maskCopy?.runs
+        maskCopy?.runs,
+        edgeBeside && {
+          positions: new Float32Array(payload.positions.slice(0)),
+          ends: edgeIndices,
+          beside: edgeBeside,
+        }
       );
       if (!spatial && payload.faceRuns) {
         source.faceRuns = {
@@ -260,6 +276,31 @@ export class FoldedMeshSource {
     this.skinsTints = skinsTintRuns(this.faceRuns, fills);
   }
 
+  /**
+   * Move the paper of a spatial mesh: its vertices to `positions`, a whole
+   * position texture as {@link Folded3dMeshPayload.positions} is, and each of
+   * its planes to the frame `planes` has for it. Nothing is rebuilt: the plans
+   * are made from which panels lie together and in what order, which a pose
+   * leaves as it was, and a frame asks a plane only which side of it the eye is.
+   */
+  pose(
+    positions: Float32Array,
+    planes: readonly Readonly<Pick<SpatialPlane, 'normal' | 'origin'>>[]
+  ): void {
+    const plan = this.spatialPlan;
+    if (planes.length !== plan?.length)
+      throw new Error('A pose needs a frame for every plane of a spatial mesh');
+    this.core.updateTexture('u_originalPosition', positions);
+    this.lines?.positions.set(positions);
+    for (let p = 0; p < plan.length; p += 1) {
+      const { normal, origin } = plan[p]!.plane;
+      for (let axis = 0; axis < 3; axis += 1) {
+        normal[axis] = planes[p]!.normal[axis]!;
+        origin[axis] = planes[p]!.origin[axis]!;
+      }
+    }
+  }
+
   /** Draw the figure — see {@link folded3dDrawPasses} for the one-or-two decision. */
   render(
     camera: CameraUniforms,
@@ -277,7 +318,8 @@ export class FoldedMeshSource {
         target,
         this.faceTints,
         this.faceClips,
-        this.maskRuns ?? null
+        this.maskRuns ?? null,
+        this.lines ?? null
       );
       return;
     }
@@ -318,6 +360,18 @@ export class FoldedMeshSource {
     this.mesh.dispose();
     this.core.dispose();
   }
+}
+
+/** `order` with planes of its own, for {@link FoldedMeshSource.pose} to move and leave the payload's be. */
+function withOwnPlanes(order: SpatialMeshOrder): SpatialMeshOrder {
+  return {
+    ...order,
+    planes: order.planes.map((plane) => ({
+      ...plane,
+      normal: [...plane.normal],
+      origin: [...plane.origin],
+    })),
+  };
 }
 
 /**

@@ -1,4 +1,4 @@
-import { lazyModule } from '../lib/lazyModule';
+import { lazyModule, type LazyModuleOptions } from '../lib/lazyModule';
 import type * as FoldEntry from './foldEntry';
 
 /**
@@ -9,9 +9,10 @@ import type * as FoldEntry from './foldEntry';
  * writer that carry them through Open and Save, the capabilities, menus and keys. Everything
  * else — the panes, the canvas and its tools, the session that replays a sequence on the fold
  * engine, the pictures Diagram captures from it — loads through here the first time
- * something needs it: Fold opening, a Fold menu verb, the Diagram's From Fold… browser, or a
- * diagram with a step linked to Fold. As the workspace is (`routing/workspaceGateway.ts`), it
- * is one `import()` for all of it, so it is one chunk rather than a scatter of them.
+ * something needs it: Fold opening, a Fold menu verb, the Diagram's From Fold… browser or its
+ * video, or a diagram with a step linked to Fold. As the workspace is
+ * (`routing/workspaceGateway.ts`), it is one `import()` for all of it, so it is one chunk
+ * rather than a scatter of them.
  *
  * Code that runs before it has loaded reads `loadedFold()` and does without (an unheld
  * session replays nothing, so there is nothing to read from it yet), or awaits `loadFold()`.
@@ -22,8 +23,8 @@ export type Fold = typeof FoldEntry;
 const fold = lazyModule<Fold>(() => import('./foldEntry'));
 
 /** Load Fold's code, once, whoever asks; a failed load is not remembered. */
-export function loadFold(): Promise<Fold> {
-  return fold.load();
+export function loadFold(asked?: LazyModuleOptions): Promise<Fold> {
+  return fold.load(asked);
 }
 
 /** Fold's code if it has loaded, without asking for it. */

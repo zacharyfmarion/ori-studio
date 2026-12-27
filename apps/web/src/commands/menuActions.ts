@@ -7,7 +7,6 @@ import { useHelpStore } from '../store/helpStore';
 import { useLayoutStore } from '../store/layoutStore';
 import { useBpOptimizerUiStore } from '../store/bpOptimizerUiStore';
 import { useDiagramExportUiStore } from '../store/diagramExportUiStore';
-import { focusedElement } from '../store/paperExportUiStore';
 import { useSelectionUiStore } from '../store/selectionUiStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useWorkspaceStore } from '../store/workspaceStore';
@@ -24,6 +23,7 @@ import {
 import { deleteKeyEdit } from '../diagram/annotate/annotationActions';
 import { applyAnnotationEdit } from '../diagram/annotate/applyAnnotationEdit';
 import { countMarksSelected } from '../diagram/annotate/countMarksSelected';
+import type { DiagramExportTab } from '../diagram/export/diagramExportSettings';
 import type { WorkspaceCapabilities, WorkspaceCapabilityId } from '../lib/workspaceCapabilities';
 import { requestPositiveNumber, type NumberDialogOptions } from '../store/commandDialogStore';
 import { showActiveWorkspace } from '../routing/workspaceUrlSync';
@@ -57,6 +57,7 @@ import { runUpdateCheck } from '../lib/updateController';
 import { announceUpdateCheck } from '../lib/updateFeedback';
 import { endOpenCanvasSessions } from '../cp-workspace/canvasObjects/canvasSessions';
 import type { FoldMenuVerb } from '../fold/sequence/foldCommands';
+import { dialogOpener } from '../components/ui/useModalDialog';
 import { loadFold } from '../workspaces/foldGateway';
 import { runToolHistory } from '../workspaces/toolHistory';
 import { isShortcutBarrierOpen } from '../keyboard/shortcutDispatcher';
@@ -78,6 +79,7 @@ export const MENU_ACTION_IDS = [
   'file.detectCpImage',
   'file.save',
   'file.saveAs',
+  'file.saveCopy',
   'file.settings',
   'file.exportV5',
   'file.exportV4',
@@ -89,6 +91,7 @@ export const MENU_ACTION_IDS = [
   'file.exportSvg',
   'file.exportPng',
   'file.exportDiagram',
+  'file.exportDiagramVideo',
   'file.printDiagram',
   'edit.undo',
   'edit.redo',
@@ -187,6 +190,7 @@ export const MENU_ACTION_IDS = [
   'fold.delete-step',
   // Fold's imports and hand-offs (plan D16, D10, D11): `fold.` and the action
   // catalog's command id (`fold/foldActions.ts`) where it has one.
+  'fold.draw-pattern',
   'fold.import-cp',
   'fold.import-sample-preliminary-base',
   'fold.import-sample-waterbomb-base',
@@ -195,9 +199,12 @@ export const MENU_ACTION_IDS = [
   'fold.send-to-edit',
   'fold.send-to-diagram',
   'fold.send-path-to-diagram',
+  // The export window: where it opens by itself, or on the tab each names.
+  'fold.export',
   'fold.export-fold',
   'fold.export-step',
   'fold.export-steps',
+  'fold.export-video',
   'help.about',
   'help.checkForUpdates',
 ] as const;
@@ -215,6 +222,7 @@ export interface WorkspaceCommands {
   importAddCreasePattern(fileService?: FileService): Promise<boolean>;
   saveProject(fileService?: FileService): Promise<boolean>;
   saveProjectAs(fileService?: FileService): Promise<boolean>;
+  saveProjectCopy(fileService?: FileService): Promise<boolean>;
   exportV5(fileService?: FileService): Promise<boolean>;
   exportV4(fileService?: FileService): Promise<boolean>;
   exportCp(fileService?: FileService): Promise<boolean>;
@@ -319,6 +327,7 @@ const FILE_ACTIONS: Partial<Record<MenuActionId, FileCommand>> = {
   'file.importAdd': 'importAddCreasePattern',
   'file.save': 'saveProject',
   'file.saveAs': 'saveProjectAs',
+  'file.saveCopy': 'saveProjectCopy',
   'file.exportV5': 'exportV5',
   'file.exportV4': 'exportV4',
   'file.exportCp': 'exportCp',
@@ -375,15 +384,18 @@ const FOLD_SEQUENCE_ACTIONS: Partial<Record<MenuActionId, FoldMenuVerb>> = {
  * the engine bridge and the dialogs behind it stay out of the shell's chunk).
  */
 const FOLD_IO_ACTIONS: Partial<Record<MenuActionId, FoldIoCommand>> = {
+  'fold.draw-pattern': { kind: 'draw-pattern' },
   'fold.import-cp': { kind: 'import-cp' },
   'fold.import-sample-preliminary-base': { kind: 'import-sample', sample: 'preliminary-base' },
   'fold.import-sample-waterbomb-base': { kind: 'import-sample', sample: 'waterbomb-base' },
   'fold.import-sample-pleat-in-eighths': { kind: 'import-sample', sample: 'pleat-in-eighths' },
   'fold.start-from-edit-folded-figure': { kind: 'start-from-edit-folded-figure' },
   'fold.send-to-edit': { kind: 'send-to-edit' },
-  'fold.export-fold': { kind: 'export-fold' },
-  'fold.export-step': { kind: 'export-steps', scope: 'this' },
-  'fold.export-steps': { kind: 'export-steps', scope: 'all' },
+  'fold.export': { kind: 'export' },
+  'fold.export-fold': { kind: 'export', tab: 'fold' },
+  'fold.export-step': { kind: 'export', tab: 'steps', scope: 'this' },
+  'fold.export-steps': { kind: 'export', tab: 'steps', scope: 'all' },
+  'fold.export-video': { kind: 'export', tab: 'video' },
 };
 
 /**
@@ -408,6 +420,7 @@ const OPEN_EXAMPLE_PREFIX = 'file.openExample:';
  * document under it, or load another into it: the File menu's New, Open,
  * Import (Add), Import Diagram Steps and Detect CP from Image, and Fold's
  * Import CP, Start from Edit's Folded Figure, Send to Edit and Send to Diagram.
+ * Fold's Draw Pattern would open its window on the sequence the dialog covers.
  * So are the Edit menu's clipboard, Delete and selection verbs, which act on
  * what is selected behind the dialog.
  * The examples and Fold's samples are held by their prefix
@@ -433,6 +446,7 @@ const HELD_BEHIND_MODAL_ACTIONS: ReadonlySet<MenuActionId> = new Set<MenuActionI
   'file.importAdd',
   'file.importDiagramSteps',
   'file.detectCpImage',
+  'fold.draw-pattern',
   'fold.import-cp',
   'fold.start-from-edit-folded-figure',
   'fold.send-to-edit',
@@ -493,6 +507,7 @@ const APP_ACTIONS: ReadonlySet<MenuActionId> = new Set<MenuActionId>([
   'app.quit',
   'file.save',
   'file.saveAs',
+  'file.saveCopy',
   'file.printDiagram',
   'file.settings',
   'help.about',
@@ -500,7 +515,7 @@ const APP_ACTIONS: ReadonlySet<MenuActionId> = new Set<MenuActionId>([
 ]);
 
 /** The app's own by a prefix: every export. */
-const APP_ACTION_PREFIXES: readonly string[] = ['file.export', 'fold.export-'];
+const APP_ACTION_PREFIXES: readonly string[] = ['file.export', 'fold.export'];
 
 /**
  * A command with a dialog open that answers the menus itself
@@ -541,6 +556,12 @@ function runOnDialog(id: string, dialog: ModalShortcuts | null): Promise<boolean
  * they differ only in the `CpExactSolveRunKind` each run is registered under.
  */
 export const CP_EXACT_SOLVE_REQUEST_EVENT = 'ori-studio:cp-exact-solve';
+
+/** Open the Diagram's export window: where it was left, or on the `tab` the verb names. */
+function openDiagramExport(tab?: DiagramExportTab): void {
+  const { diagramLoadId: loadId } = useWorkspaceStore.getState();
+  useDiagramExportUiStore.getState().open({ returnFocus: dialogOpener(), loadId, tab });
+}
 
 /** Is Edit's crease pattern what the Edit menu acts on now? */
 function isCreasePatternEdited(workspace: WorkspaceCommands): boolean {
@@ -626,6 +647,8 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
           return deps.workspace.saveProject(deps.fileService);
         case 'saveProjectAs':
           return deps.workspace.saveProjectAs(deps.fileService);
+        case 'saveProjectCopy':
+          return deps.workspace.saveProjectCopy(deps.fileService);
         case 'exportV5':
           return deps.workspace.exportV5(deps.fileService);
         case 'exportV4':
@@ -676,7 +699,7 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
 
     const foldIo = FOLD_IO_ACTIONS[id];
     if (foldIo) {
-      return (await loadFold()).runFoldIoCommand(foldIo, deps.fileService);
+      return (await loadFold()).runFoldIoCommand(foldIo);
     }
 
     const toDiagram = FOLD_TO_DIAGRAM_ACTIONS[id];
@@ -702,9 +725,10 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
           .open();
         return true;
       case 'file.exportDiagram':
-        useDiagramExportUiStore
-          .getState()
-          .open(focusedElement(), useWorkspaceStore.getState().diagramLoadId);
+        openDiagramExport();
+        return true;
+      case 'file.exportDiagramVideo':
+        openDiagramExport('video');
         return true;
       case 'file.printDiagram':
         // Its pages, as the PDF prints them, through the runtime's print dialog.

@@ -21,6 +21,7 @@ import type { FoldActionGeometry, FoldScene } from '../../fold/engine/foldEngine
 import { withFlatScenes } from '../../fold/engine/foldFlatScenes.fixtures';
 import { foldStepCreaseDiagram } from '../../fold/io/foldStepPages';
 import { prepareRepeat, type RepeatSourceStep } from '../../fold/repeat/repeatPreparation';
+import { collapseCreases } from '../../fold/sequence/foldCreaseCoverage';
 import { foldStateFrame, ringContains, sheetToScene } from '../../fold/sequence/foldStateFrame';
 import { foldSentenceStepOf } from '../../fold/sequence/foldSentenceStep';
 import i18n from '../../i18n';
@@ -32,7 +33,6 @@ import { CANVAS_SIZES, underPaper } from '../annotate/markUnder';
 import type { KnownDiagramAnnotation } from '../document/diagramDocument';
 import { FOLD_PULL_RENDER } from './foldPull';
 import { diagramFoldConstruction } from './foldCreaseConstruction';
-import { collapseCreases } from './foldCreaseCoverage';
 import { diagramCreaseWords, foldDiagramSentence } from './foldDiagramSentence';
 import {
   foldStepAction,

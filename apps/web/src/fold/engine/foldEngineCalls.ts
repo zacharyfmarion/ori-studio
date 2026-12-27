@@ -201,6 +201,18 @@ export interface FoldEngineCalls {
    * it was made with.
    */
   defaultPinchLength(state: number): number;
+  /**
+   * The folds the step that landed `state` is made of, first to last: a
+   * Repeat's are the ones it repeats, a pleat's two are one, and any other
+   * step is a single fold.
+   */
+  foldsMade(state: number): FoldMade[];
+}
+
+/** One fold of a landed step: the state it was made from, absent where the engine holds it as the landed state's own parent. */
+export interface FoldMade {
+  from?: number;
+  to: number;
 }
 
 export function createFoldEngineCalls(engine: FoldWasmEngine): FoldEngineCalls {
@@ -210,6 +222,8 @@ export function createFoldEngineCalls(engine: FoldWasmEngine): FoldEngineCalls {
     number,
     { parent: number; op: Extract<FoldEngineOp, { kind: 'pleat' }>; choices?: FoldChoices }
   >();
+  /** What each pleat was made from, by the state its first fold landed. */
+  const pleatStarts = new Map<number, number>();
   const fingerprint = (state: number): FoldStateFingerprint =>
     foldStateFingerprint({ keys: engine.canonical_keys(state) });
   const apply = (state: number, op: FoldEngineOp, choices?: FoldChoices) => {
@@ -221,14 +235,20 @@ export function createFoldEngineCalls(engine: FoldWasmEngine): FoldEngineCalls {
       return result;
     }
     if (op.kind === 'pleat') {
-      const result = applyPleat(engine as PleatEngine, handle, op, choices, repeats.hold);
+      const result = applyPleat(engine as PleatEngine, handle, op, choices, (landed, firsts) => {
+        firsts.forEach((first) => pleatStarts.set(first, handle));
+        repeats.hold(landed, firsts);
+      });
       if (result.status === 'ok') pleats.set(result.state, { parent: handle, op, choices });
       return result;
     }
     return engine.apply(handle, op, requireChoices(choices)) as FoldEngineOutcome<FoldStepLanded>;
   };
   const repeats = createRepeatExecution(engine, fingerprint, apply, (states) =>
-    states.forEach((state) => pleats.delete(state))
+    states.forEach((state) => {
+      pleats.delete(state);
+      pleatStarts.delete(state);
+    })
   );
 
   return {
@@ -274,6 +294,7 @@ export function createFoldEngineCalls(engine: FoldWasmEngine): FoldEngineCalls {
 
     clear() {
       pleats.clear();
+      pleatStarts.clear();
       repeats.clear();
       engine.clear();
     },
@@ -378,6 +399,17 @@ export function createFoldEngineCalls(engine: FoldWasmEngine): FoldEngineCalls {
 
     defaultPinchLength(state) {
       return engine.default_pinch_length(requireHandle('state', state));
+    },
+
+    foldsMade(state) {
+      const made: FoldMade[] = [];
+      let from: number | undefined;
+      for (const to of repeats.history(requireHandle('state', state))) {
+        const start = pleatStarts.get(to);
+        if (start === undefined) made.push(from === undefined ? { to } : { from, to });
+        from = start;
+      }
+      return made;
     },
   };
 }

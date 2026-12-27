@@ -1,8 +1,11 @@
+import { foldNodeDigest } from '../../fold/document/foldDigest';
+import type { FoldSequenceDocument } from '../../fold/document/foldSequenceDocument';
 import { sheetWithCrease } from '../../lib/paper/paperScene.fixtures';
 import type { StepDiagramModel } from '../../lib/stepDiagram/stepDiagramModel';
 import {
   createStep,
   isTurn,
+  lastFoldStepOf,
   type DiagramCpDocumentAsset,
   type DiagramCpRender,
   type DiagramCpSource,
@@ -196,6 +199,27 @@ export function foldStepStep(
 ): DiagramStep {
   const source = foldStepSource(patch);
   return { ...createStep(() => id), source, picture, text: source.sentence ?? '' };
+}
+
+/**
+ * Pictures of a sequence as they would be linked now: `stateOf` has the
+ * fingerprint of what each of its steps folds to, and of its sheet for null.
+ * One of a step the sequence does not have stays as it is.
+ */
+export function linkedNow<Entry extends DiagramEntry>(
+  entries: readonly Entry[],
+  sequence: FoldSequenceDocument,
+  stateOf: (step: string | null) => string
+): Entry[] {
+  return entries.map((entry) => {
+    const source = isTurn(entry) ? null : entry.source;
+    if (source?.kind !== 'fold-step' || source.sequence !== sequence.id) return entry;
+    const node = sequence.steps.find(({ id }) => id === source.step);
+    if (!node) return entry;
+    const state = stateOf(source.moment === 'before' ? node.parent : node.id);
+    const path = foldNodeDigest(sequence, lastFoldStepOf(source)) ?? source.path;
+    return { ...entry, source: { ...source, path, state } };
+  });
 }
 
 /** A step sent from References: its card's picture and sentence. */

@@ -661,6 +661,17 @@ export interface FoldCollapseNamed {
   newMarks: readonly FoldCollapseNewMark[];
 }
 
+/** What a Collapse does to the paper: folds some of it, only opens folds, or only adds crease marks. */
+export type FoldCollapseEffect = 'folds' | 'unfolds' | 'marks';
+
+export function collapseEffect(
+  op: Pick<FoldCollapseOp, 'creases' | 'newCreases' | 'newMarks'>
+): FoldCollapseEffect {
+  if (op.newCreases?.length || op.creases.some((crease) => crease.to !== 'open')) return 'folds';
+  if (op.creases.length > 0) return 'unfolds';
+  return op.newMarks?.length ? 'marks' : 'folds';
+}
+
 // --- Compound folds (plan D4), one block per family -------------------------
 
 /**
@@ -1520,6 +1531,13 @@ export interface FoldSequenceDocument {
  * diagram is.
  */
 export const FOLD_DEFAULT_PAPER_STYLE: ResolvedDocumentPaperStyle = DEFAULT_DOCUMENT_PAPER_STYLE;
+
+/** The style a sequence keeps, or the default for one that has none yet (or for no sequence). */
+export function foldStoredPaperStyle(
+  document: FoldSequenceDocument | null | undefined
+): ResolvedDocumentPaperStyle {
+  return document?.style ?? FOLD_DEFAULT_PAPER_STYLE;
+}
 
 /** A new, empty sequence. */
 export function createFoldSequence(

@@ -68,7 +68,7 @@ export const FRAMING_EASE_MS = 200;
  */
 export const FRAMING_DEAD_BAND = 0.02;
 /** Close enough to stop easing and land, as a fraction of the radius. */
-const FRAMING_ARRIVED = 0.002;
+export const FRAMING_ARRIVED = 0.002;
 
 /**
  * The shape as it is: its centroid, and its bounding radius about that. The

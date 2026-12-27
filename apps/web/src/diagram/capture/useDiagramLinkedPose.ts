@@ -45,7 +45,7 @@ import { APPLY_VIEW_LABEL, appliedViewOf, type AppliedStepView } from './applyVi
 import type { OwnSimulatorPattern } from './useSimulatedModel';
 import type { PaperMap } from './poseCarry';
 import { creasePatternPaperShows, type CreasePatternPaperRequest } from './creasePatternSide';
-import { publishOpenLinkedPose } from './openLinkedPose';
+import { openSimulatorOf, publishOpenLinkedPose } from './openLinkedPose';
 import {
   stepSolutionCursorVersion,
   stepSolutionPlace,
@@ -176,7 +176,9 @@ export interface DiagramLinkedPose {
    * is taken, onto the step as it is now — in 3D with that step's `light`,
    * drawn in and given with the picture (`appliedLightOf`; undefined leaves
    * the step's own) — one capture, one undo step "Apply view", never counted
-   * as a pose. `current`, whether the edit that asked still stands
+   * as a pose. Shown by Pose's simulator, it is that which turns to the view
+   * and saves what it shows from there ({@link OpenSimulator.applyView}).
+   * `current`, whether the edit that asked still stands
    * (`queueStepPoseEdit`). What it came to. Absent on a pose built without
    * it, which no Apply runs through.
    */
@@ -194,8 +196,8 @@ export interface DiagramLinkedPose {
   flatFold?: () => Promise<PaperMap | null>;
   /** The step's own pattern, for its simulator's model; null or absent for a step on Edit's. */
   simulatorPattern?: OwnSimulatorPattern | null;
-  /** Pose's simulator saved: Done, Pose left another way, or Refresh while it is open (D19). */
-  simulate: (save: SimulatedSave) => Promise<void>;
+  /** Pose's simulator saved: Done, Pose left another way, or Refresh while it is open (D19); what it came to. */
+  simulate: (save: SimulatedSave) => Promise<DiagramCaptureOutcome | null>;
   /**
    * A 3D fold captured again as it is shown, in `light` — null for the
    * diagram's — given to the step with its picture as one undo step "Change
@@ -639,13 +641,15 @@ export function useDiagramLinkedPose(
       light?: PaperLight | null
     ): Promise<AppliedStepView> => {
       if (!controller || readOnly) return 'not-applied';
+      const simulator = stepId !== null ? openSimulatorOf(stepId) : null;
+      if (simulator && view.mode === 'simulated') return simulator.applyView(view.view, light);
       const outcome = await controller.run(
         { verb: 'apply-view', view },
         { label: APPLY_VIEW_LABEL, current, ...(light !== undefined ? { light } : {}) }
       );
       return appliedViewOf(outcome);
     },
-    [controller, readOnly]
+    [controller, readOnly, stepId]
   );
   const flatFold = useCallback(
     async (): Promise<PaperMap | null> => (controller ? controller.heldFlatFold() : null),
@@ -659,9 +663,7 @@ export function useDiagramLinkedPose(
     [controller, patternId]
   );
   const simulate = useCallback(
-    async (save: SimulatedSave) => {
-      if (controller && !readOnly) await controller.simulate(save);
-    },
+    async (save: SimulatedSave) => (controller && !readOnly ? controller.simulate(save) : null),
     [controller, readOnly]
   );
 

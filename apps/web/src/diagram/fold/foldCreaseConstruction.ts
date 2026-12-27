@@ -7,8 +7,8 @@ import {
   type SheetPoint,
 } from '../../fold/document/foldSequenceDocument';
 import { foldStepTree, pathTo } from '../../fold/document/foldStepTree';
+import { entirelyPrecreased } from '../../fold/sequence/foldCreaseCoverage';
 import { sheetToScene, type FoldStateFrame } from '../../fold/sequence/foldStateFrame';
-import { entirelyPrecreased } from './foldCreaseCoverage';
 
 // The Fold engine's tolerance for picking the interior of a crease (State::crease_at).
 const TOL = 1e-6;

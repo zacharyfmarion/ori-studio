@@ -28,6 +28,19 @@ export type CpGateAction = 'block' | 'warn' | 'ignore';
 /** What each kind of finding does, and a check that could not run. */
 export type CpGatePolicy = Readonly<Record<CpGateKey | 'checkFailed', CpGateAction>>;
 
+/** For a pattern that has to fold flat. What the check cannot decide is let through. */
+export const FOLDS_FLAT_POLICY: CpGatePolicy = {
+  numberOfFolds: 'block',
+  maekawa: 'block',
+  kawasaki: 'block',
+  bigLittleBig: 'block',
+  vertexClosure: 'block',
+  interiorBorder: 'warn',
+  checkFailed: 'warn',
+  undecided: 'ignore',
+  unexamined: 'ignore',
+};
+
 /** The background check's last answer about a pattern. */
 export interface CpCheckAnswer {
   /** The revision of the pattern it is about. */
@@ -50,6 +63,28 @@ export function cpGateKeys(entry: OristudioCpDiagnosticEntry): readonly CpGateKe
   if (entry.rule === 'InteriorBorder') return ['interiorBorder'];
   const kind = cpDiagnosticClass(entry);
   return kind === 'undecided' || kind === 'unexamined' ? [kind] : [];
+}
+
+/** How far apart two findings at one place can be, in the pattern's own units: rounding, no more. */
+const SAME_PLACE = 1e-6;
+
+/** Whether two findings are of the same fault. Its colour tells of a second one (`cpGateKeys`). */
+function sameFinding(one: OristudioCpDiagnosticEntry, other: OristudioCpDiagnosticEntry): boolean {
+  if (one.rule !== other.rule || one.violation_color !== other.violation_color) return false;
+  if (!one.point || !other.point) return false;
+  return Math.hypot(one.point.x - other.point.x, one.point.y - other.point.y) < SAME_PLACE;
+}
+
+/** `check` without the findings in `known`, which an earlier pattern had already. */
+export function withoutKnownFindings(
+  check: CpCheckAnswer,
+  known: readonly OristudioCpDiagnosticEntry[]
+): CpCheckAnswer {
+  if (!check.result || known.length === 0) return check;
+  const diagnostic_entries = check.result.diagnostic_entries?.filter(
+    (entry) => !known.some((other) => sameFinding(entry, other))
+  );
+  return { ...check, result: { ...check.result, diagnostic_entries } };
 }
 
 const STATES: Readonly<Record<CpGateAction, CpGateState>> = {

@@ -26,9 +26,10 @@
  * - **A pattern with creases folded short of flat lands in 3D**
  *   (`implementation-plans/fold-3d-folds.md`, Import CP of a pattern with fold
  *   angles): the engine finds its one order as it opens — the one the source
- *   carries, the only one, or the first Edit's search finds — so it commits at
- *   once, as a pattern with one order does, and the pane turns 3D on it. When
- *   Edit's search had others, `onImported` says so.
+ *   carries, one that keeps the layers of the paper that did not move, the
+ *   only one, or the first Edit's search finds — so it commits at once, as a
+ *   pattern with one order does, and the pane turns 3D on it. When its search
+ *   had others, `onImported` says so.
  * - **The step lands once.** The pick that is committed is the state the
  *   session's replay then takes (`commitLanded`); nothing is folded twice.
  * - **The engine is held while the flow lives**, so a menu or a drop can
@@ -82,7 +83,12 @@ import type {
   FoldImportSource,
   FoldImportTarget,
 } from '../engine/foldEngineIoWire';
-import { flatSceneOf, type FoldEngineOutcome, type FoldScene } from '../engine/foldEngineWire';
+import {
+  flatSceneOf,
+  type FoldEngineOutcome,
+  type FoldEngineRefused,
+  type FoldScene,
+} from '../engine/foldEngineWire';
 import type { FoldLandedStep, FoldSession, FoldSessionWorker } from '../session/foldSession';
 import type { FoldInsertOutcome } from '../session/foldSessionInsert';
 import { foldImportFaceCapRefusal, foldOverFaceCap } from '../foldFaceCap';
@@ -113,6 +119,8 @@ export type FoldImportRequest =
       readonly unreadable?: boolean;
       /** The file is past what Import CP reads (`CREASE_PATTERN_FILE_MAX_BYTES`), so it was never read. */
       readonly tooLarge?: boolean;
+      /** What its step says it came from, where that is not a file: a pattern drawn for the step (`fold/pattern`). */
+      readonly origin?: FoldCpOrigin;
     }
   | { readonly kind: 'sample'; readonly sample: FoldSampleId }
   | { readonly kind: 'edit-folded-figure' }
@@ -254,8 +262,8 @@ export type FoldImportFlowState =
  * What an imported step landed: a flat state, or a 3D one for a pattern with
  * creases folded short of flat (`implementation-plans/fold-3d-folds.md`,
  * Import CP of a pattern with fold angles), which takes one layer order —
- * `firstOfSeveral` when Edit's search found it first among others, which the
- * app says.
+ * `firstOfSeveral` when a search found it first among others, which the app
+ * says.
  */
 export interface FoldImportLandedAs {
   readonly state: 'flat' | '3d';
@@ -316,6 +324,8 @@ export interface FoldImportFlowOptions {
 export interface FoldImportOpenOptions {
   /** The batch it belongs to: steps of one batch are one undo step (`FoldLandedStep.batch`). */
   readonly batch?: number;
+  /** What its layer-order search may spend; left out, the engine's own bound. */
+  readonly limits?: FoldImportLimits;
 }
 
 export interface FoldImportFlow {
@@ -340,6 +350,24 @@ export interface FoldImportFlow {
 
 /** How much more a "Search longer" spends than the search that ran out. */
 const SEARCH_LONGER_FACTOR = 8;
+/** The most it spends. */
+const MAX_SEARCH_NODES = 12_800_000;
+
+/**
+ * What "Search longer" asks the layer-order search again with, after `refusal`
+ * (`import_budget_exceeded`) of the search with `last`; null once that was the
+ * longest there is.
+ */
+export function longerFoldSearch(
+  refusal: FoldEngineRefused['refusal'],
+  last?: FoldImportLimits
+): FoldImportLimits | null {
+  if ((last?.maxNodes ?? 0) >= MAX_SEARCH_NODES) return null;
+  const spent = (refusal as Readonly<Record<string, unknown>>).nodes;
+  const nodes = typeof spent === 'number' && spent > 0 ? spent : 1;
+  const maxNodes = Math.ceil(Math.max(nodes, last?.maxNodes ?? 0) * SEARCH_LONGER_FACTOR);
+  return { ...last, maxNodes: Math.min(MAX_SEARCH_NODES, maxNodes) };
+}
 
 /** A choice's key in the previews. */
 export function foldOrderChoiceKey(choice: readonly number[]): string {
@@ -556,7 +584,7 @@ export function createFoldImportFlow({
     const landedAs: FoldImportLandedAs = landed.op.spatial
       ? {
           state: '3d',
-          ...(spatial?.order === 'searched' && spatial.others ? { firstOfSeveral: true } : {}),
+          ...(spatial?.others ? { firstOfSeveral: true } : {}),
         }
       : { state: 'flat' };
     const over = where.empty ? sidesOverCap(adopt) : null;
@@ -589,6 +617,9 @@ export function createFoldImportFlow({
         onImported?.('project_cp', 'update', landedAs);
         return true;
       }
+    }
+    if (request.kind === 'file' && request.origin) {
+      landed = { ...landed, op: { ...landed.op, origin: request.origin } };
     }
     const step: FoldLandedStep = {
       state: { generation: where.state.generation, id: landed.state },
@@ -1031,7 +1062,7 @@ export function createFoldImportFlow({
             phase: 'refused',
             request,
             refusal: { kind: 'engine', refused: opened },
-            searchLimited: (limits?.maxNodes ?? 0) >= 12_800_000,
+            searchLimited: (limits?.maxNodes ?? 0) >= MAX_SEARCH_NODES,
           },
           true
         );
@@ -1093,7 +1124,7 @@ export function createFoldImportFlow({
 
   return {
     store,
-    open: (request, options) => open(request, undefined, options?.batch),
+    open: (request, options) => open(request, options?.limits, options?.batch),
 
     choose(component, order) {
       const now = store.getState();
@@ -1200,10 +1231,10 @@ export function createFoldImportFlow({
         if (!import_ || now.searching || now.searchLimited) return;
         const limits = {
           perComponent: Math.min(64_000, (lastLimits?.perComponent ?? 1000) * 4),
-          maxNodes: Math.min(12_800_000, (lastLimits?.maxNodes ?? 200_000) * 4),
+          maxNodes: Math.min(MAX_SEARCH_NODES, (lastLimits?.maxNodes ?? 200_000) * 4),
         };
         const mine = ticket;
-        const searchLimited = limits.perComponent >= 64_000 && limits.maxNodes >= 12_800_000;
+        const searchLimited = limits.perComponent >= 64_000 && limits.maxNodes >= MAX_SEARCH_NODES;
         lastLimits = limits;
         store.setState({ ...now, searching: true, searchFailed: false, searchLimited }, true);
         try {
@@ -1246,20 +1277,8 @@ export function createFoldImportFlow({
         return;
       const { refusal } = now.refusal.refused;
       if (refusal.code !== 'import_budget_exceeded') return;
-      const spent = (refusal as Readonly<Record<string, unknown>>).nodes;
-      const nodes = typeof spent === 'number' && spent > 0 ? spent : 1;
-      await open(
-        now.request,
-        {
-          ...lastLimits,
-          maxNodes: Math.min(
-            12_800_000,
-            Math.ceil(Math.max(nodes, lastLimits?.maxNodes ?? 0) * SEARCH_LONGER_FACTOR)
-          ),
-        },
-        lastBatch,
-        raised
-      );
+      const longer = longerFoldSearch(refusal, lastLimits);
+      if (longer) await open(now.request, longer, lastBatch, raised);
     },
 
     reset() {

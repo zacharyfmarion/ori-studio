@@ -8,7 +8,9 @@
 //!    *  `limits` may be undefined. A pattern with creases folded short of
 //!    *  flat lands in 3D with one order: the first of `orders` (FOLD
 //!    *  `faceOrders` over witnesses in the file's coordinates) or of the
-//!    *  file's own that its gate accepts, else Edit's search's. */
+//!    *  file's own that its gate accepts, else Edit's search's. After a
+//!    *  step, the first order listed, or the one Edit's search is asked for,
+//!    *  leaves the layers that did not move as they are, when one does. */
 //!   import_cp(file: { format: 'cp' | 'fold' | 'ori' | 'orh'; sample?: boolean;
 //!       orders?: { faces: [number, number][]; orders: [number, number, 1 | -1][] }[] },
 //!     bytes: Uint8Array, target: ImportTarget, limits?: ImportLimits):
@@ -78,7 +80,10 @@
 //!    *  each of its faces. A mountain or valley entry may carry an `angle`,
 //!    *  in degrees strictly between 0 and 180 (never with 'open'): it lands
 //!    *  the Collapse in 3D with one order, as Import CP lands a pattern with
-//!    *  angles, and the answer's `spatial` is set. */
+//!    *  angles, and the answer's `spatial` is set. With `keepOrder`, the
+//!    *  orders are those that leave the state's layers as they are in the
+//!    *  paper that moves as one, with `others` when there are more; or
+//!    *  every order when none does. */
 //!   collapse_open(state: number,
 //!     named: {
 //!       creases: { a: [number, number]; b: [number, number];
@@ -88,7 +93,8 @@
 //!       newMarks: { a: [number, number]; b: [number, number];
 //!         letter: 'mountain' | 'valley' }[] },
 //!     limits?: ImportLimits,
-//!     held?: [number, number] | null): Outcome<ImportOpened & { held?: {
+//!     held?: [number, number] | null,
+//!     keepOrder?: boolean): Outcome<ImportOpened & { others?: true; held?: {
 //!       at: [number, number]; pieces: [number, number][][];
 //!       piece: number; root: number } }>;
 //!   /** Collapse: the `collapse` op one listed order per component lands,
@@ -332,21 +338,31 @@ impl FoldEngine {
     /// completed within `limits`, which may be `undefined` or `null`; held
     /// under an import's handle. The paper under `held`, a sheet point or
     /// `undefined` or `null`, holds still; with none, the paper that keeps
-    /// the most of the sheet where it was. Last, so a caller from before it
-    /// holds the most paper.
+    /// the most of the sheet where it was. With `keep_order`, only the orders
+    /// that leave the state's layers as they are, when there is one, and
+    /// whether there are `others`. Both last, so a caller from before them
+    /// holds the most paper and lists every order.
     pub fn collapse_open(
         &mut self,
         state: u32,
         named: JsValue,
         limits: JsValue,
         held: JsValue,
+        keep_order: Option<bool>,
     ) -> Result<JsValue, JsValue> {
         let named: oristudio_fold::CollapseNamed = parse("named", named)?;
         let limits: Limits = optional("limits", limits)?;
         let held: Option<[f64; 2]> = optional("held", held)?;
         let opened = self
             .imports
-            .open_collapse(&self.inner, state, &named, &limits, held)
+            .open_collapse(
+                &self.inner,
+                state,
+                &named,
+                &limits,
+                held,
+                keep_order.unwrap_or_default(),
+            )
             .map_err(thrown)?;
         to_js_value(&opened)
     }

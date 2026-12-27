@@ -1,9 +1,9 @@
 /**
  * Rotations fitted rather than composed (`implementation-plans/diagram-copy-step-view.md`):
- * what the 3D pose carry needs of a rotation beyond multiplying one — how far
- * two are apart, the rotation nearest a matrix that is almost one, and a
- * face's frame in a folded model, fitted from where its corners are on the
- * paper and in the model.
+ * what the pose carries need of a rotation beyond multiplying one — how far
+ * two are apart, the rotation nearest a matrix that is almost one, the one
+ * that lays one cloud of points on another, and a face's frame in a folded
+ * model, fitted from where its corners are on the paper and in the model.
  *
  * Every matrix is row-major, as the camera's are (`Mat3`).
  *
@@ -90,6 +90,81 @@ export function nearestRotation(m: Mat3): Mat3 | null {
     if (moved <= CONVERGED) break;
   }
   return x;
+}
+
+/** How many times every pair of a 4×4 matrix's entries is turned out at most: a handful is enough. */
+const MOST_SWEEPS = 32;
+
+/**
+ * The unit eigenvector of the largest eigenvalue of `m`, a symmetric 4×4
+ * matrix, row by row, by Jacobi's rotations: exact to rounding, and steady
+ * where two eigenvalues are close, which iterating toward the largest is not.
+ */
+function topEigenvector4(m: readonly number[]): [number, number, number, number] {
+  const a = [...m];
+  const v = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  const size = Math.hypot(...m);
+  for (let sweep = 0; sweep < MOST_SWEEPS; sweep += 1) {
+    const off = Math.hypot(a[1], a[2], a[3], a[6], a[7], a[11]);
+    if (!(off > 1e-16 * size)) break;
+    for (let p = 0; p < 3; p += 1) {
+      for (let q = p + 1; q < 4; q += 1) {
+        const apq = a[p * 4 + q];
+        if (apq === 0) continue;
+        // The rotation in the p–q plane that makes this entry 0: its tangent is the smaller root.
+        const theta = (a[q * 4 + q] - a[p * 4 + p]) / (2 * apq);
+        const t = (theta < 0 ? -1 : 1) / (Math.abs(theta) + Math.hypot(theta, 1));
+        const c = 1 / Math.hypot(t, 1);
+        const s = t * c;
+        const turned = (matrix: number[], i: number, j: number) => {
+          const [x, y] = [matrix[i], matrix[j]];
+          matrix[i] = c * x - s * y;
+          matrix[j] = s * x + c * y;
+        };
+        for (let k = 0; k < 4; k += 1) turned(a, k * 4 + p, k * 4 + q);
+        for (let k = 0; k < 4; k += 1) turned(a, p * 4 + k, q * 4 + k);
+        for (let k = 0; k < 4; k += 1) turned(v, k * 4 + p, k * 4 + q);
+      }
+    }
+  }
+  let top = 0;
+  for (let k = 1; k < 4; k += 1) if (a[k * 5] > a[top * 5]) top = k;
+  return [v[top], v[4 + top], v[8 + top], v[12 + top]];
+}
+
+/**
+ * The proper rotation that lays one cloud of points on another best: the `R`
+ * with the least `Σ |R·aᵢ − bᵢ|²`, `a` and `b` each about its own centre.
+ * `products` is all it is worked out from, `Σ a bᵀ`, row by row: what each
+ * point's `a` along one axis times its `b` along another add up to.
+ *
+ * Horn's closed form: `R`'s unit quaternion is the eigenvector of the largest
+ * eigenvalue of a symmetric 4×4 matrix of those sums. Unlike
+ * {@link nearestRotation} it takes clouds that are flat, as an unfolded sheet
+ * is, or that a mirror would lay closer: it answers with the best rotation
+ * there is. Where many are as good — a cloud with no size, or one that says
+ * nothing of a turn about some line — it is one of them.
+ */
+export function rotationOnto(products: Mat3): Mat3 {
+  const [xx, xy, xz, yx, yy, yz, zx, zy, zz] = products;
+  // prettier-ignore
+  const [w, x, y, z] = topEigenvector4([
+    xx + yy + zz, yz - zy,      zx - xz,       xy - yx,
+    yz - zy,      xx - yy - zz, xy + yx,       zx + xz,
+    zx - xz,      xy + yx,      -xx + yy - zz, yz + zy,
+    xy - yx,      zx + xz,      yz + zy,       -xx - yy + zz,
+  ]);
+  return [
+    1 - 2 * (y * y + z * z),
+    2 * (x * y - w * z),
+    2 * (x * z + w * y),
+    2 * (x * y + w * z),
+    1 - 2 * (x * x + z * z),
+    2 * (y * z - w * x),
+    2 * (x * z - w * y),
+    2 * (y * z + w * x),
+    1 - 2 * (x * x + y * y),
+  ];
 }
 
 /**

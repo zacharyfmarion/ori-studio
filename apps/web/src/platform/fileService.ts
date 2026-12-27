@@ -7,6 +7,7 @@ export type FileCommand =
   | 'importAddCreasePattern'
   | 'saveProject'
   | 'saveProjectAs'
+  | 'saveProjectCopy'
   | 'exportV5'
   | 'exportV4'
   | 'exportCp'
@@ -123,6 +124,8 @@ export interface SaveTextFileOptions {
    * which produce a fresh artifact each time rather than a file you keep saving
    * over. In the browser this is also what chooses a save dialog over a
    * download, so leaving it off keeps an export the one-click download it is.
+   * True for File › Save a Copy too, for that dialog: the target it is handed
+   * goes unused, since the document stays on its own.
    */
   reusableTarget?: boolean;
 }
@@ -720,7 +723,12 @@ class TauriFileService implements FileService {
       options.path ??
       (await this.chooseSavePath(options.title, options.suggestedName, options.extensions));
     if (!path) return null;
-    await invoke('write_binary_file', { path, bytes: Array.from(options.bytes) });
+    // The bytes are the request's whole body: as an argument they would cross as
+    // JSON, tens of MB of text for a film. So the path goes in a header, which
+    // holds ASCII only.
+    await invoke('write_binary_file', options.bytes, {
+      headers: { 'x-file-path': encodeURIComponent(path) },
+    });
     return { name: filenameFromPath(path), path };
   }
 

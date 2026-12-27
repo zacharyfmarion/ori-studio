@@ -27,7 +27,7 @@ import {
 } from '../../paper3d/useFolded3dMeshRuntime';
 import type { DiagramPoseSpatialView } from '../../diagram/capture/useDiagramLinkedPose';
 import { usePoseFloor } from '../../diagram/capture/usePoseFloor';
-import { usePoseTurn } from '../../diagram/capture/usePoseTurn';
+import { meshTurnModel, usePoseTurn } from '../../diagram/capture/usePoseTurn';
 import type { DiagramStyle } from '../../diagram/document/diagramDocument';
 import { diagramPaperStyle } from '../../diagram/pictures/diagramPaperStyle';
 import { poseGhostMarkup } from '../../diagram/zoom/paintZoomed';
@@ -127,7 +127,8 @@ export function DiagramPose3dView({
   const floor = usePoseFloor(mesh, amount);
   // Turn Model's rings, which turn the model by the view's camera, as an owner of its viewpoint sets it.
   const setView = useCallback((next: SimulatorOrbitView) => viewportRef.current?.setView(next), []);
-  const turn = usePoseTurn({ stepId, on: turnModel, rest, mesh, amount, stored: camera, setView });
+  const model = useMemo(() => mesh && meshTurnModel(mesh, amount), [mesh, amount]);
+  const turn = usePoseTurn({ stepId, on: turnModel, rest, model, stored: camera, setView });
   const turnSource = turn.source;
   const present = useCallback(
     (bitmap: ImageBitmap, camera: CameraUniforms, drawn: Folded3dMeshFrameSource) => {

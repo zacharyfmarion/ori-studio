@@ -222,6 +222,11 @@ export const NEW_LABEL_TEXT = 'A';
 /** The longest label: a few words, not an instruction. A callout's words are held to it too. */
 export const LABEL_MAX_LENGTH = 80;
 /**
+ * The longest a label's words are kept: what a field takes, and room for the
+ * step numbers linked in them to grow as steps are added.
+ */
+export const LABEL_KEPT_LENGTH = LABEL_MAX_LENGTH + 20;
+/**
  * What a new callout says when nothing else is given: the words it is for.
  * The canvas gives it in the author's own language (`useAnnotateCanvas`).
  */
@@ -1920,10 +1925,10 @@ function cleanBend(bend: number | undefined): number | undefined {
   return Math.sign(bend) * Math.min(MAX_BEND, Math.abs(bend));
 }
 
-/** A label's text as stored: what XML can hold, on one line, at most {@link LABEL_MAX_LENGTH} characters. */
+/** A label's text as stored: what XML can hold, on one line, at most {@link LABEL_KEPT_LENGTH} characters. */
 export function cleanLabelText(text: string): string {
   const clean = xmlText(text).replace(/[\r\n]+/g, ' ');
-  return clean.length <= LABEL_MAX_LENGTH ? clean : clean.slice(0, LABEL_MAX_LENGTH);
+  return clean.length <= LABEL_KEPT_LENGTH ? clean : clean.slice(0, LABEL_KEPT_LENGTH);
 }
 
 function samePoint(a: PicturePoint, b: PicturePoint): boolean {

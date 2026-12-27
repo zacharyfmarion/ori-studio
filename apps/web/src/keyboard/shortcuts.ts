@@ -493,6 +493,9 @@ const MENU_SHORTCUTS: ShortcutDefinition[] = [
     ),
     inFormControls: true,
   },
+  // Unbound: the usual chord, Mod+Alt+S, is Oriedita's Save As. Listed so that
+  // anyone who wants a key can give it one.
+  { ...menuShortcut('file.saveCopy', 'Save a Copy...', 'File', null), inFormControls: true },
   menuShortcut('file.printDiagram', 'Print Diagram...', 'File', { primary: true, key: 'p' }),
   menuShortcut('file.settings', 'Settings', 'File', { primary: true, key: ',' }, 'prefAction'),
   {

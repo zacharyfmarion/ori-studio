@@ -164,6 +164,8 @@
   "diagramExport": {
     "arrowsLeftOut": "拡大の矢印はページにだけ印刷され、ステップごとのファイルには含まれません。",
     "bleedNote": "裁ち落とし {{bleed}} mm 付き",
+    "brokenLinkStep": "ステップ {{steps}} が参照するステップは削除されたため、その番号は「?」と印刷されます。",
+    "brokenLinkSteps": "ステップ {{steps}} が参照するステップは削除されたため、その番号は「?」と印刷されます。",
     "confirmPdf": "PDF を書き出す",
     "confirmSvg": "SVG を書き出す",
     "confirmZip": "{{format}} を ZIP で書き出す",
@@ -198,6 +200,7 @@
     "modelSize": "モデルの大きさ",
     "modelSizeHelp": "「折り図に合わせる」はモデルが小さくなると拡大します。「いっぱい」は各ステップをファイルに収まる最大の大きさで描きます。「同じ縮尺」は拡大しないため、折るにつれてモデルが小さくなります。",
     "moreSteps_other": "ほか {{count}} 件",
+    "newBadge": "新機能",
     "nextFile": "次のステップ",
     "nextPage": "次のページ",
     "nextSpread": "次の見開き",
@@ -226,14 +229,13 @@
     "retry": "再試行",
     "sameSize": "すべてのステップを同じ画面サイズに",
     "sameSizeHelp": "すべてのファイルを下のサイズにして、ステップの図をそろえます。オフにすると、各ファイルはその図に合わせて切り取られます。",
-    "saveFailed": "書き出せませんでした: {{message}}",
     "sizeMm": "{{width}} × {{height}} mm",
     "sizePx": "{{width}} × {{height}} px",
     "spreadCount_other": "見開き {{count}} 組",
     "spreadLabel": "{{first}}–{{last}} ページ",
+    "stepFiles": "ステップファイル",
     "stepLabel": "ステップ {{number}}",
     "stepNumbersHelp": "ファイルでの各ステップの番号の印刷のしかた：左上の角、ステップが描くものの左上のそば、テキストの前に太字で、または印刷しない。変更するまではページと同じです。",
-    "steps": "ステップファイル (ZIP)",
     "stepsHint": "ステップごとの図。自分のレイアウトに使えます。",
     "stop": "中止",
     "svg": "SVG",
@@ -246,6 +248,7 @@
     "turnsLeftOut_other": "ステップ間の{{count}}件の裏返し・回転はページに印刷されますが、ステップごとのファイルには含まれません。",
     "unfitPage": "{{pages}} ページは最小サイズでもステップが収まらず、余白の外まで印刷されます。",
     "unfitPages": "{{pages}} ページは最小サイズでもステップが収まらず、余白の外まで印刷されます。",
+    "video": "動画",
     "width": "幅",
     "writingPdf": "PDF を作成中…"
   },
@@ -259,13 +262,23 @@
   "drawPattern": {
     "apply": "適用",
     "discard": "このパターンへの変更はまだ折り図に反映されていません。閉じて破棄しますか？",
+    "discardStep": "このパターンへの変更はまだ折り順に反映されていません。閉じて破棄しますか？",
+    "edgeMoved": "用紙の縁が変わっています。ステップを追加するには元に戻してください",
     "editTitle": "パターンを編集",
+    "fixToAdd": "このステップを追加するには、折り可能性エラーを修正してください",
     "fixToAddFolded": "折り上がり図として追加するには、折り可能性エラーを修正してください",
     "fixToApply": "このパターンを適用するには、折り可能性エラーを修正してください",
     "fixToApplyFolded": "折り上がり図として適用するには、折り可能性エラーを修正してください",
+    "fromSheet": "平らな紙から",
+    "fromSheetInsert": "平らな紙から（後のステップは折り直されます）",
     "fromStep": "ステップ {{number}} から",
     "fromStepChanged": "ステップ {{number}} から（その後、編集で変更あり）",
-    "title": "パターンを描く"
+    "fromStepInsert": "ステップ {{number}} から（後のステップは折り直されます）",
+    "noOrderDialog": "重なり順が複数ありますが、「重なり順」ダイアログで開くことができません。",
+    "sequenceChanged": "このウィンドウを開いた後に折り順が変更されました。",
+    "title": "パターンを描く",
+    "unassigned": "折り方が複数あります。未割り当ての線を山折りか谷折りにして、どれかを決めてください。",
+    "unchanged": "まだ何も変更されていません"
   },
   "export": {
     "allPatterns": "すべてのパターン",
@@ -354,7 +367,10 @@
     "vertexUnsplitJunction": "頂点ではない点で折り線が交わっているため、その頂点を折れません。"
   },
   "foldExport": {
-    "title": "折りシーケンスをエクスポート"
+    "fold": "FOLD",
+    "foldHint": "平らな紙から始まるすべてのステップを、1 つのファイルに。",
+    "oneFile": "{{steps}} · 1 ファイル",
+    "title": "シーケンスをエクスポート"
   },
   "foldImport": {
     "batch": {
@@ -520,6 +536,52 @@
       "sample": "サンプルをインポート中…",
       "sheet": "紙を読み込み中…"
     }
+  },
+  "foldVideo": {
+    "captions": "字幕",
+    "confirm": "動画を書き出す",
+    "cuts_other": "ステップ {{steps}} は途中の動きがなく、折った結果に切り替わります。ほかはすべて動きます。",
+    "cutsCounted": "{{steps}} ステップのうち {{cuts}} ステップは途中の動きがなく、折った結果に切り替わります。",
+    "cutsOnly_other": "ステップ {{steps}} は途中の動きがなく、折った結果に切り替わります。",
+    "diagrams": "先に折り図を表示",
+    "diagramSeconds": "表示時間",
+    "diagramsFailed": "折り図を描画できませんでした。",
+    "dragHelp": "画像をドラッグすると、見る角度を選べます。",
+    "drawFailed": "プレビューを描画できませんでした。",
+    "drawingDiagrams": "折り図を描画中…",
+    "loadFailed": "動画の書き出し機能を読み込めませんでした。接続を確認してから、Ori Studio を再読み込みしてください。",
+    "making": "動画を作成中",
+    "noStepSelected": "1 つのステップだけを書き出すには、図のあるステップを選択してください。",
+    "notOnDesktop": "このコンピューターでは、デスクトップアプリで動画を作成できません。Chrome か Firefox で Ori Studio をお試しください。",
+    "outdated_other": "ステップ {{steps}} は折りのシーケンスと一致しなくなったため、動きません。",
+    "outdatedCounted": "{{steps}} ステップのうち {{outdated}} ステップは折りのシーケンスと一致しなくなったため、動きません。",
+    "paperStyle": "用紙スタイル",
+    "paperStyleHelp": "この動画だけに使われます。",
+    "pattern": "展開図",
+    "patternHelp": "各ステップの展開図を、モデルの上側に表示します。",
+    "patternHelpBeside": "各ステップの展開図を、モデルの右側に表示します。",
+    "position": "動画内の位置",
+    "positionOf": "{{total}} 中 {{time}}",
+    "rate": "カスタム速度",
+    "readFailed": "紙の動きを計算できませんでした。",
+    "reading": "動きを計算中…",
+    "readingOf": "動きを計算中… {{done}} / {{total}}",
+    "share": "{{percent}}%",
+    "sheetOnScreen": "平らな紙が表示されています。1 つのステップだけを書き出すには、そのステップに移動してください。",
+    "sizeCustom": "カスタム",
+    "sizePost": "Instagram 投稿 · 4:5",
+    "sizeReels": "リールとショート · 9:16",
+    "sizeRefused": "このデバイスでは、このサイズの動画を作成できません。",
+    "sizeSquare": "正方形 · 1:1",
+    "sizeYoutube": "YouTube 動画 · 16:9",
+    "speed": "速度",
+    "speedCustom": "カスタム",
+    "speedFast": "速い",
+    "speedNormal": "標準",
+    "speedSlow": "ゆっくり",
+    "then": "{{first}}{{next}}",
+    "undrawable": "このブラウザーではモデルを 3D で描画できないため、書き出せる動画がありません。",
+    "unrecordable": "このブラウザーでは MP4 動画を作成できません。新しいブラウザーか、デスクトップアプリをお試しください。"
   },
   "foldWarning": {
     "dontShowAgain": "今後表示しない",
@@ -926,6 +988,10 @@
     "failedTitle": "計画に失敗しました",
     "message": "この手順には近似の折りが含まれています。この展開図が「画像から CP を検出」で作られたものなら、検出が不正確な結果に収束した可能性があります。基準点が正しいか確認してください。",
     "title": "近似の折り"
+  },
+  "saveCopy": {
+    "filename": "{{name}}のコピー",
+    "title": "コピーを保存"
   },
   "selectByIndex": {
     "available": "利用可能: {{ids}}",

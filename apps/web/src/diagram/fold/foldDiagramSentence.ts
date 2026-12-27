@@ -15,6 +15,7 @@
  * Pure and React-free.
  */
 import type { TFunction } from 'i18next';
+import { entirelyPrecreased } from '../../fold/sequence/foldCreaseCoverage';
 import type { FoldStateFrame } from '../../fold/sequence/foldStateFrame';
 import {
   foldStepSentence,
@@ -22,7 +23,6 @@ import {
   type FoldSentenceStep,
 } from '../../fold/stepSentence';
 import { foldAngleText } from '../../fold/stepSentenceAngle';
-import { entirelyPrecreased } from './foldCreaseCoverage';
 
 /** An Axiom 6 step entirely on existing creases takes the ordinary fold instruction. */
 export function diagramCreaseWords(
@@ -30,13 +30,13 @@ export function diagramCreaseWords(
   before: FoldStateFrame | null,
   after: FoldStateFrame | null
 ): FoldSentenceStep {
-  if (
-    (step.op === 'fold' || step.op === 'precrease') &&
-    pointsOntoLines(step.line) &&
-    before &&
-    after &&
-    entirelyPrecreased(before, after)
-  ) {
+  const plain = withoutLines(step);
+  return plain !== step && before && after && entirelyPrecreased(before, after) ? plain : step;
+}
+
+/** The step as it is said of a picture that does not show the lines an Axiom 6 step brings points onto. */
+export function withoutLines(step: FoldSentenceStep): FoldSentenceStep {
+  if ((step.op === 'fold' || step.op === 'precrease') && pointsOntoLines(step.line)) {
     return { ...step, line: { via: 'crease' } };
   }
   return step;
@@ -243,8 +243,12 @@ export function foldDiagramSentence(t: TFunction, step: FoldSentenceStep): strin
               number: step.number,
             })
           : t('panels:diagram.fold.instruction.unfold', 'Unfold.');
-    case 'cp-jump':
     case 'collapse':
+      if (step.does === 'unfolds') return t('panels:diagram.fold.instruction.unfold', 'Unfold.');
+      if (step.does === 'marks')
+        return t('panels:diagram.fold.instruction.precrease', 'Fold and unfold.');
+      return t('panels:diagram.fold.instruction.collapse', 'Collapse.');
+    case 'cp-jump':
       return t('panels:diagram.fold.instruction.collapse', 'Collapse.');
     // Only the layer order changes: no crease, so no arrow, and the diagrammer's words for it.
     case 'adjust-order':

@@ -17,7 +17,11 @@ import { DiagramExportModal } from './components/diagram/DiagramExportModal';
 import { DiagramReferencesModal } from './components/diagram/DiagramReferencesBrowser';
 import { DiagramFoldLinesQuestion } from './components/diagram/DiagramFoldLinesQuestion';
 import { DiagramFoldModal } from './components/diagram/DiagramFoldModal';
-import { FoldImportOverlay, FoldInsertOverlay } from './components/fold/FoldGate';
+import {
+  FoldExportOverlay,
+  FoldImportOverlay,
+  FoldInsertOverlay,
+} from './components/fold/FoldGate';
 import { CpEditorMount } from './components/cp-editor/CpEditorMount';
 import { LayerOrderDialogMount } from './components/layer-order/LayerOrderDialogMount';
 import { isLayerOrderDialogOpen } from './layer-order/dialog/layerOrderDialogGateway';
@@ -197,6 +201,11 @@ export default function App() {
       <OverlayErrorBoundary id="diagram-fold">
         <DiagramFoldModal />
       </OverlayErrorBoundary>
+      {/* The crease pattern editor, from the Diagram and from Fold. What Fold asks to land the
+          drawing, an insert's review or a layer order, comes up over it. */}
+      <OverlayErrorBoundary id="cp-editor">
+        <CpEditorMount />
+      </OverlayErrorBoundary>
       {/* Fold's Import CP, under every other modal for the same reason. */}
       <OverlayErrorBoundary id="fold-import">
         <FoldImportOverlay />
@@ -212,11 +221,8 @@ export default function App() {
       <OverlayErrorBoundary id="layer-order">
         <LayerOrderDialogMount />
       </OverlayErrorBoundary>
-      {/* The crease pattern editor, from a Diagram step: under every other modal too. */}
-      <OverlayErrorBoundary id="cp-editor">
-        <CpEditorMount />
-      </OverlayErrorBoundary>
-      {/* Whether to draw fold lines at all, over the Diagram only, once that editor has closed. */}
+      {/* Whether to draw fold lines at all, over the Diagram only, once the crease pattern
+          editor has closed. */}
       <OverlayErrorBoundary id="diagram-fold-lines">
         <DiagramFoldLinesQuestion />
       </OverlayErrorBoundary>
@@ -241,6 +247,9 @@ export default function App() {
       </OverlayErrorBoundary>
       <OverlayErrorBoundary id="diagram-export">
         <DiagramExportModal />
+      </OverlayErrorBoundary>
+      <OverlayErrorBoundary id="fold-export">
+        <FoldExportOverlay />
       </OverlayErrorBoundary>
       <OverlayErrorBoundary id="settings">
         <SettingsModal />

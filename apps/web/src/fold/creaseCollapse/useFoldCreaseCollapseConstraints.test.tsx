@@ -1,9 +1,10 @@
 /**
- * Edit layer order… as a Collapse's review takes it
- * (`implementation-plans/fold-order-constraints.md`): the dialog opens on the
+ * Edit layer order… as a Collapse's window and its review take it
+ * (`implementation-plans/fold-order-constraints.md`,
+ * `implementation-plans/fold-keep-still-layers.md`): the dialog opens on the
  * held Collapse's order on screen, and its Apply commits the Collapse's op
- * the engine built from the relations chosen, as Use this order commits the
- * order on screen.
+ * the engine built from the relations chosen, as Collapse, or Use this
+ * order, commits the order on screen.
  */
 import { act, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -178,23 +179,84 @@ describe('Edit layer order… on a Collapse', () => {
     expect(seen?.failed).toBe('apply');
   });
 
-  it('waits for the order on screen to land, and is not offered outside a review or for a Collapse in 3D', async () => {
+  it('forgets a press that failed once the creases are let go, or another order is on screen', async () => {
+    const session = surface(engine());
+    const refuse = vi.fn(() => false);
+    const show = (collapse: FoldCreaseCollapseTool | null) =>
+      act(async () => root.render(<Probe session={session} accept={refuse} collapse={collapse} />));
+    dialog.outcome = { kind: 'unchanged' };
+    for (const between of [null, collapseTool({ step: { op: PICKED, key: 'another' } })]) {
+      await show(collapseTool());
+      expect(seen?.failed).toBeNull();
+      await act(async () => {
+        expect(seen!.open()).toBe(true);
+      });
+      expect(seen?.failed).toBe('apply');
+      await show(between);
+      await show(collapseTool());
+      expect(seen?.failed).toBeNull();
+    }
+  });
+
+  it('waits for the order on screen to land, and is null while there is no other to choose', async () => {
     const accept = vi.fn(() => true);
     await act(async () =>
       root.render(<Probe session={surface(engine(), false)} accept={accept} />)
     );
     expect(seen?.ready).toBe(false);
     expect(seen!.open()).toBe(false);
-    for (const collapse of [
-      null,
-      collapseTool({ resolution: { active: false } as FoldOrderResolution }),
-      collapseTool({ orderShown: null }),
-    ]) {
+    // No Collapse in hand, one order only, or one in 3D.
+    for (const collapse of [null, collapseTool({ orderShown: null })]) {
       await act(async () =>
         root.render(<Probe session={surface(engine())} accept={accept} collapse={collapse} />)
       );
       expect(seen).toBeNull();
     }
+    expect(accept).not.toHaveBeenCalled();
+  });
+
+  const inWindow = (over: Partial<FoldCreaseCollapseTool> = {}) =>
+    collapseTool({ resolution: { active: false } as FoldOrderResolution, ...over });
+
+  it('opens from Collapse’s window as from its review', async () => {
+    const accept = vi.fn(() => true);
+    dialog.outcome = { kind: 'unchanged' };
+    await act(async () =>
+      root.render(<Probe session={surface(engine())} accept={accept} collapse={inWindow()} />)
+    );
+    expect(seen?.ready).toBe(true);
+    await act(async () => {
+      expect(seen!.open()).toBe(true);
+    });
+    expect(dialog.open).toHaveBeenCalledOnce();
+    expect(accept).toHaveBeenCalledExactlyOnceWith(SHOWN, STEP_KEY);
+  });
+
+  it.each<[string, FoldCreaseCollapseTool | null]>([
+    ['another order is on screen', inWindow({ step: { op: PICKED, key: 'another' } })],
+    ['the creases set are being worked out again', inWindow({ step: null, orderShown: null })],
+    ['its orders are reviewed', collapseTool()],
+    ['the tool is put down', null],
+  ])('withdraws the dialog once %s, and commits nothing', async (_when, next) => {
+    const accept = vi.fn(() => true);
+    let answer: (outcome: LayerOrderDialogOutcome) => void = () => {};
+    dialog.open.mockImplementation(
+      () => new Promise((resolve) => void (answer = resolve as typeof answer))
+    );
+    const session = surface(engine());
+    const show = (collapse: FoldCreaseCollapseTool | null) =>
+      act(async () => root.render(<Probe session={session} accept={accept} collapse={collapse} />));
+    await show(inWindow());
+    await act(async () => {
+      expect(seen!.open()).toBe(true);
+    });
+    const { signal } = dialog.open.mock.lastCall![1] as { signal: AbortSignal };
+    // Drawn again as it was, the dialog stays.
+    await show(inWindow());
+    expect(signal.aborted).toBe(false);
+    await show(next);
+    expect(signal.aborted).toBe(true);
+    await act(async () => answer({ kind: 'unchanged' }));
     expect(accept).not.toHaveBeenCalled();
   });
 });

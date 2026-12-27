@@ -647,23 +647,24 @@ describe('workspace capabilities', () => {
     ).toBe(false);
   });
 
-  it('exports a diagram with a step from any workspace, while an engine works too', () => {
-    expect(
-      capabilities({ hasProjectDocument: true, diagramStepCount: 0 })['file.exportDiagram']
-    ).toMatchObject({
-      enabled: false,
-      reason: 'Add a step to the diagram to export it',
-    });
-    for (const activeEditingContext of ['diagram', 'treemaker-tree', 'crease-pattern'] as const) {
-      const state = capabilities({
-        activeEditingContext,
-        status: 'optimizing',
-        hasProjectDocument: true,
-        diagramStepCount: 3,
+  it.each(['file.exportDiagram', 'file.exportDiagramVideo'] as const)(
+    'offers %s for a diagram with a step from any workspace, while an engine works too',
+    (id) => {
+      expect(capabilities({ hasProjectDocument: true, diagramStepCount: 0 })[id]).toMatchObject({
+        enabled: false,
+        reason: 'Add a step to the diagram to export it',
       });
-      expect(state['file.exportDiagram'].enabled, activeEditingContext).toBe(true);
+      for (const activeEditingContext of ['diagram', 'treemaker-tree', 'crease-pattern'] as const) {
+        const state = capabilities({
+          activeEditingContext,
+          status: 'optimizing',
+          hasProjectDocument: true,
+          diagramStepCount: 3,
+        });
+        expect(state[id].enabled, activeEditingContext).toBe(true);
+      }
     }
-  });
+  );
 
   it('prints a diagram with a step from any workspace, as it exports one', () => {
     expect(
@@ -749,6 +750,29 @@ describe('workspace capabilities', () => {
         enabled: true,
         reason: 'Save editable crease pattern as a new Ori Studio project',
       });
+    }
+  });
+
+  it.each([
+    ['a tree design', { activeEditingContext: 'treemaker-tree' }, true],
+    ['a box-pleat design', { activeEditingContext: 'bp-tree', hasBoxPleatDocument: true }, true],
+    [
+      'a crease pattern alone',
+      { status: 'crease_pattern_ready', hasEditableCreasePattern: true, canSaveDesign: false },
+      true,
+    ],
+    ['a diagram alone', { canSaveDesign: false, hasProjectDocument: true }, true],
+    ['a pattern open read-only', { documentMode: 'crease-pattern', canSaveDesign: false }, false],
+    ['an engine at work', { status: 'optimizing' }, false],
+  ] as const)('offers Save a Copy as it offers Save As: %s', (_, input, enabled) => {
+    const state = capabilities(input);
+
+    expect(state['file.saveCopy']).toMatchObject({ visible: true, enabled });
+    expect(state['file.saveAs'].enabled).toBe(enabled);
+    if (enabled) {
+      expect(state['file.saveCopy'].reason).toBe(
+        'Save a copy as a new file and keep working in this one'
+      );
     }
   });
 

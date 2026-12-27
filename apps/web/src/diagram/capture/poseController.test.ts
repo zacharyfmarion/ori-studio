@@ -40,7 +40,12 @@ import type { LayerOrderRequest, LayerOrderSource } from '../../lib/layerOrder/l
 import { diagramStepLayerOrderLook } from './stepLayerOrderActions';
 import { refreshDiagramStep } from './stepCaptureActions';
 import { appliedViewOf } from './applyView';
-import { CHANGE_LIGHT_LABEL, createPoseController, linkedFoldKey } from './poseController';
+import {
+  CHANGE_LIGHT_LABEL,
+  createPoseController,
+  linkedFoldKey,
+  type SimulatedSave,
+} from './poseController';
 import { capturedStyleChange } from '../pictures/lighting';
 import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
 import { poseTurnOrient } from './poseTurn';
@@ -559,6 +564,30 @@ describe('the Pose controller', () => {
     controller.dispose();
   });
 
+  it('says what turned the model in a save Turn Model’s turn is in, a save like any other', async () => {
+    const stepId = await linkedStep();
+    const controller = createPoseController(stepId, listener());
+    const view = { yaw: 0.3, pitch: -0.8, zoom: 1.4 };
+    const orient = [0, -1, 0, 1, 0, 0, 0, 0, 1] as const;
+    showSimulated(stepId, 0, view);
+    const posed = analytics.trackDiagramPicturePosed.mock.calls.length;
+    const past = state().diagramHistory.past.length;
+    await controller.simulate({
+      ...saved(40, { ...view, orient }, positions('ss1:AAAAAA==')),
+      turned: 'rings',
+    });
+    expect(render(stepId)).toMatchObject({
+      render: { foldPercent: 40, view: { ...view, orient } },
+    });
+    expect(state().diagramHistory.past.length).toBe(past + 1);
+    await controller.simulate(saved(60, { ...view, orient }, positions('ss1:AACAPw==')));
+    expect(analytics.trackDiagramPicturePosed.mock.calls.slice(posed)).toEqual([
+      ['simulate', 'simulated', { turnInput: 'rings', hand: 'none' }],
+      ['simulate', 'simulated', { hand: 'none' }],
+    ]);
+    controller.dispose();
+  });
+
   it('gives the step a light a save carries, with its picture, as one undo step "Change light" (diagram-step-light D7)', async () => {
     const stepId = await linkedStep();
     const controller = createPoseController(stepId, listener());
@@ -578,6 +607,37 @@ describe('the Pose controller', () => {
     expect(analytics.trackDiagramPicturePosed.mock.calls.length).toBe(posed);
     state().undoDiagram();
     expect(lightOf()).toBeUndefined();
+    controller.dispose();
+  });
+
+  it('gives the step the view a save was turned to, and its light, as one undo step "Apply view", counted as no pose', async () => {
+    const stepId = await linkedStep();
+    const controller = createPoseController(stepId, listener());
+    const view = { yaw: 0.3, pitch: -0.8, zoom: 1.4 };
+    showSimulated(stepId, 0, view);
+    await controller.simulate(saved(40, view, positions('ss1:AAAAAA==')));
+    const past = state().diagramHistory.past.length;
+    const posed = analytics.trackDiagramPicturePosed.mock.calls.length;
+    const light = { enabled: true, azimuth: 10, elevation: 20 };
+    const turned = { ...view, yaw: 2 };
+    // Folded on in Pose since it was saved: what it shows is what is saved.
+    const applied = { ...saved(65, turned, positions('ss1:AACAPw==')), light, viewApplied: true };
+    const outcome = await controller.simulate(applied as SimulatedSave);
+    expect(outcome).toMatchObject({ status: 'captured', changed: true });
+    expect(appliedViewOf(outcome)).toBe('applied');
+    expect(render(stepId)).toMatchObject({
+      render: { foldPercent: 65, view: turned, shape: positions('ss1:AACAPw==') },
+    });
+    expect(stepsIn(state().diagram!).find((step) => step.id === stepId)!.light).toEqual(light);
+    expect(
+      state()
+        .diagramHistory.past.slice(past)
+        .map((entry) => entry.label)
+    ).toEqual(['Apply view']);
+    expect(analytics.trackDiagramPicturePosed.mock.calls.length).toBe(posed);
+    // Saved so already: nothing recorded, and said so.
+    expect(appliedViewOf(await controller.simulate(applied as SimulatedSave))).toBe('same');
+    expect(state().diagramHistory.past.length).toBe(past + 1);
     controller.dispose();
   });
 
@@ -621,13 +681,34 @@ describe('the Pose controller', () => {
     // Taken up, and waiting for its capture.
     await Promise.resolve();
     // Two more while the first is in: only the newest follows it.
-    void controller.simulate(saved(30, view));
+    const passedOver = controller.simulate(saved(30, view));
     const last = controller.simulate(saved(40, view));
+    // Told at once that it came to nothing.
+    expect(await passedOver).toBeNull();
     release();
-    await first;
-    await last;
+    expect(await first).toMatchObject({ status: 'captured', changed: true });
+    expect(await last).toMatchObject({ status: 'captured', changed: true });
     expect(render(stepId)).toMatchObject({ render: { foldPercent: 40 } });
     expect(state().diagramHistory.past.length).toBe(past + 2);
+    controller.dispose();
+  });
+
+  it('tells its asker of a save that failed, and commits the newest waiting behind it all the same', async () => {
+    const stepId = await linkedStep();
+    const view = { yaw: 0.3, pitch: -0.8, zoom: 1.4 };
+    showSimulated(stepId, 0, view);
+    const controller = createPoseController(stepId, listener());
+    let fail = () => {};
+    const lost = new Promise<never>((_, reject) => (fail = () => reject(new Error('worker lost'))));
+    const first = controller.simulate({ foldPercent: 20, view, capture: lost });
+    await Promise.resolve();
+    const last = controller.simulate(saved(40, view));
+    fail();
+    await expect(first).rejects.toThrow('worker lost');
+    expect(await last).toMatchObject({ status: 'captured', changed: true });
+    expect(render(stepId)).toMatchObject({ render: { foldPercent: 40 } });
+    // And the next is taken up as ever.
+    expect(await controller.simulate(saved(60, view))).toMatchObject({ status: 'captured' });
     controller.dispose();
   });
 
@@ -699,10 +780,11 @@ describe('the Pose controller', () => {
       (resolve) => (release = () => resolve({ scene: sheetWithCrease() }))
     );
     const first = controller.simulate({ foldPercent: 50, view, capture: slow });
-    void controller.simulate(saved(70, view));
+    const waiting = controller.simulate(saved(70, view));
     // Undo, as Pose's key does it: the sessions hear of it first.
     controller.historyMoved();
     act(() => state().undoDiagram());
+    expect(await waiting).toBeNull();
     release();
     await first;
     expect(render(stepId)).toMatchObject({ render: { foldPercent: 0 } });

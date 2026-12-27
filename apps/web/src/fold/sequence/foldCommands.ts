@@ -5,8 +5,8 @@
  *
  * - **Ids are the catalog's**, under `fold.`: a command's own id
  *   (`fold.turn-over`, `fold.delete-step`, …) and each fold kind's
- *   (`fold.valley`, …). The import, Send to Edit and export verbs are
- *   dispatched by the same rule, through fold/io's bindings
+ *   (`fold.valley`, …). The Draw pattern, import, Send to Edit and
+ *   export verbs are dispatched by the same rule, through fold/io's bindings
  *   (`FOLD_IO_ACTION_DEPS`); their handlers live with Import CP and the
  *   exports.
  * - **Gating is the catalog's.** A command runs only while the catalog offers
@@ -35,7 +35,7 @@ import {
   type FoldStateStatus,
 } from '../foldActions';
 import { addFoldStep } from '../insert/foldAddStep';
-import { foldAddedPlacement } from '../insert/foldInsertPlacement';
+import { foldAddedPlacement, foldPathInsertTarget } from '../insert/foldInsertPlacement';
 import { FOLD_IO_ACTION_DEPS } from '../io/foldIoActions';
 import {
   FOLD_BLANK_SEQUENCE,
@@ -108,11 +108,13 @@ export function foldActionContext(
 ): FoldActionContext {
   const here = entries[at];
   const tip = entries[entries.length - 1];
+  const path = entries.flatMap((entry) => (entry.id === null ? [] : [entry.id]));
   return {
     step: here?.id ? { id: here.id, followers: followerCount(document, here.id) } : null,
     state: actionStatus(here?.status ?? 'pending'),
     path: actionStatus(tip?.status ?? 'pending'),
     atTip: at === entries.length - 1,
+    laterLocked: foldPathInsertTarget(document, path, here?.id ?? null).status === 'locked',
     readOnly,
     foldKind,
     stepCount: document.steps.length,
@@ -226,7 +228,8 @@ export function foldActionsAt(
     deleteStep: (id) => {
       useWorkspaceStore.getState().deleteFoldStep(id);
     },
-    // Import CP, Send to Edit and the exports: fold/io's bindings, each its menu row through the chokepoint.
+    // Draw pattern, Import CP, Send to Edit and the exports: fold/io's bindings, each its menu row
+    // through the chokepoint.
     ...FOLD_IO_ACTION_DEPS,
   }).map((action) =>
     // No tools, no kind to arm: said, rather than offering rows that do nothing.

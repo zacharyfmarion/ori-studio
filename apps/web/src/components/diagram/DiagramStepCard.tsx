@@ -40,9 +40,9 @@ import { useStepPictureUrl } from '../../diagram/pictures/useStepPictureUrl';
 import { useStepInstruction } from '../../diagram/useStepInstruction';
 import { Button } from '../ui/Button';
 import { DrawPatternIcon } from '../ui/DrawPatternIcon';
-import { TextField } from '../ui/fieldRows';
 import type { DiagramImportWayId } from '../../diagram/actions/diagramImportWays';
 import { DiagramImportMenu } from './DiagramImportMenu';
+import { DiagramStepLinkField } from './DiagramStepLinkField';
 import { DiagramPicturePreview } from './DiagramPicturePreview';
 import {
   StepCard,
@@ -106,6 +106,7 @@ export const DiagramStepCard = memo(function DiagramStepCard({
   pageFit,
   enlargedFrom,
   areaChanged = false,
+  linkBroken = false,
   capture,
   patternOpen,
   foldSteps,
@@ -161,6 +162,8 @@ export const DiagramStepCard = memo(function DiagramStepCard({
    * own out of date.
    */
   areaChanged?: boolean;
+  /** A step's number in its instruction, or in a callout or a label on it, has lost its step. */
+  linkBroken?: boolean;
   /** The step's capture while one runs, and whether its fold can be stopped. */
   capture: { stoppable: boolean } | null;
   /** A crease pattern is open to link an empty step to. */
@@ -217,13 +220,15 @@ export const DiagramStepCard = memo(function DiagramStepCard({
           : areaChanged && !locked
             ? // Its area was moved, resized or re-anchored by hand: the Step pane's Update places it again (review fix 4).
               t('panels:diagram.card.areaChanged', 'Area changed')
-            : restyled === 'light'
-              ? t('panels:diagram.card.lightingChanged', 'Lighting changed')
-              : restyled === 'style'
-                ? t('panels:diagram.card.styleChanged', 'Style changed')
-                : pageFit === 'text-cut'
-                  ? t('panels:diagram.card.textCut', 'Text doesn’t fit')
-                  : null;
+            : linkBroken
+              ? t('panels:diagram.card.linkBroken', 'Linked step deleted')
+              : restyled === 'light'
+                ? t('panels:diagram.card.lightingChanged', 'Lighting changed')
+                : restyled === 'style'
+                  ? t('panels:diagram.card.styleChanged', 'Style changed')
+                  : pageFit === 'text-cut'
+                    ? t('panels:diagram.card.textCut', 'Text doesn’t fit')
+                    : null;
   // A press must not take focus from the card's keys.
   const keepFocus = (event: { preventDefault: () => void }) => event.preventDefault();
 
@@ -449,7 +454,7 @@ export const DiagramStepCard = memo(function DiagramStepCard({
 
 /** A step's instruction being written on its card: the panes' field (`useStepInstruction`), where the text was. */
 function DiagramCardInstruction({ step, onDone }: { step: DiagramStep; onDone: () => void }) {
-  const field = useStepInstruction(step, 'card');
+  const { link, look } = useStepInstruction(step, 'card');
   // As it opens, with the caret after what is there: a double-click, then type.
   const open = useCallback((element: HTMLTextAreaElement | null) => {
     if (!element) return;
@@ -458,7 +463,7 @@ function DiagramCardInstruction({ step, onDone }: { step: DiagramStep; onDone: (
   }, []);
   return (
     <StepCardInstructionEditor onDone={onDone}>
-      <TextField {...field} lines="many" bare fieldRef={open} />
+      <DiagramStepLinkField {...look} link={link} lines="many" bare fieldRef={open} />
     </StepCardInstructionEditor>
   );
 }

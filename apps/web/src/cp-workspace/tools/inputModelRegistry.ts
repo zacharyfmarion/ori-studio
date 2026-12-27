@@ -11,7 +11,7 @@
  * implementation-plans/webgl-cp-tool-input-spec.md (§4 + §8 checklist).
  *
  * `snapPerStep` records, per point step, whether that step snaps to a free point
- * (grid/vertex — `nearestOrieditaDrawPointTarget`) or onto surrounding geometry
+ * (grid/vertex/crossing — `snapDrawPoint`) or onto surrounding geometry
  * incl. creases (`nearestCpSnapTarget`). These values reproduce the SVG's actual
  * `shouldPreferPointSnapForStep` decision (its `false` → 'crease', `true` →
  * 'point'), so they are validated by the shipping SVG rather than re-guessed — and

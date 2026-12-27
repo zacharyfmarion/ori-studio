@@ -1,8 +1,11 @@
 /**
- * Turn Model in Pose's 3D view (`implementation-plans/pose-floor-rotation.md`,
+ * Turn Model in Pose's live views (`implementation-plans/pose-floor-rotation.md`,
  * section 6): Fold's rings on the step's model, and the Step pane's three
  * fields, turning the model in the room by the camera's orient, which is
- * where a turn is stored (L1).
+ * where a turn is stored (L1). The 3D view has it on the step's folded mesh
+ * ({@link meshTurnModel}), and the simulator on the paper it is folding
+ * (`useSimulatedPoseRoom`): each says what the rings stand round and what
+ * covers them ({@link PoseTurnModel}), and the rest is one.
  *
  * - **The rings.** Fold's (`turnRingsSource`), asked with each camera before
  *   the worker is, as the floor is (`usePoseFloor`), and drawn at each frame
@@ -12,15 +15,16 @@
  *   inside them. They are centred where the view's orient turns the model —
  *   the camera's centre, the model's, which is the origin of the view space
  *   the rings are drawn in — and sized at {@link TURN_RING_RADIUS} times the
- *   radius the view frames the model by, the mesh's (L24). A turn moves only
+ *   radius the view frames the model by (L24). A turn moves only
  *   the orient, so a ring in hand, and the rings outside it, stay where they
  *   are while it is dragged.
  * - **A turn** — a ring dragged, a field committed — sets the view's camera
  *   (`setView`), keeping its yaw, pitch and zoom, its orient the turn's from
  *   the count's zero (`poseTurnOrient`, L6, L11). Nothing new commits it:
- *   the view reports that camera as it reports an orbit's, and it is captured
- *   once the view rests, one undo step a drag, and one for field edits
- *   within a rest of each other (L3).
+ *   it is captured as an orbit of that view is. The 3D view captures once it
+ *   rests, one undo step a drag, and one for field edits within a rest of
+ *   each other (L3); the simulator with everything else it shows, on leaving
+ *   Pose.
  * - **The count** starts at 0 at the pose on screen, the model unmoved, as
  *   Fold's window counts from the pose it opened on (L13): when Turn Model
  *   comes on, when another step opens, and when Set Upright runs (`restart`).
@@ -42,7 +46,7 @@
  *   published while Turn Model is on; the turn is null there until a frame is
  *   on screen (L8).
  * - **A far half the paper covers** does not grab: the paper is asked on the
- *   CPU, of the mesh posed at the spread drawn (`paperCoverage`, L20).
+ *   CPU, where the view draws it ({@link PoseTurnModel.covers}, L20).
  *
  * Nothing here enters a frame or a capture: the rings are layers on the stage
  * (L2, L19).
@@ -59,7 +63,11 @@ import { posedMesh } from '../../paper3d/posedMesh';
 import { roomRotation } from '../../paper3d/roomCamera';
 import { withTurnRing, type Turn3d, type TurnRing } from '../../paper3d/turn/turnGimbal';
 import { TURN_RING_RADIUS } from '../../paper3d/turn/turnRings';
-import { turnRingsSource, type TurnRingsBinding } from '../../paper3d/turn/turnRingsSource';
+import {
+  turnRingsSource,
+  type TurnRingsBinding,
+  type TurnRingsRadius,
+} from '../../paper3d/turn/turnRingsSource';
 import {
   useTurnRings,
   type TurnRingFocusStore,
@@ -79,6 +87,24 @@ import {
   type PoseTurnStep,
 } from './poseTurn';
 
+/** The model the rings stand round, as a view draws it. */
+export interface PoseTurnModel {
+  /** How far out they stand (L24). */
+  ringRadius: TurnRingsRadius;
+  /** Whether the paper is drawn at `point`, drawn px, of the frame painted with `camera`: it covers a far half there (L20). */
+  covers: (camera: CameraUniforms, point: readonly [number, number]) => boolean;
+}
+
+/** The 3D view's: `mesh`, drawn at the spread `amount`, and posed for the coverage test once, the first time it is asked. */
+export function meshTurnModel(mesh: Folded3dMesh, amount: number): PoseTurnModel {
+  const coverage = paperCoverage();
+  let posed: Folded3dMesh | null = null;
+  return {
+    ringRadius: TURN_RING_RADIUS * mesh.radius,
+    covers: (camera, point) => coverage((posed ??= posedMesh(mesh, amount)), camera, point),
+  };
+}
+
 /** What Turn Model needs of the view, as it renders. */
 export interface PoseTurnConfig {
   /** The step the view shows: another starts its count at its own camera, with nothing turned (L13). */
@@ -91,9 +117,8 @@ export interface PoseTurnConfig {
    * back to it, and a turn back to 0 there writes it itself (L11).
    */
   rest: Mat3 | undefined;
-  /** The mesh the view draws, at the spread `amount`: the rings' radius, and the paper over a far half. */
-  mesh: Folded3dMesh | null;
-  amount: number;
+  /** What the view draws; null while it draws nothing, and the rings are down. Another one draws them again. */
+  model: PoseTurnModel | null;
   /** The camera the step stores: once the view shows it, nothing is turned since. */
   stored: FoldedFigureCamera;
   /** Put the view's camera here, as an owner of its viewpoint does (`SimulatorViewportHandle.setView`). */
@@ -134,7 +159,6 @@ const sameTurn = (a: Turn3d, b: Turn3d) =>
 
 export function poseTurnSource(): PoseTurnSource {
   const rings = turnRingsSource();
-  const coverage = paperCoverage();
   const listeners = new Set<() => void>();
   let config: PoseTurnConfig | null = null;
   /** The last camera asked, as the worker draws it and as the step keeps it. */
@@ -156,13 +180,11 @@ export function poseTurnSource(): PoseTurnSource {
   } | null = null;
   /** The turn the rings show: null while they are down. */
   let shown: Turn3d | null = null;
-  /** The mesh posed at the spread drawn, for the coverage test: built once per pose. */
-  let posed: { mesh: Folded3dMesh; amount: number; posed: Folded3dMesh } | null = null;
   /** What the Step pane was last handed, and for which step. */
   let published: OpenPoseTurn | null = null;
   let publishedFor: string | null = null;
 
-  const up = (): boolean => config !== null && config.on && config.mesh !== null;
+  const up = (): boolean => config !== null && config.on && config.model !== null;
 
   const setRing = (ring: TurnRing, degrees: number) => turnTo(ring, degrees, 'fields');
 
@@ -188,14 +210,17 @@ export function poseTurnSource(): PoseTurnSource {
     if (changed) for (const listener of listeners) listener();
   };
 
+  /** Whether the step stores `kept`, a camera asked for, as it would keep it. */
+  const isStored = (kept: SimulatorOrbitView): boolean =>
+    config !== null && sameCamera(foldedFigureCameraOf(kept), config.stored);
+
   const ask = (view: SimulatorOrbitView, kept: SimulatorOrbitView) => {
     last = { view, kept };
-    // The kept camera as the step would store it, compared with the stored one.
-    const atStored = config !== null && sameCamera(foldedFigureCameraOf(kept), config.stored);
+    const atStored = isStored(kept);
     // Back at the stored camera: nothing is turned since (L14).
     if (atStored) input = undefined;
-    const mesh = config?.mesh;
-    if (!up() || !config || !mesh) return show(null);
+    const model = config?.model;
+    if (!up() || !config || !model) return show(null);
     // What the fields read here (L12, L13): the count starting again, or the memo's reading.
     const step: PoseTurnStep = { rest: config.rest, stored: config.stored.orient, atStored };
     const read = fresh ? poseTurnStart(kept.orient, step) : poseTurnRead(memo, kept.orient, step);
@@ -203,7 +228,7 @@ export function poseTurnSource(): PoseTurnSource {
     memo = withPoseTurnRead(memo, read);
     // The room the kept camera turns, no roll in it (L4); matched to its frame by the rotation drawn, roll and all.
     const room = roomRotation({ yaw: kept.yaw, pitch: kept.pitch, roll: 0 });
-    rings.asked(viewRotationFor(view), room, read.turn, TURN_RING_RADIUS * mesh.radius);
+    rings.asked(viewRotationFor(view), room, read.turn, model.ringRadius);
     show(read.turn);
   };
 
@@ -238,20 +263,10 @@ export function poseTurnSource(): PoseTurnSource {
     return true;
   };
 
-  const posedAt = (mesh: Folded3dMesh, amount: number): Folded3dMesh => {
-    if (posed && posed.mesh === mesh && posed.amount === amount) return posed.posed;
-    posed = { mesh, amount, posed: posedMesh(mesh, amount) };
-    return posed.posed;
-  };
-
   const binding: TurnRingsBinding = {
     drawn: rings.drawn,
     subscribe: rings.subscribe,
-    covered: (drawn, point) => {
-      const mesh = config?.mesh;
-      // The paper where it is drawn: the mesh posed at the spread drawn (L20).
-      return mesh ? coverage(posedAt(mesh, config!.amount), drawn.camera, point) : false;
-    },
+    covered: (drawn, point) => config?.model?.covers(drawn.camera, point) ?? false,
     take: (ring) => {
       drag = last ? { ring, view: last.view, memo, input } : null;
       return shown?.[ring] ?? 0;
@@ -319,10 +334,11 @@ export function poseTurnSource(): PoseTurnSource {
       }
       if (
         !wasUp ||
-        was!.mesh !== next.mesh ||
-        was!.amount !== next.amount ||
+        was!.model !== next.model ||
         was!.rest !== next.rest ||
-        was!.stepId !== next.stepId
+        was!.stepId !== next.stepId ||
+        // The camera on screen was stored: read again as the step's own, since a view need not push it again.
+        (was!.stored !== next.stored && last !== null && isStored(last.kept))
       ) {
         askAgain();
         return;
@@ -341,7 +357,7 @@ export function poseTurnSource(): PoseTurnSource {
   };
 }
 
-/** Turn Model on a Pose 3D view, as the view composes it. */
+/** Turn Model on a live view of Pose's, as the view composes it. */
 export interface PoseTurn {
   /** The rings are up: Turn Model is on and there is a model to turn. */
   up: boolean;
@@ -353,24 +369,24 @@ export interface PoseTurn {
 }
 
 /**
- * Turn Model for a Pose 3D view showing `stepId` (see the module's doc). The
- * view asks it with each camera before the worker, tells it each frame it
- * presents and when its stage gives way, says what turned the model with each
- * camera it reports, lays the rings' far halves under its canvas and lends
- * the viewport the near halves and the gesture.
+ * Turn Model for a live view of Pose's showing `stepId` (see the module's
+ * doc). The view asks it with each camera before the worker, tells it each
+ * frame it presents and when its stage gives way, says what turned the model
+ * with each camera it reports or saves, lays the rings' far halves under its
+ * canvas and lends the viewport the near halves and the gesture.
  */
 export function usePoseTurn(config: PoseTurnConfig): PoseTurn {
   const source = useMemo(() => poseTurnSource(), []);
-  const { stepId, on, rest, mesh, amount, stored, setView } = config;
+  const { stepId, on, rest, model, stored, setView } = config;
   // Before the view's own effects push a camera with what changed.
   useLayoutEffect(
-    () => source.update({ stepId, on, rest, mesh, amount, stored, setView }),
-    [source, stepId, on, rest, mesh, amount, stored, setView]
+    () => source.update({ stepId, on, rest, model, stored, setView }),
+    [source, stepId, on, rest, model, stored, setView]
   );
   useLayoutEffect(() => () => source.dispose(), [source]);
   // Escape puts a ring in hand back (L10): one view registers at a time, and this one only while Turn Model is on.
   useEffect(() => (on ? registerDiagramGestureCancel(source.cancelDrag) : undefined), [source, on]);
-  const up = on && mesh !== null;
+  const up = on && model !== null;
   const { gesture, focus } = useTurnRings(up ? source.binding : null, source.target);
   return { up, source, focus, gesture };
 }

@@ -9,10 +9,10 @@
  * React-free and store-free: it takes what the caller knows about the
  * sequence and bound callbacks, and returns plain data.
  *
- * A verb that adds a step — a fold, a turn, Import CP — adds it after the
- * step it acts on: at the tip of the active path, or anywhere else in before
- * the next step, the steps after it folding again on top of it. No step
- * starts a branch (`implementation-plans/fold-insert-step.md`, D7, D8).
+ * A verb that adds a step — a fold, a turn, Draw pattern, Import CP — adds it
+ * after the step it acts on: at the tip of the active path, or anywhere else
+ * in before the next step, the steps after it folding again on top of it. No
+ * step starts a branch (`implementation-plans/fold-insert-step.md`, D7, D8).
  */
 import type { TFunction } from 'i18next';
 import { sendToEditPrimary, type SendToEditSurfaceSource } from '../designKinds/sendToEditActions';
@@ -39,11 +39,11 @@ export type FoldActionIcon =
   | 'unfold-to'
   | 'unfold-last'
   | 'repeat'
+  | 'draw-pattern'
   | 'import-cp'
   | 'send-to-edit'
   | 'send-to-diagram'
-  | 'export-fold'
-  | 'export-steps'
+  | 'export'
   | 'delete';
 
 export type FoldCommandId =
@@ -52,12 +52,12 @@ export type FoldCommandId =
   | 'rotate'
   | 'unfold-to'
   | 'unfold-last'
+  | 'draw-pattern'
   | 'import-cp'
   | 'send-to-edit'
   | 'send-to-diagram'
   | 'send-path-to-diagram'
-  | 'export-fold'
-  | 'export-steps'
+  | 'export'
   | 'delete-step';
 
 export interface FoldCommand {
@@ -68,6 +68,8 @@ export interface FoldCommand {
   disabled: boolean;
   /** Why it is disabled, when it is. */
   hint?: string;
+  /** What it does, where its name alone does not say it: its tooltip while there is no `hint`. */
+  title?: string;
   danger?: boolean;
   run: () => void;
 }
@@ -119,6 +121,8 @@ export interface FoldActionContext {
   path: FoldStateStatus;
   /** At the tip of the active path, where a step is appended; anywhere else it goes in before the next step. */
   atTip: boolean;
+  /** A later step is a newer build's, so nothing can go in before the next one. */
+  laterLocked: boolean;
   /** Written by a newer build: the sequence opens read-only (plan D7). */
   readOnly: boolean;
   /** The plain fold the tools hold, checked in the kind's choice; null while another tool is in hand, or none. */
@@ -141,6 +145,8 @@ export interface FoldActionDeps {
   repeat?: () => void;
   /** Delete a step and its subtree, locked ones included (plan D6). */
   deleteStep: (stepId: string) => void;
+  /** Open the window that draws the next step's crease pattern. */
+  drawPattern: () => void;
   /** Open Import CP's dialog. */
   importCp: () => void;
   sendToEdit: () => void;
@@ -149,10 +155,8 @@ export interface FoldActionDeps {
    * end of the Diagram, linked to it (plan D17).
    */
   sendToDiagram: (scope: 'step' | 'path') => void;
-  /** Open the FOLD export. */
-  exportFold: () => void;
-  /** Open the paper export on the steps (`surface: 'fold'`, one page per step). */
-  exportSteps: () => void;
+  /** Open the export window: a video, a picture of each step, or one FOLD file. */
+  export: () => void;
 }
 
 const TURN_OVER: TurnKind = { kind: 'turn-over', axis: 'vertical' };
@@ -269,6 +273,9 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
   // Any sheet takes a pattern of its own shape (an empty sequence takes the pattern's), a
   // polygon's as well as a square's (plan D16); a pattern of another shape is the engine's to refuse.
   const addBlock = addStepBlock(t, context);
+  // Asked before the window opens, so nobody draws a pattern that then cannot go in.
+  const drawBlock =
+    addBlock ?? (context.laterLocked ? pathBlock(t, 'locked', context.stepCount) : null);
   const outBlock = pathBlock(t, context.path, context.stepCount);
   // A 3D step goes with its angles and its order, to Edit's 3D figure
   // (`implementation-plans/fold-3d-folds.md`, "Send to Edit").
@@ -288,10 +295,10 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
   });
 
   const outCommand = (
-    id: 'send-to-edit' | 'export-fold' | 'export-steps',
+    id: 'send-to-edit' | 'export',
     label: string,
     run: () => void,
-    blocked: string | null = outBlock
+    blocked: string | null
   ): FoldCommand => ({
     kind: 'command',
     id,
@@ -356,6 +363,16 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
     { kind: 'separator', id: 'after-turns' },
     {
       kind: 'command',
+      id: 'draw-pattern',
+      label: t('panels:diagram.header.drawPattern', 'Draw pattern…'),
+      icon: 'draw-pattern',
+      disabled: drawBlock !== null,
+      hint: drawBlock ?? undefined,
+      title: t('panels:fold.actions.drawPatternTitle', 'Draw the next step’s whole crease pattern'),
+      run: deps.drawPattern,
+    },
+    {
+      kind: 'command',
       id: 'import-cp',
       label: t('panels:fold.actions.importCp', 'Import CP…'),
       icon: 'import-cp',
@@ -384,13 +401,8 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
       hint: toDiagram ?? undefined,
       run: () => deps.sendToDiagram('path'),
     },
-    // A 3D state is written as a 3D frame (`implementation-plans/fold-3d-folds.md`, "FOLD export").
-    outCommand('export-fold', t('panels:fold.actions.exportFold', 'Export FOLD…'), deps.exportFold),
-    outCommand(
-      'export-steps',
-      t('panels:fold.actions.exportSteps', 'Export steps…'),
-      deps.exportSteps
-    ),
+    // One verb for every file: the window has a tab for each (`FoldExportTab`).
+    outCommand('export', t('panels:diagram.header.export', 'Export…'), deps.export, outBlock),
     { kind: 'separator', id: 'before-delete' },
     {
       kind: 'command',

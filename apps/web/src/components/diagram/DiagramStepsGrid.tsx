@@ -13,6 +13,7 @@ import type { DiagramImportWayId } from '../../diagram/actions/diagramImportWays
 import { DIAGRAM_STEPS_ATTRIBUTE } from '../../diagram/actions/diagramShortcuts';
 import type { DiagramCardLinks } from '../../diagram/capture/useCardLinks';
 import type { StepPageFit } from '../../diagram/pages/pageOverflow';
+import { useStepsWithBrokenLinks } from '../../diagram/stepLinks/useStepsWithBrokenLinks';
 import { enlargedChips } from '../../diagram/zoom/zoomActions';
 import { useDiagramStepsDrag } from '../../diagram/useDiagramStepsDrag';
 import type { ListPress } from '../../lib/listSelection';
@@ -116,6 +117,7 @@ export function DiagramStepsGrid({
   const { t } = useTranslation();
   // An enlarged step's chip names the step its area is on (Revision 2), and its well's whether it changed (review fix 4).
   const enlarged = useMemo(() => enlargedChips(entries), [entries]);
+  const brokenLinks = useStepsWithBrokenLinks();
   const drag = useDiagramStepsDrag(readOnly, onMenu);
   const drop: StepsGridDropTarget | null =
     dropTarget === null
@@ -170,6 +172,7 @@ export function DiagramStepsGrid({
             pageFit={pageFits.get(slot.entry.id) ?? null}
             enlargedFrom={enlarged.get(slot.entry.id)?.from}
             areaChanged={enlarged.get(slot.entry.id)?.changed === true}
+            linkBroken={brokenLinks.has(slot.entry.id)}
             capture={links.captures[slot.entry.id] ?? null}
             patternOpen={patternOpen}
             foldSteps={foldSteps}

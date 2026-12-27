@@ -30,6 +30,7 @@ import {
 } from '../../fold/io/foldSessionWaits';
 import { posesRepeatState } from '../../fold/repeat/repeatState';
 import { changedCreases, type CreaseSegment } from '../../fold/repeat/repeatVerification';
+import { collapseCreases, isCollapse } from '../../fold/sequence/foldCreaseCoverage';
 import {
   FOLD_TOP_EYE,
   foldCardEye,
@@ -58,8 +59,7 @@ import {
 import { storedFoldStepSource } from '../document/diagramFile';
 import { diagramCreaseWords, foldDiagramSentence } from './foldDiagramSentence';
 import { diagramFoldConstruction } from './foldCreaseConstruction';
-import { collapseCreases } from './foldCreaseCoverage';
-import { foldStepMarkAction, isCollapse } from './foldStepMarkPlan';
+import { foldStepMarkAction } from './foldStepMarkPlan';
 import { foldStepPicture, type FoldStepPictureInput } from './foldStepPicture';
 import { foldStateHomeView, foldStateSeenFromAbove, type FoldStateView } from './foldStep3dCamera';
 import { foldStep3dPicture, foldStepRenderFor } from './foldStep3dPicture';
