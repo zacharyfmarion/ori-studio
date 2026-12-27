@@ -122,6 +122,25 @@ describe('the rings with each frame painted (section 5)', () => {
     expect(source.drawn()?.camera.principal).toEqual([0, 4]);
   });
 
+  it('sizes the rings by the frame painted when asked to, as a framing that follows its model moves between the two', () => {
+    const source = turnRingsSource();
+    let told = 0;
+    source.subscribe(() => {
+      told += 1;
+    });
+    const camera = cameraTurned(0.3);
+    const radiusOf = ({ camDist }: CameraUniforms) => camDist / 2;
+    source.asked(camera.rotation, ROOM_A, TURN_NONE, radiusOf);
+    source.painted(camera);
+    expect(source.drawn()?.radius).toBe(2);
+    // The model folds, the framing with it: the same ask, a frame framed closer.
+    source.painted({ ...camera, camDist: 3 });
+    expect(source.drawn()?.radius).toBe(1.5);
+    expect(told).toBe(2);
+    source.painted({ ...camera, camDist: 3 });
+    expect(told).toBe(2);
+  });
+
   it('matches a painted camera to the one asked for to 1e-12', () => {
     const source = turnRingsSource();
     const camera = cameraTurned(0.5);

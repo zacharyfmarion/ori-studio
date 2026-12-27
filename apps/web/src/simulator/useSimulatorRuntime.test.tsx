@@ -1,7 +1,7 @@
 import { act, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FoldDocument, RenderSettings } from '@treemaker/origami-simulator';
+import type { CameraUniforms, FoldDocument, RenderSettings } from '@treemaker/origami-simulator';
 import type { PaperScene } from '../lib/paper/paperScene';
 import { DEFAULT_PAPER_STYLE } from '../lib/paper/paperStyle';
 import type {
@@ -9,12 +9,14 @@ import type {
   SimulatorExportSceneOptions,
   SimulatorExportSnapshotOptions,
   SimulatorFramePayload,
+  SimulatorPinResult,
+  SimulatorRedraw,
   SimulatorSessionCapture,
   SimulatorShapeRead,
   SimulatorShapeRestore,
 } from './simulatorSession';
 import type { SimulatorShape } from './simulatorShape';
-import type { SimulatorExportSnapshot } from './useSimulatorRuntime';
+import type { SimulatorExportSnapshot, SimulatorFrameView } from './useSimulatorRuntime';
 
 /**
  * The worker, as far as the hook can tell. `load` resolves only when the test
@@ -43,6 +45,8 @@ function liveFrame(): SimulatorFramePayload | null {
     colors: null,
     renderedInWorker: false,
     bitmap: null,
+    camera: null,
+    measured: null,
     step: 0,
     stepsThisTick: 1,
     elapsedMs: 0,
@@ -112,9 +116,9 @@ const client = {
         height: number;
       },
       _token?: number
-    ): Promise<undefined> => undefined
+    ): Promise<SimulatorRedraw | undefined> => undefined
   ),
-  setRenderSettings: vi.fn(async () => undefined),
+  setRenderSettings: vi.fn(async (): Promise<SimulatorRedraw | undefined> => undefined),
   setFoldPercent: vi.fn(async () => undefined),
   reset: vi.fn(async () => undefined),
   // Typed for the same reason as `setCamera`: the export tests assert what view
@@ -129,13 +133,11 @@ const client = {
   ),
   endExportSnapshot: vi.fn(async (_id: number): Promise<void> => undefined),
   setPinnedFaces: vi.fn(
-    async (
-      faces: number[],
-      _token?: number
-    ): Promise<{ applied: number; dropped: number; bitmap: ImageBitmap | null } | null> => ({
+    async (faces: number[], _token?: number): Promise<SimulatorPinResult | null> => ({
       applied: faces.length,
       dropped: 0,
       bitmap: null,
+      camera: null,
     })
   ),
   pickFaces: vi.fn(async (): Promise<number[] | null> => [1]),
@@ -303,9 +305,11 @@ describe('framing', () => {
   function FramingProbe({
     fold,
     framing,
+    sendMeasured,
   }: {
     fold: FoldDocument | null;
     framing?: 'anchor' | 'shape';
+    sendMeasured?: boolean;
   }) {
     useSimulatorRuntime({
       fold,
@@ -314,6 +318,7 @@ describe('framing', () => {
       canvas: null,
       paused: true,
       framing,
+      sendMeasured,
     });
     return null;
   }
@@ -330,11 +335,121 @@ describe('framing', () => {
     await act(async () => root?.unmount());
   });
 
+  it('asks for the measured paper when the host lays something against it', async () => {
+    await act(async () => root?.render(<FramingProbe fold={FOLD} sendMeasured />));
+    await settleLoads();
+    expect(loadOptions(0)?.sendMeasured).toBe(true);
+    await act(async () => root?.unmount());
+  });
+
   it('sends Simulate’s load as it always was when the host has no say', async () => {
     await act(async () => root?.render(<FramingProbe fold={FOLD} />));
     await settleLoads();
     expect(loadOptions(0)).not.toHaveProperty('framing');
+    expect(loadOptions(0)).not.toHaveProperty('sendMeasured');
     await act(async () => root?.unmount());
+  });
+});
+
+describe('what a frame the worker drew says about itself', () => {
+  let contextSpy: ReturnType<typeof vi.spyOn> | null = null;
+  let live: ReturnType<typeof useSimulatorRuntime> | null = null;
+  let frames: SimulatorFrameView[] = [];
+
+  const bitmap = () => ({ close: () => undefined }) as unknown as ImageBitmap;
+  const camera = (width: number) => ({ width, height: 64 }) as CameraUniforms;
+
+  beforeEach(() => {
+    live = null;
+    frames = [];
+    vi.stubGlobal('OffscreenCanvas', class {});
+    contextSpy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      getExtension: () => ({ loseContext: () => undefined }),
+    } as unknown as RenderingContext);
+    client.load.mockImplementation(async () => ({
+      ...(await defaultLoad()),
+      backend: 'webgl2' as const,
+    }));
+  });
+
+  afterEach(async () => {
+    await act(async () => root?.unmount());
+    contextSpy?.mockRestore();
+    vi.unstubAllGlobals();
+    client.setCamera.mockImplementation(async () => undefined);
+    client.setRenderSettings.mockImplementation(async () => undefined);
+  });
+
+  function FrameProbe({ paused }: { paused: boolean }) {
+    const runtime = useSimulatorRuntime({
+      fold: FOLD,
+      solverOptions: {},
+      triangulate: false,
+      canvas: null,
+      bitmapOutput: { width: 64, height: 64 },
+      paused,
+      sendMeasured: true,
+      onFrame: (frame) => frames.push(frame),
+    });
+    useEffect(() => {
+      live = runtime;
+    });
+    const { status, setPlaying } = runtime;
+    useEffect(() => {
+      if (status === 'ready') setPlaying(true);
+    }, [status, setPlaying]);
+    return null;
+  }
+
+  it('hands on the camera it was drawn with, and the paper when it was measured', async () => {
+    const paper = Float32Array.of(1, 2, 3);
+    client.tick.mockImplementation(async () => ({
+      ...liveFrame()!,
+      renderedInWorker: true,
+      bitmap: bitmap(),
+      camera: camera(1),
+      measured: paper.slice().buffer,
+    }));
+    await act(async () => root?.render(<FrameProbe paused={false} />));
+    await settleLoads();
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+
+    expect(frames[0]).toMatchObject({ positions: null, camera: camera(1) });
+    expect(frames[0]?.measured).toEqual(paper);
+  });
+
+  it('hands on the camera of a frame drawn again, and no paper', async () => {
+    client.setCamera.mockImplementation(async () => ({ bitmap: bitmap(), camera: camera(2) }));
+    client.setRenderSettings.mockImplementation(async () => ({
+      bitmap: bitmap(),
+      camera: camera(3),
+    }));
+    client.setPinnedFaces.mockImplementationOnce(async (faces) => ({
+      applied: faces.length,
+      dropped: 0,
+      bitmap: bitmap(),
+      camera: camera(4),
+    }));
+    await act(async () => root?.render(<FrameProbe paused />));
+    await settleLoads();
+
+    await act(async () => live?.setCamera({ yaw: 1, pitch: 0, zoom: 1 }, 64, 64));
+    await act(async () => live?.setRenderSettings({} as RenderSettings));
+    await act(async () => void (await live?.setPinnedFaces([0], live.model!)));
+
+    expect(frames.map((frame) => frame.camera)).toEqual([camera(2), camera(3), camera(4)]);
+    expect(frames.map((frame) => frame.measured ?? null)).toEqual([null, null, null]);
+  });
+
+  it('hands on nothing for a redraw drawn straight to the canvas', async () => {
+    client.setCamera.mockImplementation(async () => ({ bitmap: null, camera: camera(2) }));
+    await act(async () => root?.render(<FrameProbe paused />));
+    await settleLoads();
+    await act(async () => live?.setCamera({ yaw: 1, pitch: 0, zoom: 1 }, 64, 64));
+    expect(frames).toEqual([]);
   });
 });
 
@@ -1065,7 +1180,8 @@ describe('pins', () => {
     client.setPinnedFaces.mockImplementationOnce(
       (faces) =>
         new Promise((resolve) => {
-          releaseFirst = () => resolve({ applied: faces.length, dropped: 0, bitmap: null });
+          releaseFirst = () =>
+            resolve({ applied: faces.length, dropped: 0, bitmap: null, camera: null });
         })
     );
 
@@ -1407,7 +1523,7 @@ describe('pin sets and restores, in one queue', () => {
     return { promise, resolve };
   }
 
-  type PinAnswer = { applied: number; dropped: number; bitmap: ImageBitmap | null } | null;
+  type PinAnswer = SimulatorPinResult | null;
 
   async function mountLoaded(fold: FoldDocument = FOLD) {
     await act(async () => root?.render(<QueueProbe fold={fold} />));
@@ -1446,7 +1562,7 @@ describe('pin sets and restores, in one queue', () => {
     expect(client.restoreShape).not.toHaveBeenCalled();
 
     await act(async () => {
-      pinned.resolve({ applied: 1, dropped: 0, bitmap: null });
+      pinned.resolve({ applied: 1, dropped: 0, bitmap: null, camera: null });
       await restored;
     });
     expect(client.restoreShape).toHaveBeenCalledWith({ foldPercent: 40, shape: SHAPE }, 1);

@@ -372,10 +372,10 @@ export function trackDiagramArrowShaped(
  * order host engine rather than the kernel's orders, is `constrained` (sent
  * only then), as Edit's `fold solution cycled` is. A turn set on the Rotation
  * slider says how (`turned_by`): let go on a stop, between stops, by a key,
- * or typed. A 3D camera captured with a turn of Turn Model's in it says what
- * turned it (`input`): the rings, the fields, or both — never an angle. A
- * Simulated picture says what the simulator's hands left on it (`hand`):
- * posed, pinned, or neither — never which faces, nor how many.
+ * or typed. A 3D or Simulated camera saved with a turn of Turn Model's in it
+ * says what turned it (`input`): the rings, the fields, or both — never an
+ * angle. A Simulated picture says what the simulator's hands left on it
+ * (`hand`): posed, pinned, or neither — never which faces, nor how many.
  */
 export function trackDiagramPicturePosed(
   action: DiagramPoseAction,

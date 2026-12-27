@@ -6,7 +6,7 @@ import { useThemeStore } from '../../store/themeStore';
 import { TurnRingsOver, TurnRingsUnder } from '../paper/TurnRings';
 
 /**
- * Turn Model's rings on Pose's 3D view (`implementation-plans/pose-floor-rotation.md`,
+ * Turn Model's rings on Pose's live views (`implementation-plans/pose-floor-rotation.md`,
  * sections 5 and 6, L19): the shared rings (`TurnRings`), fed by the view's
  * turn (`usePoseTurn`). The far halves are laid on the stage under the
  * canvas, over the floor; the near halves and the pill go through the

@@ -45,8 +45,8 @@ export interface DiagramPoseGhost {
  * Positioned, so the view cube anchors to it. It says no camera angles: the
  * Step pane's View row has a 3D step's (Zach, 2026-12-12).
  *
- * Under the view, what it is given to lay there (`under`: the 3D view's
- * floor). Then its canvas is positioned, so it paints over that layer, and
+ * Under the view, what it is given to lay there (`under`: the model's floor,
+ * and Turn Model's far rings). Then its canvas is positioned, so it paints over that layer, and
  * the cube, the ghost and the hint over it, as before
  * (`implementation-plans/pose-floor-rotation.md`, section 5). A view given
  * none is laid out as it always was.
@@ -72,7 +72,7 @@ export function DiagramPoseStage({
   rail?: ReactNode;
   /** Final Pages rendering at rest; the live canvas and its controls stay mounted. */
   finalPicture?: ReactNode;
-  /** Laid on the stage under the view's canvas, which shows it where it is clear (the 3D view's floor). */
+  /** Laid on the stage under the view's canvas, which shows it where it is clear (the model's floor). */
   under?: ReactNode;
   /** How to turn the view, in the bottom-right corner; the orbit's words when absent, and nothing when null. */
   hint?: string | null;

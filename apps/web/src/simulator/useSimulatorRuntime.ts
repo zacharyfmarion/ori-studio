@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PaperObjExport } from '../paperExport/paperExportTarget';
 import { transfer } from 'comlink';
 import type {
+  CameraUniforms,
   FoldDocument as SimulatorFoldDocument,
   FoldProfile,
   OrbitView,
@@ -76,6 +77,18 @@ export interface SimulatorFrameView {
    * a transferred canvas, or in the CPU path.
    */
   bitmap: ImageBitmap | null;
+  /**
+   * The camera the worker drew this frame with, in the pixels it was drawn in,
+   * for a layer laid over or under the picture. Absent on the CPU path, whose
+   * frames are drawn, and framed, on this thread.
+   */
+  camera?: CameraUniforms | null;
+  /**
+   * The paper as it was measured for this frame, xyz per vertex, for a host
+   * that asked (`sendMeasured`). Only on the frames that measured it, so a host
+   * keeps the last: a redraw moves no paper.
+   */
+  measured?: Float32Array | null;
   step: number;
   stepsThisTick: number;
   /** Solver ms spent in the worker for this tick. */
@@ -186,6 +199,12 @@ export interface UseSimulatorRuntimeOptions {
    * with the next model rather than reloading this one.
    */
   framing?: SimulatorFraming;
+  /**
+   * Hand {@link onFrame} the paper with each frame that measured it
+   * (`SimulatorFrameView.measured`), for a host that lays something of its own
+   * against it. Read at load, as {@link framing} is.
+   */
+  sendMeasured?: boolean;
   /**
    * A shape to open the paper in, at `solverOptions.foldPercent`, before the
    * first frame. Read at load, as the fold percent is: a reload after the
@@ -316,6 +335,11 @@ export interface SimulatorRuntime {
   stillCapture: (
     options: Omit<SimulatorSessionCaptureOptions, 'token'>
   ) => Promise<SimulatorSessionCapture | null>;
+  /**
+   * Where `places` on the flat sheet (`sheetSamples.ts`) are in the model now,
+   * as a still capture would draw it; null when the session is gone.
+   */
+  samplePaper: (places: Float32Array) => Promise<Float32Array | null>;
 }
 
 export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): SimulatorRuntime {
@@ -329,6 +353,7 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
     bitmapOutput = null,
     paused = false,
     framing,
+    sendMeasured = false,
     initialShape = null,
     onFrame,
   } = options;
@@ -394,7 +419,7 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
   // A camera or settings redraw produces a new image but no new solver state, so
   // it reuses the last frame's scalars rather than inventing zeros — which would
   // make the readouts flicker every time the user orbits.
-  const lastScalarsRef = useRef<Omit<SimulatorFrameView, 'bitmap'>>({
+  const lastScalarsRef = useRef<Omit<SimulatorFrameView, 'bitmap' | 'camera' | 'measured'>>({
     positions: null,
     step: 0,
     stepsThisTick: 0,
@@ -430,6 +455,10 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
   useEffect(() => {
     framingRef.current = framing;
   }, [framing]);
+  const sendMeasuredRef = useRef(sendMeasured);
+  useEffect(() => {
+    sendMeasuredRef.current = sendMeasured;
+  }, [sendMeasured]);
   const initialShapeRef = useRef(initialShape);
   useEffect(() => {
     initialShapeRef.current = initialShape;
@@ -470,6 +499,8 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
     onFrameRef.current?.({
       positions,
       bitmap: payload.bitmap,
+      camera: payload.camera,
+      measured: payload.measured ? new Float32Array(payload.measured) : null,
       step: payload.step,
       stepsThisTick: payload.stepsThisTick,
       elapsedMs: payload.elapsedMs,
@@ -570,6 +601,7 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
           // Left out rather than sent as undefined when the host has no say, so
           // Simulate's load is the message it always was.
           ...(framingRef.current ? { framing: framingRef.current } : {}),
+          ...(sendMeasuredRef.current ? { sendMeasured: true } : {}),
           ...(initialShapeRef.current ? { shape: initialShapeRef.current } : {}),
         });
         // A load that has been cancelled or superseded still *made* a session in
@@ -835,10 +867,10 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
     const message = beginCameraMessage();
     void client
       .setCamera(payload, tokenRef.current)
-      .then((bitmap) => {
+      .then((redraw) => {
         // Bitmap-present mode: an orbit redraw comes back as a frame, and the
         // consumer has to be handed it or the view would not move.
-        if (bitmap) onFrameRef.current?.({ ...lastScalarsRef.current, bitmap });
+        if (redraw?.bitmap) onFrameRef.current?.({ ...lastScalarsRef.current, ...redraw });
       })
       .catch(() => undefined)
       .finally(() => {
@@ -878,8 +910,8 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
     if (!gpuActiveRef.current) return;
     void clientRef.current
       ?.setRenderSettings(settings, tokenRef.current)
-      .then((bitmap) => {
-        if (bitmap) onFrameRef.current?.({ ...lastScalarsRef.current, bitmap });
+      .then((redraw) => {
+        if (redraw?.bitmap) onFrameRef.current?.({ ...lastScalarsRef.current, ...redraw });
       })
       .catch(() => undefined);
   }, []);
@@ -905,10 +937,10 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
         if (restoresRef.current !== restoresBefore) return null;
         const result = await client.setPinnedFaces([...faces], tokenRef.current);
         if (!result) return null;
+        const { applied, dropped, bitmap, camera } = result;
         // Bitmap-present mode: the redraw comes back as a frame.
-        if (result.bitmap)
-          onFrameRef.current?.({ ...lastScalarsRef.current, bitmap: result.bitmap });
-        return { applied: result.applied, dropped: result.dropped };
+        if (bitmap) onFrameRef.current?.({ ...lastScalarsRef.current, bitmap, camera });
+        return { applied, dropped };
       };
       const sent = pinQueueRef.current.then(send, send);
       pinQueueRef.current = sent.catch(() => undefined);
@@ -1106,6 +1138,12 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
     []
   );
 
+  const samplePaper = useCallback(async (places: Float32Array): Promise<Float32Array | null> => {
+    const client = clientRef.current;
+    const token = tokenRef.current;
+    return client && token !== undefined ? client.sessionSamples(places, token) : null;
+  }, []);
+
   // Opt-in perf logging: set `oristudio:sim-perf` to `1` in localStorage, then
   // reload. Shared with every other simulator surface — see
   // `useSimulatorPerfLog`, which is one poller per page rather than one per
@@ -1137,6 +1175,7 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
     restoreShape,
     beginExport,
     stillCapture,
+    samplePaper,
   };
 }
 

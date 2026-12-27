@@ -13,6 +13,12 @@ export interface PointerGesture {
   down: (event: PointerEvent) => boolean;
   move: (event: PointerEvent) => boolean;
   end: (event: PointerEvent) => boolean;
+  /**
+   * The cursor over what a press would take, or for what one holds; null
+   * elsewhere. For a surface that sets its own cursor, by the tool in hand:
+   * there it would name the tool over what the tool never gets.
+   */
+  cursor?: () => 'grab' | 'grabbing' | null;
 }
 
 /**
