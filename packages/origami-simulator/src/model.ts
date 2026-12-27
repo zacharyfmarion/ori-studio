@@ -1,4 +1,4 @@
-import { distanceToLine2D, edgeLength, normalizePoint } from './geometry.js';
+import { distanceToLine2D, edgeLength, normalizePoint, vectorLength } from './geometry.js';
 import type { FoldProfile, PreparedOrigamiModel, SimulatorDiagnostics } from './types.js';
 
 const EPSILON = 1e-6;
@@ -179,7 +179,7 @@ function normalizeSimulationPositions(source: Float32Array): Float32Array {
   for (let index = 0; index < normalized.length; index += 3) {
     radius = Math.max(
       radius,
-      Math.hypot(
+      vectorLength(
         (normalized[index] ?? 0) - center[0],
         (normalized[index + 1] ?? 0) - center[1],
         (normalized[index + 2] ?? 0) - center[2]

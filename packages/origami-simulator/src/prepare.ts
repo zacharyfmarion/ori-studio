@@ -1,5 +1,6 @@
 import earcut from 'earcut';
 import { auxLinesOf, cutAuxLines, withAuxLinesMapped } from './auxOverlay.js';
+import { EDGES_RECUT_KEY, formerlyCutAcross02 } from './formerCuts.js';
 import {
   assignmentFoldAngle,
   buildEdgeIndex,
@@ -9,6 +10,7 @@ import {
   findEdge,
   normalizeAssignment,
   normalizePoint,
+  vectorLength,
 } from './geometry.js';
 import type {
   CreaseParameter,
@@ -29,7 +31,7 @@ export function prepareFoldModel(
     throw new Error(diagnostics.errors.join('; '));
   }
 
-  const { fold, facetKeys } = normalizeFold(source, options, diagnostics);
+  const { fold, facetKeys, recutKeys } = normalizeFold(source, options, diagnostics);
   // The dynamic solver assumes clean geometry, exactly as upstream Origami
   // Simulator does: its `normalize(cross(...))` face-normal pass NaNs on a
   // zero-area triangle, and its axial pass divides by a beam's rest length, so a
@@ -59,7 +61,10 @@ export function prepareFoldModel(
   const creaseParams = buildCreaseParams(fold, edgesFaces);
   // Looked up by vertex pair rather than by position, because the degenerate
   // pass above renumbers the edges it keeps.
-  const edgesFacet = fold.edges_vertices.map(([a, b]) => facetKeys.has(edgeKey(a, b)));
+  const marked = (keys: Set<number>) =>
+    fold.edges_vertices.map(([a, b]) => keys.has(edgeKey(a, b)));
+  const edgesFacet = marked(facetKeys);
+  const edgesRecut = recutKeys.size > 0 ? marked(recutKeys) : null;
 
   return {
     fold: {
@@ -67,6 +72,7 @@ export function prepareFoldModel(
       faces_edges: facesEdges,
       edges_faces: edgesFaces,
       [EDGES_FACET_KEY]: edgesFacet,
+      ...(edgesRecut ? { [EDGES_RECUT_KEY]: edgesRecut } : {}),
     },
     vertexCount,
     edgeCount: fold.edges_vertices.length,
@@ -78,6 +84,7 @@ export function prepareFoldModel(
     edgesVertices: fold.edges_vertices,
     edgesAssignment: fold.edges_assignment ?? [],
     edgesFacet,
+    ...(edgesRecut ? { edgesRecut } : {}),
     edgesFoldAngle: fold.edges_foldAngle ?? [],
     facesVertices: fold.faces_vertices,
     facesEdges,
@@ -123,13 +130,13 @@ function validateFold(fold: FoldDocument, diagnostics: SimulatorDiagnostics): vo
 export const EDGES_FACET_KEY = 'oristudio:edges_facet';
 
 /**
- * The facet flags a document arrived with, keyed by vertex pair. Read before
- * anything renumbers, and matched by pair afterwards, so an edge that survives
- * the canonicalisation keeps its flag and one that does not simply has none —
- * erring toward drawing a line rather than hiding one.
+ * The flags a document arrived with under a per-edge key, by vertex pair. Read
+ * before anything renumbers, and matched by pair afterwards, so an edge that
+ * survives the canonicalisation keeps its flag and one that does not simply has
+ * none — for the facets, erring toward drawing a line rather than hiding one.
  */
-function inheritedFacetKeys(fold: FoldDocument): Set<number> {
-  const flags = fold[EDGES_FACET_KEY];
+function inheritedKeys(fold: FoldDocument, extension: string): Set<number> {
+  const flags = fold[extension];
   const keys = new Set<number>();
   if (!Array.isArray(flags) || flags.length !== fold.edges_vertices.length) return keys;
   fold.edges_vertices.forEach(([a, b], index) => {
@@ -140,17 +147,19 @@ function inheritedFacetKeys(fold: FoldDocument): Set<number> {
 
 /**
  * The normalised, triangulated document, and the vertex-pair keys of the edges
- * triangulation invented — see {@link PreparedOrigamiModel.edgesFacet}. A
- * document prepared before carries its earlier diagonals under
- * {@link EDGES_FACET_KEY}, and those count too.
+ * triangulation invented — see {@link PreparedOrigamiModel.edgesFacet} — and of
+ * those it used to cut the other way ({@link PreparedOrigamiModel.edgesRecut}).
+ * A document prepared before carries its earlier diagonals under
+ * {@link EDGES_FACET_KEY} and {@link EDGES_RECUT_KEY}, and those count too.
  */
 function normalizeFold(
   source: FoldDocument,
   options: PrepareFoldOptions,
   diagnostics: SimulatorDiagnostics
-): { fold: FoldDocument; facetKeys: Set<number> } {
+): { fold: FoldDocument; facetKeys: Set<number>; recutKeys: Set<number> } {
   const fold = withAuxLinesMapped(cloneFold(source), (point) => normalizePoint([...point]));
-  const facetKeys = inheritedFacetKeys(fold);
+  const facetKeys = inheritedKeys(fold, EDGES_FACET_KEY);
+  const recutKeys = inheritedKeys(fold, EDGES_RECUT_KEY);
   fold.vertices_coords = fold.vertices_coords.map((coord) => normalizePoint(coord));
   fold.edges_assignment = fold.edges_vertices.map((_, index) =>
     normalizeAssignment(fold.edges_assignment?.[index])
@@ -172,10 +181,10 @@ function normalizeFold(
   removeRedundantVertices(fold, REDUNDANT_VERTEX_EPSILON, diagnostics);
 
   if (options.triangulate ?? true) {
-    for (const key of triangulateFold(fold, diagnostics)) facetKeys.add(key);
+    for (const key of triangulateFold(fold, recutKeys, diagnostics)) facetKeys.add(key);
   }
 
-  return { fold, facetKeys };
+  return { fold, facetKeys, recutKeys };
 }
 
 /**
@@ -266,8 +275,8 @@ function isStraightThrough(
   if (!point || !a || !b) return false;
   const toA = [a[0]! - point[0]!, a[1]! - point[1]!, (a[2] ?? 0) - (point[2] ?? 0)];
   const toB = [b[0]! - point[0]!, b[1]! - point[1]!, (b[2] ?? 0) - (point[2] ?? 0)];
-  const magA = Math.hypot(toA[0]!, toA[1]!, toA[2]!);
-  const magB = Math.hypot(toB[0]!, toB[1]!, toB[2]!);
+  const magA = vectorLength(toA[0]!, toA[1]!, toA[2]!);
+  const magB = vectorLength(toB[0]!, toB[1]!, toB[2]!);
   if (magA === 0 || magB === 0) return false;
   const dot = (toA[0]! * toB[0]! + toA[1]! * toB[1]! + toA[2]! * toB[2]!) / (magA * magB);
   return Math.abs(dot + 1) < epsilon;
@@ -415,7 +424,7 @@ function boundingDiagonal(fold: FoldDocument): number {
       if (point[k]! > max[k]!) max[k] = point[k]!;
     }
   }
-  return Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) || 1;
+  return vectorLength(max[0] - min[0], max[1] - min[1], max[2] - min[2]) || 1;
 }
 
 /**
@@ -446,7 +455,7 @@ function removeDegenerateGeometry(fold: FoldDocument, diagnostics: SimulatorDiag
   const coords = fold.vertices_coords.map((coord) => normalizePoint(coord));
   const diagonal = boundingDiagonal(fold);
   const minCrossMag = degenerateCrossThreshold(fold);
-  const minEdgeLenSq = (diagonal * 1e-6) ** 2;
+  const minEdgeLenSq = diagonal * diagonal * 1e-12;
 
   let droppedFaces = 0;
   fold.faces_vertices = fold.faces_vertices.filter((face) => {
@@ -463,7 +472,7 @@ function removeDegenerateGeometry(fold: FoldDocument, diagnostics: SimulatorDiag
     const cx = uy * vz - uz * vy;
     const cy = uz * vx - ux * vz;
     const cz = ux * vy - uy * vx;
-    if (Math.hypot(cx, cy, cz) < minCrossMag) {
+    if (vectorLength(cx, cy, cz) < minCrossMag) {
       droppedFaces += 1;
       return false;
     }
@@ -479,8 +488,7 @@ function removeDegenerateGeometry(fold: FoldDocument, diagnostics: SimulatorDiag
   fold.edges_vertices.forEach((edge, index) => {
     const a = coords[edge[0]]!;
     const b = coords[edge[1]]!;
-    const distSq = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
-    if (distSq < minEdgeLenSq) {
+    if (distanceSq(a, b) < minEdgeLenSq) {
       droppedEdges += 1;
       return;
     }
@@ -499,8 +507,15 @@ function removeDegenerateGeometry(fold: FoldDocument, diagnostics: SimulatorDiag
   }
 }
 
-/** Returns the vertex-pair keys of the diagonals it appended. */
-function triangulateFold(fold: FoldDocument, diagnostics: SimulatorDiagnostics): Set<number> {
+/**
+ * Returns the vertex-pair keys of the diagonals it appended, and adds to
+ * `recutKeys` those of the ones it used to cut the other way.
+ */
+function triangulateFold(
+  fold: FoldDocument,
+  recutKeys: Set<number>,
+  diagnostics: SimulatorDiagnostics
+): Set<number> {
   // One O(edges) index, kept in sync as triangulation appends diagonal edges, so
   // every dedup below is O(1) instead of a linear `findEdge` scan.
   const edgeIndex = buildEdgeIndex(fold.edges_vertices);
@@ -522,7 +537,7 @@ function triangulateFold(fold: FoldDocument, diagnostics: SimulatorDiagnostics):
       continue;
     }
     if (face.length === 4) {
-      triangulateQuad(fold, face, nextFaces, edgeIndex, threshold);
+      triangulateQuad(fold, face, nextFaces, edgeIndex, recutKeys, threshold);
       continue;
     }
 
@@ -690,7 +705,7 @@ function inCircumcircle(coords: number[], a: number, b: number, c: number, d: nu
     Math.abs(cx),
     Math.abs(cy)
   );
-  return determinant > scale ** 4 * 1e-9;
+  return determinant > scale * scale * scale * scale * 1e-9;
 }
 
 /**
@@ -757,6 +772,7 @@ function triangulateQuad(
   face: number[],
   nextFaces: number[][],
   edgeIndex: Map<number, number>,
+  recutKeys: Set<number>,
   threshold: number
 ): void {
   const [v0, v1, v2, v3] = [face[0] ?? 0, face[1] ?? 0, face[2] ?? 0, face[3] ?? 0];
@@ -781,67 +797,97 @@ function triangulateQuad(
   // angle, so it loses to any alternative -- and a zero-area triangle is what
   // `removeDegenerateGeometry` deletes, stranding the edges that met there on no
   // face at all, which is the whole of the split-crease bug.
-  const chosen =
-    smallestAngleOf(fold, across02, threshold) >= smallestAngleOf(fold, across13, threshold)
-      ? across02
-      : across13;
+  //
+  // Where the four corners lie on one circle the two cuts are equally good: on
+  // every rectangle and every isosceles trapezoid, two quads in five of a real
+  // pattern. The one from the leftmost corner is taken there, which every engine
+  // finds, however the face is listed. Left to the comparison, the last digit of
+  // the engine's rounding picked, and a pose saved in Chrome was another mesh's
+  // in Safari.
+  const corner = (vertex: number) => normalizePoint(fold.vertices_coords[vertex] ?? []);
+  const [a, b, c, d] = [corner(v0), corner(v1), corner(v2), corner(v3)];
+  const quality02 = cutQuality([a, b, c], [a, c, d], threshold);
+  const quality13 = cutQuality([a, b, d], [b, c, d], threshold);
+  const worse = Math.min(quality02, quality13);
+  const tied = worse > 0 && Math.max(quality02, quality13) <= worse * TIED_CUTS;
+  const cutAcross02 = tied ? leftmostIsAOrC(a, b, c, d) : quality02 >= quality13;
 
-  const [a, b] = chosen === across02 ? [v0, v2] : [v1, v3];
-  appendEdgeIfMissing(fold, edgeIndex, a, b);
-  nextFaces.push(chosen[0], chosen[1]);
+  const [from, to] = cutAcross02 ? [v0, v2] : [v1, v3];
+  appendEdgeIfMissing(fold, edgeIndex, from, to);
+  nextFaces.push(...(cutAcross02 ? across02 : across13));
+
+  // Only a tie was ever cut the other way.
+  if (tied && formerlyCutAcross02(a, b, c, d) !== cutAcross02) recutKeys.add(edgeKey(from, to));
 }
 
 /**
- * The smallest angle either triangle has, in radians, or 0 when a split is not
+ * Two cuts are tied while neither is more than this many times as good as the
+ * other. Over the 75,000 quads of 484 real patterns, two that are equally good
+ * come out within 1e-9 of each other, for the rounding in the corners, and two
+ * that are not at least 4e-3 apart.
+ */
+const TIED_CUTS = 1 + 1e-6;
+
+type Point = [number, number, number];
+
+/** Whether the first of a quad's corners, by x and then by y and z, is `a` or `c`. */
+function leftmostIsAOrC(a: Point, b: Point, c: Point, d: Point): boolean {
+  // Corners of an upright side are equally far left but for rounding.
+  const level = 1e-6 * Math.sqrt(distanceSq(a, c));
+  const isBefore = (p: Point, q: Point) => {
+    const axis = p.findIndex((value, at) => Math.abs(value - q[at]!) > level);
+    return axis >= 0 && p[axis]! < q[axis]!;
+  };
+  return isBefore(isBefore(a, c) ? a : c, isBefore(b, d) ? b : d);
+}
+
+/**
+ * How good a cut into two triangles is: the smallest angle either has, as its
+ * sine squared, which orders angles as they are (none is over 60 degrees) and
+ * takes nothing but arithmetic every engine rounds alike. 0 when the cut is not
  * usable at all: degenerate, or -- for a non-convex quad -- folded outside the
  * face, which the two triangles' opposing winding gives away.
  */
-function smallestAngleOf(
-  fold: FoldDocument,
-  triangles: [number[], number[]],
+function cutQuality(
+  first: [Point, Point, Point],
+  second: [Point, Point, Point],
   threshold: number
 ): number {
-  let smallest = Infinity;
-  let winding = 0;
-  for (const triangle of triangles) {
-    const points = triangle.map((vertex) => normalizePoint(fold.vertices_coords[vertex] ?? []));
-    const [a, b, c] = points;
-    if (!a || !b || !c) return 0;
-    const cross = crossMagnitude(fold, triangle);
-    if (cross < threshold) return 0;
-    const sides = [distance(b, c), distance(a, c), distance(a, b)].sort((x, y) => x - y);
-    const [shortest, mid, longest] = sides as [number, number, number];
-    // Opposite the shortest side, via the law of cosines.
-    const cosine = (mid ** 2 + longest ** 2 - shortest ** 2) / (2 * mid * longest);
-    smallest = Math.min(smallest, Math.acos(Math.max(-1, Math.min(1, cosine))));
-
-    const sign = Math.sign(signedAreaXZ(a, b, c));
-    if (winding === 0) winding = sign;
-    else if (sign !== 0 && sign !== winding) return 0;
-  }
-  return smallest === Infinity ? 0 : smallest;
+  if (signedAreaXZ(...first) * signedAreaXZ(...second) < 0) return 0;
+  return Math.min(smallestSineSq(...first, threshold), smallestSineSq(...second, threshold));
 }
 
-function distance(a: number[], b: number[]): number {
-  return Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+/** The smallest angle of a triangle, as its sine squared; 0 for a degenerate one. */
+function smallestSineSq(a: Point, b: Point, c: Point, threshold: number): number {
+  const cross = crossMagnitude(a, b, c);
+  if (cross < threshold) return 0;
+  // It lies opposite the shortest side, between the other two, so its sine is
+  // the cross product over their two lengths. Squared, that needs no root, and
+  // the product of all three sides over the shortest needs no sorting.
+  const [ab, bc, ca] = [distanceSq(a, b), distanceSq(b, c), distanceSq(c, a)];
+  return (cross * cross * Math.min(ab, bc, ca)) / (ab * bc * ca);
+}
+
+function distanceSq(a: Point, b: Point): number {
+  const x = a[0] - b[0],
+    y = a[1] - b[1],
+    z = a[2] - b[2];
+  return x * x + y * y + z * z;
 }
 
 /** Winding in the plane the sheet is flattened into; sign is all that is used. */
-function signedAreaXZ(a: number[], b: number[], c: number[]): number {
-  return (b[0]! - a[0]!) * (c[2]! - a[2]!) - (c[0]! - a[0]!) * (b[2]! - a[2]!);
+function signedAreaXZ(a: Point, b: Point, c: Point): number {
+  return (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]);
 }
 
-function crossMagnitude(fold: FoldDocument, triangle: number[]): number {
-  const a = normalizePoint(fold.vertices_coords[triangle[0] ?? 0] ?? []);
-  const b = normalizePoint(fold.vertices_coords[triangle[1] ?? 0] ?? []);
-  const c = normalizePoint(fold.vertices_coords[triangle[2] ?? 0] ?? []);
+function crossMagnitude(a: Point, b: Point, c: Point): number {
   const ux = b[0] - a[0],
     uy = b[1] - a[1],
     uz = b[2] - a[2];
   const vx = c[0] - a[0],
     vy = c[1] - a[1],
     vz = c[2] - a[2];
-  return Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+  return vectorLength(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
 }
 
 // Append an edge only if it isn't already present, keeping `edgeIndex` in sync so

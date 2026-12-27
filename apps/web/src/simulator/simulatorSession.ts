@@ -73,12 +73,12 @@ import {
 } from './pickQuery';
 import {
   facesAtPinPoints,
+  modelSheetOf,
   pinPointsOf,
+  savedSolverShape,
   shapeStateOf,
   SIMULATOR_SHAPE_MAX_BYTES,
   simulatorShapeBytes,
-  simulatorSheetOf,
-  solverShapeOf,
   type SimulatorPinSheet,
   type SimulatorShape,
   type SimulatorSheet,
@@ -2740,14 +2740,7 @@ function applyPins(
 
 /** The flat sheet's order and key, once per session. */
 function sheetOf(active: Session): SimulatorSheet {
-  const { prepared } = active.model;
-  active.sheet ??= simulatorSheetOf({
-    flat: active.model.originalPositions,
-    triangles: prepared.indices,
-    edges: prepared.edgesVertices,
-    creases: prepared.creaseParams,
-  });
-  return active.sheet;
+  return (active.sheet ??= modelSheetOf(active.model));
 }
 
 function pinSheetOf(active: Session): SimulatorPinSheet {
@@ -2802,10 +2795,10 @@ function restore(
   }
   // Everything checked before anything changes: a mismatch leaves the paper be.
   const sheet = sheetOf(active);
-  if (sheet.key === null || sheet.key !== shape.sheet) return 'mismatch';
-  const solverShape = solverShapeOf(sheet, shape.state);
+  const solverShape = savedSolverShape(active.model, shape, sheet);
+  if (!solverShape) return 'mismatch';
   const faces = facesAtPinPoints(sheet, pinSheetOf(active), shape.pins);
-  if (!solverShape || !faces) return 'mismatch';
+  if (!faces) return 'mismatch';
 
   endPose(active, 'restore');
   active.backend.setFoldPercent(foldPercent);

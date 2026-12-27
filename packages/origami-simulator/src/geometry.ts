@@ -57,6 +57,20 @@ export function normalizePoint(coord: number[]): [number, number, number] {
   return [coord[0] ?? 0, coord[1] ?? 0, coord[2] ?? 0];
 }
 
+/**
+ * A vector's length, to the same last digit in every JavaScript engine.
+ *
+ * Use it, and no other `Math` function that approximates, for anything that
+ * decides the mesh: which vertices merge, which triangles are cut, where the
+ * nodes lie. The language leaves the rounding of `Math.hypot`, `Math.acos` and
+ * `**` to each engine, and Chrome's and Safari's differ, while a saved pose is
+ * kept only for the very mesh it was made on (`simulatorSheetKey` in apps/web).
+ * Sums, products, quotients and `Math.sqrt` round alike everywhere.
+ */
+export function vectorLength(x: number, y: number, z: number): number {
+  return Math.sqrt(x * x + y * y + z * z);
+}
+
 export function distanceToLine2D(
   point: [number, number, number],
   a: [number, number, number],

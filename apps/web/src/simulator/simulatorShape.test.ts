@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { createSolverShape } from '@treemaker/origami-simulator';
+import { createSolverShape, OrigamiModel, prepareFoldModel } from '@treemaker/origami-simulator';
+import type { FoldDocument } from '../engine/types';
+import { foldScaledForSolver } from './simulatorSession';
 import {
   decodeSheetPoints,
   decodeSimulatorShapeState,
   encodeSheetPoints,
   encodeSimulatorShapeState,
   facesAtPinPoints,
+  modelSheetOf,
   pinPointsOf,
   shapeStateOf,
   sheetPointCount,
@@ -18,6 +21,13 @@ import {
   type SheetPoint,
   type SimulatorSheetInput,
 } from './simulatorShape';
+import {
+  inEngineWith,
+  mapPattern,
+  nestedSquaresPattern,
+  OTHER_ENGINES,
+  simulatedRegionOf,
+} from './tiedQuads.testSupport';
 
 /**
  * A 2×2 square cut into four triangles around its centre, with two diagonals
@@ -162,6 +172,28 @@ describe('the sheet’s order and key', () => {
       creases: [],
     };
     expect(simulatorSheetKey(twins)).toBeNull();
+  });
+});
+
+describe('the sheet a pattern is meshed into', () => {
+  /** What the worker loads for a pattern the kernel exported, as a shape's key sees it. */
+  const meshOf = (pattern: FoldDocument) => {
+    const fold = foldScaledForSolver(simulatedRegionOf(pattern));
+    const model = new OrigamiModel(prepareFoldModel(fold, { triangulate: true, auxLines: true }));
+    return { triangles: model.prepared.facesVertices, key: modelSheetOf(model).key };
+  };
+  /** As the kernel exports a pattern it finds no faces in, which the app then does. */
+  const withoutFaces = ({ faces_vertices: _, ...lines }: FoldDocument) => lines as FoldDocument;
+
+  it.each([
+    ['rectangles', mapPattern()],
+    ['trapezoids', nestedSquaresPattern()],
+    ['rectangles, their faces not given', withoutFaces(mapPattern())],
+  ])('is the same in every engine, however it rounds: %s', (_, pattern) => {
+    const here = meshOf(pattern);
+    expect(here.key).toMatch(/^sk1:/);
+    for (const math of OTHER_ENGINES)
+      expect(inEngineWith(math, () => meshOf(pattern))).toEqual(here);
   });
 });
 
