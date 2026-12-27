@@ -48,7 +48,7 @@ describe('a slider', () => {
   });
 
   it('is its usual size unless it is asked for a finger’s', () => {
-    expect(render().slider.dataset.size).toBe('md');
+    expect(render().slider.dataset.size).toBeUndefined();
     expect(render({ size: 'lg' }).slider.dataset.size).toBe('lg');
   });
 });

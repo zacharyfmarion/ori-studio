@@ -251,7 +251,6 @@ function DashField({
         className={styles.runs}
         aria-label={t('dialogs:settings.paper.dash.pattern', 'Dash pattern')}
         aria-describedby={noteId}
-        inputMode="decimal"
         autoComplete="off"
       />
       <span className={styles.note} id={noteId}>

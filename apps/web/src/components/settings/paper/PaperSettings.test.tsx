@@ -508,6 +508,41 @@ describe('Settings ▸ Paper on a phone', () => {
     expect(scroll().scrollTop).toBe(420);
   });
 
+  it('goes back to the row where it was, though the list over it has grown', () => {
+    show({ phone: true });
+    let down = 300;
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        return { top: this.dataset.paperPart ? down : 0 } as DOMRect;
+      });
+    scroll().scrollTop = 120;
+    press(partButton('valleyFolds'));
+    // Default became a copy, with a field for its name.
+    down = 317;
+    press(button('Back'));
+    expect(scroll().scrollTop).toBe(137);
+    rect.mockRestore();
+  });
+
+  it('brings a field that takes the keyboard clear of it, and nothing else', async () => {
+    const brought: Element[] = [];
+    show({ phone: true });
+    press(partButton('edges'));
+    const into = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
+      this: Element
+    ) {
+      if (scroll().contains(this)) brought.push(this);
+    });
+    await pick('Dashes', 'Other…');
+    // A phone's keypad of digits has no space to put between them.
+    expect(field('Dash pattern')!.inputMode).toBe('');
+    act(() => field('Width in points')!.focus());
+    act(() => button('Back').focus());
+    expect(brought).toEqual([field('Dash pattern'), field('Width in points')]);
+    into.mockRestore();
+  });
+
   it('goes back on Escape too, and then has no use for it', () => {
     show({ phone: true });
     press(partButton('edges'));

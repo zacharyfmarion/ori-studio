@@ -66,7 +66,7 @@ export function Slider({
       aria-label={ariaLabel}
       aria-valuetext={ariaValueText}
       className={`${styles.slider} ${className}`.trim()}
-      data-size={size}
+      data-size={size === 'lg' ? size : undefined}
       onChange={(event) => onChange(Number(event.target.value))}
       style={
         {

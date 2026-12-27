@@ -35,8 +35,11 @@
   transition: transform 0.12s;
 }
 
-.swatch:hover > span {
-  transform: scale(1.14);
+/* Not under a finger: a touch screen keeps the last place pressed hovered, whatever is there next. */
+@media (hover: hover) {
+  .swatch:hover > span {
+    transform: scale(1.14);
+  }
 }
 
 .swatch:focus {

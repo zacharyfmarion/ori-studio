@@ -36,9 +36,12 @@
   flex: none;
 }
 
-.section:hover {
-  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
-  color: var(--text-primary);
+/* Not under a finger: a touch screen keeps the last place pressed hovered, whatever is there next. */
+@media (hover: hover) {
+  .section:hover {
+    background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+    color: var(--text-primary);
+  }
 }
 
 .section[aria-current] {

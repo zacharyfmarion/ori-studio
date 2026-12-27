@@ -105,6 +105,7 @@ function HexField({ value, onChange }: { value: Hex; onChange: (color: Hex) => v
       spellCheck={false}
       autoCapitalize="none"
       autoComplete="off"
+      autoCorrect="off"
       onChange={(event) => {
         field.onChange(event);
         const text = event.currentTarget.value;

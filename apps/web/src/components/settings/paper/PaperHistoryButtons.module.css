@@ -12,9 +12,12 @@
   cursor: pointer;
 }
 
-.button:hover {
-  background: var(--bg-elevated);
-  color: var(--text-primary);
+/* Not under a finger: a touch screen keeps the last place pressed hovered, whatever is there next. */
+@media (hover: hover) {
+  .button:hover {
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+  }
 }
 
 .button[aria-disabled='true'] {

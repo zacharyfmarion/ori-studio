@@ -27,8 +27,11 @@
   text-align: left;
 }
 
-.head:hover {
-  background: var(--bg-surface);
+/* Not under a finger: a touch screen keeps the last place pressed hovered, whatever is there next. */
+@media (hover: hover) {
+  .head:hover {
+    background: var(--bg-surface);
+  }
 }
 
 .head:focus {

@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef, type FocusEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PaperStylePartSource } from '../../../analytics';
 import type { PaperPresetRow } from '../../../lib/paperPresetRows';
@@ -14,6 +14,16 @@ import { PaperStyleList } from './PaperStyleList';
 import { usePaperParts } from './usePaperParts';
 import { usePaperStyles } from './usePaperStyles';
 import styles from './PaperSettings.module.css';
+
+/**
+ * A field that takes the keyboard, away from the end of the scroll: the screen's keyboard comes up
+ * to there, and Safari leaves a field that is half past it as it is.
+ */
+const bringClear = (event: FocusEvent<HTMLElement>) => {
+  if (event.target.matches('input[type="text"], input[type="number"]')) {
+    event.target.scrollIntoView?.({ block: 'nearest' });
+  }
+};
 
 /**
  * Settings ▸ Paper: the paper styles, the one on screen in pictures of everything it is used for,
@@ -54,24 +64,33 @@ export function PaperSettings({
     return starts;
   }, []);
 
-  /** Where the list was on a phone when a part took its place. */
-  const listAt = useRef(0);
-  const focusPart = (part: PaperPart | null) =>
-    root.current
-      ?.querySelector<HTMLElement>(`[data-paper-part="${part}"]`)
-      ?.focus({ preventScroll: true });
+  const partButton = (part: PaperPart) =>
+    root.current?.querySelector<HTMLElement>(`[data-paper-part="${part}"]`);
+  /** How far down the phone's list a part's button is. */
+  const downList = (part: PaperPart) => {
+    const [button, start] = [partButton(part), scroll.current?.firstElementChild];
+    return button && start
+      ? button.getBoundingClientRect().top - start.getBoundingClientRect().top
+      : 0;
+  };
+  /**
+   * How far past that the list was scrolled when the part took its place. Not where the list was:
+   * an edit to a built-in makes a copy, whose name takes more room over the list.
+   */
+  const past = useRef(0);
 
   const show = (part: PaperPart, from: PaperStylePartSource) => {
     if (phone && !open) {
-      listAt.current = scroll.current?.scrollTop ?? 0;
+      past.current = (scroll.current?.scrollTop ?? 0) - downList(part);
       then.current = () => scroll.current?.scrollTo({ top: 0 });
     }
     parts.show(part, from);
   };
   const close = () => {
     then.current = () => {
-      if (scroll.current) scroll.current.scrollTop = listAt.current;
-      focusPart(open);
+      if (!open) return;
+      if (scroll.current) scroll.current.scrollTop = past.current + downList(open);
+      partButton(open)?.focus({ preventScroll: true });
     };
     parts.close();
   };
@@ -150,7 +169,9 @@ export function PaperSettings({
     return (
       <div ref={root} className={styles.paper} data-phone="">
         <PaperPictureTabs view={parts.view} onView={parts.setView} {...pictures} />
-        <div ref={scroll} className={styles.scroll}>
+        {/* A tap on a button puts the keyboard here in Safari, whose buttons take none. Without
+            that it draws a ring around whatever the next screen puts the keyboard on. */}
+        <div ref={scroll} className={styles.scroll} tabIndex={-1} onFocus={bringClear}>
           {open ? (
             <PaperPartScreen part={open} binding={binding} onBack={close} />
           ) : (

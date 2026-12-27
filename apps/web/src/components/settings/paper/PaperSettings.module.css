@@ -53,7 +53,13 @@
   min-height: 0;
   padding-bottom: var(--safe-bottom);
   overflow-y: auto;
+  /* Clear of a part's bar, and with room for a note under a field (`bringClear`). */
+  scroll-padding: 60px 0 40px;
   scrollbar-width: none;
+}
+
+.scroll:focus {
+  outline: none;
 }
 
 .exports {

@@ -13,8 +13,11 @@
   box-shadow: inset 0 0 0 1px var(--border-default);
 }
 
-.card:hover {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 35%, var(--border-default));
+/* Not under a finger: a touch screen keeps the last place pressed hovered, whatever is there next. */
+@media (hover: hover) {
+  .card:hover {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 35%, var(--border-default));
+  }
 }
 
 .card[data-in-use] {
@@ -76,14 +79,13 @@
   position: absolute;
   right: 5px;
   bottom: 5px;
-  opacity: 0;
 }
 
-.card[data-in-use] > .menu,
-.card[data-menu-open] > .menu,
-.menu:focus-within,
-.card:hover > .menu {
-  opacity: 1;
+/* With a mouse, only the card under it and the one in use have theirs on show. */
+@media (hover: hover) {
+  .card:not([data-in-use], [data-menu-open], :hover) > .menu:not(:focus-within) {
+    opacity: 0;
+  }
 }
 
 .check {
@@ -152,9 +154,11 @@
   font-weight: 600;
 }
 
-.new:hover {
-  border-color: var(--accent-primary);
-  background: color-mix(in srgb, var(--accent-primary) 7%, transparent);
+@media (hover: hover) {
+  .new:hover {
+    border-color: var(--accent-primary);
+    background: color-mix(in srgb, var(--accent-primary) 7%, transparent);
+  }
 }
 
 .new:focus {
