@@ -36,7 +36,9 @@ import type { PaperScene } from '../../lib/paper/paperScene';
 import type { DiagramLinkContext } from '../capture/linkStatus';
 import { cardOnTable } from '../capture/spatialPoseCarry';
 import { cardOf } from '../capture/stepCards';
+import { lacksPaperFaces, type PaperFacesBackfill } from '../capture/stepPaperFaces';
 import {
+  isStep,
   isTurn,
   type DiagramDocument,
   type DiagramEntry,
@@ -79,6 +81,8 @@ export interface DiagramVideoReaderOptions {
   runtime: FoldSessionRuntime;
   /** Edit's crease pattern as it is now. Asked for only where a step is linked to it. */
   editPattern: () => Promise<DiagramLinkContext['cp']>;
+  /** Asked for the steps with older pictures, which were kept without the faces of their paper. */
+  paperFaces: PaperFacesBackfill;
   t: TFunction;
   /** Hears why a step stands still, or has no paper, that the engine had no answer for. */
   onUnanswered: (cause: unknown) => void;
@@ -117,6 +121,7 @@ export function diagramVideoReaders({
   session,
   runtime,
   editPattern,
+  paperFaces,
   t,
   onUnanswered,
 }: DiagramVideoReaderOptions): Pick<FoldVideoServices, 'read' | 'readDrawings'> {
@@ -132,8 +137,9 @@ export function diagramVideoReaders({
     let recogniser: StepRecogniser | null = null;
     try {
       const landed = held ? await wait(held.landed(linked)) : NOTHING_LANDED;
-      const papers = await wait(papersOfSteps());
-      const steps = diagramVideoSteps(document, sequence, landed, papers.status);
+      const diagram = await wait(withPaperFaces(signal));
+      const papers = await wait(papersOfSteps(diagram));
+      const steps = diagramVideoSteps(diagram, sequence, landed, papers.status);
       const { paperOf } = papers;
       if (steps.some(({ paper }) => paper && isDrawn(paper.from)))
         recogniser = createStepRecogniser({ runtime, paperOf });
@@ -176,8 +182,18 @@ export function diagramVideoReaders({
     }
   };
 
-  const papersOfSteps = async (): Promise<StepPapers> =>
-    stepPapers(document, linksToEdit(document) ? await editPattern() : NO_EDIT_PATTERN);
+  /** The diagram, its older pictures with the faces of their paper where those can still be had. */
+  const withPaperFaces = async (signal: AbortSignal): Promise<DiagramDocument> => {
+    const older = document.steps.filter(
+      (entry): entry is DiagramStep => isStep(entry) && lacksPaperFaces(entry)
+    );
+    if (older.length === 0) return document;
+    const faced = await paperFaces(older, signal);
+    return { ...document, steps: document.steps.map((entry) => faced.get(entry.id) ?? entry) };
+  };
+
+  const papersOfSteps = async (diagram: DiagramDocument): Promise<StepPapers> =>
+    stepPapers(diagram, linksToEdit(diagram) ? await editPattern() : NO_EDIT_PATTERN);
 
   const readStep = async (
     step: DiagramStep,

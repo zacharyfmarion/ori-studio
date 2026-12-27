@@ -93,6 +93,27 @@ export function paintedAlike(one: DiagramScenePicture, other: DiagramScenePictur
   return a !== null && a === b;
 }
 
+/**
+ * Whether two pictures show the same paper: the same faces at the same places,
+ * one over the other in the same order, whatever lines are drawn on them. An
+ * earlier build drew the lines of a precreased fold another way.
+ */
+export function paperAlike(one: DiagramScenePicture, other: DiagramScenePicture): boolean {
+  if (one.key === other.key) return true;
+  const [a, b] = [facesPainted(one), facesPainted(other)];
+  return a !== null && a === b;
+}
+
+/** A picture's paper as {@link paperAlike} compares it: null for one that does not read. */
+function facesPainted(picture: DiagramScenePicture): string | null {
+  const scene = storedScene(picture);
+  if (!scene) return null;
+  const items = scene.items.flatMap((item) =>
+    item.kind === 'face' ? [{ ...item, outline: undefined }] : []
+  );
+  return JSON.stringify(readPaperScene({ ...scene, items }));
+}
+
 /** A picture's scene as {@link paintedAlike} compares it: null for one that does not read. */
 function itemsPainted(picture: DiagramScenePicture): string | null {
   const scene = redrawnScene(picture, false);

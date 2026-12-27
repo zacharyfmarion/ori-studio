@@ -131,6 +131,7 @@ async function readSteps(
     session: () => folded,
     runtime,
     editPattern: () => Promise.reject(new Error('no picture is linked to Edit')),
+    paperFaces: () => Promise.reject(new Error('every picture has its faces')),
     t: i18n.t.bind(i18n),
     onUnanswered: (cause) => {
       throw cause;

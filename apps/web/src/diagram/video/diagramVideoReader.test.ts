@@ -49,6 +49,7 @@ import i18n from '../../i18n';
 import { builtInPaperPreset } from '../../lib/paper/paperPresets';
 import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import type { TurnKind } from '../../lib/steps/turn';
+import type { PaperFacesBackfill } from '../capture/stepPaperFaces';
 import {
   createDiagram,
   createStep,
@@ -59,7 +60,15 @@ import {
   type DiagramStep,
 } from '../document/diagramDocument';
 import { cpStep, foldStepStep, linkedNow } from '../document/diagramSteps.fixtures';
-import { patternStep, SHEET, type Drawn } from '../foldLines/foldLines.fixtures';
+import {
+  BOOK,
+  FLAT,
+  foldedStep,
+  patternStep,
+  SHEET,
+  sheetSource,
+  type Drawn,
+} from '../foldLines/foldLines.fixtures';
 import { capturedDiagram } from '../recognise/patternSteps.fixtures';
 import { diagramVideoDrawing } from './diagramVideoDrawing';
 import { diagramVideoPose } from './diagramVideoPose';
@@ -153,6 +162,8 @@ interface Reading {
   motion?: Record<string, Partial<FoldMotionLeg>>;
   /** What the pictures of crease patterns did, where that is not one fold. */
   done?: Record<string, FoldRecognised['done']>;
+  /** The steps that older pictures get the faces of their paper from. */
+  faced?: readonly DiagramStep[];
   studio?: Partial<FoldVideoStudio>;
   onTold?: (line: string) => void;
 }
@@ -173,6 +184,7 @@ function readerOf({
   broken = [],
   motion = {},
   done = {},
+  faced = [],
   ...rest
 }: Reading) {
   /** What the engine was asked, and what the studio was given and the window told, each in order. */
@@ -282,6 +294,9 @@ function readerOf({
   const controller = new AbortController();
   const { signal } = controller;
   const editPattern = vi.fn(async () => ({ document: null, sheets: null, heldSpots: [] }));
+  const paperFaces = vi.fn<PaperFacesBackfill>(
+    async () => new Map(faced.map((step) => [step.id, step]))
+  );
   const readers = diagramVideoReaders({
     document: { ...createDiagram(), assets: DIAGRAM.assets, ...rest.document, steps: entries },
     sequence,
@@ -289,6 +304,7 @@ function readerOf({
     session,
     runtime,
     editPattern,
+    paperFaces,
     t: i18n.t.bind(i18n),
     onUnanswered: (cause) => unanswered.push(cause),
   });
@@ -303,6 +319,7 @@ function readerOf({
     runtime,
     session,
     editPattern,
+    paperFaces,
     /** Fold shows another sequence. */
     swap: (document: FoldSequenceDocument) => held.set({ held: { document, readOnlyRaw: null } }),
     /** The paper each step brings: a state's name, null for none, `—` where it goes on. */
@@ -614,6 +631,29 @@ describe('pictures of crease patterns', () => {
     expect(reading.openings()).toEqual(['sheet', 'one', 't', '—', '—']);
     expect(reading.played()).toEqual([['a'], ['still'], ['c', 'two'], ['three'], ['still']]);
     expect(reading.found.map(({ cut }) => cut)).toEqual([null, null, null, 'no_path', null]);
+  });
+
+  it('are first given the faces of their paper where they are too old to have them', async () => {
+    const older = (id: string) => ({
+      ...foldedStep(id, 'any', BOOK, { stored: false }),
+      source: sheetSource(undefined, FLAT),
+    });
+    const reading = readerOf({
+      entries: [one, older('two'), over(), older('four'), three],
+      sequence: null,
+      faced: [two],
+    });
+    await reading.read();
+    expect(reading.paperFaces.mock.calls.map(([steps]) => steps.map(({ id }) => id))).toEqual([
+      ['two', 'four'],
+    ]);
+    expect(reading.openings()).toEqual(['one', '—', '—', null, 'three']);
+    expect(reading.editPattern).toHaveBeenCalledTimes(1);
+
+    const current = readerOf({ entries: [one, two], sequence: null });
+    await current.read();
+    expect(current.paperFaces).not.toHaveBeenCalled();
+    expect(current.editPattern).not.toHaveBeenCalled();
   });
 
   it('leave no state behind in an engine that goes on for others', async () => {

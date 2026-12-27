@@ -12,6 +12,7 @@ import {
 } from '../document/diagramDocument';
 import { cpStep, scenePicture } from '../document/diagramSteps.fixtures';
 import { NO_HELD_SPOTS } from '../../cp-workspace/held/heldSpots';
+import type { PaperScene } from '../../lib/paper/paperScene';
 import { olderCapture } from '../pictures/olderCapture.fixtures';
 import {
   BEFORE_HELD_FACES,
@@ -156,6 +157,28 @@ describe('a flat step captured before its faces were kept (Revision 2)', () => {
       status: 'refresh',
       why: 'redrawn',
     });
+  });
+
+  it('gets them of a fold drawn with other lines now, where only its paper is asked for', async () => {
+    const { now, older } = await captured();
+    if (now.picture?.kind !== 'scene' || older.picture?.kind !== 'scene') throw new Error('scenes');
+    const { items, ...scene } = JSON.parse(older.picture.sceneJson) as PaperScene;
+    const unlined = items.flatMap((item) =>
+      item.kind === 'face' ? [{ ...item, outline: undefined }] : []
+    );
+    const sceneJson = JSON.stringify({ ...scene, items: unlined });
+    const stored = { ...older, picture: { ...older.picture, sceneJson, key: 'scene-unlined' } };
+    const redrawn = { status: 'refresh', why: 'redrawn' };
+    expect(await stepWithPaperFaces(runtime(), request(stored))).toEqual(redrawn);
+    expect(await stepWithPaperFaces(runtime(), request(stored, { paperOnly: true }))).toEqual({
+      status: 'faces',
+      step: { ...stored, picture: { ...stored.picture, paperFaces: now.picture.paperFaces } },
+    });
+    // Another paper's are still refused.
+    const elsewhere = { ...older, picture: { ...scenePicture('scene-other'), paperScale: 4 } };
+    expect(await stepWithPaperFaces(runtime(), request(elsewhere, { paperOnly: true }))).toEqual(
+      redrawn
+    );
   });
 
   it('folds nothing for a step that has them, or could have none', async () => {

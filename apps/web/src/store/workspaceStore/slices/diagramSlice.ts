@@ -91,12 +91,12 @@ import { seedNewSteps, type SeededStep } from '../../../diagram/zoom/zoomFrames'
 import { ZOOM_FRAME_ID } from '../../../diagram/zoom/zoomModel';
 import {
   enlargeInStore,
-  storePaperFacesBackfill,
   trackSeededSteps,
   unenlargeInStore,
   updateInStore,
   withPaperFaces,
 } from '../diagramZoom';
+import { storePaperFacesBackfill } from '../diagramPaperFaces';
 import { lacksPaperFaces } from '../../../diagram/capture/stepPaperFaces';
 import {
   resetStepPlace,

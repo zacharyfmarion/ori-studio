@@ -39,7 +39,7 @@ import {
 } from '../zoom/zoomImprint';
 import type { StepLines } from './stepLines';
 
-/** A step whose picture shows how its paper lies ({@link showsItsPaper}). */
+/** A step that is drawn from a crease pattern. */
 export type PatternStep = DiagramStep & { source: DiagramCpSource };
 
 export interface StepPaper {

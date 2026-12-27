@@ -11,13 +11,15 @@ import { browserClock } from '../../lib/foldMotion/foldTransport';
 import { reportError } from '../../monitoring';
 import { getFileService } from '../../platform/fileService';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { storePaperFacesBackfill } from '../../store/workspaceStore/diagramPaperFaces';
 import { editLinkContext } from '../../store/workspaceStore/diagramPatternSources';
 import { foldSequenceSessionRuntime, foldSession } from '../../store/workspaceStore/foldSession';
 import { shownFoldSequence } from '../../store/workspaceStore/foldState';
 import { diagramVideoReaders } from './diagramVideoReader';
 
 export function diagramVideoServices(t: TFunction): FoldVideoServices {
-  const state = useWorkspaceStore.getState();
+  const { getState: get, setState: set } = useWorkspaceStore;
+  const state = get();
   // The window opens for a diagram, and closes with it.
   const document = state.diagram!;
   return {
@@ -28,7 +30,8 @@ export function diagramVideoServices(t: TFunction): FoldVideoServices {
       selected: state.diagramSelectedStepId,
       session: foldSession,
       runtime: foldSequenceSessionRuntime,
-      editPattern: () => editLinkContext({ get: useWorkspaceStore.getState }),
+      editPattern: () => editLinkContext({ get }),
+      paperFaces: storePaperFacesBackfill({ get, set }, { paperOnly: true }),
       t,
       // The video goes on without that step's folds: no failure of the export's.
       onUnanswered: (cause) =>

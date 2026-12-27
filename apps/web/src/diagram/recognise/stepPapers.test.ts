@@ -61,6 +61,7 @@ describe('the papers of a diagram', () => {
         foldedStep('changed since', 'book', BOOK),
         foldedStep('no such pattern', 'nowhere', BOOK),
         linked(foldedStep('linked', 'book', BOOK)),
+        linked(foldedStep('linked long ago', 'book', BOOK, { stored: false })),
         foldedStep('no faces', 'book', BOOK, { stored: false }),
         foldStepStep('of Fold'),
         patternStep('sheet', 'book'),
@@ -79,17 +80,20 @@ describe('the papers of a diagram', () => {
       'no such pattern': 'missing',
       sheet: 'current',
     };
-    expect(told(NOT_OPEN)).toEqual({ ...own, linked: 'unknown' });
-    expect(told(edit())).toEqual({ ...own, linked: 'current' });
+    expect(told(NOT_OPEN)).toEqual({ ...own, linked: 'unknown', 'linked long ago': 'unknown' });
+    // An older picture, made before a step kept the faces of its paper, does not show it.
+    expect(told(edit())).toEqual({ ...own, linked: 'current', 'linked long ago': 'stale' });
     const turned = TWO_SQUARES.map((line, at): FixtureLine =>
       at === 7 ? [0, 0, 100, 100, 'Blue2'] : line
     );
-    expect(told(edit(cpDocument(turned)))).toEqual({ ...own, linked: 'stale' });
+    expect(told(edit(cpDocument(turned)))).toMatchObject({ ...own, linked: 'stale' });
 
-    expect(patternStepsOf(document)).toHaveLength(5);
-    expect(linksToEdit(document)).toBe(true);
-    const unlinked = steps.filter(({ id }) => id !== 'linked');
-    expect(linksToEdit({ ...document, steps: unlinked })).toBe(false);
+    expect(patternStepsOf(document)).toHaveLength(6);
+    const linksAnyOf = (...ids: string[]) =>
+      linksToEdit({ ...document, steps: steps.filter(({ id }) => ids.includes(id)) });
+    expect(linksAnyOf('current', 'sheet', 'linked')).toBe(true);
+    expect(linksAnyOf('current', 'sheet', 'linked long ago')).toBe(true);
+    expect(linksAnyOf('current', 'sheet', 'of Fold')).toBe(false);
   });
 
   it('are read from the pattern the diagram keeps', () => {
@@ -125,5 +129,6 @@ describe('the papers of a diagram', () => {
     expect(paperOf(all)).toBeNull();
     expect(paperOf(changedSince(book))).toBeNull();
     expect(paperOf(foldStepStep('of Fold'))).toBeNull();
+    expect(paperOf(foldedStep('no faces', 'book', BOOK, { stored: false }))).toBeNull();
   });
 });
