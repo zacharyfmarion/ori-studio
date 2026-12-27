@@ -285,7 +285,7 @@ React mounts does not carry them.
 | `crease pattern built` | `node_count_bucket`, `had_conditions` | A tree is compiled to a CP |
 | `optimizer run` | `kind`, `succeeded`, `feasible` | A TreeMaker optimizer runs |
 | `project opened` | `source` (`file`/`example`/`new`) | A project is opened/created. `example` is one of the app's own: a bundled TreeMaker tree, or the empty Diagram's example crane, which opens through File › Open's path but reports itself as an example |
-| `project saved` | `format` (`osf`) | A project is saved |
+| `project saved` | `format` (`osf`), `copy` (`true`, sent only for File ▸ Save a Copy, since 2026-12-27) | A project is saved. A copy leaves the project on its own file, so a count of projects saved leaves out the events with `copy` |
 | `file exported` | `format` | An export writes a file |
 | `design method chosen` | `method` (`treemaker`/`box-pleat`) | The NUX design chooser |
 | `design tab opened` | `source` (`strip`/`duplicate`/`file`/`replace-last`), `open_count_bucket` | A design tab is created |

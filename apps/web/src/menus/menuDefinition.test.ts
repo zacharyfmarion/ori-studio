@@ -34,6 +34,19 @@ describe('web menu definition', () => {
     expect(save && 'shortcut' in save ? save.shortcut : '').toMatch(/(Alt|Option)\+S/u);
   });
 
+  it('lists Save a Copy after Save As, with a key only once it is given one', () => {
+    const saves = (resolution?: Parameters<typeof getMenuBarDef>[0]) =>
+      (getMenuBarDef(resolution).find((menu) => menu.label === 'File')?.items ?? []).flatMap(
+        (item) => (item.type === 'action' && item.id.startsWith('file.save') ? [item] : [])
+      );
+
+    expect(saves().map((item) => item.label)).toEqual(['Save', 'Save As...', 'Save a Copy...']);
+    expect(saves().at(-1)).toMatchObject({ id: 'file.saveCopy' });
+    expect(saves().at(-1)?.shortcut).toBeUndefined();
+    const bound = saves({ 'file.saveCopy': [{ primary: true, alt: true, key: 's' }] });
+    expect(bound.at(-1)?.shortcut).toMatch(/(Alt|Option)\+S/u);
+  });
+
   it('names the Fold scope’s key beside each Fold row it also runs, as the user has it bound', () => {
     const rows = (resolution?: Parameters<typeof getMenuBarDef>[0]) => {
       const fold = getMenuBarDef(resolution).find((menu) => menu.label === 'Fold');

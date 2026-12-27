@@ -672,44 +672,122 @@ fn del_v_all_keeps_an_aux_corner_and_an_aux_line_meeting_a_crease() {
     assert_eq!(mixed.line_segments, mixed_before);
 }
 
-/// Upstream's crease pass merges a crease through an aux line that crosses it,
-/// since it never sees the aux line. The aux pass runs on what that leaves, so
-/// the aux line finds only its own two pieces there and merges as well.
-#[test]
-fn del_v_all_unsplits_both_lines_where_a_crease_crosses_an_aux_line() {
+/// An aux line drawn up the middle in `pieces`, and a crease across it.
+fn aux_line_with_a_crease_across(
+    pieces: &[f64],
+    crease: [(f64, f64); 2],
+) -> (CreasePatternModel, Vec<LineSegment>) {
     let mut model = CreasePatternModel::default();
-    model.add_line(Point::new(0.0, 0.0), Point::new(10.0, 0.0), LineColor::Red1);
+    for ends in pieces.windows(2) {
+        model.add_line(
+            Point::new(10.0, ends[0]),
+            Point::new(10.0, ends[1]),
+            LineColor::Cyan3,
+        );
+    }
+    let [a, b] = crease.map(|(x, y)| Point::new(x, y));
+    model.add_line(a, b, LineColor::Red1);
+    let drawn = model.line_segments.clone();
+    (model, drawn)
+}
+
+type Sweep = fn(&mut CreasePatternModel);
+const SWEEPS: [Sweep; 3] = [del_v_all, del_v_all_color_change, |model| {
+    let every_line: Vec<usize> = (0..model.line_segments.len()).collect();
+    del_v_among_lines(model, &every_line);
+}];
+
+/// A crease that crosses an aux line cuts the aux line and stays whole, so the
+/// aux line's cut is the only point at the crossing. Taking it out left nothing
+/// there to snap to.
+#[test]
+fn del_v_all_keeps_an_aux_line_cut_where_a_crease_crosses_it() {
+    for crease in [[(0.0, 0.0), (20.0, 0.0)], [(0.0, 7.0), (30.0, -14.0)]] {
+        let (model, drawn) = aux_line_with_a_crease_across(&[-10.0, 0.0, 10.0], crease);
+        for sweep in SWEEPS {
+            let mut swept = model.clone();
+            sweep(&mut swept);
+            assert_eq!(swept.line_segments, drawn, "{crease:?}");
+        }
+    }
+}
+
+/// Only the crossing stays: the aux line's other vertices still go, and so does
+/// the crease's own, where the aux line is all that meets it.
+#[test]
+fn del_v_all_takes_every_other_vertex_off_a_crossed_aux_line() {
+    let (mut model, _) =
+        aux_line_with_a_crease_across(&[-10.0, -5.0, 0.0, 3.0, 10.0], [(0.0, 0.0), (10.0, 0.0)]);
     model.add_line(
         Point::new(10.0, 0.0),
         Point::new(20.0, 0.0),
         LineColor::Red1,
     );
-    model.add_line(
-        Point::new(10.0, -10.0),
-        Point::new(10.0, 0.0),
-        LineColor::Cyan3,
-    );
-    model.add_line(
-        Point::new(10.0, 0.0),
-        Point::new(10.0, 10.0),
-        LineColor::Cyan3,
-    );
 
-    del_v_all(&mut model);
+    for sweep in SWEEPS {
+        let mut swept = model.clone();
+        sweep(&mut swept);
+        assert_eq!(swept.line_segments.len(), 3);
+        for (a, b, color) in [
+            ((10.0, -10.0), (10.0, 0.0), LineColor::Cyan3),
+            ((10.0, 0.0), (10.0, 10.0), LineColor::Cyan3),
+            ((0.0, 0.0), (20.0, 0.0), LineColor::Red1),
+        ] {
+            assert!(contains_span(
+                &swept,
+                Point::new(a.0, a.1),
+                Point::new(b.0, b.1),
+                color,
+            ));
+        }
+    }
+}
 
-    assert_eq!(model.line_segments.len(), 2);
-    assert!(contains_span(
-        &model,
-        Point::new(0.0, 0.0),
-        Point::new(20.0, 0.0),
-        LineColor::Red1,
-    ));
-    assert!(contains_span(
-        &model,
-        Point::new(10.0, -10.0),
-        Point::new(10.0, 10.0),
-        LineColor::Cyan3,
-    ));
+/// A crease traced along an aux line covers its vertices without crossing it,
+/// so they are as extra as they were before.
+#[test]
+fn del_v_all_merges_an_aux_line_under_a_crease_along_it() {
+    for crease in [[(10.0, -10.0), (10.0, 10.0)], [(10.0, -4.0), (10.0, 30.0)]] {
+        let (model, _) = aux_line_with_a_crease_across(&[-10.0, 0.0, 10.0], crease);
+        for sweep in SWEEPS {
+            let mut swept = model.clone();
+            sweep(&mut swept);
+            assert_eq!(swept.line_segments.len(), 2, "{crease:?}");
+            assert!(contains_span(
+                &swept,
+                Point::new(10.0, -10.0),
+                Point::new(10.0, 10.0),
+                LineColor::Cyan3,
+            ));
+        }
+    }
+}
+
+/// A file that rounds its coordinates leaves the crease a hair off the aux
+/// line's cut. As near as the kernel welds two points, it still crosses there;
+/// a crease that crosses elsewhere does not keep this vertex.
+#[test]
+fn del_v_all_keeps_a_crossing_within_the_weld_distance_only() {
+    let pieces_left = |offset: f64| {
+        let (mut model, _) =
+            aux_line_with_a_crease_across(&[-10.0, 0.0, 10.0], [(0.0, offset), (20.0, offset)]);
+        del_v_all(&mut model);
+        let is_aux = |line: &&LineSegment| line.color == LineColor::Cyan3;
+        model.line_segments.iter().filter(is_aux).count()
+    };
+    assert_eq!(pieces_left(Epsilon::POINT / 2.0), 2);
+    assert_eq!(pieces_left(-Epsilon::POINT / 2.0), 2);
+    assert_eq!(pieces_left(Epsilon::POINT * 4.0), 1);
+}
+
+/// The automatic clean-ups pass only the lines they made. A crease the user
+/// drew crosses those just the same.
+#[test]
+fn del_v_among_lines_sees_a_crossing_crease_outside_the_set() {
+    let (mut model, drawn) =
+        aux_line_with_a_crease_across(&[-10.0, 0.0, 10.0], [(0.0, 0.0), (20.0, 0.0)]);
+    del_v_among_lines(&mut model, &[0, 1]);
+    assert_eq!(model.line_segments, drawn);
 }
 
 #[test]

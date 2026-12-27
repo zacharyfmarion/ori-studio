@@ -7830,7 +7830,12 @@
     "dialogs:settings.workspace.workspaceLayout": "c1667bb208d6",
     "toasts:paperPreset.deleted": "249e8a3228d8",
     "dialogs:diagramExport.newBadge": "18fdd549b2ed",
-    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79",
+    "common:capability.saveCopy": "609665ca37af",
+    "common:capability.saveCopyToNewFile": "c1e495ab4a5c",
+    "menu:file.saveCopy": "609665ca37af",
+    "dialogs:saveCopy.filename": "6305eb6721a4",
+    "dialogs:saveCopy.title": "f11bf8fcfddf"
   },
   "es": {
     "common:cancel": "19766ed6ccb2",
@@ -15663,7 +15668,12 @@
     "dialogs:settings.workspace.workspaceLayout": "c1667bb208d6",
     "toasts:paperPreset.deleted": "249e8a3228d8",
     "dialogs:diagramExport.newBadge": "18fdd549b2ed",
-    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79",
+    "common:capability.saveCopy": "609665ca37af",
+    "common:capability.saveCopyToNewFile": "c1e495ab4a5c",
+    "menu:file.saveCopy": "609665ca37af",
+    "dialogs:saveCopy.filename": "6305eb6721a4",
+    "dialogs:saveCopy.title": "f11bf8fcfddf"
   },
   "fr": {
     "common:cancel": "19766ed6ccb2",
@@ -23498,7 +23508,12 @@
     "dialogs:settings.workspace.workspaceLayout": "c1667bb208d6",
     "toasts:paperPreset.deleted": "249e8a3228d8",
     "dialogs:diagramExport.newBadge": "18fdd549b2ed",
-    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79",
+    "common:capability.saveCopy": "609665ca37af",
+    "common:capability.saveCopyToNewFile": "c1e495ab4a5c",
+    "menu:file.saveCopy": "609665ca37af",
+    "dialogs:saveCopy.filename": "6305eb6721a4",
+    "dialogs:saveCopy.title": "f11bf8fcfddf"
   },
   "ja": {
     "common:cancel": "19766ed6ccb2",
@@ -30856,7 +30871,12 @@
     "dialogs:settings.workspace.workspaceLayout": "c1667bb208d6",
     "toasts:paperPreset.deleted": "249e8a3228d8",
     "dialogs:diagramExport.newBadge": "18fdd549b2ed",
-    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79",
+    "common:capability.saveCopy": "609665ca37af",
+    "common:capability.saveCopyToNewFile": "c1e495ab4a5c",
+    "menu:file.saveCopy": "609665ca37af",
+    "dialogs:saveCopy.filename": "6305eb6721a4",
+    "dialogs:saveCopy.title": "f11bf8fcfddf"
   },
   "ko": {
     "common:cancel": "19766ed6ccb2",
@@ -38214,7 +38234,12 @@
     "dialogs:settings.workspace.workspaceLayout": "c1667bb208d6",
     "toasts:paperPreset.deleted": "249e8a3228d8",
     "dialogs:diagramExport.newBadge": "18fdd549b2ed",
-    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79",
+    "common:capability.saveCopy": "609665ca37af",
+    "common:capability.saveCopyToNewFile": "c1e495ab4a5c",
+    "menu:file.saveCopy": "609665ca37af",
+    "dialogs:saveCopy.filename": "6305eb6721a4",
+    "dialogs:saveCopy.title": "f11bf8fcfddf"
   },
   "pt-BR": {
     "common:cancel": "19766ed6ccb2",
@@ -46047,7 +46072,12 @@
     "dialogs:settings.workspace.workspaceLayout": "c1667bb208d6",
     "toasts:paperPreset.deleted": "249e8a3228d8",
     "dialogs:diagramExport.newBadge": "18fdd549b2ed",
-    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79",
+    "common:capability.saveCopy": "609665ca37af",
+    "common:capability.saveCopyToNewFile": "c1e495ab4a5c",
+    "menu:file.saveCopy": "609665ca37af",
+    "dialogs:saveCopy.filename": "6305eb6721a4",
+    "dialogs:saveCopy.title": "f11bf8fcfddf"
   },
   "ru": {
     "common:cancel": "19766ed6ccb2",
@@ -53880,7 +53910,12 @@
     "dialogs:settings.workspace.workspaceLayout": "c1667bb208d6",
     "toasts:paperPreset.deleted": "249e8a3228d8",
     "dialogs:diagramExport.newBadge": "18fdd549b2ed",
-    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79",
+    "common:capability.saveCopy": "609665ca37af",
+    "common:capability.saveCopyToNewFile": "c1e495ab4a5c",
+    "menu:file.saveCopy": "609665ca37af",
+    "dialogs:saveCopy.filename": "6305eb6721a4",
+    "dialogs:saveCopy.title": "f11bf8fcfddf"
   },
   "zh-CN": {
     "common:cancel": "19766ed6ccb2",
@@ -61238,6 +61273,11 @@
     "dialogs:settings.workspace.workspaceLayout": "c1667bb208d6",
     "toasts:paperPreset.deleted": "249e8a3228d8",
     "dialogs:diagramExport.newBadge": "18fdd549b2ed",
-    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79"
+    "dialogs:foldVideo.patternHelpBeside": "4abdfb8b2e79",
+    "common:capability.saveCopy": "609665ca37af",
+    "common:capability.saveCopyToNewFile": "c1e495ab4a5c",
+    "menu:file.saveCopy": "609665ca37af",
+    "dialogs:saveCopy.filename": "6305eb6721a4",
+    "dialogs:saveCopy.title": "f11bf8fcfddf"
   }
 }

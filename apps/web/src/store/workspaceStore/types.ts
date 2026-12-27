@@ -399,7 +399,8 @@ export interface ProjectSliceState {
    *
    * Set only where the save wrote the file with nothing to show for it — the
    * browser's File System Access path, where there is no download to announce
-   * it. A download is left alone: the browser reports that itself.
+   * it, and Save a Copy on desktop, which leaves the title bar as it was. A
+   * download is left alone: the browser reports that itself.
    */
   savedNotice: string | null;
   /**
@@ -497,6 +498,11 @@ export interface ProjectSliceActions {
   importAddOristudioCpText: (payload: SendToEditPayload) => Promise<boolean>;
   saveProject: (fileService?: FileService) => Promise<boolean>;
   saveProjectAs: (fileService?: FileService) => Promise<boolean>;
+  /**
+   * Write the project to another file and stay on this one: its file, its name
+   * and whether it has unsaved changes are all left as they were.
+   */
+  saveProjectCopy: (fileService?: FileService) => Promise<boolean>;
   exportV5: (fileService?: FileService) => Promise<boolean>;
   exportV4: (fileService?: FileService) => Promise<boolean>;
   exportCp: (fileService?: FileService) => Promise<boolean>;

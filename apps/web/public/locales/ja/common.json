@@ -277,6 +277,8 @@
     "rotateSelectedCpLinesRight": "選択した展開図の線を右に回転",
     "save": "保存",
     "saveAs": "名前を付けて保存...",
+    "saveCopy": "コピーを保存...",
+    "saveCopyToNewFile": "コピーを新しいファイルとして保存し、現在のファイルで作業を続ける",
     "saveEditableCpAsNewProject": "編集可能な展開図を新しい Ori Studio プロジェクトとして保存",
     "saveEditableCpAsProject": "編集可能な展開図を Ori Studio プロジェクトとして保存",
     "saveProject": "Ori Studio プロジェクトを保存",

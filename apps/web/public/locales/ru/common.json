@@ -277,6 +277,8 @@
     "rotateSelectedCpLinesRight": "Повернуть выбранные линии паттерна складок вправо",
     "save": "Сохранить",
     "saveAs": "Сохранить как...",
+    "saveCopy": "Сохранить копию...",
+    "saveCopyToNewFile": "Сохранить копию как новый файл и продолжить работу в текущем файле",
     "saveEditableCpAsNewProject": "Сохранить редактируемый паттерн складок как новый проект Ori Studio",
     "saveEditableCpAsProject": "Сохранить редактируемый паттерн складок как проект Ori Studio",
     "saveProject": "Сохранить проект Ori Studio",

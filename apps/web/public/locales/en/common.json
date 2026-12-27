@@ -277,6 +277,8 @@
     "rotateSelectedCpLinesRight": "Rotate selected crease-pattern lines right",
     "save": "Save",
     "saveAs": "Save As...",
+    "saveCopy": "Save a Copy...",
+    "saveCopyToNewFile": "Save a copy as a new file and keep working in this one",
     "saveEditableCpAsNewProject": "Save editable crease pattern as a new Ori Studio project",
     "saveEditableCpAsProject": "Save editable crease pattern as an Ori Studio project",
     "saveProject": "Save Ori Studio project",

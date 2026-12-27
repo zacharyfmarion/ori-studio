@@ -264,21 +264,25 @@ describe('isWholeDocumentCpCommand', () => {
 });
 
 describe('snapsToCreaseCrossings', () => {
-  it('covers Insert vertex, whose click has to land on the junction itself', () => {
-    expect(snapsToCreaseCrossings('VertexInsertOnCreases')).toBe(true);
+  it('covers the tools that put a point somewhere', () => {
+    const placing = ['VertexInsertOnCreases', 'DrawCreaseFree', 'VertexMove', 'CreaseMove'];
+    expect(placing.filter((id) => !snapsToCreaseCrossings(id))).toEqual([]);
+    expect(snapsToCreaseCrossings(null)).toBe(true);
+    expect(snapsToCreaseCrossings(undefined)).toBe(true);
   });
 
   /**
-   * The ordinary point snap is Oriedita's. Widening it for the tools that draw
-   * would be a divergence from upstream nobody asked for, so the list stays one
-   * operation long — including for Draw point, which looks like the same gesture
-   * and is a different operation.
+   * The kernel looks for the vertex nearest the point it is handed, so a
+   * crossing beside the one that was clicked could have it take another.
    */
-  it("leaves every drawing tool on Oriedita's own point snap", () => {
-    expect(snapsToCreaseCrossings('DrawPoint')).toBe(false);
-    expect(snapsToCreaseCrossings('DrawCreaseFree')).toBe(false);
-    expect(snapsToCreaseCrossings('DeletePoint')).toBe(false);
-    expect(snapsToCreaseCrossings(null)).toBe(false);
-    expect(snapsToCreaseCrossings(undefined)).toBe(false);
+  it('leaves a tool that picks a vertex to real ones', () => {
+    const picking = ['DeletePoint', 'VertexMakeAngularlyFlatFoldable', 'PropagateFoldAngles'];
+    expect(picking.filter(snapsToCreaseCrossings)).toEqual([]);
+  });
+
+  // What each does with a crossing is in `picking/pointerSnaps.wasm.test.ts`.
+  it('leaves alone a tool that acts on the lines its points are on', () => {
+    const acting = ['DrawPoint', 'CreaseMakeMv', 'CreasesAlternateMv', 'CreaseDeleteIntersecting'];
+    expect(acting.filter(snapsToCreaseCrossings)).toEqual([]);
   });
 });

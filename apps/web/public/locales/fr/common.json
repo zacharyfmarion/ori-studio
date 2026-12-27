@@ -277,6 +277,8 @@
     "rotateSelectedCpLinesRight": "Pivoter les lignes du patron de plis sélectionnées vers la droite",
     "save": "Enregistrer",
     "saveAs": "Enregistrer sous...",
+    "saveCopy": "Enregistrer une copie...",
+    "saveCopyToNewFile": "Enregistrer une copie comme nouveau fichier et continuer à travailler dans le fichier actuel",
     "saveEditableCpAsNewProject": "Enregistrer le patron de plis modifiable comme nouveau projet Ori Studio",
     "saveEditableCpAsProject": "Enregistrer le patron de plis modifiable comme projet Ori Studio",
     "saveProject": "Enregistrer le projet Ori Studio",

@@ -277,6 +277,8 @@
     "rotateSelectedCpLinesRight": "Girar a la derecha las líneas del patrón de pliegues seleccionadas",
     "save": "Guardar",
     "saveAs": "Guardar como...",
+    "saveCopy": "Guardar una copia...",
+    "saveCopyToNewFile": "Guardar una copia como un nuevo archivo y seguir trabajando en el archivo actual",
     "saveEditableCpAsNewProject": "Guardar el patrón de pliegues editable como un nuevo proyecto de Ori Studio",
     "saveEditableCpAsProject": "Guardar el patrón de pliegues editable como proyecto de Ori Studio",
     "saveProject": "Guardar proyecto de Ori Studio",

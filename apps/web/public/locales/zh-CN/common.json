@@ -277,6 +277,8 @@
     "rotateSelectedCpLinesRight": "向右旋转所选折痕图线",
     "save": "保存",
     "saveAs": "另存为...",
+    "saveCopy": "保存副本...",
+    "saveCopyToNewFile": "将副本保存为新文件，并继续编辑当前文件",
     "saveEditableCpAsNewProject": "将可编辑折痕图另存为新的 Ori Studio 项目",
     "saveEditableCpAsProject": "将可编辑折痕图保存为 Ori Studio 项目",
     "saveProject": "保存 Ori Studio 项目",
