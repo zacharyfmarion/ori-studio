@@ -71,7 +71,8 @@
  * not count memory held as compact geometry.
  *
  * Pointer moves and transforms, on the sheet selected last, between `--from
- * x,y` and `--to x,y` (viewport pixels; on Hedgehog after `--zoom-out 3`,
+ * x,y` and `--to x,y` (viewport pixels; on the reference file of
+ * `implementation-plans/large-cp-edit-latency.md` after `--zoom-out 3`,
  * `--from 610,252 --to 610,62`, a sheet corner and the corner one sheet up):
  *
  * - `--pointer <name>` (repeatable) times pointer moves: `line-hover` hovers
