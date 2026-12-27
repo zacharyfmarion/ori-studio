@@ -115,10 +115,10 @@ describe('the paper styles in Settings', () => {
       ...style,
       light: { ...style.light, strength },
     });
-    act(() => styles().edit('light', dim(0.9), { run: true }));
+    act(() => styles().edit('light', dim(0.9), { run: 'strength' }));
     const dragging = styles();
-    act(() => styles().edit('light', dim(0.8), { run: true }));
-    act(() => styles().edit('light', dim(0.7), { run: true }));
+    act(() => styles().edit('light', dim(0.8), { run: 'strength' }));
+    act(() => styles().edit('light', dim(0.7), { run: 'strength' }));
     // Nothing that has the list draws again for a move, nor does the app behind Settings.
     expect(styles()).toBe(dragging);
     expect(stored().display.light.strength).toBe(0.9);
@@ -137,7 +137,7 @@ describe('the paper styles in Settings', () => {
 
   it('has what is still held of a drag in a copy, in a file, and in the settings once it is gone', async () => {
     const drag = (front: string) =>
-      act(() => styles().edit('paper.front', withFront(front), { run: true }));
+      act(() => styles().edit('paper.front', withFront(front), { run: 'color' }));
     drag('#111111');
     drag('#222222');
     act(() => styles().duplicate(rowOf('My Default')));
@@ -157,29 +157,39 @@ describe('the paper styles in Settings', () => {
   });
 
   it('saves what is held of a drag as the page goes', () => {
-    act(() => styles().edit('paper.front', withFront('#111111'), { run: true }));
-    act(() => styles().edit('paper.front', withFront('#222222'), { run: true }));
+    act(() => styles().edit('paper.front', withFront('#111111'), { run: 'color' }));
+    act(() => styles().edit('paper.front', withFront('#222222'), { run: 'color' }));
     act(() => void window.dispatchEvent(new Event('pagehide')));
     expect(stored().display.paper.front).toBe('#222222');
   });
 
-  it('takes back one press at a time: where the light is from, then how strong it is', () => {
-    const lit = (light: Partial<PaperStyle['light']>) => (style: PaperStyle) => ({
-      ...style,
-      light: { ...style.light, ...light },
-    });
-    const drag = (light: Partial<PaperStyle['light']>) => {
+  it('takes back one press at a time, and from the keys one control at a time', () => {
+    const { azimuth, strength } = DEFAULT_PAPER_STYLE.light;
+    const lit = (light: Partial<PaperStyle['light']>, run: string) =>
+      act(() =>
+        styles().edit('light', (style) => ({ ...style, light: { ...style.light, ...light } }), {
+          run,
+        })
+      );
+    const light = () => [stored().display.light.azimuth, stored().display.light.strength];
+    const pressed = (drag: () => void) => {
       act(() => void window.dispatchEvent(new Event('pointerdown')));
-      act(() => styles().edit('light', lit(light), { run: true }));
+      drag();
       act(() => void window.dispatchEvent(new Event('pointerup')));
     };
-    drag({ azimuth: 10 });
-    drag({ strength: 0.5 });
+    pressed(() => lit({ azimuth: 10 }, 'aim'));
+    pressed(() => lit({ azimuth: 20 }, 'aim'));
     act(() => styles().undo());
-    expect([stored().display.light.azimuth, stored().display.light.strength]).toEqual([
-      10,
-      DEFAULT_PAPER_STYLE.light.strength,
-    ]);
+    expect(light()).toEqual([10, strength]);
+    act(() => styles().undo());
+
+    lit({ azimuth: 30 }, 'aim');
+    lit({ azimuth: 40 }, 'aim');
+    lit({ strength: 0.5 }, 'strength');
+    act(() => styles().undo());
+    expect(light()).toEqual([40, strength]);
+    act(() => styles().undo());
+    expect(light()).toEqual([azimuth, strength]);
   });
 
   it('puts another style on screen, and counts it as a built-in or the person’s own', () => {

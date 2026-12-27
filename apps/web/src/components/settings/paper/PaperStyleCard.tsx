@@ -48,6 +48,9 @@ export const PaperStyleCard = memo(function PaperStyleCard({
 }) {
   const { t } = useTranslation();
   const builtIn = row.builtIn !== null;
+  const note = builtIn
+    ? t('dialogs:settings.paper.styles.builtInNote', 'Built in. Edits make a copy.')
+    : undefined;
   const [renaming, setRenaming] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const pick = useRef<HTMLButtonElement>(null);
@@ -69,11 +72,9 @@ export const PaperStyleCard = memo(function PaperStyleCard({
         type="button"
         className={styles.pick}
         aria-pressed={inUse}
-        title={
-          builtIn
-            ? `${name}\n${t('dialogs:settings.paper.styles.builtInNote', 'Built in. Edits make a copy.')}`
-            : name
-        }
+        title={note ? `${name}\n${note}` : name}
+        // Said in place of the title, which has the button's name in it.
+        aria-description={note}
         onClick={() => onUse(row)}
         onDoubleClick={!phone && !builtIn ? rename : undefined}
       >
@@ -182,5 +183,9 @@ function StylePicture({ style }: { style: PaperStyle }) {
       [style]
     )
   );
-  return <canvas ref={canvas} className={styles.picture} aria-hidden="true" />;
+  return (
+    <span className={styles.picture} aria-hidden="true">
+      <canvas ref={canvas} className={styles.figure} />
+    </span>
+  );
 }

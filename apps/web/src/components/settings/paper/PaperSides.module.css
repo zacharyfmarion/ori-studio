@@ -48,6 +48,7 @@
   border-radius: calc(var(--radius) - 4px);
   /* Its edge, against the panel of any theme. */
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 22%, transparent);
+  forced-color-adjust: none;
 }
 
 /* The value goes under a name there is no room beside. */

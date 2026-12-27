@@ -3,6 +3,7 @@ import { DEFAULT_PAPER_STYLE, PT_TO_CSS_PX, type PaperStyle } from '../../../lib
 import stored from './paperPictures.json';
 import {
   drawPicture,
+  isInPicture,
   PAPER_PICTURE_IDS,
   PAPER_PICTURES,
   pictureMarks,
@@ -270,10 +271,18 @@ describe('the pictures', () => {
       pictureTargets(PAPER_PICTURES[id], { foldsAsEdges: false, auxShows }).some(
         ({ part }) => part === 'auxCreases'
       );
+    const found = (id: PaperPictureId, auxShows: boolean) =>
+      isInPicture(PAPER_PICTURES[id], { foldsAsEdges: false, auxShows }, 'auxCreases');
     for (const id of ['pattern', 'simulation', 'step'] as const) {
-      expect([drawn(id, PLAIN), pressed(id, true)]).toEqual([true, true]);
+      expect([drawn(id, PLAIN), pressed(id, true), found(id, true)]).toEqual([true, true, true]);
       const still = id === 'step';
-      expect([drawn(id, hidden), pressed(id, false)]).toEqual([still, still]);
+      expect([drawn(id, hidden), pressed(id, false), found(id, false)]).toEqual([
+        still,
+        still,
+        still,
+      ]);
+      // It is where they would be, so it is on show while that is being changed.
+      expect(pictureShows(PAPER_PICTURES[id], hidden, 'auxCreases')).toBe(true);
     }
   });
 

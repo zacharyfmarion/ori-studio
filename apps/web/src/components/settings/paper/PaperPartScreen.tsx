@@ -42,7 +42,12 @@ export function PaperPartScreen({
         </span>
         <h2 className={styles.title}>{paperPartHeading(t, part)}</h2>
         <div className={styles.tools}>
-          <PaperHistoryButtons {...binding} />
+          <PaperHistoryButtons
+            undo={binding.undo}
+            redo={binding.redo}
+            canUndo={binding.canUndo}
+            canRedo={binding.canRedo}
+          />
         </div>
       </div>
       <PaperPartEditor key={part} part={part} live={live} edit={binding.edit} />

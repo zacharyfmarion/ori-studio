@@ -41,6 +41,11 @@ import { getFileService, type FileService } from '../../../platform/fileService'
 import { useSettingsStore } from '../../../store/settingsStore';
 import { paperStylesIn, type PaperStyleHistory } from './paperStyleHistory';
 
+export interface PaperEditOptions {
+  /** Names a control that writes as it is dragged: the drag is one step to undo, and no other's. */
+  run?: string;
+}
+
 /**
  * The paper styles as they are saved, and everything Settings ▸ Paper does to them. It is the same
  * object for as long as something is dragged: what follows a drag takes the `LivePaperStyles`.
@@ -53,14 +58,11 @@ export interface PaperStylesBinding {
   /** The one exported pictures use, or null for the one on screen. */
   exportsUse: PaperPresetRow | null;
   nameOf: (row: PaperPresetRow) => string;
-  /**
-   * Changes a field of the style on screen, or of a copy of it when it is a built-in. `run` for a
-   * control that writes as it is dragged: the drag is one step to undo.
-   */
+  /** Changes a field of the style on screen, or of a copy of it when it is a built-in. */
   edit: (
     field: PaperStyleField,
     to: (style: PaperStyle) => PaperStyle,
-    options?: { run?: boolean }
+    options?: PaperEditOptions
   ) => void;
   use: (row: PaperPresetRow) => void;
   setExportsUse: (row: PaperPresetRow | null) => void;
@@ -137,7 +139,7 @@ export function usePaperStyles(
     };
     return {
       nameOf,
-      edit: (field, to, { run = false } = {}) => {
+      edit: (field, to, { run } = {}) => {
         let copied = false;
         const isStep = history.change(
           (now) => {
@@ -145,7 +147,7 @@ export function usePaperStyles(
             copied = next.paperStyle.presets.length > now.paperStyle.presets.length;
             return next;
           },
-          run ? field : undefined
+          run && `${field} ${run}`
         );
         if (copied) track(ANALYTICS_EVENTS.paperPresetSaved, { how: 'edit' });
         if (isStep) track(ANALYTICS_EVENTS.paperStyleChanged, { source: 'settings', field });

@@ -1,7 +1,6 @@
 /**
- * What has been done to the paper styles while Settings is open, to undo and redo: the styles as
- * they were before each change. It is the dialog's own history (`ModalFrame.history`), so the keys
- * and the Edit menu act on it while Paper is on show.
+ * What has been done to the paper styles while Settings is open, to undo and redo. It is the dialog's
+ * own history (`ModalFrame.history`), so the keys and the Edit menu act on it while Paper is on show.
  *
  * Whatever is behind Settings draws itself again with each style that is saved, and a drag makes one
  * at every move. So past its first change a drag is held here, for Settings alone, until it rests.
@@ -41,46 +40,66 @@ interface StylesHolder {
   /** The same object until they change. */
   read: () => PaperStyles;
   write: (styles: PaperStyles) => void;
+  /** Hears of every `write`, and of a change from anywhere else. */
   subscribe: (onChange: () => void) => () => void;
+}
+
+/** A change to the styles: as it found them, and as it leaves them. */
+interface Change {
+  from: PaperStyles;
+  to: PaperStyles;
+}
+
+/**
+ * The styles with a change made to them. Only what it changes is taken from it: an export that is
+ * still running as Settings opens saves which style it was in once it is done.
+ */
+function withChange(styles: PaperStyles, { from, to }: Change): PaperStyles {
+  const part = <Key extends keyof PaperStyles>(key: Key): PaperStyles[Key] =>
+    (to[key] === from[key] ? styles : to)[key];
+  return {
+    paperStyle: part('paperStyle'),
+    paperExport: part('paperExport'),
+    creasePatternFoldedFigureStyle: part('creasePatternFoldedFigureStyle'),
+  };
 }
 
 export function createPaperStyleHistory(
   saved: StylesHolder,
   now: () => number = Date.now
 ): PaperStyleHistory {
-  let done: PaperStyles[] = [];
-  let undone: PaperStyles[] = [];
+  let done: Change[] = [];
+  let undone: Change[] = [];
   let run: { name: string; at: number } | null = null;
   let pressed = false;
-  let held: PaperStyles | null = null;
+  let held: Change | null = null;
   let resting: ReturnType<typeof setTimeout> | undefined;
+  /** Those to tell of what is held. The holder tells them of what is saved. */
   const listeners = new Set<() => void>();
 
-  const styles = () => held ?? saved.read();
-  const changed = () => {
-    for (const listener of [...listeners]) listener();
-  };
+  const styles = () => (held ? withChange(saved.read(), held) : saved.read());
   const save = (next: PaperStyles) => {
     clearTimeout(resting);
     held = null;
     saved.write(next);
-    changed();
   };
   const settle = () => {
-    if (held) save(held);
+    if (held) save(styles());
   };
-  const hold = (next: PaperStyles) => {
-    held = next;
+  const hold = (change: Change) => {
+    held = change;
     clearTimeout(resting);
     resting = setTimeout(settle, REST_MS);
-    changed();
+    for (const listener of [...listeners]) listener();
   };
-  const go = (from: PaperStyles[], back: PaperStyles[]) => {
-    const next = from.pop();
-    if (!next) return;
-    back.push(styles());
+  /** Turns the last of `steps` around, and leaves that with the others. */
+  const go = (steps: Change[], others: Change[]) => {
+    const step = steps.pop();
+    if (!step) return;
+    const back = { from: step.to, to: step.from };
+    others.push(back);
     run = null;
-    save(next);
+    save(withChange(styles(), back));
   };
 
   return {
@@ -92,11 +111,13 @@ export function createPaperStyleHistory(
       const at = now();
       const goesOn = name !== undefined && run?.name === name && (pressed || at - run.at < RUN_MS);
       run = name === undefined ? null : { name, at };
-      if (goesOn) {
-        hold(after);
+      const step = goesOn ? done.at(-1) : undefined;
+      if (step) {
+        step.to = withChange(step.to, { from: before, to: after });
+        hold({ from: saved.read(), to: after });
         return false;
       }
-      done = [...done.slice(1 - STEPS_KEPT), before];
+      done = [...done.slice(1 - STEPS_KEPT), { from: before, to: after }];
       undone = [];
       save(after);
       return true;

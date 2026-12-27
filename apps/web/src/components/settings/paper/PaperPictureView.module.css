@@ -2,11 +2,15 @@
 .picture {
   position: absolute;
   inset: 0;
+  /* Whole ones, for the canvas (usePaintedCanvas.ts). */
+  width: round(up, 100%, 1px);
+  height: round(up, 100%, 1px);
 }
 
-/* A step is on a diagram's page, which is white in every theme. */
+/* A step is on a diagram's page, which is white in every theme, and in the colours a person has forced. */
 .picture[data-page] {
   background: #fff;
+  forced-color-adjust: none;
 }
 
 .paper,
@@ -63,6 +67,7 @@
 
 .text {
   pointer-events: none;
+  forced-color-adjust: none;
 }
 
 /* As a diagram prints: the same in every theme. */

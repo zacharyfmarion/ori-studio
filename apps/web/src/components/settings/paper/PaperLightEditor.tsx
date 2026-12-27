@@ -7,7 +7,7 @@ import { Slider } from '../../ui/Slider';
 import type { LivePaperStyles } from './paperStyleHistory';
 import { PaperSwitch } from './PaperSwitch';
 import { usePaperSliderSize } from './usePaperSliderSize';
-import type { PaperStylesBinding } from './usePaperStyles';
+import type { PaperEditOptions, PaperStylesBinding } from './usePaperStyles';
 import { usePaperStyleOnScreen } from './usePaperStyleOnScreen';
 import styles from './PaperLightEditor.module.css';
 
@@ -28,10 +28,10 @@ export function PaperLightEditor({
   const style = usePaperStyleOnScreen(live, (now) => now);
   const { light } = style;
   const percent = Math.round(lightStrength(light) * 100);
-  const change = (to: (light: PaperLight) => PaperLight, options?: { run?: boolean }) =>
+  const change = (to: (light: PaperLight) => PaperLight, options?: PaperEditOptions) =>
     edit('light', (current) => ({ ...current, light: to(current.light) }), options);
 
-  const aim = (aimed: PaperLight) => change(() => ({ ...aimed, enabled: true }), { run: true });
+  const aim = (aimed: PaperLight) => change(() => ({ ...aimed, enabled: true }), { run: 'aim' });
 
   return (
     <div className={styles.editor}>
@@ -64,7 +64,7 @@ export function PaperLightEditor({
             value={percent}
             onChange={(value) =>
               change((current) => ({ ...withLightStrength(current, value / 100), enabled: true }), {
-                run: true,
+                run: 'strength',
               })
             }
           />

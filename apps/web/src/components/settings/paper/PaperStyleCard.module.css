@@ -52,10 +52,18 @@
 
 .picture {
   display: block;
-  width: 100%;
   height: 96px;
+  overflow: hidden;
   border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
   background: var(--bg-canvas);
+}
+
+.figure {
+  display: block;
+  width: 100%;
+  /* A whole one (usePaintedCanvas.ts). */
+  width: round(up, 100%, 1px);
+  height: 100%;
 }
 
 .label {
@@ -80,9 +88,9 @@
   flex: none;
 }
 
-/* The name has the room there is: the picture shows the same two colours. */
+/* Where there is no room for a lock too: the picture shows the same two colours. */
 @container card (max-width: 159px) {
-  .swatch {
+  .swatch:has(~ .lock) {
     display: none;
   }
 }
@@ -232,8 +240,13 @@
   }
 
   .label {
-    padding: 0 10px;
+    gap: 5px;
+    padding: 0 7px;
     font-size: 14px;
+  }
+
+  .label > .swatch {
+    display: none;
   }
 
   .new {

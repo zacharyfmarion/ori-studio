@@ -93,6 +93,8 @@
     grid-area: 1 / 1 / auto / -1;
     place-self: end;
     margin: 0;
+    border-radius: var(--radius);
+    background: var(--bg-canvas);
   }
 }
 

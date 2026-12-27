@@ -11,7 +11,7 @@
   /* The same at either end, so that the title is in the middle. */
   grid-template-columns: minmax(88px, 1fr) minmax(0, auto) minmax(88px, 1fr);
   align-items: center;
-  height: 52px;
+  min-height: 52px;
   margin: 0 -16px 14px;
   padding: 0 4px;
   border-bottom: 1px solid var(--border-subtle);
@@ -22,14 +22,15 @@
   justify-self: start;
 }
 
+/* A long one takes a second line. */
 .title {
   margin: 0;
-  overflow: hidden;
   color: var(--text-primary);
   font-size: 16px;
   font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.2;
+  text-align: center;
+  text-wrap: balance;
 }
 
 .tools {

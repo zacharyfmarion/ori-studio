@@ -154,7 +154,12 @@ const Head = memo(function Head({
         </span>
       )}
       <div className={styles.tools}>
-        <PaperHistoryButtons {...binding} />
+        <PaperHistoryButtons
+          undo={binding.undo}
+          redo={binding.redo}
+          canUndo={binding.canUndo}
+          canRedo={binding.canRedo}
+        />
         {phone && (
           <PaperStyleMenu
             row={inUse}

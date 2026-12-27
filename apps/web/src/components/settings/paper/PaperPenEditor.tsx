@@ -26,7 +26,7 @@ import type { LivePaperStyles } from './paperStyleHistory';
 import { LINE_SWATCHES } from './paperSwatches';
 import { PaperSwitch } from './PaperSwitch';
 import { usePaperSliderSize } from './usePaperSliderSize';
-import type { PaperStylesBinding } from './usePaperStyles';
+import type { PaperEditOptions, PaperStylesBinding } from './usePaperStyles';
 import { usePaperStyleOnScreen } from './usePaperStyleOnScreen';
 import { useTypedText } from './useTypedText';
 import styles from './PaperPenEditor.module.css';
@@ -40,7 +40,7 @@ const roundWidth = (width: number) => Math.round(width * 100) / 100;
 interface PenRowProps {
   part: PaperLinePart;
   live: LivePaperStyles;
-  onChange: (to: Partial<Pen>, options?: { run?: boolean }) => void;
+  onChange: (to: Partial<Pen>, options?: PaperEditOptions) => void;
 }
 
 function usePen<Field extends keyof Pen>({ part, live }: PenRowProps, field: Field): Pen[Field] {
@@ -139,7 +139,7 @@ function WidthRow(row: PenRowProps) {
           max={SLIDER_WIDTH_MAX}
           step={PEN_WIDTH_RANGE.step}
           value={Math.min(width, SLIDER_WIDTH_MAX)}
-          onChange={(to) => row.onChange({ width: roundWidth(to) }, { run: true })}
+          onChange={(to) => row.onChange({ width: roundWidth(to) }, { run: 'width' })}
         />
         <NumberField
           className={styles.width}
@@ -330,7 +330,7 @@ function ErodeRow({ live, edit }: AuxRowProps) {
             step={ERODE_SLIDER_RANGE.step}
             value={erode}
             onChange={(to) =>
-              edit('erode', (current) => setPaperStyleField(current, 'erode', to), { run: true })
+              edit('erode', (current) => setPaperStyleField(current, 'erode', to), { run: 'erode' })
             }
           />
           <span className={styles.percent}>{percent}</span>

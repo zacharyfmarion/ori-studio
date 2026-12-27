@@ -3,11 +3,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FileService } from '../../../platform/fileService';
 import { useSettingsStore } from '../../../store/settingsStore';
+import { paintedCanvases } from '../../../test/paintedCanvases';
 import { accessibleName, allByRole, byRole, queryByRole } from '../../../test/roleQueries';
 import { WINDOW_FULL_SCREEN_QUERY } from '../../ui/ModalFrame';
 import { TooltipProvider } from '../../ui/Tooltip';
 import { SettingsSectionContext } from '../settingsSection';
-import type { PaperPart } from './paperParts';
+import type { PaperPart, PaperSidePart } from './paperParts';
+import { PAPER_PICTURES, STEPPED_BACK, type PaperPictureId } from './paperPictures';
 import { PaperSettings } from './PaperSettings';
 import { paperStyleHistory } from './paperStyleHistory';
 
@@ -105,6 +107,26 @@ const cards = () =>
     return pick.closest('[data-in-use]') ? `[${name}]` : name;
   });
 const card = (name: string) => cardButtons().find((pick) => accessibleName(pick) === name)!;
+const pictureOf = (element: Element) =>
+  element.closest('[data-paper-picture]')?.getAttribute('data-paper-picture');
+const picture = (id: PaperPictureId) => host.querySelector(`[data-paper-picture="${id}"]`)!;
+/** The pictures that have something pointed out, and what it is. */
+const pointing = () =>
+  [...host.querySelectorAll('[data-pointed-out]')].map((each) => [
+    pictureOf(each),
+    each.getAttribute('data-pointed-out'),
+  ]);
+
+/** A pointer comes onto something, or leaves it, and stays there. React takes its entering from its going over. */
+function pointer(type: 'pointerover' | 'pointerout', target: Element, pointerType = 'mouse') {
+  const event = new MouseEvent(type, { bubbles: true });
+  Object.defineProperty(event, 'pointerType', { value: pointerType });
+  act(() => {
+    target.dispatchEvent(event);
+    vi.advanceTimersByTime(80);
+  });
+}
+
 /** The line in a row's sample. */
 const lineIn = (part: PaperPart) => partButton(part).querySelector('svg path')!;
 const field = (name: string) => host.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`);
@@ -228,31 +250,107 @@ describe('Settings ▸ Paper on a computer', () => {
     expect(partButton('back').getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('points a part out in every picture that has it, while the mouse is on its row', () => {
-    vi.useFakeTimers();
-    show();
-    const over = (type: string) => {
-      const event = new MouseEvent(type, { bubbles: true });
-      Object.defineProperty(event, 'pointerType', { value: 'mouse' });
-      act(() => {
-        partButton('mountainFolds').dispatchEvent(event);
-        vi.advanceTimersByTime(80);
-      });
-    };
-    const pointing = () =>
-      [...host.querySelectorAll('[data-pointed-out]')].map((picture) => [
-        picture.closest('[data-paper-picture]')!.getAttribute('data-paper-picture'),
-        picture.getAttribute('data-pointed-out'),
+  describe('while the mouse is on a part', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('points it out in every picture that has it', () => {
+      show();
+      pointer('pointerover', partButton('mountainFolds'));
+      expect(pointing()).toEqual([
+        ['pattern', 'mountainFolds'],
+        ['simulation', 'mountainFolds'],
       ]);
-    // React takes a pointer's entering from its going over.
-    over('pointerover');
-    expect(pointing()).toEqual([
-      ['pattern', 'mountainFolds'],
-      ['simulation', 'mountainFolds'],
-    ]);
-    over('pointerout');
-    expect(pointing()).toEqual([]);
-    vi.useRealTimers();
+      pointer('pointerout', partButton('mountainFolds'));
+      expect(pointing()).toEqual([]);
+      // In a picture itself too.
+      pointer('pointerover', picture('step').querySelector('[data-part="arrows"]')!);
+      expect(pointing()).toEqual([['step', 'arrows']]);
+    });
+
+    it('outlines a side of the paper wherever it is seen', () => {
+      show();
+      const outlined = (side: PaperSidePart) =>
+        Object.values(PAPER_PICTURES)
+          .filter(({ id, rims }) =>
+            // What can be pressed has outlines of its own.
+            [...picture(id).querySelectorAll('path:not([data-part])')].some(
+              (path) => rims[side] !== '' && path.getAttribute('d') === rims[side]
+            )
+          )
+          .map(({ id }) => id);
+      expect([outlined('front'), outlined('back')]).toEqual([[], []]);
+      pointer('pointerover', partButton('front'));
+      expect([outlined('front'), outlined('back')]).toEqual([
+        ['pattern', 'simulation', 'folded'],
+        [],
+      ]);
+      pointer('pointerover', partButton('back'));
+      expect([outlined('front'), outlined('back')]).toEqual([[], ['simulation', 'folded', 'step']]);
+    });
+
+    it('has a step’s arrows step back as its lines do, but for their own row', () => {
+      show();
+      const arrows = () => picture('step').querySelector('g[opacity]')?.getAttribute('opacity');
+      expect(arrows()).toBeUndefined();
+      pointer('pointerover', partButton('valleyDiagramCreases'));
+      expect(arrows()).toBe(String(STEPPED_BACK));
+      pointer('pointerover', partButton('arrows'));
+      expect(arrows()).toBeUndefined();
+    });
+
+    it('points auxiliary creases that are hidden out where they are drawn all the same', () => {
+      act(() => useSettingsStore.getState().setPaperStyleField('auxCreases.visible', false));
+      show();
+      pointer('pointerover', partButton('auxCreases'));
+      expect(pointing()).toEqual([['step', 'auxCreases']]);
+    });
+
+    it('points nothing out for a finger, which is on nothing once it is lifted', () => {
+      show();
+      pointer('pointerover', partButton('edges'), 'touch');
+      pointer('pointerover', picture('pattern').querySelector('[data-part="edges"]')!, 'touch');
+      expect(pointing()).toEqual([]);
+    });
+  });
+
+  it('paints its pictures, and with the card in use again at each move of a drag', () => {
+    const { frame, last } = paintedCanvases();
+    show();
+    press(partButton('edges'));
+    const canvases = (of: string) => [...host.querySelectorAll<HTMLCanvasElement>(`${of} canvas`)];
+    /** Which of them have a line in a colour. */
+    const inked = (of: string, color: string) =>
+      canvases(of).map((canvas) => last(canvas).some((paint) => paint.color === color));
+    act(frame);
+    expect(inked('[data-paper-picture]', onScreen().edges.color)).toEqual([true, true, true, true]);
+
+    const drag = (color: string) => {
+      type(field('Any other color')!, color);
+      act(frame);
+    };
+    drag('#123456');
+    drag('#234567');
+    expect(cards()).toEqual(['[My Default]', 'Default', 'Diagram']);
+    expect(inked('[data-paper-picture]', '#234567')).toEqual([true, true, true, true]);
+    expect(inked('[data-paper-style]', '#234567')).toEqual([true, false, false]);
+
+    // As small as it is there, the figure has heavier lines than to scale.
+    const widest = (canvas: HTMLCanvasElement) =>
+      Math.max(...last(canvas).map(({ width }) => width ?? 0));
+    const [onCard, large] = ['[data-in-use]', '[data-paper-picture="folded"]'].map(
+      (of) => canvases(of)[0]!
+    );
+    expect(widest(onCard!)).toBeGreaterThan(2 * widest(large!));
+  });
+
+  it('has the step on a page, as a diagram has it, and no other picture', () => {
+    show();
+    expect([...host.querySelectorAll('[data-page]')].map(pictureOf)).toEqual(['step']);
   });
 
   it('draws the row that is dragged again at each move, and no other', () => {
@@ -282,10 +380,17 @@ describe('Settings ▸ Paper on a computer', () => {
     show();
     press(host.querySelector<HTMLElement>('[data-new-paper-style]')!);
     const locked = (element: Element) => element.querySelector('.lucide-lock') !== null;
+    const note = 'Built in. Edits make a copy.';
     expect(cardButtons().map((pick) => [accessibleName(pick), locked(pick), pick.title])).toEqual([
       ['New style', false, 'New style'],
-      ['Default', true, 'Default\nBuilt in. Edits make a copy.'],
-      ['Diagram', true, 'Diagram\nBuilt in. Edits make a copy.'],
+      ['Default', true, `Default\n${note}`],
+      ['Diagram', true, `Diagram\n${note}`],
+    ]);
+    // Said after its name, which the title has in it.
+    expect(cardButtons().map((pick) => pick.getAttribute('aria-description'))).toEqual([
+      null,
+      note,
+      note,
     ]);
     const inspector = byRole(host, 'region', 'The style in use');
     expect(locked(inspector)).toBe(false);
@@ -447,6 +552,24 @@ describe('Settings ▸ Paper on a computer', () => {
     expect(partButton('light').textContent).toMatch(/\d+%/u);
   });
 
+  it('takes back one control’s change at a time, though they were made one after the other', async () => {
+    show();
+    press(partButton('edges'));
+    const { color } = onScreen().edges;
+    type(field('Width')!, '2');
+    type(field('Any other color')!, '#123456');
+    press(button('Undo'));
+    expect([onScreen().edges.width, onScreen().edges.color]).toEqual([2, color]);
+
+    press(partButton('light'));
+    const { azimuth } = onScreen().light;
+    type(host.querySelector<HTMLInputElement>('input[type="range"]')!, '40');
+    await key(button(/^Light direction/u), 'ArrowRight');
+    expect(onScreen().light.azimuth).not.toBe(azimuth);
+    press(button('Undo'));
+    expect([onScreen().light.azimuth, onScreen().light.strength]).toEqual([azimuth, 0.4]);
+  });
+
   it('makes a style that is there to be named, its paper to be coloured', async () => {
     show();
     press(host.querySelector<HTMLElement>('[data-new-paper-style]')!);
@@ -557,8 +680,7 @@ describe('Settings ▸ Paper on a computer', () => {
 });
 
 describe('Settings ▸ Paper on a phone', () => {
-  const picture = () =>
-    host.querySelector('[data-paper-picture]')!.getAttribute('data-paper-picture');
+  const view = () => host.querySelector('[data-paper-picture]')!.getAttribute('data-paper-picture');
   const scroll = () => host.querySelector('[data-phone]')!.lastElementChild!;
 
   it('has one picture, with a tab for each, and everything else in one scroll under it', () => {
@@ -572,7 +694,7 @@ describe('Settings ▸ Paper on a phone', () => {
       'Step',
     ]);
     press(byRole(tabs, 'button', 'Folded'));
-    expect(picture()).toBe('folded');
+    expect(view()).toBe('folded');
     expect(host.textContent).toContain('Designed by Brandon Wong');
     // Down the scroll: the styles, the one in use to change, and what exports use.
     for (const each of [
@@ -594,7 +716,7 @@ describe('Settings ▸ Paper on a phone', () => {
     expect(byRole(host, 'region', 'Valley folds').contains(button('Back'))).toBe(true);
     expect(document.activeElement).toBe(button('Back'));
     expect(host.querySelector('[data-paper-style], [data-paper-part]')).toBeNull();
-    expect(picture()).toBe('pattern');
+    expect(view()).toBe('pattern');
     expect(queryByRole(host, 'group', 'Picture')).not.toBeNull();
     // The bar at the top of the window puts its own Back away: one of them is enough.
     expect(setOwnBack).toHaveBeenLastCalledWith(true);
@@ -692,18 +814,18 @@ describe('Settings ▸ Paper on a phone', () => {
       });
     };
     drag(-60);
-    expect(picture()).toBe('simulation');
+    expect(view()).toBe('simulation');
     drag(-44);
-    expect(picture()).toBe('folded');
+    expect(view()).toBe('folded');
     drag(60);
-    expect(picture()).toBe('simulation');
+    expect(view()).toBe('simulation');
     // Down more than across is no swipe.
     drag(50, 90, { clicks: false });
-    expect(picture()).toBe('simulation');
+    expect(view()).toBe('simulation');
     expect(queryByRole(host, 'button', 'Back')).toBeNull();
     // Nor is a press, which opens what it is on.
     drag(-4);
-    expect(picture()).toBe('simulation');
+    expect(view()).toBe('simulation');
     expect(queryByRole(host, 'button', 'Back')).not.toBeNull();
   });
 
@@ -715,7 +837,7 @@ describe('Settings ▸ Paper on a phone', () => {
       tile.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 200 }));
       tile.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 100 }));
     });
-    expect(picture()).toBe('step');
+    expect(view()).toBe('step');
   });
 
   it('has one ⋯, beside the name of the style in use, and no Rename: the name is a field', async () => {

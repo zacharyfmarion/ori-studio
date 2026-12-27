@@ -5,13 +5,14 @@ import { useStore } from 'zustand';
 import { isPaperLinePart, isPaperSidePart, type PaperPart } from './paperParts';
 import {
   drawPicture,
+  isInPicture,
   PAPER_PICTURES,
   pictureMarks,
-  pictureShows,
   pictureTargets,
   showOn,
   STEP_TEXT,
   STEPPED_BACK,
+  type FindingStyle,
   type PaperPicture,
   type PaperPictureId,
 } from './paperPictures';
@@ -73,8 +74,9 @@ export const PaperPictureView = memo(function PaperPictureView({
   const picture = PAPER_PICTURES[id];
   const { view, rims } = picture;
   const foldsAsEdges = usePaperStyleOnScreen(live, (style) => style.foldsAsEdges);
+  const auxShows = usePaperStyleOnScreen(live, (style) => style.auxCreases.visible);
   const pointedOut = useStore(pointed, (part) =>
-    part && pictureShows(picture, { foldsAsEdges }, part) ? part : null
+    part && isInPicture(picture, { foldsAsEdges, auxShows }, part) ? part : null
   );
   const rim = pointedOut && isPaperSidePart(pointedOut) ? rims[pointedOut] : '';
   const point = (event: PointerEvent, part: PaperPart | null) => {
@@ -107,7 +109,7 @@ export const PaperPictureView = memo(function PaperPictureView({
             <path d={rim} />
           </g>
         )}
-        <Targets id={id} live={live} />
+        <Targets id={id} foldsAsEdges={foldsAsEdges} auxShows={auxShows} />
         {picture.marks && (
           <Marks
             id={id}
@@ -155,25 +157,21 @@ function PicturePaper({
       [picture, pointedOut, style]
     )
   );
-  return <canvas ref={canvas} className={styles.paper} />;
+  return <canvas ref={canvas} className={styles.paper} aria-hidden="true" />;
 }
 
 /** What a press on a picture lands on: its paper, and room round each line. Nothing of it is seen. */
-const Targets = memo(function Targets({ id, live }: { id: PaperPictureId; live: LivePaperStyles }) {
-  const foldsAsEdges = usePaperStyleOnScreen(live, (style) => style.foldsAsEdges);
-  const auxShows = usePaperStyleOnScreen(live, (style) => style.auxCreases.visible);
+const Targets = memo(function Targets({ id, ...style }: { id: PaperPictureId } & FindingStyle) {
   return (
     <g className={styles.targets}>
-      {pictureTargets(PAPER_PICTURES[id], { foldsAsEdges, auxShows }).map(
-        ({ part, path }, index) => (
-          <path
-            key={index}
-            d={path}
-            data-part={part}
-            data-line={isPaperLinePart(part) || undefined}
-          />
-        )
-      )}
+      {pictureTargets(PAPER_PICTURES[id], style).map(({ part, path }, index) => (
+        <path
+          key={index}
+          d={path}
+          data-part={part}
+          data-line={isPaperLinePart(part) || undefined}
+        />
+      ))}
     </g>
   );
 });

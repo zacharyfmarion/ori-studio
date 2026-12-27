@@ -33,6 +33,7 @@
   /* Its edge, against the panel of any theme. */
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 22%, transparent);
   transition: transform 0.12s;
+  forced-color-adjust: none;
 }
 
 /* Not under a finger: a touch screen keeps the last place pressed hovered, whatever is there next. */
@@ -50,6 +51,11 @@
 .swatch:focus-visible > span {
   outline: 2px solid var(--accent-primary);
   outline-offset: 2px;
+}
+
+/* The keyboard is on the one that is picked. */
+.swatch[aria-pressed='true']:focus-visible {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-primary) 55%, transparent);
 }
 
 .other {

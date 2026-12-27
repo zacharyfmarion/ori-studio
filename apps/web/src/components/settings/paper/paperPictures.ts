@@ -197,6 +197,7 @@ function partDrawn<Part extends PaperPart>(
 /**
  * Whether something of a picture is drawn from a part of the style: whether to have it on show while
  * that is being changed. A fold drawn as an edge is the edges', though its own pen says how wide it is.
+ * Auxiliary creases that are hidden are in it too: they can be shown.
  */
 export function pictureShows(
   picture: PaperPicture,
@@ -204,6 +205,22 @@ export function pictureShows(
   part: PaperPart
 ): boolean {
   return [...picture.shows].some((shown) => partDrawn(picture, style, shown) === part);
+}
+
+/** All of a style that what is to be found in a picture goes by. */
+export interface FindingStyle {
+  foldsAsEdges: boolean;
+  /** Whether the style shows auxiliary creases. A step has the ones in its paper anyway. */
+  auxShows: boolean;
+}
+
+function isHidden({ id }: PaperPicture, { auxShows }: FindingStyle, part: PaperPart): boolean {
+  return part === 'auxCreases' && !auxShows && id !== 'step';
+}
+
+/** Whether there is something of a part of the style to be found in a picture, as the style is now. */
+export function isInPicture(picture: PaperPicture, style: FindingStyle, part: PaperPart): boolean {
+  return !isHidden(picture, style, part) && pictureShows(picture, style, part);
 }
 
 /** A picture as the painter takes it, its faces in the style's light. */
@@ -248,21 +265,11 @@ export interface PictureTarget {
   path: string;
 }
 
-/** All of a style that what can be pressed goes by. */
-export interface PressStyle {
-  foldsAsEdges: boolean;
-  /** Whether the style shows auxiliary creases. A step has the ones in its paper anyway. */
-  auxShows: boolean;
-}
-
 /** What of a picture can be pressed, in the order it is drawn. Its marks are not among them. */
-export function pictureTargets(
-  picture: PaperPicture,
-  { foldsAsEdges, auxShows }: PressStyle
-): PictureTarget[] {
+export function pictureTargets(picture: PaperPicture, style: FindingStyle): PictureTarget[] {
   const targets: PictureTarget[] = [];
-  forEachRun(picture, { foldsAsEdges }, (part, start, end) => {
-    if (part === 'auxCreases' && !auxShows && picture.id !== 'step') return;
+  forEachRun(picture, style, (part, start, end) => {
+    if (isHidden(picture, style, part)) return;
     const path = picture.items.slice(start, end).map(({ item }) => pathOf(item));
     targets.push({ part, path: path.join('') });
   });

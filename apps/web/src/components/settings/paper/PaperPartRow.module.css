@@ -14,8 +14,8 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  height: 40px;
-  padding: 0 8px;
+  min-height: 40px;
+  padding: 4px 8px;
   border: 0;
   border-radius: var(--radius);
   background: none;
@@ -46,7 +46,7 @@
   flex: none;
 }
 
-/* A long one takes a second line, for which a row has the height. */
+/* A long one takes a second line. */
 .name {
   flex: 1;
   min-width: 0;
@@ -68,7 +68,7 @@
 }
 
 .row[data-open] > .head {
-  height: 44px;
+  min-height: 44px;
 }
 
 .row[data-open] .value {
@@ -98,7 +98,7 @@
 
 @media (pointer: coarse) {
   .head {
-    height: var(--touch-target);
+    min-height: var(--touch-target);
   }
 }
 
@@ -106,7 +106,7 @@
 @media (max-width: 720px), (max-height: 500px) {
   .head {
     gap: 12px;
-    height: 52px;
+    min-height: 52px;
     font-size: 15.5px;
   }
 }

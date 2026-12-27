@@ -7,6 +7,7 @@ import { Button } from '../../ui/Button';
 import { useModalFullScreen } from '../../ui/ModalFrame';
 import { openColorPicker } from '../../ui/openColorPicker';
 import { paperSwatchLabel, type PaperSwatch } from './paperSwatches';
+import type { PaperEditOptions } from './usePaperStyles';
 import { useTypedText } from './useTypedText';
 import styles from './PaperColorEditor.module.css';
 
@@ -24,8 +25,7 @@ export function PaperColorEditor({
   label: string;
   value: Hex;
   swatches: readonly PaperSwatch[];
-  /** `run` for a colour the picker passes through as it is dragged. */
-  onChange: (color: Hex, options?: { run?: boolean }) => void;
+  onChange: (color: Hex, options?: PaperEditOptions) => void;
 }) {
   const { t } = useTranslation();
   const phone = useModalFullScreen('window');
@@ -59,7 +59,7 @@ export function PaperColorEditor({
             tabIndex={-1}
             aria-label={t('dialogs:settings.paper.color.custom', 'Any other color')}
             value={value}
-            onChange={(event) => onChange(event.currentTarget.value, { run: true })}
+            onChange={(event) => onChange(event.currentTarget.value, { run: 'color' })}
           />
         </span>
       </div>

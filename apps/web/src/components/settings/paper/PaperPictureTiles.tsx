@@ -2,10 +2,12 @@ import { memo, useRef, type ComponentProps, type PointerEvent, type ReactNode } 
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Maximize2, Minimize2 } from 'lucide-react';
+import { useEventCallback } from '../../../hooks/useEventCallback';
 import { DesignedBy } from '../../start/DesignedBy';
 import { START_FIGURES } from '../../start/startFigures';
 import { IconButton } from '../../ui/IconButton';
 import { SegmentedControl } from '../../ui/SegmentedControl';
+import type { PaperPart } from './paperParts';
 import { PAPER_PICTURE_IDS, type PaperPictureId } from './paperPictures';
 import { PaperPictureView } from './PaperPictureView';
 import styles from './PaperPictureTiles.module.css';
@@ -139,6 +141,10 @@ export function PaperPictureTabs({
     const next = PAPER_PICTURE_IDS[PAPER_PICTURE_IDS.indexOf(view) + (across < 0 ? 1 : -1)];
     if (next) onView(next);
   };
+  // The press that ends a swipe is not one on what it ends over.
+  const pick = useEventCallback((part: PaperPart) => {
+    if (!swiped.current) onPick(part);
+  });
   return (
     <div className={styles.look} data-tabs="">
       <figure
@@ -154,14 +160,7 @@ export function PaperPictureTabs({
         }}
       >
         <div className={styles.canvas}>
-          <PaperPictureView
-            id={view}
-            {...picture}
-            // The press that ends a swipe is not one on what it ends over.
-            onPick={(part) => {
-              if (!swiped.current) onPick(part);
-            }}
-          />
+          <PaperPictureView id={view} {...picture} onPick={pick} />
         </div>
         {HAS_NOTE.has(view) && (
           <figcaption className={styles.caption}>

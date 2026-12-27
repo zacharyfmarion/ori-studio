@@ -154,6 +154,35 @@ describe('the history of the paper styles', () => {
     steps.undo();
     expect([since(), saved.styles]).toEqual([[], START]);
   });
+
+  it('changes nothing but what a step does: what is saved elsewhere meanwhile stays', () => {
+    const { steps, erode, to, saved } = history();
+    const figure = () => steps.styles().creasePatternFoldedFigureStyle;
+    /** An export that is done says which style it was in. */
+    const exported = (style: PaperStyles['creasePatternFoldedFigureStyle']) => {
+      saved.styles = { ...saved.styles, creasePatternFoldedFigureStyle: style };
+    };
+    steps.change(to(0.01), 'erode');
+    steps.change(to(0.02), 'erode');
+    exported('builtin:diagram');
+    expect([erode(), figure()]).toEqual([0.02, 'builtin:diagram']);
+    steps.change(to(0.03), 'erode');
+    exported('builtin:default');
+    steps.settle();
+    expect([erode(), figure()]).toEqual([0.03, 'builtin:default']);
+    steps.undo();
+    expect([erode(), figure()]).toEqual([START.paperStyle.display.erode, 'builtin:default']);
+    exported('builtin:diagram');
+    steps.redo();
+    expect([erode(), figure()]).toEqual([0.03, 'builtin:diagram']);
+
+    // One that does change it takes it back as well.
+    steps.change((styles) => ({ ...styles, creasePatternFoldedFigureStyle: 'user:Kraft' }));
+    steps.undo();
+    expect([erode(), figure()]).toEqual([0.03, 'builtin:diagram']);
+    steps.redo();
+    expect(figure()).toBe('user:Kraft');
+  });
 });
 
 describe('a drag, held until it rests', () => {
