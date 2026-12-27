@@ -117,6 +117,7 @@ import { createStarterOristudioCpDocument } from '../../lib/oristudioCpStarterDo
 import { createCpImage } from '../../cp-workspace/images/cpImage';
 import {
   cpUserAnchorForLineIds,
+  foldedFigureBox,
   foldedFigureUserBounds,
 } from '../../cp-workspace/adapters/cpFoldedToScene';
 import type { TFunction } from 'i18next';
@@ -4819,11 +4820,15 @@ describe('workspace store slices', () => {
         useWorkspaceStore.getState().refoldOristudioCpFoldedFigure(figure.id)
       ).resolves.toBe(true);
 
-      const flat = useWorkspaceStore.getState().oristudioCpFoldedFigures[0];
-      expect(flat?.snapshot).not.toBeNull();
+      const flat = useWorkspaceStore.getState().oristudioCpFoldedFigures[0]!;
+      expect(flat.snapshot).not.toBeNull();
       // Both non-null is the state that would leave the UI reading the figure
       // two ways at once.
-      expect(flat?.folded3d ?? null).toBeNull();
+      expect(flat.folded3d ?? null).toBeNull();
+      // The canvas draws a stored 3D picture before a flat one.
+      expect(figure.scene).toBeTruthy();
+      expect(flat.scene ?? null).toBeNull();
+      expect(foldedFigureBox(flat)?.center).toEqual(foldedFigureBox(figure)?.center);
     });
 
     /** A figure folded flat, then refolded once its crease has an angle; `landed` is what its flat fold came to. */
@@ -13505,6 +13510,7 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
       expect(figureNow()).toMatchObject({
         snapshot: { shown_order: 'given' },
         folded3d: null,
+        scene: null,
         layerOrder: held(),
       });
     });
@@ -13562,6 +13568,7 @@ describe('a chosen layer order on an Edit folded figure (H3)', () => {
         handle: 9,
         folded3d: null,
         camera: null,
+        scene: null,
         sourceKind: 'generated-from-current-cp',
         snapshot: { shown_order: 'given' },
         renderSnapshot: CONSTRAINED_PICTURE,

@@ -221,7 +221,10 @@ import {
   reportedSolutions,
   sameFoldedOrder,
 } from '../../../cp-workspace/folded/foldedFigureState';
-import { foldedFigureDraws } from '../../../cp-workspace/folded/foldedFigureCapabilities';
+import {
+  foldedFigureDraws,
+  isFolded3dFigure,
+} from '../../../cp-workspace/folded/foldedFigureCapabilities';
 import {
   foldedFigureStyleBlock,
   refoldedDisplayStyle,
@@ -1665,6 +1668,34 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
   }
 
   /**
+   * What makes a refolded figure flat. One that was 3D lets go of its 3D
+   * picture, which the canvas would go on drawing, and `renderSnapshot` is
+   * centred where that one was: the two kinds are placed by different points.
+   */
+  function asFlatFigure(
+    figure: OristudioCpFoldedFigureEntry,
+    renderSnapshot: OristudioCpFoldedRenderSnapshot | null
+  ): Partial<OristudioCpFoldedFigureEntry> {
+    // A flat figure with a stored scene is one refolded before this let go of it.
+    const drawnIn3d = isFolded3dFigure(figure) || figure.scene != null;
+    return {
+      folded3d: null,
+      camera: null,
+      scene: null,
+      frameRadius: null,
+      sourceKind: 'generated-from-current-cp',
+      ...(drawnIn3d
+        ? {
+            placement: reheldPlacement(figure, renderSnapshot, {
+              kind: 'reset',
+              rotation: figure.placement.rotation,
+            }),
+          }
+        : {}),
+    };
+  }
+
+  /**
    * Where a re-held figure sits, given its new picture (`heldPose.ts`): its
    * pose started over at its box's centre, turned to `resetRotation`; or
    * re-based on the fit of its new scene onto the one before, so its picture
@@ -2342,9 +2373,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
                 handle: result.handle,
                 status: 'ready',
                 snapshot: result.snapshot,
-                folded3d: null,
-                camera: null,
-                sourceKind: 'generated-from-current-cp',
+                ...asFlatFigure(candidate, renderSnapshot),
                 renderSnapshot,
                 sourceCpRevision: get().oristudioCpRevision,
                 contradiction: result.snapshot.contradiction ?? null,
@@ -4831,9 +4860,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
                   // The other half of the kind swap: a figure whose creases have
                   // since been made classic refolds flat, and must stop claiming
                   // to be 3D.
-                  folded3d: null,
-                  camera: null,
-                  sourceKind: 'generated-from-current-cp',
+                  ...asFlatFigure(candidate, renderSnapshot),
                   renderSnapshot,
                   sourceCpRevision: get().oristudioCpRevision,
                   contradiction: result.snapshot.contradiction ?? null,
@@ -5625,9 +5652,7 @@ export const createCreasePatternSlice: WorkspaceSliceCreator<CreasePatternSlice>
                 : {}),
               // Its refold, as Refold leaves a figure: flat, of the current creases,
               // a 3D one whose creases fold flat again included.
-              ...(refold
-                ? { folded3d: null, camera: null, sourceKind: 'generated-from-current-cp' as const }
-                : {}),
+              ...(refold ? asFlatFigure(figure, renderSnapshot) : {}),
               ...((refold ? refoldedProvenance(figure, refold) : null) ?? {}),
               // The face it holds: the one the pin picked, its pose started over
               // at the dialog's turn and its box's centre (D5); or as its Refold

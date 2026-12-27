@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { foldedFigureBox } from '../../cp-workspace/adapters/cpFoldedToScene';
 import { foldConflictOutlines } from '../../cp-workspace/folded/foldConflictFaces';
 import * as verbs from '../../cp-workspace/folded/foldedFigureVerbs';
 import { wasmAvailable } from '../../cp-workspace/sheets/sheetsWasmTestSupport';
@@ -188,6 +189,28 @@ describe.skipIf(!wasmAvailable)('refolding creases whose layers have no order', 
     const mended = await mend(xray.id);
     expect(mended.snapshot?.outcome).toBe('Solved');
     expect(mended.displayStyle).toBe('Transparent3');
+  });
+
+  it('draws the flat fold of a model that was 3D, where the 3D one stood', async () => {
+    await open(HALVED);
+    await drawCrossing();
+    const angle = (fold_magnitude_degrees: number) =>
+      state().executeOristudioCpCommand('CreaseSetFoldAngle', {
+        line_ids: lineIds(({ color }) => color === 'Red1'),
+        fold_magnitude_degrees,
+      });
+    await angle(90);
+    const spatial = await fold();
+    expect(spatial.scene?.items.length).toBeGreaterThan(0);
+
+    await angle(180);
+    await expect(refold(spatial.id)).resolves.toBe(true);
+    const flat = figureOf(spatial.id);
+    expect(flat.snapshot?.outcome).toBe('Contradiction');
+    expect(flat.scene ?? null).toBeNull();
+    const [was, is] = [foldedFigureBox(spatial)!.center, foldedFigureBox(flat)!.center];
+    expect(is.x).toBeCloseTo(was.x, 6);
+    expect(is.y).toBeCloseTo(was.y, 6);
   });
 
   it('shows creases no order works for, where no two faces are to blame', async () => {
