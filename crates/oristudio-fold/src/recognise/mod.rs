@@ -130,14 +130,16 @@ pub fn recognise(
         return step.ok_or_else(|| goal.refusal(&limits.orders));
     };
     let (goal, most_held) = Goal::after(from, pattern, picture, &limits.orders)?;
-    let step = between(from, &goal, limits);
-    let known = step
-        .as_ref()
-        .is_some_and(|step| !matches!(step.done, Done::Unknown));
-    let step = match most_held {
-        Some(goal) if !known => between(from, &goal, limits).or(step),
-        _ => step,
-    };
+    let is_known = |step: &Step| !matches!(step.done, Done::Unknown);
+    let mut step = between(from, &goal, limits);
+    if !step.as_ref().is_some_and(is_known)
+        && let Some(goal) = most_held
+    {
+        let other = between(from, &goal, limits);
+        step = other
+            .filter(|other| is_known(other) || step.is_none())
+            .or(step);
+    }
     step.ok_or_else(|| goal.refusal(&limits.orders))
 }
 

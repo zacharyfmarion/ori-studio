@@ -5,16 +5,19 @@
 //! touched is drawn as it was, turned only as the diagram says the model is
 //! ([`super::Picture::before`]). The most paper that is, holds still. When
 //! none is, or there is no picture, it is the most paper that moved as one
-//! ([`crate::import::HeldPoint::MostPaper`]). A model turned over can also
-//! bring what was folded back to look as it did; so when no fold explains a
-//! step with less paper held, it is read with the most paper held after all.
+//! ([`crate::import::HeldPoint::MostPaper`]).
+//!
+//! A model turned over with no word of it can bring what was folded back to
+//! look as it did. Little paper that does is no sign ([`LEAST_SHARE`]); and
+//! when no fold explains a step with less paper held, it is read with the most
+//! paper held after all.
 //!
 //! **What looks the same.** The model before the step, or the one after it,
 //! can be such that it is turned and nobody could tell ([`super::symmetry`]).
 //! It is taken to have been if more of the paper is drawn as it was then: two
 //! pictures of a base from its two sides are no reason to turn it over.
 
-use super::change::{Change, FlatPaper, Point};
+use super::change::{Change, FlatPaper, Panel, Point};
 use super::moving::STILL;
 use super::symmetry::Symmetry;
 use crate::isometry::Isometry;
@@ -24,6 +27,11 @@ use crate::view::View;
 /// Two turns are one within this, by the sines and cosines: a picture is
 /// drawn to a hundredth of a unit, and models turn by whole degrees.
 const DRAWN_ALIKE: f64 = 0.01;
+
+/// How much paper has to be drawn as it was, against the most that moved as
+/// one. In real diagrams it is a third and more where that was held, and a
+/// sixth at most where a flap was folded and the model turned over.
+const LEAST_SHARE: f64 = 0.25;
 
 /// A way the paper can have been held.
 #[derive(Default)]
@@ -88,7 +96,8 @@ pub(super) fn ways(before: &Shown<'_>, after: &Shown<'_>) -> (Held, Option<Held>
         }
     }
     let most_held = least_turned.map(|(_, way)| way);
-    match drawn_alike {
+    let least = LEAST_SHARE * paper_of(&change, STILL);
+    match drawn_alike.filter(|(paper, _)| *paper > least) {
         // Seldom: a step mostly moves less paper than it leaves.
         Some((_, way)) if way.still.is_some() => (way, most_held),
         Some((_, way)) => (way, None),
@@ -100,14 +109,10 @@ pub(super) fn ways(before: &Shown<'_>, after: &Shown<'_>) -> (Held, Option<Held>
 /// went: how much, and a point of it, which is None for the paper that is held
 /// already.
 fn most_paper_turned(change: &Change, turn: &Isometry) -> Option<(f64, Option<Point>)> {
-    let of = |motion| {
-        let panels = change.panels.iter();
-        panels.filter(move |panel| panel.motion == motion)
-    };
     let motions = change.motions.iter().enumerate();
     let (paper, motion) = motions
         .filter(|(_, motion)| turns_alike(motion, turn))
-        .map(|(motion, _)| (of(motion).map(|panel| panel.area).sum::<f64>(), motion))
+        .map(|(motion, _)| (paper_of(change, motion), motion))
         .reduce(|most, next| {
             if next.0 > most.0 + MIN_FEATURE {
                 next
@@ -115,8 +120,17 @@ fn most_paper_turned(change: &Change, turn: &Isometry) -> Option<(f64, Option<Po
                 most
             }
         })?;
-    let largest = of(motion).max_by(|a, b| a.area.total_cmp(&b.area))?;
+    let largest = panels_of(change, motion).max_by(|a, b| a.area.total_cmp(&b.area))?;
     Some((paper, (motion != STILL).then_some(largest.middle)))
+}
+
+fn paper_of(change: &Change, motion: usize) -> f64 {
+    panels_of(change, motion).map(|panel| panel.area).sum()
+}
+
+fn panels_of(change: &Change, motion: usize) -> impl Iterator<Item = &Panel> {
+    let panels = change.panels.iter();
+    panels.filter(move |panel| panel.motion == motion)
 }
 
 /// Whether two motions turn paper alike, wherever they put it.

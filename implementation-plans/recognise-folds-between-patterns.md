@@ -93,8 +93,9 @@ to front.
 - **Which side, which way up.** The states are seen as the picture is, so a fold is a
   valley or a mountain as someone looking at it has it.
 - **What held still** (`held.rs`): the most paper that is drawn as it was, turned only
-  as the diagram says the model is turned in between. When that explains nothing, the
-  most paper that moved as one.
+  as the diagram says the model is turned in between. When that explains nothing, or it
+  is only a small flap, the most paper that moved as one: a flap folded behind looks as
+  it did once the model is turned over.
 - **What nobody could tell** (`symmetry.rs`). A square, or a base that is the same from
   both sides, can lie another way in the next picture, and its author may not know: they
   have the crease pattern of each step folded anew. Taken at its word, the model would

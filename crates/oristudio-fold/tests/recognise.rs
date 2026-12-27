@@ -385,7 +385,7 @@ fn a_model_is_turned_as_the_diagram_says() {
     // The back of the sheet shows, once the corner is open. It did before as
     // well, on the corner.
     let square = cases::square();
-    let corner = cases::valley(&square, [0.7, 0.0], [1.0, 0.3], [1.0, 0.0]);
+    let corner = cases::valley(&square, [0.3, 0.0], [1.0, 0.7], [1.0, 0.0]);
     let open = square.turn_over();
     let is_held = |step: &Step, p: Point| {
         let place = |state: &State| state.isometry(face(state, p));
@@ -409,7 +409,8 @@ fn a_model_is_turned_as_the_diagram_says() {
     }
 }
 
-/// What a picture has as it was held still, if it is the smaller part.
+/// What a picture has as it was held still, if it is the smaller part, but not
+/// by far.
 #[test]
 fn paper_drawn_as_it_was_holds_still() {
     let square = cases::square();
@@ -422,6 +423,30 @@ fn paper_drawn_as_it_was_holds_still() {
     assert!(hold(&step, [0.1, 0.5]) && !hold(&step, [0.9, 0.5]));
     let step = step_seen(&square, &most, &Picture::default());
     assert!(hold(&step, [0.9, 0.5]) && !hold(&step, [0.1, 0.5]));
+    // Also when nobody can say what was folded.
+    let limits = Limits {
+        tries: 0,
+        ..Limits::default()
+    };
+    let step = recognise(
+        Some(&square),
+        &pattern_of(&most),
+        &picture_of(&most),
+        &limits,
+    )
+    .unwrap();
+    assert_eq!(named(&step), "unknown");
+    assert!(hold(&step, [0.1, 0.5]) && !hold(&step, [0.9, 0.5]));
+
+    // Folded behind, a flap is drawn as it was once the model is turned over.
+    // Nobody swings the whole model round it.
+    let flap = mountain(&square, x_eq(0.9), [0.95, 0.5]);
+    let step = checked(&square, &flap.turn_over());
+    assert_eq!(
+        (named(&step).as_str(), turned(&square, &step).0),
+        ("mountain", true)
+    );
+    assert!(hold(&step, [0.1, 0.5]) && !hold(&step, [0.95, 0.5]));
 }
 
 /// Woven paper has no first face and no last, so no levels say how it lies.
@@ -538,6 +563,13 @@ fn a_crease_in_a_flap_is_that_flap_folded() {
         creased(&book(), quarter, back),
         (Direction::Mountain, false)
     );
+    // Near where a flap is joined it is its tip that is folded back, though
+    // there is more paper on that side.
+    let flap = figures::valley(&cases::square(), x_eq(0.4), [0.1, 0.5]);
+    assert_eq!(
+        creased(&flap, x_eq(0.5), [0.1, 0.5]),
+        (Direction::Valley, false)
+    );
 
     // Three layers in a strip, the middle one joined to the others at its two sides.
     let thirds = [(2.0, [0.9, 0.5]), (1.0, [0.1, 0.5])];
@@ -571,7 +603,7 @@ fn a_step_that_is_no_fold_is_unknown() {
     let bird = cases::bird_base(false);
     let step = checked(&square, bird.last());
     assert_eq!(named(&step), "unknown");
-    assert!(step.start.is_none());
+    assert_eq!(turned(&square, &step), NOT_TURNED);
 }
 
 /// The step to `to`, its crease pattern drawn on a page, with y down.
