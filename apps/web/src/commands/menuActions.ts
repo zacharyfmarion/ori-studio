@@ -79,6 +79,7 @@ export const MENU_ACTION_IDS = [
   'file.detectCpImage',
   'file.save',
   'file.saveAs',
+  'file.saveCopy',
   'file.settings',
   'file.exportV5',
   'file.exportV4',
@@ -221,6 +222,7 @@ export interface WorkspaceCommands {
   importAddCreasePattern(fileService?: FileService): Promise<boolean>;
   saveProject(fileService?: FileService): Promise<boolean>;
   saveProjectAs(fileService?: FileService): Promise<boolean>;
+  saveProjectCopy(fileService?: FileService): Promise<boolean>;
   exportV5(fileService?: FileService): Promise<boolean>;
   exportV4(fileService?: FileService): Promise<boolean>;
   exportCp(fileService?: FileService): Promise<boolean>;
@@ -325,6 +327,7 @@ const FILE_ACTIONS: Partial<Record<MenuActionId, FileCommand>> = {
   'file.importAdd': 'importAddCreasePattern',
   'file.save': 'saveProject',
   'file.saveAs': 'saveProjectAs',
+  'file.saveCopy': 'saveProjectCopy',
   'file.exportV5': 'exportV5',
   'file.exportV4': 'exportV4',
   'file.exportCp': 'exportCp',
@@ -504,6 +507,7 @@ const APP_ACTIONS: ReadonlySet<MenuActionId> = new Set<MenuActionId>([
   'app.quit',
   'file.save',
   'file.saveAs',
+  'file.saveCopy',
   'file.printDiagram',
   'file.settings',
   'help.about',
@@ -643,6 +647,8 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
           return deps.workspace.saveProject(deps.fileService);
         case 'saveProjectAs':
           return deps.workspace.saveProjectAs(deps.fileService);
+        case 'saveProjectCopy':
+          return deps.workspace.saveProjectCopy(deps.fileService);
         case 'exportV5':
           return deps.workspace.exportV5(deps.fileService);
         case 'exportV4':

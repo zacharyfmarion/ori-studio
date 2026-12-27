@@ -1061,6 +1061,10 @@
     "message": "Cette séquence contient des plis approximatifs. Si ce patron de pliage provient de « Détecter le CP depuis une image », la détection a peut-être convergé vers une solution inexacte. Vérifiez que tous les points de référence sont corrects.",
     "title": "Plis approximatifs"
   },
+  "saveCopy": {
+    "filename": "{{name}} copie",
+    "title": "Enregistrer une copie"
+  },
   "selectByIndex": {
     "available": "Disponible : {{ids}}",
     "close": "Fermer la sélection par index",

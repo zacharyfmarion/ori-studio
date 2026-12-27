@@ -276,6 +276,8 @@
     "rotateSelectedCpLinesRight": "Girar à direita as linhas selecionadas do padrão de vincos",
     "save": "Salvar",
     "saveAs": "Salvar como...",
+    "saveCopy": "Salvar uma cópia...",
+    "saveCopyToNewFile": "Salvar uma cópia como um novo arquivo e continuar trabalhando no arquivo atual",
     "saveEditableCpAsNewProject": "Salvar padrão de vincos editável como um novo projeto do Ori Studio",
     "saveEditableCpAsProject": "Salvar padrão de vincos editável como um projeto do Ori Studio",
     "saveProject": "Salvar projeto do Ori Studio",
