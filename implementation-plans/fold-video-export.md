@@ -256,12 +256,15 @@ cameras.
   the next picture shows no later state of the same sequence, the step plays its
   own folds, and the next one fades in. Several folds in one step are quickened to
   about eight seconds in all.
-- *Steps that stand still*: those with no link to Fold (uploads, linked crease
-  patterns), those whose next picture shows the same state, and those whose picture
-  is of paper that Fold no longer has: the sequence was changed there, or the step is
-  gone from it or no longer folds. The window names these last ones. They are told as
-  the card tells an out-of-date picture, by the fingerprint of the state it was drawn
-  from (`foldStepLink.ts`).
+- *Steps drawn from a crease pattern* show paper that no sequence knows how to fold. The
+  engine makes out what was done to it from each to the next, and plays that
+  (`implementation-plans/recognise-folds-between-patterns.md`).
+- *Steps that stand still*: those with no paper to fold (uploads, and crease patterns
+  shown in 3D or simulated), those whose next picture shows the same state, and those
+  whose picture is of paper that Fold or the crease pattern no longer has: it was changed
+  there, or the step is gone from the sequence or no longer folds. The window names these
+  last ones. They are told as the card tells an out-of-date picture, for a step of Fold by
+  the fingerprint of the state it was drawn from (`foldStepLink.ts`).
 - *Words* are the step's own text, after its number unless the diagram's pages hide the
   numbers.
 - *Turns.* An entry that turns the model over or round plays as a turn of the model,

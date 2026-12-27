@@ -92,8 +92,16 @@ to front.
 
 - **Which side, which way up.** The states are seen as the picture is, so a fold is a
   valley or a mountain as someone looking at it has it.
-- **What held still**: the most paper that is drawn as it was, neither turned nor
-  turned over. When that explains nothing, the most paper that moved as one.
+- **What held still** (`held.rs`): the most paper that is drawn as it was, turned only
+  as the diagram says the model is turned in between. When that explains nothing, the
+  most paper that moved as one.
+- **What nobody could tell** (`symmetry.rs`). A square, or a base that is the same from
+  both sides, can lie another way in the next picture, and its author may not know: they
+  have the crease pattern of each step folded anew. Taken at its word, the model would
+  turn over by itself in the middle of a fold. So the step is told as if the model had
+  been turned whichever way leaves the most paper as it was drawn. For that every fold
+  and every layer has to lie where one like it did. Creases that lie flat only have to
+  where they show: paper keeps one of every fold that was opened again.
 - **What shows.** Wherever faces lie on one another, the one painted last lies on
   top. No fold may leave it otherwise. How deep hidden faces lie is only a guess, for a
   first step.
@@ -101,15 +109,19 @@ to front.
   the folds leave it. When a step cannot be folded from there, the hidden layers of the
   step before are put as this step shows them to have been, and it is tried again.
 
-A picture made before faces were kept says none of this. Such a step moves only if
-its pattern stacks in one way.
+A step can also be shown as its crease pattern. Then its picture is of the sheet lying
+open, and the mountains and valleys on it are folds still to be made: the paper has a
+crease there only where the step before left one.
 
 ### 3. The bridge (`crates/oristudio-fold-wasm/src/recognise.rs`)
 
 One call: from a state (or none), a pattern as rows of numbers, and the faces of its
 picture, it answers with
 
-- the state the pattern folds to, stacked as the folds leave it;
+- the state the pattern folds to, stacked as the folds leave it, and where the pattern
+  lies on its sheet;
+- the state the folds start from, where that is not the one given: turned as nobody
+  could tell, or with its hidden layers put right;
 - the folds, each a real step: its operation and choices as the document stores them,
   landed the ordinary way, with its handle. Whatever asks a Fold step for its motion,
   its action or its scene can ask one of these.
@@ -127,27 +139,49 @@ layers nobody sees follow from the folds that made them.
 
 ### 4. The diagram (`apps/web/src/diagram/recognise/`)
 
-`stepPaperSource` gives a card's pattern and what its picture shows. A step that owns
-its pattern has exact lines. A linked step keeps a drawing of it to a millionth of the
-sheet, which is too coarse to fold; it reads Edit's exact lines while its link is
-current, and otherwise counts as out of date, as a step linked to Fold does.
+- **A step's paper** (`stepPapers.ts`, `stepPaper.ts`) is its pattern and what its picture
+  shows. A step that owns its pattern has exact lines. A linked step keeps a drawing of it
+  to a millionth of the sheet, which is too coarse to fold; it reads Edit's exact lines
+  while its link is current, and otherwise counts as out of date, as a step linked to Fold
+  does (`stepLines.ts`).
+- **Shown as its crease pattern**, a step has its sheet lying open if its folds are not
+  there in the step before and are in the next one (`openSheet.ts`). Otherwise that is the
+  whole pattern of a model already folded, which says nothing of how the paper lies.
+- **An older picture** does not say which piece of the paper each of its faces is. It is
+  folded once more to learn that, before the video is planned. If its paper comes out
+  drawn elsewhere, the step is out of date.
+- **The engine** is asked by `stepRecogniser.ts`, which holds a state for as long as the
+  next step may need it. What it answers says where the picture lies on the paper
+  (`pictureOnPaper.ts`): the picture's faces laid on the state's give the side, the turn
+  and the size. A picture that does not fit its paper gets none.
+- **Turns between two steps** go to the engine as how the model lies by then
+  (`turnedView.ts`), so a fold after "turn over" is found on the side that shows.
+- **How the paper gets there**, fold by fold, is `recognisedMoves.ts`. With the operations
+  in the answer it is what arrows and words can be made from later.
 
 ### 5. The video (`apps/web/src/diagram/video/`)
 
-A step's paper comes from one of two places, the Fold sequence it is linked to or the
-crease patterns, behind one interface, so the reader, the camera and the film do not
-care which. For a crease pattern step:
+A step's paper comes from one of two places, the Fold sequence it is linked to
+(`diagramVideoSequence.ts`) or the crease patterns (`diagramVideoRecognised.ts`), behind
+one interface (`diagramVideoEngine.ts`), so the reader, the camera and the film do not
+care which. As in a sequence, a step plays what takes its paper to the next picture:
 
-- it plays its folds one after another, each as long as the same fold takes in a
-  sequence, several quickened as today. A new crease is folded and unfolded;
-- with no fold recognised, the paper moves in one go if there is a motion for that,
-  and otherwise jumps, as a Fold step with no motion does. The window names the steps
-  that jump, as it does now;
-- its camera is its picture's: the picture's faces are laid on the state's, which
-  gives the side, the turn and the size exactly;
-- its marks, words, zoom, light and crease pattern stay as they are.
+- **Between two crease patterns**, the folds found, one after another, each as long as the
+  same fold takes in a sequence, several quickened as today. A new crease is folded and
+  unfolded.
+- **From a Fold step to a crease pattern**, the step's own folds, then what is found.
+- **From a crease pattern to a Fold step**, the paper in one go, if there is a motion for
+  that. The sequence says how its state was folded, not how it follows from the picture.
+- **With no fold recognised** the paper moves in one go if there is a motion for that. If
+  not, it jumps when the next pattern grows out of this one, by the comparison the lines
+  between steps use. The window names the steps that jump, as it does now. A pattern of
+  another design starts anew, and fades in.
 
-A diagram without crease pattern steps does nothing new: no engine is started for it.
+A step's camera is its picture's. Its marks, words, zoom, light and crease pattern stay as
+they are. Steps that are out of date stand still and are named with those of Fold.
+
+A diagram without crease pattern steps does nothing new. The recogniser is made only once
+some step starts from one.
 
 ### Choices made, and why
 
@@ -161,6 +195,8 @@ A diagram without crease pattern steps does nothing new: no engine is started fo
   merged steps play today.
 - **The picture's layers win.** Where the folds would show another layer than the card
   does, they are not the answer.
+- **A turn that nobody could see is not one.** Of the ways a model that looks the same can
+  have been turned, the one with the least to explain is told.
 
 ## Affected Areas
 
@@ -170,8 +206,11 @@ A diagram without crease pattern steps does nothing new: no engine is started fo
   folds, landed without their fixes for a search
 - `crates/treemaker-flatfold/src/tables.rs`: the solver's tables, built faster
 - `crates/oristudio-fold-wasm/src/recognise.rs`, new; `wire.rs` and the op modules
-- `apps/web/src/fold/engine/`: the call and its wire types
+- `apps/web/src/fold/engine/`, `workers/foldSequenceWorker.ts`: the call and its wire types
 - `apps/web/src/diagram/recognise/`, new; `apps/web/src/diagram/video/`
+- `apps/web/src/diagram/`: `capture/stepPaperFaces.ts`, `document/neighbourSteps.ts`,
+  `foldLines/` and `pictures/storedScene.ts`, which the video now shares;
+  `store/workspaceStore/diagramPatternSources.ts`, where the Diagram reads Edit
 - `apps/web/src/fold/video/`: a step can turn out to start anew once it is read
 - `implementation-plans/fold-video-export.md`, part 7
 - `scripts/recognise-corpus.mjs`: counts what is recognised over a folder of files
@@ -185,8 +224,9 @@ A diagram without crease pattern steps does nothing new: no engine is started fo
 - [x] Several folds, folds undone, hidden layers put right
 - [x] Our own fixtures, and random folds that lead to the pattern again
 - [x] The bridge: operations written, each fold a landed step
-- [ ] A card's pattern and layers, owned and linked
-- [ ] The camera of a crease pattern step
-- [ ] The video: folds, precreases, jumps, turns, mixed diagrams, notes
+- [x] A step's pattern and layers, owned and linked, older pictures too
+- [x] The camera of a crease pattern step
+- [x] The video: folds, precreases, jumps, turns, mixed diagrams, notes
+- [x] Models that look the same turned do not turn by themselves
 - [ ] Measured: recognised steps, time to the first picture, memory
 - [ ] Looked at in the browser, start to end
