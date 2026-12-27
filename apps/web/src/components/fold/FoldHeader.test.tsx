@@ -28,6 +28,7 @@ const CONTEXT: FoldActionContext = {
   state: 'ready',
   path: 'ready',
   atTip: true,
+  laterLocked: false,
   readOnly: false,
   foldKind: 'valley',
   stepCount: 1,
@@ -41,11 +42,11 @@ function deps(): FoldActionDeps {
     rotate: vi.fn(),
     unfold: vi.fn(),
     deleteStep: vi.fn(),
+    drawPattern: vi.fn(),
     importCp: vi.fn(),
     sendToEdit: vi.fn(),
     sendToDiagram: vi.fn(),
-    exportFold: vi.fn(),
-    exportSteps: vi.fn(),
+    export: vi.fn(),
   };
 }
 
@@ -100,14 +101,14 @@ describe('FoldHeader', () => {
 
   it('runs the catalog’s verbs for the whole sequence, as it words and gates them', () => {
     const bound = render({});
+    act(() => button('Draw pattern…')?.click());
     act(() => button('Import CP…')?.click());
     act(() => button('Send to Edit')?.click());
-    act(() => button('Export FOLD…')?.click());
+    act(() => button('Export…')?.click());
+    expect(bound.drawPattern).toHaveBeenCalledOnce();
     expect(bound.importCp).toHaveBeenCalledOnce();
     expect(bound.sendToEdit).toHaveBeenCalledOnce();
-    expect(bound.exportFold).toHaveBeenCalledOnce();
-    // Export steps… is behind the caret.
-    expect(host.querySelector('button[aria-label="More ways to export"]')).not.toBeNull();
+    expect(bound.export).toHaveBeenCalledOnce();
   });
 
   it('takes Unfold to step and Repeat in hand from their buttons, each pressed while its tool is', () => {
@@ -138,6 +139,16 @@ describe('FoldHeader', () => {
     render({ bound: { ...deps(), repeat: vi.fn() }, context: { ...CONTEXT, step: null } });
     expect(button('Repeat')?.disabled).toBe(true);
     expect(button('Unfold to step…')?.disabled).toBe(true);
+  });
+
+  it('says what Draw pattern… does, or why it cannot run', () => {
+    render({});
+    expect(button('Draw pattern…')?.title).toBe('Draw the next step’s whole crease pattern');
+    render({ context: { ...CONTEXT, atTip: false, laterLocked: true } });
+    expect(button('Draw pattern…')).toMatchObject({
+      disabled: true,
+      title: 'A step on this path was made with a newer Ori Studio.',
+    });
   });
 
   it('says why a verb cannot run', () => {
@@ -179,7 +190,7 @@ describe('FoldHeader', () => {
     expect(host.querySelector('[data-phone]')).not.toBeNull();
     expect(host.textContent).not.toContain('3 steps');
     // No verb on the row itself.
-    for (const name of ['Import CP…', 'Send to Edit', 'Export FOLD…']) {
+    for (const name of ['Draw pattern…', 'Import CP…', 'Send to Edit', 'Export…']) {
       expect(button(name), name).toBeUndefined();
       expect(host.querySelector(`button[aria-label="${name}"]`), name).toBeNull();
     }
@@ -192,19 +203,19 @@ describe('FoldHeader', () => {
       );
     });
     const rows = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')];
-    // Repeat is the wide header's alone: the phone's tool sheet offers it.
+    // Repeat is the wide row's alone: the phone's tool sheet offers it.
     expect(rows.map((row) => row.textContent)).toEqual([
       'Unfold to step…',
+      'Draw pattern…',
       'Import CP…',
       'Send to Edit',
-      'Export FOLD…',
-      'Export steps…',
+      'Export…',
     ]);
     act(() => rows.find((row) => row.textContent === 'Import CP…')?.click());
     expect(bound.importCp).toHaveBeenCalledOnce();
   });
 
-  it('keeps the header to one row on a tablet: what does not fit goes into the menu, Export last', () => {
+  it('keeps the header to one row on a tablet: what does not fit goes, Repeat first and Export last', () => {
     vi.stubGlobal(
       'matchMedia',
       vi.fn((query: string) => ({
@@ -243,23 +254,34 @@ describe('FoldHeader', () => {
       rowWidth = 2000;
       render({});
       expect(host.querySelector('[data-fit-level]')?.getAttribute('data-fit-level')).toBe('0');
+      expect(shown()).toContain('Repeat');
       expect(shown()).toContain('Import CP…');
       act(() => root.unmount());
       root = createRoot(host);
-      // Narrower: the verbs but Export in the menu.
-      rowWidth = 600;
+      // A little narrower: Repeat goes, which the rail offers too, and every other verb stays.
+      rowWidth = 700;
       render({});
       expect(host.querySelector('[data-fit-level]')?.getAttribute('data-fit-level')).toBe('1');
+      expect(shown()).not.toContain('Repeat');
+      expect(shown()).toEqual(
+        expect.arrayContaining(['Unfold to step…', 'Draw pattern…', 'Import CP…', 'Export…'])
+      );
+      act(() => root.unmount());
+      root = createRoot(host);
+      // Narrower: the verbs but Export in the menu.
+      rowWidth = 500;
+      render({});
+      expect(host.querySelector('[data-fit-level]')?.getAttribute('data-fit-level')).toBe('2');
       expect(shown()).not.toContain('Import CP…');
-      expect(shown()).toContain('Export FOLD…');
+      expect(shown()).toContain('Export…');
       expect(shown()).toContain('Unfold, import and send');
       act(() => root.unmount());
       root = createRoot(host);
       // Narrower still: Export too, as a phone has it.
-      rowWidth = 300;
+      rowWidth = 200;
       render({});
-      expect(host.querySelector('[data-fit-level]')?.getAttribute('data-fit-level')).toBe('2');
-      expect(shown()).not.toContain('Export FOLD…');
+      expect(host.querySelector('[data-fit-level]')?.getAttribute('data-fit-level')).toBe('3');
+      expect(shown()).not.toContain('Export…');
       expect(shown()).toContain('Import, send and export');
       // The count stays: a tablet has no strip numbers to leave it to.
       expect(host.textContent).toContain('1 step');

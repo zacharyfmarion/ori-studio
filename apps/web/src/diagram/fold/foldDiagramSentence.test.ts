@@ -5,7 +5,11 @@ import {
   type FoldSentenceLine,
   type FoldSentenceStep,
 } from '../../fold/stepSentence';
-import { foldDiagramMergedSentence, foldDiagramSentence } from './foldDiagramSentence';
+import {
+  foldDiagramMergedSentence,
+  foldDiagramSentence,
+  withoutLines,
+} from './foldDiagramSentence';
 
 const t = i18n.t.bind(i18n);
 
@@ -137,6 +141,10 @@ const CASES: [FoldSentenceStep, string][] = [
   [{ op: 'unfold-to', sheet: false }, 'Unfold.'],
   [{ op: 'cp-jump' }, 'Collapse.'],
   [{ op: 'cp-jump', collapse: true }, 'Collapse.'],
+  [{ op: 'collapse' }, 'Collapse.'],
+  // One that folds nothing: it only opens folds, or only adds crease marks.
+  [{ op: 'collapse', does: 'unfolds' }, 'Unfold.'],
+  [{ op: 'collapse', does: 'marks' }, 'Fold and unfold.'],
 ];
 
 describe('a Fold step’s instruction in the Diagram', () => {
@@ -175,6 +183,11 @@ describe('a Fold step’s instruction in the Diagram', () => {
       );
       expect(foldDiagramSentence(t, { ...fold, line: { ...line, moving: [1, 3] } })).toBe(
         `${verb} fold.`
+      );
+      // Beside a picture that shows no such lines, as a video's.
+      expect(foldDiagramSentence(t, withoutLines(fold))).toBe(`${verb} fold.`);
+      expect(foldDiagramSentence(t, withoutLines(precrease))).toBe(
+        direction === 'valley' ? 'Fold and unfold.' : 'Mountain fold and unfold.'
       );
     }
   );

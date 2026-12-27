@@ -1320,12 +1320,6 @@
   justify-content: flex-end;
 }
 
-.paper-export__save-error {
-  margin-right: auto;
-  color: var(--status-danger);
-  font-size: 0.72rem;
-}
-
 /*
  * A label on the left and one control on the right: Size, Margin, Resolution.
  * Every control takes the same width rather than whatever its label leaves, so

@@ -1143,6 +1143,7 @@
       "goToEdit": "Go to Edit",
       "lightingChanged": "Lighting changed",
       "link": "Link…",
+      "linkBroken": "Linked step deleted",
       "locked": "Made with a newer Ori Studio",
       "lockedTurn": "Made with a newer Ori Studio",
       "missing": "Pattern missing",
@@ -1962,6 +1963,15 @@
       "reveal": "Layer reveal",
       "revealHint": "Drag to reveal layers · Scroll to zoom"
     },
+    "stepLink": {
+      "broken": "The linked step was deleted. Choose another, or type over it.",
+      "button": "Step number",
+      "first": "Click a step",
+      "hint": "Link to a step (#)",
+      "last": "Click the last step of a range",
+      "list": "Link to a step",
+      "unlink": "Unlink"
+    },
     "stepPane": {
       "allSteps": "All steps",
       "annotate": "Annotate",
@@ -2122,8 +2132,7 @@
       "brokenHint": "This step no longer folds.",
       "deleteStep": "Delete this step",
       "deleteStepAndFollowing": "Delete this step and what follows",
-      "exportFold": "Export FOLD…",
-      "exportSteps": "Export steps…",
+      "drawPatternTitle": "Draw the next step’s whole crease pattern",
       "foldKind": "Fold",
       "importCp": "Import CP…",
       "lockedHint": "This step was made with a newer Ori Studio.",
@@ -2173,7 +2182,6 @@
       "update": "Update from CP"
     },
     "header": {
-      "moreExports": "More ways to export",
       "moreVerbs": "Import, send and export",
       "moreVerbsButExport": "Unfold, import and send"
     },
@@ -2363,6 +2371,8 @@
       "collapse": "Collapse along the saved crease pattern.",
       "collapseAdding": "Collapse, adding new creases.",
       "collapseCreases": "Collapse along existing creases.",
+      "collapseMarks": "Fold and unfold along new creases.",
+      "collapseUnfolds": "Unfold along existing creases.",
       "cpJump": "Collapse into the imported crease pattern.",
       "crimp": {
         "inside": {

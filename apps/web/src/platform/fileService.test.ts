@@ -1,9 +1,19 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-/** The desktop dialogs, answered "cancelled": what a test reads is what they were asked. */
-const dialog = vi.hoisted(() => ({ open: vi.fn(async (_options: unknown) => null) }));
-vi.mock('@tauri-apps/plugin-dialog', () => ({ open: dialog.open }));
+/**
+ * The desktop dialogs, answered "cancelled" unless a test says otherwise: what a
+ * test reads is what they were asked.
+ */
+const dialog = vi.hoisted(() => ({
+  open: vi.fn(async (_options: unknown) => null),
+  save: vi.fn(async (_options: unknown): Promise<string | null> => null),
+}));
+vi.mock('@tauri-apps/plugin-dialog', () => dialog);
+
+/** The desktop shell: what a test reads is what it was asked to do. */
+const shell = vi.hoisted(() => ({ invoke: vi.fn(async (..._request: unknown[]) => undefined) }));
+vi.mock('@tauri-apps/api/core', () => shell);
 
 import {
   createDroppedFileService,
@@ -468,6 +478,43 @@ describe('what a desktop binary picker calls its filter', () => {
       [{ name: 'Ori Studio', extensions: ['osf', 'OSF', 'opx', 'OPX'] }],
       [{ name: 'Image', extensions: ['jpg', 'JPG', 'JPEG'] }],
     ]);
+  });
+});
+
+describe('a desktop save of bytes', () => {
+  const bytes = new Uint8Array([0, 7, 255]);
+  const film = {
+    title: 'Export video',
+    bytes,
+    suggestedName: 'crane.mp4',
+    extensions: ['mp4'],
+    mimeType: 'video/mp4',
+  };
+
+  beforeEach(() => {
+    dialog.save.mockClear();
+    shell.invoke.mockClear();
+  });
+
+  it('hands the bytes over as they are, and the path in a header, in ASCII', async () => {
+    const path = '/Users/me/My models/折り鶴 crâne 100%.mp4';
+    dialog.save.mockResolvedValueOnce(path);
+
+    const saved = await createFileService('desktop').saveBinaryFile(film);
+
+    expect(saved).toEqual({ name: '折り鶴 crâne 100%.mp4', path });
+    expect(shell.invoke).toHaveBeenCalledExactlyOnceWith('write_binary_file', bytes, {
+      // As `a_path_comes_through_its_header_whatever_it_is_written_in` reads it in `lib.rs`.
+      headers: {
+        'x-file-path':
+          '%2FUsers%2Fme%2FMy%20models%2F%E6%8A%98%E3%82%8A%E9%B6%B4%20cr%C3%A2ne%20100%25.mp4',
+      },
+    });
+  });
+
+  it('writes nothing when no place is chosen', async () => {
+    await expect(createFileService('desktop').saveBinaryFile(film)).resolves.toBeNull();
+    expect(shell.invoke).not.toHaveBeenCalled();
   });
 });
 

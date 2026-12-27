@@ -132,7 +132,9 @@ const UNSIZED: NonNullable<LayoutStep['picture']> = {
 /**
  * A frame so large, in mm, that what a mark keeps at its pt size is nothing
  * beside it: a picture measured at it reaches only as far as its marks lie,
- * and grows as fast as it ever can.
+ * and grows as fast as it ever can. Marks are measured whole at it: the part of
+ * one under the paper is inside the frame and adds nothing to the reach, and
+ * finding it means walking the mark in steps of its pen, millions of them here.
  */
 const GROWN_MM = 1e6;
 
@@ -487,21 +489,22 @@ export function layoutPicture(
   // Where an x-ray's window is drawn, it is measured by its rim: on a picture with layers (Revision 3).
   const xRays = annotated && annotatedXRaySurface(step) !== null;
   /**
-   * The picture measured by `at(frameMm)`, which gives the frame and what it
-   * reaches with its marks, in px, its frame `frameMm` across its longer
-   * side: at the size it prints, a little smaller, and at a vast size. An
-   * enlarged step's (`window`): its frame its content, `window` of its units
-   * across, at its window `frameMm` across. `ink`, px: how far its paper's
-   * own pen reaches past its frame on every side, whatever its size.
+   * The picture measured by `at(frameMm, layers)`, which gives the frame and
+   * what it reaches with its marks, in px, its frame `frameMm` across its
+   * longer side and its marks among `layers` (null: all in front): at the size
+   * it prints, a little smaller, and at a vast size. An enlarged step's
+   * (`window`): its frame its content, `window` of its units across, at its
+   * window `frameMm` across. `ink`, px: how far its paper's own pen reaches
+   * past its frame on every side, whatever its size.
    */
   const measured = (
     units: number | null,
-    at: (frameMm: number) => { frame: Rect; reached: Rect } | null,
+    at: (frameMm: number, layers: PictureLayers | null) => { frame: Rect; reached: Rect } | null,
     { window, ink = 0 }: { window?: number; ink?: number } = {}
   ) => {
-    const printed = at(frameMm(units));
-    const near = at(frameMm(units) * (1 - MEASURE_NEAR));
-    const vast = at(GROWN_MM);
+    const printed = at(frameMm(units), layers);
+    const near = at(frameMm(units) * (1 - MEASURE_NEAR), layers);
+    const vast = at(GROWN_MM, null);
     if (!printed || !near || !vast) return UNSIZED;
     const paper = units !== null && units > 0 && Number.isFinite(units);
     const unitsAcross = window ?? (paper ? units : 1);
@@ -584,7 +587,7 @@ export function layoutPicture(
     if (!(longer > 0) || !Number.isFinite(longer)) return UNSIZED;
     return measured(
       units,
-      (mm) => {
+      (mm, layers) => {
         const framePx = mmToCssPx(mm);
         const frame = {
           x: 0,
@@ -619,7 +622,7 @@ export function layoutPicture(
     const marked = hasDrawnAnnotations(touching);
     return measured(
       null,
-      (mm) => {
+      (mm, layers) => {
         const unitPx = mmToCssPx(mm);
         const frame = { x: 0, y: 0, width: window.width * unitPx, height: window.height * unitPx };
         const paper = {
@@ -656,7 +659,7 @@ export function layoutPicture(
       const ink = inkPt(stepDiagramPaintStyle(style)) / PT_PER_CSS_PX;
       return measured(
         unitsAcross(source, step),
-        (mm) => {
+        (mm, layers) => {
           const { drawing, sheet } = stepDiagramBoxes(source.picture, style, mm);
           if (!(longerOf(sheet) > 0)) return null;
           const inked = union(drawing, grown(sheet, ink));
@@ -1006,7 +1009,8 @@ export function fittedScene(scene: PaperScene, style: PaperStyle, boxMm: PageBox
     -inkPt(style)
   );
   const { minX, minY, maxX, maxY } = scene.bounds;
-  return placedScene(scene, style, box, fitScale(box, maxX - minX, maxY - minY, null)).markup;
+  const ptPerPx = fitScale(box, maxX - minX, maxY - minY, null);
+  return placedScene(scene, style, box, ptPerPx, false).markup;
 }
 
 type Rect = { x: number; y: number; width: number; height: number };
@@ -1099,7 +1103,7 @@ function draw(
 ): DrawnPicture | null {
   switch (source.kind) {
     case 'scene': {
-      const scene = paintedScene(source.picture, source.simulated ?? false);
+      const scene = paintedScene(source.picture, source);
       if (!scene) return null;
       const scale = source.picture.paperScale;
       const { minX, minY, maxX, maxY } = scene.bounds;
@@ -1111,7 +1115,7 @@ function draw(
             : PT_PER_CSS_PX;
       const drawn = storedSceneUnderMarks(sceneCulledTo(scene, cull), source.covering);
       const paint = sceneSourcePaintStyle(style, source);
-      const placed = placedScene(drawn, paint, box, ptPerPx);
+      const placed = placedScene(drawn, paint, box, ptPerPx, !source.pattern);
       // A scene's frame is its bounds; its ink reaches past them.
       return {
         ...placed,
@@ -1139,7 +1143,7 @@ function draw(
         source.covering
       );
       // Built at its size on the page: one scene px is one CSS px of it.
-      const placed = placedScene(scene, stepDiagramPaintStyle(style), box, PT_PER_CSS_PX);
+      const placed = placedScene(scene, stepDiagramPaintStyle(style), box, PT_PER_CSS_PX, false);
       const letters = labelsOf(source.picture);
       // Its frame is its sheet, wherever its letters reach; its lines' ink reaches past it.
       const sheet = stepDiagramSheetBox(model, mirrored, sheetMm);
@@ -1288,7 +1292,13 @@ function drawZoomed(
 }
 
 /** A scene's elements at `ptPerPx`, its drawing centred in the box, and the box it fills. */
-function placedScene(scene: PaperScene, style: PaperStyle, box: Rect, ptPerPx: number) {
+function placedScene(
+  scene: PaperScene,
+  style: PaperStyle,
+  box: Rect,
+  ptPerPx: number,
+  foldedFigure: boolean
+) {
   const { bounds } = scene;
   const width = (bounds.maxX - bounds.minX) * ptPerPx;
   const height = (bounds.maxY - bounds.minY) * ptPerPx;
@@ -1301,6 +1311,7 @@ function placedScene(scene: PaperScene, style: PaperStyle, box: Rect, ptPerPx: n
     ],
     unitsPerPt: 1,
     keepHiddenFaces: false,
+    foldedFigure,
   });
   return {
     // Round joins, as the painter's own page has them.

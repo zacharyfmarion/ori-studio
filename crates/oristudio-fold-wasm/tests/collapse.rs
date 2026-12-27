@@ -45,6 +45,9 @@
 //!   the state its order on screen lands, and an Apply of any order of it
 //!   comes back as the op the ‹ n of m › builds for that order, byte for
 //!   byte (Edit layer order…, `implementation-plans/fold-order-constraints.md`);
+//! - asked to keep the layers that do not move, it lists the orders that do,
+//!   and says when there are others
+//!   (`implementation-plans/fold-keep-still-layers.md`);
 //! - a stored op whose order no longer reads, whose stretch the parent no
 //!   longer has, or whose new entry carries a key it does not know, is
 //!   refused.
@@ -64,7 +67,7 @@ use oristudio_fold_wasm::bridge::Bridge;
 use oristudio_fold_wasm::canonical::{canonical_keys, spatial_canonical_keys};
 use oristudio_fold_wasm::io::{
     Collapse, CpFile, CpFormat, HeldMove, Imports, IoCallError, JumpOp, LayerOpening, Limits,
-    OpenedHeld, Target, collapse_order, reorder,
+    Opened, OpenedHeld, Target, collapse_order, reorder,
 };
 use oristudio_fold_wasm::keys::op_from_json;
 use oristudio_fold_wasm::wire::{Choices, Op, Outcome, Paper};
@@ -186,7 +189,7 @@ fn holding(
     named: &CollapseNamed,
     held: Option<[f64; 2]>,
 ) -> (u32, OpenedHeld) {
-    match imports.open_collapse(bridge, state, named, &Limits::default(), held) {
+    match imports.open_collapse(bridge, state, named, &Limits::default(), held, false) {
         Ok(Outcome::Ok(opened)) => {
             assert!(opened.count.orders >= 1);
             let held = opened
@@ -211,7 +214,7 @@ fn first_op(imports: &Imports, import: u32) -> Collapse {
 /// The refusal a Collapse opens with, as the wire writes it.
 fn refusal(bridge: &Bridge, state: u32, named: &CollapseNamed) -> Value {
     let mut imports = Imports::new();
-    let body = match imports.open_collapse(bridge, state, named, &Limits::default(), None) {
+    let body = match imports.open_collapse(bridge, state, named, &Limits::default(), None, false) {
         Ok(Outcome::Refused(r)) => serde_json::to_value(&r).unwrap_or_default(),
         other => panic!("{other:?}"),
     };
@@ -365,10 +368,11 @@ fn the_layer_order_dialog_chooses_a_collapses_order_as_its_op() {
     let parent = book(&mut bridge);
     let mut imports = Imports::new();
     let named = two_flaps();
-    let opened = match imports.open_collapse(&bridge, parent, &named, &Limits::default(), None) {
-        Ok(Outcome::Ok(opened)) => opened,
-        other => panic!("{other:?}"),
-    };
+    let opened =
+        match imports.open_collapse(&bridge, parent, &named, &Limits::default(), None, false) {
+            Ok(Outcome::Ok(opened)) => opened,
+            other => panic!("{other:?}"),
+        };
     // Either flap on top, or one inside the other.
     assert_eq!((opened.count.orders, opened.count.exact), (4, true));
     let import = opened.import;
@@ -433,6 +437,83 @@ fn the_layer_order_dialog_chooses_a_collapses_order_as_its_op() {
     assert!(imports.release(import));
     // A released Collapse is gone.
     assert!(collapse_order::opening(&imports, import, &all[0]).is_err());
+}
+
+/// With `keep_order`, under a new crease line the flaps keep the order they
+/// have, whichever of the four that is.
+#[test]
+fn a_collapse_that_keeps_the_order_lists_the_one_the_paper_has() {
+    let mut bridge = Bridge::new();
+    let mut imports = Imports::new();
+    let book = book(&mut bridge);
+    let flaps = opened(&mut imports, &bridge, book, &two_flaps());
+    let line = named(json!({
+        "creases": [], "newCreases": [],
+        "newMarks": [{ "a": [0.25, 0.0], "b": [0.25, 1.0], "letter": "valley" }]
+    }));
+    for choice in choices(&[4]) {
+        let step = match imports.collapse_op(flaps, &choice) {
+            Ok(Outcome::Ok(collapse)) => Op::Collapse(collapse),
+            other => panic!("{other:?}"),
+        };
+        let parent = landed(&mut bridge, book, &step);
+        let every = listed(&mut imports, &bridge, parent, &line, false);
+        assert_eq!((every.count.orders, every.others), (4, false));
+        assert_eq!(serde_json::to_value(&every).unwrap()["others"], Value::Null);
+        let kept = listed(&mut imports, &bridge, parent, &line, true);
+        assert_eq!((kept.count.orders, kept.others), (1, true));
+        assert_eq!(serde_json::to_value(&kept).unwrap()["others"], true);
+        let import = kept.import;
+        let step = Op::Collapse(first_op(&imports, import));
+        let state = landed(&mut bridge, parent, &step);
+        let order = |state: u32| bridge.flat_state(state).map(|s| s.order().clone());
+        assert_eq!(order(state), order(parent));
+    }
+}
+
+/// A crimp turned round: the paper either side of it has to pass, so no order
+/// keeps the parent's, and every one there is is listed.
+#[test]
+fn a_collapse_whose_layers_must_pass_lists_every_order() {
+    let mut bridge = Bridge::new();
+    let mut imports = Imports::new();
+    let sheet = square(&mut bridge);
+    let crimp = named(json!({
+        "creases": [],
+        "newCreases": [
+            { "a": C, "b": [0.0, 0.5], "to": "valley" },
+            { "a": C, "b": [0.0, 1.0], "to": "mountain" },
+            { "a": C, "b": [0.5, 1.0], "to": "valley" },
+            { "a": C, "b": [1.0, 0.0], "to": "valley" }
+        ],
+        "newMarks": []
+    }));
+    let import = opened(&mut imports, &bridge, sheet, &crimp);
+    let step = Op::Collapse(first_op(&imports, import));
+    let parent = landed(&mut bridge, sheet, &step);
+    let turned = CollapseNamed::existing(&[
+        stretch([0.0, 0.5], CollapseTo::Mountain),
+        stretch([0.0, 1.0], CollapseTo::Valley),
+    ]);
+    for keep_order in [false, true] {
+        let listed = listed(&mut imports, &bridge, parent, &turned, keep_order);
+        assert_eq!((listed.count.orders, listed.others), (1, false));
+    }
+}
+
+/// A Collapse opened, keeping its parent's order or not.
+fn listed(
+    imports: &mut Imports,
+    bridge: &Bridge,
+    state: u32,
+    named: &CollapseNamed,
+    keep_order: bool,
+) -> Opened {
+    let limits = Limits::default();
+    match imports.open_collapse(bridge, state, named, &limits, None, keep_order) {
+        Ok(Outcome::Ok(opened)) => opened,
+        other => panic!("{other:?}"),
+    }
 }
 
 /// The one vertex Edit's foldability check marks beside a refusal: its

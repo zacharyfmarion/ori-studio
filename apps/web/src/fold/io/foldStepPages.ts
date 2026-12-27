@@ -116,14 +116,15 @@ export function foldStepIsNumbered(op: FoldOp): boolean {
 export interface FoldStepPage {
   /** 1-based, as the strip numbers it. */
   number: number;
-  diagram: StepDiagramModel;
+  /** Or a promise of it, while the steps still fold. */
+  diagram: StepDiagramModel | Promise<StepDiagramModel>;
 }
 
 export interface FoldStepsExportCapture {
   /** The numbered steps of the active path, in order. */
   pages: readonly FoldStepPage[];
-  /** The page on show: the step on screen, or the nearest numbered one before it. */
-  current: number;
+  /** The page on show: the step on screen, or the nearest numbered one before it. Null for the flat sheet. */
+  current: number | null;
   /** The sequence's title, or the project's: the files' names. */
   title: string;
   /** The Settings export style; a step pins nothing of its own. */
@@ -149,7 +150,7 @@ export function foldStepsExportTarget({
   exportStyle,
   t,
 }: FoldStepsExportCapture): PaperExportTarget {
-  const onShow = pages[current] ?? pages[0];
+  const onShow = pages[current ?? 0];
   const width = String(pages.length).length;
   const steps: StepDiagramExportPage[] = pages.map((page, index) => ({
     diagram: page.diagram,
@@ -162,7 +163,14 @@ export function foldStepsExportTarget({
     // A page is the crease pattern: no letters, no reference lines to leave out.
     marks: [],
     steps,
-    current: Math.min(Math.max(current, 0), Math.max(steps.length - 1, 0)),
+    current: current ?? 0,
+    noneOnShow:
+      current === null
+        ? t(
+            'dialogs:foldVideo.sheetOnScreen',
+            'The flat sheet is on screen. Go to a step to export it alone.'
+          )
+        : undefined,
     title: t('dialogs:paperExport.titleStep', 'Export step {{number}}', {
       number: onShow?.number ?? 1,
     }),

@@ -6,6 +6,7 @@ import { drawPattern, editStepPattern } from '../../diagram/pattern/patternEdito
 import { stepCard, stepDetail } from '../../diagram/stepCard';
 import { handleMenuAction } from '../../commands/menuActions';
 import { handleShortcutRuntimeKeyDown } from '../../keyboard/shortcutRuntime';
+import { useDiagramExportUiStore } from '../../store/diagramExportUiStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { CommandDialogModal } from '../CommandDialogModal';
 import { TooltipProvider } from '../ui/Tooltip';
@@ -137,6 +138,19 @@ describe('DiagramPanel', () => {
     expect(rows[draw]!.hasAttribute('data-disabled')).toBe(false);
     act(() => rows[draw]!.click());
     expect(drawPattern).toHaveBeenCalledOnce();
+  });
+
+  it('opens the export window from Export…, which is off until there is a step', async () => {
+    onTestFinished(() => useDiagramExportUiStore.setState({ request: null }));
+    const button = buttonNamed('Export…')!;
+    expect(button.disabled).toBe(true);
+    addSteps(1);
+    button.focus();
+    await act(async () => button.click());
+    const { request } = useDiagramExportUiStore.getState();
+    expect(request).toMatchObject({ loadId: state().diagramLoadId });
+    // Apart from the match: two elements that differ take minutes to compare deeply.
+    expect(request!.returnFocus).toBe(button);
   });
 
   it('draws a pattern from the empty state, and an empty step’s from its card and its detail', () => {

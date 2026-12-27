@@ -127,6 +127,23 @@ are unchanged:
   `closest_grid_point_matches_oriedita_oracle` and
   `angle_restricted_5_with_grid_matches_oriedita_oracle` gate both against the
   real `Grid` class.
+- **Drawing also snaps to a crossing that has no vertex.** Upstream's
+  `getClosestPoint` offers line ends, circle centres and grid points. That
+  reaches the crossings Oriedita makes, because each edit there cuts the lines
+  it makes cross (`divideLineSegmentWithNewLines`; moving, copying and pasting
+  included). A document here can hold crossings nothing cut:
+  `insert_line_segments` and `replace_line_segments`, behind paste, the menu's
+  Flip and Rotate and a drag of the selection, place lines as they are given,
+  and files saved after an earlier Delete Extra Vertices have aux lines joined
+  through their crossings (see that entry below). They look like any other
+  crossing, so the app's point snap offers them too (`nearestCpJunctionTarget`
+  in `apps/web/src/lib/creasePatternViewport.ts`), and a crease drawn to one
+  cuts both lines there. A tool that asks what is already there, instead of
+  putting a point, keeps upstream's targets: one that picks a vertex or the line
+  to cut, or that acts on the lines a guide runs over
+  (`snapsToCreaseCrossings`). The kernel's own snapping, for angle-restricted
+  drawing, already lands on such a crossing: it ends the line where the allowed
+  direction meets the nearest line.
 - **A disconnected fold graph is a typed refusal.** `FoldGraph::face_positions`
   returns `FoldGraphError::DisconnectedFaces { reached, unreached }` instead of
   walking off the end of a dual graph that has more than one component.
@@ -489,12 +506,15 @@ are unchanged:
   (`SweepPass::Auxiliary`), in both variants.
 
   That pass counts *every* line at a vertex, where upstream's counts none of
-  the cyan ones. So an aux vertex goes only where two collinear aux lines meet
-  and nothing else does, which is the rule upstream's own single-point
-  `del_V(Point, …)` (Delete Vertex) already applies; a crease ending on an aux
-  line keeps it split there. Where a crease crosses an aux line, upstream's
-  pass merges the crease through the crossing first, and the aux line then
-  merges too. Aux and crease are never merged into each other.
+  the cyan ones, and it counts a line that runs through the vertex as well as
+  one that ends there. So an aux vertex goes only where two collinear aux lines
+  meet and nothing else does: an aux line stays split where a crease ends on it
+  or crosses it. Aux and crease are never merged into each other.
+
+  The crossing is the case that matters. `divideIntersectionsFast` cuts only the
+  aux line where a crease crosses it, so the aux line's cut is the one vertex
+  there. Until December 2026 the pass counted line ends alone and joined the aux
+  line back up at every crossing, and a new line no longer snapped there.
 
   Parity is untouched for every non-cyan line: the first pass is the ported
   walk, and a document without cyan lines never reaches the second. The

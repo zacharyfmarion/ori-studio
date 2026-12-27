@@ -3,6 +3,7 @@ import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import type { PaperLineItem, PaperScene } from '../../lib/paper/paperScene';
 import { sceneOf, face, line, SQUARE } from '../../lib/paper/paperScene.fixtures';
+import { isNewerPaperScene } from '../../lib/paper/paperSceneValidate';
 import { cpDocument, twoSquaresIndex } from './capture.fixtures';
 import { chooseStepCreases, type StepCreases } from './captureCreases';
 import { CAPTURE_PX_PER_UNIT, storableScene } from './captureGeometry';
@@ -250,6 +251,58 @@ describe('storableScene', () => {
     expect(valley.b).toEqual([50.01, 50]);
     // The crop is what is kept, not the markup that went.
     expect(stored.bounds.minX).toBeCloseTo(0);
+  });
+
+  it('says how long a short aux crease is where paper hides part of it', () => {
+    // On a sheet 1000 across, a flap from x = 13 on, over the rest of a crease 6 long and of one 120 long. Another 6
+    // long shows whole below it. Each runs from outline to outline.
+    const crease = (y: number, ends: readonly number[], covered = false) =>
+      ends.slice(1).map((end, k) =>
+        line('aux', [ends[k]!, y], [end, y], {
+          onBoundary: [k === 0, k === ends.length - 2],
+          hidden: covered && k > 0,
+        })
+      );
+    const flap: [number, number][] = [
+      [13, 0],
+      [200, 0],
+      [200, 25],
+      [13, 25],
+    ];
+    const scene = sceneOf(
+      [
+        ...crease(10, [10, 13, 16], true),
+        ...crease(20, [10, 13, 130], true),
+        ...crease(30, [10, 13, 16]),
+        face([flap]),
+        line('edge', [13, 25], [13, 0]),
+      ],
+      1000
+    );
+    const stored = lines(storableScene(scene)).filter(({ role }) => role === 'aux');
+    expect(stored.map(({ a, whole }) => [a[1], whole])).toEqual([
+      [10, { a: [10, 10], b: [16, 10], onBoundary: [true, true] }],
+      [20, undefined],
+      [30, undefined],
+      [30, undefined],
+    ]);
+  });
+
+  it('says how long a crease is that goes out of sight round a bend, and keeps no key of its own for it', () => {
+    // 5 px that show, at the outline, of a crease `length` long.
+    const showing = (y: number, length: number) =>
+      line('aux', [10, y], [15, y], {
+        onBoundary: [true, false],
+        run: { before: 0, after: length / 5 - 1, onBoundary: [true, true] },
+      });
+    const kept = storableScene(sceneOf([showing(10, 200), showing(20, 6)], 1000));
+    const ends = { onBoundary: [true, true] };
+    expect(lines(kept).map(({ whole }) => whole)).toEqual([
+      { a: [10, 10], b: [210, 10], ...ends },
+      { a: [10, 20], b: [16, 20], ...ends },
+    ]);
+    for (const item of kept.items) expect(item).not.toHaveProperty('run');
+    expect(isNewerPaperScene(kept)).toBe(false);
   });
 
   it('keeps a small sheet’s shape, with a finer step', () => {

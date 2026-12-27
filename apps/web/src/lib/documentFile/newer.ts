@@ -15,3 +15,12 @@ export const NEWER: unique symbol = Symbol('newer');
 export function hasNewerKey(value: Record<string, unknown>, known: ReadonlySet<string>): boolean {
   return Object.keys(value).some((key) => !known.has(key));
 }
+
+/** The fields of `value` outside `known`, for a reader that carries them beside its own; null for none. */
+export function newerFields(
+  value: Record<string, unknown>,
+  known: ReadonlySet<string>
+): Record<string, unknown> | null {
+  const fields = Object.entries(value).filter(([key]) => !known.has(key));
+  return fields.length > 0 ? Object.fromEntries(fields) : null;
+}

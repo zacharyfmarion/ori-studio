@@ -70,6 +70,7 @@ function createDeps() {
       importAddCreasePattern: vi.fn().mockResolvedValue(true),
       saveProject: vi.fn().mockResolvedValue(true),
       saveProjectAs: vi.fn().mockResolvedValue(true),
+      saveProjectCopy: vi.fn().mockResolvedValue(true),
       exportV5: vi.fn().mockResolvedValue(true),
       exportV4: vi.fn().mockResolvedValue(true),
       exportCp: vi.fn().mockResolvedValue(true),
@@ -966,6 +967,10 @@ describe('menu actions', () => {
     await expect(createMenuActionHandler(deps)('file.saveAs')).resolves.toBe(true);
     expect(deps.workspace.saveProjectAs).toHaveBeenCalledWith(deps.fileService);
 
+    await expect(createMenuActionHandler(deps)('file.saveCopy')).resolves.toBe(true);
+    expect(deps.workspace.saveProjectCopy).toHaveBeenCalledWith(deps.fileService);
+    expect(deps.workspace.saveProjectAs).toHaveBeenCalledOnce();
+
     await expect(createMenuActionHandler(deps)('file.importAdd')).resolves.toBe(true);
     expect(deps.workspace.importAddCreasePattern).toHaveBeenCalledWith(deps.fileService);
 
@@ -993,16 +998,25 @@ describe('menu actions', () => {
     }
   });
 
-  it('opens the Diagram export dialog from the File menu, to give focus back where it was', async () => {
+  it('opens the Diagram’s export window from the File menu, a video on its own tab, to give focus back where it was', async () => {
     const button = document.createElement('button');
     document.body.append(button);
     button.focus();
+    const { diagramLoadId: loadId } = useWorkspaceStore.getState();
+    const handle = createMenuActionHandler(createDeps());
     try {
-      await expect(createMenuActionHandler(createDeps())('file.exportDiagram')).resolves.toBe(true);
-      expect(useDiagramExportUiStore.getState().request).toMatchObject({ returnFocus: button });
+      await expect(handle('file.exportDiagram')).resolves.toBe(true);
+      const { request } = useDiagramExportUiStore.getState();
+      expect(request).toMatchObject({ loadId, tab: 'pdf' });
+      expect(request!.returnFocus).toBe(button);
+      // On the desktop its menu bar is live over the window, which turns to the tab asked for.
+      await expect(handle('file.exportDiagramVideo')).resolves.toBe(true);
+      expect(useDiagramExportUiStore.getState().request).toMatchObject({
+        id: request!.id,
+        tab: 'video',
+      });
     } finally {
-      const request = useDiagramExportUiStore.getState().request;
-      if (request) useDiagramExportUiStore.getState().closeRequest(request.id);
+      useDiagramExportUiStore.setState(useDiagramExportUiStore.getInitialState(), true);
       button.remove();
     }
   });
@@ -1687,16 +1701,24 @@ describe('the menus behind a modal dialog', () => {
       expect(routingMocks.navigateTo).not.toHaveBeenCalled();
     });
 
-    it('leaves the app its own: Save, Print, Settings, About and an export', async () => {
+    it('leaves the app its own: Save, Save a Copy, Print, Settings, About and an export', async () => {
       const saveProject = vi.fn().mockResolvedValue(true);
-      useWorkspaceStore.setState({ saveProject, status: 'ready' });
+      const saveProjectCopy = vi.fn().mockResolvedValue(true);
+      useWorkspaceStore.setState({ saveProject, saveProjectCopy, status: 'ready' });
       openEditor();
 
-      for (const id of ['file.save', 'file.printDiagram', 'file.settings', 'help.about']) {
+      for (const id of [
+        'file.save',
+        'file.saveCopy',
+        'file.printDiagram',
+        'file.settings',
+        'help.about',
+      ]) {
         await expect(handleMenuAction(id), id).resolves.toBe(true);
         expect(counted(id), id).toBe(true);
       }
       expect(saveProject).toHaveBeenCalledOnce();
+      expect(saveProjectCopy).toHaveBeenCalledOnce();
       expect(printMocks.printDiagram).toHaveBeenCalled();
       expect(useSettingsStore.getState().isSettingsOpen).toBe(true);
       expect(useHelpStore.getState().activeModal).toBe('about');

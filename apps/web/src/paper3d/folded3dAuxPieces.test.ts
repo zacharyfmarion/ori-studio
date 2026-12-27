@@ -120,6 +120,11 @@ describe('folded3dAuxSlots', () => {
         [50, -40, 0],
       ],
     ]);
+    // Each says which piece it is a stretch of, and where along it.
+    expect(bySlot.get(1)?.get(0)?.[0]).toMatchObject({ piece: 0, span: [0, 1] });
+    const [under, onItsOwn] = [bySlot.get(1)?.get(1)?.[0], bySlot.get(0)?.get(0)?.[0]];
+    expect(under).toMatchObject({ piece: 1, span: [0, expect.closeTo(20 / 45, 9)] });
+    expect(onItsOwn).toMatchObject({ piece: 1, span: [expect.closeTo(20 / 45, 9), 1] });
     // An end inside its cell lies on none of the ring; a cut end on the
     // segment it was cut at (cell 1's ring: segment 3 is x = 25; cell 0's:
     // segment 0 is).

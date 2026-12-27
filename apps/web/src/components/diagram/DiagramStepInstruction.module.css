@@ -1,0 +1,5 @@
+/* The Step number button at the end of the Instruction section's title, whose line it makes no taller. */
+.action {
+  display: flex;
+  margin-block: -4px;
+}

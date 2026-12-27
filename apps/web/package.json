@@ -65,6 +65,7 @@
     "i18next-http-backend": "^3.0.6",
     "lexical": "^0.48.0",
     "lucide-react": "^0.563.0",
+    "mediabunny": "1.66.8",
     "onnxruntime-web": "^1.26.0",
     "posthog-js": "^1.411.0",
     "react": "^19.2.0",

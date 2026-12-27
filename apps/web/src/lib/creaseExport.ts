@@ -1353,6 +1353,7 @@ export function buildCreaseExportArtwork(
               // A Default scene's hidden rings are anchors, not paper: kept,
               // every face would be written twice.
               keepHiddenFaces: false,
+              foldedFigure: true,
             }
           )
         : spreadRasterElement(spreadPicture, placed.project);
@@ -1379,6 +1380,7 @@ export function buildCreaseExportArtwork(
         // page is the screen at `VIEW_SCALE`, as the creases beside it are.
         unitsPerPt: PT_TO_CSS_PX * VIEW_SCALE,
         keepHiddenFaces: true,
+        foldedFigure: true,
       });
     }
   } else if (foldedSnapshot) {

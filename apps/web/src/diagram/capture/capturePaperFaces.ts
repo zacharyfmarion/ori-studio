@@ -20,8 +20,9 @@
  * Pure: no store, no kernel calls — it reads the paper scene the capture has
  * already read.
  */
+import type { CreaseRun } from '@treemaker/origami-simulator';
 import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
-import { auxLineRuns, runEnds, type CreaseRun } from '../../cp-workspace/folded/foldedCreaseRuns';
+import { auxLineRuns, runEnds } from '../../cp-workspace/folded/foldedCreaseRuns';
 import { foldedDisplayLayers } from '../../cp-workspace/folded/foldedDisplayLayers';
 import { foldedPaintOrder, foldedSceneEpsilon } from '../../cp-workspace/folded/foldedFlatScene';
 import { layerLevels } from '../../cp-workspace/folded/foldedLayerSpread';

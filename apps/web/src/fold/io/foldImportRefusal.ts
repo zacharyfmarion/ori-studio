@@ -189,6 +189,8 @@ function engineWords(
     case 'import_conflicting_creases':
     case 'import_crease_not_chord':
     case 'import_disconnected_creases':
+    case 'collapse_crease_twice': // A Collapse's own, here and below: a pattern drawn for the step (`fold/pattern`).
+    case 'collapse_new_line_on_line':
       return {
         title: t('dialogs:foldImport.refusal.creases.title', 'Creases Fold cannot follow'),
         text: t(
@@ -212,6 +214,7 @@ function engineWords(
     }
     case 'import_not_flat_foldable':
     case 'import_ambiguous_overlap':
+    case 'collapse_not_flat_at_vertex':
       return {
         title: t('dialogs:foldImport.refusal.notFlat.title', 'Does not fold flat'),
         text: t(

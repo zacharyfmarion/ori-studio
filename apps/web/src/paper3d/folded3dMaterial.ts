@@ -8,11 +8,18 @@ import {
   type SpatialPlane,
   type SpreadInput,
 } from '@oristudio/layer-spread';
-import { EDGE_CODE, EDGE_BOUNDARY_A, EDGE_BOUNDARY_B } from '@treemaker/origami-simulator';
+import {
+  EDGE_CODE,
+  EDGE_BOUNDARY_A,
+  EDGE_BOUNDARY_B,
+  packCreaseRuns,
+  type CreaseRun,
+} from '@treemaker/origami-simulator';
 import type {
   OristudioCpFolded3dRenderModel,
   OristudioCpFolded3dAuxLines,
 } from '../engine/oristudioCpTypes';
+import { folded3dCreaseRuns } from './folded3dCreaseRuns';
 import { triangulateSpreadFace } from './triangulateSpreadFace';
 import { toSimBasis, type Folded3dMesh, type Folded3dRange } from './folded3dMesh';
 import { modelCentroid, modelRadius } from './folded3dModelReader';
@@ -300,7 +307,9 @@ function materialMesh(
   const faceIndices: number[] = [],
     edgeIndices: number[] = [],
     assignments: number[] = [],
-    auxEnds: number[] = [];
+    auxEnds: number[] = [],
+    creaseRuns: (CreaseRun | null)[] = [];
+  const runs = folded3dCreaseRuns(model, aux);
   const ranges: Folded3dRange[] = [],
     triangleFaces: number[] = [],
     edgeFaces: number[] = [];
@@ -335,10 +344,18 @@ function materialMesh(
       } as SpreadInput,
     };
   };
-  const addEdge = (a: number, b: number, assignment: number, face: number, ends = 0) => {
+  const addEdge = (
+    a: number,
+    b: number,
+    assignment: number,
+    face: number,
+    run: CreaseRun | null,
+    ends = 0
+  ) => {
     edgeIndices.push(a, b);
     assignments.push(assignment);
     auxEnds.push(ends);
+    creaseRuns.push(run);
     edgeFaces.push(face);
   };
   source.faces.forEach((ring, face) => {
@@ -366,7 +383,8 @@ function materialMesh(
             : angle > 0
               ? EDGE_CODE.valley
               : EDGE_CODE.aux,
-        face
+        face,
+        runs.onEdge(edge, source.positions[a]!, source.positions[b]!)
       );
     });
     if (aux && linesOf[face]!.length) {
@@ -412,6 +430,7 @@ function materialMesh(
             a + 1,
             EDGE_CODE.aux,
             face,
+            runs.onPiece(line, segment.lo, segment.hi),
             (segment.lo === 0 && onOutline(ends[0]!) ? EDGE_BOUNDARY_A : 0) |
               (segment.hi === 1 && onOutline(ends[1]!) ? EDGE_BOUNDARY_B : 0)
           );
@@ -437,6 +456,7 @@ function materialMesh(
       edgeIndices: Uint32Array.from(edgeIndices),
       edgeAssignments: Uint8Array.from(assignments),
       auxEnds: Uint8Array.from(auxEnds),
+      auxRuns: packCreaseRuns(creaseRuns),
       textureDim: Math.ceil(Math.sqrt(positions.length / 3)),
     },
     center: [0, 0, 0],

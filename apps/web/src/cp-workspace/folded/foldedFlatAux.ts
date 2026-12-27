@@ -21,10 +21,12 @@
  * buried pieces the painter covers in order; the canvas has no cover, and
  * draws what its own fills show.)
  *
- * Erode comes first (D8): an endpoint on its face's outline retreats by the
+ * Erode comes first (D8): a crease's end on its face's outline retreats by the
  * style's fraction of the sheet, in the scene's own units, with the shared
- * rule (`auxLineEnds`) and pull (`erodeSegment`); a cut a subface edge
- * makes afterwards is where the face goes under another and never retreats.
+ * rule (`auxLineRuns`) and pull (`erodeLine`), and a crease too short to read
+ * as a line is left out as the export leaves it out (`figureDrawsLine`); a cut
+ * a subface edge makes afterwards is where the face goes under another and
+ * never retreats, nor makes the crease any shorter.
  *
  * Coordinates in and out are the render snapshot's, so the result maps onto
  * the canvas exactly as the snapshot's own primitives do.
@@ -35,8 +37,10 @@ import type {
   OristudioCpFoldedPaperScene,
 } from '../../engine/oristudioCpTypes';
 import type { Point } from '../../lib/geometry';
-import { erodeSegment } from '../../lib/paper/paperSvg';
-import { auxLineEnds } from './foldedCreaseRuns';
+import type { ScenePoint } from '../../lib/paper/paperScene';
+import { erodeLine, figureDrawsLine } from '../../lib/paper/paperSvg';
+import { wholeCreases, type CreaseLine } from '../../lib/paper/wholeCreases';
+import { auxLineRuns, runEnds } from './foldedCreaseRuns';
 import { foldedSceneEpsilon } from './foldedFlatScene';
 
 /** One drawn piece of an aux crease, in the render snapshot's coordinates. */
@@ -71,14 +75,18 @@ export function foldedFlatAuxSegments(
   const epsilon = foldedSceneEpsilon(kernel);
   const distance = Math.max(0, erode) * kernel.sheet;
   const shown = coverage === 'top-face' ? shownRegions(kernel) : null;
+  const runs = auxLineRuns(kernel, epsilon);
+  const lines = kernel.aux_lines.map(({ face, from, to }, k): CreaseLine => {
+    const a: ScenePoint = [from.x, from.y];
+    const b: ScenePoint = [to.x, to.y];
+    return { face, a, b, ...runEnds(a, b, runs[k]!) };
+  });
+  const creases = wholeCreases(lines, kernel.sheet);
   const out: FoldedFlatAuxSegment[] = [];
-  for (const aux of kernel.aux_lines) {
-    const eroded = erodeSegment(
-      [aux.from.x, aux.from.y],
-      [aux.to.x, aux.to.y],
-      auxLineEnds(kernel, aux, epsilon),
-      distance
-    );
+  for (const [k, aux] of kernel.aux_lines.entries()) {
+    const line = { ...lines[k]!, whole: creases[k]! };
+    if (!figureDrawsLine({ role: 'aux', ...line }, distance, kernel.sheet)) continue;
+    const eroded = erodeLine(line, distance);
     if (!eroded) continue;
     const a = { x: eroded[0][0], y: eroded[0][1] };
     const b = { x: eroded[1][0], y: eroded[1][1] };

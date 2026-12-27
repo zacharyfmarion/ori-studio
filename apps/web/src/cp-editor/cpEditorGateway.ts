@@ -11,7 +11,10 @@ import { takeCpRegionFocus } from '../cp-workspace/regions/regionFocusRequest';
 import { cpCamera } from '../cp-workspace/renderer/cpCameraRegistry';
 import { resetShiftLatch } from '../cp-workspace/touchModifiers/shiftLatch';
 import type { CpSheetIndex } from '../engine/oristudioCpSheetIndex';
-import type { OristudioCpDocumentSnapshot } from '../engine/oristudioCpTypes';
+import type {
+  OristudioCpDiagnosticEntry,
+  OristudioCpDocumentSnapshot,
+} from '../engine/oristudioCpTypes';
 import type { CpClient } from '../engines/cpTaskSession';
 import i18n from '../i18n';
 import { endWheelBurst } from '../lib/wheelBurst';
@@ -22,15 +25,23 @@ import {
   type CpEditorCommitting,
 } from './cpEditorCommit';
 import { createCpEditorImport, type CpEditorImporting } from './cpEditorImport';
-import type { CpEditorStart, PrivateCpEditor } from './privateCpEditor';
+import type { CpEditorStart, CpPatternOrigin, PrivateCpEditor } from './privateCpEditor';
 
-/** The pattern as it is drawn, handed to the opener to land. */
-export interface CpEditorDraft {
+/** Runs `work` on the editor's engine. */
+export type WithCpKernel = <T>(work: (client: CpClient) => Promise<T>) => Promise<T>;
+
+/** The pattern as it is drawn. */
+export interface CpEditorDrawing {
   readonly document: OristudioCpDocumentSnapshot;
   readonly sheets: CpSheetIndex;
+  readonly from: CpPatternOrigin;
+}
+
+/** The pattern handed to the opener to land. */
+export interface CpEditorDraft extends CpEditorDrawing {
   readonly changed: boolean;
-  /** Runs on the editor's engine: a picture asks it for the sheet's own faces. */
-  withKernel<T>(work: (client: CpClient) => Promise<T>): Promise<T>;
+  /** A picture asks it for the sheet's own faces. */
+  readonly withKernel: WithCpKernel;
 }
 
 /** What came of landing a draft: the first two close the editor, the others leave it as it was. */
@@ -50,8 +61,13 @@ export interface CpEditorGate {
   readonly checks?: CpGatePolicy;
   /** What the button says while they block it. */
   readonly blockedReason?: string;
-  /** Why these sheets cannot be landed, or null. Asked before the findings count. */
-  condition?(sheets: CpSheetIndex): string | null;
+  /** Findings that do not count: those of the pattern this one goes on from. */
+  known?(): readonly OristudioCpDiagnosticEntry[];
+  /**
+   * Why this pattern cannot be landed, or null. Asked before the findings
+   * count, and again each time the button is drawn.
+   */
+  condition?(drawing: CpEditorDrawing): string | null;
 }
 
 /** A pattern to open on. */
@@ -64,7 +80,7 @@ export interface CpEditorPattern {
 /** What to open the editor on. Its words are the opener's, translated. */
 export interface CpEditorRequest {
   /** Who opened it, for analytics. */
-  readonly surface: 'diagram';
+  readonly surface: 'diagram' | 'fold';
   readonly title: string;
   /** What it is drawn for ("Step 7"). */
   readonly subject?: string;
@@ -72,7 +88,10 @@ export interface CpEditorRequest {
     | { readonly kind: 'empty' }
     | ({ readonly kind: 'previous' | 'step' } & CpEditorPattern)
     /** The window waits for the answer, and starts empty on null. */
-    | { readonly kind: 'previous'; find(): Promise<CpEditorPattern | null> };
+    | {
+        readonly kind: 'previous';
+        find(withKernel: WithCpKernel): Promise<CpEditorPattern | null>;
+      };
   readonly commitLabel: string;
   readonly discardMessage: string;
   readonly gate: CpEditorGate;
@@ -160,7 +179,9 @@ export function openCpEditor(request: CpEditorRequest): Promise<CpEditorOutcome>
     return pattern?.document ?? null;
   };
   const editor = mounted.makeEditor(
-    'find' in start ? () => start.find().then(openOn) : openOn('document' in start ? start : null)
+    'find' in start
+      ? (withKernel) => start.find(withKernel).then(openOn)
+      : openOn('document' in start ? start : null)
   );
   const outcome = new Promise<CpEditorOutcome>((resolve) => {
     settle = resolve;
@@ -192,6 +213,7 @@ function trackClosed({ request, editor }: CpEditorOpening, how: CpEditorEnding):
   const opened = kind === 'empty' ? 'none' : kind;
   const startedFrom = from === 'start' ? opened : (from ?? 'none');
   trackPatternEditorClosed({
+    surface: request.surface,
     outcome: how === 'crashed' || how === 'unavailable' ? 'failed' : how,
     gate: gate(),
     start: startedFrom,

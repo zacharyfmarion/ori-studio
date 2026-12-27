@@ -224,6 +224,7 @@ describe('an x-ray’s faces (Revision 3, 18e)', () => {
         a: [18, 28],
         b: [18, 46],
         onBoundary: [false, true],
+        whole: { a: [18, 28], b: [18, 46], onBoundary: [false, true] },
         face: bottom,
         hidden: false,
       },
@@ -235,6 +236,7 @@ describe('an x-ray’s faces (Revision 3, 18e)', () => {
         a: [12, 12],
         b: [42, 42],
         onBoundary: [false, false],
+        whole: { a: [12, 12], b: [42, 42], onBoundary: [false, false] },
         face: top,
         hidden: false,
       },
@@ -298,6 +300,36 @@ describe('an x-ray’s faces (Revision 3, 18e)', () => {
     expect(markup({ ...style, auxCreases: { ...style.auxCreases, visible: false } })).not.toContain(
       '<line'
     );
+  });
+
+  it('leaves out of a window a crease too short to read as a line, and not a short part of a longer one', () => {
+    // The top half's crease of 0.6 on a sheet of 100; the bottom half's of 20.4, cut where it meets another, 0.4 of
+    // it in the window.
+    const xray = faces(
+      defaultSpreadStep({
+        creases: [
+          [0, 25, 20, 25.6, 20, 0],
+          [1, 26, 30, 26.4, 30, 0],
+          [1, 26.4, 30, 46.4, 30, 0],
+        ],
+      })
+    );
+    const [style, window] = [diagramScenePaintStyle(DEFAULT_DIAGRAM_STYLE, false), 0.02];
+    const lines = (at: PicturePoint, depth: number) => {
+      const inside = xrayInside(xray, { centre: inPicture(xray, at), radius: window, depth });
+      const markup = xrayWindowMarkup(
+        inside,
+        { window: { x: at[0], y: at[1], r: 2 }, rim: { width: 1, color: '#000' } },
+        style,
+        { project: ([x, y]) => [x, y], unitsPerPt: 1 },
+        'c-'
+      );
+      return markup.split('<line').length - 1;
+    };
+    expect(xray.creases[0]).toHaveLength(1);
+    expect(lines([27.3, 22], 0)).toBe(0);
+    expect(xray.creases[1]).toHaveLength(2);
+    expect(lines([22.3, 28], 1)).toBe(1);
   });
 
   it('skips a face the kernel could not name, which has no ring', () => {

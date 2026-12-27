@@ -408,6 +408,7 @@ function benchState(state) {
     edgeIndices: mesh.topology.edgeIndices,
     edgeAssignments: mesh.topology.edgeAssignments,
     auxEnds: mesh.topology.auxEnds,
+    auxRuns: mesh.topology.auxRuns,
     textureDim: mesh.topology.textureDim,
     ...(maskCopy ? { maskIndices: maskCopy.indices } : {}),
   };

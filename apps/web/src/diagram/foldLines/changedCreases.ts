@@ -10,8 +10,6 @@
  * Pure.
  */
 import type { FoldLetter } from '../../fold/engine/foldEngineWire';
-import { BoundsIndex, type IndexedBounds } from '../../lib/boundsIndex';
-import { uncoveredSpans } from '../../lib/uncoveredSpans';
 import {
   alongOneLine,
   cutOf,
@@ -19,7 +17,9 @@ import {
   uncoveredStretches,
   type Ends,
   type Stretch,
-} from '../fold/creaseStretches';
+} from '../../fold/sequence/creaseStretches';
+import { BoundsIndex, type IndexedBounds } from '../../lib/boundsIndex';
+import { uncoveredSpans } from '../../lib/uncoveredSpans';
 import type { CreaseRole, SheetCrease, StepPattern } from './stepPattern';
 
 /**
@@ -33,10 +33,10 @@ export interface ChangedCrease extends Ends {
 export interface CreaseChange {
   /** What the next step folds that lay flat, or was not there. */
   folds: readonly ChangedCrease[];
+  /** What it folds that was folded the other way. */
+  turned: readonly ChangedCrease[];
   /** The creases it adds and leaves flat: folded and unfolded. */
   creases: readonly ChangedCrease[];
-  /** Whether it turns a folded edge the other way. */
-  turns: boolean;
 }
 
 /**
@@ -132,8 +132,8 @@ export function changedCreases(now: StepPattern, next: StepPattern): CreaseChang
     return null;
   const before = lookup(now, tolerance);
   const folds: ChangedCrease[] = [];
+  const turned: ChangedCrease[] = [];
   const creases: ChangedCrease[] = [];
-  let turns = false;
   for (const crease of next.creases) {
     const letter = crease.role;
     if (letter === 'edge') continue;
@@ -147,12 +147,10 @@ export function changedCreases(now: StepPattern, next: StepPattern): CreaseChang
       const changed = cutOf(crease, stretch);
       const made = before.uncovered(changed, [other]);
       for (const part of made) folds.push({ ...cutOf(changed, part), letter });
-      turns ||= uncoveredSpans(made, 0).some(
-        ([start, end]) => (end - start) * lengthOf(changed) > SPECK
-      );
+      for (const part of uncoveredSpans(made, 0)) turned.push({ ...cutOf(changed, part), letter });
     }
   }
   if ((folds.length > 0 || creases.length > 0) && isAnotherDesign(now, next, tolerance))
     return null;
-  return { folds, creases, turns };
+  return { folds, turned, creases };
 }

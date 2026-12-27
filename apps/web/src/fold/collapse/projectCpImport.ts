@@ -8,6 +8,7 @@ import { chooseRegionCreases } from '../../cp-workspace/regions/regionCreases';
 import { ensureCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
 import { CREASE_PATTERN_DOCUMENT_ID } from '../../lib/nativeProjectDesigns';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { sameFoldPlace } from '../../store/workspaceStore/foldState';
 import {
   exportOristudioCpDocumentAsFold,
   exportOristudioCpCreasesAsFold,
@@ -75,12 +76,7 @@ export async function projectCpImport(
   const expected = node?.op?.kind === 'cp-jump' ? node.op : null;
   const current = () => {
     const now = useWorkspaceStore.getState();
-    return (
-      now.projectLoadId === before.projectLoadId &&
-      now.foldLoadId === before.foldLoadId &&
-      now.foldSequences === before.foldSequences &&
-      now.foldReader === before.foldReader
-    );
+    return now.projectLoadId === before.projectLoadId && sameFoldPlace(before, now);
   };
   // The orders Edit's 3D figures were given by a Send to Edit: a pattern with creases folded short
   // of flat comes back as the 3D state Fold sent, with Fold's order rather than a search's.

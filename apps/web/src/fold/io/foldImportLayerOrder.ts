@@ -50,7 +50,7 @@ import type {
   LayerOrderLook,
   LayerOrderRequest,
 } from '../../lib/layerOrder/layerOrderRequest';
-import type { FoldPaperSide } from '../document/foldSequenceDocument';
+import { foldStoredPaperStyle, type FoldPaperSide } from '../document/foldSequenceDocument';
 import type { FoldImportLayerHold, FoldImportLayerOpening } from '../engine/foldEngineIoWire';
 import { layerOrderSourceOf } from '../../lib/layerOrder/layerOrderSource';
 import { DEFAULT_FOLDED_MODEL } from '../../lib/orieditaNativeMetadata';
@@ -59,7 +59,6 @@ import type { PaperStyle } from '../../lib/paper/paperStyle';
 import { PAPER_STYLE_POLICIES } from '../../lib/paper/paperStyleResolve';
 import type { WorkspaceState } from '../../store/workspaceStore/types';
 import { shownFoldSequence } from '../../store/workspaceStore/foldState';
-import { foldStoredPaperStyle } from '../sequence/useFoldPaperStyle';
 import type { FoldImportLayerOrderAnswer, FoldImportLayerOrderAsk } from './foldImportFlow';
 
 /** What the Fold workspace adds to the dialog's look: its paper, and Edit's crease pen. */

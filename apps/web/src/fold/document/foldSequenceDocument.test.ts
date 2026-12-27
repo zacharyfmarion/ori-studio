@@ -4,6 +4,7 @@ import { builtInPaperPreset } from '../../lib/paper/paperPresets';
 import { FOLD_MAGNITUDE_FULL, FOLD_MAGNITUDE_UNITS_PER_DEGREE } from '../../lib/foldAngle';
 import {
   canonicalFoldAngle,
+  collapseEffect,
   createFoldSequence,
   foldStepLandsAtTurnView,
   foldTurn3dKind,
@@ -130,6 +131,28 @@ describe('canonicalFoldAngle', () => {
     ]) {
       expect(canonicalFoldAngle(degrees), String(degrees)).toBeNull();
     }
+  });
+});
+
+describe('collapseEffect', () => {
+  const ends = { a: [0, 0], b: [1, 1] } as const;
+  const open = { ...ends, to: 'open' } as const;
+  const newMarks = [{ ...ends, letter: 'valley' }] as const;
+
+  it('folds when any crease is folded, existing or new, whatever else it does', () => {
+    for (const to of ['mountain', 'valley'] as const) {
+      expect(collapseEffect({ creases: [open, { ...ends, to }], newMarks })).toBe('folds');
+      expect(collapseEffect({ creases: [open], newCreases: [{ ...ends, to }] })).toBe('folds');
+    }
+  });
+
+  it('unfolds when it only opens creases, crease marks added or not', () => {
+    expect(collapseEffect({ creases: [open], newCreases: [] })).toBe('unfolds');
+    expect(collapseEffect({ creases: [open, open], newMarks })).toBe('unfolds');
+  });
+
+  it('marks when crease marks are all it adds', () => {
+    expect(collapseEffect({ creases: [], newMarks })).toBe('marks');
   });
 });
 

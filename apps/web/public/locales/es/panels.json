@@ -1191,6 +1191,7 @@
       "goToEdit": "Ir a Editar",
       "lightingChanged": "Cambió la iluminación",
       "link": "Vincular…",
+      "linkBroken": "Paso vinculado eliminado",
       "locked": "Creado con una versión más reciente de Ori Studio",
       "lockedTurn": "Creado con una versión más reciente de Ori Studio",
       "missing": "Falta el patrón",
@@ -2058,6 +2059,15 @@
       "reveal": "Capas visibles",
       "revealHint": "Arrastra para mostrar las capas · Desplaza para ampliar"
     },
+    "stepLink": {
+      "broken": "Se eliminó el paso vinculado. Elige otro o escribe encima.",
+      "button": "Número de paso",
+      "first": "Haz clic en un paso",
+      "hint": "Vincular a un paso (#)",
+      "last": "Haz clic en el último paso de un intervalo",
+      "list": "Vincular a un paso",
+      "unlink": "Desvincular"
+    },
     "stepPane": {
       "allSteps": "Todos los pasos",
       "annotate": "Anotar",
@@ -2220,8 +2230,7 @@
       "brokenHint": "Este paso ya no se puede doblar.",
       "deleteStep": "Eliminar este paso",
       "deleteStepAndFollowing": "Eliminar este paso y los siguientes",
-      "exportFold": "Exportar FOLD…",
-      "exportSteps": "Exportar pasos…",
+      "drawPatternTitle": "Dibuja el patrón de pliegues completo del siguiente paso",
       "foldKind": "Pliegue",
       "importCp": "Importar CP…",
       "lockedHint": "Este paso se creó con una versión más reciente de Ori Studio.",
@@ -2271,7 +2280,6 @@
       "update": "Actualizar desde CP"
     },
     "header": {
-      "moreExports": "Más formas de exportar",
       "moreVerbs": "Importar, enviar y exportar",
       "moreVerbsButExport": "Desplegar, importar y enviar"
     },
@@ -2476,6 +2484,8 @@
       "collapse": "Colapsa siguiendo el patrón de pliegues guardado.",
       "collapseAdding": "Colapsa añadiendo pliegues nuevos.",
       "collapseCreases": "Colapsa siguiendo los pliegues existentes.",
+      "collapseMarks": "Dobla y desdobla por pliegues nuevos.",
+      "collapseUnfolds": "Desdobla por los pliegues existentes.",
       "cpJump": "Pliega el papel según el patrón de pliegues importado.",
       "crimp": {
         "inside": {

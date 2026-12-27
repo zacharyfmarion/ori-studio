@@ -15,12 +15,15 @@ import { sheetExtent, type CameraUniforms, type Mat3 } from './camera.js';
 import type { FoldAssignment } from '../types.js';
 import { SHADE_GLSL, shadeStrength } from '../shading.js';
 import { EDGE_CODE } from '../edgeCodes.js';
+import { AUX_END_ON_OUTLINE_RELATIVE, auxEndsOnOutline } from '../edgeBoundary.js';
 import {
-  AUX_END_ON_OUTLINE_RELATIVE,
-  auxEndsOnOutline,
-  edgeBoundaryFlags,
-} from '../edgeBoundary.js';
-import type { AuxOverlay, VirtualVertices } from '../auxOverlay.js';
+  CREASE_RUN_STRIDE,
+  CREASE_STRAIGHT_RELATIVE,
+  edgeCreaseRuns,
+  meshCreaseRuns,
+  shortestAuxCrease,
+} from '../creaseRuns.js';
+import { withVirtualVertices, type AuxOverlay, type VirtualVertices } from '../auxOverlay.js';
 import {
   assertNoOpenDrawBatch,
   drawBatchState,
@@ -47,6 +50,11 @@ export interface MeshTopology {
    */
   auxEnds?: Uint8Array;
   /**
+   * The crease each aux edge is a piece of, for erode and for the shortest
+   * crease drawn — see `EdgeBoundaryTopology.auxRuns`.
+   */
+  auxRuns?: Float32Array;
+  /**
    * Aux lines drawn on the paper (`auxOverlay`): their ends, placed in
    * triangles. Edge indices at or past `virtual.start` name these rather than
    * a node, so a renderer places them from the nodes' positions
@@ -58,6 +66,20 @@ export interface MeshTopology {
    * line across several of one face's; -1 for the mesh's own edges.
    */
   edgeTriangles?: Int32Array;
+  /**
+   * Per edge, a vertex of its own paper and one of the paper across it, or -1
+   * for none; 2 per edge. Each half of the edge's ribbon then lies on the paper
+   * on its side. Absent, the ribbon stands square to the eye, and paper that
+   * rises toward the eye covers its half of the line.
+   */
+  edgeBeside?: Int32Array;
+  /**
+   * With {@link edgeBeside}, 1 per edge whose line the paper across it draws
+   * too. Each of the two then draws the half on its own paper, and one of them
+   * what lies past both, so a line thin enough to be see-through is no darker
+   * for being drawn twice.
+   */
+  edgeTwice?: Uint8Array;
   /** Square texture edge length the solver packs vertices into. */
   textureDim: number;
   /**
@@ -442,7 +464,9 @@ export function meshTopologyFor(
     /**
      * The flat sheet, 3 per vertex. With it, an aux crease laid over the faces
      * rather than into them has the ends that lie on the paper's edge or a
-     * fold stated (`auxEndsOnOutline`), so erode finds them.
+     * fold stated (`auxEndsOnOutline`), so erode finds them, and each aux edge
+     * has the crease it is a piece of (`meshCreaseRuns`). Without it, each is
+     * taken for a crease of its own.
      */
     originalPositions?: Float32Array;
     /** The mesh's node count: where the drawn-on lines' ends are numbered from. */
@@ -477,7 +501,17 @@ export function meshTopologyFor(
     flat && auxEndsOnOutline(topology, flat, AUX_END_ON_OUTLINE_RELATIVE * sheetExtent(flat));
   if (auxEnds) topology.auxEnds = auxEnds;
   const start = prepared.vertexCount ?? (flat ? flat.length / 3 : 0);
-  return prepared.auxOverlay ? withAuxPieces(topology, prepared.auxOverlay, start) : topology;
+  const drawn = prepared.auxOverlay
+    ? withAuxPieces(topology, prepared.auxOverlay, start)
+    : topology;
+  const auxRuns =
+    flat &&
+    meshCreaseRuns(
+      drawn,
+      withVirtualVertices(flat, drawn.virtual),
+      CREASE_STRAIGHT_RELATIVE * sheetExtent(flat)
+    );
+  return auxRuns ? { ...drawn, auxRuns } : drawn;
 }
 
 /**
@@ -510,8 +544,8 @@ function withAuxPieces(topology: MeshTopology, overlay: AuxOverlay, start: numbe
   };
 }
 
-// Interleaved edge-vertex layout: [this, a, b, side, assignment, shrink].
-export const EDGE_STRIDE = 6;
+// Interleaved edge-vertex layout: [this, a, b, side, assignment, shrink, before, after].
+export const EDGE_STRIDE = 8;
 const EDGE_ATTRS: ReadonlyArray<readonly [string, number]> = [
   ['a_this', 0],
   ['a_a', 1],
@@ -519,17 +553,20 @@ const EDGE_ATTRS: ReadonlyArray<readonly [string, number]> = [
   ['a_side', 3],
   ['a_assignment', 4],
   ['a_shrink', 5],
+  ['a_before', 6],
+  ['a_after', 7],
 ];
 
-/** Ribbon vertices per drawn crease: two triangles. */
+/** Vertices per quad of a drawn crease's ribbon: two triangles. */
 export const EDGE_QUAD_VERTICES = 6;
 
 /**
- * Expand each drawn crease into a 2-triangle screen-space ribbon. Border,
- * mountain, valley and auxiliary edges are drawn (codes 0..3 — the shader
- * clips the auxiliary ribbons away unless `showAux`); the facet edges from
- * triangulation are skipped. Returns the interleaved vertex buffer, and where
- * each *source* edge's ribbon starts in it.
+ * Expand each drawn crease into a 2-triangle screen-space ribbon, or into its
+ * two halves where {@link MeshTopology.edgeBeside} says what each lies on.
+ * Border, mountain, valley and auxiliary edges are drawn (codes 0..3 — the
+ * shader clips the auxiliary ribbons away unless `showAux`); the facet edges
+ * from triangulation are skipped. Returns the interleaved vertex buffer, and
+ * where each *source* edge's ribbon starts in it.
  *
  * The second half is what lets {@link MeshDrawOptions.edgeRange} be expressed in
  * the caller's own edge numbering: skipped edges make the mapping from an edge
@@ -537,10 +574,10 @@ export const EDGE_QUAD_VERTICES = 6;
  * would draw the wrong creases on any model with a facet edge in it. `start` is
  * `edgeCount + 1` long, so edges `[i, j)` own vertices `[start[i], start[j])`.
  *
- * Each vertex carries its edge's erode flags (`edgeBoundaryFlags`, the bits
- * `EDGE_BOUNDARY_A` / `EDGE_BOUNDARY_B`) as `shrink`, so the vertex shader
- * knows which end of the ribbon retreats. Exported for the tests; the renderer
- * is its only caller.
+ * Each vertex carries the crease its edge is a piece of (`edgeCreaseRuns`):
+ * which of the crease's ends retreat as `shrink`, and how far it goes on past
+ * the edge, so the vertex shader erodes and measures the crease rather than
+ * the ribbon. Exported for the tests; the renderer is its only caller.
  */
 export function buildEdgeQuads(topology: MeshTopology): {
   interleaved: Float32Array;
@@ -551,45 +588,65 @@ export function buildEdgeQuads(topology: MeshTopology): {
   for (let e = 0; e < edgeCount; e += 1) {
     if (topology.edgeAssignments[e]! <= EDGE_CODE.aux) drawn += 1;
   }
-  const shrink = edgeBoundaryFlags(topology);
+  const runs = edgeCreaseRuns(topology);
+  /** The `a_side` each quad of a ribbon runs from and to. */
+  const quads: readonly (readonly [left: number, right: number])[] = topology.edgeBeside
+    ? [
+        [1, 0],
+        [0, -1],
+      ]
+    : [[1, -1]];
 
-  const out = new Float32Array(drawn * EDGE_QUAD_VERTICES * EDGE_STRIDE);
+  const out = new Float32Array(drawn * quads.length * EDGE_QUAD_VERTICES * EDGE_STRIDE);
   const vertexStart = new Uint32Array(edgeCount + 1);
   let v = 0;
-  const emit = (
-    thisIndex: number,
-    a: number,
-    b: number,
-    side: number,
-    assignment: number,
-    flags: number
-  ) => {
-    out[v] = thisIndex;
-    out[v + 1] = a;
-    out[v + 2] = b;
-    out[v + 3] = side;
-    out[v + 4] = assignment;
-    out[v + 5] = flags;
-    v += EDGE_STRIDE;
-  };
-
   for (let e = 0; e < edgeCount; e += 1) {
     vertexStart[e] = v / EDGE_STRIDE;
     const assignment = topology.edgeAssignments[e]!;
     if (assignment > EDGE_CODE.aux) continue;
     const a = topology.edgeIndices[e * 2]!;
     const b = topology.edgeIndices[e * 2 + 1]!;
-    const flags = shrink[e]!;
-    // Two triangles: (Aleft, Aright, Bleft) and (Aright, Bright, Bleft).
-    emit(a, a, b, 1, assignment, flags);
-    emit(a, a, b, -1, assignment, flags);
-    emit(b, a, b, 1, assignment, flags);
-    emit(a, a, b, -1, assignment, flags);
-    emit(b, a, b, -1, assignment, flags);
-    emit(b, a, b, 1, assignment, flags);
+    const run = e * CREASE_RUN_STRIDE;
+    const emit = (thisIndex: number, side: number) => {
+      out[v] = thisIndex;
+      out[v + 1] = a;
+      out[v + 2] = b;
+      out[v + 3] = side;
+      out[v + 4] = assignment;
+      out[v + 5] = runs[run + 2]!;
+      out[v + 6] = runs[run]!;
+      out[v + 7] = runs[run + 1]!;
+      v += EDGE_STRIDE;
+    };
+    for (const [left, right] of quads) {
+      // Two triangles: (Aleft, Aright, Bleft) and (Aright, Bright, Bleft).
+      emit(a, left);
+      emit(a, right);
+      emit(b, left);
+      emit(a, right);
+      emit(b, right);
+      emit(b, left);
+    }
   }
   vertexStart[edgeCount] = v / EDGE_STRIDE;
   return { interleaved: out, vertexStart };
+}
+
+/** The `a_beside` of every ribbon vertex, in the order {@link buildEdgeQuads} laid them out. */
+function besideVertices(
+  beside: Int32Array,
+  twice: Uint8Array | undefined,
+  vertexStart: Uint32Array
+): Float32Array {
+  const out = new Float32Array(3 * vertexStart[beside.length / 2]!);
+  for (let e = 0; 2 * e < beside.length; e += 1) {
+    for (let v = vertexStart[e]!; v < vertexStart[e + 1]!; v += 1) {
+      out[3 * v] = beside[2 * e]! + 1;
+      out[3 * v + 1] = beside[2 * e + 1]! + 1;
+      out[3 * v + 2] = twice?.[e] ?? 0;
+    }
+  }
+  return out;
 }
 
 /**
@@ -725,6 +782,7 @@ vec3 hueToRgb(float h){
 ${SHADE_GLSL}
 
 void main(){
+  // Right on screen, then up: the cross product points out of the side that shows.
   vec3 normal = normalize(cross(dFdx(v_view), dFdy(v_view)));
   vec3 base = gl_FrontFacing ? u_frontColor : u_backColor;
   vec3 color;
@@ -758,9 +816,12 @@ precision highp float;
 in float a_this;       // node index to place this vertex at
 in float a_a;          // edge endpoint A (for direction)
 in float a_b;          // edge endpoint B
-in float a_side;       // +1 / -1 across the ribbon
+in float a_side;       // +1 / -1 across the ribbon, 0 on the edge itself
 in float a_assignment; // crease type
-in float a_shrink;     // erode flags: bit 1 = end A retreats, bit 2 = end B
+in float a_shrink;     // which ends of the crease retreat: bit 1 = A's side, bit 2 = B's
+in float a_before;     // how far the crease goes on past A, in lengths of the edge
+in float a_after;      // and past B
+in vec3 a_beside;      // 1 + a vertex of its paper, 1 + one across it (0 = none), 1 if that draws it too
 uniform sampler2D u_lastPosition;
 uniform sampler2D u_originalPosition;
 uniform int u_textureDim;
@@ -775,6 +836,7 @@ ${VIEW_GLSL}
 uniform float u_halfWidthPx[${DASH_KINDS}];
 uniform float u_showAux;
 uniform float u_erodePx;
+uniform float u_minAuxPx;
 uniform float u_depthBias;
 // The same dash uniforms the fragment stage reads; see EDGE_FRAG.
 uniform float u_dashRuns[${DASH_KINDS * MAX_DASH_RUNS}];
@@ -832,6 +894,19 @@ float projectDepth(int index){
   return toNdcDepth(toView(fetchPosition(index)).z);
 }
 
+// The plane that holds an edge and one vertex beside it: which side of the edge
+// the vertex is on, and how much deeper the plane is where the ribbon's + side is.
+// Paper seen so nearly edge-on that the ribbon is wider holds it less tight: all
+// the way over, it would come forward through what covers it.
+vec2 paperBeside(float beside, vec2 pxA, vec2 dirPx, vec2 perpPx, float halfPx, float depthA, float depthB){
+  vec3 view = toView(fetchPosition(int(beside + 0.5) - 1));
+  vec2 px = toNdc(view) * (u_viewport * 0.5) - pxA;
+  float across = dot(px, perpPx) / halfPx;
+  float edgeDepth = mix(depthA, depthB, dot(px, dirPx) / dot(dirPx, dirPx));
+  float side = across < 0.0 ? -1.0 : 1.0;
+  return vec2(side, side * (toNdcDepth(view.z) - edgeDepth) / max(abs(across), 2.0));
+}
+
 void main(){
   v_assignment = int(a_assignment + 0.5);
   // An auxiliary crease the style hides: put every vertex of its ribbon behind
@@ -869,23 +944,34 @@ void main(){
   vec2 pxB = toNdc(viewB) * halfViewport;
   vec2 dirPx = pxB - pxA;
   float len = length(dirPx);
-  // Erode (D8), as the vector painter's erodeSegment: a flagged end is pulled
-  // toward the other by the erode distance, an unflagged end stays, and a pull
-  // that would reach the midpoint collapses the crease — both ends meet there,
-  // the ribbon has no area and nothing is drawn — where the painter drops it.
+  // The crease this ribbon is a piece of, as creaseRuns.ts's auxEdgeInk has it:
+  // its length on screen, and which of its ends retreat.
   int shrink = int(a_shrink + 0.5);
   bool shrinkA = (shrink & 1) != 0;
   bool shrinkB = (shrink & 2) != 0;
+  float crease = len * (1.0 + a_before + a_after);
+  // An auxiliary crease too short to read as a line once its ends are pulled
+  // in is not drawn.
+  if (v_assignment == ${EDGE_CODE.aux} &&
+      crease - u_erodePx * (float(shrinkA) + float(shrinkB)) < u_minAuxPx){
+    gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+    v_alongPx = 0.0;
+    return;
+  }
+  // Erode (D8), as the vector painter's erodeLine: a retreating end of the
+  // crease is pulled in by the erode distance and the ribbon keeps what that
+  // leaves of its own span, an end that stays is drawn to, and a pull that
+  // would reach the crease's midpoint collapses it — the ribbon has no area
+  // and nothing is drawn — where the painter drops it.
   float tA = 0.0;
   float tB = 1.0;
   if (u_erodePx > 0.0 && (shrinkA || shrinkB) && len > 0.0){
-    if (u_erodePx >= len * 0.5){
+    if (u_erodePx >= crease * 0.5){
       tA = 0.5;
       tB = 0.5;
     } else {
-      float t = u_erodePx / len;
-      if (shrinkA) tA = t;
-      if (shrinkB) tB = 1.0 - t;
+      if (shrinkA) tA = clamp(u_erodePx / len - a_before, 0.0, 1.0);
+      if (shrinkB) tB = 1.0 - clamp(u_erodePx / len - a_after, 0.0, 1.0);
     }
   }
   float t = atA ? tA : tB;
@@ -899,12 +985,28 @@ void main(){
   float phase = dashPhase(v_assignment, erodedLen);
   v_alongPx = (atA ? 0.0 : erodedLen) + phase;
   vec2 perpPx = len > 0.0001 ? vec2(-dirPx.y, dirPx.x) / len : vec2(0.0);
-  vec2 offsetPx = perpPx * u_halfWidthPx[v_assignment] * a_side;
+  float halfPx = u_halfWidthPx[v_assignment];
+  float side = a_side;
   // Bias toward the viewer so a crease sits on top of the face it lies on —
   // and, where the model has coplanar layers, on top of *that* face and nothing
   // behind it. See RenderSettings.creaseDepthBias. An eroded end takes the
   // depth of the point it moved to, interpolated as the rasterizer would.
-  float depth = mix(toNdcDepth(viewA.z), toNdcDepth(viewB.z), t) - u_depthBias;
+  float depthA = toNdcDepth(viewA.z);
+  float depthB = toNdcDepth(viewB.z);
+  float depth = mix(depthA, depthB, t) - u_depthBias;
+  if (a_beside.x > 0.5 && len > 0.0001){
+    vec2 own = paperBeside(a_beside.x, pxA, dirPx, perpPx, halfPx, depthA, depthB);
+    vec2 across = a_beside.y < 0.5 ? own : paperBeside(a_beside.y, pxA, dirPx, perpPx, halfPx, depthA, depthB);
+    // Two that draw one line each draw the half on their own paper. Past both
+    // papers, where they lie on one side of the line, only one of them does.
+    bool theirs = across.x != own.x || a_beside.x < a_beside.y;
+    if (a_beside.z > 0.5 && side != own.x && theirs) side = 0.0;
+    // Lay this half of the ribbon on the paper on its side: the nearer of two, or
+    // where there is none, the nearer of the planes the paper on the other goes on in.
+    vec2 deeper = side * vec2(own.y, across.y);
+    depth += own.x == across.x ? min(deeper.x, deeper.y) : own.x == side ? deeper.x : deeper.y;
+  }
+  vec2 offsetPx = perpPx * halfPx * side;
   gl_Position = vec4((pxThis + offsetPx) / halfViewport, depth, 1.0);
 }`;
 
@@ -1067,6 +1169,16 @@ export function erodePx(
   return erode * sheet * camera.scale;
 }
 
+/**
+ * The least length of an aux crease drawn in this frame, in the camera's
+ * pixels: {@link shortestAuxCrease} at its scale. 0, which draws every crease,
+ * for a renderer that does not know its sheet.
+ */
+export function minAuxPx(sheet: number, camera: Pick<CameraUniforms, 'scale'>): number {
+  if (!(sheet > 0) || !(camera.scale > 0)) return 0;
+  return shortestAuxCrease(sheet) * camera.scale;
+}
+
 /** Clamp a face-index count or offset into `[0, limit]`. */
 function clampRange(value: number, limit: number): number {
   if (!Number.isFinite(value) || value <= 0) return 0;
@@ -1085,18 +1197,23 @@ export interface MeshRendererOptions {
   perspectiveDepth?: boolean;
   /**
    * The unfolded sheet's extent in the mesh's world units (`sheetExtent`), the
-   * unit {@link RenderSettings.erode} is a fraction of. Absent or 0, erode
-   * draws nothing — a renderer that does not know its sheet cannot erode.
+   * unit {@link RenderSettings.erode} and the shortest aux crease drawn
+   * ({@link minAuxPx}) are fractions of. Absent or 0, neither applies — a
+   * renderer that does not know its sheet cannot measure by it.
    */
   sheet?: number;
 }
 
 export class MeshRenderer {
   private readonly gl: WebGL2RenderingContext;
+  /** Shared with every other mesh on the context ({@link takeMeshPrograms}). */
+  private readonly programs: MeshPrograms;
   private readonly faceProgram: WebGLProgram;
   private readonly edgeProgram: WebGLProgram;
   private readonly faceElements: WebGLBuffer;
   private readonly edgeBuffer: WebGLBuffer;
+  /** `MeshTopology.edgeBeside` for each ribbon vertex, or null for none. */
+  private readonly besideBuffer: WebGLBuffer | null = null;
   private readonly faceVao: WebGLVertexArrayObject;
   private readonly edgeVao: WebGLVertexArrayObject;
   /** `MeshTopology.maskIndices` on the GPU, behind a VAO of its own, or null for none. */
@@ -1115,8 +1232,9 @@ export class MeshRenderer {
   /** See {@link MeshRendererOptions.sheet}. */
   private readonly sheet: number;
   private readonly perspectiveDepth: boolean;
-  private readonly faceUniforms: Map<string, WebGLUniformLocation | null> = new Map();
-  private readonly edgeUniforms: Map<string, WebGLUniformLocation | null> = new Map();
+  private readonly faceUniforms: UniformLocations;
+  private readonly edgeUniforms: UniformLocations;
+  private disposed = false;
   /** The mesh's triangles, kept to cut highlight subsets from. */
   private readonly faceIndices: Uint32Array;
   private highlightElements: WebGLBuffer | null = null;
@@ -1192,8 +1310,11 @@ export class MeshRenderer {
     this.faceCount = topology.faceIndices.length;
     this.faceIndices = topology.faceIndices;
 
-    this.faceProgram = compile(gl, FACE_VERT, FACE_FRAG);
-    this.edgeProgram = compile(gl, EDGE_VERT, EDGE_FRAG);
+    this.programs = takeMeshPrograms(core);
+    this.faceProgram = this.programs.face;
+    this.edgeProgram = this.programs.edge;
+    this.faceUniforms = this.programs.faceUniforms;
+    this.edgeUniforms = this.programs.edgeUniforms;
 
     // Face pass: positions come from the texture via gl_VertexID, so the VAO
     // only holds the element buffer (no vertex attributes).
@@ -1216,10 +1337,10 @@ export class MeshRenderer {
     }
 
     // Edge pass: each drawn crease becomes a 2-triangle screen-space ribbon (6
-    // vertices), interleaved as [this, a, b, side, assignment, shrink]. Facet
-    // edges (the triangulation diagonals, 4) are skipped — they are not lines
-    // anyone drew; auxiliary creases (3) are built and clipped away by the
-    // shader unless the settings show them.
+    // vertices), interleaved as `EDGE_ATTRS` lists it. Facet edges (the
+    // triangulation diagonals, 4) are skipped — they are not lines anyone drew;
+    // auxiliary creases (3) are built and clipped away by the shader unless the
+    // settings show them.
     const { interleaved, vertexStart } = buildEdgeQuads(topology);
     this.edgeVertexCount = interleaved.length / EDGE_STRIDE;
     this.edgeVertexStart = vertexStart;
@@ -1232,6 +1353,16 @@ export class MeshRenderer {
       if (loc < 0) continue;
       gl.enableVertexAttribArray(loc);
       gl.vertexAttribPointer(loc, 1, gl.FLOAT, false, stride, offset * 4);
+    }
+    // Left out, the attribute reads 0 for every vertex, which says nothing.
+    if (topology.edgeBeside) {
+      this.besideBuffer = uploadFloats(
+        gl,
+        besideVertices(topology.edgeBeside, topology.edgeTwice, vertexStart)
+      );
+      const loc = gl.getAttribLocation(this.edgeProgram, 'a_beside');
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0);
     }
 
     gl.bindVertexArray(null);
@@ -1514,6 +1645,12 @@ export class MeshRenderer {
         this.setFloat(
           this.edgeProgram,
           this.edgeUniforms,
+          'u_minAuxPx',
+          minAuxPx(this.sheet, camera)
+        );
+        this.setFloat(
+          this.edgeProgram,
+          this.edgeUniforms,
           'u_depthBias',
           settings.creaseDepthBias ?? DEFAULT_CREASE_DEPTH_BIAS
         );
@@ -1564,11 +1701,14 @@ export class MeshRenderer {
   }
 
   dispose(): void {
+    // Once only: a second leave would take the programs from another mesh.
+    if (this.disposed) return;
+    this.disposed = true;
     const gl = this.gl;
-    gl.deleteProgram(this.faceProgram);
-    gl.deleteProgram(this.edgeProgram);
+    leaveMeshPrograms(this.programs);
     gl.deleteBuffer(this.faceElements);
     gl.deleteBuffer(this.edgeBuffer);
+    if (this.besideBuffer) gl.deleteBuffer(this.besideBuffer);
     gl.deleteVertexArray(this.faceVao);
     gl.deleteVertexArray(this.edgeVao);
     if (this.masks) {
@@ -1619,11 +1759,7 @@ export class MeshRenderer {
     this.setInt(this.edgeProgram, this.edgeUniforms, 'u_virtualDim', this.virtual?.width ?? 1);
   }
 
-  private bindCommon(
-    program: WebGLProgram,
-    cache: Map<string, WebGLUniformLocation | null>,
-    camera: CameraUniforms
-  ): void {
+  private bindCommon(program: WebGLProgram, cache: UniformLocations, camera: CameraUniforms): void {
     const gl = this.gl;
     // Position textures live in the solver's GlCore; bind them to units 0/1.
     gl.activeTexture(gl.TEXTURE0);
@@ -1719,7 +1855,7 @@ export class MeshRenderer {
 
   private location(
     program: WebGLProgram,
-    cache: Map<string, WebGLUniformLocation | null>,
+    cache: UniformLocations,
     name: string
   ): WebGLUniformLocation | null {
     let location = cache.get(name);
@@ -1730,33 +1866,18 @@ export class MeshRenderer {
     return location;
   }
 
-  private setInt(
-    p: WebGLProgram,
-    c: Map<string, WebGLUniformLocation | null>,
-    n: string,
-    v: number
-  ): void {
+  private setInt(p: WebGLProgram, c: UniformLocations, n: string, v: number): void {
     this.gl.uniform1i(this.location(p, c, n), v);
   }
-  private setFloat(
-    p: WebGLProgram,
-    c: Map<string, WebGLUniformLocation | null>,
-    n: string,
-    v: number
-  ): void {
+  private setFloat(p: WebGLProgram, c: UniformLocations, n: string, v: number): void {
     this.gl.uniform1f(this.location(p, c, n), v);
   }
-  private setVec2(
-    p: WebGLProgram,
-    c: Map<string, WebGLUniformLocation | null>,
-    n: string,
-    v: [number, number]
-  ): void {
+  private setVec2(p: WebGLProgram, c: UniformLocations, n: string, v: [number, number]): void {
     this.gl.uniform2f(this.location(p, c, n), v[0], v[1]);
   }
   private setVec3(
     p: WebGLProgram,
-    c: Map<string, WebGLUniformLocation | null>,
+    c: UniformLocations,
     n: string,
     v: readonly [number, number, number]
   ): void {
@@ -1767,14 +1888,62 @@ export class MeshRenderer {
    * the way in — the one place the two conventions meet. WebGL2 supports the
    * transpose flag (WebGL1 did not), so no shuffled copy is made per frame.
    */
-  private setMat3(
-    p: WebGLProgram,
-    c: Map<string, WebGLUniformLocation | null>,
-    n: string,
-    v: Mat3
-  ): void {
+  private setMat3(p: WebGLProgram, c: UniformLocations, n: string, v: Mat3): void {
     this.gl.uniformMatrix3fv(this.location(p, c, n), true, v as unknown as number[]);
   }
+}
+
+/** Where a program's uniforms are, by name, each found the first time it is set. */
+type UniformLocations = Map<string, WebGLUniformLocation | null>;
+
+/** The two programs a mesh is drawn with. */
+interface MeshPrograms {
+  /** What they were linked through: it knows if they have gone with their context. */
+  readonly core: GlCore;
+  readonly face: WebGLProgram;
+  readonly edge: WebGLProgram;
+  readonly faceUniforms: UniformLocations;
+  readonly edgeUniforms: UniformLocations;
+  /** The meshes that draw with them now. */
+  users: number;
+}
+
+/**
+ * The programs of each context, linked by its first mesh and deleted with its
+ * last: linking takes longer than the rest of a mesh's making, and one context
+ * can hold hundreds of meshes. Nothing of the mesh that drew last is left in
+ * them, since every render sets the uniforms it reads (in a draw batch, the
+ * first).
+ */
+const meshProgramsOn = new WeakMap<WebGL2RenderingContext, MeshPrograms>();
+
+function takeMeshPrograms(core: GlCore): MeshPrograms {
+  const { gl } = core;
+  const held = meshProgramsOn.get(gl);
+  // A context that was lost and restored is the same object without its programs.
+  if (held && !held.core.contextLost) {
+    held.users += 1;
+    return held;
+  }
+  const programs: MeshPrograms = {
+    core,
+    face: compile(gl, FACE_VERT, FACE_FRAG),
+    edge: compile(gl, EDGE_VERT, EDGE_FRAG),
+    faceUniforms: new Map(),
+    edgeUniforms: new Map(),
+    users: 1,
+  };
+  meshProgramsOn.set(gl, programs);
+  return programs;
+}
+
+function leaveMeshPrograms(programs: MeshPrograms): void {
+  programs.users -= 1;
+  if (programs.users > 0) return;
+  const { gl } = programs.core;
+  gl.deleteProgram(programs.face);
+  gl.deleteProgram(programs.edge);
+  if (meshProgramsOn.get(gl) === programs) meshProgramsOn.delete(gl);
 }
 
 function compile(

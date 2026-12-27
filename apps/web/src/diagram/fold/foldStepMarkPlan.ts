@@ -157,6 +157,15 @@ import type {
   FoldSceneCrease,
 } from '../../fold/engine/foldEngineWire';
 import {
+  between,
+  cutOf,
+  HAIRLINE,
+  stretchesBetween,
+  uncoveredStretches,
+  type Ends,
+} from '../../fold/sequence/creaseStretches';
+import { entirelyPrecreased, isCollapse } from '../../fold/sequence/foldCreaseCoverage';
+import {
   foldStateFrame,
   ringContains,
   sheetToScene,
@@ -164,15 +173,6 @@ import {
 } from '../../fold/sequence/foldStateFrame';
 import type { Point } from '../../lib/geometry';
 import { tiledOutline } from '../../lib/tiledOutline';
-import {
-  between,
-  cutOf,
-  HAIRLINE,
-  stretchesBetween,
-  uncoveredStretches,
-  type Ends,
-} from './creaseStretches';
-import { entirelyPrecreased } from './foldCreaseCoverage';
 import { foldMirrorPair } from './foldMirrorPair';
 import { sunkArea, type FoldSunkArea } from './foldSunkArea';
 import { tuckPocket, type FoldTuckPocket } from './foldTuckPocket';
@@ -624,10 +624,6 @@ const DRAWN_BY_FOLDED_CREASES: ReadonlyMap<FoldOp['kind'], TurnedCreases> = new 
   ['swivel', 'drawn'],
   ['crimp', 'left-out'],
 ]);
-
-/** Whether a step is a collapse: a crease pattern folded all at once, imported or by the Collapse tool. */
-export const isCollapse = (op: FoldOp | null | undefined): boolean =>
-  op?.kind === 'cp-jump' || op?.kind === 'collapse';
 
 /**
  * What a step's marks are drawn from: the engine's picture of it placed by

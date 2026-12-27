@@ -8,6 +8,7 @@ import {
   type AuxLine,
   type AuxOverlay,
 } from '../src/auxOverlay.js';
+import { creaseRunAt } from '../src/creaseRuns.js';
 import { EDGE_BOUNDARY_A, EDGE_BOUNDARY_B } from '../src/edgeBoundary.js';
 import { EDGE_CODE } from '../src/edgeCodes.js';
 import { meshToPaperScene, type PaperLineItem } from '../src/paperScene.js';
@@ -384,6 +385,33 @@ describe('meshTopologyFor with drawn-on aux lines', () => {
     expect(Array.from(topology.auxEnds!.slice(meshEdges))).toEqual(
       Array.from(prepared.auxOverlay!.ends)
     );
+  });
+
+  it('ends a line’s crease at the fold it crosses, and runs it on over a crease left flat', () => {
+    // The line crosses the diagonal a quarter of the way along it.
+    const cutsOver = (assignment: 'V' | 'F') => {
+      const sheet = square([
+        [
+          [0, 0.25],
+          [1, 0.25],
+        ],
+      ]);
+      sheet.edges_assignment = ['B', 'B', 'B', 'B', assignment];
+      sheet.edges_foldAngle = [null, null, null, null, assignment === 'V' ? 180 : 0];
+      const prepared = prepareFoldModel(sheet, { auxLines: true });
+      const { auxRuns } = meshTopologyFor(prepared);
+      const drawnOn = prepared.edgesVertices.length;
+      return [creaseRunAt(auxRuns!, drawnOn), creaseRunAt(auxRuns!, drawnOn + 1)];
+    };
+    const onBoundary = [true, true];
+    expect(cutsOver('V')).toEqual([
+      { before: 0, after: 0, onBoundary },
+      { before: 0, after: 0, onBoundary },
+    ]);
+    expect(cutsOver('F')).toEqual([
+      { before: 0, after: expect.closeTo(3, 5), onBoundary },
+      { before: expect.closeTo(1 / 3, 5), after: 0, onBoundary },
+    ]);
   });
 
   it('packs the ends two texels each for the edge shader', () => {

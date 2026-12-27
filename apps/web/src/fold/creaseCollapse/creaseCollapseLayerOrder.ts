@@ -1,20 +1,23 @@
 /**
- * Edit layer order… in a Collapse's Choose layer order
- * (`implementation-plans/fold-order-constraints.md`): when a Collapse lands
- * in more orders than anyone would page through, the Layer order dialog
- * chooses among them by constraints. This is its ask of the dialog, and what
- * of the answer the step takes.
+ * Edit layer order… in a Collapse's window and its Choose layer order
+ * (`implementation-plans/fold-order-constraints.md`,
+ * `implementation-plans/fold-keep-still-layers.md`): when a Collapse lands in
+ * more orders than anyone would page through, or in another than the one it
+ * keeps, the Layer order dialog chooses among them by constraints. This is
+ * its ask of the dialog, and what of the answer the step takes.
  *
  * - **What the dialog analyses** is the engine's opening of the order on
  *   screen (`collapseLayerOpening`), as Adjust order's of a state
  *   (`foldAdjustOrderRequest`): the paper collapsed with that order, no
  *   Rotate (the Collapse keeps its pose), no record. Nothing is held: a
  *   Collapse chooses its whole order, so the dialog offers every order the
- *   ‹ n of m › lists, and those its search never reached.
+ *   ‹ n of m › lists, those its search never reached, and those left out as
+ *   they move layers that could stay.
  * - **What Apply hands back** is the relations chosen, for the engine's pick
  *   to turn into the Collapse's op (`chosen`); an Apply that changed nothing
- *   is the order on screen (`shown`), which Use this order would commit.
- *   Anything else commits nothing and leaves the review as it was.
+ *   is the order on screen (`shown`), which Collapse, or Use this order,
+ *   would commit. Anything else commits nothing and leaves the window as it
+ *   was.
  *
  * Pure: no React, no store, no engine.
  */

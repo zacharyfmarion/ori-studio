@@ -7,6 +7,7 @@ import {
   MeshRenderer,
   buildEdgeQuads,
   erodePx,
+  minAuxPx,
   type MeshTopology,
   type RenderSettings,
 } from '../src/webgl/meshRenderer.js';
@@ -14,6 +15,7 @@ import type { GlCore } from '../src/webgl/glCore.js';
 import { viewRotation, type CameraUniforms } from '../src/webgl/camera.js';
 import { EDGE_CODE } from '../src/edgeCodes.js';
 import { EDGE_BOUNDARY_A, EDGE_BOUNDARY_B } from '../src/edgeBoundary.js';
+import { packCreaseRuns, shortestAuxCrease } from '../src/creaseRuns.js';
 
 // WebGL2 does not exist in Node, so this covers the *command stream* the renderer
 // issues rather than the pixels it produces: which clears happen, and which slice
@@ -502,13 +504,22 @@ function fanTopology(): MeshTopology {
   };
 }
 
-/** The `shrink` attribute of every ribbon vertex of edge `edge`. */
-function shrinkOf(quads: ReturnType<typeof buildEdgeQuads>, edge: number): number[] {
+/** One attribute, by its place in the layout, of every ribbon vertex of edge `edge`. */
+function attributeOf(
+  quads: ReturnType<typeof buildEdgeQuads>,
+  edge: number,
+  offset: number
+): number[] {
   const out: number[] = [];
   for (let v = quads.vertexStart[edge]!; v < quads.vertexStart[edge + 1]!; v += 1) {
-    out.push(quads.interleaved[v * EDGE_STRIDE + 5]!);
+    out.push(quads.interleaved[v * EDGE_STRIDE + offset]!);
   }
   return out;
+}
+
+/** The `shrink` attribute of every ribbon vertex of edge `edge`. */
+function shrinkOf(quads: ReturnType<typeof buildEdgeQuads>, edge: number): number[] {
+  return attributeOf(quads, edge, 5);
 }
 
 describe('building the edge ribbons', () => {
@@ -536,6 +547,25 @@ describe('building the edge ribbons', () => {
     // The aux spoke: on the border at the corner, and at the centre it meets
     // the mountain, which is where its layer ends.
     expect(shrinkOf(quads, 5)).toEqual(Array(6).fill(EDGE_BOUNDARY_A | EDGE_BOUNDARY_B));
+  });
+
+  it('carries how far an aux edge’s crease goes on past it, and none for any other edge', () => {
+    const topology = fanTopology();
+    const auxRuns = packCreaseRuns(
+      Array.from(topology.edgeAssignments, (code) =>
+        code === EDGE_CODE.aux ? { before: 0.5, after: 3, onBoundary: [false, true] } : null
+      )
+    )!;
+    const quads = buildEdgeQuads({ ...topology, auxRuns });
+    const [before, after] = [6, 7];
+    expect(attributeOf(quads, 5, before)).toEqual(Array(6).fill(0.5));
+    expect(attributeOf(quads, 5, after)).toEqual(Array(6).fill(3));
+    // The crease's ends, which the model states, in place of the edge's own.
+    expect(shrinkOf(quads, 5)).toEqual(Array(6).fill(EDGE_BOUNDARY_B));
+    for (const edge of [0, 4]) {
+      expect(attributeOf(quads, edge, before)).toEqual(Array(6).fill(0));
+      expect(attributeOf(quads, edge, after)).toEqual(Array(6).fill(0));
+    }
   });
 });
 
@@ -662,6 +692,23 @@ describe('drawing the aux pass and the erode', () => {
       null
     );
     expect(floats.get('u_erodePx')).toBe(0);
+  });
+
+  it('holds the shortest aux crease drawn to its share of the sheet at every zoom', () => {
+    const { core, floats } = recorder();
+    const renderer = new MeshRenderer(core, fanTopology(), { sheet: 400 });
+    const settings = { ...SETTINGS, showEdges: true };
+    renderer.render({ ...CAMERA, scale: 0.5 }, settings, null);
+    expect(floats.get('u_minAuxPx')).toBeCloseTo(shortestAuxCrease(200), 12);
+    renderer.render({ ...CAMERA, scale: 2 }, settings, null);
+    expect(floats.get('u_minAuxPx')).toBeCloseTo(shortestAuxCrease(800), 12);
+  });
+
+  it('draws every aux crease in a frame that does not know its sheet', () => {
+    expect(minAuxPx(0, { scale: 2 })).toBe(0);
+    const { core, floats } = recorder();
+    new MeshRenderer(core, fanTopology()).render(CAMERA, { ...SETTINGS, showEdges: true }, null);
+    expect(floats.get('u_minAuxPx')).toBe(0);
   });
 });
 

@@ -5,6 +5,7 @@
  * fold, never at a crossing. The same over the real engine is
  * `fold/canvas/foldPaneErode.wasm.test.ts`.
  */
+import { creaseRuns } from '@treemaker/origami-simulator';
 import { describe, expect, it } from 'vitest';
 import type {
   OristudioCpFoldedPaperFace,
@@ -13,7 +14,7 @@ import type {
 import type { Point } from '../../lib/geometry';
 import type { PaperLineItem, PaperScene } from '../../lib/paper/paperScene';
 import { erodeLine } from '../../lib/paper/paperSvg';
-import { auxLineEnds, auxLineRuns, creaseRuns, flatEdgeRuns, runEnds } from './foldedCreaseRuns';
+import { auxLineEnds, auxLineRuns, flatEdgeRuns, runEnds } from './foldedCreaseRuns';
 import { foldedFlatPaperScene } from './foldedFlatScene';
 import { kernelFace, precreasedBook, PRECREASED_BOOK } from './foldedPrecrease.fixtures';
 

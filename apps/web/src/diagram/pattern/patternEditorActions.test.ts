@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   openCpEditor,
   type CpEditorDraft,
+  type CpEditorDrawing,
   type CpEditorRequest,
 } from '../../cp-editor/cpEditorGateway';
 import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
@@ -46,6 +47,8 @@ vi.mock('./commitPattern', async (original) => ({
 const state = () => useWorkspaceStore.getState();
 const DRAFT = {} as CpEditorDraft;
 const { signal } = new AbortController();
+/** The step before is in the project: finding it asks the editor's engine nothing. */
+const noKernel = () => Promise.reject(new Error('No engine'));
 
 const DRAWN = cpDocumentAsset('drawn', 7);
 const ASSETS: Record<string, DiagramAsset> = { drawn: DRAWN };
@@ -73,7 +76,8 @@ async function asked(
 }
 const empty = (id: string) => createStep(() => id);
 const step = (id: string) => cpStep(id);
-const sheets = (sheetCount: number) => ({ sheetCount }) as CpSheetIndex;
+const sheets = (sheetCount: number) =>
+  ({ sheets: { sheetCount } as CpSheetIndex }) as CpEditorDrawing;
 /** The card the steps grid shows for a step. */
 function card(stepId: string): HTMLElement {
   const element = document.createElement('div');
@@ -227,7 +231,7 @@ describe('what it starts on', () => {
     const steps = [ownedStep('owned', 'drawn'), linkedStep('linked')];
     const waiting = (await asked(steps, 'linked')).start;
     if (!('find' in waiting)) throw new Error('it should look for the sheets first');
-    const found = await waiting.find();
+    const found = await waiting.find(noKernel);
     expect(found?.byline).toBe('from step 2, changed in Edit since');
     expect(found?.document.crease_pattern.line_segments).toHaveLength(6);
     // They are known now.
@@ -238,7 +242,7 @@ describe('what it starts on', () => {
     inEdit(TWO_SQUARES, null);
     const find = async (steps: DiagramEntry[]) => {
       const { start } = await asked(steps, 'linked');
-      return 'find' in start ? start.find() : undefined;
+      return 'find' in start ? start.find(noKernel) : undefined;
     };
     expect(await find([ownedStep('owned', 'drawn'), linkedStep('linked')])).toMatchObject({
       byline: 'from step 1',

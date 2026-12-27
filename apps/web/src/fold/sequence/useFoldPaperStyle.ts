@@ -6,17 +6,7 @@ import {
 import type { PaperStyle } from '../../lib/paper/paperStyle';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { shownFoldSequence } from '../../store/workspaceStore/foldState';
-import {
-  FOLD_DEFAULT_PAPER_STYLE,
-  type FoldSequenceDocument,
-} from '../document/foldSequenceDocument';
-
-/** The style a sequence keeps, or the default for one that has none yet (or for no sequence). */
-export function foldStoredPaperStyle(
-  document: FoldSequenceDocument | null | undefined
-): ResolvedDocumentPaperStyle {
-  return document?.style ?? FOLD_DEFAULT_PAPER_STYLE;
-}
+import { foldStoredPaperStyle } from '../document/foldSequenceDocument';
 
 /** The style the shown sequence keeps, as the Paper tab's Style shows it. */
 export function useFoldStoredPaperStyle(): ResolvedDocumentPaperStyle {

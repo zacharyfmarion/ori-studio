@@ -91,9 +91,11 @@ export type FoldStepPleatEnd = 'valley' | 'mountain';
 /**
  * Where a Fold Collapse's new lines were drawn (`drawn_on`, since
  * 2026-12-10): on neither pane — no line drawn —, the folded pane, the crease
- * pattern, or both.
+ * pattern, or both; or, whatever it changed, all of it in the crease pattern
+ * editor's window (Draw pattern…).
  */
-export type FoldStepCollapseDrawnOn = 'none' | 'folded' | 'crease_pattern' | 'both';
+export type FoldStepCollapseDrawnOn =
+  'none' | 'folded' | 'crease_pattern' | 'both' | 'pattern_editor';
 
 /**
  * What a Fold Collapse held still (`hold`, since 2026-12-11): paper picked
@@ -322,6 +324,12 @@ export type DiagramStepOpenedVia = 'keyboard' | 'double_click' | 'card' | 'comma
  * the Step pane's or the Layers pane's field.
  */
 export type DiagramInstructionEditedVia = 'card' | 'step_pane' | 'layers_pane';
+
+/** How a step's number in a text was linked to its step — by typing it, or from the list of steps — or let go. */
+export type DiagramStepLinkAction = 'typed' | 'picked' | 'unlinked';
+
+/** The text the number is in: a step's instruction, a callout's or a label's. */
+export type DiagramStepLinkPlace = 'instruction' | 'callout' | 'label';
 
 /** Which half of the detail a step opened in. */
 export type DiagramStepOpenedMode = 'pose' | 'annotate';
@@ -1121,7 +1129,19 @@ export type LandingFeatureId =
 
 /** Export target formats (the file's kind only — never its name or contents). */
 export type ExportFormat =
-  'osf' | 'tm5' | 'tm4' | 'cp' | 'fold' | 'bps' | 'ori' | 'orh' | 'svg' | 'png' | 'zip' | 'pdf';
+  | 'osf'
+  | 'tm5'
+  | 'tm4'
+  | 'cp'
+  | 'fold'
+  | 'bps'
+  | 'ori'
+  | 'orh'
+  | 'svg'
+  | 'png'
+  | 'zip'
+  | 'pdf'
+  | 'mp4';
 
 /** Formats the folded-form (simulator) export offers. */
 export type FoldedFormExportFormat = 'fold' | 'obj' | 'stl';
@@ -1297,8 +1317,12 @@ export type SettingsSectionName =
 /** The surfaces a document object can pin a paper-style field on. */
 export type PaperOverrideSurface = 'inline-simulation' | 'folded-3d' | 'folded-flat';
 
-/** The surfaces that pick a document's own paper style: the Diagram's Page pane and Fold's Paper pane. */
-export type PaperStyleSurface = 'diagram' | 'fold';
+/**
+ * The surfaces that pick from a document's paper styles: the Diagram's Page
+ * pane and Fold's Paper pane, for the document, and the video's window, for
+ * the video alone.
+ */
+export type PaperStyleSurface = 'diagram' | 'fold' | 'video';
 
 /** The surfaces that export a paper picture through the shared painter. */
 export type PaperExportSurface =
@@ -1492,7 +1516,7 @@ export type CommandGroup = 'file' | 'edit' | 'view' | 'cp' | 'bp' | 'optimize' |
  */
 export type ContextMenuSurface =
   | 'crease-pattern'
-  // The crease pattern editor's window, over the Diagram.
+  // The crease pattern editor's window, over the Diagram or Fold.
   | 'pattern-editor'
   | 'bp-packing'
   | 'tree'
@@ -1965,7 +1989,8 @@ export const ANALYTICS_EVENTS = {
    * one of these. `last_save` is how the last press of Export went: `none`,
    * `cancelled` (the save dialog was dismissed), `failed`, or `stopped` (closed
    * while a ZIP's pages were still painting). Changed their mind, against
-   * something in the way.
+   * something in the way. Fold's is a tab of its export window: only when it is
+   * the one on show as that closes.
    */
   paperExportDismissed: 'paper export dismissed',
   /**
@@ -2219,6 +2244,8 @@ export const ANALYTICS_EVENTS = {
   diagramStepOpened: 'diagram step opened',
   /** A step's instruction written, once a sitting at a field: whether writing on the cards is found and used. */
   diagramInstructionEdited: 'diagram instruction edited',
+  /** A step's number in a text linked to its step, or let go: whether links are used, and by which way in. */
+  diagramStepLinkChanged: 'diagram step link changed',
   /** An uploaded picture turned or flipped from the step detail or the Step pane. */
   diagramPicturePosed: 'diagram picture posed',
   /** A step's fresh flat pose carried from the step before it, or why not: whether the carry lands. */
@@ -2421,6 +2448,41 @@ export const ANALYTICS_EVENTS = {
    * counted the press.
    */
   foldSequenceSentToEdit: 'fold sequence sent to edit',
+  /**
+   * A Fold sequence was saved as one FOLD file from its export window, and how
+   * many steps fold in it, bucketed. How often the file is wanted beside the
+   * window's video (`fold video exported`) and step pictures (`paper exported`):
+   * the file service's `file exported` fires for the same save, and for Edit's
+   * FOLD files too. Never a title.
+   */
+  foldSequenceExported: 'fold sequence exported',
+  /**
+   * A Fold sequence or a diagram (`workspace`) was saved as a video from its
+   * export window: the step on screen or all of them (`scope`), the tab's
+   * choices, whether its paper style is another than the document's own
+   * (`style_changed`) and which of the list it is (`style`), whether the model
+   * was turned from the angle it opens at (`turned`), whether any step in it
+   * cuts to its result instead of moving (`cuts`), and, bucketed, how many
+   * steps it plays and how long it took to make. Which choices earn their
+   * place, how often the motion falls back to a cut, and whether making one is
+   * quick on people's own machines. The file service's `file exported` fires
+   * for the same save. Never a title, a step's words, a style's name or the
+   * angle, nor the pixels, the rate, the color or the seconds chosen.
+   */
+  foldVideoExported: 'fold video exported',
+  /**
+   * The reader closed an export window from its Video tab without saving a
+   * file: one left from another tab, or by saving another kind of file, sends
+   * nothing. `last_save` is how the last press of Export went: never pressed,
+   * the save dialog dismissed, failed, or stopped.
+   */
+  foldVideoExportDismissed: 'fold video export dismissed',
+  /**
+   * Something in an export window's Video tab failed, by `stage`: reading the steps'
+   * motion, drawing their diagrams or the preview, making the file, or saving
+   * it. The error itself goes to Sentry. Never the message.
+   */
+  foldVideoExportFailed: 'fold video export failed',
   /**
    * Fold steps became Diagram steps (fold-workspace plan D17): sent from
    * Fold — the step on screen, or the active path up to it — or pulled by the
@@ -2958,6 +3020,15 @@ export const CP_EXACT_SOLVE_MS_BUCKETS = [250, 1000, 2500, 5000, 10000, 15000, 2
  */
 export const CP_DETECT_INFERENCE_MS_BUCKETS = [
   250, 500, 1000, 2500, 5000, 10000, 30000, 60000,
+] as const;
+
+/**
+ * Threshold ladder for how long a Fold video took to make, in milliseconds. The
+ * goal is a one-minute video in 15 seconds or less on a fast laptop; the rungs
+ * above it say how far off that slower machines and longer sequences are.
+ */
+export const FOLD_VIDEO_ENCODE_MS_BUCKETS = [
+  1000, 2500, 5000, 15000, 30000, 60000, 120000, 300000,
 ] as const;
 
 /**

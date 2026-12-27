@@ -14,6 +14,7 @@ import {
   toViewSpace,
   projectViewPoint,
   shadeFor,
+  shownNormal,
   edgeBoundaryFlags,
   EDGE_BOUNDARY_A,
   EDGE_BOUNDARY_B,
@@ -288,7 +289,9 @@ export function spatialPaperScene(
     const front = (y[0] - x[0]) * (z[1] - x[1]) - (y[1] - x[1]) * (z[0] - x[0]) < 0;
     return {
       side: front ? ('front' as const) : ('back' as const),
-      shade: style.light.enabled ? shadeFor(normal, light, lightStrength(style.light)) : 1,
+      shade: style.light.enabled
+        ? shadeFor(shownNormal(normal, front ? 1 : -1), light, lightStrength(style.light))
+        : 1,
     };
   });
   projected.triangles.forEach((ids, t) =>

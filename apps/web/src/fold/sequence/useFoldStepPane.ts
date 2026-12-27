@@ -12,6 +12,7 @@ import { foldCommand } from '../foldActions';
 import { foldBlockedHere, type FoldBlockedReason } from '../insert/foldInsertPlacement';
 import { FOLD_STEP_SUMMARY_QUERY } from '../session/foldStateQueries';
 import { useFoldStateQuery } from '../session/useFoldSession';
+import { cpOriginOf } from '../stepWords';
 import { foldActionsAt, foldCommandActionId } from './foldCommands';
 import { foldCompoundPaneRows } from './foldCompoundRows';
 import type { FoldEntryStatus } from './foldSequencePath';
@@ -59,6 +60,7 @@ export function useFoldStepPane(view: FoldSequenceView): FoldStepPaneModel {
     const summary = summarised?.summary ?? null;
     const imported =
       node !== null && !isLockedStep(node) && node.op.kind === 'cp-jump' ? node.op : null;
+    const origin = imported && cpOriginOf(imported);
     const compound = entry ? foldCompoundPaneRows(entry.session.compound) : undefined;
     // Its own refusal only: a step broken above it says so instead.
     const cap = entry?.status === 'broken' ? entry.session.refusal?.cap : undefined;
@@ -74,7 +76,7 @@ export function useFoldStepPane(view: FoldSequenceView): FoldStepPaneModel {
             diff: summary && !imported ? foldCreaseDiff(summary, frame?.creases ?? null) : null,
             status: paneStatus(entry.status),
             ...(cap ? { cap } : {}),
-            ...(imported ? { origin: imported.origin } : {}),
+            ...(origin ? { origin } : {}),
             ...(compound ? { compound } : {}),
           }
         : null;

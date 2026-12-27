@@ -9,6 +9,7 @@ import { trackDiagramStepAdded, trackDiagramStepShownAs } from '../../analytics'
 import type { CpEditorCommit, CpEditorDraft } from '../../cp-editor/cpEditorGateway';
 import { insideEvenOdd } from '../../cp-workspace/picking/polygonContains';
 import { boundariesMatch } from '../../cp-workspace/regions/regionReference';
+import { patternSheetsRefusal } from '../../cp-workspace/sheets/patternSheetsRefusal';
 import i18n from '../../i18n';
 import { humanizeError } from '../../lib/toastMessages';
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -284,23 +285,6 @@ async function capturePattern(
       await client.freeDocument(loaded.handle);
     }
   });
-}
-
-/**
- * Why a pattern with `count` sheets cannot be a step's, or null for one: what
- * the button that lands it says while it cannot.
- */
-export function patternSheetsRefusal(count: number, t: TFunction): string | null {
-  if (count === 1) return null;
-  return count === 0
-    ? t(
-        'panels:diagram.pattern.noSheet',
-        'No sheet of paper was found: the pattern needs a closed border'
-      )
-    : t(
-        'panels:diagram.pattern.severalSheets',
-        'A step shows one sheet of paper: delete the others'
-      );
 }
 
 function doesNotFold(t: TFunction): string {

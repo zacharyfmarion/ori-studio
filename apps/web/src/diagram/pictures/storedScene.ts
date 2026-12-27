@@ -6,6 +6,7 @@
 import { withLinesDrawnLate, type PaperScene } from '@treemaker/origami-simulator';
 import { withJoinedOutlines, withOutlinesOverLayers } from '../../lib/paper/layerOutlines';
 import { readPaperScene } from '../../lib/paper/paperSceneValidate';
+import { isAuxLine, withWholeCreases } from '../../lib/paper/wholeCreases';
 import type { DiagramScenePicture } from '../document/diagramDocument';
 import { NEWER_PAPER_FACES, readPaperFaces } from '../document/paperFacesFile';
 import { paperLayers } from './paperLayers';
@@ -38,17 +39,30 @@ export function storedScene(picture: DiagramScenePicture): PaperScene | null {
  * - A flat fold's outlines go over the layers they bound ({@link outlined}):
  *   one captured before the folded figure's did loses the notches its existing
  *   creases left in them.
+ * - A folded figure's aux lines state their whole creases
+ *   (`withWholeCreases`), read here off all of it, before a window or a mark
+ *   leaves some of it out. A crease pattern's do not.
  *
- * Its bounds and what it shows are the stored scene's: only the order of its
- * lines changes, and how their ends meet. Read once per picture object.
+ * Its bounds and items are the stored scene's: only the order of its lines
+ * changes, how their ends meet, and what they say of their creases. Read once
+ * per picture object.
  */
-export function paintedScene(picture: DiagramScenePicture, simulated: boolean): PaperScene | null {
-  const painted = simulated ? simulatedScenes : outlinedScenes;
-  if (painted.has(picture)) return painted.get(picture)!;
+export function paintedScene(
+  picture: DiagramScenePicture,
+  { pattern, simulated = false }: { pattern: boolean; simulated?: boolean }
+): PaperScene | null {
+  const scene = redrawnScene(picture, simulated);
+  return scene && !pattern ? withWholeCreases(scene) : scene;
+}
+
+/** A picture's stored scene, its lines in the order and with the ends a capture made now gives them. */
+function redrawnScene(picture: DiagramScenePicture, simulated: boolean): PaperScene | null {
+  const redrawn = simulated ? simulatedScenes : outlinedScenes;
+  if (redrawn.has(picture)) return redrawn.get(picture)!;
   const stored = storedScene(picture);
   const scene =
     stored && (simulated ? withLinesDrawnLate(stored) : outlined(stored, picture.paperFaces));
-  painted.set(picture, scene);
+  redrawn.set(picture, scene);
   return scene;
 }
 
@@ -69,11 +83,21 @@ function outlined(scene: PaperScene, paperFaces: string | undefined): PaperScene
 /**
  * Whether two pictures are painted alike, item for item, neither simulated:
  * one picture, or a fold captured again as it was, which an earlier build
- * stored in another order.
+ * stored in another order, and without saying how long a crease partly under
+ * paper is (`withCreasesStated`). So what aux lines say of their creases is
+ * not compared: it can take a dot off the picture, and moves nothing in it.
  */
 export function paintedAlike(one: DiagramScenePicture, other: DiagramScenePicture): boolean {
   if (one.key === other.key) return true;
-  const [a, b] = [paintedScene(one, false), paintedScene(other, false)];
-  // Read back, so that both name their items' fields in one order.
-  return !!a && !!b && JSON.stringify(readPaperScene(a)) === JSON.stringify(readPaperScene(b));
+  const [a, b] = [itemsPainted(one), itemsPainted(other)];
+  return a !== null && a === b;
+}
+
+/** A picture's scene as {@link paintedAlike} compares it: null for one that does not read. */
+function itemsPainted(picture: DiagramScenePicture): string | null {
+  const scene = redrawnScene(picture, false);
+  if (!scene) return null;
+  const items = scene.items.map((item) => (isAuxLine(item) ? { ...item, whole: undefined } : item));
+  // Read back, so that two pictures name their items' fields in one order.
+  return JSON.stringify(readPaperScene({ ...scene, items }));
 }

@@ -2,7 +2,6 @@ import {
   Undo2,
   BookImage,
   Download,
-  Images,
   RotateCcwSquare,
   RotateCw,
   Send,
@@ -10,6 +9,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { FoldActionIcon as FoldActionIconName } from '../../fold/foldActions';
+import { DrawPatternIcon } from '../ui/DrawPatternIcon';
 import { FoldKindMark } from './FoldKindMark';
 
 /** Repeat's icon, on the rail and beside a label: the diagram's repeat symbol. */
@@ -42,16 +42,17 @@ export function FoldActionIcon({ icon, size = 14 }: { icon: FoldActionIconName; 
       return <Undo2 size={size} aria-hidden="true" />;
     case 'repeat':
       return <FoldRepeatGlyph size={size} />;
+    case 'draw-pattern':
+      // The Diagram's icon for the same verb.
+      return <DrawPatternIcon size={size} />;
     case 'import-cp':
       return <Upload size={size} aria-hidden="true" />;
     case 'send-to-edit':
       return <Send size={size} aria-hidden="true" />;
     case 'send-to-diagram':
       return <BookImage size={size} aria-hidden="true" />;
-    case 'export-fold':
+    case 'export':
       return <Download size={size} aria-hidden="true" />;
-    case 'export-steps':
-      return <Images size={size} aria-hidden="true" />;
     case 'delete':
       return <Trash2 size={size} aria-hidden="true" />;
   }

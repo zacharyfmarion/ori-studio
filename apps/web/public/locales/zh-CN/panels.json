@@ -1095,6 +1095,7 @@
       "goToEdit": "前往编辑",
       "lightingChanged": "光照已更改",
       "link": "链接…",
+      "linkBroken": "链接的步骤已删除",
       "locked": "由更新版本的 Ori Studio 创建",
       "lockedTurn": "由更新版本的 Ori Studio 创建",
       "missing": "图样缺失",
@@ -1866,6 +1867,15 @@
       "reveal": "层次显示",
       "revealHint": "拖动以显示层次 · 滚动以缩放"
     },
+    "stepLink": {
+      "broken": "链接的步骤已删除。请选择其他步骤，或直接改写。",
+      "button": "步骤编号",
+      "first": "单击一个步骤",
+      "hint": "链接到步骤 (#)",
+      "last": "单击范围的最后一步",
+      "list": "链接到步骤",
+      "unlink": "取消链接"
+    },
     "stepPane": {
       "allSteps": "所有步骤",
       "annotate": "标注",
@@ -2026,8 +2036,7 @@
       "brokenHint": "此步骤已无法折叠。",
       "deleteStep": "删除此步骤",
       "deleteStepAndFollowing": "删除此步骤及之后的步骤",
-      "exportFold": "导出 FOLD…",
-      "exportSteps": "导出步骤…",
+      "drawPatternTitle": "绘制下一步的完整折痕图",
       "foldKind": "折法",
       "importCp": "导入 CP…",
       "lockedHint": "此步骤由更新版本的 Ori Studio 创建。",
@@ -2077,7 +2086,6 @@
       "update": "从展开图更新"
     },
     "header": {
-      "moreExports": "更多导出方式",
       "moreVerbs": "导入、发送和导出",
       "moreVerbsButExport": "展开、导入和发送"
     },
@@ -2252,6 +2260,8 @@
       "collapse": "沿已保存的展开图收拢。",
       "collapseAdding": "收拢，并添加新折痕。",
       "collapseCreases": "沿已有折痕收拢。",
+      "collapseMarks": "沿新折痕折叠后展开。",
+      "collapseUnfolds": "沿已有折痕展开。",
       "cpJump": "按导入的折痕图折叠。",
       "crimp": {
         "inside": {

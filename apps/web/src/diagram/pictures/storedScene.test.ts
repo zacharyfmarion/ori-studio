@@ -11,9 +11,14 @@ import {
   threadedStrip,
 } from '../../cp-workspace/folded/foldedPrecrease.fixtures';
 import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
-import type { PaperLineItem, PaperScene } from '../../lib/paper/paperScene';
+import type { PaperItem, PaperLineItem, PaperScene, ScenePoint } from '../../lib/paper/paperScene';
+import { face, line, sceneOf } from '../../lib/paper/paperScene.fixtures';
+import { withWholeCreases } from '../../lib/paper/wholeCreases';
 import { flatScenePicture } from '../capture/captureFolded';
+import { storableScene } from '../capture/captureGeometry';
 import type { DiagramLayerSpread, DiagramScenePicture } from '../document/diagramDocument';
+import { storedSceneJson } from '../document/diagramFile';
+import { scenePicture } from '../document/diagramSteps.fixtures';
 import { NEWER_PAPER_FACES, readPaperFaces } from '../document/paperFacesFile';
 import { olderCapture } from './olderCapture.fixtures';
 import { paintedAlike, paintedScene, storedScene } from './storedScene';
@@ -27,6 +32,10 @@ function capture(
   if (captured.kind !== 'picture' || captured.picture.kind !== 'scene') throw new Error('a scene');
   return captured.picture;
 }
+
+/** A folded picture as it is painted, and its stored scene painted with nothing mended. */
+const painted = (picture: DiagramScenePicture) => paintedScene(picture, { pattern: false });
+const asStored = (picture: DiagramScenePicture) => withWholeCreases(storedScene(picture)!);
 
 const edges = (scene: PaperScene | null): PaperLineItem[] =>
   scene!.items.filter(
@@ -44,8 +53,8 @@ describe('a flat fold an earlier build captured', () => {
         const now = capture(kernel, rotationDeg, spread);
         const older = olderCapture(now);
         expect(storedScene(older)).not.toEqual(storedScene(now));
-        expect(paintedScene(older, false)).toEqual(storedScene(now));
-        expect(paintedScene(now, false)).toEqual(storedScene(now));
+        expect(painted(older)).toEqual(asStored(now));
+        expect(painted(now)).toEqual(asStored(now));
       }
     }
   });
@@ -53,9 +62,9 @@ describe('a flat fold an earlier build captured', () => {
   it('is painted as stored where nothing says which of its faces are one layer', () => {
     const older = olderCapture(capture(precreasedBook()));
     const { paperFaces: _faces, ...faceless } = older;
-    expect(paintedScene(faceless, false)).toBe(storedScene(faceless));
+    expect(painted(faceless)).toBe(asStored(faceless));
     const newer = { ...older, paperFaces: '{"points":[],"rings":[],"levels":[],"later":1}' };
-    expect(paintedScene(newer, false)).toBe(storedScene(newer));
+    expect(painted(newer)).toBe(asStored(newer));
   });
 
   it('keeps its lines’ own ends in a Default spread, whose capture joins only what it cuts', () => {
@@ -66,24 +75,23 @@ describe('a flat fold an earlier build captured', () => {
     // What a Default spread's faces are told by: where each is drawn, whole.
     const drawn = rings.map((ring) => ring.map((index) => points[index]!.slice(2)));
     const spread = { ...older, paperFaces: JSON.stringify({ ...read.faces, drawn }) };
-    const painted = paintedScene(spread, false);
-    expect(edges(painted).every(({ joined }) => joined === undefined)).toBe(true);
-    expect(painted!.items.map(({ kind }) => kind)).toEqual(
-      paintedScene(older, false)!.items.map(({ kind }) => kind)
+    expect(edges(painted(spread)).every(({ joined }) => joined === undefined)).toBe(true);
+    expect(painted(spread)!.items.map(({ kind }) => kind)).toEqual(
+      painted(older)!.items.map(({ kind }) => kind)
     );
   });
 
   it('is read once, and leaves its stored scene as it was', () => {
     const older = olderCapture(capture(precreasedBook()));
     const stored = JSON.stringify(storedScene(older));
-    expect(paintedScene(older, false)).toBe(paintedScene(older, false));
+    expect(painted(older)).toBe(painted(older));
     expect(JSON.stringify(storedScene(older))).toBe(stored);
   });
 
   it('is not taken for a simulated capture, whose lines are drawn by their own rule', () => {
     const older = olderCapture(capture(precreasedBook()));
-    const simulated = paintedScene(older, true);
-    expect(simulated).not.toBe(paintedScene(older, false));
+    const simulated = paintedScene(older, { pattern: false, simulated: true });
+    expect(simulated).not.toBe(painted(older));
     expect(edges(simulated).every(({ joined }) => joined === undefined)).toBe(true);
   });
 });
@@ -95,6 +103,39 @@ describe('two pictures painted alike', () => {
     expect(older.key).not.toBe(now.key);
     expect(paintedAlike(older, now)).toBe(true);
     expect(paintedAlike(now, older)).toBe(true);
+  });
+
+  it('are one fold where only this build’s says how long a crease partly out of sight is', () => {
+    // On a sheet 1000 across, a crease 6 long whose second half is on paper a flap covers.
+    const flap: ScenePoint[] = [
+      [13, 0],
+      [200, 0],
+      [200, 25],
+      [13, 25],
+    ];
+    const { items, ...scene } = storableScene(
+      sceneOf(
+        [
+          line('aux', [10, 10], [13, 10], { onBoundary: [true, false] }),
+          line('aux', [13, 10], [16, 10], { onBoundary: [false, true], hidden: true }),
+          face([flap]),
+        ],
+        1000
+      )
+    );
+    const [crease, paper] = items as [PaperLineItem, PaperItem];
+    expect(crease.whole).toEqual({ a: [10, 10], b: [16, 10], onBoundary: [true, true] });
+    const { whole: _whole, ...unsaid } = crease;
+    const picture = (key: string, line: PaperLineItem): DiagramScenePicture => ({
+      ...scenePicture(key),
+      sceneJson: storedSceneJson({ ...scene, items: [line, paper] })!,
+    });
+    const [older, now] = [picture('scene-older', unsaid), picture('scene-now', crease)];
+    expect(painted(older)).not.toEqual(painted(now));
+    expect(paintedAlike(older, now)).toBe(true);
+    // A line that is somewhere else is another picture's.
+    const moved = picture('scene-moved', { ...unsaid, a: [9, 10] });
+    expect(paintedAlike(moved, now)).toBe(false);
   });
 
   it('are not two that show anything else', () => {
@@ -127,7 +168,7 @@ describe('two pictures painted alike', () => {
       sceneJson: JSON.stringify({ ...scene, items: inOnePiece }),
     });
     expect(older.paperFaces).toBeDefined();
-    expect(edges(paintedScene(older, false))).toHaveLength(edges(storedScene(now)).length - 2);
+    expect(edges(painted(older))).toHaveLength(edges(storedScene(now)).length - 2);
     expect(paintedAlike(older, now)).toBe(false);
   });
 });

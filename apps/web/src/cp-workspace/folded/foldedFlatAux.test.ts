@@ -90,6 +90,32 @@ describe('foldedFlatAuxSegments', () => {
     expect(foldedFlatAuxSegments(scene, 0.35)).toEqual([]);
   });
 
+  it('leaves out a crease too short to read as a line, and not the end of a longer one', () => {
+    // The sheet is 100: 0.75 of it is the shortest. One 0.7 long, one 0.8.
+    const short = twoFlaps([
+      { from: point(10, 10), to: point(10.7, 10), face: A },
+      { from: point(10, 30), to: point(10.8, 30), face: A },
+    ]);
+    expect(flat(foldedFlatAuxSegments(short, 0))).toEqual([[10, 30, 10.8, 30]]);
+    // A gap at each end takes from it: 0.2 off either end of 1.1.
+    const gap = twoFlaps([{ from: point(0, 10), to: point(1.1, 10), face: A }]);
+    expect(foldedFlatAuxSegments(gap, 0.004)).toEqual([]);
+    expect(foldedFlatAuxSegments(gap, 0.003)).toHaveLength(1);
+    // A crease of A's that B covers but for 0.3 of it is 20.3 long.
+    const covered = twoFlaps([{ from: point(39.7, 20), to: point(60, 20), face: A }]);
+    expect(flat(foldedFlatAuxSegments(covered, 0))).toEqual([[39.7, 20, 40, 20]]);
+  });
+
+  it('measures a crease cut where another crosses it as one', () => {
+    const pieces = [0, 0.5, 1].map((x) => ({
+      from: point(10 + x, 20),
+      to: point(10.5 + x, 20),
+      face: A,
+    }));
+    expect(foldedFlatAuxSegments(twoFlaps(pieces), 0)).toHaveLength(3);
+    expect(foldedFlatAuxSegments(twoFlaps(pieces.slice(1, 2)), 0)).toHaveLength(0);
+  });
+
   it('drops a line whose face shows nowhere', () => {
     const scene = twoFlaps([{ from: point(45, 10), to: point(55, 30), face: A }]);
     expect(foldedFlatAuxSegments(scene, 0)).toEqual([]);

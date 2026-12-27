@@ -8,6 +8,7 @@ import {
   type FoldToolWindowView,
 } from '../tools/foldToolWindow';
 import type { FoldCreaseCollapseWindowView } from './creaseCollapseToolWindow';
+import type { FoldCollapseConstraints } from './useFoldCreaseCollapseConstraints';
 
 const t = i18n.t.bind(i18n);
 
@@ -69,6 +70,16 @@ const HOST = { coarse: false, alt: 'Option' };
 
 const status = (collapse: Partial<FoldCreaseCollapseWindowView>) =>
   foldToolWindow(t, view(collapse), verbs(), HOST)!.creaseCollapse;
+
+/** Edit layer order… as the canvas gives it: another order to choose, the one on screen landed. */
+const layerOrder = (over: Partial<FoldCollapseConstraints> = {}): FoldCollapseConstraints => ({
+  ready: true,
+  busy: false,
+  failed: null,
+  open: vi.fn(() => true),
+  prefetch: vi.fn(),
+  ...over,
+});
 
 /** Everything the window draws below the Crease row, which a change of mode must leave as it is. */
 function belowModeRow(model: FoldToolWindowModel) {
@@ -176,7 +187,7 @@ describe('the Collapse tool’s window', () => {
     const bound = verbs();
     for (const held of [
       {},
-      { creases: 3, status: 'landed' as const, orders: 2 },
+      { creases: 3, status: 'landed' as const, orders: 2, layerOrder: layerOrder() },
       { creases: 1, status: 'refused' as const, problem: 'vertex' as const },
       { creases: 2, refusedLine: 'creases-nothing' as const, throughAll: true },
     ]) {
@@ -207,6 +218,62 @@ describe('the Collapse tool’s window', () => {
     expect(status({ creases: 3, status: 'landed', orders: 17 })?.status).toBe(
       'Folds flat, 17 layer orders.'
     );
+  });
+
+  it('opens the Layer order dialog on the order on screen, while there is another to choose', () => {
+    const order = layerOrder();
+    const landed = { creases: 3, status: 'landed' as const, orders: 1 };
+    const button = (
+      collapse: Partial<FoldCreaseCollapseWindowView>,
+      extra: Partial<FoldToolWindowView> = {}
+    ) => foldToolWindow(t, view(collapse, extra), verbs(), HOST)!.footer!.layerOrder!;
+    // The creases keep one order, and stack in others too: the words say no more than before.
+    const kept = button({ ...landed, layerOrder: order });
+    expect(kept).toMatchObject({ label: 'Edit layer order…', disabled: false });
+    expect(status({ ...landed, layerOrder: order })?.status).toBe('Folds flat.');
+    kept.open();
+    expect(order.open).toHaveBeenCalledTimes(1);
+    kept.prefetch?.();
+    expect(order.prefetch).toHaveBeenCalledTimes(1);
+    // Greyed in its place: nothing set, being worked out, refused, one order only, or in 3D.
+    for (const collapse of [
+      {},
+      { creases: 1, status: 'working' as const },
+      { creases: 1, status: 'refused' as const, problem: 'vertex' as const },
+      landed,
+      { ...landed, layerOrder: null },
+      { ...landed, spatial: true },
+      // The order on screen has not landed, or the dialog is open on it.
+      { ...landed, layerOrder: layerOrder({ ready: false }) },
+      { ...landed, layerOrder: layerOrder({ busy: true }) },
+    ]) {
+      expect(button(collapse)).toMatchObject({ label: 'Edit layer order…', disabled: true });
+    }
+    expect(button({ ...landed, layerOrder: order }, { readOnly: 'locked' }).disabled).toBe(true);
+  });
+
+  it('says why the Layer order dialog did not open, or its order was not added, and still collapses', () => {
+    const landed = { creases: 3, status: 'landed' as const, orders: 1 };
+    const failed = (at: FoldCollapseConstraints['failed']) =>
+      foldToolWindow(
+        t,
+        view({ ...landed, layerOrder: layerOrder({ failed: at }) }),
+        verbs(),
+        HOST
+      )!;
+    expect(failed('open').creaseCollapse).toMatchObject({
+      status: 'The Layer order dialog can’t read this step’s layers.',
+      refused: true,
+    });
+    expect(failed('apply').creaseCollapse).toMatchObject({
+      status: 'That order could not be added as a step. Open the dialog and try again.',
+      refused: true,
+    });
+    // The order on screen is still the one Collapse adds, and the dialog can be asked again.
+    expect(failed('apply').footer).toMatchObject({
+      layerOrder: { disabled: false },
+      commit: { disabled: false },
+    });
   });
 
   it('says why the creases set do not fold, and refuses to collapse them', () => {

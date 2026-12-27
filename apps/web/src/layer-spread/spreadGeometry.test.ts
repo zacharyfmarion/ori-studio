@@ -5,6 +5,7 @@ import type { SpreadGeometry } from '../cp-workspace/renderer/programs/spreadPro
 import type { PaperLineItem, PaperLineRole } from '../lib/paper/paperScene';
 import { DEFAULT_PAPER_STYLE, type PaperStyle } from '../lib/paper/paperStyle';
 import { PAPER_STYLE_POLICIES } from '../lib/paper/paperStyleResolve';
+import { creaseJoins } from '../lib/paper/wholeCreases';
 import {
   connectedPaperScene,
   type ConnectedDrawing,
@@ -219,6 +220,42 @@ describe('a live spread drawn straight from its mesh', () => {
     // The creases eroded, so the comparison reaches ends the mesh does not hold.
     expect(drawn!.faces[1]!.strokes.depth![4]).toBeGreaterThan(14 / 60);
     expectSameDrawing(drawn!, paintedSpreadGeometry(scene, ERODING, ink));
+  });
+
+  it('leaves out an aux crease too short to read as a line, and no piece of a longer one', () => {
+    const full = sampleScene();
+    // On the top face, on a sheet of 100: one 0.6 long, and two pieces, 0.4 and 0.5, of one 0.9 long.
+    const aux = (from: number, to: number, y: number): ConnectedInk => ({
+      face: 2,
+      a: [from, y, 60],
+      b: [to, y, 60],
+      line: {
+        kind: 'line',
+        role: 'aux',
+        face: 2,
+        a: [from, y],
+        b: [to, y],
+        hidden: false,
+        onBoundary: [false, false],
+      },
+    });
+    const pieces = [aux(40, 40.6, 130), aux(40, 40.4, 135), aux(40.4, 40.9, 135)];
+    const ink = [...full.connected.ink.filter(({ line }) => line.role !== 'aux'), ...pieces];
+    const auxJoins = creaseJoins(
+      pieces.map(({ line: { a, b, onBoundary }, face }) => ({ a, b, onBoundary, layer: face })),
+      1e-3
+    );
+    const scene = connectedPaperScene(
+      { ...full.connected, ink, auxJoins },
+      100
+    ) as ConnectedPaperScene;
+    const policy = { policy: PAPER_STYLE_POLICIES.fold };
+    const drawn = meshSpreadGeometry(scene, DEFAULT_PAPER_STYLE, policy)!;
+    const { a, count } = drawn.faces[2]!.strokes;
+    // The triangle's three sides, then the two pieces.
+    expect(count).toBe(5);
+    expect([a[7], a[9]]).toEqual([135, 135]);
+    expectSameDrawing(drawn, paintedSpreadGeometry(scene, DEFAULT_PAPER_STYLE, policy));
   });
 
   it('draws what is left when a host leaves lines out', () => {

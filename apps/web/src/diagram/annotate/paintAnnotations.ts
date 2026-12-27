@@ -191,6 +191,7 @@ export function placeAnnotations(
             project: ([x, y]) => [box.x + x * k, box.y + y * k],
             unitsPerPt: k * PT_TO_CSS_PX,
             keepHiddenFaces: true,
+            foldedFigure: false,
           })
         : '';
       const xrays = windows

@@ -35,6 +35,7 @@ import {
   pagePtPerPx,
   paperSceneToSvg,
 } from '../../lib/paper/paperSvg';
+import { sceneCutTo } from '../../lib/paper/wholeCreases';
 import {
   isPictureAsset,
   posedRenderOf,
@@ -315,7 +316,7 @@ export function sceneCulledTo(scene: PaperScene, cull: PictureBox | null | undef
       extent.minY <= box.maxY
     );
   });
-  return items.length === scene.items.length ? scene : { ...scene, items };
+  return items.length === scene.items.length ? scene : sceneCutTo(scene, items);
 }
 
 /** What an item of a scene covers, in scene px. */
@@ -353,7 +354,7 @@ export function paintScene(
   cull: PictureBox | null = null
 ): PaintedPicture | null {
   const measure = sceneMeasure(pattern);
-  const read = paintedScene(picture, simulated);
+  const read = paintedScene(picture, { pattern, simulated });
   if (!read) return null;
   const scene = storedSceneUnderMarks(sceneCulledTo(read, cull), covering);
   const surface = diagramScenePaintStyle(style, pattern);

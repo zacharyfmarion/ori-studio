@@ -296,6 +296,7 @@ describe('sceneUnderMarks', () => {
         project: (point) => point,
         unitsPerPt: 1,
         keepHiddenFaces: false,
+        foldedFigure: true,
       }
     );
     const pen = `stroke="${DEFAULT_PAPER_STYLE.edges.color}" stroke-width="${DEFAULT_PAPER_STYLE.edges.width.toFixed(2)}"`;
@@ -323,6 +324,7 @@ describe('sceneUnderMarks', () => {
         project: (point) => point,
         unitsPerPt: 1,
         keepHiddenFaces: false,
+        foldedFigure: true,
       }
     );
     expect(body).toContain('x1="60.00" y1="50.00" x2="100.00" y2="50.00"');
