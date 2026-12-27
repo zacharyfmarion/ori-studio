@@ -1,4 +1,4 @@
-import type { Ref } from 'react';
+import type { CSSProperties, Ref } from 'react';
 import styles from './Slider.module.css';
 
 interface SliderProps {
@@ -16,6 +16,8 @@ interface SliderProps {
    * the number.
    */
   'aria-valuetext'?: string;
+  /** `lg` for a phone: the same track, as tall to press as a touch target, with a thumb to match. */
+  size?: 'md' | 'lg';
   className?: string;
   /**
    * The track's paint in place of the accent fill up to the value: `transparent`
@@ -45,6 +47,7 @@ export function Slider({
   disabled = false,
   'aria-label': ariaLabel,
   'aria-valuetext': ariaValueText,
+  size = 'md',
   className = '',
   background,
   ref,
@@ -63,12 +66,15 @@ export function Slider({
       aria-label={ariaLabel}
       aria-valuetext={ariaValueText}
       className={`${styles.slider} ${className}`.trim()}
+      data-size={size}
       onChange={(event) => onChange(Number(event.target.value))}
-      style={{
-        background:
-          background ??
-          `linear-gradient(to right, var(--accent-primary) 0% ${fillPercent}%, var(--border-subtle) ${fillPercent}% 100%)`,
-      }}
+      style={
+        {
+          '--track':
+            background ??
+            `linear-gradient(to right, var(--accent-primary) 0% ${fillPercent}%, var(--border-subtle) ${fillPercent}% 100%)`,
+        } as CSSProperties
+      }
     />
   );
 }

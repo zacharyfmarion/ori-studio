@@ -6,7 +6,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { X } from 'lucide-react';
+import { ChevronLeft, X } from 'lucide-react';
 import {
   registerModalHistory,
   registerModalShortcuts,
@@ -27,9 +27,12 @@ import styles from './ModalFrame.module.css';
  * - `viewport`: the whole window, less a 16px gutter, for an editor. When its
  *   bar runs out of room the title gives way before the detail. A phone on its
  *   side is wider than 720px and short: there it is the whole screen as well.
- *   The app's messages come up above its foot.
+ *   The app's messages come up above its foot;
+ * - `window`: nearly all of the window, up to 1960 × 1280, for a place with
+ *   sections of its own (Settings). The whole screen on a phone, on its side
+ *   too, and there its bar has a finger's height and centres its title.
  */
-export type ModalFrameSize = 'form' | 'workspace' | 'viewport';
+export type ModalFrameSize = 'form' | 'workspace' | 'viewport' | 'window';
 
 /**
  * When the frame is the whole screen: below 720px wide, the References
@@ -38,29 +41,36 @@ export type ModalFrameSize = 'form' | 'workspace' | 'viewport';
  */
 export const MODAL_FULL_SCREEN_QUERY = '(max-width: 720px)';
 
-function fullScreenQuery(): MediaQueryList | null {
-  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    ? window.matchMedia(MODAL_FULL_SCREEN_QUERY)
-    : null;
+/** When a `window` frame is: on a short screen too, as a phone on its side is. Held to the stylesheets the same way. */
+export const WINDOW_FULL_SCREEN_QUERY = '(max-width: 720px), (max-height: 500px)';
+
+/** A media query to follow; one that never matches where they can't be asked. */
+function following(query: string) {
+  const ask = (): MediaQueryList | null =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia(query)
+      : null;
+  return {
+    subscribe: (onChange: () => void): (() => void) => {
+      const list = ask();
+      list?.addEventListener('change', onChange);
+      return () => list?.removeEventListener('change', onChange);
+    },
+    matches: () => ask()?.matches ?? false,
+  };
 }
 
-function subscribeFullScreen(onChange: () => void): () => void {
-  const query = fullScreenQuery();
-  query?.addEventListener('change', onChange);
-  return () => query?.removeEventListener('change', onChange);
-}
+const fullScreen = following(MODAL_FULL_SCREEN_QUERY);
+const windowFullScreen = following(WINDOW_FULL_SCREEN_QUERY);
 
 /**
  * Whether a modal frame is the whole screen now, following the window: for
  * a dialog that lays out differently there (one pane at a time, D6). False
  * where media queries can't be asked, so a headless render lays out wide.
  */
-export function useModalFullScreen(): boolean {
-  return useSyncExternalStore(
-    subscribeFullScreen,
-    () => fullScreenQuery()?.matches ?? false,
-    () => false
-  );
+export function useModalFullScreen(size: ModalFrameSize = 'form'): boolean {
+  const { subscribe, matches } = size === 'window' ? windowFullScreen : fullScreen;
+  return useSyncExternalStore(subscribe, matches, () => false);
 }
 
 /**
@@ -73,6 +83,19 @@ export type ModalFrameLayout = 'stack' | 'fill';
 export interface ModalFrameProps {
   /** Names the dialog and its close button, and heads the bar. */
   title: string;
+  /**
+   * What heads the bar in place of the title, for a dialog that shows one
+   * thing at a time: the section of Settings on a phone's screen.
+   */
+  heading?: string;
+  /** Before the title, on a screen wider than a phone: a picture of what the dialog is. */
+  icon?: ReactNode;
+  /**
+   * The way back to what the dialog showed before, at the bar's start. A
+   * `window` on a phone keeps its place free without one, so the title is
+   * centred either way.
+   */
+  back?: { label: string; onBack: () => void };
   /**
    * The id of the element in the body that says what the dialog is about,
    * its description to assistive tech (`aria-describedby`): for a dialog
@@ -150,6 +173,9 @@ export interface ModalFrameProps {
  */
 export function ModalFrame({
   title,
+  heading = title,
+  icon,
+  back,
   describedBy,
   lead,
   detail,
@@ -188,9 +214,19 @@ export function ModalFrame({
   const [foot, setFoot] = useState<HTMLElement | null>(null);
   useToastsAbove(size === 'viewport' ? foot : null);
 
-  const heading = (
+  const head = (
     <>
-      <span className={styles.title}>{title}</span>
+      {back && (
+        <IconButton size="sm" className={styles.back} aria-label={back.label} onClick={back.onBack}>
+          <ChevronLeft size={20} />
+        </IconButton>
+      )}
+      {icon !== undefined && (
+        <span className={styles.icon} aria-hidden="true">
+          {icon}
+        </span>
+      )}
+      <span className={styles.title}>{heading}</span>
       {lead !== undefined && <div className={styles.lead}>{lead}</div>}
       {detail !== undefined && <span className={styles.detail}>{detail}</span>}
     </>
@@ -224,10 +260,11 @@ export function ModalFrame({
       >
         <ModalLayerContext.Provider value={layer}>
           <div className={styles.bar} data-rows={rows || undefined} data-dialog-verbs="">
-            {rows ? <div className={styles.head}>{heading}</div> : heading}
+            {rows ? <div className={styles.head}>{head}</div> : head}
             {tools !== undefined && <div className={styles.tools}>{tools}</div>}
             <IconButton
               size="sm"
+              className={styles.close}
               aria-label={t('dialogs:common.closeNamed', 'Close {{name}}', { name: title })}
               onClick={onClose}
             >
