@@ -40,6 +40,9 @@ export const FOLD_VIDEO_FPS = 30;
 /** The short edge, in pixels, of a picture whose lines are as wide as the style says. */
 export const FOLD_VIDEO_PEN_EDGE = 540;
 
+/** How much of the picture a card of a diagram takes up whose marks are as heavy as the video's: heavier than the lines of the paper. */
+export const FOLD_VIDEO_CARD_SHARE = 0.75;
+
 export interface FoldVideoStep {
   /** Its number in the strip; null for a step that only turns the model. */
   number: number | null;

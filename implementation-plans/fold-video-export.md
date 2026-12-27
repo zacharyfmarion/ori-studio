@@ -4,8 +4,8 @@ Status: built, 2026-12-24. On 2026-12-25 came sizes, a resolution, your own spee
 background color and the diagram of each step; then the same export from the Diagram,
 a paper style, and crease patterns above the model (part 7). On 2026-12-26 each
 workspace's exports moved into one window with tabs, of which Video is one (part 6);
-then everything in a Shorts video with crease patterns got larger, and YouTube videos
-got them too, right of the model (part 7).
+then everything in a Shorts video with crease patterns got larger, YouTube videos got
+them too, right of the model, and their lines became as heavy as the model's (part 7).
 
 ## Goal
 
@@ -317,6 +317,15 @@ by where they lie. Front side up and never turned. It changes with the words. Th
 draws it, so a new style or size costs no wait. A step that is only a picture shows
 the pattern its link keeps, on paper too, with no crease marked as its own.
 
+Each of its lines is as heavy as the same line on the model (`foldVideoPatternOverPaper.ts`).
+What is folded is an edge there, so no fold is thinner than the style's edges; the creases
+the step makes are as heavy as its marks; the creases the paper has already, and the edge
+of the sheet, are in their own pens. In the style's own pens alone a fold was half as heavy
+as the model's edges, under a pixel wide at 1080p, and a new crease half as heavy as its
+line on the model. Dashes that heavy are long, and the creases of a beak would be solid, or
+its mountains look like valleys: a crease too short to show its dash has it shortened to
+fit, and centred on its dot, as a diagram centres a short mountain line.
+
 Where it goes is decided by the file's proportions (`foldVideoPatternPlace`), and all of
 the layout is in `foldVideoLayout.ts`:
 
@@ -459,6 +468,7 @@ answered it).
 - [x] The film: steps with their own opening, pose, drawing and outline; fades
 - [x] A crease pattern above the model
 - [x] The same beside it in a wide picture, and more of a phone's picture used
+- [x] Its lines as heavy as the model's
 - [x] The outline of a zoomed step, and drawings that bring their own paper
 - [x] A diagram read into a film: folds, turns, stills, words
 - [x] Each picture's camera and drawing, checked against the stored picture
