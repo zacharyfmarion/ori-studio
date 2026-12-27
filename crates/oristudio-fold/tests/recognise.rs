@@ -339,29 +339,48 @@ fn a_step_that_is_no_fold_is_unknown() {
     assert!(step.start.is_none());
 }
 
-/// A crease pattern drawn anywhere on the page, at any size, with y down.
-#[test]
-fn a_pattern_is_read_wherever_it_is_drawn() {
-    let (from, to) = reversed(ReverseKind::Inside);
-    let place = |[x, y]: Point| [x * 400.0 - 150.0, 90.0 - y * 400.0];
-    let mut pattern = pattern_of(&to);
+/// The step to `to`, its crease pattern drawn on a page, with y down.
+fn step_drawn(from: &State, to: &State, place: impl Fn(Point) -> Point) -> Step {
+    let mut pattern = pattern_of(to);
     pattern.space = ImportSpace::Model;
     for segment in &mut pattern.segments {
         segment.from = place(segment.from);
         segment.to = place(segment.to);
     }
-    let mut picture = picture_of(&to);
+    let mut picture = picture_of(to);
     for face in &mut picture.faces {
         face.at = place(face.at);
     }
-    for outline in &mut picture.painted {
-        for p in outline {
-            *p = place(*p);
-        }
+    for p in picture.painted.iter_mut().flatten() {
+        *p = place(*p);
     }
-    let step = told(Some(&from), &pattern, &picture);
+    let step = told(Some(from), &pattern, &picture);
+    let laid = Isometry(step.laid);
+    for p in [[0.0, 0.0], [0.3, 0.1], [0.7, 0.4]] {
+        assert!(close(laid.apply(place(p)), p), "{p:?} at {:?}", laid);
+    }
+    step
+}
+
+/// A crease pattern drawn anywhere on the page, at any size.
+#[test]
+fn a_pattern_is_read_wherever_it_is_drawn() {
+    let (from, to) = reversed(ReverseKind::Inside);
+    let step = step_drawn(&from, &to, |[x, y]| [x * 400.0 - 150.0, 90.0 - y * 400.0]);
     assert_eq!(named(&step), "inside-reverse");
     assert!(same_paper(&step.state, &to));
+}
+
+/// A long sheet drawn standing up is the same sheet.
+#[test]
+fn a_pattern_drawn_the_other_way_up_is_read_as_the_sheet_lies() {
+    let sheet = Sheet::rectangle(1.0, 0.6).map(|sheet| State::flat(sheet, StartSide::Front));
+    let Ok(Ok(sheet)) = sheet else {
+        panic!("{sheet:?}");
+    };
+    let to = valley(&sheet, x_eq(0.3), [0.1, 0.5]);
+    let step = step_drawn(&sheet, &to, |[x, y]| [y * 400.0, x * 400.0]);
+    assert_eq!(named(&step), "valley");
 }
 
 #[test]
@@ -381,6 +400,67 @@ fn a_first_step_is_folded_as_its_picture_shows() {
     let no_picture = Picture::default();
     let refused = recognise(Some(&book()), &other, &no_picture, &Limits::default()).err();
     assert_eq!(refused.map(|e| e.code()), Some("import_shape_mismatch"));
+}
+
+/// A step can show the sheet open, with the folds that come next drawn on it.
+/// The paper has only the creases it had.
+#[test]
+fn folds_drawn_on_an_open_sheet_are_still_to_be_made() {
+    let square = cases::square();
+    let book = book();
+    let drawn_on = |sheet: &State, from: Option<&State>, folds: &State| {
+        let picture = Picture {
+            open: true,
+            ..picture_of(sheet)
+        };
+        told(from, &pattern_of(folds), &picture)
+    };
+    let marks = |step: &Step| -> Vec<[Point; 2]> {
+        let marks = step.state.crease_marks().iter();
+        assert!(step.state.faces().len() == 1);
+        marks.map(|mark| [mark.a, mark.b]).collect()
+    };
+    for from in [None, Some(&square)] {
+        let step = drawn_on(&square, from, &book);
+        assert_eq!(named(&step), "nothing");
+        assert!(marks(&step).is_empty());
+        assert_eq!(named(&checked(&step.state, &book)), "valley");
+    }
+
+    // Where it is creased already, it stays so: there, and no further.
+    let middle = all(x_eq(0.5), [0.75, 0.5], Direction::Valley);
+    let whole = precrease(&square, &middle).state;
+    let pinch = Extent::Segment {
+        from: [0.5, 0.3],
+        to: [0.5, 0.6],
+    };
+    let pinched = square.precrease_extent(&middle, &pinch);
+    let pinched = pinched.unwrap_or_else(|e| panic!("{e}")).state;
+    for (from, [bottom, top]) in [(&whole, [0.0, 1.0]), (&pinched, [0.3, 0.6])] {
+        let step = drawn_on(&square, Some(from), &book);
+        assert_eq!(named(&step), "nothing");
+        let [[a, b]] = marks(&step)[..] else {
+            panic!("{:?}", marks(&step));
+        };
+        let [low, high] = if a[1] < b[1] { [a, b] } else { [b, a] };
+        assert!(close(low, [0.5, bottom]) && close(high, [0.5, top]));
+        assert_eq!(named(&checked(&step.state, &book)), "valley");
+    }
+
+    // Opened again, turned over, and to be folded another way.
+    let cupboard = valley(
+        &valley(&whole, x_eq(0.25), [0.1, 0.5]),
+        x_eq(0.75),
+        [0.9, 0.5],
+    );
+    let step = drawn_on(&square.turn_over(), Some(&book), &cupboard);
+    assert_eq!(named(&step), "unfold");
+    assert_eq!(marks(&step).len(), 1);
+    assert_eq!(step.state.seen_front_up(step.state.root()), Some(false));
+    assert_eq!(
+        named(&checked(&step.state, &cupboard.turn_over())),
+        "mountain + mountain"
+    );
 }
 
 /// A fold landed again leaves what it was found to leave, however its faces

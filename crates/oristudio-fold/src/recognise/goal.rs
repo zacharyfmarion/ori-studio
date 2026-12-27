@@ -23,6 +23,7 @@ use super::change::{Change, FlatPaper, Point};
 use super::layers::{self, both};
 use super::moving::STILL;
 use super::picture::{Look, Picture};
+use super::{Done, Step};
 use crate::complete::{CompletionLimits, Completions, FixedKind, FixedPair};
 use crate::import::keep::{Layers, kept_order};
 use crate::import::{CreasePatternInput, HeldPoint, ImportRefusal, ImportTarget, ImportedPattern};
@@ -72,6 +73,16 @@ impl Goal {
             most_held: Some(Box::new(most_held)),
             ..read(HeldPoint::Sheet(still))?
         })
+    }
+
+    /// The step it is, `done` having led to `state`.
+    pub(super) fn step(&self, start: Option<State>, done: Done, state: State) -> Step {
+        Step {
+            start,
+            done,
+            state,
+            laid: self.pattern.laid(),
+        }
     }
 
     fn seen_in(mut pattern: ImportedPattern, picture: &Picture) -> Goal {

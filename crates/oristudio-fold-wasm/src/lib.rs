@@ -65,8 +65,9 @@
 //!   /** What took the paper from `from` to a step drawn as a crease pattern, as
 //!    *  steps, each landed ([`recognise`], which says what the numbers are). */
 //!   recognise(from: number | undefined, lines: Float64Array, kinds: Uint8Array,
-//!     faces: Float64Array, painted: Float64Array, painted_ends: Uint32Array):
-//!     Outcome<{ state: number; start: number | null; done: FoldDone; folds: FoldFound[] }>;
+//!     faces: Float64Array, painted: Float64Array, painted_ends: Uint32Array, open: boolean):
+//!     Outcome<{ state: number; start: number | null; done: FoldDone; folds: FoldFound[];
+//!     laid: number[] }>;
 //!   /** Landmarks with provenance and visibility; marks are sheet points. */
 //!   landmarks(state: number, marks: Point[]): Landmarks;
 //!   /** The face seen at a model-frame point, and the sheet point there. */

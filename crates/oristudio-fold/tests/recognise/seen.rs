@@ -56,6 +56,7 @@ pub fn picture_of(state: &State) -> Picture {
     Picture {
         faces: (0..faces.len()).map(shown).collect(),
         painted,
+        open: false,
     }
 }
 

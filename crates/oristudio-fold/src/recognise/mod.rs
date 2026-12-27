@@ -100,6 +100,9 @@ pub struct Step {
     /// The step's own pattern folded, its layers as the folds found leave
     /// them: what the next step is read after.
     pub state: State,
+    /// Where the pattern lies on the state's sheet: `x' = a x + b y + c`,
+    /// `y' = d x + e y + f`, as `[a, b, c, d, e, f]`.
+    pub laid: [f64; 6],
 }
 
 /// What takes `from` to the step drawn as `pattern`, of which `picture` is the
@@ -111,14 +114,16 @@ pub fn recognise(
     picture: &Picture,
     limits: &Limits,
 ) -> Result<Step, ImportRefusal> {
-    let goal = Goal::read(pattern, from, picture)?;
+    let open = match picture.open {
+        true => Some(creases::before_folding(pattern, from)?),
+        false => None,
+    };
+    let goal = Goal::read(open.as_ref().unwrap_or(pattern), from, picture)?;
     let step = match from {
         Some(from) => between(from, &goal, limits),
-        None => goal.state(None, &limits.orders).map(|state| Step {
-            start: None,
-            done: Done::Nothing,
-            state,
-        }),
+        None => goal
+            .state(None, &limits.orders)
+            .map(|state| goal.step(None, Done::Nothing, state)),
     };
     step.ok_or_else(|| goal.refusal(&limits.orders))
 }
@@ -151,11 +156,8 @@ fn as_held(from: &State, goal: &Goal, limits: &Limits) -> Option<Step> {
     if aim.change_from(&FlatPaper::of_state(from))?.is_none() {
         let state = goal.like(from, &limits.orders)?;
         let precreases = creases::precreases(from, &state, &aim, limits);
-        return Some(Step {
-            start: None,
-            done: precreases.map_or(Done::Nothing, Done::Creased),
-            state,
-        });
+        let done = precreases.map_or(Done::Nothing, Done::Creased);
+        return Some(goal.step(None, done, state));
     }
     let folds = |state: &State| Search::new(&aim, limits).run(state);
     let mut start = None;
@@ -179,24 +181,16 @@ fn as_held(from: &State, goal: &Goal, limits: &Limits) -> Option<Step> {
         let simpler =
             |undone: &Vec<Found>| strain.is_none_or(|strain| self::strain(undone) < strain);
         if let Some(undone) = undone(from, own, &limits).filter(simpler) {
-            return Some(Step {
-                start: layers::relaid(from, &undone.last()?.state),
-                done: Done::Undone(undone),
-                state: own.clone(),
-            });
+            let start = layers::relaid(from, &undone.last()?.state);
+            return Some(goal.step(start, Done::Undone(undone), own.clone()));
         }
     }
     Some(match found {
-        Some(folds) => Step {
-            start,
-            state: goal.like(&folds.last()?.state, &limits.orders)?,
-            done: Done::Folded(folds),
-        },
-        None => Step {
-            start: None,
-            done: Done::Unknown,
-            state: own()?.clone(),
-        },
+        Some(folds) => {
+            let state = goal.like(&folds.last()?.state, &limits.orders)?;
+            goal.step(start, Done::Folded(folds), state)
+        }
+        None => goal.step(None, Done::Unknown, own()?.clone()),
     })
 }
 

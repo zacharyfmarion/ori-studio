@@ -35,6 +35,9 @@ pub struct Picture {
     /// crease pattern's coordinates. Paper that shows nowhere may be left out.
     /// Empty when it is not known, and then the levels say what shows.
     pub painted: Vec<Vec<Point>>,
+    /// It shows the sheet lying open with the pattern drawn on it, so the
+    /// pattern's mountains and valleys are folds still to be made.
+    pub open: bool,
 }
 
 /// One face of a picture of folded paper.

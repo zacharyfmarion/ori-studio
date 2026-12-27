@@ -1255,6 +1255,12 @@ impl ImportedPattern {
         self.placement.to_sheet(p)
     }
 
+    /// Where the input lies on the sheet, [`Self::to_sheet`] as a map:
+    /// `x' = a x + b y + c`, `y' = d x + e y + f`, as `[a, b, c, d, e, f]`.
+    pub fn laid(&self) -> [f64; 6] {
+        self.placement.affine()
+    }
+
     /// A sheet point in the input's coordinates.
     pub fn to_input(&self, p: Point) -> Point {
         self.placement.to_input(p)

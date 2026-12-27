@@ -33,6 +33,9 @@ pub struct Recognised {
     /// The folds made, each on the one before. Those `undone` lead from
     /// `state` back to the start, and are undone from the last to the first.
     pub folds: Vec<FoldFound>,
+    /// Where the pattern lies on the sheet: `x' = a x + b y + c`,
+    /// `y' = d x + e y + f`, as `[a, b, c, d, e, f]`.
+    pub laid: [f64; 6],
 }
 
 /// `oristudio_fold::recognise::Done`, without its folds.
@@ -90,12 +93,14 @@ impl Bridge {
             Some(parent) => self.land_all(parent, found)?,
             None => Some(Vec::new()),
         };
+        let laid = step.laid;
         Ok(Outcome::Ok(match folds {
             Some(folds) => Recognised {
                 state,
                 start,
                 done,
                 folds,
+                laid,
             },
             None => {
                 start.map(|start| self.release(start));
@@ -104,6 +109,7 @@ impl Bridge {
                     start: None,
                     done: What::Unknown,
                     folds: Vec::new(),
+                    laid,
                 }
             }
         }))
@@ -188,9 +194,15 @@ fn kind_of(kind: u8) -> Result<ImportKind, BridgeError> {
 }
 
 /// Its picture: five numbers a face ([`SeenFace`]), a point of it, how it is
-/// turned, how deep it lies and whether its front shows; and the outlines it
-/// paints, two numbers a corner, each up to where in the corners it ends.
-fn picture_of(faces: &[f64], painted: &[f64], ends: &[u32]) -> Result<Picture, BridgeError> {
+/// turned, how deep it lies and whether its front shows; the outlines it
+/// paints, two numbers a corner, each up to where in the corners it ends; and
+/// whether it shows the sheet open, its folds only drawn on it.
+fn picture_of(
+    faces: &[f64],
+    painted: &[f64],
+    ends: &[u32],
+    open: bool,
+) -> Result<Picture, BridgeError> {
     let (faces, rest) = faces.as_chunks::<5>();
     let (corners, odd) = painted.as_chunks::<2>();
     if !rest.is_empty() || !odd.is_empty() {
@@ -219,6 +231,7 @@ fn picture_of(faces: &[f64], painted: &[f64], ends: &[u32]) -> Result<Picture, B
     Ok(Picture {
         faces: faces.iter().map(seen).collect(),
         painted: painted.ok_or_else(|| malformed("an outline ends past the corners there are"))?,
+        open,
     })
 }
 
@@ -231,6 +244,7 @@ impl FoldEngine {
     /// What takes the paper from `from` to the step drawn as these lines, of
     /// which this is the picture: `Outcome<FoldRecognised>` in TS. See
     /// [`pattern_of`] and [`picture_of`] for the numbers.
+    #[allow(clippy::too_many_arguments)] // Rows of numbers cross to wasm only as arguments.
     pub fn recognise(
         &mut self,
         from: Option<u32>,
@@ -239,9 +253,10 @@ impl FoldEngine {
         faces: &[f64],
         painted: &[f64],
         painted_ends: &[u32],
+        open: bool,
     ) -> Result<JsValue, JsValue> {
         let step = pattern_of(lines, kinds)
-            .and_then(|pattern| Ok((pattern, picture_of(faces, painted, painted_ends)?)));
+            .and_then(|pattern| Ok((pattern, picture_of(faces, painted, painted_ends, open)?)));
         let recognised =
             step.and_then(|(pattern, picture)| self.inner.recognise(from, &pattern, &picture));
         to_js_value(&recognised.map_err(bridge_error)?)
@@ -269,8 +284,9 @@ mod tests {
         assert!(pattern_of(&[0.0; 4], &[4]).is_err());
 
         let corners: Vec<f64> = (0..14).map(f64::from).collect();
-        let picture = picture_of(&[0.5, 0.25, 3.0, 2.0, 1.0], &corners, &[3, 7]);
+        let picture = picture_of(&[0.5, 0.25, 3.0, 2.0, 1.0], &corners, &[3, 7], true);
         let picture = picture.unwrap_or_default();
+        assert!(picture.open);
         assert_eq!(
             picture.faces,
             [SeenFace {
@@ -283,8 +299,8 @@ mod tests {
         let sizes: Vec<usize> = picture.painted.iter().map(Vec::len).collect();
         assert_eq!(sizes, [3, 4]);
         assert_eq!(picture.painted[1][0], [6.0, 7.0]);
-        assert!(picture_of(&[], &corners, &[3, 8]).is_err());
-        assert!(picture_of(&[], &corners, &[4, 3]).is_err());
-        assert!(picture_of(&[f64::NAN; 5], &[], &[]).is_err());
+        assert!(picture_of(&[], &corners, &[3, 8], false).is_err());
+        assert!(picture_of(&[], &corners, &[4, 3], false).is_err());
+        assert!(picture_of(&[f64::NAN; 5], &[], &[], false).is_err());
     }
 }

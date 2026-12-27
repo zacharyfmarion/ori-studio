@@ -20,10 +20,13 @@ use super::fold::{Fold, Found};
 use crate::crease_marks::{Extent, covered_within, uncovered};
 use crate::fold::section::clip_line;
 use crate::fold::{PlainFold, Seed};
+use crate::import::{
+    CreasePatternInput, ImportKind, ImportRefusal, ImportSegment, ImportTarget, ImportedPattern,
+};
 use crate::index::BoxIndex;
 use crate::isometry::Isometry;
 use crate::numerics::{MIN_FEATURE, TOL};
-use crate::pattern::{Crease, CreaseKind};
+use crate::pattern::{Crease, CreaseKind, Letter};
 use crate::refusal::Side;
 use crate::state::State;
 use crate::view::Direction;
@@ -66,6 +69,38 @@ pub(super) fn precreases(
         found.push(precrease);
     }
     Some(found)
+}
+
+/// `pattern` before any of its folds is made: a mountain or a valley is a
+/// crease where the paper of `before` has one, and nothing elsewhere.
+pub(super) fn before_folding(
+    pattern: &CreasePatternInput,
+    before: Option<&State>,
+) -> Result<CreasePatternInput, ImportRefusal> {
+    let is_fold =
+        |segment: &ImportSegment| matches!(segment.kind, ImportKind::Mountain | ImportKind::Valley);
+    let (folds, rest) = pattern.segments.iter().cloned().partition(is_fold);
+    let mut open = CreasePatternInput {
+        space: pattern.space,
+        segments: rest,
+    };
+    let folds: Vec<ImportSegment> = folds;
+    let Some(before) = before.filter(|_| !folds.is_empty()) else {
+        return Ok(open);
+    };
+    let placed = ImportedPattern::new(&open, ImportTarget::After(before))?;
+    let known = Drawn::of_state(before);
+    for ImportSegment { from, to, .. } in folds {
+        let creased = known.stretches([from, to].map(|p| placed.to_sheet(p)));
+        open.segments.extend(creased.into_iter().map(|span| {
+            let [from, to] = span.map(|u| between([from, to], u));
+            let kind = ImportKind::CreaseMark {
+                letter: Letter::Valley,
+            };
+            ImportSegment { from, to, kind }
+        }));
+    }
+    Ok(open)
 }
 
 /// A piece of new crease in one face.
@@ -283,9 +318,8 @@ impl Drawn {
         Drawn::new(drawn_on(state))
     }
 
-    /// The parts of a segment where none of these is.
-    fn missing(&self, segment: [Point; 2]) -> Vec<[Point; 2]> {
-        let [a, b] = segment;
+    /// Where along a segment none of these is, in fractions of the way.
+    fn gaps(&self, segment: [Point; 2]) -> Vec<[f64; 2]> {
         let near = self
             .boxes
             .query(&convex::bounding_box(&segment), SAME_PLACE);
@@ -293,17 +327,32 @@ impl Drawn {
             .into_iter()
             .filter_map(|k| covered_within(segment, self.creases[k], SAME_PLACE))
             .collect();
-        let at = |u: f64| [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
-        let length = (b[0] - a[0]).hypot(b[1] - a[1]);
-        uncovered(covered, length, LEAST)
-            .into_iter()
-            .map(|span| span.map(at))
-            .collect()
+        uncovered(covered, length(segment), LEAST)
+    }
+
+    /// Where along a segment one of these is.
+    fn stretches(&self, segment: [Point; 2]) -> Vec<[f64; 2]> {
+        uncovered(self.gaps(segment), length(segment), LEAST)
+    }
+
+    /// The parts of a segment where none of these is.
+    fn missing(&self, segment: [Point; 2]) -> Vec<[Point; 2]> {
+        let gaps = self.gaps(segment).into_iter();
+        gaps.map(|span| span.map(|u| between(segment, u))).collect()
     }
 
     fn has(&self, segment: [Point; 2]) -> bool {
-        self.missing(segment).is_empty()
+        self.gaps(segment).is_empty()
     }
+}
+
+fn length([a, b]: [Point; 2]) -> f64 {
+    (b[0] - a[0]).hypot(b[1] - a[1])
+}
+
+/// The point a fraction of the way from one point to another.
+fn between([a, b]: [Point; 2], u: f64) -> Point {
+    [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]
 }
 
 /// Every crease of a state on the sheet, folded or not.
