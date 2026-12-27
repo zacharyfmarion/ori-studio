@@ -5,26 +5,26 @@
  */
 import {
   isCpDocumentAsset,
+  isTurn,
   ownsPattern,
   type DiagramDocument,
   type DiagramEntry,
 } from '../document/diagramDocument';
-import { stepsIn } from '../document/diagramSteps.fixtures';
 import { diagramOf, type Drawn } from '../foldLines/foldLines.fixtures';
 
 /** `document` with each step's picture of its pattern as that is now, where the diagram keeps it. */
 export function captured(document: DiagramDocument): DiagramDocument {
-  const steps = stepsIn(document).map((step) => {
-    const { source } = step;
-    if (source?.kind !== 'cp' || !ownsPattern(source)) return step;
+  const steps = document.steps.map((entry) => {
+    const source = isTurn(entry) ? null : entry.source;
+    if (source?.kind !== 'cp' || !ownsPattern(source)) return entry;
     const asset = document.assets[source.pattern];
-    if (!isCpDocumentAsset(asset)) return step;
+    if (!isCpDocumentAsset(asset)) return entry;
     const { fingerprint, drawnFingerprint } = asset;
     const remembered =
       source.render.mode === 'crease-pattern'
         ? { fingerprint: drawnFingerprint ?? null }
         : { fingerprint, drawnFingerprint };
-    return { ...step, source: { ...source, ...remembered } };
+    return { ...entry, source: { ...source, ...remembered } };
   });
   return { ...document, steps };
 }

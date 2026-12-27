@@ -119,6 +119,11 @@ describe('foldVideoFolds', () => {
     expect(foldVideoFolds(precreaseAt(0.5), [cuts, moves]).folds).toEqual([1500, 950]);
   });
 
+  it('gives a change nobody has a fold for as long as an imported pattern', () => {
+    expect(foldVideoFolds(null, [moves])).toEqual({ legs: [moves], folds: [1900] });
+    expect(foldVideoFolds(null, [cuts]).folds).toEqual([2200]);
+  });
+
   it('quickens the folds of a long Repeat, those that cut among them, to its four seconds', () => {
     const op = repeatOf(valleyAt(0.5), valleyAt(0.5), valleyAt(0.5), valleyAt(0.5));
     const { folds } = foldVideoFolds(op, [cuts, moves, cuts, moves]);

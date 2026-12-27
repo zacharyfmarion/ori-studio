@@ -25,7 +25,7 @@ interface Progress {
 }
 
 export interface FoldVideoReadingBinding extends Omit<Progress, 'found'> {
-  /** The script's steps, each with the time it was found to take once it is in. */
+  /** The script's steps, each with what was found of it once it is in. */
   steps: readonly FoldVideoStep[];
   /** How many of them are in. */
   stepsIn: number;
@@ -97,10 +97,10 @@ export function useFoldVideoReading(
   const { reading, found, status } = progress;
   const steps = useMemo(
     () =>
-      (reading?.script.steps ?? []).map((step, k) => ({
-        ...step,
-        folds: found[k]?.folds ?? step.folds,
-      })),
+      (reading?.script.steps ?? []).map((step, k) => {
+        const { folds = step.folds, apart } = found[k] ?? {};
+        return { ...step, folds, ...(apart && { apart }) };
+      }),
     [reading, found]
   );
   const cuts = useMemo(() => found.flatMap(({ cut }, step) => (cut ? [step] : [])), [found]);

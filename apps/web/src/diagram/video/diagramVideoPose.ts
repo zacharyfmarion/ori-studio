@@ -41,6 +41,7 @@ import { PATTERN_PER_SHEET_UNIT } from '../fold/foldStepPicture';
 import { stepPictureSource, type StepPictureSource } from '../pictures/paintDiagramStep';
 import { stepPictureFrame } from '../pictures/pictureFrame';
 import { storedScene } from '../pictures/storedScene';
+import type { PictureOnPaper } from '../recognise/pictureOnPaper';
 import { paperSilhouette } from '../zoom/zoomEdge';
 import { zoomCornerRadius, zoomEdgeOf } from '../zoom/zoomModel';
 import { viewOfStep } from '../zoom/stepView';
@@ -71,20 +72,28 @@ const STRAIGHT_ON: PictureCamera = {
   pxPerUnit: SHEET_PX,
 };
 
+/** The paper a picture shows. */
+export interface ShownPaper {
+  scene: FoldStateScene;
+  /** Where the picture lies on it, for one made from a crease pattern. One from Fold was made from the scene itself. */
+  picture?: PictureOnPaper;
+}
+
 /**
- * `shown` is the state of the Fold sequence its picture shows, when the video
- * has that state's paper; null where it has only the picture. The pose is null
- * for a step with no picture at all.
+ * `shown` is null where the video has only a step's picture, not its paper. The
+ * pose is null for a step with no picture at all.
  */
 export function diagramVideoPose(
   step: DiagramStep,
   assets: Assets,
-  shown: FoldStateScene | null
+  shown: ShownPaper | null
 ): FoldVideoPose | null {
   const source = stepPictureSource(step, assets);
   const camera = shown ? cameraOf(shown, posedRenderOf(step.source)) : STRAIGHT_ON;
   const box =
-    source && (capturedBox(source, camera, shown) ?? uncapturedBox(stepPictureFrame(step, assets)));
+    source &&
+    (capturedBox(source, camera, shown && shown.scene) ??
+      uncapturedBox(stepPictureFrame(step, assets)));
   if (!box) return null;
   const { rotation, origin, radius } = camera;
   return { rotation, origin, radius, box, window: windowOf(step, assets, box) };
@@ -99,13 +108,14 @@ export function diagramVideoTurnPose(): FoldVideoPose {
 // ---------------------------------------------------------------------------
 // The camera
 
-function cameraOf(shown: FoldStateScene, render: DiagramCpRender | null): PictureCamera {
-  if (render?.mode === 'folded-3d' && isPlacedFoldScene(shown)) {
-    return camera3d(shown, render.camera);
+function cameraOf({ scene, picture }: ShownPaper, render: DiagramCpRender | null): PictureCamera {
+  if (picture) return { ...picture, radius: null };
+  if (render?.mode === 'folded-3d' && isPlacedFoldScene(scene)) {
+    return camera3d(scene, render.camera);
   }
-  const flat = flatCamera(shown, render);
+  const flat = flatCamera(scene, render);
   if (render?.mode === 'folded-flat' && render.presentation && drawnInPerspective(render)) {
-    return perspectiveCamera(shown, flat, render.presentation.camera);
+    return perspectiveCamera(scene, flat, render.presentation.camera);
   }
   return flat;
 }

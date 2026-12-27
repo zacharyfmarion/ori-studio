@@ -1,4 +1,4 @@
-/** Which folds each step of a diagram's video plays, over small diagrams of one made-up sequence. */
+/** Where the paper of each step of a diagram's video goes, over small diagrams of one made-up sequence. */
 import { describe, expect, it } from 'vitest';
 import { foldNodeDigest } from '../../fold/document/foldDigest';
 import type { FoldSequenceDocument } from '../../fold/document/foldSequenceDocument';
@@ -7,14 +7,19 @@ import {
   createDiagram,
   createStep,
   createTurn,
+  isStep,
   type DiagramDocument,
   type DiagramEntry,
 } from '../document/diagramDocument';
 import { cpStep, foldStepStep, linkedNow } from '../document/diagramSteps.fixtures';
+import type { DiagramLinkStatus } from '../capture/linkStatus';
+import type { StepPapers } from '../recognise/stepPapers';
 import {
   diagramVideoScript,
   diagramVideoSteps,
+  isDrawn,
   linkedFoldSteps,
+  type DiagramVideoPlace,
   type DiagramVideoStates,
 } from './diagramVideoSteps';
 
@@ -33,6 +38,8 @@ const after = (step: string) =>
   foldStepStep(newId(), { sequence: 'fold-a', step, moment: 'after' });
 const elsewhere = () => foldStepStep(newId(), { sequence: 'fold-b', step: 'a' });
 const unlinked = () => cpStep(newId());
+/** A picture drawn from a crease pattern, named by how it stands against that: `current …`, `stale …`. */
+const drawn = (name: string) => cpStep(name);
 const empty = () => createStep(newId);
 const turn = () => createTurn({ kind: 'turn-over', axis: 'vertical' }, newId);
 
@@ -65,28 +72,50 @@ function statesOf(sequence: FoldSequenceDocument, broken: string[] = []): Diagra
   return new Map([null, ...steps].map((step) => [step, stateIn(sequence)(step)]));
 }
 
+/** How those {@link drawn} from crease patterns stand against them. */
+const standingOf = ({ steps }: DiagramDocument): StepPapers['status'] =>
+  new Map(
+    steps.flatMap((entry) => {
+      const [status, name] = entry.id.split(' ');
+      return isStep(entry) && name ? [[entry, status as DiagramLinkStatus]] : [];
+    })
+  );
+
+const nameOf = (place: DiagramVideoPlace) => (isDrawn(place) ? place.id : (place ?? 'sheet'));
+
 /** The video of pictures as they are, a line for each step: {@link videoOf}. */
 const linesOf = (
   entries: DiagramEntry[],
   sequence: FoldSequenceDocument | null,
   states: DiagramVideoStates
-) =>
-  diagramVideoSteps(diagramOf(entries), sequence, states).map(
-    ({ number, paper, apart, outdated }) => {
+) => {
+  const document = diagramOf(entries);
+  let left: DiagramVideoPlace | undefined;
+  return diagramVideoSteps(document, sequence, states, standingOf(document)).map(
+    ({ number, paper, outdated }, k) => {
+      const anew = k > 0 && (!paper || paper.from !== left);
+      const { then = paper?.to } = paper ?? {};
+      left = then;
       const folds = paper?.folds.map(({ id }) => id) ?? [];
-      const shows = paper ? (paper.from ?? 'sheet') : outdated ? 'outdated' : 'alone';
-      return [apart ? '|' : [], number ?? 'turn', shows, folds.length > 0 ? ['>', folds] : []]
+      return [
+        anew ? '|' : [],
+        number ?? 'turn',
+        paper ? nameOf(paper.from) : outdated ? 'outdated' : 'alone',
+        folds.length > 0 ? ['>', folds] : [],
+        paper?.then === undefined ? [] : ['~>', nameOf(paper.then)],
+      ]
         .flat(2)
         .join(' ');
     }
   );
+};
 
 /**
  * The video of pictures taken of the sequence as it is now, a line for each of
- * its steps: its number, the state it starts in and the steps it folds; with no
- * paper `alone`, or `outdated` where the picture is of some that Fold has no
- * longer. After a bar where it starts anew. `broken` are steps of the sequence
- * that do not fold.
+ * its steps: its number, where its paper starts, the steps it folds and, after
+ * `~>`, where the engine is to get it from there; with no paper `alone`, or
+ * `outdated` where the picture is of some that is no longer there. After a bar
+ * where it starts anew. `broken` are steps of the sequence that do not fold.
  */
 const videoOf = (entries: DiagramEntry[], sequence: FoldSequenceDocument, broken?: string[]) =>
   linesOf(takenOf(sequence, entries), sequence, statesOf(sequence, broken));
@@ -227,6 +256,52 @@ describe('a step the video has less of', () => {
   });
 });
 
+describe('pictures drawn from crease patterns', () => {
+  it.each<[string, DiagramEntry[], string[]]>([
+    [
+      'go on from one to the next, as the engine makes it out',
+      [drawn('current one'), drawn('current two'), drawn('current three')],
+      ['1 current one ~> current two', '2 current two ~> current three', '3 current three'],
+    ],
+    [
+      'come after the folds that a picture from Fold tells of, and go on to the paper of the next',
+      [before('a', 'b'), drawn('current one'), before('c'), after('c')],
+      ['1 sheet > a b ~> current one', '2 current one ~> b', '3 b > c', '4 c'],
+    ],
+    [
+      'go on to the sheet as to any other state',
+      [drawn('current one'), before('a')],
+      ['1 current one ~> sheet', '2 sheet > a'],
+    ],
+    [
+      'leave their paper for a turn',
+      [drawn('current one'), turn(), drawn('current two'), turn()],
+      ['1 current one ~> current two', 'turn current two', '2 current two', 'turn current two'],
+    ],
+    [
+      'stand alone where those have changed or gone, and where nobody can say',
+      [
+        drawn('current one'),
+        drawn('stale two'),
+        drawn('missing three'),
+        drawn('unknown four'),
+        before('a'),
+      ],
+      ['1 current one', '| 2 outdated', '| 3 outdated', '| 4 alone', '| 5 sheet > a'],
+    ],
+  ])('%s', (_name, entries, expected) => {
+    expect(videoOf(entries, chain('a', 'b', 'c'))).toEqual(expected);
+  });
+
+  it('need no sequence', () => {
+    const entries = [drawn('current one'), drawn('current two')];
+    expect(linesOf(entries, null, new Map())).toEqual([
+      '1 current one ~> current two',
+      '2 current two',
+    ]);
+  });
+});
+
 describe('a turn between steps', () => {
   it.each<[string, DiagramEntry[], string[]]>([
     [
@@ -272,10 +347,11 @@ describe('the script', () => {
   ) {
     const blank = diagramOf(takenOf(sequence, entries));
     const document = { ...blank, page: { ...blank.page, ...page } };
-    return diagramVideoScript(document, diagramVideoSteps(document, sequence, statesOf(sequence)));
+    const steps = diagramVideoSteps(document, sequence, statesOf(sequence), standingOf(document));
+    return diagramVideoScript(document, steps);
   }
 
-  it('has the time each step’s folds take, and says which steps start anew', () => {
+  it('has the time each step’s folds take, and says which pictures are out of date', () => {
     const sequence = sequenceOf([
       step('a', null, valleyAt(0.5)),
       step('t', 'a', { kind: 'turn', axis: 'vertical' }),
@@ -285,14 +361,20 @@ describe('the script', () => {
     expect(scriptOf([...entries, before('gone')], sequence)).toEqual({
       steps: [
         { number: null, folds: [] },
-        { number: 1, folds: [1050], apart: true },
+        { number: 1, folds: [1050] },
         { number: null, folds: [1400] },
         { number: 2, folds: [950, 950] },
         { number: 3, folds: [] },
-        { number: 4, folds: [], apart: true },
-        { number: 5, folds: [], apart: true, outdated: true },
+        { number: 4, folds: [] },
+        { number: 5, folds: [], outdated: true },
       ],
     });
+  });
+
+  it('takes what the engine has yet to make out for one plain fold', () => {
+    const entries = [before('a'), drawn('current one'), drawn('current two')];
+    const lengths = scriptOf(entries, sequenceOf([step('a', null, precreaseAt(0.25))]));
+    expect(lengths.steps.map(({ folds }) => folds)).toEqual([[950, 950, 1050], [1050], []]);
   });
 
   it('keeps the numbers of a diagram whose page hides them, and says not to write them', () => {

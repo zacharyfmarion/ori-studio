@@ -199,6 +199,15 @@ export function editLinkContextNow(
   };
 }
 
+/** The same, once its sheets have been read: null only where they cannot be. */
+export async function editLinkContext(
+  store: Pick<DiagramCaptureStore, 'get'>
+): Promise<DiagramLinkContext['cp']> {
+  const { document, heldSpots } = editLinkContextNow(store);
+  const sheets = await abandonOnEngineLoss(ensureCpSheetIndex(document)).catch(() => null);
+  return { document, sheets, heldSpots };
+}
+
 /** Who counts the figures folded from Edit's pattern: the registry Edit's own are in, whichever pattern is open. */
 export const EDIT_FIGURE_HANDLES: DiagramPattern['handles'] = {
   retain: retainFoldedFigureHandle,

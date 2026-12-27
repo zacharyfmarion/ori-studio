@@ -1030,7 +1030,7 @@ describe('a diagram’s video', () => {
         { number: 1, folds: [] },
         { number: 2, folds: [1000] },
         { number: null, folds: [] },
-        { number: 3, folds: [], apart: true },
+        { number: 3, folds: [] },
       ],
     },
     shown: 2,
@@ -1106,6 +1106,24 @@ describe('a diagram’s video', () => {
     expect(studio.picture.moment.step).toBe(1);
     await click(exportButton());
     expect(studio.recordings[0]?.range).toEqual({ first: 0, last: 1 });
+  });
+
+  it('fades into a step that turns out to start on paper of its own', async () => {
+    const steps = [1, 2].map((number) => ({ number, folds: [] }));
+    for (const apart of [false, true]) {
+      open('diagram');
+      reader.open({ ...CARDS, script: { steps }, shown: 0 });
+      act(() => reader.requests.at(-1)?.onStep(0, { folds: [], cut: null }));
+      act(() =>
+        reader.requests.at(-1)?.onStep(1, { folds: [], cut: null, ...(apart && { apart }) })
+      );
+      await reader.finish();
+      await diagrams.finish();
+      await playFor(3000);
+      expect(studio.picture.moment).toMatchObject({ step: 1 });
+      expect(studio.picture.moment.fading?.step).toBe(apart ? 0 : undefined);
+      close();
+    }
   });
 
   it('asks for its picture again with each drawing that comes, and plays once it has them all', async () => {
