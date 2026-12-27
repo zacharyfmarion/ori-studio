@@ -47,10 +47,10 @@ import {
  *   turn the model on Fold's rings (Turn Model); the view itself is dragged
  *   in the picture, or turned by its view cube, whose Top looks straight
  *   down. Spread Layers is there too, held, saying it needs a flat fold.
- * - **Simulated:** set which way is up; the simulator's transport folds it,
- *   and the view is dragged as the 3D one is. Clear pins and Spring back
- *   are in the simulator's tool window, as Simulate has them (Zach,
- *   2026-12-12).
+ * - **Simulated:** set which way is up, and turn the model on the same rings;
+ *   the simulator's transport folds it, and the view is dragged as the 3D one
+ *   is. Clear pins and Spring back are in the simulator's tool window, as
+ *   Simulate has them (Zach, 2026-12-12).
  *
  * Set Upright is no pose verb: as in Edit's 3D window and in Simulate, it
  * takes the direction pointing up on screen as the model's up, in the live
@@ -132,7 +132,7 @@ export interface DiagramLinkedPoseState {
   mirrorAxes?: readonly number[] | null;
   /** A live view of the step shows — 3D, or the simulator — which Set Upright turns. */
   liveView?: boolean;
-  /** Turn Model is on: the live 3D view shows Fold's rings on the model (`diagramPoseTurnModel`). */
+  /** Turn Model is on: the live view shows Fold's rings on the model (`diagramPoseTurnModel`). */
   turnModel?: boolean;
   /**
    * The step keeps a layer order chosen in the Layer order dialog (H7), from
@@ -265,7 +265,7 @@ export function buildDiagramLinkedPoseActions(
     pose: (verb: DiagramLinkedPoseVerb) => void;
     /** Set Upright, in the live view: what pointed up on screen is the model's up. */
     setUpright?: () => void;
-    /** Turn Model on or off: the rings in the live 3D view, and the Step pane's angles. */
+    /** Turn Model on or off: the rings in the live view, and the Step pane's angles. */
     setTurnModel?: (on: boolean) => void;
   },
   {
@@ -474,7 +474,7 @@ export function buildDiagramLinkedPoseActions(
         reset,
       ];
     case 'simulated':
-      return [...modes, setUpright, reset];
+      return [...modes, setUpright, turnModel, reset];
   }
 }
 

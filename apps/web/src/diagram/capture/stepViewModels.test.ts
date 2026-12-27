@@ -7,6 +7,7 @@ import {
   referencesStep,
 } from '../document/diagramSteps.fixtures';
 import { pageOfFold, type PaperMap } from './poseCarry';
+import { simulatorShapeOf } from './simulatedShape';
 import { readStepView, stepViewNow } from './stepViewModels';
 
 /** A page each step's stored faces read as; a step whose picture keeps none reads as none. */
@@ -37,7 +38,7 @@ vi.mock('./spatialPoseCarry', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./spatialPoseCarry')>()),
   ...spatial,
 }));
-const open = vi.hoisted(() => ({ openLinkedPoseOf: vi.fn() }));
+const open = vi.hoisted(() => ({ openLinkedPoseOf: vi.fn(), openSimulatorOf: vi.fn() }));
 vi.mock('./openLinkedPose', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./openLinkedPose')>()),
   ...open,
@@ -54,6 +55,13 @@ vi.mock('./useLinkStatus', async (importOriginal) => ({
   ...links,
 }));
 
+/** The sheet every step's scope chooses, in whatever pattern it is read from. */
+const SHEET = vi.hoisted(() => ({ id: 7 }));
+vi.mock('./captureCreases', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./captureCreases')>()),
+  chooseStepCreases: () => ({ status: 'found', creases: { sheet: SHEET } }),
+}));
+
 const FLAT: DiagramCpRender = { mode: 'folded-flat', side: 'front', rotationDeg: 90, foldCase: 1 };
 const SPATIAL: DiagramCpRender = {
   mode: 'folded-3d',
@@ -61,6 +69,13 @@ const SPATIAL: DiagramCpRender = {
   side: 'front',
 };
 const PATTERN: DiagramCpRender = { mode: 'crease-pattern', rotationDeg: 0 };
+const SIMULATED = {
+  mode: 'simulated',
+  foldPercent: 50,
+  view: { yaw: 0, pitch: 0, zoom: 1 },
+} as const satisfies DiagramCpRender;
+/** The positions a simulated step keeps of its model: one node, where the sheet has it. */
+const SHAPE = { sheet: 'sk1:sheet', state: 'ss1:AAAAAA==', settled: true };
 
 /** A linked step in `render`, its picture keeping its faces on the paper unless `faces` is false. */
 function linked(render: DiagramCpRender, faces = true): DiagramStep {
@@ -73,6 +88,7 @@ function linked(render: DiagramCpRender, faces = true): DiagramStep {
 beforeEach(() => {
   vi.clearAllMocks();
   open.openLinkedPoseOf.mockReturnValue(null);
+  open.openSimulatorOf.mockReturnValue(null);
   links.linkStatusNow.mockReturnValue('unknown');
 });
 
@@ -155,14 +171,27 @@ describe('a step’s end of a carry, as far as it can be had with no fold', () =
     }
   });
 
+  it('reads a simulated step on a press, from the positions it keeps, or at 0% from its flat sheet', () => {
+    for (const role of ['source', 'target'] as const) {
+      expect(stepViewNow(linked({ ...SIMULATED, shape: SHAPE }), role)).toEqual({
+        status: 'on-press',
+      });
+      expect(stepViewNow(linked({ ...SIMULATED, foldPercent: 0 }), role)).toEqual({
+        status: 'on-press',
+      });
+      // Saved with no positions, folded part way: only Pose has its model.
+      expect(stepViewNow(linked(SIMULATED), role)).toEqual({ status: 'needs-pose' });
+    }
+    // Pose's simulator up on it has it, whatever the step keeps and however its link stands.
+    const live = { open: null, link: 'stale' } as const;
+    expect(stepViewNow(linked(SIMULATED), 'target', { ...live, simulating: true })).toEqual({
+      status: 'on-press',
+    });
+    expect(stepViewNow(linked(SIMULATED), 'target', live)).toEqual({ status: 'needs-pose' });
+  });
+
   it('has nothing to read on a step with no folded view of its own', () => {
     expect(stepViewNow(referencesStep('r'), 'source')).toEqual({ status: 'unread' });
-    const simulated = linked({
-      mode: 'simulated',
-      foldPercent: 50,
-      view: { yaw: 0, pitch: 0, zoom: 1 },
-    } as never);
-    expect(stepViewNow(simulated, 'source')).toEqual({ status: 'unread' });
     expect(stepViewNow({ ...linked(PATTERN), unknown: {} }, 'source')).toEqual({
       status: 'unread',
     });
@@ -180,6 +209,58 @@ describe('a step’s end of a carry, read on a press', () => {
       status: 'read',
       end: { render: FLAT, model: { mode: 'folded-flat', page: pageOfFold(fold, 90) } },
     });
+  });
+
+  /** Where a simulated step's paper is, as the simulator reads it. */
+  const PAPER = { positions: Float32Array.of(1, 2, 3), width: 40, height: 30 };
+  const readPaper = (render: DiagramCpRender) => ({
+    status: 'read',
+    end: { render, model: { mode: 'simulated', paper: PAPER } },
+  });
+
+  it('reads a simulated step open in Pose from the model its simulator shows, whatever the step keeps', async () => {
+    expect(await readStepView(linked(SIMULATED), 'target')).toEqual({ status: 'needs-pose' });
+    open.openSimulatorOf.mockReturnValue({ state: 'ready', readPaper: async () => PAPER });
+    expect(await readStepView(linked(SIMULATED), 'target')).toEqual(readPaper(SIMULATED));
+    expect(open.openSimulatorOf).toHaveBeenCalledWith('s');
+    // Up, with no model yet, or none any more.
+    open.openSimulatorOf.mockReturnValue({ state: 'loading', readPaper: async () => null });
+    expect(await readStepView(linked(SIMULATED), 'target')).toEqual({ status: 'unread' });
+  });
+
+  it('puts a simulated step’s model back in the positions it keeps, once for each pattern it is read from', async () => {
+    let document = {};
+    const simulatePaper = vi.fn(
+      async (..._asked: unknown[]): Promise<typeof PAPER | 'mismatch'> => PAPER
+    );
+    open.openLinkedPoseOf.mockReturnValue({
+      simulatorPattern: {
+        on: (read: (pattern: object) => unknown) =>
+          read({
+            document,
+            sheets: async () => [],
+            whileAlive: (answer: unknown) => answer,
+            simulatePaper,
+          }),
+      },
+    });
+    const kept = { ...SIMULATED, shape: SHAPE };
+    const step = linked(kept);
+    expect(await readStepView(step, 'source')).toEqual(readPaper(kept));
+    expect(simulatePaper.mock.calls).toEqual([[SHEET, simulatorShapeOf(SHAPE)]]);
+    expect(await readStepView(step, 'target')).toEqual(readPaper(kept));
+    expect(simulatePaper).toHaveBeenCalledOnce();
+    // Its pattern redrawn: read again, and its positions are another mesh's.
+    document = {};
+    simulatePaper.mockResolvedValue('mismatch');
+    for (const role of ['source', 'target'] as const)
+      expect(await readStepView(step, role)).toEqual({ status: 'needs-pose' });
+    expect(simulatePaper).toHaveBeenCalledTimes(2);
+    // At 0% with none kept, its sheet as it lies.
+    simulatePaper.mockResolvedValue(PAPER);
+    const flat = { ...SIMULATED, foldPercent: 0 };
+    expect(await readStepView(linked(flat), 'source')).toEqual(readPaper(flat));
+    expect(simulatePaper).toHaveBeenLastCalledWith(SHEET, null);
   });
 
   it('is unread when Pose holds no fold, and reports a read that failed', async () => {

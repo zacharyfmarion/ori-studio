@@ -536,6 +536,109 @@ describe('SimulatorViewport gesture', () => {
   });
 });
 
+describe('SimulatorViewport gesture on a surface with tools (Pose’s Simulated view)', () => {
+  const surface = { canvasKey: 'gl', interactive: true, gpuActive: true } as const;
+  const tool = (mode: SimulatorViewportToolInput['mode']): SimulatorViewportToolInput => ({
+    mode,
+    cursor: mode === 'orbit' ? 'grab' : 'crosshair',
+    enabled: true,
+    onGesture: onToolGesture,
+  });
+  const finger = (pointerId: number) => ({ pointerId, pointerType: 'touch' });
+
+  it('makes a pinch of a second finger while the gesture has the first: the gesture is told, the tool gets nothing', () => {
+    const gesture = ringsLike();
+    render({ ...surface, gesture, toolInput: tool('pick-faces'), onOrbitGesture });
+    send('pointerdown', 20, finger(1));
+    send('pointermove', 40, finger(1));
+    expect(gesture.move).toHaveBeenCalledOnce();
+    send('pointerdown', 140, finger(2));
+    expect(gesture.down.mock.calls.map(([event]) => event.pointerId)).toEqual([1, 2]);
+    // It puts back what it had in hand, as Fold's rings do, and hears no more of either finger.
+    gesture.drop();
+    send('pointermove', 240, finger(2));
+    expect(lastView().zoom).toBeGreaterThan(DEFAULT_SIMULATOR_VIEW.zoom);
+    expect(lastView()).toMatchObject({
+      yaw: DEFAULT_SIMULATOR_VIEW.yaw,
+      pitch: DEFAULT_SIMULATOR_VIEW.pitch,
+    });
+    expect(gesture.move).toHaveBeenCalledOnce();
+    // A third finger joins the pinch: not the gesture's either, wherever it lands.
+    send('pointerdown', 10, finger(3));
+    expect(gesture.down).toHaveBeenCalledTimes(2);
+
+    // The press it took holds the camera's drag until its own finger lifts, as on any surface.
+    send('pointerup', 240, finger(2));
+    send('pointerup', 10, finger(3));
+    expect(said()).toEqual([true]);
+    send('pointerup', 40, finger(1));
+    expect(said()).toEqual([true, false]);
+    expect(onToolGesture).not.toHaveBeenCalled();
+
+    // All up: one finger is a press again, the gesture's on its rings and the tool's off them.
+    drag(20, 40, finger(4));
+    expect(gesture.down).toHaveBeenCalledTimes(3);
+    expect(onToolGesture).not.toHaveBeenCalled();
+    drag(120, 180, finger(5));
+    expect(onToolGesture).toHaveBeenCalledOnce();
+  });
+
+  it.each(['pick-faces', 'orbit'] as const)(
+    'makes a pinch of a second finger where the gesture would take it, while a press under %s has the first',
+    (mode) => {
+      const gesture = ringsLike();
+      render({ ...surface, gesture, toolInput: tool(mode) });
+      send('pointerdown', 140, finger(1));
+      send('pointermove', 150, finger(1));
+      pushCamera.mockClear();
+      send('pointerdown', 40, finger(2));
+      // Offered the first press only, which it left: it had nothing in hand to put back.
+      expect(gesture.down).toHaveBeenCalledOnce();
+      const { yaw } = pushCamera.mock.calls.at(-1)?.[0] ?? { yaw: null };
+      send('pointermove', 10, finger(2));
+      expect(lastView().zoom).toBeGreaterThan(DEFAULT_SIMULATOR_VIEW.zoom);
+      if (yaw !== null) expect(lastView().yaw).toBe(yaw);
+      send('pointerup', 10, finger(2));
+      send('pointerup', 150, finger(1));
+      expect(onToolGesture).not.toHaveBeenCalled();
+    }
+  );
+
+  it('counts off a finger the gesture held whose capture is lost, so the next one is a press of its own', () => {
+    const gesture = ringsLike();
+    render({ ...surface, gesture, toolInput: tool('pick-faces') });
+    send('pointerdown', 20, finger(1));
+    send('lostpointercapture', 20, finger(1));
+    drag(120, 180, finger(2));
+    expect(onToolGesture).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'box' }),
+      expect.anything()
+    );
+  });
+
+  it('shows the gesture’s hand over what it would take and on what it holds, and the tool’s cursor elsewhere', () => {
+    let hand: 'grab' | 'grabbing' | null = null;
+    const gesture = { ...ringsLike(), cursor: () => hand };
+    render({ ...surface, gesture, toolInput: tool('pick-faces') });
+    expect(canvas().style.cursor).toBe('crosshair');
+    hand = 'grab';
+    send('pointermove', 30);
+    expect(canvas().style.cursor).toBe('grab');
+    hand = 'grabbing';
+    send('pointerdown', 20);
+    expect(canvas().style.cursor).toBe('grabbing');
+    hand = null;
+    send('pointerup', 20);
+    expect(canvas().style.cursor).toBe('crosshair');
+
+    // With no tools the canvas keeps its stylesheet's cursor, as the 3D view's does.
+    render({ ...surface, gesture });
+    hand = 'grab';
+    send('pointermove', 30);
+    expect(canvas().style.cursor).toBe('');
+  });
+});
+
 describe('SimulatorViewport overlay', () => {
   it('lays the overlay over the paper and the marquee, and under the view cube', () => {
     render({

@@ -7,7 +7,14 @@ import {
 import { describe, expect, it } from 'vitest';
 import type { OristudioCpFolded3dRenderModel } from '../engine/oristudioCpTypes';
 import { applyMat3, IDENTITY, normalize, rotationAbout, type Vec3 } from './roomCamera';
-import { det3, faceFrame, nearestRotation, rotationApart, rotationsWithin } from './rotationFit';
+import {
+  det3,
+  faceFrame,
+  nearestRotation,
+  rotationApart,
+  rotationOnto,
+  rotationsWithin,
+} from './rotationFit';
 import { apart, expectMat3Close, random } from './turn/turnGimbal.testSupport';
 
 function randomAxis(next: () => number): Vec3 {
@@ -53,6 +60,84 @@ describe('det3', () => {
       expect(det3(randomRotation(next))).toBeCloseTo(1, 12);
       expect(det3(cameraAt(next() * 7 - 3.5, next() * 3 - 1.5))).toBeCloseTo(-1, 12);
     }
+  });
+});
+
+describe('rotationOnto', () => {
+  /** `Σ a bᵀ` of the cloud `a` and of `move` of it, row by row. */
+  const products = (cloud: readonly Vec3[], move: (point: Vec3) => Vec3): Mat3 => {
+    const total = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+    for (const a of cloud) {
+      const b = move(a);
+      for (let k = 0; k < 9; k += 1) total[k]! += a[Math.floor(k / 3)]! * b[k % 3]!;
+    }
+    return total as unknown as Mat3;
+  };
+  /** A cloud about its own centre: `flat` in the plane a sheet lies in, or through space. */
+  const cloudOf = (next: () => number, flat: boolean): Vec3[] =>
+    Array.from({ length: 20 }, (): Vec3 => [next() - 0.5, flat ? 0 : next() - 0.5, next() - 0.5]);
+
+  it('finds the rotation one cloud was turned by, of a flat sheet as of a solid one', () => {
+    const next = random(11);
+    for (const flat of [false, true]) {
+      for (let i = 0; i < 20; i += 1) {
+        const turned = randomRotation(next);
+        const found = rotationOnto(products(cloudOf(next, flat), (a) => applyMat3(turned, a)));
+        expectRotation(found);
+        expectMat3Close(found, turned, 9);
+      }
+    }
+  });
+
+  it('finds a half turn, and none for a cloud where it was', () => {
+    const next = random(12);
+    const cloud = cloudOf(next, false);
+    for (const axis of [
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+    ] as const) {
+      const half = rotationAbout(axis, Math.PI);
+      expectMat3Close(rotationOnto(products(cloud, (a) => applyMat3(half, a))), half, 9);
+    }
+    expectMat3Close(rotationOnto(products(cloud, (a) => a)), IDENTITY, 12);
+  });
+
+  it('is the best rotation there is for clouds that no rotation lays together, never a mirror', () => {
+    const next = random(13);
+    for (let i = 0; i < 10; i += 1) {
+      const turned = randomRotation(next);
+      const cloud = cloudOf(next, i % 2 === 0);
+      // Moved each its own way, or mirrored too, which a mirror would lay closer.
+      const m = products(cloud, (a) => {
+        const [x, y, z] = applyMat3(turned, a);
+        const off = () => (next() - 0.5) * 0.6;
+        return [i % 3 === 0 ? -x : x, y + off(), z + off()];
+      });
+      const found = rotationOnto(m);
+      expectRotation(found);
+      // `Σ |R·a − b|²` is least where the trace of `R · Σ a bᵀ` is most.
+      const lays = (r: Mat3) => {
+        const both = multiplyMat3(r, m);
+        return both[0] + both[4] + both[8];
+      };
+      for (let k = 0; k < 60; k += 1) {
+        const other = rotationAbout(randomAxis(next), (next() - 0.5) * (k < 30 ? 0.1 : 6));
+        expect(lays(multiplyMat3(other, found))).toBeLessThanOrEqual(lays(found) + 1e-12);
+      }
+    }
+  });
+
+  it('is still a rotation for a cloud that says nothing', () => {
+    expectRotation(rotationOnto([0, 0, 0, 0, 0, 0, 0, 0, 0]));
+    // Along one line: any turn about it does as well.
+    const line: Vec3[] = [
+      [0, 0, -1],
+      [0, 0, 1],
+    ];
+    const found = rotationOnto(products(line, ([, , z]) => [z, 0, 0]));
+    expectRotation(found);
+    expect(applyMat3(found, [0, 0, 1])[0]).toBeCloseTo(1, 9);
   });
 });
 
