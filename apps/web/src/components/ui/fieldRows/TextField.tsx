@@ -46,7 +46,7 @@ export function TextField({
       value={readOnly ? value : text.shown}
       onFocus={readOnly ? undefined : text.begin}
       onBlur={readOnly ? undefined : text.end}
-      onChange={text.change}
+      onChange={(next) => text.change(next)}
     />
   );
 }

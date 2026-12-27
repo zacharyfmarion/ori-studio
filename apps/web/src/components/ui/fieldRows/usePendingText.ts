@@ -5,7 +5,7 @@ import { registerPendingEditFlush } from '../../../lib/pendingEdits';
 /** Sessions are numbered across every field, so two fields can never share one. */
 let lastSession = 0;
 
-/** What is typed but not yet committed, and where it commits to. */
+/** What is to be committed of the typing, and where it commits to. */
 interface PendingEdit<Text> {
   text: Text;
   /**
@@ -36,7 +36,10 @@ interface PendingEdit<Text> {
  * `commit` lands what is pending at once.
  *
  * A text that is more than words (`diagram/stepLinks/`) says with `same` when
- * two are one.
+ * two are one, and with `change`'s second argument what is committed of the
+ * typing where that is not what the field goes on showing: a number being
+ * typed, committed as if it were finished. The field shows it as typed until
+ * more is typed, or its value becomes something else.
  */
 export function usePendingText<Text = string>({
   value,
@@ -50,8 +53,9 @@ export function usePendingText<Text = string>({
   onCommit: (value: Text, session: number) => void;
 }) {
   // Shown while there is uncommitted typing; otherwise the field shows `value`,
-  // so an undo or a reload reaches it at once.
-  const [draft, setDraft] = useState<{ text: Text } | null>(null);
+  // so an undo or a reload reaches it at once. `kept`: committed as `lands`.
+  const [draft, setDraft] = useState<{ text: Text; lands: Text; kept: boolean } | null>(null);
+  if (draft?.kept && !same(draft.lands, value)) setDraft(null);
   const pending = useRef<PendingEdit<Text> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const session = useRef(0);
@@ -68,7 +72,7 @@ export function usePendingText<Text = string>({
     const edit = pending.current;
     if (!edit) return;
     pending.current = null;
-    setDraft(null);
+    setDraft((shown) => (shown && shown.lands !== shown.text ? { ...shown, kept: true } : null));
     if (!latest.current.same(edit.text, latest.current.value)) edit.commit(edit.text, edit.session);
   }, []);
 
@@ -87,17 +91,19 @@ export function usePendingText<Text = string>({
 
   return {
     shown: draft ? draft.text : value,
+    /** What is committed of `shown`, now or next. */
+    lands: draft ? draft.lands : value,
     begin,
-    change(text: Text) {
+    change(text: Text, lands: Text = text) {
       // A change can arrive without a focus event (a test, an assistive
       // tool setting the value); it still needs a session of its own.
       if (session.current === 0) begin();
       pending.current = {
-        text,
+        text: lands,
         commit: pending.current?.commit ?? latest.current.onCommit,
         session: session.current,
       };
-      setDraft({ text });
+      setDraft({ text, lands, kept: false });
       if (timer.current !== null) clearTimeout(timer.current);
       timer.current = setTimeout(flush, idleMs);
     },

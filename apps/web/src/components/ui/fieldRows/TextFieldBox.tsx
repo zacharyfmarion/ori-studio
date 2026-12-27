@@ -211,10 +211,11 @@ function MarkedArea({
   };
   // iOS sends no click for a tap beside the caret, so a finger's tap is a press
   // as it lifts. The click any other tap sends after it is the same press again.
+  // A disabled field has no clicks, and is not pressed by a finger either.
   const fingerUp = (event: PointerEvent<HTMLTextAreaElement>) => {
     const down = finger.current;
     finger.current = null;
-    if (!down || event.timeStamp - down.at > TOUCH_LABEL_HOLD_MS) return;
+    if (!down || area.disabled || event.timeStamp - down.at > TOUCH_LABEL_HOLD_MS) return;
     const moved = Math.hypot(event.clientX - down.x, event.clientY - down.y);
     if (moved <= TOUCH_LABEL_SLOP_PX) press(event);
   };
