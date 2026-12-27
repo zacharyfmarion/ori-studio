@@ -1023,6 +1023,10 @@
     "message": "Diese Sequenz enthält näherungsweise Faltungen. Stammt dieses Crease Pattern aus „CP aus Bild erkennen“, ist die Erkennung möglicherweise zu einer ungenauen Lösung konvergiert. Bitte prüfe, ob alle Referenzpunkte stimmen.",
     "title": "Näherungsweise Faltungen"
   },
+  "saveCopy": {
+    "filename": "{{name}} Kopie",
+    "title": "Kopie speichern"
+  },
   "selectByIndex": {
     "available": "Verfügbar: {{ids}}",
     "close": "Auswahl nach Index schließen",

@@ -104,6 +104,7 @@
     "printDiagram": "折り図を印刷...",
     "save": "保存",
     "saveAs": "名前を付けて保存...",
+    "saveCopy": "コピーを保存...",
     "settings": "設定"
   },
   "fold": {

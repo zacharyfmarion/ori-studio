@@ -1059,6 +1059,10 @@
     "message": "Esta sequência contém dobras aproximadas. Se este padrão de vincos veio de “Detectar CP a partir de imagem”, a detecção pode ter convergido para uma solução imprecisa. Verifique se todos os pontos de referência estão corretos.",
     "title": "Dobras aproximadas"
   },
+  "saveCopy": {
+    "filename": "{{name}} cópia",
+    "title": "Salvar uma cópia"
+  },
   "selectByIndex": {
     "available": "Disponível: {{ids}}",
     "close": "Fechar seleção por índice",

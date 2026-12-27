@@ -753,6 +753,29 @@ describe('workspace capabilities', () => {
     }
   });
 
+  it.each([
+    ['a tree design', { activeEditingContext: 'treemaker-tree' }, true],
+    ['a box-pleat design', { activeEditingContext: 'bp-tree', hasBoxPleatDocument: true }, true],
+    [
+      'a crease pattern alone',
+      { status: 'crease_pattern_ready', hasEditableCreasePattern: true, canSaveDesign: false },
+      true,
+    ],
+    ['a diagram alone', { canSaveDesign: false, hasProjectDocument: true }, true],
+    ['a pattern open read-only', { documentMode: 'crease-pattern', canSaveDesign: false }, false],
+    ['an engine at work', { status: 'optimizing' }, false],
+  ] as const)('offers Save a Copy as it offers Save As: %s', (_, input, enabled) => {
+    const state = capabilities(input);
+
+    expect(state['file.saveCopy']).toMatchObject({ visible: true, enabled });
+    expect(state['file.saveAs'].enabled).toBe(enabled);
+    if (enabled) {
+      expect(state['file.saveCopy'].reason).toBe(
+        'Save a copy as a new file and keep working in this one'
+      );
+    }
+  });
+
   it('enables FOLD export for new editable CP documents without an imported source', () => {
     const state = capabilities({
       documentMode: 'crease-pattern',

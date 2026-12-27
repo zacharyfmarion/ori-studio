@@ -987,6 +987,10 @@
     "message": "此序列包含近似折痕。如果这张折痕图来自“从图像检测 CP”，检测可能收敛到了不准确的结果。请核对所有参考点是否正确。",
     "title": "近似折痕"
   },
+  "saveCopy": {
+    "filename": "{{name}} 副本",
+    "title": "保存副本"
+  },
   "selectByIndex": {
     "available": "可用：{{ids}}",
     "close": "关闭按索引选择",

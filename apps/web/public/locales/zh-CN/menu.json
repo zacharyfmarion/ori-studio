@@ -104,6 +104,7 @@
     "printDiagram": "打印图解...",
     "save": "保存",
     "saveAs": "另存为...",
+    "saveCopy": "保存副本...",
     "settings": "设置"
   },
   "fold": {

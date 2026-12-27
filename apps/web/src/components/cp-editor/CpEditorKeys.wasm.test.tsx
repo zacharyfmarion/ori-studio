@@ -242,6 +242,7 @@ const NOT_HERE: Partial<Record<ShortcutActionId, string>> = {
 const APPS_OWN: readonly ShortcutActionId[] = [
   'file.save',
   'file.saveAs',
+  'file.saveCopy',
   'file.printDiagram',
   'file.settings',
 ];
