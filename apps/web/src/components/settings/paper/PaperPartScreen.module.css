@@ -1,0 +1,38 @@
+/* A part of a paper style on a phone (PaperPartScreen.tsx): its bar, which stays put, over its controls. */
+.screen {
+  padding: 0 16px 28px;
+}
+
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  /* The same at either end, so that the title is in the middle. */
+  grid-template-columns: minmax(88px, 1fr) minmax(0, auto) minmax(88px, 1fr);
+  align-items: center;
+  height: 52px;
+  margin: 0 -16px 14px;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-primary);
+}
+
+.back {
+  justify-self: start;
+}
+
+.title {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tools {
+  display: flex;
+  justify-self: end;
+}

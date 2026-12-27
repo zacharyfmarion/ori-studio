@@ -1,0 +1,125 @@
+/*
+ * The sections of Settings (SettingsNav.tsx): a sidebar, icons alone in a narrower window, and on
+ * a phone a list across the screen.
+ */
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  padding: 14px 10px;
+  overflow-y: auto;
+  border-right: 1px solid var(--border-default);
+  background: var(--bg-primary);
+}
+
+.section {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.section > svg {
+  flex: none;
+}
+
+.section:hover {
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  color: var(--text-primary);
+}
+
+.section[aria-current] {
+  background: color-mix(in srgb, var(--text-primary) 13%, transparent);
+  color: var(--text-primary);
+}
+
+.section[aria-current] > svg {
+  color: var(--accent-primary);
+}
+
+.section:focus {
+  outline: none;
+}
+
+.section:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent-primary);
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 1239px) {
+  .nav:not([data-list]) {
+    padding: 14px var(--space-2);
+  }
+
+  .nav:not([data-list]) > .section {
+    justify-content: center;
+    padding: 0;
+  }
+
+  /* Still read out. */
+  .nav:not([data-list]) .name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+}
+
+.nav[data-list] {
+  gap: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.nav[data-list] > .section {
+  gap: 14px;
+  min-height: 56px;
+  padding: 0 12px 0 18px;
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.nav[data-list] > .section > svg {
+  color: var(--text-secondary);
+}
+
+/* Inside the row: the list reaches the edges of the screen. */
+.nav[data-list] > .section:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent-primary);
+}
+
+.value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-weight: 400;
+  text-align: right;
+  text-overflow: ellipsis;
+}
+
+.value + svg {
+  margin-left: -6px;
+}

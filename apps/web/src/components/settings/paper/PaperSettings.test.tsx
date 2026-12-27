@@ -1,0 +1,593 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FileService } from '../../../platform/fileService';
+import { useSettingsStore } from '../../../store/settingsStore';
+import { accessibleName, allByRole, byRole, queryByRole } from '../../../test/roleQueries';
+import { WINDOW_FULL_SCREEN_QUERY } from '../../ui/ModalFrame';
+import { TooltipProvider } from '../../ui/Tooltip';
+import { SettingsSectionContext } from '../settingsSection';
+import type { PaperPart } from './paperParts';
+import { PaperSettings } from './PaperSettings';
+import { paperStyleHistory } from './paperStyleHistory';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// Radix Select scrolls the chosen option into view as it opens.
+if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};
+// jsdom scrolls nothing.
+Element.prototype.scrollTo ??= () => {};
+
+const saveTextFile = vi.fn<FileService['saveTextFile']>();
+const fileService: FileService = {
+  surface: 'web',
+  supportsNativeDialogs: false,
+  openTextFile: async () => null,
+  openBinaryFile: async () => null,
+  openBinaryFiles: async () => null,
+  saveTextFile,
+  saveBinaryFile: async () => null,
+};
+
+let root: Root;
+let host: HTMLDivElement;
+/** What Settings asks the section when Escape is pressed: whether it had a use for it. */
+let escape: (() => boolean) | null;
+const setOwnBack = vi.fn<(own: boolean) => void>();
+const section = {
+  claimEscape: (first: () => boolean) => {
+    escape = first;
+    return () => {
+      escape = null;
+    };
+  },
+  setOwnBack,
+};
+
+function show({ phone = false } = {}) {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: phone && query === WINDOW_FULL_SCREEN_QUERY,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  act(() =>
+    root.render(
+      <TooltipProvider>
+        <SettingsSectionContext.Provider value={section}>
+          <PaperSettings history={paperStyleHistory()} phone={phone} fileService={fileService} />
+        </SettingsSectionContext.Provider>
+      </TooltipProvider>
+    )
+  );
+}
+
+beforeEach(() => {
+  useSettingsStore.setState(useSettingsStore.getInitialState(), true);
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+  useSettingsStore.setState(useSettingsStore.getInitialState(), true);
+});
+
+const onScreen = () => useSettingsStore.getState().paperStyle.display;
+const partButton = (part: PaperPart) =>
+  host.querySelector<HTMLButtonElement>(`[data-paper-part="${part}"]`)!;
+const partOf = (element: Element | null) => element?.getAttribute('data-paper-part');
+const button = (name: string | RegExp) => byRole(host, 'button', name);
+const press = (element: HTMLElement) => act(() => element.click());
+/** The styles in the strip, in order, the one in use in brackets. */
+const cards = () =>
+  [...host.querySelectorAll<HTMLElement>('[data-paper-style]')].map((card) => {
+    const name = card.querySelector('button')!.title;
+    return card.hasAttribute('data-in-use') ? `[${name}]` : name;
+  });
+const card = (name: string) =>
+  host.querySelector<HTMLButtonElement>(`[data-paper-style] > button[title="${name}"]`)!;
+const field = (name: string) => host.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`);
+
+function type(input: HTMLInputElement, text: string) {
+  act(() => {
+    input.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+/** A menu or a list gives the keyboard back a turn after it shuts. */
+const settle = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
+async function key(target: Element, name: string) {
+  await act(async () => {
+    target.dispatchEvent(
+      new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })
+    );
+  });
+  await settle();
+}
+
+const rows = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+
+async function openMenuOf(style: string) {
+  await act(async () => {
+    button(`More for ${style}`).dispatchEvent(
+      new MouseEvent('pointerdown', { bubbles: true, button: 0 })
+    );
+  });
+}
+
+/** Picks a row of a style's ⋯. */
+async function chooseFor(style: string, action: string) {
+  await openMenuOf(style);
+  await act(async () =>
+    rows()
+      .find((row) => row.textContent === action)!
+      .click()
+  );
+  await settle();
+}
+
+/** Picks from a dropdown, by the name of it and of the option. */
+async function pick(list: string, option: string) {
+  await key(byRole(host, 'combobox', list), 'Enter');
+  await act(async () => byRole(document, 'option', option).click());
+  await settle();
+}
+
+describe('Settings ▸ Paper on a computer', () => {
+  it('has the styles, the one on screen in four pictures, and its parts to change', () => {
+    show();
+    expect(cards()).toEqual(['[Default]', 'Diagram']);
+    expect(host.querySelector('[data-paper-picture] ~ [data-paper-picture]')).not.toBeNull();
+    expect(
+      [...host.querySelectorAll('[data-paper-picture]')].map((tile) =>
+        tile.getAttribute('data-paper-picture')
+      )
+    ).toEqual(['pattern', 'simulation', 'folded', 'step']);
+    const inspector = byRole(host, 'region', 'The style in use');
+    expect(allByRole(inspector, 'heading').map(accessibleName)).toEqual([
+      'Paper',
+      'Lines',
+      'Diagram steps',
+      'Folded paper',
+    ]);
+    expect([...inspector.querySelectorAll('[data-paper-part]')].map((row) => partOf(row))).toEqual([
+      'front',
+      'back',
+      'edges',
+      'mountainFolds',
+      'valleyFolds',
+      'auxCreases',
+      'mountainDiagramCreases',
+      'valleyDiagramCreases',
+      'arrows',
+      'light',
+    ]);
+    expect(inspector.textContent).toContain('Built in. Edits make a copy.');
+  });
+
+  it('credits the designer of the folded figure, and links to them', () => {
+    show();
+    const tile = host.querySelector('[data-paper-picture="folded"]')!;
+    expect(tile.textContent).toContain('Designed by Brandon Wong');
+    expect(byRole(tile, 'link', 'Brandon Wong').getAttribute('href')).toMatch(/^https:/);
+  });
+
+  it('opens one part at a time, and the others step back while it is', () => {
+    show();
+    press(partButton('valleyFolds'));
+    const open = () =>
+      [...host.querySelectorAll('[data-paper-part][aria-expanded="true"]')].map(partOf);
+    expect(open()).toEqual(['valleyFolds']);
+    expect(byRole(host, 'group', 'Valley folds').querySelector('input')).not.toBeNull();
+    const row = (part: PaperPart) => partButton(part).parentElement!.dataset;
+    expect([row('valleyFolds').quiet, row('edges').quiet]).toEqual([undefined, 'true']);
+
+    press(partButton('edges'));
+    expect(open()).toEqual(['edges']);
+    press(partButton('edges'));
+    expect(open()).toEqual([]);
+    expect(host.querySelector('[data-quiet]')).toBeNull();
+    // The keyboard is where it was.
+    expect(partOf(document.activeElement)).toBe('edges');
+  });
+
+  it('opens the part that is pressed in a picture', () => {
+    show();
+    const pictured = host.querySelector('[data-paper-picture="simulation"] path[data-part="back"]');
+    act(() => {
+      pictured!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(partButton('back').getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('points a part out in every picture that has it, while the mouse is on its row', () => {
+    vi.useFakeTimers();
+    show();
+    const over = (type: string) => {
+      const event = new MouseEvent(type, { bubbles: true });
+      Object.defineProperty(event, 'pointerType', { value: 'mouse' });
+      act(() => {
+        partButton('mountainFolds').dispatchEvent(event);
+        vi.advanceTimersByTime(80);
+      });
+    };
+    const faded = () =>
+      new Set(
+        [...host.querySelectorAll('[data-faded]')].map((layer) => layer.getAttribute('data-part'))
+      );
+    // React takes a pointer's entering from its going over.
+    over('pointerover');
+    expect(faded()).toEqual(new Set(['edges', 'valleyFolds', 'auxCreases']));
+    over('pointerout');
+    expect(faded()).toEqual(new Set());
+    vi.useRealTimers();
+  });
+
+  it('closes what is open in it on Escape before Settings closes', () => {
+    show();
+    press(button('Enlarge: Folded figure'));
+    press(partButton('back'));
+    let used = false;
+    const pressEscape = () => {
+      act(() => {
+        used = escape!();
+      });
+      return used;
+    };
+    expect(pressEscape()).toBe(true);
+    expect(partButton('back').getAttribute('aria-expanded')).toBe('false');
+    expect(partOf(document.activeElement)).toBe('back');
+    expect(host.querySelectorAll('[data-paper-picture]')).toHaveLength(1);
+    expect(pressEscape()).toBe(true);
+    expect(host.querySelectorAll('[data-paper-picture]')).toHaveLength(4);
+    expect(pressEscape()).toBe(false);
+  });
+
+  it('shows one picture large, and all four again', () => {
+    show();
+    press(button('Enlarge: Diagram step'));
+    expect(host.querySelector('[data-paper-picture]')!.getAttribute('data-paper-picture')).toBe(
+      'step'
+    );
+    expect(host.querySelectorAll('[data-paper-picture]')).toHaveLength(1);
+    press(button('Show all four: Diagram step'));
+    expect(host.querySelectorAll('[data-paper-picture]')).toHaveLength(4);
+  });
+
+  it('keeps a change to a built-in in a copy, and takes it back', () => {
+    show();
+    press(partButton('front'));
+    press(button('Kraft'));
+    expect(cards()).toEqual(['[My Default]', 'Default', 'Diagram']);
+    expect(button('Kraft').getAttribute('aria-pressed')).toBe('true');
+    expect(field('Hex color')!.value).toBe(onScreen().paper.front.toUpperCase());
+    expect(host.textContent).toContain('Changes save as you go.');
+
+    const undo = button('Undo');
+    expect(undo.getAttribute('aria-disabled')).toBe('false');
+    act(() => undo.focus());
+    press(undo);
+    expect(cards()).toEqual(['[Default]', 'Diagram']);
+    expect(undo.getAttribute('aria-disabled')).toBe('true');
+    // Out of steps, the button keeps the keyboard, and does nothing.
+    expect(document.activeElement).toBe(undo);
+    press(undo);
+    press(button('Redo'));
+    expect(cards()).toEqual(['[My Default]', 'Default', 'Diagram']);
+  });
+
+  it('takes a colour that is typed as soon as it is one, and a short one once it is left', async () => {
+    show();
+    press(partButton('front'));
+    const hex = () => field('Hex color')!;
+    type(hex(), '#12345');
+    expect(onScreen().paper.front).not.toBe('#123450');
+    type(hex(), '#123456');
+    expect(onScreen().paper.front).toBe('#123456');
+    type(hex(), 'abc');
+    expect(onScreen().paper.front).toBe('#123456');
+    await key(hex(), 'Enter');
+    expect(onScreen().paper.front).toBe('#aabbcc');
+    expect(document.activeElement).not.toBe(hex());
+
+    type(hex(), '#fff');
+    await key(hex(), 'Escape');
+    expect([onScreen().paper.front, hex().value]).toEqual(['#aabbcc', '#AABBCC']);
+    type(hex(), 'red');
+    act(() => hex().blur());
+    expect(hex().value).toBe('#AABBCC');
+  });
+
+  it('swaps the sides of the paper in one step', () => {
+    show();
+    const { front, back } = onScreen().paper;
+    press(button('Swap front and back'));
+    expect(onScreen().paper).toEqual({ front: back, back: front });
+    press(button('Undo'));
+    expect(onScreen().paper).toEqual({ front, back });
+  });
+
+  it('gives a line a dash by its name, or one that is typed', async () => {
+    show();
+    press(partButton('edges'));
+    await pick('Dashes', 'Other…');
+    const pattern = () => field('Dash pattern')!;
+    expect(document.activeElement).toBe(pattern());
+    expect([pattern().value, onScreen().edges.dash]).toEqual(['6 2', [6, 2]]);
+    type(pattern(), '4 1 2 1');
+    await key(pattern(), 'Enter');
+    expect(onScreen().edges.dash).toEqual([4, 1, 2, 1]);
+    // What cannot be read as one changes nothing.
+    type(pattern(), 'long, short');
+    await key(pattern(), 'Enter');
+    expect(onScreen().edges.dash).toEqual([4, 1, 2, 1]);
+    type(pattern(), '9 9');
+    await key(pattern(), 'Escape');
+    expect([onScreen().edges.dash, pattern().value]).toEqual([[4, 1, 2, 1], '4 1 2 1']);
+
+    await pick('Dashes', 'Solid');
+    expect([onScreen().edges.dash, field('Dash pattern')]).toEqual([null, null]);
+  });
+
+  it('puts the auxiliary creases’ own controls away while they are hidden', () => {
+    show();
+    press(partButton('auxCreases'));
+    const visible = () => byRole(host, 'switch', 'Show them');
+    if (visible().getAttribute('aria-checked') === 'false') press(visible());
+    expect(field('Erode')).not.toBeNull();
+    press(visible());
+    expect(onScreen().auxCreases.visible).toBe(false);
+    expect([field('Width'), field('Erode')]).toEqual([null, null]);
+    expect(partButton('auxCreases').textContent).toContain('Hidden');
+  });
+
+  it('turns the light on by aiming it', async () => {
+    show();
+    press(partButton('light'));
+    const light = byRole(host, 'switch', 'Shade folded paper');
+    if (light.getAttribute('aria-checked') === 'true') press(light);
+    expect(partButton('light').textContent).toContain('Off');
+    await key(button(/^Light direction/u), 'ArrowRight');
+    expect(onScreen().light.enabled).toBe(true);
+    expect(partButton('light').textContent).toMatch(/\d+%/u);
+  });
+
+  it('makes a style that is there to be named, its paper to be coloured', async () => {
+    show();
+    press(host.querySelector<HTMLElement>('[data-new-paper-style]')!);
+    expect(cards()).toEqual(['[New style]', 'Default', 'Diagram']);
+    expect(partButton('front').getAttribute('aria-expanded')).toBe('true');
+    const name = field('Style name')!;
+    expect(document.activeElement).toBe(name);
+    expect([name.selectionStart, name.selectionEnd]).toEqual([0, 'New style'.length]);
+    type(name, '  Kraft and ink ');
+    await key(name, 'Enter');
+    expect(cards()).toEqual(['[Kraft and ink]', 'Default', 'Diagram']);
+    // Left empty, or left with Escape, it is what it was.
+    type(name, '  ');
+    await key(name, 'Enter');
+    type(name, 'Never');
+    await key(name, 'Escape');
+    expect([cards()[0], name.value]).toEqual(['[Kraft and ink]', 'Kraft and ink']);
+  });
+
+  it('gives a built-in only what can be done to it, and a style of one’s own the rest', async () => {
+    show();
+    await openMenuOf('Default');
+    expect(rows().map((row) => row.textContent)).toEqual(['Duplicate', 'Export…']);
+    await key(rows()[0]!, 'Escape');
+    press(host.querySelector<HTMLElement>('[data-new-paper-style]')!);
+    await openMenuOf('New style');
+    expect(rows().map((row) => row.textContent)).toEqual([
+      'Rename',
+      'Duplicate',
+      'Export…',
+      'Delete',
+    ]);
+  });
+
+  it('renames a style on its card, from its menu or by a double click', async () => {
+    show();
+    await chooseFor('Diagram', 'Duplicate');
+    press(card('Default'));
+    const onCard = () =>
+      host.querySelector<HTMLInputElement>('[data-paper-style] input[aria-label="Style name"]');
+    await chooseFor('Diagram copy', 'Rename');
+    expect(document.activeElement).toBe(onCard());
+    type(onCard()!, 'Ink');
+    await key(onCard()!, 'Enter');
+    expect([cards(), onCard()]).toEqual([['Ink', '[Default]', 'Diagram'], null]);
+
+    act(() => {
+      card('Ink').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+    expect(document.activeElement).toBe(onCard());
+    await key(onCard()!, 'Escape');
+    expect([cards()[0], onCard()]).toEqual(['Ink', null]);
+    // A built-in has its name for good.
+    act(() => {
+      card('Diagram').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+    expect(onCard()).toBeNull();
+  });
+
+  it('deletes a style and leaves the keyboard on the one now in use', async () => {
+    show();
+    await chooseFor('Diagram', 'Duplicate');
+    expect(cards()).toEqual(['[Diagram copy]', 'Default', 'Diagram']);
+    await chooseFor('Diagram copy', 'Delete');
+    expect(cards()).toEqual(['[Default]', 'Diagram']);
+    expect(document.activeElement).toBe(card('Default'));
+  });
+
+  it('has exports use the style on screen, or one that is marked as theirs', async () => {
+    show();
+    await key(byRole(host, 'combobox', 'Exported pictures use'), 'Enter');
+    expect(allByRole(document, 'option').map(accessibleName)).toEqual([
+      'Same as on screen',
+      'Default',
+      'Diagram',
+    ]);
+    await act(async () => byRole(document, 'option', 'Diagram').click());
+    expect(card('Diagram').parentElement!.textContent).toContain('For exports');
+    expect(card('Default').parentElement!.textContent).not.toContain('For exports');
+    expect(cards()).toEqual(['[Default]', 'Diagram']);
+    await pick('Exported pictures use', 'Same as on screen');
+    expect(host.textContent).not.toContain('For exports');
+  });
+
+  it('writes the style in use to a file, or any style from its card', async () => {
+    saveTextFile.mockResolvedValue(null);
+    show();
+    await act(async () => button('Export…').click());
+    await chooseFor('Diagram', 'Export…');
+    expect(saveTextFile.mock.calls.map(([{ suggestedName }]) => suggestedName)).toEqual([
+      'Default.json',
+      'Diagram.json',
+    ]);
+  });
+});
+
+describe('Settings ▸ Paper on a phone', () => {
+  const picture = () =>
+    host.querySelector('[data-paper-picture]')!.getAttribute('data-paper-picture');
+  const scroll = () => host.querySelector('[data-phone]')!.lastElementChild!;
+
+  it('has one picture, with a tab for each, and everything else in one scroll under it', () => {
+    show({ phone: true });
+    expect(host.querySelectorAll('[data-paper-picture]')).toHaveLength(1);
+    const tabs = byRole(host, 'group', 'Picture');
+    expect(allByRole(tabs, 'button').map(accessibleName)).toEqual([
+      'Pattern',
+      'Simulation',
+      'Folded',
+      'Step',
+    ]);
+    press(byRole(tabs, 'button', 'Folded'));
+    expect(picture()).toBe('folded');
+    expect(host.textContent).toContain('Designed by Brandon Wong');
+    // Down the scroll: the styles, the one in use to change, and what exports use.
+    for (const each of [
+      byRole(host, 'group', 'Paper styles'),
+      button('More for Default'),
+      button('Export…'),
+      partButton('light'),
+      byRole(host, 'combobox', 'Exported pictures use'),
+    ]) {
+      expect(scroll().contains(each)).toBe(true);
+    }
+    expect(scroll().contains(tabs)).toBe(false);
+  });
+
+  it('opens a part under the picture, in place of the list, with the way back over it', () => {
+    show({ phone: true });
+    scroll().scrollTop = 420;
+    press(partButton('valleyFolds'));
+    expect(byRole(host, 'region', 'Valley folds').contains(button('Back'))).toBe(true);
+    expect(document.activeElement).toBe(button('Back'));
+    expect(host.querySelector('[data-paper-style], [data-paper-part]')).toBeNull();
+    expect(picture()).toBe('pattern');
+    expect(queryByRole(host, 'group', 'Picture')).not.toBeNull();
+    // The bar at the top of the window puts its own Back away: one of them is enough.
+    expect(setOwnBack).toHaveBeenLastCalledWith(true);
+
+    press(button('Back'));
+    expect(setOwnBack).toHaveBeenLastCalledWith(false);
+    expect(partOf(document.activeElement)).toBe('valleyFolds');
+    expect(scroll().scrollTop).toBe(420);
+  });
+
+  it('goes back on Escape too, and then has no use for it', () => {
+    show({ phone: true });
+    press(partButton('edges'));
+    let used = false;
+    act(() => {
+      used = escape!();
+    });
+    expect([used, partOf(document.activeElement)]).toEqual([true, 'edges']);
+    act(() => {
+      used = escape!();
+    });
+    expect(used).toBe(false);
+  });
+
+  it('undoes and redoes from a part’s own screen', () => {
+    show({ phone: true });
+    press(partButton('front'));
+    const { front } = onScreen().paper;
+    press(button('Kraft'));
+    expect(onScreen().paper.front).not.toBe(front);
+    press(button('Undo'));
+    expect(onScreen().paper.front).toBe(front);
+  });
+
+  it('turns to the next picture by a swipe, which is no press on what it ends over', () => {
+    show({ phone: true });
+    /** From a line of the picture to `dx`, `dy` from it, and lifted there. */
+    const drag = (dx: number, dy = 0, { clicks = true } = {}) => {
+      const from = host.querySelector('[data-paper-picture] path[data-part]')!;
+      const at = { bubbles: true, clientX: 200 + dx, clientY: 100 + dy };
+      act(() => {
+        from.dispatchEvent(
+          new MouseEvent('pointerdown', { bubbles: true, clientX: 200, clientY: 100 })
+        );
+        from.dispatchEvent(new MouseEvent('pointerup', at));
+        if (clicks) from.dispatchEvent(new MouseEvent('click', at));
+      });
+    };
+    drag(-60);
+    expect(picture()).toBe('simulation');
+    drag(-44);
+    expect(picture()).toBe('folded');
+    drag(60);
+    expect(picture()).toBe('simulation');
+    // Down more than across is no swipe.
+    drag(50, 90, { clicks: false });
+    expect(picture()).toBe('simulation');
+    expect(queryByRole(host, 'button', 'Back')).toBeNull();
+    // Nor is a press, which opens what it is on.
+    drag(-4);
+    expect(picture()).toBe('simulation');
+    expect(queryByRole(host, 'button', 'Back')).not.toBeNull();
+  });
+
+  it('stops at the last picture', () => {
+    show({ phone: true });
+    press(byRole(byRole(host, 'group', 'Picture'), 'button', 'Step'));
+    const tile = host.querySelector('[data-paper-picture]')!;
+    act(() => {
+      tile.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 200 }));
+      tile.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 100 }));
+    });
+    expect(picture()).toBe('step');
+  });
+
+  it('has one ⋯, beside the name of the style in use, and no Rename: the name is a field', async () => {
+    show({ phone: true });
+    press(host.querySelector<HTMLElement>('[data-new-paper-style]')!);
+    expect(cards()).toEqual(['[New style]', 'Default', 'Diagram']);
+    // No keyboard comes up over it: its card has the focus.
+    expect(document.activeElement).toBe(card('New style'));
+    expect(field('Style name')!.value).toBe('New style');
+    expect(
+      allByRole(host, 'button').filter((each) => /^More for/u.test(accessibleName(each)))
+    ).toHaveLength(1);
+    await openMenuOf('New style');
+    expect(rows().map((row) => row.textContent)).toEqual(['Duplicate', 'Delete']);
+    await act(async () => rows()[1]!.click());
+    await settle();
+    expect(cards()).toEqual(['[Default]', 'Diagram']);
+    expect(document.activeElement).toBe(card('Default'));
+  });
+});

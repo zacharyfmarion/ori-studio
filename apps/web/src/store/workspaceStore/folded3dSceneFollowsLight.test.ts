@@ -138,7 +138,7 @@ describe('a 3D figure’s stored picture follows the light', () => {
 
   it('rebuilds when the app’s light moves', () => {
     const before = stored().scene;
-    useSettingsStore.getState().setPaperStyleField('display', 'light', unlit);
+    useSettingsStore.getState().setPaperStyleField('light', unlit);
     expect(stored().scene).not.toBe(before);
     expect(shades(stored().scene)).toEqual([1]);
   });
@@ -154,7 +154,7 @@ describe('a 3D figure’s stored picture follows the light', () => {
 
   it('leaves the picture alone for a colour change, which is only ink', () => {
     const before = stored().scene;
-    useSettingsStore.getState().setPaperStyleField('display', 'paper.front', '#ff0000');
+    useSettingsStore.getState().setPaperStyleField('paper.front', '#ff0000');
     expect(stored().scene).toBe(before);
     useWorkspaceStore
       .getState()
@@ -165,7 +165,7 @@ describe('a 3D figure’s stored picture follows the light', () => {
   it('keeps a figure with no kernel as it was saved', () => {
     useWorkspaceStore.setState({ oristudioCpFoldedFigures: [spatial({ handle: null })] });
     const before = stored().scene;
-    useSettingsStore.getState().setPaperStyleField('display', 'light', unlit);
+    useSettingsStore.getState().setPaperStyleField('light', unlit);
     expect(stored().scene).toBe(before);
   });
 });

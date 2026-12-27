@@ -1,0 +1,28 @@
+/* Settings (SettingsWindow.tsx): its sections beside the one that is open, or on a phone one or the other. */
+.window {
+  display: grid;
+  grid-template: minmax(0, 1fr) / 208px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.section {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.section:focus {
+  outline: none;
+}
+
+@media (max-width: 1239px) {
+  .window {
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+}
+
+.window[data-phone] {
+  grid-template-columns: minmax(0, 1fr);
+}

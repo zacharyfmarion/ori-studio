@@ -1,0 +1,137 @@
+/* What a line of a paper style is drawn with (PaperPenEditor.tsx). */
+.editor {
+  display: grid;
+  gap: 12px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 28px;
+}
+
+.label {
+  color: var(--text-secondary);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.row[data-tall] {
+  align-items: start;
+}
+
+.row[data-tall] > .label {
+  padding-top: 4.5px;
+}
+
+.slider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.width {
+  flex: none;
+  width: 70px;
+}
+
+.percent {
+  flex: none;
+  width: 46px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  text-align: right;
+}
+
+.dashes {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dash {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.runs {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+}
+
+.runs:focus {
+  border-color: var(--accent-primary);
+  outline: none;
+}
+
+.erode {
+  display: grid;
+  gap: 2px;
+}
+
+.note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* WINDOW_FULL_SCREEN_QUERY (ui/ModalFrame.tsx). */
+@media (max-width: 720px), (max-height: 500px) {
+  .editor {
+    gap: 14px;
+  }
+
+  .row {
+    grid-template-columns: 58px minmax(0, 1fr);
+    min-height: var(--touch-target);
+  }
+
+  .row[data-tall] > .label {
+    padding-top: 12px;
+  }
+
+  .label {
+    font-size: 15px;
+  }
+
+  .row[data-wide] {
+    display: block;
+  }
+
+  /* Still read out: the swatches say what they are of. */
+  .row[data-wide] > .label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .width {
+    width: 84px;
+  }
+
+  .runs {
+    height: var(--touch-target);
+    font-size: 16px;
+  }
+
+  .note {
+    font-size: 13px;
+  }
+}

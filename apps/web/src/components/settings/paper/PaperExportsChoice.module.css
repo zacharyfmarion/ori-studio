@@ -1,0 +1,44 @@
+/* Which paper style exports use (PaperExportsChoice.tsx): its words, and the list beside them. */
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.label {
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.select {
+  flex: none;
+  width: 184px;
+}
+
+.style {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.name {
+  min-width: 0;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* WINDOW_FULL_SCREEN_QUERY (ui/ModalFrame.tsx). */
+@media (max-width: 720px), (max-height: 500px) {
+  .choice {
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .label {
+    font-size: 14.5px;
+  }
+}

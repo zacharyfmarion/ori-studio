@@ -1,0 +1,50 @@
+/* Undo and redo of the paper styles (PaperHistoryButtons.tsx). */
+.button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
+.button[aria-disabled='true'] {
+  background: none;
+  color: var(--text-secondary);
+  cursor: default;
+  opacity: 0.35;
+}
+
+.button:focus {
+  outline: none;
+}
+
+.button:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent-primary);
+}
+
+@media (pointer: coarse) {
+  .button {
+    width: var(--touch-target);
+    height: var(--touch-target);
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+
+/* WINDOW_FULL_SCREEN_QUERY (ui/ModalFrame.tsx). */
+@media (max-width: 720px), (max-height: 500px) {
+  .button {
+    width: var(--touch-target);
+    height: var(--touch-target);
+  }
+}

@@ -1,0 +1,166 @@
+/*
+ * The pictures of a paper style (PaperPictureTiles.tsx): the four at once, one of
+ * them alone, or on a phone one over the tabs that choose it.
+ */
+.look {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 392px;
+}
+
+.pictures {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template: repeat(2, minmax(190px, 1fr)) / repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-height: 0;
+}
+
+.pictures[data-enlarged] {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.tile {
+  container: tile / inline-size;
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--bg-canvas);
+}
+
+/* The picture fits the room the caption leaves: a height of its own would push the caption out. */
+.canvas {
+  position: relative;
+}
+
+.canvas > svg {
+  position: absolute;
+  inset: 0;
+}
+
+.caption {
+  display: flex;
+  grid-area: 2 / 1;
+  align-items: center;
+  height: 34px;
+  padding: 0 11px;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.note {
+  min-width: 0;
+  margin: 0 23px 0 7px;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+
+.designer {
+  color: inherit;
+  white-space: nowrap;
+}
+
+/* At the end of the caption's first line. */
+.size {
+  z-index: 1;
+  grid-area: 2 / 1;
+  place-self: start end;
+  margin: 3px 4px 0 0;
+}
+
+/* Too narrow for one line: the note goes under the name. */
+@container tile (max-width: 299px) {
+  .pictures .caption:has(> .note) {
+    display: block;
+    height: auto;
+    padding-block: 8px;
+    white-space: normal;
+  }
+
+  .pictures .note {
+    display: block;
+    margin: 1px 0 0;
+  }
+}
+
+@media (max-width: 899px) and (min-height: 900px) {
+  .look:not([data-tabs]) {
+    flex: none;
+  }
+
+  .pictures:not([data-enlarged]) {
+    grid-template-rows: repeat(2, 264px);
+  }
+}
+
+@media (max-height: 779px) {
+  .look {
+    min-height: 352px;
+  }
+
+  .pictures:not([data-enlarged]) {
+    grid-template-rows: repeat(2, minmax(170px, 1fr));
+  }
+}
+
+/* WINDOW_FULL_SCREEN_QUERY (ui/ModalFrame.tsx): the picture and its tabs stay put over what scrolls. */
+@media (max-width: 720px), (max-height: 500px) {
+  .look {
+    flex: none;
+    min-height: 0;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border-default);
+    background: var(--bg-canvas);
+  }
+
+  .look > .tile {
+    height: 34dvh;
+    min-height: 150px;
+    border-radius: 0;
+    touch-action: pan-y;
+  }
+
+  .look > .tile > .canvas {
+    margin-top: 6px;
+  }
+
+  .look > .tile > .caption {
+    justify-content: center;
+    height: 26px;
+    padding: 4px 16px 0;
+  }
+
+  .look > .tile .note {
+    margin: 0;
+  }
+
+  .tabs {
+    display: grid;
+    margin: 8px 16px 0;
+  }
+}
+
+/* On its side: beside what scrolls, as tall as the screen. */
+@media (min-width: 560px) and (max-height: 500px) {
+  .look {
+    border-right: 1px solid var(--border-default);
+    border-bottom: 0;
+  }
+
+  .look > .tile {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+  }
+}

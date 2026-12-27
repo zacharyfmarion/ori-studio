@@ -1,0 +1,68 @@
+/* The paper styles (PaperStyleList.tsx): a heading line over a strip of cards that scrolls sideways. */
+.list {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-height: 32px;
+}
+
+.title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.exports {
+  margin-left: auto;
+}
+
+.strip {
+  display: flex;
+  gap: 12px;
+  /* Room for the ring round the one in use, inside what scrolls. */
+  margin: -3px;
+  padding: 3px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+@media (max-width: 899px) {
+  .exports {
+    margin-left: 0;
+  }
+}
+
+/* WINDOW_FULL_SCREEN_QUERY (ui/ModalFrame.tsx): to the screen's right edge, which cuts off a card. */
+@media (max-width: 720px), (max-height: 500px) {
+  .list {
+    gap: 8px;
+    padding: 8px 0 0 16px;
+  }
+
+  .head {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    padding-right: 4px;
+  }
+
+  .title {
+    font-size: 16px;
+  }
+
+  .strip {
+    gap: 10px;
+    margin: 0;
+    padding: 2px 16px 2px 2px;
+    scrollbar-width: none;
+  }
+}

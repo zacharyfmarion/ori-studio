@@ -4,6 +4,8 @@ import { formatModelSize } from '../../lib/cpDetectModels';
 import { isCpDetectBuildEnabled } from '../../platform/features';
 import { Button } from '../ui/Button';
 import { useSettingsStore } from '../../store/settingsStore';
+import { SettingsCard, SettingsGroup } from './SettingsPage';
+import { SettingsRow } from './SettingsRow';
 import { SettingsToggleRow } from './SettingsToggleRow';
 import {
   useDetectorModels,
@@ -33,120 +35,118 @@ export function ModelsSection({ deps }: { deps?: DetectorModelsDeps } = {}) {
     newestInstalled.version.version < row.version.version;
 
   return (
-    <section className="settings-section" data-testid="settings-models">
-      <h3 className="settings-section__title">{t('dialogs:settings.models.title', 'Models')}</h3>
-      <p className="settings-toggle-row__desc">
-        {t(
-          'dialogs:settings.models.description',
-          'The crease-pattern detector downloads its model once and keeps it on this device. A newer model is offered here and in the Detect dialog; nothing downloads without its size shown first.'
-        )}
-      </p>
-      <SettingsToggleRow
-        label={t(
-          'dialogs:settings.models.suggestDetection',
-          'Suggest detecting crease patterns in images added to the canvas'
-        )}
-        description={t(
-          'dialogs:settings.models.suggestDetectionDescription',
-          'When a reference image looks like a crease pattern, offer to detect it. The check runs on this device and downloads nothing.'
-        )}
-        checked={cpDetectSuggestions}
-        onChange={setCpDetectSuggestions}
-      />
-      {models.status === 'loading' && (
-        <p className="settings-toggle-row__desc">
-          {t('dialogs:settings.models.loading', 'Reading the model registry…')}
-        </p>
-      )}
-      {models.status === 'unavailable' && (
-        <p className="settings-toggle-row__desc" role="status">
-          {t(
-            'dialogs:settings.models.unavailable',
-            'The model registry could not be read: {{reason}}',
-            {
-              reason: models.reason ?? '',
-            }
+    <SettingsGroup
+      title={t('dialogs:settings.models.title', 'Models')}
+      data-testid="settings-models"
+    >
+      <SettingsCard>
+        <SettingsRow
+          label={t('dialogs:settings.models.detector', 'Crease-pattern detector')}
+          description={t(
+            'dialogs:settings.models.detectorDescription',
+            'Downloads its model once and keeps it on this device. A newer model is offered here and in the Detect dialog; nothing downloads without its size shown first.'
           )}
-        </p>
-      )}
-      {models.rows.map((row) => {
-        const busy = models.downloading?.id === row.version.id;
-        const progress = busy ? models.downloading?.progress : null;
-        const state = busy
-          ? progress && progress.total > 0
-            ? t('dialogs:settings.models.downloading', 'Downloading — {{loaded}} of {{total}}', {
-                loaded: formatModelSize(progress.loaded),
-                total: formatModelSize(progress.total),
-              })
-            : t('dialogs:settings.models.downloadingStart', 'Downloading…')
-          : row.installed
-            ? t('dialogs:settings.models.installed', 'Installed')
-            : updateFor(row)
-              ? t('dialogs:settings.models.updateAvailable', 'Newer than what is installed')
-              : t('dialogs:settings.models.notInstalled', 'Not downloaded');
-        return (
-          <div
-            className="settings-toggle-row settings-toggle-row--action"
-            key={row.version.id}
-            data-testid={`settings-model-${row.version.id}`}
+        />
+        {models.status === 'loading' && (
+          <SettingsRow
+            label={t('dialogs:settings.models.loading', 'Reading the model registry…')}
+          />
+        )}
+        {models.status === 'unavailable' && (
+          <div role="status">
+            <SettingsRow
+              label={t(
+                'dialogs:settings.models.unavailable',
+                'The model registry could not be read: {{reason}}',
+                { reason: models.reason ?? '' }
+              )}
+            />
+          </div>
+        )}
+        {models.rows.map((row) => {
+          const busy = models.downloading?.id === row.version.id;
+          const progress = busy ? models.downloading?.progress : null;
+          const state = busy
+            ? progress && progress.total > 0
+              ? t('dialogs:settings.models.downloading', 'Downloading — {{loaded}} of {{total}}', {
+                  loaded: formatModelSize(progress.loaded),
+                  total: formatModelSize(progress.total),
+                })
+              : t('dialogs:settings.models.downloadingStart', 'Downloading…')
+            : row.installed
+              ? t('dialogs:settings.models.installed', 'Installed')
+              : updateFor(row)
+                ? t('dialogs:settings.models.updateAvailable', 'Newer than what is installed')
+                : t('dialogs:settings.models.notInstalled', 'Not downloaded');
+          return (
+            <SettingsRow
+              key={row.version.id}
+              data-testid={`settings-model-${row.version.id}`}
+              label={rowLabel(t, row)}
+              description={[
+                formatModelSize(row.version.size_bytes),
+                state,
+                ...rowNotes(t, row),
+              ].join(' · ')}
+            >
+              {row.installed ? (
+                <Button
+                  size="md"
+                  variant="secondary"
+                  onClick={() => void models.remove(row.version.id)}
+                  disabled={models.downloading !== null}
+                >
+                  {t('dialogs:settings.models.remove', 'Remove')}
+                </Button>
+              ) : (
+                <Button
+                  size="md"
+                  variant={row.current ? 'primary' : 'secondary'}
+                  onClick={() => void models.download(row.version)}
+                  disabled={models.downloading !== null}
+                >
+                  {updateFor(row)
+                    ? t('dialogs:settings.models.update', 'Update')
+                    : t('dialogs:settings.models.download', 'Download')}
+                </Button>
+              )}
+            </SettingsRow>
+          );
+        })}
+        {models.orphaned.map((model) => (
+          <SettingsRow
+            key={model.id}
+            data-testid={`settings-model-${model.id}`}
+            label={t('dialogs:settings.models.orphanedLabel', 'Retired detector')}
+            description={[
+              formatModelSize(model.size_bytes),
+              t('dialogs:settings.models.orphaned', 'No longer published; never used.'),
+            ].join(' · ')}
           >
-            <div className="settings-toggle-row__copy">
-              <span className="settings-toggle-row__label">{rowLabel(t, row)}</span>
-              <span className="settings-toggle-row__desc">
-                {[formatModelSize(row.version.size_bytes), state, ...rowNotes(t, row)].join(' · ')}
-              </span>
-            </div>
-            {row.installed ? (
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => void models.remove(row.version.id)}
-                disabled={models.downloading !== null}
-              >
-                {t('dialogs:settings.models.remove', 'Remove')}
-              </Button>
-            ) : (
-              <Button
-                size="sm"
-                variant={row.current ? 'primary' : 'secondary'}
-                onClick={() => void models.download(row.version)}
-                disabled={models.downloading !== null}
-              >
-                {updateFor(row)
-                  ? t('dialogs:settings.models.update', 'Update')
-                  : t('dialogs:settings.models.download', 'Download')}
-              </Button>
-            )}
+            <Button size="md" variant="secondary" onClick={() => void models.remove(model.id)}>
+              {t('dialogs:settings.models.remove', 'Remove')}
+            </Button>
+          </SettingsRow>
+        ))}
+        {models.error && (
+          <div role="alert">
+            <SettingsRow label={models.error} />
           </div>
-        );
-      })}
-      {models.orphaned.map((model) => (
-        <div
-          className="settings-toggle-row settings-toggle-row--action"
-          key={model.id}
-          data-testid={`settings-model-${model.id}`}
-        >
-          <div className="settings-toggle-row__copy">
-            <span className="settings-toggle-row__label">
-              {t('dialogs:settings.models.orphanedLabel', 'Retired detector')}
-            </span>
-            <span className="settings-toggle-row__desc">
-              {formatModelSize(model.size_bytes)}
-              {' · '}
-              {t('dialogs:settings.models.orphaned', 'No longer published; never used.')}
-            </span>
-          </div>
-          <Button size="sm" variant="secondary" onClick={() => void models.remove(model.id)}>
-            {t('dialogs:settings.models.remove', 'Remove')}
-          </Button>
-        </div>
-      ))}
-      {models.error && (
-        <p className="settings-toggle-row__desc" role="alert">
-          {models.error}
-        </p>
-      )}
-    </section>
+        )}
+        <SettingsToggleRow
+          label={t(
+            'dialogs:settings.models.suggestDetection',
+            'Suggest detecting crease patterns in images added to the canvas'
+          )}
+          description={t(
+            'dialogs:settings.models.suggestDetectionDescription',
+            'When a reference image looks like a crease pattern, offer to detect it. The check runs on this device and downloads nothing.'
+          )}
+          checked={cpDetectSuggestions}
+          onChange={setCpDetectSuggestions}
+        />
+      </SettingsCard>
+    </SettingsGroup>
   );
 }
 

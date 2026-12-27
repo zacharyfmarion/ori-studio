@@ -2,11 +2,11 @@
  * The preset list as every picker shows it, and which preset a slot is
  * showing.
  *
- * Settings ▸ Paper's cards and the export dialog's style picker list the same
- * presets in the same order and name a slot's style the same way — "Default",
- * "Default · modified", "Custom", "Default, from display" — so the reading
- * lives here once, free of React and of the store, and both hand it the
- * settings they hold and their `t`.
+ * Settings ▸ Paper and the export dialog's style picker list the same presets
+ * and name a slot's style the same way — "Default", "Default · modified",
+ * "Custom", "Default, from display" — so the reading lives here once, free of
+ * React and of the store, and both hand it the settings they hold and their
+ * `t`. Settings puts the person's own first, newest first.
  */
 import type { TFunction } from 'i18next';
 import type { PaperExportStyleName } from '../analytics/events';

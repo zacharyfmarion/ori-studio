@@ -48,19 +48,10 @@ import {
   type BpTreeViewLayers,
 } from '../lib/oristudioBpViewportSettings';
 import {
-  normalizePaperStylePreset,
-  paperPresetKey,
-  parsePaperStylePreset,
-  userPaperPresetKey,
-  type PaperPresetParseResult,
-  type PaperStylePreset,
-} from '../lib/paper/paperPresets';
-import {
   DEFAULT_PAPER_STYLE,
   effectivePaperStyle,
   paperStyleEquals,
   setPaperStyleField as withPaperStyleField,
-  type PaperStyle,
   type PaperStyleField,
   type PaperStyleOverrides,
   type PaperStyleValue,
@@ -80,12 +71,12 @@ import {
   type PaperExportSettings,
   type PaperExportStyleChoice,
 } from '../lib/paperExportSettings';
+import { withDisplayEdited, type PaperStyles } from '../lib/paperStyleList';
 import {
   normalizePaperStyleSettings,
   paperStyleFromSimulatorSettings,
   persistedPaperStyleSettings,
   type PaperStyleSettings,
-  type PaperStyleSlot,
 } from '../lib/paperStyleSettings';
 import {
   readBoolean,
@@ -266,6 +257,16 @@ function readPaperExportMemory(): PaperExportMemory {
   return memory;
 }
 
+interface CreasePatternFoldedFigure {
+  style: PaperExportStyleChoice;
+  spread: LayerSpreadOptions | null;
+}
+
+/** Written as `{ style }` alone with no spread: the bytes every build before it wrote. */
+function persistCreasePatternFoldedFigure({ style, spread }: CreasePatternFoldedFigure): void {
+  writeJson(CP_FOLDED_FIGURE_KEY, spread ? { style, spread: writeLayerSpread(spread) } : { style });
+}
+
 /**
  * What the folded figure beside a crease pattern was last saved or shared
  * with: its style — the export slot until one is saved — and its layer spread,
@@ -274,10 +275,7 @@ function readPaperExportMemory(): PaperExportMemory {
  * read here — damaged, or a newer build's — is off too: this is a dialog's
  * starting point, not a document, and the next save writes this build's.
  */
-export function readCreasePatternFoldedFigure(stored: unknown): {
-  style: PaperExportStyleChoice;
-  spread: LayerSpreadOptions | null;
-} {
+export function readCreasePatternFoldedFigure(stored: unknown): CreasePatternFoldedFigure {
   const record =
     stored && typeof stored === 'object' ? (stored as { style?: unknown; spread?: unknown }) : null;
   const style = record?.style;
@@ -286,51 +284,6 @@ export function readCreasePatternFoldedFigure(stored: unknown): {
     style: typeof style === 'string' && style.length > 0 ? style : PAPER_EXPORT_STYLE_SLOT,
     spread: spread && spread !== NEWER ? spread : null,
   };
-}
-
-/** The style a slot edits: export starts from display the moment it stops following. */
-function slotStyle(settings: PaperStyleSettings, slot: PaperStyleSlot): PaperStyle {
-  return slot === 'export' ? (settings.export ?? settings.display) : settings.display;
-}
-
-function withSlotStyle(
-  settings: PaperStyleSettings,
-  slot: PaperStyleSlot,
-  style: PaperStyle
-): PaperStyleSettings {
-  return slot === 'export' ? { ...settings, export: style } : { ...settings, display: style };
-}
-
-/** The settings with one slot's remembered preset replaced. */
-function withAppliedPreset(
-  settings: PaperStyleSettings,
-  slot: PaperStyleSlot,
-  key: string | null
-): PaperStyleSettings {
-  return { ...settings, appliedPreset: { ...settings.appliedPreset, [slot]: key } };
-}
-
-/**
- * A field write to one slot. Editing the export slot while it still follows
- * display forks it, so the preset display was showing forks with it: the copy
- * came from that preset and is about to differ from it, which is exactly what
- * "modified" means.
- */
-function withSlotEdit(
-  settings: PaperStyleSettings,
-  slot: PaperStyleSlot,
-  style: PaperStyle
-): PaperStyleSettings {
-  const next = withSlotStyle(settings, slot, style);
-  if (slot !== 'export' || settings.export !== null) return next;
-  return withAppliedPreset(next, 'export', settings.appliedPreset.display);
-}
-
-/** Presets are keyed by name: saving under a taken name replaces that preset in place. */
-function withPreset(presets: PaperStylePreset[], preset: PaperStylePreset): PaperStylePreset[] {
-  const index = presets.findIndex((existing) => existing.name === preset.name);
-  if (index === -1) return [...presets, preset];
-  return presets.map((existing, i) => (i === index ? preset : existing));
 }
 
 interface SettingsState {
@@ -534,37 +487,15 @@ interface SettingsState {
   putOffDiagramAutoFoldLines: () => void;
   /** `null` hands the choice back to the paper style. */
   setReferencesShowAuxCreases: (value: boolean | null) => void;
-  /** Write one field of a slot's style. Editing export while it follows display detaches it. */
-  setPaperStyleField: <F extends PaperStyleField>(
-    slot: PaperStyleSlot,
-    field: F,
-    value: PaperStyleValue<F>
-  ) => void;
+  /** One field of what is on screen, and of the style it uses when that is the person's own. */
+  setPaperStyleField: <F extends PaperStyleField>(field: F, value: PaperStyleValue<F>) => void;
   /**
-   * Write several fields of a slot's style as one update — one store change,
-   * one persist — for an edit that touches a set of fields together, such as
-   * a reset. Fields left out keep their values.
+   * Several fields of what is on screen, as a pane puts its rows back to Default: one store
+   * change, one persist. The style that was on screen keeps its values.
    */
-  setPaperStyleFields: (slot: PaperStyleSlot, fields: PaperStyleOverrides) => void;
-  /** Replace a slot's whole style with a preset's (a built-in or a saved one). */
-  applyPaperPreset: (slot: PaperStyleSlot, preset: PaperStylePreset) => void;
-  /**
-   * `true` makes the export style the display style again (the export slot is
-   * cleared); `false` pins the export style as a copy of display, to edit apart.
-   */
-  setExportPaperStyleFollowsDisplay: (follows: boolean) => void;
-  /**
-   * Save a slot's current style as a named preset, replacing one of the same
-   * name. Display unless told otherwise. A blank name saves nothing; the
-   * result says whether anything was saved.
-   */
-  savePaperPreset: (name: string, slot?: PaperStyleSlot) => boolean;
-  removePaperPreset: (name: string) => void;
-  /**
-   * Add a preset from a `.json` file's text, replacing one of the same name.
-   * The parse result comes back so the caller can put words to a refusal.
-   */
-  importPaperPreset: (json: string) => PaperPresetParseResult;
+  setPaperStyleFields: (fields: PaperStyleOverrides) => void;
+  /** The styles as Settings ▸ Paper left them (`lib/paperStyleList`), or an undo of that. */
+  setPaperStyles: (styles: PaperStyles) => void;
   /**
    * Keep the options an export of `kind` was just saved with, for the next
    * time the export dialog opens on that kind. Written once per saved file,
@@ -573,10 +504,7 @@ interface SettingsState {
    */
   rememberPaperExportOptions: (kind: PaperExportKind, options: PaperExportSettings) => void;
   /** Keep the folded figure's style and spread a crease-pattern file was saved, or a share published, with. */
-  rememberCreasePatternFoldedFigure: (figure: {
-    style: PaperExportStyleChoice;
-    spread: LayerSpreadOptions | null;
-  }) => void;
+  rememberCreasePatternFoldedFigure: (figure: CreasePatternFoldedFigure) => void;
   rememberDiagramExport: (settings: DiagramExportSettings) => void;
   rememberFoldVideoExport: (source: FoldVideoSource, settings: FoldVideoSettings) => void;
 }
@@ -814,98 +742,31 @@ export const useSettingsStore = create<SettingsState>()(
           shown: value === null ? 'style' : value ? 'on' : 'off',
         });
       },
-      setPaperStyleField: (slot, field, value) => {
+      setPaperStyleField: (field, value) => {
         const current = get().paperStyle;
-        const next = withSlotEdit(
-          current,
-          slot,
-          withPaperStyleField(slotStyle(current, slot), field, value)
-        );
+        const next = withDisplayEdited(current, withPaperStyleField(current.display, field, value));
         persistPaperStyle(next);
         set({ paperStyle: next });
       },
-      setPaperStyleFields: (slot, fields) => {
+      setPaperStyleFields: (fields) => {
         const current = get().paperStyle;
-        const next = withSlotEdit(
-          current,
-          slot,
-          effectivePaperStyle(slotStyle(current, slot), fields)
-        );
+        const next = { ...current, display: effectivePaperStyle(current.display, fields) };
         persistPaperStyle(next);
         set({ paperStyle: next });
       },
-      applyPaperPreset: (slot, preset) => {
-        const current = get().paperStyle;
-        const next = withAppliedPreset(
-          withSlotStyle(current, slot, preset.style),
-          slot,
-          paperPresetKey(preset)
-        );
-        persistPaperStyle(next);
-        set({ paperStyle: next });
-      },
-      setExportPaperStyleFollowsDisplay: (follows) => {
-        const current = get().paperStyle;
-        if (follows === (current.export === null)) return;
-        const next: PaperStyleSettings = {
-          ...current,
-          export: follows ? null : current.display,
-          // Detaching copies display, preset and all; following again leaves
-          // the export slot showing nobody's preset, because it shows display's.
-          appliedPreset: {
-            ...current.appliedPreset,
-            export: follows ? null : current.appliedPreset.display,
-          },
-        };
-        persistPaperStyle(next);
-        set({ paperStyle: next });
-      },
-      savePaperPreset: (name, slot = 'display') => {
-        const current = get().paperStyle;
-        // The one validator: the same trim and length cap a file's name gets.
-        const preset = normalizePaperStylePreset({
-          version: 1,
-          name,
-          style: slotStyle(current, slot),
-        });
-        if (!preset) return false;
-        // The slot is now showing the preset it was just saved as, and is by
-        // construction unmodified against it.
-        const next = withAppliedPreset(
-          { ...current, presets: withPreset(current.presets, preset) },
-          slot,
-          paperPresetKey(preset)
-        );
-        persistPaperStyle(next);
-        set({ paperStyle: next });
-        return true;
-      },
-      removePaperPreset: (name) => {
-        const current = get().paperStyle;
-        if (!current.presets.some((preset) => preset.name === name)) return;
-        // A slot that was showing it is showing nobody's preset now; the style
-        // it is holding does not change.
-        const gone = userPaperPresetKey(name);
-        const next: PaperStyleSettings = {
-          ...current,
-          presets: current.presets.filter((preset) => preset.name !== name),
-          appliedPreset: {
-            display: current.appliedPreset.display === gone ? null : current.appliedPreset.display,
-            export: current.appliedPreset.export === gone ? null : current.appliedPreset.export,
-          },
-        };
-        persistPaperStyle(next);
-        set({ paperStyle: next });
-      },
-      importPaperPreset: (json) => {
-        const result = parsePaperStylePreset(json);
-        if (result.ok) {
-          const current = get().paperStyle;
-          const next = { ...current, presets: withPreset(current.presets, result.preset) };
-          persistPaperStyle(next);
-          set({ paperStyle: next });
+      setPaperStyles: ({ paperStyle, paperExport, creasePatternFoldedFigureStyle }) => {
+        const was = get();
+        if (paperStyle !== was.paperStyle) persistPaperStyle(paperStyle);
+        if (paperExport !== was.paperExport) {
+          writeJson(PAPER_EXPORT_KEY, persistedPaperExport(paperExport));
         }
-        return result;
+        if (creasePatternFoldedFigureStyle !== was.creasePatternFoldedFigureStyle) {
+          persistCreasePatternFoldedFigure({
+            style: creasePatternFoldedFigureStyle,
+            spread: was.creasePatternFoldedFigureSpread,
+          });
+        }
+        set({ paperStyle, paperExport, creasePatternFoldedFigureStyle });
       },
       rememberPaperExportOptions: (kind, options) => {
         // Through the normaliser, so a density past the range or a sheet size
@@ -914,13 +775,12 @@ export const useSettingsStore = create<SettingsState>()(
         writeJson(PAPER_EXPORT_KEY, persistedPaperExport(next));
         set({ paperExport: next });
       },
-      rememberCreasePatternFoldedFigure: ({ style, spread }) => {
-        // `{ style }` alone with no spread: the bytes every build before it wrote.
-        writeJson(
-          CP_FOLDED_FIGURE_KEY,
-          spread ? { style, spread: writeLayerSpread(spread) } : { style }
-        );
-        set({ creasePatternFoldedFigureStyle: style, creasePatternFoldedFigureSpread: spread });
+      rememberCreasePatternFoldedFigure: (figure) => {
+        persistCreasePatternFoldedFigure(figure);
+        set({
+          creasePatternFoldedFigureStyle: figure.style,
+          creasePatternFoldedFigureSpread: figure.spread,
+        });
       },
       rememberDiagramExport: (settings) => {
         const next = normalizeDiagramExportSettings(settings);

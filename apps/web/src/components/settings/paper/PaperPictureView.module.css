@@ -1,0 +1,69 @@
+/* A picture of Settings ▸ Paper (PaperPictureView.tsx). */
+.picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+/* A diagram's page: white in every theme, as it prints. */
+.page {
+  fill: #ffffff;
+}
+
+.pageText {
+  margin: 0;
+  color: #231f20;
+  font-size: 11.5px;
+  line-height: 16px;
+}
+
+.layer {
+  transition: opacity 0.14s;
+}
+
+.layer[data-faded] {
+  opacity: 0.18;
+}
+
+.rim {
+  fill: none;
+  stroke: var(--accent-primary);
+  stroke-linejoin: round;
+}
+
+.rim > path:first-child {
+  stroke-opacity: 0.3;
+  stroke-width: 7px;
+}
+
+.rim > path:last-child {
+  stroke-width: 2.4px;
+}
+
+.targets {
+  cursor: pointer;
+}
+
+.targets > path {
+  fill: transparent;
+}
+
+.targets > path[data-line] {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 11px;
+}
+
+/* The arrows' own drawing again, unseen and wider. */
+.markTargets * {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .layer {
+    transition: none;
+  }
+}
