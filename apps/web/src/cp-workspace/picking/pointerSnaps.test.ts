@@ -121,14 +121,13 @@ describe('snapDrawPoint', () => {
     ).toEqual({ point, snapped: false });
   });
 
-  it('lands where creases cross only for Insert Vertex', () => {
+  it('lands where creases cross with no vertex, unless the tool picks a vertex', () => {
     const point = { x: 1, y: 1 };
-    expect(snap(point, VERTICES).snapped).toBe(false);
-    expect(snap(point, VERTICES, 'VertexInsertOnCreases')).toEqual({
-      point: { x: 0, y: 0 },
-      snapped: true,
-      kind: 'crossing',
-    });
+    const crossing = { point: { x: 0, y: 0 }, snapped: true, kind: 'crossing' };
+    expect(snap(point, VERTICES)).toEqual(crossing);
+    expect(snap(point, VERTICES, 'VertexInsertOnCreases')).toEqual(crossing);
+    expect(snap(point, VERTICES, 'DeletePoint').snapped).toBe(false);
+    expect(snap(point, NOTHING).snapped).toBe(false);
   });
 });
 
@@ -155,6 +154,12 @@ describe('firstPickKind', () => {
     const nearEnd = { x: 115, y: 1 };
     expect(kind(nearEnd, NOTHING, 6)).toBe('point');
     expect(kind(nearEnd, NOTHING, 3)).toBe('line');
+  });
+
+  it('is a point where two creases cross with no vertex, if the click can snap there', () => {
+    expect(kind({ x: 2, y: 1 }, VERTICES)).toBe('point');
+    expect(kind({ x: 9, y: 1 }, VERTICES)).toBe('line');
+    expect(kind({ x: 2, y: 1 }, NOTHING)).toBe('line');
   });
 
   it('is a point where a grid point sits on a crease, and in the open', () => {

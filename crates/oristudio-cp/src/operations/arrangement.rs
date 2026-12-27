@@ -11,7 +11,7 @@ use crate::geometry::{
     find_intersection_segments, find_intersection_straight_lines, find_projection,
     is_line_segment_overlapping, line_segment_to_straight_line, line_segment_x_kousa_decide,
 };
-use crate::meetings::{cross, dot, sub};
+use crate::meetings::{cross, distance, dot, lerp, sub};
 use crate::model::CreasePatternModel;
 use std::collections::{BTreeSet, HashMap};
 use std::hash::Hash;
@@ -1065,9 +1065,10 @@ enum SweepPass {
     /// to it: `PointLineMap` skips them, so no cyan pair is ever offered.
     Creases { allow_color_change: bool },
     /// Ori Studio: collinear auxiliary pieces merge as well, which upstream
-    /// never does. Here a vertex counts every line, so an aux vertex goes only
-    /// where two aux lines meet and nothing else does, the rule Delete Vertex
-    /// already applies at one point. An aux line a crease ends on stays split.
+    /// never does. Here a vertex counts every line, those that pass through it
+    /// included ([`count_lines_through_aux_vertices`]), so an aux vertex goes
+    /// only where two aux lines meet and nothing else does. An aux line stays
+    /// split where a crease ends on it or crosses it.
     Auxiliary,
 }
 
@@ -1090,10 +1091,15 @@ impl SweepPass {
 }
 
 fn del_v_pass(model: &mut CreasePatternModel, pass: SweepPass, scope: &mut Option<Vec<bool>>) {
+    let mut vertices = vertex_index(model, |segment| pass.counts(segment));
+    if let SweepPass::Auxiliary = pass {
+        count_lines_through_aux_vertices(&model.line_segments, &mut vertices);
+    }
     let VertexIndex {
         mut groups,
         exact_vertex,
-    } = vertex_index(model, |segment| pass.counts(segment));
+        ..
+    } = vertices;
     let mut alive = vec![true; model.line_segments.len()];
 
     for group_index in 0..groups.len() {
@@ -1154,6 +1160,64 @@ fn del_v_pass(model: &mut CreasePatternModel, pass: SweepPass, scope: &mut Optio
     model.line_segments.retain(|_| keep.next().unwrap_or(true));
 }
 
+/// Add, to each vertex where just two aux pieces meet, the lines that meet them
+/// there without an end of their own at it.
+///
+/// A crease crossing an aux line cuts the aux line and stays whole itself
+/// ([`divide_intersections_fast`]), so it runs through that vertex and the ends
+/// gathered by [`vertex_index`] do not show it. The aux line's cut is the one
+/// vertex at the crossing: joined up, nothing in the document marks it.
+///
+/// "Meet" is within [`Epsilon::POINT`], as in [`crate::meetings`]. A line lying
+/// along the pieces does not meet them, however many vertices it covers.
+fn count_lines_through_aux_vertices(segments: &[LineSegment], vertices: &mut VertexIndex) {
+    let is_aux = |index: usize| segments[index].color == LineColor::Cyan3;
+    let mut pairs: Vec<(Point, usize, [usize; 2])> = Vec::new();
+    for (group, lines) in vertices.groups.iter().enumerate() {
+        if let [i, j] = lines[..]
+            && is_aux(i)
+            && is_aux(j)
+        {
+            pairs.push((vertices.points[group], group, [i, j]));
+        }
+    }
+    // By x, so that a line is tried only against the vertices it spans.
+    pairs.sort_by(|(p, ..), (q, ..)| p.x.total_cmp(&q.x));
+    let span = |a: f64, b: f64| (a.min(b) - Epsilon::POINT, a.max(b) + Epsilon::POINT);
+
+    for (index, line) in segments.iter().enumerate() {
+        let (left, right) = span(line.a.x, line.b.x);
+        let (low, high) = span(line.a.y, line.b.y);
+        let first = pairs.partition_point(|(vertex, ..)| vertex.x < left);
+        for &(vertex, group, pieces) in &pairs[first..] {
+            if vertex.x > right {
+                break;
+            }
+            if vertex.y >= low
+                && vertex.y <= high
+                && !pieces.contains(&index)
+                && meets_pieces_at(line, vertex, pieces.map(|piece| &segments[piece]))
+            {
+                vertices.groups[group].push(index);
+            }
+        }
+    }
+}
+
+/// `line` comes to `vertex` from off to the side of the pieces that share it,
+/// to cross them or to end there.
+fn meets_pieces_at(line: &LineSegment, vertex: Point, pieces: [&LineSegment; 2]) -> bool {
+    let run = sub(line.b, line.a);
+    let length_squared = dot(run, run);
+    let nearest = (dot(sub(vertex, line.a), run) / length_squared).clamp(0.0, 1.0);
+    let off_line =
+        |end: Point| cross(sub(end, line.a), run).abs() > Epsilon::POINT * length_squared.sqrt();
+    distance(lerp([line.a, line.b], nearest), vertex) <= Epsilon::POINT
+        && pieces
+            .iter()
+            .any(|piece| off_line(piece.a) || off_line(piece.b))
+}
+
 /// Port of `PointLineMap.replaceLine`, including the two details that decide
 /// what a chain of three or more collinear segments collapses to.
 ///
@@ -1191,6 +1255,8 @@ fn replace_line_in_vertex_groups(
 struct VertexIndex {
     /// Vertex groups in `PointLineMap` insertion order.
     groups: Vec<Vec<usize>>,
+    /// Where each group is: its canonical (first-seen) coordinates.
+    points: Vec<Point>,
     /// Exact vertex coordinates to group, mirroring the `HashMap<Point, ...>`
     /// lookup in `PointLineMap.replaceLine`. Only the canonical (first-seen)
     /// coordinates are keys, which is what makes the eps-folded lookup miss.
@@ -1234,6 +1300,7 @@ fn vertex_index(model: &CreasePatternModel, counts: impl Fn(&LineSegment) -> boo
 
     VertexIndex {
         groups,
+        points,
         exact_vertex,
     }
 }
