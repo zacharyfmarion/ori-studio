@@ -1,4 +1,5 @@
 import type { Ref } from 'react';
+import styles from './Slider.module.css';
 
 interface SliderProps {
   id?: string;
@@ -61,7 +62,7 @@ export function Slider({
       disabled={disabled}
       aria-label={ariaLabel}
       aria-valuetext={ariaValueText}
-      className={`ui-slider ${className}`.trim()}
+      className={`${styles.slider} ${className}`.trim()}
       onChange={(event) => onChange(Number(event.target.value))}
       style={{
         background:
