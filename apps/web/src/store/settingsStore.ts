@@ -556,7 +556,12 @@ export const useSettingsStore = create<SettingsState>()(
       diagramFoldMergePrecreases: readBoolean(DIAGRAM_FOLD_MERGE_PRECREASES_KEY, true),
       diagramAutoFoldLines: readOptionalBoolean(DIAGRAM_AUTO_FOLD_LINES_KEY),
       diagramAutoFoldLinesPutOff: false,
-      openSettings: (tab) => set({ isSettingsOpen: true, settingsInitialTab: tab ?? null }),
+      // Asked for again while it is open, as the Mac's menu bar can, it stays where it is.
+      openSettings: (tab) =>
+        set((state) => ({
+          isSettingsOpen: true,
+          settingsInitialTab: tab ?? state.settingsInitialTab,
+        })),
       closeSettings: () => set({ isSettingsOpen: false, settingsInitialTab: null }),
       setBpTreeLayer: (layer, visible) =>
         set((state) => ({

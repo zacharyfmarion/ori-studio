@@ -1374,8 +1374,8 @@
       "snapRadius": "Raio de ajuste",
       "snapRadiusHint": "A que distância o ponteiro precisa chegar de um vértice, de uma dobra ou de um ponto da grade para se ajustar a ele, em unidades de papel. O papel tem 400 de largura.",
       "wheelGestureHint": "A pinça e Cmd/Ctrl+rolagem sempre ampliam, independentemente da escolha.",
-      "wheelPans": "Rolagem move, pinça amplia",
-      "wheelZooms": "Rolagem amplia",
+      "wheelPans": "Move",
+      "wheelZooms": "Amplia",
       "workspaceLayout": "Layout do workspace"
     }
   },

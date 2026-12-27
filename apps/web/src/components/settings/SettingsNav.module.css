@@ -1,6 +1,6 @@
 /*
- * The sections of Settings (SettingsNav.tsx): a sidebar, icons alone in a narrower window, and on
- * a phone a list across the screen.
+ * The sections of Settings (SettingsNav.tsx): a sidebar, icons in a narrower window, and on a
+ * phone a list across the screen.
  */
 .nav {
   display: flex;
@@ -76,13 +76,35 @@
     justify-content: center;
     padding: 0;
   }
+}
 
-  /* Still read out. */
+/* Named by their tooltips, and still read out. */
+@media (max-width: 1239px) and (hover: hover) {
   .nav:not([data-list]) .name {
     position: absolute;
     width: 1px;
     height: 1px;
     clip-path: inset(50%);
+  }
+}
+
+/* A finger gets no tooltip: the names are under the icons. */
+@media (max-width: 1239px) and (hover: none) {
+  .nav:not([data-list]) > .section {
+    flex-direction: column;
+    gap: 5px;
+    padding: 10px 2px;
+    font-size: 11px;
+    line-height: 1.25;
+    text-align: center;
+    white-space: normal;
+  }
+
+  .nav:not([data-list]) .name {
+    max-width: 100%;
+    hyphens: auto;
+    overflow-wrap: break-word;
+    text-wrap: balance;
   }
 }
 

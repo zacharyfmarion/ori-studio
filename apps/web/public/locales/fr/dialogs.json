@@ -1374,8 +1374,8 @@
       "snapRadius": "Rayon d'aimantation",
       "snapRadiusHint": "À quelle distance le pointeur doit arriver d’un sommet, d’un pli ou d’un point de grille pour s’y aimanter, en unités de papier. Le papier fait 400 de large.",
       "wheelGestureHint": "Le pincement et Cmd/Ctrl+défilement zooment toujours, quel que soit votre choix.",
-      "wheelPans": "Le défilement déplace, le pincement zoome",
-      "wheelZooms": "Le défilement zoome",
+      "wheelPans": "Déplace",
+      "wheelZooms": "Zoome",
       "workspaceLayout": "Disposition de l’espace de travail"
     }
   },

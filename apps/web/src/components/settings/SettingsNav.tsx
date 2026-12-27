@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight } from 'lucide-react';
 import { paperPresetRows, paperSlotChipLabel, paperSlotPreset } from '../../lib/paperPresetRows';
+import { isCoarsePointerSurface } from '../../platform/pointerSurface';
 import { useSettingsStore, type SettingsTab } from '../../store/settingsStore';
 import { useThemeStore } from '../../store/themeStore';
 import { SETTINGS_SECTIONS, settingsSectionLabel } from './settingsSections';
@@ -18,7 +19,8 @@ function useSectionValues(): Partial<Record<SettingsTab, string>> {
 
 /**
  * The sections of Settings: beside the open one, or on a phone the whole screen, with what each
- * is set to. The keyboard starts on `current`: the open one, or the one a phone just left.
+ * is set to. The keyboard starts on `current`: the open one, or the one a phone just left. Not where
+ * a finger opened it: Safari would draw a keyboard's ring there.
  */
 export function SettingsNav({
   current,
@@ -33,7 +35,9 @@ export function SettingsNav({
   const { t } = useTranslation();
   const values = useSectionValues();
   const start = useRef<HTMLButtonElement>(null);
-  useEffect(() => start.current?.focus({ preventScroll: true }), []);
+  useEffect(() => {
+    if (!isCoarsePointerSurface()) start.current?.focus({ preventScroll: true });
+  }, []);
 
   return (
     <nav

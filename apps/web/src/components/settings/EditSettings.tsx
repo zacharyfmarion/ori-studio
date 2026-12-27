@@ -74,11 +74,11 @@ export function EditSettings() {
               options={[
                 {
                   value: 'zoom',
-                  label: t('dialogs:settings.workspace.wheelZooms', 'Scroll zooms'),
+                  label: t('dialogs:settings.workspace.wheelZooms', 'Zooms'),
                 },
                 {
                   value: 'pan',
-                  label: t('dialogs:settings.workspace.wheelPans', 'Scroll pans, pinch zooms'),
+                  label: t('dialogs:settings.workspace.wheelPans', 'Pans'),
                 },
               ]}
             />

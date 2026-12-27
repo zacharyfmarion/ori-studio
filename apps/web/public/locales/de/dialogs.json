@@ -1334,8 +1334,8 @@
       "snapRadius": "Einrastradius",
       "snapRadiusHint": "Wie nah der Zeiger an einen Eckpunkt, eine Falzlinie oder einen Rasterpunkt kommen muss, damit er dort einrastet – in Papiereinheiten. Das Papier ist 400 breit.",
       "wheelGestureHint": "Zwei-Finger-Geste und Cmd/Strg+Scrollen zoomen immer, unabhängig von der Auswahl.",
-      "wheelPans": "Scrollen verschiebt, Zwei-Finger-Geste zoomt",
-      "wheelZooms": "Scrollen zoomt",
+      "wheelPans": "Verschiebt",
+      "wheelZooms": "Zoomt",
       "workspaceLayout": "Arbeitsbereichslayout"
     }
   },

@@ -1294,8 +1294,8 @@
       "snapRadius": "스냅 반경",
       "snapRadiusHint": "포인터가 정점, 접는 선, 격자 점에 스냅되려면 얼마나 가까이 가야 하는지를 종이 단위로 지정합니다. 종이 너비는 400입니다.",
       "wheelGestureHint": "어느 쪽을 선택하든 핀치와 Cmd/Ctrl+스크롤은 항상 확대/축소합니다.",
-      "wheelPans": "스크롤은 이동, 핀치는 확대/축소",
-      "wheelZooms": "스크롤은 확대/축소",
+      "wheelPans": "이동",
+      "wheelZooms": "확대/축소",
       "workspaceLayout": "작업 공간 레이아웃"
     }
   },

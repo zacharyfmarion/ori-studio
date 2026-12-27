@@ -67,13 +67,6 @@
   min-width: 0;
 }
 
-.name,
-.scope {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .name {
   color: var(--text-primary);
   font-size: 13px;
@@ -152,12 +145,19 @@
 
 /* With a mouse, a row's own verbs come up under it; one that has been changed keeps its way back. */
 @media (hover: hover) and (pointer: fine) {
-  .row:not(:hover, :focus-within):not([data-changed]) > .verb {
+  .row:not(:hover, :has(:focus-visible, [data-capturing])):not([data-changed]) > .verb {
     opacity: 0;
   }
 
-  .row[data-changed]:not(:hover, :focus-within) > .verb:not(:last-of-type) {
+  .row[data-changed]:not(:hover, :has(:focus-visible, [data-capturing]))
+    > .verb:not(:last-of-type) {
     opacity: 0;
+  }
+}
+
+@media (pointer: coarse) {
+  .keys {
+    min-height: var(--touch-target);
   }
 }
 
@@ -183,5 +183,10 @@
 
   .scope {
     font-size: 12.5px;
+  }
+
+  /* The room is the names' here. */
+  .verb[data-off] {
+    display: none;
   }
 }

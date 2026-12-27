@@ -23,6 +23,13 @@
   }
 }
 
+/* The sections' names are under their icons there. */
+@media (max-width: 1239px) and (hover: none) {
+  .window {
+    grid-template-columns: 100px minmax(0, 1fr);
+  }
+}
+
 .window[data-phone] {
   grid-template-columns: minmax(0, 1fr);
 }

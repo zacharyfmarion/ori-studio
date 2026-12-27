@@ -1334,8 +1334,8 @@
       "snapRadius": "Snap radius",
       "snapRadiusHint": "How close the pointer has to come to a vertex, crease or grid point to snap to it, in paper units. The paper is 400 across.",
       "wheelGestureHint": "Pinch and Cmd/Ctrl+scroll always zoom, whichever you choose.",
-      "wheelPans": "Scroll pans, pinch zooms",
-      "wheelZooms": "Scroll zooms",
+      "wheelPans": "Pans",
+      "wheelZooms": "Zooms",
       "workspaceLayout": "Workspace layout"
     }
   },

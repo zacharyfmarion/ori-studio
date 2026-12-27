@@ -1374,8 +1374,8 @@
       "snapRadius": "Radio de ajuste",
       "snapRadiusHint": "A qué distancia debe llegar el puntero de un vértice, un pliegue o un punto de la cuadrícula para ajustarse a él, en unidades de papel. El papel mide 400 de ancho.",
       "wheelGestureHint": "El pellizco y Cmd/Ctrl+desplazamiento siempre amplían, elijas lo que elijas.",
-      "wheelPans": "Desplazar mueve, pellizcar amplía",
-      "wheelZooms": "Desplazar amplía",
+      "wheelPans": "Mueve",
+      "wheelZooms": "Amplía",
       "workspaceLayout": "Disposición del espacio de trabajo"
     }
   },

@@ -18,6 +18,7 @@ import { useLayoutStore } from '../store/layoutStore';
 import { useSettingsStore, type SettingsTab } from '../store/settingsStore';
 import { useShortcutStore } from '../store/shortcutStore';
 import { useThemeStore } from '../store/themeStore';
+import { stubDevice, TABLET } from '../test/device';
 import { accessibleName, byRole, queryByRole } from '../test/roleQueries';
 import { applyTheme, DEFAULT_THEME, PRESET_THEMES } from '../themes';
 import { CommandDialogModal } from './CommandDialogModal';
@@ -316,6 +317,13 @@ describe('SettingsModal', () => {
     expect(openSection()).toBe('Shortcuts');
   });
 
+  it('stays where it is when it is chosen again, as the Mac’s menu bar can', () => {
+    const rendered = renderModal('shortcuts');
+    act(() => byRole(rendered, 'button', 'Appearance').click());
+    act(() => useSettingsStore.getState().openSettings());
+    expect(openSection()).toBe('Appearance');
+  });
+
   it('switches fold lines for new diagram steps, off until the author says', () => {
     const client = stubPostHogClient();
     renderModal('diagram', client);
@@ -452,18 +460,18 @@ describe('SettingsModal', () => {
     // Scroll-zooms is the default, and the pane must open showing that. It leads
     // the list rather than sitting after the alternative.
     expect(choices()).toEqual([
-      ['Scroll zooms', 'true'],
-      ['Scroll pans, pinch zooms', 'false'],
+      ['Zooms', 'true'],
+      ['Pans', 'false'],
     ]);
 
-    act(() => findExactButton('Scroll pans, pinch zooms').click());
+    act(() => findExactButton('Pans').click());
     expect(useSettingsStore.getState().cpWheelGesture).toBe('pan');
     expect(choices()).toEqual([
-      ['Scroll zooms', 'false'],
-      ['Scroll pans, pinch zooms', 'true'],
+      ['Zooms', 'false'],
+      ['Pans', 'true'],
     ]);
 
-    act(() => findExactButton('Scroll zooms').click());
+    act(() => findExactButton('Zooms').click());
     expect(useSettingsStore.getState().cpWheelGesture).toBe('zoom');
   });
 
@@ -556,6 +564,42 @@ describe('SettingsModal', () => {
     expect(useShortcutStore.getState().overrides['file.save']).toBeUndefined();
   });
 
+  it('leaves the keyboard on a command’s keys once it has cleared or reset them', () => {
+    renderModal('shortcuts');
+    for (const verb of ['Clear', 'Reset']) {
+      const button = byRole(shortcutRowFor('Save'), 'button', `${verb} Save shortcut`);
+      act(() => {
+        button.focus();
+        button.click();
+      });
+      expect(document.activeElement).toBe(keysOf('Save'));
+    }
+  });
+
+  it('is read out with the command each row’s keys are for', () => {
+    renderModal('shortcuts');
+    expect(accessibleName(keysOf('Mountain'))).toBe('Mountain A');
+  });
+
+  it('empties its search on Escape, and closes on the next', () => {
+    renderModal('shortcuts');
+    const search = container!.querySelector<HTMLInputElement>('input[type="search"]')!;
+    const all = shortcutRows().length;
+    typeInto(search, 'mountain');
+    expect(shortcutRows().length).toBeLessThan(all);
+    const escape = () =>
+      act(() => {
+        search.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+        );
+      });
+    escape();
+    expect([search.value, shortcutRows().length]).toEqual(['', all]);
+    expect(useSettingsStore.getState().isSettingsOpen).toBe(true);
+    escape();
+    expect(useSettingsStore.getState().isSettingsOpen).toBe(false);
+  });
+
   it('says what a changed row’s keys were, and nothing on the others', () => {
     renderModal('shortcuts');
     expect(container?.querySelectorAll('[data-changed]')).toHaveLength(0);
@@ -642,6 +686,17 @@ describe('SettingsModal', () => {
     expect(stray.defaultPrevented).toBe(false);
     expect(useShortcutStore.getState().overrides['file.save']).toBeUndefined();
     expect(rendered.textContent).toContain('Save');
+  });
+
+  it('stops capturing when it is left in Safari too, where a press gives a button no focus', () => {
+    renderModal('shortcuts');
+    act(() => keysOf('Save').click());
+    expect(document.activeElement).toBe(keysOf('Save'));
+    act(() => keysOf('Mountain').click());
+    expect(keysOf('Save').hasAttribute('data-capturing')).toBe(false);
+    expect(keysOf('Mountain').hasAttribute('data-capturing')).toBe(true);
+    act(() => keysOf('Mountain').blur());
+    expect(container?.querySelector('[data-capturing]')).toBeNull();
   });
 
   it('leaves a chord it refuses to the host that owns it', () => {
@@ -1231,6 +1286,12 @@ describe('SettingsModal', () => {
     act(() => useSettingsStore.getState().closeSettings());
     expect(document.activeElement).toBe(opener);
     opener.remove();
+  });
+
+  it('leaves the keyboard on the window where a finger opened it', () => {
+    stubDevice(TABLET);
+    renderModal('paper');
+    expect(document.activeElement).toBe(container?.querySelector('[role="document"]'));
   });
 
   it('closes on Escape', () => {

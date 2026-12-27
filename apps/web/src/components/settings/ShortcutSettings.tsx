@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Download, RotateCcw, Search, X } from 'lucide-react';
 import { ANALYTICS_EVENTS, track } from '../../analytics';
@@ -24,6 +24,7 @@ import {
 import { requestConfirmation } from '../../store/commandDialogStore';
 import { useShortcutStore } from '../../store/shortcutStore';
 import { Button } from '../ui/Button';
+import { isComposingKey } from '../ui/fieldRows/isComposingKey';
 import { IconButton } from '../ui/IconButton';
 import { OrieditaImportDialog } from './OrieditaImportDialog';
 import { SettingsCard, SettingsGroup, SettingsPage } from './SettingsPage';
@@ -265,6 +266,12 @@ export function ShortcutSettings() {
               placeholder={searchLabel}
               aria-label={searchLabel}
               onChange={(event) => setSearch(event.target.value)}
+              // Chrome and Safari clear it by themselves, and Firefox does not.
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape' || !search || isComposingKey(event)) return;
+                event.preventDefault();
+                setSearch('');
+              }}
             />
           </label>
           <Button
@@ -363,6 +370,9 @@ function ShortcutRow({
   onReset: () => void;
 }) {
   const { t } = useTranslation();
+  const nameId = useId();
+  const keysId = useId();
+  const keys = useRef<HTMLButtonElement>(null);
   const currentLabel = shortcutLabelForAction(definition.id, resolution);
   const actionLabel = shortcutActionLabel(t, definition);
   const changed = Object.prototype.hasOwnProperty.call(resolution.overrides, definition.id);
@@ -386,6 +396,8 @@ function ShortcutRow({
   const resetLabel = t('dialogs:settings.shortcuts.reset', 'Reset {{label}} shortcut', {
     label: actionLabel,
   });
+  /** Clear and Reset have nothing left to do once they are done: the keyboard goes on from the keys. */
+  const goOnFromKeys = () => keys.current?.focus({ preventScroll: true });
 
   return (
     <div
@@ -395,7 +407,9 @@ function ShortcutRow({
       data-changed={changed || undefined}
     >
       <span className={styles.copy}>
-        <span className={styles.name}>{actionLabel}</span>
+        <span className={styles.name} id={nameId}>
+          {actionLabel}
+        </span>
         <small className={styles.scope}>
           {shortcutScopeLabel(t, definition.scope)}
           {definition.upstreamAction ? ` - ${definition.upstreamAction}` : ''}
@@ -409,14 +423,21 @@ function ShortcutRow({
         </small>
       </span>
       <button
+        ref={keys}
         type="button"
+        id={keysId}
         className={styles.keys}
+        aria-labelledby={`${nameId} ${keysId}`}
         data-shortcut-keys=""
         data-capturing={capturing || undefined}
         data-inert={inert ? true : undefined}
         data-empty={!currentLabel || undefined}
         title={inertMessage ?? undefined}
-        onClick={onCapture}
+        // Safari gives a button no focus of its own when it is pressed.
+        onClick={(event) => {
+          event.currentTarget.focus({ preventScroll: true });
+          onCapture();
+        }}
         // Abandoning the recorder has to end the session, because an armed
         // capture swallows every keystroke in the *whole app* — click "Press
         // keys", change your mind, click anywhere else, and the keyboard is dead
@@ -438,7 +459,10 @@ function ShortcutRow({
           title={clearLabel}
           aria-label={clearLabel}
           disabled={!currentLabel}
-          onClick={onClear}
+          onClick={() => {
+            goOnFromKeys();
+            onClear();
+          }}
         >
           <X size={13} />
         </IconButton>
@@ -449,7 +473,10 @@ function ShortcutRow({
           title={resetLabel}
           aria-label={resetLabel}
           disabled={!changed}
-          onClick={onReset}
+          onClick={() => {
+            goOnFromKeys();
+            onReset();
+          }}
         >
           <RotateCcw size={13} />
         </IconButton>

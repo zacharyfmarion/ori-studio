@@ -120,6 +120,14 @@ describe('settingsStore', () => {
     expect(useSettingsStore.getState().settingsInitialTab).toBe('workspace');
   });
 
+  it('stays on the section it was asked for when it is asked for again', () => {
+    useSettingsStore.getState().openSettings('workspace');
+    useSettingsStore.getState().openSettings();
+    expect(useSettingsStore.getState().settingsInitialTab).toBe('workspace');
+    useSettingsStore.getState().openSettings('paper');
+    expect(useSettingsStore.getState().settingsInitialTab).toBe('paper');
+  });
+
   it('leaves folds unplayed on arrival by default, and remembers a reader turning auto-play on', async () => {
     const key = storageKey(STORAGE_KEYS.referencesAutoPlayFolds);
     localStorage.removeItem(key);
