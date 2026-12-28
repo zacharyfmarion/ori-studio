@@ -9,7 +9,9 @@
  *   whether they want fold lines, both wait, and the first with a line to draw
  *   is the one to ask about ({@link foldLinesToAskAbout}).
  * - **Lines are drawn again** on a step whose picture or pattern changed, or
- *   whose next step's did. One still in its place stays the mark it is; the
+ *   whose next step's did; and where the lines their author drew on those two,
+ *   or the step after them, now say that another step makes a crease
+ *   (`creasesToMake.ts`). One still in its place stays the mark it is; the
  *   rest go, and what is new is drawn under the other marks.
  * - **What the author does to a line stands.** One they change is theirs, and
  *   where they changed or deleted one none is drawn again; nor is one along a
@@ -45,7 +47,7 @@ import {
   type FoldLine,
   type FoldLines,
 } from './foldLinesBetween';
-import { linesOnStep } from './linesOnStep';
+import { linesOnStep, sameLine } from './linesOnStep';
 import {
   foldLineSwitch,
   hasOwnFoldLines,
@@ -109,6 +111,18 @@ const sameFold = (
   step: DiagramStep
 ): was is DiagramStep =>
   was !== undefined && samePartsAs(foldLinesFrom(base, was), foldLinesFrom(edited, step));
+
+/** Whether `step`, as `edited` has it, takes a line that it did not in `base`, where it was `was`. */
+function takesAnother(
+  base: DiagramDocument,
+  was: DiagramStep | undefined,
+  edited: DiagramDocument,
+  step: DiagramStep
+): boolean {
+  if (sameFold(base, was, edited, step)) return false;
+  const had = was ? linesOf(base, was) : [];
+  return linesOf(edited, step).some((line) => !had.some((other) => sameLine(line, other)));
+}
 
 /** A step without the lines the app drew on it. */
 function undrawn(step: DiagramStep): DiagramStep {
@@ -246,7 +260,7 @@ export function foldLinesToAskAbout(
   const found = stepsOf(edited).find(
     (step) =>
       waitsForFoldLines(edited, step) &&
-      !sameFold(base, before.get(step.id), edited, step) &&
+      takesAnother(base, before.get(step.id), edited, step) &&
       stepWithFoldLines(edited, step) !== null
   );
   return found?.id ?? null;

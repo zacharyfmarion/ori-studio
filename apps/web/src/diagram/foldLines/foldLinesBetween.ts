@@ -191,10 +191,11 @@ function tellingParts(
 }
 
 /**
- * What the lines `step` takes from `next` are worked out from, part by part:
- * while each is the same object, so are the lines. A next step turned, or
- * given another picture of the same pattern, changes none, unless its author
- * drew mountain or valley lines on it.
+ * What the lines `step` takes from `next` are worked out from, part by part,
+ * but for the lines of its author's on `step` itself: while each is the same
+ * object, so are the lines. A next step turned, or given another picture of
+ * the same pattern, changes none, unless its author drew mountain or valley
+ * lines on it.
  */
 function partsRead(
   step: DiagramStep,
@@ -260,7 +261,7 @@ export function foldLinesOf(document: DiagramDocument, step: DiagramStep): FoldL
   return foldLinesBetween(step, next, document.assets, beyond);
 }
 
-/** What those lines are worked out from ({@link partsRead}), to see whether an edit changed any of it. */
+/** What those lines are worked out from ({@link partsRead}), to see whether an edit of anything but the step's own marks changed them. */
 export function foldLinesFrom(document: DiagramDocument, step: DiagramStep): readonly unknown[] {
   const { next, beyond } = stepsAhead(document, step);
   return partsRead(step, next, document.assets, beyond);

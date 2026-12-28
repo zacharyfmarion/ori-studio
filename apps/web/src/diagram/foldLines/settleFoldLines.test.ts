@@ -373,11 +373,29 @@ describe('a crease that the next step tells to make itself', () => {
     ).toHaveLength(1);
   });
 
+  it('is the step before’s to make once a step is added that folds along it', () => {
+    const document = drawn(sheet(), creased(MIDDLE));
+    expect(marks(document, 'sheet')).toEqual([]);
+    const more = settle(document, insertSteps(document, [book()], 2));
+    expect(lines(more, 'sheet')).toHaveLength(1);
+    expect(marks(settle(more, removeSteps(more, ['book'])), 'sheet')).toEqual([]);
+  });
+
   it('is nothing to ask about', () => {
     const base = unasked(sheet());
     const added = (step: DiagramStep) => settle(base, insertSteps(base, [step], 1), null);
     expect(foldLinesToAskAbout(base, added(creased()), null)).toBe('sheet');
     expect(foldLinesToAskAbout(base, added(creased(MIDDLE)), null)).toBeNull();
+    // Nor is a line drawn along no crease, which leaves the step before what it would get.
+    const waits = added(creased());
+    const line = valley('own', [0.1, 0.1], [0.4, 0.4]);
+    const own = settle(
+      waits,
+      editStepAnnotations(waits, 'creased', () => [line]),
+      null
+    );
+    expect(stepWithFoldLines(own, stepById(own, 'sheet')!)).not.toBeNull();
+    expect(foldLinesToAskAbout(waits, own, null)).toBeNull();
   });
 
   it('is not one that it folds along, whoever draws the line for that', () => {

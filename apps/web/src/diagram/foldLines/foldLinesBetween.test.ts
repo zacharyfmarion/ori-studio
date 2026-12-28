@@ -159,7 +159,11 @@ describe('the fold lines between two steps', () => {
   it('leave a crease that the next step tells to make itself to that step', () => {
     const [middle] = PATTERNS.creased;
     const sheet = patternStep('sheet', 'blank');
-    const { assets } = diagramOf([], { ...PATTERNS, two: [middle, ACROSS_SHEET] });
+    const { assets } = diagramOf([], {
+      ...PATTERNS,
+      two: [middle, ACROSS_SHEET],
+      upperAndUnder: [...PATTERNS.upper, ['aux', [-0.5, 0.3], [0, 0.3]]],
+    });
     const from = (step: DiagramStep, then: DiagramStep, beyond: DiagramStep | null = null) =>
       say(foldLinesBetween(step, then, assets, beyond));
     const told = withLines(patternStep('then', 'creased'), middle);
@@ -175,6 +179,13 @@ describe('the fold lines between two steps', () => {
     const over = withLines(next('upper'), ['aux', [-0.5, 0.2], [0, 0.2]]);
     expect(from(book(), next('upper'))).toEqual(['valley-line 0,0.7 to 0.5,0.7']);
     expect(from(book(), over)).toBe('next-shows-folds');
+    // And with another crease on the layer under it, where this picture does not show that.
+    const both = withLines(foldedStep('then', 'upperAndUnder', BOOK), [
+      'aux',
+      [-0.5, 0.2],
+      [0, 0.2],
+    ]);
+    expect(from(book(), both)).toBe('hidden');
     // With a line along it on both, it is the first's.
     expect(from(withLines(sheet, middle), told)).toEqual(['valley-line 0.5,0 to 0.5,1']);
     // The one after that has it folded: that is what its line shows, on a crease made before it.
