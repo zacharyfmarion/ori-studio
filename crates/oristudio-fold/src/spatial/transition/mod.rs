@@ -71,10 +71,12 @@ pub struct MovingPaper {
     /// Evenly spread from the start to the goal; just the goal for paper at
     /// rest.
     pub moments: Vec<Moment>,
-    /// The order while the paper still lies as it did at the start, and
-    /// while it moves; none for paper at rest.
+    /// The order while the paper still lies as it did at the start; none for
+    /// paper at rest.
     pub start: Option<Stacking>,
-    pub moving: Option<Stacking>,
+    /// The orders while it moves, one after another, each with the first
+    /// moment it is for: up to the next one's, and the first from the start.
+    pub moving: Vec<(usize, Stacking)>,
     pub goal: Stacking,
 }
 
@@ -124,7 +126,7 @@ pub fn at_rest(state: &StatePoses) -> Result<MovingPaper, CutReason> {
             goal_lean: 0.0,
         }],
         start: None,
-        moving: None,
+        moving: Vec::new(),
         goal: Stacking::at(&paper, End::Goal),
         panels: paper.panels.into_iter().map(|panel| panel.ring).collect(),
         sheet: paper.points,
@@ -392,10 +394,12 @@ fn corners(paper: &Paper, places: &[Vec3]) -> Places {
 }
 
 fn moving_paper(paper: Paper, path: Vec<Vec<Vec3>>) -> MovingPaper {
+    /// However low the eye is, paper that leans less from how it lies at an
+    /// end is drawn in that end's order.
+    const LIES_AS_THERE: f64 = PI / 180.0;
     let last = path.len() - 1;
     let start = Stacking::at(&paper, End::Start);
     let goal = Stacking::at(&paper, End::Goal);
-    let moving = Stacking::moving(&paper, &path[1..last]);
     let normals: Vec<Vec<Option<Vec3>>> = path
         .iter()
         .map(|places| {
@@ -413,6 +417,8 @@ fn moving_paper(paper: Paper, path: Vec<Vec<Vec3>>) -> MovingPaper {
             .fold(0.0, f64::max)
     };
     let leans: Vec<[f64; 2]> = (0..=last).map(|k| [lean(k, 0), lean(k, last)]).collect();
+    let lies_as_at_an_end = |k: usize| leans[k].iter().any(|&lean| lean < LIES_AS_THERE);
+    let moving = Stacking::moving(&paper, &path, lies_as_at_an_end);
     MovingPaper {
         moments: path
             .into_iter()
@@ -426,7 +432,7 @@ fn moving_paper(paper: Paper, path: Vec<Vec<Vec3>>) -> MovingPaper {
             })
             .collect(),
         start: Some(start),
-        moving: Some(moving),
+        moving,
         goal,
         marks: Vec::new(),
         start_marks: 0,
@@ -442,6 +448,8 @@ fn angle(a: Vec3, b: Vec3) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use oristudio_geometry::Line;
 
     use super::*;
@@ -449,24 +457,111 @@ mod tests {
     use crate::refusal::Side;
     use crate::reversal::StateRef;
     use crate::sheet::Sheet;
+    use crate::spatial::pose::sub;
     use crate::spatial::poses::poses;
     use crate::state::State;
     use crate::view::{Direction, StartSide};
 
+    fn square() -> State {
+        State::flat(Sheet::square(), StartSide::Front).unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    fn fold(state: &State, normal: Point, offset: f64, direction: Direction) -> State {
+        let line = Line::new(normal, offset).unwrap_or_else(|| unreachable!());
+        state
+            .fold(&PlainFold::new(line, Side::Positive, direction))
+            .unwrap_or_else(|e| panic!("{e}"))
+            .state
+    }
+
+    /// The square folded in half, and in half again across that.
+    fn quarters(direction: Direction) -> State {
+        let half = fold(&square(), [1.0, 0.0], 0.5, direction);
+        fold(&half, [0.0, 1.0], 0.5, direction)
+    }
+
+    fn moved(from: &State, to: &State) -> MovingPaper {
+        let [from, to] = [from, to].map(|state| poses(StateRef::Flat(state)));
+        transition(&from, &to)
+            .unwrap_or_else(|reason| panic!("{reason:?}"))
+            .paper
+    }
+
+    /// The panels an order has on each other, and whether the second is on the
+    /// front of the first: the same for as long as they lie there.
+    fn told(paper: &MovingPaper, order: &Stacking, moment: usize) -> BTreeMap<[usize; 2], bool> {
+        let normal = |panel: usize| normal_of(paper, panel, moment);
+        let pairs = order.orders.iter().map(|&[under, over]| {
+            let pair = [under.min(over), under.max(over)];
+            let lead = normal(order.lead[order.plane[under]]);
+            let faces_as_lead = dot(normal(pair[0]), lead) > 0.0;
+            (pair, (pair[0] == under) == faces_as_lead)
+        });
+        let told: BTreeMap<_, _> = pairs.collect();
+        assert_eq!(told.len(), order.orders.len(), "a pair is told twice");
+        told
+    }
+
+    fn normal_of(paper: &MovingPaper, panel: usize, moment: usize) -> Vec3 {
+        let places = &paper.moments[moment].places;
+        let ring: Vec<Vec3> = paper.panels[panel].iter().map(|&v| places[v]).collect();
+        paper::ring_normal(&ring).unwrap_or_else(|| unreachable!())
+    }
+
+    /// How far two quarters of the square are from lying on each other, in
+    /// degrees; none for two that lie beside each other.
+    fn between(paper: &MovingPaper, [a, b]: [usize; 2], moment: usize) -> Option<f64> {
+        let places = &paper.moments[moment].places;
+        let middle = |panel: usize| {
+            let ring = &paper.panels[panel];
+            let sum = ring.iter().fold([0.0; 3], |sum: Vec3, &v| {
+                [0, 1, 2].map(|axis| sum[axis] + places[v][axis])
+            });
+            sum.map(|x| x / ring.len() as f64)
+        };
+        let apart = angle(normal_of(paper, a, moment), normal_of(paper, b, moment));
+        let apart = apart.min(PI - apart).to_degrees();
+        (norm(sub(middle(a), middle(b))) < 0.05).then_some(apart)
+    }
+
+    #[test]
+    fn layers_are_in_order_for_as_long_as_they_lie_on_each_other() {
+        // Folded into quarters, and those turned inside out: the second fold
+        // opens, the first goes over to its other side, and the second closes
+        // again the other way. Its layers part and meet while the rest moves.
+        let [from, to] = [Direction::Valley, Direction::Mountain].map(quarters);
+        let paper = moved(&from, &to);
+        assert_eq!(paper.moving.len(), 3);
+        let last = paper.moments.len() - 1;
+        let start = paper.start.as_ref().unwrap_or(&paper.goal);
+        let ends = [told(&paper, start, 0), told(&paper, &paper.goal, last)];
+        for (k, moment) in paper.moments.iter().enumerate() {
+            if moment.start_lean.min(moment.goal_lean) < PI / 180.0 {
+                continue;
+            }
+            let now = paper.moving.iter().rev().find(|(from, _)| *from <= k);
+            let now = now.map_or(&paper.moving[0].1, |(_, order)| order);
+            let told = told(&paper, now, k);
+            for (pair, front) in &ends[usize::from(2 * k > last)] {
+                let apart = between(&paper, *pair, k);
+                match told.get(pair) {
+                    Some(told) => {
+                        assert_eq!(told, front, "{pair:?} at {k}");
+                        assert!(apart.is_some_and(|apart| apart < 7.0), "{pair:?} at {k}");
+                    }
+                    None => assert!(apart.is_none_or(|apart| apart > 1.0), "{pair:?} at {k}"),
+                }
+            }
+        }
+    }
+
     #[test]
     fn a_motion_that_takes_too_much_working_out_is_refused() {
-        let fold = |state: &State, normal: Point, offset: f64| -> State {
-            let line = Line::new(normal, offset).unwrap_or_else(|| unreachable!());
-            state
-                .fold(&PlainFold::new(line, Side::Positive, Direction::Valley))
-                .unwrap_or_else(|e| panic!("{e}"))
-                .state
-        };
-        let square =
-            State::flat(Sheet::square(), StartSide::Front).unwrap_or_else(|e| panic!("{e}"));
         // Two folds across each other: their angles keep each other's pace
         // around the corner where they meet.
-        let folded = fold(&fold(&square, [1.0, 0.0], 0.5), [0.6, 0.8], 0.6);
+        let half = fold(&square(), [1.0, 0.0], 0.5, Direction::Valley);
+        let folded = fold(&half, [0.6, 0.8], 0.6, Direction::Valley);
+        let square = square();
         let [from, to] = [&folded, &square].map(|state| poses(StateRef::Flat(state)));
         let within =
             |most: u64| attempt(&from, &to, &mut Work::of(most)).map(|trial| trial.faults.reason());

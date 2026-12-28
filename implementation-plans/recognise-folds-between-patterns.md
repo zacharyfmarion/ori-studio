@@ -45,6 +45,11 @@ Pure engine code. It knows nothing of diagrams, cards or videos.
   middle three hold the folds, each one of the engine's operations with everything it
   asks answered, and the state it leaves.
 
+**Lay the pattern on the sheet** (`laid.rs`). The outline says where it lies, but a
+square turned a quarter is the same square. A pattern is taken as it is drawn, unless
+that loses a good part of the paper's creases and one of the other ways round has them:
+paper keeps its creases, and some authors go on with a turned copy.
+
 **Read the change** (`change.rs`). Cut the sheet along the creases of both patterns.
 Each panel then has one motion from where it lay to where it lies: still, over a line,
 along the table, or a glide. Between two panels lies a seam, with the letter it had
@@ -222,7 +227,9 @@ some step starts from one.
 - `apps/web/src/diagram/`: `capture/stepPaperFaces.ts`, `document/neighbourSteps.ts`,
   `foldLines/` and `pictures/storedScene.ts`, which the video now shares;
   `store/workspaceStore/diagramPatternSources.ts`, where the Diagram reads Edit
-- `apps/web/src/fold/video/`: a step can turn out to start anew once it is read
+- `crates/oristudio-fold/src/spatial/transition/stacking.rs`, `apps/web/src/fold/video/`:
+  a motion can change the order its layers are drawn in on the way, for a step that
+  opens or closes many folds at once; a step can turn out to start anew once it is read
 - `implementation-plans/fold-video-export.md`, part 7
 - `scripts/recognise-corpus.mjs`: counts what is recognised over a folder of files
 
@@ -239,5 +246,7 @@ some step starts from one.
 - [x] The camera of a crease pattern step
 - [x] The video: folds, precreases, jumps, turns, mixed diagrams, notes
 - [x] Models that look the same turned do not turn by themselves
+- [x] A pattern drawn turned round is laid as its creases lie
+- [x] Layers that part one after another in one step are always drawn in order
 - [ ] Measured: recognised steps, time to the first picture, memory
 - [ ] Looked at in the browser, start to end

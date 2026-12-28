@@ -92,10 +92,16 @@ not a clock, so a sequence plays alike on every machine. That is about a second;
 of the external corpus no step that moves needs a twentieth of it.
 
 The engine's answer is `FoldMotionLeg` (`foldEngineMotionWire.ts`): places for
-33 moments, and three orders of the same panels — as they lay at the start,
-while they move, and as they lie at the goal. With each moment comes how far
-the panel that has turned most leans from either end, which says when an end's
-own order may be used.
+33 moments, and orders of the same panels — as they lay at the start, while
+they move, and as they lie at the goal. With each moment comes how far the
+panel that has turned most leans from either end, which says when an end's own
+order may be used.
+
+Nearly every motion has one order while it moves. Where many folds open or
+close in one step, some layers still lie flat on each other while others are
+already on their way, and nothing but their order says which is on top. Such a
+motion is given in stretches, each with an order of its own, that change where
+those layers part or meet (`stretches` in `transition/stacking.rs`).
 
 A Repeat gives one leg for each fold it makes; a precrease two (there and back,
 a small pinch too); a pleat one, both hinges together; a turn none for the
@@ -118,10 +124,10 @@ is that the paper moves under it:
 
 - `FoldedMeshSource.pose(positions, planes)` puts new places in the position
   texture and new normals in the plan. Nothing else is rebuilt between frames.
-- A leg is drawn with one of its three orders. Close to an end (the panel that
-  has turned most leans under 5°, and under half the eye's height over that
-  plane) it is that end's, whose masks do not depend on depth, so near-touching
-  layers cannot flicker. In between it is the moving order.
+- A leg is drawn with one of its orders. Close to an end (the panel that has
+  turned most leans under 5°, and under half the eye's height over that plane)
+  it is that end's, whose masks do not depend on depth, so near-touching layers
+  cannot flicker. In between it is the order of that part of the way.
 - A crease's line lies on the paper on either side of it (`edgeBeside`), so a
   flap that starts to rise does not cover half of the line it turns about. Where
   two panels of a plane share the line, each draws the half on its own paper: a

@@ -65,7 +65,7 @@ describe('the paper under marks', () => {
 
   it('is at rest without a line that is all under one, and otherwise as it was', () => {
     const left = under([[0, 0.5, 1, 0.5]])!;
-    expect(left).toMatchObject({ start: null, moving: null, moments: Float32Array.of(1) });
+    expect(left).toMatchObject({ start: null, moving: [], moments: Float32Array.of(1) });
     expect(drawnIn(left, crease)).toEqual([]);
     expect(drawnIn(left, border)).toHaveLength(8);
     expect(left.sheet).toEqual(STRIP.sheet);

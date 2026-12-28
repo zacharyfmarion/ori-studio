@@ -1,14 +1,15 @@
 /**
- * Which of a moving paper's three orders it is drawn in (`foldVideoPainter.ts`).
+ * Which of a moving paper's orders it is drawn in (`foldVideoPainter.ts`).
  *
  * The order at an end hides the paper under other paper without asking how near
  * the two are, so layers a hair apart neither flicker nor show their creases
  * through each other. It is right while the paper still lies much as it does at
- * that end. In between, its panels lie in planes of their own, a few degrees
- * apart or more, and the nearest is drawn on top.
+ * that end. In between, the panels that have parted lie in planes of their own,
+ * a few degrees apart or more, and the nearest is drawn on top. Where layers
+ * part or meet along the way, one order after another says which do.
  */
 import type { CameraUniforms } from '@treemaker/origami-simulator';
-import type { FoldMovingPaper } from '../engine/foldEngineMotionWire';
+import type { FoldMovingPaper, FoldStacking } from '../engine/foldEngineMotionWire';
 import {
   momentAt,
   placeFoldPaper,
@@ -17,8 +18,21 @@ import {
   type FoldPlaneFrame,
 } from './foldMovingMesh';
 
-/** One of a paper's orders, by its name in {@link FoldMovingPaper}. */
-export type FoldMovingStage = 'start' | 'moving' | 'goal';
+/** One of a paper's orders: an end's by its name in {@link FoldMovingPaper}, or one of those on the way by its place there. */
+export type FoldMovingStage = 'start' | 'goal' | number;
+
+/** Every order a paper can be drawn in. */
+export function foldStagesOf({
+  start,
+  moving,
+  goal,
+}: FoldMovingPaper): readonly (readonly [FoldMovingStage, FoldStacking])[] {
+  return [
+    ...(start ? [['start', start] as const] : []),
+    ...moving.map((stacking, at) => [at, stacking] as const),
+    ['goal', goal],
+  ];
+}
 
 const DEGREE = Math.PI / 180;
 /** How far a panel may lean from where it lies at an end, and the paper still be drawn in that end's order. */
@@ -26,7 +40,7 @@ const MOST_LEAN = 5 * DEGREE;
 /** The least that is, however low the eye is: closer than this, planes are too near to tell apart. */
 const LEAST_LEAN = DEGREE;
 
-/** At each end, the planes whose panels lie in several on the way: what the eye can look into. */
+/** At each end, the planes whose panels lie in several somewhere on the way: what the eye can look into. */
 export type FoldPartingPlanes = Record<'start' | 'goal', readonly FoldPlaneFrame[]>;
 
 export function foldPartingPlanes(mesh: FoldMovingMesh): FoldPartingPlanes {
@@ -39,10 +53,14 @@ function partingAt(
   progress: number
 ): FoldPlaneFrame[] {
   const { [end]: stacking, moving } = mesh.paper;
-  if (!stacking || !moving) return [];
-  const ways = Array.from(stacking.lead, () => new Set<number>());
-  stacking.plane.forEach((plane, panel) => ways[plane]!.add(moving.plane[panel]!));
-  const lead = stacking.lead.filter((_, plane) => ways[plane]!.size > 1);
+  if (!stacking) return [];
+  const parting = new Set<number>();
+  for (const { plane: then } of moving) {
+    stacking.plane.forEach((plane, panel) => {
+      if (then[panel] !== then[stacking.lead[plane]!]) parting.add(plane);
+    });
+  }
+  const lead = stacking.lead.filter((_, plane) => parting.has(plane));
   const planes = Array.from(lead, (): FoldPlaneFrame => ({ normal: [0, 0, 1], origin: [0, 0, 0] }));
   placeFoldPaper(mesh, progress);
   turnFoldPlanes(mesh, lead, planes);
@@ -55,12 +73,12 @@ export function foldStageAt(
   progress: number,
   camera: CameraUniforms
 ): FoldMovingStage {
-  if (progress >= 1 || !paper.start || !paper.moving) return 'goal';
+  if (progress >= 1 || !paper.start) return 'goal';
   if (progress <= 0) return 'start';
   const at = momentAt(paper.moments, progress);
   if (leanAt(paper.start_lean, at) < mostLean(parting.start, camera)) return 'start';
   if (leanAt(paper.goal_lean, at) < mostLean(parting.goal, camera)) return 'goal';
-  return 'moving';
+  return Math.max(0, paper.moving.filter(({ from }) => from <= at).length - 1);
 }
 
 function leanAt(leans: Float32Array, at: number): number {

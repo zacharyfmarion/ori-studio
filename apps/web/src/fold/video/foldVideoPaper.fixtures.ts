@@ -31,7 +31,7 @@ export function paperOf(way: readonly (readonly Vec3[])[]): FoldMovingPaper {
     start_lean: new Float32Array(way.length),
     goal_lean: new Float32Array(way.length),
     start: null,
-    moving: null,
+    moving: [],
     goal: NO_STACKING,
   };
 }

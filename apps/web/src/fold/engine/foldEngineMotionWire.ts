@@ -49,6 +49,12 @@ export interface FoldStacking {
   edges: Uint8Array;
 }
 
+/** An order for a part of the way: from one of the paper's moments up to where the next order takes over. */
+export interface FoldMovingStacking extends FoldStacking {
+  /** By its place in {@link FoldMovingPaper.moments}. The first order holds from the start. */
+  from: number;
+}
+
 /** One sheet of paper on its way from one state to another, or at rest in one. */
 export interface FoldMovingPaper {
   /** Every vertex on the unfolded sheet: `x, y`. */
@@ -68,12 +74,13 @@ export interface FoldMovingPaper {
   start_lean: Float32Array;
   goal_lean: Float32Array;
   /**
-   * The order while the paper still lies as it did at the start, while it
-   * moves, and once it lies as it will at the goal. Paper at rest has the
-   * goal's alone.
+   * The order while the paper still lies as it did at the start, those while it
+   * moves, and the order once it lies as it will at the goal. Paper at rest has
+   * the goal's alone. Most paper keeps one order while it moves; it has more
+   * where some layers part, or meet, while others are on their way.
    */
   start: FoldStacking | null;
-  moving: FoldStacking | null;
+  moving: readonly FoldMovingStacking[];
   goal: FoldStacking;
 }
 
@@ -101,7 +108,7 @@ export interface FoldMotionLeg {
 
 /** The buffers of `paper`, for a transfer between threads. */
 export function foldMovingPaperBuffers(paper: FoldMovingPaper): ArrayBuffer[] {
-  const stackings = [paper.start, paper.moving, paper.goal].filter((one) => one !== null);
+  const stackings = [paper.start, ...paper.moving, paper.goal].filter((one) => one !== null);
   return [
     paper.sheet,
     paper.ring_start,

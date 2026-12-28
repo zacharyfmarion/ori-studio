@@ -62,7 +62,7 @@ export function foldPaperUnderMarks(
     start_lean: Float32Array.of(0),
     goal_lean: Float32Array.of(0),
     start: null,
-    moving: null,
+    moving: [],
     goal: { ...standing.stacking, edges },
   };
 }

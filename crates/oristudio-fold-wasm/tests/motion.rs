@@ -4,8 +4,9 @@
 //!
 //! Every motion is held to what a viewer would notice: it starts and lands
 //! where the two states lie, its paper stays joined and its own size but
-//! where a point turns through its own layers, and a step with none jumps to
-//! where it lands, with the reason.
+//! where a point turns through its own layers, layers flat on each other are
+//! always in an order, and a step with none jumps to where it lands, with the
+//! reason.
 
 #![cfg(not(target_arch = "wasm32"))]
 
@@ -20,6 +21,7 @@ use oristudio_fold_wasm::io::{CpFormat, jump, send_to_edit_text};
 use oristudio_fold_wasm::keys::op_from_json;
 use oristudio_fold_wasm::motion::Leg;
 use oristudio_fold_wasm::wire::{BridgeError, Choices, Outcome, Paper};
+use oristudio_geometry::convex;
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -129,7 +131,54 @@ fn moving(leg: &Leg) -> &MovingPaper {
     assert_eq!(paper.moments.last().map(|m| m.at), Some(1.0));
     let past = past_flat(paper).to_degrees();
     assert!(past < 1.0, "a crease folds {past}° past flat");
+    let area = unordered(paper);
+    assert!(area < 1e-6, "{area} of paper flat on paper in no order");
     paper
+}
+
+/// How much paper at most lies flat on other paper while it moves, with no
+/// order between the two to say which is on top.
+fn unordered(paper: &MovingPaper) -> f64 {
+    const FLAT: f64 = 1e-5;
+    let mut most = 0.0_f64;
+    for (k, moment) in paper.moments.iter().enumerate() {
+        // Closer to an end than this, that end's order draws it.
+        if moment.start_lean.min(moment.goal_lean) < 1.0_f64.to_radians() {
+            continue;
+        }
+        let order = paper.moving.iter().rev().find(|(from, _)| *from <= k);
+        let plane = order.map_or(&[][..], |(_, order)| &order.plane);
+        let faces: Vec<Vec3> = paper
+            .panels
+            .iter()
+            .map(|ring| normal(ring, &moment.places))
+            .collect();
+        for (a, up) in faces.iter().enumerate() {
+            let [origin, next] = [0, 1].map(|k| moment.places[paper.panels[a][k]]);
+            let from = |p: Vec3| [0, 1, 2].map(|i| p[i] - origin[i]);
+            let along = from(next).map(|x| x / distance(next, origin));
+            let axes = [along, cross(*up, along)];
+            let laid = |panel: usize| -> Vec<Point> {
+                let corners = paper.panels[panel].iter().map(|&v| from(moment.places[v]));
+                convex::normalize(
+                    &corners
+                        .map(|p| axes.map(|axis| dot(p, axis)))
+                        .collect::<Vec<_>>(),
+                )
+            };
+            for b in 0..a {
+                let on_it = |&v: &usize| dot(from(moment.places[v]), *up).abs() < FLAT;
+                if plane[a] != plane[b]
+                    && dot(*up, faces[b]).abs() > 0.999
+                    && paper.panels[b].iter().all(on_it)
+                {
+                    let both = convex::clip(&laid(a), &laid(b));
+                    most = most.max(convex::signed_area(&both).abs());
+                }
+            }
+        }
+    }
+    most
 }
 
 fn distance(a: Vec3, b: Vec3) -> f64 {
@@ -360,6 +409,20 @@ fn a_panel_leans_as_far_as_it_has_turned() {
         let [start, goal] = [moment.start_lean, moment.goal_lean];
         assert!((start - turned).abs() < 1e-9, "{start} for {turned}");
         assert!((goal - (PI - turned)).abs() < 1e-9, "{goal} at {turned}");
+    }
+}
+
+#[test]
+fn layers_that_part_a_little_at_a_time_keep_to_one_order() {
+    let mut bridge = Bridge::new();
+    let square = square(&mut bridge);
+    let fold = along("valley", [[0.5, 0.0], [0.5, 1.0]], [0.75, 0.5]);
+    let folded = land(&mut bridge, square, fold.clone());
+    let fields = json!({ "landing": { "kind": "outer" }, "angle": 160.0, "on": [0.75, 0.5] });
+    let ajar = land(&mut bridge, square, with(fold, fields));
+    for [from, to] in [[folded, ajar], [ajar, folded]] {
+        let leg = only(motion(&bridge, Some(from), to));
+        assert_eq!(moving(&leg).moving.len(), 1);
     }
 }
 

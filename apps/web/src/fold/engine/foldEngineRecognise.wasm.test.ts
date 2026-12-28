@@ -99,7 +99,7 @@ describe.skipIf(!existsSync(WASM))('what a drawn step did', () => {
     expect(moves).toEqual([calls.motionBetween(blank.state, fold!.state)]);
     // To the step's own paper as well, which is told by itself.
     for (const leg of [...moves, calls.motionBetween(blank.state, step.state)])
-      expect(leg).toMatchObject({ cut: null, paper: { moving: expect.anything() } });
+      expect(leg).toMatchObject({ cut: null, paper: { moving: [expect.anything()] } });
   });
 
   it('is a crease folded and unfolded, where its paper has not moved', async () => {
