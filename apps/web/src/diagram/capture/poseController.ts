@@ -92,7 +92,7 @@ import { lightingChanged } from '../pictures/lighting';
 import { showsScene } from '../pictures/storedScene';
 import { poseLinkedStep, type FlatSolutions, type LinkedPoseRequest } from './linkedPose';
 import { foldOfScene, poseCarryFor, type PaperMap, type PoseCarryLookup } from './poseCarry';
-import { foldedOrderOfScene, type StepFoldedOrder } from './stepFoldedOrder';
+import { finishedFoldCase, readFinishedFold, type StepFoldedOrder } from './stepFoldedOrder';
 import { createPosePatterns } from './posePatterns';
 import type { DiagramPattern } from './patternSource';
 import { CaptureEngineLostError } from './engineLoss';
@@ -961,54 +961,37 @@ export function createPoseController(
    */
   const leftUnseen = (begun: StepCaptureStart) => disposed && begun.pattern.id !== null;
 
-  /**
-   * The step's creases folded flat as its flat pose would show them, inside a
-   * capture, and read for what lies on what. The fold is let go of once read:
-   * the simulator has its own model.
-   */
+  /** What the finished fold of a step shown Simulated stacks, inside a capture: folded once for each fold it has. */
   const readFoldedOrder = async (
     begun: StepCaptureStart,
     linked: DiagramCpSource,
     signal: AbortSignal
   ): Promise<StepFoldedOrder | null> => {
-    const render = linked.render.mode === 'simulated' ? flatPoseOf(stepId, linked) : null;
-    if (!render) return null;
+    if (linked.render.mode !== 'simulated') return null;
     const { document, choice } = await creasesFor(begun, linked);
     if (choice.status !== 'found') return { kind: 'no-order', why: 'unread' };
-    const key = `${linkedFoldKey(stepId, linked)}:${render.foldCase}`;
+    const { creases } = choice;
+    const foldCase = finishedFoldCase(linked);
+    const key = `${linkedFoldKey(stepId, linked)}:${foldCase}`;
     if (orderRead?.key === key && orderRead.document === document) return orderRead.answer;
-    const answered = (answer: StepFoldedOrder): StepFoldedOrder => {
-      orderRead = { key, document, answer };
-      return answer;
-    };
-    const lineIds = choice.creases.foldLineIds;
-    const route = resolveFoldRoute(document, lineIds);
-    if (route.kind !== 'flat')
-      return answered({ kind: 'no-order', why: route.kind === 'spatial' ? 'spatial' : 'none' });
-    const face = await faceFor(begun, linked, choice.creases);
+    const startingFace = await faceFor(begun, linked, creases);
     if (signal.aborted || leftUnseen(begun)) return null;
     try {
-      const { noLayerOrder } = await begun.pattern.whileAlive(
-        patterns.session.flat(
+      const answer = await begun.pattern.whileAlive(
+        readFinishedFold(patterns.session, {
           document,
-          lineIds,
-          face,
-          'front',
-          render.foldCase,
-          undefined,
-          heldLayerOrderOf(linked)
-        )
+          lineIds: creases.foldLineIds,
+          startingFace,
+          foldCase,
+          layerOrder: heldLayerOrderOf(linked),
+        })
       );
-      if (noLayerOrder) return answered({ kind: 'no-order', why: 'none' });
-      const scene = await begun.pattern.whileAlive(patterns.session.flatPaperScene());
-      const order = scene && foldedOrderOfScene(scene);
-      return answered(order ? { kind: 'order', order } : { kind: 'no-order', why: 'none' });
+      orderRead = { key, document, answer };
+      return answer;
     } catch (error) {
       // Not to be shown in its own order: the step keeps its picture and its record as they are.
       if (error instanceof LayerOrderNotShownError) return { kind: 'no-order', why: 'unread' };
       throw error;
-    } finally {
-      patterns.session.dispose();
     }
   };
 

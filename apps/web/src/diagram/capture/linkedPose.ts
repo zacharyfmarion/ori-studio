@@ -70,6 +70,8 @@ import type {
   SpatialHold,
 } from './captureSession';
 import { uprightTurn } from './mirrorAxes';
+import { redrawnInFoldedOrder } from './simulatedShape';
+import { finishedFoldCase, readFinishedFold } from './stepFoldedOrder';
 import { storedTurnOf } from './stepTurn';
 import {
   carriedFlatPose,
@@ -427,12 +429,22 @@ export async function poseLinkedStep(
 
   /**
    * The simulator's model from another step's camera with no live solver up,
-   * in the positions the step keeps (`recaptureSimulated`), which stay with
-   * it: with one up, Pose turns that and saves it (`openSimulatorOf`).
+   * in the positions the step keeps and the layer order it is set to
+   * (`recaptureSimulated`), which stay with it: with one up, Pose turns that
+   * and saves it (`openSimulatorOf`).
    */
   const simulatedKept = async (posed: DiagramSimulatedRender): Promise<LinkedPoseResult> => {
     const stills = { simulateFlat, simulateShape };
-    const picture = await recaptureSimulated(stills, creases, posed, style);
+    const order = redrawnInFoldedOrder(posed)
+      ? await readFinishedFold(session, {
+          document,
+          lineIds: creases.foldLineIds,
+          startingFace,
+          foldCase: finishedFoldCase({ render, remembered }),
+          layerOrder,
+        })
+      : null;
+    const picture = await recaptureSimulated(stills, creases, posed, order, style);
     if (picture === 'not-kept') return simulatedViewRefused(posed);
     return picture
       ? { status: 'posed', render: posed, picture, noLayerOrder: false }

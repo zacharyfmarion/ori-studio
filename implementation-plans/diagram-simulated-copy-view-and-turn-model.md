@@ -82,6 +82,8 @@ the sheet prepared as a load prepares it, the shape checked by its key and put o
 it, and drawn as `sessionCapture` draws it. No session and no solver, so it needs
 no WebGL.
 
+- A step set to its folded layer order is drawn in it, and stays set to it
+  (`simulated-folded-order.md`).
 - A step with no shape at 0 % is its flat sheet, as today.
 - A step above 0 % with no shape (saved by an earlier version, or too large to
   keep), or with a shape another build's mesh made, can't be drawn without

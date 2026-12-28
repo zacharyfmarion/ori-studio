@@ -2,10 +2,7 @@ import { DEFAULT_CONNECTED_SPREAD } from '../../cp-workspace/folded/layerSpreadS
 import '../../layer-spread/captureWorker.testSupport';
 import { act } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type {
-  OristudioCpDocumentState,
-  OristudioCpFoldedPaperScene,
-} from '../../engine/oristudioCpTypes';
+import type { OristudioCpDocumentState } from '../../engine/oristudioCpTypes';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
 import { followSheetHold, NEW_LINK_HOLD } from './stepHold';
 import {
@@ -979,20 +976,9 @@ describe('the Pose controller', () => {
     const view = { yaw: 0.3, pitch: -0.8, zoom: 1.4 };
     const ask = (controller: ReturnType<typeof createPoseController>) =>
       controller.foldedOrder(new AbortController().signal);
-    /** The sheet folded in half: its near half on top, or its far one. */
-    const halved = (farOver = false): OristudioCpFoldedPaperScene => {
-      const scene = halfFoldOnSheetKernelScene();
-      return {
-        ...scene,
-        subfaces: scene.subfaces.map((subface) => ({
-          ...subface,
-          faces_top_to_bottom: farOver ? [1, 0] : [0, 1],
-        })),
-      };
-    };
     const answer = (farOver = false) => ({
       kind: 'order',
-      order: foldedOrderOfScene(halved(farOver)),
+      order: foldedOrderOfScene(halfFoldOnSheetKernelScene({ farOver })),
     });
     /** A kernel whose folds name their faces on the paper: any order but its first has the far half on top. */
     const kernel = (overrides: Partial<CpCaptureRuntime> = {}) => {
@@ -1003,7 +989,9 @@ describe('the Pose controller', () => {
           stepped = true;
           return foldToCase(...args);
         }) as typeof foldToCase,
-        paperScene: vi.fn(async (handle: number) => halved(stepped || handle === ORDERED_HANDLE)),
+        paperScene: vi.fn(async (handle: number) =>
+          halfFoldOnSheetKernelScene({ farOver: stepped || handle === ORDERED_HANDLE })
+        ),
         ...overrides,
       });
     };

@@ -123,6 +123,15 @@ export function redrawnShapeOf({
   return simulatorShapeOf(shape) ?? 'not-kept';
 }
 
+/**
+ * Whether a step's simulated picture is drawn again in its finished fold's
+ * layer order, which has to be read for it: where the step is set to be, in
+ * the positions it keeps. A flat sheet's layers lie beside each other.
+ */
+export function redrawnInFoldedOrder({ foldedOrder, shape }: DiagramSimulatedRender): boolean {
+  return foldedOrder === true && savedShapeOf(shape) !== null;
+}
+
 /** What the hands did to a step's stored shape: how many faces it pins, and whether it holds a pull's pose. */
 export interface SimulatedShapeHand {
   pins: number;

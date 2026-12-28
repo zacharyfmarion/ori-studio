@@ -1294,6 +1294,23 @@ describe('useDiagramSimulatedPose', () => {
       expect(await landed(props.onSave)).toMatchObject({ foldedOrder: true });
     });
 
+    it('is kept by another step’s view, saved from there in it', async () => {
+      const { props, read } = open({ foldedOrder: true });
+      await read();
+      push(VIEW);
+      const given = { yaw: -1, pitch: 0.3, zoom: VIEW.zoom };
+      sim.log = [];
+      await act(async () => {
+        expect(await openSimulatorOf('step-s')!.applyView(given)).toBe('applied');
+      });
+      expect(sim.log).not.toContain('drawn by depth');
+      expect(await landed(props.onSave)).toMatchObject({
+        view: given,
+        foldedOrder: true,
+        viewApplied: true,
+      });
+    });
+
     it('is saved by leaving where the switch’s own save has not landed', async () => {
       const { props, read } = open();
       await act(async () => {});

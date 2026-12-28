@@ -168,7 +168,10 @@ export interface StepCaptures {
   readonly ask: (
     step: DiagramStep,
     source: DiagramCpSource
-  ) => Pick<DiagramCaptureRequest, 'render' | 'kind' | 'hold' | 'light' | 'viewApplied'> | null;
+  ) => Pick<
+    DiagramCaptureRequest,
+    'render' | 'kind' | 'hold' | 'light' | 'viewApplied' | 'remembered'
+  > | null;
   /** Capture a step of a Fold step, saying what the user needs told: whether its picture changed. */
   readonly askFold: (step: DiagramStep, landing: StepsRunLanding) => Promise<boolean>;
   /** Told what each capture of a crease pattern came to, the render it was asked in, and its step. */

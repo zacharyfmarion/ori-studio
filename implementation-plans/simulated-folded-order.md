@@ -83,10 +83,12 @@ as far below as one that has yet to come round.
 - The step's creases folded flat by the kernel, in the order the step would be
   shown in Folded flat: its own layer order if it records one, else the solution
   its flat pose was left on, else the first.
-- `PoseController.foldedOrder()` folds it as one of the step's captures (after any
-  that is running), keeps it for as long as the creases and the order are the same,
-  and answers why there is none: the creases fold in 3D, the fold has no order, or
-  it could not be folded.
+- For the live view, `PoseController.foldedOrder()` folds it as one of the step's
+  captures (after any that is running), keeps it for as long as the creases and the
+  order are the same, and answers why there is none: the creases fold in 3D, the fold
+  has no order, or it could not be folded.
+- For a step given another's view with no simulator up, the capture folds it itself
+  (see "Copy view from").
 - The answer is faces on the unfolded paper, which way each looks, and the pairs
   that are stacked. The simulator's worker matches its own triangles to them by
   position (`foldedOrderMatch.ts`); a triangle that matches none is left to depth.
@@ -141,6 +143,21 @@ model, in the order the view shows it in, so the two are one picture.
 - Refused for creases that fold in 3D or have no order, and disabled while the view
   cannot draw and in a read-only diagram, which still draws a step in its order.
 
+### Copy view from
+
+The setting is no part of a view: a step given another's keeps its own, as it keeps
+its fold and its positions.
+
+- With the step's simulator up, that turns and saves, in the order it draws in.
+- With none, the picture is drawn again from the positions the step keeps
+  (`recaptureSimulated`), whether one step is given the view or several. One that is
+  set to its folded order has its creases folded flat first, by the capture
+  (`readFoldedOrder` in `captureFolded.ts`): a run that shows and can be stopped, like
+  a flat fold's. With the setting off, and for a flat sheet, nothing is folded.
+- With no order, it is drawn by depth and stays set, as in Pose. A layer order of its
+  own that cannot be drawn leaves the step its picture, as it does a flat fold's. So
+  does a fold that is stopped or fails.
+
 ### Steps saved before
 
 A step keeps the picture an earlier build drew until it is opened in Pose. Leaving
@@ -166,10 +183,11 @@ they are.
 - `apps/web/src/simulator/`: `simulatorSession.ts`, `useSimulatorRuntime.ts`,
   `foldedOrderMatch.ts`, with `lib/paperFaceLookup.ts`.
 - `apps/web/src/diagram/`: the document, its file reader and writer, the pose
-  controller, `linkedPose.ts`, `useDiagramSimulatedPose.ts`, `stepFoldedOrder.ts`,
-  the row's hook, `annotationCarry.ts`, `pictures/lighting.ts`.
+  controller, `linkedPose.ts`, `captureFolded.ts`, `applyViewToSteps.ts`,
+  `useDiagramSimulatedPose.ts`, `stepFoldedOrder.ts`, the row's hook,
+  `annotationCarry.ts`, `pictures/lighting.ts`.
 - `apps/web/src/store/workspaceStore/diagramCapture.ts`: a capture that only reads, in a
-  read-only diagram.
+  read-only diagram, and a simulated one that folds.
 - `apps/web/src/components/`: the row, `DiagramStepPose.tsx`, and a toggle that refuses
   a press where it stands (`ToggleRow`'s `refused`).
 - `apps/web/src/paperExport/`: which scene a PNG is drawn from, and the count of hidden
@@ -188,6 +206,7 @@ they are.
 - [x] The kernel's order read in Pose and matched in the worker
 - [x] The setting in the document and the file
 - [x] The switch, its words in every language, its event
+- [x] Copy view from, with the step's simulator up and without
 - [x] Live view against the saved picture, in the app
 - [x] Simulate, and its exports, in the app
 - [x] `npm run diagram-corpus`
