@@ -10,6 +10,7 @@ import { TooltipProvider } from '../../ui/Tooltip';
 import { SettingsSectionContext } from '../settingsSection';
 import type { PaperPart, PaperSidePart } from './paperParts';
 import { PAPER_PICTURES, STEPPED_BACK, type PaperPictureId } from './paperPictures';
+import { placesIn } from './paperPictures.testSupport';
 import { PaperSettings } from './PaperSettings';
 import { paperStyleHistory } from './paperStyleHistory';
 
@@ -118,12 +119,33 @@ const pointing = () =>
   ]);
 
 /** A pointer comes onto something, or leaves it, and stays there. React takes its entering from its going over. */
-function pointer(type: 'pointerover' | 'pointerout', target: Element, pointerType = 'mouse') {
-  const event = new MouseEvent(type, { bubbles: true });
+function pointer(
+  type: 'pointerover' | 'pointerout' | 'pointermove',
+  target: Element,
+  { pointerType = 'mouse', ...at }: MouseEventInit & { pointerType?: string } = {}
+) {
+  const event = new MouseEvent(type, { bubbles: true, ...at });
   Object.defineProperty(event, 'pointerType', { value: pointerType });
   act(() => {
     target.dispatchEvent(event);
     vi.advanceTimersByTime(80);
+  });
+}
+
+/** A picture as large on screen as it was made, and a place on it where a part of the style is seen. */
+function placeIn(id: PaperPictureId, part: PaperPart) {
+  const { view } = PAPER_PICTURES[id];
+  const target = picture(id).querySelector<HTMLElement>('[role="img"]')!;
+  target.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, width: view.width, height: view.height }) as DOMRect;
+  const [x, y] = placesIn(PAPER_PICTURES[id]).get(part)!;
+  return { target, at: { clientX: x - view.x, clientY: y - view.y } };
+}
+/** A press on a part of the style in a picture. */
+function pressIn(id: PaperPictureId, part: PaperPart) {
+  const { target, at } = placeIn(id, part);
+  act(() => {
+    target.dispatchEvent(new MouseEvent('click', { bubbles: true, ...at }));
   });
 }
 
@@ -243,10 +265,7 @@ describe('Settings ▸ Paper on a computer', () => {
 
   it('opens the part that is pressed in a picture', () => {
     show();
-    const pictured = host.querySelector('[data-paper-picture="simulation"] path[data-part="back"]');
-    act(() => {
-      pictured!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
+    pressIn('simulation', 'back');
     expect(partButton('back').getAttribute('aria-expanded')).toBe('true');
   });
 
@@ -268,7 +287,13 @@ describe('Settings ▸ Paper on a computer', () => {
       pointer('pointerout', partButton('mountainFolds'));
       expect(pointing()).toEqual([]);
       // In a picture itself too.
-      pointer('pointerover', picture('step').querySelector('[data-part="arrows"]')!);
+      const { target, at } = placeIn('pattern', 'valleyFolds');
+      pointer('pointermove', target, at);
+      expect(pointing()).toEqual([
+        ['pattern', 'valleyFolds'],
+        ['simulation', 'valleyFolds'],
+      ]);
+      pointer('pointermove', picture('step').querySelector('[data-arrows]')!);
       expect(pointing()).toEqual([['step', 'arrows']]);
     });
 
@@ -277,8 +302,7 @@ describe('Settings ▸ Paper on a computer', () => {
       const outlined = (side: PaperSidePart) =>
         Object.values(PAPER_PICTURES)
           .filter(({ id, rims }) =>
-            // What can be pressed has outlines of its own.
-            [...picture(id).querySelectorAll('path:not([data-part])')].some(
+            [...picture(id).querySelectorAll('path')].some(
               (path) => rims[side] !== '' && path.getAttribute('d') === rims[side]
             )
           )
@@ -329,8 +353,9 @@ describe('Settings ▸ Paper on a computer', () => {
 
     it('points nothing out for a finger, which is on nothing once it is lifted', () => {
       show();
-      pointer('pointerover', partButton('edges'), 'touch');
-      pointer('pointerover', picture('pattern').querySelector('[data-part="edges"]')!, 'touch');
+      pointer('pointerover', partButton('edges'), { pointerType: 'touch' });
+      const { target, at } = placeIn('pattern', 'edges');
+      pointer('pointermove', target, { ...at, pointerType: 'touch' });
       expect(pointing()).toEqual([]);
     });
   });
@@ -801,10 +826,7 @@ describe('Settings ▸ Paper on a phone', () => {
     const tops: unknown[] = [];
     scroll().scrollTo = ((options: ScrollToOptions) => tops.push(options.top)) as never;
     press(partButton('auxCreases'));
-    const line = host.querySelector('[data-paper-picture] path[data-part="valleyFolds"]')!;
-    act(() => {
-      line.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
+    pressIn('pattern', 'valleyFolds');
     expect(byRole(host, 'region', 'Valley folds')).not.toBeNull();
     expect(tops).toEqual([0, 0]);
   });
@@ -870,16 +892,16 @@ describe('Settings ▸ Paper on a phone', () => {
 
   it('turns to the next picture by a swipe, which is no press on what it ends over', () => {
     show({ phone: true });
-    /** From a line of the picture to `dx`, `dy` from it, and lifted there. */
+    /** Across the picture by `dx`, `dy` to one of its edges, and lifted there. */
     const drag = (dx: number, dy = 0, { clicks = true } = {}) => {
-      const from = host.querySelector('[data-paper-picture] path[data-part]')!;
-      const at = { bubbles: true, clientX: 200 + dx, clientY: 100 + dy };
+      const { target, at } = placeIn(view() as PaperPictureId, 'edges');
+      const from = { clientX: at.clientX - dx, clientY: at.clientY - dy };
+      const event = (type: string, where: MouseEventInit) =>
+        target.dispatchEvent(new MouseEvent(type, { bubbles: true, ...where }));
       act(() => {
-        from.dispatchEvent(
-          new MouseEvent('pointerdown', { bubbles: true, clientX: 200, clientY: 100 })
-        );
-        from.dispatchEvent(new MouseEvent('pointerup', at));
-        if (clicks) from.dispatchEvent(new MouseEvent('click', at));
+        event('pointerdown', from);
+        event('pointerup', at);
+        if (clicks) event('click', at);
       });
     };
     drag(-60);

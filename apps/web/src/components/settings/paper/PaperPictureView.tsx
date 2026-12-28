@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, type PointerEvent } from 'react';
+import { memo, useCallback, useMemo, useState, type MouseEvent, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { useStore } from 'zustand';
@@ -7,12 +7,12 @@ import {
   drawPicture,
   isInPicture,
   PAPER_PICTURES,
+  partSeenAt,
   pictureMarks,
-  pictureTargets,
+  shownAt,
   showOn,
   STEP_TEXT,
   STEPPED_BACK,
-  type FindingStyle,
   type PaperPicture,
   type PaperPictureId,
 } from './paperPictures';
@@ -32,7 +32,7 @@ function pictureDescription(t: TFunction, id: PaperPictureId): string {
     case 'simulation':
       return t(
         'dialogs:settings.paper.picture.simulationAlt',
-        'A Miura fold part way through folding, in this style'
+        'A tube of diamond shapes, part way through folding, in this style'
       );
     case 'folded':
       return t('dialogs:settings.paper.picture.foldedAlt', 'A folded penguin in this style');
@@ -44,18 +44,12 @@ function pictureDescription(t: TFunction, id: PaperPictureId): string {
   }
 }
 
-/** The part of the style under a pointer or a press, or null. */
-function partAt(target: EventTarget): PaperPart | null {
-  const found = target instanceof Element ? target.closest('[data-part]') : null;
-  return (found?.getAttribute('data-part') as PaperPart | null | undefined) ?? null;
-}
-
 /**
- * One of the pictures a style is shown in: its paper on a canvas, and over that a step's arrows and
- * what can be pressed. A part of the style that is pointed out is found by what is around it: a side
- * of the paper gets an outline, and the lines of a kind the others step back from. A press on
- * something in it picks the part it is drawn from; the sidebar's rows do the same for the keyboard
- * and for assistive tech, which has it as a picture.
+ * One of the pictures a style is shown in: its paper on a canvas, and over that a step's arrows. A
+ * part of the style that is pointed out is found by what is around it: a side of the paper gets an
+ * outline, and the lines of a kind the others step back from. A press on something in it picks the
+ * part it is drawn from; the sidebar's rows do the same for the keyboard and for assistive tech,
+ * which has it as a picture.
  */
 export const PaperPictureView = memo(function PaperPictureView({
   id,
@@ -79,8 +73,20 @@ export const PaperPictureView = memo(function PaperPictureView({
     part && isInPicture(picture, { foldsAsEdges, auxShows }, part) ? part : null
   );
   const rim = pointedOut && isPaperSidePart(pointedOut) ? rims[pointedOut] : '';
+
+  /** The part under a pointer or a press, or null. An arrow's own ink is its, however wide that is. */
+  const partAt = (event: MouseEvent): PaperPart | null => {
+    if (event.target instanceof Element && event.target.closest('[data-arrows]')) return 'arrows';
+    const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
+    const at = shownAt([event.clientX - left, event.clientY - top], view, width, height);
+    return partSeenAt(picture, { foldsAsEdges, auxShows }, at);
+  };
+  /** The part the mouse is on, in this picture. */
+  const [under, setUnder] = useState<PaperPart | null>(null);
   const point = (event: PointerEvent, part: PaperPart | null) => {
-    if (event.pointerType !== 'touch') onPoint(part, 'picture');
+    if (event.pointerType === 'touch' || part === under) return;
+    setUnder(part);
+    onPoint(part, 'picture');
   };
 
   return (
@@ -89,10 +95,11 @@ export const PaperPictureView = memo(function PaperPictureView({
       role="img"
       aria-label={pictureDescription(t, id)}
       data-pointed-out={pointedOut ?? undefined}
-      onPointerOver={(event) => point(event, partAt(event.target))}
+      data-on-part={under ? '' : undefined}
+      onPointerMove={(event) => point(event, partAt(event))}
       onPointerLeave={(event) => point(event, null)}
       onClick={(event) => {
-        const part = partAt(event.target);
+        const part = partAt(event);
         if (part) onPick(part);
       }}
     >
@@ -108,7 +115,6 @@ export const PaperPictureView = memo(function PaperPictureView({
             <path d={rim} />
           </g>
         )}
-        <Targets id={id} foldsAsEdges={foldsAsEdges} auxShows={auxShows} />
         {picture.marks && (
           <Marks
             id={id}
@@ -159,23 +165,7 @@ function PicturePaper({
   return <canvas ref={canvas} className={styles.paper} aria-hidden="true" />;
 }
 
-/** What a press on a picture lands on: its paper, and room round each line. Nothing of it is seen. */
-const Targets = memo(function Targets({ id, ...style }: { id: PaperPictureId } & FindingStyle) {
-  return (
-    <g className={styles.targets}>
-      {pictureTargets(PAPER_PICTURES[id], style).map(({ part, path }, index) => (
-        <path
-          key={index}
-          d={path}
-          data-part={part}
-          data-line={isPaperLinePart(part) || undefined}
-        />
-      ))}
-    </g>
-  );
-});
-
-/** A step's arrows, and over them the same again, unseen and wider, to be pressed. */
+/** A step's arrows. */
 const Marks = memo(function Marks({
   id,
   live,
@@ -188,10 +178,5 @@ const Marks = memo(function Marks({
   const pen = usePaperStyleOnScreen(live, (style) => style.arrows);
   // React writes it to the page again for every new object, whether or not the markup in it is new.
   const html = useMemo(() => ({ __html: pictureMarks(PAPER_PICTURES[id], pen) }), [id, pen]);
-  return (
-    <>
-      <g className={styles.marks} opacity={opacity} dangerouslySetInnerHTML={html} />
-      <g className={styles.markTargets} data-part="arrows" dangerouslySetInnerHTML={html} />
-    </>
-  );
+  return <g data-arrows="" opacity={opacity} dangerouslySetInnerHTML={html} />;
 });

@@ -1,3 +1,4 @@
+import { distanceToSegment } from '@treemaker/origami-simulator';
 import { describe, expect, it } from 'vitest';
 import type { ScenePoint } from '../../../lib/paper/paperScene';
 import { DEFAULT_PAPER_STYLE, PT_TO_CSS_PX, type PaperStyle } from '../../../lib/paper/paperStyle';
@@ -7,14 +8,17 @@ import {
   isInPicture,
   PAPER_PICTURE_IDS,
   PAPER_PICTURES,
+  partSeenAt,
   pictureMarks,
   pictureShows,
-  pictureTargets,
+  shownAt,
   showOn,
   STEP_TEXT,
   STEPPED_BACK,
+  type PaperPicture,
   type PaperPictureId,
 } from './paperPictures';
+import { placesIn, pointsOf } from './paperPictures.testSupport';
 import {
   isPaperLinePart,
   isPaperSidePart,
@@ -133,15 +137,34 @@ const paperFills = (paints: Paint[]) =>
 const drawnOf = (id: PaperPictureId): Set<PaperPart> =>
   new Set([...PAPER_PICTURES[id].shows].filter((part) => part !== 'light' && part !== 'arrows'));
 
+/** The sides of a ring. */
+const sidesOf = (ring: ScenePoint[]) =>
+  ring.map((a, i) => [a, ring[(i + 1) % ring.length]!] as const);
+
 /** Whether a point is in paper of these rings, which are filled even-odd. */
 const holds = (rings: ScenePoint[][], [x, y]: ScenePoint) =>
   rings
-    .flatMap((ring) => ring.map((a, i) => [a, ring[(i + 1) % ring.length]!] as const))
+    .flatMap(sidesOf)
     .filter(
       ([[ax, ay], [bx, by]]) => ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax
     ).length %
     2 ===
   1;
+
+/** The points 1 px off the middle of a line, on either side of it. */
+const besideOf = ([[ax, ay], [bx, by]]: readonly [ScenePoint, ScenePoint]) => {
+  const length = Math.hypot(bx - ax, by - ay);
+  return [1, -1].map((hand): ScenePoint => [
+    (ax + bx) / 2 - (hand * (by - ay)) / length,
+    (ay + by) / 2 + (hand * (bx - ax)) / length,
+  ]);
+};
+
+/** The paper of a picture, from the one on top down. */
+const facesOf = ({ items }: PaperPicture) =>
+  items
+    .flatMap(({ item, normal }) => (item.kind === 'face' ? [{ ...item, normal }] : []))
+    .reverse();
 
 /** The lines of SVG path data that has only lines. */
 const linesOf = (path: string) =>
@@ -277,20 +300,35 @@ describe('the pictures', () => {
   );
 
   it.each(PAPER_SIDE_PARTS)('outline the %s all along where it ends, and nowhere else', (side) => {
-    for (const { items, rims } of Object.values(PAPER_PICTURES)) {
-      const topDown = [...items].reverse();
-      const showing = (point: ScenePoint) =>
-        topDown.find(({ item }) => item.kind === 'face' && holds(item.rings, point))?.part;
-      for (const [[ax, ay], [bx, by]] of linesOf(rims[side])) {
-        const length = Math.hypot(bx - ax, by - ay);
-        const beside = [1, -1].map((hand): ScenePoint => [
-          (ax + bx) / 2 - (hand * (by - ay)) / length,
-          (ay + by) / 2 + (hand * (bx - ax)) / length,
-        ]);
-        expect(beside.map((point) => showing(point) === side).sort()).toEqual([false, true]);
+    for (const picture of Object.values(PAPER_PICTURES)) {
+      const faces = facesOf(picture);
+      for (const line of linesOf(picture.rims[side])) {
+        const beside = besideOf(line).map(
+          (at) => faces.find(({ rings }) => holds(rings, at))?.side
+        );
+        expect(beside.map((each) => each === side).sort()).toEqual([false, true]);
       }
     }
   });
+
+  it.each(['simulation', 'folded'] as const)(
+    'fill one face of the paper in one go, or the page shows as a hairline inside it: the %s',
+    (id) => {
+      const faces = facesOf(PAPER_PICTURES[id]);
+      for (const line of faces.flatMap(({ rings }) => rings.flatMap(sidesOf))) {
+        const beside = besideOf(line);
+        const [a, b] = beside.map((at) => faces.find(({ rings }) => holds(rings, at)));
+        if (!a || !b || a.side !== b.side || String(a.normal) !== String(b.normal)) continue;
+        const inOne = faces.some(
+          ({ side, normal, rings }) =>
+            side === a.side &&
+            String(normal) === String(a.normal) &&
+            beside.every((at) => holds(rings, at))
+        );
+        expect(inOne, String(line)).toBe(true);
+      }
+    }
+  );
 
   it('shade folded paper by the style’s light, and never the sheet', () => {
     const lit = { ...PLAIN, light: { ...DEFAULT_PAPER_STYLE.light, enabled: true } };
@@ -311,9 +349,7 @@ describe('the pictures', () => {
     const drawn = (id: PaperPictureId, style: PaperStyle) =>
       partsPainted(painted(id, style)).has('auxCreases');
     const pressed = (id: PaperPictureId, auxShows: boolean) =>
-      pictureTargets(PAPER_PICTURES[id], { foldsAsEdges: false, auxShows }).some(
-        ({ part }) => part === 'auxCreases'
-      );
+      placesIn(PAPER_PICTURES[id], { foldsAsEdges: false, auxShows }).has('auxCreases');
     const found = (id: PaperPictureId, auxShows: boolean) =>
       isInPicture(PAPER_PICTURES[id], { foldsAsEdges: false, auxShows }, 'auxCreases');
     for (const id of ['pattern', 'step'] as const) {
@@ -336,17 +372,43 @@ describe('the pictures', () => {
       expect(pictureShows(simulation, asEdges, fold)).toBe(false);
       expect(pictureShows(pattern, asEdges, fold)).toBe(true);
       expect(partsPainted(painted('simulation', asEdges))).not.toContain(fold);
-      const targets = pictureTargets(simulation, { foldsAsEdges: true, auxShows: true });
-      expect(targets.map(({ part }) => part)).not.toContain(fold);
+      expect(placesIn(simulation, { foldsAsEdges: true, auxShows: true })).not.toContain(fold);
     }
   });
 
-  it('can be pressed wherever they are drawn, on what is seen there', () => {
-    for (const id of PAPER_PICTURE_IDS) {
-      const targets = pictureTargets(PAPER_PICTURES[id], { foldsAsEdges: false, auxShows: true });
-      expect(new Set(targets.map(({ part }) => part))).toEqual(drawnOf(id));
-      expect(targets.every(({ path }) => /^M[-\d. MLZe]+$/u.test(path))).toBe(true);
-    }
+  it.each(PAPER_PICTURE_IDS)('are pressed on what is seen there: the %s', (id) => {
+    const picture = PAPER_PICTURES[id];
+    const partAt = (at: ScenePoint) =>
+      partSeenAt(picture, { foldsAsEdges: false, auxShows: true }, at);
+    const arrows = (picture.marks?.curves ?? []).flatMap((curve) =>
+      curve.slice(1).map((b, i) => ({ a: curve[i]!, b }))
+    );
+    expect(new Set(placesIn(picture).keys())).toEqual(
+      new Set([...drawnOf(id), ...(arrows.length > 0 ? ['arrows'] : [])])
+    );
+    // On a line that shows it is that line, however near it another one runs, or an arrow.
+    const others = picture.items.flatMap(({ item, part }, index) => {
+      if (item.kind !== 'line') return [];
+      const over = picture.items.slice(index + 1).map((each) => each.item);
+      return [0.23, 0.41, 0.62, 0.84]
+        .map((t): ScenePoint => [
+          item.a[0] + t * (item.b[0] - item.a[0]),
+          item.a[1] + t * (item.b[1] - item.a[1]),
+        ])
+        .filter((at) => !over.some((each) => each.kind === 'face' && holds(each.rings, at)))
+        .map((at) => ({ at, part, found: partAt(at) }))
+        .filter(({ found }) => found !== part);
+    });
+    expect(others).toEqual([]);
+    // Away from all of them it is the side of the paper on top, or nothing.
+    const faces = facesOf(picture);
+    const lines = picture.items.flatMap(({ item }) => (item.kind === 'line' ? [item] : []));
+    const away = pointsOf(picture).filter((at) =>
+      [...lines, ...arrows].every(({ a, b }) => distanceToSegment(at, a, b) > 6)
+    );
+    expect(away.map(partAt)).toEqual(
+      away.map((at) => faces.find(({ rings }) => holds(rings, at))?.side ?? null)
+    );
   });
 
   it('have arrows only on the step, in the pen of arrows', () => {
@@ -379,11 +441,17 @@ describe('the pictures', () => {
         at.scale *= by;
       },
     };
-    showOn(context, { x: 10, y: 20, width: 100, height: 50 }, 400, 400);
+    const box = { x: 10, y: 20, width: 100, height: 50 };
+    showOn(context, box, 400, 400);
     const place = (x: number, y: number) => [at.x + x * at.scale, at.y + y * at.scale];
     expect([place(10, 20), place(110, 70)]).toEqual([
       [0, 100],
       [400, 300],
+    ]);
+    // And back, for a press.
+    expect([shownAt([0, 100], box, 400, 400), shownAt([400, 300], box, 400, 400)]).toEqual([
+      [10, 20],
+      [110, 70],
     ]);
   });
 });

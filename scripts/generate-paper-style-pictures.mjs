@@ -8,12 +8,13 @@
  * each line is, and which way each lit face is turned. The settings page paints them with the
  * app's own painter, so a change of colour, pen or light shows as it will everywhere else.
  *
- * ## A crane, a Miura fold and a penguin
+ * ## A crane, a tube of diamonds and a penguin
  *
  * The pattern and the step come from the crane the app ships
  * (`apps/web/public/examples/Crane.osf`), from the steps of its diagram that show them.
  *
- * The simulation is Koryo Miura's fold, on a square sheet: its crease pattern is made here.
+ * The simulation is Yoshimaru Yoshimura's diamonds, which curl the sheet into a tube as they
+ * fold: their crease pattern is made here.
  *
  * The folded figure is Brandon Wong's penguin, which the start screen shows too and
  * credits (`apps/web/src/components/start/startFigures.ts`): folded in 3D by the kernel, as
@@ -54,15 +55,16 @@ const COLLAPSE_STEP = 7;
 const WHOLE_PATTERN_STEP = 32;
 
 /**
- * The Miura fold: how many zigzags and rows of it, how far a zigzag goes to the side in heights of a
- * row, and how far it is folded. Looked at over its near edge, which shows the back of the paper too.
+ * The tube: how many diamonds go round it, how many rows of half ones it is long, how high such a row
+ * is in halves of a diamond, and how far it is folded. Looked at into its open end, which shows the
+ * back of the paper too, and from where no ridge lies right over the valley behind it.
  */
-const MIURA = {
-  zigzags: 6,
-  rows: 6,
-  lean: 0.5,
-  foldPercent: 72,
-  view: { yaw: 1.35, pitch: -1.1, zoom: 1 },
+const TUBE = {
+  around: 4,
+  rows: 8,
+  tall: 0.6,
+  foldPercent: 50,
+  view: { yaw: 0.62, pitch: 0.93, zoom: 1 },
 };
 
 /**
@@ -131,47 +133,48 @@ async function patternPicture(load, crane) {
 }
 
 /**
- * The crease pattern of a Miura fold, as FOLD: straight creases across the sheet and zigzags up it,
- * mountain and valley by turns.
+ * The crease pattern of a tube of diamonds, as FOLD: their sides are mountains, and a valley goes
+ * across each.
  */
-function miuraPattern({ zigzags, rows, lean }) {
-  const kind = (n) => (n % 2 === 0 ? 'M' : 'V');
+function tubePattern({ around, rows, tall }) {
   const fold = { vertices_coords: [], edges_vertices: [], edges_assignment: [] };
-  // The sheet's left side, the zigzags, each in the middle of its share of the sheet, and the right side.
-  const right = zigzags + 1;
-  const corner = (line, row) => row * (right + 1) + line;
+  const right = 2 * around;
+  const corners = new Map();
+  const corner = (x, row) => {
+    const at = `${x} ${row}`;
+    if (!corners.has(at)) corners.set(at, fold.vertices_coords.push([x, row * tall]) - 1);
+    return corners.get(at);
+  };
   const crease = (from, to, assignment) => {
-    fold.edges_vertices.push([from, to]);
+    fold.edges_vertices.push([corner(...from), corner(...to)]);
     fold.edges_assignment.push(assignment);
   };
+  // A diamond has a corner at every other place of a row, and the next row's are between them.
+  const isCorner = (x, row) => (x + row) % 2 === 0;
   for (let row = 0; row <= rows; row += 1) {
-    for (let line = 0; line <= right; line += 1) {
-      const onSide = line === 0 || line === right;
-      const x = onSide
-        ? line / right
-        : (line - 0.5) / zigzags + (kind(row) === 'M' ? -1 : 1) * (lean / rows / 2);
-      fold.vertices_coords.push([x, row / rows]);
-      if (line < right)
-        crease(
-          corner(line, row),
-          corner(line + 1, row),
-          row === 0 || row === rows ? 'B' : kind(line + row)
-        );
-      if (row < rows)
-        crease(corner(line, row), corner(line, row + 1), onSide ? 'B' : kind(line - 1));
+    const across = Array.from({ length: right + 1 }, (_, x) => x).filter(
+      (x) => isCorner(x, row) || x === 0 || x === right
+    );
+    for (let i = 1; i < across.length; i += 1)
+      crease([across[i - 1], row], [across[i], row], row === 0 || row === rows ? 'B' : 'V');
+    if (row === rows) break;
+    for (const side of [0, right]) crease([side, row], [side, row + 1], 'B');
+    for (let x = 0; x < right; x += 1) {
+      const [left, next] = isCorner(x, row) ? [row, row + 1] : [row + 1, row];
+      crease([x, left], [x + 1, next], 'M');
     }
   }
   return fold;
 }
 
-/** A Miura fold in the app's simulator, part way through its folding. */
+/** The tube in the app's simulator, part way through its folding. */
 async function simulationPicture(load) {
   const simulator = await load(join(REPO, 'packages/origami-simulator/src/index.ts'));
   const { parseImportedCreasePatternFromFold } = await load('/src/lib/creasePatternImport.ts');
   const { foldScaledForSolver } = await load('/src/simulator/simulatorSession.ts');
 
-  const source = { format: 'fold', filename: 'Miura.fold', path: null };
-  const { foldArtifacts } = parseImportedCreasePatternFromFold(miuraPattern(MIURA), source);
+  const source = { format: 'fold', filename: 'Tube.fold', path: null };
+  const { foldArtifacts } = parseImportedCreasePatternFromFold(tubePattern(TUBE), source);
   const model = new simulator.OrigamiModel(
     simulator.prepareFoldModel(foldScaledForSolver(foldArtifacts.simulation_model.fold), {
       triangulate: true,
@@ -180,18 +183,18 @@ async function simulationPicture(load) {
   );
   // Raised as a hand on the slider raises it, and left to come to rest.
   const solver = new simulator.ReferenceSolver(model, { foldPercent: 0 });
-  for (let percent = 0; percent < MIURA.foldPercent; percent += 0.5) {
+  for (let percent = 0; percent < TUBE.foldPercent; percent += 0.5) {
     solver.setFoldPercent(percent);
     solver.step(60);
   }
-  solver.setFoldPercent(MIURA.foldPercent);
+  solver.setFoldPercent(TUBE.foldPercent);
   solver.step(6000);
 
   const positions = Float32Array.from(model.positions);
   const topology = simulator.meshTopologyFor(model.prepared);
   const center = simulator.centroid(positions);
   const camera = simulator.cameraUniforms(
-    MIURA.view,
+    TUBE.view,
     center,
     simulator.boundingRadius(positions, center),
     900,

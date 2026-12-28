@@ -12,6 +12,11 @@
   forced-color-adjust: none;
 }
 
+/* The mouse is on something of it that can be pressed. */
+.picture[data-on-part] {
+  cursor: pointer;
+}
+
 .paper,
 .over {
   position: absolute;
@@ -25,7 +30,6 @@
   fill: none;
   stroke: var(--accent-primary);
   stroke-linejoin: round;
-  pointer-events: none;
 }
 
 .rim > path:first-child {
@@ -35,39 +39,6 @@
 
 .rim > path:last-child {
   stroke-width: 2.4px;
-}
-
-/*
- * Pressed by their shape alone. A line is hidden, for the browser to draw nothing of it, and has a
- * stroke all the same: Safari looks for one only in the box it has with its stroke, and without one
- * the box of a line that is level or upright is empty.
- */
-.targets {
-  cursor: pointer;
-  fill: none;
-  pointer-events: fill;
-}
-
-.targets > path[data-line] {
-  stroke: transparent;
-  stroke-width: 11px;
-  visibility: hidden;
-  pointer-events: stroke;
-}
-
-.marks {
-  pointer-events: none;
-}
-
-.markTargets {
-  cursor: pointer;
-}
-
-.markTargets * {
-  stroke: transparent;
-  stroke-width: 14px;
-  visibility: hidden;
-  pointer-events: stroke;
 }
 
 /* All of its last line, where a person has their text larger. */

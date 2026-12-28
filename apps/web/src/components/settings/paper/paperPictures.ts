@@ -6,9 +6,10 @@
  *
  * Pure: no DOM, no store.
  */
-import { shadeFor } from '@treemaker/origami-simulator';
+import { distanceToSegment, insideRings, shadeFor } from '@treemaker/origami-simulator';
+import { arrowPolyline } from '../../../diagram/annotate/annotationHit';
 import { placeAnnotations } from '../../../diagram/annotate/paintAnnotations';
-import type { DiagramAnnotation } from '../../../diagram/document/diagramDocument';
+import type { KnownDiagramAnnotation } from '../../../diagram/document/diagramDocument';
 import { diagramScenePaintStyle } from '../../../diagram/pictures/diagramPaperStyle';
 import type { PictureBox } from '../../../diagram/pictures/paintDiagramStep';
 import { drawPaperScene, type PaperCanvasContext } from '../../../lib/paper/paperCanvas';
@@ -45,10 +46,13 @@ import {
 export const PAPER_PICTURE_IDS = ['pattern', 'simulation', 'folded', 'step'] as const;
 export type PaperPictureId = (typeof PAPER_PICTURE_IDS)[number];
 
+/** A part of the style that things are drawn from. */
+type DrawnPart = Exclude<PaperPart, 'light'>;
+
 /** Something a picture draws, and the part of the style it is drawn from. */
 interface PictureItem {
   item: PaperFaceItem | PaperLineItem;
-  part: PaperSidePart | PaperLinePart;
+  part: DrawnPart;
   /** Which way a lit face is turned, in view space. */
   normal: Vec3 | null;
 }
@@ -62,8 +66,12 @@ export interface PaperPicture {
   items: PictureItem[];
   /** The outline of what shows of each side of the paper, as SVG path data; empty for none. */
   rims: Record<PaperSidePart, string>;
-  /** A step's arrows, and the box their ends are measured on. */
-  marks: { frame: PictureBox; annotations: DiagramAnnotation[] } | null;
+  /** A step's arrows, the box their ends are measured on, and the points along each in the picture's px. */
+  marks: {
+    frame: PictureBox;
+    annotations: KnownDiagramAnnotation[];
+    curves: ScenePoint[][];
+  } | null;
   /** The parts of the style that show in it. */
   shows: ReadonlySet<PaperPart>;
 }
@@ -77,7 +85,7 @@ interface StoredPicture {
   rims: string[];
   items: StoredItem[];
   frame?: number[];
-  annotations?: unknown[];
+  annotations?: object[];
 }
 
 const ROLE_PARTS: Partial<Record<PaperLineRole, PaperLinePart>> = {
@@ -127,6 +135,17 @@ function readItem(from: StoredItem, face: number): PictureItem {
   return { item, part: ROLE_PARTS[role] ?? 'edges', normal: null };
 }
 
+function readMarks(frame: PictureBox, stored: object[]): NonNullable<PaperPicture['marks']> {
+  const annotations = stored.map(
+    (annotation, index) => ({ ...annotation, id: `arrow-${index}` }) as KnownDiagramAnnotation
+  );
+  const side = Math.max(frame.width, frame.height);
+  const curves = annotations.map((annotation) =>
+    arrowPolyline(annotation).map(([x, y]): ScenePoint => [frame.x + side * x, frame.y + side * y])
+  );
+  return { frame, annotations, curves };
+}
+
 /** A step has its text under it, so more is on show than its drawing. */
 export const STEP_TEXT = { x: 58, y: 294, width: 284, height: 40 };
 const STEP_VIEW: PictureBox = { x: -33, y: 2, width: 466, height: 344 };
@@ -147,13 +166,7 @@ function readPicture(id: PaperPictureId): PaperPicture {
     items,
     rims: { front: rims[0]!, back: rims[1]! },
     marks: annotations
-      ? {
-          frame: { x: x!, y: y!, width: frameWidth!, height: frameHeight! },
-          annotations: annotations.map(
-            (annotation, index) =>
-              ({ ...(annotation as object), id: `arrow-${index}` }) as DiagramAnnotation
-          ),
-        }
+      ? readMarks({ x: x!, y: y!, width: frameWidth!, height: frameHeight! }, annotations)
       : null,
     shows,
   };
@@ -247,7 +260,7 @@ function sceneIn({ view, sheet, items }: PaperPicture, light: PaperLight): Paper
 function forEachRun(
   picture: PaperPicture,
   style: Pick<PaperStyle, 'foldsAsEdges'>,
-  visit: (part: PaperSidePart | PaperLinePart, start: number, end: number) => void
+  visit: (part: DrawnPart, start: number, end: number) => void
 ): void {
   const parts = picture.items.map(({ part }) => partDrawn(picture, style, part));
   let start = 0;
@@ -258,27 +271,43 @@ function forEachRun(
   });
 }
 
-/** Where a press on a picture lands on a part of the style: a stretch of what it draws, all of one part. */
-export interface PictureTarget {
-  part: PaperSidePart | PaperLinePart;
-  /** SVG path data: the inside of a side of the paper, or lines to be pressed near. */
-  path: string;
+/** How near a line a press is still on it, in a picture's px. */
+const LINE_REACH = 5.5;
+
+/**
+ * What is seen at a point of a picture, as the part of the style it is drawn from: the nearest of the
+ * lines beside the point, a step's arrows among them, or else the side of the paper there. Null for
+ * neither.
+ */
+export function partSeenAt(
+  picture: PaperPicture,
+  style: FindingStyle,
+  at: ScenePoint
+): DrawnPart | null {
+  let nearest: DrawnPart | null = null;
+  let reach = LINE_REACH;
+  const pass = (part: DrawnPart, a: ScenePoint, b: ScenePoint) => {
+    const off = distanceToSegment(at, a, b);
+    if (off < reach) [nearest, reach] = [part, off];
+  };
+  for (const curve of picture.marks?.curves ?? []) {
+    curve.slice(1).forEach((to, index) => pass('arrows', curve[index]!, to));
+  }
+  // From the top down, to the paper that hides what is under it.
+  for (let index = picture.items.length - 1; index >= 0; index -= 1) {
+    const { item, part } = picture.items[index]!;
+    if (item.kind === 'face') {
+      if (insideRings(item.rings, at)) return nearest ?? part;
+    } else if (!isHidden(picture, style, part)) {
+      pass(partDrawn(picture, style, part), item.a, item.b);
+    }
+  }
+  return nearest;
 }
 
-/** What of a picture can be pressed, in the order it is drawn. Its marks are not among them. */
-export function pictureTargets(picture: PaperPicture, style: FindingStyle): PictureTarget[] {
-  const targets: PictureTarget[] = [];
-  forEachRun(picture, style, (part, start, end) => {
-    if (isHidden(picture, style, part)) return;
-    const path = picture.items.slice(start, end).map(({ item }) => pathOf(item));
-    targets.push({ part, path: path.join('') });
-  });
-  return targets;
-}
-
-function pathOf(item: PictureItem['item']): string {
-  if (item.kind === 'line') return `M${item.a.join(' ')}L${item.b.join(' ')}`;
-  return item.rings.map((ring) => `M${ring.map((point) => point.join(' ')).join('L')}Z`).join('');
+/** How much larger a box of a picture is shown in one `width` by `height`: as large as it fits. */
+function fitScale(box: PictureBox, width: number, height: number): number {
+  return Math.min(width / box.width, height / box.height);
 }
 
 /** Has what is drawn on a canvas `width` by `height` be a box of a picture, as large as it fits, in the middle. */
@@ -288,10 +317,24 @@ export function showOn(
   width: number,
   height: number
 ): void {
-  const scale = Math.min(width / box.width, height / box.height);
+  const scale = fitScale(box, width, height);
   context.translate(width / 2, height / 2);
   context.scale(scale, scale);
   context.translate(-(box.x + box.width / 2), -(box.y + box.height / 2));
+}
+
+/** The point of a picture that `showOn` has at a point of the canvas. */
+export function shownAt(
+  [x, y]: ScenePoint,
+  box: PictureBox,
+  width: number,
+  height: number
+): ScenePoint {
+  const scale = fitScale(box, width, height);
+  return [
+    (x - width / 2) / scale + box.x + box.width / 2,
+    (y - height / 2) / scale + box.y + box.height / 2,
+  ];
 }
 
 /** How much is left of the other lines while those of one part are pointed out. */
