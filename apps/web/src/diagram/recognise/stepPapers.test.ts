@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { sheetRegions } from '../../cp-workspace/sheets/cpSheetRegions';
 import { regionReferenceFor } from '../../cp-workspace/regions/regionReference';
+import { createAnnotation } from '../annotate/annotationModel';
 import {
   cpDocument,
   LEFT_LINE_IDS,
@@ -19,12 +20,18 @@ import { foldStepStep, stepsIn } from '../document/diagramSteps.fixtures';
 import {
   BOOK,
   BOOK_CREASE,
+  diagramOf,
+  DOOR_CREASES,
   FLAT,
   foldedStep,
+  patternAsset,
   patternStep,
+  SHEET,
+  withLines,
   type Drawn,
+  type Pt,
 } from '../foldLines/foldLines.fixtures';
-import { capturedDiagram } from './patternSteps.fixtures';
+import { captured, capturedDiagram } from './patternSteps.fixtures';
 import { linksToEdit, patternStepsOf, stepPapers } from './stepPapers';
 
 const NOT_OPEN: DiagramLinkContext['cp'] = { document: null, sheets: null, heldSpots: [] };
@@ -108,10 +115,81 @@ describe('the papers of a diagram', () => {
     const document = capturedDiagram(steps, { book: [BOOK_CREASE] });
     const { paperOf } = stepPapers(document, NOT_OPEN);
     const [sheet, book] = stepsIn(document).map((step) => paperOf(step)!.drawn);
-    expect([sheet!.open, book!.open]).toEqual([true, false]);
+    // On the open sheet its fold is yet to be made.
+    expect([sheet!.kinds[4], book!.kinds[4]]).toEqual([4, 2]);
     expect(book!.lines).toEqual(sheet!.lines);
     expect(book!.lines).toHaveLength(4 * 5);
     expect(book!.faces).toHaveLength(5 * 2);
+  });
+
+  it('are without the creases that lines on a step tell to make', () => {
+    const crease: Drawn = ['aux', [0, -0.5], [0, 0.5]];
+    const steps = [
+      patternStep('blank', 'blank'),
+      withLines(patternStep('tells', 'creased'), crease),
+      patternStep('has it', 'creased'),
+    ];
+    const document = capturedDiagram(steps, { blank: [], creased: [crease] });
+    const { paperOf } = stepPapers(document, NOT_OPEN);
+    const papers = stepsIn(document).map((step) => paperOf(step)!);
+    expect(papers.map(({ drawn }) => [...drawn.kinds.subarray(4)])).toEqual([[], [4], [3]]);
+    expect(papers.map(({ creased }) => creased && [...creased.kinds.subarray(4)])).toEqual([
+      null,
+      [3],
+      null,
+    ]);
+  });
+
+  it('are told by the steps that show their paper, whatever crease pattern is shown between', () => {
+    const crease: Drawn = ['aux', [0, -0.5], [0, 0.5]];
+    const patterns = {
+      blank: [],
+      creased: [crease],
+      book: [BOOK_CREASE],
+      model: [...DOOR_CREASES, BOOK_CREASE],
+    };
+    const kindsOf = (...steps: DiagramStep[]) => {
+      const document = capturedDiagram(steps, patterns);
+      const { paperOf } = stepPapers(document, NOT_OPEN);
+      return stepsIn(document).map((step) => {
+        const paper = paperOf(step);
+        return paper && [...paper.drawn.kinds.subarray(4)];
+      });
+    };
+    const model = patternStep('all of the model', 'model');
+    const blank = patternStep('blank', 'blank');
+    const tells = withLines(patternStep('tells', 'creased'), crease);
+    // The model has the crease, but that is no state of this paper.
+    expect(kindsOf(model, tells)).toEqual([null, [4]]);
+    expect(kindsOf(blank, model, tells)).toEqual([[], null, [4]]);
+    // Folded along in the next step with paper, it is the fold that the line shows.
+    const book = foldedStep('book', 'book', BOOK);
+    expect(kindsOf(blank, tells, model, book)).toEqual([[], [3], null, [2]]);
+  });
+
+  it.each<{ way: string; crease: Drawn }>([
+    { way: 'down', crease: ['aux', [-0.25, -0.25], [-0.25, 0.25]] },
+    { way: 'across', crease: ['aux', [-0.5, 0.125], [0.5, 0.125]] },
+  ])('are told by a line $way a sheet that is no square', ({ crease }) => {
+    const [, from, to] = crease;
+    const box = { width: 1, height: 0.5 };
+    const at = ([x, y]: Pt): Pt => [x + 0.5, y + 0.25];
+    const line = createAnnotation('valley-line', at(from), at(to), box, () => 'line');
+    const step = patternStep('tells', 'creased', { high: 0.5 });
+    const steps = [patternStep('blank', 'blank', { high: 0.5 }), { ...step, annotations: [line] }];
+    const document = captured({
+      ...diagramOf(steps, {}),
+      assets: {
+        blank: patternAsset('blank', [], SHEET, 0.5),
+        creased: patternAsset('creased', [crease], SHEET, 0.5),
+      },
+    });
+    const { paperOf } = stepPapers(document, NOT_OPEN);
+    const kinds = stepsIn(document).map((each) => [...paperOf(each)!.drawn.kinds]);
+    expect(kinds).toEqual([
+      [0, 0, 0, 0],
+      [0, 0, 0, 0, 4],
+    ]);
   });
 
   it('are read from the sheet alone, whatever else is drawn with a pattern', () => {

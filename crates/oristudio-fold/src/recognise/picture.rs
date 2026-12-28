@@ -43,9 +43,14 @@ pub struct Picture {
     /// face only the parts that show. Its layers may be drawn a little apart,
     /// so that some that are hidden peek out; those say no more than a level.
     pub over: Vec<[usize; 2]>,
-    /// It shows the sheet lying open with the pattern drawn on it, so the
-    /// pattern's mountains and valleys are folds still to be made.
-    pub open: bool,
+    /// The pattern's lines, by their place in it, that it shows as still to be
+    /// made: every fold where it is the sheet lying open with the pattern
+    /// drawn on it, or a crease that the step itself is told to make. The
+    /// paper has one only where it was creased there before.
+    pub to_make: Vec<usize>,
+    /// The same of the creases that it shows to have been folded behind and
+    /// unfolded again. Of any other it does not say which way it was.
+    pub behind: Vec<usize>,
     /// How it would show the state before, had nothing been folded since: from
     /// another side or at another turn when the diagram says to turn the model
     /// in between. None for that state's own view.

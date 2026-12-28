@@ -19,7 +19,11 @@ import { foldStepTree, pathTo } from '../../fold/document/foldStepTree';
 import { createFoldEngineCalls } from '../../fold/engine/foldEngineCalls';
 import { createFoldEngineCompoundCalls } from '../../fold/engine/foldEngineCompoundCalls';
 import { createFoldEngineMotionCalls } from '../../fold/engine/foldEngineMotionCalls';
-import type { FoldMovingPaper } from '../../fold/engine/foldEngineMotionWire';
+import {
+  FOLD_PANEL_EDGE,
+  type FoldMovingPaper,
+  type FoldStacking,
+} from '../../fold/engine/foldEngineMotionWire';
 import { createFoldEngineRecogniseCalls } from '../../fold/engine/foldEngineRecogniseCalls';
 import { flatSceneOf } from '../../fold/engine/foldEngineWire';
 import { foldCursorReady } from '../../fold/io/foldSessionWaits';
@@ -46,7 +50,7 @@ import {
   type DiagramScenePicture,
   type DiagramStep,
 } from '../document/diagramDocument';
-import { foldStepStep, linkedNow } from '../document/diagramSteps.fixtures';
+import { cpStep, foldStepStep, linkedNow } from '../document/diagramSteps.fixtures';
 import { PATTERN_PER_SHEET_UNIT } from '../fold/foldStepPicture';
 import {
   diagramOf,
@@ -54,7 +58,11 @@ import {
   DOORS,
   FLAT,
   foldedStep,
+  BOOK,
+  BOOK_CREASE,
+  patternStep,
   strip,
+  withLines,
   type Drawn,
   type FoldedFace,
 } from '../foldLines/foldLines.fixtures';
@@ -195,6 +203,22 @@ const seenFrom =
   ({ rotation, origin }: FoldVideoPose) =>
   ([x, y, z]: Vec3): Vec3 =>
     applyMat3(rotation, [x - origin[0], y - origin[1], z - origin[2]]);
+
+/** The corners of the sheet that a step's first fold moves, and how far each comes toward the viewer at most; or goes away, below zero. */
+function heightsOf({ legs, pose }: FoldVideoStepRead): Record<string, number> {
+  const { sheet, places } = legs[0]!.paper!;
+  const seen = seenFrom(pose!);
+  const count = sheet.length / 2;
+  const corners = Array.from({ length: count }, (_, at): [string, number] => {
+    const heights = Array.from({ length: places.length / 3 / count }, (_, moment) => {
+      const [x, y, z] = places.subarray(3 * (moment * count + at));
+      return seen([x!, y!, z!])[2];
+    });
+    const most = heights.reduce((most, z) => (Math.abs(z) > Math.abs(most) ? z : most), 0);
+    return [`${sheet[2 * at]} ${sheet[2 * at + 1]}`, most];
+  });
+  return Object.fromEntries(corners.filter(([, height]) => Math.abs(height) > 1e-5));
+}
 
 interface FollowedStep {
   /** The paper as the step starts, in the frame of the state it is in. */
@@ -445,6 +469,118 @@ describe.skipIf(!existsSync(WASM))('steps drawn from crease patterns', () => {
     const { reads, found } = await read();
     expectOnePaper('turned', pictures, reads);
     expect(found.map(({ cut }) => cut)).toEqual(pictures.map(() => null));
+  });
+
+  /**
+   * Cards of a sheet, by name. One is drawn with the crease down its middle
+   * that the line on it tells to make, and others are folded there.
+   */
+  const crease: Drawn = ['aux', [0, -0.5], [0, 0.5]];
+  const MOUNTAIN: Drawn = ['mountain', [0, -0.5], [0, 0.5]];
+  const [bottom, top]: [number, number][] = [
+    [0.5, 0],
+    [0.5, 1],
+  ];
+  const upright = {
+    line: { via: 'free', through: [bottom!, top!] },
+    moving: [0.75, 0.5],
+  } satisfies Partial<FoldPlainOp>;
+  const middle = sequenceOf([
+    step('crease', null, { ...precreaseAt(0.5), ...upright }),
+    step('fold', 'crease', { ...valleyAt(0.5), ...upright }),
+  ]);
+  const inFold = (at: string, moment: DiagramFoldStepSource['moment']) =>
+    foldStepStep(`${moment} ${at}`, { sequence: middle.id, step: at, moment, render: FLAT });
+  const camera = { yaw: 0.7, pitch: -0.6, zoom: 1.3 };
+  const CARDS = {
+    blank: patternStep('blank', 'blank'),
+    'blank again': patternStep('blank again', 'blank'),
+    /** Its line is along nothing that is ever creased. */
+    'blank with a line': withLines(patternStep('lined', 'blank'), DOOR_CREASES[0]),
+    tells: withLines(patternStep('tells', 'creased'), BOOK_CREASE),
+    /** Its line is a mountain. */
+    'tells behind': withLines(patternStep('tells behind', 'creased'), MOUNTAIN),
+    'tells behind, turned over': withLines(
+      patternStep('tells behind, turned over', 'creased', { render: { side: 'back' } }),
+      MOUNTAIN
+    ),
+    creased: patternStep('creased', 'creased'),
+    /** The same sheet drawn a quarter round, which nobody could tell. */
+    'creased across': patternStep('creased across', 'across'),
+    /** The open sheet with the fold of the book drawn on it. */
+    'draws the fold': patternStep('draws the fold', 'book'),
+    book: foldedStep('book', 'book', BOOK),
+    /** No sheet folds flat along its creases. */
+    'does not fold flat': foldedStep('does not fold flat', 'star', BOOK),
+    'in 3D': cpStep('in 3D', { mode: 'folded-3d', side: 'front', camera }),
+    'turned over': createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'turned over'),
+    'Fold before': inFold('crease', 'before'),
+    'Fold creased': inFold('crease', 'after'),
+    'Fold folded': inFold('fold', 'after'),
+  } satisfies Record<string, DiagramEntry>;
+  const star = ([x, y]: [number, number]): Drawn => ['valley', [0, 0], [x, y]];
+  const { assets: sheets } = diagramOf([], {
+    blank: [],
+    creased: [crease],
+    across: [['aux', [-0.5, 0], [0.5, 0]]],
+    book: [BOOK_CREASE],
+    star: [star([0.5, -0.5]), star([0.5, 0.5]), star([-0.5, 0.5])],
+  });
+  const [CREASED, FOLDED, MOVED, TURNED] = [[950, 950], [1050], [1900], [1400]];
+  const COMES_UP = 1000 / 30;
+
+  it.each<{ cards: (keyof typeof CARDS)[]; folds: number[][] }>([
+    { cards: ['blank', 'tells', 'creased', 'book'], folds: [[], CREASED, FOLDED, []] },
+    // Along a line that shows the fold itself, the step before made the crease if that is all it does.
+    { cards: ['blank', 'tells', 'book'], folds: [CREASED, FOLDED, []] },
+    { cards: ['blank with a line', 'tells', 'book'], folds: [[], FOLDED, []] },
+    { cards: ['blank', 'tells'], folds: [[], CREASED] },
+    { cards: ['tells'], folds: [CREASED] },
+    { cards: ['blank', 'tells', 'in 3D'], folds: [[], CREASED, []] },
+    { cards: ['blank', 'tells', 'does not fold flat'], folds: [[], CREASED, []] },
+    // The next picture draws the fold that is still to be made there, or leaves the crease out.
+    { cards: ['blank', 'tells', 'draws the fold', 'book'], folds: [[], CREASED, FOLDED, []] },
+    { cards: ['blank', 'tells', 'blank again'], folds: [[], [...CREASED, COMES_UP], []] },
+    { cards: ['blank', 'tells', 'turned over'], folds: [[], CREASED, TURNED] },
+    { cards: ['blank', 'tells', 'Fold creased'], folds: [[], [...CREASED, COMES_UP], []] },
+    { cards: ['blank', 'tells', 'Fold folded'], folds: [[], MOVED, []] },
+    { cards: ['Fold before', 'tells', 'book'], folds: [CREASED, FOLDED, []] },
+    { cards: ['Fold before', 'tells'], folds: [CREASED, []] },
+  ])('make the creases they tell to make, and no step before does: $cards', async (named) => {
+    const cards = named.cards.map((name) => CARDS[name]);
+    const { reads, found } = await readSteps(await fold(middle), middle, cards, sheets);
+    expect(found.map(({ folds }) => folds)).toEqual(named.folds);
+    const panels = (paper: FoldMovingPaper) => paper.ring_start.length - 1;
+    expect(panels(reads[0]!.opening!.paper)).toBe(1);
+  });
+
+  it.each<{ cards: (keyof typeof CARDS)[]; moves: Record<string, number> }>([
+    { cards: ['tells', 'creased'], moves: { '1 0': 0.5, '1 1': 0.5 } },
+    { cards: ['tells', 'creased across'], moves: { '1 0': 0.5, '1 1': 0.5 } },
+    { cards: ['tells behind', 'creased'], moves: { '1 0': -0.5, '1 1': -0.5 } },
+    { cards: ['tells behind', 'creased across'], moves: { '1 0': -0.5, '1 1': -0.5 } },
+    { cards: ['tells behind'], moves: { '1 0': -0.5, '1 1': -0.5 } },
+    // The right side of the picture is the sheet's left one there.
+    { cards: ['tells behind, turned over'], moves: { '0 0': -0.5, '0 1': -0.5 } },
+  ])('make a crease along its own line, folded as that says: $cards', async ({ cards, moves }) => {
+    const steps = cards.map((name) => CARDS[name]);
+    const { reads } = await readSteps(await fold(middle), middle, steps, sheets);
+    const heights = heightsOf(reads[0]!);
+    expect(Object.keys(heights).sort()).toEqual(Object.keys(moves));
+    for (const [corner, height] of Object.entries(moves))
+      expect(heights[corner]).toBeCloseTo(height, 2);
+  });
+
+  it('fold along the creases they tell to make, which are not there before', async () => {
+    const { none, border } = FOLD_PANEL_EDGE;
+    const drawsCreases = ({ edges, marks }: FoldStacking) =>
+      marks[1]! > marks[0]! || edges.some((edge) => edge !== none && edge !== border);
+    for (const next of ['book', 'Fold folded'] as const) {
+      const cards = [CARDS['blank with a line'], CARDS.tells, CARDS[next]];
+      const { reads } = await readSteps(await fold(middle), middle, cards, sheets);
+      const { start, moving, goal } = reads[1]!.legs[0]!.paper!;
+      expect([start!, moving[0]!, goal].map(drawsCreases), next).toEqual([false, true, true]);
+    }
   });
 
   it('jump where paper cannot be shown to get there, and are the same paper', async () => {

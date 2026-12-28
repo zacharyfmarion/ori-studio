@@ -8,12 +8,15 @@
 //! leaves those creases and no others.
 //!
 //! A line that is not folded does not say which way it was. Each is taken for
-//! a valley to someone looking at the model, and for the turning over of the
-//! side with less paper: what a diagram mostly shows. One that is not in every
-//! layer is a flap's, which may lie so that it only folds another way. Nobody
-//! turns most of a model over a strip of it, though: when only that would
-//! crease the paper so, it is the strip that was turned, and its layers are
-//! said to have been creased by themselves.
+//! a valley to someone looking at the model, where the step's picture does not
+//! show it folded behind, and for the turning over of the side with less
+//! paper: what a diagram mostly shows. One that is not in every layer is a
+//! flap's, which may lie so that it only folds another way. Nobody turns most
+//! of a model over a strip of it, though: when only that would crease the
+//! paper so, it is the strip that was turned, and its layers are said to have
+//! been creased by themselves.
+
+use std::collections::HashSet;
 
 use oristudio_geometry::{Line, convex};
 
@@ -42,11 +45,13 @@ pub(super) fn are_alike(a: &State, b: &State) -> bool {
 }
 
 /// The precreases that take `from` to `to`, which is folded the same and has
-/// creases that `from` has not. None when there are none, or when they are not
-/// known to be precreases, every one.
+/// creases that `from` has not, those `behind` folded away from the viewer.
+/// None when there are none, or when they are not known to be precreases,
+/// every one.
 pub(super) fn precreases(
     from: &State,
     to: &State,
+    behind: &Drawn,
     aim: &Aim<'_>,
     limits: &Limits,
 ) -> Option<Vec<Found>> {
@@ -65,7 +70,14 @@ pub(super) fn precreases(
                 && line.pieces.iter().all(|piece| all.has(piece.ends))
         };
         let land = |fold: Fold| fold.land(state, aim, &limits.orders).ok();
-        let mut precreases = line.guesses(state).into_iter().filter_map(land);
+        let is_behind = line.pieces.iter().all(|piece| behind.has(piece.ends));
+        let likeliest = if is_behind {
+            Direction::Mountain
+        } else {
+            Direction::Valley
+        };
+        let guesses = line.guesses(state, likeliest).into_iter();
+        let mut precreases = guesses.filter_map(land);
         let precrease = precreases.find(leaves_them)?;
         let turning_less = line.turning_less(state, &precrease.fold);
         let turning_less = turning_less.and_then(land).filter(leaves_them);
@@ -74,36 +86,36 @@ pub(super) fn precreases(
     Some(found)
 }
 
-/// `pattern` before any of its folds is made: a mountain or a valley is a
-/// crease where the paper before the step has one, on whose sheet it is laid,
-/// and nothing elsewhere.
-pub(super) fn before_folding(
+/// `pattern` before its lines `to_make` are made: each is a crease where the
+/// paper before the step has one, on whose sheet it is laid, and nothing
+/// elsewhere.
+pub(super) fn before_making(
     pattern: &CreasePatternInput,
+    to_make: &[usize],
     before: Option<(&State, &Recovered)>,
 ) -> CreasePatternInput {
-    let is_fold =
-        |segment: &ImportSegment| matches!(segment.kind, ImportKind::Mountain | ImportKind::Valley);
-    let (folds, rest) = pattern.segments.iter().cloned().partition(is_fold);
-    let mut open = CreasePatternInput {
-        space: pattern.space,
-        segments: rest,
-    };
-    let folds: Vec<ImportSegment> = folds;
-    let Some((before, laid)) = before.filter(|_| !folds.is_empty()) else {
-        return open;
-    };
-    let known = Drawn::of_state(before);
-    for ImportSegment { from, to, .. } in folds {
-        let creased = known.stretches([from, to].map(|p| laid.to_sheet(p)));
-        open.segments.extend(creased.into_iter().map(|span| {
-            let [from, to] = span.map(|u| between([from, to], u));
-            let kind = ImportKind::CreaseMark {
-                letter: Letter::Valley,
-            };
-            ImportSegment { from, to, kind }
-        }));
+    let to_make: HashSet<usize> = to_make.iter().copied().collect();
+    let known = before.map(|(before, laid)| (Drawn::of_state(before), laid));
+    let mut segments = Vec::with_capacity(pattern.segments.len());
+    for (k, segment) in pattern.segments.iter().enumerate() {
+        if !to_make.contains(&k) {
+            segments.push(segment.clone());
+        } else if let Some((known, laid)) = &known {
+            let ends = [segment.from, segment.to];
+            let creased = known.stretches(ends.map(|p| laid.to_sheet(p)));
+            segments.extend(creased.into_iter().map(|span| {
+                let [from, to] = span.map(|u| between(ends, u));
+                let kind = ImportKind::CreaseMark {
+                    letter: Letter::Valley,
+                };
+                ImportSegment { from, to, kind }
+            }));
+        }
     }
-    open
+    CreasePatternInput {
+        space: pattern.space,
+        segments,
+    }
 }
 
 /// A piece of new crease in one face.
@@ -144,10 +156,10 @@ struct NewLine {
     pieces: Vec<Piece>,
 }
 
-/// The layers a precrease goes through.
+/// The layers a precrease goes through, and which way it folds them.
 #[derive(Clone, Copy)]
 enum Through {
-    Every,
+    Every(Direction),
     /// Those of the flaps that have the new creases, folded as any flap is.
     Flaps(Side, Direction),
     /// The layers that have the new creases, by themselves, whatever they are
@@ -180,8 +192,9 @@ fn by_line(pieces: Vec<Piece>) -> Vec<NewLine> {
 impl NewLine {
     /// The precreases that could have left it, the likeliest first: along the
     /// whole line through every layer, or through only the layers that have
-    /// it; and if it stops short, for as far as it goes.
-    fn guesses(&self, state: &State) -> Vec<Fold> {
+    /// it; and if it stops short, for as far as it goes. Folded the
+    /// `likeliest` way, but for a flap that only folds the other.
+    fn guesses(&self, state: &State, likeliest: Direction) -> Vec<Fold> {
         let lighter = lighter_side(state, &self.line);
         let known = {
             let mut creases = creases_of(state, |kind| kind != CreaseKind::Border);
@@ -197,13 +210,13 @@ impl NewLine {
         };
         let within = |span, extent| -> Vec<Fold> {
             let through = if in_every_layer(span) {
-                vec![Through::Every]
+                vec![Through::Every(likeliest)]
             } else {
                 let ways = [lighter, lighter.opposite()].into_iter().flat_map(|side| {
-                    [Direction::Valley, Direction::Mountain]
+                    [likeliest, likeliest.opposite()]
                         .map(|direction| Through::Flaps(side, direction))
                 });
-                ways.chain([Through::Chosen(Direction::Valley)]).collect()
+                ways.chain([Through::Chosen(likeliest)]).collect()
             };
             through
                 .into_iter()
@@ -232,12 +245,11 @@ impl NewLine {
 
     fn precrease(&self, state: &State, lighter: Side, extent: Extent, through: Through) -> Fold {
         let (side, direction) = match through {
-            Through::Every => (lighter, Direction::Valley),
-            Through::Chosen(direction) => (lighter, direction),
+            Through::Every(direction) | Through::Chosen(direction) => (lighter, direction),
             Through::Flaps(side, direction) => (side, direction),
         };
         let mut op = PlainFold::new(self.line, side, direction);
-        if !matches!(through, Through::Every) {
+        if !matches!(through, Through::Every(_)) {
             let beside = |piece| self.beside(state, side, piece);
             op.seed = Seed::Flaps {
                 at: self.pieces.iter().filter_map(beside).collect(),

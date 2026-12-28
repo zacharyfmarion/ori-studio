@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { valleyAt } from '../../fold/document/foldSequence.fixtures';
-import type { FoldRecognised } from '../../fold/engine/foldEngineRecogniseWire';
+import type { FoldDrawnStep, FoldRecognised } from '../../fold/engine/foldEngineRecogniseWire';
 import type { FoldEngineOutcome, FoldView } from '../../fold/engine/foldEngineWire';
 import { fakeFoldEngine, inProcessFoldRuntime } from '../../fold/session/foldSession.fixtures';
 import type { DiagramStep } from '../document/diagramDocument';
@@ -21,8 +21,8 @@ const PAPER: StepPaper = {
     painted: new Float64Array(),
     paintedEnds: new Uint32Array(),
     over: new Uint32Array(),
-    open: false,
   },
+  creased: null,
   scale: 1,
   places: [{ at: [0, 0], seen: [0, 0] }],
 };
@@ -50,6 +50,7 @@ function recogniserOver({
   paperOf?: (step: DiagramStep) => StepPaper | null;
 } = {}) {
   const asked: (number | null)[] = [];
+  const told: FoldDrawnStep[] = [];
   const lying: (FoldView | null)[] = [];
   const runtime = inProcessFoldRuntime(() => {
     const engine = fakeFoldEngine();
@@ -60,10 +61,11 @@ function recogniserOver({
     };
     const recognise = (
       from: number | null,
-      _step: unknown,
+      step: FoldDrawnStep,
       before: FoldView | null
     ): FoldEngineOutcome<FoldRecognised> => {
       asked.push(from);
+      told.push(step);
       lying.push(before);
       const given = answer(from);
       if (given instanceof Error) throw given;
@@ -85,7 +87,7 @@ function recogniserOver({
     return { ...engine, recognise, scene: () => SCENE as never };
   });
   const recogniser = createStepRecogniser({ runtime, paperOf });
-  return { runtime, recogniser, asked, lying, live: () => runtime.engine().live() };
+  return { runtime, recogniser, asked, told, lying, live: () => runtime.engine().live() };
 }
 
 const STEP = cpStep('step');
@@ -96,6 +98,23 @@ it('asks what was done to the paper as the diagram has it lying by then', async 
   const over = { flipped: true, rotation: 1 };
   await recogniser.recognise(first!.state, STEP, over);
   expect(lying).toEqual([null, over]);
+});
+
+it('makes the creases a step tells to make on its own paper, as that lies', async () => {
+  const creased: FoldDrawnStep = { ...PAPER.drawn, kinds: Uint8Array.of(3) };
+  const tells = cpStep('tells');
+  const { recogniser, asked, told, lying } = recogniserOver({
+    paperOf: (step) => (step === tells ? { ...PAPER, creased } : PAPER),
+  });
+  expect([tells, STEP].map(recogniser.tellsToCrease)).toEqual([true, false]);
+  const { state } = (await recogniser.recognise(null, tells, { flipped: true, rotation: 0 }))!;
+  expect(await recogniser.creased(state, tells)).toMatchObject({ done: 'nothing' });
+  expect(asked).toEqual([null, state.id]);
+  expect(told).toEqual([PAPER.drawn, creased]);
+  expect(lying.at(-1)).toBeNull();
+  // One that tells of none has nothing done to it.
+  expect(await recogniser.creased(state, STEP)).toBeNull();
+  expect(asked).toHaveLength(2);
 });
 
 describe('what a recogniser holds', () => {

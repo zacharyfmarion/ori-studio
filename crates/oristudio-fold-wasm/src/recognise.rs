@@ -149,6 +149,11 @@ impl Bridge {
 // A step in rows of numbers, as the app sends it: a large pattern has
 // thousands of lines, which serde would read one by one.
 
+/// A crease that the step is still to make ([`Picture::to_make`]), or a fold.
+const TO_MAKE: u8 = 4;
+/// A crease that was folded behind ([`Picture::behind`]).
+const BEHIND: u8 = 5;
+
 /// A crease pattern, its coordinates y down as the kernel's are: four numbers
 /// a line, its two ends, and what it is ([`kind_of`]).
 fn pattern_of(lines: &[f64], kinds: &[u8]) -> Result<CreasePatternInput, BridgeError> {
@@ -171,16 +176,16 @@ fn pattern_of(lines: &[f64], kinds: &[u8]) -> Result<CreasePatternInput, BridgeE
 }
 
 /// The paper's edge, a mountain, a valley, or a crease that is not folded,
-/// which says nothing of the way it was.
+/// there already or [`TO_MAKE`]. Which way that was, only [`BEHIND`] says.
 fn kind_of(kind: u8) -> Result<ImportKind, BridgeError> {
     match kind {
         0 => Ok(ImportKind::Border),
         1 => Ok(ImportKind::Mountain),
         2 => Ok(ImportKind::Valley),
-        3 => Ok(ImportKind::CreaseMark {
+        3 | TO_MAKE | BEHIND => Ok(ImportKind::CreaseMark {
             letter: Letter::Valley,
         }),
-        _ => Err(malformed("a line's kind is 0 to 3")),
+        _ => Err(malformed("a line's kind is 0 to 5")),
     }
 }
 
@@ -188,14 +193,14 @@ fn kind_of(kind: u8) -> Result<ImportKind, BridgeError> {
 /// turned, how deep it lies and whether its front shows; the outlines it
 /// paints, two numbers a corner, each up to where in the corners it ends; two
 /// faces by their numbers, wherever the one is shown to lie on the other;
-/// whether it shows the sheet open, its folds only drawn on it; and how it
-/// would show the state before ([`view_of`]).
+/// what its pattern's lines are, some of them [`TO_MAKE`] or [`BEHIND`]; and
+/// how it would show the state before ([`view_of`]).
 fn picture_of(
     faces: &[f64],
     painted: &[f64],
     ends: &[u32],
     over: &[u32],
-    open: bool,
+    kinds: &[u8],
     before: &[f64],
 ) -> Result<Picture, BridgeError> {
     let (faces, rest) = faces.as_chunks::<5>();
@@ -227,6 +232,7 @@ fn picture_of(
         Some(corners.to_vec())
     };
     let painted: Option<Vec<_>> = starts.zip(ends).map(outline).collect();
+    let lines = |of: u8| (0..kinds.len()).filter(|&k| kinds[k] == of).collect();
     let seen = |&[x, y, turn, level, front]: &[f64; 5]| SeenFace {
         at: [x, y],
         turn,
@@ -237,7 +243,8 @@ fn picture_of(
         faces: faces.iter().map(seen).collect(),
         painted: painted.ok_or_else(|| malformed("an outline ends past the corners there are"))?,
         over,
-        open,
+        to_make: lines(TO_MAKE),
+        behind: lines(BEHIND),
         before: view_of(before)?,
     })
 }
@@ -274,11 +281,10 @@ impl FoldEngine {
         painted: &[f64],
         painted_ends: &[u32],
         over: &[u32],
-        open: bool,
         before: &[f64],
     ) -> Result<JsValue, JsValue> {
         let recognised = pattern_of(lines, kinds).and_then(|pattern| {
-            let picture = picture_of(faces, painted, painted_ends, over, open, before)?;
+            let picture = picture_of(faces, painted, painted_ends, over, kinds, before)?;
             self.inner.recognise(from, &pattern, &picture)
         });
         to_js_value(&recognised.map_err(bridge_error)?)
@@ -291,25 +297,33 @@ mod tests {
 
     #[test]
     fn a_step_is_read_from_rows_of_numbers() {
-        let pattern = pattern_of(&[0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0], &[0, 2]);
+        let lines: Vec<f64> = (0..12).map(f64::from).collect();
+        let lines = [lines, vec![0.5; 4]].concat();
+        let pattern = pattern_of(&lines, &[0, 2, TO_MAKE, BEHIND]);
         let segments = pattern.map(|pattern| pattern.segments).unwrap_or_default();
+        let crease = ImportKind::CreaseMark {
+            letter: Letter::Valley,
+        };
         let read: Vec<_> = segments.iter().map(|s| (s.from, s.to, s.kind)).collect();
         assert_eq!(
             read,
             [
                 ([0.0, 1.0], [2.0, 3.0], ImportKind::Border),
                 ([4.0, 5.0], [6.0, 7.0], ImportKind::Valley),
+                ([8.0, 9.0], [10.0, 11.0], crease),
+                ([0.5, 0.5], [0.5, 0.5], crease),
             ]
         );
         assert!(pattern_of(&[0.0; 5], &[1]).is_err());
         assert!(pattern_of(&[0.0; 8], &[1]).is_err());
-        assert!(pattern_of(&[0.0; 4], &[4]).is_err());
+        assert!(pattern_of(&[0.0; 4], &[6]).is_err());
 
         let corners: Vec<f64> = (0..14).map(f64::from).collect();
         let faces = [[0.5, 0.25, 3.0, 2.0, 1.0], [0.0; 5]].concat();
-        let picture = picture_of(&faces, &corners, &[3, 7], &[1, 0], true, &[1.0, 0.5]);
+        let kinds = [0, TO_MAKE, 3, TO_MAKE, BEHIND];
+        let picture = picture_of(&faces, &corners, &[3, 7], &[1, 0], &kinds, &[1.0, 0.5]);
         let picture = picture.unwrap_or_default();
-        assert!(picture.open);
+        assert_eq!((picture.to_make, picture.behind), (vec![1, 3], vec![4]));
         let turned_over = View {
             flipped: true,
             rotation: 0.5,
@@ -328,14 +342,14 @@ mod tests {
         let sizes: Vec<usize> = picture.painted.iter().map(Vec::len).collect();
         assert_eq!(sizes, [3, 4]);
         assert_eq!(picture.painted[1][0], [6.0, 7.0]);
-        let none = picture_of(&[], &[], &[], &[], false, &[]);
+        let none = picture_of(&[], &[], &[], &[], &[], &[]);
         assert_eq!(none.unwrap_or_default(), Picture::default());
-        assert!(picture_of(&[], &corners, &[3, 8], &[], false, &[]).is_err());
-        assert!(picture_of(&[], &corners, &[4, 3], &[], false, &[]).is_err());
-        assert!(picture_of(&faces, &[], &[], &[1], false, &[]).is_err());
-        assert!(picture_of(&faces, &[], &[], &[0, 2], false, &[]).is_err());
-        assert!(picture_of(&[f64::NAN; 5], &[], &[], &[], false, &[]).is_err());
-        assert!(picture_of(&[], &[], &[], &[], false, &[1.0]).is_err());
-        assert!(picture_of(&[], &[], &[], &[], false, &[0.0, f64::NAN]).is_err());
+        assert!(picture_of(&[], &corners, &[3, 8], &[], &[], &[]).is_err());
+        assert!(picture_of(&[], &corners, &[4, 3], &[], &[], &[]).is_err());
+        assert!(picture_of(&faces, &[], &[], &[1], &[], &[]).is_err());
+        assert!(picture_of(&faces, &[], &[], &[0, 2], &[], &[]).is_err());
+        assert!(picture_of(&[f64::NAN; 5], &[], &[], &[], &[], &[]).is_err());
+        assert!(picture_of(&[], &[], &[], &[], &[], &[1.0]).is_err());
+        assert!(picture_of(&[], &[], &[], &[], &[], &[0.0, f64::NAN]).is_err());
     }
 }

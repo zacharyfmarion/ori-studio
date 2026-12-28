@@ -8,7 +8,11 @@
  * No React, no store: the engine and the steps' paper are handed in.
  */
 import { isFoldEngineLoss, type FoldEngineStateHandle } from '../../fold/engine/foldEnginePort';
-import type { FoldRecognised, FoldRecognisedFold } from '../../fold/engine/foldEngineRecogniseWire';
+import type {
+  FoldDrawnStep,
+  FoldRecognised,
+  FoldRecognisedFold,
+} from '../../fold/engine/foldEngineRecogniseWire';
 import type { FoldStateScene, FoldStateSummary, FoldView } from '../../fold/engine/foldEngineWire';
 import type { FoldSessionRuntime, FoldSessionWorker } from '../../fold/session/foldSession';
 import type { DiagramStep } from '../document/diagramDocument';
@@ -50,6 +54,10 @@ export interface StepRecogniser {
     step: DiagramStep,
     before?: FoldView | null
   ) => Promise<RecognisedStep | null>;
+  /** Whether a step tells to make creases of its own (`foldLines/creasesToMake.ts`), which its paper is without. */
+  tellsToCrease: (step: DiagramStep) => boolean;
+  /** Its paper, `from`, once those are made: as {@link recognise}, null for a step that tells of none too. */
+  creased: (from: FoldEngineStateHandle, step: DiagramStep) => Promise<RecognisedStep | null>;
   /** Asks the engine about these states; null once the engine that had them has stopped. */
   ask: <T>(
     states: readonly FoldEngineStateHandle[],
@@ -99,12 +107,15 @@ export function createStepRecogniser({ runtime, paperOf }: StepRecogniserOptions
     if (ids.length > 0) runtime.source.release(ids.map(({ id }) => id)).catch(() => undefined);
   };
 
-  const recognise: StepRecogniser['recognise'] = async (from, step, before = null) => {
-    const paper = paperOf(step);
-    if (!paper) return null;
+  const recognise = async (
+    from: FoldEngineStateHandle | null,
+    paper: StepPaper,
+    drawn: FoldDrawnStep,
+    before: FoldView | null
+  ): Promise<RecognisedStep | null> => {
     const generation = runtime.generation();
     const answer = await ask(from ? [from] : [], (engine) =>
-      engine.recognise(from && from.id, paper.drawn, before)
+      engine.recognise(from && from.id, drawn, before)
     );
     if (answer?.status !== 'ok') return null;
     const handle = (id: number): FoldEngineStateHandle => ({ generation, id });
@@ -124,7 +135,15 @@ export function createStepRecogniser({ runtime, paperOf }: StepRecogniserOptions
   };
 
   return {
-    recognise,
+    recognise: async (from, step, before = null) => {
+      const paper = paperOf(step);
+      return paper && recognise(from, paper, paper.drawn, before);
+    },
+    tellsToCrease: (step) => Boolean(paperOf(step)?.creased),
+    creased: async (from, step) => {
+      const paper = paperOf(step);
+      return paper?.creased ? recognise(from, paper, paper.creased, null) : null;
+    },
     ask,
     keepOnly,
     end: () => {

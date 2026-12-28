@@ -22,7 +22,6 @@ export interface FoldWasmRecogniseEngine {
     painted: Float64Array,
     painted_ends: Uint32Array,
     over: Uint32Array,
-    open: boolean,
     before: Float64Array
   ): unknown;
 }
@@ -55,7 +54,7 @@ export function createFoldEngineRecogniseCalls(
 ): FoldEngineRecogniseCalls {
   return {
     recognise(from, step, before) {
-      const { lines, kinds, faces, painted, paintedEnds, over, open } = requireObject('step', step);
+      const { lines, kinds, faces, painted, paintedEnds, over } = requireObject('step', step);
       return engine.recognise(
         from === null ? undefined : requireHandle('from', from),
         requireRows('lines', 'Float64Array', lines),
@@ -64,7 +63,6 @@ export function createFoldEngineRecogniseCalls(
         requireRows('painted', 'Float64Array', painted),
         requireRows('paintedEnds', 'Uint32Array', paintedEnds),
         requireRows('over', 'Uint32Array', over),
-        open === true,
         Float64Array.from(before ? [Number(before.flipped), before.rotation] : [])
       ) as FoldEngineOutcome<FoldRecognised>;
     },

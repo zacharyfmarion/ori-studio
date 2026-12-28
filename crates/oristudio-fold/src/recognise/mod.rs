@@ -44,7 +44,8 @@ pub use picture::{Picture, SeenFace};
 use std::cell::OnceCell;
 
 use aim::Aim;
-use change::FlatPaper;
+use change::{FlatPaper, Point};
+use drawn::Drawn;
 use goal::Goal;
 
 use crate::complete::CompletionLimits;
@@ -126,10 +127,12 @@ pub fn recognise(
 ) -> Result<Step, ImportRefusal> {
     let laid = from.map(|from| laid::after(from, pattern)).transpose()?;
     let before = from.zip(laid.as_ref());
-    let open = picture
-        .open
-        .then(|| creases::before_folding(pattern, before));
-    let pattern = open.as_ref().unwrap_or(pattern);
+    let behind = picture.behind.iter();
+    let behind = behind.filter_map(|&k| pattern.segments.get(k));
+    let behind: Vec<_> = behind.map(|line| [line.from, line.to]).collect();
+    let unmade = (!picture.to_make.is_empty())
+        .then(|| creases::before_making(pattern, &picture.to_make, before));
+    let pattern = unmade.as_ref().unwrap_or(pattern);
     let Some((from, laid)) = before else {
         let goal = Goal::first(pattern, picture)?;
         let step = goal
@@ -139,11 +142,11 @@ pub fn recognise(
     };
     let (goal, next) = Goal::after(from, pattern, laid, picture, &limits.orders)?;
     let is_known = |step: &Step| !matches!(step.done, Done::Unknown);
-    let mut step = between(from, &goal, limits);
+    let mut step = between(from, &goal, &behind, limits);
     if !step.as_ref().is_some_and(is_known)
         && let Some(goal) = next
     {
-        let other = between(from, &goal, limits);
+        let other = between(from, &goal, &behind, limits);
         step = other
             .filter(|other| is_known(other) || step.is_none())
             .or(step);
@@ -151,8 +154,9 @@ pub fn recognise(
     step.ok_or_else(|| goal.refusal(&limits.orders))
 }
 
-/// What takes `from` to `goal`. None when no order of its layers was found.
-fn between(from: &State, goal: &Goal, limits: &Limits) -> Option<Step> {
+/// What takes `from` to `goal`, the creases `behind` of whose pattern were
+/// folded behind. None when no order of its layers was found.
+fn between(from: &State, goal: &Goal, behind: &[[Point; 2]], limits: &Limits) -> Option<Step> {
     let from = goal.start.as_ref().unwrap_or(from);
     let paper = FlatPaper::of_pattern(goal.pattern.unordered())?;
     // The goal with its layers as well as they can be told without the folds.
@@ -183,7 +187,10 @@ fn between(from: &State, goal: &Goal, limits: &Limits) -> Option<Step> {
             let done = if creases::are_alike(from, &state) {
                 Done::Nothing
             } else {
-                let precreases = creases::precreases(from, &state, &aim, limits);
+                let laid = goal.laid_in(&state);
+                let behind = behind.iter().map(|ends| ends.map(|p| laid.apply(p)));
+                let behind = Drawn::new(behind.collect());
+                let precreases = creases::precreases(from, &state, &behind, &aim, limits);
                 Done::Creased(precreases.unwrap_or_default())
             };
             return Some(goal.step(start.clone(), done, state));

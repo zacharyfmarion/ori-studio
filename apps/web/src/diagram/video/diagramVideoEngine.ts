@@ -28,7 +28,11 @@ export interface DiagramVideoMotion extends FoldVideoFolds {
 }
 
 export interface DiagramVideoEngine {
-  /** Whether a step may have its paper moved, as far as there is telling without the engine: not from a picture of a crease pattern to one of another design's, or to none. */
+  /**
+   * Whether a step may have its paper moved, as far as there is telling without
+   * the engine: not from a picture of a crease pattern to one of another
+   * design's, or to none, unless it tells to make creases.
+   */
   goesOn: (paper: DiagramVideoPaper) => boolean;
   /** The paper in some place, at rest. Null where the engine has no answer, and could go on to others. */
   still: (
@@ -102,18 +106,20 @@ export function diagramVideoEngine({
         : recognised!.folded(await sequence!.handleOf(from.at), place, { last: null, ...before });
     }
     if (!isDrawnState(from)) return null;
-    const folds = await recognised!.between(from.held, await sequence!.handleOf(place));
+    const folds = await recognised!.between(from, await sequence!.handleOf(place));
     if (!folds) return null;
-    return {
-      folds: [folds],
-      state: { at: place, ...(await sequence!.ask(place, readFoldVideoState)) },
-    };
+    return { folds, state: { at: place, ...(await sequence!.ask(place, readFoldVideoState)) } };
   };
+
+  /** What is done to the paper where nothing takes it on to a next picture. */
+  const foldsAlone = async (from: DiagramVideoState) =>
+    isDrawnState(from) ? recognised!.creased(from) : null;
 
   return {
     goesOn: ({ from, then }) => {
       if (!isDrawn(from)) return true;
-      return then !== undefined && (!isDrawn(then) || recognised!.leadsTo(from, then));
+      const leadsOn = then !== undefined && (!isDrawn(then) || recognised!.leadsTo(from, then));
+      return leadsOn || recognised!.tellsToCrease(from);
     },
     still: async (place) => {
       const still = await answered(stillOf(place));
@@ -128,7 +134,8 @@ export function diagramVideoEngine({
       const legs = folds.flatMap((each) => each.legs);
       const before = { lying: lyingAfter(legs), folded: legs.length > 0 };
       const on =
-        paper.then === undefined ? null : await answered(foldsTo(paper.then, state, before));
+        (paper.then === undefined ? null : await answered(foldsTo(paper.then, state, before))) ??
+        (await answered(foldsAlone(state)));
       const further = (on?.folds ?? []).map(withoutTurns);
       return {
         ...foldVideoRun([...folds, ...further]),

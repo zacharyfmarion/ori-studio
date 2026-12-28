@@ -446,6 +446,12 @@ export function facePlacement(faces: StepFaces, face: number): Placement | null 
   return paper && paper.length >= 3 ? fitPlacement(paper, faces.unspread[face]!) : null;
 }
 
+/** How many px of a step's picture a unit of its paper is, on every face alike; 0 where none shows it. */
+export function scaleOf(faces: StepFaces): number {
+  const face = faces.paper.findIndex((ring) => ring.length >= 3);
+  return facePlacement(faces, face)?.scale ?? 0;
+}
+
 /* --------------------------------------------------------------------------
  * The spread
  * ----------------------------------------------------------------------- */

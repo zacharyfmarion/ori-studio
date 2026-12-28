@@ -40,7 +40,6 @@ function drawn(creases: readonly [Line, number][], faces: readonly Face[]): Fold
     painted: new Float64Array(),
     paintedEnds: new Uint32Array(),
     over: new Uint32Array(),
-    open: false,
   };
 }
 
@@ -110,6 +109,26 @@ describe.skipIf(!existsSync(WASM))('what a drawn step did', () => {
     expect(step).toMatchObject({ done: 'creased', folds: [{ op: { kind: 'precrease' } }] });
     const [over, back] = calls.motion(step.folds[0]!.state);
     expect([over!.cut, back!.cut]).toEqual([null, null]);
+  });
+
+  it('is without the creases it is yet to make, until it is told with them made', async () => {
+    const calls = await engine();
+    const yet = drawn(
+      [[QUARTER, FOLD_DRAWN_LINE.toMake]],
+      [
+        [0, 0, 0, 0, 1],
+        [150, 0, 0, 0, 1],
+      ]
+    );
+    const blank = recognised(calls.recognise(null, BLANK, null));
+    const step = recognised(calls.recognise(blank.state, yet, null));
+    expect(step).toMatchObject({ done: 'nothing', folds: [] });
+    const made = recognised(calls.recognise(step.state, CREASED, null));
+    expect(made).toMatchObject({ done: 'creased', folds: [{ op: { kind: 'precrease' } }] });
+    // Paper that was creased there before has them all along.
+    const again = recognised(calls.recognise(made.state, yet, null));
+    expect(calls.still(again.state)).toEqual(calls.still(made.state));
+    expect(calls.still(again.state)).not.toEqual(calls.still(step.state));
   });
 
   it('is on the sheet where `laid` has the pattern', async () => {

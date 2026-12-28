@@ -881,6 +881,72 @@ fn most_of_a_model_is_not_turned_over_a_strip_of_it() {
     }
 }
 
+/// A picture can show that a crease was folded behind: the same side of the
+/// line goes the other way then, seen from wherever the picture is. A flap
+/// that is only free to go one way goes that way.
+#[test]
+fn a_crease_is_folded_behind_where_the_picture_says_so() {
+    let ways = |from: &State, to: &State, behind: &dyn Fn(&ImportSegment) -> bool| {
+        let pattern = pattern_of(to);
+        let picture = Picture {
+            behind: lines_of(&pattern, |line| is_crease(line) && behind(line)),
+            ..picture_of(to)
+        };
+        let step = checked_seen(from, to, &picture);
+        let Done::Creased(found) = &step.done else {
+            panic!("{}", named(&step));
+        };
+        let ways = found.iter().map(|found| match &found.fold {
+            Fold::Precrease { op, chosen, .. } => (op.side, op.direction, *chosen),
+            other => panic!("{other:?}"),
+        });
+        ways.collect::<Vec<_>>()
+    };
+    let near = all(x_eq(0.25), [0.1, 0.5], Direction::Valley);
+    for sheet in [cases::square(), cases::square().turn_over(), book()] {
+        let creased = precrease(&sheet, &near).state;
+        let [front, back] = [false, true].map(|behind| ways(&sheet, &creased, &|_| behind));
+        let [(side, Direction::Valley, false)] = front[..] else {
+            panic!("{front:?}");
+        };
+        assert_eq!(back, [(side, Direction::Mountain, false)]);
+    }
+
+    for (layer, way) in [
+        ([0.9, 0.5], Direction::Valley),
+        ([0.1, 0.5], Direction::Mountain),
+    ] {
+        let flap = near.clone().with_seed(Seed::Flaps { at: vec![layer] });
+        let creased = book().precrease_chosen(&flap, &Extent::Whole);
+        let creased = creased.unwrap_or_else(|e| panic!("{e}")).state;
+        for behind in [false, true] {
+            let told = ways(&book(), &creased, &|_| behind);
+            assert!(
+                matches!(told[..], [(_, told, _)] if told == way),
+                "{told:?}"
+            );
+        }
+    }
+
+    // A sheet creased one way through the middle, and then the other, but
+    // drawn a quarter round. Nobody could tell, so the new crease is the one
+    // that lies across there.
+    let upright = |line: &ImportSegment| close([line.from[0], 0.0], [line.to[0], 0.0]);
+    let once = precrease(
+        &cases::square(),
+        &all(x_eq(0.5), [0.1, 0.5], Direction::Valley),
+    );
+    let twice = precrease(&once.state, &all(y_eq(0.5), [0.5, 0.1], Direction::Valley));
+    let drawn = twice.state.rotate(std::f64::consts::FRAC_PI_2);
+    for (behind, way) in [(true, Direction::Mountain), (false, Direction::Valley)] {
+        let told = ways(&once.state, &drawn, &|line| upright(line) == behind);
+        assert!(
+            matches!(told[..], [(_, told, _)] if told == way),
+            "{told:?}"
+        );
+    }
+}
+
 /// Creases drawn in all at once, a grid, are not the work of one step. That
 /// there are some is all that is said.
 #[test]
@@ -994,11 +1060,9 @@ fn a_pattern_drawn_turned_round_lies_as_its_creases_do() {
             assert!(looks_like(&step.state, &to, Isometry::IDENTITY.0));
 
             // Open, that fold only drawn on it.
-            let open = Picture {
-                open: true,
-                ..picture_of(&from)
-            };
-            let step = told_drawn(&from, pattern_of(&to), open, place);
+            let pattern = pattern_of(&to);
+            let open = open_with(&from, &pattern);
+            let step = told_drawn(&from, pattern, open, place);
             assert_eq!(named(&step), "nothing");
             assert!(looks_like(&step.state, &from, Isometry::IDENTITY.0));
             let marks = step.state.crease_marks();
@@ -1052,6 +1116,78 @@ fn a_first_step_is_folded_as_its_picture_shows() {
     assert_eq!(refused.map(|e| e.code()), Some("import_shape_mismatch"));
 }
 
+fn lines_of(pattern: &CreasePatternInput, which: impl Fn(&ImportSegment) -> bool) -> Vec<usize> {
+    let segments = &pattern.segments;
+    (0..segments.len())
+        .filter(|&k| which(&segments[k]))
+        .collect()
+}
+
+fn is_crease(line: &ImportSegment) -> bool {
+    matches!(line.kind, ImportKind::CreaseMark { .. })
+}
+
+/// A picture of `state` with those lines of `pattern` still to be made.
+fn yet_to_make(
+    state: &State,
+    pattern: &CreasePatternInput,
+    lines: impl Fn(&ImportSegment) -> bool,
+) -> Picture {
+    Picture {
+        to_make: lines_of(pattern, lines),
+        ..picture_of(state)
+    }
+}
+
+/// A picture of the sheet, the folds of `pattern` only drawn on it.
+fn open_with(sheet: &State, pattern: &CreasePatternInput) -> Picture {
+    yet_to_make(sheet, pattern, |line| {
+        matches!(line.kind, ImportKind::Mountain | ImportKind::Valley)
+    })
+}
+
+/// A step can be drawn with the creases there already that it is told to
+/// make. The paper has them only once they are made.
+#[test]
+fn creases_a_step_is_yet_to_make_are_not_there() {
+    let [square, book] = [cases::square(), book()];
+    let along = |c| all(y_eq(c), [0.25, 0.1], Direction::Valley);
+    let creased = precrease(&book, &along(0.3)).state;
+    let pattern = pattern_of(&creased);
+    let picture = yet_to_make(&creased, &pattern, is_crease);
+    assert_eq!(picture.to_make.len(), 2);
+    for (from, done) in [
+        (None, "nothing"),
+        (Some(&book), "nothing"),
+        (Some(&square), "valley"),
+    ] {
+        let step = told(from, &pattern, &picture);
+        assert_eq!(named(&step), done);
+        assert!(same_paper(&step.state, &book));
+        // What the step does itself is told to the next: they are folded and
+        // unfolded, or the paper is folded there, which makes them too.
+        assert_eq!(named(&checked(&step.state, &creased)), "precrease");
+        let folded = fold(&creased, &along(0.3)).state;
+        assert_eq!(named(&checked(&step.state, &folded)), "valley");
+    }
+
+    // One that the paper had stays, whatever is drawn along it.
+    let twice = precrease(&creased, &along(0.6)).state;
+    let pattern = pattern_of(&twice);
+    let all_of_them = yet_to_make(&twice, &pattern, is_crease);
+    assert_eq!(all_of_them.to_make.len(), 4);
+    let step = told(Some(&creased), &pattern, &all_of_them);
+    assert_eq!(named(&step), "nothing");
+    assert!(same_paper(&step.state, &creased));
+    // And one that is not to be made was made before.
+    let upper = |line: &ImportSegment| is_crease(line) && (line.from[1] - 0.6).abs() < 1e-9;
+    let upper = yet_to_make(&twice, &pattern, upper);
+    assert_eq!(upper.to_make.len(), 2);
+    let step = told(Some(&book), &pattern, &upper);
+    assert_eq!(named(&step), "precrease");
+    assert!(same_paper(&step.state, &creased));
+}
+
 /// A step can show the sheet open, with the folds that come next drawn on it.
 /// The paper has only the creases it had.
 #[test]
@@ -1059,11 +1195,8 @@ fn folds_drawn_on_an_open_sheet_are_still_to_be_made() {
     let square = cases::square();
     let book = book();
     let drawn_on = |sheet: &State, from: Option<&State>, folds: &State| {
-        let picture = Picture {
-            open: true,
-            ..picture_of(sheet)
-        };
-        told(from, &pattern_of(folds), &picture)
+        let pattern = pattern_of(folds);
+        told(from, &pattern, &open_with(sheet, &pattern))
     };
     let marks = |step: &Step| -> Vec<[Point; 2]> {
         let marks = step.state.crease_marks().iter();

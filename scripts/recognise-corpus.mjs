@@ -39,7 +39,8 @@
  *
  * The export can read three things that this cannot: the paper of a step linked
  * to Fold (the one after it starts anew here), a picture uploaded as SVG (it is
- * passed over), and an older picture that keeps a layer order (`no faces`).
+ * passed over), and an older picture that keeps a layer order (`no faces`). Nor
+ * is there a row for the creases a step makes where nothing is told from it.
  *
  * The summary holds counts only: it names no file, and only it goes into a PR
  * (`tests/corpus/README.md`). `--before` also writes `<out>/changes.jsonl`,
@@ -173,6 +174,7 @@ async function tellSteps(diagram, cp, { app, where, rows, tried }) {
  */
 async function tellStep(app, { video, asked }, step, { paper: last, none, turns }, isUsed) {
   asked.ms = { recognise: 0, move: 0 };
+  asked.own = null;
   const isLedTo = last && video.leadsTo(last.at, step);
   const told =
     isLedTo &&
@@ -186,8 +188,7 @@ async function tellStep(app, { video, asked }, step, { paper: last, none, turns 
     const legs = told.folds.flatMap((fold) => fold.legs);
     return {
       paper: told.state,
-      done: asked.found.done,
-      folds: asked.found.folds.map(({ op }) => op.kind),
+      ...doneTo(asked),
       cut: legs.find(({ cut }) => cut)?.cut ?? null,
       turns: turns.length,
       turned: turnedBesides(app, { last, turns, legs }, told.state),
@@ -202,6 +203,16 @@ async function tellStep(app, { video, asked }, step, { paper: last, none, turns 
     paper: still && still.state,
     ...(still ? { done: 'anew', reason } : { done: 'unread', reason: whyNot(asked) }),
     ms: rounded(asked.ms),
+  };
+}
+
+/** What was done to the paper, and by which folds: of a step that moves none, the creases it tells to make too. */
+function doneTo({ found: { done, folds }, own }) {
+  const isStill = done === 'nothing' || done === 'creased';
+  const creases = isStill && own ? own.folds : [];
+  return {
+    done: isStill && own ? 'creased' : done,
+    folds: [...creases, ...folds].map(({ op }) => op.kind),
   };
 }
 
@@ -234,10 +245,11 @@ const rounded = ({ recognise, move }) => ({
 /**
  * What the export asks, of an engine of its own. `asked` tells what came of the
  * last question: the engine's `answer`, if it came to that, what was `found`
- * by it, and the `ms` it all took.
+ * by it, the `own` creases of the step before that it was asked from, and the
+ * `ms` it all took.
  */
 function watchedRecogniser(app, paperOf, assets) {
-  const asked = { answer: null, found: null, ms: null };
+  const asked = { answer: null, found: null, own: null, ms: null };
   const runtime = app.inProcessFoldRuntime(() => {
     const raw = new app.oristudio_fold_wasm.FoldEngine();
     const calls = app.createFoldEngineCalls(raw);
@@ -262,6 +274,8 @@ function watchedRecogniser(app, paperOf, assets) {
       asked.found = await timed('recognise', () => recogniser.recognise(...question));
       return asked.found;
     },
+    creased: async (...question) =>
+      (asked.own = await timed('recognise', () => recogniser.creased(...question))),
     ask: (...question) => timed('move', () => recogniser.ask(...question)),
   };
   return {
@@ -292,7 +306,7 @@ export function summaryLines(rows) {
   const turned = told.filter((row) => row.turned !== null);
   const asked = steps.filter((row) => row.ms);
   const reasonOf = (row) => row.reason;
-  const doneTo = (row) => row.done;
+  const doneOf = (row) => row.done;
   const turnOf = (row) =>
     `${row.turned === 'over' ? 'over' : 'turned'}${row.turns > 0 ? ' after a turn' : ''}`;
   const diagramOf = ({ file, diagram }) => keyOf({ file, diagram });
@@ -302,12 +316,12 @@ export function summaryLines(rows) {
     withCounts(`${anew.length} start anew`, anew, reasonOf),
     withCounts(`${alone.length} alone`, alone, reasonOf),
     `${told.length} told from the step before`,
-    ...linesBy(told, doneTo, (of) => {
+    ...linesBy(told, doneOf, (of) => {
       const folds = of.flatMap((row) => row.folds);
       return withCounts(`${of.length}`, folds, (kind) => kind);
     }),
     share(moving.length, folding.length, 'that fold paper move'),
-    ...linesBy(folding, doneTo, (of) => counts(of, (row) => row.cut ?? MOVES)),
+    ...linesBy(folding, doneOf, (of) => counts(of, (row) => row.cut ?? MOVES)),
     withCounts(`${turned.length} come to be turned on their own`, turned, turnOf),
     `ms to recognise a step: ${spread(asked.map(({ ms }) => ms.recognise))}`,
     `ms to move its paper: ${spread(folding.map(({ ms }) => ms.move))}`,

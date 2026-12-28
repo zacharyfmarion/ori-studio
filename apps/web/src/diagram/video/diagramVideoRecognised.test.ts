@@ -20,7 +20,11 @@ import {
 } from '../foldLines/foldLines.fixtures';
 import type { PatternStep } from '../recognise/stepPaper';
 import type { RecognisedStep, StepRecogniser } from '../recognise/stepRecogniser';
-import { diagramVideoRecognised, type BeforeDrawn } from './diagramVideoRecognised';
+import {
+  diagramVideoRecognised,
+  type BeforeDrawn,
+  type DrawnState,
+} from './diagramVideoRecognised';
 
 const FLAT: FoldedFace[] = [{ paper: strip(-0.5, 0.5) }];
 const across = (at: number): Drawn => ['valley', [-0.5, at], [0.5, at]];
@@ -38,6 +42,8 @@ const stepOf = (id: keyof typeof PATTERNS) => foldedStep(id, id, FLAT) as Patter
 
 const handle = (id: number): FoldEngineStateHandle => ({ generation: 0, id });
 const BEFORE = handle(1);
+/** The paper of a step with the creases it tells to make. */
+const CREASED = handle(6);
 const LANDED = handle(9);
 /** How the diagram has the paper lying before the step. */
 const LYING: FoldView = { flipped: true, rotation: 0.5 };
@@ -53,16 +59,26 @@ const found = (done: RecognisedStep['done'], ...ops: FoldOp[]) =>
     start: null,
     folds: ops.map((op, k) => ({ op, choices: {}, state: handle(2 + k) })),
   }) as unknown as RecognisedStep;
+/** The creases that a step tells to make, as these precreases. */
+const ownCreases = (...ops: FoldOp[]) => ({ ...found('creased', ...ops), state: CREASED });
 
-const MOVES = legOf({ paper: paperOf([[[0, 0, 0]], [[1, 0, 0]]]) });
+const MOVES = legOf({
+  paper: { ...paperOf([[[0, 0, 0]], [[1, 0, 0]]]), goal_lean: Float32Array.of(Math.PI, 0) },
+});
 const JUMPS: FoldMotionLeg = { ...MOVES, cut: 'no_path' };
 /** The paper of any state at rest. */
 const AT_REST = paperOf([[[1, 1, 0]]]);
+/** The paper as the picture of `step` has it, in the state before anything is done to it. */
+const stateOf = (step: PatternStep) => ({ at: step, held: BEFORE }) as DrawnState;
 
-/** `step` is all it knows, and every motion is `leg`; what it is asked of those is in `asked`. */
-function recognisedAs(step: RecognisedStep | null, leg = MOVES) {
+/**
+ * `step` is all it knows, and `own` the creases that a step tells to make;
+ * every motion is `leg`. What it is asked of those is in `asked`, and in `told`
+ * what steps are told from.
+ */
+function recognisedAs(step: RecognisedStep | null, leg = MOVES, own: RecognisedStep | null = null) {
   const asked: string[] = [];
-  const told: (FoldView | null)[] = [];
+  const told: { from: number | null; lying: FoldView | null }[] = [];
   const kept: (readonly FoldEngineStateHandle[])[] = [];
   const engine = {
     still: async (state: number) => {
@@ -79,9 +95,14 @@ function recognisedAs(step: RecognisedStep | null, leg = MOVES) {
     },
   } as unknown as FoldSessionWorker;
   const recogniser: StepRecogniser = {
-    recognise: async (_from, _step, lying) => {
-      told.push(lying ?? null);
+    recognise: async (from, _step, lying = null) => {
+      told.push({ from: from && from.id, lying });
       return step;
+    },
+    tellsToCrease: () => own !== null,
+    creased: async (from) => {
+      if (own) asked.push(`${from.id} creased`);
+      return own;
     },
     ask: async (_states, call) => call(engine),
     keepOnly: (states) => void kept.push(states),
@@ -95,7 +116,7 @@ describe('a step that was recognised', () => {
     const step = stepOf('later');
     const { folded, asked, told } = recognisedAs(found('folded', valleyAt(0.1), valleyAt(0.2)));
     const played = await folded(BEFORE, step, drawnIn(stepOf('design')));
-    expect(told).toEqual([LYING]);
+    expect(told).toEqual([{ from: 1, lying: LYING }]);
     expect(asked).toEqual(['1 to 2', '2 to 9']);
     expect(played!.folds).toEqual([
       { legs: [MOVES], folds: [1050] },
@@ -218,12 +239,90 @@ describe('a step that no fold known explains', () => {
   });
 });
 
-describe('the way from one state to another', () => {
+describe('a step that tells to make creases', () => {
+  const step = stepOf('design');
+  const own = ownCreases(precreaseAt(0.4));
+  const MADE = { legs: [MOVES, MOVES], folds: [950, 950] };
+
+  it('makes them on its own paper, there and back', async () => {
+    const { creased, tellsToCrease, asked } = recognisedAs(null, MOVES, own);
+    expect(tellsToCrease(step)).toBe(true);
+    const played = await creased(stateOf(step));
+    expect(asked).toEqual(['1 creased', '2 and back']);
+    expect(played!.folds).toEqual([MADE]);
+    expect(played!.state).toMatchObject({ at: step, held: CREASED });
+  });
+
+  it('has them come up where nobody can be shown to make them', async () => {
+    const { creased, asked } = recognisedAs(null, MOVES, ownCreases());
+    expect((await creased(stateOf(step)))!.folds).toEqual([{ legs: [MOVES], folds: [1000 / 30] }]);
+    expect(asked).toEqual(['1 creased', '1 to 6']);
+  });
+
+  it('is any but one without such lines, which has nothing done to it', async () => {
+    const { creased, tellsToCrease, asked } = recognisedAs(found('creased', precreaseAt(0.4)));
+    expect(tellsToCrease(step)).toBe(false);
+    expect(await creased(stateOf(step))).toBeNull();
+    expect(asked).toEqual([]);
+  });
+
+  it('goes on from there, and is seen to make them where that is all it does', async () => {
+    const next = stepOf('later');
+    const goesOn = async (then: RecognisedStep) => {
+      const { folded, asked, told } = recognisedAs(then, MOVES, own);
+      const played = await folded(BEFORE, next, drawnIn(step));
+      expect(told).toEqual([{ from: 6, lying: LYING }]);
+      expect(played!.state).toMatchObject({ at: next, held: LANDED });
+      return { asked, folds: played!.folds };
+    };
+    expect(await goesOn(found('nothing'))).toEqual({
+      asked: ['1 creased', '2 and back'],
+      folds: [MADE],
+    });
+    // The next picture has creases that it does not tell of.
+    expect(await goesOn(found('creased'))).toEqual({
+      asked: ['1 creased', '2 and back', '6 to 9'],
+      folds: [MADE, { legs: [MOVES], folds: [1000 / 30] }],
+    });
+    // Where paper moves they come up as it does: it starts without them.
+    expect(await goesOn(found('folded', valleyAt(0.1), valleyAt(0.2)))).toEqual({
+      asked: ['1 creased', '1 to 2', '2 to 9'],
+      folds: [
+        { legs: [MOVES], folds: [1050] },
+        { legs: [MOVES], folds: [1050] },
+      ],
+    });
+    expect(await goesOn(found('unknown'))).toEqual({
+      asked: ['1 creased', '1 to 9'],
+      folds: [{ legs: [MOVES], folds: [1900] }],
+    });
+  });
+});
+
+describe('the way to a state of the sequence', () => {
+  const from = stateOf(stepOf('design'));
+  const TO = handle(7);
+  /** The same paper as before, with other creases. */
+  const STAYS = legOf({ paper: AT_REST });
+
   it('is one the paper can be shown to take, or none', async () => {
-    const { between, asked } = recognisedAs(null);
-    expect(await between(BEFORE, LANDED)).toEqual({ legs: [MOVES], folds: [1900] });
-    expect(asked).toEqual(['1 to 9']);
-    expect(await recognisedAs(null, JUMPS).between(BEFORE, LANDED)).toBeNull();
+    const { between, asked } = recognisedAs(null, MOVES, ownCreases(precreaseAt(0.4)));
+    // Whatever the picture tells to make comes up on the way.
+    expect(await between(from, TO)).toEqual([{ legs: [MOVES], folds: [1900] }]);
+    expect(asked).toEqual(['1 to 7']);
+    expect(await recognisedAs(null, JUMPS).between(from, TO)).toBeNull();
+  });
+
+  it('is what the picture tells to make, where the paper goes nowhere', async () => {
+    const { between, asked } = recognisedAs(null, STAYS, ownCreases(precreaseAt(0.4)));
+    expect(await between(from, TO)).toEqual([
+      { legs: [STAYS, STAYS], folds: [950, 950] },
+      { legs: [STAYS], folds: [1000 / 30] },
+    ]);
+    expect(asked).toEqual(['1 to 7', '1 creased', '2 and back', '6 to 7']);
+    // Where it tells of nothing, there is nothing to see but what comes up.
+    const plain = recognisedAs(null, STAYS);
+    expect(await plain.between(from, TO)).toEqual([{ legs: [STAYS], folds: [1000 / 30] }]);
   });
 });
 

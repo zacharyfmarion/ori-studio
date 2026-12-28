@@ -72,10 +72,10 @@ from the paper that moves, the side from the letters. A family of tools is a fil
 another can be added without touching the rest.
 
 A new flat crease does not say how it was folded. It is taken for the side with less
-paper, turned toward the viewer, and for a flap where not every layer has it. Near an
-edge with a strip folded behind it, the flap with the crease in its top layer alone
-would be all the rest of the model. Then it is the edge that was turned over, and the
-strip with it.
+paper, turned toward the viewer unless the picture shows it folded behind, and for a flap
+where not every layer has it. Near an edge with a strip folded behind it, the flap with the
+crease in its top layer alone would be all the rest of the model. Then it is the edge that
+was turned over, and the strip with it.
 
 **Fold and compare** (`fold.rs`, `search.rs`). Nothing is named on the strength of its
 motions. The engine makes the fold, and where the fold asks something (which way a
@@ -140,7 +140,8 @@ to front.
 
 A step can also be shown as its crease pattern. Then its picture is of the sheet lying
 open, and the mountains and valleys on it are folds still to be made: the paper has a
-crease there only where the step before left one.
+crease there only where the step before left one. So it is with a crease that the step
+itself is to make (part 4). Once that is made, the picture can say it was folded behind.
 
 ### 3. The bridge (`crates/oristudio-fold-wasm/src/recognise.rs`)
 
@@ -177,6 +178,18 @@ layers nobody sees follow from the folds that made them.
 - **Shown as its crease pattern**, a step has its sheet lying open if its folds are not
   there in the step before and are in the next one (`openSheet.ts`). Otherwise that is the
   whole pattern of a model already folded, which says nothing of how the paper lies.
+- **Creases of a step's own** (`foldLines/creasesToMake.ts`). A step's pattern is the paper
+  as the step finds it, but a diagram is also drawn with it as the step leaves it: "fold and
+  unfold", a dashed line, and under that line the crease, there from the start. By the
+  patterns alone the step before made it, and the video folds it before the step that shows
+  how. What tells the two apart are the mountain and valley lines the author drew. A new
+  crease that lies flat under one is that step's to make, folded the way the line says,
+  unless the step before has a line along it too. The paper starts without it. That is said
+  crease by crease, for a step can come with some that it makes and some that the one before
+  made. A line can also show what the step folds along a crease that the one before made. It
+  is taken for that where the next step has the crease folded and the one before does
+  nothing but make creases, by the patterns, unless that one has lines of its own that run
+  along none of them.
 - **An older picture** does not say which piece of the paper each of its faces is. It is
   folded once more to learn that, before the video is planned. If its paper comes out
   drawn elsewhere, the step is out of date.
@@ -203,9 +216,15 @@ care which. As in a sequence, a step plays what takes its paper to the next pict
 - **A new crease** is folded and unfolded where that is all a step does. One that a fold
   leaves as well only comes up once the fold is made, and so does one that a picture adds
   after the folds of a Fold step. A grid comes up at once.
+- **Creases that a step tells to make** are made by that step, and what else it does is
+  told from the paper that has them. They are folded and unfolded where that is all it does,
+  and come up as the paper moves where it does more. They are made all the same where there
+  is no next picture, or no telling what leads to it.
 - **From a Fold step to a crease pattern**, the step's own folds, then what is found.
 - **From a crease pattern to a Fold step**, the paper in one go, if there is a motion for
   that. The sequence says how its state was folded, not how it follows from the picture.
+  Where only creases tell the two apart, the step makes those it tells to make, and the
+  others come up at once.
 - **With no fold recognised** the paper moves in one go if there is a motion for that. If
   not, it jumps, where the next pattern is known to grow out of this one. The window names
   the steps that jump, as it does now.
@@ -237,6 +256,10 @@ some step starts from one.
   merged steps play today.
 - **The picture's layers win.** Where the folds would show another layer than the card
   does, they are not the answer. The film stops at every card, and must show what is on it.
+- **The author's lines say whose a crease is.** What the app drew says nothing here: it was
+  drawn by the patterns. To make the new creases first and then the folds, whatever step it
+  is, would need no lines, but where the next picture has a crease folded the fold is what
+  makes it.
 - **A turn that nobody could see is not one.** Of the ways a model that looks the same can
   have been turned, the one with the least to explain is told.
 
@@ -251,11 +274,13 @@ some step starts from one.
 - `crates/oristudio-fold-wasm/src/recognise.rs`, new; `wire.rs` and the op modules
 - `apps/web/src/fold/engine/`, `workers/foldSequenceWorker.ts`: the call and its wire types
 - `apps/web/src/diagram/recognise/`, new; `apps/web/src/diagram/video/`
+- `apps/web/src/diagram/foldLines/creasesToMake.ts`, new
 - `apps/web/src/diagram/`: `annotate/faceOverlap.ts`, `capture/linkStatus.ts`,
-  `capture/stepPaperFaces.ts`, `document/neighbourSteps.ts`, `foldLines/` and
-  `pictures/storedScene.ts`, which the video now shares; `zoom/areaStatus.ts`, whose
-  enlarged steps can only be placed by pictures that have the faces of their paper;
-  `store/workspaceStore/diagramPatternSources.ts`, where the Diagram reads Edit
+  `capture/stepPaperFaces.ts`, `document/neighbourSteps.ts`,
+  `foldLines/`, `pictures/storedScene.ts` and `zoom/faceStretches.ts`, which the video now
+  shares; `zoom/areaStatus.ts`, whose enlarged steps can only be placed by pictures that
+  have the faces of their paper; `store/workspaceStore/diagramPatternSources.ts`, where the
+  Diagram reads Edit
 - `apps/web/src/analytics/`: whether a diagram's exported video had such steps, and for how
   many it was made out how their paper moves
 - `crates/oristudio-fold/src/spatial/transition/`, `apps/web/src/fold/video/`: a motion can
@@ -277,8 +302,9 @@ change.
 | --- | --- |
 | Folds of the external corpus, each made with one of Fold's tools, told from the two crease patterns and their pictures | 2,481 of 2,493 (99.5%): 2,350 by the same name, 131 as another fold that leaves the same paper, such as a tuck for a mountain fold |
 | The same from the crease patterns alone | 2,470 (99.1%) |
-| Steps of the private diagrams that change the paper | 599; it is told what was done in 399 (67%), and the paper moves in 348 (58%) |
-| New creases that are all a step makes | folded and unfolded in 92 of 95 steps |
+| Steps of the private diagrams that change the paper | 602; it is told what was done in 402 (67%), and the paper moves in 351 (58%) |
+| New creases that are all a step makes | folded and unfolded in 95 of 98 steps |
+| Steps that tell to make creases their own pattern has already | 42, in 5 of the diagrams |
 | Folds that are told | the paper moves in 234 of 304 steps; it jumps in the others, for the motion engine has no way for it |
 | Steps that nobody could name | the paper moves in one go in 22 of 200, and jumps in the others |
 | Telling one step | median 23 ms, 9 in 10 under 0.3 s, longest 2.7 s |
@@ -315,5 +341,6 @@ window to the next, or a second engine that works out the motions meanwhile.
 - [x] A pattern drawn turned round is laid as its creases lie
 - [x] Layers that part one after another in one step are always drawn in order
 - [x] Pictures that keep only what shows, and pictures that contradict one another
+- [x] Creases that a step's own lines tell to make are made by that step
 - [x] Measured: recognised steps, time to the first picture, memory
 - [x] Looked at in the browser, start to end

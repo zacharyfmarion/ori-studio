@@ -131,16 +131,21 @@ impl Goal {
 
     /// The step it is, `done` having led to `state`.
     pub(super) fn step(&self, start: Option<State>, done: Done, state: State) -> Step {
-        let laid = self.pattern.laid();
         Step {
             start: start.or_else(|| self.start.clone()),
             done,
-            laid: match self.turned_in(&state) {
-                // The paper the picture shows somewhere is what lies there now.
-                Some(symmetry) => symmetry.sheet.inverse().after(&Isometry(laid)).0,
-                None => laid,
-            },
+            laid: self.laid_in(&state).0,
             state,
+        }
+    }
+
+    /// Where the pattern lies on the sheet of `state`, which is it folded.
+    pub(super) fn laid_in(&self, state: &State) -> Isometry {
+        let laid = Isometry(self.pattern.laid());
+        match self.turned_in(state) {
+            // The paper the picture shows somewhere is what lies there now.
+            Some(symmetry) => symmetry.sheet.inverse().after(&laid),
+            None => laid,
         }
     }
 

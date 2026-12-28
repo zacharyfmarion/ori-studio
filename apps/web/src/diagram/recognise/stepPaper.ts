@@ -11,12 +11,7 @@
 import { creaseRoleOf } from '../../cp-workspace/references/creaseRole';
 import type { SheetStrokeRole } from '../../cp-workspace/sheets/sheetThumbnail';
 import type { OristudioCpLineSegment } from '../../engine/oristudioCpTypes';
-import {
-  boundsOf,
-  polygonArea,
-  polygonCentroid,
-  toPoint,
-} from '../../fold/canvas/foldCanvasGeometry';
+import { polygonArea, polygonCentroid, toPoint } from '../../fold/canvas/foldCanvasGeometry';
 import { FOLD_DRAWN_LINE, type FoldDrawnStep } from '../../fold/engine/foldEngineRecogniseWire';
 import { partialFoldDegrees } from '../../lib/foldAngle';
 import type { Point } from '../../lib/geometry';
@@ -29,6 +24,8 @@ import {
   type DiagramCpSource,
   type DiagramStep,
 } from '../document/diagramDocument';
+import type { creasesToMake } from '../foldLines/creasesToMake';
+import { inSharesOf, sheetBoxOf } from '../foldLines/stepPattern';
 import {
   facePlacement,
   holds,
@@ -46,6 +43,8 @@ export type PatternStep = DiagramStep & { source: DiagramCpSource };
 export interface StepPaper {
   /** What the engine is told, its places in pattern units about the middle of the sheet. */
   drawn: FoldDrawnStep;
+  /** The same once the creases are made that the step tells to make; null for a step that tells of none. */
+  creased: FoldDrawnStep | null;
   /** How many px of its picture a pattern unit is. */
   scale: number;
   /** Some places of the paper, and where the picture draws them: by these it is found on the paper once that is folded. */
@@ -72,20 +71,27 @@ export function showsItsPaper(step: DiagramStep): step is PatternStep {
   return mode === 'crease-pattern' || (mode === 'folded-flat' && picture.paperFaces !== undefined);
 }
 
+/** Which creases the step tells to make ({@link creasesToMake}). */
+export type CreasesToMake = ReturnType<typeof creasesToMake>;
+
 /**
  * The paper of a step whose pattern has these lines; null where its faces do
  * not read, or some of them are folded part way. One shown as its crease
- * pattern is read as the sheet lying open (`openSheet.ts`).
+ * pattern is read as the sheet lying open (`openSheet.ts`), its folds still to
+ * be made. So are the creases that the step tells to make.
  */
-export function stepPaperOf(step: PatternStep, { lines, sheet }: StepLines): StepPaper | null {
+export function stepPaperOf(
+  step: PatternStep,
+  stepLines: StepLines,
+  toMake: CreasesToMake = null
+): StepPaper | null {
   const { render } = step.source;
   const open = render.mode === 'crease-pattern';
-  const box = boundsOf(sheet.flat());
-  if (!box || (!open && lines.some(isFoldedPartWay))) return null;
+  if (!open && stepLines.lines.some(isFoldedPartWay)) return null;
+  const pattern = patternTold(stepLines, open, toMake);
   const faces = paperFacesOnce(step);
   const seen = faces ? facesSeen(faces, isBackUnderFrontLines(render)) : [];
-  if (!faces || seen.length === 0) return null;
-  const middle = { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
+  if (!pattern || !faces || seen.length === 0) return null;
   const painted = open ? [] : outlinesPainted(faces);
   let corners = 0;
   const rowOf = new Map(seen.map(({ face }, row) => [face, row]));
@@ -94,24 +100,23 @@ export function stepPaperOf(step: PatternStep, { lines, sheet }: StepLines): Ste
     ? facesSeenOver(faces).map((pair) => pair.map((k) => rowOf.get(k)))
     : [];
   const largest = [...seen].sort((a, b) => b.area - a.area).slice(0, PLACES);
+  const drawn: FoldDrawnStep = {
+    lines: pattern.lines,
+    kinds: pattern.kinds,
+    faces: Float64Array.from(
+      seen.flatMap(({ at, turn, level, front }) => [...at, turn, level, front ? 1 : 0])
+    ),
+    painted: Float64Array.from(painted.flat(2)),
+    paintedEnds: Uint32Array.from(painted, (outline) => (corners += outline.length)),
+    over: Uint32Array.from(
+      over.flatMap(([upper, lower]) =>
+        upper === undefined || lower === undefined ? [] : [upper, lower]
+      )
+    ),
+  };
   return {
-    drawn: {
-      lines: Float64Array.from(
-        lines.flatMap(({ a, b }) => [...from(middle, a), ...from(middle, b)])
-      ),
-      kinds: Uint8Array.from(lines, kindOf),
-      faces: Float64Array.from(
-        seen.flatMap(({ at, turn, level, front }) => [...at, turn, level, front ? 1 : 0])
-      ),
-      painted: Float64Array.from(painted.flat(2)),
-      paintedEnds: Uint32Array.from(painted, (outline) => (corners += outline.length)),
-      over: Uint32Array.from(
-        over.flatMap(([upper, lower]) =>
-          upper === undefined || lower === undefined ? [] : [upper, lower]
-        )
-      ),
-      open,
-    },
+    drawn,
+    creased: pattern.creased && { ...drawn, kinds: pattern.creased },
     scale: largest[0]!.scale,
     places: largest.map(({ at, seen }) => ({ at, seen })),
   };
@@ -122,6 +127,38 @@ export function stepPaperOf(step: PatternStep, { lines, sheet }: StepLines): Ste
 
 /** How many places a picture is found by: the middles of its largest faces. */
 const PLACES = 8;
+
+/** As {@link FoldDrawnStep} has it. */
+interface PatternTold extends Pick<FoldDrawnStep, 'lines' | 'kinds'> {
+  /** Its kinds once the creases are made that the step tells to make; null where it tells of none. */
+  creased: Uint8Array | null;
+}
+
+function patternTold(
+  { lines, sheet }: StepLines,
+  open: boolean,
+  toMake: CreasesToMake
+): PatternTold | null {
+  const box = sheetBoxOf(sheet.flat());
+  if (!box) return null;
+  const inShares = inSharesOf(box);
+  const fromMiddle = ({ x, y }: Point) => [x - box.middle.x, y - box.middle.y];
+  const kinds = lines.map((line) => kindOf(line, open));
+  const told = lines.map(({ a, b }, k) =>
+    kinds[k] === FOLD_DRAWN_LINE.crease && toMake
+      ? toMake({ from: inShares(a), to: inShares(b) })
+      : null
+  );
+  return {
+    lines: Float64Array.from(lines.flatMap(({ a, b }) => [...fromMiddle(a), ...fromMiddle(b)])),
+    kinds: Uint8Array.from(kinds, (kind, k) => (told[k] ? FOLD_DRAWN_LINE.toMake : kind)),
+    creased: told.some((by) => by !== null)
+      ? Uint8Array.from(kinds, (kind, k) =>
+          told[k] === 'mountain' ? FOLD_DRAWN_LINE.creaseBehind : kind
+        )
+      : null,
+  };
+}
 
 const KIND_OF: Record<SheetStrokeRole, number> = {
   edge: FOLD_DRAWN_LINE.edge,
@@ -134,13 +171,14 @@ const KIND_OF: Record<SheetStrokeRole, number> = {
 const degreesOf = ({ fold_magnitude }: OristudioCpLineSegment) =>
   partialFoldDegrees(fold_magnitude);
 
-/** A line as the engine names it: a fold of 0° lies flat. */
-const kindOf = (line: OristudioCpLineSegment) =>
-  degreesOf(line) === 0 ? FOLD_DRAWN_LINE.crease : KIND_OF[creaseRoleOf(line)];
+/** A line as the engine names it: a fold of 0° lies flat, and any other on the open sheet is still to be made. */
+function kindOf(line: OristudioCpLineSegment, open: boolean): number {
+  const kind = degreesOf(line) === 0 ? FOLD_DRAWN_LINE.crease : KIND_OF[creaseRoleOf(line)];
+  const isFold = kind === FOLD_DRAWN_LINE.mountain || kind === FOLD_DRAWN_LINE.valley;
+  return open && isFold ? FOLD_DRAWN_LINE.toMake : kind;
+}
 
 const isFoldedPartWay = (line: OristudioCpLineSegment) => (degreesOf(line) ?? 0) > 0;
-
-const from = (middle: Point, { x, y }: Point) => [x - middle.x, y - middle.y];
 
 // ---------------------------------------------------------------------------
 // The picture

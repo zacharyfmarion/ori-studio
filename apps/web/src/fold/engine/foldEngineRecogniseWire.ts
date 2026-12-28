@@ -16,6 +16,10 @@ export const FOLD_DRAWN_LINE = {
   valley: 2,
   /** A crease that lies flat, whichever way it was folded once. */
   crease: 3,
+  /** A fold or a crease that the step is still to make: the paper has one there only where it was creased before. */
+  toMake: 4,
+  /** A crease that lies flat, and was folded behind as the picture is seen. */
+  creaseBehind: 5,
 } as const;
 
 /**
@@ -44,8 +48,6 @@ export interface FoldDrawnStep {
    * that has only the parts that show, and has not painted them in an order.
    */
   over: Uint32Array;
-  /** Its picture shows the sheet lying open, with the folds it asks for only drawn on it. */
-  open: boolean;
 }
 
 /** One of the folds found: the step that makes it, and what landing that answered, as of any other step. */

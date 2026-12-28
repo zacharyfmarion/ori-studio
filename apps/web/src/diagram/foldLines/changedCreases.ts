@@ -21,7 +21,7 @@ import {
 import { BoundsIndex, type IndexedBounds } from '../../lib/boundsIndex';
 import type { Point } from '../../lib/geometry';
 import { uncoveredSpans } from '../../lib/uncoveredSpans';
-import type { CreaseRole, SheetCrease, StepPattern } from './stepPattern';
+import { CREASE_ROLES, type CreaseRole, type SheetCrease, type StepPattern } from './stepPattern';
 
 /**
  * A stretch of a crease on the sheet, and its letter from the paper's front;
@@ -47,6 +47,10 @@ export interface CreaseChange {
 export const SPECK = 0.004;
 
 export const lengthOf = ({ from, to }: Ends) => Math.hypot(to.x - from.x, to.y - from.y);
+
+/** Whether creases that change are more than specks. */
+export const saysSomething = (creases: readonly ChangedCrease[]) =>
+  creases.some((crease) => lengthOf(crease) > SPECK);
 
 /** Folds along this many lines are a design of their own, not one or two folds a next step may drop. */
 const DESIGN_FOLDS = 4;
@@ -117,8 +121,7 @@ function isAnotherDesign(now: StepPattern, next: StepPattern, tolerance: number)
   for (const fold of folds) {
     const length = lengthOf(fold);
     all += length;
-    for (const [start, end] of later.uncovered(fold, ['mountain', 'valley', 'flat', 'edge']))
-      gone += (end - start) * length;
+    for (const [start, end] of later.uncovered(fold, CREASE_ROLES)) gone += (end - start) * length;
   }
   return gone > (1 - SAME_DESIGN) * all;
 }
@@ -143,7 +146,7 @@ export function changedCreases(now: StepPattern, next: StepPattern): CreaseChang
     const letter = crease.role;
     if (letter === 'edge') continue;
     if (letter === 'flat') {
-      for (const stretch of before.uncovered(crease, ['mountain', 'valley', 'flat', 'edge']))
+      for (const stretch of before.uncovered(crease, CREASE_ROLES))
         creases.push({ ...cutOf(crease, stretch), letter: null });
       continue;
     }

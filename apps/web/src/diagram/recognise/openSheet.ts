@@ -9,14 +9,19 @@
  *
  * Pure.
  */
+import { shareOf } from '../../fold/sequence/creaseStretches';
 import type { DiagramDocument } from '../document/diagramDocument';
 import { stepAfter, stepBefore } from '../document/neighbourSteps';
 import { lengthOf, patternLookup, SPECK, toleranceOf } from '../foldLines/changedCreases';
-import { stepPatternOf, type CreaseRole, type StepPattern } from '../foldLines/stepPattern';
+import {
+  CREASE_ROLES,
+  FOLDED_ROLES,
+  isShownAsPattern,
+  stepPatternOf,
+  type CreaseRole,
+  type StepPattern,
+} from '../foldLines/stepPattern';
 import { isBackUnderFrontLines, type PatternStep } from './stepPaper';
-
-const FOLDED: readonly CreaseRole[] = ['mountain', 'valley'];
-const ANY: readonly CreaseRole[] = [...FOLDED, 'flat', 'edge'];
 
 export function showsOpenSheet(document: DiagramDocument, step: PatternStep): boolean {
   const pattern = stepPatternOf(step.source, document.assets);
@@ -32,21 +37,19 @@ function areFoldedNext(document: DiagramDocument, { id }: PatternStep, toFold: S
   const [before, after] = [stepBefore(document, id), stepAfter(document, id)];
   const patternOf = (step: typeof before) => step && stepPatternOf(step.source, document.assets);
   const next = patternOf(after);
-  if (!after || !next || !hasAllOf(next, toFold, ANY)) return false;
+  if (!after || !next || !hasAllOf(next, toFold, CREASE_ROLES)) return false;
   // As two pictures of one crease pattern, they show how it stands rather than what is done to it.
-  const nextIsPattern =
-    after.source?.kind === 'cp' && after.source.render.mode === 'crease-pattern';
-  if (nextIsPattern && !hasNoneOf(next, toFold, FOLDED)) return false;
+  if (isShownAsPattern(after) && !hasNoneOf(next, toFold, FOLDED_ROLES)) return false;
   // A step from References is of a sheet that lies flat.
   if (!before || before.source?.kind === 'references-step') return true;
   const last = patternOf(before);
-  return last !== null && hasNoneOf(last, toFold, FOLDED);
+  return last !== null && hasNoneOf(last, toFold, FOLDED_ROLES);
 }
 
 /** The folds of a pattern, or the rest of it. */
 const creasesOf = (pattern: StepPattern, folds: boolean): StepPattern => ({
   ...pattern,
-  creases: pattern.creases.filter(({ role }) => FOLDED.includes(role) === folds),
+  creases: pattern.creases.filter(({ role }) => FOLDED_ROLES.includes(role) === folds),
 });
 
 function isSymmetric(pattern: StepPattern): boolean {
@@ -56,7 +59,7 @@ function isSymmetric(pattern: StepPattern): boolean {
     from: over(crease.from),
     to: over(crease.to),
   }));
-  return hasAllOf({ ...pattern, creases: mirrored }, pattern, ANY);
+  return hasAllOf({ ...pattern, creases: mirrored }, pattern, CREASE_ROLES);
 }
 
 /** Whether a pattern has every crease of `part`, all but specks of them, as one of `roles`. */
@@ -72,7 +75,6 @@ function shares(pattern: StepPattern, part: StepPattern, roles: readonly CreaseR
   const { uncovered } = patternLookup(pattern, toleranceOf(pattern, part));
   return part.creases.map((crease) => {
     const length = lengthOf(crease);
-    const share = uncovered(crease, roles).reduce((sum, [start, end]) => sum + end - start, 0);
-    return { length, missing: length * share };
+    return { length, missing: length * shareOf(uncovered(crease, roles)) };
   });
 }
