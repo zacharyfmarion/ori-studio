@@ -1,6 +1,6 @@
 # Recognise the folds between two crease patterns
 
-Status: in progress, 2026-12-27.
+Status: built, 2026-12-28.
 
 ## Goal
 
@@ -266,6 +266,39 @@ some step starts from one.
 - `implementation-plans/fold-video-export.md`, part 7
 - `scripts/recognise-corpus.mjs`: counts what is recognised over a folder of files
 
+## Measured
+
+On an M1 Max with ten cores and little else to do. The private diagrams are all there
+are at hand: 28 with steps drawn from crease patterns, 951 steps, each counted once where
+several files hold it. Two numbers with "then" between them are from before and after this
+change.
+
+| What | Result |
+| --- | --- |
+| Folds of the external corpus, each made with one of Fold's tools, told from the two crease patterns and their pictures | 2,481 of 2,493 (99.5%): 2,350 by the same name, 131 as another fold that leaves the same paper, such as a tuck for a mountain fold |
+| The same from the crease patterns alone | 2,470 (99.1%) |
+| Steps of the private diagrams that change the paper | 599; it is told what was done in 399 (67%), and the paper moves in 348 (58%) |
+| New creases that are all a step makes | folded and unfolded in 92 of 95 steps |
+| Folds that are told | the paper moves in 234 of 304 steps; it jumps in the others, for the motion engine has no way for it |
+| Steps that nobody could name | the paper moves in one go in 22 of 200, and jumps in the others |
+| Telling one step | median 23 ms, 9 in 10 under 0.3 s, longest 2.7 s |
+| Working out its motion | median 10 ms, 9 in 10 under 0.2 s, longest 2.2 s |
+| Press to play, nine diagrams of 16 to 66 steps | 1.1 to 2.6 s, then 1.1 to 2.8 s; none more than 0.4 s later |
+| The same, 10 steps with dense patterns | 1.1 s, then 3.0 s |
+| The same, 151 steps | 7.8 s, then 18.5 s |
+| The same for the largest diagram, whose 205 steps now make 17 minutes of video | 7 s, then 78 s, while the window counts the steps |
+| Memory at the most | about 1 GB either way; for the two largest 2.2, then 2.3 GB, and 2.5, then 2.6 GB |
+| WebKit, the built site | the diagram of 16 steps ready in 0.9 s, that of 151 in 21 s; 74 s of video at 1080 × 1080 made in 6.3 s |
+| Fold's engine, gzipped | 2.57 MB, then 2.73 MB |
+| Motions there already were, in Fold's sequences and between those steps | 11,027 compared; none that moved jumps now |
+
+Of the 78 s, telling the steps takes 40 and their motions 29. No one part of either stands
+out. Half of the telling goes to steps that end unknown, once everything has been tried.
+To try less does not help much: with 6 guesses for a step in place of 30 it is a seventh
+quicker, and below 20 some answers change. To try more does not help at all: with 1,000 no
+other real step is told. What would help is to keep the answers from one opening of the
+window to the next, or a second engine that works out the motions meanwhile.
+
 ## Checklist
 
 - [x] An import spends its time on the pattern, not on its unfolded lines
@@ -282,5 +315,5 @@ some step starts from one.
 - [x] A pattern drawn turned round is laid as its creases lie
 - [x] Layers that part one after another in one step are always drawn in order
 - [x] Pictures that keep only what shows, and pictures that contradict one another
-- [ ] Measured: recognised steps, time to the first picture, memory
-- [ ] Looked at in the browser, start to end
+- [x] Measured: recognised steps, time to the first picture, memory
+- [x] Looked at in the browser, start to end

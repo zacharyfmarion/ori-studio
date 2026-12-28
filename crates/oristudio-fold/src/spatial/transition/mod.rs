@@ -110,7 +110,8 @@ const MOST_PANELS: usize = 4_000;
 const MOST_PAIRS: usize = 200_000;
 
 /// How much working out one motion may take: a second or so in a browser.
-/// Of some 9,000 real steps none that moves needs a twentieth of it.
+/// Hardly a step that moves needs a tenth of it, but a reverse fold in a model
+/// of some 800 panels can need nearly all.
 const MOST_WORK: u64 = 1_000_000_000;
 
 /// The paper of `state` as it lies there.
