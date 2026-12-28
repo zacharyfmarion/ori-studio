@@ -1276,11 +1276,17 @@ export type PaperStyleFieldName = (typeof PAPER_STYLE_FIELD_NAMES)[number];
  */
 export type PaperPresetName = 'default' | 'diagram' | 'custom';
 
-/** What the user did with unsaved edits a preset would have replaced. */
-export type PaperPresetUnsavedChoice = 'save' | 'update' | 'discard' | 'cancel';
+/**
+ * How a style of the user's own came to be: New style, Duplicate, or an edit to
+ * a built-in, which makes a copy that has it.
+ */
+export type PaperPresetSavedHow = 'new' | 'duplicate' | 'edit';
 
-/** Where a preset file was written from: Export… under the list, or a card's own download. */
+/** Where a preset file was written from: Export… beside the style's name, or its card's menu. */
 export type PaperPresetExportSource = 'button' | 'card';
+
+/** What opened a part of the style: its row, or a press on it in one of the pictures. */
+export type PaperStylePartSource = 'row' | 'picture';
 
 /**
  * Where an edit to the app-wide paper style was made: Settings ▸ Paper, the
@@ -1898,13 +1904,20 @@ export const ANALYTICS_EVENTS = {
   /**
    * A field of the app-wide paper style was edited. `source` is where:
    * Settings ▸ Paper, the Simulate options pane's Paper and Creases rows, or the
-   * Simulate viewport's lighting verb. `slot` is `display` or `export`, `field`
-   * the field's path. Once per adjustment: a colour drag counts when it starts,
-   * never per pointer move, and never with the value. The question is which
-   * fields earn their rows, from where, and whether the export slot is ever set
-   * apart from display.
+   * Simulate viewport's lighting verb. `field` is the field's path. Once per
+   * adjustment: a colour drag counts when it starts, never per pointer move, and
+   * never with the value. The question is which fields earn their rows, and from
+   * where. (Until 2026-12 it carried a `slot`: exports have a style of their own
+   * by being pointed at one, not by being edited apart.)
    */
   paperStyleChanged: 'paper style changed',
+  /**
+   * A part of the style was opened to change it in Settings ▸ Paper: a side of
+   * the paper, a kind of line, or the light, as `part`, `from` its row or a
+   * press on it in a picture. Whether people find that the pictures can be
+   * pressed.
+   */
+  paperStylePartOpened: 'paper style part opened',
   /**
    * A whole preset was applied to a slot. `preset` is a built-in's id or
    * `custom` for a saved or imported one — never its name. Whether the
@@ -1912,48 +1925,28 @@ export const ANALYTICS_EVENTS = {
    */
   paperPresetApplied: 'paper preset applied',
   /**
-   * A preset was picked while the slot held unsaved edits, and the user was
-   * asked what to do with them. `choice` is `save` (kept as a preset of their
-   * own first), `update` (written into the saved preset they were made to),
-   * `discard` or `cancel`. How often edits are thrown away versus kept is what
-   * says whether the prompt earns its interruption.
-   */
-  paperPresetUnsavedChanges: 'paper preset unsaved changes',
-  /**
-   * A saved preset was overwritten with the slot's edits to it — from the Update
-   * beside Revert, or the unsaved-changes prompt's Update. Only ever a preset
-   * the user saved or imported: a built-in cannot be. The question is whether
-   * people keep a preset of their own and refine it, or save a new one each
-   * time.
-   */
-  paperPresetUpdated: 'paper preset updated',
-  /**
    * A preset was written to a `.json` file from Settings ▸ Paper. `source` is
-   * `button` for Export… under the list, which writes the style the slot is
-   * showing, or `card` for a card's own download. `preset` is a built-in's id
-   * or `custom` — never the name — and `unsaved` marks an Export… of a style
-   * no saved preset holds, named for the file there. Button against card says
-   * whether the hover-only icon was ever how people found export. The file
-   * service's `file exported` fires for the same save.
+   * `button` for Export… beside the style's name, or `card` for the menu on a
+   * style's card. `preset` is a built-in's id or `custom` — never the name. The
+   * file service's `file exported` fires for the same save.
    */
   paperPresetExported: 'paper preset exported',
   /**
-   * The slot's style was kept as a preset of the user's own, under a name they
-   * gave — never the name. From Save current as…, or the save the unsaved-
-   * changes prompt leads to. With `paper preset applied { preset: custom }`
-   * it says whether the presets people make get used again.
+   * A preset of the user's own was made — `how`: from New style, from
+   * Duplicate, or by editing a built-in, which copies it. Never its name. With
+   * `paper preset applied { preset: custom }` it says whether the presets
+   * people make get used again.
    */
   paperPresetSaved: 'paper preset saved',
   /**
    * A preset file was read in Settings ▸ Paper: `succeeded`, or not, with the
    * parser's own `reason` (`invalid-json` / `not-a-preset`). A dismissed file
-   * picker counts nothing. A read preset is added to the list, and applying it
-   * then counts as `paper preset applied { preset: custom }`.
+   * picker counts nothing. A read preset joins the list and is put on screen.
    */
   paperPresetImported: 'paper preset imported',
   /**
-   * The export slot was detached from the display style (`linked: false`) or
-   * set to follow it again (`linked: true`). Whether anyone wants exports to
+   * Exported pictures were given a style of their own (`linked: false`), or put
+   * back on the one on screen (`linked: true`). Whether anyone wants exports to
    * look different from the screen at all.
    */
   paperExportLinkChanged: 'paper export link changed',

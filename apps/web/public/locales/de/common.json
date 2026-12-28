@@ -2,6 +2,7 @@
   "actions": {
     "undo": "Rückgängig"
   },
+  "back": "Zurück",
   "cancel": "Abbrechen",
   "capability": {
     "absorbAllStrainIntoLengths": "Gesamte Dehnung in Kantenlängen absorbieren",

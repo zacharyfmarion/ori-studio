@@ -106,31 +106,29 @@ function button(label: string): HTMLButtonElement {
 
 function rowText(row: Element): string {
   return ['action', 'note', 'chord']
-    .map((part) => row.querySelector(`.oriedita-import__${part}`)?.textContent ?? '')
+    .map((part) => row.querySelector(`[data-row-part="${part}"]`)?.textContent ?? '')
     .join(' | ');
 }
 
 /** Every previewed row as `action | note | chord`, in the order shown. */
 function rows(): string[] {
-  return Array.from(container?.querySelectorAll('.oriedita-import__row') ?? []).map(rowText);
+  return Array.from(container?.querySelectorAll('[data-import-row]') ?? []).map(rowText);
 }
 
 function sectionFor(heading: string): Element | undefined {
-  return Array.from(container?.querySelectorAll('.settings-section') ?? []).find((element) =>
-    element.querySelector('.settings-section__title')?.textContent?.includes(heading)
+  return Array.from(container?.querySelectorAll('section') ?? []).find((element) =>
+    element.querySelector('h3')?.textContent?.includes(heading)
   );
 }
 
 /** The rows under one of the outcome headings, which is what groups them. */
 function rowsUnder(heading: string): string[] {
-  return Array.from(sectionFor(heading)?.querySelectorAll('.oriedita-import__row') ?? []).map(
-    rowText
-  );
+  return Array.from(sectionFor(heading)?.querySelectorAll('[data-import-row]') ?? []).map(rowText);
 }
 
 function rowElementFor(action: string): Element {
-  const row = Array.from(container?.querySelectorAll('.oriedita-import__row') ?? []).find(
-    (element) => rowText(element).startsWith(`${action} |`)
+  const row = Array.from(container?.querySelectorAll('[data-import-row]') ?? []).find((element) =>
+    rowText(element).startsWith(`${action} |`)
   );
   expect(row, `no row for ${action}`).toBeDefined();
   return row as Element;

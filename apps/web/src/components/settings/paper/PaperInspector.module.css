@@ -1,0 +1,158 @@
+/*
+ * The style on screen, to change (PaperInspector.tsx): its name, which stays
+ * put, over its parts. `data-quiet` is everything that is not the open part.
+ */
+.head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 14px 14px 8px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-primary);
+}
+
+.name,
+.nameField {
+  height: 34px;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  line-height: 34px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Its name, and the lock that says it stays as it is. */
+.builtIn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.builtIn > svg {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+/* Its text is in line with what is under it, and its box starts before that. */
+.nameField {
+  width: calc(100% + 10px);
+  min-width: 0;
+  margin-left: -10px;
+  padding: 0 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius);
+  background: var(--bg-secondary);
+  font-family: inherit;
+  text-overflow: ellipsis;
+}
+
+.nameField:hover {
+  border-color: color-mix(in srgb, var(--text-primary) 35%, var(--border-default));
+}
+
+.nameField:focus {
+  border-color: var(--accent-primary);
+  outline: none;
+  box-shadow: 0 0 0 1px var(--accent-primary);
+}
+
+.nameField[data-quiet]:not(:hover, :focus) {
+  border-color: transparent;
+  background: none;
+}
+
+.tools {
+  display: flex;
+  justify-self: end;
+}
+
+.note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.export {
+  justify-self: end;
+}
+
+.group {
+  padding: 16px 12px 0;
+}
+
+.title {
+  margin: 0 8px 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.switch {
+  display: grid;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 8px;
+}
+
+:is(.note, .export, .title, .switch)[data-quiet]:not(:hover, :has(:focus-visible)) {
+  opacity: 0.55;
+}
+
+/* WINDOW_FULL_SCREEN_QUERY (ui/ModalFrame.tsx): one of the things the screen scrolls through. */
+@media (max-width: 720px), (max-height: 500px) {
+  .inspector {
+    padding: 0 8px;
+  }
+
+  .head {
+    position: static;
+    gap: 2px 0;
+    padding: 16px 0 0 8px;
+    border: 0;
+    background: none;
+  }
+
+  .name,
+  .nameField {
+    height: 44px;
+    font-size: 17px;
+  }
+
+  .name {
+    font-size: 18px;
+    line-height: 44px;
+  }
+
+  .nameField {
+    width: 100%;
+    margin: 0;
+  }
+
+  .note {
+    font-size: 13px;
+  }
+
+  .group {
+    padding: 14px 0 0;
+  }
+
+  .title {
+    font-size: 13px;
+  }
+
+  .switch {
+    min-height: 60px;
+  }
+}

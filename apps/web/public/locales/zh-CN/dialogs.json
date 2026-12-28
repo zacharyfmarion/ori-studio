@@ -1016,7 +1016,7 @@
       "dark": "深色",
       "light": "浅色"
     },
-    "close": "关闭设置",
+    "back": "所有设置",
     "diagram": {
       "autoFoldLines": "自动绘制折线",
       "autoFoldLinesHint": "添加步骤时，会把折成该步骤所需的折叠以山折线和谷折线绘制在前一个步骤上。",
@@ -1034,7 +1034,8 @@
     },
     "models": {
       "current": "当前使用",
-      "description": "折痕图检测器只需下载一次模型，并将其保存在本设备上。有更新的模型时会在这里和“检测”对话框中提供；下载前一定会先显示大小。",
+      "detector": "折痕图检测器",
+      "detectorDescription": "只需下载一次模型，并将其保存在本设备上。有更新的模型时会在这里和“检测”对话框中提供；下载前一定会先显示大小。",
       "download": "下载",
       "downloading": "正在下载 — 已下载 {{loaded}}，共 {{total}}",
       "downloadingStart": "正在下载…",
@@ -1054,75 +1055,100 @@
       "updateAvailable": "比已安装的版本更新"
     },
     "paper": {
-      "auxVisible": "显示辅助折痕",
-      "auxVisibleHint": "折痕图中的辅助线，在模拟、折叠图形和步骤中绘制。",
+      "aux": {
+        "hidden": "隐藏",
+        "show": "显示"
+      },
       "back": "背面",
       "cap": {
         "butt": "平头",
         "round": "圆头"
       },
+      "color": {
+        "custom": "其他颜色",
+        "hex": "十六进制颜色值",
+        "more": "更多…"
+      },
       "dash": {
-        "custom": "自定义",
-        "customField": "自定义虚线",
-        "customNamed": "自定义 · {{runs}}",
-        "customUnit": "× 宽度",
         "dashDot": "点划线",
         "dashDoubleDot": "双点划线",
         "dashed": "短划线",
         "dotted": "点线",
         "fineDash": "细划线",
         "longDash": "长划线",
+        "other": "其他…",
+        "pattern": "虚线图案",
+        "patternHint": "线段、间隔、线段、间隔…",
         "solid": "实线"
       },
+      "diagramSteps": "图解步骤",
       "erode": "内缩",
-      "erodeAmount": "纸张的 {{percent}}%",
-      "erodeCloseUp": "特写",
-      "erodeHint": "辅助折痕会从所在面的边缘向内收缩；山折和谷折则一直画到边缘。",
-      "erodeOff": "关闭",
-      "erodePreview": "纸张十分之一的特写：一条延伸到纸边的谷折线，和一条在纸边之前停住的辅助折痕",
+      "erodeNote": "使线的两端从纸张边缘向内收缩。",
+      "exports": {
+        "onScreen": "与屏幕相同",
+        "use": "导出图片使用"
+      },
       "exportTitle": "导出纸张样式",
       "foldedPaperTitle": "折叠后的纸",
-      "foldsAsEdges": "将所有折痕绘制为边",
-      "foldsAsEdgesHint": "用于模拟，否则按方向绘制折痕。折叠图形始终将折痕绘制为边。",
+      "folds": {
+        "asEdges": "将折痕绘制为边",
+        "asEdgesNote": "用于模拟"
+      },
       "front": "正面",
       "importTitle": "导入纸张样式",
       "light": {
         "disc": "光照方向：方位角 {{azimuth}}，仰角 {{elevation}}",
-        "discHint": "拖动高光。中心表示正对纸张。"
+        "discHint": "拖动高光。中心表示正对纸张。",
+        "hint": "将圆点拖到光线射来的位置。",
+        "off": "关闭",
+        "shade": "为折叠后的纸添加阴影"
       },
       "lightAzimuth": "方位角",
       "lightElevation": "仰角",
-      "lightEnabled": "方向光",
-      "lightEnabledHint": "为折叠后的纸张着色。平面图形不受光照。",
-      "lightHint": "模拟器、折叠图形",
       "lightStrength": "强度",
-      "lightStrengthAmount": "{{percent}}%",
-      "lightStrengthHint": "光照使背光面变暗的程度。调低后，各面更接近自身的颜色。",
-      "linesHint": "模拟、折叠图形、参考中的折痕图",
       "linesTitle": "线条",
-      "link": {
-        "detach": "分离",
-        "detached": "导出使用自己的样式，不再跟随显示样式。",
-        "follow": "跟随显示",
-        "linked": "导出使用显示样式。分离后，导出可以拥有自己的样式。"
-      },
+      "loadFailed": "无法加载纸张样式。请检查网络连接，然后重新加载 Ori Studio。",
+      "loading": "正在加载纸张样式",
       "paperTitle": "纸张",
+      "part": {
+        "backOfPaper": "纸张背面",
+        "frontOfPaper": "纸张正面",
+        "light": "光照",
+        "mountainToMake": "待折的山折",
+        "valleyToMake": "待折的谷折"
+      },
       "pen": {
         "arrows": "箭头",
         "auxCreases": "辅助折痕",
+        "color": "颜色",
+        "dashes": "虚线",
         "edges": "边",
-        "mountainDiagramCreases": "图解山折线",
+        "ends": "线帽",
         "mountainFolds": "山折",
-        "valleyDiagramCreases": "图解谷折线",
-        "valleyFolds": "谷折"
+        "points": "{{width}} pt",
+        "valleyFolds": "谷折",
+        "widthInPoints": "宽度（磅）",
+        "widthLabel": "宽度"
       },
-      "penCap": "线帽",
-      "penCapNamed": "{{pen}}线帽",
       "penColorNamed": "{{pen}}颜色",
-      "penDash": "虚线",
-      "penDashNamed": "{{pen}}虚线",
-      "penWidth": "宽度 (pt)",
-      "penWidthNamed": "{{pen}}宽度",
+      "picture": {
+        "enlarge": "放大",
+        "folded": "折叠图",
+        "foldedAlt": "以此样式绘制的折好的企鹅",
+        "foldedTab": "折叠图",
+        "pattern": "折痕图",
+        "patternAlt": "以此样式绘制的千纸鹤折痕图",
+        "patternTab": "折痕图",
+        "showAll": "显示全部四张",
+        "simulation": "模拟",
+        "simulationAlt": "以此样式绘制的折叠到一半的菱形纹纸筒",
+        "step": "图解步骤",
+        "stepAlt": "以此样式绘制的千纸鹤图解中的一步",
+        "stepNote": "每个图解有自己的样式",
+        "stepTab": "步骤",
+        "stepText": "沿图示折痕收拢成基本形。",
+        "tabs": "图片"
+      },
       "preset": {
         "default": "默认",
         "diagram": "图解"
@@ -1130,49 +1156,51 @@
       "presetChip": {
         "custom": "自定义",
         "fromDisplay": "{{preset}}（来自显示）",
-        "modified": "{{preset}} · 已修改",
-        "revert": "还原",
-        "update": "更新"
+        "modified": "{{preset}} · 已修改"
       },
       "presets": {
-        "builtIn": "内置",
         "by": "作者：{{author}}",
         "delete": "删除",
-        "deleteNamed": "删除 {{name}}",
-        "download": "下载预设",
-        "downloadNamed": "下载预设 {{name}}",
         "export": "导出…",
-        "exportConfirm": "导出",
-        "exportUnsaved": "此样式尚未保存为预设。请为它命名后再导出。",
-        "import": "导入…",
-        "name": "预设名称",
-        "save": "保存",
-        "saveAs": "将当前样式另存为…",
-        "saveThenApply": "为你的更改命名一个预设。保存后将应用“{{preset}}”。",
-        "title": "预设",
-        "yours": "我保存的"
+        "import": "导入…"
       },
-      "slot": {
-        "display": "显示样式",
-        "displayHint": "屏幕上的模拟、折叠图形与步骤。",
-        "export": "导出样式",
-        "exportHint": "应用写出的每个 SVG 和 PNG 都会使用它。",
-        "exportLinked": "导出样式 · 已关联",
-        "title": "样式"
+      "styles": {
+        "builtInNote": "内置样式。编辑时会创建副本。",
+        "copyOf": "{{name}} 副本",
+        "duplicate": "复制",
+        "forExports": "用于导出",
+        "inspector": "正在使用的样式",
+        "more": "{{name}} 的更多操作",
+        "myDefault": "我的默认",
+        "myDiagram": "我的图解",
+        "myStyle": "我的样式",
+        "name": "样式名称",
+        "new": "新建样式",
+        "newNote": "从正在使用的样式的副本开始",
+        "ownNote": "更改会即时保存。",
+        "rename": "重命名",
+        "title": "纸张样式"
       },
-      "stepsHintFold": "参考和折叠",
-      "stepsTitle": "步骤",
-      "unsaved": {
-        "custom": "此样式尚未保存为预设。应用“{{next}}”会替换它。",
-        "discard": "放弃更改",
-        "discardHint": "应用“{{next}}”，不保留你的更改。",
-        "modified": "你已更改“{{preset}}”。应用“{{next}}”会替换你的更改。",
-        "revert": "你已更改“{{preset}}”。再次应用它会撤销你的更改。",
-        "save": "另存为新预设…",
-        "saveHint": "先将你的更改保存为自己的预设，再应用“{{next}}”。",
-        "title": "未保存的更改",
-        "update": "更新“{{preset}}”",
-        "updateHint": "将更改保存到“{{preset}}”，然后应用“{{next}}”。"
+      "swap": "交换正面和背面",
+      "swatch": {
+        "black": "黑色",
+        "blue": "蓝色",
+        "brown": "棕色",
+        "gray": "灰色",
+        "green": "绿色",
+        "indigo": "靛蓝色",
+        "ink": "墨色",
+        "ivory": "象牙白",
+        "kraft": "牛皮纸色",
+        "lemon": "柠檬黄",
+        "marigold": "金盏花黄",
+        "orange": "橙色",
+        "pink": "粉色",
+        "plum": "梅紫色",
+        "red": "红色",
+        "sky": "天蓝色",
+        "teal": "蓝绿色",
+        "white": "白色"
       }
     },
     "sections": "设置分区",
@@ -1197,6 +1225,7 @@
       "categoryTransform": "变换",
       "categoryViewport": "视口",
       "clear": "清除 {{label}} 快捷键",
+      "defaultKeys": "默认：{{chord}}",
       "defaultsChangeClash_other": "你自定义的 {{count}} 个快捷键现在发生冲突：{{clashes}}。",
       "defaultsChangeCount_other": "这会更改 {{count}} 个快捷键。",
       "defaultsChangeCustomized_other": "你自定义的 {{count}} 个快捷键不受影响。",
@@ -1225,7 +1254,7 @@
       "search": "搜索快捷键",
       "softReserved": "{{chord}} 已分配，但某些浏览器可能会保留它。",
       "softReservedWebview": "{{chord}} 已分配，但桌面版的 Web 引擎可能会先接管它。",
-      "unassigned": "未分配",
+      "unassigned": "未设置",
       "unbindConfirm": "取消并分配",
       "unbindMessage": "{{blocker}} 正在使用 {{chord}}。将其分配给 {{label}} 会使 {{blocker}} 变为未分配。",
       "unbindTitle": "取消分配 {{label}}？",
@@ -1265,11 +1294,13 @@
       "resetButton": "重置工作区布局",
       "resetMessage": "为当前工作区恢复默认布局吗？",
       "resetTitle": "重置工作区布局",
+      "scrolling": "滚动",
       "snapRadius": "吸附半径",
-      "snapRadiusHint": "指针需要靠近顶点、折痕或网格点多少才会吸附，以纸张单位计。纸张宽度为 400，因此这个数值与 Oriedita 中的相同。",
+      "snapRadiusHint": "指针需要靠近顶点、折痕或网格点多少才会吸附，以纸张单位计。纸张宽度为 400。",
       "wheelGestureHint": "无论选择哪一项，捏合和 Cmd/Ctrl+滚动始终缩放。",
-      "wheelPans": "滚动平移，捏合缩放",
-      "wheelZooms": "滚动缩放"
+      "wheelPans": "平移",
+      "wheelZooms": "缩放",
+      "workspaceLayout": "工作区布局"
     }
   },
   "share": {

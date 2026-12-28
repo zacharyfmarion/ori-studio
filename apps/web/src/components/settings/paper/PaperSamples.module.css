@@ -1,0 +1,39 @@
+/* The small drawings of Settings ▸ Paper (PaperSamples.tsx). Paper has an edge here, against the panel of any theme. */
+.sample {
+  --edge: color-mix(in srgb, var(--text-primary) 22%, transparent);
+  flex: none;
+  width: 52px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+}
+
+.sample[data-sheet] {
+  outline: 1px solid var(--edge);
+  outline-offset: -1px;
+}
+
+.edge {
+  fill: none;
+  stroke: var(--edge);
+}
+
+.swatch {
+  --edge: color-mix(in srgb, var(--text-primary) 22%, transparent);
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.dash {
+  flex: none;
+  width: 56px;
+  height: 12px;
+}
+
+/* WINDOW_FULL_SCREEN_QUERY (ui/ModalFrame.tsx). */
+@media (max-width: 720px), (max-height: 500px) {
+  .sample {
+    width: 59px;
+    height: 32px;
+  }
+}

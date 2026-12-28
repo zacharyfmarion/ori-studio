@@ -85,6 +85,7 @@ export {
   COVER_EPS,
   coversLine,
   distanceToSegment,
+  insideRings,
   linesAsLateAsUncovered,
   type DrawShape,
 } from './lineDrawOrder.js';

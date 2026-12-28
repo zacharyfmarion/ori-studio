@@ -1,7 +1,9 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { builtInPaperPreset } from '../../lib/paper/paperPresets';
+import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
+import { paperPresetRows } from '../../lib/paperPresetRows';
+import { withExportStyle, withStyleAdded, withStyleOnScreen } from '../../lib/paperStyleList';
 import { useSettingsStore } from '../../store/settingsStore';
 import type { PostHogClientLike } from '../bootstrap';
 import { paperDisplayStyleName, paperExportStyleName } from '../paperStyleProperties';
@@ -15,6 +17,19 @@ const names = () => ({
   display: paperDisplayStyleName(store().paperStyle),
   export: paperExportStyleName(store().paperStyle),
 });
+const row = (key: string) =>
+  paperPresetRows(store().paperStyle.presets).find((entry) => entry.key === key)!;
+const onScreen = (key: string) => store().setPaperStyles(withStyleOnScreen(store(), row(key)));
+const forExports = (key: string | null) =>
+  store().setPaperStyles(withExportStyle(store(), key === null ? null : row(key)));
+const save = (name: string) =>
+  store().setPaperStyles(
+    withStyleAdded(
+      store(),
+      { version: 1, name, style: { ...DEFAULT_PAPER_STYLE, erode: 0.02 } },
+      { builtIn: [] }
+    )
+  );
 
 beforeEach(() => {
   localStorage.clear();
@@ -30,30 +45,27 @@ describe('the paper style a person runs', () => {
     expect(names()).toEqual({ display: 'default', export: 'linked' });
   });
 
-  it('names a built-in by its id, and a preset of the user’s own as custom, never by name', () => {
-    store().applyPaperPreset('display', builtInPaperPreset('diagram'));
+  it('names a built-in by its id, and a style of the person’s own as custom, never by name', () => {
+    onScreen('builtin:diagram');
     expect(names().display).toBe('diagram');
-    store().setPaperStyleField('display', 'paper.front', '#123456');
-    store().savePaperPreset('My crane');
+    save('My crane');
+    expect(names().display).toBe('custom');
+    // Changed from a pane, it is still theirs: the change is to the style.
+    store().setPaperStyleField('paper.front', '#123456');
     expect(names().display).toBe('custom');
   });
 
-  it('reads an edited preset, or a style no preset holds, as unsaved', () => {
-    store().setPaperStyleField('display', 'erode', 0.02);
-    expect(names().display).toBe('unsaved');
-    store().savePaperPreset('Mine');
-    store().setPaperStyleField('display', 'erode', 0.03);
+  it('reads a built-in changed from a pane as unsaved', () => {
+    store().setPaperStyleField('erode', 0.02);
     expect(names().display).toBe('unsaved');
   });
 
-  it('names the export slot’s own style once it is detached', () => {
-    store().setExportPaperStyleFollowsDisplay(false);
-    expect(names().export).toBe('default');
-    store().applyPaperPreset('export', builtInPaperPreset('diagram'));
+  it('names the style exports have of their own', () => {
+    forExports('builtin:default');
+    expect(names()).toEqual({ display: 'default', export: 'default' });
+    forExports('builtin:diagram');
     expect(names()).toEqual({ display: 'default', export: 'diagram' });
-    store().setPaperStyleField('export', 'paper.back', '#654321');
-    expect(names().export).toBe('unsaved');
-    store().setExportPaperStyleFollowsDisplay(true);
+    forExports(null);
     expect(names().export).toBe('linked');
   });
 });
@@ -101,15 +113,15 @@ describe('AnalyticsRuntimeProvider paper style sync', () => {
 
     // A colour drag writes the store per move; while the name holds, nothing
     // is registered again.
-    act(() => store().applyPaperPreset('display', builtInPaperPreset('diagram')));
-    act(() => store().setPaperStyleField('display', 'paper.front', '#111111'));
-    act(() => store().setPaperStyleField('display', 'paper.front', '#222222'));
-    act(() => store().setExportPaperStyleFollowsDisplay(false));
+    act(() => onScreen('builtin:diagram'));
+    act(() => store().setPaperStyleField('paper.front', '#111111'));
+    act(() => store().setPaperStyleField('paper.front', '#222222'));
+    act(() => forExports('builtin:default'));
     expect(registered(client)).toEqual([
       { paper_display_style: 'default', paper_export_style: 'linked' },
       { paper_display_style: 'diagram', paper_export_style: 'linked' },
       { paper_display_style: 'unsaved', paper_export_style: 'linked' },
-      { paper_display_style: 'unsaved', paper_export_style: 'unsaved' },
+      { paper_display_style: 'unsaved', paper_export_style: 'default' },
     ]);
   });
 
@@ -117,8 +129,6 @@ describe('AnalyticsRuntimeProvider paper style sync', () => {
     act(() =>
       root.render(createElement(AnalyticsRuntimeProvider, { client: null, children: null }))
     );
-    expect(() =>
-      act(() => store().applyPaperPreset('display', builtInPaperPreset('diagram')))
-    ).not.toThrow();
+    expect(() => act(() => onScreen('builtin:diagram'))).not.toThrow();
   });
 });

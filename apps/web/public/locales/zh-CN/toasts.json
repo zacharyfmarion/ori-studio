@@ -182,6 +182,7 @@
     "saved": "已导出 {{name}}"
   },
   "paperPreset": {
+    "deleted": "已删除 {{name}}",
     "exported": "已导出 {{name}}",
     "invalidJson": "该文件不是 JSON",
     "notAPreset": "该文件不是纸张样式：需要名称和样式"

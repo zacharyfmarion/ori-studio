@@ -156,7 +156,7 @@ async function settle(): Promise<void> {
 
 function showAux(visible: boolean): void {
   act(() => {
-    useSettingsStore.getState().setPaperStyleField('display', 'auxCreases.visible', visible);
+    useSettingsStore.getState().setPaperStyleField('auxCreases.visible', visible);
   });
 }
 
@@ -174,7 +174,7 @@ beforeEach(async () => {
   await resetFoldedFigureHandles();
   retainFoldedFigureHandle(7);
   act(() => {
-    useSettingsStore.getState().setPaperStyleFields('display', {
+    useSettingsStore.getState().setPaperStyleFields({
       'auxCreases.visible': DEFAULT_PAPER_STYLE.auxCreases.visible,
       'auxCreases.pen': DEFAULT_PAPER_STYLE.auxCreases.pen,
       erode: DEFAULT_PAPER_STYLE.erode,

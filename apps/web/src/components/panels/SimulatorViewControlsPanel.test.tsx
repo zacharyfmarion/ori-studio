@@ -31,8 +31,8 @@ afterEach(() => {
 function setCreaseStyle(mode: 'color' | 'mono' | 'mono-dashed'): void {
   const { paperStyle, setPaperStyleField } = useSettingsStore.getState();
   const next = applyCreaseStyle(paperStyle.display, mode);
-  setPaperStyleField('display', 'mountainFolds', next.mountainFolds);
-  setPaperStyleField('display', 'valleyFolds', next.valleyFolds);
+  setPaperStyleField('mountainFolds', next.mountainFolds);
+  setPaperStyleField('valleyFolds', next.valleyFolds);
 }
 
 function render(): HTMLDivElement {
@@ -166,7 +166,7 @@ describe('SimulatorViewControlsPanel', () => {
     act(() => {
       useWorkspaceStore.getState().setSimulatorSetting('creaseStiffness', 3);
       const { paperStyle, setPaperStyleField } = useSettingsStore.getState();
-      setPaperStyleField('display', 'light', { ...paperStyle.display.light, enabled: false });
+      setPaperStyleField('light', { ...paperStyle.display.light, enabled: false });
     });
 
     act(() => {
@@ -187,8 +187,8 @@ describe('SimulatorViewControlsPanel', () => {
     const arrows = { ...DEFAULT_PAPER_STYLE.arrows, color: '#ff00ff' };
     act(() => {
       useWorkspaceStore.getState().setSimulatorSetting('creaseStiffness', 3);
-      useSettingsStore.getState().setPaperStyleField('display', 'paper.front', '#ff8800');
-      useSettingsStore.getState().setPaperStyleField('display', 'arrows', arrows);
+      useSettingsStore.getState().setPaperStyleField('paper.front', '#ff8800');
+      useSettingsStore.getState().setPaperStyleField('arrows', arrows);
     });
 
     act(() => {
@@ -280,7 +280,7 @@ describe('collapsible sections', () => {
     expect(rendered.querySelector('.color-field__clear')).toBeNull();
 
     act(() => {
-      useSettingsStore.getState().setPaperStyleField('display', 'paper.front', '#ff8800');
+      useSettingsStore.getState().setPaperStyleField('paper.front', '#ff8800');
     });
     expect(front()?.value).toBe('#ff8800');
 
@@ -308,7 +308,7 @@ describe('collapsible sections', () => {
   // How the folds are dashed and inked is the paper preset's (Settings ▸
   // Paper); the Creases section offers no style switch of its own.
   it('offers no crease style switch, and keeps the fold inks live under a one-ink preset', () => {
-    act(() => useSettingsStore.getState().setPaperStyleField('display', 'foldsAsEdges', false));
+    act(() => useSettingsStore.getState().setPaperStyleField('foldsAsEdges', false));
     const rendered = render();
     toggle(rendered, 'Creases');
     expect(section(rendered, 'Creases').querySelector('button[aria-label="Style"]')).toBeNull();

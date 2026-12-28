@@ -228,6 +228,7 @@
     "saved": "{{name}} exporté"
   },
   "paperPreset": {
+    "deleted": "{{name}} supprimé",
     "exported": "{{name}} exporté",
     "invalidJson": "Ce fichier n'est pas du JSON",
     "notAPreset": "Ce fichier n'est pas un style de papier : il lui faut un nom et un style"

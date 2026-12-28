@@ -50,6 +50,17 @@
   height: 100%;
 }
 
+/* Nearly all of the window: more room around it than an editor leaves, where there is any. */
+.backdrop[data-size='window'] {
+  --gutter: 24px;
+}
+
+.surface[data-size='window'] {
+  width: min(1960px, 100%);
+  height: min(1280px, 100%);
+  background: var(--bg-secondary);
+}
+
 /* Its detail says which one is open (a step): the title gives way first. So much
    more readily that the detail's share is under a rounding step: any more and
    the detail has an ellipsis while the title still has room. */
@@ -80,6 +91,27 @@
   font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The export window's bar (PreviewDialog.module.css), on the darker ground's lighter neighbour. */
+.surface[data-size='window'] .bar {
+  gap: 9px;
+  min-height: 45px;
+  padding: 0 var(--space-2) 0 var(--space-4);
+  border-bottom-color: var(--border-default);
+  background: var(--bg-primary);
+}
+
+.surface[data-size='window'] .title {
+  flex: 1;
+  font-size: 0.9rem;
+  font-weight: 750;
+}
+
+.icon {
+  display: flex;
+  flex: none;
+  color: var(--text-secondary);
 }
 
 .lead {
@@ -159,6 +191,19 @@
   left: 0;
 }
 
+/* Less around a `window` where there is less to spare. */
+@media (max-height: 779px) {
+  .backdrop[data-size='window'] {
+    --gutter: var(--space-4);
+  }
+}
+
+@media (max-width: 899px) {
+  .backdrop[data-size='window'] {
+    --gutter: var(--space-3);
+  }
+}
+
 /* MODAL_FULL_SCREEN_QUERY (ModalFrame.tsx): the same string, held to it by a test. */
 @media (max-width: 720px) {
   .backdrop {
@@ -220,5 +265,51 @@
   .surface[data-size='viewport'] {
     border: 0;
     border-radius: 0;
+  }
+}
+
+/* WINDOW_FULL_SCREEN_QUERY (ModalFrame.tsx), held to it by the same test. */
+@media (max-width: 720px), (max-height: 500px) {
+  .backdrop[data-size='window'] {
+    --gutter: 0px;
+  }
+
+  .surface[data-size='window'] {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+  }
+
+  /* A button's room at either end, whether or not there is one, so the title is in the middle. */
+  .surface[data-size='window'] .bar {
+    display: grid;
+    grid-template-columns: var(--touch-target) minmax(0, 1fr) var(--touch-target);
+    justify-items: center;
+    gap: var(--space-1);
+    min-height: 52px;
+    padding: 0 var(--space-1);
+  }
+
+  .surface[data-size='window'] .icon {
+    display: none;
+  }
+
+  .surface[data-size='window'] .title {
+    grid-row: 1;
+    grid-column: 2;
+    max-width: 100%;
+    font-size: 17px;
+    font-weight: 700;
+  }
+
+  .surface[data-size='window'] .back {
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  .surface[data-size='window'] .close {
+    grid-row: 1;
+    grid-column: 3;
   }
 }

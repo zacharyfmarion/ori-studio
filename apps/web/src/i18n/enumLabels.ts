@@ -95,38 +95,6 @@ export function paperPresetLabel(t: TFunction, id: BuiltInPaperPresetId): string
   }
 }
 
-/** The pen a paper-style field holds, as Settings ▸ Paper names its row. */
-export function paperPenLabel(
-  t: TFunction,
-  field: Extract<
-    PaperStyleField,
-    | 'edges'
-    | 'mountainFolds'
-    | 'valleyFolds'
-    | 'mountainDiagramCreases'
-    | 'valleyDiagramCreases'
-    | 'auxCreases.pen'
-    | 'arrows'
-  >
-): string {
-  switch (field) {
-    case 'edges':
-      return t('dialogs:settings.paper.pen.edges', 'Edges');
-    case 'mountainFolds':
-      return t('dialogs:settings.paper.pen.mountainFolds', 'Mountain folds');
-    case 'valleyFolds':
-      return t('dialogs:settings.paper.pen.valleyFolds', 'Valley folds');
-    case 'mountainDiagramCreases':
-      return t('dialogs:settings.paper.pen.mountainDiagramCreases', 'Mountain diagram creases');
-    case 'valleyDiagramCreases':
-      return t('dialogs:settings.paper.pen.valleyDiagramCreases', 'Valley diagram creases');
-    case 'auxCreases.pen':
-      return t('dialogs:settings.paper.pen.auxCreases', 'Auxiliary creases');
-    case 'arrows':
-      return t('dialogs:settings.paper.pen.arrows', 'Arrows');
-  }
-}
-
 /**
  * A paper-style field as a list of an object's own pins names it — "Keeps its
  * own front colour and light" — so each is a fragment, not a heading.
@@ -162,7 +130,7 @@ export function paperStyleFieldLabel(t: TFunction, field: PaperStyleField): stri
   }
 }
 
-/** A named dash, as the pen card's dash menu lists it. */
+/** A named dash, as Settings ▸ Paper lists it. */
 export function dashPresetLabel(t: TFunction, id: DashPresetId): string {
   switch (id) {
     case 'solid':

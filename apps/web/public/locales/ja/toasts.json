@@ -182,6 +182,7 @@
     "saved": "{{name}} を書き出しました"
   },
   "paperPreset": {
+    "deleted": "{{name}} を削除しました",
     "exported": "{{name}} を書き出しました",
     "invalidJson": "このファイルは JSON ではありません",
     "notAPreset": "このファイルは用紙スタイルではありません: 名前とスタイルが必要です"

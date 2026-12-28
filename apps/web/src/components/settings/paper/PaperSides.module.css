@@ -1,0 +1,159 @@
+/* The two sides of the paper in Settings ▸ Paper (PaperSides.tsx), and the open one's controls. */
+.sides {
+  /* Clear of the name over them, which stays put. */
+  scroll-margin: 126px 0 18px;
+}
+
+.wells {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 0 8px;
+}
+
+/* Its colour is at the top, though the name in the other one takes two lines. */
+.well {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 4px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+/* Not under a finger: a touch screen keeps the last place pressed hovered, whatever is there next. */
+@media (hover: hover) {
+  .well:hover {
+    border-color: color-mix(in srgb, var(--text-primary) 35%, var(--border-default));
+  }
+}
+
+.well:focus {
+  outline: none;
+}
+
+.well[aria-expanded='true'],
+.well:focus-visible {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 1px var(--accent-primary);
+}
+
+.color {
+  display: block;
+  height: 48px;
+  border-radius: calc(var(--radius) - 4px);
+  /* Its edge, against the panel of any theme. */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 22%, transparent);
+  forced-color-adjust: none;
+}
+
+/* The value goes under a name there is no room beside. */
+.label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 6px;
+  padding: 5px 5px 2px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.hex {
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+
+/* Its field, just below, says the same. */
+.well[aria-expanded='true'] .hex {
+  visibility: hidden;
+}
+
+.swap {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-left: -15px;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: 50%;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .swap:hover {
+    background: color-mix(in srgb, var(--text-primary) 13%, var(--bg-primary));
+  }
+}
+
+.swap:focus {
+  outline: none;
+}
+
+.swap:focus-visible {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 1px var(--accent-primary);
+}
+
+.well[data-quiet]:not(:hover, :focus-visible),
+.swap[data-quiet]:not(:hover, :focus-visible) {
+  opacity: 0.55;
+}
+
+.well[data-quiet]:not(:hover, :focus-visible) > .color {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
+.editor {
+  margin-top: 10px;
+  padding: 12px 8px 14px;
+  border-radius: var(--radius);
+  background: var(--bg-surface);
+}
+
+@media (pointer: coarse) {
+  .swap {
+    top: 7px;
+    width: var(--touch-target);
+    height: var(--touch-target);
+    margin-left: calc(var(--touch-target) / -2);
+  }
+}
+
+/* WINDOW_FULL_SCREEN_QUERY (ui/ModalFrame.tsx). */
+@media (max-width: 720px), (max-height: 500px) {
+  .color {
+    height: 56px;
+  }
+
+  .label {
+    padding: 7px 6px 4px;
+    font-size: 14.5px;
+  }
+
+  .hex {
+    font-size: 12.5px;
+  }
+
+  .swap {
+    top: 11px;
+    width: 44px;
+    height: 44px;
+    margin-left: -22px;
+  }
+}
