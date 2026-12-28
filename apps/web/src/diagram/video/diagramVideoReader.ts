@@ -218,10 +218,7 @@ export function diagramVideoReaders({
     const { light } = step;
     // On one line: the video breaks its words into lines of its own.
     const words = step.text.replace(/\s*[\r\n]+\s*/g, ' ');
-    const start =
-      lying && lying.state.at === paper?.from
-        ? { state: lying.state, opening: undefined }
-        : paper && (await engine.still(paper.from));
+    const start = paper && (await startOf(paper, lying, turns, engine));
     if (!paper || !start) {
       const pose = diagramVideoPose(step, assets, null) ?? diagramVideoTurnPose();
       return alone({ words, pose, light, pattern });
@@ -314,6 +311,22 @@ function turnsAfter(steps: readonly DiagramVideoStep[], at: number): TurnKind[] 
   return later
     .slice(0, next < 0 ? undefined : next)
     .flatMap(({ entry }) => (isTurn(entry) ? [cardOf(entry)!] : []));
+}
+
+/**
+ * The paper a step starts with; null where none can be had, or it is of no
+ * use: of a picture that starts anew, with nothing done to the paper before the
+ * next one does, there is no more to see than the picture.
+ */
+async function startOf(
+  paper: DiagramVideoPaper,
+  lying: LyingPaper | null,
+  turns: readonly TurnKind[],
+  engine: DiagramVideoEngine
+) {
+  if (lying?.state.at === paper.from) return { state: lying.state, opening: undefined };
+  const isUsed = turns.length > 0 || engine.goesOn(paper);
+  return isUsed ? engine.still(paper.from) : null;
 }
 
 /** What a step plays that the engine has no answer for. */

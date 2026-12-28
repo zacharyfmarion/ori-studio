@@ -180,9 +180,12 @@ care which. As in a sequence, a step plays what takes its paper to the next pict
 - **From a crease pattern to a Fold step**, the paper in one go, if there is a motion for
   that. The sequence says how its state was folded, not how it follows from the picture.
 - **With no fold recognised** the paper moves in one go if there is a motion for that. If
-  not, it jumps when the next pattern grows out of this one, by the comparison the lines
-  between steps use. The window names the steps that jump, as it does now. A pattern of
-  another design starts anew, and fades in.
+  not, it jumps, where the next pattern is known to grow out of this one. The window names
+  the steps that jump, as it does now.
+- **A pattern of another design** starts anew, and fades in. The comparison the lines
+  between steps use says so at a glance, and the engine, which can take long over two dense
+  patterns, is not asked. Nor is it for a picture whose paper nothing is done to before the
+  next one starts anew: that is shown as the picture it is.
 
 A step's camera is its picture's. Its marks, words, zoom, light and crease pattern stay as
 they are. Steps that are out of date stand still and are named with those of Fold.

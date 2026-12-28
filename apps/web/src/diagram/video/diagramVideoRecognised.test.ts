@@ -113,11 +113,30 @@ describe('a step that was recognised', () => {
   });
 });
 
-describe('a step that no fold known explains', () => {
+describe('a step of another design', () => {
   const [design, later, other] = [stepOf('design'), stepOf('later'), stepOf('other')];
 
+  it('is not one that the step before it leads to, and nobody asks the engine', async () => {
+    const { leadsTo, folded, told } = recognisedAs(found('folded', valleyAt(0.1)));
+    expect(leadsTo(design, later)).toBe(true);
+    expect(leadsTo(design, other)).toBe(false);
+    expect(await folded(BEFORE, design, other, LYING)).toBeNull();
+    expect(told).toEqual([]);
+  });
+
+  it('may be led to where there is no pattern to tell it by', async () => {
+    const gone = { ...design, source: { ...design.source, pattern: 'gone' } } as PatternStep;
+    const { leadsTo, folded } = recognisedAs(found('folded', valleyAt(0.1)));
+    expect(leadsTo(gone, other)).toBe(true);
+    expect(await folded(BEFORE, gone, other, LYING)).not.toBeNull();
+  });
+});
+
+describe('a step that no fold known explains', () => {
+  const [design, later] = [stepOf('design'), stepOf('later')];
+
   it('moves as the paper can be shown to, whatever it was before', async () => {
-    for (const last of [design, other, null]) {
+    for (const last of [design, null]) {
       const { folded, asked } = recognisedAs(found('unknown'));
       const played = await folded(BEFORE, last, later, LYING);
       expect(asked).toEqual(['1 to 9']);
@@ -129,7 +148,6 @@ describe('a step that no fold known explains', () => {
     const jump = (last: PatternStep | null, done = found('unknown')) =>
       recognisedAs(done, JUMPS).folded(BEFORE, last, later, LYING);
     expect((await jump(design))!.folds).toEqual([{ legs: [JUMPS], folds: [2200] }]);
-    expect(await jump(other)).toBeNull();
     // Of paper that Fold has there is no telling.
     expect(await jump(null)).toBeNull();
     // A fold that is known is known to be of this paper.

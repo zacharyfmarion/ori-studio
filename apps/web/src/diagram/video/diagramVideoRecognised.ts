@@ -34,13 +34,15 @@ export interface RecognisedFolds {
 }
 
 export interface DiagramVideoRecognised {
+  /** Whether the paper of a step can go on to the picture of the next: not where their patterns are of two designs. */
+  leadsTo: (step: PatternStep, next: PatternStep) => boolean;
   /** The paper of a step's picture, at rest; null where the engine cannot make that out. */
   still: (step: PatternStep) => Promise<{ state: DrawnState; opening: FoldStill } | null>;
   /**
    * What takes the paper from a state of the engine's to where the picture of
    * a step shows it, `last` being the step it is drawn in now, if it is one,
    * and `lying` how the diagram has it lying by then (`turnedView`). Null where
-   * that cannot be made out, or there is no telling that it is the same model.
+   * that cannot be made out, or it does not lead there.
    */
   folded: (
     from: FoldEngineStateHandle,
@@ -61,13 +63,14 @@ export function diagramVideoRecognised(
   recogniser: StepRecogniser,
   assets: DiagramDocument['assets']
 ): DiagramVideoRecognised {
-  /** Whether the pattern of one step grows out of the other's. */
-  const isOneModel = (now: PatternStep, next: PatternStep) => {
+  /** Whether the pattern of one step grows out of the other's; null where one of them has none to compare. */
+  const isOneDesign = (now: PatternStep, next: PatternStep) => {
     const [was, is] = [now, next].map(({ source }) => stepPatternOf(source, assets));
-    return Boolean(was && is && changedCreases(was, is));
+    return was && is ? changedCreases(was, is) !== null : null;
   };
 
   return {
+    leadsTo: (step, next) => isOneDesign(step, next) !== false,
     still: async (step) => {
       const found = await recogniser.recognise(null, step);
       const opening =
@@ -75,6 +78,9 @@ export function diagramVideoRecognised(
       return found && opening && { state: stateOf(step, found), opening };
     },
     folded: async (from, last, step, lying) => {
+      // Told at a glance, where the engine can take long to fold a dense pattern.
+      const isOne = last && isOneDesign(last, step);
+      if (isOne === false) return null;
       const found = await recogniser.recognise(from, step, lying);
       if (!found) return null;
       const moves = recognisedMoves(from, found);
@@ -85,7 +91,7 @@ export function diagramVideoRecognised(
       if (!legs) return null;
       // Paper that jumps for no known reason had better be the same paper.
       const jumps = found.done === 'unknown' && legs.flat().some(({ cut }) => cut);
-      if (jumps && !(last && isOneModel(last, step))) return null;
+      if (jumps && !isOne) return null;
       return {
         folds: moves.map(({ op }, k) => foldVideoFolds(op, legs[k]!)),
         state: stateOf(step, found),

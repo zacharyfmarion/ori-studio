@@ -141,9 +141,12 @@ describe('the services of the video’s window over a diagram', () => {
   });
 
   it('ask that engine of pictures of crease patterns, and Edit for its own', async () => {
-    const { steps, assets } = capturedDiagram([patternStep('own', 'own')], { own: [] });
+    const { steps, assets } = capturedDiagram(
+      [patternStep('own', 'own'), patternStep('next', 'next')],
+      { own: [], next: [['valley', [-0.5, 0], [0.5, 0]]] }
+    );
     const { reads } = await readOpen(steps, { assets });
-    expect(reads.map(({ opening }) => opening)).toEqual([null]);
+    expect(reads.map(({ opening }) => opening)).toEqual([null, null]);
     expect(recognise).toHaveBeenCalledTimes(1);
     expect(app.runtime!.holders()).toBe(0);
     expect(edit.editLinkContext).not.toHaveBeenCalled();

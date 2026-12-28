@@ -28,6 +28,8 @@ export interface DiagramVideoMotion extends FoldVideoFolds {
 }
 
 export interface DiagramVideoEngine {
+  /** Whether a step may have its paper moved, as far as there is telling without the engine: not from a picture of a crease pattern to one of another design's, or to none. */
+  goesOn: (paper: DiagramVideoPaper) => boolean;
   /** The paper in some place, at rest. Null where the engine has no answer, and could go on to others. */
   still: (
     place: DiagramVideoPlace
@@ -109,6 +111,10 @@ export function diagramVideoEngine({
   };
 
   return {
+    goesOn: ({ from, then }) => {
+      if (!isDrawn(from)) return true;
+      return then !== undefined && (!isDrawn(then) || recognised!.leadsTo(from, then));
+    },
     still: async (place) => {
       const still = await answered(stillOf(place));
       if (still) kept(still.state);

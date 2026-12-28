@@ -67,6 +67,7 @@ import {
   patternStep,
   SHEET,
   sheetSource,
+  strip,
   type Drawn,
 } from '../foldLines/foldLines.fixtures';
 import { capturedDiagram } from '../recognise/patternSteps.fixtures';
@@ -108,14 +109,28 @@ const over = (id = 'over') => turn({ kind: 'turn-over', axis: 'vertical' }, id);
 const clockwise = (id = 'clockwise') =>
   turn({ kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } }, id);
 
-/** Pictures of crease patterns, each with one crease more than the last: the engine tells them by how many. */
-const DRAWN = ['one', 'two', 'three'];
+/** Pictures of crease patterns, each with one crease more than the last: the engine tells them by how many. The fourth is of a design of its own. */
+const DRAWN = ['one', 'two', 'three', 'other'];
 const CREASES = [-0.25, 0, 0.25].map((at): Drawn => ['aux', [-0.5, at], [0.5, at]]);
+const OTHER = [-0.3, -0.1, 0.1, 0.3].map((at): Drawn => ['valley', [at, -0.5], [at, 0.5]]);
 const DIAGRAM = capturedDiagram(
-  DRAWN.map((name) => patternStep(name, name)),
-  Object.fromEntries(DRAWN.map((name, k) => [name, CREASES.slice(0, k + 1)]))
+  [
+    ...['one', 'two', 'three'].map((name) => patternStep(name, name)),
+    foldedStep('other', 'other', [{ paper: strip(-0.5, 0.5) }]),
+  ],
+  {
+    one: CREASES.slice(0, 1),
+    two: CREASES.slice(0, 2),
+    three: CREASES,
+    other: OTHER,
+  }
 );
-const [one, two, three] = DIAGRAM.steps as [DiagramStep, DiagramStep, DiagramStep];
+const [one, two, three, other] = DIAGRAM.steps as [
+  DiagramStep,
+  DiagramStep,
+  DiagramStep,
+  DiagramStep,
+];
 const drawnIn = ({ lines }: { lines: Float64Array }) => DRAWN[lines.length / 4 - 5]!;
 
 /** One of each for every state, so that what the studio is given can be named. */
@@ -628,6 +643,18 @@ describe('pictures of crease patterns', () => {
     ]);
   });
 
+  it('have paper only where something is done with it', async () => {
+    const reading = readerOf({ entries: [other, three, picture(), one], sequence: null });
+    await reading.read();
+    expect(reading.asked).toEqual([]);
+    expect(reading.openings()).toEqual([null, null, null, null]);
+
+    const turned = readerOf({ entries: [other, over(), three], sequence: null });
+    await turned.read();
+    expect(turned.asked).toEqual(['recognise other', 'still other']);
+    expect(turned.openings()).toEqual(['other', '—', null]);
+  });
+
   it('are seen on the paper as their pictures lie on it', async () => {
     const reading = readerOf({ entries: [one, two], sequence: null });
     await reading.read();
@@ -664,7 +691,7 @@ describe('pictures of crease patterns', () => {
     expect(reading.paperFaces.mock.calls.map(([steps]) => steps.map(({ id }) => id))).toEqual([
       ['two', 'four'],
     ]);
-    expect(reading.openings()).toEqual(['one', '—', '—', null, 'three']);
+    expect(reading.openings()).toEqual(['one', '—', '—', null, null]);
     expect(reading.editPattern).toHaveBeenCalledTimes(1);
 
     const current = readerOf({ entries: [one, two], sequence: null });

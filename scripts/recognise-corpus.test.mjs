@@ -25,14 +25,16 @@ const ROWS = [
   at('h', { done: 'unread', reason: 'no paper', ms: ms(0, 0) }),
   at('i', { done: 'anew', reason: 'after one without paper', ms: ms(5, 1) }),
   at('j', { error: 'unreachable' }),
+  at('k', { done: 'alone', reason: 'another design' }),
 ];
 
 test('the summary counts what was done, by which folds and what moves, and names no file', () => {
   const lines = summaryLines(ROWS);
   assert.deepEqual(lines, [
-    '9 steps, 1 errors',
+    '10 steps, 1 errors',
     '2 unread: link stale 1, no paper 1',
     '2 start anew: after one without paper 1, first 1',
+    '1 alone: another design 1',
     '5 told from the step before',
     '  creased          1: precrease 1',
     '  folded           2: inside-reverse 1, petal 1, valley 2',
@@ -52,10 +54,11 @@ test('the summary counts what was done, by which folds and what moves, and names
 });
 
 test('a run with nothing in it still has a summary', () => {
-  assert.deepEqual(summaryLines([]).slice(0, 6), [
+  assert.deepEqual(summaryLines([]).slice(0, 7), [
     '0 steps, 0 errors',
     '0 unread',
     '0 start anew',
+    '0 alone',
     '0 told from the step before',
     '0 of 0 that fold paper move (0%)',
     '0 come to be turned on their own',
@@ -71,7 +74,7 @@ test('what changed is counted by what was done, among the steps both runs asked 
     told('d', 'creased', ['precrease'], { turned: 'over', ms: ms(99, 99) }),
     told('e', 'nothing', [], { turns: 1 }),
     told('f', 'folded', ['tuck'], { cut: 'order' }),
-    at('i', { done: 'anew', reason: 'another model', ms: ms(5, 1) }),
+    at('i', { done: 'alone', reason: 'another design' }),
     told('j', 'folded', ['squash']),
     told('new', 'folded', ['valley']),
   ];
@@ -90,7 +93,7 @@ test('what changed is counted by what was done, among the steps both runs asked 
   );
   assert.deepEqual(changeLines(changes), [
     '7 steps changed',
-    '  anew             after one without paper -> another model 1, now unread 1',
+    '  anew             now alone 1, now unread 1',
     '  error            now folded 1',
     '  folded           no_path -> moves 1, other folds 1',
     '  nothing          turned otherwise 1',

@@ -23,16 +23,19 @@
  *   between; and `turned`, how it comes to be turned besides: `over`, or by how
  *   many degrees, below zero for clockwise (`null` when it does not).
  * - `anew`, where it is not told from the step before, and the `reason`: it is
- *   the `first`, that one has no paper, the two are not of one model, or the
- *   engine's refusal.
+ *   the `first`, that one has no paper, the two are of different designs, nothing
+ *   says that they are not, or the engine's refusal.
+ * - `alone`, where besides nothing is done to its paper before the next step: the
+ *   export has no use for it then, and asks nothing.
  * - `unread`, where its own paper cannot be had, and the `reason`: `link stale`
  *   and the like for a picture that is not of its pattern as that is now, `no
  *   faces` for an older one that could not be given those of its paper, `no
  *   paper` for one that does not show how that lies, `misplaced` for one of
  *   other paper than its pattern folds to, or the engine's refusal.
  *
- * `ms` is how long it took to `recognise` the step and to `move` its paper. A
- * file, a diagram or a step that throws is a row with an `error`.
+ * `ms` is how long it took to `recognise` the step and to `move` its paper, where
+ * the engine was asked. A file, a diagram or a step that throws is a row with an
+ * `error`.
  *
  * The export can read three things that this cannot: the paper of a step linked
  * to Fold (the one after it starts anew here), a picture uploaded as SVG (it is
@@ -67,6 +70,7 @@ export { stepPatternStatus } from './apps/web/src/diagram/recognise/stepLines';
 export { stepPapers } from './apps/web/src/diagram/recognise/stepPapers';
 export { createStepRecogniser } from './apps/web/src/diagram/recognise/stepRecogniser';
 export { turnedView } from './apps/web/src/diagram/recognise/turnedView';
+export { diagramVideoEngine } from './apps/web/src/diagram/video/diagramVideoEngine';
 export { diagramVideoRecognised } from './apps/web/src/diagram/video/diagramVideoRecognised';
 export { diagramVideoSteps } from './apps/web/src/diagram/video/diagramVideoSteps';
 export { composeFrameMotion, foldFrameMotionOf } from './apps/web/src/fold/canvas/placed/foldPlacedViews';
@@ -130,9 +134,11 @@ async function tellSteps(diagram, cp, { app, where, rows, tried }) {
   const { status, paperOf } = app.stepPapers(diagram, cp);
   if (status.size === 0) return;
   const recogniser = watchedRecogniser(app, paperOf, assets);
+  const { goesOn } = app.diagramVideoEngine({ sequence: null, recognised: recogniser.video });
+  const steps = app.diagramVideoSteps(diagram, null, new Map(), status);
   /** The paper the step before left, or why there is none, and how the diagram turns the model since. */
   let before = { paper: null, none: 'first', turns: [] };
-  for (const { entry, number } of app.diagramVideoSteps(diagram, null, new Map(), status)) {
+  for (const [k, { entry, number, paper: way }] of steps.entries()) {
     if (app.isTurn(entry)) {
       before.turns.push(app.cardOf(entry));
       continue;
@@ -148,9 +154,12 @@ async function tellSteps(diagram, cp, { app, where, rows, tried }) {
       rows.push({ ...at, done: 'unread', reason });
       continue;
     }
+    const isTurned = k + 1 < steps.length && app.isTurn(steps[k + 1].entry);
     await tried(at, async () => {
-      const { paper, ...answer } = await tellStep(app, recogniser, entry, from);
+      const isUsed = isTurned || goesOn(way);
+      const { paper, ...answer } = await tellStep(app, recogniser, entry, from, isUsed);
       before.paper = paper;
+      if (answer.done === 'alone') before.none = 'another design';
       rows.push({ ...at, ...answer });
     });
     if (rows.at(-1).error) recogniser.restart();
@@ -160,12 +169,13 @@ async function tellSteps(diagram, cp, { app, where, rows, tried }) {
 
 /**
  * What is found of a step, and its paper. One that cannot be told from the step
- * before is read by itself, as the export goes on.
+ * before is read by itself, as the export goes on, if that has any use for it.
  */
-async function tellStep(app, { video, asked }, step, { paper: last, none, turns }) {
+async function tellStep(app, { video, asked }, step, { paper: last, none, turns }, isUsed) {
   asked.ms = { recognise: 0, move: 0 };
+  const isLedTo = last && video.leadsTo(last.at, step);
   const told =
-    last &&
+    isLedTo &&
     (await video.folded(last.held, last.at, step, app.turnedView(last.picture.rotation, turns)));
   if (told) {
     video.keepOnly(told.state);
@@ -180,7 +190,8 @@ async function tellStep(app, { video, asked }, step, { paper: last, none, turns 
       ms: rounded(asked.ms),
     };
   }
-  const reason = last ? whyNot(asked) : none;
+  const reason = !last ? none : isLedTo ? whyNot(asked) : 'another design';
+  if (!isUsed) return { paper: null, done: 'alone', reason };
   const still = await video.still(step);
   video.keepOnly(still && still.state);
   return {
@@ -192,7 +203,7 @@ async function tellStep(app, { video, asked }, step, { paper: last, none, turns 
 
 /** Why the last question came to nothing. */
 function whyNot({ answer, found }) {
-  if (found) return 'another model';
+  if (found) return 'no telling';
   if (!answer) return 'no paper';
   return answer.status === 'ok' ? 'misplaced' : answer.refusal.code;
 }
@@ -268,7 +279,9 @@ const sortKey = ({ file, diagram = '', number }) =>
 
 export function summaryLines(rows) {
   const steps = rows.filter((row) => !row.error);
-  const [unread, anew] = ['unread', 'anew'].map((done) => steps.filter((row) => row.done === done));
+  const [unread, anew, alone] = ['unread', 'anew', 'alone'].map((done) =>
+    steps.filter((row) => row.done === done)
+  );
   const told = steps.filter((row) => row.folds);
   const folding = told.filter((row) => row.done !== 'nothing');
   const moving = folding.filter((row) => row.cut === null);
@@ -283,6 +296,7 @@ export function summaryLines(rows) {
     `${steps.length} steps, ${rows.length - steps.length} errors`,
     withCounts(`${unread.length} unread`, unread, reasonOf),
     withCounts(`${anew.length} start anew`, anew, reasonOf),
+    withCounts(`${alone.length} alone`, alone, reasonOf),
     `${told.length} told from the step before`,
     ...linesBy(told, doneTo, (of) => {
       const folds = of.flatMap((row) => row.folds);
