@@ -21,11 +21,19 @@
 // of it, so the order stays a valid one; only which ink lies on top where they
 // touch changes, and it is the line's, as on the GPU.
 
+import { boxGrid, type Box } from './boxGrid.js';
+
 export type Point = readonly [number, number];
 
 /** What one drawn item is, for the order: a line it may move, or a face it moves past. */
 export type DrawShape =
-  | { kind: 'line'; a: Point; b: Point }
+  | {
+      kind: 'line';
+      a: Point;
+      b: Point;
+      /** Goes before the other lines that land where it does: a faint line, which would hide a strong one it runs along. */
+      under?: boolean;
+    }
   | FaceShape
   /** Neither: it keeps its place, and no line moves past it. */
   | { kind: 'fixed' };
@@ -47,9 +55,6 @@ interface FaceShape {
  * edge of the face it lies on; far below a hundredth of any pen.
  */
 export const COVER_EPS = 0.02;
-
-/** Grid cells per side at most: enough to keep candidate lists short on the largest scenes. */
-const MAX_GRID_CELLS = 128;
 
 export interface LineOrderOptions {
   /** See {@link COVER_EPS}. */
@@ -76,8 +81,8 @@ export interface LineOrderOptions {
  * `items` with each line moved to just before the first face after it that
  * covers some of it ({@link coversLine}) or that it {@link LineOrderOptions.stays}
  * under, or to the end of the drawing when none does. Faces and fixed items
- * keep their order; lines that land at the same place keep theirs. A line
- * never moves past a fixed item.
+ * keep their order; lines that land at the same place keep theirs, but for the
+ * ones that go `under` the rest. A line never moves past a fixed item.
  */
 export function linesAsLateAsUncovered<T>(
   items: readonly T[],
@@ -86,7 +91,9 @@ export function linesAsLateAsUncovered<T>(
 ): T[] {
   const count = items.length;
   const shapes = items.map(shapeOf);
-  const grid = faceGrid(shapes);
+  const grid = boxGrid(
+    shapes.map((shape) => (shape.kind === 'face' ? ringsBox(shape.rings) : null))
+  );
   // The first fixed item at or after each index: as far as a line may go.
   const nextFixed = new Int32Array(count + 1);
   nextFixed[count] = count;
@@ -129,18 +136,23 @@ export function linesAsLateAsUncovered<T>(
       reach === undefined || !covered ? first : runStartFor(shapes, index, first, shape, reach);
   }
 
-  const moved = new Map<number, T[]>();
+  const moved = new Map<number, number[]>();
   for (let index = 0; index < count; index += 1) {
     const target = before[index]!;
     if (target < 0) continue;
     const list = moved.get(target);
-    if (list) list.push(items[index]!);
-    else moved.set(target, [items[index]!]);
+    if (list) list.push(index);
+    else moved.set(target, [index]);
   }
+  const goesUnder = (line: number) => {
+    const shape = shapes[line]!;
+    return shape.kind === 'line' && shape.under === true;
+  };
   const out: T[] = [];
   for (let index = 0; index <= count; index += 1) {
-    const arriving = moved.get(index);
-    if (arriving) for (const item of arriving) out.push(item);
+    const arriving = moved.get(index) ?? [];
+    for (const line of arriving) if (goesUnder(line)) out.push(items[line]!);
+    for (const line of arriving) if (!goesUnder(line)) out.push(items[line]!);
     if (index < count && before[index] === -1) out.push(items[index]!);
   }
   return out;
@@ -283,13 +295,6 @@ function distanceToShape(rings: ReadonlyArray<ReadonlyArray<Point>>, point: Poin
 /** Where a span between two crossings is sampled: its middle, and halfway to each end. */
 const SPAN_SAMPLES = [0.5, 0.25, 0.75] as const;
 
-interface Box {
-  minX: number;
-  minY: number;
-  maxX: number;
-  maxY: number;
-}
-
 function segmentBox(a: Point, b: Point, margin: number): Box {
   return {
     minX: Math.min(a[0], b[0]) - margin,
@@ -346,54 +351,4 @@ export function distanceToSegment([x, y]: Point, [ax, ay]: Point, [bx, by]: Poin
   const length = dx * dx + dy * dy;
   const t = length > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / length)) : 0;
   return Math.hypot(x - ax - t * dx, y - ay - t * dy);
-}
-
-/** The faces by where they lie, so a line asks only the faces near it. */
-interface FaceGrid {
-  visit(box: Box, onFace: (index: number) => void): void;
-}
-
-function faceGrid(shapes: readonly DrawShape[]): FaceGrid | null {
-  const boxes: Array<Box | null> = shapes.map((shape): Box | null =>
-    shape.kind === 'face' ? ringsBox(shape.rings) : null
-  );
-  let faces = 0;
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  for (const box of boxes) {
-    if (!box) continue;
-    faces += 1;
-    minX = Math.min(minX, box.minX);
-    minY = Math.min(minY, box.minY);
-    maxX = Math.max(maxX, box.maxX);
-    maxY = Math.max(maxY, box.maxY);
-  }
-  if (faces === 0) return null;
-  const side = Math.max(1, Math.min(MAX_GRID_CELLS, Math.ceil(Math.sqrt(faces))));
-  const width = Math.max(maxX - minX, 1e-9);
-  const height = Math.max(maxY - minY, 1e-9);
-  const column = (x: number) =>
-    Math.max(0, Math.min(side - 1, Math.floor(((x - minX) / width) * side)));
-  const row = (y: number) =>
-    Math.max(0, Math.min(side - 1, Math.floor(((y - minY) / height) * side)));
-  const cells: number[][] = Array.from({ length: side * side }, () => []);
-  boxes.forEach((box, index) => {
-    if (!box) return;
-    for (let r = row(box.minY); r <= row(box.maxY); r += 1) {
-      for (let c = column(box.minX); c <= column(box.maxX); c += 1)
-        cells[r * side + c]!.push(index);
-    }
-  });
-  return {
-    visit(box, onFace) {
-      if (box.maxX < minX || box.minX > maxX || box.maxY < minY || box.minY > maxY) return;
-      for (let r = row(box.minY); r <= row(box.maxY); r += 1) {
-        for (let c = column(box.minX); c <= column(box.maxX); c += 1) {
-          for (const index of cells[r * side + c]!) onFace(index);
-        }
-      }
-    },
-  };
 }

@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { AUX_LINES_KEY, type AuxLine } from '../src/auxOverlay.js';
+import { trianglesBesideEdges } from '../src/edgeBeside.js';
+import { prepareFoldModel } from '../src/prepare.js';
 import {
   EDGE_QUAD_VERTICES,
   MeshRenderer,
+  meshTopologyFor,
   type MeshTopology,
   type RenderSettings,
 } from '../src/webgl/meshRenderer.js';
@@ -114,5 +118,50 @@ describe('the paper beside an edge', () => {
     const { mesh, unfreed } = drawn({ ...TOPOLOGY, edgeBeside: BESIDE });
     mesh.dispose();
     expect(unfreed()).toBe(0);
+  });
+});
+
+describe('the triangles an edge lies on', () => {
+  /** A square folded along (0,0)-(1,1) into triangles 0, 1, 2 and 0, 2, 3, with these lines on it. */
+  const squareWith = (...lines: AuxLine[]): MeshTopology =>
+    meshTopologyFor(
+      prepareFoldModel(
+        {
+          vertices_coords: [
+            [0, 0],
+            [1, 0],
+            [1, 1],
+            [0, 1],
+          ],
+          edges_vertices: [
+            [0, 1],
+            [1, 2],
+            [2, 3],
+            [3, 0],
+            [0, 2],
+          ],
+          edges_assignment: ['B', 'B', 'B', 'B', 'V'],
+          faces_vertices: [
+            [0, 1, 2],
+            [0, 2, 3],
+          ],
+          [AUX_LINES_KEY]: lines,
+        },
+        { auxLines: true }
+      )
+    );
+
+  it('are the ones it is a side of', () => {
+    expect(trianglesBesideEdges(squareWith())).toEqual([[0], [0], [1], [1], [0, 1]]);
+  });
+
+  it('are, for each piece of a line drawn on across a fold, the one it is on', () => {
+    const topology = squareWith([
+      [0.9, 0.1],
+      [0.1, 0.9],
+    ]);
+    const pieces = trianglesBesideEdges(topology).slice(5);
+    expect(pieces).toEqual([...topology.edgeTriangles!].slice(5).map((triangle) => [triangle]));
+    expect(pieces.flat().sort()).toEqual([0, 1]);
   });
 });

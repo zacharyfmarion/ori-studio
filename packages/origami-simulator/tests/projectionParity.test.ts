@@ -5,7 +5,13 @@ import {
   toViewSpace,
   type CameraUniforms,
 } from '../src/webgl/camera.js';
-import { EDGE_VERT, FACE_VERT } from '../src/webgl/meshRenderer.js';
+import {
+  EDGE_VERT,
+  FACE_VERT,
+  SEEN_EDGE_VERT,
+  SIMULATED_FACE_VERT,
+} from '../src/webgl/meshRenderer.js';
+import { LOOK_VERT } from '../src/webgl/seenPaper.js';
 import { shaderScreenPoint } from '../src/testing.js';
 
 /**
@@ -21,7 +27,7 @@ import { shaderScreenPoint } from '../src/testing.js';
  */
 describe('the vertex shaders say what shaderScreenPoint transcribes', () => {
   it('projects through the view, the perspective divide and the principal shift', () => {
-    for (const stage of [FACE_VERT, EDGE_VERT]) {
+    for (const stage of [FACE_VERT, SIMULATED_FACE_VERT, EDGE_VERT, SEEN_EDGE_VERT, LOOK_VERT]) {
       expect(stage).toContain('return u_view * (world - u_center);');
       expect(stage).toContain('float persp = u_camDist / max(u_camDist - view.z, 0.001);');
       expect(stage).toContain('view.x*persp*u_scale/(u_viewport.x*0.5),');
@@ -39,20 +45,28 @@ describe('the vertex shaders say what shaderScreenPoint transcribes', () => {
   });
 
   it('places a face vertex homogeneously under perspective depth, shifted by w', () => {
-    expect(FACE_VERT).toContain('gl_Position = vec4(toNdc(view), toNdcDepth(view.z), 1.0);');
-    expect(FACE_VERT).toContain('float w = u_camDist - view.z;');
-    expect(FACE_VERT).toContain('vec2 clip = view.xy * u_camDist * u_scale / (u_viewport * 0.5);');
-    expect(FACE_VERT).toContain('if (u_principal != vec2(0.0)) clip += principalNdc() * w;');
-    expect(FACE_VERT).toContain(
-      'gl_Position = vec4(clip, (far + near) / (far - near) * w - 2.0 * far * near / (far - near), w);'
-    );
+    for (const stage of [FACE_VERT, SIMULATED_FACE_VERT]) {
+      expect(stage).toContain('gl_Position = vec4(toNdc(view), toNdcDepth(view.z), 1.0);');
+      expect(stage).toContain('float w = u_camDist - view.z;');
+      expect(stage).toContain('vec2 clip = view.xy * u_camDist * u_scale / (u_viewport * 0.5);');
+      expect(stage).toContain('if (u_principal != vec2(0.0)) clip += principalNdc() * w;');
+      expect(stage).toContain(
+        'gl_Position = vec4(clip, (far + near) / (far - near) * w - 2.0 * far * near / (far - near), w);'
+      );
+    }
   });
 
   it('places a crease ribbon from toNdc in pixels', () => {
-    expect(EDGE_VERT).toContain('vec2 pxA = toNdc(viewA) * halfViewport;');
-    expect(EDGE_VERT).toContain(
-      'gl_Position = vec4((pxThis + offsetPx) / halfViewport, depth, 1.0);'
-    );
+    for (const stage of [EDGE_VERT, SEEN_EDGE_VERT]) {
+      expect(stage).toContain('vec2 pxA = toNdc(viewA) * halfViewport;');
+      expect(stage).toContain(
+        'gl_Position = vec4((pxThis + offsetPx) / halfViewport, depth, 1.0);'
+      );
+    }
+  });
+
+  it('looks at a frame’s paper where the frame has it', () => {
+    expect(LOOK_VERT).toContain('gl_Position = vec4(toNdc(view), toNdcDepth(view.z), 1.0);');
   });
 });
 

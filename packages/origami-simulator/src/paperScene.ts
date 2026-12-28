@@ -25,12 +25,25 @@ import { findVisiblePieces, type DrawnPiece } from './hiddenPieces.js';
 import { coplanarRuns, outlineOf, sourceFaceGroups, type RunPiece } from './coplanarRuns.js';
 import { shadeFor, shownNormal, type Vec3Like } from './shading.js';
 import { linesAsLateAsUncovered, type DrawShape } from './lineDrawOrder.js';
+import {
+  farToNear,
+  outside,
+  shownPieces,
+  shownSpans,
+  type FoldedPaper,
+  type PaperLine,
+  type PaperTriangle,
+  type ShownPiece,
+  type Span,
+} from './shownPaper.js';
+import { tiledOutline } from './tiledOutline.js';
+import { coveringTriangles, type FoldedOrder } from './foldedOrder.js';
 import { EDGE_CODE } from './edgeCodes.js';
 import { EDGE_BOUNDARY_A, EDGE_BOUNDARY_B, edgeBoundaryFlags } from './edgeBoundary.js';
 import { creaseRunAt, type CreaseRun } from './creaseRuns.js';
 import { withVirtualVertices } from './auxOverlay.js';
 import {
-  CREASE_DEPTH_BIAS_NDC,
+  CREASE_LIFT,
   collectCreases,
   collectFaces,
   pointBounds,
@@ -210,6 +223,11 @@ export interface PaperScene {
   sheet: number;
   /** Draw order, back to front. */
   items: PaperItem[];
+  /**
+   * How many faces the scene leaves out because nothing of them shows. Absent from
+   * one that holds its buried faces, marked, and from one read back from a file.
+   */
+  facesLeftOut?: number;
 }
 
 export interface MeshToPaperSceneOptions {
@@ -221,9 +239,10 @@ export interface MeshToPaperSceneOptions {
    */
   perspective?: boolean;
   /**
-   * Mark the pieces no pixel of the page shows. On by default. Marked, never
-   * dropped: a painter that keeps buried faces draws them in place, so that
-   * deleting a face in an editor reveals the one beneath.
+   * Whether the page can do without the pieces no pixel of it shows. On by default:
+   * they are left out, or marked where the scene is a painter's order. Off, every
+   * piece is there and none is marked, so that deleting a face in an editor reveals
+   * the one beneath.
    */
   markHidden?: boolean;
   /** Shade faces by their normal against {@link lightDir}. Off gives every face 1. */
@@ -257,10 +276,9 @@ export interface MeshToPaperSceneOptions {
    */
   edgeOrder?: ArrayLike<number>;
   /**
-   * The widest line the painter will draw, in scene px. It is the tree's ink
-   * allowance — a crease closer to a plane than its own ink is not cut by it —
-   * and the stroke the hidden test measures a line by. Defaults to the default
-   * edge pen, 0.9 pt at 4/3 px per pt.
+   * The widest line the painter will draw, in scene px: the stroke the hidden
+   * test measures a line by where the tree orders the scene. Defaults to the
+   * default edge pen, 0.9 pt at 4/3 px per pt.
    */
   lineWidth?: number;
   /**
@@ -272,11 +290,11 @@ export interface MeshToPaperSceneOptions {
    * painter. The tree's job is then only to order plane against plane, and
    * four things change from the simulator's rule:
    *
-   * - the tree is cut in **view** space rather than screen space, so the
-   *   kernel's planes are planes there (see the note on `meshToPaperScene`);
-   * - a crease is left exactly in its plane rather than nudged toward the eye
-   *   by the edge shader's bias, and the tree is given no ink allowance for
-   *   it, so it lands in its plane's coplanar node with the faces;
+   * - the tree is cut in **view** space rather than screen space, where
+   *   `coplanarEps` is a distance (see the note on `meshToPaperScene`);
+   * - a crease is left exactly in its plane rather than lifted toward the eye
+   *   ({@link CREASE_LIFT}), and the tree is given no ink allowance for it, so
+   *   it lands in its plane's coplanar node with the faces;
    * - a coplanar node is sorted by {@link order} / {@link edgeOrder} before
    *   kind (`BuildBspOptions.orderBeforeKind`), so a buried layer's creases
    *   are drawn over that layer and under the one that covers it;
@@ -287,6 +305,13 @@ export interface MeshToPaperSceneOptions {
    * {@link lineWidth} still measures the hidden test's stroke.
    */
   layers?: { coplanarEps: number };
+  /**
+   * The layers of the mesh's finished flat fold, to draw it in their order where
+   * the paper passes through itself. Read only where buried pieces are marked
+   * ({@link markHidden}). Absent, or with too much paper to work out what shows,
+   * the nearest shows.
+   */
+  foldedOrder?: FoldedOrder;
   /** Leave faces out of the scene entirely. On by default. */
   showFaces?: boolean;
   /** Leave lines out of the scene entirely. On by default. */
@@ -295,32 +320,43 @@ export interface MeshToPaperSceneOptions {
 
 const DEFAULT_LINE_WIDTH = 1.2;
 
+const NO_BOUNDS: SceneBounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+
 /**
- * The scene a mesh makes at a camera: faces and lines in painter's order, hidden
- * pieces marked, each face's pieces put back together where the order allows.
+ * How near a plane a crease may run, in scene px, without the tree cutting it
+ * there. A crease lies in the planes of its own faces and close to many others,
+ * and cutting it at every graze leaves hundreds of slivers. It stays far under
+ * any pen, because a crease left whole is drawn in front of the plane: allowed
+ * its own ink's width, a line on a buried layer showed along the edge of the
+ * layer over it.
+ */
+const CREASE_GRAZE_PX = 0.01;
+
+/**
+ * About one step of the GPU's depth buffer, as a share of the camera's depth range:
+ * lines no further apart than that are at one depth.
+ */
+const DEPTH_STEP = 2 ** -23;
+
+/**
+ * The scene a mesh makes at a camera.
  *
- * Cut in *screen* space carrying view depth as the third axis, not in view
- * space. Two reasons, and they are the same reason: the vertex shader's
- * perspective is a per-vertex warp of x and y rather than a real projective
- * divide, so a straight segment in view space does not project to a straight
- * line — splitting there and projecting the pieces separately bends a crease
- * visibly at every cut. And this space is exactly what the GPU depth-tests in:
- * `gl_Position.w` stays 1, so the rasterizer interpolates depth linearly across
- * *screen* coordinates, which makes every triangle planar here by construction.
+ * Usually only what shows of it (`shownPaper.ts`): each face's visible part, then
+ * the lines, with the hidden stretches of those kept and marked. A scene that keeps
+ * buried paper, or whose layers have an order ({@link
+ * MeshToPaperSceneOptions.layers}), needs every piece in painter's order, which a
+ * tree finds by cutting them (`bsp.ts`); so does one with too much paper to work
+ * out what shows. There hidden pieces are marked in place, and each face's pieces
+ * put back together where the order allows.
  *
- * Except under {@link MeshToPaperSceneOptions.layers}, which cuts in view
- * space. The warp is a central projection from the eye at `camDist`, and that
- * bends a *plane*: two triangles of one kernel plane are coplanar in view
- * space and not in this one, by a few percent of the model's radius at a
- * tilt, so a plane's stack of layers cannot be one coplanar node here and its
- * creases fall under their own faces. Measured on the folded fixtures, most
- * of a tilted figure's creases did. In view space the kernel's planes are
- * planes, the eye is a real point and the traversal is perspective-exact; the
- * cut points project onto the straight screen segment because the projection
- * is central (a cut point stays on its line to 1e-14 px). What that gives up
- * is the GPU's screen-linear depth — a second-order difference where two
- * planes nearly touch, which the window resolves by draw order rather than by
- * depth anyway.
+ * Both work in *screen* space, with a third axis that keeps flat paper flat there
+ * (`screenDepth`) — the space the GPU depth-tests in. Plain view depth will not
+ * do: a tilted face bulges in it between its corners, so a line drawn on a layer
+ * behind came out over the paper in front.
+ *
+ * Except under `layers`, where the tree cuts in view space: the kernel's
+ * `coplanarEps` is a distance there and the eye is a real point. A cut point
+ * projects onto the straight screen segment, the projection being central.
  */
 export function meshToPaperScene(
   positions: Float32Array,
@@ -336,12 +372,15 @@ export function meshToPaperScene(
     perspective,
   });
   // Where the tree cuts: see the note above. Under `layers` a crease has no
-  // nudge — it belongs to a layer of the plane it lies in, and its order there
+  // lift — it belongs to a layer of the plane it lies in, and its order there
   // says which.
   const cutPoints = (indices: readonly number[], crease: boolean): Vec3[] =>
     layers
       ? viewPoints(projected, indices)
-      : screenPoints(projected, indices, crease ? CREASE_DEPTH_BIAS_NDC * camera.depthRange : 0);
+      : screenPoints(projected, indices, camera, {
+          perspective,
+          lift: crease ? CREASE_LIFT * camera.depthRange : 0,
+        });
   const toScreen = (point: Vec3): ScenePoint =>
     layers ? projectViewPoint(point, camera, perspective) : [point[0], point[1]];
   // Collected even when faces are not drawn: they are what tells a line which
@@ -363,6 +402,55 @@ export function meshToPaperScene(
     linesAt[crease.to] = (linesAt[crease.to] ?? 0) + 1;
   }
 
+  /** A piece of a crease between two points of it, `vertexAt` placing the crease's own ends. */
+  const pieceOf =
+    (vertexAt: (vertex: number) => Vec3, carriesOn: boolean) =>
+    (index: number, ends: readonly Vec3[], hidden: boolean): PaperLineItem =>
+      lineItem(creases[index]!, ends, vertexAt, toScreen, {
+        hidden,
+        carriesOn,
+        boundary,
+        auxRuns: topology.auxRuns,
+        linesAt,
+        face: faceOfLine[index],
+      });
+
+  // No buried paper to keep, and no layers the caller has ordered.
+  if (!layers && !options.order && options.markHidden !== false && options.showFaces !== false) {
+    const place = (vertex: number): Vec3 => cutPoints([vertex], false)[0]!;
+    const paper: FoldedPaper = {
+      triangles: triangles.map(({ a, b, c }): PaperTriangle => [place(a), place(b), place(c)]),
+      covering: options.foldedOrder
+        ? coveringTriangles(options.foldedOrder, triangles, {
+            positions,
+            faceIndices: topology.faceIndices,
+          })
+        : triangles.map(() => []),
+    };
+    const lines = creases.map(({ from, to }, index): PaperLine => ({
+      a: place(from),
+      b: place(to),
+      on: owners[index]!,
+    }));
+    const faces = shownFaces(paper, triangles, attributes);
+    if (faces) {
+      const spans = shownSpans(lines, paper, CREASE_LIFT * camera.depthRange);
+      const points = [...paper.triangles, ...lines.map(({ a, b }) => [a, b])];
+      return {
+        bounds: pointBounds(points.map((ends) => ends.map(toScreen))) ?? NO_BOUNDS,
+        sheet,
+        items: withLines(
+          faces,
+          lines,
+          spans,
+          pieceOf(place, false),
+          DEPTH_STEP * camera.depthRange
+        ),
+        facesLeftOut: facesOf(attributes) - facesOf(faces),
+      };
+    }
+  }
+
   const items: BspItem[] = [];
   if (options.showFaces !== false) {
     triangles.forEach((triangle, index) => {
@@ -375,13 +463,6 @@ export function meshToPaperScene(
     });
   }
   creases.forEach((crease, index) => {
-    // Nudged toward the eye by the same amount the edge shader biases by, and
-    // for the same reason: a crease lies exactly on the boundary between two
-    // faces, and the nearer of those two is drawn after it. Without the bias
-    // that face's edge clips the crease down the middle, so it renders at a
-    // fraction of its width — measured at 0.1px of a declared 1.1px on the
-    // valley creases of a real model, while the mountains kept 0.9px, purely
-    // because of which side each one's nearer face fell on.
     items.push({
       kind: 1,
       ref: index,
@@ -390,15 +471,13 @@ export function meshToPaperScene(
     });
   });
   // In screen space depth is a plain comparison, so the view is orthographic
-  // and the eye sits infinitely far along +depth (nearer = larger depth); a
-  // line's ink is measured in page units there, which is what lets the tree
-  // leave it whole against a plane it only grazes — see
-  // `BuildBspOptions.edgeInk`. In view space the eye is where the shader puts
-  // it, at `camDist` along +depth, or as far as the orthographic fallback's.
+  // and the eye sits infinitely far along +depth (nearer = larger depth). In
+  // view space the eye is where the shader puts it, at `camDist` along +depth,
+  // or as far as the orthographic fallback's.
   const eye: Vec3 = [0, 0, layers && perspective ? camera.camDist : Number.MAX_SAFE_INTEGER];
   const tree = layers
     ? buildBsp(items, { edgeInk: 0, eye, coplanarEps: layers.coplanarEps, orderBeforeKind: true })
-    : buildBsp(items, { edgeInk: lineWidth / 2, eye });
+    : buildBsp(items, { edgeInk: CREASE_GRAZE_PX, eye });
   const traversed = traverseBsp(tree, eye);
   // Under `layers` a crease first follows its own face's piece. Then every
   // line is drawn as late as nothing covers it, as the GPU draws its creases
@@ -427,7 +506,13 @@ export function meshToPaperScene(
     ordered,
     ({ item, screen }): DrawShape =>
       item.kind === 1
-        ? { kind: 'line', a: screen[0]!, b: screen[1]! }
+        ? {
+            kind: 'line',
+            a: screen[0]!,
+            b: screen[1]!,
+            // Under `layers` the kernel's order says what lies over what.
+            under: !layers && creases[item.ref]!.assignment === EDGE_CODE.aux,
+          }
         : { kind: 'face', rings: [screen], group: attributes[item.ref]!.face },
     {
       // The widest pen, which is wider than the seam: a face no nearer a line
@@ -446,9 +531,9 @@ export function meshToPaperScene(
   );
   // A vertex where the tree cut — what an uncut end of a crease piece still
   // carries verbatim, whichever space the cut was made in.
-  const vertexAt = (vertex: number): Vec3 => cutPoints([vertex], true)[0]!;
+  const pieceAt = pieceOf((vertex) => cutPoints([vertex], true)[0]!, true);
   const bounds = pointBounds(pieces.map((piece) => piece.screen));
-  if (!bounds) return { bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 }, sheet, items: [] };
+  if (!bounds) return { bounds: NO_BOUNDS, sheet, items: [] };
 
   // The order says what covers what; it does not say what survives. Sampled on
   // the pieces rather than on merged outlines, because the test reads better on
@@ -492,9 +577,8 @@ export function meshToPaperScene(
     return {
       // A line never merges, and neither does a face whose group is missing.
       group: face ? face.face : -1,
-      // Compared, not assumed equal from the face: two triangles of one face
-      // shade alike up to floating-point noise, which this rounds away.
-      fill: face ? `${face.side}:${face.shade.toFixed(3)}` : '',
+      // Compared, not assumed equal from the face.
+      fill: face ? fillOf(face) : '',
       points: screen,
     };
   });
@@ -547,21 +631,7 @@ export function meshToPaperScene(
       out.push(faceItem(attributes[item.ref]!, [screen], isHidden));
       return;
     }
-    const crease = creases[item.ref]!;
-    out.push(
-      lineItem(
-        crease,
-        screen,
-        item.points,
-        vertexAt,
-        toScreen,
-        boundary,
-        topology.auxRuns,
-        linesAt,
-        faceOfLine[item.ref],
-        isHidden
-      )
-    );
+    out.push(pieceAt(item.ref, item.points, isHidden));
   });
 
   return { bounds, sheet, items: out };
@@ -569,17 +639,18 @@ export function meshToPaperScene(
 
 /**
  * A simulated mesh's scene with every line drawn as late as nothing covers
- * it, as {@link meshToPaperScene} draws them now: for a scene stored before it
- * did, whose faces still paint over the lines they only touch. Its faces are
- * read as the merged rings they are now, and its markup keeps its place, with
- * no line moved past it. A line such a capture marked buried and dropped,
- * painted over on both sides by the faces it ran between, stays gone.
+ * it, and its aux lines under the others they land among, as
+ * {@link meshToPaperScene} draws them now: for a scene stored before it did,
+ * whose faces still paint over the lines they only touch. Its faces are read as
+ * the merged rings they are now, and its markup keeps its place, with no line
+ * moved past it. A line such a capture marked buried and dropped, under another
+ * line or under the faces it ran between, stays gone.
  */
 export function withLinesDrawnLate(scene: PaperScene): PaperScene {
   const items = linesAsLateAsUncovered(scene.items, (item): DrawShape => {
     switch (item.kind) {
       case 'line':
-        return { kind: 'line', a: item.a, b: item.b };
+        return { kind: 'line', a: item.a, b: item.b, under: item.role === 'aux' };
       case 'face':
         return { kind: 'face', rings: item.rings };
       default:
@@ -769,6 +840,11 @@ interface TriangleAttributes {
   shade: number;
 }
 
+/** How a triangle is filled: two of one face shade alike up to rounding, which this takes away. */
+function fillOf({ side, shade }: TriangleAttributes): string {
+  return `${side}:${shade.toFixed(3)}`;
+}
+
 /** What every piece of a triangle inherits: its face, its side and its shade. */
 function triangleAttributes(
   triangles: readonly Triangle[],
@@ -797,6 +873,80 @@ function triangleAttributes(
         )
       : 1,
   }));
+}
+
+/**
+ * The faces of a picture that keeps no buried paper, far to near: what shows of each
+ * as one item, however many pieces it is in, apart where its shade changes. Null
+ * where the paper is too much to work out.
+ */
+function shownFaces(
+  paper: FoldedPaper,
+  triangles: readonly Triangle[],
+  attributes: readonly TriangleAttributes[]
+): PaperFaceItem[] | null {
+  const pieces = shownPieces(paper);
+  if (!pieces) return null;
+  pieces.sort((l, r) => triangles[l.triangle]!.depth - triangles[r.triangle]!.depth);
+  const faces = new Map<string, { own: TriangleAttributes; polygons: ShownPiece['polygon'][] }>();
+  for (const { triangle, polygon } of pieces) {
+    const own = attributes[triangle]!;
+    const key = `${own.face}:${fillOf(own)}`;
+    const face = faces.get(key);
+    if (face) face.polygons.push(polygon);
+    else faces.set(key, { own, polygons: [polygon] });
+  }
+  return [...faces.values()].flatMap(({ own, polygons }) => {
+    const rings = tiledOutline(polygons).map((ring) => ring.map(([x, y]): ScenePoint => [x, y]));
+    return rings.length > 0 ? [faceItem(own, rings, false)] : [];
+  });
+}
+
+/** How many source faces these are of. */
+function facesOf(of: ReadonlyArray<{ face: number }>): number {
+  return new Set(of.map(({ face }) => face)).size;
+}
+
+/**
+ * The lines of such a picture among its faces: over them what shows of each, far to
+ * near ({@link farToNear}) but the aux lines under the rest as the GPU draws them, and
+ * first of all what does not show, marked.
+ */
+function withLines(
+  faces: readonly PaperFaceItem[],
+  lines: readonly PaperLine[],
+  spans: readonly (readonly Span[])[],
+  pieceAt: (index: number, ends: readonly Vec3[], hidden: boolean) => PaperLineItem,
+  tie: number
+): PaperItem[] {
+  const pieces = (of: (index: number) => readonly Span[], hidden: boolean) =>
+    lines.flatMap((line, index) =>
+      of(index).map((span) => {
+        const [a, b] = stretchOf(line, span);
+        const item = pieceAt(index, [a, b], hidden);
+        return { a, b, pen: item.role, item };
+      })
+    );
+  const itemOf = ({ item }: { item: PaperLineItem }) => item;
+  const shown = pieces((index) => spans[index]!, false);
+  const aux = shown.filter(({ pen }) => pen === 'aux');
+  const rest = shown.filter(({ pen }) => pen !== 'aux');
+  return [
+    ...pieces((index) => outside(spans[index]!), true).map(itemOf),
+    ...faces,
+    ...[...aux, ...farToNear(rest, tie)].map(itemOf),
+  ];
+}
+
+/** A stretch of a line: its own end, to the bit, where it runs to one. */
+function stretchOf({ a, b }: PaperLine, [from, to]: Span): [Vec3, Vec3] {
+  const at = (t: number): Vec3 =>
+    t === 0
+      ? a
+      : t === 1
+        ? b
+        : [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  return [at(from), at(to)];
 }
 
 /** The triangles on each edge, keyed by the edge's vertex pair. */
@@ -881,15 +1031,25 @@ function faceItem(
 
 function lineItem(
   crease: Crease,
-  screen: readonly ScenePoint[],
   cut: readonly Vec3[],
   vertexAt: (vertex: number) => Vec3,
   toScreen: (point: Vec3) => ScenePoint,
-  boundary: Uint8Array,
-  auxRuns: Float32Array | undefined,
-  linesAt: Uint32Array,
-  face: number | undefined,
-  hidden: boolean
+  {
+    hidden,
+    carriesOn,
+    boundary,
+    auxRuns,
+    linesAt,
+    face,
+  }: {
+    hidden: boolean;
+    /** Whether another piece of the crease is drawn on from an end that is not the crease's own. */
+    carriesOn: boolean;
+    boundary: Uint8Array;
+    auxRuns: Float32Array | undefined;
+    linesAt: Uint32Array;
+    face: number | undefined;
+  }
 ): PaperLineItem {
   const role = roleOf(crease.assignment);
   // A cut leaves a piece ending mid-crease; that end is nobody's boundary, or
@@ -920,15 +1080,15 @@ function lineItem(
     ownsA && ownsB
       ? undefined
       : { a: toScreen(vertexAt(crease.from)), b: toScreen(vertexAt(crease.to)), onBoundary };
-  // A cut end is always a joint: the rest of the crease carries on from it.
-  // A vertex is one when another drawn line ends there too.
-  const joinedAt = (owns: boolean, vertex: number) => !owns || (linesAt[vertex] ?? 0) > 1;
+  // A vertex is a joint when another drawn line ends there too.
+  const joinedAt = (owns: boolean, vertex: number) =>
+    owns ? (linesAt[vertex] ?? 0) > 1 : carriesOn;
   const joined: [boolean, boolean] = [joinedAt(ownsA, crease.from), joinedAt(ownsB, crease.to)];
   return {
     kind: 'line',
     role,
-    a: screen[0]!,
-    b: screen[1]!,
+    a: toScreen(cut[0]!),
+    b: toScreen(cut[1]!),
     onBoundary: [ownsA && onBoundary[0], ownsB && onBoundary[1]],
     ...(whole ? { whole } : {}),
     ...(auxRuns && role === 'aux' ? { run: creaseRunAt(auxRuns, crease.edge) } : {}),
