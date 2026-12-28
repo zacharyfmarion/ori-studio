@@ -1,14 +1,13 @@
-/* A picture of Settings ▸ Paper (PaperPictureView.tsx): a canvas, and an SVG that fits it over that. */
+/*
+ * A picture of Settings ▸ Paper (PaperPictureView.tsx): a canvas, and an SVG that fits it over that.
+ * It is on white in every theme, and in the colours a person has forced.
+ */
 .picture {
   position: absolute;
   inset: 0;
   /* Whole ones, for the canvas (usePaintedCanvas.ts). */
   width: round(up, 100%, 1px);
   height: round(up, 100%, 1px);
-}
-
-/* A step is on a diagram's page, which is white in every theme, and in the colours a person has forced. */
-.picture[data-page] {
   background: #fff;
   forced-color-adjust: none;
 }
@@ -38,7 +37,11 @@
   stroke-width: 2.4px;
 }
 
-/* Pressed by their shape alone: with no paint, there is nothing for the browser to draw. */
+/*
+ * Pressed by their shape alone. A line is hidden, for the browser to draw nothing of it, and has a
+ * stroke all the same: Safari looks for one only in the box it has with its stroke, and without one
+ * the box of a line that is level or upright is empty.
+ */
 .targets {
   cursor: pointer;
   fill: none;
@@ -46,7 +49,9 @@
 }
 
 .targets > path[data-line] {
+  stroke: transparent;
   stroke-width: 11px;
+  visibility: hidden;
   pointer-events: stroke;
 }
 
@@ -59,14 +64,17 @@
 }
 
 .markTargets * {
-  fill: none;
-  stroke: none;
+  stroke: transparent;
   stroke-width: 14px;
-  pointer-events: all;
+  visibility: hidden;
+  pointer-events: stroke;
 }
 
+/* All of its last line, where a person has their text larger. */
 .text {
+  overflow: visible;
   pointer-events: none;
+  /* Not passed on to it: a browser sets it anew for what an SVG has of a page. */
   forced-color-adjust: none;
 }
 

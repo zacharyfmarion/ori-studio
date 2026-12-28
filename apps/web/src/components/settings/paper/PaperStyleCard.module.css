@@ -55,7 +55,9 @@
   height: 96px;
   overflow: hidden;
   border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
-  background: var(--bg-canvas);
+  /* As the pictures of the style in use are, in every theme. */
+  background: #fff;
+  forced-color-adjust: none;
 }
 
 .figure {

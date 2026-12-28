@@ -12,8 +12,10 @@
   margin: 0 8px;
 }
 
+/* Its colour is at the top, though the name in the other one takes two lines. */
 .well {
-  display: block;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   padding: 4px;
   border: 1px solid var(--border-default);

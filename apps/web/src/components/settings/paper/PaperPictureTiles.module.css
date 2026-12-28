@@ -82,7 +82,10 @@
   }
 }
 
-/* A narrow one has the caption all across, and the button in the corner of the picture. */
+/*
+ * A narrow one has the caption all across, and the button in the corner of the picture: a px over
+ * the caption, for the picture is in whole ones and comes as far as that past its place.
+ */
 @container tile (max-width: 259px) {
   .pictures .caption {
     grid-column: 1 / -1;
@@ -92,7 +95,7 @@
     z-index: 1;
     grid-area: 1 / 1 / auto / -1;
     place-self: end;
-    margin: 0;
+    margin: 0 0 -1px;
     border-radius: var(--radius);
     background: var(--bg-canvas);
   }

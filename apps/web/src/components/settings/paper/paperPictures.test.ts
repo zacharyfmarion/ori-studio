@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ScenePoint } from '../../../lib/paper/paperScene';
 import { DEFAULT_PAPER_STYLE, PT_TO_CSS_PX, type PaperStyle } from '../../../lib/paper/paperStyle';
 import stored from './paperPictures.json';
 import {
@@ -15,8 +16,9 @@ import {
   type PaperPictureId,
 } from './paperPictures';
 import {
-  colorOf,
   isPaperLinePart,
+  isPaperSidePart,
+  PAPER_SIDE_PARTS,
   penOf,
   type PaperLinePart,
   type PaperPart,
@@ -113,11 +115,13 @@ function painted(
   return paints;
 }
 
-/** Whose colour something is painted in. */
-const partIn = (style: PaperStyle, color: string) =>
-  COLORED.find((part) => colorOf(style, part) === color);
+/** Whose colour something is painted in, in the plain style. */
+const partIn = (color: string) =>
+  COLORED.find(
+    (part) => (isPaperSidePart(part) ? PLAIN.paper[part] : penOf(PLAIN, part).color) === color
+  );
 const partsPainted = (paints: Paint[]) =>
-  new Set(paints.map(({ color }) => partIn(PLAIN, color) ?? color));
+  new Set(paints.map(({ color }) => partIn(color) ?? color));
 /** The colours the paper is filled in. A line's round end is a filled circle. */
 const paperFills = (paints: Paint[]) =>
   new Set(
@@ -128,6 +132,28 @@ const paperFills = (paints: Paint[]) =>
 /** What a picture's paper and lines are drawn from. Its arrows are drawn over them. */
 const drawnOf = (id: PaperPictureId): Set<PaperPart> =>
   new Set([...PAPER_PICTURES[id].shows].filter((part) => part !== 'light' && part !== 'arrows'));
+
+/** Whether a point is in paper of these rings, which are filled even-odd. */
+const holds = (rings: ScenePoint[][], [x, y]: ScenePoint) =>
+  rings
+    .flatMap((ring) => ring.map((a, i) => [a, ring[(i + 1) % ring.length]!] as const))
+    .filter(
+      ([[ax, ay], [bx, by]]) => ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax
+    ).length %
+    2 ===
+  1;
+
+/** The lines of SVG path data that has only lines. */
+const linesOf = (path: string) =>
+  path.split('M').flatMap((run) => {
+    if (!run) return [];
+    const points = run
+      .replace('Z', '')
+      .split('L')
+      .map((point) => point.split(' ').map(Number) as unknown as ScenePoint);
+    if (run.endsWith('Z')) points.push(points[0]!);
+    return points.slice(1).map((to, i) => [points[i]!, to] as const);
+  });
 
 describe('the file of the pictures', () => {
   it('gives away the paper that shows and nothing else of its design', () => {
@@ -174,8 +200,9 @@ describe('the pictures', () => {
       PAPER_PICTURE_IDS.map((id) => [id, [...PAPER_PICTURES[id].shows].sort()])
     );
     expect(shows).toEqual({
-      pattern: ['auxCreases', 'edges', 'front', 'mountainFolds', 'valleyFolds'],
-      simulation: ['auxCreases', 'back', 'edges', 'front', 'light', 'mountainFolds', 'valleyFolds'],
+      // Its paper is white in every style: only its lines are drawn.
+      pattern: ['auxCreases', 'edges', 'mountainFolds', 'valleyFolds'],
+      simulation: ['back', 'edges', 'front', 'light', 'mountainFolds', 'valleyFolds'],
       folded: ['back', 'edges', 'front', 'light'],
       step: [
         'arrows',
@@ -213,7 +240,7 @@ describe('the pictures', () => {
       const widths = (paints: Paint[]) => {
         const found = new Map<PaperPart, Set<number>>();
         for (const { color, width } of paints) {
-          const part = partIn(PLAIN, color)!;
+          const part = partIn(color)!;
           if (width === null || !isPaperLinePart(part)) continue;
           found.set(part, (found.get(part) ?? new Set()).add(width));
         }
@@ -238,7 +265,7 @@ describe('the pictures', () => {
         const pointing = painted(id, PLAIN, { pointedOut });
         expect(pointing.map((paint) => ({ ...paint, alpha: 1 }))).toEqual(plain);
         for (const { color, alpha } of pointing) {
-          const part = partIn(PLAIN, color)!;
+          const part = partIn(color)!;
           expect(alpha).toBe(isPaperLinePart(part) && part !== pointedOut ? STEPPED_BACK : 1);
         }
       }
@@ -248,6 +275,22 @@ describe('the pictures', () => {
       }
     }
   );
+
+  it.each(PAPER_SIDE_PARTS)('outline the %s all along where it ends, and nowhere else', (side) => {
+    for (const { items, rims } of Object.values(PAPER_PICTURES)) {
+      const topDown = [...items].reverse();
+      const showing = (point: ScenePoint) =>
+        topDown.find(({ item }) => item.kind === 'face' && holds(item.rings, point))?.part;
+      for (const [[ax, ay], [bx, by]] of linesOf(rims[side])) {
+        const length = Math.hypot(bx - ax, by - ay);
+        const beside = [1, -1].map((hand): ScenePoint => [
+          (ax + bx) / 2 - (hand * (by - ay)) / length,
+          (ay + by) / 2 + (hand * (bx - ax)) / length,
+        ]);
+        expect(beside.map((point) => showing(point) === side).sort()).toEqual([false, true]);
+      }
+    }
+  });
 
   it('shade folded paper by the style’s light, and never the sheet', () => {
     const lit = { ...PLAIN, light: { ...DEFAULT_PAPER_STYLE.light, enabled: true } };
@@ -273,7 +316,7 @@ describe('the pictures', () => {
       );
     const found = (id: PaperPictureId, auxShows: boolean) =>
       isInPicture(PAPER_PICTURES[id], { foldsAsEdges: false, auxShows }, 'auxCreases');
-    for (const id of ['pattern', 'simulation', 'step'] as const) {
+    for (const id of ['pattern', 'step'] as const) {
       expect([drawn(id, PLAIN), pressed(id, true), found(id, true)]).toEqual([true, true, true]);
       const still = id === 'step';
       expect([drawn(id, hidden), pressed(id, false), found(id, false)]).toEqual([

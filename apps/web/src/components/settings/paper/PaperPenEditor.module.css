@@ -4,9 +4,10 @@
   gap: 12px;
 }
 
+/* The names have the same room, for the controls to line up; a longer one has what it needs. */
 .row {
   display: grid;
-  grid-template-columns: 52px minmax(0, 1fr);
+  grid-template-columns: minmax(52px, max-content) minmax(0, 1fr);
   align-items: center;
   gap: 12px;
   min-height: 28px;
@@ -15,7 +16,6 @@
 .label {
   color: var(--text-secondary);
   font-size: 13px;
-  overflow-wrap: anywhere;
 }
 
 .row[data-tall] {
@@ -97,7 +97,7 @@
   }
 
   .row {
-    grid-template-columns: 58px minmax(0, 1fr);
+    grid-template-columns: minmax(58px, max-content) minmax(0, 1fr);
     min-height: var(--touch-target);
   }
 

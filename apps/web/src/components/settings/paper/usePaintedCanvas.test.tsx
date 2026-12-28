@@ -48,31 +48,86 @@ const show = (paint: Paint) => act(() => root.render(<Painted paint={paint} />))
 const canvas = () => host.querySelector('canvas')!;
 const size = () => [canvas().width, canvas().height];
 
+/** Something to paint with, and each size it was given and at what scale. */
+function painter() {
+  const painted: { box: number[]; scale: number[] }[] = [];
+  const paint: Paint = (context, ...box) => {
+    const { a, d } = context.getTransform();
+    painted.push({ box, scale: [a, d] });
+  };
+  return { paint, painted };
+}
+
 describe('a painted canvas', () => {
-  it('has the px of the screen its box covers, and is painted in the px of its box', () => {
-    // From 623.5 to 917: the browser has its top on 624.
-    const { frame } = paintedCanvases({ left: 10, top: 623.5, width: 385, height: 293.5 });
-    const paint = vi.fn<Paint>();
+  it('has the px of the screen that the browser says its box covers, also once it moves', () => {
+    vi.stubGlobal('devicePixelRatio', 1.25);
+    // 477.5 of them across: one more or fewer by where it starts.
+    const covers = { width: 477, height: 366 };
+    const { frame } = paintedCanvases({ width: 382, height: 293, covers });
+    const { paint, painted } = painter();
     show(paint);
-    expect(paint).not.toHaveBeenCalled();
+    expect(painted).toEqual([]);
     frame();
-    expect(size()).toEqual([385, 293]);
-    expect(paint.mock.calls.map(([, ...box]) => box)).toEqual([[385, 293.5]]);
+    expect(size()).toEqual([477, 366]);
+    expect(painted).toEqual([{ box: [382, 293], scale: [477 / 382, 366 / 293] }]);
+    covers.width = 478;
+    frame();
+    expect([size(), painted.length]).toEqual([[478, 366], 2]);
+    frame();
+    expect(painted).toHaveLength(2);
+  });
+
+  it('works them out for Safari, which does not say', () => {
+    vi.stubGlobal('devicePixelRatio', 2);
+    const { box, frame } = paintedCanvases({ width: 382, height: 293 });
+    const { paint, painted } = painter();
+    show(paint);
+    frame();
+    expect(size()).toEqual([764, 586]);
+    expect(painted).toEqual([{ box: [382, 293], scale: [2, 2] }]);
+    box.width = 400;
+    frame();
+    expect(size()).toEqual([800, 586]);
+    expect(painted.at(-1)).toEqual({ box: [400, 293], scale: [2, 2] });
+  });
+
+  it('works them out for Chrome’s device mode, which says the box’s own', () => {
+    vi.stubGlobal('devicePixelRatio', 3);
+    const { frame } = paintedCanvases({
+      width: 382,
+      height: 293,
+      covers: { width: 382, height: 293 },
+    });
+    show(painter().paint);
+    frame();
+    expect(size()).toEqual([1146, 879]);
   });
 
   it('is painted again for each density the screen comes to', () => {
-    const { frame } = paintedCanvases({ left: 10, top: 623.5, width: 385, height: 293.5 });
-    const paint = vi.fn<Paint>();
+    const { frame } = paintedCanvases({ width: 385, height: 294 });
+    const { paint, painted } = painter();
     show(paint);
     frame();
     moveTo(2);
     frame();
-    expect([size(), paint.mock.calls.length]).toEqual([[770, 587], 2]);
+    expect([size(), painted.at(-1)!.scale, painted.length]).toEqual([[770, 588], [2, 2], 2]);
     moveTo(1);
     frame();
-    expect([size(), paint.mock.calls.length]).toEqual([[385, 293], 3]);
+    expect([size(), painted.at(-1)!.scale, painted.length]).toEqual([[385, 294], [1, 1], 3]);
     act(() => root.render(null));
     expect(waiting.size).toBe(0);
+  });
+
+  it('is painted again when the page is zoomed in Safari, which tells no query of it', () => {
+    vi.stubGlobal('devicePixelRatio', 2);
+    const { box, frame } = paintedCanvases({ width: 382, height: 293 });
+    show(painter().paint);
+    frame();
+    vi.stubGlobal('devicePixelRatio', 2.5);
+    Object.assign(box, { width: 306, height: 234 });
+    act(() => void window.dispatchEvent(new Event('resize')));
+    frame();
+    expect(size()).toEqual([765, 585]);
   });
 
   it('is painted once a frame, with the last of what it was to be painted with', () => {
@@ -87,14 +142,13 @@ describe('a painted canvas', () => {
   });
 
   it('waits for its box to have a size', () => {
-    const { box, frame } = paintedCanvases({ left: 0, top: 0, width: 0, height: 0 });
-    const paint = vi.fn<Paint>();
+    const { box, frame } = paintedCanvases({ width: 0, height: 0 });
+    const { paint, painted } = painter();
     show(paint);
     frame();
-    expect(paint).not.toHaveBeenCalled();
+    expect(painted).toEqual([]);
     Object.assign(box, { width: 40, height: 30 });
-    moveTo(2);
     frame();
-    expect([size(), paint.mock.calls.length]).toEqual([[80, 60], 1]);
+    expect(painted.map((each) => each.box)).toEqual([[40, 30]]);
   });
 });

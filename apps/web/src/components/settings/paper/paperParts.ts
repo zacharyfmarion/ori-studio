@@ -8,7 +8,6 @@
 import {
   getPaperStyleField,
   setPaperStyleField,
-  type Hex,
   type PaperStyle,
   type PaperStyleField,
   type Pen,
@@ -60,8 +59,4 @@ export function withPen(style: PaperStyle, part: PaperLinePart, pen: Pen): Paper
 /** The field a side's or a line's colour is in. */
 export function colorField(part: PaperSidePart | PaperLinePart): PaperStyleField {
   return isPaperSidePart(part) ? `paper.${part}` : penField(part);
-}
-
-export function colorOf(style: PaperStyle, part: PaperSidePart | PaperLinePart): Hex {
-  return isPaperSidePart(part) ? style.paper[part] : penOf(style, part).color;
 }

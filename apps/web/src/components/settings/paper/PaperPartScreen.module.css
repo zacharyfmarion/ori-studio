@@ -22,9 +22,10 @@
   justify-self: start;
 }
 
-/* A long one takes a second line. */
+/* A long one takes a second line, before it is up against Back or Undo. */
 .title {
   margin: 0;
+  padding: 0 8px;
   color: var(--text-primary);
   font-size: 16px;
   font-weight: 700;

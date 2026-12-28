@@ -32,7 +32,7 @@ function pictureDescription(t: TFunction, id: PaperPictureId): string {
     case 'simulation':
       return t(
         'dialogs:settings.paper.picture.simulationAlt',
-        'A crane’s base part way through its collapse, in this style'
+        'A Miura fold part way through folding, in this style'
       );
     case 'folded':
       return t('dialogs:settings.paper.picture.foldedAlt', 'A folded penguin in this style');
@@ -88,7 +88,6 @@ export const PaperPictureView = memo(function PaperPictureView({
       className={styles.picture}
       role="img"
       aria-label={pictureDescription(t, id)}
-      data-page={id === 'step' || undefined}
       data-pointed-out={pointedOut ?? undefined}
       onPointerOver={(event) => point(event, partAt(event.target))}
       onPointerLeave={(event) => point(event, null)}

@@ -109,11 +109,12 @@ describe('the history of the paper styles', () => {
 
   it('starts another step for a drag right after an undo', () => {
     const { steps, erode, to } = history();
+    steps.change(to(0.005));
     steps.change(to(0.01), 'erode');
     steps.undo();
     expect(steps.change(to(0.02), 'erode')).toBe(true);
     steps.undo();
-    expect(erode()).toBe(START.paperStyle.display.erode);
+    expect(erode()).toBe(0.005);
   });
 
   it('forgets what was undone once something else is changed', () => {

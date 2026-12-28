@@ -24,6 +24,10 @@
   background: none;
   color: var(--text-secondary);
   cursor: default;
+}
+
+/* The arrow alone: the keyboard may be on the button still, and its ring is to be seen. */
+.button[aria-disabled='true'] > svg {
   opacity: 0.35;
 }
 

@@ -285,12 +285,29 @@ describe('Settings ▸ Paper on a computer', () => {
           .map(({ id }) => id);
       expect([outlined('front'), outlined('back')]).toEqual([[], []]);
       pointer('pointerover', partButton('front'));
-      expect([outlined('front'), outlined('back')]).toEqual([
-        ['pattern', 'simulation', 'folded'],
-        [],
-      ]);
+      expect([outlined('front'), outlined('back')]).toEqual([['simulation', 'folded'], []]);
       pointer('pointerover', partButton('back'));
       expect([outlined('front'), outlined('back')]).toEqual([[], ['simulation', 'folded', 'step']]);
+    });
+
+    it('has the other lines step back in the pictures that have it, and each stays as wide', () => {
+      const { frame, last } = paintedCanvases();
+      show();
+      /** How the lines of a picture are drawn: how much of them shows, and their widths. */
+      const lines = (id: PaperPictureId) => {
+        act(frame);
+        const strokes = last(picture(id).querySelector('canvas')!).filter(({ width }) => width);
+        const all = (of: 'alpha' | 'width') => [...new Set(strokes.map((each) => each[of]))].sort();
+        return { shows: all('alpha'), widths: all('width') };
+      };
+      const [pattern, folded] = [lines('pattern'), lines('folded')];
+      expect(pattern.shows).toEqual([1]);
+      expect(pattern.widths.length).toBeGreaterThan(1);
+      pointer('pointerover', partButton('mountainFolds'));
+      expect(lines('pattern')).toEqual({ ...pattern, shows: [STEPPED_BACK, 1] });
+      expect(lines('folded')).toEqual(folded);
+      pointer('pointerout', partButton('mountainFolds'));
+      expect(lines('pattern')).toEqual(pattern);
     });
 
     it('has a step’s arrows step back as its lines do, but for their own row', () => {
@@ -348,11 +365,6 @@ describe('Settings ▸ Paper on a computer', () => {
     expect(widest(onCard!)).toBeGreaterThan(2 * widest(large!));
   });
 
-  it('has the step on a page, as a diagram has it, and no other picture', () => {
-    show();
-    expect([...host.querySelectorAll('[data-page]')].map(pictureOf)).toEqual(['step']);
-  });
-
   it('draws the row that is dragged again at each move, and no other', () => {
     show();
     press(partButton('valleyFolds'));
@@ -373,7 +385,55 @@ describe('Settings ▸ Paper on a computer', () => {
       const [behind, over] = sides.map((side) => Number(side.getAttribute('width')));
       expect(over).toBe(behind! / 2);
       expect(lineIn(part).getAttribute('stroke')).toBe(onScreen()[part].color);
+      // Over them both.
+      expect(lineIn(part).previousElementSibling).toBe(sides.at(-1));
     }
+  });
+
+  it('opens with the style in use in sight, however many there are', () => {
+    /** Where the card in use ends, in a strip that ends at 600. */
+    let end = 900;
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        return { right: this.dataset.inUse === undefined ? 600 : end } as DOMRect;
+      });
+    const strip = () => byRole(host, 'group', 'Paper styles');
+    show();
+    expect(strip().scrollLeft).toBe(340);
+    act(() => root.render(null));
+    end = 300;
+    show();
+    expect(strip().scrollLeft).toBe(0);
+    rect.mockRestore();
+  });
+
+  it('has all of a card in sight that the keyboard comes to, and leaves one that is pressed', () => {
+    show();
+    const brought: Element[] = [];
+    const into = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
+      this: Element
+    ) {
+      brought.push(this);
+    });
+    /** Whether the keyboard is on something for a key, and not for a press on it. */
+    let byKey = true;
+    const { matches } = Element.prototype;
+    const visibly = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
+      this: Element,
+      selector
+    ) {
+      return selector === ':focus-visible' ? byKey : matches.call(this, selector);
+    });
+    const add = host.querySelector<HTMLElement>('[data-new-paper-style]')!;
+    act(() => card('Diagram').focus());
+    act(() => button('More for Default').focus());
+    act(() => add.focus());
+    byKey = false;
+    act(() => card('Diagram').focus());
+    expect(brought).toEqual([card('Diagram').parentElement, card('Default').parentElement, add]);
+    visibly.mockRestore();
+    into.mockRestore();
   });
 
   it('says which styles are built in, and that a change makes a copy of one', () => {
@@ -725,6 +785,15 @@ describe('Settings ▸ Paper on a phone', () => {
     expect(setOwnBack).toHaveBeenLastCalledWith(false);
     expect(partOf(document.activeElement)).toBe('valleyFolds');
     expect(scroll().scrollTop).toBe(420);
+  });
+
+  it('turns to a picture that has the part that opens, where the one on show does not', () => {
+    show({ phone: true });
+    press(partButton('front'));
+    expect(view()).toBe('simulation');
+    press(button('Back'));
+    press(partButton('arrows'));
+    expect(view()).toBe('step');
   });
 
   it('starts at the top of a part, also of one picked in the picture while another is open', () => {

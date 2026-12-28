@@ -33,7 +33,22 @@
   margin: -3px;
   padding: 3px;
   overflow-x: auto;
+  /* What the keyboard comes to is clear of a faded end. */
+  scroll-padding-inline: 40px;
   scrollbar-width: thin;
+}
+
+/* It fades where it goes on: it can end between two cards, and a Mac hides the bar. */
+.strip[data-goes-on='start'] {
+  mask-image: linear-gradient(to right, transparent, #000 36px);
+}
+
+.strip[data-goes-on='end'] {
+  mask-image: linear-gradient(to left, transparent, #000 36px);
+}
+
+.strip[data-goes-on='both'] {
+  mask-image: linear-gradient(to right, transparent, #000 36px calc(100% - 36px), transparent);
 }
 
 @media (max-width: 899px) {

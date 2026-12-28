@@ -8,10 +8,12 @@
  * each line is, and which way each lit face is turned. The settings page paints them with the
  * app's own painter, so a change of colour, pen or light shows as it will everywhere else.
  *
- * ## Three are the example crane, and one is a penguin
+ * ## A crane, a Miura fold and a penguin
  *
- * The pattern, the simulation and the step come from the crane the app ships
+ * The pattern and the step come from the crane the app ships
  * (`apps/web/public/examples/Crane.osf`), from the steps of its diagram that show them.
+ *
+ * The simulation is Koryo Miura's fold, on a square sheet: its crease pattern is made here.
  *
  * The folded figure is Brandon Wong's penguin, which the start screen shows too and
  * credits (`apps/web/src/components/start/startFigures.ts`): folded in 3D by the kernel, as
@@ -51,8 +53,17 @@ const COLLAPSE_STEP = 7;
 /** The last step folded from a crease pattern: the one with every crease of the crane on it. */
 const WHOLE_PATTERN_STEP = 32;
 
-/** The crane's base part way through its collapse, turned so that both sides of the paper show. */
-const HALFWAY = { step: 8, foldPercent: 72, view: { yaw: -1.2, pitch: 0.9, zoom: 1 } };
+/**
+ * The Miura fold: how many zigzags and rows of it, how far a zigzag goes to the side in heights of a
+ * row, and how far it is folded. Looked at over its near edge, which shows the back of the paper too.
+ */
+const MIURA = {
+  zigzags: 6,
+  rows: 6,
+  lean: 0.5,
+  foldPercent: 72,
+  view: { yaw: 1.35, pitch: -1.1, zoom: 1 },
+};
 
 /**
  * How the penguin is looked at. Upright, and a little from above, so that its beak, its
@@ -105,7 +116,7 @@ async function openCrane(load) {
   };
 }
 
-/** The crane's whole crease pattern, its coloured side up: its folds in the fold pens. */
+/** The lines of the crane's whole crease pattern, its coloured side up: its folds in the fold pens. */
 async function patternPicture(load, crane) {
   const { creasePatternScene } = await load('/src/diagram/capture/creasePatternScene.ts');
   const creases = crane.creasesOf(WHOLE_PATTERN_STEP);
@@ -113,24 +124,54 @@ async function patternPicture(load, crane) {
   const roles = { 'diagram-mountain': 'mountain', 'diagram-valley': 'valley' };
   return placed({
     ...scene,
-    items: scene.items.map((item) =>
-      item.kind === 'line' ? { ...item, role: roles[item.role] ?? item.role } : item
-    ),
+    items: scene.items
+      .filter((item) => item.kind === 'line')
+      .map((item) => ({ ...item, role: roles[item.role] ?? item.role })),
   });
 }
 
-/** The crease pattern of the crane's collapse in the app's simulator, part way through it. */
-async function simulationPicture(load, crane) {
+/**
+ * The crease pattern of a Miura fold, as FOLD: straight creases across the sheet and zigzags up it,
+ * mountain and valley by turns.
+ */
+function miuraPattern({ zigzags, rows, lean }) {
+  const kind = (n) => (n % 2 === 0 ? 'M' : 'V');
+  const fold = { vertices_coords: [], edges_vertices: [], edges_assignment: [] };
+  // The sheet's left side, the zigzags, each in the middle of its share of the sheet, and the right side.
+  const right = zigzags + 1;
+  const corner = (line, row) => row * (right + 1) + line;
+  const crease = (from, to, assignment) => {
+    fold.edges_vertices.push([from, to]);
+    fold.edges_assignment.push(assignment);
+  };
+  for (let row = 0; row <= rows; row += 1) {
+    for (let line = 0; line <= right; line += 1) {
+      const onSide = line === 0 || line === right;
+      const x = onSide
+        ? line / right
+        : (line - 0.5) / zigzags + (kind(row) === 'M' ? -1 : 1) * (lean / rows / 2);
+      fold.vertices_coords.push([x, row / rows]);
+      if (line < right)
+        crease(
+          corner(line, row),
+          corner(line + 1, row),
+          row === 0 || row === rows ? 'B' : kind(line + row)
+        );
+      if (row < rows)
+        crease(corner(line, row), corner(line, row + 1), onSide ? 'B' : kind(line - 1));
+    }
+  }
+  return fold;
+}
+
+/** A Miura fold in the app's simulator, part way through its folding. */
+async function simulationPicture(load) {
   const simulator = await load(join(REPO, 'packages/origami-simulator/src/index.ts'));
   const { parseImportedCreasePatternFromFold } = await load('/src/lib/creasePatternImport.ts');
   const { foldScaledForSolver } = await load('/src/simulator/simulatorSession.ts');
-  const { withWholeCreases } = await load('/src/lib/paper/wholeCreases.ts');
-  const { step, foldPercent, view } = HALFWAY;
 
-  const { scopedLineIds } = crane.creasesOf(step);
-  const fold = JSON.parse(await crane.pattern.exportLines(scopedLineIds));
-  const source = { format: 'fold', filename: 'Crane.fold', path: null };
-  const { foldArtifacts } = parseImportedCreasePatternFromFold(fold, source);
+  const source = { format: 'fold', filename: 'Miura.fold', path: null };
+  const { foldArtifacts } = parseImportedCreasePatternFromFold(miuraPattern(MIURA), source);
   const model = new simulator.OrigamiModel(
     simulator.prepareFoldModel(foldScaledForSolver(foldArtifacts.simulation_model.fold), {
       triangulate: true,
@@ -139,34 +180,50 @@ async function simulationPicture(load, crane) {
   );
   // Raised as a hand on the slider raises it, and left to come to rest.
   const solver = new simulator.ReferenceSolver(model, { foldPercent: 0 });
-  for (let percent = 0; percent < foldPercent; percent += 0.5) {
+  for (let percent = 0; percent < MIURA.foldPercent; percent += 0.5) {
     solver.setFoldPercent(percent);
     solver.step(60);
   }
-  solver.setFoldPercent(foldPercent);
+  solver.setFoldPercent(MIURA.foldPercent);
   solver.step(6000);
 
   const positions = Float32Array.from(model.positions);
   const topology = simulator.meshTopologyFor(model.prepared);
+  const center = simulator.centroid(positions);
   const camera = simulator.cameraUniforms(
-    view,
-    simulator.centroid(positions),
-    simulator.boundingRadius(positions, simulator.centroid(positions)),
+    MIURA.view,
+    center,
+    simulator.boundingRadius(positions, center),
     900,
     900
   );
-  const triangles = topology.faceIndices.length / 3;
+  const faceGroups = simulator.sourceFaceGroups(topology);
   const scene = simulator.meshToPaperScene(positions, topology, camera, {
     sheet: simulator.sheetExtent(model.originalPositions),
-    // Every triangle a face of its own, for each to say which way it is turned.
-    faceGroups: Array.from({ length: triangles }, (_, triangle) => triangle),
+    faceGroups,
   });
   const corner = (index) =>
     simulator.toViewSpace(...positions.subarray(3 * index, 3 * index + 3), camera);
-  const normals = Array.from({ length: triangles }, (_, triangle) =>
-    normalOf([0, 1, 2].map((k) => corner(topology.faceIndices[3 * triangle + k])))
+  const triangles = Array.from(faceGroups, (_, triangle) =>
+    [0, 1, 2].map((k) => corner(topology.faceIndices[3 * triangle + k]))
   );
-  return placed(withWholeCreases(scene), (face) => normals[face.face]);
+  const trianglesOf = Map.groupBy(triangles.keys(), (triangle) => faceGroups[triangle]);
+
+  // A face with other paper between its pieces is painted in its pieces' places. The first of them
+  // brings the rest of it, or the page would show as a hairline wherever two of them meet.
+  const pieces = Map.groupBy(
+    scene.items.filter(({ kind, hidden }) => kind === 'face' && !hidden),
+    ({ face, side }) => `${face} ${side}`
+  );
+  const first = new Map(
+    [...pieces.values()].map((of) => [of[0], of.flatMap(({ rings }) => rings)])
+  );
+  const items = scene.items.map((item) =>
+    first.has(item) ? { ...item, rings: first.get(item) } : item
+  );
+  return placed({ ...scene, items }, ({ face }) =>
+    normalOf(trianglesOf.get(face).map((triangle) => triangles[triangle]))
+  );
 }
 
 /** The penguin folded in 3D, its layers spread: every fold an edge, as a folded figure draws it. */
@@ -197,18 +254,25 @@ async function foldedPicture(load, source) {
   ) {
     throw new Error('the figure and its fragments are not the same faces');
   }
-  const triangleOf = new Map(shown.map((face, k) => [face, fragments[k].triangle]));
-  const normal = (face) =>
-    normalOf(
-      projection.projected.triangles[triangleOf.get(face)].map((v) => projection.corners[v].view)
-    );
-  return placed(
-    {
-      ...scene,
-      items: scene.items.map((item) => (item.kind === 'line' ? { ...item, role: 'edge' } : item)),
-    },
-    normal
+  const pieces = shown.map((face, k) => ({
+    ...face,
+    corners: projection.projected.triangles[fragments[k].triangle].map(
+      (v) => projection.corners[v].view
+    ),
+  }));
+  // What shows of a face of the pattern is one face of several rings: filled one by one, its pieces
+  // would have a hairline of the page between them.
+  const faces = [...Map.groupBy(pieces, ({ face, side }) => `${face} ${side}`).values()].map(
+    (of) => ({
+      ...of[0],
+      rings: of.flatMap(({ rings }) => rings),
+      normal: normalOf(of.map(({ corners }) => corners)),
+    })
   );
+  const lines = scene.items
+    .filter((item) => item.kind === 'line')
+    .map((line) => ({ ...line, role: 'edge' }));
+  return placed({ ...scene, items: [...faces, ...lines] }, ({ normal }) => normal);
 }
 
 /** The collapse as the crane's diagram draws it, on the pale side, with its arrows. */
@@ -237,15 +301,22 @@ async function stepPicture(load, crane) {
 
 const share = (value) => Math.round(value * 1e4) / 1e4;
 
-/** A triangle's normal, turned to the eye and one long: view space, y up, z toward the eye. */
-function normalOf([a, b, c]) {
-  const u = b.map((v, i) => v - a[i]);
-  const v = c.map((w, i) => w - a[i]);
-  const cross = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-  const length = Math.hypot(...cross);
+/**
+ * Which way the paper of these triangles is turned on the whole, for a face bends a little: to the
+ * eye, and one long. View space, y up, z toward the eye.
+ */
+function normalOf(triangles) {
+  const sum = [0, 0, 0];
+  for (const [a, b, c] of triangles) {
+    const u = b.map((v, i) => v - a[i]);
+    const v = c.map((w, i) => w - a[i]);
+    const cross = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const toEye = cross[2] < 0 ? -1 : 1;
+    cross.forEach((w, i) => (sum[i] += toEye * w));
+  }
+  const length = Math.hypot(...sum);
   if (!(length > 0)) return [0, 0, 1];
-  const toEye = cross[2] < 0 ? -1 : 1;
-  return cross.map((w) => Math.round((toEye * w * 1e3) / length) / 1e3);
+  return sum.map((w) => Math.round((w * 1e3) / length) / 1e3);
 }
 
 /**
@@ -279,7 +350,7 @@ function placed(scene, normalOfFace = () => 0) {
   for (const item of shown) {
     if (item.kind === 'face') {
       const rings = item.rings
-        .map((ring) => cornersOf(flat(...ring)))
+        .map((ring) => cornersOf(ring.map((corner) => at(corner).map(round))).flat())
         .filter((ring) => ring.length);
       if (rings.length === 0) continue;
       items.push([item.side === 'back' ? 1 : 0, normalOfFace(item), ...rings]);
@@ -308,27 +379,34 @@ function placed(scene, normalOfFace = () => 0) {
 const min = (values) => values.reduce((least, value) => Math.min(least, value), Infinity);
 const max = (values) => values.reduce((most, value) => Math.max(most, value), -Infinity);
 
-/** A ring without the corners rounding brought together; empty when it holds no paper. */
-function cornersOf(ring) {
-  const kept = [];
-  for (let i = 0; i < ring.length; i += 2) {
-    const next = (i + 2) % ring.length;
-    if (ring[i] !== ring[next] || ring[i + 1] !== ring[next + 1]) kept.push(ring[i], ring[i + 1]);
-  }
-  let area = 0;
-  for (let i = 0; i < kept.length; i += 2) {
-    const j = (i + 2) % kept.length;
-    area += kept[i] * kept[j + 1] - kept[j] * kept[i + 1];
-  }
-  return Math.abs(area) > 1e-9 ? kept : [];
+/** The area in a ring, less than nothing when it goes round the other way. */
+function areaOf(ring) {
+  return ring.reduce((sum, [x, y], i) => {
+    const [nextX, nextY] = ring[(i + 1) % ring.length];
+    return sum + (x * nextY - nextX * y) / 2;
+  }, 0);
 }
+
+/**
+ * A ring without the corners rounding brought together; empty when it holds no paper. They all go
+ * round one way: Safari leaves a gap between two of one face that do not.
+ */
+function cornersOf(ring) {
+  const kept = ring.filter((corner, i) => distance(corner, ring[(i + 1) % ring.length]) > 0);
+  const area = areaOf(kept);
+  if (Math.abs(area) < 1e-9) return [];
+  return area > 0 ? kept : kept.toReversed();
+}
+
+/** How far to either side of an edge the paper is looked at: less of it than that is under the line. */
+const BESIDE = [0.4, 0.8, 1.2];
 
 /**
  * The outline of what shows of one side of the paper, as an SVG path: what the page rings when
  * that side's colour is pointed at.
  *
  * Every edge of every face is cut where it meets another, and a piece is kept where the side
- * showing is `side` to its left or to its right and not both.
+ * showing is `side` all along one hand of it and nowhere along the other.
  */
 function rimOf(faces, side) {
   const paper = faces.map(([shown, , ...rings]) => ({
@@ -354,8 +432,14 @@ function rimOf(faces, side) {
       const [from, to] = [cuts[i], cuts[i + 1]];
       if ((to - from) * length < 0.4) continue;
       const [x, y] = [a[0] + (dx * (from + to)) / 2, a[1] + (dy * (from + to)) / 2];
-      const [nx, ny] = [(-0.4 * dy) / length, (0.4 * dx) / length];
-      if ((showing([x + nx, y + ny]) === side) === (showing([x - nx, y - ny]) === side)) continue;
+      const [left, right] = [1, -1].map((hand) =>
+        BESIDE.map((far) => {
+          const by = (hand * far) / length;
+          return showing([x - by * dy, y + by * dx]) === side;
+        })
+      );
+      const parts = (one, other) => one.every(Boolean) && !other.some(Boolean);
+      if (!parts(left, right) && !parts(right, left)) continue;
       const ends = [from, to].map((t) => [round(a[0] + dx * t), round(a[1] + dy * t)]);
       kept.set([...ends].map(String).sort().join(' '), ends);
     }
@@ -425,13 +509,14 @@ function pathOf(pieces) {
   return path;
 }
 
-/** A run without the corners it goes straight through. */
+/** A run without the corners it goes straight through. Where it turns back on itself is an end of it. */
 function straightened(run) {
   const kept = [run[0]];
   for (let i = 1; i + 1 < run.length; i += 1) {
     const [a, b, c] = [kept.at(-1), run[i], run[i + 1]];
     const off = Math.abs((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0]));
-    if (off / Math.max(1e-6, distance(a, c)) > 0.25) kept.push(b);
+    const back = (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]) < 0;
+    if (back || off / Math.max(1e-6, distance(a, c)) > 0.25) kept.push(b);
   }
   return [...kept, run.at(-1)];
 }
@@ -463,7 +548,7 @@ async function main(argv) {
     const crane = await openCrane(load);
     return {
       pattern: await patternPicture(load, crane),
-      simulation: await simulationPicture(load, crane),
+      simulation: await simulationPicture(load),
       folded: await foldedPicture(load, options.penguin),
       step: await stepPicture(load, crane),
     };
