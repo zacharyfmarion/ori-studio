@@ -33,6 +33,23 @@ pub(super) enum CombinationInferenceFailure {
     Cancelled,
 }
 
+/// Why [`CombinationGenerator::process`] stopped before it had an answer.
+///
+/// Neither is `Ok(false)`, which means "no combination is left" and is a verdict
+/// about the paper.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum CombinationInterrupted {
+    /// The step allowance ran out.
+    Exhausted,
+    Cancelled,
+}
+
+impl From<crate::cancel::Cancelled> for CombinationInterrupted {
+    fn from(_: crate::cancel::Cancelled) -> Self {
+        Self::Cancelled
+    }
+}
+
 impl From<crate::cancel::Cancelled> for CombinationInferenceFailure {
     fn from(_: crate::cancel::Cancelled) -> Self {
         Self::Cancelled
@@ -258,7 +275,15 @@ impl CombinationGenerator {
 
     /// Port of `CombinationGenerator.process`: advance to the next valid
     /// combination of all constraints, or report that there is none left.
-    pub(super) fn process(&mut self) -> bool {
+    ///
+    /// One call can run for longer than anyone will wait, so it polls for a stop
+    /// on every step, as upstream does (`CombinationGenerator.java:120`), and
+    /// takes each step out of `steps_left` when there is an allowance. `None` is
+    /// upstream's unbounded loop.
+    pub(super) fn process(
+        &mut self,
+        steps_left: &mut Option<u64>,
+    ) -> Result<bool, CombinationInterrupted> {
         // Swap only while finding the first combination; after that the sequence
         // has to stay fixed, or we get the same combination again and again.
         let swap = self.count == 0;
@@ -267,10 +292,18 @@ impl CombinationGenerator {
         let end = self.constraints.len() + 1;
 
         if self.count != 0 && !self.backtrack(end) {
-            return false;
+            return Ok(false);
         }
         self.count += 1;
         loop {
+            // Site 6. One step walks the constraints, which costs far more than
+            // the poll.
+            crate::cancel::check()?;
+            if let Some(left) = steps_left {
+                *left = left
+                    .checked_sub(1)
+                    .ok_or(CombinationInterrupted::Exhausted)?;
+            }
             let mut depth = 0usize;
             let mut dead_end = false;
             self.ia.restore();
@@ -292,7 +325,7 @@ impl CombinationGenerator {
                 self.constraints[index].write(&mut self.ia);
             }
             if depth == 0 {
-                return true;
+                return Ok(true);
             }
 
             // Make sure to reset to the deepest depth.
@@ -300,7 +333,7 @@ impl CombinationGenerator {
             deepest = depth;
 
             if !dead_end && !self.backtrack(depth) {
-                return false;
+                return Ok(false);
             }
 
             if swap {
@@ -310,7 +343,7 @@ impl CombinationGenerator {
                 // that conflicts with this one.
                 let conflict = self.find_conflict(depth);
                 if !self.backtrack(conflict + 1) {
-                    return false;
+                    return Ok(false);
                 }
             }
         }
@@ -438,8 +471,8 @@ mod tests {
             &table(3, &[(0, 1)]),
         )
         .expect("consistent hierarchy");
-        assert!(generator.process());
-        assert!(!generator.process());
+        assert_eq!(generator.process(&mut None), Ok(true));
+        assert_eq!(generator.process(&mut None), Ok(false));
     }
 
     /// A subface whose known relations already cycle is upstream's
@@ -476,13 +509,13 @@ mod tests {
         )
         .expect("consistent hierarchy");
 
-        assert!(generator.process());
+        assert_eq!(generator.process(&mut None), Ok(true));
         // a-b-d: face 0 above face 1.
         assert_eq!(generator.ia.order_of(1, 2), Some(FaceOrder::Above));
-        assert!(generator.process());
+        assert_eq!(generator.process(&mut None), Ok(true));
         // b-d-a: face 2 above face 0.
         assert_eq!(generator.ia.order_of(3, 1), Some(FaceOrder::Above));
-        assert!(!generator.process());
+        assert_eq!(generator.process(&mut None), Ok(false));
     }
 
     /// A ternary constraint whose first option the hierarchy has already ruled
@@ -501,9 +534,65 @@ mod tests {
         )
         .expect("consistent hierarchy");
 
-        assert!(generator.process());
+        assert_eq!(generator.process(&mut None), Ok(true));
         assert_eq!(generator.ia.order_of(3, 1), Some(FaceOrder::Above));
-        assert!(!generator.process());
+        assert_eq!(generator.process(&mut None), Ok(false));
+    }
+
+    /// Running out of steps is its own outcome: `Ok(false)` would say that no
+    /// combination exists, and here two do.
+    #[test]
+    fn running_out_of_steps_is_not_running_out_of_combinations() {
+        let face_ids = [0usize, 1, 2];
+        let conditions = [condition(0, 1, 0, 2)];
+        let build = || {
+            CombinationGenerator::new(
+                &face_ids,
+                &face_id_map(&face_ids),
+                &conditions,
+                &[],
+                &table(3, &[]),
+            )
+            .expect("consistent hierarchy")
+        };
+
+        let mut steps = Some(0);
+        assert_eq!(
+            build().process(&mut steps),
+            Err(CombinationInterrupted::Exhausted)
+        );
+        let mut steps = Some(1);
+        assert_eq!(build().process(&mut steps), Ok(true));
+        assert_eq!(steps, Some(0), "a step comes out of the allowance");
+    }
+
+    /// A stop is seen inside `process`, which can be the only code running for
+    /// longer than anyone will wait, and is not an answer either.
+    #[test]
+    fn a_stop_is_seen_inside_process() {
+        struct Stopped;
+        impl crate::cancel::CancelSource for Stopped {
+            fn cancelled_run(&self) -> u32 {
+                1
+            }
+        }
+        let face_ids = [0usize, 1, 2];
+        let mut generator = CombinationGenerator::new(
+            &face_ids,
+            &face_id_map(&face_ids),
+            &[condition(0, 1, 0, 2)],
+            &[],
+            &table(3, &[]),
+        )
+        .expect("consistent hierarchy");
+        let _bound = crate::cancel::bind(Some(crate::cancel::CancelHandle::new(
+            std::sync::Arc::new(Stopped),
+            crate::cancel::RunId::new(1).expect("non-zero"),
+        )));
+        assert_eq!(
+            generator.process(&mut None),
+            Err(CombinationInterrupted::Cancelled)
+        );
     }
 
     /// The reduction handed to the permutation generator drops edges implied by
