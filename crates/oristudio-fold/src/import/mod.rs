@@ -114,7 +114,8 @@ use crate::witness::{Broken, WitnessOrder};
 
 use arrangement::{Kind, Placed};
 use keep::{Layers, kept_order};
-use placement::{Placement, Recovered};
+use placement::Placement;
+pub(crate) use placement::Recovered;
 #[cfg(feature = "kernel")]
 pub use spatial::{ImportedSpatial, OrderSource, Ordered3d, spatial_order_witnesses};
 
@@ -916,6 +917,16 @@ impl ImportedPattern {
         ImportedPattern::of_read(read(input, target)?)
     }
 
+    /// [`ImportedPattern::new`] with the pattern on the target's sheet as
+    /// `recovered` has it.
+    pub(crate) fn recovered(
+        input: &CreasePatternInput,
+        target: ImportTarget<'_>,
+        recovered: Recovered,
+    ) -> Result<ImportedPattern, ImportRefusal> {
+        ImportedPattern::of_read(read_on(input, target, recovered)?)
+    }
+
     /// The flat back half: the folding derived from the parts read.
     fn of_read(read: Read) -> Result<ImportedPattern, ImportRefusal> {
         let Read {
@@ -948,6 +959,15 @@ impl ImportedPattern {
 /// import always has: coordinates, the sheet, the creases, the face cap, the
 /// root's landing.
 fn read(input: &CreasePatternInput, target: ImportTarget<'_>) -> Result<Read, ImportRefusal> {
+    read_on(input, target, recover(input, target.sheet())?)
+}
+
+/// The sheet a pattern lands on, and how: `sequence`'s, or its own when there
+/// is none.
+pub(crate) fn recover(
+    input: &CreasePatternInput,
+    sequence: Option<&Sheet>,
+) -> Result<Recovered, ImportRefusal> {
     if let Some(segment) = input
         .segments
         .iter()
@@ -955,11 +975,20 @@ fn read(input: &CreasePatternInput, target: ImportTarget<'_>) -> Result<Read, Im
     {
         return Err(ImportRefusal::NotFinite { segment });
     }
+    placement::recover(input, sequence)
+}
+
+/// [`read`] past the sheet.
+fn read_on(
+    input: &CreasePatternInput,
+    target: ImportTarget<'_>,
+    recovered: Recovered,
+) -> Result<Read, ImportRefusal> {
     let Recovered {
         placement,
         sheet,
         shape,
-    } = placement::recover(input, target.sheet())?;
+    } = recovered;
     let mut drawn = Vec::new();
     let mut guides = Vec::new();
     let mut marks = Vec::new();

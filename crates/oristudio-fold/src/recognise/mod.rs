@@ -8,8 +8,9 @@
 //! each landed, or that it does not know. It never says a fold that does not
 //! lead to the pattern.
 //!
-//! 1. **The goal** ([`goal`]): the pattern as it folds after that state, seen
-//!    as its picture shows it, with the paper held that was ([`held`]).
+//! 1. **The goal** ([`goal`]): the pattern as it folds after that state, laid
+//!    on its sheet by its creases ([`laid`]) and seen as its picture shows it,
+//!    with the paper held that was ([`held`]).
 //! 2. **The change** ([`change`]): how each piece of the sheet moved, and
 //!    which creases were folded, opened or turned round. The patterns alone
 //!    say it.
@@ -29,6 +30,7 @@ mod drawn;
 mod fold;
 mod goal;
 mod held;
+mod laid;
 mod layers;
 mod moving;
 mod picture;
@@ -117,19 +119,20 @@ pub fn recognise(
     picture: &Picture,
     limits: &Limits,
 ) -> Result<Step, ImportRefusal> {
-    let open = match picture.open {
-        true => Some(creases::before_folding(pattern, from)?),
-        false => None,
-    };
+    let laid = from.map(|from| laid::after(from, pattern)).transpose()?;
+    let before = from.zip(laid.as_ref());
+    let open = picture
+        .open
+        .then(|| creases::before_folding(pattern, before));
     let pattern = open.as_ref().unwrap_or(pattern);
-    let Some(from) = from else {
+    let Some((from, laid)) = before else {
         let goal = Goal::first(pattern, picture)?;
         let step = goal
             .state(None, &limits.orders)
             .map(|state| goal.step(None, Done::Nothing, state));
         return step.ok_or_else(|| goal.refusal(&limits.orders));
     };
-    let (goal, most_held) = Goal::after(from, pattern, picture, &limits.orders)?;
+    let (goal, most_held) = Goal::after(from, pattern, laid, picture, &limits.orders)?;
     let is_known = |step: &Step| !matches!(step.done, Done::Unknown);
     let mut step = between(from, &goal, limits);
     if !step.as_ref().is_some_and(is_known)

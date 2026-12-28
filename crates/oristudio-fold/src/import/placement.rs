@@ -31,6 +31,7 @@ use oristudio_geometry::outline::{self, RefusalReason};
 use oristudio_geometry::{Frame, convex};
 
 use super::{CreasePatternInput, ImportKind, ImportRefusal, ImportSpace, UnsupportedShape};
+use crate::isometry::Isometry;
 use crate::numerics::TOL;
 use crate::sheet::{Sheet, SheetShape};
 
@@ -43,6 +44,8 @@ pub(super) struct Placement {
     /// reads.
     flip_y: bool,
     map: Map,
+    /// Then the sheet is turned onto itself ([`Recovered::turned`]).
+    turn: Option<Isometry>,
 }
 
 /// How the pattern, as drawn, lands on the sheet.
@@ -83,10 +86,25 @@ struct OutlineMap {
 }
 
 /// The sheet a pattern lands on, and how.
-pub(super) struct Recovered {
+#[derive(Debug, Clone)]
+pub(crate) struct Recovered {
     pub(super) placement: Placement,
     pub(super) sheet: Sheet,
     pub(super) shape: SheetShape,
+}
+
+impl Recovered {
+    /// The pattern another way round: turned on the sheet by `turn`, which
+    /// brings the sheet onto itself.
+    pub(crate) fn turned(mut self, turn: Isometry) -> Recovered {
+        self.placement.turn = Some(turn);
+        self
+    }
+
+    /// An input point in sheet coordinates.
+    pub(crate) fn to_sheet(&self, p: Point) -> Point {
+        self.placement.to_sheet(p)
+    }
 }
 
 /// The input's border segments chained into loops, in model space (y-down,
@@ -268,6 +286,7 @@ pub(super) fn recover(
                 scale: [sides[0] / turned[0], sides[1] / turned[1]],
                 sides,
             }),
+            turn: None,
         },
         sheet,
         shape,
@@ -304,6 +323,7 @@ fn by_corners(
         placement: Placement {
             flip_y,
             map: Map::Outline(map),
+            turn: None,
         },
         shape: SheetShape::Polygon {
             points: sheet.outline().to_vec(),
@@ -333,10 +353,11 @@ impl Placement {
     /// [`Self::to_sheet`] without its rounding.
     fn place(&self, p: Point) -> Point {
         let mirrored = [p[0], -p[1]];
-        match &self.map {
+        let q = match &self.map {
             Map::Frame(map) => map.apply(if self.flip_y { mirrored } else { p }),
             Map::Outline(map) => map.apply(if self.flip_y { p } else { mirrored }),
-        }
+        };
+        self.turn.map_or(q, |turn| turn.apply(q))
     }
 
     /// The same as a map, `x' = a x + b y + c`, `y' = d x + e y + f`, stored
@@ -355,6 +376,7 @@ impl Placement {
 
     /// A sheet point in the input's coordinates.
     pub(super) fn to_input(&self, p: Point) -> Point {
+        let p = self.turn.map_or(p, |turn| turn.inverse().apply(p));
         let mirror = match &self.map {
             Map::Frame(_) => self.flip_y,
             Map::Outline(_) => !self.flip_y,
@@ -639,6 +661,22 @@ mod tests {
         assert!(close(r.placement.to_input([0.5, 1.0]), [2.0, 0.0]));
         assert!(close(r.placement.to_input([0.1, 0.3]), [0.6, 0.8]));
         assert_eq!(r.sheet, tall);
+    }
+
+    #[test]
+    fn a_pattern_can_be_turned_on_its_sheet() {
+        let square = outline(
+            ImportSpace::Model,
+            &[[0.0, 0.0], [4.0, 0.0], [4.0, 4.0], [0.0, 4.0]],
+        );
+        // A quarter, counter-clockwise, about the middle.
+        let quarter = Isometry([0.0, -1.0, 1.0, 1.0, 0.0, 0.0]);
+        let r = recovered(&square, Some(&Sheet::square())).turned(quarter);
+        assert!(close(r.to_sheet([4.0, 4.0]), [1.0, 1.0]));
+        assert!(close(r.to_sheet([1.0, 3.0]), [0.75, 0.25]));
+        assert!(close(r.placement.to_input([0.75, 0.25]), [1.0, 3.0]));
+        let [a, b, c, d, e, f] = r.placement.affine();
+        assert!(close([a + 3.0 * b + c, d + 3.0 * e + f], [0.75, 0.25]));
     }
 
     #[test]

@@ -148,7 +148,7 @@ impl Symmetry {
 }
 
 /// The turns that bring a sheet onto itself, but for none.
-fn sheet_turns(outline: &[Point]) -> Vec<Isometry> {
+pub(super) fn sheet_turns(outline: &[Point]) -> Vec<Isometry> {
     let Some([x, y]) = convex::centroid(outline) else {
         return Vec::new();
     };

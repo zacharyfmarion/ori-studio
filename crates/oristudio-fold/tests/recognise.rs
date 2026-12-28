@@ -657,15 +657,26 @@ fn a_step_that_is_no_fold_is_unknown() {
 
 /// The step to `to`, its crease pattern drawn on a page, with y down.
 fn step_drawn(from: &State, to: &State, place: impl Fn(Point) -> Point) -> Step {
-    let mut pattern = pattern_of(to);
+    told_drawn(from, pattern_of(to), picture_of(to), place)
+}
+
+fn told_drawn(
+    from: &State,
+    mut pattern: CreasePatternInput,
+    mut picture: Picture,
+    place: impl Fn(Point) -> Point,
+) -> Step {
     pattern.space = ImportSpace::Model;
     for segment in &mut pattern.segments {
         segment.from = place(segment.from);
         segment.to = place(segment.to);
     }
-    let mut picture = picture_of(to);
+    // The page's x axis runs another way over paper that is drawn turned.
+    let [middle, right] = [[0.0, 0.0], [1.0, 0.0]].map(&place);
+    let turned = (middle[1] - right[1]).atan2(right[0] - middle[0]);
     for face in &mut picture.faces {
         face.at = place(face.at);
+        face.turn += if face.front { -turned } else { turned };
     }
     for p in picture.painted.iter_mut().flatten() {
         *p = place(*p);
@@ -690,13 +701,83 @@ fn a_pattern_is_read_wherever_it_is_drawn() {
 /// A long sheet drawn standing up is the same sheet.
 #[test]
 fn a_pattern_drawn_the_other_way_up_is_read_as_the_sheet_lies() {
+    let sheet = long_sheet();
+    let to = valley(&sheet, x_eq(0.3), [0.1, 0.5]);
+    let step = step_drawn(&sheet, &to, |[x, y]| [y * 400.0, x * 400.0]);
+    assert_eq!(named(&step), "valley");
+}
+
+fn long_sheet() -> State {
     let sheet = Sheet::rectangle(1.0, 0.6).map(|sheet| State::flat(sheet, StartSide::Front));
     let Ok(Ok(sheet)) = sheet else {
         panic!("{sheet:?}");
     };
-    let to = valley(&sheet, x_eq(0.3), [0.1, 0.5]);
-    let step = step_drawn(&sheet, &to, |[x, y]| [y * 400.0, x * 400.0]);
-    assert_eq!(named(&step), "valley");
+    sheet
+}
+
+/// `state` with a crease through all of it along each line.
+fn creased(state: &State, lines: impl IntoIterator<Item = Line>) -> State {
+    lines.into_iter().fold(state.clone(), |state, line| {
+        precrease(&state, &all(line, [0.99, 0.59], Direction::Valley)).state
+    })
+}
+
+/// Somebody can go on with a copy of the pattern that is turned round. The
+/// creases of the paper are all in it, and not one where it was.
+#[test]
+fn a_pattern_drawn_turned_round_lies_as_its_creases_do() {
+    let lines = [x_eq(0.15), x_eq(0.3), y_eq(0.1), y_eq(0.22)];
+    for sheet in [cases::square(), long_sheet()] {
+        let from = creased(&sheet, lines);
+        let to = valley(&from, x_eq(0.3), [0.1, 0.5]);
+        for quarters in 0..4 {
+            let place = |p: Point| {
+                let turn = |[x, y]: Point, _| [-y, x];
+                let [x, y] = (0..quarters).fold(p, turn);
+                [x * 400.0, -y * 400.0]
+            };
+            let step = step_drawn(&from, &to, place);
+            assert_eq!(named(&step), "valley", "{quarters}");
+            assert!(looks_like(&step.state, &to, Isometry::IDENTITY.0));
+
+            // Open, that fold only drawn on it.
+            let open = Picture {
+                open: true,
+                ..picture_of(&from)
+            };
+            let step = told_drawn(&from, pattern_of(&to), open, place);
+            assert_eq!(named(&step), "nothing");
+            assert!(looks_like(&step.state, &from, Isometry::IDENTITY.0));
+            let marks = step.state.crease_marks();
+            let is_on = |line: &Line, p| line.distance_to_point(p) < 1e-9;
+            let is_there = |line| marks.iter().any(|m| is_on(line, m.a) && is_on(line, m.b));
+            assert!(marks.len() == lines.len() && lines.iter().all(is_there));
+        }
+    }
+}
+
+/// It takes some creases, and most of them: folds can have been opened, left
+/// out of the pattern, and then made the other way.
+#[test]
+fn a_few_creases_do_not_say_that_a_pattern_is_drawn_turned() {
+    // It has a cross either way round, which cuts every other crease in two.
+    let square = creased(&cases::square(), [x_eq(0.5), y_eq(0.5)]);
+    let lines = [0.15, 0.3, 0.42, 0.55];
+    for (had, has, is_turned) in [(4, 4, true), (3, 3, false), (4, 2, false)] {
+        let from = creased(&square, lines[..had].iter().map(|&c| x_eq(c)));
+        let to = creased(&square, lines[..has].iter().map(|&c| y_eq(c)));
+        let [a, b, _, d, e, _] = step(&from, &to).laid;
+        let turn = if is_turned {
+            [0.0, 1.0, -1.0, 0.0]
+        } else {
+            [1.0, 0.0, 0.0, 1.0]
+        };
+        let same = [a, b, d, e]
+            .iter()
+            .zip(turn)
+            .all(|(k, l)| (k - l).abs() < 1e-9);
+        assert!(same, "{has} of {had}: {:?}", [a, b, d, e]);
+    }
 }
 
 #[test]

@@ -25,9 +25,7 @@ use super::fold::{Fold, Found};
 use crate::crease_marks::Extent;
 use crate::fold::section::clip_line;
 use crate::fold::{PlainFold, Seed};
-use crate::import::{
-    CreasePatternInput, ImportKind, ImportRefusal, ImportSegment, ImportTarget, ImportedPattern,
-};
+use crate::import::{CreasePatternInput, ImportKind, ImportSegment, Recovered};
 use crate::isometry::Isometry;
 use crate::numerics::{MIN_FEATURE, TOL};
 use crate::pattern::{CreaseKind, Letter};
@@ -69,11 +67,12 @@ pub(super) fn precreases(
 }
 
 /// `pattern` before any of its folds is made: a mountain or a valley is a
-/// crease where the paper of `before` has one, and nothing elsewhere.
+/// crease where the paper before the step has one, on whose sheet it is laid,
+/// and nothing elsewhere.
 pub(super) fn before_folding(
     pattern: &CreasePatternInput,
-    before: Option<&State>,
-) -> Result<CreasePatternInput, ImportRefusal> {
+    before: Option<(&State, &Recovered)>,
+) -> CreasePatternInput {
     let is_fold =
         |segment: &ImportSegment| matches!(segment.kind, ImportKind::Mountain | ImportKind::Valley);
     let (folds, rest) = pattern.segments.iter().cloned().partition(is_fold);
@@ -82,13 +81,12 @@ pub(super) fn before_folding(
         segments: rest,
     };
     let folds: Vec<ImportSegment> = folds;
-    let Some(before) = before.filter(|_| !folds.is_empty()) else {
-        return Ok(open);
+    let Some((before, laid)) = before.filter(|_| !folds.is_empty()) else {
+        return open;
     };
-    let placed = ImportedPattern::new(&open, ImportTarget::After(before))?;
     let known = Drawn::of_state(before);
     for ImportSegment { from, to, .. } in folds {
-        let creased = known.stretches([from, to].map(|p| placed.to_sheet(p)));
+        let creased = known.stretches([from, to].map(|p| laid.to_sheet(p)));
         open.segments.extend(creased.into_iter().map(|span| {
             let [from, to] = span.map(|u| between([from, to], u));
             let kind = ImportKind::CreaseMark {
@@ -97,7 +95,7 @@ pub(super) fn before_folding(
             ImportSegment { from, to, kind }
         }));
     }
-    Ok(open)
+    open
 }
 
 /// A piece of new crease in one face.

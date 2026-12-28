@@ -24,7 +24,9 @@ use super::symmetry::Symmetry;
 use super::{Done, Step};
 use crate::complete::{CompletionLimits, Completions, FixedKind, FixedPair};
 use crate::import::keep::{Layers, kept_order};
-use crate::import::{CreasePatternInput, HeldPoint, ImportRefusal, ImportTarget, ImportedPattern};
+use crate::import::{
+    CreasePatternInput, HeldPoint, ImportRefusal, ImportTarget, ImportedPattern, Recovered,
+};
 use crate::isometry::Isometry;
 use crate::pattern::FaceId;
 use crate::state::State;
@@ -56,16 +58,19 @@ impl Goal {
         Ok(Goal::seen_in(pattern, picture))
     }
 
-    /// `input` read after the state it follows, held the likeliest way; and
-    /// with the most paper held, when that holds less.
+    /// `input` read after the state it follows, on whose sheet it is `laid`,
+    /// held the likeliest way; and with the most paper held, when that holds
+    /// less.
     pub(super) fn after(
         state: &State,
         input: &CreasePatternInput,
+        laid: &Recovered,
         picture: &Picture,
         limits: &CompletionLimits,
     ) -> Result<(Goal, Option<Goal>), ImportRefusal> {
         let read = |after: &State, held: HeldPoint| -> Result<Goal, ImportRefusal> {
-            let pattern = ImportedPattern::new(input, ImportTarget::Holding { after, held })?;
+            let target = ImportTarget::Holding { after, held };
+            let pattern = ImportedPattern::recovered(input, target, laid.clone())?;
             Ok(Goal::seen_in(pattern, picture))
         };
         let as_it_is = read(state, HeldPoint::MostPaper)?;
