@@ -75,7 +75,7 @@ function renderClient(element: ReactElement): string {
  */
 function useTableFolds() {
   const set = (fields: PaperStyleOverrides) =>
-    useSettingsStore.getState().setPaperStyleFields('display', fields);
+    useSettingsStore.getState().setPaperStyleFields(fields);
   beforeEach(() => {
     const width = (DEFAULT_PAPER_STYLE.edges.width * 1.6) / 1.2;
     set({
@@ -645,7 +645,7 @@ describe('the folds on a card', () => {
     ],
   };
   const set = (fields: PaperStyleOverrides) =>
-    useSettingsStore.getState().setPaperStyleFields('display', fields);
+    useSettingsStore.getState().setPaperStyleFields(fields);
   afterEach(() => {
     set({
       mountainFolds: DEFAULT_PAPER_STYLE.mountainFolds,
@@ -735,7 +735,7 @@ describe('the aux-pen lines on a card', () => {
   const lines = (markup: string) => elements(markup, 'line');
   const crease = (markup: string) => lines(markup).find((line) => line.class?.includes('crease'));
   const setDisplay = (fields: PaperStyleOverrides) =>
-    useSettingsStore.getState().setPaperStyleFields('display', fields);
+    useSettingsStore.getState().setPaperStyleFields(fields);
 
   beforeEach(() => {
     setDisplay({

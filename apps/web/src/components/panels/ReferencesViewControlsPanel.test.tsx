@@ -71,7 +71,7 @@ beforeEach(() => {
 
 afterEach(() => {
   useSettingsStore.getState().setReferencesShowAuxCreases(null);
-  useSettingsStore.getState().setPaperStyleFields('display', {
+  useSettingsStore.getState().setPaperStyleFields({
     'auxCreases.visible': DEFAULT_PAPER_STYLE.auxCreases.visible,
   });
   if (root) act(() => root?.unmount());
@@ -202,11 +202,7 @@ describe('ReferencesViewControlsPanel', () => {
   // the reset.
   it('shows auxiliary creases as the paper style says until set, and switching back resets to it', () => {
     const style = (visible: boolean) =>
-      act(() =>
-        useSettingsStore
-          .getState()
-          .setPaperStyleFields('display', { 'auxCreases.visible': visible })
-      );
+      act(() => useSettingsStore.getState().setPaperStyleFields({ 'auxCreases.visible': visible }));
     style(true);
     const rendered = render();
     const aux = () => toggle(rendered, 'Show auxiliary creases');

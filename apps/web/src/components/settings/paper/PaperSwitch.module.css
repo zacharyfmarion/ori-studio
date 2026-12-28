@@ -1,0 +1,41 @@
+/* A switch in Settings ▸ Paper's sidebar (PaperSwitch.tsx). */
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 28px;
+  cursor: pointer;
+}
+
+.copy {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.label {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.note {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+/* WINDOW_FULL_SCREEN_QUERY (ui/ModalFrame.tsx). */
+@media (max-width: 720px), (max-height: 500px) {
+  .line {
+    min-height: var(--touch-target);
+  }
+
+  .label {
+    font-size: 15px;
+  }
+
+  .note {
+    font-size: 13px;
+  }
+}

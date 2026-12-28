@@ -132,9 +132,10 @@ describe('useSimulatorExport', () => {
   });
 
   it('takes the export style once it is set apart, with the object’s pins on top', async () => {
-    useSettingsStore.getState().setExportPaperStyleFollowsDisplay(false);
-    useSettingsStore.getState().setPaperStyleField('export', 'paper.front', '#123456');
-    useSettingsStore.getState().setPaperStyleField('display', 'paper.front', '#654321');
+    const { paperStyle } = useSettingsStore.getState();
+    const apart = { ...DEFAULT_PAPER_STYLE, paper: { front: '#123456', back: '#ffffff' } } as const;
+    useSettingsStore.setState({ paperStyle: { ...paperStyle, export: apart } });
+    useSettingsStore.getState().setPaperStyleField('paper.front', '#654321');
     const overrides = { 'paper.back': '#abcdef' } as const;
     await run(mount(async () => frozenFrame(), { surface: 'inline-simulation', overrides }));
     const target = request()!.target;

@@ -1,3 +1,5 @@
+import { isAppleMobilePlatform } from '../../platform/runtime';
+
 /**
  * Open the engine's colour picker for `input`. `showPicker()` is the way to ask
  * for it; a synthetic click is what older engines answer to. Both need the user
@@ -10,12 +12,16 @@
  * (`isShortcutEditingTarget`), and the picker leaves the focus on it when it
  * closes: a caller with nothing to hear from a blur keeps the focus on its own
  * control (`DiagramColorSelect`).
+ *
+ * iOS opens it only on a focused input, and says nothing when it doesn't. It
+ * also takes the focus off the input when its picker closes, so there it is
+ * always focused.
  */
 export function openColorPicker(
   input: HTMLInputElement,
   { focusInput = true }: { focusInput?: boolean } = {}
 ): void {
-  if (focusInput) input.focus();
+  if (focusInput || isAppleMobilePlatform()) input.focus();
   if (typeof input.showPicker === 'function') {
     try {
       input.showPicker();

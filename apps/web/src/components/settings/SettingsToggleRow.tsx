@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from 'react';
 import { Toggle } from '../ui/Toggle';
+import { SettingsRow } from './SettingsRow';
 
 export interface SettingsToggleRowProps {
   label: ReactNode;
@@ -29,9 +30,12 @@ export function SettingsToggleRow({
   const descriptionId = useId();
 
   return (
-    <div
-      className="settings-toggle-row"
-      data-disabled={disabled || undefined}
+    <SettingsRow
+      label={label}
+      labelId={labelId}
+      description={description}
+      descriptionId={descriptionId}
+      disabled={disabled}
       // Mouse convenience, replacing the hit target the `<label>` checkboxes
       // used to give the copy. Not focusable on purpose: the switch already is,
       // and a second tab stop would announce the same preference twice.
@@ -39,16 +43,6 @@ export function SettingsToggleRow({
         if (!disabled) onChange(!checked);
       }}
     >
-      <span className="settings-toggle-row__copy">
-        <span className="settings-toggle-row__label" id={labelId}>
-          {label}
-        </span>
-        {description !== undefined && (
-          <span className="settings-toggle-row__desc" id={descriptionId}>
-            {description}
-          </span>
-        )}
-      </span>
       <Toggle
         checked={checked}
         onChange={onChange}
@@ -59,6 +53,6 @@ export function SettingsToggleRow({
         // would toggle twice and land back where it started.
         onClick={(event) => event.stopPropagation()}
       />
-    </div>
+    </SettingsRow>
   );
 }

@@ -316,7 +316,7 @@ function ringsBox(rings: ReadonlyArray<ReadonlyArray<Point>>): Box | null {
 }
 
 /** Even-odd, over every ring: inside an odd number of them. */
-function insideRings(rings: ReadonlyArray<ReadonlyArray<Point>>, [x, y]: Point): boolean {
+export function insideRings(rings: ReadonlyArray<ReadonlyArray<Point>>, [x, y]: Point): boolean {
   let inside = false;
   for (const ring of rings) {
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {

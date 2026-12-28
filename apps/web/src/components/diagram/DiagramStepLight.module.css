@@ -10,3 +10,43 @@
   padding: 7px var(--space-3);
   border-bottom: 1px solid var(--border-subtle);
 }
+
+.aim {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  padding-top: 2px;
+}
+
+.angles {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.angle {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.angleName {
+  width: 64px;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
+.angleValue {
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.hint {
+  color: var(--text-tertiary);
+  font-size: 0.69rem;
+  line-height: 1.4;
+}

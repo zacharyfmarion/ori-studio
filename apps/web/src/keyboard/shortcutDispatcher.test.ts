@@ -4,6 +4,7 @@ import {
   handleShortcutKeyDown,
   isOpenLayerTarget,
   isShortcutBarrierTarget,
+  usesEscape,
 } from './shortcutDispatcher';
 import { SHORTCUT_DEFINITIONS } from './shortcuts';
 
@@ -380,6 +381,26 @@ describe('simulator scope', () => {
       expect(simulator).toHaveBeenCalledWith('simulator.tool.pin');
       expect(event.defaultPrevented).toBe(false);
     });
+  });
+});
+
+describe('what uses Escape itself', () => {
+  function input(type: string, value = ''): HTMLInputElement {
+    const field = document.createElement('input');
+    field.type = type;
+    field.value = value;
+    return field;
+  }
+
+  it('is a field that takes typing, and no slider or checkbox', () => {
+    const typed = [input('text'), input('number'), document.createElement('textarea')];
+    expect(typed.map(usesEscape)).toEqual([true, true, true]);
+    expect([input('range'), input('checkbox')].map(usesEscape)).toEqual([false, false]);
+  });
+
+  it('is a search field only while it has something to clear', () => {
+    expect(usesEscape(input('search', 'fold'))).toBe(true);
+    expect(usesEscape(input('search'))).toBe(false);
   });
 });
 

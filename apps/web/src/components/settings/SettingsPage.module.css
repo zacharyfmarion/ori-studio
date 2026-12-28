@@ -1,0 +1,59 @@
+/* A section of Settings: its groups in a column, each a heading over a card of rows (SettingsPage.tsx). */
+.page {
+  min-width: 0;
+  min-height: 0;
+  padding: 36px 40px 56px;
+  overflow-y: auto;
+}
+
+.column {
+  display: grid;
+  gap: 36px;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.column[data-wide] {
+  max-width: 920px;
+}
+
+.group {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.card {
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius);
+  background: var(--bg-primary);
+}
+
+.card > * + * {
+  border-top: 1px solid var(--border-subtle);
+}
+
+@media (max-width: 899px) {
+  .page {
+    padding: 28px 24px 40px;
+  }
+}
+
+/* WINDOW_FULL_SCREEN_QUERY (ui/ModalFrame.tsx). */
+@media (max-width: 720px), (max-height: 500px) {
+  .page {
+    padding: 20px 16px 40px;
+  }
+
+  .column {
+    gap: 28px;
+  }
+}

@@ -251,6 +251,7 @@
     "saved": "Экспортировано: {{name}}"
   },
   "paperPreset": {
+    "deleted": "Удалено: {{name}}",
     "exported": "Экспортировано: {{name}}",
     "invalidJson": "Этот файл не JSON",
     "notAPreset": "Этот файл не стиль бумаги: нужны название и стиль"
