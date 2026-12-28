@@ -10,7 +10,7 @@ import type { FoldEngineStateHandle } from '../../fold/engine/foldEnginePort';
 import type { FoldMotionLeg } from '../../fold/engine/foldEngineMotionWire';
 import type { FoldView } from '../../fold/engine/foldEngineWire';
 import type { FoldSessionWorker } from '../../fold/session/foldSession';
-import { legOf, paperOf, stillOf } from '../../fold/video/foldVideoPaper.fixtures';
+import { legOf, paperOf } from '../../fold/video/foldVideoPaper.fixtures';
 import {
   diagramOf,
   foldedStep,
@@ -56,6 +56,8 @@ const found = (done: RecognisedStep['done'], ...ops: FoldOp[]) =>
 
 const MOVES = legOf({ paper: paperOf([[[0, 0, 0]], [[1, 0, 0]]]) });
 const JUMPS: FoldMotionLeg = { ...MOVES, cut: 'no_path' };
+/** The paper of any state at rest. */
+const AT_REST = paperOf([[[1, 1, 0]]]);
 
 /** `step` is all it knows, and every motion is `leg`; what it is asked of those is in `asked`. */
 function recognisedAs(step: RecognisedStep | null, leg = MOVES) {
@@ -65,7 +67,7 @@ function recognisedAs(step: RecognisedStep | null, leg = MOVES) {
   const engine = {
     still: async (state: number) => {
       asked.push(`still ${state}`);
-      return stillOf([]);
+      return { view: LYING, paper: AT_REST };
     },
     motion: async (state: number) => {
       asked.push(`${state} and back`);
@@ -107,6 +109,17 @@ describe('a step that was recognised', () => {
     const played = await folded(BEFORE, stepOf('design'), inFold);
     expect(asked).toEqual(['2 and back']);
     expect(played!.folds).toEqual([{ legs: [MOVES, MOVES], folds: [950, 950] }]);
+  });
+
+  it('jumps where all it does is put layers in another order, which nothing is seen to do', async () => {
+    const order: FoldOp = { kind: 'adjust-order', orderJson: '{}' };
+    for (const done of ['folded', 'undone'] as const) {
+      const { folded, asked } = recognisedAs(found(done, order));
+      const played = await folded(BEFORE, stepOf('later'), drawnIn(stepOf('design')));
+      expect(asked).toEqual(['1 to 9', 'still 9']);
+      const leg = { ...MOVES, cut: 'order', paper: AT_REST };
+      expect(played!.folds).toEqual([{ legs: [leg], folds: [2200] }]);
+    }
   });
 
   it('has its creases only come up where the step has folded the paper by then', async () => {

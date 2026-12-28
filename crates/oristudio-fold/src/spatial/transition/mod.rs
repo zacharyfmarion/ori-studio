@@ -86,8 +86,9 @@ pub struct Moment {
     pub at: f64,
     /// Where every vertex is.
     pub places: Vec<Vec3>,
-    /// The most any panel leans from how it lay at the start, and from how it
-    /// lies at the goal, in radians.
+    /// The most any panel has leaned by now from how it lay at the start, and
+    /// will from now on from how it lies at the goal, in radians. Paper that
+    /// goes full circle comes to face as it did, and has left all the same.
     pub start_lean: f64,
     pub goal_lean: f64,
 }
@@ -278,15 +279,11 @@ fn hinged(paper: &Paper, work: &mut Work) -> Result<Way, CutReason> {
     let near_goal = path.remove(KNOTS + 1);
     let near_start = path.remove(1);
     let apart = |a: usize, b: usize| linkage.plate_of[a] != linkage.plate_of[b];
-    let between = || path[1..KNOTS].iter().map(|places| corners(paper, places));
-    let parting = Layers::of(paper, End::Start, apart)
-        .parting(between())
-        .max(Layers::of(paper, End::Goal, apart).parting(between().rev()));
     let faults = Faults {
         usual_stretch: 0.0,
         worst_stretch: 0.0,
         cut: deepest(paper, &path, Faults::ROUNDING, apart),
-        order: wrong_side(paper, &near_start, &near_goal, apart).max(parting),
+        order: wrong_side(paper, &path, &near_start, &near_goal, apart),
         slight: Faults::ROUNDING,
         bent: past_flat(paper, &path, apart),
     };
@@ -323,7 +320,7 @@ fn turned_as(
         usual_stretch: stretch.usual,
         worst_stretch: stretch.worst,
         cut: deepest(paper, &path, Faults::BRUSH, apart),
-        order: wrong_side(paper, &path[1], &path[KNOTS - 1], apart),
+        order: wrong_side(paper, &path, &path[1], &path[KNOTS - 1], apart),
         slight: Faults::BRUSH,
         bent: past_flat(paper, &path, apart),
     };
@@ -335,17 +332,25 @@ fn turned_as(
 }
 
 /// How far panels stand on the wrong side of each other just after the start
-/// and just before the goal.
+/// and just before the goal, and where they first part from how they lie at
+/// either.
 fn wrong_side(
     paper: &Paper,
+    path: &[Vec<Vec3>],
     after_start: &[Vec3],
     before_goal: &[Vec3],
     apart: impl Fn(usize, usize) -> bool,
 ) -> f64 {
-    [(End::Start, after_start), (End::Goal, before_goal)]
-        .into_iter()
-        .map(|(end, places)| Layers::of(paper, end, &apart).worst(&corners(paper, places)))
-        .fold(0.0, f64::max)
+    let on_the_way = || path[1..KNOTS].iter().map(|places| corners(paper, places));
+    let [start, goal] = [End::Start, End::Goal].map(|end| Layers::of(paper, end, &apart));
+    [
+        start.worst(&corners(paper, after_start)),
+        goal.worst(&corners(paper, before_goal)),
+        start.parting(on_the_way()),
+        goal.parting(on_the_way().rev()),
+    ]
+    .into_iter()
+    .fold(0.0, f64::max)
 }
 
 /// How deep panels cut into each other between the ends; 0 when no deeper
@@ -392,7 +397,11 @@ fn moving_paper(paper: Paper, path: Vec<Vec<Vec3>>) -> MovingPaper {
             .filter_map(|(&now, &there)| Some(angle(now?, there?)))
             .fold(0.0, f64::max)
     };
-    let leans: Vec<[f64; 2]> = (0..=last).map(|k| [lean(k, 0), lean(k, last)]).collect();
+    let mut leans: Vec<[f64; 2]> = (0..=last).map(|k| [lean(k, 0), lean(k, last)]).collect();
+    for k in 1..=last {
+        leans[k][0] = leans[k][0].max(leans[k - 1][0]);
+        leans[last - k][1] = leans[last - k][1].max(leans[last - k + 1][1]);
+    }
     let lies_as_at_an_end = |k: usize| leans[k].iter().any(|&lean| lean < LIES_AS_THERE);
     let moving = Stacking::moving(&paper, &path, lies_as_at_an_end);
     MovingPaper {
@@ -527,6 +536,20 @@ mod tests {
                     }
                     None => assert!(apart.is_none_or(|apart| apart > 1.0), "{pair:?} at {k}"),
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn a_flap_that_goes_full_circle_does_not_come_back_to_where_it_lay() {
+        // From in front of the rest of the sheet to behind it.
+        let [from, to] = [Direction::Valley, Direction::Mountain]
+            .map(|direction| fold(&square(), [1.0, 0.0], 0.5, direction));
+        for moment in moved(&from, &to).moments {
+            let turned = 2.0 * PI * moment.at;
+            let leans = [moment.start_lean, moment.goal_lean];
+            for (lean, far) in leans.into_iter().zip([turned, 2.0 * PI - turned]) {
+                assert!((lean - far.min(PI)).abs() < 1e-6, "{lean} at {}", moment.at);
             }
         }
     }

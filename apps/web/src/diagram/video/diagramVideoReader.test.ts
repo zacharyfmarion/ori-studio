@@ -59,7 +59,7 @@ import {
   type DiagramFoldStepSource,
   type DiagramStep,
 } from '../document/diagramDocument';
-import { cpStep, foldStepStep, linkedNow } from '../document/diagramSteps.fixtures';
+import { cpStep, foldStepStep, linkedNow, referencesStep } from '../document/diagramSteps.fixtures';
 import {
   BOOK,
   FLAT,
@@ -452,8 +452,8 @@ describe('reading a diagram for a video', () => {
     expect(reading.played()).toEqual([['a'], ['b'], ['still'], ['c'], ['d', 'd']]);
     expect(reading.found).toEqual([
       { folds: [1050], cut: null },
-      { folds: [1050], cut: null },
-      { folds: [], cut: null, apart: true },
+      { folds: [1050], cut: null, recognised: false },
+      { folds: [], cut: null, apart: true, recognised: false },
       { folds: [1050], cut: null, apart: true },
       { folds: [950, 950], cut: null },
     ]);
@@ -694,6 +694,36 @@ describe('pictures of crease patterns', () => {
     // The last has no picture after it that it could lead to.
     const recognised = reading.found.map((step) => step.recognised);
     expect(recognised).toEqual([false, false, true, true, undefined]);
+  });
+
+  it('are told of as not made out where nothing is known of their paper, too', async () => {
+    const gone = cpStep('gone');
+    const reading = readerOf({ entries: [gone, over(), one, two, referencesStep('card')] });
+    await reading.read();
+    expect(reading.found.map((step) => step.recognised)).toEqual([
+      false,
+      undefined,
+      true,
+      // A card shows no paper to go on to.
+      undefined,
+      undefined,
+    ]);
+
+    const refused = readerOf({
+      entries: [one, two, before('a'), before('b')],
+      onAsked: (question) => {
+        if (question.startsWith('recognise')) refused.runtime.lose('crashed');
+      },
+    });
+    await refused.read();
+    expect(refused.openings().slice(0, 2)).toEqual([null, null]);
+    // From Fold to Fold there is nothing to make out.
+    expect(refused.found.map((step) => step.recognised)).toEqual([
+      false,
+      false,
+      undefined,
+      undefined,
+    ]);
   });
 
   it('are first given the faces of their paper where they are too old to have them', async () => {

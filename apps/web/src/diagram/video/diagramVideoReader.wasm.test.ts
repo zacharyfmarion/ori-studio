@@ -48,7 +48,16 @@ import {
 } from '../document/diagramDocument';
 import { foldStepStep, linkedNow } from '../document/diagramSteps.fixtures';
 import { PATTERN_PER_SHEET_UNIT } from '../fold/foldStepPicture';
-import { FLAT } from '../foldLines/foldLines.fixtures';
+import {
+  diagramOf,
+  DOOR_CREASES,
+  DOORS,
+  FLAT,
+  foldedStep,
+  strip,
+  type Drawn,
+  type FoldedFace,
+} from '../foldLines/foldLines.fixtures';
 import { CAPTURE_PX_PER_UNIT } from '../capture/captureGeometry';
 import { holds } from '../zoom/zoomImprint';
 import {
@@ -368,6 +377,9 @@ const foldedBehind = ([x, y]: Vec3): FoldPlainOp => {
   };
 };
 
+/** The crease of a flap that reaches past the middle of the sheet, onto the left one of the doors. */
+const RIGHT_CREASE: Drawn = ['valley', [0.2, -0.5], [0.2, 0.5]];
+
 /** Whether the paper at one place of the sheet lies on that at another in the end, seen from the front of the sheet's middle. */
 function liesOn(paper: FoldMovingPaper, place: Vec3, other: Vec3): boolean {
   const { sheet, ring, ring_start, places, goal } = paper;
@@ -440,6 +452,29 @@ describe.skipIf(!existsSync(WASM))('steps drawn from crease patterns', () => {
     const { reads, found } = await read();
     expectOnePaper('crimp.osf', pictures, reads);
     expect(found.map(({ cut }) => cut)).toEqual([null, 'no_path', null]);
+  });
+
+  it('jump where layers are put in another order, and nothing else is done', async () => {
+    const [left] = DOORS;
+    const right: FoldedFace = {
+      paper: strip(0.2, 0.5),
+      lay: ([x, y]) => [0.4 - x, y],
+      side: 'back',
+    };
+    const middle: FoldedFace = { paper: strip(-0.25, 0.2) };
+    const { assets } = diagramOf([], { flaps: [DOOR_CREASES[0], RIGHT_CREASE] });
+    const sequence = sequenceOf([step('another', null)]);
+    const cards = [
+      foldedStep('right on top', 'flaps', [middle, left, right]),
+      foldedStep('left on top', 'flaps', [middle, right, left]),
+    ];
+    const { reads, found } = await readSteps(await fold(sequence), sequence, cards, assets);
+    expect(found.map(({ cut }) => cut)).toEqual(['order', null]);
+    const [before, after] = [reads[0]!.opening!.paper, reads[0]!.legs[0]!.paper!];
+    expect([before, after].map((paper) => liesOn(paper, [0.9, 0.5, 0], [0.1, 0.5, 0]))).toEqual([
+      true,
+      false,
+    ]);
   });
 
   it('go on from a grid of more creases than anybody could be shown to make', async () => {

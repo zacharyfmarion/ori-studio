@@ -74,17 +74,21 @@ export function areaStatus(document: DiagramDocument, stepId: string): EnlargedA
   return { kind: 'deleted', areaStep: was ? stepRef(document, was.id) : null };
 }
 
+/** Whether a step has faces to anchor a frame to, or a Refresh would give it them. */
+const canAnchor = (step: DiagramStep) => lacksPaperFaces(step) || paperFacesOf(step) !== null;
+
 /**
  * An enlarged step's frame copied in picture units on a step whose paper it
  * could be anchored to: its steps have their faces, or a Refresh would give
- * them, and a capture from the area anchors it.
+ * them, and a capture from the area anchors it. `areaStep` is null once the
+ * area is gone.
  */
-export function frameUnanchored(step: DiagramStep): boolean {
+export function frameUnanchored(step: DiagramStep, areaStep: DiagramStep | null): boolean {
   return (
     step.zoom !== undefined &&
     step.picture !== null &&
     step.zoom.imprint === undefined &&
-    (lacksPaperFaces(step) || paperFacesOf(step) !== null)
+    [step, areaStep].every((each) => each === null || canAnchor(each))
   );
 }
 
@@ -96,9 +100,9 @@ export function frameUnanchored(step: DiagramStep): boolean {
  */
 export function updateAnchors(step: DiagramStep, areaStep: DiagramStep | null): boolean {
   return (
-    frameUnanchored(step) &&
-    !lacksPaperFaces(step) &&
     areaStep !== null &&
+    frameUnanchored(step, areaStep) &&
+    !lacksPaperFaces(step) &&
     !lacksPaperFaces(areaStep)
   );
 }

@@ -169,11 +169,12 @@ export function diagramVideoReaders({
                 turns: turnsAfter(steps, k),
                 engine,
               }),
-        take: async ({ read, found }, { entry }, k) => {
+        take: async ({ read, found, left }, { entry, paper, untold }, k) => {
           await wait(studio.addStep(k, read));
           taken.push({ entry, pose: read.pose, alone: read.opening === null });
           const apart = k > 0 && read.opening !== undefined;
-          onStep(k, { ...found, ...(apart && { apart }) });
+          const recognised = left !== null && left.state.at === paper?.then;
+          onStep(k, { ...found, ...(apart && { apart }), ...(untold && { recognised }) });
         },
       });
       await opened;
@@ -231,7 +232,7 @@ export function diagramVideoReaders({
     const lyingAfter = (legs: readonly FoldMotionLeg[]) =>
       turnedView(cameraAfter(pose, legs).rotation, turns);
     const moved = (await engine.motion(paper, state, lyingAfter)) ?? stillIn(state);
-    const { legs, folds, recognised } = moved;
+    const { legs, folds } = moved;
     return {
       read: {
         opening,
@@ -243,11 +244,7 @@ export function diagramVideoReaders({
           ? pattern
           : foldVideoPatternOf(state, moved.state, moved.collapsed),
       },
-      found: {
-        folds,
-        cut: legs.find(({ cut }) => cut)?.cut ?? null,
-        ...(recognised !== undefined && { recognised }),
-      },
+      found: { folds, cut: legs.find(({ cut }) => cut)?.cut ?? null },
       left: { state: moved.left, camera: cameraAfter(pose, legs), light },
     };
   };
@@ -340,7 +337,6 @@ const stillIn = (state: DiagramVideoState): DiagramVideoMotion => ({
   state,
   collapsed: [],
   left: state,
-  recognised: undefined,
 });
 
 /** A step without paper: its picture, or a turn's symbol, is all there is of it. */

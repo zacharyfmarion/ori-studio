@@ -39,6 +39,8 @@ const DEGREE = Math.PI / 180;
 const MOST_LEAN = 5 * DEGREE;
 /** The least that is, however low the eye is: closer than this, planes are too near to tell apart. */
 const LEAST_LEAN = DEGREE;
+/** How far short of a moment a frame that falls on it may come out. */
+const ROUNDING = 1e-6;
 
 /** At each end, the planes whose panels lie in several somewhere on the way: what the eye can look into. */
 export type FoldPartingPlanes = Record<'start' | 'goal', readonly FoldPlaneFrame[]>;
@@ -78,7 +80,7 @@ export function foldStageAt(
   const at = momentAt(paper.moments, progress);
   if (leanAt(paper.start_lean, at) < mostLean(parting.start, camera)) return 'start';
   if (leanAt(paper.goal_lean, at) < mostLean(parting.goal, camera)) return 'goal';
-  return Math.max(0, paper.moving.filter(({ from }) => from <= at).length - 1);
+  return Math.max(0, paper.moving.filter(({ from }) => from <= at + ROUNDING).length - 1);
 }
 
 function leanAt(leans: Float32Array, at: number): number {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { easeInOutSine } from '../../lib/foldMotion/foldPlayback';
 import type { FoldMovingPaper } from '../engine/foldEngineMotionWire';
 import { foldMovingMesh } from './foldMovingMesh';
 import {
@@ -42,6 +43,17 @@ describe('the order a moving paper is drawn in', () => {
     expect(foldStagesOf(paper).map(([stage]) => stage)).toEqual(['start', 0, 1, 'goal']);
     const stage = stageOf(paper);
     expect([0.1, 0.5, 16.9 / 32, 17 / 32, 0.9, 1].map(stage)).toEqual([0, 0, 0, 1, 1, 'goal']);
+  });
+
+  it('is so in a frame that falls on that moment, but for rounding', () => {
+    const paper = thickFlapOpens();
+    const [first, second] = paper.moving;
+    // Two thirds of the way of a fold is three quarters of its motion.
+    const stage = stageOf({ ...paper, moving: [first!, { ...second!, from: 24 }] });
+    const progress = easeInOutSine(2 / 3);
+    expect(progress).toBeLessThan(24 / 32);
+    expect(stage(progress)).toBe(1);
+    expect(stage(progress - 1e-5)).toBe(0);
   });
 
   it('is given up sooner for a low eye, which sees under a flap as soon as it lifts', () => {

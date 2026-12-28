@@ -554,6 +554,28 @@ fn a_reverse_fold_square_to_the_spine_stays_out_of_its_own_paper() {
     }
 }
 
+/// Folded in half, and its corner over: the corner of one layer lies inside
+/// the other's. Turned inside, the outer one goes around the inner one, and
+/// has no way there but through it.
+#[test]
+fn a_point_turned_around_another_jumps() {
+    let mut bridge = Bridge::new();
+    let square = square(&mut bridge);
+    let half = along("valley", [[0.5, 0.0], [0.5, 1.0]], [0.9, 0.5]);
+    let half = land(&mut bridge, square, half);
+    let corner = along("valley", [[0.0, 0.0], [0.5, 0.5]], [0.45, 0.1]);
+    let folded = land(&mut bridge, half, corner);
+    let reverse = with(
+        along("inside-reverse", [[0.09, 0.09], [0.0, 0.18]], [0.03, 0.06]),
+        json!({ "seed": { "scope": "flaps", "at": [[0.03, 0.06], [0.06, 0.03]] } }),
+    );
+    let landed = land(&mut bridge, folded, reverse);
+    let leg = only(motion(&bridge, None, landed));
+    assert_eq!(leg.cut, Some(CutReason::Crossing));
+    let [start, goal] = [folded, landed].map(|state| still(&bridge, state));
+    holds("the reverse fold", &leg, &start, &goal);
+}
+
 /// Two folds shown as one, as a pleat's are: asked from the state before both.
 #[test]
 fn two_folds_move_as_one() {

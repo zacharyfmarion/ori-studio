@@ -135,10 +135,14 @@ const stateOf = (
 ): DrawnState => ({ at: step, held: state, scene, summary, picture });
 
 /** A precrease goes there and back; anything else gets from the one state to the other. */
-const legsOf = async (
+async function legsOf(
   engine: FoldSessionWorker,
   { fold, from, to }: RecognisedMove
-): Promise<FoldMotionLeg[]> =>
-  fold?.op.kind === 'precrease'
-    ? engine.motion(to.id)
-    : [await engine.motionBetween(from.id, to.id)];
+): Promise<FoldMotionLeg[]> {
+  if (fold?.op.kind === 'precrease') return engine.motion(to.id);
+  const leg = await engine.motionBetween(from.id, to.id);
+  if (fold?.op.kind !== 'adjust-order') return [leg];
+  // Nothing moves, so the engine finds nothing in the way. But the layers jump.
+  const { paper } = await engine.still(to.id);
+  return [{ ...leg, cut: 'order', paper }];
+}

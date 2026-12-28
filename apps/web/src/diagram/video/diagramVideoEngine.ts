@@ -25,8 +25,6 @@ export interface DiagramVideoMotion extends FoldVideoFolds {
   collapsed: readonly FoldVideoPatternState[];
   /** Where all of it leaves the paper: short of where the step was to take it, if there is no telling how it got there. */
   left: DiagramVideoState;
-  /** Whether its way to the next picture was made out; undefined where there is none to make out. */
-  recognised: boolean | undefined;
 }
 
 export interface DiagramVideoEngine {
@@ -137,7 +135,6 @@ export function diagramVideoEngine({
         state,
         collapsed,
         left: kept(on?.state ?? state),
-        recognised: paper.then === undefined ? undefined : on !== null,
       };
     },
   };

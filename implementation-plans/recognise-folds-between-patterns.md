@@ -165,8 +165,9 @@ layers nobody sees follow from the folds that made them.
 - **A step's paper** (`stepPapers.ts`, `stepPaper.ts`) is its pattern and what its picture
   shows. A step that owns its pattern has exact lines. A linked step keeps a drawing of it
   to a millionth of the sheet, which is too coarse to fold; it reads Edit's exact lines
-  while its link is current, and otherwise counts as out of date, as a step linked to Fold
-  does (`stepLines.ts`).
+  while its link is current (`stepLines.ts`). Once the pattern has changed or is gone it is
+  out of date, as a step linked to Fold is. With no pattern open in Edit there is no
+  telling, and the step stands still.
 - **Shown as its crease pattern**, a step has its sheet lying open if its folds are not
   there in the step before and are in the next one (`openSheet.ts`). Otherwise that is the
   whole pattern of a model already folded, which says nothing of how the paper lies.
@@ -202,6 +203,8 @@ care which. As in a sequence, a step plays what takes its paper to the next pict
 - **With no fold recognised** the paper moves in one go if there is a motion for that. If
   not, it jumps, where the next pattern is known to grow out of this one. The window names
   the steps that jump, as it does now.
+- **Layers in another order** and nothing else, where two pictures contradict one another:
+  a jump too, as that step is in a sequence, for nothing is seen to move.
 - **Layers that a picture hid** and the next one shows are put right without a word: nothing
   of them can be seen before.
 - **A pattern of another design** starts anew, and fades in. The comparison the lines
@@ -244,10 +247,11 @@ some step starts from one.
 - `apps/web/src/diagram/recognise/`, new; `apps/web/src/diagram/video/`
 - `apps/web/src/diagram/`: `annotate/faceOverlap.ts`, `capture/linkStatus.ts`,
   `capture/stepPaperFaces.ts`, `document/neighbourSteps.ts`, `foldLines/` and
-  `pictures/storedScene.ts`, which the video now shares;
+  `pictures/storedScene.ts`, which the video now shares; `zoom/areaStatus.ts`, whose
+  enlarged steps can only be placed by pictures that have the faces of their paper;
   `store/workspaceStore/diagramPatternSources.ts`, where the Diagram reads Edit
-- `apps/web/src/analytics/`: whether a diagram's exported video had such steps, and whether
-  it was made out how their paper moves
+- `apps/web/src/analytics/`: whether a diagram's exported video had such steps, and for how
+  many it was made out how their paper moves
 - `crates/oristudio-fold/src/spatial/transition/`, `apps/web/src/fold/video/`: a motion can
   change the order its layers are drawn in on the way, for a step that opens or closes many
   folds at once (`stacking.rs`); a crease that ends within the paper is drawn until the

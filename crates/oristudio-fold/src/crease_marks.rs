@@ -33,6 +33,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::anchor::SheetSegment;
 use crate::fold::layers::Layers;
+use crate::index::BoxIndex;
 use crate::numerics::{MIN_FEATURE, TOL};
 use crate::pattern::{Crease, CreaseKind, Letter};
 use crate::refusal::FoldRefusal;
@@ -230,8 +231,19 @@ pub(crate) fn less(
     if marks.is_empty() {
         return Vec::new();
     }
-    let covering: Vec<Covering> = covering.into_iter().map(Covering::of).collect();
-    marks.iter().flat_map(|m| subtract(m, &covering)).collect()
+    let covering: Vec<[Point; 2]> = covering.into_iter().collect();
+    // Both can be a pattern's unfolded lines, of which there can be thousands.
+    let boxes = BoxIndex::new(
+        covering
+            .iter()
+            .map(|ends| convex::bounding_box(ends))
+            .collect(),
+    );
+    let left = marks.iter().flat_map(|mark| {
+        let near = boxes.query(&mark.bounds(), TOL);
+        subtract(mark, near.into_iter().map(|k| covering[k]))
+    });
+    left.collect()
 }
 
 /// `older` with the marks a step makes added beside them, on a sheet with
@@ -286,14 +298,13 @@ pub(crate) fn add_in_turn(marks: impl IntoIterator<Item = CreaseMark>) -> Vec<Cr
     let mut out: Vec<CreaseMark> = Vec::new();
     let mut boxes: Vec<[f64; 4]> = Vec::new();
     for newer in marks {
-        let covering = [Covering::of([newer.a, newer.b])];
-        let [Covering { bounds, .. }] = covering;
+        let bounds = newer.bounds();
         // From the last, so that the places still to be looked at stay.
         for k in (0..out.len()).rev() {
             if !convex::boxes_overlap(&boxes[k], &bounds, TOL) {
                 continue;
             }
-            let rest = subtract(&out[k], &covering);
+            let rest = subtract(&out[k], [[newer.a, newer.b]]);
             boxes.splice(k..=k, rest.iter().map(CreaseMark::bounds));
             out.splice(k..=k, rest);
         }
@@ -303,29 +314,12 @@ pub(crate) fn add_in_turn(marks: impl IntoIterator<Item = CreaseMark>) -> Vec<Cr
     out
 }
 
-/// A segment that may cover part of a mark, with its box.
-struct Covering {
-    ends: [Point; 2],
-    bounds: [f64; 4],
-}
-
-impl Covering {
-    fn of(ends: [Point; 2]) -> Covering {
-        Covering {
-            ends,
-            bounds: convex::bounding_box(&ends),
-        }
-    }
-}
-
 /// `mark` less the parts the collinear `segments` cover: its remaining
 /// parts at least the minimum feature long, in order along it.
-fn subtract(mark: &CreaseMark, segments: &[Covering]) -> Vec<CreaseMark> {
-    let bounds = mark.bounds();
+fn subtract(mark: &CreaseMark, segments: impl IntoIterator<Item = [Point; 2]>) -> Vec<CreaseMark> {
     let cut: Vec<[f64; 2]> = segments
-        .iter()
-        .filter(|s| convex::boxes_overlap(&bounds, &s.bounds, TOL))
-        .filter_map(|s| covered(mark, s.ends[0], s.ends[1]))
+        .into_iter()
+        .filter_map(|[a, b]| covered(mark, a, b))
         .collect();
     if cut.is_empty() {
         return vec![*mark];
@@ -502,12 +496,12 @@ mod tests {
         assert_eq!(covered(&m, [0.1, 0.5 + 1e-5], [0.3, 0.5 + 1e-5]), None);
         assert_eq!(covered(&m, [0.2, 0.0], [0.2, 1.0]), None);
         assert_eq!(covered(&m, [0.4, 0.5], [0.9, 0.5]), None);
-        let parts = subtract(&m, &[Covering::of([[0.1, 0.5], [0.3, 0.5]])]);
+        let parts = subtract(&m, [[[0.1, 0.5], [0.3, 0.5]]]);
         assert_eq!(parts.len(), 2);
         assert!(close(parts[0].a, [0.0, 0.5]) && close(parts[0].b, [0.1, 0.5]));
         assert!(close(parts[1].a, [0.3, 0.5]) && close(parts[1].b, [0.4, 0.5]));
         // What is left shorter than the minimum feature goes.
-        let parts = subtract(&m, &[Covering::of([[MIN_FEATURE / 2.0, 0.5], [0.5, 0.5]])]);
+        let parts = subtract(&m, [[[MIN_FEATURE / 2.0, 0.5], [0.5, 0.5]]]);
         assert!(parts.is_empty(), "{parts:?}");
     }
 

@@ -2463,16 +2463,17 @@ export const ANALYTICS_EVENTS = {
    * choices, whether its paper style is another than the document's own
    * (`style_changed`) and which of the list it is (`style`), whether the model
    * was turned from the angle it opens at (`turned`), whether any step in it
-   * cuts to its result instead of moving (`cuts`), whether it has steps drawn
-   * from crease patterns, which nobody folded in Fold, and of how many of
-   * those it was made out how their paper moves (`recognised`), and, bucketed,
-   * how many steps it plays and how long it took to make. Which choices earn
-   * their place, how often the motion falls back to a cut, whether diagrams
-   * that were never in Fold are made into videos and how well those are read,
-   * and whether making one is quick on people's own machines. The file
-   * service's `file exported` fires for the same save. Never a title, a step's
-   * words, a style's name or the angle, nor the pixels, the rate, the color or
-   * the seconds chosen.
+   * cuts to its result instead of moving (`cuts`), whether it has steps from
+   * or to a picture drawn from a crease pattern, which nobody folded in Fold,
+   * and of how many of those it was made out how the paper gets there, those
+   * that nothing can be read of included (`recognised`), and, bucketed, how
+   * many steps it plays and how long it took to make. Which choices earn their
+   * place, how often the motion falls back to a cut, whether diagrams that
+   * were never in Fold are made into videos and how well those are read, and
+   * whether making one is quick on people's own machines. The file service's
+   * `file exported` fires for the same save. Never a title, a step's words, a
+   * style's name or the angle, nor the pixels, the rate, the color or the
+   * seconds chosen.
    */
   foldVideoExported: 'fold video exported',
   /**

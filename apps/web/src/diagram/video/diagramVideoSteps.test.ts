@@ -11,7 +11,7 @@ import {
   type DiagramDocument,
   type DiagramEntry,
 } from '../document/diagramDocument';
-import { cpStep, foldStepStep, linkedNow } from '../document/diagramSteps.fixtures';
+import { cpStep, foldStepStep, linkedNow, referencesStep } from '../document/diagramSteps.fixtures';
 import type { DiagramLinkStatus } from '../capture/linkStatus';
 import type { StepPapers } from '../recognise/stepPapers';
 import {
@@ -300,6 +300,28 @@ describe('pictures drawn from crease patterns', () => {
       '2 current two',
     ]);
   });
+});
+
+it('tells which steps lead from or to a picture drawn from a crease pattern', () => {
+  const sequence = chain('a', 'b');
+  const document = diagramOf([
+    ...takenOf(sequence, [before('a'), before('b')]),
+    drawn('current one'),
+    turn(),
+    // Whether or not they can be read.
+    drawn('stale two'),
+    drawn('unknown three'),
+    ...takenOf(sequence, [after('b')]),
+    drawn('current four'),
+    // A card shows no paper.
+    referencesStep('card'),
+    drawn('current five'),
+    drawn('current last'),
+  ]);
+  const steps = diagramVideoSteps(document, sequence, statesOf(sequence), standingOf(document));
+  expect(steps.flatMap(({ number, untold }) => (untold ? [number] : []))).toEqual([
+    2, 3, 4, 5, 6, 9,
+  ]);
 });
 
 describe('a turn between steps', () => {

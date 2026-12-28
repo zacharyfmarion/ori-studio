@@ -87,6 +87,12 @@ export interface DiagramVideoStep {
   paper: DiagramVideoPaper | null;
   /** Its picture is of paper that its sequence or its crease pattern no longer has. */
   outdated: boolean;
+  /**
+   * No sequence says how its paper gets to the next picture, since one of the
+   * two is drawn from a crease pattern: also where nothing says how the paper
+   * of either lies.
+   */
+  untold: boolean;
 }
 
 /**
@@ -118,7 +124,8 @@ export function diagramVideoSteps(
     if (isTurn(entry) && left !== undefined) paper = { from: left, to: left, folds: [] };
     left = paper ? endOf(paper) : undefined;
     const outdated = !paper && isStep(entry) && isOutdated(entry, drawn);
-    return { entry, number: numbers.get(entry.id) ?? null, paper, outdated };
+    const untold = isUntold(entry, next?.entry);
+    return { entry, number: numbers.get(entry.id) ?? null, paper, outdated, untold };
   });
 }
 
@@ -129,6 +136,13 @@ const endOf = ({ to, then = to }: DiagramVideoPaper) => then;
 function isOutdated(step: DiagramStep, drawn: StepPapers['status']): boolean {
   const status = drawn.get(step);
   return step.source?.kind === 'fold-step' || status === 'stale' || status === 'missing';
+}
+
+function isUntold(entry: DiagramEntry, next: DiagramEntry | undefined): boolean {
+  if (isTurn(entry) || !next || isTurn(next)) return false;
+  const kinds = [entry, next].map(({ source }) => source?.kind);
+  // No other picture shows paper.
+  return kinds.includes('cp') && kinds.every((kind) => kind === 'cp' || kind === 'fold-step');
 }
 
 /** What is known of the video before the engine has worked out how its paper moves. */

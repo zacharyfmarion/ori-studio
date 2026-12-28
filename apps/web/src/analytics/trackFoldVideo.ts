@@ -23,7 +23,7 @@ export interface FoldVideoExportedEvent extends FoldVideoSettings {
   turned: boolean;
   /** Whether any step it plays cuts to its result. */
   cuts: boolean;
-  /** Of each step drawn from crease patterns, whether it was made out how its paper moves. */
+  /** Of each step from or to a picture drawn from a crease pattern, whether it was made out how its paper gets there. */
   recognised: readonly boolean[];
   steps: number;
   /** How long the file took to make, not to save. */

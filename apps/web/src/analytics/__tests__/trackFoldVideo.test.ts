@@ -124,7 +124,7 @@ describe('trackFoldVideoExported', () => {
     [[false, false], 'none'],
     [[false, true], 'some'],
     [[true, true], 'all'],
-  ])('says of how many steps drawn from crease patterns the folds were made out', (each, told) => {
+  ])('says of how many steps from or to a crease pattern the way was made out', (each, told) => {
     trackFoldVideoExported('diagram', {
       ...DEFAULT_FOLD_VIDEO_SETTINGS.diagram,
       ...{ scope: 'all', style: 'diagram', styleChanged: false, turned: false, cuts: false },
