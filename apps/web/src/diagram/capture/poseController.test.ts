@@ -1120,6 +1120,26 @@ describe('the Pose controller', () => {
       controller.dispose();
     });
 
+    it('leaves on the step’s record what reading it found, with a view saved in its order', async () => {
+      const flagged = stepLayerOrderJson({
+        ...STEP_LAYER_ORDER,
+        attention: { reason: 'timeout', count: 1 },
+      });
+      const stepId = await linkedStep();
+      patch(stepId, { layerOrder: flagged });
+      showSimulated(stepId, 40, view);
+      const controller = createPoseController(stepId, listener());
+      const layerOrder = () => (render(stepId) as DiagramCpSource).layerOrder;
+      await controller.simulate(saved(45, view));
+      expect(await ask(controller)).toEqual(answer(true));
+      // Drawn by depth, the view says nothing of it.
+      await controller.simulate({ ...saved(50, view), foldedOrder: false });
+      expect(layerOrder()).toBe(flagged);
+      await controller.simulate({ ...saved(60, view), foldedOrder: true });
+      expect(layerOrder()).toBe(stepLayerOrderJson());
+      controller.dispose();
+    });
+
     it('says they could not be read when its fold is stopped, or fails', async () => {
       const { began } = slowKernel();
       const stepId = await linkedStep();
@@ -1167,6 +1187,44 @@ describe('the Pose controller', () => {
       await began(2);
       land();
       expect(await reading).toEqual(answer());
+      controller.dispose();
+    });
+
+    it('restores the order chosen for it again when an undo stopped that; the card’s Stop says it could not be read', async () => {
+      let restores = 0;
+      let applies = false;
+      // As the host engine answers: a Stop ends the restore, and says nothing about the order.
+      hostEngine.resolveLayerOrder.mockImplementation(
+        async (
+          source: LayerOrderSource,
+          _record: unknown,
+          _limits: unknown,
+          { signal }: { signal: AbortSignal }
+        ) => {
+          restores += 1;
+          if (applies) return fakeLayerOrderResolutions.applied(STEP_LAYER_ORDER_IN_SOURCE, source);
+          return new Promise((resolve) =>
+            signal.addEventListener('abort', () => resolve({ outcome: 'cancelled' }))
+          );
+        }
+      );
+      const stepId = await linkedStep();
+      patch(stepId, { layerOrder: stepLayerOrderJson() });
+      showSimulated(stepId, 40, view);
+      const before = state().diagram;
+      const controller = createPoseController(stepId, listener());
+      const stopped = ask(controller);
+      await vi.waitFor(() => expect(restores).toBe(1));
+      expect(state().stopDiagramCapture(stepId)).toBe(true);
+      expect(await stopped).toEqual({ kind: 'no-order', why: 'unread' });
+
+      const reading = ask(controller);
+      await vi.waitFor(() => expect(restores).toBe(2));
+      applies = true;
+      controller.historyMoved();
+      expect(await reading).toEqual(answer(true));
+      expect(restores).toBe(3);
+      expect(state().diagram).toBe(before);
       controller.dispose();
     });
 
@@ -1307,6 +1365,49 @@ describe('the Pose controller', () => {
     useWorkspaceStore.setState({ stopDiagramCapture: stop });
     createPoseController(stepId, listener()).dispose();
     expect(stop).not.toHaveBeenCalled();
+  });
+
+  it('leaves a capture it did not start to its guard at an undo: landed when that was another step’s, refused when it took this one back', async () => {
+    const stepId = await linkedStep();
+    const stop = vi.fn(state().stopDiagramCapture);
+    useWorkspaceStore.setState({ stopDiagramCapture: stop });
+    const controller = createPoseController(stepId, listener());
+    /** Show as Folded from the step's card, the last change undone while the kernel folds. */
+    const undoneWhileFolding = async () => {
+      const { fold } = fakeCaptureRuntime();
+      let land!: () => void;
+      const folding = new Promise<void>((started) => {
+        bindings.runtime = fakeCaptureRuntime({
+          fold: vi.fn(async (...args: Parameters<typeof fold>) => {
+            started();
+            await new Promise<void>((resolve) => (land = resolve));
+            return fold(...args);
+          }) as typeof fold,
+        });
+      });
+      const shown = state().captureDiagramStep(stepId, {
+        scope: { kind: 'segment', region: regionReferenceFor(left!) },
+        render: { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 },
+        kind: 'diagram-capture',
+        label: 'Show folded',
+        hold: followSheetHold(render(stepId) as DiagramCpSource),
+      });
+      await folding;
+      controller.historyMoved();
+      act(() => void state().undoDiagram());
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      land();
+      return shown;
+    };
+    const other = state().addDiagramStep()!;
+    expect(await undoneWhileFolding()).toMatchObject({ status: 'captured' });
+    expect(stepsIn(state().diagram!).map(({ id }) => id)).not.toContain(other);
+    expect(render(stepId)).toMatchObject({ render: { mode: 'folded-flat' } });
+    // Now its own. Not `stopped`, which would end a run over the steps after it.
+    expect(await undoneWhileFolding()).toEqual({ status: 'discarded' });
+    expect(render(stepId)).toMatchObject({ render: { mode: 'crease-pattern' } });
+    expect(stop).not.toHaveBeenCalled();
+    controller.dispose();
   });
 
   it('gives up on a fold the engine was lost under, and says so', async () => {

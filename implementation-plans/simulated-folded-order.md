@@ -157,6 +157,10 @@ its fold and its positions.
 - With no order, it is drawn by depth and stays set, as in Pose. A layer order of its
   own that cannot be drawn leaves the step its picture, as it does a flat fold's. So
   does a fold that is stopped or fails.
+- A layer order of its own that it is drawn in stays as it was, but for what the step
+  says needs a look: that is what drawing it found (`layerOrderDrawnIn`), as on a flat
+  fold. One flagged when it could not be checked in time is not once it is drawn. A
+  save in Pose does the same.
 
 ### Steps saved before
 
@@ -184,7 +188,7 @@ they are.
   `foldedOrderMatch.ts`, with `lib/paperFaceLookup.ts`.
 - `apps/web/src/diagram/`: the document, its file reader and writer, the pose
   controller, `linkedPose.ts`, `captureFolded.ts`, `applyViewToSteps.ts`,
-  `useDiagramSimulatedPose.ts`, `stepFoldedOrder.ts`, the row's hook,
+  `captureQueue.ts`, `useDiagramSimulatedPose.ts`, `stepFoldedOrder.ts`, the row's hook,
   `annotationCarry.ts`, `pictures/lighting.ts`.
 - `apps/web/src/store/workspaceStore/diagramCapture.ts`: a capture that only reads, in a
   read-only diagram, and a simulated one that folds.

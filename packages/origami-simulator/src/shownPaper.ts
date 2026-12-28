@@ -90,9 +90,11 @@ export function shownSpans(lines: readonly PaperLine[], paper: FoldedPaper, tie:
     if (!(length > 0)) return [];
     const shown = strips(line, length, paper.triangles, order.coveringOf).flatMap((strip) => {
       const others = near(lookedAt(strip)).filter((triangle) => !line.on.includes(triangle));
+      // A speck is nothing, whether that is all that shows on the strip or all of it that is beside the line.
       return shownOf(strip, others, paper.triangles, order, tie)
         .filter(([from, to]) => (to - from) * strip.share * length > BESIDE)
-        .map(([from, to]): Span => [onLine(strip, from), onLine(strip, to)]);
+        .map(([from, to]): Span => [onLine(strip, from), onLine(strip, to)])
+        .filter(([from, to]) => (to - from) * length > BESIDE);
     });
     return union(shown);
   });
@@ -205,8 +207,13 @@ interface Strip {
   share: number;
 }
 
+/**
+ * The place on its line beside one on a strip. On a sliver, whose corner is far along the
+ * line, a strip is moved along it as well: what of the strip is past an end of the line is
+ * beside nothing of it, and what of the line has no strip beside it goes with the strip's end.
+ */
 function onLine({ start, share }: Strip, at: number): number {
-  return at <= 0 ? 0 : at >= 1 ? 1 : start + at * share;
+  return at <= 0 ? 0 : at >= 1 ? 1 : Math.min(1, Math.max(0, start + at * share));
 }
 
 /** A line on each side of itself: on the paper on top there, or past the edge of its paper. */

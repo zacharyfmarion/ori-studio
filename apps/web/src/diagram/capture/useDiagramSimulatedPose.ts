@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from 'react';
 import type { KnownCreases } from './captureCreases';
+import { registerCanvasSessionEnder } from '../../cp-workspace/canvasObjects/canvasSessions';
 import { foldedFigureCameraOf } from '../../paper3d/folded3dCamera';
 import type { SimulatorOrbitView } from '../../paper3d/orbit/simulatorOrbit';
 import type { PaperFloorBinding } from '../../paper3d/paperFloor';
@@ -58,6 +59,7 @@ import {
   type OpenSimulator,
 } from './openLinkedPose';
 import {
+  afterHistoryMoves,
   sameCamera,
   type PoseController,
   type SimulatedCapture,
@@ -398,6 +400,13 @@ export function useDiagramSimulatedPose({
    */
   const commitsRef = useRef(0);
   /**
+   * The saves handed over as they were asked for so far, which no hand commit
+   * is. One made while a hand commit was being captured holds that paper too,
+   * and what it was made for besides — a light, a view, the layer order — so
+   * the commit is dropped, not landed over it as the step was before.
+   */
+  const handedRef = useRef(0);
+  /**
    * Restores on their way — an undo's or Fold Again's — until each answers.
    * A hand change the worker answers meanwhile was made on the paper they
    * replace, so it commits nothing.
@@ -546,6 +555,7 @@ export function useDiagramSimulatedPose({
         })
         .finally(releaseSimulatorClient);
       const turned = roomRef.current?.turn.source.turned();
+      handedRef.current += 1;
       return send(sent, {
         foldPercent,
         view,
@@ -613,6 +623,7 @@ export function useDiagramSimulatedPose({
     if (!capture || !request || outdatedRef.current || !readyRef.current) return;
     if (!handOver.current.wantsSave(false)) return;
     const asked = commitsRef.current;
+    const handed = handedRef.current;
     const edits = editsRef.current;
     const inOrder = drawnInOrder();
     const turned = roomRef.current?.turn.source.turned();
@@ -626,6 +637,7 @@ export function useDiagramSimulatedPose({
           if (captured.shape !== 'pulling') wakeRef.current();
           return;
         }
+        if (handedRef.current !== handed) return;
         const shape = storedSimulatedShape(captured.shape, true);
         const { foldPercent, view, lit } = request;
         const committed: SimulatedCapture = shape
@@ -831,18 +843,51 @@ export function useDiagramSimulatedPose({
     markOutdated(lost);
   }, [loaded, hold, markOutdated, cancelCommit]);
 
+  /**
+   * A light given while the model was on its way — as long as the finished
+   * fold takes to read, for a step drawn in its order — and its giver told
+   * once the save in it is over.
+   */
+  const givenLightRef = useRef<{ light: PaperLight | null; over: () => void } | null>(null);
+  const loading = status === 'loading';
   // Refresh from beside the open step: save what it shows now — or, with a
   // hand commit waiting, let that save it once the paper rests, rather than
-  // store the paper moving as an undo step of its own.
+  // store the paper moving as an undo step of its own. A light given saves in
+  // it, now or once the model is up.
   useEffect(
     () =>
       registerSimulatedSaveNow(stepId, (light) => {
-        // A light given saves now, in it; a Refresh lets a hand commit waiting save it once the paper rests.
-        if (light !== undefined) return save(false, { light });
-        if (!waitRef.current) void save(false);
+        if (light === undefined) {
+          if (!waitRef.current) void save(false);
+          return undefined;
+        }
+        if (!loading) return save(false, { light });
+        givenLightRef.current?.over();
+        return new Promise<void>((over) => (givenLightRef.current = { light, over }));
       }),
-    [stepId, save]
+    [stepId, save, loading]
   );
+  useEffect(() => {
+    const given = givenLightRef.current;
+    if (loading || !given) return;
+    givenLightRef.current = null;
+    void Promise.resolve(save(false, { light: given.light })).finally(given.over);
+  }, [loading, save]);
+  // Left before the model was up, there is nothing to draw in it; and an undo
+  // that takes the step back takes it too, as any save asked before one.
+  useEffect(() => {
+    const letGo = () => {
+      givenLightRef.current?.over();
+      givenLightRef.current = null;
+    };
+    const unregister = registerCanvasSessionEnder((reason) => {
+      if (reason === 'history') afterHistoryMoves(stepId, letGo);
+    });
+    return () => {
+      unregister();
+      letGo();
+    };
+  }, [stepId]);
   const orderSwitch = foldedOrder.control;
   useEffect(
     () => (status === 'ready' ? publishSimulatedOrderSwitch(stepId, orderSwitch) : undefined),

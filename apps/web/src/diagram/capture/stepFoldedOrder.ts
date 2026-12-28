@@ -10,8 +10,11 @@ import type {
   OristudioCpFoldedPaperScene,
 } from '../../engine/oristudioCpTypes';
 import { layerOrderSceneRelations } from '../../layer-order/engine/layerOrderSceneRelations';
+import { sameLayerOrderAttention } from '../../layer-order/host/layerOrderResolution';
+import type { LayerOrderAttention } from '../../lib/layerOrder/layerOrderRecord';
 import type { SheetFoldedOrder } from '../../simulator/foldedOrderMatch';
 import { renderToShowAs, type DiagramCpSource } from '../document/diagramDocument';
+import { flaggedLayerOrder, type StepLayerOrder } from './captureLayerOrder';
 import type { CaptureSession, HeldLayerOrder } from './captureSession';
 import { foldOfScene } from './poseCarry';
 
@@ -25,7 +28,9 @@ export type NoFoldedOrder =
   | 'unread';
 
 export type StepFoldedOrder =
-  { kind: 'order'; order: SheetFoldedOrder } | { kind: 'no-order'; why: NoFoldedOrder };
+  /** `attention`: what of the step's own layer order needs a look, where it was read from one and something does. */
+  | { kind: 'order'; order: SheetFoldedOrder; attention?: LayerOrderAttention }
+  | { kind: 'no-order'; why: NoFoldedOrder };
 
 /**
  * Which of the kernel's layer orders finishes a step that keeps none of its own: its
@@ -42,9 +47,29 @@ export function withoutFlatFold({ kind }: Exclude<FoldRoute, { kind: 'flat' }>):
 }
 
 /** What a flat fold stacks, read off its paper; none for a fold that reached no paper or names nothing on it. */
-export function stepFoldedOrderOf(scene: OristudioCpFoldedPaperScene | null): StepFoldedOrder {
+export function stepFoldedOrderOf(
+  scene: OristudioCpFoldedPaperScene | null,
+  attention?: LayerOrderAttention | null
+): StepFoldedOrder {
   const order = scene && foldedOrderOfScene(scene);
-  return order ? { kind: 'order', order } : { kind: 'no-order', why: 'none' };
+  if (!order) return { kind: 'no-order', why: 'none' };
+  return { kind: 'order', order, ...(attention ? { attention } : {}) };
+}
+
+/**
+ * The layer order a step keeps with a picture drawn in it, as `read` read it: its own,
+ * needing a look at what that found and no more. One flagged when it could not be drawn
+ * is not once it is.
+ */
+export function layerOrderDrawnIn(
+  own: StepLayerOrder | null,
+  read: StepFoldedOrder | null
+): StepLayerOrder | null {
+  if (!own || read?.kind !== 'order') return own;
+  const attention = read.attention ?? null;
+  return sameLayerOrderAttention(own.record.attention ?? null, attention)
+    ? own
+    : flaggedLayerOrder(own, attention);
 }
 
 /** A step's creases, and what Pose folds them flat by. */
@@ -66,7 +91,7 @@ export async function readFinishedFold(
   const route = resolveFoldRoute(document, lineIds);
   if (route.kind !== 'flat') return withoutFlatFold(route);
   try {
-    const { noLayerOrder } = await session.flat(
+    const { noLayerOrder, layerOrder: shown } = await session.flat(
       document,
       lineIds,
       startingFace,
@@ -75,7 +100,10 @@ export async function readFinishedFold(
       undefined,
       layerOrder
     );
-    return stepFoldedOrderOf(noLayerOrder ? null : await session.flatPaperScene());
+    return stepFoldedOrderOf(
+      noLayerOrder ? null : await session.flatPaperScene(),
+      shown?.attention
+    );
   } finally {
     session.dispose();
   }

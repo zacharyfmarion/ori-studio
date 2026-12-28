@@ -675,9 +675,10 @@ export type DiagramCommit = ProjectDocumentCommit<WorkspaceState, DiagramDocumen
 /**
  * Whether a capture folds the step's creases: all but one of the crease
  * pattern, or of a simulation, which folds them only to be drawn in the order
- * of the finished fold.
+ * of the finished fold. One that folds nothing never asks for the step's layer
+ * order either.
  */
-function foldsCreases({
+export function foldsCreases({
   render,
   viewApplied,
 }: Pick<DiagramCaptureRequest, 'render' | 'viewApplied'>): boolean {
@@ -707,8 +708,13 @@ export async function runDiagramCapture(
       style: start.style,
       spreadStart: diagram ? spreadStartsFor(diagram, stepId).any : DEFAULT_LAYER_SPREAD,
     };
-    const capture = (runtime: CpCaptureRuntime, stop?: AbortSignal) =>
-      captureStep(runtime, captureStepRequest(pattern, sheets, look, request, stop));
+    const capture = async (runtime: CpCaptureRuntime, stop?: AbortSignal) => {
+      const asked = captureStepRequest(pattern, sheets, look, request, stop);
+      const captured = await captureStep(runtime, asked);
+      // The run is shown, its Stop with it, until the picture is drawn: one pressed once the kernel had
+      // folded stops it as one before does.
+      return stop?.aborted ? { status: 'stopped' as const } : captured;
+    };
     const result = foldsCreases(request)
       ? await runStepFold(store, start, request.kind, capture)
       : // The kernel folds nothing: there is no run to show or stop.

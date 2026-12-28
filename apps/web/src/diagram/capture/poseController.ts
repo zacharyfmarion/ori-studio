@@ -559,7 +559,9 @@ export interface PoseController {
    * its positions, as one undo step, unless it is the very picture and
    * positions the step already has. One at a time, the newest waiting. Nothing
    * for a step no longer shown Simulated: the save was of a view it has left.
-   * What it came to; null for one that a newer save or an undo took the place of.
+   * What it came to; null where there was nothing of its to commit: a newer
+   * save or an undo took its place, a capture it waited for changed the step,
+   * or a picture drawn again came out the same.
    */
   simulate: (save: SimulatedSave) => Promise<DiagramCaptureOutcome | null>;
   /**
@@ -663,9 +665,10 @@ export interface PoseController {
     options?: StepLayerOrderOptions
   ) => Promise<boolean>;
   /**
-   * An undo or redo: stop what is still folding for a source the step no
+   * An undo or redo: stop what this is still folding for a source the step no
    * longer has, and let go of a held fold in a layer order the step's record
-   * no longer has (H8).
+   * no longer has (H8). A capture begun outside Pose is its own guard's: a
+   * stop would end the run it may be part of, whatever was undone.
    */
   historyMoved: () => void;
   /** Edit's crease pattern replaced: its handle went with it. Nothing to a step that owns its pattern. */
@@ -961,6 +964,16 @@ export function createPoseController(
    */
   const leftUnseen = (begun: StepCaptureStart) => disposed && begun.pattern.id !== null;
 
+  /** The step's own creases and order, which its finished fold's layers are kept for. */
+  const orderKeyOf = (linked: DiagramCpSource) =>
+    `${linkedFoldKey(stepId, linked)}:${finishedFoldCase(linked)}`;
+
+  /** The finished fold's layers, if they were read for the step as it is. */
+  const orderReadFor = (linked: DiagramCpSource, document: OristudioCpDocumentSnapshot) =>
+    orderRead?.document === document && orderRead.key === orderKeyOf(linked)
+      ? orderRead.answer
+      : null;
+
   /** What the finished fold of a step shown Simulated stacks, inside a capture: folded once for each fold it has. */
   const readFoldedOrder = async (
     begun: StepCaptureStart,
@@ -971,9 +984,8 @@ export function createPoseController(
     const { document, choice } = await creasesFor(begun, linked);
     if (choice.status !== 'found') return { kind: 'no-order', why: 'unread' };
     const { creases } = choice;
-    const foldCase = finishedFoldCase(linked);
-    const key = `${linkedFoldKey(stepId, linked)}:${foldCase}`;
-    if (orderRead?.key === key && orderRead.document === document) return orderRead.answer;
+    const known = orderReadFor(linked, document);
+    if (known) return known;
     const startingFace = await faceFor(begun, linked, creases);
     if (signal.aborted || leftUnseen(begun)) return null;
     try {
@@ -982,15 +994,17 @@ export function createPoseController(
           document,
           lineIds: creases.foldLineIds,
           startingFace,
-          foldCase,
+          foldCase: finishedFoldCase(linked),
           layerOrder: heldLayerOrderOf(linked),
         })
       );
-      orderRead = { key, document, answer };
+      orderRead = { key: orderKeyOf(linked), document, answer };
       return answer;
     } catch (error) {
       // Not to be shown in its own order: the step keeps its picture and its record as they are.
-      if (error instanceof LayerOrderNotShownError) return { kind: 'no-order', why: 'unread' };
+      // Stopped, which an undo does too, it is no answer: `foldedOrder` asks again after an undo.
+      if (error instanceof LayerOrderNotShownError && error.why)
+        return { kind: 'no-order', why: 'unread' };
       throw error;
     }
   };
@@ -1025,6 +1039,7 @@ export function createPoseController(
           simulateShape: begun.pattern.simulateShape,
           spreadStart: spreadStartsOf(stepId),
           layerOrder: heldLayerOrderOf(linked),
+          foldedOrder: orderReadFor(linked, document),
           carry: () => poseCarryOf(stepId),
           ...(options.signal ? { signal: options.signal } : {}),
         },
@@ -1989,13 +2004,11 @@ export function createPoseController(
       cancelOrbit();
       // A save still waiting is of the view before the undo.
       waitToSave(null);
-      useWorkspaceStore.getState().stopDiagramCapture(stepId);
-      // Heard before the undo or redo runs, which may be of another step: the
-      // slides waiting and the drag shown are of a pose it takes back only if
-      // it moves this step, as the slide being committed is (`committing`).
-      const revision = stepRevision(stepId);
-      queueMicrotask(() => {
-        if (disposed || stepRevision(stepId) === revision) return;
+      if (start) useWorkspaceStore.getState().stopDiagramCapture(stepId);
+      // The slides waiting and the drag shown are of a pose it takes back only
+      // if it moves this step, as the slide being committed is (`committing`).
+      afterHistoryMoves(stepId, () => {
+        if (disposed) return;
         waiting.clear();
         endPreview();
         nextTurn = null;
@@ -2052,6 +2065,18 @@ function poseCarryOf(stepId: string): PoseCarryLookup {
 function stepRevision(stepId: string): number | undefined {
   const { diagram } = useWorkspaceStore.getState();
   return diagram ? stepById(diagram, stepId)?.revision : undefined;
+}
+
+/**
+ * Call `moved` if the undo or redo about to run moves `stepId`, once it has:
+ * an open session hears of one before it runs (`endOpenCanvasSessions`), and
+ * it may be of another step.
+ */
+export function afterHistoryMoves(stepId: string, moved: () => void): void {
+  const revision = stepRevision(stepId);
+  queueMicrotask(() => {
+    if (stepRevision(stepId) !== revision) moved();
+  });
 }
 
 /** Whether a scene drawn in place of this picture ({@link SimulatedSave}) is one to save. */

@@ -106,6 +106,7 @@ import type { SimulatedPaperMap } from './simulatedPoseCarry';
 import { redrawnInFoldedOrder, redrawnShapeOf } from './simulatedShape';
 import {
   finishedFoldCase,
+  layerOrderDrawnIn,
   stepFoldedOrderOf,
   withoutFlatFold,
   type StepFoldedOrder,
@@ -270,7 +271,10 @@ export async function captureSimulated(
   return scene ? storeScene(scene, null, simulatorSceneStyleKey(drawn)) : null;
 }
 
-/** The simulator as a capture outside Pose asks it for a sheet's picture: nothing is folded or settled for it. */
+/**
+ * The simulator as a capture outside Pose asks it for a sheet's picture: nothing is settled for it, nor
+ * folded, but for the finished fold whose layer order it may be drawn in (`redrawnInFoldedOrder`).
+ */
 export interface SimulatedStills {
   /** The sheet flat, for a step shown as Simulated at 0%; absent, it cannot be captured. */
   simulateFlat?: SimulateFlat;
@@ -861,22 +865,20 @@ export async function captureStep(
   };
   /**
    * A picture that folds nothing flat: the record goes with it as it is,
-   * nothing checked, or flagged waiting for creases that fold in 3D.
+   * nothing checked; flagged waiting for creases that fold in 3D; or as a
+   * simulated picture drawn in it says (`layerOrderDrawnIn`).
    */
   const unfolded = (
     render: DiagramCpRender,
     picture: CapturedPicture,
-    routed3d = false
-  ): CaptureStepResult => {
-    const layerOrder = kept && routed3d ? routed3dLayerOrder(kept) : kept;
-    return {
-      status: 'captured',
-      source: source(render, layerOrder),
-      captured: picture,
-      noLayerOrder: false,
-      attention: routed3d ? (layerOrder?.record.attention ?? null) : null,
-    };
-  };
+    layerOrder?: StepLayerOrder | null
+  ): CaptureStepResult => ({
+    status: 'captured',
+    source: source(render, layerOrder),
+    captured: picture,
+    noLayerOrder: false,
+    attention: layerOrder?.record.attention ?? null,
+  });
 
   if (request.render.mode === 'crease-pattern') {
     const picture = captureCreasePattern(
@@ -895,7 +897,9 @@ export async function captureStep(
       if (order && 'status' in order) return order;
       const picture = await recaptureSimulated(request, creases, request.render, order, style);
       if (picture === 'not-kept') return simulatedViewRefused(request.render);
-      return picture ? unfolded(request.render, picture) : { status: 'unavailable' };
+      return picture
+        ? unfolded(request.render, picture, layerOrderDrawnIn(kept, order))
+        : { status: 'unavailable' };
     }
     // A fold % above 0 is a solver's settling, which only a Pose holds (D19).
     if (request.render.foldPercent > 0) return { status: 'needs-pose' };
@@ -936,7 +940,7 @@ export async function captureStep(
       return unfolded(
         shown,
         await capture3dPicture(result, shown.camera, style, aux, shown.spread),
-        true
+        kept && routed3dLayerOrder(kept)
       );
     } finally {
       await runtime.free(result.handle);
@@ -1231,10 +1235,11 @@ async function readFoldedOrder(
   if (route.kind !== 'flat') return withoutFlatFold(route);
   const model = captureModel(document, 'front');
   let state: FoldedFigureState;
+  let attention: LayerOrderAttention | null = null;
   if (layerOrder?.kind === 'record') {
     const shown = await foldInRecord(runtime, layerOrder, kept, route.lineIds, model, plan.now);
     if (shown.kind !== 'shown') return recordNotShown(shown);
-    ({ state } = shown);
+    ({ state, attention } = shown);
   } else {
     const foldCase = finishedFoldCase(request);
     const folded = await foldHeldFlat(
@@ -1250,7 +1255,8 @@ async function readFoldedOrder(
   }
   try {
     return stepFoldedOrderOf(
-      hasFoldedLayerOrder(state) ? await runtime.paperScene(state.handle) : null
+      hasFoldedLayerOrder(state) ? await runtime.paperScene(state.handle) : null,
+      attention
     );
   } finally {
     await runtime.free(state.handle);

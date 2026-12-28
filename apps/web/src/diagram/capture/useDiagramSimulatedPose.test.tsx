@@ -2,6 +2,7 @@ import { act, useEffect, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cameraUniforms } from '@treemaker/origami-simulator';
+import { endOpenCanvasSessions } from '../../cp-workspace/canvasObjects/canvasSessions';
 import { line, sceneOf } from '../../lib/paper/paperScene.fixtures';
 import {
   createDiagram,
@@ -357,6 +358,7 @@ beforeEach(() => {
   sim.auxFacets = false;
   sim.auxMoved = false;
   sim.shortcuts = null;
+  runtime.status = 'ready';
   hands.options = null;
   hands.pulling = false;
   hands.pinned = [];
@@ -1375,6 +1377,141 @@ describe('useDiagramSimulatedPose', () => {
       await act(async () => {});
       expect(props.onSave).toHaveBeenCalledOnce();
       expect(await landed(props.onSave)).toMatchObject({ foldedOrder: true });
+    });
+
+    it('is not taken back by a hand commit captured as it was switched on: its own save holds that paper too', async () => {
+      const { props, read } = open();
+      await act(async () => {});
+      push(VIEW);
+      act(() => seen.order!.set(true));
+      // The paper comes to rest while the order is still being read, and its capture is slow.
+      const captured = await stillCapture({});
+      stillCapture.mockClear();
+      let answer = () => {};
+      stillCapture.mockImplementationOnce(
+        () => new Promise((resolve) => (answer = () => resolve(captured)))
+      );
+      hands.pinned = [3];
+      handChange();
+      await rest();
+      expect(stillCapture).toHaveBeenCalledOnce();
+      await read();
+      expect(props.onSave).toHaveBeenCalledOnce();
+      expect(await landed(props.onSave)).toMatchObject({
+        foldedOrder: true,
+        captured: { shape: { pins: expect.any(String) } },
+      });
+      await act(async () => answer());
+      expect(props.onSave).toHaveBeenCalledOnce();
+    });
+
+    it('is in the hand commit that waits for the next rest, its paper read moving as it was switched on', async () => {
+      const { props, read } = open();
+      await act(async () => {});
+      push(VIEW);
+      act(() => seen.order!.set(true));
+      sim.settled = false;
+      const moving = await stillCapture({});
+      stillCapture.mockClear();
+      let answer = () => {};
+      stillCapture.mockImplementationOnce(
+        () => new Promise((resolve) => (answer = () => resolve(moving)))
+      );
+      hands.pinned = [3];
+      handChange();
+      await rest();
+      await read();
+      await act(async () => answer());
+      expect(props.onSave).toHaveBeenCalledOnce();
+      sim.settled = true;
+      await rest();
+      expect(props.onSave).toHaveBeenCalledTimes(2);
+      expect(await landed(props.onSave)).toMatchObject({
+        foldedOrder: true,
+        captured: { shape: { settled: true } },
+      });
+    });
+
+    it('is in the newer of two hand commits still being captured, though the older lands first, without it', async () => {
+      const { props, read } = open();
+      await act(async () => {});
+      push(VIEW);
+      act(() => seen.order!.set(true));
+      const captured = await stillCapture({});
+      const answers: (() => void)[] = [];
+      const slowly = () =>
+        new Promise<typeof captured>((resolve) => answers.push(() => resolve(captured)));
+      stillCapture.mockImplementationOnce(slowly).mockImplementationOnce(slowly);
+      hands.pinned = [3];
+      handChange();
+      await rest();
+      // Pressed with Pull, the paper still at rest: the order's save waits for the hand to let go.
+      hands.pulling = true;
+      await read();
+      hands.pulling = false;
+      act(() => hands.options!.onPullEnd());
+      expect(answers).toHaveLength(2);
+      for (const answer of answers) await act(async () => answer());
+      expect(props.onSave).toHaveBeenCalledTimes(2);
+      expect(await landed(props.onSave)).toMatchObject({ foldedOrder: true });
+    });
+
+    it('is waited for by a light given meanwhile, saved in it once the model is up', async () => {
+      const light = { enabled: false, azimuth: 10, elevation: 20 };
+      runtime.status = 'loading';
+      const { props, read } = open({ foldedOrder: true });
+      await act(async () => {});
+      const over = vi.fn();
+      act(() => void simulatedRelightNow('step-s', light)!.then(over));
+      await act(async () => {});
+      expect(over).not.toHaveBeenCalled();
+      expect(props.onSave).not.toHaveBeenCalled();
+      runtime.status = 'ready';
+      await read();
+      await act(async () => {});
+      expect(props.onSave).toHaveBeenCalledOnce();
+      expect(await landed(props.onSave)).toMatchObject({ light, foldedOrder: true });
+      expect(over).toHaveBeenCalledOnce();
+    });
+
+    it('leaves a light given meanwhile, its step left before the model is up', async () => {
+      runtime.status = 'loading';
+      const { props } = open({ foldedOrder: true });
+      await act(async () => {});
+      const over = vi.fn();
+      act(() => void simulatedRelightNow('step-s', null)!.then(over));
+      unmount();
+      await act(async () => {});
+      expect(over).toHaveBeenCalledOnce();
+      expect(props.onSave).not.toHaveBeenCalled();
+    });
+
+    it('lets go of a light given meanwhile at an undo that takes the step back, not at one of another', async () => {
+      const diagram = createDiagram({ newId: () => 'diagram-1' });
+      const steps = [cpStep('step-s'), cpStep('step-other')];
+      useWorkspaceStore.setState({ diagram: { ...diagram, steps } });
+      runtime.status = 'loading';
+      const { props, read } = open({ foldedOrder: true });
+      await act(async () => {});
+      const over = vi.fn();
+      act(() => void simulatedRelightNow('step-s', null)!.then(over));
+      /** An undo, as its key has it: every open session is told, then it runs. */
+      const undoOf = (id: string) =>
+        act(async () => {
+          endOpenCanvasSessions('history');
+          const taken = steps.map((step) =>
+            step.id === id ? { ...step, revision: step.revision + 1 } : step
+          );
+          useWorkspaceStore.setState({ diagram: { ...diagram, steps: taken } });
+        });
+      await undoOf('step-other');
+      expect(over).not.toHaveBeenCalled();
+      await undoOf('step-s');
+      expect(over).toHaveBeenCalledOnce();
+      runtime.status = 'ready';
+      await read();
+      await act(async () => {});
+      expect(props.onSave).not.toHaveBeenCalled();
     });
 
     it('is off in a save of a step without it, said so', async () => {

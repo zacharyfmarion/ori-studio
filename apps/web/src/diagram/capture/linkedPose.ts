@@ -71,7 +71,12 @@ import type {
 } from './captureSession';
 import { uprightTurn } from './mirrorAxes';
 import { redrawnInFoldedOrder } from './simulatedShape';
-import { finishedFoldCase, readFinishedFold } from './stepFoldedOrder';
+import {
+  finishedFoldCase,
+  layerOrderDrawnIn,
+  readFinishedFold,
+  type StepFoldedOrder,
+} from './stepFoldedOrder';
 import { storedTurnOf } from './stepTurn';
 import {
   carriedFlatPose,
@@ -151,8 +156,9 @@ export type LinkedPoseResult =
       /** For a 3D fold: what the live view draws. */
       spatial?: SpatialHold;
       /**
-       * For a flat fold drawn in the step's layer order (H7): the record of
-       * the order it shows, its summary, and whether this pose restored it.
+       * For a flat fold drawn in the step's layer order (H7), or a simulation
+       * of one: the record of the order it shows, its summary, and whether
+       * this pose restored it.
        */
       layerOrder?: FlatFoldState['layerOrder'];
       /**
@@ -210,6 +216,8 @@ export interface LinkedPoseInput extends SimulatedStills {
    * null, the kernel's own enumeration, as always.
    */
   layerOrder?: HeldLayerOrder | null;
+  /** The finished fold's layers as last read for the live view, which draws what a `simulate` saves. */
+  foldedOrder?: StepFoldedOrder | null;
   /**
    * The step before's page (`poseCarryFor`), asked only when the step starts
    * its flat pose afresh — shown Folded with no folded pose of its own or
@@ -246,6 +254,7 @@ export async function poseLinkedStep(
     simulateShape,
     spreadStart = DEFAULT_SPREAD_STARTS,
     layerOrder = null,
+    foldedOrder: lastRead = null,
     carry,
     signal,
   }: LinkedPoseInput,
@@ -400,6 +409,13 @@ export async function poseLinkedStep(
   /** The step shown Simulated: as it is, or as Show as brings it back. */
   const asSimulated = renderToShowAs({ render, remembered }, 'simulated');
 
+  /** The step's layer order, if it keeps one, with a simulated picture drawn in it. */
+  const drawnIn = (read: StepFoldedOrder | null): { layerOrder?: FlatFoldState['layerOrder'] } => {
+    const order = layerOrderDrawnIn(layerOrder?.order ?? null, read);
+    if (!order || read?.kind !== 'order') return {};
+    return { layerOrder: { order, attention: read.attention ?? null, fresh: true } };
+  };
+
   /**
    * The simulator's model from a camera: flat, the one fold % a picture is
    * taken at outside Pose, unless Pose's live solver is handed in (D19), with
@@ -424,7 +440,13 @@ export async function poseLinkedStep(
       ...(foldedOrder ? { foldedOrder: true as const } : {}),
       ...(shape ? { shape } : {}),
     };
-    return { status: 'posed', render, picture, noLayerOrder: false };
+    return {
+      status: 'posed',
+      render,
+      picture,
+      noLayerOrder: false,
+      ...(foldedOrder ? drawnIn(lastRead) : {}),
+    };
   };
 
   /**
@@ -447,7 +469,7 @@ export async function poseLinkedStep(
     const picture = await recaptureSimulated(stills, creases, posed, order, style);
     if (picture === 'not-kept') return simulatedViewRefused(posed);
     return picture
-      ? { status: 'posed', render: posed, picture, noLayerOrder: false }
+      ? { status: 'posed', render: posed, picture, noLayerOrder: false, ...drawnIn(order) }
       : { status: 'unavailable' };
   };
 

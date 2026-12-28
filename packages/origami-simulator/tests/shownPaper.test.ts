@@ -180,6 +180,22 @@ describe('what shows of a line', () => {
     expect(spansOf(line, folded([wall, flat(-300, -300, 900, 1)]))).toEqual([]);
   });
 
+  it('ends where it does, though its paper is a sliver that reaches far past it', () => {
+    // A hair onto this paper is 20 px along it: what hides it there is beside no part of the line.
+    const sliver = (corner: number): PaperTriangle => [
+      [10, 20, 0],
+      [90, 20, 0],
+      [corner, 21, 0],
+    ];
+    const over = (x: number) => flat(x, 0, 60, 5);
+    expect(spansOf(across, folded([sliver(410), over(100)]))).toEqual([[0, 1]]);
+    expect(spansOf(across, folded([sliver(-310), over(-40)]))).toEqual([[0, 1]]);
+    const [first, ...rest] = spansOf(across, folded([sliver(410), over(60)]));
+    expect(first![0]).toBe(0);
+    expect(first![1]).toBeCloseTo(0.625, 2);
+    expect(rest).toEqual([]);
+  });
+
   it('is nothing under a layer folded over thin paper of its own along the other edge', () => {
     // But for a hair at the corner, by rounding.
     const own: PaperTriangle = [

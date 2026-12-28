@@ -121,7 +121,8 @@ const client = {
   ),
   setRenderSettings: vi.fn(async (): Promise<SimulatorRedraw | undefined> => undefined),
   setFoldedOrder: vi.fn(
-    async (_order: SheetFoldedOrder | null, _token?: number): Promise<SimulatorRedraw | null> => null
+    async (_order: SheetFoldedOrder | null, _token?: number): Promise<SimulatorRedraw | null> =>
+      null
   ),
   setFoldPercent: vi.fn(async () => undefined),
   reset: vi.fn(async () => undefined),

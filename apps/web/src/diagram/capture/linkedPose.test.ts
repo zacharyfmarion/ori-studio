@@ -22,6 +22,7 @@ import {
 } from '../document/diagramDocument';
 import type { OristudioCpFold3dGivenOrder } from '../../engine/oristudioCpTypes';
 import type { LayerOrderResolution } from '../../layer-order/host/hostEngineGateway';
+import type { LayerOrderAttention } from '../../lib/layerOrder/layerOrderRecord';
 import type { LayerOrderApplied, LayerOrderSource } from '../../lib/layerOrder/layerOrderRequest';
 import {
   cpDocument,
@@ -673,6 +674,25 @@ describe('showing it simulated (D19)', () => {
         });
         expect(simulateShape.mock.calls.map((call) => call[4])).toEqual([null]);
         expect(runtime.fold).not.toHaveBeenCalled();
+      });
+
+      it('leaves on the step’s record what drawing in it found, not what stopped it before', async () => {
+        const own = (attention?: LayerOrderAttention) =>
+          stepLayerOrderJson({ ...STEP_LAYER_ORDER, ...(attention ? { attention } : {}) });
+        const unresolved = { reason: 'unresolved', count: 1 } as const;
+        for (const [kept, found] of [
+          [own({ reason: 'timeout', count: 1 }), undefined],
+          [own(), unresolved],
+        ] as const) {
+          const layerOrder: HeldLayerOrder = {
+            order: stepLayerOrderOf(kept)!,
+            resolve: async (source) =>
+              fakeLayerOrderResolutions.applied(STEP_LAYER_ORDER_IN_SOURCE, source, found),
+          };
+          const { posing } = await givenView({ ...on, shape }, { layerOrder });
+          const posed = await posing;
+          expect(posed.status === 'posed' && posed.layerOrder?.order.json).toBe(own(found));
+        }
       });
 
       it('is not drawn past a record that cannot be: the step keeps its picture', async () => {

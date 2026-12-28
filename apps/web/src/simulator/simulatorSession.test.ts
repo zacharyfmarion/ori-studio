@@ -695,7 +695,9 @@ describe('a Diagram step’s picture (flatScene, shapeScene, sessionCapture)', (
     for (let tick = 0; tick < 3; tick += 1) await session.tick({ token: info.token });
     const saved = session.sessionCapture({ ...still, token: info.token })!;
     if (typeof saved.shape === 'string') throw new Error(`expected a shape, got ${saved.shape}`);
-    expect(session.shapeScene(fold, saved.shape, { ...still, foldedOrder: null })).toEqual(saved.scene);
+    expect(session.shapeScene(fold, saved.shape, { ...still, foldedOrder: null })).toEqual(
+      saved.scene
+    );
 
     const other = { ...still, view: { yaw: -0.6, pitch: 0.4, zoom: 0.8 } };
     const turned = session.sessionCapture({ ...other, token: info.token })!.scene;
@@ -710,7 +712,9 @@ describe('a Diagram step’s picture (flatScene, shapeScene, sessionCapture)', (
     const info = session.load(fold, {});
     const { shape } = session.sessionCapture({ ...still, token: info.token })!;
     if (typeof shape === 'string') throw new Error(`expected a shape, got ${shape}`);
-    expect(session.shapeScene(miura(4, 4), shape, { ...still, foldedOrder: null })).toBe('mismatch');
+    expect(session.shapeScene(miura(4, 4), shape, { ...still, foldedOrder: null })).toBe(
+      'mismatch'
+    );
     const short = { ...shape, state: shape.state.slice(1) };
     expect(session.shapeScene(fold, short, { ...still, foldedOrder: null })).toBe('mismatch');
     session.dispose();

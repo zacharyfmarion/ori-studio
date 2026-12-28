@@ -29,10 +29,11 @@
  * - **Pose** and the step's Layer order dialog fold from the step's own hold
  *   ({@link stepOwnHold}), so what they show is its picture; Refresh is what
  *   moves it.
- * - **Only a fold is held.** A crease-pattern or simulated picture folds
- *   nothing in the kernel: its capture keeps the step's hold as it was (the
- *   pose it remembers for its folded picture is relative to it), and its
- *   link never goes out of date for a hold.
+ * - **Only a fold is held.** A crease-pattern or simulated picture is not of
+ *   a fold of the kernel's — a simulated one takes at most the layer order of
+ *   one, from the step's own hold: its capture keeps the step's hold as it
+ *   was (the pose it remembers for its folded picture is relative to it), and
+ *   its link never goes out of date for a hold.
  *
  * Pure: no store, no kernel.
  */

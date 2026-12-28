@@ -62,6 +62,7 @@ import {
   type CaptureLayerOrderResolve,
 } from './captureLayerOrder';
 import type { LayerOrderResolution } from '../../layer-order/host/hostEngineGateway';
+import type { LayerOrderAttention } from '../../lib/layerOrder/layerOrderRecord';
 import type { LayerOrderSource } from '../../lib/layerOrder/layerOrderRequest';
 import { layerOrderSourceOf } from '../../lib/layerOrder/layerOrderSource';
 import { CAPTURE_PX_PER_UNIT, storedSceneStep } from './captureGeometry';
@@ -1115,9 +1116,10 @@ describe('captureStep, a step’s layer order (H7)', () => {
     vi.fn<CaptureLayerOrderResolve>(async (source) => answer(source));
   const withRecord = (
     resolve: CaptureLayerOrderResolve,
-    stop?: AbortSignal
+    stop?: AbortSignal,
+    kept = json
   ): Partial<CaptureStepRequest> => ({
-    layerOrder: { kind: 'record', json, resolve, ...(stop ? { stop } : {}) },
+    layerOrder: { kind: 'record', json: kept, resolve, ...(stop ? { stop } : {}) },
   });
 
   // The parity guard: with no record, every kernel call is the one it always was, in its order.
@@ -1274,7 +1276,10 @@ describe('captureStep, a step’s layer order (H7)', () => {
       foldedOrder: true,
       shape,
     };
-    const viewGiven = async (resolution: (source: LayerOrderSource) => LayerOrderResolution) => {
+    const viewGiven = async (
+      resolution: (source: LayerOrderSource) => LayerOrderResolution,
+      kept?: string
+    ) => {
       const { runtime, calls } = recordingRuntime({
         paperScene: vi.fn(async (handle: number) =>
           halfFoldOnSheetKernelScene({ farOver: handle === ORDERED_HANDLE })
@@ -1284,7 +1289,7 @@ describe('captureStep, a step’s layer order (H7)', () => {
       const patch = {
         viewApplied: true,
         simulateShape,
-        ...withRecord(resolver(resolution)),
+        ...withRecord(resolver(resolution), undefined, kept),
       } as const;
       return { calls, simulateShape, result: await captureStep(runtime, request(render, patch)) };
     };
@@ -1307,6 +1312,26 @@ describe('captureStep, a step’s layer order (H7)', () => {
       );
       if (result.status !== 'captured') throw new Error('captured');
       expect(result.source).toMatchObject({ render, layerOrder: json });
+    });
+
+    it('says on the record what drawing it found, and no longer what it could not draw before', async () => {
+      const timedOut = { reason: 'timeout', count: 1 } as const;
+      const unresolved = { reason: 'unresolved', count: 1 } as const;
+      const flagged = (attention: LayerOrderAttention) =>
+        stepLayerOrderJson({ ...STEP_LAYER_ORDER, attention });
+      for (const [kept, found, after] of [
+        [flagged(timedOut), null, json],
+        [json, unresolved, flagged(unresolved)],
+        [flagged(unresolved), unresolved, flagged(unresolved)],
+      ] as const) {
+        const { result } = await viewGiven(
+          (source) => fakeLayerOrderResolutions.applied(inSource, source, found),
+          kept
+        );
+        if (result.status !== 'captured') throw new Error('captured');
+        expect(result.source.layerOrder).toBe(after);
+        expect(result.attention).toEqual(found);
+      }
     });
 
     it.each([

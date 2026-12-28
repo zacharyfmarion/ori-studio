@@ -3268,7 +3268,9 @@ Simulated shows 0% at once, and Edit's Add to diagram goes.)*
     - `captureStep` takes a `SimulateFlat`, bound in the store
       (`storeSimulateFlat`): the simulator's artifacts, the region's fold as
       an inline simulation builds it, the shared worker held for the call. A
-      simulated capture folds nothing in the kernel, so it runs no fold run.
+      simulated capture folds nothing in the kernel, so it runs no fold run
+      (until `simulated-folded-order.md`: one drawn in its finished fold's
+      layer order folds for it, as a run).
       Above 0% it answers `needs-pose`; a region with no model,
       `unavailable` (each with its own toast).
     - The picture records `simulatorSceneStyleKey`, and `lighting.ts`

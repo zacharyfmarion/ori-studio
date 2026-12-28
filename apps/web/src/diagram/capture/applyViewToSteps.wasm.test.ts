@@ -15,6 +15,7 @@ import type { OristudioCpWorkerApi } from '../../workers/oristudioCpWorkerApi';
 import {
   createDiagram,
   DEFAULT_SIMULATED_VIEW,
+  setLinkedLayerOrder,
   stepById,
   type DiagramCpRender,
   type DiagramCpSource,
@@ -26,6 +27,7 @@ import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
 import { createSimulatorSession } from '../../simulator/simulatorSession';
 import { stepPattern } from '../../store/workspaceStore/diagramPatternSources';
 import { applyViewToSteps } from './applyViewToSteps';
+import { stepLayerOrderJson } from './capture.fixtures';
 import { knownCreasesOf } from './captureCreases';
 import { refreshAllDiagramSteps, refreshDiagramSteps } from './captureQueue';
 import {
@@ -657,6 +659,41 @@ describe.skipIf(!wasmAvailable)('one step’s view given to several', () => {
     state().undoDiagram();
     expect(diagram()).toBe(before);
     await vi.waitFor(() => expect(InProcessWorker.running()).toBe(0));
+  });
+
+  it('leaves only those drawn in a layer order that could not load, not the rest that have one', async () => {
+    /** The Layer order engine's script never arrives. */
+    class NoLayerOrderWorker extends InProcessWorker {
+      constructor(url: URL) {
+        super(url);
+        if (!url.href.includes('layerOrderWorker')) return;
+        this.other = null;
+        setTimeout(() => this.dispatchEvent(new Event('error')), 0);
+      }
+    }
+    const [first, ordered, byDepth] = (await simulatedSteps(LETTER, 3)) as [string, string, string];
+    await pose(first, { view: { yaw: 1.1, pitch: 0.35, zoom: 1.5 } });
+    const shape = await foldedTo(ordered, 100);
+    shown(ordered, { foldPercent: 100, shape, foldedOrder: true });
+    shown(byDepth, { foldPercent: 100, shape });
+    for (const stepId of [ordered, byDepth])
+      useWorkspaceStore.setState({
+        diagram: setLinkedLayerOrder(diagram(), stepId, stepLayerOrderJson()),
+      });
+    nothingToUndo();
+    const was = step(ordered);
+    vi.stubGlobal('Worker', NoLayerOrderWorker);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await applyViewToSteps(first, [first, ordered, byDepth], 'selected');
+    expect(step(ordered)).toBe(was);
+    expect((source(byDepth).render as Simulated).view).toMatchObject({ yaw: 1.1, pitch: 0.35 });
+    expect(source(byDepth).layerOrder).toBe(stepLayerOrderJson());
+    expect(undoable()).toEqual(['Apply view']);
+    expect(toasts.error).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('so 1 step wasn’t changed'),
+      expect.anything()
+    );
   });
 
   it('shows the fold it reads that order from as one the step’s card can stop, and then writes nothing', async () => {
