@@ -1,0 +1,88 @@
+/* The slider (Slider.tsx): a track, whose paint with its fill is set inline, and a round thumb. */
+
+/* As wide as the room it is in, unless its parent gives it a width: at no
+   specificity, so the parent's class wins whichever of the two loads first. */
+:where(.slider) {
+  width: 100%;
+}
+
+.slider {
+  --track: var(--slider-track);
+  height: 5px;
+  appearance: none;
+  -webkit-appearance: none;
+  border-radius: 999px;
+  background: var(--track);
+  cursor: pointer;
+  outline: none;
+}
+
+.slider::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  cursor: pointer;
+  box-shadow: 0 0 0 2px var(--bg-primary);
+}
+
+.slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  cursor: pointer;
+}
+
+.slider:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent-primary);
+}
+
+/* The track is a part of the input here, and the input is the room round it. */
+.slider[data-size='lg'] {
+  height: var(--touch-target);
+  background: none;
+}
+
+.slider[data-size='lg']::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--track);
+}
+
+.slider[data-size='lg']::-moz-range-track {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--track);
+}
+
+.slider[data-size='lg']::-webkit-slider-thumb {
+  width: 26px;
+  height: 26px;
+  margin-top: -10.5px;
+}
+
+.slider[data-size='lg']::-moz-range-thumb {
+  width: 26px;
+  height: 26px;
+}
+
+.slider[data-size='lg']:focus-visible {
+  box-shadow: none;
+}
+
+.slider[data-size='lg']:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 2px var(--bg-primary),
+    0 0 0 4px var(--accent-primary);
+}
+
+.slider[data-size='lg']:focus-visible::-moz-range-thumb {
+  box-shadow:
+    0 0 0 2px var(--bg-primary),
+    0 0 0 4px var(--accent-primary);
+}

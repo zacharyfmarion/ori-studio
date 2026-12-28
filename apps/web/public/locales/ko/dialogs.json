@@ -1016,7 +1016,7 @@
       "dark": "어두움",
       "light": "밝음"
     },
-    "close": "설정 닫기",
+    "back": "모든 설정",
     "diagram": {
       "autoFoldLines": "접는 선을 자동으로 그리기",
       "autoFoldLinesHint": "단계를 추가하면 그 단계를 만드는 접기를 이전 단계에 산접기 선과 골접기 선으로 그립니다.",
@@ -1034,7 +1034,8 @@
     },
     "models": {
       "current": "현재 사용 중",
-      "description": "전개도 감지기는 모델을 한 번만 다운로드해 이 기기에 보관합니다. 더 새로운 모델이 있으면 여기와 감지 대화상자에서 안내하며, 크기를 먼저 보여주지 않고 다운로드하는 일은 없습니다.",
+      "detector": "전개도 감지기",
+      "detectorDescription": "모델을 한 번만 다운로드해 이 기기에 보관합니다. 더 새로운 모델이 있으면 여기와 감지 대화상자에서 안내하며, 크기를 먼저 보여주지 않고 다운로드하는 일은 없습니다.",
       "download": "다운로드",
       "downloading": "다운로드 중 — {{total}} 중 {{loaded}}",
       "downloadingStart": "다운로드 중…",
@@ -1054,75 +1055,100 @@
       "updateAvailable": "설치된 것보다 최신"
     },
     "paper": {
-      "auxVisible": "보조 접힘선 표시",
-      "auxVisibleHint": "전개도의 보조선으로, 시뮬레이션, 접힌 도형, 단계에 그려집니다.",
+      "aux": {
+        "hidden": "숨김",
+        "show": "표시"
+      },
       "back": "뒷면",
       "cap": {
         "butt": "평평",
         "round": "둥글게"
       },
+      "color": {
+        "custom": "다른 색상",
+        "hex": "16진수 색상 코드",
+        "more": "더 보기…"
+      },
       "dash": {
-        "custom": "사용자 지정",
-        "customField": "사용자 지정 파선",
-        "customNamed": "사용자 지정 · {{runs}}",
-        "customUnit": "× 너비",
         "dashDot": "일점쇄선",
         "dashDoubleDot": "이점쇄선",
         "dashed": "파선",
         "dotted": "점선",
         "fineDash": "가는 파선",
         "longDash": "긴 파선",
+        "other": "기타…",
+        "pattern": "파선 패턴",
+        "patternHint": "선, 간격, 선, 간격…",
         "solid": "실선"
       },
+      "diagramSteps": "도해 단계",
       "erode": "들여쓰기",
-      "erodeAmount": "종이의 {{percent}}%",
-      "erodeCloseUp": "확대",
-      "erodeHint": "보조 접힘선은 놓인 면의 가장자리에서 안쪽으로 물러납니다. 산 접기와 골 접기는 가장자리까지 그려집니다.",
-      "erodeOff": "끔",
-      "erodePreview": "종이의 10분의 1을 확대한 모습: 종이 가장자리까지 이어지는 골 접기 선과, 그 앞에서 멈추는 보조 접힘선",
+      "erodeNote": "선 끝을 종이 가장자리에서 안쪽으로 들입니다.",
+      "exports": {
+        "onScreen": "화면과 동일",
+        "use": "내보내는 그림의 스타일"
+      },
       "exportTitle": "종이 스타일 내보내기",
       "foldedPaperTitle": "접힌 종이",
-      "foldsAsEdges": "모든 접힘선을 모서리로 그리기",
-      "foldsAsEdgesHint": "시뮬레이션에서 적용되며, 꺼져 있으면 방향에 따라 그립니다. 접힌 도형은 항상 모서리로 그립니다.",
+      "folds": {
+        "asEdges": "접힘선을 모서리로 그리기",
+        "asEdgesNote": "시뮬레이션에서"
+      },
       "front": "앞면",
       "importTitle": "종이 스타일 가져오기",
       "light": {
         "disc": "빛 방향: 방위각 {{azimuth}}, 고도각 {{elevation}}",
-        "discHint": "하이라이트를 드래그하세요. 가운데는 종이를 정면으로 비춥니다."
+        "discHint": "하이라이트를 드래그하세요. 가운데는 종이를 정면으로 비춥니다.",
+        "hint": "빛이 오는 쪽으로 점을 드래그하세요.",
+        "off": "끔",
+        "shade": "접힌 종이에 음영 넣기"
       },
       "lightAzimuth": "방위각",
       "lightElevation": "고도각",
-      "lightEnabled": "방향광",
-      "lightEnabledHint": "접힌 종이에 음영을 넣습니다. 평면 도형은 음영 없이 유지됩니다.",
-      "lightHint": "시뮬레이터, 접힌 도형",
       "lightStrength": "세기",
-      "lightStrengthAmount": "{{percent}}%",
-      "lightStrengthHint": "빛을 등진 면을 얼마나 어둡게 할지 정합니다. 낮출수록 각 면이 본래 색에 더 가깝게 남습니다.",
-      "linesHint": "시뮬레이션, 접힌 도형, 참조의 전개도",
       "linesTitle": "선",
-      "link": {
-        "detach": "분리",
-        "detached": "내보내기는 자체 스타일을 사용하며 표시 스타일을 따르지 않습니다.",
-        "follow": "표시 따르기",
-        "linked": "내보내기는 표시 스타일을 사용합니다. 분리하면 내보내기 전용 스타일을 쓸 수 있습니다."
-      },
+      "loadFailed": "종이 스타일을 불러오지 못했습니다. 연결을 확인한 뒤 Ori Studio를 새로 고치세요.",
+      "loading": "종이 스타일을 불러오는 중",
       "paperTitle": "종이",
+      "part": {
+        "backOfPaper": "종이 뒷면",
+        "frontOfPaper": "종이 앞면",
+        "light": "빛",
+        "mountainToMake": "이번에 접을 산 접기",
+        "valleyToMake": "이번에 접을 골 접기"
+      },
       "pen": {
         "arrows": "화살표",
         "auxCreases": "보조 접힘선",
+        "color": "색상",
+        "dashes": "파선",
         "edges": "모서리",
-        "mountainDiagramCreases": "도해의 산 접기",
+        "ends": "선 끝",
         "mountainFolds": "산 접기",
-        "valleyDiagramCreases": "도해의 골 접기",
-        "valleyFolds": "골 접기"
+        "points": "{{width}} pt",
+        "valleyFolds": "골 접기",
+        "widthInPoints": "굵기(포인트)",
+        "widthLabel": "굵기"
       },
-      "penCap": "선 끝",
-      "penCapNamed": "{{pen}} 선 끝",
       "penColorNamed": "{{pen}} 색상",
-      "penDash": "파선",
-      "penDashNamed": "{{pen}} 파선",
-      "penWidth": "너비 (pt)",
-      "penWidthNamed": "{{pen}} 너비",
+      "picture": {
+        "enlarge": "확대",
+        "folded": "접힌 도형",
+        "foldedAlt": "이 스타일로 그린 접힌 펭귄",
+        "foldedTab": "접힌 모양",
+        "pattern": "전개도",
+        "patternAlt": "이 스타일로 그린 학의 전개도",
+        "patternTab": "전개도",
+        "showAll": "네 가지 모두 보기",
+        "simulation": "시뮬레이션",
+        "simulationAlt": "이 스타일로 그린, 일부만 접은 마름모 무늬 원통",
+        "step": "도해 단계",
+        "stepAlt": "이 스타일로 그린 학 도해의 한 단계",
+        "stepNote": "도해마다 스타일이 따로 있습니다",
+        "stepTab": "단계",
+        "stepText": "표시된 접힘선을 따라 기본형으로 접습니다.",
+        "tabs": "그림"
+      },
       "preset": {
         "default": "기본",
         "diagram": "도해"
@@ -1130,49 +1156,51 @@
       "presetChip": {
         "custom": "사용자 지정",
         "fromDisplay": "{{preset}} (표시에서)",
-        "modified": "{{preset}} · 수정됨",
-        "revert": "되돌리기",
-        "update": "업데이트"
+        "modified": "{{preset}} · 수정됨"
       },
       "presets": {
-        "builtIn": "기본 제공",
         "by": "제작: {{author}}",
         "delete": "삭제",
-        "deleteNamed": "{{name}} 삭제",
-        "download": "프리셋 다운로드",
-        "downloadNamed": "프리셋 {{name}} 다운로드",
         "export": "내보내기…",
-        "exportConfirm": "내보내기",
-        "exportUnsaved": "이 스타일은 프리셋으로 저장되어 있지 않습니다. 파일에 쓸 이름을 입력하세요.",
-        "import": "가져오기…",
-        "name": "프리셋 이름",
-        "save": "저장",
-        "saveAs": "현재 설정을 다른 이름으로 저장…",
-        "saveThenApply": "변경 사항을 저장할 프리셋 이름을 입력하세요. 저장하면 {{preset}} 프리셋이 적용됩니다.",
-        "title": "프리셋",
-        "yours": "내가 저장한 항목"
+        "import": "가져오기…"
       },
-      "slot": {
-        "display": "표시 스타일",
-        "displayHint": "화면의 시뮬레이션, 접힌 도형과 단계.",
-        "export": "내보내기 스타일",
-        "exportHint": "앱이 쓰는 모든 SVG와 PNG에 사용됩니다.",
-        "exportLinked": "내보내기 스타일 · 연결됨",
-        "title": "스타일"
+      "styles": {
+        "builtInNote": "기본 제공 스타일입니다. 편집하면 사본이 생깁니다.",
+        "copyOf": "{{name}} 사본",
+        "duplicate": "복제",
+        "forExports": "내보내기용",
+        "inspector": "사용 중인 스타일",
+        "more": "{{name}} 추가 작업",
+        "myDefault": "내 기본",
+        "myDiagram": "내 도해",
+        "myStyle": "내 스타일",
+        "name": "스타일 이름",
+        "new": "새 스타일",
+        "newNote": "사용 중인 스타일의 사본으로 시작",
+        "ownNote": "변경 사항은 바로 저장됩니다.",
+        "rename": "이름 바꾸기",
+        "title": "종이 스타일"
       },
-      "stepsHintFold": "참조 및 접기",
-      "stepsTitle": "단계",
-      "unsaved": {
-        "custom": "이 스타일은 프리셋으로 저장되어 있지 않습니다. {{next}} 프리셋을 적용하면 이 스타일이 대체됩니다.",
-        "discard": "변경 사항 버리기",
-        "discardHint": "변경 사항을 저장하지 않고 {{next}} 프리셋을 적용합니다.",
-        "modified": "{{preset}} 프리셋을 변경했습니다. {{next}} 프리셋을 적용하면 변경 사항이 대체됩니다.",
-        "revert": "{{preset}} 프리셋을 변경했습니다. 다시 적용하면 변경 사항이 취소됩니다.",
-        "save": "새 프리셋으로 저장…",
-        "saveHint": "변경 사항을 내 프리셋으로 저장한 다음 {{next}} 프리셋을 적용합니다.",
-        "title": "저장되지 않은 변경 사항",
-        "update": "{{preset}} 업데이트",
-        "updateHint": "변경 사항을 {{preset}}에 저장한 다음 {{next}}을(를) 적용합니다."
+      "swap": "앞면과 뒷면 바꾸기",
+      "swatch": {
+        "black": "검은색",
+        "blue": "파란색",
+        "brown": "갈색",
+        "gray": "회색",
+        "green": "초록색",
+        "indigo": "남색",
+        "ink": "잉크색",
+        "ivory": "아이보리색",
+        "kraft": "크라프트색",
+        "lemon": "레몬색",
+        "marigold": "금잔화색",
+        "orange": "주황색",
+        "pink": "분홍색",
+        "plum": "자두색",
+        "red": "빨간색",
+        "sky": "하늘색",
+        "teal": "청록색",
+        "white": "흰색"
       }
     },
     "sections": "설정 섹션",
@@ -1197,6 +1225,7 @@
       "categoryTransform": "변형",
       "categoryViewport": "뷰포트",
       "clear": "{{label}} 단축키 지우기",
+      "defaultKeys": "기본값: {{chord}}",
       "defaultsChangeClash_other": "직접 설정한 단축키 {{count}}개가 충돌합니다: {{clashes}}.",
       "defaultsChangeCount_other": "단축키 {{count}}개가 변경됩니다.",
       "defaultsChangeCustomized_other": "직접 설정한 단축키 {{count}}개는 영향을 받지 않습니다.",
@@ -1225,7 +1254,7 @@
       "search": "단축키 검색",
       "softReserved": "{{chord}}이(가) 할당되었지만, 일부 브라우저에서 예약할 수 있습니다.",
       "softReservedWebview": "{{chord}}이(가) 할당되었지만, 데스크탑 웹 엔진이 먼저 가져갈 수 있습니다.",
-      "unassigned": "할당되지 않음",
+      "unassigned": "설정 안 함",
       "unbindConfirm": "해제하고 지정",
       "unbindMessage": "{{blocker}}이(가) {{chord}}를 사용 중입니다. {{label}}에 지정하면 {{blocker}}은(는) 할당 해제됩니다.",
       "unbindTitle": "{{label}} 할당을 해제할까요?",
@@ -1265,11 +1294,13 @@
       "resetButton": "작업 공간 레이아웃 초기화",
       "resetMessage": "현재 작업 공간의 기본 레이아웃을 복원하시겠습니까?",
       "resetTitle": "작업 공간 레이아웃 초기화",
+      "scrolling": "스크롤",
       "snapRadius": "스냅 반경",
-      "snapRadiusHint": "포인터가 정점, 접는 선, 격자 점에 스냅되려면 얼마나 가까이 가야 하는지를 종이 단위로 지정합니다. 종이 너비가 400이므로 Oriedita와 같은 숫자입니다.",
+      "snapRadiusHint": "포인터가 정점, 접는 선, 격자 점에 스냅되려면 얼마나 가까이 가야 하는지를 종이 단위로 지정합니다. 종이 너비는 400입니다.",
       "wheelGestureHint": "어느 쪽을 선택하든 핀치와 Cmd/Ctrl+스크롤은 항상 확대/축소합니다.",
-      "wheelPans": "스크롤은 이동, 핀치는 확대/축소",
-      "wheelZooms": "스크롤은 확대/축소"
+      "wheelPans": "이동",
+      "wheelZooms": "확대/축소",
+      "workspaceLayout": "작업 공간 레이아웃"
     }
   },
   "share": {

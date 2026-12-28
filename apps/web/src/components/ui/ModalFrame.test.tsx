@@ -7,7 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleDialogShortcutKeyDown, runModalHistory } from '../../keyboard/dialogShortcuts';
 import { modalShortcuts } from '../../test/modalShortcuts';
 import { byRole, queryByRole } from '../../test/roleQueries';
-import { MODAL_FULL_SCREEN_QUERY, ModalFrame, type ModalFrameProps } from './ModalFrame';
+import {
+  MODAL_FULL_SCREEN_QUERY,
+  ModalFrame,
+  WINDOW_FULL_SCREEN_QUERY,
+  type ModalFrameProps,
+} from './ModalFrame';
 import { useFloatingLayer } from './modalLayer';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -99,6 +104,17 @@ describe('a modal frame', () => {
     expect(onClose).toHaveBeenCalledTimes(2);
     press(dialog(), 'mousedown');
     expect(onClose).toHaveBeenCalledTimes(3);
+  });
+
+  it('has a field take what was typed before a press on the backdrop closes it', () => {
+    const order: string[] = [];
+    render({
+      onClose: () => order.push('closed'),
+      children: <input aria-label="Name" onBlur={() => order.push('taken')} />,
+    });
+    act(() => dialog().querySelector('input')!.focus());
+    press(dialog(), 'mousedown');
+    expect(order).toEqual(['taken', 'closed']);
   });
 
   it('gives Escape to onEscape when given one, and still claims the key', () => {
@@ -226,6 +242,24 @@ describe('a modal frame', () => {
       'utf8'
     );
     expect(css).toContain(`@media ${MODAL_FULL_SCREEN_QUERY} {`);
+    expect(css).toContain(`@media ${WINDOW_FULL_SCREEN_QUERY} {`);
+  });
+
+  it('can head its bar with what it shows, and keeps its own name for the dialog and the close button', () => {
+    render({ heading: 'Paper' });
+    const bar = byRole(dialog(), 'button', 'Close Layer order').parentElement!;
+    expect(bar.textContent).toBe('Paper');
+  });
+
+  it('has a way back before its title only when given one', () => {
+    const onBack = vi.fn();
+    render({ back: { label: 'Back to steps', onBack }, icon: <svg /> });
+    const back = byRole(dialog(), 'button', 'Back to steps');
+    expect(back.parentElement!.firstElementChild).toBe(back);
+    press(back, 'click');
+    expect(onBack).toHaveBeenCalledOnce();
+    render();
+    expect(queryByRole(dialog(), 'button', 'Back to steps')).toBeNull();
   });
 
   it('tells its gutter how big it is: an editor has none on a phone', () => {

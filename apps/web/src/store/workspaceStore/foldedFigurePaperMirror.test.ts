@@ -162,7 +162,7 @@ describe('installFoldedFigurePaperMirror', () => {
   });
 
   it('carries a display-style change into every figure with a kernel, as a mirror write', async () => {
-    useSettingsStore.getState().setPaperStyleField('display', 'paper.front', '#ff0000');
+    useSettingsStore.getState().setPaperStyleField('paper.front', '#ff0000');
     await Promise.resolve();
     // Both kinds, once each; the reopened figure has no handle and is left as
     // saved until a rehydrate gives it one.
@@ -207,7 +207,7 @@ describe('installFoldedFigurePaperMirror', () => {
   });
 
   it('picks a reopened figure up once a rehydrate hands it a handle', async () => {
-    useSettingsStore.getState().setPaperStyleField('display', 'paper.front', '#ff0000');
+    useSettingsStore.getState().setPaperStyleField('paper.front', '#ff0000');
     await Promise.resolve();
     update.mockClear();
     useWorkspaceStore.setState({
@@ -224,7 +224,7 @@ describe('installFoldedFigurePaperMirror', () => {
   });
 
   it('reaches its fixed point in one write per figure', async () => {
-    useSettingsStore.getState().setPaperStyleField('display', 'paper.front', '#ff0000');
+    useSettingsStore.getState().setPaperStyleField('paper.front', '#ff0000');
     for (let i = 0; i < 20; i += 1) await Promise.resolve();
     // Every landing changes the list, which runs another pass; each finds the
     // model agreeing with the style and asks nothing more.
@@ -254,7 +254,7 @@ describe('installFoldedFigurePaperMirror', () => {
       });
       return Promise.resolve(false);
     });
-    useSettingsStore.getState().setPaperStyleField('display', 'paper.front', '#ff0000');
+    useSettingsStore.getState().setPaperStyleField('paper.front', '#ff0000');
     for (let i = 0; i < 20; i += 1) await Promise.resolve();
     expect(written().filter((call) => call.id === 'flat-1')).toEqual([
       { id: 'flat-1', patch: { front_color: RED }, options: { mirror: true } },
@@ -263,7 +263,7 @@ describe('installFoldedFigurePaperMirror', () => {
     // Re-pinned: a figure in `error` is skipped outright — a further style
     // change is not a new question to a kernel that has already refused one.
     update.mockClear();
-    useSettingsStore.getState().setPaperStyleField('display', 'paper.front', '#00ff00');
+    useSettingsStore.getState().setPaperStyleField('paper.front', '#00ff00');
     for (let i = 0; i < 20; i += 1) await Promise.resolve();
     expect(written().filter((call) => call.id === 'flat-1')).toEqual([]);
 
@@ -291,7 +291,7 @@ describe('installFoldedFigurePaperMirror', () => {
     // to skip on — so only the memory of the write itself stops the re-ask.
     const land = update.getMockImplementation()!;
     update.mockImplementationOnce(() => Promise.reject(new Error('lost')));
-    useSettingsStore.getState().setPaperStyleField('display', 'paper.front', '#ff0000');
+    useSettingsStore.getState().setPaperStyleField('paper.front', '#ff0000');
     for (let i = 0; i < 20; i += 1) await Promise.resolve();
     expect(written().filter((call) => call.id === 'flat-1')).toEqual([
       { id: 'flat-1', patch: { front_color: RED }, options: { mirror: true } },
@@ -303,7 +303,7 @@ describe('installFoldedFigurePaperMirror', () => {
     // The effective style changing is a new question, and this one lands.
     update.mockClear();
     update.mockImplementation(land);
-    useSettingsStore.getState().setPaperStyleField('display', 'paper.front', '#00ff00');
+    useSettingsStore.getState().setPaperStyleField('paper.front', '#00ff00');
     for (let i = 0; i < 20; i += 1) await Promise.resolve();
     expect(written().filter((call) => call.id === 'flat-1')).toEqual([
       {
@@ -322,7 +322,7 @@ describe('installFoldedFigurePaperMirror', () => {
     // resolves without touching the model, and the reconcile then puts a new
     // entry — same id, same model — in the list. That entry is a new question.
     update.mockImplementationOnce(() => Promise.resolve(true));
-    useSettingsStore.getState().setPaperStyleField('display', 'paper.front', '#ff0000');
+    useSettingsStore.getState().setPaperStyleField('paper.front', '#ff0000');
     for (let i = 0; i < 20; i += 1) await Promise.resolve();
     expect(written().filter((call) => call.id === 'flat-1')).toHaveLength(1);
 
@@ -342,7 +342,7 @@ describe('installFoldedFigurePaperMirror', () => {
 
   it('forgets a failed write once the figure has left the list', async () => {
     update.mockImplementationOnce(() => Promise.reject(new Error('lost')));
-    useSettingsStore.getState().setPaperStyleField('display', 'paper.front', '#ff0000');
+    useSettingsStore.getState().setPaperStyleField('paper.front', '#ff0000');
     for (let i = 0; i < 20; i += 1) await Promise.resolve();
     expect(written().filter((call) => call.id === 'flat-1')).toHaveLength(1);
 
@@ -362,7 +362,7 @@ describe('installFoldedFigurePaperMirror', () => {
   it('stops listening once uninstalled', async () => {
     const uninstall = installFoldedFigurePaperMirror(useWorkspaceStore);
     uninstall();
-    useSettingsStore.getState().setPaperStyleField('display', 'paper.front', '#ff0000');
+    useSettingsStore.getState().setPaperStyleField('paper.front', '#ff0000');
     await Promise.resolve();
     // The store's own subscription still mirrors — once per figure, and the
     // uninstalled one adds nothing to that.

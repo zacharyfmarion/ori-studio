@@ -70,7 +70,7 @@
   left: calc(var(--thumb) / 2);
   right: calc(var(--thumb) / 2);
   height: 1px;
-  background: var(--border-subtle);
+  background: var(--slider-track);
   transform: translateY(-50%);
 }
 
@@ -84,7 +84,7 @@
 }
 
 .track {
-  background: var(--border-subtle);
+  background: var(--slider-track);
 }
 
 .fill {

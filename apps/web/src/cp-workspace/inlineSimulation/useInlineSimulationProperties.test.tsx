@@ -92,7 +92,7 @@ describe('useInlineSimulationProperties', () => {
     if (front.kind !== 'color') throw new Error('color');
     expect(front.value).toBe(DEFAULT_PAPER_STYLE.paper.front);
 
-    act(() => useSettingsStore.getState().setPaperStyleField('display', 'paper.front', '#00ff00'));
+    act(() => useSettingsStore.getState().setPaperStyleField('paper.front', '#00ff00'));
     expect((field('frontColor') as typeof front).value).toBe('#00ff00');
 
     act(() => {

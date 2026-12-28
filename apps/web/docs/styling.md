@@ -103,10 +103,9 @@ solid under the pointer or the keyboard.
 
 **Build a new menu from `components/ui/Menu.tsx`, and a value picker from
 `Select.tsx`.** Both are Radix underneath, so focus, roving, type-ahead and
-dismissal come with them. Two menus are hand-built and draw the same rows
-through their own modules: the menu bar, whose phone layout expands submenus in
-place and whose menus switch on hover, and the paper dash menu, whose custom
-field Radix's type-ahead would swallow (`PaperDashMenu.tsx` has the detail).
+dismissal come with them. One menu is hand-built and draws the same rows
+through its own module: the menu bar, whose phone layout expands submenus in
+place and whose menus switch on hover.
 
 - **Surface**: `--bg-elevated`, a 1px `--border-default` border, `--radius`,
   4px padding, and a short shadow.

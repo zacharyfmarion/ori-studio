@@ -2,6 +2,7 @@
   "actions": {
     "undo": "Desfazer"
   },
+  "back": "Voltar",
   "cancel": "Cancelar",
   "capability": {
     "absorbAllStrainIntoLengths": "Absorver toda a tensão nos comprimentos das arestas",

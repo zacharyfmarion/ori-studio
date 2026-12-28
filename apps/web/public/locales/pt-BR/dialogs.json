@@ -1088,7 +1088,7 @@
       "dark": "Escuro",
       "light": "Claro"
     },
-    "close": "Fechar configurações",
+    "back": "Todas as configurações",
     "diagram": {
       "autoFoldLines": "Desenhar linhas de dobra automaticamente",
       "autoFoldLinesHint": "Ao adicionar um passo, as dobras que o formam são desenhadas no passo anterior, como linhas de monte e de vale.",
@@ -1106,7 +1106,8 @@
     },
     "models": {
       "current": "Atual",
-      "description": "O detector de padrões de vincos baixa o modelo uma única vez e o mantém neste dispositivo. Um modelo mais novo é oferecido aqui e na janela de detecção; nada é baixado sem que o tamanho apareça antes.",
+      "detector": "Detector de padrões de vincos",
+      "detectorDescription": "Baixa o modelo uma única vez e o mantém neste dispositivo. Um modelo mais novo é oferecido aqui e na janela de detecção; nada é baixado sem que o tamanho apareça antes.",
       "download": "Baixar",
       "downloading": "Baixando — {{loaded}} de {{total}}",
       "downloadingStart": "Baixando…",
@@ -1126,75 +1127,100 @@
       "updateAvailable": "Mais novo do que o instalado"
     },
     "paper": {
-      "auxVisible": "Mostrar vincos auxiliares",
-      "auxVisibleHint": "As linhas auxiliares do padrão de vincos, desenhadas em simulações, figuras dobradas e passos.",
+      "aux": {
+        "hidden": "Ocultos",
+        "show": "Mostrar"
+      },
       "back": "Verso",
       "cap": {
         "butt": "Reto",
         "round": "Arredondado"
       },
+      "color": {
+        "custom": "Qualquer outra cor",
+        "hex": "Cor hexadecimal",
+        "more": "Mais…"
+      },
       "dash": {
-        "custom": "Personalizado",
-        "customField": "Tracejado personalizado",
-        "customNamed": "Personalizado · {{runs}}",
-        "customUnit": "× largura",
         "dashDot": "Traço-ponto",
         "dashDoubleDot": "Traço-ponto-ponto",
         "dashed": "Tracejado",
         "dotted": "Pontilhado",
         "fineDash": "Traço fino",
         "longDash": "Traço longo",
+        "other": "Outro…",
+        "pattern": "Padrão do tracejado",
+        "patternHint": "traço, espaço, traço, espaço…",
         "solid": "Contínuo"
       },
+      "diagramSteps": "Passos de diagrama",
       "erode": "Recuo",
-      "erodeAmount": "{{percent}}% do papel",
-      "erodeCloseUp": "Detalhe",
-      "erodeHint": "Os vincos auxiliares recuam da borda da face em que estão; as dobras em monte e em vale vão até ela.",
-      "erodeOff": "Desligado",
-      "erodePreview": "Detalhe de um décimo da folha: uma dobra em vale que chega até a borda do papel e um vinco auxiliar que para antes dela",
+      "erodeNote": "Afasta as pontas das bordas do papel.",
+      "exports": {
+        "onScreen": "Igual ao da tela",
+        "use": "As imagens exportadas usam"
+      },
       "exportTitle": "Exportar estilo de papel",
       "foldedPaperTitle": "Papel dobrado",
-      "foldsAsEdges": "Desenhar todos os vincos como bordas",
-      "foldsAsEdgesHint": "Nas simulações, que de outra forma desenham as dobras pela direção. Figuras dobradas sempre as desenham como bordas.",
+      "folds": {
+        "asEdges": "Desenhar as dobras como bordas",
+        "asEdgesNote": "Nas simulações"
+      },
       "front": "Frente",
       "importTitle": "Importar estilo de papel",
       "light": {
         "disc": "Direção da luz: azimute {{azimuth}}, elevação {{elevation}}",
-        "discHint": "Arraste o brilho. O centro aponta direto para o papel."
+        "discHint": "Arraste o brilho. O centro aponta direto para o papel.",
+        "hint": "Arraste o ponto para o lado de onde vem a luz.",
+        "off": "Desligada",
+        "shade": "Sombrear o papel dobrado"
       },
       "lightAzimuth": "Azimute",
       "lightElevation": "Elevação",
-      "lightEnabled": "Luz direcional",
-      "lightEnabledHint": "Sombreia o papel dobrado. Figuras planas ficam sem iluminação.",
-      "lightHint": "Simulador, figuras dobradas",
       "lightStrength": "Intensidade",
-      "lightStrengthAmount": "{{percent}}%",
-      "lightStrengthHint": "Quanto a luz escurece as faces voltadas para longe dela. Mais baixo, cada lado fica mais perto da própria cor.",
-      "linesHint": "Simulações, figuras dobradas, o padrão em Referências",
       "linesTitle": "Linhas",
-      "link": {
-        "detach": "Separar",
-        "detached": "As exportações têm o próprio estilo e não seguem mais o estilo de exibição.",
-        "follow": "Seguir a exibição",
-        "linked": "As exportações usam o estilo de exibição. Separe-as para dar a elas o próprio estilo."
-      },
+      "loadFailed": "Não foi possível carregar os estilos de papel. Verifique a conexão e recarregue o Ori Studio.",
+      "loading": "Carregando os estilos de papel",
       "paperTitle": "Papel",
+      "part": {
+        "backOfPaper": "Verso do papel",
+        "frontOfPaper": "Frente do papel",
+        "light": "Luz",
+        "mountainToMake": "Dobra em monte a fazer",
+        "valleyToMake": "Dobra em vale a fazer"
+      },
       "pen": {
         "arrows": "Setas",
         "auxCreases": "Vincos auxiliares",
+        "color": "Cor",
+        "dashes": "Traços",
         "edges": "Bordas",
-        "mountainDiagramCreases": "Dobras em monte do diagrama",
+        "ends": "Pontas",
         "mountainFolds": "Dobras em monte",
-        "valleyDiagramCreases": "Dobras em vale do diagrama",
-        "valleyFolds": "Dobras em vale"
+        "points": "{{width}} pt",
+        "valleyFolds": "Dobras em vale",
+        "widthInPoints": "Largura em pontos",
+        "widthLabel": "Largura"
       },
-      "penCap": "Extremidade",
-      "penCapNamed": "Extremidade de {{pen}}",
       "penColorNamed": "Cor de {{pen}}",
-      "penDash": "Tracejado",
-      "penDashNamed": "Tracejado de {{pen}}",
-      "penWidth": "Largura (pt)",
-      "penWidthNamed": "Largura de {{pen}}",
+      "picture": {
+        "enlarge": "Ampliar",
+        "folded": "Figura dobrada",
+        "foldedAlt": "Um pinguim dobrado neste estilo",
+        "foldedTab": "Dobrada",
+        "pattern": "Padrão de vincos",
+        "patternAlt": "O padrão de vincos de um tsuru neste estilo",
+        "patternTab": "Padrão",
+        "showAll": "Mostrar as quatro",
+        "simulation": "Simulação",
+        "simulationAlt": "Um tubo de losangos parcialmente dobrado neste estilo",
+        "step": "Passo de diagrama",
+        "stepAlt": "Um passo do diagrama de um tsuru neste estilo",
+        "stepNote": "Cada diagrama tem o próprio estilo",
+        "stepTab": "Passo",
+        "stepText": "Colapse a base pelos vincos mostrados.",
+        "tabs": "Imagem"
+      },
       "preset": {
         "default": "Padrão",
         "diagram": "Diagrama"
@@ -1202,49 +1228,51 @@
       "presetChip": {
         "custom": "Personalizado",
         "fromDisplay": "{{preset}}, da exibição",
-        "modified": "{{preset}} · modificado",
-        "revert": "Reverter",
-        "update": "Atualizar"
+        "modified": "{{preset}} · modificado"
       },
       "presets": {
-        "builtIn": "Integradas",
         "by": "Por {{author}}",
         "delete": "Excluir",
-        "deleteNamed": "Excluir {{name}}",
-        "download": "Baixar predefinição",
-        "downloadNamed": "Baixar a predefinição {{name}}",
         "export": "Exportar…",
-        "exportConfirm": "Exportar",
-        "exportUnsaved": "Este estilo não está salvo como predefinição. Dê um nome a ele para o arquivo.",
-        "import": "Importar…",
-        "name": "Nome da predefinição",
-        "save": "Salvar",
-        "saveAs": "Salvar a atual como…",
-        "saveThenApply": "Dê um nome a uma predefinição com suas alterações. {{preset}} será aplicada depois de salvar.",
-        "title": "Predefinições",
-        "yours": "Salvas por você"
+        "import": "Importar…"
       },
-      "slot": {
-        "display": "Estilo de exibição",
-        "displayHint": "Simulações, figuras dobradas e passos, na tela.",
-        "export": "Estilo de exportação",
-        "exportHint": "Usado em cada SVG e PNG que o aplicativo escreve.",
-        "exportLinked": "Estilo de exportação · vinculado",
-        "title": "Estilo"
+      "styles": {
+        "builtInNote": "Integrado. Ao editar, uma cópia é criada.",
+        "copyOf": "Cópia de {{name}}",
+        "duplicate": "Duplicar",
+        "forExports": "Para exportar",
+        "inspector": "O estilo em uso",
+        "more": "Mais opções de {{name}}",
+        "myDefault": "Meu padrão",
+        "myDiagram": "Meu diagrama",
+        "myStyle": "Meu estilo",
+        "name": "Nome do estilo",
+        "new": "Novo estilo",
+        "newNote": "Começa como cópia do que está em uso",
+        "ownNote": "As alterações são salvas na hora.",
+        "rename": "Renomear",
+        "title": "Estilos de papel"
       },
-      "stepsHintFold": "Referências e Dobrar",
-      "stepsTitle": "Passos",
-      "unsaved": {
-        "custom": "Este estilo não está salvo como predefinição. Aplicar {{next}} o substitui.",
-        "discard": "Descartar alterações",
-        "discardHint": "Aplique {{next}} sem manter suas alterações.",
-        "modified": "Você alterou a predefinição {{preset}}. Aplicar {{next}} substitui suas alterações.",
-        "revert": "Você alterou a predefinição {{preset}}. Aplicá-la novamente desfaz suas alterações.",
-        "save": "Salvar como nova predefinição…",
-        "saveHint": "Mantenha suas alterações como uma predefinição sua e depois aplique {{next}}.",
-        "title": "Alterações não salvas",
-        "update": "Atualizar {{preset}}",
-        "updateHint": "Salve suas alterações em {{preset}} e depois aplique {{next}}."
+      "swap": "Trocar frente e verso",
+      "swatch": {
+        "black": "Preto",
+        "blue": "Azul",
+        "brown": "Marrom",
+        "gray": "Cinza",
+        "green": "Verde",
+        "indigo": "Índigo",
+        "ink": "Tinta",
+        "ivory": "Marfim",
+        "kraft": "Kraft",
+        "lemon": "Limão",
+        "marigold": "Calêndula",
+        "orange": "Laranja",
+        "pink": "Rosa",
+        "plum": "Ameixa",
+        "red": "Vermelho",
+        "sky": "Azul-celeste",
+        "teal": "Verde-azulado",
+        "white": "Branco"
       }
     },
     "sections": "Seções de configurações",
@@ -1269,6 +1297,7 @@
       "categoryTransform": "Transformar",
       "categoryViewport": "Viewport",
       "clear": "Limpar atalho de {{label}}",
+      "defaultKeys": "padrão: {{chord}}",
       "defaultsChangeClash_one": "{{count}} atalhos que você personalizou agora conflitam: {{clashes}}.",
       "defaultsChangeClash_many": "{{count}} atalhos que você personalizou agora conflitam: {{clashes}}.",
       "defaultsChangeClash_other": "{{count}} atalhos que você personalizou agora conflitam: {{clashes}}.",
@@ -1305,7 +1334,7 @@
       "search": "Pesquisar atalhos",
       "softReserved": "{{chord}} foi atribuído, mas alguns navegadores podem reservá-lo.",
       "softReservedWebview": "{{chord}} foi atribuído, mas o motor web do desktop pode interceptá-lo antes.",
-      "unassigned": "Não atribuído",
+      "unassigned": "Não definido",
       "unbindConfirm": "Remover e atribuir",
       "unbindMessage": "{{blocker}} usa {{chord}}. Atribuí-la a {{label}} deixa {{blocker}} sem atribuição.",
       "unbindTitle": "Remover {{label}}?",
@@ -1345,11 +1374,13 @@
       "resetButton": "Redefinir layout do workspace",
       "resetMessage": "Restaurar o layout padrão do workspace atual?",
       "resetTitle": "Redefinir layout do workspace",
+      "scrolling": "Rolagem",
       "snapRadius": "Raio de ajuste",
-      "snapRadiusHint": "A que distância o ponteiro precisa chegar de um vértice, de uma dobra ou de um ponto da grade para se ajustar a ele, em unidades de papel: o papel tem 400 de largura, então é o mesmo número que o Oriedita usa.",
+      "snapRadiusHint": "A que distância o ponteiro precisa chegar de um vértice, de uma dobra ou de um ponto da grade para se ajustar a ele, em unidades de papel. O papel tem 400 de largura.",
       "wheelGestureHint": "A pinça e Cmd/Ctrl+rolagem sempre ampliam, independentemente da escolha.",
-      "wheelPans": "Rolagem move, pinça amplia",
-      "wheelZooms": "Rolagem amplia"
+      "wheelPans": "Move",
+      "wheelZooms": "Amplia",
+      "workspaceLayout": "Layout do workspace"
     }
   },
   "share": {

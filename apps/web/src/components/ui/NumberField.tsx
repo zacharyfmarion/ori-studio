@@ -77,7 +77,6 @@ export function NumberField({
   steppers = true,
   disabled = false,
   normalize,
-  variant,
   minChars = 2,
   className,
   describedBy,
@@ -108,12 +107,6 @@ export function NumberField({
   disabled?: boolean;
   /** Caller's own clamp — applied to typed and stepped values alike. */
   normalize?: (value: number) => number;
-  /**
-   * `card`: Settings ▸ Paper's pen cards, a measurement on a card: on the
-   * settings well, the control scale's 28px, and the number centred in the
-   * mono face.
-   */
-  variant?: 'card';
   /**
    * The fewest digits the number makes room for (2). A shorter number, or one
    * with a point or a sign in it, sits at the end of that room, and a longer
@@ -301,7 +294,6 @@ export function NumberField({
   return (
     <span
       className={[styles.field, className].filter(Boolean).join(' ')}
-      data-variant={variant}
       data-disabled={disabled || undefined}
     >
       {steppers && stepButton(-1)}

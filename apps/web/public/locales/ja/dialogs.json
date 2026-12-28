@@ -1016,7 +1016,7 @@
       "dark": "ダーク",
       "light": "ライト"
     },
-    "close": "設定を閉じる",
+    "back": "すべての設定",
     "diagram": {
       "autoFoldLines": "折り線を自動で描く",
       "autoFoldLinesHint": "ステップを追加すると、そのステップになる折りを、前のステップに山折り線と谷折り線で描きます。",
@@ -1034,7 +1034,8 @@
     },
     "models": {
       "current": "現行",
-      "description": "展開図の検出機能はモデルを一度だけダウンロードし、この端末に保存します。新しいモデルはここと検出ダイアログで案内されます。サイズを表示せずにダウンロードすることはありません。",
+      "detector": "展開図の検出機能",
+      "detectorDescription": "モデルを一度だけダウンロードし、この端末に保存します。新しいモデルはここと検出ダイアログで案内されます。サイズを表示せずにダウンロードすることはありません。",
       "download": "ダウンロード",
       "downloading": "ダウンロード中 — {{loaded}} / {{total}}",
       "downloadingStart": "ダウンロード中…",
@@ -1054,75 +1055,100 @@
       "updateAvailable": "インストール済みより新しいバージョン"
     },
     "paper": {
-      "auxVisible": "補助折り線を表示",
-      "auxVisibleHint": "展開図の補助線。シミュレーション、折り上がり図、手順に描画されます。",
+      "aux": {
+        "hidden": "非表示",
+        "show": "表示する"
+      },
       "back": "裏面",
       "cap": {
         "butt": "平ら",
         "round": "丸"
       },
+      "color": {
+        "custom": "その他の色",
+        "hex": "16 進カラーコード",
+        "more": "その他…"
+      },
       "dash": {
-        "custom": "カスタム",
-        "customField": "カスタム破線",
-        "customNamed": "カスタム · {{runs}}",
-        "customUnit": "× 幅",
         "dashDot": "一点鎖線",
         "dashDoubleDot": "二点鎖線",
         "dashed": "破線",
         "dotted": "点線",
         "fineDash": "細破線",
         "longDash": "長破線",
+        "other": "その他…",
+        "pattern": "破線のパターン",
+        "patternHint": "線、間隔、線、間隔…",
         "solid": "実線"
       },
+      "diagramSteps": "折り図のステップ",
       "erode": "エロード",
-      "erodeAmount": "用紙の {{percent}}%",
-      "erodeCloseUp": "拡大図",
-      "erodeHint": "補助折り線は、乗っている面の縁から内側に引き戻されます。山折り・谷折りは縁まで描かれます。",
-      "erodeOff": "オフ",
-      "erodePreview": "用紙の10分の1の拡大図：用紙の縁まで届く谷折り線と、その手前で止まる補助折り線",
+      "erodeNote": "線の端を用紙の縁から内側に離します。",
+      "exports": {
+        "onScreen": "画面と同じ",
+        "use": "書き出す画像のスタイル"
+      },
       "exportTitle": "用紙スタイルを書き出し",
       "foldedPaperTitle": "折った用紙",
-      "foldsAsEdges": "すべての折り線を辺として描画",
-      "foldsAsEdgesHint": "シミュレーションでの設定です（オフのときは方向で描き分けます）。折り図形は常に辺として描きます。",
+      "folds": {
+        "asEdges": "折り線を辺として描画",
+        "asEdgesNote": "シミュレーションで"
+      },
       "front": "表面",
       "importTitle": "用紙スタイルを読み込み",
       "light": {
         "disc": "光の向き: 方位角 {{azimuth}}、仰角 {{elevation}}",
-        "discHint": "ハイライトをドラッグします。中心は用紙の正面です。"
+        "discHint": "ハイライトをドラッグします。中心は用紙の正面です。",
+        "hint": "点をドラッグして、光が来る方向に合わせます。",
+        "off": "オフ",
+        "shade": "折った用紙に陰影を付ける"
       },
       "lightAzimuth": "方位角",
       "lightElevation": "仰角",
-      "lightEnabled": "平行光源",
-      "lightEnabledHint": "折った用紙に陰影を付けます。平らな図形は陰影なしのままです。",
-      "lightHint": "シミュレーター、折り上がり図",
       "lightStrength": "強さ",
-      "lightStrengthAmount": "{{percent}}%",
-      "lightStrengthHint": "光から背けた面をどれだけ暗くするか。低くすると、それぞれの面が本来の色に近いまま残ります。",
-      "linesHint": "シミュレーション、折り上がり図、リファレンスの展開図",
       "linesTitle": "線",
-      "link": {
-        "detach": "切り離す",
-        "detached": "書き出しは独自のスタイルを持ち、表示スタイルには追従しません。",
-        "follow": "表示に合わせる",
-        "linked": "書き出しは表示スタイルを使います。切り離すと、書き出し専用のスタイルを持てます。"
-      },
+      "loadFailed": "用紙スタイルを読み込めませんでした。接続を確認してから、Ori Studio を再読み込みしてください。",
+      "loading": "用紙スタイルを読み込み中",
       "paperTitle": "用紙",
+      "part": {
+        "backOfPaper": "用紙の裏面",
+        "frontOfPaper": "用紙の表面",
+        "light": "光源",
+        "mountainToMake": "これから折る山折り",
+        "valleyToMake": "これから折る谷折り"
+      },
       "pen": {
         "arrows": "矢印",
         "auxCreases": "補助折り線",
+        "color": "色",
+        "dashes": "破線",
         "edges": "辺",
-        "mountainDiagramCreases": "折り図の山折り線",
+        "ends": "線端",
         "mountainFolds": "山折り",
-        "valleyDiagramCreases": "折り図の谷折り線",
-        "valleyFolds": "谷折り"
+        "points": "{{width}} pt",
+        "valleyFolds": "谷折り",
+        "widthInPoints": "太さ（ポイント）",
+        "widthLabel": "太さ"
       },
-      "penCap": "線端",
-      "penCapNamed": "{{pen}}の線端",
       "penColorNamed": "{{pen}}の色",
-      "penDash": "破線",
-      "penDashNamed": "{{pen}}の破線",
-      "penWidth": "幅 (pt)",
-      "penWidthNamed": "{{pen}}の幅",
+      "picture": {
+        "enlarge": "拡大",
+        "folded": "折り上がり図",
+        "foldedAlt": "このスタイルで描いた、折り上がりのペンギン",
+        "foldedTab": "折り上がり",
+        "pattern": "展開図",
+        "patternAlt": "このスタイルで描いた鶴の展開図",
+        "patternTab": "展開図",
+        "showAll": "4 つすべてを表示",
+        "simulation": "シミュレーション",
+        "simulationAlt": "このスタイルで描いた、折りたたむ途中のひし形模様の筒",
+        "step": "折り図のステップ",
+        "stepAlt": "このスタイルで描いた鶴の折り図の 1 ステップ",
+        "stepNote": "折り図のスタイルは折り図ごとです",
+        "stepTab": "ステップ",
+        "stepText": "図の折り線で基本形に折りたたむ。",
+        "tabs": "図"
+      },
       "preset": {
         "default": "標準",
         "diagram": "折り図"
@@ -1130,49 +1156,51 @@
       "presetChip": {
         "custom": "カスタム",
         "fromDisplay": "{{preset}} (表示から)",
-        "modified": "{{preset}} · 変更あり",
-        "revert": "戻す",
-        "update": "更新"
+        "modified": "{{preset}} · 変更あり"
       },
       "presets": {
-        "builtIn": "組み込み",
         "by": "作者: {{author}}",
         "delete": "削除",
-        "deleteNamed": "{{name}} を削除",
-        "download": "プリセットをダウンロード",
-        "downloadNamed": "プリセット {{name}} をダウンロード",
         "export": "書き出し…",
-        "exportConfirm": "書き出し",
-        "exportUnsaved": "このスタイルはプリセットとして保存されていません。ファイル用の名前を入力してください。",
-        "import": "読み込み…",
-        "name": "プリセット名",
-        "save": "保存",
-        "saveAs": "現在の設定を保存…",
-        "saveThenApply": "変更を保存するプリセットの名前を入力してください。保存すると「{{preset}}」が適用されます。",
-        "title": "プリセット",
-        "yours": "自分で保存したもの"
+        "import": "読み込み…"
       },
-      "slot": {
-        "display": "表示スタイル",
-        "displayHint": "画面上のシミュレーション、折り上がり図、手順。",
-        "export": "書き出しスタイル",
-        "exportHint": "アプリが書き出すすべての SVG と PNG で使われます。",
-        "exportLinked": "書き出しスタイル · 連動",
-        "title": "スタイル"
+      "styles": {
+        "builtInNote": "組み込みのスタイルです。変更するとコピーができます。",
+        "copyOf": "{{name}} のコピー",
+        "duplicate": "複製",
+        "forExports": "書き出し用",
+        "inspector": "使用中のスタイル",
+        "more": "{{name}} のその他の操作",
+        "myDefault": "自分の標準",
+        "myDiagram": "自分の折り図",
+        "myStyle": "自分のスタイル",
+        "name": "スタイル名",
+        "new": "新規スタイル",
+        "newNote": "使用中のスタイルのコピーから始めます",
+        "ownNote": "変更はその都度保存されます。",
+        "rename": "名前を変更",
+        "title": "用紙スタイル"
       },
-      "stepsHintFold": "リファレンスと折り",
-      "stepsTitle": "手順",
-      "unsaved": {
-        "custom": "このスタイルはプリセットとして保存されていません。「{{next}}」を適用すると置き換えられます。",
-        "discard": "変更を破棄",
-        "discardHint": "変更を保存せずに「{{next}}」を適用します。",
-        "modified": "「{{preset}}」を変更しています。「{{next}}」を適用すると、変更は置き換えられます。",
-        "revert": "「{{preset}}」を変更しています。もう一度適用すると、変更は元に戻ります。",
-        "save": "新しいプリセットとして保存…",
-        "saveHint": "変更を自分のプリセットとして保存してから、「{{next}}」を適用します。",
-        "title": "未保存の変更",
-        "update": "「{{preset}}」を更新",
-        "updateHint": "変更を「{{preset}}」に保存してから、「{{next}}」を適用します。"
+      "swap": "表と裏を入れ替える",
+      "swatch": {
+        "black": "黒",
+        "blue": "青",
+        "brown": "茶",
+        "gray": "グレー",
+        "green": "緑",
+        "indigo": "藍",
+        "ink": "インク",
+        "ivory": "アイボリー",
+        "kraft": "クラフト",
+        "lemon": "レモン",
+        "marigold": "マリーゴールド",
+        "orange": "オレンジ",
+        "pink": "ピンク",
+        "plum": "プラム",
+        "red": "赤",
+        "sky": "空色",
+        "teal": "ティール",
+        "white": "白"
       }
     },
     "sections": "設定セクション",
@@ -1197,6 +1225,7 @@
       "categoryTransform": "変形",
       "categoryViewport": "ビューポート",
       "clear": "{{label}} のショートカットをクリア",
+      "defaultKeys": "既定: {{chord}}",
       "defaultsChangeClash_other": "カスタマイズ済みのショートカット {{count}} 件が競合します: {{clashes}}。",
       "defaultsChangeCount_other": "ショートカット {{count}} 件が変更されます。",
       "defaultsChangeCustomized_other": "カスタマイズ済みのショートカット {{count}} 件は影響を受けません。",
@@ -1225,7 +1254,7 @@
       "search": "ショートカットを検索",
       "softReserved": "{{chord}} は割り当てられましたが、一部のブラウザでは予約されている場合があります。",
       "softReservedWebview": "{{chord}} は割り当てられましたが、デスクトップの Web エンジンが先に受け取る場合があります。",
-      "unassigned": "未割り当て",
+      "unassigned": "未設定",
       "unbindConfirm": "解除して割り当てる",
       "unbindMessage": "{{blocker}} が {{chord}} を使用しています。{{label}} に割り当てると、{{blocker}} は割り当てなしになります。",
       "unbindTitle": "{{label}} の割り当てを解除しますか？",
@@ -1265,11 +1294,13 @@
       "resetButton": "ワークスペースレイアウトをリセット",
       "resetMessage": "現在のワークスペースの既定のレイアウトに戻しますか？",
       "resetTitle": "ワークスペースレイアウトをリセット",
+      "scrolling": "スクロール",
       "snapRadius": "スナップ半径",
-      "snapRadiusHint": "頂点・折り線・グリッド点にスナップさせるために、ポインターをどれだけ近づける必要があるかを用紙単位で指定します。用紙の幅は 400 なので、Oriedita と同じ数値です。",
+      "snapRadiusHint": "頂点・折り線・グリッド点にスナップさせるために、ポインターをどれだけ近づける必要があるかを用紙単位で指定します。用紙の幅は 400 です。",
       "wheelGestureHint": "どちらを選んでも、ピンチと Cmd/Ctrl+スクロールは常に拡大縮小します。",
-      "wheelPans": "スクロールで移動、ピンチで拡大縮小",
-      "wheelZooms": "スクロールで拡大縮小"
+      "wheelPans": "移動",
+      "wheelZooms": "拡大縮小",
+      "workspaceLayout": "ワークスペースレイアウト"
     }
   },
   "share": {

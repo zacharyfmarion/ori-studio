@@ -248,42 +248,12 @@
   opacity: 1;
 }
 
-/*
- * `variant="card"`, Settings ▸ Paper's pen cards: the width of its column, on
- * the settings well, the height of the Cap control beside it, and the number
- * centred in the mono face. Narrow enough for two cards a line, so the number
- * takes the room the padding would otherwise spend on either side of it.
- */
-.field[data-variant='card'] {
-  width: 100%;
-  min-width: 0;
-  height: 28px;
-  background: var(--settings-well);
-}
-
-.field[data-variant='card'] > .value {
-  --pad-start: 2px;
-  --pad-end: 2px;
-  justify-content: center;
-}
-
-/* A width is a measurement, and the digits stay put as it is stepped. */
-.field[data-variant='card'] .sizer,
-.field[data-variant='card'] .input {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-}
-
-.field[data-variant='card'] .input {
-  text-align: center;
-}
-
-/* A finger needs a 44px target: the buttons, and the number too. The parts
-   set the height, so the field grows to hold them. */
+/* A finger needs a 44px target: the buttons, and the number too, also where
+   there are no buttons beside it to be as tall as. */
 @media (pointer: coarse) {
-  .field,
-  .field[data-variant='card'] {
+  .field {
     height: auto;
+    min-height: var(--touch-target);
   }
 
   .step {
@@ -299,8 +269,7 @@
   /* theme.css gives every input 16px here, so iOS does not zoom into it; the
      copies that size the number and the word follow. */
   .sizer,
-  .word,
-  .field[data-variant='card'] .sizer {
+  .word {
     font-size: 16px;
   }
 }

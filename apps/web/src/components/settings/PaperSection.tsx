@@ -1,32 +1,49 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { lazyModule } from '../../lib/lazyModule';
+import { SurfaceFailure } from '../ui/SurfaceFailure';
+import { SurfaceLoading } from '../ui/SurfaceLoading';
+import type { PaperStyleHistory } from './paper/paperStyleHistory';
 
 /**
- * One group of paper fields: an uppercase eyebrow, an optional line naming the
- * surfaces the group reaches, then the fields themselves.
- *
- * Paper-scoped rather than the `.settings-section` every other tab uses: this
- * tab boxes its fields into cards under the eyebrow, and the flat sections the
- * rest of Settings is built from should stay flat.
+ * Settings ▸ Paper, which draws its styles with the exported pictures' own painter: that and the
+ * designs it draws come when Settings opens, not with the app.
  */
-export function PaperSection({
-  title,
-  hint,
-  testId,
-  children,
-}: {
-  title: string;
-  /** Which surfaces the group covers, beside the eyebrow. Omit where there is nothing to name. */
-  hint?: string;
-  testId?: string;
-  children: ReactNode;
-}) {
+const paperSettings = lazyModule(() => import('./paper/PaperSettings'), { reload: false });
+
+/** Starts it loading: Settings is open, and Paper is a press away. */
+export function preloadPaperSettings(): void {
+  // One that fails is asked for again, and says so, when the section opens.
+  paperSettings.load().catch(() => {});
+}
+
+export function PaperSection({ history, phone }: { history: PaperStyleHistory; phone: boolean }) {
+  const { t } = useTranslation();
+  const loaded = paperSettings.useLoaded();
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    paperSettings.load().catch(() => {
+      if (current) setFailed(true);
+    });
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  if (loaded) return <loaded.PaperSettings history={history} phone={phone} />;
+  if (!failed) {
+    return <SurfaceLoading label={t('dialogs:settings.paper.loading', 'Loading paper styles')} />;
+  }
+  // Without a Try again, which would do nothing: Chrome and Safari keep code that failed to load as
+  // failed until the page reloads, and a reload is the person's to choose.
   return (
-    <section className="settings-paper__section" data-testid={testId}>
-      <div className="settings-paper__heading">
-        <h3 className="settings-paper__eyebrow">{title}</h3>
-        {hint !== undefined && <span className="settings-paper__hint">{hint}</span>}
-      </div>
-      {children}
-    </section>
+    <SurfaceFailure
+      label={t(
+        'dialogs:settings.paper.loadFailed',
+        'The paper styles couldn’t be loaded. Check your connection, then reload Ori Studio.'
+      )}
+    />
   );
 }
