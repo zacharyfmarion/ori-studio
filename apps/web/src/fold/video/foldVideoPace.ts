@@ -10,7 +10,7 @@ import type { FoldOp, FoldOpKind } from '../document/foldSequenceDocument';
 import type { FoldMotionLeg } from '../engine/foldEngineMotionWire';
 import type { FoldView } from '../engine/foldEngineWire';
 import type { FoldVideoStep, FoldVideoStepRead } from './foldVideo';
-import { FOLD_VIDEO_BETWEEN_MS } from './foldVideoPlan';
+import { FOLD_VIDEO_BETWEEN_MS, FOLD_VIDEO_UNMOVED_MS } from './foldVideoPlan';
 
 const LENGTHS: Record<Exclude<FoldOpKind, 'precrease' | 'repeat'>, number> = {
   valley: 1050,
@@ -115,6 +115,15 @@ export function foldVideoFolds(op: FoldOp | null, legs: readonly FoldMotionLeg[]
     folds: kind === 'repeat' ? quickened(lengths, REPEAT_MS) : lengths,
   };
 }
+
+/**
+ * What `leg` changes of paper that lies still: the creases it comes to have,
+ * without the folds that made them, or layers that are hidden.
+ */
+export const foldVideoUnmoved = (leg: FoldMotionLeg): FoldVideoFolds => ({
+  legs: [leg],
+  folds: [FOLD_VIDEO_UNMOVED_MS],
+});
 
 /** A fold and then the turn of the model it also makes, if it does: the two at once are hard to follow. */
 function turnApart(leg: FoldMotionLeg): [FoldMotionLeg, FoldMotionLeg?] {

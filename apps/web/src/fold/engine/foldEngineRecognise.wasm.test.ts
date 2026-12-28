@@ -39,6 +39,7 @@ function drawn(creases: readonly [Line, number][], faces: readonly Face[]): Fold
     faces: Float64Array.from(faces.flat()),
     painted: new Float64Array(),
     paintedEnds: new Uint32Array(),
+    over: new Uint32Array(),
     open: false,
   };
 }

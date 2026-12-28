@@ -106,7 +106,7 @@ export function useFoldVideoExport({
 }): FoldVideoExportBinding {
   const { t } = useTranslation();
   const { session, ...read } = useFoldVideoReading(source, services);
-  const { reading, steps, cuts, status } = read;
+  const { reading, steps, cuts, recognised, status } = read;
   // Before it has been read, as it will be: nothing is said of turning a diagram, and then taken back.
   const posed = reading?.posed ?? source === 'diagram';
 
@@ -264,6 +264,7 @@ export function useFoldVideoExport({
         styleChanged: !paperStyleEquals(style, documentPaperStyleOf(ownStyle)),
         turned,
         cuts: cuts.some((step) => step >= first && step <= last),
+        recognised: recognised.slice(first, last + 1).filter((made) => made !== undefined),
         steps: last - first + 1,
         encodeMs: video.encodeMs,
       });

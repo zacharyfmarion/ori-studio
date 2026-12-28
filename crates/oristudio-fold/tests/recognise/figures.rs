@@ -4,6 +4,9 @@
 
 #![allow(dead_code)]
 
+use std::ops::Range;
+
+use oristudio_fold::random::{self, Rng};
 use oristudio_fold::*;
 use oristudio_geometry::Line;
 
@@ -287,4 +290,67 @@ fn is_woven(state: &State) -> bool {
             return before > 0;
         }
     }
+}
+
+/// Steps of one fold each, drawn at random on paper that is folded a few
+/// times already: which fold it is, and the states before and after it.
+pub fn drawn_steps(seeds: Range<u64>) -> Vec<(&'static str, State, State)> {
+    let mut steps = Vec::new();
+    for seed in seeds {
+        let mut rng = Rng::new(seed);
+        let Ok(from) = random::folded_between(&mut rng, 1, 4) else {
+            continue;
+        };
+        let to = one_of_each(&from, &mut rng);
+        steps.extend(to.into_iter().map(|(fold, to)| (fold, from.clone(), to)));
+    }
+    steps
+}
+
+/// The steps of a diagram, drawn at random: the first folded a few times
+/// already, and each after it one fold on, or the model turned over.
+pub fn drawn_diagram(seed: u64) -> Vec<State> {
+    let mut rng = Rng::new(seed);
+    let Ok(mut state) = random::folded_between(&mut rng, 1, 3) else {
+        return Vec::new();
+    };
+    let mut steps = vec![state.clone()];
+    for _ in 0..4 {
+        let mut folded = one_of_each(&state, &mut rng);
+        state = match folded.len() {
+            0 => break,
+            _ if rng.chance(0.2) => state.turn_over(),
+            folds => folded.swap_remove(rng.below(folds)).1,
+        };
+        steps.push(state.clone());
+    }
+    steps
+}
+
+/// A fold of each kind, drawn at random: those that land.
+fn one_of_each(from: &State, rng: &mut Rng) -> Vec<(&'static str, State)> {
+    let mut to: Vec<(&'static str, State)> = Vec::new();
+    let plain = random::plain_fold(from, rng);
+    if let Some(Ok(folded)) = plain.map(|op| from.fold(&op)) {
+        to.push(("plain", folded.state));
+    }
+    let reverse = random::reverse_fold(from, rng, 0.3);
+    if let Some(Ok(ReverseOutcome::Landed(folded))) =
+        reverse.map(|op| from.reverse_fold(&op, &ReverseChoices::default()))
+    {
+        to.push(("reverse", folded.state));
+    }
+    let tuck = random::tuck_fold(from, rng);
+    if let Some(Ok(TuckOutcome::Landed(folded))) =
+        tuck.map(|op| from.tuck_fold(&op, &TuckChoices::default()))
+    {
+        to.push(("tuck", folded.state));
+    }
+    let squash = random::squash(from, rng);
+    if let Some(Ok(VertexOutcome::Landed(folded))) =
+        squash.map(|op| from.squash(&op, &VertexChoices::default()))
+    {
+        to.push(("squash", folded.state));
+    }
+    to
 }

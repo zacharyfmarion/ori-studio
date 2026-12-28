@@ -16,7 +16,14 @@ import {
 import type { DiagramLinkContext } from '../capture/linkStatus';
 import type { DiagramCpRender, DiagramCpSource, DiagramStep } from '../document/diagramDocument';
 import { foldStepStep, stepsIn } from '../document/diagramSteps.fixtures';
-import { BOOK, BOOK_CREASE, FLAT, foldedStep, patternStep } from '../foldLines/foldLines.fixtures';
+import {
+  BOOK,
+  BOOK_CREASE,
+  FLAT,
+  foldedStep,
+  patternStep,
+  type Drawn,
+} from '../foldLines/foldLines.fixtures';
 import { capturedDiagram } from './patternSteps.fixtures';
 import { linksToEdit, patternStepsOf, stepPapers } from './stepPapers';
 
@@ -105,6 +112,24 @@ describe('the papers of a diagram', () => {
     expect(book!.lines).toEqual(sheet!.lines);
     expect(book!.lines).toHaveLength(4 * 5);
     expect(book!.faces).toHaveLength(5 * 2);
+  });
+
+  it('are read from the sheet alone, whatever else is drawn with a pattern', () => {
+    const steps = [foldedStep('book', 'book', BOOK), foldedStep('with a key', 'key', BOOK)];
+    // Two lines of a key beside it, and one that ends on its edge.
+    const beside: Drawn[] = [
+      ['valley', [0.6, 0], [0.8, 0]],
+      ['mountain', [0.6, 0.1], [0.8, 0.1]],
+      ['aux', [0.5, 0.2], [0.8, 0.2]],
+    ];
+    const document = capturedDiagram(steps, {
+      book: [BOOK_CREASE],
+      key: [beside[0]!, BOOK_CREASE, ...beside.slice(1)],
+    });
+    const { paperOf } = stepPapers(document, NOT_OPEN);
+    const [book, withKey] = stepsIn(document).map((step) => paperOf(step)!.drawn);
+    expect(withKey!.lines).toEqual(book!.lines);
+    expect(withKey!.kinds).toEqual(book!.kinds);
   });
 
   it('are read from the sheet of Edit a step is linked to, and from nothing beside it', () => {

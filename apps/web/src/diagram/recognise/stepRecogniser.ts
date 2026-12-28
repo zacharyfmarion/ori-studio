@@ -61,24 +61,29 @@ export interface StepRecogniser {
   end: () => void;
 }
 
-/** How often the engine may stop at work before it is left alone: it starts again for the next step, but the Fold session that shares it bears with only so many. */
+/**
+ * How often an engine may stop while steps are told before nobody asks it
+ * about any more, this recogniser or one after it: it starts again each time,
+ * but the Fold session that shares it bears with only so many.
+ */
 const MOST_STOPS = 2;
+const stopsOf = new WeakMap<FoldSessionRuntime, number>();
 
 /** Holds the engine until it is ended. */
 export function createStepRecogniser({ runtime, paperOf }: StepRecogniserOptions): StepRecogniser {
   runtime.retain();
   let ended = false;
-  let stops = 0;
   let held: FoldEngineStateHandle[] = [];
+  const stops = () => stopsOf.get(runtime) ?? 0;
   const unlisten = runtime.onLost((reason) => {
     held = [];
-    if (reason === 'crashed') stops += 1;
+    if (reason === 'crashed') stopsOf.set(runtime, stops() + 1);
   });
 
   const isCurrent = ({ generation }: FoldEngineStateHandle) => generation === runtime.generation();
 
   const ask: StepRecogniser['ask'] = async (states, call) => {
-    if (ended || stops >= MOST_STOPS || !states.every(isCurrent)) return null;
+    if (ended || stops() >= MOST_STOPS || !states.every(isCurrent)) return null;
     try {
       return await runtime.ask(call);
     } catch (error) {

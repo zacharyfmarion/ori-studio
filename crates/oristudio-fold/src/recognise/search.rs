@@ -8,8 +8,8 @@
 //!
 //! **A guess stands when it only helps**: less crease is left to change, none
 //! that was as the pattern has it has changed, and no face that shows in the
-//! pattern's picture has been covered. The last guess leaves nothing: then
-//! the folds are the step.
+//! pattern's picture has been covered. The last guess leaves nothing to
+//! change, and no face covered that shows there: then the folds are the step.
 
 use std::collections::BTreeSet;
 
@@ -17,15 +17,12 @@ use oristudio_geometry::Line;
 
 use super::Limits;
 use super::aim::Aim;
-use super::change::{Change, FlatPaper, Seam};
+use super::change::{Change, FlatPaper, NO_LENGTH, Seam};
 use super::fold::{Fold, Found};
 use super::moving::{Moving, STILL};
 use super::propose::{Mirror, one_fold};
 use crate::refusal::Side;
 use crate::state::State;
-
-/// Less crease than this put right is rounding.
-const NO_LENGTH: f64 = 1e-6;
 
 pub(super) struct Search<'a> {
     aim: &'a Aim<'a>,
@@ -39,8 +36,25 @@ struct Reached<'s> {
     state: &'s State,
     paper: FlatPaper<'s>,
     change: Change,
-    /// Folds it may still take.
-    folds: usize,
+    /// Two of the aim's faces that it has the wrong way round.
+    denied: BTreeSet<[usize; 2]>,
+}
+
+impl<'s> Reached<'s> {
+    /// None for another sheet than the aim's.
+    fn of(state: &'s State, aim: &Aim<'_>) -> Option<Reached<'s>> {
+        let paper = FlatPaper::of_state(state);
+        let change = aim.change_from(&paper)?;
+        let denied = aim.denied(state, &change).into_iter();
+        Some(Reached {
+            denied: denied
+                .map(|pair| pair.map(|k| change.panels[k].now))
+                .collect(),
+            state,
+            paper,
+            change,
+        })
+    }
 }
 
 impl<'a> Search<'a> {
@@ -55,25 +69,18 @@ impl<'a> Search<'a> {
     /// The folds that take `state` to the aim, in order; none when it is
     /// there. None when they were not found.
     pub(super) fn run(&mut self, state: &State) -> Option<Vec<Found>> {
-        let paper = FlatPaper::of_state(state);
-        let change = self.aim.change_from(&paper)?;
-        self.step(&Reached {
-            state,
-            paper,
-            change,
-            folds: self.limits.folds,
-        })
+        self.step(&Reached::of(state, self.aim)?, self.limits.folds)
     }
 
-    fn step(&mut self, from: &Reached<'_>) -> Option<Vec<Found>> {
+    /// The same from what is `reached`, in so many `folds` at most.
+    fn step(&mut self, from: &Reached<'_>, folds: usize) -> Option<Vec<Found>> {
         if from.change.is_none() {
-            return Some(Vec::new());
+            return from.denied.is_empty().then(Vec::new);
         }
-        if from.folds == 0 || from.change.motions.len() == 1 {
+        if folds == 0 || from.change.motions.len() == 1 {
             return None;
         }
         let all = Moving::all(from.state, &from.change);
-        let denied = self.aim.denied(from.state, &from.change);
         for guess in guesses(&all, self.aim) {
             for fold in guess() {
                 if fold.is_ruled_out(&all) {
@@ -83,9 +90,9 @@ impl<'a> Search<'a> {
                     return None;
                 }
                 self.left -= 1;
-                let folds = self.try_one(fold, from, &denied);
-                if folds.is_some() {
-                    return folds;
+                let found = self.try_one(fold, from, folds);
+                if found.is_some() {
+                    return found;
                 }
             }
         }
@@ -93,33 +100,22 @@ impl<'a> Search<'a> {
     }
 
     /// `fold` and the ones after it, when it helps and they lead to the aim.
-    fn try_one(
-        &mut self,
-        fold: Fold,
-        from: &Reached<'_>,
-        denied: &BTreeSet<usize>,
-    ) -> Option<Vec<Found>> {
+    fn try_one(&mut self, fold: Fold, from: &Reached<'_>, folds: usize) -> Option<Vec<Found>> {
         let found = fold.land(from.state, self.aim, &self.limits.orders).ok()?;
-        let paper = FlatPaper::of_state(&found.state);
-        let change = self.aim.change_from(&paper)?;
+        let reached = Reached::of(&found.state, self.aim)?;
         let was_right = |seam: &Seam| {
             let was = from.paper.at(seam.middle());
             was.is_some_and(|was| was.is(seam.now))
         };
-        let helps = change.left() < from.change.left() - NO_LENGTH
-            && !change.changed().any(was_right)
-            && self.aim.denied(&found.state, &change).is_subset(denied);
+        let helps = reached.change.left() < from.change.left() - NO_LENGTH
+            && !reached.change.changed().any(was_right)
+            && reached.denied.is_subset(&from.denied);
         if !helps {
             return None;
         }
-        let mut folds = self.step(&Reached {
-            state: &found.state,
-            paper,
-            change,
-            folds: from.folds - 1,
-        })?;
-        folds.insert(0, found);
-        Some(folds)
+        let mut then = self.step(&reached, folds - 1)?;
+        then.insert(0, found);
+        Some(then)
     }
 }
 
@@ -210,7 +206,7 @@ fn tucked(moving: &Moving<'_>, aim: &Aim<'_>) -> Vec<Fold> {
 }
 
 /// For each line of the folded model along which a crease changes, the paper
-/// beyond it that hangs on nothing else, the most paper first.
+/// beyond it that hangs on nothing else, the most panels first.
 fn beyond_each_line(moving: &Moving<'_>) -> Vec<Vec<usize>> {
     let change = moving.change;
     let mut lines: Vec<(Line, Vec<usize>)> = Vec::new();

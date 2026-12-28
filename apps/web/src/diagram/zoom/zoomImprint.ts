@@ -281,7 +281,7 @@ function creasePatternFaces(
  * ----------------------------------------------------------------------- */
 
 /** The picture's frame's longer side in scene px: one picture unit. */
-function unitOf(bounds: SceneBounds): number {
+export function unitOf(bounds: SceneBounds): number {
   return Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY);
 }
 

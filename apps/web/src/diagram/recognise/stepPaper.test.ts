@@ -19,6 +19,7 @@ import {
   type Drawn,
   type FoldedFace,
 } from '../foldLines/foldLines.fixtures';
+import { defaultSpreadStep } from '../zoom/zoom.fixtures';
 import { showsItsPaper, stepPaperOf, type StepPaper } from './stepPaper';
 
 /** The paper of a step drawn from these creases, on a square 100 units across. */
@@ -136,15 +137,20 @@ describe('the paper of a step', () => {
     ]);
   });
 
-  it('has nothing painted where a picture keeps only the parts of its faces that show', () => {
-    const spread = foldedStep('book', 'own', [BOOK[0]!, { ...BOOK[1]!, spread: [0.01, 0] }]);
-    const picture = spread.picture as DiagramScenePicture;
-    const faces = JSON.parse(picture.paperFaces!) as { rings: number[][]; points: number[][] };
-    const drawn = faces.rings.map((ring) => ring.map((at) => faces.points[at]!.slice(2)));
-    const clipped = { ...picture, paperFaces: JSON.stringify({ ...faces, drawn }) };
-    const paper = paperOf({ ...spread, picture: clipped }, [BOOK_CREASE])!;
-    expect(facesOf(paper)).toHaveLength(2);
+  it('is what is seen on what, where a picture keeps only the parts that show', () => {
+    // Folded in half: the half on top is face 0, and strips of the other show along two of its sides.
+    const spread = defaultSpreadStep();
+    const paper = paperOf(spread, [])!;
+    expect(facesOf(paper).map(([, , , level, front]) => [level, front])).toEqual([
+      [0, 0],
+      [1, 1],
+    ]);
+    expect([...paper.drawn.over]).toEqual([0, 1]);
     expect(paper.drawn.paintedEnds).toHaveLength(0);
+    // Whole faces come in an order, which says as much.
+    const whole = paperOf(foldedStep('book', 'own', BOOK), [BOOK_CREASE])!;
+    expect(whole.drawn.over).toHaveLength(0);
+    expect(whole.drawn.paintedEnds).toHaveLength(2);
   });
 
   it('is turned with its picture, and seen from behind with its back shown', () => {

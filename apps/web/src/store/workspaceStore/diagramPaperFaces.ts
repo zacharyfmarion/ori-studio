@@ -4,6 +4,7 @@
  * (`diagram/capture/stepPaperFaces.ts`).
  */
 import type { CaptureLayerOrderResolve } from '../../diagram/capture/captureLayerOrder';
+import { CaptureEngineLostError } from '../../diagram/capture/engineLoss';
 import {
   lacksPaperFaces,
   stepWithPaperFaces,
@@ -41,18 +42,23 @@ export function storePaperFacesBackfill(
       const heldSpots = pattern.heldSpots();
       for (const step of wanting) {
         if (signal?.aborted) break;
-        const got = await pattern.whileAlive(
-          stepWithPaperFaces(runtime, {
-            step,
-            document: pattern.document,
-            sheets,
-            heldSpots,
-            style,
-            resolveLayerOrder,
-            paperOnly,
-          })
-        );
-        if (got.status === 'faces') faced.set(step.id, got.step);
+        try {
+          const got = await pattern.whileAlive(
+            stepWithPaperFaces(runtime, {
+              step,
+              document: pattern.document,
+              sheets,
+              heldSpots,
+              style,
+              resolveLayerOrder,
+              paperOnly,
+            })
+          );
+          if (got.status === 'faces') faced.set(step.id, got.step);
+        } catch (error) {
+          if (error instanceof CaptureEngineLostError) throw error;
+          // It does not fold: the others may.
+        }
       }
     } catch {
       // Those that are left go without, as they do now.

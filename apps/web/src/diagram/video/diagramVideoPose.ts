@@ -72,8 +72,8 @@ const STRAIGHT_ON: PictureCamera = {
   pxPerUnit: SHEET_PX,
 };
 
-/** The paper a picture shows. */
-export interface ShownPaper {
+/** The paper a picture was made of, as the engine has it. */
+interface PicturedPaper {
   scene: FoldStateScene;
   /** Where the picture lies on it, for one made from a crease pattern. One from Fold was made from the scene itself. */
   picture?: PictureOnPaper;
@@ -86,7 +86,7 @@ export interface ShownPaper {
 export function diagramVideoPose(
   step: DiagramStep,
   assets: Assets,
-  shown: ShownPaper | null
+  shown: PicturedPaper | null
 ): FoldVideoPose | null {
   const source = stepPictureSource(step, assets);
   const camera = shown ? cameraOf(shown, posedRenderOf(step.source)) : STRAIGHT_ON;
@@ -108,7 +108,10 @@ export function diagramVideoTurnPose(): FoldVideoPose {
 // ---------------------------------------------------------------------------
 // The camera
 
-function cameraOf({ scene, picture }: ShownPaper, render: DiagramCpRender | null): PictureCamera {
+function cameraOf(
+  { scene, picture }: PicturedPaper,
+  render: DiagramCpRender | null
+): PictureCamera {
   if (picture) return { ...picture, radius: null };
   if (render?.mode === 'folded-3d' && isPlacedFoldScene(scene)) {
     return camera3d(scene, render.camera);

@@ -8,15 +8,22 @@ import { resolve } from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { applyMat3, type Vec3 } from '../../fold/canvas/placed/foldPlacedCamera';
 import { createFoldEngineCalls } from '../../fold/engine/foldEngineCalls';
+import { foldedLineOf, squashPocketsOf } from '../../fold/engine/foldEngineCompoundWire';
 import { createFoldEngineMotionCalls } from '../../fold/engine/foldEngineMotionCalls';
 import { createFoldEngineRecogniseCalls } from '../../fold/engine/foldEngineRecogniseCalls';
+import { flatSceneOf, type FoldScene } from '../../fold/engine/foldEngineWire';
+import { foldSentenceStepOf } from '../../fold/sequence/foldSentenceStep';
+import { foldStateFrame } from '../../fold/sequence/foldStateFrame';
 import {
   inProcessFoldRuntime,
   type InProcessFoldRuntime,
 } from '../../fold/session/foldSession.fixtures';
+import { foldStepSentence } from '../../fold/stepSentence';
+import i18n from '../../i18n';
 import { CAPTURE_PX_PER_UNIT } from '../capture/captureGeometry';
 import type { DiagramDocument } from '../document/diagramDocument';
 import { stepsIn } from '../document/diagramSteps.fixtures';
+import { foldPreviewMarks } from '../fold/layFoldPreviewArrows';
 import {
   BOOK,
   BOOK_CREASE,
@@ -140,16 +147,42 @@ describe.skipIf(!existsSync(WASM))('steps recognised over the real engine', () =
     ]);
     // Every way of getting there is one the paper can be shown to take.
     for (const [k, step] of steps.slice(1).entries())
-      for (const { op, from, to } of recognisedMoves(steps[k]!.state, step!)) {
+      for (const { fold, from, to } of recognisedMoves(steps[k]!.state, step!)) {
+        const isThereAndBack = fold?.op.kind === 'precrease';
         const legs = await recogniser!.ask([from, to], async (engine) =>
-          op?.kind === 'precrease'
-            ? engine.motion(to.id)
-            : [await engine.motionBetween(from.id, to.id)]
+          isThereAndBack ? engine.motion(to.id) : [await engine.motionBetween(from.id, to.id)]
         );
-        expect(legs!.map(({ cut }) => cut)).toEqual(
-          op?.kind === 'precrease' ? [null, null] : [null]
-        );
+        expect(legs!.map(({ cut }) => cut)).toEqual(isThereAndBack ? [null, null] : [null]);
       }
+  });
+
+  it('are folds with all that a step’s line, arrow and words are made of', async () => {
+    const document = capturedDiagram(
+      [patternStep('sheet', 'blank'), foldedStep('flap', 'flap', FLAP)],
+      PATTERNS
+    );
+    const [sheet, flap] = await recognised(document);
+    const [move] = recognisedMoves(sheet!.state, flap!);
+    const { op, state, ...landed } = move!.fold!;
+    const scenes = await recogniser!.ask([move!.from, state], (engine) =>
+      Promise.all([engine.scene(move!.from.id), engine.scene(state.id)])
+    );
+    const [parent, child] = scenes!.map((scene) => flatSceneOf(scene)!) as [FoldScene, FoldScene];
+    const acted = await recogniser!.ask([state], (engine) => engine.stepAction(state.id));
+    if (acted?.status !== 'ok' || !acted.action) throw new Error('a fold without its action');
+    const { action } = acted;
+
+    const marks = foldPreviewMarks({ parent, child, op, action, follows: null }, []);
+    expect(marks.map(({ kind }) => kind)).toEqual(['valley-line', 'valley-arrow']);
+    const sentence = foldSentenceStepOf(op, {
+      parent: foldStateFrame(parent),
+      child: foldStateFrame(child),
+      report: foldedLineOf(landed),
+      pockets: squashPocketsOf(landed),
+    });
+    expect(foldStepSentence(i18n.t.bind(i18n), sentence)).toBe(
+      'Valley fold along the line drawn, folding only the flap shown.'
+    );
   });
 
   it('have their paper where their pictures draw it, turned or from behind', async () => {

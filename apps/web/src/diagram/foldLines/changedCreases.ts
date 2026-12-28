@@ -19,6 +19,7 @@ import {
   type Stretch,
 } from '../../fold/sequence/creaseStretches';
 import { BoundsIndex, type IndexedBounds } from '../../lib/boundsIndex';
+import type { Point } from '../../lib/geometry';
 import { uncoveredSpans } from '../../lib/uncoveredSpans';
 import type { CreaseRole, SheetCrease, StepPattern } from './stepPattern';
 
@@ -157,4 +158,32 @@ export function changedCreases(now: StepPattern, next: StepPattern): CreaseChang
   if ((folds.length > 0 || creases.length > 0) && isAnotherDesign(now, next, tolerance))
     return null;
   return { folds, turned, creases };
+}
+
+/** A pattern as it is drawn on the same sheet a quarter turned. */
+const quarterTurned = (pattern: StepPattern): StepPattern => {
+  const turn = ({ x, y }: Point): Point => ({ x: -y, y: x });
+  return {
+    ...pattern,
+    creases: pattern.creases.map(({ from, to, role }) => ({
+      from: turn(from),
+      to: turn(to),
+      role,
+    })),
+    width: pattern.height,
+    height: pattern.width,
+  };
+};
+
+/**
+ * Whether `next` can be a later step of the same paper as `now`, drawn as it
+ * is or turned round: some authors go on with a turned copy.
+ */
+export function isLaterStep(now: StepPattern, next: StepPattern): boolean {
+  let drawn = next;
+  for (let quarters = 0; quarters < 4; quarters += 1) {
+    if (changedCreases(now, drawn)) return true;
+    drawn = quarterTurned(drawn);
+  }
+  return false;
 }

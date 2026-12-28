@@ -33,7 +33,7 @@ pub(super) type Point = [f64; 2];
 const ROUNDING: f64 = 1e-5;
 
 /// Less crease than this is rounding.
-const NO_LENGTH: f64 = 1e-6;
+pub(super) const NO_LENGTH: f64 = 1e-6;
 
 /// How the paper is folded between two panels that meet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

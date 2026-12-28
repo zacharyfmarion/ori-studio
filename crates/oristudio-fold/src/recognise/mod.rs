@@ -50,6 +50,7 @@ use search::Search;
 
 use crate::complete::CompletionLimits;
 use crate::import::{CreasePatternInput, ImportRefusal};
+use crate::pattern::FaceId;
 use crate::state::State;
 
 /// What recognising one step may spend.
@@ -80,10 +81,11 @@ impl Default for Limits {
 /// What a step does to the paper.
 #[derive(Debug, Clone)]
 pub enum Done {
-    /// Nothing: it is folded as it was. Any new creases it has are not known
-    /// to be the precreases of one step.
+    /// Nothing: it is folded as it was, with the creases it had.
     Nothing,
-    /// Nothing, but for these creases, each folded and unfolded again.
+    /// It is folded as it was, with other creases: these, each folded and
+    /// unfolded again. None of them when they are not known to be the
+    /// precreases of one step.
     Creased(Vec<Found>),
     /// These folds, one after another.
     Folded(Vec<Found>),
@@ -112,7 +114,7 @@ pub struct Step {
 
 /// What takes `from` to the step drawn as `pattern`, of which `picture` is the
 /// picture. A first step comes after nothing, and is only folded. Refused when
-/// the pattern does not fold flat, or no order of its layers was found.
+/// the pattern does not fold flat, or not to what the picture shows.
 pub fn recognise(
     from: Option<&State>,
     pattern: &CreasePatternInput,
@@ -160,22 +162,34 @@ fn between(from: &State, goal: &Goal, limits: &Limits) -> Option<Step> {
         let state = own()?;
         state.above(state.faces()[f].id, state.faces()[g].id)
     });
-    if aim.change_from(&FlatPaper::of_state(from))?.is_none() {
-        let state = goal.like(from, &limits.orders)?;
-        let precreases = creases::precreases(from, &state, &aim, limits);
-        let done = precreases.map_or(Done::Nothing, Done::Creased);
-        return Some(goal.step(None, done, state));
-    }
     let folds = |state: &State| Search::new(&aim, limits).run(state);
-    let mut start = None;
-    let mut found = folds(from);
-    if found.is_none() {
-        start = layers::restacked(from, own()?, &limits.orders);
-        found = start.as_ref().and_then(folds);
+    let as_it_is = || Some((None, folds(from)?));
+    let restacked = || {
+        let change = aim.change_from(&FlatPaper::of_state(from))?;
+        let face = |k: usize| from.faces()[change.panels[k].was].id;
+        let shown = aim.denied(from, &change).into_iter();
+        let shown: Vec<[FaceId; 2]> = shown.map(|pair| pair.map(face)).collect();
+        let start = layers::restacked(from, own()?, &shown, &limits.orders)?;
+        let folds = folds(&start)?;
+        Some((Some(start), folds))
+    };
+    let found = as_it_is().or_else(restacked);
+    if let Some((start, folds)) = &found
+        && folds.is_empty()
+    {
+        let from = start.as_ref().unwrap_or(from);
+        let state = goal.like(from, &limits.orders)?;
+        let done = if creases::are_alike(from, &state) {
+            Done::Nothing
+        } else {
+            let precreases = creases::precreases(from, &state, &aim, limits);
+            Done::Creased(precreases.unwrap_or_default())
+        };
+        return Some(goal.step(start.clone(), done, state));
     }
     // Undoing one fold can be told as several others, or undoing a reverse
     // fold as an unsink, neither of which is how anyone would tell it.
-    let strain = found.as_ref().map(|folds| strain(folds));
+    let strain = found.as_ref().map(|(_, folds)| strain(folds));
     let limits = Limits {
         folds: match strain {
             Some((folds, sinks)) => folds - usize::from(sinks == 0),
@@ -193,7 +207,7 @@ fn between(from: &State, goal: &Goal, limits: &Limits) -> Option<Step> {
         }
     }
     Some(match found {
-        Some(folds) => {
+        Some((start, folds)) => {
             let state = goal.like(&folds.last()?.state, &limits.orders)?;
             goal.step(start, Done::Folded(folds), state)
         }
@@ -211,7 +225,8 @@ fn strain(folds: &[Found]) -> (usize, usize) {
     (folds.len(), sinks.count())
 }
 
-/// The folds that take `to` back to what shows of `from`.
+/// The folds that take `to` back to what shows of `from`; None when there are
+/// none to undo.
 fn undone(from: &State, to: &State, limits: &Limits) -> Option<Vec<Found>> {
     let position = |id| from.face_position(id);
     let known = layers::showing(from)
@@ -222,5 +237,6 @@ fn undone(from: &State, to: &State, limits: &Limits) -> Option<Vec<Found>> {
     let aim = Aim::new(FlatPaper::of_state(from), known, |f, g| {
         from.above(faces[f].id, faces[g].id)
     });
-    Search::new(&aim, limits).run(to)
+    let folds = Search::new(&aim, limits).run(to);
+    folds.filter(|folds| !folds.is_empty())
 }

@@ -1527,6 +1527,7 @@ describe('what is counted', () => {
       pattern: 'off',
       turned: 'yes',
       cuts: 'some',
+      recognised: 'no_patterns',
       step_count_bucket: expect.any(String),
       encode_ms_bucket: expect.any(String),
     });

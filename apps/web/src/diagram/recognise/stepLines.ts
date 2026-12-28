@@ -7,14 +7,9 @@
  */
 import { cpLinesByIds } from '../../cp-workspace/folded/foldedFigureStaleness';
 import type { OristudioCpLineSegment } from '../../engine/oristudioCpTypes';
+import { pointInSegment, pointOnSegmentBoundary } from '../../lib/creasePatternSegmentation';
 import type { Point } from '../../lib/geometry';
-import {
-  linkedCreases,
-  linkStatus,
-  ownedPatternStatus,
-  type DiagramLinkContext,
-  type DiagramLinkStatus,
-} from '../capture/linkStatus';
+import { linkedCreases, ownedPatternStatus, type DiagramLinkContext } from '../capture/linkStatus';
 import { cpDocumentOf } from '../document/cpDocumentAsset';
 import {
   isCpDocumentAsset,
@@ -32,16 +27,6 @@ export interface StepLines {
   sheet: readonly (readonly Point[])[];
 }
 
-/** How a step's picture stands against its crease pattern. */
-export function stepPatternStatus(
-  source: DiagramCpSource,
-  { cp, assets }: StepPatterns
-): DiagramLinkStatus {
-  return ownsPattern(source)
-    ? ownedPatternStatus(source, assets)
-    : linkStatus(source, cp.document, cp.sheets, cp.heldSpots);
-}
-
 /** The lines of a step's crease pattern; null where its picture is not, or not known to be, of what that is now. */
 export function stepLinesOf(
   source: DiagramCpSource,
@@ -57,13 +42,31 @@ export function stepLinesOf(
   }
   if (ownedPatternStatus(source, assets) !== 'current') return null;
   const pattern = documentIn(assets[source.pattern]);
+  const { region } = source.scope;
   return (
     pattern && {
-      lines: pattern.crease_pattern.line_segments,
-      sheet: source.scope.region.boundary,
+      lines: linesOf(region, pattern.crease_pattern.line_segments),
+      sheet: region.boundary,
     }
   );
 }
+
+/** How far off a sheet's edge a line on it can be: the kernel takes points this close for one (`Epsilon::POINT`). */
+const ON_EDGE = 0.00025;
+
+/**
+ * The lines that are on a sheet, by their middles, as the kernel tells
+ * (`oristudio-cp/src/sheets.rs`): a key can be drawn beside it, or a line left
+ * lying there.
+ */
+const linesOf = (
+  sheet: DiagramCpSource['scope']['region'],
+  lines: readonly OristudioCpLineSegment[]
+) =>
+  lines.filter(({ a, b }) => {
+    const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    return pointInSegment(sheet, middle) || pointOnSegmentBoundary(sheet, middle, ON_EDGE);
+  });
 
 const documentIn = (asset: DiagramAsset | undefined) =>
   isCpDocumentAsset(asset) ? cpDocumentOf(asset) : null;

@@ -1,9 +1,13 @@
 //! A state as a diagram's step has it: a crease pattern, and a picture of it
 //! folded; and whether two states are one paper.
 
+// Shared by two test crates; not every one uses every helper.
+#![allow(dead_code)]
+
 use oristudio_fold::recognise::{Picture, SeenFace};
 use oristudio_fold::*;
 use oristudio_geometry::convex;
+use oristudio_layer_order::Cell;
 
 use super::support::Point;
 
@@ -41,14 +45,10 @@ pub fn picture_of(state: &State) -> Picture {
     let mut order: Vec<usize> = (0..faces.len()).collect();
     order.sort_by_key(|&k| std::cmp::Reverse(level[k]));
     let mut painted: Vec<Vec<Point>> = order.iter().map(|&k| rings[k].clone()).collect();
-    for cell in state.problem().overlay().cells() {
+    for (front, cell) in fronts(state) {
         let mut painted_there = order.iter().map(|&k| faces[k].id);
         let last = painted_there.rfind(|id| cell.faces.contains(id));
-        let front = cell.faces.iter().copied().find(|&face| {
-            let others = cell.faces.iter().copied().filter(|&other| other != face);
-            others.into_iter().all(|other| in_front(state, face, other))
-        });
-        if let Some(front) = front.filter(|&front| Some(front) != last) {
+        if Some(front) != last {
             let to_sheet = state.isometry(front).unwrap_or_default().inverse();
             painted.push(cell.polygon.iter().map(|&p| to_sheet.apply(p)).collect());
         }
@@ -58,6 +58,48 @@ pub fn picture_of(state: &State) -> Picture {
         painted,
         ..Picture::default()
     }
+}
+
+/// Its picture without a word of the layers that are hidden.
+pub fn picture_of_what_shows(state: &State) -> Picture {
+    let mut picture = picture_of(state);
+    for face in &mut picture.faces {
+        face.level = 0;
+    }
+    picture
+}
+
+/// The same as a picture has it that keeps only the parts of its faces that
+/// show: which faces those lie on.
+pub fn cut_up(state: &State) -> Picture {
+    let faces = state.faces();
+    let row = |id: FaceId| faces.iter().position(|face| face.id == id);
+    let covered = |(front, cell): (FaceId, &Cell)| -> Vec<[usize; 2]> {
+        let hidden = cell.faces.iter().filter(|&&face| face != front);
+        hidden
+            .filter_map(|&hidden| Some([row(front)?, row(hidden)?]))
+            .collect()
+    };
+    Picture {
+        over: fronts(state).into_iter().flat_map(covered).collect(),
+        painted: Vec::new(),
+        ..picture_of_what_shows(state)
+    }
+}
+
+/// The face that shows in each cell of the folded model.
+fn fronts(state: &State) -> Vec<(FaceId, &Cell)> {
+    let cells = state.problem().overlay().cells().iter();
+    let front = |cell: &Cell| {
+        let mut faces = cell.faces.iter().copied();
+        faces.find(|&face| {
+            let mut others = cell.faces.iter().filter(|&&other| other != face);
+            others.all(|&other| in_front(state, face, other))
+        })
+    };
+    cells
+        .filter_map(|cell| Some((front(cell)?, cell)))
+        .collect()
 }
 
 /// How many faces lie before each, one before the other. In woven paper that
@@ -109,7 +151,7 @@ pub fn looks_like(state: &State, other: &State, laid: [f64; 6]) -> bool {
             (0..4).all(|k| (turned[k] - there[k]).abs() < 1e-6)
         })
     };
-    let shown_alike = |cell: &oristudio_layer_order::Cell| {
+    let shown_alike = |cell: &Cell| {
         let at = convex::centroid(&cell.polygon).unwrap_or_default();
         cell.faces.iter().all(|&face| {
             let place = other.isometry(face).unwrap_or_default();

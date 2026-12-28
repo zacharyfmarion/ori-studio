@@ -37,9 +37,18 @@ export function pictureOfState(
   return captured.picture;
 }
 
+/** How a pattern is turned about its middle on the page it is drawn on. */
+type Turned = (at: Pt) => Pt;
+const AS_IT_LIES: Turned = (at) => at;
+export const QUARTER_TURNED: Turned = ([x, y]) => [-y, x];
+
 /** The crease pattern of a state of a square sheet, for a step to keep as its own. */
-export function patternOfState(id: string, { scene }: FoldedState): DiagramCpDocumentAsset {
-  const at = ({ x, y }: { x: number; y: number }): Pt => [x - 0.5, 0.5 - y];
+export function patternOfState(
+  id: string,
+  { scene }: FoldedState,
+  turned = AS_IT_LIES
+): DiagramCpDocumentAsset {
+  const at = ({ x, y }: { x: number; y: number }): Pt => turned([x - 0.5, 0.5 - y]);
   const creases = scene.creases.flatMap(({ kind, letter, from, to }): Drawn[] =>
     kind === 'border' ? [] : [[kind === 'fold' && letter ? letter : 'aux', at(from), at(to)]]
   );
@@ -48,12 +57,15 @@ export function patternOfState(id: string, { scene }: FoldedState): DiagramCpDoc
 }
 
 /** A step drawn from the pattern of a state, which it keeps under its own id. */
-export const stepOfState = (
-  id: string,
-  state: FoldedState,
-  render: DiagramFlatRender = FLAT
-): DiagramStep => ({
+export const stepOfState = (id: string, state: FoldedState, turned = AS_IT_LIES): DiagramStep => ({
   ...createStep(() => id),
-  source: sheetSource(id, render, PATTERN_PER_SHEET_UNIT),
-  picture: pictureOfState(state, render),
+  source: sheetSource(id, FLAT, PATTERN_PER_SHEET_UNIT),
+  picture: onPattern(pictureOfState(state), turned),
 });
+
+/** A picture whose paper is told by the places it has on a pattern that is turned. */
+function onPattern(picture: DiagramScenePicture, turned: Turned): DiagramScenePicture {
+  const faces = JSON.parse(picture.paperFaces!) as { points: [number, number, number, number][] };
+  const points = faces.points.map(([x, y, ...seen]) => [...turned([x, y]), ...seen]);
+  return { ...picture, paperFaces: JSON.stringify({ ...faces, points }) };
+}

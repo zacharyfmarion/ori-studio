@@ -19,6 +19,7 @@ import type { HeldSpotEntry } from '../../cp-workspace/held/heldSpots';
 import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
 import {
+  drawnInPerspective,
   isEditLink,
   isKnownAnnotation,
   isLockedStep,
@@ -37,14 +38,16 @@ import { keepStepHold } from './stepHold';
  * A flat fold whose stored picture has no faces on the paper: captured before
  * they were kept. Refresh keeps them, so it is offered on such a step even
  * while its picture shows its pattern as it is. A fold kept as its
- * see-through development or as a bitmap has no faces to keep, and a step that
- * owns its pattern was never captured without them.
+ * see-through development or as a bitmap has no faces to keep, nor has one
+ * drawn in perspective, and a step that owns its pattern was never captured
+ * without them.
  */
 export function lacksPaperFaces(step: DiagramStep): boolean {
   return (
     !isLockedStep(step) &&
     isEditLink(step.source) &&
     step.source.render.mode === 'folded-flat' &&
+    !drawnInPerspective(step.source.render) &&
     step.picture?.kind === 'scene' &&
     step.picture.paperFaces === undefined
   );

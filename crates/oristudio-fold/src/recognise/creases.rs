@@ -22,6 +22,7 @@ use super::aim::Aim;
 use super::change::Point;
 use super::drawn::{Drawn, LEAST, SAME_PLACE, between, creases_of, ends_of};
 use super::fold::{Fold, Found};
+use crate::anchor::beyond;
 use crate::crease_marks::Extent;
 use crate::fold::section::clip_line;
 use crate::fold::{PlainFold, Seed};
@@ -32,6 +33,13 @@ use crate::pattern::{CreaseKind, Letter};
 use crate::refusal::Side;
 use crate::state::State;
 use crate::view::Direction;
+
+/// Whether two states folded the same have the same creases, folded or not.
+pub(super) fn are_alike(a: &State, b: &State) -> bool {
+    let [a, b] = [a, b].map(Drawn::of_state);
+    let has_all = |all: &Drawn, of: &Drawn| of.creases().iter().all(|&crease| all.has(crease));
+    has_all(&a, &b) && has_all(&b, &a)
+}
 
 /// The precreases that take `from` to `to`, which is folded the same and has
 /// creases that `from` has not. None when there are none, or when they are not
@@ -296,15 +304,6 @@ fn chords(state: &State, line: &Line) -> Vec<Chord> {
             Some(Chord { place, span })
         })
         .collect()
-}
-
-/// The part of a convex polygon on one side of a line; empty when it has none.
-fn beyond(polygon: &[Point], line: &Line, side: Side) -> Vec<Point> {
-    let plane = convex::HalfPlane::new(line.n, line.d).map(|plane| match side {
-        Side::Positive => plane,
-        Side::Negative => plane.complement(),
-    });
-    plane.map_or_else(Vec::new, |plane| convex::split(polygon, &plane, TOL).inside)
 }
 
 /// The side of `line` with less paper; of two with as much, the lower one as

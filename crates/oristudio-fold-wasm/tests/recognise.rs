@@ -16,13 +16,12 @@ mod sinks;
 #[path = "../../oristudio-fold/tests/support/mod.rs"]
 mod support;
 
-use oristudio_fold::random::{self, Rng};
 use oristudio_fold::recognise::{Done, Limits, Picture, recognise};
 use oristudio_fold::*;
 use oristudio_fold_wasm::bridge::Bridge;
 use oristudio_fold_wasm::keys::op_from_json;
 use oristudio_fold_wasm::recognise::{Recognised, What};
-use oristudio_fold_wasm::wire::{Choices, Outcome};
+use oristudio_fold_wasm::wire::{Applied, Choices, Outcome};
 use seen::{looks_like, pattern_of, picture_of, same_paper};
 use serde_json::json;
 use support::*;
@@ -75,13 +74,24 @@ fn checked(bridge: &mut Bridge, from: &State, to: &State) -> Recognised {
         let op = op_from_json(written["op"].clone()).unwrap_or_else(|e| panic!("{written}: {e}"));
         let choices: Choices = serde_json::from_value(written["choices"].clone())
             .unwrap_or_else(|e| panic!("{written}: {e}"));
-        at = match bridge.apply(at, &op, &choices) {
-            Ok(Outcome::Ok(applied)) => applied.state,
+        let landed = match bridge.apply(at, &op, &choices) {
+            Ok(Outcome::Ok(landed)) => landed,
             other => panic!("{written}: {other:?}"),
         };
+        at = landed.state;
+        let told = fold.landed.state;
         assert_eq!(
             flat(bridge, at).parts(),
-            flat(bridge, fold.state).parts(),
+            flat(bridge, told).parts(),
+            "{written}"
+        );
+        // It says of itself what it would say of an ordinary step.
+        assert_eq!(
+            Applied {
+                state: told,
+                ..landed
+            },
+            fold.landed,
             "{written}"
         );
     }
@@ -153,7 +163,7 @@ fn a_step_holds_the_states_it_names() {
         let before = bridge.len();
         let step = told(&mut bridge, Some(first.state), to);
         let named = [Some(step.state), step.start];
-        let folds = step.folds.iter().map(|fold| fold.state);
+        let folds = step.folds.iter().map(|fold| fold.landed.state);
         let named: Vec<u32> = named.into_iter().flatten().chain(folds).collect();
         assert_eq!(bridge.len(), before + named.len());
         assert!(named.into_iter().all(|state| bridge.release(state)));
@@ -216,49 +226,20 @@ fn a_step_that_does_not_fold_so_is_refused() {
     );
 }
 
-/// Over drawn sequences, what the engine finds the bridge can always store.
+/// Over drawn steps, what the engine finds the bridge can always store.
 #[test]
 fn whatever_is_found_is_a_step() {
-    for seed in 0..60 {
-        let mut rng = Rng::new(seed);
-        let Ok(from) = random::folded_between(&mut rng, 1, 4) else {
-            continue;
-        };
-        let mut landed: Vec<State> = Vec::new();
-        if let Some(Ok(to)) = random::plain_fold(&from, &mut rng).map(|op| from.fold(&op)) {
-            landed.push(to.state);
-        }
-        let choices = ReverseChoices::default();
-        let reverse = random::reverse_fold(&from, &mut rng, 0.3);
-        if let Some(Ok(ReverseOutcome::Landed(to))) =
-            reverse.map(|op| from.reverse_fold(&op, &choices))
-        {
-            landed.push(to.state);
-        }
-        let tuck = random::tuck_fold(&from, &mut rng);
-        if let Some(Ok(TuckOutcome::Landed(to))) =
-            tuck.map(|op| from.tuck_fold(&op, &TuckChoices::default()))
-        {
-            landed.push(to.state);
-        }
-        let squash = random::squash(&from, &mut rng);
-        if let Some(Ok(VertexOutcome::Landed(to))) =
-            squash.map(|op| from.squash(&op, &VertexChoices::default()))
-        {
-            landed.push(to.state);
-        }
-        for to in landed {
-            let mut bridge = Bridge::new();
-            let step = checked(&mut bridge, &from, &to);
-            let first = told(&mut bridge, None, &from).state;
-            let engine = recognise(
-                Some(flat(&bridge, first)),
-                &pattern_of(&to),
-                &picture_of(&to),
-                &Limits::default(),
-            );
-            let engine = engine.map(|step| matches!(step.done, Done::Unknown));
-            assert_eq!(engine.ok(), Some(step.done == What::Unknown), "seed {seed}");
-        }
+    for (fold, from, to) in figures::drawn_steps(0..60) {
+        let mut bridge = Bridge::new();
+        let step = checked(&mut bridge, &from, &to);
+        let first = told(&mut bridge, None, &from).state;
+        let engine = recognise(
+            Some(flat(&bridge, first)),
+            &pattern_of(&to),
+            &picture_of(&to),
+            &Limits::default(),
+        );
+        let engine = engine.map(|step| matches!(step.done, Done::Unknown));
+        assert_eq!(engine.ok(), Some(step.done == What::Unknown), "{fold}");
     }
 }

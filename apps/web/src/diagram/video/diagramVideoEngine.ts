@@ -9,7 +9,7 @@ import type { FoldView } from '../../fold/engine/foldEngineWire';
 import { foldVideoRun, type FoldVideoFolds } from '../../fold/video/foldVideoPace';
 import type { FoldVideoPatternState } from '../../fold/video/foldVideoPattern';
 import { readFoldVideoState } from '../../fold/video/foldVideoSource';
-import type { DiagramVideoRecognised, DrawnState } from './diagramVideoRecognised';
+import type { BeforeDrawn, DiagramVideoRecognised, DrawnState } from './diagramVideoRecognised';
 import type { DiagramVideoSequence, SequenceState } from './diagramVideoSequence';
 import { isDrawn, type DiagramVideoPaper, type DiagramVideoPlace } from './diagramVideoSteps';
 
@@ -25,6 +25,8 @@ export interface DiagramVideoMotion extends FoldVideoFolds {
   collapsed: readonly FoldVideoPatternState[];
   /** Where all of it leaves the paper: short of where the step was to take it, if there is no telling how it got there. */
   left: DiagramVideoState;
+  /** Whether its way to the next picture was made out; undefined where there is none to make out. */
+  recognised: boolean | undefined;
 }
 
 export interface DiagramVideoEngine {
@@ -94,12 +96,12 @@ export function diagramVideoEngine({
   const foldsTo = async (
     place: DiagramVideoPlace,
     from: DiagramVideoState,
-    lying: FoldView
+    before: Pick<BeforeDrawn, 'lying' | 'folded'>
   ): Promise<{ folds: readonly FoldVideoFolds[]; state: DiagramVideoState } | null> => {
     if (isDrawn(place)) {
       return isDrawnState(from)
-        ? recognised!.folded(from.held, from.at, place, lying)
-        : recognised!.folded(await sequence!.handleOf(from.at), null, place, lying);
+        ? recognised!.folded(from.held, place, { last: from.at, ...before })
+        : recognised!.folded(await sequence!.handleOf(from.at), place, { last: null, ...before });
     }
     if (!isDrawnState(from)) return null;
     const folds = await recognised!.between(from.held, await sequence!.handleOf(place));
@@ -125,11 +127,18 @@ export function diagramVideoEngine({
       if (!told) return null;
       const { state, collapsed } = told;
       const folds = told.folds.map(withoutTurns);
-      const lying = lyingAfter(folds.flatMap(({ legs }) => legs));
+      const legs = folds.flatMap((each) => each.legs);
+      const before = { lying: lyingAfter(legs), folded: legs.length > 0 };
       const on =
-        paper.then === undefined ? null : await answered(foldsTo(paper.then, state, lying));
-      const played = foldVideoRun([...folds, ...(on?.folds ?? []).map(withoutTurns)]);
-      return { ...played, state, collapsed, left: kept(on?.state ?? state) };
+        paper.then === undefined ? null : await answered(foldsTo(paper.then, state, before));
+      const further = (on?.folds ?? []).map(withoutTurns);
+      return {
+        ...foldVideoRun([...folds, ...further]),
+        state,
+        collapsed,
+        left: kept(on?.state ?? state),
+        recognised: paper.then === undefined ? undefined : on !== null,
+      };
     },
   };
 }

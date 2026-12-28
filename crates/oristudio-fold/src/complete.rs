@@ -484,13 +484,25 @@ fn upper_lower(pair: FacePair, lo_above: bool) -> [FaceId; 2] {
     }
 }
 
-/// The orders the letters of `view`'s folded edges fix, as seeds, one per
-/// lettered edge in edge order: a valley's front-up face lies below the other,
-/// a mountain's above (research §3.1). An edge with no letter fixes nothing.
+/// The two faces that an edge folded by `letter` joins, the upper one first,
+/// told by whether the first of them has its front up: a valley's front-up
+/// face lies below the other, a mountain's above (research §3.1).
 ///
-/// The one rule every source of letters shares: [`crate::Unordered`]'s
-/// creases and the Layer order dialog's Oriedita wireframe
-/// (`crate::steer::LayerSource`).
+/// The one rule every reader of letters shares.
+pub(crate) fn lettered<F>(letter: Letter, [f, g]: [F; 2], front_up: bool) -> [F; 2] {
+    if front_up == (letter == Letter::Mountain) {
+        [f, g]
+    } else {
+        [g, f]
+    }
+}
+
+/// The orders the letters of `view`'s folded edges fix ([`lettered`]), as
+/// seeds, one per lettered edge in edge order. An edge with no letter fixes
+/// nothing.
+///
+/// Of [`crate::Unordered`]'s creases as of the Layer order dialog's Oriedita
+/// wireframe (`crate::steer::LayerSource`).
 pub fn letter_seeds(view: &FoldedView) -> Vec<FixedPair> {
     view.edges()
         .iter()
@@ -498,12 +510,7 @@ pub fn letter_seeds(view: &FoldedView) -> Vec<FixedPair> {
             let EdgeKind::Folded(Some(letter)) = edge.kind else {
                 return None;
             };
-            let [f, g] = edge.faces;
-            let (up, other) = if view.front_up(f)? { (f, g) } else { (g, f) };
-            let (upper, lower) = match letter {
-                Letter::Valley => (other, up),
-                Letter::Mountain => (up, other),
-            };
+            let [upper, lower] = lettered(letter, edge.faces, view.front_up(edge.faces[0])?);
             Some(FixedPair {
                 upper,
                 lower,

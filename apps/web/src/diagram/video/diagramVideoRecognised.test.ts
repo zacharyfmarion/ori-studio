@@ -20,7 +20,7 @@ import {
 } from '../foldLines/foldLines.fixtures';
 import type { PatternStep } from '../recognise/stepPaper';
 import type { RecognisedStep, StepRecogniser } from '../recognise/stepRecogniser';
-import { diagramVideoRecognised } from './diagramVideoRecognised';
+import { diagramVideoRecognised, type BeforeDrawn } from './diagramVideoRecognised';
 
 const FLAT: FoldedFace[] = [{ paper: strip(-0.5, 0.5) }];
 const across = (at: number): Drawn => ['valley', [-0.5, at], [0.5, at]];
@@ -29,7 +29,9 @@ const upright = (at: number): Drawn => ['valley', [at, -0.5], [at, 0.5]];
 const PATTERNS = {
   design: [-0.3, -0.1, 0.1, 0.3].map(across),
   later: [-0.3, -0.1, 0, 0.1, 0.3].map(across),
-  other: [-0.3, -0.1, 0.1, 0.3].map(upright),
+  other: [-0.35, -0.2, 0, 0.45].map(upright),
+  /** `later`, drawn a quarter turned. */
+  turned: [-0.3, -0.1, 0, 0.1, 0.3].map(upright),
 };
 const { assets } = diagramOf([], PATTERNS);
 const stepOf = (id: keyof typeof PATTERNS) => foldedStep(id, id, FLAT) as PatternStep;
@@ -39,6 +41,9 @@ const BEFORE = handle(1);
 const LANDED = handle(9);
 /** How the diagram has the paper lying before the step. */
 const LYING: FoldView = { flipped: true, rotation: 0.5 };
+/** The paper as the picture of a step has it, or as Fold does. */
+const drawnIn = (last: PatternStep): BeforeDrawn => ({ last, lying: LYING, folded: false });
+const inFold: BeforeDrawn = { last: null, lying: LYING, folded: false };
 
 /** A step found to have made these folds, their states 2, 3 and so on, its own 9. */
 const found = (done: RecognisedStep['done'], ...ops: FoldOp[]) =>
@@ -87,7 +92,7 @@ describe('a step that was recognised', () => {
   it('is played fold by fold, and leaves the paper that its picture shows', async () => {
     const step = stepOf('later');
     const { folded, asked, told } = recognisedAs(found('folded', valleyAt(0.1), valleyAt(0.2)));
-    const played = await folded(BEFORE, stepOf('design'), step, LYING);
+    const played = await folded(BEFORE, step, drawnIn(stepOf('design')));
     expect(told).toEqual([LYING]);
     expect(asked).toEqual(['1 to 2', '2 to 9']);
     expect(played!.folds).toEqual([
@@ -99,9 +104,42 @@ describe('a step that was recognised', () => {
 
   it('goes there and back for a crease', async () => {
     const { folded, asked } = recognisedAs(found('creased', precreaseAt(0.4)));
-    const played = await folded(BEFORE, null, stepOf('design'), LYING);
+    const played = await folded(BEFORE, stepOf('design'), inFold);
     expect(asked).toEqual(['2 and back']);
     expect(played!.folds).toEqual([{ legs: [MOVES, MOVES], folds: [950, 950] }]);
+  });
+
+  it('has its creases only come up where the step has folded the paper by then', async () => {
+    const { folded, asked } = recognisedAs(found('creased', precreaseAt(0.4)));
+    const played = await folded(BEFORE, stepOf('design'), { ...inFold, folded: true });
+    expect(asked).toEqual(['1 to 9']);
+    expect(played!.folds).toEqual([{ legs: [MOVES], folds: [1000 / 30] }]);
+    expect(played!.state.held).toBe(LANDED);
+
+    // Folds are its own to make, whatever came before them.
+    const fold = recognisedAs(found('folded', valleyAt(0.1)));
+    const made = await fold.folded(BEFORE, stepOf('design'), { ...inFold, folded: true });
+    expect(made!.folds).toEqual([{ legs: [MOVES], folds: [1050] }]);
+  });
+
+  it('has what comes up on paper that lies still do so at once', async () => {
+    // Creases that no single step is known to make.
+    const creases = recognisedAs(found('creased'));
+    const played = await creases.folded(BEFORE, stepOf('design'), inFold);
+    expect(creases.asked).toEqual(['1 to 9']);
+    expect(played!.folds).toEqual([{ legs: [MOVES], folds: [1000 / 30] }]);
+
+    // Layers that the pictures before this one hid, put as it shows them: from there it went nowhere.
+    const start = handle(5);
+    const layers = recognisedAs({ ...found('nothing'), start });
+    const put = await layers.folded(BEFORE, stepOf('design'), inFold);
+    expect(layers.asked).toEqual(['5 to 9']);
+    expect(put).toMatchObject({ folds: [{ folds: [1000 / 30] }], state: { held: LANDED } });
+
+    // And the same paper again has nothing to come up.
+    const same = recognisedAs(found('nothing'));
+    expect((await same.folded(BEFORE, stepOf('design'), inFold))!.folds).toEqual([]);
+    expect(same.asked).toEqual([]);
   });
 
   it('has the paper at rest, for a step that starts anew', async () => {
@@ -120,15 +158,22 @@ describe('a step of another design', () => {
     const { leadsTo, folded, told } = recognisedAs(found('folded', valleyAt(0.1)));
     expect(leadsTo(design, later)).toBe(true);
     expect(leadsTo(design, other)).toBe(false);
-    expect(await folded(BEFORE, design, other, LYING)).toBeNull();
+    expect(await folded(BEFORE, other, drawnIn(design))).toBeNull();
     expect(told).toEqual([]);
+  });
+
+  it('is not what a turned copy of the one before shows', async () => {
+    const turned = stepOf('turned');
+    const { leadsTo, folded } = recognisedAs(found('folded', valleyAt(0.1)));
+    expect(leadsTo(design, turned)).toBe(true);
+    expect(await folded(BEFORE, turned, drawnIn(design))).not.toBeNull();
   });
 
   it('may be led to where there is no pattern to tell it by', async () => {
     const gone = { ...design, source: { ...design.source, pattern: 'gone' } } as PatternStep;
     const { leadsTo, folded } = recognisedAs(found('folded', valleyAt(0.1)));
     expect(leadsTo(gone, other)).toBe(true);
-    expect(await folded(BEFORE, gone, other, LYING)).not.toBeNull();
+    expect(await folded(BEFORE, other, drawnIn(gone))).not.toBeNull();
   });
 });
 
@@ -136,27 +181,27 @@ describe('a step that no fold known explains', () => {
   const [design, later] = [stepOf('design'), stepOf('later')];
 
   it('moves as the paper can be shown to, whatever it was before', async () => {
-    for (const last of [design, null]) {
+    for (const before of [drawnIn(design), inFold]) {
       const { folded, asked } = recognisedAs(found('unknown'));
-      const played = await folded(BEFORE, last, later, LYING);
+      const played = await folded(BEFORE, later, before);
       expect(asked).toEqual(['1 to 9']);
       expect(played!.folds).toEqual([{ legs: [MOVES], folds: [1900] }]);
     }
   });
 
   it('jumps where nothing shows that, to a later step of the same model only', async () => {
-    const jump = (last: PatternStep | null, done = found('unknown')) =>
-      recognisedAs(done, JUMPS).folded(BEFORE, last, later, LYING);
-    expect((await jump(design))!.folds).toEqual([{ legs: [JUMPS], folds: [2200] }]);
+    const jump = (before: BeforeDrawn, done = found('unknown')) =>
+      recognisedAs(done, JUMPS).folded(BEFORE, later, before);
+    expect((await jump(drawnIn(design)))!.folds).toEqual([{ legs: [JUMPS], folds: [2200] }]);
     // Of paper that Fold has there is no telling.
-    expect(await jump(null)).toBeNull();
+    expect(await jump(inFold)).toBeNull();
     // A fold that is known is known to be of this paper.
-    const fold = await jump(null, found('folded', valleyAt(0.1)));
+    const fold = await jump(inFold, found('folded', valleyAt(0.1)));
     expect(fold!.folds).toEqual([{ legs: [JUMPS], folds: [2200] }]);
   });
 
   it('is not known to lead anywhere where it does not read', async () => {
-    expect(await recognisedAs(null).folded(BEFORE, design, later, LYING)).toBeNull();
+    expect(await recognisedAs(null).folded(BEFORE, later, drawnIn(design))).toBeNull();
   });
 });
 
@@ -171,7 +216,7 @@ describe('the way from one state to another', () => {
 
 it('holds on to the paper it has come to, and to no other', async () => {
   const { folded, keepOnly, kept } = recognisedAs(found('nothing'));
-  const { state } = (await folded(BEFORE, null, stepOf('design'), LYING))!;
+  const { state } = (await folded(BEFORE, stepOf('design'), inFold))!;
   keepOnly(state);
   keepOnly(null);
   expect(kept).toEqual([[LANDED], []]);

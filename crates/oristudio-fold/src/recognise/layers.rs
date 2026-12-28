@@ -119,9 +119,15 @@ pub(super) fn relaid(state: &State, other: &State) -> Option<State> {
 }
 
 /// `state` with what shows of it as it was, and the layers it hides as near as
-/// can be to what they are in `next`, which the step after it leads to. None
-/// when that is how they are.
-pub(super) fn restacked(state: &State, next: &State, limits: &CompletionLimits) -> Option<State> {
+/// can be to what they are in `next`, which the step after it leads to, those
+/// of `known` pairs of its faces for certain: the upper first. None when that
+/// is how they are, or when what shows says otherwise.
+pub(super) fn restacked(
+    state: &State,
+    next: &State,
+    known: &[[FaceId; 2]],
+    limits: &CompletionLimits,
+) -> Option<State> {
     let again = Reordering::of(state).ok()?;
     let unordered = again.unordered();
     let wanted = as_in(next, unordered);
@@ -131,8 +137,10 @@ pub(super) fn restacked(state: &State, next: &State, limits: &CompletionLimits) 
     if loose.is_empty() {
         return None;
     }
+    let shows = showing(state);
+    let certain = shows.iter().chain(known);
     let mut must = unordered.letter_seeds();
-    must.extend(showing(state).into_iter().map(|[f, g]| on(f, g)));
+    must.extend(certain.map(|&[upper, lower]| on(upper, lower)));
     let mut nearest = as_in(state, unordered);
     let orders = keeping(unordered, &must, &nearest, loose, limits)?;
     nearest.extend(wanted);

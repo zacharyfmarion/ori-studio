@@ -280,6 +280,12 @@ export interface FoldVideoReadRequest {
 export interface FoldVideoStepFound extends Pick<FoldVideoStep, 'folds' | 'apart'> {
   /** Why its paper jumps, when any of its folds does. */
   cut: FoldCutReason | null;
+  /**
+   * Whether it was made out how its paper gets from one picture to the next,
+   * for a step drawn from crease patterns that nobody folded in Fold. Left out
+   * for any other.
+   */
+  recognised?: boolean;
 }
 
 /**

@@ -66,7 +66,7 @@ export { cardOf } from './apps/web/src/diagram/capture/stepCards';
 export { lacksPaperFaces, stepWithPaperFaces } from './apps/web/src/diagram/capture/stepPaperFaces';
 export { isTurn } from './apps/web/src/diagram/document/diagramDocument';
 export { readDiagram } from './apps/web/src/diagram/document/diagramFile';
-export { stepPatternStatus } from './apps/web/src/diagram/recognise/stepLines';
+export { stepPatternStatus } from './apps/web/src/diagram/capture/linkStatus';
 export { stepPapers } from './apps/web/src/diagram/recognise/stepPapers';
 export { createStepRecogniser } from './apps/web/src/diagram/recognise/stepRecogniser';
 export { turnedView } from './apps/web/src/diagram/recognise/turnedView';

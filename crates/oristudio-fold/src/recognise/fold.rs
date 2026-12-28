@@ -2,8 +2,6 @@
 //! choices it was landed with, so that landing one again as an ordinary step
 //! gives the same state.
 
-use serde::Serialize;
-
 use super::aim::{Aim, TurnedOver};
 use super::change::FlatPaper;
 use super::moving::{Moving, STILL};
@@ -17,9 +15,7 @@ use crate::compound::reverse::{
     Opening, ReverseAnalysis, ReverseChoices, ReverseFold, ReverseKind, ReverseOutcome,
     StoredOpening,
 };
-use crate::compound::sink::{
-    SinkChoices, SinkFold, SinkKind, SinkOutcome, SinkPoint, StoredPocket, Unsink,
-};
+use crate::compound::sink::{SinkChoices, SinkFold, SinkOutcome, SinkPoint, StoredPocket, Unsink};
 use crate::compound::squash::Squash;
 use crate::compound::swivel::Swivel;
 use crate::compound::swivel_pair::SwivelPair;
@@ -32,13 +28,11 @@ use crate::pattern::{EdgeId, FaceId};
 use crate::refusal::{FoldRefusal, Side};
 use crate::sheet_faces::SheetFaces;
 use crate::state::State;
-use crate::view::Direction;
 use crate::witness::Broken;
 
 /// See the module docs. Every line and direction is as the state the fold is
 /// made on has them.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(tag = "fold", rename_all = "snake_case")]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Fold {
     /// A valley or mountain fold; `opens` when it only undoes creases that
     /// were folded: an unfold.
@@ -151,33 +145,6 @@ impl Found {
 }
 
 impl Fold {
-    /// Its name, as the engine's operations are called.
-    pub fn name(&self) -> &'static str {
-        match self {
-            Fold::Plain { opens: true, .. } => "unfold",
-            Fold::Plain { op, .. } => match op.direction {
-                Direction::Valley => "valley",
-                Direction::Mountain => "mountain",
-            },
-            Fold::Precrease { .. } => "precrease",
-            Fold::Reverse { op, .. } => match op.kind {
-                ReverseKind::Inside => "inside-reverse",
-                ReverseKind::Outside => "outside-reverse",
-            },
-            Fold::Crimp { .. } => "crimp",
-            Fold::Tuck { .. } => "tuck",
-            Fold::Sink { op, .. } => match op.kind {
-                SinkKind::Open => "open-sink",
-                SinkKind::Closed => "closed-sink",
-            },
-            Fold::Unsink { .. } => "unsink",
-            Fold::Squash { .. } => "squash",
-            Fold::Petal { .. } => "petal",
-            Fold::RabbitEar { .. } => "rabbit-ear",
-            Fold::SwivelRays { .. } | Fold::Swivel { .. } | Fold::SwivelPair { .. } => "swivel",
-        }
-    }
-
     /// Whether it can be told without folding that it would be refused, or
     /// take along paper that `moving` has in its place already: a plain fold
     /// takes every layer in its way, and a tuck those short of what it goes

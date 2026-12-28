@@ -7,6 +7,7 @@
  */
 
 import type { FoldChoices, FoldOp } from '../document/foldSequenceDocument';
+import type { FoldStepLanded } from './foldEngineWire';
 
 /** What a line of a drawn step's crease pattern is: one of {@link FoldDrawnStep.kinds}. */
 export const FOLD_DRAWN_LINE = {
@@ -37,15 +38,20 @@ export interface FoldDrawnStep {
   painted: Float64Array;
   /** How many corners there are up to the end of each outline. */
   paintedEnds: Uint32Array;
+  /**
+   * Two of `faces` by their numbers, the upper first, for any two of which its
+   * picture shows a part of the one lying on the other: what is known of one
+   * that has only the parts that show, and has not painted them in an order.
+   */
+  over: Uint32Array;
   /** Its picture shows the sheet lying open, with the folds it asks for only drawn on it. */
   open: boolean;
 }
 
-/** One of the folds found: the step that makes it, and the state that lands. */
-export interface FoldRecognisedFold {
+/** One of the folds found: the step that makes it, and what landing that answered, as of any other step. */
+export interface FoldRecognisedFold extends FoldStepLanded {
   op: FoldOp;
   choices: FoldChoices;
-  state: number;
 }
 
 /** A step recognised. Every state it names is held until it is released. */
@@ -59,8 +65,9 @@ export interface FoldRecognised {
    */
   start: number | null;
   /**
-   * What it did: nothing; folded these and unfolded them again; folded these;
-   * unfolded these; or nobody knows what.
+   * What it did: nothing; folded these and unfolded them again, or only came to
+   * have other creases where there are none of these; folded these; unfolded
+   * these; or nobody knows what.
    */
   done: 'nothing' | 'creased' | 'folded' | 'undone' | 'unknown';
   /** The folds, each made on the one before. Those that were unfolded lead from `state` back to the start. */

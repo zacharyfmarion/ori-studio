@@ -31,6 +31,8 @@ export interface FoldVideoReadingBinding extends Omit<Progress, 'found'> {
   stepsIn: number;
   /** The steps whose paper jumps, by their place in the script. */
   cuts: readonly number[];
+  /** What was learned of each step that is in (`FoldVideoStepFound.recognised`), by the same. */
+  recognised: readonly FoldVideoStepFound['recognised'][];
   /** The studio at work, and the signal that it has been ended. */
   session: RefObject<{ studio: FoldVideoStudio; signal: AbortSignal } | null>;
   retry: () => void;
@@ -104,5 +106,6 @@ export function useFoldVideoReading(
     [reading, found]
   );
   const cuts = useMemo(() => found.flatMap(({ cut }, step) => (cut ? [step] : [])), [found]);
-  return { reading, steps, stepsIn: found.length, cuts, status, session, retry };
+  const recognised = useMemo(() => found.map((step) => step.recognised), [found]);
+  return { reading, steps, stepsIn: found.length, cuts, recognised, status, session, retry };
 }

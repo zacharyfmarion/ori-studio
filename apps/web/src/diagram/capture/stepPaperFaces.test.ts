@@ -7,12 +7,15 @@ import {
   DEFAULT_DIAGRAM_STYLE,
   type DiagramCpRender,
   type DiagramCpScope,
+  type DiagramCpSource,
   type DiagramStep,
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
 import { cpStep, scenePicture } from '../document/diagramSteps.fixtures';
 import { NO_HELD_SPOTS } from '../../cp-workspace/held/heldSpots';
+import type { SpreadPresentation } from '../../layer-spread/presentation';
 import type { PaperScene } from '../../lib/paper/paperScene';
+import { DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
 import { olderCapture } from '../pictures/olderCapture.fixtures';
 import {
   BEFORE_HELD_FACES,
@@ -107,6 +110,18 @@ describe('a flat step captured before its faces were kept (Revision 2)', () => {
       })
     ).toBe(false);
     expect(lacksPaperFaces({ ...older, unknown: {} })).toBe(false);
+    // Drawn in perspective, its picture is no flat one, and a fresh one would have none either.
+    const source = older.source as DiagramCpSource;
+    const drawn = (kind: SpreadPresentation['kind']): DiagramStep => {
+      const render: DiagramCpRender = {
+        ...FLAT,
+        spread: { kind: 'connected', version: 1, amount: 0.05, reveal: [1, 0] },
+        presentation: { kind, camera: DEFAULT_FOLDED_3D_CAMERA, orderSide: 'front' },
+      };
+      return { ...older, source: { ...source, render } };
+    };
+    expect(lacksPaperFaces(drawn('diagram'))).toBe(true);
+    expect(lacksPaperFaces(drawn('perspective'))).toBe(false);
   });
 
   it('is refreshed with the steps selected, its picture right as it is, and not by Refresh all', async () => {

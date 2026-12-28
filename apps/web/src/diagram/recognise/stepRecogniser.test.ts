@@ -20,6 +20,7 @@ const PAPER: StepPaper = {
     faces: new Float64Array(),
     painted: new Float64Array(),
     paintedEnds: new Uint32Array(),
+    over: new Uint32Array(),
     open: false,
   },
   scale: 1,
@@ -54,7 +55,8 @@ function recogniserOver({
     const engine = fakeFoldEngine();
     const landed = () => {
       const sheet = engine.sheet({ shape: { kind: 'square' } } as never);
-      return sheet.status === 'ok' ? sheet.state : 0;
+      if (sheet.status !== 'ok') throw new Error('a sheet that does not land');
+      return { state: sheet.state, report: null, summary: sheet.summary };
     };
     const recognise = (
       from: number | null,
@@ -71,13 +73,13 @@ function recogniserOver({
       return {
         status: 'ok',
         ...rest,
-        start: starts ? landed() : null,
+        start: starts ? landed().state : null,
         folds: Array.from({ length: folds }, () => ({
           op: valleyAt(0.5),
           choices: {},
-          state: landed(),
+          ...landed(),
         })),
-        state: landed(),
+        state: landed().state,
       };
     };
     return { ...engine, recognise, scene: () => SCENE as never };
@@ -192,6 +194,12 @@ describe('an engine that stops', () => {
     runtime.lose('crashed');
     const before = asked.length;
     expect(await recogniser.recognise(null, STEP)).toBeNull();
+    // Whoever asks next is told so too: the engine goes on for others, who are not to lose it.
+    recogniser.end();
+    const next = createStepRecogniser({ runtime, paperOf: () => PAPER });
+    expect(await next.recognise(null, STEP)).toBeNull();
     expect(asked).toHaveLength(before);
+    next.end();
+    expect(await recogniserOver().recogniser.recognise(null, STEP)).not.toBeNull();
   });
 });

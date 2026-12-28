@@ -1,12 +1,15 @@
 //! What a search for folds works toward: where a pattern has the paper, and
 //! what is known of how its layers lie.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 
-use super::change::{Change, FlatPaper};
+use oristudio_geometry::convex;
+
+use super::change::{Change, FlatPaper, Panel, Point};
+use super::layers;
 use super::moving::STILL;
-use crate::complete::{FixedKind, FixedPair};
-use crate::pattern::{EdgeId, FaceId, Letter};
+use crate::complete::{FixedPair, lettered};
+use crate::pattern::{EdgeId, FaceId};
 use crate::state::State;
 use crate::unordered::Unordered;
 
@@ -81,11 +84,9 @@ impl<'a> Aim<'a> {
                 _ => None,
             };
             if let (Some((moved, body)), Some(letter)) = (hangs, seam.now.letter()) {
-                // A valley's front-up face lies below the other, a mountain's
-                // above ([`crate::complete::letter_seeds`]).
-                let over =
-                    (letter == Letter::Valley) == state.geometry().isometries[body].front_up();
-                turned.lands_over.insert(faces[moved].id, over);
+                let front_up = state.geometry().isometries[body].front_up();
+                let [upper, _] = lettered(letter, [body, moved], front_up);
+                turned.lands_over.insert(faces[moved].id, upper == moved);
             }
         }
         for (crease, faces) in state.creases().iter().zip(&state.topology().crease_faces) {
@@ -109,22 +110,14 @@ impl<'a> Aim<'a> {
             return Vec::new();
         };
         let faces = &landing.parts().faces;
-        let on = |upper: usize, lower: usize| FixedPair {
-            upper: faces[upper].id,
-            lower: faces[lower].id,
-            kind: FixedKind::Seed,
-        };
+        let on = |upper: usize, lower: usize| layers::on(faces[upper].id, faces[lower].id);
         let letters = change.seams.iter().filter_map(|seam| {
             let letter = seam.now.letter().filter(|_| seam.was.is_folded())?;
             let [f, g] = seam.panels.map(|k| change.panels[k].was);
-            // A valley's front-up face lies below the other, a mountain's
-            // above ([`crate::complete::letter_seeds`]).
-            Some(match (letter, paper.place(f).front_up()) {
-                (Letter::Valley, true) | (Letter::Mountain, false) => on(g, f),
-                (Letter::Valley, false) | (Letter::Mountain, true) => on(f, g),
-            })
+            let [upper, lower] = lettered(letter, [f, g], paper.place(f).front_up());
+            Some(on(upper, lower))
         });
-        let known = self.moved_alike(&change).map(|(_, upper, lower)| {
+        let known = self.moved_alike(&change).map(|[upper, lower]| {
             let turned_over = !change.motions[change.panels[upper].motion].front_up();
             let [upper, lower] = [upper, lower].map(|k| change.panels[k].was);
             if turned_over {
@@ -140,27 +133,23 @@ impl<'a> Aim<'a> {
     }
 
     /// What is `known` that `state`, which `change` leads here from, has the
-    /// other way in paper that has already come to its place: the number of
-    /// each.
-    pub(super) fn denied(&self, state: &State, change: &Change) -> BTreeSet<usize> {
+    /// other way in paper that has already come to its place: two panels of
+    /// the change, the one that belongs above first.
+    pub(super) fn denied(&self, state: &State, change: &Change) -> Vec<[usize; 2]> {
         let faces = state.faces();
-        let is_denied = |&(_, upper, lower): &(usize, usize, usize)| {
+        let is_denied = |&[upper, lower]: &[usize; 2]| {
             let [upper, lower] = [upper, lower].map(|k| faces[change.panels[k].was].id);
             state.order().above(upper, lower) == Some(false)
         };
         self.moved_alike(change)
-            .filter(|&(_, upper, _)| change.panels[upper].motion == STILL)
+            .filter(|&[upper, _]| change.panels[upper].motion == STILL)
             .filter(is_denied)
-            .map(|(number, _, _)| number)
             .collect()
     }
 
-    /// The panels of each of `known`'s two faces that `change` moves the same
-    /// way, or not at all: which it is, the upper and the lower.
-    fn moved_alike<'c>(
-        &'c self,
-        change: &'c Change,
-    ) -> impl Iterator<Item = (usize, usize, usize)> + 'c {
+    /// The panels of `known`'s faces that lie on one another here and that
+    /// `change` moves the same way, or not at all, the upper first.
+    fn moved_alike<'c>(&'c self, change: &'c Change) -> impl Iterator<Item = [usize; 2]> + 'c {
         let count = change.panels.iter().map(|panel| panel.now + 1).max();
         let mut within: Vec<Vec<usize>> = vec![Vec::new(); count.unwrap_or(0)];
         for (k, panel) in change.panels.iter().enumerate() {
@@ -168,15 +157,73 @@ impl<'a> Aim<'a> {
         }
         self.known
             .iter()
-            .enumerate()
-            .flat_map(move |(number, &[upper, lower])| {
+            .flat_map(move |&pair| {
                 let [uppers, lowers] =
-                    [upper, lower].map(|face| within.get(face).cloned().unwrap_or_default());
+                    pair.map(|face| within.get(face).cloned().unwrap_or_default());
                 uppers.into_iter().flat_map(move |u| {
                     let lowers = lowers.clone();
-                    lowers.into_iter().map(move |l| (number, u, l))
+                    lowers.into_iter().map(move |l| [u, l])
                 })
             })
-            .filter(|&(_, u, l)| change.panels[u].motion == change.panels[l].motion)
+            .filter(|pair| {
+                let [u, l] = pair.map(|k| &change.panels[k]);
+                u.motion == l.motion && self.overlap(u, l)
+            })
+    }
+
+    /// Whether two panels lie on one another here. Their faces can where they
+    /// do not.
+    fn overlap(&self, p: &Panel, q: &Panel) -> bool {
+        let [p, q] = [p, q].map(|panel| {
+            let place = self.paper.place(panel.now);
+            let ring: Vec<Point> = panel.ring.iter().map(|&p| place.apply(p)).collect();
+            convex::normalize(&ring)
+        });
+        convex::overlaps(&p, &q)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fold::{PlainFold, Seed};
+    use crate::refusal::Side;
+    use crate::sheet::Sheet;
+    use crate::view::{Direction, StartSide};
+    use oristudio_geometry::Line;
+
+    /// Folds made one after another on a square, each at an upright line, with
+    /// the flap that has the paper at some place across the sheet.
+    fn folded(folds: &[(f64, f64)]) -> State {
+        let square = State::flat(Sheet::square(), StartSide::Front).expect("a square");
+        folds.iter().fold(square, |state, &(line, flap)| {
+            let line = Line::new([1.0, 0.0], line).expect("a line");
+            let at = [flap, 0.5];
+            let side = Side::of_point(&line, state.image_of(at).expect("a place"));
+            let valley = PlainFold::new(line, side.expect("a side"), Direction::Valley);
+            let valley = valley.with_seed(Seed::Flaps { at: vec![at] });
+            state.fold(&valley).expect("a fold").state
+        })
+    }
+
+    /// Two flaps whose tips meet, one over the other. One of them can cover
+    /// the other in a picture where the tip that is under it here does not lie
+    /// there any more: that says nothing of how the two lie here.
+    #[test]
+    fn paper_is_compared_where_it_lies_on_one_another() {
+        let [left, right] = [(0.3, 0.1), (0.75, 0.9)];
+        let state = folded(&[left, right]);
+        for (goal, is_denied) in [
+            (folded(&[right, left]), true),
+            // The tip of the left one turned back, short of the right one.
+            (folded(&[left, (0.45, 0.05), right]), false),
+        ] {
+            let at = |x: f64| goal.face_position(goal.face_at([x, 0.5]).expect("a face"));
+            let known = vec![[0.28, 0.9].map(|x| at(x).expect("a position"))];
+            let aim = Aim::new(FlatPaper::of_state(&goal), known, |_, _| None);
+            let change = aim.change_from(&FlatPaper::of_state(&state));
+            let denied = aim.denied(&state, &change.expect("the same sheet"));
+            assert_eq!(!denied.is_empty(), is_denied);
+        }
     }
 }

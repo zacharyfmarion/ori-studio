@@ -8,13 +8,14 @@
 //! pattern alone, so two steps in a row can hide their layers differently: it
 //! is a guess, for where there is nothing better to go by.
 //!
-//! What shows is read from what was painted ([`Picture::painted`]), not from
-//! how deep each face is said to lie ([`SeenFace::level`]). Paper can be woven,
-//! one flap under a second, that under a third, and the third under the first;
-//! no numbers can tell such a stack, while painting puts right whatever shows
-//! of it.
+//! What shows is read from what was painted ([`Picture::painted`]), or from
+//! what the parts that show lie on ([`Picture::over`]), not from how deep each
+//! face is said to lie ([`SeenFace::level`]). Paper can be woven, one flap
+//! under a second, that under a third, and the third under the first; no
+//! numbers can tell such a stack, while a picture puts right whatever shows of
+//! it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use oristudio_geometry::{convex, outline};
 
@@ -33,8 +34,13 @@ pub struct Picture {
     /// What it paints, back to front, so that of two pieces on one another the
     /// later one shows: each a piece of the paper by its outline, in the
     /// crease pattern's coordinates. Paper that shows nowhere may be left out.
-    /// Empty when it is not known, and then the levels say what shows.
+    /// Empty when it keeps no such order.
     pub painted: Vec<Vec<Point>>,
+    /// Two of its faces, the upper first, for any two of which it shows a part
+    /// of the one lying on the other: what a picture says that keeps of each
+    /// face only the parts that show. Its layers may be drawn a little apart,
+    /// so that some that are hidden peek out; those say no more than a level.
+    pub over: Vec<[usize; 2]>,
     /// It shows the sheet lying open with the pattern drawn on it, so the
     /// pattern's mountains and valleys are folds still to be made.
     pub open: bool,
@@ -78,10 +84,15 @@ impl Look {
             let parts = pattern.unordered().parts();
             SheetFaces::of(&parts.faces, &parts.vertices)
         };
-        let shown: Vec<(usize, &SeenFace)> = picture
+        let is_of: Vec<Option<usize>> = picture
             .faces
             .iter()
-            .filter_map(|shown| Some((faces.at(pattern.to_sheet(shown.at))?, shown)))
+            .map(|shown| faces.at(pattern.to_sheet(shown.at)))
+            .collect();
+        let shown: Vec<(usize, &SeenFace)> = is_of
+            .iter()
+            .zip(&picture.faces)
+            .filter_map(|(&face, shown)| Some((face?, shown)))
             .collect();
         let Some(view) = view(pattern, &faces, &shown) else {
             return Look::default();
@@ -100,11 +111,8 @@ impl Look {
             }
         };
         let unordered = pattern.unordered();
-        let seen = if picture.painted.is_empty() {
-            least_deep(unordered, &level)
-        } else {
-            Painted::of(pattern, &faces, &picture.painted).showing(unordered)
-        };
+        let mut seen = Painted::of(pattern, &faces, &picture.painted).showing(unordered);
+        seen.extend(Lying::of(&is_of, &picture.over).showing(unordered));
         let levels = unordered.problem().variables().iter().filter_map(|pair| {
             let [f, g] = [
                 unordered.position(pair.lo())?,
@@ -181,52 +189,73 @@ impl Painted {
     /// Each face that shows somewhere, with each it covers there.
     fn showing(&self, unordered: &Unordered) -> BTreeSet<[usize; 2]> {
         let places = &unordered.geometry().isometries;
-        fronts(unordered, |cell, middle| {
-            cell.iter()
-                .copied()
-                .filter_map(|face| {
-                    let there = places[face].inverse().apply(middle);
-                    let pieces = self.pieces[face].iter().rev();
-                    let (when, _) = pieces
-                        .into_iter()
-                        .find(|(_, piece)| outline::point_in_polygon(there, piece))?;
-                    Some((when, face))
-                })
-                .max()
-                .map(|(_, face)| face)
-        })
-    }
-}
-
-/// The same by the levels alone.
-fn least_deep(unordered: &Unordered, level: &[Option<u32>]) -> BTreeSet<[usize; 2]> {
-    fronts(unordered, |cell, _| {
-        let known = |&face: &usize| Some((level[face]?, face));
-        let (least, front) = cell.iter().filter_map(known).min()?;
-        // Two at one level: paper woven through itself, or a face too buried
-        // to place. Neither says which of them shows.
-        let alone = |&face: &usize| face == front || level[face] != Some(least);
-        cell.iter().all(alone).then_some(front)
-    })
-}
-
-/// Wherever faces lie on one another, the one that `shows` there, given all
-/// of them by position and a point in the model frame, with each it covers.
-fn fronts(
-    unordered: &Unordered,
-    shows: impl Fn(&[usize], Point) -> Option<usize>,
-) -> BTreeSet<[usize; 2]> {
-    let position = |&face: &FaceId| unordered.position(face);
-    let mut pairs = BTreeSet::new();
-    for cell in unordered.problem().overlay().cells() {
-        if cell.faces.len() < 2 {
-            continue;
+        let mut pairs = BTreeSet::new();
+        for (stack, middle) in stacks(unordered) {
+            let last_painted = |&face: &usize| {
+                let there = places[face].inverse().apply(middle);
+                let mut pieces = self.pieces[face].iter().rev();
+                let (when, _) =
+                    pieces.find(|(_, piece)| outline::point_in_polygon(there, piece))?;
+                Some((when, face))
+            };
+            if let Some((_, front)) = stack.iter().filter_map(last_painted).max() {
+                let behind = stack.into_iter().filter(|&face| face != front);
+                pairs.extend(behind.map(|behind| [front, behind]));
+            }
         }
-        let faces: Vec<usize> = cell.faces.iter().filter_map(position).collect();
-        let front = convex::centroid(&cell.polygon).and_then(|middle| shows(&faces, middle));
-        let Some(front) = front else { continue };
-        let behind = faces.into_iter().filter(|&face| face != front);
-        pairs.extend(behind.map(|behind| [front, behind]));
+        pairs
     }
-    pairs
+}
+
+/// Which faces a picture shows lying on which, by the pattern's faces.
+struct Lying {
+    over: HashSet<[usize; 2]>,
+    /// Those that lie on any other.
+    upper: HashSet<usize>,
+}
+
+impl Lying {
+    /// `is_of` says which of the pattern's faces each of the picture's is.
+    fn of(is_of: &[Option<usize>], over: &[[usize; 2]]) -> Lying {
+        let face = |row: usize| is_of.get(row).copied().flatten();
+        let shown = over.iter();
+        let shown = shown.filter_map(|&[upper, lower]| Some([face(upper)?, face(lower)?]));
+        let shown: HashSet<[usize; 2]> = shown.collect();
+        // Two that each lie on the other are woven, which no order can be.
+        let one_way = |&[upper, lower]: &[usize; 2]| !shown.contains(&[lower, upper]);
+        let over: HashSet<[usize; 2]> = shown.iter().copied().filter(one_way).collect();
+        Lying {
+            upper: over.iter().map(|&[upper, _]| upper).collect(),
+            over,
+        }
+    }
+
+    /// Each face that shows somewhere in the folded model, with those it is
+    /// shown to cover there. What peeks out from under it is not one of them.
+    fn showing(&self, unordered: &Unordered) -> BTreeSet<[usize; 2]> {
+        let mut pairs = BTreeSet::new();
+        for (stack, _) in stacks(unordered) {
+            let upper = || stack.iter().filter(|&face| self.upper.contains(face));
+            let is_covered =
+                |&face: &usize| upper().any(|&other| self.over.contains(&[other, face]));
+            let mut uncovered = upper().filter(|&face| !is_covered(face));
+            if let (Some(&front), None) = (uncovered.next(), uncovered.next()) {
+                let behind = stack.iter().map(|&face| [front, face]);
+                pairs.extend(behind.filter(|pair| self.over.contains(pair)));
+            }
+        }
+        pairs
+    }
+}
+
+/// Wherever faces lie on one another: all that do, by position, and a point
+/// there in the model frame.
+fn stacks(unordered: &Unordered) -> impl Iterator<Item = (Vec<usize>, Point)> + '_ {
+    let position = |&face: &FaceId| unordered.position(face);
+    let cells = unordered.problem().overlay().cells().iter();
+    let cells = cells.filter(|cell| cell.faces.len() > 1);
+    cells.filter_map(move |cell| {
+        let stack = cell.faces.iter().filter_map(position).collect();
+        Some((stack, convex::centroid(&cell.polygon)?))
+    })
 }

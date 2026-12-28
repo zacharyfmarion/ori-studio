@@ -20,10 +20,9 @@ import type { TFunction } from 'i18next';
 import type { DiagramSourceWorkspace } from '../../analytics';
 import { foldStepLinkStatus } from '../fold/foldStepLink';
 import { openDiagramStepInFold } from '../fold/foldStepActions';
-import { ownsPattern } from '../document/diagramDocument';
 import {
   linkStatus,
-  ownedPatternStatus,
+  stepPatternStatus,
   type DiagramLinkContext,
   type DiagramLinkedSource,
   type DiagramLinkStatus,
@@ -51,10 +50,7 @@ type Descriptors = {
 export const DIAGRAM_LINKS: Descriptors = {
   cp: {
     origin: 'edit',
-    statusOf: (source, { cp, assets }) =>
-      ownsPattern(source)
-        ? ownedPatternStatus(source, assets)
-        : linkStatus(source, cp.document, cp.sheets, cp.heldSpots),
+    statusOf: stepPatternStatus,
     openSource: openDiagramStepInEdit,
     originLabel: (t) => t('panels:diagram.link.originEdit', 'Edit'),
   },

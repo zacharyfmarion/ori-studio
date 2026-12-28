@@ -18,11 +18,11 @@ use oristudio_layer_order::LayerOrder;
 
 use super::change::FlatPaper;
 use super::held::{self, Held, Shown};
-use super::layers::{self, both};
+use super::layers::{self, both, on};
 use super::picture::{Look, Picture};
 use super::symmetry::Symmetry;
 use super::{Done, Step};
-use crate::complete::{CompletionLimits, Completions, FixedKind, FixedPair};
+use crate::complete::{CompletionLimits, Completions, FixedPair};
 use crate::import::keep::{Layers, kept_order};
 use crate::import::{
     CreasePatternInput, HeldPoint, ImportRefusal, ImportTarget, ImportedPattern, Recovered,
@@ -162,38 +162,31 @@ impl Goal {
         }
     }
 
-    /// The pattern folded, its layers as the picture has them. Where the
-    /// picture does not say, they lie as they do in `after`, the state it was
-    /// read after, in the paper that moved as one; and past that as near as
-    /// can be to that state, or for a first step to the picture's levels.
+    /// The pattern folded, its layers as the picture has them; None when it
+    /// does not fold so. Where the picture does not say, they lie as they do
+    /// in `after`, the state it was read after, in the paper that moved as
+    /// one; and past that as near as can be to that state, or for a first step
+    /// to the picture's levels.
     pub(super) fn state(&self, after: Option<&State>, limits: &CompletionLimits) -> Option<State> {
         let unordered = self.pattern.unordered();
-        let letters = unordered.letter_seeds();
-        let seen = [letters.clone(), self.pairs(&self.seen)].concat();
+        let seen = [unordered.letter_seeds(), self.pairs(&self.seen)].concat();
         let any = |must: &[FixedPair]| unordered.complete(must, limits).ok();
         let Some(after) = after else {
             let levels = self.pairs(&self.levels);
             let said: BTreeSet<[FaceId; 2]> = seen.iter().map(both).collect();
             let unsaid = levels.iter().filter(|pair| !said.contains(&both(pair)));
             let all: Vec<FixedPair> = seen.iter().chain(unsaid).copied().collect();
-            return self.first_of(&[&|| any(&all), &|| any(&seen), &|| any(&letters)], &levels);
+            return self.first_of(&[&|| any(&all), &|| any(&seen)], &levels);
         };
         let Layers { as_one, alike } = kept_order(after.into(), unordered);
-        let keeping = |must| layers::keeping(unordered, must, &as_one, BTreeSet::new(), limits);
-        self.first_of(
-            &[
-                &|| keeping(&seen),
-                &|| any(&seen),
-                &|| keeping(&letters),
-                &|| any(&letters),
-            ],
-            &[&*as_one, &*alike].concat(),
-        )
+        let keeping = || layers::keeping(unordered, &seen, &as_one, BTreeSet::new(), limits);
+        self.first_of(&[&keeping, &|| any(&seen)], &[&*as_one, &*alike].concat())
     }
 
     /// Why [`Goal::state`] finds none.
     pub(super) fn refusal(&self, limits: &CompletionLimits) -> ImportRefusal {
-        let orders = self.pattern.complete(limits);
+        let seen = self.pairs(&self.seen);
+        let orders = self.pattern.complete_with(&seen, limits);
         orders.err().unwrap_or_else(|| ImportRefusal::Internal {
             message: "it lands with none of its layer orders".to_string(),
         })
@@ -247,11 +240,7 @@ impl Goal {
         let all = &self.pattern.unordered().parts().faces;
         faces
             .iter()
-            .map(|&[upper, lower]| FixedPair {
-                upper: all[upper].id,
-                lower: all[lower].id,
-                kind: FixedKind::Seed,
-            })
+            .map(|&[upper, lower]| on(all[upper].id, all[lower].id))
             .collect()
     }
 }

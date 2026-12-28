@@ -4,7 +4,7 @@ import { isSameFoldRotation } from '../canvas/placed/foldPlacedViews';
 import { precreaseAt, valleyAt } from '../document/foldSequence.fixtures';
 import type { FoldOp, FoldRepeatOp } from '../document/foldSequenceDocument';
 import type { FoldMotionLeg } from '../engine/foldEngineMotionWire';
-import { foldVideoFolds, foldVideoPace } from './foldVideoPace';
+import { foldVideoFolds, foldVideoPace, foldVideoUnmoved } from './foldVideoPace';
 import { BACK, FRONT, legOf, paperOf } from './foldVideoPaper.fixtures';
 import { FOLD_VIDEO_BETWEEN_MS } from './foldVideoPlan';
 
@@ -122,6 +122,10 @@ describe('foldVideoFolds', () => {
   it('gives a change nobody has a fold for as long as an imported pattern', () => {
     expect(foldVideoFolds(null, [moves])).toEqual({ legs: [moves], folds: [1900] });
     expect(foldVideoFolds(null, [cuts]).folds).toEqual([2200]);
+  });
+
+  it('gives what changes without the paper moving a single picture', () => {
+    expect(foldVideoUnmoved(moves)).toEqual({ legs: [moves], folds: [1000 / 30] });
   });
 
   it('quickens the folds of a long Repeat, those that cut among them, to its four seconds', () => {

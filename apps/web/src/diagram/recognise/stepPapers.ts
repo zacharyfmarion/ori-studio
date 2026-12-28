@@ -4,7 +4,11 @@
  *
  * Pure.
  */
-import type { DiagramLinkContext, DiagramLinkStatus } from '../capture/linkStatus';
+import {
+  stepPatternStatus,
+  type DiagramLinkContext,
+  type DiagramLinkStatus,
+} from '../capture/linkStatus';
 import { lacksPaperFaces } from '../capture/stepPaperFaces';
 import {
   isEditLink,
@@ -13,7 +17,7 @@ import {
   type DiagramStep,
 } from '../document/diagramDocument';
 import { showsOpenSheet } from './openSheet';
-import { stepLinesOf, stepPatternStatus, type StepPatterns } from './stepLines';
+import { stepLinesOf, type StepPatterns } from './stepLines';
 import { showsItsPaper, stepPaperOf, type PatternStep, type StepPaper } from './stepPaper';
 
 export interface StepPapers {

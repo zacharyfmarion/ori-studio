@@ -231,7 +231,7 @@ export function diagramVideoReaders({
     const lyingAfter = (legs: readonly FoldMotionLeg[]) =>
       turnedView(cameraAfter(pose, legs).rotation, turns);
     const moved = (await engine.motion(paper, state, lyingAfter)) ?? stillIn(state);
-    const { legs, folds } = moved;
+    const { legs, folds, recognised } = moved;
     return {
       read: {
         opening,
@@ -243,7 +243,11 @@ export function diagramVideoReaders({
           ? pattern
           : foldVideoPatternOf(state, moved.state, moved.collapsed),
       },
-      found: { folds, cut: legs.find(({ cut }) => cut)?.cut ?? null },
+      found: {
+        folds,
+        cut: legs.find(({ cut }) => cut)?.cut ?? null,
+        ...(recognised !== undefined && { recognised }),
+      },
       left: { state: moved.left, camera: cameraAfter(pose, legs), light },
     };
   };
@@ -336,6 +340,7 @@ const stillIn = (state: DiagramVideoState): DiagramVideoMotion => ({
   state,
   collapsed: [],
   left: state,
+  recognised: undefined,
 });
 
 /** A step without paper: its picture, or a turn's symbol, is all there is of it. */

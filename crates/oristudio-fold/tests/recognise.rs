@@ -14,12 +14,17 @@ mod figures;
 #[path = "recognise/seen.rs"]
 mod seen;
 
-use figures::{book, crimped, mountain, one_fold_each, reversed, tucked_in_three, valley};
-use oristudio_fold::random::{self, Rng, Sequence};
+use std::collections::BTreeMap;
+
+use figures::{
+    book, crimped, drawn_diagram, drawn_steps, mountain, one_fold_each, reversed, tucked_in_three,
+    valley, woven_ring,
+};
+use oristudio_fold::random::Sequence;
 use oristudio_fold::recognise::{Done, Fold, Found, Limits, Picture, Step, recognise};
 use oristudio_fold::*;
 use oristudio_geometry::Line;
-use seen::{looks_like, pattern_of, picture_of, same_paper};
+use seen::{cut_up, looks_like, pattern_of, picture_of, picture_of_what_shows, same_paper};
 use support::*;
 
 /// The step from one state to the next, told from the second's pattern and
@@ -37,14 +42,42 @@ fn told(from: Option<&State>, pattern: &CreasePatternInput, picture: &Picture) -
     step.unwrap_or_else(|e| panic!("{}: {e}", e.code()))
 }
 
+/// The name of a fold, as the engine's operations are called.
+fn name_of(fold: &Fold) -> &'static str {
+    match fold {
+        Fold::Plain { opens: true, .. } => "unfold",
+        Fold::Plain { op, .. } => match op.direction {
+            Direction::Valley => "valley",
+            Direction::Mountain => "mountain",
+        },
+        Fold::Precrease { .. } => "precrease",
+        Fold::Reverse { op, .. } => match op.kind {
+            ReverseKind::Inside => "inside-reverse",
+            ReverseKind::Outside => "outside-reverse",
+        },
+        Fold::Crimp { .. } => "crimp",
+        Fold::Tuck { .. } => "tuck",
+        Fold::Sink { op, .. } => match op.kind {
+            SinkKind::Open => "open-sink",
+            SinkKind::Closed => "closed-sink",
+        },
+        Fold::Unsink { .. } => "unsink",
+        Fold::Squash { .. } => "squash",
+        Fold::Petal { .. } => "petal",
+        Fold::RabbitEar { .. } => "rabbit-ear",
+        Fold::SwivelRays { .. } | Fold::Swivel { .. } | Fold::SwivelPair { .. } => "swivel",
+    }
+}
+
 /// What was done, in the names of the engine's folds.
 fn named(step: &Step) -> String {
     let names = |found: &[Found]| {
-        let names: Vec<&str> = found.iter().map(|found| found.fold.name()).collect();
+        let names: Vec<&str> = found.iter().map(|found| name_of(&found.fold)).collect();
         names.join(" + ")
     };
     match &step.done {
         Done::Nothing => "nothing".into(),
+        Done::Creased(found) if found.is_empty() => "creases".into(),
         Done::Creased(found) | Done::Folded(found) => names(found),
         Done::Undone(found) => format!("undo {}", names(found)),
         Done::Unknown => "unknown".into(),
@@ -55,7 +88,11 @@ fn named(step: &Step) -> String {
 /// from what it stores, leads to the next, from the state the step starts from
 /// to its own, or back again for folds undone; and that looks as it should.
 fn checked(from: &State, to: &State) -> Step {
-    let step = step(from, to);
+    checked_seen(from, to, &picture_of(to))
+}
+
+fn checked_seen(from: &State, to: &State, picture: &Picture) -> Step {
+    let step = step_seen(from, to, picture);
     assert!(looks_like(&step.state, to, step.laid), "{}", named(&step));
     let start = step.start.as_ref().unwrap_or(from);
     let (found, first, last) = match &step.done {
@@ -67,7 +104,7 @@ fn checked(from: &State, to: &State) -> Step {
     let mut state = first.clone();
     for Found { fold, state: left } in found {
         state = made_again(fold, &state);
-        assert_eq!(state.parts(), left.parts(), "{} made again", fold.name());
+        assert_eq!(state.parts(), left.parts(), "{} made again", name_of(fold));
     }
     assert!(same_paper(&state, last), "{}", named(&step));
     step
@@ -75,7 +112,7 @@ fn checked(from: &State, to: &State) -> Step {
 
 /// A fold made as an ordinary step is, with the choices it stores.
 fn made_again(fold: &Fold, state: &State) -> State {
-    let name = fold.name();
+    let name = name_of(fold);
     let turned = |outcome: Result<VertexOutcome, CompoundRefused>| match outcome {
         Ok(VertexOutcome::Landed(folded)) => folded.state,
         other => panic!("{name}: {other:?}"),
@@ -138,7 +175,7 @@ fn a_tuck_goes_against_the_layer_next_to_it() {
             panic!("{} folds", found.len());
         };
         let Fold::Tuck { op, .. } = &found.fold else {
-            panic!("{}", found.fold.name());
+            panic!("{}", name_of(&found.fold));
         };
         let between = 1.0 / 3.0..2.0 / 3.0;
         assert!(between.contains(&op.target[0]), "{:?}", op.target);
@@ -472,7 +509,7 @@ fn paper_drawn_as_it_was_holds_still() {
 /// What was painted does.
 #[test]
 fn what_shows_is_read_from_what_is_painted() {
-    let (before, after) = figures::woven_ring();
+    let (before, after) = woven_ring();
     let woven = picture_of(&after);
     for level in [0, 1] {
         let mut picture = woven.clone();
@@ -485,21 +522,33 @@ fn what_shows_is_read_from_what_is_painted() {
     }
 }
 
-/// Two flaps on the back of the sheet, one over the other. The front does not
-/// say which; the next step shows it, and folds the one it found on top.
+/// A picture can keep only the parts of its faces that show. What those lie on
+/// says as much.
+#[test]
+fn what_shows_is_read_from_what_its_parts_lie_on() {
+    let (before, after) = woven_ring();
+    let cases = one_fold_each().into_iter().chain([("tuck", before, after)]);
+    for (number, (name, from, to)) in cases.enumerate() {
+        let step = checked_seen(&from, &to, &cut_up(&to));
+        assert_eq!(named(&step), name, "case {number}");
+        assert!(same_paper(&step.state, &to), "case {number}, {name}");
+    }
+}
+
+/// Two flaps folded in from the sides, one over the other: the right one last,
+/// and the left one.
+fn two_flaps(folded: fn(&State, Line, Point) -> State) -> [State; 2] {
+    let left = |state: &State| folded(state, x_eq(0.3), [0.1, 0.5]);
+    let right = |state: &State| folded(state, x_eq(0.66), [0.9, 0.5]);
+    let square = cases::square();
+    [right(&left(&square)), left(&right(&square))]
+}
+
+/// Two flaps on the back of the sheet. The front does not say which is over
+/// the other; the next step shows it, and folds the one it found on top.
 #[test]
 fn layers_a_picture_hid_are_put_as_the_next_step_shows_them() {
-    let square = cases::square();
-    let right_last = mountain(
-        &mountain(&square, x_eq(0.3), [0.1, 0.5]),
-        x_eq(0.66),
-        [0.9, 0.5],
-    );
-    let left_last = mountain(
-        &mountain(&square, x_eq(0.66), [0.9, 0.5]),
-        x_eq(0.3),
-        [0.1, 0.5],
-    );
+    let [right_last, left_last] = two_flaps(mountain);
     let tip = PlainFold::new(x_eq(0.4), side(&x_eq(0.4), [0.3, 0.5]), Direction::Valley);
     let tip = tip.with_seed(Seed::Flaps {
         at: vec![[0.95, 0.5]],
@@ -511,6 +560,80 @@ fn layers_a_picture_hid_are_put_as_the_next_step_shows_them() {
         let start = step.start.as_ref().unwrap_or(from);
         assert!(same_paper(start, &right_last));
         assert_eq!(named(&step), "mountain");
+    }
+}
+
+/// So are they by a step that only shows them: the model turned over, or two
+/// flaps inside it that are open to view once it is unfolded.
+#[test]
+fn layers_a_picture_hid_are_put_as_they_come_to_show() {
+    let half = |flaps: &State| valley(flaps, y_eq(0.5), [0.5, 0.75]);
+    let [behind, inside] = [two_flaps(mountain), two_flaps(valley)];
+    for (are, guessed) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+        let over = checked(&behind[guessed], &behind[are].turn_over());
+        let open = checked(&half(&inside[guessed]), &inside[are]);
+        assert_eq!([named(&over), named(&open)], ["nothing", "unfold"]);
+        for (step, start) in [(over, &behind[are]), (open, &half(&inside[are]))] {
+            assert_eq!(step.start.is_some(), are != guessed);
+            assert!(step.start.is_none_or(|put| same_paper(&put, start)));
+        }
+    }
+}
+
+/// Of more orders than are listed too, those are looked at that have what
+/// comes to show as it does.
+#[test]
+fn layers_are_put_right_among_any_number_of_orders() {
+    let mut limits = Limits::default();
+    limits.orders.per_component = 1;
+    let [one, other] = &two_flaps(mountain);
+    for (from, to) in [(one, other), (other, one)] {
+        let to = to.turn_over();
+        let step = recognise(Some(from), &pattern_of(&to), &picture_of(&to), &limits);
+        let step = step.unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(named(&step), "nothing");
+        assert!(looks_like(&step.state, &to, step.laid));
+    }
+}
+
+/// Layers that a picture shows did not lie otherwise, whatever the next one
+/// has of them: no fold took the one flap from under the other.
+#[test]
+fn paper_that_showed_is_not_put_otherwise() {
+    let [right_last, left_last] = two_flaps(valley);
+    assert_eq!(named(&checked(&left_last, &right_last)), "unknown");
+    assert_eq!(named(&checked(&left_last, &left_last)), "nothing");
+}
+
+/// The layers of a picture are drawn a little apart, so that some peek out
+/// from under what hides them. How those lie is a guess, right or wrong.
+#[test]
+fn what_peeks_out_is_a_guess() {
+    let [flaps, _] = two_flaps(mountain);
+    let mut picture = cut_up(&flaps);
+    let shows = |row: usize| picture.over.iter().any(|&[upper, _]| upper == row);
+    // From behind, the one flap lies on the other the other way round.
+    let mut wrong = cut_up(&flaps.turn_over()).over;
+    wrong.retain(|&[_, lower]| !shows(lower));
+    assert!(!wrong.is_empty());
+    picture.over.extend(wrong);
+    let step = checked_seen(&flaps, &flaps, &picture);
+    assert_eq!(named(&step), "nothing");
+    assert!(step.start.is_none());
+}
+
+/// A picture of other paper than its crease pattern folds to: a flap behind,
+/// where the pattern has it in front.
+#[test]
+fn a_picture_that_contradicts_its_pattern_is_refused() {
+    let square = cases::square();
+    let [front, behind] = [valley, mountain].map(|fold| fold(&square, x_eq(0.3), [0.1, 0.5]));
+    let drawn = pattern_of(&front);
+    for picture in [picture_of(&behind), cut_up(&behind)] {
+        for from in [None, Some(&square)] {
+            let refused = recognise(from, &drawn, &picture, &Limits::default()).err();
+            assert_eq!(refused.map(|e| e.code()), Some("import_no_order"));
+        }
     }
 }
 
@@ -629,8 +752,8 @@ fn most_of_a_model_is_not_turned_over_a_strip_of_it() {
     }
 }
 
-/// Creases drawn in all at once, a grid, are not the work of one step, and
-/// are said to be nothing rather than so many folds.
+/// Creases drawn in all at once, a grid, are not the work of one step. That
+/// there are some is all that is said.
 #[test]
 fn a_grid_drawn_in_is_not_so_many_precreases() {
     let square = cases::square();
@@ -640,8 +763,9 @@ fn a_grid_drawn_in_is_not_so_many_precreases() {
         precrease(&state, &all(line, [0.99, 0.5], Direction::Valley)).state
     });
     let step = checked(&square, &grid);
-    assert_eq!(named(&step), "nothing");
+    assert_eq!(named(&step), "creases");
     assert_eq!(step.state.crease_marks().len(), 8);
+    assert_eq!(named(&checked(&grid, &grid)), "nothing");
 }
 
 /// A base folded all at once is none of the engine's folds. It says so, and
@@ -887,53 +1011,61 @@ fn the_paper_a_fold_left_is_known_again() {
     assert!(otherwise.iter().all(|state| !last.leaves(state)));
 }
 
-/// Over drawn sequences: whatever is said to have been done, made again leads
-/// to the pattern, and a plain fold is always found.
+/// Over drawn steps: whatever is said to have been done, made again leads to
+/// the pattern. A plain fold is always found, and most of the others are.
 #[test]
 fn what_is_found_leads_to_the_pattern() {
+    let mut counts: BTreeMap<&str, [usize; 2]> = BTreeMap::new();
+    for (fold, from, to) in drawn_steps(0..60) {
+        let step = checked(&from, &to);
+        let is_found = matches!(step.done, Done::Folded(_) | Done::Undone(_));
+        assert!(is_found || fold != "plain", "it is {}", named(&step));
+        let [found, drawn] = counts.entry(fold).or_default();
+        *found += usize::from(is_found);
+        *drawn += 1;
+    }
+    assert_eq!(counts.len(), 4, "{counts:?}");
+    let most = counts.values().all(|[found, drawn]| 2 * found > *drawn);
+    assert!(most, "{counts:?}");
+}
+
+/// The steps of a diagram are told one after another, each from the paper as
+/// it was told of the one before, which had to guess at what that hid.
+#[test]
+fn steps_are_told_one_after_another() {
+    let mut guessed_wrong = 0;
     for seed in 0..60 {
-        let mut rng = Rng::new(seed);
-        let Ok(from) = random::folded_between(&mut rng, 1, 4) else {
-            continue;
-        };
-        let plain = random::plain_fold(&from, &mut rng);
-        if let Some(Ok(to)) = plain.map(|op| from.fold(&op)) {
-            let step = checked(&from, &to.state);
-            let found = matches!(step.done, Done::Folded(_) | Done::Undone(_));
-            assert!(found, "seed {seed}: {}", named(&step));
-        }
-        let choices = ReverseChoices::default();
-        let reverse = random::reverse_fold(&from, &mut rng, 0.3);
-        if let Some(Ok(ReverseOutcome::Landed(to))) =
-            reverse.map(|op| from.reverse_fold(&op, &choices))
-        {
-            checked(&from, &to.state);
-        }
-        let tuck = random::tuck_fold(&from, &mut rng);
-        if let Some(Ok(TuckOutcome::Landed(to))) =
-            tuck.map(|op| from.tuck_fold(&op, &TuckChoices::default()))
-        {
-            checked(&from, &to.state);
-        }
-        let squash = random::squash(&from, &mut rng);
-        if let Some(Ok(VertexOutcome::Landed(to))) =
-            squash.map(|op| from.squash(&op, &VertexChoices::default()))
-        {
-            checked(&from, &to.state);
+        let mut before: Option<State> = None;
+        for drawn in drawn_diagram(seed) {
+            let picture = picture_of_what_shows(&drawn);
+            let step = match &before {
+                Some(before) => checked_seen(before, &drawn, &picture),
+                None => told(None, &pattern_of(&drawn), &picture),
+            };
+            assert!(looks_like(&step.state, &drawn, step.laid), "seed {seed}");
+            let had = before.as_ref().zip(step.start.as_ref());
+            guessed_wrong += usize::from(had.is_some_and(|(had, start)| !same_paper(had, start)));
+            before = Some(step.state);
         }
     }
+    assert!(guessed_wrong > 0);
 }
 
 /// Any two states of one sheet, however far apart.
 #[test]
 fn steps_far_apart_hold_too() {
+    let mut told: Vec<bool> = Vec::new();
     for seed in 0..12 {
         let Ok(mut sequence) = Sequence::new(seed, 6, 60) else {
             continue;
         };
         let first = sequence.state().clone();
         while sequence.next().is_some() {}
-        checked(&first, sequence.state());
-        checked(sequence.state(), &first);
+        let last = sequence.state();
+        for step in [checked(&first, last), checked(last, &first)] {
+            told.push(!matches!(step.done, Done::Unknown));
+        }
     }
+    let known = told.iter().filter(|&&is_told| is_told).count();
+    assert!(2 * known > told.len(), "{known} of {}", told.len());
 }

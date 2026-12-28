@@ -232,12 +232,12 @@ function readerOf({
       asked.push(question);
       rest.onAsked?.(question);
     };
-    /** The state a picture of a crease pattern shows. */
+    /** What a picture of a crease pattern shows, as a state and how one lands. */
     const landed = (name: string) => {
       const sheet = base.sheet(SEQUENCE.paper);
       if (sheet.status !== 'ok') throw new Error('a sheet that does not land');
       drawn.set(sheet.state, name);
-      return sheet.state;
+      return { state: sheet.state, report: null, summary: sheet.summary };
     };
     const engine: FoldEngineCalls & FoldEngineMotionCalls & FoldEngineRecogniseCalls = {
       ...base,
@@ -250,7 +250,7 @@ function readerOf({
         const name = stateOf(state);
         heard(`motion ${name}`);
         const leg = legOf({ paper: PAPERS[name]!, ...motion[name] });
-        return name === 'd' ? [leg, leg] : [leg];
+        return name === 'd' || done[name] === 'creased' ? [leg, leg] : [leg];
       },
       motionBetween: (from, to) => {
         const name = stateOf(to);
@@ -262,12 +262,13 @@ function readerOf({
         const name = drawnIn(step);
         heard(`recognise ${name}${from === null ? '' : ` from ${stateOf(from)}`}`);
         const did = from === null ? 'nothing' : (done[name] ?? 'folded');
+        const op = { folded: valleyAt(0.5), creased: precreaseAt(0.4) }[did as string];
         return {
           status: 'ok',
           done: did,
           start: null,
-          folds: did === 'folded' ? [{ op: valleyAt(0.5), choices: {}, state: landed(name) }] : [],
-          state: landed(name),
+          folds: op ? [{ op, choices: {}, ...landed(name) }] : [],
+          state: landed(name).state,
           // The pattern's middle on the sheet's, y up.
           laid: [1 / SHEET, 0, 0.5, 0, -1 / SHEET, 0.5],
         };
@@ -600,10 +601,25 @@ describe('pictures of crease patterns', () => {
     expect(reading.openings()).toEqual(['one', '—', '—']);
     expect(reading.played()).toEqual([['two'], ['three'], ['still']]);
     expect(reading.found).toEqual([
-      { folds: [1050], cut: null },
-      { folds: [1050], cut: null },
+      { folds: [1050], cut: null, recognised: true },
+      { folds: [1050], cut: null, recognised: true },
       { folds: [], cut: null },
     ]);
+  });
+
+  it('have the creases they add come up where a sequence has just folded the paper', async () => {
+    const reading = readerOf({ entries: [before('a'), one, two], done: { one: 'creased' } });
+    await reading.read();
+    expect(reading.asked).toContain('motion from a to one');
+    expect(reading.played()).toEqual([['a', 'one'], ['two'], ['still']]);
+    expect(reading.found[0]!.folds).toEqual([1050, 1000 / 30]);
+
+    // They are folded and unfolded where nothing else is done.
+    const alone = readerOf({ entries: [before('t'), one], done: { one: 'creased' } });
+    await alone.read();
+    expect(alone.asked).toContain('motion one');
+    expect(alone.played()).toEqual([['one', 'one'], ['still']]);
+    expect(alone.found[0]!.folds).toEqual([950, 950]);
   });
 
   it('go on from the paper a sequence has come to, and it from theirs', async () => {
@@ -675,6 +691,9 @@ describe('pictures of crease patterns', () => {
     expect(reading.openings()).toEqual(['sheet', 'one', 't', '—', '—']);
     expect(reading.played()).toEqual([['a'], ['still'], ['c', 'two'], ['three'], ['still']]);
     expect(reading.found.map(({ cut }) => cut)).toEqual([null, null, null, 'no_path', null]);
+    // The last has no picture after it that it could lead to.
+    const recognised = reading.found.map((step) => step.recognised);
+    expect(recognised).toEqual([false, false, true, true, undefined]);
   });
 
   it('are first given the faces of their paper where they are too old to have them', async () => {

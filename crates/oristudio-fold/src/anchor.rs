@@ -24,6 +24,7 @@ use oristudio_geometry::{Line, convex};
 use serde::{Deserialize, Serialize};
 
 use crate::fold::layers::Layers;
+use crate::fold::line::Axis;
 use crate::fold::section::clip_line;
 use crate::numerics::{MIN_FEATURE, TOL};
 use crate::pattern::FaceId;
@@ -122,8 +123,13 @@ impl State {
                 .filter_map(stretch)
                 .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)))
         };
-        // Rounding can put a line along an edge just past it.
-        let (_, face, ends) = longest(0.0).or_else(|| longest(TOL / 2.0))?;
+        let (_, face, ends) = longest(0.0).or_else(|| {
+            // Rounding can put a line along an edge just past it. A face that
+            // is widened for that goes on past its corners too: well within them
+            // is its paper.
+            let (long, face, [lo, hi]) = longest(TOL / 2.0)?;
+            Some((long, face, [lo + long / 10.0, hi - long / 10.0]))
+        })?;
         let to_sheet = geometry.isometries[face].inverse();
         let [a, b] = ends.map(|t| to_sheet.apply(line.point_at(t)));
         Some(SheetSegment::new(a, b))
@@ -132,16 +138,11 @@ impl State {
     /// A sheet point whose image is well on one side of `line`: the middle of
     /// the largest piece of a face there. None when no paper is.
     pub fn anchor_beside(&self, line: &Line, side: Side) -> Option<Point> {
-        let plane = convex::HalfPlane::new(line.n, line.d).map(|plane| match side {
-            Side::Positive => plane,
-            Side::Negative => plane.complement(),
-        })?;
         let geometry = self.geometry();
-        let beyond = |image: &Vec<Point>| convex::split(image, &plane, TOL).inside;
         let (_, face, piece) = geometry
             .images
             .iter()
-            .map(beyond)
+            .map(|image| beyond(image, line, side))
             .enumerate()
             .filter(|(_, piece)| piece.len() > 2)
             .map(|(face, piece)| (convex::signed_area(&piece), face, piece))
@@ -160,6 +161,12 @@ impl State {
     pub(crate) fn segment_positions(&self, segment: &SheetSegment) -> Vec<usize> {
         segment_positions_in(self, segment)
     }
+}
+
+/// The part of a convex polygon on one side of a line; empty when it has none.
+pub(crate) fn beyond(polygon: &[Point], line: &Line, side: Side) -> Vec<Point> {
+    let plane = Axis::new(line, side).moving_half_plane();
+    plane.map_or_else(Vec::new, |plane| convex::split(polygon, &plane, TOL).inside)
 }
 
 /// [`State::resolve_segment`] on `layers`' paper, in their frame: on one
@@ -230,6 +237,8 @@ pub(crate) fn holds(polygon: &[Point], p: Point) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::f64::consts::FRAC_PI_8;
+
     use super::*;
     use crate::fold::PlainFold;
     use crate::refusal::Side;
@@ -240,11 +249,14 @@ mod tests {
         Line::new(n, d).unwrap_or_else(|| unreachable!())
     }
 
+    fn square() -> State {
+        State::flat(Sheet::square(), StartSide::Front).unwrap_or_else(|e| panic!("{e}"))
+    }
+
     /// The square folded in half, the right half over the left.
     fn book() -> State {
-        let flat = State::flat(Sheet::square(), StartSide::Front).unwrap_or_else(|e| panic!("{e}"));
         let op = PlainFold::new(line([1.0, 0.0], 0.5), Side::Positive, Direction::Valley);
-        flat.fold(&op).unwrap_or_else(|e| panic!("{e}")).state
+        square().fold(&op).unwrap_or_else(|e| panic!("{e}")).state
     }
 
     #[test]
@@ -312,6 +324,20 @@ mod tests {
             assert!(named.is_some_and(|l| l.approx_eq(&along)), "{along:?}");
         }
         assert!(s.anchors_along(&line([1.0, 0.0], 0.6)).is_none());
+        // Along the side of a sharp point, which rounding has it just past.
+        let [sin, cos] = [FRAC_PI_8.sin(), FRAC_PI_8.cos()];
+        let sides = [([sin, -cos], [1.0, 0.0]), ([-cos, sin], [0.0, 1.0])];
+        let kite = sides.iter().fold(square(), |s, &(out, corner)| {
+            let side = Side::of_point(&line(out, 0.0), corner);
+            let side = side.unwrap_or_else(|| unreachable!());
+            let op = PlainFold::new(line(out, 0.0), side, Direction::Valley);
+            s.fold(&op).unwrap_or_else(|e| panic!("{e}")).state
+        });
+        for (out, _) in sides {
+            let past = kite.anchors_along(&line(out, 1e-12));
+            let named = past.and_then(|p| kite.resolve_segment(&p));
+            assert!(named.is_some_and(|l| l.approx_eq(&line(out, 0.0))));
+        }
 
         let across = line([1.0, 0.0], 0.1);
         for (side, at) in [(Side::Positive, 0.3), (Side::Negative, 0.05)] {
@@ -328,7 +354,7 @@ mod tests {
 
     #[test]
     fn segments_resolve_across_flat_creases_and_not_across_folded_ones() {
-        let flat = State::flat(Sheet::square(), StartSide::Front).unwrap_or_else(|e| panic!("{e}"));
+        let flat = square();
         let precrease = |s: &State, l: Line, side: Side| {
             s.precrease(&PlainFold::new(l, side, Direction::Valley))
                 .unwrap_or_else(|e| panic!("{e}"))

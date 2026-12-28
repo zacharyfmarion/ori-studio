@@ -16,7 +16,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::bridge::{Bridge, Held};
 use crate::io::IoRefusal;
-use crate::wire::{BridgeError, BridgeRefusal, Outcome, Point, StoredStep};
+use crate::wire::{Applied, BridgeError, BridgeRefusal, Outcome, Point, StoredStep};
 use crate::{FoldEngine, bridge_error, to_js_value};
 use written::Naming;
 
@@ -48,12 +48,14 @@ pub enum What {
     Unknown,
 }
 
-/// A fold found, as the step that makes it, and the state that lands.
+/// A fold found: the step that makes it, and what landing that answered, as of
+/// any other step.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct FoldFound {
     #[serde(flatten)]
     pub step: StoredStep,
-    pub state: u32,
+    #[serde(flatten)]
+    pub landed: Applied,
 }
 
 impl Bridge {
@@ -114,10 +116,10 @@ impl Bridge {
     ) -> Result<Option<Vec<FoldFound>>, BridgeError> {
         let mut folds: Vec<FoldFound> = Vec::with_capacity(found.len());
         for found in found {
-            let parent = folds.last().map_or(parent, |fold| fold.state);
+            let parent = folds.last().map_or(parent, |fold| fold.landed.state);
             let Some(fold) = self.land(parent, found)? else {
                 for fold in folds {
-                    self.release(fold.state);
+                    self.release(fold.landed.state);
                 }
                 return Ok(None);
             };
@@ -134,11 +136,10 @@ impl Bridge {
             let Outcome::Ok(landed) = self.apply(parent, &step.op, &step.choices)? else {
                 continue;
             };
-            let state = landed.state;
-            if found.leaves(self.flat_state(state)?) {
-                return Ok(Some(FoldFound { step, state }));
+            if found.leaves(self.flat_state(landed.state)?) {
+                return Ok(Some(FoldFound { step, landed }));
             }
-            self.release(state);
+            self.release(landed.state);
         }
         Ok(None)
     }
@@ -185,20 +186,32 @@ fn kind_of(kind: u8) -> Result<ImportKind, BridgeError> {
 
 /// Its picture: five numbers a face ([`SeenFace`]), a point of it, how it is
 /// turned, how deep it lies and whether its front shows; the outlines it
-/// paints, two numbers a corner, each up to where in the corners it ends;
+/// paints, two numbers a corner, each up to where in the corners it ends; two
+/// faces by their numbers, wherever the one is shown to lie on the other;
 /// whether it shows the sheet open, its folds only drawn on it; and how it
 /// would show the state before ([`view_of`]).
 fn picture_of(
     faces: &[f64],
     painted: &[f64],
     ends: &[u32],
+    over: &[u32],
     open: bool,
     before: &[f64],
 ) -> Result<Picture, BridgeError> {
     let (faces, rest) = faces.as_chunks::<5>();
     let (corners, odd) = painted.as_chunks::<2>();
-    if !rest.is_empty() || !odd.is_empty() {
-        return Err(malformed("a face is five numbers, and a corner two"));
+    let (over, single) = over.as_chunks::<2>();
+    if !rest.is_empty() || !odd.is_empty() || !single.is_empty() {
+        return Err(malformed(
+            "a face is five numbers, and a corner two, as are two faces",
+        ));
+    }
+    let over: Vec<[usize; 2]> = over
+        .iter()
+        .map(|pair| pair.map(|face| face as usize))
+        .collect();
+    if over.iter().flatten().any(|&face| face >= faces.len()) {
+        return Err(malformed("a face lies on one that is not there"));
     }
     if faces
         .iter()
@@ -223,6 +236,7 @@ fn picture_of(
     Ok(Picture {
         faces: faces.iter().map(seen).collect(),
         painted: painted.ok_or_else(|| malformed("an outline ends past the corners there are"))?,
+        over,
         open,
         before: view_of(before)?,
     })
@@ -259,11 +273,12 @@ impl FoldEngine {
         faces: &[f64],
         painted: &[f64],
         painted_ends: &[u32],
+        over: &[u32],
         open: bool,
         before: &[f64],
     ) -> Result<JsValue, JsValue> {
         let recognised = pattern_of(lines, kinds).and_then(|pattern| {
-            let picture = picture_of(faces, painted, painted_ends, open, before)?;
+            let picture = picture_of(faces, painted, painted_ends, over, open, before)?;
             self.inner.recognise(from, &pattern, &picture)
         });
         to_js_value(&recognised.map_err(bridge_error)?)
@@ -291,33 +306,36 @@ mod tests {
         assert!(pattern_of(&[0.0; 4], &[4]).is_err());
 
         let corners: Vec<f64> = (0..14).map(f64::from).collect();
-        let faces = [0.5, 0.25, 3.0, 2.0, 1.0];
-        let picture = picture_of(&faces, &corners, &[3, 7], true, &[1.0, 0.5]);
+        let faces = [[0.5, 0.25, 3.0, 2.0, 1.0], [0.0; 5]].concat();
+        let picture = picture_of(&faces, &corners, &[3, 7], &[1, 0], true, &[1.0, 0.5]);
         let picture = picture.unwrap_or_default();
         assert!(picture.open);
-        let over = View {
+        let turned_over = View {
             flipped: true,
             rotation: 0.5,
         };
-        assert_eq!(picture.before, Some(over));
+        assert_eq!(picture.before, Some(turned_over));
         assert_eq!(
-            picture.faces,
-            [SeenFace {
+            picture.faces[0],
+            SeenFace {
                 at: [0.5, 0.25],
                 turn: 3.0,
                 level: 2,
                 front: true
-            }]
+            }
         );
+        assert_eq!(picture.over, [[1, 0]]);
         let sizes: Vec<usize> = picture.painted.iter().map(Vec::len).collect();
         assert_eq!(sizes, [3, 4]);
         assert_eq!(picture.painted[1][0], [6.0, 7.0]);
-        let none = picture_of(&[], &[], &[], false, &[]);
+        let none = picture_of(&[], &[], &[], &[], false, &[]);
         assert_eq!(none.unwrap_or_default(), Picture::default());
-        assert!(picture_of(&[], &corners, &[3, 8], false, &[]).is_err());
-        assert!(picture_of(&[], &corners, &[4, 3], false, &[]).is_err());
-        assert!(picture_of(&[f64::NAN; 5], &[], &[], false, &[]).is_err());
-        assert!(picture_of(&[], &[], &[], false, &[1.0]).is_err());
-        assert!(picture_of(&[], &[], &[], false, &[0.0, f64::NAN]).is_err());
+        assert!(picture_of(&[], &corners, &[3, 8], &[], false, &[]).is_err());
+        assert!(picture_of(&[], &corners, &[4, 3], &[], false, &[]).is_err());
+        assert!(picture_of(&faces, &[], &[], &[1], false, &[]).is_err());
+        assert!(picture_of(&faces, &[], &[], &[0, 2], false, &[]).is_err());
+        assert!(picture_of(&[f64::NAN; 5], &[], &[], &[], false, &[]).is_err());
+        assert!(picture_of(&[], &[], &[], &[], false, &[1.0]).is_err());
+        assert!(picture_of(&[], &[], &[], &[], false, &[0.0, f64::NAN]).is_err());
     }
 }

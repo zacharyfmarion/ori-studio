@@ -14,9 +14,9 @@ Two uses, the first of them in this change:
 1. **Video export.** In a diagram's video only steps linked to Fold move today. Steps
    drawn from a crease pattern stand still. They are to fold too.
 2. **Arrows and marks, later.** The Diagram draws a Fold step's arrow and fold line,
-   and writes its words, from the step's operation. A recognised fold is such an
-   operation, so a step drawn from a crease pattern can have them the same way. No
-   part of this change draws any, but the answer holds all that they need.
+   and writes its words, from the step's operation and what it landed. A recognised
+   fold is such an operation, landed, so a step drawn from a crease pattern can have them
+   the same way. No part of this change draws any.
 
 Not in this version: steps shown in 3D or simulated, uploads, and folds Fold has no
 tool for.
@@ -43,7 +43,8 @@ Pure engine code. It knows nothing of diagrams, cards or videos.
   the next step is read after.
 - `Done` is `Nothing`, `Creased` (precreases), `Folded`, `Undone` or `Unknown`. The
   middle three hold the folds, each one of the engine's operations with everything it
-  asks answered, and the state it leaves.
+  asks answered, and the state it leaves. `Creased` holds none where nobody could say which
+  folds left the creases: a whole grid drawn in one step.
 
 **Lay the pattern on the sheet** (`laid.rs`). The outline says where it lies, but a
 square turned a quarter is the same square. A pattern is taken as it is drawn, unless
@@ -117,9 +118,18 @@ to front.
 - **What shows.** Wherever faces lie on one another, the one painted last lies on
   top. No fold may leave it otherwise. How deep hidden faces lie is only a guess, for a
   first step.
+- **A picture of parts.** One whose layers are spread keeps only the parts of its faces that
+  show, cut apart and in no order. There a part drawn within the outline of another face
+  lies on that. What peeks out from under the layer that covers it does so because of the
+  spread, so how it lies is a guess again.
 - **What is hidden** lies as it did in the paper that moved as one, and otherwise as
   the folds leave it. When a step cannot be folded from there, the hidden layers of the
   step before are put as this step shows them to have been, and it is tried again.
+- **Pictures that contradict one another.** Paper that showed did not lie otherwise. Where
+  the next picture has it so, and no crease has changed, the step is `Unknown`: the film
+  goes from what the one card shows to what the other does. A picture that contradicts its
+  own crease pattern, showing a flap in front that the pattern has behind, is of no paper
+  there could be. It is refused.
 
 A step can also be shown as its crease pattern. Then its picture is of the sheet lying
 open, and the mountains and valleys on it are folds still to be made: the paper has a
@@ -168,8 +178,10 @@ layers nobody sees follow from the folds that made them.
   and the size. A picture that does not fit its paper gets none.
 - **Turns between two steps** go to the engine as how the model lies by then
   (`turnedView.ts`), so a fold after "turn over" is found on the side that shows.
-- **How the paper gets there**, fold by fold, is `recognisedMoves.ts`. With the operations
-  in the answer it is what arrows and words can be made from later.
+- **How the paper gets there** is `recognisedMoves.ts`: the folds as moves from one state to
+  the next, each with the fold it makes. The folds of an undone step were found the other
+  way round, from the later paper to the earlier, so its moves run against them. The moves
+  are what arrows and words can be made from later.
 
 ### 5. The video (`apps/web/src/diagram/video/`)
 
@@ -179,18 +191,23 @@ one interface (`diagramVideoEngine.ts`), so the reader, the camera and the film 
 care which. As in a sequence, a step plays what takes its paper to the next picture:
 
 - **Between two crease patterns**, the folds found, one after another, each as long as the
-  same fold takes in a sequence, several quickened as today. A new crease is folded and
-  unfolded.
+  same fold takes in a sequence, several quickened as today.
+- **A new crease** is folded and unfolded where that is all a step does. One that a fold
+  leaves as well only comes up once the fold is made, and so does one that a picture adds
+  after the folds of a Fold step. A grid comes up at once.
 - **From a Fold step to a crease pattern**, the step's own folds, then what is found.
 - **From a crease pattern to a Fold step**, the paper in one go, if there is a motion for
   that. The sequence says how its state was folded, not how it follows from the picture.
 - **With no fold recognised** the paper moves in one go if there is a motion for that. If
   not, it jumps, where the next pattern is known to grow out of this one. The window names
   the steps that jump, as it does now.
+- **Layers that a picture hid** and the next one shows are put right without a word: nothing
+  of them can be seen before.
 - **A pattern of another design** starts anew, and fades in. The comparison the lines
-  between steps use says so at a glance, and the engine, which can take long over two dense
-  patterns, is not asked. Nor is it for a picture whose paper nothing is done to before the
-  next one starts anew: that is shown as the picture it is.
+  between steps use says so at a glance, whichever way round the next one is drawn, and the
+  engine, which can take long over two dense patterns, is not asked. Nor is it for a picture
+  whose paper nothing is done to before the next one starts anew: that is shown as the
+  picture it is.
 
 A step's camera is its picture's. Its marks, words, zoom, light and crease pattern stay as
 they are. Steps that are out of date stand still and are named with those of Fold.
@@ -209,7 +226,7 @@ some step starts from one.
 - **One fold after another**, not all at once: that is how a sequence's Repeat and
   merged steps play today.
 - **The picture's layers win.** Where the folds would show another layer than the card
-  does, they are not the answer.
+  does, they are not the answer. The film stops at every card, and must show what is on it.
 - **A turn that nobody could see is not one.** Of the ways a model that looks the same can
   have been turned, the one with the least to explain is told.
 
@@ -224,12 +241,17 @@ some step starts from one.
 - `crates/oristudio-fold-wasm/src/recognise.rs`, new; `wire.rs` and the op modules
 - `apps/web/src/fold/engine/`, `workers/foldSequenceWorker.ts`: the call and its wire types
 - `apps/web/src/diagram/recognise/`, new; `apps/web/src/diagram/video/`
-- `apps/web/src/diagram/`: `capture/stepPaperFaces.ts`, `document/neighbourSteps.ts`,
-  `foldLines/` and `pictures/storedScene.ts`, which the video now shares;
+- `apps/web/src/diagram/`: `annotate/faceOverlap.ts`, `capture/linkStatus.ts`,
+  `capture/stepPaperFaces.ts`, `document/neighbourSteps.ts`, `foldLines/` and
+  `pictures/storedScene.ts`, which the video now shares;
   `store/workspaceStore/diagramPatternSources.ts`, where the Diagram reads Edit
-- `crates/oristudio-fold/src/spatial/transition/stacking.rs`, `apps/web/src/fold/video/`:
-  a motion can change the order its layers are drawn in on the way, for a step that
-  opens or closes many folds at once; a step can turn out to start anew once it is read
+- `apps/web/src/analytics/`: whether a diagram's exported video had such steps, and whether
+  it was made out how their paper moves
+- `crates/oristudio-fold/src/spatial/transition/`, `apps/web/src/fold/video/`: a motion can
+  change the order its layers are drawn in on the way, for a step that opens or closes many
+  folds at once (`stacking.rs`); a crease that ends within the paper is drawn until the
+  paper folds along it, where it was gone from the first moment (`marks.rs`); a step can
+  turn out to start anew once it is read
 - `implementation-plans/fold-video-export.md`, part 7
 - `scripts/recognise-corpus.mjs`: counts what is recognised over a folder of files
 
@@ -248,5 +270,6 @@ some step starts from one.
 - [x] Models that look the same turned do not turn by themselves
 - [x] A pattern drawn turned round is laid as its creases lie
 - [x] Layers that part one after another in one step are always drawn in order
+- [x] Pictures that keep only what shows, and pictures that contradict one another
 - [ ] Measured: recognised steps, time to the first picture, memory
 - [ ] Looked at in the browser, start to end

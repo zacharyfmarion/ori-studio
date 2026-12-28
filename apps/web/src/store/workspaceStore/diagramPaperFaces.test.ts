@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { CaptureEngineLostError } from '../../diagram/capture/engineLoss';
 import type { StepPaperFacesRequest } from '../../diagram/capture/stepPaperFaces';
 import type { DiagramStep } from '../../diagram/document/diagramDocument';
 import { cpStep } from '../../diagram/document/diagramSteps.fixtures';
@@ -49,6 +50,16 @@ describe('the faces of older steps’ paper', () => {
     const got = await storePaperFacesBackfill(store)(steps);
     expect(asked()).toEqual(['one', 'two']);
     expect([...got.keys()]).toEqual(['two']);
+  });
+
+  it('are asked for the steps after one that does not fold, but not of an engine that is gone', async () => {
+    const steps = [older('one'), older('two'), older('three')];
+    app.stepWithPaperFaces.mockRejectedValueOnce(new Error('its layer order does not read'));
+    expect([...(await storePaperFacesBackfill(store)(steps)).keys()]).toEqual(['two', 'three']);
+
+    app.stepWithPaperFaces.mockClear().mockRejectedValueOnce(new CaptureEngineLostError());
+    expect(await storePaperFacesBackfill(store)(steps)).toEqual(new Map());
+    expect(asked()).toEqual(['one']);
   });
 
   it('are asked for one step after another, until nobody waits for them', async () => {

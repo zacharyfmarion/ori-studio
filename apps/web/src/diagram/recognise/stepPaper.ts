@@ -37,6 +37,7 @@ import {
   unspreadOn,
   type StepFaces,
 } from '../zoom/zoomImprint';
+import { facesSeenOver } from './seenOver';
 import type { StepLines } from './stepLines';
 
 /** A step that is drawn from a crease pattern. */
@@ -87,6 +88,11 @@ export function stepPaperOf(step: PatternStep, { lines, sheet }: StepLines): Ste
   const middle = { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
   const painted = open ? [] : outlinesPainted(faces);
   let corners = 0;
+  const rowOf = new Map(seen.map(({ face }, row) => [face, row]));
+  // Where all it paints comes in an order, that says as much.
+  const over = faces.clipped
+    ? facesSeenOver(faces).map((pair) => pair.map((k) => rowOf.get(k)))
+    : [];
   const largest = [...seen].sort((a, b) => b.area - a.area).slice(0, PLACES);
   return {
     drawn: {
@@ -99,6 +105,11 @@ export function stepPaperOf(step: PatternStep, { lines, sheet }: StepLines): Ste
       ),
       painted: Float64Array.from(painted.flat(2)),
       paintedEnds: Uint32Array.from(painted, (outline) => (corners += outline.length)),
+      over: Uint32Array.from(
+        over.flatMap(([upper, lower]) =>
+          upper === undefined || lower === undefined ? [] : [upper, lower]
+        )
+      ),
       open,
     },
     scale: largest[0]!.scale,
@@ -135,6 +146,8 @@ const from = (middle: Point, { x, y }: Point) => [x - middle.x, y - middle.y];
 // The picture
 
 interface SeenFace extends PaperPlace {
+  /** Its number in the picture. */
+  face: number;
   area: number;
   scale: number;
   /** As {@link FoldDrawnStep.faces} has them. */
@@ -160,7 +173,7 @@ function facesSeen(faces: StepFaces, behind: boolean): SeenFace[] {
     if (!placement) return [];
     const { a, reflected, scale } = placement;
     const at = middleOf(ring);
-    const lies = { area, scale, seen: placement.apply(at), level: faces.levels[face]! };
+    const lies = { face, area, scale, seen: placement.apply(at), level: faces.levels[face]! };
     const turn = Math.atan2(-a[1], a[0]);
     return behind
       ? [{ ...lies, at: [-at[0], at[1]], turn: turn + Math.PI, front: false }]
@@ -177,7 +190,7 @@ function middleOf(ring: PicturePoint[]): PicturePoint {
 /**
  * The outlines a picture paints, each where it is on the paper, back to front.
  * None for a picture that keeps only the parts of its faces that show, which
- * come in no order.
+ * come in no order (`seenOver.ts`).
  */
 function outlinesPainted(faces: StepFaces): PicturePoint[][] {
   if (faces.clipped) return [];

@@ -12,7 +12,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { applyMat3, type Vec3 } from '../../fold/canvas/placed/foldPlacedCamera';
 import { foldFrameMotionOf } from '../../fold/canvas/placed/foldPlacedViews';
 import { initialFoldReaderState } from '../../fold/document/foldReaderState';
-import type { FoldSequenceDocument } from '../../fold/document/foldSequenceDocument';
+import { precreaseAt, sequenceOf, step, valleyAt } from '../../fold/document/foldSequence.fixtures';
+import type { FoldPlainOp, FoldSequenceDocument } from '../../fold/document/foldSequenceDocument';
 import { readFoldSequences } from '../../fold/document/foldSequenceFile';
 import { foldStepTree, pathTo } from '../../fold/document/foldStepTree';
 import { createFoldEngineCalls } from '../../fold/engine/foldEngineCalls';
@@ -49,9 +50,11 @@ import { foldStepStep, linkedNow } from '../document/diagramSteps.fixtures';
 import { PATTERN_PER_SHEET_UNIT } from '../fold/foldStepPicture';
 import { FLAT } from '../foldLines/foldLines.fixtures';
 import { CAPTURE_PX_PER_UNIT } from '../capture/captureGeometry';
+import { holds } from '../zoom/zoomImprint';
 import {
   patternOfState,
   pictureOfState,
+  QUARTER_TURNED,
   stepOfState,
   type FoldedState,
 } from '../recognise/foldedStates.fixtures';
@@ -293,27 +296,34 @@ async function flatStatesOf(
   return states;
 }
 
-/** How a picture of a state is made: from its crease pattern, or in Fold, before a step or after it. */
-type Made = 'drawn' | 'before' | 'after';
+/** How a picture of a state is made: from its crease pattern, or from a turned copy of that, or in Fold, before a step or after it. */
+type Made = 'drawn' | 'turned' | 'before' | 'after';
 
-/** Pictures of what the folds of an example leave, one of each. */
-async function picturesOfStates(example: string, made: (at: number) => Made) {
-  const sequence = opened(example);
+/** Pictures of what the folds of a sequence leave: one of each, or of those with the ids in `shown`. */
+async function picturesOfStates(
+  sequence: FoldSequenceDocument,
+  made: (at: number) => Made,
+  shown?: readonly (string | null)[]
+) {
   const folded = await fold(sequence);
-  const states = await flatStatesOf(folded, sequence);
+  const all = await flatStatesOf(folded, sequence);
+  const states = shown ? all.filter(({ id }) => shown.includes(id)) : all;
   const assets: DiagramDocument['assets'] = {};
   const steps = states.map((state, k): DiagramStep => {
     const id = `step ${k + 1}`;
-    const moment = made(k);
-    const step = moment === 'before' ? states[k + 1]?.id : state.id;
-    if (moment === 'drawn' || !step) {
-      assets[id] = patternOfState(id, state);
-      return stepOfState(id, state);
+    const how = made(k);
+    const step = how === 'before' ? states[k + 1]?.id : state.id;
+    if (how === 'drawn' || how === 'turned' || !step) {
+      const turned = how === 'turned' ? QUARTER_TURNED : undefined;
+      assets[id] = patternOfState(id, state, turned);
+      return stepOfState(id, state, turned);
     }
-    const source = { sequence: sequence.id, step, moment, render: FLAT };
+    const source = { sequence: sequence.id, step, moment: how, render: FLAT };
     return foldStepStep(id, source, pictureOfState(state));
   });
-  return { steps, read: () => readSteps(folded, sequence, steps, assets) };
+  /** Where each has the paper, by its places on the sheet. */
+  const pictures = states.map((state) => pictureOfState(state));
+  return { pictures, read: () => readSteps(folded, sequence, steps, assets) };
 }
 
 /** How far a step has the corners of its paper from where its picture has them, at most, in sheet units. */
@@ -330,13 +340,63 @@ function offPicture({ start }: FollowedStep, { paperFaces }: DiagramScenePicture
 }
 
 /** Every step starts with its paper where its picture has it, none of it another piece than the one before's. */
-function expectOnePaper(name: string, steps: DiagramStep[], reads: FoldVideoStepRead[]): void {
-  for (const [k, paper] of followed(reads).entries()) {
-    const picture = steps[k]!.picture as DiagramScenePicture;
-    expect(offPicture(paper, picture), `${name}, ${steps[k]!.id}`).toBeLessThan(1e-4);
-  }
+function expectOnePaper(
+  name: string,
+  pictures: DiagramScenePicture[],
+  reads: FoldVideoStepRead[]
+): void {
+  for (const [k, paper] of followed(reads).entries())
+    expect(offPicture(paper, pictures[k]!), `${name}, step ${k + 1}`).toBeLessThan(1e-4);
   const anew = reads.map(({ opening }) => opening !== undefined);
-  expect(anew, name).toEqual(steps.map((_, k) => k === 0));
+  expect(anew, name).toEqual(pictures.map((_, k) => k === 0));
+}
+
+/** The third of the sheet that a place is in, folded behind. */
+const foldedBehind = ([x, y]: Vec3): FoldPlainOp => {
+  const crease = x < 0.5 ? 0.3 : 0.7;
+  return {
+    kind: 'mountain',
+    line: {
+      via: 'free',
+      through: [
+        [crease, 0],
+        [crease, 1],
+      ],
+    },
+    moving: [x, y],
+    seed: { scope: 'all' },
+  };
+};
+
+/** Whether the paper at one place of the sheet lies on that at another in the end, seen from the front of the sheet's middle. */
+function liesOn(paper: FoldMovingPaper, place: Vec3, other: Vec3): boolean {
+  const { sheet, ring, ring_start, places, goal } = paper;
+  const last = places.subarray(places.length - (sheet.length / 2) * 3);
+  const rings = Array.from(ring_start.subarray(1), (end, panel) => [
+    ...ring.subarray(ring_start[panel], end),
+  ]);
+  const panelAt = ([x, y]: Vec3) =>
+    rings.findIndex((corners) =>
+      holds(
+        corners.map((at) => [sheet[2 * at]!, sheet[2 * at + 1]!]),
+        [x, y],
+        0
+      )
+    );
+  const isFrontUp = (panel: number) => {
+    const at = rings[panel]!.map((corner) => last.subarray(3 * corner, 3 * corner + 2));
+    const turns = at.map(([x, y], k) => {
+      const [u, v] = at[(k + 1) % at.length]!;
+      return x! * v! - u! * y!;
+    });
+    return turns.reduce((sum, turn) => sum + turn) > 0;
+  };
+  const [over, under] = [place, other].map((at) => goal.layer[panelAt(at)]);
+  const onLead = Array.from({ length: goal.orders.length / 2 }, (_, k) => k).some(
+    (k) => goal.layer[goal.orders[2 * k]!] === under && goal.layer[goal.orders[2 * k + 1]!] === over
+  );
+  const middle = panelAt([0.5, 0.25, 0]);
+  return onLead === (isFrontUp(goal.lead[goal.plane[middle]!]!) === isFrontUp(middle));
 }
 
 describe.skipIf(!existsSync(WASM))('steps drawn from crease patterns', () => {
@@ -352,23 +412,75 @@ describe.skipIf(!existsSync(WASM))('steps drawn from crease patterns', () => {
       'squash-precreased-flap.osf',
       'swivel-on-edge.osf',
     ]) {
-      const { steps, read } = await picturesOfStates(example, made);
+      const { pictures, read } = await picturesOfStates(opened(example), made);
       const { reads, found } = await read();
-      expectOnePaper(example, steps, reads);
+      expectOnePaper(example, pictures, reads);
       expect(
         found.map(({ cut }) => cut),
         example
-      ).toEqual(steps.map(() => null));
+      ).toEqual(pictures.map(() => null));
       // Nothing of it is left with an engine that nobody else holds.
       session!.dispose();
       expect(runtime.holders()).toBe(0);
     }
   });
 
-  it('jump where paper cannot be shown to get there, and are the same paper', async () => {
-    const { steps, read } = await picturesOfStates('crimp.osf', () => 'drawn');
+  it('are folded on where somebody goes on with a turned copy of the pattern', async () => {
+    // From where the paper has folds enough to tell that by.
+    const made = (at: number) => (at < 7 ? 'drawn' : 'turned');
+    const example = opened('chain-fish-base-outside-reverse.osf');
+    const { pictures, read } = await picturesOfStates(example, made);
     const { reads, found } = await read();
-    expectOnePaper('crimp.osf', steps, reads);
+    expectOnePaper('turned', pictures, reads);
+    expect(found.map(({ cut }) => cut)).toEqual(pictures.map(() => null));
+  });
+
+  it('jump where paper cannot be shown to get there, and are the same paper', async () => {
+    const { pictures, read } = await picturesOfStates(opened('crimp.osf'), () => 'drawn');
+    const { reads, found } = await read();
+    expectOnePaper('crimp.osf', pictures, reads);
     expect(found.map(({ cut }) => cut)).toEqual([null, 'no_path', null]);
+  });
+
+  it('go on from a grid of more creases than anybody could be shown to make', async () => {
+    const grid = Array.from({ length: 8 }, (_, k) =>
+      step(`crease ${k}`, k === 0 ? null : `crease ${k - 1}`, precreaseAt((k + 1) / 9))
+    );
+    const sequence = sequenceOf([...grid, step('fold', 'crease 7', valleyAt(4 / 9))]);
+    const cards = [null, 'crease 7', 'fold'];
+    const { pictures, read } = await picturesOfStates(sequence, () => 'drawn', cards);
+    const { reads, found } = await read();
+    expectOnePaper('grid', pictures, reads);
+    expect(found.map(({ folds }) => folds)).toEqual([[1000 / 30], [1050], []]);
+  });
+
+  it.each([
+    { name: 'shows them', next: 'over' },
+    { name: 'folds on from them', next: 'folded over' },
+  ])('have the layers that a picture hid as the next has them that $name', async ({ next }) => {
+    const [left, right]: [Vec3, Vec3] = [
+      [0.1, 0.25, 0],
+      [0.9, 0.25, 0],
+    ];
+    for (const [first, second] of [
+      [left, right],
+      [right, left],
+    ] as const) {
+      const sequence = sequenceOf([
+        step('first', null, foldedBehind(first)),
+        step('second', 'first', foldedBehind(second)),
+        step('over', 'second', { kind: 'turn', axis: 'vertical' }),
+        step('folded over', 'over', { ...valleyAt(0.5), kind: 'mountain' }),
+      ]);
+      // From the front there is no telling which of the two flaps lies on the other.
+      const cards = [null, 'second', next];
+      const { pictures, read } = await picturesOfStates(sequence, () => 'drawn', cards);
+      const { reads, found } = await read();
+      expectOnePaper(next, pictures, reads);
+      expect(found.map(({ cut }) => cut)).toEqual([null, null, null]);
+      const paper = reads.flatMap(({ legs }) => legs.flatMap((leg) => leg.paper ?? [])).at(-1)!;
+      expect(liesOn(paper, first, second)).toBe(true);
+      expect(liesOn(paper, second, first)).toBe(false);
+    }
   });
 });

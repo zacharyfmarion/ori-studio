@@ -33,6 +33,7 @@ import {
   isEditLink,
   isLockedStep,
   isPosedSource,
+  ownsPattern,
   type DiagramAsset,
   type DiagramCpScope,
   type DiagramCpSource,
@@ -109,6 +110,16 @@ export function ownedPatternStatus(
     samePrint(source.drawnFingerprint, asset.drawnFingerprint)
     ? 'current'
     : 'stale';
+}
+
+/** How a step's picture stands against its crease pattern: Edit's, or the one the diagram keeps for it. */
+export function stepPatternStatus(
+  source: DiagramCpSource,
+  { cp, assets }: Pick<DiagramLinkContext, 'cp' | 'assets'>
+): DiagramLinkStatus {
+  return ownsPattern(source)
+    ? ownedPatternStatus(source, assets)
+    : linkStatus(source, cp.document, cp.sheets, cp.heldSpots);
 }
 
 /** Whether two fingerprints say the same; one kept by another rule, or none kept, cannot say they differ. */
