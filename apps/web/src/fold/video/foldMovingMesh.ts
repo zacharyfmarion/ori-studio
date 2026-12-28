@@ -255,11 +255,10 @@ export function foldCoveringTriangles(
   return Math.max(under, over);
 }
 
-/** One stacking of the paper as a mesh, lying as the paper now does, with its first `marks` crease marks. */
+/** One stacking of the paper as a mesh, lying as the paper now does. */
 export function foldStackingPayload(
   mesh: FoldMovingMesh,
-  stacking: FoldStacking,
-  marks: number
+  stacking: FoldStacking
 ): Folded3dMeshPayload & { spatial: NonNullable<Folded3dMeshPayload['spatial']> } {
   const { paper, flat, places, textureDim } = mesh;
   const faceIndices: number[] = [];
@@ -276,6 +275,7 @@ export function foldStackingPayload(
     edgeBeside.push(beside(from, to), beside(to, from));
     edgeFaces.push(panel);
   };
+  const [firstMark, endOfMarks] = [stacking.marks[0]!, stacking.marks[1]!];
   let pieceEnd = paper.sheet.length / 2;
   mesh.triangles.forEach((triangles, panel) => {
     const faceIndexStart = faceIndices.length;
@@ -290,7 +290,9 @@ export function foldStackingPayload(
       if (pen !== undefined) line(panel, corner, corners[(k + 1) % corners.length]!, pen);
     });
     for (const { mark } of mesh.pieces[panel]!) {
-      if (mark < marks) line(panel, pieceEnd, pieceEnd + 1, EDGE_CODE.aux);
+      if (mark >= firstMark && mark < endOfMarks) {
+        line(panel, pieceEnd, pieceEnd + 1, EDGE_CODE.aux);
+      }
       pieceEnd += 2;
     }
     ranges.push({

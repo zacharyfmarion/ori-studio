@@ -214,15 +214,24 @@ pub(crate) fn carry(
     vertices: &[Point],
     creases: &[Crease],
 ) -> Vec<CreaseMark> {
+    let creases = creases.iter().filter(|c| c.kind != CreaseKind::Border);
+    less(
+        marks,
+        creases.map(|c| c.vertices.map(|v| vertices[v.index()])),
+    )
+}
+
+/// `marks` less the parts the `covering` segments cover, what is left at least
+/// the minimum feature long, in order.
+pub(crate) fn less(
+    marks: &[CreaseMark],
+    covering: impl IntoIterator<Item = [Point; 2]>,
+) -> Vec<CreaseMark> {
     if marks.is_empty() {
         return Vec::new();
     }
-    let segments: Vec<Covering> = creases
-        .iter()
-        .filter(|c| c.kind != CreaseKind::Border)
-        .map(|c| Covering::of(c.vertices.map(|v| vertices[v.index()])))
-        .collect();
-    marks.iter().flat_map(|m| subtract(m, &segments)).collect()
+    let covering: Vec<Covering> = covering.into_iter().map(Covering::of).collect();
+    marks.iter().flat_map(|m| subtract(m, &covering)).collect()
 }
 
 /// `older` with the marks a step makes added beside them, on a sheet with
@@ -265,8 +274,7 @@ pub(crate) fn add_read(
 /// `older` less the parts the `newer` marks cover, then `newer`: what a
 /// partial precrease's marks leave beside the ones before them.
 pub(crate) fn add(older: &[CreaseMark], newer: Vec<CreaseMark>) -> Vec<CreaseMark> {
-    let covering: Vec<Covering> = newer.iter().map(|m| Covering::of([m.a, m.b])).collect();
-    let mut out: Vec<CreaseMark> = older.iter().flat_map(|m| subtract(m, &covering)).collect();
+    let mut out = less(older, newer.iter().map(|m| [m.a, m.b]));
     out.extend(newer);
     out
 }

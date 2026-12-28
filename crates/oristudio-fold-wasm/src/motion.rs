@@ -205,10 +205,6 @@ fn paper_object(paper: &MovingPaper) -> Result<JsValue, JsValue> {
         .set("ring_start", indices(std::iter::once(0).chain(ends)))?
         .set("ring", indices(paper.panels.iter().flatten().copied()))?
         .set("marks", floats(paper.marks.iter().flatten().flatten()))?
-        .number(
-            "start_marks",
-            u32::try_from(paper.start_marks).unwrap_or(u32::MAX),
-        )?
         .set("moments", floats(moments.iter().map(|m| &m.at)))?
         .set(
             "places",
@@ -229,7 +225,11 @@ fn stacking_fields(stacking: &Stacking) -> Result<Fields, JsValue> {
         .set("layer", indices(stacking.layer.iter().copied()))?
         .set("lead", indices(stacking.lead.iter().copied()))?
         .set("orders", indices(stacking.orders.iter().flatten().copied()))?
-        .set("edges", Uint8Array::from(edges.as_slice()))
+        .set("edges", Uint8Array::from(edges.as_slice()))?
+        .set(
+            "marks",
+            indices([stacking.marks.start, stacking.marks.end].into_iter()),
+        )
 }
 
 fn floats<'a>(values: impl Iterator<Item = &'a f64>) -> Float32Array {

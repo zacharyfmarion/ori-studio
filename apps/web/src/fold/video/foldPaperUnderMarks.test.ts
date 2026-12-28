@@ -15,7 +15,11 @@ const STRIP = foldedStrip({
   start: [[0, 1]],
   goal: [[0], [1]],
   marks: [0.1, 0.2, 0.9, 0.2, 0.3, 0.7, 0.3, 0.9],
-  startMarks: 1,
+  has: [
+    [0, 1],
+    [0, 1],
+    [0, 2],
+  ],
 });
 
 const under = (
@@ -103,7 +107,7 @@ describe('the paper under marks', () => {
       [0.1, 0.2, 0.5, 0.2],
       [0.7, 0.2, 0.9, 0.2],
     ]);
-    expect(left.start_marks).toBe(2);
+    expect(left.goal.marks).toEqual(Uint32Array.of(0, 2));
   });
 
   it('is the folded paper once it has landed, where each layer has its lines', () => {

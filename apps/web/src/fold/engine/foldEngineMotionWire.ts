@@ -47,6 +47,8 @@ export interface FoldStacking {
   orders: Uint32Array;
   /** For each corner of `ring`, what the edge to the panel's next corner is drawn as: a {@link FOLD_PANEL_EDGE}. */
   edges: Uint8Array;
+  /** Which of the paper's crease marks are drawn: from the first of these two up to the second. */
+  marks: Uint32Array;
 }
 
 /** An order for a part of the way: from one of the paper's moments up to where the next order takes over. */
@@ -62,10 +64,8 @@ export interface FoldMovingPaper {
   /** The panels' corners, counter-clockwise on the sheet, as vertices: panel `p`'s are `ring[ring_start[p]]` up to `ring[ring_start[p + 1]]`. */
   ring_start: Uint32Array;
   ring: Uint32Array;
-  /** Crease marks (partial creases) on the sheet: `x0, y0, x1, y1` each, those the start has first. */
+  /** Crease marks (partial creases) on the sheet: `x0, y0, x1, y1` each. Each order says which of them are drawn. */
   marks: Float32Array;
-  /** How many of `marks` the start has. The goal has all of them. */
-  start_marks: number;
   /** The moments `places` gives, from 0 to 1, ascending; just 1 for paper at rest. */
   moments: Float32Array;
   /** Where every vertex is at every moment: `x, y, z` for each, one moment after another. */
@@ -118,6 +118,9 @@ export function foldMovingPaperBuffers(paper: FoldMovingPaper): ArrayBuffer[] {
     paper.places,
     paper.start_lean,
     paper.goal_lean,
-    ...stackings.flatMap((one) => [one.plane, one.layer, one.lead, one.orders, one.edges]),
+    ...stackings.flatMap((one) => [
+      ...[one.plane, one.layer, one.lead, one.orders],
+      ...[one.edges, one.marks],
+    ]),
   ].map((list) => list.buffer as ArrayBuffer);
 }

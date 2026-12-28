@@ -16,11 +16,12 @@ use std::f64::consts::PI;
 use serde::Serialize;
 
 use crate::spatial::pose::{Pose, Vec3, cross, distance, dot, norm};
-use crate::spatial::poses::{MarkPose, StatePoses};
+use crate::spatial::poses::StatePoses;
 
 mod clearance;
 mod dense;
 mod linkage;
+mod marks;
 mod paper;
 mod passing;
 mod reverse;
@@ -64,10 +65,9 @@ pub struct MovingPaper {
     pub sheet: Vec<Point>,
     /// Every panel's corners, counter-clockwise on the sheet, as vertices.
     pub panels: Vec<Vec<usize>>,
-    /// Partial creases, by their ends on the sheet: those the start has come
-    /// first.
+    /// Partial creases, by their ends on the sheet. Each order says which of
+    /// them it is drawn with.
     pub marks: Vec<[Point; 2]>,
-    pub start_marks: usize,
     /// Evenly spread from the start to the goal; just the goal for paper at
     /// rest.
     pub moments: Vec<Moment>,
@@ -115,10 +115,7 @@ const MOST_WORK: u64 = 1_000_000_000;
 /// The paper of `state` as it lies there.
 pub fn at_rest(state: &StatePoses) -> Result<MovingPaper, CutReason> {
     let paper = Paper::read(state, state)?;
-    let marks: Vec<[Point; 2]> = state.marks.iter().map(mark_ends).collect();
     Ok(MovingPaper {
-        start_marks: marks.len(),
-        marks,
         moments: vec![Moment {
             at: 1.0,
             places: paper.places(End::Goal),
@@ -128,6 +125,7 @@ pub fn at_rest(state: &StatePoses) -> Result<MovingPaper, CutReason> {
         start: None,
         moving: Vec::new(),
         goal: Stacking::at(&paper, End::Goal),
+        marks: paper.marks.ends,
         panels: paper.panels.into_iter().map(|panel| panel.ring).collect(),
         sheet: paper.points,
     })
@@ -241,14 +239,9 @@ fn attempt(from: &StatePoses, to: &StatePoses, work: &mut Work) -> Result<Trial,
         }
         path[at] = exact;
     }
-    let (marks, start_marks) = marks(from, to);
     Ok(Trial {
         motion: Motion {
-            paper: MovingPaper {
-                marks,
-                start_marks,
-                ..moving_paper(paper, path)
-            },
+            paper: moving_paper(paper, path),
             landing,
         },
         faults,
@@ -368,23 +361,6 @@ fn deepest(
     })
 }
 
-/// The partial creases of both ends, the start's first, and how many those
-/// are.
-fn marks(from: &StatePoses, to: &StatePoses) -> (Vec<[Point; 2]>, usize) {
-    let mut marks: Vec<[Point; 2]> = from.marks.iter().map(mark_ends).collect();
-    let start = marks.len();
-    for mark in to.marks.iter().map(mark_ends) {
-        if !marks[..start].contains(&mark) {
-            marks.push(mark);
-        }
-    }
-    (marks, start)
-}
-
-fn mark_ends(mark: &MarkPose) -> [Point; 2] {
-    [[mark.from.x, mark.from.y], [mark.to.x, mark.to.y]]
-}
-
 fn corners(paper: &Paper, places: &[Vec3]) -> Places {
     paper
         .panels
@@ -434,8 +410,7 @@ fn moving_paper(paper: Paper, path: Vec<Vec<Vec3>>) -> MovingPaper {
         start: Some(start),
         moving,
         goal,
-        marks: Vec::new(),
-        start_marks: 0,
+        marks: paper.marks.ends,
         panels: paper.panels.into_iter().map(|panel| panel.ring).collect(),
         sheet: paper.points,
     }
@@ -453,6 +428,7 @@ mod tests {
     use oristudio_geometry::Line;
 
     use super::*;
+    use crate::crease_marks::Extent;
     use crate::fold::PlainFold;
     use crate::refusal::Side;
     use crate::reversal::StateRef;
@@ -552,6 +528,64 @@ mod tests {
                     None => assert!(apart.is_none_or(|apart| apart > 1.0), "{pair:?} at {k}"),
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_partial_crease_is_drawn_until_the_paper_folds_along_it() {
+        type Upright = (f64, [f64; 2]);
+        let upright = |x: f64| {
+            let line = Line::new([1.0, 0.0], x).unwrap_or_else(|| unreachable!());
+            PlainFold::new(line, Side::Positive, Direction::Valley)
+        };
+        let creased = |state: &State, (x, span): Upright| {
+            let [from, to] = span.map(|y| [x, y]);
+            let part = state.precrease_extent(&upright(x), &Extent::Segment { from, to });
+            part.unwrap_or_else(|e| panic!("{e}")).state
+        };
+        let drawn = |paper: &MovingPaper, order: &Stacking| {
+            let marks = paper.marks[order.marks.clone()].iter().map(|[a, b]| {
+                let near = |x: f64| (1e6 * x).round() / 1e6;
+                let span = [a[1].min(b[1]), a[1].max(b[1])];
+                (near(a[0]), span.map(near))
+            });
+            marks.collect::<Vec<Upright>>()
+        };
+        let (middle, beside) = ((0.5, [0.2, 0.6]), (0.2, [0.3, 0.7]));
+        let start = creased(&creased(&square(), middle), beside);
+        let folded = fold(&start, [1.0, 0.0], 0.5, Direction::Valley);
+        let whole = start.precrease(&upright(0.5));
+        for (to, moving, goal) in [
+            (folded.clone(), vec![beside], vec![beside]),
+            // Creased again, through both layers.
+            (
+                creased(&folded, (0.3, [0.1, 0.4])),
+                vec![beside],
+                vec![beside, (0.7, [0.1, 0.4]), (0.3, [0.1, 0.4])],
+            ),
+            // Creased all along, it is an edge of two faces from then on.
+            (
+                whole.unwrap_or_else(|e| panic!("{e}")).state,
+                vec![middle, beside],
+                vec![beside],
+            ),
+            // Creased further on.
+            (
+                creased(&start, (0.5, [0.4, 0.9])),
+                vec![middle, beside],
+                vec![middle, beside, (0.5, [0.6, 0.9])],
+            ),
+            (square(), vec![middle, beside], vec![]),
+        ] {
+            let paper = moved(&start, &to);
+            let begun = paper.start.as_ref().unwrap_or(&paper.goal);
+            let mut at_start = drawn(&paper, begun);
+            at_start.sort_by(|a, b| b.0.total_cmp(&a.0));
+            assert_eq!(at_start, [middle, beside]);
+            for (_, order) in &paper.moving {
+                assert_eq!(drawn(&paper, order), moving);
+            }
+            assert_eq!(drawn(&paper, &paper.goal), goal);
         }
     }
 

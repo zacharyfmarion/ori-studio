@@ -39,6 +39,8 @@ pub struct Stacking {
     /// For every corner of every panel, one panel after another, what the
     /// edge to the panel's next corner is drawn as.
     pub edges: Vec<PanelEdge>,
+    /// Which of the paper's partial creases are drawn.
+    pub marks: Range<usize>,
 }
 
 impl Stacking {
@@ -60,6 +62,7 @@ impl Stacking {
             paper.contacts_at(end).iter(),
             |seam| angle(seam) == 0,
             |seam| pen(angle(seam), seam.creased[index]),
+            paper.marks.at(end),
         )
     }
 
@@ -98,6 +101,7 @@ impl Stacking {
                     };
                     pen(angle, seam.creased[0])
                 },
+                paper.marks.moving.clone(),
             )
         };
         let orders = (0..stretches.len()).map(|k| (stretches[k].moments.start, order(k)));
@@ -307,6 +311,7 @@ fn stacked<'a>(
     contacts: impl Iterator<Item = &'a Contact>,
     flat: impl Fn(&Seam) -> bool,
     pen: impl Fn(&Seam) -> PanelEdge,
+    marks: Range<usize>,
 ) -> Stacking {
     let mut numbers: BTreeMap<usize, usize> = BTreeMap::new();
     let mut lead: Vec<usize> = Vec::new();
@@ -342,6 +347,7 @@ fn stacked<'a>(
         layer,
         lead,
         orders,
+        marks,
     }
 }
 

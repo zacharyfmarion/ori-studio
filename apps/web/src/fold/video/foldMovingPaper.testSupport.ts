@@ -13,6 +13,9 @@ import type { FoldVideoShot, FoldVideoSize } from './foldVideo';
 /** Layers of a strip, bottom first, each by its columns. */
 type StripLayers = readonly (readonly number[])[];
 
+/** Which of its crease marks a strip has: from one up to another. */
+type StripMarks = readonly [first: number, end: number];
+
 type StripFold = readonly [start: number, goal: number, during?: readonly [number, number]];
 
 export interface FoldedStrip {
@@ -36,9 +39,9 @@ export interface FoldedStrip {
    * plane of its own but for what is said here.
    */
   moving?: readonly (readonly [from: number, planes: readonly StripLayers[]])[];
-  /** Crease marks, `x0, y0, x1, y1` each, and how many of them the start has. */
+  /** Crease marks, `x0, y0, x1, y1` each, and those it has at its start, on the way and at its goal. */
   marks?: readonly number[];
-  startMarks?: number;
+  has?: readonly [start: StripMarks, moving: StripMarks, goal: StripMarks];
   /** How many moments the motion is given at. */
   moments?: number;
 }
@@ -54,7 +57,11 @@ export function foldedStrip({
   goal,
   moving = [[1, folds.concat([[0, 0]]).map((_, c) => [[c]])]],
   marks = [],
-  startMarks = 0,
+  has: [startMarks, movingMarks, goalMarks] = [
+    [0, 0],
+    [0, 0],
+    [0, 0],
+  ],
   moments = 33,
 }: FoldedStrip): FoldMovingPaper {
   const panelsUp = rows.length - 1;
@@ -68,7 +75,8 @@ export function foldedStrip({
     );
   const stacking = (
     planes: readonly StripLayers[],
-    pen: (fold: StripFold) => number
+    pen: (fold: StripFold) => number,
+    drawn: StripMarks
   ): FoldStacking => {
     const plane: number[] = [];
     const layer: number[] = [];
@@ -106,6 +114,7 @@ export function foldedStrip({
             rows.slice(1).flatMap((_, r) => [along(r), across(c + 1), along(r + 1), across(c)])
           )
       ),
+      marks: Uint32Array.from(drawn),
     };
   };
   const fold = (angle: number, flat: number) => (angle > 0 ? valley : angle < 0 ? mountain : flat);
@@ -121,7 +130,6 @@ export function foldedStrip({
     ring_start: Uint32Array.from({ length: panelRings.length + 1 }, (_, panel) => 4 * panel),
     ring: Uint32Array.from(panelRings.flat()),
     marks: Float32Array.from(marks),
-    start_marks: startMarks,
     moments: Float32Array.from(times),
     places: Float32Array.from(
       times.flatMap((at) =>
@@ -130,12 +138,12 @@ export function foldedStrip({
     ),
     start_lean: Float32Array.from(lean(0)),
     goal_lean: Float32Array.from(lean(1)),
-    start: stacking([start], ([angle]) => fold(angle, none)),
+    start: stacking([start], ([angle]) => fold(angle, none), startMarks),
     moving: moving.map(([from, planes]) => ({
       from,
-      ...stacking(planes, ([before, after]) => fold(after || before, none)),
+      ...stacking(planes, ([before, after]) => fold(after || before, none), movingMarks),
     })),
-    goal: stacking([goal], ([, angle]) => fold(angle, crease)),
+    goal: stacking([goal], ([, angle]) => fold(angle, crease), goalMarks),
   };
 }
 

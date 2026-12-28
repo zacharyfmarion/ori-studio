@@ -482,8 +482,9 @@ fn a_precrease_goes_there_and_back() {
         joins(&legs[1], &resting_goal(&legs[0]), &landed);
         assert!(there.goal.orders.len() > landed.goal.orders.len());
         assert_eq!(back.goal.orders.len(), landed.goal.orders.len());
-        assert_eq!([there.marks.len(), back.start_marks], [0, 0]);
+        assert_eq!(there.marks.len(), 0);
         assert_eq!(back.marks.len(), marks);
+        assert_eq!(back.goal.marks, 0..marks);
         // The paper on the other side of the crease never moves.
         for paper in [there, back] {
             let stays = vertex(paper, stays);

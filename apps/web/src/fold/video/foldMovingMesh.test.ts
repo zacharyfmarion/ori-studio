@@ -39,8 +39,7 @@ function payloadOf(mesh: FoldMovingMesh, stage: FoldMovingStage) {
   const { paper } = mesh;
   const stacking = new Map(foldStagesOf(paper)).get(stage);
   if (!stacking) throw new Error(`This paper has no order for ${stage}`);
-  const marks = stage === 'goal' ? paper.marks.length / 4 : paper.start_marks;
-  return { stacking, payload: foldStackingPayload(mesh, stacking, marks) };
+  return { stacking, payload: foldStackingPayload(mesh, stacking) };
 }
 
 /**
@@ -127,7 +126,7 @@ describe('the mesh of a moving paper', () => {
   });
 
   describe('with crease marks', () => {
-    // One across the fold line, which the start has, and one this fold makes.
+    // One on the fold line, one across it, and one this fold makes.
     const marked = () =>
       foldMovingMesh(
         foldedStrip({
@@ -135,8 +134,12 @@ describe('the mesh of a moving paper', () => {
           folds: [[0, 180]],
           start: [[0, 1]],
           goal: [[0], [1]],
-          marks: [0.3, 0.4, 0.9, 0.4, 0.1, 0.9, 0.1, 1],
-          startMarks: 1,
+          marks: [0.6, 0.7, 0.6, 0.9, 0.3, 0.4, 0.9, 0.4, 0.1, 0.9, 0.1, 1],
+          has: [
+            [0, 2],
+            [1, 2],
+            [1, 3],
+          ],
         })
       );
     const marksOf = (mesh: FoldMovingMesh, stage: FoldMovingStage) =>
@@ -184,13 +187,31 @@ describe('the mesh of a moving paper', () => {
       }
     });
 
-    it('shows a mark the fold makes once the paper has landed', () => {
+    it('shows one until the paper folds along it, and one the fold makes once it has landed', () => {
       const mesh = marked();
-      const [before, on, after] = (['start', 0, 'goal'] as const).map(
-        (stage) => marksOf(mesh, stage).length
-      );
-      expect(on).toBe(before);
-      expect(after).toBeGreaterThan(before!);
+      placeFoldPaper(mesh, 0);
+      const places = {
+        onFold: [0.6, 0.8],
+        left: [0.45, 0.4],
+        right: [0.8, 0.4],
+        made: [0.1, 0.95],
+      };
+      const seenAt = (stage: FoldMovingStage) => {
+        const lines = marksOf(mesh, stage).map(({ from, to }) => [
+          placeOf(mesh, from),
+          placeOf(mesh, to),
+        ]);
+        const isSeen = ([x, y]: number[]) =>
+          lines.some(([[a, b], [c, d]]) => {
+            const length = Math.hypot(c! - a!, d! - b!);
+            const past = Math.hypot(x! - a!, y! - b!) + Math.hypot(c! - x!, d! - y!) - length;
+            return past < 1e-6;
+          });
+        return Object.entries(places).flatMap(([name, at]) => (isSeen(at) ? [name] : []));
+      };
+      expect(seenAt('start')).toEqual(['onFold', 'left', 'right']);
+      expect(seenAt(0)).toEqual(['left', 'right']);
+      expect(seenAt('goal')).toEqual(['left', 'right', 'made']);
     });
 
     it('says how long the crease is that a part of a mark is of: up to the folds it crosses', () => {

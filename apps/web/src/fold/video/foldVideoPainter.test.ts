@@ -81,7 +81,11 @@ describe('drawing a moving paper', () => {
   it('draws a crease mark only once the paper has it', () => {
     const on = easel();
     const bare = flapOver();
-    const marked = { ...bare, marks: Float32Array.of(0.1, 0.2, 0.3, 0.4) };
+    const marks = Uint32Array.of(0, 1);
+    const marked = {
+      ...{ ...bare, marks: Float32Array.of(0.1, 0.2, 0.3, 0.4) },
+      goal: { ...bare.goal, marks },
+    };
     const lines = (paper: FoldMovingPaper, progress: number) =>
       on
         .picture(paper, progress)

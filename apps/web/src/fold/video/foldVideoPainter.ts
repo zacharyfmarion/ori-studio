@@ -151,19 +151,15 @@ export class FoldVideoPainter {
     if (orders.some(([, order]) => foldCoveringTriangles(mesh, order) > MOST_COVERING)) {
       throw new FoldPaperTooDeepError();
     }
-    const marks = (stage: FoldMovingStage) =>
-      stage === 'goal' ? paper.marks.length / 4 : paper.start_marks;
     return {
       mesh,
       parting: foldPartingPlanes(mesh),
-      stages: new Map(
-        orders.map(([stage, order]) => [stage, this.stage(mesh, order, marks(stage))])
-      ),
+      stages: new Map(orders.map(([stage, order]) => [stage, this.stage(mesh, order)])),
     };
   }
 
-  private stage(mesh: FoldMovingMesh, stacking: FoldStacking, marks: number): PaintedStage {
-    const payload = foldStackingPayload(mesh, stacking, marks);
+  private stage(mesh: FoldMovingMesh, stacking: FoldStacking): PaintedStage {
+    const payload = foldStackingPayload(mesh, stacking);
     const source = FoldedMeshSource.create(this.canvas, payload);
     if (!source) {
       throw this.core.contextLost
