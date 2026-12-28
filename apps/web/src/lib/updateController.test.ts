@@ -246,7 +246,10 @@ describe('runUpdateCheck', () => {
 
   it('keeps a staged update on screen and does not fetch it again', async () => {
     useUpdateStore.setState({ status: 'ready', version: '0.6.0', readyAt: 1 });
-    service.readUpdateEnvironment.mockResolvedValue({ installKind: 'nsis', selfUpdateSupported: true });
+    service.readUpdateEnvironment.mockResolvedValue({
+      installKind: 'nsis',
+      selfUpdateSupported: true,
+    });
     service.checkForUpdate.mockImplementation(async () => {
       // The card must not blink out while the check runs.
       expect(useUpdateStore.getState().status).toBe('ready');
@@ -263,7 +266,10 @@ describe('runUpdateCheck', () => {
 
   it('keeps a staged update when the check fails', async () => {
     useUpdateStore.setState({ status: 'ready', version: '0.6.0', readyAt: 1 });
-    service.readUpdateEnvironment.mockResolvedValue({ installKind: 'nsis', selfUpdateSupported: true });
+    service.readUpdateEnvironment.mockResolvedValue({
+      installKind: 'nsis',
+      selfUpdateSupported: true,
+    });
     service.checkForUpdate.mockRejectedValue(new UpdateCheckError('dns', chain));
 
     await expect(runUpdateCheck('automatic')).resolves.toBe('failed');
@@ -272,7 +278,10 @@ describe('runUpdateCheck', () => {
   });
 
   it('counts a dropped download as the network, and keeps it out of Sentry', async () => {
-    service.readUpdateEnvironment.mockResolvedValue({ installKind: 'nsis', selfUpdateSupported: true });
+    service.readUpdateEnvironment.mockResolvedValue({
+      installKind: 'nsis',
+      selfUpdateSupported: true,
+    });
     service.checkForUpdate.mockResolvedValue({ version: '0.6.0' });
     service.downloadUpdate.mockRejectedValue(
       new UpdateCheckError('network', 'the connection closed after 4000 of 42044001 bytes')
