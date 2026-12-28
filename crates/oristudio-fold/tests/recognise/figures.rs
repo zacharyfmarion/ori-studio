@@ -88,6 +88,33 @@ pub fn tucked() -> (State, State) {
     }
 }
 
+/// The square folded in three, to and fro, and a free corner of its front
+/// layer or of its back one tucked in against the layer between them, whose
+/// sheet has x from 1/3 to 2/3.
+pub fn tucked_in_three(front: bool) -> (State, State) {
+    let back = mountain(&cases::square(), x_eq(2.0 / 3.0), [0.9, 0.5]);
+    let three = valley(&back, x_eq(1.0 / 3.0), [0.1, 0.5]);
+    let (corner, line, direction, beyond) = if front {
+        let line = through([0.45, 0.0], [2.0 / 3.0, 0.2]);
+        ([0.02, 0.02], line, Direction::Mountain, [0.65, 0.02])
+    } else {
+        let line = through([0.55, 0.0], [1.0 / 3.0, 0.2]);
+        ([0.98, 0.02], line, Direction::Valley, [0.35, 0.02])
+    };
+    let op = TuckFold {
+        line,
+        side: side(&line, beyond),
+        direction,
+        seed: Seed::Flaps { at: vec![corner] },
+        target: [0.5, 0.5],
+        additional_targets: Vec::new(),
+    };
+    match three.tuck_fold(&op, &TuckChoices::default()) {
+        Ok(TuckOutcome::Landed(folded)) => (three, folded.state),
+        other => panic!("{other:?}"),
+    }
+}
+
 /// One fold each: the name it is known by, the state before and the one after.
 pub fn one_fold_each() -> Vec<(&'static str, State, State)> {
     let square = cases::square();
@@ -110,6 +137,8 @@ pub fn one_fold_each() -> Vec<(&'static str, State, State)> {
         add("crimp", crimped(kind, false));
     }
     add("tuck", tucked());
+    add("tuck", tucked_in_three(true));
+    add("tuck", tucked_in_three(false));
     for mirror in [false, true] {
         for (from, landed) in cases::preliminary(mirror).steps {
             add("squash", (from, landed.state));

@@ -181,11 +181,14 @@ impl<'m, 'a> Mirror<'m, 'a> {
                 .copied()
                 .filter(|&s| beyond(now(s), now(k)))
                 .collect();
-            let between = |&s: &usize| {
-                let between = past.iter().filter(|&&o| beyond(now(s), now(o)));
-                (between.count(), s)
+            let between = |s: usize| past.iter().filter(move |&&o| beyond(now(s), now(o)));
+            let next = past.iter().find(|&&s| between(s).next().is_none());
+            // Woven paper can have others between each of them and it.
+            let least = || {
+                let counted = past.iter().map(|&s| (between(s).count(), s));
+                counted.min_by_key(|&(count, _)| count)
             };
-            nearest.extend(past.iter().map(between).min_by_key(|&(count, _)| count));
+            nearest.extend(next.map(|&s| (0, s)).or_else(least));
         }
         nearest.sort_by_key(|&(count, _)| count);
         let mut faces: Vec<FaceId> = Vec::new();

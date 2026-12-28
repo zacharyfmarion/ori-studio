@@ -14,7 +14,7 @@ mod figures;
 #[path = "recognise/seen.rs"]
 mod seen;
 
-use figures::{book, crimped, mountain, one_fold_each, reversed, valley};
+use figures::{book, crimped, mountain, one_fold_each, reversed, tucked_in_three, valley};
 use oristudio_fold::random::{self, Rng, Sequence};
 use oristudio_fold::recognise::{Done, Fold, Found, Limits, Picture, Step, recognise};
 use oristudio_fold::*;
@@ -124,6 +124,25 @@ fn every_fold_is_named_again() {
         assert_eq!(named(&step), name, "case {number}");
         assert!(same_paper(&step.state, &to), "case {number}, {name}");
         assert!(step.start.is_none(), "case {number}, {name}");
+    }
+}
+
+#[test]
+fn a_tuck_goes_against_the_layer_next_to_it() {
+    for front in [true, false] {
+        let (from, to) = tucked_in_three(front);
+        let Done::Folded(found) = checked(&from, &to).done else {
+            panic!("no fold found");
+        };
+        let [found] = found.as_slice() else {
+            panic!("{} folds", found.len());
+        };
+        let Fold::Tuck { op, .. } = &found.fold else {
+            panic!("{}", found.fold.name());
+        };
+        let between = 1.0 / 3.0..2.0 / 3.0;
+        assert!(between.contains(&op.target[0]), "{:?}", op.target);
+        assert!(op.additional_targets.is_empty());
     }
 }
 
