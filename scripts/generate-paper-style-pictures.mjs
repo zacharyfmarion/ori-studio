@@ -214,19 +214,92 @@ async function simulationPicture(load) {
 
   // A face with other paper between its pieces is painted in its pieces' places. The first of them
   // brings the rest of it, or the page would show as a hairline wherever two of them meet.
+  const shown = scene.items.filter(({ hidden }) => !hidden);
   const pieces = Map.groupBy(
-    scene.items.filter(({ kind, hidden }) => kind === 'face' && !hidden),
+    shown.filter(({ kind }) => kind === 'face'),
     ({ face, side }) => `${face} ${side}`
   );
   const first = new Map(
     [...pieces.values()].map((of) => [of[0], of.flatMap(({ rings }) => rings)])
   );
-  const items = scene.items.map((item) =>
+  const items = creasesJoined(shown).map((item) =>
     first.has(item) ? { ...item, rings: first.get(item) } : item
   );
-  return placed({ ...scene, items }, ({ face }) =>
+  const picture = placed({ ...scene, items }, ({ face }) =>
     normalOf(trianglesOf.get(face).map((triangle) => triangles[triangle]))
   );
+  return { ...picture, items: linesCutToShow(picture.items) };
+}
+
+/**
+ * Each crease that was cut in pieces as one line again, where no paper is painted between them. In
+ * pieces, its dashes would start anew at every cut, and it would be darker there when it is faint.
+ */
+function creasesJoined(items) {
+  let faces = 0;
+  const creases = Map.groupBy(items, (item) => {
+    if (item.kind === 'face') return (faces += 1);
+    const { a, b } = item.whole ?? item;
+    return `${faces} ${a} ${b}`;
+  });
+  return [...creases.values()].flatMap((pieces) => {
+    if (pieces.length === 1) return pieces;
+    const { a: start } = pieces[0].whole;
+    const lines = [];
+    for (const piece of pieces.sort((p, q) => distance(start, p.a) - distance(start, q.a))) {
+      const last = lines.at(-1);
+      if (last && distance(last.b, piece.a) < 1e-6)
+        lines.splice(-1, 1, { ...last, b: piece.b, joined: [last.joined[0], piece.joined[1]] });
+      else lines.push(piece);
+    }
+    return lines;
+  });
+}
+
+/** How far a line goes on under the paper that hides the rest of it, so that a wide pen's end is under it. */
+const UNDER = 3;
+
+/**
+ * Items as the file has them, without what the paper hides of their lines. That is painted over, but a
+ * wide pen's ink came out past the paper's edge. Where less than a px of a line shows, it is nothing
+ * but such ink.
+ */
+function linesCutToShow(items) {
+  return items.flatMap((item, index) => {
+    if (isFace(item)) return [item];
+    const over = items
+      .slice(index + 1)
+      .filter(isFace)
+      .map(ringsOf);
+    const [role, [ax, ay, bx, by], joined, ...rest] = item;
+    const length = distance([ax, ay], [bx, by]);
+    const under = UNDER / length;
+    const at = (t, off = 0) => [
+      ax + t * (bx - ax) - (off * (by - ay)) / length,
+      ay + t * (by - ay) + (off * (bx - ax)) / length,
+    ];
+    // Paper that ends along the line hides none of it, and rounding has put that to either side.
+    const shows = (t) =>
+      [-0.15, 0, 0.15].some((off) => !over.some((rings) => holds(rings, at(t, off))));
+    const cuts = cutsAlong(at(0), at(1), sidesOf(over.flat()));
+    const runs = [];
+    for (let i = 0; i + 1 < cuts.length; i += 1) {
+      const [from, to] = [cuts[i], cuts[i + 1]];
+      if (!shows((from + to) / 2)) continue;
+      const last = runs.at(-1);
+      if (last && from - last.to <= 2 * under) {
+        last.to = to;
+        last.seen += to - from;
+      } else runs.push({ from, to, seen: to - from });
+    }
+    return runs
+      .filter(({ seen }) => seen * length >= 1)
+      .map(({ from, to }) => {
+        const [start, end] = [Math.max(0, from - under), Math.min(1, to + under)];
+        const ends = (start === 0 ? joined & 1 : 0) + (end === 1 ? joined & 2 : 0);
+        return [role, [...at(start), ...at(end)].map(round), ends, ...rest];
+      });
+  });
 }
 
 /** The penguin folded in 3D, its layers spread: every fold an edge, as a folded figure draws it. */
@@ -370,13 +443,32 @@ function placed(scene, normalOfFace = () => 0) {
       ...(whole ? [flat(whole.a, whole.b)] : []),
     ]);
   }
-  const faces = items.filter((item) => typeof item[0] === 'number');
   return {
     sheet: round(scene.sheet * scale),
     items,
-    rims: [0, 1].map((side) => rimOf(faces, side)),
+    rims: [0, 1].map((side) => rimOf(items.filter(isFace), side)),
     at,
   };
+}
+
+const isFace = ([kind]) => typeof kind === 'number';
+
+/** The corners of a face as the file has it, ring by ring. */
+const ringsOf = ([, , ...rings]) =>
+  rings.map((ring) => ring.flatMap((_, i) => (i % 2 ? [] : [[ring[i], ring[i + 1]]])));
+
+/** The sides of rings, each as its ends. */
+const sidesOf = (rings) =>
+  rings.flatMap((ring) => ring.map((a, i) => [a, ring[(i + 1) % ring.length]]));
+
+/** Where `a`–`b` crosses any of these lines, as shares of the way along it, from 0 to 1 and with both. */
+function cutsAlong(a, b, lines) {
+  const cuts = [0, 1];
+  for (const line of lines) {
+    const t = crossing(a, b, ...line);
+    if (t !== null) cuts.push(Math.min(1, Math.max(0, t)));
+  }
+  return cuts.sort((s, t) => s - t);
 }
 
 const min = (values) => values.reduce((least, value) => Math.min(least, value), Infinity);
@@ -412,25 +504,15 @@ const BESIDE = [0.4, 0.8, 1.2];
  * showing is `side` all along one hand of it and nowhere along the other.
  */
 function rimOf(faces, side) {
-  const paper = faces.map(([shown, , ...rings]) => ({
-    shown,
-    rings: rings.map((ring) => ring.flatMap((_, i) => (i % 2 ? [] : [[ring[i], ring[i + 1]]]))),
-  }));
+  const paper = faces.map((face) => ({ shown: face[0], rings: ringsOf(face) }));
   const showing = (point) => paper.findLast(({ rings }) => holds(rings, point))?.shown;
-  const edges = paper.flatMap(({ rings }) =>
-    rings.flatMap((ring) => ring.map((a, i) => [a, ring[(i + 1) % ring.length]]))
-  );
+  const edges = sidesOf(paper.flatMap(({ rings }) => rings));
   const kept = new Map();
   for (const [a, b] of edges) {
     const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
     const length = Math.hypot(dx, dy);
     if (length < 0.5) continue;
-    const cuts = [0, 1];
-    for (const other of edges) {
-      const t = crossing(a, b, ...other);
-      if (t !== null) cuts.push(Math.min(1, Math.max(0, t)));
-    }
-    cuts.sort((s, t) => s - t);
+    const cuts = cutsAlong(a, b, edges);
     for (let i = 0; i + 1 < cuts.length; i += 1) {
       const [from, to] = [cuts[i], cuts[i + 1]];
       if ((to - from) * length < 0.4) continue;

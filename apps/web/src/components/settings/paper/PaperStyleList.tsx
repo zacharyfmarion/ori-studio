@@ -21,15 +21,20 @@ const bringWhole = (event: FocusEvent<HTMLElement>) => {
   card?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
 };
 
-/** How far a card is from the end of the strip to be clear of its fade: its `scroll-padding`. */
+/** How far a card is from an end of the strip to be clear of its fade: its `scroll-padding`. */
 const CLEAR_OF_END_PX = 40;
 
-/** Has the card in use in sight along the strip. `scrollIntoView` moves what the strip is in as well. */
+/**
+ * Has the card in use in sight along the strip, as near its start as that goes. One the mouse is on was
+ * pressed, and stays under it. `scrollIntoView` moves what the strip is in as well.
+ */
 function showInUse(strip: HTMLElement | null) {
   const card = strip?.querySelector('[data-in-use]');
-  if (!strip || !card) return;
-  const past = card.getBoundingClientRect().right - strip.getBoundingClientRect().right;
-  strip.scrollLeft = Math.max(0, strip.scrollLeft + past + CLEAR_OF_END_PX);
+  if (!strip || !card || card.matches(':hover')) return;
+  const [its, all] = [card.getBoundingClientRect(), strip.getBoundingClientRect()];
+  const past = its.right + CLEAR_OF_END_PX - all.right;
+  if (past <= 0 && its.left - CLEAR_OF_END_PX >= all.left) return;
+  strip.scrollLeft = Math.max(0, strip.scrollLeft + past);
 }
 
 /** The paper styles: a strip of cards, New style first, and which of them exports use. */
@@ -41,23 +46,23 @@ export const PaperStyleList = memo(function PaperStyleList({
   onAdd,
   onDuplicate,
   onDelete,
-  onImport,
 }: {
   binding: PaperStylesBinding;
   live: LivePaperStyles;
   /** On a phone the choice for exports is at the foot of the screen, and a style's ⋯ by its name. */
   phone: boolean;
-  /** The strip itself, for whoever scrolls it. */
+  /** The strip itself, for whoever puts the keyboard on a card of it. */
   strip: RefObject<HTMLDivElement | null>;
   onAdd: () => void;
   onDuplicate: (row: PaperPresetRow) => void;
   onDelete: (row: PaperPresetRow) => void;
-  onImport: () => void;
 }) {
   const { t } = useTranslation();
   const titleId = useId();
-  const { rows, inUse, exportsUse, nameOf, exportFile } = binding;
-  useLayoutEffect(() => showInUse(strip.current), [strip]);
+  const { rows, inUse, exportsUse, nameOf, importFile, exportFile } = binding;
+  // Not only as it opens: a change to a built-in makes a copy of it, first of them all, and an undo can
+  // go back to one far along.
+  useLayoutEffect(() => showInUse(strip.current), [strip, inUse.key]);
   const goesOn = useOverflowEnds(strip, rows.length);
   const exportFromCard = useCallback(
     (row: PaperPresetRow) => void exportFile(row, 'card'),
@@ -71,11 +76,14 @@ export const PaperStyleList = memo(function PaperStyleList({
           {t('dialogs:settings.paper.styles.title', 'Paper styles')}
         </h2>
         {phone ? (
-          <PaperTextButton icon={<Upload size={17} aria-hidden="true" />} onClick={onImport}>
+          <PaperTextButton
+            icon={<Upload size={17} aria-hidden="true" />}
+            onClick={() => void importFile()}
+          >
             {importLabel}
           </PaperTextButton>
         ) : (
-          <Button variant="ghost" onClick={onImport}>
+          <Button variant="ghost" onClick={() => void importFile()}>
             <Upload size={15} aria-hidden="true" />
             {importLabel}
           </Button>

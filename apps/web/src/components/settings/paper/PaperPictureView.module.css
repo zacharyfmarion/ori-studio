@@ -9,6 +9,9 @@
   width: round(up, 100%, 1px);
   height: round(up, 100%, 1px);
   background: #fff;
+  /* Two presses on it select no words, of its text or its caption. */
+  -webkit-user-select: none;
+  user-select: none;
   forced-color-adjust: none;
 }
 
@@ -29,7 +32,10 @@
 .rim {
   fill: none;
   stroke: var(--accent-primary);
+  stroke-linecap: round;
   stroke-linejoin: round;
+  /* It goes away under the mouse, and would take a press that began on it along. */
+  pointer-events: none;
 }
 
 .rim > path:first-child {

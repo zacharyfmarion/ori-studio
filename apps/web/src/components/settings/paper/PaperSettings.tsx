@@ -105,10 +105,9 @@ export function PaperSettings({
 
   const focusCardInUse = (options?: FocusOptions) =>
     strip.current?.querySelector<HTMLElement>('[data-in-use] > button')?.focus(options);
-  /** A style that was just made is the first of them, and on screen. */
+  /** A style that was just made is on screen, and the strip has it in sight. */
   const made = () => {
     then.current = () => {
-      strip.current?.scrollTo({ left: 0 });
       scroll.current?.scrollTo({ top: 0 });
       if (phone) focusCardInUse({ preventScroll: true });
     };
@@ -130,9 +129,6 @@ export function PaperSettings({
     // What the keyboard was on is gone, or is another style's.
     then.current = focusCardInUse;
     binding.remove(row);
-  });
-  const importFile = useEventCallback(async () => {
-    if (await binding.importFile()) strip.current?.scrollTo({ left: 0 });
   });
 
   useSettingsOwnBack(phone && open !== null);
@@ -158,7 +154,6 @@ export function PaperSettings({
       onAdd={add}
       onDuplicate={duplicate}
       onDelete={remove}
-      onImport={importFile}
     />
   );
   const inspector = (

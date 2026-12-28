@@ -33,11 +33,12 @@ vi.mock('./PaperPartRow', async (importOriginal) => {
   };
 });
 
+const openTextFile = vi.fn<FileService['openTextFile']>(async () => null);
 const saveTextFile = vi.fn<FileService['saveTextFile']>();
 const fileService: FileService = {
   surface: 'web',
   supportsNativeDialogs: false,
-  openTextFile: async () => null,
+  openTextFile,
   openBinaryFile: async () => null,
   openBinaryFiles: async () => null,
   saveTextFile,
@@ -88,6 +89,7 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.clearAllMocks();
   useSettingsStore.setState(useSettingsStore.getInitialState(), true);
 });
@@ -161,6 +163,14 @@ function type(input: HTMLInputElement, text: string) {
   });
 }
 
+/** Answers for a pseudo-class that is a browser's to know. */
+function matching(pseudoClass: string, answer: (element: Element) => boolean) {
+  const { matches } = Element.prototype;
+  vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector) {
+    return selector === pseudoClass ? answer(this) : matches.call(this, selector);
+  });
+}
+
 /** A menu or a list gives the keyboard back a turn after it shuts. */
 const settle = () =>
   act(async () => {
@@ -204,6 +214,15 @@ async function pick(list: string, option: string) {
   await act(async () => byRole(document, 'option', option).click());
   await settle();
 }
+
+it.each(['computer', 'phone'])(
+  'Settings ▸ Paper imports a style from a file, on a %s',
+  async (on) => {
+    show({ phone: on === 'phone' });
+    await act(async () => button('Import…').click());
+    expect(openTextFile).toHaveBeenCalledOnce();
+  }
+);
 
 describe('Settings ▸ Paper on a computer', () => {
   it('has the styles, the one on screen in four pictures, and its parts to change', () => {
@@ -293,8 +312,34 @@ describe('Settings ▸ Paper on a computer', () => {
         ['pattern', 'valleyFolds'],
         ['simulation', 'valleyFolds'],
       ]);
-      pointer('pointermove', picture('step').querySelector('[data-arrows]')!);
+      const arrows = picture('step').querySelector('[data-arrows]')!;
+      pointer('pointermove', arrows);
       expect(pointing()).toEqual([['step', 'arrows']]);
+      pointer('pointerout', arrows);
+      expect(pointing()).toEqual([]);
+    });
+
+    it('lets go of a part the mouse goes over and away from in one go', () => {
+      show();
+      const { target, at } = placeIn('pattern', 'valleyFolds');
+      act(() => {
+        for (const type of ['pointermove', 'pointerout']) {
+          target.dispatchEvent(new MouseEvent(type, { bubbles: true, ...at }));
+        }
+        vi.advanceTimersByTime(80);
+      });
+      expect(pointing()).toEqual([]);
+    });
+
+    it('lets go of a part whose picture goes away from under the mouse', () => {
+      show();
+      const { target, at } = placeIn('pattern', 'valleyFolds');
+      pointer('pointermove', target, at);
+      expect(pointing()).toHaveLength(2);
+      press(button('Enlarge: Folded figure'));
+      act(() => vi.advanceTimersByTime(80));
+      press(button('Show all four: Folded figure'));
+      expect(pointing()).toEqual([]);
     });
 
     it('outlines a side of the paper wherever it is seen', () => {
@@ -418,11 +463,11 @@ describe('Settings ▸ Paper on a computer', () => {
   it('opens with the style in use in sight, however many there are', () => {
     /** Where the card in use ends, in a strip that ends at 600. */
     let end = 900;
-    const rect = vi
-      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-      .mockImplementation(function (this: HTMLElement) {
-        return { right: this.dataset.inUse === undefined ? 600 : end } as DOMRect;
-      });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return { right: this.dataset.inUse === undefined ? 600 : end } as DOMRect;
+    });
     const strip = () => byRole(host, 'group', 'Paper styles');
     show();
     expect(strip().scrollLeft).toBe(340);
@@ -430,26 +475,48 @@ describe('Settings ▸ Paper on a computer', () => {
     end = 300;
     show();
     expect(strip().scrollLeft).toBe(0);
-    rect.mockRestore();
+  });
+
+  it('has a style in sight that comes into use without a press, and leaves one that is pressed', () => {
+    // Cards 100 wide, in a strip that shows 300 of them.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      if (this.dataset.paperStyle === undefined) return { left: 0, right: 300 } as DOMRect;
+      const { children, scrollLeft } = this.parentElement!;
+      const left = 100 * [...children].indexOf(this) - scrollLeft;
+      return { left, right: left + 100 } as DOMRect;
+    });
+    let underMouse: Element | null = null;
+    matching(':hover', (element) => element === underMouse);
+    const strip = () => byRole(host, 'group', 'Paper styles');
+    show();
+    const add = host.querySelector<HTMLElement>('[data-new-paper-style]')!;
+    for (let made = 0; made < 4; made += 1) press(add);
+    // All but the edge of it is in sight.
+    strip().scrollLeft = 520;
+    underMouse = card('Default').parentElement;
+    press(card('Default'));
+    expect(strip().scrollLeft).toBe(520);
+    underMouse = null;
+    // The copy a change makes of it is the first of them.
+    press(button('Kraft'));
+    expect(cards()[0]).toBe('[My Default]');
+    expect(strip().scrollLeft).toBe(0);
+    press(button('Undo'));
+    expect(cards()).toContain('[Default]');
+    expect(strip().scrollLeft).toBe(340);
   });
 
   it('has all of a card in sight that the keyboard comes to, and leaves one that is pressed', () => {
     show();
     const brought: Element[] = [];
-    const into = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
-      this: Element
-    ) {
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
       brought.push(this);
     });
     /** Whether the keyboard is on something for a key, and not for a press on it. */
     let byKey = true;
-    const { matches } = Element.prototype;
-    const visibly = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
-      this: Element,
-      selector
-    ) {
-      return selector === ':focus-visible' ? byKey : matches.call(this, selector);
-    });
+    matching(':focus-visible', () => byKey);
     const add = host.querySelector<HTMLElement>('[data-new-paper-style]')!;
     act(() => card('Diagram').focus());
     act(() => button('More for Default').focus());
@@ -457,8 +524,6 @@ describe('Settings ▸ Paper on a computer', () => {
     byKey = false;
     act(() => card('Diagram').focus());
     expect(brought).toEqual([card('Diagram').parentElement, card('Default').parentElement, add]);
-    visibly.mockRestore();
-    into.mockRestore();
   });
 
   it('says which styles are built in, and that a change makes a copy of one', () => {
@@ -834,27 +899,24 @@ describe('Settings ▸ Paper on a phone', () => {
   it('goes back to the row where it was, though the list over it has grown', () => {
     show({ phone: true });
     let down = 300;
-    const rect = vi
-      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-      .mockImplementation(function (this: HTMLElement) {
-        return { top: this.dataset.paperPart ? down : 0 } as DOMRect;
-      });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return { top: this.dataset.paperPart ? down : 0 } as DOMRect;
+    });
     scroll().scrollTop = 120;
     press(partButton('valleyFolds'));
     // Default became a copy, with a field for its name.
     down = 317;
     press(button('Back'));
     expect(scroll().scrollTop).toBe(137);
-    rect.mockRestore();
   });
 
   it('brings a field that takes the keyboard clear of it, and nothing else', async () => {
     const brought: Element[] = [];
     show({ phone: true });
     press(partButton('edges'));
-    const into = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
-      this: Element
-    ) {
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
       if (scroll().contains(this)) brought.push(this);
     });
     await pick('Dashes', 'Other…');
@@ -863,7 +925,6 @@ describe('Settings ▸ Paper on a phone', () => {
     act(() => field('Width in points')!.focus());
     act(() => button('Back').focus());
     expect(brought).toEqual([field('Dash pattern'), field('Width in points')]);
-    into.mockRestore();
   });
 
   it('goes back on Escape too, and then has no use for it', () => {

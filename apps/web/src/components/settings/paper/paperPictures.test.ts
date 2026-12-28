@@ -137,9 +137,12 @@ const paperFills = (paints: Paint[]) =>
 const drawnOf = (id: PaperPictureId): Set<PaperPart> =>
   new Set([...PAPER_PICTURES[id].shows].filter((part) => part !== 'light' && part !== 'arrows'));
 
+type Line = readonly [ScenePoint, ScenePoint];
+
 /** The sides of a ring. */
-const sidesOf = (ring: ScenePoint[]) =>
-  ring.map((a, i) => [a, ring[(i + 1) % ring.length]!] as const);
+const sidesOf = (ring: ScenePoint[]) => ring.map((a, i): Line => [a, ring[(i + 1) % ring.length]!]);
+
+const lengthOf = ([a, b]: Line) => Math.hypot(b[0] - a[0], b[1] - a[1]);
 
 /** Whether a point is in paper of these rings, which are filled even-odd. */
 const holds = (rings: ScenePoint[][], [x, y]: ScenePoint) =>
@@ -151,14 +154,15 @@ const holds = (rings: ScenePoint[][], [x, y]: ScenePoint) =>
     2 ===
   1;
 
-/** The points 1 px off the middle of a line, on either side of it. */
-const besideOf = ([[ax, ay], [bx, by]]: readonly [ScenePoint, ScenePoint]) => {
-  const length = Math.hypot(bx - ax, by - ay);
-  return [1, -1].map((hand): ScenePoint => [
-    (ax + bx) / 2 - (hand * (by - ay)) / length,
-    (ay + by) / 2 + (hand * (bx - ax)) / length,
-  ]);
+/** The point part of the way along a line, some px off to a side of it. */
+const pointOf = (line: Line, along: number, off = 0): ScenePoint => {
+  const [[ax, ay], [bx, by]] = line;
+  const across = off / lengthOf(line);
+  return [ax + along * (bx - ax) - across * (by - ay), ay + along * (by - ay) + across * (bx - ax)];
 };
+
+/** The points off the middle of a line, on either side of it. */
+const besideOf = (line: Line, off = 1) => [off, -off].map((each) => pointOf(line, 0.5, each));
 
 /** The paper of a picture, from the one on top down. */
 const facesOf = ({ items }: PaperPicture) =>
@@ -175,7 +179,7 @@ const linesOf = (path: string) =>
       .split('L')
       .map((point) => point.split(' ').map(Number) as unknown as ScenePoint);
     if (run.endsWith('Z')) points.push(points[0]!);
-    return points.slice(1).map((to, i) => [points[i]!, to] as const);
+    return points.slice(1).map((to, i): Line => [points[i]!, to]);
   });
 
 describe('the file of the pictures', () => {
@@ -302,13 +306,38 @@ describe('the pictures', () => {
   it.each(PAPER_SIDE_PARTS)('outline the %s all along where it ends, and nowhere else', (side) => {
     for (const picture of Object.values(PAPER_PICTURES)) {
       const faces = facesOf(picture);
-      for (const line of linesOf(picture.rims[side])) {
-        const beside = besideOf(line).map(
-          (at) => faces.find(({ rings }) => holds(rings, at))?.side
-        );
-        expect(beside.map((each) => each === side).sort()).toEqual([false, true]);
-      }
+      const shows = (at: ScenePoint) => faces.find(({ rings }) => holds(rings, at))?.side === side;
+      /** Whether the side shows on one hand of a line and not on the other. */
+      const endsAlong = (line: Line) =>
+        [0.8, 1.2].every((off) => new Set(besideOf(line, off).map(shows)).size === 2);
+      const outline = linesOf(picture.rims[side]);
+      expect(outline.filter((line) => !endsAlong(line))).toEqual([]);
+      const missed = faces
+        .flatMap(({ rings }) => rings.flatMap(sidesOf))
+        .filter((line) => lengthOf(line) > 3 && endsAlong(line))
+        .map((line) => pointOf(line, 0.5))
+        .filter((at) => outline.every(([a, b]) => distanceToSegment(at, a, b) > 1));
+      expect(missed).toEqual([]);
     }
+  });
+
+  it('draw no more of a simulation’s lines than shows, or a wide pen comes out past the paper over them', () => {
+    simulation.items.forEach(({ item }, index) => {
+      if (item.kind !== 'line') return;
+      const line: Line = [item.a, item.b];
+      const over = facesOf({ ...simulation, items: simulation.items.slice(index + 1) });
+      // Paper that ends along the line hides none of it.
+      const isSeen = (along: number) =>
+        [-0.2, 0, 0.2].some(
+          (off) => !over.some(({ rings }) => holds(rings, pointOf(line, along, off)))
+        );
+      const steps = Math.ceil(lengthOf(line) * 4);
+      const seen = Array.from({ length: steps + 1 }, (_, i) => i / steps).filter(isSeen);
+      const hidden = [0, ...seen].map((from, i) => ([...seen, 1][i]! - from) * lengthOf(line));
+      // It goes on under paper by a little, for the end of a wide pen to be under it as well.
+      expect(Math.max(...hidden), String(line)).toBeLessThan(6.5);
+      expect((seen.length / steps) * lengthOf(line), String(line)).toBeGreaterThanOrEqual(1);
+    });
   });
 
   it.each(['simulation', 'folded'] as const)(

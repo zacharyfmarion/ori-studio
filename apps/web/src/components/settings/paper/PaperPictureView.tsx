@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useState, type MouseEvent, type PointerEvent } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { useStore } from 'zustand';
@@ -81,13 +81,20 @@ export const PaperPictureView = memo(function PaperPictureView({
     const at = shownAt([event.clientX - left, event.clientY - top], view, width, height);
     return partSeenAt(picture, { foldsAsEdges, auxShows }, at);
   };
-  /** The part the mouse is on, in this picture. */
-  const [under, setUnder] = useState<PaperPart | null>(null);
-  const point = (event: PointerEvent, part: PaperPart | null) => {
-    if (event.pointerType === 'touch' || part === under) return;
-    setUnder(part);
-    onPoint(part, 'picture');
-  };
+  /** The part the mouse is on, in this picture: as it is now, for it can be left before that is drawn. */
+  const under = useRef<PaperPart | null>(null);
+  const [onPart, setOnPart] = useState(false);
+  const point = useCallback(
+    (part: PaperPart | null) => {
+      if (part === under.current) return;
+      under.current = part;
+      setOnPart(part !== null);
+      onPoint(part, 'picture');
+    },
+    [onPoint]
+  );
+  // The mouse does not leave a picture that is taken away from under it, as another is enlarged.
+  useEffect(() => () => point(null), [point]);
 
   return (
     <div
@@ -95,9 +102,11 @@ export const PaperPictureView = memo(function PaperPictureView({
       role="img"
       aria-label={pictureDescription(t, id)}
       data-pointed-out={pointedOut ?? undefined}
-      data-on-part={under ? '' : undefined}
-      onPointerMove={(event) => point(event, partAt(event))}
-      onPointerLeave={(event) => point(event, null)}
+      data-on-part={onPart ? '' : undefined}
+      onPointerMove={(event) => {
+        if (event.pointerType !== 'touch') point(partAt(event));
+      }}
+      onPointerLeave={() => point(null)}
       onClick={(event) => {
         const part = partAt(event);
         if (part) onPick(part);
