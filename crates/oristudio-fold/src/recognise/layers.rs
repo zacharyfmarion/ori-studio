@@ -40,6 +40,24 @@ pub(super) fn as_in(other: &State, unordered: &Unordered) -> Vec<FixedPair> {
 /// How often [`keeping`] looks again for what is in the way.
 const LOOSENED: usize = 4;
 
+/// For each face of a state, by position, the ones that lie under it and the
+/// ones that lie over it, in order of position.
+pub(super) type Beyond = Vec<[Vec<usize>; 2]>;
+
+pub(super) fn beyond_each(state: &State) -> Beyond {
+    let mut beyond: Beyond = vec![Default::default(); state.faces().len()];
+    for (pair, is_lo_above) in state.order().pairs() {
+        let faces = pair.faces().map(|face| state.face_position(face));
+        if let ([Some(lo), Some(hi)], Some(is_lo_above)) = (faces, is_lo_above) {
+            beyond[lo][usize::from(!is_lo_above)].push(hi);
+            beyond[hi][usize::from(is_lo_above)].push(lo);
+        }
+    }
+    let all = beyond.iter_mut().flatten();
+    all.for_each(|faces| faces.sort_unstable());
+    beyond
+}
+
 /// A pair's two faces, whichever way they lie.
 pub(super) fn both(pair: &FixedPair) -> [FaceId; 2] {
     [pair.upper.min(pair.lower), pair.upper.max(pair.lower)]

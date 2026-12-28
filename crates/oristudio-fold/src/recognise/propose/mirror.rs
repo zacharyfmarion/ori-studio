@@ -5,6 +5,8 @@
 //! its layers open and close again the other way, inside or outside the
 //! paper it grows from, or it sinks.
 
+use std::collections::HashMap;
+
 use oristudio_geometry::Line;
 
 use super::super::aim::Aim;
@@ -171,17 +173,22 @@ impl<'m, 'a> Mirror<'m, 'a> {
     /// paper, or under it: the nearest of them all, then those nearest to each
     /// other part of it.
     fn against(&self, aim: &Aim<'_>, over: bool) -> Vec<Point> {
-        let still = self.moving.making(STILL);
         let now = |k: usize| self.moving.panel(k).now;
-        let beyond = |f: usize, g: usize| aim.over(f, g) == Some(over);
+        let is_past = |s: usize, o: usize| aim.beyond(now(o), over).binary_search(&now(s)).is_ok();
+        let mut still: HashMap<usize, Vec<usize>> = HashMap::new();
+        for s in self.moving.making(STILL) {
+            still.entry(now(s)).or_default().push(s);
+        }
         let mut nearest: Vec<(usize, usize)> = Vec::new();
         for &k in &self.panels {
-            let past: Vec<usize> = still
-                .iter()
+            let past = aim.beyond(now(k), over).iter();
+            let mut past: Vec<usize> = past
+                .filter_map(|f| still.get(f))
+                .flatten()
                 .copied()
-                .filter(|&s| beyond(now(s), now(k)))
                 .collect();
-            let between = |s: usize| past.iter().filter(move |&&o| beyond(now(s), now(o)));
+            past.sort_unstable();
+            let between = |s: usize| past.iter().filter(move |&&o| is_past(s, o));
             let next = past.iter().find(|&&s| between(s).next().is_none());
             // Woven paper can have others between each of them and it.
             let least = || {

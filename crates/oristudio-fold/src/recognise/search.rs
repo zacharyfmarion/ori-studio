@@ -128,16 +128,16 @@ fn guesses<'g>(all: &'g Moving<'g>, aim: &'g Aim<'g>) -> Vec<Guess<'g>> {
     let parts = all.parts(&all.moved(), |_| true);
     let folds = by_motions(all, &parts);
     let mut guesses: Vec<Guess<'g>> = Vec::new();
-    let mut whole = |panels: &[usize]| {
-        let moving = all.only(panels);
-        guesses.push(Box::new(move || {
-            let mut folds = one_fold(&moving);
-            if moving.motions.len() == 2 {
-                folds.extend(tucked(&moving, aim));
-            }
-            folds
-        }));
+    // Where paper is tucked in is looked for among all the layers there are:
+    // only once it is nothing simpler.
+    let mut and_tucked = |folds: fn(&Moving<'_>) -> Vec<Fold>, moving: Moving<'g>| {
+        let turned = (moving.motions.len() == 2).then(|| moving.clone());
+        guesses.push(Box::new(move || folds(&moving)));
+        if let Some(moving) = turned {
+            guesses.push(Box::new(move || tucked(&moving, aim)));
+        }
     };
+    let mut whole = |panels: &[usize]| and_tucked(one_fold, all.only(panels));
     // Each fold's paper whole; then, where that is several flaps that move in
     // more ways than one, each by itself.
     for fold in &folds {
@@ -156,14 +156,14 @@ fn guesses<'g>(all: &'g Moving<'g>, aim: &'g Aim<'g>) -> Vec<Guess<'g>> {
         let moving = all.only(&fold.concat());
         if folds.len() > 1 || moving.motions.len() > 2 {
             for part in beyond_each_line(&moving) {
-                guesses.push(Box::new(move || over_one_line(all, &part, aim)));
+                and_tucked(over_one_line, all.together(&part));
             }
         }
     }
     // One flap of several that make one motion.
     if parts.len() > folds.len() {
         for part in parts {
-            guesses.push(Box::new(move || over_one_line(all, &part, aim)));
+            and_tucked(over_one_line, all.together(&part));
         }
     }
     guesses
@@ -188,16 +188,11 @@ fn by_motions(all: &Moving<'_>, parts: &[Vec<usize>]) -> Vec<Vec<Vec<usize>>> {
     folds.into_iter().map(|(_, fold)| fold).collect()
 }
 
-/// The folds that turn `panels` over one line, whatever moves within them
-/// besides.
-fn over_one_line(all: &Moving<'_>, panels: &[usize], aim: &Aim<'_>) -> Vec<Fold> {
-    let moving = all.together(panels);
-    let mirror = Mirror::read(&moving, 1);
-    let mut folds = mirror.map_or_else(Vec::new, |mirror| {
+/// Paper turned over one line, whatever moves within it besides.
+fn over_one_line(moving: &Moving<'_>) -> Vec<Fold> {
+    Mirror::read(moving, 1).map_or_else(Vec::new, |mirror| {
         [mirror.plain(), mirror.reversed()].concat()
-    });
-    folds.extend(tucked(&moving, aim));
-    folds
+    })
 }
 
 /// Paper turned over one line, in between the layers it lands among.

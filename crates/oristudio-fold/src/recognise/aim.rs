@@ -1,20 +1,18 @@
 //! What a search for folds works toward: where a pattern has the paper, and
 //! what is known of how its layers lie.
 
+use std::cell::OnceCell;
 use std::collections::HashMap;
 
 use oristudio_geometry::convex;
 
-use super::change::{Change, FlatPaper, Panel, Point};
-use super::layers;
+use super::change::{Change, FlatPaper, Point};
+use super::layers::{self, Beyond};
 use super::moving::STILL;
 use crate::complete::{FixedPair, lettered};
 use crate::pattern::{EdgeId, FaceId};
 use crate::state::State;
 use crate::unordered::Unordered;
-
-/// Whether one face lies over another that it overlaps, both by position.
-type Over<'a> = dyn Fn(usize, usize) -> Option<bool> + 'a;
 
 /// See the module docs.
 pub(super) struct Aim<'a> {
@@ -23,8 +21,9 @@ pub(super) struct Aim<'a> {
     /// the upper first: what no fold may leave the other way.
     known: Vec<[usize; 2]>,
     /// How its layers lie as well as can be told, for what `known` leaves
-    /// out: asked only where that settles nothing.
-    guess: Box<Over<'a>>,
+    /// out: worked out only where that settles nothing.
+    guess: Box<dyn Fn() -> Option<Beyond> + 'a>,
+    guessed: OnceCell<Beyond>,
 }
 
 /// What shows of paper that is turned over once. What is turned over twice
@@ -42,19 +41,25 @@ impl<'a> Aim<'a> {
     pub(super) fn new(
         paper: FlatPaper<'a>,
         known: Vec<[usize; 2]>,
-        guess: impl Fn(usize, usize) -> Option<bool> + 'a,
+        layered: impl Fn() -> Option<&'a State> + 'a,
     ) -> Aim<'a> {
         Aim {
             paper,
             known,
-            guess: Box::new(guess),
+            guess: Box::new(move || layered().map(layers::beyond_each)),
+            guessed: OnceCell::new(),
         }
     }
 
-    /// Whether face `f` lies over face `g`, as well as can be told; None when
-    /// they do not overlap.
-    pub(super) fn over(&self, f: usize, g: usize) -> Option<bool> {
-        (self.guess)(f, g)
+    /// The faces that lie over face `f`, or those under it, as well as can be
+    /// told: by position, and in order of it.
+    pub(super) fn beyond(&self, f: usize, over: bool) -> &[usize] {
+        let guessed = self
+            .guessed
+            .get_or_init(|| (self.guess)().unwrap_or_default());
+        guessed
+            .get(f)
+            .map_or(&[], |faces| &faces[usize::from(over)])
     }
 
     /// The change that is left from `paper`. None for another sheet.
@@ -117,7 +122,9 @@ impl<'a> Aim<'a> {
             let [upper, lower] = lettered(letter, [f, g], paper.place(f).front_up());
             Some(on(upper, lower))
         });
-        let known = self.moved_alike(&change).map(|[upper, lower]| {
+        let known = self.moved_alike(&change).into_iter();
+        let known = known.filter(|pair| self.overlap(&change, pair));
+        let known = known.map(|[upper, lower]| {
             let turned_over = !change.motions[change.panels[upper].motion].front_up();
             let [upper, lower] = [upper, lower].map(|k| change.panels[k].was);
             if turned_over {
@@ -141,10 +148,11 @@ impl<'a> Aim<'a> {
             let [upper, lower] = [upper, lower].map(|k| faces[change.panels[k].was].id);
             state.order().above(upper, lower) == Some(false)
         };
-        self.moved_alike(change)
-            .filter(|&[upper, _]| change.panels[upper].motion == STILL)
-            .filter(is_denied)
-            .collect()
+        let mut denied = self.moved_alike(change);
+        denied.retain(|&[upper, _]| change.panels[upper].motion == STILL);
+        denied.retain(is_denied);
+        denied.retain(|pair| self.overlap(change, pair));
+        denied
     }
 
     /// The same by the faces of `state`, `change` being all that is left from
@@ -156,34 +164,28 @@ impl<'a> Aim<'a> {
         Some(denied.map(|pair| pair.map(face)).collect())
     }
 
-    /// The panels of `known`'s faces that lie on one another here and that
-    /// `change` moves the same way, or not at all, the upper first.
-    fn moved_alike<'c>(&'c self, change: &'c Change) -> impl Iterator<Item = [usize; 2]> + 'c {
-        let count = change.panels.iter().map(|panel| panel.now + 1).max();
-        let mut within: Vec<Vec<usize>> = vec![Vec::new(); count.unwrap_or(0)];
+    /// The panels of `known`'s faces that `change` moves the same way, or not
+    /// at all, the upper first.
+    fn moved_alike(&self, change: &Change) -> Vec<[usize; 2]> {
+        let mut within: Vec<Vec<usize>> = vec![Vec::new(); self.paper.places().len()];
         for (k, panel) in change.panels.iter().enumerate() {
             within[panel.now].push(k);
         }
-        self.known
-            .iter()
-            .flat_map(move |&pair| {
-                let [uppers, lowers] =
-                    pair.map(|face| within.get(face).cloned().unwrap_or_default());
-                uppers.into_iter().flat_map(move |u| {
-                    let lowers = lowers.clone();
-                    lowers.into_iter().map(move |l| [u, l])
-                })
-            })
-            .filter(|pair| {
-                let [u, l] = pair.map(|k| &change.panels[k]);
-                u.motion == l.motion && self.overlap(u, l)
-            })
+        let mut alike = Vec::new();
+        for &[upper, lower] in &self.known {
+            for &u in &within[upper] {
+                let same = |l: &&usize| change.panels[**l].motion == change.panels[u].motion;
+                alike.extend(within[lower].iter().filter(same).map(|&l| [u, l]));
+            }
+        }
+        alike
     }
 
     /// Whether two panels lie on one another here. Their faces can where they
     /// do not.
-    fn overlap(&self, p: &Panel, q: &Panel) -> bool {
-        let [p, q] = [p, q].map(|panel| {
+    fn overlap(&self, change: &Change, pair: &[usize; 2]) -> bool {
+        let [p, q] = pair.map(|k| {
+            let panel = &change.panels[k];
             let place = self.paper.place(panel.now);
             let ring: Vec<Point> = panel.ring.iter().map(|&p| place.apply(p)).collect();
             convex::normalize(&ring)
@@ -229,7 +231,7 @@ mod tests {
         ] {
             let at = |x: f64| goal.face_position(goal.face_at([x, 0.5]).expect("a face"));
             let known = vec![[0.28, 0.9].map(|x| at(x).expect("a position"))];
-            let aim = Aim::new(FlatPaper::of_state(&goal), known, |_, _| None);
+            let aim = Aim::new(FlatPaper::of_state(&goal), known, || None);
             let change = aim.change_from(&FlatPaper::of_state(&state));
             let denied = aim.denied(&state, &change.expect("the same sheet"));
             assert_eq!(!denied.is_empty(), is_denied);

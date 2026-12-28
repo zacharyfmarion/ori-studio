@@ -159,10 +159,7 @@ fn between(from: &State, goal: &Goal, limits: &Limits) -> Option<Step> {
         own.get_or_init(|| goal.state(Some(from), &limits.orders))
             .as_ref()
     };
-    let aim = Aim::new(paper, goal.seen.clone(), |f, g| {
-        let state = own()?;
-        state.above(state.faces()[f].id, state.faces()[g].id)
-    });
+    let aim = Aim::new(paper, goal.seen.clone(), own);
     let search = |state: &State| Search::new(&aim, limits).run(state);
     let restacked = || {
         let must = [layers::showing(from), aim.denied_in(from)?].concat();
@@ -249,10 +246,7 @@ fn undone(from: &State, to: &State, adjusting: bool, limits: &Limits) -> Option<
         .into_iter()
         .filter_map(|[upper, lower]| Some([position(upper)?, position(lower)?]))
         .collect();
-    let faces = from.faces();
-    let aim = Aim::new(FlatPaper::of_state(from), known, |f, g| {
-        from.above(faces[f].id, faces[g].id)
-    });
+    let aim = Aim::new(FlatPaper::of_state(from), known, || Some(from));
     let folds = if adjusting {
         adjusted(to, &aim, from, limits)
     } else {
