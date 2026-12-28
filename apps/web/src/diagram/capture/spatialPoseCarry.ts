@@ -216,10 +216,25 @@ function cardsAsSeen(cards: readonly TurnKind[], pitch: number): readonly TurnKi
 }
 
 /**
+ * The camera that shows `target`'s 3D model as `source` shows its own, the
+ * model between them turned by `rotation` (`Q`, `spatialPaperRotation`, in the
+ * kernel's frame) and then by `cards`: {@link carriedCamera}, by `Q_sim`.
+ */
+export function carriedSpatialCamera(
+  source: FoldedFigureCamera,
+  target: FoldedFigureCamera,
+  rotation: Mat3,
+  cards: readonly TurnKind[]
+): FoldedFigureCamera {
+  const inSim = multiplyMat3(SIM_BASIS, multiplyMat3(rotation, transposeMat3(SIM_BASIS)));
+  return carriedCamera(source, target, inSim, cards);
+}
+
+/**
  * The camera that shows `target`'s model as `source` shows its own, the model
- * between them turned by `rotation` (`Q`, `spatialPaperRotation`) and then by
- * `cards` as the reader of the source step sees them: the source's yaw and
- * pitch, the target's own zoom, and the orientation
+ * between them turned by `rotation` (`Q_sim`, in the frame the camera turns)
+ * and then by `cards` as the reader of the source step sees them: the source's
+ * yaw and pitch, the target's own zoom, and the orientation
  *
  *   orient_T = V0ᵀ · C · V0 · orient_S · Q_simᵀ,   V0 = viewRotation(yaw_S, 0),
  *
@@ -242,7 +257,7 @@ function cardsAsSeen(cards: readonly TurnKind[], pitch: number): readonly TurnKi
  * the source's yaw, pitch and orientation, bit for bit, with no orientation
  * where it had none.
  */
-export function carriedSpatialCamera(
+export function carriedCamera(
   source: FoldedFigureCamera,
   target: FoldedFigureCamera,
   rotation: Mat3,
@@ -259,13 +274,12 @@ export function carriedSpatialCamera(
       ? { yaw, pitch, zoom, orient: [...orient] as unknown as Mat3 }
       : { yaw, pitch, zoom };
   }
-  const paperInSim = multiplyMat3(SIM_BASIS, multiplyMat3(rotation, transposeMat3(SIM_BASIS)));
   const level = viewRotation(yaw, 0);
   const turned = multiplyMat3(
     transposeMat3(level),
     multiplyMat3(
       turn,
-      multiplyMat3(level, multiplyMat3(orient ?? IDENTITY_MAT3, transposeMat3(paperInSim)))
+      multiplyMat3(level, multiplyMat3(orient ?? IDENTITY_MAT3, transposeMat3(rotation)))
     )
   );
   return { yaw, pitch, zoom, orient: nearestRotation(turned) ?? turned };

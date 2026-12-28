@@ -457,6 +457,7 @@ export function DiagramStepDetail({
               wantsSave={linkedPose.wantsSave}
               readFoldedOrder={linkedPose.foldedOrder}
               registerLiveView={linkedPose.registerLiveView}
+              turnModel={linkedPose.turnModel}
               fallback={picture}
               toolbar={poseToolbar}
               toolsSlot={toolsSlot}

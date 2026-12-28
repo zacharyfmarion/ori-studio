@@ -41,6 +41,7 @@ import { heldStartingFace } from '../../lib/cpFoldRuntime';
 import { foldCancellationAvailable } from '../../lib/foldCancellation';
 import type { LayerOrderRequestSurface } from '../../lib/layerOrder/layerOrderRequest';
 import { layerOrderRecordToSource } from '../../lib/layerOrder/paperFrame';
+import { APPLY_VIEW_LABEL } from './applyView';
 import { captureCreasePattern, captureModel, withSheetPaper } from './captureFolded';
 import { storableScene } from './captureGeometry';
 import {
@@ -148,7 +149,7 @@ interface PoseOptions {
   landed?: (source: DiagramCpSource) => void;
   /** How a turn was set on the Rotation slider, for its `rotate_to`. */
   turnedBy?: DiagramTurnedBy;
-  /** What turned the model into an orbit's camera, which counts it as `turn_model` (`trackPose`). */
+  /** What turned the model into the camera the pose has: an orbit's, or a simulated save's (`trackPose`). */
   turned?: DiagramTurnModelInput;
   /** Stops a 3D picture between its stages, as `discarded` with nothing said: an orbit a press let go of. */
   signal?: AbortSignal;
@@ -242,8 +243,10 @@ const SPREAD_VERBS: ReadonlySet<LinkedPoseRequest['verb']> = new Set([
  * how (`turnedBy`). An orbit's camera that a turn of Turn Model's fed — its
  * rings, the Step pane's angles, or both (`turned`) — is that turn's,
  * `turn_model`, saying which (`implementation-plans/pose-floor-rotation.md`,
- * L14); one none fed is an `orbit`. A Simulated picture says what the hands
- * left on the shape it saved (`hand`), whichever verb saved it.
+ * L14); one none fed is an `orbit`. A save of Pose's simulator is `simulate`
+ * whatever is in it, its fold and its hands among the rest, and says the same
+ * of the camera it has. A Simulated picture says what the hands left on the
+ * shape it saved (`hand`), whichever verb saved it.
  */
 export function trackPose(
   verb: TrackedPoseVerb,
@@ -255,14 +258,15 @@ export function trackPose(
   }: { constrained?: boolean; turnedBy?: DiagramTurnedBy; turned?: DiagramTurnModelInput } = {}
 ): void {
   const spread = render.mode === 'folded-flat' ? render.spread : undefined;
-  const turnInput = verb === 'orbit' ? turned : undefined;
-  const action = turnInput
-    ? 'turn_model'
-    : verb === 'spread-layers' && !spread
-      ? 'spread_off'
-      : verb === 'flip-creases' && !(render.mode === 'crease-pattern' && creasesFlipped(render))
-        ? 'flip_creases_off'
-        : TRACKED[verb];
+  const turnInput = verb === 'orbit' || verb === 'simulate' ? turned : undefined;
+  const action =
+    turnInput && verb === 'orbit'
+      ? 'turn_model'
+      : verb === 'spread-layers' && !spread
+        ? 'spread_off'
+        : verb === 'flip-creases' && !(render.mode === 'crease-pattern' && creasesFlipped(render))
+          ? 'flip_creases_off'
+          : TRACKED[verb];
   const how = SPREAD_VERBS.has(verb) && spread ? spreadTracking(spread) : undefined;
   const side = verb === 'turn-over' || verb === 'paper-side' ? renderSide(render) : undefined;
   const hand = renderHand(render);
@@ -379,6 +383,35 @@ export interface SimulatedSave {
    * comes out otherwise.
    */
   replaces?: DiagramScenePicture;
+  /**
+   * The view is another step's, given by Copy view from's Apply, whose undo
+   * step the save is, "Apply view", with any light given.
+   */
+  viewApplied?: true;
+  /** What turned the model into the camera shown, since it was the step's own; absent if Turn Model did not. */
+  turned?: DiagramTurnModelInput;
+}
+
+/** A save waiting its turn, and who asked for it, told what it came to, or what it threw. */
+interface WaitingSave {
+  save: SimulatedSave;
+  landed: (outcome: Promise<DiagramCaptureOutcome | null> | null) => void;
+}
+
+/**
+ * How a save is committed: Pose's own "Adjust pose", counted with what turned
+ * the model, or the light or the view it gives the step, an undo step named
+ * for it and counted by the row that gives it (D11).
+ */
+function savedAs(
+  stepId: string,
+  { light, viewApplied, turned, counted }: SimulatedSave
+): PoseOptions {
+  // A light the step has by now came with the save before this one.
+  const lit = light !== undefined && changesLight(stepId, light) ? { light } : {};
+  if (viewApplied) return { label: APPLY_VIEW_LABEL, tracked: false, ...lit };
+  if ('light' in lit) return { label: CHANGE_LIGHT_LABEL, tracked: false, ...lit };
+  return { tracked: !counted, ...(turned ? { turned } : {}) };
 }
 
 /** The model as the simulator held it: its picture, and the positions it was drawn from. */
@@ -526,8 +559,9 @@ export interface PoseController {
    * its positions, as one undo step, unless it is the very picture and
    * positions the step already has. One at a time, the newest waiting. Nothing
    * for a step no longer shown Simulated: the save was of a view it has left.
+   * What it came to; null for one that a newer save or an undo took the place of.
    */
-  simulate: (save: SimulatedSave) => Promise<void>;
+  simulate: (save: SimulatedSave) => Promise<DiagramCaptureOutcome | null>;
   /**
    * Whether a save now would commit anything: the step is shown Simulated,
    * and, for a view `untouched` since it opened on the step's own positions —
@@ -691,7 +725,41 @@ export function createPoseController(
   let orbitRun: { orbit: WaitingOrbit; stop: AbortController } | null = null;
   /** The simulator's saves: the one being committed, and the newest waiting for it. */
   let simulating: Promise<void> | null = null;
-  let nextSave: SimulatedSave | null = null;
+  let nextSave: WaitingSave | null = null;
+  /**
+   * Commit a save on the step as it is now, its picture and positions once the
+   * simulator has read them. Null where there is nothing of its to commit: a
+   * picture drawn again that came out the same, or a view the step has moved on from.
+   */
+  const commitSave = async (save: SimulatedSave): Promise<DiagramCaptureOutcome | null> => {
+    const moves = historyMoves;
+    const taken = stepRevision(stepId);
+    const captured = await save.capture;
+    const scene = captured?.scene ?? null;
+    const shape = captured?.shape;
+    if (save.replaces && !replacesPicture(stepId, save.replaces, scene)) return null;
+    const revision = stepRevision(stepId);
+    while (busy()) await captureOver();
+    const now = stepRevision(stepId);
+    // Of the view before an undo took the step back, or before a capture it waited for changed it.
+    if ((historyMoves !== moves && now !== taken) || now !== revision) return null;
+    return run(
+      {
+        verb: 'simulate',
+        foldPercent: save.foldPercent,
+        view: save.view,
+        still: async () => scene,
+        ...(shape ? { shape } : {}),
+        ...(save.foldedOrder !== undefined ? { foldedOrder: save.foldedOrder } : {}),
+      },
+      savedAs(stepId, save)
+    );
+  };
+  /** Have `save` wait next, or none: the one that was waiting comes to nothing. */
+  const waitToSave = (save: WaitingSave | null) => {
+    nextSave?.landed(null);
+    nextSave = save;
+  };
   /**
    * The creases, of which crease pattern, held by which face, the session's
    * flat fold was last posed for: what a preview may be drawn from. The
@@ -822,7 +890,7 @@ export function createPoseController(
   /** Forget whatever waits, is shown or was read of a pattern that is gone. */
   const dropPending = () => {
     cancelOrbit();
-    nextSave = null;
+    waitToSave(null);
     waiting.clear();
     heldFor = null;
     endPreview();
@@ -971,6 +1039,7 @@ export function createPoseController(
           remembered: linked.remembered,
           style: begun.style,
           simulateFlat: begun.pattern.simulateFlat,
+          simulateShape: begun.pattern.simulateShape,
           spreadStart: spreadStartsOf(stepId),
           layerOrder: heldLayerOrderOf(linked),
           carry: () => poseCarryOf(stepId),
@@ -987,7 +1056,7 @@ export function createPoseController(
       return result;
     }
     // A view the step cannot take as it is shown now: nothing written, and Copy view from says why.
-    if (result.status === 'view-refused') return { status: 'view-refused' };
+    if (result.status === 'view-refused') return result;
     const source = linkedSource(linked, creases, document, result.render, result.layerOrder);
     const committed = await useWorkspaceStore
       .getState()
@@ -1671,48 +1740,26 @@ export function createPoseController(
       // One save at a time, the newest waiting: a save that came after the
       // one being committed is what the view shows, so it must not be refused
       // as busy and lose to it.
-      nextSave = save;
+      const landing = new Promise<DiagramCaptureOutcome | null>((landed) =>
+        waitToSave({ save, landed })
+      );
       simulating ??= (async () => {
         // Held before the first save is looked at, so one whose capture is
         // already in cannot finish — and let `simulating` go — before it is set.
         await null;
-        try {
-          while (nextSave) {
-            const { foldPercent, view, capture, light, foldedOrder, counted, replaces } = nextSave;
-            nextSave = null;
-            const moves = historyMoves;
-            const taken = stepRevision(stepId);
-            const captured = await capture;
-            const scene = captured?.scene ?? null;
-            const shape = captured?.shape;
-            if (replaces && !replacesPicture(stepId, replaces, scene)) continue;
-            const revision = stepRevision(stepId);
-            while (busy()) await captureOver();
-            const now = stepRevision(stepId);
-            // Of the view before an undo took the step back, or before a capture it waited for changed it.
-            if ((historyMoves !== moves && now !== taken) || now !== revision) continue;
-            await run(
-              {
-                verb: 'simulate',
-                foldPercent,
-                view,
-                still: async () => scene,
-                ...(shape ? { shape } : {}),
-                ...(foldedOrder !== undefined ? { foldedOrder } : {}),
-              },
-              // Drawn in a light it gives the step: that light's undo step, counted by the Light row (D7, D11).
-              light !== undefined && changesLight(stepId, light)
-                ? { light, label: CHANGE_LIGHT_LABEL, tracked: false }
-                : { tracked: !counted }
-            );
-          }
-        } finally {
-          if (landingSaves.get(stepId) === simulating) landingSaves.delete(stepId);
-          simulating = null;
+        while (nextSave) {
+          const { save: taken, landed } = nextSave;
+          nextSave = null;
+          const committing = commitSave(taken);
+          landed(committing);
+          // One that threw is its asker's to hear of; the newest waiting is committed all the same.
+          await committing.catch(() => undefined);
         }
+        if (landingSaves.get(stepId) === simulating) landingSaves.delete(stepId);
+        simulating = null;
       })();
       landingSaves.set(stepId, simulating);
-      return simulating;
+      return landing;
     },
 
     previewSpread(slide) {
@@ -1958,7 +2005,7 @@ export function createPoseController(
       historyMoves += 1;
       cancelOrbit();
       // A save still waiting is of the view before the undo.
-      nextSave = null;
+      waitToSave(null);
       useWorkspaceStore.getState().stopDiagramCapture(stepId);
       // Heard before the undo or redo runs, which may be of another step: the
       // slides waiting and the drag shown are of a pose it takes back only if

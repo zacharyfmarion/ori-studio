@@ -41,6 +41,14 @@ retry. Global-contradiction face highlighting is unchanged; a *refold* that find
 no ordering is reported as a failure to refold, not as a fold error, because the
 figure the user is looking at is still perfectly valid.
 
+**Revised 2026-12-27.** A fold with no layer ordering does have something to
+draw. It lands in X-ray, and a contradiction names the two faces at fault. Only
+Paper has no picture of it, and the refold was asking for the figure's old
+style, Paper. So a refold now lands such a fold as a first fold does: X-ray, the
+two faces red on the crease pattern, no error, one undo away from the figure
+before (`cp-workspace/folded/foldedFigureDisplayStyle.ts`). A refold that throws,
+or whose picture is empty, still leaves the figure as it was.
+
 ## 2. Fade a stale figure
 
 **Decision: opacity**, chosen over the dashed outline previously proposed.

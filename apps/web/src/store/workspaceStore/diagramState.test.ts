@@ -1,8 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
 import { createDiagram, createStep, insertSteps } from '../../diagram/document/diagramDocument';
-import type { DiagramDocument, DiagramStep } from '../../diagram/document/diagramDocument';
-import { diagramDataBytes, trimDiagramHistory, type DiagramHistory } from './diagramState';
+import {
+  DEFAULT_SIMULATED_VIEW,
+  type DiagramCpRender,
+  type DiagramDocument,
+  type DiagramStep,
+} from '../../diagram/document/diagramDocument';
+import { cpStep } from '../../diagram/document/diagramSteps.fixtures';
+import { DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
+import {
+  diagramDataBytes,
+  isDiagramTurningModel,
+  trimDiagramHistory,
+  type DiagramHistory,
+} from './diagramState';
 import { snapshotEntry } from './snapshotHistory';
 
 /**
@@ -21,6 +33,30 @@ function diagramWith(...steps: DiagramStep[]): DiagramDocument {
 function historyOf(...snapshots: (DiagramDocument | null)[]): DiagramHistory {
   return { past: snapshots.map((snapshot) => snapshotEntry(snapshot, 'edit')), future: [] };
 }
+
+describe('whether Turn Model is on for the step open in Pose', () => {
+  const RENDERS: readonly { render: DiagramCpRender; turns: boolean }[] = [
+    { render: { mode: 'folded-3d', camera: DEFAULT_FOLDED_3D_CAMERA, side: 'front' }, turns: true },
+    { render: { mode: 'simulated', foldPercent: 40, view: DEFAULT_SIMULATED_VIEW }, turns: true },
+    { render: { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 }, turns: false },
+    { render: { mode: 'crease-pattern', rotationDeg: 0 }, turns: false },
+  ];
+
+  it.each(RENDERS)('$render.mode: $turns', ({ render, turns }) => {
+    const open = {
+      diagram: diagramWith(cpStep('step-1', render)),
+      diagramDetail: 'pose' as const,
+      diagramSelectedStepId: 'step-1',
+      diagramPoseTurnModel: true,
+      diagramReadOnly: false,
+    };
+    expect(isDiagramTurningModel(open)).toBe(turns);
+    // Never while it is off, the step is closed, or the diagram cannot change.
+    expect(isDiagramTurningModel({ ...open, diagramPoseTurnModel: false })).toBe(false);
+    expect(isDiagramTurningModel({ ...open, diagramDetail: null })).toBe(false);
+    expect(isDiagramTurningModel({ ...open, diagramReadOnly: true })).toBe(false);
+  });
+});
 
 describe('the diagram history byte cap', () => {
   it('keeps every entry while what they hold fits', () => {

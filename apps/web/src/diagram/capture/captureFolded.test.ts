@@ -25,6 +25,7 @@ import { readDiagram, writeDiagram } from '../document/diagramFile';
 import { diagramPaperStyle } from '../pictures/diagramPaperStyle';
 import { paintScene } from '../pictures/paintDiagramStep';
 import { simulatorSceneStyleKey } from '../../simulator/simulatorExportTarget';
+import { encodeSimulatorShapeState } from '../../simulator/simulatorShape';
 import { heldSpotFor, NO_HELD_SPOTS, type HeldSpotEntry } from '../../cp-workspace/held/heldSpots';
 import { relationsHeldBy } from '../../cp-workspace/held/heldOrder';
 import { layerOrderSceneRelations } from '../../layer-order/engine/layerOrderSceneRelations';
@@ -276,6 +277,73 @@ describe('captureStep, simulated (D19)', () => {
       await captureStep(runtime, request(SIMULATED, { simulateFlat: async () => null }))
     ).toEqual({ status: 'unavailable' });
     expect(await captureStep(runtime, request(SIMULATED))).toEqual({ status: 'unavailable' });
+  });
+
+  describe('given another step’s view (Copy view from)', () => {
+    /** One node off the sheet, one crease turned, as Pose saves them. */
+    const POSITIONS = new Float32Array([0.5, 0, -0.25, 1.5]);
+    const shape = {
+      sheet: 'sk1:sheet',
+      state: encodeSimulatorShapeState(POSITIONS)!,
+      settled: false,
+    };
+    const KEPT: DiagramCpRender = { ...SIMULATED, foldPercent: 75, shape };
+    const given = (render: DiagramCpRender, patch: Partial<CaptureStepRequest>) =>
+      captureStep(fakeCaptureRuntime(), request(render, { viewApplied: true, ...patch }));
+
+    it('is drawn in the positions it keeps, from its new camera, and goes on keeping them', async () => {
+      const simulateShape = vi.fn(async () => sheetWithCrease());
+      const simulateFlat = vi.fn(async () => sheetWithCrease());
+      const result = await given(KEPT, { simulateShape, simulateFlat });
+      const [sheet, opened, view, style] = simulateShape.mock.calls[0]! as unknown as [
+        { id: number },
+        unknown,
+        unknown,
+        unknown,
+      ];
+      expect(sheet.id).toBe(left!.id);
+      expect(opened).toEqual({ sheet: 'sk1:sheet', pins: [], posed: false, state: POSITIONS });
+      expect(view).toEqual(VIEW);
+      expect(style).toEqual(diagramPaperStyle(DEFAULT_DIAGRAM_STYLE));
+      expect(simulateFlat).not.toHaveBeenCalled();
+      if (result.status !== 'captured' || result.captured.kind !== 'picture')
+        throw new Error('captured');
+      // Unsettled as they were saved, at the fold % they were saved at.
+      expect(result.source.render).toEqual(KEPT);
+      expect(result.captured.picture).toMatchObject({ kind: 'scene', paperScale: null });
+    });
+
+    it('is the flat sheet from its new camera at 0% with none kept', async () => {
+      const simulateFlat = vi.fn(async () => sheetWithCrease());
+      const result = await given(SIMULATED, { simulateFlat });
+      expect(simulateFlat).toHaveBeenCalledWith(
+        expect.objectContaining({ id: left!.id }),
+        VIEW,
+        expect.anything()
+      );
+      expect(result).toMatchObject({ status: 'captured', source: { render: SIMULATED } });
+    });
+
+    it('is refused when only Pose has its model, or at 0% a Refresh would draw it', async () => {
+      const scene = vi.fn(async () => sheetWithCrease());
+      const stills = { simulateFlat: scene, simulateShape: scene };
+      const toPose = { status: 'view-refused', needsPose: true };
+      // Folded, and saved before positions were kept, or by another build.
+      const { shape: _none, ...without } = KEPT as Extract<DiagramCpRender, { mode: 'simulated' }>;
+      expect(await given(without, stills)).toEqual(toPose);
+      const another = { ...without, shape: { ...shape, more: 1 } } as DiagramCpRender;
+      expect(await given(another, stills)).toEqual(toPose);
+      expect(await given({ ...another, foldPercent: 0 } as DiagramCpRender, stills)).toEqual({
+        status: 'view-refused',
+      });
+      expect(scene).not.toHaveBeenCalled();
+      // Of another mesh than its sheet has now, which only the simulator can say.
+      const simulateShape = async () => 'mismatch' as const;
+      expect(await given(KEPT, { simulateShape })).toEqual(toPose);
+      expect(await given(KEPT, { simulateShape: async () => null })).toEqual({
+        status: 'unavailable',
+      });
+    });
   });
 });
 

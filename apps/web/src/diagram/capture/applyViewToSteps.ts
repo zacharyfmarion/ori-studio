@@ -4,7 +4,8 @@
  * passed along to each of them (`passedStepViews.ts`), as one undo step.
  *
  * - What each gets is worked out first, every step on the way read whatever
- *   it takes: one given the view in 3D is replayed, or folded, to be read.
+ *   it takes: one given the view in 3D is replayed, or folded, to be read, and
+ *   a simulated one its model put back.
  * - A step that only needs turning has its picture turned as it is
  *   (`turnedFlatPicture.ts`), all of them in one edit. The others are
  *   captured again one at a time, as a Refresh captures them
@@ -37,9 +38,9 @@ import { foldLinesOf } from '../foldLines/foldLinesBetween';
 import { drawsFoldLines } from '../foldLines/foldLineSwitches';
 import {
   APPLY_VIEW_LABEL,
-  heldByLink,
   lightAlike,
   spreadAlike,
+  viewHeldBy,
   withAppliedView,
 } from './applyView';
 import {
@@ -51,7 +52,12 @@ import {
   type StepCaptures,
   type StepsCaptured,
 } from './captureQueue';
-import { passedStepViews, type PassedStepView, type PassedStepViews } from './passedStepViews';
+import {
+  passedStepViews,
+  type PassedStepView,
+  type PassedStepViews,
+  type SourceUnread,
+} from './passedStepViews';
 import { cardsBetween } from './stepCards';
 import { keepStepHold } from './stepHold';
 import { dropStepSolutionCursor } from './stepSolutionCursor';
@@ -86,29 +92,29 @@ interface ViewGiven {
  * Give the view of the step `sourceId`, chosen as `from`, to the steps of
  * `stepIds`, the selection, but itself, and say in one toast what came of it:
  * of one step selected, only what kept it from the view. What each step
- * came to, for the row it was pressed on: `unread` when the source's own view
- * could not be read, and null when there is nothing to say — another run is
- * going, the diagram opens read-only, or it was stopped or taken back before
- * it had done anything.
+ * came to, for the row it was pressed on: why, when the source's own view
+ * could not be read (`SourceUnread`), and null when there is nothing to say —
+ * another run is going, the diagram opens read-only, or it was stopped or
+ * taken back before it had done anything.
  */
 export async function applyViewToSteps(
   sourceId: string,
   stepIds: Iterable<string>,
   from: DiagramViewCopiedFrom
-): Promise<StepsGivenView | 'unread' | null> {
+): Promise<StepsGivenView | SourceUnread | null> {
   const { diagram, diagramReadOnly } = useWorkspaceStore.getState();
   if (!diagram || diagramReadOnly) return null;
   const selected = [...stepIds];
   const asked = new Set(selected.filter((stepId) => stepId !== sourceId));
   const run = beginStepsRun('view', APPLY_VIEW_LABEL, stepsToRead(diagram, sourceId, asked));
   if (!run) return null;
-  let given: ViewGiven | 'unread' | null;
+  let given: ViewGiven | SourceUnread | null;
   try {
     given = await giveView(run, sourceId, asked);
   } finally {
     run.end();
   }
-  if (!given || given === 'unread') return given;
+  if (!given || typeof given === 'string') return given;
   if (!run.stands()) return null;
   sayViewGiven(sourceId, given, { stopped: run.signal.aborted, alone: selected.length === 1 });
   trackViewGiven(sourceId, from, given);
@@ -116,9 +122,9 @@ export async function applyViewToSteps(
 }
 
 /**
- * How many steps it says it has to do from the start: with a source in 3D,
- * those asked for in 3D that their links let take a view, each read by a fold
- * or a replay before any is given it. None else: what only turns is done at
+ * How many steps it says it has to do from the start: with a source in 3D or
+ * Simulated, those asked for shown so that their links let take a view, each
+ * model read before any is given it. None else: what only turns is done at
  * once, and what has to be captured is counted once that is told.
  */
 function stepsToRead(
@@ -126,11 +132,13 @@ function stepsToRead(
   sourceId: string,
   asked: ReadonlySet<string>
 ): number {
-  const in3d = (step: DiagramStep | null) => step && stepViewModeOf(step) === 'folded-3d';
-  if (!in3d(stepById(document, sourceId))) return 0;
+  const source = stepById(document, sourceId);
+  const mode = source && stepViewModeOf(source);
+  if (mode !== 'folded-3d' && mode !== 'simulated') return 0;
   return stepsOf(document).filter((step) => {
-    const render = asked.has(step.id) && in3d(step) ? posedRenderOf(step.source) : null;
-    return render && !heldByLink(render, linkStatusNow(step));
+    const taking = asked.has(step.id) && stepViewModeOf(step) === mode;
+    const render = taking ? posedRenderOf(step.source) : null;
+    return render && !viewHeldBy(render, linkStatusNow(step));
   }).length;
 }
 
@@ -138,7 +146,7 @@ async function giveView(
   run: StepsRun,
   sourceId: string,
   asked: ReadonlySet<string>
-): Promise<ViewGiven | 'unread' | null> {
+): Promise<ViewGiven | SourceUnread | null> {
   const askedOf = (document: DiagramDocument) =>
     stepsOf(document).filter((step) => asked.has(step.id));
   // Whether a step can take the view is its link's to say, told against Edit's sheets.
@@ -148,7 +156,7 @@ async function giveView(
   if (!document || run.signal.aborted) return null;
   const passed = await passedAlong(document, sourceId, asked, run.signal);
   if (!passed) return null;
-  if (passed.status !== 'passed') return 'unread';
+  if (passed.status !== 'passed') return passed.status;
   const { views } = passed;
 
   const steps = new Map(askedOf(document).map((step) => [step.id, step]));
@@ -214,7 +222,7 @@ async function passedAlong(
   const walk = startedWalk(passedStepViews(document, sourceId, asked), {
     now: (step) => {
       const now = stepViewNow(step, 'source');
-      // Folded to be read, the press being for it; a step it is only passed along by is passed over.
+      // Folded, or put back, to be read, the press being for it; a step it is only passed along by is passed over.
       return now.status === 'on-press' && (step.id === sourceId || asked.has(step.id))
         ? { status: 'replay' }
         : now;
@@ -283,8 +291,9 @@ function capturesOf(
       return applied === 'applied';
     },
     captured: (outcome, _asked, stepId) => {
-      // Its creases fold another way than when it was posed: a Refresh first.
-      if (outcome.status === 'view-refused') came(stepId, 'needs-refresh');
+      // Its creases fold another way than when it was posed: a Refresh first. Or its model is not kept.
+      if (outcome.status === 'view-refused')
+        came(stepId, outcome.needsPose ? 'needs-pose' : 'needs-refresh');
       if (outcome.status === 'captured' && !outcome.changed) came(stepId, 'same');
     },
   };

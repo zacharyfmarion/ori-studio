@@ -639,8 +639,9 @@ export type DiagramPictureHand = 'none' | 'pinned' | 'posed';
 export type DiagramTurnedBy = 'stop' | 'slider' | 'typed';
 
 /**
- * What turned a 3D model in Pose since its camera was last captured, for
- * `diagram picture posed`'s `turn_model`: Turn Model's rings, the Step pane's
+ * What turned the model in Pose since its camera was last captured, for
+ * `diagram picture posed`'s `turn_model` (3D), and its `simulate` when a turn
+ * is in the camera saved (Simulated): Turn Model's rings, the Step pane's
  * angle fields, or both. Never an angle.
  */
 export type DiagramTurnModelInput = 'rings' | 'fields' | 'mixed';
@@ -759,8 +760,8 @@ export type DiagramPoseCarryKept = '<50%' | '<90%' | '<100%' | '100%';
  */
 export type DiagramViewCopiedFrom = 'previous' | 'step' | 'selected';
 
-/** How the step a view was copied onto shows its paper: in 3D, folded flat, or as a crease pattern. */
-export type DiagramViewCopiedRender = 'folded_3d' | 'folded_flat' | 'crease_pattern';
+/** How the step a view was copied onto shows its paper: in 3D, folded flat, as a crease pattern, or Simulated. */
+export type DiagramViewCopiedRender = 'folded_3d' | 'folded_flat' | 'crease_pattern' | 'simulated';
 
 /**
  * The workspace a diagram step's Open in… went to: its pattern in Edit, its

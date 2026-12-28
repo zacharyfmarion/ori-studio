@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Pause, Play, RotateCcw, StepForward } from 'lucide-react';
 import type { KnownCreases } from '../../diagram/capture/captureCreases';
-import type { PoseController, SimulatedSave } from '../../diagram/capture/poseController';
+import type { DiagramLinkedPose } from '../../diagram/capture/useDiagramLinkedPose';
 import { useDiagramSimulatedMenu } from '../../diagram/capture/useDiagramSimulatedMenu';
 import type { OwnSimulatorPattern } from '../../diagram/capture/useSimulatedModel';
 import {
@@ -32,8 +32,10 @@ import { Button } from '../ui/Button';
 import { ContextMenu } from '../ui/ContextMenu';
 import { IconButton } from '../ui/IconButton';
 import { Slider } from '../ui/Slider';
+import { PaperFloor } from '../paper/PaperFloor';
 import { DiagramPoseResumeButton } from './DiagramPoseResumeButton';
 import { DiagramPoseStage, type DiagramPoseAnnotations } from './DiagramPoseStage';
+import { DiagramPoseTurnRingsOver, DiagramPoseTurnRingsUnder } from './DiagramPoseTurnRings';
 import styles from './DiagramPoseSimulatedView.module.css';
 
 /** Nothing here needs the canvas element itself: the drag and the wheel are the viewport's. */
@@ -55,6 +57,16 @@ const ignoreCanvas = () => {};
  * whose positions another build meshed differently (`outdated`), with Fold
  * Again beside the line. While it runs it is registered (`registerLiveView`)
  * for the bar's Set Upright.
+ *
+ * With Turn Model on (`turnModel`), Fold's rings round the model and Fold's
+ * floor where the table is, as the 3D view has them (`DiagramPose3dView`):
+ * they follow the frames the solver draws, and are in none of them. A press
+ * near a ring takes it, whatever tool is in hand; any other is the tool's.
+ * The floor comes and goes with the rings, where the 3D view always lays it.
+ * A simulation holds nothing on the table, and its camera is often tipped past
+ * the poles to show it the way up a step wants, which puts the table over the
+ * model: that is worth seeing while the model is turned on it, and only then.
+ * Off, the stage is as it was, with nothing under the canvas.
  *
  * While it runs, the simulator's tools are on its canvas (`pose.hand`):
  * Orbit, Pin and Pull on a small rail in the stage's top-left corner — on a
@@ -78,6 +90,7 @@ export function DiagramPoseSimulatedView({
   wantsSave,
   readFoldedOrder,
   registerLiveView,
+  turnModel = false,
   fallback,
   toolbar,
   toolsSlot,
@@ -93,12 +106,14 @@ export function DiagramPoseSimulatedView({
   style: DiagramStyle;
   /** The annotations to ghost, when they are in step with the stored picture; null otherwise. */
   annotations: DiagramPoseAnnotations | null;
-  onSave: (save: SimulatedSave) => Promise<void>;
+  onSave: DiagramLinkedPose['simulate'];
   /** Whether a save would commit anything, `untouched` the view still the step's own positions. */
   wantsSave: (untouched: boolean) => boolean;
   /** The layers of its finished fold, which it is drawn in the order of while the step's setting is on. */
-  readFoldedOrder?: PoseController['foldedOrder'];
+  readFoldedOrder?: DiagramLinkedPose['foldedOrder'];
   registerLiveView?: (view: SimulatorViewHandle) => () => void;
+  /** Turn Model is on, and the step's pose can change: its rings on the model. */
+  turnModel?: boolean;
   fallback: ReactNode;
   /** The detail's Pose bar, given the transport. */
   toolbar: (transport: ReactNode) => ReactNode;
@@ -121,6 +136,7 @@ export function DiagramPoseSimulatedView({
     onSave,
     wantsSave,
     readFoldedOrder,
+    turnModel,
   });
   // Its folds in the edge pen, as the step's picture paints them.
   const paperStyle = useMemo(() => foldedModelPens(diagramPaperStyle(style)), [style]);
@@ -153,7 +169,8 @@ export function DiagramPoseSimulatedView({
   const live = pose.status === 'ready' || pose.status === 'loading' || pose.status === 'outdated';
   // Set Upright takes the up the view shows, and the hands act on its paper: only once it shows one.
   const ready = pose.status === 'ready';
-  const { viewportRef, hand } = pose;
+  const { viewportRef, hand, turn } = pose;
+  const turnSource = turn.source;
   const phone = useIsPhoneLayout();
   // What a drag does with Pin or Pull in hand, as Simulate says it; under Orbit, Pose's own words.
   const toolId = hand.tools.tool.id;
@@ -161,9 +178,15 @@ export function DiagramPoseSimulatedView({
   useEffect(
     () =>
       ready && registerLiveView
-        ? registerLiveView({ setUpright: () => viewportRef.current?.setUpright() })
+        ? registerLiveView({
+            setUpright: () => {
+              viewportRef.current?.setUpright();
+              // Turn Model counts from the upright it sets, as in the 3D view (L13).
+              turnSource.restart();
+            },
+          })
         : undefined,
-    [ready, registerLiveView, viewportRef]
+    [ready, registerLiveView, viewportRef, turnSource]
   );
   const menu = useDiagramSimulatedMenu(pose);
   // While the tool has something to say its window takes the corner, in place of the orbit's hint.
@@ -206,8 +229,25 @@ export function DiagramPoseSimulatedView({
         <DiagramPoseStage
           status={pose.status}
           hidden={pose.status !== 'ready'}
+          under={
+            turn.up ? (
+              <>
+                <PaperFloor floor={pose.floor} ground="stage" />
+                <DiagramPoseTurnRingsUnder source={turnSource} focus={turn.focus} />
+              </>
+            ) : undefined
+          }
           ghost={ghost}
-          hint={toolWindow ? null : undefined}
+          hint={
+            toolWindow
+              ? null
+              : turn.up
+                ? t(
+                    'panels:diagram.pose.turnHint',
+                    'Drag a ring to turn the model · Drag elsewhere to turn the view'
+                  )
+                : undefined
+          }
           onContextMenu={menu.onContextMenu}
           rail={
             ready && !phone ? (
@@ -248,6 +288,13 @@ export function DiagramPoseSimulatedView({
                 title={toolLabels?.title}
                 toolInput={hand.tools.toolInput}
                 highlights={hand.tools.highlights}
+                // Turn Model's: a press near a ring takes it, and the near halves and the pill under the cube.
+                gesture={turn.gesture}
+                overlay={
+                  turn.up ? (
+                    <DiagramPoseTurnRingsOver source={turnSource} focus={turn.focus} />
+                  ) : undefined
+                }
                 perfSurface="diagram-pose-simulated"
               />
               {pose.held && (

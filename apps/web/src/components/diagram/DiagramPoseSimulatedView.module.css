@@ -43,6 +43,17 @@
   width: 120px;
 }
 
+/*
+ * Narrower on a phone held upright, where at 120px Turn Model's button would
+ * wrap the Pose bar onto a third row. The phone query's width half, as
+ * `platform/phoneLayoutQuery.ts` states it: on its side, a phone has the room.
+ */
+@media (pointer: coarse) and (max-width: 600px) {
+  .scrub {
+    width: 96px;
+  }
+}
+
 /* Wide enough for "100%", so the bar does not shift as the fold moves. */
 .percent {
   min-width: 4ch;

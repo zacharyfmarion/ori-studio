@@ -96,8 +96,8 @@ it('never lists a Fold step’s 3D turn in the Layers inspector, as the Step pan
 
 const t = ((_key: string, fallback: string) => fallback) as never;
 
-/** `step` open in Pose, its verbs `actions`: what the pane reads of a linked pattern's pose. */
-function openLinked(step: DiagramStep, actions: DiagramLinkedPoseAction[]) {
+/** `step` open in Pose, its verbs `actions`, Turn Model on unless said: what the pane reads of a linked pattern's pose. */
+function openLinked(step: DiagramStep, actions: DiagramLinkedPoseAction[], turnModel = true) {
   act(() =>
     publishOpenLinkedPose(step.id, {
       actions,
@@ -106,7 +106,7 @@ function openLinked(step: DiagramStep, actions: DiagramLinkedPoseAction[]) {
       layerOrderEdit: null,
       editLayerOrder: async () => false,
       spatial: null,
-      turnModel: true,
+      turnModel,
       connected: null,
       connectedPreparing: false,
       connectedSpread: null,
@@ -118,7 +118,7 @@ function openLinked(step: DiagramStep, actions: DiagramLinkedPoseAction[]) {
       showAs: async () => true,
       setSide: async () => true,
       setFlipCreases: async () => true,
-      simulate: async () => {},
+      simulate: async () => null,
       wantsSave: () => false,
       spread: null,
       preview: null,
@@ -161,6 +161,30 @@ it('shows a Simulated step’s Folded layer order as the step keeps it, before P
   expect(checked({})).toBe('false');
 });
 
+it('has a Simulated step’s turn too, under what the pane says of its picture, and never in the Layers inspector', () => {
+  const render = { mode: 'simulated' as const, foldPercent: 60, view: DEFAULT_SIMULATED_VIEW };
+  const step = cpStep('step-sim', render);
+  const open = (turnModel: boolean) =>
+    openLinked(
+      step,
+      buildDiagramLinkedPoseActions(
+        { render, readOnly: false, busy: false, solutions: null, turnModel },
+        { t, pose: vi.fn() }
+      ),
+      turnModel
+    );
+  open(true);
+  show(step, false);
+  expect(angles()).not.toBeNull();
+  const light = host!.querySelector('[data-step-light]')!;
+  expect(light.compareDocumentPosition(angles()!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  show(step, true);
+  expect(angles()).toBeNull();
+  open(false);
+  show(step, false);
+  expect(angles()).toBeNull();
+});
+
 describe('a Simulated picture’s line about what the hands left on it (D4)', () => {
   /** `count` faces pinned, at points of the sheet: what a step stores of them. */
   const pinsOf = (count: number) =>
@@ -179,7 +203,8 @@ describe('a Simulated picture’s line about what the hands left on it (D4)', ()
       buildDiagramLinkedPoseActions(
         { render, readOnly: false, busy: false, solutions: null },
         { t, pose: vi.fn() }
-      )
+      ),
+      false
     );
     show(step, main);
     const line = host!.querySelector('[data-simulated-hand]')?.textContent ?? null;
@@ -187,11 +212,13 @@ describe('a Simulated picture’s line about what the hands left on it (D4)', ()
       // Pose's alone, as a flat fold's held face is: the Layers inspector shows none of it.
       expect(host!.textContent).toBe('');
     } else {
-      // Whether its layers go in the finished fold's order, its light (diagram-step-light D6), then the line
-      // when there is one.
+      // Copy view from, whether its layers go in the finished fold's order, the step's light
+      // (diagram-step-light D6), then the line when there is one.
       const light = host!.querySelector('[data-step-light]');
       expect(light).not.toBeNull();
-      expect(host!.textContent).toBe(`PoseFolded layer order${light!.textContent}${line ?? ''}`);
+      const said = `Folded layer order${light!.textContent}${line ?? ''}`;
+      expect(host!.textContent!.endsWith(said)).toBe(true);
+      expect(host!.textContent!.slice(0, -said.length)).toMatch(/^PoseCopy view from/);
     }
     return line;
   }

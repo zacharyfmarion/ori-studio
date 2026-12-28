@@ -62,6 +62,7 @@ import {
   type SimulatorOptions,
   type SimulationRecovery,
   type SolverBackend,
+  type SolverShape,
   type PullOutcome,
 } from '@treemaker/origami-simulator';
 import { foldedOrderOf, type SheetFoldedOrder } from './foldedOrderMatch';
@@ -74,6 +75,7 @@ import {
   type SimulatorPullStart,
   type SimulatorScreenPoint,
 } from './pickQuery';
+import { sampleSheet } from './sheetSamples';
 import {
   facesAtPinPoints,
   pinPointsOf,
@@ -150,6 +152,13 @@ export interface SimulatorLoadOptions {
    * as {@link SimulatorWorkerApi.setFoldedOrder} would. By depth alone when omitted.
    */
   foldedOrder?: SheetFoldedOrder | null;
+  /**
+   * Send the paper with each frame whose framing has just measured it
+   * ({@link SimulatorFramePayload.measured}), for a host that lays something of
+   * its own against paper the GPU keeps: Pose's floor. It is the readback the
+   * framing takes anyway, so it costs none of its own. Off when omitted.
+   */
+  sendMeasured?: boolean;
 }
 
 /** What a new session should look through, when its owner already knows. */
@@ -251,6 +260,20 @@ export interface SimulatorFramePayload {
    * transferred canvas, or when there was nothing to draw.
    */
   bitmap: ImageBitmap | null;
+  /**
+   * The camera the worker drew this frame with, in the pixels it was drawn in:
+   * what a layer over or under this picture has to project through, as
+   * {@link Folded3dMeshFrame.camera} is for a folded mesh's. Null when the main
+   * thread draws the frame, and frames it.
+   */
+  camera: CameraUniforms | null;
+  /**
+   * The paper as the framing measured it for this frame, xyz per vertex, when
+   * the load asked for it (`sendMeasured`): several times a second while the
+   * paper moves and once as it comes to rest, null on every other frame.
+   * Transferred.
+   */
+  measured: ArrayBuffer | null;
   step: number;
   stepsThisTick: number;
   elapsedMs: number;
@@ -341,6 +364,8 @@ export interface SimulatorPinResult {
   dropped: number;
   /** The redrawn frame, in bitmap-present mode. */
   bitmap: ImageBitmap | null;
+  /** The camera it was drawn with; null when the worker draws no frames. */
+  camera: CameraUniforms | null;
 }
 
 /** Folded geometry snapshot handed to the exporters. */
@@ -373,6 +398,8 @@ interface Session {
   view: SessionView;
   /** How the camera takes pins and poses; fixed at load. */
   framing: SimulatorFraming;
+  /** Whether its frames carry the paper as the framing measures it; fixed at load. */
+  sendMeasured: boolean;
   /**
    * Present only when the panel transferred its canvas and the GPU solver was
    * selected: the solver renders straight to that canvas in the worker, so no
@@ -531,12 +558,18 @@ interface ExportSnapshot extends SceneFrame {
   sheetUvs: SheetUvs;
 }
 
-/** A model from a camera, framed in a square: a Diagram step's picture (`stillFrame`, `flatScene`). */
+/** A model from a camera, framed in a square: a Diagram step's picture (`stillFrame`, `flatScene`, `shapeScene`). */
 export interface SimulatorStillSceneOptions extends SimulatorExportSceneOptions {
   /** The camera, as a viewport's orbit holds it. */
   view: OrbitView;
   /** The square the scene is framed in, CSS px. */
   size: number;
+}
+
+/** A model in a shape a step saved (`SimulatorWorkerApi.shapeScene`). */
+export interface SimulatorShapeSceneOptions extends SimulatorStillSceneOptions {
+  /** The layers of the sheet's finished fold, to draw it in the order of; by depth alone when null. */
+  foldedOrder: SheetFoldedOrder | null;
 }
 
 /** A live session's model where it is now (`SimulatorWorkerApi.sessionCapture`). */
@@ -597,9 +630,10 @@ function sceneOfFrame(
 /**
  * A model's positions from a camera, framed on their own shape in a `size`
  * square, with perspective whatever the screen draws: a Diagram step's
- * picture (D19), of the flat sheet (`flatScene`) or of a live session where it
- * is now (`sessionCapture`). One framing for both, so a step captured in Pose at
- * 0% is the picture its headless 0% is, on every machine.
+ * picture (D19), of the flat sheet (`flatScene`), of a shape a step saved
+ * (`shapeScene`) or of a live session where it is now (`sessionCapture`). One
+ * framing for all, so a step captured in Pose at 0% is the picture its
+ * headless 0% is, on every machine.
  */
 function stillFrame(
   positions: Float32Array,
@@ -737,6 +771,13 @@ export interface Folded3dMeshFrame {
    */
   camera: CameraUniforms;
 }
+
+/**
+ * A simulation's frame drawn again with no solver step behind it, for a new
+ * camera or new settings. Its bitmap is null when the worker drew straight to a
+ * transferred canvas.
+ */
+export type SimulatorRedraw = Folded3dMeshFrame;
 
 /**
  * Anything {@link renderGpu} can draw: a solver session, or a static folded mesh.
@@ -1471,6 +1512,7 @@ const api = {
         lastRenderedAt: -Infinity,
       },
       framing: options.framing ?? 'anchor',
+      sendMeasured: options.sendMeasured ?? false,
       // A fresh load counts as the most recent use, so a window that has just
       // opened is the last thing eviction would reach for rather than the first.
       lastUsed: ++useCounter,
@@ -1571,8 +1613,10 @@ const api = {
     const active = sessionFor(token);
     if (!active) return null;
     const { applied, dropped } = applyPins(active, faces);
-    const bitmap = active.gpuRender ? await renderGpu(active.gpuRender, active.view) : null;
-    const result: SimulatorPinResult = { applied, dropped, bitmap };
+    const { bitmap, camera } = active.gpuRender
+      ? await renderGpuFrame(active.gpuRender, active.view)
+      : { bitmap: null, camera: null };
+    const result: SimulatorPinResult = { applied, dropped, bitmap, camera };
     return bitmap ? transfer(result, [bitmap]) : result;
   },
 
@@ -1757,6 +1801,7 @@ const api = {
     active.backend.setFoldPercent(0);
     active.foldPercent = 0;
     active.clock.reset();
+    measureAgain(active);
   },
 
   /**
@@ -1920,18 +1965,87 @@ const api = {
    * (D19). At rest a model is its original positions.
    */
   flatScene(fold: FoldDocument, options: SimulatorStillSceneOptions): PaperScene | null {
-    // Prepared afresh, not through `preparedModels`: that small cache is the
-    // live windows', and a step's capture must not evict one of theirs.
-    const prepared = prepareFoldModel(foldScaledForSolver(fold), {
-      triangulate: true,
-      auxLines: true,
-    });
-    const { originalPositions } = new OrigamiModel(prepared);
+    const { prepared, originalPositions } = stillModel(fold);
     // In no order: a flat sheet's layers lie beside each other, not over.
     return sceneOfFrame(
       stillFrame(originalPositions, prepared, originalPositions, options.view, options.size, null),
       options
     );
+  },
+
+  /**
+   * A model's scene in a shape it was saved in, from a camera, with no session
+   * and no solver: a Diagram step shown as Simulated, given another step's
+   * view (Copy view from) with nothing folded again. At the camera it was
+   * saved at it is the picture {@link sessionCapture} took with the shape.
+   * `mismatch` for a shape of another sheet, or of another mesh of this one,
+   * as {@link restoreShape} says it.
+   */
+  shapeScene(
+    fold: FoldDocument,
+    shape: SimulatorShape,
+    options: SimulatorShapeSceneOptions
+  ): PaperScene | 'mismatch' | null {
+    const model = stillModel(fold);
+    const { prepared, originalPositions } = model;
+    const solverShape = savedSolverShape(model, shape);
+    if (!solverShape) return 'mismatch';
+    return sceneOfFrame(
+      stillFrame(
+        shapePositions(model, solverShape),
+        prepared,
+        originalPositions,
+        options.view,
+        options.size,
+        foldedOrderIn(model, options.foldedOrder)
+      ),
+      options
+    );
+  },
+
+  /**
+   * Where `places` on the flat sheet (`sheetSamples.ts`) are in a shape it was
+   * saved in, or on the sheet itself for none, with no session and no solver:
+   * the paper a view is carried by between two steps shown as Simulated.
+   * `mismatch` as {@link shapeScene} says it.
+   */
+  shapeSamples(
+    fold: FoldDocument,
+    shape: SimulatorShape | null,
+    places: Float32Array
+  ): Float32Array | 'mismatch' {
+    const model = stillModel(fold);
+    const { prepared, originalPositions } = model;
+    let positions = originalPositions;
+    if (shape) {
+      const solverShape = savedSolverShape(model, shape);
+      if (!solverShape) return 'mismatch';
+      positions = shapePositions(model, solverShape);
+    }
+    const samples = sampleSheet(
+      { flat: originalPositions, positions, triangles: prepared.indices },
+      places
+    );
+    return transfer(samples, [samples.buffer as ArrayBuffer]);
+  },
+
+  /**
+   * Where `places` on the flat sheet are in a live session's model now, as
+   * {@link shapeSamples} says of a saved one. Null when the session has gone.
+   */
+  sessionSamples(places: Float32Array, token?: SimulatorSessionToken): Float32Array | null {
+    const active = sessionFor(token);
+    if (!active) return null;
+    const { prepared, originalPositions } = active.model;
+    const samples = sampleSheet(
+      {
+        flat: originalPositions,
+        positions: picturedPositions(active),
+        triangles: prepared.indices,
+      },
+      places
+    );
+    return transfer(samples, [samples.buffer as ArrayBuffer]);
   },
 
   /**
@@ -1946,23 +2060,11 @@ const api = {
     const active = sessionFor(options.token);
     if (!active) return null;
     if (options.keepPull && active.backend.pulling) letGo(active, 'keep');
-    const prepared = active.model.prepared;
-    const { originalPositions } = active.model;
-    // At 0% the model is its flat sheet, drawn from where it started rather
-    // than from the solver's float noise around it — noise that can split a
-    // face the flat sheet draws whole, so a step posed back to 0% would not be
-    // the picture `flatScene` gives it. Unless something holds it off the
-    // sheet: pins keep their faces where they were pinned, through a scrub
-    // back to 0%, and a pull (in the hand or kept) is not the fold target.
-    const flat = active.foldPercent === 0 && !active.backend.posed && !active.pinnedNodes;
-    let positions = originalPositions;
-    if (!flat) {
-      positions = new Float32Array(prepared.vertexCount * 3);
-      active.backend.readPositions(positions);
-    }
+    const { prepared, originalPositions } = active.model;
+    const flat = picturedFlat(active);
     const scene = sceneOfFrame(
       stillFrame(
-        positions,
+        picturedPositions(active),
         prepared,
         originalPositions,
         options.view,
@@ -2003,29 +2105,25 @@ const api = {
   async setCamera(
     camera: SimulatorCamera,
     token?: SimulatorSessionToken
-  ): Promise<ImageBitmap | null> {
+  ): Promise<SimulatorRedraw | null> {
     const active = sessionFor(token);
     if (!active) return null;
     perf.cameraCalls += 1;
     active.view.view = camera.view;
     active.view.width = camera.width;
     active.view.height = camera.height;
-    if (!active.gpuRender) return null;
-    const bitmap = await renderGpu(active.gpuRender, active.view);
-    return bitmap ? transfer(bitmap, [bitmap]) : null;
+    return active.gpuRender ? drawFrame(active.gpuRender, active.view) : null;
   },
 
   /** Update render settings (colours, faces/edges/lighting, x-ray) and redraw. */
   async setRenderSettings(
     settings: RenderSettings,
     token?: SimulatorSessionToken
-  ): Promise<ImageBitmap | null> {
+  ): Promise<SimulatorRedraw | null> {
     const active = sessionFor(token);
     if (!active) return null;
     active.view.settings = settings;
-    if (!active.gpuRender) return null;
-    const bitmap = await renderGpu(active.gpuRender, active.view);
-    return bitmap ? transfer(bitmap, [bitmap]) : null;
+    return active.gpuRender ? drawFrame(active.gpuRender, active.view) : null;
   },
 
   /**
@@ -2037,13 +2135,11 @@ const api = {
   async setFoldedOrder(
     order: SheetFoldedOrder | null,
     token?: SimulatorSessionToken
-  ): Promise<ImageBitmap | null> {
+  ): Promise<SimulatorRedraw | null> {
     const active = sessionFor(token);
     if (!active) return null;
     applyFoldedOrder(active, order);
-    if (!active.gpuRender) return null;
-    const bitmap = await renderGpu(active.gpuRender, active.view);
-    return bitmap ? transfer(bitmap, [bitmap]) : null;
+    return active.gpuRender ? drawFrame(active.gpuRender, active.view) : null;
   },
 
   /**
@@ -2161,7 +2257,7 @@ const api = {
     // bitmap requests. Existing camera-only callers retain the stored style.
     if (settings) mesh.view.settings = settings;
     if (fills !== undefined) mesh.source.setFaceFills(fills);
-    return drawFolded3dMesh(mesh);
+    return drawFrame(mesh.source, mesh.view);
   },
 
   /** Change a folded figure's colours or style, and `fills` as above, and redraw it. */
@@ -2174,7 +2270,7 @@ const api = {
     if (!mesh) return null;
     mesh.view.settings = settings;
     if (fills !== undefined) mesh.source.setFaceFills(fills);
-    return drawFolded3dMesh(mesh);
+    return drawFrame(mesh.source, mesh.view);
   },
 
   /** Drop one mesh, when its window unmounts or its figure is deleted. */
@@ -2219,19 +2315,25 @@ async function readFrame(
   };
 
   // GPU-render mode: the worker draws straight to the transferred canvas. No
-  // positions cross to the main thread at all -- the whole point of this path.
+  // positions cross to the main thread for the drawing -- the whole point of
+  // this path. A host that asked for them gets the ones the framing read back
+  // anyway (`sendMeasured`).
   if (active.gpuRender) {
-    const framed = followFit(active.gpuRender, active.view, tick.converged);
-    const bitmap = await renderGpu(active.gpuRender, active.view);
-    const payload = {
+    const { arrived, measured } = followFit(active.gpuRender, active.view, tick.converged);
+    const { bitmap, camera } = await renderGpuFrame(active.gpuRender, active.view);
+    const paper = active.sendMeasured && measured ? (measured.buffer as ArrayBuffer) : null;
+    const payload: SimulatorFramePayload = {
       positions: null,
       colors: null,
       renderedInWorker: true,
       bitmap,
-      framed,
+      camera,
+      measured: paper,
+      framed: arrived,
       ...scalars,
     };
-    return bitmap ? transfer(payload, [bitmap]) : payload;
+    const moved = [bitmap, paper].filter((part) => part !== null);
+    return moved.length > 0 ? transfer(payload, moved) : payload;
   }
 
   const floats = active.model.positions.length;
@@ -2254,6 +2356,8 @@ async function readFrame(
       colors: colors ? (colors.buffer as ArrayBuffer) : null,
       renderedInWorker: false,
       bitmap: null,
+      camera: null,
+      measured: null,
       // The canvas-2D path frames on the main thread, and redraws there until
       // its own camera arrives.
       framed: true,
@@ -2632,9 +2736,9 @@ export function drawnCamera(
     : cameraUniforms(state.view, state.center, state.radius, width, height);
 }
 
-/** A folded figure's frame and the camera it was drawn with, ready to transfer. */
-async function drawFolded3dMesh(mesh: MeshSession): Promise<Folded3dMeshFrame> {
-  const frame = await renderGpuFrame(mesh.source, mesh.view);
+/** One frame and the camera it was drawn with, ready to transfer. */
+async function drawFrame(source: MeshRenderSource, state: SessionView): Promise<Folded3dMeshFrame> {
+  const frame = await renderGpuFrame(source, state);
   return frame.bitmap ? transfer(frame, [frame.bitmap]) : frame;
 }
 
@@ -2708,24 +2812,40 @@ async function renderGpuFrame(
  * Frame the shape as it is, eased (`framingFollow`), and say whether the
  * camera has arrived. The positions are read back only when a measure is due —
  * a few times a second while the model moves, and once when it settles — so the
- * render path stays free of readbacks in between.
+ * render path stays free of readbacks in between. `measured` is what was read
+ * for this frame, null when no measure was due.
  */
-function followFit(solver: WebglSolver, state: SessionView, settled: boolean): boolean {
+function followFit(
+  solver: WebglSolver,
+  state: SessionView,
+  settled: boolean
+): { arrived: boolean; measured: Float32Array | null } {
   state.framing ??= createFramingFollow();
+  let measured: Float32Array | null = null;
   const { framing, arrived } = followFraming(
     state.framing,
     nowMs(),
     () => {
-      const positions = new Float32Array(solver.vertexCount * 3);
-      solver.readPositions(positions);
-      return framingOf(positions, state.framing?.anchor);
+      measured = new Float32Array(solver.vertexCount * 3);
+      solver.readPositions(measured);
+      return framingOf(measured, state.framing?.anchor);
     },
     settled
   );
   state.center = [framing.center[0], framing.center[1], framing.center[2]];
   state.radius = framing.radius;
   state.fitted = true;
-  return arrived;
+  return { arrived, measured };
+}
+
+/**
+ * Have the next frame measure the paper, whenever it was last measured. Paper
+ * put somewhere at once — flat, or in a stored shape — can already be at rest,
+ * and a shape that settled before is otherwise not measured again so soon: the
+ * camera would stay on the paper as it was.
+ */
+function measureAgain(active: Session): void {
+  (active.view.framing ??= createFramingFollow()).measuredSettled = false;
 }
 
 /**
@@ -2772,15 +2892,18 @@ function applyPins(
   return { applied: pinned.size, dropped: new Set(faces).size - pinned.size };
 }
 
-/** Take up a finished fold's layer order, matched to this session's own triangles, or none. */
+/** Take up a finished fold's layer order, or none, for every picture and pick of a session. */
 function applyFoldedOrder(active: Session, order: SheetFoldedOrder | null): void {
-  active.foldedOrder =
-    order &&
-    foldedOrderOf(order, {
-      flat: active.model.originalPositions,
-      triangles: active.model.prepared.indices,
-    });
+  active.foldedOrder = foldedOrderIn(active.model, order);
   active.gpuRender?.setFoldedOrder(active.foldedOrder);
+}
+
+/** A finished fold's layer order, matched to a model's own triangles; null for none. */
+function foldedOrderIn(
+  { prepared, originalPositions }: OrigamiModel,
+  order: SheetFoldedOrder | null
+): FoldedOrder | null {
+  return order && foldedOrderOf(order, { flat: originalPositions, triangles: prepared.indices });
 }
 
 /** What a press on a session's paper is tested against: the paper as its pictures show it. */
@@ -2794,14 +2917,44 @@ function pickTopologyOf(active: Session): PickTopology {
 
 /** The flat sheet's order and key, once per session. */
 function sheetOf(active: Session): SimulatorSheet {
-  const { prepared } = active.model;
-  active.sheet ??= simulatorSheetOf({
-    flat: active.model.originalPositions,
+  return (active.sheet ??= modelSheetOf(active.model));
+}
+
+/** A model's flat sheet: its order and key. */
+function modelSheetOf({
+  prepared,
+  originalPositions,
+}: Pick<OrigamiModel, 'prepared' | 'originalPositions'>): SimulatorSheet {
+  return simulatorSheetOf({
+    flat: originalPositions,
     triangles: prepared.indices,
     edges: prepared.edgesVertices,
     creases: prepared.creaseParams,
   });
-  return active.sheet;
+}
+
+/** A shape a step saved, as `model`'s solver holds one; null for a shape of another sheet, or of another mesh of this one. */
+function savedSolverShape(model: OrigamiModel, shape: SimulatorShape): SolverShape | null {
+  const sheet = modelSheetOf(model);
+  return sheet.key !== null && sheet.key === shape.sheet ? solverShapeOf(sheet, shape.state) : null;
+}
+
+/** Where a shape has each node, as both solvers hold them: a shape is each node's way from the flat sheet. */
+function shapePositions({ originalPositions }: OrigamiModel, shape: SolverShape): Float32Array {
+  return originalPositions.map((flat, at) => flat + shape.offsets[at]!);
+}
+
+/**
+ * A model for a step's paper with no session (`flatScene`, `shapeScene`,
+ * `shapeSamples`): prepared as a load prepares one, but afresh, not through
+ * `preparedModels`.
+ * That small cache is the live windows', and a step's capture must not evict
+ * one of theirs.
+ */
+function stillModel(fold: FoldDocument): OrigamiModel {
+  return new OrigamiModel(
+    prepareFoldModel(foldScaledForSolver(fold), { triangulate: true, auxLines: true })
+  );
 }
 
 function pinSheetOf(active: Session): SimulatorPinSheet {
@@ -2831,6 +2984,26 @@ function shapeOf(active: Session): SimulatorShapeRead {
   };
 }
 
+/**
+ * Whether a session is its flat sheet, for a step's picture: at 0%, drawn from
+ * where it started rather than from the solver's float noise around it — noise
+ * that can split a face the flat sheet draws whole, so a step posed back to 0%
+ * would not be the picture `flatScene` gives it. Unless something holds it off
+ * the sheet: pins keep their faces where they were pinned, through a scrub
+ * back to 0%, and a pull (in the hand or kept) is not the fold target.
+ */
+function picturedFlat(active: Session): boolean {
+  return active.foldPercent === 0 && !active.backend.posed && !active.pinnedNodes;
+}
+
+/** Where a step's picture has each node of a session's model: its flat sheet ({@link picturedFlat}), or as the solver holds it. */
+function picturedPositions(active: Session): Float32Array {
+  if (picturedFlat(active)) return active.model.originalPositions;
+  const positions = new Float32Array(active.model.prepared.vertexCount * 3);
+  active.backend.readPositions(positions);
+  return positions;
+}
+
 /** The flat sheet as a session's shape: every node where it started, every crease unfolded. */
 function flatShapeOf(active: Session): SimulatorShapeRead {
   const read = shapeOf(active);
@@ -2852,6 +3025,7 @@ function restore(
     active.foldPercent = foldPercent;
     active.clock.reset();
     holdFraming(active, false);
+    measureAgain(active);
     return { pins: [], posed: false };
   }
   // Everything checked before anything changes: a mismatch leaves the paper be.
@@ -2869,6 +3043,7 @@ function restore(
   active.poseKept = shape.posed;
   // The restored shape is framed afresh, held by nothing.
   holdFraming(active, false);
+  measureAgain(active);
   // Read at rest, so at rest: nothing steps it until something changes.
   active.clock.markSettled();
   return { pins: faces, posed: shape.posed };

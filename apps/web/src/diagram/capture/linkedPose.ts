@@ -42,6 +42,7 @@ import {
   type DiagramFlatRender,
   type DiagramLayerSpread,
   type DiagramSavedShape,
+  type DiagramSimulatedRender,
   type DiagramSimulatedView,
   type DiagramSpreadStarts,
   type DiagramStyle,
@@ -54,9 +55,12 @@ import {
   capturedSpreadFailed,
   defaultCaptureCamera,
   flatStill,
+  recaptureSimulated,
+  simulatedViewRefused,
   type CapturedPicture,
-  type SimulateFlat,
+  type SimulatedStills,
   type StillScene,
+  type ViewRefused,
 } from './captureFolded';
 import type {
   AppliedLayerOrder,
@@ -167,10 +171,11 @@ export type LinkedPoseResult =
   | { status: 'order-refused' }
   /**
    * Another step's view (`apply-view`) that the step cannot take as it is
-   * now: shown another way, in Perspective, or its creases folding the other
-   * way since it was posed. Nothing was folded, and it keeps its picture.
+   * now: shown another way, in Perspective, its creases folding the other
+   * way since it was posed, or Simulated with no positions kept to draw it
+   * in. Nothing was folded, and it keeps its picture.
    */
-  | { status: 'view-refused' };
+  | ViewRefused;
 
 /** A flat fold's layer orders as the search knows them: how many found, and whether there may be more. */
 export interface FlatSolutions {
@@ -180,7 +185,7 @@ export interface FlatSolutions {
   none: boolean;
 }
 
-export interface LinkedPoseInput {
+export interface LinkedPoseInput extends SimulatedStills {
   document: OristudioCpDocumentSnapshot;
   creases: StepCreases;
   /**
@@ -192,8 +197,6 @@ export interface LinkedPoseInput {
   /** The poses the step remembers for its other ways of showing (D19). */
   remembered?: DiagramCpSource['remembered'];
   style: DiagramStyle;
-  /** The simulator, for showing the pattern Simulated (D19). */
-  simulateFlat?: SimulateFlat;
   /**
    * The spreads a flat fold starts with — a new flat pose, Spread Layers
    * turned on, a kind chosen — the nearest earlier step's, so a diagram's
@@ -238,6 +241,7 @@ export async function poseLinkedStep(
     remembered,
     style,
     simulateFlat,
+    simulateShape,
     spreadStart = DEFAULT_SPREAD_STARTS,
     layerOrder = null,
     carry,
@@ -421,6 +425,20 @@ export async function poseLinkedStep(
     return { status: 'posed', render, picture, noLayerOrder: false };
   };
 
+  /**
+   * The simulator's model from another step's camera with no live solver up,
+   * in the positions the step keeps (`recaptureSimulated`), which stay with
+   * it: with one up, Pose turns that and saves it (`openSimulatorOf`).
+   */
+  const simulatedKept = async (posed: DiagramSimulatedRender): Promise<LinkedPoseResult> => {
+    const stills = { simulateFlat, simulateShape };
+    const picture = await recaptureSimulated(stills, creases, posed, style);
+    if (picture === 'not-kept') return simulatedViewRefused(posed);
+    return picture
+      ? { status: 'posed', render: posed, picture, noLayerOrder: false }
+      : { status: 'unavailable' };
+  };
+
   if (request.verb === 'simulate') {
     // Nothing folded to keep: the simulator has its own model.
     session.dispose();
@@ -443,9 +461,10 @@ export async function poseLinkedStep(
     // Another step's view and layer spread, on the step only as it is shown
     // now: a 3D camera through its 3D fold, a flat side and turn through its
     // held fold (a change of side as Turn Over makes one), a crease pattern's
-    // turn and side.
+    // turn and side, a simulation's camera.
     const applied = withAppliedView(render, request.view);
     if (applied?.mode === 'crease-pattern') return creasePattern(applied);
+    if (applied?.mode === 'simulated') return simulatedKept(applied);
     if (!applied || (applied.mode === 'folded-3d') !== spatialRoute)
       return { status: 'view-refused' };
     if (applied.mode === 'folded-flat') return flat(applied);

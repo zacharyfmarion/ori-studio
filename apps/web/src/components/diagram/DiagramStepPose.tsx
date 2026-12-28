@@ -60,19 +60,22 @@ interface SideChoice {
  *   asks. How it is shown is Show as, at the top of the pane (D19).
  * - **A Fold step:** the same, but its layer order, which is the sequence's
  *   (`useDiagramFoldStepPose`; plan D17).
- * - **Either's 3D picture, while Turn Model is on:** the model's turn as
- *   three angles, after every other row (`DiagramPoseTurnFields`;
- *   `implementation-plans/pose-floor-rotation.md`, L8).
+ * - **Either's 3D picture, and a linked pattern's Simulated one, while Turn
+ *   Model is on:** the model's turn as three angles, after every other row
+ *   (`DiagramPoseTurnFields`; `implementation-plans/pose-floor-rotation.md`,
+ *   L8).
  * - **A step shown Folded in 3D or Simulated:** its light — the diagram's,
  *   its own, or none — after the spread rows and before Turn Model's angles
  *   (`DiagramStepLight`; `implementation-plans/diagram-step-light.md`, D6).
- * - **A linked pattern's Simulated picture:** before its light, whether its
- *   layers are drawn in the finished fold's order (`DiagramFoldedOrderRow`;
- *   `implementation-plans/simulated-folded-order.md`); after it, what the
- *   simulator's hands left on it, as a line to read — "Pinned: 3 faces ·
- *   Pulled by hand" — which says why Reset or Show as would change more than
- *   the camera (`implementation-plans/diagram-pose-simulator-tools.md`, D4).
- *   Read from the step's record, so it stays true as each pin or pull is
+ * - **A linked pattern's Simulated picture:** Copy view from, as its other
+ *   pictures have
+ *   (`implementation-plans/diagram-simulated-copy-view-and-turn-model.md`);
+ *   whether its layers are drawn in the finished fold's order
+ *   (`DiagramFoldedOrderRow`; `implementation-plans/simulated-folded-order.md`);
+ *   and what the simulator's hands left on it, as a line to read — "Pinned: 3
+ *   faces · Pulled by hand" — which says why Reset or Show as would change
+ *   more than the camera (`implementation-plans/diagram-pose-simulator-tools.md`,
+ *   D4). Read from the step's record, so it stays true as each pin or pull is
  *   committed; its verbs are the bar's and the canvas's.
  *
  * Enlarged is not Pose's (Zach's review of #436, 2026-10-08): Pose draws an
@@ -137,9 +140,7 @@ export function DiagramStepPose({
   // held in Perspective, so turning it on below moves nothing. Pose's alone: never in `main`.
   const copyViewRow = (render: DiagramCpRender, perspective: boolean) =>
     !main &&
-    (render.mode === 'folded-3d' ||
-      render.mode === 'folded-flat' ||
-      render.mode === 'crease-pattern') && (
+    render.mode !== 'defox' && (
       <DiagramCopyViewFromRow
         key={step.id}
         step={step}
@@ -255,6 +256,7 @@ export function DiagramStepPose({
     const hand = simulatedHandLine(t, shapeHandOf(render.shape));
     return section(
       <>
+        {copyViewRow(render, false)}
         <DiagramFoldedOrderRow stepId={step.id} stored={render.foldedOrder === true} />
         <DiagramStepLight step={step} />
         {hand && (
@@ -262,6 +264,7 @@ export function DiagramStepPose({
             {hand}
           </p>
         )}
+        {linkedPose.turnModel && <DiagramPoseTurnFields stepId={step.id} />}
       </>
     );
   }

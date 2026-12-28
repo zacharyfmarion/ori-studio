@@ -146,6 +146,7 @@ import {
 } from '../../cp-workspace/folded/foldedFigureHandles';
 import { foldedFigureGesture } from '../../cp-workspace/folded/foldedFigureGesture';
 import { foldedSourceBounds } from '../../cp-workspace/folded/foldedFigureStaleness';
+import { foldedRenderSnapshot } from '../../cp-workspace/folded/foldedRenderSnapshot.fixtures';
 import {
   deleteFoldedFigure,
   refoldFoldedFigure,
@@ -203,12 +204,7 @@ function kernelSource(): OristudioCpFoldSource {
 }
 
 function picture(handle: number): OristudioCpFoldedRenderSnapshot {
-  return {
-    schema_version: 1,
-    fixture: null,
-    pass: `fold ${handle}`,
-    primitives: [],
-  } as OristudioCpFoldedRenderSnapshot;
+  return foldedRenderSnapshot(`fold ${handle}`);
 }
 
 function snapshot(

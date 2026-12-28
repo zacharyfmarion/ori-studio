@@ -6,7 +6,10 @@ import {
   type SheetPoint,
   type SimulatorShape,
 } from '../../simulator/simulatorShape';
+import { DEFAULT_SIMULATED_VIEW } from '../document/diagramDocument';
 import {
+  redrawnOutsidePose,
+  redrawnShapeOf,
   savedShapeOf,
   shapeHandOf,
   simulatorShapeOf,
@@ -98,6 +101,25 @@ describe('a simulated step’s saved positions', () => {
     const over = { ...kept!, pins: encodeSheetPoints([[0.5, 0.5, 0]]) };
     expect(savedShapeOf(over)).not.toBeNull();
     expect(simulatorShapeOf(over)).toBeNull();
+  });
+
+  it('are what its picture is drawn again in, with nothing folded: or at 0% with none, its flat sheet', () => {
+    const at = (foldPercent: number, shape?: object) =>
+      ({ mode: 'simulated', foldPercent, view: DEFAULT_SIMULATED_VIEW, shape }) as Parameters<
+        typeof redrawnShapeOf
+      >[0];
+    const saved = storedSimulatedShape(HANDLED, true)!;
+    expect(redrawnShapeOf(at(60, saved))).toEqual(simulatorShapeOf(saved));
+    // Pinned on its way back to 0%, it is not flat there.
+    expect(redrawnShapeOf(at(0, saved))).toEqual(simulatorShapeOf(saved));
+    expect(redrawnShapeOf(at(0))).toBeNull();
+    expect(redrawnShapeOf(at(60))).toBe('not-kept');
+    // Another build's, or damaged: only Pose, folding it again, has one.
+    expect(redrawnShapeOf(at(0, { ...saved, sheet: 'sk2:sheet' }))).toBe('not-kept');
+    expect(redrawnShapeOf(at(60, { ...saved, state: 'ss1:AAA' }))).toBe('not-kept');
+    // The two answers to one question never disagree where the positions decode.
+    for (const render of [at(60, saved), at(0, saved), at(0), at(60)])
+      expect(redrawnOutsidePose(render)).toBe(redrawnShapeOf(render) !== 'not-kept');
   });
 
   it('read as settled when unsaid', () => {
