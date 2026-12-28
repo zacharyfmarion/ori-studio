@@ -286,6 +286,7 @@
       "layerOrderSolution": "Решение {{number}}",
       "layerOrderUndetermined": "Не удалось определить порядок слоёв этой модели.",
       "layerOrderWaiting": "Порядок слоёв сейчас ищется",
+      "paperNeedsLayerOrder": "У этой складки нет порядка слоёв, поэтому её нельзя показать как бумагу",
       "pitch": "Наклон",
       "placement": "Положение",
       "pose": "Положение",

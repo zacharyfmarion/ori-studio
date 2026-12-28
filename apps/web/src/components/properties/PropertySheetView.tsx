@@ -44,6 +44,7 @@ import {
   FieldRow,
   NumberRow,
   SegmentedRow,
+  type SegmentedRowOption,
   SelectRow,
   SliderRow,
   StackedRow,
@@ -93,6 +94,13 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
 const CREDITS: Record<PropertyCredit, ComponentType> = {
   'affine-spread': AffineSpreadCredit,
 };
+
+/** A segmented field's options as a control takes them: one held back is greyed, its reason the tooltip. */
+function segmentedOptions(field: SegmentedField): SegmentedRowOption[] {
+  return field.options.map(({ id, label, reason }) =>
+    reason === undefined ? { id, label } : { id, label, disabled: true, tooltip: reason }
+  );
+}
 
 /** A field's credit, or nothing for a field that names none. */
 function creditOf(credit: PropertyCredit | undefined): ReactNode {
@@ -301,7 +309,7 @@ function FieldView({
           help={field.help}
           aside={creditOf(field.credit)}
           value={field.value}
-          options={field.options}
+          options={segmentedOptions(field)}
           disabled={disabled}
           title={title}
           onChange={(next) => {
@@ -540,7 +548,7 @@ function StackedSegmentedFieldView({
         aria-labelledby={labelId}
         value={field.value}
         disabled={disabled}
-        options={field.options.map((option) => ({ value: option.id, label: option.label }))}
+        options={segmentedOptions(field).map(({ id, ...option }) => ({ value: id, ...option }))}
         onChange={(next) => {
           if (next === field.value) return;
           field.commit(next);

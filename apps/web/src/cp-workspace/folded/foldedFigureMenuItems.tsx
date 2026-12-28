@@ -30,6 +30,8 @@ export function choiceMenuItems(
           id: option.id,
           label: option.label,
           checked: option.checked,
+          disabled: option.disabled,
+          hint: option.hint,
           keepOpen: options.keepOpen,
           onSelect: option.run,
         }
@@ -37,6 +39,8 @@ export function choiceMenuItems(
           kind: 'action',
           id: option.id,
           label: option.label,
+          disabled: option.disabled,
+          hint: option.hint,
           onSelect: option.run,
         }
   );

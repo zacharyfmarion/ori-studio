@@ -262,6 +262,7 @@
       "layerOrderSolution": "Lösung {{number}}",
       "layerOrderUndetermined": "Die Lagenfolge dieses Modells konnte nicht bestimmt werden.",
       "layerOrderWaiting": "Seine Lagenfolge wird gerade gesucht",
+      "paperNeedsLayerOrder": "Diese Faltung hat keine Lagenfolge, also lässt sie sich nicht als Papier darstellen",
       "pitch": "Neigung",
       "placement": "Position",
       "pose": "Pose",
