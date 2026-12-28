@@ -21,6 +21,8 @@ use oristudio_geometry::{convex, outline};
 
 use super::change::Point;
 use crate::import::ImportedPattern;
+use crate::landmarks::distance_to_segment;
+use crate::numerics::MIN_FEATURE;
 use crate::pattern::FaceId;
 use crate::sheet_faces::SheetFaces;
 use crate::unordered::Unordered;
@@ -190,21 +192,52 @@ impl Painted {
     fn showing(&self, unordered: &Unordered) -> BTreeSet<[usize; 2]> {
         let places = &unordered.geometry().isometries;
         let mut pairs = BTreeSet::new();
-        for (stack, middle) in stacks(unordered) {
-            let last_painted = |&face: &usize| {
-                let there = places[face].inverse().apply(middle);
-                let mut pieces = self.pieces[face].iter().rev();
-                let (when, _) =
-                    pieces.find(|(_, piece)| outline::point_in_polygon(there, piece))?;
-                Some((when, face))
+        for (stack, cell) in stacks(unordered) {
+            let on_paper = |at: Point| {
+                let faces = stack.iter();
+                faces.map(move |&face| (face, places[face].inverse().apply(at)))
             };
-            if let Some((_, front)) = stack.iter().filter_map(last_painted).max() {
+            if let Some(front) = places_in(cell).find_map(|at| self.last_at(on_paper(at))) {
                 let behind = stack.into_iter().filter(|&face| face != front);
                 pairs.extend(behind.map(|behind| [front, behind]));
             }
         }
         pairs
     }
+
+    /// The face painted last of those that lie at one place, each given with
+    /// the point of it that does. None when none is painted there, or where a
+    /// piece ends: pictures are kept rounded, so it can be on either side.
+    fn last_at(&self, faces: impl Iterator<Item = (usize, Point)>) -> Option<usize> {
+        let mut last = None;
+        for (face, at) in faces {
+            for (when, piece) in &self.pieces[face] {
+                if is_at_edge(at, piece) {
+                    return None;
+                }
+                if outline::point_in_polygon(at, piece) {
+                    last = last.max(Some((*when, face)));
+                }
+            }
+        }
+        last.map(|(_, face)| face)
+    }
+}
+
+/// The middle of a convex polygon, then halfway from there to each corner.
+fn places_in(polygon: &[Point]) -> impl Iterator<Item = Point> + '_ {
+    let middle = convex::centroid(polygon);
+    let halfway = middle.into_iter().flat_map(|middle| {
+        let corners = polygon.iter();
+        corners.map(move |corner| [0, 1].map(|k| (middle[k] + corner[k]) / 2.0))
+    });
+    middle.into_iter().chain(halfway)
+}
+
+fn is_at_edge(at: Point, outline: &[Point]) -> bool {
+    let next = outline.iter().cycle().skip(1);
+    let mut edges = outline.iter().zip(next);
+    edges.any(|(&a, &b)| distance_to_segment(at, a, b) < MIN_FEATURE)
 }
 
 /// Which faces a picture shows lying on which, by the pattern's faces.
@@ -248,14 +281,14 @@ impl Lying {
     }
 }
 
-/// Wherever faces lie on one another: all that do, by position, and a point
-/// there in the model frame.
-fn stacks(unordered: &Unordered) -> impl Iterator<Item = (Vec<usize>, Point)> + '_ {
+/// Wherever faces lie on one another: all that do, by position, and where in
+/// the model frame.
+fn stacks(unordered: &Unordered) -> impl Iterator<Item = (Vec<usize>, &[Point])> {
     let position = |&face: &FaceId| unordered.position(face);
     let cells = unordered.problem().overlay().cells().iter();
     let cells = cells.filter(|cell| cell.faces.len() > 1);
-    cells.filter_map(move |cell| {
+    cells.map(move |cell| {
         let stack = cell.faces.iter().filter_map(position).collect();
-        Some((stack, convex::centroid(&cell.polygon)?))
+        (stack, cell.polygon.as_slice())
     })
 }

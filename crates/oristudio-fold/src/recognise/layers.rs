@@ -2,7 +2,8 @@
 //!
 //! A state read from a picture has the layers that the picture hides in an
 //! order that had to be guessed, and the step after it can show that they lay
-//! otherwise. Putting them so changes nothing that was seen.
+//! otherwise. Putting them so changes nothing that was seen, where that
+//! ([`showing`]) is asked to stay as it was.
 
 use std::collections::{BTreeMap, BTreeSet};
 

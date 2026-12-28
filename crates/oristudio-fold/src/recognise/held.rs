@@ -8,9 +8,8 @@
 //! ([`crate::import::HeldPoint::MostPaper`]).
 //!
 //! A model turned over with no word of it can bring what was folded back to
-//! look as it did. Little paper that does is no sign ([`LEAST_SHARE`]); and
-//! when no fold explains a step with less paper held, it is read with the most
-//! paper held after all.
+//! look as it did. Little paper that does is no sign ([`LEAST_SHARE`]). When
+//! no fold explains a step read the one way, it is read the other.
 //!
 //! **What looks the same.** The model before the step, or the one after it,
 //! can be such that it is turned and nobody could tell ([`super::symmetry`]).
@@ -66,7 +65,7 @@ impl Shown<'_> {
 }
 
 /// The likeliest way, `after` being read with the most paper held; and the
-/// likeliest that does hold the most, when that one holds less.
+/// next, where the paper drawn as it was is not the most that moved as one.
 pub(super) fn ways(before: &Shown<'_>, after: &Shown<'_>) -> (Held, Option<Held>) {
     let Some(change) = Change::between(&before.paper, &after.paper) else {
         return (Held::default(), None);
@@ -95,13 +94,14 @@ pub(super) fn ways(before: &Shown<'_>, after: &Shown<'_>) -> (Held, Option<Held>
             }
         }
     }
-    let most_held = least_turned.map(|(_, way)| way);
+    let most_held = least_turned.map(|(_, way)| way).unwrap_or_default();
     let least = LEAST_SHARE * paper_of(&change, STILL);
-    match drawn_alike.filter(|(paper, _)| *paper > least) {
-        // Seldom: a step mostly moves less paper than it leaves.
-        Some((_, way)) if way.still.is_some() => (way, most_held),
-        Some((_, way)) => (way, None),
-        None => (most_held.unwrap_or_default(), None),
+    match drawn_alike {
+        None => (most_held, None),
+        // As a rule: a step mostly leaves more paper than it moves.
+        Some((_, way)) if way.still.is_none() => (way, None),
+        Some((paper, way)) if paper > least => (way, Some(most_held)),
+        Some((_, way)) => (most_held, Some(way)),
     }
 }
 

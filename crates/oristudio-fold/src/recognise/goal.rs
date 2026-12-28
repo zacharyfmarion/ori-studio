@@ -59,8 +59,7 @@ impl Goal {
     }
 
     /// `input` read after the state it follows, on whose sheet it is `laid`,
-    /// held the likeliest way; and with the most paper held, when that holds
-    /// less.
+    /// held the likeliest way; and the next, if there is one.
     pub(super) fn after(
         state: &State,
         input: &CreasePatternInput,
@@ -74,7 +73,7 @@ impl Goal {
             Ok(Goal::seen_in(pattern, picture))
         };
         let as_it_is = read(state, HeldPoint::MostPaper)?;
-        let (likeliest, most_held) = as_it_is.ways(state, picture, limits);
+        let (likeliest, next) = as_it_is.ways(state, picture, limits);
         let mut as_it_is = Some(as_it_is);
         let mut held = |way: Held| -> Result<Goal, ImportRefusal> {
             let start = way.before.and_then(|symmetry| symmetry.turned(state));
@@ -92,7 +91,7 @@ impl Goal {
                 ..goal
             })
         };
-        Ok((held(likeliest)?, most_held.map(held).transpose()?))
+        Ok((held(likeliest)?, next.map(held).transpose()?))
     }
 
     /// [`held::ways`], this goal being read after `before` with the most paper

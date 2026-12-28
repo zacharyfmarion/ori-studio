@@ -225,6 +225,59 @@ fn several_folds_in_one_step_are_told_apart() {
     assert_eq!(named(&checked(&square, &pleat)), "valley + valley");
 }
 
+/// Two flaps folded in one step, one over the other. Found the other way
+/// round, the lower one would be tucked under the upper one; or the upper one
+/// would be folded with all beneath it, and that folded back.
+#[test]
+fn flaps_over_one_another_are_folded_in_turn() {
+    let square = cases::square();
+    for [left, right] in [[0.3, 0.66], [0.4, 0.65], [0.25, 0.6], [0.4, 0.7]] {
+        for (folded, name) in [
+            (valley as fn(&State, Line, Point) -> State, "valley"),
+            (mountain, "mountain"),
+        ] {
+            let left = |state: &State| folded(state, x_eq(left), [0.1, 0.5]);
+            let right = |state: &State| folded(state, x_eq(right), [0.9, 0.5]);
+            for both in [right(&left(&square)), left(&right(&square))] {
+                let step = checked(&square, &both);
+                assert_eq!(named(&step), format!("{name} + {name}"));
+            }
+        }
+    }
+
+    // Two corners beside one another, whose folds cross.
+    let corner = |state: &State, is_right: bool| {
+        let at = |x: f64, y: f64| [if is_right { 1.0 - x } else { x }, y];
+        let line = through(at(0.7, 0.0), at(0.0, 0.7));
+        valley(state, line, at(0.0, 0.0))
+    };
+    for first in [true, false] {
+        let both = corner(&corner(&square, first), !first);
+        assert_eq!(named(&checked(&square, &both)), "valley + valley");
+    }
+}
+
+/// In half, in half again, and a corner of that: the fourfold corner is one
+/// fold, not one for each layer.
+#[test]
+fn folds_through_all_layers_are_told_in_turn() {
+    let square = cases::square();
+    let half = valley(&square, y_eq(0.5), [0.5, 0.75]);
+    let quarter = valley(&half, x_eq(0.5), [0.75, 0.25]);
+    for [x, y] in [[0.0, 0.0], [0.5, 0.0], [0.0, 0.5], [0.5, 0.5]] {
+        let line = through([0.25, y], [x, 0.25]);
+        let corner = valley(&quarter, line, [x, y]);
+        assert_eq!(
+            named(&checked(&square, &corner)),
+            "valley + valley + valley"
+        );
+        assert_eq!(
+            named(&checked(&corner, &square)),
+            "unfold + unfold + unfold"
+        );
+    }
+}
+
 /// Undoing one fold is said as that, not as the several others that would
 /// lead there too.
 #[test]
@@ -471,13 +524,13 @@ fn a_model_is_turned_as_the_diagram_says() {
 }
 
 /// What a picture has as it was held still, if it is the smaller part, but not
-/// by far.
+/// by far; or if no fold explains it otherwise.
 #[test]
 fn paper_drawn_as_it_was_holds_still() {
     let square = cases::square();
     let hold = |step: &Step, p: Point| {
-        let place = |state: &State| state.isometry(face(state, p));
-        place(&step.state) == place(&square)
+        let place = step.state.isometry(face(&step.state, p));
+        place.is_some_and(|place| place.distance_on(&Isometry::IDENTITY, [p]) < 1e-9)
     };
     let most = valley(&square, x_eq(0.3), [0.9, 0.5]);
     let step = checked(&square, &most);
@@ -498,6 +551,15 @@ fn paper_drawn_as_it_was_holds_still() {
     .unwrap();
     assert_eq!(named(&step), "unknown");
     assert!(hold(&step, [0.1, 0.5]) && !hold(&step, [0.9, 0.5]));
+
+    // Nearly all of it swings away from under a corner that lies across the
+    // line. Seen as that corner turned the other way, it is no fold.
+    let corner = valley(&square, through([0.5, 0.0], [1.0, 0.5]), [0.9, 0.1]);
+    let line = through([0.4, 0.0], [1.0, 0.6]);
+    let sheet = depth(line, [0.2, 0.8], Direction::Mountain, [0.2, 0.8], 1);
+    let step = checked(&corner, &fold(&corner, &sheet).state);
+    assert_eq!(named(&step), "mountain");
+    assert!(hold(&step, [0.55, 0.12]) && !hold(&step, [0.2, 0.8]));
 
     // Folded behind, a flap is drawn as it was once the model is turned over.
     // Nobody swings the whole model round it.
@@ -540,6 +602,29 @@ fn what_shows_is_read_from_what_its_parts_lie_on() {
     }
 }
 
+/// Pictures are kept rounded, so where a crease cuts two layers into pieces,
+/// one of them can end a little before it and the other a little past it. Which
+/// lies over which is read beside the crease.
+#[test]
+fn what_shows_is_not_read_where_a_piece_ends() {
+    let flap = valley(
+        &creased(&cases::square(), [y_eq(0.7)]),
+        x_eq(0.3),
+        [0.1, 0.5],
+    );
+    // What is seen of the flap has its middle on the crease now, and its two
+    // pieces are painted apart: the lower ones lie two layers deeper.
+    let folded = valley(&flap, y_eq(0.2), [0.5, 0.1]);
+    let mut picture = picture_of(&folded);
+    for piece in &mut picture.painted {
+        let is_of_flap = piece.iter().all(|p| p[0] < 0.31);
+        for corner in piece.iter_mut().filter(|p| (p[1] - 0.7).abs() < 1e-9) {
+            corner[1] += if is_of_flap { 2e-5 } else { -2e-5 };
+        }
+    }
+    assert_eq!(named(&checked_seen(&flap, &folded, &picture)), "valley");
+}
+
 /// Two flaps on the back of the sheet. The front does not say which is over
 /// the other; the next step shows it, and folds the one it found on top.
 #[test]
@@ -556,6 +641,21 @@ fn layers_a_picture_hid_are_put_as_the_next_step_shows_them() {
         let start = step.start.as_ref().unwrap_or(from);
         assert!(same_paper(start, &right_last));
         assert_eq!(named(&step), "mountain");
+    }
+}
+
+/// The folds found say how the layers lie, also where that takes too long to
+/// work out from the pattern alone.
+#[test]
+fn folds_are_told_where_the_layers_take_too_long() {
+    let mut limits = Limits::default();
+    limits.orders.max_nodes = Some(0);
+    let square = cases::square();
+    for flaps in two_flaps(&square, valley) {
+        let pattern = pattern_of(&flaps);
+        let step = recognise(Some(&square), &pattern, &Picture::default(), &limits);
+        let step = step.unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(named(&step), "valley + valley");
     }
 }
 

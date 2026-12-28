@@ -46,7 +46,6 @@ use std::cell::OnceCell;
 use aim::Aim;
 use change::FlatPaper;
 use goal::Goal;
-use search::Search;
 
 use crate::complete::CompletionLimits;
 use crate::import::{CreasePatternInput, ImportRefusal};
@@ -56,7 +55,10 @@ use crate::witness::WitnessOrder;
 /// What recognising one step may spend.
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
-    /// Guesses folded.
+    /// Guesses folded, each time folds are looked for. That is more than once
+    /// for a step that is not told at the first go: from one end and from the
+    /// other, among all folds and plain ones, and with layers or the paper
+    /// that holds still taken otherwise.
     pub tries: usize,
     /// Folds one step is taken to make at most.
     pub folds: usize,
@@ -135,11 +137,11 @@ pub fn recognise(
             .map(|state| goal.step(None, Done::Nothing, state));
         return step.ok_or_else(|| goal.refusal(&limits.orders));
     };
-    let (goal, most_held) = Goal::after(from, pattern, laid, picture, &limits.orders)?;
+    let (goal, next) = Goal::after(from, pattern, laid, picture, &limits.orders)?;
     let is_known = |step: &Step| !matches!(step.done, Done::Unknown);
     let mut step = between(from, &goal, limits);
     if !step.as_ref().is_some_and(is_known)
-        && let Some(goal) = most_held
+        && let Some(goal) = next
     {
         let other = between(from, &goal, limits);
         step = other
@@ -160,7 +162,7 @@ fn between(from: &State, goal: &Goal, limits: &Limits) -> Option<Step> {
             .as_ref()
     };
     let aim = Aim::new(paper, goal.seen.clone(), own);
-    let search = |state: &State| Search::new(&aim, limits).run(state);
+    let search = |state: &State| search::folds(state, &aim, limits);
     let restacked = || {
         let must = [layers::showing(from), aim.denied_in(from)?].concat();
         let start = layers::restacked(from, own()?, &must, &limits.orders)?;
@@ -196,8 +198,9 @@ fn between(from: &State, goal: &Goal, limits: &Limits) -> Option<Step> {
             },
             ..*limits
         };
-        if limits.folds > 0 {
-            let own = own()?;
+        if limits.folds > 0
+            && let Some(own) = own()
+        {
             let simpler =
                 |undone: &Vec<Found>| strain.is_none_or(|strain| self::strain(undone) < strain);
             if let Some(undone) = undone(from, own, adjusting, &limits).filter(simpler) {
@@ -223,7 +226,7 @@ fn adjusted(state: &State, aim: &Aim<'_>, next: &State, limits: &Limits) -> Opti
     let order = WitnessOrder::of_state(&ordered)?;
     let adjusted = Fold::AdjustOrder { order };
     let adjusted = adjusted.land(state, aim, &limits.orders).ok()?;
-    let mut folds = Search::new(aim, limits).run(&adjusted.state)?;
+    let mut folds = search::folds(&adjusted.state, aim, limits)?;
     folds.insert(0, adjusted);
     Some(folds)
 }
@@ -250,7 +253,7 @@ fn undone(from: &State, to: &State, adjusting: bool, limits: &Limits) -> Option<
     let folds = if adjusting {
         adjusted(to, &aim, from, limits)
     } else {
-        Search::new(&aim, limits).run(to)
+        search::folds(to, &aim, limits)
     };
     folds.filter(|folds| !folds.is_empty())
 }

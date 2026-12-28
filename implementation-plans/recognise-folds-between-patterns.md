@@ -86,7 +86,12 @@ folds are the step.
 
 **Several folds.** Paper that is not joined is asked about by itself, and so is the
 paper beyond each line that changes, for a flap folded and its tip turned back. A
-guess that stands is folded, and the rest is read again from there.
+guess that stands is folded, and the rest is read again from there. What is found first
+can be a roundabout way: of two flaps folded over one another the upper one, and then the
+lower one tucked under it. So plain folds alone are looked for as well, in as few as can
+be, and they are the answer where they need no more folds. How few that is can be read
+off: a plain fold is over one line, and paper that moved one way moves in two ways after
+it at most.
 
 **Folds undone.** A step that opens something is often no operation of its own. Read
 backwards it is one, and is told as that fold undone, when that is the simpler
@@ -105,9 +110,9 @@ to front.
 - **Which side, which way up.** The states are seen as the picture is, so a fold is a
   valley or a mountain as someone looking at it has it.
 - **What held still** (`held.rs`): the most paper that is drawn as it was, turned only
-  as the diagram says the model is turned in between. When that explains nothing, or it
-  is only a small flap, the most paper that moved as one: a flap folded behind looks as
-  it did once the model is turned over.
+  as the diagram says the model is turned in between. If that is only a small flap, it is
+  first taken to be the most paper that moved as one: a flap folded behind looks as it did
+  once the model is turned over. Where the one explains nothing, the other is tried.
 - **What nobody could tell** (`symmetry.rs`). A square, or a base that is the same from
   both sides, can lie another way in the next picture, and its author may not know: they
   have the crease pattern of each step folded anew. Taken at its word, the model would
@@ -116,7 +121,8 @@ to front.
   and every layer has to lie where one like it did. Creases that lie flat only have to
   where they show: paper keeps one of every fold that was opened again.
 - **What shows.** Wherever faces lie on one another, the one painted last lies on
-  top. No fold may leave it otherwise. How deep hidden faces lie is only a guess, for a
+  top. Pictures are kept rounded, so that is read away from where a piece of them ends. No
+  fold may leave it otherwise. How deep hidden faces lie is only a guess, for a
   first step.
 - **A picture of parts.** One whose layers are spread keeps only the parts of its faces that
   show, cut apart and in no order. There a part drawn within the outline of another face
