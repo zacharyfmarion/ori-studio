@@ -147,6 +147,15 @@ impl<'a> Aim<'a> {
             .collect()
     }
 
+    /// The same by the faces of `state`, `change` being all that is left from
+    /// it. None for another sheet.
+    pub(super) fn denied_in(&self, state: &State) -> Option<Vec<[FaceId; 2]>> {
+        let change = self.change_from(&FlatPaper::of_state(state))?;
+        let face = |k: usize| state.faces()[change.panels[k].was].id;
+        let denied = self.denied(state, &change).into_iter();
+        Some(denied.map(|pair| pair.map(face)).collect())
+    }
+
     /// The panels of `known`'s faces that lie on one another here and that
     /// `change` moves the same way, or not at all, the upper first.
     fn moved_alike<'c>(&'c self, change: &'c Change) -> impl Iterator<Item = [usize; 2]> + 'c {

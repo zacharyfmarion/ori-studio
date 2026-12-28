@@ -26,6 +26,14 @@ pub fn book() -> State {
     valley(&cases::square(), x_eq(0.5), [0.75, 0.5])
 }
 
+/// Two flaps folded in from the sides, one over the other: the right one last,
+/// and the left one.
+pub fn two_flaps(on: &State, folded: fn(&State, Line, Point) -> State) -> [State; 2] {
+    let left = |state: &State| folded(state, x_eq(0.3), [0.1, 0.25]);
+    let right = |state: &State| folded(state, x_eq(0.66), [0.9, 0.25]);
+    [right(&left(on)), left(&right(on))]
+}
+
 /// A reverse fold of the tip of the square folded along its diagonal, on a
 /// line that reverses that way.
 pub fn reversed(kind: ReverseKind) -> (State, State) {

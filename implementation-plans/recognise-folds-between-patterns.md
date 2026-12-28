@@ -125,11 +125,12 @@ to front.
 - **What is hidden** lies as it did in the paper that moved as one, and otherwise as
   the folds leave it. When a step cannot be folded from there, the hidden layers of the
   step before are put as this step shows them to have been, and it is tried again.
-- **Pictures that contradict one another.** Paper that showed did not lie otherwise. Where
-  the next picture has it so, and no crease has changed, the step is `Unknown`: the film
-  goes from what the one card shows to what the other does. A picture that contradicts its
-  own crease pattern, showing a flap in front that the pattern has behind, is of no paper
-  there could be. It is refused.
+- **Pictures that contradict one another.** Paper that showed lay as it was drawn. Where the
+  next picture has it otherwise and no fold can have put it so, the step says that too: its
+  first operation is Fold's own for putting layers in another order, and the folds are found
+  from there. It is told so only when nothing else explains the step. A picture that
+  contradicts its own crease pattern, showing a flap in front that the pattern has behind,
+  is of no paper there could be. It is refused.
 
 A step can also be shown as its crease pattern. Then its picture is of the sheet lying
 open, and the mountains and valleys on it are folds still to be made: the paper has a

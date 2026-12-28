@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 
 use figures::{
     book, crimped, drawn_diagram, drawn_steps, mountain, one_fold_each, reversed, tucked_in_three,
-    valley, woven_ring,
+    two_flaps, valley, woven_ring,
 };
 use oristudio_fold::random::Sequence;
 use oristudio_fold::recognise::{Done, Fold, Found, Limits, Picture, Step, recognise};
@@ -66,6 +66,7 @@ fn name_of(fold: &Fold) -> &'static str {
         Fold::Petal { .. } => "petal",
         Fold::RabbitEar { .. } => "rabbit-ear",
         Fold::SwivelRays { .. } | Fold::Swivel { .. } | Fold::SwivelPair { .. } => "swivel",
+        Fold::AdjustOrder { .. } => "adjust-order",
     }
 }
 
@@ -151,6 +152,10 @@ fn made_again(fold: &Fold, state: &State) -> State {
         Fold::SwivelRays { op, choices } => turned(state.swivel(op, choices)),
         Fold::Swivel { op, choices } => turned(state.swivel_valley_mountain(op, choices)),
         Fold::SwivelPair { op, choices } => turned(state.swivel_pair(op, choices)),
+        Fold::AdjustOrder { order } => {
+            let ordered = reorder(state, order, &CompletionLimits::default());
+            ordered.unwrap_or_else(|e| panic!("{name}: {e}"))
+        }
     }
 }
 
@@ -535,20 +540,11 @@ fn what_shows_is_read_from_what_its_parts_lie_on() {
     }
 }
 
-/// Two flaps folded in from the sides, one over the other: the right one last,
-/// and the left one.
-fn two_flaps(folded: fn(&State, Line, Point) -> State) -> [State; 2] {
-    let left = |state: &State| folded(state, x_eq(0.3), [0.1, 0.5]);
-    let right = |state: &State| folded(state, x_eq(0.66), [0.9, 0.5]);
-    let square = cases::square();
-    [right(&left(&square)), left(&right(&square))]
-}
-
 /// Two flaps on the back of the sheet. The front does not say which is over
 /// the other; the next step shows it, and folds the one it found on top.
 #[test]
 fn layers_a_picture_hid_are_put_as_the_next_step_shows_them() {
-    let [right_last, left_last] = two_flaps(mountain);
+    let [right_last, left_last] = two_flaps(&cases::square(), mountain);
     let tip = PlainFold::new(x_eq(0.4), side(&x_eq(0.4), [0.3, 0.5]), Direction::Valley);
     let tip = tip.with_seed(Seed::Flaps {
         at: vec![[0.95, 0.5]],
@@ -568,7 +564,8 @@ fn layers_a_picture_hid_are_put_as_the_next_step_shows_them() {
 #[test]
 fn layers_a_picture_hid_are_put_as_they_come_to_show() {
     let half = |flaps: &State| valley(flaps, y_eq(0.5), [0.5, 0.75]);
-    let [behind, inside] = [two_flaps(mountain), two_flaps(valley)];
+    let square = cases::square();
+    let [behind, inside] = [mountain, valley].map(|folded| two_flaps(&square, folded));
     for (are, guessed) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
         let over = checked(&behind[guessed], &behind[are].turn_over());
         let open = checked(&half(&inside[guessed]), &inside[are]);
@@ -586,7 +583,7 @@ fn layers_a_picture_hid_are_put_as_they_come_to_show() {
 fn layers_are_put_right_among_any_number_of_orders() {
     let mut limits = Limits::default();
     limits.orders.per_component = 1;
-    let [one, other] = &two_flaps(mountain);
+    let [one, other] = &two_flaps(&cases::square(), mountain);
     for (from, to) in [(one, other), (other, one)] {
         let to = to.turn_over();
         let step = recognise(Some(from), &pattern_of(&to), &picture_of(&to), &limits);
@@ -596,20 +593,52 @@ fn layers_are_put_right_among_any_number_of_orders() {
     }
 }
 
-/// Layers that a picture shows did not lie otherwise, whatever the next one
-/// has of them: no fold took the one flap from under the other.
+/// Two pictures can contradict one another: the next has the other of two flaps
+/// on top, and no fold took it there. The step says so, and what it folds or
+/// undoes besides is found all the same.
 #[test]
-fn paper_that_showed_is_not_put_otherwise() {
-    let [right_last, left_last] = two_flaps(valley);
-    assert_eq!(named(&checked(&left_last, &right_last)), "unknown");
-    assert_eq!(named(&checked(&left_last, &left_last)), "nothing");
+fn layers_that_showed_are_put_otherwise_by_a_step_of_their_own() {
+    let half = valley(&cases::square(), y_eq(0.5), [0.5, 0.75]);
+    let corner = through([0.0, 0.3], [0.2, 0.5]);
+    let reversed = ReverseFold {
+        line: corner,
+        side: side(&corner, [0.01, 0.49]),
+        anchor: Seed::All,
+        kind: ReverseKind::Inside,
+    };
+    let reversed = match half.reverse_fold(&reversed, &ReverseChoices::default()) {
+        Ok(ReverseOutcome::Landed(folded)) => folded.state,
+        other => panic!("{other:?}"),
+    };
+    let [right_last, left_last] = two_flaps(&half, valley);
+    let [reversed_right_last, reversed_left_last] = two_flaps(&reversed, valley);
+    let short = mountain(&right_last, y_eq(0.1), [0.5, 0.05]);
+    for (from, to, name) in [
+        (&left_last, &left_last, "nothing"),
+        (&left_last, &right_last, "adjust-order"),
+        (&left_last, &short, "adjust-order + mountain"),
+        (
+            &left_last,
+            &reversed_right_last,
+            "adjust-order + inside-reverse",
+        ),
+        (
+            &reversed_left_last,
+            &right_last,
+            "undo adjust-order + inside-reverse",
+        ),
+    ] {
+        let step = checked(from, to);
+        assert_eq!(named(&step), name);
+        assert!(step.start.is_none(), "{name}");
+    }
 }
 
 /// The layers of a picture are drawn a little apart, so that some peek out
 /// from under what hides them. How those lie is a guess, right or wrong.
 #[test]
 fn what_peeks_out_is_a_guess() {
-    let [flaps, _] = two_flaps(mountain);
+    let [flaps, _] = two_flaps(&cases::square(), mountain);
     let mut picture = cut_up(&flaps);
     let shows = |row: usize| picture.over.iter().any(|&[upper, _]| upper == row);
     // From behind, the one flap lies on the other the other way round.

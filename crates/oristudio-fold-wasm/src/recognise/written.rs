@@ -16,6 +16,7 @@ use oristudio_fold::recognise::{Fold, Found};
 use oristudio_fold::{Crease, CreaseKind, Extent, PlainFold, Seed, Side, State};
 use oristudio_geometry::Line;
 
+use crate::io::AdjustOrder;
 use crate::ops_crimp_tuck::{CrimpOp, TuckOp};
 use crate::ops_reverse::AlongReverse;
 use crate::ops_sinks::SinkOp;
@@ -188,6 +189,11 @@ impl Writer<'_> {
                 let [first, second] = &op.swivels;
                 let swivel = self.swivel(first, Some(second))?;
                 (Op::Swivel(swivel), ordered(choices))
+            }
+            Fold::AdjustOrder { order } => {
+                let order_json = serde_json::to_string(order).ok()?;
+                let adjust = AdjustOrder { order_json };
+                (Op::AdjustOrder(adjust), Choices::default())
             }
         })
     }

@@ -176,7 +176,11 @@ async function tellStep(app, { video, asked }, step, { paper: last, none, turns 
   const isLedTo = last && video.leadsTo(last.at, step);
   const told =
     isLedTo &&
-    (await video.folded(last.held, last.at, step, app.turnedView(last.picture.rotation, turns)));
+    (await video.folded(last.held, step, {
+      last: last.at,
+      lying: app.turnedView(last.picture.rotation, turns),
+      folded: false,
+    }));
   if (told) {
     video.keepOnly(told.state);
     const legs = told.folds.flatMap((fold) => fold.legs);

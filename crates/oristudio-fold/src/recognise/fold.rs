@@ -26,9 +26,10 @@ use crate::crease_marks::Extent;
 use crate::fold::PlainFold;
 use crate::pattern::{EdgeId, FaceId};
 use crate::refusal::{FoldRefusal, Side};
+use crate::reorder::reorder;
 use crate::sheet_faces::SheetFaces;
 use crate::state::State;
-use crate::witness::Broken;
+use crate::witness::{Broken, WitnessOrder};
 
 /// See the module docs. Every line and direction is as the state the fold is
 /// made on has them.
@@ -98,6 +99,10 @@ pub enum Fold {
     SwivelPair {
         op: SwivelPair,
         choices: VertexChoices,
+    },
+    /// The layers put in another order, with no paper folded.
+    AdjustOrder {
+        order: WitnessOrder,
     },
 }
 
@@ -265,6 +270,8 @@ impl Fold {
             Fold::SwivelPair { op, choices } => {
                 turned(state.swivel_pair_within(op, choices, limits), aim, choices)?
             }
+            Fold::AdjustOrder { order } => reorder(state, order, limits)
+                .map_err(|broken| refusal(CompoundRefused::Broken(broken)))?,
         };
         Ok(Found {
             fold: self,

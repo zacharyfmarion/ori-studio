@@ -132,6 +132,8 @@ fn folds_in_one_step_are_steps_one_on_another() {
     let top = book.precrease_chosen(&top, &Extent::Whole);
     let top = top.unwrap_or_else(|e| panic!("{e}")).state;
     let bird = cases::bird_base(false);
+    let [right_last, left_last] = figures::two_flaps(&square, figures::valley);
+    let short = figures::mountain(&right_last, y_eq(0.1), [0.5, 0.05]);
     let steps = [
         (&square, &cupboard, "valley + valley"),
         (&cupboard, &square, "unfold + unfold"),
@@ -140,6 +142,7 @@ fn folds_in_one_step_are_steps_one_on_another() {
         (&square, &part, "precrease"),
         (&book, &top, "precrease"),
         (&square, &square.turn_over(), "nothing"),
+        (&left_last, &short, "adjust-order + mountain"),
         (&square, bird.last(), "unknown"),
     ];
     for (from, to, name) in steps {

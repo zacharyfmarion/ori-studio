@@ -50,8 +50,8 @@ use search::Search;
 
 use crate::complete::CompletionLimits;
 use crate::import::{CreasePatternInput, ImportRefusal};
-use crate::pattern::FaceId;
 use crate::state::State;
+use crate::witness::WitnessOrder;
 
 /// What recognising one step may spend.
 #[derive(Debug, Clone, Copy)]
@@ -87,7 +87,8 @@ pub enum Done {
     /// unfolded again. None of them when they are not known to be the
     /// precreases of one step.
     Creased(Vec<Found>),
-    /// These folds, one after another.
+    /// These folds, one after another. Where the two pictures contradict one
+    /// another, the layers are first put as the later one has them.
     Folded(Vec<Found>),
     /// It undoes these folds: they lead from the step's own state back to the
     /// one before, so they are undone from the last to the first.
@@ -162,57 +163,72 @@ fn between(from: &State, goal: &Goal, limits: &Limits) -> Option<Step> {
         let state = own()?;
         state.above(state.faces()[f].id, state.faces()[g].id)
     });
-    let folds = |state: &State| Search::new(&aim, limits).run(state);
-    let as_it_is = || Some((None, folds(from)?));
+    let search = |state: &State| Search::new(&aim, limits).run(state);
     let restacked = || {
-        let change = aim.change_from(&FlatPaper::of_state(from))?;
-        let face = |k: usize| from.faces()[change.panels[k].was].id;
-        let shown = aim.denied(from, &change).into_iter();
-        let shown: Vec<[FaceId; 2]> = shown.map(|pair| pair.map(face)).collect();
-        let start = layers::restacked(from, own()?, &shown, &limits.orders)?;
-        let folds = folds(&start)?;
+        let must = [layers::showing(from), aim.denied_in(from)?].concat();
+        let start = layers::restacked(from, own()?, &must, &limits.orders)?;
+        let folds = search(&start)?;
         Some((Some(start), folds))
     };
-    let found = as_it_is().or_else(restacked);
-    if let Some((start, folds)) = &found
-        && folds.is_empty()
-    {
-        let from = start.as_ref().unwrap_or(from);
-        let state = goal.like(from, &limits.orders)?;
-        let done = if creases::are_alike(from, &state) {
-            Done::Nothing
+    let told = |adjusting: bool| {
+        let found = if adjusting {
+            adjusted(from, &aim, own()?, limits).map(|folds| (None, folds))
         } else {
-            let precreases = creases::precreases(from, &state, &aim, limits);
-            Done::Creased(precreases.unwrap_or_default())
+            search(from).map(|folds| (None, folds)).or_else(restacked)
         };
-        return Some(goal.step(start.clone(), done, state));
-    }
-    // Undoing one fold can be told as several others, or undoing a reverse
-    // fold as an unsink, neither of which is how anyone would tell it.
-    let strain = found.as_ref().map(|(_, folds)| strain(folds));
-    let limits = Limits {
-        folds: match strain {
-            Some((folds, sinks)) => folds - usize::from(sinks == 0),
-            None => limits.folds,
-        },
-        ..*limits
+        if let Some((start, folds)) = &found
+            && folds.is_empty()
+        {
+            let from = start.as_ref().unwrap_or(from);
+            let state = goal.like(from, &limits.orders)?;
+            let done = if creases::are_alike(from, &state) {
+                Done::Nothing
+            } else {
+                let precreases = creases::precreases(from, &state, &aim, limits);
+                Done::Creased(precreases.unwrap_or_default())
+            };
+            return Some(goal.step(start.clone(), done, state));
+        }
+        // Undoing one fold can be told as several others, or undoing a reverse
+        // fold as an unsink, neither of which is how anyone would tell it.
+        let strain = found.as_ref().map(|(_, folds)| strain(folds));
+        let limits = Limits {
+            folds: match strain {
+                Some((folds, sinks)) => folds - usize::from(sinks == 0),
+                None => limits.folds,
+            },
+            ..*limits
+        };
+        if limits.folds > 0 {
+            let own = own()?;
+            let simpler =
+                |undone: &Vec<Found>| strain.is_none_or(|strain| self::strain(undone) < strain);
+            if let Some(undone) = undone(from, own, adjusting, &limits).filter(simpler) {
+                let start = layers::relaid(from, &undone.last()?.state);
+                return Some(goal.step(start, Done::Undone(undone), own.clone()));
+            }
+        }
+        let (start, folds) = found?;
+        let state = goal.like(&folds.last()?.state, &limits.orders)?;
+        Some(goal.step(start, Done::Folded(folds), state))
     };
-    if limits.folds > 0 {
-        let own = own()?;
-        let simpler =
-            |undone: &Vec<Found>| strain.is_none_or(|strain| self::strain(undone) < strain);
-        if let Some(undone) = undone(from, own, &limits).filter(simpler) {
-            let start = layers::relaid(from, &undone.last()?.state);
-            return Some(goal.step(start, Done::Undone(undone), own.clone()));
-        }
-    }
-    Some(match found {
-        Some((start, folds)) => {
-            let state = goal.like(&folds.last()?.state, &limits.orders)?;
-            goal.step(start, Done::Folded(folds), state)
-        }
-        None => goal.step(None, Done::Unknown, own()?.clone()),
-    })
+    let unknown = || Some(goal.step(None, Done::Unknown, own()?.clone()));
+    told(false).or_else(|| told(true)).or_else(unknown)
+}
+
+/// The folds from `state` to `aim` when paper they leave where it is showed
+/// other layers before, which no fold can explain: these are put in order
+/// first, the rest as near as can be to how they lie in `next`. None when
+/// there are no such layers, or no such folds.
+fn adjusted(state: &State, aim: &Aim<'_>, next: &State, limits: &Limits) -> Option<Vec<Found>> {
+    let must = aim.denied_in(state).filter(|must| !must.is_empty())?;
+    let ordered = layers::restacked(state, next, &must, &limits.orders)?;
+    let order = WitnessOrder::of_state(&ordered)?;
+    let adjusted = Fold::AdjustOrder { order };
+    let adjusted = adjusted.land(state, aim, &limits.orders).ok()?;
+    let mut folds = Search::new(aim, limits).run(&adjusted.state)?;
+    folds.insert(0, adjusted);
+    Some(folds)
 }
 
 /// How far-fetched `folds` are as an account of a step: how many there are,
@@ -225,9 +241,9 @@ fn strain(folds: &[Found]) -> (usize, usize) {
     (folds.len(), sinks.count())
 }
 
-/// The folds that take `to` back to what shows of `from`; None when there are
-/// none to undo.
-fn undone(from: &State, to: &State, limits: &Limits) -> Option<Vec<Found>> {
+/// The folds that take `to` back to what shows of `from`, `adjusting` it
+/// first or not; None when there are none to undo.
+fn undone(from: &State, to: &State, adjusting: bool, limits: &Limits) -> Option<Vec<Found>> {
     let position = |id| from.face_position(id);
     let known = layers::showing(from)
         .into_iter()
@@ -237,6 +253,10 @@ fn undone(from: &State, to: &State, limits: &Limits) -> Option<Vec<Found>> {
     let aim = Aim::new(FlatPaper::of_state(from), known, |f, g| {
         from.above(faces[f].id, faces[g].id)
     });
-    let folds = Search::new(&aim, limits).run(to);
+    let folds = if adjusting {
+        adjusted(to, &aim, from, limits)
+    } else {
+        Search::new(&aim, limits).run(to)
+    };
     folds.filter(|folds| !folds.is_empty())
 }
