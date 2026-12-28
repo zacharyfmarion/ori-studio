@@ -963,10 +963,9 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
         const client = clientRef.current;
         if (!client || !gpuActiveRef.current) return false;
         if (modelRef.current !== forModel || tokenRef.current === undefined) return false;
-        const result = await client.setEmphasizedFaces([...faces], tokenRef.current);
-        if (!result) return false;
-        if (result.bitmap)
-          onFrameRef.current?.({ ...lastScalarsRef.current, bitmap: result.bitmap });
+        const redraw = await client.setEmphasizedFaces([...faces], tokenRef.current);
+        if (!redraw) return false;
+        if (redraw.bitmap) onFrameRef.current?.({ ...lastScalarsRef.current, ...redraw });
         return true;
       };
       const sent = pinQueueRef.current.then(send, send);

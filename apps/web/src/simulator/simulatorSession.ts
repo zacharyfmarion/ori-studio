@@ -360,11 +360,6 @@ export interface SimulatorPinResult {
   camera: CameraUniforms | null;
 }
 
-/** What an emphasis request sends back: the redrawn frame, in bitmap-present mode. */
-export interface SimulatorEmphasisResult {
-  bitmap: ImageBitmap | null;
-}
-
 /** Folded geometry snapshot handed to the exporters. */
 export interface SimulatorExportGeometry {
   /** xyz per vertex, in the solver's normalized (centered, unit-radius) space. */
@@ -756,8 +751,8 @@ export interface Folded3dMeshFrame {
 
 /**
  * A simulation's frame drawn again with no solver step behind it, for a new
- * camera or new settings. Its bitmap is null when the worker drew straight to a
- * transferred canvas.
+ * camera, new settings or a pin pointed at. Its bitmap is null when the worker
+ * drew straight to a transferred canvas.
  */
 export type SimulatorRedraw = Folded3dMeshFrame;
 
@@ -1604,20 +1599,17 @@ const api = {
    * Draw these crease-pattern faces over every layer, in the pin tint, until
    * the next call: the pin a tool window row points at. It moves nothing, and
    * an export never shows it. Only a GPU-render session draws it; the
-   * canvas-2D fallback draws its own on the main thread. Null for a session
-   * that has gone.
+   * canvas-2D fallback draws its own on the main thread. Null for one of those,
+   * and for a session that has gone.
    */
   async setEmphasizedFaces(
     faces: readonly number[],
     token?: SimulatorSessionToken
-  ): Promise<SimulatorEmphasisResult | null> {
+  ): Promise<SimulatorRedraw | null> {
     const active = sessionFor(token);
-    if (!active) return null;
-    if (!active.gpuRender) return { bitmap: null };
+    if (!active?.gpuRender) return null;
     active.gpuRender.setEmphasisTriangles(trianglesOfFaces(active, faces));
-    const bitmap = await renderGpu(active.gpuRender, active.view);
-    const result: SimulatorEmphasisResult = { bitmap };
-    return bitmap ? transfer(result, [bitmap]) : result;
+    return drawFrame(active.gpuRender, active.view);
   },
 
   /**
