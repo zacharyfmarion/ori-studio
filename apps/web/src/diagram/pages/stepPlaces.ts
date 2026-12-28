@@ -153,10 +153,20 @@ export function cellSlots(document: DiagramDocument): CellSlots {
     pages,
     shapes: planned.map((plan) => pageShape(plan, layout)),
     signatures: flow
-      ? pageSignatures({ steps, pages: planned, setup: document.page, title: document.title, titleBlockRoomMm: document.titleBlockContent?.room })
+      ? pageSignatures({
+          steps,
+          pages: planned,
+          setup: document.page,
+          title: document.title,
+          titleBlockRoomMm: document.titleBlockContent?.room,
+        })
       : [],
-    stored: flow ? pages.map((ids) => (ids[0] === undefined ? undefined : document.pageArrangements?.[ids[0]])) : [],
-    up: flow ? planned.map((_, page) => flowPagePlan(page, planned.length, document.page.firstPageSide, 1).up) : [],
+    stored: flow
+      ? pages.map((ids) => (ids[0] === undefined ? undefined : document.pageArrangements?.[ids[0]]))
+      : [],
+    up: flow
+      ? planned.map((_, page) => flowPagePlan(page, planned.length, document.page, 1).up)
+      : [],
   };
 }
 
@@ -175,7 +185,8 @@ function samePage(before: CellSlot, after: CellSlot): boolean {
 export function sameCell(was: CellSlots, now: CellSlots, stepId: string): boolean {
   const before = was.slots.get(stepId);
   const after = now.slots.get(stepId);
-  if (!before || !after || was.layout !== 'grid' || now.layout !== 'grid' || before.k !== after.k) return false;
+  if (!before || !after || was.layout !== 'grid' || now.layout !== 'grid' || before.k !== after.k)
+    return false;
   return was.shapes[before.page] === now.shapes[after.page] && samePage(before, after);
 }
 
@@ -223,7 +234,9 @@ export function staysOnFlowPage(
  * it knows to belong to the step's cell.
  */
 function movesFrame(step: DiagramStep): boolean {
-  return !isLockedStep(step) && (step.place?.frame !== undefined || step.placeNewer?.frame !== undefined);
+  return (
+    !isLockedStep(step) && (step.place?.frame !== undefined || step.placeNewer?.frame !== undefined)
+  );
 }
 
 /** A step with its frame sent home, the rest of its placement — or a newer build's — as it was. */
@@ -272,7 +285,8 @@ export function settlePlaces(
   before: DiagramDocument,
   after: DiagramDocument
 ): { document: DiagramDocument; settled: number } {
-  if (!after.steps.some((entry) => !isTurn(entry) && movesFrame(entry))) return { document: after, settled: 0 };
+  if (!after.steps.some((entry) => !isTurn(entry) && movesFrame(entry)))
+    return { document: after, settled: 0 };
   const was = cellSlots(before);
   const now = cellSlots(after);
   const flow = was.layout === 'flow' && now.layout === 'flow';

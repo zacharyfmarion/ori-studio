@@ -1,3 +1,4 @@
+import { AUX_LINES_KEY } from '@treemaker/origami-simulator';
 import type { FoldDocument } from '../engine/types';
 import { dropPerEdgeArrays } from './foldEdgeArrays';
 import type { SheetUvFailure } from './sheetUvs';
@@ -21,16 +22,41 @@ export interface FoldedMesh {
   triangles: Uint32Array;
   /** Fold percent the snapshot was taken at, recorded in FOLD metadata. */
   foldPercent: number;
+  /**
+   * The aux lines drawn on the paper (`auxOverlay`), where the fold holds
+   * them: two xyz ends per cut. Lines that are not mesh edges, so the folded
+   * form only keeps them if they are written out.
+   */
+  auxLines?: Float32Array;
 }
 
-export type FoldedObjUnavailableReason = SheetUvFailure | 'invalid-mesh' | 'expired-snapshot';
+/**
+ * Why a captured mesh cannot be written. `needs-refold` is a folded figure's
+ * reopened from its file with no fold to read, which cannot be folded again as
+ * it is drawn: its creases moved, or its layer order was set by hand.
+ */
+export type FoldedObjUnavailableReason =
+  SheetUvFailure | 'invalid-mesh' | 'expired-snapshot' | 'needs-refold';
+
+/** A mesh that cannot be written, found only once it was asked for: the reason, for the reader's locale. */
+export class FoldedObjUnavailableError extends Error {
+  constructor(readonly reason: FoldedObjUnavailableReason) {
+    super(`The folded mesh cannot be written: ${reason}`);
+    this.name = 'FoldedObjUnavailableError';
+  }
+}
 
 /** No truncation or invented zero coordinates in an exported mesh. */
 export function validFoldedMesh(mesh: Pick<FoldedMesh, 'positions' | 'triangles'>): boolean {
   const { positions, triangles } = mesh;
-  return positions.length >= 9 && positions.length % 3 === 0 &&
-    positions.every(Number.isFinite) && triangles.length >= 3 && triangles.length % 3 === 0 &&
-    triangles.every((index) => index < positions.length / 3);
+  return (
+    positions.length >= 9 &&
+    positions.length % 3 === 0 &&
+    positions.every(Number.isFinite) &&
+    triangles.length >= 3 &&
+    triangles.length % 3 === 0 &&
+    triangles.every((index) => index < positions.length / 3)
+  );
 }
 
 /** Decimals kept in text formats: plenty for print, and keeps files small. */
@@ -85,7 +111,43 @@ export function foldedFoldDocument(source: FoldDocument, mesh: FoldedMesh): Fold
   delete folded.faces_edges;
   delete folded.edges_faces;
   delete folded.face_orders;
-  return folded;
+  // The lines' flat-sheet coordinates mean nothing in a folded form.
+  delete folded[AUX_LINES_KEY];
+  return withAuxLineEdges(folded, mesh.auxLines);
+}
+
+/**
+ * The folded form with each drawn-on aux line cut as an `F` edge on two new
+ * vertices where the fold holds it, as an aux line folded into the mesh used
+ * to be written. The namespaced per-edge arrays describe the mesh's edges
+ * only, so they go rather than misalign.
+ */
+function withAuxLineEdges(folded: FoldDocument, auxLines: Float32Array | undefined): FoldDocument {
+  const cuts = Math.floor((auxLines?.length ?? 0) / 6);
+  if (!auxLines || cuts === 0) return folded;
+  const vertices = [...folded.vertices_coords];
+  const edges = [...(folded.edges_vertices ?? [])];
+  const assignment = folded.edges_assignment ? [...folded.edges_assignment] : null;
+  const foldAngle = folded.edges_foldAngle ? [...folded.edges_foldAngle] : null;
+  for (let cut = 0; cut < cuts; cut += 1) {
+    const first = vertices.length;
+    for (let end = 0; end < 2; end += 1) {
+      const at = cut * 6 + end * 3;
+      vertices.push([round(auxLines[at]!), round(auxLines[at + 1]!), round(auxLines[at + 2]!)]);
+    }
+    edges.push([first, first + 1]);
+    assignment?.push('F');
+    foldAngle?.push(0);
+  }
+  const next: FoldDocument = { ...folded, vertices_coords: vertices, edges_vertices: edges };
+  for (const key of Object.keys(next)) {
+    if (key.includes(':edges_')) delete next[key];
+  }
+  next.edges_assignment =
+    assignment ??
+    edges.map((_, index) => (index < (folded.edges_vertices?.length ?? 0) ? 'U' : 'F'));
+  if (foldAngle) next.edges_foldAngle = foldAngle;
+  return next;
 }
 
 /** Wavefront OBJ. Indices are 1-based, which is the classic off-by-one here. */
@@ -94,7 +156,10 @@ export function foldedObj(mesh: FoldedMesh, name = 'folded', uvs?: Float32Array)
   if (uvs && (uvs.length !== (mesh.positions.length / 3) * 2 || !uvs.every(Number.isFinite))) {
     throw new Error('Texture coordinates do not match the folded mesh');
   }
-  const lines: string[] = [`# Ori Studio folded form (${Math.round(mesh.foldPercent)}%)`, `o ${name}`];
+  const lines: string[] = [
+    `# Ori Studio folded form (${Math.round(mesh.foldPercent)}%)`,
+    `o ${name}`,
+  ];
   const vertexCount = Math.floor(mesh.positions.length / 3);
   for (let i = 0; i < vertexCount; i += 1) {
     lines.push(
@@ -109,9 +174,11 @@ export function foldedObj(mesh: FoldedMesh, name = 'folded', uvs?: Float32Array)
     }
     lines.push('s off');
   }
-  const corner = (index: number) => uvs ? `${index + 1}/${index + 1}` : String(index + 1);
+  const corner = (index: number) => (uvs ? `${index + 1}/${index + 1}` : String(index + 1));
   for (let i = 0; i + 2 < mesh.triangles.length; i += 3) {
-    lines.push(`f ${corner(mesh.triangles[i]!)} ${corner(mesh.triangles[i + 1]!)} ${corner(mesh.triangles[i + 2]!)}`);
+    lines.push(
+      `f ${corner(mesh.triangles[i]!)} ${corner(mesh.triangles[i + 1]!)} ${corner(mesh.triangles[i + 2]!)}`
+    );
   }
   return `${lines.join('\n')}\n`;
 }

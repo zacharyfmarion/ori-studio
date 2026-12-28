@@ -23,6 +23,8 @@ describe('trackDiagramRotationCustomized', () => {
     trackDiagramRotationCustomized('turn');
     expect(runtime.track).toHaveBeenCalledWith('diagram rotation customized', { target: 'turn' });
     trackDiagramRotationCustomized('mark');
-    expect(runtime.track).toHaveBeenLastCalledWith('diagram rotation customized', { target: 'mark' });
+    expect(runtime.track).toHaveBeenLastCalledWith('diagram rotation customized', {
+      target: 'mark',
+    });
   });
 });

@@ -71,7 +71,12 @@ describe('treemaker codec', () => {
   });
 
   it('frees the named handle, and swallows a double free', async () => {
-    const failing = { ...fakeTreemakerClient(), freeTree: vi.fn(async () => { throw new Error('gone'); }) };
+    const failing = {
+      ...fakeTreemakerClient(),
+      freeTree: vi.fn(async () => {
+        throw new Error('gone');
+      }),
+    };
     const failingCodec = createTreemakerCodec(async () => failing as unknown as EngineClient);
     await expect(failingCodec.free(12)).resolves.toBeUndefined();
     expect(failing.freeTree).toHaveBeenCalledWith(12);

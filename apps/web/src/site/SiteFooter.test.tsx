@@ -121,11 +121,13 @@ describe('SiteFooter', () => {
   it('marks the language it is in, and links the nav within it', () => {
     const download = CONTENT_PAGES.find((page) => page.id === 'download')!;
     const rendered = render(pagePath(download, 'zh-CN'));
-    expect(rendered.querySelector('.site-languages a[aria-current="true"]')?.getAttribute('hreflang')).toBe(
-      'zh-CN'
-    );
+    expect(
+      rendered.querySelector('.site-languages a[aria-current="true"]')?.getAttribute('hreflang')
+    ).toBe('zh-CN');
     expect(rendered.querySelector('.site-nav a[href="/zh-CN/"]')).not.toBeNull();
-    expect(rendered.querySelector('.site-nav a[href="/zh-CN/download/"][aria-current="page"]')).not.toBeNull();
+    expect(
+      rendered.querySelector('.site-nav a[href="/zh-CN/download/"][aria-current="page"]')
+    ).not.toBeNull();
   });
 
   /**

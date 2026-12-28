@@ -37,14 +37,19 @@ async function main() {
   try {
     await page.goto(url, { waitUntil: 'networkidle' });
     await page.evaluate(async () => {
-      const wasm = await import('/src/generated/oristudio-cp-detect-wasm/oristudio_cp_detect_wasm.js');
+      const wasm =
+        await import('/src/generated/oristudio-cp-detect-wasm/oristudio_cp_detect_wasm.js');
       await wasm.default();
       window.__cpDetectDecodeDenseOutputs = wasm.cp_detect_decode_dense_outputs;
     });
 
     for (const fixture of manifest.fixtures) {
-      const oracleFold = JSON.parse(await readFile(resolve(manifestRoot, fixture.fold_path), 'utf8'));
-      const oracleReport = JSON.parse(await readFile(resolve(manifestRoot, fixture.report_path), 'utf8'));
+      const oracleFold = JSON.parse(
+        await readFile(resolve(manifestRoot, fixture.fold_path), 'utf8')
+      );
+      const oracleReport = JSON.parse(
+        await readFile(resolve(manifestRoot, fixture.report_path), 'utf8')
+      );
       const dense = {};
       for (const [head, pathKey] of DENSE_HEADS) {
         dense[head] = viteFsUrl(resolve(manifestRoot, fixture[pathKey]));
@@ -125,7 +130,10 @@ function reportMatches(left, right) {
   return (
     left.status === right.status &&
     sameStrings(warningCodes(left.warnings ?? []), warningCodes(right.warnings ?? [])) &&
-    sameStrings(repairActionCodes(left.repair_actions ?? []), repairActionCodes(right.repair_actions ?? []))
+    sameStrings(
+      repairActionCodes(left.repair_actions ?? []),
+      repairActionCodes(right.repair_actions ?? [])
+    )
   );
 }
 

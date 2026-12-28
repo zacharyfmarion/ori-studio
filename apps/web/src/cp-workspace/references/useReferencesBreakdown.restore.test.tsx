@@ -27,7 +27,10 @@ import {
   type PrecreaseFrame,
   type SheetAnalysis,
 } from './sheetFrames';
-import { useReferencesBreakdown, type ReferencesBreakdownController } from './useReferencesBreakdown';
+import {
+  useReferencesBreakdown,
+  type ReferencesBreakdownController,
+} from './useReferencesBreakdown';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -86,7 +89,13 @@ const geometry: CpGeometryTransport = (() => {
   return { segEndpoints, segAttr } as CpGeometryTransport;
 })();
 const BOUNDS = { minX: -200, minY: -200, maxX: 200, maxY: 200 };
-const FRAME: PrecreaseFrame = { origin: [-200, -200], x_axis: [1, 0], y_axis: [0, 1], width: 400, height: 400 };
+const FRAME: PrecreaseFrame = {
+  origin: [-200, -200],
+  x_axis: [1, 0],
+  y_axis: [0, 1],
+  width: 400,
+  height: 400,
+};
 const SHEET = { bounds: BOUNDS, frame: FRAME };
 const input = precreaseInputFromTransport(geometry);
 const frames = {
@@ -175,7 +184,9 @@ async function settle() {
 
 beforeEach(() => {
   useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
-  useWorkspaceStore.setState({ oristudioCpDocument: { loadSerial: LOAD } as OristudioCpDocumentState });
+  useWorkspaceStore.setState({
+    oristudioCpDocument: { loadSerial: LOAD } as OristudioCpDocumentState,
+  });
   resetReferencesPlanCacheForTests();
   clearReferencesResults();
   client.rfToModelMany.mockClear();
@@ -304,7 +315,9 @@ describe('opening the sequence on a diagram step’s card', () => {
 
   it('opens on the step’s card as the plan lands, not on the card the file was saved on', async () => {
     const done = { index: steps.length, line: null };
-    useWorkspaceStore.setState({ referencesRestore: { loadSerial: LOAD, sheet: null, card: done } });
+    useWorkspaceStore.setState({
+      referencesRestore: { loadSerial: LOAD, sheet: null, card: done },
+    });
     store().requestReferencesCard(4, { number: 2, line: steps[1].line });
     await showCachedPlan();
     expect(controller?.activeStep).toBe(1);

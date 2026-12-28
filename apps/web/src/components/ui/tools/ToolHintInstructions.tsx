@@ -60,7 +60,8 @@ export function ToolHintInstructions({
       {items.length > 0 && (
         <List className={styles.list} data-ordered={ordered || undefined}>
           {items.map((line, index) => {
-            const progress = ordered && current !== undefined ? stepProgress(index, current) : undefined;
+            const progress =
+              ordered && current !== undefined ? stepProgress(index, current) : undefined;
             // A step is its place in the sequence, and two steps may say the
             // same thing; a bullet is its line.
             return (

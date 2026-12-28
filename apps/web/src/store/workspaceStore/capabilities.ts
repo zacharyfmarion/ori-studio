@@ -1,4 +1,9 @@
-import { canCopyDiagramAnnotation, canPasteDiagramAnnotations, diagramDeleteTarget, isDiagramAnnotating } from './diagramState';
+import {
+  canCopyDiagramAnnotation,
+  canPasteDiagramAnnotations,
+  diagramDeleteTarget,
+  isDiagramAnnotating,
+} from './diagramState';
 import { bpSheetCanSubdivide, bpSheetCanUnsubdivide } from './bpSheetCapabilities';
 import {
   activeDesignTab,
@@ -10,8 +15,10 @@ import {
 import {
   getWorkspaceCapabilities,
   type WorkspaceCapabilities,
+  type WorkspaceCapabilityId,
   type WorkspaceCapabilityInput,
 } from '../../lib/workspaceCapabilities';
+import { modalMenuRows } from '../../keyboard/dialogShortcuts';
 import i18n from '../../i18n';
 import {
   designKind,
@@ -22,7 +29,8 @@ import {
 import { isSuppressionRegionAnnotation } from '../../cp-workspace/annotations/annotation';
 import { hasAttachedSolveInput } from '../../cp-workspace/annotations/suppressionRegion';
 import type { EditingContext } from '../../workspaces/editingContext';
-import { stepById, turnById } from '../../diagram/document/diagramDocument';
+import { toolHistoryAnswer } from '../../workspaces/toolHistory';
+import { isKnownAnnotation, stepById, turnById } from '../../diagram/document/diagramDocument';
 import { hasProjectDocument } from './projectDocuments';
 import type { FoldStepNode } from '../../fold/document/foldSequenceDocument';
 import { foldStepTree, pathTo, type FoldStepTree } from '../../fold/document/foldStepTree';
@@ -64,7 +72,9 @@ export function historyCountForContext(
   if (context === 'crease-pattern') return counts.cp;
   if (context === 'diagram') return counts.diagram;
   if (context === 'fold') return counts.fold;
-  const kind = kinds ? designKindRegistry(kinds).forContext(context) : designKindForContext(context);
+  const kind = kinds
+    ? designKindRegistry(kinds).forContext(context)
+    : designKindForContext(context);
   if (!kind) return 0;
   return kind.history(tab)[which];
 }
@@ -82,25 +92,64 @@ export function historyCountForContext(
  * the crease-pattern kernel that had nothing to do with it.
  */
 function anyDesignIsSavable(state: WorkspaceState): boolean {
-  return state.designTabs.some((tab) => (tab.kind ? designKind(tab.kind)?.isSavable(tab) : false) ?? false);
+  return state.designTabs.some(
+    (tab) => (tab.kind ? designKind(tab.kind)?.isSavable(tab) : false) ?? false
+  );
+}
+
+/**
+ * Whether Select All (Cmd+A, Edit › Select All) has the Diagram's steps to
+ * select: in the Steps view, with no step open in its detail, and a step or
+ * turn there — on any diagram, as selecting changes nothing. The Pages view
+ * and the detail show one step, and select no more.
+ */
+export function canSelectAllDiagramSteps(
+  state: Pick<WorkspaceState, 'activeEditingContext' | 'diagramView' | 'diagramDetail' | 'diagram'>
+): boolean {
+  return (
+    state.activeEditingContext === 'diagram' &&
+    state.diagramView === 'steps' &&
+    state.diagramDetail === null &&
+    (state.diagram?.steps.length ?? 0) > 0
+  );
+}
+
+/**
+ * Whether Select All has marks to select: the step open in Annotate has one
+ * this build can show — on any diagram, as selecting changes nothing.
+ */
+export function canSelectAllDiagramMarks(
+  state: Parameters<typeof isDiagramAnnotating>[0] &
+    Pick<WorkspaceState, 'activeEditingContext' | 'diagram' | 'diagramSelectedStepId'>
+): boolean {
+  if (state.activeEditingContext !== 'diagram' || !isDiagramAnnotating(state)) return false;
+  const { diagram, diagramSelectedStepId: stepId } = state;
+  const step = diagram && stepId !== null ? stepById(diagram, stepId) : undefined;
+  return step?.annotations.some(isKnownAnnotation) ?? false;
 }
 
 /**
  * Whether Delete has something in the Diagram to act on, on a diagram this
- * build may change: in Annotate, the selected annotation; anywhere else, the
- * selected step. One predicate for both capability builders.
+ * build may change: in Annotate, the selected annotations; anywhere else, the
+ * selected step, or every one of several selected — which Delete takes
+ * together. One predicate for both capability builders.
  */
 export function hasDeletableDiagramSelection(state: WorkspaceState): boolean {
   const { diagram, diagramSelectedStepId } = state;
-  if (state.activeEditingContext !== 'diagram' || state.diagramReadOnly || diagram === null) return false;
+  if (state.activeEditingContext !== 'diagram' || state.diagramReadOnly || diagram === null)
+    return false;
   if (diagramSelectedStepId === null) return false;
+  // Several steps are selected only in the Steps view's grid, never in Annotate.
+  if (state.diagramSelectedStepIds.length > 1) return true;
   // A turn goes with Delete as a step does (D22).
   if (turnById(diagram, diagramSelectedStepId)) return true;
   const step = stepById(diagram, diagramSelectedStepId);
   if (!step) return false;
   if (!isDiagramAnnotating(state)) return true;
   const annotationId = state.diagramSelectedAnnotationId;
-  return annotationId !== null && step.annotations.some((annotation) => annotation.id === annotationId);
+  return (
+    annotationId !== null && step.annotations.some((annotation) => annotation.id === annotationId)
+  );
 }
 
 /**
@@ -127,9 +176,14 @@ export function cpSolvablePatternCount(state: WorkspaceState): number {
 }
 
 /** Whether the Fold reader is on a step of the shown sequence, not its flat sheet. */
-export function foldStepAtCursor(state: Pick<WorkspaceState, 'foldReader' | 'foldSequences'>): boolean {
+export function foldStepAtCursor(
+  state: Pick<WorkspaceState, 'foldReader' | 'foldSequences'>
+): boolean {
   const cursor = state.foldReader?.cursor ?? null;
-  return cursor !== null && state.foldSequences[0]?.document.steps.some((node) => node.id === cursor) === true;
+  return (
+    cursor !== null &&
+    state.foldSequences[0]?.document.steps.some((node) => node.id === cursor) === true
+  );
 }
 
 /** Each sequence's step tree, built once per edit: the selector below runs on every change to the store. */
@@ -140,7 +194,9 @@ const foldTrees = new WeakMap<readonly FoldStepNode[], FoldStepTree>();
  * path: the page Export Step opens on. Not with the sheet on screen, nor on
  * a turn before the first step, which takes no number and gets no page.
  */
-export function foldPageAtCursor(state: Pick<WorkspaceState, 'foldReader' | 'foldSequences'>): boolean {
+export function foldPageAtCursor(
+  state: Pick<WorkspaceState, 'foldReader' | 'foldSequences'>
+): boolean {
   const cursor = state.foldReader?.cursor ?? null;
   const steps = state.foldSequences[0]?.document.steps;
   if (cursor === null || !steps) return false;
@@ -198,18 +254,23 @@ export function workspaceCapabilityInput(state: WorkspaceState): WorkspaceCapabi
     oristudioCpSelectedPointCount: state.oristudioCpSelection.points.length,
     oristudioCpSelectedCircleCount: state.oristudioCpSelection.circles.length,
     oristudioCpSolvablePatternCount: cpSolvablePatternCount(state),
-    hasDeletableDesignSelection:
-      activeKind?.deletableTarget?.(activeDesignTab(state)) != null,
+    hasDeletableDesignSelection: activeKind?.deletableTarget?.(activeDesignTab(state)) != null,
     canSaveDesign: anyDesignIsSavable(state),
     hasProjectDocument: hasProjectDocument(state),
     diagramStepCount: state.diagram?.steps.length ?? 0,
     hasDeletableDiagramSelection: hasDeletableDiagramSelection(state),
     diagramDeleteTarget: diagramDeleteTarget(state),
+    canSelectAllDiagramSteps: canSelectAllDiagramSteps(state),
+    canSelectAllDiagramMarks: canSelectAllDiagramMarks(state),
     canCopyDiagramAnnotation: canCopyDiagramAnnotation(state),
     canPasteDiagramAnnotations: canPasteDiagramAnnotations(state),
     foldStepAtCursor: foldStepAtCursor(state),
     historyPastCount,
     historyFutureCount,
+    toolHistory: {
+      undo: toolHistoryAnswer(context, 'undo'),
+      redo: toolHistoryAnswer(context, 'redo'),
+    },
     clipboard: state.clipboard,
     selection: selectSelection(state),
     foldSequence: foldSequenceCapabilityInput(state),
@@ -218,11 +279,12 @@ export function workspaceCapabilityInput(state: WorkspaceState): WorkspaceCapabi
 }
 
 /** The Fold sequence on screen, as its imports and hand-offs are gated by it. */
-function foldSequenceCapabilityInput(state: WorkspaceState): WorkspaceCapabilityInput['foldSequence'] {
+function foldSequenceCapabilityInput(
+  state: WorkspaceState
+): WorkspaceCapabilityInput['foldSequence'] {
   const shown = shownFoldSequence(state);
   return {
     stepCount: shown?.document.steps.length ?? 0,
-    polygon: shown?.document.paper.shape.kind === 'polygon',
     readOnly: isShownFoldSequenceReadOnly(state),
     pageAtCursor: foldPageAtCursor(state),
   };
@@ -231,4 +293,29 @@ function foldSequenceCapabilityInput(state: WorkspaceState): WorkspaceCapability
 export function selectWorkspaceCapabilities(state: WorkspaceState): WorkspaceCapabilities {
   // Imperative (non-reactive) read; use the current-language translator singleton.
   return getWorkspaceCapabilities(workspaceCapabilityInput(state), i18n.t.bind(i18n));
+}
+
+/** A row of the Edit menu or of the Crease Pattern menu. `cp.build` is the Design menu's. */
+export function isPatternRow(id: string): boolean {
+  return id.startsWith('edit.') || (id.startsWith('cp.') && id !== 'cp.build');
+}
+
+/**
+ * The rows the Mac's menu bar and a canvas menu show over `workspace`: with a
+ * dialog open that edits a crease pattern (`registerModalShortcuts`), its rows
+ * of the Edit and Crease Pattern menus, and the workspace's for the rest.
+ */
+export function withModalMenuRows(workspace: WorkspaceCapabilities): WorkspaceCapabilities {
+  const dialog = modalMenuRows();
+  if (!dialog) return workspace;
+  const rows = { ...workspace };
+  for (const id of Object.keys(rows) as WorkspaceCapabilityId[]) {
+    if (isPatternRow(id)) rows[id] = dialog[id];
+  }
+  return rows;
+}
+
+/** {@link withModalMenuRows} of the workspace as it is now, read once as a menu is built. */
+export function selectMenuCapabilities(state: WorkspaceState): WorkspaceCapabilities {
+  return withModalMenuRows(selectWorkspaceCapabilities(state));
 }

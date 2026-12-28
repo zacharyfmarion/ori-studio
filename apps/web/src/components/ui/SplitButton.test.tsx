@@ -35,8 +35,7 @@ function mount(node: React.ReactNode) {
 /** Buttons and menu items are portalled, so search the whole document. */
 function byName(name: string): HTMLElement | undefined {
   return [...document.querySelectorAll<HTMLElement>('button,[role="menuitem"]')].find(
-    (element) =>
-      element.getAttribute('aria-label') === name || element.textContent?.trim() === name
+    (element) => element.getAttribute('aria-label') === name || element.textContent?.trim() === name
   );
 }
 

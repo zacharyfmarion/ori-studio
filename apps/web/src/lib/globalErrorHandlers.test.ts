@@ -13,7 +13,10 @@ function harness() {
       listeners.set(type, [...(listeners.get(type) ?? []), listener]);
     },
     removeEventListener(type: string, listener: EventListener) {
-      listeners.set(type, (listeners.get(type) ?? []).filter((entry) => entry !== listener));
+      listeners.set(
+        type,
+        (listeners.get(type) ?? []).filter((entry) => entry !== listener)
+      );
     },
     dispatch(type: string, event: unknown) {
       for (const listener of listeners.get(type) ?? []) listener(event as Event);
@@ -85,8 +88,15 @@ describe('installGlobalErrorHandlers', () => {
       error: null,
       message: 'ResizeObserver loop completed with undelivered notifications.',
     });
-    target.dispatch('error', { type: 'error', error: null, message: 'ResizeObserver loop limit exceeded' });
-    target.dispatch('error', errorEvent(new Error('Error invoking postMessage: Java object is gone')));
+    target.dispatch('error', {
+      type: 'error',
+      error: null,
+      message: 'ResizeObserver loop limit exceeded',
+    });
+    target.dispatch(
+      'error',
+      errorEvent(new Error('Error invoking postMessage: Java object is gone'))
+    );
     expect(onError).not.toHaveBeenCalled();
 
     // Had those three counted against the default limit of three, this real

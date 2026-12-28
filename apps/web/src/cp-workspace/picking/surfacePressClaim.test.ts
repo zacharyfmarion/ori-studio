@@ -79,4 +79,16 @@ describe('surfacePressClaim', () => {
     surfacePressClaim({ ...objectPress, hit });
     expect(hit).toHaveBeenCalledTimes(1);
   });
+
+  it('claims a primary press the armed Hold still pick takes, crease or none, below pan', () => {
+    // The face it picks is seen through the layer, as a crease is: a reference
+    // image traced under the pattern hands the press over.
+    const facePick = () => true;
+    expect(surfacePressClaim({ ...objectPress, facePick })).toBe('crease');
+    expect(surfacePressClaim({ ...objectPress, facePick, metaKey: true })).toBe('pan');
+    // The secondary button is still the crease question's: erase, or the object's own menu.
+    expect(surfacePressClaim({ ...objectPress, facePick, button: 2 })).toBeNull();
+    // Off the pick's paper, or with none armed, the object keeps its press.
+    expect(surfacePressClaim({ ...objectPress, facePick: () => false })).toBeNull();
+  });
 });

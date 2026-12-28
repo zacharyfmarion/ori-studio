@@ -290,13 +290,7 @@ function CheckClassMenu({
         icon={<ListChecks size={14} />}
         isActive={suppress.length > 0}
       />
-      <MenuContent
-        side="bottom"
-        align="start"
-        sideOffset={6}
-        collisionPadding={8}
-        loop
-      >
+      <MenuContent side="bottom" align="start" sideOffset={6} collisionPadding={8} loop>
         {CP_CHECK_CLASSES.map((cpCheckClass) => {
           const checked = suppress.includes(cpCheckClass);
           return (

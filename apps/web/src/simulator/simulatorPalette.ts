@@ -142,7 +142,10 @@ export function resolveRenderSettings(
   return {
     ...paint,
     highlightColor: unit(
-      parseCssRgb(cssVar(styles, '--accent-primary', FALLBACK.accent), parseCssRgb(FALLBACK.accent, [0, 0, 0]))
+      parseCssRgb(
+        cssVar(styles, '--accent-primary', FALLBACK.accent),
+        parseCssRgb(FALLBACK.accent, [0, 0, 0])
+      )
     ),
   };
 }

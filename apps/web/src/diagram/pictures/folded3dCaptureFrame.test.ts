@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { cameraUniforms, projectVertices } from '@treemaker/origami-simulator';
-import { FOLDED_3D_LOCAL_CENTER, folded3dLocalFrameSide } from '../../cp-workspace/adapters/cpFoldedToScene';
-import { folded3dSceneCamera } from '../../cp-workspace/folded/folded3dScene';
-import { folded3dFrameFillZoom, folded3dWindowView } from '../../cp-workspace/folded/folded3dWindow';
+import {
+  FOLDED_3D_LOCAL_CENTER,
+  folded3dLocalFrameSide,
+} from '../../cp-workspace/adapters/cpFoldedToScene';
+import { folded3dSceneCamera } from '../../paper3d/folded3dScene';
+import { folded3dFrameFillZoom, folded3dWindowView } from '../../paper3d/folded3dWindow';
 import { folded3dCaptureFrame } from './folded3dCaptureFrame';
 
 /**
@@ -44,7 +47,12 @@ describe('folded3dCaptureFrame', () => {
     const view = live(width, height);
     const xs = [scene[0]!, scene[2]!, scene[4]!, scene[6]!];
     const ys = [scene[1]!, scene[3]!, scene[5]!, scene[7]!];
-    const bounds = { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+    const bounds = {
+      minX: Math.min(...xs),
+      minY: Math.min(...ys),
+      maxX: Math.max(...xs),
+      maxY: Math.max(...ys),
+    };
     const frame = folded3dCaptureFrame(bounds, frameRadius, width, height)!;
     const k = frame.width / (bounds.maxX - bounds.minX);
     // To a hundredth of a px: the projection's screen arrays are Float32.

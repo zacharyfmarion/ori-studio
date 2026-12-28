@@ -1,6 +1,6 @@
 use oristudio_cp::checks::{
     CamvAngleArithmetic, FixInaccurateOptions, FixInaccurateType, FlatFoldabilityColor,
-    FlatFoldabilityRule, check_camv_task, check1, check2, check3, check4, check4_with,
+    FlatFoldabilityRule, check_camv_task, check1, check2, check3, check3_with, check4, check4_with,
     fix_inaccurate_for_indices,
 };
 use oristudio_cp::geometry::{LineColor, LineSegment, Point};
@@ -320,5 +320,262 @@ fn big_little_big_is_reported_in_every_orientation() {
                 .all(|r| *r == Some(FlatFoldabilityRule::BigLittleBig)),
             "{arithmetic:?} must report big-little-big in all six orientations, got {rules:?}"
         );
+    }
+}
+
+/// One crease through `vertex`, drawn as two pieces: `long` units to the right
+/// and `short` to the left, the short piece's far end turned off the line by
+/// `bend_degrees`.
+fn split_crease(
+    vertex: Point,
+    long: f64,
+    short: f64,
+    bend_degrees: f64,
+    colors: (LineColor, LineColor),
+) -> CreasePatternModel {
+    let turn = bend_degrees.to_radians();
+    let mut model = CreasePatternModel::default();
+    model.add_line_segment(segment(
+        vertex.x + long,
+        vertex.y,
+        vertex.x,
+        vertex.y,
+        colors.0,
+    ));
+    model.add_line_segment(segment(
+        vertex.x - short * turn.cos(),
+        vertex.y - short * turn.sin(),
+        vertex.x,
+        vertex.y,
+        colors.1,
+    ));
+    model
+}
+
+/// The reported case: a crease about 83,000 units from the origin, split at a
+/// vertex into pieces 1,750 and 350 units long. The short piece's far end is
+/// 8e-10 below the line, which is rounding, a bend of 1.3e-10°.
+fn reported_split_crease(colors: (LineColor, LineColor)) -> (CreasePatternModel, Point) {
+    let vertex = Point::new(83_550.0, 19_050.0);
+    let mut model = CreasePatternModel::default();
+    model.add_line_segment(segment(85_300.0, 19_050.0, vertex.x, vertex.y, colors.0));
+    model.add_line_segment(segment(
+        83_200.0,
+        19_050.0 - 8e-10,
+        vertex.x,
+        vertex.y,
+        colors.1,
+    ));
+    (model, vertex)
+}
+
+/// What Check4 reports at `vertex`, or `None` for clean.
+fn rule_at(
+    model: &CreasePatternModel,
+    vertex: Point,
+    arithmetic: CamvAngleArithmetic,
+) -> Option<FlatFoldabilityRule> {
+    check4_with(model, arithmetic)
+        .into_iter()
+        .find(|v| v.point.distance(vertex) < 1e-3)
+        .map(|v| v.rule)
+}
+
+/// How many Check3 markers sit on `vertex`.
+fn check3_markers_at(
+    model: &CreasePatternModel,
+    vertex: Point,
+    arithmetic: CamvAngleArithmetic,
+) -> usize {
+    check3_with(model, arithmetic)
+        .iter()
+        .filter(|marker| marker.a.distance(vertex) < 1e-3)
+        .count()
+}
+
+/// Where the split creases below are placed: on the default sheet, where the
+/// report's pattern sat, and further out still.
+const POSITIONS: [(f64, f64); 3] = [(0.0, 0.0), (83_550.0, 19_050.0), (-120_000.0, 45_000.0)];
+
+/// Upstream reads the pair's bend times both lengths, 1,750 × 350 × sin(bend)
+/// = 1.4e-6, against 1e-6 and calls it bent. Rounding sets that product, so
+/// each edit that re-split the crease decided afresh whether to show a ring.
+#[test]
+fn the_reported_straight_crease_is_clean() {
+    let (model, vertex) = reported_split_crease((LineColor::Red1, LineColor::Red1));
+
+    let app = oristudio_cp::check_camv_diagnostics(&model);
+    assert!(
+        app.entries
+            .iter()
+            .all(|entry| entry.point.is_none_or(|p| p.distance(vertex) >= 1e-3)),
+        "CheckCamv must not mark the vertex: {:?}",
+        app.entries
+    );
+    assert_eq!(rule_at(&model, vertex, CamvAngleArithmetic::Refined), None);
+    assert_eq!(
+        check3_markers_at(&model, vertex, CamvAngleArithmetic::Refined),
+        0
+    );
+
+    // Upstream's verdict, which the oracle keeps: the ring in the report.
+    assert_eq!(
+        rule_at(&model, vertex, CamvAngleArithmetic::OrieditaExact),
+        Some(FlatFoldabilityRule::Angles)
+    );
+    assert!(check3_markers_at(&model, vertex, CamvAngleArithmetic::OrieditaExact) > 0);
+}
+
+/// Straight to a tenth of the bar is clean, however long the pieces and wherever
+/// they are, in every orientation. Upstream flags most of these: every one whose
+/// `long × short × sin(bend)` passes 1e-6.
+#[test]
+fn a_straight_split_crease_is_clean_at_any_length_and_position() {
+    for (x, y) in POSITIONS {
+        for (long, short) in [(1.0, 1.0), (1_750.0, 350.0), (20_000.0, 5_000.0)] {
+            let vertex = Point::new(x, y);
+            let model = split_crease(
+                vertex,
+                long,
+                short,
+                1e-7,
+                (LineColor::Red1, LineColor::Red1),
+            );
+            for (name, f) in EXACT_TRANSFORMS {
+                let (model, vertex) = (transformed(&model, f), f(vertex));
+                let case = format!("{long} + {short} at ({x}, {y}), {name}");
+                assert_eq!(
+                    rule_at(&model, vertex, CamvAngleArithmetic::Refined),
+                    None,
+                    "{case}"
+                );
+                assert_eq!(
+                    check3_markers_at(&model, vertex, CamvAngleArithmetic::Refined),
+                    0,
+                    "{case}"
+                );
+            }
+        }
+    }
+}
+
+/// Bent by ten times the bar is flagged, by both checks and both arithmetics,
+/// at every length and position here, in every orientation.
+#[test]
+fn a_bent_split_crease_is_flagged_at_any_length_and_position() {
+    for (x, y) in POSITIONS {
+        for (long, short) in [(30.0, 20.0), (1_750.0, 350.0), (20_000.0, 5_000.0)] {
+            let vertex = Point::new(x, y);
+            let model = split_crease(
+                vertex,
+                long,
+                short,
+                1e-5,
+                (LineColor::Red1, LineColor::Red1),
+            );
+            for arithmetic in [
+                CamvAngleArithmetic::Refined,
+                CamvAngleArithmetic::OrieditaExact,
+            ] {
+                for (name, f) in EXACT_TRANSFORMS {
+                    let (model, vertex) = (transformed(&model, f), f(vertex));
+                    let case = format!("{arithmetic:?}, {long} + {short} at ({x}, {y}), {name}");
+                    assert_eq!(
+                        rule_at(&model, vertex, arithmetic),
+                        Some(FlatFoldabilityRule::Angles),
+                        "{case}"
+                    );
+                    assert!(check3_markers_at(&model, vertex, arithmetic) > 0, "{case}");
+                }
+            }
+        }
+    }
+}
+
+/// Refined adds acceptances and takes none away. Upstream accepts this pair,
+/// bent by ten times the bar, because both pieces are short and its test scales
+/// the bend by their lengths. Refusing it would put a new marker in existing
+/// files, so Refined accepts it too.
+#[test]
+fn a_split_crease_upstream_accepts_stays_accepted() {
+    let vertex = Point::origin();
+    let model = split_crease(vertex, 1.0, 1.0, 1e-5, (LineColor::Red1, LineColor::Red1));
+    for arithmetic in [
+        CamvAngleArithmetic::OrieditaExact,
+        CamvAngleArithmetic::Refined,
+    ] {
+        assert_eq!(rule_at(&model, vertex, arithmetic), None, "{arithmetic:?}");
+        assert_eq!(
+            check3_markers_at(&model, vertex, arithmetic),
+            0,
+            "{arithmetic:?}"
+        );
+    }
+}
+
+/// A straight mountain-valley pair breaks Maekawa. Near the origin both
+/// arithmetics say so (`check4_reports_structured_maekawa_violation`); far out,
+/// upstream called it an angle violation instead. Either way it is flagged.
+#[test]
+fn the_reported_crease_as_mountain_and_valley_reports_maekawa() {
+    let (model, vertex) = reported_split_crease((LineColor::Red1, LineColor::Blue2));
+
+    let violation = check4_with(&model, CamvAngleArithmetic::Refined)
+        .into_iter()
+        .find(|v| v.point.distance(vertex) < 1e-3)
+        .expect("a mountain-valley pair is not flat-foldable");
+    assert_eq!(violation.rule, FlatFoldabilityRule::Maekawa);
+    assert_eq!(violation.color, FlatFoldabilityColor::Equal);
+    assert_eq!(
+        rule_at(&model, vertex, CamvAngleArithmetic::OrieditaExact),
+        Some(FlatFoldabilityRule::Angles)
+    );
+    for arithmetic in [
+        CamvAngleArithmetic::Refined,
+        CamvAngleArithmetic::OrieditaExact,
+    ] {
+        assert!(
+            check3_markers_at(&model, vertex, arithmetic) > 0,
+            "{arithmetic:?}"
+        );
+    }
+}
+
+/// A crease of no length has no direction, and upstream's verdict on it stands.
+/// Its bearing is upstream's sentinel, -10000, which is 80 modulo 360, so beside
+/// a crease at 260° an unguarded bearing test would find the two opposite. That
+/// includes a crease from `0.0` to `-0.0`, which `Point`'s `==` calls two points.
+#[test]
+fn a_crease_of_no_length_keeps_upstreams_verdict() {
+    let vertex = Point::origin();
+    let radians = 260f64.to_radians();
+    let ray = segment(
+        0.0,
+        0.0,
+        50.0 * radians.cos(),
+        50.0 * radians.sin(),
+        LineColor::Red1,
+    );
+    for dot in [
+        segment(0.0, 0.0, 0.0, 0.0, LineColor::Red1),
+        segment(0.0, 0.0, -0.0, 0.0, LineColor::Red1),
+    ] {
+        let mut alone = CreasePatternModel::default();
+        alone.add_line_segment(dot.clone());
+        let mut beside = alone.clone();
+        beside.add_line_segment(ray.clone());
+        for model in [alone, beside] {
+            let case = format!("{:?}", model.line_segments);
+            assert_eq!(
+                rule_at(&model, vertex, CamvAngleArithmetic::Refined),
+                rule_at(&model, vertex, CamvAngleArithmetic::OrieditaExact),
+                "{case}"
+            );
+            assert_eq!(
+                check3_markers_at(&model, vertex, CamvAngleArithmetic::Refined),
+                check3_markers_at(&model, vertex, CamvAngleArithmetic::OrieditaExact),
+                "{case}"
+            );
+        }
     }
 }

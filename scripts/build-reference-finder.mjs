@@ -264,7 +264,9 @@ async function compileAll(emxx, sources) {
   // second link right after the first reuses them. Header edits are not tracked per object;
   // any input newer than an object invalidates it.
   const newestInput = Math.max(...[...listFiles(coreDir), scriptPath, pinPath].map(mtime));
-  const pending = jobs.filter((job) => !(existsSync(job.object) && mtime(job.object) > newestInput));
+  const pending = jobs.filter(
+    (job) => !(existsSync(job.object) && mtime(job.object) > newestInput)
+  );
   const parallelism = Math.max(1, cpus().length);
   console.log(
     `reference-finder: compiling ${pending.length} of ${jobs.length} sources with em++ (-j${parallelism})`
@@ -289,11 +291,21 @@ async function link(emxx, objects, target) {
   console.log(`reference-finder: linking ${relative(repoRoot, target.dir)}/ref.{js,wasm}`);
   await run(
     emxx,
-    [...CXXFLAGS, ...CPPFLAGS, ...LDFLAGS, target.environment, '-o', join(target.dir, 'ref.js'), ...objects],
+    [
+      ...CXXFLAGS,
+      ...CPPFLAGS,
+      ...LDFLAGS,
+      target.environment,
+      '-o',
+      join(target.dir, 'ref.js'),
+      ...objects,
+    ],
     { what: `link ${target.label}` }
   );
   if (!outputsExist(target.dir)) {
-    fail(`link ${target.label} produced no ref.js/ref.wasm under ${relative(repoRoot, target.dir)}`);
+    fail(
+      `link ${target.label} produced no ref.js/ref.wasm under ${relative(repoRoot, target.dir)}`
+    );
   }
   if (target.label === 'node') {
     // ref.js is ES module syntax; without a nearby "type": "module" Node reparses it and warns.
@@ -325,7 +337,7 @@ function run(command, commandArgs, { what }) {
 async function fetchUpstreamFallback() {
   const base = `https://raw.githubusercontent.com/MuTsunTsai/reference-finder/${pin.pinnedUpstreamCommit}/src/lib/`;
   console.warn(
-    'reference-finder: WARNING em++ is not on PATH; fetching upstream\'s committed artifact at ' +
+    "reference-finder: WARNING em++ is not on PATH; fetching upstream's committed artifact at " +
       `${pin.pinnedUpstreamCommit.slice(0, 7)} as a development fallback.\n` +
       'This binary is never shipped: CI sets REFERENCE_FINDER_FORCE_SOURCE=1.\n' +
       emsdkHint()

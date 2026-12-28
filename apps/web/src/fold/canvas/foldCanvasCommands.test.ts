@@ -1,14 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FOLD_MODEL_TURNS } from '../tools/foldToolCatalog';
 import { createFoldTools } from '../tools/foldToolState';
-import { foldCanvasVerbs, foldToolKindControl, registerFoldCanvasVerbs, withFoldCanvasVerbs } from './foldCanvasCommands';
+import {
+  foldCanvasVerbs,
+  foldToolKindControl,
+  registerFoldCanvasVerbs,
+  withFoldCanvasVerbs,
+} from './foldCanvasCommands';
 import type { FoldCanvasVerbs } from './useFoldCanvasVerbs';
 
 const OVER = FOLD_MODEL_TURNS['turn-over'];
 const QUARTER = { kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } } as const;
 
 /** A canvas's verbs as far as a turn needs them. */
-const canvas = () => ({ turn: vi.fn() }) as unknown as FoldCanvasVerbs & { turn: ReturnType<typeof vi.fn> };
+const canvas = () =>
+  ({ turn: vi.fn() }) as unknown as FoldCanvasVerbs & { turn: ReturnType<typeof vi.fn> };
 
 describe('the canvas’s verbs, as the rail asks for them', () => {
   it('runs at once on the mounted canvas, the newest one registered', () => {
@@ -46,7 +52,13 @@ describe('the tools’ fold kind, as the menus arm it', () => {
     expect(control.kind()).toBe('mountain');
 
     // A compound or vertex fold, a sink, the Divide line: no plain fold's kind is chosen.
-    for (const tool of ['divide-line', 'inside-reverse', 'tuck', 'squash', 'closed-sink'] as const) {
+    for (const tool of [
+      'divide-line',
+      'inside-reverse',
+      'tuck',
+      'squash',
+      'closed-sink',
+    ] as const) {
       tools.selectTool(tool);
       expect(control.kind(), tool).toBeNull();
     }

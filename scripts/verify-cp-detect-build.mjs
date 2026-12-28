@@ -21,7 +21,9 @@ export function verifyCpDetectBuild(dist, env = process.env) {
   const assets = readdirSync(assetsDir);
   const enabled = env.VITE_CP_DETECT === '1';
   const stubs = assets.filter((name) => name.startsWith('_ori-ort-runtime-stub-'));
-  const ortWasm = assets.filter((name) => /^ort-wasm-simd-threaded\.asyncify-[^/]+\.wasm$/.test(name));
+  const ortWasm = assets.filter((name) =>
+    /^ort-wasm-simd-threaded\.asyncify-[^/]+\.wasm$/.test(name)
+  );
   const ortEntry = assets.filter((name) => /^ort\.webgpu\.bundle\.min-[^/]+\.js$/.test(name));
   const workers = assets.filter((name) => /^cpDetectWorker-[^/]+\.js$/.test(name));
   const problems = [];
@@ -30,8 +32,10 @@ export function verifyCpDetectBuild(dist, env = process.env) {
     if (stubs.length > 0) {
       problems.push(`VITE_CP_DETECT=1 but the build stubbed ONNX Runtime: ${stubs.join(', ')}`);
     }
-    if (ortWasm.length === 0) problems.push('VITE_CP_DETECT=1 but no ONNX Runtime wasm was emitted');
-    if (ortEntry.length === 0) problems.push('VITE_CP_DETECT=1 but no ONNX Runtime entry chunk was emitted');
+    if (ortWasm.length === 0)
+      problems.push('VITE_CP_DETECT=1 but no ONNX Runtime wasm was emitted');
+    if (ortEntry.length === 0)
+      problems.push('VITE_CP_DETECT=1 but no ONNX Runtime entry chunk was emitted');
     if (workers.length === 0) {
       problems.push('VITE_CP_DETECT=1 but no detector worker chunk was emitted');
     } else {
@@ -56,7 +60,7 @@ export function verifyCpDetectBuild(dist, env = process.env) {
     const text = readFileSync(sw, 'utf8');
     const list = (key) => {
       const match = text.match(new RegExp(`\\b${key}\\s*:\\s*\\[([^\\]]*)\\]`));
-      return match ? match[1].match(/"[^"]+"/g)?.map((entry) => entry.slice(1, -1)) ?? [] : null;
+      return match ? (match[1].match(/"[^"]+"/g)?.map((entry) => entry.slice(1, -1)) ?? []) : null;
     };
     const uncacheable = list('uncacheable');
     const warmed = [...(list('workers') ?? []), ...(list('kernels') ?? [])];

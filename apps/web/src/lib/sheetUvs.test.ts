@@ -7,7 +7,7 @@ const rectangle = new Float32Array([0, 0, 0, 2, 0, 0, 2, 0, 1, 0, 0, 1]);
 describe('sheetUvs', () => {
   it('preserves aspect ratio with the same longest-span normalization as upstream saveOBJ', () => {
     expect([...sheetUvs(rectangle).uvs!]).toEqual([0, 0, 1, 0, 1, 0.5, 0, 0.5]);
-    const square = rectangle.map((value, i) => i % 3 === 2 ? value * 2 : value);
+    const square = rectangle.map((value, i) => (i % 3 === 2 ? value * 2 : value));
     expect([...sheetUvs(square).uvs!]).toEqual([0, 0, 1, 0, 1, 1, 0, 1]);
   });
 
@@ -21,8 +21,18 @@ describe('sheetUvs', () => {
 
   it('maps the y-down source top-left to the UV top-left without an extra reflection', () => {
     const prepared = prepareFoldModel({
-      vertices_coords: [[0, 0], [1, 0], [1, 1], [0, 1]],
-      edges_vertices: [[0, 1], [1, 2], [2, 3], [3, 0]],
+      vertices_coords: [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+      ],
+      edges_vertices: [
+        [0, 1],
+        [1, 2],
+        [2, 3],
+        [3, 0],
+      ],
       edges_assignment: ['B', 'B', 'B', 'B'],
       faces_vertices: [[0, 1, 2, 3]],
     });
@@ -37,7 +47,9 @@ describe('sheetUvs', () => {
   });
 
   it.each([
-    new Float32Array(), new Float32Array(9), new Float32Array([0, 1]),
+    new Float32Array(),
+    new Float32Array(9),
+    new Float32Array([0, 1]),
     new Float32Array([0, 0, 0, 1, 0, 0, 2, 0, 0]),
     new Float32Array([...rectangle.slice(0, -1), NaN]),
     new Float32Array([...rectangle.slice(0, -1), Infinity]),
@@ -49,7 +61,9 @@ describe('sheetUvs', () => {
     const lifted = rectangle.slice();
     lifted[1] = 0.5;
     expect(sheetUvs(lifted).reason).toBe('nonplanar-sheet');
-    const xy = rectangle.map((value, i) => i % 3 === 1 ? rectangle[i + 1]! : i % 3 === 2 ? 0 : value);
+    const xy = rectangle.map((value, i) =>
+      i % 3 === 1 ? rectangle[i + 1]! : i % 3 === 2 ? 0 : value
+    );
     expect(sheetUvs(xy).reason).toBe('nonplanar-sheet');
     lifted[1] = 1e-8;
     expect(sheetUvs(lifted).reason).toBeNull();

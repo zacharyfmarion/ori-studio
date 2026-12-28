@@ -21,19 +21,25 @@ use oristudio_cp::CreasePatternDocument;
 use oristudio_cp::cancel::{CancelHandle, CancelSource, RunId};
 use oristudio_cp::folding::{
     DisplayStyle, EstimationOrder, FoldedFigureModel, FoldedFigureRenderOptions,
-    FoldedFigureRenderSnapshot, FoldedFigureSnapshot, FoldedPaperScene,
+    FoldedFigureRenderSnapshot, FoldedFigureSnapshot, FoldedPaperScene, HeldFace,
 };
+use oristudio_cp::folding3d::Fold3dGivenOrder;
 use oristudio_cp::folding3d::aux_lines::Folded3dAuxLines;
-use oristudio_cp::geometry::LineSegment;
+use oristudio_cp::geometry::{LineSegment, Point};
 use oristudio_cp::geometry_transport::CompactGeometry;
 use oristudio_cp::line_selection::SelectedLines;
 use oristudio_cp::session::{
-    CpSession, DocumentSummary, EngineError, Fold3dFoldResult, Fold3dStepResult,
-    FoldedFigureBatchResult, FoldedFigureResult, OperationInfo, SelectionCommandResult,
+    CpSession, DocumentSummary, EngineError, Fold3dFoldResult, Fold3dStepResult, FoldSource,
+    FoldWithOrderResult, FoldedFigureBatchResult, FoldedFigureResult, HeldSource, OperationInfo,
+    SelectionCommandResult, relations_from_flat_pairs,
 };
 use oristudio_cp::{CommandPreview, CommandResult, CreasePatternCommandPayload, OperationId};
 use tauri::State;
 use tauri::ipc::{InvokeBody, Request};
+
+/// How many task sessions one page may hold at once: the crease pattern editor's,
+/// a Pose's, and the short ones captures and imports open beside them.
+const MAX_TASK_SESSIONS: usize = 8;
 
 /// Managed engine state — one [`CpSession`] behind a `Mutex`, shared via `Arc` so
 /// each command can move a handle onto its `spawn_blocking` worker thread.
@@ -68,11 +74,45 @@ impl CpEngine {
             None => Ok(Arc::clone(&self.main)),
         }
     }
+    fn open_task(&self) -> Result<u32, EngineError> {
+        let mut tasks = self
+            .tasks
+            .lock()
+            .map_err(|_| EngineError::new("engine_poisoned", "Session registry unavailable"))?;
+        if tasks.len() >= MAX_TASK_SESSIONS {
+            return Err(EngineError::new(
+                "session_limit",
+                "Too many background CP tasks",
+            ));
+        }
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        if id == 0 {
+            return Err(EngineError::new(
+                "session_limit",
+                "CP session identifiers exhausted",
+            ));
+        }
+        tasks.insert(
+            id,
+            TaskSession {
+                engine: Arc::new(Mutex::new(CpSession::new())),
+                cancel: Arc::default(),
+            },
+        );
+        Ok(id)
+    }
+    fn close_task(&self, id: u32) -> Result<(), EngineError> {
+        self.tasks
+            .lock()
+            .map_err(|_| EngineError::new("engine_poisoned", "Session registry unavailable"))?
+            .remove(&id);
+        Ok(())
+    }
     /// End every task session: they belong to the page that opened them.
     ///
     /// A page that goes away mid-task — a reload, which the error boundaries
     /// offer — never closes its own, and the registry outlives it. Left there,
-    /// four of them fill it, and every import after that fails with
+    /// they fill it, and every import after that fails with
     /// `session_limit` until the app restarts. A fold still running in one keeps
     /// its engine until it finishes; its result goes nowhere.
     pub fn end_page_sessions(&self) {
@@ -91,40 +131,11 @@ pub fn new_state() -> CpEngine {
 /// Lifecycle commands do not enter the engine command manifest: they own sessions, not documents.
 #[tauri::command]
 pub fn cp_create_session(state: State<'_, CpEngine>) -> Result<u32, EngineError> {
-    let mut tasks = state
-        .tasks
-        .lock()
-        .map_err(|_| EngineError::new("engine_poisoned", "Session registry unavailable"))?;
-    if tasks.len() >= 4 {
-        return Err(EngineError::new(
-            "session_limit",
-            "Too many background CP tasks",
-        ));
-    }
-    let id = state.next_id.fetch_add(1, Ordering::Relaxed);
-    if id == 0 {
-        return Err(EngineError::new(
-            "session_limit",
-            "CP session identifiers exhausted",
-        ));
-    }
-    tasks.insert(
-        id,
-        TaskSession {
-            engine: Arc::new(Mutex::new(CpSession::new())),
-            cancel: Arc::default(),
-        },
-    );
-    Ok(id)
+    state.open_task()
 }
 #[tauri::command]
 pub fn cp_close_session(state: State<'_, CpEngine>, session_id: u32) -> Result<(), EngineError> {
-    state
-        .tasks
-        .lock()
-        .map_err(|_| EngineError::new("engine_poisoned", "Session registry unavailable"))?
-        .remove(&session_id);
-    Ok(())
+    state.close_task(session_id)
 }
 
 /// Which fold the user has asked to stop, or 0 for none.
@@ -550,20 +561,6 @@ pub async fn cp_deselect_all(
 }
 
 #[tauri::command]
-pub async fn cp_append_disjoint(
-    handle: u32,
-    parts: Vec<CompactGeometry>,
-    replace_starter: bool,
-    state: State<'_, CpEngine>,
-    session_id: Option<u32>,
-) -> Result<Vec<[usize; 2]>, EngineError> {
-    run(state, session_id, move |session| {
-        session.append_disjoint(handle, &parts, replace_starter)
-    })
-    .await
-}
-
-#[tauri::command]
 pub async fn cp_import_add(
     handle: u32,
     imported_handle: u32,
@@ -870,6 +867,100 @@ pub async fn cp_folded_figure_fold_to_case(
     .await
 }
 
+// --- layer order (the Layer order dialog's host entries) ---------------------
+
+#[tauri::command]
+pub async fn cp_folded_figure_source(
+    handle: u32,
+    document_handle: Option<u32>,
+    state: State<'_, CpEngine>,
+    session_id: Option<u32>,
+) -> Result<FoldSource, EngineError> {
+    run(state, session_id, move |session| {
+        session.folded_figure_source(handle, document_handle)
+    })
+    .await
+}
+
+/// Builds the fold graph of the selection, never folds it: not a search, so
+/// not cancellable.
+#[tauri::command]
+pub async fn cp_fold_source_of_selection(
+    document_handle: u32,
+    selected_line_ids: Vec<usize>,
+    starting_face_id: i32,
+    state: State<'_, CpEngine>,
+    session_id: Option<u32>,
+) -> Result<FoldSource, EngineError> {
+    run(state, session_id, move |session| {
+        session.fold_source_of_selection(document_handle, &selected_line_ids, starting_face_id)
+    })
+    .await
+}
+
+/// Which face folding the selection holds still, under `spot` or the middle
+/// of the paper. Builds the fold graph, never folds: not cancellable.
+#[tauri::command]
+pub async fn cp_starting_face_at(
+    document_handle: u32,
+    selected_line_ids: Vec<usize>,
+    spot: Option<Point>,
+    state: State<'_, CpEngine>,
+    session_id: Option<u32>,
+) -> Result<Option<HeldFace>, EngineError> {
+    run(state, session_id, move |session| {
+        session.starting_face_at(document_handle, &selected_line_ids, spot)
+    })
+    .await
+}
+
+/// `source` held still by the face under `spot`, re-based with its digest.
+/// Builds the fold graph, never folds: not cancellable.
+#[tauri::command]
+pub async fn cp_fold_source_held_at(
+    source: FoldSource,
+    spot: Option<Point>,
+    state: State<'_, CpEngine>,
+    session_id: Option<u32>,
+) -> Result<Option<HeldSource>, EngineError> {
+    run(state, session_id, move |session| {
+        session.fold_source_held_at(&source, spot)
+    })
+    .await
+}
+
+/// `relations` is the flat `[upper, lower, …]` pair list the browser bridge
+/// takes as a `Uint32Array`.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // Flat IPC arguments, as for every fold command.
+pub async fn cp_folded_figure_fold_with_order(
+    source: FoldSource,
+    relations: Vec<u32>,
+    model: Option<FoldedFigureModel>,
+    run_id: u32,
+    state: State<'_, CpEngine>,
+    cancel: State<'_, FoldCancelState>,
+    session_id: Option<u32>,
+) -> Result<FoldWithOrderResult, EngineError> {
+    run_cancellable(state, cancel, run_id, session_id, move |session| {
+        let relations = relations_from_flat_pairs(&relations)?;
+        session.folded_figure_fold_with_order(&source, &relations, model.unwrap_or_default())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn cp_folded_figure_digest(
+    handle: u32,
+    state: State<'_, CpEngine>,
+    session_id: Option<u32>,
+) -> Result<String, EngineError> {
+    run(state, session_id, move |session| {
+        session.folded_figure_digest(handle)
+    })
+    .await
+}
+
 #[tauri::command]
 #[allow(clippy::too_many_arguments)] // Flat IPC arguments preserve the existing client contract.
 pub async fn cp_folded_figure_fold_3d(
@@ -887,6 +978,33 @@ pub async fn cp_folded_figure_fold_3d(
             document_handle,
             &selected_line_ids,
             starting_face_id,
+            model.unwrap_or_default(),
+        )
+    })
+    .await
+}
+
+/// [`cp_folded_figure_fold_3d`] with the layer order the creases came with,
+/// drawn rather than searched for.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // Flat IPC arguments, as for every fold command.
+pub async fn cp_folded_figure_fold_3d_with_order(
+    document_handle: u32,
+    selected_line_ids: Vec<usize>,
+    starting_face_id: i32,
+    order: Fold3dGivenOrder,
+    model: Option<FoldedFigureModel>,
+    run_id: u32,
+    state: State<'_, CpEngine>,
+    cancel: State<'_, FoldCancelState>,
+    session_id: Option<u32>,
+) -> Result<Fold3dFoldResult, EngineError> {
+    run_cancellable(state, cancel, run_id, session_id, move |session| {
+        session.folded_figure_fold_3d_with_order(
+            document_handle,
+            &selected_line_ids,
+            starting_face_id,
+            order,
             model.unwrap_or_default(),
         )
     })
@@ -972,7 +1090,6 @@ const NATIVE_CP_COMMAND_NAMES: &[&str] = &[
     "cp_insert_line_segments",
     "cp_deselect_all",
     "cp_import_add",
-    "cp_append_disjoint",
     "cp_replace_line_segments",
     "cp_export_cp",
     "cp_export_fold",
@@ -993,31 +1110,42 @@ const NATIVE_CP_COMMAND_NAMES: &[&str] = &[
     "cp_folded_figure_duplicate",
     "cp_folded_figure_fold_another",
     "cp_folded_figure_fold_to_case",
+    "cp_folded_figure_source",
+    "cp_fold_source_of_selection",
+    "cp_starting_face_at",
+    "cp_fold_source_held_at",
+    "cp_folded_figure_fold_with_order",
+    "cp_folded_figure_digest",
     "cp_folded_figure_fold_3d",
+    "cp_folded_figure_fold_3d_with_order",
     "cp_folded_figure_3d_fold_another",
     "cp_folded_figure_3d_duplicate",
     "cp_folded_figure_3d_aux_lines",
     "cp_free_folded_figure",
 ];
 
-/// The six commands that run a layer-ordering search, and so must be
-/// cancellable. Named here rather than inferred, because [`run_cancellable`] can
-/// be written and never called: that compiles, passes every check in the repo,
-/// and leaves desktop Stop silently doing nothing forever.
+/// The eight commands that run a layer-ordering search, or fold with an order
+/// given over the same cancellable arrangement, and so must be cancellable.
+/// Named here rather than inferred, because [`run_cancellable`] can be written
+/// and never called: that compiles, passes every check in the repo, and leaves
+/// desktop Stop silently doing nothing forever.
 #[cfg(test)]
 const CANCELLABLE_FOLD_COMMANDS: &[&str] = &[
     "cp_folded_figure_fold",
     "cp_folded_figure_fold_selected",
     "cp_folded_figure_fold_another",
     "cp_folded_figure_fold_to_case",
+    "cp_folded_figure_fold_with_order",
     "cp_folded_figure_fold_3d",
+    "cp_folded_figure_fold_3d_with_order",
     "cp_folded_figure_3d_fold_another",
 ];
 
 #[cfg(test)]
 mod tests {
     use super::{
-        CANCELLABLE_FOLD_COMMANDS, FoldCancel, NATIVE_CP_COMMAND_NAMES, new_cancel_state, new_state,
+        CANCELLABLE_FOLD_COMMANDS, FoldCancel, MAX_TASK_SESSIONS, NATIVE_CP_COMMAND_NAMES,
+        new_cancel_state, new_state,
     };
     use oristudio_cp::cancel::{CancelSource, RunId};
     use oristudio_cp::session::CP_ENGINE_COMMANDS;
@@ -1174,20 +1302,12 @@ mod tests {
     }
 
     /// A reload mid-import leaves its sessions open; the next page must not
-    /// inherit them, or four reloads leave no room for another import.
+    /// inherit them, or a few reloads leave no room for another import.
     #[test]
     fn a_new_page_ends_the_task_sessions_the_last_one_left_open() {
         let state = new_state();
-        for id in 1..=4 {
-            state.tasks.lock().unwrap().insert(
-                id,
-                super::TaskSession {
-                    engine: std::sync::Arc::new(std::sync::Mutex::new(
-                        oristudio_cp::session::CpSession::new(),
-                    )),
-                    cancel: std::sync::Arc::default(),
-                },
-            );
+        for _ in 0..MAX_TASK_SESSIONS {
+            state.open_task().unwrap();
         }
         let edit = state.lock().unwrap().load_cp(SQUARE_CP, "edit").unwrap();
 
@@ -1197,6 +1317,27 @@ mod tests {
         assert!(state.engine(Some(1)).is_err());
         // Edit's own session is not a task, and keeps its document.
         assert!(state.lock().unwrap().document_summary(edit).is_ok());
+        assert!(state.open_task().is_ok(), "the next page has room again");
+    }
+
+    /// The editor holds one session for as long as it is open, with captures and
+    /// imports beside it: eight fit, and closing one makes room for another.
+    #[test]
+    fn eight_task_sessions_fit_and_a_closed_one_makes_room() {
+        let state = new_state();
+        let ids: Vec<u32> = (0..8).map(|_| state.open_task().unwrap()).collect();
+        let distinct: std::collections::HashSet<_> = ids.iter().collect();
+        assert_eq!(distinct.len(), 8);
+
+        assert_eq!(state.open_task().unwrap_err().code, "session_limit");
+
+        state.close_task(ids[0]).unwrap();
+        assert!(state.engine(Some(ids[0])).is_err());
+        let next = state.open_task().expect("the closed session's place");
+        assert!(
+            !ids.contains(&next),
+            "a closed session's id is never reused"
+        );
     }
 
     /// A command actually round-trips through the managed session state.

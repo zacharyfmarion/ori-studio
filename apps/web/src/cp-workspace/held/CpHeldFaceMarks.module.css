@@ -1,0 +1,35 @@
+/*
+ * The selected flat figure's held face on Edit's canvas (CpHeldFaceMarks.tsx),
+ * in CSS px of the viewport: the dot (HeldFaceDot), and while the Hold still
+ * pick is armed, the face under the pointer ringed on the crease pattern and
+ * lit on the folded figure. Face picks are --face-pick, violet in every theme,
+ * as the Layer order dialog draws them. Nothing here takes a pointer.
+ */
+.marks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  /* The band of the other DOM layers over the canvas: above the WebGL canvas
+     (5) and the grid (6), below the canvas-object overlay (8), whose chrome
+     the lit face must not cover. */
+  z-index: 7;
+}
+
+/* The face under the pointer, inside its creases on the crease pattern; its width is the pane rings'. */
+.ring {
+  fill: none;
+  stroke: var(--face-pick, #a78bfa);
+  stroke-linejoin: round;
+}
+
+/* The same face, lit where it lies in the folded figure: through every layer over it. */
+.lit {
+  fill: var(--face-pick, #a78bfa);
+  fill-opacity: 0.28;
+  stroke: var(--face-pick, #a78bfa);
+  stroke-width: 1px;
+  stroke-linejoin: round;
+}

@@ -20,7 +20,9 @@ export function FoldRepeatControls() {
   const repeat = node?.op?.kind === 'repeat' ? node.op : null;
   if (!node || !repeat) return null;
   const sourceAvailable = snapshot.sequence?.steps.some((s) => s.id === repeat.source.first);
-  const sourceChanged = snapshot.sequence && foldNodeDigest(snapshot.sequence, repeat.source.last) !== repeat.source.revision;
+  const sourceChanged =
+    snapshot.sequence &&
+    foldNodeDigest(snapshot.sequence, repeat.source.last) !== repeat.source.revision;
   return (
     <div className={styles.controls}>
       <p className={styles.message}>
@@ -32,7 +34,10 @@ export function FoldRepeatControls() {
       </p>
       {sourceChanged && (
         <p className={styles.message}>
-          {t('panels:fold.repeat.sourceChanged', 'Source steps changed. Update to rebuild this Repeat.')}
+          {t(
+            'panels:fold.repeat.sourceChanged',
+            'Source steps changed. Update to rebuild this Repeat.'
+          )}
         </p>
       )}
       <Button
@@ -44,7 +49,12 @@ export function FoldRepeatControls() {
       </Button>
       <Button
         size="sm"
-        disabled={snapshot.readOnly || !sourceAvailable || !node.parent || !snapshot.nodes.get(node.parent)?.state}
+        disabled={
+          snapshot.readOnly ||
+          !sourceAvailable ||
+          !node.parent ||
+          !snapshot.nodes.get(node.parent)?.state
+        }
         onClick={() => rebuildFoldStep(node.id)}
       >
         {t('panels:fold.repeat.update', 'Update from source steps')}

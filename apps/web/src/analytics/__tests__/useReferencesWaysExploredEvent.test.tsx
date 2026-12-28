@@ -49,9 +49,7 @@ function run(
   const events: ReferencesWaysExploredProperties[] = [];
   for (const input of inputs) {
     const next =
-      'arrive' in input
-        ? arriveWaysExplored(state, input.arrive)
-        : stepWaysExplored(state, input);
+      'arrive' in input ? arriveWaysExplored(state, input.arrive) : stepWaysExplored(state, input);
     state = next.state;
     if (next.event) events.push(next.event);
   }

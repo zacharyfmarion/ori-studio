@@ -1,0 +1,11 @@
+/*
+ * The folded pane's view cube's box (FoldViewCubeCorner.tsx): the pane's
+ * own box, its bottom raised inline clear of the viewport toolbar. The cube
+ * places itself in it; the box takes no press, so the canvas behind keeps
+ * every one the cube's faces do not.
+ */
+.corner {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}

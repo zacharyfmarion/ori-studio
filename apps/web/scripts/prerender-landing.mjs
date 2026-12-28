@@ -112,7 +112,9 @@ async function bundleStaticPaint() {
   );
   for (const [half, code] of Object.entries(scripts)) {
     if (code.length > STATIC_PAINT_CEILING) {
-      fail(`the static-paint ${half} script is ${code.length} bytes, over ${STATIC_PAINT_CEILING} — check what it imports`);
+      fail(
+        `the static-paint ${half} script is ${code.length} bytes, over ${STATIC_PAINT_CEILING} — check what it imports`
+      );
     }
   }
   if (!scripts.head || !scripts.body) fail('esbuild did not produce both static-paint scripts');

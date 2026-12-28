@@ -3,7 +3,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** The app's session is the worker-bound one; these tests hand the keys one over a fake engine. */
-const app = vi.hoisted(() => ({ session: null as import('../session/foldSession').FoldSession | null }));
+const app = vi.hoisted(() => ({
+  session: null as import('../session/foldSession').FoldSession | null,
+}));
 vi.mock('../../store/workspaceStore/foldSession', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../store/workspaceStore/foldSession')>()),
   foldSession: () => {
@@ -25,7 +27,8 @@ vi.mock('../../commands/menuActions', async (importOriginal) => ({
 import { installAppKeyboardListener } from '../../lib/appKeyboard';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { foldSessionDocumentSource } from '../../store/workspaceStore/foldSession';
-import { valleyAt } from '../document/foldSequence.fixtures';
+import { initialFoldReaderState, withFoldCursor } from '../document/foldReaderState';
+import { step, valleyAt } from '../document/foldSequence.fixtures';
 import { createFoldSession } from '../session/foldSession';
 import { fakeFoldEngine, inProcessFoldRuntime, settle } from '../session/foldSession.fixtures';
 import { registerFoldCancel, registerFoldKeyHandler, useFoldKeyboard } from './foldKeys';
@@ -56,7 +59,10 @@ function press(key: string, target: EventTarget = document) {
 }
 
 beforeEach(async () => {
-  useWorkspaceStore.setState({ ...useWorkspaceStore.getInitialState(), activePanelId: 'fold' }, true);
+  useWorkspaceStore.setState(
+    { ...useWorkspaceStore.getInitialState(), activePanelId: 'fold' },
+    true
+  );
   app.session = createFoldSession({
     document: foldSessionDocumentSource(useWorkspaceStore),
     runtime: inProcessFoldRuntime(() => fakeFoldEngine()),
@@ -85,16 +91,30 @@ afterEach(() => {
   app.session = null;
 });
 
-/** sheet → a → b, with c a branch beside b, the reader on c. */
+/**
+ * sheet → a → b, with c a branch beside b, the reader on c: a branch as a file
+ * holds one, installed as a file's sequences are — no commit starts a branch
+ * any more (`implementation-plans/fold-insert-step.md`, D7).
+ */
 async function foldBranches() {
   const a = await app.session!.commitStep(valleyAt(0.5));
   const b = await app.session!.commitStep(valleyAt(0.25));
   if (a.status !== 'committed' || b.status !== 'committed') throw new Error('not committed');
-  state().moveFoldCursor(a.stepId);
-  const c = await app.session!.commitStep(valleyAt(0.75));
-  if (c.status !== 'committed') throw new Error('not committed');
+  const [shown] = state().foldSequences;
+  if (!shown) throw new Error('no sequence');
+  const c = 'fstep-c';
+  const branched = {
+    ...shown.document,
+    steps: [...shown.document.steps, step(c, a.stepId, valleyAt(0.75))],
+  };
+  act(() =>
+    state().installFoldSequences(
+      [{ ...shown, document: branched }],
+      withFoldCursor(initialFoldReaderState(branched.id), branched, c)
+    )
+  );
   await settle();
-  return { a: a.stepId, b: b.stepId, c: c.stepId };
+  return { a: a.stepId, b: b.stepId, c };
 }
 
 describe('Fold’s keys', () => {
@@ -125,6 +145,16 @@ describe('Fold’s keys', () => {
     expect(cursor()).toBe(c);
   });
 
+  it('keeps the reader where it is on ← → and ↑ ↓ while an insert is under way', async () => {
+    const { a, c } = await foldBranches();
+    act(() => state().setFoldInsertBusy(true));
+    for (const key of ['ArrowLeft', '[', 'ArrowUp', 'ArrowDown']) press(key);
+    expect(cursor()).toBe(c);
+    act(() => state().setFoldInsertBusy(false));
+    press('ArrowLeft');
+    expect(cursor()).toBe(a);
+  });
+
   it('leaves the arrows to a focused control that uses them', async () => {
     const { c } = await foldBranches();
     const tabs = document.createElement('div');
@@ -149,8 +179,12 @@ describe('Fold’s keys', () => {
   it('runs Unfold to step on Shift+E and Repeat on the other side on Shift+R, through their menu rows', () => {
     menu.actions.length = 0;
     act(() => {
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'E', shiftKey: true, bubbles: true, cancelable: true }));
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'R', shiftKey: true, bubbles: true, cancelable: true }));
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'E', shiftKey: true, bubbles: true, cancelable: true })
+      );
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'R', shiftKey: true, bubbles: true, cancelable: true })
+      );
     });
     expect(menu.actions).toEqual(['fold.unfold-to', 'fold.repeat']);
   });

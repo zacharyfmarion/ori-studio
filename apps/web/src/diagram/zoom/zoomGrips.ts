@@ -107,7 +107,11 @@ export function zoomGrips(outline: DiagramZoomOutline): { grip: ZoomGrip; at: Pi
  * ring and dot are; a rectangle's nearest corner, edge or centre dot, a
  * corner or an edge before the centre on a tie.
  */
-export function zoomGripAt(outline: DiagramZoomOutline, point: PicturePoint, tolerance: number): ZoomGrip | null {
+export function zoomGripAt(
+  outline: DiagramZoomOutline,
+  point: PicturePoint,
+  tolerance: number
+): ZoomGrip | null {
   const [cx, cy] = outline.centre;
   if (zoomShapeOf(outline) === 'circle') {
     const away = Math.hypot(point[0] - cx, point[1] - cy);
@@ -119,7 +123,8 @@ export function zoomGripAt(outline: DiagramZoomOutline, point: PicturePoint, tol
   // The centre last: a corner or an edge on a tie with it, as a small frame's are.
   for (const { grip, at } of [...zoomGrips(outline).slice(1), zoomGrips(outline)[0]!]) {
     const distance = Math.hypot(point[0] - at[0], point[1] - at[1]);
-    if (distance <= tolerance && (best === null || distance < best.distance)) best = { grip, distance };
+    if (distance <= tolerance && (best === null || distance < best.distance))
+      best = { grip, distance };
   }
   return best?.grip ?? null;
 }
@@ -186,6 +191,8 @@ export function sameOutline(a: DiagramZoomOutline, b: DiagramZoomOutline): boole
     a.centre[1] === b.centre[1] &&
     a.radius === b.radius &&
     (a.angle ?? 0) === (b.angle ?? 0) &&
-    (a.size === undefined ? b.size === undefined : b.size !== undefined && a.size[0] === b.size[0] && a.size[1] === b.size[1])
+    (a.size === undefined
+      ? b.size === undefined
+      : b.size !== undefined && a.size[0] === b.size[0] && a.size[1] === b.size[1])
   );
 }

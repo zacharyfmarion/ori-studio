@@ -90,7 +90,5 @@ export function cpHasSelection(selection: {
   points: readonly number[];
   circles: readonly number[];
 }): boolean {
-  return (
-    selection.lines.length > 0 || selection.points.length > 0 || selection.circles.length > 0
-  );
+  return selection.lines.length > 0 || selection.points.length > 0 || selection.circles.length > 0;
 }

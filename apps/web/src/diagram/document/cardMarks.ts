@@ -15,6 +15,12 @@
  * counts the author's marks alone, and only touching one of those puts them
  * in step again.
  *
+ * On a step made from a crease pattern the tag has a second meaning: an
+ * `untouched` mountain or valley line is one the app drew for the fold the
+ * next step makes (`foldLines/`), and it goes with the picture as a card's
+ * marks do. Changed, it is the author's, and `edited` says only where it came
+ * from. When the pattern goes, so do the lines drawn for it.
+ *
  * Pure, and a leaf: types only from the document, so the document, the
  * carries and the clipboard can all read it.
  */
@@ -46,27 +52,66 @@ export function isTagged(annotation: DiagramAnnotation): annotation is CardMark 
 }
 
 /** Whether `annotation` is a mark the step's card brought (17d): tagged, on a step that shows a card. */
-export function isCardMark(step: Pick<DiagramStep, 'source' | 'picture'>, annotation: DiagramAnnotation): annotation is CardMark {
+export function isCardMark(
+  step: Pick<DiagramStep, 'source' | 'picture'>,
+  annotation: DiagramAnnotation
+): annotation is CardMark {
   return isTagged(annotation) && showsCard(step);
 }
 
-/** The author's marks: every mark but those the step's card brought, one this build cannot read among them. */
-export function authorMarksOf(step: Pick<DiagramStep, 'source' | 'picture' | 'annotations'>): DiagramAnnotation[] {
-  return step.annotations.filter((annotation) => !isCardMark(step, annotation));
+/** The kinds of line a fold is drawn with. */
+export function isFoldKind(kind: DiagramAnnotationKind): kind is 'mountain-line' | 'valley-line' {
+  return kind === 'mountain-line' || kind === 'valley-line';
 }
+
+/** Whether `annotation` is a fold line as the app drew it on the step (`foldLines/`), and its author has not changed it. */
+export function isFoldLine(
+  step: Pick<DiagramStep, 'source'>,
+  annotation: DiagramAnnotation
+): annotation is CardMark {
+  return (
+    step.source?.kind === 'cp' &&
+    isTagged(annotation) &&
+    annotation.imported === 'untouched' &&
+    isFoldKind(annotation.kind)
+  );
+}
+
+/** Whether `annotation` is made for the step's picture, and goes with it: one its card brought, or a fold line the app drew. */
+export function isPictureMark(
+  step: Pick<DiagramStep, 'source' | 'picture'>,
+  annotation: DiagramAnnotation
+): annotation is CardMark {
+  return isCardMark(step, annotation) || isFoldLine(step, annotation);
+}
+
+/** The author's marks: every mark but those made for the step's picture, one this build cannot read among them. */
+export function authorMarksOf(
+  step: Pick<DiagramStep, 'source' | 'picture' | 'annotations'>
+): DiagramAnnotation[] {
+  return step.annotations.filter((annotation) => !isPictureMark(step, annotation));
+}
+
+const idOf = ({ id }: DiagramAnnotation) => id;
 
 /**
  * Whether an edit, `before` to `after`, touched the author's marks: added,
- * changed, took away or reordered one. Changing only marks the card brought
- * does not (17d), so it leaves a "picture changed" notice on the author's
- * own as it was.
+ * changed, took away or reordered one. Changing only marks made for the
+ * picture does not (17d), so it leaves a "picture changed" notice on the
+ * author's own as it was — a fold line that becomes the author's by it among
+ * them.
  */
 export function authorMarksChanged(
   before: Pick<DiagramStep, 'source' | 'picture' | 'annotations'>,
   after: Pick<DiagramStep, 'source' | 'picture' | 'annotations'>
 ): boolean {
-  const [was, now] = [authorMarksOf(before), authorMarksOf(after)];
-  return was.length !== now.length || was.some((mark, index) => mark !== now[index] && !sameAnnotation(mark, now[index]));
+  const drawn = new Set(before.annotations.filter((mark) => isFoldLine(before, mark)).map(idOf));
+  const was = authorMarksOf(before);
+  const now = authorMarksOf(after).filter(({ id }) => !drawn.has(id));
+  return (
+    was.length !== now.length ||
+    was.some((mark, index) => mark !== now[index] && !sameAnnotation(mark, now[index]))
+  );
 }
 
 /** A mark with no tag: the author's, as one pasted where its card is not becomes. */
@@ -77,16 +122,34 @@ export function untagged(annotation: KnownDiagramAnnotation): KnownDiagramAnnota
 }
 
 /**
- * A step whose picture stopped being its card (Remove Picture, a capture or
- * an upload in its place): every mark released from it, the author's now,
- * and so under the "picture changed" notice. The step itself when none is
- * tagged.
+ * A step whose picture stopped being its card, `was` to `next` (Remove
+ * Picture, a capture or an upload in its place): every mark released from it,
+ * the author's now, and so under the "picture changed" notice.
  */
-export function releaseCardMarks(step: DiagramStep): DiagramStep {
-  if (!step.annotations.some(isTagged)) return step;
+export function releaseCardMarks(was: DiagramStep, next: DiagramStep): DiagramStep {
+  if (!showsCard(was) || !next.annotations.some(isTagged)) return next;
   return {
-    ...step,
-    annotations: step.annotations.map((annotation) => (isTagged(annotation) ? untagged(annotation) : annotation)),
+    ...next,
+    annotations: next.annotations.map((annotation) =>
+      isTagged(annotation) ? untagged(annotation) : annotation
+    ),
+  };
+}
+
+/**
+ * A step whose crease pattern an edit took away, `was` to `next`: the fold
+ * lines drawn for it go with it, and one its author changed is theirs alone.
+ */
+export function releaseFoldLines(was: DiagramStep, next: DiagramStep): DiagramStep {
+  if (was.source?.kind !== 'cp' || next.source?.kind === 'cp') return next;
+  const drawn = new Set(was.annotations.filter((mark) => isFoldLine(was, mark)).map(idOf));
+  const changed = new Set(was.annotations.filter(isTagged).map(idOf));
+  if (changed.size === 0) return next;
+  return {
+    ...next,
+    annotations: next.annotations
+      .filter(({ id }) => !drawn.has(id))
+      .map((mark) => (isTagged(mark) && changed.has(mark.id) ? untagged(mark) : mark)),
   };
 }
 
@@ -103,20 +166,50 @@ export function withEditTags(
   after: readonly KnownDiagramAnnotation[],
   normal: (annotation: KnownDiagramAnnotation) => KnownDiagramAnnotation
 ): KnownDiagramAnnotation[] {
-  const untouched = new Map(before.filter((mark) => mark.imported === 'untouched').map((mark) => [mark.id, mark]));
+  const untouched = new Map(
+    before.filter((mark) => mark.imported === 'untouched').map((mark) => [mark.id, mark])
+  );
   if (untouched.size === 0) return [...after];
   return after.map((mark) => {
     const prior = untouched.get(mark.id);
-    if (!prior || mark.imported !== 'untouched' || sameAnnotation(untagged(normal(prior)), untagged(mark))) return mark;
+    if (
+      !prior ||
+      mark.imported !== 'untouched' ||
+      sameAnnotation(untagged(normal(prior)), untagged(mark))
+    )
+      return mark;
     return { ...mark, imported: 'edited' };
   });
 }
 
-/** What an edit did to the marks a step's card brought, each by its kind: changed for the first time, or taken away. */
+/** What an edit did to a mark the app made, by its kind: changed for the first time, or taken away. */
 export interface CardMarkEdit {
   kind: DiagramAnnotationKind;
   annotation: KnownDiagramAnnotation;
   edit: 'changed' | 'deleted';
+}
+
+/** What an edit, `before` to `after`, did to the marks `made` says are the app's. */
+function editsOf(
+  before: DiagramStep,
+  after: DiagramStep,
+  made: (mark: DiagramAnnotation) => mark is CardMark
+): CardMarkEdit[] {
+  const now = new Map(after.annotations.map((annotation) => [annotation.id, annotation]));
+  const edits: CardMarkEdit[] = [];
+  for (const mark of before.annotations) {
+    if (!made(mark)) continue;
+    const next = now.get(mark.id);
+    if (!next) edits.push({ kind: mark.kind, annotation: mark, edit: 'deleted' });
+    else if (
+      mark.imported === 'untouched' &&
+      next.unknown === undefined &&
+      next.imported === 'edited'
+    ) {
+      edits.push({ kind: mark.kind, annotation: mark, edit: 'changed' });
+    }
+  }
+  return edits;
 }
 
 /**
@@ -125,18 +218,16 @@ export interface CardMarkEdit {
  * edited or not. What `diagram imported mark edited` counts.
  */
 export function cardMarkEdits(before: DiagramStep, after: DiagramStep): CardMarkEdit[] {
-  if (!showsCard(before)) return [];
-  const now = new Map(after.annotations.map((annotation) => [annotation.id, annotation]));
-  const edits: CardMarkEdit[] = [];
-  for (const mark of before.annotations) {
-    if (!isCardMark(before, mark)) continue;
-    const next = now.get(mark.id);
-    if (!next) edits.push({ kind: mark.kind, annotation: mark, edit: 'deleted' });
-    else if (mark.imported === 'untouched' && next.unknown === undefined && next.imported === 'edited') {
-      edits.push({ kind: mark.kind, annotation: mark, edit: 'changed' });
-    }
-  }
-  return edits;
+  return showsCard(before) ? editsOf(before, after, isTagged) : [];
+}
+
+/**
+ * The fold lines an edit of a step's marks touched, `before` to `after`: those
+ * the app drew that are its author's now, and those deleted. What `diagram
+ * fold lines edited` counts.
+ */
+export function foldLineEdits(before: DiagramStep, after: DiagramStep): CardMarkEdit[] {
+  return editsOf(before, after, (mark): mark is CardMark => isFoldLine(before, mark));
 }
 
 /**
@@ -147,5 +238,7 @@ export function cardMarkEdits(before: DiagramStep, after: DiagramStep): CardMark
 export function editedCardMarksGone(before: DiagramStep, after: DiagramStep): number {
   if (!showsCard(before)) return 0;
   const kept = new Set(after.annotations.map((annotation) => annotation.id));
-  return before.annotations.filter((mark) => isCardMark(before, mark) && mark.imported === 'edited' && !kept.has(mark.id)).length;
+  return before.annotations.filter(
+    (mark) => isCardMark(before, mark) && mark.imported === 'edited' && !kept.has(mark.id)
+  ).length;
 }

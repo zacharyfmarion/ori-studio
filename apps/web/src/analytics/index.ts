@@ -25,9 +25,15 @@ export type {
   ContextMenuTargetKind,
   CpFavoriteSurface,
   CreasePatternFoldedFigure,
+  CreasePatternFoldedFigureSpread,
+  CreasePatternLineWidth,
+  CreasePatternPngScale,
+  CreasePatternSpreadRender,
   DesignMethod,
   DesignTabSource,
   DesignVariant,
+  DesignerLinkModel,
+  DesignerLinkSurface,
   DesktopDownloadBuild,
   DesktopDownloadSurface,
   DiagramPictureExportFormat,
@@ -35,23 +41,41 @@ export type {
   DiagramCaptureKind,
   DiagramCaptureOutcome,
   DiagramCaptureVia,
+  DiagramPictureHand,
   DiagramPictureKind,
   DiagramPictureSide,
+  DiagramTurnedBy,
+  DiagramTurnModelInput,
   DiagramPictureUploadOutcome,
   DiagramPoseAction,
   DiagramPageSetting,
+  DiagramPaperSizeChoice,
   DiagramRepackScope,
   DiagramRepackVia,
   DiagramSourceWorkspace,
   DiagramExampleOutcome,
+  DiagramInstructionEditedVia,
+  DiagramStepLinkAction,
+  DiagramStepLinkPlace,
   DiagramStepOpenedVia,
   DiagramStyleChoiceName,
   DiagramTitleBlockBand,
+  DiagramStepNumbersChoice,
   DiagramTitleBlockChoice,
+  DiagramTitleBlockPatternFormat,
   DiagramTitleBlockCreditChange,
   DiagramTitleBlockSize,
   DiagramTitleBlockTextShown,
   DiagramView,
+  DiagramMarksAction,
+  DiagramMarksActionVia,
+  DiagramMarksSelectedVia,
+  DiagramFoldLinesAnswer,
+  DiagramFoldLinesDrawnVia,
+  DiagramFoldLinesSwitchedVia,
+  DiagramStepsAction,
+  DiagramStepsActionVia,
+  DiagramStepsReorderMethod,
   DiagramPulledInto,
   DiagramPulledMode,
   DiagramImportMenuFrom,
@@ -66,6 +90,10 @@ export type {
   DiagramSpreadDirection,
   DiagramSpreadTracking,
   DiagramShowAsVia,
+  DiagramPoseCarryResult,
+  DiagramPoseCarryVia,
+  DiagramViewCopiedFrom,
+  DiagramViewCopiedRender,
   ExportFormat,
   FoldabilityCheckSource,
   FoldCycleDirection,
@@ -73,12 +101,19 @@ export type {
   FoldMode,
   FoldSimulationSource,
   FoldVerdict,
+  HeldFaceVia,
   FoldChoiceKind,
+  FoldRepeatPaper,
   FoldSpreadAction,
   FoldSpreadVia,
   FoldStepAddedOpKind,
+  FoldStepAngle,
+  FoldStepAngleInput,
+  FoldStepCollapseDrawnOn,
+  FoldStepCollapseHold,
   FoldStepExtent,
   FoldStepLayerScope,
+  FoldStepPlane,
   FoldStepRotationAmount,
   FoldStepVertexForm,
   FoldStepVia,
@@ -98,9 +133,11 @@ export type {
   PaperExportStyleName,
   PaperExportSurface,
   PaperOverrideSurface,
+  PaperStyleSurface,
   PaperPresetExportSource,
   PaperPresetName,
-  PaperPresetUnsavedChoice,
+  PaperPresetSavedHow,
+  PaperStylePartSource,
   PaperSlotStyleName,
   PaperStyleEditSource,
   PaperStyleFieldName,
@@ -129,9 +166,11 @@ export {
   createAnalyticsApi,
   track,
   trackAnalyticsError,
+  trackCountedUse,
   useAnalytics,
 } from './runtime';
 export type { AnalyticsApi, AnalyticsErrorContext } from './runtime';
+export type { CountedUseEvent } from './countedUses';
 
 export {
   trackCpToolFavorited,
@@ -141,9 +180,12 @@ export {
   trackFoldToolPickerOpened,
 } from './trackToolFavorites';
 export { trackCommunityLink } from './trackCommunityLink';
+export { trackDesignerLink } from './trackDesignerLink';
 export { trackDesignSentToEdit } from './trackSendToEdit';
 export {
   trackDiagramPictureCaptured,
+  trackDiagramPoseCarried,
+  trackDiagramViewCopied,
   trackDiagramStepShownAs,
   trackDiagramExported,
   trackDiagramPictureExported,
@@ -155,6 +197,8 @@ export {
   trackDiagramMarkStyled,
   trackDiagramArrowShaped,
   trackDiagramPicturePosed,
+  trackDiagramSimulationResumed,
+  trackDiagramSimulationFoldedAgain,
   trackDiagramPictureRemoved,
   trackDiagramSourceOpened,
   trackDiagramReferencesBrowserOpened,
@@ -165,18 +209,50 @@ export {
   trackDiagramPictureUploaded,
   trackDiagramStepAdded,
   trackDiagramTurnAdded,
+  trackDiagramInstructionEdited,
+  trackDiagramStepLinkChanged,
   trackDiagramStepOpened,
   trackDiagramPageSetupChanged,
   trackDiagramPagesRepacked,
   trackDiagramViewSwitched,
+  trackDiagramMarksActedOn,
+  trackDiagramMarksSelected,
+  trackDiagramStepsActedOn,
+  trackDiagramStepsReordered,
   spreadTracking,
   trackDiagramExampleOpened,
   trackDiagramTutorialOpened,
 } from './trackDiagram';
 export { trackDiagramEnlargementChanged, trackDiagramStepEnlarged } from './trackDiagramZoom';
+export {
+  trackDiagramFoldLinesAsked,
+  trackDiagramFoldLinesDrawn,
+  trackDiagramFoldLinesEdited,
+  trackDiagramFoldLinesSwitched,
+} from './trackFoldLines';
 export { trackDesktopDownload } from './trackDesktopDownload';
-export { trackFoldChoiceOffered, trackFoldRefused, trackFoldSpreadChanged, trackFoldStepAdded } from './trackFold';
-export { trackCreasePatternExported } from './trackCreasePatternExport';
+export { trackPaperStyleSettingsOpened } from './trackPaperStyle';
+export { trackSpatialSpreadChanged } from './trackSpatialSpread';
+export {
+  trackFoldChoiceOffered,
+  trackFoldLineRetried,
+  trackFoldRefused,
+  trackFoldSpreadChanged,
+  trackFoldStepAdded,
+} from './trackFold';
+export {
+  trackLayerConstraintsDismissed,
+  trackLayerConstraintsNeedAttention,
+} from './trackLayerOrder';
+export { trackHeldFaceChanged } from './trackHeldFace';
+export { trackPatternEditorClosed, trackPatternEditorOpened } from './trackPatternEditor';
+export {
+  creasePatternLineWidthBucket,
+  creasePatternPngScaleName,
+  creasePatternSpreadProperties,
+  trackCreasePatternExported,
+  type CreasePatternSpreadDrawn,
+} from './trackCreasePatternExport';
 export {
   trackPaperExportDismissed,
   trackPaperExported,
@@ -186,6 +262,7 @@ export {
 } from './trackPaperExport';
 export { trackSymmetryPairChanged, type SymmetryPairAction } from './trackSymmetryPairChanged';
 export {
+  trackSimulatorAuxLinesChanged,
   trackSimulatorModelPulled,
   trackSimulatorPinnedFoldMoved,
   trackSimulatorPinsCleared,
@@ -200,10 +277,8 @@ export {
 
 export { useAppOpenedEvent } from './useAppOpenedEvent';
 export { useBpPatternNotFoundEvent } from './useBpPatternNotFoundEvent';
-export {
-  useLandingSectionViewedEvents,
-  useLandingViewedEvent,
-} from './useLandingViewedEvent';
+export { useDiagramOutdatedShapeEvent } from './useDiagramOutdatedShapeEvent';
+export { useLandingSectionViewedEvents, useLandingViewedEvent } from './useLandingViewedEvent';
 export { useWorkspaceViewedEvent } from './useWorkspaceViewedEvent';
 export { useSettingsSectionViewedEvent } from './useSettingsSectionViewedEvent';
 export {
@@ -212,10 +287,7 @@ export {
 } from './useReferencesWaysExploredEvent';
 export { useSitePageViewedEvent } from './useSitePageViewedEvent';
 
-export {
-  getBootstrapSharedProperties,
-  initializePostHog,
-} from './bootstrap';
+export { getBootstrapSharedProperties, initializePostHog } from './bootstrap';
 export type { BootstrapOptions, PostHogClientLike, PostHogEnvironment } from './bootstrap';
 
 export { clearStableId, getOrCreateStableId, peekStableId } from './stableId';

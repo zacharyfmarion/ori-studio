@@ -7,15 +7,29 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { FoldOp, FoldPleatOp } from '../document/foldSequenceDocument';
-import { prepareRepeat, prepareRepeatSearch, REPEAT_PREPARATION_MS, type RepeatRequest } from '../repeat/repeatPreparation';
+import {
+  prepareRepeat,
+  prepareRepeatSearch,
+  REPEAT_PREPARATION_MS,
+  type RepeatRequest,
+} from '../repeat/repeatPreparation';
 import { PLEAT_SEARCH_MS, pleatSearchBudget } from '../tools/pleat/pleatEngine';
 import { createFoldEngineCalls } from './foldEngineCalls';
 import { createFoldEngineCompoundCalls } from './foldEngineCompoundCalls';
-import { createFoldSearchRunner, FOLD_SEARCH_CANCELLED, foldSearchTicket, type FoldSearchRunner } from './foldSearch';
+import {
+  createFoldSearchRunner,
+  FOLD_SEARCH_CANCELLED,
+  foldSearchTicket,
+  type FoldSearchRunner,
+} from './foldSearch';
 
 async function engine() {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
-  wasm.initSync({ module: readFileSync(resolve(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm')) });
+  wasm.initSync({
+    module: readFileSync(
+      resolve(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm')
+    ),
+  });
   const raw = new wasm.FoldEngine();
   return { ...createFoldEngineCalls(raw), ...createFoldEngineCompoundCalls(raw) };
 }
@@ -58,13 +72,30 @@ async function untilHolding(e: Engine, search: ReturnType<typeof pausing>, befor
 
 const pleat: FoldPleatOp = {
   kind: 'pleat',
-  line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
-  second: { via: 'free', through: [[0.75, 0], [0.75, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.5, 0],
+      [0.5, 1],
+    ],
+  },
+  second: {
+    via: 'free',
+    through: [
+      [0.75, 0],
+      [0.75, 1],
+    ],
+  },
   moving: [0.9, 0.5],
   seed: { scope: 'all' },
 };
 
-function pleatSearch(e: Engine, runner: FoldSearchRunner, state: number, ticket = foldSearchTicket()) {
+function pleatSearch(
+  e: Engine,
+  runner: FoldSearchRunner,
+  state: number,
+  ticket = foldSearchTicket()
+) {
   const { search, budgetMs } = e.pleatOrderSearch(state, pleat, undefined, { index: 0 });
   return { running: runner.run(search, budgetMs, ticket), ticket };
 }
@@ -74,8 +105,31 @@ function repeatable(e: Engine): RepeatRequest {
   const sheet = e.sheet({ shape: { kind: 'square' }, startSide: 'front' });
   if (sheet.status !== 'ok') throw new Error('sheet');
   const ops: FoldOp[] = [
-    { kind: 'precrease', direction: 'valley', line: { via: 'free', through: [[0.75, 0], [0.75, 1]] }, moving: [0.9, 0.5], seed: { scope: 'all' } },
-    { kind: 'valley', line: { via: 'free', through: [[0.6, 1], [1, 0.6]] }, moving: [0.95, 0.95], seed: { scope: 'all' } },
+    {
+      kind: 'precrease',
+      direction: 'valley',
+      line: {
+        via: 'free',
+        through: [
+          [0.75, 0],
+          [0.75, 1],
+        ],
+      },
+      moving: [0.9, 0.5],
+      seed: { scope: 'all' },
+    },
+    {
+      kind: 'valley',
+      line: {
+        via: 'free',
+        through: [
+          [0.6, 1],
+          [1, 0.6],
+        ],
+      },
+      moving: [0.95, 0.95],
+      seed: { scope: 'all' },
+    },
   ];
   let current = sheet.state;
   const steps = ops.map((op, i) => {
@@ -85,7 +139,12 @@ function repeatable(e: Engine): RepeatRequest {
     current = landed.state;
     return step;
   });
-  return { parent: current, axis: { n: [1, 0], d: 0.5 }, steps, source: { first: 's0', last: 's1', revision: 'test' } };
+  return {
+    parent: current,
+    axis: { n: [1, 0], d: 0.5 },
+    steps,
+    source: { first: 's0', last: 's1', revision: 'test' },
+  };
 }
 
 describe('Pleat order search in slices', () => {
@@ -146,7 +205,11 @@ describe('Repeat preparation in slices', () => {
     const request = repeatable(e);
     const live = e.live();
     const sync = prepareRepeat(e, request);
-    const sliced = await createFoldSearchRunner().run(prepareRepeatSearch(e, request), REPEAT_PREPARATION_MS, foldSearchTicket());
+    const sliced = await createFoldSearchRunner().run(
+      prepareRepeatSearch(e, request),
+      REPEAT_PREPARATION_MS,
+      foldSearchTicket()
+    );
     expect(sync.status).toBe('ready');
     expect(sliced).toEqual(sync);
     expect(e.live()).toBe(live);
@@ -158,7 +221,9 @@ describe('Repeat preparation in slices', () => {
     const live = e.live();
     const search = pausing();
     const ticket = foldSearchTicket();
-    const ended = search.runner.run(prepareRepeatSearch(e, request), REPEAT_PREPARATION_MS, ticket).catch((error: unknown) => error);
+    const ended = search.runner
+      .run(prepareRepeatSearch(e, request), REPEAT_PREPARATION_MS, ticket)
+      .catch((error: unknown) => error);
     await untilHolding(e, search, live);
     search.runner.cancel(ticket.id);
     await search.next();
@@ -171,7 +236,11 @@ describe('Repeat preparation in slices', () => {
     const request = repeatable(e);
     const live = e.live();
     const search = pausing();
-    const running = search.runner.run(prepareRepeatSearch(e, request), REPEAT_PREPARATION_MS, foldSearchTicket());
+    const running = search.runner.run(
+      prepareRepeatSearch(e, request),
+      REPEAT_PREPARATION_MS,
+      foldSearchTicket()
+    );
     await untilHolding(e, search, live);
     search.advance(REPEAT_PREPARATION_MS);
     await search.next();

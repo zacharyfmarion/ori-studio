@@ -1,8 +1,10 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { handleDialogShortcutKeyDown } from '../../keyboard/dialogShortcuts';
 import { ContextMenu } from './ContextMenu';
 import type { ContextMenuItem } from './contextMenuTypes';
+import { ModalFrame } from './ModalFrame';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -39,7 +41,9 @@ function render(open: boolean, items: ContextMenuItem[], onOpenChange = () => {}
 }
 
 function menuItems(): HTMLElement[] {
-  return Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]'));
+  return Array.from(
+    document.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]')
+  );
 }
 
 afterEach(() => {
@@ -100,6 +104,32 @@ describe('ContextMenu', () => {
     expect(anchor?.style.top).toBe('20px');
   });
 
+  it('is the dialog’s own menu when a modal frame holds it', () => {
+    const history = { undo: vi.fn(), redo: vi.fn(), canUndo: () => true, canRedo: () => true };
+    const menu = vi.fn();
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    act(() => {
+      root?.render(
+        <ModalFrame title="Editor" history={history} onClose={() => {}} returnFocus={null}>
+          <ContextMenu
+            open
+            x={10}
+            y={20}
+            items={[{ kind: 'action', id: 'flip', label: 'Flip', onSelect: () => {} }]}
+            onOpenChange={() => {}}
+          />
+        </ModalFrame>
+      );
+    });
+    const event = new KeyboardEvent('keydown', { key: 'z', metaKey: true, cancelable: true });
+    Object.defineProperty(event, 'target', { value: menuItems()[0] });
+
+    expect(handleDialogShortcutKeyDown(event, { menu })).toBe(true);
+    expect(menu).toHaveBeenCalledWith('edit.undo');
+  });
+
   it('marks disabled items so they cannot be selected', () => {
     const onSelect = vi.fn();
     render(true, [{ kind: 'action', id: 'flip', label: 'Flip', disabled: true, onSelect }]);
@@ -127,9 +157,7 @@ describe('ContextMenu', () => {
     // The trigger is itself a menuitem (Radix SubTrigger), distinguished by
     // aria-haspopup rather than by being absent from the item list. Scoped to
     // menuitems so it does not match the menu's own invisible cursor anchor.
-    const trigger = menuItems().find(
-      (element) => element.getAttribute('aria-haspopup') === 'menu'
-    );
+    const trigger = menuItems().find((element) => element.getAttribute('aria-haspopup') === 'menu');
     expect(trigger?.textContent).toContain('Display style');
     // Closed submenu: its options are not in the document yet, so they cannot be
     // reached by a stray click on the parent menu.
@@ -146,7 +174,9 @@ describe('ContextMenu', () => {
     ]);
     const [paper, wire] = menuItems();
     // One of a set to assistive tech, and which.
-    expect([paper, wire].map((item) => [item?.getAttribute('role'), item?.getAttribute('aria-checked')])).toEqual([
+    expect(
+      [paper, wire].map((item) => [item?.getAttribute('role'), item?.getAttribute('aria-checked')])
+    ).toEqual([
       ['menuitemradio', 'true'],
       ['menuitemradio', 'false'],
     ]);
@@ -257,8 +287,22 @@ describe('ContextMenu', () => {
 
     it('draws a check row’s own icon where its check would be, and the check at its end', () => {
       render(true, [
-        { kind: 'checkbox', id: 'on', label: 'Start a page', icon: <svg data-testid="on" />, checked: true, onToggle: () => {} },
-        { kind: 'checkbox', id: 'off', label: 'Start a page', icon: <svg data-testid="off" />, checked: false, onToggle: () => {} },
+        {
+          kind: 'checkbox',
+          id: 'on',
+          label: 'Start a page',
+          icon: <svg data-testid="on" />,
+          checked: true,
+          onToggle: () => {},
+        },
+        {
+          kind: 'checkbox',
+          id: 'off',
+          label: 'Start a page',
+          icon: <svg data-testid="off" />,
+          checked: false,
+          onToggle: () => {},
+        },
       ]);
       const [on, off] = checkboxes();
       expect(on?.querySelector('[data-menu-icon] [data-testid="on"]')).not.toBeNull();
@@ -438,7 +482,16 @@ describe('ContextMenu', () => {
       const onCommit = vi.fn();
       render(
         true,
-        [{ kind: 'color', id: 'front', label: 'Front colour', value: '#ffff32', onChange, onCommit }],
+        [
+          {
+            kind: 'color',
+            id: 'front',
+            label: 'Front colour',
+            value: '#ffff32',
+            onChange,
+            onCommit,
+          },
+        ],
         onOpenChange
       );
       expect(shield()).toBeNull();
@@ -513,7 +566,9 @@ describe('ContextMenu', () => {
         const item = renderColor();
         engine.showing = true;
         act(() => {
-          menuItems()[0]?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+          menuItems()[0]?.dispatchEvent(
+            new MouseEvent('click', { bubbles: true, cancelable: true })
+          );
         });
         expect(shield()).not.toBeNull();
         act(() => {
@@ -541,7 +596,9 @@ describe('ContextMenu', () => {
         lendPickerState();
         renderColor();
         act(() => {
-          menuItems()[0]?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+          menuItems()[0]?.dispatchEvent(
+            new MouseEvent('click', { bubbles: true, cancelable: true })
+          );
         });
         act(() => {
           vi.advanceTimersByTime(1000);
@@ -585,7 +642,14 @@ describe('ContextMenu', () => {
     /** The colour row and a check row beside it, as an open menu. */
     function renderColorBesideCheck(): [HTMLElement, HTMLElement] {
       render(true, [
-        { kind: 'color', id: 'front', label: 'Front colour', value: '#ffff32', onChange: () => {}, onCommit: () => {} },
+        {
+          kind: 'color',
+          id: 'front',
+          label: 'Front colour',
+          value: '#ffff32',
+          onChange: () => {},
+          onCommit: () => {},
+        },
         { kind: 'checkbox', id: 'shadow', label: 'Shadow', checked: true, onToggle: () => {} },
       ]);
       const [row, sibling] = document.querySelectorAll<HTMLElement>(
@@ -627,7 +691,14 @@ describe('ContextMenu', () => {
           id: 'style',
           label: 'Style',
           items: [
-            { kind: 'color', id: 'front', label: 'Front colour', value: '#ffff32', onChange: () => {}, onCommit: () => {} },
+            {
+              kind: 'color',
+              id: 'front',
+              label: 'Front colour',
+              value: '#ffff32',
+              onChange: () => {},
+              onCommit: () => {},
+            },
           ],
         },
       ]);
@@ -639,7 +710,9 @@ describe('ContextMenu', () => {
           new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })
         );
       });
-      const row = document.querySelector<HTMLElement>('[role="menuitem"] [data-menu-swatch]')?.closest<HTMLElement>('[role="menuitem"]');
+      const row = document
+        .querySelector<HTMLElement>('[role="menuitem"] [data-menu-swatch]')
+        ?.closest<HTMLElement>('[role="menuitem"]');
       if (!row) throw new Error('submenu did not open');
       act(() => {
         row.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));

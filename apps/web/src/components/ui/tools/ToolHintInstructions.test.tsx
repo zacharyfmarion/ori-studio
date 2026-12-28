@@ -22,13 +22,23 @@ const render = (node: ReactNode) => act(() => root.render(node));
 const items = () => [...host.querySelectorAll('li')];
 /** Each item's line, where it stands, and whether it is the step in hand. */
 const progress = () =>
-  items().map((item) => [item.textContent, item.dataset.progress, item.getAttribute('aria-current')]);
+  items().map((item) => [
+    item.textContent,
+    item.dataset.progress,
+    item.getAttribute('aria-current'),
+  ]);
 
 const STEPS = ['Pick a line', 'Pick the flaps', 'Choose the direction'];
 
 describe('ToolHintInstructions', () => {
   it('lays out a heading, an intro and bullets with no progress, as Simulate and Annotate have them', () => {
-    render(<ToolHintInstructions heading="Instructions" intro="Drag a face." items={['Shift: constrain']} />);
+    render(
+      <ToolHintInstructions
+        heading="Instructions"
+        intro="Drag a face."
+        items={['Shift: constrain']}
+      />
+    );
     expect(host.textContent).toBe('InstructionsDrag a face.Shift: constrain');
     expect(host.querySelector('ol')).toBeNull();
     expect(host.querySelector('ul')?.hasAttribute('data-ordered')).toBe(false);
@@ -55,7 +65,9 @@ describe('ToolHintInstructions', () => {
   });
 
   it('reads every step as done once the last is past', () => {
-    render(<ToolHintInstructions heading="Instructions" items={STEPS} ordered current={STEPS.length} />);
+    render(
+      <ToolHintInstructions heading="Instructions" items={STEPS} ordered current={STEPS.length} />
+    );
     expect(progress().map(([, state, step]) => [state, step])).toEqual([
       ['done', null],
       ['done', null],
@@ -65,7 +77,14 @@ describe('ToolHintInstructions', () => {
 
   it('keeps two steps that say the same thing apart', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    render(<ToolHintInstructions heading="Instructions" items={['Pick a point', 'Pick a point']} ordered current={1} />);
+    render(
+      <ToolHintInstructions
+        heading="Instructions"
+        items={['Pick a point', 'Pick a point']}
+        ordered
+        current={1}
+      />
+    );
     expect(progress()).toEqual([
       ['Pick a point', 'done', null],
       ['Pick a point', 'current', 'step'],

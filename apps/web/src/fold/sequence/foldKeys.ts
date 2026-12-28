@@ -49,7 +49,10 @@ export function registerFoldKeyHandler(handler: FoldKeyHandler): () => void {
 export function runFoldKey(id: FoldShortcutId): boolean {
   // A required order decision owns left/right before timeline handlers,
   // regardless of parent/child effect registration order.
-  if ((id === 'fold.previousStep' || id === 'fold.nextStep') && !focusOwnsArrowKeys(document.activeElement)) {
+  if (
+    (id === 'fold.previousStep' || id === 'fold.nextStep') &&
+    !focusOwnsArrowKeys(document.activeElement)
+  ) {
     const canvas = foldCanvasVerbs();
     if (canvas?.choosingOrder?.()) return canvas.stepChoice(id === 'fold.nextStep' ? 1 : -1);
   }

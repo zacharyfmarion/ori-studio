@@ -55,9 +55,24 @@ import type {
 } from '../../lib/paper/paperScene';
 import { erodeLine, faceOutlineLines } from '../../lib/paper/paperSvg';
 import { foldedDisplayLayers } from './foldedDisplayLayers';
-import { faceComponents, foldedFlatPaperScene, foldedPaintOrder, wovenDrawOrder } from './foldedFlatScene';
+import {
+  faceComponents,
+  foldedFlatPaperScene,
+  foldedPaintOrder,
+  wovenDrawOrder,
+} from './foldedFlatScene';
 import type { LayerSpreadOptions } from './foldedLayerSpread';
-import { kernelFace, plainBook, precreasedBook, PLAIN_BOOK, PRECREASED_BOOK } from './foldedPrecrease.fixtures';
+import {
+  kernelFace,
+  plainBook,
+  precreasedBook,
+  threadedStrip,
+  twiceThreadedStrip,
+  PLAIN_BOOK,
+  PRECREASED_BOOK,
+  THREADED_STRIP,
+  TWICE_THREADED_STRIP,
+} from './foldedPrecrease.fixtures';
 
 const FIXTURES = resolve(process.cwd(), '../../tests/fixtures');
 const ORIEDITA_TEST_RESOURCES = resolve(
@@ -77,7 +92,13 @@ interface KernelFixture {
 /** The kernel's scenes for a document, front and back. */
 function foldThroughKernel(name: string, load: () => number): KernelFixture[] {
   const document = load();
-  const result = folded_figure_fold(document, 1, 'Order5', undefined, 0) as OristudioCpFoldedFigureResult;
+  const result = folded_figure_fold(
+    document,
+    1,
+    'Order5',
+    undefined,
+    0
+  ) as OristudioCpFoldedFigureResult;
   const front = folded_figure_paper_scene(result.handle) as OristudioCpFoldedPaperScene | null;
   folded_figure_set_model(result.handle, { ...result.snapshot.model, state: 'Back1' });
   const back = folded_figure_paper_scene(result.handle) as OristudioCpFoldedPaperScene | null;
@@ -208,7 +229,15 @@ function wovenScene(): OristudioCpFoldedPaperScene {
     subface(6, 0, 7, 1, [F, E]),
     subface(6, 1, 7, 2, [F]),
   ];
-  return { schema_version: 2, flipped: false, sheet: 7, faces, subfaces, aux_lines: [], sheet_points: [] };
+  return {
+    schema_version: 2,
+    flipped: false,
+    sheet: 7,
+    faces,
+    subfaces,
+    aux_lines: [],
+    sheet_points: [],
+  };
 }
 
 /* --------------------------------------------------------------------------
@@ -281,7 +310,10 @@ function expectStacksInPainterOrder(kernel: OristudioCpFoldedPaperScene, scene: 
     for (let i = 0; i + 1 < stack.length; i += 1) {
       const over = indexOf(stack[i]!, polygon, subface);
       const under = indexOf(stack[i + 1]!, polygon, subface);
-      expect(over, `subface ${subface}: face ${stack[i]} must be drawn after face ${stack[i + 1]}`).toBeGreaterThan(under);
+      expect(
+        over,
+        `subface ${subface}: face ${stack[i]} must be drawn after face ${stack[i + 1]}`
+      ).toBeGreaterThan(under);
     }
   });
 }
@@ -296,7 +328,12 @@ const ALONG = 1e-6;
  * The stretch of `a`→`b`, as parameters along it, that the segment `p`→`q`
  * lies along; null when it lies along none of it.
  */
-function alongSpan(a: ScenePoint, b: ScenePoint, p: ScenePoint, q: ScenePoint): [number, number] | null {
+function alongSpan(
+  a: ScenePoint,
+  b: ScenePoint,
+  p: ScenePoint,
+  q: ScenePoint
+): [number, number] | null {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
   const length = Math.hypot(dx, dy);
@@ -398,7 +435,8 @@ function expectTopsDrawnLast(kernel: OristudioCpFoldedPaperScene, scene: PaperSc
     for (const item of scene.items) {
       if (item.kind !== 'face' || !stack.includes(item.face)) continue;
       const patch = item.group !== undefined;
-      if (!patch || JSON.stringify(item.rings[0]) === JSON.stringify(ring(polygon))) last = item.face;
+      if (!patch || JSON.stringify(item.rings[0]) === JSON.stringify(ring(polygon)))
+        last = item.face;
     }
     expect(last, `subface ${subface}`).toBe(stack[0]);
   });
@@ -414,13 +452,21 @@ function subfaceAt(kernel: OristudioCpFoldedPaperScene, point: ScenePoint): numb
 }
 
 /** Whether a face has an edge through a point. */
-function edgeThrough(kernel: OristudioCpFoldedPaperScene, face: number, [x, y]: ScenePoint): boolean {
+function edgeThrough(
+  kernel: OristudioCpFoldedPaperScene,
+  face: number,
+  [x, y]: ScenePoint
+): boolean {
   return kernel.faces[face]!.edges.some(({ from, to }) => {
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const length = Math.hypot(dx, dy);
     const t = ((x - from.x) * dx + (y - from.y) * dy) / (length * length);
-    return t >= -ALONG && t <= 1 + ALONG && Math.abs(dx * (y - from.y) - dy * (x - from.x)) / length <= ALONG;
+    return (
+      t >= -ALONG &&
+      t <= 1 + ALONG &&
+      Math.abs(dx * (y - from.y) - dy * (x - from.x)) / length <= ALONG
+    );
   });
 }
 
@@ -463,7 +509,10 @@ function inkThatShows(kernel: OristudioCpFoldedPaperScene, scene: PaperScene): s
         const through = alongSpan(line.a, line.b, later.a, later.b);
         if (through !== null && through[0] <= t && t <= through[1]) last = k;
       }
-      const sides: ScenePoint[] = [[at[0] + nx, at[1] + ny], [at[0] - nx, at[1] - ny]];
+      const sides: ScenePoint[] = [
+        [at[0] + nx, at[1] + ny],
+        [at[0] - nx, at[1] - ny],
+      ];
       const onPage = sides.some((side) => {
         const top = topAt(side);
         return top !== undefined && edgeThrough(kernel, top, at);
@@ -522,22 +571,23 @@ function paint(scene: PaperScene, place: (p: ScenePoint) => ScenePoint): Int32Ar
   const ids = new Int32Array(SIZE * SIZE).fill(-1);
   for (const item of scene.items) {
     if (item.kind !== 'face') continue;
-    fill(ids, item.rings.map((r) => r.map(place)), item.face);
+    fill(
+      ids,
+      item.rings.map((r) => r.map(place)),
+      item.face
+    );
   }
   return ids;
 }
 
-function fill(
-  ids: Int32Array,
-  rings: ReadonlyArray<ReadonlyArray<ScenePoint>>,
-  id: number
-): void {
+function fill(ids: Int32Array, rings: ReadonlyArray<ReadonlyArray<ScenePoint>>, id: number): void {
   let minY = Infinity;
   let maxY = -Infinity;
-  for (const r of rings) for (const [, y] of r) {
-    minY = Math.min(minY, y);
-    maxY = Math.max(maxY, y);
-  }
+  for (const r of rings)
+    for (const [, y] of r) {
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+    }
   const crossings: number[] = [];
   const rowStart = Math.max(0, Math.ceil(minY - 0.5));
   const rowEnd = Math.min(SIZE - 1, Math.floor(maxY - 0.5));
@@ -622,7 +672,10 @@ describe('an acyclic stacking', () => {
   it('folds the real fixtures to stacks with no cycle', () => {
     for (const { name, scene } of real()) {
       const components = faceComponents(scene.faces.length, scene.subfaces);
-      expect(components.every((c) => c.length === 1), name).toBe(true);
+      expect(
+        components.every((c) => c.length === 1),
+        name
+      ).toBe(true);
       expect(components.length, name).toBe(scene.faces.length);
     }
   });
@@ -631,9 +684,10 @@ describe('an acyclic stacking', () => {
     for (const { name, scene: kernel } of real()) {
       const scene = sceneOf(kernel);
       const faces = faceItems(scene);
-      expect(faces.map((f) => f.face).sort((a, b) => a - b), name).toEqual(
-        kernel.faces.map((_, i) => i)
-      );
+      expect(
+        faces.map((f) => f.face).sort((a, b) => a - b),
+        name
+      ).toEqual(kernel.faces.map((_, i) => i));
       for (const item of faces) {
         const source = kernel.faces[item.face]!;
         expect(item.rings, `${name} face ${item.face}`).toEqual([ring(source.outline)]);
@@ -655,7 +709,10 @@ describe('an acyclic stacking', () => {
           expect(line.onBoundary).toEqual([false, false]);
         });
       }
-      expect(lineItems(scene).filter((line) => line.role !== 'aux'), name).toEqual([]);
+      expect(
+        lineItems(scene).filter((line) => line.role !== 'aux'),
+        name
+      ).toEqual([]);
     }
   });
 
@@ -677,7 +734,10 @@ describe('an acyclic stacking', () => {
     for (const { name, scene: kernel } of real()) {
       const scene = sceneOf(kernel);
       expect(inkThatShows(kernel, scene), name).toEqual([]);
-      expect(scene.items.some((item) => item.kind !== 'markup' && item.group !== undefined), name).toBe(false);
+      expect(
+        scene.items.some((item) => item.kind !== 'markup' && item.group !== undefined),
+        name
+      ).toBe(false);
     }
   });
 
@@ -689,11 +749,20 @@ describe('an acyclic stacking', () => {
         expect(item.hidden, `${name} face ${item.face}`).toBe(!visible.has(item.face));
       }
       // Not vacuous: both figures bury whole faces.
-      expect(faceItems(marked).some((f) => f.hidden), name).toBe(true);
-      expect(faceItems(marked).some((f) => !f.hidden), name).toBe(true);
+      expect(
+        faceItems(marked).some((f) => f.hidden),
+        name
+      ).toBe(true);
+      expect(
+        faceItems(marked).some((f) => !f.hidden),
+        name
+      ).toBe(true);
       const kept = sceneOf(kernel, false);
       expect(kept.items.length).toBe(marked.items.length);
-      expect(kept.items.every((item) => !item.hidden), name).toBe(true);
+      expect(
+        kept.items.every((item) => !item.hidden),
+        name
+      ).toBe(true);
     }
   });
 
@@ -707,14 +776,25 @@ describe('an acyclic stacking', () => {
     expect(scene.sheet).toBe(kernel.sheet * 2);
     const first = faceItems(scene)[0]!;
     const source = kernel.faces[first.face]!;
-    expect(first.rings[0]![0]).toEqual([source.outline[0]!.x * 2 + 10, source.outline[0]!.y * 2 + 20]);
+    expect(first.rings[0]![0]).toEqual([
+      source.outline[0]!.x * 2 + 10,
+      source.outline[0]!.y * 2 + 20,
+    ]);
     expect(scene.bounds.minX).toBeGreaterThanOrEqual(
       Math.min(...kernel.faces.flatMap((f) => f.outline.map((p) => p.x * 2 + 10)))
     );
   });
 
   it('draws nothing for a kernel scene with no faces', () => {
-    const scene = sceneOf({ schema_version: 2, flipped: false, sheet: 0, faces: [], subfaces: [], aux_lines: [], sheet_points: [] });
+    const scene = sceneOf({
+      schema_version: 2,
+      flipped: false,
+      sheet: 0,
+      faces: [],
+      subfaces: [],
+      aux_lines: [],
+      sheet_points: [],
+    });
     expect(scene.items).toEqual([]);
     expect(scene.bounds).toEqual({ minX: 0, minY: 0, maxX: 0, maxY: 0 });
     expect(scene.sheet).toBe(0);
@@ -773,11 +853,20 @@ describe('a woven stacking', () => {
     // patches' paint reaches that shows on the page. H1's own edges across V2
     // are buried there, and are not.
     const expected: Array<[ScenePoint, ScenePoint, number]> = [
-      [[3, 0], [3, 1], V2], [[3, 1], [3, 2], V2], [[3, 2], [3, 3], V2],
-      [[4, 0], [4, 1], V2], [[4, 1], [4, 2], V2], [[4, 2], [4, 3], V2],
+      [[3, 0], [3, 1], V2],
+      [[3, 1], [3, 2], V2],
+      [[3, 2], [3, 3], V2],
+      [[4, 0], [4, 1], V2],
+      [[4, 1], [4, 2], V2],
+      [[4, 2], [4, 3], V2],
       [[3, 0], [4, 0], V2],
-      [[2, 1], [3, 1], H1], [[4, 1], [5, 1], H1], [[2, 2], [3, 2], H1], [[4, 2], [5, 2], H1],
-      [[2, 3], [3, 3], H2], [[3, 3], [4, 3], H2], [[4, 3], [5, 3], H2],
+      [[2, 1], [3, 1], H1],
+      [[4, 1], [5, 1], H1],
+      [[2, 2], [3, 2], H1],
+      [[4, 2], [5, 2], H1],
+      [[2, 3], [3, 3], H2],
+      [[3, 3], [4, 3], H2],
+      [[4, 3], [5, 3], H2],
     ];
     expect(carried.map((line) => [span(line), line.face]).sort()).toEqual(
       expected.map(([a, b, face]) => [JSON.stringify([a, b].sort()), face]).sort()
@@ -790,9 +879,37 @@ describe('a woven stacking', () => {
     }
     // After every patch of the batch.
     const lastPatch = Math.max(
-      ...faceItems(scene).filter((face) => face.group !== undefined).map((face) => scene.items.indexOf(face))
+      ...faceItems(scene)
+        .filter((face) => face.group !== undefined)
+        .map((face) => scene.items.indexOf(face))
     );
-    expect(Math.min(...carried.map((line) => scene.items.indexOf(line)))).toBeGreaterThan(lastPatch);
+    expect(Math.min(...carried.map((line) => scene.items.indexOf(line)))).toBeGreaterThan(
+      lastPatch
+    );
+  });
+
+  it('leaves a line that waits for the rest of its layer to be drawn once, after it', () => {
+    const kernel = wovenScene();
+    // H1 goes on past a precrease at its left end, in a face drawn after the weave and its patches.
+    const beyond = kernel.faces.length;
+    kernel.faces[H1]!.edges[3]!.kind = 'flat';
+    kernel.faces.push({ ...rectangle(-0.5, 1, 0, 2, 0), points: [24, 0, 3, 25] });
+    kernel.faces[beyond]!.edges[1]!.kind = 'flat';
+    kernel.subfaces.push(subface(-0.5, 1, 0, 2, [beyond]));
+    const scene = sceneOf(kernel);
+    // As far as V2, which H1 goes under: across V1 in one piece, and not with the patch it ends at.
+    const shown = lineItems(scene).filter(
+      ({ role, face, a, b }) => role === 'edge' && face === H1 && Math.max(a[0], b[0]) <= 3
+    );
+    expect(shown.map(({ a, b, group }) => ({ a, b, group }))).toEqual([
+      { a: [0, 1], b: [3, 1], group: undefined },
+      { a: [3, 2], b: [0, 2], group: undefined },
+    ]);
+    const last = scene.items.findIndex((item) => item.kind === 'face' && item.face === beyond);
+    expect(scene.items.findIndex((item) => item.kind === 'face' && item.group)).toBeLessThan(last);
+    for (const line of shown) expect(scene.items.indexOf(line)).toBeGreaterThan(last);
+    expect(inkThatShows(kernel, scene)).toEqual([]);
+    expect(halfCoveredLines(scene)).toEqual([]);
   });
 
   it('writes a batch of patches, and what it carries, as one group', () => {
@@ -820,9 +937,18 @@ describe('a woven stacking', () => {
     // strips above and below it.
     const carried = aux.filter((line) => line.group === 'patches-1');
     expect(carried.map((line) => [line.a, line.b])).toEqual([
-      [[3.5, 1], [3.5, 2]],
-      [[3.5, 0], [3.5, 1]],
-      [[3.5, 2], [3.5, 3]],
+      [
+        [3.5, 1],
+        [3.5, 2],
+      ],
+      [
+        [3.5, 0],
+        [3.5, 1],
+      ],
+      [
+        [3.5, 2],
+        [3.5, 3],
+      ],
     ]);
     for (const stretch of carried) {
       expect(stretch.hidden).toBe(false);
@@ -830,8 +956,14 @@ describe('a woven stacking', () => {
     }
     // The stretch at the crease's own end retreats with it, by the whole
     // crease's pull; a stretch in the middle keeps its length.
-    expect(erodeLine(carried[1]!, 0.3)).toEqual([[3.5, 0.3], [3.5, 1]]);
-    expect(erodeLine(carried[0]!, 0.3)).toEqual([[3.5, 1], [3.5, 2]]);
+    expect(erodeLine(carried[1]!, 0.3)).toEqual([
+      [3.5, 0.3],
+      [3.5, 1],
+    ]);
+    expect(erodeLine(carried[0]!, 0.3)).toEqual([
+      [3.5, 1],
+      [3.5, 2],
+    ]);
     const firstEdge = scene.items.findIndex(
       (item) => item.kind === 'line' && item.role === 'edge' && item.group === 'patches-1'
     );
@@ -849,7 +981,10 @@ describe('a woven stacking', () => {
     const scene = sceneOf(kernel);
     expect(inkThatShows(kernel, scene)).toEqual([]);
     expectTopsDrawnLast(kernel, scene);
-    const unpatched = { ...scene, items: scene.items.filter((item) => item.kind === 'markup' || item.group === undefined) };
+    const unpatched = {
+      ...scene,
+      items: scene.items.filter((item) => item.kind === 'markup' || item.group === undefined),
+    };
     expect(inkThatShows(kernel, unpatched).length).toBeGreaterThan(0);
   });
 
@@ -867,34 +1002,43 @@ describe('a woven stacking', () => {
 });
 
 describe('aux creases beneath folded edges', () => {
-  it.each(['border', 'flat'] as const)('paints AUX before every solid edge of a face with a %s edge', (kind) => {
-    const face = rectangle(0, 0, 4, 4, 0);
-    face.edges[2]!.kind = kind;
-    const kernel: OristudioCpFoldedPaperScene = {
-      schema_version: 2, flipped: false, sheet: 4, sheet_points: [],
-      faces: [face],
-      subfaces: [subface(0, 0, 4, 4, [0])],
-      aux_lines: [{ from: point(2, 0), to: point(2, 4), face: 0 }],
-    };
-    const items = drawn(sceneOf(kernel).items);
-    const aux = items.filter((item) => item.kind === 'line' && item.role === 'aux');
-    const edges = items.filter((item) => item.kind === 'line' && item.role === 'edge');
-    expect(aux).toHaveLength(kind === 'flat' ? 2 : 1);
-    expect(edges).toHaveLength(kind === 'flat' ? 3 : 4);
-    for (const crease of aux) {
-      expect(items.indexOf(crease)).toBeGreaterThan(0); // On top of the paper.
-      for (const edge of edges) expect(items.indexOf(crease)).toBeLessThan(items.indexOf(edge));
+  it.each(['border', 'flat'] as const)(
+    'paints AUX before every solid edge of a face with a %s edge',
+    (kind) => {
+      const face = rectangle(0, 0, 4, 4, 0);
+      face.edges[2]!.kind = kind;
+      const kernel: OristudioCpFoldedPaperScene = {
+        schema_version: 2,
+        flipped: false,
+        sheet: 4,
+        sheet_points: [],
+        faces: [face],
+        subfaces: [subface(0, 0, 4, 4, [0])],
+        aux_lines: [{ from: point(2, 0), to: point(2, 4), face: 0 }],
+      };
+      const items = drawn(sceneOf(kernel).items);
+      const aux = items.filter((item) => item.kind === 'line' && item.role === 'aux');
+      const edges = items.filter((item) => item.kind === 'line' && item.role === 'edge');
+      expect(aux).toHaveLength(kind === 'flat' ? 2 : 1);
+      expect(edges).toHaveLength(kind === 'flat' ? 3 : 4);
+      for (const crease of aux) {
+        expect(items.indexOf(crease)).toBeGreaterThan(0); // On top of the paper.
+        for (const edge of edges) expect(items.indexOf(crease)).toBeLessThan(items.indexOf(edge));
+      }
+      // Separating a uniform outline must keep its round corner joins, even
+      // when the edge pen has butt caps.
+      if (kind === 'border') {
+        for (const edge of edges) expect(edge).toMatchObject({ joined: [true, true] });
+      }
     }
-    // Separating a uniform outline must keep its round corner joins, even
-    // when the edge pen has butt caps.
-    if (kind === 'border') {
-      for (const edge of edges) expect(edge).toMatchObject({ joined: [true, true] });
-    }
-  });
+  );
 
   it('keeps a lower face’s AUX and outline beneath the next paper layer', () => {
     const kernel: OristudioCpFoldedPaperScene = {
-      schema_version: 2, flipped: false, sheet: 4, sheet_points: [],
+      schema_version: 2,
+      flipped: false,
+      sheet: 4,
+      sheet_points: [],
       faces: [rectangle(0, 0, 4, 4, 0), rectangle(0, 0, 4, 4, 4, false)],
       subfaces: [subface(0, 0, 4, 4, [1, 0])],
       aux_lines: [0, 1].map((face) => ({ from: point(2, 0), to: point(2, 4), face })),
@@ -930,13 +1074,18 @@ describe('a real cyclic stacking', () => {
     const [front, back] = cyclic();
     for (const { name, scene } of [front!, back!]) {
       const components = faceComponents(scene.faces.length, scene.subfaces);
-      expect(components.some((c) => c.length > 1), name).toBe(true);
+      expect(
+        components.some((c) => c.length > 1),
+        name
+      ).toBe(true);
     }
     // Not vacuous: from the back the cycle is on top of most subfaces, so most
     // of the picture is woven.
     const { scene } = back!;
     const inCycle = new Set(
-      faceComponents(scene.faces.length, scene.subfaces).filter((c) => c.length > 1).flat()
+      faceComponents(scene.faces.length, scene.subfaces)
+        .filter((c) => c.length > 1)
+        .flat()
     );
     const toppedByCycle = scene.subfaces.filter((s) => inCycle.has(s.faces_top_to_bottom[0]!));
     expect(toppedByCycle.length).toBeGreaterThan(scene.subfaces.length / 2);
@@ -946,10 +1095,14 @@ describe('a real cyclic stacking', () => {
     for (const { name, scene: kernel } of cyclic()) {
       const scene = sceneOf(kernel);
       const whole = faceItems(scene).filter((face) => face.group === undefined);
-      expect(whole.map((face) => face.face).sort((a, b) => a - b), name).toEqual(
-        kernel.faces.map((_, i) => i)
-      );
-      expect(whole.every((face) => face.outline === 'edge'), name).toBe(true);
+      expect(
+        whole.map((face) => face.face).sort((a, b) => a - b),
+        name
+      ).toEqual(kernel.faces.map((_, i) => i));
+      expect(
+        whole.every((face) => face.outline === 'edge'),
+        name
+      ).toBe(true);
       expectTopsDrawnLast(kernel, scene);
     }
     // Not vacuous: the back is woven enough to need patches, in groups.
@@ -970,7 +1123,10 @@ describe('a real cyclic stacking', () => {
     for (const { name, scene: kernel } of cyclic()) {
       const scene = sceneOf(kernel);
       // Not vacuous: lines show, whether a piece's or a whole face's outline.
-      expect(drawn(scene.items).some((item) => item.kind === 'line' && !item.hidden), name).toBe(true);
+      expect(
+        drawn(scene.items).some((item) => item.kind === 'line' && !item.hidden),
+        name
+      ).toBe(true);
       expect(halfCoveredLines(scene), name).toEqual([]);
       expect(halfCoveredLines(scene, true), name).toEqual([]);
     }
@@ -984,7 +1140,10 @@ describe('a real cyclic stacking', () => {
     // both: the corner rule is not vacuous either.
     const { scene: back } = cyclic()[1]!;
     const scene = sceneOf(back);
-    const unpatched = { ...scene, items: scene.items.filter((item) => item.kind === 'markup' || item.group === undefined) };
+    const unpatched = {
+      ...scene,
+      items: scene.items.filter((item) => item.kind === 'markup' || item.group === undefined),
+    };
     const shows = inkThatShows(back, unpatched);
     expect(shows.some((what) => what.startsWith('buried line'))).toBe(true);
     expect(shows.some((what) => what.startsWith('corner'))).toBe(true);
@@ -1029,14 +1188,16 @@ describe('with no spread', () => {
    * roles, aux lines, patches with their aux stretches and carried lines — on
    * the real folds and the weave, marked and unmarked, as digests of the
    * scenes this producer drew before it could spread layers, with the weave
-   * updated for AUX beneath edges. A spread must not change the unspread picture.
+   * updated for AUX beneath edges and for joins where a precrease ends on an
+   * outline. A spread must not change the unspread picture.
    */
   it('keeps the unspread picture stable, byte for byte', () => {
     const sink = wovenScene();
     sink.aux_lines.push({ from: point(3.5, 0), to: point(3.5, 5), face: V2 });
     sink.faces[F]!.edges[2]!.kind = 'flat';
     const kernels = [...real(), ...cyclic(), { name: 'weave', scene: sink }];
-    const sha = (scene: PaperScene) => createHash('sha256').update(JSON.stringify(scene)).digest('hex').slice(0, 16);
+    const sha = (scene: PaperScene) =>
+      createHash('sha256').update(JSON.stringify(scene)).digest('hex').slice(0, 16);
     const digests = Object.fromEntries(
       kernels.flatMap(({ name, scene }) => [
         [name, sha(sceneOf(scene))],
@@ -1057,8 +1218,8 @@ describe('with no spread', () => {
         "solution sample back unmarked": "303af59b84376884",
         "solution sample front": "d2d39703f1eef887",
         "solution sample front unmarked": "b65c945e996674ca",
-        "weave": "b8c9e2a6e29a65c9",
-        "weave unmarked": "6a4c832b415e92d3",
+        "weave": "b4d06ea994169fa5",
+        "weave unmarked": "6af712ba9bd495b6",
       }
     `);
   });
@@ -1090,7 +1251,12 @@ describe('with a spread', () => {
       if (item.kind === 'face') return { ...item, rings: [] };
       if (item.kind === 'line') {
         const { whole, ...line } = item;
-        return { ...line, a: null, b: null, whole: whole ? { ...whole, a: null, b: null } : undefined };
+        return {
+          ...line,
+          a: null,
+          b: null,
+          whole: whole ? { ...whole, a: null, b: null } : undefined,
+        };
       }
       return item;
     });
@@ -1129,9 +1295,15 @@ describe('with a spread', () => {
         expect(along, name).toBeLessThanOrEqual(reach * (1 + 1e-9));
       }
       // Not vacuous: things moved, and by different amounts.
-      expect(moved.some(([dx]) => dx < -1e-3 * reach), name).toBe(true);
+      expect(
+        moved.some(([dx]) => dx < -1e-3 * reach),
+        name
+      ).toBe(true);
       expect(new Set(moved.map(([dx]) => dx.toFixed(6))).size, name).toBeGreaterThan(2);
-      expect(spread.items.every((item) => !item.hidden), name).toBe(true);
+      expect(
+        spread.items.every((item) => !item.hidden),
+        name
+      ).toBe(true);
     }
   });
 
@@ -1162,7 +1334,8 @@ describe('with a spread', () => {
       );
       for (const vertices of placed.values()) {
         const where = vertices.map((v) => at.get(v)!);
-        if (where.some((p) => Math.hypot(p[0] - where[0]![0], p[1] - where[0]![1]) > 1e-6)) parted = true;
+        if (where.some((p) => Math.hypot(p[0] - where[0]![0], p[1] - where[0]![1]) > 1e-6))
+          parted = true;
       }
       expect(parted, name).toBe(true);
     }
@@ -1205,7 +1378,9 @@ describe('with a spread', () => {
     expect(c0[0]).toBeLessThan(3);
     const onSegment = (p: ScenePoint, a: ScenePoint, b: ScenePoint) => {
       const cross = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
-      const t = ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / Math.hypot(b[0] - a[0], b[1] - a[1]) ** 2;
+      const t =
+        ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) /
+        Math.hypot(b[0] - a[0], b[1] - a[1]) ** 2;
       return Math.abs(cross) < 1e-9 && t > -1e-9 && t < 1 + 1e-9;
     };
     const patches = faceItems(scene).filter((item) => item.group !== undefined);
@@ -1223,7 +1398,9 @@ describe('with a spread', () => {
     expect(aux.b[0]).toBeCloseTo((c2[0] + c3[0]) / 2, 9);
     expect(aux.b[1]).toBeCloseTo((c2[1] + c3[1]) / 2, 9);
     // Its stretches over the patches lie along it.
-    for (const stretch of lineItems(scene).filter((line) => line.role === 'aux' && line.group !== undefined)) {
+    for (const stretch of lineItems(scene).filter(
+      (line) => line.role === 'aux' && line.group !== undefined
+    )) {
       expect(onSegment(stretch.a, aux.a, aux.b) && onSegment(stretch.b, aux.a, aux.b)).toBe(true);
       expect(stretch.whole).toEqual({ a: aux.a, b: aux.b, onBoundary: [true, true] });
     }
@@ -1245,7 +1422,10 @@ describe('with a spread', () => {
     const whole = lines.find((line) => line.group === undefined)!;
     const off = (p: ScenePoint) => {
       const [a, b] = [whole.a, whole.b];
-      return Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / Math.hypot(b[0] - a[0], b[1] - a[1]);
+      return (
+        Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) /
+        Math.hypot(b[0] - a[0], b[1] - a[1])
+      );
     };
     const stretches = lines.filter((line) => line.group !== undefined);
     expect(stretches.length).toBe(3);
@@ -1284,10 +1464,20 @@ describe('with an affine spread', () => {
   ): PaperScene => foldedFlatPaperScene(kernel, { markHidden: false, toScenePx, scale: 1, spread });
 
   const shapeless = (items: readonly PaperItem[]) =>
-    items.map((item) => (item.kind === 'face' ? { ...item, rings: [] } : item.kind === 'line' ? { ...item, a: null, b: null, whole: null } : item));
+    items.map((item) =>
+      item.kind === 'face'
+        ? { ...item, rings: [] }
+        : item.kind === 'line'
+          ? { ...item, a: null, b: null, whole: null }
+          : item
+    );
 
   /** Per sheet vertex, where the whole faces of `scene` put it: one place, or the test fails. */
-  function vertexPlaces(kernel: OristudioCpFoldedPaperScene, scene: PaperScene, name: string): Map<number, ScenePoint> {
+  function vertexPlaces(
+    kernel: OristudioCpFoldedPaperScene,
+    scene: PaperScene,
+    name: string
+  ): Map<number, ScenePoint> {
     const at = new Map<number, ScenePoint>();
     for (const item of faceItems(scene).filter((face) => face.group === undefined)) {
       const { points } = kernel.faces[item.face]!;
@@ -1312,11 +1502,19 @@ describe('with an affine spread', () => {
       const before = vertexPlaces(kernel, plain, name);
       const after = vertexPlaces(kernel, open, name);
       const moved = (vertex: number) =>
-        Math.hypot(after.get(vertex)![0] - before.get(vertex)![0], after.get(vertex)![1] - before.get(vertex)![1]);
-      const still = kernel.faces.filter(({ points }) => points.length > 0 && points.every((vertex) => moved(vertex) < 1e-9));
+        Math.hypot(
+          after.get(vertex)![0] - before.get(vertex)![0],
+          after.get(vertex)![1] - before.get(vertex)![1]
+        );
+      const still = kernel.faces.filter(
+        ({ points }) => points.length > 0 && points.every((vertex) => moved(vertex) < 1e-9)
+      );
       expect(still.length, name).toBeGreaterThan(0);
       expect(Math.max(...[...after.keys()].map(moved)), name).toBeGreaterThan(1e-3 * kernel.sheet);
-      expect(open.items.every((item) => !item.hidden), name).toBe(true);
+      expect(
+        open.items.every((item) => !item.hidden),
+        name
+      ).toBe(true);
     }
   });
 
@@ -1329,10 +1527,14 @@ describe('with an affine spread', () => {
         p.x * Math.sin(radians) + p.y * Math.cos(radians),
       ];
     };
-    const upright = affineScene(kernel).items.flatMap((item) => (item.kind === 'face' ? item.rings.flat() : []));
+    const upright = affineScene(kernel).items.flatMap((item) =>
+      item.kind === 'face' ? item.rings.flat() : []
+    );
     for (const degrees of [90, 37]) {
       const turn = turned(degrees);
-      const shown = affineScene(kernel, turn).items.flatMap((item) => (item.kind === 'face' ? item.rings.flat() : []));
+      const shown = affineScene(kernel, turn).items.flatMap((item) =>
+        item.kind === 'face' ? item.rings.flat() : []
+      );
       expect(shown.length).toBe(upright.length);
       shown.forEach((p, i) => {
         const expected = turn(point(upright[i]![0], upright[i]![1]));
@@ -1350,19 +1552,31 @@ describe('with an affine spread', () => {
         const spread = { ...OPEN, keep, skew: 0.6, axisDeg: 30 };
         const label = `${model} ${keep}`;
         // The rear camera, as the unspread pictures place every vertex: x mirrored, then moved.
-        const [plainFront, plainBack] = [front, back].map((kernel) => vertexPlaces(kernel, sceneOf(kernel, false), label));
+        const [plainFront, plainBack] = [front, back].map((kernel) =>
+          vertexPlaces(kernel, sceneOf(kernel, false), label)
+        );
         const vertices = [...plainFront!.keys()];
         const shift = vertices.map((v) => plainBack!.get(v)![0] + plainFront!.get(v)![0]);
         const rise = vertices.map((v) => plainBack!.get(v)![1] - plainFront!.get(v)![1]);
         expect(Math.max(...shift) - Math.min(...shift), label).toBeLessThan(1e-9 * front.sheet);
         expect(Math.max(...rise) - Math.min(...rise), label).toBeLessThan(1e-9 * front.sheet);
-        const [openFront, openBack] = [front, back].map((kernel) => vertexPlaces(kernel, affineScene(kernel, identity, spread), label));
+        const [openFront, openBack] = [front, back].map((kernel) =>
+          vertexPlaces(kernel, affineScene(kernel, identity, spread), label)
+        );
         let moved = false;
         for (const vertex of vertices) {
           const [x, y] = openFront!.get(vertex)!;
-          moved ||= Math.hypot(x - plainFront!.get(vertex)![0], y - plainFront!.get(vertex)![1]) > 1e-3 * front.sheet;
-          expect(openBack!.get(vertex)![0], `${label}: vertex ${vertex}`).toBeCloseTo(shift[0]! - x, 6);
-          expect(openBack!.get(vertex)![1], `${label}: vertex ${vertex}`).toBeCloseTo(rise[0]! + y, 6);
+          moved ||=
+            Math.hypot(x - plainFront!.get(vertex)![0], y - plainFront!.get(vertex)![1]) >
+            1e-3 * front.sheet;
+          expect(openBack!.get(vertex)![0], `${label}: vertex ${vertex}`).toBeCloseTo(
+            shift[0]! - x,
+            6
+          );
+          expect(openBack!.get(vertex)![1], `${label}: vertex ${vertex}`).toBeCloseTo(
+            rise[0]! + y,
+            6
+          );
         }
         expect(moved, label).toBe(true);
       }
@@ -1408,8 +1622,14 @@ describe('a precrease', () => {
   it.each([
     // The default's axis and its mirror, which opens the leaf beneath toward the other piece of the leaf over it.
     ['the affine spread', { kind: 'affine', amount: 0.2, keep: 'top', skew: 1, axisDeg: 81 }],
-    ['the affine spread on its mirrored axis', { kind: 'affine', amount: 0.2, keep: 'top', skew: 1, axisDeg: 99 }],
-    ['an affine spread held at the bottom', { kind: 'affine', amount: 0.2, keep: 'bottom', skew: 1, axisDeg: 30 }],
+    [
+      'the affine spread on its mirrored axis',
+      { kind: 'affine', amount: 0.2, keep: 'top', skew: 1, axisDeg: 99 },
+    ],
+    [
+      'an affine spread held at the bottom',
+      { kind: 'affine', amount: 0.2, keep: 'bottom', skew: 1, axisDeg: 30 },
+    ],
     ['a depth spread', { kind: 'depth', amount: 0.2, toward: 'up-left' }],
     ['a depth spread down', { kind: 'depth', amount: 0.2, toward: 'down' }],
   ] as const)('shows, with %s, the leaf the plain book shows at every point', (_label, spread) => {
@@ -1446,21 +1666,199 @@ describe('a precrease', () => {
       flipped: false,
       sheet: 4,
       faces: [
-        kernelFace([[0, 0], [1, 0], [1, 1], [0, 1]], [0, 1, 2, 3], ['border', 'flat', 'border', 'border']),
-        kernelFace([[1, 0], [2, 0], [2, 1], [1, 1]], [1, 4, 5, 2], ['border', 'border', 'border', 'flat']),
-        kernelFace([[0, 0], [2, 0], [2, 1], [0, 1]], [6, 7, 8, 9], ['border', 'border', 'border', 'border'], false),
-        kernelFace([[0, 0], [2, 0], [2, 1], [0, 1]], [10, 11, 12, 13], ['border', 'border', 'border', 'border']),
+        kernelFace(
+          [
+            [0, 0],
+            [1, 0],
+            [1, 1],
+            [0, 1],
+          ],
+          [0, 1, 2, 3],
+          ['border', 'flat', 'border', 'border']
+        ),
+        kernelFace(
+          [
+            [1, 0],
+            [2, 0],
+            [2, 1],
+            [1, 1],
+          ],
+          [1, 4, 5, 2],
+          ['border', 'border', 'border', 'flat']
+        ),
+        kernelFace(
+          [
+            [0, 0],
+            [2, 0],
+            [2, 1],
+            [0, 1],
+          ],
+          [6, 7, 8, 9],
+          ['border', 'border', 'border', 'border'],
+          false
+        ),
+        kernelFace(
+          [
+            [0, 0],
+            [2, 0],
+            [2, 1],
+            [0, 1],
+          ],
+          [10, 11, 12, 13],
+          ['border', 'border', 'border', 'border']
+        ),
       ],
       subfaces: [
-        { polygon: [point(0, 0), point(0.5, 0), point(0.5, 1), point(0, 1)], faces_top_to_bottom: [A1, B] },
-        { polygon: [point(0.5, 0), point(1, 0), point(1, 1), point(0.5, 1)], faces_top_to_bottom: [B, C] },
-        { polygon: [point(1, 0), point(2, 0), point(2, 1), point(1, 1)], faces_top_to_bottom: [C, A2] },
+        {
+          polygon: [point(0, 0), point(0.5, 0), point(0.5, 1), point(0, 1)],
+          faces_top_to_bottom: [A1, B],
+        },
+        {
+          polygon: [point(0.5, 0), point(1, 0), point(1, 1), point(0.5, 1)],
+          faces_top_to_bottom: [B, C],
+        },
+        {
+          polygon: [point(1, 0), point(2, 0), point(2, 1), point(1, 1)],
+          faces_top_to_bottom: [C, A2],
+        },
       ],
       aux_lines: [],
       sheet_points: [],
     };
     expect(foldedDisplayLayers(kernel).layers).toEqual([[A1, A2], [B], [C]]);
     expect(foldedPaintOrder(kernel)).toEqual([A2, C, B, A1]);
+  });
+});
+
+/**
+ * A precrease cuts its layer's outline into pieces that meet where it ends.
+ * The painter lays a face a hairline past its own edge, so a face drawn after
+ * one of them takes a paper-coloured notch out of that end, unless the
+ * outline waits for the whole layer.
+ */
+describe('a precreased layer’s outline', () => {
+  /** What is drawn, in order: each face, and each line by its role and its face. */
+  const order = (scene: PaperScene) =>
+    scene.items.map((item) =>
+      item.kind === 'line' ? `${item.role} ${item.face}` : item.kind === 'face' ? item.face : ''
+    );
+  const samePlace = (p: ScenePoint, q: ScenePoint) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-9;
+
+  /** The ends of outline pieces that a later face of their own layer lies at, with no outline drawn there after it. */
+  function notches(kernel: OristudioCpFoldedPaperScene, { items }: PaperScene): string[] {
+    const { layerOf } = foldedDisplayLayers(kernel);
+    return items.flatMap((line, at) => {
+      if (line.kind !== 'line' || line.role !== 'edge') return [];
+      return [line.a, line.b].flatMap((end) => {
+        let over = -1;
+        items.forEach((item, index) => {
+          if (index < at || item.kind !== 'face') return;
+          if (layerOf[item.face] !== layerOf[line.face!]) return;
+          if (item.rings.flat().some((corner) => samePlace(corner, end))) over = index;
+        });
+        const again = items.some(
+          (item, index) =>
+            index > over &&
+            item.kind === 'line' &&
+            item.role === 'edge' &&
+            alongSpan(line.a, line.b, item.a, item.b) !== null &&
+            [item.a, item.b].some((other) => samePlace(other, end))
+        );
+        return over < 0 || again ? [] : [`face ${line.face} at ${end}`];
+      });
+    });
+  }
+
+  it('is drawn over all of the layer’s faces and precreases, beneath the next layer', () => {
+    const { underHigh, underLow, overHigh, overLow } = PRECREASED_BOOK;
+    const leaf = (high: number, low: number) => [
+      ...[high, `aux ${high}`, low, `aux ${low}`],
+      ...Array<string>(3).fill(`edge ${high}`),
+      ...Array<string>(3).fill(`edge ${low}`),
+    ];
+    const kernel = precreasedBook();
+    const scene = sceneOf(kernel);
+    expect(order(scene)).toEqual([...leaf(underHigh, underLow), ...leaf(overHigh, overLow)]);
+    expect(notches(kernel, scene)).toEqual([]);
+  });
+
+  it('is joined all round, as the plain layer’s is', () => {
+    const outlines = lineItems(sceneOf(precreasedBook())).filter(({ role }) => role === 'edge');
+    expect(outlines).toHaveLength(12);
+    for (const piece of outlines) expect(piece.joined).toEqual([true, true]);
+  });
+
+  it.each([
+    ['a depth spread', { kind: 'depth', amount: 0.2, toward: 'up-left' }],
+    ['an affine spread', { kind: 'affine', amount: 0.2, keep: 'top', skew: 1, axisDeg: 81 }],
+  ] as const)('is drawn alike with %s', (_label, spread) => {
+    const kernel = precreasedBook();
+    const spreadOut = foldedFlatPaperScene(kernel, {
+      markHidden: false,
+      toScenePx: identity,
+      scale: 1,
+      spread,
+    });
+    expect(order(spreadOut)).toEqual(order(sceneOf(kernel)));
+    expect(notches(kernel, spreadOut)).toEqual([]);
+  });
+
+  it('waits for the whole layer where a band threaded through it parts it, but for what the band covers', () => {
+    const { left, right, band } = THREADED_STRIP;
+    const kernel = threadedStrip();
+    const scene = sceneOf(kernel);
+    const half = (face: number) => [face, `aux ${face}`, ...Array<string>(3).fill(`edge ${face}`)];
+    const waited = [`edge ${left}`, `edge ${left}`];
+    expect(order(scene)).toEqual([...half(left), band, ...half(right), ...waited]);
+    // The left half's outline, each stretch of it once: with the half, up to the far side of the band, then the rest.
+    const outline = lineItems(scene).filter(({ role, face }) => role === 'edge' && face === left);
+    expect(outline.map(({ a, b }) => [a, b])).toEqual([
+      [
+        [0, 0],
+        [1, 0],
+      ],
+      [
+        [1, 1],
+        [0, 1],
+      ],
+      [
+        [0, 1],
+        [0, 0],
+      ],
+      [
+        [1, 0],
+        [2, 0],
+      ],
+      [
+        [2, 1],
+        [1, 1],
+      ],
+    ]);
+    expect(notches(kernel, scene)).toEqual([]);
+    expect(inkThatShows(kernel, scene)).toEqual([]);
+    // What they wait for: drawn with their half, both end in a notch.
+    const early = [...scene.items.slice(0, 5), ...scene.items.slice(-2)];
+    const unwaited = { ...scene, items: [...early, ...scene.items.slice(5, -2)] };
+    expect(notches(kernel, unwaited)).toEqual(['face 0 at 2,0', 'face 0 at 2,1']);
+    // With the layers spread apart, the stacks no longer say where a line shows: each half keeps its own.
+    const spreadOut = foldedFlatPaperScene(kernel, {
+      markHidden: false,
+      toScenePx: identity,
+      scale: 1,
+      spread: { kind: 'depth', amount: 0.2, toward: 'up-left' },
+    });
+    expect(order(spreadOut)).toEqual([...half(left), band, ...half(right)]);
+  });
+
+  it('waits for the last faces at either of its ends, where bands part the layer twice', () => {
+    const { left, middle, right, inner, outer } = TWICE_THREADED_STRIP;
+    const kernel = twiceThreadedStrip();
+    const scene = sceneOf(kernel);
+    expect(faceItems(scene).map(({ face }) => face)).toEqual([middle, inner, right, outer, left]);
+    // The middle's two sides run from the right part to the left one.
+    expect(order(scene).slice(-2)).toEqual([`edge ${middle}`, `edge ${middle}`]);
+    expect(notches(kernel, scene)).toEqual([]);
+    expect(inkThatShows(kernel, scene)).toEqual([]);
   });
 });
 
@@ -1477,17 +1875,52 @@ describe('wovenDrawOrder', () => {
   };
 
   it('draws an order with no cycle as it asks, each face after what it must follow', () => {
-    expect(wovenDrawOrder([2, 0, 1], arcs([[2, 1, 1], [1, 0, 1]]))).toEqual([0, 1, 2]);
+    expect(
+      wovenDrawOrder(
+        [2, 0, 1],
+        arcs([
+          [2, 1, 1],
+          [1, 0, 1],
+        ])
+      )
+    ).toEqual([0, 1, 2]);
   });
 
   it('breaks a cycle at its lightest arc', () => {
     // 0 after 1 and 1 after 2 weigh 5; 2 after 0 weighs 1, and gives.
-    expect(wovenDrawOrder([0, 1, 2], arcs([[0, 1, 5], [1, 2, 5], [2, 0, 1]]))).toEqual([2, 1, 0]);
-    expect(wovenDrawOrder([0, 1, 2], arcs([[0, 1, 1], [1, 2, 5], [2, 0, 5]]))).toEqual([0, 2, 1]);
+    expect(
+      wovenDrawOrder(
+        [0, 1, 2],
+        arcs([
+          [0, 1, 5],
+          [1, 2, 5],
+          [2, 0, 1],
+        ])
+      )
+    ).toEqual([2, 1, 0]);
+    expect(
+      wovenDrawOrder(
+        [0, 1, 2],
+        arcs([
+          [0, 1, 1],
+          [1, 2, 5],
+          [2, 0, 5],
+        ])
+      )
+    ).toEqual([0, 2, 1]);
   });
 
   it('is a function of the arcs alone: ties go to the lowest face, and other faces are ignored', () => {
     expect(wovenDrawOrder([2, 0, 1], new Map())).toEqual([0, 1, 2]);
-    expect(wovenDrawOrder([1, 3], arcs([[3, 1, 1], [3, 7, 9], [7, 1, 9]]))).toEqual([1, 3]);
+    expect(
+      wovenDrawOrder(
+        [1, 3],
+        arcs([
+          [3, 1, 1],
+          [3, 7, 9],
+          [7, 1, 9],
+        ])
+      )
+    ).toEqual([1, 3]);
   });
 });

@@ -85,10 +85,7 @@ import { treeTopology } from '../../tree-editor/model';
 import { hasPassedDragThreshold } from '../../lib/pointerGesture';
 import { useBpPackingDragRequests } from '../../hooks/useBpPackingDragRequests';
 import { useBpFlapResize } from '../../hooks/useBpFlapResize';
-import {
-  useBpPackingSymmetry,
-  type BpPackingSymmetryView,
-} from '../../hooks/useBpPackingSymmetry';
+import { useBpPackingSymmetry, type BpPackingSymmetryView } from '../../hooks/useBpPackingSymmetry';
 import { BpPackingStretchNav } from './BpPackingStretchNav';
 import { BpPackingSymmetryMenu } from './BpPackingSymmetryMenu';
 import { type Point } from '../../lib/geometry';
@@ -100,10 +97,7 @@ import {
 import { clientPointToDesignWorld } from '../../lib/designViewport';
 import { setActiveShortcutViewportSurface } from '../../keyboard/shortcutRuntime';
 import { useBpLongPressInspector } from '../../hooks/useBpLongPressInspector';
-import {
-  useBpSheetTransforms,
-  type BpSheetTransformIcon,
-} from '../../hooks/useBpSheetTransforms';
+import { useBpSheetTransforms, type BpSheetTransformIcon } from '../../hooks/useBpSheetTransforms';
 import {
   useViewportSurface,
   VIEWPORT_PINCH_ZOOM,
@@ -139,7 +133,6 @@ import {
   viewportLayerItems,
   type ViewportToolbarGroupSpec,
 } from './ViewportToolbar';
-
 
 // Pointer travel before an empty-space drag becomes a rubberband selection,
 // matching Box Pleating Studio's SelectionController MOUSE_THRESHOLD.
@@ -197,7 +190,6 @@ interface BpPackingDragState {
   vector: Point;
   moved: boolean;
 }
-
 
 const LAYER_KEYS: readonly BpPackingViewLayerKey[] = [
   'grid',
@@ -586,9 +578,7 @@ export function BpPackingPanel({ document }: { document: OristudioBpDocumentStat
   const switchOristudioBpStretchPattern = useWorkspaceStore(
     (state) => state.switchOristudioBpStretchPattern
   );
-  const setOristudioBpLayoutSheet = useWorkspaceStore(
-    (state) => state.setOristudioBpLayoutSheet
-  );
+  const setOristudioBpLayoutSheet = useWorkspaceStore((state) => state.setOristudioBpLayoutSheet);
   const packing = document.snapshot.packing;
   const linkedSelection = useMemo(
     () => bpLinkedSelection(selection, document),
@@ -625,9 +615,8 @@ export function BpPackingPanel({ document }: { document: OristudioBpDocumentStat
     if (!singleSelectedFlap) return null;
     const vertexId = singleSelectedFlap.vertexId;
     return (
-      tree.edges.find(
-        (edge) => edge.vertices[0] === vertexId || edge.vertices[1] === vertexId
-      ) ?? null
+      tree.edges.find((edge) => edge.vertices[0] === vertexId || edge.vertices[1] === vertexId) ??
+      null
     );
   }, [singleSelectedFlap, tree.edges]);
   // The single selected river, and its dual tree edge — a river's width *is*
@@ -697,8 +686,8 @@ export function BpPackingPanel({ document }: { document: OristudioBpDocumentStat
     () => getBpPackingWorldRect(displayPacking, { cropToSheet: !layers.outsidePaper }),
     [displayPacking, layers.outsidePaper]
   );
-  const viewportFitRequestId = useWorkspaceStore(
-    (state) => selectOristudioBpViewportFitRequestId(state)
+  const viewportFitRequestId = useWorkspaceStore((state) =>
+    selectOristudioBpViewportFitRequestId(state)
   );
 
   /**
@@ -731,8 +720,14 @@ export function BpPackingPanel({ document }: { document: OristudioBpDocumentStat
     // framed; ordinary edits keep the same key and leave the camera alone.
     fitKey: `${document.handle}:${document.source.filename}:packing:${viewportFitRequestId}`,
   });
-  const gridLines = useMemo(() => bpPackingGridLines(packing.sheet, paperRect), [paperRect, packing.sheet]);
-  const unit = useMemo(() => bpPackingUnitToSvg(packing.sheet, paperRect), [packing.sheet, paperRect]);
+  const gridLines = useMemo(
+    () => bpPackingGridLines(packing.sheet, paperRect),
+    [paperRect, packing.sheet]
+  );
+  const unit = useMemo(
+    () => bpPackingUnitToSvg(packing.sheet, paperRect),
+    [packing.sheet, paperRect]
+  );
   const nudgeableFlaps = useMemo(
     () => selectedNudgeFlaps(selection, packing.flaps),
     [selection, packing.flaps]
@@ -741,10 +736,7 @@ export function BpPackingPanel({ document }: { document: OristudioBpDocumentStat
     () => selectedNudgeDevice(selection, packing.devices),
     [selection, packing.devices]
   );
-  const selectedFlapIds = useMemo(
-    () => nudgeableFlaps.map((flap) => flap.id),
-    [nudgeableFlaps]
-  );
+  const selectedFlapIds = useMemo(() => nudgeableFlaps.map((flap) => flap.id), [nudgeableFlaps]);
   const symmetry = useBpPackingSymmetry(tree, packing.sheet, paperRect, selectedFlapIds);
   const packingAlerts = useMemo(
     () => bpPackingAlertDiagnostics(document.snapshot.diagnostics),
@@ -754,32 +746,30 @@ export function BpPackingPanel({ document }: { document: OristudioBpDocumentStat
     const thicknessPx = (thickness: number | null): number | null =>
       thickness === null ? null : thickness * unit * (zoomPercent / 100);
     return packing.invalidJunctions.map((junction) => ({
-        junction,
-        active: linkedSelection.invalidJunctions.has(junction.id),
-        paths: junction.paths.map((path) => ({
-          d: bpArcPathToSvgPath(path, packing.sheet, paperRect),
-          strokeWidth: conflictStrokeWidth(
-            // Rendered thickness: grid units → SVG units → screen pixels.
-            thicknessPx(bpArcPathThickness(path)),
-            // Screen pixels per grid cell: SVG user units scaled by the camera.
-            unit * (zoomPercent / 100)
-          ),
-        })),
+      junction,
+      active: linkedSelection.invalidJunctions.has(junction.id),
+      paths: junction.paths.map((path) => ({
+        d: bpArcPathToSvgPath(path, packing.sheet, paperRect),
+        strokeWidth: conflictStrokeWidth(
+          // Rendered thickness: grid units → SVG units → screen pixels.
+          thicknessPx(bpArcPathThickness(path)),
+          // Screen pixels per grid cell: SVG user units scaled by the camera.
+          unit * (zoomPercent / 100)
+        ),
+      })),
     }));
   }, [
-      linkedSelection.invalidJunctions,
-      packing.invalidJunctions,
-      packing.sheet,
-      paperRect,
-      unit,
-      // The stroke is in screen pixels, so it has to be recomputed as you zoom.
-      zoomPercent,
-    ]
-  );
+    linkedSelection.invalidJunctions,
+    packing.invalidJunctions,
+    packing.sheet,
+    paperRect,
+    unit,
+    // The stroke is in screen pixels, so it has to be recomputed as you zoom.
+    zoomPercent,
+  ]);
   useBpPatternNotFoundEvent(packing.stretches);
   const patternlessVisuals = useMemo(
-    () =>
-      bpPatternlessStretchVisuals(packing, packing.sheet, paperRect, linkedSelection.stretches),
+    () => bpPatternlessStretchVisuals(packing, packing.sheet, paperRect, linkedSelection.stretches),
     [linkedSelection.stretches, packing, paperRect]
   );
   const sheetClipId = useId();
@@ -828,7 +818,6 @@ export function BpPackingPanel({ document }: { document: OristudioBpDocumentStat
     },
     [worldRect]
   );
-
 
   // Thin bindings over `planBpPackingNudge`, which is where the geometry lives.
   //
@@ -901,9 +890,10 @@ export function BpPackingPanel({ document }: { document: OristudioBpDocumentStat
     // than losing its handles: `selfMirrorCentre` says which coordinate is pinned.
     // It is null for a diagonal fold, which pins both at once — that one still
     // declines, and its R/W/H fields still work.
-    flap: singleSelectedFlap && !(symmetry.selfMirrored && !symmetry.selfMirrorCentre)
-      ? singleSelectedFlap
-      : null,
+    flap:
+      singleSelectedFlap && !(symmetry.selfMirrored && !symmetry.selfMirrorCentre)
+        ? singleSelectedFlap
+        : null,
     centre: symmetry.selfMirrorCentre,
     mirrorSideGuard: symmetry.mirrorSideGuard,
     sheet: packing.sheet,
@@ -917,7 +907,6 @@ export function BpPackingPanel({ document }: { document: OristudioBpDocumentStat
     eventToPackingPoint,
     dragRequests,
   });
-
 
   useEffect(() => {
     const container = containerRef.current;
@@ -1118,7 +1107,10 @@ export function BpPackingPanel({ document }: { document: OristudioBpDocumentStat
     // $moveTo(pt - _dragOffset)), so the flap tracks the cursor by the grab point
     // instead of snapping its corner to the cursor.
     const cursor = eventToPackingPoint(event);
-    const target = { x: cursor.x - flapDragging.grabOffset.x, y: cursor.y - flapDragging.grabOffset.y };
+    const target = {
+      x: cursor.x - flapDragging.grabOffset.x,
+      y: cursor.y - flapDragging.grabOffset.y,
+    };
     const { loc, vector } = constrainBpPackingFlapGroupTarget(
       sourceFlaps,
       sourceFlap,
@@ -1189,7 +1181,10 @@ export function BpPackingPanel({ document }: { document: OristudioBpDocumentStat
     scheduleLongPressInspector(event);
   };
 
-  const onPrimitivePointerDown = (event: PointerEvent<SVGGElement>, primitive: OristudioBpGraphicPrimitive) => {
+  const onPrimitivePointerDown = (
+    event: PointerEvent<SVGGElement>,
+    primitive: OristudioBpGraphicPrimitive
+  ) => {
     const deviceInfo = deviceInfoFromPrimitiveId(primitive.id, document);
     if (deviceInfo !== null) {
       if (event.button !== 0 || spacePressed) return;
@@ -1254,8 +1249,7 @@ export function BpPackingPanel({ document }: { document: OristudioBpDocumentStat
       x: event.clientX,
       y: event.clientY,
     });
-    const moved =
-      deviceDragging.moved || (clientMoved && worldMoved);
+    const moved = deviceDragging.moved || (clientMoved && worldMoved);
     setDeviceDragging({
       ...deviceDragging,
       loc: constrained.loc,
@@ -1350,12 +1344,12 @@ export function BpPackingPanel({ document }: { document: OristudioBpDocumentStat
           >
             <defs>
               {/*
-                * A conflict lives inside the flaps it belongs to, so nothing in
-                * that layer may paint outside one. Its outline stroke is centred
-                * on the region's edge — and that edge *is* the flap circle — so
-                * without this half the stroke renders outside the flap and reads
-                * as the conflict being in the wrong place.
-                */}
+               * A conflict lives inside the flaps it belongs to, so nothing in
+               * that layer may paint outside one. Its outline stroke is centred
+               * on the region's edge — and that edge *is* the flap circle — so
+               * without this half the stroke renders outside the flap and reads
+               * as the conflict being in the wrong place.
+               */}
               <clipPath id={flapsClipId}>
                 {packing.flaps.map((flap) => {
                   const shape = bpPackingFlapClearanceRect(flap, packing.sheet, paperRect);
@@ -1437,7 +1431,11 @@ export function BpPackingPanel({ document }: { document: OristudioBpDocumentStat
             {symmetry.axisLine && (
               // Clipped to the sheet so a diagonal sheet's line stops at the
               // diamond rather than running out to its bounding square.
-              <g className="bp-packing-symmetry" clipPath={`url(#${sheetClipId})`} aria-hidden="true">
+              <g
+                className="bp-packing-symmetry"
+                clipPath={`url(#${sheetClipId})`}
+                aria-hidden="true"
+              >
                 <line
                   className="symmetry-line"
                   x1={symmetry.axisLine.x1}
@@ -1484,14 +1482,14 @@ export function BpPackingPanel({ document }: { document: OristudioBpDocumentStat
               {displayPacking.graphics.map((primitive) =>
                 primitive.layer !== 'device' && isBpPackingLayerVisible(layers, primitive.layer) ? (
                   <BpPackingPrimitive
-                  key={primitive.id}
-                  primitive={primitive}
-                  document={document}
-                  linkedSelection={linkedSelection}
-                  selectionShade={layers.selectionShade}
-                  paperRect={paperRect}
-                  onPointerDown={onPrimitivePointerDown}
-                  onPointerMove={onPrimitivePointerMove}
+                    key={primitive.id}
+                    primitive={primitive}
+                    document={document}
+                    linkedSelection={linkedSelection}
+                    selectionShade={layers.selectionShade}
+                    paperRect={paperRect}
+                    onPointerDown={onPrimitivePointerDown}
+                    onPointerMove={onPrimitivePointerMove}
                     onPointerUp={finishDeviceDrag}
                   />
                 ) : null
@@ -1539,10 +1537,14 @@ export function BpPackingPanel({ document }: { document: OristudioBpDocumentStat
                   <g
                     key={visual.junction.id}
                     data-bp-select={`conflict:${visual.junction.id}`}
-                    aria-label={t('panels:bpPacking.selectConflict', 'Select BP conflict {{id}}: {{message}}', {
-                      id: visual.junction.id,
-                      message: visual.junction.message,
-                    })}
+                    aria-label={t(
+                      'panels:bpPacking.selectConflict',
+                      'Select BP conflict {{id}}: {{message}}',
+                      {
+                        id: visual.junction.id,
+                        message: visual.junction.message,
+                      }
+                    )}
                     onPointerDown={(event) => onConflictPointerDown(event, visual.junction.id)}
                   >
                     {visual.paths.map((path, index) => (
@@ -1648,7 +1650,9 @@ export function BpPackingPanel({ document }: { document: OristudioBpDocumentStat
                           rx={Math.min(6, Math.max(1, unit * 0.08))}
                         />
                       </g>
-                      {layers.dots && <circle className="bp-packing-flap-dot" cx={center.x} cy={center.y} r={4} />}
+                      {layers.dots && (
+                        <circle className="bp-packing-flap-dot" cx={center.x} cy={center.y} r={4} />
+                      )}
                       {layers.labels && (
                         <text className="bp-packing-label" x={center.x + 7} y={center.y - 7}>
                           {bpFlapLabel(flap.id, flap.name)}
@@ -1678,7 +1682,12 @@ export function BpPackingPanel({ document }: { document: OristudioBpDocumentStat
                   .sort((a, b) => b.radius - a.radius)
                   .map((flap) => {
                     const rect = bpPackingRectToSvg(
-                      { x: flap.anchor.x, y: flap.anchor.y, width: flap.width, height: flap.height },
+                      {
+                        x: flap.anchor.x,
+                        y: flap.anchor.y,
+                        width: flap.width,
+                        height: flap.height,
+                      },
                       packing.sheet,
                       paperRect
                     );
@@ -1718,10 +1727,14 @@ export function BpPackingPanel({ document }: { document: OristudioBpDocumentStat
                           // `{{id}}` carries the flap's letter label, so what's
                           // spoken matches what's drawn on the canvas.
                           flap.name
-                            ? t('panels:bpPacking.selectFlapWithName', 'Select BP flap {{id}}, {{name}}', {
-                                id: bpDefaultFlapLabel(flap.id),
-                                name: flap.name,
-                              })
+                            ? t(
+                                'panels:bpPacking.selectFlapWithName',
+                                'Select BP flap {{id}}, {{name}}',
+                                {
+                                  id: bpDefaultFlapLabel(flap.id),
+                                  name: flap.name,
+                                }
+                              )
                             : t('panels:bpPacking.selectFlap', 'Select BP flap {{id}}', {
                                 id: bpDefaultFlapLabel(flap.id),
                               })
@@ -1739,14 +1752,14 @@ export function BpPackingPanel({ document }: { document: OristudioBpDocumentStat
               {displayPacking.graphics.map((primitive) =>
                 primitive.layer === 'device' && isBpPackingLayerVisible(layers, primitive.layer) ? (
                   <BpPackingPrimitive
-                  key={primitive.id}
-                  primitive={primitive}
-                  document={document}
-                  linkedSelection={linkedSelection}
-                  selectionShade={layers.selectionShade}
-                  paperRect={paperRect}
-                  onPointerDown={onPrimitivePointerDown}
-                  onPointerMove={onPrimitivePointerMove}
+                    key={primitive.id}
+                    primitive={primitive}
+                    document={document}
+                    linkedSelection={linkedSelection}
+                    selectionShade={layers.selectionShade}
+                    paperRect={paperRect}
+                    onPointerDown={onPrimitivePointerDown}
+                    onPointerMove={onPrimitivePointerMove}
                     onPointerUp={finishDeviceDrag}
                   />
                 ) : null
@@ -1948,9 +1961,7 @@ function bpSelectionStackAt(clientX: number, clientY: number): string[] {
   return tokens;
 }
 
-function bpPackingAlertDiagnostics(
-  diagnostics: OristudioBpDiagnostic[]
-): OristudioBpDiagnostic[] {
+function bpPackingAlertDiagnostics(diagnostics: OristudioBpDiagnostic[]): OristudioBpDiagnostic[] {
   return diagnostics.filter(
     (diagnostic) =>
       diagnostic.kind === 'pattern-not-found' ||
@@ -1975,4 +1986,3 @@ function selectedFlapDragIds(
   }
   return [activeId];
 }
-

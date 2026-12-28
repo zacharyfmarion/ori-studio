@@ -1,4 +1,10 @@
-import { ANALYTICS_EVENTS, bucketCount, COUNT_BUCKETS, DURATION_MS_BUCKETS, track } from '../../analytics';
+import {
+  ANALYTICS_EVENTS,
+  bucketCount,
+  COUNT_BUCKETS,
+  DURATION_MS_BUCKETS,
+  track,
+} from '../../analytics';
 import type { ReferencesPlanSummary } from '../../store/workspaceStore/types';
 import type { ReferencesPlanRecord } from './referencesResults';
 import { cardsWithWays } from './referencesWays';
@@ -48,10 +54,7 @@ export function trackPlan(
     // and how much crease it put where the pattern has none, in tenths of a
     // sheet-length: the number "only where needed" exists to lower.
     grid_steps_bucket: bucketCount(summary.gridSteps, COUNT_BUCKETS),
-    grid_unwanted_bucket: bucketCount(
-      Math.round(summary.gridUnwantedLength * 10),
-      COUNT_BUCKETS
-    ),
+    grid_unwanted_bucket: bucketCount(Math.round(summary.gridUnwantedLength * 10), COUNT_BUCKETS),
     // How much crease the steps made past the pattern's own to end at
     // references, in tenths of a sheet-length: the cost of the reach rule,
     // and of "Allow dangling folds" being off on top of it — which is why

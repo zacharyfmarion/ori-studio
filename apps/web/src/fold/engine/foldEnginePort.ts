@@ -38,8 +38,16 @@ export interface FoldEngineSource {
   /** The engine instance now answering; it changes whenever the old one and its states are gone. */
   generation(): number;
   sheet(paper: FoldPaper): Promise<FoldEngineAnswer<FoldSheetLanded>>;
-  step(state: number, op: FoldEngineOp, choices?: FoldChoices): Promise<FoldEngineAnswer<FoldStepFingerprinted>>;
-  returnTo?(current: number, target: number, history: readonly number[]): Promise<FoldEngineAnswer<FoldStepFingerprinted>>;
+  step(
+    state: number,
+    op: FoldEngineOp,
+    choices?: FoldChoices
+  ): Promise<FoldEngineAnswer<FoldStepFingerprinted>>;
+  returnTo?(
+    current: number,
+    target: number,
+    history: readonly number[]
+  ): Promise<FoldEngineAnswer<FoldStepFingerprinted>>;
   release(states: readonly number[]): Promise<unknown>;
 }
 
@@ -117,7 +125,9 @@ export function createFoldEnginePort(
     async step(parent, { op, choices }) {
       const generation = source.generation();
       if (parent.generation !== generation) throw foldStateLostError(parent);
-      return refusingInvalidInput(async () => landing(await source.step(parent.id, op, choices), generation));
+      return refusingInvalidInput(async () =>
+        landing(await source.step(parent.id, op, choices), generation)
+      );
     },
 
     async returnTo(parent, target, history) {
@@ -126,7 +136,16 @@ export function createFoldEnginePort(
         if (handle.generation !== generation) throw foldStateLostError(handle);
       }
       if (!source.returnTo) return { landed: false, code: 'return_unavailable' };
-      return refusingInvalidInput(async () => landing(await source.returnTo!(parent.id, target.id, history.map((s) => s.id)), generation));
+      return refusingInvalidInput(async () =>
+        landing(
+          await source.returnTo!(
+            parent.id,
+            target.id,
+            history.map((s) => s.id)
+          ),
+          generation
+        )
+      );
     },
 
     release(state) {

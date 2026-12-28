@@ -43,7 +43,10 @@ export function useFoldStepSpreadShown(stepId: string | null): LayerSpreadOption
  * the Step pane's Spread section, or the canvas bar's toggle. Null for the
  * flat sheet, a step the sequence does not hold, or no sequence.
  */
-export function useFoldStepSpread(stepId: string | null, via: FoldSpreadVia): FoldStepSpreadControls | null {
+export function useFoldStepSpread(
+  stepId: string | null,
+  via: FoldSpreadVia
+): FoldStepSpreadControls | null {
   const { t } = useTranslation();
   const shown = useWorkspaceStore((state) => shownFoldSequence(state) ?? null);
   const loadId = useWorkspaceStore((state) => state.foldLoadId);
@@ -54,16 +57,25 @@ export function useFoldStepSpread(stepId: string | null, via: FoldSpreadVia): Fo
     if (!tree.byId.has(stepId)) return null;
     const hint =
       shown.readOnlyRaw !== null
-        ? t('panels:fold.actions.readOnlyHint', 'Made with a newer Ori Studio: this sequence opens read-only.')
+        ? t(
+            'panels:fold.actions.readOnlyHint',
+            'Made with a newer Ori Studio: this sequence opens read-only.'
+          )
         : lockedIds(tree).has(stepId)
           ? t('panels:fold.actions.lockedHint', 'This step was made with a newer Ori Studio.')
           : undefined;
     return foldStepSpreadControls(
-      { effective: foldEffectiveSpread(document, stepId), starts: foldSpreadStarts(document, stepId), hint },
+      {
+        effective: foldEffectiveSpread(document, stepId),
+        starts: foldSpreadStarts(document, stepId),
+        hint,
+      },
       {
         t,
         set: (setting, session) =>
-          useWorkspaceStore.getState().setFoldStepSpread(stepId, setting, { ...(session ? { session } : {}), loadId }),
+          useWorkspaceStore
+            .getState()
+            .setFoldStepSpread(stepId, setting, { ...(session ? { session } : {}), loadId }),
         changed: (change, spread) => trackFoldSpreadChanged(change, via, spread),
         newSession: newSitting,
         sitting: drag,

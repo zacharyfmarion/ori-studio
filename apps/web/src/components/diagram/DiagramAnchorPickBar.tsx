@@ -26,7 +26,10 @@ export function DiagramAnchorPickBar({ step }: { step: DiagramStep }) {
   const target = step.annotations.find((annotation) => annotation.id === pick.target);
   const xray = target !== undefined && isKnownAnnotation(target) && target.kind === 'x-ray';
   return (
-    <CanvasContextBar aria-label={t('panels:diagram.annotations.anchorPickBar', 'Anchor pick')} data-anchor-pick-bar="">
+    <CanvasContextBar
+      aria-label={t('panels:diagram.annotations.anchorPickBar', 'Anchor pick')}
+      data-anchor-pick-bar=""
+    >
       <CanvasContextBarLabel>
         {xray
           ? t('panels:diagram.annotations.xRayAnchorTap', 'Tap the point where peeling starts')

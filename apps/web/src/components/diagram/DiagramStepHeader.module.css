@@ -1,7 +1,8 @@
 /*
- * The Step pane's first row (DiagramStepHeader.tsx): "Step [N] of M" with N a
- * field, and the step's verbs. The pane's own header line, so it takes the
- * section rule under it.
+ * The Step pane's first row (DiagramStepHeader.tsx): what the pane is about —
+ * "Step [N] of M" with N a field, or a selection's name — and its verbs. The
+ * pane's own header line, so it takes the section rule under it. The batch
+ * pane's header and its Position are these too.
  */
 .header {
   display: flex;
@@ -12,15 +13,29 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 
+/* The header's type: the title, and a step's position wherever it is shown. */
+.title,
 .position {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
   color: var(--text-primary);
   font-size: 0.8rem;
   font-weight: 650;
   white-space: nowrap;
+}
+
+/* As tall as the verbs' icon buttons, so a header without them — the batch
+   pane's — is the one-step header's height. */
+.title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 28px;
+}
+
+.position {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .field {
@@ -53,9 +68,14 @@
   gap: 2px;
 }
 
-/* At 16px iOS Safari does not zoom the page into a focused field. */
 @media (pointer: coarse) {
+  /* At 16px iOS Safari does not zoom the page into a focused field. */
   .field {
     font-size: 16px;
+  }
+
+  /* The icon buttons are a touch target tall here. */
+  .title {
+    min-height: var(--touch-target);
   }
 }

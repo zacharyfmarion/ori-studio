@@ -2,6 +2,7 @@
   "actions": {
     "undo": "Rückgängig"
   },
+  "back": "Zurück",
   "cancel": "Abbrechen",
   "capability": {
     "absorbAllStrainIntoLengths": "Gesamte Dehnung in Kantenlängen absorbieren",
@@ -75,11 +76,13 @@
     "copyDiagramAnnotationFirst": "Kopieren Sie eine Annotation, bevor Sie einfügen",
     "copySelectedCpLines": "Ausgewählte Faltmuster-Linien kopieren",
     "copySelectedDiagramAnnotation": "Ausgewählte Annotation kopieren",
+    "copySelectedDiagramAnnotations": "Ausgewählte Annotationen kopieren",
     "copySelectedTreeParts": "Ausgewählte Baumteile kopieren",
     "copyTreePartsBeforePasting": "Kopieren Sie Baumteile, bevor Sie einfügen",
     "creasePatternBuildRunning": "Faltmuster-Erstellung läuft",
     "cut": "Ausschneiden",
     "cutSelectedDiagramAnnotation": "Ausgewählte Annotation ausschneiden",
+    "cutSelectedDiagramAnnotations": "Ausgewählte Annotationen ausschneiden",
     "cutSelectedTreeParts": "Ausgewählte Baumteile ausschneiden",
     "deleteExtraVertices": "Überflüssige Knoten löschen",
     "deleteExtraVerticesIgnoreType": "Überflüssige Knoten löschen (Typ ignorieren)",
@@ -90,8 +93,10 @@
     "deleteSelectedCpLinesLabel": "Ausgewählte CP-Linien löschen",
     "deleteSelectedCpPoints": "Ausgewählte Faltmuster-Punkte löschen",
     "deleteSelectedDiagramAnnotation": "Ausgewählte Annotation löschen",
+    "deleteSelectedDiagramAnnotations": "Ausgewählte Annotationen löschen",
     "deleteSelectedDiagramNode": "Ausgewählten Knoten löschen",
     "deleteSelectedDiagramStep": "Ausgewählten Schritt löschen",
+    "deleteSelectedDiagramSteps": "Ausgewählte Schritte löschen",
     "deleteSelectedLineType": "Ausgewählten Linientyp löschen...",
     "deleteSelectedTreeParts": "Ausgewählte Baumteile löschen",
     "deselectAll": "Auswahl aufheben",
@@ -111,7 +116,9 @@
     "exportCreasePatternPng": "Faltmuster-PNG exportieren",
     "exportCreasePatternSvg": "Faltmuster-SVG exportieren",
     "exportDiagram": "Diagramm exportieren...",
-    "exportDiagramHint": "Das Diagramm als PDF, als ein SVG oder als eine Datei je Schritt exportieren",
+    "exportDiagramHint": "Das Diagramm als PDF, als ein SVG, als eine Datei je Schritt oder als Video exportieren",
+    "exportDiagramVideo": "Diagrammvideo exportieren...",
+    "exportDiagramVideoHint": "Das Diagramm als MP4-Video exportieren, einen Schritt nach dem anderen",
     "exportEditableCpAsCp": "Bearbeitbares Faltmuster als CP exportieren",
     "exportEditableCpAsOrh": "Bearbeitbares Faltmuster als Legacy-Oriedita/Orihime-ORH-Dokument exportieren",
     "exportEditableCpAsOri": "Bearbeitbares Faltmuster als Oriedita-ORI-Dokument exportieren",
@@ -138,16 +145,20 @@
     "flipVertical": "Vertikal spiegeln",
     "fold": "Falten",
     "foldDeleteStep": "Schritt löschen",
+    "foldDrawPattern": "Muster zeichnen...",
+    "foldExport": "Sequenz exportieren...",
     "foldExportFold": "FOLD exportieren...",
     "foldExportFoldHint": "Die gezeigten Schritte als eine FOLD-Datei exportieren, ein Frame pro Schritt",
+    "foldExportHint": "Die gezeigten Schritte als Video, als ein Bild je Schritt oder als eine FOLD-Datei exportieren",
     "foldExportStep": "Schritt exportieren...",
     "foldExportStepHint": "Das Faltmuster des angezeigten Schritts als SVG oder PNG exportieren",
     "foldExportSteps": "Schritte exportieren...",
     "foldExportStepsHint": "Das Faltmuster jedes Schritts exportieren, als ein ZIP",
+    "foldExportVideo": "Video exportieren...",
+    "foldExportVideoHint": "Die gezeigten Schritte als MP4-Video exportieren, in dem das Papier gefaltet wird",
     "foldGoToStep": "Gehe zu einem Schritt, um ihn zu exportieren",
     "foldImportCp": "CP importieren...",
     "foldImportCpHint": "Einen Schritt hinzufügen, der das Papier zu einem Faltmuster zusammenlegt",
-    "foldImportPolygon": "Zum Importieren eines CP braucht es ein quadratisches oder rechteckiges Blatt.",
     "foldImportSampleHint": "Einen Schritt hinzufügen, der das Papier zu einem Beispiel-Faltmuster zusammenlegt",
     "foldMountain": "Bergfalte",
     "foldNoStartingFigure": "Falte das Faltmuster zuerst in Bearbeiten flach",
@@ -223,6 +234,7 @@
     "paste": "Einfügen",
     "pasteCopiedCpLines": "Kopierte Faltmuster-Linien einfügen",
     "pasteCopiedDiagramAnnotation": "Kopierte Annotation einfügen",
+    "pasteCopiedDiagramAnnotations": "Kopierte Annotationen einfügen",
     "pasteCopiedTreeParts": "Kopierte Baumteile einfügen",
     "perturbAllNodes": "Alle Knoten perturbieren",
     "perturbAllNodesReason": "Alle Knoten perturbieren",
@@ -241,6 +253,7 @@
     "redoNextDiagramEdit": "Nächste Diagrammänderung wiederherstellen",
     "redoNextFoldEdit": "Nächste Änderung an der Faltfolge wiederherstellen",
     "redoNextTreeEdit": "Nächste Baumbearbeitung wiederholen",
+    "redoToolEdit": "Nächste Änderung mit dem aktiven Werkzeug wiederherstellen",
     "references": "Referenzen",
     "relieveAllStrain": "Gesamte Dehnung ausgleichen",
     "relieveStrain": "Dehnung ausgleichen",
@@ -264,6 +277,8 @@
     "rotateSelectedCpLinesRight": "Ausgewählte Faltmuster-Linien nach rechts drehen",
     "save": "Speichern",
     "saveAs": "Speichern unter...",
+    "saveCopy": "Kopie speichern...",
+    "saveCopyToNewFile": "Eine Kopie als neue Datei speichern und in der aktuellen Datei weiterarbeiten",
     "saveEditableCpAsNewProject": "Bearbeitbares Faltmuster als neues Ori Studio-Projekt speichern",
     "saveEditableCpAsProject": "Bearbeitbares Faltmuster als Ori Studio-Projekt speichern",
     "saveProject": "Ori Studio-Projekt speichern",
@@ -271,6 +286,11 @@
     "scaleEdgeLengths": "Kantenlängen skalieren...",
     "scaleSelectedEdgeLengths": "Ausgewählte Kantenlängen skalieren",
     "selectAll": "Alles auswählen",
+    "selectAllDiagramAnnotations": "Alle Annotationen dieses Schritts auswählen",
+    "selectAllDiagramSteps": "Alle Schritte und Wendungen auswählen",
+    "selectAllInStepsView": "Alles auswählen wirkt in der Ansicht Schritte und in Annotieren",
+    "selectAllNoDiagramAnnotations": "Zeichnen Sie zuerst etwas auf diesem Schritt",
+    "selectAllNoDiagramSteps": "Füge dem Diagramm zuerst einen Schritt hinzu",
     "selectByIndex": "Nach Index auswählen...",
     "selectCirclesOrAuxLinesFirst": "Wählen Sie zuerst einen oder mehrere Kreise oder Hilfslinien aus",
     "selectCorridorFacets": "Korridorfacetten auswählen",
@@ -309,6 +329,7 @@
     "takeRotate": "Das Drehen-Werkzeug nehmen: das Modell um einen Teil einer Umdrehung oder einen genauen Winkel drehen, als eigener Schritt",
     "toggleMountainValley": "Berg/Tal umschalten",
     "toggleSelectedMountainValleyLines": "Ausgewählte Berg- und Talfalten umschalten",
+    "toolHeld": "Schließe zuerst das aktive Werkzeug ab oder brich es ab",
     "treeEditsRequireTree": "Baumbearbeitung erfordert ein Baumdokument",
     "treeMaker4ExportRequiresTree": "Der TreeMaker 4-Export erfordert ein Baumdokument",
     "treeMaker5ExportRequiresTree": "Der TreeMaker 5-Export erfordert ein Baumdokument",
@@ -317,7 +338,8 @@
     "undoLastCpEdit": "Letzte Faltmuster-Bearbeitung rückgängig machen",
     "undoLastDiagramEdit": "Letzte Diagrammänderung rückgängig machen",
     "undoLastFoldEdit": "Letzte Änderung an der Faltfolge rückgängig machen",
-    "undoLastTreeEdit": "Letzte Baumbearbeitung rückgängig machen"
+    "undoLastTreeEdit": "Letzte Baumbearbeitung rückgängig machen",
+    "undoToolEdit": "Letzte Änderung mit dem aktiven Werkzeug rückgängig machen"
   },
   "close": "Schließen",
   "colorField": {
@@ -347,10 +369,11 @@
     "otherPlatforms": "Andere Plattformen"
   },
   "fieldRow": {
+    "mixed": "Gemischt",
     "overridden": "Überschrieben"
   },
   "fileDrop": {
-    "importCreasePattern": "Ein Faltmuster ablegen, um es zu importieren",
+    "importCreasePattern": "Faltmuster ablegen, um sie zu importieren",
     "open": "Zum Öffnen ablegen",
     "openOrImport": "Zum Öffnen oder Importieren ablegen"
   },
@@ -384,7 +407,8 @@
     "increase": "{{label}} erhöhen"
   },
   "startFigure": {
-    "credit": "Entworfen von <2>Brandon Wong</2>"
+    "designedBy": "Entworfen von <0>{{designer}}</0>",
+    "diagram": "Zum Diagramm auf {{site}}"
   },
   "toolbar": {
     "discord": "Discord beitreten",

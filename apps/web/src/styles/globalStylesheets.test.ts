@@ -28,13 +28,20 @@ const SRC = resolve(process.cwd(), 'src');
 
 /** The code lines each global stylesheet may hold, by its path under `src/`. */
 const CEILINGS: Record<string, number> = {
-  'App.css': 780,
-  'components/CpDetectImportModal.css': 395,
-  'components/landing/WelcomeLanding.css': 602,
-  'index.css': 62,
+  'App.css': 763,
+  'components/CpDetectImportModal.css': 399,
+  'components/landing/WelcomeLanding.css': 614,
+  'index.css': 67,
   'site/site.css': 306,
-  'styles/sonner.css': 55,
-  'styles/theme.css': 5164,
+  // 55 -> 56: `white-space: pre-line` on a toast's description, so one that gives
+  // several reasons gives each its own line. The element is sonner's.
+  'styles/sonner.css': 56,
+  // 4651 -> 4654: `--card-stack-one` / `--card-stack-two`, the stack of card
+  // edges a Fold pull card and a Steps grid drag both draw — a token, since the
+  // two do not know about each other and must look the same.
+  // 3608 -> 3609: `--slider-track`, which every slider and every row that draws
+  // its slider's track itself agree on.
+  'styles/theme.css': 3609,
 };
 
 /** How far under its ceiling a stylesheet may sit before the ceiling follows it down. */

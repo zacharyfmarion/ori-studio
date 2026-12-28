@@ -100,7 +100,9 @@ describe('buildMirroredBpTreeUpdates', () => {
       { id: 1, loc: { x: 1, y: 5 } },
       { id: 9, loc: { x: 0.5, y: 0.5 } }, // no counterpart
     ];
-    expect(buildMirroredBpTreeUpdates(t2, pairs, axis, moved)).toEqual([{ id: 2, loc: { x: 7, y: 5 } }]);
+    expect(buildMirroredBpTreeUpdates(t2, pairs, axis, moved)).toEqual([
+      { id: 2, loc: { x: 7, y: 5 } },
+    ]);
   });
 });
 
@@ -235,7 +237,12 @@ describe('inferBpTreeSymmetryPartner', () => {
   it('is mutual: a crowded reflection pairs the nearest two and leaves the third', () => {
     // 2 and 4 both sit within tolerance of 1's reflection. 1's nearest is 2 and
     // 2's nearest is 1, so they pair; 4's nearest is 1, but 1 does not answer 4.
-    const crowded = tree([vertex(0, 4, 4), vertex(1, 2, 6), vertex(2, 6.01, 6), vertex(4, 6.015, 6)]);
+    const crowded = tree([
+      vertex(0, 4, 4),
+      vertex(1, 2, 6),
+      vertex(2, 6.01, 6),
+      vertex(4, 6.015, 6),
+    ]);
     expect(inferBpTreeSymmetryPartner(crowded, [], axis, 1)).toBe(2);
     expect(inferBpTreeSymmetryPartner(crowded, [], axis, 4)).toBeNull();
   });

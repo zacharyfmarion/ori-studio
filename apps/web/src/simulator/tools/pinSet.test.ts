@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyPinPick, EMPTY_PIN_SET, pinPickOutcome, pinSetsEqual } from './pinSet';
+import { applyPinPick, EMPTY_PIN_SET, pinPickOutcome, pinSetOf, pinSetsEqual } from './pinSet';
 
 describe('applyPinPick', () => {
   it('replaces the set, sorted and without repeats', () => {
@@ -42,5 +42,14 @@ describe('pinSetsEqual', () => {
     expect(pinSetsEqual([1, 2], [1, 2])).toBe(true);
     expect(pinSetsEqual([1, 2], [1, 3])).toBe(false);
     expect(pinSetsEqual([1], [1, 2])).toBe(false);
+  });
+});
+
+describe('pinSetOf', () => {
+  it('makes faces in any order, repeats and all, a set that compares equal', () => {
+    // A restore answers the faces in the order its pin points were stored.
+    expect(pinSetOf([9, 2, 9, 10])).toEqual([2, 9, 10]);
+    expect(pinSetsEqual(pinSetOf([3, 1]), pinSetOf([1, 3, 3]))).toBe(true);
+    expect(pinSetOf([])).toEqual(EMPTY_PIN_SET);
   });
 });

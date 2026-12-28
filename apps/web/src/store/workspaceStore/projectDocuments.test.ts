@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createDiagram } from '../../diagram/document/diagramDocument';
 import { initialFoldReaderState, withFoldCursor } from '../../fold/document/foldReaderState';
-import { FOLD_DEFAULT_PAPER_STYLE, FOLD_SEQUENCE_FORMAT_VERSION } from '../../fold/document/foldSequenceDocument';
+import {
+  FOLD_DEFAULT_PAPER_STYLE,
+  FOLD_SEQUENCE_FORMAT_VERSION,
+} from '../../fold/document/foldSequenceDocument';
 import { readFoldSequences } from '../../fold/document/foldSequenceFile';
 import { DIAGRAM_SCOPED_KEYS, discardDiagramState } from './diagramState';
 import { FOLD_SCOPED_KEYS, discardFoldState, type FoldSequences } from './foldState';
@@ -30,7 +33,11 @@ const sequenceValue = {
   style: FOLD_DEFAULT_PAPER_STYLE,
   steps: [
     { id: 'fstep-1', parent: null, op: { kind: 'turn', axis: 'vertical' } },
-    { id: 'fstep-2', parent: 'fstep-1', op: { kind: 'cp-jump', cpJson: '[1,2,3]', orderJson: '[4]', origin: 'cp' } },
+    {
+      id: 'fstep-2',
+      parent: 'fstep-1',
+      op: { kind: 'cp-jump', cpJson: '[1,2,3]', orderJson: '[4]', origin: 'cp' },
+    },
   ],
 };
 
@@ -90,24 +97,44 @@ describe('the project-document registry', () => {
     expect(projectDocumentLanding(state)).toBe('fold');
     expect(projectDocumentFileValues(state).foldSequences).toEqual([sequenceValue]);
     expect(projectDocumentViewState(state)).toEqual({
-      fold: { v: 1, sequenceId: 'fold-1', cursor: 'fstep-2', activeChild: { '': 'fstep-1', 'fstep-1': 'fstep-2' } },
+      fold: {
+        v: 1,
+        sequenceId: 'fold-1',
+        cursor: 'fstep-2',
+        activeChild: { '': 'fstep-1', 'fstep-1': 'fstep-2' },
+      },
     });
     // The crease pattern and the order Import CP embeds are what make a file big.
     expect(projectDocumentDataBytes(state)).toBe('[1,2,3]'.length + '[4]'.length);
   });
 
   it('lands on the Diagram for a project holding both', () => {
-    expect(projectDocumentLanding(store({ diagram: createDiagram(), foldSequences: sequences() }))).toBe('diagram');
+    expect(
+      projectDocumentLanding(store({ diagram: createDiagram(), foldSequences: sequences() }))
+    ).toBe('diagram');
   });
 
   it('tells a save whether a document changed while it was writing, and not the reader moving', () => {
-    const written = store({ diagram: createDiagram(), foldSequences: sequences(), foldReader: initialFoldReaderState('fold-1') });
+    const written = store({
+      diagram: createDiagram(),
+      foldSequences: sequences(),
+      foldReader: initialFoldReaderState('fold-1'),
+    });
     // Anything else may change; an edit replaces the document, and that is what counts.
     expect(projectDocumentsChangedSince(written, { ...written, dirty: true })).toBe(false);
-    expect(projectDocumentsChangedSince(written, { ...written, foldReader: { ...written.foldReader!, cursor: 'fstep-1' } })).toBe(false);
-    expect(projectDocumentsChangedSince(written, { ...written, diagram: createDiagram() })).toBe(true);
+    expect(
+      projectDocumentsChangedSince(written, {
+        ...written,
+        foldReader: { ...written.foldReader!, cursor: 'fstep-1' },
+      })
+    ).toBe(false);
+    expect(projectDocumentsChangedSince(written, { ...written, diagram: createDiagram() })).toBe(
+      true
+    );
     expect(projectDocumentsChangedSince(written, { ...written, diagram: null })).toBe(true);
-    expect(projectDocumentsChangedSince(written, { ...written, foldSequences: sequences() })).toBe(true);
+    expect(projectDocumentsChangedSince(written, { ...written, foldSequences: sequences() })).toBe(
+      true
+    );
   });
 
   it('reads what a file carries, and installs it on demand', () => {
@@ -121,14 +148,19 @@ describe('the project-document registry', () => {
         installFoldSequences: (read: unknown, reader: unknown) => installed.push({ read, reader }),
       }) as unknown as WorkspaceState;
     const other = { id: 'diagram-2', steps: [] };
-    const some = readProjectDocuments(workspace({ diagrams: [{ id: 'diagram-1', steps: [] }, other] }));
+    const some = readProjectDocuments(
+      workspace({ diagrams: [{ id: 'diagram-1', steps: [] }, other] })
+    );
     expect(some.present).toBe(true);
     expect(installed).toEqual([]);
     some.install(get);
     // The first diagram is shown; the rest are carried as they came.
     expect(installed).toEqual([
       {
-        read: expect.objectContaining({ readOnly: false, document: expect.objectContaining({ id: 'diagram-1' }) }),
+        read: expect.objectContaining({
+          readOnly: false,
+          document: expect.objectContaining({ id: 'diagram-1' }),
+        }),
         others: [other],
       },
       { read: [], reader: null },
@@ -140,11 +172,14 @@ describe('the project-document registry', () => {
     const get = () =>
       ({
         installDiagram: () => undefined,
-        installFoldSequences: (read: FoldSequences, reader: unknown) => installed.push({ read, reader }),
+        installFoldSequences: (read: FoldSequences, reader: unknown) =>
+          installed.push({ read, reader }),
       }) as unknown as WorkspaceState;
     const reader = { v: 1, sequenceId: 'fold-1', cursor: 'fstep-1', activeChild: {} };
 
-    const read = readProjectDocuments(workspace({ foldSequences: [sequenceValue], viewState: { fold: reader } }));
+    const read = readProjectDocuments(
+      workspace({ foldSequences: [sequenceValue], viewState: { fold: reader } })
+    );
     expect(read.present).toBe(true);
     read.install(get);
 

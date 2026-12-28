@@ -14,6 +14,8 @@
 //     for rendering straight from the position texture -- is available anyway as
 //     vertex texture fetch via `texture2D`.
 
+import { assertNoOpenDrawBatch } from './drawBatchState.js';
+
 const QUAD = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
 
 /**
@@ -123,6 +125,9 @@ export class GlCore {
       // paper renders see-through. The solver's compute passes render to their
       // own depthless FBOs and are unaffected.
       depth: true,
+      // Figures and simulation share this context. Request coverage masks at
+      // creation so spatial spread also works when an ordinary view opens first.
+      stencil: true,
       premultipliedAlpha: false,
       preserveDrawingBuffer: glAttributeOverrides.preserveDrawingBuffer ?? false,
     });
@@ -178,8 +183,14 @@ export class GlCore {
   /**
    * Every entry point that touches GL calls this first. Checking the driver as
    * well as the flag covers a loss that has not yet dispatched its event.
+   *
+   * None may run while a mesh's draw batch is open on the context either
+   * (`assertNoOpenDrawBatch`): they bind framebuffers, programs, textures and
+   * vertex state and set the viewport behind the batch's copy of the
+   * context's state, and the batch's next draw would land in a solver texture.
    */
   private assertLive(): void {
+    assertNoOpenDrawBatch(this.gl);
     if (this.contextLost) {
       this.markLost();
       throw new WebGlContextLostError();
@@ -263,7 +274,12 @@ export class GlCore {
     );
   }
 
-  setUniform(programName: string, name: string, value: number | number[], type: '1f' | '2f' | '3f' | '1i'): void {
+  setUniform(
+    programName: string,
+    name: string,
+    value: number | number[],
+    type: '1f' | '2f' | '3f' | '1i'
+  ): void {
     this.assertLive();
     const gl = this.gl;
     const record = this.requireProgram(programName);
@@ -276,8 +292,15 @@ export class GlCore {
     if (location === null) return; // optimised out; harmless
     if (type === '1f') gl.uniform1f(location, value as number);
     else if (type === '1i') gl.uniform1i(location, value as number);
-    else if (type === '2f') gl.uniform2f(location, (value as number[])[0]!, (value as number[])[1]!);
-    else gl.uniform3f(location, (value as number[])[0]!, (value as number[])[1]!, (value as number[])[2]!);
+    else if (type === '2f')
+      gl.uniform2f(location, (value as number[])[0]!, (value as number[])[1]!);
+    else
+      gl.uniform3f(
+        location,
+        (value as number[])[0]!,
+        (value as number[])[1]!,
+        (value as number[])[2]!
+      );
   }
 
   /**

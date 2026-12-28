@@ -1,0 +1,205 @@
+/* A published model: whose it is, then its sequence and its diagram as one row. */
+.published {
+  display: grid;
+  gap: clamp(18px, 2.4vw, 26px);
+}
+
+/* The model and its designer, and across from them where the diagram is offered. */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 32px;
+}
+
+.head h3 {
+  margin: 0;
+  font-size: clamp(1.25rem, 2.2vw, 1.5rem);
+  font-weight: 740;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+/* Set as the diagram sets its own title block: a small label, then the name. */
+.by {
+  margin: 8px 0 0;
+}
+
+.by div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+
+.by dt,
+.fact dt {
+  color: var(--text-secondary);
+  font-size: 0.68rem;
+  font-weight: 720;
+  letter-spacing: 0.08em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.by dd {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.link {
+  color: var(--accent-primary);
+  font-size: 0.95rem;
+  font-weight: 620;
+  line-height: 1.5;
+  text-decoration: none;
+}
+
+.link:hover,
+.onward:hover {
+  text-decoration: underline;
+}
+
+/*
+ * The window, then the page it became, at one height: the window sets the row's, and the
+ * mat beside it fills it. Each has what it is under it.
+ */
+.stages {
+  display: grid;
+  grid-template-areas:
+    'window then sheet'
+    'sequence . diagram';
+  grid-template-columns: minmax(0, 1.62fr) auto minmax(0, 1fr);
+  gap: 14px clamp(10px, 1.5vw, 18px);
+}
+
+.window {
+  grid-area: window;
+}
+
+/* From the one to the other, as the arrow between a fold's two papers. */
+.then {
+  grid-area: then;
+  align-self: center;
+  color: var(--text-tertiary);
+}
+
+/*
+ * A mat with the page lying on it a little askew, as the diagrams page lays its examples
+ * out. Paper in every theme, as a plate is: the page is drawn in ink for a white sheet.
+ * The mat clips the page and cannot be scrolled (`clip`, with `hidden` for a browser that
+ * has no `clip`): a screen reader that brings the page into view would otherwise scroll
+ * the mat under it, and the page would sit against the mat's top edge.
+ */
+.sheet {
+  position: relative;
+  grid-area: sheet;
+  overflow: hidden;
+  overflow: clip;
+  border-radius: var(--radius);
+  background: #dfe8d8;
+}
+
+.sheet img {
+  position: absolute;
+  top: 9%;
+  left: 12%;
+  width: 76%;
+  height: auto;
+  background: #fff;
+  box-shadow: 0 2px 12px #3d334333;
+  transform: rotate(-2.5deg);
+  transform-origin: 50% 0;
+}
+
+.fact {
+  margin: 0;
+}
+
+.fact[data-of='sequence'] {
+  grid-area: sequence;
+}
+
+.fact[data-of='diagram'] {
+  grid-area: diagram;
+}
+
+/*
+ * A fact is a line of its own, and so is where it was made: each is short enough to stay
+ * on one line, so no browser has to choose where to break it. On a screen too narrow for
+ * one, its lines are evened out; Japanese breaks between phrases where the browser can,
+ * and Korean keeps its words whole.
+ */
+.fact dd {
+  margin: 3px 0 0;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  text-wrap: balance;
+}
+
+.fact dd:lang(ja) {
+  word-break: auto-phrase;
+}
+
+.fact dd:lang(ko) {
+  word-break: keep-all;
+}
+
+.fact .made {
+  margin-top: 1px;
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+}
+
+/* On to the page about the workspace that finished it. */
+.onward {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent-primary);
+  font-weight: 620;
+  text-decoration: none;
+}
+
+@media (max-width: 860px) {
+  /* One under the other: the mat has no window beside it to take its height from. */
+  .stages {
+    grid-template-areas:
+      'window'
+      'sequence'
+      'then'
+      'sheet'
+      'diagram';
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .then {
+    justify-self: center;
+    transform: rotate(90deg);
+  }
+
+  /* As much of the page as beside the window: its title block, its first row of steps, the top of its second. */
+  .sheet {
+    aspect-ratio: 1.5;
+  }
+
+  .sheet img {
+    left: 22%;
+    width: 56%;
+  }
+}
+
+@media (max-width: 520px) {
+  /* A narrow mat is taller for its width, so the page on it is not a stamp. */
+  .sheet {
+    aspect-ratio: 1.25;
+  }
+
+  .sheet img {
+    left: 16%;
+    width: 68%;
+  }
+}

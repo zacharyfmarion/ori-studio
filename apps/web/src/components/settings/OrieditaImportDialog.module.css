@@ -1,0 +1,158 @@
+/*
+ * Oriedita import dialog (OrieditaImportDialog.tsx): a review of what an
+ * export would change, on the shared modal's surface (`simple-modal`, still in
+ * theme.css). What it changes of that surface is written with the dialog's own
+ * class in front, so it wins by weight and not by which sheet loads last.
+ */
+.dialog[data-stage] {
+  display: flex;
+  flex-direction: column;
+  /*
+   * Sized to the stage. Only the review step has a table to show; before a file
+   * is chosen this is a sentence and two buttons, and wearing the review width
+   * left it looking like a dialog waiting for content that never arrives.
+   */
+  width: min(440px, calc(100vw - var(--space-6)));
+  max-height: calc(100vh - var(--space-6));
+}
+
+.dialog[data-stage='review'] {
+  width: min(680px, calc(100vw - var(--space-6)));
+}
+
+.dialog .header {
+  padding: var(--space-3) var(--space-4);
+}
+
+/* The body is the only part that scrolls, so the header and the action row stay
+   put while a long plan moves under them. */
+.dialog .body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+/* Actions right-aligned as one group: `space-between` pushed Cancel to the far
+   left, which read as two unrelated controls rather than a choice. */
+.dialog .footer {
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+}
+
+.section {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/*
+ * Title on the left, an optional bulk control on the right. Baseline-aligned
+ * rather than centred: the control is text, and centring it against an uppercase
+ * micro-heading leaves it sitting visibly low.
+ */
+.sectionHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.sectionTitle {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 0.68rem;
+  font-weight: 750;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.table {
+  display: grid;
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius);
+  background: var(--border-default);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(96px, auto);
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 42px;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-primary);
+}
+
+.copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.action {
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.note {
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+
+/*
+ * The way through, at the end of the sentence that explains the block.
+ *
+ * Accent-coloured against the muted note so it is findable at a glance, but
+ * inline and text-sized so it stays part of the explanation rather than becoming
+ * a second row of buttons. The previous ghost button sat under the note in the
+ * copy column, which read as neither.
+ */
+.useAnyway {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-primary);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  /* Keeps the label whole when the note wraps. */
+  white-space: nowrap;
+}
+
+.useAnyway:hover {
+  text-decoration: underline;
+}
+
+/*
+ * The bulk variant in the section header. `font: inherit` is right inside a row,
+ * where it keeps the link part of the sentence around it, and wrong here — the
+ * header has no body text to match, so it inherited the dialog's base size and
+ * came out louder than the rows it acts on. Sized to the row's action instead,
+ * which is the thing it is a shorthand for.
+ */
+.useAnyway[data-all] {
+  font-size: 0.78rem;
+}
+
+.useAnyway:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.chord {
+  justify-self: end;
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 650;
+  white-space: nowrap;
+}

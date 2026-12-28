@@ -233,12 +233,13 @@ function line(run: GlBenchRun): string {
 async function runBufferCurve(): Promise<GlBenchRun[]> {
   const runs: GlBenchRun[] = [];
   const CROP = 256;
-  // Chosen to land in distinct quantisation buckets: bitmapCanvasEdge rounds up
-  // to a power of two and caps at 2048.
+  // Powers of two, so the buffer is the size its label says whether the pin
+  // grew it (`bitmapCanvasEdge`, a power of two, capped at 2048) or it was
+  // fitted to the pin once that held (`steadyCanvasEdge`, the next 64 px).
   const PINS: Array<[string, number]> = [
-    ['buf512', 400],
-    ['buf1024', 800],
-    ['buf2048', 1600],
+    ['buf512', 512],
+    ['buf1024', 1024],
+    ['buf2048', 2048],
   ];
   for (let repeat = 1; repeat <= REPEATS; repeat += 1) {
     for (const [label, pin] of PINS) {

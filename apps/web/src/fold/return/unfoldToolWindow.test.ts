@@ -2,7 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
 import { FOLD_PENDING_NODE, type FoldSessionNode } from '../session/foldSessionState';
 import type { FoldPathEntry } from '../sequence/foldSequencePath';
-import { foldToolWindow, type FoldPreview, type FoldToolHost, type FoldToolWindowVerbs, type FoldToolWindowView } from '../tools/foldToolWindow';
+import {
+  foldToolWindow,
+  type FoldPreview,
+  type FoldToolHost,
+  type FoldToolWindowVerbs,
+  type FoldToolWindowView,
+} from '../tools/foldToolWindow';
 import { unfoldOp, unfoldTargetOf, unfoldTargets } from './unfoldTool';
 import type { FoldUnfoldWindowView } from './unfoldToolWindow';
 
@@ -11,13 +17,34 @@ const HOST: FoldToolHost = { coarse: false, alt: 'Option' };
 
 function entry(id: string | null, number: number | null, landed = true): FoldPathEntry {
   const session: FoldSessionNode = landed
-    ? { ...FOLD_PENDING_NODE, status: 'ok', state: { generation: 1, id: number ?? 9 }, fingerprint: `fs1:${id}`, path: `fh1:${id}` }
+    ? {
+        ...FOLD_PENDING_NODE,
+        status: 'ok',
+        state: { generation: 1, id: number ?? 9 },
+        fingerprint: `fs1:${id}`,
+        path: `fh1:${id}`,
+      }
     : FOLD_PENDING_NODE;
-  return { id, key: id ?? 'sheet', node: null, kind: id === null ? 'sheet' : number === null ? 'turn' : 'fold', number, status: session.status, session, branches: null };
+  return {
+    id,
+    key: id ?? 'sheet',
+    node: null,
+    kind: id === null ? 'sheet' : number === null ? 'turn' : 'fold',
+    number,
+    status: session.status,
+    session,
+    branches: null,
+  };
 }
 
 describe('the steps Unfold to step returns to', () => {
-  const path = [entry(null, 0), entry('s1', 1), entry('t', null), entry('s2', 2, false), entry('s3', 3)];
+  const path = [
+    entry(null, 0),
+    entry('s1', 1),
+    entry('t', null),
+    entry('s2', 2, false),
+    entry('s3', 3),
+  ];
 
   it('are the earlier landed entries of the path, latest first, the flat sheet among them', () => {
     expect(unfoldTargets(path, 4).map((each) => each.key)).toEqual(['t', 's1', 'sheet']);
@@ -47,14 +74,37 @@ describe("Unfold to step's window", () => {
   const path = [entry(null, 0), entry('s1', 1), entry('s2', 2)];
   const targets = unfoldTargets(path, 2);
 
-  function windowOf(unfold: Partial<FoldUnfoldWindowView>, preview: Partial<FoldPreview> | null = { landing: false }, calls = verbs()) {
+  function windowOf(
+    unfold: Partial<FoldUnfoldWindowView>,
+    preview: Partial<FoldPreview> | null = { landing: false },
+    calls = verbs()
+  ) {
     const view: FoldToolWindowView = {
       tool: 'unfold-to',
       lineMode: 'axiom-2',
       readOnly: null,
       picks: 0,
-      preview: preview ? { section: null, interval: null, seed: 'all', added: [], refused: null, landing: false, ...preview } : null,
-      unfold: { entries: path, targets, target: targets[0]!, noop: false, failure: null, rebuilding: false, busy: false, ...unfold },
+      preview: preview
+        ? {
+            section: null,
+            interval: null,
+            seed: 'all',
+            added: [],
+            refused: null,
+            landing: false,
+            ...preview,
+          }
+        : null,
+      unfold: {
+        entries: path,
+        targets,
+        target: targets[0]!,
+        noop: false,
+        failure: null,
+        rebuilding: false,
+        busy: false,
+        ...unfold,
+      },
     };
     const model = foldToolWindow(t, view, calls, HOST);
     if (!model) throw new Error('no window');
@@ -75,7 +125,12 @@ describe("Unfold to step's window", () => {
   it('offers only the steps it can return to, the one before the step on screen to start with, and commits', () => {
     const calls = verbs();
     const model = windowOf({}, { landing: false }, calls);
-    expect(model).toMatchObject({ title: 'Unfold to step', phase: 'preview', lineMode: null, refusal: null });
+    expect(model).toMatchObject({
+      title: 'Unfold to step',
+      phase: 'preview',
+      lineMode: null,
+      refusal: null,
+    });
     expect(model.steps).toMatchObject({
       label: 'Return to',
       value: 's1',
@@ -87,7 +142,9 @@ describe("Unfold to step's window", () => {
     });
     expect(model.steps?.options.every((option) => option.id !== '')).toBe(true);
     expect(model.footer?.commit).toMatchObject({ label: 'Unfold to step', disabled: false });
-    expect(model.instructions.notes[0]).toBe('The canvas shows the paper back in that pose. Every crease is kept.');
+    expect(model.instructions.notes[0]).toBe(
+      'The canvas shows the paper back in that pose. Every crease is kept.'
+    );
     model.steps?.set('__sheet__');
     expect(calls.unfold.setTarget).toHaveBeenCalledWith(null);
   });
@@ -96,7 +153,9 @@ describe("Unfold to step's window", () => {
     expect(windowOf({}, { landing: true }).footer?.commit.disabled).toBe(true);
     const noop = windowOf({ noop: true });
     expect(noop.footer?.commit.disabled).toBe(true);
-    expect(noop.instructions.notes[0]).toBe('The paper is already in this pose with these creases.');
+    expect(noop.instructions.notes[0]).toBe(
+      'The paper is already in this pose with these creases.'
+    );
     const changed = windowOf({ failure: 'return_source_changed' });
     expect(changed.refusal).toMatchObject({
       code: 'return_source_changed',

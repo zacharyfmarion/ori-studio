@@ -3,16 +3,25 @@ import { resolve } from 'node:path';
 import type { TFunction } from 'i18next';
 import { describe, expect, it, vi } from 'vitest';
 import type { Point } from '../../../lib/geometry';
-import { foldPickIndex, resolveFoldPick, type FoldPick, type FoldPickIndex } from '../../canvas/foldPicking';
+import {
+  foldPickIndex,
+  resolveFoldPick,
+  type FoldPick,
+  type FoldPickIndex,
+} from '../../canvas/foldPicking';
 import { createFoldReplayer } from '../../document/foldReplay';
 import { sequenceOf, step } from '../../document/foldSequence.fixtures';
 import type { FoldDirection, FoldOp, FoldStep } from '../../document/foldSequenceDocument';
 import { readFoldSequence, writeFoldSequence } from '../../document/foldSequenceFile';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../../engine/foldEngineCalls';
-import { createFoldEngineCompoundCalls, type FoldEngineCompoundCalls } from '../../engine/foldEngineCompoundCalls';
+import {
+  createFoldEngineCompoundCalls,
+  type FoldEngineCompoundCalls,
+} from '../../engine/foldEngineCompoundCalls';
 import type { FoldEngineTuckOp, FoldTuckAnalysis } from '../../engine/foldEngineCrimpTuckWire';
 import { createFoldEnginePort, type FoldEngineSource } from '../../engine/foldEnginePort';
 import type { FoldEngineOp, FoldEngineOutcome } from '../../engine/foldEngineWire';
+import { flatScene } from '../../engine/foldFlatScenes.fixtures';
 import { buildFoldStep, type FoldLocateIntent } from '../foldStepBuilder';
 import type { FoldToolSeed } from '../foldToolState';
 import { lineModeInput, nextStep } from '../foldToolRegistry';
@@ -57,7 +66,7 @@ function landed<T>(outcome: FoldEngineOutcome<T>): T {
 }
 
 const indexOf = (calls: FoldEngineCalls, state: number): FoldPickIndex =>
-  foldPickIndex(calls.scene(state), calls.landmarks(state, []), []);
+  foldPickIndex(flatScene(calls.scene(state)), calls.landmarks(state, []), []);
 
 const RADII = { point: 0.02, line: 0.02 };
 const p = (x: number, y: number): Point => ({ x, y });
@@ -67,14 +76,25 @@ function freeLine(index: FoldPickIndex, from: Point, to: Point): FoldPick[] {
   const model = lineModeInput('free');
   return [from, to].map((point, k) => {
     const click = nextStep(model, k);
-    const pick = click && resolveFoldPick(index, 'folded', point, RADII, { snap: click.snap, edges: click.edges, free: false });
+    const pick =
+      click &&
+      resolveFoldPick(index, 'folded', point, RADII, {
+        snap: click.snap,
+        edges: click.edges,
+        free: false,
+      });
     if (!pick) throw new Error(`nothing to pick at ${point.x}, ${point.y}`);
     return pick;
   });
 }
 
 /** The square valley-folded along a free line through `from` and `to`, the smaller side moving. */
-function folded({ calls }: Engine, from: Point, to: Point, swapped = false): { op: FoldOp; state: number } {
+function folded(
+  { calls }: Engine,
+  from: Point,
+  to: Point,
+  swapped = false
+): { op: FoldOp; state: number } {
   const sheet = landed(calls.sheet({ shape: { kind: 'square' }, startSide: 'front' })).state;
   const index = indexOf(calls, sheet);
   const built = buildFoldStep(
@@ -94,10 +114,16 @@ function folded({ calls }: Engine, from: Point, to: Point, swapped = false): { o
 }
 
 /** What the tools list for a tuck's line, side and seed: the compound question's answer. */
-function listing({ calls, compound }: Engine, state: number, intent: FoldLocateIntent, direction: FoldDirection): FoldTuckAnalysis {
+function listing(
+  { calls, compound }: Engine,
+  state: number,
+  intent: FoldLocateIntent,
+  direction: FoldDirection
+): FoldTuckAnalysis {
   const index = indexOf(calls, state);
   const unaimed = buildTuckStep({ ...intent, direction, target: null, completion: null }, index);
-  if (unaimed.status !== 'built' || unaimed.op.kind !== 'tuck') throw new Error(`not located: ${JSON.stringify(unaimed)}`);
+  if (unaimed.status !== 'built' || unaimed.op.kind !== 'tuck')
+    throw new Error(`not located: ${JSON.stringify(unaimed)}`);
   const answer = landed(compound.compoundAnalysis(state, unaimed.op, unaimed.choices));
   if (answer.family !== 'tuck') throw new Error(`answered for ${answer.family}`);
   return answer.analysis;
@@ -105,8 +131,12 @@ function listing({ calls, compound }: Engine, state: number, intent: FoldLocateI
 
 /** A `t` that answers with the English default, interpolated: the notice's words as a folder reads them. */
 const t = ((key: string, second?: unknown, third?: unknown) => {
-  const options = (typeof second === 'object' && second !== null ? second : third) as Record<string, unknown> | undefined;
-  const text = typeof second === 'string' ? second : String(options?.defaultValue_other ?? options?.defaultValue ?? key);
+  const options = (typeof second === 'object' && second !== null ? second : third) as
+    Record<string, unknown> | undefined;
+  const text =
+    typeof second === 'string'
+      ? second
+      : String(options?.defaultValue_other ?? options?.defaultValue ?? key);
   return text.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(options?.[name] ?? ''));
 }) as unknown as TFunction;
 
@@ -118,7 +148,13 @@ describe.skipIf(!available)('the tuck over the real bridge', () => {
     const book = folded(engined, p(0.5, 1), p(0.5, 0));
     const index = indexOf(calls, book.state);
     const picks = freeLine(index, p(0.7, 0.02), p(0.98, 0.3));
-    const all: FoldLocateIntent = { lineMode: 'free', picks, candidate: null, swapped: false, seed: { scope: 'all' } };
+    const all: FoldLocateIntent = {
+      lineMode: 'free',
+      picks,
+      candidate: null,
+      swapped: false,
+      seed: { scope: 'all' },
+    };
 
     // Every layer at the corner: the block would land on top of everything, so no layer takes it under.
     expect(tuckTargetsOf(listing(engined, book.state, all, 'valley'))).toEqual([]);
@@ -137,9 +173,17 @@ describe.skipIf(!available)('the tuck over the real bridge', () => {
     expect(analysis.targets.every((target) => target.feasible !== null)).toBe(true);
     const target = tuckTargetChosen(targets, null);
     if (!target) throw new Error('no target');
-    const built = buildTuckStep({ ...narrowed, direction: 'valley', target: target.at, completion: null }, index);
+    const built = buildTuckStep(
+      { ...narrowed, direction: 'valley', target: target.at, completion: null },
+      index
+    );
     if (built.status !== 'built') throw new Error('not built');
-    expect(built.op).toMatchObject({ kind: 'tuck', direction: 'valley', target: target.at, seed: { scope: 'flaps' } });
+    expect(built.op).toMatchObject({
+      kind: 'tuck',
+      direction: 'valley',
+      target: target.at,
+      seed: { scope: 'flaps' },
+    });
 
     // What it moves against T: the bottom corner alone.
     const moving = landed(calls.analyse(book.state, built.op, built.choices)).analysis.moving;
@@ -149,12 +193,23 @@ describe.skipIf(!available)('the tuck over the real bridge', () => {
     expect(pictured.direction).toBe('valley');
 
     const tucked = landed(calls.step(book.state, built.op, built.choices));
-    expect(tucked.compound).toMatchObject({ family: 'tuck', placement: 'under', target: target.face });
+    expect(tucked.compound).toMatchObject({
+      family: 'tuck',
+      placement: 'under',
+      target: target.face,
+    });
     // Under the top layer: one layer over the corner where it lands.
     expect(landed(calls.stepAction(tucked.state)).action?.grip?.hidden_image).toBe(1);
 
-    const steps: FoldStep[] = [step('fstep-1', null, book.op), step('fstep-2', 'fstep-1', built.op)];
-    const held = readFoldSequence(JSON.parse(JSON.stringify(writeFoldSequence({ document: sequenceOf(steps), readOnlyRaw: null }))));
+    const steps: FoldStep[] = [
+      step('fstep-1', null, book.op),
+      step('fstep-2', 'fstep-1', built.op),
+    ];
+    const held = readFoldSequence(
+      JSON.parse(
+        JSON.stringify(writeFoldSequence({ document: sequenceOf(steps), readOnlyRaw: null }))
+      )
+    );
     if (!held) throw new Error('not read back');
     const source: FoldEngineSource = {
       generation: () => 0,
@@ -162,7 +217,10 @@ describe.skipIf(!available)('the tuck over the real bridge', () => {
       step: async (state, op, choices) => calls.step(state, op, choices),
       release: async (states) => calls.release(states),
     };
-    const done = await createFoldReplayer(createFoldEnginePort(source, version)).run({ loadId: 1, sequence: held.document });
+    const done = await createFoldReplayer(createFoldEnginePort(source, version)).run({
+      loadId: 1,
+      sequence: held.document,
+    });
     expect(done?.steps.get('fstep-2')?.fingerprint).toBe(calls.fingerprint(tucked.state));
   });
 
@@ -181,7 +239,9 @@ describe.skipIf(!available)('the tuck over the real bridge', () => {
     expect(refused.refusal).toMatchObject({ code: 'tuck_infeasible', placement: 'over' });
     const target = refused.refusal.code === 'tuck_infeasible' ? refused.refusal.target : null;
     // Never offered by the tools: only the layers that take it are.
-    expect(analysis.targets.find((listedTarget) => listedTarget.face === target)?.feasible).toBe(false);
+    expect(analysis.targets.find((listedTarget) => listedTarget.face === target)?.feasible).toBe(
+      false
+    );
     expect(tuckTargetsOf(analysis).some((offered) => offered.face === target)).toBe(false);
     const intent = { op: CAMPAIGN_TUCK, under: false };
 
@@ -195,19 +255,32 @@ describe.skipIf(!available)('the tuck over the real bridge', () => {
         readOnly: false,
         flapNumber: (flap) => flap + 1,
         flapOf: null,
-        tuck: { under: intent.under, targetNumber: (face) => (offered.includes(face) ? offered.indexOf(face) + 1 : null) },
+        tuck: {
+          under: intent.under,
+          targetNumber: (face) => (offered.includes(face) ? offered.indexOf(face) + 1 : null),
+        },
       },
-      { includeFlaps: vi.fn(), foldOtherWay: vi.fn(), pickFlap: vi.fn(), useLine: vi.fn(), tuckTarget }
+      {
+        includeFlaps: vi.fn(),
+        foldOtherWay: vi.fn(),
+        pickFlap: vi.fn(),
+        useLine: vi.fn(),
+        tuckTarget,
+      }
     );
     expect(notice.title).toBe('It cannot be tucked over that layer');
-    expect(notice.text).toBe('No way of stacking the layers puts the flap right against that layer. Another layer here takes it.');
+    expect(notice.text).toBe(
+      'No way of stacking the layers puts the flap right against that layer. Another layer here takes it.'
+    );
     const fixes = refused.fixes.flatMap((fix) => (fix.fix === 'tuck_target' ? [fix] : []));
     expect(fixes.length).toBeGreaterThan(0);
     // Every fix the engine offers is a button, naming the layer by its place in the tools' list.
     expect(notice.actions).toHaveLength(fixes.length);
     for (const [k, fix] of fixes.entries()) {
       expect(offered).toContain(fix.face);
-      expect(notice.actions[k]?.label).toBe(`Tuck over listed layer ${offered.indexOf(fix.face) + 1} instead`);
+      expect(notice.actions[k]?.label).toBe(
+        `Tuck over listed layer ${offered.indexOf(fix.face) + 1} instead`
+      );
       notice.actions[k]?.run();
       expect(tuckTarget).toHaveBeenLastCalledWith(fix.face);
       // And the tuck against the layer it names, as the tools would build it, lands.
@@ -226,19 +299,28 @@ describe.skipIf(!available)('the tuck over the real bridge', () => {
 const CAMPAIGN_FOLDS: FoldEngineOp[] = [
   {
     kind: 'mountain',
-    line: { via: 'model', line: { n: [0.2015560033549115, 0.9794769918234909], d: 0.8632161569133894 } },
+    line: {
+      via: 'model',
+      line: { n: [0.2015560033549115, 0.9794769918234909], d: 0.8632161569133894 },
+    },
     side: 'positive',
     seed: { scope: 'flaps', at: [[0.5773886087715614, 0.881244287911424]] },
   },
   {
     kind: 'valley',
-    line: { via: 'model', line: { n: [0.3009039069033019, 0.9536544651027064], d: 0.6628560809129502 } },
+    line: {
+      via: 'model',
+      line: { n: [0.3009039069033019, 0.9536544651027064], d: 0.6628560809129502 },
+    },
     side: 'negative',
     seed: { scope: 'flaps', at: [[0.8648386315548118, 0.9864041981672111]] },
   },
   {
     kind: 'valley',
-    line: { via: 'model', line: { n: [0.9979046178774872, -0.06470219176184315], d: 0.09973517888600814 } },
+    line: {
+      via: 'model',
+      line: { n: [0.9979046178774872, -0.06470219176184315], d: 0.09973517888600814 },
+    },
     side: 'negative',
     seed: { scope: 'all' },
   },
@@ -246,7 +328,10 @@ const CAMPAIGN_FOLDS: FoldEngineOp[] = [
 
 const CAMPAIGN_TUCK: FoldEngineTuckOp = {
   kind: 'tuck',
-  line: { via: 'model', line: { n: [0.9328485865557615, 0.36026866996856394], d: 0.6701398198454672 } },
+  line: {
+    via: 'model',
+    line: { n: [0.9328485865557615, 0.36026866996856394], d: 0.6701398198454672 },
+  },
   side: 'positive',
   direction: 'mountain',
   seed: { scope: 'depth', at: [0.6282614059617644, 0.585186624282551], layers: 1 },

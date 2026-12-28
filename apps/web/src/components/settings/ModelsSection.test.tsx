@@ -16,15 +16,33 @@ async function registryFetch(): Promise<typeof fetch> {
       'cp-detector': {
         current: 'v5',
         versions: [
-          { id: 'v4', version: 4, released: '2026-06-01', size_bytes: BYTES.byteLength, sha256: sha, manifest_url: 'cp-detector/v4/manifest.json', model_url: 'cp-detector/v4/model.onnx' },
-          { id: 'v5', version: 5, released: '2026-07-08', size_bytes: BYTES.byteLength, sha256: sha, manifest_url: 'cp-detector/v5/manifest.json', model_url: 'cp-detector/v5/model.onnx', note: 'search225' },
+          {
+            id: 'v4',
+            version: 4,
+            released: '2026-06-01',
+            size_bytes: BYTES.byteLength,
+            sha256: sha,
+            manifest_url: 'cp-detector/v4/manifest.json',
+            model_url: 'cp-detector/v4/model.onnx',
+          },
+          {
+            id: 'v5',
+            version: 5,
+            released: '2026-07-08',
+            size_bytes: BYTES.byteLength,
+            sha256: sha,
+            manifest_url: 'cp-detector/v5/manifest.json',
+            model_url: 'cp-detector/v5/model.onnx',
+            note: 'search225',
+          },
         ],
       },
     },
   };
   return (async (input: RequestInfo | URL) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    if (url.endsWith('/models/registry-pixel-v1.json')) return new Response(JSON.stringify(registry));
+    if (url.endsWith('/models/registry-pixel-v1.json'))
+      return new Response(JSON.stringify(registry));
     if (url.endsWith('/model.onnx')) return new Response(BYTES);
     return new Response('nope', { status: 404 });
   }) as typeof fetch;
@@ -51,8 +69,9 @@ function text(): string {
 
 function button(label: string): HTMLButtonElement | null {
   return (
-    [...(container?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === label) ??
-    null
+    [...(container?.querySelectorAll('button') ?? [])].find(
+      (b) => b.textContent?.trim() === label
+    ) ?? null
   );
 }
 
@@ -73,7 +92,10 @@ describe('Settings ▸ Models', () => {
     await mount(memoryModelStore(), await registryFetch());
     expect(text()).toMatch(/Detector v5 · 11.0 B|Detector v5/);
     const rows = [...(container?.querySelectorAll('[data-testid^="settings-model-"]') ?? [])];
-    expect(rows.map((row) => row.getAttribute('data-testid'))).toEqual(['settings-model-v5', 'settings-model-v4']);
+    expect(rows.map((row) => row.getAttribute('data-testid'))).toEqual([
+      'settings-model-v5',
+      'settings-model-v4',
+    ]);
     expect(rows[0].textContent).toContain('Current');
     expect(rows[0].textContent).toContain('Not downloaded');
     expect(button('Download')).not.toBeNull();

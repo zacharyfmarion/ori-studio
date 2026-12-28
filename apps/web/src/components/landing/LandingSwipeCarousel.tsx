@@ -1,5 +1,13 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { track, type LandingFeatureId } from '../../analytics';
 import { carouselKeyTarget } from './carouselKeys';
@@ -31,10 +39,28 @@ export interface LandingSwipeItem {
   figureAlt: string;
 }
 
+/**
+ * A slide whose picture is not a themed screenshot under `public/landing/`: an animation,
+ * or a drawing made for one background.
+ *
+ * `media` sits in the frame a screenshot would, and has to fill it — the frame is what
+ * holds 16:9 and what the arrows are centred on, so a slide that brought its own box would
+ * move both.
+ */
+export interface LandingSwipeMediaItem {
+  /** Reported to analytics, so keep it stable. */
+  id: LandingFeatureId;
+  title: string;
+  body: string;
+  media: ReactNode;
+}
+
+export type LandingSwipeSlide = LandingSwipeItem | LandingSwipeMediaItem;
+
 export interface LandingSwipeCarouselProps {
   /** Names the control for screen readers, e.g. "Design methods". */
   label: string;
-  items: readonly LandingSwipeItem[];
+  items: readonly LandingSwipeSlide[];
   /**
    * Whether to show the row of title buttons above the track.
    *
@@ -72,11 +98,7 @@ function prefersReducedMotion(): boolean {
  * list; these three are short and benefit from being swiped. The two share the
  * parts worth sharing — `LandingFigure` — and nothing else.
  */
-export function LandingSwipeCarousel({
-  label,
-  items,
-  showTabs = true,
-}: LandingSwipeCarouselProps) {
+export function LandingSwipeCarousel({ label, items, showTabs = true }: LandingSwipeCarouselProps) {
   const { t } = useTranslation();
   const baseId = useId();
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -225,10 +247,16 @@ export function LandingSwipeCarousel({
               // track scrollable — but they are not content anyone is shown.
               aria-hidden={index === active ? undefined : true}
             >
-              <LandingFigure name={item.figure} alt={item.figureAlt} sizes={LANDING_FIGURE_SIZES.wide} />
-              {showTabs ? null : (
-                <h3 className="landing-swipe__slide-title">{item.title}</h3>
+              {'media' in item ? (
+                <figure className="landing-figure">{item.media}</figure>
+              ) : (
+                <LandingFigure
+                  name={item.figure}
+                  alt={item.figureAlt}
+                  sizes={LANDING_FIGURE_SIZES.wide}
+                />
               )}
+              {showTabs ? null : <h3 className="landing-swipe__slide-title">{item.title}</h3>}
               <p className="landing-swipe__body">{item.body}</p>
             </div>
           ))}

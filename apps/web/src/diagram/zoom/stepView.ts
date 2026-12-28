@@ -26,7 +26,13 @@ import {
   type PicturePoint,
 } from '../annotate/annotationModel';
 import type { AnnotationPaper } from '../annotate/annotationPrimitives';
-import { pictureGeometry, type PictureCover, type PictureGeometry } from '../annotate/pictureGeometry';
+import { flapsOf, withFlaps } from '../annotate/pictureFlaps';
+import {
+  pictureGeometry,
+  type PictureCover,
+  type PictureGeometry,
+  type PictureInk,
+} from '../annotate/pictureGeometry';
 import {
   isKnownAnnotation,
   stepById,
@@ -81,7 +87,10 @@ export function stepView(document: DiagramDocument, stepId: string): StepView | 
  * enlarged step's window, else the picture's own frame. Null for a step with
  * no picture to draw.
  */
-export function viewFrame(view: StepView, assets: Readonly<Record<string, DiagramAsset>>): PictureFrame | null {
+export function viewFrame(
+  view: StepView,
+  assets: Readonly<Record<string, DiagramAsset>>
+): PictureFrame | null {
   if (view.window) return frameOf(view.window.width, view.window.height);
   return stepPictureFrame(view.step, assets);
 }
@@ -106,12 +115,18 @@ export function markGeometry(
  * the side it shows. Null for any other picture, whose text stands on the
  * page's white.
  */
-export function markPaper(step: DiagramStep, assets: Readonly<Record<string, DiagramAsset>>): AnnotationPaper | null {
+export function markPaper(
+  step: DiagramStep,
+  assets: Readonly<Record<string, DiagramAsset>>
+): AnnotationPaper | null {
   return sourcePaper(stepPictureSource(step, assets), viewOfStep(step).window);
 }
 
 /** {@link markPaper} of a picture's source, its marks in `window`'s units when it is enlarged. */
-export function sourcePaper(source: StepPictureSource | null, window: PictureBox | null = null): AnnotationPaper | null {
+export function sourcePaper(
+  source: StepPictureSource | null,
+  window: PictureBox | null = null
+): AnnotationPaper | null {
   if (source?.kind !== 'step-diagram') return null;
   const frame = frameOf(source.picture.model.sheet.width, source.picture.model.sheet.height);
   if (!frame) return null;
@@ -121,7 +136,10 @@ export function sourcePaper(source: StepPictureSource | null, window: PictureBox
     [frame.width, frame.height],
     [0, frame.height],
   ];
-  return { outline: window ? corners.map((corner) => intoBox(window, corner)) : corners, back: source.picture.mirrored };
+  return {
+    outline: window ? corners.map((corner) => intoBox(window, corner)) : corners,
+    back: source.picture.mirrored,
+  };
 }
 
 /**
@@ -132,7 +150,10 @@ export function sourcePaper(source: StepPictureSource | null, window: PictureBox
  * shrink the step to make room for it. `window` in picture units; the marks
  * in the window's own. The list itself when it keeps them all.
  */
-export function marksInWindow(window: PictureBox, annotations: readonly DiagramAnnotation[]): readonly DiagramAnnotation[] {
+export function marksInWindow(
+  window: PictureBox,
+  annotations: readonly DiagramAnnotation[]
+): readonly DiagramAnnotation[] {
   return marksNear(window, annotations, 1);
 }
 
@@ -145,25 +166,37 @@ export function marksInWindow(window: PictureBox, annotations: readonly DiagramA
  * it counts, its reach clipped there by whoever measures it. Which are drawn
  * is {@link marksInWindow}'s. The list itself when every mark touches it.
  */
-export function marksTouchingWindow(window: PictureBox, annotations: readonly DiagramAnnotation[]): readonly DiagramAnnotation[] {
+export function marksTouchingWindow(
+  window: PictureBox,
+  annotations: readonly DiagramAnnotation[]
+): readonly DiagramAnnotation[] {
   return marksNear(window, annotations, 0);
 }
 
 /** The marks within `windows` windows of a window, each way; `window` in picture units, the marks in its own. */
-function marksNear(window: PictureBox, annotations: readonly DiagramAnnotation[], windows: number): readonly DiagramAnnotation[] {
+function marksNear(
+  window: PictureBox,
+  annotations: readonly DiagramAnnotation[],
+  windows: number
+): readonly DiagramAnnotation[] {
   const frame = frameOf(window.width, window.height);
   if (!frame) return annotations;
   const near = (mark: DiagramAnnotation) => {
     if (!isKnownAnnotation(mark)) return true;
     const [minX, minY, maxX, maxY] = markExtent(mark);
     const [across, down] = [windows * frame.width, windows * frame.height];
-    return maxX >= -across && minX <= frame.width + across && maxY >= -down && minY <= frame.height + down;
+    return (
+      maxX >= -across &&
+      minX <= frame.width + across &&
+      maxY >= -down &&
+      minY <= frame.height + down
+    );
   };
   return annotations.every(near) ? annotations : annotations.filter(near);
 }
 
 /**
- * What a mark's points span, its rings' radii round them, an area's outline
+ * What a mark's points span (a shade's corners too), its rings' radii round them, an area's outline
  * — an enlarge area's, an oval's or a rectangle's — a star's or an eye's
  * turned box at its scale (Revision 3) and hung text's words where
  * they hang (17b): near enough to tell one far off a window.
@@ -171,6 +204,10 @@ function marksNear(window: PictureBox, annotations: readonly DiagramAnnotation[]
 function markExtent(mark: KnownDiagramAnnotation): [number, number, number, number] {
   const points: PicturePoint[] = [mark.from, mark.to];
   if (mark.other) points.push(mark.other);
+  // The tip a U stands on, which its far turn stands out past.
+  if (mark.standsOn) points.push(mark.standsOn);
+  // A shade's corners.
+  for (const corner of mark.points ?? []) points.push(corner);
   for (const node of [...(mark.path ?? []), ...(mark.back ?? [])]) {
     points.push(node.at);
     if (node.in) points.push(node.in);
@@ -223,9 +260,16 @@ export function marksBox(marks: readonly DiagramAnnotation[]): PictureBox | null
   for (const mark of marks) {
     if (!isKnownAnnotation(mark)) continue;
     const [x0, y0, x1, y1] = markExtent(mark);
-    [minX, minY, maxX, maxY] = [Math.min(minX, x0), Math.min(minY, y0), Math.max(maxX, x1), Math.max(maxY, y1)];
+    [minX, minY, maxX, maxY] = [
+      Math.min(minX, x0),
+      Math.min(minY, y0),
+      Math.max(maxX, x1),
+      Math.max(maxY, y1),
+    ];
   }
-  return minX <= maxX && minY <= maxY ? { x: minX, y: minY, width: maxX - minX, height: maxY - minY } : null;
+  return minX <= maxX && minY <= maxY
+    ? { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
+    : null;
 }
 
 /** A step as it is drawn: an enlarged step without the marks it keeps but does not draw ({@link marksInWindow}). */
@@ -274,25 +318,56 @@ function inWindow(geometry: PictureGeometry, window: PictureBox, margin: number)
   const unit = Math.max(window.width, window.height);
   const [w, h] = [window.width / unit, window.height / unit];
   const into = (point: PicturePoint) => intoBox(window, point);
-  const near = ([x, y]: PicturePoint) => x >= -margin && x <= w + margin && y >= -margin && y <= h + margin;
+  const near = ([x, y]: PicturePoint) =>
+    x >= -margin && x <= w + margin && y >= -margin && y <= h + margin;
   const boxNear = (minX: number, minY: number, maxX: number, maxY: number) =>
     maxX >= -margin && minX <= w + margin && maxY >= -margin && minY <= h + margin;
+
+  // A segment in the window's units, or null when it lies nowhere near it.
+  const mapped = ({ a, b }: IndexedSegment): IndexedSegment | null => {
+    const [from, to] = [into([a.x, a.y]), into([b.x, b.y])];
+    const [minX, maxX] = from[0] < to[0] ? [from[0], to[0]] : [to[0], from[0]];
+    const [minY, maxY] = from[1] < to[1] ? [from[1], to[1]] : [to[1], from[1]];
+    if (!boxNear(minX, minY, maxX, maxY)) return null;
+    return { id: 0, a: { x: from[0], y: from[1] }, b: { x: to[0], y: to[1] } };
+  };
 
   const points = geometry.points
     .map((vertex) => ({ ...vertex, at: into(vertex.at) }))
     .filter((vertex) => near(vertex.at));
   const segments: IndexedSegment[] = [];
   const orders: number[] = [];
-  geometry.segments.forEach((segment) => {
-    const [a, b] = [into([segment.a.x, segment.a.y]), into([segment.b.x, segment.b.y])];
-    if (!boxNear(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]))) return;
+  // Each segment kept, by its picture `id`: its `id` here.
+  const kept = new Map<number, number>();
+  for (const segment of geometry.segments) {
+    const inside = mapped(segment);
+    if (!inside) continue;
+    kept.set(segment.id, segments.length);
     orders.push(geometry.layers?.orders[segment.id] ?? 0);
-    segments.push({
-      id: segments.length,
-      a: { x: a[0], y: a[1] },
-      b: { x: b[0], y: b[1] },
-    });
-  });
+    segments.push({ ...inside, id: segments.length });
+  }
+  let ink: PictureInk | null = null;
+  if (geometry.ink) {
+    const { pieces: all, orders: inkOrders, segments: inkSegments } = geometry.ink;
+    const pieces: IndexedSegment[] = [];
+    const pieceOrders: number[] = [];
+    const pieceSegments: number[] = [];
+    for (const piece of all) {
+      // A piece lies along its segment, so its segment is kept wherever it is.
+      const segment = kept.get(inkSegments[piece.id]!);
+      const inside = mapped(piece);
+      if (segment === undefined || !inside) continue;
+      pieces.push({ ...inside, id: pieces.length });
+      pieceOrders.push(inkOrders[piece.id]!);
+      pieceSegments.push(segment);
+    }
+    ink = {
+      pieces,
+      index: new LineHitIndex(pieces),
+      orders: pieceOrders,
+      segments: pieceSegments,
+    };
+  }
   const covers: PictureCover[] = [];
   for (const cover of geometry.layers?.covers ?? []) {
     const [minX, minY] = into([cover.box[0], cover.box[1]]);
@@ -304,14 +379,18 @@ function inWindow(geometry: PictureGeometry, window: PictureBox, margin: number)
       box: [minX, minY, maxX, maxY],
     });
   }
+  const { layers } = geometry;
   return {
     kind: geometry.kind,
     trueAngles: geometry.trueAngles,
     crossings: geometry.crossings,
     points,
     segments,
-    pointIndex: new LineHitIndex(points.map(({ at: [x, y] }, id) => ({ id, a: { x, y }, b: { x, y } }))),
+    pointIndex: new LineHitIndex(
+      points.map(({ at: [x, y] }, id) => ({ id, a: { x, y }, b: { x, y } }))
+    ),
     segmentIndex: new LineHitIndex(segments),
-    layers: geometry.layers ? { orders, covers } : null,
+    layers: layers && withFlaps({ orders, covers, window }, () => flapsOf(layers)),
+    ink,
   };
 }

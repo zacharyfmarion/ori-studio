@@ -1,0 +1,43 @@
+/* The crease-pattern file drop (PatternDropZone.tsx): a dashed box, lit while a file is over it. */
+.drop {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-height: 132px;
+  align-content: center;
+  padding: var(--space-4);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.drop:hover:not(:disabled),
+.drop[data-dragging] {
+  border-color: var(--accent-primary);
+  background: color-mix(in srgb, var(--accent-primary) 8%, var(--bg-secondary));
+  color: var(--text-primary);
+}
+
+.drop:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent-primary);
+}
+
+.drop:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.dropTitle {
+  color: var(--text-primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.dropHint {
+  color: var(--text-tertiary);
+  font-size: 0.72rem;
+}

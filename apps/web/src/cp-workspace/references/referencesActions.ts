@@ -135,7 +135,10 @@ export function buildReferencesActions(
         : t('panels:references.actions.noFoldHint', 'Nothing to fold on this card')
     ),
     ...(fold.playing
-      ? { label: t('panels:references.actions.pauseFold', 'Pause Fold'), icon: 'pause-fold' as const }
+      ? {
+          label: t('panels:references.actions.pauseFold', 'Pause Fold'),
+          icon: 'pause-fold' as const,
+        }
       : fold.folded
         ? { label: t('panels:references.actions.unfold', 'Unfold'), icon: 'unfold' as const }
         : {}),

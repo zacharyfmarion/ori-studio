@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { accessibleName, allByRole } from '../../test/roleQueries';
 import { TooltipProvider } from './Tooltip';
 import { WorkspaceTab, WorkspaceTabClose, WorkspaceTabStrip } from './WorkspaceTabStrip';
 
@@ -32,7 +33,11 @@ function render(props: Partial<Parameters<typeof WorkspaceTabStrip>[0]> = {}) {
     root.render(
       <TooltipProvider>
         <WorkspaceTabStrip value="a" onValueChange={() => undefined} label="Open things" {...props}>
-          <WorkspaceTab value="a" title="Alpha" close={<WorkspaceTabClose aria-label="Close Alpha" />} />
+          <WorkspaceTab
+            value="a"
+            title="Alpha"
+            close={<WorkspaceTabClose aria-label="Close Alpha" />}
+          />
           <WorkspaceTab value="b" title="Beta" />
         </WorkspaceTabStrip>
       </TooltipProvider>
@@ -50,6 +55,18 @@ describe('WorkspaceTabStrip', () => {
       'Alpha',
       'Beta',
     ]);
+  });
+
+  it('reads a badge out after the title of the tab that wears it', () => {
+    act(() =>
+      root.render(
+        <WorkspaceTabStrip value="a" onValueChange={() => undefined} label="Open things">
+          <WorkspaceTab value="a" title="Alpha" />
+          <WorkspaceTab value="b" title="Beta" badge="New" />
+        </WorkspaceTabStrip>
+      )
+    );
+    expect(allByRole(container, 'tab').map(accessibleName)).toEqual(['Alpha', 'Beta New']);
   });
 
   it('keeps a close button out of the tab it closes', () => {
@@ -72,9 +89,20 @@ describe('WorkspaceTabStrip', () => {
   });
 
   it('takes its variations as props, on its root', () => {
-    expect(render().dataset).toMatchObject({ tone: 'documents' });
-    const strip = render({ embedded: true, tone: 'peers', fill: true, className: 'placed' });
-    expect(strip.dataset).toMatchObject({ embedded: 'true', tone: 'peers', fill: 'true' });
+    expect(render().dataset).toMatchObject({ tone: 'documents', size: 'sm' });
+    const strip = render({
+      embedded: true,
+      tone: 'peers',
+      size: 'md',
+      fill: true,
+      className: 'placed',
+    });
+    expect(strip.dataset).toMatchObject({
+      embedded: 'true',
+      tone: 'peers',
+      size: 'md',
+      fill: 'true',
+    });
     expect(strip.classList.contains('placed')).toBe(true);
   });
 });

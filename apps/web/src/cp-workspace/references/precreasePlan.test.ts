@@ -1,8 +1,5 @@
 import { nextActionDouble } from './driveRulesDouble';
-import type {
-  PrecreaseDriverState,
-  PrecreasePlanAction,
-} from './precreaseSequence';
+import type { PrecreaseDriverState, PrecreasePlanAction } from './precreaseSequence';
 import { describe, expect, it, vi } from 'vitest';
 import lineExact from './referenceFinder/__fixtures__/line-exact.json';
 import lineApproximate from './referenceFinder/__fixtures__/line-approximate.json';
@@ -82,10 +79,7 @@ function round(value: number): string {
 }
 
 /** The canonical line through two points, as the crate's `from_rf` builds it. */
-function lineThrough(
-  a: [number, number],
-  b: [number, number]
-): PrecreasePlanLine {
+function lineThrough(a: [number, number], b: [number, number]): PrecreasePlanLine {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
   const length = Math.hypot(dx, dy);
@@ -170,7 +164,13 @@ class FakePlanner implements PrecreasePlannerHandle {
       folded += 1;
     }
     const fixpoint = ![...this.remainingKeys].some((key) => this.closable.has(key));
-    return { folded, remaining: this.remainingKeys.size, exhausted: fixpoint, fixpoint, budget_hit: false };
+    return {
+      folded,
+      remaining: this.remainingKeys.size,
+      exhausted: fixpoint,
+      fixpoint,
+      budget_hit: false,
+    };
   }
 
   async remaining(): Promise<Float64Array> {
@@ -363,9 +363,7 @@ const quarterTarget: FakeTarget = {
 };
 
 function exactClient() {
-  return createReplayReferenceFinderClient([
-    lineExact as unknown as ReferenceFinderReplayFixture,
-  ]);
+  return createReplayReferenceFinderClient([lineExact as unknown as ReferenceFinderReplayFixture]);
 }
 
 describe('runPrecreasePlan', () => {
@@ -546,7 +544,12 @@ describe('runPrecreasePlan', () => {
         ],
       };
     });
-    const planner = new FakePlanner({ targets, closable: [], offLattice: true, stuck: [null, null, null, null, null] });
+    const planner = new FakePlanner({
+      targets,
+      closable: [],
+      offLattice: true,
+      stuck: [null, null, null, null, null],
+    });
     // The replay client only knows one line; a client answering every line
     // with the same near-miss stands in for ReferenceFinder here.
     const near = lineApproximate as unknown as ReferenceFinderReplayFixture;

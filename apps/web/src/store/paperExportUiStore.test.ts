@@ -14,15 +14,21 @@ describe('usePaperExportUiStore', () => {
     store.open({ target: target(), format: 'png', scope: 'this', returnFocus: null });
     const first = usePaperExportUiStore.getState().request;
     expect(first?.format).toBe('png');
-    usePaperExportUiStore.getState().open({ target: target(), format: null, scope: 'this', returnFocus: null });
+    usePaperExportUiStore
+      .getState()
+      .open({ target: target(), format: null, scope: 'this', returnFocus: null });
     expect(usePaperExportUiStore.getState().request?.id).not.toBe(first?.id);
   });
 
   it('releases the capture it replaces, and the one it closes', () => {
     const replaced = target();
     const kept = target();
-    usePaperExportUiStore.getState().open({ target: replaced, format: null, scope: 'this', returnFocus: null });
-    usePaperExportUiStore.getState().open({ target: kept, format: null, scope: 'this', returnFocus: null });
+    usePaperExportUiStore
+      .getState()
+      .open({ target: replaced, format: null, scope: 'this', returnFocus: null });
+    usePaperExportUiStore
+      .getState()
+      .open({ target: kept, format: null, scope: 'this', returnFocus: null });
     expect(replaced.release).toHaveBeenCalledTimes(1);
     expect(kept.release).not.toHaveBeenCalled();
     usePaperExportUiStore.getState().close();

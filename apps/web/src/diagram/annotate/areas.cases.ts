@@ -26,7 +26,9 @@ export const AREA_CASES: Readonly<Record<string, readonly KnownDiagramAnnotation
   oval: [shape('oval', 'oval', [0.5, 0.4], [0.3, 0.4])],
   rectangle: [shape('rectangle', 'rectangle', [0.5, 0.4], [0.4, 0.25])],
   'oval-turned': [shape('oval-turned', 'oval', [0.45, 0.35], [0.5, 0.2], { angle: 30 })],
-  'rectangle-turned': [shape('rectangle-turned', 'rectangle', [0.55, 0.4], [0.3, 0.15], { angle: 117.5 })],
+  'rectangle-turned': [
+    shape('rectangle-turned', 'rectangle', [0.55, 0.4], [0.3, 0.15], { angle: 117.5 }),
+  ],
   circle: [shape('circle', 'oval', [0.3, 0.3], [0.25, 0.25])],
   'under-lines': [
     { id: 'valley', kind: 'valley-line', from: [0.1, 0.4], to: [0.9, 0.4] },

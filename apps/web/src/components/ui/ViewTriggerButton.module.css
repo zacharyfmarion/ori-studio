@@ -1,0 +1,12 @@
+/*
+ * The View or Settings pill (ViewTriggerButton.tsx). Its look is the canvas
+ * lane's shared `canvas-pill`; this is the pill seated in a panel's toolbar: a
+ * button in the row, not a floating pill, so no shadow and the toolbar's own
+ * ground.
+ */
+
+/* `button`, to outrank the global `.ui-button:focus-visible` whichever loads first. */
+button.trigger[data-in-toolbar] {
+  border-color: var(--border-subtle);
+  box-shadow: none;
+}

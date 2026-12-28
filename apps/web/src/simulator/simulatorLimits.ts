@@ -65,3 +65,44 @@ export const MAX_LIVE_SIMULATOR_SESSIONS = MAX_CONCURRENT_SIMULATIONS + OTHER_SI
  * mechanism — a cap that keeps being hit is a cap that is too small.
  */
 export const MAX_LIVE_FOLDED_MESHES = 64;
+
+/**
+ * Ceiling on a bitmap-mode render, in device pixels.
+ *
+ * Not a quality choice — a correctness one. A browser silently clamps the
+ * drawing buffer when it cannot back the size asked for: a canvas set to 16384
+ * came back with a 5760 buffer, `isContextLost()` false and no GL error. Past
+ * that point the render lands outside the buffer and the crop reads nothing, so
+ * every window goes transparent at once and, with a grow-only canvas, stays that
+ * way. Well under the observed clamp, and ~9ms to allocate once.
+ *
+ * A window larger than this renders at the cap and is scaled up slightly by the
+ * time it reaches the screen. That is a window filling most of a large display,
+ * where mild softness is a better outcome than a blank one.
+ *
+ * Here rather than beside the worker's canvas sizing because the main thread
+ * reads it too: a folded figure's runtime tells a frame drawn at the cap, which
+ * the same camera asked again draws the same, from one drawn smaller than it.
+ */
+export const MAX_BITMAP_RENDER_EDGE = 2048;
+
+/**
+ * Scale a requested render down to fit a limit, keeping its shape.
+ *
+ * Uniform, never per-axis: the bitmap is stretched to the window's box when it
+ * is presented, so any difference between its aspect and the window's shows up
+ * as a squashed fold.
+ */
+export function fitRenderWithin(
+  requested: { width: number; height: number },
+  limit: { width: number; height: number }
+): { width: number; height: number } {
+  const width = Math.max(1, Math.floor(requested.width));
+  const height = Math.max(1, Math.floor(requested.height));
+  const scale = Math.min(1, limit.width / width, limit.height / height);
+  if (scale >= 1) return { width, height };
+  return {
+    width: Math.max(1, Math.floor(width * scale)),
+    height: Math.max(1, Math.floor(height * scale)),
+  };
+}

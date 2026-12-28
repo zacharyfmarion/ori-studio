@@ -30,10 +30,13 @@ export type FieldRowValueKind =
 
 export function FieldRow({
   label,
+  labelId,
   help,
+  aside,
   htmlFor,
   noteId,
   note,
+  noteKind = 'reason',
   overridable = false,
   kind,
   disabled = false,
@@ -41,6 +44,7 @@ export function FieldRow({
   title,
   className,
   divider = true,
+  shortLabel = false,
   readout,
   onClick,
   onReset,
@@ -48,10 +52,21 @@ export function FieldRow({
 }: {
   label: string;
   /**
+   * The id the label carries, so a control that is not a native input — a
+   * pager's group — can be named by it (`aria-labelledby`) rather than repeat
+   * it.
+   */
+  labelId?: string;
+  /**
    * What the setting does, for one whose name cannot carry it: an info mark
    * after the label that explains on hover or focus.
    */
   help?: string;
+  /**
+   * A mark of the caller's own after the label and its help mark: a credit
+   * with its own popover (the Affine spread's, `AffineSpreadCredit`).
+   */
+  aside?: ReactNode;
   /** Set when the control is a native input the label can point at. */
   htmlFor?: string;
   /**
@@ -61,12 +76,19 @@ export function FieldRow({
   noteId?: string;
   /**
    * A short reason under the label, on the note's line: why a toggle cannot
-   * be switched now ("Needs two rows or more"), or why what a select is set
-   * to shows nothing ("Step 2 has no crease pattern"). It wraps rather than
-   * be cut, since it is there to be read. "Overridden" takes its place while
-   * the row is overridden.
+   * be switched or a number changed now ("Needs two rows or more"), or why
+   * what a select is set to shows nothing ("Step 2 has no crease pattern"). It
+   * wraps rather than be cut, since it is there to be read. "Overridden" takes
+   * its place while the row is overridden.
    */
   note?: string;
+  /**
+   * What the note says. A `reason` (the default) is there to be read: the
+   * label's ink, wrapped rather than cut. A `status` is a quiet fact about the
+   * value — "3 constraints" — on the one tertiary line "Overridden" uses, cut
+   * short rather than wrapped.
+   */
+  noteKind?: 'reason' | 'status';
   /**
    * A toggle that can be overridden, whether or not it is now. Its row keeps
    * the note's line under the label while the note is empty, so the row is
@@ -93,6 +115,12 @@ export function FieldRow({
    * sections — goes without.
    */
   divider?: boolean;
+  /**
+   * The label is one short word in every language, over a control with several:
+   * its column is as wide as the word, and the control has the rest. A longer
+   * one would take the control's room instead of wrapping.
+   */
+  shortLabel?: boolean;
   /** A number beside the control, as the slider's value is: dimmed with the row. */
   readout?: ReactNode;
   /**
@@ -125,6 +153,7 @@ export function FieldRow({
     'data-noted': noteLine || undefined,
     'data-disabled': disabled || undefined,
     'data-divider': divider ? undefined : 'none',
+    'data-short-label': shortLabel || undefined,
   };
   const rootClass = className ? `${styles.row} ${className}` : styles.row;
 
@@ -154,21 +183,19 @@ export function FieldRow({
   return (
     <div className={rootClass} {...rootData} title={title}>
       {htmlFor ? (
-        <label className={styles.label} data-field-label="" htmlFor={htmlFor}>
+        <label className={styles.label} data-field-label="" htmlFor={htmlFor} id={labelId}>
           {label}
           {helpMark}
+          {aside}
         </label>
       ) : (
-        <span className={styles.label} data-field-label="">
+        <span className={styles.label} data-field-label="" id={labelId}>
           {label}
           {helpMark}
+          {aside}
         </span>
       )}
-      <div
-        className={styles.value}
-        data-field-value={kind}
-        data-reset={resetButton || undefined}
-      >
+      <div className={styles.value} data-field-value={kind} data-reset={resetButton || undefined}>
         {children}
         {readout !== undefined && (
           <span className={styles.readout} data-field-readout="">
@@ -195,7 +222,7 @@ export function FieldRow({
       {noteLine && (
         <span
           className={styles.note}
-          data-field-note={overridden ? 'overridden' : note !== undefined ? 'reason' : ''}
+          data-field-note={overridden ? 'overridden' : note !== undefined ? noteKind : ''}
           id={noteId}
         >
           {overridden ? t('common:fieldRow.overridden', 'Overridden') : note}

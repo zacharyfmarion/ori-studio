@@ -18,7 +18,7 @@ export function pleatToolWindow(
   t: TFunction,
   view: FoldToolWindowView,
   verbs: FoldToolWindowVerbs,
-  host: FoldToolHost,
+  host: FoldToolHost
 ): FoldToolWindowModel {
   const title = foldToolLabel(t, 'pleat'),
     disabled = view.readOnly !== null,
@@ -29,11 +29,9 @@ export function pleatToolWindow(
     ? t('tools:fold.steps.commitTouch', 'Tap {{action}} to fold.', {
         action: title,
       })
-    : t(
-        'tools:fold.steps.commitOrClick',
-        'Press Enter, or click {{action}}, to fold.',
-        { action: title },
-      );
+    : t('tools:fold.steps.commitOrClick', 'Press Enter, or click {{action}}, to fold.', {
+        action: title,
+      });
   return {
     phase: preview ? 'preview' : 'locate',
     title,
@@ -42,54 +40,68 @@ export function pleatToolWindow(
       heading: t('tools:fold.window.instructions', 'Instructions'),
       intro: t(
         'tools:fold.pleat.intro',
-        'Locate the mountain line first, then the valley line, on the model before it folds.',
+        'Locate the mountain line first, then the valley line, on the model before it folds.'
       ),
       items: preview
         ? [
-            t(
-              'tools:fold.pleat.layers',
-              'Choose the flap to pleat. The end beyond the valley line folds back.',
-            ),
+            // Swap moves the end beyond the mountain line (`FoldPleatOp.end`).
+            view.pleatEnd === 'mountain'
+              ? t(
+                  'tools:fold.pleat.layersMountainEnd',
+                  'Choose the flap to pleat. The end beyond the mountain line folds back.'
+                )
+              : t(
+                  'tools:fold.pleat.layers',
+                  'Choose the flap to pleat. The end beyond the valley line folds back.'
+                ),
             finish,
           ]
         : [
             ...lineModeSteps(t, view.lineMode, host.coarse).map((instruction) =>
-              t(
-                'tools:fold.pleat.mountainInstruction',
-                'Mountain line: {{instruction}}',
-                { instruction },
-              ),
+              t('tools:fold.pleat.mountainInstruction', 'Mountain line: {{instruction}}', {
+                instruction,
+              })
             ),
             ...lineModeSteps(t, second, host.coarse).map((instruction) =>
-              t(
-                'tools:fold.pleat.valleyInstruction',
-                'Valley line: {{instruction}}',
-                { instruction },
-              ),
+              t('tools:fold.pleat.valleyInstruction', 'Valley line: {{instruction}}', {
+                instruction,
+              })
             ),
             finish,
           ],
-      current: preview
-        ? 0
-        : Math.min(view.picks, firstCount + lineModeInput(second).steps.length),
+      current: preview ? 0 : Math.min(view.picks, firstCount + lineModeInput(second).steps.length),
       notes: [
-        ...lineModeNotes(t, view.picks < firstCount ? view.lineMode : second, host, view.freeLineSnap),
+        ...lineModeNotes(
+          t,
+          view.picks < firstCount ? view.lineMode : second,
+          host,
+          view.freeLineSnap
+        ),
         // Both folds are tried for every way each lands: seconds on a busy
         // model. Escape, which the notes above name, stops it with the picks.
-        ...(preview?.searching ? [t('tools:fold.pleat.searching', 'Working out how the pleat’s layers can stack…')] : []),
+        ...(preview?.searching
+          ? [t('tools:fold.pleat.searching', 'Working out how the pleat’s layers can stack…')]
+          : []),
         ...(preview ? queuedNote(t, preview) : []),
       ],
     },
     lineMode: preview
       ? null
       : {
-          ...lineModeSelect(t, view, { ...verbs, selectLineMode: (mode) => verbs.selectLineMode(mode, 'first') }),
+          ...lineModeSelect(t, view, {
+            ...verbs,
+            selectLineMode: (mode) => verbs.selectLineMode(mode, 'first'),
+          }),
           label: t('tools:fold.pleat.mountainLine', 'Mountain line'),
         },
     secondLine: preview
       ? undefined
       : {
-          ...lineModeSelect(t, { ...view, lineMode: second }, { ...verbs, selectLineMode: (mode) => verbs.setSecondLineMode?.(mode) }),
+          ...lineModeSelect(
+            t,
+            { ...view, lineMode: second },
+            { ...verbs, selectLineMode: (mode) => verbs.setSecondLineMode?.(mode) }
+          ),
           label: t('tools:fold.pleat.valleyLine', 'Valley line'),
         },
     kind: null,
@@ -113,7 +125,7 @@ export function pleatToolWindow(
             readOnly: disabled,
             ...sectionFlapNames(preview.section),
           },
-          verbs,
+          verbs
         )
       : null,
     footer: preview

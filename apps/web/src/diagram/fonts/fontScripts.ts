@@ -20,7 +20,8 @@ import { CJK_FONT_KEYS, type CjkFontKey, type DiagramFontKey } from './diagramFo
 
 const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
 const HANGUL = /\p{Script=Hangul}/u;
-const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}]/u;
+const CJK =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}]/u;
 const LATIN = /[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}]/u;
 
 type ScriptKind = 'cjk' | 'latin' | 'common';
@@ -36,6 +37,17 @@ export function textCjkKey(text: string, hanStyle: DiagramHanStyle): CjkFontKey 
   if (KANA.test(text)) return 'jp';
   if (HANGUL.test(text)) return 'kr';
   return hanStyle;
+}
+
+/**
+ * Whether a text's CJK characters are set in the diagram's Han style
+ * (`textCjkKey`): it has some — Han, Bopomofo or wide CJK punctuation — and no
+ * kana or Hangul to say which language they are.
+ */
+export function textUsesHanStyle(text: string): boolean {
+  if (KANA.test(text) || HANGUL.test(text)) return false;
+  for (const character of text) if (kindOf(character) === 'cjk') return true;
+  return false;
 }
 
 // Joiners and variation selectors draw as nothing; a tab or a line break, as

@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { loadFold, useLoadedFold, type Fold } from '../../workspaces/foldGateway';
+import { useLoadedFold, type Fold } from '../../workspaces/foldGateway';
 import { SurfaceFailure } from '../ui/SurfaceFailure';
 import { SurfaceLoading } from '../ui/SurfaceLoading';
+import { useFoldCode } from './useFoldCode';
 import styles from './FoldGate.module.css';
 
 /**
@@ -13,30 +14,6 @@ import styles from './FoldGate.module.css';
  * A load that has already happened renders at once: the second surface, and
  * every later visit, never sees the loading state.
  */
-
-/** Fold's code for a surface that needs it, asked for as the surface mounts; whether the ask failed. */
-function useFoldCode(onFailed: (() => void) | undefined): { fold: Fold | null; failed: boolean; retry: () => void } {
-  const fold = useLoadedFold();
-  const [attempt, setAttempt] = useState(0);
-  const [failedAttempt, setFailedAttempt] = useState<number | null>(null);
-  const failedRef = useRef(onFailed);
-  useEffect(() => {
-    failedRef.current = onFailed;
-  });
-  useEffect(() => {
-    if (fold) return;
-    let live = true;
-    loadFold().catch(() => {
-      if (!live) return;
-      setFailedAttempt(attempt);
-      failedRef.current?.();
-    });
-    return () => {
-      live = false;
-    };
-  }, [fold, attempt]);
-  return { fold, failed: failedAttempt === attempt, retry: () => setAttempt((count) => count + 1) };
-}
 
 /**
  * Render `children` with Fold's code once it has loaded. `pending` is what
@@ -53,10 +30,14 @@ export function FoldGate({
   pending?: 'pane' | 'none';
   onFailed?: () => void;
 }) {
-  const { fold, failed, retry } = useFoldCode(onFailed);
+  const { fold, failed, retry } = useFoldCode({ onFailed });
   if (fold) return children(fold);
   if (pending === 'none') return null;
-  return <div className={styles.pane}>{failed ? <FoldLoadFailure retry={retry} /> : <FoldLoading />}</div>;
+  return (
+    <div className={styles.pane}>
+      {failed ? <FoldLoadFailure retry={retry} /> : <FoldLoading />}
+    </div>
+  );
 }
 
 function FoldLoading() {
@@ -106,4 +87,24 @@ export function LazyFoldPaperPanel() {
 export function FoldImportOverlay() {
   const fold = useLoadedFold();
   return fold ? <fold.FoldImportModal /> : null;
+}
+
+/**
+ * The dialog an insert asks in when its step has no window of its own
+ * (`FoldInsertModal`). Only an insert opens it, and only Fold's code starts
+ * one, so this never asks for that code either.
+ */
+export function FoldInsertOverlay() {
+  const fold = useLoadedFold();
+  return fold ? <fold.FoldInsertModal /> : null;
+}
+
+/**
+ * Fold's export window (`FoldExportModal`). Only its own verbs open it, which
+ * Fold's code runs (`fold/io/foldIoCommands.ts`), so this never asks for that
+ * code either.
+ */
+export function FoldExportOverlay() {
+  const fold = useLoadedFold();
+  return fold ? <fold.FoldExportModal /> : null;
 }

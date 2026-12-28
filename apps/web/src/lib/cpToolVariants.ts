@@ -42,9 +42,14 @@ interface CpToolVariantGroup {
   readonly byValue: Readonly<Record<string, OristudioCpOperationId>>;
 }
 
-export type CpToolVariantGroupId = 'lengthen-color' | 'divide-mode';
+export type CpToolVariantGroupId = 'lengthen-color' | 'divide-mode' | 'solve-mode';
 
 const CP_TOOL_VARIANT_GROUPS: Readonly<Record<CpToolVariantGroupId, CpToolVariantGroup>> = {
+  'solve-mode': {
+    optionKey: 'solveMode',
+    hostOperationId: 'VertexSolveFoldAngles',
+    byValue: { three: 'VertexSolveFoldAngles', add: 'VertexAddCreaseAdjustFold' },
+  },
   'lengthen-color': {
     optionKey: 'lengthenColorMode',
     hostOperationId: 'LengthenCrease',
@@ -160,6 +165,13 @@ export function cpVariantHostAction(
   return cpActionByOperation(hostOperationId) ?? action;
 }
 
+/** A tool, and the options that make it run what was asked for. */
+export interface CpToolSelection {
+  action: OristudioCpCommandActionDefinition;
+  /** Absent when the mode is already the tool's own — most of the time. */
+  options?: Partial<OristudioCpToolOptions>;
+}
+
 /**
  * The tool to arm for a document saved with `mouseMode` active — the action that
  * owns its rail button, plus the options that make that mouse mode's operation
@@ -170,11 +182,7 @@ export function cpVariantHostAction(
  * rail with nothing lit and the mode reading whatever it happened to be, so the
  * indirection through the host is the whole point of this function.
  */
-export function cpToolSelectionForMouseMode(mouseMode: string): {
-  action: OristudioCpCommandActionDefinition;
-  /** Absent when the mode is already the tool's own — most of the time. */
-  options?: Partial<OristudioCpToolOptions>;
-} | null {
+export function cpToolSelectionForMouseMode(mouseMode: string): CpToolSelection | null {
   const action = cpActionByUpstreamMouseMode(mouseMode);
   if (!action) return null;
   // Every member of a pair carries its mode, the host included -- the host is one

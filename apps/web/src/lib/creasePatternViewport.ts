@@ -8,11 +8,17 @@ import type {
   OristudioCpLineSegment,
   OristudioCpSnapCandidates,
 } from '../engine/oristudioCpTypes';
+import { cpSnapIndexFor } from './cpSnapIndex';
 import type { Point, PlotRect } from './geometry';
 import { cpPaletteEntryForColor } from './oristudioCpPalette';
 
 export const CP_VIEWBOX_SIZE = 720;
-export const CP_WORLD_RECT: PlotRect = { x: 0, y: 0, width: CP_VIEWBOX_SIZE, height: CP_VIEWBOX_SIZE };
+export const CP_WORLD_RECT: PlotRect = {
+  x: 0,
+  y: 0,
+  width: CP_VIEWBOX_SIZE,
+  height: CP_VIEWBOX_SIZE,
+};
 export const CP_PAPER_RECT: PlotRect = { x: 66, y: 54, width: 588, height: 588 };
 export const CP_PAPER_SHADOW_RECT: PlotRect = { x: 56, y: 44, width: 608, height: 608 };
 export const CP_EDITABLE_CANVAS_RECT: PlotRect = {
@@ -59,7 +65,7 @@ const GRID_EPSILON = 1e-9;
  * is 1.75x the snap radius, not the radius — worth remembering when reading the
  * user's setting as if it were the maximum. See `cp-workspace/snapRadius.ts`.
  */
-const POINT_SNAP_DISTANCE_MULTIPLIER = 1.75;
+export const POINT_SNAP_DISTANCE_MULTIPLIER = 1.75;
 
 export interface OristudioCpSelection {
   lines: number[];
@@ -71,11 +77,7 @@ export interface OristudioCpSelection {
 
 // Oriedita's canvas LineStyle enum (oriedita.editor.canvas.LineStyle).
 export type OristudioCpLineStyle =
-  | 'color'
-  | 'black-white'
-  | 'color-and-shape'
-  | 'black-one-dot'
-  | 'black-two-dot';
+  'color' | 'black-white' | 'color-and-shape' | 'black-one-dot' | 'black-two-dot';
 
 export const ORISTUDIO_CP_LINE_STYLES: readonly OristudioCpLineStyle[] = [
   'color',
@@ -196,12 +198,56 @@ export function advanceOristudioCpLineStyle(style: OristudioCpLineStyle): Oristu
 
 export function clampOristudioCpLineWidth(value: number): number {
   if (!Number.isFinite(value)) return ORISTUDIO_CP_MIN_LINE_WIDTH;
-  return Math.min(ORISTUDIO_CP_MAX_LINE_WIDTH, Math.max(ORISTUDIO_CP_MIN_LINE_WIDTH, Math.round(value)));
+  return Math.min(
+    ORISTUDIO_CP_MAX_LINE_WIDTH,
+    Math.max(ORISTUDIO_CP_MIN_LINE_WIDTH, Math.round(value))
+  );
+}
+
+/**
+ * What a line width steps by where it goes finer than the canvas's whole
+ * numbers: the export dialog's Line width, and the View pane's Aux line width.
+ */
+export const ORISTUDIO_CP_FINE_LINE_WIDTH_STEP = 0.25;
+
+/**
+ * The thinnest a fine line width goes: a quarter of the canvas's thinnest
+ * crease. See `CREASE_EXPORT_MIN_LINE_WIDTH` for why a quarter.
+ */
+export const ORISTUDIO_CP_MIN_FINE_LINE_WIDTH = 0.25;
+
+/** A fine line width: the nearest quarter, from {@link ORISTUDIO_CP_MIN_FINE_LINE_WIDTH} to the canvas's widest. */
+export function clampOristudioCpFineLineWidth(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_ORISTUDIO_CP_LINE_WIDTH;
+  return Math.min(
+    ORISTUDIO_CP_MAX_LINE_WIDTH,
+    Math.max(ORISTUDIO_CP_MIN_FINE_LINE_WIDTH, Math.round(value * 4) / 4)
+  );
+}
+
+/**
+ * How wide an aux line draws, as a share of Line width, until someone sets Aux
+ * line width: a little thinner than the creases, so a dense aux grid recedes
+ * behind the mountains and valleys it guides without fading out.
+ */
+export const ORISTUDIO_CP_AUX_LINE_WIDTH_RATIO = 0.75;
+
+/**
+ * The aux line width Edit draws at: the one someone set (the app-wide
+ * preference, `settingsStore.cpAuxLineWidth`), or — while nobody has — Line
+ * width's {@link ORISTUDIO_CP_AUX_LINE_WIDTH_RATIO}, to the nearest quarter, so
+ * it stays a little thinner at any Line width.
+ */
+export function resolveOristudioCpAuxLineWidth(stored: number | null, lineWidth: number): number {
+  return clampOristudioCpFineLineWidth(stored ?? lineWidth * ORISTUDIO_CP_AUX_LINE_WIDTH_RATIO);
 }
 
 export function clampOristudioCpPointSize(value: number): number {
   if (!Number.isFinite(value)) return ORISTUDIO_CP_MIN_POINT_SIZE;
-  return Math.min(ORISTUDIO_CP_MAX_POINT_SIZE, Math.max(ORISTUDIO_CP_MIN_POINT_SIZE, Math.round(value)));
+  return Math.min(
+    ORISTUDIO_CP_MAX_POINT_SIZE,
+    Math.max(ORISTUDIO_CP_MIN_POINT_SIZE, Math.round(value))
+  );
 }
 
 export const EMPTY_ORISTUDIO_CP_SELECTION: OristudioCpSelection = {
@@ -327,9 +373,7 @@ export function toggleCpSelectionList<T extends number | string>(ids: T[], id: T
   return ids.includes(id)
     ? ids.filter((selectedId) => selectedId !== id)
     : Array.from(new Set([...ids, id])).sort((a, b) =>
-        typeof a === 'number' && typeof b === 'number'
-          ? a - b
-          : String(a).localeCompare(String(b))
+        typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b))
       );
 }
 
@@ -590,11 +634,7 @@ export function cpLineColorClass(color: string, mode: 'mvf' | 'agrh'): string {
   const paletteEntry = cpPaletteEntryForColor(color);
   if (paletteEntry) {
     const legacyClass = legacyFoldClassForLineColor(color);
-    return [
-      'crease',
-      legacyClass,
-      `crease--line-color-${paletteEntry.cssClass}`,
-    ]
+    return ['crease', legacyClass, `crease--line-color-${paletteEntry.cssClass}`]
       .filter(Boolean)
       .join(' ');
   }
@@ -713,10 +753,7 @@ export function orieditaGridLinesForModelBounds(
  * margin so small pans do not immediately reveal an ungridded edge before the
  * grid is regenerated.
  */
-export function expandedModelBoundsFromPoints(
-  points: Point[],
-  marginRatio = 0.5
-): CpModelBounds {
+export function expandedModelBoundsFromPoints(points: Point[], marginRatio = 0.5): CpModelBounds {
   const bounds = boundsFromPoints(points);
   const marginX = bounds.spanX * marginRatio;
   const marginY = bounds.spanY * marginRatio;
@@ -843,16 +880,12 @@ export function nearestCpSnapTarget(
   };
 
   if (options.snapToVertices) {
-    document.crease_pattern.line_segments.forEach((segment, index) => {
-      consider(
-        pointTarget(segment.a, point, 'vertex', `line ${index + 1} start`),
-        pointSnapDistance
-      );
-      consider(
-        pointTarget(segment.b, point, 'vertex', `line ${index + 1} end`),
-        pointSnapDistance
-      );
-    });
+    const end = nearestLineEndTarget(
+      document.crease_pattern.line_segments,
+      point,
+      pointSnapDistance
+    );
+    if (end) consider(end, pointSnapDistance);
     document.crease_pattern.points.forEach((candidate, index) => {
       consider(pointTarget(candidate, point, 'point', `point ${index + 1}`), pointSnapDistance);
     });
@@ -862,10 +895,8 @@ export function nearestCpSnapTarget(
   }
 
   if (options.snapToLines) {
-    document.crease_pattern.line_segments.forEach((segment, index) => {
-      const projected = closestPointOnSegment(point, segment);
-      consider(pointTarget(projected, point, 'line', `line ${index + 1}`));
-    });
+    const line = nearestLineTarget(document.crease_pattern.line_segments, point, maxDistance);
+    if (line) consider(line);
   }
 
   const snapGrid = snappableOrieditaGrid(document.crease_pattern.grid, options);
@@ -877,6 +908,125 @@ export function nearestCpSnapTarget(
   }
 
   return best;
+}
+
+/**
+ * The snap of whichever anchor lands nearest a target, and that anchor: what
+ * asking {@link nearestCpSnapTarget} of each anchor in turn, and keeping the
+ * first of the nearest, gives. Dragging a selection snaps this way, by its line
+ * ends and the corners of its frame.
+ *
+ * A selection's lines share their ends, so most anchors repeat. An anchor equal
+ * to one already asked about gets the same answer, which cannot replace it,
+ * since a later answer wins only when strictly nearer, so it is not asked again.
+ */
+export function nearestCpSnapTargetOfAnchors(
+  document: OristudioCpDocumentSnapshot,
+  anchors: readonly Point[],
+  bounds: CpModelBounds,
+  options: OristudioCpViewportOptions,
+  maxDistance?: number
+): { target: CpSnapTarget; anchor: Point } | null {
+  // Keyed by the coordinates as text, which tells every two numbers apart
+  // except 0 and -0, and those snap alike.
+  const asked = new Set<string>();
+  let best: { target: CpSnapTarget; anchor: Point } | null = null;
+  for (const anchor of anchors) {
+    const key = `${anchor.x},${anchor.y}`;
+    if (asked.has(key)) continue;
+    asked.add(key);
+    const target = nearestCpSnapTarget(document, anchor, bounds, options, maxDistance);
+    if (target && (!best || target.distance < best.target.distance)) best = { target, anchor };
+  }
+  return best;
+}
+
+/**
+ * The line end nearest `point` within `reach`, as the vertex target walking
+ * every line's `a` then `b` would settle on: the nearest, and of equally near
+ * ones the first met. Asked of {@link cpSnapIndexFor}, so only the ends near
+ * `point` are measured, each the way the walk measures it.
+ *
+ * Splicing this answer into a walk is exact because the walk keeps a candidate
+ * only when it is strictly nearer than the best so far: the first-met nearest
+ * end is what the line ends would have left as best, whatever came before or
+ * comes after them.
+ */
+function nearestLineEndTarget(
+  segments: readonly OristudioCpLineSegment[],
+  point: Point,
+  reach: number
+): CpSnapTarget | null {
+  let best = -1;
+  let bestDistance = 0;
+  cpSnapIndexFor(segments).forEachEndNear(point.x, point.y, reach, (end) => {
+    const segment = segments[end >> 1];
+    const candidate = distance(end & 1 ? segment.b : segment.a, point);
+    if (!(candidate <= reach)) return;
+    if (best < 0 || candidate < bestDistance || (candidate === bestDistance && end < best)) {
+      best = end;
+      bestDistance = candidate;
+    }
+  });
+  if (best < 0) return null;
+  const segment = segments[best >> 1];
+  const which = best & 1 ? 'end' : 'start';
+  return pointTarget(
+    best & 1 ? segment.b : segment.a,
+    point,
+    'vertex',
+    `line ${(best >> 1) + 1} ${which}`
+  );
+}
+
+/**
+ * The point on a line nearest `point` within `reach`, as walking every line
+ * would settle on it: the nearest, and of equally near ones the lowest line.
+ * See {@link nearestLineEndTarget}.
+ */
+function nearestLineTarget(
+  segments: readonly OristudioCpLineSegment[],
+  point: Point,
+  reach: number
+): CpSnapTarget | null {
+  const best: { line: number; distance: number; point: Point | null } = {
+    line: -1,
+    distance: 0,
+    point: null,
+  };
+  cpSnapIndexFor(segments).forEachLineNear(point.x, point.y, reach, (line) => {
+    const projected = closestPointOnSegment(point, segments[line]);
+    const candidate = distance(projected, point);
+    if (!(candidate <= reach)) return;
+    if (
+      best.line < 0 ||
+      candidate < best.distance ||
+      (candidate === best.distance && line < best.line)
+    ) {
+      best.line = line;
+      best.distance = candidate;
+      best.point = projected;
+    }
+  });
+  if (best.line < 0 || !best.point) return null;
+  return pointTarget(best.point, point, 'line', `line ${best.line + 1}`);
+}
+
+/**
+ * The lines whose nearest point to `point` is within `reach`, and how far that
+ * is, in document order: what filtering every line by that test would keep.
+ */
+function linesWithin(
+  segments: readonly OristudioCpLineSegment[],
+  point: Point,
+  reach: number
+): { line: number; away: number }[] {
+  const found: { line: number; away: number }[] = [];
+  cpSnapIndexFor(segments).forEachLineNear(point.x, point.y, reach, (line) => {
+    const away = distance(closestPointOnSegment(point, segments[line]), point);
+    if (away <= reach) found.push({ line, away });
+  });
+  return found.sort((first, second) => first.line - second.line);
 }
 
 export function nearestOrieditaDrawPointTarget(
@@ -894,16 +1044,12 @@ export function nearestOrieditaDrawPointTarget(
   };
 
   if (options.snapToVertices) {
-    document.crease_pattern.line_segments.forEach((segment, index) => {
-      consider(
-        pointTarget(segment.a, point, 'vertex', `line ${index + 1} start`),
-        pointSnapDistance
-      );
-      consider(
-        pointTarget(segment.b, point, 'vertex', `line ${index + 1} end`),
-        pointSnapDistance
-      );
-    });
+    const end = nearestLineEndTarget(
+      document.crease_pattern.line_segments,
+      point,
+      pointSnapDistance
+    );
+    if (end) consider(end, pointSnapDistance);
     document.crease_pattern.points.forEach((candidate, index) => {
       consider(pointTarget(candidate, point, 'point', `point ${index + 1}`), pointSnapDistance);
     });
@@ -936,11 +1082,12 @@ export function nearestOrieditaDrawPointTarget(
  * {@link nearestOrieditaDrawPointTarget} cannot answer the second half. It knows
  * endpoints, bare points, circle centres, paper corners and grid points — every
  * position something is already *at* — and a crossing is by definition none of
- * those. That gap does not matter for the tools that draw: it matters for
- * `VertexInsertOnCreases`, which splits at the point it is given, at 1e-4 model
- * units, and whose dominant case is exactly a crossing with no vertex on it.
- * Without this the tool degrades to Oriedita's Draw point — it would split the
- * crease the cursor happened to be nearest and leave the other one whole.
+ * those. Oriedita gets by with that because its lines are cut wherever they
+ * cross; `snapsToCreaseCrossings` says how ours come not to be, and which tools
+ * ask here. A line drawn to within a hair of such a crossing would miss it and
+ * cut slivers off both lines, and `VertexInsertOnCreases`, which splits at the
+ * point it is given, at 1e-4 model units, would split one and leave the other
+ * whole.
  *
  * Crossings join the *vertex* class rather than outranking it: both compete at
  * `POINT_SNAP_DISTANCE_MULTIPLIER × maxDistance` and the nearer wins, so a
@@ -950,12 +1097,11 @@ export function nearestOrieditaDrawPointTarget(
  * A pair that merely *touches* — one crease ending on another's interior, or two
  * sharing an endpoint — is not a crossing: the meeting point is already an
  * endpoint, so the vertex snap owns it and reporting it twice would only make
- * the two answers race. Hence the strictly-interior test on both parameters.
+ * the two answers race. {@link segmentCrossingPoint} tells the two apart.
  *
- * Cost is `O(n + k²)` where `k` is the creases within `maxDistance` of the
- * cursor — a handful at any usable snap radius — because the pairwise pass runs
- * only over those. A naive all-pairs sweep would be 2.7M pairs per pointer move
- * on the hard bucket's 2,321 creases.
+ * This runs on every pointer move, and trying every pair of lines near the
+ * cursor is slow where they are many. A crossing is no nearer than either of its
+ * lines, so a line further off than the best target so far is left out.
  */
 export function nearestCpJunctionTarget(
   document: OristudioCpDocumentSnapshot,
@@ -967,36 +1113,45 @@ export function nearestCpJunctionTarget(
   const best = nearestOrieditaDrawPointTarget(document, point, bounds, options, maxDistance);
   if (!options.snapToVertices) return best;
 
-  const reach = maxDistance * POINT_SNAP_DISTANCE_MULTIPLIER;
-  const near: { index: number; segment: OristudioCpLineSegment }[] = [];
-  document.crease_pattern.line_segments.forEach((segment, index) => {
-    if (distance(closestPointOnSegment(point, segment), point) <= reach) {
-      near.push({ index, segment });
-    }
-  });
+  let reach = Math.min(
+    maxDistance * POINT_SNAP_DISTANCE_MULTIPLIER,
+    best ? best.distance : Infinity
+  );
+  const segments = document.crease_pattern.line_segments;
+  const near = linesWithin(segments, point, reach);
 
-  let crossing: CpSnapTarget | null = best;
+  let nearest: CpSnapTarget | null = best;
   for (let i = 0; i < near.length; i += 1) {
+    const first = near[i];
+    if (first.away > reach) continue;
     for (let j = i + 1; j < near.length; j += 1) {
-      const at = segmentCrossingPoint(near[i].segment, near[j].segment);
+      const second = near[j];
+      if (second.away > reach) continue;
+      const at = segmentCrossingPoint(segments[first.line], segments[second.line]);
       if (!at) continue;
-      const target = pointTarget(
+      const away = distance(at, point);
+      if (away > reach || (nearest && away >= nearest.distance)) continue;
+      nearest = pointTarget(
         at,
         point,
         'crossing',
-        `line ${near[i].index + 1} x line ${near[j].index + 1}`
+        `line ${first.line + 1} x line ${second.line + 1}`
       );
-      if (target.distance > reach) continue;
-      if (!crossing || target.distance < crossing.distance) crossing = target;
+      reach = away;
     }
   }
 
-  return crossing;
+  return nearest;
 }
 
+/** The kernel welds two points this near into one (`Epsilon::POINT`). */
+const WELD_DISTANCE = 2.5e-4;
+
 /**
- * Where two segments cross in both their interiors, or null when they are
- * parallel, miss, or only touch at an end.
+ * Where two segments cross, each having an end on either side of the other. An
+ * end within the weld distance of the other line is on neither side: rounding
+ * carries many an end a hair past the line it stops at, and sets two lines drawn
+ * one along the other a hair apart, to cross anywhere.
  */
 function segmentCrossingPoint(
   first: OristudioCpLineSegment,
@@ -1010,7 +1165,11 @@ function segmentCrossingPoint(
   const offset = { x: second.a.x - first.a.x, y: second.a.y - first.a.y };
   const t = (offset.x * s.y - offset.y * s.x) / denominator;
   const u = (offset.x * r.y - offset.y * r.x) / denominator;
-  if (t <= 0 || t >= 1 || u <= 0 || u >= 1) return null;
+  // The weld distance, square to the other line, as a part of each segment.
+  const hairOfFirst = (WELD_DISTANCE * Math.hypot(s.x, s.y)) / Math.abs(denominator);
+  const hairOfSecond = (WELD_DISTANCE * Math.hypot(r.x, r.y)) / Math.abs(denominator);
+  if (t <= hairOfFirst || t >= 1 - hairOfFirst) return null;
+  if (u <= hairOfSecond || u >= 1 - hairOfSecond) return null;
 
   return { x: first.a.x + r.x * t, y: first.a.y + r.y * t };
 }
@@ -1058,16 +1217,8 @@ function gridDrawingBounds(
   const paperRect = renderOptions.paperRect ?? CP_PAPER_RECT;
   const points = [
     cpSvgPointToModel({ x: canvasRect.x, y: canvasRect.y }, bounds, paperRect),
-    cpSvgPointToModel(
-      { x: canvasRect.x + canvasRect.width, y: canvasRect.y },
-      bounds,
-      paperRect
-    ),
-    cpSvgPointToModel(
-      { x: canvasRect.x, y: canvasRect.y + canvasRect.height },
-      bounds,
-      paperRect
-    ),
+    cpSvgPointToModel({ x: canvasRect.x + canvasRect.width, y: canvasRect.y }, bounds, paperRect),
+    cpSvgPointToModel({ x: canvasRect.x, y: canvasRect.y + canvasRect.height }, bounds, paperRect),
     cpSvgPointToModel(
       { x: canvasRect.x + canvasRect.width, y: canvasRect.y + canvasRect.height },
       bounds,

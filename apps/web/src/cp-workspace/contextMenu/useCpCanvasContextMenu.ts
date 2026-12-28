@@ -1,27 +1,20 @@
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { OristudioCpFoldedFigureEntry } from '../../engine/oristudioCpTypes';
-import {
-  contextMenuKeyboardAnchor,
-  useContextMenuController,
-  type ContextMenuController,
-} from '../../menus/context/useContextMenuController';
+import type { Point } from '../../lib/geometry';
+import type { ContextMenuController } from '../../menus/context/useContextMenuController';
 import { handleMenuAction } from '../../commands/menuActions';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { CpImagePlacement } from '../annotations/useCpAnnotations';
 import type { CanvasLayerBindings } from '../canvasObjects/canvasLayerBindings';
+import { useCpPatternContextMenu, type CpBlankPress } from '../editing/useCpPatternContextMenu';
 import type { FoldedFigureActionDeps } from '../folded/foldedFigureActions';
 import { foldedFigureMenuItemsWith } from '../folded/foldedFigureMenuItems';
 import type { CpContextMenuRequest } from '../contextMenuTarget';
-import { cpHasSelection } from './cpRightClick';
-import {
-  cpBlankCanvasMenuItems,
-  cpSelectionMenuItems,
-  type CpContextMenuDeps,
-} from './cpContextMenuItems';
 
 /**
- * The crease-pattern canvas's context menus, wired.
+ * Edit's canvas menus, wired: a pattern's own (`useCpPatternContextMenu`), and
+ * those of what only Edit puts on its canvas — figures, pictures and text.
  *
  * This is the seam AGENTS.md asks for: the panel is a composition site, so the
  * store bindings behind these menus live here rather than accumulating there.
@@ -65,19 +58,50 @@ export interface CpCanvasContextMenu {
   openFromKeyboard: (container: HTMLElement | null) => boolean;
 }
 
+/** The pasted bounding box's top-left lands on the click, the same anchoring as an inserted image. */
+function pasteAt(modelPoint: Point): void {
+  void useWorkspaceStore.getState().pasteClipboard(modelPoint);
+}
+
 export function useCpCanvasContextMenu(
   options: UseCpCanvasContextMenuOptions
 ): CpCanvasContextMenu {
   const { t } = useTranslation();
-  const controller = useContextMenuController('crease-pattern');
   const { bindings, foldedFigures, foldedFigureActionDeps, setActiveFoldedFigure, annotations } =
     options;
 
-  /** The shared half of every builder below. Read at open time, never in render. */
-  const menuDeps = useCallback(
-    (): CpContextMenuDeps => ({ t, action: controller.actionContext() }),
-    [controller, t]
+  const insertAt = useCallback(
+    ({ clientX, clientY, modelPoint }: CpBlankPress, deferFocus: () => void) => ({
+      image: () => {
+        // Park the placement, *then* dispatch the ordinary command.
+        // Going through `handleMenuAction` is what keeps this on the
+        // analytics chokepoint and inside the capability gate; the
+        // parked point is the only thing that differs from the Insert
+        // menu, and the picker's `change` handler consumes it.
+        // `top-left`, not the default centre: the menu means "start
+        // it here", the same rule the paste row below follows.
+        annotations.setPendingImagePoint({
+          x: clientX,
+          y: clientY,
+          anchor: 'top-left',
+        });
+        void handleMenuAction('insert.image');
+      },
+      text: () => {
+        // Not `handleMenuAction('insert.text')`: that *arms the text
+        // tool* so the next canvas click places a box, which is right
+        // for a menu with no click point and wrong for one raised at
+        // a point. Placing directly means this row does not reach the
+        // chokepoint — `context menu opened` is what measures it.
+        deferFocus();
+        annotations.createTextAt(modelPoint);
+      },
+    }),
+    [annotations]
   );
+
+  const pattern = useCpPatternContextMenu({ surface: 'crease-pattern', pasteAt, insertAt });
+  const { controller, menuDeps, onCanvasContextMenu: onPatternContextMenu } = pattern;
 
   const openFoldedFigureMenu = useCallback(
     (figureId: string, clientX: number, clientY: number): boolean => {
@@ -105,67 +129,9 @@ export function useCpCanvasContextMenu(
         openFoldedFigureMenu(target.figureId, clientX, clientY);
         return;
       }
-      if (target.kind === 'blank') {
-        const modelPoint = target.modelPoint;
-        controller.request({
-          clientX,
-          clientY,
-          targetKind: 'empty',
-          // The canvas raises this target only with nothing selected.
-          hasSelection: false,
-          build: () =>
-            cpBlankCanvasMenuItems({
-              ...menuDeps(),
-              insert: {
-                image: () => {
-                  // Park the placement, *then* dispatch the ordinary command.
-                  // Going through `handleMenuAction` is what keeps this on the
-                  // analytics chokepoint and inside the capability gate; the
-                  // parked point is the only thing that differs from the Insert
-                  // menu, and the picker's `change` handler consumes it.
-                  // `top-left`, not the default centre: the menu means "start
-                  // it here", the same rule the paste row below follows.
-                  annotations.setPendingImagePoint({
-                    x: clientX,
-                    y: clientY,
-                    anchor: 'top-left',
-                  });
-                  void handleMenuAction('insert.image');
-                },
-                text: () => {
-                  // Not `handleMenuAction('insert.text')`: that *arms the text
-                  // tool* so the next canvas click places a box, which is right
-                  // for a menu with no click point and wrong for one raised at
-                  // a point. Placing directly means this row does not reach the
-                  // chokepoint — `context menu opened` is what measures it.
-                  controller.deferFocus();
-                  annotations.createTextAt(modelPoint);
-                },
-              },
-              // The pasted bounding box's top-left lands on the click, the same
-              // anchoring as the image above. Called directly rather than via
-              // `handleMenuAction`, because a destination cannot travel through
-              // an id — the cost is that this row is invisible to
-              // `command invoked`, which `context menu opened` covers.
-              pasteAt: () => {
-                void useWorkspaceStore.getState().pasteClipboard(modelPoint);
-              },
-            }),
-        });
-        return;
-      }
-      if (target.kind !== 'selection') return;
-      controller.request({
-        clientX,
-        clientY,
-        targetKind: 'selection',
-        // The canvas only raises this target when something is selected — see
-        // `cpRightClickOutcome` — so this is a statement of that, not a guess.
-        hasSelection: true,
-        build: () => cpSelectionMenuItems(menuDeps()),
-      });
+      onPatternContextMenu(request);
     },
-    [annotations, controller, menuDeps, openFoldedFigureMenu]
+    [onPatternContextMenu, openFoldedFigureMenu]
   );
 
   // An object's menu is its layer's to build: the binding says which rows and
@@ -189,29 +155,10 @@ export function useCpCanvasContextMenu(
     [bindings, controller, menuDeps]
   );
 
-  const openFromKeyboard = useCallback(
-    (container: HTMLElement | null): boolean => {
-      const anchor = contextMenuKeyboardAnchor(container);
-      if (!anchor) return false;
-      // The selection menu, always — a keyboard press has no cursor, so there is
-      // no figure or annotation "under" it to prefer. The rows are gated by
-      // capability anyway, so with nothing selected this is a menu of greyed
-      // verbs that each say what they want, which is a better answer to the
-      // chord than nothing happening.
-      controller.request({
-        ...anchor,
-        targetKind: 'selection',
-        // The real answer, read at press time. The pointer paths can assert this
-        // because the gesture that reached them implies it; a chord cannot, and
-        // reporting `true` regardless would quietly make the property useless.
-        hasSelection: cpHasSelection(useWorkspaceStore.getState().oristudioCpSelection),
-        source: 'keyboard',
-        build: () => cpSelectionMenuItems(menuDeps()),
-      });
-      return true;
-    },
-    [controller, menuDeps]
-  );
-
-  return { controller, onCanvasContextMenu, onCanvasObjectContextMenu, openFromKeyboard };
+  return {
+    controller,
+    onCanvasContextMenu,
+    onCanvasObjectContextMenu,
+    openFromKeyboard: pattern.openFromKeyboard,
+  };
 }

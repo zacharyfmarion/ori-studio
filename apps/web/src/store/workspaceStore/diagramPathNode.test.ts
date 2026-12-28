@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { EDIT_PATH } from '../../diagram/annotate/annotateTools';
-import { annotationActionEdit } from '../../diagram/annotate/annotationActions';
+import { annotationActionEdit, nodeActionEdit } from '../../diagram/annotate/annotationActions';
 import { ARROW_BEND } from '../../diagram/annotate/annotationModel';
 import type { KnownDiagramAnnotation } from '../../diagram/document/diagramDocument';
 import { stepsIn } from '../../diagram/document/diagramSteps.fixtures';
@@ -14,12 +14,16 @@ import { selectedDiagramPathNode } from './diagramState';
  */
 const state = () => useWorkspaceStore.getState();
 const node = () => selectedDiagramPathNode(state());
-const arrow = () => stepsIn(state().diagram!)[0]!.annotations.find((a) => a.id === 'arrow') as KnownDiagramAnnotation;
+const arrow = () =>
+  stepsIn(state().diagram!)[0]!.annotations.find((a) => a.id === 'arrow') as KnownDiagramAnnotation;
 
 /** A step with a picture, open in Annotate, carrying a half-circle valley arrow (three nodes) and a line. */
 function annotatedStep(): string {
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"/>';
-  state().addDiagramPictures([{ id: 'asset-1', kind: 'svg', svg, widthPx: 400, heightPx: 300, bytes: svg.length }]);
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"/>';
+  state().addDiagramPictures([
+    { id: 'asset-1', kind: 'svg', svg, widthPx: 400, heightPx: 300, bytes: svg.length },
+  ]);
   const stepId = state().diagramSelectedStepId!;
   state().openDiagramStep(stepId, 'annotate');
   state().editDiagramAnnotations(stepId, 'Add annotation', () => [
@@ -76,14 +80,18 @@ describe('the node Edit Path has selected', () => {
     // Back on the same arrow with the same nodes, it is the same node again.
     expect(node()).toBe(2);
     // A node added under it: node 2 would mean another one now.
-    state().editDiagramAnnotations(stepId, 'Add node', annotationActionEdit('add-node', 'arrow', { node: 0 }).edit);
+    state().editDiagramAnnotations(
+      stepId,
+      'Add node',
+      nodeActionEdit('add-node', 'arrow', { node: 0 }).edit
+    );
     expect(arrow().path).toHaveLength(4);
     expect(node()).toBeNull();
   });
 
   it('follows the edit that says which node to select, and reads none after an undo that takes the node away', () => {
     const stepId = annotatedStep();
-    const { label, edit, selectPathNode } = annotationActionEdit('add-node', 'arrow', { node: 1 });
+    const { label, edit, selectPathNode } = nodeActionEdit('add-node', 'arrow', { node: 1 });
     state().editDiagramAnnotations(stepId, label, edit, { selectPathNode });
     expect(arrow().path).toHaveLength(4);
     expect(node()).toBe(2);
@@ -93,7 +101,11 @@ describe('the node Edit Path has selected', () => {
     state().redoDiagram();
     expect(node()).toBe(2);
     // A Reset back to the 60° arc's two nodes: none.
-    state().editDiagramAnnotations(stepId, 'Reset', annotationActionEdit('reset-path', 'arrow').edit);
+    state().editDiagramAnnotations(
+      stepId,
+      'Reset',
+      annotationActionEdit('reset-path', ['arrow']).edit
+    );
     expect(Math.abs(arrow().bend!)).toBeCloseTo(ARROW_BEND, 12);
     expect(node()).toBeNull();
   });

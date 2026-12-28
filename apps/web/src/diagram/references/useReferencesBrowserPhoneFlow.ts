@@ -59,7 +59,10 @@ export function useReferencesBrowserPhoneFlow(
   useLayoutEffect(() => {
     if (focusOn.current === null || focusOn.current !== flow.screen) return;
     focusOn.current = null;
-    const left = flow.screen === 'list' ? root.current?.querySelector<HTMLElement>('nav [aria-current="true"]') : null;
+    const left =
+      flow.screen === 'list'
+        ? root.current?.querySelector<HTMLElement>('nav [aria-current="true"]')
+        : null;
     (left ?? root.current)?.focus({ preventScroll: true });
   }, [flow.screen, root]);
 

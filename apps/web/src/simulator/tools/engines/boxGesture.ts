@@ -59,7 +59,12 @@ export const boxGestureEngine: SimulatorGestureEngine<BoxGestureState> = {
   reduce(state, input: SimulatorPointerInput) {
     switch (input.kind) {
       case 'down':
-        return nothing({ start: input.point, shift: input.shift, touch: input.touch, dragging: false });
+        return nothing({
+          start: input.point,
+          shift: input.shift,
+          touch: input.touch,
+          dragging: false,
+        });
 
       case 'move': {
         const { start } = state;
@@ -84,7 +89,11 @@ export const boxGestureEngine: SimulatorGestureEngine<BoxGestureState> = {
             gesture: { kind: 'box', rect: rectBetween(start, input.point), shift, touch },
           };
         }
-        return { state: IDLE, preview: null, gesture: { kind: 'click', point: start, shift, touch } };
+        return {
+          state: IDLE,
+          preview: null,
+          gesture: { kind: 'click', point: start, shift, touch },
+        };
       }
 
       case 'cancel':

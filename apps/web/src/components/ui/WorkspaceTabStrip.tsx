@@ -7,6 +7,7 @@ import {
   type InputHTMLAttributes,
   type ReactNode,
 } from 'react';
+import { Badge } from './Badge';
 import { IconButton } from './IconButton';
 import styles from './WorkspaceTabStrip.module.css';
 
@@ -42,6 +43,8 @@ export interface WorkspaceTabStripProps {
    * jobs does not read as disabled (References).
    */
   tone?: 'documents' | 'peers';
+  /** `md` in a dialog's title bar, which is taller than a workspace's header. */
+  size?: 'sm' | 'md';
   /** The tabs share the strip's width, each a touch target tall (a phone). */
   fill?: boolean;
   /** Offers a "new tab" button after the tabs. */
@@ -60,6 +63,7 @@ export function WorkspaceTabStrip({
   label,
   embedded = false,
   tone = 'documents',
+  size = 'sm',
   fill = false,
   onAdd,
   addLabel,
@@ -72,6 +76,7 @@ export function WorkspaceTabStrip({
       className={className ? `${styles.strip} ${className}` : styles.strip}
       data-embedded={embedded || undefined}
       data-tone={tone}
+      data-size={size}
       data-fill={fill || undefined}
       data-testid={testId}
     >
@@ -107,6 +112,8 @@ export interface WorkspaceTabProps extends Omit<HTMLAttributes<HTMLDivElement>, 
   /** The tab's label. */
   title: ReactNode;
   icon?: ReactNode;
+  /** A word in a {@link Badge} after the title, such as “New”: part of the tab's name. */
+  badge?: string;
   /** The trigger's tooltip. */
   hint?: string;
   /**
@@ -114,6 +121,9 @@ export interface WorkspaceTabProps extends Omit<HTMLAttributes<HTMLDivElement>, 
    * that has one row for its tabs and its verbs together.
    */
   iconOnly?: boolean;
+  /** The id of the panel it shows, for a strip whose owner has one. */
+  panelId?: string;
+  /** Not to be chosen now. */
   disabled?: boolean;
   /** Being dragged to a new place. */
   dragging?: boolean;
@@ -136,8 +146,10 @@ export function WorkspaceTab({
   value,
   title,
   icon,
+  badge,
   hint,
   iconOnly = false,
+  panelId,
   disabled,
   dragging = false,
   editor,
@@ -147,11 +159,26 @@ export function WorkspaceTab({
   return (
     <div className={styles.tab} data-dragging={dragging || undefined} {...wrapper}>
       {editor ?? (
-        <Tabs.Trigger value={value} className={styles.trigger} title={hint} disabled={disabled}>
+        <Tabs.Trigger
+          value={value}
+          className={styles.trigger}
+          title={hint}
+          // Radix would name a panel of its own (`Tabs.Content`), which no strip has.
+          aria-controls={panelId}
+          disabled={disabled}
+        >
           {icon}
-          <span className={styles.title} data-hidden={(iconOnly && icon !== undefined) || undefined}>
+          <span
+            className={styles.title}
+            data-hidden={(iconOnly && icon !== undefined) || undefined}
+          >
             {title}
           </span>
+          {badge !== undefined && (
+            <span className={styles.badge}>
+              <Badge>{badge}</Badge>
+            </span>
+          )}
         </Tabs.Trigger>
       )}
       {close}

@@ -98,10 +98,7 @@ function divide(piece: Piece, flap: Flap, index: number): Piece[] {
  * hidden (alpha 0) stay in the base untouched; nothing they could contribute
  * to the flap would be drawn.
  */
-export function splitStrokesAtFolds(
-  strokes: StrokeGeometry,
-  flaps: readonly Flap[]
-): SplitStrokes {
+export function splitStrokesAtFolds(strokes: StrokeGeometry, flaps: readonly Flap[]): SplitStrokes {
   const pieces: Piece[] = [];
   for (let i = 0; i < strokes.count; i += 1) {
     const piece: Piece = {
@@ -125,7 +122,10 @@ export function splitStrokesAtFolds(
   }
   const staying = pieces.filter((piece) => piece.flap < 0);
   const moving = pieces.filter((piece) => piece.flap >= 0);
-  return { base: pack(strokes, staying), flap: { ...pack(strokes, moving), flap: flapsOf(moving) } };
+  return {
+    base: pack(strokes, staying),
+    flap: { ...pack(strokes, moving), flap: flapsOf(moving) },
+  };
 }
 
 function flapsOf(pieces: readonly Piece[]): Uint8Array {

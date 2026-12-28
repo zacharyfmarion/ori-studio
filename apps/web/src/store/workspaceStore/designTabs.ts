@@ -304,7 +304,8 @@ export function selectTreemakerDesign(
   state: DesignTabsSlice,
   designId: string = state.activeDesignId
 ): TreemakerDesignState | null {
-  const tab = designId === state.activeDesignId ? activeDesignTab(state) : designTabById(state, designId);
+  const tab =
+    designId === state.activeDesignId ? activeDesignTab(state) : designTabById(state, designId);
   return tab?.kind === 'treemaker' ? tab.treemaker : null;
 }
 
@@ -349,7 +350,10 @@ export function selectToolMode(state: DesignTabsSlice): ToolMode {
   return selectTreemakerDesignOrEmpty(state).toolMode;
 }
 
-export function selectSymmetryAuthoringPairs(state: DesignTabsSlice, designId?: string): SymmetryAuthoringPair[] {
+export function selectSymmetryAuthoringPairs(
+  state: DesignTabsSlice,
+  designId?: string
+): SymmetryAuthoringPair[] {
   return selectTreemakerDesignOrEmpty(state, designId).symmetryAuthoringPairs;
 }
 
@@ -432,7 +436,8 @@ export function selectBoxPleatDesign(
   state: DesignTabsSlice,
   designId: string = state.activeDesignId
 ): BoxPleatDesignState | null {
-  const tab = designId === state.activeDesignId ? activeDesignTab(state) : designTabById(state, designId);
+  const tab =
+    designId === state.activeDesignId ? activeDesignTab(state) : designTabById(state, designId);
   return tab?.kind === 'box-pleat' ? tab.boxPleat : null;
 }
 
@@ -654,10 +659,7 @@ export function singleBoxPleatDesignTab(
 }
 
 /** A one-tab workspace authoring `kind`. Seeds the initial state and tests. */
-export function singleDesignTab(
-  kind: DesignKindId | null = null,
-  title?: string
-): DesignTabsSlice {
+export function singleDesignTab(kind: DesignKindId | null = null, title?: string): DesignTabsSlice {
   const tab = createDesignTab([], { kind, title });
   return { designTabs: [tab], activeDesignId: tab.id };
 }

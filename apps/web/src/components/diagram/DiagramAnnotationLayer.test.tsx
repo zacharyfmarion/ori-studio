@@ -2,7 +2,10 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import { annotationDrawing } from '../../diagram/annotate/annotationPrimitives';
-import { DEFAULT_DIAGRAM_STYLE, type KnownDiagramAnnotation } from '../../diagram/document/diagramDocument';
+import {
+  DEFAULT_DIAGRAM_STYLE,
+  type KnownDiagramAnnotation,
+} from '../../diagram/document/diagramDocument';
 import { DiagramAnnotationLayer } from './DiagramAnnotationLayer';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -25,19 +28,34 @@ afterEach(() => {
 });
 
 /** 'A' at 9 pt on a grey back's right edge, at 1000 px: its halo reaches either side of it. */
-const ACROSS: KnownDiagramAnnotation = { id: 'a', kind: 'label', from: [1, 0.5], to: [1, 0.5], text: 'A', halo: true, sizePt: 9 };
+const ACROSS: KnownDiagramAnnotation = {
+  id: 'a',
+  kind: 'label',
+  from: [1, 0.5],
+  to: [1, 0.5],
+  text: 'A',
+  halo: true,
+  sizePt: 9,
+};
 
 describe('DiagramAnnotationLayer', () => {
   it('paints a halo across the sheet’s edge with a pattern of its own, in each layer that draws it', () => {
-    const drawing = annotationDrawing([ACROSS], { width: 1, height: 1 }, 1000, DEFAULT_DIAGRAM_STYLE, null, {
-      outline: [
-        [0, 0],
-        [1, 0],
-        [1, 1],
-        [0, 1],
-      ],
-      back: true,
-    });
+    const drawing = annotationDrawing(
+      [ACROSS],
+      { width: 1, height: 1 },
+      1000,
+      DEFAULT_DIAGRAM_STYLE,
+      null,
+      {
+        outline: [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 1],
+        ],
+        back: true,
+      }
+    );
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
@@ -54,9 +72,12 @@ describe('DiagramAnnotationLayer', () => {
         </svg>
       )
     );
-    const patterns = (layer: string) => [...host!.querySelectorAll(`[data-layer="${layer}"] pattern`)].map((pattern) => pattern.id);
+    const patterns = (layer: string) =>
+      [...host!.querySelectorAll(`[data-layer="${layer}"] pattern`)].map((pattern) => pattern.id);
     const strokes = (layer: string) =>
-      [...host!.querySelectorAll(`[data-layer="${layer}"] text`)].map((text) => text.getAttribute('stroke'));
+      [...host!.querySelectorAll(`[data-layer="${layer}"] text`)].map((text) =>
+        text.getAttribute('stroke')
+      );
     const [one, two] = [patterns('one'), patterns('two')];
     expect(one).toHaveLength(1);
     expect(two).toHaveLength(1);

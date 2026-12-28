@@ -63,7 +63,11 @@ describe('publishing a share that is dismissed mid-flight', () => {
 
     release(
       new Response(
-        JSON.stringify({ id: 'a3bK9xmQ', url: 'https://ori.studio/s/a3bK9xmQ', thumbnailUploadToken: 'tok' }),
+        JSON.stringify({
+          id: 'a3bK9xmQ',
+          url: 'https://ori.studio/s/a3bK9xmQ',
+          thumbnailUploadToken: 'tok',
+        }),
         { status: 200, headers: { 'Content-Type': 'application/json' } }
       )
     );
@@ -75,7 +79,11 @@ describe('publishing a share that is dismissed mid-flight', () => {
   it('still records the URL on a draft that is left open', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(
-        JSON.stringify({ id: 'a3bK9xmQ', url: 'https://ori.studio/s/a3bK9xmQ', thumbnailUploadToken: 'tok' }),
+        JSON.stringify({
+          id: 'a3bK9xmQ',
+          url: 'https://ori.studio/s/a3bK9xmQ',
+          thumbnailUploadToken: 'tok',
+        }),
         { status: 200, headers: { 'Content-Type': 'application/json' } }
       )
     );

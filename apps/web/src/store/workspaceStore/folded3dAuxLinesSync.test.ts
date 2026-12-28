@@ -55,7 +55,10 @@ const refresh = vi.fn();
 function withAux(...aux: [number, number, number, number][]): Slice['oristudioCpDocument'] {
   return {
     handle: 4,
-    geometry: geometry([...PATTERN, ...aux.map((s) => [...s, 3] as [number, number, number, number, number])]),
+    geometry: geometry([
+      ...PATTERN,
+      ...aux.map((s) => [...s, 3] as [number, number, number, number, number]),
+    ]),
   } as unknown as Slice['oristudioCpDocument'];
 }
 

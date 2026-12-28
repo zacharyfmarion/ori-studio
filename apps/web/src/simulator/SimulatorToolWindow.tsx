@@ -18,22 +18,37 @@ import styles from './SimulatorToolWindow.module.css';
  *
  * Mounted outside `.simulator-panel__body` in the React tree. The window is
  * portaled, and portal events still bubble through React: inside the body a
- * right click on the window would open the viewport's context menu.
+ * right click on the window would open the viewport's context menu. A host
+ * other than Simulate says where its workspace keeps the window's collapse,
+ * whether the pane beside it has fields the overhang would cover (`inside`),
+ * and whether it starts collapsed: Diagram Pose's, beside the Step pane, and
+ * collapsed on a phone.
  */
 export function SimulatorToolWindow({
   container,
   model,
+  collapseKey = STORAGE_KEYS.simulatorToolHintCollapsed,
+  inside = false,
+  startsCollapsed = false,
 }: {
   /** The viewport cell the window anchors to. */
   container: HTMLElement | null;
   model: SimulatorToolWindowModel | null;
+  /** The workspace's collapse preference (`ToolHintWindow`): Simulate's unless given. */
+  collapseKey?: string;
+  /** Kept on the viewport's side of the seam (`toolHintPlacement`). */
+  inside?: boolean;
+  /** Collapsed until someone opens it, while that preference is unset (`ToolHintWindow`). */
+  startsCollapsed?: boolean;
 }) {
   const { t } = useTranslation();
   if (!model) return null;
   return (
     <ToolHintWindow
       container={container}
-      collapseKey={STORAGE_KEYS.simulatorToolHintCollapsed}
+      collapseKey={collapseKey}
+      inside={inside}
+      startsCollapsed={startsCollapsed}
       title={model.title}
       meta={model.meta}
       ariaLabel={t('panels:simulator.tools.windowLabel', 'Simulator tool options')}
@@ -41,7 +56,12 @@ export function SimulatorToolWindow({
       {model.needsPins && (
         <div className={styles.section}>
           <p className={styles.notice}>{model.needsPins.text}</p>
-          <Button size="sm" variant="secondary" className={styles.action} onClick={model.needsPins.pin}>
+          <Button
+            size="sm"
+            variant="secondary"
+            className={styles.action}
+            onClick={model.needsPins.pin}
+          >
             {model.needsPins.pinLabel}
           </Button>
         </div>
@@ -71,14 +91,24 @@ export function SimulatorToolWindow({
       )}
       {model.pins && (
         <div className={styles.section}>
-          <Button size="sm" variant="secondary" className={styles.action} onClick={model.pins.clear}>
+          <Button
+            size="sm"
+            variant="secondary"
+            className={styles.action}
+            onClick={model.pins.clear}
+          >
             {model.pins.clearLabel}
           </Button>
         </div>
       )}
       {model.pose && (
         <div className={styles.section}>
-          <Button size="sm" variant="secondary" className={styles.action} onClick={model.pose.springBack}>
+          <Button
+            size="sm"
+            variant="secondary"
+            className={styles.action}
+            onClick={model.pose.springBack}
+          >
             {model.pose.springBackLabel}
           </Button>
         </div>

@@ -25,16 +25,12 @@ export type PaperDisplayPen = 'mountainFolds' | 'valleyFolds' | 'edges';
  * is Settings ▸ Paper's, edited there and nowhere else.
  */
 export type PaperDisplayRow =
-  | 'paper.front'
-  | 'paper.back'
-  | PaperDisplayPen
-  | 'foldsAsEdges'
-  | 'light';
+  'paper.front' | 'paper.back' | PaperDisplayPen | 'foldsAsEdges' | 'light';
 
 /**
  * Which surface edits the display style through this binding, as `paper
- * style changed` names it. Settings ▸ Paper edits either slot, through its
- * own binding (`usePaperSettings`).
+ * style changed` names it. Settings ▸ Paper has a binding of its own
+ * (`usePaperStyles`).
  */
 export type PaperDisplayStyleSource = Exclude<PaperStyleEditSource, 'settings'>;
 
@@ -114,7 +110,7 @@ export function usePaperDisplayStyle(
   const adjusting = useRef(new Set<PaperStyleField>());
   return useMemo(() => {
     const changed = (field: PaperStyleField) =>
-      track(ANALYTICS_EVENTS.paperStyleChanged, { source, slot: 'display', field });
+      track(ANALYTICS_EVENTS.paperStyleChanged, { source, field });
     const endAdjustment = () => {
       adjusting.current.clear();
     };
@@ -133,11 +129,11 @@ export function usePaperDisplayStyle(
       style,
       setPaperColor: (side, color) => {
         count(side);
-        setField('display', side, color);
+        setField(side, color);
       },
       setPenColor: (pen, color) => {
         count(pen);
-        setField('display', pen, { ...style[pen], color });
+        setField(pen, { ...style[pen], color });
         // Under a mono style the fold pens *are* the edge ink: a new edge
         // colour re-applies the mode so they keep following it, rather than
         // staying on the old ink and reading as custom.
@@ -146,16 +142,16 @@ export function usePaperDisplayStyle(
         const next = applyCreaseStyle({ ...style, edges: { ...style.edges, color } }, mode);
         count('mountainFolds');
         count('valleyFolds');
-        setField('display', 'mountainFolds', next.mountainFolds);
-        setField('display', 'valleyFolds', next.valleyFolds);
+        setField('mountainFolds', next.mountainFolds);
+        setField('valleyFolds', next.valleyFolds);
       },
       setFoldsAsEdges: (on) => {
         once('foldsAsEdges');
-        setField('display', 'foldsAsEdges', on);
+        setField('foldsAsEdges', on);
       },
       setLighting: (enabled) => {
         once('light');
-        setField('display', 'light', { ...style.light, enabled });
+        setField('light', { ...style.light, enabled });
       },
       endAdjustment,
       reset: () => {
@@ -169,7 +165,7 @@ export function usePaperDisplayStyle(
           changed(field);
           fields = withPaperStyleOverride(fields, field, value);
         }
-        if (fields) setFields('display', fields);
+        if (fields) setFields(fields);
       },
     };
   }, [source, rows, style, setField, setFields]);

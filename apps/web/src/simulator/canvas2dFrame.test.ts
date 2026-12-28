@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EDGE_BOUNDARY_A, EDGE_CODE, type RenderSettings } from '@treemaker/origami-simulator';
+import {
+  EDGE_CODE,
+  packCreaseRuns,
+  type CreaseRun,
+  type RenderSettings,
+} from '@treemaker/origami-simulator';
 import {
   drawFrame,
   drawnCameraOf,
@@ -81,7 +86,7 @@ const MODEL: SimulatorRenderModel = {
   ],
   edgesAssignment: ['B', 'B', 'B'],
   edgeCodes: new Uint8Array([EDGE_CODE.border, EDGE_CODE.border, EDGE_CODE.border]),
-  edgeBoundary: new Uint8Array([0, 0, 0]),
+  creaseRuns: new Float32Array(9),
   facesEdges: [[0, 1, 2]],
   sheet: 2,
   faceGroups: new Int32Array([0]),
@@ -112,7 +117,7 @@ const SPLIT_MODEL: SimulatorRenderModel = {
     EDGE_CODE.border,
     EDGE_CODE.aux,
   ]),
-  edgeBoundary: new Uint8Array([0, 0, 0, 0, EDGE_BOUNDARY_A]),
+  creaseRuns: splitRuns({ before: 0, after: 0, onBoundary: [true, false] }),
   facesEdges: [
     [0, 4, 3],
     [1, 2, 4],
@@ -121,6 +126,11 @@ const SPLIT_MODEL: SimulatorRenderModel = {
   // Split by an aux crease, not a triangulation diagonal: two faces.
   faceGroups: new Int32Array([0, 1]),
 };
+/** The split sheet's crease runs: `aux` its one aux edge's. */
+function splitRuns(aux: CreaseRun): Float32Array {
+  return packCreaseRuns([null, null, null, null, aux])!;
+}
+
 // The split sheet's positions: vertex 3 at the middle of the base.
 const SPLIT_SHEET = frameOf([-1, 0, -1, 1, 0, -1, -1, 0, 1, 0, 0, -1]);
 
@@ -140,7 +150,7 @@ const KINDS_MODEL: SimulatorRenderModel = {
     EDGE_CODE.border,
     EDGE_CODE.mountain,
   ]),
-  edgeBoundary: new Uint8Array([0, 0, 0, 0, 0]),
+  creaseRuns: new Float32Array(15),
 };
 
 function frameOf(positions: number[]): SimulatorFrameView {
@@ -218,12 +228,26 @@ describe('drawFrame', () => {
   it('shades a face from the light direction on the settings, with the shared band', () => {
     // Light along the line of sight: the face is square to it, so the band tops
     // out (0.74 + 0.3 + 0.04 = 1.08) and the grey lifts to 0.54.
-    drawFrame(canvas, MODEL, FACING_SHEET, VIEW, paintWith({ lightDir: [0, 0, 1] }), EMPTY_HIGHLIGHTS);
+    drawFrame(
+      canvas,
+      MODEL,
+      FACING_SHEET,
+      VIEW,
+      paintWith({ lightDir: [0, 0, 1] }),
+      EMPTY_HIGHLIGHTS
+    );
     expect(centrePixel()).toEqual([138, 138, 138]);
 
     // Light in the screen plane: no diffuse term, only the ambient and the
     // facing lift (0.78), so the same grey darkens to 0.39.
-    drawFrame(canvas, MODEL, FACING_SHEET, VIEW, paintWith({ lightDir: [1, 0, 0] }), EMPTY_HIGHLIGHTS);
+    drawFrame(
+      canvas,
+      MODEL,
+      FACING_SHEET,
+      VIEW,
+      paintWith({ lightDir: [1, 0, 0] }),
+      EMPTY_HIGHLIGHTS
+    );
     expect(centrePixel()).toEqual([99, 99, 99]);
   });
 
@@ -250,7 +274,10 @@ describe('drawFrame', () => {
 
   it('tints a pinned face toward the highlight colour, by the mix the GPU pass uses', () => {
     const tint = paintWith({ lighting: false, highlightColor: [0, 0, 1], highlightMix: 0.5 });
-    drawFrame(canvas, MODEL, FACING_SHEET, VIEW, tint, { ...EMPTY_HIGHLIGHTS, pinned: new Set([0]) });
+    drawFrame(canvas, MODEL, FACING_SHEET, VIEW, tint, {
+      ...EMPTY_HIGHLIGHTS,
+      pinned: new Set([0]),
+    });
     // Half way from the 128 grey to pure blue.
     expect(centrePixel()).toEqual([64, 64, 192]);
 
@@ -452,6 +479,54 @@ describe('drawFrame edges', () => {
     // midpoint; the four borders never erode.
     expect(strokes()).toHaveLength(4);
   });
+
+  it('pulls in the same end whichever way a triangle walks the edge', () => {
+    // Paper seen through draws each triangle's sides as it goes, so the aux
+    // line is stroked twice: from the base by one triangle, to it by the other.
+    const aux: number[][] = [];
+    const last = (method: unknown) =>
+      (method as { mock: { calls: number[][] } }).mock.calls.at(-1)!;
+    recorded.ctx.stroke = vi.fn(() => {
+      if (recorded.ctx.strokeStyle !== 'rgb(0 255 0)') return;
+      aux.push([...last(recorded.ctx.moveTo), ...last(recorded.ctx.lineTo)]);
+    });
+    drawFrame(
+      canvas,
+      SPLIT_MODEL,
+      SPLIT_SHEET,
+      VIEW,
+      paintWith({ showEdges: true, showAux: true, auxColor, erode: 0.1, faceAlpha: 0.5 }),
+      EMPTY_HIGHLIGHTS
+    );
+    expect(aux).toHaveLength(2);
+    const [first, second] = aux as [number[], number[]];
+    [second[2]!, second[3]!, second[0]!, second[1]!].forEach((value, i) =>
+      expect(value).toBeCloseTo(first[i]!, 6)
+    );
+  });
+
+  it('leaves out an aux crease too short to read as a line, and keeps a piece of a longer one', () => {
+    const strokesOf = (aux: CreaseRun) => {
+      recorded = recordingContext(720, 720);
+      vi.spyOn(canvas, 'getContext').mockImplementation(
+        () => recorded.ctx as unknown as ReturnType<HTMLCanvasElement['getContext']>
+      );
+      // The aux line, √5 long, is 0.56% of this sheet's side.
+      drawFrame(
+        canvas,
+        { ...SPLIT_MODEL, sheet: 400, creaseRuns: splitRuns(aux) },
+        SPLIT_SHEET,
+        VIEW,
+        paintWith({ showFaces: false, showEdges: true, showAux: true, auxColor }),
+        EMPTY_HIGHLIGHTS
+      );
+      return strokes().length;
+    };
+    const onBoundary: [boolean, boolean] = [false, false];
+    // The four borders, no longer than it, are drawn either way.
+    expect(strokesOf({ before: 0, after: 0, onBoundary })).toBe(4);
+    expect(strokesOf({ before: 0.5, after: 0.5, onBoundary })).toBe(5);
+  });
 });
 
 describe('drawFrame framing', () => {
@@ -465,7 +540,14 @@ describe('drawFrame framing', () => {
     const before = drawnCameraOf(canvas);
 
     now.mockReturnValue(1000);
-    drawFrame(canvas, MODEL, { ...GROWN, framingHeld: true }, VIEW, paintWith({}), EMPTY_HIGHLIGHTS);
+    drawFrame(
+      canvas,
+      MODEL,
+      { ...GROWN, framingHeld: true },
+      VIEW,
+      paintWith({}),
+      EMPTY_HIGHLIGHTS
+    );
     expect(drawnCameraOf(canvas)).toEqual(before);
 
     now.mockReturnValue(2000);

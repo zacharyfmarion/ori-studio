@@ -29,9 +29,27 @@
  * Pure types and constants: no React, no store, no wasm.
  */
 
-import type { FoldCompletionChoice, FoldDirection, FoldModelLine } from '../document/foldSequenceDocument';
-import type { FoldCompoundFingerprinted, FoldCompoundLanded, FoldCompoundReportBase } from './foldEngineCompoundWire';
-import type { FoldLetter, FoldModelPoint } from './foldEngineWire';
+import type {
+  FoldCompletionChoice,
+  FoldDirection,
+  FoldModelLine,
+  FoldSwivelValleyMountainOp,
+  FoldSwivelValleyOn,
+  FoldVertexOp,
+} from '../document/foldSequenceDocument';
+import type {
+  FoldCompoundFingerprinted,
+  FoldCompoundLanded,
+  FoldCompoundReportBase,
+} from './foldEngineCompoundWire';
+import type { FoldLetter, FoldModelPoint, FoldToolValleyPicks } from './foldEngineWire';
+
+/**
+ * A vertex op as the bridge folds it: the document's, and a swivel by its
+ * valley and mountain as the tools first ask about it, with the points its
+ * valley was clicked through.
+ */
+export type FoldEngineVertexOp = FoldVertexOp | (FoldSwivelValleyMountainOp & FoldToolValleyPicks);
 
 /** Which vertex fold a report is (`VertexFoldKind`). */
 export type FoldVertexFoldKind = 'squash' | 'petal' | 'rabbit_ear' | 'swivel';
@@ -92,6 +110,26 @@ export interface FoldSquashAnalysis {
   /** The wedge from the hinge to the spine, radians, and the target's share of it. */
   wedge: number;
   share: number;
+  /**
+   * The flap's layers at the flap point — 2, or more when its walls are
+   * several plies each — and how many of them, from the direction's side,
+   * lie above where it opens (`FoldSquashOp`'s `opening`). Absent in a test
+   * double: two layers, opening under the first.
+   */
+  layers?: number;
+  opening?: number;
+  /**
+   * How many pockets on one lower layer squash together: 1 for a flap alone.
+   * Several share one crease, so their spine lands on the hinge line only:
+   * no target is offered. Absent in a test double: one.
+   */
+  pockets?: number;
+  /**
+   * A closed pocket, its walls joined on the hinge too: opened deeper than
+   * the first flap at the click, it takes no spine target either. Absent in
+   * a test double: false.
+   */
+  closed?: boolean;
 }
 
 /**
@@ -101,18 +139,27 @@ export interface FoldSquashAnalysis {
 export interface FoldPetalAnalysis {
   /** H, in the parent's model frame. */
   line: FoldModelLine;
-  /** H's ends on the flap's folded edges, and the corner the kite creases meet at. */
+  /** H's ends on the flap's folded edges, and the corner the top layer's kite creases meet at: the kite that lifts. */
   ends: [FoldModelPoint, FoldModelPoint];
   corner: FoldModelPoint;
-  /** The kite creases from each end: precreased, or — H named by its ends — the bisector of H and the folded edge there. */
+  /** The top layer's kite creases from each end: precreased, or — H named by its ends — the bisector of H and the folded edge there. */
   kites: [FoldModelLine, FoldModelLine];
+  /**
+   * The second layer's kite creases (in `kites`' order) and their corner: the
+   * top layer's own where the layers end together, as on the bird base; on a
+   * doubled flap (a squashed one, as the frog base's) they run on to the
+   * second layer's own corner. Optional only so an analysis written before
+   * them still types.
+   */
+  second_corner?: FoldModelPoint;
+  second_kites?: [FoldModelLine, FoldModelLine];
   /** The parent's faces of the top and second layers: below H, or across it where H is not creased. */
   top: number[];
   second: number[];
   /**
    * What the fold creases itself (H named by its ends): H where it crosses
-   * the top layer, and each kite crease (in `kites`' order) where it crosses
-   * the top two layers. All false over precreases, and always for H named by
+   * the top layer, and at each end (in `kites`' order) a kite crease where it
+   * crosses its layer. All false over precreases, and always for H named by
    * a crease. The bridge always sends both; they are optional only so an
    * analysis written before them still types.
    */
@@ -129,6 +176,8 @@ export interface FoldFanAnalysis {
   candidates: FoldModelPoint[];
   /** The candidate the op's emergent ray names. */
   emergent: number | null;
+  /** The other rabbit-ear anchor would keep more connected sheet area stationary. */
+  prefers_other_anchor?: boolean;
   /** The layers the creases cut, the first nearest the side the direction names. */
   layers: number[];
 }
@@ -240,6 +289,21 @@ export interface FoldSwivelValleyMountainAnalysis {
   layers: number[];
   regions: FoldSwivelRegion[];
   fold: FoldSwivelFold;
+  /**
+   * A swivel's: where one of its creases runs on to another folded edge —
+   * the other end, where a second swivel can share it. Two swivels made
+   * together's (`otherEnd`): the second's vertex and the crease they share.
+   * Absent when there is none.
+   */
+  other_end?: FoldSwivelOtherEndAnalysis;
+}
+
+/** Which crease a second swivel shares (`SwivelOtherEnd`): the valley or the mountain on the layer in front, or the crease behind. */
+export type FoldSwivelShared = 'valley' | 'mountain' | 'behind';
+
+export interface FoldSwivelOtherEndAnalysis {
+  vertex: FoldModelPoint;
+  shared: FoldSwivelShared;
 }
 
 export type FoldVertexAnalysis =
@@ -274,6 +338,12 @@ export interface FoldVertexAnalysed {
    */
   emergents: boolean[];
   /**
+   * A squash of a flap whose walls are several plies: per opening, 1 to the
+   * analysis' `layers` − 1, whether it lands, its other inputs as asked.
+   * Absent for a two-layer flap and the other folds.
+   */
+  openings?: boolean[];
+  /**
    * A swivel on a folded edge's: valley, then mountain, as the viewer sees
    * them, each whether the fold lands that way, of the kind asked. Absent
    * for the other folds.
@@ -286,15 +356,44 @@ export interface FoldVertexAnalysed {
    * for the other folds.
    */
   kinds?: [boolean, boolean][];
+  /**
+   * A swivel by its valley and mountain whose valley reads two ways — on the
+   * layer that faces the viewer, or as the crease on the layer behind
+   * (`FoldSwivelValleyMountainOp`'s `valleyOn`): per reading, in front then
+   * behind (`FOLD_SWIVEL_VALLEYS`), whether it lands, its kind as answered.
+   * With its other end, the second swivel's, unless its valley is the
+   * first's. Absent otherwise.
+   */
+  valleys?: boolean[];
+  /**
+   * With `valleys`, the reading this answer is for: the one asked, or the
+   * other where the one asked was refused before the engine could describe
+   * it — which the step must store.
+   */
+  valley_on?: FoldSwivelValleyOn;
+  /** With `valleys`, the reading the points the valley was picked by name, when they all name one. */
+  valley_picked?: FoldSwivelValleyOn;
   /** Null when it lands with one order, or is refused (the preview says why). */
   orders: FoldVertexOrders | null;
+  /**
+   * A squash refused as asked that lands opened deeper (a closed pocket):
+   * the analysis and orders are for `analysis.opening`, which the step must
+   * store, and `openings` lists every depth that lands. Absent otherwise.
+   */
+  deeper?: true;
 }
 
 // ---------------------------------------------------------------------------
 // Refusals the tools read the fields of (`FoldRefusal`'s vertex block)
 
 /** Why there is no flap to squash at a point (`NoFlap`). */
-export type FoldNoFlap = 'single_layer' | 'no_spine' | 'no_hinge' | 'upper_not_hinged' | 'hinge_off_spine';
+export type FoldNoFlap =
+  | 'single_layer'
+  | 'no_spine'
+  | 'no_hinge'
+  | 'upper_not_hinged'
+  | 'hinge_off_spine'
+  | 'opening_outside';
 
 /**
  * Which crease of a petal fold is not precreased (`PetalCrease`). H named by
@@ -316,7 +415,8 @@ export type FoldNoPetal = 'no_ends' | 'no_corner';
  *   `corner` (model frame), but the flap reaches past it; `faces` are the
  *   paper beyond. H lies too near the flap's closed point.
  */
-export type FoldNoPetalDetail = { kind: 'misses_flap' } | { kind: 'past_corner'; corner: FoldModelPoint };
+export type FoldNoPetalDetail =
+  { kind: 'misses_flap' } | { kind: 'past_corner'; corner: FoldModelPoint };
 
 /**
  * A swivel's own refusals, in `FoldRefusal::code`'s order. By its edge, each

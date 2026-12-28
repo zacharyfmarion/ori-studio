@@ -116,8 +116,7 @@ export function useBpFlapResize(input: UseBpFlapResizeInput): BpFlapResize {
   const centre = useMemo(() => {
     if (!requestedCentre || !flap) return null;
     const box = bpFlapOuterBox(flap);
-    const middle =
-      requestedCentre.axis === 'x' ? box.x + box.width / 2 : box.y + box.height / 2;
+    const middle = requestedCentre.axis === 'x' ? box.x + box.width / 2 : box.y + box.height / 2;
     return Math.abs(middle - requestedCentre.at) < 1e-6 ? requestedCentre : null;
   }, [requestedCentre, flap]);
 

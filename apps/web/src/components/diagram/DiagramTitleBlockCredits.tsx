@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Minus, Pencil, Plus } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DiagramTitleBlockCredit } from '../../diagram/document/diagramDocument';
 import { Button } from '../ui/Button';
@@ -27,7 +27,6 @@ export function DiagramTitleBlockCredits({
   stepCount,
   hasStepCount,
   disabled = false,
-  nested = false,
   onAdd,
   onAddStepCount,
   onRemove,
@@ -41,8 +40,6 @@ export function DiagramTitleBlockCredits({
   /** Whether a credit follows the step count already. */
   hasStepCount: boolean;
   disabled?: boolean;
-  /** A step in, under the toggle the credits belong to (`FieldRow.nested`). */
-  nested?: boolean;
   onAdd: () => void;
   onAddStepCount: () => void;
   onRemove: (at: number) => void;
@@ -57,7 +54,10 @@ export function DiagramTitleBlockCredits({
   useEffect(() => {
     if (!focus) return;
     const at = focus.part === 'add' ? null : focus.at === 'last' ? credits.length - 1 : focus.at;
-    const selector = focus.part === 'add' ? '[data-credits-add]' : `[data-credit="${at}"] [data-credit-part="${focus.part}"]`;
+    const selector =
+      focus.part === 'add'
+        ? '[data-credits-add]'
+        : `[data-credit="${at}"] [data-credit-part="${focus.part}"]`;
     const target = group.current?.querySelector<HTMLElement>(selector);
     if (!target) return;
     target.focus();
@@ -66,7 +66,13 @@ export function DiagramTitleBlockCredits({
   const remove = (at: number) => {
     // The next credit's remove takes the focus where it was; past the end, the one before it, or Add Credit.
     const left = credits.length - 1;
-    setFocus(at < left ? { part: 'remove', at } : left > 0 ? { part: 'remove', at: left - 1 } : { part: 'add' });
+    setFocus(
+      at < left
+        ? { part: 'remove', at }
+        : left > 0
+          ? { part: 'remove', at: left - 1 }
+          : { part: 'add' }
+    );
     onRemove(at);
   };
   return (
@@ -78,7 +84,6 @@ export function DiagramTitleBlockCredits({
         'panels:diagram.pagePane.titleBlock.creditsHelp',
         'A row under the title: each credit prints its label over its value. A value can be the step count, kept up to date.'
       )}
-      nested={nested}
       disabled={disabled}
       role="group"
       aria-labelledby={headId}
@@ -87,13 +92,24 @@ export function DiagramTitleBlockCredits({
         <ol className={styles.list}>
           {credits.map((credit, at) => {
             const number = at + 1;
-            const value = t('panels:diagram.pagePane.titleBlock.creditValue', 'Value of credit {{number}}', { number });
+            const value = t(
+              'panels:diagram.pagePane.titleBlock.creditValue',
+              'Value of credit {{number}}',
+              { number }
+            );
             return (
               <li key={at} className={styles.credit} data-credit={at}>
                 <TextField
                   lines="one"
-                  label={t('panels:diagram.pagePane.titleBlock.creditLabel', 'Label of credit {{number}}', { number })}
-                  placeholder={t('panels:diagram.pagePane.titleBlock.creditLabelPlaceholder', 'Label')}
+                  label={t(
+                    'panels:diagram.pagePane.titleBlock.creditLabel',
+                    'Label of credit {{number}}',
+                    { number }
+                  )}
+                  placeholder={t(
+                    'panels:diagram.pagePane.titleBlock.creditLabelPlaceholder',
+                    'Label'
+                  )}
                   value={credit.label}
                   disabled={disabled}
                   data-credit-part="label"
@@ -103,7 +119,10 @@ export function DiagramTitleBlockCredits({
                   <TextField
                     lines="one"
                     label={value}
-                    placeholder={t('panels:diagram.pagePane.titleBlock.creditValuePlaceholder', 'Value')}
+                    placeholder={t(
+                      'panels:diagram.pagePane.titleBlock.creditValuePlaceholder',
+                      'Value'
+                    )}
                     value={credit.value}
                     disabled={disabled}
                     data-credit-part="value"
@@ -116,13 +135,21 @@ export function DiagramTitleBlockCredits({
                       lines="one"
                       readOnly
                       label={value}
-                      value={t('panels:diagram.pagePane.titleBlock.stepCount', 'Auto ({{number}})', { number: stepCount })}
+                      value={t(
+                        'panels:diagram.pagePane.titleBlock.stepCount',
+                        'Auto ({{number}})',
+                        { number: stepCount }
+                      )}
                       disabled={disabled}
                       data-credit-part="count"
                     />
                     <IconButton
                       size="sm"
-                      title={t('panels:diagram.pagePane.titleBlock.typeValue', 'Type a value for credit {{number}} instead', { number })}
+                      title={t(
+                        'panels:diagram.pagePane.titleBlock.typeValue',
+                        'Type a value for credit {{number}} instead',
+                        { number }
+                      )}
                       disabled={disabled}
                       onClick={() => {
                         setFocus({ part: 'value', at });
@@ -135,12 +162,16 @@ export function DiagramTitleBlockCredits({
                 )}
                 <IconButton
                   size="sm"
-                  title={t('panels:diagram.pagePane.titleBlock.removeCredit', 'Remove credit {{number}}', { number })}
+                  title={t(
+                    'panels:diagram.pagePane.titleBlock.removeCredit',
+                    'Remove credit {{number}}',
+                    { number }
+                  )}
                   disabled={disabled}
                   data-credit-part="remove"
                   onClick={() => remove(at)}
                 >
-                  <Minus size={14} aria-hidden="true" />
+                  <Trash2 size={14} aria-hidden="true" />
                 </IconButton>
               </li>
             );

@@ -33,9 +33,21 @@
  * Pure: no React, no store, no engine.
  */
 import { LineHitIndex, type IndexedSegment } from '../../cp-workspace/picking/lineHitIndex';
+import {
+  INSIDE_CONVEX_BOUNDED,
+  insideConvexBounds,
+} from '../../cp-workspace/picking/polygonContains';
+import { StackHitIndex, type StackHitCell } from '../../cp-workspace/picking/stackHitIndex';
 import type { Point } from '../../lib/geometry';
-import type { FoldRef, SheetPoint } from '../document/foldSequenceDocument';
-import type { FoldIsometry, FoldLandmarks, FoldPointSource, FoldScene, FoldSegmentLandmark } from '../engine/foldEngineWire';
+import type { FoldPaperSide, FoldRef, SheetPoint } from '../document/foldSequenceDocument';
+import type {
+  FoldIsometry,
+  FoldLandmarks,
+  FoldPointSource,
+  FoldScene,
+  FoldSegmentLandmark,
+} from '../engine/foldEngineWire';
+import type { FoldPlaneFrame } from '../engine/foldEngineSpatialWire';
 import {
   applyIsometry,
   boundsOf,
@@ -43,13 +55,37 @@ import {
   invertIsometry,
   toPair,
   toPoint,
-  type Bounds,
 } from './foldCanvasGeometry';
 import type { FoldStepSnap } from '../tools/foldToolRegistry';
 import type { FoldPaneSpreadMap } from './foldPaneSpreadMap';
+import { sheetGrid, type SheetBox } from './sheetGrid';
 
 /** Which pane a pick was made on. */
 export type FoldPaneId = 'folded' | 'crease-pattern';
+
+/**
+ * Where a pick on a 3D state was made (`implementation-plans/fold-3d-folds.md`,
+ * "Folding a 3D model"): the plane of the paper it is on, a sheet point inside
+ * the face under the pointer there, and the side of that face the eye saw.
+ * A fold happens in the plane of its first pick, and its letter is read on
+ * that face as seen then (`foldPlacedPickStamp`). Absent on a flat state.
+ */
+export interface FoldPickPlaced {
+  /** The plane, by its index among the state's planes. */
+  plane: number;
+  /** Strictly inside the face under the pointer: a 3D step's `on` (D4). */
+  on: SheetPoint;
+  /** The side of that face that faced the eye at the pick. */
+  seen: FoldPaperSide;
+  /** That face, by its index in the render model. */
+  face?: number;
+  /**
+   * For each plane of the state, by index, whether the eye saw it from its
+   * render frame's up at the pick (`FoldPlacedMap.seesUp`): which side of
+   * any paper faced the eye then, as D5's `up` reads it (`tools/needsUpRetry`).
+   */
+  seesUp?: readonly boolean[];
+}
 
 /**
  * Where a point lands: a landmark's kind — a crease mark's end, or where one
@@ -87,6 +123,8 @@ export interface FoldPointPick {
   fold?: FoldSegmentPick;
   /** The exact meeting point was chosen, rather than a fold on which the engine locates it. */
   foldLocation?: 'given';
+  /** On a 3D state: where it was picked. */
+  placed?: FoldPickPlaced;
 }
 
 /** A line reference: an edge, a fold or a crease, by its sheet ends. */
@@ -103,6 +141,8 @@ export interface FoldSegmentPick {
   sheet: readonly [SheetPoint, SheetPoint];
   /** Its image in the folded pane's scene frame. */
   scene: readonly [Point, Point];
+  /** On a 3D state: where it was picked. */
+  placed?: FoldPickPlaced;
 }
 
 /** A point clicked as it is: a free line's end. */
@@ -118,6 +158,10 @@ export interface FoldFreePick {
    * a free line's end may lie.
    */
   sheet: SheetPoint | null;
+  /** It snapped to a point landmark (`FoldPickRule.snapFree`), rather than lying where it was clicked. */
+  snapped?: true;
+  /** On a 3D state: where it was picked. */
+  placed?: FoldPickPlaced;
 }
 
 export type FoldPick = FoldPointPick | FoldSegmentPick | FoldFreePick;
@@ -136,17 +180,66 @@ export interface FoldHit {
   interval?: number;
   /** With Repeat in hand: the symmetry axis under the pointer, by its index among the verified ones (`repeatAxisAt`). */
   repeatAxis?: number;
+  /**
+   * With Repeat in hand, `repeatAxis` is the axis hovered, held while the
+   * pane cannot say what is under the pointer (`repeatAxisHit`): for the
+   * hover alone, so a click takes nothing.
+   */
+  held?: true;
+  /**
+   * On a 3D state, a pick made on another plane than the first pick's
+   * (`placed/foldPlacedPicking.ts`, `foldPlacedOpenPlanes`): the picks before
+   * it as they are on its plane, which taking it puts in their place.
+   */
+  retaken?: readonly FoldPick[];
+  /** With Collapse in hand: what a click sets (`FoldCollapseHit`). */
+  collapse?: FoldCollapseHit;
+  /** With Collapse's Hold still pin pressed: the paper a click holds still (`FoldCollapseHoldHit`). */
+  collapseHold?: FoldCollapseHoldHit;
+}
+
+/**
+ * The paper a click holds still with Collapse's Hold still pin pressed
+ * (`implementation-plans/fold-collapse-hold-still.md`): no pick, since
+ * nothing is located, so no dot follows the pointer; the piece under it is lit.
+ */
+export interface FoldCollapseHoldHit {
+  /** The sheet point under the pointer: where it is on the crease pattern, the top face's on the folded pane. */
+  sheet: SheetPoint;
+  /** The paper moving as one it is on, by its index among the Collapse's (`FoldCollapseHeld.pieces`); null when none is known. */
+  piece: number | null;
+}
+
+/**
+ * What a click with Collapse in hand sets: the piece under the pointer, read
+ * on the paper there (`implementation-plans/fold-collapse-lines-and-letters.md`).
+ */
+export interface FoldCollapseHit {
+  /** The piece under the pointer, by its index among the step's pieces. */
+  piece: number;
+  /** The paper under the pointer shows its front, as the letter in hand reads it there. */
+  frontUp: boolean;
+  /** Where the pane draws what the click sets, in the pane's frame: the hover lights these. */
+  lit: readonly (readonly [Point, Point])[];
+  /**
+   * With Crease through all layers on: the pieces lying on it in the other
+   * layers, which the click sets too, each by its index and whether it faces
+   * the other way (`collapsePiecesLyingOn`). None when absent.
+   */
+  lying?: readonly { piece: number; flip: boolean }[];
 }
 
 /**
  * The same thing under the pointer as a frame ago: by identity, or for a free
  * pick by position. Bare paper is the same hit wherever on it the pointer is,
- * over the same interval of a woven section: nothing drawn follows it there
- * (a click reads the point afresh), so a move across it re-renders nothing, as
- * a move along one crease does not.
+ * over the same interval of a woven section — or with Collapse's Hold still
+ * pin pressed, over the same piece: nothing drawn follows it there (a click
+ * reads the point afresh), so a move across it re-renders nothing, as a move
+ * along one crease does not.
  */
 export function sameFoldHit(a: FoldHit, b: FoldHit): boolean {
   if (a.pane !== b.pane || a.repeatAxis !== b.repeatAxis) return false;
+  if (a.collapseHold?.piece !== b.collapseHold?.piece) return false;
   if (a.pick === null || b.pick === null) return a.pick === b.pick && a.interval === b.interval;
   return samePick(a.pick, b.pick);
 }
@@ -154,8 +247,14 @@ export function sameFoldHit(a: FoldHit, b: FoldHit): boolean {
 export function samePick(a: FoldPick, b: FoldPick): boolean {
   if (a.kind === 'segment') return b.kind === 'segment' && a.edge === b.edge;
   if (a.kind === 'point') {
-    return b.kind === 'point' && a.sheet[0] === b.sheet[0] && a.sheet[1] === b.sheet[1] &&
-      a.provenance === b.provenance && a.foldLocation === b.foldLocation && a.pane === b.pane;
+    return (
+      b.kind === 'point' &&
+      a.sheet[0] === b.sheet[0] &&
+      a.sheet[1] === b.sheet[1] &&
+      a.provenance === b.provenance &&
+      a.foldLocation === b.foldLocation &&
+      a.pane === b.pane
+    );
   }
   return (
     b.kind === 'free' &&
@@ -167,10 +266,46 @@ export function samePick(a: FoldPick, b: FoldPick): boolean {
   );
 }
 
+/**
+ * A target a click snapped to: a point landmark, a line, or a free line's end
+ * that snapped to a point — never a point placed where the pointer is (a free
+ * end, or a point put down with the free-point key held).
+ */
+export function snappedPick(pick: FoldPick): boolean {
+  if (pick.kind === 'segment') return true;
+  if (pick.kind === 'point') return pick.provenance !== 'free';
+  return pick.snapped === true;
+}
+
+/**
+ * Two picks that name the same target, wherever and however each was
+ * clicked: the same sheet point, or a line with the same ends either way
+ * round. A free end off the paper is the same only where it lies.
+ */
+export function sameTarget(a: FoldPick, b: FoldPick): boolean {
+  if (a.kind === 'segment' || b.kind === 'segment') {
+    if (a.kind !== 'segment' || b.kind !== 'segment') return false;
+    const [p, q] = a.sheet;
+    const [r, s] = b.sheet;
+    return (sameSheet(p, r) && sameSheet(q, s)) || (sameSheet(p, s) && sameSheet(q, r));
+  }
+  if (a.sheet && b.sheet) return sameSheet(a.sheet, b.sheet);
+  return (
+    a.kind === 'free' &&
+    b.kind === 'free' &&
+    a.sheet === null &&
+    b.sheet === null &&
+    a.scene.x === b.scene.x &&
+    a.scene.y === b.scene.y
+  );
+}
+
 /** A pick as an axiom input (plan D6): a sheet point, a mark's resolved point, or an edge by its ends. */
 export function pickRef(pick: FoldPointPick | FoldSegmentPick): FoldRef {
   if (pick.kind === 'segment') return { kind: 'edge', a: pick.sheet[0], b: pick.sheet[1] };
-  return pick.mark !== null ? { kind: 'mark', at: pick.sheet, mark: pick.mark } : { kind: 'point', at: pick.sheet };
+  return pick.mark !== null
+    ? { kind: 'mark', at: pick.sheet, mark: pick.mark }
+    : { kind: 'point', at: pick.sheet };
 }
 
 // ---------------------------------------------------------------------------
@@ -180,12 +315,6 @@ export function pickRef(pick: FoldPointPick | FoldSegmentPick): FoldRef {
 export interface FoldMarkPoint {
   at: SheetPoint;
   mark: string;
-}
-
-interface IndexedSubface {
-  polygon: Point[];
-  box: Bounds;
-  stack: readonly number[];
 }
 
 interface PointCandidate {
@@ -199,7 +328,7 @@ interface PointCandidate {
 }
 
 /** One pane's targets, indexed. */
-interface PaneIndex {
+export interface PaneIndex {
   points: PointCandidate[];
   pointHits: LineHitIndex;
   segments: FoldSegmentPick[];
@@ -229,11 +358,29 @@ export interface FoldPickIndex {
   /** Model frame → scene, and back. */
   toScene: (model: Point) => Point;
   toModel: (scene: Point) => Point;
-  subfaces: IndexedSubface[];
+  /** The scene's subfaces, indexed in the scene frame: the cell and the stack under a point of the folded pane. */
+  stacks: StackHitIndex;
+  /** The same cells, in the scene's order (`stacks.cells`), for a pass over every one. */
+  subfaces: readonly StackHitCell[];
   folded: PaneIndex;
   creasePattern: PaneIndex;
   /** How the folded pane draws the paper when its layers are spread; null when it draws the scene as it is. */
   spread: FoldPaneSpreadMap | null;
+  /**
+   * On a 3D state, the plane this index reads (`placed/foldPlacedPicking.ts`):
+   * its scene frame is that plane's, and `toPane` puts a point of it where
+   * the folded pane draws it. Absent on a flat state.
+   */
+  placed?: FoldPickIndexPlane;
+}
+
+/** The plane a 3D state's pick index reads. */
+export interface FoldPickIndexPlane {
+  plane: number;
+  /** The plane's frame in the model (Fold's, as its landmarks give it): the index's scene frame, which a 3D analysis's line is in. */
+  frame: FoldPlaneFrame;
+  /** Where the folded pane draws a point of the plane's frame (the index's scene frame); null behind the eye. */
+  toPane: (point: Point) => Point | null;
 }
 
 const POINT_PRIORITY: Readonly<Record<FoldPointSource['kind'], FoldPointProvenance>> = {
@@ -245,17 +392,34 @@ const POINT_PRIORITY: Readonly<Record<FoldPointSource['kind'], FoldPointProvenan
 };
 
 function pointIndex(points: readonly PointCandidate[]): LineHitIndex {
-  return new LineHitIndex(points.map((point, k): IndexedSegment => ({ id: k + 1, a: point.at, b: point.at })));
+  return new LineHitIndex(
+    points.map((point, k): IndexedSegment => ({ id: k + 1, a: point.at, b: point.at }))
+  );
 }
 
 /** The visible stretches of a segment landmark — or a crease mark's part — along it from `a` (its `at[0]`) to `b`. */
-function visiblePortions(segment: Pick<FoldSegmentLandmark, 'visible'>, a: Point, b: Point): [Point, Point][] {
+function visiblePortions(
+  segment: Pick<FoldSegmentLandmark, 'visible'>,
+  a: Point,
+  b: Point
+): [Point, Point][] {
   const at = (t: number): Point => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
-  return segment.visible.flatMap(([from, to]) => (to - from > 1e-9 ? [[at(from), at(to)] as [Point, Point]] : []));
+  return segment.visible.flatMap(([from, to]) =>
+    to - from > 1e-9 ? [[at(from), at(to)] as [Point, Point]] : []
+  );
+}
+
+/** How far along the drawn segment `a → b` the point `x` (on it) lies, as a fraction: what its visible stretches are measured in. */
+function fractionAlongDrawn(a: Point, b: Point, x: Point): number {
+  const length2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+  return length2 > 0 ? ((x.x - a.x) * (b.x - a.x) + (x.y - a.y) * (b.y - a.y)) / length2 : 0.5;
 }
 
 /** Each segment's portions, indexed: `portionOf` says which segment an indexed id is part of. */
-function segmentIndex(portions: readonly [Point, Point][][]): { hits: LineHitIndex; portionOf: number[] } {
+function segmentIndex(portions: readonly (readonly [Point, Point][])[]): {
+  hits: LineHitIndex;
+  portionOf: number[];
+} {
   const indexed: IndexedSegment[] = [];
   const portionOf: number[] = [];
   portions.forEach((list, segment) => {
@@ -280,28 +444,89 @@ export function sheetToScene(scene: FoldScene, sheet: SheetPoint, epsilon = 1e-7
   return transform ? applyIsometry(transform, toPoint(sheet)) : null;
 }
 
-/** The first face whose paper holds a sheet point, with a transform to place it by; null off the sheet. */
-export function sheetFaceAt(scene: FoldScene, sheet: SheetPoint, epsilon = 1e-7): number | null {
-  const p = toPoint(sheet);
-  for (const [face, { points }] of scene.faces.entries()) {
-    const outline = points.map((vertex) => scene.sheet_points[vertex]);
-    if (outline.some((corner) => corner === undefined)) continue;
-    if (!insideConvex(outline as Point[], p, epsilon)) continue;
-    if (scene.face_transforms[face]) return face;
-  }
-  return null;
+/**
+ * A scene's faces as {@link sheetFaceAt} reads them at one epsilon: each
+ * face's sheet outline; a grid of the boxes outside which its test is false
+ * (`insideConvexBounds`), for the faces that can be the answer; and those no
+ * box bounds (a face with no corners, a sliver), which every point tests.
+ */
+interface SheetFaces {
+  outlines: readonly (Point[] | null)[];
+  near: (sheet: SheetPoint) => readonly number[];
+  everywhere: readonly number[];
 }
 
-/** The faces over a point of the scene, top first; empty off the paper. */
-function stackAt(subfaces: readonly IndexedSubface[], p: Point, epsilon = 0): readonly number[] {
-  for (const subface of subfaces) {
-    const { box } = subface;
-    if (p.x < box.minX - epsilon || p.x > box.maxX + epsilon || p.y < box.minY - epsilon || p.y > box.maxY + epsilon) {
-      continue;
-    }
-    if (insideConvex(subface.polygon, p, epsilon)) return subface.stack;
+/** How far past the sheet a face's box may reach before it is tested everywhere instead, as a share of the sheet. */
+const SHEET_REACH = 0.25;
+
+const sheetFaces = new WeakMap<FoldScene, Map<number, SheetFaces>>();
+
+function sheetFacesOf(scene: FoldScene, epsilon: number): SheetFaces {
+  let byEpsilon = sheetFaces.get(scene);
+  if (!byEpsilon) sheetFaces.set(scene, (byEpsilon = new Map()));
+  const known = byEpsilon.get(epsilon);
+  if (known) return known;
+  const outlines = scene.faces.map(({ points }) => {
+    const outline = points.map((vertex) => scene.sheet_points[vertex]);
+    return outline.some((corner) => corner === undefined) ? null : (outline as Point[]);
+  });
+  // Only a face with an outline and a transform is ever the answer.
+  const answers = outlines.map((outline, face) =>
+    outline && scene.face_transforms[face] ? outline : null
+  );
+  const sheet = boundsOf(answers.flatMap((outline) => outline ?? []));
+  const reach = sheet
+    ? SHEET_REACH * Math.max(sheet.maxX - sheet.minX, sheet.maxY - sheet.minY, epsilon)
+    : 0;
+  const boxes: (SheetBox | null)[] = [];
+  const everywhere: number[] = [];
+  answers.forEach((outline, face) => {
+    const box = outline ? insideConvexBounds(outline, epsilon) : null;
+    // A box far past the sheet (a near-sliver's) would stretch the grid over nothing: tested everywhere.
+    const fits =
+      box &&
+      sheet &&
+      box.minX >= sheet.minX - reach &&
+      box.minY >= sheet.minY - reach &&
+      box.maxX <= sheet.maxX + reach &&
+      box.maxY <= sheet.maxY + reach;
+    boxes.push(fits ? [box.minX, box.minY, box.maxX, box.maxY] : null);
+    if (outline && !fits) everywhere.push(face);
+  });
+  const faces = { outlines, near: sheetGrid(boxes, 0), everywhere };
+  byEpsilon.set(epsilon, faces);
+  return faces;
+}
+
+/**
+ * The first face whose paper holds a sheet point, with a transform to place
+ * it by; null off the sheet. The first in face order, as a scan of every
+ * face finds it: the faces near the point, and those tested everywhere,
+ * are the only ones whose test can take it, and they are tested in order.
+ */
+export function sheetFaceAt(scene: FoldScene, sheet: SheetPoint, epsilon = 1e-7): number | null {
+  const p = toPoint(sheet);
+  const { outlines, near, everywhere } = sheetFacesOf(scene, epsilon);
+  const holds = (face: number) => {
+    const outline = outlines[face];
+    return !!outline && insideConvex(outline, p, epsilon) && !!scene.face_transforms[face];
+  };
+  // A point past where the boxes speak (or not a number) is tested on every face, as it always was.
+  if (!(Math.abs(p.x) < INSIDE_CONVEX_BOUNDED && Math.abs(p.y) < INSIDE_CONVEX_BOUNDED)) {
+    for (let face = 0; face < outlines.length; face += 1) if (holds(face)) return face;
+    return null;
   }
-  return [];
+  const close = near(sheet);
+  let i = 0;
+  let j = 0;
+  while (i < close.length || j < everywhere.length) {
+    const face =
+      j === everywhere.length || (i < close.length && close[i]! < everywhere[j]!)
+        ? close[i++]!
+        : everywhere[j++]!;
+    if (holds(face)) return face;
+  }
+  return null;
 }
 
 /** Two drawn points the pane cannot tell apart: one target, the first named. */
@@ -337,17 +562,24 @@ function landmarkTargets(
   const targets: PointCandidate[] = [];
   for (const source of seen) {
     if (!spread) {
-      if (!targets.some((target) => sameSheet(target.sheet, source.sheet))) targets.push(candidate(source));
+      if (!targets.some((target) => sameSheet(target.sheet, source.sheet)))
+        targets.push(candidate(source));
       continue;
     }
     const drawn = spread.sheet(source.sheet) ?? at;
-    if (targets.some((target) => Math.hypot(target.at.x - drawn.x, target.at.y - drawn.y) <= SAME_DRAWN)) continue;
+    if (
+      targets.some(
+        (target) => Math.hypot(target.at.x - drawn.x, target.at.y - drawn.y) <= SAME_DRAWN
+      )
+    )
+      continue;
     targets.push({ ...candidate(source), at: drawn, scene: at });
   }
   return targets;
 }
 
-function sameSheet(a: SheetPoint, b: SheetPoint): boolean {
+/** Two sheet points that name the same point of the sheet. */
+export function sameSheet(a: SheetPoint, b: SheetPoint): boolean {
   return Math.abs(a[0] - b[0]) <= SAME_SHEET && Math.abs(a[1] - b[1]) <= SAME_SHEET;
 }
 
@@ -360,7 +592,11 @@ function sameSheet(a: SheetPoint, b: SheetPoint): boolean {
  * cell holds both, the earlier stays (the engine's order, then the edges'
  * middles). The spread pane parts such points, so it never asks this.
  */
-function onTopAtEachSpot(points: readonly PointCandidate[], scene: FoldScene, subfaces: readonly IndexedSubface[]): PointCandidate[] {
+function onTopAtEachSpot(
+  points: readonly PointCandidate[],
+  scene: FoldScene,
+  stacks: StackHitIndex
+): PointCandidate[] {
   const spots = new Map<string, number[]>();
   points.forEach((point, k) => {
     const key = `${Math.round(point.at.x / SAME_SHEET)},${Math.round(point.at.y / SAME_SHEET)}`;
@@ -368,7 +604,7 @@ function onTopAtEachSpot(points: readonly PointCandidate[], scene: FoldScene, su
     if (spot) spot.push(k);
     else spots.set(key, [k]);
   });
-  const paper = paperOf(scene, subfaces);
+  const paper = paperOf(scene, stacks);
   const kept: PointCandidate[] = [];
   for (const spot of spots.values()) {
     const here = spot.map((k) => points[k]!);
@@ -398,7 +634,7 @@ interface PaperAtSpot {
 }
 
 /** The scene's paper, asked about spot by spot ({@link PaperAtSpot}), each face's inverse taken once. */
-function paperOf(scene: FoldScene, subfaces: readonly IndexedSubface[]): { at: (at: Point) => PaperAtSpot } {
+function paperOf(scene: FoldScene, stacks: StackHitIndex): { at: (at: Point) => PaperAtSpot } {
   const inverses: (FoldIsometry | null)[] = [];
   // The face's sheet point at a spot of the scene: one of its corners exactly, where it is one.
   const sheetOf = (face: number, at: Point): SheetPoint | null => {
@@ -417,14 +653,7 @@ function paperOf(scene: FoldScene, subfaces: readonly IndexedSubface[]): { at: (
   };
   return {
     at: (at) => {
-      const cells = subfaces.filter(
-        ({ box, polygon }) =>
-          at.x >= box.minX - SAME_SHEET &&
-          at.x <= box.maxX + SAME_SHEET &&
-          at.y >= box.minY - SAME_SHEET &&
-          at.y <= box.maxY + SAME_SHEET &&
-          insideConvex(polygon, at, SAME_SHEET)
-      );
+      const cells = stacks.cellsAt(at, SAME_SHEET).map((cell) => stacks.cells[cell]!);
       return {
         sheets: () => {
           const sheets: SheetPoint[] = [];
@@ -448,7 +677,9 @@ function paperOf(scene: FoldScene, subfaces: readonly IndexedSubface[]): { at: (
             })
           );
           const above = (a: number, b: number) =>
-            cells.some((_, cell) => depths[a]![cell]! < depths[b]![cell]! && depths[b]![cell]! < Infinity);
+            cells.some(
+              (_, cell) => depths[a]![cell]! < depths[b]![cell]! && depths[b]![cell]! < Infinity
+            );
           const left = sheets.map((_, k) => k);
           const order: number[] = [];
           while (left.length > 0) {
@@ -473,7 +704,7 @@ function paperOf(scene: FoldScene, subfaces: readonly IndexedSubface[]): { at: (
 export function sheetPointsTogether(index: FoldPickIndex, sheet: SheetPoint): SheetPoint[] {
   const at = sheetToScene(index.scene, sheet);
   if (!at) return [];
-  const spot = paperOf(index.scene, index.subfaces).at(at);
+  const spot = paperOf(index.scene, index.stacks).at(at);
   const sheets = spot.sheets();
   return spot
     .order(sheets)
@@ -490,17 +721,15 @@ export function foldPickIndex(
   scene: FoldScene,
   landmarks: FoldLandmarks | null,
   marks: readonly FoldMarkPoint[],
-  spread: FoldPaneSpreadMap | null = null
+  spread: FoldPaneSpreadMap | null = null,
+  base?: FoldPickIndex
 ): FoldPickIndex {
   const view = scene.view_transform;
   const back = invertIsometry(view);
   const toScene = (model: Point) => applyIsometry(view, model);
   const toModel = (point: Point) => applyIsometry(back, point);
-  const subfaces = scene.subfaces.map(({ polygon, faces_top_to_bottom }) => ({
-    polygon: polygon.map((p) => ({ x: p.x, y: p.y })),
-    box: boundsOf(polygon) ?? { minX: 0, minY: 0, maxX: 0, maxY: 0 },
-    stack: faces_top_to_bottom,
-  }));
+  // The overlay's cells, as the painter reads them; convex by construction (plan D8).
+  const stacks = base?.stacks ?? new StackHitIndex(scene.subfaces, { convex: true });
 
   // --- The folded pane: the engine's landmarks, as the viewer sees them.
   const foldedPoints: PointCandidate[] = [];
@@ -518,17 +747,34 @@ export function foldPickIndex(
     const [p, q] = spread ? spread.segment(sheet, [a, b]) : [a, b];
     const portions = visiblePortions(segment, p, q);
     if (portions.length === 0) continue;
-    foldedSegments.push({ kind: 'segment', edge: segment.edge, segment: segment.kind, sheet, scene: [a, b] });
+    foldedSegments.push({
+      kind: 'segment',
+      edge: segment.edge,
+      segment: segment.kind,
+      sheet,
+      scene: [a, b],
+    });
     foldedPortions.push(portions);
     // An edge's middle, where the viewer sees it: a landmark the engine's
-    // points do not list, named by the sheet point half way along.
-    if (segment.visible.some(([from, to]) => from <= 0.5 && to >= 0.5)) {
+    // points do not list, named by the sheet point half way along — found
+    // where the pane draws that sheet point, which a picture in perspective
+    // does not put half way between the ends it draws, so neither is it half
+    // way along the drawn stretches the segment is seen in.
+    const sheetMiddle: SheetPoint = [
+      (segment.sheet.a[0] + segment.sheet.b[0]) / 2,
+      (segment.sheet.a[1] + segment.sheet.b[1]) / 2,
+    ];
+    const drawnMiddle = spread?.perspective ? spread.sheet(sheetMiddle) : null;
+    const t = drawnMiddle ? fractionAlongDrawn(p, q, drawnMiddle) : 0.5;
+    if (segment.visible.some(([from, to]) => from <= t && to >= t)) {
       const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       foldedPoints.push({
         provenance: 'midpoint',
-        sheet: [(segment.sheet.a[0] + segment.sheet.b[0]) / 2, (segment.sheet.a[1] + segment.sheet.b[1]) / 2],
+        sheet: sheetMiddle,
         mark: null,
-        ...(spread ? { at: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, scene: middle } : { at: middle }),
+        ...(spread
+          ? { at: drawnMiddle ?? { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, scene: middle }
+          : { at: middle }),
       });
     }
   }
@@ -541,13 +787,48 @@ export function foldPickIndex(
     const portions = visiblePortions(part, p, q);
     if (portions.length > 0) {
       foldedMarks.push({ sheet, at: [p, q], portions });
-      foldedSegments.push({ kind: 'segment', edge: -foldedMarks.length, creaseMark: true, segment: 'crease', sheet, scene: [a, b] });
+      foldedSegments.push({
+        kind: 'segment',
+        edge: -foldedMarks.length,
+        creaseMark: true,
+        segment: 'crease',
+        sheet,
+        scene: [a, b],
+      });
       foldedPortions.push(portions);
     }
   }
   const folded = segmentIndex(foldedPortions);
-  const foldedTargets = spread ? foldedPoints : onTopAtEachSpot(foldedPoints, scene, subfaces);
+  const foldedTargets = spread ? foldedPoints : onTopAtEachSpot(foldedPoints, scene, stacks);
 
+  const creasePattern = base?.creasePattern ?? creasePatternPickIndex(scene, landmarks, marks);
+
+  return {
+    scene,
+    toScene,
+    toModel,
+    stacks,
+    subfaces: stacks.cells,
+    folded: {
+      points: foldedTargets,
+      pointHits: pointIndex(foldedTargets),
+      segments: foldedSegments,
+      portions: foldedPortions,
+      portionOf: folded.portionOf,
+      segmentHits: folded.hits,
+      creaseMarks: foldedMarks,
+    },
+    creasePattern,
+    spread,
+  };
+}
+
+/** The unchanged sheet index, prepared once with the scene and landmarks. */
+function creasePatternPickIndex(
+  scene: FoldScene,
+  landmarks: FoldLandmarks | null,
+  marks: readonly FoldMarkPoint[]
+): PaneIndex {
   // --- The crease-pattern pane: the sheet, every crease and vertex on it.
   const cpPoints: PointCandidate[] = [];
   const seenVertex = new Set<number>();
@@ -558,7 +839,12 @@ export function foldPickIndex(
       if (seenVertex.has(vertex)) continue;
       seenVertex.add(vertex);
       const at = k === 0 ? crease.from : crease.to;
-      cpPoints.push({ provenance: 'vertex', sheet: toPair(at), mark: null, at: { x: at.x, y: at.y } });
+      cpPoints.push({
+        provenance: 'vertex',
+        sheet: toPair(at),
+        mark: null,
+        at: { x: at.x, y: at.y },
+      });
     }
     const sheet: [SheetPoint, SheetPoint] = [toPair(crease.from), toPair(crease.to)];
     const a = sheetToScene(scene, sheet[0]);
@@ -600,9 +886,19 @@ export function foldPickIndex(
       const transform = scene.face_transforms[piece.face];
       if (!transform) continue;
       const inverse = invertIsometry(transform);
-      const sheet: [SheetPoint, SheetPoint] = [toPair(applyIsometry(inverse, piece.from)), toPair(applyIsometry(inverse, piece.to))];
+      const sheet: [SheetPoint, SheetPoint] = [
+        toPair(applyIsometry(inverse, piece.from)),
+        toPair(applyIsometry(inverse, piece.to)),
+      ];
       const [a, b] = [piece.from, piece.to];
-      cpSegments.push({ kind: 'segment', edge: --markPick, creaseMark: true, segment: 'crease', sheet, scene: [a, b] });
+      cpSegments.push({
+        kind: 'segment',
+        edge: --markPick,
+        creaseMark: true,
+        segment: 'crease',
+        sheet,
+        scene: [a, b],
+      });
       cpPortions.push([[toPoint(sheet[0]), toPoint(sheet[1])]]);
     }
   }
@@ -613,35 +909,61 @@ export function foldPickIndex(
       const key = `${source.sheet[0]},${source.sheet[1]}`;
       if (seenMarkPoint.has(key)) continue;
       seenMarkPoint.add(key);
-      cpPoints.push({ provenance: POINT_PRIORITY[source.kind], sheet: source.sheet, mark: null, at: toPoint(source.sheet) });
+      cpPoints.push({
+        provenance: POINT_PRIORITY[source.kind],
+        sheet: source.sheet,
+        mark: null,
+        at: toPoint(source.sheet),
+      });
     }
   }
   const cp = segmentIndex(cpPortions);
 
   return {
+    points: cpPoints,
+    pointHits: pointIndex(cpPoints),
+    segments: cpSegments,
+    portions: cpPortions,
+    portionOf: cp.portionOf,
+    segmentHits: cp.hits,
+    creaseMarks: cpMarks,
+  };
+}
+
+/** Plain data across the worker boundary; spatial indexes and closures stay local. */
+export type PanePickData = Omit<PaneIndex, 'pointHits' | 'segmentHits' | 'portionOf'>;
+export interface FoldPickData {
+  folded: PanePickData;
+  creasePattern: PanePickData;
+}
+export function panePickData(pane: PaneIndex): PanePickData {
+  const { points, segments, portions, creaseMarks } = pane;
+  return { points, segments, portions, creaseMarks };
+}
+export function foldPickData(index: FoldPickIndex): FoldPickData {
+  return { folded: panePickData(index.folded), creasePattern: panePickData(index.creasePattern) };
+}
+export function hydratePanePick(data: PanePickData): PaneIndex {
+  const indexed = segmentIndex(data.portions);
+  return {
+    ...data,
+    pointHits: pointIndex(data.points),
+    segmentHits: indexed.hits,
+    portionOf: indexed.portionOf,
+  };
+}
+export function hydrateFoldPick(scene: FoldScene, data: FoldPickData): FoldPickIndex {
+  const inverse = invertIsometry(scene.view_transform);
+  const stacks = new StackHitIndex(scene.subfaces, { convex: true });
+  return {
     scene,
-    toScene,
-    toModel,
-    subfaces,
-    folded: {
-      points: foldedTargets,
-      pointHits: pointIndex(foldedTargets),
-      segments: foldedSegments,
-      portions: foldedPortions,
-      portionOf: folded.portionOf,
-      segmentHits: folded.hits,
-      creaseMarks: foldedMarks,
-    },
-    creasePattern: {
-      points: cpPoints,
-      pointHits: pointIndex(cpPoints),
-      segments: cpSegments,
-      portions: cpPortions,
-      portionOf: cp.portionOf,
-      segmentHits: cp.hits,
-      creaseMarks: cpMarks,
-    },
-    spread,
+    stacks,
+    subfaces: stacks.cells,
+    toScene: (point) => applyIsometry(scene.view_transform, point),
+    toModel: (point) => applyIsometry(inverse, point),
+    folded: hydratePanePick(data.folded),
+    creasePattern: hydratePanePick(data.creasePattern),
+    spread: null,
   };
 }
 
@@ -650,7 +972,7 @@ export function foldPickIndex(
 
 /** The faces under a point of the folded pane, top first: the topmost face is the first. */
 export function foldStackAt(index: FoldPickIndex, scene: Point): readonly number[] {
-  return stackAt(index.subfaces, scene);
+  return index.stacks.stackAt(scene)?.faces ?? [];
 }
 
 /**
@@ -659,7 +981,7 @@ export function foldStackAt(index: FoldPickIndex, scene: Point): readonly number
  * Null off the paper.
  */
 export function topSheetPointAt(index: FoldPickIndex, scene: Point): SheetPoint | null {
-  const top = stackAt(index.subfaces, scene, 1e-9)[0];
+  const top = index.stacks.stackAt(scene, 1e-9)?.faces[0];
   if (top === undefined) return null;
   const transform = index.scene.face_transforms[top];
   if (!transform) return null;
@@ -672,14 +994,20 @@ export interface FoldHitRadii {
   line: number;
 }
 
-function pointPick(index: FoldPickIndex, onFolded: boolean, candidate: PointCandidate): FoldPointPick {
+function pointPick(
+  index: FoldPickIndex,
+  onFolded: boolean,
+  candidate: PointCandidate
+): FoldPointPick {
   return {
     kind: 'point',
     pane: onFolded ? 'folded' : 'crease-pattern',
     provenance: candidate.provenance,
     sheet: candidate.sheet,
     mark: candidate.mark,
-    scene: onFolded ? (candidate.scene ?? candidate.at) : sheetToScene(index.scene, candidate.sheet),
+    scene: onFolded
+      ? (candidate.scene ?? candidate.at)
+      : sheetToScene(index.scene, candidate.sheet),
   };
 }
 
@@ -732,13 +1060,22 @@ export function resolveFoldPick(
         const candidate = hit > 0 ? targets.points[hit - 1] : undefined;
         if (candidate) {
           const snapped = pointPick(index, onFolded, candidate);
-          if (snapped.scene) return { kind: 'free', pane, scene: snapped.scene, sheet: snapped.sheet };
+          if (snapped.scene)
+            return {
+              kind: 'free',
+              pane,
+              scene: snapped.scene,
+              sheet: snapped.sheet,
+              snapped: true,
+            };
         }
       }
       if (onFolded) {
         // Off the paper a free line's end lies where it is clicked: no spread reaches there.
+        // On a 3D state, where the line of sight there meets the plane the picks are in.
         const under = paperUnder(index, at);
-        return { kind: 'free', pane, scene: under?.scene ?? at, sheet: under?.sheet ?? null };
+        const scene = under?.scene ?? (index.spread?.offPaper ? index.spread.offPaper(at) : at);
+        return scene ? { kind: 'free', pane, scene, sheet: under?.sheet ?? null } : null;
       }
       const sheet = toPair(at);
       const scene = sheetToScene(index.scene, sheet);
@@ -751,10 +1088,28 @@ export function resolveFoldPick(
         // Alt (or its latch): the point under the pointer, on the paper.
         if (onFolded) {
           const under = paperUnder(index, at);
-          return under ? { kind: 'point', pane, provenance: 'free', sheet: under.sheet, mark: null, scene: under.scene } : null;
+          return under
+            ? {
+                kind: 'point',
+                pane,
+                provenance: 'free',
+                sheet: under.sheet,
+                mark: null,
+                scene: under.scene,
+              }
+            : null;
         }
         const sheet = insideSheet(index, at);
-        return sheet ? { kind: 'point', pane, provenance: 'free', sheet, mark: null, scene: sheetToScene(index.scene, sheet) } : null;
+        return sheet
+          ? {
+              kind: 'point',
+              pane,
+              provenance: 'free',
+              sheet,
+              mark: null,
+              scene: sheetToScene(index.scene, sheet),
+            }
+          : null;
       }
       const hit = targets.pointHits.query(at.x, at.y, radii.point);
       const candidate = hit > 0 ? targets.points[hit - 1] : undefined;
@@ -767,7 +1122,8 @@ export function resolveFoldPick(
       for (const portion of hits) {
         const segment = targets.segments[targets.portionOf[portion.id - 1] ?? -1];
         if (!segment) continue;
-        if (kinds ? !kinds.includes(segment.segment) : !edges && segment.segment === 'raw_edge') continue;
+        if (kinds ? !kinds.includes(segment.segment) : !edges && segment.segment === 'raw_edge')
+          continue;
         if (accept && !accept(segment)) continue;
         const distance = distanceToSegment(at, portion.a, portion.b);
         if (distance < bestDistance) {
@@ -819,7 +1175,8 @@ export function resolveFoldEdgePoint(
   const bends = targets.segments.filter((segment) => segment.segment === 'bend');
   if (point?.kind === 'point') {
     const fold = bends.find((segment) => insideSheetSegment(segment.sheet, point.sheet));
-    if (fold) return { ...point, fold, ...(locateMeetingPoint ? { foldLocation: 'given' as const } : {}) };
+    if (fold)
+      return { ...point, fold, ...(locateMeetingPoint ? { foldLocation: 'given' as const } : {}) };
     // A located hinge can use a reference on another layer. Preserve its
     // exact image, but anchor the operation to the folded edge's material.
     // Only an exact coincidence qualifies; the hit radius must not shift
@@ -827,7 +1184,8 @@ export function resolveFoldEdgePoint(
     if (locateMeetingPoint && onFolded && point.scene) {
       for (const segment of bends) {
         const [a, b] = segment.scene;
-        const dx = b.x - a.x, dy = b.y - a.y;
+        const dx = b.x - a.x,
+          dy = b.y - a.y;
         const length2 = dx * dx + dy * dy;
         if (length2 <= 0 || distanceToSegment(point.scene, a, b) > 1e-8) continue;
         const t = ((point.scene.x - a.x) * dx + (point.scene.y - a.y) * dy) / length2;
@@ -872,8 +1230,16 @@ export function resolveFoldEdgePoint(
   const sheet: SheetPoint = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
   const [s, e] = segment.scene;
   const scene = { x: s.x + (e.x - s.x) * t, y: s.y + (e.y - s.y) * t };
-  return { kind: 'point', pane, provenance: 'fold', sheet, mark: null, scene, fold: segment,
-    ...(locateMeetingPoint ? { foldLocation: 'given' as const } : {}) };
+  return {
+    kind: 'point',
+    pane,
+    provenance: 'fold',
+    sheet,
+    mark: null,
+    scene,
+    fold: segment,
+    ...(locateMeetingPoint ? { foldLocation: 'given' as const } : {}),
+  };
 }
 
 /** A sheet point on the crease-pattern pane, when it is on the sheet. */
@@ -885,6 +1251,7 @@ function distanceToSegment(p: Point, a: Point, b: Point): number {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const length2 = dx * dx + dy * dy;
-  const t = length2 > 0 ? Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length2)) : 0;
+  const t =
+    length2 > 0 ? Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length2)) : 0;
   return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
 }

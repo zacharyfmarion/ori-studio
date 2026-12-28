@@ -1,6 +1,9 @@
 import { useMemo } from 'react';
 import type { TurnKind } from '../../../lib/steps/turn';
-import { createDiagramRenderContext, diagramShapes } from '../../../lib/stepDiagram/DiagramPrimitives';
+import {
+  createDiagramRenderContext,
+  diagramShapes,
+} from '../../../lib/stepDiagram/DiagramPrimitives';
 import {
   DIAGRAM_INLINE_TOKENS,
   diagramInlineInk,
@@ -8,7 +11,10 @@ import {
   type DiagramInlineTokens,
 } from '../../../lib/stepDiagram/diagramColors';
 import { markReach } from '../../../lib/stepDiagram/markReach';
-import { createDiagramProjector, type DiagramSheet } from '../../../lib/stepDiagram/stepDiagramGeometry';
+import {
+  createDiagramProjector,
+  type DiagramSheet,
+} from '../../../lib/stepDiagram/stepDiagramGeometry';
 import type { StepDiagramPrimitive } from '../../../lib/stepDiagram/stepDiagramModel';
 import styles from './TurnGlyph.module.css';
 
@@ -27,12 +33,16 @@ const GLYPH_SHARE = 0.6;
  * gives it — the theme's, here.
  */
 const ONE_INK: DiagramInlineInk = (() => {
-  const tokens = Object.fromEntries(DIAGRAM_INLINE_TOKENS.map((token) => [token, 'currentColor'])) as DiagramInlineTokens;
+  const tokens = Object.fromEntries(
+    DIAGRAM_INLINE_TOKENS.map((token) => [token, 'currentColor'])
+  ) as DiagramInlineTokens;
   return { ...diagramInlineInk(tokens), ground: { arrow: 'currentColor', mark: 'currentColor' } };
 })();
 
 /** A turn as the step diagram's primitive draws it: the turn-over glyph, or the rotate one, by a part of a turn or an angle. */
-function turnPrimitive(turn: TurnKind): Extract<StepDiagramPrimitive, { kind: 'turn-over' | 'rotate' }> {
+function turnPrimitive(
+  turn: TurnKind
+): Extract<StepDiagramPrimitive, { kind: 'turn-over' | 'rotate' }> {
   return turn.kind === 'turn-over'
     ? { kind: 'turn-over', at: [0.5, 0.5], axis: turn.axis }
     : { kind: 'rotate', at: [0.5, 0.5], ...turn.rotate };
@@ -52,12 +62,17 @@ function turnDrawing(turn: TurnKind) {
     maxX = Math.max(maxX, x + pad);
     maxY = Math.max(maxY, y + pad);
   });
-  const centre = Number.isFinite(minX) ? { x: (minX + maxX) / 2, y: (minY + maxY) / 2 } : { x: 50, y: 50 };
+  const centre = Number.isFinite(minX)
+    ? { x: (minX + maxX) / 2, y: (minY + maxY) / 2 }
+    : { x: 50, y: 50 };
   const side = Number.isFinite(minX) ? Math.max(maxX - minX, maxY - minY) / GLYPH_SHARE : 100;
   const round = (value: number) => Number(value.toFixed(3));
   const viewBox = [centre.x - side / 2, centre.y - side / 2, side, side].map(round).join(' ');
   // No outline: nothing is paper, so the glyph is one copy in one ink.
-  const context = createDiagramRenderContext([primitive], SHEET, project, { outline: [], inline: ONE_INK });
+  const context = createDiagramRenderContext([primitive], SHEET, project, {
+    outline: [],
+    inline: ONE_INK,
+  });
   return { viewBox, shapes: diagramShapes([primitive], context) };
 }
 

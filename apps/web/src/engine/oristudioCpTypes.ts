@@ -1,6 +1,11 @@
 import type { PaperScene } from '@treemaker/origami-simulator';
 import type { Point } from '../lib/geometry';
 import type { PaperStyleOverrides } from '../lib/paper/paperStyle';
+import type {
+  DetachedFigureLayerOrder,
+  FoldedFigureLayerOrder,
+} from '../lib/layerOrder/foldedFigureLayerOrder';
+import type { FoldedFigureSpread } from '../cp-workspace/folded/foldedFigureSpread';
 import type { CpGeometryTransport } from './oristudioCpGeometry';
 import type {
   OristudioCpOperationId,
@@ -8,12 +13,7 @@ import type {
 } from '../lib/oristudioCpCommands';
 
 export type OristudioCpOperationCategory =
-  | 'Kernel'
-  | 'Io'
-  | 'KernelIntent'
-  | 'KernelPreview'
-  | 'UiPreviewOnly'
-  | 'OutOfScopeUi';
+  'Kernel' | 'Io' | 'KernelIntent' | 'KernelPreview' | 'UiPreviewOnly' | 'OutOfScopeUi';
 
 /**
  * Whether an operation is a port or an Ori Studio original — the kernel's
@@ -298,6 +298,12 @@ export interface OristudioCpCommandPreview {
    * number on infinity.
    */
   candidate_count?: number | null;
+  mixed_fold?: {
+    adjusted_line_id: number;
+    previous_degrees: number | null;
+    additional_family: boolean;
+    self_crossing: boolean;
+  };
   /**
    * Whether the previewed solution is one arbitrary member of a continuous
    * family rather than a branch in its own right.
@@ -364,31 +370,13 @@ export interface OristudioCpCommandPreview {
 }
 
 export type OristudioCpEstimationOrder =
-  | 'Order0'
-  | 'Order1'
-  | 'Order2'
-  | 'Order3'
-  | 'Order4'
-  | 'Order5'
-  | 'Order6'
-  | 'Order51';
+  'Order0' | 'Order1' | 'Order2' | 'Order3' | 'Order4' | 'Order5' | 'Order6' | 'Order51';
 
 export type OristudioCpEstimationStep =
-  | 'Step0'
-  | 'Step1'
-  | 'Step2'
-  | 'Step3'
-  | 'Step4'
-  | 'Step5'
-  | 'Step10';
+  'Step0' | 'Step1' | 'Step2' | 'Step3' | 'Step4' | 'Step5' | 'Step10';
 
 export type OristudioCpFoldedFigureDisplayStyle =
-  | 'None0'
-  | 'Development1'
-  | 'Wire2'
-  | 'Transparent3'
-  | 'Development4'
-  | 'Paper5';
+  'None0' | 'Development1' | 'Wire2' | 'Transparent3' | 'Development4' | 'Paper5';
 
 export type OristudioCpFoldedFigureState = 'Front0' | 'Back1' | 'Both2' | 'Transparent3';
 
@@ -662,14 +650,21 @@ export interface OristudioCpFoldedFigureSnapshot {
    * Absent on figures saved before this existed.
    */
   outcome?: OristudioCpFoldOutcome;
+  /**
+   * Whether the order shown was given to the fold (`foldFigureWithOrder`, the
+   * Layer order dialog's Apply) rather than found by Oriedita's search.
+   * Written only when given, so a searched figure's snapshot is the bytes it
+   * always was: absent means searched. A saved layer order attaches to its
+   * figure only when this says given (`foldedFigureLayerOrders.ts`).
+   */
+  shown_order?: OristudioCpShownOrder;
 }
 
+/** Mirror of the kernel's `ShownOrder` (layer order plan, approach 4). */
+export type OristudioCpShownOrder = 'searched' | 'given';
+
 /** Mirror of the kernel's `folding::FoldOutcome`. */
-export type OristudioCpFoldOutcome =
-  | 'NotAttempted'
-  | 'Solved'
-  | 'NoSolutions'
-  | 'Contradiction';
+export type OristudioCpFoldOutcome = 'NotAttempted' | 'Solved' | 'NoSolutions' | 'Contradiction';
 
 export interface OristudioCpFoldedFigureResult {
   handle: number;
@@ -680,6 +675,90 @@ export interface OristudioCpFoldedFigureBatchResult {
   snapshot: OristudioCpFoldedFigureSnapshot;
   discovered_case_numbers: number[];
 }
+
+/* ---------------------------------------------------------------------------
+ * Layer order (mirrors `oristudio_cp::session`'s `FoldSource`,
+ * `FoldWithOrderResult` and `FoldOrderRefusal`)
+ * ------------------------------------------------------------------------- */
+
+/**
+ * What a flat fold is made from, as the Layer order dialog analyses it and as
+ * `foldFigureWithOrder` folds it again. Handed on whole: lines reselected from
+ * the document can come back in another order, which renumbers the faces an
+ * order names, and `digest` is what catches that.
+ */
+export interface OristudioCpFoldSource {
+  segments: OristudioCpLineSegment[];
+  starting_face_id: number;
+  aux_segments: OristudioCpLineSegment[];
+  /** The kernel's face-ring digest, sixteen hex digits. */
+  digest: string;
+}
+
+/**
+ * The face a flat fold holds still: the face that stays where it is drawn, at
+ * its angle, front toward the viewer (`starting_face_at`; mirrors
+ * `oristudio_cp::folding::HeldFace`). See
+ * `implementation-plans/hold-still-face.md`, build decisions 1–3.
+ */
+export interface OristudioCpHeldFace {
+  /** 1-based, as every fold takes `startingFaceId`. */
+  starting_face_id: number;
+  /**
+   * Inside the face: the spot (or the middle) when it lies inside it, else
+   * the face's interior point. Crease-pattern coordinates.
+   */
+  point: Point;
+  /**
+   * `spot`: under the spot asked for. `middle`: under the middle of the paper
+   * being folded (no spot, or one not on that paper). `nearest`: no face is
+   * under the middle (a sheet that bends round it, or a hole there), so the
+   * face nearest it.
+   */
+  found: 'spot' | 'middle' | 'nearest';
+  /** The face's ring, crease-pattern coordinates. */
+  ring: Point[];
+}
+
+/**
+ * A fold source held still by another face (`fold_source_held_at`; mirrors
+ * `oristudio_cp::session::HeldSource`). The digest hashes the starting face,
+ * so a source is re-held through the kernel, never by editing
+ * `starting_face_id`.
+ */
+export interface OristudioCpHeldSource {
+  /** The same creases and aux lines from the held face, with its digest. */
+  source: OristudioCpFoldSource;
+  held: OristudioCpHeldFace;
+  /**
+   * The held face lies on the other side of the paper from the source's old
+   * starting face: relations are written from the starting face's front, so
+   * an order seeded from the old fold swaps every pair.
+   */
+  other_side: boolean;
+}
+
+/**
+ * Why the kernel cannot draw a given layer order on a source's creases. Face
+ * indices are the source's, 0-based.
+ */
+export type OristudioCpFoldOrderRefusal =
+  | { code: 'digest_mismatch'; expected: string; actual: string }
+  | { code: 'unknown_face'; face: number; faces_total: number }
+  | { code: 'same_face'; face: number }
+  | { code: 'against_letters'; upper_face: number; lower_face: number }
+  | { code: 'in_closure'; upper_face: number; lower_face: number }
+  | { code: 'not_found' }
+  | { code: 'budget'; iterations: number };
+
+/**
+ * A fold with a given layer order: a new figure, or the refusal, which leaves
+ * no handle behind. A refusal resolves rather than rejects, as a 3D refusal
+ * does; a Stop still rejects with `fold_cancelled`.
+ */
+export type OristudioCpFoldWithOrderResult =
+  | { status: 'folded'; handle: number; snapshot: OristudioCpFoldedFigureSnapshot }
+  | { status: 'refused'; refusal: OristudioCpFoldOrderRefusal };
 
 /* ---------------------------------------------------------------------------
  * The 3D folded state
@@ -697,11 +776,7 @@ export interface OristudioCpFoldedFigureBatchResult {
 
 /** Oriedita's five flat-foldability rules, as kernel codes. */
 export type OristudioCpFlatFoldabilityRuleCode =
-  | 'number_of_folds'
-  | 'angles'
-  | 'maekawa'
-  | 'big_little_big'
-  | 'none';
+  'number_of_folds' | 'angles' | 'maekawa' | 'big_little_big' | 'none';
 
 /** Why a vertex could not be evaluated at all. */
 export type OristudioCpIndeterminateCode = 'unassigned_crease' | 'unsplit_junction';
@@ -760,6 +835,8 @@ export type OristudioCpFold3dOrderReason =
       second_rule: OristudioCpSeedKindCode;
       second_line: number;
     }
+  /** Two layers each forced above the other, though no two creases say so alone. */
+  | { code: 'contradictory_layers'; upper: number; lower: number }
   | { code: 'no_layer_order'; component: number; faces: number; variables: number }
   | { code: 'face_id_out_of_range'; component: number; face: number; faces_total: number }
   | { code: 'search_failed'; component: number }
@@ -778,10 +855,13 @@ export type OristudioCpFold3dCrossing =
 /**
  * What the fold concluded about a figure it placed.
  *
- * The three non-`folded` conditions are independent and can co-occur; the
- * kernel applies one documented precedence (`no_layer_order` >
- * `transversal_crossing` > `local_crossing`) and every count it hides is still
- * on the snapshot, so nothing is lost.
+ * The non-`folded` conditions are independent and can co-occur; the kernel
+ * applies one documented precedence (`no_layer_order` > `transversal_crossing` >
+ * `local_crossing` > `face_crossing`). What the verdict leaves out is still
+ * drawn: the render model's `conflict_faces` and `conflict_lines` hold every
+ * conflict found, whichever one is named here.
+ *
+ * `face_crossing` counts the separate lines its faces cross along.
  *
  * `folded` means **no crossing was detected**, never *no crossing exists*: the
  * crossing predicate is sound but not complete.
@@ -790,6 +870,7 @@ export type OristudioCpFold3dVerdict =
   | { verdict: 'folded' }
   | { verdict: 'local_crossing'; vertices: number }
   | { verdict: 'transversal_crossing'; crossings: number }
+  | { verdict: 'face_crossing'; crossings: number }
   | { verdict: 'no_layer_order'; reason: OristudioCpFold3dOrderReason };
 
 /**
@@ -927,6 +1008,38 @@ export interface OristudioCpFolded3dSnapshot {
   /** Up to 16 listed; `crossing_count` is exact. */
   crossings: OristudioCpFold3dCrossing[];
   crossing_count: number;
+  /**
+   * The layer order the figure was given with its creases rather than
+   * searched for (a 3D Send to Edit from Fold), when it was: what a reopened
+   * figure is folded with again. Absent on a searched figure. One compact
+   * JSON string of an {@link OristudioCpFold3dGivenOrder}, never the nested
+   * arrays: it grows with the model, and the project file pretty-prints the
+   * figure. The kernel refuses an order past its budget (1 MiB, the flat
+   * layer order record's) as `fold_3d_given_order_too_large`, so a figure
+   * never holds one it could not save.
+   */
+  given_order?: string;
+}
+
+/**
+ * A layer order given with the creases (`oristudio-cp`'s
+ * `folding3d::given`): FOLD `faceOrders` over faces named by witnesses,
+ * interior points of the unfolded paper in the crease pattern's coordinates.
+ * `[f, g, s]`: face `f` lies on face `g`'s front side when `s` is 1, its
+ * back side when -1. A side belongs to the paper, so the triples read the
+ * same however the figure is placed.
+ *
+ * `cells`, when the sender gives them: the cells its order was checked on,
+ * which the figure stacks in place of tracing its own (where paper only
+ * touches, its own can leave a cell unordered). Each is `[faces, ring]`:
+ * its faces by witness, and its outline on the unfolded paper of the first,
+ * in the crease pattern's coordinates, so it moves with the creases as a
+ * witness does. Absent, the figure traces its own.
+ */
+export interface OristudioCpFold3dGivenOrder {
+  faces: [number, number][];
+  orders: [number, number, number][];
+  cells?: [number[], [number, number][]][];
 }
 
 /** `[plane, ring_start, ring_len, facing]` per face. */
@@ -964,6 +1077,15 @@ export const FOLDED_3D_EDGE_UNKNOWN = 2;
  */
 export interface OristudioCpFolded3dRenderModel {
   schema_version: number;
+  /** Material identity and folded geometry, shared by rendering and spreading. */
+  material?: {
+    version: 1;
+    sheet: [number, number][];
+    positions: [number, number, number][];
+    faces: number[][];
+    edges: [number, number][];
+    fold_degrees: (number | null)[];
+  };
   span: number;
   face_count: number;
   plane_count: number;
@@ -987,6 +1109,14 @@ export interface OristudioCpFolded3dRenderModel {
    *  a mountain/valley code so the payload bakes in no convention. */
   edge_fold_degrees: number[];
   undetermined_cells: number;
+  /**
+   * Faces proven to be at fault, ascending: they pass through each other, or
+   * each would have to lie above the other. Absent when there are none, so a
+   * search that merely gave up names no face.
+   */
+  conflict_faces?: number[];
+  /** Where the paper passes through itself, 6 per line as {@link edge_points}. */
+  conflict_lines?: number[];
 }
 
 /**
@@ -1076,9 +1206,7 @@ export type OristudioCpFoldedFigureSourceKind =
  * errors, the figure simply never goes stale, never offers a refold and never
  * becomes the toolbar's fallback.
  */
-export function isFoldedFromCurrentCpSourceKind(
-  kind: OristudioCpFoldedFigureSourceKind
-): boolean {
+export function isFoldedFromCurrentCpSourceKind(kind: OristudioCpFoldedFigureSourceKind): boolean {
   return kind === 'generated-from-current-cp' || kind === 'generated-3d';
 }
 
@@ -1139,8 +1267,28 @@ export interface OristudioCpFoldedFigureEntry {
   handle: number | null;
   sourceKind: OristudioCpFoldedFigureSourceKind;
   sourceCpRevision: number | null;
+  /**
+   * The face, from 1, the figure's fold holds still: the face it was folded
+   * from, which reproduces its picture. Always the face actually folded from,
+   * so an older build, whose Refold keeps it, shows the same pose.
+   */
   startingFaceId: number | null;
+  /**
+   * How {@link startingFaceId} was chosen
+   * (`implementation-plans/hold-still-face.md`, build decision 5): the
+   * sheet's picked spot it was resolved from, in crease-pattern coordinates,
+   * or null for the middle of the paper. Present means the face follows its
+   * sheet, so a Refold resolves it again on the creases as they are then.
+   * Absent on a figure saved before held faces (or folded again by an older
+   * build), which keeps its face until its sheet gets a picked spot.
+   */
+  heldAt?: Point | null;
   displayStyle: OristudioCpFoldedFigureDisplayStyle;
+  /**
+   * Set by a refold that kept {@link displayStyle} because it was picked for
+   * the figure, so the next refold keeps it too. See `refoldedDisplayStyle`.
+   */
+  displayStylePicked?: true;
   status: OristudioCpFoldedFigureStatus;
   snapshot: OristudioCpFoldedFigureSnapshot | null;
   /**
@@ -1190,7 +1338,7 @@ export interface OristudioCpFoldedFigureEntry {
    * `.osf` does not have. It is persisted anyway, because it says which view
    * the stored picture was taken at.
    *
-   * The type lives in `cp-workspace/folded/folded3dCamera.ts`, which owns its
+   * The type lives in `paper3d/folded3dCamera.ts`, which owns its
    * meaning; it is restated structurally here so this module keeps no
    * dependency on the CP workspace.
    */
@@ -1207,17 +1355,7 @@ export interface OristudioCpFoldedFigureEntry {
      * is restated here: it has to stay assignable to the simulator's `Mat3`
      * without importing it, and a bare array is not.
      */
-    orient?: readonly [
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-    ];
+    orient?: readonly [number, number, number, number, number, number, number, number, number];
   } | null;
   /**
    * Half the side of the square frame a 3D figure draws inside, in the local
@@ -1285,6 +1423,37 @@ export interface OristudioCpFoldedFigureEntry {
    * `implementation-plans/unified-paper-style-and-export.md` §4.
    */
   appearance?: PaperStyleOverrides;
+  /**
+   * The layer order chosen in the Layer order dialog: its constraints and the
+   * order shown, never a case number. Absent when there is none, and then
+   * `current_fold_case` means what it always has.
+   *
+   * Held here, saved elsewhere: the figure writer strips it and the crease
+   * pattern's extensions bag carries it, which every build since v0.2.0
+   * writes back as it came (`cp-workspace/folded/foldedFigureLayerOrders.ts`).
+   */
+  layerOrder?: FoldedFigureLayerOrder | null;
+  /**
+   * A record a reload detached from this figure (an older build folded it
+   * again), for review only: never used to fold. Held here at install,
+   * written back to the bag's `detached` list from there, never on the figure.
+   */
+  detachedLayerOrder?: DetachedFigureLayerOrder | null;
+  /**
+   * The layer spread chosen in the Properties sheet. While the figure can
+   * spread, it is drawn from its paper scene instead of its render snapshot.
+   * Absent when there is none. Held here, saved elsewhere: like `layerOrder`,
+   * the crease pattern's extensions bag carries it
+   * (`cp-workspace/folded/foldedFigureSpread.ts`).
+   */
+  spread?: FoldedFigureSpread | null;
+  /**
+   * The paper scene a saved file carried for a spread figure, so a figure
+   * reopened without a fold (no `handle`) can still spread. Never read while
+   * the figure has a handle, whose own scene is current; whatever folds the
+   * figure again drops it.
+   */
+  spreadScene?: OristudioCpFoldedPaperScene | null;
 }
 
 /** Mirrors the kernel's `model::SnapCandidates`. */
@@ -1430,13 +1599,7 @@ export type OristudioCpSquareAnchorPayload =
   | 'BottomRight';
 
 export type OristudioCpTextCommandAction =
-  | 'Create'
-  | 'CreateAt'
-  | 'Move'
-  | 'SetContent'
-  | 'DeleteSelected'
-  | 'DeleteAt'
-  | 'DeleteBox';
+  'Create' | 'CreateAt' | 'Move' | 'SetContent' | 'DeleteSelected' | 'DeleteAt' | 'DeleteBox';
 
 export type OristudioCpLineColor =
   | 'Angle'
@@ -1454,12 +1617,7 @@ export type OristudioCpLineColor =
   | 'Grey10';
 
 export type OristudioCpCustomLineType =
-  | 'Any'
-  | 'Edge'
-  | 'MountainAndValley'
-  | 'Mountain'
-  | 'Valley'
-  | 'Aux';
+  'Any' | 'Edge' | 'MountainAndValley' | 'Mountain' | 'Valley' | 'Aux';
 
 export interface OristudioCpDocumentState {
   handle: number;

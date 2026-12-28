@@ -24,30 +24,66 @@ import {
 } from '../engine/foldEngineCompoundWire';
 import type { FoldEngineOp } from '../engine/foldEngineWire';
 import { createFoldSession, type FoldSession } from './foldSession';
-import { fakeFoldEngine, inProcessFoldRuntime, memoryFoldDocument, settle, type FakeFoldEngine } from './foldSession.fixtures';
+import {
+  fakeFoldEngine,
+  inProcessFoldRuntime,
+  memoryFoldDocument,
+  settle,
+  type FakeFoldEngine,
+} from './foldSession.fixtures';
 import { selectFoldCursorNode, selectFoldNode } from './foldSessionState';
 
 const LINE = { n: [0, 1] as [number, number], d: 0.5 };
 const SNAP = { clusters: 0, angle: 0, max_shift: 0 };
-const ORDER: FoldCompletionChoice = { faces: [[0.1, 0.1], [0.2, 0.2]], orders: [[0, 1, 1]] };
+const ORDER: FoldCompletionChoice = {
+  faces: [
+    [0.1, 0.1],
+    [0.2, 0.2],
+  ],
+  orders: [[0, 1, 1]],
+};
 
 const SQUASH: FoldSquashOp = { kind: 'squash', flap: [0.2, 0.2], direction: 'valley' };
 const SINK: FoldSinkOp = {
   kind: 'open-sink',
-  line: { via: 'free', through: [[0.35, 0.35], [0.2, 0.5]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.35, 0.35],
+      [0.2, 0.5],
+    ],
+  },
   seed: { scope: 'flaps', at: [[0.4, 0.45]] },
 };
 const TUCK: FoldTuckOp = {
   kind: 'tuck',
-  line: { via: 'free', through: [[0, 0.3], [0.3, 0]] },
+  line: {
+    via: 'free',
+    through: [
+      [0, 0.3],
+      [0.3, 0],
+    ],
+  },
   direction: 'valley',
   seed: { scope: 'flaps', at: [[0.05, 0.05]] },
   target: [0.75, 0.5],
 };
 const CRIMP: FoldCrimpOp = {
   kind: 'crimp',
-  line: { via: 'free', through: [[0, 0.5], [0.25, 0.5]] },
-  second: { via: 'free', through: [[0, 0.3], [0.25, 0.3]] },
+  line: {
+    via: 'free',
+    through: [
+      [0, 0.5],
+      [0.25, 0.5],
+    ],
+  },
+  second: {
+    via: 'free',
+    through: [
+      [0, 0.3],
+      [0.25, 0.3],
+    ],
+  },
   crimp: 'inside',
   moving: [0.1, 0.2],
   seed: { scope: 'all' },
@@ -65,7 +101,13 @@ function base(family: FoldCompoundFamily): FoldCompoundReportBase {
     split: 1,
     motion: {
       kind: 'visual',
-      legs: [{ name: 'spread', stacking: 'parent', groups: [{ faces: [family.length], axis: LINE, side: 'positive', from: 0, to: 1 }] }],
+      legs: [
+        {
+          name: 'spread',
+          stacking: 'parent',
+          groups: [{ faces: [family.length], axis: LINE, side: 'positive', from: 0, to: 1 }],
+        },
+      ],
     },
   };
 }
@@ -74,9 +116,26 @@ function base(family: FoldCompoundFamily): FoldCompoundReportBase {
 function reportOf(op: FoldEngineOp): FoldCompoundReport | null {
   switch (compoundFamilyOf(op)) {
     case 'vertex':
-      return { family: 'vertex', ...base('vertex'), kind: 'squash', vertices: [[0.5, 0.5]], creases: [LINE], direction: 'valley', stored: {} };
+      return {
+        family: 'vertex',
+        ...base('vertex'),
+        kind: 'squash',
+        vertices: [[0.5, 0.5]],
+        creases: [LINE],
+        direction: 'valley',
+        stored: {},
+      };
     case 'sink':
-      return { family: 'sink', ...base('sink'), step: 'open', line: LINE, side: 'positive', snap: SNAP, ring: [4, 5], stored: {} };
+      return {
+        family: 'sink',
+        ...base('sink'),
+        step: 'open',
+        line: LINE,
+        side: 'positive',
+        snap: SNAP,
+        ring: [4, 5],
+        stored: {},
+      };
     case 'tuck':
       return {
         family: 'tuck',
@@ -145,7 +204,11 @@ function setup(document: FoldSequenceDocument, cursor: string) {
 
 describe('the Fold session: every compound family on one path', () => {
   it('keeps each family’s report, with its legs, on the node a replay settles', async () => {
-    const document = sequenceOf([step('a', null, valleyAt(0.5)), step('b', 'a', SQUASH), step('c', 'b', SINK)]);
+    const document = sequenceOf([
+      step('a', null, valleyAt(0.5)),
+      step('b', 'a', SQUASH),
+      step('c', 'b', SINK),
+    ]);
     const { session } = setup(document, 'c');
     session.retain();
     await settle();
@@ -153,20 +216,38 @@ describe('the Fold session: every compound family on one path', () => {
     expect(node('a')).toMatchObject({ status: 'ok' });
     expect(node('a')?.report).not.toBeNull();
     expect(node('a')?.compound).toBeUndefined();
-    expect(node('b')).toMatchObject({ status: 'ok', report: null, compound: { family: 'vertex', kind: 'squash' } });
-    expect(node('c')).toMatchObject({ status: 'ok', report: null, compound: { family: 'sink', step: 'open' } });
+    expect(node('b')).toMatchObject({
+      status: 'ok',
+      report: null,
+      compound: { family: 'vertex', kind: 'squash' },
+    });
+    expect(node('c')).toMatchObject({
+      status: 'ok',
+      report: null,
+      compound: { family: 'sink', step: 'open' },
+    });
     // Every family's report is kept whole on its node, its motion legs among it.
     expect(node('b')?.compound?.motion.legs[0]?.groups[0]?.faces).toEqual(['vertex'.length]);
     expect(node('c')?.compound?.motion.legs[0]?.groups[0]?.faces).toEqual(['sink'.length]);
   });
 
   it('previews a compound step with its report, and commits it without folding it again', async () => {
-    const { session, engine, cursor, source } = setup(sequenceOf([step('a', null, valleyAt(0.5))]), 'a');
+    const { session, engine, cursor, source } = setup(
+      sequenceOf([step('a', null, valleyAt(0.5))]),
+      'a'
+    );
     session.retain();
     await settle();
     const previewed = await session.preview(TUCK);
-    expect(previewed).toMatchObject({ status: 'landed', report: null, compound: { family: 'tuck', placement: 'under' } });
-    expect(session.store.getState().pending).toMatchObject({ status: 'landed', compound: { family: 'tuck' } });
+    expect(previewed).toMatchObject({
+      status: 'landed',
+      report: null,
+      compound: { family: 'tuck', placement: 'under' },
+    });
+    expect(session.store.getState().pending).toMatchObject({
+      status: 'landed',
+      compound: { family: 'tuck' },
+    });
 
     const committed = await session.commitStep(TUCK);
     await settle();
@@ -178,7 +259,10 @@ describe('the Fold session: every compound family on one path', () => {
   });
 
   it('commits a step its family’s own call landed, with the choices it stores and its report', async () => {
-    const { session, engine, cursor, source, runtime } = setup(sequenceOf([step('a', null, valleyAt(0.5))]), 'a');
+    const { session, engine, cursor, source, runtime } = setup(
+      sequenceOf([step('a', null, valleyAt(0.5))]),
+      'a'
+    );
     session.retain();
     await settle();
     const parent = cursor().state!;
@@ -200,7 +284,9 @@ describe('the Fold session: every compound family on one path', () => {
     await settle();
 
     expect(outcome).toMatchObject({ status: 'committed' });
-    expect(source.commits).toEqual([{ parent: 'a', op: CRIMP, choices, expect: expect.stringMatching(/^fs1:/) }]);
+    expect(source.commits).toEqual([
+      { parent: 'a', op: CRIMP, choices, expect: expect.stringMatching(/^fs1:/) },
+    ]);
     expect(cursor()).toMatchObject({
       status: 'ok',
       state: { id: landed.state },
@@ -208,6 +294,10 @@ describe('the Fold session: every compound family on one path', () => {
       compound: { family: 'crimp', stored: { order: ORDER } },
     });
     // The replay that followed took the state with its choices: nothing folded again.
-    expect(engine().log.slice(log).filter((call) => call.startsWith('step:'))).toEqual([]);
+    expect(
+      engine()
+        .log.slice(log)
+        .filter((call) => call.startsWith('step:'))
+    ).toEqual([]);
   });
 });

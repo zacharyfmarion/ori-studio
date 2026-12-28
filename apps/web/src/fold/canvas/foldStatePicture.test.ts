@@ -27,7 +27,11 @@ function precreasedSquareScene(): FoldScene {
   const left = [p(0, 0), p(0.5, 0), p(0.5, 1), p(0, 1)];
   const right = [p(0.5, 0), p(1, 0), p(1, 1), p(0.5, 1)];
   const edges = (ring: Point[], flat: number) =>
-    ring.map((from, k) => ({ from, to: ring[(k + 1) % ring.length]!, kind: k === flat ? ('flat' as const) : ('border' as const) }));
+    ring.map((from, k) => ({
+      from,
+      to: ring[(k + 1) % ring.length]!,
+      kind: k === flat ? ('flat' as const) : ('border' as const),
+    }));
   return {
     ...scene,
     faces: [
@@ -60,7 +64,12 @@ describe('a folded state’s card picture', () => {
   it('draws a precrease in the aux pen, and none with the Precreases switch off', () => {
     const on = svgOf(foldStatePictureUrl(precreasedSquareScene(), STYLE));
     expect(on).toContain('stroke="#9c27b0"');
-    const off = svgOf(foldStatePictureUrl(precreasedSquareScene(), STYLE, { ...FOLD_PANE_DISPLAY_DEFAULT, precreases: false }));
+    const off = svgOf(
+      foldStatePictureUrl(precreasedSquareScene(), STYLE, {
+        ...FOLD_PANE_DISPLAY_DEFAULT,
+        precreases: false,
+      })
+    );
     expect(off).not.toContain('#9c27b0');
     expect(off).toContain('fill="#f2d64b"');
   });
@@ -82,9 +91,15 @@ describe('a folded state’s card picture', () => {
 
   it('is keyed by what it reads: the style and the Precreases switch, not the step-creases one', () => {
     const base = foldStatePictureKey(STYLE, FOLD_PANE_DISPLAY_DEFAULT);
-    expect(foldStatePictureKey(STYLE, { ...FOLD_PANE_DISPLAY_DEFAULT, stepCreases: false })).toBe(base);
-    expect(foldStatePictureKey(STYLE, { ...FOLD_PANE_DISPLAY_DEFAULT, precreases: false })).not.toBe(base);
-    expect(foldStatePictureKey({ ...STYLE, paper: { ...STYLE.paper, front: '#ffffff' } })).not.toBe(base);
+    expect(foldStatePictureKey(STYLE, { ...FOLD_PANE_DISPLAY_DEFAULT, stepCreases: false })).toBe(
+      base
+    );
+    expect(
+      foldStatePictureKey(STYLE, { ...FOLD_PANE_DISPLAY_DEFAULT, precreases: false })
+    ).not.toBe(base);
+    expect(foldStatePictureKey({ ...STYLE, paper: { ...STYLE.paper, front: '#ffffff' } })).not.toBe(
+      base
+    );
     // A copy of the style is the same look: keyed by what it says, not by which object says it.
     expect(foldStatePictureKey({ ...STYLE })).toBe(base);
   });

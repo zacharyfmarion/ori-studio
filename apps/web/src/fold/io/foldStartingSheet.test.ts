@@ -11,9 +11,18 @@ import type { FoldPaperShape, FoldSequenceDocument } from '../document/foldSeque
 import type { FoldImportSource, FoldSheetFound } from '../engine/foldEngineIoWire';
 import type { FoldEngineOutcome } from '../engine/foldEngineWire';
 import { createFoldSession, type FoldSession } from '../session/foldSession';
-import { fakeFoldEngine, inProcessFoldRuntime, memoryFoldDocument, settle } from '../session/foldSession.fixtures';
+import {
+  fakeFoldEngine,
+  inProcessFoldRuntime,
+  memoryFoldDocument,
+  settle,
+} from '../session/foldSession.fixtures';
 import type { FoldImportRequest } from './foldImportFlow';
-import { createFoldStartingSheetFlow, foldStartingShape, type FoldStartingSheetFlow } from './foldStartingSheet';
+import {
+  createFoldStartingSheetFlow,
+  foldStartingShape,
+  type FoldStartingSheetFlow,
+} from './foldStartingSheet';
 
 let flows: FoldStartingSheetFlow[] = [];
 let sessions: FoldSession[] = [];
@@ -48,12 +57,21 @@ function setup(document: FoldSequenceDocument | null, answer: FoldEngineOutcome<
   const adopt = vi.fn((_shape: FoldPaperShape) => true);
   const changed = vi.fn();
   const refused = vi.fn();
-  const flow = createFoldStartingSheetFlow({ session, adopt, onChanged: changed, onRefused: refused });
+  const flow = createFoldStartingSheetFlow({
+    session,
+    adopt,
+    onChanged: changed,
+    onRefused: refused,
+  });
   flows.push(flow);
   return { flow, adopt, changed, refused, asked, runtime };
 }
 
-const FILE: FoldImportRequest = { kind: 'file', name: 'hexagon.fold', source: { format: 'fold', text: '{}' } };
+const FILE: FoldImportRequest = {
+  kind: 'file',
+  name: 'hexagon.fold',
+  source: { format: 'fold', text: '{}' },
+};
 const h = Math.sqrt(3) / 2;
 const HEXAGON: [number, number][] = [
   [0.25, 0],
@@ -67,11 +85,20 @@ const HEXAGON: [number, number][] = [
 describe('foldStartingShape', () => {
   it('keeps a square and a rectangle as the document does, and a polygon of 3 to 8 corners', () => {
     expect(foldStartingShape({ shape: 'square' })).toEqual({ kind: 'square' });
-    expect(foldStartingShape({ shape: 'rectangle', width: 2, height: 1 })).toEqual({ kind: 'rectangle', aspect: [1, 0.5] });
-    expect(foldStartingShape({ shape: 'polygon', points: HEXAGON })).toEqual({ kind: 'polygon', points: HEXAGON });
+    expect(foldStartingShape({ shape: 'rectangle', width: 2, height: 1 })).toEqual({
+      kind: 'rectangle',
+      aspect: [1, 0.5],
+    });
+    expect(foldStartingShape({ shape: 'polygon', points: HEXAGON })).toEqual({
+      kind: 'polygon',
+      points: HEXAGON,
+    });
     // Nine corners would open the file read-only in this build: refused, with how many.
     const nine = Array.from({ length: 9 }, (_, k): [number, number] => [Math.cos(k), Math.sin(k)]);
-    expect(foldStartingShape({ shape: 'polygon', points: nine })).toEqual({ refused: 'sheet_sides', sides: 9 });
+    expect(foldStartingShape({ shape: 'polygon', points: nine })).toEqual({
+      refused: 'sheet_sides',
+      sides: 9,
+    });
   });
 });
 
@@ -128,9 +155,15 @@ describe('Import starting sheet', () => {
   it('refuses a file it cannot read, and a request that names no outline, without asking the engine', async () => {
     const { flow, asked } = setup(null, { status: 'ok', sheet: { shape: 'square' } });
     await flow.open({ kind: 'file', name: 'notes.txt', source: null });
-    expect(flow.store.getState()).toMatchObject({ phase: 'refused', refusal: { code: 'unsupported_file' } });
+    expect(flow.store.getState()).toMatchObject({
+      phase: 'refused',
+      refusal: { code: 'unsupported_file' },
+    });
     await flow.open({ kind: 'edit-folded-figure' });
-    expect(flow.store.getState()).toMatchObject({ phase: 'refused', refusal: { code: 'unsupported_file' } });
+    expect(flow.store.getState()).toMatchObject({
+      phase: 'refused',
+      refusal: { code: 'unsupported_file' },
+    });
     expect(asked).toEqual([]);
   });
 });

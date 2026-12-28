@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_CONNECTED_SPREAD } from './layerSpreadSettings';
 import type {
   OristudioCpFolded3dRenderModel,
   OristudioCpFoldedFigureEntry,
@@ -29,9 +30,10 @@ import {
 } from '../../paperExport/paperExportSession';
 import type { PaperSceneInput } from '../../paperExport/paperExportTarget';
 import { paperExportDraft } from '../../paperExport/usePaperExportDialog';
+import spreadStrip from '../../../../../tests/fixtures/fold-angle-3d/spread-strip.render.json';
 import golden from './__fixtures__/foldedFigureExportGolden.json';
-import { DEFAULT_FOLDED_3D_CAMERA, folded3dFrameRadius } from './folded3dCamera';
-import { FOLDED_3D_MESH_VERTEX_BUDGET } from './folded3dMesh';
+import { DEFAULT_FOLDED_3D_CAMERA, folded3dFrameRadius } from '../../paper3d/folded3dCamera';
+import { FOLDED_3D_MESH_VERTEX_BUDGET } from '../../paper3d/folded3dMesh';
 import { folded3dFigureScene } from './folded3dStoredScene';
 import { foldedFigureExportDocument } from './foldedFigureExport';
 import {
@@ -40,6 +42,7 @@ import {
   type FoldedFigureExportPicture,
 } from './foldedFigureExportTarget';
 import { foldedFlatFigureExportsScene } from './foldedFlatFigureExport';
+import type { LayerSpreadOptions } from './foldedLayerSpread';
 
 /**
  * The export dialog must write, for a folded figure, byte for byte the page
@@ -68,7 +71,7 @@ import { foldedFlatFigureExportsScene } from './foldedFlatFigureExport';
 type Entry = OristudioCpFoldedFigureEntry;
 type LivePicture = Extract<FoldedFigureExportPicture, { kind: 'live-3d' }>;
 
-const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '__fixtures__');
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '../../paper3d/__fixtures__');
 const RENDER_MODEL: OristudioCpFolded3dRenderModel = JSON.parse(
   readFileSync(join(FIXTURES, 'hinge_90.rendermodel.json'), 'utf8')
 );
@@ -97,9 +100,10 @@ const TOLERANCES = {
 
 /** A 3D figure as the fold leaves it: the window's scene stored, the frame recorded. */
 function spatial(overrides: Partial<Entry> = {}): Entry {
-  const folded3d = { model: MODEL, diagnostics: { tolerances: TOLERANCES } } as unknown as NonNullable<
-    Entry['folded3d']
-  >;
+  const folded3d = {
+    model: MODEL,
+    diagnostics: { tolerances: TOLERANCES },
+  } as unknown as NonNullable<Entry['folded3d']>;
   const base = {
     id: 'spatial-1',
     title: 'Folded model 1',
@@ -119,7 +123,10 @@ function spatial(overrides: Partial<Entry> = {}): Entry {
   } as Entry;
   return {
     ...base,
-    scene: folded3dFigureScene(base, RENDER_MODEL, { style: DEFAULT_PAPER_STYLE, space: 'document' }),
+    scene: folded3dFigureScene(base, RENDER_MODEL, {
+      style: DEFAULT_PAPER_STYLE,
+      space: 'document',
+    }),
     ...overrides,
   };
 }
@@ -144,8 +151,18 @@ function kernelScene(): OristudioCpFoldedPaperScene {
     flipped: false,
     sheet: 400,
     faces: [
-      { outline: square, points: [0, 1, 2, 3], front_up: false, edges: edges(['border', 'fold', 'border', 'border']) },
-      { outline: square, points: [4, 1, 2, 5], front_up: true, edges: edges(['border', 'fold', 'border', 'border']) },
+      {
+        outline: square,
+        points: [0, 1, 2, 3],
+        front_up: false,
+        edges: edges(['border', 'fold', 'border', 'border']),
+      },
+      {
+        outline: square,
+        points: [4, 1, 2, 5],
+        front_up: true,
+        edges: edges(['border', 'fold', 'border', 'border']),
+      },
     ],
     subfaces: [{ polygon: square, faces_top_to_bottom: [0, 1] }],
     aux_lines: [],
@@ -214,14 +231,18 @@ interface Runtime {
   cssPerUserUnit?: number;
 }
 
-function pictureOf(figure: Entry, { model = null, kernel = null, cssPerUserUnit = 1 }: Runtime = {}) {
+function pictureOf(
+  figure: Entry,
+  { model = null, kernel = null, cssPerUserUnit = 1 }: Runtime = {}
+) {
   return foldedFigureExportPicture(figure, { model, aux: null, kernel, cssPerUserUnit });
 }
 
 /** The kernel's paper scene only where the verb would fetch one, as it captures a flat figure. */
 const captured = (figure: Entry) => (foldedFlatFigureExportsScene(figure) ? kernelScene() : null);
 
-const STORED_HINT = 'Shaded as it was when it was folded: fold it again to light it in another style.';
+const STORED_HINT =
+  'Shaded as it was when it was folded: fold it again to light it in another style.';
 
 function targetOf(figure: Entry, picture: FoldedFigureExportPicture) {
   return foldedFigureExportTarget({
@@ -308,7 +329,10 @@ describe('foldedFigureExportPicture', () => {
     const placed = spatial({ placement: { ...IDENTITY_FOLDED_PLACEMENT, scale: 1.5 } });
     const { stored } = pictureOf(placed, { model: RENDER_MODEL, cssPerUserUnit: 2 }) as LivePicture;
     const { bounds } = figure.scene!;
-    expect(stored!.bounds.maxX - stored!.bounds.minX).toBeCloseTo((bounds.maxX - bounds.minX) * 3, 9);
+    expect(stored!.bounds.maxX - stored!.bounds.minX).toBeCloseTo(
+      (bounds.maxX - bounds.minX) * 3,
+      9
+    );
     expect(stored!.items).toHaveLength(figure.scene!.items.length);
   });
 
@@ -337,7 +361,12 @@ describe('foldedFigureExportPicture', () => {
 
   it('fixes the stored render snapshot for a flat figure it cannot paint', () => {
     const fixed = foldedFigureExportDocument(renderSnapshot())!;
-    const expected = { kind: 'fixed', svg: fixed.svg, widthPx: fixed.width, heightPx: fixed.height };
+    const expected = {
+      kind: 'fixed',
+      svg: fixed.svg,
+      widthPx: fixed.width,
+      heightPx: fixed.height,
+    };
     // A kernel with no faces, no kernel, and a wireframe the verb never asks the kernel for.
     expect(pictureOf(flat(), { kernel: { ...kernelScene(), faces: [], subfaces: [] } })).toEqual(
       expected
@@ -370,8 +399,14 @@ const input = (overrides: Partial<PaperSceneInput> = {}): PaperSceneInput => ({
   ...overrides,
 });
 
-const relit: PaperStyle = { ...DEFAULT_PAPER_STYLE, light: { ...DEFAULT_PAPER_STYLE.light, azimuth: 30 } };
-const heavier: PaperStyle = { ...DEFAULT_PAPER_STYLE, edges: { ...DEFAULT_PAPER_STYLE.edges, width: 4 } };
+const relit: PaperStyle = {
+  ...DEFAULT_PAPER_STYLE,
+  light: { ...DEFAULT_PAPER_STYLE.light, azimuth: 30 },
+};
+const heavier: PaperStyle = {
+  ...DEFAULT_PAPER_STYLE,
+  edges: { ...DEFAULT_PAPER_STYLE.edges, width: 4 },
+};
 const recoloured: PaperStyle = {
   ...DEFAULT_PAPER_STYLE,
   paper: { front: '#ff00ff', back: '#00ffff' },
@@ -420,7 +455,8 @@ describe('foldedFigureExportTarget’s scene key', () => {
     const { sceneKey } = targetOf(flat(), pictureOf(flat(), { kernel: kernelScene() })!);
     const plain = sceneKey(input());
     expect(sceneKey(input({ markHidden: true }))).not.toBe(plain);
-    for (const style of [relit, heavier, recoloured]) expect(sceneKey(input({ style }))).toBe(plain);
+    for (const style of [relit, heavier, recoloured])
+      expect(sceneKey(input({ style }))).toBe(plain);
     expect(sceneKey(input({ background: '#223344' }))).toBe(plain);
     expect(sceneKey(input({ sheet: { mm: 120 } }))).toBe(plain);
   });
@@ -429,7 +465,12 @@ describe('foldedFigureExportTarget’s scene key', () => {
     const figure = spatial();
     const scene = await liveTarget(figure).buildScene(input({ style: relit, markHidden: true }));
     expect(scene).toEqual(
-      folded3dFigureScene(figure, RENDER_MODEL, { style: relit, space: 1, markHidden: true, aux: null })
+      folded3dFigureScene(figure, RENDER_MODEL, {
+        style: relit,
+        space: 1,
+        markHidden: true,
+        aux: null,
+      })
     );
     expect(scene).not.toEqual(
       folded3dFigureScene(figure, RENDER_MODEL, { style: DEFAULT_PAPER_STYLE, space: 1, aux: null })
@@ -439,7 +480,9 @@ describe('foldedFigureExportTarget’s scene key', () => {
   it('paints the stored scene when the live model is past the mesh’s budget', async () => {
     const tooLarge = { ...RENDER_MODEL, edge_count: FOLDED_3D_MESH_VERTEX_BUDGET };
     const figure = spatial();
-    expect(folded3dFigureScene(figure, tooLarge, { style: DEFAULT_PAPER_STYLE, space: 1 })).toBeNull();
+    expect(
+      folded3dFigureScene(figure, tooLarge, { style: DEFAULT_PAPER_STYLE, space: 1 })
+    ).toBeNull();
     const picture = pictureOf(figure, { model: tooLarge });
     expect(picture?.kind).toBe('live-3d');
     const scene = await targetOf(figure, picture!).buildScene(input());
@@ -573,7 +616,9 @@ describe('foldedFigureExportTarget', () => {
 
   it('paints with the surface’s policy: the light on a 3D figure only, every crease in the edge pen', () => {
     const threeD = liveTarget().paintStyle(relit);
-    const flatStyle = targetOf(flat(), pictureOf(flat(), { kernel: kernelScene() })!).paintStyle(relit);
+    const flatStyle = targetOf(flat(), pictureOf(flat(), { kernel: kernelScene() })!).paintStyle(
+      relit
+    );
     expect(threeD).toEqual(surfacePaperStyle(relit, PAPER_STYLE_POLICIES['folded-3d']));
     expect(flatStyle).toEqual(surfacePaperStyle(relit, PAPER_STYLE_POLICIES['folded-flat']));
     expect(threeD.light.azimuth).toBe(30);
@@ -582,5 +627,92 @@ describe('foldedFigureExportTarget', () => {
       expect(style.mountainFolds).toEqual(style.edges);
       expect(style.valleyFolds).toEqual(style.edges);
     }
+  });
+});
+
+describe('foldedFigureExportTarget’s OBJ', () => {
+  const MATERIAL_MODEL = spreadStrip as OristudioCpFolded3dRenderModel;
+
+  it('writes a live 3D figure’s material, and offers nothing for a model without one', async () => {
+    const live = targetOf(spatial(), pictureOf(spatial(), { model: MATERIAL_MODEL })!);
+    expect(live.obj?.unavailableReason).toBeNull();
+    // A fold with no determined layer order (a snapshot from before verdicts) offers no spread.
+    expect(live.obj?.spread).toBeUndefined();
+    const obj = await live.obj!.build();
+    expect(obj).toMatch(/^# Ori Studio folded form/);
+    expect(obj?.match(/^f /gm)).toHaveLength(8);
+    // An older payload carries no material source.
+    expect(liveTarget().obj).toBeUndefined();
+  });
+
+  it('writes a flat figure flat', async () => {
+    const exported = targetOf(flat(), pictureOf(flat(), { kernel: kernelScene() })!);
+    expect(exported.obj?.unavailableReason).toBeNull();
+    const obj = (await exported.obj!.build())!;
+    const heights = obj.match(/^v .*$/gm)!.map((line) => Number(line.split(' ')[2]));
+    expect(heights.every((height) => height === 0)).toBe(true);
+  });
+
+  it('opens a flat figure’s OBJ on its own Default spread, and on none for a picture-only one', () => {
+    const spreadTarget = (spread: LayerSpreadOptions) =>
+      targetOf(flat(), { kind: 'spread', kernel: kernelScene(), spread, cssPerUserUnit: 1 });
+    const connected = spreadTarget({
+      kind: 'connected',
+      version: 1,
+      amount: 0.5,
+      reveal: [0.3, 0.2],
+    }).obj;
+    expect(connected?.unavailableReason).toBeNull();
+    expect(connected?.spread?.initial).toEqual({ on: true, amount: 0.5 });
+    // Affine and Depth move the picture alone: the dialog's spread starts off.
+    for (const spread of [
+      { kind: 'affine', amount: 0.3, keep: 'top', skew: 0, axisDeg: 0 } as const,
+      { kind: 'depth', amount: 0.3, toward: 'down-right' } as const,
+    ]) {
+      expect(spreadTarget(spread).obj?.spread?.initial).toEqual({
+        on: false,
+        amount: DEFAULT_CONNECTED_SPREAD.amount,
+      });
+    }
+  });
+
+  it('has none for a stored 3D scene, nor a fixed picture with no fold to read', () => {
+    const stored = spatial({ handle: null });
+    const legacy = flat({ handle: null });
+    expect(targetOf(stored, pictureOf(stored)!).obj).toBeUndefined();
+    expect(targetOf(legacy, pictureOf(legacy)!).obj).toBeUndefined();
+  });
+
+  it('reads a fixed picture’s mesh where its caller found a fold, only once OBJ asks for it', async () => {
+    const legacy = flat({ handle: null });
+    const scene = vi.fn(async () => kernelScene());
+    const exported = foldedFigureExportTarget({
+      figure: legacy,
+      picture: pictureOf(legacy)!,
+      title: 'Export',
+      fileStem: 'Crane',
+      exportStyle: exportPaperStyle(DEFAULT_PAPER_STYLE_SETTINGS, legacy.appearance),
+      storedSceneHint: STORED_HINT,
+      objScene: scene,
+    });
+    // The picture is still the one it was drawn as.
+    expect(exported.fixedPicture).toBeTruthy();
+    expect(scene).not.toHaveBeenCalled();
+    const obj = (await exported.obj!.build({ on: false, amount: 0 }))!;
+    expect(scene).toHaveBeenCalledOnce();
+    expect(obj.match(/^v .*$/gm)!.every((line) => Number(line.split(' ')[2]) === 0)).toBe(true);
+    // And a 3D figure's stored picture never takes a flat scene.
+    const stored = spatial({ handle: null });
+    expect(
+      foldedFigureExportTarget({
+        figure: stored,
+        picture: { kind: 'fixed', svg: '<svg/>', widthPx: 1, heightPx: 1 },
+        title: 'Export',
+        fileStem: 'Crane',
+        exportStyle: exportPaperStyle(DEFAULT_PAPER_STYLE_SETTINGS, stored.appearance),
+        storedSceneHint: STORED_HINT,
+        objScene: scene,
+      }).obj
+    ).toBeUndefined();
   });
 });

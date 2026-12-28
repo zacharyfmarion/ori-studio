@@ -105,8 +105,9 @@ describe('cpDetectSolveState', () => {
 describe('cpDetectSolveInput and cpDetectTopologyDiagnostics', () => {
   it('lift the seam and the worklist out of the compiler report', () => {
     expect(cpDetectSolveInput(report(RECOGNIZED))).toEqual({ vertices: [{ id: 0 }] });
-    expect(cpDetectTopologyDiagnostics(report(RECOGNIZED))?.combinatorial.odd_degree_vertices)
-      .toEqual([4, 9]);
+    expect(
+      cpDetectTopologyDiagnostics(report(RECOGNIZED))?.combinatorial.odd_degree_vertices
+    ).toEqual([4, 9]);
   });
 
   it('are null on a report that carries neither', () => {

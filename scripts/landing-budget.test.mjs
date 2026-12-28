@@ -21,7 +21,8 @@ const HTML = `<!doctype html><html><head>
 test('follows the entry’s static imports, and stops at dynamic ones', () => {
   const root = dist(
     {
-      'index-a.js': 'import{a as b}from"./shared-b.js";import"./side-c.js";const w=()=>import("./workspace-d.js");',
+      'index-a.js':
+        'import{a as b}from"./shared-b.js";import"./side-c.js";const w=()=>import("./workspace-d.js");',
       'shared-b.js': 'export{x}from"./leaf-e.js";',
       'side-c.js': '',
       'leaf-e.js': '',

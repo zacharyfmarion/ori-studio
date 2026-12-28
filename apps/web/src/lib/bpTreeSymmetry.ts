@@ -214,7 +214,8 @@ export function validateBpDocumentSymmetry(value: unknown): BpDocumentSymmetry |
     // Absent means the file predates the sheet transforms, and a design that was
     // never rotated is one whose mirror is still where its fold puts it, the
     // right way round.
-    quarterTurn: typeof record.quarterTurn === 'boolean' ? record.quarterTurn : fallback.quarterTurn,
+    quarterTurn:
+      typeof record.quarterTurn === 'boolean' ? record.quarterTurn : fallback.quarterTurn,
     sidesSwapped:
       typeof record.sidesSwapped === 'boolean' ? record.sidesSwapped : fallback.sidesSwapped,
     pairs,

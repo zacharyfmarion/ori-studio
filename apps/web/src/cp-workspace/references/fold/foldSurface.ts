@@ -267,7 +267,7 @@ function clipAgainstEdge(
     const dp = inside(p);
     const dq = inside(q);
     if (dp >= -EPSILON) push(p);
-    if ((dp >= -EPSILON) !== (dq >= -EPSILON)) {
+    if (dp >= -EPSILON !== dq >= -EPSILON) {
       const t = dp / (dp - dq);
       push({ s: p.s + (q.s - p.s) * t, u: p.u + (q.u - p.u) * t });
     }
@@ -443,4 +443,3 @@ export function strokeCuts(from: FlatPoint, to: FlatPoint, surface: FoldSurface)
   }
   return [...cuts].sort((p, q) => p - q);
 }
-

@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { detectRuntimeProperties, detectorDeviceClass, loadDetectorModel } from './cpDetectModelState';
+import {
+  detectRuntimeProperties,
+  detectorDeviceClass,
+  loadDetectorModel,
+} from './cpDetectModelState';
 import { memoryModelStore, type CpDetectModelVersion } from '../lib/cpDetectModels';
 
 function version(id: string, number: number): CpDetectModelVersion {
@@ -30,7 +34,9 @@ describe('loadDetectorModel', () => {
   it('runs the installed version and offers the newer current one', async () => {
     const store = memoryModelStore();
     await store.put('v4', new Uint8Array([1]), { sha256: 'a'.repeat(64) });
-    const client = { modelStatus: vi.fn(async () => ({ manifest, version: version('v4', 4), installed: true })) };
+    const client = {
+      modelStatus: vi.fn(async () => ({ manifest, version: version('v4', 4), installed: true })),
+    };
     const state = await loadDetectorModel(client, {
       fetchImpl: registryFetch('v5', [version('v4', 4), version('v5', 5)]),
       store,
@@ -44,7 +50,9 @@ describe('loadDetectorModel', () => {
   });
 
   it('runs current, not yet installed, when nothing is installed', async () => {
-    const client = { modelStatus: vi.fn(async () => ({ manifest, version: version('v5', 5), installed: false })) };
+    const client = {
+      modelStatus: vi.fn(async () => ({ manifest, version: version('v5', 5), installed: false })),
+    };
     const state = await loadDetectorModel(client, {
       fetchImpl: registryFetch('v5', [version('v5', 5)]),
       store: memoryModelStore(),

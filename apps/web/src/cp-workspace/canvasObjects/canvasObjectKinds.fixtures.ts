@@ -73,9 +73,7 @@ export const WINDOW: InlineSimulation = {
   segmentIdHint: null,
 };
 
-export function selectionFields(
-  patch: Partial<CanvasSelectionFields> = {}
-): CanvasSelectionFields {
+export function selectionFields(patch: Partial<CanvasSelectionFields> = {}): CanvasSelectionFields {
   return {
     oristudioCpSelectedAnnotationId: null,
     oristudioCpActiveFoldedFigureId: null,

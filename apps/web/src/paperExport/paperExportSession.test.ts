@@ -19,15 +19,57 @@ import {
 
 const MINE = { version: 1 as const, name: 'Mine', style: { ...DEFAULT_PAPER_STYLE, erode: 0.01 } };
 const ROWS = paperPresetRows([MINE]);
-const EXPORT_STYLE: PaperStyle = { ...DEFAULT_PAPER_STYLE, paper: { front: '#123456', back: '#654321' } };
+const EXPORT_STYLE: PaperStyle = {
+  ...DEFAULT_PAPER_STYLE,
+  paper: { front: '#123456', back: '#654321' },
+};
 
 const SCENE: PaperScene = {
   bounds: { minX: 0, minY: 0, maxX: 10, maxY: 10 },
   sheet: 10,
   items: [
-    { kind: 'face', face: 0, side: 'front', rings: [[[0, 0], [10, 0], [10, 10]]], shade: 1, hidden: false },
-    { kind: 'face', face: 1, side: 'back', rings: [[[0, 0], [10, 0], [10, 10]]], shade: 1, hidden: true },
-    { kind: 'face', face: 2, side: 'back', rings: [[[0, 0], [10, 0], [10, 10]]], shade: 1, hidden: true },
+    {
+      kind: 'face',
+      face: 0,
+      side: 'front',
+      rings: [
+        [
+          [0, 0],
+          [10, 0],
+          [10, 10],
+        ],
+      ],
+      shade: 1,
+      hidden: false,
+    },
+    {
+      kind: 'face',
+      face: 1,
+      side: 'back',
+      rings: [
+        [
+          [0, 0],
+          [10, 0],
+          [10, 10],
+        ],
+      ],
+      shade: 1,
+      hidden: true,
+    },
+    {
+      kind: 'face',
+      face: 2,
+      side: 'back',
+      rings: [
+        [
+          [0, 0],
+          [10, 0],
+          [10, 10],
+        ],
+      ],
+      shade: 1,
+      hidden: true,
+    },
   ],
 };
 
@@ -72,19 +114,28 @@ describe('paperExportStyle', () => {
 describe('hidden faces', () => {
   it('drops them only from an SVG of a surface that can bury any, when asked', () => {
     const drop = { ...DEFAULT_PAPER_EXPORT_SETTINGS, keepHiddenFaces: false };
-    expect(paperExportKeepsHiddenFaces({ buriesFaces: true }, { ...drop, format: 'svg' })).toBe(false);
+    expect(paperExportKeepsHiddenFaces({ buriesFaces: true }, { ...drop, format: 'svg' })).toBe(
+      false
+    );
     // A PNG has no faces to delete; a References step has nothing buried.
-    expect(paperExportKeepsHiddenFaces({ buriesFaces: true }, { ...drop, format: 'png' })).toBe(true);
-    expect(paperExportKeepsHiddenFaces({ buriesFaces: false }, { ...drop, format: 'svg' })).toBe(true);
+    expect(paperExportKeepsHiddenFaces({ buriesFaces: true }, { ...drop, format: 'png' })).toBe(
+      true
+    );
+    expect(paperExportKeepsHiddenFaces({ buriesFaces: false }, { ...drop, format: 'svg' })).toBe(
+      true
+    );
   });
 
   it('asks the producer for the hidden test only when the page drops them', () => {
     const drop = { ...DEFAULT_PAPER_EXPORT_SETTINGS, keepHiddenFaces: false };
     expect(paperExportSceneInput({ buriesFaces: true }, EXPORT_STYLE, drop).markHidden).toBe(true);
     expect(
-      paperExportSceneInput({ buriesFaces: true }, EXPORT_STYLE, DEFAULT_PAPER_EXPORT_SETTINGS).markHidden
+      paperExportSceneInput({ buriesFaces: true }, EXPORT_STYLE, DEFAULT_PAPER_EXPORT_SETTINGS)
+        .markHidden
     ).toBe(false);
-    expect(paperExportPage({ buriesFaces: true }, { ...drop, format: 'png' }).keepHiddenFaces).toBe(true);
+    expect(paperExportPage({ buriesFaces: true }, { ...drop, format: 'png' }).keepHiddenFaces).toBe(
+      true
+    );
   });
 
   it('counts the faces a scene marks hidden', () => {
@@ -146,7 +197,10 @@ describe('createPaperExportSession', () => {
 
   it('builds a scene once per key, and again only when the key changes', async () => {
     const buildScene = vi.fn(async () => SCENE);
-    const session = createPaperExportSession({ sceneKey: (value) => value.background ?? '', buildScene });
+    const session = createPaperExportSession({
+      sceneKey: (value) => value.background ?? '',
+      buildScene,
+    });
     await session.scene(input(null));
     await session.scene(input(null));
     expect(buildScene).toHaveBeenCalledTimes(1);

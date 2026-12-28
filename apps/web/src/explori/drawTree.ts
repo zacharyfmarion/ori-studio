@@ -33,7 +33,9 @@ export function drawExploriTree(
 ): ExploriDrawnTree {
   if (graph.nodes.length > 0 && graph.nodes.every((node) => node.pos)) {
     return {
-      positions: new Map(graph.nodes.map((node) => [String(node.id), node.pos as [number, number]])),
+      positions: new Map(
+        graph.nodes.map((node) => [String(node.id), node.pos as [number, number]])
+      ),
       axis: null,
     };
   }
@@ -45,7 +47,10 @@ export function drawExploriTree(
     ...(positions && mirror ? { paper: { positions, mirror } } : {}),
   });
   if (mirror) {
-    return { positions: turnExploriTree(fan.positions, mirror), axis: fan.pairCount > 0 ? mirror : null };
+    return {
+      positions: turnExploriTree(fan.positions, mirror),
+      axis: fan.pairCount > 0 ? mirror : null,
+    };
   }
   if (positions) return { positions: orientExploriTree(fan.positions, positions), axis: null };
   return { positions: fan.positions, axis: null };

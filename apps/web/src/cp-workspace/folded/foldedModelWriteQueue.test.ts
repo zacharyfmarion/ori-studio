@@ -92,9 +92,17 @@ describe('foldedModelWriteQueue', () => {
     // and dirties nothing; a user's edit that lands in the same coalesced
     // write must still do both, so the merged write is the user's.
     const kernel = stubKernel();
-    queueFoldedModelWrite('figure-1', { front_color: { red: 1, green: 2, blue: 3 } }, { mirror: true });
+    queueFoldedModelWrite(
+      'figure-1',
+      { front_color: { red: 1, green: 2, blue: 3 } },
+      { mirror: true }
+    );
     expect(kernel.options[0]).toEqual({ mirror: true });
-    queueFoldedModelWrite('figure-1', { back_color: { red: 4, green: 5, blue: 6 } }, { mirror: true });
+    queueFoldedModelWrite(
+      'figure-1',
+      { back_color: { red: 4, green: 5, blue: 6 } },
+      { mirror: true }
+    );
     queueFoldedModelWrite('figure-1', { display_shadows: true });
     await kernel.land();
     expect(kernel.options[1]).toEqual({ mirror: false });

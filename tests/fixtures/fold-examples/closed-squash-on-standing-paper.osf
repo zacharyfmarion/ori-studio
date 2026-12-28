@@ -1,0 +1,655 @@
+{
+  "format": "oristudio.project",
+  "schemaVersion": 8,
+  "minimumReaderSchemaVersion": 11,
+  "createdBy": {
+    "app": "Ori Studio",
+    "version": "0.10.0",
+    "savedAt": "2026-11-27T00:00:00.000Z"
+  },
+  "modifiedBy": {
+    "app": "Ori Studio",
+    "version": "0.10.0",
+    "savedAt": "2026-11-27T00:00:00.000Z"
+  },
+  "workspace": {
+    "id": "workspace",
+    "title": "A closed pocket with a standing brim corner",
+    "activeDocumentId": "crease-pattern",
+    "designs": [],
+    "creasePattern": null,
+    "unknownDesigns": [],
+    "foldSequences": [
+      {
+        "formatVersion": 2,
+        "id": "fold-closed-squash-on-standing-paper",
+        "title": "A closed pocket with a standing brim corner",
+        "paper": {
+          "shape": {
+            "kind": "rectangle",
+            "aspect": [
+              0.625,
+              1
+            ]
+          },
+          "startSide": "front"
+        },
+        "style": {
+          "preset": "diagram",
+          "style": {
+            "version": 1,
+            "paper": {
+              "front": "#ffffff",
+              "back": "#b3b3b3"
+            },
+            "edges": {
+              "width": 0.5,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "butt"
+            },
+            "mountainFolds": {
+              "width": 0.25,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "butt"
+            },
+            "valleyFolds": {
+              "width": 0.25,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "butt"
+            },
+            "mountainDiagramCreases": {
+              "width": 0.75,
+              "color": "#231f20",
+              "dash": [
+                8,
+                2,
+                1,
+                2
+              ],
+              "cap": "butt"
+            },
+            "valleyDiagramCreases": {
+              "width": 0.75,
+              "color": "#231f20",
+              "dash": [
+                4,
+                2
+              ],
+              "cap": "butt"
+            },
+            "foldsAsEdges": false,
+            "auxCreases": {
+              "visible": true,
+              "pen": {
+                "width": 0.25,
+                "color": "#231f20",
+                "dash": null,
+                "cap": "butt"
+              }
+            },
+            "arrows": {
+              "width": 0.75,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "round"
+            },
+            "erode": 0.005,
+            "light": {
+              "enabled": true,
+              "azimuth": 322.19347,
+              "elevation": 42.80915
+            }
+          }
+        },
+        "steps": [
+          {
+            "id": "fstep-closed-squash-on-standing-paper-1",
+            "parent": null,
+            "op": {
+              "kind": "precrease",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.3125,
+                    0
+                  ],
+                  [
+                    0.3125,
+                    1
+                  ]
+                ]
+              },
+              "direction": "valley",
+              "moving": [
+                0.05,
+                0.5
+              ],
+              "seed": {
+                "scope": "all"
+              }
+            },
+            "expect": "fs1:b0cb0be9c74ba524",
+            "note": "Precrease the centre of the hat."
+          },
+          {
+            "id": "fstep-closed-squash-on-standing-paper-2",
+            "parent": "fstep-closed-squash-on-standing-paper-1",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.1875,
+                    0.55
+                  ],
+                  [
+                    0.4375,
+                    0.55
+                  ]
+                ]
+              },
+              "moving": [
+                0.3,
+                0.95
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "expect": "fs1:19eaee039a4bb8e4",
+            "note": "Fold the top down, leaving a longer front brim."
+          },
+          {
+            "id": "fstep-closed-squash-on-standing-paper-3",
+            "parent": "fstep-closed-squash-on-standing-paper-2",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.21875,
+                    0.64375
+                  ],
+                  [
+                    0.09375,
+                    0.76875
+                  ]
+                ]
+              },
+              "moving": [
+                0.02,
+                0.5700000000000001
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "expect": "fs1:6607b35674b318fd",
+            "note": "Fold the upper left corner down."
+          },
+          {
+            "id": "fstep-closed-squash-on-standing-paper-4",
+            "parent": "fstep-closed-squash-on-standing-paper-3",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.40625,
+                    0.64375
+                  ],
+                  [
+                    0.53125,
+                    0.76875
+                  ]
+                ]
+              },
+              "moving": [
+                0.605,
+                0.5700000000000001
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "expect": "fs1:7ed28220c8e9cf9b",
+            "note": "Fold the upper right corner down."
+          },
+          {
+            "id": "fstep-closed-squash-on-standing-paper-5",
+            "parent": "fstep-closed-squash-on-standing-paper-4",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.1874999999999992,
+                    0.8624999999999992
+                  ],
+                  [
+                    0.4375000000000001,
+                    0.8624999999999998
+                  ]
+                ]
+              },
+              "moving": [
+                0.19999999999999915,
+                0.9812499999999992
+              ],
+              "seed": {
+                "scope": "depth",
+                "at": [
+                  0.19999999999999915,
+                  0.9812499999999992
+                ],
+                "layers": 1
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "expect": "fs1:d64c9ea56f33508c",
+            "note": "Fold the front brim up."
+          },
+          {
+            "id": "fstep-closed-squash-on-standing-paper-6",
+            "parent": "fstep-closed-squash-on-standing-paper-5",
+            "op": {
+              "kind": "mountain",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.1875,
+                    0.23750000000000004
+                  ],
+                  [
+                    0.4375,
+                    0.23750000000000004
+                  ]
+                ]
+              },
+              "moving": [
+                0.2,
+                0.11875000000000002
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "expect": "fs1:922693f90e719b22",
+            "note": "Fold the back brim up behind the hat."
+          },
+          {
+            "id": "fstep-closed-squash-on-standing-paper-7",
+            "parent": "fstep-closed-squash-on-standing-paper-6",
+            "op": {
+              "kind": "mountain",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.035,
+                    0
+                  ],
+                  [
+                    0,
+                    0.01155
+                  ]
+                ]
+              },
+              "moving": [
+                0.011666666666666667,
+                0.0038499999999999997
+              ],
+              "seed": {
+                "scope": "flaps",
+                "at": [
+                  [
+                    0.011666666666666667,
+                    0.0038499999999999997
+                  ]
+                ]
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.10416666666666667,
+                0.6541666666666668
+              ]
+            },
+            "expect": "fs1:eb75a3dbcf2fa08c",
+            "note": "Raise the free corner of the long brim to 90°."
+          },
+          {
+            "id": "fstep-closed-squash-on-standing-paper-8",
+            "parent": "fstep-closed-squash-on-standing-paper-7",
+            "op": {
+              "kind": "squash",
+              "flap": [
+                0.3925,
+                0.5225
+              ],
+              "plane": {
+                "on": [
+                  0.1,
+                  0.1
+                ],
+                "seen": "back"
+              },
+              "direction": "valley",
+              "opening": 3
+            },
+            "choices": {
+              "completion": {
+                "faces": [
+                  [
+                    0.46875,
+                    0.11875000000000004
+                  ],
+                  [
+                    0.10416666666666667,
+                    0.6541666666666667
+                  ],
+                  [
+                    0.20833333333333334,
+                    0.7583333333333334
+                  ],
+                  [
+                    0.5208333333333333,
+                    0.6541666666666667
+                  ],
+                  [
+                    0.5208333333333333,
+                    0.44583333333333347
+                  ],
+                  [
+                    0.46875,
+                    0.93125
+                  ],
+                  [
+                    0.4166666666666667,
+                    0.7583333333333333
+                  ],
+                  [
+                    0.1566448289489017,
+                    0.11906376954164016
+                  ],
+                  [
+                    0.4166666666666667,
+                    0.34166666666666673
+                  ],
+                  [
+                    0.10416666666666663,
+                    0.44583333333333336
+                  ],
+                  [
+                    0.15625000000000006,
+                    0.93125
+                  ],
+                  [
+                    0.20833333333333331,
+                    0.34166666666666673
+                  ]
+                ],
+                "orders": [
+                  [
+                    0,
+                    1,
+                    -1
+                  ],
+                  [
+                    0,
+                    2,
+                    1
+                  ],
+                  [
+                    0,
+                    3,
+                    1
+                  ],
+                  [
+                    0,
+                    4,
+                    -1
+                  ],
+                  [
+                    5,
+                    0,
+                    1
+                  ],
+                  [
+                    0,
+                    6,
+                    -1
+                  ],
+                  [
+                    1,
+                    7,
+                    -1
+                  ],
+                  [
+                    2,
+                    7,
+                    -1
+                  ],
+                  [
+                    3,
+                    7,
+                    -1
+                  ],
+                  [
+                    5,
+                    8,
+                    -1
+                  ],
+                  [
+                    6,
+                    7,
+                    -1
+                  ],
+                  [
+                    9,
+                    7,
+                    -1
+                  ],
+                  [
+                    10,
+                    7,
+                    -1
+                  ],
+                  [
+                    11,
+                    10,
+                    -1
+                  ]
+                ]
+              }
+            },
+            "expect": "fs1:3e1ee7beee894043",
+            "note": "Squash the pocket between its walls and take brim order 1."
+          },
+          {
+            "id": "fstep-closed-squash-on-standing-paper-9",
+            "parent": "fstep-closed-squash-on-standing-paper-7",
+            "op": {
+              "kind": "squash",
+              "flap": [
+                0.3925,
+                0.5225
+              ],
+              "plane": {
+                "on": [
+                  0.1,
+                  0.1
+                ],
+                "seen": "back"
+              },
+              "direction": "valley",
+              "opening": 3
+            },
+            "choices": {
+              "completion": {
+                "faces": [
+                  [
+                    0.46875,
+                    0.11875000000000004
+                  ],
+                  [
+                    0.10416666666666667,
+                    0.6541666666666667
+                  ],
+                  [
+                    0.20833333333333334,
+                    0.7583333333333334
+                  ],
+                  [
+                    0.5208333333333333,
+                    0.6541666666666667
+                  ],
+                  [
+                    0.5208333333333333,
+                    0.44583333333333347
+                  ],
+                  [
+                    0.46875,
+                    0.93125
+                  ],
+                  [
+                    0.4166666666666667,
+                    0.7583333333333333
+                  ],
+                  [
+                    0.1566448289489017,
+                    0.11906376954164016
+                  ],
+                  [
+                    0.4166666666666667,
+                    0.34166666666666673
+                  ],
+                  [
+                    0.10416666666666663,
+                    0.44583333333333336
+                  ],
+                  [
+                    0.15625000000000006,
+                    0.93125
+                  ],
+                  [
+                    0.20833333333333331,
+                    0.34166666666666673
+                  ]
+                ],
+                "orders": [
+                  [
+                    0,
+                    1,
+                    -1
+                  ],
+                  [
+                    0,
+                    2,
+                    1
+                  ],
+                  [
+                    0,
+                    3,
+                    1
+                  ],
+                  [
+                    0,
+                    4,
+                    -1
+                  ],
+                  [
+                    0,
+                    5,
+                    1
+                  ],
+                  [
+                    0,
+                    6,
+                    -1
+                  ],
+                  [
+                    1,
+                    7,
+                    -1
+                  ],
+                  [
+                    2,
+                    7,
+                    -1
+                  ],
+                  [
+                    3,
+                    7,
+                    -1
+                  ],
+                  [
+                    5,
+                    8,
+                    -1
+                  ],
+                  [
+                    6,
+                    7,
+                    -1
+                  ],
+                  [
+                    9,
+                    7,
+                    -1
+                  ],
+                  [
+                    10,
+                    7,
+                    -1
+                  ],
+                  [
+                    11,
+                    10,
+                    -1
+                  ]
+                ]
+              }
+            },
+            "expect": "fs1:a95aeaf0ae7b2f39",
+            "note": "Squash the pocket between its walls and take brim order 2."
+          }
+        ]
+      }
+    ],
+    "viewState": {
+      "fold": {
+        "v": 1,
+        "sequenceId": "fold-closed-squash-on-standing-paper",
+        "cursor": "fstep-closed-squash-on-standing-paper-9"
+      }
+    }
+  },
+  "artifacts": {},
+  "extensions": {}
+}

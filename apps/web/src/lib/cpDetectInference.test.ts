@@ -12,12 +12,7 @@ import {
 describe('cpDetectInference', () => {
   it('preprocesses RGBA ImageData into RGB CHW float32', () => {
     const image = testImageData(
-      new Uint8ClampedArray([
-        255, 0, 0, 255,
-        0, 128, 0, 255,
-        0, 0, 255, 255,
-        255, 255, 255, 255,
-      ]),
+      new Uint8ClampedArray([255, 0, 0, 255, 0, 128, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255]),
       2,
       2
     );
@@ -25,9 +20,18 @@ describe('cpDetectInference', () => {
     const tensor = preprocessCpDetectImage(image, 2);
 
     expect(Array.from(tensor)).toEqual([
-      1, 0, 0, 1,
-      0, expect.closeTo(128 / 255), 0, 1,
-      0, 0, 1, 1,
+      1,
+      0,
+      0,
+      1,
+      0,
+      expect.closeTo(128 / 255),
+      0,
+      1,
+      0,
+      0,
+      1,
+      1,
     ]);
   });
 

@@ -25,7 +25,9 @@ export function DiagramLayersPanel() {
       ? stepById(state.diagram, state.diagramSelectedStepId)
       : null
   );
-  const pages = useWorkspaceStore((state) => state.diagramView === 'pages' && state.diagramDetail === null);
+  const pages = useWorkspaceStore(
+    (state) => state.diagramView === 'pages' && state.diagramDetail === null
+  );
 
   return (
     <section className="panel-shell">

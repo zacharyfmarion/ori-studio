@@ -28,11 +28,17 @@ afterEach(() => {
   host = null;
 });
 
-const trigger = () => [...(host?.querySelectorAll('button') ?? [])].find((button) => button.textContent === 'Add')!;
+const trigger = () =>
+  [...(host?.querySelectorAll('button') ?? [])].find((button) => button.textContent === 'Add')!;
 const rows = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
 const open = () =>
   act(() => trigger().dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })));
-const choose = (name: string) => act(() => rows().find((row) => row.textContent === name)?.click());
+const choose = (name: string) =>
+  act(() =>
+    rows()
+      .find((row) => row.textContent === name)
+      ?.click()
+  );
 /** The menu gives the focus back a turn after it closes. */
 const settle = () =>
   act(async () => {
@@ -64,7 +70,9 @@ describe('MenuButton', () => {
     const dialog = document.createElement('button');
     document.body.append(dialog);
     // A dialog takes the focus as it mounts, once the menu has closed.
-    const list = actions({ two: { opensDialog: true, onSelect: () => queueMicrotask(() => dialog.focus()) } });
+    const list = actions({
+      two: { opensDialog: true, onSelect: () => queueMicrotask(() => dialog.focus()) },
+    });
     act(() => root?.render(<MenuButton label="Add" actions={list} />));
     open();
     choose('One');

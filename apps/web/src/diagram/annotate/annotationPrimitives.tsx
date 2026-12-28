@@ -13,7 +13,8 @@
  * - A fold arrow, a push, a white arrow, the turn-over and rotate glyphs are
  *   step-diagram primitives drawn by `diagramShapes`, in the style's arrow
  *   ink, with no paper to clip to: an annotation is the author's own mark,
- *   one ink wherever it lies.
+ *   one ink wherever it lies. A hooked fold arrow is a path arrow whose hook
+ *   is worked out where it is drawn, at that drawing's ink, as a head's size is.
  * - A circle is References' ring round a point (`point`, highlight), in the
  *   annotation pen — three quarters of the style's arrow pen, in its ink
  *   (decision 7) — so an arrow that lands on it stops at its rim, as
@@ -88,7 +89,7 @@ import {
   strokeAttributes,
   type DiagramRenderContext,
 } from '../../lib/stepDiagram/DiagramPrimitives';
-import type { StepDiagramPrimitive } from '../../lib/stepDiagram/stepDiagramModel';
+import type { GoingUnder, StepDiagramPrimitive } from '../../lib/stepDiagram/stepDiagramModel';
 import { diagramInlineInk, type DiagramInlineInk } from '../../lib/stepDiagram/diagramColors';
 import { markRingWidth } from '../../lib/stepDiagram/labelLayout';
 import { markReach, type DiagramMarkPrimitive } from '../../lib/stepDiagram/markReach';
@@ -98,23 +99,34 @@ import {
   type ReachBox,
   type SheetHaloAcross,
 } from '../../lib/stepDiagram/sheetHalo';
+import { canvasDiagramInk, canvasDiagramPens, penInk } from '../../lib/stepDiagram/diagramInk';
 import {
-  canvasDiagramInk,
-  canvasDiagramPens,
-  penInk,
-} from '../../lib/stepDiagram/diagramInk';
+  middleOf,
+  partOutlines,
+  runsUnderPaper,
+  stretchesUnder,
+  strokeParts,
+  type MarkUnder,
+} from '../../lib/stepDiagram/strokeUnder';
 import {
   arcThroughPoints,
   createOverlayProjector,
   divisionsDrawn,
+  polygonPathData,
   strokePieces,
-  type HiddenStretches,
+  type DiagramProjector,
   type PathArrowFold,
 } from '../../lib/stepDiagram/stepDiagramGeometry';
 import { referencesPaperTokens } from '../../cp-workspace/references/usePaperStyleTokens';
-import type { PaperItem, PaperLineItem, PaperLineRole, PaperScene } from '../../lib/paper/paperScene';
-import { mmToCssPx, penForRole } from '../../lib/paper/paperSvg';
-import { PT_TO_CSS_PX, type PaperStyle } from '../../lib/paper/paperStyle';
+import type {
+  PaperItem,
+  PaperLineItem,
+  PaperLineRole,
+  PaperMarkupItem,
+  PaperScene,
+} from '../../lib/paper/paperScene';
+import { mmToCssPx, penDashPt, penForRole } from '../../lib/paper/paperSvg';
+import { PT_TO_CSS_PX, type PaperStyle, type Pen } from '../../lib/paper/paperStyle';
 import { applyPaperStylePolicy, PAPER_STYLE_POLICIES } from '../../lib/paper/paperStyleResolve';
 import { graphemesOf } from '../../lib/paper/textWrap';
 import { REFERENCE_COLORS } from '../../themes/applyTheme';
@@ -135,7 +147,6 @@ import type { DiagramFontKey } from '../fonts/diagramFontFaces';
 import {
   arrowApex,
   arrowShape,
-  behindEnds,
   CALLOUT_TEXT_SIZE,
   calloutDrawnBox,
   calloutShape,
@@ -149,25 +160,35 @@ import {
   DEFAULT_WHITE_ARROW,
   glyphAngleOf,
   glyphScaleOf,
-  isArrowKind,
+  hookedArrowCubics,
+  hookStand,
   LABEL_SIZE,
   labelHalfWidth,
   pathCubics,
   pathLength,
+  repeatCount,
+  shadeCorners,
+  MIN_SHADE_CORNERS,
+  startsFromTail,
   straightPath,
   type CalloutShape,
   type CloseUpShape,
   type PictureFrame,
   type PicturePoint,
 } from './annotationModel';
-import { arrowPolyline } from './annotationHit';
+import type { DrawnArrowhead } from './annotationHit';
 import { areaBox, areaOutlineOf, type AreaOutline } from './areaOutline';
 import { frameWindow, zoomCornerRadius, zoomOutlineOf, zoomShapeOf } from '../zoom/zoomModel';
 import { ANNOTATION_INK_MM } from './canvasInk';
-import { hiddenArcs, hiddenStretches } from './behindFlaps';
+import type { CoverOver } from './markDepth';
+import { underPaper, type MarkUnderPaper } from './markUnder';
 import { perAnnotation } from './perAnnotation';
 import { TEXT_HALO_EMS } from './textStyle';
-import type { PictureLayers } from './pictureGeometry';
+import { PICTURE_POINT_EPSILON, type PictureLayers } from './pictureGeometry';
+import { drawnRunOn } from './runOnDrawn';
+import { drawnHeads } from './runOnHeads';
+import { shadedColor, shadePaint, type ShadePaint } from './shadeColor';
+import { shadeOutline, type InkedLine } from './shadeOutline';
 
 /** Where a label's baseline sits below its point, in ems: a capital's middle on the point. A callout's words sit so on its box's middle. */
 export const LABEL_BASELINE = 0.36;
@@ -281,6 +302,14 @@ export interface AnnotationArea {
   ink: string;
 }
 
+/** A shade as drawn: its outline in the drawing's px ({@link shadeOutline}), and what it is painted with ({@link shadePaint}). */
+export interface AnnotationShade {
+  id: string;
+  /** Its corners, each edge a line is drawn along out to that line's far side. */
+  points: [number, number][];
+  paint: ShadePaint;
+}
+
 /** An x-ray's window as drawn, in CSS px (Revision 3): where a surface paints its inside, and its rim. */
 export interface AnnotationXRay {
   id: string;
@@ -312,6 +341,10 @@ export interface AnnotationLine {
   halfWidth: number;
   /** Its piece, from its start: a line behind a flap is drawn in pieces, each in its role's pen (15e). */
   part?: number;
+  /** `dot` where its pen's dash is centred on the dot rather than a dash: a short mountain line run on (`runOnDrawn.ts`). */
+  dashCentre?: 'dot';
+  /** What of it is drawn, as outlines to fill, on one that passes under the paper's edge (`strokeUnder`): as a line in its pen, unsaid. */
+  cut?: { d: string; color: string };
 }
 
 /** A References line, as a solid line compiles to one (17a). */
@@ -328,12 +361,23 @@ export type AnnotationPrimitive = DiagramMarkPrimitive | LinePrimitive;
  */
 export type CompiledAnnotation =
   | { kind: 'line'; role: PaperLineRole; from: PicturePoint; to: PicturePoint }
-  | { kind: 'label'; at: PicturePoint; runs: { key: DiagramFontKey; text: string }[]; style: CompiledTextStyle }
-  | { kind: 'callout'; shape: CalloutShape; at: PicturePoint; runs: { key: DiagramFontKey; text: string }[] }
+  | {
+      kind: 'label';
+      at: PicturePoint;
+      runs: { key: DiagramFontKey; text: string }[];
+      style: CompiledTextStyle;
+    }
+  | {
+      kind: 'callout';
+      shape: CalloutShape;
+      at: PicturePoint;
+      runs: { key: DiagramFontKey; text: string }[];
+    }
   | { kind: 'close-up'; shape: CloseUpShape }
   | { kind: 'zoom'; outline: DiagramZoomOutline }
   | { kind: 'area'; outline: AreaOutline }
   | { kind: 'x-ray'; outline: DiagramZoomOutline }
+  | { kind: 'shade'; corners: readonly PicturePoint[]; color?: string }
   | { kind: 'mark'; primitive: AnnotationPrimitive };
 
 /** A label's options as it is compiled (17b): each only as it is set. */
@@ -350,6 +394,8 @@ export interface AnnotationDrawing {
   /** The frame, in CSS px: where the drawing's picture is. */
   width: number;
   height: number;
+  /** Under everything else — the shapes, the lines and every mark: a shade's tone. */
+  shades: AnnotationShade[];
   /** Under the lines and every mark (Revision 3, R3-11d B): an oval's or a rectangle's outline. */
   areas: AnnotationArea[];
   lines: AnnotationLine[];
@@ -408,6 +454,13 @@ export function annotationInkColor(style: DiagramStyle): string {
   return seenStyle(style).arrows.color;
 }
 
+/** The tones a shade in Auto lays on the style's paper, on its front and on its back: Auto's swatch. */
+export function autoShadeTones(style: DiagramStyle): { front: string; back: string } {
+  const { paper } = seenStyle(style);
+  const paint = shadePaint(undefined, paper);
+  return { front: shadedColor(paper.front, paint), back: shadedColor(paper.back, paint) };
+}
+
 /**
  * A callout's outline's pen, in CSS px whatever the frame: the style's arrow
  * pen at its pt width, as a References step's page draws an arrow.
@@ -420,13 +473,12 @@ export function calloutPen(style: DiagramStyle): number {
 const PAGE_GROUND = '#ffffff';
 
 /** The marks' colours as a References step's are given them in a file, before an annotation's own are made of them. */
-const seenInk = perSeenStyle(
-  (seen): DiagramInlineInk =>
-    diagramInlineInk({
-      ...referencesPaperTokens(seen),
-      '--cp-reference-input': REFERENCE_COLORS.light.input,
-      '--bg-primary': PAGE_GROUND,
-    })
+const seenInk = perSeenStyle((seen): DiagramInlineInk =>
+  diagramInlineInk({
+    ...referencesPaperTokens(seen),
+    '--cp-reference-input': REFERENCE_COLORS.light.input,
+    '--bg-primary': PAGE_GROUND,
+  })
 );
 
 /**
@@ -451,6 +503,12 @@ const annotationInk = perSeenStyle((seen): DiagramInlineInk => {
   };
 });
 
+/** What a line is where it is under the paper, dotted in its own pen; one that does not say so is a hidden line there. */
+const OWN_DOTS: Partial<Record<PaperLineRole, PaperLineRole>> = {
+  'diagram-valley': 'diagram-valley-hidden',
+  'diagram-mountain': 'diagram-mountain-hidden',
+};
+
 /** The head a shaped fold arrow carries, by its kind. */
 const PATH_FOLD = {
   'valley-arrow': 'valley',
@@ -460,6 +518,16 @@ const PATH_FOLD = {
 
 /** Picture units to the primitives' y-up space, as References' unit frame is. */
 const up = ([u, v]: readonly [number, number]): [number, number] => [u, -v];
+
+/** An arrow's head kept its size however short it is, as its primitive carries it: nothing for one that shrinks. */
+function constantHeadOf(annotation: KnownDiagramAnnotation): { constantHead?: true } {
+  return annotation.constantHead === true ? { constantHead: true } : {};
+}
+
+/** A fold-and-unfold arrow's shaft started at its tail, as its primitive carries it: nothing for one saved before. */
+function fromTailOf(annotation: KnownDiagramAnnotation): { fromTail?: true } {
+  return annotation.fromTail === true ? { fromTail: true } : {};
+}
 
 /**
  * What an annotation is drawn as, or null when it draws nothing: an arrow too
@@ -512,8 +580,50 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
         const cubics = (nodes: readonly DiagramPathNode[]) =>
           pathCubics(nodes).map(([a, b, c, d]) => [up(a), up(b), up(c), up(d)] as const);
         // A return shaped by hand is its own path; one never shaped is derived where it is drawn.
-        const back = annotation.kind === 'fold-unfold-arrow' && annotation.back ? { back: cubics(annotation.back) } : {};
-        return { kind: 'mark', primitive: { kind: 'path-arrow', path: cubics(shape.path), fold: PATH_FOLD[annotation.kind], ...back } };
+        const back =
+          annotation.kind === 'fold-unfold-arrow' && annotation.back
+            ? { back: cubics(annotation.back) }
+            : {};
+        return {
+          kind: 'mark',
+          primitive: {
+            kind: 'path-arrow',
+            path: cubics(shape.path),
+            fold: PATH_FOLD[annotation.kind],
+            ...back,
+            ...constantHeadOf(annotation),
+            // A hooked one's loop, shaped by hand, still starts on its corner, as its hook did.
+            ...(startsFromTail(annotation) ? { fromTail: true } : {}),
+          },
+        };
+      }
+      if (shape.kind === 'hook') {
+        // Drawn along its hook, worked out from its ends where the drawing's ink
+        // is known (`pathArrowPath`): its path is the hook as the canvas draws it,
+        // for a reader that does not work it out. One whose ends meet draws nothing.
+        const hook = hookedArrowCubics(annotation);
+        if (!hook) return null;
+        return {
+          kind: 'mark',
+          primitive: {
+            kind: 'path-arrow',
+            path: hook.map(([a, b, c, d]) => [up(a), up(b), up(c), up(d)] as const),
+            fold: PATH_FOLD[annotation.kind],
+            // Its side unchanged: the page's left of its travel is the left with y up, as `up` turns it.
+            hook: {
+              from: up(from),
+              to: up(to),
+              side: shape.side,
+              look: shape.look,
+              // A U standing on a tip, drawn at its print size wherever it is drawn.
+              ...(shape.standsOn ? { stand: hookStand(shape.standsOn, up) } : {}),
+            },
+            ...constantHeadOf(annotation),
+            ...fromTailOf(annotation),
+            // Only when set: a loop laid before it draws its return as it did.
+            ...(annotation.tightReturn === true ? { tightReturn: true } : {}),
+          },
+        };
       }
       const out = arcThroughPoints(up(from), up(arrowApex(from, to, shape.bend)), up(to));
       if (!out) return null;
@@ -521,12 +631,42 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
         kind: 'mark',
         primitive:
           annotation.kind === 'fold-unfold-arrow'
-            ? { kind: 'fold-arrow', out }
-            : { kind: 'one-way-arrow', out, fold: annotation.kind === 'valley-arrow' ? 'valley' : 'mountain' },
+            ? {
+                kind: 'fold-arrow',
+                out,
+                ...constantHeadOf(annotation),
+                ...fromTailOf(annotation),
+                // Only when set: a return laid before it draws as it did.
+                ...(annotation.tightReturn === true ? { tightReturn: true } : {}),
+              }
+            : {
+                kind: 'one-way-arrow',
+                out,
+                fold: annotation.kind === 'valley-arrow' ? 'valley' : 'mountain',
+                ...constantHeadOf(annotation),
+              },
       };
     }
     case 'push-arrow':
-      return { kind: 'mark', primitive: { kind: 'push-arrow', from: up(from), to: up(to) } };
+      return {
+        kind: 'mark',
+        primitive: {
+          kind: 'push-arrow',
+          from: up(from),
+          to: up(to),
+          ...(annotation.look ? { look: annotation.look } : {}),
+        },
+      };
+    case 'repeat-arrow':
+      return {
+        kind: 'mark',
+        primitive: {
+          kind: 'repeat-arrow',
+          from: up(from),
+          to: up(to),
+          repeats: repeatCount(annotation.repeats),
+        },
+      };
     case 'pleat-arrow':
       // Its Zs' side is the picture's, which the y-up sheet and the drawing's
       // y-down page both keep: flipped twice.
@@ -538,6 +678,7 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
           to: up(to),
           kinks: annotation.kinks ?? DEFAULT_PLEAT_KINKS,
           mirrored: annotation.mirrored === true,
+          ...constantHeadOf(annotation),
         },
       };
     case 'white-arrow': {
@@ -556,7 +697,10 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
       };
     }
     case 'turn-over':
-      return { kind: 'mark', primitive: { kind: 'turn-over', at: up(from), axis: annotation.axis ?? 'vertical' } };
+      return {
+        kind: 'mark',
+        primitive: { kind: 'turn-over', at: up(from), axis: annotation.axis ?? 'vertical' },
+      };
     case 'rotate':
       return {
         kind: 'mark',
@@ -566,7 +710,15 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
       };
     case 'circle':
       // No letter (decision 8): a label names it, if anything does.
-      return { kind: 'mark', primitive: { kind: 'point', at: up(from), style: 'highlight', ...(annotation.radius !== undefined ? { radius: annotation.radius } : {}) } };
+      return {
+        kind: 'mark',
+        primitive: {
+          kind: 'point',
+          at: up(from),
+          style: 'highlight',
+          ...(annotation.radius !== undefined ? { radius: annotation.radius } : {}),
+        },
+      };
     case 'star':
       // Its fill as a white arrow's; its turn and size its own, on the page (Revision 3).
       return {
@@ -583,7 +735,12 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
       // The way it looks, the picture's — the sheet's as `up` turns it — and its size its own (Revision 3).
       return {
         kind: 'mark',
-        primitive: { kind: 'eye', at: up(from), angle: glyphAngleOf(annotation), scale: glyphScaleOf(annotation) },
+        primitive: {
+          kind: 'eye',
+          at: up(from),
+          angle: glyphAngleOf(annotation),
+          scale: glyphScaleOf(annotation),
+        },
       };
     case 'right-angle':
       // `to` says only which way it opens: the drawing sizes it.
@@ -593,13 +750,21 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
       if (!annotation.other || annotation.hidden) return null;
       return {
         kind: 'mark',
-        primitive: { kind: 'angle-mark', at: up(from), arms: [up(to), up(annotation.other)], ticks: annotation.ticks ?? 1, ...(annotation.radiusMm !== undefined ? { radiusInk: angleRadiusInk(annotation) } : {}) },
+        primitive: {
+          kind: 'angle-mark',
+          at: up(from),
+          arms: [up(to), up(annotation.other)],
+          ticks: annotation.ticks ?? 1,
+          ...(annotation.radiusMm !== undefined ? { radiusInk: angleRadiusInk(annotation) } : {}),
+        },
       };
     }
     case 'callout': {
       // As a label with no words draws nothing, so does a callout: an empty box says nothing.
       const text = annotation.text ?? '';
-      return text.trim() === '' ? null : { kind: 'callout', shape: calloutShape(annotation), at: to, runs: labelRuns(text) };
+      return text.trim() === ''
+        ? null
+        : { kind: 'callout', shape: calloutShape(annotation), at: to, runs: labelRuns(text) };
     }
     case 'divisions':
       // Their side is the picture's, which the y-up sheet and the drawing's
@@ -631,6 +796,16 @@ function compileAnnotation(annotation: KnownDiagramAnnotation): CompiledAnnotati
     // A window cut into the picture (Revision 3): a circle, as Enlarge's is.
     case 'x-ray':
       return { kind: 'x-ray', outline: zoomOutlineOf(annotation) };
+    // A tone over the area its corners close: none with too few to close one.
+    case 'shade': {
+      const corners = shadeCorners(annotation);
+      if (corners.length < MIN_SHADE_CORNERS) return null;
+      return {
+        kind: 'shade',
+        corners,
+        ...(annotation.color !== undefined ? { color: annotation.color } : {}),
+      };
+    }
   }
 }
 
@@ -670,46 +845,109 @@ export function annotationTextRuns(
     if (!isKnownAnnotation(annotation) || !carriesText(annotation.kind)) continue;
     const weight = annotation.kind === 'label' && annotation.bold ? 700 : 400;
     for (const run of labelRuns(annotation.text ?? '')) {
-      runs.push({ face: { key: run.key === UPLOAD_HAN_KEY ? hanStyle : run.key, weight }, text: run.text });
+      runs.push({
+        face: { key: run.key === UPLOAD_HAN_KEY ? hanStyle : run.key, weight },
+        text: run.text,
+      });
     }
   }
   return runs;
 }
 
 /**
- * Where a mark lies behind a flap (15e), as shares of its length from its
- * tail — a circle's, of its ring — worked out along the line it is drawn
- * along: a fold arrow's arc or path, a pleat arrow's or a line's chord.
- * Nothing for a mark in front, or of a kind no end of which is ever behind.
+ * A mark's primitive as it is drawn: whole, or, where the mark is `under` the
+ * paper ({@link underPaper}), its stretches there dotted, and its head where
+ * that is under it too; or, hidden there, not drawn, an arrow's head tucked
+ * under the paper it goes under. At its Depths it is drawn passing under the
+ * paper's edge at each place it goes under one.
  */
-function behindStretches(annotation: KnownDiagramAnnotation, layers: PictureLayers, ringRadius: number): HiddenStretches | undefined {
-  const { behind } = annotation;
-  if (!behind || behindEnds(annotation.kind).length === 0) return undefined;
-  if (annotation.kind === 'circle') return behind.from ? hiddenArcs(annotation.from, ringRadius, behind.from, layers) : undefined;
-  const line = isArrowKind(annotation.kind) ? arrowPolyline(annotation) : [annotation.from, annotation.to];
-  return hiddenStretches(line, behind, layers);
-}
-
-/** A mark drawn with its `hidden` stretches dotted: the kinds a stretch behind a flap is drawn on. */
-function withHidden(primitive: AnnotationPrimitive, hidden: HiddenStretches): AnnotationPrimitive {
+export function underFlaps(
+  primitive: AnnotationPrimitive,
+  mark: KnownDiagramAnnotation,
+  under: MarkUnderPaper | null
+): AnnotationPrimitive {
+  if (!under) return primitive;
+  const { stretches, head, tip } = under;
+  const goesUnder = goingUnder(under);
+  const leftOut = mark.under?.hidden === true;
+  if (primitive.kind === 'white-arrow') {
+    const papers = (goesUnder ?? []).flatMap(({ part = [0, 1], ...paper }) =>
+      paper.cover.length > 0 ? [{ ...paper, part }] : []
+    );
+    if (papers.length === 0 && tip === undefined) return primitive;
+    return {
+      ...primitive,
+      under: {
+        papers,
+        ...(tip === undefined ? {} : { tip }),
+        ...(leftOut ? { leftOut } : {}),
+      },
+    };
+  }
+  if (stretches.length === 0) return primitive;
+  const hidden = { hidden: stretches, ...(goesUnder ? { goesUnder } : {}) };
   switch (primitive.kind) {
     case 'fold-arrow':
     case 'one-way-arrow':
     case 'path-arrow':
+      return {
+        ...primitive,
+        ...hidden,
+        ...(leftOut ? { leftOut } : head ? { headDotted: true } : {}),
+      };
     case 'pleat-arrow':
+      return { ...primitive, ...hidden, ...(head ? { headDotted: true } : {}) };
     case 'point':
     case 'line':
-      return { ...primitive, hidden };
+      return { ...primitive, ...hidden };
     default:
       return primitive;
   }
 }
 
+/** The paper over a mark at its Depths, in the primitives' space; none said of one without Depths. */
+function goingUnder({
+  covers,
+}: MarkUnderPaper): (GoingUnder & Pick<CoverOver, 'part'>)[] | undefined {
+  return covers?.map(({ cover, ...line }) => ({
+    cover: cover.map((ring) => ring.map(up)),
+    ...line,
+  }));
+}
+
+/**
+ * What is drawn of a line `from` one point to another in the drawing at its
+ * Depth, as outlines to fill, for each of its pieces in turn (`strokePieces`):
+ * what is in front, in `pen`, cut along the paper's edge, or its dots there,
+ * in `dotPen`.
+ */
+function cutLine(
+  ends: readonly [from: readonly [number, number], to: readonly [number, number]],
+  under: MarkUnder,
+  project: DiagramProjector,
+  { pen, dotPen }: { pen: Pen; dotPen: Pen }
+): { d: string; color: string }[] {
+  const middle = middleOf(ends.map(([x, y]) => ({ x, y })));
+  const pens = {
+    pen: pen.width * PT_TO_CSS_PX,
+    dotPen: dotPen.width * PT_TO_CSS_PX,
+    round: pen.cap === 'round',
+    dash: penDashPt(pen)?.map((run) => run * PT_TO_CSS_PX),
+  };
+  const stretches = stretchesUnder(under, project, pens.dotPen);
+  const runs = runsUnderPaper(middle, middle.length, stretches, pens);
+  return strokeParts(middle, runs, pens).map((part) => ({
+    d: partOutlines(part, pens).map(polygonPathData).join(' '),
+    color: (part.hidden ? dotPen : pen).color,
+  }));
+}
+
 /**
  * The annotations compiled for a frame `frame` whose longer side is `framePx`
  * CSS px. One this build cannot read is not drawn: only its own build knows
- * what it is. Given its picture's `layers` — a flat fold's — a mark behind a
- * flap is dotted where it is under it (15e); without, it is drawn in front.
+ * what it is. Given its picture's `layers` — a flat fold's — a mark is dotted
+ * where it is under the paper (15e), or left out there, an arrow that is
+ * hidden; without, it is drawn in front.
  * Given its `paper` — a References picture's (17b) — a label's halo is
  * filled with the face it stands on, and across the sheet's edge with the
  * face on it and the page's white off it (rf6); without, with the page's
@@ -734,11 +972,15 @@ export function annotationDrawing(
   // The arrow is the style's pen, at its pt width, as on a References step's
   // page; and a solid line (17a), References' reference line, the arrow's
   // weight with no floor, as the baked scene draws it (`diagramToPaperScene`).
-  const project = createOverlayProjector({ origin: [0, 0], ex: [framePx, 0], ey: [0, -framePx] }, ink, {
-    ...pens,
-    arrow: penInk(seen.arrows, arrowCss / ink),
-    highlight: { ...pens.highlight, width: arrowCss / ink },
-  });
+  const project = createOverlayProjector(
+    { origin: [0, 0], ex: [framePx, 0], ey: [0, -framePx] },
+    ink,
+    {
+      ...pens,
+      arrow: penInk(seen.arrows, arrowCss / ink),
+      highlight: { ...pens.highlight, width: arrowCss / ink },
+    }
+  );
   // The pens the lines are painted in, as `paintAnnotations` and the canvas paint them.
   const surface = diagramSurfaceStyle(style);
   const lines: AnnotationLine[] = [];
@@ -746,34 +988,77 @@ export function annotationDrawing(
   const primitiveIds: string[] = [];
   const closeUps: AnnotationCloseUp[] = [];
   const zoomAreas: AnnotationZoomArea[] = [];
+  const shades: AnnotationShade[] = [];
   const areas: AnnotationArea[] = [];
   const xRays: AnnotationXRay[] = [];
   // An x-ray's rim (R3-15b (ii)): 1.5 × the edges' pen, in its ink.
-  const rim = { width: XRAY_RIM_EDGES * surface.edges.width * PT_TO_CSS_PX, color: surface.edges.color };
+  const rim = {
+    width: XRAY_RIM_EDGES * surface.edges.width * PT_TO_CSS_PX,
+    color: surface.edges.color,
+  };
   const callouts: AnnotationCallout[] = [];
   const labels: AnnotationLabel[] = [];
   const at = ([u, v]: PicturePoint): [number, number] => [u * framePx, v * framePx];
   // A callout's pens: the arrow pen round its box, the annotation pen — a circle's ring's — along its line.
   const boxPen = calloutPen(style);
   const linePen = markRingWidth(project);
-  // A circle's ring, in picture units: where a ring behind a flap is worked out.
-  const ringRadius = (project.marks.ringRadius * project.ink) / framePx;
+  // The sizes a mark goes under a flap at, in picture units: a circle's ring's, and the pens it is drawn beside.
+  const inPicture = ({ width, color }: Pen) => ({ width: (width * PT_TO_CSS_PX) / framePx, color });
+  const sizes = {
+    ink: ink / framePx,
+    ringRadius: (project.marks.ringRadius * project.ink) / framePx,
+    pens: {
+      edge: inPicture(surface.edges),
+      valley: inPicture(surface.valleyDiagramCreases),
+      mountain: inPicture(surface.mountainDiagramCreases),
+      arrow: inPicture(seen.arrows),
+    },
+  };
+  // The step's arrowheads as drawn here, which a short line's run-on keeps clear of: worked out once, when one runs on.
+  let heads: readonly DrawnArrowhead[] | null = null;
+  const headsDrawn = () => (heads ??= drawnHeads(annotations, framePx, ink));
   for (const annotation of annotations) {
     if (!isKnownAnnotation(annotation)) continue;
     const compiled = compiledAnnotation(annotation);
     if (!compiled) continue;
-    // Behind a flap, on a picture that knows its layers.
-    const hidden = layers && annotation.behind ? behindStretches(annotation, layers, annotation.kind === 'circle' ? annotation.radius ?? ringRadius : ringRadius) : undefined;
+    // Under the paper, on a picture that knows its layers.
+    const under = layers && underPaper(annotation, { layers, marks: annotations, ...sizes });
+    const hidden = under?.stretches;
     switch (compiled.kind) {
       case 'line': {
         const [a, b] = [at(compiled.from), at(compiled.to)];
-        if (!hidden?.length) {
-          lines.push({ id: annotation.id, role: compiled.role, a, b, halfWidth: ((penForRole(surface, compiled.role)?.width ?? 0) * PT_TO_CSS_PX) / 2 });
+        if (!hidden?.length && annotation.runsOn) {
+          // Too short to read at this size: run on past its ends until it shows its pattern.
+          const pen = penForRole(surface, compiled.role);
+          lines.push({
+            id: annotation.id,
+            role: compiled.role,
+            ...drawnRunOn(a, b, annotation.runsOn, pen, headsDrawn),
+            halfWidth: ((pen?.width ?? 0) * PT_TO_CSS_PX) / 2,
+          });
           break;
         }
-        // A line behind a flap is a drawn piece and a hidden-line piece, each its role's pen.
+        if (!hidden?.length) {
+          lines.push({
+            id: annotation.id,
+            role: compiled.role,
+            a,
+            b,
+            halfWidth: ((penForRole(surface, compiled.role)?.width ?? 0) * PT_TO_CSS_PX) / 2,
+          });
+          break;
+        }
+        // A line behind a flap is a drawn piece and a dotted one, each its role's pen.
+        const behind =
+          (annotation.under?.ownPen && OWN_DOTS[compiled.role]) || ('diagram-hidden' as const);
+        const goesUnder = goingUnder(under!);
+        const [pen, dotPen] = [compiled.role, behind].map((role) => penForRole(surface, role));
+        const cut =
+          goesUnder && pen && dotPen
+            ? cutLine([a, b], { hidden, goesUnder }, project, { pen, dotPen })
+            : [];
         strokePieces(0, 1, hidden).forEach((piece, part) => {
-          const role = piece.hidden ? 'diagram-hidden' : compiled.role;
+          const role = piece.hidden ? behind : compiled.role;
           lines.push({
             id: annotation.id,
             part,
@@ -781,40 +1066,67 @@ export function annotationDrawing(
             a: [a[0] + (b[0] - a[0]) * piece.start, a[1] + (b[1] - a[1]) * piece.start],
             b: [a[0] + (b[0] - a[0]) * piece.end, a[1] + (b[1] - a[1]) * piece.end],
             halfWidth: ((penForRole(surface, role)?.width ?? 0) * PT_TO_CSS_PX) / 2,
+            ...(cut[part] ? { cut: cut[part] } : {}),
           });
         });
         break;
       }
       case 'label': {
         const [ax, ay] = at(compiled.at);
-        const runs = compiled.runs.map((run) => ({ family: uploadTextFamily(run.key), text: run.text }));
+        const runs = compiled.runs.map((run) => ({
+          family: uploadTextFamily(run.key),
+          text: run.text,
+        }));
         const { color, bold, halo, sizePt, offsetPt } = compiled.style;
         // Its options (17b): words hung off its anchor by a print length, a size
         // in pt, its own colour; each, unset, as a label was drawn before them.
         const x = offsetPt ? ax + offsetPt[0] * PT_TO_CSS_PX : ax;
         const y = offsetPt ? ay + offsetPt[1] * PT_TO_CSS_PX : ay;
         const size = sizePt !== undefined ? sizePt * PT_TO_CSS_PX : LABEL_SIZE * framePx;
-        const drawn: AnnotationLabel = { id: annotation.id, x, y, size, fill: color ?? seen.arrows.color, runs, ...(bold ? { bold } : {}) };
+        const drawn: AnnotationLabel = {
+          id: annotation.id,
+          x,
+          y,
+          size,
+          fill: color ?? seen.arrows.color,
+          runs,
+          ...(bold ? { bold } : {}),
+        };
         labels.push(halo ? { ...drawn, halo: haloOf(drawn, TEXT_HALO_EMS * size) } : drawn);
         break;
       }
       case 'callout': {
         const { line, box } = compiled.shape;
         const [x, y] = at(compiled.at);
-        const runs = compiled.runs.map((run) => ({ family: uploadTextFamily(run.key), text: run.text }));
+        const runs = compiled.runs.map((run) => ({
+          family: uploadTextFamily(run.key),
+          text: run.text,
+        }));
         callouts.push({
           id: annotation.id,
           line: line ? { a: at(line[0]), b: at(line[1]) } : null,
           linePen,
           // The pen outside the box the words were measured for: a heavy one never covers them.
           box: calloutDrawnBox(
-            { x: box.x * framePx, y: box.y * framePx, width: box.width * framePx, height: box.height * framePx },
+            {
+              x: box.x * framePx,
+              y: box.y * framePx,
+              width: box.width * framePx,
+              height: box.height * framePx,
+            },
             boxPen
           ),
           boxPen,
           ink: seen.arrows.color,
           ground: PAGE_GROUND,
-          label: { id: annotation.id, x, y, size: CALLOUT_TEXT_SIZE * framePx, fill: seen.arrows.color, runs },
+          label: {
+            id: annotation.id,
+            x,
+            y,
+            size: CALLOUT_TEXT_SIZE * framePx,
+            fill: seen.arrows.color,
+            runs,
+          },
         });
         break;
       }
@@ -823,14 +1135,27 @@ export function annotationDrawing(
         const box = closeUpFrame(compiled.shape, frame);
         closeUps.push({
           id: annotation.id,
-          area: { x: area.centre[0] * framePx, y: area.centre[1] * framePx, r: area.radius * framePx },
-          inset: { x: inset.centre[0] * framePx, y: inset.centre[1] * framePx, r: inset.radius * framePx },
+          area: {
+            x: area.centre[0] * framePx,
+            y: area.centre[1] * framePx,
+            r: area.radius * framePx,
+          },
+          inset: {
+            x: inset.centre[0] * framePx,
+            y: inset.centre[1] * framePx,
+            r: inset.radius * framePx,
+          },
           line: line ? { a: at(line[0]), b: at(line[1]) } : null,
           pen: linePen,
           ink: seen.arrows.color,
           ground: PAGE_GROUND,
           scale,
-          frame: { x: box.x * framePx, y: box.y * framePx, width: box.width * framePx, height: box.height * framePx },
+          frame: {
+            x: box.x * framePx,
+            y: box.y * framePx,
+            width: box.width * framePx,
+            height: box.height * framePx,
+          },
         });
         break;
       }
@@ -842,7 +1167,9 @@ export function annotationDrawing(
           outline: {
             centre: at(centre),
             ...(radius !== undefined ? { radius: radius * framePx } : {}),
-            ...(size !== undefined ? { size: [size[0] * framePx, size[1] * framePx] as [number, number] } : {}),
+            ...(size !== undefined
+              ? { size: [size[0] * framePx, size[1] * framePx] as [number, number] }
+              : {}),
             ...(angle ? { angle } : {}),
           },
           pen: linePen,
@@ -857,24 +1184,60 @@ export function annotationDrawing(
         const { outline } = compiled;
         areas.push({
           id: annotation.id,
-          outline: { ...outline, centre: at(outline.centre), size: [outline.size[0] * framePx, outline.size[1] * framePx] },
+          outline: {
+            ...outline,
+            centre: at(outline.centre),
+            size: [outline.size[0] * framePx, outline.size[1] * framePx],
+          },
           pen: linePen,
           ink: seen.arrows.color,
         });
         break;
       }
+      case 'shade':
+        // Its colour, or Auto from the paper's two faces: the same on every surface for a style.
+        shades.push({
+          id: annotation.id,
+          points: compiled.corners.map(at),
+          paint: shadePaint(compiled.color, seen.paper),
+        });
+        break;
       case 'x-ray': {
         const { centre, radius } = compiled.outline;
-        xRays.push({ id: annotation.id, window: { x: centre[0] * framePx, y: centre[1] * framePx, r: (radius ?? 0) * framePx }, rim });
+        xRays.push({
+          id: annotation.id,
+          window: { x: centre[0] * framePx, y: centre[1] * framePx, r: (radius ?? 0) * framePx },
+          rim,
+        });
         break;
       }
       case 'mark':
-        primitives.push(hidden?.length ? withHidden(compiled.primitive, hidden) : compiled.primitive);
+        primitives.push(underFlaps(compiled.primitive, annotation, under));
         primitiveIds.push(annotation.id);
         break;
     }
   }
-  const sheet = { width: frame.width, height: frame.height, centre: [frame.width / 2, -frame.height / 2] as const };
+  // A shade sits behind the lines drawn along its edges, out to their far side, not to their middle (Zach, 2026-12-15).
+  if (shades.length > 0) {
+    const inked: InkedLine[] = [...lines];
+    for (const primitive of primitives) {
+      if (primitive.kind !== 'line') continue;
+      const [from, to] = [project(primitive.from), project(primitive.to)];
+      inked.push({
+        a: [from.x, from.y],
+        b: [to.x, to.y],
+        halfWidth:
+          strokeAttributes(primitive.style, ink, project.dashScale, project.pens).strokeWidth / 2,
+      });
+    }
+    for (const shade of shades)
+      shade.points = shadeOutline(shade.points, inked, PICTURE_POINT_EPSILON * framePx);
+  }
+  const sheet = {
+    width: frame.width,
+    height: frame.height,
+    centre: [frame.width / 2, -frame.height / 2] as const,
+  };
   const context = createDiagramRenderContext(primitives, sheet, project, {
     layout: {},
     // No paper to clip to: every mark is in its one ink.
@@ -885,6 +1248,7 @@ export function annotationDrawing(
   return {
     width: frame.width * framePx,
     height: frame.height * framePx,
+    shades,
     areas,
     lines,
     primitives,
@@ -929,8 +1293,17 @@ function haloPaint(seen: PaperStyle, paper: AnnotationPaper | null, framePx: num
  */
 function labelReach(label: AnnotationLabel, haloWidth: number): ReachBox {
   const halo = haloWidth / 2;
-  const half = labelHalfWidth(label.runs.map((run) => run.text).join(''), { bold: label.bold, size: label.size }) + halo;
-  return { minX: label.x - half, maxX: label.x + half, minY: label.y - label.size - halo, maxY: label.y + label.size + halo };
+  const half =
+    labelHalfWidth(label.runs.map((run) => run.text).join(''), {
+      bold: label.bold,
+      size: label.size,
+    }) + halo;
+  return {
+    minX: label.x - half,
+    maxX: label.x + half,
+    minY: label.y - label.size - halo,
+    maxY: label.y + label.size + halo,
+  };
 }
 
 /**
@@ -948,15 +1321,36 @@ export function divisionsCrowded(
   const drawing = annotationDrawing([annotation], frame, mmToCssPx(frameMm), style);
   const primitive = drawing.primitives[0];
   if (primitive?.kind !== 'divisions') return false;
-  return divisionsDrawn(primitive.from, primitive.to, primitive, drawing.context.project)?.crowded ?? false;
+  return (
+    divisionsDrawn(primitive.from, primitive.to, primitive, drawing.context.project)?.crowded ??
+    false
+  );
 }
 
 /**
- * The annotations a close-up draws again inside it (15f): every one but the
- * close-ups, which never show in each other.
+ * The annotations `closeUp` draws again inside it (15f): every one but the
+ * close-ups, which never show in each other, and the x-rays whose window —
+ * as `drawing`, the step's, draws it, rim and all — lies wholly off its area
+ * (R3-20 A): a surface would paint one only for the ring to clip it away.
  */
-export function closeUpMarks(annotations: readonly DiagramAnnotation[]): DiagramAnnotation[] {
-  return annotations.filter((annotation) => !isKnownAnnotation(annotation) || annotation.kind !== 'close-up');
+export function closeUpMarks(
+  annotations: readonly DiagramAnnotation[],
+  drawing: AnnotationDrawing,
+  closeUp: AnnotationCloseUp
+): DiagramAnnotation[] {
+  const { area } = closeUp;
+  const off = new Set(
+    drawing.xRays
+      .filter(
+        ({ window, rim }) =>
+          Math.hypot(window.x - area.x, window.y - area.y) >= window.r + rim.width / 2 + area.r
+      )
+      .map(({ id }) => id)
+  );
+  return annotations.filter(
+    (annotation) =>
+      !isKnownAnnotation(annotation) || (annotation.kind !== 'close-up' && !off.has(annotation.id))
+  );
 }
 
 /**
@@ -997,7 +1391,8 @@ export function annotationReach(
   // cap reaches, and its sides.
   for (const primitive of drawing.primitives) {
     if (primitive.kind === 'line') {
-      const half = strokeAttributes(primitive.style, ink, project.dashScale, project.pens).strokeWidth / 2;
+      const half =
+        strokeAttributes(primitive.style, ink, project.dashScale, project.pens).strokeWidth / 2;
       for (const end of [primitive.from, primitive.to]) {
         const { x, y } = project(end);
         take(x, y, half);
@@ -1017,6 +1412,8 @@ export function annotationReach(
       take(line.b[0], line.b[1], linePen / 2);
     }
   }
+  // A shade, to its outline: it has no pen.
+  for (const { points } of drawing.shades) for (const [x, y] of points) take(x, y, 0);
   // An oval or a rectangle (Revision 3), its outline and half its pen round
   // it, exactly: an ellipse's turned extents, a mitred rectangle's corners.
   for (const { outline, pen } of drawing.areas) {
@@ -1033,7 +1430,8 @@ export function annotationReach(
     take(box.x + box.width, box.y + box.height, half);
   }
   // An x-ray's window, its rim and half its pen round it (Revision 3), where it is drawn.
-  if (xRays) for (const { window, rim } of drawing.xRays) take(window.x, window.y, window.r + rim.width / 2);
+  if (xRays)
+    for (const { window, rim } of drawing.xRays) take(window.x, window.y, window.r + rim.width / 2);
   // A close-up, its two rings and half their pen round them: its line runs
   // between their rims, and its inside is drawn within the outer one.
   for (const { area, inset, pen } of drawing.closeUps) {
@@ -1051,6 +1449,19 @@ export function annotationReach(
   return Number.isFinite(minX)
     ? { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
     : { x: 0, y: 0, width: 0, height: 0 };
+}
+
+/**
+ * What a drawing's marks alone reach, its frame left out ({@link annotationReach}),
+ * or null where they reach nothing: an enlarged step's window is no part of its
+ * marks, and its empty part no part of what the step prints.
+ */
+export function marksReach(
+  drawing: AnnotationDrawing,
+  { xRays = false }: { xRays?: boolean } = {}
+): { x: number; y: number; width: number; height: number } | null {
+  const reach = annotationReach(drawing, { xRays, includeFrame: false });
+  return reach.width > 0 && reach.height > 0 ? reach : null;
 }
 
 const round = (value: number) => Number(value.toFixed(3));
@@ -1168,7 +1579,16 @@ export function zoomAreaElement(area: AnnotationZoomArea): ReactNode {
   const [cx, cy] = outline.centre;
   const shape = (paint: { stroke: string; strokeWidth: number }, key: string) => {
     if (zoomShapeOf(outline) === 'circle') {
-      return <circle key={key} cx={round(cx)} cy={round(cy)} r={round(outline.radius!)} fill="none" {...paint} />;
+      return (
+        <circle
+          key={key}
+          cx={round(cx)}
+          cy={round(cy)}
+          r={round(outline.radius!)}
+          fill="none"
+          {...paint}
+        />
+      );
     }
     const [width, height] = outline.size!;
     const r = round(zoomCornerRadius(outline));
@@ -1182,16 +1602,50 @@ export function zoomAreaElement(area: AnnotationZoomArea): ReactNode {
         rx={r}
         ry={r}
         fill="none"
-        transform={outline.angle ? `rotate(${round(outline.angle)} ${round(cx)} ${round(cy)})` : undefined}
+        transform={
+          outline.angle ? `rotate(${round(outline.angle)} ${round(cx)} ${round(cy)})` : undefined
+        }
         {...paint}
       />
     );
   };
   return (
     <g key={area.id}>
-      {area.casing !== null && shape({ stroke: area.ground, strokeWidth: round(area.casing) }, 'casing')}
+      {area.casing !== null &&
+        shape({ stroke: area.ground, strokeWidth: round(area.casing) }, 'casing')}
       {shape({ stroke: area.ink, strokeWidth: round(area.pen) }, 'outline')}
     </g>
+  );
+}
+
+/**
+ * One shade as SVG: a `<polygon>` through its corners, filled with its
+ * paint's colour at its opacity, no outline — the fill every surface paints
+ * alike, the PDF too.
+ */
+export function shadeElement(shade: AnnotationShade): ReactNode {
+  return (
+    <polygon
+      key={shade.id}
+      points={shade.points.map(([x, y]) => `${round(x)},${round(y)}`).join(' ')}
+      fill={shade.paint.color}
+      fillOpacity={shade.paint.opacity}
+      stroke="none"
+    />
+  );
+}
+
+/**
+ * The shades, as React: painted first, under the ovals and rectangles, the
+ * step's lines and every mark, so all of them read over the tone. `wrap`
+ * puts each in a group of the caller's, by its annotation's id.
+ */
+export function annotationShades(
+  drawing: AnnotationDrawing,
+  wrap?: (shape: ReactNode, annotationId: string) => ReactNode
+): ReactNode {
+  return drawing.shades.map((shade) =>
+    wrap ? wrap(shadeElement(shade), shade.id) : shadeElement(shade)
   );
 }
 
@@ -1208,7 +1662,9 @@ export function areaElement(area: AnnotationArea): ReactNode {
     fill: 'none',
     stroke: area.ink,
     strokeWidth: round(area.pen),
-    transform: outline.angle ? `rotate(${round(outline.angle)} ${round(cx)} ${round(cy)})` : undefined,
+    transform: outline.angle
+      ? `rotate(${round(outline.angle)} ${round(cx)} ${round(cy)})`
+      : undefined,
   };
   return outline.kind === 'rectangle' ? (
     <rect
@@ -1221,7 +1677,14 @@ export function areaElement(area: AnnotationArea): ReactNode {
       {...paint}
     />
   ) : (
-    <ellipse key={area.id} cx={round(cx)} cy={round(cy)} rx={round(width / 2)} ry={round(height / 2)} {...paint} />
+    <ellipse
+      key={area.id}
+      cx={round(cx)}
+      cy={round(cy)}
+      rx={round(width / 2)}
+      ry={round(height / 2)}
+      {...paint}
+    />
   );
 }
 
@@ -1230,7 +1693,10 @@ export function areaElement(area: AnnotationArea): ReactNode {
  * lines and every mark (R3-11d B), which a surface draws after them. `wrap`
  * puts each in a group of the caller's, by its annotation's id.
  */
-export function annotationAreas(drawing: AnnotationDrawing, wrap?: (shape: ReactNode, annotationId: string) => ReactNode): ReactNode {
+export function annotationAreas(
+  drawing: AnnotationDrawing,
+  wrap?: (shape: ReactNode, annotationId: string) => ReactNode
+): ReactNode {
   return drawing.areas.map((area) => (wrap ? wrap(areaElement(area), area.id) : areaElement(area)));
 }
 
@@ -1255,38 +1721,72 @@ export function annotationMarks(
   return (
     <>
       {shapes}
-      {drawing.zoomAreas.map((area) => (wrap ? wrap(zoomAreaElement(area), area.id) : zoomAreaElement(area)))}
-      {drawing.closeUps.map((closeUp) => (wrap ? wrap(closeUpElement(closeUp), closeUp.id) : closeUpElement(closeUp)))}
-      {drawing.callouts.map((callout) => (wrap ? wrap(calloutElement(callout), callout.id) : calloutElement(callout)))}
-      {drawing.labels.map((label) => (wrap ? wrap(labelElement(label, scope), label.id) : labelElement(label, scope)))}
+      {drawing.zoomAreas.map((area) =>
+        wrap ? wrap(zoomAreaElement(area), area.id) : zoomAreaElement(area)
+      )}
+      {drawing.closeUps.map((closeUp) =>
+        wrap ? wrap(closeUpElement(closeUp), closeUp.id) : closeUpElement(closeUp)
+      )}
+      {drawing.callouts.map((callout) =>
+        wrap ? wrap(calloutElement(callout), callout.id) : calloutElement(callout)
+      )}
+      {drawing.labels.map((label) =>
+        wrap ? wrap(labelElement(label, scope), label.id) : labelElement(label, scope)
+      )}
     </>
   );
 }
 
+/** What is drawn of a line that passes under the paper's edge. */
+export function cutLineElement({ d, color }: NonNullable<AnnotationLine['cut']>): ReactNode {
+  return <path d={d} fill={color} />;
+}
+
 /**
- * The drawing as a paper scene: its ovals and rectangles as one markup item
- * under everything (Revision 3, R3-11d B), its lines as lines, its marks and
+ * SVG shapes as markup, rendered inside an `<svg>` that is then left off.
+ * React takes a camel-cased tag (a tucked head's `clipPath`) for SVG's only
+ * inside one, and outside it warns that the tag is mis-cased; what it writes
+ * for the shapes is the same either way.
+ */
+function svgMarkup(shapes: ReactNode): string {
+  const open = '<svg>';
+  const close = '</svg>';
+  return renderToStaticMarkup(<svg>{shapes}</svg>).slice(open.length, -close.length);
+}
+
+/**
+ * The drawing as a paper scene: its shades as one markup item under
+ * everything, then its ovals and rectangles as one (Revision 3, R3-11d B),
+ * its lines as lines, its marks and
  * labels as one markup item over them. Its fraction digits are set in Noto
  * Sans, as a References step's letters are on a page. Null when it draws
  * nothing.
  */
 export function annotationScene(drawing: AnnotationDrawing): PaperScene | null {
-  const lines: PaperLineItem[] = drawing.lines.map((line) => ({
-    kind: 'line',
-    role: line.role,
-    a: line.a,
-    b: line.b,
-    onBoundary: [false, false],
-    face: 0,
-    hidden: false,
-  }));
-  const svg = renderToStaticMarkup(annotationMarks(drawing)).replaceAll(
+  const svg = svgMarkup(annotationMarks(drawing)).replaceAll(
     `font-family="${INLINE_LABEL_FONT}"`,
     `font-family="${uploadTextFamily('latin')}"`
   );
   const bounds = { minX: 0, minY: 0, maxX: drawing.width, maxY: drawing.height };
-  const areas = renderToStaticMarkup(annotationAreas(drawing));
+  const lines = drawing.lines.map((line): PaperLineItem | PaperMarkupItem =>
+    line.cut
+      ? { kind: 'markup', svg: svgMarkup(cutLineElement(line.cut)), bounds, hidden: false }
+      : {
+          kind: 'line',
+          role: line.role,
+          a: line.a,
+          b: line.b,
+          onBoundary: [false, false],
+          ...(line.dashCentre ? { dashCentre: line.dashCentre } : {}),
+          face: 0,
+          hidden: false,
+        }
+  );
+  // Most steps have no shades or areas, and a render of none is no markup.
+  const shades = drawing.shades.length > 0 ? svgMarkup(annotationShades(drawing)) : '';
+  const areas = drawing.areas.length > 0 ? svgMarkup(annotationAreas(drawing)) : '';
   const items: PaperItem[] = [];
+  if (shades !== '') items.push({ kind: 'markup', svg: shades, bounds, hidden: false });
   if (areas !== '') items.push({ kind: 'markup', svg: areas, bounds, hidden: false });
   items.push(...lines);
   if (svg !== '') items.push({ kind: 'markup', svg, bounds, hidden: false });

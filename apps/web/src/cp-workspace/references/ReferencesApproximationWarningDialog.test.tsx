@@ -77,7 +77,9 @@ describe('ReferencesApproximationWarningDialog', () => {
     dismiss = render();
     act(() => {
       container
-        ?.querySelector<HTMLButtonElement>('button[aria-label="Close the approximated folds warning"]')
+        ?.querySelector<HTMLButtonElement>(
+          'button[aria-label="Close the approximated folds warning"]'
+        )
         ?.click();
     });
     expect(dismiss).toHaveBeenCalledTimes(1);

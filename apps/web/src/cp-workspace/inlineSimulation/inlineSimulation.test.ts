@@ -70,10 +70,7 @@ const SQUARE_LINES = [
   line(0, 0, 10, 10),
 ];
 
-function simulationOver(
-  document: OristudioCpDocumentSnapshot,
-  seg: CpSegment
-): InlineSimulation {
+function simulationOver(document: OristudioCpDocumentSnapshot, seg: CpSegment): InlineSimulation {
   return createInlineSimulation({
     id: 'sim-1',
     segment: seg,
@@ -92,7 +89,13 @@ describe('resolving a window to its region', () => {
     // A new region appearing above/left shifts every later id; the boundary does
     // not move, which is exactly why it is the identity and the id is not.
     const renumbered = [
-      segment(0, [ring([[0, -20], [5, -20], [5, -15]])]),
+      segment(0, [
+        ring([
+          [0, -20],
+          [5, -20],
+          [5, -15],
+        ]),
+      ]),
       segment(1, [UNIT_SQUARE]),
     ];
 
@@ -101,7 +104,16 @@ describe('resolving a window to its region', () => {
 
   it('does not pick a neighbour when its own region is gone', () => {
     const created = simulationOver(document, segment(0, [UNIT_SQUARE]));
-    const elsewhere = [segment(0, [ring([[50, 50], [60, 50], [60, 60], [50, 60]])])];
+    const elsewhere = [
+      segment(0, [
+        ring([
+          [50, 50],
+          [60, 50],
+          [60, 60],
+          [50, 60],
+        ]),
+      ]),
+    ];
 
     // Nearest-match would return the only candidate here, and the window would
     // silently start simulating a different part of the pattern.
@@ -255,11 +267,10 @@ describe('inline simulation staleness', () => {
   });
 
   it('ignores an aux-coloured crease inside the region', () => {
-    // Deliberate, and shared with folded figures. An aux line does reach the
-    // simulation mesh — it splits faces and becomes a flat facet crease — but a
-    // flat crease across a facet changes the discretization, not the folded
-    // form. Construction lines are drawn constantly; marking a window stale for
-    // one would be noise.
+    // Deliberate, and shared with folded figures. An aux line is drawn on the
+    // simulated paper, not built into it, so it changes no folded form.
+    // Construction lines are drawn constantly; marking a window stale for one
+    // would be noise.
     const scribbled = documentOf([...SQUARE_LINES, line(2, 2, 8, 8, 'Cyan3')]);
     expect(isInlineSimulationStale(scribbled, created)).toBe(false);
   });

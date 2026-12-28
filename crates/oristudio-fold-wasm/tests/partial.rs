@@ -7,6 +7,7 @@
 
 #![cfg(not(target_arch = "wasm32"))]
 
+use oristudio_fold::numerics::MIN_FEATURE;
 use oristudio_fold_wasm::bridge::Bridge;
 use oristudio_fold_wasm::wire::{BridgeError, Choices, ExtentInput, Op, Outcome, Paper};
 use serde::Serialize;
@@ -258,7 +259,11 @@ fn an_extent_that_does_not_resolve_is_refused_by_code() {
         "extent_off_paper"
     );
     assert_eq!(
-        refusal_code(&mut bridge, flat, precrease(Some(pinch([0.5, 0.5], 1e-4)))),
+        refusal_code(
+            &mut bridge,
+            flat,
+            precrease(Some(pinch([0.5, 0.5], 0.5 * MIN_FEATURE)))
+        ),
         "extent_too_short"
     );
     let segment = json!({

@@ -13,6 +13,9 @@
  *   at the top and scrolled into the landing, in Chromium and WebKit, on a desktop and a
  *   phone, in both default themes. The start figure is masked: its canvas and credit stay
  *   empty until its GL module loads at idle, which only the live page ever does.
+ * - With the holiday decorations up, and without: the page is built with them out of sight,
+ *   and both renders then go by the reader's date. So each combination has a date of its
+ *   own, and the lane checks the same thing whatever day it runs.
  * - Every frame on the way there, which a screenshot of the settled page cannot see. The
  *   parser paints what it has so far, and it once painted the desktop copy on a phone
  *   before the script after it could swap in the phone one. So: no frame shows the copy
@@ -28,7 +31,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium, webkit } from 'playwright';
+import { chromium, errors, webkit } from 'playwright';
 import { servePagesLike } from './lib/serve-dist.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -46,8 +49,37 @@ const ENTRY = /\/assets\/index-[^/]+\.js$/;
 
 const PROFILES = {
   desktop: { viewport: { width: 1350, height: 940 } },
-  phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
+  phone: {
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 3,
+    isMobile: true,
+    hasTouch: true,
+  },
 };
+
+/** The themes, and the day each is looked at on: one with the decorations up, one without. */
+const SCHEMES = {
+  dark: { day: '2026-12-24T12:00:00', trimmed: true },
+  light: { day: '2027-06-15T12:00:00', trimmed: false },
+};
+
+/**
+ * Moves the page's calendar to `day`, and nothing else. Playwright's own clock would take
+ * over the animation frames that the probe below counts.
+ */
+function setCalendar(day) {
+  const RealDate = Date;
+  const shift = new RealDate(day).getTime() - RealDate.now();
+  window.Date = class extends RealDate {
+    constructor(...args) {
+      if (args.length === 0) super(RealDate.now() + shift);
+      else super(...args);
+    }
+    static now() {
+      return RealDate.now() + shift;
+    }
+  };
+}
 
 /**
  * The lanes run side by side — the engines are independent, and this is CI's longest job
@@ -60,7 +92,46 @@ function lane() {
   return { results, check };
 }
 
-const TOOK_OVER = () => !document.getElementById('seo-content') && !!document.querySelector('#root .welcome-page');
+/** A new page of `context`, loaded. One that never gets there says which files it waits for. */
+async function loadPage(context, url) {
+  const page = await context.newPage();
+  const open = new Set();
+  page.on('request', (request) => open.add(request));
+  page.on('requestfinished', (request) => open.delete(request));
+  page.on('requestfailed', (request) => open.delete(request));
+  try {
+    await page.goto(url, { waitUntil: 'load' });
+  } catch (error) {
+    if (!(error instanceof errors.TimeoutError)) throw error;
+    const files = [...open].map((request) => new URL(request.url()).pathname);
+    throw new errors.TimeoutError(
+      `${url} never finished loading. Still waiting for: ${files.join(', ') || 'no file'}`
+    );
+  }
+  return page;
+}
+
+/**
+ * Runs `look`, and once more if a page in it stalled.
+ *
+ * A load on CI's machine can stall for good (one of this lane's first forty-odd runs did,
+ * on code that had passed). That says nothing about how the page looks, which is what is
+ * checked here, so it gets a second try and the run says so. A page that is really stuck
+ * stalls both times, and fails the lane.
+ */
+async function withSecondTry(name, look) {
+  try {
+    return await look();
+  } catch (error) {
+    if (!(error instanceof errors.TimeoutError)) throw error;
+    const annotate = process.env.GITHUB_ACTIONS === 'true' ? '::warning::' : '';
+    console.log(`${annotate}Looking again at ${name}: ${error.message}`);
+    return look();
+  }
+}
+
+const TOOK_OVER = () =>
+  !document.getElementById('seo-content') && !!document.querySelector('#root .welcome-page');
 
 /**
  * Installed before the page's own scripts: records what every rendered frame shows. An
@@ -76,7 +147,9 @@ function frameProbe() {
     const frame = {
       copy: shown,
       finished: document.documentElement.getAttribute('data-static-paint') === 'shown',
-      surface: shown ? (copy.querySelector('.app-layout')?.getAttribute('data-surface') ?? 'desktop') : null,
+      surface: shown
+        ? (copy.querySelector('.app-layout')?.getAttribute('data-surface') ?? 'desktop')
+        : null,
       live: !!document.querySelector('#root .welcome-page'),
     };
     frames.push(frame);
@@ -102,7 +175,13 @@ async function settle(page) {
     // phone half of this lane 10 s a settle.
     const inView = [...document.images].filter((image) => {
       const box = image.getBoundingClientRect();
-      return box.width > 0 && box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth;
+      return (
+        box.width > 0 &&
+        box.bottom > 0 &&
+        box.top < innerHeight &&
+        box.right > 0 &&
+        box.left < innerWidth
+      );
     });
     const loaded = (image) =>
       image.complete
@@ -111,7 +190,9 @@ async function settle(page) {
             image.addEventListener('load', resolve, { once: true });
             image.addEventListener('error', resolve, { once: true });
           });
-    const ready = Promise.all(inView.map((image) => loaded(image).then(() => image.decode().catch(() => {}))));
+    const ready = Promise.all(
+      inView.map((image) => loaded(image).then(() => image.decode().catch(() => {})))
+    );
     await Promise.race([ready, new Promise((resolve) => setTimeout(resolve, 10_000))]);
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   });
@@ -121,7 +202,8 @@ async function shoot(page) {
   return page.screenshot({
     animations: 'disabled',
     caret: 'hide',
-    mask: [page.locator('.start-figure')],
+    // The figure moves, and the first paint leaves its frame empty.
+    mask: [page.locator('.start-screen__preview-frame')],
   });
 }
 
@@ -133,18 +215,26 @@ async function scrollLanding(page, viewports) {
   }, viewports);
 }
 
+/** Whether the holiday decorations are on screen. */
+const TRIMMED = () => {
+  const trim = document.querySelector('[data-festive-trim]');
+  return !!trim && getComputedStyle(trim).display !== 'none';
+};
+
 /** The first paint and the live page, at the top and scrolled, for one combination. */
 async function pair(browser, profile, colorScheme, url) {
+  const { day } = SCHEMES[colorScheme];
   const first = await browser.newContext({ ...profile, colorScheme });
   await first.route(ENTRY, (route) => route.abort());
+  await first.addInitScript(setCalendar, day);
   await first.addInitScript(frameProbe);
-  const firstPage = await first.newPage();
-  await firstPage.goto(url, { waitUntil: 'load' });
+  const firstPage = await loadPage(first, url);
   await settle(firstPage);
   const kept = await firstPage.evaluate(() => {
     const copy = document.getElementById('seo-content');
     return !!copy && getComputedStyle(copy).display !== 'none';
   });
+  const firstTrimmed = await firstPage.evaluate(TRIMMED);
   const firstFrames = await readFrames(firstPage);
   const firstTop = await shoot(firstPage);
   await scrollLanding(firstPage, 1.6);
@@ -153,11 +243,12 @@ async function pair(browser, profile, colorScheme, url) {
   await first.close();
 
   const live = await browser.newContext({ ...profile, colorScheme });
+  await live.addInitScript(setCalendar, day);
   await live.addInitScript(frameProbe);
-  const livePage = await live.newPage();
-  await livePage.goto(url, { waitUntil: 'load' });
+  const livePage = await loadPage(live, url);
   await livePage.waitForFunction(TOOK_OVER, null, { timeout: 30_000 });
   await settle(livePage);
+  const liveTrimmed = await livePage.evaluate(TRIMMED);
   const liveFrames = await readFrames(livePage);
   const liveTop = await shoot(livePage);
   await scrollLanding(livePage, 1.6);
@@ -167,6 +258,7 @@ async function pair(browser, profile, colorScheme, url) {
 
   return {
     kept,
+    trimmed: [firstTrimmed, liveTrimmed],
     frames: { first: firstFrames, live: liveFrames },
     top: [firstTop, liveTop],
     scrolled: [firstScrolled, liveScrolled],
@@ -178,10 +270,18 @@ function frameChecks(check, name, device, frames) {
   const all = [...frames.first, ...frames.live];
   const withCopy = all.filter((frame) => frame.copy);
   const unfinished = withCopy.filter((frame) => !frame.finished).length;
-  check(`${name}: no frame shows the copy unfinished`, unfinished === 0, unfinished ? `${unfinished} frame(s)` : '');
+  check(
+    `${name}: no frame shows the copy unfinished`,
+    unfinished === 0,
+    unfinished ? `${unfinished} frame(s)` : ''
+  );
   const expected = device === 'phone' ? 'phone' : 'desktop';
   const wrong = withCopy.filter((frame) => frame.surface !== expected).length;
-  check(`${name}: every frame with the copy shows the ${expected} copy`, wrong === 0, wrong ? `${wrong} frame(s)` : '');
+  check(
+    `${name}: every frame with the copy shows the ${expected} copy`,
+    wrong === 0,
+    wrong ? `${wrong} frame(s)` : ''
+  );
   const start = frames.live.findIndex((frame) => frame.copy || frame.live);
   const handover = start === -1 ? [] : frames.live.slice(start);
   const gaps = handover.filter((frame) => frame.copy === frame.live).length;
@@ -219,17 +319,23 @@ async function differingPixels(page, a, b) {
       }
       return count;
     },
-    [`data:image/png;base64,${a.toString('base64')}`, `data:image/png;base64,${b.toString('base64')}`]
+    [
+      `data:image/png;base64,${a.toString('base64')}`,
+      `data:image/png;base64,${b.toString('base64')}`,
+    ]
   );
 }
 
 /** Loads `url` with the app blocked and reports whether the copy survived the inline scripts. */
 async function copySurvives(browser, url, setup = {}) {
-  const context = await browser.newContext({ ...PROFILES.desktop, colorScheme: 'dark', ...setup.context });
+  const context = await browser.newContext({
+    ...PROFILES.desktop,
+    colorScheme: 'dark',
+    ...setup.context,
+  });
   await context.route(ENTRY, (route) => route.abort());
   if (setup.init) await context.addInitScript(setup.init);
-  const page = await context.newPage();
-  await page.goto(url, { waitUntil: 'load' });
+  const page = await loadPage(context, url);
   const survives = await page.evaluate(() => !!document.getElementById('seo-content'));
   await context.close();
   return survives;
@@ -239,19 +345,30 @@ async function copySurvives(browser, url, setup = {}) {
 async function engineLane(engine, browser, url, comparer, failures) {
   const { results, check } = lane();
   for (const [device, profile] of Object.entries(PROFILES)) {
-    for (const scheme of ['dark', 'light']) {
+    for (const [scheme, { trimmed }] of Object.entries(SCHEMES)) {
       const name = `${engine} ${device} ${scheme}`;
-      const shots = await pair(browser, profile, scheme, url);
+      const shots = await withSecondTry(name, () => pair(browser, profile, scheme, url));
       check(`${name}: the copy is the first paint`, shots.kept);
+      check(
+        `${name}: the holiday decorations are ${trimmed ? 'up' : 'down'} in both`,
+        shots.trimmed.every((up) => up === trimmed)
+      );
       frameChecks(check, name, device, shots.frames);
-      for (const [where, [first, live]] of Object.entries({ top: shots.top, scrolled: shots.scrolled })) {
+      for (const [where, [first, live]] of Object.entries({
+        top: shots.top,
+        scrolled: shots.scrolled,
+      })) {
         const diff = await differingPixels(comparer, first, live);
         if (diff !== 0) {
           const stem = path.join(failures, `${name.replaceAll(' ', '-')}-${where}`);
           writeFileSync(`${stem}-first.png`, first);
           writeFileSync(`${stem}-live.png`, live);
         }
-        check(`${name}: identical to the live page ${where === 'top' ? 'at the top' : 'scrolled'}`, diff === 0, diff ? `${diff} px differ` : '');
+        check(
+          `${name}: identical to the live page ${where === 'top' ? 'at the top' : 'scrolled'}`,
+          diff === 0,
+          diff ? `${diff} px differ` : ''
+        );
       }
     }
   }
@@ -261,19 +378,27 @@ async function engineLane(engine, browser, url, comparer, failures) {
 /** Who gets the copy at all: `/welcome` does, and nobody the copy could not match. */
 async function visitorsLane(browser, url) {
   const { results, check } = lane();
-  check('/welcome paints its copy too', await copySurvives(browser, `${url}welcome`));
+  const survives = (page, setup) =>
+    withSecondTry(`/${page}`, () => copySurvives(browser, `${url}${page}`, setup));
+  check('/welcome paints its copy too', await survives('welcome'));
   const removed = {
     'a reader whose language is not English': { context: { locale: 'ja-JP' } },
-    'the desktop app': { init: () => { window.__TAURI_INTERNALS__ = {}; } },
+    'the desktop app': {
+      init: () => {
+        window.__TAURI_INTERNALS__ = {};
+      },
+    },
     '"Show welcome on startup" turned off': {
       init: () => localStorage.setItem('oristudio:show-welcome-on-startup', 'false'),
     },
-    'a saved theme the copy was not painted in': { init: () => localStorage.setItem('oristudio:theme', 'Dracula') },
+    'a saved theme the copy was not painted in': {
+      init: () => localStorage.setItem('oristudio:theme', 'Dracula'),
+    },
   };
   for (const [who, setup] of Object.entries(removed)) {
-    check(`never shows the copy to ${who}`, !(await copySurvives(browser, url, setup)));
+    check(`never shows the copy to ${who}`, !(await survives('', setup)));
   }
-  check('never shows the copy on the editor’s URL', !(await copySurvives(browser, `${url}edit`)));
+  check('never shows the copy on the editor’s URL', !(await survives('edit')));
   return results;
 }
 
@@ -285,7 +410,9 @@ async function main() {
   let results;
   try {
     const lanes = await Promise.all([
-      ...Object.entries(browsers).map(([engine, browser]) => engineLane(engine, browser, server.url, comparer, failures)),
+      ...Object.entries(browsers).map(([engine, browser]) =>
+        engineLane(engine, browser, server.url, comparer, failures)
+      ),
       visitorsLane(browsers.chromium, server.url),
     ]);
     results = lanes.flat();

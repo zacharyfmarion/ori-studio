@@ -11,10 +11,7 @@ import { readDiagram } from '../document/diagramFile';
  * meet diagrams for the first time — so whoever replaces the file finds out
  * here, not from someone who pressed the button.
  */
-const text = readFileSync(
-  resolve(__dirname, '../../../public/examples/Crane.osf'),
-  'utf8'
-);
+const text = readFileSync(resolve(__dirname, '../../../public/examples/Crane.osf'), 'utf8');
 
 describe('the Diagram’s example', () => {
   const project = parseNativeProjectFile(text);
@@ -36,7 +33,9 @@ describe('the Diagram’s example', () => {
     expect(read?.readOnly).toBe(false);
     expect(read?.document.newer).toBeUndefined();
     expect(read?.document.steps.filter((entry) => 'unknown' in entry)).toEqual([]);
-    expect(Object.values(read?.document.assets ?? {}).filter((asset) => 'unknown' in asset)).toEqual([]);
+    expect(
+      Object.values(read?.document.assets ?? {}).filter((asset) => 'unknown' in asset)
+    ).toEqual([]);
   });
 
   it('is a finished diagram: steps with words, on pages under a title block', () => {
@@ -47,5 +46,19 @@ describe('the Diagram’s example', () => {
     expect(document?.title).toBe('Crane');
     expect(document?.page.titleBlock?.enabled).toBe(true);
     expect(document?.titleBlockContent?.subtitle).toBeTruthy();
+  });
+
+  // Else Annotate opens the step with "The picture changed since these annotations were
+  // drawn." To clear one: check its marks there, press Keep Them Here, and save the file.
+  it('has every step’s annotations drawn on the picture the step shows', () => {
+    const document = readDiagram(diagram)?.document;
+    const steps = document ? stepsOf(document) : [];
+    expect(steps.some((step) => step.annotations.length > 0)).toBe(true);
+    const outOfStep = steps.flatMap((step, index) =>
+      step.annotations.length > 0 && step.annotatedPictureKey !== step.picture?.key
+        ? [`step ${index + 1}`]
+        : []
+    );
+    expect(outOfStep).toEqual([]);
   });
 });

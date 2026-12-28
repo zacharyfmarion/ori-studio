@@ -24,6 +24,9 @@ export function paperSizeLabel(size: DiagramPaperSize, t: TFunction): string {
       return t('panels:diagram.pagePane.sizes.b5Jis', 'B5 (JIS)');
     case 'letter':
       return t('panels:diagram.pagePane.sizes.letter', 'US Letter');
+    // Its sides are the Page pane's Width and Height rows, and the export preview's size line.
+    case 'custom':
+      return t('panels:diagram.pagePane.sizes.custom', 'Custom');
   }
 }
 
@@ -34,7 +37,9 @@ export function orientationLabel(orientation: DiagramPageOrientation, t: TFuncti
 }
 
 export function layoutLabel(layout: DiagramPageLayout, t: TFunction): string {
-  return layout === 'grid' ? t('panels:diagram.pagePane.grid', 'Grid') : t('panels:diagram.pagePane.flow', 'Flow');
+  return layout === 'grid'
+    ? t('panels:diagram.pagePane.grid', 'Grid')
+    : t('panels:diagram.pagePane.flow', 'Flow');
 }
 
 /** The side of its spread page 1 prints on: the Page pane's First page choice. */
@@ -63,9 +68,13 @@ export function pageSetupSummary(page: DiagramPageSetup, t: TFunction): string {
       defaultValue_other: '{{size}} {{orientation}} · {{layout}}, {{count}} steps per page',
     });
   }
-  return t('dialogs:diagramExport.pageSetupSummary', '{{size}} {{orientation}} · {{layout}}, {{columns}} × {{rows}}', {
-    ...paper,
-    columns: page.columns,
-    rows: page.rows,
-  });
+  return t(
+    'dialogs:diagramExport.pageSetupSummary',
+    '{{size}} {{orientation}} · {{layout}}, {{columns}} × {{rows}}',
+    {
+      ...paper,
+      columns: page.columns,
+      rows: page.rows,
+    }
+  );
 }

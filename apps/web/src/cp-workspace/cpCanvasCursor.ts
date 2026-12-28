@@ -84,6 +84,13 @@ export interface CpCanvasCursorState {
    * that is already pinned, which Move Vertex refuses and this tool does not.
    */
   vertexPickable?: boolean;
+  /**
+   * The Hold still pick is armed and the pointer is over a face of its
+   * figure's paper, so a click holds that face still
+   * (`held/heldFacePick.ts`). While it is armed nothing else on the paper
+   * takes a click, so this outranks the crease and the vertex hovers.
+   */
+  facePickable?: boolean;
 }
 
 /**
@@ -95,6 +102,9 @@ export function cpCanvasCursor(
   if (state.panDragging || state.foldedOrbitDragging) return 'grabbing';
   if (state.panToolActive || state.panModifierHeld) return 'grab';
   if (state.foldedOrbitHovered) return 'grab';
+  // Below pan, which a Cmd-drag still is with the pick armed; above every tool's
+  // hover, since the pick takes the click from all of them.
+  if (state.facePickable) return 'pointer';
   // Below pan and orbit for the same reason the crease hover is: a Cmd-drag pans
   // whatever is under the cursor. Above the crease hover because it is the more
   // specific claim — with Move Vertex armed, a press on a vertex drags it.

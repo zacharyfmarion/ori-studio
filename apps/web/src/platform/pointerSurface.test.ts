@@ -2,7 +2,12 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { COARSE_POINTER_QUERY, TOUCH_TARGET_PX, isCoarsePointerSurface, type MediaHost } from './pointerSurface';
+import {
+  COARSE_POINTER_QUERY,
+  TOUCH_TARGET_PX,
+  isCoarsePointerSurface,
+  type MediaHost,
+} from './pointerSurface';
 
 /** A host that answers one query and records what it was asked. */
 function host(matches: boolean, asked: string[] = []): MediaHost {

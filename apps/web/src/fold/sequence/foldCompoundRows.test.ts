@@ -12,7 +12,9 @@ const opening = {
   stored: { upper: [[0.9, 0.1] as [number, number]] },
 };
 
-const report = (extra: Partial<FoldCompoundReportOf<'reverse'>> = {}): FoldCompoundReportOf<'reverse'> => ({
+const report = (
+  extra: Partial<FoldCompoundReportOf<'reverse'>> = {}
+): FoldCompoundReportOf<'reverse'> => ({
   family: 'reverse',
   line: { n: [0, 1], d: 0.5 },
   side: 'negative',
@@ -34,12 +36,22 @@ const report = (extra: Partial<FoldCompoundReportOf<'reverse'>> = {}): FoldCompo
 
 describe('a compound fold’s Step pane rows', () => {
   it('counts its blocks and says whether its opening and order were chosen among several', () => {
-    expect(foldCompoundPaneRows(report())).toEqual({ blocks: 2, opening: 'only', orderChosen: false });
+    expect(foldCompoundPaneRows(report())).toEqual({
+      blocks: 2,
+      opening: 'only',
+      orderChosen: false,
+    });
     expect(
-      foldCompoundPaneRows(report({ stored: { openings: [opening.stored], order: { faces: [], orders: [[0, 1, 1]] } } }))
+      foldCompoundPaneRows(
+        report({
+          stored: { openings: [opening.stored], order: { faces: [], orders: [[0, 1, 1]] } },
+        })
+      )
     ).toEqual({ blocks: 2, opening: 'chosen', orderChosen: true });
     // A flap moving whole has no opening to speak of.
-    expect(foldCompoundPaneRows(report({ openings: [], whole: [[1, 2]], blocks: [[6, 7]] }))).toEqual({
+    expect(
+      foldCompoundPaneRows(report({ openings: [], whole: [[1, 2]], blocks: [[6, 7]] }))
+    ).toEqual({
       blocks: 1,
       opening: null,
       orderChosen: false,
@@ -61,7 +73,11 @@ describe('a compound fold’s Step pane rows', () => {
       blocks: [[6], [7], [8], [9]],
       stored: { openings: [opening.stored] },
     };
-    expect(foldCompoundPaneRows(crimp)).toEqual({ blocks: 4, opening: 'chosen', orderChosen: false });
+    expect(foldCompoundPaneRows(crimp)).toEqual({
+      blocks: 4,
+      opening: 'chosen',
+      orderChosen: false,
+    });
     const tuck: FoldCompoundReportOf<'tuck'> = {
       family: 'tuck',
       line,
@@ -84,7 +100,9 @@ describe('a compound fold’s Step pane rows', () => {
   });
 
   it('counts a sink’s blocks, and says whether a closed sink’s pocket and its order were chosen', () => {
-    const sink = (extra: Partial<FoldCompoundReportOf<'sink'>> = {}): FoldCompoundReportOf<'sink'> => ({
+    const sink = (
+      extra: Partial<FoldCompoundReportOf<'sink'>> = {}
+    ): FoldCompoundReportOf<'sink'> => ({
       family: 'sink',
       step: 'open',
       line: { n: [0, 1], d: 0.5 },
@@ -102,11 +120,21 @@ describe('a compound fold’s Step pane rows', () => {
       stored: {},
       ...extra,
     });
-    expect(foldCompoundPaneRows(sink())).toEqual({ blocks: 4, opening: null, pocket: null, orderChosen: false });
+    expect(foldCompoundPaneRows(sink())).toEqual({
+      blocks: 4,
+      opening: null,
+      pocket: null,
+      orderChosen: false,
+    });
     const pocket = { above: [0.1, 0.2] as [number, number], below: [0.1, 0.3] as [number, number] };
-    expect(foldCompoundPaneRows(sink({ step: 'closed', blocks: [[3], [4]] }))).toMatchObject({ blocks: 2, pocket: 'only' });
+    expect(foldCompoundPaneRows(sink({ step: 'closed', blocks: [[3], [4]] }))).toMatchObject({
+      blocks: 2,
+      pocket: 'only',
+    });
     expect(
-      foldCompoundPaneRows(sink({ step: 'closed', stored: { pocket, order: { faces: [], orders: [[0, 1, 1]] } } }))
+      foldCompoundPaneRows(
+        sink({ step: 'closed', stored: { pocket, order: { faces: [], orders: [[0, 1, 1]] } } })
+      )
     ).toMatchObject({ pocket: 'chosen', orderChosen: true });
     expect(foldCompoundPaneRows(sink({ step: 'unsink' }))).toMatchObject({ pocket: null });
   });
@@ -128,8 +156,16 @@ describe('a compound fold’s Step pane rows', () => {
       motion: { kind: 'visual', legs: [] },
       stored: {},
     };
-    expect(foldCompoundPaneRows(vertex)).toEqual({ blocks: 2, opening: null, orderChosen: false, blocksOf: 'vertex' });
-    const chosen: FoldCompoundReportOf<'vertex'> = { ...vertex, stored: { completion: { faces: [], orders: [[0, 1, 1]] } } };
+    expect(foldCompoundPaneRows(vertex)).toEqual({
+      blocks: 2,
+      opening: null,
+      orderChosen: false,
+      blocksOf: 'vertex',
+    });
+    const chosen: FoldCompoundReportOf<'vertex'> = {
+      ...vertex,
+      stored: { completion: { faces: [], orders: [[0, 1, 1]] } },
+    };
     expect(foldCompoundPaneRows(chosen)).toMatchObject({ orderChosen: true });
   });
 });

@@ -9,35 +9,40 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { handleMenuAction, type MenuActionId } from '../../commands/menuActions';
-import { sendToEditButtonModel, type SendToEditButtonModel } from '../../designKinds/sendToEditActions';
+import {
+  sendToEditButtonModel,
+  type SendToEditButtonModel,
+} from '../../designKinds/sendToEditActions';
 import { useWorkspaceCapabilities } from '../../store/workspaceStore/useWorkspaceCapabilities';
 import { foldSendToEditSource, type FoldActionDeps, type FoldCommand } from '../foldActions';
 
 /** The action catalog's io commands, by the menu id each dispatches. */
 export const FOLD_IO_COMMAND_MENU_IDS = {
+  'draw-pattern': 'fold.draw-pattern',
   'import-cp': 'fold.import-cp',
   'send-to-edit': 'fold.send-to-edit',
   'send-to-diagram': 'fold.send-to-diagram',
   'send-path-to-diagram': 'fold.send-path-to-diagram',
-  'export-fold': 'fold.export-fold',
-  'export-steps': 'fold.export-steps',
+  export: 'fold.export',
 } as const satisfies Record<string, MenuActionId>;
 
 const dispatch = (id: MenuActionId) => () => {
   void handleMenuAction(id);
 };
 
-/** `buildFoldActions`' io bindings: Import CP, Send to Edit, Send to Diagram and the two exports. */
+/** `buildFoldActions`' io bindings: Draw pattern, Import CP, Send to Edit, Send to Diagram and Export. */
 export const FOLD_IO_ACTION_DEPS: Pick<
   FoldActionDeps,
-  'importCp' | 'sendToEdit' | 'sendToDiagram' | 'exportFold' | 'exportSteps'
+  'drawPattern' | 'importCp' | 'sendToEdit' | 'sendToDiagram' | 'export'
 > = {
+  drawPattern: dispatch(FOLD_IO_COMMAND_MENU_IDS['draw-pattern']),
   importCp: dispatch(FOLD_IO_COMMAND_MENU_IDS['import-cp']),
   sendToEdit: dispatch(FOLD_IO_COMMAND_MENU_IDS['send-to-edit']),
   sendToDiagram: (scope) =>
-    dispatch(FOLD_IO_COMMAND_MENU_IDS[scope === 'step' ? 'send-to-diagram' : 'send-path-to-diagram'])(),
-  exportFold: dispatch(FOLD_IO_COMMAND_MENU_IDS['export-fold']),
-  exportSteps: dispatch(FOLD_IO_COMMAND_MENU_IDS['export-steps']),
+    dispatch(
+      FOLD_IO_COMMAND_MENU_IDS[scope === 'step' ? 'send-to-diagram' : 'send-path-to-diagram']
+    )(),
+  export: dispatch(FOLD_IO_COMMAND_MENU_IDS.export),
 };
 
 /**

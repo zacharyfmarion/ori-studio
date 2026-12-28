@@ -69,7 +69,13 @@ export function designNodeMenuItems(deps: DesignTreeContextMenuDeps): ContextMen
     contextMenuActionSubmenu(
       'design-node-strain',
       t('panels:designTree.contextMenu.strain', 'Strain'),
-      ['edit.removeStrain', 'edit.relieveStrain', 'separator', 'edit.removeAllStrain', 'edit.relieveAllStrain'],
+      [
+        'edit.removeStrain',
+        'edit.relieveStrain',
+        'separator',
+        'edit.removeAllStrain',
+        'edit.relieveAllStrain',
+      ],
       action,
       labels
     ),
@@ -99,7 +105,13 @@ export function designEdgeMenuItems(deps: DesignTreeContextMenuDeps): ContextMen
     contextMenuActionSubmenu(
       'design-edge-strain',
       t('panels:designTree.contextMenu.strain', 'Strain'),
-      ['edit.removeStrain', 'edit.relieveStrain', 'separator', 'edit.removeAllStrain', 'edit.relieveAllStrain'],
+      [
+        'edit.removeStrain',
+        'edit.relieveStrain',
+        'separator',
+        'edit.removeAllStrain',
+        'edit.relieveAllStrain',
+      ],
       action,
       labels
     ),

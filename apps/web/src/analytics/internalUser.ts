@@ -48,7 +48,9 @@ export function isInternalUser(): boolean {
  * flag. Any other value of the parameter is ignored but still stripped, so a
  * typo does not end up in a share link either.
  */
-export function consumeInternalUserFlag(source: InternalUserFlagSource | null = defaultSource()): boolean {
+export function consumeInternalUserFlag(
+  source: InternalUserFlagSource | null = defaultSource()
+): boolean {
   if (!source) return isInternalUser();
   const params = new URLSearchParams(source.location.search);
   const value = params.get(INTERNAL_USER_QUERY_PARAM);

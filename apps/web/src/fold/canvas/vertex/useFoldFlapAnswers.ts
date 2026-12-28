@@ -5,7 +5,8 @@ import type { FoldVertexAnalysis } from '../../engine/foldEngineSquashWire';
 import type { FoldSessionSurface } from '../../session/useFoldSession';
 
 /** What the engine said of the flap at a key: being asked, a flap it describes, or none. */
-export type FoldFlapAnswer<A> = { status: 'asking' } | { status: 'flap'; analysis: A } | { status: 'none' };
+export type FoldFlapAnswer<A> =
+  { status: 'asking' } | { status: 'flap'; analysis: A } | { status: 'none' };
 
 interface Answers<A> {
   /** The state and what the tool has named, as they were asked for. */
@@ -37,7 +38,10 @@ export function useFoldFlapAnswers<A>(
   const { withCursor } = session;
   const [answers, setAnswers] = useState<Answers<A>>({ scope: '', byKey: {} });
   // The keys asked in this scope: read and written as the pointer moves, never rendered.
-  const asked = useRef<{ scope: string | null; keys: Set<string> }>({ scope: null, keys: new Set() });
+  const asked = useRef<{ scope: string | null; keys: Set<string> }>({
+    scope: null,
+    keys: new Set(),
+  });
   const ask = useCallback(
     (key: string, op: FoldVertexOp | null) => {
       if (!scope) return;
@@ -58,7 +62,8 @@ export function useFoldFlapAnswers<A>(
         (reply) => {
           if (reply.status !== 'answered') return;
           const value = reply.value;
-          const analysis = value.status === 'ok' && value.family === 'vertex' ? read(value.analysis) : null;
+          const analysis =
+            value.status === 'ok' && value.family === 'vertex' ? read(value.analysis) : null;
           settle(analysis ? { status: 'flap', analysis } : { status: 'none' });
         },
         (error: unknown) => reportError(error, { surface })

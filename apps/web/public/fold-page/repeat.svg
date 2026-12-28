@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="190" viewBox="0 0 420 190">
+<svg x="0" y="1" width="188" height="188" viewBox="0 0 175.75 175.75"><g stroke-linejoin="round">
+  <path d="M87.87,87.87L87.87,2.83L2.83,2.83L2.83,87.87Z" fill="#ffffff" stroke="#ffffff" stroke-width="0.40"/>
+  <line x1="87.87" y1="87.87" x2="87.87" y2="3.69" stroke="#231f20" stroke-width="0.25" stroke-linecap="butt"/>
+  <line x1="3.69" y1="87.87" x2="87.87" y2="87.87" stroke="#231f20" stroke-width="0.25" stroke-linecap="butt"/>
+  <line x1="87.87" y1="2.83" x2="2.83" y2="2.83" stroke="#231f20" stroke-width="0.50" stroke-linecap="butt"/>
+  <line x1="2.83" y1="2.83" x2="2.83" y2="87.87" stroke="#231f20" stroke-width="0.50" stroke-linecap="butt"/>
+  <path d="M172.91,87.87L172.91,2.83L87.87,2.83L87.87,87.87Z" fill="#ffffff" stroke="#ffffff" stroke-width="0.40"/>
+  <line x1="87.87" y1="3.69" x2="87.87" y2="87.87" stroke="#231f20" stroke-width="0.25" stroke-linecap="butt"/>
+  <line x1="87.87" y1="87.87" x2="172.06" y2="87.87" stroke="#231f20" stroke-width="0.25" stroke-linecap="butt"/>
+  <line x1="172.91" y1="87.87" x2="172.91" y2="2.83" stroke="#231f20" stroke-width="0.50" stroke-linecap="butt"/>
+  <line x1="172.91" y1="2.83" x2="87.87" y2="2.83" stroke="#231f20" stroke-width="0.50" stroke-linecap="butt"/>
+  <path d="M87.87,87.87L87.87,172.91L172.91,172.91L172.91,87.87Z" fill="#ffffff" stroke="#ffffff" stroke-width="0.40"/>
+  <line x1="87.87" y1="87.87" x2="87.87" y2="172.06" stroke="#231f20" stroke-width="0.25" stroke-linecap="butt"/>
+  <line x1="172.06" y1="87.87" x2="87.87" y2="87.87" stroke="#231f20" stroke-width="0.25" stroke-linecap="butt"/>
+  <line x1="87.87" y1="172.91" x2="172.91" y2="172.91" stroke="#231f20" stroke-width="0.50" stroke-linecap="butt"/>
+  <line x1="172.91" y1="172.91" x2="172.91" y2="87.87" stroke="#231f20" stroke-width="0.50" stroke-linecap="butt"/>
+  <path d="M87.87,172.91L87.87,87.87L2.83,87.87Z" fill="#6986b5" stroke="#231f20" stroke-width="0.50"/>
+  </g></svg>
+<path d="M200,95H220M215,90.5L220,95L215,99.5" fill="none" stroke="#8c8480" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<svg x="232" y="1" width="188" height="188" viewBox="0 0 175.75 175.75"><g stroke-linejoin="round">
+  <path d="M87.87,87.87L87.87,2.83L2.83,2.83L2.83,87.87Z" fill="#ffffff" stroke="#ffffff" stroke-width="0.40"/>
+  <line x1="87.87" y1="87.87" x2="87.87" y2="3.69" stroke="#231f20" stroke-width="0.25" stroke-linecap="butt"/>
+  <line x1="3.69" y1="87.87" x2="87.87" y2="87.87" stroke="#231f20" stroke-width="0.25" stroke-linecap="butt"/>
+  <line x1="87.87" y1="2.83" x2="2.83" y2="2.83" stroke="#231f20" stroke-width="0.50" stroke-linecap="butt"/>
+  <line x1="2.83" y1="2.83" x2="2.83" y2="87.87" stroke="#231f20" stroke-width="0.50" stroke-linecap="butt"/>
+  <path d="M172.91,87.87L172.91,2.83L87.87,2.83L87.87,87.87Z" fill="#ffffff" stroke="#ffffff" stroke-width="0.40"/>
+  <line x1="87.87" y1="3.69" x2="87.87" y2="87.87" stroke="#231f20" stroke-width="0.25" stroke-linecap="butt"/>
+  <line x1="87.87" y1="87.87" x2="172.06" y2="87.87" stroke="#231f20" stroke-width="0.25" stroke-linecap="butt"/>
+  <line x1="172.91" y1="87.87" x2="172.91" y2="2.83" stroke="#231f20" stroke-width="0.50" stroke-linecap="butt"/>
+  <line x1="172.91" y1="2.83" x2="87.87" y2="2.83" stroke="#231f20" stroke-width="0.50" stroke-linecap="butt"/>
+  <path d="M87.87,172.91L87.87,87.87L2.83,87.87Z" fill="#6986b5" stroke="#231f20" stroke-width="0.50"/>
+  <path d="M172.91,87.87L87.87,87.87L87.87,172.91Z" fill="#6986b5" stroke="#231f20" stroke-width="0.50"/>
+  </g></svg>
+</svg>

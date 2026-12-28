@@ -1,4 +1,11 @@
-import { selectDesignMethod, selectDesignViewportFitRequestId, selectOristudioBpDocument, selectProject, selectSelection, selectSymmetryAuthoringPairs } from '../../store/workspaceStore/designTabs';
+import {
+  selectDesignMethod,
+  selectDesignViewportFitRequestId,
+  selectOristudioBpDocument,
+  selectProject,
+  selectSelection,
+  selectSymmetryAuthoringPairs,
+} from '../../store/workspaceStore/designTabs';
 import {
   useCallback,
   useEffect,
@@ -11,13 +18,12 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { TransformComponent, TransformWrapper, type ReactZoomPanPinchRef } from 'react-zoom-pan-pinch';
 import {
-  CircleDot,
-  Plus,
-  SlidersHorizontal,
-  Waypoints,
-} from 'lucide-react';
+  TransformComponent,
+  TransformWrapper,
+  type ReactZoomPanPinchRef,
+} from 'react-zoom-pan-pinch';
+import { CircleDot, Plus, SlidersHorizontal, Waypoints } from 'lucide-react';
 import {
   registerViewportShortcutExecutor,
   setActiveShortcutViewportSurface,
@@ -70,10 +76,7 @@ import {
   useContextMenuController,
   type ContextMenuSource,
 } from '../../menus/context/useContextMenuController';
-import {
-  designTreeMenuItems,
-  type DesignTreeContextTarget,
-} from '../../lib/designTreeContextMenu';
+import { designTreeMenuItems, type DesignTreeContextTarget } from '../../lib/designTreeContextMenu';
 import { DesignAttributionFooter } from '../DesignAttributionFooter';
 import { BpTreePanel } from './BpTreePanel';
 import { SurfaceFailure } from '../ui/SurfaceFailure';
@@ -92,12 +95,7 @@ import {
 
 const DOT_SIZES: TreeDotSizes = { leafPx: 7, branchPx: 8 };
 
-const LAYER_KEYS: readonly DesignViewLayerKey[] = [
-  'paths',
-  'leafCircles',
-  'labels',
-  'symmetry',
-];
+const LAYER_KEYS: readonly DesignViewLayerKey[] = ['paths', 'leafCircles', 'labels', 'symmetry'];
 
 /** Localized design-view layer label. Literal `t()` calls keep the keys extractable. */
 function designLayerLabel(t: TFunction, key: DesignViewLayerKey): string {
@@ -296,7 +294,9 @@ function DesignSymmetryOptionsButton({
           >
             <span>
               {nextSymmetryPresetLabel
-                ? t('panels:design.flipToPreset', 'Flip to {{preset}}', { preset: nextSymmetryPresetLabel })
+                ? t('panels:design.flipToPreset', 'Flip to {{preset}}', {
+                    preset: nextSymmetryPresetLabel,
+                  })
                 : t('panels:design.flipPresetAxis', 'Flip preset axis')}
             </span>
           </button>
@@ -520,7 +520,9 @@ function TreeMakerDesignPanel() {
   const [layers, setLayers] = useState<DesignViewLayers>(DEFAULT_DESIGN_VIEW_LAYERS);
   const [spacePressed, setSpacePressed] = useState(false);
   const [hoverPoint, setHoverPoint] = useState<Point | null>(null);
-  const [symmetryModeOverride, setSymmetryModeOverride] = useState<SymmetrySelectValue | null>(null);
+  const [symmetryModeOverride, setSymmetryModeOverride] = useState<SymmetrySelectValue | null>(
+    null
+  );
   const project = useWorkspaceStore((state) => selectProject(state));
   const engineReady = useWorkspaceStore((state) => state.engineReady);
   const selection = useWorkspaceStore((state) => selectSelection(state));
@@ -554,8 +556,7 @@ function TreeMakerDesignPanel() {
         targetKind: target.kind === 'empty' ? 'empty' : target.kind === 'edge' ? 'edge' : 'node',
         hasSelection: selectionSize(selection) > 0,
         source,
-        build: () =>
-          designTreeMenuItems(target, { t, action: designContextMenu.actionContext() }),
+        build: () => designTreeMenuItems(target, { t, action: designContextMenu.actionContext() }),
       });
     },
     [designContextMenu, select, selection, t]
@@ -576,8 +577,8 @@ function TreeMakerDesignPanel() {
   const moveNodeWithSymmetry = useWorkspaceStore((state) => state.moveNodeWithSymmetry);
   const setSymmetry = useWorkspaceStore((state) => state.setSymmetry);
   const projectLoadId = useWorkspaceStore((state) => state.projectLoadId);
-  const designViewportFitRequestId = useWorkspaceStore(
-    (state) => selectDesignViewportFitRequestId(state)
+  const designViewportFitRequestId = useWorkspaceStore((state) =>
+    selectDesignViewportFitRequestId(state)
   );
   // Symmetry is one decision, so `project.hasSymmetry` is the only thing that
   // says whether node edits mirror. There is no separate mirror-editing mode to
@@ -589,12 +590,17 @@ function TreeMakerDesignPanel() {
     paperWidth: project.paper.width,
     paperHeight: project.paper.height,
   });
-  const symmetryMode = project.hasSymmetry ? (symmetryModeOverride ?? inferredSymmetryMode) : 'none';
-  const presetSymmetryMode = symmetryMode === 'book' || symmetryMode === 'diagonal' ? symmetryMode : null;
+  const symmetryMode = project.hasSymmetry
+    ? (symmetryModeOverride ?? inferredSymmetryMode)
+    : 'none';
+  const presetSymmetryMode =
+    symmetryMode === 'book' || symmetryMode === 'diagonal' ? symmetryMode : null;
   const activePresetOption = presetSymmetryMode
     ? symmetryOptionForPreset(presetSymmetryMode, project.paper.symAngle)
     : null;
-  const nextSymmetryPresetOption = activePresetOption ? nextSymmetryOption(activePresetOption) : null;
+  const nextSymmetryPresetOption = activePresetOption
+    ? nextSymmetryOption(activePresetOption)
+    : null;
   const symmetryAxis = useMemo(() => symmetryAxisForProject(project), [project]);
   const showEmptyState = engineReady && project.nodes.length === 0 && project.edges.length === 0;
 
@@ -771,7 +777,12 @@ function TreeMakerDesignPanel() {
     (animationTime = 0) => {
       if (lastFittedProjectLoadIdRef.current === projectLoadId) return true;
       const container = containerRef.current;
-      if (!container || !transformRef.current || container.clientWidth <= 0 || container.clientHeight <= 0) {
+      if (
+        !container ||
+        !transformRef.current ||
+        container.clientWidth <= 0 ||
+        container.clientHeight <= 0
+      ) {
         return false;
       }
       transformRef.current.centerView(computeFitScale(), animationTime);
@@ -850,12 +861,7 @@ function TreeMakerDesignPanel() {
         symLoc: paperCenter(project.paper.width, project.paper.height),
       });
     },
-    [
-      project.paper.height,
-      project.paper.symAngle,
-      project.paper.width,
-      setSymmetry,
-    ]
+    [project.paper.height, project.paper.symAngle, project.paper.width, setSymmetry]
   );
 
   const flipDesignSymmetryPreset = useCallback(() => {
@@ -895,7 +901,6 @@ function TreeMakerDesignPanel() {
         setSpacePressed(true);
         return;
       }
-
     };
 
     const onKeyUp = (event: KeyboardEvent) => {
@@ -985,7 +990,9 @@ function TreeMakerDesignPanel() {
     // while that WASM comes up (no global overlay gates this surface).
     return (
       <section className="panel-shell design-panel">
-        <SurfaceLoading label={t('panels:design.preparingTreeEditor', 'Preparing the tree editor…')} />
+        <SurfaceLoading
+          label={t('panels:design.preparingTreeEditor', 'Preparing the tree editor…')}
+        />
       </section>
     );
   }
@@ -1095,7 +1102,9 @@ function TreeMakerDesignPanel() {
                 >
                   <div className="design-empty-state__inner" role="note">
                     <div className="design-empty-state__copy">
-                      <strong>{t('panels:design.emptyStateTitle', 'Sketch the tree behind your design')}</strong>
+                      <strong>
+                        {t('panels:design.emptyStateTitle', 'Sketch the tree behind your design')}
+                      </strong>
                       <span>
                         {t(
                           'panels:design.emptyStateBody',
@@ -1116,7 +1125,9 @@ function TreeMakerDesignPanel() {
                         <line
                           className={[
                             'symmetry-ghost-edge',
-                            symmetryHoverPreview.unresolved ? 'symmetry-ghost-edge--unresolved' : '',
+                            symmetryHoverPreview.unresolved
+                              ? 'symmetry-ghost-edge--unresolved'
+                              : '',
                           ].join(' ')}
                           x1={p1.x}
                           y1={p1.y}
@@ -1222,7 +1233,11 @@ function TreeMakerDesignPanel() {
                       y2={p2.y}
                     />
                     {layers.labels && (
-                      <text className="edge-label" x={(p1.x + p2.x) / 2 + 8} y={(p1.y + p2.y) / 2 - 8}>
+                      <text
+                        className="edge-label"
+                        x={(p1.x + p2.x) / 2 + 8}
+                        y={(p1.y + p2.y) / 2 - 8}
+                      >
                         {formatNumber(edge.length, 2)}
                       </text>
                     )}
@@ -1304,9 +1319,18 @@ function TreeMakerDesignPanel() {
           )}
         </ViewportStatusReadout>
         <div className="design-legend">
-          <span><CircleDot size={13} /> {t('panels:design.legendTerminal', 'Terminal')}</span>
-          <span><Waypoints size={13} /> {t('panels:design.legendActivePath', 'Active path')}</span>
-          <span><Plus size={13} /> {t('panels:design.legendScale', 'Scale {{value}}', { value: formatNumber(project.scale, 3) })}</span>
+          <span>
+            <CircleDot size={13} /> {t('panels:design.legendTerminal', 'Terminal')}
+          </span>
+          <span>
+            <Waypoints size={13} /> {t('panels:design.legendActivePath', 'Active path')}
+          </span>
+          <span>
+            <Plus size={13} />{' '}
+            {t('panels:design.legendScale', 'Scale {{value}}', {
+              value: formatNumber(project.scale, 3),
+            })}
+          </span>
         </div>
       </div>
       <DesignAttributionFooter method="tree" />

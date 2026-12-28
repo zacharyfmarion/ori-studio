@@ -7,7 +7,6 @@ import {
   CP_MAX_SNAP_RADIUS,
   CP_MIN_SNAP_RADIUS,
 } from '../lib/cpSnapRadiusSetting';
-import { builtInPaperPreset } from '../lib/paper/paperPresets';
 import { DEFAULT_PAPER_SIZE_MM, PAPER_SHEET_MM_RANGE } from '../lib/paper/paperPage';
 import { PAPER_PNG_DPI_RANGE } from '../lib/paper/paperPng';
 import { DEFAULT_PAPER_STYLE } from '../lib/paper/paperStyle';
@@ -16,7 +15,9 @@ import {
   PAPER_EXPORT_STYLE_SLOT,
   paperExportMemoryOf,
 } from '../lib/paperExportSettings';
+import { withStyleAdded, withStyleRenamed } from '../lib/paperStyleList';
 import { readJson, STORAGE_KEYS, storageKey } from '../lib/storage';
+import type { LayerSpreadOptions } from '../cp-workspace/folded/foldedLayerSpread';
 import { useSettingsStore } from './settingsStore';
 import type { WorkspaceState } from './workspaceStore/types';
 
@@ -119,6 +120,14 @@ describe('settingsStore', () => {
     expect(useSettingsStore.getState().settingsInitialTab).toBe('workspace');
   });
 
+  it('stays on the section it was asked for when it is asked for again', () => {
+    useSettingsStore.getState().openSettings('workspace');
+    useSettingsStore.getState().openSettings();
+    expect(useSettingsStore.getState().settingsInitialTab).toBe('workspace');
+    useSettingsStore.getState().openSettings('paper');
+    expect(useSettingsStore.getState().settingsInitialTab).toBe('paper');
+  });
+
   it('leaves folds unplayed on arrival by default, and remembers a reader turning auto-play on', async () => {
     const key = storageKey(STORAGE_KEYS.referencesAutoPlayFolds);
     localStorage.removeItem(key);
@@ -160,15 +169,27 @@ describe('settingsStore', () => {
   it('pulls every mark of a References card until the Show menu hides one, and remembers the choice (17d)', async () => {
     const key = storageKey(STORAGE_KEYS.diagramReferencesMarks);
     localStorage.removeItem(key);
-    expect((await freshSettingsStore()).getState().diagramReferencesMarks).toEqual({ letters: true, highlights: true });
+    expect((await freshSettingsStore()).getState().diagramReferencesMarks).toEqual({
+      letters: true,
+      highlights: true,
+    });
     useSettingsStore.getState().setDiagramReferencesMarks({ letters: false, highlights: true });
-    expect(useSettingsStore.getState().diagramReferencesMarks).toEqual({ letters: false, highlights: true });
-    expect((await freshSettingsStore()).getState().diagramReferencesMarks).toEqual({ letters: false, highlights: true });
+    expect(useSettingsStore.getState().diagramReferencesMarks).toEqual({
+      letters: false,
+      highlights: true,
+    });
+    expect((await freshSettingsStore()).getState().diagramReferencesMarks).toEqual({
+      letters: false,
+      highlights: true,
+    });
     // Both shown again forgets the key; a hand-edited one reads mark by mark, as export's do.
     useSettingsStore.getState().setDiagramReferencesMarks({ letters: true, highlights: true });
     expect(localStorage.getItem(key)).toBeNull();
     localStorage.setItem(key, JSON.stringify({ letters: 'no', highlights: false }));
-    expect((await freshSettingsStore()).getState().diagramReferencesMarks).toEqual({ letters: true, highlights: false });
+    expect((await freshSettingsStore()).getState().diagramReferencesMarks).toEqual({
+      letters: true,
+      highlights: false,
+    });
     localStorage.removeItem(key);
   });
 
@@ -183,6 +204,25 @@ describe('settingsStore', () => {
     expect(localStorage.getItem(key)).toBeNull();
   });
 
+  it('has nothing to say of fold lines until the author does, and remembers either word', async () => {
+    const key = storageKey(STORAGE_KEYS.diagramAutoFoldLines);
+    localStorage.removeItem(key);
+    expect((await freshSettingsStore()).getState().diagramAutoFoldLines).toBeNull();
+    for (const value of [false, true]) {
+      useSettingsStore.getState().setDiagramAutoFoldLines(value);
+      expect((await freshSettingsStore()).getState().diagramAutoFoldLines).toBe(value);
+    }
+    // Put off, the question waits for the app to be opened again.
+    localStorage.removeItem(key);
+    const asked = await freshSettingsStore();
+    asked.getState().putOffDiagramAutoFoldLines();
+    expect(asked.getState()).toMatchObject({
+      diagramAutoFoldLines: null,
+      diagramAutoFoldLinesPutOff: true,
+    });
+    expect((await freshSettingsStore()).getState().diagramAutoFoldLinesPutOff).toBe(false);
+  });
+
   it('sets the next label in today’s look until a Text Style is chosen, and remembers one option by option (17b)', async () => {
     const key = storageKey(STORAGE_KEYS.diagramAnnotateTextStyle);
     localStorage.removeItem(key);
@@ -195,12 +235,19 @@ describe('settingsStore', () => {
     expect((await freshSettingsStore()).getState().diagramAnnotateTextStyle).toEqual(styled);
     // What no label stores is never taken.
     useSettingsStore.getState().setDiagramAnnotateTextStyle({ color: 'pink', sizePt: 300 });
-    expect(useSettingsStore.getState().diagramAnnotateTextStyle).toEqual({ ...styled, color: null, sizePt: null });
+    expect(useSettingsStore.getState().diagramAnnotateTextStyle).toEqual({
+      ...styled,
+      color: null,
+      sizePt: null,
+    });
     // Back to today's look forgets the key; a hand-edited one reads option by option.
     useSettingsStore.getState().setDiagramAnnotateTextStyle({ bold: false });
     expect(localStorage.getItem(key)).toBeNull();
     localStorage.setItem(key, JSON.stringify({ halo: true, sizePt: 'big' }));
-    expect((await freshSettingsStore()).getState().diagramAnnotateTextStyle).toEqual({ ...plain, halo: true });
+    expect((await freshSettingsStore()).getState().diagramAnnotateTextStyle).toEqual({
+      ...plain,
+      halo: true,
+    });
   });
 
   it('lays a filled star until Outline is chosen, remembers it, and reads anything else as filled (Revision 3, R3-4 C)', async () => {
@@ -215,6 +262,36 @@ describe('settingsStore', () => {
     expect(localStorage.getItem(key)).toBeNull();
     localStorage.setItem(key, 'grey');
     expect((await freshSettingsStore()).getState().diagramAnnotateStarFill).toBe('black');
+    localStorage.removeItem(key);
+  });
+
+  it('lays a fishtail push until Straight is chosen, remembers it, and reads anything else as a fishtail', async () => {
+    const key = storageKey(STORAGE_KEYS.diagramAnnotatePushShape);
+    localStorage.removeItem(key);
+    expect((await freshSettingsStore()).getState().diagramAnnotatePushShape).toBe('fishtail');
+    useSettingsStore.getState().setDiagramAnnotatePushShape('straight');
+    expect(localStorage.getItem(key)).toBe('straight');
+    expect((await freshSettingsStore()).getState().diagramAnnotatePushShape).toBe('straight');
+    // Back to Fishtail forgets the key; a hand-edited one is a fishtail.
+    useSettingsStore.getState().setDiagramAnnotatePushShape('fishtail');
+    expect(localStorage.getItem(key)).toBeNull();
+    localStorage.setItem(key, 'solid');
+    expect((await freshSettingsStore()).getState().diagramAnnotatePushShape).toBe('fishtail');
+    localStorage.removeItem(key);
+  });
+
+  it('lays a shade in Auto until a colour is picked, remembers it, and reads anything else as Auto', async () => {
+    const key = storageKey(STORAGE_KEYS.diagramAnnotateShadeColor);
+    localStorage.removeItem(key);
+    expect((await freshSettingsStore()).getState().diagramAnnotateShadeColor).toBeNull();
+    useSettingsStore.getState().setDiagramAnnotateShadeColor('#c0d8ff');
+    expect(localStorage.getItem(key)).toBe('#c0d8ff');
+    expect((await freshSettingsStore()).getState().diagramAnnotateShadeColor).toBe('#c0d8ff');
+    // Auto again forgets the key; a hand-edited one that is no colour is Auto.
+    useSettingsStore.getState().setDiagramAnnotateShadeColor(null);
+    expect(localStorage.getItem(key)).toBeNull();
+    localStorage.setItem(key, 'grey');
+    expect((await freshSettingsStore()).getState().diagramAnnotateShadeColor).toBeNull();
     localStorage.removeItem(key);
   });
 
@@ -290,6 +367,43 @@ describe('settingsStore', () => {
     });
   });
 
+  it('leaves the aux line width following Line width until it is set, and shows aux lines', () => {
+    expect(useSettingsStore.getState().cpAuxLineWidth).toBeNull();
+    expect(useSettingsStore.getState().cpAuxLinesVisible).toBe(true);
+  });
+
+  it('keeps a set aux line width app-wide, to the nearest quarter, and reports it bucketed', () => {
+    useSettingsStore.getState().setCpAuxLineWidth(0.6);
+
+    expect(useSettingsStore.getState().cpAuxLineWidth).toBe(0.5);
+    expect(localStorage.getItem('oristudio:cp-aux-line-width')).toBe('0.5');
+    expect(analytics.track).toHaveBeenCalledWith('cp aux line width changed', {
+      aux_line_width: '<1',
+    });
+  });
+
+  it('keeps the aux lines switch app-wide and reports it', () => {
+    useSettingsStore.getState().setCpAuxLinesVisible(false);
+
+    expect(useSettingsStore.getState().cpAuxLinesVisible).toBe(false);
+    expect(localStorage.getItem('oristudio:cp-aux-lines-visible')).toBe('false');
+    expect(analytics.track).toHaveBeenCalledWith('cp aux lines visibility changed', {
+      visible: 'off',
+    });
+  });
+
+  it('hydrates the aux settings, and reads a hand-edited width as unset', async () => {
+    localStorage.setItem('oristudio:cp-aux-line-width', '1.5');
+    localStorage.setItem('oristudio:cp-aux-lines-visible', 'false');
+    let state = (await freshSettingsStore()).getState();
+    expect(state.cpAuxLineWidth).toBe(1.5);
+    expect(state.cpAuxLinesVisible).toBe(false);
+
+    localStorage.setItem('oristudio:cp-aux-line-width', 'thin');
+    state = (await freshSettingsStore()).getState();
+    expect(state.cpAuxLineWidth).toBeNull();
+  });
+
   it('hydrates a stored radius, and degrades a hand-edited one', async () => {
     expect(await hydrateWith('30')).toBe(30);
     // Out of range clamps in; unreadable falls back to the default.
@@ -321,6 +435,36 @@ describe('settingsStore', () => {
     freshStore.getState().setCpSnapRadius(30);
     pointer.set('fine');
     expect(freshStore.getState().cpSnapRadius).toBe(30);
+  });
+
+  it('keeps how the Line tool locates its line, free until an axiom is chosen, and counts the change by name', async () => {
+    const key = storageKey(STORAGE_KEYS.diagramAnnotateLineMode);
+    expect(useSettingsStore.getState().diagramAnnotateLineMode).toBe('free');
+    useSettingsStore.getState().setDiagramAnnotateLineMode('axiom-2');
+    expect(useSettingsStore.getState().diagramAnnotateLineMode).toBe('axiom-2');
+    expect(localStorage.getItem(key)).toBe('axiom-2');
+    expect(analytics.track).toHaveBeenCalledWith('diagram line mode changed', { mode: 'axiom_2' });
+    expect((await freshSettingsStore()).getState().diagramAnnotateLineMode).toBe('axiom-2');
+    // The same choice again is no change; Free is the default again, stored as nothing.
+    analytics.track.mockClear();
+    useSettingsStore.getState().setDiagramAnnotateLineMode('axiom-2');
+    expect(analytics.track).not.toHaveBeenCalled();
+    useSettingsStore.getState().setDiagramAnnotateLineMode('free');
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(analytics.track).toHaveBeenCalledWith('diagram line mode changed', { mode: 'free' });
+    // Axioms 3 and 4 likewise, each by its own name.
+    for (const [mode, name] of [
+      ['axiom-3', 'axiom_3'],
+      ['axiom-4', 'axiom_4'],
+    ] as const) {
+      useSettingsStore.getState().setDiagramAnnotateLineMode(mode);
+      expect(localStorage.getItem(key)).toBe(mode);
+      expect(analytics.track).toHaveBeenCalledWith('diagram line mode changed', { mode: name });
+      expect((await freshSettingsStore()).getState().diagramAnnotateLineMode).toBe(mode);
+    }
+    // A stored value this build does not know reads as Free.
+    localStorage.setItem(key, 'axiom-9');
+    expect((await freshSettingsStore()).getState().diagramAnnotateLineMode).toBe('free');
   });
 });
 
@@ -357,7 +501,12 @@ describe('paperStyle', () => {
   it('seeds the display style from the simulator settings when there is no style yet', async () => {
     localStorage.setItem(
       SIMULATOR_SETTINGS_KEY,
-      JSON.stringify({ paperFront: '#ff8800', borderColor: '#112233', creaseStyle: 'mono', lighting: false })
+      JSON.stringify({
+        paperFront: '#ff8800',
+        borderColor: '#112233',
+        creaseStyle: 'mono',
+        lighting: false,
+      })
     );
     const { display, export: exported } = (await freshSettingsStore()).getState().paperStyle;
     expect(display.paper.front).toBe('#ff8800');
@@ -375,7 +524,11 @@ describe('paperStyle', () => {
     const state = {} as WorkspaceState;
     Object.assign(
       state,
-      createSimulatorSlice((partial) => Object.assign(state, partial), () => state, {} as never)
+      createSimulatorSlice(
+        (partial) => Object.assign(state, partial),
+        () => state,
+        {} as never
+      )
     );
     state.setSimulatorSetting('showViewCube', false);
     expect(JSON.parse(localStorage.getItem(SIMULATOR_SETTINGS_KEY) ?? '{}')).not.toHaveProperty(
@@ -415,13 +568,18 @@ describe('paperStyle', () => {
     localStorage.setItem(SIMULATOR_SETTINGS_KEY, JSON.stringify({ paperFront: '#ff8800' }));
     localStorage.setItem(
       PAPER_STYLE_KEY,
-      JSON.stringify({ version: 1, display: { paper: { front: '#123456' } }, export: null, presets: [] })
+      JSON.stringify({
+        version: 1,
+        display: { paper: { front: '#123456' } },
+        export: null,
+        presets: [],
+      })
     );
     expect((await freshSettingsStore()).getState().paperStyle.display.paper.front).toBe('#123456');
   });
 
   it('writes a field and reads it back on the next start', async () => {
-    useSettingsStore.getState().setPaperStyleField('display', 'paper.back', '#abcdef');
+    useSettingsStore.getState().setPaperStyleField('paper.back', '#abcdef');
     expect(useSettingsStore.getState().paperStyle.display.paper.back).toBe('#abcdef');
     const stored = JSON.parse(localStorage.getItem(PAPER_STYLE_KEY) ?? 'null');
     expect(stored.version).toBe(1);
@@ -432,9 +590,7 @@ describe('paperStyle', () => {
   it('writes several fields as one update, and persists once', () => {
     const updates = vi.fn();
     const unsubscribe = useSettingsStore.subscribe(updates);
-    useSettingsStore
-      .getState()
-      .setPaperStyleFields('display', { 'paper.front': '#101010', erode: 0.1 });
+    useSettingsStore.getState().setPaperStyleFields({ 'paper.front': '#101010', erode: 0.1 });
     unsubscribe();
     expect(updates).toHaveBeenCalledTimes(1);
     const { display } = useSettingsStore.getState().paperStyle;
@@ -447,107 +603,46 @@ describe('paperStyle', () => {
     expect(stored.display.paper.front).toBe('#101010');
   });
 
-  it('detaches the export style from display the moment it is edited', () => {
-    useSettingsStore.getState().setPaperStyleField('display', 'paper.front', '#101010');
-    useSettingsStore.getState().setPaperStyleField('export', 'erode', 0.1);
-    const { display, export: exported } = useSettingsStore.getState().paperStyle;
-    // Starts as a copy of display, so the one edit is the only difference.
-    expect(exported).toEqual({ ...display, erode: 0.1 });
-    // And display is no longer what export reads from.
-    useSettingsStore.getState().setPaperStyleField('display', 'erode', 0.2);
-    expect(useSettingsStore.getState().paperStyle.export?.erode).toBe(0.1);
-  });
-
-  it('makes export follow display again, and pins it as a copy when told not to', () => {
+  it('changes the style in use with what is on screen, once it is the person’s own', async () => {
+    const own = { version: 1, name: 'Mine', style: DEFAULT_PAPER_STYLE } as const;
     const store = useSettingsStore.getState();
-    store.setExportPaperStyleFollowsDisplay(false);
-    expect(useSettingsStore.getState().paperStyle.export).toEqual(DEFAULT_PAPER_STYLE);
-    useSettingsStore.getState().setExportPaperStyleFollowsDisplay(true);
-    expect(useSettingsStore.getState().paperStyle.export).toBeNull();
-    // Idempotent: asking for what is already the case writes nothing.
-    localStorage.removeItem(PAPER_STYLE_KEY);
-    useSettingsStore.getState().setExportPaperStyleFollowsDisplay(true);
-    expect(localStorage.getItem(PAPER_STYLE_KEY)).toBeNull();
+    store.setPaperStyles(withStyleAdded(store, own, { builtIn: [] }));
+    useSettingsStore.getState().setPaperStyleField('erode', 0.05);
+    const mine = { ...own, style: { ...DEFAULT_PAPER_STYLE, erode: 0.05 } };
+    expect(useSettingsStore.getState().paperStyle.presets).toEqual([mine]);
+    expect((await freshSettingsStore()).getState().paperStyle.presets).toEqual([mine]);
+
+    // A pane's Reset puts its rows back on screen and leaves the style as it was saved.
+    useSettingsStore.getState().setPaperStyleFields({ erode: 0 });
+    expect(useSettingsStore.getState().paperStyle.display).toEqual(DEFAULT_PAPER_STYLE);
+    expect(useSettingsStore.getState().paperStyle.presets).toEqual([mine]);
   });
 
-  it('applies a preset to one slot only, and remembers which it was', () => {
-    useSettingsStore.getState().applyPaperPreset('export', builtInPaperPreset('diagram'));
-    const { display, export: exported, appliedPreset } = useSettingsStore.getState().paperStyle;
-    expect(exported).toEqual(builtInPaperPreset('diagram').style);
-    expect(display).toEqual(DEFAULT_PAPER_STYLE);
-    expect(appliedPreset).toEqual({ display: null, export: 'builtin:diagram' });
-  });
-
-  it('carries the display slot’s preset over when the export slot is detached, and drops it when it follows again', () => {
+  it('writes what Settings changed of the styles and of what remembers them, and no more', async () => {
+    const FOLDED_KEY = storageKey(STORAGE_KEYS.creasePatternFoldedFigure);
+    const EXPORT_KEY = storageKey(STORAGE_KEYS.paperExport);
     const store = useSettingsStore.getState();
-    store.applyPaperPreset('display', builtInPaperPreset('diagram'));
-    useSettingsStore.getState().setExportPaperStyleFollowsDisplay(false);
-    expect(useSettingsStore.getState().paperStyle.appliedPreset).toEqual({
-      display: 'builtin:diagram',
-      export: 'builtin:diagram',
+    const own = { version: 1, name: 'Mine', style: DEFAULT_PAPER_STYLE } as const;
+    store.setPaperStyles(withStyleAdded(store, own, { builtIn: [] }));
+    expect(localStorage.getItem(EXPORT_KEY)).toBeNull();
+    expect(localStorage.getItem(FOLDED_KEY)).toBeNull();
+
+    store.rememberCreasePatternFoldedFigure({ style: 'user:Mine', spread: null });
+    store.rememberPaperExportOptions('step', {
+      ...useSettingsStore.getState().paperExport.step,
+      style: 'user:Mine',
     });
-    useSettingsStore.getState().setExportPaperStyleFollowsDisplay(true);
-    expect(useSettingsStore.getState().paperStyle.appliedPreset.export).toBeNull();
-  });
+    const before = useSettingsStore.getState();
+    before.setPaperStyles(withStyleRenamed(before, 'Mine', 'Ours', { builtIn: [] }));
+    const next = (await freshSettingsStore()).getState();
+    expect(next.paperStyle.presets.map((preset) => preset.name)).toEqual(['Ours']);
+    expect(next.paperStyle.appliedPreset.display).toBe('user:Ours');
+    expect(next.paperExport.step.style).toBe('user:Ours');
+    expect(next.creasePatternFoldedFigureStyle).toBe('user:Ours');
 
-  it('forks the display slot’s preset when an edit is what detaches the export slot', () => {
-    useSettingsStore.getState().applyPaperPreset('display', builtInPaperPreset('diagram'));
-    useSettingsStore.getState().setPaperStyleField('export', 'erode', 0.1);
-    expect(useSettingsStore.getState().paperStyle.appliedPreset).toEqual({
-      display: 'builtin:diagram',
-      export: 'builtin:diagram',
-    });
-  });
-
-  it('remembers a saved preset as the slot’s own, and forgets it when it is deleted', () => {
-    useSettingsStore.getState().savePaperPreset('Mine');
-    expect(useSettingsStore.getState().paperStyle.appliedPreset.display).toBe('user:Mine');
-    // An ordinary field edit is not a change of preset.
-    useSettingsStore.getState().setPaperStyleField('display', 'erode', 0.02);
-    expect(useSettingsStore.getState().paperStyle.appliedPreset.display).toBe('user:Mine');
-    useSettingsStore.getState().removePaperPreset('Mine');
-    expect(useSettingsStore.getState().paperStyle.appliedPreset.display).toBeNull();
-    // The style the preset held is left where it is.
-    expect(useSettingsStore.getState().paperStyle.display.erode).toBe(0.02);
-  });
-
-  it('saves, replaces, removes and imports presets by name', async () => {
-    useSettingsStore.getState().setPaperStyleField('display', 'erode', 0.05);
-    useSettingsStore.getState().savePaperPreset('  Mine ');
-    expect(useSettingsStore.getState().paperStyle.presets).toEqual([
-      { version: 1, name: 'Mine', style: { ...DEFAULT_PAPER_STYLE, erode: 0.05 } },
-    ]);
-    // A blank name is not a preset.
-    useSettingsStore.getState().savePaperPreset('   ');
-    expect(useSettingsStore.getState().paperStyle.presets).toHaveLength(1);
-
-    // Same name replaces in place rather than adding a twin.
-    useSettingsStore.getState().setPaperStyleField('display', 'erode', 0.1);
-    useSettingsStore.getState().savePaperPreset('Mine');
-    expect(useSettingsStore.getState().paperStyle.presets).toHaveLength(1);
-    expect(useSettingsStore.getState().paperStyle.presets[0]?.style.erode).toBe(0.1);
-
-    const imported = useSettingsStore
-      .getState()
-      .importPaperPreset(JSON.stringify({ name: 'Theirs', style: { erode: 0.2 } }));
-    expect(imported.ok).toBe(true);
-    expect(useSettingsStore.getState().importPaperPreset('{')).toEqual({
-      ok: false,
-      reason: 'invalid-json',
-    });
-    expect(useSettingsStore.getState().paperStyle.presets.map((preset) => preset.name)).toEqual([
-      'Mine',
-      'Theirs',
-    ]);
-
-    useSettingsStore.getState().removePaperPreset('Mine');
-    expect(useSettingsStore.getState().paperStyle.presets.map((preset) => preset.name)).toEqual([
-      'Theirs',
-    ]);
-    // Everything above survives a restart.
-    expect((await freshSettingsStore()).getState().paperStyle.presets).toEqual([
-      { version: 1, name: 'Theirs', style: { ...DEFAULT_PAPER_STYLE, erode: 0.2 } },
-    ]);
+    // An undo is the same write, of what was there.
+    useSettingsStore.getState().setPaperStyles(before);
+    expect((await freshSettingsStore()).getState().paperExport.step.style).toBe('user:Mine');
   });
 });
 
@@ -653,13 +748,24 @@ describe('creasePatternFoldedFigureStyle', () => {
 
   it('reads a stored pick back, even one naming no preset, for the pickers to resolve', async () => {
     localStorage.setItem(FOLDED_FIGURE_KEY, JSON.stringify({ style: 'builtin:diagram' }));
-    expect((await freshSettingsStore()).getState().creasePatternFoldedFigureStyle).toBe('builtin:diagram');
+    expect((await freshSettingsStore()).getState().creasePatternFoldedFigureStyle).toBe(
+      'builtin:diagram'
+    );
     localStorage.setItem(FOLDED_FIGURE_KEY, JSON.stringify({ style: 'user:Gone' }));
-    expect((await freshSettingsStore()).getState().creasePatternFoldedFigureStyle).toBe('user:Gone');
+    expect((await freshSettingsStore()).getState().creasePatternFoldedFigureStyle).toBe(
+      'user:Gone'
+    );
   });
 
   it('reads anything else stored as the export slot', async () => {
-    for (const junk of ['not json', '"builtin:diagram"', 'null', '{}', '{"style":3}', '{"style":""}']) {
+    for (const junk of [
+      'not json',
+      '"builtin:diagram"',
+      'null',
+      '{}',
+      '{"style":3}',
+      '{"style":""}',
+    ]) {
       localStorage.setItem(FOLDED_FIGURE_KEY, junk);
       expect((await freshSettingsStore()).getState().creasePatternFoldedFigureStyle).toBe(
         PAPER_EXPORT_STYLE_SLOT
@@ -668,16 +774,166 @@ describe('creasePatternFoldedFigureStyle', () => {
   });
 
   it('remembers a pick in the store and on disk, and reads it back on the next start', async () => {
-    useSettingsStore.getState().rememberCreasePatternFoldedFigureStyle('user:Mine');
+    useSettingsStore
+      .getState()
+      .rememberCreasePatternFoldedFigure({ style: 'user:Mine', spread: null });
     expect(useSettingsStore.getState().creasePatternFoldedFigureStyle).toBe('user:Mine');
     expect(readJson(FOLDED_FIGURE_KEY, null)).toEqual({ style: 'user:Mine' });
-    expect((await freshSettingsStore()).getState().creasePatternFoldedFigureStyle).toBe('user:Mine');
+    expect((await freshSettingsStore()).getState().creasePatternFoldedFigureStyle).toBe(
+      'user:Mine'
+    );
   });
 
   it('leaves every paper export kind’s own style alone', () => {
-    useSettingsStore.getState().rememberCreasePatternFoldedFigureStyle('builtin:diagram');
+    useSettingsStore
+      .getState()
+      .rememberCreasePatternFoldedFigure({ style: 'builtin:diagram', spread: null });
     for (const options of Object.values(useSettingsStore.getState().paperExport)) {
       expect(options.style).toBe(PAPER_EXPORT_STYLE_SLOT);
     }
+  });
+});
+
+describe('creasePatternFoldedFigureSpread', () => {
+  const FOLDED_FIGURE_KEY = storageKey(STORAGE_KEYS.creasePatternFoldedFigure);
+  const DEFAULT: LayerSpreadOptions = {
+    kind: 'connected',
+    version: 1,
+    amount: 0.5,
+    reveal: [0.8, 0.6],
+  };
+
+  it('starts off, with nothing stored, and with a style stored before there was a spread', async () => {
+    expect((await freshSettingsStore()).getState().creasePatternFoldedFigureSpread).toBeNull();
+    localStorage.setItem(FOLDED_FIGURE_KEY, JSON.stringify({ style: 'builtin:diagram' }));
+    const store = (await freshSettingsStore()).getState();
+    expect(store.creasePatternFoldedFigureSpread).toBeNull();
+    expect(store.creasePatternFoldedFigureStyle).toBe('builtin:diagram');
+  });
+
+  it('reads back each kind a save wrote', async () => {
+    for (const spread of [
+      DEFAULT,
+      { kind: 'depth', amount: 0.025, toward: 'down' },
+      { kind: 'affine', amount: 0.03, keep: 'top', skew: 1, axisDeg: 81 },
+    ]) {
+      localStorage.setItem(FOLDED_FIGURE_KEY, JSON.stringify({ style: 'builtin:diagram', spread }));
+      expect((await freshSettingsStore()).getState().creasePatternFoldedFigureSpread).toEqual(
+        spread
+      );
+    }
+  });
+
+  it('reads a damaged spread, or a newer build’s, as off, and keeps the style beside it', async () => {
+    for (const spread of [
+      'connected',
+      { kind: 'connected', version: 1, amount: 'half', reveal: [0.8, 0.6] },
+      { kind: 'depth', amount: 0.025 },
+      { kind: 'connected', version: 2, amount: 0.5, reveal: [0.8, 0.6] },
+      { kind: 'woven', amount: 0.5 },
+      { ...DEFAULT, swirl: 1 },
+    ]) {
+      localStorage.setItem(FOLDED_FIGURE_KEY, JSON.stringify({ style: 'builtin:diagram', spread }));
+      const store = (await freshSettingsStore()).getState();
+      expect(store.creasePatternFoldedFigureSpread).toBeNull();
+      expect(store.creasePatternFoldedFigureStyle).toBe('builtin:diagram');
+    }
+  });
+
+  it('remembers a spread beside the style, in the store and on disk, as a file holds a spread', async () => {
+    useSettingsStore
+      .getState()
+      .rememberCreasePatternFoldedFigure({ style: 'user:Mine', spread: DEFAULT });
+    expect(useSettingsStore.getState().creasePatternFoldedFigureSpread).toEqual(DEFAULT);
+    expect(readJson(FOLDED_FIGURE_KEY, null)).toEqual({ style: 'user:Mine', spread: DEFAULT });
+    expect((await freshSettingsStore()).getState().creasePatternFoldedFigureSpread).toEqual(
+      DEFAULT
+    );
+    // Off again: the bytes every build before a spread wrote.
+    useSettingsStore
+      .getState()
+      .rememberCreasePatternFoldedFigure({ style: 'user:Mine', spread: null });
+    expect(readJson(FOLDED_FIGURE_KEY, null)).toEqual({ style: 'user:Mine' });
+    expect((await freshSettingsStore()).getState().creasePatternFoldedFigureSpread).toBeNull();
+  });
+});
+
+describe('foldVideoExport', () => {
+  const KEY = storageKey(STORAGE_KEYS.foldVideoExport);
+  const DIAGRAM_KEY = storageKey(STORAGE_KEYS.diagramVideoExport);
+  const MADE = {
+    size: 'custom',
+    resolution: '1440p',
+    width: 1600,
+    height: 1000,
+    speed: 'custom',
+    rate: 2.5,
+    captions: false,
+    background: '#102030',
+    diagrams: false,
+    diagramSeconds: 3.5,
+    pattern: true,
+  } as const;
+
+  beforeEach(() => {
+    localStorage.removeItem(KEY);
+    localStorage.removeItem(DIAGRAM_KEY);
+  });
+
+  it('opens on a square video at normal speed with captions, until one has been saved', async () => {
+    const { fold, diagram } = (await freshSettingsStore()).getState().foldVideoExport;
+    expect(fold).toMatchObject({
+      size: 'square',
+      resolution: '1080p',
+      speed: 'normal',
+      captions: true,
+      diagrams: false,
+    });
+    expect(diagram).toEqual({ ...fold, diagrams: true });
+  });
+
+  it('remembers how the last video was made, and nothing else about it', async () => {
+    useSettingsStore
+      .getState()
+      .rememberFoldVideoExport('fold', { ...MADE, scope: 'this' } as typeof MADE);
+    expect(useSettingsStore.getState().foldVideoExport.fold).toEqual(MADE);
+    expect(readJson(KEY, null)).toEqual(MADE);
+    expect((await freshSettingsStore()).getState().foldVideoExport.fold).toEqual(MADE);
+  });
+
+  it('remembers a diagram’s apart from a sequence’s', async () => {
+    const { foldVideoExport, rememberFoldVideoExport } = useSettingsStore.getState();
+    rememberFoldVideoExport('diagram', MADE);
+    expect(readJson(DIAGRAM_KEY, null)).toEqual(MADE);
+    expect(readJson(KEY, null)).toBeNull();
+    const now = useSettingsStore.getState().foldVideoExport;
+    expect(now).toEqual({ fold: foldVideoExport.fold, diagram: MADE });
+    expect((await freshSettingsStore()).getState().foldVideoExport.diagram).toEqual(MADE);
+  });
+
+  it('opens the Diagram’s export on its video after one of a diagram, not of a sequence', async () => {
+    const { rememberDiagramExport, rememberFoldVideoExport, diagramExport } =
+      useSettingsStore.getState();
+    rememberDiagramExport({ ...diagramExport, kind: 'svg', dpi: 600 });
+    rememberFoldVideoExport('fold', MADE);
+    expect(useSettingsStore.getState().diagramExport.kind).toBe('svg');
+    rememberFoldVideoExport('diagram', MADE);
+    const next = (await freshSettingsStore()).getState().diagramExport;
+    expect(next).toMatchObject({ kind: 'video', dpi: 600 });
+  });
+
+  it('reads what an older build, a newer one or a damaged store left there field by field', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ size: 'round', speed: 'slow', captions: 'yes' }));
+    expect((await freshSettingsStore()).getState().foldVideoExport.fold).toMatchObject({
+      size: 'square',
+      speed: 'slow',
+      captions: true,
+      pattern: false,
+    });
+    localStorage.setItem(KEY, '"reels"');
+    expect((await freshSettingsStore()).getState().foldVideoExport.fold).toMatchObject({
+      size: 'square',
+      speed: 'normal',
+    });
   });
 });

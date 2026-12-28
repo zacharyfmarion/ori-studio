@@ -126,7 +126,11 @@ export function foldPenFields(deps: PaperStyleRowDeps): PropertyField[] {
     : rowSupport;
   // A pen is pinned whole, so a colour pick copies the effective pen and
   // changes its colour; a reset clears the whole pen.
-  const penColor = (pen: 'mountainFolds' | 'valleyFolds', id: string, label: string): ColorField => ({
+  const penColor = (
+    pen: 'mountainFolds' | 'valleyFolds',
+    id: string,
+    label: string
+  ): ColorField => ({
     id,
     kind: 'color',
     label,
@@ -153,7 +157,11 @@ export function foldPenFields(deps: PaperStyleRowDeps): PropertyField[] {
       commit: (on) => deps.commitOverrides([{ field: 'foldsAsEdges', value: on }]),
       ...resetOf('foldsAsEdges'),
     },
-    penColor('mountainFolds', 'mountainColor', t('panels:simulatorViewControls.mountain', 'Mountain')),
+    penColor(
+      'mountainFolds',
+      'mountainColor',
+      t('panels:simulatorViewControls.mountain', 'Mountain')
+    ),
     penColor('valleyFolds', 'valleyColor', t('panels:simulatorViewControls.valley', 'Valley')),
   ];
 }
@@ -219,7 +227,10 @@ export function auxAndErodeFields(deps: PaperStyleRowDeps): PropertyField[] {
       step: ERODE_RANGE.step * ERODE_PERCENT,
       suffix: '%',
       normalize: (percent) =>
-        Math.min(ERODE_RANGE.max * ERODE_PERCENT, Math.max(ERODE_RANGE.min * ERODE_PERCENT, percent)),
+        Math.min(
+          ERODE_RANGE.max * ERODE_PERCENT,
+          Math.max(ERODE_RANGE.min * ERODE_PERCENT, percent)
+        ),
       protocol: 'draft',
       value: style.erode * ERODE_PERCENT,
       commit: (percent) =>

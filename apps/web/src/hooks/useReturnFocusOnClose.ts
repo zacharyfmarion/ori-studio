@@ -26,7 +26,9 @@ export function useReturnFocusOnClose(
     if (!root) return;
     const target =
       root.querySelector<HTMLElement>(`${selector}:not(:disabled)`) ??
-      root.querySelector<HTMLElement>('button:not(:disabled), [href], input:not(:disabled), [tabindex="0"]');
+      root.querySelector<HTMLElement>(
+        'button:not(:disabled), [href], input:not(:disabled), [tabindex="0"]'
+      );
     target?.focus({ preventScroll: true });
   }, [open, container, selector]);
 }

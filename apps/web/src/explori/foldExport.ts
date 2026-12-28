@@ -28,7 +28,9 @@ const SQRT2_2 = Math.SQRT1_2;
 export type FoldAssignment = 'B' | 'M' | 'V' | 'F';
 
 export function foldAssignmentFor(lineType: ExploriLineType | string): FoldAssignment {
-  const type = String(lineType ?? '').trim().toLowerCase();
+  const type = String(lineType ?? '')
+    .trim()
+    .toLowerCase();
   if (type === 'b') return 'B';
   if (type === 'm' || type === 'rm' || type === 'hm') return 'M';
   if (type === 'v' || type === 'rv' || type === 'av' || type === 'hv') return 'V';

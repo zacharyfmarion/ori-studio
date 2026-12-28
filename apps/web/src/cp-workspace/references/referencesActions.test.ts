@@ -36,7 +36,7 @@ function command(s: ReferencesActionState, id: ReferencesCommand['id']): Referen
 }
 
 describe('buildReferencesActions', () => {
-  it('steps through the active card\'s ways, and says why when it has one', () => {
+  it("steps through the active card's ways, and says why when it has one", () => {
     expect(command(state({ activeWay: 0 }), 'previous-way').disabled).toBe(true);
     expect(command(state({ activeWay: 0 }), 'next-way').disabled).toBe(false);
     expect(command(state({ activeWay: 2 }), 'next-way').disabled).toBe(true);

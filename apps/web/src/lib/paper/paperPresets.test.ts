@@ -82,7 +82,10 @@ describe('built-in presets', () => {
     expect(style.mountainFolds).toEqual({ width: 0.25, color: '#231f20', dash: null, cap: 'butt' });
     expect(style.valleyFolds).toEqual({ width: 0.25, color: '#231f20', dash: null, cap: 'butt' });
     expect(style.auxCreases.pen.width).toBe(style.mountainFolds.width);
-    expect(style.auxCreases).toMatchObject({ visible: true, pen: { width: 0.25, color: '#231f20' } });
+    expect(style.auxCreases).toMatchObject({
+      visible: true,
+      pen: { width: 0.25, color: '#231f20' },
+    });
     expect(style.arrows.width).toBe(0.75);
     // Lit, as the Default is.
     expect(style.light).toEqual(DEFAULT_PAPER_STYLE.light);
@@ -108,7 +111,11 @@ describe('preset files', () => {
   });
 
   it('leaves the author off when there is none', () => {
-    const text = serializePaperStylePreset({ version: 1, name: 'Plain', style: DEFAULT_PAPER_STYLE });
+    const text = serializePaperStylePreset({
+      version: 1,
+      name: 'Plain',
+      style: DEFAULT_PAPER_STYLE,
+    });
     expect(JSON.parse(text)).not.toHaveProperty('author');
     const result = parsePaperStylePreset(text);
     expect(result.ok && result.preset).toEqual({
@@ -128,7 +135,10 @@ describe('preset files', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.preset.name).toBe('Sketch');
-    expect(result.preset.style.paper).toEqual({ front: '#ffffff', back: DEFAULT_PAPER_STYLE.paper.back });
+    expect(result.preset.style.paper).toEqual({
+      front: '#ffffff',
+      back: DEFAULT_PAPER_STYLE.paper.back,
+    });
     expect(result.preset.style.edges).toEqual({
       width: 0.5,
       color: '#333333',

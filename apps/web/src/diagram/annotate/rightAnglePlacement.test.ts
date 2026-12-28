@@ -4,7 +4,14 @@ import { face, line, SQUARE } from '../../lib/paper/paperScene.fixtures';
 import { DEFAULT_DIAGRAM_STYLE } from '../document/diagramDocument';
 import type { SnapContext } from './annotateSnap';
 import type { PicturePoint } from './annotationModel';
-import { annotation, IN_3D, NO_ASSETS, sceneStep, STACKED_CROSSING, uploadStep } from './pictureSnap.fixtures';
+import {
+  annotation,
+  IN_3D,
+  NO_ASSETS,
+  sceneStep,
+  STACKED_CROSSING,
+  uploadStep,
+} from './pictureSnap.fixtures';
 import { rightAngleInPicture } from './annotationHit';
 import { rightAngleAt } from './annotationModel';
 import { INK_UNITS } from './canvasInk';
@@ -30,7 +37,15 @@ const DIAGONAL = sceneStep([face([SQUARE]), crease([0, 0], [100, 100])]);
 const CROSS = sceneStep([face([SQUARE]), crease([50, 0], [50, 100]), crease([0, 50], [100, 50])]);
 
 function context(step = DIAGONAL, overrides: Partial<SnapContext> = {}): SnapContext {
-  return { step, assets: NO_ASSETS, annotations: [], enabled: true, radius: 0.1, style: DEFAULT_DIAGRAM_STYLE, ...overrides };
+  return {
+    step,
+    assets: NO_ASSETS,
+    annotations: [],
+    enabled: true,
+    radius: 0.1,
+    style: DEFAULT_DIAGRAM_STYLE,
+    ...overrides,
+  };
 }
 
 describe('placeRightAngle (decision 12)', () => {
@@ -40,8 +55,12 @@ describe('placeRightAngle (decision 12)', () => {
     expect(start.target).toEqual({ at: [1, 0], kind: 'corner' });
     expect(round(start.opens)).toEqual(round([-R, R]));
     // At the crossing: the quadrant the pointer is in.
-    expect(round(placeRightAngle(context(CROSS), [0.46, 0.55], { free: false }).opens)).toEqual(round([-R, R]));
-    expect(round(placeRightAngle(context(CROSS), [0.55, 0.45], { free: false }).opens)).toEqual(round([R, -R]));
+    expect(round(placeRightAngle(context(CROSS), [0.46, 0.55], { free: false }).opens)).toEqual(
+      round([-R, R])
+    );
+    expect(round(placeRightAngle(context(CROSS), [0.55, 0.45], { free: false }).opens)).toEqual(
+      round([R, -R])
+    );
   });
 
   it('opens into the angle the pointer is on the side of, on the vertex itself: the mark is drawn off it', () => {
@@ -49,11 +68,16 @@ describe('placeRightAngle (decision 12)', () => {
       at: [1, 0],
       target: { at: [1, 0], kind: 'corner' },
     });
-    expect(round(placeRightAngle(context(), [0.995, 0.005], { free: false }).opens)).toEqual(round([-R, R]));
+    expect(round(placeRightAngle(context(), [0.995, 0.005], { free: false }).opens)).toEqual(
+      round([-R, R])
+    );
   });
 
   it('snaps the corner and opens no way where it finds no right angle: where the diagonal halves one', () => {
-    expect(placeRightAngle(context(), [0.04, 0.06], { free: false })).toMatchObject({ at: [0, 0], opens: null });
+    expect(placeRightAngle(context(), [0.04, 0.06], { free: false })).toMatchObject({
+      at: [0, 0],
+      opens: null,
+    });
   });
 
   it('finds the vertex from anywhere over the mark a click there puts down: the ghost under the pointer is what it clicks', () => {
@@ -63,7 +87,10 @@ describe('placeRightAngle (decision 12)', () => {
     expect(start.at).toEqual([1, 0]);
     const ghost = rightAngleInPicture(rightAngleAt(start.at, start.opens!), INK_UNITS);
     // Its far corner is the footprint the search reaches.
-    expect(Math.hypot(ghost.square[1].x - 1, ghost.square[1].y)).toBeCloseTo(RIGHT_ANGLE_FOOTPRINT, 12);
+    expect(Math.hypot(ghost.square[1].x - 1, ghost.square[1].y)).toBeCloseTo(
+      RIGHT_ANGLE_FOOTPRINT,
+      12
+    );
     // Along its strokes and through its square: each the same mark, at the same vertex, opening the same way.
     const { legs, square } = ghost;
     const over = [
@@ -90,18 +117,28 @@ describe('placeRightAngle (decision 12)', () => {
       [1, -1],
       [-1, -1],
     ] as const) {
-      const start = placeRightAngle(fit, [at[0] + 0.0045 * sx, at[1] + 0.0045 * sy], { free: false });
+      const start = placeRightAngle(fit, [at[0] + 0.0045 * sx, at[1] + 0.0045 * sy], {
+        free: false,
+      });
       expect(round(start.at)).toEqual(round(at));
       expect(round(start.opens)).toEqual(round([R * sx, R * sy]));
       // Dragged from there, off the diagonal: square into the quadrant it goes into, from the crossing.
       const drag: PicturePoint = [at[0] + 0.05 * sx, at[1] + 0.03 * sy];
-      expect(round(draggedOpening(fit, start.at, drag, { free: false, shift: false }))).toEqual(round([R * sx, R * sy]));
+      expect(round(draggedOpening(fit, start.at, drag, { free: false, shift: false }))).toEqual(
+        round([R * sx, R * sy])
+      );
     }
   });
 
   it('puts it where the pointer is with ⌘ held or snapping off', () => {
-    expect(placeRightAngle(context(), [0.95, 0.04], { free: true })).toEqual({ at: [0.95, 0.04], target: null, opens: null });
-    expect(placeRightAngle(context(DIAGONAL, { enabled: false }), [0.95, 0.04], { free: false })).toEqual({
+    expect(placeRightAngle(context(), [0.95, 0.04], { free: true })).toEqual({
+      at: [0.95, 0.04],
+      target: null,
+      opens: null,
+    });
+    expect(
+      placeRightAngle(context(DIAGONAL, { enabled: false }), [0.95, 0.04], { free: false })
+    ).toEqual({
       at: [0.95, 0.04],
       target: null,
       opens: null,
@@ -109,7 +146,10 @@ describe('placeRightAngle (decision 12)', () => {
   });
 
   it('snaps only the corner on a 3D picture, whose right angles are not drawn square', () => {
-    const solid = sceneStep([line('diagram-valley', [0, 0], [100, 0]), line('diagram-valley', [100, 0], [100, 100])], IN_3D);
+    const solid = sceneStep(
+      [line('diagram-valley', [0, 0], [100, 0]), line('diagram-valley', [100, 0], [100, 100])],
+      IN_3D
+    );
     const start = placeRightAngle(context(solid), [0.95, 0.04], { free: false });
     expect(start.opens).toBeNull();
     expect(start.at).toEqual([1, 0]);
@@ -121,7 +161,9 @@ describe('placeRightAngle (decision 12)', () => {
       annotation({ id: 'a', kind: 'valley-line', from: [0.2, 0.2], to: [0.8, 0.2] }),
       annotation({ id: 'b', kind: 'mountain-line', from: [0.2, 0.2], to: [0.2, 0.8] }),
     ];
-    const start = placeRightAngle({ ...context(step), assets, annotations: lines }, [0.25, 0.24], { free: false });
+    const start = placeRightAngle({ ...context(step), assets, annotations: lines }, [0.25, 0.24], {
+      free: false,
+    });
     expect(start.at).toEqual([0.2, 0.2]);
     expect(start.target?.kind).toBe('annotation');
     expect(round(start.opens)).toEqual(round([R, R]));
@@ -131,29 +173,35 @@ describe('placeRightAngle (decision 12)', () => {
 describe('draggedOpening', () => {
   it('opens square into the right angle a drag from its corner points into', () => {
     // From the crossing, a little off the diagonal of each quadrant.
-    expect(round(draggedOpening(context(CROSS), [0.5, 0.5], [0.6, 0.55], { free: false, shift: false }))).toEqual(
-      round([R, R])
-    );
-    expect(round(draggedOpening(context(CROSS), [0.5, 0.5], [0.45, 0.3], { free: false, shift: false }))).toEqual(
-      round([-R, -R])
-    );
+    expect(
+      round(draggedOpening(context(CROSS), [0.5, 0.5], [0.6, 0.55], { free: false, shift: false }))
+    ).toEqual(round([R, R]));
+    expect(
+      round(draggedOpening(context(CROSS), [0.5, 0.5], [0.45, 0.3], { free: false, shift: false }))
+    ).toEqual(round([-R, -R]));
   });
 
   it('opens toward the pointer where there is no right angle, Shift holding it to 45° steps, ⌘ to the pointer', () => {
     // The top-left corner, halved by the diagonal: no right angle to open into.
-    expect(round(draggedOpening(context(), [0, 0], [0.3, 0.1], { free: false, shift: false }))).toEqual(
-      round([3 / Math.hypot(3, 1), 1 / Math.hypot(3, 1)])
-    );
-    expect(round(draggedOpening(context(), [0, 0], [0.3, 0.1], { free: false, shift: true }))).toEqual([1, 0]);
-    expect(round(draggedOpening(context(), [0, 0], [0.3, 0.2], { free: false, shift: true }))).toEqual(round([R, R]));
+    expect(
+      round(draggedOpening(context(), [0, 0], [0.3, 0.1], { free: false, shift: false }))
+    ).toEqual(round([3 / Math.hypot(3, 1), 1 / Math.hypot(3, 1)]));
+    expect(
+      round(draggedOpening(context(), [0, 0], [0.3, 0.1], { free: false, shift: true }))
+    ).toEqual([1, 0]);
+    expect(
+      round(draggedOpening(context(), [0, 0], [0.3, 0.2], { free: false, shift: true }))
+    ).toEqual(round([R, R]));
     // ⌘: the crossing's quadrant is not taken.
-    expect(round(draggedOpening(context(CROSS), [0.5, 0.5], [0.6, 0.55], { free: true, shift: false }))).toEqual(
-      round([1 / Math.hypot(1, 0.5), 0.5 / Math.hypot(1, 0.5)])
-    );
+    expect(
+      round(draggedOpening(context(CROSS), [0.5, 0.5], [0.6, 0.55], { free: true, shift: false }))
+    ).toEqual(round([1 / Math.hypot(1, 0.5), 0.5 / Math.hypot(1, 0.5)]));
   });
 
   it('says nothing below the shortest drag: a click', () => {
-    expect(draggedOpening(context(CROSS), [0.5, 0.5], [0.505, 0.505], { free: false, shift: false })).toBeNull();
+    expect(
+      draggedOpening(context(CROSS), [0.5, 0.5], [0.505, 0.505], { free: false, shift: false })
+    ).toBeNull();
   });
 });
 
@@ -191,8 +239,12 @@ describe('a click that found no right angle', () => {
 
 describe('squaredOpening', () => {
   it('turns a mark moved onto a corner into the right angle there nearest the way it opened', () => {
-    expect(round(squaredOpening(context(CROSS), [0.5, 0.5], [0.9, 0.1], { free: false }))).toEqual(round([R, R]));
-    expect(round(squaredOpening(context(CROSS), [0.5, 0.5], [-0.2, -0.9], { free: false }))).toEqual(round([-R, -R]));
+    expect(round(squaredOpening(context(CROSS), [0.5, 0.5], [0.9, 0.1], { free: false }))).toEqual(
+      round([R, R])
+    );
+    expect(
+      round(squaredOpening(context(CROSS), [0.5, 0.5], [-0.2, -0.9], { free: false }))
+    ).toEqual(round([-R, -R]));
     // Where there is none, or with ⌘, as it opened.
     expect(squaredOpening(context(), [0.3, 0.3], [1, 0], { free: false })).toEqual([1, 0]);
     expect(squaredOpening(context(CROSS), [0.5, 0.5], [1, 0], { free: true })).toEqual([1, 0]);

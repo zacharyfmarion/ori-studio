@@ -2,6 +2,7 @@ import { CpImageInspector } from '../CpImageInspector';
 import { InlineSimulationInspector } from '../InlineSimulationInspector';
 import type { useCpAnnotations } from '../annotations/useCpAnnotations';
 import { CpFoldedFigureToolbar } from '../folded/CpFoldedFigureToolbar';
+import { CpHeldFaceMarks } from '../held/CpHeldFaceMarks';
 import type { FoldedFigureActionDeps } from '../folded/foldedFigureActions';
 import type { useInlineSimulations } from '../inlineSimulation/useInlineSimulations';
 import type { CanvasObjectTarget } from './canvasObjectKinds';
@@ -75,11 +76,16 @@ export function CpFloatingInspectors({
       return null;
     case 'folded-figure':
       return (
-        <CpFoldedFigureToolbar
-          figure={target.figure}
-          container={container}
-          deps={foldedFigureActionDeps}
-        />
+        <>
+          {/* The face its fold holds still, dotted on the crease pattern, and
+              the Hold still pick's ring: there while the figure is selected. */}
+          <CpHeldFaceMarks key={target.figure.id} figure={target.figure} />
+          <CpFoldedFigureToolbar
+            figure={target.figure}
+            container={container}
+            deps={foldedFigureActionDeps}
+          />
+        </>
       );
     case 'inline-simulation': {
       const simulation = target.simulation;

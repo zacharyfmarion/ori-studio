@@ -138,10 +138,7 @@ export function useDesignPaneSwitcher(): DesignPaneSwitcherState {
  * into the tablet layout would make `activePanelId()` answer with a pane that is
  * no longer how this device shows anything.
  */
-export function useOwnDesignPane(
-  panes: DesignPaneOption[] | null,
-  visibleComponent: string
-): void {
+export function useOwnDesignPane(panes: DesignPaneOption[] | null, visibleComponent: string): void {
   const setDesignPaneId = useLayoutStore((state) => state.setDesignPaneId);
 
   useEffect(() => {

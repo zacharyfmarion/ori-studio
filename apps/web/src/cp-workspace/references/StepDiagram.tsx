@@ -22,8 +22,19 @@ import { useReferencesCardInks } from './usePaperStyleTokens';
  * in; a badge's uppercase letter is 5.9 % and an ideograph 8.4 %; both line
  * boxes run 14 % down.
  */
-export const CARD_NUMBER_CORNER = { inset: 0.034, digit: 0.066, slack: 0.02, height: 0.14 } as const;
-export const CARD_BADGE_CORNER = { inset: 0.034, letter: 0.059, ideograph: 0.084, slack: 0.02, height: 0.14 } as const;
+export const CARD_NUMBER_CORNER = {
+  inset: 0.034,
+  digit: 0.066,
+  slack: 0.02,
+  height: 0.14,
+} as const;
+export const CARD_BADGE_CORNER = {
+  inset: 0.034,
+  letter: 0.059,
+  ideograph: 0.084,
+  slack: 0.02,
+  height: 0.14,
+} as const;
 
 /** What a card prints over its picture, so the letters can keep off it. */
 export interface CardChrome {
@@ -161,7 +172,9 @@ export function StepDiagram({
   if (!model || !drawn || !context) {
     return (
       <svg
-        className={['step-diagram', 'step-diagram--unavailable', className].filter(Boolean).join(' ')}
+        className={['step-diagram', 'step-diagram--unavailable', className]
+          .filter(Boolean)
+          .join(' ')}
         viewBox={project.viewBox}
         role="img"
         aria-label={label}

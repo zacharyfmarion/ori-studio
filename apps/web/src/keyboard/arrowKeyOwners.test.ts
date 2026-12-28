@@ -22,7 +22,10 @@ describe('focusOwnsArrowKeys', () => {
 
   it('leaves them to a list marked as moving with them, such as the Diagram’s pattern picker', () => {
     expect(
-      inside(`<div role="listbox" ${OWN_ARROWS_ATTRIBUTE}><button role="option" id="x"></button></div>`, '#x')
+      inside(
+        `<div role="listbox" ${OWN_ARROWS_ATTRIBUTE}><button role="option" id="x"></button></div>`,
+        '#x'
+      )
     ).toBe(true);
   });
 

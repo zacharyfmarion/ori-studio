@@ -74,7 +74,10 @@ test('the layout is recorded so a cell can be identified', () => {
 test('an empty pattern is skipped rather than shifting the grid', () => {
   const empty = { name: 'empty', fold: { vertices_coords: [], edges_vertices: [] } };
   const { layout } = combineFolds([empty, pattern('a')]);
-  assert.deepEqual(layout.map((entry) => entry.name), ['a']);
+  assert.deepEqual(
+    layout.map((entry) => entry.name),
+    ['a']
+  );
 });
 
 test('nothing to combine is an error, not an empty document', () => {

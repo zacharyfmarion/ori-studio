@@ -1,7 +1,4 @@
-import type {
-  OristudioBpDocumentState,
-  OristudioBpSelection,
-} from '../engine/oristudioBpTypes';
+import type { OristudioBpDocumentState, OristudioBpSelection } from '../engine/oristudioBpTypes';
 
 export interface OristudioBpLinkedSelection {
   vertices: Set<number>;
@@ -131,10 +128,7 @@ export function isBpRiverSelected(selection: OristudioBpSelection, id: number): 
   return false;
 }
 
-export function isBpInvalidJunctionSelected(
-  selection: OristudioBpSelection,
-  id: string
-): boolean {
+export function isBpInvalidJunctionSelected(selection: OristudioBpSelection, id: string): boolean {
   if (selection.kind === 'bp-invalid-junction') return selection.id === id;
   if (selection.kind === 'bp-multi') return selection.invalidJunctions.includes(id);
   return false;

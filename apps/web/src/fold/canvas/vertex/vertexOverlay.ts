@@ -55,12 +55,22 @@
  * colours are handed in, resolved by the pane.
  */
 import type { Point } from '../../../lib/geometry';
+import { joinFills, ringsFill } from '../../../cp-workspace/renderer/fillTint';
 import type { FillGeometry, Rgba } from '../../../cp-workspace/renderer/types';
 import type { FoldDirection } from '../../document/foldSequenceDocument';
-import type { FoldFanAnalysis, FoldSwivelEdgeAnalysis, FoldVertexAnalysis } from '../../engine/foldEngineSquashWire';
+import type {
+  FoldFanAnalysis,
+  FoldSwivelEdgeAnalysis,
+  FoldVertexAnalysis,
+} from '../../engine/foldEngineSquashWire';
 import type { FoldLetter, FoldModelPoint } from '../../engine/foldEngineWire';
 import { alongLine, chordOfConvex, lineThrough, pointOnLine, toPoint } from '../foldCanvasGeometry';
-import type { FoldOverlayDot, FoldOverlayInks, FoldOverlayMarks, FoldOverlayStroke } from '../foldPaneOverlays';
+import type {
+  FoldOverlayDot,
+  FoldOverlayInks,
+  FoldOverlayMarks,
+  FoldOverlayStroke,
+} from '../foldPaneOverlays';
 import type { FoldPaneCreaseLine } from '../foldPaneScenes';
 import type { FoldPickIndex } from '../foldPicking';
 
@@ -113,12 +123,13 @@ export function rayOnPaper(index: FoldPickIndex, from: Point, toward: Point): Po
   // Toward `toward`, whichever way the line's own direction runs.
   const sign = alongLine(line, toward) >= start ? 1 : -1;
   let reach = 0;
-  for (let grown = true; grown; ) {
+  for (let grown = true; grown;) {
     grown = false;
     for (const cell of index.subfaces) {
       const chord = chordOfConvex(cell.polygon, line);
       if (!chord) continue;
-      const [lo, hi] = sign > 0 ? [chord[0] - start, chord[1] - start] : [start - chord[1], start - chord[0]];
+      const [lo, hi] =
+        sign > 0 ? [chord[0] - start, chord[1] - start] : [start - chord[1], start - chord[0]];
       if (lo <= reach + 1e-9 && hi > reach + 1e-9) {
         reach = hi;
         grown = true;
@@ -129,7 +140,11 @@ export function rayOnPaper(index: FoldPickIndex, from: Point, toward: Point): Po
 }
 
 /** A ray from a model point along a model direction, to the paper's edge, in the scene frame. */
-function ray(index: FoldPickIndex, from: FoldModelPoint, direction: FoldModelPoint): [Point, Point] {
+function ray(
+  index: FoldPickIndex,
+  from: FoldModelPoint,
+  direction: FoldModelPoint
+): [Point, Point] {
   const a = index.toScene(toPoint(from));
   const b = index.toScene({ x: from[0] + direction[0], y: from[1] + direction[1] });
   return [a, rayOnPaper(index, a, b)];
@@ -146,7 +161,10 @@ function squashCreaseDirections(analysis: Extract<FoldVertexAnalysis, { kind: 's
   upper: FoldModelPoint;
 } {
   const { hinge_direction: hinge, wedge, share } = analysis;
-  return { lower: rotate(hinge, ((1 + share) * wedge) / 2), upper: rotate(hinge, ((1 - share) * wedge) / 2) };
+  return {
+    lower: rotate(hinge, ((1 + share) * wedge) / 2),
+    upper: rotate(hinge, ((1 - share) * wedge) / 2),
+  };
 }
 
 /**
@@ -231,7 +249,12 @@ export function vertexOverlayMarks(
   const dots: FoldOverlayDot[] = [];
   const strokes: FoldOverlayStroke[] = [];
   const dot = (p: FoldModelPoint) =>
-    dots.push({ at: index.toScene(toPoint(p)), radius: VERTEX_RADIUS, fill: accent, stroke: outline });
+    dots.push({
+      at: index.toScene(toPoint(p)),
+      radius: VERTEX_RADIUS,
+      fill: accent,
+      stroke: outline,
+    });
   switch (analysis.kind) {
     case 'squash': {
       const { vertex, hinge_direction: hinge, wedge, share } = analysis;
@@ -258,6 +281,8 @@ export function vertexOverlayMarks(
       break;
     case 'swivel-valley-mountain':
       dot(analysis.vertex);
+      // The other end of the crease a second swivel can share, or does.
+      if (analysis.other_end) dot(analysis.other_end.vertex);
       break;
     case 'swivel-by-edge':
       // Where the edge lands, on the target.
@@ -277,7 +302,11 @@ export function vertexOverlayMarks(
   return { dots, strokes };
 }
 
-/** How strongly a swivel's moving paper is lit, and its turning wedge over that. */
+/**
+ * How strongly a swivel's moving paper is lit, and its turning wedge over
+ * that: between the shared ladder's rungs (`fillTint.ts`), since a swivel
+ * lights several pieces at once.
+ */
 const SWIVEL_MOVING_TINT = 0.2;
 const SWIVEL_TURN_TINT = 0.36;
 
@@ -291,22 +320,17 @@ const SWIVEL_TURN_TINT = 0.36;
  */
 export function swivelRegionsTint(
   index: FoldPickIndex,
-  analysis: Pick<FoldSwivelEdgeAnalysis, 'regions' | 'fold'> & { kind?: FoldVertexAnalysis['kind'] },
+  analysis: Pick<FoldSwivelEdgeAnalysis, 'regions' | 'fold'> & {
+    kind?: FoldVertexAnalysis['kind'];
+  },
   accent: Rgba
 ): FillGeometry | null {
-  const triangles: number[] = [];
-  const colors: number[] = [];
-  const carrier = analysis.kind === 'swivel-valley-mountain' ? 'beyond' : analysis.fold ? 'near' : 'turn';
-  for (const region of analysis.regions) {
+  const carrier =
+    analysis.kind === 'swivel-valley-mountain' ? 'beyond' : analysis.fold ? 'near' : 'turn';
+  // A piece at a time, in the engine's order, each at its own strength.
+  return analysis.regions.reduce<FillGeometry | null>((fill, region) => {
     const ring = region.polygon.map((p) => index.toScene(toPoint(p)));
-    const color = withAlpha(accent, region.wedge === carrier ? SWIVEL_TURN_TINT : SWIVEL_MOVING_TINT);
-    for (let k = 1; k + 1 < ring.length; k += 1) {
-      for (const corner of [ring[0]!, ring[k]!, ring[k + 1]!]) {
-        triangles.push(corner.x, corner.y);
-        colors.push(...color);
-      }
-    }
-  }
-  if (triangles.length === 0) return null;
-  return { position: new Float32Array(triangles), color: new Float32Array(colors), count: triangles.length / 2 };
+    const alpha = region.wedge === carrier ? SWIVEL_TURN_TINT : SWIVEL_MOVING_TINT;
+    return joinFills(fill, ringsFill([ring], accent, alpha));
+  }, null);
 }

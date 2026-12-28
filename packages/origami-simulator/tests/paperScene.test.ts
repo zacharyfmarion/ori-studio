@@ -9,6 +9,7 @@ import {
   type PaperScene,
 } from '../src/paperScene.js';
 import { EDGE_CODE } from '../src/edgeCodes.js';
+import { meshCreaseRuns, packCreaseRuns, type CreaseRun } from '../src/creaseRuns.js';
 import { cameraUniforms, projectVertices } from '../src/webgl/camera.js';
 import { SHADE_MAX, shadeFor } from '../src/shading.js';
 import type { SvgMeshTopology } from '../src/projectedMesh.js';
@@ -152,16 +153,64 @@ describe('the scene a mesh makes', () => {
       scene(
         { showEdges: false, lighting: true, lightDir: [0, 0, 1] },
         flat,
-        { faceIndices: new Uint32Array([0, 1, 2]), edgeIndices: new Uint32Array(), edgeAssignments: new Uint8Array() },
+        {
+          faceIndices: new Uint32Array([0, 1, 2]),
+          edgeIndices: new Uint32Array(),
+          edgeAssignments: new Uint8Array(),
+        },
         OVERHEAD
       )
     );
     expect(lit[0]!.shade).toBeCloseTo(shadeFor([0, 0, 1], [0, 0, 1]), 6);
     expect(lit[0]!.shade).toBe(SHADE_MAX);
 
+    // At half strength the lift is halved, as `shadeFor` halves it.
+    const half = faces(
+      scene(
+        { showEdges: false, lighting: true, lightDir: [0, 0, 1], lightStrength: 0.5 },
+        flat,
+        {
+          faceIndices: new Uint32Array([0, 1, 2]),
+          edgeIndices: new Uint32Array(),
+          edgeAssignments: new Uint8Array(),
+        },
+        OVERHEAD
+      )
+    );
+    expect(half[0]!.shade).toBeCloseTo(1 + (SHADE_MAX - 1) / 2, 6);
+
     // Lighting asked for with no direction is unlit, not an error.
     const blind = faces(scene({ showEdges: false, lighting: true }));
     expect(blind.every((face) => face.shade === 1)).toBe(true);
+  });
+
+  it('shades a wall as one surface, and by the side that shows, on both sides of upright', () => {
+    // A wall to the right of the middle, seen from above. The eye sees its inner side
+    // when it stands upright and still does when its top leans in a little, where the
+    // depth of that side's normal is negative.
+    const light = [-0.45, 0.58, 0.68] as const;
+    const wall = (lean: number) =>
+      faces(
+        scene(
+          { showEdges: false, lighting: true, lightDir: light },
+          new Float32Array([1, 0, -1, 1, 0, 1, 1 + lean, 1, 1, 1 + lean, 1, -1]),
+          {
+            // Wound alike, but split so that rounding differs between the two.
+            faceIndices: new Uint32Array([0, 1, 2, 2, 3, 0]),
+            edgeIndices: new Uint32Array(),
+            edgeAssignments: new Uint8Array(),
+          },
+          OVERHEAD
+        )
+      );
+    for (const lean of [-0.02, -1e-7, 0, 1e-7, 0.02]) {
+      const drawn = wall(lean);
+      expect(drawn).toHaveLength(2);
+      expect(new Set(drawn.map((face) => face.side)).size).toBe(1);
+      for (const face of drawn) {
+        expect(face.shade).toBeCloseTo(shadeFor([-1, 0, lean], light), 6);
+      }
+    }
   });
 
   it('measures the sheet in scene px at the camera', () => {
@@ -206,7 +255,11 @@ describe('the scene a mesh makes', () => {
   it('is empty, not broken, for an empty model', () => {
     const result = meshToPaperScene(
       new Float32Array(),
-      { faceIndices: new Uint32Array(), edgeIndices: new Uint32Array(), edgeAssignments: new Uint8Array() },
+      {
+        faceIndices: new Uint32Array(),
+        edgeIndices: new Uint32Array(),
+        edgeAssignments: new Uint8Array(),
+      },
       CAMERA,
       { sheet: SHEET }
     );
@@ -231,7 +284,9 @@ describe('the scene a mesh makes', () => {
   it('drops degenerate triangles rather than emitting invisible faces', () => {
     // A zero-area triangle is the signature of a solver NaN reaching the
     // renderer.
-    const collapsed = new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, -1, -1, -1, 1, -1, -1, 0, -1, 1]);
+    const collapsed = new Float32Array([
+      0, 1, 0, 0, 1, 0, 0, 1, 0, -1, -1, -1, 1, -1, -1, 0, -1, 1,
+    ]);
     expect(faces(scene({ showEdges: false }, collapsed))).toHaveLength(1);
   });
 
@@ -258,7 +313,8 @@ describe('the scene a mesh makes', () => {
       (projected.view[3]! - projected.view[0]!) * (projected.view[7]! - projected.view[1]!) -
       (projected.view[4]! - projected.view[1]!) * (projected.view[6]! - projected.view[0]!);
     const screenArea =
-      (projected.screen[2]! - projected.screen[0]!) * (projected.screen[5]! - projected.screen[1]!) -
+      (projected.screen[2]! - projected.screen[0]!) *
+        (projected.screen[5]! - projected.screen[1]!) -
       (projected.screen[3]! - projected.screen[1]!) * (projected.screen[4]! - projected.screen[0]!);
     // The fixture is only meaningful while the two spaces disagree about it.
     expect(viewArea >= 0).not.toBe(screenArea <= 0);
@@ -267,7 +323,11 @@ describe('the scene a mesh makes', () => {
       scene(
         { showEdges: false },
         flipping,
-        { faceIndices: new Uint32Array([0, 1, 2]), edgeIndices: new Uint32Array(), edgeAssignments: new Uint8Array() },
+        {
+          faceIndices: new Uint32Array([0, 1, 2]),
+          edgeIndices: new Uint32Array(),
+          edgeAssignments: new Uint8Array(),
+        },
         camera
       )
     );
@@ -282,8 +342,7 @@ describe('pieces nothing shows', () => {
    * the two overlap exactly on screen and one of them is wholly buried.
    */
   const STACKED = new Float32Array([
-    -1, 1, -1, 1, 1, -1, 0, 1, 1,
-    -0.2, -1, -0.5, 0.2, -1, -0.5, 0, -1, 0,
+    -1, 1, -1, 1, 1, -1, 0, 1, 1, -0.2, -1, -0.5, 0.2, -1, -0.5, 0, -1, 0,
   ]);
   const STACKED_TOPOLOGY: SvgMeshTopology = {
     faceIndices: new Uint32Array([0, 1, 2, 3, 4, 5]),
@@ -318,10 +377,7 @@ describe('pieces nothing shows', () => {
   });
 
   it('keeps both visible when the near one does not cover the far one', () => {
-    const apart = new Float32Array([
-      -1, 1, -1, 1, 1, -1, 0, 1, 1,
-      -1, -1, 3, 1, -1, 3, 0, -1, 5,
-    ]);
+    const apart = new Float32Array([-1, 1, -1, 1, 1, -1, 0, 1, 1, -1, -1, 3, 1, -1, 3, 0, -1, 5]);
     const drawn = faces(scene({ showEdges: false }, apart, STACKED_TOPOLOGY, OVERHEAD));
     expect(drawn).toHaveLength(2);
     expect(drawn.every((face) => !face.hidden)).toBe(true);
@@ -359,7 +415,10 @@ describe('a face the pipeline took apart', () => {
   it('keeps the pieces apart when the shared edge is an auxiliary crease', () => {
     // An aux line is drawn between two faces, so they stay two shapes for it to
     // lie on — unless the caller says otherwise with its own face groups.
-    const aux = { ...SQUARE_TOPOLOGY, edgeAssignments: new Uint8Array([1, 1, 1, 1, EDGE_CODE.aux]) };
+    const aux = {
+      ...SQUARE_TOPOLOGY,
+      edgeAssignments: new Uint8Array([1, 1, 1, 1, EDGE_CODE.aux]),
+    };
     expect(faces(scene({ showEdges: false }, SQUARE, aux))).toHaveLength(2);
     expect(
       faces(scene({ showEdges: false, faceGroups: new Uint32Array([5, 5]) }, SQUARE, aux))
@@ -380,23 +439,48 @@ describe('a face the pipeline took apart', () => {
    * consecutive pieces; the centre's two come last.
    */
   const SHEET_RING = [
-    [0, 1, 5], [0, 5, 4],
-    [1, 6, 5], [1, 2, 6],
-    [2, 7, 6], [2, 3, 7],
-    [3, 4, 7], [3, 0, 4],
-    [4, 5, 6], [4, 6, 7],
+    [0, 1, 5],
+    [0, 5, 4],
+    [1, 6, 5],
+    [1, 2, 6],
+    [2, 7, 6],
+    [2, 3, 7],
+    [3, 4, 7],
+    [3, 0, 4],
+    [4, 5, 6],
+    [4, 6, 7],
   ];
   const SHEET_CORNERS = [
-    [-2, -2], [2, -2], [2, 2], [-2, 2],
-    [-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5],
+    [-2, -2],
+    [2, -2],
+    [2, 2],
+    [-2, 2],
+    [-0.5, -0.5],
+    [0.5, -0.5],
+    [0.5, 0.5],
+    [-0.5, 0.5],
   ];
   // Every edge inside the sheet is a facet edge, so the sheet is one face.
   const SHEET_FACETS: number[][] = [
-    [0, 5], [1, 6], [2, 7], [3, 4],
-    [0, 4], [1, 5], [2, 6], [3, 7],
-    [4, 5], [5, 6], [6, 7], [7, 4],
+    [0, 5],
+    [1, 6],
+    [2, 7],
+    [3, 4],
+    [0, 4],
+    [1, 5],
+    [2, 6],
+    [3, 7],
+    [4, 5],
+    [5, 6],
+    [6, 7],
+    [7, 4],
   ];
-  const SHEET_BORDERS: number[][] = [[0, 1], [1, 2], [2, 3], [3, 0]];
+  const SHEET_BORDERS: number[][] = [
+    [0, 1],
+    [1, 2],
+    [2, 3],
+    [3, 0],
+  ];
 
   /** The sheet with a nearer polygon (vertices 8..) over it, at y = 1. */
   function sheetUnder(cover: number[][], coverFaces: number[][]) {
@@ -407,7 +491,11 @@ describe('a face the pipeline took apart', () => {
     const coverEdges = cover.map((_, i) => [8 + i, 8 + ((i + 1) % cover.length)]);
     const mesh: SvgMeshTopology = {
       faceIndices: new Uint32Array([...SHEET_RING.flat(), ...coverFaces.flat()]),
-      edgeIndices: new Uint32Array([...SHEET_FACETS.flat(), ...SHEET_BORDERS.flat(), ...coverEdges.flat()]),
+      edgeIndices: new Uint32Array([
+        ...SHEET_FACETS.flat(),
+        ...SHEET_BORDERS.flat(),
+        ...coverEdges.flat(),
+      ]),
       edgeAssignments: new Uint8Array([
         ...SHEET_FACETS.map(() => EDGE_CODE.facet),
         ...SHEET_BORDERS.map(() => EDGE_CODE.border),
@@ -422,8 +510,16 @@ describe('a face the pipeline took apart', () => {
     // buried; the ring's pieces survive, and their outline is two loops —
     // which used to leave them as eight triangles.
     const drawn = sheetUnder(
-      [[-0.6, -0.6], [0.6, -0.6], [0.6, 0.6], [-0.6, 0.6]],
-      [[8, 9, 10], [8, 10, 11]]
+      [
+        [-0.6, -0.6],
+        [0.6, -0.6],
+        [0.6, 0.6],
+        [-0.6, 0.6],
+      ],
+      [
+        [8, 9, 10],
+        [8, 10, 11],
+      ]
     );
     const shown = drawn.filter((face) => !face.hidden);
     const buried = drawn.filter((face) => face.hidden);
@@ -470,9 +566,21 @@ describe('a face the pipeline took apart', () => {
     // deleting C in an editor would show A where the tree said B should show.
     // So the run is cut at B, and A stays two pieces around it.
     const tris = [
-      [[-0.3, 0, -1], [0.3, 0, -1], [0, 0, 0.5]], // B: y = 0, straddling A's plane
-      [[-0.6, 1, -1.2], [0.6, 1, -1.2], [0, 1, 0.9]], // C: y = 1, over B
-      [[-1, -2, -2], [1, -2, -2], [0, 2, 2]], // A: the plane y = z
+      [
+        [-0.3, 0, -1],
+        [0.3, 0, -1],
+        [0, 0, 0.5],
+      ], // B: y = 0, straddling A's plane
+      [
+        [-0.6, 1, -1.2],
+        [0.6, 1, -1.2],
+        [0, 1, 0.9],
+      ], // C: y = 1, over B
+      [
+        [-1, -2, -2],
+        [1, -2, -2],
+        [0, 2, 2],
+      ], // A: the plane y = z
     ];
     const geometry = new Float32Array(tris.flat(2));
     const edges = tris.flatMap((_, t) => [
@@ -498,8 +606,7 @@ describe('a face the pipeline took apart', () => {
 describe('coplanar order from the caller', () => {
   /** Two overlapping squares in one plane, distinct vertices, A listed first. */
   const OVERLAP = new Float32Array([
-    -1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1,
-    0, 0, -1, 2, 0, -1, 2, 0, 1, 0, 0, 1,
+    -1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1, 0, 0, -1, 2, 0, -1, 2, 0, 1, 0, 0, 1,
   ]);
   const OVERLAP_TOPOLOGY: SvgMeshTopology = {
     faceIndices: new Uint32Array([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]),
@@ -538,8 +645,7 @@ describe('coplanar layers from the caller', () => {
    * of them kept for the painter.
    */
   const STACK = new Float32Array([
-    -1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1,
-    -1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1,
+    -1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1, -1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1,
   ]);
   const STACK_TOPOLOGY: SvgMeshTopology = {
     faceIndices: new Uint32Array([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]),
@@ -682,6 +788,105 @@ describe('a crease on the line where two planes meet', () => {
     // And the last thing drawn is a copy of the fold, over everything.
     expect(result.items.at(-1)!.kind).toBe('line');
   });
+
+  it.each([
+    ['above and in front', { yaw: 0.3, pitch: -1, zoom: 1 }],
+    ['below and behind', { yaw: 2.9, pitch: 1.2, zoom: 1 }],
+    ['from the side', { yaw: 1.4, pitch: -0.3, zoom: 1 }],
+  ])('draws the one copy the window draws over both planes, seen from %s', (_label, view) => {
+    // At a camera where the window draws the bend from one plane's side only,
+    // one face carries the fold. The other plane's face meets it along the
+    // bend without covering it, and drawn after it would paint over half its
+    // ink: the fold goes after both faces, as the GPU draws its creases.
+    const oneCopy: SvgMeshTopology = {
+      ...HINGE_TOPOLOGY,
+      edgeIndices: new Uint32Array([0, 1]),
+      edgeAssignments: new Uint8Array([EDGE_CODE.mountain]),
+    };
+    const camera = cameraUniforms(view, [0, 0, 0], 2, 400, 300);
+    const result = scene(
+      {
+        faceGroups: GROUPS,
+        layers: { coplanarEps: 1e-6 },
+        order: new Float32Array([0, 0]),
+        edgeOrder: new Float32Array([1]),
+      },
+      HINGE,
+      oneCopy,
+      camera
+    );
+    const lastFace = result.items.reduce(
+      (last, item, index) => (item.kind === 'face' ? index : last),
+      -1
+    );
+    const crease = result.items.findIndex((item) => item.kind === 'line');
+    expect(crease).toBeGreaterThan(lastFace);
+  });
+});
+
+describe('a crease under the layers of its own plane', () => {
+  /**
+   * Two layers of one plane with an edge in common, a fold along that edge on
+   * the lower layer only: the upper layer meets the fold along its own edge
+   * without covering it. Only the kernel's order says which is on top, and it
+   * puts the upper layer last.
+   */
+  const SHARED = new Float32Array([
+    // lower layer, face 7: a triangle with its long edge along x
+    -1, 0, 0, 1, 0, 0, 0, 0, -1,
+    // upper layer, face 9: the same edge, on the other side
+    -1, 0, 0, 1, 0, 0, 0, 0, 1,
+  ]);
+  const SHARED_TOPOLOGY: SvgMeshTopology = {
+    faceIndices: new Uint32Array([0, 1, 2, 3, 4, 5]),
+    edgeIndices: new Uint32Array([0, 1]),
+    edgeAssignments: new Uint8Array([EDGE_CODE.mountain]),
+  };
+
+  it('keeps it where the kernel put it rather than moving it over the layer above', () => {
+    const result = scene(
+      {
+        faceGroups: new Uint32Array([7, 9]),
+        layers: { coplanarEps: 1e-6 },
+        order: new Float32Array([0, 2]),
+        edgeOrder: new Float32Array([1]),
+        markHidden: false,
+      },
+      SHARED,
+      SHARED_TOPOLOGY,
+      OVERHEAD
+    );
+    expect(
+      result.items.map((item) => (item.kind === 'face' ? `face ${item.face}` : 'line'))
+    ).toEqual(['face 7', 'line', 'face 9']);
+  });
+
+  it('keeps an aux line on ends of its own there too, by the triangle recorded for it', () => {
+    // A 3D figure's aux cut, on two vertices no triangle shares, along the
+    // edge the upper layer meets the lower one by: only the lower layer's
+    // triangle, recorded for it, says which layer it is on.
+    const result = scene(
+      {
+        faceGroups: new Uint32Array([7, 9]),
+        layers: { coplanarEps: 1e-6 },
+        order: new Float32Array([0, 2]),
+        edgeOrder: new Float32Array([1]),
+        markHidden: false,
+      },
+      new Float32Array([...SHARED, -0.5, 0, 0, 0.5, 0, 0]),
+      {
+        faceIndices: SHARED_TOPOLOGY.faceIndices,
+        edgeIndices: new Uint32Array([6, 7]),
+        edgeAssignments: new Uint8Array([EDGE_CODE.aux]),
+        edgeTriangles: new Int32Array([0]),
+      },
+      OVERHEAD
+    );
+    expect(
+      result.items.map((item) => (item.kind === 'face' ? `face ${item.face}` : 'line'))
+    ).toEqual(['face 7', 'line', 'face 9']);
+    expect(lines(result).map((line) => [line.role, line.face])).toEqual([['aux', 7]]);
+  });
 });
 
 describe('which endpoints lie on a boundary', () => {
@@ -690,29 +895,54 @@ describe('which endpoints lie on a boundary', () => {
    * bottom edge: an aux line runs from 4 up to the centre, and the spokes carry
    * whatever codes the case needs.
    */
-  const FAN = new Float32Array([
-    -1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1,
-    0, 0, -1,
-    0, 0, 0,
-  ]);
-  function fan(spokes: { toCorner1: number; toCorner2: number; toCorner0: number }): SvgMeshTopology {
+  const FAN = new Float32Array([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1, 0, 0, -1, 0, 0, 0]);
+  function fan(spokes: {
+    toCorner1: number;
+    toCorner2: number;
+    toCorner0: number;
+  }): SvgMeshTopology {
     return {
       faceIndices: new Uint32Array([0, 4, 5, 4, 1, 5, 1, 2, 5, 2, 3, 5, 3, 0, 5]),
       edgeIndices: new Uint32Array([
-        0, 4, 4, 1, 1, 2, 2, 3, 3, 0, // border
-        4, 5, // the aux line
-        1, 5, 2, 5, 3, 5, 0, 5, // spokes
+        0,
+        4,
+        4,
+        1,
+        1,
+        2,
+        2,
+        3,
+        3,
+        0, // border
+        4,
+        5, // the aux line
+        1,
+        5,
+        2,
+        5,
+        3,
+        5,
+        0,
+        5, // spokes
       ]),
       edgeAssignments: new Uint8Array([
-        EDGE_CODE.border, EDGE_CODE.border, EDGE_CODE.border, EDGE_CODE.border, EDGE_CODE.border,
+        EDGE_CODE.border,
+        EDGE_CODE.border,
+        EDGE_CODE.border,
+        EDGE_CODE.border,
+        EDGE_CODE.border,
         EDGE_CODE.aux,
-        spokes.toCorner1, spokes.toCorner2, EDGE_CODE.facet, spokes.toCorner0,
+        spokes.toCorner1,
+        spokes.toCorner2,
+        EDGE_CODE.facet,
+        spokes.toCorner0,
       ]),
     };
   }
   const lineFromTo = (result: PaperScene, from: number, to: number) =>
     lines(result).find(
-      (line) => same(line.a, pointOf(from, FAN, OVERHEAD)) && same(line.b, pointOf(to, FAN, OVERHEAD))
+      (line) =>
+        same(line.a, pointOf(from, FAN, OVERHEAD)) && same(line.b, pointOf(to, FAN, OVERHEAD))
     )!;
 
   it('is true where an aux crease meets the border, false where it ends mid-face', () => {
@@ -763,7 +993,11 @@ describe('which endpoints lie on a boundary', () => {
       fan({ toCorner1: EDGE_CODE.facet, toCorner2: EDGE_CODE.facet, toCorner0: EDGE_CODE.aux }),
       OVERHEAD
     );
-    for (const [from, to] of [[0, 4], [4, 1], [1, 2]] as const) {
+    for (const [from, to] of [
+      [0, 4],
+      [4, 1],
+      [1, 2],
+    ] as const) {
       expect(lineFromTo(result, from, to).onBoundary).toEqual([false, false]);
     }
   });
@@ -790,7 +1024,11 @@ describe('which endpoints lie on a boundary', () => {
     );
     expect(lineFromTo(met, 4, 5).joined).toEqual([true, true]);
     // The outline is one closed chain: every edge meets the next at a corner.
-    for (const [from, to] of [[0, 4], [4, 1], [1, 2]] as const) {
+    for (const [from, to] of [
+      [0, 4],
+      [4, 1],
+      [1, 2],
+    ] as const) {
       expect(lineFromTo(met, from, to).joined).toEqual([true, true]);
     }
   });
@@ -812,10 +1050,7 @@ describe('which endpoints lie on a boundary', () => {
     // base that crosses the second's plane: the tree cuts it in two, and the
     // cut end of each piece is nobody's boundary — or erode would open a gap
     // where the pieces meet.
-    const crossing = new Float32Array([
-      -1, -1, 0, 1, -1, 0, 0, 1, 0,
-      0, -1, -1, 0, -1, 1, 0, 1, 0,
-    ]);
+    const crossing = new Float32Array([-1, -1, 0, 1, -1, 0, 0, 1, 0, 0, -1, -1, 0, -1, 1, 0, 1, 0]);
     const mesh: SvgMeshTopology = {
       faceIndices: new Uint32Array([0, 1, 2, 3, 4, 5]),
       edgeIndices: new Uint32Array([0, 1, 1, 2, 2, 0]),
@@ -848,9 +1083,8 @@ describe('which endpoints lie on a boundary', () => {
       ((p[0] - start[0]) * (end[0] - start[0]) + (p[1] - start[1]) * (end[1] - start[1])) /
       ((end[0] - start[0]) ** 2 + (end[1] - start[1]) ** 2);
     const across = (p: readonly [number, number]) =>
-      Math.abs(
-        (p[0] - start[0]) * (end[1] - start[1]) - (p[1] - start[1]) * (end[0] - start[0])
-      ) / Math.hypot(end[0] - start[0], end[1] - start[1]);
+      Math.abs((p[0] - start[0]) * (end[1] - start[1]) - (p[1] - start[1]) * (end[0] - start[0])) /
+      Math.hypot(end[0] - start[0], end[1] - start[1]);
     expect(along(first.b)).toBeGreaterThan(0);
     expect(along(first.b)).toBeLessThan(1);
     expect(across(first.b)).toBeLessThan(1e-6);
@@ -902,9 +1136,7 @@ describe('which endpoints lie on a boundary', () => {
     // `layers` a crease stays whole in its own plane's node, and is only ever
     // cut by another plane chosen before it.
     const crossing = new Float32Array([
-      -1, -1, 0, 1, -1, 0, 0, 1, 0,
-      0, -1, -1, 0, -1, 1, 0, 1, 0,
-      0, -1, -1, 0, -1, 1, 0, 1, 0,
+      -1, -1, 0, 1, -1, 0, 0, 1, 0, 0, -1, -1, 0, -1, 1, 0, 1, 0, 0, -1, -1, 0, -1, 1, 0, 1, 0,
     ]);
     const mesh: SvgMeshTopology = {
       faceIndices: new Uint32Array([3, 4, 5, 6, 7, 8, 0, 1, 2]),
@@ -921,5 +1153,77 @@ describe('which endpoints lie on a boundary', () => {
       [false, true],
       [true, false],
     ]);
+  });
+});
+
+describe('the crease an aux line is a piece of', () => {
+  /**
+   * A strip two squares long, with an aux crease down its middle in two edges:
+   * 3 to 4 on the first square, 4 to 5 on the second.
+   */
+  const FLAT = new Float32Array([
+    -1, 0, -1, 0, 0, -1, 1, 0, -1, -1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 1, 0, 0, 1, 1, 0, 1,
+  ]);
+  const border = [0, 1, 1, 2, 2, 5, 5, 8, 8, 7, 7, 6, 6, 3, 3, 0];
+  const strip: SvgMeshTopology = {
+    faceIndices: new Uint32Array([
+      0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4, 3, 4, 7, 3, 7, 6, 4, 5, 8, 4, 8, 7,
+    ]),
+    edgeIndices: new Uint32Array([...border, 3, 4, 4, 5, 1, 4, 4, 7]),
+    edgeAssignments: new Uint8Array([
+      ...Array<number>(8).fill(EDGE_CODE.border),
+      EDGE_CODE.aux,
+      EDGE_CODE.aux,
+      EDGE_CODE.facet,
+      EDGE_CODE.facet,
+    ]),
+  };
+  /** The strip with its second square turned up out of the first's plane. */
+  const bent = (degrees: number) => {
+    const at = FLAT.slice();
+    const angle = (degrees * Math.PI) / 180;
+    for (const vertex of [2, 5, 8]) {
+      at[vertex * 3] = Math.cos(angle);
+      at[vertex * 3 + 1] = Math.sin(angle);
+    }
+    return at;
+  };
+  const auxRuns = meshCreaseRuns(strip, FLAT, 1e-6);
+
+  it('is what the mesh states, however the paper bends', () => {
+    for (const degrees of [0, 60]) {
+      const drawn = lines(scene({}, bent(degrees), { ...strip, auxRuns }, OVERHEAD));
+      const runs = drawn.filter(({ role }) => role === 'aux').map(({ run }) => run);
+      const onBoundary = [true, true];
+      expect(runs).toHaveLength(2);
+      expect(runs).toContainEqual({ before: 0, after: 1, onBoundary });
+      expect(runs).toContainEqual({ before: 1, after: 0, onBoundary });
+      for (const { role, run } of drawn) if (role !== 'aux') expect(run).toBeUndefined();
+    }
+  });
+
+  it('is not said where the mesh states none', () => {
+    for (const drawn of lines(scene({}, bent(60), strip, OVERHEAD))) {
+      expect(drawn).not.toHaveProperty('run');
+    }
+  });
+
+  it('is seen from the edge a cut line was cut from', () => {
+    // The aux edge along the first triangle's base crosses the second's plane.
+    const crossing = new Float32Array([-1, -1, 0, 1, -1, 0, 0, 1, 0, 0, -1, -1, 0, -1, 1, 0, 1, 0]);
+    const run: CreaseRun = { before: 0.5, after: 2, onBoundary: [true, false] };
+    const mesh: SvgMeshTopology = {
+      faceIndices: new Uint32Array([0, 1, 2, 3, 4, 5]),
+      edgeIndices: new Uint32Array([0, 1]),
+      edgeAssignments: new Uint8Array([EDGE_CODE.aux]),
+      auxRuns: packCreaseRuns([run]),
+    };
+    const camera = cameraUniforms({ yaw: 0.6, pitch: -0.5, zoom: 1 }, [0, 0, 0], 1.5, 400, 400);
+    const pieces = lines(meshToPaperScene(crossing, mesh, camera, { sheet: 2 }));
+    expect(pieces).toHaveLength(2);
+    for (const piece of pieces) {
+      expect(piece.whole).toBeDefined();
+      expect(piece.run).toEqual(run);
+    }
   });
 });

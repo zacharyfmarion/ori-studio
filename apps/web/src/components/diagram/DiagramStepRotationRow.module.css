@@ -1,0 +1,7 @@
+/* A step's Rotation row (DiagramStepRotationRow.tsx): the shared slider row, as the Fold angle's. */
+
+/* Hears the pointer and the focus coming into the row, and lays out nothing:
+   the row is a cell of the Pose section's grid. */
+.row {
+  display: contents;
+}

@@ -2,11 +2,15 @@
  * A Fold sequence: the sheet it starts from and the steps folded on it, as the
  * project file holds it (`workspace.foldSequences`, plan D6 and D7).
  *
- * The steps are an **append-only tree**, stored flat and parent-linked. A node
- * with `parent: null` folds from the flat sheet; there is no synthetic root.
- * A node's state is fixed by its path, so a node id is a complete link target,
- * and folding differently from an earlier step makes a branch rather than an
- * edit.
+ * The steps are an **append-only tree**, stored flat and parent-linked, but
+ * for one edit: Insert puts a precrease in between a step and the next step on
+ * the path, which then folds from it with everything below it
+ * (`implementation-plans/fold-insert-step.md`). A node with `parent: null`
+ * folds from the flat sheet; there is no synthetic root. A node's state is
+ * fixed by its path, so a node id is a complete link target — Insert keeps
+ * every id on its step, and changes the path of the steps below the one it
+ * puts in — and folding differently from an earlier step makes a branch
+ * rather than an edit.
  *
  * What a step stores is chosen so it survives replay (research §10):
  *
@@ -19,7 +23,10 @@
  *   its step rather than picking another.
  * - **Lines and directions are in the parent's frames.** A stored line is in
  *   the parent node's model frame; a direction is valley or mountain as seen
- *   in the parent's view, which is part of the parent's state.
+ *   in the parent's view, which is part of the parent's state — unless the op
+ *   names its reference face (`on`), when it is read on that face's front, so
+ *   it means the same whatever the view (`implementation-plans/fold-3d-folds.md`,
+ *   D4).
  *
  * Marks, notes, a step's layer spread and `expect` ride along beside the op
  * and never change what a step folds. Status — ok, changed, broken, locked —
@@ -31,13 +38,25 @@
 import type { RegionReference } from '../../cp-workspace/regions/regionReference';
 import type { LayerSpreadOptions } from '../../cp-workspace/folded/foldedLayerSpread';
 import { randomId, type IdFactory } from '../../lib/documentFile';
-import { DEFAULT_DOCUMENT_PAPER_STYLE, type ResolvedDocumentPaperStyle } from '../../lib/paper/documentPaperStyle';
+import {
+  DEFAULT_DOCUMENT_PAPER_STYLE,
+  type ResolvedDocumentPaperStyle,
+} from '../../lib/paper/documentPaperStyle';
+import { degreesToFoldMagnitude, foldMagnitudeToDegrees } from '../../lib/foldAngle';
 import type { FoldAxiom, ReferenceKind } from '../../lib/foldSentences';
 import {
   evaluateOrieditaRatioExpression,
   type OristudioCpRatioExpression,
 } from '../../lib/oristudioCpToolSettings';
-import type { TurnKind, TurnOverAxis, TurnRotation } from '../../lib/steps/turn';
+import {
+  isTurnDegreesPrecise,
+  roundTurnDegrees,
+  turnRotationOfDegrees,
+  type TurnKind,
+  type TurnOverAxis,
+  type TurnRotation,
+} from '../../lib/steps/turn';
+import type { Turn3d } from '../../paper3d/turn/turnGimbal';
 
 /** This build's `formatVersion`: one per sequence, so a newer sequence opens read-only on its own. */
 export const FOLD_SEQUENCE_FORMAT_VERSION = 2;
@@ -90,20 +109,40 @@ export type FoldPaperShape =
 
 export type FoldPaperShapeKind = FoldPaperShape['kind'];
 
-export const FOLD_PAPER_SHAPE_KINDS: readonly FoldPaperShapeKind[] = ['square', 'rectangle', 'polygon'];
+export const FOLD_PAPER_SHAPE_KINDS: readonly FoldPaperShapeKind[] = [
+  'square',
+  'rectangle',
+  'polygon',
+];
 
 /** The fewest and most sides a polygon sheet has (plan D7). */
 export const FOLD_POLYGON_MIN_SIDES = 3;
 export const FOLD_POLYGON_MAX_SIDES = 8;
+
+/** A side of the paper: its front, the side the crease pattern is read from, or its back. */
+export type FoldPaperSide = 'front' | 'back';
+
+/** A compound fold's working plane and its viewing side, fixed by the first pick. */
+export interface FoldWorkingPlane {
+  on: SheetPoint;
+  seen: FoldPaperSide;
+}
+
+/** Persist only the material witness and its side from a canvas pick. */
+export function workingPlaneFields(placed?: FoldWorkingPlane): { plane?: FoldWorkingPlane } {
+  return placed ? { plane: { on: placed.on, seen: placed.seen } } : {};
+}
+
+export const FOLD_PAPER_SIDES: readonly FoldPaperSide[] = ['front', 'back'];
 
 /**
  * Which side of the sheet faces the viewer before the first step. It changes
  * what a valley the viewer makes stores (letters are front-relative, plan D2),
  * so it is the document's, not a display setting.
  */
-export type FoldStartSide = 'front' | 'back';
+export type FoldStartSide = FoldPaperSide;
 
-export const FOLD_START_SIDES: readonly FoldStartSide[] = ['front', 'back'];
+export const FOLD_START_SIDES: readonly FoldStartSide[] = FOLD_PAPER_SIDES;
 
 export interface FoldPaper {
   shape: FoldPaperShape;
@@ -125,7 +164,8 @@ export function rectangleShape(width: number, height: number): FoldPaperShape | 
  * `Sheet::regular`, stored as points. Null outside 3 to 8 sides.
  */
 export function regularPolygonShape(sides: number): FoldPaperShape | null {
-  if (!Number.isInteger(sides) || sides < FOLD_POLYGON_MIN_SIDES || sides > FOLD_POLYGON_MAX_SIDES) return null;
+  if (!Number.isInteger(sides) || sides < FOLD_POLYGON_MIN_SIDES || sides > FOLD_POLYGON_MAX_SIDES)
+    return null;
   const ring = Array.from({ length: sides }, (_, k): [number, number] => {
     const t = -Math.PI / 2 + (2 * Math.PI * k) / sides;
     return [Math.cos(t), Math.sin(t)];
@@ -134,7 +174,10 @@ export function regularPolygonShape(sides: number): FoldPaperShape | null {
   const ys = ring.map(([, y]) => y);
   const [x0, y0] = [Math.min(...xs), Math.min(...ys)];
   const scale = 1 / Math.max(Math.max(...xs) - x0, Math.max(...ys) - y0);
-  return { kind: 'polygon', points: ring.map(([x, y]): SheetPoint => [(x - x0) * scale, (y - y0) * scale]) };
+  return {
+    kind: 'polygon',
+    points: ring.map(([x, y]): SheetPoint => [(x - x0) * scale, (y - y0) * scale]),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -220,24 +263,95 @@ interface FoldAlongLine {
   seed: FoldSeed;
 }
 
-/** A valley or mountain fold: the direction is the kind. */
+/**
+ * The face a step on 3D paper is read on (`implementation-plans/fold-3d-folds.md`,
+ * D4), shared by the plain folds and the precrease.
+ */
+interface FoldReferenceFace {
+  /**
+   * A sheet point inside the step's reference face: the face its line is
+   * picked on, whose plane it folds in. With it, the step's letter — a plain
+   * fold's kind, a precrease's direction — is read on that face's front, so
+   * the op means the same on any parent. Every op with an angle or a 3D parent
+   * carries it. Absent, the letter is as seen in the parent's view, which only
+   * a flat parent has: the op as every step before it stored it.
+   */
+  on?: SheetPoint;
+}
+
+/**
+ * Where a plain fold's moving paper lands: outermost on the side it arrives
+ * from, or tucked against the stationary layers at `targets`.
+ */
 export type FoldLanding = { kind: 'outer' } | { kind: 'against'; targets: readonly SheetPoint[] };
 
-export interface FoldPlainOp extends FoldAlongLine {
+/** A valley or mountain fold: the direction is the kind. */
+export interface FoldPlainOp extends FoldAlongLine, FoldReferenceFace {
   /** Absent only on legacy/in-memory outer folds. Writers make it explicit. */
   landing?: FoldLanding;
   kind: 'valley' | 'mountain';
+  /**
+   * How far the fold turns its moving paper, in degrees (plan D3, "the
+   * turn"): 180 folds it flat, less leaves it standing. Along a crease
+   * (`line.via` `'crease'`) it is the angle that crease ends at instead —
+   * 180 folded flat, 0 open — which replay resolves to a turn: how a fold
+   * that stands is changed. 0 to 180, spelled once per value
+   * ({@link canonicalFoldAngle}). Every op with one names its reference face
+   * (`on`). Absent, the fold turns its paper by 180, as every fold before
+   * there were angles did.
+   */
+  angle?: number;
+  /**
+   * Which side of the face at `on` faces the viewer when the fold leaves the
+   * model flat but off the table, so the frame is re-based onto the plane of
+   * the paper that stayed still (plan D5) — with the step's view turned over,
+   * that side faces −z: the side that faced the camera when the step was
+   * made, which replay has no camera to tell. Only on such an op.
+   */
+  up?: FoldPaperSide;
 }
 
 /**
  * Fold and unfold: the creases are left flat, remembering their letters.
  * With an `extent`, only part of the line is creased ({@link FoldPrecreaseExtent}).
+ * On a 3D parent it names its reference face (`on`, plan D6).
+ *
+ * Which layers it creases:
+ *
+ * - without `layers`, every layer a fold of its seed would carry: the seed's
+ *   flaps and every ply joined to them on the moving side, round a tip or
+ *   across a cover — as every precrease before chosen layers did;
+ * - with `layers: 'chosen'`, only the layers its seed names, and those the
+ *   line joins to them where it crosses a fold or a crease within the extent.
+ *   A flaps seed's points then name layers (the one each lies on, joined
+ *   across flat creases), a depth seed the top layers at its point, `all`
+ *   every layer the line crosses. A build before it reads a key it does not
+ *   know and locks the step, as for the swivel's `otherEnd`. Only flat paper
+ *   chooses layers: on a 3D parent (`on`) the engine refuses it
+ *   (`placed_parent`), and the Precrease tool never stores it there.
  */
-export interface FoldPrecreaseOp extends FoldAlongLine {
+export interface FoldPrecreaseOp extends FoldAlongLine, FoldReferenceFace {
   kind: 'precrease';
   direction: FoldDirection;
   /** Part of the line only: a segment or a pinch. Absent for the whole line. */
   extent?: FoldPrecreaseExtent;
+  /** Only the layers the seed names: written only then. */
+  layers?: FoldPrecreaseLayers;
+}
+
+/** Which layers a precrease creases, when not every layer its seed carries. */
+export type FoldPrecreaseLayers = 'chosen';
+
+/**
+ * `degrees` as a step stores a fold angle ({@link FoldPlainOp.angle}):
+ * rounded to Edit's unit of 1e-7° (`lib/foldAngle`, the kernel's
+ * `FoldMagnitude`), so every angle has one spelling and the engine reads it
+ * as a whole number of units; 0 is never −0. Null outside 0 to 180, or when
+ * not finite.
+ */
+export function canonicalFoldAngle(degrees: number): number | null {
+  const units = degreesToFoldMagnitude(degrees);
+  return units === null ? null : foldMagnitudeToDegrees(units) + 0;
 }
 
 /**
@@ -297,10 +411,61 @@ export interface FoldRotateOp {
   rotate: TurnRotation;
 }
 
-/** Where an imported crease pattern came from: a closed enum, never a file name (plan D16, D18). */
-export type FoldCpOrigin = 'cp' | 'fold' | 'ori' | 'orh' | 'sample' | 'edit_folded_figure' | 'project_cp';
+/**
+ * A 3D turn of the model as it is seen, in degrees, each more than −180 and
+ * at most 180, kept to a millionth (`isTurnDegreesPrecise`), so a turn has
+ * one spelling (`implementation-plans/fold-3d-hold-still.md`, L1 and
+ * section 4). In the parent state's display axes (x right, y up, z toward
+ * the eye) it is G = Ry(spin)·Rz(−leftRight)·Rx(frontBack): front/back,
+ * then left/right, then spin, about fixed axes. It means the same with any
+ * orbit, so it replays without a camera. Spin 180 is Turn over about the
+ * vertical axis, frontBack 180 Turn over about the horizontal one, and
+ * leftRight θ a clockwise Rotate by θ.
+ *
+ * The angles are the shared gimbal's, which Pose's 3D view turns a model by
+ * too (`paper3d/turn/turnGimbal.ts`, `implementation-plans/pose-floor-rotation.md`,
+ * section 3).
+ */
+export type FoldTurn3d = Turn3d;
 
-export const FOLD_CP_ORIGINS: readonly FoldCpOrigin[] = ['cp', 'fold', 'ori', 'orh', 'sample', 'edit_folded_figure', 'project_cp'];
+/**
+ * Turn a 3D state in 3D: the view only, a tilt of its home camera that moves
+ * no paper. Only a 3D state takes one; the engine refuses it on flat paper
+ * (`flat_parent`), which is turned over or rotated instead.
+ */
+export interface FoldRotate3dOp {
+  kind: 'rotate-3d';
+  turn: FoldTurn3d;
+}
+
+/**
+ * Whether `value` is a 3D turn's angle as a file keeps one: a finite number
+ * of degrees, more than −180 and at most 180, kept to a millionth as a
+ * rotation's exact angle is. A half turn is 180, never −180.
+ */
+export function isFoldTurn3dAngle(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value > -180 &&
+    value <= 180 &&
+    isTurnDegreesPrecise(value)
+  );
+}
+
+/** Where an imported crease pattern came from: a closed enum, never a file name (plan D16, D18). */
+export type FoldCpOrigin =
+  'cp' | 'fold' | 'ori' | 'orh' | 'sample' | 'edit_folded_figure' | 'project_cp';
+
+export const FOLD_CP_ORIGINS: readonly FoldCpOrigin[] = [
+  'cp',
+  'fold',
+  'ori',
+  'orh',
+  'sample',
+  'edit_folded_figure',
+  'project_cp',
+];
 
 /**
  * Import CP: an authoritative snapshot, optionally linked to a project CP. The crease pattern and its
@@ -315,6 +480,196 @@ export interface FoldCpJumpOp {
   origin: FoldCpOrigin;
   /** Project-local source. Replay always uses cpJson and orderJson, never the live source. */
   source?: { documentId: string; revision: string; region?: RegionReference };
+  /**
+   * How far the step's view turns, degrees clockwise on screen, from the
+   * view of the step it lands after — after `turnedOver` — in (−180, 180]:
+   * the Layer order dialog's Rotate on the import, so no rotate step need
+   * follow it. Left out for none, as every step from before it.
+   */
+  turnDeg?: number;
+  /**
+   * The step's view is turned over side to side from the view of the step
+   * it lands after, as a Turn over step turns it, before `turnDeg` turns it:
+   * the Layer order dialog showed the import from the other side at Apply
+   * (`implementation-plans/fold-import-dialog-side.md`), so no Turn over
+   * step need follow it. Left out for none, as every step from before it; a
+   * build from before it reads the key as unknown and keeps the step locked,
+   * so it is never shown from the side the dialog did not show. Never with
+   * `spatial`.
+   */
+  turnedOver?: true;
+  /**
+   * The face the step holds still, by a point of it in the sheet frame (y
+   * up, as `orderJson`'s witnesses): a spot picked in Edit, kept by the
+   * import that held it (`implementation-plans/hold-still-face.md`, build
+   * decision 12). When the pattern lands on the flat sheet the sequence
+   * starts from, the face under it stays where the sheet has it, in place
+   * of the face under the sheet's middle — whether it lands flat or in 3D
+   * (`spatial`); after any other step the engine does not use it, and the
+   * model continues from that step. Left out for the middle, as every step
+   * from before it. A build from before it reads the key as unknown and
+   * keeps the step locked, so it is never misread.
+   */
+  heldAt?: SheetPoint;
+  /**
+   * Which side of the root face faces the viewer when the import lands after
+   * a 3D state, whose root keeps its place while its plane becomes the table
+   * (`implementation-plans/fold-3d-folds.md`, D5 and D6) — with the step's
+   * view turned over, that side faces −z: the side that faced the camera
+   * when the step was made. Left out after a flat state, as every import
+   * before it.
+   */
+  up?: FoldPaperSide;
+  /**
+   * The step lands a 3D state (`implementation-plans/fold-3d-folds.md`,
+   * Import CP of a pattern with fold angles): `cpJson` keeps the fold angles
+   * of its creases short of flat, and `orderJson` holds the side of every
+   * pair of faces lying in one plane and overlapping, which replay reads back
+   * with no search. Left out for a flat landing, as every import before it;
+   * a build that does not know it locks the step and its subtree rather than
+   * fold it flat. Never with `turnDeg`: the Layer order dialog never turns a
+   * 3D import, and the reader locks one that says both.
+   */
+  spatial?: true;
+}
+
+/**
+ * Adjust order (`implementation-plans/fold-adjust-order.md`): the parent's
+ * paper exactly as it is — every crease, the shape and the pose — with its
+ * layers in another order, chosen in the Layer order dialog. Only the order
+ * is stored, as Import CP's `orderJson` stores one: every pair, faces named
+ * by interior sheet-point witnesses. No turn and no side: the dialog's
+ * Rotate is hidden for it, and its Front/Back only looks at the paper.
+ *
+ * A build from before it reads the kind as unknown and keeps the step
+ * locked, verbatim (`FoldLockedStep`), so it is never misread.
+ */
+export interface FoldAdjustOrderOp {
+  kind: 'adjust-order';
+  orderJson: string;
+}
+
+/** What a Collapse makes of a crease: folded with a letter, or open (flat, remembering the letter it had). */
+export type FoldCollapseTo = 'mountain' | 'valley' | 'open';
+
+export const FOLD_COLLAPSE_TO: readonly FoldCollapseTo[] = ['valley', 'mountain', 'open'];
+
+/** One stretch of the parent's creases, by its sheet ends, and what it becomes. */
+export interface FoldCollapseCrease {
+  a: SheetPoint;
+  b: SheetPoint;
+  to: FoldCollapseTo;
+  /** How far it folds, in degrees, when short of flat: never with `to: 'open'` ({@link FoldCollapseOp}). */
+  angle?: number;
+}
+
+/** A new fold a Collapse adds: its sheet ends, and its letter from the sheet's front. */
+export interface FoldCollapseNewCrease {
+  a: SheetPoint;
+  b: SheetPoint;
+  to: 'mountain' | 'valley';
+  /** How far it folds, in degrees, when short of flat ({@link FoldCollapseOp}). */
+  angle?: number;
+}
+
+/**
+ * Edit's flat snap, in degrees (`Fold3dTolerances::DEFAULT.flat_snap_degrees`,
+ * the engine's `snaps_to_full`): a fold this close to 180° reads as a full
+ * one. The 3D pane's copy of Edit's tolerances (`FOLD_KERNEL_TOLERANCES`)
+ * holds the same bar; it is spelled again here because the document does not
+ * read the canvas.
+ */
+export const FOLD_FLAT_SNAP_DEGREES = 1e-6;
+
+/**
+ * Whether `degrees` is an angle a Collapse stores on a fold
+ * (`implementation-plans/fold-collapse-fold-angles.md`, D5): spelled as a
+ * step stores one (`canonicalFoldAngle` keeps it), above 0°, and short of
+ * flat by more than Edit's flat snap, so the engine reads it as a fold short
+ * of flat and never as a full one.
+ */
+export function isCollapseFoldAngle(degrees: number): boolean {
+  return (
+    canonicalFoldAngle(degrees) === degrees && degrees > 0 && 180 - degrees > FOLD_FLAT_SNAP_DEGREES
+  );
+}
+
+/** A new flat line a Collapse adds, and the letter it remembers, as a precrease does. */
+export interface FoldCollapseNewMark {
+  a: SheetPoint;
+  b: SheetPoint;
+  letter: 'mountain' | 'valley';
+}
+
+/**
+ * Collapse (`implementation-plans/fold-collapse-existing-creases.md`,
+ * `implementation-plans/fold-collapse-new-creases.md`): the parent collapsed
+ * along creases it has and new ones drawn on it. Only what changes is stored
+ * — each stretch of the parent's creases by its sheet ends (never an id,
+ * which renumbers) and what it becomes, and each new fold and new flat line
+ * by its sheet ends and letter — with the order chosen, stored as the order
+ * itself (`orderJson`, every pair by witnesses, as `adjust-order` stores
+ * one). Every replay derives the crease pattern from the parent again, so an
+ * earlier step that changes is followed.
+ *
+ * A new line is stored as the stretches of sheet it creases, worked out when
+ * it was drawn (through every layer or the top one), so a replay folds
+ * exactly what was drawn. `creases` may be empty when the step adds lines;
+ * `newCreases` and `newMarks` are written only when they have entries, so a
+ * step that adds no line keeps the bytes, and the `fh1` digest, it always had.
+ *
+ * A fold short of flat stores how far it folds on its own entry, `creases`
+ * or `newCreases` (`angle`, `isCollapseFoldAngle`;
+ * `implementation-plans/fold-collapse-fold-angles.md`, D5), and the step then
+ * lands 3D, its `orderJson` the 3D order the engine found. An entry with no
+ * angle folds flat, as every Collapse before angles did; no flag says the
+ * step is 3D, so those keep their bytes and digest. Never on `newMarks`, nor
+ * on a crease left open; a build from before angles reads the key as a newer
+ * build's and keeps the step locked.
+ *
+ * Not the linked Import CP from Edit's document (`fold/collapse`), which is
+ * a `cp-jump` with a `source` and a snapshot of its pattern.
+ *
+ * A build from before it reads the kind as unknown, and one from before new
+ * lines reads their keys as a newer build's; either keeps the step locked,
+ * verbatim (`FoldLockedStep`), so it is never misread.
+ */
+export interface FoldCollapseOp {
+  kind: 'collapse';
+  creases: readonly FoldCollapseCrease[];
+  newCreases?: readonly FoldCollapseNewCrease[];
+  newMarks?: readonly FoldCollapseNewMark[];
+  /**
+   * The paper the step holds still, by a point of it in the sheet frame (y
+   * up, as `orderJson`'s witnesses; `implementation-plans/fold-collapse-hold-still.md`):
+   * the paper under it stays where the parent has it. The point picked with
+   * the window's Hold still pin, or, with none picked, the middle of the
+   * piece that leaves the most of the sheet where it was. A sheet point,
+   * never a face, which Fold Insert renumbers. Left out by every step from
+   * before it, which keeps the parent's root still, its bytes and its `fh1`
+   * digest; a build from before it reads the key as a newer build's and keeps
+   * the step locked.
+   */
+  heldAt?: SheetPoint;
+  orderJson: string;
+}
+
+/** What a Collapse is asked to do: the parent's creases it changes, and the new lines it adds. */
+export interface FoldCollapseNamed {
+  creases: readonly FoldCollapseCrease[];
+  newCreases: readonly FoldCollapseNewCrease[];
+  newMarks: readonly FoldCollapseNewMark[];
+}
+
+/** What a Collapse does to the paper: folds some of it, only opens folds, or only adds crease marks. */
+export type FoldCollapseEffect = 'folds' | 'unfolds' | 'marks';
+
+export function collapseEffect(
+  op: Pick<FoldCollapseOp, 'creases' | 'newCreases' | 'newMarks'>
+): FoldCollapseEffect {
+  if (op.newCreases?.length || op.creases.some((crease) => crease.to !== 'open')) return 'folds';
+  if (op.creases.length > 0) return 'unfolds';
+  return op.newMarks?.length ? 'marks' : 'folds';
 }
 
 // --- Compound folds (plan D4), one block per family -------------------------
@@ -330,6 +685,7 @@ export interface FoldCpJumpOp {
  * either, are its {@link FoldChoices}.
  */
 export interface FoldReverseOp extends FoldAlongLine {
+  plane?: FoldWorkingPlane;
   kind: 'inside-reverse' | 'outside-reverse';
 }
 
@@ -353,6 +709,7 @@ export const FOLD_CRIMP_KINDS: readonly FoldCrimpKind[] = ['inside', 'outside'];
  * an axiom. Its choices are the flaps' openings and the completion's.
  */
 export interface FoldCrimpOp extends FoldAlongLine {
+  plane?: FoldWorkingPlane;
   kind: 'crimp';
   second: FoldLineInput;
   crimp: FoldCrimpKind;
@@ -364,6 +721,7 @@ export interface FoldCrimpOp extends FoldAlongLine {
  * Its choice is the completion's.
  */
 export interface FoldTuckOp extends FoldAlongLine {
+  plane?: FoldWorkingPlane;
   kind: 'tuck';
   direction: FoldDirection;
   target: SheetPoint;
@@ -394,13 +752,22 @@ export type FoldModelDirection = readonly [number, number];
  * it. Only a drawn hinge is spelled, so every other squash reads and writes
  * as it always did; a build before it reads `hinge` as a key it does not
  * know and locks the step rather than squash the whole flap.
+ *
+ * A flap whose walls are several plies each — nested wraps on one spine —
+ * opens between its walls. `opening` opens it elsewhere: how many of its
+ * layers at the flap point, from the direction's side, lie above the
+ * opening (a depth at a sheet point, as a seed's `layers` is), spelled only
+ * when it is not between the walls. A build before it locks the step rather
+ * than open it between the walls.
  */
 export interface FoldSquashOp {
   kind: 'squash';
+  plane?: FoldWorkingPlane;
   flap: SheetPoint;
   target?: FoldModelDirection;
   direction: FoldDirection;
   hinge?: FoldLocatedLine;
+  opening?: number;
 }
 
 /**
@@ -425,6 +792,7 @@ export interface FoldSquashOp {
 export type FoldPetalOp = FoldPetalCreaseOp | FoldPetalEndsOp;
 
 interface FoldPetalFields {
+  plane?: FoldWorkingPlane;
   kind: 'petal';
   petal: SheetPoint;
   direction: FoldDirection;
@@ -442,18 +810,23 @@ export interface FoldPetalEndsOp extends FoldPetalFields {
 
 /** A petal fold's H as one shape: an existing crease at a sheet point, or the line through two sheet points. */
 export type FoldPetalHinge =
-  | { kind: 'crease'; at: SheetPoint }
-  | { kind: 'points'; from: SheetPoint; to: SheetPoint };
+  { kind: 'crease'; at: SheetPoint } | { kind: 'points'; from: SheetPoint; to: SheetPoint };
 
 export type FoldPetalHingeKind = FoldPetalHinge['kind'];
 
 /** H as the op names it. */
 export function petalHinge(op: FoldPetalOp): FoldPetalHinge {
-  return 'ends' in op ? { kind: 'points', from: op.ends[0], to: op.ends[1] } : { kind: 'crease', at: op.crease };
+  return 'ends' in op
+    ? { kind: 'points', from: op.ends[0], to: op.ends[1] }
+    : { kind: 'crease', at: op.crease };
 }
 
 /** The petal op that names H as `hinge` does. */
-export function petalOp(hinge: FoldPetalHinge, petal: SheetPoint, direction: FoldDirection): FoldPetalOp {
+export function petalOp(
+  hinge: FoldPetalHinge,
+  petal: SheetPoint,
+  direction: FoldDirection
+): FoldPetalOp {
   return hinge.kind === 'crease'
     ? { kind: 'petal', crease: hinge.at, petal, direction }
     : { kind: 'petal', ends: [hinge.from, hinge.to], petal, direction };
@@ -466,6 +839,7 @@ export function petalOp(hinge: FoldPetalHinge, petal: SheetPoint, direction: Fol
  * says and its fourth the other way, as the ridge the ear rises along.
  */
 export interface FoldRabbitEarOp {
+  plane?: FoldWorkingPlane;
   kind: 'rabbit-ear';
   corners: readonly [SheetPoint, SheetPoint, SheetPoint];
   emergent: FoldModelDirection;
@@ -489,6 +863,7 @@ export interface FoldRabbitEarOp {
  * is {@link FoldSwivelEdgeOp}, which alone has `via` ({@link isSwivelEdgeOp}).
  */
 export interface FoldSwivelOp {
+  plane?: FoldWorkingPlane;
   kind: 'swivel';
   vertex: SheetPoint;
   toward: readonly [SheetPoint, SheetPoint, SheetPoint];
@@ -520,6 +895,7 @@ export type FoldSwivelEdgeOp = FoldSwivelFreeOp | FoldSwivelOnFoldOp;
  * nearer), stored only when the folder took it.
  */
 export interface FoldSwivelFreeOp {
+  plane?: FoldWorkingPlane;
   kind: 'swivel';
   via: 'edge';
   pivot: SheetPoint;
@@ -547,6 +923,7 @@ export interface FoldSwivelFreeOp {
  * than fold it open.
  */
 export interface FoldSwivelOnFoldOp {
+  plane?: FoldWorkingPlane;
   kind: 'swivel';
   via: 'edge';
   fold: SheetPoint;
@@ -571,13 +948,57 @@ export interface FoldLocatedLine {
  * a swivel whose pair lies behind is made by turning the model over first.
  * Open, its strip folding up across the valley, unless `swivel` says
  * `'inside'`: the strip tucks under across the mountain.
+ *
+ * `valleyOn: 'behind'`: its valley is the crease on the layer behind the
+ * flap instead — the crease a diagram draws as the swivel's valley where it
+ * shows past the front layer's edge — and the front layer's crease between
+ * the valley and the mountain is computed. Written only then; a build before
+ * it reads it as a key it does not know and locks the step rather than fold
+ * the other swivel.
+ *
+ * `otherEnd`: a second swivel made with it, at the other end of a crease the
+ * two share — the valley across the layer in front, or the crease behind,
+ * run on to another folded edge (engine `compound::swivel_pair`) — named by
+ * its own valley and mountain, of the same kind. Written only when there is
+ * one; a build before it reads it as a key it does not know and locks the
+ * step rather than fold one swivel of the two.
  */
 export interface FoldSwivelValleyMountainOp {
+  plane?: FoldWorkingPlane;
   kind: 'swivel';
   via: 'valley-mountain';
   valley: FoldLocatedLine;
   mountain: FoldLocatedLine;
   swivel?: 'inside';
+  valleyOn?: 'behind';
+  otherEnd?: FoldSwivelOtherEnd;
+}
+
+/** The swivel at the other end of the crease two swivels share: its valley and its mountain, and the layer its valley is on. */
+export interface FoldSwivelOtherEnd {
+  valley: FoldLocatedLine;
+  mountain: FoldLocatedLine;
+  valleyOn?: 'behind';
+}
+
+/** The layer a swivel's valley is on: the one that faces the viewer, or the one behind it. */
+export type FoldSwivelValleyOn = 'front' | 'behind';
+
+/** The layers in the order the engine's answer lists them (`valleys`). */
+export const FOLD_SWIVEL_VALLEYS: readonly FoldSwivelValleyOn[] = ['front', 'behind'];
+
+/** The layer a swivel's valley is on, or its other end's: behind only where it says so. */
+export function swivelValleyOnOf(swivel: { valleyOn?: 'behind' }): FoldSwivelValleyOn {
+  return swivel.valleyOn === 'behind' ? 'behind' : 'front';
+}
+
+/** A swivel, or its other end, with its valley on the layer given: `valleyOn` spelled only behind. */
+export function withSwivelValleyOn<T extends { valleyOn?: 'behind' }>(
+  swivel: T,
+  valleyOn: FoldSwivelValleyOn
+): T {
+  const { valleyOn: _spelled, ...front } = swivel;
+  return (valleyOn === 'behind' ? { ...front, valleyOn } : front) as T;
 }
 
 /** Where a swivel on a folded edge puts the other layer's strip: on top, or tucked between the two layers. */
@@ -587,12 +1008,17 @@ export type FoldSwivelKind = 'open' | 'inside';
 export const FOLD_SWIVEL_KINDS: readonly FoldSwivelKind[] = ['open', 'inside'];
 
 /** A swivel op's kind: inside only on a folded edge that says so. */
-export function swivelKindOf(op: FoldSwivelOp | FoldSwivelEdgeOp | FoldSwivelValleyMountainOp): FoldSwivelKind {
+export function swivelKindOf(
+  op: FoldSwivelOp | FoldSwivelEdgeOp | FoldSwivelValleyMountainOp
+): FoldSwivelKind {
   return 'swivel' in op && op.swivel === 'inside' ? 'inside' : 'open';
 }
 
 /** A swivel on a folded edge of the kind given: `swivel` spelled only when inside. */
-export function withSwivelKind<T extends FoldSwivelOnFoldOp | FoldSwivelValleyMountainOp>(op: T, kind: FoldSwivelKind): T {
+export function withSwivelKind<T extends FoldSwivelOnFoldOp | FoldSwivelValleyMountainOp>(
+  op: T,
+  kind: FoldSwivelKind
+): T {
   const { swivel: _spelled, ...open } = op;
   return (kind === 'inside' ? { ...open, swivel: 'inside' } : open) as T;
 }
@@ -613,7 +1039,9 @@ export function isSwivelValleyMountainOp(op: FoldOp): op is FoldSwivelValleyMoun
 }
 
 /** Whether a swivel op's creases meet on a folded edge: by its edge there, or by its valley and mountain. */
-export function isFoldedSwivelOp(op: FoldOp): op is FoldSwivelOnFoldOp | FoldSwivelValleyMountainOp {
+export function isFoldedSwivelOp(
+  op: FoldOp
+): op is FoldSwivelOnFoldOp | FoldSwivelValleyMountainOp {
   return isSwivelOnFoldOp(op) || isSwivelValleyMountainOp(op);
 }
 
@@ -636,7 +1064,12 @@ export function vertexDirectionOf(op: FoldVertexOp): FoldDirection {
 
 export type FoldVertexOpKind = FoldVertexOp['kind'];
 
-export const FOLD_VERTEX_OP_KINDS: readonly FoldVertexOpKind[] = ['squash', 'petal', 'rabbit-ear', 'swivel'];
+export const FOLD_VERTEX_OP_KINDS: readonly FoldVertexOpKind[] = [
+  'squash',
+  'petal',
+  'rabbit-ear',
+  'swivel',
+];
 
 export function isVertexOp(op: FoldOp): op is FoldVertexOp {
   return (FOLD_VERTEX_OP_KINDS as readonly string[]).includes(op.kind);
@@ -651,6 +1084,7 @@ export function isVertexOp(op: FoldOp): op is FoldVertexOp {
  * its seed and `moving` name the tip and the side it lies on now.
  */
 export interface FoldSinkOp extends FoldAlongLine {
+  plane?: FoldWorkingPlane;
   kind: 'open-sink' | 'closed-sink' | 'unsink';
 }
 
@@ -705,12 +1139,32 @@ export interface FoldPleatPlacement {
   landing: FoldLanding;
   completion?: FoldCompletionChoice;
 }
+/**
+ * A pleat: `line` is its mountain, `second` its valley, both as the viewer
+ * sees them on the starting pose. One end moves:
+ *
+ * - by default the end beyond the valley line: the mountain folds first, its
+ *   moving side the one that holds the valley line, and the valley returns it;
+ * - with `end: 'mountain'` (Swap) the end beyond the mountain line: the
+ *   valley folds first, its moving side the one that holds the mountain line,
+ *   and the mountain returns it. The creases are the same either way; which
+ *   paper is carried is not, since a flap hinged beyond one line moves only
+ *   with what it is joined to there.
+ *
+ * `seed` and `moving` name the moving side of the line folded first, and
+ * `resolved` the placements of the first fold and of the return. `end` is
+ * written only when it is the mountain's; a build before it reads a key it
+ * does not know and locks the step rather than move the other end.
+ */
 export interface FoldPleatOp {
   kind: 'pleat';
+  plane?: FoldWorkingPlane;
   line: FoldLineInput;
   second: FoldLineInput;
   /** The valley construction's chosen root in the starting model frame. */
   secondRoot?: FoldModelLine;
+  /** The end beyond the mountain line moves; absent, the end beyond the valley line. */
+  end?: 'mountain';
   seed: FoldSeed;
   moving?: SheetPoint;
   /** Native placement choices for the first fold and the transported return fold. */
@@ -726,7 +1180,10 @@ export type FoldOp =
   | FoldCreaseOp
   | FoldTurnOp
   | FoldRotateOp
+  | FoldRotate3dOp
   | FoldCpJumpOp
+  | FoldAdjustOrderOp
+  | FoldCollapseOp
   | FoldReverseOp
   | FoldCrimpOp
   | FoldTuckOp
@@ -746,7 +1203,10 @@ export const FOLD_OP_KINDS: readonly FoldOpKind[] = [
   'refold',
   'turn',
   'rotate',
+  'rotate-3d',
   'cp-jump',
+  'adjust-order',
+  'collapse',
   'inside-reverse',
   'outside-reverse',
   'crimp',
@@ -759,7 +1219,104 @@ export const FOLD_OP_KINDS: readonly FoldOpKind[] = [
 
 /** The turn a turn or rotate step makes, as the Diagram's turn entries spell it (`lib/steps/turn`). */
 export function turnKindOf(op: FoldTurnOp | FoldRotateOp): TurnKind {
-  return op.kind === 'turn' ? { kind: 'turn-over', axis: op.axis } : { kind: 'rotate', rotate: op.rotate };
+  return op.kind === 'turn'
+    ? { kind: 'turn-over', axis: op.axis }
+    : { kind: 'rotate', rotate: op.rotate };
+}
+
+/** A step that turns the whole model and moves no paper: Turn over, Rotate, or a 3D turn. */
+export type FoldModelTurnOp = FoldTurnOp | FoldRotateOp | FoldRotate3dOp;
+
+/**
+ * Whether `op` turns the whole model rather than folding paper. A turn has no
+ * line, no number, no page of its own and no place among steps drawn as one,
+ * and the Diagram draws it between steps. This is the one question the path,
+ * the step pages, the engine's preview and the Diagram's cards and merges ask,
+ * so a new kind of turn is a turn to every one of them at once.
+ */
+export function isFoldTurnOp<Op extends { readonly kind: string }>(
+  op: Op
+): op is Op & FoldModelTurnOp {
+  return op.kind === 'turn' || op.kind === 'rotate' || op.kind === 'rotate-3d';
+}
+
+/**
+ * What landed a state, as {@link foldStepLandsAtTurnView} reads it: a step
+ * (`FoldStepNode`), or the step a tool is folding (its preview's op). A locked
+ * step has no op: this build cannot read it, so it lands nothing at the turn
+ * view.
+ */
+export interface FoldStateLanding {
+  readonly op?: { readonly kind: FoldOp['kind'] };
+}
+
+/**
+ * Whether the state step `landedBy` lands is seen at the turn view by default
+ * (`FOLD_TURN_VIEW`: from the front, 50° up, no lean): a 3D turn's, since the
+ * turn chose the model's front (`implementation-plans/fold-3d-hold-still.md`,
+ * L28). Every other state is seen at its default view (D9), read from the
+ * home after earlier turns. Every view that starts there — Fold's default
+ * view and Reset view, the strip's card of the state, Repeat's eye on it, a
+ * Diagram card's camera and its Pose's Reset (`foldStateHomeView`) — and the
+ * letters each reads ask it here, never by an op's kind, so a strip card and
+ * its Diagram card see one state one way.
+ */
+export function foldStepLandsAtTurnView(landedBy: FoldStateLanding | null | undefined): boolean {
+  return landedBy?.op?.kind === 'rotate-3d';
+}
+
+/**
+ * A 3D turn's parts as its words say them (`formatTurnDegrees`): each to a
+ * hundredth of a degree, −0 as 0, and −180 — the same turn as 180, which a
+ * part that rounds there must read as — as 180, the one a turn stores.
+ */
+export function foldTurn3dAsSaid(turn: FoldTurn3d): FoldTurn3d {
+  const said = (degrees: number): number => {
+    const rounded = roundTurnDegrees(degrees);
+    return rounded === -180 ? 180 : rounded === 0 ? 0 : rounded;
+  };
+  return {
+    frontBack: said(turn.frontBack),
+    leftRight: said(turn.leftRight),
+    spin: said(turn.spin),
+  };
+}
+
+/**
+ * A 3D turn that is a 2D turn, as that turn, or null for one that is not
+ * (`implementation-plans/fold-3d-hold-still.md`, section 8, L19). Only a turn
+ * of one part is one, about the table's axes: spin alone rotates the model
+ * counterclockwise by its angle, seen from above, as a 2D Rotate turns the
+ * sheet on the table; left/right 180 turns it over side to side, about the
+ * vertical; front/back 180 turns it over top to bottom. A turn of two parts,
+ * or a tilt by another angle, has no 2D symbol and is drawn and said as
+ * itself.
+ *
+ * Read as its words say it ({@link foldTurn3dAsSaid}), so a turn whose
+ * sentence is a 2D turn's is one to every surface — its label, its badge,
+ * its Diagram card — and never a 2D turn in words and a picture on a card.
+ */
+export function foldTurn3dKind(turn: FoldTurn3d): TurnKind | null {
+  const { frontBack, leftRight, spin } = foldTurn3dAsSaid(turn);
+  if (frontBack === 0 && leftRight === 0) {
+    const rotate = turnRotationOfDegrees(spin, 'ccw');
+    return rotate ? { kind: 'rotate', rotate } : null;
+  }
+  if (frontBack === 0 && spin === 0)
+    return leftRight === 180 ? { kind: 'turn-over', axis: 'vertical' } : null;
+  if (leftRight === 0 && spin === 0)
+    return frontBack === 180 ? { kind: 'turn-over', axis: 'horizontal' } : null;
+  return null;
+}
+
+/**
+ * The 2D turn a turn step draws as, as the Diagram's turn entries spell it:
+ * Turn over's and Rotate's always, and a 3D turn's when it is one
+ * ({@link foldTurn3dKind}); null for any other 3D turn, which the Diagram
+ * draws as a picture and words, not a symbol (L19).
+ */
+export function foldTurnKind(op: FoldModelTurnOp): TurnKind | null {
+  return op.kind === 'rotate-3d' ? foldTurn3dKind(op.turn) : turnKindOf(op);
 }
 
 // ---------------------------------------------------------------------------
@@ -824,8 +1381,7 @@ export const FOLD_MARK_MAX_PARTS = 32;
  * Edit's exact ratio `s : t`, `s` the part next to `from`.
  */
 export type FoldDivide =
-  | { mode: 'count'; parts: number }
-  | { mode: 'ratio'; ratio: OristudioCpRatioExpression };
+  { mode: 'count'; parts: number } | { mode: 'ratio'; ratio: OristudioCpRatioExpression };
 
 /**
  * A Divide-line mark (plan D6): a reference annotation, made on a node — or
@@ -951,6 +1507,8 @@ export interface FoldSequenceDocument {
    * Optional only for documents built by hand, which draw in the default.
    */
   style?: ResolvedDocumentPaperStyle;
+  /** Snapshot of this sequence's initial display recipe. Absent in legacy files means off. */
+  defaultSpread?: import('../../cp-workspace/folded/foldedLayerSpread').LayerSpreadOptions | 'off';
   /**
    * Reserved for per-sequence `PaperStyleOverrides` (plan D7, D11): never
    * written by this build, carried verbatim when a file holds one.
@@ -958,7 +1516,10 @@ export interface FoldSequenceDocument {
   appearance?: Readonly<Record<string, unknown>>;
   /** Marks made on the flat sheet, visible to every step. */
   sheetMarks?: readonly FoldMarkEntry[];
-  /** Flat and parent-linked; siblings in the order they were made. */
+  /**
+   * Flat and parent-linked; siblings in the order they were made, but that a
+   * step Insert put in takes the slot of the step it went in before.
+   */
   steps: readonly FoldStepNode[];
   /** Sequence-level keys a newer build wrote, carried verbatim and written back after this build's own (plan D7). */
   carried?: Readonly<Record<string, unknown>>;
@@ -970,6 +1531,13 @@ export interface FoldSequenceDocument {
  * diagram is.
  */
 export const FOLD_DEFAULT_PAPER_STYLE: ResolvedDocumentPaperStyle = DEFAULT_DOCUMENT_PAPER_STYLE;
+
+/** The style a sequence keeps, or the default for one that has none yet (or for no sequence). */
+export function foldStoredPaperStyle(
+  document: FoldSequenceDocument | null | undefined
+): ResolvedDocumentPaperStyle {
+  return document?.style ?? FOLD_DEFAULT_PAPER_STYLE;
+}
 
 /** A new, empty sequence. */
 export function createFoldSequence(
@@ -983,6 +1551,7 @@ export function createFoldSequence(
     title,
     paper,
     style: FOLD_DEFAULT_PAPER_STYLE,
+    defaultSpread: 'off',
     steps: [],
   };
 }

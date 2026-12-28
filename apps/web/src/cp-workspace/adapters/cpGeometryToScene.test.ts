@@ -22,19 +22,21 @@ import {
   ORISTUDIO_CP_FOLD_ANGLE_DISPLAYS,
 } from '../../lib/creasePatternViewport';
 import {
+  cpLineDrawLayer,
   cpLineStyleDashPatterns,
   cpLineStyleDashSlot,
   HINT_DASH_SLOT,
 } from '../../lib/oristudioCpLineStyle';
 import type { Rgba } from '../renderer/types';
-import type { CpLineAppearance } from './cpLineStyle';
+import type { CpAuxLineView, CpLineAppearance } from './cpLineStyle';
 import {
   cpSnapshotToScene,
   translationMatrix,
   type CpSelectionStyle,
   type CpTransformPreview,
 } from './cpSnapshotToScene';
-import { cpGeometryStrokesToScene } from './cpGeometryToScene';
+import { cpGeometryStrokesToScene, cpPatchMovedStrokes } from './cpGeometryToScene';
+import type { CpAffineMatrix } from './cpSnapshotToScene';
 
 beforeAll(initCpWasm);
 
@@ -121,6 +123,49 @@ describe('cpGeometryStrokesToScene parity with cpSnapshotToScene', () => {
       cpGeometryStrokesToScene(transport, appearanceFor, DASH_PATTERNS).strokes
     );
   });
+
+  // Edit's look: Oriedita's paint layers and an aux view, so the gate covers the
+  // painting order, the aux width and hidden aux lines too.
+  const editAppearanceFor =
+    (aux: CpAuxLineView) =>
+    (name: string): CpLineAppearance => ({
+      ...appearanceFor(name),
+      layer: cpLineDrawLayer(name),
+      ...(name === 'Cyan3' ? { widthMul: aux.widthMul, hidden: !aux.visible } : {}),
+    });
+
+  it('the battery mixes paint layers, so the layered gate below is not vacuous', () => {
+    const colors = new Set(segmentsInput().map((seg) => seg.color));
+    for (const color of ['Cyan3', 'Blue2', 'Red1', 'Black0']) expect(colors).toContain(color);
+    const plain = cpGeometryStrokesToScene(transport, appearanceFor, DASH_PATTERNS).strokes;
+    const layered = cpGeometryStrokesToScene(
+      transport,
+      editAppearanceFor({ widthMul: 1, visible: true }),
+      DASH_PATTERNS
+    ).strokes;
+    expect(Array.from(layered.a)).not.toEqual(Array.from(plain.a));
+  });
+
+  for (const aux of [
+    { widthMul: 0.75, visible: true },
+    { widthMul: 0.5, visible: false },
+  ]) {
+    it(`painted in Edit's layers (aux ${aux.widthMul}, ${aux.visible ? 'shown' : 'hidden'})`, () => {
+      const look = editAppearanceFor(aux);
+      const selection: CpSelectionStyle = {
+        selected: new Set([1, 3, 7, structured.crease_pattern.line_segments.length]),
+        color: [0.9, 0.1, 0.2, 1],
+        widthMul: 2.5,
+      };
+      const foldAngle = { display: ORISTUDIO_CP_FOLD_ANGLE_DISPLAYS[0], anchor: ANCHOR };
+      expectStrokesEqual(
+        cpSnapshotToScene(segmentsInput(), look, DASH_PATTERNS, selection, undefined, foldAngle)
+          .strokes,
+        cpGeometryStrokesToScene(transport, look, DASH_PATTERNS, selection, undefined, foldAngle)
+          .strokes
+      );
+    });
+  }
 
   it('with a selection highlight', () => {
     const selection: CpSelectionStyle = {
@@ -314,6 +359,210 @@ describe('cpGeometryStrokesToScene parity with cpSnapshotToScene', () => {
       cpSnapshotToScene(segmentsInput(), appearanceFor, DASH_PATTERNS, selection, move).strokes,
       cpGeometryStrokesToScene(transport, appearanceFor, DASH_PATTERNS, selection, move).strokes
     );
+  });
+
+  describe('a move preview patched to another matrix', () => {
+    /** Every byte of every buffer, so a patch is held to exactly a fresh build. */
+    const bytesOf = (strokes: ReturnType<typeof cpGeometryStrokesToScene>['strokes']) => ({
+      count: strokes.count,
+      dashPatterns: strokes.dashPatterns,
+      ...Object.fromEntries(
+        (['a', 'b', 'color', 'widthMul', 'dashSlot'] as const).map((key) => {
+          const array = strokes[key] ?? new Float32Array();
+          return [
+            key,
+            Array.from(new Uint8Array(array.buffer, array.byteOffset, array.byteLength)),
+          ];
+        })
+      ),
+    });
+
+    const c = Math.cos(Math.PI / 5) * 0.8;
+    const s = Math.sin(Math.PI / 5) * 0.8;
+    const MATRICES: CpAffineMatrix[] = [
+      translationMatrix({ x: 12.5, y: -3.25 }),
+      [c, -s, s, c, 3.125, -7.5],
+      translationMatrix({ x: -0.1, y: 1e-7 }),
+    ];
+
+    /** Moves as each gesture makes them; the matrix is filled in per pass. */
+    const shapes = (): Omit<CpTransformPreview, 'matrix'>[] => {
+      const hinted = hintedIds();
+      const last = structured.crease_pattern.line_segments.length;
+      return [
+        // Move and the selection drag: whole creases, hinted ones among them,
+        // with one end held by a pin.
+        { ids: new Set([2, 4, hinted[0], hinted[1], last]), heldEndpoints: new Set([(4 - 1) * 2]) },
+        // Move Vertex: single ends of creases, nothing moving whole.
+        {
+          ids: new Set(),
+          endpoints: new Set([(hinted[0] - 1) * 2, (hinted[1] - 1) * 2 + 1, 0, 5, 2 * 2 + 1]),
+        },
+      ];
+    };
+
+    it('comes out byte for byte as building with that matrix does', () => {
+      const look = editAppearanceFor({ widthMul: 0.75, visible: true });
+      const foldAngle = { display: ORISTUDIO_CP_FOLD_ANGLE_DISPLAYS[0], anchor: ANCHOR };
+      const selection: CpSelectionStyle = {
+        selected: new Set([2, 4, 9]),
+        color: [0.1, 0.8, 0.3, 1],
+        widthMul: 2,
+      };
+      for (const shape of shapes()) {
+        for (const selected of [undefined, selection]) {
+          for (const replaced of [undefined, new Set([3, 4])]) {
+            for (const from of MATRICES) {
+              for (const to of MATRICES) {
+                if (from === to) continue;
+                const build = (matrix: CpAffineMatrix) =>
+                  cpGeometryStrokesToScene(
+                    transport,
+                    look,
+                    DASH_PATTERNS,
+                    selected,
+                    { ...shape, matrix },
+                    foldAngle,
+                    replaced
+                  );
+                const patched = build(from);
+                cpPatchMovedStrokes(patched.strokes, transport, patched.moves, to);
+                expect(bytesOf(patched.strokes)).toEqual(bytesOf(build(to).strokes));
+              }
+            }
+          }
+        }
+      }
+    });
+
+    it('has moved creases and their hint overlays to rewrite, so the gate is not vacuous', () => {
+      const look = editAppearanceFor({ widthMul: 0.75, visible: true });
+      const [whole, ends] = shapes();
+      const wholeMoves = cpGeometryStrokesToScene(transport, look, DASH_PATTERNS, undefined, {
+        ...whole,
+        matrix: MATRICES[0],
+      }).moves;
+      const endMoves = cpGeometryStrokesToScene(transport, look, DASH_PATTERNS, undefined, {
+        ...ends,
+        matrix: MATRICES[0],
+      }).moves;
+      expect(wholeMoves.slots).toHaveLength(5);
+      // The held end stays: crease 4 moves only its `b`.
+      expect(wholeMoves.ends[wholeMoves.lines.indexOf(4 - 1)]).toBe(2);
+      expect(wholeMoves.overlays).toHaveLength(2);
+      expect(endMoves.overlays).toHaveLength(2);
+      // Edit paints in layers, so slots are not lines: the patch must follow the order.
+      expect(wholeMoves.slots).not.toEqual(wholeMoves.lines);
+    });
+  });
+
+  describe('a scene reselected for another selected set', () => {
+    const bytesOf = (strokes: ReturnType<typeof cpGeometryStrokesToScene>['strokes']) => ({
+      count: strokes.count,
+      dashPatterns: strokes.dashPatterns,
+      ...Object.fromEntries(
+        (['a', 'b', 'color', 'widthMul', 'dashSlot'] as const).map((key) => {
+          const array = strokes[key] ?? new Float32Array();
+          return [
+            key,
+            Array.from(new Uint8Array(array.buffer, array.byteOffset, array.byteLength)),
+          ];
+        })
+      ),
+    });
+    const style = { color: [0.9, 0.1, 0.2, 1] as Rgba, widthMul: 2.5 };
+    /** Ids of creases with no direction hint, the ones a reselect can restyle. */
+    const plainIds = () => {
+      const hinted = new Set(hintedIds());
+      return segmentsInput()
+        .map((_, index) => index + 1)
+        .filter((id) => !hinted.has(id));
+    };
+
+    it('restyles exactly as building with the new set does', () => {
+      const plain = plainIds();
+      const last = structured.crease_pattern.line_segments.length;
+      const pick = (...at: number[]) => at.map((k) => plain[k % plain.length]);
+      // Sets that grow, shrink, swap and empty, with ids no line has among them.
+      const sets: ReadonlySet<number>[] = [
+        new Set(),
+        new Set(pick(0, 3, 7)),
+        new Set([...pick(3, 7, 11, 40), 0, last + 5, 2.5]),
+        new Set(pick(1, 2, 90, 91, 92)),
+        new Set(pick(7)),
+      ];
+      const looks = [
+        { look: appearanceFor, replaced: undefined, foldAngle: undefined },
+        {
+          look: editAppearanceFor({ widthMul: 0.5, visible: false }),
+          replaced: new Set(pick(3, 90)),
+          foldAngle: { display: ORISTUDIO_CP_FOLD_ANGLE_DISPLAYS[1], anchor: ANCHOR },
+        },
+      ];
+      for (const { look, replaced, foldAngle } of looks) {
+        const build = (selected: ReadonlySet<number>) =>
+          cpGeometryStrokesToScene(
+            transport,
+            look,
+            DASH_PATTERNS,
+            { ...style, selected },
+            undefined,
+            foldAngle,
+            replaced
+          );
+        for (const from of sets) {
+          const scene = build(from);
+          // Twice over, so a scene already restyled restyles again correctly.
+          for (const to of [...sets, from]) {
+            expect(scene.reselect(to)).not.toBeNull();
+            expect(bytesOf(scene.strokes)).toEqual(bytesOf(build(to).strokes));
+          }
+        }
+      }
+    });
+
+    it('returns the slots it rewrote, where a layered build painted those lines', () => {
+      const look = editAppearanceFor({ widthMul: 0.75, visible: true });
+      const build = (selected: ReadonlySet<number>) =>
+        cpGeometryStrokesToScene(transport, look, DASH_PATTERNS, { ...style, selected });
+      const plain = plainIds();
+      const from = new Set(plain.slice(0, 3));
+      const to = new Set(plain.slice(2, 6));
+      const scene = build(from);
+      const before = build(from).strokes;
+      const slots = scene.reselect(to) ?? [];
+      // Lines 1, 2 left and 4, 5, 6 came: five slots, and every other one as it was.
+      expect(new Set(slots).size).toBe(5);
+      const rewritten = new Set(slots);
+      for (let slot = 0; slot < scene.strokes.count; slot++) {
+        if (rewritten.has(slot)) continue;
+        expect(scene.strokes.color.slice(slot * 4, slot * 4 + 4)).toEqual(
+          before.color.slice(slot * 4, slot * 4 + 4)
+        );
+        expect(scene.strokes.widthMul[slot]).toBe(before.widthMul[slot]);
+      }
+      // Layered, so a slot is not its line's index: the slots came from the order.
+      expect(slots).not.toEqual([...to, ...from].map((id) => id - 1));
+    });
+
+    it('leaves a hinted crease to a build, writing nothing', () => {
+      const build = (selected: ReadonlySet<number>) =>
+        cpGeometryStrokesToScene(transport, appearanceFor, DASH_PATTERNS, {
+          ...style,
+          selected,
+        });
+      const scene = build(new Set());
+      const before = bytesOf(scene.strokes);
+      expect(scene.reselect(new Set([plainIds()[0], hintedIds()[0]]))).toBeNull();
+      expect(bytesOf(scene.strokes)).toEqual(before);
+      // ...and it still restyles from the set it was styled for, not the refused one.
+      expect(scene.reselect(new Set([plainIds()[0]]))).toHaveLength(1);
+    });
+
+    it('cannot restyle a build that had no selection style', () => {
+      const scene = cpGeometryStrokesToScene(transport, appearanceFor, DASH_PATTERNS);
+      expect(scene.reselect(new Set([plainIds()[0]]))).toBeNull();
+    });
   });
 
   describe('the direction hint, drawn as a second stroke', () => {

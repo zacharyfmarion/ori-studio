@@ -10,7 +10,19 @@ function bookLandmarks(visible: [number, number][] = [[0, 1]]): FoldLandmarks {
   return {
     points: [],
     lines: [{ line: { n: [1, 0], d: 0.5 }, segments: [0], visible: true }],
-    segments: [{ edge: 6, kind: 'bend', sheet: { a: [0.5, 0], b: [0.5, 1] }, at: [[0.5, 0], [0.5, 1]], line: 0, visible }],
+    segments: [
+      {
+        edge: 6,
+        kind: 'bend',
+        sheet: { a: [0.5, 0], b: [0.5, 1] },
+        at: [
+          [0.5, 0],
+          [0.5, 1],
+        ],
+        line: 0,
+        visible,
+      },
+    ],
   };
 }
 
@@ -19,14 +31,22 @@ const s = Math.sin(Math.PI / 8);
 const c = Math.cos(Math.PI / 8);
 const valley = { n: [c, s] as [number, number], d: c * 0.5 + s * 0.3 };
 
-const inks = { accent: [0, 0, 1, 1] as [number, number, number, number], outline: [1, 1, 1, 1] as [number, number, number, number] };
+const inks = {
+  accent: [0, 0, 1, 1] as [number, number, number, number],
+  outline: [1, 1, 1, 1] as [number, number, number, number],
+};
 
 describe('a swivel’s meeting points', () => {
   it('are where its valley crosses a folded edge the pane shows, exactly', () => {
     const index = foldPickIndex(bookScene(), bookLandmarks(), []);
     const [meeting, ...rest] = swivelMeetings(index, valley);
     expect(rest).toEqual([]);
-    expect(meeting?.pick).toMatchObject({ kind: 'point', pane: 'folded', provenance: 'fold', mark: null });
+    expect(meeting?.pick).toMatchObject({
+      kind: 'point',
+      pane: 'folded',
+      provenance: 'fold',
+      mark: null,
+    });
     // On the valley and on the folded edge to the last bit: the engine meets the two lines there.
     const [x, y] = meeting?.pick.sheet ?? [NaN, NaN];
     expect(Math.abs(c * x + s * y - valley.d)).toBeLessThan(1e-15);
@@ -39,16 +59,23 @@ describe('a swivel’s meeting points', () => {
   it('are where a layer’s edge crosses the folded edge, though the engine’s shown stretch starts just past it', () => {
     // A layer on top hides the folded edge below y = 0.3, its edge crossing
     // there at 45°: the engine, measuring the stretch a probe inside the
-    // edge's layers, shows it from 1e-4 above the crossing.
-    const [meeting, ...rest] = swivelMeetings(foldPickIndex(bookScene(), bookLandmarks([[0.3001, 1]]), []), valley);
+    // edge's layers, shows it from 1e-5 above the crossing.
+    const [meeting, ...rest] = swivelMeetings(
+      foldPickIndex(bookScene(), bookLandmarks([[0.30001, 1]]), []),
+      valley
+    );
     expect(rest).toEqual([]);
     expect(meeting?.pick.sheet[1]).toBeCloseTo(0.3, 14);
     // Farther under it than the engine's slack, half its minimum feature: none.
-    expect(swivelMeetings(foldPickIndex(bookScene(), bookLandmarks([[0.3006, 1]]), []), valley)).toEqual([]);
+    expect(
+      swivelMeetings(foldPickIndex(bookScene(), bookLandmarks([[0.30006, 1]]), []), valley)
+    ).toEqual([]);
   });
 
   it('are none where a layer hides the folded edge, or past its ends', () => {
-    expect(swivelMeetings(foldPickIndex(bookScene(), bookLandmarks([[0.5, 1]]), []), valley)).toEqual([]);
+    expect(
+      swivelMeetings(foldPickIndex(bookScene(), bookLandmarks([[0.5, 1]]), []), valley)
+    ).toEqual([]);
     const past = { n: [c, s] as [number, number], d: c * 0.5 + s * 1.2 };
     expect(swivelMeetings(foldPickIndex(bookScene(), bookLandmarks(), []), past)).toEqual([]);
   });
@@ -71,8 +98,22 @@ describe('a swivel’s meeting points', () => {
 
   it('are dotted while the mountain is located, the valley taken, and for no other tool', () => {
     const index = foldPickIndex(bookScene(), bookLandmarks(), []);
-    const line = { line: { via: 'free' as const, through: [[0.5, 0.3], [0.6, 0.06]] as [[number, number], [number, number]] }, sceneLine: valley };
-    const swivel: FoldToolState = { ...FOLD_TOOL_INITIAL, tool: 'swivel', swivelInput: 'valley-mountain', takenLine: line };
+    const line = {
+      line: {
+        via: 'free' as const,
+        through: [
+          [0.5, 0.3],
+          [0.6, 0.06],
+        ] as [[number, number], [number, number]],
+      },
+      sceneLine: valley,
+    };
+    const swivel: FoldToolState = {
+      ...FOLD_TOOL_INITIAL,
+      tool: 'swivel',
+      swivelInput: 'valley-mountain',
+      takenLine: line,
+    };
     const marks = swivelMeetingMarks(index, swivel, inks);
     expect(marks?.dots).toHaveLength(1);
     expect(marks?.dots[0]?.at.x).toBe(0.5);

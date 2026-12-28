@@ -26,10 +26,7 @@ import type { SymmetryAxis } from './symmetryGeometry';
 
 /** Matches the kernel's `SymmetryAxis`, named for the normalized unit sheet. */
 export type OptimizerSymmetryAxis =
-  | 'verticalHalf'
-  | 'horizontalHalf'
-  | 'mainDiagonal'
-  | 'antiDiagonal';
+  'verticalHalf' | 'horizontalHalf' | 'mainDiagonal' | 'antiDiagonal';
 
 export interface OptimizerSymmetryPayload {
   axis: OptimizerSymmetryAxis;
@@ -212,7 +209,9 @@ export function resolveOptimizerSymmetry(
       ok: false,
       problem: {
         kind: 'unpaired',
-        names: unresolved.map((id) => leaves.find((vertex) => vertex.id === id)?.name || String(id)),
+        names: unresolved.map(
+          (id) => leaves.find((vertex) => vertex.id === id)?.name || String(id)
+        ),
       },
     };
   }

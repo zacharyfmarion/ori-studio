@@ -1,12 +1,20 @@
-import { act, useEffect } from 'react';
+import { act, StrictMode, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useWorkspaceStore } from '../store/workspaceStore';
 import type { SimulatorPullStart } from './pickQuery';
 import { EMPTY_PIN_SET, type PinSet } from './tools/pinSet';
-import type { SimulatorHandChange, SimulatorToolSnapshot, SimulatorToolState } from './tools/toolState';
+import type {
+  SimulatorHandChange,
+  SimulatorToolSnapshot,
+  SimulatorToolState,
+} from './tools/toolState';
 import type { SimulatorGesture } from './tools/types';
-import type { SimulatorFrameView, SimulatorModelView, SimulatorPinOutcome } from './useSimulatorRuntime';
+import type {
+  SimulatorFrameView,
+  SimulatorModelView,
+  SimulatorPinOutcome,
+} from './useSimulatorRuntime';
 import type { SimulatorViewportHandle } from './SimulatorViewport';
 import type { SimulatorRuntime } from './useSimulatorRuntime';
 import {
@@ -43,7 +51,12 @@ const BOX: SimulatorGesture = {
   shift: false,
   touch: false,
 };
-const CLICK: SimulatorGesture = { kind: 'click', point: { x: 5, y: 5 }, shift: false, touch: false };
+const CLICK: SimulatorGesture = {
+  kind: 'click',
+  point: { x: 5, y: 5 },
+  shift: false,
+  touch: false,
+};
 const SHIFT_CLICK: SimulatorGesture = { ...CLICK, shift: true };
 
 /** What a Diagram step would scope its pins by. */
@@ -70,7 +83,10 @@ function fakeRuntime(extra: Partial<SimulatorToolsRuntime> = {}): SimulatorTools
     model: model(),
     gpuActive: true,
     pickFaces: vi.fn(async () => [] as number[]),
-    setPinnedFaces: vi.fn(async (): Promise<SimulatorPinOutcome | null> => ({ applied: 1, dropped: 0 })),
+    setPinnedFaces: vi.fn(async (): Promise<SimulatorPinOutcome | null> => ({
+      applied: 1,
+      dropped: 0,
+    })),
     beginPull: vi.fn(async (): Promise<SimulatorPullStart | null> => 'pulling'),
     movePull: vi.fn(),
     endPull: vi.fn(async () => ({ movedCreases: 4 })),
@@ -84,7 +100,10 @@ function fakeRuntime(extra: Partial<SimulatorToolsRuntime> = {}): SimulatorTools
  * pins, per step. Counts what the binding asks of it.
  */
 function fakeToolState(initialTool: SimulatorToolSnapshot['activeToolId'] = 'pin') {
-  let snapshot: SimulatorToolSnapshot = { activeToolId: initialTool, options: { pinThroughLayers: true } };
+  let snapshot: SimulatorToolSnapshot = {
+    activeToolId: initialTool,
+    options: { pinThroughLayers: true },
+  };
   const pins = new Map<string, PinSet>();
   const listeners = new Set<() => void>();
   const writes: { scope: string; faces: PinSet }[] = [];
@@ -244,8 +263,18 @@ describe('useSimulatorToolBinding, through a host’s own port', () => {
     render(options(state.port, { runtime }));
     await settle();
 
-    act(() => tools().runGesture({ kind: 'pull', phase: 'begin', point: { x: 1, y: 1 }, touch: false }, SURFACE));
-    act(() => tools().runGesture({ kind: 'pull', phase: 'end', point: { x: 9, y: 9 }, touch: false }, SURFACE));
+    act(() =>
+      tools().runGesture(
+        { kind: 'pull', phase: 'begin', point: { x: 1, y: 1 }, touch: false },
+        SURFACE
+      )
+    );
+    act(() =>
+      tools().runGesture(
+        { kind: 'pull', phase: 'end', point: { x: 9, y: 9 }, touch: false },
+        SURFACE
+      )
+    );
     await settle();
     act(() => tools().verbs.selectTool('pin', 'rail'));
     act(() => tools().runGesture(BOX, SURFACE));
@@ -260,7 +289,8 @@ describe('useSimulatorToolBinding, through a host’s own port', () => {
       'simulator pins cleared',
       'simulator solver recovered',
     ]);
-    for (const entry of tracked) expect(entry.properties).toMatchObject({ surface: 'diagram-pose' });
+    for (const entry of tracked)
+      expect(entry.properties).toMatchObject({ surface: 'diagram-pose' });
   });
 
   it('applies two quick picks in the order they were made, however slowly each is answered', async () => {
@@ -360,7 +390,10 @@ describe('useSimulatorToolBinding, through a host’s own port', () => {
 
   it('reports nothing for a pick with no frame to answer from, or a model that went', async () => {
     const state = fakeToolState();
-    const runtime = fakeRuntime({ pickFaces: vi.fn(async () => null), setPinnedFaces: vi.fn(async () => null) });
+    const runtime = fakeRuntime({
+      pickFaces: vi.fn(async () => null),
+      setPinnedFaces: vi.fn(async () => null),
+    });
     render(options(state.port, { runtime }));
 
     act(() => tools().runGesture(BOX, SURFACE));
@@ -457,6 +490,237 @@ describe('useSimulatorToolBinding, through a host’s own port', () => {
   });
 });
 
+describe('adopting what a restore put back (adoptRestored)', () => {
+  const pinnedTriangles = () => [...tools().highlights.pinned].sort((a, b) => a - b);
+  const events = (name: string) => tracked.filter((entry) => entry.event === name);
+
+  it('takes the pins and the pose as the paper’s, and sends, reports and tracks nothing', async () => {
+    const state = fakeToolState();
+    const runtime = fakeRuntime();
+    render(options(state.port, { runtime }));
+    await settle();
+
+    act(() => tools().adoptRestored({ pins: [6, 2, 6], posed: true }));
+    await settle();
+
+    expect(state.pinsOf('a')).toEqual([2, 6]);
+    expect(tools().pinned).toEqual([2, 6]);
+    expect(tools().view).toMatchObject({ pinnedCount: 2, posed: true });
+    // Each test face is its own triangle.
+    expect(pinnedTriangles()).toEqual([2, 6]);
+    expect(runtime.setPinnedFaces).not.toHaveBeenCalled();
+    expect(hand).toEqual([]);
+    expect(tracked).toEqual([]);
+  });
+
+  it('sends the adopted set with the next edit, and rolls a rejected edit back to it', async () => {
+    const state = fakeToolState();
+    const setPinnedFaces = vi
+      .fn<SimulatorToolsRuntime['setPinnedFaces']>()
+      .mockResolvedValueOnce({ applied: 3, dropped: 0 })
+      .mockRejectedValueOnce(new Error('texture upload failed'));
+    const pickFaces = vi
+      .fn<SimulatorToolsRuntime['pickFaces']>()
+      .mockResolvedValueOnce([5])
+      .mockResolvedValueOnce([9]);
+    const runtime = fakeRuntime({ pickFaces, setPinnedFaces });
+    render(options(state.port, { runtime }));
+    await settle();
+    act(() => tools().adoptRestored({ pins: [2, 6], posed: false }));
+    await settle();
+
+    act(() => tools().runGesture(SHIFT_CLICK, SURFACE));
+    await settle();
+    expect(setPinnedFaces).toHaveBeenCalledTimes(1);
+    expect(setPinnedFaces).toHaveBeenLastCalledWith([2, 5, 6], runtime.model);
+    expect(hand).toEqual([{ kind: 'pins', faces: [2, 5, 6] }]);
+
+    // A fresh adoption, then an edit the worker refuses: back to what it adopted.
+    act(() => tools().adoptRestored({ pins: [1], posed: false }));
+    act(() => tools().runGesture(SHIFT_CLICK, SURFACE));
+    await settle();
+    expect(setPinnedFaces).toHaveBeenLastCalledWith([1, 9], runtime.model);
+    expect(state.pinsOf('a')).toEqual([1]);
+    expect(setPinnedFaces).toHaveBeenCalledTimes(2);
+  });
+
+  it('adopts nothing, as Reset and Fold Again need', async () => {
+    const state = fakeToolState();
+    state.seed('a', [3]);
+    const runtime = fakeRuntime();
+    render(options(state.port, { runtime }));
+    await settle();
+    act(() => tools().observeFrame(quietFrame({ posed: true })));
+    hand = [];
+
+    act(() => tools().adoptRestored({ pins: [], posed: false }));
+    await settle();
+
+    expect(state.pinsOf('a')).toEqual([]);
+    expect(tools().view).toMatchObject({ pinnedCount: 0, posed: false });
+    expect(pinnedTriangles()).toEqual([]);
+    // Only the scope's own set, sent when the model bound.
+    expect(runtime.setPinnedFaces).toHaveBeenCalledTimes(1);
+    expect(hand).toEqual([]);
+    expect(events('simulator pins cleared')).toEqual([]);
+    expect(events('simulator pose released')).toEqual([]);
+  });
+
+  it('drops a pick aimed before an adoption, whether its answer or its turn comes after it', async () => {
+    const state = fakeToolState();
+    const slow = deferred<number[] | null>();
+    const pickFaces = vi
+      .fn<SimulatorToolsRuntime['pickFaces']>()
+      .mockImplementationOnce(() => slow.promise)
+      .mockImplementationOnce(async () => [5]);
+    const runtime = fakeRuntime({ pickFaces });
+    render(options(state.port, { runtime }));
+    await settle();
+
+    // Asked of the worker, then a restore is adopted before the answer.
+    act(() => tools().runGesture(CLICK, SURFACE));
+    await settle();
+    expect(pickFaces).toHaveBeenCalledTimes(1);
+    act(() => tools().adoptRestored({ pins: [1], posed: false }));
+    slow.resolve([4]);
+    await settle();
+    expect(state.pinsOf('a')).toEqual([1]);
+
+    // Made, then a restore is adopted before its turn: never asked at all.
+    act(() => tools().runGesture(CLICK, SURFACE));
+    act(() => tools().adoptRestored({ pins: [2], posed: false }));
+    await settle();
+    expect(pickFaces).toHaveBeenCalledTimes(1);
+    expect(state.pinsOf('a')).toEqual([2]);
+    expect(runtime.setPinnedFaces).not.toHaveBeenCalled();
+    expect(events('simulator pins edited')).toEqual([]);
+
+    // One aimed at the paper as it is now applies as usual.
+    act(() => tools().runGesture(CLICK, SURFACE));
+    await settle();
+    expect(state.pinsOf('a')).toEqual([5]);
+    expect(runtime.setPinnedFaces).toHaveBeenLastCalledWith([5], runtime.model);
+  });
+
+  it('reports no fold move under an adopted set, and does again after the next edit', async () => {
+    const state = fakeToolState();
+    const runtime = fakeRuntime({ pickFaces: vi.fn(async () => [5]) });
+    render(options(state.port, { runtime }));
+    await settle();
+    act(() => tools().observeFrame(quietFrame({ foldPercent: 20 })));
+
+    act(() => tools().adoptRestored({ pins: [2], posed: false }));
+    await settle();
+    act(() => tools().observeFrame(quietFrame({ foldPercent: 20 })));
+    act(() => tools().observeFrame(quietFrame({ foldPercent: 60 })));
+    expect(events('simulator pinned fold moved')).toEqual([]);
+
+    act(() => tools().runGesture(SHIFT_CLICK, SURFACE));
+    await settle();
+    act(() => tools().observeFrame(quietFrame({ foldPercent: 60 })));
+    act(() => tools().observeFrame(quietFrame({ foldPercent: 30 })));
+    expect(events('simulator pinned fold moved')).toEqual([
+      {
+        event: 'simulator pinned fold moved',
+        properties: expect.objectContaining({ surface: 'diagram-pose', direction: 'unfold' }),
+      },
+    ]);
+  });
+
+  it('does nothing with no model on screen', async () => {
+    const state = fakeToolState();
+    const runtime = fakeRuntime({ model: null });
+    render(options(state.port, { runtime }));
+    await settle();
+
+    act(() => tools().adoptRestored({ pins: [2], posed: true }));
+    await settle();
+
+    expect(state.writes).toEqual([]);
+    expect(tools().view.posed).toBe(false);
+  });
+});
+
+describe('a new model’s pins (pinsOnLoad)', () => {
+  function restoredModel(restored: SimulatorModelView['restored']): SimulatorModelView {
+    return { ...model(), restored } as SimulatorModelView;
+  }
+
+  it('adopts the pins and pose a new model’s load restored, and sends none of the port’s', async () => {
+    const state = fakeToolState();
+    state.seed('a', [8]);
+    const runtime = fakeRuntime({
+      model: restoredModel({ pins: [3, 1], posed: true }),
+      pickFaces: vi.fn(async () => [5]),
+    });
+    render(options(state.port, { runtime, pinsOnLoad: 'restored' }));
+    await settle();
+
+    expect(runtime.setPinnedFaces).not.toHaveBeenCalled();
+    expect(state.pinsOf('a')).toEqual([1, 3]);
+    expect(tools().view).toMatchObject({ pinnedCount: 2, posed: true });
+    expect(hand).toEqual([]);
+    expect(tracked).toEqual([]);
+
+    // The next edit sends the restored set with it.
+    act(() => tools().runGesture(SHIFT_CLICK, SURFACE));
+    await settle();
+    expect(runtime.setPinnedFaces).toHaveBeenCalledTimes(1);
+    expect(runtime.setPinnedFaces).toHaveBeenCalledWith([1, 3, 5], runtime.model);
+  });
+
+  it('adopts nothing for a load that restored nothing, or a shape that no longer fits', async () => {
+    const state = fakeToolState();
+    state.seed('a', [8]);
+    const first = fakeRuntime({ model: restoredModel({ pins: [3], posed: true }) });
+    render(options(state.port, { runtime: first, pinsOnLoad: 'restored' }));
+    await settle();
+
+    const mismatch = { ...first, model: restoredModel('mismatch') };
+    render(options(state.port, { runtime: mismatch, pinsOnLoad: 'restored' }));
+    await settle();
+    expect(state.pinsOf('a')).toEqual([]);
+    expect(tools().view).toMatchObject({ pinnedCount: 0, posed: false });
+
+    state.seed('a', [8]);
+    const none = { ...first, model: restoredModel(null) };
+    render(options(state.port, { runtime: none, pinsOnLoad: 'restored' }));
+    await settle();
+    expect(state.pinsOf('a')).toEqual([]);
+
+    expect(first.setPinnedFaces).not.toHaveBeenCalled();
+    expect(hand).toEqual([]);
+  });
+
+  it('adopts once under StrictMode, whose second effect run sees the render from before', async () => {
+    const state = fakeToolState();
+    state.seed('a', [8]);
+    const runtime = fakeRuntime({ model: restoredModel({ pins: [3], posed: false }) });
+    act(() =>
+      root?.render(
+        <StrictMode>
+          <Probe {...options(state.port, { runtime, pinsOnLoad: 'restored' })} />
+        </StrictMode>
+      )
+    );
+    await settle();
+
+    expect(runtime.setPinnedFaces).not.toHaveBeenCalled();
+    expect(state.pinsOf('a')).toEqual([3]);
+  });
+
+  it('sends a new model its scope’s pins by default, whatever its load restored', async () => {
+    const state = fakeToolState();
+    state.seed('a', [8]);
+    const runtime = fakeRuntime({ model: restoredModel({ pins: [3], posed: false }) });
+    render(options(state.port, { runtime }));
+    await settle();
+
+    expect(runtime.setPinnedFaces).toHaveBeenCalledWith([8], runtime.model);
+    expect(state.pinsOf('a')).toEqual([8]);
+  });
+});
+
 describe('useSimulatorToolBinding renders', () => {
   it('subscribes once, however often it renders', async () => {
     const state = fakeToolState();
@@ -532,12 +796,26 @@ describe('useSimulatorToolBinding renders', () => {
 describe('the helpers a host composes', () => {
   it('hands the tools the runtime’s own calls, and nothing else of it', () => {
     const calls = fakeRuntime();
-    const runtime = { ...calls, status: 'ready', reset: vi.fn(), setCamera: vi.fn() } as unknown as SimulatorRuntime;
+    const runtime = {
+      ...calls,
+      status: 'ready',
+      reset: vi.fn(),
+      setCamera: vi.fn(),
+    } as unknown as SimulatorRuntime;
 
     const picked = simulatorToolsRuntime(runtime);
 
     expect(Object.keys(picked).sort()).toEqual(
-      ['beginPull', 'endPull', 'gpuActive', 'model', 'movePull', 'pickFaces', 'releasePose', 'setPinnedFaces'].sort()
+      [
+        'beginPull',
+        'endPull',
+        'gpuActive',
+        'model',
+        'movePull',
+        'pickFaces',
+        'releasePose',
+        'setPinnedFaces',
+      ].sort()
     );
     for (const key of Object.keys(picked) as (keyof SimulatorToolsRuntime)[]) {
       expect(picked[key]).toBe(calls[key]);
@@ -560,7 +838,12 @@ describe('the helpers a host composes', () => {
     // The same three, render after render.
     expect(made).toBe(first);
     const hooks = first;
-    const query = { region: { kind: 'point' as const, x: 1, y: 2 }, cssWidth: 10, cssHeight: 10, depth: 'visible' as const };
+    const query = {
+      region: { kind: 'point' as const, x: 1, y: 2 },
+      cssWidth: 10,
+      cssHeight: 10,
+      depth: 'visible' as const,
+    };
 
     // No viewport yet: nothing drawn, nothing to pick or cancel.
     expect(hooks.pickDrawn(query)).toBeNull();

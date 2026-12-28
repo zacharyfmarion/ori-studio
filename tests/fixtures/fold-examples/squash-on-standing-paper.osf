@@ -1,0 +1,371 @@
+{
+  "format": "oristudio.project",
+  "schemaVersion": 8,
+  "minimumReaderSchemaVersion": 11,
+  "createdBy": {
+    "app": "Ori Studio",
+    "version": "0.10.0",
+    "savedAt": "2026-11-27T00:00:00.000Z"
+  },
+  "modifiedBy": {
+    "app": "Ori Studio",
+    "version": "0.10.0",
+    "savedAt": "2026-11-27T00:00:00.000Z"
+  },
+  "workspace": {
+    "id": "workspace",
+    "title": "Squash a two-layer flap beside standing paper",
+    "activeDocumentId": "crease-pattern",
+    "designs": [],
+    "creasePattern": null,
+    "unknownDesigns": [],
+    "foldSequences": [
+      {
+        "formatVersion": 2,
+        "id": "fold-squash-on-standing-paper",
+        "title": "Squash a two-layer flap beside standing paper",
+        "paper": {
+          "shape": {
+            "kind": "square"
+          },
+          "startSide": "front"
+        },
+        "style": {
+          "preset": "diagram",
+          "style": {
+            "version": 1,
+            "paper": {
+              "front": "#ffffff",
+              "back": "#b3b3b3"
+            },
+            "edges": {
+              "width": 0.5,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "butt"
+            },
+            "mountainFolds": {
+              "width": 0.25,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "butt"
+            },
+            "valleyFolds": {
+              "width": 0.25,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "butt"
+            },
+            "mountainDiagramCreases": {
+              "width": 0.75,
+              "color": "#231f20",
+              "dash": [
+                8,
+                2,
+                1,
+                2
+              ],
+              "cap": "butt"
+            },
+            "valleyDiagramCreases": {
+              "width": 0.75,
+              "color": "#231f20",
+              "dash": [
+                4,
+                2
+              ],
+              "cap": "butt"
+            },
+            "foldsAsEdges": false,
+            "auxCreases": {
+              "visible": true,
+              "pen": {
+                "width": 0.25,
+                "color": "#231f20",
+                "dash": null,
+                "cap": "butt"
+              }
+            },
+            "arrows": {
+              "width": 0.75,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "round"
+            },
+            "erode": 0.005,
+            "light": {
+              "enabled": true,
+              "azimuth": 322.19347,
+              "elevation": 42.80915
+            }
+          }
+        },
+        "steps": [
+          {
+            "id": "fstep-squash-on-standing-paper-1",
+            "parent": null,
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.2,
+                    0
+                  ],
+                  [
+                    0.2,
+                    1
+                  ]
+                ]
+              },
+              "moving": [
+                0.1,
+                0.8
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "expect": "fs1:24c61842bad8cdcf",
+            "note": "Valley-fold the left strip onto the sheet along x = 0.2."
+          },
+          {
+            "id": "fstep-squash-on-standing-paper-2",
+            "parent": "fstep-squash-on-standing-paper-1",
+            "op": {
+              "kind": "mountain",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.21,
+                    0.5
+                  ],
+                  [
+                    0.99,
+                    0.5
+                  ]
+                ]
+              },
+              "moving": [
+                0.5,
+                0.1
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              }
+            },
+            "expect": "fs1:718820de7f3fea5f",
+            "note": "Mountain-fold the lower half behind the upper half to make the pocket."
+          },
+          {
+            "id": "fstep-squash-on-standing-paper-3",
+            "parent": "fstep-squash-on-standing-paper-2",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.65,
+                    0.6
+                  ],
+                  [
+                    0.65,
+                    0.9
+                  ]
+                ]
+              },
+              "moving": [
+                0.43,
+                0.77
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.43,
+                0.77
+              ]
+            },
+            "expect": "fs1:7c189f502fd8e05f",
+            "note": "Held flap. Try Squash near the upper left of the folded pocket. The narrow base still holds its moving wall."
+          },
+          {
+            "id": "fstep-squash-on-standing-paper-4",
+            "parent": "fstep-squash-on-standing-paper-2",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.71,
+                    0.6
+                  ],
+                  [
+                    0.71,
+                    0.9
+                  ]
+                ]
+              },
+              "moving": [
+                0.43,
+                0.77
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 105,
+              "on": [
+                0.43,
+                0.77
+              ]
+            },
+            "expect": "fs1:c61bb73115df5324",
+            "note": "Obstructed opening. At 105°, the base leans into the flap’s path. Try the same Squash."
+          },
+          {
+            "id": "fstep-squash-on-standing-paper-5",
+            "parent": "fstep-squash-on-standing-paper-2",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.96,
+                    0.6
+                  ],
+                  [
+                    0.96,
+                    0.9
+                  ]
+                ]
+              },
+              "moving": [
+                0.98,
+                0.77
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.43,
+                0.77
+              ]
+            },
+            "expect": "fs1:0245485174ab39f8",
+            "note": "Raise the far right strip. The pocket stays on the table with room to open."
+          },
+          {
+            "id": "fstep-squash-on-standing-paper-6",
+            "parent": "fstep-squash-on-standing-paper-5",
+            "op": {
+              "kind": "squash",
+              "flap": [
+                0.1,
+                0.9
+              ],
+              "plane": {
+                "on": [
+                  0.1,
+                  0.9
+                ],
+                "seen": "back"
+              },
+              "direction": "valley"
+            },
+            "expect": "fs1:939776fefb0bfa43",
+            "note": "Squash the two walls flat in their plane. The adjacent base keeps its position and its right angle."
+          },
+          {
+            "id": "fstep-squash-on-standing-paper-7",
+            "parent": "fstep-squash-on-standing-paper-2",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.96,
+                    0.6
+                  ],
+                  [
+                    0.96,
+                    0.9
+                  ]
+                ]
+              },
+              "moving": [
+                0.43,
+                0.77
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.43,
+                0.77
+              ]
+            },
+            "expect": "fs1:44c938742ea78203",
+            "note": "Stand the pocket upright. Squash the exposed flap on its back near sheet point (0.1, 0.9)."
+          },
+          {
+            "id": "fstep-squash-on-standing-paper-8",
+            "parent": "fstep-squash-on-standing-paper-7",
+            "op": {
+              "kind": "squash",
+              "flap": [
+                0.1,
+                0.9
+              ],
+              "plane": {
+                "on": [
+                  0.1,
+                  0.9
+                ],
+                "seen": "back"
+              },
+              "direction": "valley"
+            },
+            "expect": "fs1:74ed0b8d9534253a",
+            "note": "Squash the two walls flat in their plane. The adjacent base keeps its position and its right angle."
+          }
+        ]
+      }
+    ],
+    "viewState": {
+      "fold": {
+        "v": 1,
+        "sequenceId": "fold-squash-on-standing-paper",
+        "cursor": "fstep-squash-on-standing-paper-8"
+      }
+    }
+  },
+  "artifacts": {},
+  "extensions": {}
+}

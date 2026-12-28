@@ -52,7 +52,10 @@ export function useDiagramPages(document: DiagramDocument | null): DiagramPagesS
     }
     let current = true;
     const start = setTimeout(() => {
-      prepareDiagramPages(document, { fontSource: browserFontSource, subsetter: browserFontSubsetter })
+      prepareDiagramPages(document, {
+        fontSource: browserFontSource,
+        subsetter: browserFontSubsetter,
+      })
         .then((pages) => {
           if (!current) return;
           setState({ pages, of: document, failed: false });
@@ -84,7 +87,12 @@ export function useDiagramPages(document: DiagramDocument | null): DiagramPagesS
 function adoptPacked(pages: PreparedDiagramPages, document: DiagramDocument): void {
   const { packed, titleBlockRoom } = pages.layout;
   if (!packed && titleBlockRoom === undefined) return;
-  if (!useWorkspaceStore.getState().adoptDiagramPageArrangements(packed ?? {}, document, titleBlockRoom)) return;
+  if (
+    !useWorkspaceStore
+      .getState()
+      .adoptDiagramPageArrangements(packed ?? {}, document, titleBlockRoom)
+  )
+    return;
   const adopted = useWorkspaceStore.getState().diagram;
   if (!adopted || !pages.adoptedAs) return;
   const same = pages.adoptedAs(adopted);
@@ -110,7 +118,11 @@ function composedOf(pages: PreparedDiagramPages): Map<string, string> {
  * image itself (`DiagramPageBand`): the band's colour is then not in the
  * image, and a new one leaves the image as it was.
  */
-export function composedPageUrl(pages: PreparedDiagramPages, index: number, options: PageComposeOptions = {}): string {
+export function composedPageUrl(
+  pages: PreparedDiagramPages,
+  index: number,
+  options: PageComposeOptions = {}
+): string {
   const byPage = composedOf(pages);
   const key = `${index} ${JSON.stringify(options)}`;
   let url = byPage.get(key);

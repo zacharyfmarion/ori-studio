@@ -2,6 +2,7 @@
   "actions": {
     "undo": "Desfazer"
   },
+  "back": "Voltar",
   "cancel": "Cancelar",
   "capability": {
     "absorbAllStrainIntoLengths": "Absorver toda a tensão nos comprimentos das arestas",
@@ -75,11 +76,13 @@
     "copyDiagramAnnotationFirst": "Copie uma anotação antes de colar",
     "copySelectedCpLines": "Copiar linhas selecionadas do padrão de vincos",
     "copySelectedDiagramAnnotation": "Copiar a anotação selecionada",
+    "copySelectedDiagramAnnotations": "Copiar as anotações selecionadas",
     "copySelectedTreeParts": "Copiar partes selecionadas da árvore",
     "copyTreePartsBeforePasting": "Copie partes da árvore antes de colar",
     "creasePatternBuildRunning": "A geração do padrão de vincos está em andamento",
     "cut": "Recortar",
     "cutSelectedDiagramAnnotation": "Recortar a anotação selecionada",
+    "cutSelectedDiagramAnnotations": "Recortar as anotações selecionadas",
     "cutSelectedTreeParts": "Recortar partes selecionadas da árvore",
     "deleteExtraVertices": "Excluir vértices extras",
     "deleteExtraVerticesIgnoreType": "Excluir vértices extras (ignorar tipo)",
@@ -90,8 +93,10 @@
     "deleteSelectedCpLinesLabel": "Excluir linhas de CP selecionadas",
     "deleteSelectedCpPoints": "Excluir pontos selecionados do padrão de vincos",
     "deleteSelectedDiagramAnnotation": "Excluir a anotação selecionada",
+    "deleteSelectedDiagramAnnotations": "Excluir as anotações selecionadas",
     "deleteSelectedDiagramNode": "Excluir o nó selecionado",
     "deleteSelectedDiagramStep": "Excluir o passo selecionado",
+    "deleteSelectedDiagramSteps": "Excluir os passos selecionados",
     "deleteSelectedLineType": "Excluir tipo de linha selecionado...",
     "deleteSelectedTreeParts": "Excluir partes selecionadas da árvore",
     "deselectAll": "Desmarcar tudo",
@@ -111,7 +116,9 @@
     "exportCreasePatternPng": "Exportar PNG do padrão de vincos",
     "exportCreasePatternSvg": "Exportar SVG do padrão de vincos",
     "exportDiagram": "Exportar diagrama...",
-    "exportDiagramHint": "Exportar o diagrama como PDF, como um único SVG ou como um arquivo por passo",
+    "exportDiagramHint": "Exportar o diagrama como PDF, como um único SVG, como um arquivo por passo ou como um vídeo",
+    "exportDiagramVideo": "Exportar vídeo do diagrama...",
+    "exportDiagramVideoHint": "Exportar o diagrama como um vídeo MP4, um passo após o outro",
     "exportEditableCpAsCp": "Exportar padrão de vincos editável como CP",
     "exportEditableCpAsOrh": "Exportar padrão de vincos editável como documento ORH legado do Oriedita/Orihime",
     "exportEditableCpAsOri": "Exportar padrão de vincos editável como documento ORI do Oriedita",
@@ -138,16 +145,20 @@
     "flipVertical": "Espelhar verticalmente",
     "fold": "Dobrar",
     "foldDeleteStep": "Excluir passo",
+    "foldDrawPattern": "Desenhar padrão...",
+    "foldExport": "Exportar sequência...",
     "foldExportFold": "Exportar FOLD...",
     "foldExportFoldHint": "Exportar os passos mostrados como um arquivo FOLD, um quadro por passo",
+    "foldExportHint": "Exportar os passos mostrados como um vídeo, como uma imagem de cada um ou como um único arquivo FOLD",
     "foldExportStep": "Exportar passo...",
     "foldExportStepHint": "Exportar o padrão de vincos do passo na tela como SVG ou PNG",
     "foldExportSteps": "Exportar passos...",
     "foldExportStepsHint": "Exportar o padrão de vincos de cada passo, em um ZIP",
+    "foldExportVideo": "Exportar vídeo...",
+    "foldExportVideoHint": "Exportar os passos mostrados como um vídeo MP4 do papel sendo dobrado",
     "foldGoToStep": "Vá até um passo para exportá-lo",
     "foldImportCp": "Importar CP...",
     "foldImportCpHint": "Adicionar um passo que dobra o papel segundo um padrão de vincos",
-    "foldImportPolygon": "Importar um CP exige uma folha quadrada ou retangular.",
     "foldImportSampleHint": "Adicionar um passo que dobra o papel segundo um padrão de exemplo",
     "foldMountain": "Dobra monte",
     "foldNoStartingFigure": "Dobre primeiro o padrão na Edição até ficar plano",
@@ -223,6 +234,7 @@
     "paste": "Colar",
     "pasteCopiedCpLines": "Colar linhas copiadas do padrão de vincos",
     "pasteCopiedDiagramAnnotation": "Colar a anotação copiada",
+    "pasteCopiedDiagramAnnotations": "Colar as anotações copiadas",
     "pasteCopiedTreeParts": "Colar partes copiadas da árvore",
     "perturbAllNodes": "Perturbar todos os nós",
     "perturbAllNodesReason": "Perturbar todos os nós",
@@ -241,6 +253,7 @@
     "redoNextDiagramEdit": "Refazer a próxima alteração do diagrama",
     "redoNextFoldEdit": "Refazer a próxima alteração da sequência de dobras",
     "redoNextTreeEdit": "Refazer a próxima edição da árvore",
+    "redoToolEdit": "Refazer a próxima alteração feita com a ferramenta em uso",
     "references": "Referências",
     "relieveAllStrain": "Aliviar toda a tensão",
     "relieveStrain": "Aliviar tensão",
@@ -264,6 +277,8 @@
     "rotateSelectedCpLinesRight": "Girar à direita as linhas selecionadas do padrão de vincos",
     "save": "Salvar",
     "saveAs": "Salvar como...",
+    "saveCopy": "Salvar uma cópia...",
+    "saveCopyToNewFile": "Salvar uma cópia como um novo arquivo e continuar trabalhando no arquivo atual",
     "saveEditableCpAsNewProject": "Salvar padrão de vincos editável como um novo projeto do Ori Studio",
     "saveEditableCpAsProject": "Salvar padrão de vincos editável como um projeto do Ori Studio",
     "saveProject": "Salvar projeto do Ori Studio",
@@ -271,6 +286,11 @@
     "scaleEdgeLengths": "Escalar comprimentos das arestas...",
     "scaleSelectedEdgeLengths": "Escalar comprimentos das arestas selecionadas",
     "selectAll": "Selecionar tudo",
+    "selectAllDiagramAnnotations": "Selecionar todas as anotações deste passo",
+    "selectAllDiagramSteps": "Selecionar todos os passos e viradas",
+    "selectAllInStepsView": "Selecionar tudo funciona na visualização Passos e em Anotar",
+    "selectAllNoDiagramAnnotations": "Desenhe primeiro neste passo",
+    "selectAllNoDiagramSteps": "Adicione primeiro um passo ao diagrama",
     "selectByIndex": "Selecionar por índice...",
     "selectCirclesOrAuxLinesFirst": "Selecione primeiro um ou mais círculos ou linhas auxiliares",
     "selectCorridorFacets": "Selecionar facetas de corredor",
@@ -309,6 +329,7 @@
     "takeRotate": "Pegar a ferramenta Girar: girar o modelo uma fração de volta ou um ângulo exato, como um passo próprio",
     "toggleMountainValley": "Alternar montanha/vale",
     "toggleSelectedMountainValleyLines": "Alternar as linhas de montanha e vale selecionadas",
+    "toolHeld": "Primeiro conclua ou cancele a ferramenta em uso",
     "treeEditsRequireTree": "A edição da árvore requer um documento de árvore",
     "treeMaker4ExportRequiresTree": "A exportação para TreeMaker 4 requer um documento de árvore",
     "treeMaker5ExportRequiresTree": "A exportação para TreeMaker 5 requer um documento de árvore",
@@ -317,7 +338,8 @@
     "undoLastCpEdit": "Desfazer a última edição do padrão de vincos",
     "undoLastDiagramEdit": "Desfazer a última alteração do diagrama",
     "undoLastFoldEdit": "Desfazer a última alteração da sequência de dobras",
-    "undoLastTreeEdit": "Desfazer a última edição da árvore"
+    "undoLastTreeEdit": "Desfazer a última edição da árvore",
+    "undoToolEdit": "Desfazer a última alteração feita com a ferramenta em uso"
   },
   "close": "Fechar",
   "colorField": {
@@ -347,10 +369,11 @@
     "otherPlatforms": "Outras plataformas"
   },
   "fieldRow": {
+    "mixed": "Misto",
     "overridden": "Substituído"
   },
   "fileDrop": {
-    "importCreasePattern": "Solte um padrão de vincos para importá-lo",
+    "importCreasePattern": "Solte padrões de vincos para importá-los",
     "open": "Solte para abrir",
     "openOrImport": "Solte para abrir ou importar"
   },
@@ -384,7 +407,8 @@
     "increase": "Aumentar {{label}}"
   },
   "startFigure": {
-    "credit": "Criado por <2>Brandon Wong</2>"
+    "designedBy": "Criado por <0>{{designer}}</0>",
+    "diagram": "Obtenha o diagrama no {{site}}"
   },
   "toolbar": {
     "discord": "Entrar no Discord",

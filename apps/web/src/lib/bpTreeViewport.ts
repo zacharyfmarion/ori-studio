@@ -147,7 +147,10 @@ export function bpTreeLeafCircleRadius(
   return Math.max(LEAF_CIRCLE_MIN_RADIUS, (incidentEdge?.length ?? 1) * unit);
 }
 
-export function bpTreeGridLines(sheet: OristudioBpSheet, rect = bpTreePaperRect(sheet)): BpTreeGridLine[] {
+export function bpTreeGridLines(
+  sheet: OristudioBpSheet,
+  rect = bpTreePaperRect(sheet)
+): BpTreeGridLine[] {
   const lines: BpTreeGridLine[] = [];
   const interval = Math.max(1, sheet.grid.interval || 1);
   for (let x = 0; x <= sheet.width; x += interval) {

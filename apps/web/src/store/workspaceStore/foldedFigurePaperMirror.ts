@@ -1,8 +1,6 @@
 import type { StoreApi } from 'zustand';
 import { folded3dStoredSceneStyleKey } from '../../cp-workspace/folded/folded3dReproject';
-import {
-  queueFoldedModelWrite,
-} from '../../cp-workspace/folded/foldedModelWriteQueue';
+import { queueFoldedModelWrite } from '../../cp-workspace/folded/foldedModelWriteQueue';
 import type {
   OristudioCpFoldedFigureEntry,
   OristudioCpFoldedFigureModel,

@@ -15,6 +15,8 @@ function renderStartScreen(overrides: Partial<ComponentProps<typeof StartScreen>
   document.body.append(container);
   root = createRoot(container);
   const props: ComponentProps<typeof StartScreen> = {
+    figure: 'christmas-tree-card',
+    trim: 'none',
     preparing: false,
     errorMessage: null,
     onCreateCreasePattern: vi.fn(),
@@ -108,19 +110,25 @@ describe('StartScreen', () => {
 
     expect(rendered.querySelector('.start-figure__canvas')).not.toBeNull();
     expect(rendered.querySelector('.start-figure__fallback')).toBeNull();
-    expect(rendered.querySelector('.start-figure')?.getAttribute('data-status')).toBe(
-      'loading'
-    );
+    expect(rendered.querySelector('.start-figure')?.getAttribute('data-status')).toBe('loading');
 
     // The decorative half hides itself, and the preview around it does not —
     // it carries the designer credit, and a link inside an `aria-hidden`
     // subtree is focusable but never announced.
-    expect(
-      rendered.querySelector('.start-figure__stage')?.getAttribute('aria-hidden')
-    ).toBe('true');
+    expect(rendered.querySelector('.start-figure__stage')?.getAttribute('aria-hidden')).toBe(
+      'true'
+    );
     expect(
       rendered.querySelector('.start-screen__preview')?.getAttribute('aria-hidden')
     ).toBeNull();
+  });
+
+  it('hangs the holiday decorations when they are up, and only then', () => {
+    expect(
+      renderStartScreen({ trim: 'up' }).container.querySelector('[data-festive-trim]')
+    ).not.toBeNull();
+    act(() => root?.unmount());
+    expect(renderStartScreen().container.querySelector('[data-festive-trim]')).toBeNull();
   });
 
   it('dispatches the selected start action', () => {

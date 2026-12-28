@@ -1,0 +1,313 @@
+{
+  "format": "oristudio.project",
+  "schemaVersion": 8,
+  "minimumReaderSchemaVersion": 11,
+  "createdBy": {
+    "app": "Ori Studio",
+    "version": "0.10.0",
+    "savedAt": "2026-11-27T00:00:00.000Z"
+  },
+  "modifiedBy": {
+    "app": "Ori Studio",
+    "version": "0.10.0",
+    "savedAt": "2026-11-27T00:00:00.000Z"
+  },
+  "workspace": {
+    "id": "workspace",
+    "title": "Pleat on the table and on a raised panel",
+    "activeDocumentId": "crease-pattern",
+    "designs": [],
+    "creasePattern": null,
+    "unknownDesigns": [],
+    "foldSequences": [
+      {
+        "formatVersion": 2,
+        "id": "fold-pleat-on-standing-paper",
+        "title": "Pleat on the table and on a raised panel",
+        "paper": {
+          "shape": {
+            "kind": "square"
+          },
+          "startSide": "front"
+        },
+        "style": {
+          "preset": "diagram",
+          "style": {
+            "version": 1,
+            "paper": {
+              "front": "#ffffff",
+              "back": "#b3b3b3"
+            },
+            "edges": {
+              "width": 0.5,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "butt"
+            },
+            "mountainFolds": {
+              "width": 0.25,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "butt"
+            },
+            "valleyFolds": {
+              "width": 0.25,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "butt"
+            },
+            "mountainDiagramCreases": {
+              "width": 0.75,
+              "color": "#231f20",
+              "dash": [
+                8,
+                2,
+                1,
+                2
+              ],
+              "cap": "butt"
+            },
+            "valleyDiagramCreases": {
+              "width": 0.75,
+              "color": "#231f20",
+              "dash": [
+                4,
+                2
+              ],
+              "cap": "butt"
+            },
+            "foldsAsEdges": false,
+            "auxCreases": {
+              "visible": true,
+              "pen": {
+                "width": 0.25,
+                "color": "#231f20",
+                "dash": null,
+                "cap": "butt"
+              }
+            },
+            "arrows": {
+              "width": 0.75,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "round"
+            },
+            "erode": 0.005,
+            "light": {
+              "enabled": true,
+              "azimuth": 322.19347,
+              "elevation": 42.80915
+            }
+          }
+        },
+        "steps": [
+          {
+            "id": "fstep-pleat-on-standing-paper-1",
+            "parent": null,
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0.25
+                  ],
+                  [
+                    1,
+                    0.25
+                  ]
+                ]
+              },
+              "moving": [
+                0.5,
+                0.1
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.5,
+                0.1
+              ]
+            },
+            "expect": "fs1:481001321521f785",
+            "note": "Stand the bottom quarter upright. Work on the paper on the table."
+          },
+          {
+            "id": "fstep-pleat-on-standing-paper-2",
+            "parent": "fstep-pleat-on-standing-paper-1",
+            "op": {
+              "kind": "pleat",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0.65
+                  ],
+                  [
+                    1,
+                    0.65
+                  ]
+                ]
+              },
+              "second": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0.85
+                  ],
+                  [
+                    1,
+                    0.85
+                  ]
+                ]
+              },
+              "moving": [
+                0.5,
+                0.75
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "plane": {
+                "on": [
+                  0.5,
+                  0.7
+                ],
+                "seen": "front"
+              },
+              "resolved": [
+                {
+                  "landing": {
+                    "kind": "outer"
+                  }
+                },
+                {
+                  "landing": {
+                    "kind": "outer"
+                  }
+                }
+              ]
+            },
+            "expect": "fs1:6784e604ea3fdb2b",
+            "note": "Make a mountain at y = 0.65 and a valley at y = 0.85. Both folds belong to this one Pleat step."
+          },
+          {
+            "id": "fstep-pleat-on-standing-paper-3",
+            "parent": null,
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0.25
+                  ],
+                  [
+                    1,
+                    0.25
+                  ]
+                ]
+              },
+              "moving": [
+                0.5,
+                0.4
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.5,
+                0.4
+              ]
+            },
+            "expect": "fs1:c6da5029463ac258",
+            "note": "Stand the upper three quarters upright. Work on the raised panel."
+          },
+          {
+            "id": "fstep-pleat-on-standing-paper-4",
+            "parent": "fstep-pleat-on-standing-paper-3",
+            "op": {
+              "kind": "pleat",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0.65
+                  ],
+                  [
+                    1,
+                    0.65
+                  ]
+                ]
+              },
+              "second": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0.85
+                  ],
+                  [
+                    1,
+                    0.85
+                  ]
+                ]
+              },
+              "moving": [
+                0.5,
+                0.75
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "plane": {
+                "on": [
+                  0.5,
+                  0.7
+                ],
+                "seen": "front"
+              },
+              "resolved": [
+                {
+                  "landing": {
+                    "kind": "outer"
+                  }
+                },
+                {
+                  "landing": {
+                    "kind": "outer"
+                  }
+                }
+              ]
+            },
+            "expect": "fs1:ccf4714fa3e9dbba",
+            "note": "Make a mountain at y = 0.65 and a valley at y = 0.85. Both folds belong to this one Pleat step."
+          }
+        ]
+      }
+    ],
+    "viewState": {
+      "fold": {
+        "v": 1,
+        "sequenceId": "fold-pleat-on-standing-paper",
+        "cursor": "fstep-pleat-on-standing-paper-4"
+      }
+    }
+  },
+  "artifacts": {},
+  "extensions": {}
+}

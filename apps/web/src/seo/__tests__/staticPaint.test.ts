@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { storageKey, STORAGE_KEYS } from '../../lib/storage';
 import { PHONE_MEDIA_QUERY } from '../../platform/phoneLayoutQuery';
 import { LIGHT_SCHEME_QUERY } from '../../themes/initialTheme';
@@ -42,7 +42,11 @@ const BODY: StaticPaintBodyConfig = {
   entry: '/assets/index-test.js',
 };
 
-const MAC = { platform: 'MacIntel', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', maxTouchPoints: 0 };
+const MAC = {
+  platform: 'MacIntel',
+  userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
+  maxTouchPoints: 0,
+};
 
 const root = document.documentElement;
 
@@ -52,7 +56,12 @@ function headWindow({
   phone = false,
   light = false,
   extra = {},
-}: { path?: string; phone?: boolean; light?: boolean; extra?: Record<string, unknown> } = {}): Window {
+}: {
+  path?: string;
+  phone?: boolean;
+  light?: boolean;
+  extra?: Record<string, unknown>;
+} = {}): Window {
   return {
     document,
     location: { pathname: path },
@@ -152,11 +161,11 @@ describe('decideStaticPaint', () => {
   });
 });
 
-/** Enough of the welcome page for the body script: the button, a screenshot, the scroller. */
+/** Enough of the welcome page for the body script: the button, the decorations, a screenshot, the scroller. */
 function welcomeCopy(surface?: 'phone') {
   return (
     `<div id="${SEO_CONTENT_ID}"><div class="app-layout"${surface ? ` data-surface="${surface}"` : ''}>` +
-    '<main class="welcome-page">' +
+    '<main class="welcome-page"><div data-festive-trim="" hidden=""></div>' +
     '<div class="ui-split-button"><a class="ui-split-button__primary" href="#"><svg></svg>Download the desktop app</a></div>' +
     '<figure class="landing-figure"><img class="landing-figure__image" src="/landing/overview-dark.webp" ' +
     'srcset="/landing/overview-dark-640w.webp 640w, /landing/overview-dark.webp 3456w" alt="The workspace" loading="lazy"></figure>' +
@@ -167,7 +176,9 @@ function welcomeCopy(surface?: 'phone') {
 function paintedBody({ template = true }: { template?: boolean } = {}) {
   document.body.innerHTML =
     welcomeCopy() +
-    (template ? `<template id="${PHONE_COPY_TEMPLATE_ID}">${welcomeCopy('phone')}</template>` : '') +
+    (template
+      ? `<template id="${PHONE_COPY_TEMPLATE_ID}">${welcomeCopy('phone')}</template>`
+      : '') +
     '<div id="root"></div>';
 }
 
@@ -201,9 +212,11 @@ function bodyWindow({ lcp = true }: { lcp?: boolean } = {}) {
   return { win, frames, timers, observers, runFrame };
 }
 
-const entryScript = () => document.head.querySelector<HTMLScriptElement>(`script[src="${BODY.entry}"]`);
+const entryScript = () =>
+  document.head.querySelector<HTMLScriptElement>(`script[src="${BODY.entry}"]`);
 const copies = () => document.querySelectorAll(`#${SEO_CONTENT_ID}`);
 const screenshot = () => document.querySelector<HTMLImageElement>('img.landing-figure__image')!;
+const trim = () => document.querySelector<HTMLElement>('[data-festive-trim]')!;
 
 describe('finishStaticPaint', () => {
   beforeEach(() => {
@@ -222,7 +235,9 @@ describe('finishStaticPaint', () => {
     expect(root.getAttribute(STATIC_PAINT_ATTRIBUTE)).toBe('shown');
     expect(copies()).toHaveLength(1);
     expect(document.querySelector('.app-layout')?.hasAttribute('data-surface')).toBe(false);
-    expect(document.querySelector('.ui-split-button__primary')?.textContent).toBe('Download for macOS');
+    expect(document.querySelector('.ui-split-button__primary')?.textContent).toBe(
+      'Download for macOS'
+    );
     expect(document.getElementById(PHONE_COPY_TEMPLATE_ID)).toBeNull();
   });
 
@@ -230,8 +245,37 @@ describe('finishStaticPaint', () => {
     root.setAttribute(STATIC_PAINT_ATTRIBUTE, 'phone');
     expect(finishStaticPaint(BODY, bodyWindow().win)).toBe(true);
     expect(copies()).toHaveLength(1);
-    expect(document.querySelector(`#${SEO_CONTENT_ID} .app-layout`)?.getAttribute('data-surface')).toBe('phone');
-    expect(document.querySelector('.ui-split-button__primary')?.textContent).toBe('Download for macOS');
+    expect(
+      document.querySelector(`#${SEO_CONTENT_ID} .app-layout`)?.getAttribute('data-surface')
+    ).toBe('phone');
+    expect(document.querySelector('.ui-split-button__primary')?.textContent).toBe(
+      'Download for macOS'
+    );
+  });
+
+  it.each(['desktop', 'phone'])(
+    'shows the holiday decorations in season on the %s copy',
+    (copy) => {
+      vi.useFakeTimers({ now: new Date(2026, 11, 24), toFake: ['Date'] });
+      try {
+        root.setAttribute(STATIC_PAINT_ATTRIBUTE, copy);
+        finishStaticPaint(BODY, bodyWindow().win);
+        expect(trim().hidden).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it('leaves them out of sight for the rest of the year', () => {
+    vi.useFakeTimers({ now: new Date(2027, 0, 7), toFake: ['Date'] });
+    try {
+      root.setAttribute(STATIC_PAINT_ATTRIBUTE, 'desktop');
+      finishStaticPaint(BODY, bodyWindow().win);
+      expect(trim().hidden).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('holds the screenshots back until the copy’s paint is recorded, then starts the app', () => {
@@ -239,7 +283,8 @@ describe('finishStaticPaint', () => {
     const { win, observers, runFrame } = bodyWindow();
     finishStaticPaint(BODY, win);
     // Nothing a lazy screenshot could fetch, and no alt text for the empty frame to paint.
-    for (const name of ['src', 'srcset', 'alt']) expect(screenshot().hasAttribute(name)).toBe(false);
+    for (const name of ['src', 'srcset', 'alt'])
+      expect(screenshot().hasAttribute(name)).toBe(false);
     runFrame();
     runFrame();
     expect(entryScript()).toBeNull();
@@ -254,7 +299,11 @@ describe('finishStaticPaint', () => {
     expect(screenshot().getAttribute('src')).toBe('/landing/overview-dark.webp');
     expect(screenshot().getAttribute('srcset')).toContain('overview-dark-640w.webp 640w');
     expect(screenshot().getAttribute('alt')).toBe('The workspace');
-    expect(screenshot().getAttributeNames().filter((name) => name.startsWith('data-held-'))).toEqual([]);
+    expect(
+      screenshot()
+        .getAttributeNames()
+        .filter((name) => name.startsWith('data-held-'))
+    ).toEqual([]);
   });
 
   it('starts the app once, however many of its triggers fire', () => {

@@ -1,4 +1,5 @@
 import type { ModelPoint, PointGeometry, Rgba } from '../renderer/types';
+import { applyAffine, type CpAffineMatrix } from './cpSnapshotToScene';
 
 /** SVG editable radii, in user units: `calc(var(--cp-point-size) * N)`. */
 const POINT_RADIUS_FACTOR = 2;
@@ -74,6 +75,12 @@ export interface CpPointSelection {
    * says with its cursor.
    */
   pinnedIdx?: ReadonlySet<number>;
+  /**
+   * Indices into `vertices` whose dot is not drawn: the ones hidden aux lines
+   * take along (`cpHiddenAuxVertexIdx`, which keeps a pinned one). Their slots
+   * stay in the buffer, empty, so every other index keeps its meaning.
+   */
+  hiddenVertexIdx?: ReadonlySet<number>;
   color: Rgba;
 }
 
@@ -101,14 +108,7 @@ export function cpPointsToScene(
   const fill = new Float32Array(count * 4);
   const stroke = new Float32Array(count * 4);
 
-  const write = (
-    i: number,
-    p: ModelPoint,
-    r: number,
-    screen: number,
-    f: Rgba,
-    s: Rgba
-  ): void => {
+  const write = (i: number, p: ModelPoint, r: number, screen: number, f: Rgba, s: Rgba): void => {
     center[i * 2] = p.x;
     center[i * 2 + 1] = p.y;
     radius[i] = r;
@@ -130,10 +130,18 @@ export function cpPointsToScene(
   const sel = selection?.color;
   for (let i = 0; i < points.length; i++) {
     const on = selection?.pointIdx.has(i);
-    write(i, points[i], pointRadius, 1, on && sel ? sel : style.pointFill, on && sel ? sel : style.pointStroke);
+    write(
+      i,
+      points[i],
+      pointRadius,
+      1,
+      on && sel ? sel : style.pointFill,
+      on && sel ? sel : style.pointStroke
+    );
   }
   const vertexOffset = points.length;
   for (let j = 0; j < vertices.length; j++) {
+    if (selection?.hiddenVertexIdx?.has(j)) continue;
     // A vertex is never *selected*. It can be the Move Vertex tool's grab target
     // (`vertexIdx`), and it can be pinned (`pinnedIdx`) — two different claims,
     // so two sets rather than one flag.
@@ -146,8 +154,40 @@ export function cpPointsToScene(
   const circleOffset = vertexOffset + vertices.length;
   for (let k = 0; k < circles.length; k++) {
     const on = selection?.circleIdx.has(k);
-    write(circleOffset + k, circles[k].center, circles[k].radius, 0, TRANSPARENT, on && sel ? sel : style.circleStroke);
+    write(
+      circleOffset + k,
+      circles[k].center,
+      circles[k].radius,
+      0,
+      TRANSPARENT,
+      on && sel ? sel : style.circleStroke
+    );
   }
 
   return { center, radius, screenSpace, fill, stroke, count };
+}
+
+/**
+ * Redraw a move preview's vertices through `matrix`, in place: `scene` comes out
+ * exactly as {@link cpPointsToScene} builds it when each vertex in `moved` is
+ * passed through `applyAffine(matrix, …)`, provided it was built that way with
+ * any matrix. `moved` holds the indices into `vertices` of the dots that move
+ * and are drawn: a hidden vertex's slot is left empty by the build, and so here.
+ *
+ * Only where a moving dot sits depends on the matrix, so that is all this
+ * rewrites, for each pointer move of a drag.
+ */
+export function cpPatchMovedVertexCenters(
+  scene: PointGeometry,
+  pointCount: number,
+  vertices: readonly ModelPoint[],
+  moved: readonly number[],
+  matrix: CpAffineMatrix
+): void {
+  for (const j of moved) {
+    const at = (pointCount + j) * 2;
+    const p = applyAffine(matrix, vertices[j].x, vertices[j].y);
+    scene.center[at] = p.x;
+    scene.center[at + 1] = p.y;
+  }
 }

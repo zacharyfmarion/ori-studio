@@ -44,7 +44,9 @@ function foldSources(): string[] {
 /** Every relative module a file imports, statically or dynamically, resolved under `src/`. */
 function importsOf(file: string): string[] {
   const text = readFileSync(file, 'utf8');
-  const specifiers = [...text.matchAll(/(?:from\s+|import\s*\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g)].map((match) => match[1]!);
+  const specifiers = [...text.matchAll(/(?:from\s+|import\s*\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g)].map(
+    (match) => match[1]!
+  );
   return specifiers.map((specifier) => posix(relative(SRC, resolve(dirname(file), specifier))));
 }
 
@@ -56,7 +58,9 @@ describe('Fold and the Diagram', () => {
   it('imports nothing from the Diagram workspace’s own directories', () => {
     const reaches = foldSources().flatMap((file) =>
       importsOf(file)
-        .filter((target) => DIAGRAM_ROOTS.some((root) => target === root || target.startsWith(`${root}/`)))
+        .filter((target) =>
+          DIAGRAM_ROOTS.some((root) => target === root || target.startsWith(`${root}/`))
+        )
         .map((target) => `${posix(relative(SRC, file))} → ${target}`)
     );
     expect(reaches).toEqual([]);

@@ -67,8 +67,12 @@ export function FoldToolPickerSheet({
         <ToolFavoriteToggle
           label={
             starredIds.has(item.id)
-              ? t('tools:fold.picker.removeFavorite', 'Remove {{tool}} from favorites', { tool: item.label })
-              : t('tools:fold.picker.addFavorite', 'Add {{tool}} to favorites', { tool: item.label })
+              ? t('tools:fold.picker.removeFavorite', 'Remove {{tool}} from favorites', {
+                  tool: item.label,
+                })
+              : t('tools:fold.picker.addFavorite', 'Add {{tool}} to favorites', {
+                  tool: item.label,
+                })
           }
           favorited={starredIds.has(item.id)}
           onToggle={() => toggleFoldToolFavorite(item.id)}
@@ -105,7 +109,9 @@ export function FoldToolPickerSheet({
         ids={starred.map((item) => item.id)}
         itemAttribute={FAVORITE_ATTRIBUTE}
         onMove={moveFoldToolFavorite}
-        onReordered={(toIndex) => trackFoldToolFavoritesReordered({ toIndex, favoriteCount: ids.length })}
+        onReordered={(toIndex) =>
+          trackFoldToolFavoritesReordered({ toIndex, favoriteCount: ids.length })
+        }
         renderRow={(id, reorder) => {
           const item = starred.find((each) => each.id === id);
           return item ? row(item, reorder) : null;
@@ -113,7 +119,9 @@ export function FoldToolPickerSheet({
       />
       {groups.map((group) => (
         <ToolPickerGroup key={group.id} title={group.label}>
-          <ToolPickerList label={group.label}>{group.items.map((item) => row(item))}</ToolPickerList>
+          <ToolPickerList label={group.label}>
+            {group.items.map((item) => row(item))}
+          </ToolPickerList>
         </ToolPickerGroup>
       ))}
     </ToolPickerSheet>

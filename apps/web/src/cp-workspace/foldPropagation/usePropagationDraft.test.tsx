@@ -150,7 +150,12 @@ describe('usePropagationDraft', () => {
   it('names the creases the draft would change, in the kernel’s one-based ids', async () => {
     // The whole mechanism: these ids are what the canvas skips drawing. An empty
     // list is not "no highlight" — it is the draft painted over the originals.
-    const harness = mount(async () => previewOf([[4, 180], [9, -45.5]]));
+    const harness = mount(async () =>
+      previewOf([
+        [4, 180],
+        [9, -45.5],
+      ])
+    );
 
     await act(async () => {
       await harness.controller().beginAtPoint({ x: 1, y: 1 });
@@ -189,7 +194,12 @@ describe('usePropagationDraft', () => {
     // The bounds are what the Apply/Cancel window is drawn around. Framing only
     // the seed puts the controls a 48px box away from a change covering the
     // sheet, which is most of why Cancel read as doing nothing.
-    const harness = mount(async () => previewOf([[4, 180], [9, 180]]));
+    const harness = mount(async () =>
+      previewOf([
+        [4, 180],
+        [9, 180],
+      ])
+    );
 
     await act(async () => {
       await harness.controller().beginAtPoint({ x: 0, y: 0 });
@@ -273,6 +283,25 @@ describe('usePropagationDraft', () => {
     });
 
     expect(harness.controller().draft).toBeNull();
+  });
+
+  it('says nothing of a preview that is refused once the canvas has gone', async () => {
+    const pending = deferred();
+    const harness = mount(() => pending.promise);
+    vi.mocked(toast.error).mockClear();
+
+    let begun: Promise<boolean> | null = null;
+    act(() => {
+      begun = harness.controller().beginAtPoint({ x: 1, y: 1 });
+    });
+    act(() => root?.unmount());
+    root = null;
+    await act(async () => {
+      pending.settle(null);
+      await begun;
+    });
+
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it('tells a selection that stopped at the scope edge to widen, not to set an angle', async () => {
@@ -480,7 +509,14 @@ describe('usePropagationDraft', () => {
   it('still frames the change when there was no seed to frame', async () => {
     // A selection-scoped draft has no click. A null standing in for one would
     // drag the frame to the origin, around a corner nothing happened in.
-    const harness = mount(async () => previewOf([[4, 180], [9, 180]]), [4, 9]);
+    const harness = mount(
+      async () =>
+        previewOf([
+          [4, 180],
+          [9, 180],
+        ]),
+      [4, 9]
+    );
 
     await act(async () => {
       await harness.controller().beginInSelection();

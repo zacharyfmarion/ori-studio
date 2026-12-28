@@ -34,9 +34,16 @@ const fetches = vi.hoisted(() => ({
   documents: [] as Array<number | null | undefined>,
   answer: null as unknown,
   failures: 0,
+  /** What the handle shows, as the kernel reports it. */
+  shows: null as unknown,
+  shown: [] as number[],
 }));
 vi.mock('../../store/workspaceStore/oristudioCpRuntime', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../store/workspaceStore/oristudioCpRuntime')>()),
+  getOristudioCpFoldedFigureSnapshot: async (handle: number) => {
+    fetches.shown.push(handle);
+    return fetches.shows;
+  },
   getOristudioCpFoldedFigurePaperScene: async (handle: number, documentHandle?: number | null) => {
     fetches.calls.push(handle);
     fetches.documents.push(documentHandle);
@@ -113,8 +120,7 @@ function figure(
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
-let reader: ((figure: OristudioCpFoldedFigureEntry) => FoldedFigureAuxStrokes | null) | null =
-  null;
+let reader: ((figure: OristudioCpFoldedFigureEntry) => FoldedFigureAuxStrokes | null) | null = null;
 
 function Probe({
   figures,
@@ -150,7 +156,7 @@ async function settle(): Promise<void> {
 
 function showAux(visible: boolean): void {
   act(() => {
-    useSettingsStore.getState().setPaperStyleField('display', 'auxCreases.visible', visible);
+    useSettingsStore.getState().setPaperStyleField('auxCreases.visible', visible);
   });
 }
 
@@ -160,12 +166,15 @@ beforeEach(async () => {
   fetches.failures = 0;
   reported.errors = [];
   fetches.answer = SCENE;
+  // The handle shows what the figure says, unless a test says otherwise.
+  fetches.shows = snapshot();
+  fetches.shown = [];
   resetFoldedFlatAuxFetches();
   resetFoldedFlatScenes();
   await resetFoldedFigureHandles();
   retainFoldedFigureHandle(7);
   act(() => {
-    useSettingsStore.getState().setPaperStyleFields('display', {
+    useSettingsStore.getState().setPaperStyleFields({
       'auxCreases.visible': DEFAULT_PAPER_STYLE.auxCreases.visible,
       'auxCreases.pen': DEFAULT_PAPER_STYLE.auxCreases.pen,
       erode: DEFAULT_PAPER_STYLE.erode,
@@ -297,6 +306,25 @@ describe('useFoldedFlatAux', () => {
     expect(reader!(entry)).toBeNull();
   });
 
+  it('keeps no scene while the handle shows another layer order than the figure, and asks once', async () => {
+    // Another solution, then Undo: the entry is put back on solution 1, the
+    // handle stays on solution 2, and its scene is solution 2's.
+    const entry = figure('a', {
+      snapshot: { ...snapshot(), discovered_fold_cases: 2, current_fold_case: 1 },
+    });
+    fetches.shows = { ...snapshot(), discovered_fold_cases: 2, current_fold_case: 2 };
+    showAux(true);
+    mount([entry]);
+    await settle();
+    expect(foldedFlatSceneCount()).toBe(0);
+    expect(reader!(entry)).toBeNull();
+    // Another render of the same figure asks nothing more of the kernel.
+    mount([{ ...entry, renderSnapshot: { ...entry.renderSnapshot! } }]);
+    await settle();
+    expect(fetches.shown).toEqual([7]);
+    expect(fetches.calls).toEqual([]);
+  });
+
   it('answers null for a kernel that has no scene', async () => {
     fetches.answer = null;
     const entry = figure('a');
@@ -320,7 +348,10 @@ describe('useFoldedFlatAux', () => {
     await settle();
     expect(fetches.calls).toEqual([7]);
 
-    const drawn = { ...SCENE, aux_lines: [{ from: { x: 50, y: 0 }, to: { x: 50, y: 100 }, face: 0 }] };
+    const drawn = {
+      ...SCENE,
+      aux_lines: [{ from: { x: 50, y: 0 }, to: { x: 50, y: 100 }, face: 0 }],
+    };
     fetches.answer = drawn;
     mount([entry], { documentHandle: 4, auxKey: 'two' });
     // A fetch behind, the scene it has still draws.

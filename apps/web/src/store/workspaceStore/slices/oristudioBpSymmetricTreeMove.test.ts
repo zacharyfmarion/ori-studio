@@ -1,6 +1,9 @@
 import { singleBoxPleatDesignTab } from '../designTabs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { OristudioBpDocumentState, OristudioBpTreeView } from '../../../engine/oristudioBpTypes';
+import type {
+  OristudioBpDocumentState,
+  OristudioBpTreeView,
+} from '../../../engine/oristudioBpTypes';
 
 /**
  * Moving a tree vertex, or setting an edge length, under symmetry carries the

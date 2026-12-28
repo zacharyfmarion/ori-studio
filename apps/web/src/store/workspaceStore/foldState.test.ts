@@ -26,7 +26,11 @@ describe('the shown fold sequence', () => {
 
   it('is read-only when a newer build wrote it', () => {
     expect(isShownFoldSequenceReadOnly({ foldSequences: held(tree) })).toBe(false);
-    expect(isShownFoldSequenceReadOnly({ foldSequences: [{ document: tree, readOnlyRaw: { formatVersion: 2 } }] })).toBe(true);
+    expect(
+      isShownFoldSequenceReadOnly({
+        foldSequences: [{ document: tree, readOnlyRaw: { formatVersion: 2 } }],
+      })
+    ).toBe(true);
     expect(isShownFoldSequenceReadOnly({ foldSequences: [] })).toBe(false);
   });
 });
@@ -41,7 +45,9 @@ describe('settledFoldReader', () => {
 
   it('starts at the sheet of the sequence shown for none, or for another sequence', () => {
     expect(settledFoldReader(null, held(tree))).toEqual(initialFoldReaderState(tree.id));
-    expect(settledFoldReader(initialFoldReaderState('fold-other'), held(tree))).toEqual(initialFoldReaderState(tree.id));
+    expect(settledFoldReader(initialFoldReaderState('fold-other'), held(tree))).toEqual(
+      initialFoldReaderState(tree.id)
+    );
   });
 
   it('is none without a sequence', () => {
@@ -80,7 +86,9 @@ describe('foldReaderAfter', () => {
 
   it('starts at the sheet of a sequence it was not in, and a redo of one takes it to the restored step', () => {
     const first = sequenceOf([step('a', null)]);
-    expect(foldReaderAfter(null, [], held(first), 'delete')).toEqual(initialFoldReaderState(first.id));
+    expect(foldReaderAfter(null, [], held(first), 'delete')).toEqual(
+      initialFoldReaderState(first.id)
+    );
     expect(foldReaderAfter(null, [], held(first), 'redo')?.cursor).toBe('a');
   });
 

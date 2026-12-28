@@ -61,7 +61,12 @@ export function areaStatus(document: DiagramDocument, stepId: string): EnlargedA
   if (source && 'area' in source) {
     const areaStep = stepRef(document, source.step.id)!;
     if (!areaWas) return { kind: 'unknown', areaStep };
-    return { kind: areaChangedFor(step.zoom, areaWasOf(source.step.id, source.area)) ? 'changed' : 'current', areaStep };
+    return {
+      kind: areaChangedFor(step.zoom, areaWasOf(source.step.id, source.area))
+        ? 'changed'
+        : 'current',
+      areaStep,
+    };
   }
   if (!areaWas) return { kind: 'unknown', areaStep: null };
   const was = stepById(document, areaWas.stepId);
@@ -90,7 +95,12 @@ export function frameUnanchored(step: DiagramStep): boolean {
  * out of date until then.
  */
 export function updateAnchors(step: DiagramStep, areaStep: DiagramStep | null): boolean {
-  return frameUnanchored(step) && !lacksPaperFaces(step) && areaStep !== null && !lacksPaperFaces(areaStep);
+  return (
+    frameUnanchored(step) &&
+    !lacksPaperFaces(step) &&
+    areaStep !== null &&
+    !lacksPaperFaces(areaStep)
+  );
 }
 
 /**
@@ -136,7 +146,10 @@ export type EnlargedUpdate = { stepId: string } | { areaIds: readonly string[] }
  * places (`updateInStore`) and what its toast says it placed
  * (`updateEnlargedToast.ts`) read it alike.
  */
-export function updateTargets(document: DiagramDocument, request: EnlargedUpdate): { areaIds: string[]; stepIds: string[] } {
+export function updateTargets(
+  document: DiagramDocument,
+  request: EnlargedUpdate
+): { areaIds: string[]; stepIds: string[] } {
   if ('stepId' in request) {
     const from = stepById(document, request.stepId)?.zoom?.from;
     return from !== undefined && outOfDate(document, request.stepId)

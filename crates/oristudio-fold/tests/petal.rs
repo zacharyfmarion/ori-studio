@@ -14,8 +14,10 @@ mod vertex;
 use std::collections::BTreeSet;
 
 use oristudio_fold::{
-    CompoundRefused, CreaseKind, Direction, EdgeId, Face, FaceId, FoldRefusal, Letter, NoPetal,
-    NoPetalDetail, PetalCrease, PetalFold, PetalHinge, Seed, State, VertexChoices, VertexFolded,
+    CompletionLimits, CompoundRefused, CreaseKind, CreasePatternInput, Direction, EdgeId, Face,
+    FaceId, Fix, FoldRefusal, ImportKind, ImportSegment, ImportSpace, ImportTarget,
+    ImportedPattern, Letter, NoPetal, NoPetalDetail, PetalCrease, PetalFold, PetalHinge, Seed,
+    StartSide, State, VertexChoices, VertexFolded,
 };
 use oristudio_geometry::convex;
 use oristudio_layer_order::{LayerOrder, Violation};
@@ -96,6 +98,55 @@ fn a_petal_fold_needs_its_creases_precreased() {
     let json = serde_json::to_value(&refused).unwrap_or_default();
     assert_eq!(json["code"], "petal_not_precreased");
     assert_eq!(json["missing"], "line");
+}
+
+/// A petal fold refused for H uncreased offers to precrease H through every
+/// layer first only where the same fold then lands: over the kites it does
+/// (the bird base's route), and the fold and the analysis both say so;
+/// with nothing precreased the kites would still be missing, so nothing is
+/// offered.
+#[test]
+fn a_petal_fold_offers_to_precrease_h_only_where_it_then_lands() {
+    let marks: PetalMarks = cases::petal_marks(false);
+    let base = cases::preliminary(false).last().clone();
+    let kites = cases::kites(&base, &marks);
+    let op = cases::petal_op(&kites, &marks);
+    let PetalHinge::Crease { line } = op.hinge else {
+        unreachable!()
+    };
+    let refused = match kites.petal_fold(&op, &VertexChoices::default()) {
+        Err(CompoundRefused::Refused(refused)) => refused,
+        other => panic!("{other:?}"),
+    };
+    assert!(matches!(
+        refused.refusal,
+        FoldRefusal::PetalNotPrecreased {
+            missing: PetalCrease::Line,
+            ..
+        }
+    ));
+    assert_eq!(refused.fixes, vec![Fix::PrecreaseFirst { line }]);
+    let analysed = kites.analyse_petal(&op).err();
+    assert_eq!(analysed.map(|r| r.fixes), Some(refused.fixes.clone()));
+    // The fix's route lands.
+    let with_h = cases::precrease(&kites, marks.ends[0], marks.ends[1], marks.t, Seed::All);
+    landed(with_h.petal_fold(&cases::petal_op(&with_h, &marks), &VertexChoices::default()));
+    let json = serde_json::to_value(&refused.fixes[0]).unwrap_or_default();
+    assert_eq!(json["fix"], "precrease_first");
+
+    let bare = cases::petal_op(&base, &marks);
+    let refused = match base.petal_fold(&bare, &VertexChoices::default()) {
+        Err(CompoundRefused::Refused(refused)) => refused,
+        other => panic!("{other:?}"),
+    };
+    assert!(matches!(
+        refused.refusal,
+        FoldRefusal::PetalNotPrecreased {
+            missing: PetalCrease::Line,
+            ..
+        }
+    ));
+    assert!(refused.fixes.is_empty(), "{:?}", refused.fixes);
 }
 
 /// The analysis names H's ends on the closed edges, the open corner the
@@ -564,4 +615,578 @@ fn h_through_two_points_along_the_flap_lands_or_is_refused_past_the_corner() {
     }
     eprintln!("{landed_count} landed, {past_count} past the corner");
     assert!(landed_count > 0 && past_count > 0);
+}
+
+/// Whether the model points `a` and `b` are the same, to a hair.
+fn near(a: [f64; 2], b: [f64; 2]) -> bool {
+    (a[0] - b[0]).hypot(a[1] - b[1]) < 1e-9
+}
+
+/// The side of the sheet the viewer sees at the model point `p`.
+fn seen_side(state: &State, p: [f64; 2]) -> bool {
+    let mut stack = state.stack_at(p).unwrap_or_default();
+    if state.view().flipped {
+        stack.reverse();
+    }
+    let top = *stack.first().unwrap_or_else(|| panic!("nothing at {p:?}"));
+    state
+        .front_up(top)
+        .unwrap_or_else(|| panic!("no side for {top}"))
+}
+
+/// The frog base's petal fold, on the preliminary base's front flap
+/// squashed open: a doubled flap, whose top layer ends at a raw edge across
+/// it while the layer under it runs on to the open corner. Over the usual
+/// precreases (the lower edges folded to the centre line through both
+/// layers), H through two points lands, the only order: each layer folds
+/// on its own kite — the top layer's to its own corner, the second's on to
+/// the open corner, the pair flat at H's ends — and the flap shows its top
+/// layer's side all over, inside the same outline. With the top layer's own
+/// kite precreased instead, the second layer's is scored as its partner, and
+/// the same creases fold.
+#[test]
+fn a_petal_fold_of_a_squashed_flap_folds_each_layer_on_its_own_kite() {
+    let marks = cases::doubled_marks();
+    let squashed = cases::squashed_flap();
+    let side = seen_side(&squashed, marks.petal);
+    let parent = cases::lower_edges_to_centre(&squashed, &marks);
+    let op = cases::doubled_petal_op(&parent, marks.ends, marks.petal);
+
+    let analysis = parent.analyse_petal(&op).unwrap_or_else(|e| panic!("{e}"));
+    assert!(near(analysis.corner, marks.corner), "{analysis:?}");
+    assert!(near(analysis.second_corner, marks.open), "{analysis:?}");
+    for k in 0..2 {
+        let end = analysis.ends[k];
+        assert!(marks.ends.iter().any(|&m| near(end, m)), "{analysis:?}");
+        assert!(analysis.kites[k].distance_to_point(end) < 1e-9);
+        assert!(analysis.kites[k].distance_to_point(marks.corner) < 1e-9);
+        assert!(analysis.second_kites[k].distance_to_point(end) < 1e-9);
+        assert!(analysis.second_kites[k].distance_to_point(marks.open) < 1e-9);
+    }
+    // H and the top layer's kite are scored; the second layer's refolds.
+    assert!(analysis.scores_line);
+    assert_eq!(analysis.scores_kites, [true, true]);
+
+    let folded = landed(parent.petal_fold(&op, &VertexChoices::default()));
+    check(&parent, &folded);
+    let fold = &folded.report.fold;
+    assert_eq!(fold.blocks.len(), 5);
+    // The second layer's precreased kites fold again, the closed edges
+    // below H's ends unfold.
+    assert_eq!((fold.refolded.len(), fold.unfolded.len()), (2, 2));
+    let state = &folded.state;
+    let outline = |s: &State| -> ([f64; 2], [f64; 2]) {
+        let points: Vec<[f64; 2]> = s
+            .faces()
+            .iter()
+            .flat_map(|f| s.face_image(f.id).unwrap_or_default().to_vec())
+            .collect();
+        let lo = points
+            .iter()
+            .fold([f64::MAX; 2], |m, p| [m[0].min(p[0]), m[1].min(p[1])]);
+        let hi = points
+            .iter()
+            .fold([f64::MIN; 2], |m, p| [m[0].max(p[0]), m[1].max(p[1])]);
+        (lo, hi)
+    };
+    let (lo, hi) = outline(state);
+    assert!(
+        near(lo, [0.0, 0.0]) && near(hi, [0.5, 0.5]),
+        "{lo:?} {hi:?}"
+    );
+    // The flap, H up to the closed point and down to the open corner, all
+    // its top layer's side.
+    for p in [
+        [0.205, 0.177],
+        [0.31, 0.29],
+        [0.4, 0.45],
+        [0.2, 0.05],
+        [0.05, 0.2],
+        [0.1, 0.06],
+        [0.33, 0.1],
+    ] {
+        assert_eq!(seen_side(state, p), side, "at {p:?}");
+    }
+
+    // The top layer's own kite precreased, and nothing in the second layer.
+    let mut own = squashed.clone();
+    for k in 0..2 {
+        let inside = [
+            (marks.ends[k][0] + marks.corner[0]) / 2.0 * 0.9 + 0.025,
+            (marks.ends[k][1] + marks.corner[1]) / 2.0 * 0.9 + 0.025,
+        ];
+        let at = cases::seen_top(&own, inside);
+        own = cases::precrease(
+            &own,
+            marks.corner,
+            marks.ends[k],
+            [0.25, 0.25],
+            Seed::Depth { at, layers: 1 },
+        );
+    }
+    let op = cases::doubled_petal_op(&own, marks.ends, marks.petal);
+    let analysis = own.analyse_petal(&op).unwrap_or_else(|e| panic!("{e}"));
+    assert!(near(analysis.corner, marks.corner), "{analysis:?}");
+    assert!(near(analysis.second_corner, marks.open), "{analysis:?}");
+    let other = landed(own.petal_fold(&op, &VertexChoices::default()));
+    check(&own, &other);
+    assert_eq!(folded_segments(&other.state), folded_segments(state));
+}
+
+/// On the squashed flap, a petal fold the paper cannot make is still
+/// refused, and as a petal fold: H nearer the closed point leaves the
+/// layers' paper past their kites' corners; and H named by its precrease,
+/// over kite precreases of both layers that do not fold flat together at
+/// its ends, needs a kite crease that is not there — the top layer's own,
+/// which the fold names — rather than folding them and failing the gate.
+#[test]
+fn a_petal_fold_of_a_squashed_flap_that_does_not_fold_is_refused() {
+    let marks = cases::doubled_marks();
+    let parent = cases::lower_edges_to_centre(&cases::squashed_flap(), &marks);
+    let high = cases::doubled_petal_op(&parent, [[0.25, 0.4], [0.4, 0.25]], [0.27, 0.22]);
+    assert!(
+        matches!(
+            refusal(&parent, &high),
+            FoldRefusal::PetalNoFlap {
+                cause: NoPetal::NoCorner,
+                detail: Some(NoPetalDetail::PastCorner { .. }),
+                ..
+            }
+        ),
+        "{:?}",
+        refusal(&parent, &high)
+    );
+
+    let at = cases::seen_top(&parent, marks.petal);
+    let with_h = cases::precrease(
+        &parent,
+        marks.ends[0],
+        marks.ends[1],
+        [0.1, 0.1],
+        Seed::Depth { at, layers: 1 },
+    );
+    let by_crease = PetalFold {
+        hinge: PetalHinge::Crease {
+            line: oristudio_geometry::Line::from_points(marks.ends[0], marks.ends[1])
+                .unwrap_or_else(|| panic!("no H")),
+        },
+        ..cases::doubled_petal_op(&with_h, marks.ends, marks.petal)
+    };
+    let refused = refusal(&with_h, &by_crease);
+    let FoldRefusal::PetalNotPrecreased {
+        faces,
+        missing: PetalCrease::Kite,
+    } = &refused
+    else {
+        panic!("{refused:?}");
+    };
+    // The faces are the top layer's, where its own kite would run.
+    let analysis = with_h
+        .analyse_petal(&cases::doubled_petal_op(&with_h, marks.ends, marks.petal))
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(!faces.is_empty());
+    assert!(faces.iter().all(|f| analysis.top.contains(f)), "{faces:?}");
+}
+
+/// The sheet point under the model point `p` on the layer `depth` below the
+/// one the viewer sees on top there.
+fn seen_at(state: &State, p: [f64; 2], depth: usize) -> [f64; 2] {
+    let mut stack = state.stack_at(p).unwrap_or_default();
+    if state.view().flipped {
+        stack.reverse();
+    }
+    let face = *stack
+        .get(depth)
+        .unwrap_or_else(|| panic!("no layer {depth} at {p:?}"));
+    state.isometry(face).unwrap_or_default().inverse().apply(p)
+}
+
+/// A corner flap squashed open and its kite precreased
+/// ([`squashed_corner`], [`wrapped_corner`]), with its landmarks in the
+/// model frame.
+struct SquashedCorner {
+    state: State,
+    /// H's ends on the squash's creases.
+    ends: [[f64; 2]; 2],
+    /// The top layer's corner, on the spine.
+    corner: [f64; 2],
+    /// The second layer's, on the spine's line beyond it.
+    second_corner: [f64; 2],
+    /// Inside the kite below H, on the top layer.
+    petal: [f64; 2],
+}
+
+/// The square folded on its diagonal, the corner (0, 0) over onto (1, 1);
+/// in half across that, the lower half up; the corner flap this makes — two
+/// layers hinged along y = 1/2 — squashed with its spine onto the hinge
+/// line; and the squashed flap's kite precreased, each lower edge of its top
+/// layer folded to the spine (the upper one through the flap's top two
+/// layers, the lower through every layer). The flap is a kite from the
+/// closed point (1/2, 1/2) to the sheet's corner at (1/2 + √2/2, 1/2), its
+/// top layer the whole kite, H across it halfway between the two. Its
+/// second layer ends at the sheet's raw edge x = 1, short of the corner, and
+/// below the spine runs on, flat across the hinge the squash unfolded, into
+/// the back layer above it.
+fn squashed_corner() -> SquashedCorner {
+    let (r2, t) = (std::f64::consts::SQRT_2, (std::f64::consts::PI / 8.0).tan());
+    let s = cases::valley(&cases::square(), [1.0, 0.0], [0.0, 1.0], [0.2, 0.2]);
+    let s = cases::valley(&s, [0.0, 0.5], [1.0, 0.5], [0.9, 0.2]);
+    let s = cases::squash(&s, [0.918, 0.673]).state;
+    let corner = [0.5 + r2 / 2.0, 0.5];
+    let x = 0.5 + r2 / 4.0;
+    let ends = [[x, 0.5 + r2 / 4.0 * t], [x, 0.5 - r2 / 4.0 * t]];
+    let flap = seen_at(&s, [0.95, 0.64], 1);
+    let s = cases::precrease(
+        &s,
+        ends[0],
+        corner,
+        [1.0, 0.68],
+        Seed::Flaps { at: vec![flap] },
+    );
+    let s = cases::precrease(&s, ends[1], corner, [1.0, 0.32], Seed::All);
+    SquashedCorner {
+        state: s,
+        ends,
+        corner,
+        second_corner: [1.0, 0.5],
+        petal: [1.0, 0.45],
+    }
+}
+
+/// The crease pattern a folder draws for [`squashed_corner`] petal folded,
+/// on the sheet: H a mountain in the top layer, the top layer's kite to the
+/// sheet's corner and the second layer's to where the raw edge meets the
+/// spine (valleys), the squash's creases above H's ends still folded and
+/// below them gone; the spine, the hinge the squash unfolded and the
+/// second layer's own precreases flat.
+fn squashed_corner_petal_pattern() -> (Vec<ImportSegment>, BTreeSet<vertex::Segment>) {
+    let h = (1.0 - std::f64::consts::FRAC_1_SQRT_2) / 2.0;
+    let r2 = std::f64::consts::SQRT_2;
+    let (pl, pr) = ([0.5 + h, h], [1.0 - h, 0.5 - h]);
+    let (centre, corner) = ([0.5, 0.5], [1.0, 0.0]);
+    let (m, v) = (ImportKind::Mountain, ImportKind::Valley);
+    let folded = [
+        (v, [0.0, 1.0], centre),
+        (m, [0.5, 0.0], centre),
+        (v, centre, pl),
+        (v, centre, pr),
+        (m, pl, pr),
+        (v, pl, corner),
+        (v, pr, corner),
+        (v, [0.5, 0.0], pl),
+        (v, [1.0, 0.5], pr),
+    ];
+    let flat = [
+        (centre, corner),
+        (centre, [1.0, 0.5]),
+        ([2.0 - r2, 0.0], pl),
+        (pr, [1.0, r2 - 1.0]),
+    ];
+    sheet_pattern(&folded, &flat)
+}
+
+/// A crease pattern on the unit square: its folded creases, and the flat
+/// ones a folder marks (unassigned, hinted valley). Also the folded ones'
+/// letters, keyed as [`folded_segments`] keys them.
+fn sheet_pattern(
+    folded: &[(ImportKind, [f64; 2], [f64; 2])],
+    flat: &[([f64; 2], [f64; 2])],
+) -> (Vec<ImportSegment>, BTreeSet<vertex::Segment>) {
+    let square = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    let mut segments: Vec<ImportSegment> = (0..4)
+        .map(|i| ImportSegment {
+            from: square[i],
+            to: square[(i + 1) % 4],
+            kind: ImportKind::Border,
+        })
+        .collect();
+    for &(kind, from, to) in folded {
+        segments.push(ImportSegment { from, to, kind });
+    }
+    let hinted = ImportKind::Unassigned {
+        hint: Some(Letter::Valley),
+    };
+    for &(from, to) in flat {
+        segments.push(ImportSegment {
+            from,
+            to,
+            kind: hinted,
+        });
+    }
+    let key = |p: [f64; 2]| [(p[0] * 1e6).round() as i64, (p[1] * 1e6).round() as i64];
+    let letters = folded
+        .iter()
+        .map(|&(kind, a, b)| {
+            let letter = if kind == ImportKind::Mountain {
+                Letter::Mountain
+            } else {
+                Letter::Valley
+            };
+            let (a, b) = (key(a), key(b));
+            if a <= b {
+                (letter, a, b)
+            } else {
+                (letter, b, a)
+            }
+        })
+        .collect();
+    (segments, letters)
+}
+
+/// The one flat state of a crease pattern on the sheet.
+fn only_state_of(segments: Vec<ImportSegment>) -> State {
+    let pattern = ImportedPattern::new(
+        &CreasePatternInput {
+            space: ImportSpace::Sheet,
+            segments,
+        },
+        ImportTarget::Empty {
+            start: StartSide::Front,
+        },
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let completions = pattern
+        .complete(&CompletionLimits::default())
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(completions.is_unique(), "{:?}", completions.count());
+    let order = completions
+        .order(&vec![0; completions.components().len()])
+        .unwrap_or_default();
+    pattern.state(order).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// Whether two states of one crease pattern are the same folded form: one
+/// rigid motion of the model frame takes each face of `ours` onto the face
+/// of `theirs` under the same sheet points, and every two faces of `ours`
+/// that overlap stack as the faces of `theirs` under them do. `ours` may
+/// have flat creases `theirs` has not.
+fn same_folded_form(ours: &State, theirs: &State) {
+    let sheet = |s: &State, f: FaceId| -> Vec<[f64; 2]> {
+        s.face(f)
+            .unwrap_or_else(|| panic!("no face {f}"))
+            .ring
+            .iter()
+            .map(|v| s.vertices()[v.0 as usize])
+            .collect()
+    };
+    let at = |s: &State, p: [f64; 2]| s.face_at(p).unwrap_or_else(|| panic!("no paper at {p:?}"));
+    let iso = |s: &State, f: FaceId| s.isometry(f).unwrap_or_default();
+    let probe = ours.faces()[0].id;
+    let p = convex::centroid(&sheet(ours, probe)).unwrap_or_default();
+    // Ours to theirs.
+    let phi = iso(theirs, at(theirs, p)).after(&iso(ours, probe).inverse());
+    for face in ours.faces() {
+        let p = convex::centroid(&sheet(ours, face.id)).unwrap_or_default();
+        let [x, y] = phi.apply(iso(ours, face.id).apply(p));
+        let [u, w] = iso(theirs, at(theirs, p)).apply(p);
+        assert!(
+            (x - u).hypot(y - w) < 1e-9,
+            "face {} lies elsewhere",
+            face.id
+        );
+    }
+    let mut pairs = 0;
+    for (pair, above) in ours.order().pairs() {
+        let (f, g) = (pair.lo(), pair.hi());
+        let (Some(fi), Some(gi)) = (ours.face_image(f), ours.face_image(g)) else {
+            continue;
+        };
+        let overlap = convex::clip(fi, gi);
+        if convex::signed_area(&overlap).abs() < 1e-9 {
+            continue;
+        }
+        let m = convex::centroid(&overlap).unwrap_or_default();
+        let (pf, pg) = (
+            iso(ours, f).inverse().apply(m),
+            iso(ours, g).inverse().apply(m),
+        );
+        let (tf, tg) = (at(theirs, pf), at(theirs, pg));
+        let ours_above = above.unwrap_or_else(|| panic!("{pair:?} undetermined"));
+        let theirs_above = theirs
+            .above(tf, tg)
+            .unwrap_or_else(|| panic!("{tf} {tg} unstacked"));
+        // A turned-over frame stacks the other way up.
+        assert_eq!(
+            ours_above,
+            theirs_above == phi.front_up(),
+            "faces {f} and {g} stack the other way"
+        );
+        pairs += 1;
+    }
+    assert!(pairs > 0);
+}
+
+/// The petal fold of a squashed corner whose second layer runs on, flat,
+/// into the back layer at one end ([`squashed_corner`]): each end's
+/// second-layer kite crease folds the paper across that end's closed edge
+/// alone, so the back layer stays put rather than fold on the other end's
+/// kite (refused before as needing H precreased, naming it). It lands the
+/// only order: the crease pattern a folder draws for it, folded as that
+/// pattern's one flat state.
+#[test]
+fn a_petal_fold_of_a_squashed_corner_folds_each_end_on_its_own_second_layer() {
+    let c = squashed_corner();
+    let parent = &c.state;
+    let op = cases::doubled_petal_op(parent, c.ends, c.petal);
+    let analysis = parent.analyse_petal(&op).unwrap_or_else(|e| panic!("{e}"));
+    assert!(near(analysis.corner, c.corner), "{analysis:?}");
+    assert!(
+        near(analysis.second_corner, c.second_corner),
+        "{analysis:?}"
+    );
+    assert!(analysis.scores_line);
+    // The back layer above the spine: the sheet above its diagonal and y = 1/2.
+    let back = parent
+        .face_at([0.25, 0.9])
+        .unwrap_or_else(|| panic!("no back"));
+    assert!(analysis.second.contains(&back));
+
+    let folded = landed(parent.petal_fold(&op, &VertexChoices::default()));
+    check(parent, &folded);
+    let state = &folded.state;
+    assert_eq!(folded.report.fold.blocks.len(), 5);
+    assert!(
+        folded.report.fold.blocks.iter().flatten().all(|&f| {
+            let lineage = state.face(f).and_then(|f| f.parent).unwrap_or(f);
+            lineage != back
+        }),
+        "the back layer moves"
+    );
+    assert_eq!(state.isometry(back), parent.isometry(back));
+
+    let (segments, want) = squashed_corner_petal_pattern();
+    assert_eq!(folded_segments(state), want);
+    same_folded_form(state, &only_state_of(segments));
+}
+
+/// [`cases::doubled_corner`]'s flap squashed about the hinge a folder draws
+/// on its raw edge: a kite about x = 1/2 from the closed point (1/2, 1/2) to
+/// the corner of the square's own paper at (1/2, 0). Its top layer is the
+/// folded-up corner, wrapped on the corner's fold round the square's paper
+/// under it: that fold runs across the flap below H, from (√2/4, 1/2 − √2/4)
+/// to its mirror image in x = 1/2, so the top layer's corner is where it
+/// meets the spine. The second layer runs on to (1/2, 0), and the creases
+/// from H's ends to there are precreased through every layer. H is at
+/// y = 1/4, the one height at which those creases and the ones from H's
+/// ends to the top layer's corner are partners. `mirror` folds the mirror
+/// image in x ↦ 1 − x.
+fn wrapped_corner(mirror: bool) -> SquashedCorner {
+    let r2 = std::f64::consts::SQRT_2;
+    let at = |p: [f64; 2]| cases::m(mirror, p);
+    let doubled = cases::doubled_corner(mirror);
+    let squash = cases::drawn_corner_squash(&doubled, mirror, [0.65, 0.25]);
+    let s = landed(doubled.squash(&squash, &VertexChoices::default())).state;
+    let k = (r2 - 1.0) / 4.0;
+    let ends = [at([0.5 - k, 0.25]), at([0.5 + k, 0.25])];
+    let second_corner = at([0.5, 0.0]);
+    let s = cases::precrease(&s, ends[0], second_corner, at([0.2, 0.2]), Seed::All);
+    let s = cases::precrease(&s, ends[1], second_corner, at([0.8, 0.2]), Seed::All);
+    SquashedCorner {
+        state: s,
+        ends,
+        corner: at([0.5, 0.5 - r2 / 4.0]),
+        second_corner,
+        petal: at([0.49, 0.2]),
+    }
+}
+
+/// The crease pattern a folder draws for [`wrapped_corner`] petal folded,
+/// on the sheet. The corner's paper, the triangle (1/2, 0), (1, 0), (1, 1/2),
+/// folds to the flap's top layer and its outer walls; the square's paper
+/// under it, both sides of the anti-diagonal, to the wrapped layer and the
+/// inner walls. On each of the four: the squash's crease from the closed
+/// point to H's end, still folded, unfolded beyond it; H; the top layer's
+/// kite crease from H's end to the spine's end (3/4, 1/4), on the corner's
+/// fold; the second layer's from H's end to the corner's fold's ends. With
+/// the corner's fold, the fold behind on the anti-diagonal above the flap,
+/// and the hinge the squash folded the paper under the flap on.
+fn wrapped_corner_petal_pattern(mirror: bool) -> (Vec<ImportSegment>, BTreeSet<vertex::Segment>) {
+    let k = (std::f64::consts::SQRT_2 - 1.0) / 4.0;
+    // H's ends on the square's paper, a below the anti-diagonal and c its
+    // image above; on the corner's, b and d.
+    let (a, b, c, d) = ([0.5 + k, 0.25], [0.75, k], [0.75, 0.5 - k], [1.0 - k, 0.25]);
+    // The closed point on the square's paper and on the corner's; the
+    // corner's fold's ends, and the spine's end on it.
+    let (closed, closed_corner) = ([0.5, 0.5], [1.0, 0.0]);
+    let (fold_low, fold_high, spine_end) = ([0.5, 0.0], [1.0, 0.5], [0.75, 0.25]);
+    let (m, v) = (ImportKind::Mountain, ImportKind::Valley);
+    let folded = [
+        (m, [0.0, 1.0], closed),
+        (v, fold_low, fold_high),
+        (v, fold_low, closed),
+        // The squash's creases, to H's ends.
+        (m, closed, a),
+        (m, closed, c),
+        (v, closed_corner, b),
+        (v, closed_corner, d),
+        // H.
+        (v, a, c),
+        (m, b, d),
+        // The top layer's kite.
+        (m, a, spine_end),
+        (m, spine_end, c),
+        (v, b, spine_end),
+        (v, spine_end, d),
+        // The second layer's.
+        (m, fold_low, a),
+        (m, c, fold_high),
+        (v, fold_low, b),
+        (v, d, fold_high),
+    ]
+    .map(|(kind, p, q)| (kind, cases::m(mirror, p), cases::m(mirror, q)));
+    sheet_pattern(&folded, &[])
+}
+
+/// The petal fold of a flap whose top layer is wrapped round the paper under
+/// it on a fold across the flap below H ([`wrapped_corner`]): the wrapped
+/// paper lifts with it, the two plies one top layer on one kite, and the
+/// closed edges below H's ends unfold in both. Read as the second layer, as
+/// before, the wrapped paper folded on the second layer's kite while the
+/// paper wrapped round it folded on the top layer's, tearing the fold
+/// between them, refused as landing no flat model. It lands the only order,
+/// with H precreased or not: the crease pattern a folder draws for it,
+/// folded as that pattern's one flat state.
+#[test]
+fn a_petal_fold_lifts_the_paper_its_top_layer_is_wrapped_round() {
+    for mirror in [false, true] {
+        let c = wrapped_corner(mirror);
+        let parent = &c.state;
+        let op = cases::doubled_petal_op(parent, c.ends, c.petal);
+        let analysis = parent.analyse_petal(&op).unwrap_or_else(|e| panic!("{e}"));
+        assert!(near(analysis.corner, c.corner), "{mirror} {analysis:?}");
+        assert!(
+            near(analysis.second_corner, c.second_corner),
+            "{mirror} {analysis:?}"
+        );
+        // The wrapped paper: the layer under the petal.
+        let wrapped = seen_at(parent, c.petal, 1);
+        let face = parent
+            .face_at(wrapped)
+            .unwrap_or_else(|| panic!("no paper at {wrapped:?}"));
+        assert!(analysis.top.contains(&face), "{mirror} {analysis:?}");
+
+        let folded = landed(parent.petal_fold(&op, &VertexChoices::default()));
+        check(parent, &folded);
+        let state = &folded.state;
+        assert_eq!(folded.report.fold.blocks.len(), 5);
+        // It lifts across H with the petal.
+        let [x, y] = c.petal;
+        let lifted = state
+            .image_of(wrapped)
+            .unwrap_or_else(|| panic!("no paper at {wrapped:?}"));
+        assert!(near(lifted, [x, 0.5 - y]), "{mirror} {lifted:?}");
+
+        let (segments, want) = wrapped_corner_petal_pattern(mirror);
+        assert_eq!(folded_segments(state), want, "{mirror}");
+        let theirs = only_state_of(segments);
+        same_folded_form(state, &theirs);
+
+        // H precreased through every layer first.
+        let with_h = cases::precrease(parent, c.ends[0], c.ends[1], c.petal, Seed::All);
+        let op = cases::doubled_petal_op(&with_h, c.ends, c.petal);
+        let again = landed(with_h.petal_fold(&op, &VertexChoices::default()));
+        check(&with_h, &again);
+        assert_eq!(folded_segments(&again.state), want, "{mirror}");
+        same_folded_form(&again.state, &theirs);
+    }
 }

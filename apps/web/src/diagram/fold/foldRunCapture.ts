@@ -1,20 +1,20 @@
 /**
- * What a run of Fold steps drawn as one Diagram step is captured from
- * (`foldPrecreaseMerge.ts`): precreases and their mirror image — a Repeat of
- * them, or a precrease that mirrors the one before it. They fold and unfold,
- * so the folded form is the one before the first step all through, and the
- * step shows it with every step's line and arrow on it (`merged`), its crease
- * pattern the last state's with every crease the run made as the
- * instruction (`since`), and the merged step's sentence.
+ * What a run of Fold steps drawn as one Diagram step is captured from: a run
+ * of precreases and a Repeat of them (`foldPrecreaseMerge.ts`), or steps each
+ * the mirror image or turned copy of one before it, every one folding paper
+ * no other touches (`foldStepMerge.ts`). The step shows the state before the
+ * first with every step's line and arrow on it (`merged`), its crease
+ * pattern the last state's with every crease the run made as the instruction
+ * (`since`), and the merged step's sentence.
  *
  * As one step's capture (`foldStepCapture.ts`) it waits for the session's
  * replay to land each step, and asks the engine only about those states —
  * but for a Repeat's own steps after its first, each drawn on the state the
  * one before it lands, which it lands on the way and lets go.
  *
- * Each step's picture is in the frame of the state it folds from; the paper
- * does not move along the run, so the frames differ by the view at most, and
- * each is carried into the first's.
+ * Each step's picture is in the frame of the state it folds from, carried
+ * into the first's. That is the same paper in the same place: a precrease
+ * moves none, and a step of a merged run folds paper none before it moved.
  *
  * React-free and store-free: the session is injected.
  */
@@ -22,8 +22,13 @@
 import type { TFunction } from 'i18next';
 import { applyIsometry, invertIsometry } from '../../fold/canvas/foldCanvasGeometry';
 import { foldStepTree, pathBetween } from '../../fold/document/foldStepTree';
-import type { FoldStepNode } from '../../fold/document/foldSequenceDocument';
-import type { FoldIsometry, FoldScene } from '../../fold/engine/foldEngineWire';
+import { isLockedStep, type FoldStepNode } from '../../fold/document/foldSequenceDocument';
+import {
+  flatSceneOf,
+  type FoldGrip,
+  type FoldIsometry,
+  type FoldScene,
+} from '../../fold/engine/foldEngineWire';
 import { foldStepReady, type FoldStepReady } from '../../fold/io/foldSessionWaits';
 import { compose } from '../../fold/repeat/repeatGeometry';
 import { foldNodeSentenceStep } from '../../fold/sequence/foldSentenceStep';
@@ -31,10 +36,27 @@ import { foldStateFrame } from '../../fold/sequence/foldStateFrame';
 import type { FoldSession } from '../../fold/session/foldSession';
 import { FOLD_SCENE_QUERY } from '../../fold/session/foldStateQueries';
 import type { Point } from '../../lib/geometry';
-import { foldDiagramMergedSentence } from './foldDiagramSentence';
-import { isMergeableRun, isPrecreaseStep } from './foldPrecreaseMerge';
-import { foldStepAction, type FoldStepAction } from './foldStepMarkPlan';
-import { captureRefusal, type FoldStepCaptureInput, type FoldStepCaptureRefusal } from './foldStepCapture';
+import { diagramCreaseWords, foldDiagramMergedSentence } from './foldDiagramSentence';
+import { isRepeatRun } from './foldPrecreaseMerge';
+import {
+  foldStepAction,
+  type FoldArrowTail,
+  type FoldArrowTails,
+  type FoldFarthestCorner,
+  type FoldFreeEdge,
+  type FoldFreeEdges,
+  type FoldStepAction,
+  type FoldTipAcross,
+  type FoldTuckFlap,
+} from './foldStepMarkPlan';
+import { isMergeableStep, runMergeRelation, type FoldMergeStep } from './foldStepMerge';
+import { sharedFoldMergeCache } from './foldStepMergeSession';
+import {
+  captureRefusal,
+  PLACED,
+  type FoldStepCaptureInput,
+  type FoldStepCaptureRefusal,
+} from './foldStepCapture';
 
 const UNAVAILABLE: FoldStepCaptureRefusal = { status: 'unknown', why: 'unavailable' };
 
@@ -44,41 +66,143 @@ interface SeenAction {
   view: FoldIsometry;
 }
 
-/** `action`, drawn in the frame of a state with view `from`, as the frame of one with view `to` draws it. */
-function actionSeenIn(action: FoldStepAction, from: FoldIsometry, to: FoldIsometry): FoldStepAction {
+/**
+ * How each field of a `T` is carried into another frame: a map for every key
+ * `T` names, optional ones included. A field `T` gains that is given no map
+ * does not compile, rather than being left behind or carried unmoved.
+ */
+type FieldMaps<T> = {
+  readonly [K in keyof T]-?: (value: Exclude<T[K], undefined>) => Exclude<T[K], undefined>;
+};
+
+/** `value` with every field it has carried by its own map; a field it does not have stays out. */
+function carried<T extends object>(value: T, maps: FieldMaps<T>): T {
+  const out: Partial<T> = {};
+  for (const key of Object.keys(maps) as (keyof T)[]) {
+    const field = value[key];
+    if (field === undefined) continue;
+    const map = maps[key] as (each: T[keyof T]) => T[keyof T];
+    out[key] = map(field);
+  }
+  return out as T;
+}
+
+/** A fact no frame changes, carried as it is. */
+const kept = <V>(value: V): V => value;
+
+/**
+ * `action`, drawn in the frame of a state with view `from`, as the frame of
+ * one with view `to` draws it: every field the step's picture has, each with
+ * how it is carried ({@link FieldMaps}) — a point moved, a way only turned, a
+ * side's facts seen from the other side where the map turns the paper over.
+ */
+export function actionSeenIn(
+  action: FoldStepAction,
+  from: FoldIsometry,
+  to: FoldIsometry
+): FoldStepAction {
   const map = compose(to, invertIsometry(from));
   const at = (point: Point): Point => applyIsometry(map, point);
-  return {
-    ...action,
-    line: action.line ? [at(action.line[0]), at(action.line[1])] : null,
-    spans: action.spans.map((span) => ({ ...span, from: at(span.from), to: at(span.to) })),
-    grip: action.grip ? { ...action.grip, at: at(action.grip.at), image: at(action.grip.image) } : null,
-    ...(action.push ? { push: { at: at(action.push.at), toward: at(action.push.toward) } } : {}),
-    ...(action.pleat ? { pleat: { ...action.pleat, from: at(action.pleat.from), to: at(action.pleat.to) } } : {}),
-    ...(action.rings ? { rings: action.rings.map((ring) => ({ ...ring, at: at(ring.at) })) } : {}),
-    ...(action.uncreased ? { uncreased: action.uncreased.map((stretch) => ({ from: at(stretch.from), to: at(stretch.to) })) } : {}),
-  };
+  // A way, a unit vector, turns with the picture and is not moved.
+  const way = ({ x, y }: Point): Point => ({
+    x: map[0] * x + map[1] * y,
+    y: map[3] * x + map[4] * y,
+  });
+  // A map that turns the paper over sees from one side what the other saw from the other: a fact said for each side
+  // has its sides swapped, then each carried by its own map like any other field.
+  const over = map[0] * map[4] - map[1] * map[3] < 0;
+  const seenSides = <T extends { front?: unknown; back?: unknown }>(each: T): T =>
+    over ? { ...each, front: each.back, back: each.front } : each;
+  const ends = ([a, b]: readonly [Point, Point]) => [at(a), at(b)] as const;
+  const rings = (each: readonly (readonly Point[])[]) => each.map((ring) => ring.map(at));
+  const grip = (each: FoldGrip): FoldGrip =>
+    carried(each, { at, image: at, hidden_at: kept, hidden_image: kept });
+  const grips = ([a, b]: readonly [FoldGrip, FoldGrip]) => [grip(a), grip(b)] as const;
+  // A tip a U stands across, and a corner wider than a tip an edge U stands across: placed alike.
+  const acrossTheTip: FieldMaps<FoldTipAcross> = { from: at, sides: ends };
+  const edge = (each: FoldFreeEdge): FoldFreeEdge =>
+    carried(each, {
+      from: at,
+      at,
+      ends,
+      tip: grip,
+      farthest: kept,
+      across: (tip) => carried(tip, acrossTheTip),
+      landsOff: at,
+      under: rings,
+      wide: (corner) => carried(corner, { ...acrossTheTip, at }),
+    });
+  const farthest = (each: FoldFarthestCorner): FoldFarthestCorner =>
+    carried(each, {
+      grip,
+      flap: rings,
+      along: kept,
+      fromEdge: (fromEdge) => carried(fromEdge, { grip, inward: way }),
+    });
+  // Every fact an arrow's tail is drawn by: on an edge, the way in from it its tail is set in along; the corner it
+  // runs from; the corner set aside for one that crosses a creased segment; and where the paper gives it more room.
+  const tail = (each: FoldArrowTail): FoldArrowTail =>
+    carried(each, { onEdge: kept, inward: way, corner: farthest, farthest, roomier: farthest });
+  const tails = (each: FoldArrowTails) => carried(seenSides(each), { front: tail, back: tail });
+  const pair = ([a, b]: readonly [FoldArrowTails, FoldArrowTails]) => [tails(a), tails(b)] as const;
+  const edges = (each: FoldFreeEdges) => carried(seenSides(each), { front: edge, back: edge });
+  const flap = (each: FoldTuckFlap): FoldTuckFlap =>
+    carried(each, { corners: (corners) => corners.map(at), edges: (edges) => edges.map(ends) });
+  return carried(action, {
+    kind: kept,
+    direction: kept,
+    line: (line) => line && [at(line[0]), at(line[1])],
+    spans: (spans) =>
+      spans.map((span) => carried(span, { from: at, to: at, direction: kept, hidden: kept })),
+    moving: kept,
+    grip: (each) => each && grip(each),
+    push: (push) => carried(push, { at, toward: at }),
+    pleat: (pleat) => carried(pleat, { from: at, to: at, kinks: kept }),
+    secondGrip: grip,
+    rings: (each) => each.map((ring) => carried(ring, { at, behind: kept })),
+    uncreased: (each) => each.map((stretch) => carried(stretch, { from: at, to: at })),
+    creasesSegment: kept,
+    sunk: (sunk) => carried(seenSides(sunk), { front: rings, back: rings }),
+    solidPush: kept,
+    earGrips: (ears) => carried(ears, { tangent: grips, middle: grips }),
+    bareSheetFold: kept,
+    freeEdges: (each) => carried(each, { grip: edges, secondGrip: edges }),
+    squash: kept,
+    reverse: kept,
+    tails: (each) => carried(each, { grip: tails, secondGrip: tails, tangent: pair, middle: pair }),
+    movingPaper: (paper) => carried(seenSides(paper), { front: rings, back: rings }),
+    pocket: (pocket) => carried(seenSides(pocket), { front: rings, back: rings }),
+    tuckFlap: (flaps) => carried(seenSides(flaps), { front: flap, back: flap }),
+  });
 }
 
 /**
  * What one step of a run does, on the state it folds from (`before`): a
- * precrease's own picture; a Repeat's steps' each, the first on the state
- * before it, every later one on the state the one before it lands — landed
- * here, and let go. Null when the engine could not say.
+ * step's own picture; a Repeat's steps' each, the first on the state before
+ * it, every later one on the state the one before it lands — landed here,
+ * and let go. Null when the engine could not say.
  */
 async function stepActions(
   session: FoldSession,
   node: FoldStepNode,
   ready: FoldStepReady,
-  before: FoldScene
+  before: FoldScene,
+  after: FoldScene
 ): Promise<SeenAction[] | null> {
-  if (isPrecreaseStep(node)) {
+  if (isLockedStep(node)) return [];
+  if (node.op.kind !== 'repeat') {
     const acted = await session.withState(ready.state, (engine, id) => engine.stepAction(id));
     if (acted.status !== 'answered') return null;
     const action = acted.value.status === 'ok' ? acted.value.action : null;
-    return action ? [{ action: foldStepAction(action, { op: node.op, parent: before }), view: before.view_transform }] : [];
+    return action
+      ? [
+          {
+            action: foldStepAction(action, { op: node.op, parent: before, child: after }),
+            view: before.view_transform,
+          },
+        ]
+      : [];
   }
-  if (node.op?.kind !== 'repeat') return [];
   const entries = node.op.steps;
   const asked = await session.withState(ready.parentState, async (engine, id) => {
     const seen: SeenAction[] = [];
@@ -89,13 +213,23 @@ async function stepActions(
       for (const [index, entry] of entries.entries()) {
         const acted = await engine.action(current, entry.op, entry.choices);
         if (acted.status !== 'ok') return null;
-        seen.push({ action: foldStepAction(acted.action, { op: entry.op, parent: scene }), view: scene.view_transform });
-        if (index === entries.length - 1) break;
-        const next = await engine.apply(current, entry.op, entry.choices);
-        if (next.status !== 'ok') return null;
-        landed.push(next.state);
-        current = next.state;
-        scene = await engine.scene(current);
+        const parent = scene;
+        if (index === entries.length - 1) {
+          scene = after;
+        } else {
+          const next = await engine.apply(current, entry.op, entry.choices);
+          if (next.status !== 'ok') return null;
+          landed.push(next.state);
+          current = next.state;
+          // A Repeat folds flat paper only (plan D6).
+          const flat = flatSceneOf(await engine.scene(current));
+          if (!flat) return null;
+          scene = flat;
+        }
+        seen.push({
+          action: foldStepAction(acted.action, { op: entry.op, parent, child: scene }),
+          view: parent.view_transform,
+        });
       }
       return seen;
     } finally {
@@ -108,8 +242,9 @@ async function stepActions(
 /**
  * Read what a run of steps — `step` through `through` on one path, the first
  * already landed (`first`) — is drawn from as one step, or why it cannot be:
- * gone, no longer one path, or not precreases and their mirror (`missing`);
- * a step of it the session cannot give.
+ * gone, no longer one path, or no longer drawn as one — not precreases and
+ * their Repeat, nor steps that repeat each other on paper of their own
+ * (`missing`); a step of it the session cannot give.
  */
 export async function readFoldRunCapture(
   session: FoldSession,
@@ -118,9 +253,14 @@ export async function readFoldRunCapture(
   t: TFunction
 ): Promise<{ status: 'ready'; input: FoldStepCaptureInput } | FoldStepCaptureRefusal> {
   const document = session.store.getState().sequence;
-  const run = document?.id === request.sequence ? pathBetween(foldStepTree(document.steps), request.step, request.through) : null;
-  // Only precreases and their mirror are drawn as one, before the first folds.
-  if (!run || request.moment !== 'before' || !isMergeableRun(run)) return { status: 'missing' };
+  const run =
+    document?.id === request.sequence
+      ? pathBetween(foldStepTree(document.steps), request.step, request.through)
+      : null;
+  // A run is drawn as one before its first step folds: precreases and their Repeat, or steps the scenes say repeat each other.
+  if (!run || request.moment !== 'before' || run.length < 2) return { status: 'missing' };
+  const repeat = isRepeatRun(run);
+  if (!repeat && !run.every(isMergeableStep)) return { status: 'missing' };
   const readies: FoldStepReady[] = [first];
   for (const node of run.slice(1)) {
     const ready = await foldStepReady(session, request.sequence, node.id);
@@ -130,48 +270,93 @@ export async function readFoldRunCapture(
   const last = readies.at(-1)!;
   // Every state of the run: the one before its first step, then the one after each.
   const asked = await Promise.all(
-    [first.parentState, ...readies.map((ready) => ready.state)].map((state) => session.query(state, FOLD_SCENE_QUERY))
+    [first.parentState, ...readies.map((ready) => ready.state)].map((state) =>
+      session.query(state, FOLD_SCENE_QUERY)
+    )
   );
   const facts = await session.withState(last.state, async (engine, id) => {
-    const [summary, engineVersion] = await Promise.all([engine.summary(id), engine.engineVersion()]);
+    const [summary, engineVersion] = await Promise.all([
+      engine.summary(id),
+      engine.engineVersion(),
+    ]);
     return { summary, engineVersion };
   });
   const since = await session.withState(first.parentState, (engine, id) => engine.summary(id));
-  if (asked.some((scene) => scene.status !== 'answered') || facts.status !== 'answered' || since.status !== 'answered') {
+  if (
+    asked.some((scene) => scene.status !== 'answered') ||
+    facts.status !== 'answered' ||
+    since.status !== 'answered'
+  ) {
     return UNAVAILABLE;
   }
-  const scenes = asked.map((scene) => (scene as Extract<typeof scene, { status: 'answered' }>).value);
+  const answered = asked.map(
+    (scene) => (scene as Extract<typeof scene, { status: 'answered' }>).value
+  );
+  // A run through a 3D state is never drawn flat, and a merged step is pictured on flat paper only: it is
+  // left out, as `placed`, and a pull says which (plan "Downstream").
+  const scenes = answered.map(flatSceneOf).filter((scene): scene is FoldScene => scene !== null);
+  if (scenes.length !== answered.length) return PLACED;
+  if (!repeat) {
+    const steps: FoldMergeStep[] = run.map((node, index) => ({
+      id: node.id,
+      mergeable: true,
+      before: scenes[index]!,
+      after: scenes[index + 1]!,
+      key: `${readies[index]!.parentFingerprint}|${readies[index]!.fingerprint}`,
+    }));
+    if (runMergeRelation(steps, sharedFoldMergeCache()) === null) return { status: 'missing' };
+  }
   const shown = scenes[0]!;
   const actions: FoldStepAction[] = [];
   for (const [index, node] of run.entries()) {
-    const seen = await stepActions(session, node, readies[index]!, scenes[index]!);
+    const seen = await stepActions(
+      session,
+      node,
+      readies[index]!,
+      scenes[index]!,
+      scenes[index + 1]!
+    );
     if (seen === null) return UNAVAILABLE;
-    actions.push(...seen.map(({ action, view }) => actionSeenIn(action, view, shown.view_transform)));
+    actions.push(
+      ...seen.map(({ action, view }) => actionSeenIn(action, view, shown.view_transform))
+    );
   }
-  // Its words: each step it is made from, the mirror — the last — left out, said once for both sides.
-  const words = run.slice(0, -1).map((node, index) =>
-    foldNodeSentenceStep(node, {
-      parent: foldStateFrame(scenes[index]!),
-      child: foldStateFrame(scenes[index + 1]!),
+  // Its words: a Repeat run's steps but the Repeat, said once for both sides; a merged run's first step, said for every place.
+  const words = (repeat ? run.slice(0, -1) : run.slice(0, 1)).map((node, index) => {
+    const parent = foldStateFrame(scenes[index]!);
+    const child = foldStateFrame(scenes[index + 1]!);
+    // As one step's words (`readFoldStepCapture`): a fold that stands read from its hinges. Every state of a
+    // run is flat (above), so its letter is read off the parent's frame, and no 3D parent's sides are asked.
+    const step = foldNodeSentenceStep(node, {
+      parent,
+      child,
       report: readies[index]!.folded,
-    })
-  );
+      pockets: readies[index]!.pockets,
+      spatial: readies[index]!.spatial,
+      placedParent: null,
+    });
+    return diagramCreaseWords(step, parent, child);
+  });
   const { summary, engineVersion } = facts.value;
   return {
     status: 'ready',
     input: {
       picture: {
         shown,
-        own: { scene: scenes.at(-1)!, step: summary.step, sheet: summary.sheet, since: since.value.step },
+        own: {
+          scene: scenes.at(-1)!,
+          step: summary.step,
+          sheet: summary.sheet,
+          since: since.value.step,
+        },
         moment: 'before',
         action: actions[0] ?? null,
         merged: actions.slice(1),
       },
       ready: first,
-      parent: shown,
-      node: run[0]!,
       engineVersion,
-      run: { last, sentence: foldDiagramMergedSentence(t, words) },
+      last,
+      sentence: foldDiagramMergedSentence(t, words, repeat ? 2 : run.length),
     },
   };
 }

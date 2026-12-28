@@ -82,7 +82,9 @@ describe('SimulatorSegmentsSidebar', () => {
       size: '',
     }));
     act(() =>
-      root?.render(<SimulatorSegmentsSidebar patterns={patterns} selected={0} onSelect={() => {}} />)
+      root?.render(
+        <SimulatorSegmentsSidebar patterns={patterns} selected={0} onSelect={() => {}} />
+      )
     );
     const cards = [...(container?.querySelectorAll('.sheet-card') ?? [])];
     expect(cards).toHaveLength(2);

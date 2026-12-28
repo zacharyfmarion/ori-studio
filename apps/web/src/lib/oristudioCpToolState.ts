@@ -1,8 +1,5 @@
-import { cpActionById } from './oristudioCpActions';
-import type {
-  OristudioCpActionDefinition,
-  OristudioCpActionId,
-} from './oristudioCpActions';
+import { cpActionById, cpActionForVariant } from './oristudioCpActions';
+import type { OristudioCpActionDefinition, OristudioCpActionId } from './oristudioCpActions';
 import type {
   OristudioCpCommandDefinition,
   OristudioCpCommandUiStatus,
@@ -38,7 +35,7 @@ export type OristudioCpToolEvent =
   | { type: 'commit'; keepActive?: boolean }
   | { type: 'cancel'; keepActive?: boolean }
   | { type: 'reset' }
-  | { type: 'commandError'; message: string };
+  | { type: 'commandError' };
 
 export const IDLE_ORISTUDIO_CP_TOOL_STATE: OristudioCpToolState = {
   activeActionId: null,
@@ -70,19 +67,8 @@ export function transitionOristudioCpToolState(
       return IDLE_ORISTUDIO_CP_TOOL_STATE;
     case 'reset':
       return IDLE_ORISTUDIO_CP_TOOL_STATE;
-    // The toast owns the error text; this surface does not repeat it.
-    //
-    // This prompt answers "what do I do next", and hijacking it for a diagnosis
-    // put the *raw* engine string on screen — `humanizeError` runs on the toast
-    // path only — at unbounded length, wrapping over the canvas. It also left
-    // the tool in a phase that is not `active`, which is what `webglActiveTool`
-    // gates on, so the tool quietly stopped taking input and this line was the
-    // only clue why.
-    //
-    // A failed attempt now just clears what the tool had collected, exactly like
-    // a cancel: the toast says what went wrong, and the tool is ready to be tried
-    // again. `event.message` is left on the event because the callers already
-    // compute it; nothing reads it, and dropping it is a follow-up.
+    // Like a cancel, so the tool can be tried again. The toast says what went
+    // wrong; the prompt goes on saying what to do next.
     case 'commandError':
       if (!state.activeOperationId) return IDLE_ORISTUDIO_CP_TOOL_STATE;
       return resetActiveToolInput(state);
@@ -134,10 +120,12 @@ function stateForAction(
     return blockedActionState(action, commandUiStatusLabel(action.uiStatus));
   }
 
-  const steps = action.toolSteps ?? action.command.toolSteps ?? [];
+  const activeOperationId = resolveCpVariantOperation(action.operationId, toolOptions);
+  const mode = cpActionForVariant(action, activeOperationId);
+  const steps = mode.toolSteps ?? mode.command.toolSteps ?? [];
   return {
     activeActionId: action.id,
-    activeOperationId: resolveCpVariantOperation(action.operationId, toolOptions),
+    activeOperationId,
     activeLabel: action.label,
     phase: 'active',
     prompt: promptForStep(action.label, steps, 0),
@@ -151,9 +139,8 @@ function stateForAction(
  * The one place `activeOperationId` moves without the tool changing.
  *
  * A merged tool's mode is a tool option, so it can change while the tool is
- * already armed. Only the operation is recomputed -- the action, its label, and
- * its steps are the same tool, and both variants of each pair carry identical
- * steps -- so a mode flip mid-gesture keeps whatever has been picked so far.
+ * already armed. Modes with the same picks preserve progress. A different
+ * sequence of picks starts at its own first instruction.
  */
 function resolveActiveVariant(
   state: OristudioCpToolState,
@@ -162,7 +149,19 @@ function resolveActiveVariant(
   const action = state.activeActionId ? cpActionById(state.activeActionId) : undefined;
   if (!action || action.kind !== 'command') return state;
   const activeOperationId = resolveCpVariantOperation(action.operationId, toolOptions);
-  return activeOperationId === state.activeOperationId ? state : { ...state, activeOperationId };
+  if (activeOperationId === state.activeOperationId) return state;
+  const mode = cpActionForVariant(action, activeOperationId);
+  const steps = mode.toolSteps ?? mode.command.toolSteps ?? [];
+  if (steps.length === state.steps.length && steps.every((step, i) => step === state.steps[i])) {
+    return { ...state, activeOperationId };
+  }
+  return {
+    ...state,
+    activeOperationId,
+    steps,
+    stepIndex: 0,
+    prompt: promptForStep(action.label, steps, 0),
+  };
 }
 
 function blockedCommandState(

@@ -14,6 +14,8 @@ import {
   effectivePaperStyle,
   getPaperStyleField,
   hasPaperStyleOverrides,
+  lightStrength,
+  lightStrengthKey,
   normalizePaperStyle,
   normalizePaperStyleOverrides,
   parseDash,
@@ -25,6 +27,7 @@ import {
   type Pen,
   paperStyleEquals,
   paperStyleValueEquals,
+  withLightStrength,
   withPaperStyleOverride,
 } from './paperStyle';
 
@@ -158,6 +161,25 @@ describe('normalizePaperStyle', () => {
         light: { enabled: 'yes', azimuth: 0, elevation: 0 },
       }).light
     ).toEqual(DEFAULT_PAPER_STYLE.light);
+  });
+
+  it('reads a light’s strength below full, held to 0–1, and nothing else', () => {
+    const light = { enabled: true, azimuth: 0, elevation: 90 };
+    const read = (strength: unknown) =>
+      normalizePaperStyle({ light: { ...light, strength } }).light;
+    expect(read(0.6)).toEqual({ ...light, strength: 0.6 });
+    expect(read(-2)).toEqual({ ...light, strength: 0 });
+    // Full strength, or more, is the light without one: the form it was always written in.
+    expect(read(1)).toEqual(light);
+    expect(read(4)).toEqual(light);
+    expect('strength' in read(1)).toBe(false);
+    // Anything else is no strength, not a broken light.
+    expect(read('soft')).toEqual(light);
+    expect(read(Number.NaN)).toEqual(light);
+    expect(normalizePaperStyleOverrides({ light: { ...light, strength: 0.25 } }).light).toEqual({
+      ...light,
+      strength: 0.25,
+    });
   });
 
   it('takes a valid pen inside an otherwise broken aux record', () => {
@@ -383,5 +405,30 @@ describe('withPaperStyleOverride', () => {
         arrows: { ...DEFAULT_PAPER_STYLE.arrows, dash: [1, 2] },
       })
     ).toBe(false);
+  });
+});
+
+describe('light strength', () => {
+  const light = DEFAULT_PAPER_STYLE.light;
+
+  it('is full for a light without one', () => {
+    expect(lightStrength(light)).toBe(1);
+    expect(lightStrength({ ...light, strength: 0.3 })).toBe(0.3);
+  });
+
+  it('keeps a strength below full, held to 0–1, and drops it at full', () => {
+    expect(withLightStrength(light, 0.45)).toEqual({ ...light, strength: 0.45 });
+    expect(withLightStrength(light, -1)).toEqual({ ...light, strength: 0 });
+    const full = withLightStrength({ ...light, strength: 0.45 }, 1);
+    expect(full).toEqual(light);
+    expect('strength' in full).toBe(false);
+    expect(paperStyleValueEquals(full, light)).toBe(true);
+    expect(withLightStrength(light, Number.NaN)).toEqual(light);
+  });
+
+  it('adds to a picture key only below full, so every key from before still matches', () => {
+    expect(lightStrengthKey(light)).toBe('');
+    expect(lightStrengthKey({ ...light, strength: 0.6 })).toBe('|0.6');
+    expect(lightStrengthKey({ ...light, strength: 0 })).toBe('|0');
   });
 });

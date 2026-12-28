@@ -1,6 +1,10 @@
 import type { PropertySheet } from '../../lib/propertyDescriptors';
 import { useTextProperties } from '../annotations/useTextProperties';
-import type { CanvasObjectKind, CanvasObjectTarget, TargetOf } from '../canvasObjects/canvasObjectKinds';
+import type {
+  CanvasObjectKind,
+  CanvasObjectTarget,
+  TargetOf,
+} from '../canvasObjects/canvasObjectKinds';
 import { useFoldedFigureProperties } from '../folded/useFoldedFigureProperties';
 import { useImageProperties } from '../images/useImageProperties';
 import { useInlineSimulationProperties } from '../inlineSimulation/useInlineSimulationProperties';

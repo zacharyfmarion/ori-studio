@@ -33,7 +33,10 @@ describe('buildTextProperties', () => {
     // box (Decision 12 in the plan).
     const sheet = buildTextProperties({ kind: 'text', id: TEXT.id, annotation: TEXT }, deps());
     expect(sheet).toMatchObject({ kind: 'text', targetId: TEXT.id, title: 'Text', icon: 'text' });
-    expect(sheet.sections.flatMap((s) => s.fields).map((f) => f.id)).toEqual(['fontSize', 'opacity']);
+    expect(sheet.sections.flatMap((s) => s.fields).map((f) => f.id)).toEqual([
+      'fontSize',
+      'opacity',
+    ]);
     for (const f of sheet.sections.flatMap((s) => s.fields)) expect(f.support).toBe('supported');
   });
 

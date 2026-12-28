@@ -26,7 +26,9 @@ export interface RepeatPreparedStore {
   /** The repeat prepared for `context`, if it was. */
   get(context: string): RepeatPrepared | undefined;
   /** The preparation running for `context`, if one is. */
-  running(context: string): { ticket: FoldSearchTicket; answer: Promise<RepeatPrepared | null> } | undefined;
+  running(
+    context: string
+  ): { ticket: FoldSearchTicket; answer: Promise<RepeatPrepared | null> } | undefined;
   /** Whether any preparation is running. */
   busy(): boolean;
   /** Whether a preparation for `context` failed — the worker, not the repeat: it is not asked again of itself. */
@@ -48,7 +50,10 @@ export interface RepeatPreparedStore {
 
 export function createRepeatPreparedStore(): RepeatPreparedStore {
   const kept = new Map<string, RepeatPrepared>();
-  const running = new Map<string, { ticket: FoldSearchTicket; answer: Promise<RepeatPrepared | null> }>();
+  const running = new Map<
+    string,
+    { ticket: FoldSearchTicket; answer: Promise<RepeatPrepared | null> }
+  >();
   const failed = new Set<string>();
   return {
     get: (context) => kept.get(context),
@@ -104,7 +109,11 @@ export interface RepeatAxisView {
 export function axisStateView(state: RepeatAxisState): RepeatAxisView {
   if (state.kind !== 'refused') return { kind: state.kind };
   const { code, refusal, op, step } = state.prepared;
-  return { kind: 'refused', stop: { code, ...(refusal ? { refusal } : {}), ...(op ? { op } : {}) }, step };
+  return {
+    kind: 'refused',
+    stop: { code, ...(refusal ? { refusal } : {}), ...(op ? { op } : {}) },
+    step,
+  };
 }
 
 /** What the repeat prepared for an axis's context says of it. */

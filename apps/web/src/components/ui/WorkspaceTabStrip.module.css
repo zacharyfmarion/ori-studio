@@ -54,9 +54,7 @@
      button is wider than its icon, so insetting its box by the full gutter
      would sit the X further from the tab's edge than the label is from the
      opposite one. */
-  --close-inset: calc(
-    var(--tab-pad-x) - (var(--close-size) - var(--close-icon-size)) / 2
-  );
+  --close-inset: calc(var(--tab-pad-x) - (var(--close-size) - var(--close-icon-size)) / 2);
   /* Containing block for the close button, which floats above the trigger
      rather than sitting beside it — see `.close`. */
   position: relative;
@@ -67,7 +65,9 @@
   border-right: 1px solid var(--border-subtle);
   color: var(--text-tertiary);
   background: transparent;
-  transition: background 120ms ease, color 120ms ease;
+  transition:
+    background 120ms ease,
+    color 120ms ease;
 }
 
 .tab:hover {
@@ -109,14 +109,18 @@
 
 /* The close button overlaps the trigger, so the label stops short of it. */
 .tab:has(.close) .trigger {
-  padding-right: calc(
-    var(--close-inset) + var(--close-size) + var(--space-2)
-  );
+  padding-right: calc(var(--close-inset) + var(--close-size) + var(--space-2));
 }
 
 .trigger:focus-visible {
   outline: 1px solid var(--accent-primary);
   outline-offset: -2px;
+}
+
+/* Not to be chosen now: faded as a button is, with no ground under the pointer. */
+.trigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.68;
 }
 
 .title {
@@ -132,6 +136,13 @@
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
+}
+
+/* On one line, and whole: where there is too little room, the title gives way. */
+.badge {
+  display: flex;
+  flex: none;
+  white-space: nowrap;
 }
 
 /* Lifted out of the row and floated over the trigger's reserved padding. As a
@@ -229,6 +240,25 @@
 [data-tone='peers'] .tab:hover {
   color: var(--text-primary);
   background: var(--bg-secondary);
+}
+
+/* Beside a dialog's title: larger words, wider apart but where they share a phone's width. */
+.strip[data-size='md'] .tab {
+  --tab-pad-x: var(--space-4);
+}
+
+.strip[data-size='md'][data-fill] .tab {
+  --tab-pad-x: var(--space-2);
+}
+
+/* A badge needs some of that width: closer still, for the longest words on the narrowest phones. */
+.strip[data-size='md'][data-fill] .list:has(.badge) .tab {
+  --tab-pad-x: 6px;
+}
+
+.strip[data-size='md'] .trigger {
+  font-size: 13px;
+  font-weight: 600;
 }
 
 /* The tabs share the strip's width, each a thumb-sized target (a phone). */

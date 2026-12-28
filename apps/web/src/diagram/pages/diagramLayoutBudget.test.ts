@@ -32,8 +32,19 @@ const WORDS = [
   'Turn over.',
 ];
 
-const ARROW: KnownDiagramAnnotation = { id: 'arrow', kind: 'valley-arrow', from: [0.2, 0.3], to: [0.8, 0.3], bend: 0.1 };
-const PUSH: KnownDiagramAnnotation = { id: 'push', kind: 'push-arrow', from: [-0.2, 0.6], to: [0.3, 0.6] };
+const ARROW: KnownDiagramAnnotation = {
+  id: 'arrow',
+  kind: 'valley-arrow',
+  from: [0.2, 0.3],
+  to: [0.8, 0.3],
+  bend: 0.1,
+};
+const PUSH: KnownDiagramAnnotation = {
+  id: 'push',
+  kind: 'push-arrow',
+  from: [-0.2, 0.6],
+  to: [0.3, 0.6],
+};
 
 /** Fifty steps — crease patterns with arrows, References cards — with their words and a turn every seventh. */
 function fiftySteps(page: Partial<DiagramPageSetup> = {}): DiagramDocument {
@@ -41,45 +52,71 @@ function fiftySteps(page: Partial<DiagramPageSetup> = {}): DiagramDocument {
   for (let index = 0; index < 50; index += 1) {
     const id = `step-${index}`;
     const base = index % 5 === 2 ? referencesStep(id) : cpStep(id);
-    const annotations = index % 5 === 2 ? base.annotations : index % 3 === 0 ? [ARROW, PUSH] : [ARROW];
+    const annotations =
+      index % 5 === 2 ? base.annotations : index % 3 === 0 ? [ARROW, PUSH] : [ARROW];
     const step: DiagramStep = { ...base, text: WORDS[index % WORDS.length]!, annotations };
-    if (index % 7 === 6) entries.push(createTurn({ kind: 'turn-over', axis: 'vertical' }, () => `turn-${index}`));
+    if (index % 7 === 6)
+      entries.push(createTurn({ kind: 'turn-over', axis: 'vertical' }, () => `turn-${index}`));
     entries.push(step);
   }
-  const document = insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-budget' }), entries, 0);
+  const document = insertSteps(
+    createDiagram({ title: 'Crane', newId: () => 'diagram-budget' }),
+    entries,
+    0
+  );
   return setPageSetup(document, page);
 }
 
 /**
- * The slowest a layout may take here: about 3× the median measured locally
- * as the whole web suite runs around it (29–37 ms on an M-series Mac, Node
- * 22, 11 October 2026; 18–24 ms alone), for a CI runner as loaded and slower.
- * A search like #443's fails it by forty times. What every edit of a caption
- * or a picture costs: a flow diagram's pages held as they were packed
- * (`diagram-flow-packing.md`; 10–12 ms alone, 12 October 2026).
+ * The budgets are set for CI, which enforces them. A typical CI run lays this
+ * diagram out about three times slower than an M-series Mac alone (Node 22),
+ * and the slowest runs take about half as long again. A slow runner is slow
+ * for the whole run: on four of 26 runs of the web tests (9–10 December 2026)
+ * every case took 1.3–1.7× its typical time, and the whole suite 771–861 s
+ * against 498–679 s. Measuring again on such a runner would read much the
+ * same, so each budget leaves room for it instead: about twice its case's
+ * slowest CI reading since #782. On a typical run a case fails at about three
+ * times its time.
  */
-const BUDGET_MS = 100;
+
+/**
+ * The slowest a layout may take here: what every edit of a caption or a
+ * picture costs, a flow diagram's pages held as they were packed
+ * (`diagram-flow-packing.md`). A search like #443's fails it by twenty times.
+ * Held pages took 10–13 ms alone and about 50 ms on CI, within the 100 ms
+ * this budget was (13 October 2026). Numbers set by the drawing (#782) read
+ * each picture's ink and keep it with its step, and this case copies every
+ * step, so it reads every picture again: 19–29 ms alone (10–14 ms with
+ * numbers set by the box; 12–13 ms for a caption edit, which keeps the other
+ * steps), about 40–90 ms on a typical CI run, and 106–107 ms on the slowest,
+ * which failed #794 twice (10 December 2026).
+ */
+const BUDGET_MS = 200;
 
 /**
  * The slowest a file that holds its pages' packing may take to open, none of
  * its pictures measured yet — once a file, not once an edit. The flow's costs
- * 21–27 ms alone (the grid's 16–19 ms), what every layout of this diagram cost
- * on #436 (18–25 ms): 59–65 ms as the whole suite runs, and 109 ms on a CI
- * runner (13 October 2026), past an edit's budget. This is the packing
- * budget's multiple of its median alone.
+ * 24–38 ms alone (22–27 ms before #782; the grid's 14–17 ms), about 60–110 ms
+ * on a typical CI run and 110–140 ms on the slowest (10 December 2026),
+ * against the 150 ms it was given after a 109 ms CI reading (13 October
+ * 2026).
  */
-const OPENING_BUDGET_MS = 150;
+const OPENING_BUDGET_MS = 300;
 
 /**
  * The slowest a layout that packs every flow page afresh may take: an edit
  * that re-cuts the pages, or a file saved before packing, opened. Its six
- * pages packed, each picture measured at its reference scale too: 40–49 ms
- * alone, about 130 ms as the whole suite runs (12 October 2026).
+ * pages packed, each picture measured at its reference scale too: 59–74 ms
+ * alone (38–47 ms before #782), about 120–180 ms on a typical CI run and
+ * 210–250 ms on the slowest (10 December 2026), against the 300 ms it had.
  */
-const PACKING_BUDGET_MS = 300;
+const PACKING_BUDGET_MS = 500;
 
 const setterFor = (document: DiagramDocument) =>
-  fontTextSetter((key, weight) => FIXTURE_FONTS.font(key, weight)?.metrics ?? null, document.hanStyle);
+  fontTextSetter(
+    (key, weight) => FIXTURE_FONTS.font(key, weight)?.metrics ?? null,
+    document.hanStyle
+  );
 
 /** The median time, in ms, of laying out a fresh copy of the diagram, after two layouts to warm the code. */
 function medianLayoutMs(make: () => DiagramDocument): number {
@@ -102,7 +139,11 @@ function medianLayoutMs(make: () => DiagramDocument): number {
  * 5 s a test may take; each case's nine layouts take well under it.
  */
 describe('the layout’s time budget: a 50-step diagram with annotations and turns, laid out in milliseconds', () => {
-  for (const page of [{ layout: 'flow' }, { layout: 'flow', stepsPerPage: 7 }, { layout: 'grid', columns: 3, rows: 4 }] as const) {
+  for (const page of [
+    { layout: 'flow' },
+    { layout: 'flow', stepsPerPage: 7 },
+    { layout: 'grid', columns: 3, rows: 4 },
+  ] as const) {
     describe(JSON.stringify(page), () => {
       // A flow diagram's pages as they are held once packed and adopted, as the store does.
       let packed: ReturnType<typeof layoutDiagram>;
@@ -131,7 +172,9 @@ describe('the layout’s time budget: a 50-step diagram with annotations and tur
 
       // A file that holds them, opened: every picture new to the layout, every page held.
       it('opens it as saved, every picture new to the layout', () => {
-        expect(medianLayoutMs(() => ({ ...fiftySteps(page), pageArrangements: held.pageArrangements }))).toBeLessThan(OPENING_BUDGET_MS);
+        expect(
+          medianLayoutMs(() => ({ ...fiftySteps(page), pageArrangements: held.pageArrangements }))
+        ).toBeLessThan(OPENING_BUDGET_MS);
       });
 
       it('lays it out afresh, packing every flow page', () => {

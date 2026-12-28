@@ -29,7 +29,10 @@ describe('turns between steps in the store', () => {
     expect(order()).toEqual([first, turn, second]);
     expect(state().diagramSelectedStepId).toBe(turn);
     expect(state().diagramHistory.past.at(-1)?.label).toBe('Add turn');
-    const before = state().insertDiagramTurn({ kind: 'rotate', rotate: { amount: 'half', direction: 'cw' } }, { stepId: first, where: 'before' })!;
+    const before = state().insertDiagramTurn(
+      { kind: 'rotate', rotate: { amount: 'half', direction: 'cw' } },
+      { stepId: first, where: 'before' }
+    )!;
     expect(order()).toEqual([before, first, turn, second]);
     state().undoDiagram();
     expect(order()).toEqual([first, turn, second]);
@@ -66,7 +69,15 @@ describe('turns between steps in the store', () => {
   it('never fills a selected turn with a picture: the picture becomes a step after it', () => {
     state().addDiagramStep();
     const turn = state().insertDiagramTurn(OVER)!;
-    const asset = { id: 'asset-1', kind: 'raster', mime: 'image/png', dataUrl: 'data:image/png;base64,AA==', widthPx: 1, heightPx: 1, bytes: 1 } as const;
+    const asset = {
+      id: 'asset-1',
+      kind: 'raster',
+      mime: 'image/png',
+      dataUrl: 'data:image/png;base64,AA==',
+      widthPx: 1,
+      heightPx: 1,
+      bytes: 1,
+    } as const;
     const added = state().addDiagramPictures([asset as never]);
     expect(added?.filled).toBe(false);
     expect(order().indexOf(added!.stepIds[0]!)).toBe(order().indexOf(turn) + 1);
@@ -80,13 +91,35 @@ describe('turns between steps in the store', () => {
       { id: 'turn-2', kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } },
     ];
     const written = JSON.parse(JSON.stringify(writeDiagram(createDiagram({ title: 'T' }))));
-    written.steps = [{ id: 'step-1', revision: 0, source: null, picture: null, annotations: [], annotatedPictureKey: null, text: '', breakBefore: false }, ...turns];
+    written.steps = [
+      {
+        id: 'step-1',
+        revision: 0,
+        source: null,
+        picture: null,
+        annotations: [],
+        annotatedPictureKey: null,
+        text: '',
+        breakBefore: false,
+      },
+      ...turns,
+    ];
     state().installDiagram(readDiagram(written));
     const past = state().diagramHistory.past.length;
     expect(state().setDiagramTurn('turn-1', { kind: 'turn-over', axis: 'vertical' })).toBe(false);
-    expect(state().setDiagramTurn('turn-2', { kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } })).toBe(false);
+    expect(
+      state().setDiagramTurn('turn-2', {
+        kind: 'rotate',
+        rotate: { amount: 'quarter', direction: 'cw' },
+      })
+    ).toBe(false);
     expect(state().diagramHistory.past.length).toBe(past);
-    expect(state().setDiagramTurn('turn-2', { kind: 'rotate', rotate: { amount: 'half', direction: 'cw' } })).toBe(true);
+    expect(
+      state().setDiagramTurn('turn-2', {
+        kind: 'rotate',
+        rotate: { amount: 'half', direction: 'cw' },
+      })
+    ).toBe(true);
   });
 
   it('keeps the detail open on a delete, on the nearest step rather than a turn', () => {
@@ -140,6 +173,8 @@ describe('turns between steps in the store', () => {
   it('lets Delete take a selected turn', () => {
     state().addDiagramStep();
     state().insertDiagramTurn(OVER);
-    expect(hasDeletableDiagramSelection({ ...state(), activeEditingContext: 'diagram' })).toBe(true);
+    expect(hasDeletableDiagramSelection({ ...state(), activeEditingContext: 'diagram' })).toBe(
+      true
+    );
   });
 });

@@ -1,4 +1,9 @@
-import type { DiagramAsset, DiagramStep, DiagramStepZoom, KnownDiagramAnnotation } from '../document/diagramDocument';
+import type {
+  DiagramAsset,
+  DiagramStep,
+  DiagramStepZoom,
+  KnownDiagramAnnotation,
+} from '../document/diagramDocument';
 import { createStep } from '../document/diagramDocument';
 import { referencesStep } from '../document/diagramSteps.fixtures';
 import { craneStep } from './zoom.fixtures';
@@ -61,22 +66,34 @@ const crane = craneStep('S.none');
 export const ZOOM_CASES: readonly ZoomCase[] = [
   {
     id: 'look-1',
-    step: enlarged(crane, { from: 'area-1', shape: 'circle', frame: { centre: [0.37, 0.13], radius: 0.13 } }, 'step-look-1'),
+    step: enlarged(
+      crane,
+      { from: 'area-1', shape: 'circle', frame: { centre: [0.37, 0.13], radius: 0.13 } },
+      'step-look-1'
+    ),
     before: {
       ...crane,
       id: 'step-area-1',
-      annotations: [{ id: 'area-1', kind: 'zoom', from: [0.37, 0.13], to: [0.37, 0.13], radius: 0.13 }],
+      annotations: [
+        { id: 'area-1', kind: 'zoom', from: [0.37, 0.13], to: [0.37, 0.13], radius: 0.13 },
+      ],
       annotatedPictureKey: crane.picture?.key ?? null,
     },
     assets: {},
   },
   {
     id: 'look-2',
-    step: enlarged(crane, { from: 'area-2', shape: 'rounded', frame: { centre: [0.37, 0.76], size: [0.34, 0.24] } }, 'step-look-2'),
+    step: enlarged(
+      crane,
+      { from: 'area-2', shape: 'rounded', frame: { centre: [0.37, 0.76], size: [0.34, 0.24] } },
+      'step-look-2'
+    ),
     before: {
       ...crane,
       id: 'step-area-2',
-      annotations: [{ id: 'area-2', kind: 'zoom', from: [0.37, 0.76], to: [0.37, 0.76], size: [0.34, 0.24] }],
+      annotations: [
+        { id: 'area-2', kind: 'zoom', from: [0.37, 0.76], to: [0.37, 0.76], size: [0.34, 0.24] },
+      ],
       annotatedPictureKey: crane.picture?.key ?? null,
     },
     assets: {},
@@ -85,7 +102,11 @@ export const ZOOM_CASES: readonly ZoomCase[] = [
     id: 'turned',
     step: enlarged(
       crane,
-      { from: 'area-3', shape: 'rounded', frame: { centre: [0.37, 0.52], size: [0.3, 0.18], angle: 30 } },
+      {
+        from: 'area-3',
+        shape: 'rounded',
+        frame: { centre: [0.37, 0.52], size: [0.3, 0.18], angle: 30 },
+      },
       'step-turned'
     ),
     assets: {},
@@ -94,7 +115,12 @@ export const ZOOM_CASES: readonly ZoomCase[] = [
     id: 'upload',
     step: enlarged(
       uploadStep(),
-      { from: 'area-4', shape: 'circle', frame: { centre: [0.5, 0.36], radius: 0.18 }, edge: 'cut' },
+      {
+        from: 'area-4',
+        shape: 'circle',
+        frame: { centre: [0.5, 0.36], radius: 0.18 },
+        edge: 'cut',
+      },
       'step-upload'
     ),
     assets: { [UPLOAD.id]: UPLOAD },

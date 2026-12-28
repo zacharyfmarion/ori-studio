@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import { xrayDepthWithin, XRAY_DEPTH } from '../../diagram/annotate/annotationModel';
+import { xrayDepthOf, xrayDepthWithin, XRAY_DEPTH } from '../../diagram/annotate/annotationModel';
+import { sharedNumber } from '../../diagram/annotate/sharedValue';
 import { useFieldFocusRequest } from '../../diagram/annotate/useFieldFocusRequest';
 import type { DiagramStep, KnownDiagramAnnotation } from '../../diagram/document/diagramDocument';
 import { useXRayControls } from '../../diagram/xray/useXRayControls';
@@ -17,33 +18,43 @@ import styles from './DiagramXRayControls.module.css';
  * away; and the Point row, where peeling starts: Auto, the window's centre, or
  * a point picked on the canvas. On a picture with no layers to x-ray, or one
  * that needs a Refresh first, the rows are held and say why (R3-18b A). Each
- * change is one undo step (`useXRayControls`).
+ * change is one undo step (`useXRayControls`). Several share the Depth alone.
  */
-export function DiagramXRayControls({ step, annotation }: { step: DiagramStep; annotation: KnownDiagramAnnotation }) {
+export function DiagramXRayControls({
+  step,
+  marks,
+}: {
+  step: DiagramStep;
+  marks: readonly KnownDiagramAnnotation[];
+}) {
   const { t } = useTranslation();
-  const controls = useXRayControls(step, annotation);
-  const depth = useFieldFocusRequest<HTMLInputElement>(annotation.id, 'depth');
+  const controls = useXRayControls(step, marks);
+  const depth = useFieldFocusRequest<HTMLInputElement>(
+    marks.length === 1 ? marks[0]!.id : null,
+    'depth'
+  );
   return (
     <>
       <NumberRow
         label={t('panels:diagram.annotations.xRayDepth', 'Depth')}
-        value={controls.depth}
+        {...sharedNumber(marks, xrayDepthOf, controls.setDepth, controls.held)}
         min={XRAY_DEPTH.min}
         max={controls.max}
         disabled={!controls.editable}
-        title={controls.held ?? undefined}
+        title={controls.why ?? undefined}
         normalize={xrayDepthWithin}
         fieldRef={depth}
-        onCommit={controls.setDepth}
       />
-      {controls.held !== null && (
+      {controls.why !== null && (
         <div className={styles.notice} data-x-ray-held="">
-          <Notice>{controls.held}</Notice>
+          <Notice>{controls.why}</Notice>
         </div>
       )}
       {controls.empty && (
         <div className={styles.notice} data-x-ray-empty="">
-          <Notice>{t('panels:diagram.annotations.xRayNothing', 'Nothing to take away in this window')}</Notice>
+          <Notice>
+            {t('panels:diagram.annotations.xRayNothing', 'Nothing to take away in this window')}
+          </Notice>
         </div>
       )}
       {controls.fewer !== null && (
@@ -63,7 +74,10 @@ export function DiagramXRayControls({ step, annotation }: { step: DiagramStep; a
           actions={controls.anchorActions}
           editable={controls.editable}
           autoHint={t('panels:diagram.annotations.xRayAnchorAutoHint', 'The window’s centre')}
-          pickedHint={t('panels:diagram.annotations.xRayAnchorPickedHint', 'The point picked on the canvas')}
+          pickedHint={t(
+            'panels:diagram.annotations.xRayAnchorPickedHint',
+            'The point picked on the canvas'
+          )}
         />
       )}
     </>

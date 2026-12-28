@@ -2,8 +2,8 @@
  * What the Pages view and the export dialog say about a flow page that
  * cannot hold its steps even at the smallest size (`pageHoldsItsSteps`): the
  * automatic layout failing, not anything placed by hand, and what to do
- * about it. One page or several by how many, as `zoomSplitLabels.ts` decides
- * it.
+ * about it. One page or several by how many, not by the plural form of the
+ * count, which in Russian is "one" for 21 too.
  *
  * Literal `t()` calls, so the extractor sees each key.
  */
@@ -19,7 +19,11 @@ export function pageUnfitSentence(page: number, t: TFunction): string {
 }
 
 /** The export notice's sentence about the pages that cannot hold their steps, by how they are captioned. */
-export function exportUnfitSentence(pages: readonly number[], t: TFunction, language: string): string {
+export function exportUnfitSentence(
+  pages: readonly number[],
+  t: TFunction,
+  language: string
+): string {
   const listed = new Intl.ListFormat(language, { type: 'conjunction' }).format(pages.map(String));
   return pages.length === 1
     ? t(

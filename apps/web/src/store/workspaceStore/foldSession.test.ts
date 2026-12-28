@@ -26,7 +26,8 @@ let engine: FakeFoldEngine;
 let runtime: ReturnType<typeof inProcessFoldRuntime>;
 
 const snapshot = () => session.store.getState();
-const statuses = () => Object.fromEntries([...snapshot().nodes].map(([id, node]) => [id, node.status]));
+const statuses = () =>
+  Object.fromEntries([...snapshot().nodes].map(([id, node]) => [id, node.status]));
 
 async function commit(y: number): Promise<string> {
   const committed = await session.commitStep(valleyAt(y));
@@ -63,7 +64,10 @@ describe('the Fold session over the store', () => {
 
     await settle();
     expect(snapshot()).toMatchObject({ cursor: committed.stepId, activePath: [committed.stepId] });
-    expect(selectFoldCursorNode(snapshot())).toMatchObject({ status: 'ok', fingerprint: committed.fingerprint });
+    expect(selectFoldCursorNode(snapshot())).toMatchObject({
+      status: 'ok',
+      fingerprint: committed.fingerprint,
+    });
     expect(snapshot().progress.done).toBe(true);
   });
 
@@ -97,20 +101,50 @@ describe('the Fold session over the store', () => {
     expect(engine.log).toEqual([]);
   });
 
-  it('makes a branch when a step is committed where one already follows', async () => {
+  it('commits nothing where a step already follows: no commit starts a branch (fold-insert-step D7)', async () => {
     const a = await commit(0.5);
     const b = await commit(0.25);
     expect(state().moveFoldCursor(a)).toBe(true);
     expect(snapshot().cursor).toBe(a);
+    engine.log.length = 0;
 
-    const c = await commit(0.75);
+    await expect(session.commitStep(valleyAt(0.75))).resolves.toEqual({ status: 'not-at-tip' });
     expect(shown().steps.map((node) => [node.id, node.parent])).toEqual([
       [a, null],
       [b, a],
-      [c, a],
     ]);
-    expect(snapshot().activePath).toEqual([a, c]);
-    expect(statuses()).toEqual({ [a]: 'ok', [b]: 'ok', [c]: 'ok' });
+    expect(state().foldHistory.past).toHaveLength(2);
+    // Nothing was folded for it.
+    expect(engine.log).toEqual([]);
+    // At the tip again, a step is appended.
+    expect(state().moveFoldCursor(b)).toBe(true);
+    const c = await commit(0.75);
+    expect(snapshot().activePath).toEqual([a, b, c]);
+  });
+
+  it('still opens, replays and moves between the branches a file holds', async () => {
+    const forked = {
+      ...createFoldSequence(),
+      steps: [
+        { id: 'fa', parent: null, op: valleyAt(0.5) },
+        { id: 'fb', parent: 'fa', op: valleyAt(0.25) },
+        { id: 'fc', parent: 'fa', op: valleyAt(0.75) },
+      ],
+    };
+    state().installFoldSequences([{ document: forked, readOnlyRaw: null }], null);
+    await settle();
+    // The newest child is the path's, as a file opened shows it.
+    expect(state().moveFoldCursor('fc')).toBe(true);
+    await settle();
+    expect(snapshot().activePath).toEqual(['fa', 'fc']);
+    expect(state().moveFoldCursor('fb')).toBe(true);
+    await settle();
+    expect(snapshot().activePath).toEqual(['fa', 'fb']);
+    expect(statuses()).toEqual({ fa: 'ok', fb: 'ok', fc: 'ok' });
+    // A step is appended at either branch's tip.
+    const d = await commit(0.4);
+    expect(shown().steps.find((node) => node.id === d)?.parent).toBe('fb');
+    expect(snapshot().activePath).toEqual(['fa', 'fb', d]);
   });
 
   it('replays a spread for free, and a new sheet from scratch', async () => {
@@ -119,7 +153,9 @@ describe('the Fold session over the store', () => {
     const before = snapshot().nodes.get(a);
 
     // Fold starts every step with no spread: turning one on is the change, and needs no fold.
-    expect(state().setFoldStepSpread(a, { kind: 'depth', amount: 0.05, toward: 'down' })).toBe(true);
+    expect(state().setFoldStepSpread(a, { kind: 'depth', amount: 0.05, toward: 'down' })).toBe(
+      true
+    );
     await settle();
     expect(engine.log).toEqual([]);
     expect(snapshot().nodes.get(a)).toBe(before);
@@ -129,12 +165,18 @@ describe('the Fold session over the store', () => {
     expect(snapshot().nodes.size).toBe(0);
     await settle();
     expect(engine.log).toEqual(['sheet']);
-    expect(snapshot()).toMatchObject({ paper: { shape: { kind: 'rectangle' } }, sheet: { status: 'ok' } });
+    expect(snapshot()).toMatchObject({
+      paper: { shape: { kind: 'rectangle' } },
+      sheet: { status: 'ok' },
+    });
   });
 
   it('replays a loaded project, and commits nothing a load replaced while it folded', async () => {
     await commit(0.5);
-    const loaded = { ...createFoldSequence(), steps: [{ id: 'fstep-x', parent: null, op: valleyAt(0.4) }] };
+    const loaded = {
+      ...createFoldSequence(),
+      steps: [{ id: 'fstep-x', parent: null, op: valleyAt(0.4) }],
+    };
     runtime.hold();
     const late = session.commitStep(valleyAt(0.25));
     state().installFoldSequences([{ document: loaded, readOnlyRaw: null }], null);

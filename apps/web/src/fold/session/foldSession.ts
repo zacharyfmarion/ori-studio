@@ -3,8 +3,9 @@
  * meet (plan D6, D7, D14). Every Fold surface reads it.
  *
  * - **Replay follows the document.** While a surface holds the session, every
- *   change to the shown sequence — a commit, a delete, a note, marks, the
- *   paper, an undo, a redo, a load — replays it through `foldReplay`: the
+ *   change to folding inputs — a commit, a delete, the paper, an undo, a
+ *   redo, a load — replays it through `foldReplay`. Presentation-only edits
+ *   (spread, notes, marks) publish directly without replay. Replay takes the
  *   active path first, reporting progress; every path cached by `fh1`, so an
  *   undo or a note edit asks the engine nothing; a run for a document since
  *   replaced is superseded by the run its replacement starts, and its
@@ -24,8 +25,21 @@
  *   screen, latest request wins: `preview` lands it or says why not, with the
  *   engine's fixes; `commitStep` appends it through the store with `expect`
  *   the state's `fs1`, and hands the landed state to the replay that follows,
- *   so committing folds nothing twice. Committing anywhere but a tip makes a
- *   branch (the slice's append-only rule).
+ *   so committing folds nothing twice. A commit is made only at the active
+ *   path's tip: anywhere else it is refused (`not-at-tip`) before anything
+ *   folds, and again once it has folded, should a step have come after it
+ *   meanwhile (a redo), as no step starts a branch any more
+ *   (`implementation-plans/fold-insert-step.md`, D7). The branches a file
+ *   already holds still load, replay and navigate.
+ * - **Insert** puts any one step in before the next step on the path
+ *   instead, from a step that is not the tip (D8): `insertStep` folds it,
+ *   or `insertLanded` takes it as the engine landed it, and every step after
+ *   it is folded again on top of it (`rebaseFoldSteps`); it asks first when
+ *   that changes anything the folder sees (D3), and writes it all as one
+ *   undo step. It is the one edit that moves steps under their ids — each
+ *   step below gets a new path — so what the replay said of them is dropped,
+ *   and every state the refold landed is shown at once and handed to the
+ *   replay, as a commit's is. One at a time, and never beside a commit (D5).
  * - **Queries** on any landed state go through {@link FoldSession.withState}:
  *   one line per call the bridge offers, and a handle that outlived its engine
  *   comes back unavailable rather than naming some other state.
@@ -47,16 +61,49 @@ import type { FoldSequenceWorkerApi } from '../../workers/foldSequenceWorker';
 import { resolveFoldReturn } from '../document/foldReturn';
 import type { FoldStateFingerprint } from '../document/foldDigest';
 import { foldReaderActivePath, type FoldReaderState } from '../document/foldReaderState';
-import { createFoldReplayer, type FoldReplayer, type FoldReplayProgress } from '../document/foldReplay';
-import type { FoldChoices, FoldOp, FoldPaperShape } from '../document/foldSequenceDocument';
+import {
+  rebaseFoldSteps,
+  type FoldRebaseNode,
+  type FoldRebaseResult,
+} from '../document/foldRebase';
+import {
+  createFoldReplayer,
+  type FoldReplayer,
+  type FoldReplayProgress,
+} from '../document/foldReplay';
+import {
+  randomFoldId,
+  type FoldChoices,
+  type FoldOp,
+  type FoldPaperShape,
+  type SheetPoint,
+} from '../document/foldSequenceDocument';
 import type { HeldFoldSequence } from '../document/foldSequenceFile';
-import type { FoldStepDraft } from '../document/foldSequenceEdits';
+import { foldStepTree, subtreeIds } from '../document/foldStepTree';
+import {
+  canInsertFoldOp,
+  foldInsertDeletes,
+  foldInsertTarget,
+  type FoldInsertDraft,
+  type FoldInsertLater,
+  type FoldStepDraft,
+} from '../document/foldSequenceEdits';
 import type { FoldCompoundReport } from '../engine/foldEngineCompoundWire';
-import { foldStateLostError, type FoldEngineSource, type FoldEngineStateHandle } from '../engine/foldEnginePort';
+import type { FoldRigidMotion } from '../engine/foldEngineSpatialWire';
+import {
+  foldStateLostError,
+  type FoldEngineSource,
+  type FoldEngineStateHandle,
+} from '../engine/foldEnginePort';
 import type { FoldEngineCrashCause } from '../engine/foldEngineTrap';
+import { sameFoldReplayInput } from './sameFoldReplayInput';
 import { nextFoldTask, type FoldSearchTicket } from '../engine/foldSearch';
 import type { FoldOrderQuery, FoldOrderSelection } from '../engine/foldEngineCompoundCalls';
-import { foldPreviewWants, type FoldPreviewed, type FoldPreviewWants } from '../engine/foldEnginePreview';
+import {
+  foldPreviewWants,
+  type FoldPreviewed,
+  type FoldPreviewWants,
+} from '../engine/foldEnginePreview';
 import type { FoldRootSectionHint } from '../engine/foldEngineRoots';
 import type {
   FoldAxiomCandidates,
@@ -67,25 +114,46 @@ import type {
   FoldStateSummary,
   FoldStepFingerprinted,
 } from '../engine/foldEngineWire';
+import { foldRebasePort } from './foldRebasePort';
 import { createFoldSessionAnswers } from './foldSessionAnswers';
 import {
+  createFoldInsertRun,
+  FOLD_INSERT_IDLE,
+  foldInsertHandOff,
+  foldInsertNext,
+  type FoldInsertCancelCause,
+  type FoldInsertedStep,
+  type FoldInsertFailure,
+  type FoldInsertOutcome,
+  type FoldInsertProgress,
+  type FoldInsertRun,
+  type FoldInsertUnderWay,
+} from './foldSessionInsert';
+import {
   FOLD_SCENE_QUERY,
+  FOLD_STEP_ACTION_QUERY,
   FOLD_STEP_SUMMARY_QUERY,
   foldActionQuery,
   foldCrossSectionQuery,
 } from './foldStateQueries';
-import { createFoldSessionEngine, foldStepInputKey, type FoldSessionEngine } from './foldSessionEngine';
+import {
+  createFoldSessionEngine,
+  foldStepInputKey,
+  type FoldSessionEngine,
+} from './foldSessionEngine';
 import {
   deriveFoldSessionNodes,
   FOLD_BLANK_SEQUENCE,
   FOLD_IDLE,
   foldLandedAhead,
   foldProgressStillValid,
+  foldProgressWithoutMoved,
   foldSessionProgress,
   foldStateDetailsOf,
   sameFoldState,
   sameIds,
   sameProgress,
+  selectFoldCursorAtTip,
   selectFoldCursorNode,
   selectFoldNode,
   settlesLandedAhead,
@@ -121,9 +189,26 @@ export interface FoldSessionDocumentSource {
    * Commit a step under `draft.parent` of the shown sequence — creating it
    * for the first — and put the cursor on it: the slice's `commitFoldStep`.
    * Its id, or null when the parent is gone or locked, the sequence is a
-   * newer build's, or `loadId` is no longer the current one.
+   * newer build's, or `loadId` is no longer the current one. Steps of one
+   * `batch` are one undo step (`FoldLandedStep.batch`).
    */
-  commit(draft: FoldStepDraft, loadId: number): string | null;
+  commit(draft: FoldStepDraft, loadId: number, batch?: number): string | null;
+  /**
+   * Insert X, `id`, between `draft.after` and `draft.before` of the shown
+   * sequence, every later step re-pinned as `later.repins` says and each
+   * step `later.deletes` names deleted with every step under it, as one undo
+   * step, and put the cursor on X: the slice's `insertFoldStep`. X's id, or
+   * null when the cursor is no longer on `draft.after`, `draft.before` is no
+   * longer its active child, the sequence is a newer build's, or `loadId` is
+   * no longer the current one.
+   */
+  insert(draft: FoldInsertDraft, later: FoldInsertLater, loadId: number, id: string): string | null;
+  /**
+   * An insert started (true) or ended (false): true from the moment
+   * `insertStep` holds the commit, before it waits for the replay, until it
+   * returns. The slice locks the reader's moves meanwhile (`foldInsertBusy`).
+   */
+  insertBusy(busy: boolean): void;
 }
 
 /** A latest-request-wins stream to the engine (`createFoldPreviewChannel`). */
@@ -157,7 +242,8 @@ export interface FoldSessionRuntime {
  * the session stopped restarting (`gave_up`), the replay failed some other
  * way (`failed`), or no surface held the session any more (`left`).
  */
-export type FoldEngineRestartOutcome = 'recovered' | 'crashed_again' | 'gave_up' | 'failed' | 'left';
+export type FoldEngineRestartOutcome =
+  'recovered' | 'crashed_again' | 'gave_up' | 'failed' | 'left';
 
 /** One crash of the engine, once the session knows what came of it. */
 export interface FoldEngineRestart {
@@ -216,13 +302,28 @@ export type FoldAnalyseOutcome =
   | FoldUnavailable;
 
 export type FoldCommitOutcome =
-  | { readonly status: 'committed'; readonly stepId: string; readonly fingerprint: FoldStateFingerprint }
+  | {
+      readonly status: 'committed';
+      readonly stepId: string;
+      readonly fingerprint: FoldStateFingerprint;
+    }
   /** The engine refused the step; the refusal is also the pending step, for the notice. */
   | { readonly status: 'refused'; readonly refused: FoldEngineRefused }
   | { readonly status: 'failed'; readonly error: WasmErrorEnvelope }
-  /** The document or the engine moved on while the step was folding: nothing was committed. */
+  /** The document or the engine moved on, or the commit was called off, while the step was folding: nothing was committed. */
   | { readonly status: 'stale' }
+  | FoldNotAtTip
   | FoldUnavailable;
+
+/**
+ * The step on screen is not the active path's tip: a step committed after it
+ * would start a branch, which nothing makes any more
+ * (`implementation-plans/fold-insert-step.md`, D7). Nothing was committed; a
+ * step goes in there through `insertStep` or `insertLanded` (D8).
+ */
+export interface FoldNotAtTip {
+  readonly status: 'not-at-tip';
+}
 
 /**
  * A step the engine landed outside the session's own folds — an Import CP or
@@ -245,12 +346,20 @@ export interface FoldLandedStep {
   readonly summary: FoldStateSummary;
   /** What a compound fold did, of any family, kept as a replayed step's is. */
   readonly compound?: FoldCompoundReport;
+  /** How an import after a 3D state re-based the frame (D5), kept as a replayed step's is. */
+  readonly rebase?: FoldRigidMotion;
   /** The sheet an empty sequence takes with it (`FoldStepDraft.adopt`). */
   readonly adopt?: FoldPaperShape;
+  /**
+   * Steps landed one after another as one action share it (Import CP's
+   * several files): they are one undo step, the first's.
+   */
+  readonly batch?: number;
 }
 
 /** A query on a state: its answer, or word that the state is not held (a re-replay brings a new handle). */
-export type FoldStateQuery<T> = { readonly status: 'answered'; readonly value: T } | FoldUnavailable;
+export type FoldStateQuery<T> =
+  { readonly status: 'answered'; readonly value: T } | FoldUnavailable;
 
 /** A query, given the engine and the state's number in it. */
 export type FoldStateCall<T> = (engine: FoldSessionWorker, state: number) => Promise<T>;
@@ -291,20 +400,64 @@ export interface FoldSession {
   /**
    * An axiom line's roots on the step on screen (`axiomCandidates`), with the
    * layers at the root `hint` names asked in the same turn and kept for the
-   * tool's `foldCrossSectionQuery` (`foldEngineRoots.ts`).
+   * tool's `foldCrossSectionQuery` (`foldEngineRoots.ts`). With `on`, on a
+   * 3D state, the roots of the plane of the face at `on`.
    */
   axiomRoots(
     line: FoldAxiomLine,
-    hint: FoldRootSectionHint | null
+    hint: FoldRootSectionHint | null,
+    on?: SheetPoint
   ): Promise<FoldStateQuery<FoldEngineOutcome<FoldAxiomCandidates>>>;
-  /** Fold a step from the step on screen and append it to the shown sequence, the cursor moved onto it. */
-  commitStep(op: FoldOp, choices?: FoldChoices): Promise<FoldCommitOutcome>;
+  /**
+   * Fold a step from the step on screen and append it to the shown sequence,
+   * the cursor moved onto it. `not-at-tip`, folding nothing, where the step
+   * on screen is not the active path's tip: no commit starts a branch (D7).
+   * `not-at-tip` too, its state let go, where a step came after it while it
+   * folded — a redo. `stale`, its state let go, where `signal` aborted while
+   * it folded.
+   */
+  commitStep(op: FoldOp, choices?: FoldChoices, signal?: AbortSignal): Promise<FoldCommitOutcome>;
+  /**
+   * Fold a step from the step on screen and put it in before the next step
+   * on the path, folding every step after it again (Insert, D1, D8): the
+   * snapshot's `insert` says how far it has come. It waits for the replay of
+   * the shown sequence to settle first, and takes the preview's state when
+   * the preview landed this step; `insert` stays idle until then, though the
+   * insert is busy for commits and can be cancelled from the start, so only
+   * the promise shows that window. When the refold changes anything the
+   * folder sees it waits in `review` for {@link FoldSession.confirmInsert}
+   * (D3). Where a step that folded no longer folds, or the refold cannot keep
+   * the steps after X, the insert has `failed` (D9): Insert anyway deletes
+   * steps — that step and every step after it, or every step after X — and
+   * it waits for `confirmInsert` too. A cancel, a change to the document, the
+   * reader or the load, or the engine going or losing the states it folds
+   * from stops it before anything is written, the preview left as it was.
+   * Busy while a commit or another insert runs (D5).
+   */
+  insertStep(op: FoldOp, choices?: FoldChoices): Promise<FoldInsertOutcome>;
+  /**
+   * {@link FoldSession.insertStep} of a step the engine already landed after
+   * the step on screen (an Import CP, an order chosen in the Layer order
+   * dialog), as it landed: nothing is folded twice. The state is the
+   * insert's from here: written, handed to the replay, or let go however the
+   * insert ends; `stale`, and let go, when the step on screen is no longer
+   * the one it was landed after.
+   */
+  insertLanded(landed: FoldLandedStep): Promise<FoldInsertOutcome>;
+  /**
+   * Insert anyway: write the insert waiting in review, or failed, deleting
+   * what it deletes (D9). False when none waits.
+   */
+  confirmInsert(): boolean;
+  /** Stop the insert under way, refolding, in review or failed. False when there is none. */
+  cancelInsert(): boolean;
   /**
    * Append a step the engine already landed after the step on screen, as it
    * landed: nothing is folded twice. The state is handed to the replay that
    * follows, or let go. `stale` when the step on screen is no longer the one
    * it was landed after — or, for one that adopts a sheet, when the sequence
-   * has a step by now — and the state is let go.
+   * has a step by now — and the state is let go; `not-at-tip`, the state let
+   * go too, where the step on screen is not the active path's tip (D7).
    */
   commitLanded(landed: FoldLandedStep): Promise<FoldCommitOutcome>;
   /** Let go of the pending step and the analysis. */
@@ -360,7 +513,9 @@ function isEngineLoss(error: unknown): boolean {
 }
 
 function errorCode(error: unknown): string | null {
-  return error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' ? error.code : null;
+  return error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+    ? error.code
+    : null;
 }
 
 /**
@@ -372,15 +527,27 @@ function envelopeOf(error: unknown): WasmErrorEnvelope {
   if (code !== null && error && typeof error === 'object' && 'message' in error) {
     return { code, message: String(error.message) };
   }
-  return { code: code ?? 'fold_session', message: error instanceof Error ? error.message : String(error) };
+  return {
+    code: code ?? 'fold_session',
+    message: error instanceof Error ? error.message : String(error),
+  };
 }
 
 const SUPERSEDED: FoldSuperseded = Object.freeze({ status: 'superseded' });
+const NOT_AT_TIP: FoldNotAtTip = Object.freeze({ status: 'not-at-tip' });
 
-const unavailable = (reason: FoldUnavailableReason): FoldUnavailable => ({ status: 'unavailable', reason });
+const unavailable = (reason: FoldUnavailableReason): FoldUnavailable => ({
+  status: 'unavailable',
+  reason,
+});
 
 function requestOf(op: FoldEngineOp, choices: FoldChoices | undefined): FoldStepRequest {
   return choices ? { op, choices } : { op };
+}
+
+/** A state handle as a key: its engine and its number. */
+function stateKey({ generation, id }: FoldEngineStateHandle): string {
+  return `${generation}:${id}`;
 }
 
 /** An analysis the engine answered, which a later ask of the same line from the same state can reuse. */
@@ -408,6 +575,31 @@ interface FoldingFrom {
   /** The step's id; null for the sheet. */
   parentId: string | null;
   loadId: number;
+}
+
+/** A step folded from the state on screen, ready to stand for a step once written; or why not. */
+type FoldLanding =
+  | {
+      readonly status: 'landed';
+      /** The engine its state belongs to. */
+      readonly engine: FoldSessionEngine;
+      readonly request: FoldStepRequest;
+      readonly state: FoldEngineStateHandle;
+      readonly details: FoldStateDetails;
+      readonly fingerprint: FoldStateFingerprint;
+    }
+  | Extract<FoldCommitOutcome, { status: 'refused' | 'failed' | 'stale' }>;
+
+/**
+ * The step an insert puts in, as the insert lands it once the replay it
+ * reads has settled: folded then from the step on screen
+ * ({@link FoldSession.insertStep}), or taken as the engine already landed it
+ * ({@link FoldSession.insertLanded}).
+ */
+interface FoldInsertSource {
+  readonly op: FoldOp;
+  readonly choices: FoldChoices | undefined;
+  land(from: FoldingFrom): Promise<FoldLanding>;
 }
 
 export function createFoldSession({
@@ -453,7 +645,10 @@ export function createFoldSession({
    * The landed pending step's fingerprint, asked for the moment it landed, so
    * a commit of it expects it without asking: null when it could not be read.
    */
-  let pendingFingerprint: { state: FoldEngineStateHandle; fingerprint: Promise<FoldStateFingerprint | null> } | null = null;
+  let pendingFingerprint: {
+    state: FoldEngineStateHandle;
+    fingerprint: Promise<FoldStateFingerprint | null>;
+  } | null = null;
   /**
    * The step an order resolution folded in its own turn (`resolveOrders`),
    * kept until the tool previews it — or the cursor moves, the tool lets go,
@@ -480,6 +675,10 @@ export function createFoldSession({
   let aheadTicket = Number.POSITIVE_INFINITY;
   /** A commit is changing the document: publish once it is done, not on each of its changes. */
   let quiet = false;
+  /** The insert under way, from its ask to its end (D5: one at a time, beside no commit). */
+  let inserting: FoldInsertRun | null = null;
+  /** What the snapshot says of it. */
+  let insertProgress: FoldInsertProgress = FOLD_INSERT_IDLE;
   const previewChannel = runtime.createChannel();
   const analysisChannel = runtime.createChannel();
 
@@ -488,7 +687,8 @@ export function createFoldSession({
     const sequence = held?.document ?? null;
     const document = sequence ?? FOLD_BLANK_SEQUENCE;
     const reader = sequence && input.reader?.sequenceId === sequence.id ? input.reader : null;
-    const path = sequence && reader ? foldReaderActivePath(sequence, reader).map((node) => node.id) : [];
+    const path =
+      sequence && reader ? foldReaderActivePath(sequence, reader).map((node) => node.id) : [];
     const activePath = previous ? sameIds(previous.activePath, path) : path;
     const { sheet, nodes } = deriveFoldSessionNodes(
       document,
@@ -510,6 +710,7 @@ export function createFoldSession({
       progress: previous ? sameProgress(previous.progress, counts) : counts,
       pending,
       analysis,
+      insert: insertProgress,
       error,
     };
   };
@@ -523,7 +724,8 @@ export function createFoldSession({
   const dropPending = () => {
     pendingTicket += 1;
     previewChannel.cancel();
-    if (pending.status === 'landed' && !sameFoldState(pending.state, taken)) engine?.release(pending.state);
+    if (pending.status === 'landed' && !sameFoldState(pending.state, taken))
+      engine?.release(pending.state);
     pending = FOLD_IDLE;
     pendingAnswer = null;
     pendingFingerprint = null;
@@ -541,9 +743,14 @@ export function createFoldSession({
     analysis = FOLD_IDLE;
   };
 
+  /** Stop the insert under way, if one is, waking whatever it waits on: it ends `cancelled`. */
+  const cancelInserting = (by: FoldInsertCancelCause): boolean => inserting?.cancel(by) ?? false;
+
   /** Folded from a state that is no longer on screen. */
-  const outgrown = (slot: FoldPendingStep | FoldPendingAnalysis, here: FoldEngineStateHandle | null) =>
-    slot.status !== 'idle' && !sameFoldState(slot.parent, here);
+  const outgrown = (
+    slot: FoldPendingStep | FoldPendingAnalysis,
+    here: FoldEngineStateHandle | null
+  ) => slot.status !== 'idle' && !sameFoldState(slot.parent, here);
 
   /**
    * Publish what the session knows. The pending step and the analysis belong
@@ -561,7 +768,9 @@ export function createFoldSession({
       if (outgrown(analysis, here)) dropAnalysis();
       next = { ...next, pending, analysis };
     }
-    const changed = (Object.keys(next) as (keyof FoldSessionSnapshot)[]).some((key) => next[key] !== previous[key]);
+    const changed = (Object.keys(next) as (keyof FoldSessionSnapshot)[]).some(
+      (key) => next[key] !== previous[key]
+    );
     if (changed) store.setState(next, true);
   };
 
@@ -609,7 +818,8 @@ export function createFoldSession({
     replayOwed = false;
     const ticket = ++runTicket;
     const sequence = input.held?.document ?? FOLD_BLANK_SEQUENCE;
-    const activeChild = input.reader?.sequenceId === sequence.id ? input.reader.activeChild : undefined;
+    const activeChild =
+      input.reader?.sequenceId === sequence.id ? input.reader.activeChild : undefined;
     replaying = true;
     error = null;
     render();
@@ -626,7 +836,8 @@ export function createFoldSession({
           if (finished) {
             progress = finished;
             // A run started after the commit settled the step, or the step is gone.
-            if (ticket > aheadTicket || (ahead && settlesLandedAhead(finished, ahead))) ahead = null;
+            if (ticket > aheadTicket || (ahead && settlesLandedAhead(finished, ahead)))
+              ahead = null;
             settleRestart('recovered');
             engine?.releaseUnadopted(ticket);
           }
@@ -668,21 +879,23 @@ export function createFoldSession({
     if (starting) return;
     starting = true;
     const ticket = ++startTicket;
-    runtime.ask((worker) => worker.engineVersion()).then(
-      (version) => {
-        if (ticket !== startTicket) return;
-        starting = false;
-        engine = createFoldSessionEngine(runtime.source, version);
-        replayer = createFoldReplayer(engine.port, { capacity });
-        scheduleReplay();
-      },
-      (failure: unknown) => {
-        if (ticket !== startTicket) return;
-        starting = false;
-        // The loss listener starts again.
-        if (!isEngineLoss(failure)) fail(failure);
-      }
-    );
+    runtime
+      .ask((worker) => worker.engineVersion())
+      .then(
+        (version) => {
+          if (ticket !== startTicket) return;
+          starting = false;
+          engine = createFoldSessionEngine(runtime.source, version);
+          replayer = createFoldReplayer(engine.port, { capacity });
+          scheduleReplay();
+        },
+        (failure: unknown) => {
+          if (ticket !== startTicket) return;
+          starting = false;
+          // The loss listener starts again.
+          if (!isEngineLoss(failure)) fail(failure);
+        }
+      );
   };
 
   /**
@@ -692,6 +905,8 @@ export function createFoldSession({
    */
   const reland = (failure: unknown) => {
     if (!replayer || holders === 0) return;
+    // The states an insert folds from and compares against go too: it stops, as when the engine goes.
+    cancelInserting('engine');
     forgetStates();
     replayer.clear();
     restarts += 1;
@@ -719,6 +934,7 @@ export function createFoldSession({
   };
 
   const stop = () => {
+    cancelInserting('engine');
     if (lingering !== null) clearTimeout(lingering);
     lingering = null;
     replayOwed = false;
@@ -739,6 +955,8 @@ export function createFoldSession({
    * goes with the tool.
    */
   const startLingering = () => {
+    // An insert goes with the tool that asked for it.
+    cancelInserting('engine');
     settleRestart('left');
     const shown = progress?.done === true && progress.loadId === input.loadId;
     if (replaying || replayScheduled || starting || !shown) replayOwed = true;
@@ -764,17 +982,50 @@ export function createFoldSession({
   const unsubscribeDocument = source.subscribe(() => {
     const before = input;
     input = source.read();
+    // An insert folds from what was on screen when it began: anything but its own write stops it.
+    if (
+      !quiet &&
+      (input.loadId !== before.loadId ||
+        input.held !== before.held ||
+        input.reader !== before.reader)
+    ) {
+      cancelInserting('change');
+    }
     if (lingering !== null && input.loadId !== before.loadId) {
       // A load: nothing kept is the new sequences', so nothing is worth keeping.
       stop();
       return;
     }
-    if (lingering !== null && input.held !== before.held) {
+    if (
+      lingering !== null &&
+      input.held !== before.held &&
+      !sameFoldReplayInput(
+        before.held?.document ?? FOLD_BLANK_SEQUENCE,
+        input.held?.document ?? FOLD_BLANK_SEQUENCE
+      )
+    ) {
       // Replayed when a surface comes back; until then a step the change rewrote shows no stale state.
       replayOwed = true;
-      if (progress) progress = foldProgressStillValid(progress, input.held?.document ?? FOLD_BLANK_SEQUENCE);
+      if (progress)
+        progress = foldProgressStillValid(progress, input.held?.document ?? FOLD_BLANK_SEQUENCE);
     }
     const changed = input.loadId !== before.loadId || input.held !== before.held;
+    const replayChanged =
+      input.loadId !== before.loadId ||
+      !sameFoldReplayInput(
+        before.held?.document ?? FOLD_BLANK_SEQUENCE,
+        input.held?.document ?? FOLD_BLANK_SEQUENCE
+      );
+    const needsRetry = changed && (halted || error !== null);
+    if (replayChanged && !quiet) {
+      // Steps landed ahead were landed for the document as a commit or an insert left it. Any
+      // other change to what folds leaves them to the replay it causes.
+      ahead = null;
+      // An insert's undo or redo moves steps under their ids: what the replay said of them
+      // was said of their other path, so they are pending until that replay lands them.
+      if (progress && before.held && input.held)
+        progress = foldProgressWithoutMoved(progress, before.held.document, input.held.document);
+    }
     // Another branch while a run is under way: put its path first.
     const rerouted = input.reader?.activeChild !== before.reader?.activeChild;
     // A change is worth another try after a halt or a start that failed —
@@ -783,12 +1034,13 @@ export function createFoldSession({
     if (changed && halted) halted = false;
     else if (changed) restarts = 0;
     render();
-    if (changed) start();
+    if (replayChanged || needsRetry) start();
     else if (rerouted && replaying) scheduleReplay();
   });
 
   const unsubscribeLoss = runtime.onLost((reason, cause) => {
     lastLoss = reason;
+    cancelInserting('engine');
     // Every state went with the engine. Nothing is released: there is no one to tell.
     forgetStates();
     replayer?.clear();
@@ -818,7 +1070,8 @@ export function createFoldSession({
 
   /** The step on screen is pending, and a replay under way or about to start will land it. */
   const landing = () =>
-    (replaying || replayScheduled || starting) && selectFoldCursorNode(store.getState()).status === 'pending';
+    (replaying || replayScheduled || starting) &&
+    selectFoldCursorNode(store.getState()).status === 'pending';
 
   /**
    * The state on screen, waiting for it while a replay lands it: a commit
@@ -827,7 +1080,8 @@ export function createFoldSession({
    * replay ends by publishing (`replaying` goes false, or the session stops),
    * so the wait always ends.
    */
-  const foldableFrom = (): FoldingFrom | FoldUnavailable | Promise<FoldingFrom | FoldUnavailable> => {
+  const foldableFrom = ():
+    FoldingFrom | FoldUnavailable | Promise<FoldingFrom | FoldUnavailable> => {
     const ready = (from: FoldingFrom | FoldUnavailable) =>
       !('status' in from) || from.reason !== 'no-state' || !landing();
     const now = foldingFrom();
@@ -842,38 +1096,73 @@ export function createFoldSession({
     });
   };
 
+  /**
+   * Whether a step committed after `from` adds no branch: its step is the
+   * active path's tip, as the session shows it now. No commit starts one
+   * (`implementation-plans/fold-insert-step.md`, D7).
+   */
+  const atTipFrom = ({ parentId }: Pick<FoldingFrom, 'parentId'>): boolean =>
+    selectFoldCursorAtTip({ activePath: store.getState().activePath, cursor: parentId });
+
   /** `call`, unless `state` belongs to an engine that has since gone. */
   const guarded = <T>(state: FoldEngineStateHandle, call: () => Promise<T>): Promise<T> =>
     state.generation === runtime.generation() ? call() : Promise.reject(foldStateLostError(state));
 
   /** An unfold back to an earlier step: the states it returns through are the replay's (`resolveFoldReturn`). */
-  const returnStep = (worker: FoldSessionWorker, parent: FoldEngineStateHandle, parentId: string | null,
-    op: Extract<FoldEngineOp, { kind: 'unfold-to' }>): Promise<FoldEngineOutcome<FoldStepFingerprinted>> => {
+  const returnStep = (
+    worker: FoldSessionWorker,
+    parent: FoldEngineStateHandle,
+    parentId: string | null,
+    op: Extract<FoldEngineOp, { kind: 'unfold-to' }>
+  ): Promise<FoldEngineOutcome<FoldStepFingerprinted>> => {
     const snapshot = store.getState();
     const dependency = snapshot.sequence
       ? resolveFoldReturn(snapshot.sequence, parentId, op, snapshot.sheet, snapshot.nodes)
       : { code: 'return_state_unavailable' as const };
-    if ('code' in dependency) return Promise.resolve({ status: 'refused' as const,
-      refusal: { code: dependency.code }, fixes: [], faces: [], vertices: [] });
+    if ('code' in dependency)
+      return Promise.resolve({
+        status: 'refused' as const,
+        refusal: { code: dependency.code },
+        fixes: [],
+        faces: [],
+        vertices: [],
+      });
     for (const state of [dependency.target, ...dependency.history]) {
       if (state.generation !== parent.generation) return Promise.reject(foldStateLostError(state));
     }
-    return worker.returnTo(parent.id, dependency.target.id, dependency.history.map((s) => s.id));
+    return worker.returnTo(
+      parent.id,
+      dependency.target.id,
+      dependency.history.map((s) => s.id)
+    );
   };
 
   /** A step folded for a commit, with the fingerprint the commit expects: one call. */
-  const foldStep = (worker: FoldSessionWorker, parent: FoldEngineStateHandle, parentId: string | null,
-    op: FoldEngineOp, choices?: FoldChoices): Promise<FoldEngineOutcome<FoldStepFingerprinted>> =>
-    op.kind === 'unfold-to' ? returnStep(worker, parent, parentId, op) : worker.step(parent.id, op, choices);
+  const foldStep = (
+    worker: FoldSessionWorker,
+    parent: FoldEngineStateHandle,
+    parentId: string | null,
+    op: FoldEngineOp,
+    choices?: FoldChoices
+  ): Promise<FoldEngineOutcome<FoldStepFingerprinted>> =>
+    op.kind === 'unfold-to'
+      ? returnStep(worker, parent, parentId, op)
+      : worker.step(parent.id, op, choices);
 
   /**
    * A step folded for a preview, in one turn of the engine: what the preview
    * shows of it is read with it (`previewStep`). An unfold answers with its
    * fingerprint as well, and nothing more.
    */
-  const previewTurn = async (worker: FoldSessionWorker, parent: FoldEngineStateHandle, parentId: string | null,
-    op: FoldEngineOp, choices?: FoldChoices): Promise<{ previewed: FoldPreviewed; fingerprint?: FoldStateFingerprint }> => {
-    if (op.kind !== 'unfold-to') return { previewed: await worker.previewStep(parent.id, op, choices, LANDED_ONLY) };
+  const previewTurn = async (
+    worker: FoldSessionWorker,
+    parent: FoldEngineStateHandle,
+    parentId: string | null,
+    op: FoldEngineOp,
+    choices?: FoldChoices
+  ): Promise<{ previewed: FoldPreviewed; fingerprint?: FoldStateFingerprint }> => {
+    if (op.kind !== 'unfold-to')
+      return { previewed: await worker.previewStep(parent.id, op, choices, LANDED_ONLY) };
     const landed = await returnStep(worker, parent, parentId, op);
     return {
       previewed: { op, ...(choices ? { choices } : {}), landed },
@@ -881,14 +1170,21 @@ export function createFoldSession({
     };
   };
 
-  const analysisKeyOf = (parent: FoldEngineStateHandle, op: FoldEngineOp, choices: FoldChoices | undefined) =>
-    `${parent.generation}:${parent.id}:${foldStepInputKey({ op, choices })}`;
+  const analysisKeyOf = (
+    parent: FoldEngineStateHandle,
+    op: FoldEngineOp,
+    choices: FoldChoices | undefined
+  ) => `${parent.generation}:${parent.id}:${foldStepInputKey({ op, choices })}`;
 
   /**
    * What a preview's turn read of the parent — the fold's analysis and its
    * picture — kept where the tool asks for them (`analyse`, `foldActionQuery`).
    */
-  const keepParentAnswers = (parent: FoldEngineStateHandle, request: FoldStepRequest, previewed: FoldPreviewed) => {
+  const keepParentAnswers = (
+    parent: FoldEngineStateHandle,
+    request: FoldStepRequest,
+    previewed: FoldPreviewed
+  ) => {
     const { op, choices } = request;
     if (previewed.analysis && 'value' in previewed.analysis) {
       const key = analysisKeyOf(parent, op, choices);
@@ -903,17 +1199,25 @@ export function createFoldSession({
       }
     }
     if (previewed.action && 'value' in previewed.action) {
-      answers.put(parent, foldActionQuery(op, choices) as FoldStateCall<unknown>, previewed.action.value);
+      answers.put(
+        parent,
+        foldActionQuery(op, choices) as FoldStateCall<unknown>,
+        previewed.action.value
+      );
     }
   };
 
   /**
    * A preview the engine answered, as the pending step shows it, with what
    * its turn read kept for the surfaces that ask: the landed state's scene
-   * and step summary (`FOLD_SCENE_QUERY`, `FOLD_STEP_SUMMARY_QUERY`), and the
-   * parent's answers.
+   * and step summary (`FOLD_SCENE_QUERY`, `FOLD_STEP_SUMMARY_QUERY`), its
+   * step's picture (`FOLD_STEP_ACTION_QUERY`), and the parent's answers.
    */
-  const settlePreviewed = (parent: FoldEngineStateHandle, request: FoldStepRequest, previewed: FoldPreviewed): FoldSettledPreview => {
+  const settlePreviewed = (
+    parent: FoldEngineStateHandle,
+    request: FoldStepRequest,
+    previewed: FoldPreviewed
+  ): FoldSettledPreview => {
     keepParentAnswers(parent, request, previewed);
     const { landed } = previewed;
     if (landed.status !== 'ok') return { status: 'refused', request, parent, refused: landed };
@@ -922,7 +1226,18 @@ export function createFoldSession({
       answers.put(state, FOLD_SCENE_QUERY as FoldStateCall<unknown>, previewed.scene.value);
     }
     if (previewed.stepSummary && 'value' in previewed.stepSummary) {
-      answers.put(state, FOLD_STEP_SUMMARY_QUERY as FoldStateCall<unknown>, previewed.stepSummary.value);
+      answers.put(
+        state,
+        FOLD_STEP_SUMMARY_QUERY as FoldStateCall<unknown>,
+        previewed.stepSummary.value
+      );
+    }
+    if (previewed.stepAction && 'value' in previewed.stepAction) {
+      answers.put(
+        state,
+        FOLD_STEP_ACTION_QUERY as FoldStateCall<unknown>,
+        previewed.stepAction.value
+      );
     }
     return { status: 'landed', request, parent, state, ...foldStateDetailsOf(landed) };
   };
@@ -935,7 +1250,9 @@ export function createFoldSession({
   const askFingerprint = (state: FoldEngineStateHandle, known?: FoldStateFingerprint) => {
     const fingerprint = known
       ? Promise.resolve(known)
-      : runtime.ask((worker) => guarded(state, () => worker.fingerprint(state.id))).catch(() => null);
+      : runtime
+          .ask((worker) => guarded(state, () => worker.fingerprint(state.id)))
+          .catch(() => null);
     pendingFingerprint = { state, fingerprint };
   };
 
@@ -955,11 +1272,15 @@ export function createFoldSession({
     const here = selectFoldCursorNode(store.getState()).state;
     if (holders === 0 || !sameFoldState(here, parent)) {
       // The tool has gone, or the cursor moved meanwhile: nobody will preview it.
-      if (previewed.landed.status === 'ok') engine?.release({ generation: parent.generation, id: previewed.landed.state });
+      if (previewed.landed.status === 'ok')
+        engine?.release({ generation: parent.generation, id: previewed.landed.state });
       return;
     }
     dropOffer();
-    offer = { key: foldStepInputKey(request), settled: settlePreviewed(parent, request, previewed) };
+    offer = {
+      key: foldStepInputKey(request),
+      settled: settlePreviewed(parent, request, previewed),
+    };
   };
 
   const resolveOrders = async (
@@ -972,8 +1293,11 @@ export function createFoldSession({
     if (!parent) return unavailable('no-state');
     // The step is folded with the orders only where a preview of it could be.
     const from = foldingFrom();
-    const wants = !('status' in from) && sameFoldState(from.parent, parent) ? foldPreviewWants(op) : null;
-    const answer = await withState(parent, (worker, at) => worker.resolveOrders(at, op, choices, query, search, wants));
+    const wants =
+      !('status' in from) && sameFoldState(from.parent, parent) ? foldPreviewWants(op) : null;
+    const answer = await withState(parent, (worker, at) =>
+      worker.resolveOrders(at, op, choices, query, search, wants)
+    );
     if (answer.status !== 'answered') return answer;
     const { selection, preview: previewed } = answer.value;
     if (previewed) keepOffer(parent, previewed);
@@ -982,15 +1306,23 @@ export function createFoldSession({
 
   const axiomRoots = async (
     line: FoldAxiomLine,
-    hint: FoldRootSectionHint | null
+    hint: FoldRootSectionHint | null,
+    on?: SheetPoint
   ): Promise<FoldStateQuery<FoldEngineOutcome<FoldAxiomCandidates>>> => {
     const parent = selectFoldCursorNode(store.getState()).state;
     if (!parent) return unavailable('no-state');
-    const answer = await withState(parent, (worker, at) => worker.axiomRoots(at, line, hint));
+    const answer = await withState(parent, (worker, at) =>
+      on ? worker.axiomRoots(at, line, hint, on) : worker.axiomRoots(at, line, hint)
+    );
     if (answer.status !== 'answered') return answer;
     // The layers at the root the tool takes, where it will ask for them.
     for (const { line: at, side, section } of answer.value.sections) {
-      if ('value' in section) answers.put(parent, foldCrossSectionQuery(at, side) as FoldStateCall<unknown>, section.value);
+      if ('value' in section)
+        answers.put(
+          parent,
+          foldCrossSectionQuery(at, side) as FoldStateCall<unknown>,
+          section.value
+        );
     }
     return { status: 'answered', value: answer.value.candidates };
   };
@@ -1001,7 +1333,9 @@ export function createFoldSession({
     // A newer request while this one waits supersedes it.
     dropPending();
     const ticket = pendingTicket;
-    return from.then((ready) => (ticket === pendingTicket ? previewFrom(ready, op, choices) : SUPERSEDED));
+    return from.then((ready) =>
+      ticket === pendingTicket ? previewFrom(ready, op, choices) : SUPERSEDED
+    );
   };
 
   const previewFrom = (
@@ -1029,7 +1363,8 @@ export function createFoldSession({
         (worker) => guarded(parent, () => previewTurn(worker, parent, from.parentId, op, choices)),
         // Superseded on its way back: nobody will see it.
         ({ previewed: { landed: late } }) => {
-          if (late.status === 'ok') engine?.release({ generation: parent.generation, id: late.state });
+          if (late.status === 'ok')
+            engine?.release({ generation: parent.generation, id: late.state });
         }
       )
       .then(
@@ -1037,7 +1372,8 @@ export function createFoldSession({
           if (result.status === 'superseded') return SUPERSEDED;
           const { previewed, fingerprint } = result.value;
           if (ticket !== pendingTicket) {
-            if (previewed.landed.status === 'ok') engine?.release({ generation: parent.generation, id: previewed.landed.state });
+            if (previewed.landed.status === 'ok')
+              engine?.release({ generation: parent.generation, id: previewed.landed.state });
             return SUPERSEDED;
           }
           const settled = settlePreviewed(parent, request, previewed);
@@ -1049,7 +1385,12 @@ export function createFoldSession({
         },
         (failure: unknown): FoldPreviewOutcome => {
           if (ticket !== pendingTicket || isEngineLoss(failure)) return SUPERSEDED;
-          const settled: FoldPreviewOutcome = { status: 'failed', request, parent, error: envelopeOf(failure) };
+          const settled: FoldPreviewOutcome = {
+            status: 'failed',
+            request,
+            parent,
+            error: envelopeOf(failure),
+          };
           pending = settled;
           pendingAnswer = null;
           render();
@@ -1074,7 +1415,9 @@ export function createFoldSession({
     if (!(from instanceof Promise)) return analyseFrom(from, op, choices);
     dropAnalysis();
     const ticket = analysisTicket;
-    return from.then((ready) => (ticket === analysisTicket ? analyseFrom(ready, op, choices) : SUPERSEDED));
+    return from.then((ready) =>
+      ticket === analysisTicket ? analyseFrom(ready, op, choices) : SUPERSEDED
+    );
   };
 
   const analyseFrom = (
@@ -1096,41 +1439,58 @@ export function createFoldSession({
     const asked = choices ? { op, choices } : { op };
     analysis = { status: 'working', ...asked, parent };
     render();
-    return analysisChannel.request((worker) => guarded(parent, () => worker.analyse(parent.id, op, choices))).then(
-      (result): FoldAnalyseOutcome => {
-        if (result.status === 'superseded' || ticket !== analysisTicket) return SUPERSEDED;
-        const value = result.value;
-        const settled: FoldAnalysisAnswer =
-          value.status === 'ok'
-            ? { status: 'analysed', ...asked, parent, analysis: value.analysis }
-            : { status: 'refused', ...asked, parent, refused: value };
-        remember(key, settled);
-        analysis = settled;
-        render();
-        return settled;
-      },
-      (failure: unknown): FoldAnalyseOutcome => {
-        if (ticket !== analysisTicket || isEngineLoss(failure)) return SUPERSEDED;
-        const settled: FoldAnalyseOutcome = { status: 'failed', ...asked, parent, error: envelopeOf(failure) };
-        analysis = settled;
-        render();
-        return settled;
-      }
-    );
+    return analysisChannel
+      .request((worker) => guarded(parent, () => worker.analyse(parent.id, op, choices)))
+      .then(
+        (result): FoldAnalyseOutcome => {
+          if (result.status === 'superseded' || ticket !== analysisTicket) return SUPERSEDED;
+          const value = result.value;
+          const settled: FoldAnalysisAnswer =
+            value.status === 'ok'
+              ? { status: 'analysed', ...asked, parent, analysis: value.analysis }
+              : { status: 'refused', ...asked, parent, refused: value };
+          remember(key, settled);
+          analysis = settled;
+          render();
+          return settled;
+        },
+        (failure: unknown): FoldAnalyseOutcome => {
+          if (ticket !== analysisTicket || isEngineLoss(failure)) return SUPERSEDED;
+          const settled: FoldAnalyseOutcome = {
+            status: 'failed',
+            ...asked,
+            parent,
+            error: envelopeOf(failure),
+          };
+          analysis = settled;
+          render();
+          return settled;
+        }
+      );
   };
 
   /** The pending step as it stands now; read through this after an await, when it may have changed. */
   const pendingNow = (): FoldPendingStep => pending;
 
-  const commit = async (
-    { parent, parentId, loadId }: FoldingFrom,
+  /**
+   * A step folded from the state on screen, as a commit or an insert takes
+   * it: the preview's state when the preview landed this step — waited for
+   * while it is still folding, and taken, so no drop of the preview releases
+   * it — or folded now. A refusal is shown as the preview's would be; a
+   * failure lets the state go, and so does a document or engine that moved
+   * on meanwhile.
+   */
+  const landStep = async (
+    { parent, loadId, parentId }: FoldingFrom,
     op: FoldOp,
     choices: FoldChoices | undefined
-  ): Promise<FoldCommitOutcome> => {
+  ): Promise<FoldLanding> => {
     const request = requestOf(op, choices);
     const key = foldStepInputKey(request);
     const isThis = (slot: FoldPendingStep) =>
-      slot.status !== 'idle' && sameFoldState(slot.parent, parent) && foldStepInputKey(slot.request) === key;
+      slot.status !== 'idle' &&
+      sameFoldState(slot.parent, parent) &&
+      foldStepInputKey(slot.request) === key;
 
     // The preview on screen, when it is this step: wait for it if it is still folding.
     if (pendingNow().status === 'working' && isThis(pendingNow())) await pendingAnswer;
@@ -1143,7 +1503,8 @@ export function createFoldSession({
       // screen meanwhile, so nothing goes back to the step it folds from.
       landed = { state: shown.state, details: foldStateDetailsOf(shown) };
       taken = shown.state;
-      if (pendingFingerprint && sameFoldState(pendingFingerprint.state, shown.state)) known = pendingFingerprint.fingerprint;
+      if (pendingFingerprint && sameFoldState(pendingFingerprint.state, shown.state))
+        known = pendingFingerprint.fingerprint;
     } else if (shown.status === 'refused' && isThis(shown)) {
       return { status: 'refused', refused: shown.refused };
     }
@@ -1151,7 +1512,9 @@ export function createFoldSession({
     let fingerprint: FoldStateFingerprint;
     try {
       if (!landed) {
-        const answer = await runtime.ask((worker) => guarded(parent, () => foldStep(worker, parent, parentId, op, choices)));
+        const answer = await runtime.ask((worker) =>
+          guarded(parent, () => foldStep(worker, parent, parentId, op, choices))
+        );
         if (answer.status !== 'ok') {
           // Shown as a preview's refusal is, with its fixes.
           dropPending();
@@ -1167,7 +1530,8 @@ export function createFoldSession({
       }
       const { state } = landed;
       fingerprint =
-        (await known) ?? (await runtime.ask((worker) => guarded(state, () => worker.fingerprint(state.id))));
+        (await known) ??
+        (await runtime.ask((worker) => guarded(state, () => worker.fingerprint(state.id))));
     } catch (failure) {
       if (landed) letGo(landed.state);
       const envelope = envelopeOf(failure);
@@ -1181,9 +1545,36 @@ export function createFoldSession({
       letGo(landed.state);
       return { status: 'stale' };
     }
-    const withdraw = engine.adopt(parent, request, { ...landed, fingerprint }, runTicket);
-    const draft: FoldStepDraft = { parent: parentId, op, ...(choices ? { choices } : {}), expect: fingerprint };
-    return committed(() => source.commit(draft, loadId), landed.state, fingerprint, withdraw);
+    return { status: 'landed', engine, request, ...landed, fingerprint };
+  };
+
+  const commit = async (
+    from: FoldingFrom,
+    op: FoldOp,
+    choices: FoldChoices | undefined,
+    signal: AbortSignal | undefined
+  ): Promise<FoldCommitOutcome> => {
+    const landed = await landStep(from, op, choices);
+    if (landed.status !== 'landed') return landed;
+    if (signal?.aborted) {
+      letGo(landed.state);
+      return { status: 'stale' };
+    }
+    // Asked again now it has landed: a redo while it folded can put a step back after `from`, and
+    // this commit would start a branch beside it (D7). From here to the write nothing waits.
+    if (!atTipFrom(from)) {
+      letGo(landed.state);
+      return NOT_AT_TIP;
+    }
+    const { engine: live, request, state, details, fingerprint } = landed;
+    const withdraw = live.adopt(from.parent, request, { state, details, fingerprint }, runTicket);
+    const draft: FoldStepDraft = {
+      parent: from.parentId,
+      op,
+      ...(choices ? { choices } : {}),
+      expect: fingerprint,
+    };
+    return committed(() => source.commit(draft, from.loadId), state, fingerprint, withdraw);
   };
 
   /**
@@ -1198,6 +1589,28 @@ export function createFoldSession({
     } else {
       engine?.release(state);
     }
+  };
+
+  /** The preview showing `state` goes, without releasing it: an adoption holds it, and its withdrawal releases it. */
+  const dropPreviewOf = (state: FoldEngineStateHandle) => {
+    if (sameFoldState(taken, state)) taken = null;
+    if (pending.status === 'landed' && sameFoldState(pending.state, state)) {
+      pendingTicket += 1;
+      pending = FOLD_IDLE;
+      pendingAnswer = null;
+    }
+  };
+
+  /**
+   * Give back a state an insert took or landed, the insert not written: to
+   * the preview, while it still shows it, so the tool can go back to it;
+   * otherwise to the engine — only a state of the live one, as a state of an
+   * engine that has gone went with it.
+   */
+  const giveBack = (state: FoldEngineStateHandle) => {
+    if (sameFoldState(taken, state)) taken = null;
+    if (pending.status === 'landed' && sameFoldState(pending.state, state)) return;
+    if (state.generation === runtime.generation()) engine?.release(state);
   };
 
   /**
@@ -1222,18 +1635,16 @@ export function createFoldSession({
     }
     if (stepId === null) {
       // The adoption held it: the withdrawal releases it, so only the preview goes.
-      if (sameFoldState(taken, state)) taken = null;
-      if (pending.status === 'landed' && sameFoldState(pending.state, state)) {
-        pendingTicket += 1;
-        pending = FOLD_IDLE;
-        pendingAnswer = null;
-      }
+      dropPreviewOf(state);
       withdraw();
       render();
       return { status: 'stale' };
     }
     const document = input.held?.document;
-    const landedAhead = document && foldLandedAhead(document, input.loadId, stepId, state, fingerprint);
+    // Committed at this fingerprint: its `expect`, so `ok`.
+    const landedAhead =
+      document &&
+      foldLandedAhead(document, input.loadId, [{ id: stepId, state, fingerprint, status: 'ok' }]);
     if (landedAhead) {
       ahead = landedAhead;
       aheadTicket = runTicket;
@@ -1260,13 +1671,27 @@ export function createFoldSession({
   ): FoldCommitOutcome => {
     const empty = (store.getState().sequence?.steps.length ?? 0) === 0;
     const fits = landed.adopt ? parentId === null && empty : sameFoldState(landed.parent, parent);
-    if (!engine || !fits || input.loadId !== loadId || landed.state.generation !== runtime.generation()) {
+    if (
+      !engine ||
+      !fits ||
+      input.loadId !== loadId ||
+      landed.state.generation !== runtime.generation()
+    ) {
       engine?.release(landed.state);
       return { status: 'stale' };
     }
-    const { op, choices, fingerprint, summary, compound, adopt } = landed;
-    const details = foldStateDetailsOf({ summary, report: null, compound });
-    const withdraw = engine.adopt(parent, requestOf(op, choices), { state: landed.state, fingerprint, details }, runTicket);
+    if (!atTipFrom({ parentId })) {
+      engine.release(landed.state);
+      return NOT_AT_TIP;
+    }
+    const { op, choices, fingerprint, summary, compound, rebase, adopt, batch } = landed;
+    const details = foldStateDetailsOf({ summary, report: null, compound, rebase });
+    const withdraw = engine.adopt(
+      parent,
+      requestOf(op, choices),
+      { state: landed.state, fingerprint, details },
+      runTicket
+    );
     const draft: FoldStepDraft = {
       parent: parentId,
       op,
@@ -1276,17 +1701,314 @@ export function createFoldSession({
     };
     // An import that brings a new sheet is shown once the replay lands it again: no
     // progress for the old sheet holds anything of the new paper's.
-    return committed(() => source.commit(draft, loadId), landed.state, fingerprint, withdraw);
+    return committed(
+      () => source.commit(draft, loadId, batch),
+      landed.state,
+      fingerprint,
+      withdraw
+    );
+  };
+
+  // -------------------------------------------------------------------------
+  // Insert
+
+  /**
+   * The replay of sequence `sequenceId` in load `loadId` once it has settled,
+   * with no other due: done, or failed. Null while one is under way or about
+   * to start.
+   */
+  const settledReplay = (
+    loadId: number,
+    sequenceId: string
+  ):
+    | { readonly status: 'done'; readonly progress: FoldReplayProgress<FoldEngineStateHandle> }
+    | { readonly status: 'failed'; readonly error: WasmErrorEnvelope }
+    | null => {
+    if (replaying || replayScheduled || starting) return null;
+    if (error) return { status: 'failed', error };
+    return progress?.done && progress.loadId === loadId && progress.sequenceId === sequenceId
+      ? { status: 'done', progress }
+      : null;
+  };
+
+  const showInsert = (next: FoldInsertProgress) => {
+    insertProgress = next;
+    render();
+  };
+
+  /**
+   * The end of an insert stopped before it wrote: what the refold landed is
+   * released and X given back — to the preview it came from, which stays on
+   * screen — and only states of the live engine are released.
+   */
+  const insertCancelled = (
+    run: FoldInsertRun,
+    owned: readonly FoldEngineStateHandle[],
+    x: FoldEngineStateHandle | null
+  ): FoldInsertOutcome => {
+    for (const state of owned) {
+      if (state.generation === runtime.generation()) engine?.release(state);
+    }
+    if (x) giveBack(x);
+    return { status: 'cancelled', by: run.cancelled ?? 'user', during: run.during };
+  };
+
+  /** {@link FoldInsertSource} of a step the engine already landed, checked as `commitLanded` checks it. */
+  const landedSource = (landed: FoldLandedStep): FoldInsertSource => ({
+    op: landed.op,
+    choices: landed.choices,
+    land: ({ parent, loadId }) => {
+      if (
+        !engine ||
+        !sameFoldState(landed.parent, parent) ||
+        input.loadId !== loadId ||
+        landed.state.generation !== runtime.generation()
+      ) {
+        engine?.release(landed.state);
+        return Promise.resolve({ status: 'stale' });
+      }
+      const { op, choices, fingerprint, summary, compound, rebase } = landed;
+      return Promise.resolve({
+        status: 'landed',
+        engine,
+        request: requestOf(op, choices),
+        state: landed.state,
+        details: foldStateDetailsOf({ summary, report: null, compound, rebase }),
+        fingerprint,
+      });
+    },
+  });
+
+  /** One insert, from the step on screen; `run` is how every way of stopping it reaches it. */
+  const insertFrom = async (
+    run: FoldInsertRun,
+    { op, choices, land }: FoldInsertSource
+  ): Promise<FoldInsertOutcome> => {
+    // Where X goes: between the step on screen and its active child.
+    const from = await foldableFrom();
+    if (run.cancelled) return insertCancelled(run, [], null);
+    if ('status' in from) return from;
+    if (!canInsertFoldOp(op)) return { status: 'blocked', code: 'insert_not_insertable' };
+    const document = input.held?.document ?? FOLD_BLANK_SEQUENCE;
+    const activeChild = input.reader?.sequenceId === document.id ? input.reader.activeChild : {};
+    const target = foldInsertTarget(document, activeChild, from.parentId);
+    if (target.status === 'locked') return { status: 'blocked', code: 'insert_locked_later' };
+    if (target.status !== 'insert') return { status: 'blocked', code: 'insert_target_moved' };
+    const { before } = target;
+
+    // The refold reads the settled replay of exactly this document.
+    let replayed = settledReplay(from.loadId, document.id);
+    while (!replayed) {
+      const ready = await run.until(
+        () => settledReplay(from.loadId, document.id) !== null,
+        (listener) => store.subscribe(listener)
+      );
+      if (!ready) return insertCancelled(run, [], null);
+      replayed = settledReplay(from.loadId, document.id);
+    }
+    if (replayed.status === 'failed') return { status: 'failed', error: replayed.error };
+
+    const landed = await land(from);
+    if (run.cancelled) {
+      return insertCancelled(run, [], landed.status === 'landed' ? landed.state : null);
+    }
+    if (landed.status !== 'landed') return landed;
+    const live = landed.engine;
+    const x: FoldInsertedStep = {
+      id: randomFoldId('fstep'),
+      parent: from.parent,
+      op,
+      ...(choices ? { choices } : {}),
+      state: landed.state,
+      fingerprint: landed.fingerprint,
+      details: landed.details,
+    };
+
+    let underWay: FoldInsertUnderWay = {
+      after: from.parentId,
+      before,
+      stepId: x.id,
+      op,
+      state: x.state,
+      fingerprint: x.fingerprint,
+      done: 0,
+      total: subtreeIds(foldStepTree(document.steps), before).size,
+      nodes: new Map(),
+      report: null,
+    };
+    showInsert({ ...underWay, status: 'refolding' });
+    const port = foldRebasePort(
+      live,
+      (call) => runtime.ask(call),
+      () => runtime.generation(),
+      // X's details reach the engine only once it is written: the walk reads them from here.
+      (state) => (sameFoldState(state, x.state) ? x.details : undefined)
+    );
+    // A Repeat built again searches for seconds: a cancel stops it at its next slice.
+    const stopSearches = run.onCancel(() => port.cancelSearches());
+    let result: FoldRebaseResult<FoldEngineStateHandle>;
+    try {
+      result = await rebaseFoldSteps(port, {
+        document,
+        activeChild,
+        after: from.parentId,
+        before,
+        inserted: {
+          id: x.id,
+          op,
+          ...(choices ? { choices } : {}),
+          state: x.state,
+          fingerprint: x.fingerprint,
+        },
+        old: replayed.progress,
+        current: () => run.current(),
+        onProgress: ({ done, total, node }) => {
+          if (!run.current()) return;
+          underWay = {
+            ...underWay,
+            done,
+            total,
+            nodes: new Map(underWay.nodes).set(node.id, node),
+          };
+          showInsert({ ...underWay, status: 'refolding' });
+        },
+      });
+    } catch (failure) {
+      // The walk let go of every state it landed.
+      if (run.cancelled) return insertCancelled(run, [], x.state);
+      giveBack(x.state);
+      const envelope = envelopeOf(failure);
+      if (!isEngineLoss(failure) || lastLoss === 'crashed') reportError?.(envelope);
+      return { status: 'failed', error: envelope };
+    } finally {
+      stopSearches();
+    }
+    if (run.cancelled || result.status === 'stopped') {
+      return insertCancelled(run, result.status === 'refused' ? [] : result.owned, x.state);
+    }
+
+    // What Insert anyway writes, and whether the insert asks first (D3, D9).
+    const draft: FoldInsertDraft = {
+      after: from.parentId,
+      before,
+      op,
+      ...(choices ? { choices } : {}),
+      expect: x.fingerprint,
+    };
+    const next = foldInsertNext(document, draft, result, x.id);
+    if (next.next === 'block') {
+      // Not where the step on screen moved on (stale), nor where X could not even be the last step.
+      giveBack(x.state);
+      return { status: 'blocked', code: next.code };
+    }
+    // Refused, the walk let go of every state it landed: none of them is shown any more.
+    const nodes: ReadonlyMap<string, FoldRebaseNode<FoldEngineStateHandle>> = result.status ===
+    'done'
+      ? result.nodes
+      : new Map();
+    const owned: readonly FoldEngineStateHandle[] = result.status === 'done' ? result.owned : [];
+    if (next.next === 'fail') {
+      // Insert anyway deletes steps — the first that no longer folds and what follows it, or
+      // every step after X where the refold could not keep them —, so the insert fails, and
+      // asks first (D9).
+      const failure: FoldInsertFailure = {
+        cause: next.cause,
+        deletes: foldInsertDeletes(document, activeChild, before, next.write.later.deletes),
+      };
+      showInsert({ ...underWay, nodes, status: 'failed', report: next.write.report, failure });
+      const answer = await run.ask('failed');
+      if (answer === 'cancel' || run.cancelled) return insertCancelled(run, owned, x.state);
+    } else if (next.next === 'review') {
+      // A change the folder would see beyond X is asked about first (D3).
+      showInsert({ ...underWay, status: 'review', report: next.write.report });
+      const answer = await run.ask('review');
+      if (answer === 'cancel' || run.cancelled) return insertCancelled(run, owned, x.state);
+    }
+
+    // Written as one undo step, X and every step it folded again offered to
+    // the replay that follows at the states they landed, and shown at them
+    // until it gets there.
+    const handOff = foldInsertHandOff(next.write.document, nodes, x, (state) =>
+      live.details(state)
+    );
+    const withdrawals = handOff.adoptions.map(({ parent, step, landed: offered }) =>
+      live.adopt(parent, step, offered, runTicket)
+    );
+    const offered = new Set(handOff.adoptions.map(({ landed: kept }) => stateKey(kept.state)));
+    quiet = true;
+    let written: string | null;
+    try {
+      written = source.insert(draft, next.write.later, from.loadId, x.id);
+    } finally {
+      quiet = false;
+    }
+    // A state no replay will ask for: a step deleted, left as it broke, or landed twice.
+    for (const state of owned) {
+      if (!offered.has(stateKey(state))) live.release(state);
+    }
+    if (written === null) {
+      // Every adoption held its state: the withdrawals release them, so only the preview goes.
+      dropPreviewOf(x.state);
+      for (const withdraw of withdrawals) withdraw();
+      showInsert(FOLD_INSERT_IDLE);
+      return { status: 'stale' };
+    }
+    const shown = input.held?.document;
+    // Every step under X has a new path: what the replay said of them is said of the old one.
+    if (shown && progress) progress = foldProgressStillValid(progress, shown);
+    const landedAhead = shown && foldLandedAhead(shown, input.loadId, handOff.landed);
+    if (landedAhead) {
+      ahead = landedAhead;
+      aheadTicket = runTicket;
+    }
+    // The cursor moved onto X: the preview goes with this publish, its state now X's.
+    showInsert(FOLD_INSERT_IDLE);
+    taken = null;
+    return {
+      status: 'inserted',
+      stepId: written,
+      fingerprint: x.fingerprint,
+      report: next.write.report,
+    };
+  };
+
+  /** An insert of `step`, never beside a commit nor another insert (D5): busy from its start to its end. */
+  const runInsert = async (step: FoldInsertSource): Promise<FoldInsertOutcome> => {
+    // Never beside a commit, nor another insert (D5), its review included.
+    if (committing) return unavailable('busy');
+    committing = true;
+    // Busy from here, though the slot stays idle while the replay settles and X lands.
+    source.insertBusy(true);
+    const run = createFoldInsertRun();
+    inserting = run;
+    try {
+      return await insertFrom(run, step);
+    } finally {
+      inserting = null;
+      committing = false;
+      // Not busy however it ended: a publish that throws must not leave the store locked.
+      try {
+        showInsert(FOLD_INSERT_IDLE);
+      } finally {
+        source.insertBusy(false);
+      }
+    }
   };
 
   // A query is answered while the engine is kept, so a surface coming back
   // asks before its hold is taken (an effect of a child runs first) and is
   // answered rather than told the session is not live.
-  const withState = async <T>(state: FoldEngineStateHandle, call: FoldStateCall<T>): Promise<FoldStateQuery<T>> => {
+  const withState = async <T>(
+    state: FoldEngineStateHandle,
+    call: FoldStateCall<T>
+  ): Promise<FoldStateQuery<T>> => {
     if (!holdsEngine()) return unavailable('not-live');
     if (state.generation !== runtime.generation()) return unavailable('no-state');
     try {
-      return { status: 'answered', value: await runtime.ask((worker) => guarded(state, () => call(worker, state.id))) };
+      return {
+        status: 'answered',
+        value: await runtime.ask((worker) => guarded(state, () => call(worker, state.id))),
+      };
     } catch (failure) {
       if (isEngineLoss(failure)) return unavailable('no-state');
       if (errorCode(failure) === 'unknown_state') {
@@ -1302,10 +2024,15 @@ export function createFoldSession({
     return state ? withState(state, call) : Promise.resolve(unavailable('no-state'));
   };
 
-  const query = <T>(state: FoldEngineStateHandle, call: FoldStateCall<T>): Promise<FoldStateQuery<T>> => {
+  const query = <T>(
+    state: FoldEngineStateHandle,
+    call: FoldStateCall<T>
+  ): Promise<FoldStateQuery<T>> => {
     if (!holdsEngine()) return Promise.resolve(unavailable('not-live'));
     if (state.generation !== runtime.generation()) return Promise.resolve(unavailable('no-state'));
-    return answers.get<T, FoldStateQuery<T>>(state, call as FoldStateCall<unknown>, () => withState(state, call));
+    return answers.get<T, FoldStateQuery<T>>(state, call as FoldStateCall<unknown>, () =>
+      withState(state, call)
+    );
   };
 
   const peek = <T>(state: FoldEngineStateHandle, call: FoldStateCall<T>): { value: T } | null =>
@@ -1345,13 +2072,15 @@ export function createFoldSession({
     resolveOrders,
     axiomRoots,
 
-    async commitStep(op, choices) {
+    async commitStep(op, choices, signal) {
       if (committing) return unavailable('busy');
       committing = true;
       try {
         const from = await foldableFrom();
         if ('status' in from) return from;
-        return await commit(from, op, choices);
+        // From a load gone by, the commit finds it stale, as it always has.
+        if (from.loadId === input.loadId && !atTipFrom(from)) return NOT_AT_TIP;
+        return await commit(from, op, choices, signal);
       } finally {
         committing = false;
       }
@@ -1373,6 +2102,30 @@ export function createFoldSession({
       }
     },
 
+    insertStep: (op, choices) =>
+      runInsert({ op, choices, land: (from) => landStep(from, op, choices) }),
+
+    async insertLanded(landed) {
+      let handed = false;
+      const landing = landedSource(landed);
+      try {
+        return await runInsert({
+          ...landing,
+          land: (from) => {
+            handed = true;
+            return landing.land(from);
+          },
+        });
+      } finally {
+        // Ended before it took the state — busy, blocked, stopped while it waited: let go.
+        if (!handed) engine?.release(landed.state);
+      }
+    },
+
+    confirmInsert: () => inserting?.confirm() ?? false,
+
+    cancelInsert: () => cancelInserting('user'),
+
     cancel() {
       dropPending();
       dropOffer();
@@ -1385,7 +2138,9 @@ export function createFoldSession({
       // hears the cancel a tool sends as it goes, so nothing runs while it waits.
       if (!holdsEngine()) return;
       // An engine that has gone took its searches with it.
-      runtime.ask((worker) => worker.cancelSearch?.(ticket.id) ?? Promise.resolve()).catch(() => undefined);
+      runtime
+        .ask((worker) => worker.cancelSearch?.(ticket.id) ?? Promise.resolve())
+        .catch(() => undefined);
     },
 
     withState,
@@ -1403,6 +2158,7 @@ export function createFoldSession({
     },
 
     dispose() {
+      cancelInserting('engine');
       if (holdsEngine()) {
         holders = 0;
         stop();

@@ -6,6 +6,10 @@
   "cpDetectSuggestion": {
     "turnOff": "Puedes desactivar estas sugerencias en Ajustes ▸ General ▸ Modelos."
   },
+  "cpEditor": {
+    "editOpen": "El editor de patrones de pliegues no puede abrirse mientras haya un patrón de pliegues abierto en Editar.",
+    "unavailable": "El editor de patrones de pliegues no se inició. Inténtalo de nuevo."
+  },
   "cpRegionSolve": {
     "failed": "No se pudo resolver este patrón",
     "incompleteAction": "Usa Reintentar para reparar la topología y volver a resolver, o Aceptar de todos modos para conservar estas coordenadas.",
@@ -24,13 +28,18 @@
   "diagram": {
     "addedAsStep": "Añadido como paso {{number}}",
     "capture": {
+      "chosenOrderKept": "El orden de capas elegido para este paso necesita atención, así que conserva su imagen.",
       "failed": "No se pudo capturar la imagen",
+      "layerOrderKept": "Las restricciones de capas de este paso necesitan atención, así que conserva su imagen.",
       "missing": "Ese patrón ya no está en el patrón de pliegues.",
       "needsPose": "Un paso plegado a medias en el simulador se captura en Pose: ábrelo con Ajustar pose.",
       "noLayerOrder": "No se pudieron ordenar sus capas, así que el paso muestra el papel plegado en transparencia.",
       "noPattern": "Primero abre un patrón de pliegues en Editar.",
+      "orderNotKept": "No se pudo mantener el orden de capas de este paso en la cara que su hoja fija ahora, así que el paso no cambió.",
+      "poseAgain": "La imagen de este paso aún muestra su patrón anterior. Vuelve a posarlo para actualizarla.",
       "readOnly": "Este diagrama se creó con una versión más reciente de Ori Studio y se abre en modo de solo lectura.",
       "refused": "Este patrón no se puede plegar",
+      "spreadFailed": "No se pudieron separar sus capas con Predeterminado, así que el paso las muestra sin separar. Prueba con Afín o Profundidad.",
       "tooDetailed": "Es demasiado detallado para conservarlo como dibujo, así que el paso lo guarda como imagen.",
       "unavailable": "Este patrón no se puede simular.",
       "unknown": "El patrón de pliegues aún no está listo. Inténtalo de nuevo en un momento."
@@ -41,6 +50,10 @@
       "missing": "Ese paso ya no está en la secuencia de Plegar o ya no se puede plegar.",
       "notShown": "Plegar muestra otra secuencia, así que este paso no se puede capturar ahora.",
       "openDiagram": "Abrir Diagrama",
+      "placed": "En ese paso el papel se levanta fuera del plano, y un diagrama todavía no puede representarlo.",
+      "placedLeftOut_one": "En el paso {{steps}} el papel se levanta fuera del plano, y un paso combinado todavía no puede representarlo, así que se dejó fuera.",
+      "placedLeftOut_many": "En los pasos {{steps}} el papel se levanta fuera del plano, y un paso combinado todavía no puede representarlo, así que se dejaron fuera.",
+      "placedLeftOut_other": "En los pasos {{steps}} el papel se levanta fuera del plano, y un paso combinado todavía no puede representarlo, así que se dejaron fuera.",
       "sent_one": "Se añadió un paso al Diagrama",
       "sent_many": "Se añadieron {{count}} pasos al Diagrama",
       "sent_other": "Se añadieron {{count}} pasos al Diagrama",
@@ -48,11 +61,36 @@
       "someFailed_one": "No se pudo capturar un paso desde Plegar, así que se omitió.",
       "someFailed_many": "No se pudieron capturar {{count}} pasos desde Plegar, así que se omitieron.",
       "someFailed_other": "No se pudieron capturar {{count}} pasos desde Plegar, así que se omitieron.",
+      "someSpreadFailed_one": "No se pudieron separar las capas de un paso con Predeterminado, así que las muestra sin separar. Prueba con Afín o Profundidad.",
+      "someSpreadFailed_many": "No se pudieron separar las capas de {{count}} pasos con Predeterminado, así que las muestran sin separar. Prueba con Afín o Profundidad.",
+      "someSpreadFailed_other": "No se pudieron separar las capas de {{count}} pasos con Predeterminado, así que las muestran sin separar. Prueba con Afín o Profundidad.",
       "stepGone": "Ese paso ya no está en la secuencia de Plegar."
     },
-    "import": {
-      "otherWorkspaceFirst": "Primero deshaz o rehaz las ediciones posteriores en el otro espacio de trabajo: la importación cambió Edición y Diagrama.",
-      "restoreFailed": "No se pudieron restaurar los pasos importados."
+    "foldLines": {
+      "drawn_one": "Líneas de pliegue dibujadas en {{count}} paso",
+      "drawn_many": "Líneas de pliegue dibujadas en {{count}} pasos",
+      "drawn_other": "Líneas de pliegue dibujadas en {{count}} pasos",
+      "none": "No hay líneas de pliegue que dibujar en estos pasos",
+      "noneOnStep": "No hay líneas de pliegue que dibujar en el paso {{number}}"
+    },
+    "layerOrder": {
+      "chosenOrderRemoved": "El orden de capas elegido para el paso era de su patrón anterior, así que se quitó. Deshacer lo recupera.",
+      "copyNotFolded": "La copia no se pudo mostrar plegada, porque las restricciones de capas de este paso necesitan atención.",
+      "copyNotFoldedChosenOrder": "La copia no se pudo mostrar plegada, porque el orden de capas elegido para este paso necesita atención.",
+      "folds3d": "Los pliegues de este paso ahora se pliegan en 3D, y el orden de capas funciona con pliegues planos. Actualiza el paso para verlo.",
+      "holdRefused": "No se pudo plegar el paso con esa cara fija, así que no cambió nada.",
+      "lost": "El orden de capas se detuvo inesperadamente, así que este paso no cambió.",
+      "lostLoadOffline": "No se pudo cargar el orden de capas sin conexión, así que este paso no cambió. Vuelve a conectarte y recarga Ori Studio para intentarlo de nuevo.",
+      "lostLoadReload": "No se pudo cargar el orden de capas, así que este paso no cambió. Recarga Ori Studio para intentarlo de nuevo.",
+      "refused": "No se pudo dibujar este orden de capas, así que no se cambió nada.",
+      "removed_one": "La restricción de capas del paso era de su patrón anterior, así que se quitó. Deshacer la recupera.",
+      "removed_many": "Las {{count}} restricciones de capas del paso eran de su patrón anterior, así que se quitaron. Deshacer las recupera.",
+      "removed_other": "Las {{count}} restricciones de capas del paso eran de su patrón anterior, así que se quitaron. Deshacer las recupera.",
+      "stepCheckTimedOut": "No se pudieron comprobar a tiempo las restricciones de capas de este paso, así que no cambió.",
+      "stepClash": "Las restricciones de capas de este paso chocan con su patrón tal como está ahora, así que no puede recorrer sus soluciones. Edita su orden de capas para revisarlas.",
+      "stepNotFoundInTime": "No se pudo encontrar otra solución a tiempo, así que este paso no cambió.",
+      "stepRefused": "El orden de capas no puede recorrer las soluciones de este paso, así que no cambió.",
+      "stepTooLarge": "El siguiente orden de capas es demasiado grande para guardarlo con este paso, así que no cambió."
     },
     "placementsReflowed_one": "{{count}} pasos movidos volvieron a sus celdas",
     "placementsReflowed_many": "{{count}} pasos movidos volvieron a sus celdas",
@@ -81,9 +119,29 @@
       "tooLarge": "Este paso es demasiado detallado para guardarlo en el diagrama.",
       "undoReplaced": "Deshacer"
     },
+    "refreshAllChosenOrderKept_one": "El orden de capas elegido de 1 paso necesita atención, así que conserva su imagen.",
+    "refreshAllChosenOrderKept_many": "Los órdenes de capas elegidos de {{count}} pasos necesitan atención, así que conservan sus imágenes.",
+    "refreshAllChosenOrderKept_other": "Los órdenes de capas elegidos de {{count}} pasos necesitan atención, así que conservan sus imágenes.",
+    "refreshAllLayerOrderKept_one": "Las restricciones de capas de 1 paso necesitan atención, así que conserva su imagen.",
+    "refreshAllLayerOrderKept_many": "Las restricciones de capas de {{count}} pasos necesitan atención, así que conservan sus imágenes.",
+    "refreshAllLayerOrderKept_other": "Las restricciones de capas de {{count}} pasos necesitan atención, así que conservan sus imágenes.",
+    "refreshAllLayerOrderLost_one": "El orden de capas se detuvo inesperadamente, así que 1 paso no cambió.",
+    "refreshAllLayerOrderLost_many": "El orden de capas se detuvo inesperadamente, así que {{count}} pasos no cambiaron.",
+    "refreshAllLayerOrderLost_other": "El orden de capas se detuvo inesperadamente, así que {{count}} pasos no cambiaron.",
+    "refreshAllLayerOrderLostLoadOffline_one": "No se pudo cargar el orden de capas sin conexión, así que 1 paso no cambió. Vuelve a conectarte y recarga Ori Studio para intentarlo de nuevo.",
+    "refreshAllLayerOrderLostLoadOffline_many": "No se pudo cargar el orden de capas sin conexión, así que {{count}} pasos no cambiaron. Vuelve a conectarte y recarga Ori Studio para intentarlo de nuevo.",
+    "refreshAllLayerOrderLostLoadOffline_other": "No se pudo cargar el orden de capas sin conexión, así que {{count}} pasos no cambiaron. Vuelve a conectarte y recarga Ori Studio para intentarlo de nuevo.",
+    "refreshAllLayerOrderLostLoadReload_one": "No se pudo cargar el orden de capas, así que 1 paso no cambió. Recarga Ori Studio para intentarlo de nuevo.",
+    "refreshAllLayerOrderLostLoadReload_many": "No se pudo cargar el orden de capas, así que {{count}} pasos no cambiaron. Recarga Ori Studio para intentarlo de nuevo.",
+    "refreshAllLayerOrderLostLoadReload_other": "No se pudo cargar el orden de capas, así que {{count}} pasos no cambiaron. Recarga Ori Studio para intentarlo de nuevo.",
     "refreshedAll_one": "Se actualizó 1 paso",
     "refreshedAll_many": "Se actualizaron {{count}} pasos",
     "refreshedAll_other": "Se actualizaron {{count}} pasos",
+    "titleBlockPattern": {
+      "noFolds": "Este patrón de pliegues no tiene pliegues de montaña ni de valle que mostrar.",
+      "trimmed": "Este patrón de pliegues tiene más líneas de las que guarda un diagrama, así que se omitieron sus pliegues más cortos.",
+      "unreadable": "No se pudo leer este archivo como patrón de pliegues."
+    },
     "uploadFailed_one": "No se pudo añadir una imagen",
     "uploadFailed_many": "No se pudieron añadir {{count}} imágenes",
     "uploadFailed_other": "No se pudieron añadir {{count}} imágenes",
@@ -98,6 +156,9 @@
     "uploadTooLarge": "es demasiado grande",
     "uploadUnreadable": "no se pudo leer la imagen",
     "uploadUnsupported": "no es una imagen",
+    "viewGiven_one": "1 paso muestra ahora la vista del paso {{number}}",
+    "viewGiven_many": "{{count}} pasos muestran ahora la vista del paso {{number}}",
+    "viewGiven_other": "{{count}} pasos muestran ahora la vista del paso {{number}}",
     "zoom": {
       "updatedList": "Pasos ampliados {{numbers}} actualizados",
       "updatedOne": "Paso ampliado {{number}} actualizado",
@@ -117,11 +178,15 @@
     "ignoredFile": "Se usó {{name}}; se ignoró 1 archivo más de los soltados.",
     "ignoredFiles": "Se usó {{name}}; se ignoraron {{others}} archivos más de los soltados."
   },
+  "fileOpen": {
+    "closeDialog": "Cierra el diálogo para abrir otro archivo"
+  },
   "foldedFigureExport": {
     "empty": "Esta figura plegada aún no tiene nada que exportar",
     "failed": "No se pudo exportar esta figura plegada"
   },
   "foldIo": {
+    "imported3dFirstOrder": "Importado en 3D con el primer orden de capas encontrado. Otros órdenes de capas también podrían plegar este patrón.",
     "noStep": "Todavía no hay ningún paso que exportar.",
     "pathBroken": "Un paso de esta secuencia ya no se puede plegar, así que los pasos no se pueden enviar ni exportar.",
     "sheetOnScreen": "Ve a un paso para exportarlo.",
@@ -142,10 +207,28 @@
     "solving": "Resolviendo…",
     "solvingLong": "Sigue resolviendo: esto puede tardar un rato"
   },
+  "layerOrder": {
+    "foldImportBusy": "Orden de capas ya está abierto, así que elige el orden de capas de este patrón de pliegues en el lienzo.",
+    "folds3d": "Los pliegues de este modelo ahora se pliegan en 3D, y el orden de capas funciona con pliegues planos. Vuelve a plegarlo para verlo.",
+    "refoldKept": "Las restricciones de capas de {{name}} necesitan atención, así que conserva su imagen.",
+    "refoldKeptChosenOrder": "El orden de capas elegido para {{name}} necesita atención, así que conserva su imagen.",
+    "refoldLost": "El orden de capas se detuvo inesperadamente, así que {{name}} no se volvió a plegar.",
+    "refoldLostLoadOffline": "No se pudo cargar el orden de capas sin conexión, así que {{name}} no se volvió a plegar. Vuelve a conectarte y recarga Ori Studio para intentarlo de nuevo.",
+    "refoldLostLoadReload": "No se pudo cargar el orden de capas, así que {{name}} no se volvió a plegar. Recarga Ori Studio para intentarlo de nuevo.",
+    "stepCheckTimedOut": "No se pudieron comprobar a tiempo las restricciones de capas de este modelo, así que no cambió.",
+    "stepLost": "El orden de capas se detuvo inesperadamente, así que el modelo no cambió.",
+    "stepLostLoadOffline": "No se pudo cargar el orden de capas sin conexión, así que el modelo no cambió. Vuelve a conectarte y recarga Ori Studio para intentarlo de nuevo.",
+    "stepLostLoadReload": "No se pudo cargar el orden de capas, así que el modelo no cambió. Recarga Ori Studio para intentarlo de nuevo.",
+    "stepNotFoundInTime": "No se pudo encontrar otra solución a tiempo, así que el modelo no cambió.",
+    "stepUnrestored": "Las restricciones de capas de este modelo necesitan atención, así que no puede recorrer sus soluciones. Abre «Orden de capas…» para revisarlas.",
+    "unavailableOffline": "Orden de capas no se cargó sin conexión. Vuelve a conectarte y recarga Ori Studio para intentarlo de nuevo.",
+    "unavailableReload": "Orden de capas no se cargó. Recarga Ori Studio para intentarlo de nuevo."
+  },
   "paperExport": {
     "saved": "Se exportó {{name}}"
   },
   "paperPreset": {
+    "deleted": "Se eliminó {{name}}",
     "exported": "Se exportó {{name}}",
     "invalidJson": "Ese archivo no es JSON",
     "notAPreset": "Ese archivo no es un estilo de papel: necesita un nombre y un estilo"

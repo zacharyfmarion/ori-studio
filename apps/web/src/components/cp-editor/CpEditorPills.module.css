@@ -1,0 +1,5 @@
+/* Import CP… in the View sheet (CpEditorPills.tsx): a row, as the rows below it are. */
+.import {
+  padding: var(--space-1) var(--space-1);
+  border-bottom: 1px solid var(--border-subtle);
+}

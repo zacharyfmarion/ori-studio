@@ -15,10 +15,7 @@ import { useWheelPassthrough } from '../hooks/useWheelPassthrough';
 import { claimWheelBurst } from '../lib/wheelBurst';
 import { overlayCssPerModel, overlayModelToCss } from './annotations/annotationTransform';
 import type { InlineSimulation } from './inlineSimulation/inlineSimulation';
-import {
-  canvasWindowPlacement,
-  windowScreenAngle,
-} from './canvasObjects/canvasWindowPlacement';
+import { canvasWindowPlacement, windowScreenAngle } from './canvasObjects/canvasWindowPlacement';
 import { useSettledScale } from './canvasObjects/useSettledScale';
 import {
   getInlineSimulationFoldPercent,
@@ -29,24 +26,15 @@ import {
   subscribeInlineSimulationFoldTarget,
 } from './inlineSimulation/inlineSimulationRuntime';
 import { useSimulatorExport } from '../simulator/useSimulatorExport';
-import {
-  SimulatorViewport,
-  type SimulatorViewportHandle,
-} from '../simulator/SimulatorViewport';
-import {
-  useSimulatorRuntime,
-  type SimulatorFrameView,
-} from '../simulator/useSimulatorRuntime';
+import { SimulatorViewport, type SimulatorViewportHandle } from '../simulator/SimulatorViewport';
+import { useSimulatorRuntime, type SimulatorFrameView } from '../simulator/useSimulatorRuntime';
 import { useWorkerGpuSupport } from '../simulator/workerGpuSupport';
 import { useObjectPaperStyle } from './paper/objectPaperStyle';
 import { foldNeedsTriangulation } from '../simulator/canvas2dFrame';
 import { useSimulatorShortcuts } from '../simulator/useSimulatorShortcuts';
 import { registerSimulatorView } from '../simulator/simulatorViewRegistry';
 import { FoldPlayhead } from '../simulator/foldPlayhead';
-import {
-  simulatorMaterialOptions,
-  type SimulatorSettings,
-} from '../lib/simulatorSettings';
+import { simulatorMaterialOptions, type SimulatorSettings } from '../lib/simulatorSettings';
 
 /**
  * DOM layer that renders inline simulation windows over the WebGL canvas.
@@ -181,8 +169,7 @@ export function InlineSimulationLayer({
           // a drag there moves it like any other canvas object — except while
           // that overlay is inert, when taking the press here is the only way a
           // window stays clickable at all.
-          pointerEvents:
-            simulation.id === focusedId || !overlayInteractive ? 'auto' : 'none',
+          pointerEvents: simulation.id === focusedId || !overlayInteractive ? 'auto' : 'none',
         };
         return (
           <InlineSimulationWindow
@@ -305,10 +292,7 @@ function InlineSimulationWindow({
   // excludes `solverOptions` from its load effect: it is read when a model loads
   // and never re-triggers one, so later scrubbing still goes through
   // `setFoldPercent` rather than reloading.
-  const materialOptions = useMemo(
-    () => simulatorMaterialOptions(viewSettings),
-    [viewSettings]
-  );
+  const materialOptions = useMemo(() => simulatorMaterialOptions(viewSettings), [viewSettings]);
   // Seeded from the runtime's fold percent, which is where the user left this
   // window, and not from the last frame the solver reported — those are only
   // delivered while the window is focused, so the reported value is stale by
@@ -347,10 +331,11 @@ function InlineSimulationWindow({
   // showing a bitmap made for the size it used to be, which goes soft zoomed in
   // and threadbare zoomed out.
   const runtime = useSimulatorRuntime({
-    fold:
-      source && gpuAvailable ? (source.fold as unknown as SimulatorFoldDocument) : null,
+    fold: source && gpuAvailable ? (source.fold as unknown as SimulatorFoldDocument) : null,
     solverOptions,
-    triangulate: source ? foldNeedsTriangulation(source.fold as unknown as SimulatorFoldDocument) : true,
+    triangulate: source
+      ? foldNeedsTriangulation(source.fold as unknown as SimulatorFoldDocument)
+      : true,
     canvas: null,
     bitmapOutput,
     // Frozen unless this window has focus. It still redraws when the camera
@@ -428,10 +413,7 @@ function InlineSimulationWindow({
       if (previous === null) previous = time;
       const elapsedSeconds = Math.min(0.08, (time - previous) / 1000);
       previous = time;
-      const next = playhead.advance(
-        elapsedSeconds,
-        viewSettings.foldPlayPercentPerSecond
-      );
+      const next = playhead.advance(elapsedSeconds, viewSettings.foldPlayPercentPerSecond);
       setFoldPercent(next);
       if (next >= 100) {
         onPlayingChange(false);
@@ -621,8 +603,7 @@ function InlineSimulationWindow({
           className="cp-inline-simulation__badge cp-inline-simulation__badge--error"
           style={badgeStyle}
         >
-          {runtime.error ??
-            t('panels:creasePattern.inlineSimulation.failed', 'Simulation failed')}
+          {runtime.error ?? t('panels:creasePattern.inlineSimulation.failed', 'Simulation failed')}
         </span>
       )}
     </div>

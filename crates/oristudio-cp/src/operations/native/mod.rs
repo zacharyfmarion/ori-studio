@@ -18,6 +18,7 @@
 
 pub mod direction_hint;
 pub mod fold_propagation;
+pub(crate) mod mixed_fold;
 /// A constraint rather than an operation: pinned positions, applied *inside* the
 /// ported transforms. See the module header for why that does not make them
 /// divergences.

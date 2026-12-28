@@ -59,16 +59,33 @@ const engine = {
     },
     open: null,
   })),
-  orderSelection: vi.fn(async (_state: unknown, _op: unknown, _choices: { pocket?: unknown }, query: { index: number }) => ({
-    status: 'ok', count: orders.count, index: query.index,
-    completion: orders.components.length ? { faces: [[0.5, 0.6]], orders: [[0, 1, query.index === 0 ? 1 : -1]] } : null,
-  })),
+  orderSelection: vi.fn(
+    async (
+      _state: unknown,
+      _op: unknown,
+      _choices: { pocket?: unknown },
+      query: { index: number }
+    ) => ({
+      status: 'ok',
+      count: orders.count,
+      index: query.index,
+      completion: orders.components.length
+        ? { faces: [[0.5, 0.6]], orders: [[0, 1, query.index === 0 ? 1 : -1]] }
+        : null,
+    })
+  ),
   sinkOrders: vi.fn(async () => ({ status: 'ok', ...orders })),
   sinkPick: vi.fn(async (_state: unknown, _op: unknown, choice: number[]) => ({
     status: 'ok',
     completion: { faces: [[0.5, 0.6]], orders: [[0, 1, choice[0] === 0 ? 1 : -1]] },
   })),
-  sunkPoints: vi.fn(async () => ({ status: 'ok', line: LINE, side: 'positive', snap: {}, points: sunk })),
+  sunkPoints: vi.fn(async () => ({
+    status: 'ok',
+    line: LINE,
+    side: 'positive',
+    snap: {},
+    points: sunk,
+  })),
 };
 
 const verbs = {
@@ -85,10 +102,12 @@ const verbs = {
     value: await call(engine, state),
   })),
   peek: vi.fn(() => null),
-  resolveOrders: vi.fn(async (op: unknown, choices: { pocket?: unknown }, query: { index: number }) => ({
-    status: 'answered',
-    value: await engine.orderSelection(PARENT, op, choices, query),
-  })),
+  resolveOrders: vi.fn(
+    async (op: unknown, choices: { pocket?: unknown }, query: { index: number }) => ({
+      status: 'answered',
+      value: await engine.orderSelection(PARENT, op, choices, query),
+    })
+  ),
   axiomRoots: vi.fn(async () => ({ status: 'answered', value: await engine.axiomCandidates() })),
 };
 const session = (): FoldSessionSurface =>
@@ -99,7 +118,9 @@ const session = (): FoldSessionSurface =>
     pending: { status: 'idle' },
   }) as unknown as FoldSessionSurface;
 
-const view = { index: foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []) } as unknown as FoldStateView;
+const view = {
+  index: foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []),
+} as unknown as FoldStateView;
 
 let seen: FoldToolPreview | null = null;
 function Probe({ tools }: { tools: FoldToolState }) {
@@ -129,7 +150,12 @@ const render = async (tools: FoldToolState) => {
   for (let k = 0; k < 5; k += 1) await act(async () => {});
 };
 
-const free = (x: number, y: number): FoldPick => ({ kind: 'free', pane: 'folded', scene: { x, y }, sheet: [x, y] });
+const free = (x: number, y: number): FoldPick => ({
+  kind: 'free',
+  pane: 'folded',
+  scene: { x, y },
+  sheet: [x, y],
+});
 const along = (tool: FoldToolState['tool']): FoldToolState => ({
   ...FOLD_TOOL_INITIAL,
   tool,
@@ -143,11 +169,22 @@ describe('a sink’s point', () => {
     await render(tools);
     expect(engine.compoundAnalysis).toHaveBeenCalledTimes(1);
     // Asked as the open sink: the point is either kind's.
-    expect(engine.compoundAnalysis).toHaveBeenLastCalledWith(PARENT, expect.objectContaining({ kind: 'open-sink' }), undefined);
+    expect(engine.compoundAnalysis).toHaveBeenLastCalledWith(
+      PARENT,
+      expect.objectContaining({ kind: 'open-sink' }),
+      undefined
+    );
     expect(tracked.offered).toHaveBeenCalledWith('pocket', 2);
-    expect(seen?.sink).toMatchObject({ tool: 'closed-sink', pockets: POCKETS, pocket: 0, orders: 0 });
+    expect(seen?.sink).toMatchObject({
+      tool: 'closed-sink',
+      pockets: POCKETS,
+      pocket: 0,
+      orders: 0,
+    });
     expect(seen?.step?.op.kind).toBe('closed-sink');
-    expect(seen?.step?.choices).toEqual({ pocket: [POCKETS[0]!.stored.above, POCKETS[0]!.stored.below] });
+    expect(seen?.step?.choices).toEqual({
+      pocket: [POCKETS[0]!.stored.above, POCKETS[0]!.stored.below],
+    });
     // Its orders are counted with the pocket it goes into.
     expect(engine.sinkOrders).toHaveBeenLastCalledWith(
       PARENT,
@@ -157,7 +194,9 @@ describe('a sink’s point', () => {
 
     tools = { ...tools, compound: { ...tools.compound, pocket: 1 } };
     await render(tools);
-    expect(seen?.step?.choices).toEqual({ pocket: [POCKETS[1]!.stored.above, POCKETS[1]!.stored.below] });
+    expect(seen?.step?.choices).toEqual({
+      pocket: [POCKETS[1]!.stored.above, POCKETS[1]!.stored.below],
+    });
 
     // The open sink: the same point, nothing asked of it again, and no pocket.
     tools = { ...tools, tool: 'open-sink' };
@@ -170,8 +209,18 @@ describe('a sink’s point', () => {
   });
 
   it('starts a closed sink on the front pocket as the viewer sees it, whichever the engine lists first', async () => {
-    const back: FoldPocket = { upper: [0, 1, 2], lower: [3], seams: [3], stored: { above: [0.4, 0.7], below: [0.4, 0.8] } };
-    const front: FoldPocket = { upper: [0], lower: [1, 2, 3], seams: [4], stored: { above: [0.6, 0.7], below: [0.6, 0.8] } };
+    const back: FoldPocket = {
+      upper: [0, 1, 2],
+      lower: [3],
+      seams: [3],
+      stored: { above: [0.4, 0.7], below: [0.4, 0.8] },
+    };
+    const front: FoldPocket = {
+      upper: [0],
+      lower: [1, 2, 3],
+      seams: [4],
+      stored: { above: [0.6, 0.7], below: [0.6, 0.8] },
+    };
     const listed = await engine.compoundAnalysis();
     engine.compoundAnalysis.mockImplementationOnce(async () => ({
       ...listed,
@@ -196,13 +245,23 @@ describe('a sink’s point', () => {
     await render(tools);
     expect(tracked.offered).toHaveBeenCalledWith('order', 2);
     expect(seen?.sink).toMatchObject({ orders: 2, order: 0 });
-    expect(engine.sinkPick).toHaveBeenLastCalledWith(PARENT, expect.objectContaining({ kind: 'open-sink' }), [0, 0], undefined);
+    expect(engine.sinkPick).toHaveBeenLastCalledWith(
+      PARENT,
+      expect.objectContaining({ kind: 'open-sink' }),
+      [0, 0],
+      undefined
+    );
     expect(seen?.step?.choices?.completion?.orders).toEqual([[0, 1, 1]]);
 
     await act(async () => seen?.orderResolution?.resume());
     await act(async () => seen?.orderResolution?.step(1));
     await render(tools);
-    expect(engine.orderSelection).toHaveBeenLastCalledWith(PARENT, expect.anything(), expect.anything(), expect.objectContaining({ index: 1 }));
+    expect(engine.orderSelection).toHaveBeenLastCalledWith(
+      PARENT,
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ index: 1 })
+    );
     expect(seen?.step?.choices?.completion?.orders).toEqual([[0, 1, -1]]);
     // One offer, however the folder steps through it.
     expect(tracked.offered).toHaveBeenCalledTimes(1);
@@ -211,12 +270,22 @@ describe('a sink’s point', () => {
   it('is asked along a fix’s square line in place of the picks’, folded along it with its kind', async () => {
     const fixed = {
       kind: 'open-sink' as const,
-      line: { via: 'free' as const, through: [[0.25, 0.4], [0.75, 0.4]] as [[number, number], [number, number]] },
+      line: {
+        via: 'free' as const,
+        through: [
+          [0.25, 0.4],
+          [0.75, 0.4],
+        ] as [[number, number], [number, number]],
+      },
       moving: [0.5, 0.75] as [number, number],
       seed: { scope: 'all' as const },
     };
     await render({ ...along('open-sink'), override: { op: fixed } });
-    expect(engine.compoundAnalysis).toHaveBeenLastCalledWith(PARENT, expect.objectContaining({ line: fixed.line }), undefined);
+    expect(engine.compoundAnalysis).toHaveBeenLastCalledWith(
+      PARENT,
+      expect.objectContaining({ line: fixed.line }),
+      undefined
+    );
     expect(seen?.step?.op).toMatchObject({ kind: 'open-sink', line: fixed.line });
     // The closed sink instead keeps the fix's line.
     await render({ ...along('closed-sink'), override: { op: fixed } });
@@ -229,12 +298,21 @@ describe('an unsink’s sunk point', () => {
     await render(along('unsink'));
     expect(engine.sunkPoints).toHaveBeenCalledTimes(1);
     expect(engine.compoundAnalysis).not.toHaveBeenCalled();
-    expect(seen?.step?.op).toMatchObject({ kind: 'unsink', seed: { scope: 'flaps', at: [[0.3, 0.6]] } });
+    expect(seen?.step?.op).toMatchObject({
+      kind: 'unsink',
+      seed: { scope: 'flaps', at: [[0.3, 0.6]] },
+    });
     expect(seen?.step?.op).not.toHaveProperty('moving');
     expect(seen?.refused).toBeNull();
 
     // Named by the folder: nothing to find.
-    const named = { ...along('unsink'), seed: { scope: 'flaps' as const, flaps: [{ faces: [5], witness: [0.6, 0.6] as [number, number] }] } };
+    const named = {
+      ...along('unsink'),
+      seed: {
+        scope: 'flaps' as const,
+        flaps: [{ faces: [5], witness: [0.6, 0.6] as [number, number] }],
+      },
+    };
     await render(named);
     expect(engine.sunkPoints).toHaveBeenCalledTimes(1);
     expect(seen?.step?.op).toMatchObject({ seed: { scope: 'flaps', at: [[0.6, 0.6]] } });

@@ -42,7 +42,16 @@ export function readPaperScene(value: unknown): PaperScene | null {
 /** The fields a stored scene, its bounds, and each kind of item are written with. */
 const SCENE_KEYS: ReadonlySet<string> = new Set(['bounds', 'sheet', 'items']);
 const BOUNDS_KEYS: ReadonlySet<string> = new Set(['minX', 'minY', 'maxX', 'maxY']);
-const FACE_KEYS: ReadonlySet<string> = new Set(['kind', 'face', 'side', 'rings', 'outline', 'shade', 'hidden', 'group']);
+const FACE_KEYS: ReadonlySet<string> = new Set([
+  'kind',
+  'face',
+  'side',
+  'rings',
+  'outline',
+  'shade',
+  'hidden',
+  'group',
+]);
 const LINE_KEYS: ReadonlySet<string> = new Set([
   'kind',
   'role',
@@ -77,7 +86,11 @@ function isNewerPaperItem(value: unknown): boolean {
   if (!isRecord(value) || typeof value.kind !== 'string') return false;
   switch (value.kind) {
     case 'face':
-      return hasOtherKey(value, FACE_KEYS) || isNewerWord(value.side, SIDES) || isNewerLineRole(value.outline);
+      return (
+        hasOtherKey(value, FACE_KEYS) ||
+        isNewerWord(value.side, SIDES) ||
+        isNewerLineRole(value.outline)
+      );
     case 'line':
       return (
         hasOtherKey(value, LINE_KEYS) ||
@@ -167,6 +180,8 @@ export function readSceneLineRole(value: unknown): PaperLineRole | null {
     value === 'diagram-mountain' ||
     value === 'diagram-valley' ||
     value === 'diagram-hidden' ||
+    value === 'diagram-mountain-hidden' ||
+    value === 'diagram-valley-hidden' ||
     value === 'aux'
     ? value
     : null;

@@ -1,18 +1,38 @@
-import type { ReactNode } from 'react';
+import { SpatialSpreadAmountRow } from '../paper/SpatialSpreadAmountRow';
+import { SpreadPresentationRow } from './SpreadPresentationRow';
+import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import type { DiagramPoseAction } from '../../diagram/actions/diagramPoseActions';
 import type { DiagramLinkedPoseAction } from '../../diagram/actions/diagramLinkedPoseActions';
+import type { DiagramStepHeldFaceRow } from '../../diagram/actions/diagramStepHeldFaceActions';
+import type { DiagramStepLayerOrderRow } from '../../diagram/actions/diagramStepLayerOrderActions';
 import { useOpenLinkedPose } from '../../diagram/capture/openLinkedPose';
+import { rotationStops } from '../../diagram/capture/rotationStops';
+import { shapeHandOf, type SimulatedShapeHand } from '../../diagram/capture/simulatedShape';
+import type { DiagramStepTurn } from '../../diagram/capture/stepTurn';
 import { useDiagramFoldStepPose } from '../../diagram/fold/useDiagramFoldStepPose';
-import { isLockedStep, type DiagramStep } from '../../diagram/document/diagramDocument';
-import { ChevronLeft, ChevronRight, type LucideIcon } from 'lucide-react';
+import {
+  drawnInPerspective,
+  isLockedStep,
+  ownsPattern,
+  spreadFailedOf,
+  type DiagramCpRender,
+  type DiagramStep,
+} from '../../diagram/document/diagramDocument';
 import { CollapsibleSection } from '../ui/CollapsibleSection';
 import { useReferencesStepWays } from '../../diagram/references/useReferencesStepWays';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { LayerOrderReadoutReserved, LayerOrderRow } from '../paper/LayerOrderRow';
 import { LayerSpreadRows } from '../paper/LayerSpreadRows';
+import { DiagramAnchorRow } from './DiagramAnchorRow';
+import { DiagramCopyViewFromRow } from './DiagramCopyViewFromRow';
+import { DiagramPoseTurnFields } from './DiagramPoseTurnFields';
 import { DiagramWayRow } from './DiagramWayChooser';
-import { IconButton } from '../ui/IconButton';
-import { FieldRow, NumberRow, SegmentedRow } from '../ui/fieldRows';
+import type { ControlVerb } from '../../lib/controlVerb';
+import { FieldRow, SegmentedRow } from '../ui/fieldRows';
+import { DiagramStepLight } from './DiagramStepLight';
+import { DiagramStepRotationRow } from './DiagramStepRotationRow';
 import styles from './DiagramStepPose.module.css';
 
 /** A side to show, and the verb that turns the picture over to the other one. */
@@ -32,12 +52,28 @@ interface SideChoice {
  *   or Back.
  * - **A linked pattern:** for a crease pattern or a flat fold, its turn as a
  *   field (D5's angle field); a fold's side, Front or Back; a flat fold's
- *   layer order and its spread layers (Phase 13): on or off, and while on,
+ *   held face (`implementation-plans/hold-still-face.md`, P6), its layer
+ *   order and its spread layers (Phase 13): on or off, and while on,
  *   by depth or affine and how. Its verbs are the open step's own pose controller's
  *   (`useOpenLinkedPose`): one capture session per step, whichever surface
  *   asks. How it is shown is Show as, at the top of the pane (D19).
  * - **A Fold step:** the same, but its layer order, which is the sequence's
  *   (`useDiagramFoldStepPose`; plan D17).
+ * - **Either's 3D picture, and a linked pattern's Simulated one, while Turn
+ *   Model is on:** the model's turn as three angles, after every other row
+ *   (`DiagramPoseTurnFields`; `implementation-plans/pose-floor-rotation.md`,
+ *   L8).
+ * - **A step shown Folded in 3D or Simulated:** its light — the diagram's,
+ *   its own, or none — after the spread rows and before Turn Model's angles
+ *   (`DiagramStepLight`; `implementation-plans/diagram-step-light.md`, D6).
+ * - **A linked pattern's Simulated picture:** Copy view from, as its other
+ *   pictures have
+ *   (`implementation-plans/diagram-simulated-copy-view-and-turn-model.md`),
+ *   and what the simulator's hands left on it, as a line to read — "Pinned: 3
+ *   faces · Pulled by hand" — which says why Reset or Show as would change
+ *   more than the camera (`implementation-plans/diagram-pose-simulator-tools.md`,
+ *   D4). Read from the step's record, so it stays true as each pin or pull is
+ *   committed; its verbs are the bar's and the canvas's.
  *
  * Enlarged is not Pose's (Zach's review of #436, 2026-10-08): Pose draws an
  * enlarged step's frame, and Annotate's Step pane turns it on and sets it
@@ -47,16 +83,22 @@ interface SideChoice {
  * `main` gives the main rows alone, for a section of the caller's — the Pages
  * view's Layers inspector (Zach, 2026-10-19): a References step's way and
  * side, and a linked pattern's turn and side; not an upload's facts, nor a
- * flat fold's layer order and spread, which are Pose's.
+ * flat fold's held face, layer order and spread, which are Pose's.
  */
 export function DiagramStepPose({
   step,
   actions,
+  layerOrder = null,
+  heldFace = null,
   main = false,
 }: {
   step: DiagramStep;
   /** An upload's or a References step's pose verbs (`useDiagramPoseActions`). */
   actions: readonly DiagramPoseAction[];
+  /** A folded linked step's way into the Layer order dialog, and its note (`useDiagramStepLayerOrder`). */
+  layerOrder?: DiagramStepLayerOrderRow | null;
+  /** A flat linked step's held face: Auto or Picked, Pick and Reset (`useDiagramStepHeldFace`). */
+  heldFace?: DiagramStepHeldFaceRow | null;
   main?: boolean;
 }) {
   const { t } = useTranslation();
@@ -91,6 +133,17 @@ export function DiagramStepPose({
       }}
     />
   );
+  // Another step's view, after the rows that turn the picture and before those about its layers;
+  // held in Perspective, so turning it on below moves nothing. Pose's alone: never in `main`.
+  const copyViewRow = (render: DiagramCpRender, perspective: boolean) =>
+    !main &&
+    render.mode !== 'defox' && (
+      <DiagramCopyViewFromRow
+        key={step.id}
+        step={step}
+        target={perspective ? 'perspective' : render.mode}
+      />
+    );
 
   const { source } = step;
   if (source?.kind === 'upload') {
@@ -103,7 +156,9 @@ export function DiagramStepPose({
           })}
         </FieldRow>
         <FieldRow label={t('panels:diagram.pose.flipped', 'Flipped')} kind="text">
-          {source.mirrored ? t('panels:diagram.pose.yes', 'Yes') : t('panels:diagram.pose.no', 'No')}
+          {source.mirrored
+            ? t('panels:diagram.pose.yes', 'Yes')
+            : t('panels:diagram.pose.no', 'No')}
         </FieldRow>
       </>
     );
@@ -126,15 +181,65 @@ export function DiagramStepPose({
     // flat fold's side, and its layers spread (Phase 13). Its layer order is
     // the sequence's, never a choice.
     const { render } = source;
+    const perspective = drawnInPerspective(render);
     return section(
       <>
-        {(render.mode === 'crease-pattern' || render.mode === 'folded-flat') && foldPose && (
-          <RotationRow turn={render.rotationDeg} disabled={foldPose.turnHeld} onCommit={foldPose.rotateTo} />
-        )}
+        {!perspective &&
+          (render.mode === 'crease-pattern' || render.mode === 'folded-flat') &&
+          foldPose?.turn && (
+            <StepRotation
+              step={step}
+              turn={render.rotationDeg}
+              control={foldPose.turn}
+              preview={!main}
+            />
+          )}
         {render.mode === 'folded-flat' &&
-          sideRow({ side: render.side, turnOver: actions.find((action) => action.id === 'turn-over') })}
+          !perspective &&
+          sideRow({
+            side: render.side,
+            turnOver: actions.find((action) => action.id === 'turn-over'),
+          })}
+        {render.mode !== 'folded-3d' && copyViewRow(render, perspective)}
         {render.mode === 'folded-flat' && foldPose && (
-          <LayerSpreadRows toggle={foldPose.spreadToggle} spread={foldPose.spread} />
+          <>
+            <LayerSpreadRows
+              revealVisible={!perspective}
+              toggle={foldPose.spreadToggle}
+              spread={foldPose.spread}
+            />
+            {render.spread?.kind === 'connected' && (
+              <SpreadPresentationRow
+                key={step.id}
+                value={render.presentation?.kind ?? 'diagram'}
+                onChange={foldPose.setPresentation}
+                disabled={foldPose.presentationHeld}
+              />
+            )}
+          </>
+        )}
+        {render.mode === 'folded-3d' && (
+          // A 3D state, as a linked pattern's 3D picture: the side the eye is on, and its layers spread (D17).
+          <>
+            {sideRow({
+              side: render.side,
+              turnOver: actions.find((action) => action.id === 'turn-over'),
+            })}
+            {copyViewRow(render, false)}
+            {!main && foldPose && (
+              <>
+                <LayerSpreadRows
+                  toggle={foldPose.viewActions?.find((action) => action.id === 'spread-layers')}
+                  spread={null}
+                />
+                {foldPose.spatialAmount && (
+                  <SpatialSpreadAmountRow value={foldPose.spatialAmount} />
+                )}
+                <DiagramStepLight step={step} />
+                {foldPose.turnModel && <DiagramPoseTurnFields stepId={step.id} />}
+              </>
+            )}
+          </>
         )}
       </>
     );
@@ -142,86 +247,188 @@ export function DiagramStepPose({
 
   if (source?.kind !== 'cp' || !linkedPose) return null;
   const { render } = source;
+  if (render.mode === 'simulated') {
+    // Pose's alone, as a flat fold's held face is: not one of the Layers inspector's main rows.
+    if (main) return null;
+    const hand = simulatedHandLine(t, shapeHandOf(render.shape));
+    return section(
+      <>
+        {copyViewRow(render, false)}
+        <DiagramStepLight step={step} />
+        {hand && (
+          <p className={styles.hand} data-simulated-hand="">
+            {hand}
+          </p>
+        )}
+        {linkedPose.turnModel && <DiagramPoseTurnFields stepId={step.id} />}
+      </>
+    );
+  }
+  const perspective = drawnInPerspective(render);
   const linked = linkedPose.actions;
-  const turn = render.mode === 'crease-pattern' || render.mode === 'folded-flat' ? render.rotationDeg : null;
-  const turnHeld = linked.find((action: DiagramLinkedPoseAction) => action.id === 'rotate-left')?.disabled ?? true;
-  const waiting = linked.some((action) => action.waiting);
+  const turn =
+    render.mode === 'crease-pattern' || render.mode === 'folded-flat' ? render.rotationDeg : null;
   const turnOver = linked.find((action) => action.id === 'turn-over');
   const side = render.mode === 'folded-flat' || render.mode === 'folded-3d' ? render.side : null;
   if (turn === null && side === null) return null;
   return section(
     <>
-      {turn !== null && (
-        // Held as the turn verbs are: on a diagram that cannot change, or while a capture runs.
-        <RotationRow turn={turn} disabled={turnHeld || waiting} onCommit={linkedPose.rotateTo} />
+      {turn !== null && !perspective && linkedPose.turn && (
+        // Held on a diagram that cannot change; a turn asked while a capture runs waits for it.
+        <StepRotation step={step} turn={turn} control={linkedPose.turn} preview={!main} />
       )}
-      {side !== null && sideRow({ side, turnOver })}
-      {render.mode === 'folded-flat' && !main && (
-        // Any layer order found, back or on (D23), as Pose's own pager has them.
-        <FieldRow label={t('panels:diagram.pose.layerOrder', 'Layer order')} kind="text">
-          <span className={styles.pager}>
-            {layerVerb(linked.find((action) => action.id === 'previous-solution'), ChevronLeft)}
-            <span className={styles.pagerLabel}>{linkedPose.layerOrder?.count ?? render.foldCase}</span>
-            {layerVerb(linked.find((action) => action.id === 'next-solution'), ChevronRight)}
-          </span>
-        </FieldRow>
+      {side !== null && !perspective && sideRow({ side, turnOver })}
+      {copyViewRow(render, perspective)}
+      {render.mode === 'folded-flat' && heldFace && !main && !perspective && (
+        // The face its fold holds still: the same as Edit's, or one picked for this step alone (P6).
+        // Hidden in Perspective, as Rotation and Side are: there the pose is the camera, which a pick would not start over.
+        <DiagramAnchorRow
+          label={t('panels:diagram.pose.heldFace', 'Held face')}
+          picked={heldFace.picked}
+          actions={heldFace.actions}
+          editable={heldFace.editable}
+          autoHint={
+            ownsPattern(source)
+              ? t(
+                  'panels:diagram.pose.heldFaceAutoOwnHint',
+                  'Holds the face at the middle of the paper'
+                )
+              : t('panels:diagram.pose.heldFaceAutoHint', 'Holds the same face as Edit')
+          }
+          pickedHint={t(
+            'panels:diagram.pose.heldFacePickedHint',
+            'Holds a face picked for this step'
+          )}
+        />
       )}
-      {render.mode === 'folded-flat' && !main && (
+      {(render.mode === 'folded-flat' || (render.mode === 'folded-3d' && layerOrder)) && !main && (
+        // Any layer order found, back or on (D23), as Pose's own pager has them; then the
+        // Layer order dialog, always there so the pager never moves (H7, D13): the row the
+        // Export and Share dialogs draw too.
+        <LayerOrderRow
+          disabled={layerOrder?.edit.disabled}
+          note={layerOrder?.note?.text}
+          noteKind={layerOrder?.note?.kind}
+          edit={layerOrder?.edit ?? null}
+          pager={
+            render.mode === 'folded-flat'
+              ? {
+                  previous: layerVerb(linked.find((action) => action.id === 'previous-solution')),
+                  next: layerVerb(linked.find((action) => action.id === 'next-solution')),
+                  readout:
+                    source.layerOrder === undefined ? (
+                      (linkedPose.layerOrder?.count ?? render.foldCase)
+                    ) : linkedPose.layerOrder ? (
+                      // Where it stands among the solutions that fit its record, once a press asked (H9).
+                      linkedPose.layerOrder.count
+                    ) : (
+                      // At rest the host never counts (D11).
+                      <LayerOrderReadoutReserved />
+                    ),
+                }
+              : null
+          }
+        />
+      )}
+      {(render.mode === 'folded-flat' || render.mode === 'folded-3d') && !main && (
         // Its layers spread apart (Phase 13): on or off, by depth or affine (13g), and how.
-        <LayerSpreadRows toggle={linked.find((action) => action.id === 'spread-layers')} spread={linkedPose.spread} />
+        <>
+          <LayerSpreadRows
+            revealVisible={!perspective}
+            toggle={linked.find((action) => action.id === 'spread-layers')}
+            spread={linkedPose.spread}
+          />
+          {linkedPose.spatialAmount && <SpatialSpreadAmountRow value={linkedPose.spatialAmount} />}
+          {render.mode === 'folded-flat' && render.spread?.kind === 'connected' && (
+            <SpreadPresentationRow
+              key={step.id}
+              value={render.presentation?.kind ?? 'diagram'}
+              onChange={linkedPose.setPresentation}
+              disabled={
+                readOnly ||
+                step.annotations.some((annotation) => !!annotation.unknown) ||
+                spreadFailedOf(step.picture)
+              }
+            />
+          )}
+        </>
+      )}
+      {render.mode === 'folded-3d' && !main && <DiagramStepLight step={step} />}
+      {render.mode === 'folded-3d' && linkedPose.turnModel && !main && (
+        <DiagramPoseTurnFields stepId={step.id} />
       )}
     </>
   );
 }
 
 /**
- * A crease pattern's or a flat fold's turn as a field (D5's angle field), a
- * linked pattern's and a Fold step's alike: any angle, to a tenth of a
- * degree (Zach, 2026-10-05) — a 22.5° design stands at 157.5°.
+ * What the simulator's hands left on a Simulated picture, in words: its pins
+ * (counted) and whether a pull posed it, either alone when the other is not
+ * there; null for a picture they never touched.
  */
-function RotationRow({
+function simulatedHandLine(t: TFunction, { pins, posed }: SimulatedShapeHand): string | null {
+  if (pins > 0 && posed) {
+    return t('panels:diagram.pose.handPinnedPulled', {
+      count: pins,
+      defaultValue_one: 'Pinned: 1 face · Pulled by hand',
+      defaultValue_other: 'Pinned: {{count}} faces · Pulled by hand',
+    });
+  }
+  if (pins > 0) {
+    return t('panels:diagram.pose.handPinned', {
+      count: pins,
+      defaultValue_one: 'Pinned: 1 face',
+      defaultValue_other: 'Pinned: {{count}} faces',
+    });
+  }
+  return posed ? t('panels:diagram.pose.handPulled', 'Pulled by hand') : null;
+}
+
+/**
+ * A crease pattern's or a flat fold's turn as a slider that stops where the
+ * fold stands straight (`DiagramStepRotationRow`; Zach, 2026-11-30), a linked
+ * pattern's and a Fold step's alike, any angle still typed into its readout
+ * to a tenth of a degree (Zach, 2026-10-05) — a 22.5° design stands at
+ * 157.5°. The Pages view's inspector (`preview` false) has no picture to
+ * preview a drag in, its page packing again under every move: there the
+ * picture turns when the thumb is let go.
+ */
+function StepRotation({
+  step,
   turn,
-  disabled,
-  onCommit,
+  control,
+  preview,
 }: {
+  step: DiagramStep;
   turn: number;
-  disabled: boolean;
-  onCommit: (degrees: number) => void;
+  control: DiagramStepTurn;
+  preview: boolean;
 }) {
-  const { t } = useTranslation();
+  const stops = useMemo(() => rotationStops(step, control.measured), [step, control.measured]);
   return (
-    <NumberRow
-      // A new field for each turn the step lands on: a draft never outlives it.
-      key={turn}
-      label={t('panels:diagram.pose.rotation', 'Rotation')}
-      value={turn}
-      min={0}
-      max={359.9}
-      step={15}
-      suffix="°"
-      disabled={disabled}
-      normalize={(degrees) => ((Math.round(degrees * 10) / 10) % 360 + 360) % 360}
-      onCommit={onCommit}
+    <DiagramStepRotationRow
+      turn={turn}
+      stops={stops}
+      disabled={control.held}
+      onPreview={preview ? control.preview : undefined}
+      onCommit={control.commit}
+      onCancel={control.cancel}
+      onPrepare={control.prepare}
     />
   );
 }
 
 /**
- * One of a flat fold's layer order verbs, as a small button: refused rather
- * than disabled, while a capture runs or at either end, so it keeps the focus
- * a press gave it.
+ * One of a flat fold's layer order verbs, for the pager: refused rather than
+ * disabled while a capture runs or at either end, so it keeps the focus a
+ * press gave it.
  */
-function layerVerb(action: DiagramLinkedPoseAction | undefined, Icon: LucideIcon): ReactNode {
-  if (!action) return null;
-  return (
-    <IconButton
-      size="sm"
-      aria-label={action.label}
-      title={(action.disabled || action.waiting) && action.hint ? action.hint : action.label}
-      aria-disabled={action.disabled || action.waiting || undefined}
-      onClick={action.run}
-    >
-      <Icon size={14} />
-    </IconButton>
-  );
+function layerVerb(action: DiagramLinkedPoseAction | undefined): ControlVerb | undefined {
+  if (!action) return undefined;
+  return {
+    label: action.label,
+    disabled: action.disabled || action.waiting,
+    hint: action.hint,
+    run: action.run,
+  };
 }

@@ -15,6 +15,18 @@
   overflow-y: auto;
 }
 
+/* Floating over a stage rather than a column at its edge (Diagram Pose): a
+   surface that hugs its buttons, in the chrome of the app's other floating
+   bars (Toolbar's overlay tone). Where it floats is the host's to say. */
+.rail[data-floating] {
+  --pad: 4px;
+  padding: var(--pad);
+  border: 1px solid var(--border-default);
+  border-radius: calc(var(--radius) + var(--pad));
+  background: var(--domain-overlay-bg);
+  box-shadow: 0 8px 24px var(--shadow-overlay);
+}
+
 /* Positions the badge against the button without reaching into it. */
 .slot {
   position: relative;

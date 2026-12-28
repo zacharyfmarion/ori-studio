@@ -22,9 +22,7 @@ import type {
   TreeSnapshot,
   WasmErrorEnvelope,
 } from '../engine/types';
-import {
-  segmentFoldDocument,
-} from '../lib/creasePatternSegmentation';
+import { segmentFoldDocument } from '../lib/creasePatternSegmentation';
 
 let ready: Promise<void> | null = null;
 

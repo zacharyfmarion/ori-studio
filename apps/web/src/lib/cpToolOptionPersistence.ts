@@ -38,6 +38,7 @@ import { STORAGE_KEYS, readJson, storageKey, writeJson } from './storage';
 import {
   DEFAULT_ORISTUDIO_CP_TOOL_OPTIONS,
   ORISTUDIO_CP_CUSTOM_LINE_TYPES,
+  CP_SOLVE_MODES,
   ORISTUDIO_CP_DIVIDE_MODES,
   ORISTUDIO_CP_LENGTHEN_COLOR_MODES,
   ORISTUDIO_CP_SQUARE_ANCHORS,
@@ -80,7 +81,9 @@ function boolean(value: unknown): boolean | null {
 
 function oneOf<T extends string>(values: readonly T[]): (value: unknown) => T | null {
   return (value) =>
-    typeof value === 'string' && (values as readonly string[]).includes(value) ? (value as T) : null;
+    typeof value === 'string' && (values as readonly string[]).includes(value)
+      ? (value as T)
+      : null;
 }
 
 /** The six coefficients of `a + b*sqrt(c) : d + e*sqrt(f)`, all present and finite. */
@@ -130,6 +133,7 @@ export const PERSISTED_CP_TOOL_OPTIONS: Registry = {
   // own colour does that every time -- and because it is what keeps the `E`
   // chord doing the same thing across sessions.
   lengthenColorMode: oneOf(ORISTUDIO_CP_LENGTHEN_COLOR_MODES),
+  solveMode: oneOf(CP_SOLVE_MODES),
   divideMode: oneOf(ORISTUDIO_CP_DIVIDE_MODES),
   // The divide mode's operands, and they come as a set with it: restoring Ratio
   // mode with the ratio reverted to its default is the same half-restored state
@@ -234,7 +238,6 @@ export function hasNonDefaultCpToolOptions(
   keys: readonly (keyof OristudioCpToolOptions)[]
 ): boolean {
   return keys.some(
-    (key) =>
-      JSON.stringify(options[key]) !== JSON.stringify(DEFAULT_ORISTUDIO_CP_TOOL_OPTIONS[key])
+    (key) => JSON.stringify(options[key]) !== JSON.stringify(DEFAULT_ORISTUDIO_CP_TOOL_OPTIONS[key])
   );
 }

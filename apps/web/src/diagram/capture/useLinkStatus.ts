@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { peekCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
-import { useCpSheetIndex } from '../../cp-workspace/sheets/useCpSheetIndexState';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import type { DiagramStep } from '../document/diagramDocument';
+import { editLinkContextNow } from '../../store/workspaceStore/diagramPatternSources';
+import { ownsPattern, type DiagramStep } from '../document/diagramDocument';
 import { foldLinkNeedsReplay, type FoldLinkContext } from '../fold/foldStepLink';
 import { foldLinkContextNow, useFoldLinkContext } from '../fold/useFoldLinkContext';
 import { diagramLinkStatus } from './diagramLinks';
 import { linkedSourceOf, type DiagramLinkContext, type DiagramLinkStatus } from './linkStatus';
+import { useEditHeldSpots, useEditPatternDocument, useEditSheetIndex } from './useEditPattern';
 
 const NO_STATUSES: ReadonlyMap<string, DiagramLinkStatus> = new Map();
 
@@ -14,16 +14,21 @@ const NO_STATUSES: ReadonlyMap<string, DiagramLinkStatus> = new Map();
 function wantsSheetIndex(steps: readonly DiagramStep[]): boolean {
   return steps.some((step) => {
     const source = linkedSourceOf(step);
-    return source !== null && source.kind !== 'fold-step';
+    return source !== null && source.kind !== 'fold-step' && !ownsPattern(source);
   });
 }
+
+const NO_ASSETS: DiagramLinkContext['assets'] = {};
 
 /**
  * Whether any of these steps is linked to a Fold step the session's replay can
  * tell, and so needs it: a link to a step that is gone, a newer build's, or in
  * a sequence Fold does not show is told without it.
  */
-function wantsFoldReplay(steps: readonly DiagramStep[], sequences: FoldLinkContext['sequences']): boolean {
+function wantsFoldReplay(
+  steps: readonly DiagramStep[],
+  sequences: FoldLinkContext['sequences']
+): boolean {
   return steps.some((step) => {
     const source = linkedSourceOf(step);
     return source?.kind === 'fold-step' && foldLinkNeedsReplay(source, sequences);
@@ -44,12 +49,20 @@ export function useDiagramLinkStatuses(
   steps: readonly DiagramStep[],
   background = false
 ): ReadonlyMap<string, DiagramLinkStatus> {
-  const document = useWorkspaceStore((state) => state.oristudioCpDocument?.document ?? null);
-  const sheets = useCpSheetIndex(wantsSheetIndex(steps));
+  const document = useEditPatternDocument();
+  const sheets = useEditSheetIndex(wantsSheetIndex(steps));
+  // A spot picked or reset in Edit puts the folded steps of its sheet out of date (`stepHold.ts`).
+  const heldSpots = useEditHeldSpots();
   const sequences = useWorkspaceStore((state) => state.foldSequences);
   const wantsFold = useMemo(() => wantsFoldReplay(steps, sequences), [steps, sequences]);
   const fold = useFoldLinkContext(wantsFold);
-  const context = useMemo((): DiagramLinkContext => ({ cp: { document, sheets }, fold }), [document, sheets, fold]);
+  // Asked for only by a step that owns its pattern, so no other diagram is checked again as its assets change.
+  const owned = useMemo(() => steps.some((step) => ownsPattern(step.source)), [steps]);
+  const assets = useWorkspaceStore((state) => (owned && state.diagram?.assets) || NO_ASSETS);
+  const context = useMemo(
+    (): DiagramLinkContext => ({ cp: { document, sheets, heldSpots }, assets, fold }),
+    [document, sheets, heldSpots, assets, fold]
+  );
   const [checked, setChecked] = useState<ReadonlyMap<string, DiagramLinkStatus> | null>(null);
   useEffect(() => {
     if (!background) return;
@@ -57,10 +70,14 @@ export function useDiagramLinkStatuses(
     // render blocks a scroll as soon as the sheet index lands. Fill the shared
     // choice cache between frames, and publish one complete answer.
     // Single-step inspectors still check their selected source immediately.
-    const cancel = checkLinkStatusesInBackground(steps, (step) => {
-      const source = linkedSourceOf(step);
-      return source ? diagramLinkStatus(source, context) : null;
-    }, setChecked);
+    const cancel = checkLinkStatusesInBackground(
+      steps,
+      (step) => {
+        const source = linkedSourceOf(step);
+        return source ? diagramLinkStatus(source, context) : null;
+      },
+      setChecked
+    );
     return cancel;
   }, [background, steps, context]);
   return useMemo(() => {
@@ -102,7 +119,10 @@ export function checkLinkStatusesInBackground(
     else publish(statuses);
   };
   timer = setTimeout(batch, 0);
-  return () => { cancelled = true; clearTimeout(timer); };
+  return () => {
+    cancelled = true;
+    clearTimeout(timer);
+  };
 }
 
 /**
@@ -118,9 +138,9 @@ export function linkStatusNow(step: DiagramStep): DiagramLinkStatus | null {
 
 /** Everything a link is told against, as it stands now. */
 export function linkContextNow(): DiagramLinkContext {
-  const document = useWorkspaceStore.getState().oristudioCpDocument?.document ?? null;
   return {
-    cp: { document, sheets: peekCpSheetIndex(document) },
+    cp: editLinkContextNow({ get: useWorkspaceStore.getState }),
+    assets: useWorkspaceStore.getState().diagram?.assets ?? NO_ASSETS,
     fold: foldLinkContextNow(),
   };
 }

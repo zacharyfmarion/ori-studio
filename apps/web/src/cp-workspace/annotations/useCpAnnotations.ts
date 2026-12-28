@@ -54,7 +54,6 @@ import {
   DEFAULT_TEXT_FONT_SIZE,
 } from './textAnnotation';
 
-
 // The session's exit reasons are the session module's; re-exported for the
 // callers that name the type through this hook.
 export type { TextEditExitReason } from './textEditSession';
@@ -96,18 +95,12 @@ export interface CpImagePlacement {
 export function useCpAnnotations({ overlayView, viewportRef }: UseCpAnnotationsOptions) {
   const { t } = useTranslation();
   const annotations = useWorkspaceStore((state) => state.oristudioCpAnnotations);
-  const selectedAnnotationId = useWorkspaceStore(
-    (state) => state.oristudioCpSelectedAnnotationId
-  );
+  const selectedAnnotationId = useWorkspaceStore((state) => state.oristudioCpSelectedAnnotationId);
   const addAnnotation = useWorkspaceStore((state) => state.addAnnotation);
   const updateAnnotation = useWorkspaceStore((state) => state.updateAnnotation);
-  const setSelectedAnnotation = useWorkspaceStore(
-    (state) => state.setSelectedAnnotation
-  );
+  const setSelectedAnnotation = useWorkspaceStore((state) => state.setSelectedAnnotation);
   const syncAnnotationHeight = useWorkspaceStore((state) => state.syncAnnotationHeight);
-  const recordAnnotationHistory = useWorkspaceStore(
-    (state) => state.recordAnnotationHistory
-  );
+  const recordAnnotationHistory = useWorkspaceStore((state) => state.recordAnnotationHistory);
 
   /**
    * The bracket token for the canvas gesture in flight (a drag on the overlay,
@@ -159,10 +152,7 @@ export function useCpAnnotations({ overlayView, viewportRef }: UseCpAnnotationsO
     selectedAnnotation && isImageAnnotation(selectedAnnotation) ? selectedAnnotation : null;
   // Image annotations only — the WebGL renderer and the image overlay narrow to
   // this; text annotations render on their own DOM layer.
-  const imageAnnotations = useMemo(
-    () => annotations.filter(isImageAnnotation),
-    [annotations]
-  );
+  const imageAnnotations = useMemo(() => annotations.filter(isImageAnnotation), [annotations]);
   const transformableObjects = useMemo<TransformableCanvasObject[]>(
     () => annotations.map(annotationAsTransformable),
     [annotations]

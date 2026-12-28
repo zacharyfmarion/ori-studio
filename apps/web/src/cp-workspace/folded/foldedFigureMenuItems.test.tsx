@@ -57,6 +57,98 @@ function makeDeps(overrides: Partial<FoldedFigureActionDeps> = {}): FoldedFigure
 }
 
 describe('foldedFigureMenuItems', () => {
+  it('lists Hold still after Flip as a check row with the pin, checked while the pick waits', () => {
+    const holdStill = vi.fn();
+    const figure = makeFigure();
+    const rowOf = (armed: boolean, canPick = true) => {
+      const items = foldedFigureMenuItems(
+        figure,
+        makeDeps({
+          holdStill,
+          heldFace: () =>
+            canPick
+              ? { held: 'middle', canPick: true, spot: null }
+              : { held: 'middle', canPick: false, reason: 'no-sheet', spot: null },
+          holdingStill: () => armed,
+        })
+      );
+      const ids = items.flatMap((item) =>
+        item.kind === 'action' || item.kind === 'checkbox' ? [item.id] : []
+      );
+      expect(ids.slice(0, 2)).toEqual(['flip', 'hold-still']);
+      const row = items.find((item) => item.kind === 'checkbox' && item.id === 'hold-still');
+      if (row?.kind !== 'checkbox') throw new Error('no Hold still row');
+      return row;
+    };
+    const idle = rowOf(false);
+    expect(idle).toMatchObject({ label: 'Hold still', checked: false, disabled: false });
+    expect(idle.icon).not.toBeNull();
+    idle.onToggle();
+    expect(holdStill).toHaveBeenCalledWith(figure);
+    expect(rowOf(true).checked).toBe(true);
+    expect(rowOf(false, false)).toMatchObject({
+      disabled: true,
+      hint: 'Fold one sheet to pick the face that holds still',
+    });
+  });
+
+  it('lists Layer order… after Another solution as a row with no icon, saying why when it is held', () => {
+    const solved = makeFigure({
+      snapshot: {
+        model: { state: 'Front0' },
+        display_style: 'Paper5',
+        outcome: 'Solved',
+        find_another_overlap_valid: true,
+        discovered_fold_cases: 3,
+        current_fold_case: 2,
+      },
+    } as unknown as Partial<OristudioCpFoldedFigureEntry>);
+    const openLayerOrder = vi.fn();
+    const items = foldedFigureMenuItems(solved, makeDeps({ openLayerOrder }));
+    const ids = items.flatMap((item) => (item.kind === 'action' ? [item.id] : []));
+    expect(ids.slice(ids.indexOf('another'), ids.indexOf('another') + 2)).toEqual([
+      'another',
+      'layer-order',
+    ]);
+    const row = items.find((item) => item.kind === 'action' && item.id === 'layer-order');
+    if (row?.kind !== 'action') throw new Error('no Layer order… row');
+    expect(row).toMatchObject({ label: 'Layer order…', disabled: false, icon: null });
+    expect(row.hint).toBeUndefined();
+    row.onSelect();
+    expect(openLayerOrder).toHaveBeenCalledWith(solved);
+
+    // Held on a fold that found no layer order: the row's tooltip says why.
+    const none = makeFigure({
+      snapshot: {
+        model: { state: 'Front0' },
+        display_style: 'Transparent3',
+        discovered_fold_cases: 0,
+      },
+    } as unknown as Partial<OristudioCpFoldedFigureEntry>);
+    const held = foldedFigureMenuItems(none, makeDeps({ openLayerOrder })).find(
+      (item) => item.kind === 'action' && item.id === 'layer-order'
+    );
+    expect(held).toMatchObject({
+      disabled: true,
+      hint: 'Layer order couldn’t be determined for this figure.',
+    });
+
+    // Paper is drawn from that order, so its row is held too, and only its.
+    const style = buildFoldedFigureActions(none, makeDeps()).find((item) => item.id === 'style');
+    if (style?.kind !== 'group') throw new Error('no Style group');
+    const renderAs = styleMenuItems(style).find(
+      (item) => item.kind === 'submenu' && item.id === 'display-style'
+    );
+    if (renderAs?.kind !== 'submenu') throw new Error('no Render as submenu');
+    expect(
+      renderAs.items.map((item) => item.kind === 'radio' && [item.label, item.disabled, item.hint])
+    ).toEqual([
+      ['Paper', true, 'This fold has no layer order, so it can’t be drawn as paper'],
+      ['Wireframe', false, undefined],
+      ['X-ray', false, undefined],
+    ]);
+  });
+
   it('renders commands as actions and choice groups as submenus', () => {
     const items = foldedFigureMenuItems(makeFigure(), makeDeps());
     const kinds = new Set(items.map((item) => item.kind));
@@ -74,7 +166,9 @@ describe('foldedFigureMenuItems', () => {
   it('nests the Style group as one submenu: two picks, three colours, two switches', () => {
     // Re-pinned for Phase 5: the existing-crease switch follows the shadow.
     const items = styleMenu(foldedFigureMenuItems(makeFigure(), makeDeps())).items;
-    expect(items.map((item) => (item.kind === 'separator' ? '—' : `${item.kind}:${item.id}`))).toEqual([
+    expect(
+      items.map((item) => (item.kind === 'separator' ? '—' : `${item.kind}:${item.id}`))
+    ).toEqual([
       'submenu:display-style',
       'submenu:side',
       '—',
@@ -89,7 +183,9 @@ describe('foldedFigureMenuItems', () => {
   });
 
   it('gives an exclusive choice radio items, so the current mode is checked', () => {
-    const items = styleMenu(foldedFigureMenuItems(makeFigure({ displayStyle: 'Wire2' }), makeDeps())).items;
+    const items = styleMenu(
+      foldedFigureMenuItems(makeFigure({ displayStyle: 'Wire2' }), makeDeps())
+    ).items;
     const renderAs = items.find((item) => item.kind === 'submenu' && item.id === 'display-style');
 
     expect(renderAs?.kind).toBe('submenu');

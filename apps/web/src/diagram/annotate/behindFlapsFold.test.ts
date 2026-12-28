@@ -10,7 +10,10 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { initCpWasm } from '../../engine/oristudioCpTestSupport';
-import type { OristudioCpFoldedFigureResult, OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpFoldedFigureResult,
+  OristudioCpFoldedPaperScene,
+} from '../../engine/oristudioCpTypes';
 import {
   folded_figure_fold,
   folded_figure_paper_scene,
@@ -27,15 +30,27 @@ import type { PicturePoint } from './annotationModel';
 import { facesAt, facesOverEnd, hiddenStretches } from './behindFlaps';
 import { pictureGeometry, type PictureCover, type PictureLayers } from './pictureGeometry';
 
-const ORIEDITA_TEST_RESOURCES = resolve(process.cwd(), '../../third_party/oriedita/oriedita-data/src/test/resources');
+const ORIEDITA_TEST_RESOURCES = resolve(
+  process.cwd(),
+  '../../third_party/oriedita/oriedita-data/src/test/resources'
+);
 const SPREAD = { kind: 'depth', amount: 0.025, toward: 'up-left' } as const;
 
 let scene: OristudioCpFoldedPaperScene | null = null;
 
 beforeAll(async () => {
   await initCpWasm();
-  const document = load_cp(readFileSync(resolve(ORIEDITA_TEST_RESOURCES, 'birdbase.cp'), 'utf8'), 'birdbase');
-  const result = folded_figure_fold(document, 1, 'Order5', undefined, 0) as OristudioCpFoldedFigureResult;
+  const document = load_cp(
+    readFileSync(resolve(ORIEDITA_TEST_RESOURCES, 'birdbase.cp'), 'utf8'),
+    'birdbase'
+  );
+  const result = folded_figure_fold(
+    document,
+    1,
+    'Order5',
+    undefined,
+    0
+  ) as OristudioCpFoldedFigureResult;
   folded_figure_set_model(result.handle, { ...result.snapshot.model, state: 'Back1' });
   scene = folded_figure_paper_scene(result.handle) as OristudioCpFoldedPaperScene | null;
   free_folded_figure(result.handle);
@@ -55,7 +70,10 @@ function birdBase(spread: boolean): PictureLayers {
     foldCase: 1,
     ...(spread ? { spread: SPREAD } : {}),
   };
-  const layers = pictureGeometry(cpStep('step-1', render, captured.picture as DiagramScenePicture), {}).layers;
+  const layers = pictureGeometry(
+    cpStep('step-1', render, captured.picture as DiagramScenePicture),
+    {}
+  ).layers;
   if (!layers) throw new Error('a flat fold with no layers');
   return layers;
 }
@@ -67,7 +85,9 @@ const middle = ({ ring }: PictureCover): PicturePoint => [
 
 /** The middle of the last face painted that lies over another: under a flap. */
 function underAFlap(layers: PictureLayers): { flap: PictureCover; start: PicturePoint } {
-  const flap = [...layers.covers].reverse().find((cover) => facesAt(layers, middle(cover)).length >= 2)!;
+  const flap = [...layers.covers]
+    .reverse()
+    .find((cover) => facesAt(layers, middle(cover)).length >= 2)!;
   return { flap, start: middle(flap) };
 }
 
@@ -75,19 +95,24 @@ describe('a mark behind the bird base’s flaps', () => {
   it('comes out where the flap over its end, and every face over that, end', () => {
     const layers = birdBase(true);
     // Its layers, every one: the bird base is seven or eight deep at a face's middle.
-    expect(Math.max(...layers.covers.map((cover) => facesAt(layers, middle(cover)).length))).toBeGreaterThanOrEqual(7);
+    expect(
+      Math.max(...layers.covers.map((cover) => facesAt(layers, middle(cover)).length))
+    ).toBeGreaterThanOrEqual(7);
     const { flap, start } = underAFlap(layers);
     expect(facesAt(layers, start)[0]).toBe(flap);
     // Out to the right, well past the paper.
     const out: PicturePoint = [start[0] + 3, start[1]];
-    const [[from, to]] = hiddenStretches([start, out], { from: 1 }, layers) as [readonly [number, number]];
+    const [[from, to]] = hiddenStretches([start, out], { from: 1 }, layers) as [
+      readonly [number, number],
+    ];
     expect(from).toBe(0);
     expect(to).toBeGreaterThan(0);
     expect(to).toBeLessThan(1);
     const over = facesOverEnd(layers, start, out, 1);
     expect(over).toContain(flap);
     const at = (share: number): PicturePoint => [start[0] + (out[0] - start[0]) * share, start[1]];
-    const underOver = (point: PicturePoint) => facesAt(layers, point).some((face) => over.includes(face));
+    const underOver = (point: PicturePoint) =>
+      facesAt(layers, point).some((face) => over.includes(face));
     // Under them just before it comes out; under none of them just after.
     expect(underOver(at(to - 1e-4))).toBe(true);
     expect(underOver(at(to + 1e-4))).toBe(false);
@@ -99,7 +124,9 @@ describe('a mark behind the bird base’s flaps', () => {
     expect(layers.covers).toHaveLength(1);
     const start = middle(layers.covers[0]!);
     const out: PicturePoint = [start[0] + 3, start[1]];
-    const [[, to]] = hiddenStretches([start, out], { from: 1 }, layers) as [readonly [number, number]];
+    const [[, to]] = hiddenStretches([start, out], { from: 1 }, layers) as [
+      readonly [number, number],
+    ];
     const at = (share: number): PicturePoint => [start[0] + (out[0] - start[0]) * share, start[1]];
     expect(facesAt(layers, at(to - 1e-4))).toHaveLength(1);
     expect(facesAt(layers, at(to + 1e-4))).toEqual([]);
@@ -110,8 +137,12 @@ describe('a mark behind the bird base’s flaps', () => {
     const { start } = underAFlap(layers);
     const out: PicturePoint = [start[0] + 3, start[1]];
     const deepest = facesAt(layers, start).length;
-    const [[, to]] = hiddenStretches([start, out], { from: deepest }, layers) as [readonly [number, number]];
-    const [[, flapOnly]] = hiddenStretches([start, out], { from: 1 }, layers) as [readonly [number, number]];
+    const [[, to]] = hiddenStretches([start, out], { from: deepest }, layers) as [
+      readonly [number, number],
+    ];
+    const [[, flapOnly]] = hiddenStretches([start, out], { from: 1 }, layers) as [
+      readonly [number, number],
+    ];
     expect(to).toBeGreaterThanOrEqual(flapOnly);
     // Out past where it comes out: under none of the faces over its end.
     const over = facesOverEnd(layers, start, out, deepest);

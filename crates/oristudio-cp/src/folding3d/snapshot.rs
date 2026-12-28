@@ -32,6 +32,8 @@ use crate::folding::FoldedFigureModel;
 use crate::folding3d::admit::Admission;
 use crate::folding3d::cells::CellIndex;
 use crate::folding3d::census::Fold3dCensus;
+use crate::folding3d::constraints::Fold3dCrossing;
+use crate::folding3d::given::Fold3dGivenOrder;
 use crate::folding3d::model::Folded3dRenderModel;
 use crate::folding3d::order::Fold3dOrdering;
 use crate::folding3d::planes::PlaneIndex;
@@ -71,8 +73,8 @@ pub struct Fold3dSnapshot {
 
     // --- 3D only -------------------------------------------------------------
     /// The headline conclusion. See [`Fold3dVerdict`] for the precedence rule
-    /// among the three non-`Folded` conditions, and note that `Folded` means
-    /// *no crossing was detected*, never *no crossing exists*.
+    /// among the non-`Folded` conditions, and note that `Folded` means *no
+    /// crossing was detected*, never *no crossing exists*.
     pub verdict: Fold3dVerdict,
     pub diagnostics: Fold3dDiagnosticsSummary,
     pub census: Fold3dCensusSummary,
@@ -84,11 +86,29 @@ pub struct Fold3dSnapshot {
     pub undetermined_pairs: usize,
     /// Arrangement cells with at least one undecided intra-cell pair.
     pub undetermined_cells: usize,
-    /// Cross-plane couplings the constraints carried.
+    /// Couplings the constraints carried: across planes, or across unfolded
+    /// creases.
     pub couplings: usize,
-    /// Up to [`MAX_REPORTED`] crossings; `crossing_count` is exact.
+    /// Up to [`MAX_REPORTED`] crossings; `crossing_count` is exact. Reported
+    /// whether or not the layers could be ordered.
     pub crossings: Vec<Fold3dCrossingWire>,
     pub crossing_count: usize,
+    /// The layer order the figure was given with its creases, when it was
+    /// given one rather than searched for
+    /// ([`crate::folding3d::Fold3dSession::with_given_order`]): what a figure
+    /// reopened from a file is folded with again, so it comes back showing the
+    /// order it was saved with. Left out of the wire when there is none, so a
+    /// searched figure's snapshot is what it always was. Unlike the rest of
+    /// this type it grows with the model, a witness per face and a triple per
+    /// ordered pair, so on the wire it is one compact JSON string
+    /// (`crate::folding3d::given`, "What a figure keeps"), within
+    /// [`crate::folding3d::GIVEN_ORDER_MAX_BYTES`].
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "crate::folding3d::given::text"
+    )]
+    pub given_order: Option<Fold3dGivenOrder>,
 }
 
 /// What the admission gate measured.
@@ -171,7 +191,10 @@ pub struct Fold3dCensusSummary {
     /// Arrangement cells across every plane, including the one-face cells a
     /// face that overlaps nothing gets.
     pub cell_count: usize,
-    /// Maximal covering sets — the stacks the ordering search ran over.
+    /// Maximal covering sets — the stacks the ordering search ran over. Zero
+    /// for a figure stacked on the cells its order came with
+    /// (`crate::folding3d::given`), which traces no arrangement and runs no
+    /// search.
     pub subface_count: usize,
 }
 
@@ -193,7 +216,18 @@ pub struct Fold3dPlaneSummary {
     pub offset_diameter: f64,
 }
 
+/// Where the paper passes through itself, whatever the layer order is.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Crossings {
+    /// The first few creases that go through paper; `crease_count` is exact.
+    pub(crate) creases: Vec<Fold3dCrossing>,
+    pub(crate) crease_count: usize,
+    /// The lines faces cross along away from any crease.
+    pub(crate) face_count: usize,
+}
+
 /// Assemble the snapshot for one solution.
+#[allow(clippy::too_many_arguments)] // One per stage the session composed.
 pub(crate) fn snapshot(
     model: FoldedFigureModel,
     admission: &Admission,
@@ -201,9 +235,11 @@ pub(crate) fn snapshot(
     census: &Fold3dCensus,
     cells: &CellIndex,
     ordering: Result<&Fold3dOrdering, crate::folding3d::order::Fold3dOrderError>,
+    crossings: &Crossings,
     render: &Folded3dRenderModel,
+    given_order: Option<&Fold3dGivenOrder>,
 ) -> Fold3dSnapshot {
-    let verdict = verdict_of(admission, ordering);
+    let verdict = verdict_of(admission, ordering, crossings);
     // No ordering means one drawable state and nothing to cycle through.
     // `discovered_fold_cases` stays 1 rather than 0 so the cycling UI reads
     // "showing solution 1 of at least 1", which is true, instead of "no
@@ -225,8 +261,14 @@ pub(crate) fn snapshot(
         undetermined_pairs: solutions.undetermined_pairs,
         undetermined_cells: render.undetermined_cells as usize,
         couplings: solutions.couplings,
-        crossings: solutions.crossings,
-        crossing_count: solutions.crossing_count,
+        crossings: crossings
+            .creases
+            .iter()
+            .take(MAX_REPORTED)
+            .map(|&crossing| Fold3dCrossingWire::from(crossing))
+            .collect(),
+        crossing_count: crossings.crease_count,
+        given_order: given_order.cloned(),
     }
 }
 
@@ -239,8 +281,6 @@ struct Solutions {
     components: Vec<usize>,
     undetermined_pairs: usize,
     couplings: usize,
-    crossings: Vec<Fold3dCrossingWire>,
-    crossing_count: usize,
 }
 
 impl Solutions {
@@ -252,13 +292,6 @@ impl Solutions {
             components: ordering.component_sizes.clone(),
             undetermined_pairs: ordering.undetermined.len(),
             couplings: ordering.couplings,
-            crossings: ordering
-                .crossings
-                .iter()
-                .take(MAX_REPORTED)
-                .map(|&crossing| Fold3dCrossingWire::from(crossing))
-                .collect(),
-            crossing_count: ordering.crossing_count,
         }
     }
 
@@ -270,8 +303,6 @@ impl Solutions {
             components: Vec::new(),
             undetermined_pairs: 0,
             couplings: 0,
-            crossings: Vec::new(),
-            crossing_count: 0,
         }
     }
 }
@@ -283,19 +314,23 @@ impl Solutions {
 fn verdict_of(
     admission: &Admission,
     ordering: Result<&Fold3dOrdering, crate::folding3d::order::Fold3dOrderError>,
+    crossings: &Crossings,
 ) -> Fold3dVerdict {
     match ordering {
         Err(error) => Fold3dVerdict::NoLayerOrder {
             reason: error.into(),
         },
-        Ok(ordering) if ordering.crossing_count > 0 => Fold3dVerdict::TransversalCrossing {
-            crossings: ordering.crossing_count,
+        Ok(_) if crossings.crease_count > 0 => Fold3dVerdict::TransversalCrossing {
+            crossings: crossings.crease_count,
         },
         Ok(_) if !admission.diagnostics.local_crossings.is_empty() => {
             Fold3dVerdict::LocalCrossing {
                 vertices: admission.diagnostics.local_crossings.len(),
             }
         }
+        Ok(_) if crossings.face_count > 0 => Fold3dVerdict::FaceCrossing {
+            crossings: crossings.face_count,
+        },
         Ok(_) => Fold3dVerdict::Folded,
     }
 }

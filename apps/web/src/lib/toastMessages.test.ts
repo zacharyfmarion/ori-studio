@@ -30,7 +30,10 @@ describe('toast message helpers', () => {
   // The Fold session's give-up after repeated crashes: a reload replays the
   // same steps, so the sentence offers the undo first.
   it('tells the user what to do when the fold engine kept stopping', () => {
-    const message = humanizeError({ code: 'fold_engine_kept_stopping', message: 'The fold engine kept stopping.' }, t);
+    const message = humanizeError(
+      { code: 'fold_engine_kept_stopping', message: 'The fold engine kept stopping.' },
+      t
+    );
     expect(message).toContain('undo your last change');
     expect(message).toContain('reload Ori Studio');
   });
@@ -96,18 +99,26 @@ describe('toast message helpers', () => {
       )
     ).toContain('newer version of Ori Studio');
     expect(
-      humanizeError({ code: 'project_file_unrecognized', message: 'File is not an Ori Studio project' }, t)
+      humanizeError(
+        { code: 'project_file_unrecognized', message: 'File is not an Ori Studio project' },
+        t
+      )
     ).toContain("isn't an Ori Studio project");
     expect(
       humanizeError(
-        { code: 'project_file_damaged', message: 'Ori Studio project field workspace must be an object' },
+        {
+          code: 'project_file_damaged',
+          message: 'Ori Studio project field workspace must be an object',
+        },
         t
       )
     ).not.toContain('workspace');
   });
 
   it('falls back to the raw message for unknown codes', () => {
-    expect(humanizeError({ code: 'some_other_error', message: 'raw detail' }, t)).toBe('raw detail');
+    expect(humanizeError({ code: 'some_other_error', message: 'raw detail' }, t)).toBe(
+      'raw detail'
+    );
     expect(humanizeError(new Error('boom'), t)).toBe('boom');
   });
 });

@@ -1,0 +1,121 @@
+/*
+ * The steps a number can follow (DiagramStepLinkList.tsx): up to six rows, and
+ * the line under them, in the frame its field floats (DiagramStepLinkField),
+ * which is no taller than the window has room for.
+ */
+.steps {
+  position: relative;
+  min-height: 0;
+  max-height: 288px;
+  box-sizing: border-box;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  box-sizing: border-box;
+  height: 48px;
+  padding: 4px 8px 4px 6px;
+  border-radius: var(--radius-sm);
+  cursor: default;
+  user-select: none;
+}
+
+.step[data-over] {
+  background: color-mix(in srgb, var(--accent-primary) 12%, transparent);
+}
+
+/* The steps the number names, one block of them. */
+.step[aria-selected='true'] {
+  background: color-mix(in srgb, var(--accent-primary) 28%, transparent);
+}
+
+.step[aria-selected='true'][data-over] {
+  background: color-mix(in srgb, var(--accent-primary) 38%, transparent);
+}
+
+.step[aria-selected='true']:has(+ [aria-selected='true']) {
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.step[aria-selected='true'] + .step[aria-selected='true'] {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.picture {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+  box-shadow: 0 0 0 1px var(--border-subtle);
+}
+
+.words {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.number {
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.instruction {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 0 4px 0 12px;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.unlink {
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+.unlink:hover,
+.unlink[data-over] {
+  background: color-mix(in srgb, var(--accent-primary) 12%, transparent);
+}
+
+@media (pointer: coarse) {
+  .foot {
+    min-height: var(--touch-target);
+  }
+
+  .unlink {
+    height: var(--touch-target);
+    padding: 0 12px;
+  }
+}

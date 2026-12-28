@@ -1,0 +1,18 @@
+/*
+ * The red lines over a folded figure's picture, where its paper passes through
+ * itself (Folded3dConflictLines.tsx). Stretched over the picture as its canvas
+ * is, so both read the same frame.
+ */
+.lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.line {
+  fill: none;
+  stroke: #e11d2a;
+  stroke-linecap: round;
+}

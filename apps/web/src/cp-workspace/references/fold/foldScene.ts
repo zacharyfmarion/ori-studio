@@ -148,7 +148,13 @@ function flapScene(
 }
 
 /** The styles a diagram draws a step's own new crease in: whole, or pressed only at a pinch. */
-const NEW_CREASE_STYLES = new Set(['valley', 'mountain', 'pinch', 'pinch-valley', 'pinch-mountain']);
+const NEW_CREASE_STYLES = new Set([
+  'valley',
+  'mountain',
+  'pinch',
+  'pinch-valley',
+  'pinch-mountain',
+]);
 
 /**
  * A card of the Find tab — one step of a ReferenceFinder construction, or a
@@ -196,7 +202,12 @@ export function candidateFoldScene(
   const onLine = (p: readonly [number, number]) => sideOf(chord, { x: p[0], y: p[1] }) === 0;
   const drawn = (diagram?.primitives ?? []).flatMap((p) =>
     p.kind === 'line' && NEW_CREASE_STYLES.has(p.style) && onLine(p.from) && onLine(p.to)
-      ? [[{ x: p.from[0], y: p.from[1] }, { x: p.to[0], y: p.to[1] }] as const]
+      ? [
+          [
+            { x: p.from[0], y: p.from[1] },
+            { x: p.to[0], y: p.to[1] },
+          ] as const,
+        ]
       : []
   );
   const { flap, reach } = flapScene(sheet, chord, side, drawn.length > 0 ? drawn : [chord]);

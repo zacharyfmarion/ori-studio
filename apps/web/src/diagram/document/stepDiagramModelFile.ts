@@ -63,7 +63,11 @@ const LINE_STYLES: ReadonlySet<string> = new Set<DiagramLineStyleName>([
   'unfolded',
 ]);
 
-const POINT_STYLES: ReadonlySet<string> = new Set<DiagramPointStyleName>(['normal', 'highlight', 'action']);
+const POINT_STYLES: ReadonlySet<string> = new Set<DiagramPointStyleName>([
+  'normal',
+  'highlight',
+  'action',
+]);
 
 const PRIMITIVE_KINDS: ReadonlySet<string> = new Set<StepDiagramPrimitive['kind']>([
   'sheet',
@@ -169,14 +173,21 @@ const PRIMITIVE_KEYS: Readonly<Record<string, ReadonlySet<string>>> = {
 
 function isNewerSheet(value: unknown): boolean {
   if (!isRecord(value)) return false;
-  return hasOtherKey(value, SHEET_KEYS) || (isRecord(value.axes) && hasOtherKey(value.axes, AXES_KEYS));
+  return (
+    hasOtherKey(value, SHEET_KEYS) || (isRecord(value.axes) && hasOtherKey(value.axes, AXES_KEYS))
+  );
 }
 
 function hasOtherKey(value: Record<string, unknown>, known: ReadonlySet<string>): boolean {
   return Object.keys(value).some((key) => !known.has(key));
 }
 
-const ARROW_KINDS: ReadonlySet<string> = new Set(['fold-arrow', 'one-way-arrow', 'push-arrow', 'rotate']);
+const ARROW_KINDS: ReadonlySet<string> = new Set([
+  'fold-arrow',
+  'one-way-arrow',
+  'push-arrow',
+  'rotate',
+]);
 
 /**
  * A primitive whose `kind`, field, enumerated value, or `style` for a kind
@@ -188,10 +199,16 @@ function isNewerPrimitive(value: unknown): boolean {
   if (hasOtherKey(value, PRIMITIVE_KEYS[value.kind])) return true;
   const arc = value.kind === 'fold-arrow' || value.kind === 'one-way-arrow' ? value.out : null;
   if (isRecord(arc) && hasOtherKey(arc, ARC_KEYS)) return true;
-  if (value.kind === 'label' && typeof value.text === 'string' && value.text.length > STEP_DIAGRAM_MAX_LABEL) return true;
+  if (
+    value.kind === 'label' &&
+    typeof value.text === 'string' &&
+    value.text.length > STEP_DIAGRAM_MAX_LABEL
+  )
+    return true;
   // An angle as a diagram file writes a mark's, `degrees` with no `amount`: no stored model names one (References
   // emits presets, a turn's exact angle is `amount: 'degrees'`), so it is a newer build's.
-  if (value.kind === 'rotate' && value.degrees !== undefined && value.amount === undefined) return true;
+  if (value.kind === 'rotate' && value.degrees !== undefined && value.amount === undefined)
+    return true;
   const enums = PRIMITIVE_ENUMS[value.kind];
   if (enums) {
     for (const [field, values] of Object.entries(enums)) {
@@ -278,7 +295,9 @@ function readPrimitive(value: unknown): StepDiagramPrimitive | null {
       const at = readPoint(value.at);
       if (!at) return null;
       if (value.axis === undefined) return { kind: 'turn-over', at };
-      return value.axis === 'vertical' || value.axis === 'horizontal' ? { kind: 'turn-over', at, axis: value.axis } : null;
+      return value.axis === 'vertical' || value.axis === 'horizontal'
+        ? { kind: 'turn-over', at, axis: value.axis }
+        : null;
     }
     case 'region': {
       if (!Array.isArray(value.corners) || value.corners.length < 3) return null;
@@ -320,11 +339,15 @@ function readArc(value: unknown): DiagramArc | null {
 }
 
 function lineStyle(value: unknown): DiagramLineStyleName | null {
-  return typeof value === 'string' && LINE_STYLES.has(value) ? (value as DiagramLineStyleName) : null;
+  return typeof value === 'string' && LINE_STYLES.has(value)
+    ? (value as DiagramLineStyleName)
+    : null;
 }
 
 function pointStyle(value: unknown): DiagramPointStyleName | null {
-  return typeof value === 'string' && POINT_STYLES.has(value) ? (value as DiagramPointStyleName) : null;
+  return typeof value === 'string' && POINT_STYLES.has(value)
+    ? (value as DiagramPointStyleName)
+    : null;
 }
 
 function readPoint(value: unknown): readonly [number, number] | null {

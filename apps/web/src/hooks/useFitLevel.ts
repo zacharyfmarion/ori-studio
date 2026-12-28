@@ -53,7 +53,9 @@ export function useFitLevel(levels: number): {
     if (!row || levels <= 1) return;
     const style = getComputedStyle(row);
     const available =
-      row.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+      row.clientWidth -
+      (parseFloat(style.paddingLeft) || 0) -
+      (parseFloat(style.paddingRight) || 0);
     const parts = [...row.children].filter(
       (child): child is HTMLElement => child instanceof HTMLElement && child.offsetParent !== null
     );
@@ -64,10 +66,14 @@ export function useFitLevel(levels: number): {
     const at = committed.current;
     setState((current) => {
       if (current.levels !== levels || current.level !== at) return current;
-      const needs = current.needs[at] === need ? current.needs : Object.assign([...current.needs], { [at]: need });
+      const needs =
+        current.needs[at] === need
+          ? current.needs
+          : Object.assign([...current.needs], { [at]: need });
       if (need > available + 0.5 && at < levels - 1) return { levels, level: at + 1, needs };
       const above = needs[at - 1];
-      if (at > 0 && above !== undefined && above <= available + 0.5) return { levels, level: at - 1, needs };
+      if (at > 0 && above !== undefined && above <= available + 0.5)
+        return { levels, level: at - 1, needs };
       return needs === current.needs ? current : { ...current, needs };
     });
   }, [row, levels]);

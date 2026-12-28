@@ -43,7 +43,13 @@ const topology: PickTopology = {
 };
 
 const SIZE = 400;
-const camera: CameraUniforms = cameraUniforms({ yaw: 0, pitch: 0, zoom: 1 }, [0, 0, 0], 1, SIZE, SIZE);
+const camera: CameraUniforms = cameraUniforms(
+  { yaw: 0, pitch: 0, zoom: 1 },
+  [0, 0, 0],
+  1,
+  SIZE,
+  SIZE
+);
 
 /** Where a world point lands on screen. */
 function onScreen(x: number, y: number, z: number, perspective = true): { x: number; y: number } {
@@ -52,7 +58,12 @@ function onScreen(x: number, y: number, z: number, perspective = true): { x: num
 }
 
 function around(point: { x: number; y: number }, half: number): ScreenRect {
-  return { left: point.x - half, right: point.x + half, top: point.y - half, bottom: point.y + half };
+  return {
+    left: point.x - half,
+    right: point.x + half,
+    top: point.y - half,
+    bottom: point.y + half,
+  };
 }
 
 const sorted = (faces: number[]) => [...faces].sort((a, b) => a - b);
@@ -61,7 +72,9 @@ describe('facesWithCentreIn', () => {
   it('picks every face centred in the box, hidden ones included', () => {
     // The back face's centre is behind the front face.
     const box = around(onScreen(0.1, 0, 0), 60);
-    expect(sorted(facesWithCentreIn(positions, topology, camera, box, { perspective: true }))).toEqual([FRONT, BACK]);
+    expect(
+      sorted(facesWithCentreIn(positions, topology, camera, box, { perspective: true }))
+    ).toEqual([FRONT, BACK]);
   });
 
   it('leaves out a face that only passes under the box', () => {
@@ -74,32 +87,46 @@ describe('facesWithCentreIn', () => {
 describe('facesVisibleIn', () => {
   it('picks the front face and not the one hidden behind it', () => {
     const box = around(onScreen(0, 0.2, 0), 40);
-    expect(facesVisibleIn(positions, topology, camera, box, { perspective: true, sampleStep: 1 })).toEqual([FRONT]);
+    expect(
+      facesVisibleIn(positions, topology, camera, box, { perspective: true, sampleStep: 1 })
+    ).toEqual([FRONT]);
   });
 
   it('picks a back face where it shows past the front one', () => {
     const box = around(onScreen(0.75, -0.2, 0), 8);
-    expect(facesVisibleIn(positions, topology, camera, box, { perspective: true, sampleStep: 1 })).toEqual([BACK]);
+    expect(
+      facesVisibleIn(positions, topology, camera, box, { perspective: true, sampleStep: 1 })
+    ).toEqual([BACK]);
   });
 
   it('picks nothing where nothing is drawn', () => {
     const box = { left: 0, top: 0, right: 10, bottom: 10 };
-    expect(facesVisibleIn(positions, topology, camera, box, { perspective: true, sampleStep: 1 })).toEqual([]);
+    expect(
+      facesVisibleIn(positions, topology, camera, box, { perspective: true, sampleStep: 1 })
+    ).toEqual([]);
   });
 });
 
 describe('frontmostFaceAt', () => {
   it('answers with the nearer of two stacked faces', () => {
-    expect(frontmostFaceAt(positions, topology, camera, onScreen(0, 0.2, 0), { perspective: true })).toBe(FRONT);
+    expect(
+      frontmostFaceAt(positions, topology, camera, onScreen(0, 0.2, 0), { perspective: true })
+    ).toBe(FRONT);
   });
 
   it('answers with a back face where it is the only one there', () => {
-    expect(frontmostFaceAt(positions, topology, camera, onScreen(0.8, -0.2, 0), { perspective: true })).toBe(BACK);
-    expect(frontmostFaceAt(positions, topology, camera, onScreen(-0.8, 0, 0), { perspective: true })).toBe(STRAY);
+    expect(
+      frontmostFaceAt(positions, topology, camera, onScreen(0.8, -0.2, 0), { perspective: true })
+    ).toBe(BACK);
+    expect(
+      frontmostFaceAt(positions, topology, camera, onScreen(-0.8, 0, 0), { perspective: true })
+    ).toBe(STRAY);
   });
 
   it('answers null off the model', () => {
-    expect(frontmostFaceAt(positions, topology, camera, { x: 2, y: 2 }, { perspective: true })).toBeNull();
+    expect(
+      frontmostFaceAt(positions, topology, camera, { x: 2, y: 2 }, { perspective: true })
+    ).toBeNull();
   });
 
   it('projects the way the screen was drawn, perspective or not', () => {
@@ -117,7 +144,8 @@ describe('frontmostHitAt', () => {
   function pointOf(hit: NonNullable<ReturnType<typeof frontmostHitAt>>): [number, number, number] {
     const out: [number, number, number] = [0, 0, 0];
     hit.nodes.forEach((node, slot) => {
-      for (let axis = 0; axis < 3; axis += 1) out[axis] += positions[node * 3 + axis]! * hit.weights[slot]!;
+      for (let axis = 0; axis < 3; axis += 1)
+        out[axis] += positions[node * 3 + axis]! * hit.weights[slot]!;
     });
     return out;
   }
@@ -138,7 +166,9 @@ describe('frontmostHitAt', () => {
   }
 
   it('names the triangle and its three nodes', () => {
-    const hit = frontmostHitAt(positions, topology, camera, onScreen(-0.8, 0, 0), { perspective: true });
+    const hit = frontmostHitAt(positions, topology, camera, onScreen(-0.8, 0, 0), {
+      perspective: true,
+    });
     expect(hit?.face).toBe(STRAY);
     const triangle = hit!.triangle;
     expect(hit!.nodes).toEqual([
@@ -149,7 +179,9 @@ describe('frontmostHitAt', () => {
   });
 
   it('answers null off the model', () => {
-    expect(frontmostHitAt(positions, topology, camera, { x: 2, y: 2 }, { perspective: true })).toBeNull();
+    expect(
+      frontmostHitAt(positions, topology, camera, { x: 2, y: 2 }, { perspective: true })
+    ).toBeNull();
   });
 });
 
@@ -164,12 +196,20 @@ describe('scaleRect', () => {
   });
 
   it('normalises a drag made up and to the left', () => {
-    const rect = scaleRect({ left: 110, top: 70, right: 10, bottom: 20 }, { width: 1, height: 1 }, { width: 1, height: 1 });
+    const rect = scaleRect(
+      { left: 110, top: 70, right: 10, bottom: 20 },
+      { width: 1, height: 1 },
+      { width: 1, height: 1 }
+    );
     expect(rect).toEqual({ left: 10, top: 20, right: 110, bottom: 70 });
   });
 
   it('scales each axis on its own, for a buffer floored to a minimum size', () => {
-    const rect = scaleRect({ left: 0, top: 0, right: 100, bottom: 100 }, { width: 200, height: 100 }, { width: 400, height: 360 });
+    const rect = scaleRect(
+      { left: 0, top: 0, right: 100, bottom: 100 },
+      { width: 200, height: 100 },
+      { width: 400, height: 360 }
+    );
     expect(rect).toEqual({ left: 0, top: 0, right: 200, bottom: 360 });
   });
 });

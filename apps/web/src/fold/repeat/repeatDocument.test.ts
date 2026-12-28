@@ -52,8 +52,8 @@ describe('Repeat document transactions', () => {
         before,
         'a',
         [{ op: valleyAt(0.2) }, { op: { kind: 'future-operation' } as unknown as FoldOp }],
-        ids,
-      ),
+        ids
+      )
     ).toBeNull();
     expect(before.steps.map((s) => s.id)).toEqual(['a', 'repeat', 'later']);
   });
@@ -79,7 +79,10 @@ describe('Repeat document transactions', () => {
     },
     { steps: Array.from({ length: 129 }, () => recipe().steps[0]) },
   ])('locks and preserves unsupported or malformed internal payloads: %j', (change) => {
-    const raw = { ...document(), steps: [{ id: 'r', parent: null, op: { ...recipe(), ...change } }] };
+    const raw = {
+      ...document(),
+      steps: [{ id: 'r', parent: null, op: { ...recipe(), ...change } }],
+    };
     const held = readFoldSequence(raw)!;
     expect(isLockedStep(held.document.steps[0])).toBe(true);
     expect((writeFoldSequence(held).steps as unknown[])[0]).toEqual(raw.steps[0]);

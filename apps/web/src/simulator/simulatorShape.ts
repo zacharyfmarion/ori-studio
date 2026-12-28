@@ -22,21 +22,32 @@
  *   the sheet's corner. A restore finds the face each point lies in.
  *
  * Pure: the worker session reads the solver and calls these, and the Diagram
- * encodes the state for its file with {@link encodeSimulatorShapeState}.
+ * encodes the state and the pins for its file with
+ * {@link encodeSimulatorShapeState} and {@link encodeSheetPoints}.
  */
 import { createSolverShape, type SolverShape } from '@treemaker/origami-simulator';
+import { base64ToBytes, bytesToBase64 } from '../lib/base64';
 import { keyDigest } from '../lib/keyDigest';
 
 /** Names the algorithm in the key, as `rc1:` and `cs1:` do. */
 export const SIMULATOR_SHEET_KEY_PREFIX = 'sk1:';
 /** Names the encoding of a kept state. */
 export const SIMULATOR_SHAPE_STATE_PREFIX = 'ss1:';
+/** Names the encoding of kept points on the sheet: a shape's pins. */
+export const SIMULATOR_SHEET_POINTS_PREFIX = 'sp1:';
 /** The rounding of a flat coordinate, as a fraction of the sheet's size. A power of two; see `regionIdentity`. */
 const SHEET_QUANTUM = 2 ** -20;
+/** A point on the sheet in a file: x, y and z, a float64 each. */
+const SHEET_POINT_BYTES = 24;
+/** The same in base64: three bytes are four characters, so a whole point is never padded. */
+const SHEET_POINT_CHARS = 32;
+/** Base64's digits, without the padding a whole number of points never has. */
+const BASE64_DIGITS = /^[A-Za-z0-9+/]*$/;
 /**
- * The most state a shape may carry, before base64: 12 bytes a node and 4 a
- * crease, so about 87,000 nodes. A picture of the same region is bounded at
- * 4 MB, and a shape this size is already a quarter of that.
+ * The most a shape may carry, before base64: its state, 12 bytes a node and 4
+ * a crease, so about 87,000 nodes, and its pins, 24 bytes each. A picture of
+ * the same region is bounded at 4 MB, and a shape this size is already a
+ * quarter of that.
  */
 export const SIMULATOR_SHAPE_MAX_BYTES = 1 << 20;
 
@@ -151,11 +162,14 @@ export function simulatorSheetOf(input: SimulatorSheetInput): SimulatorSheet {
     const place = places[node]!;
     const previous = slot > 0 ? places[nodeOrder[slot - 1]!]! : null;
     const next = slot + 1 < nodeCount ? places[nodeOrder[slot + 1]!]! : null;
-    const tiedOnSheet = (other: NodePlace | null) => other !== null && compareTuples(place.slice(0, 3), other.slice(0, 3)) === 0;
+    const tiedOnSheet = (other: NodePlace | null) =>
+      other !== null && compareTuples(place.slice(0, 3), other.slice(0, 3)) === 0;
     if (previous && compareTuples(place, previous) === 0) ambiguous = true;
     // A node's triangles are keyed only where they break a tie: elsewhere they
     // would only add rounding that a moved sheet could cross.
-    nodeKeys.push((tiedOnSheet(previous) || tiedOnSheet(next) ? place : place.slice(0, 3)).join(','));
+    nodeKeys.push(
+      (tiedOnSheet(previous) || tiedOnSheet(next) ? place : place.slice(0, 3)).join(',')
+    );
   });
 
   const triangleKeys: string[] = [];
@@ -174,12 +188,13 @@ export function simulatorSheetOf(input: SimulatorSheetInput): SimulatorSheet {
     const b = edge ? rank[edge[1]]! : 0;
     return [Math.min(a, b), Math.max(a, b)] as const;
   });
-  const creaseOrder = Uint32Array.from({ length: creases.length }, (_, crease) => crease).sort((a, b) =>
-    compareTuples(creasePairs[a]!, creasePairs[b]!)
+  const creaseOrder = Uint32Array.from({ length: creases.length }, (_, crease) => crease).sort(
+    (a, b) => compareTuples(creasePairs[a]!, creasePairs[b]!)
   );
   const creaseKeys: string[] = [];
   creaseOrder.forEach((crease, slot) => {
-    if (slot > 0 && compareTuples(creasePairs[crease]!, creasePairs[creaseOrder[slot - 1]!]!) === 0) ambiguous = true;
+    if (slot > 0 && compareTuples(creasePairs[crease]!, creasePairs[creaseOrder[slot - 1]!]!) === 0)
+      ambiguous = true;
     const [low, high] = creasePairs[crease]!;
     creaseKeys.push(`${low},${high},${Math.round(creases[crease]!.targetAngle * 1e6) / 1e6}`);
   });
@@ -187,7 +202,14 @@ export function simulatorSheetOf(input: SimulatorSheetInput): SimulatorSheet {
   const key = ambiguous
     ? null
     : keyDigest(
-        [`n${nodeCount}`, ...nodeKeys, `t${triangleKeys.length}`, ...triangleKeys, `c${creases.length}`, ...creaseKeys],
+        [
+          `n${nodeCount}`,
+          ...nodeKeys,
+          `t${triangleKeys.length}`,
+          ...triangleKeys,
+          `c${creases.length}`,
+          ...creaseKeys,
+        ],
         SIMULATOR_SHEET_KEY_PREFIX
       );
   return { key, nodes: nodeOrder, creases: creaseOrder, corner };
@@ -203,12 +225,20 @@ export function simulatorShapeBytes(nodeCount: number, creaseCount: number): num
   return nodeCount * 12 + creaseCount * 4;
 }
 
+/** Whether a shape is within {@link SIMULATOR_SHAPE_MAX_BYTES}: its state and its pins together. */
+export function simulatorShapeFits(shape: Pick<SimulatorShape, 'state' | 'pins'>): boolean {
+  return (
+    shape.state.byteLength + shape.pins.length * SHEET_POINT_BYTES <= SIMULATOR_SHAPE_MAX_BYTES
+  );
+}
+
 /** A solver's shape in the sheet's order. */
 export function shapeStateOf(sheet: SimulatorSheet, shape: SolverShape): Float32Array {
   const nodeCount = sheet.nodes.length;
   const state = new Float32Array(nodeCount * 3 + sheet.creases.length);
   sheet.nodes.forEach((node, slot) => {
-    for (let axis = 0; axis < 3; axis += 1) state[slot * 3 + axis] = shape.offsets[node * 3 + axis]!;
+    for (let axis = 0; axis < 3; axis += 1)
+      state[slot * 3 + axis] = shape.offsets[node * 3 + axis]!;
   });
   sheet.creases.forEach((crease, slot) => {
     state[nodeCount * 3 + slot] = shape.theta[crease]!;
@@ -222,7 +252,8 @@ export function solverShapeOf(sheet: SimulatorSheet, state: Float32Array): Solve
   if (state.length !== nodeCount * 3 + sheet.creases.length) return null;
   const shape = createSolverShape(nodeCount, sheet.creases.length);
   sheet.nodes.forEach((node, slot) => {
-    for (let axis = 0; axis < 3; axis += 1) shape.offsets[node * 3 + axis] = state[slot * 3 + axis]!;
+    for (let axis = 0; axis < 3; axis += 1)
+      shape.offsets[node * 3 + axis] = state[slot * 3 + axis]!;
   });
   sheet.creases.forEach((crease, slot) => {
     shape.theta[crease] = state[nodeCount * 3 + slot]!;
@@ -238,7 +269,11 @@ export interface SimulatorPinSheet {
 }
 
 /** Each face as the centroid of its first triangle, relative to the sheet's corner. */
-export function pinPointsOf(sheet: SimulatorSheet, model: SimulatorPinSheet, faces: readonly number[]): SheetPoint[] {
+export function pinPointsOf(
+  sheet: SimulatorSheet,
+  model: SimulatorPinSheet,
+  faces: readonly number[]
+): SheetPoint[] {
   const wanted = new Set(faces);
   const points: SheetPoint[] = [];
   for (let triangle = 0; triangle < model.faceGroups.length && wanted.size > 0; triangle += 1) {
@@ -250,7 +285,11 @@ export function pinPointsOf(sheet: SimulatorSheet, model: SimulatorPinSheet, fac
       const node = model.triangles[triangle * 3 + corner]!;
       for (let axis = 0; axis < 3; axis += 1) point[axis] += model.flat[node * 3 + axis]! / 3;
     }
-    points.push([point[0] - sheet.corner[0], point[1] - sheet.corner[1], point[2] - sheet.corner[2]]);
+    points.push([
+      point[0] - sheet.corner[0],
+      point[1] - sheet.corner[1],
+      point[2] - sheet.corner[2],
+    ]);
   }
   return points.sort(compareTuples);
 }
@@ -270,10 +309,18 @@ export function facesAtPinPoints(
   const faces = new Set<number>();
   const at = (node: number, axis: number) => model.flat[node * 3 + axis]!;
   for (const relative of points) {
-    const p = [relative[0] + sheet.corner[0], relative[1] + sheet.corner[1], relative[2] + sheet.corner[2]];
+    const p = [
+      relative[0] + sheet.corner[0],
+      relative[1] + sheet.corner[1],
+      relative[2] + sheet.corner[2],
+    ];
     let found: number | null = null;
     for (let triangle = 0; triangle < model.faceGroups.length && found === null; triangle += 1) {
-      const [a, b, c] = [0, 1, 2].map((corner) => model.triangles[triangle * 3 + corner]!) as [number, number, number];
+      const [a, b, c] = [0, 1, 2].map((corner) => model.triangles[triangle * 3 + corner]!) as [
+        number,
+        number,
+        number,
+      ];
       const v0 = [0, 1, 2].map((axis) => at(b, axis) - at(a, axis));
       const v1 = [0, 1, 2].map((axis) => at(c, axis) - at(a, axis));
       const v2 = [0, 1, 2].map((axis) => p[axis]! - at(a, axis));
@@ -309,28 +356,72 @@ export function encodeSimulatorShapeState(state: Float32Array): string | null {
   if (bytes > SIMULATOR_SHAPE_MAX_BYTES) return null;
   const view = new DataView(new ArrayBuffer(bytes));
   state.forEach((value, index) => view.setFloat32(index * 4, value, true));
-  const raw = new Uint8Array(view.buffer);
-  let binary = '';
-  // In slices: a spread of a megabyte would overflow the argument limit.
-  for (let start = 0; start < raw.length; start += 0x8000) {
-    binary += String.fromCharCode(...raw.subarray(start, start + 0x8000));
-  }
-  return `${SIMULATOR_SHAPE_STATE_PREFIX}${btoa(binary)}`;
+  return `${SIMULATOR_SHAPE_STATE_PREFIX}${bytesToBase64(new Uint8Array(view.buffer))}`;
 }
 
 /** The state {@link encodeSimulatorShapeState} wrote, or null for anything else. */
 export function decodeSimulatorShapeState(text: string): Float32Array | null {
   if (!text.startsWith(SIMULATOR_SHAPE_STATE_PREFIX)) return null;
-  let binary: string;
-  try {
-    binary = atob(text.slice(SIMULATOR_SHAPE_STATE_PREFIX.length));
-  } catch {
-    return null;
-  }
-  if (binary.length % 4 !== 0 || binary.length > SIMULATOR_SHAPE_MAX_BYTES) return null;
-  const view = new DataView(new ArrayBuffer(binary.length));
-  for (let index = 0; index < binary.length; index += 1) view.setUint8(index, binary.charCodeAt(index));
-  const state = new Float32Array(binary.length / 4);
-  for (let index = 0; index < state.length; index += 1) state[index] = view.getFloat32(index * 4, true);
+  const bytes = base64ToBytes(text.slice(SIMULATOR_SHAPE_STATE_PREFIX.length));
+  if (!bytes || bytes.length % 4 !== 0 || bytes.length > SIMULATOR_SHAPE_MAX_BYTES) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const state = new Float32Array(bytes.length / 4);
+  for (let index = 0; index < state.length; index += 1)
+    state[index] = view.getFloat32(index * 4, true);
   return state;
+}
+
+/**
+ * Points on the sheet as text for a file, a shape's pins: `sp1:` and base64 of
+ * little-endian float64 x, y and z a point, 32 characters each. Float64,
+ * because a pin is found again by the triangle its point lies in: it must
+ * come back exactly as it was read. No points is the bare prefix, which
+ * {@link decodeSheetPoints} refuses: a shape with none writes none.
+ */
+export function encodeSheetPoints(points: readonly SheetPoint[]): string {
+  const view = new DataView(new ArrayBuffer(points.length * SHEET_POINT_BYTES));
+  points.forEach((point, index) => {
+    for (let axis = 0; axis < 3; axis += 1)
+      view.setFloat64(index * SHEET_POINT_BYTES + axis * 8, point[axis]!, true);
+  });
+  return `${SIMULATOR_SHEET_POINTS_PREFIX}${bytesToBase64(new Uint8Array(view.buffer))}`;
+}
+
+/**
+ * How many points {@link encodeSheetPoints} wrote, from the text's length
+ * alone: nothing is decoded, so a value that is not finite goes unseen. Null
+ * for text it did not write: another prefix, a character base64 has not, or
+ * no whole point.
+ */
+export function sheetPointCount(text: string): number | null {
+  if (!text.startsWith(SIMULATOR_SHEET_POINTS_PREFIX)) return null;
+  const digits = text.length - SIMULATOR_SHEET_POINTS_PREFIX.length;
+  if (digits === 0 || digits % SHEET_POINT_CHARS !== 0) return null;
+  return BASE64_DIGITS.test(text.slice(SIMULATOR_SHEET_POINTS_PREFIX.length))
+    ? digits / SHEET_POINT_CHARS
+    : null;
+}
+
+/**
+ * The points {@link encodeSheetPoints} wrote, every value bit for bit; null
+ * for text {@link sheetPointCount} refuses, or a value that is not finite.
+ */
+export function decodeSheetPoints(text: string): SheetPoint[] | null {
+  const count = sheetPointCount(text);
+  if (count === null) return null;
+  const bytes = base64ToBytes(text.slice(SIMULATOR_SHEET_POINTS_PREFIX.length));
+  if (!bytes) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const points: SheetPoint[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const at = index * SHEET_POINT_BYTES;
+    const point: SheetPoint = [
+      view.getFloat64(at, true),
+      view.getFloat64(at + 8, true),
+      view.getFloat64(at + 16, true),
+    ];
+    if (!point.every(Number.isFinite)) return null;
+    points.push(point);
+  }
+  return points;
 }

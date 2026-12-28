@@ -87,6 +87,10 @@ export function seenFromOtherFace(role: PaperLineRole): PaperLineRole {
       return 'diagram-valley';
     case 'diagram-valley':
       return 'diagram-mountain';
+    case 'diagram-mountain-hidden':
+      return 'diagram-valley-hidden';
+    case 'diagram-valley-hidden':
+      return 'diagram-mountain-hidden';
     default:
       return flipDirection(role);
   }

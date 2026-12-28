@@ -73,7 +73,7 @@ const display = () => useSettingsStore.getState().paperStyle.display;
 /** Put the display style's fold pens in a mode, as a preset would. */
 function foldsIn(mode: 'color' | 'mono' | 'mono-dashed'): void {
   const written = applyCreaseStyle(display(), mode);
-  useSettingsStore.getState().setPaperStyleFields('display', {
+  useSettingsStore.getState().setPaperStyleFields({
     mountainFolds: written.mountainFolds,
     valleyFolds: written.valleyFolds,
   });
@@ -94,9 +94,7 @@ function moveEveryFieldOffDefault(): void {
             : 'enabled' in value
               ? { ...value, enabled: !value.enabled, azimuth: value.azimuth + 10 }
               : { ...value, color: '#123456', width: value.width + 1 };
-    useSettingsStore
-      .getState()
-      .setPaperStyleField('display', field, changed as PaperStyleValue<typeof field>);
+    useSettingsStore.getState().setPaperStyleField(field, changed as PaperStyleValue<typeof field>);
   }
 }
 
@@ -156,15 +154,15 @@ describe('usePaperDisplayStyle', () => {
     const edges = { ...DEFAULT_PAPER_STYLE.edges, width: 2, color: '#654321' };
     const light = { ...DEFAULT_PAPER_STYLE.light, enabled: false, azimuth: 10 };
     act(() => {
-      useSettingsStore.getState().setPaperStyleField('display', 'arrows', arrows);
-      useSettingsStore.getState().setPaperStyleField('display', 'edges', edges);
-      useSettingsStore.getState().setPaperStyleField('display', 'light', light);
+      useSettingsStore.getState().setPaperStyleField('arrows', arrows);
+      useSettingsStore.getState().setPaperStyleField('edges', edges);
+      useSettingsStore.getState().setPaperStyleField('light', light);
       current().setPaperColor('paper.front', '#ff8800');
       foldsIn('mono');
       // A fold width, as Settings ▸ Paper's Valley folds card sets it.
       useSettingsStore
         .getState()
-        .setPaperStyleField('display', 'valleyFolds', { ...display().valleyFolds, width: 1.5 });
+        .setPaperStyleField('valleyFolds', { ...display().valleyFolds, width: 1.5 });
       current().setFoldsAsEdges(!DEFAULT_PAPER_STYLE.foldsAsEdges);
     });
     expect(display().foldsAsEdges).toBe(!DEFAULT_PAPER_STYLE.foldsAsEdges);
@@ -237,7 +235,7 @@ describe('what it counts', () => {
       current().setPaperColor('paper.front', '#333333');
     });
     expect(events()).toEqual([
-      ['paperStyleChanged', { source: 'simulator-view-controls', slot: 'display', field: 'paper.front' }],
+      ['paperStyleChanged', { source: 'simulator-view-controls', field: 'paper.front' }],
     ]);
 
     // The picker closing settles the run; the next pick is a new adjustment.
@@ -267,14 +265,7 @@ describe('what it counts', () => {
     // The light ended the edge run, so the next edge write is a new adjustment
     // — and under one ink it carries the fold pens with it.
     act(() => current().setPenColor('edges', '#222222'));
-    expect(fields()).toEqual([
-      'edges',
-      'light',
-      'light',
-      'edges',
-      'mountainFolds',
-      'valleyFolds',
-    ]);
+    expect(fields()).toEqual(['edges', 'light', 'light', 'edges', 'mountainFolds', 'valleyFolds']);
   });
 
   // Re-pinned: the reset no longer applies a preset, so it counts as the field
@@ -290,16 +281,14 @@ describe('what it counts', () => {
     tracked.length = 0;
     act(() => current().reset());
     expect(events()).toEqual([
-      ['paperStyleChanged', { source: 'simulator-view-controls', slot: 'display', field: 'paper.front' }],
-      ['paperStyleChanged', { source: 'simulator-view-controls', slot: 'display', field: 'light' }],
+      ['paperStyleChanged', { source: 'simulator-view-controls', field: 'paper.front' }],
+      ['paperStyleChanged', { source: 'simulator-view-controls', field: 'light' }],
     ]);
   });
 
   it('counts under the source its surface names', () => {
     act(() => root?.render(<Probe source="simulator" rows={PAPER_ROWS} />));
     act(() => current().setPaperColor('paper.back', '#123456'));
-    expect(events()).toEqual([
-      ['paperStyleChanged', { source: 'simulator', slot: 'display', field: 'paper.back' }],
-    ]);
+    expect(events()).toEqual([['paperStyleChanged', { source: 'simulator', field: 'paper.back' }]]);
   });
 });

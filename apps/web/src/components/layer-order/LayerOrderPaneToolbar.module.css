@@ -1,0 +1,76 @@
+/*
+ * A Layer order pane's zoom bar (LayerOrderPaneToolbar.tsx): a Toolbar centred
+ * on its pane's bottom edge, the zoom percentage between the buttons, and the
+ * Hold still pin's tip above the bar while it is pressed.
+ */
+
+/*
+ * Where the bar floats: centred along the pane's bottom edge, the tip stacked
+ * above it, so the tip grows the place upward and the bar never moves. Only
+ * the bar takes the pointer: the paper under the tip stays pickable.
+ */
+.placement {
+  position: absolute;
+  right: var(--space-3);
+  bottom: var(--space-3);
+  left: var(--space-3);
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.bar {
+  max-width: 100%;
+  pointer-events: auto;
+}
+
+/* The pin's tip: one quiet line over the canvas, in the bar's overlay ground. */
+.tip {
+  max-width: 100%;
+  margin: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  background: var(--domain-overlay-bg);
+  box-shadow: 0 8px 24px var(--shadow-overlay);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
+/* The percentage: a quiet control at the bar's controls' radius; pressing it is 100%. */
+.percent {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  min-width: 52px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.percent:hover {
+  background: var(--bg-surface);
+}
+
+.percent:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent-primary);
+}
+
+@media (pointer: coarse) {
+  .percent {
+    height: var(--touch-target);
+  }
+}

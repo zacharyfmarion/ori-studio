@@ -10,7 +10,12 @@
  * Pure: no DOM, no store.
  */
 import type { KnownDiagramAnnotation } from '../document/diagramDocument';
-import { divisionsOffsetOf, divisionsOffsetWithin, withDivisionsOffset, type PicturePoint } from './annotationModel';
+import {
+  divisionsOffsetOf,
+  divisionsOffsetWithin,
+  withDivisionsOffset,
+  type PicturePoint,
+} from './annotationModel';
 import { mmInPictureUnits } from './canvasInk';
 
 /**
@@ -18,7 +23,9 @@ import { mmInPictureUnits } from './canvasInk';
  * the right of the way their measured line runs, negative to its left — so a
  * drag across the measured line is one number passing through none.
  */
-export function divisionsSignedOffset(annotation: Pick<KnownDiagramAnnotation, 'offset' | 'mirrored'>): number {
+export function divisionsSignedOffset(
+  annotation: Pick<KnownDiagramAnnotation, 'offset' | 'mirrored'>
+): number {
   const offset = divisionsOffsetOf(annotation);
   return annotation.mirrored === true ? -offset : offset;
 }

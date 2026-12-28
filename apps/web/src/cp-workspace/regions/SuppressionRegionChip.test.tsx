@@ -240,9 +240,7 @@ describe('SuppressionRegionChip', () => {
 
   it('puts the region label in the accessible name, since nothing renders it', () => {
     renderChip({ region: region({ label: 'Detected candidate' }) });
-    expect(chip().getAttribute('aria-label')).toBe(
-      'Check suppression region: Detected candidate'
-    );
+    expect(chip().getAttribute('aria-label')).toBe('Check suppression region: Detected candidate');
     expect(chip().textContent).not.toContain('Detected candidate');
   });
 

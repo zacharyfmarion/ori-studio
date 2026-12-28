@@ -141,60 +141,69 @@ window.runGpuParity = (foldPercent, stepCounts) => {
 
     for (const integrationType of integrators) {
       for (const pinned of [false, true]) {
-      for (const steps of stepCounts) {
-        const fold = fixture.build();
+        for (const steps of stepCounts) {
+          const fold = fixture.build();
 
-        const referenceModel = new OrigamiModel(prepareFoldModel(structuredClone(fold), { triangulate: true }));
-        const reference = new ReferenceSolver(referenceModel, { foldPercent, integrationType });
-        const mask = pinned ? pinMask(referenceModel.prepared.vertexCount, referenceModel.prepared.indices) : null;
-        if (mask) {
-          reference.step(PIN_AFTER_STEPS);
-          reference.setFixedNodes(mask);
-        }
-        reference.step(steps);
-        const referencePositions = referenceModel.positions.slice(0, referenceModel.prepared.vertexCount * 3);
-
-        const canvas = document.createElement('canvas');
-        canvas.width = 2;
-        canvas.height = 2;
-
-        let row: GpuParityRow = {
-          fixture: fixture.name,
-          integrator: integrationType,
-          pinned,
-          steps,
-          vertices: referenceModel.prepared.vertexCount,
-          maxAbs: 0,
-          meanAbs: 0,
-          gpuSupported: true,
-        };
-
-        try {
-          if (!WebglSolver.isSupported(canvas)) {
-            rows.push({ ...row, gpuSupported: false, error: 'WebGL2 unsupported' });
-            continue;
-          }
-          const gpuModel = new OrigamiModel(prepareFoldModel(structuredClone(fold), { triangulate: true }));
-          const gpu = new WebglSolver(canvas, gpuModel, { foldPercent, integrationType });
-          const gpuPositions = new Float32Array(gpuModel.prepared.vertexCount * 3);
-          let held: Float32Array | null = null;
+          const referenceModel = new OrigamiModel(
+            prepareFoldModel(structuredClone(fold), { triangulate: true })
+          );
+          const reference = new ReferenceSolver(referenceModel, { foldPercent, integrationType });
+          const mask = pinned
+            ? pinMask(referenceModel.prepared.vertexCount, referenceModel.prepared.indices)
+            : null;
           if (mask) {
-            gpu.step(PIN_AFTER_STEPS);
-            gpu.setFixedNodes(mask);
-            held = new Float32Array(gpuPositions.length);
-            gpu.readPositions(held);
+            reference.step(PIN_AFTER_STEPS);
+            reference.setFixedNodes(mask);
           }
-          gpu.step(steps);
-          gpu.readPositions(gpuPositions);
-          gpu.dispose();
+          reference.step(steps);
+          const referencePositions = referenceModel.positions.slice(
+            0,
+            referenceModel.prepared.vertexCount * 3
+          );
 
-          row = { ...row, ...compare(referencePositions, gpuPositions) };
-          if (mask && held) row.heldDrift = maxDriftOf(mask, held, gpuPositions);
-        } catch (cause) {
-          row = { ...row, error: cause instanceof Error ? cause.message : String(cause) };
+          const canvas = document.createElement('canvas');
+          canvas.width = 2;
+          canvas.height = 2;
+
+          let row: GpuParityRow = {
+            fixture: fixture.name,
+            integrator: integrationType,
+            pinned,
+            steps,
+            vertices: referenceModel.prepared.vertexCount,
+            maxAbs: 0,
+            meanAbs: 0,
+            gpuSupported: true,
+          };
+
+          try {
+            if (!WebglSolver.isSupported(canvas)) {
+              rows.push({ ...row, gpuSupported: false, error: 'WebGL2 unsupported' });
+              continue;
+            }
+            const gpuModel = new OrigamiModel(
+              prepareFoldModel(structuredClone(fold), { triangulate: true })
+            );
+            const gpu = new WebglSolver(canvas, gpuModel, { foldPercent, integrationType });
+            const gpuPositions = new Float32Array(gpuModel.prepared.vertexCount * 3);
+            let held: Float32Array | null = null;
+            if (mask) {
+              gpu.step(PIN_AFTER_STEPS);
+              gpu.setFixedNodes(mask);
+              held = new Float32Array(gpuPositions.length);
+              gpu.readPositions(held);
+            }
+            gpu.step(steps);
+            gpu.readPositions(gpuPositions);
+            gpu.dispose();
+
+            row = { ...row, ...compare(referencePositions, gpuPositions) };
+            if (mask && held) row.heldDrift = maxDriftOf(mask, held, gpuPositions);
+          } catch (cause) {
+            row = { ...row, error: cause instanceof Error ? cause.message : String(cause) };
+          }
+          rows.push(row);
         }
-        rows.push(row);
-      }
       }
     }
   }
@@ -222,8 +231,12 @@ window.runPullParity = (foldPercent) => {
           continue;
         }
         const fold = fixture.build();
-        const referenceModel = new OrigamiModel(prepareFoldModel(structuredClone(fold), { triangulate: true }));
-        const gpuModel = new OrigamiModel(prepareFoldModel(structuredClone(fold), { triangulate: true }));
+        const referenceModel = new OrigamiModel(
+          prepareFoldModel(structuredClone(fold), { triangulate: true })
+        );
+        const gpuModel = new OrigamiModel(
+          prepareFoldModel(structuredClone(fold), { triangulate: true })
+        );
         const reference = new ReferenceSolver(referenceModel, { foldPercent, integrationType });
         const gpu = new WebglSolver(canvas, gpuModel, { foldPercent, integrationType });
         const { indices, vertexCount } = referenceModel.prepared;
@@ -263,27 +276,47 @@ window.runPullParity = (foldPercent) => {
         const at = centre(referenceModel.positions, far);
         const direction: [number, number, number] = [Math.SQRT1_2, 0, Math.SQRT1_2];
         const rayThrough = (lift: number, side: number) => ({
-          origin: [at[0] - direction[0] * 5 - side, at[1] + lift, at[2] - direction[2] * 5 + side] as [number, number, number],
+          origin: [
+            at[0] - direction[0] * 5 - side,
+            at[1] + lift,
+            at[2] - direction[2] * 5 + side,
+          ] as [number, number, number],
           direction,
         });
         const grip = {
-          nodes: [indices[far * 3]!, indices[far * 3 + 1]!, indices[far * 3 + 2]!] as [number, number, number],
+          nodes: [indices[far * 3]!, indices[far * 3 + 1]!, indices[far * 3 + 2]!] as [
+            number,
+            number,
+            number,
+          ],
           weights: [1 / 3, 1 / 3, 1 / 3] as [number, number, number],
           ray: rayThrough(0.25, 0),
         };
 
-        const compareNow = (phase: PullParityRow['phase'], movedCreases?: PullParityRow['movedCreases']) => {
+        const compareNow = (
+          phase: PullParityRow['phase'],
+          movedCreases?: PullParityRow['movedCreases']
+        ) => {
           gpu.readPositions(now);
           const heldDrift = maxDriftOf(mask, held, now);
           const reference3 = referenceModel.positions.slice(0, vertexCount * 3);
-          rows.push({ ...base, phase, heldDrift, ...compare(reference3, now), ...(movedCreases ? { movedCreases } : {}) });
+          rows.push({
+            ...base,
+            phase,
+            heldDrift,
+            ...compare(reference3, now),
+            ...(movedCreases ? { movedCreases } : {}),
+          });
         };
 
         both((solver) => solver.beginPull(grip));
         both((solver) => solver.step(60));
         compareNow('pulling');
 
-        const kept = { reference: reference.endPull('keep').movedCreases, gpu: gpu.endPull('keep').movedCreases };
+        const kept = {
+          reference: reference.endPull('keep').movedCreases,
+          gpu: gpu.endPull('keep').movedCreases,
+        };
         both((solver) => solver.step(40));
         compareNow('kept', kept);
 
@@ -298,7 +331,12 @@ window.runPullParity = (foldPercent) => {
         compareNow('released');
         gpu.dispose();
       } catch (cause) {
-        rows.push({ ...base, phase: 'pulling', maxAbs: 0, error: cause instanceof Error ? cause.message : String(cause) });
+        rows.push({
+          ...base,
+          phase: 'pulling',
+          maxAbs: 0,
+          error: cause instanceof Error ? cause.message : String(cause),
+        });
       }
     }
   }
@@ -359,7 +397,13 @@ window.runRenderCheck = () => {
       solver.readPositions(positions);
       const center = centroid(positions);
       const radius = boundingRadius(positions, center);
-      const camera = cameraUniforms({ yaw: 0.4, pitch: 0.38, zoom: 1 }, center, radius, RENDER_SIZE, RENDER_SIZE);
+      const camera = cameraUniforms(
+        { yaw: 0.4, pitch: 0.38, zoom: 1 },
+        center,
+        radius,
+        RENDER_SIZE,
+        RENDER_SIZE
+      );
 
       const pixels = solver.renderToImage(camera, RENDER_SETTINGS, RENDER_SIZE, RENDER_SIZE);
       // Strain colour mode must compile and produce a visibly different image;
@@ -387,8 +431,12 @@ window.runRenderCheck = () => {
       // highlight pass must compile and change the picture, and must not leak
       // into a frame drawn without it, which is what an export is.
       const triangleCount = model.prepared.indices.length / 3;
-      solver.setHighlightTriangles(Array.from({ length: Math.ceil(triangleCount / 2) }, (_, t) => t));
-      const highlighted = solver.renderToImage(camera, facesOnly, RENDER_SIZE, RENDER_SIZE, { highlight: true });
+      solver.setHighlightTriangles(
+        Array.from({ length: Math.ceil(triangleCount / 2) }, (_, t) => t)
+      );
+      const highlighted = solver.renderToImage(camera, facesOnly, RENDER_SIZE, RENDER_SIZE, {
+        highlight: true,
+      });
       const unasked = solver.renderToImage(camera, facesOnly, RENDER_SIZE, RENDER_SIZE);
       let highlightDiffers = false;
       let highlightAbsentUnasked = true;
@@ -401,8 +449,11 @@ window.runRenderCheck = () => {
       let covered = 0;
       const colors = new Set<number>();
       for (let i = 0; i < pixels.length; i += 4) {
-        const r = pixels[i]!, g = pixels[i + 1]!, b = pixels[i + 2]!;
-        if (Math.abs(r - bg[0]!) > 6 || Math.abs(g - bg[1]!) > 6 || Math.abs(b - bg[2]!) > 6) covered += 1;
+        const r = pixels[i]!,
+          g = pixels[i + 1]!,
+          b = pixels[i + 2]!;
+        if (Math.abs(r - bg[0]!) > 6 || Math.abs(g - bg[1]!) > 6 || Math.abs(b - bg[2]!) > 6)
+          covered += 1;
         colors.add((r >> 3) | ((g >> 3) << 5) | ((b >> 3) << 10));
       }
       const coverage = covered / (RENDER_SIZE * RENDER_SIZE);
@@ -484,7 +535,8 @@ declare global {
 function farthestTrianglePairMask(model: OrigamiModel): Uint8Array {
   const { indices, vertexCount } = model.prepared;
   const mask = new Uint8Array(vertexCount);
-  for (const t of farthestTrianglePair(model)) for (let corner = 0; corner < 3; corner += 1) mask[indices[t * 3 + corner]!] = 1;
+  for (const t of farthestTrianglePair(model))
+    for (let corner = 0; corner < 3; corner += 1) mask[indices[t * 3 + corner]!] = 1;
   return mask;
 }
 
@@ -493,12 +545,19 @@ function farthestTrianglePair(model: OrigamiModel): [number, number] {
   const rest = model.originalPositions;
   const triangles = indices.length / 3;
   const centre = (t: number, axis: number) =>
-    (rest[indices[t * 3]! * 3 + axis]! + rest[indices[t * 3 + 1]! * 3 + axis]! + rest[indices[t * 3 + 2]! * 3 + axis]!) / 3;
+    (rest[indices[t * 3]! * 3 + axis]! +
+      rest[indices[t * 3 + 1]! * 3 + axis]! +
+      rest[indices[t * 3 + 2]! * 3 + axis]!) /
+    3;
   let best: [number, number] = [0, 0];
   let bestDistance = -1;
   for (let a = 0; a < triangles; a += 1) {
     for (let b = a + 1; b < triangles; b += 1) {
-      const d = Math.hypot(centre(a, 0) - centre(b, 0), centre(a, 1) - centre(b, 1), centre(a, 2) - centre(b, 2));
+      const d = Math.hypot(
+        centre(a, 0) - centre(b, 0),
+        centre(a, 1) - centre(b, 1),
+        centre(a, 2) - centre(b, 2)
+      );
       if (d > bestDistance) {
         bestDistance = d;
         best = [a, b];
@@ -518,7 +577,11 @@ function scriptedPull(model: OrigamiModel, totalSteps: number, fromFraction: num
   const [held, gripped] = farthestTrianglePair(model);
   const mask = new Uint8Array(vertexCount);
   for (let corner = 0; corner < 3; corner += 1) mask[indices[held * 3 + corner]!] = 1;
-  const nodes: [number, number, number] = [indices[gripped * 3]!, indices[gripped * 3 + 1]!, indices[gripped * 3 + 2]!];
+  const nodes: [number, number, number] = [
+    indices[gripped * 3]!,
+    indices[gripped * 3 + 1]!,
+    indices[gripped * 3 + 2]!,
+  ];
   const direction: [number, number, number] = [Math.SQRT1_2, 0, Math.SQRT1_2];
   let started: [number, number, number] | null = null;
   let state: 'waiting' | 'pulling' | 'kept' | 'released' = 'waiting';
@@ -528,15 +591,24 @@ function scriptedPull(model: OrigamiModel, totalSteps: number, fromFraction: num
       const positions = new Float32Array(vertexCount * 3);
       solver.readPositions(positions);
       started = [0, 0, 0];
-      for (const node of nodes) for (let axis = 0; axis < 3; axis += 1) started[axis] += positions[node * 3 + axis]! / 3;
+      for (const node of nodes)
+        for (let axis = 0; axis < 3; axis += 1) started[axis] += positions[node * 3 + axis]! / 3;
       solver.setFixedNodes(mask);
-      solver.beginPull({ nodes, weights: [1 / 3, 1 / 3, 1 / 3], ray: { origin: [...started], direction } });
+      solver.beginPull({
+        nodes,
+        weights: [1 / 3, 1 / 3, 1 / 3],
+        ray: { origin: [...started], direction },
+      });
       state = 'pulling';
     }
     if (state === 'pulling' && started) {
       const progress = Math.min(1, (fraction - fromFraction) / 0.25);
       solver.movePull({
-        origin: [started[0] - 0.3 * progress, started[1] + 0.5 * progress, started[2] + 0.3 * progress],
+        origin: [
+          started[0] - 0.3 * progress,
+          started[1] + 0.5 * progress,
+          started[2] + 0.3 * progress,
+        ],
         direction,
       });
       if (progress >= 1) {
@@ -551,7 +623,18 @@ function scriptedPull(model: OrigamiModel, totalSteps: number, fromFraction: num
   };
 }
 
-window.runStabilitySweep = (fixtureNames, totalSteps, chunk, strainLimit, extraFolds = {}, timeStepScale = 1, fineFrom = Number.POSITIVE_INFINITY, integrationType = 'euler', pinAtFraction = Number.POSITIVE_INFINITY, pullAtFraction = Number.POSITIVE_INFINITY) => {
+window.runStabilitySweep = (
+  fixtureNames,
+  totalSteps,
+  chunk,
+  strainLimit,
+  extraFolds = {},
+  timeStepScale = 1,
+  fineFrom = Number.POSITIVE_INFINITY,
+  integrationType = 'euler',
+  pinAtFraction = Number.POSITIVE_INFINITY,
+  pullAtFraction = Number.POSITIVE_INFINITY
+) => {
   const rows: StabilityRow[] = [];
   const builders: Array<{ name: string; build: () => FoldDocument }> = [
     ...fixtureNames.flatMap((name) => {
@@ -587,7 +670,9 @@ window.runStabilitySweep = (fixtureNames, totalSteps, chunk, strainLimit, extraF
       };
       const pinMaskForRun = Number.isFinite(pinAtFraction) ? farthestTrianglePairMask(model) : null;
       let pinnedYet = false;
-      const pull = Number.isFinite(pullAtFraction) ? scriptedPull(model, totalSteps, pullAtFraction) : null;
+      const pull = Number.isFinite(pullAtFraction)
+        ? scriptedPull(model, totalSteps, pullAtFraction)
+        : null;
 
       try {
         let solver: WebglSolver | ReferenceSolver;
@@ -599,12 +684,16 @@ window.runStabilitySweep = (fixtureNames, totalSteps, chunk, strainLimit, extraF
             rows.push({ ...row, error: 'WebGL2 unsupported' });
             continue;
           }
-          solver = new WebglSolver(canvas, model, { foldPercent: 0, timeStepScale, integrationType });
+          solver = new WebglSolver(canvas, model, {
+            foldPercent: 0,
+            timeStepScale,
+            integrationType,
+          });
         } else {
           solver = new ReferenceSolver(model, { foldPercent: 0, timeStepScale, integrationType });
         }
 
-        for (let done = 0; done < totalSteps; ) {
+        for (let done = 0; done < totalSteps;) {
           const thisChunk = done >= fineFrom ? 1 : chunk;
           // Ramp the fold target across the run, the way playback does.
           const foldPercent = Math.min(100, (done / totalSteps) * 100);
@@ -644,10 +733,13 @@ window.runStabilitySweep = (fixtureNames, totalSteps, chunk, strainLimit, extraF
                 for (let k = 0; k < count * 4; k += 1) {
                   const v = raw[k]!;
                   if (!Number.isFinite(v)) bad = true;
-                  else if (tex === 'u_lastPosition' && Math.abs(v) > maxAbsPos) maxAbsPos = Math.abs(v);
+                  else if (tex === 'u_lastPosition' && Math.abs(v) > maxAbsPos)
+                    maxAbsPos = Math.abs(v);
                 }
                 if (bad) badList.push(tex);
-              } catch { /* texture may not exist */ }
+              } catch {
+                /* texture may not exist */
+              }
             }
             if (badList.length) {
               row.firstBadTexture = badList.join('+');
@@ -694,7 +786,10 @@ function settleGpu(solver: WebglSolver, maxSteps: number): boolean {
 function shapeBytes(shape: SolverShape): Uint8Array {
   const out = new Uint8Array(shape.offsets.byteLength + shape.theta.byteLength);
   out.set(new Uint8Array(shape.offsets.buffer, shape.offsets.byteOffset, shape.offsets.byteLength));
-  out.set(new Uint8Array(shape.theta.buffer, shape.theta.byteOffset, shape.theta.byteLength), shape.offsets.byteLength);
+  out.set(
+    new Uint8Array(shape.theta.buffer, shape.theta.byteOffset, shape.theta.byteLength),
+    shape.offsets.byteLength
+  );
   return out;
 }
 
@@ -717,7 +812,14 @@ function meanMs(calls: number, run: () => void): number {
 window.runShapeChecks = () => {
   const rows: ShapeCheckRow[] = [];
   const settled = new Set(['bird-base', 'miura-8x8']);
-  const sized = ['bird-base', 'miura-8x8', 'miura-32x32', 'boxpleat-24', 'miura-56x56', 'miura-80x80'];
+  const sized = [
+    'bird-base',
+    'miura-8x8',
+    'miura-32x32',
+    'boxpleat-24',
+    'miura-56x56',
+    'miura-80x80',
+  ];
   for (const name of sized) {
     const fixture = FIXTURES.find((candidate) => candidate.name === name);
     if (!fixture) continue;
@@ -733,7 +835,8 @@ window.runShapeChecks = () => {
       };
       const foldPercent = name === 'bird-base' ? 100 : 60;
       const fold = fixture.build();
-      const modelOf = () => new OrigamiModel(prepareFoldModel(structuredClone(fold), { triangulate: true }));
+      const modelOf = () =>
+        new OrigamiModel(prepareFoldModel(structuredClone(fold), { triangulate: true }));
       const model = modelOf();
       const { vertexCount } = model.prepared;
       const creases = model.prepared.creaseParams.length;
@@ -766,7 +869,10 @@ window.runShapeChecks = () => {
         row.roundTrip = sameBytes(shapeBytes(back), shapeBytes(shape));
         const drawn = new Float32Array(vertexCount * 3);
         restored.readPositions(drawn);
-        row.positionsMatch = sameBytes(new Uint8Array(drawn.buffer), new Uint8Array(positions.buffer));
+        row.positionsMatch = sameBytes(
+          new Uint8Array(drawn.buffer),
+          new Uint8Array(positions.buffer)
+        );
 
         if (isSettled) {
           const moved = (solver: WebglSolver) => {
@@ -790,7 +896,9 @@ window.runShapeChecks = () => {
           row.stretch = stretch;
           const after = createSolverShape(vertexCount, creases);
           restored.readShape(after);
-          row.sidesKept = shape.theta.every((theta, crease) => Math.sign(after.theta[crease]!) === Math.sign(theta));
+          row.sidesKept = shape.theta.every(
+            (theta, crease) => Math.sign(after.theta[crease]!) === Math.sign(theta)
+          );
         }
       } catch (cause) {
         row.error = cause instanceof Error ? cause.message : String(cause);

@@ -2,6 +2,7 @@
   "actions": {
     "undo": "撤销"
   },
+  "back": "返回",
   "cancel": "取消",
   "capability": {
     "absorbAllStrainIntoLengths": "将所有张力吸收到边长中",
@@ -75,11 +76,13 @@
     "copyDiagramAnnotationFirst": "粘贴前请先复制一个标注",
     "copySelectedCpLines": "复制所选折痕图线",
     "copySelectedDiagramAnnotation": "复制所选标注",
+    "copySelectedDiagramAnnotations": "复制所有所选标注",
     "copySelectedTreeParts": "复制所选树部件",
     "copyTreePartsBeforePasting": "粘贴前请先复制树部件",
     "creasePatternBuildRunning": "折痕图正在生成中",
     "cut": "剪切",
     "cutSelectedDiagramAnnotation": "剪切所选标注",
+    "cutSelectedDiagramAnnotations": "剪切所有所选标注",
     "cutSelectedTreeParts": "剪切所选树部件",
     "deleteExtraVertices": "删除多余顶点",
     "deleteExtraVerticesIgnoreType": "删除多余顶点（忽略类型）",
@@ -90,8 +93,10 @@
     "deleteSelectedCpLinesLabel": "删除所选 CP 线",
     "deleteSelectedCpPoints": "删除所选折痕图点",
     "deleteSelectedDiagramAnnotation": "删除所选标注",
+    "deleteSelectedDiagramAnnotations": "删除所有所选标注",
     "deleteSelectedDiagramNode": "删除所选节点",
     "deleteSelectedDiagramStep": "删除所选步骤",
+    "deleteSelectedDiagramSteps": "删除所有所选步骤",
     "deleteSelectedLineType": "删除所选线型...",
     "deleteSelectedTreeParts": "删除所选树部件",
     "deselectAll": "取消全选",
@@ -111,7 +116,9 @@
     "exportCreasePatternPng": "导出折痕图 PNG",
     "exportCreasePatternSvg": "导出折痕图 SVG",
     "exportDiagram": "导出图解...",
-    "exportDiagramHint": "将图解导出为 PDF、单个 SVG 或每一步的文件",
+    "exportDiagramHint": "将图解导出为 PDF、单个 SVG、每一步的文件或视频",
+    "exportDiagramVideo": "导出图解视频...",
+    "exportDiagramVideoHint": "将图解导出为 MP4 视频，依次展示各个步骤",
     "exportEditableCpAsCp": "将可编辑折痕图导出为 CP",
     "exportEditableCpAsOrh": "将可编辑折痕图导出为旧版 Oriedita/Orihime ORH 文档",
     "exportEditableCpAsOri": "将可编辑折痕图导出为 Oriedita ORI 文档",
@@ -138,16 +145,20 @@
     "flipVertical": "垂直翻转",
     "fold": "折叠",
     "foldDeleteStep": "删除步骤",
+    "foldDrawPattern": "绘制图样...",
+    "foldExport": "导出序列...",
     "foldExportFold": "导出 FOLD...",
     "foldExportFoldHint": "将显示的步骤导出为一个 FOLD 文件，每步一帧",
+    "foldExportHint": "将显示的步骤导出为视频、每步一张图或一个 FOLD 文件",
     "foldExportStep": "导出此步骤...",
     "foldExportStepHint": "将屏幕上步骤的折痕图导出为 SVG 或 PNG",
     "foldExportSteps": "导出步骤...",
     "foldExportStepsHint": "将每个步骤的折痕图导出为一个 ZIP",
+    "foldExportVideo": "导出视频...",
+    "foldExportVideoHint": "将显示的步骤导出为 MP4 视频，展示纸张的折叠过程",
     "foldGoToStep": "请先转到一个步骤再导出",
     "foldImportCp": "导入 CP...",
     "foldImportCpHint": "添加一步，把纸按折痕图折叠",
-    "foldImportPolygon": "导入 CP 需要正方形或长方形的纸。",
     "foldImportSampleHint": "添加一步，把纸按示例折痕图折叠",
     "foldMountain": "山折",
     "foldNoStartingFigure": "请先在编辑中把折痕图折平",
@@ -223,6 +234,7 @@
     "paste": "粘贴",
     "pasteCopiedCpLines": "粘贴已复制的折痕图线",
     "pasteCopiedDiagramAnnotation": "粘贴已复制的标注",
+    "pasteCopiedDiagramAnnotations": "粘贴所有已复制的标注",
     "pasteCopiedTreeParts": "粘贴已复制的树部件",
     "perturbAllNodes": "扰动所有节点",
     "perturbAllNodesReason": "扰动所有节点",
@@ -241,6 +253,7 @@
     "redoNextDiagramEdit": "重做下一次图解编辑",
     "redoNextFoldEdit": "重做折叠序列的下一次更改",
     "redoNextTreeEdit": "重做下一步树编辑",
+    "redoToolEdit": "重做用当前工具所做的下一步更改",
     "references": "参考",
     "relieveAllStrain": "缓解所有张力",
     "relieveStrain": "缓解张力",
@@ -264,6 +277,8 @@
     "rotateSelectedCpLinesRight": "向右旋转所选折痕图线",
     "save": "保存",
     "saveAs": "另存为...",
+    "saveCopy": "保存副本...",
+    "saveCopyToNewFile": "将副本保存为新文件，并继续编辑当前文件",
     "saveEditableCpAsNewProject": "将可编辑折痕图另存为新的 Ori Studio 项目",
     "saveEditableCpAsProject": "将可编辑折痕图保存为 Ori Studio 项目",
     "saveProject": "保存 Ori Studio 项目",
@@ -271,6 +286,11 @@
     "scaleEdgeLengths": "缩放边长...",
     "scaleSelectedEdgeLengths": "缩放所选边长",
     "selectAll": "全选",
+    "selectAllDiagramAnnotations": "选择此步骤上的所有标注",
+    "selectAllDiagramSteps": "选择所有步骤和翻转",
+    "selectAllInStepsView": "全选在步骤视图和“标注”中可用",
+    "selectAllNoDiagramAnnotations": "请先在此步骤上绘制",
+    "selectAllNoDiagramSteps": "请先向图解添加一个步骤",
     "selectByIndex": "按索引选择...",
     "selectCirclesOrAuxLinesFirst": "请先选择一个或多个圆或辅助线",
     "selectCorridorFacets": "选择走廊面",
@@ -309,6 +329,7 @@
     "takeRotate": "使用旋转工具：将模型旋转一部分圈数或精确角度，作为单独的一步",
     "toggleMountainValley": "切换山折/谷折",
     "toggleSelectedMountainValleyLines": "切换所选山折和谷折线",
+    "toolHeld": "请先完成或取消当前工具",
     "treeEditsRequireTree": "编辑树需要树文档",
     "treeMaker4ExportRequiresTree": "导出 TreeMaker 4 需要树文档",
     "treeMaker5ExportRequiresTree": "导出 TreeMaker 5 需要树文档",
@@ -317,7 +338,8 @@
     "undoLastCpEdit": "撤销上一步折痕图编辑",
     "undoLastDiagramEdit": "撤销上一次图解编辑",
     "undoLastFoldEdit": "撤销折叠序列的上一次更改",
-    "undoLastTreeEdit": "撤销上一步树编辑"
+    "undoLastTreeEdit": "撤销上一步树编辑",
+    "undoToolEdit": "撤销用当前工具所做的上一步更改"
   },
   "close": "关闭",
   "colorField": {
@@ -347,10 +369,11 @@
     "otherPlatforms": "其他平台"
   },
   "fieldRow": {
+    "mixed": "混合",
     "overridden": "已覆盖"
   },
   "fileDrop": {
-    "importCreasePattern": "拖放折痕图以导入",
+    "importCreasePattern": "拖放一个或多个折痕图以导入",
     "open": "拖放以打开",
     "openOrImport": "拖放以打开或导入"
   },
@@ -384,7 +407,8 @@
     "increase": "增大{{label}}"
   },
   "startFigure": {
-    "credit": "设计者：<2>Brandon Wong</2>"
+    "designedBy": "设计者：<0>{{designer}}</0>",
+    "diagram": "在 {{site}} 获取图解"
   },
   "toolbar": {
     "discord": "加入 Discord",

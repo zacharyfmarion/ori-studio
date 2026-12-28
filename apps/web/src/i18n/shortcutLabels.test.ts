@@ -28,8 +28,27 @@ describe('shortcutActionLabel', () => {
     expect(shortcutCategoryLabel(keyOf, 'Diagram')).toBe('tools:diagram.categoryLabel');
   });
 
+  it('names the folded pane’s 3D views from the catalogue, Home as the top view', () => {
+    const label = (id: 'fold.topView' | 'fold.resetView' | 'fold.facePaper') =>
+      shortcutActionLabel(keyOf, getShortcutDefinition(id)!);
+    expect(label('fold.topView')).toBe('tools:fold.keys.topView');
+    expect(label('fold.resetView')).toBe('tools:fold.keys.resetView');
+    expect(label('fold.facePaper')).toBe('tools:fold.keys.facePaper');
+    // The registry's own English, which the list falls back to before the catalogue loads.
+    expect(getShortcutDefinition('fold.topView')!.label).toBe('Top View');
+  });
+
+  it('names the 3D Rotate window’s Set upright with Edit’s words, bindable with no default key', () => {
+    const definition = getShortcutDefinition('fold.setUpright')!;
+    expect(shortcutActionLabel(keyOf, definition)).toBe('panels:simulator.setUpright');
+    expect(definition.scope).toBe('fold');
+    expect(definition.defaultChords).toEqual([]);
+  });
+
   it('names every placement key on the pages, and its scope, from the catalogue', () => {
-    const placement = SHORTCUT_DEFINITIONS.filter((definition) => definition.scope === 'diagram-place');
+    const placement = SHORTCUT_DEFINITIONS.filter(
+      (definition) => definition.scope === 'diagram-place'
+    );
     expect(placement.length).toBe(9);
     for (const definition of placement) {
       expect(shortcutActionLabel(keyOf, definition)).toBe(`tools:${definition.id}`);

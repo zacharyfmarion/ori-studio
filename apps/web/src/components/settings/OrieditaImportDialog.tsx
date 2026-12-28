@@ -23,6 +23,7 @@ import { getFileService } from '../../platform/fileService';
 import { useShortcutStore } from '../../store/shortcutStore';
 import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
+import styles from './OrieditaImportDialog.module.css';
 
 /**
  * Import the keyboard from an Oriedita `.oriconfig` export.
@@ -97,7 +98,10 @@ function rejectReasonText(t: TFunction, reason: KeyStrokeRejectReason): string {
         'Fires when the key is let go, which Ori Studio does not do.'
       );
     case 'alt-graph-not-supported':
-      return t('dialogs:orieditaImport.reason.altGraph', 'Uses AltGr, which Ori Studio cannot match.');
+      return t(
+        'dialogs:orieditaImport.reason.altGraph',
+        'Uses AltGr, which Ori Studio cannot match.'
+      );
     case 'shift-non-letter-unrepresentable':
       return t(
         'dialogs:orieditaImport.reason.shiftNonLetter',
@@ -233,9 +237,9 @@ function PlanRow({
   // blocker may actually be unbound, so the dialog never has to ask again.
   const offer = row.detail.evictionOffer;
   return (
-    <div className="settings-shortcuts__row oriedita-import__row">
-      <div className="oriedita-import__copy">
-        <span className="oriedita-import__action">
+    <div className={styles.row} data-import-row="">
+      <div className={styles.copy}>
+        <span className={styles.action} data-row-part="action">
           {actionLabel(t, row.shortcutId, row.orieditaAction)}
         </span>
         {/*
@@ -244,14 +248,14 @@ function PlanRow({
           read as neither part of the explanation nor part of the row's actions —
           quiet enough to miss, and detached from the reason someone would want it.
         */}
-        <span className="oriedita-import__note">
+        <span className={styles.note} data-row-part="note">
           {rowNote(t, row)}
           {offer && (
             <>
               {' '}
               <button
                 type="button"
-                className="oriedita-import__use-anyway"
+                className={styles.useAnyway}
                 aria-label={t(
                   'dialogs:orieditaImport.useAnywayLabel',
                   'Use this key anyway, leaving {{action}} unassigned',
@@ -267,7 +271,7 @@ function PlanRow({
           )}
         </span>
       </div>
-      <span className="oriedita-import__chord">
+      <span className={styles.chord} data-row-part="chord">
         {row.outcome.kind === 'apply'
           ? formatKeyChord(row.outcome.chord)
           : // Nothing parsed, so the file's own text is all there is to show; it is
@@ -292,12 +296,12 @@ function PlanSection({
 }) {
   if (rows.length === 0) return null;
   return (
-    <section className="settings-section">
-      <div className="settings-section__header">
-        <h3 className="settings-section__title">{title}</h3>
+    <section className={styles.section}>
+      <div className={styles.sectionHead}>
+        <h3 className={styles.sectionTitle}>{title}</h3>
         {action}
       </div>
-      <div className="settings-shortcuts__table">
+      <div className={styles.table}>
         {rows.map((row) => (
           <PlanRow key={row.orieditaAction} row={row} onUseAnyway={onUseAnyway} />
         ))}
@@ -322,23 +326,20 @@ function UnbindSection({
   const { t } = useTranslation();
   if (evictions.length === 0) return null;
   return (
-    <section className="settings-section">
-      <h3 className="settings-section__title">
+    <section className={styles.section}>
+      <h3 className={styles.sectionTitle}>
         {t('dialogs:orieditaImport.willUnbind', 'Will be unbound ({{count}})', {
           count: evictions.length,
         })}
       </h3>
-      <div className="settings-shortcuts__table">
+      <div className={styles.table}>
         {evictions.map((eviction) => (
-          <div
-            key={eviction.evictedId}
-            className="settings-shortcuts__row oriedita-import__row"
-          >
-            <div className="oriedita-import__copy">
-              <span className="oriedita-import__action">
+          <div key={eviction.evictedId} className={styles.row} data-import-row="">
+            <div className={styles.copy}>
+              <span className={styles.action} data-row-part="action">
                 {actionLabel(t, eviction.evictedId, eviction.evictedLabel)}
               </span>
-              <span className="oriedita-import__note">
+              <span className={styles.note} data-row-part="note">
                 {t(
                   'dialogs:orieditaImport.unbindNote',
                   'Gives up this key to {{takenBy}}, and is left unassigned.',
@@ -351,7 +352,9 @@ function UnbindSection({
                 </Button>
               </div>
             </div>
-            <span className="oriedita-import__chord">{formatKeyChord(eviction.chord)}</span>
+            <span className={styles.chord} data-row-part="chord">
+              {formatKeyChord(eviction.chord)}
+            </span>
           </div>
         ))}
       </div>
@@ -547,13 +550,13 @@ export function OrieditaImportDialog({ onClose }: { onClose: () => void }) {
     >
       <div
         role="document"
-        className="simple-modal__document oriedita-import"
+        className={`simple-modal__document ${styles.dialog}`}
         /* Width follows the stage — a one-line prompt should not wear the width
-           the review table needs. See `.oriedita-import` in theme.css. */
+           the review table needs. */
         data-stage={stage.kind}
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <header className="simple-modal__header">
+        <header className={`simple-modal__header ${styles.header}`}>
           <span>
             <Keyboard size={15} aria-hidden="true" />
             {t('dialogs:orieditaImport.title', 'Import Oriedita Shortcuts')}
@@ -567,7 +570,7 @@ export function OrieditaImportDialog({ onClose }: { onClose: () => void }) {
           </IconButton>
         </header>
 
-        <div className="simple-modal__body oriedita-import__body">
+        <div className={`simple-modal__body ${styles.body}`}>
           {stage.kind !== 'review' && (
             <>
               <p className="simple-modal__message">
@@ -586,7 +589,7 @@ export function OrieditaImportDialog({ onClose }: { onClose: () => void }) {
 
           {stage.kind === 'review' && plan && (
             <>
-              <section className="settings-section">
+              <section className={styles.section}>
                 <p className="simple-modal__meta">
                   {stage.hotkeys.size === 0
                     ? t(
@@ -595,7 +598,7 @@ export function OrieditaImportDialog({ onClose }: { onClose: () => void }) {
                       )
                     : t(
                         'dialogs:orieditaImport.summary',
-                        "This applies the hotkeys you changed in Oriedita. Every other shortcut keeps the key it has now — to move the whole keyboard, turn on Oriedita defaults in Settings ▸ Shortcuts."
+                        'This applies the hotkeys you changed in Oriedita. Every other shortcut keeps the key it has now — to move the whole keyboard, turn on Oriedita defaults in Settings ▸ Shortcuts.'
                       )}
                 </p>
               </section>
@@ -628,7 +631,8 @@ export function OrieditaImportDialog({ onClose }: { onClose: () => void }) {
                   offered.length > 1 ? (
                     <button
                       type="button"
-                      className="oriedita-import__use-anyway oriedita-import__use-anyway--all"
+                      className={styles.useAnyway}
+                      data-all=""
                       onClick={allowEveryEviction}
                       /* The visible label carries no count on purpose: a chain of
                          offers can free more rows than are showing one right now,
@@ -647,7 +651,7 @@ export function OrieditaImportDialog({ onClose }: { onClose: () => void }) {
           )}
         </div>
 
-        <footer className="simple-modal__footer">
+        <footer className={`simple-modal__footer ${styles.footer}`}>
           <Button size="sm" variant="ghost" onClick={onClose}>
             {t('dialogs:common.cancel', 'Cancel')}
           </Button>

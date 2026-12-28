@@ -1,5 +1,5 @@
 import {
-  importedCreasePatternFormat,
+  creasePatternFileFormat,
   NATIVE_PROJECT_EXTENSION,
   type ImportedCreasePatternFormat,
 } from './fileFormats';
@@ -16,8 +16,7 @@ export { OPENABLE_FILE_EXTENSIONS } from './fileFormats';
  * maps `.ori` to `com.olympus.raw-image`, so a browser reports
  * `image/x-olympus-orf` for an Oriedita crease pattern. The extension is both
  * the reliable signal and the one every other file route in the app keys off
- * (`isNativeProjectFilename`, `isCreasePatternFilename`,
- * `importedCreasePatternFormat`).
+ * (`isNativeProjectFilename`, `creasePatternFileFormat`).
  */
 export type DroppedFileKind =
   | { kind: 'project' }
@@ -27,7 +26,6 @@ export type DroppedFileKind =
   | { kind: 'image' }
   | { kind: 'unsupported' };
 
-const CREASE_PATTERN_EXTENSIONS = new Set(['fold', 'cp', 'ori', 'orh']);
 const TREE_EXTENSIONS = new Set(['tmd', 'tmd4', 'tmd5']);
 
 /** Lowercased extension without the dot, or `''` when the name carries none. */
@@ -43,9 +41,8 @@ export function classifyDroppedFile(file: File): DroppedFileKind {
   if (extension === NATIVE_PROJECT_EXTENSION) return { kind: 'project' };
   if (extension === 'bps') return { kind: 'box-pleat' };
   if (TREE_EXTENSIONS.has(extension)) return { kind: 'tree' };
-  if (CREASE_PATTERN_EXTENSIONS.has(extension)) {
-    return { kind: 'crease-pattern', format: importedCreasePatternFormat(file.name) };
-  }
+  const format = creasePatternFileFormat(file.name);
+  if (format) return { kind: 'crease-pattern', format };
   // Then MIME, which is all there is to go on for an image: a photo can carry
   // any extension, or none. It must name a format that can actually be decoded —
   // see `isDecodableImageType`. SVG alone is also known by its extension, as it

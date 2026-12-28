@@ -15,13 +15,23 @@ import { SettingsModal } from './components/SettingsModal';
 import { PaperExportModal } from './components/paperExport/PaperExportModal';
 import { DiagramExportModal } from './components/diagram/DiagramExportModal';
 import { DiagramReferencesModal } from './components/diagram/DiagramReferencesBrowser';
+import { DiagramFoldLinesQuestion } from './components/diagram/DiagramFoldLinesQuestion';
 import { DiagramFoldModal } from './components/diagram/DiagramFoldModal';
-import { FoldImportOverlay } from './components/fold/FoldGate';
+import {
+  FoldExportOverlay,
+  FoldImportOverlay,
+  FoldInsertOverlay,
+} from './components/fold/FoldGate';
+import { CpEditorMount } from './components/cp-editor/CpEditorMount';
+import { LayerOrderDialogMount } from './components/layer-order/LayerOrderDialogMount';
+import { isLayerOrderDialogOpen } from './layer-order/dialog/layerOrderDialogGateway';
 import { SheetLayer } from './components/SheetLayer';
+import { TOAST_OFFSET, TOAST_OFFSET_ON_PHONE } from './components/ui/toastLift';
 import { TooltipProvider } from './components/ui/Tooltip';
 import { handleMenuAction } from './commands/menuActions';
 import { useTauriOpenedFiles } from './hooks/useTauriOpenedFiles';
 import { useWindowTitle } from './hooks/useWindowTitle';
+import { installFocusOriginTracker } from './keyboard/focusOrigin';
 import { installHeldModifierTracker } from './keyboard/heldModifiers';
 import { installAppKeyboardListener } from './lib/appKeyboard';
 import { registerWorkerFailureSink, workerErrorCode } from './lib/workerDiagnostics';
@@ -139,7 +149,10 @@ export default function App() {
           const path = currentPath();
           return path !== null && sitePageForPath(path) !== null;
         },
-        isCommandDialogOpen: () => useCommandDialogStore.getState().dialog !== null,
+        // A Layer order dialog the Export dialog opened (it steps aside, still pending) owns
+        // the keys: its Undo and Redo reach its history through the barrier route.
+        isCommandDialogOpen: () =>
+          useCommandDialogStore.getState().dialog !== null && !isLayerOrderDialogOpen(),
         getActiveEditingContext: () => useWorkspaceStore.getState().activeEditingContext,
         getSelection: () => selectSelection(useWorkspaceStore.getState()),
         handleMenuAction,
@@ -155,6 +168,9 @@ export default function App() {
   // sample, not an event they handle -- so they track alongside the shortcut
   // dispatcher rather than through it.
   useEffect(() => installHeldModifierTracker(), []);
+  // How focus arrived, for a surface that leaves a key to the focused control
+  // only when the keyboard put focus there (Fold's Enter).
+  useEffect(() => installFocusOriginTracker(), []);
 
   const handleOpenedFilePath = useCallback(
     async (path: string) => {
@@ -185,9 +201,30 @@ export default function App() {
       <OverlayErrorBoundary id="diagram-fold">
         <DiagramFoldModal />
       </OverlayErrorBoundary>
+      {/* The crease pattern editor, from the Diagram and from Fold. What Fold asks to land the
+          drawing, an insert's review or a layer order, comes up over it. */}
+      <OverlayErrorBoundary id="cp-editor">
+        <CpEditorMount />
+      </OverlayErrorBoundary>
       {/* Fold's Import CP, under every other modal for the same reason. */}
       <OverlayErrorBoundary id="fold-import">
         <FoldImportOverlay />
+      </OverlayErrorBoundary>
+      {/* What an insert asks when its step has no window of its own: a turn, or Import CP,
+          which steps aside while its insert runs. Over Fold only, so under every other modal. */}
+      <OverlayErrorBoundary id="fold-insert">
+        <FoldInsertOverlay />
+      </OverlayErrorBoundary>
+      {/* Layer order, from Edit's figures, the Diagram's steps and Pose, under
+          every other modal for the same reason. Nothing until a host opens it
+          (`layer-order/dialog/layerOrderDialogGateway.ts`). */}
+      <OverlayErrorBoundary id="layer-order">
+        <LayerOrderDialogMount />
+      </OverlayErrorBoundary>
+      {/* Whether to draw fold lines at all, over the Diagram only, once the crease pattern
+          editor has closed. */}
+      <OverlayErrorBoundary id="diagram-fold-lines">
+        <DiagramFoldLinesQuestion />
       </OverlayErrorBoundary>
       <OverlayErrorBoundary id="help">
         <HelpModal />
@@ -211,6 +248,9 @@ export default function App() {
       <OverlayErrorBoundary id="diagram-export">
         <DiagramExportModal />
       </OverlayErrorBoundary>
+      <OverlayErrorBoundary id="fold-export">
+        <FoldExportOverlay />
+      </OverlayErrorBoundary>
       <OverlayErrorBoundary id="settings">
         <SettingsModal />
       </OverlayErrorBoundary>
@@ -230,6 +270,8 @@ export default function App() {
       <Toaster
         theme={toasterTheme}
         position="bottom-right"
+        offset={TOAST_OFFSET}
+        mobileOffset={TOAST_OFFSET_ON_PHONE}
         closeButton
         richColors
         visibleToasts={5}

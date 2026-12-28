@@ -1,0 +1,153 @@
+/* A colour of a paper style (PaperColorEditor.tsx): swatches, then its hex and More…. */
+.editor {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(8, auto);
+  justify-content: space-between;
+  gap: 8px 0;
+  /* The dots line up with the fields under them, not the room to press round each. */
+  margin: 0 -3px;
+}
+
+.swatch {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.swatch > span {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  /* Its edge, against the panel of any theme. */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 22%, transparent);
+  transition: transform 0.12s;
+  forced-color-adjust: none;
+}
+
+/* Not under a finger: a touch screen keeps the last place pressed hovered, whatever is there next. */
+@media (hover: hover) {
+  .swatch:hover > span {
+    transform: scale(1.14);
+  }
+}
+
+.swatch:focus {
+  outline: none;
+}
+
+.swatch[aria-pressed='true'] > span,
+.swatch:focus-visible > span {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+/* The keyboard is on the one that is picked. */
+.swatch[aria-pressed='true']:focus-visible {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-primary) 55%, transparent);
+}
+
+.other {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hex {
+  width: 92px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.hex:focus {
+  border-color: var(--accent-primary);
+  outline: none;
+}
+
+.more {
+  position: relative;
+  display: grid;
+}
+
+.more > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .swatch > span {
+    transition: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .swatches {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+
+  .swatch {
+    width: 100%;
+    height: var(--touch-target);
+  }
+}
+
+/* WINDOW_FULL_SCREEN_QUERY (ui/ModalFrame.tsx). */
+@media (max-width: 720px), (max-height: 500px) {
+  .editor {
+    gap: 14px;
+  }
+
+  .swatches {
+    grid-template-columns: repeat(8, minmax(0, 44px));
+    gap: 4px 0;
+    margin: 0 -5px;
+  }
+
+  .swatch {
+    width: 100%;
+    height: 44px;
+  }
+
+  .swatch > span {
+    width: 31px;
+    height: 31px;
+  }
+
+  .other {
+    gap: 8px;
+  }
+
+  .hex {
+    width: 118px;
+    height: var(--touch-target);
+    font-size: 16px;
+  }
+
+  .more {
+    flex: 1;
+  }
+}

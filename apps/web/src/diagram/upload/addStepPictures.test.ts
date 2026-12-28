@@ -16,7 +16,11 @@ vi.mock('../../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../analytics')>()),
   ...analytics,
 }));
-const toasts = vi.hoisted(() => ({ error: vi.fn(), loading: vi.fn(() => 'progress'), dismiss: vi.fn() }));
+const toasts = vi.hoisted(() => ({
+  error: vi.fn(),
+  loading: vi.fn(() => 'progress'),
+  dismiss: vi.fn(),
+}));
 vi.mock('sonner', () => ({ toast: toasts }));
 
 const initialState = useWorkspaceStore.getInitialState();
@@ -64,7 +68,12 @@ describe('addStepPictures', () => {
     expect(state().diagramHistory.past).toHaveLength(1);
     expect(analytics.trackDiagramStepAdded).toHaveBeenCalledTimes(3);
     expect(analytics.trackDiagramStepAdded).toHaveBeenCalledWith('svg', 'batch');
-    expect(analytics.trackDiagramPictureUploaded).toHaveBeenCalledWith('svg', 'ok', expect.any(Number), 3);
+    expect(analytics.trackDiagramPictureUploaded).toHaveBeenCalledWith(
+      'svg',
+      'ok',
+      expect.any(Number),
+      3
+    );
     expect(toasts.error).not.toHaveBeenCalled();
   });
 
@@ -80,9 +89,17 @@ describe('addStepPictures', () => {
     ]);
     expect(stepSides()).toEqual([10]);
     expect(analytics.trackDiagramStepAdded).toHaveBeenCalledWith('svg', 'drop');
-    expect(analytics.trackDiagramPictureUploaded).toHaveBeenCalledWith('other', 'unsupported', 5, 3);
+    expect(analytics.trackDiagramPictureUploaded).toHaveBeenCalledWith(
+      'other',
+      'unsupported',
+      5,
+      3
+    );
     expect(toasts.error).toHaveBeenCalledOnce();
-    const [title, options] = toasts.error.mock.calls[0] as unknown as [string, { description: string }];
+    const [title, options] = toasts.error.mock.calls[0] as unknown as [
+      string,
+      { description: string },
+    ];
     expect(title).toBe('2 pictures couldn’t be added');
     expect(options.description).toContain('broken.svg');
     expect(options.description).toContain('notes.txt');
@@ -119,7 +136,9 @@ describe('addStepPictures', () => {
       read: async () => {
         // A click on another card while the file is read.
         state().selectDiagramStep(second);
-        return new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="3" height="3"/>');
+        return new TextEncoder().encode(
+          '<svg xmlns="http://www.w3.org/2000/svg" width="3" height="3"/>'
+        );
       },
     };
     await addStepPictures([slow], { via: 'drop', dependencies: dependencies() });
@@ -135,7 +154,9 @@ describe('addStepPictures', () => {
       read: async () => {
         // A project opened while the file was being read.
         state().installDiagram(null);
-        return new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="3" height="3"/>');
+        return new TextEncoder().encode(
+          '<svg xmlns="http://www.w3.org/2000/svg" width="3" height="3"/>'
+        );
       },
     };
     expect(await addStepPictures([slow], { via: 'pick', dependencies: dependencies() })).toBeNull();
@@ -144,7 +165,9 @@ describe('addStepPictures', () => {
 
   it('does nothing to a read-only diagram', async () => {
     useWorkspaceStore.setState({ diagramReadOnly: true });
-    expect(await addStepPictures([svgFile('a.svg')], { via: 'pick', dependencies: dependencies() })).toBeNull();
+    expect(
+      await addStepPictures([svgFile('a.svg')], { via: 'pick', dependencies: dependencies() })
+    ).toBeNull();
     expect(analytics.trackDiagramPictureUploaded).not.toHaveBeenCalled();
   });
 
@@ -153,9 +176,18 @@ describe('addStepPictures', () => {
       'flowed.svg',
       '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><flowRoot><flowPara>Hi</flowPara></flowRoot></svg>'
     );
-    await addStepPictures([flowed], { via: 'pick', dependencies: dependencies(), newId: sequentialIds() });
+    await addStepPictures([flowed], {
+      via: 'pick',
+      dependencies: dependencies(),
+      newId: sequentialIds(),
+    });
     expect(state().diagramPictureNotices).toEqual({ 'asset-1': ['flowed-text'] });
-    expect(analytics.trackDiagramPictureUploaded).toHaveBeenCalledWith('svg', 'flattened', expect.any(Number), 1);
+    expect(analytics.trackDiagramPictureUploaded).toHaveBeenCalledWith(
+      'svg',
+      'flattened',
+      expect.any(Number),
+      1
+    );
   });
 
   it('titles the picker for what it does to the step', async () => {

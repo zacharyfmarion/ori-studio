@@ -24,6 +24,7 @@ export function useAnnotateToolHint(step: DiagramStep): AnnotateToolHint | null 
   const coarse = useIsCoarsePointerSurface();
   const tool = useAnnotateToolInHand(step);
   const circleMode = useSettingsStore((state) => state.diagramAnnotateCircleMode);
+  const lineMode = useSettingsStore((state) => state.diagramAnnotateLineMode);
   const selectedId = useWorkspaceStore((state) => state.diagramSelectedAnnotationId);
   const selected = step.annotations.find((annotation) => annotation.id === selectedId);
   const selectedKind = selected && isKnownAnnotation(selected) ? selected.kind : null;
@@ -38,8 +39,9 @@ export function useAnnotateToolHint(step: DiagramStep): AnnotateToolHint | null 
         { coarse, primary: primaryModifierLabel(), alt: altModifierLabel() },
         progress,
         notice,
-        circleMode
+        circleMode,
+        lineMode
       ),
-    [t, tool, selectedKind, coarse, progress, notice, circleMode]
+    [t, tool, selectedKind, coarse, progress, notice, circleMode, lineMode]
   );
 }

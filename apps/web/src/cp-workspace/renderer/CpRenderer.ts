@@ -3,6 +3,7 @@ import type { CpSuppressionRegion } from '../annotations/suppressionRegion';
 import type {
   FillGeometry,
   FoldedGeometry,
+  InstanceRun,
   MarkerGeometry,
   PointGeometry,
   Rgba,
@@ -35,6 +36,15 @@ export interface CpRenderer {
    * of the moved lines follow them without a full scene re-upload.
    */
   setPoints(points: PointGeometry): void;
+  /**
+   * Show `strokes` again after only the instances in `runs` changed: what a
+   * move preview or a highlight does to the buffers it built, on each pointer
+   * move. Uploads just those runs when `strokes` is the geometry last shown, and
+   * all of it, as {@link setStrokes} does, when it is not.
+   */
+  updateStrokes(strokes: StrokeGeometry, runs: readonly InstanceRun[]): void;
+  /** {@link updateStrokes} for the point buffer. */
+  updatePoints(points: PointGeometry, runs: readonly InstanceRun[]): void;
   /**
    * Replace only the folded-figure buffers (fills + edge strokes), leaving creases
    * and points untouched. Used to preview a folded form being scaled during a
@@ -79,6 +89,13 @@ export interface CpRenderer {
    * a sheet the same colour as its ground needs no quad.
    */
   setSheetFill(fill: FillGeometry | null): void;
+  /**
+   * Marks on the sheet, drawn over {@link setSheetFill} and under everything
+   * else, the creases included: a tint that moves with the pointer while the
+   * sheet's own fill stays put, so a hover re-uploads only its own few faces
+   * and never veils a crease. `null` clears it.
+   */
+  setSheetMarks(fills: FillGeometry | null): void;
   /**
    * Imported `.fold` folded-form frames (fills + strokes in SVG user coordinates),
    * placed reference figures drawn with the folded figures. `null` clears them.

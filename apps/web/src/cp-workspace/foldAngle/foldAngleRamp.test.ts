@@ -26,8 +26,7 @@ function lab([r, g, b]: Rgba): [number, number, number] {
 
 const lightness = (c: Rgba) => lab(c)[0];
 const chroma = (c: Rgba) => Math.hypot(lab(c)[1], lab(c)[2]);
-const deltaE = (a: Rgba, b: Rgba) =>
-  Math.hypot(...lab(a).map((v, i) => v - lab(b)[i]));
+const deltaE = (a: Rgba, b: Rgba) => Math.hypot(...lab(a).map((v, i) => v - lab(b)[i]));
 
 const ANGLES = [180, 135, 120, 90, 60, 45, 20, 0];
 

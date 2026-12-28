@@ -3,7 +3,11 @@ import type { AppStatus, DocumentMode, Selection } from './sampleProject';
 import type { EditingContext } from '../workspaces/editingContext';
 import { getMenuBarDef } from '../menus/menuDefinition';
 import { menuHasVisibleItems } from '../menus/menuVisibility';
-import { getNextDocumentAction, getWorkspaceCapabilities, type WorkspaceCapabilityInput } from './workspaceCapabilities';
+import {
+  getNextDocumentAction,
+  getWorkspaceCapabilities,
+  type WorkspaceCapabilityInput,
+} from './workspaceCapabilities';
 
 const treeSelection: Selection = { kind: 'tree' };
 
@@ -32,10 +36,13 @@ function capabilities({
   diagramStepCount = 0,
   hasDeletableDiagramSelection = false,
   diagramDeleteTarget = 'step',
+  canSelectAllDiagramSteps,
+  canSelectAllDiagramMarks,
   canCopyDiagramAnnotation = false,
   canPasteDiagramAnnotations = false,
   historyPastCount = 0,
   historyFutureCount = 0,
+  toolHistory,
   clipboard = null,
   selection = treeSelection,
   cpDetectAvailable,
@@ -65,11 +72,14 @@ function capabilities({
   hasProjectDocument?: boolean;
   diagramStepCount?: number;
   hasDeletableDiagramSelection?: boolean;
-  diagramDeleteTarget?: 'step' | 'annotation' | 'node';
+  diagramDeleteTarget?: WorkspaceCapabilityInput['diagramDeleteTarget'];
+  canSelectAllDiagramSteps?: boolean;
+  canSelectAllDiagramMarks?: boolean;
   canCopyDiagramAnnotation?: boolean;
   canPasteDiagramAnnotations?: boolean;
   historyPastCount?: number;
   historyFutureCount?: number;
+  toolHistory?: WorkspaceCapabilityInput['toolHistory'];
   clipboard?: unknown | null;
   selection?: Selection;
   cpDetectAvailable?: boolean;
@@ -101,10 +111,13 @@ function capabilities({
     diagramStepCount,
     hasDeletableDiagramSelection,
     diagramDeleteTarget,
+    canSelectAllDiagramSteps,
+    canSelectAllDiagramMarks,
     canCopyDiagramAnnotation,
     canPasteDiagramAnnotations,
     historyPastCount,
     historyFutureCount,
+    toolHistory,
     clipboard,
     selection,
     cpDetectAvailable,
@@ -124,7 +137,9 @@ describe('workspace capabilities', () => {
     expect(state['optimize.scale'].enabled).toBe(false);
     expect(state['optimize.scale'].reason).toBe('Add at least one tree edge before optimizing');
     expect(state['cp.build'].enabled).toBe(false);
-    expect(state['cp.build'].reason).toBe('Add tree edges, then optimize before building the crease pattern');
+    expect(state['cp.build'].reason).toBe(
+      'Add tree edges, then optimize before building the crease pattern'
+    );
     expect(getNextDocumentAction(state)).toBe('optimize.scale');
   });
 
@@ -148,7 +163,12 @@ describe('workspace capabilities', () => {
   });
 
   it('allows rebuilding an existing generated crease pattern', () => {
-    const state = capabilities({ status: 'crease_pattern_ready', edgeCount: 2, creaseCount: 4, facetCount: 1 });
+    const state = capabilities({
+      status: 'crease_pattern_ready',
+      edgeCount: 2,
+      creaseCount: 4,
+      facetCount: 1,
+    });
 
     expect(state['cp.build'].enabled).toBe(true);
     expect(state['cp.build'].label).toBe('Rebuild CP');
@@ -180,7 +200,9 @@ describe('workspace capabilities', () => {
     expect(nodeState['edit.splitEdge'].enabled).toBe(false);
 
     expect(edgeState['edit.triangulateTree'].enabled).toBe(false);
-    expect(edgeState['edit.triangulateTree'].reason).toBe('Stub finder triangulation port is pending');
+    expect(edgeState['edit.triangulateTree'].reason).toBe(
+      'Stub finder triangulation port is pending'
+    );
   });
 
   it('does not call an empty CP-ready tree a rebuildable crease pattern', () => {
@@ -237,38 +259,105 @@ describe('workspace capabilities', () => {
       oristudioCpSelectedLineCount: 3,
     });
     expect(live['edit.undo'].enabled).toBe(true);
-    expect(live['edit.redo']).toMatchObject({ enabled: true, reason: 'Redo the next diagram edit' });
+    expect(live['edit.redo']).toMatchObject({
+      enabled: true,
+      reason: 'Redo the next diagram edit',
+    });
     expect(live['edit.delete']).toMatchObject({
       enabled: true,
       reason: 'Delete the selected step',
     });
     for (const id of [
-      'edit.selectAll',
+      'edit.deselectAll',
+      'edit.selectByIndex',
       'insert.image',
       'cp.checkCamv',
       'optimize.scale',
     ] as const) {
       expect(live[id].visible, id).toBe(false);
     }
+    // Select All selects the Steps view's steps and turns, and says why not
+    // where there are none to select there.
+    expect(
+      capabilities({
+        activeEditingContext: 'diagram',
+        diagramStepCount: 3,
+        canSelectAllDiagramSteps: true,
+      })['edit.selectAll']
+    ).toMatchObject({ visible: true, enabled: true, reason: 'Select every step and turn' });
+    expect(
+      capabilities({ activeEditingContext: 'diagram', diagramStepCount: 3 })['edit.selectAll']
+    ).toMatchObject({
+      visible: true,
+      enabled: false,
+      reason: 'Select All works in the Steps view and in Annotate',
+    });
+    expect(idle['edit.selectAll']).toMatchObject({
+      visible: true,
+      enabled: false,
+      reason: 'Add a step to the diagram first',
+    });
     expect(live['view.diagram']).toMatchObject({ visible: true, enabled: true });
 
     // In Annotate, Delete removes the selected annotation, and says so.
     const annotating = (hasDeletableDiagramSelection: boolean) =>
-      capabilities({ activeEditingContext: 'diagram', diagramDeleteTarget: 'annotation', hasDeletableDiagramSelection })[
-        'edit.delete'
-      ];
-    expect(annotating(true)).toMatchObject({ enabled: true, reason: 'Delete the selected annotation' });
-    expect(annotating(false)).toMatchObject({ enabled: false, reason: 'Select an annotation first' });
+      capabilities({
+        activeEditingContext: 'diagram',
+        diagramDeleteTarget: 'annotation',
+        hasDeletableDiagramSelection,
+      })['edit.delete'];
+    expect(annotating(true)).toMatchObject({
+      enabled: true,
+      reason: 'Delete the selected annotation',
+    });
+    expect(annotating(false)).toMatchObject({
+      enabled: false,
+      reason: 'Select an annotation first',
+    });
     // With Edit Path's node selected, Delete takes the node out, and says so.
     expect(
-      capabilities({ activeEditingContext: 'diagram', diagramDeleteTarget: 'node', hasDeletableDiagramSelection: true })[
-        'edit.delete'
-      ]
+      capabilities({
+        activeEditingContext: 'diagram',
+        diagramDeleteTarget: 'node',
+        hasDeletableDiagramSelection: true,
+      })['edit.delete']
     ).toMatchObject({ enabled: true, reason: 'Delete the selected node' });
 
+    // Several selected: Delete, Cut and Copy say so; Select All selects every one, and says when there is none.
+    const several = capabilities({
+      activeEditingContext: 'diagram',
+      diagramStepCount: 1,
+      diagramDeleteTarget: 'annotations',
+      hasDeletableDiagramSelection: true,
+      canCopyDiagramAnnotation: true,
+      canSelectAllDiagramMarks: true,
+    });
+    expect(several['edit.delete'].reason).toBe('Delete the selected annotations');
+    expect(several['edit.cut'].reason).toBe('Cut the selected annotations');
+    expect(several['edit.copy'].reason).toBe('Copy the selected annotations');
+    expect(several['edit.selectAll']).toMatchObject({
+      enabled: true,
+      reason: 'Select every annotation on this step',
+    });
+    expect(
+      capabilities({
+        activeEditingContext: 'diagram',
+        diagramStepCount: 1,
+        diagramDeleteTarget: 'annotation',
+      })['edit.selectAll']
+    ).toMatchObject({ enabled: false, reason: 'Draw on this step first' });
+
     // Cut, Copy and Paste act on annotations, and say what they need when they cannot.
-    expect(live['edit.copy']).toMatchObject({ visible: true, enabled: false, reason: 'Select an annotation first' });
-    expect(live['edit.cut']).toMatchObject({ visible: true, enabled: false, reason: 'Select an annotation first' });
+    expect(live['edit.copy']).toMatchObject({
+      visible: true,
+      enabled: false,
+      reason: 'Select an annotation first',
+    });
+    expect(live['edit.cut']).toMatchObject({
+      visible: true,
+      enabled: false,
+      reason: 'Select an annotation first',
+    });
     expect(live['edit.paste']).toMatchObject({
       visible: true,
       enabled: false,
@@ -289,10 +378,18 @@ describe('workspace capabilities', () => {
       copy: { enabled: true, reason: 'Copy the selected annotation' },
       paste: { enabled: false, reason: 'Copy an annotation before pasting' },
     });
-    expect(clipboardVerbs(false, annotations).paste).toMatchObject({ enabled: true, reason: 'Paste the copied annotation' });
+    expect(clipboardVerbs(false, annotations).paste).toMatchObject({
+      enabled: true,
+      reason: 'Paste the copied annotation',
+    });
+    const copied = { kind: 'diagram-annotations', annotations: [{}, {}], pastes: {} };
+    expect(clipboardVerbs(false, copied).paste.reason).toBe('Paste the copied annotations');
     // The tree's clipboard is not the Diagram's to paste, nor the crease pattern's, open beside it.
     const tree = { kind: 'tree', nodes: [], edges: [] };
-    expect(clipboardVerbs(false, tree).paste).toMatchObject({ enabled: false, reason: 'Copy an annotation before pasting' });
+    expect(clipboardVerbs(false, tree).paste).toMatchObject({
+      enabled: false,
+      reason: 'Copy an annotation before pasting',
+    });
     const lines = capabilities({
       activeEditingContext: 'diagram',
       hasEditableCreasePattern: true,
@@ -369,6 +466,57 @@ describe('workspace capabilities', () => {
     expect(live['file.open'].visible).toBe(true);
   });
 
+  it('offers Undo and Redo as the tool in hand answers them, ahead of the fold sequence', () => {
+    // Collapse with a crease set and nothing to redo: its Undo, though the sequence has no step to undo.
+    const holding = capabilities({
+      activeEditingContext: 'fold',
+      canSaveDesign: false,
+      historyPastCount: 0,
+      historyFutureCount: 3,
+      toolHistory: { undo: 'run', redo: 'hold' },
+    });
+    expect(holding['edit.undo']).toMatchObject({
+      enabled: true,
+      reason: 'Undo the last change made with the tool in hand',
+    });
+    // Held: the sequence's Redo would drop the creases set, so none is offered, and the hint says what frees it.
+    expect(holding['edit.redo']).toMatchObject({
+      enabled: false,
+      reason: 'Finish or cancel the tool in hand first',
+    });
+    const heldUndo = capabilities({
+      activeEditingContext: 'fold',
+      canSaveDesign: false,
+      historyPastCount: 2,
+      historyFutureCount: 0,
+      toolHistory: { undo: 'hold', redo: 'run' },
+    });
+    expect(heldUndo['edit.undo']).toMatchObject({
+      enabled: false,
+      reason: 'Finish or cancel the tool in hand first',
+    });
+    expect(heldUndo['edit.redo']).toMatchObject({
+      enabled: true,
+      reason: 'Redo the next change made with the tool in hand',
+    });
+    // Holding nothing: the sequence's own, as without a tool.
+    const passing = capabilities({
+      activeEditingContext: 'fold',
+      canSaveDesign: false,
+      historyPastCount: 1,
+      historyFutureCount: 0,
+      toolHistory: { undo: 'pass', redo: 'pass' },
+    });
+    expect(passing['edit.undo']).toMatchObject({
+      enabled: true,
+      reason: 'Undo the last change to the fold sequence',
+    });
+    expect(passing['edit.redo']).toMatchObject({
+      enabled: false,
+      reason: 'Redo the next change to the fold sequence',
+    });
+  });
+
   it('offers the Fold sequence’s verbs only while folding, on a sequence this build may change', () => {
     const verbs = [
       'fold.valley',
@@ -382,11 +530,19 @@ describe('workspace capabilities', () => {
     ] as const;
     for (const activeEditingContext of ['treemaker-tree', 'crease-pattern', 'diagram'] as const) {
       const elsewhere = capabilities({ activeEditingContext, foldStepAtCursor: true });
-      for (const id of verbs) expect(elsewhere[id], `${activeEditingContext} ${id}`).toMatchObject({ visible: false, enabled: false });
+      for (const id of verbs)
+        expect(elsewhere[id], `${activeEditingContext} ${id}`).toMatchObject({
+          visible: false,
+          enabled: false,
+        });
     }
 
     const atSheet = capabilities({ activeEditingContext: 'fold' });
-    expect(atSheet['fold.turn-over']).toMatchObject({ visible: true, enabled: true, label: 'Turn Over' });
+    expect(atSheet['fold.turn-over']).toMatchObject({
+      visible: true,
+      enabled: true,
+      label: 'Turn Over',
+    });
     // The flat sheet has no step to delete.
     expect(atSheet['fold.delete-step']).toMatchObject({
       visible: true,
@@ -394,9 +550,18 @@ describe('workspace capabilities', () => {
       reason: 'The flat sheet is where the steps start: there is no step to delete',
     });
     // Repeat mirrors the steps through the one on screen: the flat sheet has none.
-    expect(atSheet['fold.repeat']).toMatchObject({ visible: true, enabled: false, reason: 'Fold a step first.' });
-    expect(capabilities({ activeEditingContext: 'fold', foldStepAtCursor: true })['fold.delete-step'].enabled).toBe(true);
-    expect(capabilities({ activeEditingContext: 'fold', foldStepAtCursor: true })['fold.repeat']).toMatchObject({
+    expect(atSheet['fold.repeat']).toMatchObject({
+      visible: true,
+      enabled: false,
+      reason: 'Fold a step first.',
+    });
+    expect(
+      capabilities({ activeEditingContext: 'fold', foldStepAtCursor: true })['fold.delete-step']
+        .enabled
+    ).toBe(true);
+    expect(
+      capabilities({ activeEditingContext: 'fold', foldStepAtCursor: true })['fold.repeat']
+    ).toMatchObject({
       visible: true,
       enabled: true,
       label: 'Repeat…',
@@ -405,7 +570,7 @@ describe('workspace capabilities', () => {
     const newer = capabilities({
       activeEditingContext: 'fold',
       foldStepAtCursor: true,
-      foldSequence: { stepCount: 1, polygon: false, readOnly: true, pageAtCursor: true },
+      foldSequence: { stepCount: 1, readOnly: true, pageAtCursor: true },
     });
     for (const id of verbs) {
       expect(newer[id], id).toMatchObject({
@@ -420,14 +585,26 @@ describe('workspace capabilities', () => {
     const fold = getMenuBarDef().find((menu) => menu.label === 'Fold');
     expect(fold).toBeDefined();
     for (const activeEditingContext of ['treemaker-tree', 'crease-pattern', 'diagram'] as const) {
-      expect(menuHasVisibleItems(fold!, capabilities({ activeEditingContext })), activeEditingContext).toBe(false);
+      expect(
+        menuHasVisibleItems(fold!, capabilities({ activeEditingContext })),
+        activeEditingContext
+      ).toBe(false);
     }
     expect(menuHasVisibleItems(fold!, capabilities({ activeEditingContext: 'fold' }))).toBe(true);
   });
 
   it('shows the Fold workspace from every context', () => {
-    for (const activeEditingContext of ['treemaker-tree', 'crease-pattern', 'simulate', 'diagram', 'fold'] as const) {
-      expect(capabilities({ activeEditingContext })['view.fold'], activeEditingContext).toMatchObject({
+    for (const activeEditingContext of [
+      'treemaker-tree',
+      'crease-pattern',
+      'simulate',
+      'diagram',
+      'fold',
+    ] as const) {
+      expect(
+        capabilities({ activeEditingContext })['view.fold'],
+        activeEditingContext
+      ).toMatchObject({
         visible: true,
         enabled: true,
       });
@@ -435,8 +612,17 @@ describe('workspace capabilities', () => {
   });
 
   it('saves a project that has a project document — a diagram, fold sequences — from any workspace, whatever else it holds', () => {
-    for (const activeEditingContext of ['treemaker-tree', 'crease-pattern', 'bp-tree', 'fold'] as const) {
-      const state = capabilities({ activeEditingContext, canSaveDesign: false, hasProjectDocument: true });
+    for (const activeEditingContext of [
+      'treemaker-tree',
+      'crease-pattern',
+      'bp-tree',
+      'fold',
+    ] as const) {
+      const state = capabilities({
+        activeEditingContext,
+        canSaveDesign: false,
+        hasProjectDocument: true,
+      });
       expect(state['file.save'], activeEditingContext).toMatchObject({
         enabled: true,
         reason: 'Save Ori Studio project',
@@ -455,29 +641,45 @@ describe('workspace capabilities', () => {
     ).toBe('Save editable crease pattern as an Ori Studio project');
     // And a busy engine still holds it back.
     expect(
-      capabilities({ status: 'optimizing', canSaveDesign: false, hasProjectDocument: true })['file.save']
-        .enabled
+      capabilities({ status: 'optimizing', canSaveDesign: false, hasProjectDocument: true })[
+        'file.save'
+      ].enabled
     ).toBe(false);
   });
 
-  it('exports a diagram with a step from any workspace, while an engine works too', () => {
-    expect(capabilities({ hasProjectDocument: true, diagramStepCount: 0 })['file.exportDiagram']).toMatchObject({
-      enabled: false,
-      reason: 'Add a step to the diagram to export it',
-    });
-    for (const activeEditingContext of ['diagram', 'treemaker-tree', 'crease-pattern'] as const) {
-      const state = capabilities({ activeEditingContext, status: 'optimizing', hasProjectDocument: true, diagramStepCount: 3 });
-      expect(state['file.exportDiagram'].enabled, activeEditingContext).toBe(true);
+  it.each(['file.exportDiagram', 'file.exportDiagramVideo'] as const)(
+    'offers %s for a diagram with a step from any workspace, while an engine works too',
+    (id) => {
+      expect(capabilities({ hasProjectDocument: true, diagramStepCount: 0 })[id]).toMatchObject({
+        enabled: false,
+        reason: 'Add a step to the diagram to export it',
+      });
+      for (const activeEditingContext of ['diagram', 'treemaker-tree', 'crease-pattern'] as const) {
+        const state = capabilities({
+          activeEditingContext,
+          status: 'optimizing',
+          hasProjectDocument: true,
+          diagramStepCount: 3,
+        });
+        expect(state[id].enabled, activeEditingContext).toBe(true);
+      }
     }
-  });
+  );
 
   it('prints a diagram with a step from any workspace, as it exports one', () => {
-    expect(capabilities({ hasProjectDocument: true, diagramStepCount: 0 })['file.printDiagram']).toMatchObject({
+    expect(
+      capabilities({ hasProjectDocument: true, diagramStepCount: 0 })['file.printDiagram']
+    ).toMatchObject({
       enabled: false,
       reason: 'Add a step to the diagram to print it',
     });
     for (const activeEditingContext of ['diagram', 'treemaker-tree', 'crease-pattern'] as const) {
-      const state = capabilities({ activeEditingContext, status: 'optimizing', hasProjectDocument: true, diagramStepCount: 3 });
+      const state = capabilities({
+        activeEditingContext,
+        status: 'optimizing',
+        hasProjectDocument: true,
+        diagramStepCount: 3,
+      });
       expect(state['file.printDiagram'].enabled, activeEditingContext).toBe(true);
     }
   });
@@ -548,6 +750,29 @@ describe('workspace capabilities', () => {
         enabled: true,
         reason: 'Save editable crease pattern as a new Ori Studio project',
       });
+    }
+  });
+
+  it.each([
+    ['a tree design', { activeEditingContext: 'treemaker-tree' }, true],
+    ['a box-pleat design', { activeEditingContext: 'bp-tree', hasBoxPleatDocument: true }, true],
+    [
+      'a crease pattern alone',
+      { status: 'crease_pattern_ready', hasEditableCreasePattern: true, canSaveDesign: false },
+      true,
+    ],
+    ['a diagram alone', { canSaveDesign: false, hasProjectDocument: true }, true],
+    ['a pattern open read-only', { documentMode: 'crease-pattern', canSaveDesign: false }, false],
+    ['an engine at work', { status: 'optimizing' }, false],
+  ] as const)('offers Save a Copy as it offers Save As: %s', (_, input, enabled) => {
+    const state = capabilities(input);
+
+    expect(state['file.saveCopy']).toMatchObject({ visible: true, enabled });
+    expect(state['file.saveAs'].enabled).toBe(enabled);
+    if (enabled) {
+      expect(state['file.saveCopy'].reason).toBe(
+        'Save a copy as a new file and keep working in this one'
+      );
     }
   });
 
@@ -746,7 +971,11 @@ describe('workspace capabilities', () => {
 
   it('disables workflow actions while the engine is busy or unavailable', () => {
     for (const status of ['loading_engine', 'optimizing', 'building_crease_pattern'] as const) {
-      const state = capabilities({ status, edgeCount: 2, engineReady: status !== 'loading_engine' });
+      const state = capabilities({
+        status,
+        edgeCount: 2,
+        engineReady: status !== 'loading_engine',
+      });
 
       expect(state['optimize.scale'].enabled).toBe(false);
       expect(state['cp.build'].enabled).toBe(false);

@@ -45,7 +45,11 @@ describe('the picture’s movers', () => {
     const witness: PrecreaseWitness = {
       ...base.witnesses[0]!,
       axiom: 5,
-      inputs: [{ kind: 'point', id: 12 }, { kind: 'point', id: 13 }, { kind: 'line', id: 8 }],
+      inputs: [
+        { kind: 'point', id: 12 },
+        { kind: 'point', id: 13 },
+        { kind: 'line', id: 8 },
+      ],
       who_moves: [1],
     };
     return {
@@ -83,14 +87,23 @@ describe('the picture’s movers', () => {
   it('swings the strip below when the crate’s mark sits on the larger part of the sheet', () => {
     // Fold at y = 0.3; the mark at 0.35 lands on y = ¼. The picture lifts
     // the three tenths below, so the arrow starts from the landing there.
-    expect(movingInputs(o5(0.3, 0.35), unitFrame(o5(0.3, 0.35)), o5(0.3, 0.35).steps[5]!, o5(0.3, 0.35).steps[5]!.witnesses[0]!)).toEqual([2]);
+    expect(
+      movingInputs(
+        o5(0.3, 0.35),
+        unitFrame(o5(0.3, 0.35)),
+        o5(0.3, 0.35).steps[5]!,
+        o5(0.3, 0.35).steps[5]!.witnesses[0]!
+      )
+    ).toEqual([2]);
     expect(arrowStart(o5(0.3, 0.35))[1]).toBeCloseTo(0.25);
   });
 
   it('keeps the crate’s mover near a tie', () => {
     // Fold at y = 0.45: 0.55 above against 0.45 below is not a quarter smaller.
     const near = o5(0.45, 0.65);
-    expect(movingInputs(near, unitFrame(near), near.steps[5]!, near.steps[5]!.witnesses[0]!)).toEqual([1]);
+    expect(
+      movingInputs(near, unitFrame(near), near.steps[5]!, near.steps[5]!.witnesses[0]!)
+    ).toEqual([1]);
     expect(arrowStart(near)[1]).toBeCloseTo(0.65);
   });
 
@@ -151,7 +164,12 @@ describe('the picture’s movers', () => {
     };
   }
   const o3Movers = (sequence: PrecreaseSequence) =>
-    movingInputs(sequence, unitFrame(sequence), sequence.steps[4]!, sequence.steps[4]!.witnesses[0]!);
+    movingInputs(
+      sequence,
+      unitFrame(sequence),
+      sequence.steps[4]!,
+      sequence.steps[4]!.witnesses[0]!
+    );
   const o3ArrowStart = (sequence: PrecreaseSequence) => {
     const diagram = plannerStepDiagram(sequence, unitFrame(sequence), 4);
     const arrow = diagram?.primitives.find((p) => p.kind === 'fold-arrow');
@@ -233,9 +251,16 @@ describe('plannerStepDiagram', () => {
     };
     const paired = {
       ...sequence,
-      points: [...sequence.points, { id: 5, p: [1, 0.5] as [number, number], lines: [1, 4], on_boundary: true }],
+      points: [
+        ...sequence.points,
+        { id: 5, p: [1, 0.5] as [number, number], lines: [1, 4], on_boundary: true },
+      ],
       steps: sequence.steps.map((s, i) =>
-        i === 1 ? { ...s, twin: 3 } : i === 2 ? { ...s, twin: 2, witnesses: [mirror], chosen: 0 } : s
+        i === 1
+          ? { ...s, twin: 3 }
+          : i === 2
+            ? { ...s, twin: 2, witnesses: [mirror], chosen: 0 }
+            : s
       ),
     };
     const alone = plannerStepDiagram(sequence, unitFrame(sequence), 1);
@@ -268,7 +293,11 @@ describe('plannerStepDiagram', () => {
     const paired = {
       ...sequence,
       steps: sequence.steps.map((s, i) =>
-        i === 1 ? { ...s, twin: 3 } : i === 2 ? { ...s, twin: 2, witnesses: [shared], chosen: 0 } : s
+        i === 1
+          ? { ...s, twin: 3 }
+          : i === 2
+            ? { ...s, twin: 2, witnesses: [shared], chosen: 0 }
+            : s
       ),
     };
     const both = plannerStepDiagram(paired, unitFrame(paired), 1, { twin: 2 });
@@ -284,9 +313,9 @@ describe('plannerStepDiagram', () => {
     const o3 = sequence.steps[4]!;
     const paired = {
       ...sequence,
-      steps: sequence.steps.map((s, i) =>
-        i === 4 ? { ...s, twin: 6 } : i === 5 ? { ...s, twin: 5 } : s
-      ).concat(),
+      steps: sequence.steps
+        .map((s, i) => (i === 4 ? { ...s, twin: 6 } : i === 5 ? { ...s, twin: 5 } : s))
+        .concat(),
     };
     // A sixth step, the mirror of the fifth with the same references.
     const twinStep = { ...o3, id: 6, line_id: 9, card: 5, twin: 5 };
@@ -317,11 +346,19 @@ describe('plannerStepDiagram', () => {
   });
 
   it('draws a full crease in the direction the crate settled', () => {
-    const valley = plannerStepDiagram(directed('unassigned', 'valley'), unitFrame(directed('unassigned', 'valley')), 1);
+    const valley = plannerStepDiagram(
+      directed('unassigned', 'valley'),
+      unitFrame(directed('unassigned', 'valley')),
+      1
+    );
     expect(
       valley?.primitives.filter((p) => p.kind === 'line' && p.style === 'valley')
     ).toHaveLength(1);
-    const mountain = plannerStepDiagram(directed('unassigned', 'mountain'), unitFrame(directed('unassigned', 'mountain')), 1);
+    const mountain = plannerStepDiagram(
+      directed('unassigned', 'mountain'),
+      unitFrame(directed('unassigned', 'mountain')),
+      1
+    );
     expect(
       mountain?.primitives.filter((p) => p.kind === 'line' && p.style === 'mountain')
     ).toHaveLength(1);
@@ -342,7 +379,11 @@ describe('plannerStepDiagram', () => {
   });
 
   it('draws an unassigned crease in neither direction', () => {
-    const diagram = plannerStepDiagram(directed('unassigned', 'unassigned'), unitFrame(directed('unassigned', 'unassigned')), 1);
+    const diagram = plannerStepDiagram(
+      directed('unassigned', 'unassigned'),
+      unitFrame(directed('unassigned', 'unassigned')),
+      1
+    );
     const styles = diagram?.primitives.flatMap((p) => (p.kind === 'line' ? [p.style] : []));
     expect(styles).not.toContain('valley');
     expect(styles).not.toContain('mountain');
@@ -385,9 +426,9 @@ describe('plannerStepDiagram', () => {
   // width, and the faint stand-in read as one more thing to fold.
   it('draws only what the step actually creases', () => {
     for (const index of [0, 1, 2, 3, 4]) {
-      const styles = (plannerStepDiagram(sequence, unitFrame(sequence), index)?.primitives ?? []).flatMap((p) =>
-        p.kind === 'line' ? [p.style] : []
-      );
+      const styles = (
+        plannerStepDiagram(sequence, unitFrame(sequence), index)?.primitives ?? []
+      ).flatMap((p) => (p.kind === 'line' ? [p.style] : []));
       expect(styles).not.toContain('unfolded');
     }
   });
@@ -661,9 +702,7 @@ describe('plannerStepDiagram', () => {
 
   it('letters the inputs the way ReferenceFinder does: A… for lines, P… for marks', () => {
     const diagram = plannerStepDiagram(sequence, unitFrame(sequence), 4);
-    const labels = (diagram?.primitives ?? []).filter(
-      (primitive) => primitive.kind === 'label'
-    );
+    const labels = (diagram?.primitives ?? []).filter((primitive) => primitive.kind === 'label');
     const text = labels.map((label) => (label.kind === 'label' ? label.text : ''));
     // Step 5 is O3 on two lines.
     expect(text).toEqual(['A', 'B']);
@@ -736,9 +775,9 @@ describe('a surface that already has the crease pattern under it', () => {
   it('never touches the crease the step is about, which is the point of it', () => {
     const sequence = patterned();
     const own = (earlier: 'all' | 'unpatterned') =>
-      (
-        plannerStepDiagram(sequence, unitFrame(sequence), 1, { earlier })?.primitives ?? []
-      ).filter((p) => p.kind === 'line' && p.style !== 'crease' && p.style !== 'highlight');
+      (plannerStepDiagram(sequence, unitFrame(sequence), 1, { earlier })?.primitives ?? []).filter(
+        (p) => p.kind === 'line' && p.style !== 'crease' && p.style !== 'highlight'
+      );
     expect(own('unpatterned')).toEqual(own('all'));
     expect(own('unpatterned').length).toBeGreaterThan(0);
   });
@@ -763,7 +802,11 @@ describe('the cards that are not folds', () => {
   });
 
   it('draws the build-up so far under the glyph', () => {
-    const diagram = plannerTurnOverDiagram(sequence, unitFrame(sequence), sequence.steps.length - 1);
+    const diagram = plannerTurnOverDiagram(
+      sequence,
+      unitFrame(sequence),
+      sequence.steps.length - 1
+    );
     expect(diagram.primitives[0]).toEqual({ kind: 'sheet', width: 1, height: 1 });
     expect(diagram.primitives.filter((p) => p.kind === 'turn-over')).toHaveLength(1);
     // Every crease made, as context: none of them is the instruction.
@@ -774,7 +817,9 @@ describe('the cards that are not folds', () => {
   // has not made yet — which is what drawing the whole sequence would do.
   it('draws only the creases folded by the time it is reached', () => {
     const lines = (after: number | null) =>
-      plannerTurnOverDiagram(sequence, unitFrame(sequence), after).primitives.filter((p) => p.kind === 'line').length;
+      plannerTurnOverDiagram(sequence, unitFrame(sequence), after).primitives.filter(
+        (p) => p.kind === 'line'
+      ).length;
     expect(lines(null)).toBe(0);
     expect(lines(0)).toBeLessThan(lines(sequence.steps.length - 1));
   });
@@ -809,9 +854,9 @@ describe('the cards that are not folds', () => {
     expect(lines('all')).toHaveLength(3);
     expect(lines('unpatterned')).toHaveLength(1);
     expect(
-      plannerTurnOverDiagram(held, unitFrame(held), null, { earlier: 'unpatterned' }).primitives.filter(
-        (p) => p.kind === 'turn-over'
-      )
+      plannerTurnOverDiagram(held, unitFrame(held), null, {
+        earlier: 'unpatterned',
+      }).primitives.filter((p) => p.kind === 'turn-over')
     ).toHaveLength(1);
   });
 
@@ -829,8 +874,9 @@ describe('the cards that are not folds', () => {
     for (const instruction of ['mountain', 'valley', 'pinch-mountain', 'pinch-valley'] as const) {
       expect(styles).not.toContain(instruction);
     }
-    const auxStyles = plannerFinishedDiagram(finished, unitFrame(finished))
-      .primitives.filter((p) => p.kind === 'line' && p.style === 'pinch-valley');
+    const auxStyles = plannerFinishedDiagram(finished, unitFrame(finished)).primitives.filter(
+      (p) => p.kind === 'line' && p.style === 'pinch-valley'
+    );
     expect(auxStyles).toHaveLength(0);
   });
 });
@@ -879,7 +925,15 @@ describe('a press step', () => {
     cp_line_ids: [],
     cp_spans: [],
     direction: 'valley' as const,
-    extent: { kind: 'pinches' as const, spans: [[[0.47, 0.5], [0.53, 0.5]] as [[number, number], [number, number]]] },
+    extent: {
+      kind: 'pinches' as const,
+      spans: [
+        [
+          [0.47, 0.5],
+          [0.53, 0.5],
+        ] as [[number, number], [number, number]],
+      ],
+    },
     press: { at: [0.5, 0.5] as [number, number], point: 4, sighted_from: 6 },
   };
   const withPress = { ...sequence, steps: [...sequence.steps, press] };
@@ -901,7 +955,12 @@ describe('a press step', () => {
       ...press,
       extent: {
         kind: 'pinches' as const,
-        spans: [[[0.25, 0.4], [0.25, 0]] as [[number, number], [number, number]]],
+        spans: [
+          [
+            [0.25, 0.4],
+            [0.25, 0],
+          ] as [[number, number], [number, number]],
+        ],
       },
       press: { at: [0.25, 0.3] as [number, number], point: null, sighted_from: null },
     };
@@ -914,10 +973,14 @@ describe('a press step', () => {
 
   it('shows the same references and motion as the fold that made its line', () => {
     const rings = (d: typeof diagram) =>
-      (d?.primitives ?? []).filter((p) => p.kind === 'point').map((p) => (p.kind === 'point' ? p.at : null));
+      (d?.primitives ?? [])
+        .filter((p) => p.kind === 'point')
+        .map((p) => (p.kind === 'point' ? p.at : null));
     expect(rings(diagram)).toEqual(rings(original));
     const labels = (d: typeof diagram) =>
-      (d?.primitives ?? []).filter((p) => p.kind === 'label').map((l) => (l.kind === 'label' ? l.text : ''));
+      (d?.primitives ?? [])
+        .filter((p) => p.kind === 'label')
+        .map((l) => (l.kind === 'label' ? l.text : ''));
     expect(labels(diagram)).toEqual(labels(original));
     expect(kinds(diagram).filter((k) => k === 'fold-arrow')).toEqual(
       kinds(original).filter((k) => k === 'fold-arrow')
@@ -976,7 +1039,10 @@ describe('a line folded onto a line', () => {
     // midline, (0.5, 0.25) — not from (0.5, 0), which is on the fold. The arc
     // is stored as centre, radius and two angles; read its ends back.
     const { center, radius, from, to } = arrow.out;
-    const at = (angle: number) => [center[0] + radius * Math.cos(angle), center[1] + radius * Math.sin(angle)];
+    const at = (angle: number) => [
+      center[0] + radius * Math.cos(angle),
+      center[1] + radius * Math.sin(angle),
+    ];
     expect(near(at(from), [0.25, 0])).toBe(true);
     expect(near(at(to), [0.5, 0.25])).toBe(true);
   });
@@ -1475,7 +1541,9 @@ describe('a line folded onto a line', () => {
         p.kind === 'line' && p.style === 'highlight'
     );
     const points = prims.filter((p) => p.kind === 'point');
-    const labels = prims.filter((p) => p.kind === 'label').map((l) => (l.kind === 'label' ? l.text : ''));
+    const labels = prims
+      .filter((p) => p.kind === 'label')
+      .map((l) => (l.kind === 'label' ? l.text : ''));
     // The hinge and the corner, lettered P and Q; the receiving arm, lettered A.
     expect(points.some((p) => p.kind === 'point' && near(p.at, P))).toBe(true);
     expect(points.some((p) => p.kind === 'point' && near(p.at, [1, 1]))).toBe(true);
@@ -1489,7 +1557,10 @@ describe('a line folded onto a line', () => {
     const arrow = arrows[0]!;
     if (arrow.kind !== 'fold-arrow') throw new Error('unreachable');
     const { center, radius, from, to } = arrow.out;
-    const at = (angle: number) => [center[0] + radius * Math.cos(angle), center[1] + radius * Math.sin(angle)];
+    const at = (angle: number) => [
+      center[0] + radius * Math.cos(angle),
+      center[1] + radius * Math.sin(angle),
+    ];
     expect(near(at(from), [1, 1])).toBe(true);
     expect(near(at(to), [k - 1, k - 1])).toBe(true);
   });
@@ -1542,7 +1613,9 @@ describe('a line folded onto a line', () => {
         p.kind === 'line' && p.style === 'highlight'
     );
     const points = prims.filter((p) => p.kind === 'point');
-    const labels = prims.filter((p) => p.kind === 'label').map((l) => (l.kind === 'label' ? l.text : ''));
+    const labels = prims
+      .filter((p) => p.kind === 'label')
+      .map((l) => (l.kind === 'label' ? l.text : ''));
     // The mark and the edge, and nothing lettered for the corner.
     expect(points).toHaveLength(1);
     expect(points.some((p) => p.kind === 'point' && near(p.at, P))).toBe(true);
@@ -1555,7 +1628,10 @@ describe('a line folded onto a line', () => {
     const arrow = arrows[0]!;
     if (arrow.kind !== 'fold-arrow') throw new Error('unreachable');
     const { center, radius, from, to } = arrow.out;
-    const at = (angle: number) => [center[0] + radius * Math.cos(angle), center[1] + radius * Math.sin(angle)];
+    const at = (angle: number) => [
+      center[0] + radius * Math.cos(angle),
+      center[1] + radius * Math.sin(angle),
+    ];
     expect(near(at(from), [0, 0])).toBe(true);
     expect(near(at(to), [0.5, 0])).toBe(true);
   });
@@ -1689,7 +1765,10 @@ describe('a point brought onto a line', () => {
     const arrow = primitives.find((p) => p.kind === 'fold-arrow');
     if (!arrow || arrow.kind !== 'fold-arrow') throw new Error('no arrow');
     const { center, radius, from, to } = arrow.out;
-    const at = (angle: number) => [center[0] + radius * Math.cos(angle), center[1] + radius * Math.sin(angle)];
+    const at = (angle: number) => [
+      center[0] + radius * Math.cos(angle),
+      center[1] + radius * Math.sin(angle),
+    ];
     return { from: at(from), to: at(to) };
   };
 
@@ -1749,7 +1828,9 @@ describe('a grid step', () => {
 
   it('draws neither an arrow nor a letter: nothing is brought onto anything', () => {
     for (const index of [0, 1]) {
-      const kinds = (plannerStepDiagram(sequence, unit, index)?.primitives ?? []).map((p) => p.kind);
+      const kinds = (plannerStepDiagram(sequence, unit, index)?.primitives ?? []).map(
+        (p) => p.kind
+      );
       expect(kinds).not.toContain('fold-arrow');
       expect(kinds).not.toContain('label');
       expect(kinds).not.toContain('point');
@@ -1853,7 +1934,11 @@ describe('a grid step', () => {
   describe('made in bands', () => {
     const [vertical] = sequence.steps;
     const family = vertical!.grid!;
-    const band = (d: number, index: number, direction: PrecreaseDirection): PrecreaseGridStepLine => ({
+    const band = (
+      d: number,
+      index: number,
+      direction: PrecreaseDirection
+    ): PrecreaseGridStepLine => ({
       line_id: 20 + index,
       line: { n: [1, 0], d },
       segment: [
@@ -1970,7 +2055,10 @@ describe('a grid step', () => {
           })),
         },
       };
-      const seq: PrecreaseSequence = { ...banded, steps: [banded.steps[0]!, banded.steps[1]!, cut] };
+      const seq: PrecreaseSequence = {
+        ...banded,
+        steps: [banded.steps[0]!, banded.steps[1]!, cut],
+      };
       const diagram = plannerStepDiagram(seq, unitFrame(seq), 2);
       const region = (diagram?.primitives ?? []).find((p) => p.kind === 'region');
       if (!region || region.kind !== 'region') throw new Error('no wash');
@@ -2012,7 +2100,9 @@ describe('a grid step', () => {
     const arrow = arrows[0]!;
     if (arrow.kind !== 'fold-arrow') throw new Error('unreachable');
     const { center, radius, from } = arrow.out;
-    expect(near([center[0] + radius * Math.cos(from), center[1] + radius * Math.sin(from)], [0, 0.75])).toBe(true);
+    expect(
+      near([center[0] + radius * Math.cos(from), center[1] + radius * Math.sin(from)], [0, 0.75])
+    ).toBe(true);
   });
 
   // The same picture from both frames, the claim `diagramFrames.test.ts`
@@ -2044,7 +2134,11 @@ describe('a grid step', () => {
     ) =>
       primitives.map((p) => {
         if (p.kind === 'line') {
-          return { kind: p.kind, style: p.style, ends: [map(p.from).map(round), map(p.to).map(round)].sort() };
+          return {
+            kind: p.kind,
+            style: p.style,
+            ends: [map(p.from).map(round), map(p.to).map(round)].sort(),
+          };
         }
         if (p.kind === 'point' || p.kind === 'label' || p.kind === 'turn-over') {
           return { ...p, at: map(p.at).map(round) };
@@ -2052,11 +2146,18 @@ describe('a grid step', () => {
         return { kind: p.kind };
       });
     for (let i = 0; i < sequence.steps.length; i += 1) {
-      const card = plannerStepDiagram(sequence, unit, i)!.primitives.filter((p) => p.kind !== 'sheet');
+      const card = plannerStepDiagram(sequence, unit, i)!.primitives.filter(
+        (p) => p.kind !== 'sheet'
+      );
       const view = plannerStepDiagram(sequence, model, i)!.primitives;
-      expect(comparable(view, (p) => p), `step ${i}`).toEqual(comparable(card, image));
+      expect(
+        comparable(view, (p) => p),
+        `step ${i}`
+      ).toEqual(comparable(card, image));
     }
-    const card = plannerFinishedDiagram(sequence, unit).primitives.filter((p) => p.kind !== 'sheet');
+    const card = plannerFinishedDiagram(sequence, unit).primitives.filter(
+      (p) => p.kind !== 'sheet'
+    );
     const finished = plannerFinishedDiagram(sequence, model);
     expect(comparable(finished.primitives, (p) => p)).toEqual(comparable(card, image));
     // And the sheet the picture is of has its middle where the paper's middle
@@ -2146,7 +2247,8 @@ describe('a receiving piece that starts at the fold, in the document frame', () 
     points: [],
   };
   const highlights = (model: ReturnType<typeof plannerStepDiagram>) =>
-    model?.primitives.flatMap((p) => (p.kind === 'line' && p.style === 'highlight' ? [p] : [])) ?? [];
+    model?.primitives.flatMap((p) => (p.kind === 'line' && p.style === 'highlight' ? [p] : [])) ??
+    [];
   const near = (p: readonly [number, number], q: readonly [number, number]) =>
     Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-3;
   const drawsPiece = (

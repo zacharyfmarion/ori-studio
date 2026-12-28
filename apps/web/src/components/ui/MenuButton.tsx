@@ -43,7 +43,9 @@ export function MenuButton({
   return (
     <DropdownMenu.Root
       onOpenChange={(open) => {
-        if (open) focusedBefore.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        if (open)
+          focusedBefore.current =
+            document.activeElement instanceof HTMLElement ? document.activeElement : null;
       }}
     >
       <DropdownMenu.Trigger asChild>
@@ -55,7 +57,11 @@ export function MenuButton({
           variant={variant}
           disabled={disabled}
           {...(pointerOnly
-            ? { tabIndex: -1, 'aria-hidden': true, onMouseDown: (event: MouseEvent) => event.preventDefault() }
+            ? {
+                tabIndex: -1,
+                'aria-hidden': true,
+                onMouseDown: (event: MouseEvent) => event.preventDefault(),
+              }
             : {})}
         >
           {icon}

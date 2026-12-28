@@ -148,7 +148,8 @@ function createDockviewApi(layout: SerializedDockview = dockviewLayout()) {
       groups.clear();
       activePanelId = null;
       const placed = new Set<string>();
-      const leaves = (serialized.grid.root as { data?: Array<{ data: SerializedGroup }> }).data ?? [];
+      const leaves =
+        (serialized.grid.root as { data?: Array<{ data: SerializedGroup }> }).data ?? [];
       for (const leaf of leaves) {
         const group = api.addGroup({ id: leaf.data.id, hideHeader: leaf.data.hideHeader });
         for (const id of leaf.data.views) {
@@ -208,9 +209,7 @@ describe('layout store', () => {
     applyDefaultLayout(api);
 
     expect(api.addPanel).toHaveBeenCalledTimes(1);
-    expect(api.addPanel.mock.calls.map(([options]) => options.id)).toEqual([
-      'design-workspace',
-    ]);
+    expect(api.addPanel.mock.calls.map(([options]) => options.id)).toEqual(['design-workspace']);
     expect(api.addGroup).toHaveBeenCalledWith({ direction: 'right', hideHeader: true });
     expect(api.panelMap.get('design-workspace')?.group.header.hidden).toBe(true);
     // The panes a design used to contribute at this level are gone from it.
@@ -439,9 +438,9 @@ describe('layout store', () => {
     expect(capture(true)).toContain('touch');
     // One key, overwritten — not `oristudio:layout:edit:coarse` beside it.
     expect(capture(false)).toContain('desktop');
-    expect(
-      Object.keys(localStorage).filter((key) => key.startsWith('oristudio:layout:'))
-    ).toEqual(['oristudio:layout:edit']);
+    expect(Object.keys(localStorage).filter((key) => key.startsWith('oristudio:layout:'))).toEqual([
+      'oristudio:layout:edit',
+    ]);
     expect(localStorage.getItem('oristudio:layout-version:edit')).toBe(String(LAYOUT_VERSION));
 
     // Restoring across the mismatch, in both directions. `fromJSON` is what the
@@ -559,7 +558,9 @@ describe('the View pane under a coarse pointer', () => {
 
     expect(panel?.api.setTitle).toHaveBeenCalledWith('Settings');
     expect(panel?.title).toBe('Settings');
-    expect(api.addPanel.mock.calls.filter(([o]) => o.id === 'simulator-view-controls')).toHaveLength(1);
+    expect(
+      api.addPanel.mock.calls.filter(([o]) => o.id === 'simulator-view-controls')
+    ).toHaveLength(1);
   });
 
   it('is idempotent in both directions', () => {
@@ -629,14 +630,18 @@ describe('the View pane under a coarse pointer', () => {
     // Properties then tabs into the *new* View group, not the headerless one.
     const api = createDockviewApi();
     api.fromJSON(
-      dockviewLayout('branch', [], [
-        { id: '1', views: ['crease-pattern', 'cp-view-controls'], hideHeader: true },
-      ])
+      dockviewLayout(
+        'branch',
+        [],
+        [{ id: '1', views: ['crease-pattern', 'cp-view-controls'], hideHeader: true }]
+      )
     );
 
     reconcileSidePanes(api, 'edit', false);
 
-    expect(api.removePanel).toHaveBeenCalledWith(expect.objectContaining({ id: 'cp-view-controls' }));
+    expect(api.removePanel).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'cp-view-controls' })
+    );
     expect(api.addPanel.mock.calls.slice(-2).map(([options]) => options.id)).toEqual([
       'cp-view-controls',
       'cp-properties',
@@ -668,7 +673,11 @@ describe('the View pane under a coarse pointer', () => {
     api.drop(hidden);
     expect(hidden.preventDefault).toHaveBeenCalledTimes(2);
 
-    for (const allowed of [event(canvas, 'left'), event(side, 'center'), event(undefined, 'center')]) {
+    for (const allowed of [
+      event(canvas, 'left'),
+      event(side, 'center'),
+      event(undefined, 'center'),
+    ]) {
       api.dragOver(allowed);
       api.drop(allowed);
       expect(allowed.preventDefault).not.toHaveBeenCalled();
@@ -762,10 +771,14 @@ describe('the View pane under a coarse pointer', () => {
     // selection's pane after the others, and Step stays on top.
     const api = createDockviewApi();
     api.fromJSON(
-      dockviewLayout('branch', [], [
-        { id: '1', views: ['diagram'], hideHeader: true },
-        { id: '2', views: ['diagram-step', 'diagram-page'] },
-      ])
+      dockviewLayout(
+        'branch',
+        [],
+        [
+          { id: '1', views: ['diagram'], hideHeader: true },
+          { id: '2', views: ['diagram-step', 'diagram-page'] },
+        ]
+      )
     );
     api.getPanel('diagram-step')!.api.setActive();
 
@@ -779,7 +792,12 @@ describe('the View pane under a coarse pointer', () => {
         inactive: true,
       })
     );
-    expect([...api.panelMap.keys()]).toEqual(['diagram', 'diagram-step', 'diagram-page', 'diagram-layers']);
+    expect([...api.panelMap.keys()]).toEqual([
+      'diagram',
+      'diagram-step',
+      'diagram-page',
+      'diagram-layers',
+    ]);
     expect(api.activePanel?.id).toBe('diagram-step');
   });
 

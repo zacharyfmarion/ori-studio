@@ -2,7 +2,8 @@ import { create } from 'zustand';
 import { importTarget, type ImportTarget } from '../../store/workspaceStore/diagramBatchImport';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { PickedFile } from '../../platform/fileService';
-import { orderedImportFiles, supportsStepImport } from './importJob';
+import { naturalFileOrder } from '../../lib/naturalFileOrder';
+import { supportsStepImport } from './importJob';
 interface ImportDialogState {
   target: ImportTarget | null;
   files: PickedFile[];
@@ -10,7 +11,8 @@ interface ImportDialogState {
   folder: ((recursive: boolean) => Promise<PickedFile[]>) | null;
   /**
    * `anchorStepId` is where the steps go (D2): an empty step takes the first,
-   * any other has them after it. The selected step, unless named.
+   * any other has them after it. Where the selection says, unless named
+   * (`diagramAddAnchor`): after the last of several selected (D7).
    */
   open: (
     files?: PickedFile[],
@@ -29,9 +31,12 @@ export const useImportDialogStore = create<ImportDialogState>((set) => ({
     const target = importTarget();
     set({
       folder: folder ?? null,
-      target: anchorStepId === undefined ? target : { ...target, anchor: anchorStepId },
+      target:
+        anchorStepId === undefined
+          ? target
+          : { ...target, anchor: { stepId: anchorStepId, fills: true } },
       // A drop brings whatever was dragged; only what an import takes is listed, as the pickers do.
-      files: orderedImportFiles(files.filter((file) => supportsStepImport(file.name))),
+      files: naturalFileOrder(files.filter((file) => supportsStepImport(file.name))),
       opener: document.activeElement instanceof HTMLElement ? document.activeElement : null,
     });
   },

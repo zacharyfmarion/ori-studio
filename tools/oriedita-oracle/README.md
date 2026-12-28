@@ -48,6 +48,11 @@ reimplementing Oriedita drawing logic inside the oracle harness.
 The oracle intentionally compiles against a pinned Oriedita source checkout
 instead of reimplementing the behavior in Rust.
 
+Everything the build scripts write goes under `build/`, which is not tracked.
+Run the build once in each checkout, worktrees included, before pointing the
+`ORIEDITA_*` variables at it. A wrapper holds its own checkout's absolute class
+path, so one copied from another checkout runs that checkout's classes.
+
 Both launchers disable JVM performance counters (`-XX:-UsePerfData`). Parallel,
 short-lived oracle processes do not need the shared `hsperfdata` files; a lock
 warning from that facility can otherwise appear on stdout and be mistaken for

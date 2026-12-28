@@ -54,10 +54,7 @@ export interface CpDetectModelRegistry {
 }
 
 export type CpDetectModelErrorCode =
-  | 'registry_unavailable'
-  | 'registry_invalid'
-  | 'download_failed'
-  | 'integrity';
+  'registry_unavailable' | 'registry_invalid' | 'download_failed' | 'integrity';
 
 export class CpDetectModelError extends Error {
   readonly code: CpDetectModelErrorCode;
@@ -119,12 +116,19 @@ export function parseCpDetectModelRegistry(text: string): CpDetectModelRegistry 
   }
   const families: Record<string, CpDetectModelFamily> = {};
   for (const [name, family] of Object.entries(parsed.families)) {
-    if (!isRecord(family) || typeof family.current !== 'string' || !Array.isArray(family.versions)) {
+    if (
+      !isRecord(family) ||
+      typeof family.current !== 'string' ||
+      !Array.isArray(family.versions)
+    ) {
       throw new CpDetectModelError('registry_invalid', `Model family "${name}" is malformed`);
     }
     const versions = family.versions.map(readVersion);
     if (versions.some((entry) => entry === null)) {
-      throw new CpDetectModelError('registry_invalid', `Model family "${name}" has a malformed version`);
+      throw new CpDetectModelError(
+        'registry_invalid',
+        `Model family "${name}" has a malformed version`
+      );
     }
     families[name] = { current: family.current, versions: versions as CpDetectModelVersion[] };
   }
@@ -315,7 +319,10 @@ export async function downloadCpDetectModel(
     );
   }
   if (version.sha256 && (await sha256Hex(bytes)) !== version.sha256) {
-    throw new CpDetectModelError('integrity', 'The model download does not match its published sha256');
+    throw new CpDetectModelError(
+      'integrity',
+      'The model download does not match its published sha256'
+    );
   }
   return bytes;
 }
@@ -410,7 +417,9 @@ export function cacheApiModelStore(
   return {
     async list() {
       const cache = await storage.open(cacheName);
-      const entries = await Promise.all((await cache.keys()).map((request) => entry(cache, request)));
+      const entries = await Promise.all(
+        (await cache.keys()).map((request) => entry(cache, request))
+      );
       return entries.filter((found): found is CpDetectInstalledModel => found !== null);
     },
     async get(id) {
@@ -459,7 +468,12 @@ export function memoryModelStore(): CpDetectModelStore {
     async put(id, bytes, meta) {
       entries.set(id, {
         bytes,
-        meta: { id, sha256: meta.sha256, size_bytes: bytes.byteLength, installed_at: new Date().toISOString() },
+        meta: {
+          id,
+          sha256: meta.sha256,
+          size_bytes: bytes.byteLength,
+          installed_at: new Date().toISOString(),
+        },
       });
     },
     async remove(id) {
@@ -566,8 +580,7 @@ export function cpDetectModelStatus(
   return {
     current,
     installed: installedVersions[0] ?? null,
-    updateAvailable:
-      installedVersions.length > 0 && installedVersions[0].version < current.version,
+    updateAvailable: installedVersions.length > 0 && installedVersions[0].version < current.version,
     orphaned: installed.filter((model) => !known.has(model.id)),
   };
 }

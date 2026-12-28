@@ -128,11 +128,9 @@ describe('fold engine client lifetime', () => {
     runtime.retainFoldSequenceClient();
     runtime.retainFoldSequenceClient();
     let settled: unknown = 'pending';
-    void runtime
-      .whileFoldSequenceClientAlive(new Promise<string>(() => {}))
-      .catch((e: unknown) => {
-        settled = e;
-      });
+    void runtime.whileFoldSequenceClientAlive(new Promise<string>(() => {})).catch((e: unknown) => {
+      settled = e;
+    });
 
     runtime.releaseFoldSequenceClient();
     await Promise.resolve();
@@ -177,7 +175,9 @@ describe('a fold engine that crashed', () => {
     const late = deferred<number>();
     const other = runtime.askFoldSequenceClient(() => late.promise).catch((e: unknown) => e);
 
-    const trapped = runtime.askFoldSequenceClient(() => Promise.reject({ ...TRAPPED })).catch((e: unknown) => e);
+    const trapped = runtime
+      .askFoldSequenceClient(() => Promise.reject({ ...TRAPPED }))
+      .catch((e: unknown) => e);
 
     await expect(trapped).resolves.toEqual({
       code: 'fold_sequence_client_lost',
@@ -192,7 +192,11 @@ describe('a fold engine that crashed', () => {
     expect(monitoring.reportError).toHaveBeenCalledTimes(1);
     const [error, context] = monitoring.reportError.mock.calls[0]!;
     expect(error).toBeInstanceOf(Error);
-    expect(error).toMatchObject({ name: 'FoldEngineCrash', message: 'wasm_trap: unreachable', stack: TRAPPED.stack });
+    expect(error).toMatchObject({
+      name: 'FoldEngineCrash',
+      message: 'wasm_trap: unreachable',
+      stack: TRAPPED.stack,
+    });
     expect(context).toEqual({ surface: 'fold:engine', tags: { reason: 'wasm_trap' } });
 
     // The next request spawns a fresh worker; the dead one's late trap drops nothing more.
@@ -220,14 +224,19 @@ describe('a fold engine that crashed', () => {
       name: 'FoldEngineCrash',
       message: 'worker_error: The worker stopped unexpectedly.',
     });
-    expect(monitoring.reportError.mock.calls[0]![1]).toEqual({ surface: 'fold:engine', tags: { reason: 'worker_error' } });
+    expect(monitoring.reportError.mock.calls[0]![1]).toEqual({
+      surface: 'fold:engine',
+      tags: { reason: 'worker_error' },
+    });
   });
 
   it('passes an engine’s own error through, keeping the worker', async () => {
     const runtime = await freshRuntime();
     runtime.retainFoldSequenceClient();
     const unknownState = { code: 'unknown_state', message: 'no state 4' };
-    await expect(runtime.askFoldSequenceClient(() => Promise.reject(unknownState))).rejects.toBe(unknownState);
+    await expect(runtime.askFoldSequenceClient(() => Promise.reject(unknownState))).rejects.toBe(
+      unknownState
+    );
     expect(FakeWorker.instances[0].terminated).toBe(false);
     expect(runtime.foldSequenceClientGeneration()).toBe(0);
     expect(monitoring.reportError).not.toHaveBeenCalled();
@@ -276,7 +285,10 @@ describe('the preview channel: latest request wins', () => {
     const channel = runtime.createFoldPreviewChannel();
     const first = deferred<number>();
     const discarded: number[] = [];
-    const a = channel.request(() => first.promise, (value) => discarded.push(value));
+    const a = channel.request(
+      () => first.promise,
+      (value) => discarded.push(value)
+    );
     const b = channel.request(async () => 2);
 
     channel.cancel();

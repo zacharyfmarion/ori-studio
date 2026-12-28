@@ -13,7 +13,7 @@ use std::collections::{HashMap, VecDeque};
 use oristudio_geometry::convex;
 
 use crate::isometry::Isometry;
-use crate::pattern::{CreaseKind, VertexId};
+use crate::pattern::{CreaseKind, Pattern, VertexId};
 use crate::refusal::FoldRefusal;
 use crate::state::StateParts;
 
@@ -33,10 +33,13 @@ pub(crate) struct Topology {
 }
 
 impl Topology {
-    pub(crate) fn build(parts: &StateParts) -> Result<Topology, FoldRefusal> {
-        let nv = parts.vertices.len();
-        let mut lookup = HashMap::with_capacity(parts.creases.len());
-        for (k, crease) in parts.creases.iter().enumerate() {
+    /// Which creases bound which faces of `pattern`, checked: every ring
+    /// closes over existing creases, a border bounds one face and any other
+    /// crease two, and every vertex is used.
+    pub(crate) fn build(pattern: Pattern<'_>) -> Result<Topology, FoldRefusal> {
+        let nv = pattern.vertices.len();
+        let mut lookup = HashMap::with_capacity(pattern.creases.len());
+        for (k, crease) in pattern.creases.iter().enumerate() {
             let [a, b] = crease.vertices;
             for v in [a, b] {
                 if v.index() >= nv {
@@ -53,10 +56,10 @@ impl Topology {
                 });
             }
         }
-        let mut crease_faces = vec![Vec::new(); parts.creases.len()];
-        let mut face_creases = Vec::with_capacity(parts.faces.len());
+        let mut crease_faces = vec![Vec::new(); pattern.creases.len()];
+        let mut face_creases = Vec::with_capacity(pattern.faces.len());
         let mut used = vec![false; nv];
-        for (f, face) in parts.faces.iter().enumerate() {
+        for (f, face) in pattern.faces.iter().enumerate() {
             let n = face.ring.len();
             if n < 3 {
                 return Err(FoldRefusal::FaceTooSmall { face: face.id });
@@ -83,14 +86,14 @@ impl Topology {
             face_creases.push(ring_creases);
         }
         for (k, faces) in crease_faces.iter().enumerate() {
-            let want = if parts.creases[k].kind == CreaseKind::Border {
+            let want = if pattern.creases[k].kind == CreaseKind::Border {
                 1
             } else {
                 2
             };
             if faces.len() != want || (want == 2 && faces[0] == faces[1]) {
                 return Err(FoldRefusal::CreaseFaceCount {
-                    edge: parts.creases[k].id,
+                    edge: pattern.creases[k].id,
                     faces: faces.len(),
                 });
             }

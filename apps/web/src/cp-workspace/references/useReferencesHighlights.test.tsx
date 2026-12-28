@@ -135,9 +135,7 @@ describe('useReferencesHighlights', () => {
   it('reads a diagonal the answer leans on as its first step, on the paper', () => {
     const leaning: ReferencesResults = {
       ...RESULTS,
-      candidates: [
-        { ...CANDIDATE, solution: { ...SOLUTION, freeDiagonals: ['sw_ne'] } },
-      ],
+      candidates: [{ ...CANDIDATE, solution: { ...SOLUTION, freeDiagonals: ['sw_ne'] } }],
     };
     render(leaning, 0);
     // The diagonal, corner to corner, in model space: sw is (0, 100), ne is (100, 0).

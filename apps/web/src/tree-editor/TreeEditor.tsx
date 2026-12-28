@@ -1,19 +1,9 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type PointerEvent,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { TransformComponent, TransformWrapper } from 'react-zoom-pan-pinch';
 import { clientPointToDesignWorld } from '../lib/designViewport';
 import { hasPassedDragThreshold } from '../lib/pointerGesture';
 import { type Point } from '../lib/geometry';
-import {
-  reflectPointAcrossSymmetryAxis,
-  snapPointToSymmetryAxis,
-} from '../lib/symmetryGeometry';
+import { reflectPointAcrossSymmetryAxis, snapPointToSymmetryAxis } from '../lib/symmetryGeometry';
 import { setActiveShortcutViewportSurface } from '../keyboard/shortcutRuntime';
 import { useEventCallback } from '../hooks/useEventCallback';
 import {
@@ -163,9 +153,7 @@ export function TreeEditor({ host }: { host: TreeEditorHost }) {
       const moved = new Set(movedIds);
       const pairs = movedIds.flatMap((id) => {
         const partner = symmetry.partnerOf(id);
-        return partner === null || moved.has(partner)
-          ? []
-          : [[id, partner] as const];
+        return partner === null || moved.has(partner) ? [] : [[id, partner] as const];
       });
       if (pairs.length === 0) return { ids: [] as number[], reflect: null };
       return {
@@ -241,8 +229,7 @@ export function TreeEditor({ host }: { host: TreeEditorHost }) {
   // Half the visible snap band, in tree units. A tip landing inside it snaps onto
   // the axis — so this is derived from the band's *drawn* width, keeping what the
   // user sees and what the click does the same thing at every zoom.
-  const symmetryAxisTolerance =
-    SYMMETRY_LANE_PX / cameraScale(zoomPercent) / 2 / frame.unitSvg;
+  const symmetryAxisTolerance = SYMMETRY_LANE_PX / cameraScale(zoomPercent) / 2 / frame.unitSvg;
 
   const findVertex = useCallback((id: number) => vertexById.get(id), [vertexById]);
 
@@ -555,7 +542,7 @@ export function TreeEditor({ host }: { host: TreeEditorHost }) {
     // that the capture-phase handler armed (edges, unlike vertices, don't capture
     // the pointer, so pointerup would otherwise reach onCanvasAddPointerUp).
     paperDownRef.current = null;
-    const target = { kind: "edge" as const, id: edgeId };
+    const target = { kind: 'edge' as const, id: edgeId };
     if (event.shiftKey || event.metaKey || event.ctrlKey) host.toggleSelection(target);
     else host.select(target);
     host.onLongPress?.(event);
@@ -643,7 +630,7 @@ export function TreeEditor({ host }: { host: TreeEditorHost }) {
     (event: PointerEvent<SVGCircleElement>, vertexId: number) => {
       if (event.button !== 0 || spacePressed) return;
       event.stopPropagation();
-      const target = { kind: "vertex" as const, id: vertexId };
+      const target = { kind: 'vertex' as const, id: vertexId };
       if (event.shiftKey || event.metaKey || event.ctrlKey) {
         host.toggleSelection(target);
         return;
@@ -841,7 +828,9 @@ export function TreeEditor({ host }: { host: TreeEditorHost }) {
         layers={host.layers}
         onLayerChange={host.setLayer}
         symmetry={symmetry}
-        canUnpair={selectedVertex !== null && (symmetry?.partnerOf(selectedVertex) ?? null) !== null}
+        canUnpair={
+          selectedVertex !== null && (symmetry?.partnerOf(selectedVertex) ?? null) !== null
+        }
         onUnpair={() => selectedVertex !== null && symmetry?.unpair(selectedVertex)}
         canPair={
           selectedVertex !== null &&

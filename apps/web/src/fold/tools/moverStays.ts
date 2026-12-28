@@ -17,14 +17,17 @@ export const MOVER_FIX_TRIES = 6;
 /** A point a step names, the same as one the engine reports: what a stored sheet point round-trips to. */
 const SAME = 1e-9;
 
-const samePoint = (a: SheetPoint, b: SheetPoint) => Math.abs(a[0] - b[0]) <= SAME && Math.abs(a[1] - b[1]) <= SAME;
+const samePoint = (a: SheetPoint, b: SheetPoint) =>
+  Math.abs(a[0] - b[0]) <= SAME && Math.abs(a[1] - b[1]) <= SAME;
 
 /** The sheet point a `mover_stays` refusal says stays put (the engine's `point`); null for any other refusal. */
 export function moverStaysPoint(refused: FoldRefused | null): SheetPoint | null {
   const refusal = refused?.refusal;
   if (refusal?.code !== 'mover_stays') return null;
   const { point } = refusal;
-  return Array.isArray(point) && point.length === 2 && point.every((value) => typeof value === 'number' && Number.isFinite(value))
+  return Array.isArray(point) &&
+    point.length === 2 &&
+    point.every((value) => typeof value === 'number' && Number.isFinite(value))
     ? [point[0] as number, point[1] as number]
     : null;
 }

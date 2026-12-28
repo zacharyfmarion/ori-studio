@@ -7,15 +7,13 @@ import {
   trackDiagramPicturePosed,
   trackDiagramPictureRemoved,
   trackDiagramStepAdded,
-  trackDiagramStepOpened,
+  trackDiagramStepsReordered,
   trackDiagramTurnAdded,
   type DiagramPictureKind,
   type DiagramTurnAddedVia,
   type DiagramPoseAction as TrackedPoseAction,
-  type DiagramStepOpenedVia,
 } from '../analytics';
 import { useWorkspaceStore } from '../store/workspaceStore';
-import type { DiagramDetailMode } from '../store/workspaceStore/types';
 import { DEFAULT_ROTATION } from './annotate/annotationModel';
 import { buildDiagramTurnActions } from './actions/diagramTurnActions';
 import {
@@ -32,7 +30,9 @@ import {
   type DiagramPoseActionId,
 } from './actions/diagramPoseActions';
 import {
+  indexForStepNumber,
   isLockedStep,
+  ownsPattern,
   poseBlocker,
   posedRenderOf,
   showAsOf,
@@ -59,7 +59,15 @@ import {
 } from './capture/stepCaptureActions';
 import { linkDescriptorOf } from './capture/diagramLinks';
 import { linkedSourceOf } from './capture/linkStatus';
+import {
+  editPatternDocument,
+  editPatternOpen,
+  useEditPatternDocument,
+  useEditPatternOpen,
+} from './capture/useEditPattern';
 import { fillStepFromFold, hasFoldSteps } from './fold/foldBrowserActions';
+import { switchStepFoldLines } from './foldLines/foldLineActions';
+import { foldLineVerbs } from './foldLines/foldLineStatus';
 import { importStepsInto } from './import/stepImportActions';
 import {
   duplicateFoldStepAs,
@@ -67,25 +75,29 @@ import {
   refreshDiagramFoldStep,
   showFoldStepAs,
 } from './fold/foldStepActions';
-import { fillStepFromReferences, replaceStepFromReferences } from './references/referencesBrowserActions';
+import {
+  fillStepFromReferences,
+  replaceStepFromReferences,
+} from './references/referencesBrowserActions';
 import { makeStepMarksEditable } from './references/makeMarksEditable';
 import { editableCardMarks } from './references/referencesCardMarks';
 import { linkStatusNow, useDiagramLinkStatuses } from './capture/useLinkStatus';
 import { stepPictureSource } from './pictures/paintDiagramStep';
 import { exportStepPicture } from './pictures/exportStepPicture';
+import { drawPattern, editStepPattern } from './pattern/patternEditorActions';
 import { pickStepPictures } from './upload/addStepPictures';
-import { needsPose } from './capture/linkStatus';
-import { simulatedRestNow } from './capture/openLinkedPose';
+import { drawnLinesUntracked, needsPose } from './capture/linkStatus';
+import { openDiagramStep, poseStepAgain } from './openDiagramStep';
 import { lightingChanged } from './pictures/lighting';
-import { lacksPaperFaces } from './capture/stepPaperFaces';
+import { lacksPaperFaces, lacksXRayCreases } from './capture/stepPaperFaces';
 import { outOfDate } from './zoom/areaStatus';
 import { runEnlargedUpdate } from './zoom/updateEnlargedToast';
 import { areaStepOf, stepAreas } from './zoom/zoomActions';
 
 /**
- * Add an empty step after the selected one (or at the end) and select it: the
- * Diagram's own Add step, wherever it is offered. Reports the new step's id, or
- * null when the diagram is read-only.
+ * Add an empty step after the selected one — the last of several — or at the
+ * end, and select it alone: the Diagram's own Add step, wherever it is
+ * offered. Reports the new step's id, or null when the diagram is read-only.
  */
 export function addDiagramStep(): string | null {
   const stepId = useWorkspaceStore.getState().addDiagramStep();
@@ -117,6 +129,30 @@ export function insertDiagramStepBeside(stepId: string, where: 'before' | 'after
 }
 
 /**
+ * Move one step or turn a place earlier or later — the card's menu's Move,
+ * and the moves a turn's Step pane lists from that menu — counted as moved
+ * from a menu once it moved.
+ */
+function moveDiagramEntryBy(entryId: string, direction: 'earlier' | 'later'): void {
+  const store = useWorkspaceStore.getState();
+  const from = store.diagram ? stepIndex(store.diagram, entryId) : -1;
+  if (from < 0) return;
+  if (store.moveDiagramStep(entryId, direction === 'earlier' ? from - 1 : from + 1))
+    trackDiagramStepsReordered('menu', 1, false);
+}
+
+/**
+ * Move one step so it takes a 1-based step number, turns passed over — the
+ * Step pane's number field — counted as moved by Position once it moved.
+ */
+export function moveDiagramStepToNumber(stepId: string, number: number): void {
+  const store = useWorkspaceStore.getState();
+  if (!store.diagram) return;
+  if (store.moveDiagramStep(stepId, indexForStepNumber(store.diagram, stepId, number)))
+    trackDiagramStepsReordered('position', 1, false);
+}
+
+/**
  * Add a turn (D22) — after a given entry, or where an add lands (after the
  * selection, or at the end) — and select it, counting where it was made.
  * Null on a read-only diagram.
@@ -139,7 +175,10 @@ export function insertDiagramTurn(
  * Make an empty step a turn in its place (D24) — asking first when it has
  * words — counting it. The turn's id, or null when declined or not made.
  */
-export async function makeDiagramStepTurn(stepId: string, kind: 'turn-over' | 'rotate'): Promise<string | null> {
+export async function makeDiagramStepTurn(
+  stepId: string,
+  kind: 'turn-over' | 'rotate'
+): Promise<string | null> {
   const turn: DiagramTurnKind =
     kind === 'turn-over' ? { kind, axis: 'vertical' } : { kind, rotate: DEFAULT_ROTATION };
   const turnId = await useWorkspaceStore.getState().confirmMakeDiagramStepTurn(stepId, turn);
@@ -150,17 +189,6 @@ export async function makeDiagramStepTurn(stepId: string, kind: 'turn-over' | 'r
 /** {@link addDiagramStep}, as a stable callback. */
 export function useAddDiagramStep(): () => string | null {
   return useCallback(() => addDiagramStep(), []);
-}
-
-/** Open a step in detail, in Pose or Annotate, counting how it was opened. Whether it opened. */
-export function openDiagramStep(
-  stepId: string,
-  via: DiagramStepOpenedVia,
-  mode: DiagramDetailMode = 'pose'
-): boolean {
-  const opened = useWorkspaceStore.getState().openDiagramStep(stepId, mode);
-  if (opened) trackDiagramStepOpened(via, mode);
-  return opened;
 }
 
 const TRACKED_POSE_ACTIONS: Record<DiagramPoseActionId, TrackedPoseAction> = {
@@ -182,10 +210,17 @@ const TRACKED_POSE_ACTIONS: Record<DiagramPoseActionId, TrackedPoseAction> = {
  */
 export function diagramStepActions(stepId: string, t: TFunction): DiagramStepAction[] {
   const state = useWorkspaceStore.getState();
-  const { diagram, diagramReadOnly, diagramCaptures, oristudioCpDocument } = state;
+  const { diagram, diagramReadOnly, diagramCaptures } = state;
   if (!diagram) return [];
   const turn = turnById(diagram, stepId);
-  if (turn) return bindTurnActions(turn, stepIndex(diagram, stepId), diagram.steps.length, diagramReadOnly, t);
+  if (turn)
+    return bindTurnActions(
+      turn,
+      stepIndex(diagram, stepId),
+      diagram.steps.length,
+      diagramReadOnly,
+      t
+    );
   const step = stepById(diagram, stepId);
   if (!step) return [];
   return bindStepActions(
@@ -205,12 +240,19 @@ export function diagramStepActions(stepId: string, t: TFunction): DiagramStepAct
       breakBefore: step.breakBefore,
       lightingChanged: lightingChanged(step, diagram.style),
       facesMissing: lacksPaperFaces(step),
+      creasesMissing: lacksXRayCreases(step),
+      drawnLinesUntracked: drawnLinesUntracked(step, editPatternDocument(state)),
       capturing: Object.hasOwn(diagramCaptures, stepId),
-      patternOpen: oristudioCpDocument !== null,
+      patternOpen: editPatternOpen(state),
       showAs: showAsOfStep(step),
       poseAgain: needsPose(step),
       cardMarks: cardMarksGate(step, diagram.style),
-      enlargedArea: enlargedAreaGate(areaStepOf(diagram, stepId)?.number ?? null, outOfDate(diagram, stepId), false),
+      foldLines: foldLineVerbs(diagram, step),
+      enlargedArea: enlargedAreaGate(
+        areaStepOf(diagram, stepId)?.number ?? null,
+        outOfDate(diagram, stepId),
+        false
+      ),
       heldAreas: heldAreasGate(heldOutOfDate(diagram, stepId)),
     },
     t,
@@ -223,7 +265,11 @@ export function diagramStepActions(stepId: string, t: TFunction): DiagramStepAct
  * area is on, while the area is there; whether the step is out of date; and
  * whether its Update is running.
  */
-function enlargedAreaGate(number: number | null, stale: boolean, updating: boolean): DiagramStepActionState['enlargedArea'] {
+function enlargedAreaGate(
+  number: number | null,
+  stale: boolean,
+  updating: boolean
+): DiagramStepActionState['enlargedArea'] {
   return number === null ? null : { number, outOfDate: stale, updating };
 }
 
@@ -239,14 +285,17 @@ function heldAreasGate(stale: number | null): DiagramStepActionState['heldAreas'
 }
 
 /** Make Marks Editable's gate (17e): what lifting the step's card's marks would leave it holding; null where it has none to lift. */
-function cardMarksGate(step: DiagramStep, style: DiagramDocument['style']): DiagramStepActionState['cardMarks'] {
+function cardMarksGate(
+  step: DiagramStep,
+  style: DiagramDocument['style']
+): DiagramStepActionState['cardMarks'] {
   const marks = editableCardMarks(step, style);
   return marks && { lifted: marks.lifted, total: marks.total, fits: marks.fits };
 }
 
 /**
- * How a posed step — a linked pattern, a Fold step — shows it, for Show as;
- * null for any other step, `'none'` for a saved Defox view.
+ * How a posed step — a pattern, linked or its own, a Fold step — shows it, for
+ * Show as; null for any other step; `'none'` for a saved Defox view.
  */
 function showAsOfStep(step: DiagramStep | undefined): DiagramShowAs | 'none' | null {
   const render = step && !isLockedStep(step) ? posedRenderOf(step.source) : null;
@@ -259,7 +308,7 @@ function linkKindOf(step: DiagramStep | undefined): DiagramStepActionState['link
   if (!step || isLockedStep(step)) return null;
   switch (step.source?.kind) {
     case 'cp':
-      return 'cp';
+      return ownsPattern(step.source) ? 'own' : 'cp';
     case 'references-step':
       return 'references';
     case 'fold-step':
@@ -283,7 +332,10 @@ function linksFold(stepId: string): boolean {
   return (diagram ? stepById(diagram, stepId) : null)?.source?.kind === 'fold-step';
 }
 
-function hasDrawablePicture(step: DiagramStep, assets: Parameters<typeof stepPictureSource>[1]): boolean {
+function hasDrawablePicture(
+  step: DiagramStep,
+  assets: Parameters<typeof stepPictureSource>[1]
+): boolean {
   return stepPictureSource(step, assets) !== null;
 }
 
@@ -305,107 +357,100 @@ function bindStepActions(
   onUpdate?: (running: Promise<unknown>) => void
 ): DiagramStepAction[] {
   const store = useWorkspaceStore.getState;
-  return buildDiagramStepActions(
-    gate,
-    {
-      t,
-      insert: (where) => {
-        insertDiagramStepBeside(stepId, where);
-      },
-      insertTurn: (kind) => {
-        insertDiagramTurn(kind, 'card_menu', stepId);
-      },
-      makeTurn: (kind) => {
-        void makeDiagramStepTurn(stepId, kind);
-      },
-      duplicate: () => {
-        store().duplicateDiagramStep(stepId);
-      },
-      move: (direction) => {
-        const current = store().diagram;
-        const from = current ? stepIndex(current, stepId) : -1;
-        if (from < 0) return;
-        store().moveDiagramStep(stepId, direction === 'earlier' ? from - 1 : from + 1);
-      },
-      resetPlacement: (part) => resetPlacement(stepId, part, 'menu'),
-      toggleBreak: () => {
-        const current = store().diagram;
-        const step = current ? stepById(current, stepId) : null;
-        if (step) store().setDiagramStepBreakBefore(stepId, !step.breakBefore);
-      },
-      // Straight from the click: a browser opens a picker only inside one.
-      uploadPicture: () => {
-        void pickStepPictures({ replaceStepId: stepId });
-      },
-      linkPattern: () => openDiagramPatternPicker(stepId),
-      refreshPicture: () => {
-        const current = store().diagram;
-        const step = current ? stepById(current, stepId) : null;
-        // Folded part way in the simulator: only Pose captures it again (D19) —
-        // a rest now when Pose is open on it, else Pose opened, which rests as
-        // the model comes up.
-        if (step && needsPose(step)) {
-          if (!simulatedRestNow(stepId)) openDiagramStep(stepId, 'pose_again');
-        } else if (step?.source?.kind === 'fold-step') {
-          void refreshDiagramFoldStep(stepId);
-        } else {
-          void refreshDiagramStep(stepId);
-        }
-      },
-      // Each says what it placed (`runEnlargedUpdate`), as Update All on the area's row does.
-      updateEnlarged: () => {
-        const running = runEnlargedUpdate({ stepId }, t);
-        if (onUpdate) onUpdate(running);
-        else void running;
-      },
-      updateAllEnlarged: () => {
-        const diagram = store().diagram;
-        const held = diagram ? stepAreas(diagram, stepId) : null;
-        if (held) void runEnlargedUpdate({ areaIds: held.areaIds }, t);
-      },
-      // Each by the step's link's own descriptor.
-      openInEdit: () => openLinkedSource(stepId),
-      openInReferences: () => openLinkedSource(stepId),
-      openInFold: () => openLinkedSource(stepId),
-      fromReferences: () => fillStepFromReferences(stepId),
-      fromFold: () => fillStepFromFold(stepId),
-      importSteps: () => void importStepsInto(stepId),
-      replaceFromReferences: () => replaceStepFromReferences(stepId),
-      makeMarksEditable: () => {
-        makeStepMarksEditable(stepId, via === 'card' ? 'card_menu' : 'step_pane');
-      },
-      showAs: (way) => {
-        if (linksFold(stepId)) void showFoldStepAs(stepId, way);
-        else void showLinkedStepAs(stepId, way, via);
-      },
-      duplicateAs: (way) => {
-        if (linksFold(stepId)) void duplicateFoldStepAs(stepId, way);
-        else void duplicateLinkedStepAs(stepId, way);
-      },
-      adjustPose: () => {
-        openDiagramStep(stepId, 'command');
-      },
-      annotate: () => {
-        openDiagramStep(stepId, 'command', 'annotate');
-      },
-      exportPicture: () => {
-        const diagram = store().diagram;
-        if (!diagram) return;
-        void exportStepPicture(diagram, stepId).then((format) => {
-          if (format) trackDiagramPictureExported(format);
-        });
-      },
-      removePicture: () => {
-        const diagram = store().diagram;
-        const step = diagram ? stepById(diagram, stepId) : null;
-        const kind = diagram && step ? pictureKind(diagram, step) : null;
-        if (store().removeDiagramStepPicture(stepId) && kind) trackDiagramPictureRemoved(kind);
-      },
-      remove: () => {
-        void store().confirmDeleteDiagramSteps([stepId]);
-      },
-    }
-  );
+  return buildDiagramStepActions(gate, {
+    t,
+    insert: (where) => {
+      insertDiagramStepBeside(stepId, where);
+    },
+    insertTurn: (kind) => {
+      insertDiagramTurn(kind, 'card_menu', stepId);
+    },
+    makeTurn: (kind) => {
+      void makeDiagramStepTurn(stepId, kind);
+    },
+    duplicate: () => {
+      store().duplicateDiagramStep(stepId);
+    },
+    move: (direction) => moveDiagramEntryBy(stepId, direction),
+    resetPlacement: (part) => resetPlacement(stepId, part, 'menu'),
+    toggleBreak: () => {
+      const current = store().diagram;
+      const step = current ? stepById(current, stepId) : null;
+      if (step) store().setDiagramStepBreakBefore(stepId, !step.breakBefore);
+    },
+    // Straight from the click: a browser opens a picker only inside one.
+    uploadPicture: () => {
+      void pickStepPictures({ replaceStepId: stepId });
+    },
+    drawPattern: () => void drawPattern(stepId),
+    editPattern: () => void editStepPattern(stepId),
+    linkPattern: () => openDiagramPatternPicker(stepId),
+    refreshPicture: () => {
+      const current = store().diagram;
+      const step = current ? stepById(current, stepId) : null;
+      // Folded part way in the simulator: only Pose captures it again (D19), in the diagram's light.
+      if (step && needsPose(step)) {
+        poseStepAgain(stepId);
+      } else if (step?.source?.kind === 'fold-step') {
+        void refreshDiagramFoldStep(stepId);
+      } else {
+        void refreshDiagramStep(stepId);
+      }
+    },
+    // Each says what it placed (`runEnlargedUpdate`), as Update All on the area's row does.
+    updateEnlarged: () => {
+      const running = runEnlargedUpdate({ stepId }, t);
+      if (onUpdate) onUpdate(running);
+      else void running;
+    },
+    updateAllEnlarged: () => {
+      const diagram = store().diagram;
+      const held = diagram ? stepAreas(diagram, stepId) : null;
+      if (held) void runEnlargedUpdate({ areaIds: held.areaIds }, t);
+    },
+    // Each by the step's link's own descriptor.
+    openInEdit: () => openLinkedSource(stepId),
+    openInReferences: () => openLinkedSource(stepId),
+    openInFold: () => openLinkedSource(stepId),
+    fromReferences: () => fillStepFromReferences(stepId),
+    fromFold: () => fillStepFromFold(stepId),
+    importSteps: () => void importStepsInto(stepId),
+    replaceFromReferences: () => replaceStepFromReferences(stepId),
+    makeMarksEditable: () => {
+      makeStepMarksEditable(stepId, via === 'card' ? 'card_menu' : 'step_pane');
+    },
+    switchFoldLines: (on) => switchStepFoldLines(stepId, on, via),
+    showAs: (way) => {
+      if (linksFold(stepId)) void showFoldStepAs(stepId, way);
+      else void showLinkedStepAs(stepId, way, via);
+    },
+    duplicateAs: (way) => {
+      if (linksFold(stepId)) void duplicateFoldStepAs(stepId, way);
+      else void duplicateLinkedStepAs(stepId, way);
+    },
+    adjustPose: () => {
+      openDiagramStep(stepId, 'command');
+    },
+    annotate: () => {
+      openDiagramStep(stepId, 'command', 'annotate');
+    },
+    exportPicture: () => {
+      const diagram = store().diagram;
+      if (!diagram) return;
+      void exportStepPicture(diagram, stepId).then((format) => {
+        if (format) trackDiagramPictureExported(format);
+      });
+    },
+    removePicture: () => {
+      const diagram = store().diagram;
+      const step = diagram ? stepById(diagram, stepId) : null;
+      const kind = diagram && step ? pictureKind(diagram, step) : null;
+      if (store().removeDiagramStepPicture(stepId) && kind) trackDiagramPictureRemoved(kind);
+    },
+    remove: () => {
+      void store().confirmDeleteDiagramSteps([stepId]);
+    },
+  });
 }
 
 /**
@@ -436,20 +481,30 @@ export function useDiagramStepActions(stepId: string | null): DiagramStepAction[
   const capturing = useWorkspaceStore((state) =>
     stepId === null ? false : Object.hasOwn(state.diagramCaptures, stepId)
   );
-  const patternOpen = useWorkspaceStore((state) => state.oristudioCpDocument !== null);
+  const patternOpen = useEditPatternOpen();
   const foldSteps = useWorkspaceStore(hasFoldSteps);
   const breakBefore = step?.breakBefore ?? false;
   const relight = useWorkspaceStore((state) =>
     step && state.diagram ? lightingChanged(step, state.diagram.style) : false
   );
   const facesMissing = step ? lacksPaperFaces(step) : false;
+  const creasesMissing = step ? lacksXRayCreases(step) : false;
+  const pattern = useEditPatternDocument();
+  const untracked = step ? drawnLinesUntracked(step, pattern) : false;
   const style = useWorkspaceStore((state) => state.diagram?.style);
-  const cardMarks = useMemo(() => (step && style ? cardMarksGate(step, style) : null), [step, style]);
+  const cardMarks = useMemo(
+    () => (step && style ? cardMarksGate(step, style) : null),
+    [step, style]
+  );
   const areaNumber = useWorkspaceStore((state) =>
     state.diagram && stepId !== null ? (areaStepOf(state.diagram, stepId)?.number ?? null) : null
   );
-  const stale = useWorkspaceStore((state) => (state.diagram && stepId !== null ? outOfDate(state.diagram, stepId) : false));
-  const heldStale = useWorkspaceStore((state) => (state.diagram && stepId !== null ? heldOutOfDate(state.diagram, stepId) : null));
+  const stale = useWorkspaceStore((state) =>
+    state.diagram && stepId !== null ? outOfDate(state.diagram, stepId) : false
+  );
+  const heldStale = useWorkspaceStore((state) =>
+    state.diagram && stepId !== null ? heldOutOfDate(state.diagram, stepId) : null
+  );
   // The step whose Update is running: it folds the faces older steps lack first, and waits, visibly, until then.
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const updating = stepId !== null && updatingId === stepId;
@@ -482,6 +537,8 @@ export function useDiagramStepActions(stepId: string | null): DiagramStepAction[
               breakBefore,
               lightingChanged: relight,
               facesMissing,
+              creasesMissing,
+              drawnLinesUntracked: untracked,
               capturing,
               patternOpen,
               showAs: showAsOfStep(step),
@@ -511,6 +568,8 @@ export function useDiagramStepActions(stepId: string | null): DiagramStepAction[
       breakBefore,
       relight,
       facesMissing,
+      creasesMissing,
+      untracked,
       capturing,
       patternOpen,
       cardMarks,
@@ -542,11 +601,7 @@ function bindTurnActions(
       set: (kind) => {
         store().setDiagramTurn(turn.id, kind);
       },
-      move: (direction) => {
-        const current = store().diagram;
-        const from = current ? stepIndex(current, turn.id) : -1;
-        if (from >= 0) store().moveDiagramStep(turn.id, direction === 'earlier' ? from - 1 : from + 1);
-      },
+      move: (direction) => moveDiagramEntryBy(turn.id, direction),
       remove: () => {
         void store().confirmDeleteDiagramSteps([turn.id]);
       },
@@ -574,7 +629,13 @@ export function useDiagramTurn(turnId: string | null): {
     return {
       turn,
       between: stepsAround(diagram, turn.id),
-      actions: bindTurnActions(turn, stepIndex(diagram, turn.id), diagram.steps.length, readOnly, t),
+      actions: bindTurnActions(
+        turn,
+        stepIndex(diagram, turn.id),
+        diagram.steps.length,
+        readOnly,
+        t
+      ),
       set: (kind: DiagramTurnKind) => {
         useWorkspaceStore.getState().setDiagramTurn(turn.id, kind);
       },
@@ -590,12 +651,12 @@ export function useDiagramTurn(turnId: string | null): {
 export function useDiagramPoseActions(stepId: string | null): DiagramPoseAction[] {
   const { t } = useTranslation();
   const step = useWorkspaceStore((state) =>
-    state.diagram && stepId !== null
-      ? (stepById(state.diagram, stepId) ?? null)
-      : null
+    state.diagram && stepId !== null ? (stepById(state.diagram, stepId) ?? null) : null
   );
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
-  const capturing = useWorkspaceStore((state) => stepId !== null && Object.hasOwn(state.diagramCaptures, stepId));
+  const capturing = useWorkspaceStore(
+    (state) => stepId !== null && Object.hasOwn(state.diagramCaptures, stepId)
+  );
   return useMemo(() => {
     if (!step) return [];
     if (!isLockedStep(step) && step.source?.kind === 'fold-step') {
@@ -603,19 +664,27 @@ export function useDiagramPoseActions(stepId: string | null): DiagramPoseAction[
       return buildDiagramFoldStepPoseActions(
         {
           render: step.source.render,
-          carriesUnknownAnnotations: step.annotations.some((annotation) => annotation.unknown !== undefined),
+          carriesUnknownAnnotations: step.annotations.some(
+            (annotation) => annotation.unknown !== undefined
+          ),
           capturing,
           readOnly,
         },
         { t, pose: (verb) => void poseDiagramFoldStep(step.id, verb) }
       );
     }
-    if (!isLockedStep(step) && step.source?.kind === 'references-step' && step.picture?.kind === 'step-diagram') {
+    if (
+      !isLockedStep(step) &&
+      step.source?.kind === 'references-step' &&
+      step.picture?.kind === 'step-diagram'
+    ) {
       return buildDiagramReferencesPoseActions(
         {
           mirrored: step.picture.mirrored,
           sentMirrored: step.source.side === 'back',
-          carriesUnknownAnnotations: step.annotations.some((annotation) => annotation.unknown !== undefined),
+          carriesUnknownAnnotations: step.annotations.some(
+            (annotation) => annotation.unknown !== undefined
+          ),
           readOnly,
         },
         {

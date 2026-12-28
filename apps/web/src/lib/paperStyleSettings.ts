@@ -110,7 +110,8 @@ export function normalizePaperStyleSettings(source: unknown): PaperStyleSettings
     display: normalizePaperStyle(raw.display),
     // Absent reads as following display, which is also what a build before
     // the export slot existed would have written.
-    export: raw.export === null || raw.export === undefined ? null : normalizePaperStyle(raw.export),
+    export:
+      raw.export === null || raw.export === undefined ? null : normalizePaperStyle(raw.export),
     presets,
     appliedPreset: normalizeAppliedPaperPresets(raw.appliedPreset),
   };

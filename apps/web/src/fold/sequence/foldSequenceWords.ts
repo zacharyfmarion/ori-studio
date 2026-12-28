@@ -1,9 +1,9 @@
 /**
  * The words the sequence chrome says a path with, beyond each step's own
  * (`fold/stepWords`, `fold/stepSentence`): the sheet's sentence, the strip's
- * badges for a step's standing, its branches, and the moves between steps.
- * One place, so the strip, the keys and the menus name each
- * the same way.
+ * badges for a step's standing, its branches, the tag of a step committed
+ * part way along the path, and the moves between steps. One place, so the
+ * strip, the Step pane, the keys and the menus name each the same way.
  *
  * Whole sentences per case where word order differs (the sheet's shape and
  * side), as the step sentences are (plan D14). Literal `t()` keys so the
@@ -11,6 +11,7 @@
  */
 import type { TFunction } from 'i18next';
 import type { FoldPaper, FoldPaperShape, SheetPoint } from '../document/foldSequenceDocument';
+import type { FoldCommitPlacement } from '../insert/foldInsertPlacement';
 import type { FoldEntryStatus } from './foldSequencePath';
 
 /**
@@ -125,14 +126,18 @@ export function statusBadge(t: TFunction, status: FoldEntryStatus): string | nul
   }
 }
 
-/** The step a tool is folding, on its card: landed, or refused. */
-export function pendingBadge(t: TFunction, refused: boolean): string {
-  return refused ? t('panels:fold.sequence.badgeBlocked', 'Blocked') : t('panels:fold.sequence.badgePreview', 'Preview');
+/** The step a tool is folding, on its card: landed, or blocked — refused, or not possible here. */
+export function pendingBadge(t: TFunction, blocked: boolean): string {
+  return blocked
+    ? t('panels:fold.sequence.badgeBlocked', 'Blocked')
+    : t('panels:fold.sequence.badgePreview', 'Preview');
 }
 
-/** The word ahead of the pending step's sentence: what it will be once committed. */
-export function pendingTag(t: TFunction, branch: boolean): string {
-  return branch ? t('panels:fold.sequence.tagBranch', 'New branch') : t('panels:fold.sequence.tagNext', 'Next');
+/** The word ahead of the pending step's sentence: what it will be once committed (`foldCommitPlacement`). */
+export function pendingTag(t: TFunction, placement: FoldCommitPlacement | null): string {
+  return placement === 'insert'
+    ? t('panels:fold.sequence.tagInsert', 'Insert')
+    : t('panels:fold.sequence.tagNext', 'Next');
 }
 
 /** "Branch 2 of 3", or "2 / 3" where room is short. */
@@ -158,7 +163,10 @@ export function branchesLabel(t: TFunction): string {
 }
 
 /** The moves between steps, as the chevrons, the menu and the keys name them. */
-export function moveLabel(t: TFunction, move: 'previous' | 'next' | 'previousBranch' | 'nextBranch'): string {
+export function moveLabel(
+  t: TFunction,
+  move: 'previous' | 'next' | 'previousBranch' | 'nextBranch'
+): string {
   switch (move) {
     case 'previous':
       return t('panels:fold.sequence.previousStep', 'Previous step');

@@ -7,8 +7,11 @@ import { stepCountLabel } from '../../fold/sequence/foldSequenceWords';
 import { useFitLevel } from '../../hooks/useFitLevel';
 import { useIsPhoneLayout } from '../../platform/phoneLayout';
 import { ViewportToolbarOverflowMenu } from '../panels/ViewportToolbarOverflowMenu';
-import type { ViewportToolbarAction, ViewportToolbarOverflowGroup } from '../panels/viewportToolbarLayout';
-import { Button } from '../ui/Button';
+import type {
+  ViewportToolbarAction,
+  ViewportToolbarOverflowGroup,
+} from '../panels/viewportToolbarLayout';
+import { Button, type ButtonProps } from '../ui/Button';
 import { SplitButton } from '../ui/SplitButton';
 import { TouchHistoryButtons } from '../ui/TouchHistoryButtons';
 import { FoldActionIcon } from './FoldActionIcon';
@@ -23,21 +26,20 @@ function CommandButton({
   command,
   active,
   label = command.label,
-  className,
+  variant = 'secondary',
 }: {
   command: FoldCommand;
   active?: boolean;
   /** A shorter name than the menus give it, with the full one as its tooltip. */
   label?: string;
-  className?: string;
+  variant?: ButtonProps['variant'];
 }) {
   return (
     <Button
       size="sm"
-      variant="secondary"
-      className={className}
+      variant={variant}
       disabled={command.disabled}
-      title={command.hint ?? (label === command.label ? undefined : command.label)}
+      title={command.hint ?? command.title ?? (label === command.label ? undefined : command.label)}
       isActive={active}
       aria-pressed={active === undefined ? undefined : active}
       onClick={command.run}
@@ -49,13 +51,16 @@ function CommandButton({
 }
 
 /** A catalog command as a row of the phone's `⋯` menu. */
-function commandRow(command: FoldCommand | undefined, opensDialog: boolean): ViewportToolbarAction | null {
+function commandRow(
+  command: FoldCommand | undefined,
+  opensDialog: boolean
+): ViewportToolbarAction | null {
   return command
     ? {
         kind: 'action',
         id: command.id,
         label: command.label,
-        title: command.hint,
+        title: command.hint ?? command.title,
         icon: <FoldActionIcon icon={command.icon} />,
         disabled: command.disabled,
         opensDialog,
@@ -66,19 +71,19 @@ function commandRow(command: FoldCommand | undefined, opensDialog: boolean): Vie
 
 /**
  * What the header gives up, a level at a time, while its row is too narrow
- * for it (`useFitLevel`). A tablet's — or a narrow window's — first moves the
- * verbs but Export into the `⋯` menu, then Export too, which is the phone's
- * arrangement; a phone's, whose verbs are always the menu, then drops the
- * Tools pill's word and keeps the tool's glyph. A wide enough row gives up
- * nothing, as before.
+ * for it (`useFitLevel`). A tablet's — or a narrow window's — first drops
+ * Repeat, which the rail offers too, then moves the verbs but Export into the
+ * `⋯` menu, then Export too, which is the phone's arrangement; a phone's,
+ * whose verbs are always the menu, then drops the Tools pill's word and keeps
+ * the tool's glyph. A wide enough row gives up nothing.
  */
-const HEADER_FIT_LEVELS = 3;
+const HEADER_FIT_LEVELS = 4;
 const PHONE_FIT_LEVELS = 2;
 
 /**
  * The verbs for the whole sequence as the `⋯` menu holds them, in the
- * header's order: Unfold to step; Import CP; Send to Edit and its variants,
- * as the split button offers them; and the two exports, unless Export is
+ * header's order: Unfold to step; Draw pattern and Import CP; Send to Edit
+ * and its variants, as the split button offers them; and Export, unless it is
  * still a button of its own (`exports: false`).
  */
 function menuVerbGroups(
@@ -99,44 +104,46 @@ function menuVerbGroups(
             disabled: sendToEditButton.disabled,
             onSelect: sendToEditButton.run,
           },
-          ...sendToEditButton.actions.map(
-            (variant): ViewportToolbarAction => ({
-              kind: 'action',
-              id: `${sendToEdit.id}-${variant.id}`,
-              // A variant names the verb itself ("Send to Edit (include circles)").
-              label: variant.label,
-              title: variant.title,
-              icon: <FoldActionIcon icon={sendToEdit.icon} />,
-              disabled: sendToEditButton.disabled || variant.disabled,
-              onSelect: variant.onSelect,
-            })
-          ),
+          ...sendToEditButton.actions.map((variant): ViewportToolbarAction => ({
+            kind: 'action',
+            id: `${sendToEdit.id}-${variant.id}`,
+            // A variant names the verb itself ("Send to Edit (include circles)").
+            label: variant.label,
+            title: variant.title,
+            icon: <FoldActionIcon icon={sendToEdit.icon} />,
+            disabled: sendToEditButton.disabled || variant.disabled,
+            onSelect: variant.onSelect,
+          })),
         ]
       : [commandRow(sendToEdit, false)];
   const groups: { id: string; items: (ViewportToolbarAction | null)[] }[] = [
-    // Repeat is the wide header's alone: the rail, or a phone's tool sheet, offers it.
+    // Repeat is the row's alone, while it fits: the rail, or a phone's tool sheet, offers it.
     { id: 'return', items: [commandRow(foldCommand(actions, 'unfold-to'), false)] },
-    { id: 'in', items: [commandRow(foldCommand(actions, 'import-cp'), true)] },
-    { id: 'send', items: send },
     {
-      id: 'out',
-      items: exports
-        ? [commandRow(foldCommand(actions, 'export-fold'), true), commandRow(foldCommand(actions, 'export-steps'), true)]
-        : [],
+      id: 'in',
+      items: [
+        commandRow(foldCommand(actions, 'draw-pattern'), true),
+        commandRow(foldCommand(actions, 'import-cp'), true),
+      ],
     },
+    { id: 'send', items: send },
+    { id: 'out', items: exports ? [commandRow(foldCommand(actions, 'export'), true)] : [] },
   ];
   return groups
-    .map((group) => ({ id: group.id, items: group.items.filter((item): item is ViewportToolbarAction => item !== null) }))
+    .map((group) => ({
+      id: group.id,
+      items: group.items.filter((item): item is ViewportToolbarAction => item !== null),
+    }))
     .filter((group) => group.items.length > 0);
 }
 
 /**
  * The Fold workspace's header (plan D14, shot-0): the count of steps, then
  * the verbs that act on the whole sequence — Unfold to step and Repeat, which
- * take their tools in hand and show pressed while they are; Import CP, Send to
- * Edit, and the exports — as the action catalog words and gates them
- * (`fold/foldActions`), so they read here as they do in the menus. Repeat is
- * left to the rail where the header is narrow (`wideOnly`).
+ * take their tools in hand and show pressed while they are; Draw pattern,
+ * Import CP, Send to Edit, and Export — as the action catalog words and
+ * gates them (`fold/foldActions`), so they read here as they do in the menus.
+ * Repeat is the first the row gives up where it is narrow (`HEADER_FIT_LEVELS`).
  *
  * Send to Edit is the design kinds' split button when `sendToEdit` is given
  * (its variants behind the caret), and the catalog's plain button otherwise.
@@ -183,16 +190,16 @@ export function FoldHeader({
   const phone = useIsPhoneLayout();
   const { level, rowRef } = useFitLevel(phone ? PHONE_FIT_LEVELS : HEADER_FIT_LEVELS);
   // The verbs are one menu on a phone, and on a tablet whose row cannot hold them.
-  const verbsMenu = phone || level >= 1;
-  const exportButton = !phone && level < 2;
+  const verbsMenu = phone || level >= 2;
+  const exportButton = !phone && level < 3;
   const unfold = foldCommand(actions, 'unfold-to');
   const repeat = foldCommand(actions, 'repeat');
   // Unfold to step and Repeat take their tools in hand: pressed while they are.
   const tool = useFoldTools((state) => state.tool);
+  const drawPattern = foldCommand(actions, 'draw-pattern');
   const importCp = foldCommand(actions, 'import-cp');
   const sendToEdit = foldCommand(actions, 'send-to-edit');
-  const exportFold = foldCommand(actions, 'export-fold');
-  const exportSteps = foldCommand(actions, 'export-steps');
+  const exportSequence = foldCommand(actions, 'export');
   return (
     <div
       ref={rowRef}
@@ -216,14 +223,14 @@ export function FoldHeader({
         ) : (
           <>
             {unfold && <CommandButton command={unfold} active={tool === 'unfold-to'} />}
-            {repeat && (
+            {repeat && level === 0 && (
               <CommandButton
                 command={repeat}
                 active={tool === 'repeat'}
                 label={t('panels:fold.repeat.label', 'Repeat')}
-                className={styles.wideOnly}
               />
             )}
+            {drawPattern && <CommandButton command={drawPattern} />}
             {importCp && <CommandButton command={importCp} />}
             {sendToEdit &&
               (sendToEditButton ? (
@@ -244,31 +251,8 @@ export function FoldHeader({
           </>
         )}
         {/* The primary verb, the last a tablet's row gives up. */}
-        {exportButton && exportFold && (
-          <SplitButton
-            size="sm"
-            variant="primary"
-            icon={<FoldActionIcon icon={exportFold.icon} />}
-            label={exportFold.label}
-            title={exportFold.hint}
-            disabled={exportFold.disabled}
-            onClick={exportFold.run}
-            menuLabel={t('panels:fold.header.moreExports', 'More ways to export')}
-            actions={
-              exportSteps
-                ? [
-                    {
-                      id: exportSteps.id,
-                      label: exportSteps.label,
-                      title: exportSteps.hint,
-                      disabled: exportSteps.disabled,
-                      opensDialog: true,
-                      onSelect: exportSteps.run,
-                    },
-                  ]
-                : []
-            }
-          />
+        {exportButton && exportSequence && (
+          <CommandButton command={exportSequence} variant="primary" />
         )}
         {tools?.({ compact: phone && level >= 1 })}
         <div className="panel-toolbar__pills" ref={drawerSlot} />

@@ -2,6 +2,7 @@
   "actions": {
     "undo": "Отменить"
   },
+  "back": "Назад",
   "cancel": "Отмена",
   "capability": {
     "absorbAllStrainIntoLengths": "Поглотить всё натяжение в длины рёбер",
@@ -75,11 +76,13 @@
     "copyDiagramAnnotationFirst": "Скопируйте аннотацию перед вставкой",
     "copySelectedCpLines": "Копировать выбранные линии паттерна складок",
     "copySelectedDiagramAnnotation": "Копировать выбранную аннотацию",
+    "copySelectedDiagramAnnotations": "Копировать выбранные аннотации",
     "copySelectedTreeParts": "Копировать выбранные части дерева",
     "copyTreePartsBeforePasting": "Скопируйте части дерева перед вставкой",
     "creasePatternBuildRunning": "Построение паттерна складок выполняется",
     "cut": "Вырезать",
     "cutSelectedDiagramAnnotation": "Вырезать выбранную аннотацию",
+    "cutSelectedDiagramAnnotations": "Вырезать выбранные аннотации",
     "cutSelectedTreeParts": "Вырезать выбранные части дерева",
     "deleteExtraVertices": "Удалить лишние вершины",
     "deleteExtraVerticesIgnoreType": "Удалить лишние вершины (без учёта типа)",
@@ -90,8 +93,10 @@
     "deleteSelectedCpLinesLabel": "Удалить выбранные линии CP",
     "deleteSelectedCpPoints": "Удалить выбранные точки паттерна складок",
     "deleteSelectedDiagramAnnotation": "Удалить выбранную аннотацию",
+    "deleteSelectedDiagramAnnotations": "Удалить выбранные аннотации",
     "deleteSelectedDiagramNode": "Удалить выбранный узел",
     "deleteSelectedDiagramStep": "Удалить выбранный шаг",
+    "deleteSelectedDiagramSteps": "Удалить выбранные шаги",
     "deleteSelectedLineType": "Удалить выбранный тип линии...",
     "deleteSelectedTreeParts": "Удалить выбранные части дерева",
     "deselectAll": "Снять выделение",
@@ -111,7 +116,9 @@
     "exportCreasePatternPng": "Экспортировать паттерн складок в PNG",
     "exportCreasePatternSvg": "Экспортировать паттерн складок в SVG",
     "exportDiagram": "Экспорт схемы...",
-    "exportDiagramHint": "Экспортировать схему в PDF, в один SVG или по файлу на шаг",
+    "exportDiagramHint": "Экспортировать схему в PDF, в один SVG, по файлу на шаг или как видео",
+    "exportDiagramVideo": "Экспорт видео схемы...",
+    "exportDiagramVideoHint": "Экспортировать схему как видео MP4, шаг за шагом",
     "exportEditableCpAsCp": "Экспортировать редактируемый паттерн складок как CP",
     "exportEditableCpAsOrh": "Экспортировать редактируемый паттерн складок как устаревший документ ORH Oriedita/Orihime",
     "exportEditableCpAsOri": "Экспортировать редактируемый паттерн складок как документ ORI Oriedita",
@@ -138,16 +145,20 @@
     "flipVertical": "Отразить по вертикали",
     "fold": "Складывание",
     "foldDeleteStep": "Удалить шаг",
+    "foldDrawPattern": "Нарисовать паттерн...",
+    "foldExport": "Экспорт последовательности...",
     "foldExportFold": "Экспорт FOLD...",
     "foldExportFoldHint": "Экспортировать показанные шаги одним файлом FOLD, по кадру на шаг",
+    "foldExportHint": "Экспортировать показанные шаги как видео, по картинке на шаг или одним файлом FOLD",
     "foldExportStep": "Экспорт шага...",
     "foldExportStepHint": "Экспортировать паттерн складок шага на экране как SVG или PNG",
     "foldExportSteps": "Экспорт шагов...",
     "foldExportStepsHint": "Экспортировать паттерн складок каждого шага одним ZIP",
+    "foldExportVideo": "Экспорт видео...",
+    "foldExportVideoHint": "Экспортировать показанные шаги как видео MP4, в котором складывается бумага",
     "foldGoToStep": "Перейдите к шагу, чтобы экспортировать его",
     "foldImportCp": "Импорт CP...",
     "foldImportCpHint": "Добавить шаг, складывающий бумагу по паттерну складок",
-    "foldImportPolygon": "Для импорта CP нужен квадратный или прямоугольный лист.",
     "foldImportSampleHint": "Добавить шаг, складывающий бумагу по паттерну из примеров",
     "foldMountain": "Складка-гора",
     "foldNoStartingFigure": "Сначала сложите паттерн в плоскую форму в Правке",
@@ -223,6 +234,7 @@
     "paste": "Вставить",
     "pasteCopiedCpLines": "Вставить скопированные линии паттерна складок",
     "pasteCopiedDiagramAnnotation": "Вставить скопированную аннотацию",
+    "pasteCopiedDiagramAnnotations": "Вставить скопированные аннотации",
     "pasteCopiedTreeParts": "Вставить скопированные части дерева",
     "perturbAllNodes": "Возмутить все узлы",
     "perturbAllNodesReason": "Возмутить все узлы",
@@ -241,6 +253,7 @@
     "redoNextDiagramEdit": "Повторить следующее изменение схемы",
     "redoNextFoldEdit": "Повторить следующее изменение последовательности складывания",
     "redoNextTreeEdit": "Повторить следующую правку дерева",
+    "redoToolEdit": "Повторить следующее изменение, сделанное текущим инструментом",
     "references": "Референсы",
     "relieveAllStrain": "Ослабить всё натяжение",
     "relieveStrain": "Ослабить натяжение",
@@ -264,6 +277,8 @@
     "rotateSelectedCpLinesRight": "Повернуть выбранные линии паттерна складок вправо",
     "save": "Сохранить",
     "saveAs": "Сохранить как...",
+    "saveCopy": "Сохранить копию...",
+    "saveCopyToNewFile": "Сохранить копию как новый файл и продолжить работу в текущем файле",
     "saveEditableCpAsNewProject": "Сохранить редактируемый паттерн складок как новый проект Ori Studio",
     "saveEditableCpAsProject": "Сохранить редактируемый паттерн складок как проект Ori Studio",
     "saveProject": "Сохранить проект Ori Studio",
@@ -271,6 +286,11 @@
     "scaleEdgeLengths": "Масштабировать длины рёбер...",
     "scaleSelectedEdgeLengths": "Масштабировать длины выбранных рёбер",
     "selectAll": "Выделить всё",
+    "selectAllDiagramAnnotations": "Выделить все аннотации этого шага",
+    "selectAllDiagramSteps": "Выделить все шаги и перевороты",
+    "selectAllInStepsView": "«Выделить всё» работает в виде «Шаги» и в режиме «Аннотировать»",
+    "selectAllNoDiagramAnnotations": "Сначала нарисуйте что-нибудь на этом шаге",
+    "selectAllNoDiagramSteps": "Сначала добавьте шаг в схему",
     "selectByIndex": "Выбрать по индексу...",
     "selectCirclesOrAuxLinesFirst": "Сначала выберите один или несколько кругов или вспомогательных линий",
     "selectCorridorFacets": "Выбрать грани коридора",
@@ -309,6 +329,7 @@
     "takeRotate": "Взять инструмент «Повернуть»: повернуть модель на часть оборота или на точный угол отдельным шагом",
     "toggleMountainValley": "Переключить гора/долина",
     "toggleSelectedMountainValleyLines": "Переключить выбранные горные и долинные линии",
+    "toolHeld": "Сначала завершите или отмените текущий инструмент",
     "treeEditsRequireTree": "Для правки дерева требуется документ дерева",
     "treeMaker4ExportRequiresTree": "Для экспорта TreeMaker 4 требуется документ дерева",
     "treeMaker5ExportRequiresTree": "Для экспорта TreeMaker 5 требуется документ дерева",
@@ -317,7 +338,8 @@
     "undoLastCpEdit": "Отменить последнюю правку паттерна складок",
     "undoLastDiagramEdit": "Отменить последнее изменение схемы",
     "undoLastFoldEdit": "Отменить последнее изменение последовательности складывания",
-    "undoLastTreeEdit": "Отменить последнюю правку дерева"
+    "undoLastTreeEdit": "Отменить последнюю правку дерева",
+    "undoToolEdit": "Отменить последнее изменение, сделанное текущим инструментом"
   },
   "close": "Закрыть",
   "colorField": {
@@ -347,10 +369,11 @@
     "otherPlatforms": "Другие платформы"
   },
   "fieldRow": {
+    "mixed": "Разные",
     "overridden": "Переопределено"
   },
   "fileDrop": {
-    "importCreasePattern": "Перетащите паттерн складок, чтобы импортировать его",
+    "importCreasePattern": "Перетащите паттерны складок, чтобы импортировать их",
     "open": "Отпустите, чтобы открыть",
     "openOrImport": "Отпустите, чтобы открыть или импортировать"
   },
@@ -384,7 +407,8 @@
     "increase": "Увеличить {{label}}"
   },
   "startFigure": {
-    "credit": "Дизайн: <2>Brandon Wong</2>"
+    "designedBy": "Дизайн: <0>{{designer}}</0>",
+    "diagram": "Получить схему на {{site}}"
   },
   "toolbar": {
     "discord": "Присоединиться к Discord",

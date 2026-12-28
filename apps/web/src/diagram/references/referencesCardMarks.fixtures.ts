@@ -10,7 +10,10 @@ import {
   plannerSequenceWithGridFixture,
 } from '../../cp-workspace/references/__fixtures__/plannerSequence';
 import { unitFrame } from '../../cp-workspace/references/diagram/diagramFrames';
-import { plannerFinishedDiagram, plannerStepDiagram } from '../../cp-workspace/references/diagram/plannerDiagram';
+import {
+  plannerFinishedDiagram,
+  plannerStepDiagram,
+} from '../../cp-workspace/references/diagram/plannerDiagram';
 import type {
   PrecreaseDirection,
   PrecreaseGridBound,
@@ -23,14 +26,21 @@ import { referenceFinderDiagramToPrimitives } from '../../cp-workspace/reference
 import type { StepDiagramModel } from '../../lib/stepDiagram/stepDiagramModel';
 
 /** The fixture plan with each step folded in a direction, as a real plan's are. */
-function directed(sequence: PrecreaseSequence, direction: PrecreaseDirection = 'valley'): PrecreaseSequence {
+function directed(
+  sequence: PrecreaseSequence,
+  direction: PrecreaseDirection = 'valley'
+): PrecreaseSequence {
   return {
     ...sequence,
     steps: sequence.steps.map((step) => ({ ...step, direction, direction_share: 1 })),
   };
 }
 
-function card(sequence: PrecreaseSequence, index: number, options?: Parameters<typeof plannerStepDiagram>[3]): StepDiagramModel {
+function card(
+  sequence: PrecreaseSequence,
+  index: number,
+  options?: Parameters<typeof plannerStepDiagram>[3]
+): StepDiagramModel {
   const model = plannerStepDiagram(sequence, unitFrame(sequence), index, options);
   if (!model) throw new Error(`no card ${index}`);
   return model;
@@ -50,7 +60,10 @@ export function pointsCard(): StepDiagramModel {
       { kind: 'point' as const, id: 4 },
     ],
   };
-  return card({ ...sequence, steps: sequence.steps.map((step, i) => (i === 1 ? { ...step, also } : step)) }, 1);
+  return card(
+    { ...sequence, steps: sequence.steps.map((step, i) => (i === 1 ? { ...step, also } : step)) },
+    1
+  );
 }
 
 /** A fold made against two lines: their reference lines, lettered A and B, the fold, its arrow. */
@@ -73,7 +86,11 @@ export function bandCard(): StepDiagramModel {
   const sequence = plannerSequenceWithGridFixture();
   const [vertical] = sequence.steps;
   const family = vertical!.grid!;
-  const band = (d: number, index: number, direction: PrecreaseDirection): PrecreaseGridStepLine => ({
+  const band = (
+    d: number,
+    index: number,
+    direction: PrecreaseDirection
+  ): PrecreaseGridStepLine => ({
     line_id: 20 + index,
     line: { n: [1, 0], d },
     segment: [
@@ -124,7 +141,10 @@ export function bandCard(): StepDiagramModel {
   const banded: PrecreaseSequence = {
     ...sequence,
     steps: [sequence.steps[0]!, sequence.steps[1]!, step],
-    lines: [...sequence.lines, ...lines8.map((l) => ({ id: l.line_id, tag: 'cp' as const, step: 3 }))],
+    lines: [
+      ...sequence.lines,
+      ...lines8.map((l) => ({ id: l.line_id, tag: 'cp' as const, step: 3 })),
+    ],
   };
   return card(banded, 2);
 }
@@ -175,8 +195,20 @@ export function framedCard(): StepDiagramModel {
       { kind: 'point', at: [0.5, 0.55], style: 'highlight' },
       { kind: 'label', at: [0.5, 0.55], text: 'P', style: 'highlight' },
       { kind: 'point', at: [0.05, 0.05], style: 'highlight' },
-      { kind: 'fold-arrow', out: { center: [0.5, 0.5], radius: 0.1, from: 0.3, to: 1.2, ccw: true } },
-      { kind: 'fold-arrow', out: { center: [0.5, 0.5], radius: 0.5, from: Math.PI / 2 + 0.6, to: Math.PI / 2 - 0.4, ccw: false } },
+      {
+        kind: 'fold-arrow',
+        out: { center: [0.5, 0.5], radius: 0.1, from: 0.3, to: 1.2, ccw: true },
+      },
+      {
+        kind: 'fold-arrow',
+        out: {
+          center: [0.5, 0.5],
+          radius: 0.5,
+          from: Math.PI / 2 + 0.6,
+          to: Math.PI / 2 - 0.4,
+          ccw: false,
+        },
+      },
     ],
   };
 }

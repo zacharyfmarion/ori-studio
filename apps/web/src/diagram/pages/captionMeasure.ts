@@ -27,15 +27,37 @@ export function captionCeilingMm(paper: PrintPaper): number {
 }
 
 /** The measure a step's caption is pinned at, held to the page; null where it is automatic. */
-export function pinnedCaptionWidth(place: DiagramStepPlace | undefined, paper: PrintPaper): number | null {
+export function pinnedCaptionWidth(
+  place: DiagramStepPlace | undefined,
+  paper: PrintPaper
+): number | null {
   const pinned = place?.textWidth;
   if (pinned === undefined || !Number.isFinite(pinned) || !(pinned > 0)) return null;
   return Math.min(captionCeilingMm(paper), Math.max(CAPTION_FLOOR_MM, pinned));
 }
 
-/** `text` set at `widthMm`, whole. */
-export function setCaption(text: string, widthMm: number, setter: TextSetter): SetLine[] {
-  return text.trim() === '' ? [] : setter.paragraph(text, widthMm, STEP_TEXT_SIZE_MM, Number.MAX_SAFE_INTEGER).lines;
+/**
+ * `text` set at `widthMm`, whole: after `runIn`, its step's number in bold
+ * where the numbers go before their captions (`captionRunIn`), which sets a
+ * caption even where there is no text.
+ */
+export function setCaption(
+  text: string,
+  widthMm: number,
+  setter: TextSetter,
+  runIn?: string
+): SetLine[] {
+  return text.trim() === '' && !runIn
+    ? []
+    : setter.paragraph(
+        text,
+        widthMm,
+        STEP_TEXT_SIZE_MM,
+        Number.MAX_SAFE_INTEGER,
+        400,
+        'collapse',
+        runIn
+      ).lines;
 }
 
 /** How tall a caption of `lines` lines stands, mm: from its first line's cap height to its last line's descenders (`partBox`). */
@@ -45,7 +67,10 @@ export function captionHeightMm(lines: number): number {
 
 /** How many lines a caption `heightMm` tall stands in, to the nearest line: at least one. */
 export function captionLinesIn(heightMm: number): number {
-  return Math.max(1, Math.round((heightMm - STEP_TEXT_SIZE_MM - TEXT_DESCENT_MM) / STEP_TEXT_LEADING_MM) + 1);
+  return Math.max(
+    1,
+    Math.round((heightMm - STEP_TEXT_SIZE_MM - TEXT_DESCENT_MM) / STEP_TEXT_LEADING_MM) + 1
+  );
 }
 
 /** The text's paragraphs as `setText.ts` sets them: its own lines, runs of white space one space, composed. */
@@ -58,10 +83,11 @@ function paragraphsOf(text: string): string[] {
 /**
  * The narrowest a caption may be set without a word broken in it: its widest
  * run between two places a line may end, where the setter ends them
- * (`breakOpportunities`), and never under {@link CAPTION_FLOOR_MM}.
+ * (`breakOpportunities`) — its run-in, bold, one of them — and never under
+ * {@link CAPTION_FLOOR_MM}.
  */
-export function narrowestCaptionWidth(text: string, setter: TextSetter): number {
-  let widest = 0;
+export function narrowestCaptionWidth(text: string, setter: TextSetter, runIn?: string): number {
+  let widest = runIn ? setter.line(runIn, STEP_TEXT_SIZE_MM, 700).widthMm : 0;
   for (const paragraph of paragraphsOf(text)) {
     const graphemes = graphemesOf(paragraph);
     const allowed = breakOpportunities(graphemes);
@@ -82,8 +108,15 @@ export function narrowestCaptionWidth(text: string, setter: TextSetter): number 
  * so a wider measure never needs more of them, and the width is found by
  * halving. `most` where even that needs more.
  */
-export function captionWidthForLines(text: string, lines: number, least: number, most: number, setter: TextSetter): number {
-  const fits = (tenths: number) => setCaption(text, tenths / 10, setter).length <= lines;
+export function captionWidthForLines(
+  text: string,
+  lines: number,
+  least: number,
+  most: number,
+  setter: TextSetter,
+  runIn?: string
+): number {
+  const fits = (tenths: number) => setCaption(text, tenths / 10, setter, runIn).length <= lines;
   let lo = Math.ceil(least * 10 - 1e-6);
   let hi = Math.max(lo, Math.floor(most * 10 + 1e-6));
   if (!fits(hi)) return hi / 10;
@@ -101,7 +134,11 @@ export function captionWidthForLines(text: string, lines: number, least: number,
  * box centres it (`captionCentreWidth`); on a grid, never — a grid caption
  * starts where its cell starts its caption, whatever its measure.
  */
-export function captionStartShift(cell: Pick<LayoutCell, 'band' | 'cellMm'>, from: number | undefined, to: number | undefined): number {
+export function captionStartShift(
+  cell: Pick<LayoutCell, 'band' | 'cellMm'>,
+  from: number | undefined,
+  to: number | undefined
+): number {
   if (cell.band === undefined) return 0;
   return (captionCentreWidth(cell.cellMm.w, from) - captionCentreWidth(cell.cellMm.w, to)) / 2;
 }
@@ -131,9 +168,15 @@ export interface CaptionStart {
   longest: number;
 }
 
-/** A caption's {@link CaptionStart}: its cell as laid out, its text, the pages' setter and the paper. */
-export function captionStart(cell: LayoutCell, text: string, setter: TextSetter, paper: PrintPaper): CaptionStart {
-  const least = narrowestCaptionWidth(text, setter);
+/** A caption's {@link CaptionStart}: its cell as laid out, its text — after the run-in the cell sets it with — the pages' setter and the paper. */
+export function captionStart(
+  cell: LayoutCell,
+  text: string,
+  setter: TextSetter,
+  paper: PrintPaper
+): CaptionStart {
+  const { runIn } = cell.text;
+  const least = narrowestCaptionWidth(text, setter, runIn);
   const most = Math.max(least, captionCeilingMm(paper));
   return {
     box: partBox(cell, 'text'),
@@ -145,8 +188,8 @@ export function captionStart(cell: LayoutCell, text: string, setter: TextSetter,
     least,
     most,
     lines: cell.text.lines.length,
-    fewest: setCaption(text, most, setter).length,
-    longest: setCaption(text, least, setter).length,
+    fewest: setCaption(text, most, setter, runIn).length,
+    longest: setCaption(text, least, setter, runIn).length,
   };
 }
 
@@ -196,26 +239,38 @@ export function resizedCaption(
   text: string,
   setter: TextSetter
 ): CaptionResize {
-  const startAt = (pin: number | null) => start.x + captionStartShift(cell, start.pinned, pin ?? undefined);
+  const startAt = (pin: number | null) =>
+    start.x + captionStartShift(cell, start.pinned, pin ?? undefined);
   const least = Math.ceil(start.least * 10 - 1e-6) / 10;
   const held = (mm: number) => Math.min(start.most, Math.max(least, Math.round(mm * 10) / 10));
   let width: number;
   let pin: number | null;
   let snap: CaptionResize['snap'];
   if (grip === 'bottom') {
-    const lines = Math.min(start.longest, Math.max(start.fewest, captionLinesIn(start.box.h + move.dy)));
-    width = lines === start.lines ? start.width : captionWidthForLines(text, lines, start.least, start.most, setter);
+    const lines = Math.min(
+      start.longest,
+      Math.max(start.fewest, captionLinesIn(start.box.h + move.dy))
+    );
+    width =
+      lines === start.lines
+        ? start.width
+        : captionWidthForLines(text, lines, start.least, start.most, setter, cell.text.runIn);
     pin = lines === start.lines ? (start.pinned ?? null) : width;
   } else {
     const right = start.box.x + start.box.w;
     // Its line start moves half as far as its width where its box centres a wide pin: the edge still follows the pointer.
-    const asked = grip === 'left' ? start.box.w - move.dx : widthReaching(right + move.dx, start, (mm) => startAt(mm) + mm);
+    const asked =
+      grip === 'left'
+        ? start.box.w - move.dx
+        : widthReaching(right + move.dx, start, (mm) => startAt(mm) + mm);
     width = Math.min(start.most, Math.max(start.least, asked));
     if (move.snap) {
       const near = [
         { mm: start.auto, snap: 'auto' as const },
         { mm: start.picture, snap: 'picture' as const },
-      ].filter(({ mm }) => mm >= start.least && mm <= start.most && Math.abs(mm - width) < move.near);
+      ].filter(
+        ({ mm }) => mm >= start.least && mm <= start.most && Math.abs(mm - width) < move.near
+      );
       const closest = near.sort((a, b) => Math.abs(a.mm - width) - Math.abs(b.mm - width))[0];
       if (closest) ({ mm: width, snap } = closest);
     }
@@ -224,7 +279,7 @@ export function resizedCaption(
   }
   // A width the automatic one to a tenth of a mm is the automatic one.
   if (pin !== null && Math.abs(pin - start.auto) < 0.05) [width, pin] = [start.auto, null];
-  const lines = setCaption(text, width, setter);
+  const lines = setCaption(text, width, setter, cell.text.runIn);
   let x = startAt(pin);
   let dx = 0;
   if (grip === 'left') {
@@ -232,11 +287,21 @@ export function resizedCaption(
     dx = kept - x;
     x = kept;
   }
-  return { width, pin, text: { ...cell.text, x, widthMm: width, lines }, dx, ...(snap ? { snap } : {}) };
+  return {
+    width,
+    pin,
+    text: { ...cell.text, x, widthMm: width, lines },
+    dx,
+    ...(snap ? { snap } : {}),
+  };
 }
 
 /** The width, between `start`'s least and most, at which a caption's measure reaches `edge` (`reach`, never falling as it widens). */
-function widthReaching(edge: number, start: CaptionStart, reach: (width: number) => number): number {
+function widthReaching(
+  edge: number,
+  start: CaptionStart,
+  reach: (width: number) => number
+): number {
   let [lo, hi] = [start.least, start.most];
   if (reach(lo) >= edge) return lo;
   if (reach(hi) <= edge) return hi;

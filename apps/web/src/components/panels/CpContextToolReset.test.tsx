@@ -25,11 +25,7 @@ describe('CpContextToolReset', () => {
   const render = (options: OristudioCpToolOptions, groups: string[]) => {
     act(() => {
       root.render(
-        <CpContextToolReset
-          options={options}
-          setOptions={() => {}}
-          groups={groups as never}
-        />
+        <CpContextToolReset options={options} setOptions={() => {}} groups={groups as never} />
       );
     });
     return host.querySelector('[data-tool-reset]');

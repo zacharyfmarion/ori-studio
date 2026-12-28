@@ -17,9 +17,16 @@ import { CP_EXACT_SOLVE_REASONS } from './cpExactSolveTypes';
 function render(key: string, second?: unknown): string {
   if (typeof second === 'string') return second;
   if (second && typeof second === 'object') {
-    const options = second as { count?: number; defaultValue?: string; defaultValue_one?: string; defaultValue_other?: string };
+    const options = second as {
+      count?: number;
+      defaultValue?: string;
+      defaultValue_one?: string;
+      defaultValue_other?: string;
+    };
     const form =
-      options.count === 1 ? options.defaultValue_one : (options.defaultValue_other ?? options.defaultValue);
+      options.count === 1
+        ? options.defaultValue_one
+        : (options.defaultValue_other ?? options.defaultValue);
     if (form) return form.replace(/\{\{count\}\}/g, String(options.count));
   }
   return key;
@@ -85,7 +92,8 @@ describe('cpExactSolveReasonLabel', () => {
       improvedAngles: true,
       ...over,
     });
-    const label = (over = {}) => cpExactSolveReasonLabel(t, 'candidate_status_failed', findings(over));
+    const label = (over = {}) =>
+      cpExactSolveReasonLabel(t, 'candidate_status_failed', findings(over));
     expect(label({ unmodeledCrossings: 2 })).toMatch(/2 pairs of creases would cross/);
     expect(label({ unmodeledCrossings: 1 })).toMatch(/1 pair of creases would cross/);
     expect(label({ degenerateEdges: 1 })).toMatch(/collapse 1 crease to zero length/);
@@ -93,15 +101,26 @@ describe('cpExactSolveReasonLabel', () => {
     expect(label({ movedOverBudget: true })).toMatch(/further than it is allowed to/);
     expect(label({ improvedAngles: false })).toMatch(/brought the angles no closer/);
     // Crossings outrank the rest: they are the one the user can fix by hand.
-    expect(label({ unmodeledCrossings: 1, degenerateEdges: 4, movedOverBudget: true })).toMatch(/would cross/);
-    for (const over of [{ unmodeledCrossings: 1 }, { degenerateEdges: 1 }, { boundaryFailures: 1 }, { movedOverBudget: true }, { improvedAngles: false }, {}]) {
+    expect(label({ unmodeledCrossings: 1, degenerateEdges: 4, movedOverBudget: true })).toMatch(
+      /would cross/
+    );
+    for (const over of [
+      { unmodeledCrossings: 1 },
+      { degenerateEdges: 1 },
+      { boundaryFailures: 1 },
+      { movedOverBudget: true },
+      { improvedAngles: false },
+      {},
+    ]) {
       expect(label(over)).toMatch(/not applied and nothing moved/);
     }
   });
 
   it('never sends the user to markers when the refused answer is all it knows', () => {
     expect(cpExactSolveReasonLabel(t, 'candidate_status_failed')).not.toMatch(/remaining markers/);
-    expect(cpExactSolveReasonLabel(t, 'candidate_status_failed', null)).toMatch(/there may be no marker/);
+    expect(cpExactSolveReasonLabel(t, 'candidate_status_failed', null)).toMatch(
+      /there may be no marker/
+    );
   });
 
   it('tells the user the solve never started on a preflight refusal', () => {

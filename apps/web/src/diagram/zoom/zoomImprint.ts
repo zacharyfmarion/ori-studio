@@ -1,3 +1,4 @@
+import { barycentric } from '@oristudio/layer-spread';
 /**
  * An enlarged step's frame imprinted on the paper and landed on a step's
  * picture (Revision 2, `implementation-plans/diagram-revision-2.md`,
@@ -38,20 +39,31 @@ import { CAPTURE_PX_PER_UNIT, storedSceneStep } from '../capture/captureGeometry
 import {
   creasesFlipped,
   posedRenderOf,
+  type DiagramCreasePatternRender,
+  type DiagramFlatRender,
   type DiagramScenePicture,
   type DiagramStep,
   type DiagramZoomOutline,
 } from '../document/diagramDocument';
 import { readPaperFaces } from '../document/paperFacesFile';
-import { storedScene } from '../pictures/pictureFrame';
+import { storedScene } from '../pictures/storedScene';
 import { distanceOutside, distanceToSegment, zoomCore, zoomShapeOf } from './zoomModel';
 
 type Pt = PicturePoint;
+
+/** One of {@link StepFaces.creases}. */
+export interface StepCrease {
+  face: number;
+  a: Pt;
+  b: Pt;
+  onBoundary: [boolean, boolean];
+}
 
 /** A step's faces as anchoring reads them. */
 export interface StepFaces {
   /** A flat fold's faces, or a crease pattern's one face, the paper. */
   kind: 'flat' | 'crease-pattern';
+  triangles?: [number, number, number][][];
   /** Per face, its ring on the paper; empty for a face the kernel could not name. */
   paper: Pt[][];
   /** Per face, its ring on the unspread picture, scene px. */
@@ -62,10 +74,27 @@ export interface StepFaces {
   levels: number[];
   /** Whether the picture is spread; with none, off and onto the spread are the identity. */
   spread: boolean;
-  /** Whole faces, back to front, in the stored scene's paint order. */
+  /**
+   * Whether the stored scene keeps each face only as the pieces of it that
+   * show, cut apart where other paper covers them: a Default spread's capture,
+   * whose faces' whole rings are stored beside it (`DiagramPaperFaces.drawn`).
+   * None of those pieces is its face, and they come in no painter's order.
+   */
+  clipped: boolean;
+  /**
+   * Whole faces, back to front: in the stored scene's paint order, or by level
+   * ({@link rankedFaces}) when it is {@link clipped}, those that show nowhere
+   * behind the rest.
+   */
   order: number[];
   /** Every one-ring face item the stored scene paints, back to front — woven patches too — each by its face. */
   pieces: { face: number; ring: Pt[] }[];
+  /**
+   * Each face's own aux creases on the unspread picture, with the ends erode
+   * pulls back (`DiagramPaperFaces.creases`); none on a capture made before
+   * they were kept.
+   */
+  creases: StepCrease[];
   /** The picture's frame in scene px: the stored scene's bounds. */
   bounds: SceneBounds;
   /** Within this many scene px a point is on a ring: a few of the stored scene's steps. */
@@ -74,38 +103,70 @@ export interface StepFaces {
 
 const memo = new WeakMap<DiagramScenePicture, { render: string; faces: StepFaces | null }>();
 
+type FacedRender = DiagramFlatRender | DiagramCreasePatternRender;
+
+/** The picture and render a step's faces are read from; null for a step whose picture has none to anchor to. */
+function facedPicture(
+  step: Pick<DiagramStep, 'picture' | 'source'>
+): { picture: DiagramScenePicture; render: FacedRender } | null {
+  const { picture } = step;
+  // A newer build's step that this build reads has faces as any other (decision 2 of the launch review).
+  const render = posedRenderOf(step.source);
+  if (picture?.kind !== 'scene' || !render) return null;
+  if (render.mode !== 'folded-flat' && render.mode !== 'crease-pattern') return null;
+  return { picture, render };
+}
+
+function readFaces(picture: DiagramScenePicture, render: FacedRender): StepFaces | null {
+  const scene = storedScene(picture);
+  if (!scene) return null;
+  return render.mode === 'crease-pattern'
+    ? creasePatternFaces(scene, render.rotationDeg, creasesFlipped(render))
+    : // A fold whose layers could not be spread is drawn unspread, whatever its spread.
+      flatFaces(
+        scene,
+        picture.paperFaces,
+        render.spread !== undefined && picture.spreadFailed !== true
+      );
+}
+
 /**
  * A step's faces: a flat fold's stored `paperFaces`, a crease pattern's one
  * face — the paper — from its render; null for a step with no faces to anchor
  * to (3D, simulated, References, an upload, a fixed or raster picture, a flat
  * capture made before it kept them, none at all). Read once per picture.
  */
-export function paperFacesOf(step: DiagramStep): StepFaces | null {
-  const { picture } = step;
-  // A newer build's step that this build reads has faces as any other (decision 2 of the launch review).
-  const render = posedRenderOf(step.source);
-  if (picture?.kind !== 'scene' || !render) return null;
-  if (render.mode !== 'folded-flat' && render.mode !== 'crease-pattern') return null;
+export function paperFacesOf(step: Pick<DiagramStep, 'picture' | 'source'>): StepFaces | null {
+  const faced = facedPicture(step);
+  if (!faced) return null;
+  const { picture, render } = faced;
   const key = JSON.stringify(render);
   const cached = memo.get(picture);
   if (cached?.render === key) return cached.faces;
-  const scene = storedScene(picture);
-  let faces: StepFaces | null = null;
-  if (scene) {
-    faces =
-      render.mode === 'crease-pattern'
-        ? creasePatternFaces(scene, render.rotationDeg, creasesFlipped(render))
-        : flatFaces(scene, picture.paperFaces, render.spread !== undefined);
-  }
+  const faces = readFaces(picture, render);
   memo.set(picture, { render: key, faces });
   return faces;
+}
+
+/**
+ * {@link paperFacesOf}, for going through every step of a diagram once: what
+ * is read here is not kept, since a long diagram's faces take some 150 MB.
+ */
+export function paperFacesOnce(step: Pick<DiagramStep, 'picture' | 'source'>): StepFaces | null {
+  const faced = facedPicture(step);
+  if (!faced) return null;
+  const cached = memo.get(faced.picture);
+  return cached?.render === JSON.stringify(faced.render)
+    ? cached.faces
+    : readFaces(faced.picture, faced.render);
 }
 
 /** The face items a stored scene paints in one ring, in order. */
 function piecesOf(scene: PaperScene): { face: number; ring: Pt[] }[] {
   const pieces: { face: number; ring: Pt[] }[] = [];
   for (const item of scene.items) {
-    if (item.kind === 'face' && item.rings.length === 1) pieces.push({ face: item.face, ring: item.rings[0]! as Pt[] });
+    if (item.kind === 'face' && item.rings.length === 1)
+      pieces.push({ face: item.face, ring: item.rings[0]! as Pt[] });
   }
   return pieces;
 }
@@ -115,32 +176,57 @@ function sceneEpsilon(scene: PaperScene): number {
   return Math.max(1e-9 * Math.max(maxX - minX, maxY - minY), 2 * storedSceneStep(scene.sheet));
 }
 
-function flatFaces(scene: PaperScene, stored: string | undefined, spread: boolean): StepFaces | null {
+function flatFaces(
+  scene: PaperScene,
+  stored: string | undefined,
+  spread: boolean
+): StepFaces | null {
   const read = stored === undefined ? null : readPaperFaces(stored);
   if (!read || typeof read === 'symbol') return null;
   const { points, rings, levels } = read.faces;
   const pieces = piecesOf(scene);
   const whole = new Map<number, Pt[]>();
-  const order: number[] = [];
+  const painted: number[] = [];
   for (const { face, ring } of pieces) {
     if (whole.has(face)) continue;
     whole.set(face, ring);
-    order.push(face);
+    painted.push(face);
   }
-  const unspread = rings.map((ring) => ring.map((index): Pt => [points[index]![2], points[index]![3]]));
+  const paper = rings.map((ring) =>
+    ring.map((index): Pt => [points[index]![0], points[index]![1]])
+  );
+  const unspread = rings.map((ring) =>
+    ring.map((index): Pt => [points[index]![2], points[index]![3]])
+  );
+  // A Default spread keeps each face only as the pieces of it that show, its whole drawn rings beside them, and
+  // stores those face by face, by number (`visibleFragments`): in no painter's order, so its faces go by level.
+  // A buried one the kernel could not place among the layers over it has the front's: none that shows nowhere is on top.
+  const clipped = spread && read.faces.drawn !== undefined;
+  const ranked = clipped ? rankedFaces({ paper, levels }) : [];
+  const order = clipped
+    ? [...ranked.filter((face) => !whole.has(face)), ...ranked.filter((face) => whole.has(face))]
+    : painted;
   return {
     kind: 'flat',
-    paper: rings.map((ring) => ring.map((index): Pt => [points[index]![0], points[index]![1]])),
+    triangles: read.faces.triangles,
+    paper,
     unspread,
     drawn: unspread.map((ring, face) => {
       if (!spread) return ring;
-      const drawn = whole.get(face);
+      const drawn = read.faces.drawn?.[face] ?? whole.get(face);
       return drawn && drawn.length === ring.length ? drawn : [];
     }),
     levels: [...levels],
     spread,
+    clipped,
     order,
     pieces,
+    creases: (read.faces.creases ?? []).map(([face, ax, ay, bx, by, ends]) => ({
+      face,
+      a: [ax, ay],
+      b: [bx, by],
+      onBoundary: [(ends & 1) !== 0, (ends & 2) !== 0],
+    })),
     bounds: scene.bounds,
     epsilon: sceneEpsilon(scene),
   };
@@ -153,7 +239,11 @@ function flatFaces(scene: PaperScene, stored: string | undefined, spread: boolea
  * — so its ring on the paper is its drawn ring with that undone. Its corners
  * keep their order, so a turned-over sheet's placement fits reflected.
  */
-function creasePatternFaces(scene: PaperScene, rotationDeg: number, turnedOver: boolean): StepFaces | null {
+function creasePatternFaces(
+  scene: PaperScene,
+  rotationDeg: number,
+  turnedOver: boolean
+): StepFaces | null {
   let ring: Pt[] | null = null;
   for (const item of scene.items) {
     if (item.kind !== 'face' || item.face !== 0) continue;
@@ -177,8 +267,10 @@ function creasePatternFaces(scene: PaperScene, rotationDeg: number, turnedOver: 
     drawn: [ring],
     levels: [0],
     spread: false,
+    clipped: false,
     order: [0],
     pieces: [{ face: 0, ring }],
+    creases: [],
     bounds: scene.bounds,
     epsilon: sceneEpsilon(scene),
   };
@@ -194,7 +286,10 @@ function unitOf(bounds: SceneBounds): number {
 }
 
 /** An outline in picture units, in scene px. */
-export function toScene(faces: Pick<StepFaces, 'bounds'>, outline: DiagramZoomOutline): DiagramZoomOutline {
+export function toScene(
+  faces: Pick<StepFaces, 'bounds'>,
+  outline: DiagramZoomOutline
+): DiagramZoomOutline {
   const unit = unitOf(faces.bounds);
   return scaled(
     outline,
@@ -204,11 +299,17 @@ export function toScene(faces: Pick<StepFaces, 'bounds'>, outline: DiagramZoomOu
 }
 
 /** An outline in scene px, in picture units. */
-export function toPicture(faces: Pick<StepFaces, 'bounds'>, outline: DiagramZoomOutline): DiagramZoomOutline {
+export function toPicture(
+  faces: Pick<StepFaces, 'bounds'>,
+  outline: DiagramZoomOutline
+): DiagramZoomOutline {
   const unit = unitOf(faces.bounds);
   return scaled(
     outline,
-    [(outline.centre[0] - faces.bounds.minX) / unit, (outline.centre[1] - faces.bounds.minY) / unit],
+    [
+      (outline.centre[0] - faces.bounds.minX) / unit,
+      (outline.centre[1] - faces.bounds.minY) / unit,
+    ],
     1 / unit
   );
 }
@@ -217,6 +318,12 @@ export function toPicture(faces: Pick<StepFaces, 'bounds'>, outline: DiagramZoom
 export function pointToScene(faces: Pick<StepFaces, 'bounds'>, [u, v]: Pt): Pt {
   const unit = unitOf(faces.bounds);
   return [faces.bounds.minX + u * unit, faces.bounds.minY + v * unit];
+}
+
+/** A point in scene px, in picture units. */
+export function pointToPicture(faces: Pick<StepFaces, 'bounds'>, [x, y]: Pt): Pt {
+  const unit = unitOf(faces.bounds);
+  return [(x - faces.bounds.minX) / unit, (y - faces.bounds.minY) / unit];
 }
 
 /** An outline about a new centre, its sizes times `by`, its turn kept. */
@@ -344,7 +451,20 @@ export function facePlacement(faces: StepFaces, face: number): Placement | null 
  * ----------------------------------------------------------------------- */
 
 /** Mean value weights of `point` over `ring`, with the edge and corner cases a hair wide. */
-function weightsOver(ring: readonly Pt[], point: Pt): number[] | null {
+function weightsOver(
+  ring: readonly Pt[],
+  point: Pt,
+  triangles?: [number, number, number][]
+): number[] | null {
+  for (const ids of triangles ?? []) {
+    const sample = barycentric(ring[ids[0]]!, ring[ids[1]]!, ring[ids[2]]!, point);
+    if (!sample || Math.min(...sample) < -1e-7) continue;
+    const weights = ring.map(() => 0);
+    ids.forEach((v, k) => {
+      weights[v] = sample[k]!;
+    });
+    return weights;
+  }
   const span = Math.max(...ring.map(([x]) => Math.abs(x)), ...ring.map(([, y]) => Math.abs(y)), 1);
   return meanValueWeights(
     ring.map(([x, y]) => ({ x, y })),
@@ -371,8 +491,94 @@ export function faceSpreadMove(faces: StepFaces, face: number, point: Pt): Pt {
   if (!faces.spread) return point;
   const [unspread, drawn] = [faces.unspread[face], faces.drawn[face]];
   if (!unspread || !drawn || drawn.length !== unspread.length || unspread.length < 3) return point;
-  const weights = weightsOver(unspread, point);
+  const weights = weightsOver(unspread, point, faces.triangles?.[face]);
   return weights ? blend(weights, drawn) : point;
+}
+
+/**
+ * A straight line on a face of the unspread picture, from `a` to `b`, where
+ * the spread draws it: its ends moved by the face's spread
+ * ({@link faceSpreadMove}), in one piece — or, under a Default spread, which
+ * moves each triangle of a face by its own map, in a piece per triangle it
+ * crosses, as the picture draws its creases (`preparedInk`). The line itself
+ * when the step is not spread.
+ */
+export function faceSpreadSegments(faces: StepFaces, face: number, a: Pt, b: Pt): [Pt, Pt][] {
+  return faceSpreadPieces(faces, face, a, b).map((piece) => [piece.from, piece.to]);
+}
+
+/** One piece of a line drawn through a face's spread: its ends as drawn, and where along the line, from 0 at its start to 1 at its end, they are. */
+export interface SpreadPiece {
+  from: Pt;
+  to: Pt;
+  start: number;
+  end: number;
+}
+
+/**
+ * {@link faceSpreadSegments}, each piece with where along the line it lies:
+ * a piece of the unspread line between those two shares of it, drawn — under
+ * a Default spread, by the one triangle it lies in, so any share of a piece
+ * as drawn is that share of its stretch of the line.
+ */
+export function faceSpreadPieces(faces: StepFaces, face: number, a: Pt, b: Pt): SpreadPiece[] {
+  if (!faces.spread) return [{ from: a, to: b, start: 0, end: 1 }];
+  const [unspread, drawn, triangles] = [
+    faces.unspread[face],
+    faces.drawn[face],
+    faces.triangles?.[face],
+  ];
+  const whole = (): SpreadPiece[] => [
+    { from: faceSpreadMove(faces, face, a), to: faceSpreadMove(faces, face, b), start: 0, end: 1 },
+  ];
+  if (!unspread || !drawn || drawn.length !== unspread.length || !triangles || triangles.length < 2)
+    return whole();
+  // Where the line crosses an edge of the face's triangles, as parameters along it.
+  const cuts = [0, 1];
+  for (const ids of triangles) {
+    for (let k = 0; k < 3; k += 1) {
+      const t = crossingAlong(a, b, unspread[ids[k]!]!, unspread[ids[(k + 1) % 3]!]!);
+      if (t !== null && t > 1e-9 && t < 1 - 1e-9) cuts.push(t);
+    }
+  }
+  cuts.sort((x, y) => x - y);
+  const at = (t: number): Pt => [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+  const pieces: SpreadPiece[] = [];
+  for (let i = 1; i < cuts.length; i += 1) {
+    const [t0, t1] = [cuts[i - 1]!, cuts[i]!];
+    if (t1 - t0 < 1e-9) continue;
+    // Each piece lies in one triangle, which carries both its ends.
+    const middle = at((t0 + t1) / 2);
+    const ids = triangles.find((each) => {
+      const sample = barycentric(
+        unspread[each[0]]!,
+        unspread[each[1]]!,
+        unspread[each[2]]!,
+        middle
+      );
+      return sample !== null && Math.min(...sample) >= -1e-7;
+    });
+    const move = (point: Pt): Pt => {
+      const sample =
+        ids && barycentric(unspread[ids[0]]!, unspread[ids[1]]!, unspread[ids[2]]!, point);
+      if (!ids || !sample) return faceSpreadMove(faces, face, point);
+      return blend(sample, [drawn[ids[0]]!, drawn[ids[1]]!, drawn[ids[2]]!]);
+    };
+    pieces.push({ from: move(at(t0)), to: move(at(t1)), start: t0, end: t1 });
+  }
+  return pieces.length > 0 ? pieces : whole();
+}
+
+/** Where the line from `a` to `b` crosses the segment from `c` to `d`, as a parameter along the line; null where it does not. */
+function crossingAlong(a: Pt, b: Pt, c: Pt, d: Pt): number | null {
+  const [rx, ry] = [b[0] - a[0], b[1] - a[1]];
+  const [sx, sy] = [d[0] - c[0], d[1] - c[1]];
+  const cross = rx * sy - ry * sx;
+  if (Math.abs(cross) < 1e-12 * (Math.abs(rx * sy) + Math.abs(ry * sx) + 1e-300)) return null;
+  const [qx, qy] = [c[0] - a[0], c[1] - a[1]];
+  const t = (qx * sy - qy * sx) / cross;
+  const u = (qx * ry - qy * rx) / cross;
+  return u >= -1e-9 && u <= 1 + 1e-9 ? t : null;
 }
 
 /**
@@ -384,7 +590,8 @@ export function faceSpreadMove(faces: StepFaces, face: number, point: Pt): Pt {
 export function unspreadOn(faces: StepFaces, face: number, drawnPoint: Pt): Pt {
   if (!faces.spread) return drawnPoint;
   const [unspread, drawn] = [faces.unspread[face], faces.drawn[face]];
-  if (!unspread || !drawn || drawn.length !== unspread.length || unspread.length < 3) return drawnPoint;
+  if (!unspread || !drawn || drawn.length !== unspread.length || unspread.length < 3)
+    return drawnPoint;
   let u = affineFit(drawn, unspread)?.(drawnPoint) ?? drawnPoint;
   const residual = (point: Pt): Pt => {
     const at = faceSpreadMove(faces, face, point);
@@ -441,10 +648,13 @@ function affineFit(from: readonly Pt[], to: readonly Pt[]): ((point: Pt) => Pt) 
     c2 * inv[0] + c3 * inv[2],
     c2 * inv[1] + c3 * inv[3],
   ] as const;
-  return ([x, y]) => [t[0] + l[0] * (x - f[0]) + l[1] * (y - f[1]), t[1] + l[2] * (x - f[0]) + l[3] * (y - f[1])];
+  return ([x, y]) => [
+    t[0] + l[0] * (x - f[0]) + l[1] * (y - f[1]),
+    t[1] + l[2] * (x - f[0]) + l[3] * (y - f[1]),
+  ];
 }
 
-/** The face on top at an unspread point: the last whole face, in paint order, whose unspread ring holds it. */
+/** The face on top at an unspread point: the frontmost whole face ({@link StepFaces.order}) whose unspread ring holds it. */
 export function topUnspread(faces: StepFaces, point: Pt): number | null {
   for (let i = faces.order.length - 1; i >= 0; i -= 1) {
     const face = faces.order[i]!;
@@ -452,6 +662,24 @@ export function topUnspread(faces: StepFaces, point: Pt): number | null {
     if (ring && ring.length >= 3 && holds(ring, point, faces.epsilon)) return face;
   }
   return null;
+}
+
+/**
+ * Whether only the spread shows a face at a point of it, on the strip it
+ * opens: a face in front lies over the point there, at `unspread`, and is
+ * drawn clear of it, at `drawn`. One drawn over it too is no judge: what the
+ * picture paints there says which is on top, woven layers included.
+ */
+export function baredBySpread(faces: StepFaces, face: number, unspread: Pt, drawn: Pt): boolean {
+  if (!faces.spread) return false;
+  for (let i = faces.order.length - 1; i >= 0; i -= 1) {
+    const over = faces.order[i]!;
+    if (over === face) return false;
+    const [lying, moved] = [faces.unspread[over]!, faces.drawn[over]!];
+    if (lying.length < 3 || !holds(lying, unspread, faces.epsilon)) continue;
+    if (moved.length < 3 || !holds(moved, drawn, faces.epsilon)) return true;
+  }
+  return false;
 }
 
 /** The face drawn on top at a drawn point: the last piece the stored scene paints there, woven patches too. */
@@ -480,7 +708,7 @@ export function ontoSpread(faces: StepFaces, point: Pt): Pt {
 
 /**
  * A drawn point off the spread: the unspread point onto the spread takes to
- * it. Of the faces whose drawn ring holds it, the last painted whose move,
+ * it. Of the faces whose drawn ring holds it, the frontmost whose move,
  * undone there, lands where that face is on top unspread. Where none does, it
  * lies in a strip the spread opened, where a lower layer shows: the face drawn
  * on top there is used, and onto the spread takes the point back to the layer
@@ -502,7 +730,10 @@ export function offSpread(faces: StepFaces, point: Pt): Pt {
   const nearest = nearestOnRings(faces.drawn, point);
   if (!nearest) return point;
   const back = unspreadOn(faces, nearest.face, nearest.at);
-  return offPaper(faces, point, [point[0] + back[0] - nearest.at[0], point[1] + back[1] - nearest.at[1]]);
+  return offPaper(faces, point, [
+    point[0] + back[0] - nearest.at[0],
+    point[1] + back[1] - nearest.at[1],
+  ]);
 }
 
 /**
@@ -547,7 +778,10 @@ function nearestOnRings(rings: readonly Pt[][], point: Pt): { face: number; at: 
 function nearestOnSegment(point: Pt, a: Pt, b: Pt): Pt {
   const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
   const length = dx * dx + dy * dy;
-  const t = length > 0 ? Math.max(0, Math.min(1, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / length)) : 0;
+  const t =
+    length > 0
+      ? Math.max(0, Math.min(1, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / length))
+      : 0;
   return [a[0] + t * dx, a[1] + t * dy];
 }
 
@@ -567,7 +801,7 @@ export function faceAt(faces: StepFaces, point: Pt): number | null {
 }
 
 /** The faces with a ring, backmost first: by level, a tie to the larger on the paper (within 0.1%), then the lower index. */
-export function rankedFaces(faces: StepFaces): number[] {
+export function rankedFaces(faces: Pick<StepFaces, 'paper' | 'levels'>): number[] {
   const area = faces.paper.map((ring) => Math.abs(ringArea(ring)));
   const named = faces.paper.map((_, face) => face).filter((face) => faces.paper[face]!.length >= 3);
   return named.sort((a, b) => {
@@ -600,7 +834,8 @@ function missesOutline(ring: readonly Pt[], outline: DiagramZoomOutline, epsilon
   if (holds(ring, outline.centre, 0)) return false;
   const { core, radius } = zoomCore(outline);
   for (let i = 0; i < ring.length; i += 1) {
-    if (segmentToConvex(ring[i]!, ring[(i + 1) % ring.length]!, core) <= radius + epsilon) return false;
+    if (segmentToConvex(ring[i]!, ring[(i + 1) % ring.length]!, core) <= radius + epsilon)
+      return false;
   }
   return true;
 }
@@ -608,18 +843,25 @@ function missesOutline(ring: readonly Pt[], outline: DiagramZoomOutline, epsilon
 /** How far a segment is from a convex polygon (or a point): 0 where they meet. */
 function segmentToConvex(a: Pt, b: Pt, core: readonly Pt[]): number {
   if (core.length === 1) return distanceToSegment(core[0]!, a, b);
-  for (let i = 0; i < core.length; i += 1) if (segmentsCross(a, b, core[i]!, core[(i + 1) % core.length]!)) return 0;
+  for (let i = 0; i < core.length; i += 1)
+    if (segmentsCross(a, b, core[i]!, core[(i + 1) % core.length]!)) return 0;
   if (holds(core, a, 0)) return 0;
   let best = Infinity;
   for (let i = 0; i < core.length; i += 1) {
     const [p, q] = [core[i]!, core[(i + 1) % core.length]!];
-    best = Math.min(best, distanceToSegment(a, p, q), distanceToSegment(b, p, q), distanceToSegment(p, a, b));
+    best = Math.min(
+      best,
+      distanceToSegment(a, p, q),
+      distanceToSegment(b, p, q),
+      distanceToSegment(p, a, b)
+    );
   }
   return best;
 }
 
 function segmentsCross(a: Pt, b: Pt, c: Pt, d: Pt): boolean {
-  const cross = (o: Pt, p: Pt, q: Pt) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
+  const cross = (o: Pt, p: Pt, q: Pt) =>
+    (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
   const [d1, d2, d3, d4] = [cross(c, d, a), cross(c, d, b), cross(a, b, c), cross(a, b, d)];
   return d1 * d2 < 0 && d3 * d4 < 0;
 }
@@ -662,7 +904,12 @@ interface PoleCell {
 export function poleOf(ring: readonly Pt[]): Pt {
   const xs = ring.map(([x]) => x);
   const ys = ring.map(([, y]) => y);
-  const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const [minX, maxX, minY, maxY] = [
+    Math.min(...xs),
+    Math.max(...xs),
+    Math.min(...ys),
+    Math.max(...ys),
+  ];
   const [width, height] = [maxX - minX, maxY - minY];
   const longer = Math.max(width, height);
   const precision = POLE_PRECISION * longer;
@@ -706,7 +953,7 @@ class PoleQueue {
   push(cell: PoleCell): void {
     const { cells } = this;
     cells.push(cell);
-    for (let at = cells.length - 1; at > 0; ) {
+    for (let at = cells.length - 1; at > 0;) {
       const parent = (at - 1) >> 1;
       if (cells[parent]!.max >= cells[at]!.max) break;
       [cells[parent], cells[at]] = [cells[at]!, cells[parent]!];
@@ -720,7 +967,7 @@ class PoleQueue {
     const last = cells.pop();
     if (cells.length === 0 || !last) return top;
     cells[0] = last;
-    for (let at = 0; ; ) {
+    for (let at = 0; ;) {
       const [left, right] = [2 * at + 1, 2 * at + 2];
       let largest = at;
       if (left < cells.length && cells[left]!.max > cells[largest]!.max) largest = left;
@@ -778,7 +1025,10 @@ function carried(
 }
 
 /** A frame on the unspread picture (scene px) imprinted on the paper through a face's placement. */
-export function imprintThrough(frame: DiagramZoomOutline, placement: Placement): DiagramZoomOutline {
+export function imprintThrough(
+  frame: DiagramZoomOutline,
+  placement: Placement
+): DiagramZoomOutline {
   return carried(frame, placement.invert, placement.invertVector, 1 / placement.scale);
 }
 
@@ -792,7 +1042,11 @@ export function landThrough(imprint: DiagramZoomOutline, placement: Placement): 
  * taken off the spread — its size and turn as drawn — and imprinted on the
  * paper through `face`'s placement. Null when the face has none.
  */
-export function imprintFrame(faces: StepFaces, face: number, frame: DiagramZoomOutline): DiagramZoomOutline | null {
+export function imprintFrame(
+  faces: StepFaces,
+  face: number,
+  frame: DiagramZoomOutline
+): DiagramZoomOutline | null {
   const placement = facePlacement(faces, face);
   if (!placement) return null;
   return imprintThrough({ ...frame, centre: offSpread(faces, frame.centre) }, placement);
@@ -805,7 +1059,11 @@ export function imprintFrame(faces: StepFaces, face: number, frame: DiagramZoomO
  * spread by the face on top under it, its size and turn as landed. Scene px;
  * null when `on` is on none of the step's faces.
  */
-export function landFrame(faces: StepFaces, imprint: DiagramZoomOutline, on: Pt): DiagramZoomOutline | null {
+export function landFrame(
+  faces: StepFaces,
+  imprint: DiagramZoomOutline,
+  on: Pt
+): DiagramZoomOutline | null {
   const face = faceAt(faces, on);
   const placement = face === null ? null : facePlacement(faces, face);
   if (!placement) return null;

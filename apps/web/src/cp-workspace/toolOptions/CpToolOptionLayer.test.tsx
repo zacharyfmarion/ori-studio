@@ -28,10 +28,7 @@ function option(overrides: Partial<CpToolOptionWindow> = {}): CpToolOptionWindow
 class StubResizeObserver implements ResizeObserver {
   constructor(private readonly callback: ResizeObserverCallback) {}
   observe() {
-    this.callback(
-      [{ contentRect: { width: 1000, height: 800 } } as ResizeObserverEntry],
-      this
-    );
+    this.callback([{ contentRect: { width: 1000, height: 800 } } as ResizeObserverEntry], this);
   }
   unobserve() {}
   disconnect() {}
@@ -125,6 +122,23 @@ describe('CpToolOptionLayer', () => {
     expect(value.onCancel).toHaveBeenCalled();
   });
 
+  it('frames only the visible part of a pattern when reviewing fold angles', () => {
+    const value = option({ clipFrameToViewport: true });
+    render(value);
+    act(() => {
+      cpOverlayViewStore.set({
+        model: { origin: [-900, -750], ex: [12, 0], ey: [0, 12] },
+        user: { origin: [0, 0], ex: [1, 0], ey: [0, 1] },
+      });
+    });
+    const frame = host.querySelector('[role="group"]')!.parentElement!;
+    expect(frame.style.transform).toBe('translate(8px, 8px)');
+    expect(frame.style.width).toBe('548px');
+    expect(frame.style.height).toBe('338px');
+    render({ ...value, index: 1 });
+    expect(frame.style.transform).toBe('translate(8px, 8px)');
+  });
+
   it('shows the title instead of a counter when there is nothing to step', () => {
     // "1 of 1" would claim a set with a second member to reach.
     render(option({ count: 0 }));
@@ -134,9 +148,7 @@ describe('CpToolOptionLayer', () => {
 
   it('carries the note the drawing cannot', () => {
     render(option({ note: 'one of infinitely many' }));
-    expect(host.querySelector('.cp-tool-option__note')?.textContent).toBe(
-      'one of infinitely many'
-    );
+    expect(host.querySelector('.cp-tool-option__note')?.textContent).toBe('one of infinitely many');
   });
 
   it('resizes the frame with the camera but not the header', () => {

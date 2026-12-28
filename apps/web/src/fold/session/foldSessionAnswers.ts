@@ -18,7 +18,8 @@
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 
 /** A query's answer, or word that the state is not held: what `FoldSession.withState` resolves with. */
-export type FoldAnswer<T> = { readonly status: 'answered'; readonly value: T } | { readonly status: 'unavailable' };
+export type FoldAnswer<T> =
+  { readonly status: 'answered'; readonly value: T } | { readonly status: 'unavailable' };
 
 interface Entry {
   readonly asked: Promise<FoldAnswer<unknown>>;
@@ -29,7 +30,11 @@ export interface FoldSessionAnswers<Q extends object> {
   /** The answer already in, if any: what a surface can show on its first paint. */
   peek<T>(state: FoldEngineStateHandle, query: Q): { value: T } | null;
   /** The answer, asked through `ask` only when nobody has asked it yet. */
-  get<T, A extends FoldAnswer<T>>(state: FoldEngineStateHandle, query: Q, ask: () => Promise<A>): Promise<A>;
+  get<T, A extends FoldAnswer<T>>(
+    state: FoldEngineStateHandle,
+    query: Q,
+    ask: () => Promise<A>
+  ): Promise<A>;
   /**
    * Keep an answer the engine gave with another call (a preview's turn reads
    * its landed state's scene with it): what `get` would have asked for. An
@@ -82,7 +87,11 @@ export function createFoldSessionAnswers<Q extends object>(kept: number): FoldSe
       return (touch(entriesOf(query), keyOf(state))?.answer ?? null) as { value: T } | null;
     },
 
-    get<T, A extends FoldAnswer<T>>(state: FoldEngineStateHandle, query: Q, ask: () => Promise<A>): Promise<A> {
+    get<T, A extends FoldAnswer<T>>(
+      state: FoldEngineStateHandle,
+      query: Q,
+      ask: () => Promise<A>
+    ): Promise<A> {
       const entries = entriesOf(query);
       const key = keyOf(state);
       const held = touch(entries, key);

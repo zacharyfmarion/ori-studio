@@ -76,7 +76,15 @@ describe('totals and lookups', () => {
     expect(totals.gridLines).toBe(30);
     expect(totals.atLowerBound).toBe(true);
     expect(
-      breakdownTotals({ ...sequence.totals, folds: 35, cp_lines: 24, aux: 1, lower_bound: 24, grid_lines: 30, grid_cp_lines: 20 }).atLowerBound
+      breakdownTotals({
+        ...sequence.totals,
+        folds: 35,
+        cp_lines: 24,
+        aux: 1,
+        lower_bound: 24,
+        grid_lines: 30,
+        grid_cp_lines: 20,
+      }).atLowerBound
     ).toBe(false);
     expect(breakdownTotals(sequence.totals).gridLines).toBe(0);
   });

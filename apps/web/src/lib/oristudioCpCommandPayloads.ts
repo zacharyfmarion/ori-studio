@@ -1,8 +1,7 @@
 import type { OristudioCpCommandPayload } from '../engine/oristudioCpTypes';
 
 export type OristudioCpCommandPayloadValidation =
-  | { ok: true; payload: OristudioCpCommandPayload }
-  | { ok: false; error: string };
+  { ok: true; payload: OristudioCpCommandPayload } | { ok: false; error: string };
 
 export function normalizeOristudioCpCommandPayload(
   rawPayload: unknown

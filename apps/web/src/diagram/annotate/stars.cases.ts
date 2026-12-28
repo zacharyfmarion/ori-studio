@@ -3,7 +3,11 @@ import type { PicturePoint } from './annotationModel';
 import type { AnnotationPaper } from './annotationPrimitives';
 
 /** A star at `at`, as the model writes it: what is unsaid left out. */
-function star(id: string, at: PicturePoint, more: Pick<KnownDiagramAnnotation, 'fill' | 'angle' | 'scale'> = {}): KnownDiagramAnnotation {
+function star(
+  id: string,
+  at: PicturePoint,
+  more: Pick<KnownDiagramAnnotation, 'fill' | 'angle' | 'scale'> = {}
+): KnownDiagramAnnotation {
   return { id, kind: 'star', from: at, to: [at[0], at[1]], ...more };
 }
 

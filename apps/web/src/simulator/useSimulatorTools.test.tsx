@@ -43,7 +43,12 @@ const BOX: SimulatorGesture = {
   shift: false,
   touch: false,
 };
-const CLICK: SimulatorGesture = { kind: 'click', point: { x: 5, y: 5 }, shift: false, touch: false };
+const CLICK: SimulatorGesture = {
+  kind: 'click',
+  point: { x: 5, y: 5 },
+  shift: false,
+  touch: false,
+};
 const SHIFT_CLICK: SimulatorGesture = { ...CLICK, shift: true };
 
 /** A model with ten triangles, each its own crease-pattern face. */
@@ -67,7 +72,10 @@ function fakeRuntime(extra: Partial<SimulatorToolsRuntime> = {}): SimulatorTools
     model: model(),
     gpuActive: true,
     pickFaces: vi.fn(async () => [] as number[]),
-    setPinnedFaces: vi.fn(async (): Promise<SimulatorPinOutcome | null> => ({ applied: 1, dropped: 0 })),
+    setPinnedFaces: vi.fn(async (): Promise<SimulatorPinOutcome | null> => ({
+      applied: 1,
+      dropped: 0,
+    })),
     beginPull: vi.fn(async (): Promise<SimulatorPullStart | null> => 'pulling'),
     movePull: vi.fn(),
     endPull: vi.fn(async () => ({ movedCreases: 4 })),
@@ -475,7 +483,9 @@ describe('nextPinNotices', () => {
 
 describe('classifySimulatorCallFailure', () => {
   it('leaves a worker failure to the app, and calls anything else a bug', () => {
-    expect(classifySimulatorCallFailure({ code: 'worker_simulator', message: 'x' })).toBe('worker-lost');
+    expect(classifySimulatorCallFailure({ code: 'worker_simulator', message: 'x' })).toBe(
+      'worker-lost'
+    );
     expect(classifySimulatorCallFailure(new Error('x'))).toBe('unexpected');
     expect(classifySimulatorCallFailure({ code: 'webgl_context_lost' })).toBe('unexpected');
     expect(classifySimulatorCallFailure(null)).toBe('unexpected');
@@ -483,7 +493,9 @@ describe('classifySimulatorCallFailure', () => {
 });
 
 describe('useSimulatorTools analytics', () => {
-  function frame(extra: Partial<{ foldPercent: number; recovered: 'reset' | 'arrest' | null; maxStrain: number }>) {
+  function frame(
+    extra: Partial<{ foldPercent: number; recovered: 'reset' | 'arrest' | null; maxStrain: number }>
+  ) {
     return { foldPercent: 0, recovered: null, maxStrain: 0, ...extra } as never;
   }
 
@@ -495,7 +507,10 @@ describe('useSimulatorTools analytics', () => {
     act(() => tools().verbs.selectTool('orbit', 'rail'));
 
     expect(tracked).toEqual([
-      { event: 'simulator tool selected', properties: { surface: 'simulate', tool: 'orbit', source: 'picker' } },
+      {
+        event: 'simulator tool selected',
+        properties: { surface: 'simulate', tool: 'orbit', source: 'picker' },
+      },
     ]);
   });
 
@@ -514,11 +529,25 @@ describe('useSimulatorTools analytics', () => {
     expect(tracked).toEqual([
       {
         event: 'simulator pins edited',
-        properties: { surface: 'simulate', gesture: 'box', mode: 'replace', depth: 'all-layers', outcome: 'changed', pinned_count_bucket: '<=5' },
+        properties: {
+          surface: 'simulate',
+          gesture: 'box',
+          mode: 'replace',
+          depth: 'all-layers',
+          outcome: 'changed',
+          pinned_count_bucket: '<=5',
+        },
       },
       {
         event: 'simulator pins edited',
-        properties: { surface: 'simulate', gesture: 'click', mode: 'replace', depth: 'front', outcome: 'empty', pinned_count_bucket: '<=0' },
+        properties: {
+          surface: 'simulate',
+          gesture: 'click',
+          mode: 'replace',
+          depth: 'front',
+          outcome: 'empty',
+          pinned_count_bucket: '<=0',
+        },
       },
     ]);
   });
@@ -534,10 +563,19 @@ describe('useSimulatorTools analytics', () => {
     act(() => tools().verbs.setOption('pinThroughLayers', false, 'tool-window'));
 
     expect(tracked).toEqual([
-      { event: 'simulator pins cleared', properties: { surface: 'simulate', source: 'context-menu', pinned_count_bucket: '<=5' } },
+      {
+        event: 'simulator pins cleared',
+        properties: { surface: 'simulate', source: 'context-menu', pinned_count_bucket: '<=5' },
+      },
       {
         event: 'simulator tool option changed',
-        properties: { surface: 'simulate', tool: 'pin', option: 'through-layers', value: 'off', source: 'tool-window' },
+        properties: {
+          surface: 'simulate',
+          tool: 'pin',
+          option: 'through-layers',
+          value: 'off',
+          source: 'tool-window',
+        },
       },
     ]);
   });
@@ -553,7 +591,10 @@ describe('useSimulatorTools analytics', () => {
     act(() => tools().observeFrame(frame({ foldPercent: 40 })));
 
     expect(tracked).toEqual([
-      { event: 'simulator pinned fold moved', properties: { surface: 'simulate', direction: 'unfold', pinned_count_bucket: '<=1' } },
+      {
+        event: 'simulator pinned fold moved',
+        properties: { surface: 'simulate', direction: 'unfold', pinned_count_bucket: '<=1' },
+      },
     ]);
   });
 
@@ -565,8 +606,14 @@ describe('useSimulatorTools analytics', () => {
     act(() => tools().observeFrame(frame({ recovered: 'reset' })));
 
     expect(tracked).toEqual([
-      { event: 'simulator solver recovered', properties: { surface: 'simulate', action: 'arrest', pinned: 'no' } },
-      { event: 'simulator solver recovered', properties: { surface: 'simulate', action: 'reset', pinned: 'no' } },
+      {
+        event: 'simulator solver recovered',
+        properties: { surface: 'simulate', action: 'arrest', pinned: 'no' },
+      },
+      {
+        event: 'simulator solver recovered',
+        properties: { surface: 'simulate', action: 'reset', pinned: 'no' },
+      },
     ]);
   });
 });
@@ -580,7 +627,9 @@ describe('pulling', () => {
   });
   const AT = (x: number) => ({ x, y: 20, cssWidth: 400, cssHeight: 300 });
 
-  function framed(extra: Partial<{ posed: boolean; poseEnded: 'fold' | 'reset' | 'request' | null }>) {
+  function framed(
+    extra: Partial<{ posed: boolean; poseEnded: 'fold' | 'reset' | 'request' | null }>
+  ) {
     return { foldPercent: 0, recovered: null, maxStrain: 0, converged: false, ...extra } as never;
   }
 
@@ -599,7 +648,9 @@ describe('pulling', () => {
 
     expect(runtime.beginPull).not.toHaveBeenCalled();
     expect(runtime.endPull).not.toHaveBeenCalled();
-    expect(tracked).toEqual([{ event: 'simulator pull refused', properties: { surface: 'simulate', reason: 'no-pins' } }]);
+    expect(tracked).toEqual([
+      { event: 'simulator pull refused', properties: { surface: 'simulate', reason: 'no-pins' } },
+    ]);
   });
 
   it('grips, draws and keeps through the runtime, on the model on screen', async () => {
@@ -621,7 +672,13 @@ describe('pulling', () => {
     expect(tracked).toEqual([
       {
         event: 'simulator model pulled',
-        properties: { surface: 'simulate', outcome: 'kept', input: 'pointer', pinned_count_bucket: '<=5', moved_creases_bucket: '<=5' },
+        properties: {
+          surface: 'simulate',
+          outcome: 'kept',
+          input: 'pointer',
+          pinned_count_bucket: '<=5',
+          moved_creases_bucket: '<=5',
+        },
       },
     ]);
   });
@@ -640,7 +697,10 @@ describe('pulling', () => {
 
     drawnCamera.mockReturnValue(camera);
     act(() => tools().runGesture(step('begin'), SURFACE));
-    expect(runtime.beginPull).toHaveBeenCalledWith(AT(10), runtime.model, { camera, perspective: false });
+    expect(runtime.beginPull).toHaveBeenCalledWith(AT(10), runtime.model, {
+      camera,
+      perspective: false,
+    });
   });
 
   it('puts the paper back when the pull is abandoned', async () => {
@@ -654,7 +714,10 @@ describe('pulling', () => {
     await settle();
 
     expect(runtime.endPull).toHaveBeenCalledWith('cancel', runtime.model);
-    expect(tracked.at(-1)).toMatchObject({ event: 'simulator model pulled', properties: { outcome: 'cancelled' } });
+    expect(tracked.at(-1)).toMatchObject({
+      event: 'simulator model pulled',
+      properties: { outcome: 'cancelled' },
+    });
   });
 
   it('counts nothing for a pull whose model went before it was let go', async () => {
@@ -683,7 +746,12 @@ describe('pulling', () => {
     await settle();
 
     expect(runtime.endPull).not.toHaveBeenCalled();
-    expect(tracked).toEqual([{ event: 'simulator pull refused', properties: { surface: 'simulate', reason: 'pinned-face' } }]);
+    expect(tracked).toEqual([
+      {
+        event: 'simulator pull refused',
+        properties: { surface: 'simulate', reason: 'pinned-face' },
+      },
+    ]);
   });
 
   it('waits for a slow press before letting go', async () => {
@@ -705,7 +773,9 @@ describe('pulling', () => {
 
   it('toasts and reports a press that fails for any other reason', async () => {
     useWorkspaceStore.getState().setSimulatorPins(1, 'whole:1:all', [3]);
-    const runtime = fakeRuntime({ beginPull: vi.fn(async () => Promise.reject(new Error('readback failed'))) });
+    const runtime = fakeRuntime({
+      beginPull: vi.fn(async () => Promise.reject(new Error('readback failed'))),
+    });
     render(options({ runtime }));
     await settle();
 
@@ -715,7 +785,10 @@ describe('pulling', () => {
 
     expect(toastError).toHaveBeenCalledTimes(1);
     expect(reported).toHaveLength(1);
-    expect(reported[0]?.context).toMatchObject({ surface: 'simulator:pull', tags: { backend: 'gpu' } });
+    expect(reported[0]?.context).toMatchObject({
+      surface: 'simulator:pull',
+      tags: { backend: 'gpu' },
+    });
     expect(runtime.endPull).not.toHaveBeenCalled();
   });
 
@@ -734,7 +807,12 @@ describe('pulling', () => {
     await settle();
 
     expect(runtime.releasePose).toHaveBeenCalledTimes(1);
-    expect(tracked).toEqual([{ event: 'simulator pose released', properties: { surface: 'simulate', source: 'context-menu' } }]);
+    expect(tracked).toEqual([
+      {
+        event: 'simulator pose released',
+        properties: { surface: 'simulate', source: 'context-menu' },
+      },
+    ]);
   });
 
   it('reports a pose the fold control or a restart took back, and not one it was asked to drop', () => {
@@ -748,7 +826,10 @@ describe('pulling', () => {
 
     expect(tools().view.posed).toBe(false);
     expect(tracked).toEqual([
-      { event: 'simulator pose released', properties: { surface: 'simulate', source: 'fold-control' } },
+      {
+        event: 'simulator pose released',
+        properties: { surface: 'simulate', source: 'fold-control' },
+      },
       { event: 'simulator pose released', properties: { surface: 'simulate', source: 'restart' } },
     ]);
   });

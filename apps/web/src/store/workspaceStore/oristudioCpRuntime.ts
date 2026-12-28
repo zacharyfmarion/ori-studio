@@ -1,5 +1,6 @@
 import { extraVertexCleanupLineIds } from '../../lib/cpGraphCleanup';
 import { connectEngine, isEngineConnected } from '../../engines/engineHost';
+import { loadCpFile, titleFromFilename } from '../../engine/loadCpFile';
 import { FOLD_RUN_NONE } from '../../lib/foldCancellation';
 import type { Remote } from 'comlink';
 import type { FlatText } from '../../cp-workspace/annotations/annotation';
@@ -12,6 +13,7 @@ import type {
   OristudioCpDocumentSummary,
   OristudioCpEstimationOrder,
   OristudioCpFold3dFoldResult,
+  OristudioCpFold3dGivenOrder,
   OristudioCpFold3dStepResult,
   OristudioCpFoldedFigureBatchResult,
   OristudioCpFoldedFigureModel,
@@ -21,6 +23,10 @@ import type {
   OristudioCpFoldedPaperScene,
   OristudioCpFoldedRenderSnapshot,
   OristudioCpFoldedFigureSnapshot,
+  OristudioCpFoldSource,
+  OristudioCpFoldWithOrderResult,
+  OristudioCpHeldFace,
+  OristudioCpHeldSource,
   OristudioCpLineSegment,
   OristudioCpModel,
   OristudioCpOperationDescriptor,
@@ -28,13 +34,16 @@ import type {
   OristudioCpSelectionCommandResult,
 } from '../../engine/oristudioCpTypes';
 import type { WasmErrorEnvelope } from '../../engine/types';
+import type { Point } from '../../lib/geometry';
+import type { CpGeometryTransport } from '../../engine/oristudioCpGeometry';
+import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
 import {
-  decodeCpGeometryToSnapshot,
-  type CpGeometryTransport,
-} from '../../engine/oristudioCpGeometry';
-import { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
+  createCpDocumentBinding,
+  fetchDocumentAndGeometry,
+  NO_CP_DOCUMENT,
+  oristudioCpError,
+} from '../../cp-editor/cpDocumentBinding';
 import type { ImportedCreasePatternFormat } from '../../lib/creasePatternImport';
-import { orieditaDocumentTitle } from '../../lib/orieditaDocumentTitle';
 import type { OristudioCpOperationId } from '../../lib/oristudioCpCommands';
 import {
   createStarterBorderSegments,
@@ -45,75 +54,20 @@ import type { SendToEditCircle } from '../../designKinds/types';
 
 export type OristudioCpClient = Remote<OristudioCpWorkerApi>;
 
-// Worker + comlink client are owned by `engines/engineHost`.
-let handle: number | null = null;
-let descriptorsPromise: Promise<OristudioCpOperationDescriptor[]> | null = null;
-let currentSource: OristudioCpDocumentState['source'] | null = null;
-// Monotonic identifier for a genuine document load (open/new/import/native/
-// generate-from-tree). It advances only when a fresh kernel handle is
-// allocated, never for edits, undo/redo, or in-place restores. The CP panel
-// keys its auto-fit on this so restoring history does not read as "a new
-// document was opened" and reset the viewport.
-let documentLoadSerial = 0;
-// How many changes to the open document have been asked for: every edit,
-// in-place restore, insert, replace, merge and batch append, but not a change in which lines
-// are selected. Each state is stamped with it as it is read (`changeSerial`),
-// which is how a selection knows whether it may write into the store's
-// snapshot. A load is not counted: it installs a snapshot of its own, and a
-// selection already refuses to write into one it did not start on.
-let documentChangeSerial = 0;
+export { oristudioCpError };
 
 /**
- * Count a change to the open document. Each change is counted twice:
- *
- * - when it is asked for, before anything is awaited. From then on the caller
- *   may hold the store's snapshot for its undo entry (an edit holds the one it
- *   replaces, an undo the one it pushes for redo), and a selection must not
- *   write into it.
- * - again right before its call is posted, with nothing awaited in between, so
- *   that a state read while it waited for the client, which is of the document
- *   before the change, is not taken for current.
+ * Edit's one open document. Most of this module is a call on it, by the name
+ * the rest of the app knows; `cp-editor/cpDocumentBinding.ts` says what each does.
  */
-function countDocumentChange(): void {
-  documentChangeSerial += 1;
-}
+const editDocument = createCpDocumentBinding({
+  // Worker + comlink client are owned by `engines/engineHost`.
+  client: getOristudioCpClient,
+  isConnected: () => isEngineConnected('oristudio-cp'),
+});
 
-/**
- * Count a change that a caller makes through the client itself rather than
- * through this module, at the same two moments as every change here
- * (`countDocumentChange`). The diagram batch import is the one such caller: it
- * appends its sheets, and rolls them back, with calls of its own.
- */
-export function countOristudioCpDocumentChange(): void {
-  countDocumentChange();
-}
-
-/**
- * Whether the kernel's document is still the one `state` was read from, apart
- * from which lines are selected: no edit, restore, insert, replace or merge has
- * been asked for since. Only then may a selection write the kernel's selected
- * lines into the state's snapshot in place (`mirrorSelectedLines`), because
- * only then do its line ids name the same lines, and only then is no edit or
- * undo in flight holding that snapshot for an undo entry.
- */
 export function isCurrentOristudioCpDocumentState(state: OristudioCpDocumentState): boolean {
-  return state.changeSerial === documentChangeSerial;
-}
-
-export function oristudioCpError(error: unknown): WasmErrorEnvelope {
-  if (
-    error &&
-    typeof error === 'object' &&
-    'code' in error &&
-    'message' in error &&
-    typeof (error as { code: unknown }).code === 'string'
-  ) {
-    return error as WasmErrorEnvelope;
-  }
-  return {
-    code: 'oristudio_cp',
-    message: error instanceof Error ? error.message : String(error),
-  };
+  return editDocument.isCurrent(state);
 }
 
 /**
@@ -139,6 +93,11 @@ export function isFoldCancellation(error: unknown): boolean {
   );
 }
 
+/** What a fold rejects with when its Stop ended its engine, so it reads as the kernel's own cancel does. */
+export function foldCancelledError(): WasmErrorEnvelope {
+  return { code: FOLD_CANCELLED, message: 'fold cancelled' };
+}
+
 export async function getOristudioCpClient(): Promise<OristudioCpClient> {
   return connectEngine('oristudio-cp');
 }
@@ -146,23 +105,11 @@ export async function getOristudioCpClient(): Promise<OristudioCpClient> {
 export async function getOristudioCpOperationDescriptors(): Promise<
   OristudioCpOperationDescriptor[]
 > {
-  const api = await getOristudioCpClient();
-  descriptorsPromise ??= api.operationDescriptors();
-  return descriptorsPromise;
+  return editDocument.operationDescriptors();
 }
 
 export async function releaseOristudioCpDocument(): Promise<void> {
-  // Not connected means there is nothing to free — no engine was ever spawned,
-  // or it died and took its handles with it.
-  if (!isEngineConnected('oristudio-cp') || handle === null) {
-    handle = null;
-    return;
-  }
-  const staleHandle = handle;
-  handle = null;
-  currentSource = null;
-  const api = await getOristudioCpClient();
-  await api.freeDocument(staleHandle).catch(() => undefined);
+  return editDocument.release();
 }
 
 export async function loadOristudioCpDocumentFromText(
@@ -175,57 +122,25 @@ export async function loadOristudioCpDocumentFromText(
     acceptUnknownVersion?: boolean;
   }
 ): Promise<OristudioCpDocumentState> {
-  const api = await getOristudioCpClient();
-  const nextHandle =
-    source.format === 'cp'
-      ? await api.loadCp(text, source.title ?? titleFromFilename(source.filename))
-      : source.format === 'ori'
-        ? await api.loadOri(text, source.acceptUnknownVersion ?? false)
-        : source.format === 'orh'
-          ? await api.loadOrh(text)
-          : await api.loadFoldFile(text);
-
-  documentLoadSerial += 1;
-  try {
-    const nextSource = {
-      format: source.format,
-      filename: source.filename,
-      path: source.path ?? null,
-    };
-    const nextState = await buildDocumentState(api, nextHandle, nextSource, null);
-    await replaceHandle(api, nextHandle);
-    currentSource = nextSource;
-    return nextState;
-  } catch (error) {
-    await api.freeDocument(nextHandle).catch(() => undefined);
-    throw error;
-  }
+  return editDocument.load(
+    (api) =>
+      loadCpFile(api, source.format, text, {
+        title: source.title ?? titleFromFilename(source.filename),
+        acceptUnknownVersion: source.acceptUnknownVersion,
+      }),
+    { format: source.format, filename: source.filename, path: source.path ?? null }
+  );
 }
 
 export async function createBlankOristudioCpDocument(
   title = 'Untitled CP',
   filename = 'Untitled.cp'
 ): Promise<OristudioCpDocumentState> {
-  const api = await getOristudioCpClient();
-  const source = {
-    format: 'cp' as const,
+  return editDocument.load((api) => api.loadDocument(createStarterOristudioCpDocument(title)), {
+    format: 'cp',
     filename,
     path: null,
-  };
-  const nextHandle = await api.loadDocument({
-    ...createStarterOristudioCpDocument(title),
   });
-
-  documentLoadSerial += 1;
-  try {
-    const nextState = await buildDocumentState(api, nextHandle, source, null);
-    await replaceHandle(api, nextHandle);
-    currentSource = source;
-    return nextState;
-  } catch (error) {
-    await api.freeDocument(nextHandle).catch(() => undefined);
-    throw error;
-  }
 }
 
 /**
@@ -244,62 +159,23 @@ export async function openSharedCpPayload(
   payload: string,
   filename = 'Shared.cp'
 ): Promise<OristudioCpDocumentState> {
-  const api = await getOristudioCpClient();
-  const source = { format: 'cp' as const, filename, path: null };
   // The payload carries its own title when the sharer had one, so nothing is
   // invented here.
-  const nextHandle = await api.loadShareLink(payload);
-
-  documentLoadSerial += 1;
-  try {
-    const nextState = await buildDocumentState(api, nextHandle, source, null);
-    await replaceHandle(api, nextHandle);
-    currentSource = source;
-    return nextState;
-  } catch (error) {
-    await api.freeDocument(nextHandle).catch(() => undefined);
-    throw error;
-  }
+  return editDocument.load((api) => api.loadShareLink(payload), {
+    format: 'cp',
+    filename,
+    path: null,
+  });
 }
 
-/**
- * Fetch the document for a handle via the compact geometry transport: fetch **only**
- * the compact geometry (transferable typed arrays) and build the structured snapshot
- * from it on the main thread via `decodeCpGeometryToSnapshot`, skipping the worker's
- * `document_snapshot` (its serde object-graph build + structured clone, ~140ms on a
- * dense document vs ~4ms here). The parity gate proves the decoded snapshot is
- * identical to `document_snapshot`, so every consumer, undo, and save/export are
- * unaffected. Save/export operate on the kernel handle directly, so they never need
- * `document_snapshot` either.
- */
-async function fetchDocumentAndGeometry(
-  api: OristudioCpClient,
-  targetHandle: number
-): Promise<{ document: OristudioCpDocumentSnapshot; geometry: CpGeometryTransport }> {
-  const geometry = await api.documentGeometry(targetHandle);
-  return { document: decodeCpGeometryToSnapshot(geometry), geometry };
-}
-
-/**
- * The open document's sheets and which one each line is in (see
- * `engine/oristudioCpSheetIndex`), or `null` when no document is loaded.
- */
 export async function fetchOristudioCpSheetIndex(): Promise<CpSheetIndex | null> {
-  if (handle === null) return null;
-  const api = await getOristudioCpClient();
-  return new CpSheetIndex(await api.sheetIndex(handle));
+  return editDocument.sheetIndex();
 }
 
 export async function refreshOristudioCpDocument(
   lastCommandResult: OristudioCpCommandResult | null = null
 ): Promise<OristudioCpDocumentState | null> {
-  if (handle === null) return null;
-  const api = await getOristudioCpClient();
-  // Shares `buildDocumentState` rather than assembling the same shape again. The
-  // second copy is how the loaded document ended up normalized and every
-  // refreshed one did not — a refresh runs after the always-on CAMV pass, so it
-  // was the copy that actually reached the store.
-  return buildDocumentState(api, handle, currentSource ?? null, lastCommandResult);
+  return editDocument.refresh(lastCommandResult);
 }
 
 export async function restoreOristudioCpDocument(
@@ -307,194 +183,67 @@ export async function restoreOristudioCpDocument(
   source: OristudioCpDocumentState['source'],
   lastCommandResult: OristudioCpCommandResult | null = null
 ): Promise<OristudioCpDocumentState> {
-  const api = await getOristudioCpClient();
-  const nextHandle = await api.loadDocument(document);
-
-  documentLoadSerial += 1;
-  try {
-    const nextState = await buildDocumentState(api, nextHandle, source, lastCommandResult);
-    await replaceHandle(api, nextHandle);
-    currentSource = nextState.source;
-    return nextState;
-  } catch (error) {
-    await api.freeDocument(nextHandle).catch(() => undefined);
-    throw error;
-  }
+  return editDocument.load((api) => api.loadDocument(document), source, lastCommandResult);
 }
 
-/**
- * Restore a document snapshot into the current handle in place, mirroring
- * Oriedita's in-place `foldLineSet.setSave`. Used by undo/redo and
- * whole-document edits so the handle (and thus the editor viewport) is
- * preserved. The load serial is intentionally not advanced, so the CP panel
- * does not treat the restore as a new document load. Falls back to a fresh
- * handle only if no document is currently loaded.
- */
 export async function restoreOristudioCpDocumentInPlace(
   document: OristudioCpDocumentSnapshot,
   source?: OristudioCpDocumentState['source'],
   lastCommandResult: OristudioCpCommandResult | null = null
 ): Promise<OristudioCpDocumentState> {
-  if (handle === null) {
-    return restoreOristudioCpDocument(
-      document,
-      source ??
-        currentSource ?? {
-          format: 'cp',
-          filename: document.title ? `${document.title}.cp` : 'Untitled.cp',
-          path: null,
-        },
-      lastCommandResult
-    );
-  }
-  countDocumentChange();
-  const api = await getOristudioCpClient();
-  countDocumentChange();
-  await api.restoreDocument(handle, document);
-  const nextSource = source ?? currentSource ?? { format: 'cp', filename: 'Untitled.cp', path: null };
-  const nextState = await buildDocumentState(api, handle, nextSource, lastCommandResult);
-  currentSource = nextState.source;
-  return nextState;
+  return editDocument.restoreDocument(document, source, lastCommandResult);
 }
 
-/**
- * {@link restoreOristudioCpDocumentInPlace} from the compact geometry a state
- * carries, which is how undo and redo put a crease pattern back
- * (`OristudioCpHistoryDocument`). The kernel decodes it itself
- * (`restore_from_compact`), so nothing the size of the document is built on
- * this thread to send it, and only typed arrays cross to the worker.
- *
- * They cross as a copy. `geometry` belongs to an undo entry that may be
- * restored again — undo, redo, undo — and a transferred buffer is left empty
- * on this side, so it must never be passed with `transfer`.
- */
 export async function restoreOristudioCpGeometryInPlace(
   geometry: CpGeometryTransport,
   source?: OristudioCpDocumentState['source'],
   lastCommandResult: OristudioCpCommandResult | null = null
 ): Promise<OristudioCpDocumentState> {
-  if (handle === null) {
-    return restoreOristudioCpDocumentInPlace(
-      decodeCpGeometryToSnapshot(geometry),
-      source,
-      lastCommandResult
-    );
-  }
-  countDocumentChange();
-  const api = await getOristudioCpClient();
-  countDocumentChange();
-  await api.restoreFromCompact(handle, geometry);
-  const nextSource = source ?? currentSource ?? { format: 'cp', filename: 'Untitled.cp', path: null };
-  const nextState = await buildDocumentState(api, handle, nextSource, lastCommandResult);
-  currentSource = nextState.source;
-  return nextState;
+  return editDocument.restoreGeometry(geometry, source, lastCommandResult);
 }
 
 export async function executeOristudioCpCommand(
   operationId: OristudioCpOperationId,
   payload: OristudioCpCommandPayload = {}
 ): Promise<OristudioCpDocumentState> {
-  if (handle === null) {
-    throw new Error('No editable crease-pattern document is loaded');
-  }
-  countDocumentChange();
-  const api = await getOristudioCpClient();
-  countDocumentChange();
-  const result = await api.executeCommand(handle, operationId, payload);
-  const refreshed = await refreshOristudioCpDocument(result);
-  if (!refreshed) throw new Error('Editable crease-pattern document was released');
-  return refreshed;
+  return editDocument.execute(operationId, payload);
 }
 
-/**
- * Run a non-mutating check command (e.g. `CheckCamv`) for its result only. The
- * kernel already holds the document and the check does not mutate it, so this
- * deliberately skips the full-document snapshot that `executeOristudioCpCommand`
- * performs — the caller keeps the current document state and only needs the
- * command's diagnostics. Used by the deferred always-on CAMV recompute.
- */
 export async function runOristudioCpCheckCommand(
   operationId: OristudioCpOperationId,
   payload: OristudioCpCommandPayload = {}
 ): Promise<OristudioCpCommandResult> {
-  if (handle === null) {
-    throw new Error('No editable crease-pattern document is loaded');
-  }
-  const api = await getOristudioCpClient();
-  return api.executeCommand(handle, operationId, payload);
+  return editDocument.runCheck(operationId, payload);
 }
 
 export async function previewOristudioCpCommand(
   operationId: OristudioCpOperationId,
   payload: OristudioCpCommandPayload = {}
 ): Promise<OristudioCpCommandPreview> {
-  if (handle === null) {
-    throw new Error('No editable crease-pattern document is loaded');
-  }
-  const api = await getOristudioCpClient();
-  return api.previewCommand(handle, operationId, payload);
+  return editDocument.preview(operationId, payload);
 }
 
-/**
- * Run a command that changes which lines are selected and nothing else (the
- * kernel refuses any other), for the selected lines before and after it.
- *
- * Deliberately not a refresh: the geometry is unchanged, so fetching and
- * decoding it again would only hand the store a new copy of the same creases —
- * on a canvas of half a million, 150 ms of decoding and a rebuild of everything
- * keyed on the old copy.
- */
 export async function executeOristudioCpSelectionCommand(
   operationId: OristudioCpOperationId,
   payload: OristudioCpCommandPayload = {}
 ): Promise<OristudioCpSelectionCommandResult> {
-  if (handle === null) {
-    throw new Error('No editable crease-pattern document is loaded');
-  }
-  const api = await getOristudioCpClient();
-  return api.executeSelectionCommand(handle, operationId, payload);
+  return editDocument.executeSelection(operationId, payload);
 }
 
-/**
- * Make `lines` the kernel's selected lines exactly — undoing or redoing a
- * selection — and answer with the selected lines they replaced.
- */
 export async function setOristudioCpSelectedLines(
   lines: OristudioCpSelectedLines
 ): Promise<OristudioCpSelectedLines> {
-  if (handle === null) {
-    throw new Error('No editable crease-pattern document is loaded');
-  }
-  const api = await getOristudioCpClient();
-  return api.setSelectedLines(handle, lines);
+  return editDocument.setSelectedLines(lines);
 }
 
 export async function insertOristudioCpLineSegments(
   segments: OristudioCpLineSegment[]
 ): Promise<OristudioCpDocumentState> {
-  if (handle === null) {
-    throw new Error('No editable crease-pattern document is loaded');
-  }
-  countDocumentChange();
-  const api = await getOristudioCpClient();
-  countDocumentChange();
-  await api.insertLineSegments(handle, segments);
-  const refreshed = await refreshOristudioCpDocument(null);
-  if (!refreshed) throw new Error('Editable crease-pattern document was released');
-  return refreshed;
+  return editDocument.insertLineSegments(segments);
 }
 
-/**
- * Clear the kernel document's selection flags (a UI deselect, not an undoable
- * edit), answering with the selected lines it cleared, or null when no
- * document is loaded. The frontend selection mirror is cleared separately; this
- * keeps the kernel in sync so a later select/deselect doesn't re-derive a stale
- * selection.
- */
 export async function deselectAllOristudioCp(): Promise<OristudioCpSelectedLines | null> {
-  if (handle === null) return null;
-  const api = await getOristudioCpClient();
-  return api.setSelectedLines(handle, { ids: new Uint32Array(0), values: new Int32Array(0) });
+  return editDocument.deselectAll();
 }
 
 /** An axis-aligned box in crease-pattern model (Oriedita 400-space) coordinates. */
@@ -518,6 +267,12 @@ export interface OristudioCpImportAddPlacement {
    * {@link importAddOristudioCpDocumentFromText}.
    */
   centered: boolean;
+  /**
+   * How many of the merged document's lines were there before the import:
+   * the import's lines are the ones after them, line ids `addedFrom + 1` on.
+   * Zero when the target was blank, whose starter border the import replaced.
+   */
+  addedFrom: number;
 }
 
 let lastImportAddPlacement: OristudioCpImportAddPlacement | null = null;
@@ -586,41 +341,35 @@ export async function importAddOristudioCpDocumentFromText(
     unassignedAsAuxiliary?: boolean;
   }
 ): Promise<OristudioCpDocumentState> {
-  if (handle === null) {
-    throw new Error('No editable crease-pattern document is loaded');
-  }
-  countDocumentChange();
+  if (editDocument.handle === null) throw new Error(NO_CP_DOCUMENT);
+  editDocument.countChange();
   const api = await getOristudioCpClient();
-  const targetHandle = handle;
+  const targetHandle = editDocument.handle;
   lastImportAddPlacement = null;
 
   const target = await readImportAddTarget(api, targetHandle);
-  const importedHandle =
-    source.format === 'cp'
-      ? await api.loadCp(text, titleFromFilename(source.filename))
-      : source.format === 'ori'
-        ? await api.loadOri(text, source.acceptUnknownVersion ?? false)
-        : source.format === 'orh'
-          ? await api.loadOrh(text)
-          : await api.loadFoldFile(text);
+  const importedHandle = await loadCpFile(api, source.format, text, {
+    title: titleFromFilename(source.filename),
+    acceptUnknownVersion: source.acceptUnknownVersion,
+  });
 
   try {
     if (source.circles?.length && source.circleSourceBounds) {
       await api.placeCircles(importedHandle, source.circleSourceBounds, source.circles);
     }
     if (target.blank) {
-      countDocumentChange();
+      editDocument.countChange();
       await api.restoreDocument(targetHandle, clearedCreasePattern(target.blank));
     }
     try {
-      countDocumentChange();
+      editDocument.countChange();
       await api.importAdd(targetHandle, importedHandle);
     } catch (error) {
       // Put the sheet back. Clearing it is justified only by the merge that
       // replaces it, and a merge that threw leaves the user staring at a canvas
       // with no paper on it and no idea why.
       if (target.blank) {
-        countDocumentChange();
+        editDocument.countChange();
         await api.restoreDocument(targetHandle, target.blank).catch(() => undefined);
       }
       throw error;
@@ -641,6 +390,7 @@ export async function importAddOristudioCpDocumentFromText(
         merged.document.crease_pattern.line_segments.slice(target.segmentCount)
       ),
       centered: false,
+      addedFrom: target.segmentCount,
     };
     return finishAddedLines(api, targetHandle, merged, target.segmentCount, source);
   }
@@ -649,7 +399,7 @@ export async function importAddOristudioCpDocumentFromText(
   // from the import and centring it is a translation of the whole model.
   const bounds = lineSegmentBounds(merged.document.crease_pattern.line_segments);
   if (!bounds) {
-    lastImportAddPlacement = { bounds: null, centered: true };
+    lastImportAddPlacement = { bounds: null, centered: true, addedFrom: 0 };
     return merged;
   }
   const dx = -(bounds.minX + bounds.maxX) / 2;
@@ -667,6 +417,7 @@ export async function importAddOristudioCpDocumentFromText(
       maxY: bounds.maxY + dy,
     },
     centered: true,
+    addedFrom: 0,
   };
   return finishAddedLines(api, targetHandle, centered, 0, source);
 }
@@ -693,7 +444,8 @@ async function finishAddedLines(
   let state = placed;
   if (wanted.mergeExtraVertices) {
     const lineIds = extraVertexCleanupLineIds(
-      state.document.crease_pattern.line_segments, addedLineIds(state, existingCount)
+      state.document.crease_pattern.line_segments,
+      addedLineIds(state, existingCount)
     );
     if (lineIds.length > 0) {
       state = await runOnAddedLines(api, targetHandle, 'DeleteExtraVerticesAmong', {
@@ -729,7 +481,7 @@ async function runOnAddedLines(
   operationId: OristudioCpOperationId,
   payload: OristudioCpCommandPayload
 ): Promise<OristudioCpDocumentState> {
-  countDocumentChange();
+  editDocument.countChange();
   const result = await api.executeCommand(targetHandle, operationId, payload);
   const refreshed = await refreshOristudioCpDocument(result);
   if (!refreshed) throw new Error('Editable crease-pattern document was released');
@@ -774,9 +526,7 @@ async function readImportAddTarget(
 
 const STARTER_BORDER_SEGMENT_COUNT = 4;
 
-function clearedCreasePattern(
-  document: OristudioCpDocumentSnapshot
-): OristudioCpDocumentSnapshot {
+function clearedCreasePattern(document: OristudioCpDocumentSnapshot): OristudioCpDocumentSnapshot {
   return {
     ...document,
     crease_pattern: { ...document.crease_pattern, line_segments: [] },
@@ -871,16 +621,7 @@ export async function replaceOristudioCpLineSegments(
   lineIds: number[],
   segments: OristudioCpLineSegment[]
 ): Promise<OristudioCpDocumentState> {
-  if (handle === null) {
-    throw new Error('No editable crease-pattern document is loaded');
-  }
-  countDocumentChange();
-  const api = await getOristudioCpClient();
-  countDocumentChange();
-  await api.replaceLineSegments(handle, lineIds, segments);
-  const refreshed = await refreshOristudioCpDocument(null);
-  if (!refreshed) throw new Error('Editable crease-pattern document was released');
-  return refreshed;
+  return editDocument.replaceLineSegments(lineIds, segments);
 }
 
 /**
@@ -897,11 +638,9 @@ export async function foldOristudioCpDocument(
   selectedLineIds: number[] = [],
   runId: number = FOLD_RUN_NONE
 ): Promise<OristudioCpFoldedFigureResult> {
-  if (handle === null) {
-    throw new Error('No editable crease-pattern document is loaded');
-  }
-  const api = await getOristudioCpClient();
-  return api.foldFigure(handle, startingFaceId, order, model, selectedLineIds, runId);
+  return editDocument.ask((api, handle) =>
+    api.foldFigure(handle, startingFaceId, order, model, selectedLineIds, runId)
+  );
 }
 
 export async function getOristudioCpFoldedFigureSnapshot(
@@ -981,6 +720,88 @@ export async function foldOristudioCpFigureToCase(
 }
 
 /**
+ * What a flat figure was folded from, for the Layer order dialog
+ * (`folded_figure_source`): its creases, starting face, aux lines and face
+ * digest. The aux lines are `documentHandle`'s as they stand now, or, without
+ * one, the ones captured at the fold, as for the paper scene.
+ */
+export async function getOristudioCpFoldedFigureSource(
+  foldedFigureHandle: number,
+  documentHandle?: number | null
+): Promise<OristudioCpFoldSource> {
+  const api = await getOristudioCpClient();
+  return api.foldedFigureSource(foldedFigureHandle, documentHandle);
+}
+
+/**
+ * What folding these lines of the loaded crease pattern would fold, as a
+ * source, before any figure exists (`fold_source_of_selection`). It builds the
+ * fold graph and does not fold.
+ */
+export async function getOristudioCpSelectionFoldSource(
+  selectedLineIds: number[],
+  startingFaceId = 1
+): Promise<OristudioCpFoldSource> {
+  return editDocument.ask((api, handle) =>
+    api.foldSourceOfSelection(handle, selectedLineIds, startingFaceId)
+  );
+}
+
+/**
+ * Which face folding these lines of the loaded crease pattern holds still
+ * (`starting_face_at`): the face under `spot`, in crease-pattern coordinates,
+ * or under the middle of the paper being folded when there is none or it is
+ * not on that paper. The lines are read as the flat fold reads them, so
+ * `starting_face_id` is the face to fold from. Null when they trace no
+ * faces. It builds the fold graph and does not fold.
+ */
+export async function getOristudioCpStartingFaceAt(
+  selectedLineIds: number[],
+  spot?: Point | null
+): Promise<OristudioCpHeldFace | null> {
+  return editDocument.ask((api, handle) => api.startingFaceAt(handle, selectedLineIds, spot));
+}
+
+/**
+ * `source` held still by the face under `spot` instead of its own starting
+ * face (`fold_source_held_at`): the same creases from that face, with their
+ * digest (which hashes the starting face, so a source is never re-held by
+ * editing `starting_face_id`), and whether the face lies across the paper
+ * from the old one. Rejects with `fold_source_digest_mismatch` for a source
+ * whose digest is not its creases'. Null when they trace no faces.
+ */
+export async function holdOristudioCpFoldSourceAt(
+  source: OristudioCpFoldSource,
+  spot?: Point | null
+): Promise<OristudioCpHeldSource | null> {
+  const api = await getOristudioCpClient();
+  return api.foldSourceHeldAt(source, spot);
+}
+
+/**
+ * Fold `source` again with `relations` given (flat `[upper, lower]` face
+ * pairs), into a **new** handle (`folded_figure_fold_with_order`). A refusal
+ * resolves, and leaves no handle; a Stop rejects with `fold_cancelled`.
+ */
+export async function foldOristudioCpWithOrder(
+  source: OristudioCpFoldSource,
+  relations: Uint32Array,
+  model?: OristudioCpFoldedFigureModel,
+  runId: number = FOLD_RUN_NONE
+): Promise<OristudioCpFoldWithOrderResult> {
+  const api = await getOristudioCpClient();
+  return api.foldFigureWithOrder(source, relations, model, runId);
+}
+
+/** The digest of a flat figure's faces, as its source carries it. */
+export async function getOristudioCpFoldedFigureDigest(
+  foldedFigureHandle: number
+): Promise<string> {
+  const api = await getOristudioCpClient();
+  return api.foldedFigureDigest(foldedFigureHandle);
+}
+
+/**
  * Fold the selected creases in 3D.
  *
  * Shaped exactly like {@link foldOristudioCpDocument} so the slice layer stays
@@ -999,11 +820,29 @@ export async function fold3dOristudioCpDocument(
   model?: OristudioCpFoldedFigureModel,
   runId: number = FOLD_RUN_NONE
 ): Promise<OristudioCpFold3dFoldResult> {
-  if (handle === null) {
-    throw new Error('No editable crease-pattern document is loaded');
-  }
-  const api = await getOristudioCpClient();
-  return api.fold3d(handle, selectedLineIds, startingFaceId, model, runId);
+  return editDocument.ask((api, handle) =>
+    api.fold3d(handle, selectedLineIds, startingFaceId, model, runId)
+  );
+}
+
+/**
+ * {@link fold3dOristudioCpDocument} with the layer order the creases came
+ * with, drawn rather than searched for: a 3D Send to Edit from Fold, and
+ * such a figure folded again when its file is reopened. `order`'s witnesses
+ * are in the document's coordinates. Rejects with `fold_3d_given_order` when
+ * the order does not fit the creases, and `fold_3d_given_order_too_large`
+ * when it is too large for the figure to keep.
+ */
+export async function fold3dWithOrderOristudioCpDocument(
+  selectedLineIds: number[],
+  startingFaceId: number,
+  order: OristudioCpFold3dGivenOrder,
+  model?: OristudioCpFoldedFigureModel,
+  runId: number = FOLD_RUN_NONE
+): Promise<OristudioCpFold3dFoldResult> {
+  return editDocument.ask((api, handle) =>
+    api.fold3dWithOrder(handle, selectedLineIds, startingFaceId, order, model, runId)
+  );
 }
 
 export async function fold3dOristudioCpFigureAnother(
@@ -1027,11 +866,7 @@ export async function freeOristudioCpFoldedFigure(foldedFigureHandle: number): P
 }
 
 export async function exportOristudioCpDocumentAsCp(): Promise<string> {
-  if (handle === null) {
-    throw new Error('No editable crease-pattern document is loaded');
-  }
-  const api = await getOristudioCpClient();
-  return api.exportCp(handle);
+  return editDocument.ask((api, handle) => api.exportCp(handle));
 }
 
 /**
@@ -1045,38 +880,22 @@ export async function exportOristudioCpDocumentAsCp(): Promise<string> {
  * the caller infers them, as it does for a whole document the kernel refuses.
  */
 export async function exportOristudioCpLinesAsFold(lineIds: readonly number[]): Promise<string> {
-  if (handle === null) {
-    throw new Error('No editable crease-pattern document is loaded');
-  }
-  const api = await getOristudioCpClient();
-  return api.exportFoldLines(handle, lineIds);
+  return editDocument.ask((api, handle) => api.exportFoldLines(handle, lineIds));
 }
 
 export async function exportOristudioCpDocumentAsFold(
   texts: FlatText[] = [],
   foldedHandles: readonly number[] = []
 ): Promise<string> {
-  if (handle === null) {
-    throw new Error('No editable crease-pattern document is loaded');
-  }
-  const api = await getOristudioCpClient();
-  return api.exportFoldFile(handle, texts, [...foldedHandles]);
+  return editDocument.ask((api, handle) => api.exportFoldFile(handle, texts, [...foldedHandles]));
 }
 
 export async function exportOristudioCpDocumentAsOri(texts: FlatText[] = []): Promise<string> {
-  if (handle === null) {
-    throw new Error('No editable crease-pattern document is loaded');
-  }
-  const api = await getOristudioCpClient();
-  return api.exportOri(handle, texts);
+  return editDocument.ask((api, handle) => api.exportOri(handle, texts));
 }
 
 export async function exportOristudioCpDocumentAsOrh(texts: FlatText[] = []): Promise<string> {
-  if (handle === null) {
-    throw new Error('No editable crease-pattern document is loaded');
-  }
-  const api = await getOristudioCpClient();
-  return api.exportOrh(handle, texts);
+  return editDocument.ask((api, handle) => api.exportOrh(handle, texts));
 }
 
 /**
@@ -1174,79 +993,17 @@ export async function shareFoldFrameAsLink(foldJson: string): Promise<string> {
  * cleared — otherwise a later re-snapshot would carry them back and they would
  * be double-counted on `.osf` save (once as kernel texts, once as annotations).
  *
- * Not counted as a change to the document (`countDocumentChange`): texts name
+ * Not counted as a change to the document (`countChange`): texts name
  * no line and carry no selection, and this runs inside a load, on a state the
  * load patches to match before the store sees it.
  */
 export async function clearOristudioCpKernelTexts(): Promise<void> {
-  if (handle === null) return;
-  const api = await getOristudioCpClient();
-  await api.setTexts(handle, []);
+  if (editDocument.handle === null) return;
+  await editDocument.ask((api, handle) => api.setTexts(handle, []));
 }
 
 export function setOristudioCpDocumentSource(source: OristudioCpDocumentState['source']): void {
-  currentSource = source;
-}
-
-async function replaceHandle(api: OristudioCpClient, nextHandle: number) {
-  if (handle !== null) {
-    await api.freeDocument(handle).catch(() => undefined);
-  }
-  handle = nextHandle;
-}
-
-/**
- * The single constructor for a CP document state, for both loads and refreshes.
- *
- * `source` may be null, which asks for the fallback derived from the document
- * itself — only `refreshOristudioCpDocument` needs that, and only when nothing
- * has recorded where the document came from.
- */
-async function buildDocumentState(
-  api: OristudioCpClient,
-  documentHandle: number,
-  source: OristudioCpDocumentState['source'] | null,
-  lastCommandResult: OristudioCpCommandResult | null
-): Promise<OristudioCpDocumentState> {
-  // Read in the tick the geometry is asked for, so a change posted after it
-  // makes this state stale and one posted before it does not.
-  const changeSerial = documentChangeSerial;
-  const [{ document, geometry }, summary, operationDescriptors] = await Promise.all([
-    fetchDocumentAndGeometry(api, documentHandle),
-    api.summary(documentHandle),
-    getOristudioCpOperationDescriptors(),
-  ]);
-  // The one place a kernel summary becomes app state, so the one place to drop
-  // Oriedita's "no title" placeholder. Every read site downstream already ends in
-  // `|| <filename>`; they just could not tell that `"_"` means empty, and so put
-  // it in the title bar and in export filenames verbatim. `document` below keeps
-  // the raw value, which is what saving round-trips.
-  const title = orieditaDocumentTitle(summary.title);
-  return {
-    handle: documentHandle,
-    loadSerial: documentLoadSerial,
-    changeSerial,
-    document,
-    geometry,
-    summary: { ...summary, title },
-    source: source
-      ? {
-          format: source.format,
-          filename: source.filename,
-          path: source.path ?? null,
-        }
-      : ({
-          format: 'cp',
-          filename: title ? `${title}.cp` : 'Untitled.cp',
-          path: null,
-        } satisfies OristudioCpDocumentState['source']),
-    operationDescriptors,
-    lastCommandResult,
-  };
-}
-
-function titleFromFilename(filename: string): string {
-  return filename.replace(/\.(cp|fold|ori|orh|osf)$/i, '') || 'Untitled';
+  editDocument.setSource(source);
 }
 
 export type { OristudioCpDocumentSnapshot, OristudioCpDocumentSummary };

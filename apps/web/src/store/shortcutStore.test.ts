@@ -295,11 +295,13 @@ describe('shortcutStore', () => {
     it('never unbinds a shortcut that keeps its defaults', () => {
       useShortcutStore.getState().setShortcut('edit.undo', { primary: true, alt: true, key: 'z' });
 
-      useShortcutStore
-        .getState()
-        .assignShortcut('cp.action.line-type.mountain', { primary: true, key: 'z' }, {
+      useShortcutStore.getState().assignShortcut(
+        'cp.action.line-type.mountain',
+        { primary: true, key: 'z' },
+        {
           unbind: ['edit.undo'],
-        });
+        }
+      );
 
       const { overrides } = useShortcutStore.getState();
       expect(overrides['edit.undo']).toEqual([{ primary: true, alt: true, key: 'z' }]);
@@ -310,11 +312,13 @@ describe('shortcutStore', () => {
     });
 
     it('honours the assignment when an id names itself as displaced', () => {
-      useShortcutStore
-        .getState()
-        .assignShortcut('cp.action.line-type.mountain', { key: 'm' }, {
+      useShortcutStore.getState().assignShortcut(
+        'cp.action.line-type.mountain',
+        { key: 'm' },
+        {
           unbind: ['cp.action.line-type.mountain'],
-        });
+        }
+      );
 
       expect(useShortcutStore.getState().overrides['cp.action.line-type.mountain']).toEqual([
         { key: 'm' },

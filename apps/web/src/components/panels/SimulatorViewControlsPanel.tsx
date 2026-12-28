@@ -8,11 +8,12 @@ import {
 } from '../../lib/simulatorSettings';
 import { simulatorColorModeLabel } from '../../i18n/enumLabels';
 import type { PaperDisplayPen } from '../../lib/paper/usePaperDisplayStyle';
+import { useAuxLinesAsFacets } from '../../simulator/useAuxLinesAsFacets';
 import { useSimulatorPaperStyle } from '../../simulator/useSimulatorPaperStyle';
 import { useSimulationInHand } from '../../simulator/useSimulatorShortcuts';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { PaperColorRows } from '../paper/PaperColorRows';
-import { CollapsibleSection } from '../ui/CollapsibleSection';
+import { CollapsibleSection, CollapsibleSectionAction } from '../ui/CollapsibleSection';
 import { ColorField } from '../ui/ColorField';
 import { SegmentedRow, SliderRow, ToggleRow } from '../ui/fieldRows';
 import { ViewControlsAction, ViewControlsActions } from './ViewControlsActions';
@@ -44,6 +45,7 @@ export function SimulatorViewControlsPanel() {
   // swatches stop doing anything; showing them live would promise an effect
   // they no longer have.
   const asEdges = paper.style.foldsAsEdges;
+  const auxLines = useAuxLinesAsFacets();
   const penRow = (pen: PaperDisplayPen, label: string, disabled = false, divider = true) => (
     <ColorField
       label={label}
@@ -137,15 +139,12 @@ export function SimulatorViewControlsPanel() {
           title={t('panels:simulatorViewControls.paper', 'Paper')}
           collapsible
           action={
-            <button
-              type="button"
-              className="collapsible-section__action"
-              title={t('panels:simulatorViewControls.resetStyle', 'Reset style')}
-              aria-label={t('panels:simulatorViewControls.resetStyle', 'Reset style')}
+            <CollapsibleSectionAction
+              label={t('panels:simulatorViewControls.resetStyle', 'Reset style')}
               onClick={paper.reset}
             >
               <RotateCcw size={12} />
-            </button>
+            </CollapsibleSectionAction>
           }
         >
           <div className="simulator-view-controls-panel__colors">
@@ -153,7 +152,10 @@ export function SimulatorViewControlsPanel() {
           </div>
         </CollapsibleSection>
 
-        <CollapsibleSection title={t('panels:simulatorViewControls.creases', 'Creases')} collapsible>
+        <CollapsibleSection
+          title={t('panels:simulatorViewControls.creases', 'Creases')}
+          collapsible
+        >
           <ToggleRow
             label={t('panels:simulatorViewControls.foldsAsEdges', 'Render all creases as edges')}
             help={t(
@@ -163,8 +165,26 @@ export function SimulatorViewControlsPanel() {
             checked={asEdges}
             onChange={paper.setFoldsAsEdges}
           />
+          {auxLines.offered && (
+            <ToggleRow
+              label={t(
+                'panels:simulatorViewControls.auxLinesAreFacets',
+                'Bend along auxiliary creases'
+              )}
+              help={t(
+                'panels:simulatorViewControls.auxLinesAreFacetsHelp',
+                'Off, the crease pattern’s auxiliary lines are drawn on the paper and never folded. On, they are built into it as creases held flat that it can bend along, which is what a file that uses them as facet lines means. Saved with this crease pattern.'
+              )}
+              checked={auxLines.facets}
+              onChange={auxLines.setFacets}
+            />
+          )}
           <div className="simulator-view-controls-panel__colors">
-            {penRow('mountainFolds', t('panels:simulatorViewControls.mountain', 'Mountain'), asEdges)}
+            {penRow(
+              'mountainFolds',
+              t('panels:simulatorViewControls.mountain', 'Mountain'),
+              asEdges
+            )}
             {penRow('valleyFolds', t('panels:simulatorViewControls.valley', 'Valley'), asEdges)}
             {penRow('edges', t('panels:simulatorViewControls.borderEdge', 'Edge'), false, false)}
           </div>
@@ -178,15 +198,12 @@ export function SimulatorViewControlsPanel() {
             'How the paper resists stretching and folding.'
           )}
           action={
-            <button
-              type="button"
-              className="collapsible-section__action"
-              title={t('panels:simulatorViewControls.resetMaterial', 'Reset material')}
-              aria-label={t('panels:simulatorViewControls.resetMaterial', 'Reset material')}
+            <CollapsibleSectionAction
+              label={t('panels:simulatorViewControls.resetMaterial', 'Reset material')}
               onClick={resetMaterial}
             >
               <RotateCcw size={12} />
-            </button>
+            </CollapsibleSectionAction>
           }
         >
           <SettingSliderRow

@@ -110,7 +110,11 @@ describe('scrubEvent', () => {
 
   it('redacts the characters a message names by code point, which are the user’s text', () => {
     const event = scrubEvent(
-      eventWith({ exception: { values: [{ type: 'DiagramPdfError', value: 'no glyph for U+FFFD U+4E2D U+1F600' }] } })
+      eventWith({
+        exception: {
+          values: [{ type: 'DiagramPdfError', value: 'no glyph for U+FFFD U+4E2D U+1F600' }],
+        },
+      })
     );
     expect(event.exception?.values?.[0]?.value).toBe('no glyph for <char> <char> <char>');
   });
@@ -144,9 +148,7 @@ describe('scrubEvent', () => {
   it('scrubs breadcrumbs carried on the event', () => {
     const event = scrubEvent(
       eventWith({
-        breadcrumbs: [
-          { category: 'fetch', data: { url: 'https://x.dev/api/cp/a?secret=1' } },
-        ],
+        breadcrumbs: [{ category: 'fetch', data: { url: 'https://x.dev/api/cp/a?secret=1' } }],
       })
     );
     expect(event.breadcrumbs?.[0]?.data?.url).toBe('https://x.dev/api/cp/a');

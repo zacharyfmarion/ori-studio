@@ -93,7 +93,11 @@ describe('resolveReferencesPick', () => {
 
   it('picks a vertex before the creases meeting at it, reporting its 0-based index', () => {
     const pick = resolveReferencesPick(hit, vertices, { x: 100.5, y: 99.5 }, 3, 5);
-    expect(pick).toEqual({ kind: 'vertex', idx: vertices.findIndex((v) => v.x === 100 && v.y === 100), point: { x: 100, y: 100 } });
+    expect(pick).toEqual({
+      kind: 'vertex',
+      idx: vertices.findIndex((v) => v.x === 100 && v.y === 100),
+      point: { x: 100, y: 100 },
+    });
     expect(pick?.kind === 'vertex' && pick.idx).toBe(3);
   });
 
@@ -222,15 +226,22 @@ describe('applyCreaseVisibility', () => {
 
   it('returns the buffer untouched when nothing is filtered', () => {
     const input = strokes();
-    expect(applyCreaseVisibility(input, 4, { visible: null, dimmed: null, dimAlpha: 1 }, 1.25)).toBe(input);
+    expect(
+      applyCreaseVisibility(input, 4, { visible: null, dimmed: null, dimAlpha: 1 }, 1.25)
+    ).toBe(input);
   });
 
   it('zeroes a crease no step has reached and scales a dimmed one', () => {
-    const out = applyCreaseVisibility(strokes(), 4, {
-      visible: new Set([1, 2]),
-      dimmed: new Set([2]),
-      dimAlpha: 0.25,
-    }, 1.25);
+    const out = applyCreaseVisibility(
+      strokes(),
+      4,
+      {
+        visible: new Set([1, 2]),
+        dimmed: new Set([2]),
+        dimAlpha: 0.25,
+      },
+      1.25
+    );
     // Crease 1 full, crease 2 dimmed, creases 3-4 hidden, and the appended hint
     // overlay (index 4, past the document's segments) dropped with them.
     expect(alphaOf(out)).toEqual([1, 0.25, 0, 0, 0]);
@@ -280,11 +291,20 @@ describe('applyCreaseVisibility', () => {
   it('keeps each crease’s own dash, and draws a settled direction in its fold pen', () => {
     const pens = canvasDiagramPens(1, 1.4, undefined, {
       edge: { pen: DEFAULT_PAPER_STYLE.edges, css: 1.5 },
-      mountainFolds: { pen: { ...DEFAULT_PAPER_STYLE.mountainFolds, width: 1.2, dash: null }, css: 1.6 },
+      mountainFolds: {
+        pen: { ...DEFAULT_PAPER_STYLE.mountainFolds, width: 1.2, dash: null },
+        css: 1.6,
+      },
       valleyFolds: { pen: { ...DEFAULT_PAPER_STYLE.valleyFolds, dash: [4, 2] }, css: 1.1 },
       // The instruction's pens, apart in width and dash, which no crease here takes.
-      mountainDiagramCreases: { pen: { ...DEFAULT_PAPER_STYLE.mountainDiagramCreases, dash: [5, 1, 1, 1] }, css: 2.4 },
-      valleyDiagramCreases: { pen: { ...DEFAULT_PAPER_STYLE.valleyDiagramCreases, dash: null }, css: 2.2 },
+      mountainDiagramCreases: {
+        pen: { ...DEFAULT_PAPER_STYLE.mountainDiagramCreases, dash: [5, 1, 1, 1] },
+        css: 2.4,
+      },
+      valleyDiagramCreases: {
+        pen: { ...DEFAULT_PAPER_STYLE.valleyDiagramCreases, dash: null },
+        css: 2.2,
+      },
     });
     const input = strokes();
     input.dashSlot![1] = diagramDashSlot('fold-valley');
@@ -328,14 +348,28 @@ describe('referencesCreasePens', () => {
       dashSlot: new Float32Array(5),
       count: 5,
     }) as unknown as StrokeGeometry;
-  const pens = canvasDiagramPens(1, 1.4, { pen: { ...DEFAULT_PAPER_STYLE.auxCreases.pen, dash: [1, 2] }, css: 0.5 }, {
-    edge: { pen: DEFAULT_PAPER_STYLE.edges, css: 1.5 },
-    mountainFolds: { pen: { ...DEFAULT_PAPER_STYLE.mountainFolds, dash: [8, 2, 1, 2] }, css: 1.2 },
-    valleyFolds: { pen: { ...DEFAULT_PAPER_STYLE.valleyFolds, dash: null }, css: 1.2 },
-    // The instruction's pens, apart in width and dash: a pattern's crease never takes them.
-    mountainDiagramCreases: { pen: { ...DEFAULT_PAPER_STYLE.mountainDiagramCreases, dash: null }, css: 2.4 },
-    valleyDiagramCreases: { pen: { ...DEFAULT_PAPER_STYLE.valleyDiagramCreases, dash: [6, 3] }, css: 2.4 },
-  });
+  const pens = canvasDiagramPens(
+    1,
+    1.4,
+    { pen: { ...DEFAULT_PAPER_STYLE.auxCreases.pen, dash: [1, 2] }, css: 0.5 },
+    {
+      edge: { pen: DEFAULT_PAPER_STYLE.edges, css: 1.5 },
+      mountainFolds: {
+        pen: { ...DEFAULT_PAPER_STYLE.mountainFolds, dash: [8, 2, 1, 2] },
+        css: 1.2,
+      },
+      valleyFolds: { pen: { ...DEFAULT_PAPER_STYLE.valleyFolds, dash: null }, css: 1.2 },
+      // The instruction's pens, apart in width and dash: a pattern's crease never takes them.
+      mountainDiagramCreases: {
+        pen: { ...DEFAULT_PAPER_STYLE.mountainDiagramCreases, dash: null },
+        css: 2.4,
+      },
+      valleyDiagramCreases: {
+        pen: { ...DEFAULT_PAPER_STYLE.valleyDiagramCreases, dash: [6, 3] },
+        css: 2.4,
+      },
+    }
+  );
   const ink = {
     edge: [0, 0, 0, 1] as Rgba,
     'fold-mountain': [1, 0, 0, 1] as Rgba,
@@ -402,23 +436,34 @@ describe('dash continuity along one line', () => {
         [7, 0, 9, 0],
       ]),
       3,
-      { visible: visible(3), dimmed: null, dimAlpha: 1 }
-    , 1.25);
+      { visible: visible(3), dimmed: null, dimAlpha: 1 },
+      1.25
+    );
     expect([...(out.dashPhase ?? [])]).toEqual([0, 3, 7]);
   });
 
   // The document stores a segment either way round; the ruler must not care.
   it('is the same ruler for a piece stored backwards', () => {
-    const forward = applyCreaseVisibility(strokes([[3, 0, 7, 0]]), 1, {
-      visible: visible(1),
-      dimmed: null,
-      dimAlpha: 1,
-    }, 1.25);
-    const backward = applyCreaseVisibility(strokes([[7, 0, 3, 0]]), 1, {
-      visible: visible(1),
-      dimmed: null,
-      dimAlpha: 1,
-    }, 1.25);
+    const forward = applyCreaseVisibility(
+      strokes([[3, 0, 7, 0]]),
+      1,
+      {
+        visible: visible(1),
+        dimmed: null,
+        dimAlpha: 1,
+      },
+      1.25
+    );
+    const backward = applyCreaseVisibility(
+      strokes([[7, 0, 3, 0]]),
+      1,
+      {
+        visible: visible(1),
+        dimmed: null,
+        dimAlpha: 1,
+      },
+      1.25
+    );
     expect([...(backward.dashPhase ?? [])]).toEqual([...(forward.dashPhase ?? [])]);
     // …and the segment is reoriented to match, so the pattern runs the same way.
     expect([...backward.a]).toEqual([...forward.a]);
@@ -455,8 +500,9 @@ describe('dash continuity along one line', () => {
         [k, k, 2 * k, 2 * k],
       ]),
       2,
-      { visible: visible(2), dimmed: null, dimAlpha: 1 }
-    , 1.25);
+      { visible: visible(2), dimmed: null, dimAlpha: 1 },
+      1.25
+    );
     const phases = [...(out.dashPhase ?? [])];
     expect(phases[0]).toBeCloseTo(0, 6);
     expect(phases[1]).toBeCloseTo(1, 6);
@@ -695,7 +741,11 @@ describe('concatStrokes', () => {
   });
 
   it('keeps one dash table, and gives a buffer without slots the program’s default beside it', () => {
-    const dashed: StrokeGeometry = { ...plain(1, [1]), dashPatterns: [[4, 2]], dashPhase: new Float32Array([3]) };
+    const dashed: StrokeGeometry = {
+      ...plain(1, [1]),
+      dashPatterns: [[4, 2]],
+      dashPhase: new Float32Array([3]),
+    };
     const joined = concatStrokes(dashed, plain(1));
     expect(joined?.dashPatterns).toEqual([[4, 2]]);
     // A buffer without a slot draws in slot 1 when a table is present — the

@@ -13,9 +13,11 @@ import { SegmentedRow, SliderRow, ToggleRow } from '../ui/fieldRows';
 import styles from './DiagramPagePacking.module.css';
 
 /**
- * The band counts offered: Auto and the odd counts. A left page that hands over
- * at its spine must end its last band there, so it takes an odd count; an even
- * one would be rounded on such a page, so it is not offered (Zach, 12 Oct).
+ * The band counts offered: Auto and the odd counts. A page that hands the lane
+ * on in a spread — a left page over its spine, a right page at its page turn
+ * (`handsLaneOn`) — must end its last band at its right edge, so it takes an
+ * odd count; an even one would be rounded on such a page, so it is not offered
+ * (Zach, 12 Oct).
  */
 const BANDS: readonly DiagramFlowBands[] = ['auto', 3, 5];
 
@@ -29,9 +31,11 @@ type FlowWeight = 'flowPreferBands' | 'flowNesting' | 'flowSteadiness';
  * Decision 7), the flow's alone: how its pages are packed — Bands, Prefer three
  * bands while Bands is Auto, Steps in bends, Nesting and Scale steadiness —
  * and the way to pack them again, the current page (`useCurrentDiagramPage`)
- * or every one. A setting changes every page's structure, so every page is
- * packed again as it lands; a slider hands its value over where it is let go,
- * so a drag packs them once.
+ * or every one. A packing setting changes every page's structure, so every
+ * page is packed again as it lands; a slider hands its value over where it is
+ * let go, so a drag packs them once. How the step numbers print, in the
+ * Layout section (`DiagramStepNumbersRow`), is no part of a page's structure:
+ * every page keeps its layout, and a re-pack here packs it for them.
  */
 export function DiagramPagePacking({
   page,
@@ -45,8 +49,15 @@ export function DiagramPagePacking({
 }) {
   const { t, i18n } = useTranslation();
   const { repackPage, repackAll } = useDiagramPageActions('page_pane');
-  const weight = (value: number) => new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 }).format(value);
-  const weightRow = (key: FlowWeight, setting: DiagramPageSetting, label: string, help: string, nested = false) => (
+  const weight = (value: number) =>
+    new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 }).format(value);
+  const weightRow = (
+    key: FlowWeight,
+    setting: DiagramPageSetting,
+    label: string,
+    help: string,
+    nested = false
+  ) => (
     <SliderRow
       label={label}
       help={help}
@@ -80,7 +91,12 @@ export function DiagramPagePacking({
           id: String(bands),
           label: bands === 'auto' ? t('panels:diagram.packing.bandsAuto', 'Auto') : String(bands),
         }))}
-        onChange={(id) => setPage({ flowBands: id === 'auto' ? 'auto' : (Number(id) as DiagramFlowBands) }, 'flow_bands')}
+        onChange={(id) =>
+          setPage(
+            { flowBands: id === 'auto' ? 'auto' : (Number(id) as DiagramFlowBands) },
+            'flow_bands'
+          )
+        }
       />
       {page.flowBands === 'auto' &&
         weightRow(

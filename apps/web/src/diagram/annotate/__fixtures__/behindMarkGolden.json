@@ -43,7 +43,7 @@
   },
   "shaped": {
     "card": {
-      "markup": "<g stroke-linejoin=\"round\">\n  <g transform=\"translate(0.00 0.00) scale(2.11666666667)\"><g><path d=\"M 85.039 94.488 C 89.361 99.098 93.463 102.083 97.413 103.944\" stroke-width=\"1\" stroke-dasharray=\"1 2\" stroke-linecap=\"butt\" stroke-dashoffset=\"1.6697870309351694\" fill=\"none\" stroke=\"#231f20\"></path><path d=\"M 97.413 103.944 C 117.423 113.376 133.514 93.98 154.397 111.084\" stroke-width=\"1\" stroke-linecap=\"round\" fill=\"none\" stroke=\"#231f20\"></path><path d=\"M 161.137 116.604 L 156.481 105.52 L 154.397 111.084 Z\" stroke-width=\"1\" stroke-linecap=\"round\" stroke-linejoin=\"miter\" fill=\"none\" stroke=\"#231f20\"></path></g></g>\n</g>",
+      "markup": "<g stroke-linejoin=\"round\">\n  <g transform=\"translate(0.00 0.00) scale(2.11666666667)\"><g><path d=\"M 85.039 94.488 C 89.361 99.098 93.463 102.083 97.413 103.944\" stroke-width=\"1\" stroke-dasharray=\"1 2\" stroke-linecap=\"butt\" stroke-dashoffset=\"1.6697870309351694\" fill=\"none\" stroke=\"#231f20\"></path><path d=\"M 97.413 103.944 C 117.423 113.376 133.514 93.98 154.397 111.084\" stroke-width=\"1\" stroke-linecap=\"round\" fill=\"none\" stroke=\"#231f20\"></path><path d=\"M 161.137 116.604 L 156.481 105.52 L 154.397 111.084 Z\" stroke=\"none\" fill=\"#ffffff\"></path><path d=\"M 161.137 116.604 L 156.481 105.52 L 154.397 111.084 Z\" stroke-width=\"1\" stroke-linecap=\"round\" stroke-linejoin=\"miter\" fill=\"none\" stroke=\"#231f20\"></path></g></g>\n</g>",
       "bounds": {
         "x": 0,
         "y": 0,
@@ -52,7 +52,7 @@
       }
     },
     "page": {
-      "markup": "<g stroke-linejoin=\"round\">\n  <g transform=\"translate(12.00 30.00) scale(1)\"><g><path d=\"M 127.557 141.73 C 134.039 148.644 140.192 153.121 146.115 155.913\" stroke-width=\"1\" stroke-dasharray=\"1 2\" stroke-linecap=\"butt\" stroke-dashoffset=\"0.7548697765495085\" fill=\"none\" stroke=\"#231f20\"></path><path d=\"M 146.115 155.913 C 177.171 170.552 201.933 138.9 234.874 169.491\" stroke-width=\"1\" stroke-linecap=\"round\" fill=\"none\" stroke=\"#231f20\"></path><path d=\"M 241.258 175.419 L 237.3 164.067 L 234.874 169.491 Z\" stroke-width=\"1\" stroke-linecap=\"round\" stroke-linejoin=\"miter\" fill=\"none\" stroke=\"#231f20\"></path></g></g>\n</g>",
+      "markup": "<g stroke-linejoin=\"round\">\n  <g transform=\"translate(12.00 30.00) scale(1)\"><g><path d=\"M 127.557 141.73 C 134.039 148.644 140.192 153.121 146.115 155.913\" stroke-width=\"1\" stroke-dasharray=\"1 2\" stroke-linecap=\"butt\" stroke-dashoffset=\"0.7548697765495085\" fill=\"none\" stroke=\"#231f20\"></path><path d=\"M 146.115 155.913 C 177.171 170.552 201.933 138.9 234.874 169.491\" stroke-width=\"1\" stroke-linecap=\"round\" fill=\"none\" stroke=\"#231f20\"></path><path d=\"M 241.258 175.419 L 237.3 164.067 L 234.874 169.491 Z\" stroke=\"none\" fill=\"#ffffff\"></path><path d=\"M 241.258 175.419 L 237.3 164.067 L 234.874 169.491 Z\" stroke-width=\"1\" stroke-linecap=\"round\" stroke-linejoin=\"miter\" fill=\"none\" stroke=\"#231f20\"></path></g></g>\n</g>",
       "bounds": {
         "x": 12,
         "y": 30,
@@ -60,7 +60,7 @@
         "height": 212.6
       }
     },
-    "canvas": "<g><path d=\"M 85.039 94.488 C 89.361 99.098 93.463 102.083 97.413 103.944\" stroke-width=\"1\" stroke-dasharray=\"1 2\" stroke-linecap=\"butt\" stroke-dashoffset=\"1.6697870309351694\" fill=\"none\" stroke=\"#231f20\"></path><path d=\"M 97.413 103.944 C 117.423 113.376 133.514 93.98 154.397 111.084\" stroke-width=\"1\" stroke-linecap=\"round\" fill=\"none\" stroke=\"#231f20\"></path><path d=\"M 161.137 116.604 L 156.481 105.52 L 154.397 111.084 Z\" stroke-width=\"1\" stroke-linecap=\"round\" stroke-linejoin=\"miter\" fill=\"none\" stroke=\"#231f20\"></path></g>"
+    "canvas": "<g><path d=\"M 85.039 94.488 C 89.361 99.098 93.463 102.083 97.413 103.944\" stroke-width=\"1\" stroke-dasharray=\"1 2\" stroke-linecap=\"butt\" stroke-dashoffset=\"1.6697870309351694\" fill=\"none\" stroke=\"#231f20\"></path><path d=\"M 97.413 103.944 C 117.423 113.376 133.514 93.98 154.397 111.084\" stroke-width=\"1\" stroke-linecap=\"round\" fill=\"none\" stroke=\"#231f20\"></path><path d=\"M 161.137 116.604 L 156.481 105.52 L 154.397 111.084 Z\" stroke=\"none\" fill=\"#ffffff\"></path><path d=\"M 161.137 116.604 L 156.481 105.52 L 154.397 111.084 Z\" stroke-width=\"1\" stroke-linecap=\"round\" stroke-linejoin=\"miter\" fill=\"none\" stroke=\"#231f20\"></path></g>"
   },
   "pleat": {
     "card": {

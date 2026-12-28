@@ -10,9 +10,18 @@ import {
 describe('packShadowEdges', () => {
   it('round-trips segment endpoints to within 16-bit resolution of the scene', () => {
     const edges = new Float32Array([
-      -100.5, 20.25, 340.75, -80, //
-      0, 0, 1, 1, //
-      2000, -1000, -50, 999.5,
+      -100.5,
+      20.25,
+      340.75,
+      -80, //
+      0,
+      0,
+      1,
+      1, //
+      2000,
+      -1000,
+      -50,
+      999.5,
     ]);
     const packed = packShadowEdges(edges, new Uint8Array([1, 1, 1]), 3);
     const tolerance = Math.max(packed.span[0], packed.span[1]) / 65535;
@@ -26,7 +35,7 @@ describe('packShadowEdges', () => {
     }
   });
 
-  it('keeps each segment\'s ledge height beside its endpoints', () => {
+  it("keeps each segment's ledge height beside its endpoints", () => {
     const packed = packShadowEdges(
       new Float32Array([0, 0, 1, 0, 0, 0, 1, 1]),
       new Uint8Array([1, 7]),

@@ -6,7 +6,11 @@ import type {
   OristudioCpLineSegment,
 } from '../../engine/oristudioCpTypes';
 import { createStarterOristudioCpDocument } from '../../lib/oristudioCpStarterDocument';
-import { documentStateAfterSelection, lineSelectionOf, mirrorSelectedLines } from './cpSelectedLines';
+import {
+  documentStateAfterSelection,
+  lineSelectionOf,
+  mirrorSelectedLines,
+} from './cpSelectedLines';
 
 /** The kernel as far as a selection asks it: is the store's snapshot still current, and a fresh one. */
 const kernel = vi.hoisted(() => ({
@@ -150,6 +154,10 @@ describe('documentStateAfterSelection', () => {
 
 describe('lineSelectionOf', () => {
   it('is the store selection of exactly those lines', () => {
-    expect(lineSelectionOf(lines([2, 5]))).toMatchObject({ lines: [2, 5], points: [], circles: [] });
+    expect(lineSelectionOf(lines([2, 5]))).toMatchObject({
+      lines: [2, 5],
+      points: [],
+      circles: [],
+    });
   });
 });

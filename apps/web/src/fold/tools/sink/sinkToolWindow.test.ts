@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import i18n from '../../../i18n';
 import type { FoldCrossSection } from '../../engine/foldEngineWire';
-import { foldToolWindow, type FoldPreview, type FoldToolWindowVerbs, type FoldToolWindowView } from '../foldToolWindow';
+import {
+  foldToolWindow,
+  type FoldPreview,
+  type FoldToolWindowVerbs,
+  type FoldToolWindowView,
+} from '../foldToolWindow';
 import type { FoldSinkWindowView } from './sinkToolWindow';
 
 const t = i18n.t.bind(i18n);
@@ -85,11 +90,15 @@ describe('the sink tools’ window', () => {
     );
     // Once the line is in, the point that sinks is picked: said as the last step, not a plain fold's.
     expect(open.instructions.items.at(-1)).toBe('Pick the point, then press Enter.');
-    expect(window({ tool: 'closed-sink' }).instructions.notes[0]).toBe('The line across the point sets how deep it sinks.');
+    expect(window({ tool: 'closed-sink' }).instructions.notes[0]).toBe(
+      'The line across the point sets how deep it sinks.'
+    );
     const unsink = window({ tool: 'unsink', lineMode: 'crease' });
     expect(unsink.title).toBe('Unsink');
     // What its line is, and nothing of what folding along any crease does.
-    expect(unsink.instructions.notes).toEqual(['The line is a crease of the ring the sink left, along the sunk point’s top.']);
+    expect(unsink.instructions.notes).toEqual([
+      'The line is a crease of the ring the sink left, along the sunk point’s top.',
+    ]);
     // Its sunk point is found for the folder.
     expect(unsink.instructions.items.at(-1)).toBe('Press Enter to fold.');
   });
@@ -115,7 +124,11 @@ describe('the sink tools’ window', () => {
     expect(tilted.sink?.depth).toMatchObject({ label: 'Depth', value: '0.212 from the tip' });
     expect(tilted.movingSide?.label).toBe('Tip side');
 
-    const both = window({ tool: 'closed-sink', preview: preview(), sink: sink({ tool: 'closed-sink' }) });
+    const both = window({
+      tool: 'closed-sink',
+      preview: preview(),
+      sink: sink({ tool: 'closed-sink' }),
+    });
     expect(both.title).toBe('Closed sink');
     expect(both.sink?.kind?.value).toBe('closed');
     expect(both.sink?.kind?.note).toContain('Both sinks fit here');
@@ -134,7 +147,14 @@ describe('the sink tools’ window', () => {
       {
         tool: 'closed-sink',
         preview: preview(),
-        sink: sink({ tool: 'closed-sink', pockets: 2, pocket: 1, pocketName: 'back', orders: 3, order: 0 }),
+        sink: sink({
+          tool: 'closed-sink',
+          pockets: 2,
+          pocket: 1,
+          pocketName: 'back',
+          orders: 3,
+          order: 0,
+        }),
       },
       calls
     );
@@ -158,7 +178,11 @@ describe('the sink tools’ window', () => {
 
   it('words a tilted line’s refusal, with the square line and the closed sink as fixes that act', () => {
     const calls = verbs();
-    const square = { fix: 'use_line' as const, line: { n: [0, 1] as [number, number], d: 0.4 }, side: 'positive' as const };
+    const square = {
+      fix: 'use_line' as const,
+      line: { n: [0, 1] as [number, number], d: 0.4 },
+      side: 'positive' as const,
+    };
     const model = window(
       {
         preview: preview({
@@ -172,7 +196,10 @@ describe('the sink tools’ window', () => {
       calls
     );
     expect(model.refusal?.title).toBe('The line is not square to the point');
-    expect(model.refusal?.actions.map((action) => action.label)).toEqual(['Use the square line', 'Closed sink instead']);
+    expect(model.refusal?.actions.map((action) => action.label)).toEqual([
+      'Use the square line',
+      'Closed sink instead',
+    ]);
     model.refusal?.actions[0]?.run();
     expect(calls.useLine).toHaveBeenCalledWith(square);
     model.refusal?.actions[1]?.run();
@@ -181,11 +208,17 @@ describe('the sink tools’ window', () => {
   });
 
   it('finds an unsink’s sunk point for the folder, its side the sunk side, with no kind to choose', () => {
-    const model = window({ tool: 'unsink', preview: preview(), sink: sink({ tool: 'unsink', depth: null, sunk: 2 }) });
+    const model = window({
+      tool: 'unsink',
+      preview: preview(),
+      sink: sink({ tool: 'unsink', depth: null, sunk: 2 }),
+    });
     expect(model.sink?.kind).toBeNull();
     expect(model.sink?.depth).toBeNull();
     expect(model.movingSide?.label).toBe('Sunk side');
-    expect(model.instructions.items[0]).toBe('The sunk point is found for you: pick another in the layers to pull that out.');
+    expect(model.instructions.items[0]).toBe(
+      'The sunk point is found for you: pick another in the layers to pull that out.'
+    );
     expect(model.instructions.notes).toContain('2 sunk points lie here: the first is taken.');
     expect(model.footer?.commit.label).toBe('Unsink');
   });

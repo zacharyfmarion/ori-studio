@@ -1,5 +1,12 @@
 import { memo, useId, type ReactNode } from 'react';
-import { annotationAreas, annotationMarks, type AnnotationDrawing, type AnnotationLine } from '../../diagram/annotate/annotationPrimitives';
+import {
+  annotationAreas,
+  annotationMarks,
+  annotationShades,
+  cutLineElement,
+  type AnnotationDrawing,
+  type AnnotationLine,
+} from '../../diagram/annotate/annotationPrimitives';
 import type { DiagramStyle } from '../../diagram/document/diagramDocument';
 import { diagramSurfaceStyle } from '../../diagram/pictures/diagramPaperStyle';
 import { PT_TO_CSS_PX, type PaperStyle } from '../../lib/paper/paperStyle';
@@ -7,10 +14,12 @@ import { centredDashOffset, penDashPt, penForRole } from '../../lib/paper/paperS
 
 /**
  * One annotation line as the painter draws it (`lineElement`): its role's
- * pen at its pt width, its dash centred on it. In the drawing's own px,
- * where a pt is {@link PT_TO_CSS_PX} of them.
+ * pen at its pt width, its dash centred on it — on a dash, or on the dot it
+ * says (`dashCentre`) — or what is drawn of one cut along the paper's edge.
+ * In the drawing's own px, where a pt is {@link PT_TO_CSS_PX} of them.
  */
 function AnnotationLineShape({ line, style }: { line: AnnotationLine; style: PaperStyle }) {
+  if (line.cut) return cutLineElement(line.cut);
   const pen = penForRole(style, line.role);
   const length = Math.hypot(line.b[0] - line.a[0], line.b[1] - line.a[1]);
   if (!pen || !(length > 0)) return null;
@@ -25,15 +34,15 @@ function AnnotationLineShape({ line, style }: { line: AnnotationLine; style: Pap
       strokeWidth={pen.width * PT_TO_CSS_PX}
       strokeLinecap={pen.cap}
       strokeDasharray={dash?.join(' ')}
-      strokeDashoffset={dash ? centredDashOffset(dash, length) : undefined}
+      strokeDashoffset={dash ? centredDashOffset(dash, length, line.dashCentre) : undefined}
     />
   );
 }
 
 /**
  * Annotations drawn live, as React, exactly as a picture is painted with them
- * (`paintAnnotations`): the ovals and rectangles (Revision 3), the lines in
- * the style's pens, then the marks and labels. In the drawing's px; the
+ * (`paintAnnotations`): the shades, the ovals and rectangles (Revision 3),
+ * the lines in the style's pens, then the marks and labels. In the drawing's px; the
  * canvas places it on the picture's frame.
  * Each annotation is a group named by its id — but not drawn again inside a
  * close-up (`named` false), where they are only what the close-up shows.
@@ -65,6 +74,7 @@ export const DiagramAnnotationLayer = memo(function DiagramAnnotationLayer({
   );
   return (
     <g strokeLinejoin="round">
+      {annotationShades(drawing, wrap)}
       {annotationAreas(drawing, wrap)}
       {drawing.lines.map((line) => (
         // A line behind a flap is drawn in pieces: one group each, all named by the line.

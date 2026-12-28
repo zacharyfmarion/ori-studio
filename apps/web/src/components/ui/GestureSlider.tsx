@@ -40,6 +40,8 @@ export interface GestureSliderProps {
   /** What the value means, read in place of the bare number ("5% of the model"). */
   'aria-valuetext'?: string;
   className?: string;
+  /** The track's paint in place of the accent fill (`Slider.background`). */
+  background?: string;
 }
 
 export function GestureSlider({
@@ -55,6 +57,7 @@ export function GestureSlider({
   'aria-label': ariaLabel,
   'aria-valuetext': ariaValueText,
   className,
+  background,
 }: GestureSliderProps) {
   const sliderRef = useRef<HTMLInputElement | null>(null);
   const sessionRef = useRef(false);
@@ -103,6 +106,7 @@ export function GestureSlider({
     <Slider
       ref={sliderRef}
       className={className}
+      background={background}
       min={min}
       max={max}
       step={step}

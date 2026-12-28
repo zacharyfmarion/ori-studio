@@ -137,7 +137,11 @@ describe('shortcut runtime', () => {
       cleanupWith(registerViewportShortcutExecutor('tree', viewport));
 
       // Escape: the simulator's Exit Tool, declined, then References' Clear Target.
-      const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      const event = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      });
       expect(
         handleShortcutRuntimeKeyDown(event, {
           context: { activeEditingContext: 'references', activeViewportSurface: 'tree' },
@@ -214,8 +218,14 @@ describe('shortcut runtime', () => {
       const listener = vi.fn();
       cleanupWith(subscribeSimulatorExecutor(listener));
 
-      const disposeOlder = registerConditionalScopeExecutor('simulator', vi.fn(() => true));
-      const disposeNewer = registerConditionalScopeExecutor('simulator', vi.fn(() => true));
+      const disposeOlder = registerConditionalScopeExecutor(
+        'simulator',
+        vi.fn(() => true)
+      );
+      const disposeNewer = registerConditionalScopeExecutor(
+        'simulator',
+        vi.fn(() => true)
+      );
       // Both unregisters are idempotent, so a failed assertion cannot leave
       // an executor behind for the next test.
       cleanupWith(disposeOlder);
@@ -315,7 +325,11 @@ describe('shortcut runtime', () => {
     it('sends the arrows to its executor, and on to the next scope when it declines', () => {
       // As the Diagram's does with no node selected: a nudge declines, and the step keys claim.
       let nodeSelected = false;
-      const diagram = vi.fn((id: string) => !id.startsWith('diagram.nudgePlacement') && (nodeSelected || !id.startsWith('diagram.nudge')));
+      const diagram = vi.fn(
+        (id: string) =>
+          !id.startsWith('diagram.nudgePlacement') &&
+          (nodeSelected || !id.startsWith('diagram.nudge'))
+      );
       cleanupWith(registerConditionalScopeExecutor('diagram', diagram));
       const viewport = vi.fn(() => false);
       cleanupWith(registerViewportShortcutExecutor('diagram', viewport));
@@ -323,14 +337,26 @@ describe('shortcut runtime', () => {
 
       const claimed = key({ key: 'ArrowRight' });
       expect(handleShortcutRuntimeKeyDown(claimed, { context, menu: vi.fn() })).toBe(true);
-      expect(diagram.mock.calls.map(([id]) => id)).toEqual(['diagram.nudgePlacementRight', 'diagram.nudgeNodeRight', 'diagram.nextStep']);
+      expect(diagram.mock.calls.map(([id]) => id)).toEqual([
+        'diagram.nudgePlacementRight',
+        'diagram.nudgeNodeRight',
+        'diagram.nextStep',
+      ]);
       expect(claimed.defaultPrevented).toBe(true);
 
       // With a node selected in Edit Path, the nudge claims it and the steps never see it.
       nodeSelected = true;
       diagram.mockClear();
-      expect(handleShortcutRuntimeKeyDown(key({ key: 'ArrowUp', shiftKey: true }), { context, menu: vi.fn() })).toBe(true);
-      expect(diagram.mock.calls.map(([id]) => id)).toEqual(['diagram.nudgePlacementUpLarge', 'diagram.nudgeNodeUpLarge']);
+      expect(
+        handleShortcutRuntimeKeyDown(key({ key: 'ArrowUp', shiftKey: true }), {
+          context,
+          menu: vi.fn(),
+        })
+      ).toBe(true);
+      expect(diagram.mock.calls.map(([id]) => id)).toEqual([
+        'diagram.nudgePlacementUpLarge',
+        'diagram.nudgeNodeUpLarge',
+      ]);
       nodeSelected = false;
 
       expect(
@@ -349,7 +375,10 @@ describe('shortcut runtime', () => {
 
     it('leaves a focused field its Backspace and arrows, whatever Edit Path holds', () => {
       // An executor that would nudge, and a menu that would delete a node: neither may see a field's keys.
-      const diagram = vi.fn((id: string) => !id.startsWith('diagram.placement') && !id.startsWith('diagram.nudgePlacement'));
+      const diagram = vi.fn(
+        (id: string) =>
+          !id.startsWith('diagram.placement') && !id.startsWith('diagram.nudgePlacement')
+      );
       cleanupWith(registerConditionalScopeExecutor('diagram', diagram));
       const menu = vi.fn();
       const context = { activeEditingContext: 'diagram' as const, activeViewportSurface: null };
@@ -456,7 +485,12 @@ describe('shortcut runtime', () => {
 
       expect(
         handleShortcutRuntimeKeyDown(
-          new KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true, cancelable: true }),
+          new KeyboardEvent('keydown', {
+            key: 'z',
+            metaKey: true,
+            bubbles: true,
+            cancelable: true,
+          }),
           { context: { activeEditingContext: 'fold' }, menu }
         )
       ).toBe(true);
@@ -566,10 +600,7 @@ describe('shortcut runtime', () => {
     it('treats a viewport executor that answers nothing as declining', () => {
       const menu = vi.fn();
       cleanupWith(
-        registerViewportShortcutExecutor(
-          'tree',
-          (() => undefined) as unknown as () => boolean
-        )
+        registerViewportShortcutExecutor('tree', (() => undefined) as unknown as () => boolean)
       );
 
       const event = pressDelete();

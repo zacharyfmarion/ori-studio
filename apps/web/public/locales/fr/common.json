@@ -2,6 +2,7 @@
   "actions": {
     "undo": "Annuler"
   },
+  "back": "Retour",
   "cancel": "Annuler",
   "capability": {
     "absorbAllStrainIntoLengths": "Absorber toute la tension dans les longueurs d'arête",
@@ -75,11 +76,13 @@
     "copyDiagramAnnotationFirst": "Copiez une annotation avant de coller",
     "copySelectedCpLines": "Copier les lignes du patron de plis sélectionnées",
     "copySelectedDiagramAnnotation": "Copier l’annotation sélectionnée",
+    "copySelectedDiagramAnnotations": "Copier les annotations sélectionnées",
     "copySelectedTreeParts": "Copier les parties d'arbre sélectionnées",
     "copyTreePartsBeforePasting": "Copiez des parties d'arbre avant de coller",
     "creasePatternBuildRunning": "La génération du patron de plis est en cours",
     "cut": "Couper",
     "cutSelectedDiagramAnnotation": "Couper l’annotation sélectionnée",
+    "cutSelectedDiagramAnnotations": "Couper les annotations sélectionnées",
     "cutSelectedTreeParts": "Couper les parties d'arbre sélectionnées",
     "deleteExtraVertices": "Supprimer les sommets superflus",
     "deleteExtraVerticesIgnoreType": "Supprimer les sommets superflus (ignorer le type)",
@@ -90,8 +93,10 @@
     "deleteSelectedCpLinesLabel": "Supprimer les lignes de CP sélectionnées",
     "deleteSelectedCpPoints": "Supprimer les points du patron de plis sélectionnés",
     "deleteSelectedDiagramAnnotation": "Supprimer l’annotation sélectionnée",
+    "deleteSelectedDiagramAnnotations": "Supprimer les annotations sélectionnées",
     "deleteSelectedDiagramNode": "Supprimer le nœud sélectionné",
     "deleteSelectedDiagramStep": "Supprimer l’étape sélectionnée",
+    "deleteSelectedDiagramSteps": "Supprimer les étapes sélectionnées",
     "deleteSelectedLineType": "Supprimer le type de ligne sélectionné...",
     "deleteSelectedTreeParts": "Supprimer les parties d'arbre sélectionnées",
     "deselectAll": "Tout désélectionner",
@@ -111,7 +116,9 @@
     "exportCreasePatternPng": "Exporter le patron de plis en PNG",
     "exportCreasePatternSvg": "Exporter le patron de plis en SVG",
     "exportDiagram": "Exporter le diagramme...",
-    "exportDiagramHint": "Exporter le diagramme en PDF, en un seul SVG ou en un fichier par étape",
+    "exportDiagramHint": "Exporter le diagramme en PDF, en un seul SVG, en un fichier par étape ou en vidéo",
+    "exportDiagramVideo": "Exporter le diagramme en vidéo...",
+    "exportDiagramVideoHint": "Exporter le diagramme dans une vidéo MP4, une étape après l’autre",
     "exportEditableCpAsCp": "Exporter le patron de plis modifiable au format CP",
     "exportEditableCpAsOrh": "Exporter le patron de plis modifiable comme document ORH Oriedita/Orihime hérité",
     "exportEditableCpAsOri": "Exporter le patron de plis modifiable comme document ORI Oriedita",
@@ -138,16 +145,20 @@
     "flipVertical": "Retourner verticalement",
     "fold": "Plier",
     "foldDeleteStep": "Supprimer l’étape",
+    "foldDrawPattern": "Dessiner un patron...",
+    "foldExport": "Exporter la séquence...",
     "foldExportFold": "Exporter FOLD...",
     "foldExportFoldHint": "Exporter les étapes affichées dans un seul fichier FOLD, une image par étape",
+    "foldExportHint": "Exporter les étapes affichées en vidéo, en une image par étape ou en un seul fichier FOLD",
     "foldExportStep": "Exporter l’étape...",
     "foldExportStepHint": "Exporter le patron de plis de l’étape affichée en SVG ou PNG",
     "foldExportSteps": "Exporter les étapes...",
     "foldExportStepsHint": "Exporter le patron de plis de chaque étape, dans un ZIP",
+    "foldExportVideo": "Exporter en vidéo...",
+    "foldExportVideoHint": "Exporter les étapes affichées dans une vidéo MP4 où l’on voit le papier se plier",
     "foldGoToStep": "Allez à une étape pour l’exporter",
     "foldImportCp": "Importer un CP...",
     "foldImportCpHint": "Ajouter une étape qui replie le papier selon un patron de plis",
-    "foldImportPolygon": "L’import d’un CP demande une feuille carrée ou rectangulaire.",
     "foldImportSampleHint": "Ajouter une étape qui replie le papier selon un patron d’exemple",
     "foldMountain": "Pli montagne",
     "foldNoStartingFigure": "Pliez d’abord le patron à plat dans Édition",
@@ -223,6 +234,7 @@
     "paste": "Coller",
     "pasteCopiedCpLines": "Coller les lignes du patron de plis copiées",
     "pasteCopiedDiagramAnnotation": "Coller l’annotation copiée",
+    "pasteCopiedDiagramAnnotations": "Coller les annotations copiées",
     "pasteCopiedTreeParts": "Coller les parties d'arbre copiées",
     "perturbAllNodes": "Perturber tous les nœuds",
     "perturbAllNodesReason": "Perturber tous les nœuds",
@@ -241,6 +253,7 @@
     "redoNextDiagramEdit": "Rétablir la modification suivante du diagramme",
     "redoNextFoldEdit": "Rétablir la modification suivante de la séquence de pliage",
     "redoNextTreeEdit": "Rétablir la prochaine modification de l'arbre",
+    "redoToolEdit": "Rétablir la modification suivante faite avec l’outil en main",
     "references": "Références",
     "relieveAllStrain": "Soulager toute la tension",
     "relieveStrain": "Soulager la tension",
@@ -264,6 +277,8 @@
     "rotateSelectedCpLinesRight": "Pivoter les lignes du patron de plis sélectionnées vers la droite",
     "save": "Enregistrer",
     "saveAs": "Enregistrer sous...",
+    "saveCopy": "Enregistrer une copie...",
+    "saveCopyToNewFile": "Enregistrer une copie comme nouveau fichier et continuer à travailler dans le fichier actuel",
     "saveEditableCpAsNewProject": "Enregistrer le patron de plis modifiable comme nouveau projet Ori Studio",
     "saveEditableCpAsProject": "Enregistrer le patron de plis modifiable comme projet Ori Studio",
     "saveProject": "Enregistrer le projet Ori Studio",
@@ -271,6 +286,11 @@
     "scaleEdgeLengths": "Mettre à l'échelle les longueurs d'arête...",
     "scaleSelectedEdgeLengths": "Mettre à l'échelle les longueurs d'arête sélectionnées",
     "selectAll": "Tout sélectionner",
+    "selectAllDiagramAnnotations": "Sélectionner toutes les annotations de cette étape",
+    "selectAllDiagramSteps": "Sélectionner toutes les étapes et tous les mouvements",
+    "selectAllInStepsView": "Tout sélectionner fonctionne dans la vue Étapes et dans Annoter",
+    "selectAllNoDiagramAnnotations": "Dessinez d’abord sur cette étape",
+    "selectAllNoDiagramSteps": "Ajoutez d’abord une étape au diagramme",
     "selectByIndex": "Sélectionner par index...",
     "selectCirclesOrAuxLinesFirst": "Sélectionnez d'abord un ou plusieurs cercles ou lignes auxiliaires",
     "selectCorridorFacets": "Sélectionner les facettes de couloir",
@@ -309,6 +329,7 @@
     "takeRotate": "Prendre l’outil Tourner : tourner le modèle d’une fraction de tour ou d’un angle exact, en une étape à part",
     "toggleMountainValley": "Basculer montagne/vallée",
     "toggleSelectedMountainValleyLines": "Basculer les lignes montagne et vallée sélectionnées",
+    "toolHeld": "Terminez ou annulez d’abord l’outil en main",
     "treeEditsRequireTree": "Les modifications d'arbre requièrent un document d'arbre",
     "treeMaker4ExportRequiresTree": "L'exportation TreeMaker 4 requiert un document d'arbre",
     "treeMaker5ExportRequiresTree": "L'exportation TreeMaker 5 requiert un document d'arbre",
@@ -317,7 +338,8 @@
     "undoLastCpEdit": "Annuler la dernière modification du patron de plis",
     "undoLastDiagramEdit": "Annuler la dernière modification du diagramme",
     "undoLastFoldEdit": "Annuler la dernière modification de la séquence de pliage",
-    "undoLastTreeEdit": "Annuler la dernière modification de l'arbre"
+    "undoLastTreeEdit": "Annuler la dernière modification de l'arbre",
+    "undoToolEdit": "Annuler la dernière modification faite avec l’outil en main"
   },
   "close": "Fermer",
   "colorField": {
@@ -347,10 +369,11 @@
     "otherPlatforms": "Autres plateformes"
   },
   "fieldRow": {
+    "mixed": "Mixte",
     "overridden": "Remplacé"
   },
   "fileDrop": {
-    "importCreasePattern": "Déposez un patron de plis pour l’importer",
+    "importCreasePattern": "Déposez des patrons de plis pour les importer",
     "open": "Déposez pour ouvrir",
     "openOrImport": "Déposez pour ouvrir ou importer"
   },
@@ -384,7 +407,8 @@
     "increase": "Augmenter {{label}}"
   },
   "startFigure": {
-    "credit": "Conçu par <2>Brandon Wong</2>"
+    "designedBy": "Conçu par <0>{{designer}}</0>",
+    "diagram": "Obtenir le diagramme sur {{site}}"
   },
   "toolbar": {
     "discord": "Rejoindre le Discord",

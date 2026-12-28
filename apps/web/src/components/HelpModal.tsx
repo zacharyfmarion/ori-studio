@@ -20,7 +20,10 @@ function acknowledgements(t: TFunction): Array<{ title: string; href: string; de
       ),
     },
     {
-      title: t('dialogs:help.acknowledgements.boxPleatingStudio.title', 'Mu-Tsun Tsai and Box Pleating Studio'),
+      title: t(
+        'dialogs:help.acknowledgements.boxPleatingStudio.title',
+        'Mu-Tsun Tsai and Box Pleating Studio'
+      ),
       href: 'https://github.com/bp-studio/box-pleating-studio',
       detail: t(
         'dialogs:help.acknowledgements.boxPleatingStudio.detail',
@@ -28,7 +31,10 @@ function acknowledgements(t: TFunction): Array<{ title: string; href: string; de
       ),
     },
     {
-      title: t('dialogs:help.acknowledgements.origamiSimulator.title', 'Amanda Ghassaei and Origami Simulator'),
+      title: t(
+        'dialogs:help.acknowledgements.origamiSimulator.title',
+        'Amanda Ghassaei and Origami Simulator'
+      ),
       href: 'https://github.com/amandaghassaei/OrigamiSimulator',
       detail: t(
         'dialogs:help.acknowledgements.origamiSimulator.detail',
@@ -52,7 +58,10 @@ function acknowledgements(t: TFunction): Array<{ title: string; href: string; de
       ),
     },
     {
-      title: t('dialogs:help.acknowledgements.treemaker.title', 'Robert J. Lang and TreeMaker 5.0.1'),
+      title: t(
+        'dialogs:help.acknowledgements.treemaker.title',
+        'Robert J. Lang and TreeMaker 5.0.1'
+      ),
       href: 'https://langorigami.com/article/treemaker/',
       detail: t(
         'dialogs:help.acknowledgements.treemaker.detail',
@@ -119,7 +128,11 @@ function ModalShell({
               <p>{subtitle}</p>
             </div>
           </div>
-          <IconButton size="sm" aria-label={t('dialogs:help.closeLabel', 'Close {{title}}', { title })} onClick={closeHelp}>
+          <IconButton
+            size="sm"
+            aria-label={t('dialogs:help.closeLabel', 'Close {{title}}', { title })}
+            onClick={closeHelp}
+          >
             <X size={15} />
           </IconButton>
         </header>
@@ -149,12 +162,11 @@ function AboutModal() {
         <div>
           <p>
             <Trans i18nKey="dialogs:help.about.intro">
-              Ori Studio aims to be the ultimate workspace for origami design and analysis. It
-              leans heavily on ports of existing origami tools created by the community — the
-              Edit workspace, for instance, is a port of Oriedita to Rust, focused on usability
-              and performance. If you have any suggestions, feel free to{' '}
-              <ExternalAnchor href={ISSUES_URL}>open an issue on GitHub</ExternalAnchor>
-              .
+              Ori Studio aims to be the ultimate workspace for origami design and analysis. It leans
+              heavily on ports of existing origami tools created by the community — the Edit
+              workspace, for instance, is a port of Oriedita to Rust, focused on usability and
+              performance. If you have any suggestions, feel free to{' '}
+              <ExternalAnchor href={ISSUES_URL}>open an issue on GitHub</ExternalAnchor>.
             </Trans>
           </p>
         </div>

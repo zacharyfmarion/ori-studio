@@ -45,8 +45,12 @@ function step(id: number, cpLineIds: number[], grid?: PrecreaseStep['grid']): Pr
 function variant(steps: PrecreaseStep[]): ReferencesPlanVariant {
   return {
     sequence: { steps } as unknown as PrecreaseSequence,
-    model: { steps: [], points: [], edges: {}, findings: [] } as unknown as
-      ReferencesPlanVariant['model'],
+    model: {
+      steps: [],
+      points: [],
+      edges: {},
+      findings: [],
+    } as unknown as ReferencesPlanVariant['model'],
   };
 }
 

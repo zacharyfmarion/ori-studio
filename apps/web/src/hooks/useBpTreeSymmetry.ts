@@ -109,7 +109,6 @@ export function useBpTreeSymmetry(
     });
   }, [setOristudioBpSymmetry, tree.sheet, symmetry.enabled]);
 
-
   const axisLine = useMemo(() => {
     if (!symmetry.enabled) return null;
     const w = Math.max(1, tree.sheet.width);
@@ -200,9 +199,7 @@ export function useBpTreeSymmetry(
       const heldIds = bpTreeMirrorHeldIds(tree, symmetry.pairs, axis, movedIds);
       // The same band `symmetrySide` calls "on the axis", so a held vertex can
       // never be reclassified as its own mirror by getting close enough.
-      return heldIds.size === 0
-        ? null
-        : { axis, heldIds, clearance: BP_TREE_SYMMETRY_TOLERANCE };
+      return heldIds.size === 0 ? null : { axis, heldIds, clearance: BP_TREE_SYMMETRY_TOLERANCE };
     },
     [symmetry.loc, symmetry.angle, symmetry.pairs, tree]
   );

@@ -103,6 +103,39 @@ pub struct Face {
     pub born: u32,
 }
 
+/// A crease pattern and its faces, borrowed from whatever state holds them:
+/// what the topology and the scoring read (`fold-3d-folds.md`, "The 3D
+/// fold": "on slices instead of `&StateParts`"), so a flat state's parts and
+/// a 3D state's parts are split and traced by the same code.
+///
+/// Creases and faces are named by their positions here, as the topology
+/// built from it names them.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Pattern<'a> {
+    /// In sheet coordinates; a vertex's id is its index.
+    pub(crate) vertices: &'a [[f64; 2]],
+    pub(crate) creases: &'a [Crease],
+    pub(crate) faces: &'a [Face],
+}
+
+/// Set the step each crease was made at from the crease and its sheet ends;
+/// the border keeps its 0. Nothing is derived from a date: no face, letter,
+/// angle or constraint moves (Collapse keeps its parent's dates for the
+/// creases it leaves alone, flat or in 3D).
+pub(crate) fn retime(
+    vertices: &[[f64; 2]],
+    creases: &mut [Crease],
+    made_at: impl Fn(&Crease, [f64; 2], [f64; 2]) -> u32,
+) {
+    for crease in creases {
+        if crease.kind == CreaseKind::Border {
+            continue;
+        }
+        let [a, b] = crease.vertices.map(|v| vertices[v.index()]);
+        crease.made_at = made_at(crease, a, b);
+    }
+}
+
 /// The other letter.
 pub fn opposite(letter: Letter) -> Letter {
     match letter {

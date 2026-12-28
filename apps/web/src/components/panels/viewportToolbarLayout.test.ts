@@ -38,7 +38,14 @@ function surfaceGroups(options: {
 }): ViewportToolbarGroupSpec[] {
   const layers = options.layers ?? [];
   return [
-    { id: 'zoom', items: [action('zoom-out', { pinned: true }), node('zoom-readout'), action('zoom-in', { pinned: true })] },
+    {
+      id: 'zoom',
+      items: [
+        action('zoom-out', { pinned: true }),
+        node('zoom-readout'),
+        action('zoom-in', { pinned: true }),
+      ],
+    },
     {
       id: 'view',
       items: [
@@ -105,10 +112,19 @@ for (const pan of [false, true]) {
 
 describe('planViewportToolbar', () => {
   it('leaves a fine pointer with everything inline, in declaration order', () => {
-    const plan = planViewportToolbar(surfaceGroups({ pan: true, rotate: true, editableCp: true }), false);
+    const plan = planViewportToolbar(
+      surfaceGroups({ pan: true, rotate: true, editableCp: true }),
+      false
+    );
     expect(plan.overflow).toEqual([]);
     expect(ids(plan.inline)).toEqual(['zoom', 'view', 'image', 'fold']);
-    expect(ids(plan.inline[1].items)).toEqual(['fit', 'pan', 'rotate-ccw', 'rotation', 'rotate-cw']);
+    expect(ids(plan.inline[1].items)).toEqual([
+      'fit',
+      'pan',
+      'rotate-ccw',
+      'rotation',
+      'rotate-cw',
+    ]);
   });
 
   it('drops coarse-only items from a fine pointer', () => {
@@ -144,7 +160,10 @@ describe('planViewportToolbar', () => {
       for (const coarse of [false, true]) {
         const plan = planViewportToolbar(surface.groups, coarse);
         for (const group of [...plan.inline, ...plan.overflow]) {
-          expect(group.items.length, `${surface.name} coarse=${coarse} group=${group.id}`).toBeGreaterThan(0);
+          expect(
+            group.items.length,
+            `${surface.name} coarse=${coarse} group=${group.id}`
+          ).toBeGreaterThan(0);
         }
       }
     }
@@ -160,7 +179,10 @@ describe('planViewportToolbar', () => {
         ].sort();
         const expected = surface.groups
           .flatMap((group) => group.items)
-          .filter((item) => item && (item.only === undefined || item.only === (coarse ? 'coarse' : 'fine')))
+          .filter(
+            (item) =>
+              item && (item.only === undefined || item.only === (coarse ? 'coarse' : 'fine'))
+          )
           .map((item) => (item as ViewportToolbarItem).id)
           .sort();
         expect(seen, `${surface.name} coarse=${coarse}`).toEqual(expected);

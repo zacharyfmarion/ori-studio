@@ -6,6 +6,10 @@
   "cpDetectSuggestion": {
     "turnOff": "You can turn off these suggestions in Settings ▸ General ▸ Models."
   },
+  "cpEditor": {
+    "editOpen": "The crease pattern editor can’t open while a crease pattern is open in Edit.",
+    "unavailable": "The crease pattern editor didn’t start. Try again."
+  },
   "cpRegionSolve": {
     "failed": "Could not solve this pattern",
     "incompleteAction": "Try again to repair the topology and solve again, or Accept anyway to keep these coordinates.",
@@ -23,13 +27,18 @@
   "diagram": {
     "addedAsStep": "Added as step {{number}}",
     "capture": {
+      "chosenOrderKept": "This step’s chosen layer order needs attention, so it keeps its picture.",
       "failed": "The picture couldn’t be captured",
+      "layerOrderKept": "This step’s layer constraints need attention, so it keeps its picture.",
       "missing": "That pattern isn’t in the crease pattern any more.",
       "needsPose": "A step folded part way in the simulator is captured in Pose: open it with Adjust Pose.",
       "noLayerOrder": "Its layers couldn’t be put in order, so the step shows the folded paper see-through.",
       "noPattern": "Open a crease pattern in Edit first.",
+      "orderNotKept": "This step’s layer order couldn’t be kept on the face its sheet now holds still, so the step wasn’t changed.",
+      "poseAgain": "This step’s picture still shows its old pattern. Pose it again to update it.",
       "readOnly": "This diagram was made with a newer Ori Studio and opens read-only.",
       "refused": "This pattern doesn’t fold",
+      "spreadFailed": "Its layers couldn’t be spread by Default, so the step shows them unspread. Try Affine or Depth instead.",
       "tooDetailed": "Too detailed to keep as a drawing, so the step keeps it as an image.",
       "unavailable": "This pattern can’t be simulated.",
       "unknown": "The crease pattern isn’t ready yet. Try again in a moment."
@@ -40,16 +49,41 @@
       "missing": "That step isn’t in the Fold sequence any more, or no longer folds.",
       "notShown": "Fold shows another sequence, so this step can’t be captured now.",
       "openDiagram": "Open Diagram",
+      "placed": "That step’s paper stands up out of flat, which a diagram can’t picture yet.",
+      "placedLeftOut_one": "Step {{steps}} stands up out of flat, which a merged step can’t picture yet, so it was left out.",
+      "placedLeftOut_other": "Steps {{steps}} stand up out of flat, which a merged step can’t picture yet, so they were left out.",
       "sent_one": "Added a step to the Diagram",
       "sent_other": "Added {{count}} steps to the Diagram",
       "sequenceGone": "That Fold sequence isn’t in this project any more.",
       "someFailed_one": "A step couldn’t be captured from Fold, so it was left out.",
       "someFailed_other": "{{count}} steps couldn’t be captured from Fold, so they were left out.",
+      "someSpreadFailed_one": "A step’s layers couldn’t be spread by Default, so it shows them unspread. Try Affine or Depth instead.",
+      "someSpreadFailed_other": "{{count}} steps’ layers couldn’t be spread by Default, so they show them unspread. Try Affine or Depth instead.",
       "stepGone": "That step isn’t in the Fold sequence any more."
     },
-    "import": {
-      "otherWorkspaceFirst": "Undo or redo the later edits in the other workspace first: the import changed both Edit and Diagram.",
-      "restoreFailed": "Couldn’t restore the imported steps."
+    "foldLines": {
+      "drawn_one": "Fold lines drawn on {{count}} step",
+      "drawn_other": "Fold lines drawn on {{count}} steps",
+      "none": "No fold lines to draw on these steps",
+      "noneOnStep": "No fold lines to draw on step {{number}}"
+    },
+    "layerOrder": {
+      "chosenOrderRemoved": "The step’s chosen layer order was for its old pattern, so it was removed. Undo brings it back.",
+      "copyNotFolded": "The copy couldn’t be shown folded, because this step’s layer constraints need attention.",
+      "copyNotFoldedChosenOrder": "The copy couldn’t be shown folded, because this step’s chosen layer order needs attention.",
+      "folds3d": "This step’s creases fold in 3D now, and layer order works on flat folds. Refresh the step to see it.",
+      "holdRefused": "The step couldn’t be folded holding that face still, so nothing changed.",
+      "lost": "Layer order stopped unexpectedly, so this step wasn’t changed.",
+      "lostLoadOffline": "Layer order couldn’t load while offline, so this step wasn’t changed. Reconnect, then reload Ori Studio to try again.",
+      "lostLoadReload": "Layer order couldn’t load, so this step wasn’t changed. Reload Ori Studio to try again.",
+      "refused": "This layer order couldn’t be drawn, so nothing was changed.",
+      "removed_one": "The step’s layer constraint was for its old pattern, so it was removed. Undo brings it back.",
+      "removed_other": "The step’s {{count}} layer constraints were for its old pattern, so they were removed. Undo brings them back.",
+      "stepCheckTimedOut": "Couldn’t check this step’s layer constraints in time, so it wasn’t changed.",
+      "stepClash": "This step’s layer constraints clash with its pattern as it is now, so it can’t step through its solutions. Edit its layer order to review them.",
+      "stepNotFoundInTime": "Couldn’t find another solution in time, so this step wasn’t changed.",
+      "stepRefused": "Layer order can’t step through this step’s solutions, so it wasn’t changed.",
+      "stepTooLarge": "The next layer order is too large to save with this step, so it wasn’t changed."
     },
     "placementsReflowed_one": "Moved steps returned to automatic placement: {{count}}",
     "placementsReflowed_other": "Moved steps returned to automatic placement: {{count}}",
@@ -72,8 +106,23 @@
       "tooLarge": "This step is too detailed to keep in the diagram.",
       "undoReplaced": "Undo"
     },
+    "refreshAllChosenOrderKept_one": "1 step’s chosen layer order needs attention, so it keeps its picture.",
+    "refreshAllChosenOrderKept_other": "{{count}} steps’ chosen layer orders need attention, so they keep their pictures.",
+    "refreshAllLayerOrderKept_one": "1 step’s layer constraints need attention, so it keeps its picture.",
+    "refreshAllLayerOrderKept_other": "{{count}} steps’ layer constraints need attention, so they keep their pictures.",
+    "refreshAllLayerOrderLost_one": "Layer order stopped unexpectedly, so 1 step wasn’t changed.",
+    "refreshAllLayerOrderLost_other": "Layer order stopped unexpectedly, so {{count}} steps weren’t changed.",
+    "refreshAllLayerOrderLostLoadOffline_one": "Layer order couldn’t load while offline, so 1 step wasn’t changed. Reconnect, then reload Ori Studio to try again.",
+    "refreshAllLayerOrderLostLoadOffline_other": "Layer order couldn’t load while offline, so {{count}} steps weren’t changed. Reconnect, then reload Ori Studio to try again.",
+    "refreshAllLayerOrderLostLoadReload_one": "Layer order couldn’t load, so 1 step wasn’t changed. Reload Ori Studio to try again.",
+    "refreshAllLayerOrderLostLoadReload_other": "Layer order couldn’t load, so {{count}} steps weren’t changed. Reload Ori Studio to try again.",
     "refreshedAll_one": "Refreshed 1 step",
     "refreshedAll_other": "Refreshed {{count}} steps",
+    "titleBlockPattern": {
+      "noFolds": "This crease pattern has no mountain or valley folds to show.",
+      "trimmed": "This crease pattern has more lines than a diagram keeps, so its shortest creases were left out.",
+      "unreadable": "This file couldn’t be read as a crease pattern."
+    },
     "uploadFailed_one": "A picture couldn’t be added",
     "uploadFailed_other": "{{count}} pictures couldn’t be added",
     "uploadFailureLine": "{{name}}: {{reason}}",
@@ -85,6 +134,8 @@
     "uploadTooLarge": "it is too large",
     "uploadUnreadable": "the picture could not be read",
     "uploadUnsupported": "it is not a picture",
+    "viewGiven_one": "1 step now shows step {{number}}’s view",
+    "viewGiven_other": "{{count}} steps now show step {{number}}’s view",
     "zoom": {
       "updatedList": "Updated enlarged steps {{numbers}}",
       "updatedOne": "Updated enlarged step {{number}}",
@@ -104,11 +155,15 @@
     "ignoredFile": "Used {{name}}; ignored 1 other dropped file.",
     "ignoredFiles": "Used {{name}}; ignored {{others}} other dropped files."
   },
+  "fileOpen": {
+    "closeDialog": "Close the dialog to open another file"
+  },
   "foldedFigureExport": {
     "empty": "This folded model has nothing to export yet",
     "failed": "Could not export this folded model"
   },
   "foldIo": {
+    "imported3dFirstOrder": "Imported in 3D with the first layer order found. Other layer orders may fold this pattern too.",
     "noStep": "There is no step to export yet.",
     "pathBroken": "A step of this sequence no longer folds, so the steps cannot be sent or exported.",
     "sheetOnScreen": "Go to a step to export it.",
@@ -129,10 +184,28 @@
     "solving": "Solving…",
     "solvingLong": "Still solving — this can take a while"
   },
+  "layerOrder": {
+    "foldImportBusy": "Layer order is already open, so choose this crease pattern’s layer order on the canvas.",
+    "folds3d": "This figure’s creases fold in 3D now, and layer order works on flat folds. Refold it to see it.",
+    "refoldKept": "{{name}}’s layer constraints need attention, so it keeps its picture.",
+    "refoldKeptChosenOrder": "{{name}}’s chosen layer order needs attention, so it keeps its picture.",
+    "refoldLost": "Layer order stopped unexpectedly, so {{name}} wasn’t refolded.",
+    "refoldLostLoadOffline": "Layer order couldn’t load while offline, so {{name}} wasn’t refolded. Reconnect, then reload Ori Studio to try again.",
+    "refoldLostLoadReload": "Layer order couldn’t load, so {{name}} wasn’t refolded. Reload Ori Studio to try again.",
+    "stepCheckTimedOut": "Couldn’t check this figure’s layer constraints in time, so it wasn’t changed.",
+    "stepLost": "Layer order stopped unexpectedly, so the figure wasn’t changed.",
+    "stepLostLoadOffline": "Layer order couldn’t load while offline, so the figure wasn’t changed. Reconnect, then reload Ori Studio to try again.",
+    "stepLostLoadReload": "Layer order couldn’t load, so the figure wasn’t changed. Reload Ori Studio to try again.",
+    "stepNotFoundInTime": "Couldn’t find another solution in time, so the figure wasn’t changed.",
+    "stepUnrestored": "This figure’s layer constraints need attention, so it can’t step through solutions. Open Layer order… to review them.",
+    "unavailableOffline": "Layer order didn’t load while offline. Reconnect, then reload Ori Studio to try again.",
+    "unavailableReload": "Layer order didn’t load. Reload Ori Studio to try again."
+  },
   "paperExport": {
     "saved": "Exported {{name}}"
   },
   "paperPreset": {
+    "deleted": "Deleted {{name}}",
     "exported": "Exported {{name}}",
     "invalidJson": "That file is not JSON",
     "notAPreset": "That file is not a paper style: it needs a name and a style"

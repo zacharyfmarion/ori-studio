@@ -8,11 +8,7 @@ import {
 } from '../__fixtures__/plannerSequence';
 import { plannerStepDiagram, reflectAcross, sideOf } from './plannerDiagram';
 import { MARK_PRESS_SHARE, flapCentroid, stepFoldMotion } from './foldMotion';
-import type {
-  PrecreaseSequence,
-  PrecreaseStep,
-  PrecreaseWitness,
-} from '../precreaseSequence';
+import type { PrecreaseSequence, PrecreaseStep, PrecreaseWitness } from '../precreaseSequence';
 
 const fixture = plannerSequenceFixture();
 
@@ -52,7 +48,14 @@ function widened(): PrecreaseSequence {
         [1, 0.5],
       ],
       witnesses: [
-        witness(1, [{ kind: 'corner', id: 0, corner: 'sw' }, { kind: 'point', id: 9 }], []),
+        witness(
+          1,
+          [
+            { kind: 'corner', id: 0, corner: 'sw' },
+            { kind: 'point', id: 9 },
+          ],
+          []
+        ),
       ],
       cp_line_ids: [],
     },
@@ -67,7 +70,14 @@ function widened(): PrecreaseSequence {
         [0.3, 1],
       ],
       witnesses: [
-        witness(4, [{ kind: 'point', id: 10 }, { kind: 'edge', id: 2, side: 'bottom' }], []),
+        witness(
+          4,
+          [
+            { kind: 'point', id: 10 },
+            { kind: 'edge', id: 2, side: 'bottom' },
+          ],
+          []
+        ),
       ],
       cp_line_ids: [7],
     },
@@ -86,7 +96,11 @@ function widened(): PrecreaseSequence {
       witnesses: [
         witness(
           5,
-          [{ kind: 'point', id: 12 }, { kind: 'point', id: 13 }, { kind: 'line', id: 8 }],
+          [
+            { kind: 'point', id: 12 },
+            { kind: 'point', id: 13 },
+            { kind: 'line', id: 8 },
+          ],
           [1]
         ),
       ],
@@ -208,9 +222,7 @@ describe('stepFoldMotion', () => {
     const crate: PrecreaseSequence = {
       ...fixture,
       steps: fixture.steps.map((step, i) =>
-        i === 4
-          ? { ...step, witnesses: [{ ...step.witnesses[0]!, who_moves: [1] }] }
-          : step
+        i === 4 ? { ...step, witnesses: [{ ...step.witnesses[0]!, who_moves: [1] }] } : step
       ),
     };
     const frame = unitFrame(crate);
@@ -323,7 +335,14 @@ describe('stepFoldMotion', () => {
           ? {
               ...step,
               witnesses: [
-                witness(2, [{ kind: 'corner', id: 1, corner: 'se' }, { kind: 'point', id: 4 }], [0]),
+                witness(
+                  2,
+                  [
+                    { kind: 'corner', id: 1, corner: 'se' },
+                    { kind: 'point', id: 4 },
+                  ],
+                  [0]
+                ),
               ],
             }
           : step

@@ -5,7 +5,7 @@
  *
  * Pure.
  */
-import type { FoldedFigureCamera } from '../../cp-workspace/folded/folded3dCamera';
+import type { FoldedFigureCamera } from '../../paper3d/folded3dCamera';
 
 export interface CameraDegrees {
   yaw: number;

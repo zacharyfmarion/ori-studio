@@ -28,15 +28,23 @@ describe('the Fold tools’ input registry', () => {
     // O4: perpendicular to the line (clicked first), through the point: stored [p, m].
     expect(inSlotOrder(lineModeInput('axiom-4'), ['line', 'point'])).toEqual(['point', 'line']);
     // O5: the point to move, the pivot, the line: stored [pivot, p, m1].
-    expect(inSlotOrder(lineModeInput('axiom-5'), ['point', 'pivot', 'line'])).toEqual(['pivot', 'point', 'line']);
+    expect(inSlotOrder(lineModeInput('axiom-5'), ['point', 'pivot', 'line'])).toEqual([
+      'pivot',
+      'point',
+      'line',
+    ]);
     expect(inSlotOrder(lineModeInput('axiom-5'), ['point', 'pivot'])).toBeNull();
     expect(inSlotOrder(lineModeInput('free'), ['a', 'b'])).toBeNull();
   });
 
   it('takes free points for a free line and a fold or crease, never a raw edge, for an existing one', () => {
     expect(lineModeInput('free').steps.map((step) => step.snap)).toEqual(['free', 'free']);
-    expect(lineModeInput('crease').steps).toEqual([{ snap: 'crease-required', slot: null, edges: false }]);
-    expect(toolInput('divide-line', 'axiom-2')?.steps).toEqual([{ snap: 'crease-required', slot: null, edges: true }]);
+    expect(lineModeInput('crease').steps).toEqual([
+      { snap: 'crease-required', slot: null, edges: false },
+    ]);
+    expect(toolInput('divide-line', 'axiom-2')?.steps).toEqual([
+      { snap: 'crease-required', slot: null, edges: true },
+    ]);
     // The reverse fold locates its line as every fold does.
     expect(toolInput('inside-reverse', 'axiom-2')).toBe(lineModeInput('axiom-2'));
     expect(nextStep(lineModeInput('crease'), 1)).toBeNull();
@@ -52,7 +60,11 @@ describe('the Fold tools’ input registry', () => {
     expect(lineModeInput('free').steps.every((step) => step.snapFree)).toBe(true);
     expect(toolInput('crimp', 'free', 'free').steps.every((step) => step.snapFree)).toBe(true);
     for (const tool of ['squash', 'petal', 'rabbit-ear'] as const) {
-      expect(toolInput(tool, 'free').steps.filter((step) => step.snap === 'free').every((step) => !step.snapFree)).toBe(true);
+      expect(
+        toolInput(tool, 'free')
+          .steps.filter((step) => step.snap === 'free')
+          .every((step) => !step.snapFree)
+      ).toBe(true);
     }
   });
 });

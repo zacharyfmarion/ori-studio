@@ -13,7 +13,12 @@ describe('sinkOrderPicks', () => {
   it('lists nothing for a decided sink, or one with a single order', () => {
     expect(sinkOrderPicks(null)).toEqual([]);
     expect(sinkOrderPicks({ count: { orders: 1, exact: true }, components: [] })).toEqual([]);
-    expect(sinkOrderPicks({ count: { orders: 1, exact: true }, components: [{ orders: 1, truncated: false }] })).toEqual([]);
+    expect(
+      sinkOrderPicks({
+        count: { orders: 1, exact: true },
+        components: [{ orders: 1, truncated: false }],
+      })
+    ).toEqual([]);
   });
 
   it('steps every component’s listed orders, the first component slowest', () => {
@@ -35,7 +40,13 @@ describe('sinkOrderPicks', () => {
   });
 
   it('stops at the most the chooser steps through', () => {
-    const orders = { count: { orders: 400, exact: false }, components: [{ orders: 20, truncated: true }, { orders: 20, truncated: false }] };
+    const orders = {
+      count: { orders: 400, exact: false },
+      components: [
+        { orders: 20, truncated: true },
+        { orders: 20, truncated: false },
+      ],
+    };
     const picks = sinkOrderPicks(orders);
     expect(picks).toHaveLength(MAX_SINK_ORDERS);
     expect(picks[0]).toEqual([0, 0]);
@@ -65,6 +76,10 @@ describe('pocketNames', () => {
   it('numbers any other count, and two the viewer sees no nearer', () => {
     expect(pocketNames([pocket([1], [2])], false)).toEqual([null]);
     expect(pocketNames([pocket([1], [2, 3]), pocket([2], [1, 3])], false)).toEqual([null, null]);
-    expect(pocketNames([pocket([1], [2]), pocket([1, 2], []), pocket([], [1, 2])], false)).toEqual([null, null, null]);
+    expect(pocketNames([pocket([1], [2]), pocket([1, 2], []), pocket([], [1, 2])], false)).toEqual([
+      null,
+      null,
+      null,
+    ]);
   });
 });

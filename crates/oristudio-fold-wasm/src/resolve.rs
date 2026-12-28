@@ -18,8 +18,9 @@
 //! an op takes ([`check_choices`], one rule for every op).
 
 use oristudio_fold::{
-    ActionKind, AnchoredFold, Axiom, CreaseKind, Direction, FoldLine, LineRefusal, PlainFold,
-    ReverseKind, Seed, SheetSegment, Side, State,
+    ActionKind, AnchoredFold, Axiom, CollapseLanded, CreaseKind, Direction, FoldLine, Letter,
+    LineRefusal, PlainFold, ReverseKind, Seed, SheetSegment, Side, SpatialRefusal, SpatialState,
+    State,
 };
 use oristudio_geometry::Line;
 
@@ -68,6 +69,10 @@ pub enum Resolved {
     Plain { fold: PlainFold, kind: ActionKind },
     /// A turn or a rotation: the same model, seen another way.
     View(State),
+    /// A Collapse with a crease folded short of flat
+    /// (`implementation-plans/fold-collapse-fold-angles.md`): held beside
+    /// its parent as every Collapse is, in 3D.
+    SpatialView(SpatialState),
     /// Import CP's jump to a new model (plan D16): the state replaces the
     /// parent's rather than folding it.
     Jump(State),
@@ -84,7 +89,7 @@ impl Resolved {
             Resolved::Anchored { fold, .. } => Some(parent.resolve_anchored(fold).map(|r| r.fold)),
             Resolved::Plain { fold, .. } => Some(Ok(fold.clone())),
             Resolved::Compound(op) => op.plain().map(Ok),
-            Resolved::View(_) | Resolved::Jump(_) => None,
+            Resolved::View(_) | Resolved::SpatialView(_) | Resolved::Jump(_) => None,
         }
     }
 }
@@ -99,28 +104,62 @@ pub(crate) fn check_choices(takes: Takes, choices: &Choices) -> Result<(), Rejec
     }
 }
 
-/// The op and its choices, resolved in `parent`.
+/// The op and its choices, resolved in the flat `parent`. A valley or
+/// mountain resolves as the fold of flat paper it is at any angle
+/// (`crate::spatial::FlatPlan`): what moves does not depend on the turn.
 pub fn resolve(parent: &State, op: &Op, choices: &Choices) -> Result<Resolved, Rejection> {
     check_choices(op.takes(), choices)?;
     let root = choices.root.as_ref();
     match op {
-        Op::Valley(a) => resolved_landing(parent, a, Direction::Valley, choices),
-        Op::Mountain(a) => resolved_landing(parent, a, Direction::Mountain, choices),
+        Op::Valley(p) => {
+            crate::spatial::flat_plan(parent, p, Letter::Valley, choices).map(|plan| plan.resolved)
+        }
+        Op::Mountain(p) => crate::spatial::flat_plan(parent, p, Letter::Mountain, choices)
+            .map(|plan| plan.resolved),
         Op::Precrease(p) => {
             let a = &p.along;
             let direction = a.direction.ok_or_else(|| {
                 BridgeError::InvalidInput("a precrease needs its direction".to_string())
             })?;
+            // With a reference face, the direction is read on its front (D4).
+            let direction = match direction {
+                Direction::Valley => Letter::Valley,
+                Direction::Mountain => Letter::Mountain,
+            };
+            let direction = crate::spatial::view_direction(parent, direction, p.on)?;
             along_line(parent, a, direction, ActionKind::Precrease, root)
         }
         Op::Unfold(c) => along_crease(parent, c, true),
         Op::Refold(c) => along_crease(parent, c, false),
         Op::Turn { axis } => Ok(Resolved::View(parent.turn_over_about(*axis))),
         Op::Rotate { rotate } => Ok(Resolved::View(parent.rotate(rotate.angle()?))),
+        // Flat paper is turned over or rotated, never turned in 3D: a flat
+        // state has no tilt (`implementation-plans/fold-3d-hold-still.md`).
+        // Angles no document writes are still the caller's mistake first.
+        Op::Rotate3d { turn } => {
+            turn.turn()?;
+            Err(Rejection::Refused(SpatialRefusal::FlatParent.into()))
+        }
         // Import CP: the stored pattern and order, landed whole after the
         // parent (plan D16).
         Op::CpJump(jump) => crate::io::land(parent, jump)
             .map(Resolved::Jump)
+            .map_err(Rejection::from),
+        // Adjust order: the parent's paper, ordered again. Held as a view
+        // change is, beside its parent, so its summary is the diff from the
+        // parent (no crease) and its step has no picture.
+        Op::AdjustOrder(reorder) => crate::io::reorder::land(parent, reorder)
+            .map(Resolved::View)
+            .map_err(Rejection::from),
+        // Collapse: the parent's own creases, some letters changed, landed
+        // with the stored order. Held beside its parent as Adjust order is,
+        // so its summary is the diff from the parent: what it folded,
+        // unfolded and reversed. With a crease short of flat, in 3D.
+        Op::Collapse(collapse) => crate::io::collapse::land(parent, collapse)
+            .map(|landed| match landed {
+                CollapseLanded::Flat(state) => Resolved::View(state),
+                CollapseLanded::Spatial(state) => Resolved::SpatialView(state),
+            })
             .map_err(Rejection::from),
         // Compound folds (`crate::compound`), one arm per family.
         Op::InsideReverse(r) => compound(crate::ops_reverse::resolve_reverse(
@@ -221,8 +260,8 @@ fn anchored(
         ));
     }
     let mut fold = AnchoredFold::new(line, direction)
-        .with_seed(seed(&motion.seed)?)
-        .with_placement(placement(motion)?)
+        .with_seed(seed_of(&motion.seed)?)
+        .with_placement(placement_of(motion)?)
         .with_closure(motion.closure);
     if let Some(p) = motion.moving {
         finite_point("moving", p)?;
@@ -241,7 +280,7 @@ fn plain(
     direction: Direction,
     motion: &Motion,
 ) -> Result<PlainFold, Rejection> {
-    let seed = seed(&motion.seed)?;
+    let seed = seed_of(&motion.seed)?;
     let side = match (motion.side, motion.moving) {
         (Some(_), Some(_)) => {
             return Err(BridgeError::InvalidInput(
@@ -267,7 +306,7 @@ fn plain(
     };
     Ok(PlainFold::new(line, side, direction)
         .with_seed(seed)
-        .with_placement(placement(motion)?)
+        .with_placement(placement_of(motion)?)
         .with_closure(motion.closure))
 }
 
@@ -383,7 +422,8 @@ pub fn model_line(line: &Line) -> Result<(Line, bool), BridgeError> {
     Ok((canonical, flipped))
 }
 
-fn seed(seed: &SeedInput) -> Result<Seed, BridgeError> {
+/// The engine's seed, every sheet point it names finite.
+pub(crate) fn seed_of(seed: &SeedInput) -> Result<Seed, BridgeError> {
     match seed {
         SeedInput::All => {}
         SeedInput::Depth { at, .. } => finite_point("seed.at", *at)?,
@@ -396,7 +436,8 @@ fn seed(seed: &SeedInput) -> Result<Seed, BridgeError> {
     Ok(seed.seed())
 }
 
-fn placement(motion: &Motion) -> Result<oristudio_fold::Placement, BridgeError> {
+/// Where the moving block lands, its sheet point finite.
+pub(crate) fn placement_of(motion: &Motion) -> Result<oristudio_fold::Placement, BridgeError> {
     match &motion.placement {
         oristudio_fold::Placement::OnTop => {}
         oristudio_fold::Placement::Over { at } | oristudio_fold::Placement::Under { at } => {
@@ -465,7 +506,7 @@ pub fn precrease_extent(op: &Op) -> Result<oristudio_fold::Extent, BridgeError> 
 
 /// Saved insertion recipes use the compound tuck validator, including its
 /// target-bounded moving set. Authoring search never runs during replay.
-fn resolved_landing(
+pub(crate) fn resolved_landing(
     parent: &State,
     a: &crate::wire::AlongLine,
     direction: Direction,
@@ -480,23 +521,56 @@ fn resolved_landing(
             choices.root.as_ref(),
         ),
         oristudio_fold::FoldLanding::Against { targets } => {
-            if targets.is_empty() || targets.len() > 65 {
-                return Err(BridgeError::InvalidInput(
-                    "an inserted landing needs 1–65 targets".into(),
-                )
-                .into());
-            }
+            let (target, additional_targets) = inserted_targets(targets)?;
             let op = crate::ops_crimp_tuck::TuckOp {
+                plane: None,
                 line: a.line.clone(),
                 direction,
                 moving: a.motion.moving,
                 side: a.motion.side,
                 seed: a.motion.seed.clone(),
-                target: targets[0],
-                additional_targets: targets[1..].to_vec(),
+                target,
+                additional_targets: additional_targets.to_vec(),
             };
             compound(crate::ops_crimp_tuck::resolve_tuck(parent, &op, choices))
         }
+    }
+}
+
+/// A plain fold the bridge resolved itself (a fold that stands, folded
+/// flat: `crate::spatial`) at the op's `landing`: outer as it is, or
+/// against targets through the same compound tuck validator, on the fold's
+/// own line, side and seed. Those are what the order chooser searched
+/// (`placement_selection`), so the landing and order it offered land.
+pub(crate) fn plain_landing(
+    fold: PlainFold,
+    landing: &oristudio_fold::FoldLanding,
+    choices: &Choices,
+) -> Result<Resolved, Rejection> {
+    match landing {
+        oristudio_fold::FoldLanding::Outer => Ok(Resolved::Plain {
+            fold,
+            kind: ActionKind::Fold,
+        }),
+        oristudio_fold::FoldLanding::Against { targets } => {
+            let (target, additional_targets) = inserted_targets(targets)?;
+            compound(crate::ops_crimp_tuck::tuck_of_plain(
+                fold,
+                target,
+                additional_targets,
+                choices,
+            ))
+        }
+    }
+}
+
+/// An inserted landing's targets, 1 to 65 of them: the first and the rest.
+fn inserted_targets(targets: &[Point]) -> Result<(Point, &[Point]), BridgeError> {
+    match targets {
+        [target, rest @ ..] if rest.len() < 65 => Ok((*target, rest)),
+        _ => Err(BridgeError::InvalidInput(
+            "an inserted landing needs 1–65 targets".into(),
+        )),
     }
 }
 

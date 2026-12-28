@@ -31,7 +31,9 @@ function turnOver(): FoldProgramme {
 
 let clock: FakeFoldClock;
 let sink: FoldPoseSink;
-let onPlay: Mock<(trigger: FoldPlayTrigger, heading: FoldHeading, programme: FoldProgramme) => void>;
+let onPlay: Mock<
+  (trigger: FoldPlayTrigger, heading: FoldHeading, programme: FoldProgramme) => void
+>;
 let reduced = false;
 
 function transport() {

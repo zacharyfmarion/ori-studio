@@ -17,10 +17,7 @@
 
 import type { CpImage, CpImageUpdate } from '../images/cpImage';
 import type { AspectLockPolicy } from './annotationTransform';
-import type {
-  CpSuppressionRegion,
-  CpSuppressionRegionUpdate,
-} from './suppressionRegion';
+import type { CpSuppressionRegion, CpSuppressionRegionUpdate } from './suppressionRegion';
 import {
   serializedStateToPlainText,
   type TextAnnotation,
@@ -36,10 +33,7 @@ export type ImageAnnotation = CpImage;
 export type CanvasAnnotation = ImageAnnotation | TextAnnotation | CpSuppressionRegion;
 
 /** A partial update to an annotation, discriminated per kind. */
-export type AnnotationUpdate =
-  | CpImageUpdate
-  | TextAnnotationUpdate
-  | CpSuppressionRegionUpdate;
+export type AnnotationUpdate = CpImageUpdate | TextAnnotationUpdate | CpSuppressionRegionUpdate;
 
 /** Narrow a {@link CanvasAnnotation} to the image variant. */
 export function isImageAnnotation(annotation: CanvasAnnotation): annotation is ImageAnnotation {

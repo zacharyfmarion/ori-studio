@@ -1,7 +1,12 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createDiagram, insertSteps, type DiagramStep, type KnownDiagramAnnotation } from '../../diagram/document/diagramDocument';
+import {
+  createDiagram,
+  insertSteps,
+  type DiagramStep,
+  type KnownDiagramAnnotation,
+} from '../../diagram/document/diagramDocument';
 import { craneStep } from '../../diagram/zoom/zoom.fixtures';
 import { xrayStepsIn } from '../../diagram/xray/xrayLayers';
 import { cpDocument } from '../../diagram/capture/capture.fixtures';
@@ -19,7 +24,6 @@ import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramLayersPanel } from './DiagramLayersPanel';
 
 const tracked = vi.hoisted(() => ({
-  trackDiagramAnnotationBehind: vi.fn(),
   trackDiagramAnnotationRecolored: vi.fn(),
   trackDiagramTextStyled: vi.fn(),
   trackDiagramMarkStyled: vi.fn(),
@@ -27,7 +31,6 @@ const tracked = vi.hoisted(() => ({
 }));
 vi.mock('../../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../analytics')>()),
-  trackDiagramAnnotationBehind: tracked.trackDiagramAnnotationBehind,
   trackDiagramAnnotationRecolored: tracked.trackDiagramAnnotationRecolored,
   trackDiagramTextStyled: tracked.trackDiagramTextStyled,
   trackDiagramMarkStyled: tracked.trackDiagramMarkStyled,
@@ -83,25 +86,44 @@ function setField(field: HTMLInputElement | HTMLTextAreaElement, value: string) 
 describe('DiagramLayersPanel', () => {
   /** A step with a picture, open in Annotate, carrying a label and an arrow. */
   function annotatedStep() {
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30" viewBox="0 0 40 30"/>';
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30" viewBox="0 0 40 30"/>';
     act(() => {
-      state().addDiagramPictures([{ id: 'asset-1', kind: 'svg', svg, widthPx: 40, heightPx: 30, bytes: svg.length }]);
+      state().addDiagramPictures([
+        { id: 'asset-1', kind: 'svg', svg, widthPx: 40, heightPx: 30, bytes: svg.length },
+      ]);
     });
     const stepId = state().diagramSelectedStepId!;
     act(() => {
       state().editDiagramAnnotations(stepId, 'Add annotation', () => [
         { id: 'a-1', kind: 'valley-arrow', from: [0.1, 0.2], to: [0.5, 0.2], bend: 0.1 },
         { id: 'a-2', kind: 'label', from: [0.5, 0.5], to: [0.5, 0.5], text: 'B' },
-        { id: 'a-3', kind: 'rotate', from: [0.8, 0.8], to: [0.8, 0.8], rotate: { amount: 'quarter', direction: 'cw' } },
+        {
+          id: 'a-3',
+          kind: 'rotate',
+          from: [0.8, 0.8],
+          to: [0.8, 0.8],
+          rotate: { amount: 'quarter', direction: 'cw' },
+        },
       ]);
     });
     return stepId;
   }
-  const annotations = () => stepsIn(state().diagram!)[0]!.annotations as { id: string; bend?: number; text?: string; rotate?: unknown }[];
+  const annotations = () =>
+    stepsIn(state().diagram!)[0]!.annotations as {
+      id: string;
+      bend?: number;
+      text?: string;
+      rotate?: unknown;
+    }[];
   const row = (name: string) =>
-    [...(host?.querySelectorAll<HTMLButtonElement>('ul button') ?? [])].find((candidate) => candidate.textContent === name)!;
+    [...(host?.querySelectorAll<HTMLButtonElement>('ul button') ?? [])].find(
+      (candidate) => candidate.textContent === name
+    )!;
   const buttonNamed = (name: string) =>
-    [...(host?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((candidate) => candidate.textContent?.trim() === name)!;
+    [...(host?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(
+      (candidate) => candidate.textContent?.trim() === name
+    )!;
 
   it('says, out of Annotate, where its layers are; in Annotate with nothing drawn, so', () => {
     const stepId = annotatedStep();
@@ -118,7 +140,12 @@ describe('DiagramLayersPanel', () => {
 
   it('says over the list when a References step’s marks are part of its picture, and makes them editable on a press (17e)', () => {
     act(() => {
-      useWorkspaceStore.setState({ diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [referencesStep('step-r')] } });
+      useWorkspaceStore.setState({
+        diagram: {
+          ...createDiagram({ newId: () => 'diagram-1' }),
+          steps: [referencesStep('step-r')],
+        },
+      });
       state().openDiagramStep('step-r', 'annotate');
     });
     // The list cannot show what the picture holds: the notice says it is there.
@@ -127,7 +154,10 @@ describe('DiagramLayersPanel', () => {
     const past = state().diagramHistory.past.length;
     act(() => buttonNamed('Make Editable').click());
     expect(state().diagramHistory.past).toHaveLength(past + 1);
-    expect(tracked.trackDiagramReferencesMarksLifted).toHaveBeenCalledExactlyOnceWith('layers_notice', 3);
+    expect(tracked.trackDiagramReferencesMarksLifted).toHaveBeenCalledExactlyOnceWith(
+      'layers_notice',
+      3
+    );
     expect(host?.textContent).not.toContain('part of its picture');
     expect(host?.querySelectorAll('ul[aria-label="Layers"] li')).toHaveLength(3);
   });
@@ -163,7 +193,9 @@ describe('DiagramLayersPanel', () => {
     act(() => row('Valley Fold Arrow').click());
     const toolbar = host!.querySelector('[data-annotation-toolbar]')!;
     expect(toolbar.querySelector('button[aria-label="Delete"]')).toBeNull();
-    expect(host!.querySelector('[data-inspector-header] button[aria-label="Delete"]')).not.toBeNull();
+    expect(
+      host!.querySelector('[data-inspector-header] button[aria-label="Delete"]')
+    ).not.toBeNull();
   });
 
   it('deletes a mark from its row’s own Delete as one undo step, leaving another mark selected', () => {
@@ -195,7 +227,10 @@ describe('DiagramLayersPanel', () => {
     });
     act(() => row('Valley Line').click());
     const type = () => host!.querySelector('[role="group"][aria-label="Type"]')!;
-    const option = (name: string) => [...type().querySelectorAll<HTMLButtonElement>('button')].find((button) => button.getAttribute('aria-label') === name)!;
+    const option = (name: string) =>
+      [...type().querySelectorAll<HTMLButtonElement>('button')].find(
+        (button) => button.getAttribute('aria-label') === name
+      )!;
     expect(option('Valley').getAttribute('aria-pressed')).toBe('true');
     const past = state().diagramHistory.past.length;
     act(() => option('Mountain').click());
@@ -228,12 +263,21 @@ describe('DiagramLayersPanel', () => {
     });
     act(() => row('Solid Line').click());
     const color = () => host!.querySelector<HTMLButtonElement>('button[aria-label="Color"]')!;
-    const solid = () => stepsIn(state().diagram!)[0]!.annotations.find((annotation) => annotation.id === 's-1') as KnownDiagramAnnotation;
+    const solid = () =>
+      stepsIn(state().diagram!)[0]!.annotations.find(
+        (annotation) => annotation.id === 's-1'
+      ) as KnownDiagramAnnotation;
     expect(color().textContent).toBe('Blue');
     const choose = (name: string) => {
-      act(() => color().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
-      const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((each) => each.textContent === name)!;
-      act(() => option.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+      act(() =>
+        color().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      );
+      const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+        (each) => each.textContent === name
+      )!;
+      act(() =>
+        option.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      );
     };
     const past = state().diagramHistory.past.length;
     choose('Red');
@@ -265,9 +309,76 @@ describe('DiagramLayersPanel', () => {
     choose('Purple');
     // Made a valley line, it loses its colour; and a valley line has no Color.
     const type = host!.querySelector('[role="group"][aria-label="Type"]')!;
-    act(() => [...type.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.getAttribute('aria-label') === 'Valley')!.click());
+    act(() =>
+      [...type.querySelectorAll<HTMLButtonElement>('button')]
+        .find((button) => button.getAttribute('aria-label') === 'Valley')!
+        .click()
+    );
     expect(solid()).toEqual({ id: 's-1', kind: 'valley-line', from: [0.1, 0.6], to: [0.7, 0.6] });
     expect(host!.querySelector('button[aria-label="Color"]')).toBeNull();
+  });
+
+  it('recolours a selected shade in its Color well: a colour picked by hand, changed where it is, or Auto from the reset, each pick one undo step and counted', () => {
+    tracked.trackDiagramAnnotationRecolored.mockClear();
+    const stepId = annotatedStep();
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Add annotation', (list) => [
+        ...list,
+        {
+          id: 'sh-1',
+          kind: 'shade',
+          from: [0.1, 0.1],
+          to: [0.1, 0.1],
+          points: [
+            [0.1, 0.1],
+            [0.5, 0.15],
+            [0.3, 0.5],
+          ],
+        },
+      ]);
+      state().openDiagramStep(stepId, 'annotate');
+    });
+    act(() => row('Shade').click());
+    const well = () => host!.querySelector<HTMLButtonElement>('button[aria-label^="Color:"]')!;
+    const reset = () =>
+      host!.querySelector<HTMLButtonElement>('button[aria-label="Reset Color to default"]');
+    const shade = () =>
+      stepsIn(state().diagram!)[0]!.annotations.find(
+        (annotation) => annotation.id === 'sh-1'
+      ) as KnownDiagramAnnotation;
+    expect(well().getAttribute('aria-label')).toBe('Color: Auto');
+    expect(reset()).toBeNull();
+    const picker = host!.querySelector<HTMLInputElement>('input[type="color"]')!;
+    picker.showPicker = () => undefined;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    const move = (value: string) =>
+      act(() => {
+        setter.call(picker, value);
+        picker.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    const past = state().diagramHistory.past.length;
+    act(() => well().click());
+    move('#c0d8ff');
+    move('#a0b8ef');
+    expect(shade().color).toBe('#a0b8ef');
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change color');
+    expect(well().textContent).toBe('#a0b8ef');
+    // Picked again: the picker opens on the colour it has, and changes it where it is.
+    act(() => well().click());
+    expect(picker.value).toBe('#a0b8ef');
+    move('#405060');
+    expect(shade().color).toBe('#405060');
+    expect(state().diagramHistory.past).toHaveLength(past + 2);
+    // The reset before the well: Auto again.
+    act(() => reset()!.click());
+    expect(shade()).not.toHaveProperty('color');
+    expect(state().diagramHistory.past).toHaveLength(past + 3);
+    expect(tracked.trackDiagramAnnotationRecolored.mock.calls).toEqual([
+      ['shade', 'custom'],
+      ['shade', 'custom'],
+      ['shade', 'auto'],
+    ]);
   });
 
   it('styles a selected label with Color, Bold, Halo and Size, each one undo step and counted; a callout has none of them (17b)', () => {
@@ -284,23 +395,37 @@ describe('DiagramLayersPanel', () => {
       ]);
       state().openDiagramStep(stepId, 'annotate');
     });
-    const label = () => stepsIn(state().diagram!)[0]!.annotations.find((annotation) => annotation.id === 'a-2') as KnownDiagramAnnotation;
-    const field = (name: string) => host!.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
+    const label = () =>
+      stepsIn(state().diagram!)[0]!.annotations.find(
+        (annotation) => annotation.id === 'a-2'
+      ) as KnownDiagramAnnotation;
+    const field = (name: string) =>
+      host!.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
     // A callout keeps its look: Text, but no colour, weight, halo or size.
     act(() => row('Repeat').click());
     expect(host!.querySelector('textarea')).not.toBeNull();
     for (const name of ['Color', 'Bold', 'Halo', 'Size']) expect(field(name), name).toBeNull();
     act(() => row('B').click());
     // Under its Text row: Color, Bold, Halo and Size, in that order.
-    const labels = [...host!.querySelectorAll('[aria-label]')].map((each) => each.getAttribute('aria-label'));
+    const labels = [...host!.querySelectorAll('[aria-label]')].map((each) =>
+      each.getAttribute('aria-label')
+    );
     const order = ['Color', 'Bold', 'Halo', 'Size'].map((name) => labels.indexOf(name));
-    expect(order.every((at, index) => at >= 0 && (index === 0 || at > order[index - 1]!))).toBe(true);
+    expect(order.every((at, index) => at >= 0 && (index === 0 || at > order[index - 1]!))).toBe(
+      true
+    );
     expect(field('Color')!.textContent).toBe('Ink');
     expect(field('Size')!.textContent).toBe('With the picture');
     const choose = (select: string, name: string) => {
-      act(() => field(select)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
-      const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((each) => each.textContent === name)!;
-      act(() => option.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+      act(() =>
+        field(select)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      );
+      const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+        (each) => each.textContent === name
+      )!;
+      act(() =>
+        option.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      );
     };
     const past = state().diagramHistory.past.length;
     choose('Color', 'Reference');
@@ -308,12 +433,11 @@ describe('DiagramLayersPanel', () => {
     act(() => field('Halo')!.click());
     choose('Size', '9 pt');
     expect(label()).toMatchObject({ color: '#c91d87', bold: true, halo: true, sizePt: 9 });
-    expect(state().diagramHistory.past.slice(past).map((entry) => entry.label)).toEqual([
-      'Change color',
-      'Change bold',
-      'Change halo',
-      'Change text size',
-    ]);
+    expect(
+      state()
+        .diagramHistory.past.slice(past)
+        .map((entry) => entry.label)
+    ).toEqual(['Change color', 'Change bold', 'Change halo', 'Change text size']);
     expect(tracked.trackDiagramAnnotationRecolored.mock.calls).toEqual([['label', 'reference']]);
     expect(tracked.trackDiagramTextStyled.mock.calls).toEqual([
       ['bold', 'on'],
@@ -332,7 +456,9 @@ describe('DiagramLayersPanel', () => {
     // A size a file brought that Size does not offer shows as its own.
     act(() => {
       state().editDiagramAnnotations(stepId, 'Edit', (list) =>
-        list.map((annotation) => (annotation.id === 'a-2' ? { ...annotation, sizePt: 10.5 } : annotation))
+        list.map((annotation) =>
+          annotation.id === 'a-2' ? { ...annotation, sizePt: 10.5 } : annotation
+        )
       );
     });
     expect(field('Size')!.textContent).toBe('10.5 pt');
@@ -370,17 +496,26 @@ describe('DiagramLayersPanel', () => {
       state().selectDiagramAnnotation('s-a');
     });
     const colorOf = (id: string) =>
-      (stepsIn(state().diagram!)[0]!.annotations.find((annotation) => annotation.id === id) as KnownDiagramAnnotation).color;
+      (
+        stepsIn(state().diagram!)[0]!.annotations.find(
+          (annotation) => annotation.id === id
+        ) as KnownDiagramAnnotation
+      ).color;
     const color = () => host!.querySelector<HTMLButtonElement>('button[aria-label="Color"]')!;
     act(() => color().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
-    const custom = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((each) => each.textContent === 'Custom…')!;
+    const custom = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (each) => each.textContent === 'Custom…'
+    )!;
     const picker = host!.querySelector<HTMLInputElement>('input[type="color"]')!;
     picker.showPicker = () => undefined;
     act(() => custom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     act(() => vi.advanceTimersByTime(50));
     const move = (value: string) =>
       act(() => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(picker, value);
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+          picker,
+          value
+        );
         picker.dispatchEvent(new Event('input', { bubbles: true }));
       });
     const past = state().diagramHistory.past.length;
@@ -399,9 +534,17 @@ describe('DiagramLayersPanel', () => {
   it('resizes and hides a manually selected equal-angle indicator, with undo and its line untouched', () => {
     const stepId = annotatedStep();
     const mark = angleMarkAt([0.5, 0.7], [0.4, 0.6], [0.5, 0.6])!;
-    const line: KnownDiagramAnnotation = { id: 'bisector', kind: 'valley-line', from: [0.5, 0.7], to: [0.4, 0.4] };
+    const line: KnownDiagramAnnotation = {
+      id: 'bisector',
+      kind: 'valley-line',
+      from: [0.5, 0.7],
+      to: [0.4, 0.4],
+    };
     act(() => {
-      state().editDiagramAnnotations(stepId, 'Bisect angle', () => [line, { id: 'indicator', kind: 'angle-mark', ...mark }]);
+      state().editDiagramAnnotations(stepId, 'Bisect angle', () => [
+        line,
+        { id: 'indicator', kind: 'angle-mark', ...mark },
+      ]);
       state().openDiagramStep(stepId, 'annotate');
       state().selectDiagramAnnotation('bisector');
     });
@@ -411,9 +554,14 @@ describe('DiagramLayersPanel', () => {
     act(() => radius.focus());
     setField(radius, '2');
     act(() => radius.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
-    const markNow = () => stepsIn(state().diagram!)[0]!.annotations.find((each) => each.id === 'indicator') as KnownDiagramAnnotation;
+    const markNow = () =>
+      stepsIn(state().diagram!)[0]!.annotations.find(
+        (each) => each.id === 'indicator'
+      ) as KnownDiagramAnnotation;
     expect(markNow().radiusMm).toBe(2);
-    const toggle = host!.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Show equal angles"]')!;
+    const toggle = host!.querySelector<HTMLButtonElement>(
+      '[role="switch"][aria-label="Show equal angles"]'
+    )!;
     act(() => toggle.click());
     expect(markNow()).toMatchObject({ hidden: true, radiusMm: 2 });
     expect(row('Equal Angles')).toBeDefined();
@@ -451,13 +599,20 @@ describe('DiagramLayersPanel', () => {
       state().openDiagramStep(stepId, 'annotate');
     });
     act(() => row('Equal Angles').click());
-    const ticks = () => [...host!.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Ticks"] button')];
+    const ticks = () => [
+      ...host!.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Ticks"] button'),
+    ];
     const tick = (count: string) => ticks().find((option) => option.textContent?.trim() === count)!;
     expect(ticks().map((option) => option.textContent?.trim())).toEqual(['1', '2', '3']);
     expect(tick('1').getAttribute('aria-pressed')).toBe('true');
     const past = state().diagramHistory.past.length;
     act(() => tick('2').click());
-    expect(annotations().find((annotation) => annotation.id === 'm-1')).toEqual({ id: 'm-1', kind: 'angle-mark', ...mark, ticks: 2 });
+    expect(annotations().find((annotation) => annotation.id === 'm-1')).toEqual({
+      id: 'm-1',
+      kind: 'angle-mark',
+      ...mark,
+      ticks: 2,
+    });
     expect(state().diagramHistory.past).toHaveLength(past + 1);
     expect(state().diagramHistory.past.at(-1)?.label).toBe('Change angle mark');
     // Not an angle mark: no Ticks.
@@ -475,7 +630,8 @@ describe('DiagramLayersPanel', () => {
       state().openDiagramStep(stepId, 'annotate');
     });
     act(() => row('Pleat Arrow').click());
-    const pleat = () => annotations().find((annotation) => annotation.id === 'p-1') as Record<string, unknown>;
+    const pleat = () =>
+      annotations().find((annotation) => annotation.id === 'p-1') as Record<string, unknown>;
     const kinks = host!.querySelector<HTMLInputElement>('input[aria-label="Kinks"]')!;
     // One when it says none.
     expect(kinks.value).toBe('1');
@@ -497,23 +653,294 @@ describe('DiagramLayersPanel', () => {
     expect('mirrored' in pleat()).toBe(false);
   });
 
+  it('says how many times a repeat arrow repeats with Repeats, one to ten, each change one undo step, counted by how many', () => {
+    const stepId = annotatedStep();
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Add annotation', (list) => [
+        ...list,
+        { id: 'r-1', kind: 'repeat-arrow', from: [0.3, 0.6], to: [0.45, 0.52] },
+      ]);
+      state().openDiagramStep(stepId, 'annotate');
+    });
+    act(() => row('Repeat Arrow').click());
+    const repeat = () =>
+      annotations().find((annotation) => annotation.id === 'r-1') as Record<string, unknown>;
+    const repeats = host!.querySelector<HTMLInputElement>('input[aria-label="Repeats"]')!;
+    // Once when it says none.
+    expect(repeats.value).toBe('1');
+    tracked.trackDiagramMarkStyled.mockClear();
+    const past = state().diagramHistory.past.length;
+    act(() => button('Increase Repeats')!.click());
+    expect(repeat().repeats).toBe(2);
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change repeat arrow');
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith('repeat_arrow', 'repeats', '2');
+    // No more than ten; the count past two bucketed.
+    act(() => repeats.focus());
+    setField(repeats, '12');
+    act(() => repeats.blur());
+    expect(repeat().repeats).toBe(10);
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
+      'repeat_arrow',
+      'repeats',
+      '3+'
+    );
+    // Back to once: written as none, as one a file leaves unsaid.
+    act(() => repeats.focus());
+    setField(repeats, '1');
+    act(() => repeats.blur());
+    expect('repeats' in repeat()).toBe(false);
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenCalledTimes(3);
+    // Not a repeat arrow: no Repeats.
+    act(() => row('Valley Fold Arrow').click());
+    expect(host!.querySelector('input[aria-label="Repeats"]')).toBeNull();
+  });
+
+  it('keeps an arrow’s head full size however short it is with Constant Arrowhead Size — off on one saved before, on on one drawn now — each switch one undo step', () => {
+    const stepId = annotatedStep();
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Add annotation', (list) => [
+        ...list,
+        { id: 'p-1', kind: 'pleat-arrow', from: [0.6, 0.4], to: [0.66, 0.42], constantHead: true },
+        { id: 'w-1', kind: 'push-arrow', from: [0.1, 0.8], to: [0.4, 0.8] },
+      ]);
+      state().openDiagramStep(stepId, 'annotate');
+    });
+    const toggle = () =>
+      host!.querySelector<HTMLButtonElement>(
+        '[role="switch"][aria-label="Constant Arrowhead Size"]'
+      );
+    const arrow = (id: string) =>
+      annotations().find((annotation) => annotation.id === id) as Record<string, unknown>;
+    // Saved before the choice, with none: off, drawn as it always was.
+    act(() => row('Valley Fold Arrow').click());
+    expect(toggle()!.getAttribute('aria-checked')).toBe('false');
+    tracked.trackDiagramMarkStyled.mockClear();
+    const past = state().diagramHistory.past.length;
+    act(() => toggle()!.click());
+    expect(arrow('a-1').constantHead).toBe(true);
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change arrowhead');
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
+      'valley_arrow',
+      'constant_head',
+      'on'
+    );
+    // Switched off, it is unsaid again.
+    act(() => row('Pleat Arrow').click());
+    expect(toggle()!.getAttribute('aria-checked')).toBe('true');
+    act(() => toggle()!.click());
+    expect('constantHead' in arrow('p-1')).toBe(false);
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
+      'pleat_arrow',
+      'constant_head',
+      'off'
+    );
+    // A push arrow's head is its outline, sized with it: no such switch.
+    act(() => row('Push Arrow').click());
+    expect(toggle()).toBeNull();
+  });
+
+  it('draws a push arrow as Lang’s fishtail or the straight arrow with Shape — straight on one saved before, which draws as it did — each choice one undo step', () => {
+    const stepId = annotatedStep();
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Add annotation', (list) => [
+        ...list,
+        { id: 'w-1', kind: 'push-arrow', from: [0.1, 0.8], to: [0.4, 0.8] },
+      ]);
+      state().openDiagramStep(stepId, 'annotate');
+    });
+    const shape = (name: string) =>
+      [
+        ...host!.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Shape"] button'),
+      ].find((option) => option.textContent?.trim() === name);
+    const push = () =>
+      annotations().find((annotation) => annotation.id === 'w-1') as Record<string, unknown>;
+    act(() => row('Push Arrow').click());
+    expect(shape('Straight')!.getAttribute('aria-pressed')).toBe('true');
+    // No Solid: a sink is pushed with a Solid Arrow, which is no push arrow.
+    expect(shape('Solid')).toBeUndefined();
+    // Each option drawn as the push it lays, and the list's glyph the push's own shape.
+    const glyphShape = (element: Element) =>
+      element.querySelector('[data-glyph-shape]')!.getAttribute('data-glyph-shape');
+    expect(glyphShape(shape('Straight')!)).toBe('straight');
+    expect(glyphShape(shape('Fishtail')!)).toBe('fishtail');
+    expect(glyphShape(row('Push Arrow'))).toBe('straight');
+    tracked.trackDiagramMarkStyled.mockClear();
+    const past = state().diagramHistory.past.length;
+    act(() => shape('Fishtail')!.click());
+    expect(push().look).toBe('fishtail');
+    expect(glyphShape(row('Push Arrow'))).toBe('fishtail');
+    // Its tip kept, its tail laid its own length behind it, the way it pointed.
+    expect(push().to).toEqual([0.4, 0.8]);
+    expect((push().from as number[])[1]).toBeCloseTo(0.8, 12);
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change push arrow');
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
+      'push_arrow',
+      'shape',
+      'fishtail'
+    );
+    act(() => shape('Straight')!.click());
+    expect('look' in push()).toBe(false);
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
+      'push_arrow',
+      'shape',
+      'straight'
+    );
+    expect(state().diagramHistory.past).toHaveLength(past + 2);
+    // Every other mark has no such choice.
+    act(() => row('Valley Fold Arrow').click());
+    expect(shape('Fishtail')).toBeUndefined();
+  });
+
+  it('hooks a valley, mountain or fold-and-unfold arrow with Shape, to the side it bulged, and makes it an arc again — each choice one undo step', () => {
+    const stepId = annotatedStep();
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Add annotation', (list) => [
+        ...list,
+        { id: 'm-1', kind: 'mountain-arrow', from: [0.2, 0.6], to: [0.6, 0.6], bend: -0.2 },
+        {
+          id: 'u-1',
+          kind: 'fold-unfold-arrow',
+          from: [0.1, 0.9],
+          to: [0.5, 0.9],
+          bend: -0.15,
+          fromTail: true,
+        },
+      ]);
+      state().openDiagramStep(stepId, 'annotate');
+    });
+    const shapes = () => host!.querySelector<HTMLElement>('[role="group"][aria-label="Shape"]');
+    const shape = (name: string) =>
+      [...(shapes()?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(
+        (option) => option.textContent?.trim() === name
+      );
+    const arrow = (id: string) =>
+      annotations().find((annotation) => annotation.id === id) as Record<string, unknown>;
+    // Saved before the choice, with none: an arc, drawn as it always was.
+    act(() => row('Valley Fold Arrow').click());
+    expect(shape('Arc')!.getAttribute('aria-pressed')).toBe('true');
+    expect(shape('Hook')!.getAttribute('aria-pressed')).toBe('false');
+    tracked.trackDiagramMarkStyled.mockClear();
+    const past = state().diagramHistory.past.length;
+    act(() => shape('Hook')!.click());
+    expect(arrow('a-1')).toMatchObject({ hook: true, bend: 0.1 });
+    expect(shape('Hook')!.getAttribute('aria-pressed')).toBe('true');
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change fold arrow');
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
+      'valley_arrow',
+      'shape',
+      'hook'
+    );
+    // Pressed to what it already is, it changes nothing and counts nothing.
+    act(() => shape('Hook')!.click());
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenCalledTimes(1);
+    // An arc again, bulging the side it did.
+    act(() => shape('Arc')!.click());
+    expect('hook' in arrow('a-1')).toBe(false);
+    expect(arrow('a-1').bend).toBe(0.1);
+    expect(state().diagramHistory.past).toHaveLength(past + 2);
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith('valley_arrow', 'shape', 'arc');
+    // A mountain arrow's, hooked to the right of its travel, where it bulged: its ends 20 mm apart, farther than a U
+    // is tall, a tip loop.
+    act(() => row('Mountain Fold Arrow').click());
+    act(() => shape('Hook')!.click());
+    expect(arrow('m-1')).toMatchObject({ hook: 'tip', bend: -0.2 });
+    expect(shape('Hook')!.getAttribute('aria-pressed')).toBe('true');
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
+      'mountain_arrow',
+      'shape',
+      'hook'
+    );
+    // Ends too close together have no hook between them: Hook says so, and does nothing.
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Move annotation', (list) =>
+        list.map((each) => (each.id === 'a-1' ? { ...each, to: [0.105, 0.2] } : each))
+      );
+    });
+    act(() => row('Valley Fold Arrow').click());
+    expect(shape('Hook')!.getAttribute('aria-disabled')).toBe('true');
+    const before = state().diagramHistory.past.length;
+    act(() => shape('Hook')!.click());
+    expect('hook' in arrow('a-1')).toBe(false);
+    expect(state().diagramHistory.past).toHaveLength(before);
+    // A fold-and-unfold arrow's, which the row's help names: hooked to the right of its travel, where it bulged, its
+    // stroke still starting at its tail.
+    act(() => row('Fold and Unfold Arrow').click());
+    expect(shape('Arc')!.getAttribute('aria-pressed')).toBe('true');
+    const help = shapes()!
+      .closest('[data-field-value]')!
+      .parentElement!.querySelector('[data-field-help]');
+    expect(help!.getAttribute('aria-label')).toContain('fold-and-unfold arrow');
+    tracked.trackDiagramMarkStyled.mockClear();
+    const unfoldPast = state().diagramHistory.past.length;
+    act(() => shape('Hook')!.click());
+    expect(arrow('u-1')).toMatchObject({ hook: true, bend: -0.15, fromTail: true });
+    expect(shape('Hook')!.getAttribute('aria-pressed')).toBe('true');
+    expect(state().diagramHistory.past).toHaveLength(unfoldPast + 1);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change fold arrow');
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
+      'fold_unfold_arrow',
+      'shape',
+      'hook'
+    );
+    // Pressed to what it already is, Hook changes nothing and counts nothing.
+    act(() => shape('Hook')!.click());
+    expect(state().diagramHistory.past).toHaveLength(unfoldPast + 1);
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenCalledTimes(1);
+    // An arc again, bulging the side it did.
+    act(() => shape('Arc')!.click());
+    expect('hook' in arrow('u-1')).toBe(false);
+    expect(arrow('u-1')).toMatchObject({ bend: -0.15, fromTail: true });
+    expect(shape('Arc')!.getAttribute('aria-pressed')).toBe('true');
+    expect(state().diagramHistory.past).toHaveLength(unfoldPast + 2);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change fold arrow');
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
+      'fold_unfold_arrow',
+      'shape',
+      'arc'
+    );
+    // Pressed to what it already is, Arc changes nothing and counts nothing.
+    act(() => shape('Arc')!.click());
+    expect(state().diagramHistory.past).toHaveLength(unfoldPast + 2);
+    expect(tracked.trackDiagramMarkStyled).toHaveBeenCalledTimes(2);
+  });
+
   describe('equal divisions (Revision 2)', () => {
     function divided(more: Record<string, unknown> = {}) {
       const stepId = annotatedStep();
       act(() => {
         state().editDiagramAnnotations(stepId, 'Add annotation', (list) => [
           ...list,
-          { id: 'd-1', kind: 'divisions', from: [0, 0], to: [1, 0], parts: 4, offset: 2.5, mirrored: true, ...more },
+          {
+            id: 'd-1',
+            kind: 'divisions',
+            from: [0, 0],
+            to: [1, 0],
+            parts: 4,
+            offset: 2.5,
+            mirrored: true,
+            ...more,
+          },
         ]);
         state().openDiagramStep(stepId, 'annotate');
       });
       return stepId;
     }
-    const divisions = () => annotations().find((annotation) => annotation.id === 'd-1') as Record<string, unknown>;
-    const input = (name: string) => host!.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
-    const number = () => host!.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Number"]')!;
-    const shortDividers = () => host!.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Short Dividers"]');
-    const ticks = () => [...host!.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Ticks"] button')];
+    const divisions = () =>
+      annotations().find((annotation) => annotation.id === 'd-1') as Record<string, unknown>;
+    const input = (name: string) =>
+      host!.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
+    const number = () =>
+      host!.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Number"]')!;
+    const shortDividers = () =>
+      host!.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Short Dividers"]');
+    const ticks = () => [
+      ...host!.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Ticks"] button'),
+    ];
     const last = () => state().diagramHistory.past.at(-1)?.label;
 
     it('sets their Parts, Offset, Ticks and Number in that order, and puts their line over with Flip, each one undo step', () => {
@@ -524,7 +951,9 @@ describe('DiagramLayersPanel', () => {
       // Parts, Offset, Ticks, Number.
       const order = [parts, offset, ticks()[0]!, number()];
       for (let i = 1; i < order.length; i += 1) {
-        expect(order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(
+          order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy();
       }
       expect([parts.value, offset.value]).toEqual(['4', '2.5']);
       const past = state().diagramHistory.past.length;
@@ -547,7 +976,11 @@ describe('DiagramLayersPanel', () => {
       setField(offset, '20');
       act(() => offset.blur());
       expect(divisions().offset).toBe(15);
-      act(() => ticks().find((option) => option.textContent?.trim() === '2')!.click());
+      act(() =>
+        ticks()
+          .find((option) => option.textContent?.trim() === '2')!
+          .click()
+      );
       expect(divisions().ticks).toBe(2);
       expect(last()).toBe('Change equal divisions');
       expect(number().getAttribute('aria-checked')).toBe('false');
@@ -570,18 +1003,32 @@ describe('DiagramLayersPanel', () => {
       tracked.trackDiagramMarkStyled.mockClear();
       const toggle = shortDividers()!;
       expect(toggle).not.toBeNull();
-      expect(number().compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(
+        number().compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
       expect(toggle.getAttribute('aria-checked')).toBe('false');
-      expect(host!.querySelector('button[data-field-help][aria-label="Draw the dividers between the ends as short strokes across the line."]')).not.toBeNull();
+      expect(
+        host!.querySelector(
+          'button[data-field-help][aria-label="Draw the dividers between the ends as short strokes across the line."]'
+        )
+      ).not.toBeNull();
       const past = state().diagramHistory.past.length;
       act(() => toggle.click());
       expect(divisions().shortDividers).toBe(true);
       expect(last()).toBe('Change equal divisions');
       expect(shortDividers()!.getAttribute('aria-checked')).toBe('true');
-      expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith('divisions', 'short_dividers', 'on');
+      expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
+        'divisions',
+        'short_dividers',
+        'on'
+      );
       act(() => shortDividers()!.click());
       expect('shortDividers' in divisions()).toBe(false);
-      expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith('divisions', 'short_dividers', 'off');
+      expect(tracked.trackDiagramMarkStyled).toHaveBeenLastCalledWith(
+        'divisions',
+        'short_dividers',
+        'off'
+      );
       expect(tracked.trackDiagramMarkStyled).toHaveBeenCalledTimes(2);
       expect(state().diagramHistory.past).toHaveLength(past + 2);
     });
@@ -603,7 +1050,9 @@ describe('DiagramLayersPanel', () => {
       expect(divisions().shortDividers).toBe(true);
       expect(inert()).not.toBeNull();
       // Under the switch.
-      expect(shortDividers()!.compareDocumentPosition(inert()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(
+        shortDividers()!.compareDocumentPosition(inert()!) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
       // Out past 1.65 mm they show, and the note goes.
       const offset = input('Offset');
       act(() => offset.focus());
@@ -630,7 +1079,8 @@ describe('DiagramLayersPanel', () => {
     it('gives new divisions’ Parts the focus, its count selected to be typed over, and Enter gives the canvas its keys back (ED5)', async () => {
       divided();
       const select = vi.spyOn(HTMLInputElement.prototype, 'select');
-      const { requestFieldFocus, pendingFieldFocus } = await import('../../diagram/annotate/fieldFocus');
+      const { requestFieldFocus, pendingFieldFocus } =
+        await import('../../diagram/annotate/fieldFocus');
       act(() => {
         requestFieldFocus('d-1', 'parts');
         state().selectDiagramAnnotation('d-1');
@@ -656,17 +1106,21 @@ describe('DiagramLayersPanel', () => {
       // The browser drops a field's selection when its value is written: no write may land after the select.
       const selected: { field: HTMLInputElement; value: string }[] = [];
       const writes: HTMLInputElement[] = [];
-      const select = vi.spyOn(HTMLInputElement.prototype, 'select').mockImplementation(function (this: HTMLInputElement) {
+      const select = vi.spyOn(HTMLInputElement.prototype, 'select').mockImplementation(function (
+        this: HTMLInputElement
+      ) {
         selected.push({ field: this, value: this.value });
       });
-      const valueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
-      const write = vi.spyOn(HTMLInputElement.prototype, 'value', 'set').mockImplementation(function (
-        this: HTMLInputElement,
-        value: string
-      ) {
-        if (selected.some(({ field }) => field === this)) writes.push(this);
-        valueSetter.call(this, value);
-      });
+      const valueSetter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        'value'
+      )!.set!;
+      const write = vi
+        .spyOn(HTMLInputElement.prototype, 'value', 'set')
+        .mockImplementation(function (this: HTMLInputElement, value: string) {
+          if (selected.some(({ field }) => field === this)) writes.push(this);
+          valueSetter.call(this, value);
+        });
       const { requestFieldFocus } = await import('../../diagram/annotate/fieldFocus');
       // The next mark, along another edge, laid at four parts: the canvas asks for its count.
       act(() => {
@@ -707,7 +1161,11 @@ describe('DiagramLayersPanel', () => {
     act(() => state().openDiagramStep(stepId, 'annotate'));
     act(() => row('Valley Fold Arrow').click());
     const arrow = () =>
-      annotations().find((annotation) => annotation.id === 'a-1') as unknown as { from: number[]; to: number[]; bend?: number };
+      annotations().find((annotation) => annotation.id === 'a-1') as unknown as {
+        from: number[];
+        to: number[];
+        bend?: number;
+      };
     // Two mirrors in the Flip row, each named in full.
     const horizontal = button('Flip Horizontal')!;
     const vertical = button('Flip Vertical')!;
@@ -739,7 +1197,8 @@ describe('DiagramLayersPanel', () => {
       state().openDiagramStep(stepId, 'annotate');
     });
     act(() => row('Close-Up').click());
-    const closeUp = () => annotations().find((annotation) => annotation.id === 'z-1') as Record<string, unknown>;
+    const closeUp = () =>
+      annotations().find((annotation) => annotation.id === 'z-1') as Record<string, unknown>;
     const scale = host!.querySelector<HTMLInputElement>('input[aria-label="Scale"]')!;
     expect(scale.value).toBe('2');
     const past = state().diagramHistory.past.length;
@@ -757,42 +1216,33 @@ describe('DiagramLayersPanel', () => {
     expect(closeUp().scale).toBe(6);
     // Nothing to flip, shape or put behind: its own controls are its scale and Delete.
     expect(buttonNamed('Flip')).toBeUndefined();
-    expect(host!.querySelector('[role="group"][aria-label="Tail"]')).toBeNull();
+    expect(host!.querySelector('[role="group"][aria-label="In the folds"]')).toBeNull();
   });
 
-  it('puts an arrow’s tail and tip behind a flap and how deep, each one undo step, counted the first time (15e)', () => {
-    tracked.trackDiagramAnnotationBehind.mockClear();
-    const flat = { mode: 'folded-flat' as const, side: 'front' as const, rotationDeg: 0, foldCase: 1 };
+  it('puts a selected arrow’s tip under a flap with its Tip Depth, as one undo step', () => {
     act(() => {
-      useWorkspaceStore.setState({ diagram: { ...createDiagram({ newId: () => 'diagram-1' }), steps: [cpStep('step-f', flat)] } });
+      useWorkspaceStore.setState({
+        diagram: {
+          ...createDiagram({ newId: () => 'diagram-1' }),
+          steps: [
+            cpStep('step-f', { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 }),
+          ],
+        },
+      });
       state().editDiagramAnnotations('step-f', 'Add annotation', () => [
         { id: 'a-1', kind: 'valley-arrow', from: [0.1, 0.2], to: [0.5, 0.2], bend: 0.1 },
       ]);
       state().openDiagramStep('step-f', 'annotate');
     });
     act(() => row('Valley Fold Arrow').click());
-    const side = (end: string, name: string) =>
-      [...host!.querySelectorAll<HTMLButtonElement>(`[role="group"][aria-label="${end}"] button`)].find(
-        (option) => option.textContent?.trim() === name
-      )!;
-    const arrow = () => stepsIn(state().diagram!)[0]!.annotations[0] as { behind?: unknown };
-    expect(side('Tail', 'In Front').getAttribute('aria-pressed')).toBe('true');
-    expect(host!.querySelector('input[aria-label="Under"]')).toBeNull();
+    expect(host!.querySelector<HTMLInputElement>('input[aria-label="Tail Depth"]')!.value).toBe(
+      '0'
+    );
     const past = state().diagramHistory.past.length;
-    act(() => side('Tail', 'Behind').click());
-    expect(arrow().behind).toEqual({ from: 1 });
+    act(() => button('Increase Tip Depth')!.click());
+    expect((annotations()[0] as unknown as KnownDiagramAnnotation).under).toEqual({ to: 1 });
     expect(state().diagramHistory.past).toHaveLength(past + 1);
-    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change behind');
-    expect(tracked.trackDiagramAnnotationBehind.mock.calls).toEqual([['valley_arrow', 'tail', '1']]);
-    // How deep, for every end behind; the other end goes behind as deep.
-    act(() => button('Increase Under')!.click());
-    expect(arrow().behind).toEqual({ from: 2 });
-    act(() => side('Tip', 'Behind').click());
-    expect(arrow().behind).toEqual({ from: 2, to: 2 });
-    act(() => side('Tail', 'In Front').click());
-    expect(arrow().behind).toEqual({ to: 2 });
-    // Counted once: when it first went behind.
-    expect(tracked.trackDiagramAnnotationBehind).toHaveBeenCalledTimes(1);
+    expect(state().diagramHistory.past.at(-1)?.label).toBe('Change depth');
     expect(host!.textContent).not.toContain('Only a folded picture knows its flaps.');
   });
 
@@ -801,7 +1251,7 @@ describe('DiagramLayersPanel', () => {
     act(() => state().openDiagramStep(stepId, 'annotate'));
     act(() => row('Valley Fold Arrow').click());
     // No rows that would refuse: the section is the one line that says why (redesign, 2026-10-18).
-    expect(host!.querySelector('[role="group"][aria-label="Tail"]')).toBeNull();
+    expect(host!.querySelector('input[aria-label="Tail Depth"]')).toBeNull();
     const section = host!.querySelector<HTMLElement>('[role="group"][aria-label="In the folds"]')!;
     expect(section.textContent).toBe('Only a folded picture knows its flaps.');
   });
@@ -832,14 +1282,23 @@ describe('DiagramLayersPanel', () => {
     act(() => {
       state().editDiagramAnnotations(stepId, 'Add annotation', (list) => [
         ...list,
-        { id: 'w-1', kind: 'white-arrow', from: [0.1, 0.6], to: [0.5, 0.6], path: [{ at: [0.1, 0.6] }, { at: [0.5, 0.6] }] },
+        {
+          id: 'w-1',
+          kind: 'white-arrow',
+          from: [0.1, 0.6],
+          to: [0.5, 0.6],
+          path: [{ at: [0.1, 0.6] }, { at: [0.5, 0.6] }],
+        },
       ]);
       state().openDiagramStep(stepId, 'annotate');
     });
     act(() => row('White Arrow').click());
-    const options = (group: string) => [...host!.querySelectorAll<HTMLButtonElement>(`[role="group"][aria-label="${group}"] button`)];
+    const options = (group: string) => [
+      ...host!.querySelectorAll<HTMLButtonElement>(`[role="group"][aria-label="${group}"] button`),
+    ];
     // Each option is a small arrow, named for a screen reader.
-    const segment = (group: string, name: string) => options(group).find((option) => option.getAttribute('aria-label') === name)!;
+    const segment = (group: string, name: string) =>
+      options(group).find((option) => option.getAttribute('aria-label') === name)!;
     const checked = (group: string) =>
       options(group)
         .filter((option) => option.getAttribute('aria-pressed') === 'true')
@@ -849,7 +1308,10 @@ describe('DiagramLayersPanel', () => {
     const past = state().diagramHistory.past.length;
     act(() => segment('Width', 'Wide').click());
     act(() => segment('Tail', 'Cleft').click());
-    const white = annotations().find((annotation) => annotation.id === 'w-1') as { width?: string; tail?: string };
+    const white = annotations().find((annotation) => annotation.id === 'w-1') as {
+      width?: string;
+      tail?: string;
+    };
     expect(white).toMatchObject({ width: 'wide', tail: 'cleft' });
     expect(state().diagramHistory.past).toHaveLength(past + 2);
     expect(checked('Width')).toEqual(['Wide']);
@@ -863,20 +1325,27 @@ describe('DiagramLayersPanel', () => {
     act(() => {
       state().editDiagramAnnotations(stepId, 'Add annotation', (list) => [
         ...list,
-        { id: 'w-1', kind: 'white-arrow', from: [0.1, 0.6], to: [0.5, 0.6], path: [{ at: [0.1, 0.6] }, { at: [0.5, 0.6] }] },
+        {
+          id: 'w-1',
+          kind: 'white-arrow',
+          from: [0.1, 0.6],
+          to: [0.5, 0.6],
+          path: [{ at: [0.1, 0.6] }, { at: [0.5, 0.6] }],
+        },
       ]);
       state().openDiagramStep(stepId, 'annotate');
     });
     act(() => row('White Arrow').click());
     const fill = (name: string) =>
-      [...host!.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Fill"] button')].find(
-        (option) => option.getAttribute('aria-label') === name
-      )!;
+      [
+        ...host!.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Fill"] button'),
+      ].find((option) => option.getAttribute('aria-label') === name)!;
     // White, for one that says none.
     expect(fill('White').getAttribute('aria-pressed')).toBe('true');
     const past = state().diagramHistory.past.length;
     act(() => fill('Black').click());
-    const arrow = () => annotations().find((annotation) => annotation.id === 'w-1') as Record<string, unknown>;
+    const arrow = () =>
+      annotations().find((annotation) => annotation.id === 'w-1') as Record<string, unknown>;
     expect(arrow().fill).toBe('black');
     expect(state().diagramHistory.past).toHaveLength(past + 1);
     expect(state().diagramHistory.past.at(-1)?.label).toBe('Change white arrow');
@@ -901,24 +1370,27 @@ describe('DiagramLayersPanel', () => {
       act(() => row('Star').click());
       return stepId;
     }
-    const star = () => annotations().find((annotation) => annotation.id === 's-1') as Record<string, unknown>;
+    const star = () =>
+      annotations().find((annotation) => annotation.id === 's-1') as Record<string, unknown>;
     const fill = (name: string) =>
-      [...host!.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Fill"] button')].find(
-        (option) => option.getAttribute('aria-label') === name
-      )!;
+      [
+        ...host!.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Fill"] button'),
+      ].find((option) => option.getAttribute('aria-label') === name)!;
     const last = () => state().diagramHistory.past.at(-1)?.label;
 
     it('lists it as a star in its own fill, and fills it or empties it with Fill, each one undo step, counted', () => {
       starred();
       tracked.trackDiagramMarkStyled.mockClear();
       // Its glyph in its own fill: an outline, for one that says none.
-      const glyph = () => row('Star').querySelector('[data-glyph-fill]')!.getAttribute('data-glyph-fill');
+      const glyph = () =>
+        row('Star').querySelector('[data-glyph-fill]')!.getAttribute('data-glyph-fill');
       expect(glyph()).toBe('white');
       expect(fill('Outline').getAttribute('aria-pressed')).toBe('true');
-      expect([...host!.querySelectorAll('[role="group"][aria-label="Fill"] button')].map((each) => each.getAttribute('aria-label'))).toEqual([
-        'Filled',
-        'Outline',
-      ]);
+      expect(
+        [...host!.querySelectorAll('[role="group"][aria-label="Fill"] button')].map((each) =>
+          each.getAttribute('aria-label')
+        )
+      ).toEqual(['Filled', 'Outline']);
       const past = state().diagramHistory.past.length;
       act(() => fill('Filled').click());
       expect(star().fill).toBe('black');
@@ -982,7 +1454,8 @@ describe('DiagramLayersPanel', () => {
       act(() => row('Eye').click());
       return stepId;
     }
-    const eye = () => annotations().find((annotation) => annotation.id === 'e-1') as Record<string, unknown>;
+    const eye = () =>
+      annotations().find((annotation) => annotation.id === 'e-1') as Record<string, unknown>;
     const last = () => state().diagramHistory.past.at(-1)?.label;
 
     it('flips it about its centre from its Flip row — Horizontal to 180° less the way it looks, Vertical to its negative — Horizontal named as F’s (R3-9b A)', () => {
@@ -1033,7 +1506,8 @@ describe('DiagramLayersPanel', () => {
       act(() => row(kind === 'oval' ? 'Oval' : 'Rectangle').click());
       return stepId;
     }
-    const shape = () => annotations().find((annotation) => annotation.id === 's-1') as Record<string, unknown>;
+    const shape = () =>
+      annotations().find((annotation) => annotation.id === 's-1') as Record<string, unknown>;
     const last = () => state().diagramHistory.past.at(-1)?.label;
 
     it('lists each by its kind, drawn as itself, and offers no Flip row: a flip of one is only a turn', () => {
@@ -1057,7 +1531,9 @@ describe('DiagramLayersPanel', () => {
       expect(shape().angle).toBe(20);
       expect(shape().size).toEqual([0.3, 0.2]);
       expect(last()).toBe('Rotate annotation');
-      expect(tracked.trackDiagramMarkStyled.mock.calls).toEqual([['rectangle', 'rotation', 'field']]);
+      expect(tracked.trackDiagramMarkStyled.mock.calls).toEqual([
+        ['rectangle', 'rotation', 'field'],
+      ]);
       act(() => rotation.focus());
       setField(rotation, '180');
       act(() => rotation.blur());
@@ -1100,7 +1576,8 @@ describe('DiagramLayersPanel', () => {
     const stepId = annotatedStep();
     act(() => state().openDiagramStep(stepId, 'annotate'));
     host!.remove();
-    const { pendingFieldFocus, requestFieldFocus } = await import('../../diagram/annotate/fieldFocus');
+    const { pendingFieldFocus, requestFieldFocus } =
+      await import('../../diagram/annotate/fieldFocus');
     act(() => {
       state().selectDiagramAnnotation('a-2');
       requestFieldFocus('a-2', 'text');
@@ -1157,8 +1634,10 @@ describe('DiagramLayersPanel', () => {
   });
 
   describe('with Edit Path in hand', () => {
-    const byLabel = (label: string) => host?.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`) ?? null;
-    const arrow = () => annotations()[0] as { id: string; bend?: number; path?: { at: number[]; type?: string }[] };
+    const byLabel = (label: string) =>
+      host?.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`) ?? null;
+    const arrow = () =>
+      annotations()[0] as { id: string; bend?: number; path?: { at: number[]; type?: string }[] };
 
     it('keeps Edit Path in hand to shape what a row selects, offering node verbs only on what it shapes', () => {
       const stepId = annotatedStep();
@@ -1193,7 +1672,10 @@ describe('DiagramLayersPanel', () => {
       expect(host?.textContent).toContain('Node 2 of 3');
       act(() => buttonNamed('Corner').click());
       expect(arrow().path![1]!.type).toBe('corner');
-      expect(buttonNamed('Corner').getAttribute('aria-checked') ?? buttonNamed('Corner').getAttribute('aria-pressed')).toBe('true');
+      expect(
+        buttonNamed('Corner').getAttribute('aria-checked') ??
+          buttonNamed('Corner').getAttribute('aria-pressed')
+      ).toBe('true');
       act(() => byLabel('Next Node')!.click());
       expect(host?.textContent).toContain('Node 3 of 3');
       // An end has no type to have.
@@ -1213,13 +1695,27 @@ describe('DiagramLayersPanel', () => {
 });
 
 describe('an x-ray’s rows (Revision 3, 18e)', () => {
-  const xray: KnownDiagramAnnotation = { id: 'xray', kind: 'x-ray', from: [0.45, 0.6], to: [0.45, 0.6], radius: 0.08, depth: 2 };
+  const xray: KnownDiagramAnnotation = {
+    id: 'xray',
+    kind: 'x-ray',
+    from: [0.45, 0.6],
+    to: [0.45, 0.6],
+    radius: 0.08,
+    depth: 2,
+  };
 
   /** Zach's crane, step 22 (`zoom.fixtures.ts`), open in Annotate with `marks`, the first selected. */
-  function crane(marks: KnownDiagramAnnotation[] = [xray], step: DiagramStep = craneStep('S.none')) {
+  function crane(
+    marks: KnownDiagramAnnotation[] = [xray],
+    step: DiagramStep = craneStep('S.none')
+  ) {
     act(() => {
       useWorkspaceStore.setState({
-        diagram: insertSteps(createDiagram({ title: 'Crane' }), [{ ...step, annotations: marks, annotatedPictureKey: step.picture!.key }], 0),
+        diagram: insertSteps(
+          createDiagram({ title: 'Crane' }),
+          [{ ...step, annotations: marks, annotatedPictureKey: step.picture!.key }],
+          0
+        ),
       });
       state().openDiagramStep(step.id, 'annotate');
       state().selectDiagramAnnotation(marks[0]!.id);
@@ -1253,7 +1749,9 @@ describe('an x-ray’s rows (Revision 3, 18e)', () => {
     const step = craneStep('S.none');
     const steps = xrayStepsIn(step, xray)!;
     crane([{ ...xray, depth: steps + 3 }], step);
-    expect(host!.querySelector('[data-x-ray-fewer]')!.textContent).toBe(`Only ${steps} layers to take away here`);
+    expect(host!.querySelector('[data-x-ray-fewer]')!.textContent).toBe(
+      `Only ${steps} layers to take away here`
+    );
     // Its Depth visited and left as it stands rewrites nothing: the depth asked for is kept, and its notice (review of 18e).
     const past = state().diagramHistory.past.length;
     tracked.trackDiagramMarkStyled.mockClear();
@@ -1262,14 +1760,25 @@ describe('an x-ray’s rows (Revision 3, 18e)', () => {
     expect(marks()[0]!.depth).toBe(steps + 3);
     expect(state().diagramHistory.past).toHaveLength(past);
     expect(host!.querySelector('[data-x-ray-fewer]')).not.toBeNull();
-    expect(tracked.trackDiagramMarkStyled).not.toHaveBeenCalledWith('x_ray', 'depth', expect.anything());
+    expect(tracked.trackDiagramMarkStyled).not.toHaveBeenCalledWith(
+      'x_ray',
+      'depth',
+      expect.anything()
+    );
   });
 
   it('says when its window has nothing to take away: no layer in it lies over another (review of 18e, 18g)', () => {
-    const off: KnownDiagramAnnotation = { ...xray, from: [0.02, 0.02], to: [0.02, 0.02], radius: 0.01 };
+    const off: KnownDiagramAnnotation = {
+      ...xray,
+      from: [0.02, 0.02],
+      to: [0.02, 0.02],
+      radius: 0.01,
+    };
     expect(xrayStepsIn(craneStep('S.none'), off)).toBe(0);
     crane([off]);
-    expect(host!.querySelector('[data-x-ray-empty]')!.textContent).toBe('Nothing to take away in this window');
+    expect(host!.querySelector('[data-x-ray-empty]')!.textContent).toBe(
+      'Nothing to take away in this window'
+    );
     expect(host!.querySelector('[data-x-ray-fewer]')).toBeNull();
     crane();
     expect(host!.querySelector('[data-x-ray-empty]')).toBeNull();
@@ -1277,10 +1786,14 @@ describe('an x-ray’s rows (Revision 3, 18e)', () => {
 
   it('offers its Point row in its own words: Auto, the window’s centre; Pick, the point its peeling starts at (18g)', () => {
     crane();
-    const rule = [...host!.querySelectorAll<HTMLElement>('[title]')].find((each) => each.textContent === 'Auto')!;
+    const rule = [...host!.querySelectorAll<HTMLElement>('[title]')].find(
+      (each) => each.textContent === 'Auto'
+    )!;
     expect(rule.title).toBe('The window’s centre');
     // Its row is named for a point, not Enlarge's "Anchor" — in Japanese, Chinese and Korean "anchor face" (18f).
-    expect(rule.closest('[data-field-row]')!.querySelector('[data-field-label]')!.textContent).toBe('Point');
+    expect(rule.closest('[data-field-row]')!.querySelector('[data-field-label]')!.textContent).toBe(
+      'Point'
+    );
     const pick = host!.querySelector<HTMLElement>('[data-zoom-action="pick-anchor"]')!;
     expect(pick.title).toBe('Choose the point on the canvas where peeling starts');
     // While picking, it asks for a point, not a face.
@@ -1292,7 +1805,9 @@ describe('an x-ray’s rows (Revision 3, 18e)', () => {
     // Picked: Reset, back to the window's centre, one undo step, counted.
     act(() => {
       state().editDiagramAnnotations(state().diagramSelectedStepId!, 'Change X-ray', (list) =>
-        list.map((each) => (each.id === 'xray' ? { ...each, anchor: [0, 0] as [number, number] } : each))
+        list.map((each) =>
+          each.id === 'xray' ? { ...each, anchor: [0, 0] as [number, number] } : each
+        )
       );
     });
     const reset = host!.querySelector<HTMLElement>('[data-zoom-action="reset-anchor"]')!;
@@ -1314,11 +1829,15 @@ describe('an x-ray’s rows (Revision 3, 18e)', () => {
       expect(host!.querySelector('[data-zoom-action="pick-anchor"]')).toBeNull();
       act(() => {
         state().editDiagramAnnotations(state().diagramSelectedStepId!, 'Change X-ray', (list) =>
-          list.map((each) => (each.id === 'xray' ? { ...each, anchor: [0, 0] as [number, number] } : each))
+          list.map((each) =>
+            each.id === 'xray' ? { ...each, anchor: [0, 0] as [number, number] } : each
+          )
         );
       });
       expect(host!.querySelector('[data-zoom-action="pick-anchor"]')).toBeNull();
-      expect(host!.querySelector<HTMLElement>('[data-zoom-action="reset-anchor"]')!.title).toBe('Start peeling at the window’s centre again');
+      expect(host!.querySelector<HTMLElement>('[data-zoom-action="reset-anchor"]')!.title).toBe(
+        'Start peeling at the window’s centre again'
+      );
     } finally {
       vi.unstubAllGlobals();
     }
@@ -1326,9 +1845,13 @@ describe('an x-ray’s rows (Revision 3, 18e)', () => {
 
   it('keeps an enlarge area’s Anchor row in its own words: the backmost face outside the frame', () => {
     crane([{ id: 'area', kind: 'zoom', from: [0.45, 0.6], to: [0.45, 0.6], radius: 0.1 }]);
-    const rule = [...host!.querySelectorAll<HTMLElement>('[title]')].find((each) => each.textContent === 'Auto')!;
+    const rule = [...host!.querySelectorAll<HTMLElement>('[title]')].find(
+      (each) => each.textContent === 'Auto'
+    )!;
     expect(rule.title).toBe('The backmost face outside the frame');
-    expect(rule.closest('[data-field-row]')!.querySelector('[data-field-label]')!.textContent).toBe('Anchor');
+    expect(rule.closest('[data-field-row]')!.querySelector('[data-field-label]')!.textContent).toBe(
+      'Anchor'
+    );
     const pick = host!.querySelector<HTMLElement>('[data-zoom-action="pick-anchor"]')!;
     expect(pick.title).toBe('Choose the face the frame is anchored to on the canvas');
     act(() => pick.click());
@@ -1341,13 +1864,20 @@ describe('an x-ray’s rows (Revision 3, 18e)', () => {
   it('holds its rows on a picture with no layers to x-ray, or one that needs a Refresh first, saying why (R3-18b A)', () => {
     const step = craneStep('S.none');
     if (step.source?.kind !== 'cp') throw new Error('a linked step');
-    crane([xray], { ...step, source: { ...step.source, render: { mode: 'crease-pattern', rotationDeg: 0 } } });
+    crane([xray], {
+      ...step,
+      source: { ...step.source, render: { mode: 'crease-pattern', rotationDeg: 0 } },
+    });
     expect(depth().disabled).toBe(true);
-    expect(host!.querySelector('[data-x-ray-held]')!.textContent).toBe('This picture has no layers to x-ray');
+    expect(host!.querySelector('[data-x-ray-held]')!.textContent).toBe(
+      'This picture has no layers to x-ray'
+    );
     // Its faces never kept, and no pattern open to fold them from: a Refresh.
     crane([xray], craneStep('S.none', { faces: false }));
     expect(depth().disabled).toBe(true);
-    expect(host!.querySelector('[data-x-ray-held]')!.textContent).toBe('Refresh step 1 to x-ray it');
+    expect(host!.querySelector('[data-x-ray-held]')!.textContent).toBe(
+      'Refresh step 1 to x-ray it'
+    );
     // Shown as its flat fold again, with its faces: as before.
     crane([xray]);
     expect(depth().disabled).toBe(false);
@@ -1359,7 +1889,11 @@ describe('an x-ray’s rows (Revision 3, 18e)', () => {
     // fetched (`fetch`), as an x-ray laid or pasted on it fetches them.
     act(() =>
       useWorkspaceStore.setState({
-        oristudioCpDocument: { handle: 1, document: cpDocument(), geometry: null } as unknown as OristudioCpDocumentState,
+        oristudioCpDocument: {
+          handle: 1,
+          document: cpDocument(),
+          geometry: null,
+        } as unknown as OristudioCpDocumentState,
       })
     );
     const older = crane([xray], craneStep('S.none', { faces: false }));
@@ -1374,7 +1908,9 @@ describe('an x-ray’s rows (Revision 3, 18e)', () => {
       useWorkspaceStore.setState({
         diagram: {
           ...state().diagram!,
-          steps: stepsIn(state().diagram!).map((step) => (step.id === older.id ? { ...step, picture: faced.picture } : step)),
+          steps: stepsIn(state().diagram!).map((step) =>
+            step.id === older.id ? { ...step, picture: faced.picture } : step
+          ),
         },
         diagramPaperFacesFetching: {},
       });
@@ -1384,6 +1920,8 @@ describe('an x-ray’s rows (Revision 3, 18e)', () => {
     // A fetch that ended without them leaves a Refresh to say.
     crane([xray], craneStep('S.none', { faces: false }));
     expect(depth().disabled).toBe(true);
-    expect(host!.querySelector('[data-x-ray-held]')!.textContent).toBe('Refresh step 1 to x-ray it');
+    expect(host!.querySelector('[data-x-ray-held]')!.textContent).toBe(
+      'Refresh step 1 to x-ray it'
+    );
   });
 });

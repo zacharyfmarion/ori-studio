@@ -25,7 +25,12 @@ import type { FoldRailItemId } from './foldToolCatalog';
  * Fold has no usage to rank yet, as Edit's defaults were ranked. Four, which is
  * {@link FOLD_TOOLBAR_FAVORITE_LIMIT}, so the shipped set fills the bar.
  */
-export const FOLD_DEFAULT_FAVORITE_IDS: readonly FoldRailItemId[] = ['valley', 'mountain', 'precrease', 'turn-over'];
+export const FOLD_DEFAULT_FAVORITE_IDS: readonly FoldRailItemId[] = [
+  'valley',
+  'mountain',
+  'precrease',
+  'turn-over',
+];
 
 /**
  * How many favorites the phone's bottom bar shows: Edit's five
@@ -76,6 +81,8 @@ export function foldFavoriteItems(
   groups: readonly FoldRailGroup[],
   ids: readonly FoldRailItemId[]
 ): FoldRailItem[] {
-  const byId = new Map(groups.flatMap((group) => group.items.map((item) => [item.id, item] as const)));
+  const byId = new Map(
+    groups.flatMap((group) => group.items.map((item) => [item.id, item] as const))
+  );
   return ids.flatMap((id) => byId.get(id) ?? []);
 }

@@ -23,6 +23,8 @@ oristudio-cp-compiler = { path = "../../../crates/oristudio-cp-compiler" }
 treemaker-fold = { path = "../../../crates/treemaker-fold" }
 serde.workspace = true
 serde_json.workspace = true
+# The path a file is saved to arrives in a header, which is ASCII.
+percent-encoding = "2"
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 # Opens an external link in the system browser. The webview ignores a request

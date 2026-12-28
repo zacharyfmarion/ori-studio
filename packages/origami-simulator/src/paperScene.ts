@@ -23,9 +23,12 @@ import {
 import { buildBsp, traverseBsp, type BspItem, type Vec3 } from './bsp.js';
 import { findVisiblePieces, type DrawnPiece } from './hiddenPieces.js';
 import { coplanarRuns, outlineOf, sourceFaceGroups, type RunPiece } from './coplanarRuns.js';
-import { shadeFor, type Vec3Like } from './shading.js';
+import { shadeFor, shownNormal, type Vec3Like } from './shading.js';
+import { linesAsLateAsUncovered, type DrawShape } from './lineDrawOrder.js';
 import { EDGE_CODE } from './edgeCodes.js';
 import { EDGE_BOUNDARY_A, EDGE_BOUNDARY_B, edgeBoundaryFlags } from './edgeBoundary.js';
+import { creaseRunAt, type CreaseRun } from './creaseRuns.js';
+import { withVirtualVertices } from './auxOverlay.js';
 import {
   CREASE_DEPTH_BIAS_NDC,
   collectCreases,
@@ -49,7 +52,9 @@ export type ScenePoint = [number, number];
  * pens; a References step and a Diagram step's annotations emit them.
  * `'diagram-hidden'` is a diagram's hidden line, an edge behind the layers in
  * front of it (the "X-ray" line), drawn in the edge's pen, dotted; only a
- * Diagram step's annotations emit it.
+ * Diagram step's annotations emit it. `'diagram-mountain-hidden'` /
+ * `'diagram-valley-hidden'` are an instruction where it lies behind them, drawn
+ * in its own diagram-crease pen, dotted; they emit those too.
  */
 export type PaperLineRole =
   | 'edge'
@@ -58,6 +63,8 @@ export type PaperLineRole =
   | 'diagram-mountain'
   | 'diagram-valley'
   | 'diagram-hidden'
+  | 'diagram-mountain-hidden'
+  | 'diagram-valley-hidden'
   | 'aux';
 
 export type PaperSide = 'front' | 'back';
@@ -87,6 +94,14 @@ export interface PaperFaceItem {
   hidden: boolean;
   /** See {@link PaperLineItem.group}. */
   group?: string;
+  /**
+   * The piece lies where its face's clip reaches: on the positive side of
+   * the plane a producer was asked to cut that face at, as the face shader's
+   * clipped tint cuts it (a fold's moving side, cut at the fold line). A
+   * painter's per-face ink may tint it apart from the rest of its face.
+   * Absent on every other piece, and on every scene a file holds.
+   */
+  clipped?: boolean;
 }
 
 export interface PaperLineItem {
@@ -113,6 +128,14 @@ export interface PaperLineItem {
    */
   whole?: PaperLineWhole;
   /**
+   * The crease an aux line is a piece of, seen from `whole`, or from the line
+   * where that is absent: how far it goes on past either end, however the paper
+   * bends there. For a producer that knows; absent, the crease is what the
+   * scene's lines make up end to end. Never on a line a file holds, which
+   * states a crease those lines would not make up as its `whole`.
+   */
+  run?: CreaseRun;
+  /**
    * Whether each end continues into another line of the scene — the rest of
    * its own crease past a cut, or another crease or edge meeting it at a
    * vertex — where the painter joins the two rather than capping the end. A
@@ -121,6 +144,13 @@ export interface PaperLineItem {
    * the line's own and take its pen's cap.
    */
   joined?: [boolean, boolean];
+  /**
+   * Where the painter centres its pen's dash on it: `dot`, on the dot of a
+   * pen that has one — a mountain pen's 8:2:1:2 — rather than on its first
+   * dash. A short mountain line run on to show its pattern is, where centred
+   * on a dash it would put its dot on one of its own ends. Absent, on a dash.
+   */
+  dashCentre?: 'dot';
   /** The face the line is drawn on, when one is known. */
   face?: number;
   hidden: boolean;
@@ -200,6 +230,8 @@ export interface MeshToPaperSceneOptions {
   lighting?: boolean;
   /** View-space light direction (x right, y up, z toward the eye). Unlit when absent. */
   lightDir?: Vec3Like;
+  /** How much of the shading band the light applies (`shadeFor`'s strength); absent is the full band. */
+  lightStrength?: number;
   /**
    * Source face per triangle of `faceIndices`. Absent, triangles joined by a
    * facet edge are one face (`sourceFaceGroups`).
@@ -300,7 +332,9 @@ export function meshToPaperScene(
   const lineWidth = Math.max(0, options.lineWidth ?? DEFAULT_LINE_WIDTH);
   const layers = options.layers;
   const perspective = options.perspective ?? true;
-  const projected = projectVertices(positions, camera, { perspective });
+  const projected = projectVertices(withVirtualVertices(positions, topology.virtual), camera, {
+    perspective,
+  });
   // Where the tree cuts: see the note above. Under `layers` a crease has no
   // nudge — it belongs to a layer of the plane it lies in, and its order there
   // says which.
@@ -318,8 +352,8 @@ export function meshToPaperScene(
       ? []
       : collectCreases(topology, projected, (code) => code <= EDGE_CODE.aux);
   const attributes = triangleAttributes(triangles, topology, projected, options);
-  const byEdge = trianglesByEdge(triangles);
-  const faceOfLine = lineFaces(creases, triangles, attributes, byEdge);
+  const owners = creaseOwners(creases, triangles, topology.edgeTriangles);
+  const faceOfLine = lineFaces(owners, triangles, attributes);
   const boundary = edgeBoundaryFlags(topology, projected.count);
   // How many drawn lines end at each vertex: an end another one shares is a
   // joint, not an end of the line.
@@ -366,21 +400,50 @@ export function meshToPaperScene(
     ? buildBsp(items, { edgeInk: 0, eye, coplanarEps: layers.coplanarEps, orderBeforeKind: true })
     : buildBsp(items, { edgeInk: lineWidth / 2, eye });
   const traversed = traverseBsp(tree, eye);
-  const pieces = (
+  // Under `layers` a crease first follows its own face's piece. Then every
+  // line is drawn as late as nothing covers it, as the GPU draws its creases
+  // after the paper (see `lineDrawOrder.ts`) — except that under `layers` a
+  // line stays under every face parallel to its own (the triangles it lies
+  // on, `creaseOwners`): a plane's stack of layers lies exactly over itself,
+  // so a line on a buried layer touches the faces that bury it without being
+  // covered by them, and only the kernel's order (or, a hair apart, the
+  // tree's) says which is on top. Past the faces of other planes — across a
+  // bend, or meeting it at a vertex — it goes as in a simulated mesh, which
+  // has no such stacks.
+  const ordered = (
     layers
       ? creasesAfterOwnFace(
           traversed,
           {
             faceOf: (piece) => attributes[piece.ref]!.face,
-            ownersOf: (crease) => {
-              const { from, to } = creases[crease.ref]!;
-              return byEdge.get(vertexKey(from, to)) ?? [];
-            },
+            ownersOf: (crease) => owners[crease.ref]!,
           },
           layers.coplanarEps
         )
       : traversed
   ).map((item) => ({ item, screen: item.points.map(toScreen) }));
+  const normals = triangleNormals(triangles, projected);
+  const pieces = linesAsLateAsUncovered(
+    ordered,
+    ({ item, screen }): DrawShape =>
+      item.kind === 1
+        ? { kind: 'line', a: screen[0]!, b: screen[1]! }
+        : { kind: 'face', rings: [screen], group: attributes[item.ref]!.face },
+    {
+      // The widest pen, which is wider than the seam: a face no nearer a line
+      // than that reaches none of its ink, and the line can go before it
+      // without splitting the face it is a piece of.
+      reach: lineWidth,
+      ...(layers
+        ? {
+            stays: (line, face) =>
+              owners[ordered[line]!.item.ref]!.some((owner) =>
+                normals.parallel(owner, ordered[face]!.item.ref)
+              ),
+          }
+        : {}),
+    }
+  );
   // A vertex where the tree cut — what an uncut end of a crease piece still
   // carries verbatim, whichever space the cut was made in.
   const vertexAt = (vertex: number): Vec3 => cutPoints([vertex], true)[0]!;
@@ -395,12 +458,10 @@ export function meshToPaperScene(
     options.markHidden === false
       ? null
       : findVisiblePieces(
-          pieces.map(
-            ({ item, screen }): DrawnPiece => ({
-              points: screen,
-              strokeWidth: item.kind === 1 ? lineWidth : 0,
-            })
-          ),
+          pieces.map(({ item, screen }): DrawnPiece => ({
+            points: screen,
+            strokeWidth: item.kind === 1 ? lineWidth : 0,
+          })),
           {
             minX: bounds.minX - lineWidth,
             minY: bounds.minY - lineWidth,
@@ -495,6 +556,7 @@ export function meshToPaperScene(
         vertexAt,
         toScreen,
         boundary,
+        topology.auxRuns,
         linesAt,
         faceOfLine[item.ref],
         isHidden
@@ -506,6 +568,28 @@ export function meshToPaperScene(
 }
 
 /**
+ * A simulated mesh's scene with every line drawn as late as nothing covers
+ * it, as {@link meshToPaperScene} draws them now: for a scene stored before it
+ * did, whose faces still paint over the lines they only touch. Its faces are
+ * read as the merged rings they are now, and its markup keeps its place, with
+ * no line moved past it. A line such a capture marked buried and dropped,
+ * painted over on both sides by the faces it ran between, stays gone.
+ */
+export function withLinesDrawnLate(scene: PaperScene): PaperScene {
+  const items = linesAsLateAsUncovered(scene.items, (item): DrawShape => {
+    switch (item.kind) {
+      case 'line':
+        return { kind: 'line', a: item.a, b: item.b };
+      case 'face':
+        return { kind: 'face', rings: item.rings };
+      default:
+        return { kind: 'fixed' };
+    }
+  });
+  return { ...scene, items };
+}
+
+/**
  * Each crease moved to follow the piece of its own triangle, where the tree
  * drew that piece after it. Everything else keeps its order.
  *
@@ -513,10 +597,10 @@ export function meshToPaperScene(
  * tree files it under whichever plane's node it reaches first. Filed under the
  * neighbour's, it is drawn before its own face, whose antialiased edge then
  * covers half its ink — the thin-line fault the GPU avoids by drawing each
- * plane's creases after that plane's paper. Its own triangle is the one that
- * shares its two vertices — by index, not position: a buried layer's crease
- * sits at the same coordinates as the layer over it, and must not follow that
- * one — and the piece of it the crease lies on is the piece that still holds
+ * plane's creases after that plane's paper. Its own triangle is one it lies on
+ * (`creaseOwners`) — by index, not position: a buried layer's crease sits at
+ * the same coordinates as the layer over it, and must not follow that one —
+ * and the piece of it the crease lies on is the piece that still holds
  * both endpoints, since a cut leaves the same crossing on the face's edge as
  * on the crease. The crease goes after that piece's run of its face, so a
  * face's pieces stay consecutive for the merge, and lands over nothing the
@@ -528,7 +612,7 @@ function creasesAfterOwnFace(
   mesh: {
     /** The source face of a face piece. */
     faceOf: (piece: BspItem) => number;
-    /** The triangles (face `ref`s) that share both vertices of a crease piece. */
+    /** The triangles (face `ref`s) a crease piece lies on: see `creaseOwners`. */
     ownersOf: (crease: BspItem) => readonly number[];
   },
   eps: number
@@ -591,6 +675,45 @@ function creasesAfterOwnFace(
     if (following) out.push(...following);
   });
   return out;
+}
+
+/**
+ * How far from parallel two triangles may be and still be one stack's, in
+ * radians: far past float rounding and the kernel's own angle tolerance
+ * (1e-7), and far below any fold a picture shows as a bend.
+ */
+const PARALLEL_RADIANS = 1e-3;
+
+/**
+ * Whether two triangles lie in parallel planes, by their view-space normals —
+ * whole triangles rather than the pieces the tree cut, which can be slivers
+ * with no steady plane of their own. Read once per triangle.
+ */
+function triangleNormals(
+  triangles: readonly Triangle[],
+  projected: ProjectedVertices
+): { parallel: (a: number, b: number) => boolean } {
+  const unit = new Map<number, Vec3 | null>();
+  const normalOf = (index: number): Vec3 | null => {
+    if (unit.has(index)) return unit.get(index)!;
+    const triangle = triangles[index];
+    let normal: Vec3 | null = null;
+    if (triangle) {
+      const [x, y, z] = viewNormal(triangle, projected);
+      const length = Math.hypot(x, y, z);
+      if (length > 0) normal = [x / length, y / length, z / length];
+    }
+    unit.set(index, normal);
+    return normal;
+  };
+  const cos = Math.cos(PARALLEL_RADIANS);
+  return {
+    parallel(a, b) {
+      const u = normalOf(a);
+      const v = normalOf(b);
+      return u !== null && v !== null && Math.abs(u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) >= cos;
+    },
+  };
 }
 
 /**
@@ -666,7 +789,13 @@ function triangleAttributes(
       : triangle.winding >= 0
         ? 'front'
         : 'back',
-    shade: lightDir ? shadeFor(viewNormal(triangle, projected), lightDir) : 1,
+    shade: lightDir
+      ? shadeFor(
+          shownNormal(viewNormal(triangle, projected), triangle.winding),
+          lightDir,
+          options.lightStrength
+        )
+      : 1,
   }));
 }
 
@@ -689,20 +818,41 @@ function trianglesByEdge(triangles: readonly Triangle[]): Map<string, number[]> 
 }
 
 /**
- * The face each crease is drawn on: of the triangles that share its edge, the
- * one nearer the eye — the face whose edge the line is painted over, since
- * the line is nudged toward the eye past it. Undefined for an edge no drawn
- * triangle owns. Index-aligned with `creases`.
+ * The drawn triangles each crease lies on, index-aligned with `creases`: the
+ * ones that share its edge or, for a line on ends of its own, the one recorded
+ * for it (`edgeTriangles`). Empty for an edge no drawn triangle owns: under
+ * `layers`, only a face that covers such a line keeps it under.
  */
-function lineFaces(
+function creaseOwners(
   creases: readonly Crease[],
   triangles: readonly Triangle[],
-  attributes: readonly TriangleAttributes[],
-  byEdge: ReadonlyMap<string, readonly number[]>
-): Array<number | undefined> {
+  edgeTriangles: ArrayLike<number> | undefined
+): ReadonlyArray<readonly number[]> {
+  const byEdge = trianglesByEdge(triangles);
+  const collected = new Map<number, number>();
+  if (edgeTriangles) triangles.forEach((triangle, index) => collected.set(triangle.source, index));
   return creases.map((crease) => {
+    const own = edgeTriangles?.[crease.edge] ?? -1;
+    if (own < 0) return byEdge.get(vertexKey(crease.from, crease.to)) ?? [];
+    const index = collected.get(own);
+    return index === undefined ? [] : [index];
+  });
+}
+
+/**
+ * The face each crease is drawn on: of the triangles it lies on, the one
+ * nearer the eye — the face whose edge the line is painted over, since the
+ * line is nudged toward the eye past it. Undefined for an edge no drawn
+ * triangle owns. Index-aligned with `owners`.
+ */
+function lineFaces(
+  owners: ReadonlyArray<readonly number[]>,
+  triangles: readonly Triangle[],
+  attributes: readonly TriangleAttributes[]
+): Array<number | undefined> {
+  return owners.map((list) => {
     let nearest: { depth: number; face: number } | undefined;
-    for (const index of byEdge.get(vertexKey(crease.from, crease.to)) ?? []) {
+    for (const index of list) {
       const depth = triangles[index]!.depth;
       if (!nearest || depth > nearest.depth) nearest = { depth, face: attributes[index]!.face };
     }
@@ -736,6 +886,7 @@ function lineItem(
   vertexAt: (vertex: number) => Vec3,
   toScreen: (point: Vec3) => ScenePoint,
   boundary: Uint8Array,
+  auxRuns: Float32Array | undefined,
   linesAt: Uint32Array,
   face: number | undefined,
   hidden: boolean
@@ -780,6 +931,7 @@ function lineItem(
     b: screen[1]!,
     onBoundary: [ownsA && onBoundary[0], ownsB && onBoundary[1]],
     ...(whole ? { whole } : {}),
+    ...(auxRuns && role === 'aux' ? { run: creaseRunAt(auxRuns, crease.edge) } : {}),
     ...(joined[0] || joined[1] ? { joined } : {}),
     ...(face === undefined ? {} : { face }),
     hidden,

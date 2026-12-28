@@ -6,6 +6,7 @@ export function ToggleRow({
   label,
   help,
   note,
+  noteKind,
   checked,
   inherited,
   disabled,
@@ -17,9 +18,15 @@ export function ToggleRow({
 }: {
   label: string;
   help?: string;
-  /** Why the switch cannot be switched now, under its label, read with it (`FieldRow.note`). */
+  /** Why the switch cannot be switched now, or what it came to, under its label, read with it (`FieldRow.note`). */
   note?: string;
-  checked: boolean;
+  /**
+   * What the note says (`FieldRow.noteKind`). An empty `status` keeps its
+   * line, for one that comes and goes with the switch.
+   */
+  noteKind?: 'reason' | 'status';
+  /** On, off, or `mixed` where the row stands for several things that differ (`Toggle`). */
+  checked: boolean | 'mixed';
   /**
    * The value the row would show once reset — what it follows while nothing
    * is set. A toggle has no reset button (see `FieldRow`), so while `onReset`
@@ -49,6 +56,7 @@ export function ToggleRow({
       help={help}
       noteId={noteId}
       note={note}
+      noteKind={noteKind}
       overridable={inherited !== undefined}
       kind="toggle"
       disabled={disabled}

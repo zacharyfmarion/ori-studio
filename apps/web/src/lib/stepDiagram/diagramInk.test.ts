@@ -289,7 +289,9 @@ describe('the existing crease as the paper style’s aux pen', () => {
       dashedValley['fold-valley'].dash!.map((run) => run / dashedValley['fold-valley'].width)
     ).toEqual([4, 2]);
     // The dash slots follow the pens: the fold valley's is the style's, the fold mountain's solid.
-    expect(diagramDashPatterns(1, dashedValley)[diagramDashSlot('fold-valley') - 1]!.length).toBe(2);
+    expect(diagramDashPatterns(1, dashedValley)[diagramDashSlot('fold-valley') - 1]!.length).toBe(
+      2
+    );
     expect(diagramDashPatterns(1, dashedValley)[diagramDashSlot('fold-mountain') - 1]).toEqual([]);
   });
 
@@ -298,10 +300,22 @@ describe('the existing crease as the paper style’s aux pen', () => {
   it('draws a step’s fold in the diagram-crease pens and a pattern’s line in the fold pens', () => {
     const pens = cardDiagramPens(APART);
     const at = (width: number) => (1.2 * width) / APART.edges.width;
-    expect(pens.mountain).toEqual({ width: at(1.2), dash: [5, 1, 1, 1].map((r) => r * at(1.2)), cap: 'butt' });
-    expect(pens.valley).toEqual({ width: at(1.5), dash: [6, 3].map((r) => r * at(1.5)), cap: 'butt' });
+    expect(pens.mountain).toEqual({
+      width: at(1.2),
+      dash: [5, 1, 1, 1].map((r) => r * at(1.2)),
+      cap: 'butt',
+    });
+    expect(pens.valley).toEqual({
+      width: at(1.5),
+      dash: [6, 3].map((r) => r * at(1.5)),
+      cap: 'butt',
+    });
     expect(pens['fold-mountain']).toEqual({ width: at(0.5), cap: 'round' });
-    expect(pens['fold-valley']).toEqual({ width: at(0.6), dash: [2, 1].map((r) => r * at(0.6)), cap: 'round' });
+    expect(pens['fold-valley']).toEqual({
+      width: at(0.6),
+      dash: [2, 1].map((r) => r * at(0.6)),
+      cap: 'round',
+    });
     // A pinch takes only its colour from the pens: its weight is the table's.
     expect(pens['pinch-mountain']).toEqual(DIAGRAM_LINE_INK['pinch-mountain']);
   });

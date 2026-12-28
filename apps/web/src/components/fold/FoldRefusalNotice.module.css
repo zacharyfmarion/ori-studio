@@ -8,3 +8,9 @@
 .text {
   margin: 2px 0 0;
 }
+
+/* How to try the line again: muted, a step below the sentence. */
+.retry {
+  margin: 4px 0 0;
+  color: var(--text-tertiary);
+}

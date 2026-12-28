@@ -24,7 +24,11 @@ function maskOf(count: number, nodes: readonly number[]): Uint8Array {
 /** Drive the fold the way the app plays it: small target steps, each settled a little. */
 function ramp(solver: ReferenceSolver, from: number, to: number): void {
   const direction = Math.sign(to - from);
-  for (let percent = from; direction > 0 ? percent <= to : percent >= to; percent += 5 * direction) {
+  for (
+    let percent = from;
+    direction > 0 ? percent <= to : percent >= to;
+    percent += 5 * direction
+  ) {
     solver.setFoldPercent(percent);
     solver.step(150);
   }
@@ -46,7 +50,11 @@ function normalAngle(positions: Float32Array, a: number[], b: number[]): number 
     const r = nodeOf(positions, k!);
     const u = [q[0]! - p[0]!, q[1]! - p[1]!, q[2]! - p[2]!];
     const v = [r[0]! - p[0]!, r[1]! - p[1]!, r[2]! - p[2]!];
-    const n = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
+    const n = [
+      u[1]! * v[2]! - u[2]! * v[1]!,
+      u[2]! * v[0]! - u[0]! * v[2]!,
+      u[0]! * v[1]! - u[1]! * v[0]!,
+    ];
     const length = Math.hypot(n[0]!, n[1]!, n[2]!);
     return n.map((c) => c / length);
   };

@@ -9,8 +9,14 @@ import { stepById, type DiagramDocument, type DiagramStep } from '../document/di
 import { placementBlocker, placeOffset } from '../document/stepPlace';
 import type { PreparedDiagramPages } from './diagramPages';
 import type { LayoutCell } from './diagramPageLayout';
-import { captionStart, resizedCaption, type CaptionGrip, type CaptionResize, type CaptionStart } from './captionMeasure';
-import { partBox, pageOffset, type PagePart } from './pagePlacement';
+import {
+  captionStart,
+  resizedCaption,
+  type CaptionGrip,
+  type CaptionResize,
+  type CaptionStart,
+} from './captionMeasure';
+import { partAt, partBox, pageOffset, type PagePart } from './pagePlacement';
 import { commitPlacement, commitZoomSize } from './placementActions';
 import { previewPlacement } from './placementPreview';
 import { registerPlacementKeys } from './placementGestures';
@@ -75,7 +81,12 @@ interface HeldPress {
   last?: DragPoint;
   released?: boolean;
 }
-const dragPoint = ({ clientX, clientY, shiftKey, altKey }: DragPoint): DragPoint => ({ clientX, clientY, shiftKey, altKey });
+const dragPoint = ({ clientX, clientY, shiftKey, altKey }: DragPoint): DragPoint => ({
+  clientX,
+  clientY,
+  shiftKey,
+  altKey,
+});
 const NUDGE_DELAY = 220;
 /** How far a press travels before it is a drag, in screen px. */
 const DRAG_SLOP_PX = 4;
@@ -128,7 +139,11 @@ function focusStep(event: ReactPointerEvent<HTMLElement>, page: HTMLElement, ste
  * release commits the width — with the left grip's move of the caption that
  * keeps its right edge — as one undo entry.
  */
-export function usePagePlacement(pages: PreparedDiagramPages | null, space: boolean, failed = false) {
+export function usePagePlacement(
+  pages: PreparedDiagramPages | null,
+  space: boolean,
+  failed = false
+) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const live = useRef<Draft | null>(null);
   const held = useRef<HeldPress | null>(null);
@@ -152,8 +167,16 @@ export function usePagePlacement(pages: PreparedDiagramPages | null, space: bool
   };
   /** What a draft leaves once nothing of it is left to commit: the nudges it committed, until the pages catch up. */
   const holding = (current: Draft): Draft | null =>
-    current.committed && !latest.current.failed && latest.current.pages?.document !== current.document
-      ? { ...current, dx: current.committed.dx, dy: current.committed.dy, factor: 1, pending: current.document }
+    current.committed &&
+    !latest.current.failed &&
+    latest.current.pages?.document !== current.document
+      ? {
+          ...current,
+          dx: current.committed.dx,
+          dy: current.committed.dy,
+          factor: 1,
+          pending: current.document,
+        }
       : null;
   const drop = () => {
     if (held.current) {
@@ -202,7 +225,10 @@ export function usePagePlacement(pages: PreparedDiagramPages | null, space: bool
           step.id,
           { textWidth: pin, ...(across !== 0 ? { text: placeOffset([x + across, y]) } : {}) },
           'drag',
-          { loadId: current.loadId, grip: current.pointer?.caption === 'bottom' ? 'lines' : 'width' },
+          {
+            loadId: current.loadId,
+            grip: current.pointer?.caption === 'bottom' ? 'lines' : 'width',
+          }
         );
       } else if (current.pointer?.size) {
         const scale = current.cell.mmPerUnit ?? current.cell.frameMm;
@@ -211,7 +237,7 @@ export function usePagePlacement(pages: PreparedDiagramPages | null, space: bool
             step.id,
             clampZoomSize((zoomSizeFrom(step, current.cell) ?? ZOOM_SCALE.min) * current.factor),
             'drag',
-            current.loadId,
+            current.loadId
           );
         else if (scale !== null) {
           const auto = current.cell.placed?.auto;
@@ -228,18 +254,25 @@ export function usePagePlacement(pages: PreparedDiagramPages | null, space: bool
                     : { frameMm: value },
             },
             'drag',
-            { loadId: current.loadId },
+            { loadId: current.loadId }
           );
         }
       } else {
         const [x, y] = pageOffset(step.place, current.part, !!current.cell.rightToLeft);
         const offset: [number, number] = [x + dx, y + dy];
         if (current.part === 'frame' && current.cell.rightToLeft) offset[0] *= -1;
-        changed = commitPlacement(step.id, { [current.part]: placeOffset(offset) }, current.source, {
-          loadId: current.loadId,
-          // A sitting's nudges of one part are one undo entry; a drag is one of its own.
-          ...(current.source === 'keys' ? { session: sittingSession(step.id, current.part) } : {}),
-        });
+        changed = commitPlacement(
+          step.id,
+          { [current.part]: placeOffset(offset) },
+          current.source,
+          {
+            loadId: current.loadId,
+            // A sitting's nudges of one part are one undo entry; a drag is one of its own.
+            ...(current.source === 'keys'
+              ? { session: sittingSession(step.id, current.part) }
+              : {}),
+          }
+        );
       }
     } finally {
       committing.current = false;
@@ -253,7 +286,7 @@ export function usePagePlacement(pages: PreparedDiagramPages | null, space: bool
     update(
       latest.current.failed
         ? null
-        : { ...current, document, committed: { dx: current.dx, dy: current.dy }, pending: document },
+        : { ...current, document, committed: { dx: current.dx, dy: current.dy }, pending: document }
     );
   };
   /** Commit a keyboard nudge still in its pause, now. A drag is its pointer's to end. */
@@ -269,8 +302,14 @@ export function usePagePlacement(pages: PreparedDiagramPages | null, space: bool
     return Boolean(pages?.withLayout && step && !phone && !readOnly && !placementBlocker(step));
   };
   /** The pages are an older diagram's than the store's: an edit is still laying out. */
-  const stale = () => Boolean(pages?.document && pages.document !== useWorkspaceStore.getState().diagram);
-  const make = (page: number, cell: LayoutCell, chosen: PagePart, source: Draft['source']): Draft | null => {
+  const stale = () =>
+    Boolean(pages?.document && pages.document !== useWorkspaceStore.getState().diagram);
+  const make = (
+    page: number,
+    cell: LayoutCell,
+    chosen: PagePart,
+    source: Draft['source']
+  ): Draft | null => {
     const state = useWorkspaceStore.getState();
     if (!pages || !state.diagram || !editable(cell.stepId) || stale()) return null;
     return {
@@ -306,30 +345,48 @@ export function usePagePlacement(pages: PreparedDiagramPages | null, space: bool
     if (grip.caption) {
       // The caption re-set with the pages' own setter at each width the grip asks for: what the layout will draw.
       const text = stepById(current.document, current.cell.stepId)?.text ?? '';
-      const from = current.captionFrom ?? captionStart(current.cell, text, current.base.setter, paper);
+      const from =
+        current.captionFrom ?? captionStart(current.cell, text, current.base.setter, paper);
       const move = { dx, dy, near: 6 * grip.mmPerPx, snap: !point.altKey };
-      const caption = resizedCaption(from, current.cell, grip.caption, move, text, current.base.setter);
+      const caption = resizedCaption(
+        from,
+        current.cell,
+        grip.caption,
+        move,
+        text,
+        current.base.setter
+      );
       return { ...current, pointer: grip, captionFrom: from, caption };
     }
     if (grip.size) {
       const step = stepById(current.document, current.cell.stepId)!;
       const sizeOf = (cell: LayoutCell) => {
         const step = stepById(current.document, cell.stepId);
-        return step ? printedFrameMm(step, current.document.assets, current.document.style, cell) : null;
+        return step
+          ? printedFrameMm(step, current.document.assets, current.document.style, cell)
+          : null;
       };
       const max =
-          printedFrameMm(step, current.document.assets, current.document.style, current.cell) ?? Math.max(box.w, box.h),
+          printedFrameMm(step, current.document.assets, current.document.style, current.cell) ??
+          Math.max(box.w, box.h),
         near = 6 * grip.mmPerPx;
       const horizontal = (dx * (grip.size === 'left' ? -2 : 2)) / box.w;
       const vertical = dy / box.h;
-      const change = grip.size === 'middle' || Math.abs(vertical) > Math.abs(horizontal) ? vertical : horizontal;
-      let mm = Math.max(4, Math.min(Math.max(paper.widthMm, paper.heightMm) - paper.marginMm * 2, max * (1 + change)));
+      const change =
+        grip.size === 'middle' || Math.abs(vertical) > Math.abs(horizontal) ? vertical : horizontal;
+      let mm = Math.max(
+        4,
+        Math.min(Math.max(paper.widthMm, paper.heightMm) - paper.marginMm * 2, max * (1 + change))
+      );
       let snap: Draft['snap'];
       if (!point.altKey) {
         const auto = current.cell.placed?.auto;
         const scale = current.cell.mmPerUnit ?? current.cell.frameMm;
         const candidates: { mm: number; auto?: boolean; number?: number }[] = [
-          { mm: auto && scale ? (max * (auto.mmPerUnit ?? auto.frameMm ?? scale)) / scale : max, auto: true },
+          {
+            mm: auto && scale ? (max * (auto.mmPerUnit ?? auto.frameMm ?? scale)) / scale : max,
+            auto: true,
+          },
         ];
         for (const cell of current.base.layout.pages[current.page]!.cells) {
           if (
@@ -366,8 +423,16 @@ export function usePagePlacement(pages: PreparedDiagramPages | null, space: bool
       for (const other of current.base.layout.pages[current.page]!.cells)
         if (other.stepId !== current.cell.stepId) {
           const b = partBox(other, current.part);
-          candidatesX.push(b.x - box.x, b.x + b.w / 2 - box.x - box.w / 2, b.x + b.w - box.x - box.w);
-          candidatesY.push(b.y - box.y, b.y + b.h / 2 - box.y - box.h / 2, b.y + b.h - box.y - box.h);
+          candidatesX.push(
+            b.x - box.x,
+            b.x + b.w / 2 - box.x - box.w / 2,
+            b.x + b.w - box.x - box.w
+          );
+          candidatesY.push(
+            b.y - box.y,
+            b.y + b.h / 2 - box.y - box.h / 2,
+            b.y + b.h - box.y - box.h
+          );
         }
       const snap = (value: number, candidates: number[]) => {
         const best = candidates.sort((a, b) => Math.abs(a - value) - Math.abs(b - value))[0];
@@ -401,7 +466,13 @@ export function usePagePlacement(pages: PreparedDiagramPages | null, space: bool
     }
     const state = useWorkspaceStore.getState();
     let next: Draft | null = null;
-    if (current?.pending && same && !current.pointer?.size && !current.caption && state.diagram === current.pending) {
+    if (
+      current?.pending &&
+      same &&
+      !current.pointer?.size &&
+      !current.caption &&
+      state.diagram === current.pending
+    ) {
       // Committed, and its pages still laying out: the arrow carries on from where the last nudge went.
       next = {
         ...current,
@@ -414,7 +485,8 @@ export function usePagePlacement(pages: PreparedDiagramPages | null, space: bool
       };
     } else if (current && !current.pending && same) next = current;
     else {
-      const page = pages?.layout.pages.findIndex((p) => p.cells.some((c) => c.stepId === selected)) ?? -1;
+      const page =
+        pages?.layout.pages.findIndex((p) => p.cells.some((c) => c.stepId === selected)) ?? -1;
       const cell = pages?.layout.pages[page]?.cells.find((c) => c.stepId === selected);
       if (cell) next = make(page, cell, part, 'keys');
     }
@@ -437,7 +509,11 @@ export function usePagePlacement(pages: PreparedDiagramPages | null, space: bool
     const press = held.current;
     if (!press || (!failed && stale())) return false;
     held.current = null;
-    const page = failed ? -1 : (pages?.layout.pages.findIndex((each) => each.cells.some((c) => c.stepId === press.stepId)) ?? -1);
+    const page = failed
+      ? -1
+      : (pages?.layout.pages.findIndex((each) =>
+          each.cells.some((c) => c.stepId === press.stepId)
+        ) ?? -1);
     const cell = pages?.layout.pages[page]?.cells.find((each) => each.stepId === press.stepId);
     const next = cell ? make(page, cell, press.part, 'drag') : null;
     if (!next) return false;
@@ -454,14 +530,20 @@ export function usePagePlacement(pages: PreparedDiagramPages | null, space: bool
     const current = live.current;
     if (!current) return;
     if (current.pending) {
-      if (failed || pages?.document === current.pending || useWorkspaceStore.getState().diagram !== current.pending)
+      if (
+        failed ||
+        pages?.document === current.pending ||
+        useWorkspaceStore.getState().diagram !== current.pending
+      )
         update(null);
       return;
     }
     // Nudges carried on while the pages caught up: onto the pages, once they are of the diagram it commits onto.
     if (current.committed && pages && pages.document === current.document) {
       const committed = current.committed;
-      const cell = pages.layout.pages[current.page]?.cells.find((each) => each.stepId === current.cell.stepId);
+      const cell = pages.layout.pages[current.page]?.cells.find(
+        (each) => each.stepId === current.cell.stepId
+      );
       if (cell)
         update({
           ...current,
@@ -485,7 +567,11 @@ export function usePagePlacement(pages: PreparedDiagramPages | null, space: bool
           sitting.current = null;
         // A held press goes with its diagram, and once its step is no longer the selection.
         const press = held.current;
-        if (press && (next.diagramLoadId !== previous.diagramLoadId || next.diagramSelectedStepId !== press.stepId)) {
+        if (
+          press &&
+          (next.diagramLoadId !== previous.diagramLoadId ||
+            next.diagramSelectedStepId !== press.stepId)
+        ) {
           held.current = null;
         }
         const current = live.current;
@@ -501,7 +587,8 @@ export function usePagePlacement(pages: PreparedDiagramPages | null, space: bool
           next.diagramSelectedStepId !== current.cell.stepId ||
           next.diagramDetail !== null ||
           next.diagramView !== 'pages' ||
-          (next.diagramPagesPart !== current.part && next.diagramPagesPart !== previous.diagramPagesPart)
+          (next.diagramPagesPart !== current.part &&
+            next.diagramPagesPart !== previous.diagramPagesPart)
         ) {
           if (current.pointer) {
             stopTimer();
@@ -510,7 +597,7 @@ export function usePagePlacement(pages: PreparedDiagramPages | null, space: bool
           } else queueMicrotask(() => latest.current.flush());
         }
       }),
-    [],
+    []
   );
   useEffect(() =>
     registerPlacementKeys({
@@ -523,7 +610,7 @@ export function usePagePlacement(pages: PreparedDiagramPages | null, space: bool
       },
       drop,
       flush: flushKeys,
-    }),
+    })
   );
   useEffect(() => registerPendingEditFlush(flushKeys));
   useEffect(
@@ -533,7 +620,7 @@ export function usePagePlacement(pages: PreparedDiagramPages | null, space: bool
       live.current = null;
       held.current = null;
     },
-    [],
+    []
   );
 
   const start = (
@@ -542,12 +629,13 @@ export function usePagePlacement(pages: PreparedDiagramPages | null, space: bool
     cell: LayoutCell,
     chosen: PagePart = 'frame',
     size: false | 'left' | 'middle' | 'right' = false,
-    caption?: CaptionGrip,
+    caption?: CaptionGrip
   ) => {
     if (
       space ||
       event.button !== 0 ||
-      (event.pointerType === 'touch' && (selected !== cell.stepId || (chosen !== 'frame' && part !== chosen)))
+      (event.pointerType === 'touch' &&
+        (selected !== cell.stepId || (chosen !== 'frame' && part !== chosen)))
     )
       return;
     const element = event.currentTarget.closest<HTMLElement>('[data-page]');
@@ -560,11 +648,7 @@ export function usePagePlacement(pages: PreparedDiagramPages | null, space: bool
     if (chosen === 'frame') {
       const x = (event.clientX - rect.left) * mmPerPx,
         y = (event.clientY - rect.top) * mmPerPx;
-      const hit =
-        (['number', 'picture', 'text'] as const).find((part) => {
-          const box = partBox(cell, part);
-          return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
-        }) ?? 'frame';
+      const hit = partAt(cell, x, y);
       if (event.metaKey || event.ctrlKey) chosen = hit;
       else if (selected === cell.stepId && part === 'frame' && hit !== 'frame') drill = hit;
     }
@@ -657,8 +741,8 @@ export function usePagePlacement(pages: PreparedDiagramPages | null, space: bool
         draft.dx,
         draft.dy,
         draft.factor,
-        draft.caption?.text,
-      ),
+        draft.caption?.text
+      )
     ) ?? null;
   return {
     pages: preview ?? pages,

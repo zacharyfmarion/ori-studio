@@ -413,9 +413,7 @@ const api = {
     const id = requireFinite('token', token);
     const d = requireFinite('depth', depth);
     const budget = requireFinite('budgetMs', budgetMs);
-    return call(
-      () => requirePlanner(id).stuck_search(d, budget) as PrecreaseStuckSummary | null
-    );
+    return call(() => requirePlanner(id).stuck_search(d, budget) as PrecreaseStuckSummary | null);
   },
 
   /** `0` for "not constructible from here", else `1 + unlocks`. Folds nothing. */
@@ -444,9 +442,7 @@ const api = {
       );
     }
     const budget = requireFinite('budgetMs', budgetMs);
-    return call(
-      () => requirePlanner(id).fold(values, codes, budget) as PrecreaseFoldOutcome[]
-    );
+    return call(() => requirePlanner(id).fold(values, codes, budget) as PrecreaseFoldOutcome[]);
   },
 
   /**

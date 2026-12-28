@@ -7,7 +7,12 @@ import { DEFAULT_PAPER_STYLE, PEN_WIDTH_RANGE } from '../../lib/paper/paperStyle
 import { DEFAULT_DIAGRAM_STYLE } from '../document/diagramDocument';
 import { referencesStrip } from '../document/referencesSteps.fixtures';
 import { STEP_CARD_PADDING_MM, stepScenePage } from './paintDiagramStep';
-import { paintStepDiagram, stepDiagramScene, stepDiagramSheetBox, stepDiagramToPicture } from './paintStepDiagram';
+import {
+  paintStepDiagram,
+  stepDiagramScene,
+  stepDiagramSheetBox,
+  stepDiagramToPicture,
+} from './paintStepDiagram';
 
 const SHEET: StepDiagramPrimitive = { kind: 'sheet', width: 1, height: 1 };
 
@@ -34,7 +39,9 @@ function paintAt(diagram: StepDiagramModel, mm: number, mirrored = false) {
 /** The first `<line>` whose stroke matches, as its attributes. */
 function lineAttributes(svg: string, index = 0): Record<string, string> {
   const lines = [...svg.matchAll(/<line ([^>]*)\/>/g)].map((match) =>
-    Object.fromEntries([...match[1]!.matchAll(/([\w-]+)="([^"]*)"/g)].map((pair) => [pair[1]!, pair[2]!]))
+    Object.fromEntries(
+      [...match[1]!.matchAll(/([\w-]+)="([^"]*)"/g)].map((pair) => [pair[1]!, pair[2]!])
+    )
   );
   return lines[index]!;
 }
@@ -51,25 +58,47 @@ describe('paintStepDiagram', () => {
       ring: /<circle [^>]*r="([^"]*)"/.exec(svg)?.[1],
       letter: /<text [^>]*font-size="([^"]*)"/.exec(svg)?.[1],
     });
-    expect(marks(small.svg)).toEqual({ scale: 'scale(0.75)', ring: expect.any(String), letter: expect.any(String) });
+    expect(marks(small.svg)).toEqual({
+      scale: 'scale(0.75)',
+      ring: expect.any(String),
+      letter: expect.any(String),
+    });
     expect(marks(large.svg)).toEqual(marks(small.svg));
     const edge = (svg: string) => {
       const { x1, x2 } = lineAttributes(svg, 2);
       return Math.abs(Number(x2) - Number(x1));
     };
     expect(edge(large.svg)).toBeCloseTo(edge(small.svg) * 2, 1);
-    expect(lineAttributes(large.svg, 1)['stroke-width']).toBe(lineAttributes(small.svg, 1)['stroke-width']);
+    expect(lineAttributes(large.svg, 1)['stroke-width']).toBe(
+      lineAttributes(small.svg, 1)['stroke-width']
+    );
   });
 
   it('bounds its marks as they are drawn, whatever the arrow’s pen and the sheet’s size (review 4)', () => {
     // A card's band holds its marks at a card's pen; a page's step is drawn in the author's, on a sheet of any size.
-    const heavy = { style: { ...DEFAULT_PAPER_STYLE, arrows: { ...DEFAULT_PAPER_STYLE.arrows, width: PEN_WIDTH_RANGE.max } } };
-    const [light, weighty] = [stepDiagramScene(FOLD, false, DEFAULT_DIAGRAM_STYLE, 10), stepDiagramScene(FOLD, false, heavy, 10)];
-    const span = ({ bounds }: { bounds: { minX: number; maxX: number } }) => bounds.maxX - bounds.minX;
+    const heavy = {
+      style: {
+        ...DEFAULT_PAPER_STYLE,
+        arrows: { ...DEFAULT_PAPER_STYLE.arrows, width: PEN_WIDTH_RANGE.max },
+      },
+    };
+    const [light, weighty] = [
+      stepDiagramScene(FOLD, false, DEFAULT_DIAGRAM_STYLE, 10),
+      stepDiagramScene(FOLD, false, heavy, 10),
+    ];
+    const span = ({ bounds }: { bounds: { minX: number; maxX: number } }) =>
+      bounds.maxX - bounds.minX;
     expect(span(weighty)).toBeGreaterThan(span(light) + 5);
     // At a card's size and pen, the card's own box.
     expect(stepDiagramScene(FOLD, false, DEFAULT_DIAGRAM_STYLE, 50).bounds).toEqual(
-      stepDiagramScene(FOLD, false, { style: { ...DEFAULT_PAPER_STYLE, arrows: { ...DEFAULT_PAPER_STYLE.arrows, width: 0.1 } } }, 50).bounds
+      stepDiagramScene(
+        FOLD,
+        false,
+        {
+          style: { ...DEFAULT_PAPER_STYLE, arrows: { ...DEFAULT_PAPER_STYLE.arrows, width: 0.1 } },
+        },
+        50
+      ).bounds
     );
   });
 

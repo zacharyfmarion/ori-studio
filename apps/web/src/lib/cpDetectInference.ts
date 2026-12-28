@@ -39,7 +39,9 @@ export async function fetchCpDetectModelManifest(
 ): Promise<string> {
   const response = await fetchImpl(manifestUrl);
   if (!response.ok) {
-    throw new Error(`Failed to load CP detector manifest: ${response.status} ${response.statusText}`);
+    throw new Error(
+      `Failed to load CP detector manifest: ${response.status} ${response.statusText}`
+    );
   }
   return response.text();
 }
@@ -71,17 +73,20 @@ export async function runCpDetectDenseInference(
   manifest: CpDetectModelManifest
 ): Promise<CpDetectInferenceResult> {
   const startedAt = performance.now();
-  if ('pixel_evidence' in manifest.outputs) throw new Error('Compact model requires pixel inference');
+  if ('pixel_evidence' in manifest.outputs)
+    throw new Error('Compact model requires pixel inference');
   const imageSize = manifest.inference.image_size;
   const inputName = session.inputNames[0];
   if (!inputName) {
     throw new Error('CP detector ONNX session has no input names');
   }
   const preprocessStartedAt = performance.now();
-  const inputTensor = tensorFactory.float32(
-    preprocessCpDetectImage(image, imageSize),
-    [1, 3, imageSize, imageSize]
-  );
+  const inputTensor = tensorFactory.float32(preprocessCpDetectImage(image, imageSize), [
+    1,
+    3,
+    imageSize,
+    imageSize,
+  ]);
   const runStartedAt = performance.now();
   const rawOutputs = await session.run({ [inputName]: inputTensor });
   const collectStartedAt = performance.now();

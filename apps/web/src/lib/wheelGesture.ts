@@ -20,8 +20,7 @@
 export type WheelGesturePreference = 'pan' | 'zoom';
 
 export type WheelGesture =
-  | { kind: 'zoom'; factor: number }
-  | { kind: 'pan'; dx: number; dy: number };
+  { kind: 'zoom'; factor: number } | { kind: 'pan'; dx: number; dy: number };
 
 /** The fields of a `WheelEvent` this needs; a plain object in tests. */
 export interface WheelGestureInput {
@@ -114,7 +113,10 @@ export function resolveWheelGesture(
   if (zooms) {
     // Ctrl without Cmd is the pinch gesture; everything else is a wheel.
     const sensitivity = event.ctrlKey && !event.metaKey ? pinchSensitivity : WHEEL_ZOOM_SENSITIVITY;
-    const exponent = clamp(-toPixels(event.deltaY, event.deltaMode) * sensitivity, MAX_ZOOM_EXPONENT);
+    const exponent = clamp(
+      -toPixels(event.deltaY, event.deltaMode) * sensitivity,
+      MAX_ZOOM_EXPONENT
+    );
     return { kind: 'zoom', factor: Math.exp(exponent) };
   }
 

@@ -17,7 +17,13 @@ import './site.css';
  * `Link`, not `<a>`: the site and the app are one bundle, and a click between two site
  * pages should not reboot it.
  */
-export function SiteNav({ pages = SITE_PAGES, label }: { pages?: readonly SitePage[]; label: string }) {
+export function SiteNav({
+  pages = SITE_PAGES,
+  label,
+}: {
+  pages?: readonly SitePage[];
+  label: string;
+}) {
   const { t } = useTranslation();
   const current = useSitePage();
 

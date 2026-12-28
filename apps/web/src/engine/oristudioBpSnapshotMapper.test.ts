@@ -72,8 +72,21 @@ describe('oristudioBpProjectStateFromRaw', () => {
         {
           id: 'f2',
           data: {
-            contours: [{ outer: [{ x: 1, y: 1 }, { x: 3, y: 1 }, { x: 3, y: 3 }] }],
-            ridges: [[{ x: 1, y: 1 }, { x: 3, y: 3 }]],
+            contours: [
+              {
+                outer: [
+                  { x: 1, y: 1 },
+                  { x: 3, y: 1 },
+                  { x: 3, y: 3 },
+                ],
+              },
+            ],
+            ridges: [
+              [
+                { x: 1, y: 1 },
+                { x: 3, y: 3 },
+              ],
+            ],
           },
         },
       ],
@@ -81,9 +94,22 @@ describe('oristudioBpProjectStateFromRaw', () => {
         {
           id: 'stretch:device:0',
           data: {
-            contours: [{ outer: [{ x: 4, y: 4 }, { x: 5, y: 4 }, { x: 5, y: 5 }] }],
+            contours: [
+              {
+                outer: [
+                  { x: 4, y: 4 },
+                  { x: 5, y: 4 },
+                  { x: 5, y: 5 },
+                ],
+              },
+            ],
             ridges: [],
-            axisParallel: [[{ x: 4, y: 4 }, { x: 5, y: 5 }]],
+            axisParallel: [
+              [
+                { x: 4, y: 4 },
+                { x: 5, y: 5 },
+              ],
+            ],
             location: { x: 4.5, y: 4.5 },
           },
         },
@@ -93,7 +119,13 @@ describe('oristudioBpProjectStateFromRaw', () => {
           id: '2,3',
           flapIds: [2, 3],
           narrowness: -0.5,
-          polygon: [[{ x: 2, y: 2 }, { x: 2.5, y: 2 }, { x: 2.5, y: 2.5 }]],
+          polygon: [
+            [
+              { x: 2, y: 2 },
+              { x: 2.5, y: 2 },
+              { x: 2.5, y: 2.5 },
+            ],
+          ],
         },
       ],
       stretches: [],
@@ -129,7 +161,13 @@ describe('oristudioBpProjectStateFromRaw', () => {
       id: '2,3',
       flapIds: [2, 3],
       overlap: -0.5,
-      paths: [[{ x: 2, y: 2 }, { x: 2.5, y: 2 }, { x: 2.5, y: 2.5 }]],
+      paths: [
+        [
+          { x: 2, y: 2 },
+          { x: 2.5, y: 2 },
+          { x: 2.5, y: 2.5 },
+        ],
+      ],
     });
     expect(state.snapshot.diagnostics.map((diagnostic) => diagnostic.kind)).toEqual([
       'pattern-not-found',
@@ -221,7 +259,15 @@ describe('oristudioBpProjectStateFromRaw', () => {
           {
             id: 'f2',
             data: {
-              contours: [{ outer: [{ x: 0, y: 0 }, { x: 2, y: 0 }, { x: 2, y: 2 }] }],
+              contours: [
+                {
+                  outer: [
+                    { x: 0, y: 0 },
+                    { x: 2, y: 0 },
+                    { x: 2, y: 2 },
+                  ],
+                },
+              ],
               ridges: [],
             },
           },
@@ -230,11 +276,24 @@ describe('oristudioBpProjectStateFromRaw', () => {
             data: {
               contours: [
                 {
-                  outer: [{ x: 3, y: 3 }, { x: 8, y: 3 }, { x: 8, y: 8 }, { x: 3, y: 8 }],
+                  outer: [
+                    { x: 3, y: 3 },
+                    { x: 8, y: 3 },
+                    { x: 8, y: 8 },
+                    { x: 3, y: 8 },
+                  ],
                   inner: [
-                    [{ x: 4, y: 4 }, { x: 7, y: 4 }, { x: 7, y: 7 }, { x: 4, y: 7 }],
+                    [
+                      { x: 4, y: 4 },
+                      { x: 7, y: 4 },
+                      { x: 7, y: 7 },
+                      { x: 4, y: 7 },
+                    ],
                     // A degenerate ring encloses no paper, so it cuts nothing.
-                    [{ x: 5, y: 5 }, { x: 6, y: 5 }],
+                    [
+                      { x: 5, y: 5 },
+                      { x: 6, y: 5 },
+                    ],
                   ],
                 },
               ],
@@ -253,13 +312,29 @@ describe('oristudioBpProjectStateFromRaw', () => {
     expect(state.snapshot.packing.coverage).toEqual([
       {
         id: 'f2:contour:0',
-        outer: [{ x: 0, y: 0 }, { x: 2, y: 0 }, { x: 2, y: 2 }],
+        outer: [
+          { x: 0, y: 0 },
+          { x: 2, y: 0 },
+          { x: 2, y: 2 },
+        ],
         holes: [],
       },
       {
         id: 'r1,2:contour:0',
-        outer: [{ x: 3, y: 3 }, { x: 8, y: 3 }, { x: 8, y: 8 }, { x: 3, y: 8 }],
-        holes: [[{ x: 4, y: 4 }, { x: 7, y: 4 }, { x: 7, y: 7 }, { x: 4, y: 7 }]],
+        outer: [
+          { x: 3, y: 3 },
+          { x: 8, y: 3 },
+          { x: 8, y: 8 },
+          { x: 3, y: 8 },
+        ],
+        holes: [
+          [
+            { x: 4, y: 4 },
+            { x: 7, y: 4 },
+            { x: 7, y: 7 },
+            { x: 4, y: 7 },
+          ],
+        ],
       },
     ]);
   });

@@ -222,15 +222,13 @@ function resolvedViewportSurface(context: ShortcutRuntimeContext): ViewportSurfa
   );
 }
 
-export function shortcutScopeStackForContext(
-  context: ShortcutRuntimeContext
-): ShortcutScope[] {
+export function shortcutScopeStackForContext(context: ShortcutRuntimeContext): ShortcutScope[] {
   const scopes: ShortcutScope[] = [];
   // Ahead of everything, in the table's order: each surface's scopes while it
   // holds an executor, and only in the one context a scope names, if any.
   for (const { scope, target, onlyIn } of CONDITIONAL_SHORTCUT_SCOPES) {
     if (onlyIn !== null && context.activeEditingContext !== onlyIn) continue;
-    if (context.registeredExecutors?.[target] ?? (conditionalExecutors[target] !== undefined)) {
+    if (context.registeredExecutors?.[target] ?? conditionalExecutors[target] !== undefined) {
       scopes.push(scope);
     }
   }

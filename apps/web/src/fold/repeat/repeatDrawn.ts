@@ -67,7 +67,11 @@ export const drawnAxisSource = (drawn: Pick<RepeatDrawnLine, 'pane'>): RepeatAxi
  * off the paper there, where the line first crosses the paper beyond it.
  * Null when the line misses the paper.
  */
-export function sheetLineUnder(index: FoldPickIndex, line: FoldModelLine, near: Point): FoldModelLine | null {
+export function sheetLineUnder(
+  index: FoldPickIndex,
+  line: FoldModelLine,
+  near: Point
+): FoldModelLine | null {
   // The point of the line nearest `near`, and how far along the line each subface's stretch lies from it.
   const t0 = alongLine(line, near);
   let best: { top: number; off: number } | null = null;
@@ -122,7 +126,13 @@ export function repeatDrawnLines(
     if (!roots) return null;
     if (onCp) {
       const toSheet = roots.sheetOfModel;
-      return toSheet ? roots.lines.map((line) => ({ sheet: transformLine(toSheet, line), pane, drawn: transformLine(toSheet, line) })) : null;
+      return toSheet
+        ? roots.lines.map((line) => ({
+            sheet: transformLine(toSheet, line),
+            pane,
+            drawn: transformLine(toSheet, line),
+          }))
+        : null;
     }
     if (!index) return null;
     const near = middleOf(picks.flatMap(sceneOf));
@@ -141,25 +151,37 @@ export function repeatDrawnLines(
     }
     const drawn = lineThrough(p.scene, q.scene);
     if (!drawn || !index) return null;
-    const sheet = sheetLineUnder(index, drawn, { x: (p.scene.x + q.scene.x) / 2, y: (p.scene.y + q.scene.y) / 2 });
+    const sheet = sheetLineUnder(index, drawn, {
+      x: (p.scene.x + q.scene.x) / 2,
+      y: (p.scene.y + q.scene.y) / 2,
+    });
     return sheet ? [{ sheet, pane, drawn }] : null;
   }
   const [crease] = picks;
   if (crease?.kind !== 'segment') return null;
   const sheet = creaseSheetLine(crease);
-  const drawn = crease.pane === 'crease-pattern' || onCp ? sheet : lineThrough(crease.scene[0], crease.scene[1]);
+  const drawn =
+    crease.pane === 'crease-pattern' || onCp
+      ? sheet
+      : lineThrough(crease.scene[0], crease.scene[1]);
   return sheet && drawn ? [{ sheet, pane, drawn }] : null;
 }
 
 /** Where a pick is on the folded pane, when it is on the paper there. */
 function sceneOf(pick: FoldPick): Point[] {
-  if (pick.kind === 'segment') return [{ x: (pick.scene[0].x + pick.scene[1].x) / 2, y: (pick.scene[0].y + pick.scene[1].y) / 2 }];
+  if (pick.kind === 'segment')
+    return [
+      { x: (pick.scene[0].x + pick.scene[1].x) / 2, y: (pick.scene[0].y + pick.scene[1].y) / 2 },
+    ];
   return pick.scene ? [pick.scene] : [];
 }
 
 function middleOf(points: readonly Point[]): Point | null {
   if (points.length === 0) return null;
-  return { x: points.reduce((s, p) => s + p.x, 0) / points.length, y: points.reduce((s, p) => s + p.y, 0) / points.length };
+  return {
+    x: points.reduce((s, p) => s + p.x, 0) / points.length,
+    y: points.reduce((s, p) => s + p.y, 0) / points.length,
+  };
 }
 
 /** The model → sheet map of the flat sheet's one face: an axiom's roots asked of the sheet are in its model frame. */
@@ -168,7 +190,10 @@ export function sheetOfFlatModel(scene: Parameters<typeof modelMap>[0]): FoldIso
 }
 
 /** The verified axis the first drawn line that is one names, within Repeat's tolerance; -1 for none. */
-export function drawnRepeatAxis(axes: readonly RepeatSymmetry[], drawn: readonly Pick<RepeatDrawnLine, 'sheet'>[]): number {
+export function drawnRepeatAxis(
+  axes: readonly RepeatSymmetry[],
+  drawn: readonly Pick<RepeatDrawnLine, 'sheet'>[]
+): number {
   for (const line of drawn) {
     const found = axes.findIndex((axis) => sameRepeatLine(axis.sheet, line.sheet));
     if (found >= 0) return found;
@@ -182,10 +207,30 @@ export function repeatAxisAlong(axes: readonly RepeatSymmetry[], pick: FoldPick 
   return line ? axes.findIndex((axis) => sameRepeatLine(axis.sheet, line)) : -1;
 }
 
-/** What the canvas asks of Repeat while it is in hand: whether an axis may be taken, the axes, and the one under a point. */
+/**
+ * What the canvas asks of Repeat while it is in hand: whether an axis may be
+ * taken, the axes, the one hovered (-1 or absent for none), the one under a
+ * point (`axisAt`: null where the folded pane's picture is not read yet), and
+ * whether a 3D state is on screen (`placedOnScreen`, absent for none).
+ */
 export interface RepeatHitSource {
-  view: { drawing: boolean; axes: readonly RepeatSymmetry[] | null };
-  axisAt: (pane: FoldPaneId, at: Point, radius: number) => number;
+  view: { drawing: boolean; axes: readonly RepeatSymmetry[] | null; hovered?: number };
+  axisAt: (pane: FoldPaneId, at: Point, radius: number) => number | null;
+  placedOnScreen?: boolean;
+}
+
+/**
+ * The axis hovered, held under the pointer where the pane cannot say what is
+ * there: no axis may be taken (`drawing` false), or the folded pane's picture
+ * is not read yet (`axisAt` null). The pane asks again meanwhile, the pointer
+ * still, as the hovered axis's own preview replaces its picture; an answer of
+ * nothing would let the axis go and bring the last preview back. Only while a
+ * 3D state is on screen: a model flat throughout answers as it always has.
+ * For the hover alone (`held`): a click takes no held axis.
+ */
+function heldHit(repeat: RepeatHitSource | null, pane: FoldPaneId, at: Point): FoldHit | null {
+  const hovered = repeat?.placedOnScreen ? (repeat.view.hovered ?? -1) : -1;
+  return hovered >= 0 ? { pane, at, pick: null, repeatAxis: hovered, held: true } : null;
 }
 
 /**
@@ -199,7 +244,8 @@ export interface RepeatHitSource {
  *   pointer is on it and taken by a click;
  * - else, a free line's first end.
  *
- * Nothing while no axis may be taken. `free` is the free-point key held.
+ * Nothing while no axis may be taken, but the axis hovered, held
+ * (`heldHit`). `free` is the free-point key held.
  */
 export function repeatHit(
   index: FoldPickIndex,
@@ -210,7 +256,7 @@ export function repeatHit(
   repeat: RepeatHitSource | null,
   free: boolean
 ): FoldHit {
-  if (!repeat?.view.drawing) return { pane, at, pick: null };
+  if (!repeat?.view.drawing) return heldHit(repeat, pane, at) ?? { pane, at, pick: null };
   const model = lineModeInput(tool.lineMode);
   // A line located and refused: the next click starts another.
   const drawing = tool.picks.length > 0 && tool.picks.length < model.steps.length;
@@ -232,7 +278,31 @@ export function repeatHit(
   }
   if (pick?.kind === 'point') return { pane, at, pick };
   const axis = repeat.axisAt(pane, at, radii.line);
+  if (axis === null) return heldHit(repeat, pane, at) ?? { pane, at, pick };
   return axis >= 0 ? { pane, at, pick: null, repeatAxis: axis } : { pane, at, pick };
+}
+
+/**
+ * The axis under the pointer alone, with no pick index to resolve a click
+ * against, while a 3D state is on screen: before the first pick, while the
+ * landmarks of the 3D plane under the pointer are on their way or just off
+ * its paper, and while the picture the folded pane shows is put there. The
+ * crease pattern's axes need no index, nor the 3D picture's, drawn through
+ * its map (`axisAt`). Null where none is under the pointer; the axis hovered,
+ * held, where the pane cannot say (`heldHit`). Null throughout on a model
+ * flat throughout, which reads nothing without an index, as it always has.
+ */
+export function repeatAxisHit(
+  repeat: RepeatHitSource | null,
+  pane: FoldPaneId,
+  at: Point,
+  radii: FoldHitRadii
+): FoldHit | null {
+  if (!repeat?.placedOnScreen) return null;
+  if (!repeat.view.drawing) return heldHit(repeat, pane, at);
+  const axis = repeat.axisAt(pane, at, radii.line);
+  if (axis === null) return heldHit(repeat, pane, at);
+  return axis >= 0 ? { pane, at, pick: null, repeatAxis: axis } : null;
 }
 
 /** How far off a drawn line may be, in degrees and as a share of the paper's span, for its nearest axis to be offered. */
@@ -245,7 +315,11 @@ const NEAR_SHARE = 0.04;
  * and a few hundredths of the paper's span (`span`, in sheet units) —
  * offered to take in its place, never taken for it; -1 when none is.
  */
-export function nearestRepeatAxis(axes: readonly RepeatSymmetry[], drawn: readonly Pick<RepeatDrawnLine, 'sheet'>[], span: number): number {
+export function nearestRepeatAxis(
+  axes: readonly RepeatSymmetry[],
+  drawn: readonly Pick<RepeatDrawnLine, 'sheet'>[],
+  span: number
+): number {
   let best = -1;
   let score = Infinity;
   for (const { sheet } of drawn)

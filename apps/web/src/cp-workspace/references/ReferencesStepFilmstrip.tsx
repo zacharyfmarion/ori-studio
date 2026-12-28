@@ -39,12 +39,7 @@ function renderStepDiagram(step: ReferencesFilmstripStep) {
   return step.diagram ? (
     <StepDiagram diagram={step.diagram} size={100} chrome={chrome} />
   ) : (
-    <StepDiagram
-      primitives={step.primitives}
-      size={100}
-      mirrored={step.mirrored}
-      chrome={chrome}
-    />
+    <StepDiagram primitives={step.primitives} size={100} mirrored={step.mirrored} chrome={chrome} />
   );
 }
 

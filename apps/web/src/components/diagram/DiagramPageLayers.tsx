@@ -2,7 +2,11 @@ import { AlertTriangle, AlignLeft, Hash, Image, type LucideIcon } from 'lucide-r
 import { useTranslation } from 'react-i18next';
 import { outsideMarginTag } from '../../diagram/pages/marginLabels';
 import { useDiagramPageActions } from '../../diagram/pages/useDiagramPageActions';
-import { usePageLayers, type PageLayerPart, type PageLayerRow } from '../../diagram/pages/usePageLayers';
+import {
+  usePageLayers,
+  type PageLayerPart,
+  type PageLayerRow,
+} from '../../diagram/pages/usePageLayers';
 import { Button } from '../ui/Button';
 import { DiagramLayerList, DiagramLayerRow, DiagramLayersHeader } from './DiagramLayerList';
 import { DiagramLayersSplit } from './DiagramLayersSplit';
@@ -10,7 +14,11 @@ import { DiagramPlacedMark } from './DiagramPlacedMark';
 import { DiagramPageStepInspector } from './DiagramPageStepInspector';
 import styles from './DiagramPageLayers.module.css';
 
-const PART_ICONS: Readonly<Record<PageLayerPart, LucideIcon>> = { number: Hash, picture: Image, text: AlignLeft };
+const PART_ICONS: Readonly<Record<PageLayerPart, LucideIcon>> = {
+  number: Hash,
+  picture: Image,
+  text: AlignLeft,
+};
 
 /**
  * The Layers pane in the Pages view: the steps on the current page as
@@ -37,7 +45,12 @@ export function DiagramPageLayers() {
     row.moved || row.outsideMargin ? (
       <>
         {row.outsideMargin && (
-          <AlertTriangle size={13} className={styles.warning} role="img" aria-label={outsideMarginTag(t)} />
+          <AlertTriangle
+            size={13}
+            className={styles.warning}
+            role="img"
+            aria-label={outsideMarginTag(t)}
+          />
         )}
         {row.moved && placed}
       </>
@@ -53,7 +66,12 @@ export function DiagramPageLayers() {
       })}
       action={
         repackPage && layers.rows.length > 0 ? (
-          <Button size="sm" disabled={repackPage.disabled} title={repackPage.hint} onClick={repackPage.run}>
+          <Button
+            size="sm"
+            disabled={repackPage.disabled}
+            title={repackPage.hint}
+            onClick={repackPage.run}
+          >
             {repackPage.label}
           </Button>
         ) : null
@@ -62,14 +80,22 @@ export function DiagramPageLayers() {
   );
   const list = (
     <DiagramLayerList
-      label={t('panels:diagram.layers.pageList', 'Steps on page {{number}}', { number: layers.pageName })}
-      empty={layers.rows.length === 0 ? t('panels:diagram.layers.pageEmpty', 'No steps on this page.') : null}
+      label={t('panels:diagram.layers.pageList', 'Steps on page {{number}}', {
+        number: layers.pageName,
+      })}
+      empty={
+        layers.rows.length === 0
+          ? t('panels:diagram.layers.pageEmpty', 'No steps on this page.')
+          : null
+      }
     >
       {layers.rows.map((row) => (
         <li key={row.step.id}>
           <DiagramLayerRow
             glyph={<span className={styles.number}>{row.number}</span>}
-            name={row.text || t('panels:diagram.pages.step', 'Step {{number}}', { number: row.number })}
+            name={
+              row.text || t('panels:diagram.pages.step', 'Step {{number}}', { number: row.number })
+            }
             status={status(row)}
             pressed={row.pressed}
             holdsSelection={row.holdsSelection}
@@ -77,7 +103,9 @@ export function DiagramPageLayers() {
               row.parts
                 ? {
                     expanded: row.open,
-                    label: t('panels:diagram.layers.parts', 'Parts of step {{number}}', { number: row.number }),
+                    label: t('panels:diagram.layers.parts', 'Parts of step {{number}}', {
+                      number: row.number,
+                    }),
                     onToggle: () => layers.toggleParts(row.step.id),
                   }
                 : 'space'
@@ -85,7 +113,9 @@ export function DiagramPageLayers() {
             remove={
               layers.canDelete
                 ? {
-                    label: t('panels:diagram.layers.deleteStep', 'Delete step {{number}}', { number: row.number }),
+                    label: t('panels:diagram.layers.deleteStep', 'Delete step {{number}}', {
+                      number: row.number,
+                    }),
                     onRemove: () => layers.deleteStep(row.step.id),
                   }
                 : undefined
@@ -96,7 +126,9 @@ export function DiagramPageLayers() {
           {row.parts && row.open && (
             <DiagramLayerList
               nested
-              label={t('panels:diagram.layers.parts', 'Parts of step {{number}}', { number: row.number })}
+              label={t('panels:diagram.layers.parts', 'Parts of step {{number}}', {
+                number: row.number,
+              })}
             >
               {row.parts.map(({ part, moved, pressed, disabled }) => {
                 const Icon = PART_ICONS[part];

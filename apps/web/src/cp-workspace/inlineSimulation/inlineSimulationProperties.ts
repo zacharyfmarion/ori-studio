@@ -59,9 +59,16 @@ export function buildInlineSimulationProperties(
   const pinned = (field: PaperStyleField) => overrides?.[field] !== undefined;
   const resetOf = (field: PaperStyleField) =>
     pinned(field)
-      ? { reset: () => deps.commitOverrides([{ field, value: undefined } as PaperStyleOverrideEdit]) }
+      ? {
+          reset: () =>
+            deps.commitOverrides([{ field, value: undefined } as PaperStyleOverrideEdit]),
+        }
       : {};
-  const paperColor = (side: 'paper.front' | 'paper.back', id: string, label: string): ColorField => ({
+  const paperColor = (
+    side: 'paper.front' | 'paper.back',
+    id: string,
+    label: string
+  ): ColorField => ({
     id,
     kind: 'color',
     label,

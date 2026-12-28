@@ -3,26 +3,34 @@
  * picture, with its number and instruction when asked, for a ZIP of SVGs or
  * of PNGs rasterised from them.
  *
- * - **Same size for every step:** every file is the canvas, W × H mm. The
+ * - **Same canvas for every step:** every file is the canvas, W × H mm. The
  *   picture's box is the square left between the number and a five-line slot
- *   for the instruction, and every picture that knows its paper is drawn at
- *   one scale, the largest at which each fits that box (D10's rule), so the
- *   files line up side by side. An instruction longer than its slot is cut
- *   with "…".
- * - **Cropped:** the same scale, so the steps still match one another, but
- *   each file is cut to its own drawing, with the number over its corner and
- *   the whole instruction under it.
+ *   for the instruction. An instruction longer than its slot is cut with "…".
+ * - **Cropped:** the same scales, but each file is cut to its own drawing,
+ *   with the whole instruction under it.
+ *
+ * How large a picture that knows its paper is drawn is the export's choice
+ * (`StepFileModelSize`): filling its box, at one scale for every step, or as
+ * the pages size it. One that does not (an upload with no scale) fills its box
+ * in all three; a 3D fold, which a page fits to its cell, fills it in all but
+ * one scale, where its camera says how large it is (`cameraPaperScale.ts`).
  *
  * A step with no picture has no file. Each file embeds the faces it sets, cut
  * to what it sets, so it opens anywhere as it looks here.
  *
+ * How a file prints its number is one of the pages' choices, theirs until the
+ * export says otherwise (`stepFileNumber.ts`): at the canvas's corner, or a
+ * cropped file's drawing's; by the drawing, as a flow page sets it
+ * (`stepNumberPlace.ts`); in bold before the instruction, the canvas keeping no
+ * room over the picture for it; or not at all.
+ *
  * An enlarged step (Revision 2) is its window, framed alone, at the size the
  * pages print it — the page's enlargement of the area it enlarges, as the
  * page prints that (Zach, 2026-10-07) — no larger than its file's box holds.
- * Its area's own file is drawn at the files' one scale, which can be far
+ * Its area's own file is drawn at its files' scale, which can be far
  * smaller than its page's: measured against that, the crane's step 22 printed
- * half its page size. No enlarge arrow: files are steps, not the gutters
- * between them.
+ * half its page size. Where each step fills its file, so does it. No enlarge
+ * arrow: files are steps, not the gutters between them.
  *
  * Pure: no DOM, no store.
  */
@@ -39,6 +47,7 @@ import {
   STEP_TEXT_LEADING_MM,
   STEP_TEXT_SIZE_MM,
   pictureFit,
+  scaleRuns,
   type LayoutStep,
   type SetLine,
 } from '../pages/diagramPageLayout';
@@ -52,6 +61,11 @@ import {
 } from '../pages/diagramPages';
 import { fontTextSetter } from '../pages/fontTextSetter';
 import { cellPicture, layoutPicture } from '../pages/pagePictures';
+import { pictureInk } from '../pages/pictureInk';
+import { captionRunIn, numbersStandApart, stepNumberChoicePatch } from '../pages/stepNumberDisplay';
+import { numberByInk, type NumberPlace, type SetNumber } from '../pages/stepNumberPlace';
+import { withCameraPaperScales } from './cameraPaperScale';
+import { stepFileNumber } from './stepFileNumber';
 import {
   ASCENT_EM,
   CROPPED_TEXT_MIN_WIDTH_MM,
@@ -63,11 +77,17 @@ import {
   STEP_FILE_TEXT_LINES,
   TEXT_GAP_MM,
   textSlotMm,
+  type StepFileModelSize,
   type StepFileOptions,
 } from './stepFileGeometry';
 import { stepsOf, type DiagramStep } from '../document/diagramDocument';
 
-export { STEP_FILE_MM_RANGE, STEP_FILE_TEXT_LINES, stepFileMinHeightMm, type StepFileOptions } from './stepFileGeometry';
+export {
+  STEP_FILE_MM_RANGE,
+  STEP_FILE_TEXT_LINES,
+  stepFileMinHeightMm,
+  type StepFileOptions,
+} from './stepFileGeometry';
 
 /** A file's ground when it is not transparent: the page's white. */
 const BACKGROUND = '#ffffff';
@@ -78,6 +98,8 @@ export interface StepFile {
   number: number;
   /** The file's name in the archive, before its extension: `<title>-step-07`. */
   fileStem: string;
+  /** The mm per pattern unit its picture is drawn at; null for one that is not whole paper (an upload, an enlarged step). */
+  mmPerUnit: number | null;
 }
 
 export interface PreparedStepFiles {
@@ -89,8 +111,6 @@ export interface PreparedStepFiles {
   cut: number[];
   /** Characters no font has: drawn as a missing-glyph box. */
   missing: string[];
-  /** The mm per pattern unit every paper picture is drawn at (D10); null with none. */
-  mmPerUnit: number | null;
   /** File `index` (of `files`) as an SVG document. */
   compose: (index: number) => PaperSvgResult;
 }
@@ -98,29 +118,50 @@ export interface PreparedStepFiles {
 /** The least of its box's fit a picture is drawn at to keep its whole reach on a canvas of one size. */
 const CANVAS_KEEP = 0.5;
 
-/** How many times the shared scale may be taken down for a picture that does not hold at it. */
+/** How many times the scales may be found again for a picture that does not hold at its own. */
 const HOLD_PASSES = 8;
 
 /**
- * D10's shared scale for a box: the largest mm per unit at which every paper
- * picture holds the box, its marks as the pages count them, measured at that
- * scale (`largestHeld`). On a canvas of one size (`canvas`, the room round
- * the box's centre), where marks the floor lets reach out of the box would be
- * cut at its edge, no larger than keeps a picture's whole reach on the
- * canvas, placed in the box as a file places it — or off it the least it can,
- * never drawn under {@link CANVAS_KEEP} of its box's fit for it. A picture
- * drawn smaller than its own at the shared scale, whose marks reach out
- * unevenly, may not hold there: the scale goes down to the largest it does.
+ * Each picture's scale, from the largest each holds its box at: its own, the
+ * smallest of them all, or the pages' runs of them ({@link scaleRuns}).
  */
-function sharedScale(
+const MODEL_SCALES: Record<StepFileModelSize, (held: readonly number[]) => number[]> = {
+  diagram: (held) =>
+    scaleRuns(held.map((fit) => ({ own: fit, shared: fit }))).map(({ scale }) => scale),
+  fill: (held) => [...held],
+  one: (held) => held.map(() => Math.min(...held)),
+};
+
+/**
+ * The mm per unit each step's paper picture is drawn at in a box, by step id:
+ * {@link MODEL_SCALES} over the largest scale at which each holds the box, its
+ * marks as the pages count them, measured at that scale (`largestHeld`) — a
+ * grid's rule, the box being all the room a file has. On a canvas of one size
+ * (`canvas`, the room round the box's centre), where marks the floor lets
+ * reach out of the box would be cut at its edge, no larger than keeps a
+ * picture's whole reach on the canvas, placed in the box as a file places it —
+ * or off it the least it can, never drawn under {@link CANVAS_KEEP} of its
+ * box's fit for it. A picture drawn smaller than its own, whose marks reach
+ * out unevenly, may not hold there: the scales are found again with it held to
+ * the largest at which it does.
+ */
+function stepScales(
   document: DiagramDocument,
   boxMm: number,
-  canvas: { across: number; down: number } | null
-): number | null {
-  const lip = canvas ? { across: (canvas.across - boxMm) / 2, down: (canvas.down - boxMm) / 2 } : null;
+  canvas: { across: number; down: number } | null,
+  modelSize: StepFileModelSize
+): Map<string, number> {
+  const lip = canvas
+    ? { across: (canvas.across - boxMm) / 2, down: (canvas.down - boxMm) / 2 }
+    : null;
   const pictures = stepsOf(document).flatMap((step) => {
     const measured = (scale: number | null) =>
-      layoutPicture(step, document.assets, document.style, scale === null ? null : { mmPerUnit: scale });
+      layoutPicture(
+        step,
+        document.assets,
+        document.style,
+        scale === null ? null : { mmPerUnit: scale }
+      );
     if (measured(null)?.kind !== 'paper') return [];
     const boxFit = largestHeld((scale) => pictureFit(measured(scale), boxMm, boxMm));
     if (boxFit === null || !(boxFit > 0)) return [];
@@ -133,19 +174,25 @@ function sharedScale(
       return onCanvas === null ? inBox : Math.min(inBox, onCanvas);
     };
     const held = lip ? largestHeld(fit) : boxFit;
-    return held !== null && held > 0 ? [{ fit, held }] : [];
+    return held !== null && held > 0 ? [{ id: step.id, fit, held }] : [];
   });
-  if (pictures.length === 0) return null;
-  let scale = Math.min(...pictures.map(({ held }) => held));
+  const chosen = () => MODEL_SCALES[modelSize](pictures.map(({ held }) => held));
+  let scales = chosen();
   for (let pass = 0; pass < HOLD_PASSES; pass += 1) {
-    const failing = pictures.filter(({ fit }) => {
-      const there = fit(scale);
-      return there === null || there < scale * (1 - MEASURE_SETTLED);
+    let lowered = false;
+    pictures.forEach((picture, index) => {
+      const scale = scales[index]!;
+      const there = picture.fit(scale);
+      if (there !== null && there >= scale * (1 - MEASURE_SETTLED)) return;
+      const holds = largestHeld(picture.fit, scale) ?? 0;
+      if (!(holds > 0 && holds < picture.held)) return;
+      picture.held = holds;
+      lowered = true;
     });
-    if (failing.length === 0) break;
-    scale = Math.min(...failing.map(({ fit }) => largestHeld(fit, scale) ?? 0));
+    if (!lowered) break;
+    scales = chosen();
   }
-  return scale;
+  return new Map(pictures.map(({ id }, index) => [id, scales[index]!]));
 }
 
 /**
@@ -164,10 +211,33 @@ export function zoomFileFrameMm(
 ): number | null {
   if (!laidOut.zoom || laidOut.picture?.kind !== 'zoom') return null;
   const measured = (scale: number | null) =>
-    layoutPicture(step, document.assets, document.style, scale === null ? null : { frameMm: scale });
+    layoutPicture(
+      step,
+      document.assets,
+      document.style,
+      scale === null ? null : { frameMm: scale }
+    );
   const fit = largestHeld((scale) => pictureFit(measured(scale), box.size, box.size));
   if (fit === null || !(fit > 0)) return null;
-  return pageFrameMm !== null && pageFrameMm > 0 && Number.isFinite(pageFrameMm) ? Math.min(pageFrameMm, fit) : fit;
+  return pageFrameMm !== null && pageFrameMm > 0 && Number.isFinite(pageFrameMm)
+    ? Math.min(pageFrameMm, fit)
+    : fit;
+}
+
+/**
+ * A number placed by its drawing on a canvas of one size, kept inside the clear
+ * space round the canvas's edges: a drawing that reaches the top of its box
+ * leaves a little less than the gap over it.
+ */
+function heldOnCanvas(
+  place: NumberPlace,
+  figures: SetNumber,
+  widthMm: number
+): { x: number; y: number } {
+  return {
+    x: Math.max(PAD_MM, Math.min(place.x, widthMm - PAD_MM - figures.width)),
+    y: Math.max(PAD_MM + figures.above, place.baseline),
+  };
 }
 
 export function prepareStepFiles(
@@ -178,9 +248,18 @@ export function prepareStepFiles(
 ): PreparedStepFiles {
   // Hand placement is the pages' alone: a file, and the page an enlarged
   // step's window is read from, put every step where its cell does.
-  const document = unplacedDiagram(placed);
-  const setter = fontTextSetter((key, weight) => fonts.font(key, weight)?.metrics ?? null, document.hanStyle);
-  const box = pictureBoxOf(options);
+  const paged = unplacedDiagram(placed);
+  // One scale takes in the 3D steps, which a page fits to their cells.
+  const document = options.modelSize === 'one' ? withCameraPaperScales(paged) : paged;
+  const setter = fontTextSetter(
+    (key, weight) => fonts.font(key, weight)?.metrics ?? null,
+    document.hanStyle
+  );
+  const numbered = stepFileNumber(options, document.page);
+  // The choice as a page's setup says it, for what reads one.
+  const numbers = stepNumberChoicePatch(numbered, 'flow');
+  const apart = numbersStandApart(numbers);
+  const box = pictureBoxOf({ ...options, number: numbered });
   // A file per step: a turn between two (D22) has no picture of its own.
   const steps = stepsOf(document);
   // A canvas of one size: the room round the box's centre, the pad included.
@@ -192,20 +271,27 @@ export function prepareStepFiles(
   // picture is known only at its scale: each found where it holds, measured
   // there, as the pages find theirs (`layoutDiagram`).
   const layoutSteps = diagramLayoutSteps(document);
-  const scale = sharedScale(document, box.size, canvas);
+  const scales = stepScales(document, box.size, canvas, options.modelSize);
   /**
    * The window each enlarged step's page cell prints, mm: what its file is
-   * drawn at. The pages laid out once, on the first enlarged step's file, by
-   * a setter of their own, so what their title sets is not counted here.
+   * drawn at unless each step fills its file. The pages laid out once, on the
+   * first enlarged step's file, by a setter of their own, so what their title
+   * sets is not counted here.
    */
   let pageFrames: Map<string, number> | null = null;
   const pageFrameOf = (stepId: string): number | null => {
     if (!pageFrames) {
-      const pageSetter = fontTextSetter((key, weight) => fonts.font(key, weight)?.metrics ?? null, document.hanStyle);
-      const enlarged = new Set(layoutSteps.filter((each) => each.picture?.kind === 'zoom').map((each) => each.id));
+      const pageSetter = fontTextSetter(
+        (key, weight) => fonts.font(key, weight)?.metrics ?? null,
+        document.hanStyle
+      );
+      const enlarged = new Set(
+        layoutSteps.filter((each) => each.picture?.kind === 'zoom').map((each) => each.id)
+      );
       pageFrames = new Map();
-      for (const cell of layoutDiagram(document, pageSetter).pages.flatMap((page) => page.cells)) {
-        if (enlarged.has(cell.stepId) && cell.frameMm !== null) pageFrames.set(cell.stepId, cell.frameMm);
+      for (const cell of layoutDiagram(paged, pageSetter).pages.flatMap((page) => page.cells)) {
+        if (enlarged.has(cell.stepId) && cell.frameMm !== null)
+          pageFrames.set(cell.stepId, cell.frameMm);
       }
     }
     return pageFrames.get(stepId) ?? null;
@@ -213,7 +299,7 @@ export function prepareStepFiles(
 
   const digits = String(steps.length).length;
   const title = document.title.trim() || 'Diagram';
-  const files: (StepFile & { index: number; lines: SetLine[] })[] = [];
+  const files: (StepFile & { index: number; lines: SetLine[]; runIn?: string })[] = [];
   const skipped: number[] = [];
   const cut: number[] = [];
   const textWidthMm = options.widthMm - 2 * PAD_MM;
@@ -224,11 +310,22 @@ export function prepareStepFiles(
       return;
     }
     let lines: SetLine[] = [];
-    if (options.text && step.text.trim() !== '') {
-      const all = setter.paragraph(step.text, textWidthMm, STEP_TEXT_SIZE_MM, Number.MAX_SAFE_INTEGER);
+    const runIn = captionRunIn(numbers, number, step.text);
+    if (options.text && (step.text.trim() !== '' || runIn)) {
+      const set = (maxLines: number) =>
+        setter.paragraph(
+          step.text,
+          textWidthMm,
+          STEP_TEXT_SIZE_MM,
+          maxLines,
+          400,
+          'collapse',
+          runIn
+        );
+      const all = set(Number.MAX_SAFE_INTEGER);
       lines = all.lines;
       if (options.sameSize && all.linesNeeded > STEP_FILE_TEXT_LINES) {
-        lines = setter.paragraph(step.text, textWidthMm, STEP_TEXT_SIZE_MM, STEP_FILE_TEXT_LINES).lines;
+        lines = set(STEP_FILE_TEXT_LINES).lines;
         cut.push(number);
       }
     }
@@ -236,19 +333,25 @@ export function prepareStepFiles(
       stepId: step.id,
       number,
       fileStem: `${title}-step-${String(number).padStart(digits, '0')}`,
+      mmPerUnit: scales.get(step.id) ?? null,
       index,
       lines,
+      ...(runIn ? { runIn } : {}),
     });
   });
   // An upload's text is set as its file is composed; what no font has is known now.
   for (const { face, text } of [...diagramUploadTexts(document), ...diagramLabelTexts(document)]) {
     setter.runs(text, face);
   }
-  if (options.number) for (const { number } of files) setter.line(String(number), STEP_NUMBER_SIZE_MM, 700);
+  if (apart) for (const { number } of files) setter.line(String(number), STEP_NUMBER_SIZE_MM, 700);
 
   return {
-    files: files.map(({ stepId, number, fileStem }) => ({ stepId, number, fileStem })),
-    mmPerUnit: scale,
+    files: files.map(({ stepId, number, fileStem, mmPerUnit }) => ({
+      stepId,
+      number,
+      fileStem,
+      mmPerUnit,
+    })),
     skipped,
     cut,
     missing: [...setter.missing],
@@ -263,14 +366,21 @@ export function prepareStepFiles(
         usage.set(face, characters);
       };
       const laidOut = layoutSteps[file.index];
-      const paper = laidOut?.picture?.kind === 'paper';
       const zoomFrame =
-        laidOut?.picture?.kind === 'zoom' ? zoomFileFrameMm(document, laidOut, step, box, pageFrameOf(step.id)) : null;
+        laidOut?.picture?.kind === 'zoom'
+          ? zoomFileFrameMm(
+              document,
+              laidOut,
+              step,
+              box,
+              options.modelSize === 'fill' ? null : pageFrameOf(step.id)
+            )
+          : null;
       const picture = cellPicture(
         step,
         document.assets,
         document.style,
-        { pictureMm: box, mmPerUnit: paper ? scale : null, frameMm: zoomFrame },
+        { pictureMm: box, mmPerUnit: file.mmPerUnit, frameMm: zoomFrame },
         's-',
         { hanStyle: document.hanStyle, runs: setter.runs }
       );
@@ -288,35 +398,60 @@ export function prepareStepFiles(
           }
         : { x: box.x, y: box.y, w: box.size, h: box.size };
 
-      // Where the number and the instruction go: the canvas's places, or the drawing's.
-      const numberAt = options.sameSize
-        ? { x: PAD_MM, y: PAD_MM + NUMBER_BASELINE_MM }
-        : { x: drawn.x, y: drawn.y - (PICTURE_TOP_MM - NUMBER_BASELINE_MM) };
+      // Where the number and the instruction go: the canvas's places, or the
+      // drawing's — the number by its ink where it goes so, else over the
+      // drawing's corner.
+      const numberLine = setter.line(String(file.number), STEP_NUMBER_SIZE_MM, 700);
+      const figures = {
+        width: numberLine.widthMm,
+        ...setter.ink(numberLine, STEP_NUMBER_SIZE_MM),
+      };
+      const byInk =
+        numbered === 'ink' && picture ? numberByInk(pictureInk(picture.markup), figures) : null;
+      const numberAt = byInk
+        ? options.sameSize
+          ? heldOnCanvas(byInk, figures, options.widthMm)
+          : { x: byInk.x, y: byInk.baseline }
+        : options.sameSize
+          ? { x: PAD_MM, y: PAD_MM + NUMBER_BASELINE_MM }
+          : { x: drawn.x, y: drawn.y - (PICTURE_TOP_MM - NUMBER_BASELINE_MM) };
       let lines = file.lines;
       let textAt = { x: PAD_MM, y: options.heightMm - PAD_MM - textSlotMm() + TEXT_GAP_MM };
       if (!options.sameSize) {
         textAt = { x: drawn.x, y: drawn.y + drawn.h + TEXT_GAP_MM };
         const width = Math.min(textWidthMm, Math.max(drawn.w, CROPPED_TEXT_MIN_WIDTH_MM));
         if (lines.length > 0 && width < textWidthMm) {
-          lines = setter.paragraph(step.text, width, STEP_TEXT_SIZE_MM, Number.MAX_SAFE_INTEGER).lines;
+          lines = setter.paragraph(
+            step.text,
+            width,
+            STEP_TEXT_SIZE_MM,
+            Number.MAX_SAFE_INTEGER,
+            400,
+            'collapse',
+            file.runIn
+          ).lines;
         }
       }
 
       // What the file draws, for a cropped file's edges.
-      const extent = { left: drawn.x, top: drawn.y, right: drawn.x + drawn.w, bottom: drawn.y + drawn.h };
+      const extent = {
+        left: drawn.x,
+        top: drawn.y,
+        right: drawn.x + drawn.w,
+        bottom: drawn.y + drawn.h,
+      };
       const include = (left: number, top: number, right: number, bottom: number) => {
         extent.left = Math.min(extent.left, left);
         extent.top = Math.min(extent.top, top);
         extent.right = Math.max(extent.right, right);
         extent.bottom = Math.max(extent.bottom, bottom);
       };
-      if (options.number) {
-        const line = setter.line(String(file.number), STEP_NUMBER_SIZE_MM, 700);
-        body.push(stepNumberElement(line, numberAt.x, numberAt.y, count));
+      if (apart) {
+        body.push(stepNumberElement(numberLine, numberAt.x, numberAt.y, count));
         include(
           numberAt.x,
           numberAt.y - ASCENT_EM * STEP_NUMBER_SIZE_MM,
-          numberAt.x + line.widthMm,
+          numberAt.x + numberLine.widthMm,
           numberAt.y + DESCENT_EM * STEP_NUMBER_SIZE_MM
         );
       }

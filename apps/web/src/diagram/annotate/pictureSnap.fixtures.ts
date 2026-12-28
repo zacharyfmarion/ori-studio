@@ -17,7 +17,12 @@ import type { PicturePoint } from './annotationModel';
  */
 
 export const PATTERN: DiagramCpRender = { mode: 'crease-pattern', rotationDeg: 0 };
-export const FLAT: DiagramCpRender = { mode: 'folded-flat', side: 'front', rotationDeg: 0, foldCase: 1 };
+export const FLAT: DiagramCpRender = {
+  mode: 'folded-flat',
+  side: 'front',
+  rotationDeg: 0,
+  foldCase: 1,
+};
 export const IN_3D: DiagramCpRender = {
   mode: 'folded-3d',
   side: 'front',
@@ -36,7 +41,13 @@ export function sceneStep(items: PaperItem[], render: DiagramCpRender = PATTERN)
   const sceneJson = storedSceneJson(sceneOf(items));
   if (sceneJson === null) throw new Error('a scene the file refuses');
   const paperScale = render.mode === 'folded-3d' || render.mode === 'simulated' ? null : 1;
-  return cpStep('step-scene', render, { kind: 'scene', sceneJson, paperScale, styleKey: null, key: 'scene-test' });
+  return cpStep('step-scene', render, {
+    kind: 'scene',
+    sceneJson,
+    paperScale,
+    styleKey: null,
+    key: 'scene-test',
+  });
 }
 
 /**
@@ -45,7 +56,11 @@ export function sceneStep(items: PaperItem[], render: DiagramCpRender = PATTERN)
  * 0.0075 either side of the crossing (about 3.8 px at fit), each where a
  * flap's edge leaves the valley at a slant, so neither has a right angle.
  */
-export const STACKED_CROSSING: { step: DiagramStep; at: PicturePoint; flaps: readonly [PicturePoint, PicturePoint] } = {
+export const STACKED_CROSSING: {
+  step: DiagramStep;
+  at: PicturePoint;
+  flaps: readonly [PicturePoint, PicturePoint];
+} = {
   step: sceneStep([
     face([SQUARE]),
     line('diagram-valley', [50, 0], [50, 100]),
@@ -70,11 +85,19 @@ const UPLOAD_ASSET: DiagramAsset = {
 };
 
 /** An uploaded picture, and the assets it is drawn from. */
-export function uploadStep(): { step: DiagramStep; assets: Readonly<Record<string, DiagramAsset>> } {
+export function uploadStep(): {
+  step: DiagramStep;
+  assets: Readonly<Record<string, DiagramAsset>>;
+} {
   return {
     step: {
       ...sceneStep([]),
-      source: { kind: 'upload', assetId: UPLOAD_ASSET.id, rotationQuarterTurns: 0, mirrored: false },
+      source: {
+        kind: 'upload',
+        assetId: UPLOAD_ASSET.id,
+        rotationQuarterTurns: 0,
+        mirrored: false,
+      },
       picture: { kind: 'asset', assetId: UPLOAD_ASSET.id, paperScale: null, key: UPLOAD_ASSET.id },
     },
     assets: { [UPLOAD_ASSET.id]: UPLOAD_ASSET },

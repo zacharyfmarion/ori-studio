@@ -32,9 +32,13 @@ let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 const state = () => useWorkspaceStore.getState();
 const placedIds = () =>
-  Array.from({ length: 10 }, (_, index) => `s${index}`).filter((id) => stepById(state().diagram!, id)!.place);
+  Array.from({ length: 10 }, (_, index) => `s${index}`).filter(
+    (id) => stepById(state().diagram!, id)!.place
+  );
 const resetPage = () =>
-  [...host!.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent === 'Reset This Page')!;
+  [...host!.querySelectorAll<HTMLButtonElement>('button')].find(
+    (button) => button.textContent === 'Reset This Page'
+  )!;
 
 function PagesView({ view }: { view: PagesInView }) {
   usePublishPageInView(view);
@@ -47,7 +51,11 @@ const render = (inView?: number | PagesInView) =>
       <TooltipProvider>
         {inView !== undefined && (
           <PagesView
-            view={typeof inView === 'number' ? { middle: inView, first: inView, last: inView, pressed: null } : inView}
+            view={
+              typeof inView === 'number'
+                ? { middle: inView, first: inView, last: inView, pressed: null }
+                : inView
+            }
           />
         )}
         <DiagramPagePlacements />
@@ -63,10 +71,13 @@ beforeEach(() => {
     ...cpStep(`s${index}`),
     ...([1, 5, 6].includes(index) ? { place: { frame: [2, 1] as [number, number] } } : {}),
   }));
-  const diagram = setPageSetup(insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), steps, 0), {
-    layout: 'flow',
-    stepsPerPage: 4,
-  });
+  const diagram = setPageSetup(
+    insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), steps, 0),
+    {
+      layout: 'flow',
+      stepsPerPage: 4,
+    }
+  );
   state().installDiagram({ document: diagram, readOnly: false, raw: {} });
   host = document.createElement('div');
   document.body.append(host);
@@ -86,7 +97,11 @@ describe('DiagramPagePlacements', () => {
     expect(resetPage().disabled).toBe(false);
     act(() => resetPage().click());
     expect(placedIds()).toEqual(['s1']);
-    expect(tracked.trackDiagramPlacementReset).toHaveBeenCalledExactlyOnceWith('step', 'page', 'pane');
+    expect(tracked.trackDiagramPlacementReset).toHaveBeenCalledExactlyOnceWith(
+      'step',
+      'page',
+      'pane'
+    );
   });
 
   it('resets the page in view once the selected step’s page is off screen', () => {

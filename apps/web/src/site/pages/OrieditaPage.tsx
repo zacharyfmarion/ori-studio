@@ -43,14 +43,20 @@ export function OrieditaPage() {
               {t('site:oriedita.openEditor', 'Open the editor')}
             </Link>
             {DOWNLOAD && (
-              <Link className={buttonClassName({ variant: 'secondary', size: 'lg' })} to={pagePath(DOWNLOAD, locale)}>
+              <Link
+                className={buttonClassName({ variant: 'secondary', size: 'lg' })}
+                to={pagePath(DOWNLOAD, locale)}
+              >
                 {t('site:oriedita.download', 'Get the desktop app')}
               </Link>
             )}
           </div>
         </SiteArticleHead>
 
-        <SiteSection id="oriedita-carries" title={t('site:oriedita.carries.title', 'What carries over')}>
+        <SiteSection
+          id="oriedita-carries"
+          title={t('site:oriedita.carries.title', 'What carries over')}
+        >
           <ul className="site-list">
             <li>
               {t(
@@ -79,7 +85,10 @@ export function OrieditaPage() {
           </ul>
         </SiteSection>
 
-        <SiteSection id="oriedita-keyboard" title={t('site:oriedita.keyboard.title', 'Bring your keyboard')}>
+        <SiteSection
+          id="oriedita-keyboard"
+          title={t('site:oriedita.keyboard.title', 'Bring your keyboard')}
+        >
           <p>
             {t(
               'site:oriedita.keyboard.lead',
@@ -94,7 +103,10 @@ export function OrieditaPage() {
           </p>
         </SiteSection>
 
-        <SiteSection id="oriedita-different" title={t('site:oriedita.different.title', 'What is different')}>
+        <SiteSection
+          id="oriedita-different"
+          title={t('site:oriedita.different.title', 'What is different')}
+        >
           <ul className="site-list">
             <li>
               {t(
@@ -131,7 +143,9 @@ export function OrieditaPage() {
             )}
           </p>
           <p className="site-note">
-            <ExternalLink href={ORIEDITA_URL}>{t('site:oriedita.about.link', 'Oriedita’s website')}</ExternalLink>
+            <ExternalLink href={ORIEDITA_URL}>
+              {t('site:oriedita.about.link', 'Oriedita’s website')}
+            </ExternalLink>
           </p>
         </SiteSection>
       </article>

@@ -33,7 +33,9 @@ export function foldCreaseDiff(
     else if (crease.letter === 'mountain') added.mountain += 1;
     else added.valley += 1;
   }
-  const sameWay = summary.diff.refolded.filter((refold) => refold.letter === refold.remembered).length;
+  const sameWay = summary.diff.refolded.filter(
+    (refold) => refold.letter === refold.remembered
+  ).length;
   // A partial precrease's crease marks, which the engine counts apart: no crease is added.
   const marks = summary.diff.marks_added ?? 0;
   return {

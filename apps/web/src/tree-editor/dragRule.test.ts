@@ -262,7 +262,13 @@ describe('treeDragUpdates — the mirror is a wall', () => {
   const CLEARANCE = 0.02;
 
   /** Length held fixed, so these stay tests about the angle alone. */
-  const held = (current: number) => ({ current, min: 1, max: null, step: 1, quantize: () => current });
+  const held = (current: number) => ({
+    current,
+    min: 1,
+    max: null,
+    step: 1,
+    quantize: () => current,
+  });
 
   function drag(target: Point, heldIds: number[]) {
     return treeDragUpdates({
@@ -273,10 +279,7 @@ describe('treeDragUpdates — the mirror is a wall', () => {
       start: { x: 11, y: 10 },
       target,
       length: held(1),
-      mirror:
-        heldIds.length > 0
-          ? { axis, heldIds: new Set(heldIds), clearance: CLEARANCE }
-          : null,
+      mirror: heldIds.length > 0 ? { axis, heldIds: new Set(heldIds), clearance: CLEARANCE } : null,
     }).updates;
   }
 

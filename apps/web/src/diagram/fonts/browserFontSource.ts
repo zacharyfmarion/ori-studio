@@ -14,7 +14,9 @@ import { getRuntimeSurface, type RuntimeSurface } from '../../platform/runtime';
 import { SITE_ORIGIN } from '../../seo/siteMeta';
 import type { DiagramFontSource } from './diagramFonts';
 
-const base = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
+const base = import.meta.env.BASE_URL.endsWith('/')
+  ? import.meta.env.BASE_URL
+  : `${import.meta.env.BASE_URL}/`;
 const CJK_FONTS = `${base}fonts/diagram/`;
 
 /** Where a CJK file is read from: the app's own origin, or for a full file on the desktop, the site. */
@@ -32,7 +34,8 @@ async function bytes(url: string): Promise<ArrayBuffer> {
   if (!response.ok) throw new Error(`${url}: ${response.status}`);
   // The site answers a path it does not have with the app's page, status 200:
   // a font it no longer serves is a failed download, not a font.
-  if (response.headers.get('content-type')?.includes('text/html')) throw new Error(`${url}: not a font`);
+  if (response.headers.get('content-type')?.includes('text/html'))
+    throw new Error(`${url}: not a font`);
   return response.arrayBuffer();
 }
 

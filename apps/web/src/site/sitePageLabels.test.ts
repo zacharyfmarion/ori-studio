@@ -33,16 +33,19 @@ describe('site page titles and descriptions', () => {
     expect(sitePageDescription(t, 'landing')).toBe(SITE_DESCRIPTION);
   });
 
-  it.each(PAGE_LOCALES)('keeps every title in %s short enough for a result to print whole', (locale) => {
-    // Google gives a title roughly 600px, near enough 60 Latin characters — CJK is wider
-    // per character and lands well under that in count anyway.
-    const t = tFor(locale);
-    for (const page of SITE_PAGES) {
-      const title = sitePageTitle(t, page.id);
-      expect(title.length, `${locale} ${page.id}`).toBeLessThanOrEqual(60);
-      expect(title, `${locale} ${page.id}`).toContain('Ori Studio');
+  it.each(PAGE_LOCALES)(
+    'keeps every title in %s short enough for a result to print whole',
+    (locale) => {
+      // Google gives a title roughly 600px, near enough 60 Latin characters — CJK is wider
+      // per character and lands well under that in count anyway.
+      const t = tFor(locale);
+      for (const page of SITE_PAGES) {
+        const title = sitePageTitle(t, page.id);
+        expect(title.length, `${locale} ${page.id}`).toBeLessThanOrEqual(60);
+        expect(title, `${locale} ${page.id}`).toContain('Ori Studio');
+      }
     }
-  });
+  );
 
   it.each(PAGE_LOCALES)('gives every page in %s a description a result can print', (locale) => {
     const t = tFor(locale);
@@ -58,7 +61,9 @@ describe('site page titles and descriptions', () => {
     for (const locale of PAGE_LOCALES.filter((code) => code !== 'en')) {
       const t = tFor(locale);
       for (const page of SITE_PAGES) {
-        expect(sitePageTitle(t, page.id), `${locale} ${page.id}`).not.toBe(sitePageTitle(english, page.id));
+        expect(sitePageTitle(t, page.id), `${locale} ${page.id}`).not.toBe(
+          sitePageTitle(english, page.id)
+        );
       }
     }
   });

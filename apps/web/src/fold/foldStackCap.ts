@@ -30,7 +30,10 @@ export interface FoldStackDepth {
 }
 
 /** The engine's refusals of a stack too deep: a state's, and an import's. */
-export const FOLD_STACK_CAP_CODES: readonly string[] = ['stacked_too_deep', 'import_stacked_too_deep'];
+export const FOLD_STACK_CAP_CODES: readonly string[] = [
+  'stacked_too_deep',
+  'import_stacked_too_deep',
+];
 
 /**
  * The counts a refusal of the stacking cap carries (its `deepest`, `triples`
@@ -39,7 +42,8 @@ export const FOLD_STACK_CAP_CODES: readonly string[] = ['stacked_too_deep', 'imp
 export function foldStackDepthOf(refusal: { readonly code: string }): FoldStackDepth | null {
   if (!FOLD_STACK_CAP_CODES.includes(refusal.code)) return null;
   const { deepest, triples, limit } = refusal as Readonly<Record<string, unknown>>;
-  if (typeof deepest !== 'number' || typeof triples !== 'number' || typeof limit !== 'number') return null;
+  if (typeof deepest !== 'number' || typeof triples !== 'number' || typeof limit !== 'number')
+    return null;
   return { deepest, triples, limit };
 }
 

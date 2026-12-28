@@ -33,28 +33,34 @@ describe('the ExplOri dev mock', () => {
     expect(treeShape(null)).toEqual({ leaves: 0, nodes: 0 });
   });
 
-  it.skipIf(pool.length === 0)('answers only from the databases asked for, nearest sizes first', () => {
-    const { results, fellBack } = rankFixtures(pool, {
-      tree: fiveFlaps,
-      dbConfigs: [{ N: 2, symmetry: 'book' }],
-      n: 3,
-    });
-    expect(fellBack).toBe(false);
-    expect(results.length).toBeGreaterThan(0);
-    expect(results.every((result) => result.N === 2 && result.symmetry === 'book')).toBe(true);
-    expect(results.map((result) => result.rank)).toEqual(results.map((_, index) => index + 1));
-    const scores = results.map((result) => Math.abs(treeShape(result.tree).leaves - 5));
-    expect([...scores].sort((a, b) => a - b)).toEqual(scores);
-    for (const result of results) expect(result.distance as number).toBeGreaterThan(0);
-  });
+  it.skipIf(pool.length === 0)(
+    'answers only from the databases asked for, nearest sizes first',
+    () => {
+      const { results, fellBack } = rankFixtures(pool, {
+        tree: fiveFlaps,
+        dbConfigs: [{ N: 2, symmetry: 'book' }],
+        n: 3,
+      });
+      expect(fellBack).toBe(false);
+      expect(results.length).toBeGreaterThan(0);
+      expect(results.every((result) => result.N === 2 && result.symmetry === 'book')).toBe(true);
+      expect(results.map((result) => result.rank)).toEqual(results.map((_, index) => index + 1));
+      const scores = results.map((result) => Math.abs(treeShape(result.tree).leaves - 5));
+      expect([...scores].sort((a, b) => a - b)).toEqual(scores);
+      for (const result of results) expect(result.distance as number).toBeGreaterThan(0);
+    }
+  );
 
-  it.skipIf(pool.length === 0)('falls back to the whole pool when nothing matches, and says so', () => {
-    const { results, fellBack } = rankFixtures(pool, {
-      tree: fiveFlaps,
-      dbConfigs: [{ N: 9, symmetry: 'none' }],
-      n: 2,
-    });
-    expect(fellBack).toBe(true);
-    expect(results).toHaveLength(2);
-  });
+  it.skipIf(pool.length === 0)(
+    'falls back to the whole pool when nothing matches, and says so',
+    () => {
+      const { results, fellBack } = rankFixtures(pool, {
+        tree: fiveFlaps,
+        dbConfigs: [{ N: 9, symmetry: 'none' }],
+        n: 2,
+      });
+      expect(fellBack).toBe(true);
+      expect(results).toHaveLength(2);
+    }
+  );
 });

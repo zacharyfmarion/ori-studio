@@ -21,7 +21,10 @@ import type { PrecreaseFrame, PrecreaseInput } from './sheetFrames';
 
 /** The planner's input for `segments` (`[ax, ay, bx, by, colour]`). */
 function inputOf(segments: readonly number[][]): PrecreaseInput {
-  const input = { segments: new Float64Array(segments.length * 4), colors: new Int32Array(segments.length) };
+  const input = {
+    segments: new Float64Array(segments.length * 4),
+    colors: new Int32Array(segments.length),
+  };
   segments.forEach(([ax, ay, bx, by, colour], index) => {
     input.segments.set([ax, ay, bx, by], index * 4);
     input.colors[index] = colour;
@@ -40,7 +43,13 @@ const TWO_SHEETS = [
   [5, 0, 5, 10, 2],
 ];
 
-const FRAME: PrecreaseFrame = { origin: [0, 10], x_axis: [1, 0], y_axis: [0, -1], width: 10, height: 10 };
+const FRAME: PrecreaseFrame = {
+  origin: [0, 10],
+  x_axis: [1, 0],
+  y_axis: [0, -1],
+  width: 10,
+  height: 10,
+};
 /** The diamond on the square's edge midpoints: the same box, another frame. */
 const DIAMOND: PrecreaseFrame = {
   origin: [5, 10],
@@ -81,7 +90,9 @@ describe('sheetFingerprint', () => {
 
   it('changes when a crease of the sheet moves or changes colour', () => {
     const before = sheetFingerprint(inputOf(TWO_SHEETS), LEFT);
-    const moved = TWO_SHEETS.map((segment, index) => (index === 4 ? [5.000001, 0, 5, 10, 2] : segment));
+    const moved = TWO_SHEETS.map((segment, index) =>
+      index === 4 ? [5.000001, 0, 5, 10, 2] : segment
+    );
     const flipped = TWO_SHEETS.map((segment, index) => (index === 4 ? [5, 0, 5, 10, 1] : segment));
     expect(sheetFingerprint(inputOf(moved), LEFT)).not.toBe(before);
     expect(sheetFingerprint(inputOf(flipped), LEFT)).not.toBe(before);
@@ -94,12 +105,16 @@ describe('sheetFingerprint', () => {
   it('sees a crease the planner counts as the sheet’s though it overshoots the border', () => {
     const overshoot = [...TWO_SHEETS, [10.015, 2, 10.015, 8, 2]];
     const before = sheetFingerprint(inputOf(overshoot), LEFT);
-    const recoloured = overshoot.map((segment, index) => (index === 5 ? [10.015, 2, 10.015, 8, 1] : segment));
+    const recoloured = overshoot.map((segment, index) =>
+      index === 5 ? [10.015, 2, 10.015, 8, 1] : segment
+    );
     expect(sheetFingerprint(inputOf(recoloured), LEFT)).not.toBe(before);
     // And nothing as far off as the next sheet.
     const far = [...TWO_SHEETS, [15, 2, 15, 8, 2]];
     const farRecoloured = [...TWO_SHEETS, [15, 2, 15, 8, 1]];
-    expect(sheetFingerprint(inputOf(far), LEFT)).toBe(sheetFingerprint(inputOf(farRecoloured), LEFT));
+    expect(sheetFingerprint(inputOf(far), LEFT)).toBe(
+      sheetFingerprint(inputOf(farRecoloured), LEFT)
+    );
   });
 
   it('names its algorithm, and goes through the shared digest', () => {
@@ -120,10 +135,16 @@ describe('the cache key', () => {
     expect(comparePlanCacheKeys(key, referencesPlanCacheKey(input, left, SETTINGS))).toBe('hit');
     expect(comparePlanCacheKeys({ ...key, planner: 'older' }, key)).toBe('planner_changed');
     expect(
-      comparePlanCacheKeys(key, referencesPlanCacheKey(input, left, { ...SETTINGS, mergeSymmetricSteps: false }))
+      comparePlanCacheKeys(
+        key,
+        referencesPlanCacheKey(input, left, { ...SETTINGS, mergeSymmetricSteps: false })
+      )
     ).toBe('settings_changed');
     expect(
-      comparePlanCacheKeys(key, referencesPlanCacheKey(inputOf(TWO_SHEETS.slice(1)), left, SETTINGS))
+      comparePlanCacheKeys(
+        key,
+        referencesPlanCacheKey(inputOf(TWO_SHEETS.slice(1)), left, SETTINGS)
+      )
     ).toBe('sheet_changed');
   });
 
@@ -138,9 +159,12 @@ describe('the cache key', () => {
   });
 
   it('keys on every setting that changes a plan, and on no other', () => {
-    expect([...REFERENCES_PLAN_SETTING_KEYS].sort()).toEqual(
-      ['allowDanglingFolds', 'gridWhereNeeded', 'mergeSymmetricSteps', 'precreaseGrid']
-    );
+    expect([...REFERENCES_PLAN_SETTING_KEYS].sort()).toEqual([
+      'allowDanglingFolds',
+      'gridWhereNeeded',
+      'mergeSymmetricSteps',
+      'precreaseGrid',
+    ]);
     const key = referencesPlanCacheKey(input, left, {
       ...SETTINGS,
       candidateCount: 3,
@@ -154,7 +178,9 @@ describe('the cache key', () => {
     expect(samePlanSettings(off, { ...off, gridWhereNeeded: false })).toBe(true);
     expect(samePlanSettings(SETTINGS, { ...SETTINGS, gridWhereNeeded: false })).toBe(false);
     expect(referencesPlanCacheKeyId(referencesPlanCacheKey(input, left, off))).toBe(
-      referencesPlanCacheKeyId(referencesPlanCacheKey(input, left, { ...off, gridWhereNeeded: false }))
+      referencesPlanCacheKeyId(
+        referencesPlanCacheKey(input, left, { ...off, gridWhereNeeded: false })
+      )
     );
   });
 
@@ -164,7 +190,9 @@ describe('the cache key', () => {
       referencesPlanCacheKeyId(referencesPlanCacheKey(input, left, SETTINGS))
     );
     expect(referencesPlanCacheKeyId(key)).not.toBe(
-      referencesPlanCacheKeyId(referencesPlanCacheKey(input, { bounds: RIGHT, frame: FRAME }, SETTINGS))
+      referencesPlanCacheKeyId(
+        referencesPlanCacheKey(input, { bounds: RIGHT, frame: FRAME }, SETTINGS)
+      )
     );
   });
 });
@@ -259,8 +287,23 @@ describe('the payload', () => {
   // with no fallback, so a payload without it must not reach a render.
   it('reads a plan missing a field the panel relies on as no plan', async () => {
     const required: (keyof PrecreaseStep)[] = [
-      'id', 'card', 'line_id', 'kind', 'line', 'segment', 'extent', 'witnesses', 'chosen', 'side',
-      'direction', 'exact', 'marks_exist', 'cp_line_ids', 'cp_spans', 'pressed_on', 'made',
+      'id',
+      'card',
+      'line_id',
+      'kind',
+      'line',
+      'segment',
+      'extent',
+      'witnesses',
+      'chosen',
+      'side',
+      'direction',
+      'exact',
+      'marks_exist',
+      'cp_line_ids',
+      'cp_spans',
+      'pressed_on',
+      'made',
     ];
     const plan = cachedPlanOf(result(), plannerSequenceFixture(), 900);
     expect(await decodeCachedPlan(await encodeCachedPlan(plan))).not.toBeNull();
@@ -275,7 +318,12 @@ describe('the payload', () => {
     const badWay = structuredClone(plan);
     badWay.plain.steps[1] = {
       ...badWay.plain.steps[1],
-      ways: [{ witness: { ...extraWitness(), inputs: undefined } as unknown as PrecreaseWitness, kind: 'O3:ll' }],
+      ways: [
+        {
+          witness: { ...extraWitness(), inputs: undefined } as unknown as PrecreaseWitness,
+          kind: 'O3:ll',
+        },
+      ],
     };
     expect(await decodeCachedPlan(await encodeCachedPlan(badWay))).toBeNull();
   });

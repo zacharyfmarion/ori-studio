@@ -204,7 +204,11 @@ export class InvalidSolverShapeError extends Error {
 }
 
 /** Throw unless `shape` is sized for `nodeCount` nodes and `creaseCount` creases. */
-export function assertSolverShape(shape: SolverShape, nodeCount: number, creaseCount: number): void {
+export function assertSolverShape(
+  shape: SolverShape,
+  nodeCount: number,
+  creaseCount: number
+): void {
   const expected = { offsets: nodeCount * 3, theta: creaseCount };
   const received = { offsets: shape.offsets.length, theta: shape.theta.length };
   if (received.offsets !== expected.offsets || received.theta !== expected.theta) {

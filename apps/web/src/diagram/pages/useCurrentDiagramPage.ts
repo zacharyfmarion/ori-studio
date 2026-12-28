@@ -1,9 +1,23 @@
 import { useMemo } from 'react';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { PAGE_STEPS_RANGE, isStep, setPageSetup, stepsOf, type DiagramDocument, type DiagramPageSetup } from '../document/diagramDocument';
-import { countHoldsLaterPages, pageStepsRange, retainPageCounts, type PageStepsRange } from './pageCounts';
+import {
+  PAGE_STEPS_RANGE,
+  isStep,
+  setPageSetup,
+  stepsOf,
+  type DiagramDocument,
+  type DiagramPageSetup,
+} from '../document/diagramDocument';
+import {
+  countHoldsLaterPages,
+  pageStepsRange,
+  retainPageCounts,
+  type PageStepsRange,
+} from './pageCounts';
 import { usePageInView, type PagesInView } from './pageInView';
 import { firstPageCapacity, hasTitleBlock, paginate, type PlannedPage } from './pagePlan';
+import type { DiagramPagesLayout } from './diagramPageLayout';
+import { usePrintedLayout } from './printedFrames';
 
 /** The page a pane's "this page" means: its index, what it is called, and how the page setup cuts it. */
 export interface CurrentDiagramPage {
@@ -44,28 +58,36 @@ export function pageName(setup: Pick<DiagramPageSetup, 'pageNumbers'>, index: nu
  * that is the page last pressed there while it is still on screen; else the
  * selected step's page while that page is on screen; else the page in the
  * middle of the view. With no Pages view, the selected step's page, else
- * page 1. A step's page is the one it prints on — a turn's is the page of
- * the step after it, or with none after it the last step's, as the pages
- * print turns. Null for no diagram.
+ * page 1. A turn uses its printed page when the layout is ready. Until then
+ * it follows the next step, or the last step for a trailing turn. Null for no diagram.
  */
 export function currentDiagramPage(
   document: DiagramDocument | null,
   view: PagesInView | null,
-  selectedId: string | null
+  selectedId: string | null,
+  layout?: DiagramPagesLayout
 ): CurrentDiagramPage | null {
   if (!document) return null;
   const steps = stepsOf(document);
   const pages = paginate(steps, document.page);
   const last = pages.length - 1;
-  const at = selectedId === null ? null : printedStepIndex(document, steps, selectedId);
-  const selected = at === null ? null : Math.max(0, pages.findIndex((page) => page.steps.includes(at)));
+  const at = selectedId === null ? null : printedStepIndex(document, steps, selectedId, layout);
+  const selected =
+    at === null
+      ? null
+      : Math.max(
+          0,
+          pages.findIndex((page) => page.steps.includes(at))
+        );
   let index = selected ?? 0;
   if (view) {
     if (view.pressed !== null) index = view.pressed;
-    else if (selected === null || selected < view.first || selected > view.last) index = view.middle;
+    else if (selected === null || selected < view.first || selected > view.last)
+      index = view.middle;
   }
   index = Math.min(Math.max(0, index), last);
-  const titleBlockDefault = index === 0 && hasTitleBlock(document.page) ? firstPageCapacity(document.page) : null;
+  const titleBlockDefault =
+    index === 0 && hasTitleBlock(document.page) ? firstPageCapacity(document.page) : null;
   const page = pages[index]!;
   return {
     index,
@@ -80,19 +102,25 @@ export function currentDiagramPage(
 
 /** How many steps the first page is laid out for once the title block is off, as the toggle leaves it, more than `first`; null for none. */
 function offAdds(document: DiagramDocument, first: PlannedPage): number | null {
-  const off = retainPageCounts(document, setPageSetup(document, { titleBlock: { ...document.page.titleBlock, enabled: false } }));
+  const off = retainPageCounts(
+    document,
+    setPageSetup(document, { titleBlock: { ...document.page.titleBlock, enabled: false } })
+  );
   const adds = (paginate(stepsOf(off), off.page)[0]?.layoutCount ?? 0) - first.layoutCount;
   return adds > 0 ? adds : null;
 }
 
-/** The index among the steps of the step `id` prints with: itself, or for a turn the step after it, else the last. */
+/** A step index on the selected entry's page, using the printed location for a turn when available. */
 function printedStepIndex(
   document: DiagramDocument,
   steps: readonly { id: string }[],
-  id: string
+  id: string,
+  layout?: DiagramPagesLayout
 ): number | null {
   const at = steps.findIndex((step) => step.id === id);
   if (at >= 0) return at;
+  const printed = layout?.pages.find((page) => page.turns.some((turn) => turn.id === id));
+  if (printed?.cells.length) return printed.cells[0]!.number - 1;
   const entry = document.steps.findIndex((each) => each.id === id);
   if (entry < 0 || steps.length === 0) return null;
   const after = document.steps.slice(entry + 1).find(isStep);
@@ -109,8 +137,10 @@ export function useCurrentDiagramPage(): CurrentDiagramPage | null {
   const pagesShown = useWorkspaceStore((state) => state.diagramView === 'pages');
   const selectedId = useWorkspaceStore((state) => state.diagramSelectedStepId);
   const view = usePageInView();
+  const printed = usePrintedLayout();
+  const layout = printed.document === document ? printed.pages?.layout : undefined;
   return useMemo(
-    () => currentDiagramPage(document, pagesShown ? view : null, selectedId),
-    [document, pagesShown, view, selectedId]
+    () => currentDiagramPage(document, pagesShown ? view : null, selectedId, layout),
+    [document, pagesShown, view, selectedId, layout]
   );
 }

@@ -34,5 +34,7 @@ backend.options.request = (_options, _url, _payload, callback) =>
  */
 globalThis.fetch = (() =>
   Promise.reject(
-    new Error('Unit tests must not reach the network. Stub `fetch` in the test that needs a response.')
+    new Error(
+      'Unit tests must not reach the network. Stub `fetch` in the test that needs a response.'
+    )
   )) as typeof fetch;

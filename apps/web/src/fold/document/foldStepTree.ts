@@ -31,7 +31,11 @@ export type FoldActiveChildren = Readonly<Record<string, string>>;
 
 export interface FoldStepTree {
   readonly byId: ReadonlyMap<string, FoldStepNode>;
-  /** Each node's children, and the sheet's under {@link FOLD_SHEET_KEY}, in the order they were made. */
+  /**
+   * Each node's children, and the sheet's under {@link FOLD_SHEET_KEY}, in the
+   * document's order: the order they were made, but that a step Insert put in
+   * takes the slot of the step it went in before.
+   */
   readonly children: ReadonlyMap<string, readonly FoldStepNode[]>;
 }
 
@@ -66,7 +70,7 @@ export function foldStepTree(steps: readonly FoldStepNode[]): FoldStepTree {
   return tree;
 }
 
-/** The children of a node, or of the sheet for `null` (or its key), in the order they were made. */
+/** The children of a node, or of the sheet for `null` (or its key), in the document's order (see {@link FoldStepTree.children}). */
 export function childrenOf(tree: FoldStepTree, id: string | null): readonly FoldStepNode[] {
   return tree.children.get(id ?? FOLD_SHEET_KEY) ?? NO_CHILDREN;
 }
@@ -88,7 +92,11 @@ export function pathTo(tree: FoldStepTree, id: string): FoldStepNode[] | null {
  * The steps from `first` to `last` on one path, both included, `first`
  * first; null when either is no node, or `last` does not fold from `first`.
  */
-export function pathBetween(tree: FoldStepTree, first: string, last: string): FoldStepNode[] | null {
+export function pathBetween(
+  tree: FoldStepTree,
+  first: string,
+  last: string
+): FoldStepNode[] | null {
   const path = pathTo(tree, last);
   const from = path?.findIndex((node) => node.id === first) ?? -1;
   return path && from >= 0 ? path.slice(from) : null;

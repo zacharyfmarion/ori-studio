@@ -15,10 +15,6 @@
  *   added later declares its legacy value here with it: the value that
  *   reproduces how pages were drawn before it existed.
  *
- * Today every legacy value is today's default but four: the layout, the
- * steps per page, which a file without them reads from its columns and rows,
- * the title block, off, and the scale steadiness, 0.85.
- *
  * A value of the wrong type is damage, and reads as the legacy value too
  * (`normalizePageSetup`); one past this build's range is a newer build's
  * (`diagramFile.ts`). The order of the table is the order a file writes them.
@@ -36,7 +32,9 @@ export type SaidColumnsRows = Pick<DiagramPageSetup, 'columns' | 'rows'>;
 export type PageSettingValues = {
   readonly [K in keyof DiagramPageSetup]: {
     readonly default: DiagramPageSetup[K];
-    readonly legacy: K extends 'stepsPerPage' ? (said: SaidColumnsRows) => number : DiagramPageSetup[K];
+    readonly legacy: K extends 'stepsPerPage'
+      ? (said: SaidColumnsRows) => number
+      : DiagramPageSetup[K];
   };
 };
 
@@ -53,6 +51,12 @@ export function legacyStepsPerPage(said: SaidColumnsRows): number {
 
 export const PAGE_SETTINGS: PageSettingValues = {
   size: { default: 'a4', legacy: 'a4' },
+  // A4's sides, until Custom is first chosen, which starts it from the sheet the page has then. No file before it
+  // could say `custom`, so its legacy value draws no page a saved file drew (2026-12-14).
+  customSize: {
+    default: { widthMm: 210, heightMm: 297 },
+    legacy: { widthMm: 210, heightMm: 297 },
+  },
   orientation: { default: 'portrait', legacy: 'portrait' },
   marginMm: { default: 12, legacy: 12 },
   // A new diagram starts in the flow. The grid was every diagram's layout until the flow became a new one's
@@ -70,6 +74,7 @@ export const PAGE_SETTINGS: PageSettingValues = {
   pathColor: { default: '#ecece8', legacy: '#ecece8' },
   // The left, as in every file before there was a choice.
   firstPageSide: { default: 'left', legacy: 'left' },
+  flowContinuation: { default: 'stacked', legacy: 'spread' },
   showTitle: { default: true, legacy: true },
   pageNumbers: { default: { enabled: true, first: 1 }, legacy: { enabled: true, first: 1 } },
   // Zach's packing (`diagram-flow-packing.md`, Decision 7), which every flow page was packed by before it could be chosen.
@@ -81,10 +86,19 @@ export const PAGE_SETTINGS: PageSettingValues = {
   // flow page was packed at 0.85 until then, and every file since 2026-10-12 says it, so a file that does not reads
   // as 0.85.
   flowSteadiness: { default: 0.5, legacy: 0.85 },
+  // By the drawing for a new diagram (Zach, 2026-12-08, `step-number-placement.md`): a fixed gap from its ink. Every
+  // flow page drew its numbers at the box's corner before the choice, so a file that does not say it reads as `box`.
+  stepNumbers: { default: 'ink', legacy: 'box' },
+  // On their own for a new diagram, as every diagram showed them before they could go before the caption or be
+  // hidden (2026-12-14, `step-number-display.md`).
+  stepNumberDisplay: { default: 'apart', legacy: 'apart' },
   // A new diagram has the block (2026-10-14, `diagram-title-block.md`); every first page saved before it existed was
   // drawn without one. Its share was 0.27 until Zach's header (J1b, 2026-10-15) made it shorter: a file saved with
   // the block keeps the share it says.
-  titleBlock: { default: { enabled: true, heightShare: 0.23 }, legacy: { enabled: false, heightShare: 0.27 } },
+  titleBlock: {
+    default: { enabled: true, heightShare: 0.23 },
+    legacy: { enabled: false, heightShare: 0.27 },
+  },
 };
 
 /** The page settings, in the order a file writes them. */
@@ -98,7 +112,10 @@ export const DEFAULT_PAGE_SETUP: DiagramPageSetup = Object.fromEntries(
 
 /** A new diagram's packing: Zach's defaults (Decision 7). */
 export const DEFAULT_FLOW_PACKING: Readonly<
-  Pick<DiagramPageSetup, 'flowBands' | 'flowPreferBands' | 'flowBendSteps' | 'flowNesting' | 'flowSteadiness'>
+  Pick<
+    DiagramPageSetup,
+    'flowBands' | 'flowPreferBands' | 'flowBendSteps' | 'flowNesting' | 'flowSteadiness'
+  >
 > = {
   flowBands: PAGE_SETTINGS.flowBands.default,
   flowPreferBands: PAGE_SETTINGS.flowPreferBands.default,

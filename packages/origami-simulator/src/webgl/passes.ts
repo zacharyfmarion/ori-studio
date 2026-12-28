@@ -465,7 +465,9 @@ vec4 fixedNodeOutput(vec2 scaledFragCoord){
 }
 `;
 
-const velocityCalc = (creaseTarget: string) => `${FORCE_SHADER_HEAD}${EULER_PRELUDE}${forceShaderMain(creaseTarget)}
+const velocityCalc = (
+  creaseTarget: string
+) => `${FORCE_SHADER_HEAD}${EULER_PRELUDE}${forceShaderMain(creaseTarget)}
   vec3 velocity = force*u_dt/mass[0] + lastVelocity;
   gl_FragColor = vec4(velocity, nodeError);
 }
@@ -474,14 +476,15 @@ const velocityCalc = (creaseTarget: string) => `${FORCE_SHADER_HEAD}${EULER_PREL
 export const VELOCITY_CALC = velocityCalc(FOLD_TARGET);
 export const VELOCITY_CALC_POSED = velocityCalc(POSE_TARGET);
 
-
 /**
  * Verlet position integration: the same force, applied straight to position from
  * two steps of history instead of through velocity. Matches upstream's
  * positionCalcVerlet, including carrying the node's strain in alpha (which is
  * where upstream reads it back from).
  */
-const positionCalcVerlet = (creaseTarget: string) => `${FORCE_SHADER_HEAD}${VERLET_PRELUDE}${forceShaderMain(creaseTarget)}
+const positionCalcVerlet = (
+  creaseTarget: string
+) => `${FORCE_SHADER_HEAD}${VERLET_PRELUDE}${forceShaderMain(creaseTarget)}
   vec3 lastLastPosition = texture2D(u_lastLastPosition, scaledFragCoord).xyz;
   vec3 nextPosition = force*u_dt*u_dt/mass[0] + 2.0*lastPosition - lastLastPosition;
   gl_FragColor = vec4(sanitizeVec3(nextPosition), nodeError);

@@ -315,8 +315,12 @@ drawing depends on, which a paste or a delete could break.
 - **Zooming back out prints nothing**, and no magnification label prints. Lang
   says no reduced-view arrow is accepted, and neither example has either.
 - **No keep-together rule.** Across a page break the arrow prints where D22
-  puts a turn there, at the next picture's leading edge, and a notice names
-  the split.
+  puts a turn there, at the next picture's leading edge. *Amended* (Zach,
+  2026-12-02): no notice names the split. The area is always on the step
+  just before, so a split is always one page ending on the area and the next
+  starting with its enlargement, which printed diagrams do all the time; the
+  notice's fix, a page break before the area, left a gap at the foot of the
+  page.
 - **Each step keeps its own pose** (D5, D19). The frame lands wherever the
   anchor face lies in the step's own pose, so no step is re-posed to match
   another.
@@ -736,9 +740,9 @@ D22's (Z3).
   from the bottom up, a row break's place is still D22's, on the lane between
   the upper step's words and the lower one's number.
 - **Different pages.** The area prints with 55 on page p and the arrow on p+1
-  at 56's leading edge, D22's page-break place. The Pages view and the Export
-  dialog say "Step 56 is on the page after the area it enlarges"; the fix is
-  **Start a New Page Here** on 55.
+  at 56's leading edge, D22's page-break place. Nothing is said of it
+  (amended 2026-12-02, under "No keep-together rule"); **Start a New Page
+  Here** on 55 still brings the two together for anyone who wants that.
 - **Fit each.** Enlarged steps stay out of the Fit each runs: they never
   enter `scaleRuns`. They print at Fill, or at Size × the area's printed
   size. 55 and 61 stay neighbours in one Fit-each run. D10 is amended to say
@@ -1490,6 +1494,10 @@ to D22 of the same day; across a page break, at the next picture's leading
 edge. The arrow is computed at layout, never stored, and leaves the area the
 enlarged step was captured from when its step has several, else the first.
 Not taken: out of the ring when there is room; mid-gutter with no lift.
+*Amended* (Zach, 2026-12-02): the Pages view's and the Export dialog's
+notice of an enlarged step on the page after its area is removed ("enlarged
+steps appear on subsequent pages in diagrams all the time… as long as they
+are contiguous it's not confusing"); the arrow's places are unchanged.
 
 **Z4. How big an enlarged step prints. DECIDED: A, Fill, with a typed Size to
 fix it.** "all those defaults look good". As large as the run's room allows,

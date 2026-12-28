@@ -96,7 +96,12 @@ export function useReferencesWays(
     (at: number, delta: -1 | 1) => {
       const target = reading ? wayCard(variants, viewSteps[at]) : null;
       if (!target) return;
-      const next = withWayChoice(choices, target.view.component, target.step, target.ways.index + delta);
+      const next = withWayChoice(
+        choices,
+        target.view.component,
+        target.step,
+        target.ways.index + delta
+      );
       if (next === choices) return;
       // A card switched from elsewhere is selected and switched in one render,
       // which never shows it as it stood: the visit starts from here instead.

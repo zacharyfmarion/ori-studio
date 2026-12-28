@@ -169,7 +169,11 @@ interface MethodCardProps {
 function MethodCard({ kind, disabled, pending, onSelect }: MethodCardProps) {
   const { t } = useTranslation();
   const { title, description } = kind.chooser.copy(t);
-  const icon: ReactNode = pending ? <Loader2 size={22} className={styles.spinner} /> : <kind.chooser.Icon size={22} />;
+  const icon: ReactNode = pending ? (
+    <Loader2 size={22} className={styles.spinner} />
+  ) : (
+    <kind.chooser.Icon size={22} />
+  );
   return (
     <button
       type="button"
@@ -183,9 +187,7 @@ function MethodCard({ kind, disabled, pending, onSelect }: MethodCardProps) {
       <span className={styles.icon}>{icon}</span>
       <span className={styles.cardTitle}>{title}</span>
       <span className={styles.description}>
-        {pending
-          ? t('panels:design.methodChooser.creating', 'Preparing the editor…')
-          : description}
+        {pending ? t('panels:design.methodChooser.creating', 'Preparing the editor…') : description}
       </span>
     </button>
   );

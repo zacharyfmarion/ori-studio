@@ -35,7 +35,7 @@ const SOURCE_CP = [
   '',
 ].join('\n');
 
-const withDocument = <T,>(run: (handle: number) => T): T => {
+const withDocument = <T>(run: (handle: number) => T): T => {
   const handle = load_cp(SOURCE_CP, 'parallel-bisector');
   try {
     return run(handle);
@@ -97,7 +97,10 @@ describe('Angle Bisector across the wasm bridge', () => {
       const before = creaseCount(handle);
       // Two ids is upstream's "take the midline whole"; three is the shape for
       // sources that meet. Neither may leak geometry on the way out.
-      for (const line_ids of [[1, 2], [1, 2, 3]]) {
+      for (const line_ids of [
+        [1, 2],
+        [1, 2, 3],
+      ]) {
         expect(() =>
           execute_cp_command(handle, 'SquareBisector', { line_ids, line_color: 'Red1' })
         ).toThrow();

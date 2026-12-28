@@ -7,7 +7,10 @@ vi.mock('../../commands/menuActions', () => ({ handleMenuAction: menu.handleMenu
 
 /** The capability layer reads the whole workspace store; the subject here is the header. */
 const capabilities = vi.hoisted(() => ({
-  value: {} as Record<string, { enabled: boolean; visible: boolean; label: string; reason: string }>,
+  value: {} as Record<
+    string,
+    { enabled: boolean; visible: boolean; label: string; reason: string }
+  >,
 }));
 vi.mock('../../store/workspaceStore/useWorkspaceCapabilities', () => ({
   useWorkspaceCapabilities: () => capabilities.value,
@@ -21,7 +24,9 @@ vi.mock('../../store/workspaceStore/useWorkspaceCapabilities', () => ({
 vi.mock('../fold/canvas/FoldCanvas', () => ({ FoldCanvas: () => null }));
 
 /** The app's session is the worker-bound one; these tests hand the panel one over a fake engine. */
-const app = vi.hoisted(() => ({ session: null as import('../../fold/session/foldSession').FoldSession | null }));
+const app = vi.hoisted(() => ({
+  session: null as import('../../fold/session/foldSession').FoldSession | null,
+}));
 vi.mock('../../store/workspaceStore/foldSession', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../store/workspaceStore/foldSession')>()),
   foldSession: () => {
@@ -35,7 +40,11 @@ import { useFoldImportUiStore } from '../../fold/io/foldImportUiStore';
 import { clearFoldStateFrames } from '../../fold/sequence/useFoldStateFrames';
 import { squareScene } from '../../fold/sequence/foldScene.fixtures';
 import { createFoldSession } from '../../fold/session/foldSession';
-import { fakeFoldEngine, inProcessFoldRuntime, settle } from '../../fold/session/foldSession.fixtures';
+import {
+  fakeFoldEngine,
+  inProcessFoldRuntime,
+  settle,
+} from '../../fold/session/foldSession.fixtures';
 import { foldTools } from '../../fold/tools/foldToolState';
 import { PHONE_MEDIA_QUERY } from '../../platform/phoneLayout';
 import { useLayoutStore } from '../../store/layoutStore';
@@ -96,7 +105,9 @@ const button = (label: string) =>
   [...(container?.querySelectorAll('button') ?? [])].find(
     (each) => each.getAttribute('aria-label') === label || each.textContent === label
   );
-const stripCards = () => [...(container?.querySelectorAll('[role="list"] [role="listitem"] button') ?? [])];
+const stripCards = () => [
+  ...(container?.querySelectorAll('[role="list"] [role="listitem"] button') ?? []),
+];
 
 beforeEach(() => {
   Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
@@ -122,7 +133,12 @@ beforeEach(() => {
   capabilities.value = {
     'edit.undo': { enabled: true, visible: true, label: 'Undo', reason: 'Undo' },
     'edit.redo': { enabled: false, visible: true, label: 'Redo', reason: 'Redo' },
-    'fold.send-to-edit': { enabled: true, visible: true, label: 'Send to Edit', reason: 'Send to Edit' },
+    'fold.send-to-edit': {
+      enabled: true,
+      visible: true,
+      label: 'Send to Edit',
+      reason: 'Send to Edit',
+    },
   };
   const engine = () => ({ ...fakeFoldEngine(), scene: () => squareScene() });
   app.session = createFoldSession({
@@ -201,17 +217,80 @@ describe('the Fold panel', () => {
     expect(useWorkspaceStore.getState().foldReader?.cursor).toBeNull();
   });
 
+  it('keeps the reader where it is when a card is clicked while an insert is under way', async () => {
+    stubPointer(false);
+    await render();
+    await act(async () => {
+      await app.session!.commitStep(valleyAt(0.5));
+      await settle();
+    });
+    const step = useWorkspaceStore.getState().foldReader?.cursor;
+    expect(step).not.toBeNull();
+    const clickSheet = () =>
+      act(() => stripCards()[0]?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+
+    act(() => useWorkspaceStore.getState().setFoldInsertBusy(true));
+    clickSheet();
+    expect(useWorkspaceStore.getState().foldReader?.cursor).toBe(step);
+
+    act(() => useWorkspaceStore.getState().setFoldInsertBusy(false));
+    clickSheet();
+    expect(useWorkspaceStore.getState().foldReader?.cursor).toBeNull();
+  });
+
+  it('opens no card menu while an insert is under way: its rows would act on the step on screen', async () => {
+    stubPointer(false);
+    await render();
+    await act(async () => {
+      await app.session!.commitStep(valleyAt(0.5));
+      await settle();
+    });
+    const step = useWorkspaceStore.getState().foldReader?.cursor;
+    expect(step).not.toBeNull();
+    const menuItems = () => [...document.querySelectorAll('[role="menuitem"]')];
+    const rightClick = (card: Element | undefined) => {
+      const event = new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 10,
+        clientY: 10,
+      });
+      act(() => card?.dispatchEvent(event));
+      return event;
+    };
+
+    act(() => useWorkspaceStore.getState().setFoldInsertBusy(true));
+    // Another card — the sheet — and the card on screen alike: the browser's menu is kept away,
+    // and no row offers to delete, rotate or repeat the step on screen.
+    for (const card of [stripCards()[0], stripCards()[1]]) {
+      expect(rightClick(card).defaultPrevented).toBe(true);
+      expect(menuItems()).toHaveLength(0);
+      expect(useWorkspaceStore.getState().foldReader?.cursor).toBe(step);
+    }
+    expect(menu.handleMenuAction).not.toHaveBeenCalled();
+
+    // Once it ends, a right-click takes the reader to its card and opens that card's menu.
+    act(() => useWorkspaceStore.getState().setFoldInsertBusy(false));
+    rightClick(stripCards()[0]);
+    expect(useWorkspaceStore.getState().foldReader?.cursor).toBeNull();
+    expect(menuItems().length).toBeGreaterThan(0);
+  });
+
   it('runs the tool rail down its whole side, beside the header', async () => {
     stubPointer(false);
     foldTools().selectTool('valley');
     await render();
-    const rail = () => panel()?.querySelector<HTMLElement>('aside[aria-label="Fold tools"]') ?? null;
-    const railButton = (label: string) => rail()?.querySelector<HTMLButtonElement>(`button[aria-label^="${label}"]`);
+    const rail = () =>
+      panel()?.querySelector<HTMLElement>('aside[aria-label="Fold tools"]') ?? null;
+    const railButton = (label: string) =>
+      rail()?.querySelector<HTMLButtonElement>(`button[aria-label^="${label}"]`);
     // Beside the header, not under it: the header's verbs come after the rail, outside it.
     const importCp = button('Import CP…');
     expect(rail()).not.toBeNull();
     expect(rail()?.contains(importCp ?? null)).toBe(false);
-    expect(rail()!.compareDocumentPosition(importCp!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      rail()!.compareDocumentPosition(importCp!) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
     // The tool in hand is marked; a press takes another.
     expect(railButton('Valley fold')?.hasAttribute('data-active')).toBe(true);
     act(() => railButton('Divide line')?.click());
@@ -235,6 +314,8 @@ describe('the Fold panel', () => {
   it('runs the sequence’s verbs from its header through the commands every surface dispatches', async () => {
     stubPointer(false);
     await render();
+    act(() => button('Draw pattern…')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(menu.handleMenuAction).toHaveBeenCalledWith('fold.draw-pattern');
     act(() => button('Import CP…')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     expect(menu.handleMenuAction).toHaveBeenCalledWith('fold.import-cp');
     // Nothing on the path to send or export yet but the sheet: nothing to carry.
@@ -255,7 +336,12 @@ describe('the Fold panel', () => {
     const drag = (type: string, files: File[]) => {
       const event = new Event(type, { bubbles: true, cancelable: true });
       Object.defineProperty(event, 'dataTransfer', {
-        value: { types: ['Files'], items: files.map((file) => ({ kind: 'file', type: file.type })), files, dropEffect: 'none' },
+        value: {
+          types: ['Files'],
+          items: files.map((file) => ({ kind: 'file', type: file.type })),
+          files,
+          dropEffect: 'none',
+        },
       });
       return event;
     };
@@ -265,13 +351,15 @@ describe('the Fold panel', () => {
       act(() => {
         target?.dispatchEvent(drag('dragenter', [cp]));
       });
-      expect(overlay()).toBe('Drop a crease pattern to import it');
+      expect(overlay()).toBe('Drop crease patterns to import them');
       await act(async () => {
         target?.dispatchEvent(drag('drop', [cp]));
         await new Promise((resolve) => setTimeout(resolve, 0));
       });
       expect(overlay()).toBeNull();
-      expect(useFoldImportUiStore.getState().opening?.request).toMatchObject({ kind: 'file', name: 'crane.cp' });
+      expect(useFoldImportUiStore.getState().opening?.files.map((file) => file.name)).toEqual([
+        'crane.cp',
+      ]);
       act(() => useFoldImportUiStore.getState().close());
     };
 

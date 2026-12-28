@@ -29,6 +29,18 @@ export const CARD_FRAME_PX = mmToCssPx(DEFAULT_PAPER_SIZE_MM);
 export const INK_UNITS = canvasDiagramInk(STEP_DIAGRAM_LINE_WIDTH) / CARD_FRAME_PX;
 
 /**
+ * The smallest a page prints a step's picture, as a share of the 50 mm frame
+ * the canvas and a card draw it at: pages print them at about half of it. A
+ * mountain fold's U standing on a tip (`standsOn`) is drawn at its print size
+ * down to this, and laid only where the tip's edges run straight as deep as
+ * it needs here.
+ */
+export const SMALLEST_PRINTED_PICTURE = 1 / 3;
+
+/** One ink in picture units as the smallest printed picture draws it ({@link SMALLEST_PRINTED_PICTURE}). */
+export const SMALLEST_PRINT_INK_UNITS = INK_UNITS / SMALLEST_PRINTED_PICTURE;
+
+/**
  * One ink in mm as a mark prints — 1.25 CSS px, 0.331 mm — wherever it is
  * drawn: the canvas and a card draw the frame at its 50 mm, a page at the
  * size it prints. What a print length a mark stores (equal divisions'

@@ -38,6 +38,7 @@
   "closeGuard": {
     "discard": "放弃",
     "message": "您当前的项目有未保存的更改。关闭 Ori Studio 并放弃这些更改吗？",
+    "startScreen": "您当前的项目有未保存的更改。返回开始屏幕并放弃这些更改吗？",
     "title": "放弃未保存的更改？"
   },
   "common": {
@@ -116,6 +117,31 @@
       "timeoutPartial_other": "超时前它已将 {{count}} 个顶点移动到位，你可以添加该部分结果，而不是原始候选图案。"
     }
   },
+  "cpEditor": {
+    "blankSquare": "从空白正方形开始",
+    "empty": "请先导入折痕图，或从空白正方形开始",
+    "failed": "无法保存此折痕图。",
+    "failedDetail": "没有任何更改。请重试。",
+    "file": {
+      "damaged": "文件可能已损坏，或不包含折痕图。",
+      "first": "已打开 {{name}}，即这些文件中的第一个折痕图。",
+      "labels": "{{name}} 中的文字标签未导入。",
+      "opening": "正在打开 {{name}}…",
+      "other": "{{name}} 不是折痕图。",
+      "otherDetail": "请选择 .cp、.fold、.ori 或 .orh 文件。",
+      "slow": "耗时过长。",
+      "unopened": "无法打开 {{name}}。"
+    },
+    "keepEditing": "继续编辑",
+    "lost": "编辑器停止工作了。你的折痕图仍在这里。",
+    "lostEmpty": "编辑器在打开折痕图之前就停止了。",
+    "opening": "正在打开折痕图…",
+    "startFailed": "无法打开此折痕图。",
+    "stopped": "编辑器停止工作了",
+    "tryAgain": "重试",
+    "unchecked": "无法运行可折叠性检查",
+    "unread": "无法读取此折痕图。"
+  },
   "diagram": {
     "deleteStepConfirm": "删除",
     "deleteStepMessage": "它的图片和说明会一并删除。此操作可以撤销。",
@@ -131,12 +157,15 @@
     "refreshAllMessage": "刷新可作为一次更改撤销，但之前撤销的操作将无法重做。",
     "refreshAllTitle": "刷新 {{total}} 个步骤？",
     "replacePictureTitle": "替换图片",
+    "titleBlockPatternTitle": "上传折痕图",
     "uploadPicturesTitle": "上传图片",
     "uploadPictureTitle": "上传图片"
   },
   "diagramExport": {
     "arrowsLeftOut": "放大箭头只印在页面上，单步文件中不包含。",
     "bleedNote": "含 {{bleed}} 毫米出血",
+    "brokenLinkStep": "第 {{steps}} 步引用的步骤已删除，其编号将打印为“?”。",
+    "brokenLinkSteps": "第 {{steps}} 步引用的步骤已删除，其编号将打印为“?”。",
     "confirmPdf": "导出 PDF",
     "confirmSvg": "导出 SVG",
     "confirmZip": "将 {{format}} 导出为 ZIP",
@@ -165,13 +194,17 @@
     "missingFiles": "图解的字体中没有 {{characters}}：文件中会各显示为一个方框。",
     "missingPdf": "图解的字体中没有 {{characters}}，因此无法生成 PDF。请修改文字，或导出步骤文件。",
     "missingSvg": "图解的字体中没有 {{characters}}：SVG 中会交由打开它的应用的字体显示。",
+    "modelDiagram": "与图解一致",
+    "modelFill": "填满",
+    "modelOne": "同一比例",
+    "modelSize": "模型大小",
+    "modelSizeHelp": "“与图解一致”会在模型变小后放大绘制。“填满”把每一步放大到文件能容纳的最大尺寸。“同一比例”从不放大，因此模型会随折叠变小。",
     "moreSteps_other": "另外 {{count}} 步",
+    "newBadge": "新",
     "nextFile": "下一步",
     "nextPage": "下一页",
     "nextSpread": "下一个跨页",
     "nothing": "还没有带图的步骤：没有可导出的内容。",
-    "number": "步骤编号",
-    "numberHelp": "在每个文件中绘入步骤编号。",
     "pageCount_other": "{{count}} 页",
     "pageLabel": "第 {{number}} 页",
     "pagerLabel": "{{label}} · 第 {{index}}/{{total}}",
@@ -194,15 +227,15 @@
     "printShopHint": "{{bleed}} 毫米出血、裁切框和裁切标记。",
     "resolution": "分辨率",
     "retry": "重试",
-    "sameSize": "所有步骤尺寸相同",
-    "sameSizeHelp": "每个文件都采用下面的尺寸，使各步骤对齐。关闭后，每个文件按其图裁切。无论哪种方式，所有步骤都以同一比例绘制。",
-    "saveFailed": "无法导出：{{message}}",
+    "sameSize": "所有步骤画布相同",
+    "sameSizeHelp": "每个文件都采用下面的尺寸，使各步骤对齐。关闭后，每个文件按其图裁切。",
     "sizeMm": "{{width}} × {{height}} 毫米",
     "sizePx": "{{width}} × {{height}} 像素",
     "spreadCount_other": "{{count}} 个跨页",
     "spreadLabel": "第 {{first}}–{{last}} 页",
+    "stepFiles": "步骤文件",
     "stepLabel": "第 {{number}} 步",
-    "steps": "步骤文件 (ZIP)",
+    "stepNumbersHelp": "每个步骤编号在其文件中的印法：在左上角，在步骤所画内容的左上方，以粗体放在文字之前，或不印。更改之前与页面相同。",
     "stepsHint": "每一步一张图，可用于你自己的版式。",
     "stop": "停止",
     "svg": "SVG",
@@ -215,8 +248,37 @@
     "turnsLeftOut_other": "步骤之间的 {{count}} 个翻面或旋转会印在页面上，但单步文件中不包含。",
     "unfitPage": "第 {{pages}} 页即使缩到最小也放不下它的步骤，会超出页边距打印。",
     "unfitPages": "第 {{pages}} 页即使缩到最小也放不下各自的步骤，会超出页边距打印。",
+    "video": "视频",
     "width": "宽度",
     "writingPdf": "正在生成 PDF…"
+  },
+  "diagramFoldLines": {
+    "caption": "步骤 {{number}}，画有折到步骤 {{next}} 的折线",
+    "no": "不用了",
+    "text": "添加步骤时，Ori Studio 可以把它的折叠以山折线和谷折线绘制在前一个步骤上。以后可以在“设置”中更改，也可以在“步骤”窗格中只为一个图解更改。",
+    "title": "要自动绘制折线吗？",
+    "yes": "绘制折线"
+  },
+  "drawPattern": {
+    "apply": "应用",
+    "discard": "你对此图样的更改尚未加入折纸图解。关闭并放弃更改？",
+    "discardStep": "你对此图样的更改尚未加入折叠顺序。关闭并放弃更改？",
+    "edgeMoved": "纸张边缘已更改：请先撤销该更改，再添加此步骤",
+    "editTitle": "编辑图样",
+    "fixToAdd": "请先修复可折叠性错误，再添加此步骤",
+    "fixToAddFolded": "请先修复可折叠性错误，再添加为折叠图",
+    "fixToApply": "请先修复可折叠性错误，再应用此图样",
+    "fixToApplyFolded": "请先修复可折叠性错误，再应用为折叠图",
+    "fromSheet": "来自平整的纸",
+    "fromSheetInsert": "来自平整的纸；后续步骤会重新折叠",
+    "fromStep": "来自第 {{number}} 步",
+    "fromStepChanged": "来自第 {{number}} 步，此后已在编辑中更改",
+    "fromStepInsert": "来自第 {{number}} 步；后续步骤会重新折叠",
+    "noOrderDialog": "它有多种层叠顺序，但“层叠顺序”对话框无法打开它们。",
+    "sequenceChanged": "此窗口打开后，折叠顺序已更改。",
+    "title": "绘制图样",
+    "unassigned": "它有多种折法。请将未指定的线设为山折或谷折，以确定是哪一种。",
+    "unchanged": "尚无任何更改"
   },
   "export": {
     "allPatterns": "所有折痕图",
@@ -226,18 +288,13 @@
     "description": "描述",
     "descriptionPlaceholder": "可选",
     "foldAngleDisplay": "折叠角度样式",
-    "foldedBackColor": "背面",
-    "foldedCase": "折叠情形",
-    "foldedCasesFound_other": "目前找到 {{count}} 个",
     "foldedFigureNeedsCp": "请先打开可编辑的折痕图再折叠",
     "foldedFigureNeedsFlat": "此导出仅支持平折，而此折痕图包含非完全折叠的折痕",
     "foldedFigureNeedsOnePattern": "请选择单个折痕图进行折叠",
     "foldedFigureSection": "折叠图",
-    "foldedFrontColor": "正面",
     "foldedSide": "侧面",
     "foldedSideBack": "背面",
     "foldedSideFront": "正面",
-    "folding": "正在折叠…",
     "includeFoldedFigure": "包含折叠图",
     "includeUnassigned": "包含平折/未分配折痕",
     "lineStyle": "线型",
@@ -245,13 +302,15 @@
     "patternN": "折痕图 {{index}}",
     "pointSize": "点大小",
     "preview": "导出预览",
+    "resolution": "分辨率",
+    "resolutionSize": "{{width}} × {{height}} px",
     "showBackgroundColor": "显示背景颜色",
     "showGrid": "显示网格线",
     "showGridNeedsCp": "请先打开可编辑的折痕图再绘制网格",
     "subtitle": "副标题",
     "subtitlePlaceholder": "可选",
     "textSection": "文字",
-    "theme": "外观",
+    "theme": "主题",
     "themeDark": "深色",
     "themeLight": "浅色",
     "title": "标题",
@@ -308,25 +367,34 @@
     "vertexUnsplitJunction": "折线相交于一个并非顶点的位置，因此该顶点无法折叠。"
   },
   "foldExport": {
-    "title": "导出折叠序列"
+    "fold": "FOLD",
+    "foldHint": "从平整的纸开始，所有步骤都在一个文件里。",
+    "oneFile": "{{steps}} · 1 个文件",
+    "title": "导出序列"
   },
   "foldImport": {
+    "batch": {
+      "stopped": "已在 {{name}} 处停止（第 {{number}} 个文件，共 {{total}} 个）。"
+    },
     "browse": "或点击浏览",
     "browseTouch": "或轻点浏览",
     "collapseTitle": "从展开图收拢",
     "drop": "拖放 .cp、.fold、.ori 或 .orh 文件",
+    "dropFiles": "拖放 .cp、.fold、.ori 或 .orh 文件（可多选）",
     "editFigure": "编辑中的折叠模型",
     "editFigureNote": "编辑折出的折痕图，以及它找到的层序",
     "fix": {
-      "searchLonger": "继续搜索"
+      "searchLonger": "继续搜索",
+      "skipFile": "跳过此文件"
     },
     "fromEdit": "来自编辑",
     "pickTitle": "导入折痕图",
     "placement": {
       "afterSheet": "在平整的纸之后添加一步，其折叠状态由折痕计算得出。",
       "afterStep": "在第 {{number}} 步之后添加一步，其折叠状态由折痕计算得出。",
-      "branch": "它会开始一个新分支。",
       "empty": "以折痕图的纸开始序列，并沿其折痕折叠。当某个状态无法一步一步折出时使用。",
+      "insertSheet": "在平整的纸之后插入一张折痕图，其折叠状态由折痕计算得出，之后的步骤会在它之上重新折叠。",
+      "insertStep": "在第 {{number}} 步之后插入一张折痕图，其折叠状态由折痕计算得出，之后的步骤会在它之上重新折叠。",
       "sheet": "将折痕图的外轮廓作为序列开始时的纸：任何 3 到 8 条边的凸形都可以。折痕不会被导入；要从折痕开始折叠，请使用“导入折痕图”。",
       "sheetStartsOver_other": "序列将重新开始：它的 {{count}} 个步骤会被清除。撤销可以恢复它们。",
       "update": "更新此收拢步骤。后续步骤和分支会保留并重新计算；受影响的折叠将标记为已更改或无法折叠。",
@@ -353,9 +421,20 @@
         "text": "编辑中的折叠模型没有说明每一层如何放置。请在编辑中重新折叠，然后从它开始。",
         "title": "折叠模型不完整"
       },
+      "fileTooLarge": {
+        "text": "{{name}} 超过 64 MiB，太大，无法导入。",
+        "title": "文件过大"
+      },
       "foldedForm": {
         "text": "此 FOLD 文件描述的是已经折好的纸。请改为导入平整的折痕图。",
         "title": "是折叠形态，而不是折痕图"
+      },
+      "layerOrder": {
+        "text": "无法应用此层序。没有导入任何内容。",
+        "title": "无法应用此层序"
+      },
+      "needsUp": {
+        "text": "导入时以翘起的纸面为基准。请选择该纸面的哪一侧朝上。"
       },
       "noFigure": {
         "text": "请先在编辑中把折痕图折平，然后从它的折叠模型开始。",
@@ -369,6 +448,12 @@
         "text": "按照折痕图的山折和谷折，各层无法在不相互穿透的情况下叠放。",
         "title": "没有符合的层序"
       },
+      "noOrder3d": {
+        "gaveUp": "找出各层在 3D 中如何叠放所用的时间超出了导入的时限，因此未导入任何内容。",
+        "none": "未找到能在 3D 中叠放这些层而不相互穿透的方式，因此未导入任何内容。",
+        "refused": "找到的每种叠放方式都会让纸穿过纸，因此未导入任何内容。",
+        "title": "未找到层序"
+      },
       "noProjectCp": {
         "text": "请在编辑工作区打开或创建源展开图，然后重试。已保存的收拢步骤保持不变。",
         "title": "源展开图不可用"
@@ -380,6 +465,10 @@
       "notFlat": {
         "text": "沿其山折和谷折折叠后，折痕图无法平放。",
         "title": "无法折平"
+      },
+      "notFoldable3d": {
+        "text": "按各自的角度折叠时，折痕无法构成纸张能形成的形状，例如折痕无法在顶点周围闭合，或者纸张会穿过自身。未导入任何内容。",
+        "title": "无法以 3D 折叠"
       },
       "orderOpen": {
         "text": "编辑中的折叠模型没有确定层序。请在编辑中折到唯一一个解，然后再从它开始。",
@@ -393,14 +482,18 @@
         "text": "由更新版本的 Ori Studio 创建：此序列以只读方式打开。",
         "title": "只读序列"
       },
+      "severalPartWay": {
+        "text": "在序列中间，折痕图要一张一张地插入。请只导入一个文件，或前往最后一步一次导入多个。",
+        "title": "这里一次只能导入一个文件"
+      },
       "shapeMismatch": {
         "text": "折痕图的纸与此序列的纸形状不同。请改为导入到空序列中。",
         "textRatios": "此序列折叠的是 {{expected}} 的纸，而折痕图位于 {{found}} 的纸上。请改为导入到空序列中。",
         "title": "不同的纸"
       },
       "shapeUnsupported": {
-        "text": "只能导入正方形或长方形纸上的折痕图。此折痕图的纸是其他形状。",
-        "title": "仅限正方形和长方形纸"
+        "text": "折痕图的外轮廓向内凹，或有一条边太短而无法折叠。折叠能折的纸每个角都朝外：正方形、长方形、正多边形或其他任何凸形。",
+        "title": "折叠无法折这张纸"
       },
       "sheetNotConvex": {
         "text": "折痕图的外轮廓有一个角指向纸的内部。折叠只能从每个角都朝外的纸开始：正方形、长方形、正多边形或其他任何凸形。",
@@ -436,12 +529,59 @@
     "title": "导入折痕图",
     "updateTitle": "从展开图更新",
     "working": {
+      "batch": "正在导入 {{name}}（第 {{number}} 个，共 {{total}} 个）…",
       "figure": "正在导入编辑中的折叠模型…",
       "file": "正在导入 {{name}}…",
       "projectCp": "正在求解项目展开图…",
       "sample": "正在导入示例…",
       "sheet": "正在读取纸张…"
     }
+  },
+  "foldVideo": {
+    "captions": "字幕",
+    "confirm": "导出视频",
+    "cuts_other": "第 {{steps}} 步直接跳到折叠结果，其余步骤都会动起来。",
+    "cutsCounted": "{{steps}} 步中有 {{cuts}} 步直接跳到折叠结果。",
+    "cutsOnly_other": "第 {{steps}} 步直接跳到折叠结果。",
+    "diagrams": "先显示图解",
+    "diagramSeconds": "显示时长",
+    "diagramsFailed": "无法绘制图解。",
+    "dragHelp": "拖动画面可选择视角。",
+    "drawFailed": "无法绘制预览。",
+    "drawingDiagrams": "正在绘制图解…",
+    "loadFailed": "无法加载视频导出功能。请检查网络连接，然后重新加载 Ori Studio。",
+    "making": "正在制作视频",
+    "noStepSelected": "请先选择一个带图的步骤，再单独导出它。",
+    "notOnDesktop": "桌面应用无法在这台电脑上制作视频，请尝试在 Chrome 或 Firefox 中使用 Ori Studio。",
+    "outdated_other": "第 {{steps}} 步与折叠序列不再匹配，因此保持静止。",
+    "outdatedCounted": "{{steps}} 步中有 {{outdated}} 步与折叠序列不再匹配，因此保持静止。",
+    "paperStyle": "纸张样式",
+    "paperStyleHelp": "仅用于此视频。",
+    "pattern": "折痕图",
+    "patternHelp": "在模型上方显示每个步骤的折痕图。",
+    "patternHelpBeside": "在模型右侧显示每个步骤的折痕图。",
+    "position": "视频中的位置",
+    "positionOf": "{{time}}，共 {{total}}",
+    "rate": "自定义速度",
+    "readFailed": "未能算出纸张如何运动。",
+    "reading": "正在计算运动过程…",
+    "readingOf": "正在计算运动过程… {{done}} / {{total}}",
+    "share": "{{percent}}%",
+    "sheetOnScreen": "当前显示的是平整的纸。请先转到一个步骤，再单独导出它。",
+    "sizeCustom": "自定义",
+    "sizePost": "Instagram 帖子 · 4:5",
+    "sizeReels": "Reels 和 Shorts · 9:16",
+    "sizeRefused": "此设备无法制作这个尺寸的视频。",
+    "sizeSquare": "正方形 · 1:1",
+    "sizeYoutube": "YouTube 视频 · 16:9",
+    "speed": "速度",
+    "speedCustom": "自定义",
+    "speedFast": "快",
+    "speedNormal": "正常",
+    "speedSlow": "慢",
+    "then": "{{first}}{{next}}",
+    "undrawable": "此浏览器无法以 3D 绘制模型，因此没有可导出的视频。",
+    "unrecordable": "此浏览器无法制作 MP4 视频，请尝试更新的浏览器或桌面应用。"
   },
   "foldWarning": {
     "dontShowAgain": "不再显示",
@@ -485,6 +625,221 @@
       }
     },
     "closeLabel": "关闭 {{title}}"
+  },
+  "layerOrder": {
+    "apply": "应用",
+    "applyBusy": "请等待检查完成",
+    "applyClash": "删除其中一条冲突的约束即可应用",
+    "applying": "正在保存层叠顺序…",
+    "applyNothing": "没有可应用的内容",
+    "applyOpening": "暂无可应用的内容",
+    "applyRefolds": "折叠后折痕已更改：应用时也会重新折叠。",
+    "applyRefoldsNamed": "{{name}} 折叠后折痕已更改：应用时也会重新折叠。",
+    "applyRefused": {
+      "other": "无法保存此层叠顺序。没有任何改动。",
+      "tooLarge": "此层叠顺序太大，无法随折叠图一起保存。"
+    },
+    "applyUnsettled": "保存的约束尚未检查",
+    "builder": {
+      "addBusy": "请等待检查完成",
+      "addChecking": "正在检查：{{sentence}}",
+      "addConstraint": "添加约束",
+      "addConstraints": "添加约束",
+      "addPickObject": "为 {{face}} 选择一个面（{{verb}}）",
+      "addPickSubject": "请先选择一个面",
+      "addStuck": "{{face}} 已没有可选的面",
+      "addTimedOut": "未能及时检查：{{sentence}}",
+      "addTitle": "添加：{{sentence}}",
+      "clear": "清除",
+      "clearObject": "清除对象",
+      "clearObjects": "清除对象",
+      "clearSubject": "从主体中清除 {{face}}",
+      "clearTitle": "清除这句",
+      "menuFace": "面 {{face}}",
+      "objectsEmpty": "对象：选择与 {{face}} 重叠的面",
+      "objectsFilled": "对象：{{objects}}。可从列表中再选",
+      "objectsMenu": "{{face}} 的对象",
+      "objectsNoSubject": "对象：请先选择主体",
+      "objectsStuck": "对象：{{face}} 已没有可选的面",
+      "pickFace": "选择一个面",
+      "pickObject": "选择一个面",
+      "removeObject": "移除 {{face}}",
+      "subjectActive": "主体：面 {{face}}。下一个选中的面会替换它",
+      "subjectEmpty": "主体：选择一个面",
+      "subjectFilled": "主体：面 {{face}}。点按以替换",
+      "subjectsMenu": "主体",
+      "title": "添加约束",
+      "verb": "关系：{{verb}}",
+      "verbMenu": "关系"
+    },
+    "cancel": "取消",
+    "creaseCanvas": "折痕图。在其上选择一个面；拖动以平移，滚动以缩放。",
+    "creasePane": "折痕图",
+    "details": "层叠顺序详情",
+    "faceGone": "已不存在的面",
+    "foldedCanvasBack": "从背面看的折叠图。选择最上层的面；拖动以平移，滚动以缩放。",
+    "foldedCanvasFront": "从正面看的折叠图。选择最上层的面；拖动以平移，滚动以缩放。",
+    "foldedLoading": "正在加载折叠图",
+    "foldedPane": "折叠图",
+    "hint": {
+      "adding": "正在添加：{{sentence}}…",
+      "addTimedOut": "未能及时添加。没有任何改动。",
+      "allSettled": "已没有可选的：所有重叠都已确定",
+      "attentionChecking": "正在检查保存的约束…",
+      "attentionClashMany": "无法满足：在新折痕下，{{clashes}} 相互冲突。删除其中一条即可应用。",
+      "attentionClashNone": "在新折痕下无法满足。删除一条约束即可应用。",
+      "attentionClashOne": "无法满足：新折痕不允许 {{sentence}}。删除它即可应用。",
+      "attentionClashPair": "无法满足：在新折痕下，{{first}} 与 {{second}} 冲突。删除其中一条即可应用。",
+      "attentionExplaining": "在新折痕下无法满足。正在查找冲突…",
+      "attentionTimedOut": "未能及时检查保存的约束。",
+      "cantFit": "无法满足：在这些折痕下，{{sentence}} 与 {{clashes}} 冲突。",
+      "cantFitCreases": "无法满足：这些折痕不允许 {{sentence}}。",
+      "checking": "正在检查：{{sentence}}…",
+      "clearTimedOut": "未能及时清除约束。没有任何改动。",
+      "explaining": "无法满足。正在查找与之冲突的约束…",
+      "faceAlone": "{{face}} · 没有可选的：它不与其他面重叠",
+      "faceChoices_other": "{{face}} · 有 {{count}} 个面可选",
+      "faceSettled": "{{face}} · 已没有可选的：与它重叠的都已确定",
+      "moreObjects": "按住 Shift 点击可再选面，或移除一个。",
+      "onlyObject": "{{face}} 是唯一可选的面",
+      "pickFace_other": "选择一个面 · {{count}} 个面有可选项",
+      "pickObject_other": "从 {{count}} 个标注的面中选择一个",
+      "pickObjectTinted_other": "从 {{count}} 个着色的面中选择一个",
+      "pickObjectZoom_other": "从 {{count}} 个着色的面中选择一个。放大即可看到字母。",
+      "redoTimedOut": "未能及时重做。没有任何改动。",
+      "removeTimedOut": "未能及时删除。没有任何改动。",
+      "replaceSubject_other": "选择一个面替换 {{face}} · {{count}} 个面有可选项",
+      "shiftPicksSeveral": "{{hint}} · 按住 Shift 点击可选多个",
+      "stepTimedOutNext": "未能及时找到下一个解。",
+      "stepTimedOutPrevious": "未能及时找到上一个解。",
+      "subjectAlone": "{{face}} 没有可选的：它不与其他面重叠。请选择另一个面。",
+      "subjectSettled": "{{face}} 已没有可选的：与它重叠的都已确定。请选择另一个面。",
+      "timedOut": "未能及时检查：{{sentence}}。",
+      "undoTimedOut": "未能及时撤销。没有任何改动。"
+    },
+    "hold": {
+      "pin": "指定固定面",
+      "tip": "选取保持不动的面"
+    },
+    "keepTrying": "继续尝试",
+    "list": {
+      "clearAll": "全部清除",
+      "empty": "暂无。添加的每条约束都会按创建顺序以句子形式列在这里。",
+      "nothingToRedo": "没有可重做的",
+      "nothingToUndo": "没有可撤销的",
+      "redo": "重做",
+      "redoShortcut": "重做（{{shortcut}}）",
+      "redoWaits": "重做需等待正在进行的更改",
+      "remove": "删除：{{sentence}}",
+      "reveal": "将 {{face}} 放入构建器",
+      "separator": "，",
+      "title": "约束",
+      "titleCount_other": "约束 · {{count}}",
+      "undo": "撤销",
+      "undoShortcut": "撤销（{{shortcut}}）",
+      "undoWaits": "撤销需等待正在进行的更改"
+    },
+    "lost": "层叠顺序意外停止。没有任何改动。",
+    "lostLoad": "层叠顺序未能加载。请检查网络连接，然后重试。",
+    "notice": {
+      "cantFold": "{{host}}在此无法折叠。显示的是能折叠的最接近的顺序。",
+      "cantFoldFace": "{{host}}在此无法折叠：面 {{face}} 夹在穿过它的折痕处的折叠之内。显示的是能折叠的最接近的顺序。",
+      "hostEdit": "编辑中的顺序",
+      "hostShown": "所显示的顺序",
+      "hostStep": "此步骤的顺序",
+      "timedOut": "{{host}}检查耗时过长，因此显示第一个能折叠的顺序。"
+    },
+    "objectSeparator": "、",
+    "opening": "正在计算层叠顺序…",
+    "openingLong": "大型图形最多可能需要一分钟。",
+    "pane": {
+      "creasePattern": "折痕图",
+      "folded": "折叠图",
+      "label": "视图"
+    },
+    "reason": {
+      "ambiguous": "未应用：新折痕把 {{face}} 分开了，因此它可能指任一部分。",
+      "bothGone": "未应用：它的面已不存在。",
+      "clashes": "与 {{clashes}} 冲突",
+      "clashesCreases": "与折痕冲突",
+      "clashWithin": "{{sentence}} 无法同时满足。",
+      "noOverlap": "未应用：它的面已不再重叠。",
+      "objectGoneAgainst": "未应用：{{subject}} 所参照的面已不存在。",
+      "sameFace": "未应用：它的两个面现在是同一个面。",
+      "subjectGone": "未应用：在 {{objects}} {{verb}}的面已不存在。",
+      "waiting": "尚未应用：等待冲突的约束解决。"
+    },
+    "refused": {
+      "ambiguousOverlap": "此图的部分面重叠得太近，无法分辨哪一面在上，因此层叠顺序无法打开它。没有任何改动。",
+      "digestMismatch": "层叠顺序无法将它的面与折叠此图时的面对应起来，因此无法打开。没有任何改动。",
+      "digestMismatchNamed": "层叠顺序无法将它的面与折叠此图时的面对应起来，因此无法在 {{name}} 上打开。没有任何改动。",
+      "noFaces": "此图没有可排序的面。",
+      "nonConvex": "此图有一个面不是凸的。层叠顺序暂不支持非凸面。",
+      "nonConvexFace": "面 {{face}} 不是凸的。层叠顺序暂不支持非凸面。",
+      "noOrder": "无法确定此图的层叠顺序。",
+      "recordNewer": "由更新版本的 Ori Studio 制作：无法在此修改其层叠约束。",
+      "recordTooLarge": "此图保存的约束太大，无法打开。没有任何改动。",
+      "recordUnreadable": "无法读取此图保存的约束，因此层叠顺序无法打开它们。没有任何改动。",
+      "timedOut": "未能及时算出此图的层叠顺序。",
+      "tolerance": "此图的部分面或折痕太小或靠得太近，层叠顺序无法处理。没有任何改动。",
+      "tooDeep": "此图在同一处叠了 {{depth}} 层，超出了层叠顺序目前可处理的范围。没有任何改动。",
+      "tooManyFaces": "此图有 {{faces}} 个面，超过了层叠顺序可处理的 {{limit}} 个。没有任何改动。",
+      "unreadable": "层叠顺序无法读取此图的折叠方式，因此无法打开。没有任何改动。"
+    },
+    "sentence": "{{subject}} 在 {{objects}} {{verb}}",
+    "status": {
+      "andAtLeastLayerOrders_other": "至少 {{count}} 种层叠顺序",
+      "andLayerOrders_other": "{{count}} 种层叠顺序",
+      "atLeastLayerOrders_other": "至少 {{count}} 种层叠顺序",
+      "atLeastPictures_other": "至少 {{count}} 种外观",
+      "atLeastSolutions_other": "至少 {{count}} 个解",
+      "counting": "正在统计解的数量…",
+      "first": "这是第一个解",
+      "hiddenOnly_other": "{{orders}} 种层叠顺序符合；其中 {{count}} 种仅在隐藏的层上不同",
+      "label": "解",
+      "last": "这是最后一个解",
+      "layerOrders_other": "{{count}} 种层叠顺序",
+      "next": "下一个解",
+      "onlyBack": "从背面看只有一个解",
+      "onlyFront": "从正面看只有一个解",
+      "pictures_other": "{{count}} 种外观",
+      "picturesAndOrders": "{{pictures}} · {{orders}}",
+      "position": "第 {{index}} 个，共 {{total}} 个",
+      "previous": "上一个解",
+      "solutionN": "解 {{index}}",
+      "solutions_other": "{{count}} 个解",
+      "stepper": "显示的解",
+      "stepping": "正在查找解…"
+    },
+    "title": "层叠顺序",
+    "tryAgain": "重试",
+    "verb": {
+      "against": "一侧",
+      "behind": "后面",
+      "inFrontOf": "前面"
+    },
+    "view": {
+      "back": "背面",
+      "front": "正面",
+      "side": "侧面",
+      "undecided": "未定",
+      "undecidedTitle": "为最上层的面尚未确定的位置着色",
+      "xray": "透视",
+      "xrayTitle": "淡淡地显示折叠图的所有层"
+    },
+    "zoom": {
+      "creaseBar": "折痕图视图",
+      "creaseIn": "放大折痕图",
+      "creaseOut": "缩小折痕图",
+      "creaseReset": "重置折痕图缩放",
+      "fit": "适应两个视图",
+      "foldedBar": "折叠图视图",
+      "foldedIn": "放大折叠图",
+      "foldedOut": "缩小折叠图",
+      "foldedReset": "重置折叠图缩放",
+      "foldedRotateLeft": "向左旋转",
+      "foldedRotateRight": "向右旋转"
+    }
   },
   "number": {
     "tooSmall": "请输入大于 {{minimum}} 的数字。"
@@ -565,9 +920,12 @@
     "objExpired": "此模拟快照已不可用。请关闭此对话框并重新导出。",
     "objHint": "带有基于展开纸张的 UV 坐标的 3D 网格，可在您的 3D 软件中添加纹理。",
     "objMeshUnavailable": "此模拟没有可导出的有效网格。",
+    "objNeedsRefold": "无法按当前绘制的样子从文件重建此模型，因此没有可导出的网格。请重新折叠它的折痕后再导出。",
     "objPreview": "捕获的形态 · OBJ 包含完整网格和 UV",
     "objPreviewEmpty": "无图像预览。仍可导出捕获的 3D 网格。",
+    "objPreviewFailed": "无法以 3D 显示此模型。仍可导出它的 OBJ。",
     "objSheetUnavailable": "OBJ 需要在模拟器纸张平面内展开的纸张，才能生成纹理坐标。",
+    "objSpreadPreview": "拖动以旋转 · OBJ 包含完整网格和 UV",
     "padding": "边距",
     "page": "页面",
     "pageMm": "{{width}} × {{height}} mm",
@@ -631,6 +989,10 @@
     "message": "此序列包含近似折痕。如果这张折痕图来自“从图像检测 CP”，检测可能收敛到了不准确的结果。请核对所有参考点是否正确。",
     "title": "近似折痕"
   },
+  "saveCopy": {
+    "filename": "{{name}} 副本",
+    "title": "保存副本"
+  },
   "selectByIndex": {
     "available": "可用：{{ids}}",
     "close": "关闭按索引选择",
@@ -654,7 +1016,12 @@
       "dark": "深色",
       "light": "浅色"
     },
-    "close": "关闭设置",
+    "back": "所有设置",
+    "diagram": {
+      "autoFoldLines": "自动绘制折线",
+      "autoFoldLinesHint": "添加步骤时，会把折成该步骤所需的折叠以山折线和谷折线绘制在前一个步骤上。",
+      "foldLines": "折线"
+    },
     "general": {
       "analytics": "发送匿名使用分析数据和崩溃报告以帮助改进 Ori Studio",
       "privacy": "隐私",
@@ -667,7 +1034,8 @@
     },
     "models": {
       "current": "当前使用",
-      "description": "折痕图检测器只需下载一次模型，并将其保存在本设备上。有更新的模型时会在这里和“检测”对话框中提供；下载前一定会先显示大小。",
+      "detector": "折痕图检测器",
+      "detectorDescription": "只需下载一次模型，并将其保存在本设备上。有更新的模型时会在这里和“检测”对话框中提供；下载前一定会先显示大小。",
       "download": "下载",
       "downloading": "正在下载 — 已下载 {{loaded}}，共 {{total}}",
       "downloadingStart": "正在下载…",
@@ -687,72 +1055,100 @@
       "updateAvailable": "比已安装的版本更新"
     },
     "paper": {
-      "auxVisible": "显示辅助折痕",
-      "auxVisibleHint": "折痕图中的辅助线，在模拟、折叠图形和步骤中绘制。",
+      "aux": {
+        "hidden": "隐藏",
+        "show": "显示"
+      },
       "back": "背面",
       "cap": {
         "butt": "平头",
         "round": "圆头"
       },
+      "color": {
+        "custom": "其他颜色",
+        "hex": "十六进制颜色值",
+        "more": "更多…"
+      },
       "dash": {
-        "custom": "自定义",
-        "customField": "自定义虚线",
-        "customNamed": "自定义 · {{runs}}",
-        "customUnit": "× 宽度",
         "dashDot": "点划线",
         "dashDoubleDot": "双点划线",
         "dashed": "短划线",
         "dotted": "点线",
         "fineDash": "细划线",
         "longDash": "长划线",
+        "other": "其他…",
+        "pattern": "虚线图案",
+        "patternHint": "线段、间隔、线段、间隔…",
         "solid": "实线"
       },
+      "diagramSteps": "图解步骤",
       "erode": "内缩",
-      "erodeAmount": "纸张的 {{percent}}%",
-      "erodeCloseUp": "特写",
-      "erodeHint": "辅助折痕会从所在面的边缘向内收缩；山折和谷折则一直画到边缘。",
-      "erodeOff": "关闭",
-      "erodePreview": "纸张十分之一的特写：一条延伸到纸边的谷折线，和一条在纸边之前停住的辅助折痕",
+      "erodeNote": "使线的两端从纸张边缘向内收缩。",
+      "exports": {
+        "onScreen": "与屏幕相同",
+        "use": "导出图片使用"
+      },
       "exportTitle": "导出纸张样式",
       "foldedPaperTitle": "折叠后的纸",
-      "foldsAsEdges": "将所有折痕绘制为边",
-      "foldsAsEdgesHint": "用于模拟，否则按方向绘制折痕。折叠图形始终将折痕绘制为边。",
+      "folds": {
+        "asEdges": "将折痕绘制为边",
+        "asEdgesNote": "用于模拟"
+      },
       "front": "正面",
       "importTitle": "导入纸张样式",
       "light": {
         "disc": "光照方向：方位角 {{azimuth}}，仰角 {{elevation}}",
-        "discHint": "拖动高光。中心表示正对纸张。"
+        "discHint": "拖动高光。中心表示正对纸张。",
+        "hint": "将圆点拖到光线射来的位置。",
+        "off": "关闭",
+        "shade": "为折叠后的纸添加阴影"
       },
       "lightAzimuth": "方位角",
       "lightElevation": "仰角",
-      "lightEnabled": "方向光",
-      "lightEnabledHint": "为折叠后的纸张着色。平面图形不受光照。",
-      "lightHint": "模拟器、折叠图形",
-      "linesHint": "模拟、折叠图形、参考中的折痕图",
+      "lightStrength": "强度",
       "linesTitle": "线条",
-      "link": {
-        "detach": "分离",
-        "detached": "导出使用自己的样式，不再跟随显示样式。",
-        "follow": "跟随显示",
-        "linked": "导出使用显示样式。分离后，导出可以拥有自己的样式。"
-      },
+      "loadFailed": "无法加载纸张样式。请检查网络连接，然后重新加载 Ori Studio。",
+      "loading": "正在加载纸张样式",
       "paperTitle": "纸张",
+      "part": {
+        "backOfPaper": "纸张背面",
+        "frontOfPaper": "纸张正面",
+        "light": "光照",
+        "mountainToMake": "待折的山折",
+        "valleyToMake": "待折的谷折"
+      },
       "pen": {
         "arrows": "箭头",
         "auxCreases": "辅助折痕",
+        "color": "颜色",
+        "dashes": "虚线",
         "edges": "边",
-        "mountainDiagramCreases": "图解山折线",
+        "ends": "线帽",
         "mountainFolds": "山折",
-        "valleyDiagramCreases": "图解谷折线",
-        "valleyFolds": "谷折"
+        "points": "{{width}} pt",
+        "valleyFolds": "谷折",
+        "widthInPoints": "宽度（磅）",
+        "widthLabel": "宽度"
       },
-      "penCap": "线帽",
-      "penCapNamed": "{{pen}}线帽",
       "penColorNamed": "{{pen}}颜色",
-      "penDash": "虚线",
-      "penDashNamed": "{{pen}}虚线",
-      "penWidth": "宽度 (pt)",
-      "penWidthNamed": "{{pen}}宽度",
+      "picture": {
+        "enlarge": "放大",
+        "folded": "折叠图",
+        "foldedAlt": "以此样式绘制的折好的企鹅",
+        "foldedTab": "折叠图",
+        "pattern": "折痕图",
+        "patternAlt": "以此样式绘制的千纸鹤折痕图",
+        "patternTab": "折痕图",
+        "showAll": "显示全部四张",
+        "simulation": "模拟",
+        "simulationAlt": "以此样式绘制的折叠到一半的菱形纹纸筒",
+        "step": "图解步骤",
+        "stepAlt": "以此样式绘制的千纸鹤图解中的一步",
+        "stepNote": "每个图解有自己的样式",
+        "stepTab": "步骤",
+        "stepText": "沿图示折痕收拢成基本形。",
+        "tabs": "图片"
+      },
       "preset": {
         "default": "默认",
         "diagram": "图解"
@@ -760,49 +1156,51 @@
       "presetChip": {
         "custom": "自定义",
         "fromDisplay": "{{preset}}（来自显示）",
-        "modified": "{{preset}} · 已修改",
-        "revert": "还原",
-        "update": "更新"
+        "modified": "{{preset}} · 已修改"
       },
       "presets": {
-        "builtIn": "内置",
         "by": "作者：{{author}}",
         "delete": "删除",
-        "deleteNamed": "删除 {{name}}",
-        "download": "下载预设",
-        "downloadNamed": "下载预设 {{name}}",
         "export": "导出…",
-        "exportConfirm": "导出",
-        "exportUnsaved": "此样式尚未保存为预设。请为它命名后再导出。",
-        "import": "导入…",
-        "name": "预设名称",
-        "save": "保存",
-        "saveAs": "将当前样式另存为…",
-        "saveThenApply": "为你的更改命名一个预设。保存后将应用“{{preset}}”。",
-        "title": "预设",
-        "yours": "我保存的"
+        "import": "导入…"
       },
-      "slot": {
-        "display": "显示样式",
-        "displayHint": "屏幕上的模拟、折叠图形与步骤。",
-        "export": "导出样式",
-        "exportHint": "应用写出的每个 SVG 和 PNG 都会使用它。",
-        "exportLinked": "导出样式 · 已关联",
-        "title": "样式"
+      "styles": {
+        "builtInNote": "内置样式。编辑时会创建副本。",
+        "copyOf": "{{name}} 副本",
+        "duplicate": "复制",
+        "forExports": "用于导出",
+        "inspector": "正在使用的样式",
+        "more": "{{name}} 的更多操作",
+        "myDefault": "我的默认",
+        "myDiagram": "我的图解",
+        "myStyle": "我的样式",
+        "name": "样式名称",
+        "new": "新建样式",
+        "newNote": "从正在使用的样式的副本开始",
+        "ownNote": "更改会即时保存。",
+        "rename": "重命名",
+        "title": "纸张样式"
       },
-      "stepsHintFold": "参考和折叠",
-      "stepsTitle": "步骤",
-      "unsaved": {
-        "custom": "此样式尚未保存为预设。应用“{{next}}”会替换它。",
-        "discard": "放弃更改",
-        "discardHint": "应用“{{next}}”，不保留你的更改。",
-        "modified": "你已更改“{{preset}}”。应用“{{next}}”会替换你的更改。",
-        "revert": "你已更改“{{preset}}”。再次应用它会撤销你的更改。",
-        "save": "另存为新预设…",
-        "saveHint": "先将你的更改保存为自己的预设，再应用“{{next}}”。",
-        "title": "未保存的更改",
-        "update": "更新“{{preset}}”",
-        "updateHint": "将更改保存到“{{preset}}”，然后应用“{{next}}”。"
+      "swap": "交换正面和背面",
+      "swatch": {
+        "black": "黑色",
+        "blue": "蓝色",
+        "brown": "棕色",
+        "gray": "灰色",
+        "green": "绿色",
+        "indigo": "靛蓝色",
+        "ink": "墨色",
+        "ivory": "象牙白",
+        "kraft": "牛皮纸色",
+        "lemon": "柠檬黄",
+        "marigold": "金盏花黄",
+        "orange": "橙色",
+        "pink": "粉色",
+        "plum": "梅紫色",
+        "red": "红色",
+        "sky": "天蓝色",
+        "teal": "蓝绿色",
+        "white": "白色"
       }
     },
     "sections": "设置分区",
@@ -827,6 +1225,7 @@
       "categoryTransform": "变换",
       "categoryViewport": "视口",
       "clear": "清除 {{label}} 快捷键",
+      "defaultKeys": "默认：{{chord}}",
       "defaultsChangeClash_other": "你自定义的 {{count}} 个快捷键现在发生冲突：{{clashes}}。",
       "defaultsChangeCount_other": "这会更改 {{count}} 个快捷键。",
       "defaultsChangeCustomized_other": "你自定义的 {{count}} 个快捷键不受影响。",
@@ -855,7 +1254,7 @@
       "search": "搜索快捷键",
       "softReserved": "{{chord}} 已分配，但某些浏览器可能会保留它。",
       "softReservedWebview": "{{chord}} 已分配，但桌面版的 Web 引擎可能会先接管它。",
-      "unassigned": "未分配",
+      "unassigned": "未设置",
       "unbindConfirm": "取消并分配",
       "unbindMessage": "{{blocker}} 正在使用 {{chord}}。将其分配给 {{label}} 会使 {{blocker}} 变为未分配。",
       "unbindTitle": "取消分配 {{label}}？",
@@ -866,10 +1265,11 @@
     },
     "tab": {
       "appearance": "外观",
+      "diagram": "图解工作区",
       "general": "常规",
       "paper": "纸张",
       "shortcuts": "快捷键",
-      "workspace": "工作区"
+      "workspace": "编辑工作区"
     },
     "title": "设置",
     "updates": {
@@ -894,36 +1294,40 @@
       "resetButton": "重置工作区布局",
       "resetMessage": "为当前工作区恢复默认布局吗？",
       "resetTitle": "重置工作区布局",
+      "scrolling": "滚动",
       "snapRadius": "吸附半径",
-      "snapRadiusHint": "指针需要靠近顶点、折痕或网格点多少才会吸附，以纸张单位计。纸张宽度为 400，因此这个数值与 Oriedita 中的相同。",
+      "snapRadiusHint": "指针需要靠近顶点、折痕或网格点多少才会吸附，以纸张单位计。纸张宽度为 400。",
       "wheelGestureHint": "无论选择哪一项，捏合和 Cmd/Ctrl+滚动始终缩放。",
-      "wheelPans": "滚动平移，捏合缩放",
-      "wheelZooms": "滚动缩放"
+      "wheelPans": "平移",
+      "wheelZooms": "缩放",
+      "workspaceLayout": "工作区布局"
     }
   },
   "share": {
     "author": "作者",
     "authorPlaceholder": "可选",
     "backColor": "背面颜色",
+    "byline": "作者：{{author}}",
     "create": "创建链接",
     "creating": "正在创建链接…",
     "foldAngleDisplay": "折叠角度样式",
     "foldedFigure": "显示折叠图形",
     "foldedFigureNeedsFlat": "此预览仅支持平折，而此折痕图包含非完全折叠的折痕",
-    "folding": "正在折叠…",
     "frontColor": "正面颜色",
     "grid": "显示网格线",
     "gridNeedsCp": "请先打开可编辑的折痕图再绘制网格",
+    "layerOrderPublished": "链接的卡片已生成。如需更改，请再创建一个链接。",
     "linkPreview": "链接预览",
     "notPublished": "在你创建链接之前不会发布任何内容。",
     "previewAlt": "分享折痕图的预览",
     "scope": "任何拥有此链接的人都会打开一份可编辑的副本，无法修改你的原始文件。链接创建后无法删除或更改，且仅包含折痕图，不包含参考图片、注释或已保存的模拟。",
-    "scopeDraft": "请先设置标题、作者和折叠图形：链接是永久快照，创建后无法编辑或删除，若要修改就得再建一个。仅包含折痕图，不包含参考图片、注释或已保存的模拟。",
+    "scopeDraft": "请先设置标题、作者和折叠图形：链接是永久快照，创建后无法编辑或删除，若要修改就得再建一个。仅包含折痕图——折叠图形只显示在预览中，不包含在链接里。",
     "side": "面",
     "sideBack": "背面",
     "sideFront": "正面",
     "title": "标题",
-    "titlePlaceholder": "未命名折痕图"
+    "titlePlaceholder": "未命名折痕图",
+    "waitingForFigure": "“创建链接”会等待折叠图形绘制完成。"
   },
   "shareLink": {
     "close": "关闭共享",

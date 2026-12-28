@@ -1,4 +1,4 @@
-import type { SimulatorOrbitMode } from '../../lib/simulatorOrbit';
+import type { SimulatorOrbitMode } from '../../paper3d/orbit/simulatorOrbit';
 import { boxGestureEngine } from './engines/boxGesture';
 import { pullGestureEngine } from './engines/pullGesture';
 import type { SimulatorGestureEngine, SimulatorInputMode } from './types';

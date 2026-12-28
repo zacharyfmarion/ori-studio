@@ -4,7 +4,11 @@ import { resolve } from 'node:path';
 import * as hb from 'harfbuzzjs';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PAPER_STYLE, PEN_WIDTH_RANGE } from '../../lib/paper/paperStyle';
-import { DEFAULT_DIAGRAM_STYLE, type DiagramStyle, type KnownDiagramAnnotation } from '../document/diagramDocument';
+import {
+  DEFAULT_DIAGRAM_STYLE,
+  type DiagramStyle,
+  type KnownDiagramAnnotation,
+} from '../document/diagramDocument';
 import type { DiagramFontKey } from '../fonts/diagramFontFaces';
 import { annotationDrawing, LABEL_BASELINE, labelRuns } from './annotationPrimitives';
 
@@ -55,12 +59,28 @@ function shaped(key: DiagramFontKey, text: string) {
     }
     x += at.xAdvance;
   });
-  return { advance: x / 1000, left: ink.left / 1000, right: ink.right / 1000, top: ink.top / 1000, bottom: ink.bottom / 1000 };
+  return {
+    advance: x / 1000,
+    left: ink.left / 1000,
+    right: ink.right / 1000,
+    top: ink.top / 1000,
+    bottom: ink.bottom / 1000,
+  };
 }
 
 /** How far a callout's words' ink stands inside its box's outline at its nearest, in px: negative past it. */
-function clearance(text: string, framePx: number, style: DiagramStyle = DEFAULT_DIAGRAM_STYLE): number {
-  const callout: KnownDiagramAnnotation = { id: 'c', kind: 'callout', from: [0.1, 0.9], to: [0.5, 0.4], text };
+function clearance(
+  text: string,
+  framePx: number,
+  style: DiagramStyle = DEFAULT_DIAGRAM_STYLE
+): number {
+  const callout: KnownDiagramAnnotation = {
+    id: 'c',
+    kind: 'callout',
+    from: [0.1, 0.9],
+    to: [0.5, 0.4],
+    text,
+  };
   const drawn = annotationDrawing([callout], { width: 1, height: 1 }, framePx, style).callouts[0]!;
   const { label, box, boxPen } = drawn;
   const runs = labelRuns(text).map((run) => ({ ...shaped(run.key, run.text) }));
@@ -95,8 +115,12 @@ describe('a callout’s words', () => {
     for (const framePx of [151, 1000]) {
       for (let codePoint = 0x21; codePoint < 0x300; codePoint += 1) {
         const text = String.fromCodePoint(codePoint);
-        if (labelRuns(text)[0]?.key !== 'latin' || !Number.isFinite(shaped('latin', text).left)) continue;
-        expect(clearance(text, framePx), `U+${codePoint.toString(16)} at ${framePx} px`).toBeGreaterThan(0);
+        if (labelRuns(text)[0]?.key !== 'latin' || !Number.isFinite(shaped('latin', text).left))
+          continue;
+        expect(
+          clearance(text, framePx),
+          `U+${codePoint.toString(16)} at ${framePx} px`
+        ).toBeGreaterThan(0);
       }
     }
   });
@@ -139,9 +163,23 @@ describe('a callout’s words', () => {
       '1–2',
       'ἀρχὴ ᾶ ὦ',
     ]) {
-      const callout: KnownDiagramAnnotation = { id: 'c', kind: 'callout', from: [0.1, 0.9], to: [0.5, 0.4], text };
-      const { label, box, boxPen } = annotationDrawing([callout], { width: 1, height: 1 }, 1000, DEFAULT_DIAGRAM_STYLE).callouts[0]!;
-      const words = labelRuns(text).reduce((sum, run) => sum + shaped(run.key, run.text).advance, 0);
+      const callout: KnownDiagramAnnotation = {
+        id: 'c',
+        kind: 'callout',
+        from: [0.1, 0.9],
+        to: [0.5, 0.4],
+        text,
+      };
+      const { label, box, boxPen } = annotationDrawing(
+        [callout],
+        { width: 1, height: 1 },
+        1000,
+        DEFAULT_DIAGRAM_STYLE
+      ).callouts[0]!;
+      const words = labelRuns(text).reduce(
+        (sum, run) => sum + shaped(run.key, run.text).advance,
+        0
+      );
       // Half an em of pad each side, and no more: the inside of the outline less the words.
       const spare = (box.width - boxPen - words * label.size) / label.size;
       expect(spare, text).toBeGreaterThan(0.9);
@@ -151,13 +189,18 @@ describe('a callout’s words', () => {
 
   it('stand clear of its outline at any arrow pen, the heaviest too, its pen drawn outside the box (review)', () => {
     for (const width of [1.05, 3, 6, PEN_WIDTH_RANGE.max]) {
-      const style = { style: { ...DEFAULT_PAPER_STYLE, arrows: { ...DEFAULT_PAPER_STYLE.arrows, width } } };
+      const style = {
+        style: { ...DEFAULT_PAPER_STYLE, arrows: { ...DEFAULT_PAPER_STYLE.arrows, width } },
+      };
       // A small picture on a page, a 40 mm one, and the canvas's and a card's.
       for (const framePx of [113, 151, 189, 1000]) {
         const room = clearance('Repeat behind', framePx, style);
         expect(room, `${width} pt at ${framePx} px`).toBeGreaterThan(0);
         // As much room as at the lightest pen: the pen takes none of it.
-        expect(room, `${width} pt at ${framePx} px`).toBeCloseTo(clearance('Repeat behind', framePx), 6);
+        expect(room, `${width} pt at ${framePx} px`).toBeCloseTo(
+          clearance('Repeat behind', framePx),
+          6
+        );
       }
     }
   });

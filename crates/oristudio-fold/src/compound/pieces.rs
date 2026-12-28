@@ -19,6 +19,7 @@ use crate::complete::{FixedKind, FixedPair};
 use crate::compound::{Across, Against, Prepared};
 use crate::flat_panels::FlatPanels;
 use crate::fold::apply::{deepest, thinner};
+use crate::fold::layers::FlatLayers;
 use crate::fold::line::{self, Axis};
 use crate::fold::score;
 use crate::isometry::Isometry;
@@ -173,7 +174,13 @@ pub(crate) fn score_cuts(state: &State, cuts: &[Cut]) -> Result<Scoring, Refused
             parts.creases.iter().map(|c| c.id.0 + 1).max().unwrap_or(0),
         );
         let scored = score::score_with_boundary_vertices(
-            &parts, &topology, &classes, &distances, &splits, step, next_ids,
+            parts.pattern(),
+            &topology,
+            &classes,
+            &distances,
+            &splits,
+            step,
+            next_ids,
         )?;
 
         // An earlier cut's crease this one crossed is its two halves now.
@@ -222,7 +229,7 @@ pub(crate) fn score_cuts(state: &State, cuts: &[Cut]) -> Result<Scoring, Refused
         parts.vertices = scored.vertices;
         parts.creases = scored.creases;
         parts.faces = scored.faces.into_iter().map(|s| s.face).collect();
-        topology = Topology::build(&parts)?;
+        topology = Topology::build(parts.pattern())?;
     }
     // Every piece names the parent's face as its own, numbered afresh in
     // order from the parent's next id: a piece one cut made and a later one
@@ -321,7 +328,7 @@ pub(crate) fn prepare_pieces(state: &State, pieces: Pieces) -> Result<Prepared, 
         marks,
     };
     next.root = next.faces[root].id;
-    let topology = Topology::build(&next)?;
+    let topology = Topology::build(next.pattern())?;
 
     // 3. The hinge diff the motions imply.
     let mut unknown = Vec::new();
@@ -539,19 +546,24 @@ fn image_guard(
             continue;
         }
         let penetration = convex::penetration(&geometry.images[a], &geometry.images[b]);
-        if penetration < MIN_FEATURE && penetration < thinner(geometry, a, b) - TOL {
+        if penetration < MIN_FEATURE
+            && penetration < thinner(&geometry.images[a], &geometry.images[b]) - TOL
+        {
             if panels.is_none() {
-                panels = Some(FlatPanels::new(
-                    unordered.parts(),
-                    geometry,
-                    |x, y| match (block_of[x], block_of[y]) {
+                let topology = Topology::build(unordered.parts().pattern())?;
+                let landed = FlatLayers::new(unordered.parts(), &topology, geometry);
+                panels = Some(FlatPanels::new(&landed, |x, y| {
+                    match (block_of[x], block_of[y]) {
                         (None, None) => true,
                         (Some(x), Some(y)) => x == y || alike(blocks, x, y),
                         _ => false,
-                    },
-                )?);
+                    }
+                }));
             }
-            let Some(penetration) = panels.as_ref().and_then(|p| p.sliver(geometry, a, b)) else {
+            let Some(penetration) = panels
+                .as_ref()
+                .and_then(|p| p.sliver(&geometry.images, a, b))
+            else {
                 continue;
             };
             let (mover, other) = if block_of[a].is_some() {

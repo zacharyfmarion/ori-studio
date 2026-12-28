@@ -74,7 +74,9 @@ function stubLayout() {
 }
 
 function render(collapsed = false, startKey?: string) {
-  act(() => root.render(<Probe collapsed={collapsed} {...(startKey !== undefined ? { startKey } : {})} />));
+  act(() =>
+    root.render(<Probe collapsed={collapsed} {...(startKey !== undefined ? { startKey } : {})} />)
+  );
   stubLayout();
 }
 

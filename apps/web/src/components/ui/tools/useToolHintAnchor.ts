@@ -26,7 +26,10 @@ function samePlacement(a: ToolHintPlacement | null, b: ToolHintPlacement): boole
  * anchor to — no viewport element, or one that is laid out but not displayed.
  * `inside` keeps it on the viewport's side of the seam (`toolHintPlacement`).
  */
-export function useToolHintAnchor(container: HTMLElement | null, inside = false): ToolHintPlacement | null {
+export function useToolHintAnchor(
+  container: HTMLElement | null,
+  inside = false
+): ToolHintPlacement | null {
   const [placement, setPlacement] = useState<ToolHintPlacement | null>(null);
 
   useLayoutEffect(() => {

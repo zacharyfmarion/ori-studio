@@ -38,10 +38,16 @@ const drawnSheets = new WeakMap<
  * empty step's picker asks for the same drawing, and a step selected after
  * another should not draw it again.
  */
-export function drawSheets(document: OristudioCpDocumentSnapshot, index: CpSheetIndex): readonly CpPatternSheet[] {
+export function drawSheets(
+  document: OristudioCpDocumentSnapshot,
+  index: CpSheetIndex
+): readonly CpPatternSheet[] {
   const drawn = drawnSheets.get(document);
   if (drawn?.index === index) return drawn.sheets;
-  const sheets = sheetRegions(index).map((sheet) => ({ sheet, thumbnail: linesSheetThumbnail(document, sheet.lineIds) }));
+  const sheets = sheetRegions(index).map((sheet) => ({
+    sheet,
+    thumbnail: linesSheetThumbnail(document, sheet.lineIds),
+  }));
   drawnSheets.set(document, { index, sheets });
   return sheets;
 }

@@ -187,17 +187,53 @@ switcher (`PaneToggle`, and `PanePill` for the list's trigger); the pill keeps
 the lane's shared `canvas-pill`. The reduced-motion rule the sheet shared with
 `view-drawer__sheet` is now one rule in each place.
 
+Moved by `implementation-plans/layer-order-dialog.md` (H3a's pre-work):
+`property-sheet`, into `PropertySheetView.module.css`. It was shared only by
+lookups: the Properties pane's tests found the sheet, its title and its
+subtitle by class, and find them now by `data-property-sheet`, the header's
+heading and `data-property-sheet-subtitle`.
+
+Moved by `implementation-plans/fold-3d-folds.md` (D13, that feature's first
+PR): `simulator-view-cube`, into `simulator/viewCube/SimulatorViewCube.module.css`.
+It was shared by lookups: the simulator panel's and the viewport's tests found
+the cube, its scene and its face buttons by class. They find them now by the
+group's role and name, a face button's name and `data-view-cube-scene`; the
+cube's own test finds its faces and ring by `data-view-cube-*` too, and the
+unnamed edge and corner cells by `data-viewpoint`. A face's
+own cell is `data-kind="face"`, as its edges and corners already were, rather
+than a modifier class. Which corner it sits in is its `placement` prop
+(`bottom-left`, where `SimulatorViewport` has always put it), so Fold's pane
+can place its own cube without a rule against the cube's classes.
+
+Moved by `implementation-plans/crease-pattern-editor-modal.md`: `view-drawer`,
+into `ViewSheet.module.css` with the sheet lifted out of `WorkspaceViewDrawer`.
+Its pill (`ViewTriggerButton`) wears the lane's shared `canvas-pill`, in place
+of a class of its own beside it in that rule, and the look it has in a panel's
+toolbar is its `inToolbar` prop. And the rail's column out of `cp-panel`
+(`cp-panel__body--with-tools`), with Annotate's copy of it, into
+`ToolRailLayout.module.css`: both screens wrap their rail and canvas in
+`ToolRailLayout`. The rest of `cp-panel` stays shared.
+
+Moved by `implementation-plans/settings-window-paper-styles.md`: everything of
+Settings (`settings-modal`, `settings-section`, `settings-toggle-row`,
+`settings-shortcuts`, `settings-paper`, `settings-theme-grid`), into the modules
+of the components that replaced it (`components/settings/`). Only Settings wore
+those, but for the shortcut list's search and rows, whose look the Oriedita
+import dialog borrowed: they are in `OrieditaImportDialog.module.css`. And
+`ui-slider`, into `Slider.module.css`, with its `size` and its ground as props.
+`settings-checkbox`, which the command dialog and the CP detector's question
+wear, stays.
+
 Still shared:
 
 - **Panel frame**: `panel-shell`, `panel-toolbar`, `panel-body`,
   `panel-title`, `empty-note` (15+ panels) — likely a `Panel` component
-- **Rows and fields**: `collapsible-section`, `field-row`, `settings-section`,
-  `settings-toggle-row`, `settings-checkbox`; and `control-row__input`, the row
+- **Rows and fields**: `collapsible-section`, `field-row`, `settings-checkbox`;
+  and `control-row__input`, the row
   input look, which fields that are not rows wear too (`TextRow`, `NumberField`'s
   bare field, the preset name, the design inspector) and the View pane's scale
   formula restyles. It moves with an input primitive that has those as props.
-- **Dialogs**: `simple-modal` (9 files), `export-modal` (6),
-  `settings-shortcuts`, `settings-paper` (5)
+- **Dialogs**: `simple-modal` (9 files), `export-modal` (6)
 - **The select trigger**: `select-trigger`. The export dialogs restyle it
   through `.export-modal__select` (padding, border, ground, radius) and place
   it from their field rows, so it stayed global when `Select`'s list and

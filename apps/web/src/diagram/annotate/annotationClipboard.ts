@@ -37,20 +37,23 @@ import {
   stepDiagramCardKey,
   type DiagramAnnotation,
   type DiagramIdFactory,
+  type DiagramDocument,
   type DiagramStep,
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
 import { marksInWindow } from '../zoom/stepView';
 import { stepWindow, unitsMove } from '../zoom/zoomFrames';
 import { stepReach, type PictureBox } from '../zoom/zoomModel';
+import { linkedAt, type LinkedText } from '../stepLinks/stepLinkText';
+import { linkedHere, stepOrder } from '../stepLinks/stepLinks';
 import {
   DIVISIONS_OFFSET_MM,
   PICTURE_REACH,
   carryAnnotation,
   divisionsOffsetOf,
-  moveAnnotation,
   withAnnotationReach,
 } from './annotationModel';
+import { moveAnnotations } from './annotationSet';
 
 /** The view a step's marks are drawn in. */
 export interface DiagramAnnotationView {
@@ -74,13 +77,22 @@ export interface DiagramAnnotationClipboardPayload {
   pastes: Readonly<Record<string, number>>;
   /** The view they were copied from; absent from a step with no picture. */
   view?: DiagramAnnotationView;
+  /** The words of those with a step number linked in them (`diagram/stepLinks/`), by their ids, and the steps then. */
+  links?: {
+    readonly texts: Readonly<Record<string, LinkedText>>;
+    readonly order: readonly string[];
+  };
 }
 
 /** The view a step's marks are drawn on now: its picture's and its units; null for a step with no picture. */
 export function annotationView(step: DiagramStep): DiagramAnnotationView | null {
   if (!step.picture) return null;
   const card = showsCard(step) ? stepDiagramCardKey(step.picture.key) : null;
-  return { pictureKey: step.picture.key, window: stepWindow(step), ...(card !== null ? { card } : {}) };
+  return {
+    pictureKey: step.picture.key,
+    window: stepWindow(step),
+    ...(card !== null ? { card } : {}),
+  };
 }
 
 /** The view copied marks were drawn in: a step's units, and its picture while its marks are in step with it. */
@@ -103,13 +115,31 @@ export const PASTE_DIVISIONS_OFFSET_MM = 2.5;
 export function annotationClipboard(
   annotations: readonly KnownDiagramAnnotation[],
   stepId: string,
-  { cut = false, view }: { cut?: boolean; view?: DiagramAnnotationView } = {}
+  {
+    cut = false,
+    view,
+    document,
+  }: {
+    cut?: boolean;
+    view?: DiagramAnnotationView;
+    /** The diagram they are copied from, for the step numbers linked in them. */
+    document?: DiagramDocument | null;
+  } = {}
 ): DiagramAnnotationClipboardPayload {
+  const texts = Object.fromEntries(
+    annotations.flatMap(({ id }) => {
+      const linked = linkedAt(document?.stepLinks, id);
+      return linked ? [[id, linked]] : [];
+    })
+  );
   return {
     kind: 'diagram-annotations',
     annotations: [...annotations],
     pastes: cut ? {} : { [stepId]: 1 },
     ...(view ? { view } : {}),
+    ...(document && Object.keys(texts).length > 0
+      ? { links: { texts, order: stepOrder(document) } }
+      : {}),
   };
 }
 
@@ -139,20 +169,23 @@ function intoView(
   const samePicture = from.pictureKey !== null && from.pictureKey === onto.pictureKey;
   if (from.window && onto.window && !samePicture) return annotations;
   const [a, b] = [from.window ?? WHOLE, onto.window ?? WHOLE];
-  if (a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height) return annotations;
+  if (a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height)
+    return annotations;
   const move = unitsMove(a, b);
   const carried = annotations.map((annotation) => carryAnnotation(annotation, move));
   if (onto.window === null || samePicture) return carried;
   const drawn = new Set<DiagramAnnotation>(marksInWindow(onto.window, carried));
-  return carried.map((annotation, index) => (drawn.has(annotation) ? annotation : annotations[index]!));
+  return carried.map((annotation, index) =>
+    drawn.has(annotation) ? annotation : annotations[index]!
+  );
 }
 
 /**
  * The copies a paste puts on the step `stepId`: each with a fresh id, moved
- * down and right by {@link PASTE_OFFSET} for each that already lies there
- * ({@link DiagramAnnotationClipboardPayload.pastes}) — equal divisions left on
- * their line, standing {@link PASTE_DIVISIONS_OFFSET_MM} further out for
- * each, up to the furthest a line may stand. `onto`, the step: they are first
+ * together down and right by {@link PASTE_OFFSET} for each that already lies
+ * there ({@link DiagramAnnotationClipboardPayload.pastes}) — equal divisions
+ * left on their line, standing {@link PASTE_DIVISIONS_OFFSET_MM} further out
+ * for each, up to the furthest a line may stand. `onto`, the step: they are first
  * put in its units ({@link DiagramAnnotationView}), and everything is kept
  * within its reach, as a move is — an enlarged step's window's, which reaches
  * as far as its whole picture's, so a mark across the model from a small
@@ -168,22 +201,55 @@ export function pastedAnnotations(
   const offset = PASTE_OFFSET * earlier;
   const view = onto ? annotationView(onto) : null;
   // The card's marks stay its own only on a step that shows the same card, as the one copy there (17d).
-  const cards = earlier === 0 && clipboard.view?.card !== undefined && clipboard.view.card === view?.card;
-  return withAnnotationReach(onto ? stepReach(onto) : PICTURE_REACH, () =>
-    intoView(clipboard.annotations.map((annotation) => (cards ? annotation : untagged(annotation))), clipboard.view, view).map((annotation) => {
-      const copy =
-        annotation.kind === 'divisions'
-          ? {
-              ...annotation,
-              offset: Math.min(DIVISIONS_OFFSET_MM.max, divisionsOffsetOf(annotation) + PASTE_DIVISIONS_OFFSET_MM * earlier),
-            }
-          : moveAnnotation(annotation, [offset, offset]);
-      return { ...copy, id: newId('annotation') };
+  const cards =
+    earlier === 0 && clipboard.view?.card !== undefined && clipboard.view.card === view?.card;
+  return withAnnotationReach(onto ? stepReach(onto) : PICTURE_REACH, () => {
+    const placed = intoView(
+      clipboard.annotations.map((annotation) => (cards ? annotation : untagged(annotation))),
+      clipboard.view,
+      view
+    );
+    const moved = new Map(
+      moveAnnotations(
+        placed.filter(({ kind }) => kind !== 'divisions'),
+        [offset, offset]
+      ).map((copy) => [copy.id, copy])
+    );
+    return placed.map((annotation) => ({
+      ...(moved.get(annotation.id) ?? {
+        ...annotation,
+        offset: Math.min(
+          DIVISIONS_OFFSET_MM.max,
+          divisionsOffsetOf(annotation) + PASTE_DIVISIONS_OFFSET_MM * earlier
+        ),
+      }),
+      id: newId('annotation'),
+    }));
+  });
+}
+
+/** The linked words of the `copies` a paste makes in `document` ({@link pastedAnnotations}), by the copies' ids. */
+export function pastedLinks(
+  document: DiagramDocument,
+  { annotations, links }: DiagramAnnotationClipboardPayload,
+  copies: readonly KnownDiagramAnnotation[]
+): Readonly<Record<string, LinkedText>> {
+  return Object.fromEntries(
+    annotations.flatMap(({ id }, index) => {
+      const linked = linkedAt(links?.texts, id);
+      const copy = copies[index];
+      return linked && copy ? [[copy.id, linkedHere(document, linked, links!.order)]] : [];
     })
   );
 }
 
 /** The clipboard once its annotations have been pasted on `stepId` again. */
-export function pastedOnto(clipboard: DiagramAnnotationClipboardPayload, stepId: string): DiagramAnnotationClipboardPayload {
-  return { ...clipboard, pastes: { ...clipboard.pastes, [stepId]: (clipboard.pastes[stepId] ?? 0) + 1 } };
+export function pastedOnto(
+  clipboard: DiagramAnnotationClipboardPayload,
+  stepId: string
+): DiagramAnnotationClipboardPayload {
+  return {
+    ...clipboard,
+    pastes: { ...clipboard.pastes, [stepId]: (clipboard.pastes[stepId] ?? 0) + 1 },
+  };
 }

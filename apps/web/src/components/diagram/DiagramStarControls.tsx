@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { starFillLabel } from '../../diagram/annotate/annotateTools';
+import { chosenValue, sharedValue } from '../../diagram/annotate/sharedValue';
 import { STAR_FILLS, type DiagramStarFill } from '../../diagram/annotate/starFill';
 import type { KnownDiagramAnnotation } from '../../diagram/document/diagramDocument';
 import { SegmentedControl } from '../ui/SegmentedControl';
@@ -7,17 +8,17 @@ import { FieldRow } from '../ui/fieldRows';
 import { StarGlyph } from './DiagramAnnotateToolGlyph';
 
 /**
- * A selected star's Fill in the Layers pane (Revision 3, R3-4 C): Filled or
+ * The selected stars' Fill in the Layers pane (Revision 3, R3-4 C): Filled or
  * Outline, each drawn as a small star, as the rail's Star Fill offers them
  * and the white arrow's Fill row is laid out. One unsaid is an outline. One
  * undo step.
  */
 export function DiagramStarControls({
-  annotation,
+  marks,
   editable,
   onFill,
 }: {
-  annotation: KnownDiagramAnnotation;
+  marks: readonly KnownDiagramAnnotation[];
   editable: boolean;
   onFill: (fill: DiagramStarFill) => void;
 }) {
@@ -29,7 +30,7 @@ export function DiagramStarControls({
         size="sm"
         iconsOnly
         aria-label={fillName}
-        value={annotation.fill ?? 'white'}
+        value={chosenValue(sharedValue(marks, ({ fill }) => fill ?? 'white'))}
         disabled={!editable}
         options={STAR_FILLS.map((fill) => ({
           value: fill,

@@ -12,7 +12,11 @@ import { PAPER_TILT_SHADE } from '../../../lib/foldMotion/foldHinge';
 import type { FoldScene } from './foldScene';
 import type { FlapStrokes } from './foldSplit';
 import { DEFAULT_PAPER_STYLE } from '../../../lib/paper/paperStyle';
-import { cardDiagramPens, diagramDashPatterns, diagramDashSlot } from '../../../lib/stepDiagram/diagramInk';
+import {
+  cardDiagramPens,
+  diagramDashPatterns,
+  diagramDashSlot,
+} from '../../../lib/stepDiagram/diagramInk';
 
 const UP: Rgba = [1, 1, 1, 1];
 const OTHER: Rgba = [0.2, 0.2, 0.2, 1];
@@ -394,7 +398,10 @@ describe('foldPoseGeometry, turning the sheet over', () => {
     expect(Math.min(...xs(over.fills.position))).toBeCloseTo(0, 3);
     expect(Math.max(...xs(over.fills.position))).toBeCloseTo(2, 3);
     // Hovering a roll's height over the table, showing its other face.
-    expect(Math.max(...Array.from(over.fills.depth!))).toBeCloseTo(0.05 + 0.9 * ((2 * roll) / 0.5), 3);
+    expect(Math.max(...Array.from(over.fills.depth!))).toBeCloseTo(
+      0.05 + 0.9 * ((2 * roll) / 0.5),
+      3
+    );
     // Everything has come over and lies flat: every face shows the other
     // side plain, with nothing left curled face up at the far edge.
     const faces = [...Array(over.fills.count).keys()].map((i) => rgba(over.fills.color, i * 4)[0]);
@@ -451,7 +458,10 @@ describe('the paper at a pose', () => {
     Object.fromEntries(Object.entries(value).map(([key, v]) => [key, Number(v.toFixed(5))]));
   /** Every fill vertex, as points. */
   const vertices = (position: Float32Array) =>
-    Array.from({ length: position.length / 2 }, (_, i) => ({ x: position[i * 2]!, y: position[i * 2 + 1]! }));
+    Array.from({ length: position.length / 2 }, (_, i) => ({
+      x: position[i * 2]!,
+      y: position[i * 2 + 1]!,
+    }));
   /** Inside a counter-clockwise convex ring, within a hair. */
   const inside = (ring: readonly { x: number; y: number }[], p: { x: number; y: number }) =>
     ring.every((a, i) => {
@@ -480,12 +490,7 @@ describe('the paper at a pose', () => {
   it('holds the mesh the canvas draws, curl and all, through the whole swing', () => {
     for (const angle of [0.3, Math.PI / 2, 2, 2.9, Math.PI]) {
       const outline = foldPoseOutline(scene, pose(angle, angle === Math.PI ? 0.5 : 0));
-      const { fills } = foldPoseGeometry(
-        scene,
-        pose(angle, angle === Math.PI ? 0.5 : 0),
-        [],
-        flat
-      );
+      const { fills } = foldPoseGeometry(scene, pose(angle, angle === Math.PI ? 0.5 : 0), [], flat);
       const mesh = vertices(fills.position);
       for (const vertex of mesh) expect(inside(outline, vertex), `${angle}`).toBe(true);
       // And no more than it: the outline's extent is the mesh's.

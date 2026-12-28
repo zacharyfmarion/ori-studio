@@ -132,9 +132,12 @@ describe('selection.cp', () => {
     }
   });
 
-  it.each(themes.map((t) => [t.name, t] as const))('%s is visible on its canvas', (_name, theme) => {
-    expect(contrast(effectiveSelection(theme), theme.colors['bg.canvas'])).toBeGreaterThanOrEqual(
-      MIN_CANVAS_CONTRAST
-    );
-  });
+  it.each(themes.map((t) => [t.name, t] as const))(
+    '%s is visible on its canvas',
+    (_name, theme) => {
+      expect(contrast(effectiveSelection(theme), theme.colors['bg.canvas'])).toBeGreaterThanOrEqual(
+        MIN_CANVAS_CONTRAST
+      );
+    }
+  );
 });

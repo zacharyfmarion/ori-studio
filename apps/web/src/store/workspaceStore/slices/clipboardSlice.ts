@@ -1,25 +1,27 @@
 import { patchTreemakerDesign, selectProject, selectSelection } from '../designTabs';
 import { projectFromSnapshot } from '../../../engine/snapshotMapper';
 import { clampPaperPoint, type Point } from '../../../lib/geometry';
-import {
-  buildCpLineClipboardPayload,
-  offsetCpLineSegmentsForPaste,
-  placeCpLineSegmentsAt,
-} from '../../../lib/creasePatternClipboard';
+import { copyCpLines, pasteCpLines } from '../../../cp-editor/cpClipboard';
 import type { Selection, TreeProject } from '../../../lib/sampleProject';
 import { toast } from 'sonner';
+import { trackDiagramMarksActedOn } from '../../../analytics';
 import i18n from '../../../i18n';
 import { EDIT_PATH, enlargedStepTakesNoArea } from '../../../diagram/annotate/annotateTools';
 import { stepById, type DiagramDocument } from '../../../diagram/document/diagramDocument';
-import { annotationActionEdit } from '../../../diagram/annotate/annotationActions';
+import { annotationActionEdit, onSeveral } from '../../../diagram/annotate/annotationActions';
 import {
   annotationClipboard,
   copiedView,
   pastedAnnotations,
+  pastedLinks,
   pastedOnto,
 } from '../../../diagram/annotate/annotationClipboard';
 import { applyAnnotationEdit } from '../../../diagram/annotate/applyAnnotationEdit';
-import { canCopyDiagramAnnotation, canPasteDiagramAnnotations, selectedDiagramAnnotation } from '../diagramState';
+import {
+  canCopyDiagramAnnotation,
+  canPasteDiagramAnnotations,
+  selectedDiagramAnnotations,
+} from '../diagramState';
 import { selectedEdgeIds, selectedNodeIds } from '../../../lib/selection';
 import {
   engineError,
@@ -96,25 +98,26 @@ export const createClipboardSlice: WorkspaceSliceCreator<ClipboardSlice> = (set,
   copySelection: () => {
     // The Diagram's own marks, never the tree's: the diagram is what is on screen.
     if (get().activeEditingContext === 'diagram') {
-      const annotation = canCopyDiagramAnnotation(get()) ? selectedDiagramAnnotation(get()) : null;
+      const annotations = canCopyDiagramAnnotation(get()) ? selectedDiagramAnnotations(get()) : [];
       const stepId = get().diagramSelectedStepId;
-      if (annotation && stepId !== null) {
-        set({ clipboard: annotationClipboard([annotation], stepId, { view: copiedViewOf(get().diagram, stepId) }), clipboardPasteCount: 0 });
+      if (annotations.length > 0 && stepId !== null) {
+        set({
+          clipboard: annotationClipboard(annotations, stepId, {
+            view: copiedViewOf(get().diagram, stepId),
+            document: get().diagram,
+          }),
+          clipboardPasteCount: 0,
+        });
+        if (annotations.length > 1) trackDiagramMarksActedOn('copy', annotations.length, 'keys');
       }
       return;
     }
     if (get().activeEditingContext === 'crease-pattern') {
-      const clipboard = buildCpLineClipboardPayload(
-        get().oristudioCpDocument?.document,
-        get().oristudioCpSelection
-      );
-      if (!clipboard) return;
-      set({
-        clipboard,
-        clipboardPasteCount: 0,
-        error: null,
-        projectMessage: `Copied ${clipboard.lines.length} CP lines`,
+      const copied = copyCpLines({
+        document: get().oristudioCpDocument,
+        selection: get().oristudioCpSelection,
       });
+      if (copied) set(copied);
       return;
     }
     if (get().activeEditingContext === 'crease-pattern') {
@@ -137,15 +140,25 @@ export const createClipboardSlice: WorkspaceSliceCreator<ClipboardSlice> = (set,
 
   cutSelection: async () => {
     if (get().activeEditingContext === 'diagram') {
-      // Taken out as Delete takes it — the whole annotation, Edit Path's node
-      // or not — onto a clipboard whose first paste on this step puts it back.
-      const annotation = canCopyDiagramAnnotation(get()) ? selectedDiagramAnnotation(get()) : null;
+      // Taken out as Delete takes them — each a whole annotation, Edit Path's node
+      // or not — onto a clipboard whose first paste on this step puts them back.
+      const annotations = canCopyDiagramAnnotation(get()) ? selectedDiagramAnnotations(get()) : [];
       const stepId = get().diagramSelectedStepId;
-      if (!annotation || stepId === null || !canPasteDiagramAnnotations(get())) return;
-      // The view it was drawn in, as it was before it was taken out.
+      if (annotations.length === 0 || stepId === null || !canPasteDiagramAnnotations(get())) return;
+      // The view they were drawn in, as it was before they were taken out.
       const view = copiedViewOf(get().diagram, stepId);
-      const cut = applyAnnotationEdit(get(), stepId, { ...annotationActionEdit('delete', annotation.id), label: 'Cut annotation' });
-      if (cut) set({ clipboard: annotationClipboard([annotation], stepId, { cut: true, view }), clipboardPasteCount: 0 });
+      const document = get().diagram;
+      const ids = annotations.map(({ id }) => id);
+      const cut = applyAnnotationEdit(get(), stepId, {
+        ...annotationActionEdit('delete', ids),
+        label: ids.length > 1 ? 'Cut annotations' : 'Cut annotation',
+        ...onSeveral('cut', ids),
+      });
+      if (cut)
+        set({
+          clipboard: annotationClipboard(annotations, stepId, { cut: true, view, document }),
+          clipboardPasteCount: 0,
+        });
       return;
     }
     if (get().activeEditingContext === 'crease-pattern') {
@@ -164,21 +177,30 @@ export const createClipboardSlice: WorkspaceSliceCreator<ClipboardSlice> = (set,
 
   pasteClipboard: async (at) => {
     if (get().activeEditingContext === 'diagram') {
-      // On the step open in Annotate, the first copy selected with Select in
-      // hand to move it — Edit Path kept — as a press on the list selects.
+      // On the step open in Annotate, the copies selected with Select in hand
+      // to move them — Edit Path kept for one — as a press on the list selects.
       const clipboard = get().clipboard;
       const stepId = get().diagramSelectedStepId;
-      if (clipboard?.kind !== 'diagram-annotations' || stepId === null || !canPasteDiagramAnnotations(get())) return;
+      if (
+        clipboard?.kind !== 'diagram-annotations' ||
+        stepId === null ||
+        !canPasteDiagramAnnotations(get())
+      )
+        return;
       // A step is enlarged or holds areas, not both (Revision 2): an area pasted on an enlarged step is left out.
-      const target = get().diagram ? stepById(get().diagram!, stepId) : undefined;
+      const { diagram } = get();
+      const target = diagram ? stepById(diagram, stepId) : undefined;
       // On the picture they came from, on the same paper: an enlarged step's window or its whole picture.
       const copies = pastedAnnotations(clipboard, stepId, undefined, target ?? undefined);
-      const pasted = target?.zoom ? copies.filter((annotation) => annotation.kind !== 'zoom') : copies;
+      const pasted = target?.zoom
+        ? copies.filter((annotation) => annotation.kind !== 'zoom')
+        : copies;
       if (pasted.length < copies.length) toast.message(enlargedStepTakesNoArea(i18n.t));
       if (pasted.length === 0) return;
       const label = pasted.length === 1 ? 'Paste annotation' : 'Paste annotations';
       const changed = get().editDiagramAnnotations(stepId, label, (list) => [...list, ...pasted], {
-        select: pasted[0]?.id ?? null,
+        select: pasted.map(({ id }) => id),
+        ...(clipboard.links && diagram ? { links: pastedLinks(diagram, clipboard, copies) } : {}),
       });
       if (!changed) return;
       // Told to the step's canvas, which steps back to show it if it lies out of view (18d review).
@@ -195,26 +217,13 @@ export const createClipboardSlice: WorkspaceSliceCreator<ClipboardSlice> = (set,
       return;
     }
     if (get().activeEditingContext === 'crease-pattern') {
-      const clipboard = get().clipboard;
-      if (!clipboard || clipboard.kind !== 'cp-lines' || clipboard.lines.length === 0) return;
-      // Two placements, and which one applies is decided by whether the caller
-      // had a point at all. A right-click knows where it happened, so the paste
-      // lands there; Cmd+V does not, so it cascades off the copy origin the way
-      // it always has.
-      const segments = at
-        ? placeCpLineSegmentsAt(clipboard.lines, at)
-        : offsetCpLineSegmentsForPaste(clipboard.lines, get().clipboardPasteCount);
-      const pasted = await get().insertOristudioCpLineSegments(segments, 'Paste CP lines');
-      if (!pasted) return;
-      set({
-        // The counter only advances for a cascading paste. It exists so repeats
-        // do not stack, and a placed paste answers that question itself — while
-        // *bumping* it would make the next Cmd+V skip a step for no reason the
-        // user could see.
-        clipboardPasteCount: at ? get().clipboardPasteCount : get().clipboardPasteCount + 1,
-        error: null,
-        projectMessage: `Pasted ${segments.length} CP lines`,
-      });
+      const pasted = await pasteCpLines(
+        get().clipboard,
+        () => get().clipboardPasteCount,
+        get().insertOristudioCpLineSegments,
+        at
+      );
+      if (pasted) set(pasted);
       return;
     }
     if (get().activeEditingContext === 'crease-pattern') {
@@ -331,28 +340,29 @@ export const createClipboardSlice: WorkspaceSliceCreator<ClipboardSlice> = (set,
       if (!latestSnapshot) latestSnapshot = await api.snapshot(treeHandle);
       const pastedNodes = Array.from(mappedIds.values()).sort((a, b) => a - b);
       set({
-      ...patchTreemakerDesign(get(), {
-        project: projectFromSnapshot(latestSnapshot, selectProject(get()).title),
-        selection:
-          pastedNodes.length === 1
-            ? { kind: 'node', id: pastedNodes[0] }
-            : {
-                kind: 'multi',
-                nodes: pastedNodes,
-                edges: [],
-                paths: [],
-                creases: [],
-                facets: [],
-                conditions: [],
-              },
-        lastOptimization: null
-      }),
+        ...patchTreemakerDesign(get(), {
+          project: projectFromSnapshot(latestSnapshot, selectProject(get()).title),
+          selection:
+            pastedNodes.length === 1
+              ? { kind: 'node', id: pastedNodes[0] }
+              : {
+                  kind: 'multi',
+                  nodes: pastedNodes,
+                  edges: [],
+                  paths: [],
+                  creases: [],
+                  facets: [],
+                  conditions: [],
+                },
+          lastOptimization: null,
+        }),
         status: statusAfterEdit(latestSnapshot),
         dirty: true,
         error: null,
         ...staleFoldArtifactResourceState(get().foldArtifactRevision),
         clipboardPasteCount: get().clipboardPasteCount + 1,
-        projectMessage: `Pasted ${pastedNodes.length} nodes`});
+        projectMessage: `Pasted ${pastedNodes.length} nodes`,
+      });
       get().commitHistoryCheckpoint(checkpoint, 'Paste');
     } catch (error) {
       set({ status: 'error', error: engineError(error) });

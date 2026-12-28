@@ -233,8 +233,6 @@ function isMenuAcceleratorExpressible(key: string): boolean {
   return key.length === 1 || /^f\d+$/u.test(key) || MENU_ACCELERATOR_NAMED_KEYS.has(key);
 }
 
-
-
 /**
  * Whether an override may name this action at all.
  *
@@ -410,7 +408,8 @@ function shadowingRecord(shadowing: ShortcutShadowing): OrieditaImportShadowing 
  */
 const CONDITIONAL_CLAIMANTS_SILENCED: ShortcutOverrides = Object.fromEntries(
   SHORTCUT_DEFINITIONS.filter(
-    (definition) => isConditionalShortcutScope(definition.scope) || shortcutMayDecline(definition.id)
+    (definition) =>
+      isConditionalShortcutScope(definition.scope) || shortcutMayDecline(definition.id)
   ).map((definition) => [definition.id, []])
 );
 
@@ -427,7 +426,8 @@ function shadowingWithoutConditionalClaimants(
 ): ShortcutShadowing | null {
   // Silencing the binding being asked about would ask a meaningless question.
   const definition = getShortcutDefinition(id);
-  if ((definition && isConditionalShortcutScope(definition.scope)) || shortcutMayDecline(id)) return null;
+  if ((definition && isConditionalShortcutScope(definition.scope)) || shortcutMayDecline(id))
+    return null;
   return findShortcutShadowing(id, chord, {
     ...resolution,
     overrides: { ...resolution.overrides, ...CONDITIONAL_CLAIMANTS_SILENCED },
@@ -631,9 +631,7 @@ function isSharedByDesign(blockerId: ShortcutActionId, takenById: ShortcutAction
   if (!blocker) return false;
   if (shortcutMayDecline(blockerId)) return true;
   const taker = getShortcutDefinition(takenById);
-  return Boolean(
-    blocker.upstreamAction && taker?.upstreamAction === blocker.upstreamAction
-  );
+  return Boolean(blocker.upstreamAction && taker?.upstreamAction === blocker.upstreamAction);
 }
 
 /**
@@ -773,9 +771,7 @@ export function buildOrieditaImportPlan(input: OrieditaImportPlanInput): Oriedit
       ...draft.base,
       outcome: { kind: 'apply', chord: draft.chord },
       detail: {
-        replacedChords: existingChords.filter(
-          (existing) => !keyChordEquals(existing, draft.chord)
-        ),
+        replacedChords: existingChords.filter((existing) => !keyChordEquals(existing, draft.chord)),
         ...(alreadyMatches ? { alreadyMatches } : {}),
         // Applied, but the chord does double duty while a simulation is focused.
         ...(sharedWith ? { shadowing: sharedWith } : {}),

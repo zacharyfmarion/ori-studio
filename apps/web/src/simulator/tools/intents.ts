@@ -57,7 +57,12 @@ export function pullIntentFor(
   return {
     kind: 'pull',
     phase: gesture.phase,
-    at: { x: gesture.point.x, y: gesture.point.y, cssWidth: surface.width, cssHeight: surface.height },
+    at: {
+      x: gesture.point.x,
+      y: gesture.point.y,
+      cssWidth: surface.width,
+      cssHeight: surface.height,
+    },
     touch: gesture.touch,
   };
 }

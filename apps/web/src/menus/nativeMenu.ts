@@ -4,9 +4,15 @@ import type {
   PredefinedMenuItemOptions,
   SubmenuOptions,
 } from '@tauri-apps/api/menu';
-import { getMenuBarDef, type MenuDef, type MenuItemDef, type MenuTranslate } from './menuDefinition';
+import {
+  getMenuBarDef,
+  type MenuDef,
+  type MenuItemDef,
+  type MenuTranslate,
+} from './menuDefinition';
 import { menuHasVisibleItems, pruneMenuItems } from './menuVisibility';
-import { handleMenuAction } from '../commands/menuActions';
+import { focusOwnsTextEditing } from './textEditingFocus';
+import { handleMenuAction, type MenuActionId } from '../commands/menuActions';
 import {
   getResolvedShortcut,
   type KeyChord,
@@ -26,6 +32,33 @@ import type { WorkspaceCapabilities, WorkspaceCapabilityId } from '../lib/worksp
 type NativeItemOption = SubmenuOptions | MenuItemOptions | PredefinedMenuItemOptions;
 
 const SEPARATOR: PredefinedMenuItemOptions = { item: 'Separator' };
+
+type TextEditingItem = Extract<
+  PredefinedMenuItemOptions['item'],
+  'Undo' | 'Redo' | 'Cut' | 'Copy' | 'Paste' | 'SelectAll'
+>;
+
+/**
+ * The Edit rows that act on a field's text while one has focus, each with the
+ * macOS item that does that.
+ *
+ * A field has no ⌘V of its own on macOS. WKWebView shows a ⌘ chord to the
+ * page first, the shortcut dispatcher leaves these six to a field
+ * (`ownsPrimaryChords`), and WebKit then hands the chord to the menu bar. The
+ * field gets it only if the item that answers is macOS's own, which sends
+ * `paste:` (or `copy:`, `undo:` and so on) to the focused view. An app row
+ * would run the document's command instead, or do nothing while disabled. So
+ * while a field has focus these rows are macOS's items under the same labels.
+ * Everywhere else they are the app's commands, enabled as the app decides.
+ */
+const TEXT_EDITING_ITEMS: Partial<Record<MenuActionId, TextEditingItem>> = {
+  'edit.undo': 'Undo',
+  'edit.redo': 'Redo',
+  'edit.cut': 'Cut',
+  'edit.copy': 'Copy',
+  'edit.paste': 'Paste',
+  'edit.selectAll': 'SelectAll',
+};
 
 /** Translate a normalized {@link KeyChord} into a Tauri accelerator string. */
 function keyChordToAccelerator(chord: KeyChord): string {
@@ -74,12 +107,14 @@ function acceleratorForAction(
 
 /**
  * Convert one already-visible {@link MenuItemDef} into a Tauri menu option.
- * Returns null for submenus that prune down to nothing.
+ * Returns null for submenus that prune down to nothing. `textEditing`: a
+ * field has focus ({@link TEXT_EDITING_ITEMS}).
  */
 function toNativeOption(
   item: MenuItemDef,
   capabilities: WorkspaceCapabilities,
-  resolution: ShortcutResolutionInput | undefined
+  resolution: ShortcutResolutionInput | undefined,
+  textEditing: boolean
 ): NativeItemOption | null {
   switch (item.type) {
     case 'separator':
@@ -94,18 +129,25 @@ function toNativeOption(
         },
       };
     case 'submenu': {
-      const children = buildItemOptions(item.items, capabilities, resolution);
+      const children = buildItemOptions(item.items, capabilities, resolution, textEditing);
       if (children.length === 0) return null;
       return { text: item.label, items: children };
     }
     case 'action': {
       const capability = capabilities[item.id as WorkspaceCapabilityId];
+      const label = capability?.label ?? item.label;
+      const textItem = TEXT_EDITING_ITEMS[item.id];
+      if (textItem && textEditing) return { item: textItem, text: label };
       return {
         id: item.id,
-        text: capability?.label ?? item.label,
+        text: label,
         enabled: capability ? capability.enabled : true,
         accelerator: acceleratorForAction(item.id, resolution),
         action: () => {
+          // Focus reached a field before the menu built for it was attached.
+          // The chord is the field's all the same, so the document is not
+          // touched.
+          if (textItem && focusOwnsTextEditing()) return;
           void handleMenuAction(item.id);
         },
       };
@@ -116,10 +158,11 @@ function toNativeOption(
 function buildItemOptions(
   items: MenuItemDef[],
   capabilities: WorkspaceCapabilities,
-  resolution: ShortcutResolutionInput | undefined
+  resolution: ShortcutResolutionInput | undefined,
+  textEditing: boolean
 ): NativeItemOption[] {
   return pruneMenuItems(items, capabilities)
-    .map((item) => toNativeOption(item, capabilities, resolution))
+    .map((item) => toNativeOption(item, capabilities, resolution, textEditing))
     .filter((option): option is NativeItemOption => option !== null);
 }
 
@@ -168,12 +211,13 @@ function appSubmenu(): SubmenuOptions {
 export function nativeMenuOptions(
   menuDef: MenuDef[],
   capabilities: WorkspaceCapabilities,
-  resolution: ShortcutResolutionInput | undefined
+  resolution: ShortcutResolutionInput | undefined,
+  textEditing = false
 ): SubmenuOptions[] {
   const menus: SubmenuOptions[] = [appSubmenu()];
   for (const menu of menuDef) {
     if (!menuHasVisibleItems(menu, capabilities)) continue;
-    const items = buildItemOptions(menu.items, capabilities, resolution);
+    const items = buildItemOptions(menu.items, capabilities, resolution, textEditing);
     if (items.length === 0) continue;
     menus.push({ text: menu.label, items });
   }
@@ -188,11 +232,13 @@ export function nativeMenuOptions(
 export function nativeMenuSignature(
   menuDef: MenuDef[],
   capabilities: WorkspaceCapabilities,
-  resolution: ShortcutResolutionInput | undefined
+  resolution: ShortcutResolutionInput | undefined,
+  textEditing = false
 ): string {
   // Carries the whole resolution, not just the overrides: switching the defaults
-  // source moves accelerators the same way a rebind does.
-  const parts: string[] = [JSON.stringify(resolution ?? {})];
+  // source moves accelerators the same way a rebind does. And whether a field
+  // has focus, which decides who answers the six text rows.
+  const parts: string[] = [JSON.stringify(resolution ?? {}), textEditing ? 'field' : 'document'];
   const walk = (items: MenuItemDef[]) => {
     for (const item of items) {
       switch (item.type) {
@@ -228,8 +274,14 @@ export function nativeMenuSignature(
 export async function buildNativeMenu(
   capabilities: WorkspaceCapabilities,
   resolution: ShortcutResolutionInput | undefined,
-  translate?: MenuTranslate
+  translate?: MenuTranslate,
+  textEditing = false
 ): Promise<Menu> {
-  const options = nativeMenuOptions(getMenuBarDef(resolution, translate), capabilities, resolution);
+  const options = nativeMenuOptions(
+    getMenuBarDef(resolution, translate),
+    capabilities,
+    resolution,
+    textEditing
+  );
   return Menu.new({ items: options });
 }

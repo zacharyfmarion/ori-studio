@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next';
 import {
   ORISTUDIO_CP_ACTIONS,
   ORISTUDIO_CP_ACTION_GROUPS,
+  cpActionForVariant,
   type OristudioCpActionDefinition,
   type OristudioCpActionGroupDefinition,
 } from '../lib/oristudioCpActions';
@@ -59,9 +60,7 @@ export function cpActionTooltip(t: TFunction, action: OristudioCpActionDefinitio
 }
 
 export function cpActionDisabledReason(t: TFunction, action: OristudioCpActionDefinition): string {
-  return action.disabledReason
-    ? t(actionKey(action, 'disabledReason'), action.disabledReason)
-    : '';
+  return action.disabledReason ? t(actionKey(action, 'disabledReason'), action.disabledReason) : '';
 }
 
 /** Localized tool-step instructions for a command action (empty when it has none). */
@@ -112,12 +111,14 @@ export function cpToolInstructions(
     };
   }
   if (!action || action.kind !== 'command') return null;
+  // The rail names the tool. The interaction steps belong to its selected mode.
+  const mode = command ? cpActionForVariant(action, command.operationId) : action;
   const intro =
-    action.tooltip && action.tooltip !== action.label
-      ? [cpActionTooltip(t, action)]
-      : [t('cpVocab:instructions.useTool', 'Use {{label}}.', { label: cpActionLabel(t, action) })];
-  const steps = cpActionSteps(t, action);
-  const notes = action.uiStatus === 'ready' ? undefined : [cpActionDisabledReason(t, action)];
+    mode.tooltip && mode.tooltip !== mode.label
+      ? [cpActionTooltip(t, mode)]
+      : [t('cpVocab:instructions.useTool', 'Use {{label}}.', { label: cpActionLabel(t, mode) })];
+  const steps = cpActionSteps(t, mode);
+  const notes = mode.uiStatus === 'ready' ? undefined : [cpActionDisabledReason(t, mode)];
   return { intro, steps: steps.length > 0 ? steps : undefined, notes };
 }
 

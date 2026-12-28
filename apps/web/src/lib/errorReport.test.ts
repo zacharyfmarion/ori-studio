@@ -65,7 +65,9 @@ describe('describeError', () => {
 
 describe('redactPaths', () => {
   it('removes the username from every host convention', () => {
-    expect(redactPaths('/@fs/Users/zacharymarion/code/app.ts:12')).toBe('/@fs/Users/~/code/app.ts:12');
+    expect(redactPaths('/@fs/Users/zacharymarion/code/app.ts:12')).toBe(
+      '/@fs/Users/~/code/app.ts:12'
+    );
     expect(redactPaths('at /home/zach/src/app.ts')).toBe('at /home/~/src/app.ts');
     expect(redactPaths('C:\\Users\\Zach\\app.ts')).toBe('C:\\Users\\~\\app.ts');
   });
@@ -109,7 +111,9 @@ describe('document descriptions', () => {
       points: 3,
       texts: 1,
     });
-    expect(described).toBe('crease pattern · 1284 lines · 12 aux lines · 0 circles · 3 points · 1 texts');
+    expect(described).toBe(
+      'crease pattern · 1284 lines · 12 aux lines · 0 circles · 3 points · 1 texts'
+    );
   });
 
   it('reports tree shape as counts only', () => {

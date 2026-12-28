@@ -9,7 +9,14 @@ function pleat(
   kinks?: DiagramPleatKinks,
   mirrored?: true
 ): KnownDiagramAnnotation {
-  return { id, kind: 'pleat-arrow', from, to, ...(kinks ? { kinks } : {}), ...(mirrored ? { mirrored } : {}) };
+  return {
+    id,
+    kind: 'pleat-arrow',
+    from,
+    to,
+    ...(kinks ? { kinks } : {}),
+    ...(mirrored ? { mirrored } : {}),
+  };
 }
 
 /**

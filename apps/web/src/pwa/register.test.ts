@@ -98,9 +98,7 @@ describe('registerServiceWorker', () => {
       registerServiceWorker(withWorker, true);
 
       await vi.waitFor(() =>
-        expect(postMessage).toHaveBeenCalledWith(
-          expect.objectContaining({ type: WARM_COLD_START })
-        )
+        expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: WARM_COLD_START }))
       );
     } finally {
       vi.unstubAllGlobals();
@@ -133,9 +131,7 @@ describe('registerServiceWorker', () => {
       registerServiceWorker(firstVisit, true);
 
       await vi.waitFor(() =>
-        expect(postMessage).toHaveBeenCalledWith(
-          expect.objectContaining({ type: WARM_COLD_START })
-        )
+        expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: WARM_COLD_START }))
       );
     } finally {
       vi.unstubAllGlobals();

@@ -35,7 +35,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use oristudio_layer_order::{
-    Ambiguity, Constraint, ConstraintProblem, FacePair, FoldedView, LayerOrder,
+    Ambiguity, Constraint, ConstraintProblem, EdgeKind, FacePair, FoldedView, LayerOrder, Letter,
 };
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -82,6 +82,16 @@ impl Deadline {
     /// Whether the clock has reached it.
     pub fn passed(&self) -> bool {
         (self.now_ms)() >= self.at_ms
+    }
+
+    /// When `share` of the time from now to it is over, from 0 to 1: what a
+    /// try may spend that leaves the rest to what follows it.
+    pub fn share(&self, share: f64) -> Deadline {
+        let now_ms = (self.now_ms)();
+        Deadline {
+            at_ms: now_ms + (self.at_ms - now_ms) * share,
+            ..*self
+        }
     }
 }
 
@@ -377,6 +387,67 @@ impl Completions {
         (out, more)
     }
 
+    /// The first listed order of each component together: what a chooser opens
+    /// on. `None` when it is none, which no completion's is.
+    pub fn first(&self) -> Option<LayerOrder> {
+        self.order(&vec![0; self.components.len()])
+    }
+
+    /// These, with `order`, one the problem allows, listed first
+    /// ([`Completions::first`]) and the rest as they came. A component cut
+    /// short of it gives up its last for it.
+    pub fn led_by(mut self, order: &LayerOrder) -> Completions {
+        for component in &mut self.components {
+            let pairs = component.pairs.iter();
+            let Some(first) = pairs
+                .map(|pair| order.above(pair.lo(), pair.hi()))
+                .collect::<Option<Vec<bool>>>()
+            else {
+                continue;
+            };
+            let orders = &mut component.orders;
+            match orders.iter().position(|listed| *listed == first) {
+                Some(at) => orders[..=at].rotate_right(1),
+                None if component.truncated => {
+                    orders.pop();
+                    orders.insert(0, first);
+                }
+                None => {}
+            }
+        }
+        self
+    }
+
+    /// These, with the listed order of each component that has the most of
+    /// `wanted` first, the first of any that tie, and the rest as they came.
+    pub fn nearest_first(mut self, wanted: &[FixedPair]) -> Completions {
+        let wanted: BTreeMap<FacePair, bool> = wanted
+            .iter()
+            .filter_map(|fixed| {
+                let pair = FacePair::new(fixed.upper, fixed.lower)?;
+                Some((pair, pair.lo() == fixed.upper))
+            })
+            .collect();
+        for component in &mut self.components {
+            let asked: Vec<(usize, bool)> = component
+                .pairs
+                .iter()
+                .enumerate()
+                .filter_map(|(at, pair)| Some((at, *wanted.get(pair)?)))
+                .collect();
+            let missed = |order: &[bool]| {
+                let missed = asked.iter().filter(|&&(at, above)| order[at] != above);
+                missed.count()
+            };
+            let orders = &mut component.orders;
+            let nearest = (0..orders.len()).min_by_key(|&at| missed(&orders[at]));
+            if let Some(at) = nearest {
+                orders[..=at].rotate_right(1);
+            }
+        }
+        self
+    }
+
     /// The choice that gives `order` on every open pair; `None` when no
     /// listed order of some component agrees with it.
     pub fn choice_of(&self, order: &LayerOrder) -> Option<Vec<usize>> {
@@ -399,6 +470,35 @@ fn upper_lower(pair: FacePair, lo_above: bool) -> [FaceId; 2] {
     } else {
         [pair.hi(), pair.lo()]
     }
+}
+
+/// The orders the letters of `view`'s folded edges fix, as seeds, one per
+/// lettered edge in edge order: a valley's front-up face lies below the other,
+/// a mountain's above (research §3.1). An edge with no letter fixes nothing.
+///
+/// The one rule every source of letters shares: [`crate::Unordered`]'s
+/// creases and the Layer order dialog's Oriedita wireframe
+/// (`crate::steer::LayerSource`).
+pub fn letter_seeds(view: &FoldedView) -> Vec<FixedPair> {
+    view.edges()
+        .iter()
+        .filter_map(|edge| {
+            let EdgeKind::Folded(Some(letter)) = edge.kind else {
+                return None;
+            };
+            let [f, g] = edge.faces;
+            let (up, other) = if view.front_up(f)? { (f, g) } else { (g, f) };
+            let (upper, lower) = match letter {
+                Letter::Valley => (other, up),
+                Letter::Mountain => (up, other),
+            };
+            Some(FixedPair {
+                upper,
+                lower,
+                kind: FixedKind::Seed,
+            })
+        })
+        .collect()
 }
 
 /// Complete the order of `view`, whose constraint problem is `problem`, from
@@ -570,7 +670,7 @@ fn search_problem(
     Ok((search, faces))
 }
 
-fn search_budget(max_nodes: Option<u64>, deadline: Option<Deadline>) -> SearchBudget {
+pub(crate) fn search_budget(max_nodes: Option<u64>, deadline: Option<Deadline>) -> SearchBudget {
     SearchBudget {
         max_nodes,
         deadline: deadline.map(|d| flatfold::Deadline {
@@ -580,10 +680,19 @@ fn search_budget(max_nodes: Option<u64>, deadline: Option<Deadline>) -> SearchBu
     }
 }
 
-fn budget_limit(limit: flatfold::BudgetLimit) -> BudgetLimit {
+pub(crate) fn budget_limit(limit: flatfold::BudgetLimit) -> BudgetLimit {
     match limit {
         flatfold::BudgetLimit::Nodes => BudgetLimit::Nodes,
         flatfold::BudgetLimit::Deadline => BudgetLimit::Deadline,
+    }
+}
+
+pub(crate) fn constraint_family(kind: flatfold::ConstraintKind) -> ConstraintFamily {
+    match kind {
+        flatfold::ConstraintKind::TacoTaco => ConstraintFamily::TacoTaco,
+        flatfold::ConstraintKind::TacoTortilla => ConstraintFamily::TacoTortilla,
+        flatfold::ConstraintKind::TortillaTortilla => ConstraintFamily::TortillaTortilla,
+        flatfold::ConstraintKind::Transitivity => ConstraintFamily::Transitivity,
     }
 }
 
@@ -592,18 +701,13 @@ fn conflict_refusal(
     faces: &FaceIndex,
 ) -> Result<CompletionRefusal, CompletionRefusal> {
     Ok(CompletionRefusal::Conflict {
-        family: match conflict.constraint {
-            flatfold::ConstraintKind::TacoTaco => ConstraintFamily::TacoTaco,
-            flatfold::ConstraintKind::TacoTortilla => ConstraintFamily::TacoTortilla,
-            flatfold::ConstraintKind::TortillaTortilla => ConstraintFamily::TortillaTortilla,
-            flatfold::ConstraintKind::Transitivity => ConstraintFamily::Transitivity,
-        },
+        family: constraint_family(conflict.constraint),
         faces: faces.ids_of(&conflict.faces)?,
         traced: faces.ids_of(&conflict.error_faces)?,
     })
 }
 
-fn search_refusal(error: CompletionError) -> CompletionRefusal {
+pub(crate) fn search_refusal(error: CompletionError) -> CompletionRefusal {
     match error {
         CompletionError::BudgetExceeded { limit, nodes } => CompletionRefusal::BudgetExceeded {
             limit: budget_limit(limit),
@@ -920,6 +1024,15 @@ pub enum CheckStage {
     Exhaustive,
 }
 
+pub(crate) fn check_stage(stage: flatfold::CheckStage) -> CheckStage {
+    match stage {
+        flatfold::CheckStage::Unchanged => CheckStage::Unchanged,
+        flatfold::CheckStage::SeedsFirst => CheckStage::SeedsFirst,
+        flatfold::CheckStage::OpenOrder => CheckStage::OpenOrder,
+        flatfold::CheckStage::Exhaustive => CheckStage::Exhaustive,
+    }
+}
+
 /// A check's answer. Only [`Check::Undecided`] is not a verdict.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Check {
@@ -1071,6 +1184,26 @@ impl CompletionSession {
         self.search.nodes()
     }
 
+    /// The problem's variables, ascending: what entry `k` of every
+    /// per-variable vector the search reads and writes is about.
+    pub fn variables(&self) -> &[FacePair] {
+        &self.variables
+    }
+
+    /// The search itself, for the Layer order dialog's constraint session
+    /// (`crate::steer`), which asks it per variable: deductions, checks with
+    /// a vouched-for preference, and the roots behind a "no".
+    #[cfg(feature = "kernel")]
+    pub(crate) fn search(&self) -> &flatfold::CompletionSession {
+        &self.search
+    }
+
+    /// The search's face numbers as face ids.
+    #[cfg(feature = "kernel")]
+    pub(crate) fn face_ids(&self, faces: &[usize]) -> Result<Vec<FaceId>, CompletionRefusal> {
+        self.faces.ids_of(faces)
+    }
+
     fn order_of(&self, orders: &[PairOrder]) -> LayerOrder {
         let mut order = LayerOrder::new();
         for (&pair, &o) in self.variables.iter().zip(orders) {
@@ -1135,17 +1268,15 @@ impl CompletionSession {
             budget: search_budget(limits.max_nodes, limits.deadline),
             fast_nodes: limits.fast_nodes,
             prefer: preferred.as_deref(),
+            // `prefer` can leave pairs out, which take the open's first
+            // order, so what is passed is not known to fit.
+            prefer_fits: false,
         };
         let outcome = self
             .search
             .check(&seeds, &options)
             .map_err(search_refusal)?;
-        let stage = |stage: flatfold::CheckStage| match stage {
-            flatfold::CheckStage::Unchanged => CheckStage::Unchanged,
-            flatfold::CheckStage::SeedsFirst => CheckStage::SeedsFirst,
-            flatfold::CheckStage::OpenOrder => CheckStage::OpenOrder,
-            flatfold::CheckStage::Exhaustive => CheckStage::Exhaustive,
-        };
+        let stage = check_stage;
         Ok(match outcome {
             flatfold::CheckOutcome::Fits(fit) => Check::Fits {
                 order: self.order_of(&fit.order),
@@ -1163,6 +1294,7 @@ impl CompletionSession {
             flatfold::CheckOutcome::Forced {
                 variable,
                 error_faces,
+                ..
             } => {
                 let pair = self.variables[variable];
                 let asked = seeds
@@ -1297,6 +1429,84 @@ mod tests {
         assert_eq!(open.chosen_pairs(&[]), None);
     }
 
+    /// Led by one of its orders, a completion lists that one first and the
+    /// others after it as they came; cut short of it, it lists it all the
+    /// same, and no more than before.
+    #[test]
+    fn a_completion_is_led_by_the_order_asked_for() {
+        let view = zigzag(3, None);
+        let problem = ConstraintProblem::build(&view);
+        let listing = |per_component| {
+            let limits = CompletionLimits {
+                per_component,
+                ..CompletionLimits::default()
+            };
+            complete(&view, &problem, &[], &limits).unwrap_or_else(|e| panic!("{e}"))
+        };
+        let orders = |listed: &Completions| -> Vec<LayerOrder> {
+            let (picks, more) = listed.picks(100);
+            assert!(!more);
+            picks
+                .iter()
+                .map(|pick| listed.order(pick).unwrap_or_else(|| panic!("{pick:?}")))
+                .collect()
+        };
+        let (every, cut) = (orders(&listing(100)), orders(&listing(2)));
+        assert_eq!((every.len(), cut.len()), (6, 2));
+        for order in &every {
+            let led = listing(100).led_by(order);
+            assert_eq!(led.first().as_ref(), Some(order));
+            let mut rest = every.clone();
+            rest.retain(|other| other != order);
+            assert_eq!(orders(&led)[1..], rest);
+
+            let led = listing(2).led_by(order);
+            assert_eq!(led.count(), listing(2).count());
+            let second = if *order == cut[0] { &cut[1] } else { &cut[0] };
+            assert_eq!(orders(&led), [order.clone(), second.clone()]);
+        }
+    }
+
+    /// Nearest to some pairs, a completion lists the order with the most of
+    /// them first, though none has them all, and the others as they came.
+    #[test]
+    fn a_completion_lists_the_order_nearest_the_pairs_asked_for_first() {
+        let view = zigzag(3, None);
+        let problem = ConstraintProblem::build(&view);
+        let every = complete(&view, &problem, &[], &CompletionLimits::default())
+            .unwrap_or_else(|e| panic!("{e}"));
+        let (picks, _) = every.picks(100);
+        let orders: Vec<LayerOrder> = picks
+            .iter()
+            .map(|pick| every.order(pick).unwrap_or_else(|| panic!("{pick:?}")))
+            .collect();
+        let has = |order: &LayerOrder, seed: &FixedPair| order.above(seed.upper, seed.lower);
+        for wanted in [
+            vec![],
+            vec![seed(2, 0)],
+            vec![seed(2, 0), seed(2, 1)],
+            vec![seed(0, 1), seed(1, 2), seed(0, 2)],
+            // Round in a ring: any order misses one.
+            vec![seed(0, 1), seed(1, 2), seed(2, 0)],
+        ] {
+            let most = |order: &LayerOrder| {
+                let had = wanted.iter().filter(|seed| has(order, seed) == Some(true));
+                had.count()
+            };
+            let best = orders.iter().map(most).max();
+            let first = (orders.iter().position(|order| Some(most(order)) == best))
+                .unwrap_or_else(|| panic!("no order"));
+            let listed = every.clone().nearest_first(&wanted);
+            let mut expected = orders.clone();
+            expected[..=first].rotate_right(1);
+            let listed: Vec<LayerOrder> = picks
+                .iter()
+                .map(|pick| listed.order(pick).unwrap_or_else(|| panic!("{pick:?}")))
+                .collect();
+            assert_eq!(listed, expected, "{wanted:?}");
+        }
+    }
+
     #[test]
     fn contradictions_and_strangers_are_refused() {
         let view = zigzag(3, None);
@@ -1326,6 +1536,18 @@ mod tests {
             }
             other => panic!("expected a conflict, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_deadline_is_shared_out_from_now() {
+        fn six() -> f64 {
+            6.0
+        }
+        let at = |at_ms| Deadline { now_ms: six, at_ms };
+        assert_eq!(at(10.0).share(0.25).at_ms, 7.0);
+        assert!(!at(10.0).share(0.25).passed());
+        assert!(at(6.0).share(0.25).passed());
+        assert!(at(2.0).share(0.25).passed());
     }
 
     /// A completion asked for after its deadline does not run: the search

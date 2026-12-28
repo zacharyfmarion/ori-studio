@@ -65,9 +65,18 @@ export function enlargeArrowAnnotation(id = 'enlarge-arrow'): KnownDiagramAnnota
 export function paintEnlargeArrowOnFrame(
   frame: PictureBox,
   style: DiagramStyle,
-  { rightToLeft = false, aim = null, id }: { rightToLeft?: boolean; aim?: LayoutArrowAim | null; id?: string } = {}
+  {
+    rightToLeft = false,
+    aim = null,
+    id,
+  }: { rightToLeft?: boolean; aim?: LayoutArrowAim | null; id?: string } = {}
 ): PaintedAnnotations | null {
-  const arrow = paintAnnotations([enlargeArrowAnnotation(id)], frame, mmToCssPx(ENLARGE_ARROW_FRAME_MM), style);
+  const arrow = paintAnnotations(
+    [enlargeArrowAnnotation(id)],
+    frame,
+    mmToCssPx(ENLARGE_ARROW_FRAME_MM),
+    style
+  );
   if (!arrow) return arrow;
   if (aim) {
     const [cx, cy] = [frame.x + frame.width / 2, frame.y + frame.height / 2];
@@ -75,7 +84,10 @@ export function paintEnlargeArrowOnFrame(
     const e = cx - turn.a * cx - turn.c * cy;
     const f = cy - turn.b * cx - turn.d * cy;
     const terms = [turn.a, turn.b, turn.c, turn.d, e, f].map((value) => Number(value.toFixed(6)));
-    return { markup: `<g transform="matrix(${terms.join(' ')})">${arrow.markup}</g>`, bounds: turnedBounds(arrow.bounds, turn, cx, cy) };
+    return {
+      markup: `<g transform="matrix(${terms.join(' ')})">${arrow.markup}</g>`,
+      bounds: turnedBounds(arrow.bounds, turn, cx, cy),
+    };
   }
   if (!rightToLeft) return arrow;
   // x to 2m − x, m the frame's middle.
@@ -111,7 +123,13 @@ function turnedBounds(box: PictureBox, turn: AimTurn, cx: number, cy: number): P
     [box.x + box.width, box.y],
     [box.x, box.y + box.height],
     [box.x + box.width, box.y + box.height],
-  ].map(([x, y]) => [cx + turn.a * (x! - cx) + turn.c * (y! - cy), cy + turn.b * (x! - cx) + turn.d * (y! - cy)] as const);
+  ].map(
+    ([x, y]) =>
+      [
+        cx + turn.a * (x! - cx) + turn.c * (y! - cy),
+        cy + turn.b * (x! - cx) + turn.d * (y! - cy),
+      ] as const
+  );
   const xs = corners.map(([x]) => x);
   const ys = corners.map(([, y]) => y);
   const [x, y] = [Math.min(...xs), Math.min(...ys)];
@@ -147,7 +165,12 @@ function measure(style: DiagramStyle): ArrowReach {
   // mark's own ink has, without the frame a step's marks are measured with.
   const size = ENLARGE_ARROW_FRAME_MM;
   const framePx = mmToCssPx(size);
-  const drawing = annotationDrawing([enlargeArrowAnnotation()], { width: 1, height: 1 }, framePx, style);
+  const drawing = annotationDrawing(
+    [enlargeArrowAnnotation()],
+    { width: 1, height: 1 },
+    framePx,
+    style
+  );
   const mm = size / framePx;
   const points: (readonly [number, number, number])[] = [];
   let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -159,7 +182,8 @@ function measure(style: DiagramStyle): ArrowReach {
     points.push([x * mm - size / 2, y * mm - size / 2, pad * mm]);
   };
   for (const primitive of drawing.primitives) {
-    if (isDiagramMark(primitive)) markReach(primitive, drawing.context.project, drawing.context.marks, take);
+    if (isDiagramMark(primitive))
+      markReach(primitive, drawing.context.project, drawing.context.marks, take);
   }
   const box: ArrowReach =
     minX <= maxX && minY <= maxY
@@ -203,7 +227,10 @@ export function enlargeArrowMm(style: DiagramStyle): { w: number; h: number } {
 }
 
 /** The arrow's box aimed so ({@link LayoutArrowAim}), mm, as its outline paints it in `style`'s arrows pen. */
-export function aimedEnlargeArrowMm(style: DiagramStyle, aim: LayoutArrowAim): { w: number; h: number } {
+export function aimedEnlargeArrowMm(
+  style: DiagramStyle,
+  aim: LayoutArrowAim
+): { w: number; h: number } {
   const { w, h } = aimedMeasure(style, aim);
   return { w, h };
 }
@@ -225,13 +252,22 @@ export function paintEnlargeArrow(
   at: { x: number; y: number },
   unitsPerMm: number,
   style: DiagramStyle,
-  { rightToLeft = false, aim = null, id }: { rightToLeft?: boolean; aim?: LayoutArrowAim | null; id?: string } = {}
+  {
+    rightToLeft = false,
+    aim = null,
+    id,
+  }: { rightToLeft?: boolean; aim?: LayoutArrowAim | null; id?: string } = {}
 ): PaintedAnnotations | null {
   const size = ENLARGE_ARROW_FRAME_MM * unitsPerMm;
   if (aim) {
     // The frame moved so the turned box's middle lands on `at`.
     const { dx, dy } = aimedMeasure(style, aim);
-    const frame = { x: at.x - dx * unitsPerMm - size / 2, y: at.y - dy * unitsPerMm - size / 2, width: size, height: size };
+    const frame = {
+      x: at.x - dx * unitsPerMm - size / 2,
+      y: at.y - dy * unitsPerMm - size / 2,
+      width: size,
+      height: size,
+    };
     return paintEnlargeArrowOnFrame(frame, style, { aim, id });
   }
   const { dx, dy } = measure(style);

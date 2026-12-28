@@ -37,7 +37,10 @@ import {
   foldedFigureExportTarget,
   type FoldedFigureExportPicture,
 } from './foldedFigureExportTarget';
-import { foldedFlatFigureExportsScene, foldedFlatFigureScenePxPerUnit } from './foldedFlatFigureExport';
+import {
+  foldedFlatFigureExportsScene,
+  foldedFlatFigureScenePxPerUnit,
+} from './foldedFlatFigureExport';
 
 const FIXTURES = resolve(process.cwd(), '../../tests/fixtures');
 
@@ -52,7 +55,13 @@ beforeAll(async () => {
     readFileSync(resolve(FIXTURES, 'oriedita/solution_sample_1.cp'), 'utf8'),
     'sample'
   );
-  const result = folded_figure_fold(document, 1, 'Order5', undefined, 0) as OristudioCpFoldedFigureResult;
+  const result = folded_figure_fold(
+    document,
+    1,
+    'Order5',
+    undefined,
+    0
+  ) as OristudioCpFoldedFigureResult;
   handle = result.handle;
   snapshot = result.snapshot;
   const scene = folded_figure_paper_scene(handle) as OristudioCpFoldedPaperScene | null;
@@ -65,7 +74,9 @@ afterAll(() => {
   free_document(document);
 });
 
-function figure(overrides: Partial<OristudioCpFoldedFigureEntry> = {}): OristudioCpFoldedFigureEntry {
+function figure(
+  overrides: Partial<OristudioCpFoldedFigureEntry> = {}
+): OristudioCpFoldedFigureEntry {
   return {
     id: 'flat-1',
     title: 'Folded model 1',
@@ -102,7 +113,12 @@ function target(entry: OristudioCpFoldedFigureEntry, picture: FoldedFigureExport
 /** The page the export dialog paints for the figure, as it paints it: the scene its target builds for `page`. */
 /** The figure's scene as the dialog builds it, with its target and options. */
 async function build(entry = figure(), page = TIGHT, cssPerUserUnit = 1) {
-  const picture = foldedFigureExportPicture(entry, { model: null, aux: null, kernel, cssPerUserUnit });
+  const picture = foldedFigureExportPicture(entry, {
+    model: null,
+    aux: null,
+    kernel,
+    cssPerUserUnit,
+  });
   expect(picture?.kind).toBe('flat');
   const exported = target(entry, picture!);
   const options = { ...page, format: 'svg' as const };
@@ -114,7 +130,10 @@ async function build(entry = figure(), page = TIGHT, cssPerUserUnit = 1) {
 
 async function paint(entry = figure(), page = TIGHT, cssPerUserUnit = 1) {
   const { exported, options, scene } = await build(entry, page, cssPerUserUnit);
-  return scene && paintPaperExport(exported, scene, DEFAULT_PAPER_STYLE, paperExportPage(exported, options));
+  return (
+    scene &&
+    paintPaperExport(exported, scene, DEFAULT_PAPER_STYLE, paperExportPage(exported, options))
+  );
 }
 
 /** The artwork's width in pt, the margin taken off. */
@@ -198,7 +217,11 @@ describe('the flat figure’s export page', () => {
 
     // The page is the size asked for across the figure, whatever size it
     // was built at.
-    for (const [entry, cssPerUserUnit] of [[figure(), 1], [figure(), 2], [placed, 1]] as const) {
+    for (const [entry, cssPerUserUnit] of [
+      [figure(), 1],
+      [figure(), 2],
+      [placed, 1],
+    ] as const) {
       const page = (await paint(entry, TIGHT, cssPerUserUnit))!;
       const longerPt = Math.max(
         artworkWidthPt(TIGHT, page.widthPt),
@@ -220,10 +243,20 @@ describe('the flat figure’s export page', () => {
   });
 
   it('has nothing to paint for a scene with nothing in it', async () => {
-    const empty: OristudioCpFoldedPaperScene = { ...kernel, faces: [], subfaces: [], aux_lines: [] };
+    const empty: OristudioCpFoldedPaperScene = {
+      ...kernel,
+      faces: [],
+      subfaces: [],
+      aux_lines: [],
+    };
     // Not the kernel's picture, then, and this figure stores none of its own.
     expect(
-      foldedFigureExportPicture(figure(), { model: null, aux: null, kernel: empty, cssPerUserUnit: 1 })
+      foldedFigureExportPicture(figure(), {
+        model: null,
+        aux: null,
+        kernel: empty,
+        cssPerUserUnit: 1,
+      })
     ).toBeNull();
     const exported = target(figure(), { kind: 'flat', kernel: empty, cssPerUserUnit: 1 });
     await expect(

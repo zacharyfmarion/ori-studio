@@ -75,7 +75,11 @@ export function triangulate(ring: readonly Pt[]): Pt[][] {
   for (let guard = 0; left.length > 3 && guard < ring.length * ring.length; guard += 1) {
     let cut = false;
     for (let i = 0; i < left.length; i += 1) {
-      const [p, q, r] = [ring[left[(i + left.length - 1) % left.length]!]!, ring[left[i]!]!, ring[left[(i + 1) % left.length]!]!];
+      const [p, q, r] = [
+        ring[left[(i + left.length - 1) % left.length]!]!,
+        ring[left[i]!]!,
+        ring[left[(i + 1) % left.length]!]!,
+      ];
       const turn = sign * cross(p, q, r);
       if (turn < 0) continue;
       if (turn === 0) {

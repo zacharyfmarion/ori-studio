@@ -11,7 +11,7 @@
  * store, no CP-workspace imports: the simulator worker can call it, and a test
  * can read the page off a hand-built scene.
  */
-import { shadeColor } from '@treemaker/origami-simulator';
+import { drawsAuxCrease, shadeColor } from '@treemaker/origami-simulator';
 import type { PaperPage, PaperSizeMeasure } from './paperPage';
 import type {
   PaperFaceItem,
@@ -22,7 +22,8 @@ import type {
   ScenePoint,
 } from './paperScene';
 import { hexToUnitRgb, unitRgbToHex } from './paperStyleResolve';
-import { PT_TO_CSS_PX, type Hex, type PaperStyle, type Pen } from './paperStyle';
+import { PT_TO_CSS_PX, type Hex, type PaperStyle, type Pen, type PenCap } from './paperStyle';
+import { withWholeCreases } from './wholeCreases';
 import { escapeXml } from '../xmlEscape';
 
 /** Points per CSS px: the screen, at 96 px per inch. */
@@ -87,6 +88,8 @@ const LINE_ROLES = [
   'diagram-mountain',
   'diagram-valley',
   'diagram-hidden',
+  'diagram-mountain-hidden',
+  'diagram-valley-hidden',
   'aux',
 ] as const satisfies readonly PaperLineRole[];
 
@@ -128,7 +131,9 @@ export function pageMarginPt(style: PaperStyle, page: PaperPage): number {
  * hidden pieces included, so the page does not move when they are dropped —
  * with the margin ({@link pageMarginPt}) around it, at the scale that gives
  * what `measure` names the page's size. The pens keep their pt widths
- * whatever the scale, as a drawing editor's do.
+ * whatever the scale, as a drawing editor's do. A picture measured by its
+ * figure is of folded paper, and leaves out the aux creases too short to read
+ * as lines ({@link figureDrawsLine}).
  */
 export function paperSceneToSvg(
   scene: PaperScene,
@@ -157,6 +162,7 @@ export function paperSceneToSvg(
     project: place,
     unitsPerPt: 1,
     keepHiddenFaces: page.keepHiddenFaces,
+    foldedFigure: measure === 'figure',
   });
   // One at a time, not spread: a large pattern's elements overflow the
   // argument limit (ORI-STUDIO-T).
@@ -187,6 +193,13 @@ export interface PaperSvgBodyOptions {
    */
   unitsPerPt: number;
   keepHiddenFaces: boolean;
+  /**
+   * Whether the scene is of folded paper — a folded figure or a simulation —
+   * rather than of the sheet: what leaves out the aux creases too short to
+   * read as lines ({@link figureDrawsLine}). A crease pattern or a step's sheet
+   * keeps every line it holds.
+   */
+  foldedFigure: boolean;
 }
 
 /**
@@ -215,32 +228,107 @@ export function paperSceneSvgBody(
 function sceneElements(
   scene: PaperScene,
   style: PaperStyle,
-  { project, unitsPerPt, keepHiddenFaces }: PaperSvgBodyOptions
+  options: PaperSvgBodyOptions
 ): string[] {
-  // Erode is a fraction of the sheet in the scene's own px, before any
-  // projection, so a page scale does not change it.
-  const erodePx = style.erode * scene.sheet;
   const elements: string[] = [];
   let group: string | undefined;
-  for (const item of scene.items) {
-    if (item.hidden && !keepHiddenFaces) continue;
-    const element =
-      item.kind === 'face'
-        ? faceElement(item, style, erodePx, project, unitsPerPt)
-        : item.kind === 'line'
-          ? lineElement(item, style, erodePx, project, unitsPerPt)
-          : markupElement(item, project);
-    if (!element) continue;
-    const next = item.kind === 'markup' ? undefined : item.group;
+  for (const { group: next, inks } of paperSceneInk(scene, style, options)) {
     if (next !== group) {
       if (group !== undefined) elements.push('  </g>');
       if (next !== undefined) elements.push(`  <g id="${escapeXml(next)}">`);
       group = next;
     }
-    elements.push(element);
+    for (const ink of inks) elements.push(inkElement(ink));
   }
   if (group !== undefined) elements.push('  </g>');
   return elements;
+}
+
+/**
+ * Something to put on a page as it stands: the style's rules are all applied,
+ * and its places and widths are the page's units.
+ */
+export type PaperInk =
+  | {
+      kind: 'face';
+      /** Several are one even-odd set: the inner ones are holes whichever way they turn. */
+      rings: ScenePoint[][];
+      fill: Hex;
+      stroke: Hex;
+      width: number;
+    }
+  | {
+      kind: 'line';
+      from: ScenePoint;
+      to: ScenePoint;
+      color: Hex;
+      width: number;
+      cap: PenCap;
+      dash: { runs: number[]; offset: number } | null;
+    }
+  | { kind: 'dot'; at: ScenePoint; radius: number; color: Hex }
+  /** Markup in scene px, and the SVG `transform` that places it. */
+  | { kind: 'markup'; svg: string; transform: string };
+
+/**
+ * The ink of a scene, in the order it goes on the page: item by item, but for
+ * those the style draws nothing of. Everything the style says of a line or a
+ * face is decided here, so that the SVG page and the canvas
+ * (`paperCanvas.ts`) are one picture.
+ */
+export function* paperSceneInk(
+  scene: PaperScene,
+  style: PaperStyle,
+  { project, unitsPerPt, keepHiddenFaces, foldedFigure }: PaperSvgBodyOptions
+): Generator<{ group: string | undefined; inks: PaperInk[] }> {
+  // Erode is a fraction of the sheet in the scene's own px, before any
+  // projection, so a page scale does not change it.
+  const erodePx = style.erode * scene.sheet;
+  for (const item of (foldedFigure ? withWholeCreases(scene) : scene).items) {
+    if (item.hidden && !keepHiddenFaces) continue;
+    if (foldedFigure && item.kind === 'line' && !figureDrawsLine(item, erodePx, scene.sheet))
+      continue;
+    const inks =
+      item.kind === 'face'
+        ? faceInk(item, style, erodePx, project, unitsPerPt)
+        : item.kind === 'line'
+          ? lineInk(item, style, erodePx, project, unitsPerPt)
+          : markupInk(item, project);
+    if (inks.length > 0) yield { group: item.kind === 'markup' ? undefined : item.group, inks };
+  }
+}
+
+/** An ink as SVG: a face as one `<path>` — never a polygon, since a drawing editor's node tool reshapes only paths. */
+function inkElement(ink: PaperInk): string {
+  switch (ink.kind) {
+    case 'face': {
+      const { rings, fill, stroke, width } = ink;
+      const d = rings.map((ring) => `M${ring.map(pointText).join('L')}Z`).join('');
+      return (
+        `  <path d="${d}"${rings.length > 1 ? ' fill-rule="evenodd"' : ''} fill="${fill}" ` +
+        `stroke="${stroke}" stroke-width="${num(width)}"/>`
+      );
+    }
+    case 'line': {
+      const { from, to, color, width, cap, dash } = ink;
+      const dashAttr = dash
+        ? ` stroke-dasharray="${dash.runs.map(num).join(' ')}" ` +
+          `stroke-dashoffset="${num(dash.offset)}"`
+        : '';
+      return (
+        `  <line x1="${num(from[0])}" y1="${num(from[1])}" ` +
+        `x2="${num(to[0])}" y2="${num(to[1])}" ` +
+        `stroke="${color}" stroke-width="${num(width)}" ` +
+        `stroke-linecap="${cap}"${dashAttr}/>`
+      );
+    }
+    case 'dot': {
+      const { at, radius, color } = ink;
+      return `  <circle cx="${num(at[0])}" cy="${num(at[1])}" r="${num(radius)}" fill="${color}"/>`;
+    }
+    case 'markup':
+      return `  <g transform="${ink.transform}">${ink.svg}</g>`;
+  }
 }
 
 /**
@@ -255,12 +343,12 @@ function sceneElements(
  * any size. A References step is built so, and its arrows, rings and letters
  * are the size they are on screen on every page.
  */
-function markupElement(
-  markup: PaperMarkupItem,
+function markupInk(
+  { svg }: PaperMarkupItem,
   project: (point: ScenePoint) => ScenePoint
-): string | null {
-  if (markup.svg.trim() === '') return null;
-  return `  <g transform="${markupTransform(project)}">${markup.svg}</g>`;
+): PaperInk[] {
+  if (svg.trim() === '') return [];
+  return [{ kind: 'markup', svg, transform: markupTransform(project) }];
 }
 
 /**
@@ -293,16 +381,26 @@ export function markupTransform(project: (point: ScenePoint) => ScenePoint): str
 }
 
 /** The colour a face is filled with: its side's paper, under its shade. */
-export function paperFaceFill(style: PaperStyle, side: PaperFaceItem['side'], shade: number): Hex {
+export function paperFaceFill(
+  style: Pick<PaperStyle, 'paper'>,
+  side: PaperFaceItem['side'],
+  shade: number
+): Hex {
   const paper = side === 'front' ? style.paper.front : style.paper.back;
   return unitRgbToHex(shadeColor(hexToUnitRgb(paper), shade));
 }
 
 /**
- * A hidden line's dots, in widths of the edge pen it is drawn in: the style
- * has no pen of its own for one, and a diagram draws it as its edges, dotted.
+ * A hidden line's dots, in widths of the pen it is drawn in. The style has no
+ * pen of its own for one: a diagram draws a hidden edge as its edges, dotted,
+ * and an instruction behind the paper in its own pen, dotted.
  */
 const HIDDEN_LINE_DASH = [1, 2];
+
+/** A pen as it draws what lies behind the paper. */
+function dottedPen(pen: Pen): Pen {
+  return { ...pen, dash: HIDDEN_LINE_DASH, cap: 'butt' };
+}
 
 /**
  * The pen a line's role draws with, or null when the style leaves that role
@@ -324,46 +422,43 @@ export function penForRole(style: PaperStyle, role: PaperLineRole): Pen | null {
     case 'diagram-valley':
       return style.valleyDiagramCreases;
     case 'diagram-hidden':
-      return { ...style.edges, dash: HIDDEN_LINE_DASH, cap: 'butt' };
+      return dottedPen(style.edges);
+    case 'diagram-mountain-hidden':
+      return dottedPen(style.mountainDiagramCreases);
+    case 'diagram-valley-hidden':
+      return dottedPen(style.valleyDiagramCreases);
     case 'aux':
       return style.auxCreases.visible ? style.auxCreases.pen : null;
   }
 }
 
 /**
- * A face as one `<path>` — never a polygon, since a drawing editor's node tool
- * reshapes only paths — stroked with its outline's pen when it draws one, so
- * the fill and the outline move together. A dashed pen draws a line per edge
- * after the fill instead, each dash centred on its edge as an outline drawn in
- * lines is.
+ * A face, stroked with its outline's pen when it draws one, so the fill and
+ * the outline move together. A dashed pen draws a line per edge after the fill
+ * instead, each dash centred on its edge as an outline drawn in lines is.
  */
-function faceElement(
+function faceInk(
   face: PaperFaceItem,
   style: PaperStyle,
   erodePx: number,
   place: (point: ScenePoint) => ScenePoint,
   unitsPerPt: number
-): string | null {
-  const rings = face.rings.filter((ring) => ring.length >= 3);
-  if (rings.length === 0) return null;
+): PaperInk[] {
+  const rings = face.rings
+    .filter((ring) => ring.length >= 3)
+    .map((ring) => ring.map((point) => place(point)));
+  if (rings.length === 0) return [];
   const fill = paperFaceFill(style, face.side, face.shade);
-  // Several rings are one even-odd set: the inner ones are holes whichever
-  // way they turn.
-  const d = rings
-    .map((ring) => `M${ring.map((point) => pointText(place(point))).join('L')}Z`)
-    .join('');
-  const shape = `d="${d}"${rings.length > 1 ? ' fill-rule="evenodd"' : ''} fill="${fill}"`;
   const pen = face.outline ? penForRole(style, face.outline) : null;
   if (pen && !pen.dash) {
-    return `  <path ${shape} stroke="${pen.color}" stroke-width="${num(pen.width * unitsPerPt)}"/>`;
+    return [{ kind: 'face', rings, fill, stroke: pen.color, width: pen.width * unitsPerPt }];
   }
-  const seam = num(SEAM_STROKE_WIDTH_PT * unitsPerPt);
-  const element = `  <path ${shape} stroke="${fill}" stroke-width="${seam}"/>`;
-  if (!pen) return element;
-  const lines = faceOutlineLines(face).map((line) =>
-    lineElement(line, style, erodePx, place, unitsPerPt)
+  const width = SEAM_STROKE_WIDTH_PT * unitsPerPt;
+  const inks: PaperInk[] = [{ kind: 'face', rings, fill, stroke: fill, width }];
+  if (!pen) return inks;
+  return inks.concat(
+    faceOutlineLines(face).flatMap((line) => lineInk(line, style, erodePx, place, unitsPerPt))
   );
-  return [element, ...lines.filter((line) => line !== null)].join('\n');
 }
 
 /**
@@ -379,40 +474,36 @@ export function faceOutlineLines(face: PaperFaceItem): PaperLineItem[] {
   return face.rings
     .filter((ring) => ring.length >= 3)
     .flatMap((ring) =>
-      ring.map(
-        (a, i): PaperLineItem => ({
-          kind: 'line',
-          role,
-          a,
-          b: ring[(i + 1) % ring.length]!,
-          onBoundary: [false, false],
-          face: face.face,
-          hidden: face.hidden,
-        })
-      )
+      ring.map((a, i): PaperLineItem => ({
+        kind: 'line',
+        role,
+        a,
+        b: ring[(i + 1) % ring.length]!,
+        onBoundary: [false, false],
+        face: face.face,
+        hidden: face.hidden,
+      }))
     );
 }
 
-function lineElement(
+function lineInk(
   line: PaperLineItem,
   style: PaperStyle,
   erodePx: number,
   place: (point: ScenePoint) => ScenePoint,
   unitsPerPt: number
-): string | null {
+): PaperInk[] {
   const pen = penForRole(style, line.role);
-  if (!pen) return null;
+  if (!pen) return [];
   const eroded = erodeLine(line, erodePx);
-  if (!eroded) return null;
+  if (!eroded) return [];
   const from = place(eroded[0]);
   const to = place(eroded[1]);
   const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
-  if (!(length > 0)) return null;
-  const dash = penDashPt(pen)?.map((run) => run * unitsPerPt) ?? null;
-  const dashAttr = dash
-    ? ` stroke-dasharray="${dash.map(num).join(' ')}" ` +
-      `stroke-dashoffset="${num(centredDashOffset(dash, length))}"`
-    : '';
+  if (!(length > 0)) return [];
+  const runs = penDashPt(pen)?.map((run) => run * unitsPerPt) ?? null;
+  const dash = runs && { runs, offset: centredDashOffset(runs, length, line.dashCentre) };
+  const { color } = pen;
   const width = pen.width * unitsPerPt;
   const [joinsA, joinsB] = joints(line, eroded, pen, dash !== null);
   // Joined at both ends, the line is all joint; at one, the pen's cap stays on
@@ -420,17 +511,12 @@ function lineElement(
   // shorter than its own width, drawn round, is a blob — where a crease peeks
   // out from under a face by a sliver — and the pieces either side each reach
   // half a width into the span it covers, so it draws nothing they do not.
-  if (joinsA && joinsB && length < width) return null;
+  if (joinsA && joinsB && length < width) return [];
   const cap = joinsA && joinsB ? 'round' : pen.cap;
-  const dot = joinsA !== joinsB ? (joinsA ? from : to) : null;
-  const element =
-    `  <line x1="${num(from[0])}" y1="${num(from[1])}" ` +
-    `x2="${num(to[0])}" y2="${num(to[1])}" ` +
-    `stroke="${pen.color}" stroke-width="${num(width)}" ` +
-    `stroke-linecap="${cap}"${dashAttr}/>`;
-  return dot
-    ? `${element}\n  <circle cx="${num(dot[0])}" cy="${num(dot[1])}" r="${num(width / 2)}" fill="${pen.color}"/>`
-    : element;
+  const inks: PaperInk[] = [{ kind: 'line', from, to, color, width, cap, dash }];
+  if (joinsA !== joinsB)
+    inks.push({ kind: 'dot', at: joinsA ? from : to, radius: width / 2, color });
+  return inks;
 }
 
 /**
@@ -451,10 +537,7 @@ function joints(
 ): [boolean, boolean] {
   if (!line.joined || pen.cap !== 'butt' || dashed) return [false, false];
   const stays = (end: ScenePoint, at: ScenePoint) => end[0] === at[0] && end[1] === at[1];
-  return [
-    line.joined[0] && stays(eroded[0], line.a),
-    line.joined[1] && stays(eroded[1], line.b),
-  ];
+  return [line.joined[0] && stays(eroded[0], line.a), line.joined[1] && stays(eroded[1], line.b)];
 }
 
 /** A pen's dash as pt runs: its multiples times its pt width. */
@@ -463,35 +546,82 @@ export function penDashPt(pen: Pen): number[] | null {
 }
 
 /**
+ * The run of a pen's dash a line's pattern is centred on: its first, a dash;
+ * or its third, the dot of a pen that has one — a mountain pen's 8:2:1:2
+ * (`PaperLineItem.dashCentre`).
+ */
+export type DashCentre = 'dash' | 'dot';
+
+/** A dash's period: the sum of its runs, twice that when they are odd in number, as SVG repeats them to keep on and off alternating. */
+export function dashPeriod(runs: readonly number[]): number {
+  const sum = runs.reduce((total, run) => total + run, 0);
+  return runs.length % 2 === 1 ? sum * 2 : sum;
+}
+
+/**
+ * Where along its dash the middle of a line centred on `on` lies: the middle
+ * of the first run, or of the dot — the third of an even number of runs —
+ * where the pen has one.
+ */
+export function dashCentreAt(runs: readonly number[], on: DashCentre): number {
+  const [dash = 0, gap = 0, dot] = runs;
+  if (on === 'dot' && dot !== undefined && runs.length % 2 === 0) return dash + gap + dot / 2;
+  return dash / 2;
+}
+
+/**
  * The `stroke-dashoffset` that centres a dash pattern on a segment of this
- * length, so both ends of a fold line look the same.
+ * length, so both ends of a fold line look the same: on the middle of its
+ * first run, or of its dot (`on`).
  *
  * A pattern of runs `r₀ r₁ … rₙ` repeats with period `P = Σr` (twice that when
  * the list is odd, since SVG doubles it to keep on and off alternating), and is
  * mirror-symmetric about the middle of its first run — position `r₀/2` — for
- * every pattern this app writes (`8 2 1 2`, `4 2`, `1 2`, Oriedita's). With an
+ * every pattern this app writes (`8 2 1 2`, `4 2`, `1 2`, Oriedita's), and
+ * about the middle of its dot, `r₀ + r₁ + r₂/2`, where it has one. With an
  * offset `d` the pattern position at distance `s` along the segment is
- * `s + d`, so the midpoint `L/2` lands on `r₀/2` when
+ * `s + d`, so the midpoint `L/2` lands on the centre `c` when
  *
- *     d ≡ r₀/2 − L/2  (mod P),
+ *     d ≡ c − L/2  (mod P),
  *
  * reduced into `[0, P)` because a negative offset is legal but reads badly.
  */
-export function centredDashOffset(runsPt: readonly number[], lengthPt: number): number {
-  const sum = runsPt.reduce((total, run) => total + run, 0);
-  if (!(sum > 0)) return 0;
-  const period = runsPt.length % 2 === 1 ? sum * 2 : sum;
-  const first = runsPt[0] ?? 0;
-  const offset = (first / 2 - lengthPt / 2) % period;
+export function centredDashOffset(
+  runsPt: readonly number[],
+  lengthPt: number,
+  on: DashCentre = 'dash'
+): number {
+  const period = dashPeriod(runsPt);
+  if (!(period > 0)) return 0;
+  const offset = (dashCentreAt(runsPt, on) - lengthPt / 2) % period;
   return offset < 0 ? offset + period : offset;
+}
+
+/**
+ * Whether a folded figure draws a line: every one but an aux crease so short,
+ * once its ends are pulled in from the outline, that it would read as a dot
+ * rather than a line (`drawsAuxCrease`). The crease is what is measured
+ * (`withWholeCreases`), not the line: the end of a long crease that shows from
+ * under a layer is drawn however little of it shows, and so is a line that
+ * does not say what crease it is of. Lengths in the scene's px, `sheet` the
+ * scene's.
+ */
+export function figureDrawsLine(
+  { role, whole }: Pick<PaperLineItem, 'role' | 'whole'>,
+  erodePx: number,
+  sheet: number
+): boolean {
+  if (role !== 'aux' || !whole) return true;
+  const { a, b, onBoundary } = whole;
+  return drawsAuxCrease(Math.hypot(b[0] - a[0], b[1] - a[1]), onBoundary, erodePx, sheet);
 }
 
 /**
  * A line's ink under erode: the segment to draw, or null for none.
  *
- * A whole crease erodes as {@link erodeSegment} says. A piece the tree cut
- * from a longer crease (`line.whole`) is the span of that crease between its
- * cuts, and the crease is what retreats — as the edge shader and the canvas-2D
+ * A whole crease erodes as {@link erodeSegment} says. A piece of a longer
+ * crease (`line.whole`) is the span of that crease between its cuts, and the
+ * crease is what retreats — as the edge shader and the canvas-2D
  * fallback measure it, on the whole edge — so the piece is what is left of
  * its span once the crease's flagged ends have pulled in: a piece cut 10 px
  * from a flagged end with an 8 px erode keeps its last 2 px rather than
@@ -547,10 +677,7 @@ export function erodeSegment(
   if (distance >= length / 2) return null;
   const ux = (dx / length) * distance;
   const uy = (dy / length) * distance;
-  return [
-    onBoundary[0] ? [a[0] + ux, a[1] + uy] : a,
-    onBoundary[1] ? [b[0] - ux, b[1] - uy] : b,
-  ];
+  return [onBoundary[0] ? [a[0] + ux, a[1] + uy] : a, onBoundary[1] ? [b[0] - ux, b[1] - uy] : b];
 }
 
 function pointText([x, y]: ScenePoint): string {

@@ -16,7 +16,8 @@ const S: KnownDiagramAnnotation = {
   ],
 };
 const NONE = { shift: false, alt: false };
-const angleOf = (from: PicturePoint, to: PicturePoint) => (Math.atan2(to[1] - from[1], to[0] - from[0]) * 180) / Math.PI;
+const angleOf = (from: PicturePoint, to: PicturePoint) =>
+  (Math.atan2(to[1] - from[1], to[0] - from[0]) * 180) / Math.PI;
 
 describe('where a press took hold', () => {
   it('is the node, the handle, or the point on the curve at t', () => {
@@ -37,14 +38,21 @@ describe('a drag in Edit Path', () => {
   });
 
   it('with Shift, keeps a node to 0, 45 or 90° from where it started', () => {
-    const along = dragPath(S, { part: 'node', node: 1 }, [0.4, 0.5], [0.1, 0.012], { shift: true, alt: false }).path![1]!;
+    const along = dragPath(S, { part: 'node', node: 1 }, [0.4, 0.5], [0.1, 0.012], {
+      shift: true,
+      alt: false,
+    }).path![1]!;
     expect(along.at[1]).toBeCloseTo(0.5, 12);
-    const diagonal = dragPath(S, { part: 'node', node: 1 }, [0.4, 0.5], [0.05, -0.04], { shift: true, alt: false }).path![1]!;
+    const diagonal = dragPath(S, { part: 'node', node: 1 }, [0.4, 0.5], [0.05, -0.04], {
+      shift: true,
+      alt: false,
+    }).path![1]!;
     expect(angleOf([0.4, 0.5], diagonal.at)).toBeCloseTo(-45, 9);
   });
 
   it('turns a smooth node’s other handle with the one dragged, keeping its length', () => {
-    const node = dragPath(S, { part: 'handle', node: 1, side: 'out' }, [0.5, 0.4], [0, 0.2], NONE).path![1]!;
+    const node = dragPath(S, { part: 'handle', node: 1, side: 'out' }, [0.5, 0.4], [0, 0.2], NONE)
+      .path![1]!;
     expect(node.out).toEqual([expect.closeTo(0.5, 12), expect.closeTo(0.6, 12)]);
     expect(node.type).toBeUndefined();
     expect(angleOf(node.at, node.in!)).toBeCloseTo(angleOf(node.out!, node.at), 9);
@@ -52,16 +60,20 @@ describe('a drag in Edit Path', () => {
   });
 
   it('with Alt, makes the node a corner and leaves its other handle where it was', () => {
-    const node = dragPath(S, { part: 'handle', node: 1, side: 'out' }, [0.5, 0.4], [0, 0.2], { shift: false, alt: true })
-      .path![1]!;
+    const node = dragPath(S, { part: 'handle', node: 1, side: 'out' }, [0.5, 0.4], [0, 0.2], {
+      shift: false,
+      alt: true,
+    }).path![1]!;
     expect(node.type).toBe('corner');
     expect(node.in).toEqual([0.3, 0.6]);
     expect(node.out).toEqual([expect.closeTo(0.5, 12), expect.closeTo(0.6, 12)]);
   });
 
   it('with Shift, turns a handle in 15° steps about its node', () => {
-    const node = dragPath(S, { part: 'handle', node: 1, side: 'out' }, [0.5, 0.4], [0.03, 0.05], { shift: true, alt: false })
-      .path![1]!;
+    const node = dragPath(S, { part: 'handle', node: 1, side: 'out' }, [0.5, 0.4], [0.03, 0.05], {
+      shift: true,
+      alt: false,
+    }).path![1]!;
     const angle = angleOf(node.at, node.out!);
     expect(Math.abs(angle / 15 - Math.round(angle / 15))).toBeLessThan(1e-9);
   });
@@ -75,12 +87,27 @@ describe('a drag in Edit Path', () => {
   });
 
   it('shapes an arc on its first move, and names its undo step and gesture', () => {
-    const arc: KnownDiagramAnnotation = { id: 'a', kind: 'mountain-arrow', from: [0.2, 0.5], to: [0.5, 0.5], bend: ARROW_BEND };
+    const arc: KnownDiagramAnnotation = {
+      id: 'a',
+      kind: 'mountain-arrow',
+      from: [0.2, 0.5],
+      to: [0.5, 0.5],
+      bend: ARROW_BEND,
+    };
     const shaped = dragPath(arc, { part: 'node', node: 1 }, [0.5, 0.5], [0, 0.05], NONE);
     expect(shaped.bend).toBeUndefined();
     expect(shaped.to).toEqual([0.5, expect.closeTo(0.55, 12)]);
-    expect(pathDragEdit({ part: 'node', node: 0 })).toEqual({ label: 'Move node', gesture: 'drag_node' });
-    expect(pathDragEdit({ part: 'handle', node: 0, side: 'out' })).toEqual({ label: 'Move handle', gesture: 'drag_handle' });
-    expect(pathDragEdit({ part: 'segment', segment: 0, t: 0.5 })).toEqual({ label: 'Bend curve', gesture: 'bend' });
+    expect(pathDragEdit({ part: 'node', node: 0 })).toEqual({
+      label: 'Move node',
+      gesture: 'drag_node',
+    });
+    expect(pathDragEdit({ part: 'handle', node: 0, side: 'out' })).toEqual({
+      label: 'Move handle',
+      gesture: 'drag_handle',
+    });
+    expect(pathDragEdit({ part: 'segment', segment: 0, t: 0.5 })).toEqual({
+      label: 'Bend curve',
+      gesture: 'bend',
+    });
   });
 });

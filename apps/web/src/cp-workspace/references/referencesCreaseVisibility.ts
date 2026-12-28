@@ -207,19 +207,19 @@ export function planVisibility(
     const steps = variants[view.component]?.sequence.steps;
     const entries = [steps?.[view.step], view.twin === undefined ? undefined : steps?.[view.twin]];
     for (const entry of entries) {
-    if (!entry) continue;
-    for (const made of creasesMadeBy(entry)) {
-      for (const id of made.cpLineIds) {
-        if (sheetLineIds && !sheetLineIds.has(id)) continue;
-        visible.add(id);
-        if (!borderLineIds?.has(id)) creased.add(id);
-        if (made.direction !== 'unassigned') {
-          // Named from the face the reader is on, like everything else in the
-          // picture — see `lib/stepDiagram/diagramModel.flipDirection`.
-          directions.set(id, mirrored ? flipDirection(made.direction) : made.direction);
+      if (!entry) continue;
+      for (const made of creasesMadeBy(entry)) {
+        for (const id of made.cpLineIds) {
+          if (sheetLineIds && !sheetLineIds.has(id)) continue;
+          visible.add(id);
+          if (!borderLineIds?.has(id)) creased.add(id);
+          if (made.direction !== 'unassigned') {
+            // Named from the face the reader is on, like everything else in the
+            // picture — see `lib/stepDiagram/diagramModel.flipDirection`.
+            directions.set(id, mirrored ? flipDirection(made.direction) : made.direction);
+          }
         }
       }
-    }
     }
   }
   // The finished card is the pattern: each crease in the direction it was
@@ -234,7 +234,7 @@ export function planVisibility(
       borderLineIds,
       thin: auxLineIds,
       thinPen: auxPen,
-      };
+    };
   }
   // A fold or a turn-over: the creases made so far were folded and opened
   // flat again, so they are the paper's now — thin, in the aux pen, as the

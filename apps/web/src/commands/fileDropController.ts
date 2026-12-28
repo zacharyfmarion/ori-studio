@@ -95,10 +95,7 @@ function requestOpenOrImportChoice(
               'dialogs:fileDrop.openDescriptionDirty',
               'Replaces what you are working on and discards your unsaved changes.'
             )
-          : i18n.t(
-              'dialogs:fileDrop.openDescription',
-              'Replaces what you are working on.'
-            ),
+          : i18n.t('dialogs:fileDrop.openDescription', 'Replaces what you are working on.'),
         tone: warnsDiscard ? 'danger' : 'default',
       },
     ],
@@ -147,9 +144,7 @@ export async function handleFileDrop({ files, policy }: FileDropRequest): Promis
   // One dialog at a time: raising ours would resolve whatever is already open
   // with its fallback, silently cancelling it.
   if (useCommandDialogStore.getState().dialog !== null) {
-    refuse(
-      i18n.t('errors:fileDrop.dialogOpen', 'Finish the open dialog before dropping a file.')
-    );
+    refuse(i18n.t('errors:fileDrop.dialogOpen', 'Finish the open dialog before dropping a file.'));
     return 'refused';
   }
 
@@ -188,9 +183,7 @@ export async function handleFileDrop({ files, policy }: FileDropRequest): Promis
   // not ask a second time. Without a choice, nobody has asked yet — leave the
   // store's own prompt in place.
   const confirmDiscard = decision.outcome !== 'choose';
-  const opened = await useWorkspaceStore
-    .getState()
-    .openProject(fileService, { confirmDiscard });
+  const opened = await useWorkspaceStore.getState().openProject(fileService, { confirmDiscard });
   if (!opened) return null;
   reportIgnoredFiles(selection);
   navigateTo(currentWorkspacePath());

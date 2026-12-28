@@ -29,7 +29,12 @@ function field(sheet: ReturnType<typeof buildImageProperties>, id: string) {
 describe('buildImageProperties', () => {
   it('names the sheet and puts the natural size in the subtitle, not a field', () => {
     const sheet = buildImageProperties({ kind: 'image', id: IMAGE.id, annotation: IMAGE }, deps());
-    expect(sheet).toMatchObject({ kind: 'image', targetId: IMAGE.id, title: 'Image', icon: 'image' });
+    expect(sheet).toMatchObject({
+      kind: 'image',
+      targetId: IMAGE.id,
+      title: 'Image',
+      icon: 'image',
+    });
     expect(sheet.subtitle).toBe('10 × 10');
     expect(sheet.sections.flatMap((s) => s.fields).map((f) => f.id)).toEqual([
       'opacity',
@@ -45,7 +50,13 @@ describe('buildImageProperties', () => {
     );
     const opacity = field(sheet, 'opacity');
     if (opacity.kind !== 'slider') throw new Error('opacity is a slider');
-    expect(opacity).toMatchObject({ value: 0.4, min: 0, max: 1, held: false, undoLabel: 'Adjust opacity' });
+    expect(opacity).toMatchObject({
+      value: 0.4,
+      min: 0,
+      max: 1,
+      held: false,
+      undoLabel: 'Adjust opacity',
+    });
     expect(opacity.format?.(0.4)).toBe('40%');
     expect(opacity.begin()).toBe(true);
     expect(d.begin).toHaveBeenCalledWith('opacity');
@@ -73,7 +84,12 @@ describe('buildImageProperties', () => {
     );
     const rotation = field(sheet, 'rotation');
     if (rotation.kind !== 'number') throw new Error('rotation is a number');
-    expect(rotation).toMatchObject({ value: 90, suffix: '°', step: 1, undoLabel: 'Rotate annotation' });
+    expect(rotation).toMatchObject({
+      value: 90,
+      suffix: '°',
+      step: 1,
+      undoLabel: 'Rotate annotation',
+    });
     rotation.commit(450);
     expect(d.commit).toHaveBeenCalledTimes(1);
     const [patch, label] = (d.commit as ReturnType<typeof vi.fn>).mock.calls[0] as [

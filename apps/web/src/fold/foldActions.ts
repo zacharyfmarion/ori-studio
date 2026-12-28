@@ -9,16 +9,15 @@
  * React-free and store-free: it takes what the caller knows about the
  * sequence and bound callbacks, and returns plain data.
  *
- * A verb that adds a step — a fold, a turn, Import CP — adds it after the
- * step it acts on. Anywhere but the tip of the active path that starts a
- * branch (plan D6), and the descriptor says so in `note` rather than the verb
- * changing its name.
+ * A verb that adds a step — a fold, a turn, Draw pattern, Import CP — adds it
+ * after the step it acts on: at the tip of the active path, or anywhere else
+ * in before the next step, the steps after it folding again on top of it. No
+ * step starts a branch (`implementation-plans/fold-insert-step.md`, D7, D8).
  */
 import type { TFunction } from 'i18next';
 import { sendToEditPrimary, type SendToEditSurfaceSource } from '../designKinds/sendToEditActions';
 import type { TurnKind } from '../lib/steps/turn';
 import { turnName } from '../lib/steps/turnWords';
-import type { FoldPaperShapeKind } from './document/foldSequenceDocument';
 
 /** The plain fold tools: valley, mountain, and fold-and-unfold precrease. */
 export type FoldKind = 'valley' | 'mountain' | 'precrease';
@@ -40,11 +39,11 @@ export type FoldActionIcon =
   | 'unfold-to'
   | 'unfold-last'
   | 'repeat'
+  | 'draw-pattern'
   | 'import-cp'
   | 'send-to-edit'
   | 'send-to-diagram'
-  | 'export-fold'
-  | 'export-steps'
+  | 'export'
   | 'delete';
 
 export type FoldCommandId =
@@ -53,12 +52,12 @@ export type FoldCommandId =
   | 'rotate'
   | 'unfold-to'
   | 'unfold-last'
+  | 'draw-pattern'
   | 'import-cp'
   | 'send-to-edit'
   | 'send-to-diagram'
   | 'send-path-to-diagram'
-  | 'export-fold'
-  | 'export-steps'
+  | 'export'
   | 'delete-step';
 
 export interface FoldCommand {
@@ -69,8 +68,8 @@ export interface FoldCommand {
   disabled: boolean;
   /** Why it is disabled, when it is. */
   hint?: string;
-  /** What else it does, said beside the label: a verb that will start a branch. */
-  note?: string;
+  /** What it does, where its name alone does not say it: its tooltip while there is no `hint`. */
+  title?: string;
   danger?: boolean;
   run: () => void;
 }
@@ -120,14 +119,15 @@ export interface FoldActionContext {
   state: FoldStateStatus;
   /** The active path's last state: what the sequence exports carry (plan D6). */
   path: FoldStateStatus;
-  /** At the tip of the active path, where a new step continues it rather than branching. */
+  /** At the tip of the active path, where a step is appended; anywhere else it goes in before the next step. */
   atTip: boolean;
+  /** A later step is a newer build's, so nothing can go in before the next one. */
+  laterLocked: boolean;
   /** Written by a newer build: the sequence opens read-only (plan D7). */
   readOnly: boolean;
   /** The plain fold the tools hold, checked in the kind's choice; null while another tool is in hand, or none. */
   foldKind: FoldKind | null;
-  /** The sheet, and how many steps the sequence has, for Import CP (plan D16). */
-  sheet: FoldPaperShapeKind;
+  /** How many steps the sequence has. */
   stepCount: number;
 }
 
@@ -145,6 +145,8 @@ export interface FoldActionDeps {
   repeat?: () => void;
   /** Delete a step and its subtree, locked ones included (plan D6). */
   deleteStep: (stepId: string) => void;
+  /** Open the window that draws the next step's crease pattern. */
+  drawPattern: () => void;
   /** Open Import CP's dialog. */
   importCp: () => void;
   sendToEdit: () => void;
@@ -153,10 +155,8 @@ export interface FoldActionDeps {
    * end of the Diagram, linked to it (plan D17).
    */
   sendToDiagram: (scope: 'step' | 'path') => void;
-  /** Open the FOLD export. */
-  exportFold: () => void;
-  /** Open the paper export on the steps (`surface: 'fold'`, one page per step). */
-  exportSteps: () => void;
+  /** Open the export window: a video, a picture of each step, or one FOLD file. */
+  export: () => void;
 }
 
 const TURN_OVER: TurnKind = { kind: 'turn-over', axis: 'vertical' };
@@ -203,7 +203,10 @@ export function foldDeleteStepLabel(t: TFunction, followers: number): string {
 /** Why nothing can be added after the step, or null when something can. */
 function addStepBlock(t: TFunction, context: FoldActionContext): string | null {
   if (context.readOnly) {
-    return t('panels:fold.actions.readOnlyHint', 'Made with a newer Ori Studio: this sequence opens read-only.');
+    return t(
+      'panels:fold.actions.readOnlyHint',
+      'Made with a newer Ori Studio: this sequence opens read-only.'
+    );
   }
   return stateBlock(t, context.state);
 }
@@ -238,7 +241,10 @@ function pathBlock(t: TFunction, path: FoldStateStatus, stepCount: number): stri
     case 'broken':
       return t('panels:fold.actions.pathBrokenHint', 'A step on this path no longer folds.');
     case 'locked':
-      return t('panels:fold.actions.pathLockedHint', 'A step on this path was made with a newer Ori Studio.');
+      return t(
+        'panels:fold.actions.pathLockedHint',
+        'A step on this path was made with a newer Ori Studio.'
+      );
   }
 }
 
@@ -248,21 +254,12 @@ function pathBlock(t: TFunction, path: FoldStateStatus, stepCount: number): stri
  */
 function diagramBlock(t: TFunction, context: FoldActionContext): string | null {
   if (context.step === null) {
-    return t('panels:fold.toDiagram.sheetHint', 'The flat sheet is where the steps start: fold a step to send it.');
+    return t(
+      'panels:fold.toDiagram.sheetHint',
+      'The flat sheet is where the steps start: fold a step to send it.'
+    );
   }
   return stateBlock(t, context.state);
-}
-
-/** Why Import CP cannot start here, or null when it can. */
-function importBlock(t: TFunction, context: FoldActionContext): string | null {
-  const blocked = addStepBlock(t, context);
-  if (blocked) return blocked;
-  // A crease pattern brings a square or rectangle sheet. An empty sequence
-  // takes its shape; one already folding a polygon cannot (plan D16).
-  if (context.sheet === 'polygon' && context.stepCount > 0) {
-    return t('panels:fold.actions.importPolygonHint', 'Import CP needs a square or rectangle sheet.');
-  }
-  return null;
 }
 
 /**
@@ -273,11 +270,16 @@ function importBlock(t: TFunction, context: FoldActionContext): string | null {
  */
 export function buildFoldActions(context: FoldActionContext, deps: FoldActionDeps): FoldAction[] {
   const { t } = deps;
+  // Any sheet takes a pattern of its own shape (an empty sequence takes the pattern's), a
+  // polygon's as well as a square's (plan D16); a pattern of another shape is the engine's to refuse.
   const addBlock = addStepBlock(t, context);
-  const branchNote = context.atTip ? undefined : t('panels:fold.actions.startsBranch', 'Starts a new branch');
+  // Asked before the window opens, so nobody draws a pattern that then cannot go in.
+  const drawBlock =
+    addBlock ?? (context.laterLocked ? pathBlock(t, 'locked', context.stepCount) : null);
   const outBlock = pathBlock(t, context.path, context.stepCount);
+  // A 3D step goes with its angles and its order, to Edit's 3D figure
+  // (`implementation-plans/fold-3d-folds.md`, "Send to Edit").
   const sendBlock = context.stepCount === 0 ? outBlock : stateBlock(t, context.state);
-  const importHint = importBlock(t, context);
   const sendToEdit = sendToEditPrimary(t, foldSendToEditSource(t));
   const toDiagram = diagramBlock(t, context);
   const step = context.step;
@@ -289,15 +291,14 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
     icon: id,
     disabled: addBlock !== null,
     hint: addBlock ?? undefined,
-    note: branchNote,
     run: () => deps.turn(turn),
   });
 
   const outCommand = (
-    id: 'send-to-edit' | 'export-fold' | 'export-steps',
+    id: 'send-to-edit' | 'export',
     label: string,
     run: () => void,
-    blocked: string | null = outBlock
+    blocked: string | null
   ): FoldCommand => ({
     kind: 'command',
     id,
@@ -333,31 +334,50 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
       icon: 'rotate',
       disabled: addBlock !== null,
       hint: addBlock ?? undefined,
-      note: branchNote,
       run: deps.rotate,
     },
     // Unfold to step and Repeat take their tools in hand, which preview what their windows set.
     ...(['unfold-last', 'unfold-to'] as const).map((id): FoldCommand => ({
-      kind: 'command', id, icon: 'unfold-to',
-      label: id === 'unfold-last'
-        ? t('panels:fold.return.last', 'Unfold last step')
-        : t('panels:fold.return.open', 'Unfold to step…'),
+      kind: 'command',
+      id,
+      icon: 'unfold-to',
+      label:
+        id === 'unfold-last'
+          ? t('panels:fold.return.last', 'Unfold last step')
+          : t('panels:fold.return.open', 'Unfold to step…'),
       disabled: addBlock !== null || step === null,
-      hint: addBlock ?? (step === null ? t('panels:fold.return.empty', 'Fold a step first.') : undefined),
-      note: branchNote,
+      hint:
+        addBlock ??
+        (step === null ? t('panels:fold.return.empty', 'Fold a step first.') : undefined),
       run: () => deps.unfold(id === 'unfold-last'),
     })),
-    { kind: 'command', id: 'repeat', icon: 'repeat', label: t('panels:fold.repeat.open', 'Repeat…'),
-      disabled: addBlock !== null || step === null || !deps.repeat, hint: addBlock ?? undefined, note: branchNote, run: () => deps.repeat?.() },
+    {
+      kind: 'command',
+      id: 'repeat',
+      icon: 'repeat',
+      label: t('panels:fold.repeat.open', 'Repeat…'),
+      disabled: addBlock !== null || step === null || !deps.repeat,
+      hint: addBlock ?? undefined,
+      run: () => deps.repeat?.(),
+    },
     { kind: 'separator', id: 'after-turns' },
+    {
+      kind: 'command',
+      id: 'draw-pattern',
+      label: t('panels:diagram.header.drawPattern', 'Draw pattern…'),
+      icon: 'draw-pattern',
+      disabled: drawBlock !== null,
+      hint: drawBlock ?? undefined,
+      title: t('panels:fold.actions.drawPatternTitle', 'Draw the next step’s whole crease pattern'),
+      run: deps.drawPattern,
+    },
     {
       kind: 'command',
       id: 'import-cp',
       label: t('panels:fold.actions.importCp', 'Import CP…'),
       icon: 'import-cp',
-      disabled: importHint !== null,
-      hint: importHint ?? undefined,
-      note: branchNote,
+      disabled: addBlock !== null,
+      hint: addBlock ?? undefined,
       run: deps.importCp,
     },
     { kind: 'separator', id: 'after-import' },
@@ -381,8 +401,8 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
       hint: toDiagram ?? undefined,
       run: () => deps.sendToDiagram('path'),
     },
-    outCommand('export-fold', t('panels:fold.actions.exportFold', 'Export FOLD…'), deps.exportFold),
-    outCommand('export-steps', t('panels:fold.actions.exportSteps', 'Export steps…'), deps.exportSteps),
+    // One verb for every file: the window has a tab for each (`FoldExportTab`).
+    outCommand('export', t('panels:diagram.header.export', 'Export…'), deps.export, outBlock),
     { kind: 'separator', id: 'before-delete' },
     {
       kind: 'command',
@@ -393,9 +413,15 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
       disabled: step === null || context.readOnly,
       hint:
         step === null
-          ? t('panels:fold.actions.sheetHint', 'The flat sheet is where the steps start: there is no step to delete.')
+          ? t(
+              'panels:fold.actions.sheetHint',
+              'The flat sheet is where the steps start: there is no step to delete.'
+            )
           : context.readOnly
-            ? t('panels:fold.actions.readOnlyHint', 'Made with a newer Ori Studio: this sequence opens read-only.')
+            ? t(
+                'panels:fold.actions.readOnlyHint',
+                'Made with a newer Ori Studio: this sequence opens read-only.'
+              )
             : undefined,
       danger: true,
       run: () => {
@@ -406,6 +432,11 @@ export function buildFoldActions(context: FoldActionContext, deps: FoldActionDep
 }
 
 /** The command with `id`, for a surface that places one verb on its own. */
-export function foldCommand(actions: readonly FoldAction[], id: FoldCommandId): FoldCommand | undefined {
-  return actions.find((action): action is FoldCommand => action.kind === 'command' && action.id === id);
+export function foldCommand(
+  actions: readonly FoldAction[],
+  id: FoldCommandId
+): FoldCommand | undefined {
+  return actions.find(
+    (action): action is FoldCommand => action.kind === 'command' && action.id === id
+  );
 }

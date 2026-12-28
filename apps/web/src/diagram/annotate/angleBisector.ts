@@ -78,7 +78,12 @@ export function runParallel(u: PicturePoint, v: PicturePoint): boolean {
 }
 
 /** Where the line through `p` along `u` meets the line through `q` along `v`; null when they are parallel. */
-export function lineCrossing(p: PicturePoint, u: PicturePoint, q: PicturePoint, v: PicturePoint): PicturePoint | null {
+export function lineCrossing(
+  p: PicturePoint,
+  u: PicturePoint,
+  q: PicturePoint,
+  v: PicturePoint
+): PicturePoint | null {
   if (runParallel(u, v)) return null;
   const t = cross(sub(q, p), v) / cross(u, v);
   return [p[0] + u[0] * t, p[1] + u[1] * t];
@@ -102,13 +107,21 @@ function onLineThrough(p: PicturePoint, a: PicturePoint, b: PicturePoint): boole
  * The end of a line from `vertex` along `direction` at `destination`: where
  * it meets that line, or the press it was let go at projected onto it.
  */
-function endAt(vertex: PicturePoint, direction: PicturePoint, destination: PickedLine | PicturePoint): PicturePoint | BisectorRefusal {
+function endAt(
+  vertex: PicturePoint,
+  direction: PicturePoint,
+  destination: PickedLine | PicturePoint
+): PicturePoint | BisectorRefusal {
   if (Array.isArray(destination)) return projectOnto(destination, vertex, direction);
   const along = sub(destination.b, destination.a);
   return lineCrossing(vertex, direction, destination.a, along) ?? 'parallel';
 }
 
-function drawn(from: PicturePoint, to: PicturePoint | BisectorRefusal, angle: Bisected['angle']): Bisected | BisectorRefusal {
+function drawn(
+  from: PicturePoint,
+  to: PicturePoint | BisectorRefusal,
+  angle: Bisected['angle']
+): Bisected | BisectorRefusal {
   if (typeof to === 'string') return to;
   return distance(from, to) > 0 ? { line: { from, to }, angle } : 'no-length';
 }
@@ -205,7 +218,12 @@ export interface BisectorPress {
 export type BisectorPicks =
   | { kind: 'points'; points: readonly PicturePoint[] }
   | { kind: 'lines'; lines: readonly PickedLine[] }
-  | { kind: 'parallel'; lines: readonly [PickedLine, PickedLine]; midline: Midline; ends: readonly (PickedLine | PicturePoint)[] };
+  | {
+      kind: 'parallel';
+      lines: readonly [PickedLine, PickedLine];
+      midline: Midline;
+      ends: readonly (PickedLine | PicturePoint)[];
+    };
 
 export const NO_PICKS: BisectorPicks = { kind: 'points', points: [] };
 
@@ -251,7 +269,8 @@ export function bisectorPick(picks: BisectorPicks, press: BisectorPress): Bisect
       if (picks.points.length === 0 && press.point === null && press.line !== null) {
         return { picks: { kind: 'lines', lines: [press.line] } };
       }
-      if (picks.points.length < 3) return { picks: { kind: 'points', points: [...picks.points, press.point ?? press.at] } };
+      if (picks.points.length < 3)
+        return { picks: { kind: 'points', points: [...picks.points, press.point ?? press.at] } };
       const [first, vertex, third] = picks.points as [PicturePoint, PicturePoint, PicturePoint];
       return finished(bisectFromPoints(first, vertex, third, destination));
     }
@@ -261,7 +280,8 @@ export function bisectorPick(picks: BisectorPicks, press: BisectorPress): Bisect
         if (press.line === null) return { picks };
         const [first] = picks.lines as [PickedLine];
         const midline = parallelMidline(first, press.line);
-        if (midline) return { picks: { kind: 'parallel', lines: [first, press.line], midline, ends: [] } };
+        if (midline)
+          return { picks: { kind: 'parallel', lines: [first, press.line], midline, ends: [] } };
         if (!linesCrossing(first, press.line)) return { picks: NO_PICKS, refused: 'no-angle' };
         return { picks: { kind: 'lines', lines: [first, press.line] } };
       }
@@ -281,18 +301,26 @@ export function bisectorPick(picks: BisectorPicks, press: BisectorPress): Bisect
 }
 
 function finished(result: Bisected | BisectorRefusal): BisectorPicked {
-  return typeof result === 'string' ? { picks: NO_PICKS, refused: result } : { picks: NO_PICKS, drawn: result };
+  return typeof result === 'string'
+    ? { picks: NO_PICKS, refused: result }
+    : { picks: NO_PICKS, drawn: result };
 }
 
 /** The picks with the last taken back — Escape's step — or null when there were none. */
 export function bisectorUnpick(picks: BisectorPicks): BisectorPicks | null {
   switch (picks.kind) {
     case 'points':
-      return picks.points.length === 0 ? null : { kind: 'points', points: picks.points.slice(0, -1) };
+      return picks.points.length === 0
+        ? null
+        : { kind: 'points', points: picks.points.slice(0, -1) };
     case 'lines':
-      return picks.lines.length === 1 ? NO_PICKS : { kind: 'lines', lines: picks.lines.slice(0, 1) };
+      return picks.lines.length === 1
+        ? NO_PICKS
+        : { kind: 'lines', lines: picks.lines.slice(0, 1) };
     case 'parallel':
-      return picks.ends.length > 0 ? { ...picks, ends: [] } : { kind: 'lines', lines: [picks.lines[0]] };
+      return picks.ends.length > 0
+        ? { ...picks, ends: [] }
+        : { kind: 'lines', lines: [picks.lines[0]] };
   }
 }
 

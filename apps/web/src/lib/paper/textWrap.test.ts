@@ -1,9 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { breakOpportunities, graphemesOf, wrapEstimatedText, wrapGraphemes, type WrapOptions } from './textWrap';
+import {
+  breakOpportunities,
+  graphemesOf,
+  wrapEstimatedText,
+  wrapGraphemes,
+  type WrapOptions,
+} from './textWrap';
 
 /** Every grapheme one unit wide, CJK two: a monospace stand-in for a font. */
 function units(graphemes: readonly string[]) {
-  const width = (grapheme: string) => (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-〿＀-｠]/u.test(grapheme) ? 2 : 1);
+  const width = (grapheme: string) =>
+    /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-〿＀-｠]/u.test(
+      grapheme
+    )
+      ? 2
+      : 1;
   return (start: number, end: number) => {
     let total = 0;
     for (let i = start; i < end; i += 1) total += width(graphemes[i]!);
@@ -15,7 +26,9 @@ function wrap(text: string, width: number, options: Partial<WrapOptions> = {}) {
   const graphemes = graphemesOf(text);
   const result = wrapGraphemes(graphemes, { width, measure: units(graphemes), ...options });
   return {
-    lines: result.lines.map((line) => graphemes.slice(line.start, line.end).join('') + (line.ellipsis ? '…' : '')),
+    lines: result.lines.map(
+      (line) => graphemes.slice(line.start, line.end).join('') + (line.ellipsis ? '…' : '')
+    ),
     overflow: result.overflow,
     hidden: result.overflow ? graphemes.slice(result.overflow.hiddenStart).join('').trim() : '',
   };
@@ -23,11 +36,19 @@ function wrap(text: string, width: number, options: Partial<WrapOptions> = {}) {
 
 describe('wrapGraphemes', () => {
   it('fills lines greedily, breaking after spaces, which hang and are not drawn', () => {
-    expect(wrap('Fold the corner to the centre.', 12).lines).toEqual(['Fold the', 'corner to', 'the centre.']);
+    expect(wrap('Fold the corner to the centre.', 12).lines).toEqual([
+      'Fold the',
+      'corner to',
+      'the centre.',
+    ]);
   });
 
   it('breaks between CJK characters', () => {
-    expect(wrap('折り目をつけてから広げます', 10).lines).toEqual(['折り目をつ', 'けてから広', 'げます']);
+    expect(wrap('折り目をつけてから広げます', 10).lines).toEqual([
+      '折り目をつ',
+      'けてから広',
+      'げます',
+    ]);
   });
 
   // Strict kinsoku: no line starts with closing punctuation or a small kana,
@@ -46,7 +67,8 @@ describe('wrapGraphemes', () => {
     const words = new Set(text.split(' '));
     const lines = wrap(text, 10).lines;
     expect(lines.length).toBeGreaterThan(1);
-    for (const line of lines) for (const word of line.split(' ')) expect(words.has(word)).toBe(true);
+    for (const line of lines)
+      for (const word of line.split(' ')) expect(words.has(word)).toBe(true);
   });
 
   it('keeps a Korean word whole with the digits and Latin in it', () => {
@@ -55,7 +77,8 @@ describe('wrapGraphemes', () => {
       // From the longest word's width up: narrower, a word must break inside itself.
       for (let width = 10; width <= 24; width += 1) {
         for (const line of wrap(text, width).lines) {
-          for (const word of line.split(' ')) expect(words.has(word), `${text} at ${width}: ${line}`).toBe(true);
+          for (const word of line.split(' '))
+            expect(words.has(word), `${text} at ${width}: ${line}`).toBe(true);
         }
       }
     }
@@ -70,7 +93,10 @@ describe('wrapGraphemes', () => {
   });
 
   it('truncates at maxLines with an ellipsis that fits, and says what it hid', () => {
-    const result = wrap('one two three four five six seven', 9, { maxLines: 2, ellipsisWidth: () => 1 });
+    const result = wrap('one two three four five six seven', 9, {
+      maxLines: 2,
+      ellipsisWidth: () => 1,
+    });
     expect(result.lines).toEqual(['one two', 'three…']);
     expect(result.overflow).toMatchObject({ linesNeeded: 4 });
     expect(result.hidden).toBe('four five six seven');

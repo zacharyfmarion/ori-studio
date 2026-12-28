@@ -1,10 +1,9 @@
-import { chooseRegionCreases } from '../../cp-workspace/regions/regionCreases';
 import { useCpSheetIndex } from '../../cp-workspace/sheets/useCpSheetIndexState';
 import { useMemo } from 'react';
 import { CREASE_PATTERN_DOCUMENT_ID } from '../../lib/nativeProjectDesigns';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { useFoldSessionState } from '../session/useFoldSession';
-import { projectCpRevision } from './projectCpRevision';
+import { linkedCpRevision } from './projectCpRevision';
 
 export function useFoldCollapse() {
   const sequence = useFoldSessionState((state) => state.sequence);
@@ -17,13 +16,10 @@ export function useFoldCollapse() {
   const source = op?.kind === 'cp-jump' ? op.source : undefined;
   // The sheet the step was imported from, found in the sheet index every link is made in.
   const sheets = useCpSheetIndex(!!source?.region);
-  const revision = useMemo(() => {
-    if (!cp) return null;
-    if (!source?.region) return projectCpRevision(cp);
-    const choice = chooseRegionCreases(cp, { kind: 'segment', region: source.region }, sheets,
-      { fingerprint: source.revision, drawn: true });
-    return choice.status === 'found' ? choice.creases.drawnFingerprint : null;
-  }, [cp, source, sheets]);
+  const revision = useMemo(
+    () => (cp && source ? linkedCpRevision(cp, source, sheets) : null),
+    [cp, source, sheets]
+  );
   if (!node || op?.kind !== 'cp-jump' || !op.source) return null;
   const available = revision !== null && op.source.documentId === CREASE_PATTERN_DOCUMENT_ID;
   return { node, op, readOnly, available, changed: available && revision !== op.source.revision };

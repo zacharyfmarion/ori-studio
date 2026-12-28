@@ -56,7 +56,11 @@ export function CpDetectRightsConfirmation({
         )}
       </p>
       <label className="settings-checkbox cp-detect-modal__rights-attest">
-        <input type="checkbox" checked={attested} onChange={(event) => setAttested(event.target.checked)} />
+        <input
+          type="checkbox"
+          checked={attested}
+          onChange={(event) => setAttested(event.target.checked)}
+        />
         {t(
           'dialogs:cpDetectImport.rights.attest',
           'I confirm that this crease pattern was obtained legally and that I have the right to use it.'

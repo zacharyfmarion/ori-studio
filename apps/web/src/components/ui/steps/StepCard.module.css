@@ -21,6 +21,13 @@
   background: var(--bg-primary);
   color: var(--text-primary);
   cursor: pointer;
+  /*
+   * A card is pressed and dragged, never read as text: a drag selects no
+   * words, and a finger's long press raises no callout over its picture.
+   */
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
   transition:
     border-color 0.15s ease,
     box-shadow 0.15s ease;
@@ -53,6 +60,11 @@
 .card[data-drop-target] {
   border-color: var(--accent-primary);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-primary) 45%, transparent);
+}
+
+/* Being dragged to move it: it stays in its place, faint, until it lands. */
+.card[data-dragged] {
+  opacity: 0.35;
 }
 
 .header {
@@ -101,15 +113,38 @@
   text-align: center;
 }
 
-.instruction {
-  display: -webkit-box;
-  margin: 0;
+/*
+ * The instruction's place, read (.caption) or written (.editor): the rest of
+ * the card, however tall its row, so all of it can be double-clicked. One box
+ * for both, so the words stay where they are as the field opens on them.
+ */
+.caption,
+.editor {
+  min-width: 0;
   padding: var(--space-2);
-  overflow: hidden;
   border-top: 1px solid var(--border-subtle);
   color: var(--text-secondary);
   font-size: 0.74rem;
   line-height: 1.4;
+}
+
+.caption[data-editable] {
+  cursor: text;
+}
+
+/* Inset, and rounded as the card's bottom corners are: the card clips what is outside it. */
+.editor {
+  border-radius: 0 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px);
+  background: var(--bg-secondary);
+  box-shadow: inset 0 0 0 2px var(--accent-primary);
+  color: var(--text-primary);
+  cursor: text;
+}
+
+.instruction {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
   overflow-wrap: anywhere;
   white-space: pre-line;
   -webkit-box-orient: vertical;

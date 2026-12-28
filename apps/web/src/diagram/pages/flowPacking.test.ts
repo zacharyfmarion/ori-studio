@@ -24,7 +24,10 @@ import { STEP_NUMBER_ASCENT_MM, STEP_TEXT_LEADING_MM, STEP_TEXT_SIZE_MM } from '
 const setter = estimateTextSetter;
 
 /** One page of `steps` on the prototype's page: the first page, a right-hand turn after it, Zach's defaults. */
-function pack(steps: readonly PackStep[], input: Partial<Omit<FlowPageInput, 'settings'>> & { settings?: Partial<FlowPackingSettings> } = {}) {
+function pack(
+  steps: readonly PackStep[],
+  input: Partial<Omit<FlowPageInput, 'settings'>> & { settings?: Partial<FlowPackingSettings> } = {}
+) {
   const { settings, ...rest } = input;
   return packFlowPage(
     {
@@ -42,7 +45,11 @@ function pack(steps: readonly PackStep[], input: Partial<Omit<FlowPageInput, 'se
 }
 
 /** The crane cut into pages of `perPage`, packed in turn as the prototype packs them: page 1 a left page, spreads after. */
-function packCrane(perPage: number, settings: Partial<FlowPackingSettings> = {}, text: TextSetter = setter): FlowPagePacking[] {
+function packCrane(
+  perPage: number,
+  settings: Partial<FlowPackingSettings> = {},
+  text: TextSetter = setter
+): FlowPagePacking[] {
   const steps = craneSteps(text);
   const pages: PackStep[][] = [];
   for (let i = 0; i < steps.length; i += perPage) pages.push(steps.slice(i, i + perPage));
@@ -119,7 +126,11 @@ function lines(text: string, widthMm: number) {
   let byWidth = lineCache.get(text);
   if (!byWidth) lineCache.set(text, (byWidth = new Map()));
   let set = byWidth.get(widthMm);
-  if (!set) byWidth.set(widthMm, (set = setter.paragraph(text, widthMm, TXT, Number.MAX_SAFE_INTEGER).lines));
+  if (!set)
+    byWidth.set(
+      widthMm,
+      (set = setter.paragraph(text, widthMm, TXT, Number.MAX_SAFE_INTEGER).lines)
+    );
   return set;
 }
 function box(s: ProtoStep, k: number) {
@@ -127,7 +138,14 @@ function box(s: ProtoStep, k: number) {
   const ph = s.hMm * k;
   const tw = Math.round(Math.min(50, Math.max(28, pw)));
   const ls = lines(s.text, tw);
-  return { pw, ph, tw, ls, w: Math.max(pw + 4, tw), h: 5 + ph + (ls.length ? CAPTION_GAP + ls.length * LEAD : 0) };
+  return {
+    pw,
+    ph,
+    tw,
+    ls,
+    w: Math.max(pw + 4, tw),
+    h: 5 + ph + (ls.length ? CAPTION_GAP + ls.length * LEAD : 0),
+  };
 }
 function compositions(n: number, parts: number): number[][] {
   const out: number[][] = [];
@@ -155,7 +173,8 @@ function fits(items: ProtoStep[], plan: ProtoPlan, k: number) {
   for (let b = 0; b < bandRows.length; b++) {
     const { row } = bandRows[b]!;
     const boxes = row.map((s) => box(s, k));
-    let width = boxes.reduce((a, x) => a + x.w, 0) + row.slice(1).reduce((a, s) => a + gapBefore(s), 0);
+    let width =
+      boxes.reduce((a, x) => a + x.w, 0) + row.slice(1).reduce((a, s) => a + gapBefore(s), 0);
     const before = b > 0 ? bandRows[b - 1]!.seatAfter : null;
     const after = bandRows[b]!.seatAfter;
     if (before) width += box(before, k).w + GAP_X;
@@ -191,7 +210,8 @@ function seatBeforeNoStep(items: ProtoStep[], plan: ProtoPlan): boolean {
 }
 function packPage(items: ProtoStep[], opts: ProtoOpts, kPrev: number | null, oddOnly: boolean) {
   const n = items.length;
-  const bandChoices = opts.bands === 'auto' ? (n <= 4 ? [1, 2, 3] : [2, 3, 4, 5]) : [Number(opts.bands)];
+  const bandChoices =
+    opts.bands === 'auto' ? (n <= 4 ? [1, 2, 3] : [2, 3, 4, 5]) : [Number(opts.bands)];
   let best: { score: number; k: number; plan: ProtoPlan; B: number; s: number } | null = null;
   for (const B of bandChoices) {
     if (B > n) continue;
@@ -218,14 +238,24 @@ function packPage(items: ProtoStep[], opts: ProtoOpts, kPrev: number | null, odd
         const mean = fill.reduce((a, x) => a + x, 0) / fill.length;
         const uneven = Math.sqrt(fill.reduce((a, x) => a + (x - mean) ** 2, 0) / fill.length);
         const steady = kPrev ? Math.abs(Math.log(k / kPrev)) : 0;
-        const score = Math.log(k) - opts.prefer * 0.4 * Math.abs(B - 3) - 0.025 * s - 0.6 * uneven - opts.steady * 1.5 * steady;
+        const score =
+          Math.log(k) -
+          opts.prefer * 0.4 * Math.abs(B - 3) -
+          0.025 * s -
+          0.6 * uneven -
+          opts.steady * 1.5 * steady;
         if (!best || score > best.score + 1e-9) best = { score, k, plan, B, s };
       }
     }
   }
   return best;
 }
-function layoutPage(items: ProtoStep[], best: { k: number; plan: ProtoPlan }, opts: ProtoOpts, pageIndex: number) {
+function layoutPage(
+  items: ProtoStep[],
+  best: { k: number; plan: ProtoPlan },
+  opts: ProtoOpts,
+  pageIndex: number
+) {
   const { k, plan } = best;
   const up = pageIndex % 2 === 1;
   const rows = fits(items, plan, k)!;
@@ -233,7 +263,14 @@ function layoutPage(items: ProtoStep[], best: { k: number; plan: ProtoPlan }, op
   const used = bandHs.reduce((a, x) => a + x, 0);
   const spare = area.h - used;
   const gap = rows.length > 1 ? spare / (rows.length - 1 + 1) : 0;
-  const placed: { s: ProtoStep; bx: ReturnType<typeof box>; x: number; y: number; band: number; seat?: boolean }[] = [];
+  const placed: {
+    s: ProtoStep;
+    bx: ReturnType<typeof box>;
+    x: number;
+    y: number;
+    band: number;
+    seat?: boolean;
+  }[] = [];
   let y = area.y + gap / 2;
   const bandTops = new Array<number>(rows.length);
   for (let v = 0; v < rows.length; v++) {
@@ -274,7 +311,14 @@ function layoutPage(items: ProtoStep[], best: { k: number; plan: ProtoPlan }, op
       const nextTop = bandTops[b + 1]!;
       const mid = (top + bandH / 2 + (nextTop + bandHs[b + 1]! / 2)) / 2;
       const atRight = !rtl;
-      placed.push({ s: seatAfter, bx, x: atRight ? area.x + area.w - bx.w : area.x, y: mid - bx.h / 2, band: b + 0.5, seat: true });
+      placed.push({
+        s: seatAfter,
+        bx,
+        x: atRight ? area.x + area.w - bx.w : area.x,
+        y: mid - bx.h / 2,
+        band: b + 0.5,
+        seat: true,
+      });
     }
   });
   return placed;
@@ -305,7 +349,14 @@ function prototypeCrane(perPage: number, settings: Partial<FlowPackingSettings> 
     const last = pageIndex === pages.length - 1;
     const padded =
       last && items.length < perPage
-        ? [...items, ...Array.from({ length: perPage - items.length }, (_, i) => ({ ...items[i % items.length]!, turns: [], phantom: true }))]
+        ? [
+            ...items,
+            ...Array.from({ length: perPage - items.length }, (_, i) => ({
+              ...items[i % items.length]!,
+              turns: [],
+              phantom: true,
+            })),
+          ]
         : items;
     const best = packPage(padded, opts, kPrev, handsOver);
     if (!best) return null;
@@ -315,7 +366,15 @@ function prototypeCrane(perPage: number, settings: Partial<FlowPackingSettings> 
       k: best.k,
       bands: best.plan.bands,
       bends: best.plan.seats.map(Boolean),
-      boxes: placed.map((p) => ({ id: p.s.id, x: p.x, y: p.y, w: p.bx.w, h: p.bx.h, band: Math.floor(p.band), bend: p.seat === true })),
+      boxes: placed.map((p) => ({
+        id: p.s.id,
+        x: p.x,
+        y: p.y,
+        w: p.bx.w,
+        h: p.bx.h,
+        band: Math.floor(p.band),
+        bend: p.seat === true,
+      })),
     };
   });
 }
@@ -329,11 +388,22 @@ function expectPrototype(perPage: number, variants: readonly Partial<FlowPacking
       const where = `${perPage} a page, ${JSON.stringify(settings)}, page ${pageIndex + 1}`;
       expect(page.plan, where).toEqual({ bands: ref.bands, bends: ref.bends });
       expect(page.k, where).toBeCloseTo(ref.k, 12);
-      expect(page.steps.map((step) => step.id), where).toEqual(ref.boxes.map((b) => b.id));
+      expect(
+        page.steps.map((step) => step.id),
+        where
+      ).toEqual(ref.boxes.map((b) => b.id));
       page.steps.forEach((step, i) => {
         const b = ref.boxes[i]!;
-        expect([step.box.x, step.box.y, step.box.w, step.box.h].every((value, j) => near(value, [b.x, b.y, b.w, b.h][j]!)), `${where}, ${step.id}`).toBe(true);
-        expect({ band: step.band, bend: step.bend }, `${where}, ${step.id}`).toEqual({ band: b.band, bend: b.bend });
+        expect(
+          [step.box.x, step.box.y, step.box.w, step.box.h].every((value, j) =>
+            near(value, [b.x, b.y, b.w, b.h][j]!)
+          ),
+          `${where}, ${step.id}`
+        ).toBe(true);
+        expect({ band: step.band, bend: step.bend }, `${where}, ${step.id}`).toEqual({
+          band: b.band,
+          bend: b.bend,
+        });
       });
     });
   }
@@ -406,7 +476,8 @@ describe('packFlowPage: band counts', () => {
 
   it('prefers three bands in Auto, as strongly as Prefer three bands says', () => {
     // The crane's second page at 7 a page: two bands pack it largest, three when they are preferred.
-    const bandsAt = (flowPreferBands: number) => packCrane(7, { flowPreferBands })[1]!.plan.bands.length;
+    const bandsAt = (flowPreferBands: number) =>
+      packCrane(7, { flowPreferBands })[1]!.plan.bands.length;
     expect(bandsAt(0)).toBe(2);
     expect(bandsAt(0.5)).toBe(3);
     expect(bandsAt(1)).toBe(3);
@@ -418,7 +489,10 @@ describe('packFlowPage: band counts', () => {
     for (let count = 2; count <= 13; count += 1) {
       for (const start of [0, 7, 14]) {
         const steps = crane.slice(start, start + count);
-        expect(pack(steps, { handsOver: true }).plan.bands.length % 2, `${count} from step ${start + 1}`).toBe(1);
+        expect(
+          pack(steps, { handsOver: true }).plan.bands.length % 2,
+          `${count} from step ${start + 1}`
+        ).toBe(1);
         const free = pack(steps).plan.bands.length;
         if (free % 2 === 0) evens.push(free);
       }
@@ -452,7 +526,9 @@ describe('packFlowPage: band counts', () => {
 
   it('holds a fixed count to the page’s steps', () => {
     expect(pack(alike(3), { settings: { flowBands: 5 } }).plan.bands).toHaveLength(3);
-    expect(pack(alike(2), { handsOver: true, settings: { flowBands: 4 } }).plan.bands).toHaveLength(1);
+    expect(pack(alike(2), { handsOver: true, settings: { flowBands: 4 } }).plan.bands).toHaveLength(
+      1
+    );
   });
 });
 
@@ -468,9 +544,16 @@ describe('packFlowPage: steps in bends', () => {
           // Page by page from the same scale before it, so the scores compare.
           const kPrev = pageIndex > 0 ? allowed[pageIndex - 1]!.k : null;
           const steps = craneSteps(setter).slice(pageIndex * perPage, (pageIndex + 1) * perPage);
-          const input = { kPrev, up: pageIndex % 2 === 1, handsOver: pageIndex % 2 === 0 && pageIndex < allowed.length - 1, layoutCount: perPage };
+          const input = {
+            kPrev,
+            up: pageIndex % 2 === 1,
+            handsOver: pageIndex % 2 === 0 && pageIndex < allowed.length - 1,
+            layoutCount: perPage,
+          };
           const best = pack(steps, { ...input, settings: { flowBendSteps: false } });
-          expect(page.summary.score, `${perPage} a page, page ${pageIndex + 1}`).toBeGreaterThan(best.summary.score + 1e-9);
+          expect(page.summary.score, `${perPage} a page, page ${pageIndex + 1}`).toBeGreaterThan(
+            best.summary.score + 1e-9
+          );
         } else if (pageIndex === 0) {
           expect(page.plan).toEqual(without[0]!.plan);
         }
@@ -497,7 +580,10 @@ describe('packFlowPage: steps in bends', () => {
         const [band, next] = [page.bands[step.band]!, page.bands[step.band + 1]!];
         const edge = band.rightToLeft ? step.box.x : step.box.x + step.box.w;
         expect(edge).toBeCloseTo(band.rightToLeft ? area.x : area.x + area.w, 9);
-        expect(step.box.y + step.box.h / 2).toBeCloseTo((band.top + band.height / 2 + next.top + next.height / 2) / 2, 9);
+        expect(step.box.y + step.box.h / 2).toBeCloseTo(
+          (band.top + band.height / 2 + next.top + next.height / 2) / 2,
+          9
+        );
       }
     }
     expect(seen).toBeGreaterThan(0);
@@ -536,10 +622,14 @@ describe('packFlowPage: placement', () => {
       for (const steps of bandSteps(page)) {
         steps.slice(1).forEach((step, j) => {
           const before = steps[j]!;
-          const room = step.rightToLeft ? before.box.x - (step.box.x + step.box.w) : step.box.x - (before.box.x + before.box.w);
+          const room = step.rightToLeft
+            ? before.box.x - (step.box.x + step.box.w)
+            : step.box.x - (before.box.x + before.box.w);
           const turning = crane.find((s) => s.id === step.id)!.turnsBefore;
           if (turning) turns += 1;
-          expect(room).toBeGreaterThanOrEqual((turning ? PACKED_TURN_GUTTER_MM : STEP_GAP_MM) - 1e-9);
+          expect(room).toBeGreaterThanOrEqual(
+            (turning ? PACKED_TURN_GUTTER_MM : STEP_GAP_MM) - 1e-9
+          );
         });
       }
     }
@@ -584,12 +674,18 @@ describe('packFlowPage: placement', () => {
     // A size pin no plan holds: the step is packed as any other, its picture drawn at its pin, 30 mm wider, centred on its box.
     const steps = alike(5);
     const plain = pack(steps);
-    const wide = pack(steps.map((step, index) => (index === 0 ? { ...step, drawnWidth: step.size.width * plain.k + 30 } : step)));
+    const wide = pack(
+      steps.map((step, index) =>
+        index === 0 ? { ...step, drawnWidth: step.size.width * plain.k + 30 } : step
+      )
+    );
     const first = (page: FlowPagePacking) => bandSteps(page)[0]!;
     // The plan, the scale and every band after the first as they were.
     expect(wide.k).toBe(plain.k);
     expect(wide.plan).toEqual(plain.plan);
-    expect(wide.steps.filter((step) => step.band > 0)).toEqual(plain.steps.filter((step) => step.band > 0));
+    expect(wide.steps.filter((step) => step.band > 0)).toEqual(
+      plain.steps.filter((step) => step.band > 0)
+    );
     // Its picture as it prints starts at the area's left edge: the box set in by half what the picture is wider.
     const box = first(wide)[0]!.box;
     const drawn = plain.steps[0]!.picture.w + 30;
@@ -598,11 +694,19 @@ describe('packFlowPage: placement', () => {
     // The rest of the spare is shared between the band's steps and after its last, so the band ends no further on.
     const end = (page: FlowPagePacking) => first(page).at(-1)!.box;
     const spareAfter = (page: FlowPagePacking) => area.x + area.w - (end(page).x + end(page).w);
-    expect(spareAfter(wide)).toBeCloseTo(spareAfter(plain) - (box.x - area.x) / first(plain).length, 9);
+    expect(spareAfter(wide)).toBeCloseTo(
+      spareAfter(plain) - (box.x - area.x) / first(plain).length,
+      9
+    );
     expect(spareAfter(wide)).toBeGreaterThan(0);
     // A picture no wider than its box, or past it by more than the band has spare, is held to what there is.
-    expect(first(pack(steps.map((step, index) => (index === 0 ? { ...step, drawnWidth: 1 } : step))))[0]!.box.x).toBe(area.x);
-    const huge = pack(steps.map((step, index) => (index === 0 ? { ...step, drawnWidth: 10_000 } : step)));
+    expect(
+      first(pack(steps.map((step, index) => (index === 0 ? { ...step, drawnWidth: 1 } : step))))[0]!
+        .box.x
+    ).toBe(area.x);
+    const huge = pack(
+      steps.map((step, index) => (index === 0 ? { ...step, drawnWidth: 10_000 } : step))
+    );
     const band = first(huge);
     expect(band.at(-1)!.box.x + band.at(-1)!.box.w).toBeLessThanOrEqual(area.x + area.w + 1e-9);
   });
@@ -648,7 +752,14 @@ describe('packFlowPage: a step’s box', () => {
     expect(step.numberAt).toEqual({ x: b.x, y: b.y + STEP_NUMBER_ASCENT_MM });
     expect(caption.widthMm).toBe(measure);
     expect(caption.lines.map((line) => line.text)).toEqual(
-      setter.paragraph('Collapse the base along the shown creases', measure, STEP_TEXT_SIZE_MM, Number.MAX_SAFE_INTEGER).lines.map((line) => line.text)
+      setter
+        .paragraph(
+          'Collapse the base along the shown creases',
+          measure,
+          STEP_TEXT_SIZE_MM,
+          Number.MAX_SAFE_INTEGER
+        )
+        .lines.map((line) => line.text)
     );
     expect(caption.x + measure / 2).toBeCloseTo(b.x + b.w / 2, 9);
     // The caption 3 mm under its picture: half as far again as the 2 mm it had (Zach, 2026-10-13).
@@ -665,21 +776,27 @@ describe('packFlowPage: a step’s box', () => {
   });
 
   it('scales a picture with the page, its marks at their size', () => {
-    const page = pack([{ ...alike(1)[0]!, size: { width: 40, height: 30 }, marks: { width: 10, height: 6 } }], { kPrev: 0.5 });
+    const page = pack(
+      [{ ...alike(1)[0]!, size: { width: 40, height: 30 }, marks: { width: 10, height: 6 } }],
+      { kPrev: 0.5 }
+    );
     const [step] = page.steps;
     expect(step!.picture.w).toBeCloseTo(30 * page.k + 10, 9);
     expect(step!.picture.h).toBeCloseTo(24 * page.k + 6, 9);
   });
 
   it('sets a caption pinned by hand at its own measure, and cuts its box to hold it with the side room', () => {
-    const text = 'Valley fold the flaps inward. Note that the top of each crease does not line up with the top corner of the paper';
+    const text =
+      'Valley fold the flaps inward. Note that the top of each crease does not line up with the top corner of the paper';
     const steps = alike(9, 30, 30).map((step, index) => (index === 4 ? { ...step, text } : step));
     for (const textWidth of [22, 44.5, 72]) {
       const page = pack(steps.map((step, index) => (index === 4 ? { ...step, textWidth } : step)));
       const { box: b, picture, caption } = page.steps[4]!;
       expect(caption.widthMm).toBe(textWidth);
       expect(caption.lines.map((line) => line.text)).toEqual(
-        setter.paragraph(text, textWidth, STEP_TEXT_SIZE_MM, Number.MAX_SAFE_INTEGER).lines.map((line) => line.text)
+        setter
+          .paragraph(text, textWidth, STEP_TEXT_SIZE_MM, Number.MAX_SAFE_INTEGER)
+          .lines.map((line) => line.text)
       );
       // As wide as its measure and the side room, or its picture's; as tall as its lines.
       expect(b.w).toBeCloseTo(Math.max(picture.w + 4, textWidth + 4, 28), 9);
@@ -694,16 +811,22 @@ describe('packFlowPage: a step’s box', () => {
     expect(tiny!.caption.x).toBeGreaterThanOrEqual(tiny!.box.x - 1e-9);
     expect(tiny!.caption.x + 15).toBeLessThanOrEqual(tiny!.box.x + tiny!.box.w + 1e-9);
     // Wider, it takes fewer lines and a wider box; no other step's caption changes.
-    const [narrow, wide] = [22, 72].map((textWidth) => pack(steps.map((step, index) => (index === 4 ? { ...step, textWidth } : step))));
-    expect(wide!.steps[4]!.caption.lines.length).toBeLessThan(narrow!.steps[4]!.caption.lines.length);
-    for (const index of [0, 3, 8]) expect(wide!.steps[index]!.caption.widthMm).toBe(narrow!.steps[index]!.caption.widthMm);
+    const [narrow, wide] = [22, 72].map((textWidth) =>
+      pack(steps.map((step, index) => (index === 4 ? { ...step, textWidth } : step)))
+    );
+    expect(wide!.steps[4]!.caption.lines.length).toBeLessThan(
+      narrow!.steps[4]!.caption.lines.length
+    );
+    for (const index of [0, 3, 8])
+      expect(wide!.steps[index]!.caption.widthMm).toBe(narrow!.steps[index]!.caption.widthMm);
   });
 });
 
 describe('captionCentreWidth', () => {
   it('is the measure a box gives its caption, whatever a pin, in a box up to the automatic cap and the side room', () => {
     for (const boxWidth of [28, 30, 36.4, 54]) {
-      for (const pin of [undefined, 12, 40, 50, 51, 90]) expect(captionCentreWidth(boxWidth, pin)).toBe(captionWidthFor(boxWidth - 4));
+      for (const pin of [undefined, 12, 40, 50, 51, 90])
+        expect(captionCentreWidth(boxWidth, pin)).toBe(captionWidthFor(boxWidth - 4));
     }
   });
 
@@ -715,7 +838,8 @@ describe('captionCentreWidth', () => {
     expect(captionCentreWidth(74, 61)).toBe(61);
     expect(captionCentreWidth(74, 90)).toBe(70);
     // A box packed for a pin holds it with the side room either side: (box − width) / 2 = 2.
-    for (const pin of [52, 66, 120]) expect((pin + 4 - captionCentreWidth(pin + 4, pin)) / 2).toBeCloseTo(2, 9);
+    for (const pin of [52, 66, 120])
+      expect((pin + 4 - captionCentreWidth(pin + 4, pin)) / 2).toBeCloseTo(2, 9);
   });
 });
 
@@ -730,7 +854,10 @@ describe('packFlowPage: scale', () => {
   it('holds a page’s scale to the page before’s, as steadily as asked', () => {
     // 0.85, every page saved so far: ×1.09 past the page before.
     const saved = { flowSteadiness: 0.85 };
-    expect(pack(tiny, { kPrev: 0.5, settings: saved }).k).toBeCloseTo(0.5 * (1 + 0.6 * (1 - 0.85)), 12);
+    expect(pack(tiny, { kPrev: 0.5, settings: saved }).k).toBeCloseTo(
+      0.5 * (1 + 0.6 * (1 - 0.85)),
+      12
+    );
     expect(pack(tiny, { kPrev: 0.5, settings: { flowSteadiness: 1 } }).k).toBe(0.5);
     expect(pack(tiny, { kPrev: 0.5, settings: { flowSteadiness: 0 } }).k).toBeCloseTo(0.8, 12);
     expect(pack(tiny, { kPrev: 1.2, settings: { flowSteadiness: 0 } }).k).toBe(PAGE_SCALE.max);
@@ -755,12 +882,18 @@ describe('packFlowPage: a short last page', () => {
     // no step in a bend, since one stands there only with a real step after it, and here only stand-ins follow
     // the first step.
     const full = pack(
-      Array.from({ length: 10 }, (_, i) => ({ ...own[i % own.length]!, id: `copy-${i}`, turnsBefore: i < own.length && own[i]!.turnsBefore })),
+      Array.from({ length: 10 }, (_, i) => ({
+        ...own[i % own.length]!,
+        id: `copy-${i}`,
+        turnsBefore: i < own.length && own[i]!.turnsBefore,
+      })),
       { layoutCount: 10, settings: { flowBendSteps: false } }
     );
     expect(short.k).toBe(full.k);
     expect(short.plan).toEqual(full.plan);
-    expect(short.steps.map((step) => step.box)).toEqual(full.steps.slice(0, 2).map((step) => step.box));
+    expect(short.steps.map((step) => step.box)).toEqual(
+      full.steps.slice(0, 2).map((step) => step.box)
+    );
   });
 
   it('never stands a step in a bend with no real step after it: the page’s last step, or a stand-in', () => {
@@ -770,7 +903,10 @@ describe('packFlowPage: a short last page', () => {
       for (const layoutCount of [7, 9, 10, 13]) {
         for (let start = 0; start + real <= crane.length; start += 3) {
           for (const up of [false, true]) {
-            const page = pack(crane.slice(start, start + real), { layoutCount: Math.max(real + 1, layoutCount), up });
+            const page = pack(crane.slice(start, start + real), {
+              layoutCount: Math.max(real + 1, layoutCount),
+              up,
+            });
             const label = `${real} of ${layoutCount} from ${start}${up ? ', read up' : ''}`;
             expect(page.steps.at(-1)!.bend, label).toBe(false);
             seated += page.steps.filter((step) => step.bend).length;
@@ -797,7 +933,9 @@ describe('packFlowPage: a page no plan fits', () => {
     expect(page.fits).toBe(false);
     expect(page.plan).toEqual({ bands: [6, 6, 6, 6, 6], bends: [false, false, false, false] });
     expect(page.steps).toHaveLength(30);
-    expect(page.steps.every((step) => Number.isFinite(step.box.x) && Number.isFinite(step.box.y))).toBe(true);
+    expect(
+      page.steps.every((step) => Number.isFinite(step.box.x) && Number.isFinite(step.box.y))
+    ).toBe(true);
     // Six steps a band overflow the page's width by the least each caption keeps, at any scale: the pictures are
     // drawn larger than the least scale (held there by a page before at it, steadily), and overflow no more.
     const least = pack(steps, { kPrev: PAGE_SCALE.min, settings: { flowSteadiness: 1 } });
@@ -807,7 +945,9 @@ describe('packFlowPage: a page no plan fits', () => {
       Math.max(
         ...packing.bands.map((_, band) => {
           const boxes = packing.steps.filter((step) => step.band === band).map((step) => step.box);
-          return Math.max(...boxes.map((box) => box.x + box.w)) - Math.min(...boxes.map((box) => box.x));
+          return (
+            Math.max(...boxes.map((box) => box.x + box.w)) - Math.min(...boxes.map((box) => box.x))
+          );
         })
       );
     expect(across(page)).toBeLessThanOrEqual(across(least) + 1e-6);
@@ -827,16 +967,32 @@ describe('packFlowPage: determinism', () => {
     for (const perPage of [7, 13]) {
       expect(packCrane(perPage)).toEqual(packCrane(perPage));
     }
-    const fresh = () => fontTextSetter((key, weight) => FIXTURE_FONTS.font(key, weight)?.metrics ?? null, 'sc');
+    const fresh = () =>
+      fontTextSetter((key, weight) => FIXTURE_FONTS.font(key, weight)?.metrics ?? null, 'sc');
     expect(packCrane(10, {}, fresh())).toEqual(packCrane(10, {}, fresh()));
   });
 });
 
 describe('packingArea', () => {
   it('is the paper inside its margins, less the header and footer with their room when shown', () => {
-    expect(packingArea({ widthMm: 210, heightMm: 297, marginMm: 12 }, 11, 8)).toEqual({ x: 12, y: 26, w: 186, h: 249 });
-    expect(packingArea({ widthMm: 210, heightMm: 297, marginMm: 12 }, 0, 0)).toEqual({ x: 12, y: 12, w: 186, h: 273 });
-    expect(packingArea({ widthMm: 148, heightMm: 210, marginMm: 10 }, 11, 0)).toEqual({ x: 10, y: 24, w: 128, h: 176 });
+    expect(packingArea({ widthMm: 210, heightMm: 297, marginMm: 12 }, 11, 8)).toEqual({
+      x: 12,
+      y: 26,
+      w: 186,
+      h: 249,
+    });
+    expect(packingArea({ widthMm: 210, heightMm: 297, marginMm: 12 }, 0, 0)).toEqual({
+      x: 12,
+      y: 12,
+      w: 186,
+      h: 273,
+    });
+    expect(packingArea({ widthMm: 148, heightMm: 210, marginMm: 10 }, 11, 0)).toEqual({
+      x: 10,
+      y: 24,
+      w: 128,
+      h: 176,
+    });
   });
 });
 
@@ -853,11 +1009,22 @@ const BUDGET_MS = 32;
 describe('the packing’s time budget', () => {
   it('packs a 13-step page in milliseconds', () => {
     const packOnce = () => {
-      const fresh = fontTextSetter((key, weight) => FIXTURE_FONTS.font(key, weight)?.metrics ?? null, 'sc');
+      const fresh = fontTextSetter(
+        (key, weight) => FIXTURE_FONTS.font(key, weight)?.metrics ?? null,
+        'sc'
+      );
       const steps = craneSteps(fresh).slice(0, 13);
       const start = performance.now();
       packFlowPage(
-        { steps, layoutCount: 13, area, up: false, handsOver: true, settings: DEFAULT_FLOW_PACKING, kPrev: null },
+        {
+          steps,
+          layoutCount: 13,
+          area,
+          up: false,
+          handsOver: true,
+          settings: DEFAULT_FLOW_PACKING,
+          kPrev: null,
+        },
         fresh
       );
       return performance.now() - start;

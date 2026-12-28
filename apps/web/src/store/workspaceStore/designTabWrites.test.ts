@@ -47,7 +47,11 @@ function sourceFiles(dir: string): string[] {
 function setCallBodies(source: string): { body: string; line: number }[] {
   const bodies: { body: string; line: number }[] = [];
   const opener = 'set({';
-  for (let start = source.indexOf(opener); start !== -1; start = source.indexOf(opener, start + 1)) {
+  for (
+    let start = source.indexOf(opener);
+    start !== -1;
+    start = source.indexOf(opener, start + 1)
+  ) {
     let depth = 0;
     let index = start + opener.length - 1;
     const open = index;

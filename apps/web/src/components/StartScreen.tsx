@@ -3,9 +3,15 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useIsPhoneLayout } from '../platform/phoneLayout';
 import { DesktopDownloadButton } from './download/DesktopDownloadButton';
+import { FestiveTrim, type FestiveTrimState } from './start/FestiveTrim';
 import { StartFigure } from './start/StartFigure';
+import type { StartFigureId } from './start/startFigures';
 
 export interface StartScreenProps {
+  /** The folded model beside the headline, or null where the visit has yet to pick one. */
+  figure: StartFigureId | null;
+  /** Whether the holiday decorations are up. */
+  trim: FestiveTrimState;
   /** A start action is waiting on the editor to load; every action is held until it lands. */
   preparing: boolean;
   /** Why the last start action failed, shown in the status line. */
@@ -20,6 +26,8 @@ export interface StartScreenProps {
 }
 
 export function StartScreen({
+  figure,
+  trim,
   preparing,
   errorMessage,
   onIntent,
@@ -48,6 +56,7 @@ export function StartScreen({
     // the welcome page, which owns the landmark and the landing below it. The
     // labelled region inside is still the section.
     <div className="start-screen" aria-busy={preparing || undefined}>
+      <FestiveTrim state={trim} />
       {/*
         In the corner of the screenful, not at the edge of the text: a sibling of
         `__content` rather than a row inside it, so the 1040px column the copy
@@ -74,7 +83,9 @@ export function StartScreen({
           <div className="start-screen__copy">
             {/* eslint-disable-next-line i18next/no-literal-string -- brand name, never translated */}
             <span className="start-screen__eyebrow">Ori Studio</span>
-            <h1 id="start-screen-title">{t('dialogs:startScreen.title', 'Start a new origami workspace')}</h1>
+            <h1 id="start-screen-title">
+              {t('dialogs:startScreen.title', 'Start a new origami workspace')}
+            </h1>
             <p>
               {t(
                 'dialogs:startScreen.description',
@@ -86,7 +97,7 @@ export function StartScreen({
               decorative half marks itself hidden from inside. */}
           <div className="start-screen__preview">
             <div className="start-screen__preview-frame">
-              <StartFigure />
+              {figure && <StartFigure figure={figure} />}
             </div>
           </div>
         </div>
@@ -159,12 +170,7 @@ interface StartActionProps {
 
 function StartAction({ title, description, icon, disabled, onClick }: StartActionProps) {
   return (
-    <button
-      type="button"
-      className="start-action"
-      disabled={disabled}
-      onClick={onClick}
-    >
+    <button type="button" className="start-action" disabled={disabled} onClick={onClick}>
       <span className="start-action__icon">{icon}</span>
       <span className="start-action__text">
         <span className="start-action__title">{title}</span>

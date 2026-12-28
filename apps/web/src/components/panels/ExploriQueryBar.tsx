@@ -28,7 +28,10 @@ import styles from './ExploriQueryBar.module.css';
  * of drawing.
  */
 
-function symmetryLabel(symmetry: ExploriSymmetry, t: ReturnType<typeof useTranslation>['t']): string {
+function symmetryLabel(
+  symmetry: ExploriSymmetry,
+  t: ReturnType<typeof useTranslation>['t']
+): string {
   if (symmetry === 'book') return t('panels:explori.symmetryBook', 'Book');
   if (symmetry === 'diag') return t('panels:explori.symmetryDiagonal', 'Diagonal');
   return t('panels:explori.symmetryNone', 'None');
@@ -60,9 +63,7 @@ export function ExploriQueryBar() {
   const toggleSymmetry = (symmetry: ExploriSymmetry) => {
     const without = configs.filter((config) => config.symmetry !== symmetry);
     commit(
-      symmetryOn(symmetry)
-        ? without
-        : [...without, ...EXPLORI_SIZES.map((N) => ({ N, symmetry }))]
+      symmetryOn(symmetry) ? without : [...without, ...EXPLORI_SIZES.map((N) => ({ N, symmetry }))]
     );
   };
 
@@ -87,9 +88,7 @@ export function ExploriQueryBar() {
             surface's primary action and reads better as a short command strip
             than as a sentence of small grey words. */}
         <div className={styles.field}>
-          <span className={styles.fieldLabel}>
-            {t('panels:explori.symmetryModes', 'Symmetry')}
-          </span>
+          <span className={styles.fieldLabel}>{t('panels:explori.symmetryModes', 'Symmetry')}</span>
           <div className={styles.fieldControl}>
             <div
               className={styles.symmetryGroup}
@@ -180,9 +179,7 @@ export function ExploriQueryBar() {
         </div>
 
         <div className={styles.field}>
-          <span className={styles.fieldLabel}>
-            {t('panels:explori.searchSize', 'Results')}
-          </span>
+          <span className={styles.fieldLabel}>{t('panels:explori.searchSize', 'Results')}</span>
           <input
             className={styles.count}
             type="number"
@@ -215,7 +212,6 @@ export function ExploriQueryBar() {
       {/* Said out loud rather than only as a disabled button, because "why can I
           not search" is the question the empty state actually raises. */}
       {reason && <p className={styles.hint}>{reason}</p>}
-
     </div>
   );
 }

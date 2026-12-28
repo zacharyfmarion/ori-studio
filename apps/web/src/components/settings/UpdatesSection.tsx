@@ -7,6 +7,9 @@ import { announceUpdateCheck } from '../../lib/updateFeedback';
 import { isDesktopRuntime } from '../../platform/runtime';
 import { useUpdateStore, type UpdateDelivery } from '../../store/updateStore';
 import { Button } from '../ui/Button';
+import { SettingsChoiceRow } from './SettingsChoiceRow';
+import { SettingsCard, SettingsGroup } from './SettingsPage';
+import { SettingsRow } from './SettingsRow';
 
 const DELIVERY_OPTIONS: readonly UpdateDelivery[] = ['automatic', 'notify', 'off'];
 
@@ -91,49 +94,39 @@ export function UpdatesSection() {
 
   if (!isDesktopRuntime()) return null;
 
+  const title = t('dialogs:settings.updates.title', 'Updates');
   return (
-    <section className="settings-section">
-      <h3 className="settings-section__title">
-        {t('dialogs:settings.updates.title', 'Updates')}
-      </h3>
-      {DELIVERY_OPTIONS.map((option) => (
-        <label className="settings-checkbox" key={option}>
-          <input
-            type="radio"
-            name="update-delivery"
-            value={option}
-            checked={delivery === option}
-            onChange={() => setDelivery(option)}
-          />
-          {deliveryLabel(t, option)}
-        </label>
-      ))}
-      <p className="settings-toggle-row__desc">
-        {t(
-          'dialogs:settings.updates.description',
-          'Updates are downloaded in full — Ori Studio has no partial updates. A downloaded update installs when you relaunch, or the next time you quit.'
-        )}
-      </p>
-      <div className="settings-toggle-row settings-toggle-row--action">
-        <div className="settings-toggle-row__copy">
-          <span className="settings-toggle-row__label">
-            {t('dialogs:settings.updates.currentVersion', 'Version {{version}}', {
-              version: APP_VERSION,
-            })}
-          </span>
-          <span className="settings-toggle-row__desc">{updateCheckSummary(t, { lastCheck, version })}</span>
-        </div>
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={onCheckNow}
-          disabled={checking || status === 'downloading' || status === 'installing'}
+    <SettingsGroup title={title}>
+      <SettingsCard>
+        <SettingsChoiceRow
+          name="update-delivery"
+          label={title}
+          options={DELIVERY_OPTIONS.map((value) => ({ value, label: deliveryLabel(t, value) }))}
+          value={delivery}
+          onChange={setDelivery}
+          description={t(
+            'dialogs:settings.updates.description',
+            'Updates are downloaded in full — Ori Studio has no partial updates. A downloaded update installs when you relaunch, or the next time you quit.'
+          )}
+        />
+        <SettingsRow
+          label={t('dialogs:settings.updates.currentVersion', 'Version {{version}}', {
+            version: APP_VERSION,
+          })}
+          description={updateCheckSummary(t, { lastCheck, version })}
         >
-          {checking
-            ? t('dialogs:settings.updates.checking', 'Checking…')
-            : t('dialogs:settings.updates.checkNow', 'Check now')}
-        </Button>
-      </div>
-    </section>
+          <Button
+            size="md"
+            variant="secondary"
+            onClick={onCheckNow}
+            disabled={checking || status === 'downloading' || status === 'installing'}
+          >
+            {checking
+              ? t('dialogs:settings.updates.checking', 'Checking…')
+              : t('dialogs:settings.updates.checkNow', 'Check now')}
+          </Button>
+        </SettingsRow>
+      </SettingsCard>
+    </SettingsGroup>
   );
 }

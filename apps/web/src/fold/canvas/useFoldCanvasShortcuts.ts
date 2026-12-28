@@ -1,7 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { focusOwnsArrowKeys } from '../../keyboard/arrowKeyOwners';
+import { focusedByPointer } from '../../keyboard/focusOrigin';
 import type { FoldShortcutId, ViewportShortcutId } from '../../keyboard/shortcuts';
-import { registerFoldCancel, registerFoldKeyHandler, registerFoldViewCamera } from '../sequence/foldKeys';
+import {
+  registerFoldCancel,
+  registerFoldKeyHandler,
+  registerFoldViewCamera,
+} from '../sequence/foldKeys';
 import { focusInFoldLayerPick } from '../sequence/foldLayerPickFocus';
 import {
   FOLD_LINE_MODE_SHORTCUTS,
@@ -10,27 +15,40 @@ import {
   type FoldLineModeId,
   type FoldToolId,
 } from '../tools/foldToolCatalog';
+import { foldTurnVerbs } from '../tools/rotate/foldTurnVerbs';
 import { foldCanvasVerbs } from './foldCanvasCommands';
+import { foldViewVerbs } from './placed/foldViewVerbs';
 
 /** Marks a pane of the Fold canvas: where Enter belongs to the canvas, which commits. */
 export const FOLD_PANE_ATTRIBUTE = 'data-fold-pane';
 
 /**
  * Whether Enter at this focus is the canvas's: focus on nothing, on a pane
- * (a press focuses it), or in the layer controls, the step before Enter.
- * Anything else that holds focus — a button, a tab, a field — keeps its own
- * Enter, as the Diagram's steps leave it.
+ * (a press focuses it), in the layer controls, the step before Enter, or on a
+ * control a pointer pressed (`focusedByPointer`) — the rail button that took
+ * Repeat or opened the workspace, which Chromium focuses. Anything else that
+ * holds focus — a button or a tab the keyboard reached — keeps its own Enter,
+ * as the Diagram's steps leave it. A field keeps it before the canvas is asked.
  */
 export function focusLeavesEnterToFold(element: Element | null): boolean {
   if (element === null || element === element.ownerDocument.body) return true;
-  return element.closest(`[${FOLD_PANE_ATTRIBUTE}]`) !== null || focusInFoldLayerPick(element);
+  return (
+    element.closest(`[${FOLD_PANE_ATTRIBUTE}]`) !== null ||
+    focusInFoldLayerPick(element) ||
+    focusedByPointer(element)
+  );
 }
 
 const TOOL_BY_SHORTCUT = new Map<FoldShortcutId, FoldToolId>(
-  (Object.entries(FOLD_TOOL_SHORTCUTS) as [FoldToolId, FoldShortcutId][]).map(([tool, id]) => [id, tool])
+  (Object.entries(FOLD_TOOL_SHORTCUTS) as [FoldToolId, FoldShortcutId][]).map(([tool, id]) => [
+    id,
+    tool,
+  ])
 );
 const LINE_MODE_BY_SHORTCUT = new Map<FoldShortcutId, FoldLineModeId>(
-  (Object.entries(FOLD_LINE_MODE_SHORTCUTS) as [FoldLineModeId, FoldShortcutId][]).map(([mode, id]) => [id, mode])
+  (Object.entries(FOLD_LINE_MODE_SHORTCUTS) as [FoldLineModeId, FoldShortcutId][]).map(
+    ([mode, id]) => [id, mode]
+  )
 );
 
 /**
@@ -57,7 +75,7 @@ export function runFoldCanvasShortcut(id: FoldShortcutId, focus: Element | null)
       verbs.turn(FOLD_MODEL_TURNS['turn-over']);
       return true;
     case 'fold.swapSide':
-      // Nothing located, no side to swap: S falls through.
+      // Nothing located, no side to swap: X falls through.
       return verbs.swapSide();
     case 'fold.cycleExtent':
       // No Precrease tool in hand, no extent to change: E falls through.
@@ -73,6 +91,17 @@ export function runFoldCanvasShortcut(id: FoldShortcutId, focus: Element | null)
       // to commit (still landing, or refused): let through, a chip's own
       // Enter would press it and put its flap back.
       return verbs.commit() || focusInFoldLayerPick(focus);
+    // The 3D views, while a 3D state is on screen; on a flat one, nothing to turn, and the key falls through.
+    case 'fold.topView':
+      return foldViewVerbs()?.topView() ?? false;
+    case 'fold.resetView':
+      return foldViewVerbs()?.resetView() ?? false;
+    // The paper under the pointer: the key is pressed with it on the picture.
+    case 'fold.facePaper':
+      return foldViewVerbs()?.facePaper('pointer') ?? false;
+    // Only while the 3D Rotate window is open, which registers the verb; otherwise the key falls through.
+    case 'fold.setUpright':
+      return foldTurnVerbs()?.setUpright() ?? false;
     default:
       // Another Fold surface's key: its own handler answers it.
       return false;
@@ -102,7 +131,9 @@ export function useFoldCanvasShortcuts(camera: FoldCanvasCamera): void {
   });
 
   useEffect(() => {
-    const offKeys = registerFoldKeyHandler((id) => runFoldCanvasShortcut(id, document.activeElement));
+    const offKeys = registerFoldKeyHandler((id) =>
+      runFoldCanvasShortcut(id, document.activeElement)
+    );
     const offCancel = registerFoldCancel(() => foldCanvasVerbs()?.cancel() ?? false);
     const offCamera = registerFoldViewCamera((id: ViewportShortcutId) => {
       switch (id) {

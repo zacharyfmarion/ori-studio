@@ -1,0 +1,80 @@
+/*
+ * The picture a drag of Steps grid cards carries (StepDragPicture.tsx): the
+ * pressed card, small, lifted off the page — and for several, a stack of card
+ * edges behind it with how many on it.
+ */
+.picture {
+  /* No stack for one card. */
+  --stack: 0 0 0 0 transparent;
+
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--z-canvas-overlay);
+  display: grid;
+  width: 132px;
+  box-sizing: border-box;
+  border: 1px solid var(--accent-primary);
+  border-radius: var(--radius);
+  background: var(--bg-primary);
+  box-shadow: var(--stack), var(--shadow-context-menu);
+  color: var(--text-primary);
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+  will-change: transform;
+}
+
+/* A card behind it for two entries; two behind for more (theme.css, `--card-stack-*`). */
+.picture[data-stack='1'] {
+  --stack: var(--card-stack-one);
+}
+
+.picture[data-stack='2'] {
+  --stack: var(--card-stack-two);
+}
+
+.header {
+  min-width: 0;
+  padding: 5px var(--space-2);
+  overflow: hidden;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 0.7rem;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Square, as a card's well is; its corners the frame's, less its border. */
+.well {
+  display: grid;
+  aspect-ratio: 1;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 0 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px);
+  background: var(--bg-secondary);
+}
+
+/* A picture is shown on the paper it prints on, white in either theme, as on its card. */
+.well[data-paper] {
+  background: #ffffff;
+}
+
+/* How many are dragged: a counter, over the frame's corner. */
+.count {
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background: var(--accent-primary);
+  color: var(--text-on-accent);
+  font-size: 0.68rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

@@ -3,17 +3,28 @@ import { DEFAULT_DIAGRAM_STYLE, type DiagramStep } from '../document/diagramDocu
 import { CARD_FRAME_PX } from '../annotate/canvasInk';
 import { paintedFrameLongerPx } from '../pictures/pictureFrame';
 import { zoomSurroundUrl } from '../pictures/useStepPictureUrl';
-import { paintZoomSurround, zoomedSource, zoomSurroundRegion, ZOOM_SURROUND_MOST_CELLS, ZOOM_SURROUND_REACH } from './paintZoomed';
+import {
+  paintZoomSurround,
+  zoomedSource,
+  zoomSurroundRegion,
+  ZOOM_SURROUND_MOST_CELLS,
+  ZOOM_SURROUND_REACH,
+} from './paintZoomed';
 import { craneStep } from './zoom.fixtures';
 
 const crane = craneStep('S.none');
 
 /** The crane enlarged on a circle about `centre`. */
 function enlarged(centre: [number, number], radius: number): DiagramStep {
-  return { ...crane, id: 'step-enlarged', zoom: { from: 'area-1', shape: 'circle', frame: { centre, radius } } };
+  return {
+    ...crane,
+    id: 'step-enlarged',
+    zoom: { from: 'area-1', shape: 'circle', frame: { centre, radius } },
+  };
 }
 
-const zoomed = (centre: [number, number], radius: number) => zoomedSource(enlarged(centre, radius), {})!;
+const zoomed = (centre: [number, number], radius: number) =>
+  zoomedSource(enlarged(centre, radius), {})!;
 
 describe('the picture round a selected frame (16e)', () => {
   it('is cut to a region a few windows round the frame, never the whole model at the window’s scale', () => {
@@ -21,11 +32,14 @@ describe('the picture round a selected frame (16e)', () => {
     const { scale, region } = zoomSurroundRegion(small)!;
     const window = small.view.window;
     // About the window's own scale: the window a card's 50 mm, within a quarter octave.
-    const exact = CARD_FRAME_PX / Math.max(window.width, window.height) / paintedFrameLongerPx(small.source)!;
+    const exact =
+      CARD_FRAME_PX / Math.max(window.width, window.height) / paintedFrameLongerPx(small.source)!;
     expect(Math.abs(Math.log2(scale / exact))).toBeLessThanOrEqual(0.125 + 1e-9);
     // Round the window and some, but a few windows across — not the picture, some 33 windows wide.
     expect(region.x).toBeLessThanOrEqual(window.x - ZOOM_SURROUND_REACH * window.width * 0.8);
-    expect(region.x + region.width).toBeGreaterThanOrEqual(window.x + window.width * (1 + ZOOM_SURROUND_REACH * 0.8));
+    expect(region.x + region.width).toBeGreaterThanOrEqual(
+      window.x + window.width * (1 + ZOOM_SURROUND_REACH * 0.8)
+    );
     expect(region.width).toBeLessThan(10 * window.width);
     const painted = paintZoomSurround(small.source, DEFAULT_DIAGRAM_STYLE, scale, region)!;
     expect(Math.max(painted.widthPx, painted.heightPx)).toBeLessThan(10 * CARD_FRAME_PX);
@@ -55,7 +69,9 @@ describe('the picture round a selected frame (16e)', () => {
     const moved = zoomSurroundRegion(zoomed([0.302, 0.201], 0.0505))!;
     expect(moved).toEqual(first);
     const url = zoomSurroundUrl(zoomed([0.3, 0.2], 0.05), DEFAULT_DIAGRAM_STYLE)!;
-    expect(zoomSurroundUrl(zoomed([0.302, 0.201], 0.0505), DEFAULT_DIAGRAM_STYLE)!.url).toBe(url.url);
+    expect(zoomSurroundUrl(zoomed([0.302, 0.201], 0.0505), DEFAULT_DIAGRAM_STYLE)!.url).toBe(
+      url.url
+    );
     // Far enough, another region.
     expect(zoomSurroundRegion(zoomed([0.6, 0.6], 0.05))!.region).not.toEqual(first.region);
   });

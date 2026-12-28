@@ -1,18 +1,24 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { trackFoldChoiceOffered } from '../../analytics';
-import type { FoldChoices, FoldCompletionChoice, FoldReverseKind } from '../document/foldSequenceDocument';
+import type {
+  FoldChoices,
+  FoldCompletionChoice,
+  FoldReverseKind,
+} from '../document/foldSequenceDocument';
 import type { FoldReverseAsked } from '../engine/foldEngineReverseWire';
-import type { FoldAxiomCandidate, FoldEngineRefused } from '../engine/foldEngineWire';
+import type { FoldAxiomCandidate, FoldEngineRefused, FoldFlap } from '../engine/foldEngineWire';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import type { FoldStepBuild } from '../tools/foldStepBuilder';
 import type { FoldSeededToolState } from '../tools/foldToolState';
 import {
   buildReverseStep,
   chosenAt,
+  lockedFlaps,
   reverseKindToFold,
-  reverseOpenWays,
+  reverseLandingWays,
   reverseOrdersOf,
   type FoldReverseOpenWay,
+  type FoldReverseTip,
   type FoldReverseWays,
 } from '../tools/reverse/reverseStep';
 import type { FoldPickIndex } from './foldPicking';
@@ -26,9 +32,13 @@ export interface FoldReversePreview {
   kind: FoldReverseKind;
   /** The kinds that land; empty while unknown, or while neither does. */
   kinds: readonly FoldReverseKind[];
-  /** The ways the tip opens, when a flap has a choice; the one taken. */
+  /** The ways the tip opens that land, when a flap has a choice (`reverseLandingWays`); the one taken. */
   ways: FoldReverseWays;
   way: FoldReverseOpenWay | null;
+  /** The engine's answer for the tip with no opening named, which the ways are listed from; null until it is in. */
+  tip?: FoldReverseTip | null;
+  /** The tip's flaps it cannot be folded without, which the window keeps picked. */
+  locked?: readonly FoldFlap[];
   /** The orders the kind leaves, when it leaves several; the one taken. */
   orders: readonly FoldCompletionChoice[];
   order: FoldCompletionChoice | null;
@@ -47,7 +57,11 @@ export interface FoldReverseStepAnswer {
  * Both kinds answer at once, and a stored completion is never asked about,
  * so neither a kind chosen nor an order stepped through asks again.
  */
-function useReverseAsk(session: FoldSessionSurface, stateKey: string | null, ask: FoldCompoundAsk | null) {
+function useReverseAsk(
+  session: FoldSessionSurface,
+  stateKey: string | null,
+  ask: FoldCompoundAsk | null
+) {
   return useFoldCompoundAsk(session, stateKey, ask, 'reverse', 'fold:reverse');
 }
 
@@ -74,7 +88,10 @@ export function useFoldReverseStep(
   const state = session.cursor.state;
   const stateKey = state ? `${state.generation}:${state.id}` : null;
   const { lineMode, picks, swapped, seed, compound, override } = tools;
-  const fixed = override && (override.op.kind === 'inside-reverse' || override.op.kind === 'outside-reverse') ? override.op : null;
+  const fixed =
+    override && (override.op.kind === 'inside-reverse' || override.op.kind === 'outside-reverse')
+      ? override.op
+      : null;
 
   // The tip: the line, side and anchor, as either kind would fold them.
   const located = useMemo<FoldStepBuild>(() => {
@@ -92,7 +109,18 @@ export function useFoldReverseStep(
         : { op: located.op, ...(located.choices ? { choices: located.choices } : {}) };
   const first = useReverseAsk(session, stateKey, tip);
   const described = first?.asked ?? null;
-  const ways = useMemo(() => (described ? reverseOpenWays(described.analysis) : []), [described]);
+  const tipAnswer = useMemo<FoldReverseTip | null>(
+    () =>
+      described ? { analysis: described.analysis, landings: described.landings ?? null } : null,
+    [described]
+  );
+  // Only the ways that land as the kind asked for — either, on Automatic.
+  const requested = compound.reverseKind;
+  const ways = useMemo(
+    () => (tipAnswer ? reverseLandingWays(tipAnswer, requested) : []),
+    [tipAnswer, requested]
+  );
+  const locked = useMemo(() => lockedFlaps(tipAnswer), [tipAnswer]);
   const way = chosenAt(ways, compound.opening);
   // With a flap's opening chosen, the kinds and orders are that opening's.
   const opened = useMemo(
@@ -110,7 +138,10 @@ export function useFoldReverseStep(
   const order = chosenAt(orders, compound.order);
 
   // Each choice offered is counted once, by the tip it was offered for.
-  const offered = useRef<{ opening: string | null; order: string | null }>({ opening: null, order: null });
+  const offered = useRef<{ opening: string | null; order: string | null }>({
+    opening: null,
+    order: null,
+  });
   const tipKey = first?.key ?? null;
   useEffect(() => {
     if (tipKey === null) return;
@@ -134,7 +165,16 @@ export function useFoldReverseStep(
     // there, and its preview says the same refusal.
     if (!asked && !refusedTip) return { status: 'unlocated' };
     const built = buildReverseStep(
-      { lineMode, picks, candidate, swapped, seed, kind, openings: way?.stored ?? [], completion: order },
+      {
+        lineMode,
+        picks,
+        candidate,
+        swapped,
+        seed,
+        kind,
+        openings: way?.stored ?? [],
+        completion: order,
+      },
       index
     );
     if (!fixed || built.status !== 'built') return built;
@@ -151,12 +191,26 @@ export function useFoldReverseStep(
       ...(Object.keys(choices).length > 0 ? { choices } : {}),
       via: fixed.line.via,
     };
-  }, [located, index, asked, refusedTip, fixed, lineMode, picks, candidate, swapped, seed, kind, way, order]);
+  }, [
+    located,
+    index,
+    asked,
+    refusedTip,
+    fixed,
+    lineMode,
+    picks,
+    candidate,
+    swapped,
+    seed,
+    kind,
+    way,
+    order,
+  ]);
 
   if (!enabled) return { build: { status: 'unlocated' }, reverse: null, refused: null };
   return {
     build,
-    reverse: { asked, kind, kinds, ways, way, orders, order },
+    reverse: { asked, kind, kinds, ways, way, orders, order, tip: tipAnswer, locked },
     refused: refusedTip,
   };
 }

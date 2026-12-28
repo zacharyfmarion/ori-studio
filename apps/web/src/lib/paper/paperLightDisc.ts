@@ -57,8 +57,7 @@ function clamp(value: number, min: number, max: number): number {
  */
 export function lightDiscPoint(light: PaperLight): LightDiscPoint {
   const centre = LIGHT_DISC_SIZE / 2;
-  const radius =
-    (1 - clamp(light.elevation, 0, ELEVATION_MAX) / ELEVATION_MAX) * LIGHT_DISC_RADIUS;
+  const radius = (1 - clamp(light.elevation, 0, ELEVATION_MAX) / ELEVATION_MAX) * LIGHT_DISC_RADIUS;
   const bearing = (light.azimuth * Math.PI) / 180;
   return {
     x: centre + radius * Math.sin(bearing),

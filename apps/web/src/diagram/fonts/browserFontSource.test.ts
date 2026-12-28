@@ -11,7 +11,9 @@ describe('diagramFontUrl', () => {
   });
 
   it('reads a full file from the site on the desktop, which ships only the common ones', () => {
-    expect(diagramFontUrl(FULL, 'desktop', false)).toBe(`https://oristudio.dev/fonts/diagram/${FULL}`);
+    expect(diagramFontUrl(FULL, 'desktop', false)).toBe(
+      `https://oristudio.dev/fonts/diagram/${FULL}`
+    );
     expect(diagramFontUrl(COMMON, 'desktop', false)).toBe(`/fonts/diagram/${COMMON}`);
     // A dev shell is served by the dev server, which has them all.
     expect(diagramFontUrl(FULL, 'desktop', true)).toBe(`/fonts/diagram/${FULL}`);

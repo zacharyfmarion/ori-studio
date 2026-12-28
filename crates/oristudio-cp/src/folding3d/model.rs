@@ -45,6 +45,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::checks_spatial::{Vec3, dot};
 use crate::folding3d::cells::CellIndex;
+use crate::folding3d::conflicts::Fold3dConflicts;
 use crate::folding3d::order::Fold3dOrdering;
 use crate::folding3d::placement::Placement3d;
 use crate::folding3d::planes::PlaneIndex;
@@ -83,6 +84,8 @@ pub const FOLDED_3D_RENDER_SCHEMA_VERSION: u32 = 1;
 /// success with that face missing from every stack, and no error.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RenderModelError {
+    /// Invalid or incompatible deformable material provenance.
+    InvalidMaterial,
     /// A face no cell covers, so a renderer drawing only cells would lose it.
     FaceInNoCell { face: usize },
     /// A `start`/`len` pair runs off the end of the array it indexes.
@@ -99,6 +102,8 @@ pub enum RenderModelError {
         face: usize,
         face_count: usize,
     },
+    /// A conflict names a face that does not exist.
+    ConflictFaceOutOfRange { face: usize, face_count: usize },
     /// An array's length is not a whole number of strides.
     StrideMismatch {
         field: &'static str,
@@ -110,6 +115,7 @@ pub enum RenderModelError {
 impl std::fmt::Display for RenderModelError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::InvalidMaterial => write!(f, "invalid folded material source"),
             Self::FaceInNoCell { face } => {
                 write!(f, "face {face} is covered by no cell")
             }
@@ -132,6 +138,10 @@ impl std::fmt::Display for RenderModelError {
                 f,
                 "cell {cell} stacks face {face} with only {face_count} faces"
             ),
+            Self::ConflictFaceOutOfRange { face, face_count } => write!(
+                f,
+                "face {face} is in a conflict with only {face_count} faces"
+            ),
             Self::StrideMismatch { field, len, stride } => {
                 write!(f, "{field} has {len} entries, not a multiple of {stride}")
             }
@@ -143,8 +153,23 @@ impl std::error::Error for RenderModelError {}
 
 /// Everything a renderer needs, and nothing about how it looks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Folded3dMaterial {
+    pub version: u32,
+    /// Unfolded coordinates. Indices are material identity, never folded proximity.
+    pub sheet: Vec<[f64; 2]>,
+    /// The lowest incident face's image, exactly as in the FOLD folded form.
+    pub positions: Vec<[f64; 3]>,
+    pub faces: Vec<Vec<usize>>,
+    pub edges: Vec<[usize; 2]>,
+    pub fold_degrees: Vec<Option<f64>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Folded3dRenderModel {
     pub schema_version: u32,
+    /// Additive payload: older saved render fixtures remain readable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material: Option<Folded3dMaterial>,
     /// Longer side of the **unfolded** bounding box. The scale every relative
     /// quantity in the pipeline is relative to.
     pub span: f64,
@@ -185,6 +210,15 @@ pub struct Folded3dRenderModel {
     /// mode: it fires on pairs the solver could not decide, never merely because
     /// the census is non-zero.
     pub undetermined_cells: u32,
+    /// Faces in a proven conflict, ascending: they pass through another part of
+    /// the paper, or have to lie both above and below one layer. What counts is
+    /// [`crate::folding3d::conflicts`]'s to say. Left out when there are none,
+    /// like the lines below.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conflict_faces: Vec<u32>,
+    /// 6 per line the paper crosses itself along: `ax, ay, az, bx, by, bz`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conflict_lines: Vec<f64>,
 }
 
 impl Folded3dRenderModel {
@@ -194,6 +228,35 @@ impl Folded3dRenderModel {
     /// the arrays are built here, so a violation is a defect in this file, and
     /// this is the last place it is cheap to see.
     pub fn validate(&self) -> Result<(), RenderModelError> {
+        if let Some(material) = &self.material {
+            let n = material.positions.len();
+            if material.version != 1
+                || material.sheet.len() != n
+                || material.faces.len() != self.face_count as usize
+                || material.edges.len() != material.fold_degrees.len()
+                || material
+                    .positions
+                    .iter()
+                    .flatten()
+                    .chain(material.sheet.iter().flatten())
+                    .any(|v| !v.is_finite())
+                || material
+                    .faces
+                    .iter()
+                    .any(|ring| ring.len() < 3 || ring.iter().any(|&v| v >= n))
+                || material
+                    .edges
+                    .iter()
+                    .any(|edge| edge[0] == edge[1] || edge.iter().any(|&v| v >= n))
+                || material
+                    .fold_degrees
+                    .iter()
+                    .flatten()
+                    .any(|v| !v.is_finite())
+            {
+                return Err(RenderModelError::InvalidMaterial);
+            }
+        }
         stride(
             "face_attr",
             self.face_attr.len(),
@@ -219,6 +282,7 @@ impl Folded3dRenderModel {
         stride("face_normals", self.face_normals.len(), 3)?;
         stride("edge_points", self.edge_points.len(), 6)?;
         stride("edge_fold_degrees", self.edge_fold_degrees.len(), 1)?;
+        stride("conflict_lines", self.conflict_lines.len(), 6)?;
 
         // A whole number of strides is not the same as **enough** of them, and
         // the two loops below index by the declared counts unconditionally. The
@@ -290,6 +354,12 @@ impl Folded3dRenderModel {
                 }
             }
         }
+        if let Some(&face) = self.conflict_faces.iter().find(|&&f| f >= self.face_count) {
+            return Err(RenderModelError::ConflictFaceOutOfRange {
+                face: face as usize,
+                face_count: self.face_count as usize,
+            });
+        }
         Ok(())
     }
 }
@@ -329,12 +399,13 @@ fn records(
 /// `ordering` is `Option` because the figure still draws when the solver could
 /// not answer — that is the third arm of the verdict, not a refusal. With
 /// `None`, every multi-face cell is reported undetermined and its stack falls
-/// back to ascending face order.
+/// back to ascending face order. `conflicts` come whatever the order is.
 pub fn render_model(
     placement: &Placement3d,
     index: &PlaneIndex,
     cells: &CellIndex,
     ordering: Option<&Fold3dOrdering>,
+    conflicts: &Fold3dConflicts,
 ) -> Result<Folded3dRenderModel, RenderModelError> {
     let face_count = placement.rings.len();
 
@@ -472,6 +543,7 @@ pub fn render_model(
 
     let model = Folded3dRenderModel {
         schema_version: FOLDED_3D_RENDER_SCHEMA_VERSION,
+        material: Some(material_source(placement)),
         span: placement.span,
         face_count: face_count as u32,
         plane_count: index.planes.len() as u32,
@@ -488,9 +560,38 @@ pub fn render_model(
         edge_attr,
         edge_fold_degrees,
         undetermined_cells,
+        conflict_faces: conflicts.faces().map(|face| face as u32).collect(),
+        conflict_lines: conflicts.lines().into_iter().flatten().flatten().collect(),
     };
     model.validate()?;
     Ok(model)
+}
+
+fn material_source(placement: &Placement3d) -> Folded3dMaterial {
+    let weld = super::interchange::weld_vertices(placement);
+    let edges = super::interchange::ring_edges(placement);
+    let mut sheet = vec![[0.; 2]; weld.coords.len()];
+    for (vertex, &dense) in weld.dense.iter().enumerate() {
+        if dense != usize::MAX {
+            let p = placement.points[vertex];
+            sheet[dense] = [p.x, p.y];
+        }
+    }
+    Folded3dMaterial {
+        version: 1,
+        sheet,
+        positions: weld.coords,
+        edges: edges
+            .iter()
+            .map(|e| [weld.dense[e.ends.0], weld.dense[e.ends.1]])
+            .collect(),
+        fold_degrees: edges.iter().map(|e| e.fold_degrees).collect(),
+        faces: placement
+            .rings
+            .iter()
+            .map(|ring| ring.iter().map(|&v| weld.dense[v]).collect())
+            .collect(),
+    }
 }
 
 struct CellDraft {
@@ -696,6 +797,22 @@ mod tests {
         assert!(!determinate);
     }
 
+    /// An order given rather than searched for stacks a cell as a search's
+    /// would, and a pair it leaves out still reads as a hole.
+    #[test]
+    fn a_given_order_stacks_as_a_searched_one() {
+        let relation = |upper_face, lower_face| HierarchyRelation {
+            upper_face,
+            lower_face,
+        };
+        let given = Fold3dOrdering::given(vec![relation(5, 3), relation(5, 9), relation(3, 9)]);
+        assert_eq!(given, ordering_with(vec![(5, 3), (5, 9), (3, 9)]));
+        let above = relation_map(Some(&given));
+        assert_eq!(stack_of(&[3, 5, 9], &above), (vec![5, 3, 9], true));
+        let partial = Fold3dOrdering::given(vec![relation(5, 3)]);
+        assert!(!stack_of(&[3, 5, 9], &relation_map(Some(&partial))).1);
+    }
+
     /// No ordering at all still draws, with every multi-face cell annotated.
     #[test]
     fn no_ordering_leaves_a_single_face_cell_determined() {
@@ -709,6 +826,7 @@ mod tests {
     fn validate_catches_a_stack_naming_a_face_that_does_not_exist() {
         let mut model = Folded3dRenderModel {
             schema_version: FOLDED_3D_RENDER_SCHEMA_VERSION,
+            material: None,
             span: 1.0,
             face_count: 1,
             plane_count: 0,
@@ -725,6 +843,8 @@ mod tests {
             edge_attr: Vec::new(),
             edge_fold_degrees: Vec::new(),
             undetermined_cells: 0,
+            conflict_faces: Vec::new(),
+            conflict_lines: Vec::new(),
         };
         assert_eq!(model.validate(), Ok(()));
         model.cell_stack = vec![4];
@@ -736,6 +856,25 @@ mod tests {
                 face_count: 1,
             })
         );
+        model.cell_stack = vec![0];
+        model.conflict_faces = vec![0, 1];
+        assert_eq!(
+            model.validate(),
+            Err(RenderModelError::ConflictFaceOutOfRange {
+                face: 1,
+                face_count: 1,
+            })
+        );
+        model.conflict_faces = vec![0];
+        model.conflict_lines = vec![0.0; 5];
+        assert_eq!(
+            model.validate(),
+            Err(RenderModelError::StrideMismatch {
+                field: "conflict_lines",
+                len: 5,
+                stride: 6,
+            })
+        );
     }
 
     /// And a slice that runs off the end of its array.
@@ -743,6 +882,7 @@ mod tests {
     fn validate_catches_a_slice_running_past_its_array() {
         let model = Folded3dRenderModel {
             schema_version: FOLDED_3D_RENDER_SCHEMA_VERSION,
+            material: None,
             span: 1.0,
             face_count: 1,
             plane_count: 0,
@@ -759,6 +899,8 @@ mod tests {
             edge_attr: Vec::new(),
             edge_fold_degrees: Vec::new(),
             undetermined_cells: 0,
+            conflict_faces: Vec::new(),
+            conflict_lines: Vec::new(),
         };
         assert_eq!(
             model.validate(),
@@ -782,6 +924,7 @@ mod tests {
     fn validate_catches_a_count_its_attributes_cannot_cover() {
         let model = Folded3dRenderModel {
             schema_version: FOLDED_3D_RENDER_SCHEMA_VERSION,
+            material: None,
             span: 1.0,
             face_count: 2,
             plane_count: 0,
@@ -798,6 +941,8 @@ mod tests {
             edge_attr: Vec::new(),
             edge_fold_degrees: Vec::new(),
             undetermined_cells: 0,
+            conflict_faces: Vec::new(),
+            conflict_lines: Vec::new(),
         };
         assert_eq!(
             model.validate(),

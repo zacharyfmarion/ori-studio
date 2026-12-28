@@ -208,7 +208,11 @@ async function buildDatabase(
   if (!progress) {
     throw failure('the database build finished without reporting its size');
   }
-  const info = { lines: progress.lines, marks: progress.marks, buildMs: performance.now() - started };
+  const info = {
+    lines: progress.lines,
+    marks: progress.marks,
+    buildMs: performance.now() - started,
+  };
   database = { key, info };
   return info;
 }

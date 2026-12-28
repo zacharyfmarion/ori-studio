@@ -27,10 +27,25 @@ describe('pinIntentFor', () => {
   it.each([
     ['box', box(), THROUGH, { gesture: 'box', mode: 'replace', reach: 'all-layers' }],
     ['box, layers off', box(), VISIBLE, { gesture: 'box', mode: 'replace', reach: 'visible' }],
-    ['Shift+box', box({ shift: true }), THROUGH, { gesture: 'box', mode: 'add', reach: 'all-layers' }],
-    ['finger box', box({ touch: true }), VISIBLE, { gesture: 'box', mode: 'add', reach: 'visible' }],
+    [
+      'Shift+box',
+      box({ shift: true }),
+      THROUGH,
+      { gesture: 'box', mode: 'add', reach: 'all-layers' },
+    ],
+    [
+      'finger box',
+      box({ touch: true }),
+      VISIBLE,
+      { gesture: 'box', mode: 'add', reach: 'visible' },
+    ],
     ['click', click(), THROUGH, { gesture: 'click', mode: 'replace', reach: 'front' }],
-    ['Shift+click', click({ shift: true }), THROUGH, { gesture: 'click', mode: 'toggle', reach: 'front' }],
+    [
+      'Shift+click',
+      click({ shift: true }),
+      THROUGH,
+      { gesture: 'click', mode: 'toggle', reach: 'front' },
+    ],
     ['tap', click({ touch: true }), THROUGH, { gesture: 'tap', mode: 'toggle', reach: 'front' }],
   ] as const)('%s', (_name, gesture, options, expected) => {
     expect(pinIntentFor(gesture, options, SURFACE)).toMatchObject({
@@ -67,7 +82,9 @@ describe('pickQueryFor', () => {
 describe('pullIntentFor', () => {
   it('carries each step with the cursor measured against the canvas', () => {
     for (const phase of ['begin', 'move', 'end', 'cancel'] as const) {
-      expect(pullIntentFor({ kind: 'pull', phase, point: { x: 30, y: 40 }, touch: true }, SURFACE)).toEqual({
+      expect(
+        pullIntentFor({ kind: 'pull', phase, point: { x: 30, y: 40 }, touch: true }, SURFACE)
+      ).toEqual({
         kind: 'pull',
         phase,
         at: { x: 30, y: 40, cssWidth: 400, cssHeight: 300 },

@@ -169,7 +169,11 @@ function otherFace(
   return {
     ink: ink ? [ink[0], ink[1], ink[2], own[3]] : own,
     slot:
-      slot === pair.mountainSlot ? pair.valleySlot : slot === pair.valleySlot ? pair.mountainSlot : slot,
+      slot === pair.mountainSlot
+        ? pair.valleySlot
+        : slot === pair.valleySlot
+          ? pair.mountainSlot
+          : slot,
   };
 }
 

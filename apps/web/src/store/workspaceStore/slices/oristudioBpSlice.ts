@@ -1,4 +1,13 @@
-import { installBoxPleatDesign, patchBoxPleatDesign, selectOristudioBpDocument, selectOristudioBpHistoryFuture, selectOristudioBpHistoryPast, selectOristudioBpSelection, selectOristudioBpSymmetry, selectOristudioBpViewportFitRequestId } from '../designTabs';
+import {
+  installBoxPleatDesign,
+  patchBoxPleatDesign,
+  selectOristudioBpDocument,
+  selectOristudioBpHistoryFuture,
+  selectOristudioBpHistoryPast,
+  selectOristudioBpSelection,
+  selectOristudioBpSymmetry,
+  selectOristudioBpViewportFitRequestId,
+} from '../designTabs';
 import { getBoxPleatExampleProject } from '../../../examples/catalog';
 
 import { markGeneratedCpLineageStale } from '../../../lib/oristudioCpLineage';
@@ -158,7 +167,8 @@ export const createOristudioBpSlice: WorkspaceSliceCreator<OristudioBpSlice> = (
     if (!isDirty()) return true;
     return requestConfirmation({
       title: 'Discard unsaved changes?',
-      message: 'Your current project has unsaved changes. Start a new Box Pleat design and discard them?',
+      message:
+        'Your current project has unsaved changes. Start a new Box Pleat design and discard them?',
       confirmLabel: 'Discard',
       tone: 'danger',
     });
@@ -201,23 +211,27 @@ export const createOristudioBpSlice: WorkspaceSliceCreator<OristudioBpSlice> = (
     set({
       // Kind and content in one call: loading a `.bps` *is* the design, so the
       // tab claims box-pleat and takes the document at the same moment.
-      ...installBoxPleatDesign(get(), {
-        document,
-        // A tree opens with nothing selected: the add-anchor is always a vertex
-        // the user picked, never an implicit default.
-        selection: emptyOristudioBpSelection(),
-        historyPast: [],
-        historyFuture: [],
-        // Mirror-draw state is per-design. `symmetry` carries what the file said,
-        // if the loader read any; otherwise a new design starts symmetric, which
-        // is how box-pleat authoring wants to begin. The axis itself is always
-        // derived here rather than restored: vertical, centred on the loaded sheet.
-        symmetry: {
-          ...(symmetry ?? defaultBpDocumentSymmetry()),
-          angle: BP_TREE_SYMMETRY_ANGLE,
-          loc: bpTreeSymmetryDefaultLoc(document.snapshot.tree.sheet),
+      ...installBoxPleatDesign(
+        get(),
+        {
+          document,
+          // A tree opens with nothing selected: the add-anchor is always a vertex
+          // the user picked, never an implicit default.
+          selection: emptyOristudioBpSelection(),
+          historyPast: [],
+          historyFuture: [],
+          // Mirror-draw state is per-design. `symmetry` carries what the file said,
+          // if the loader read any; otherwise a new design starts symmetric, which
+          // is how box-pleat authoring wants to begin. The axis itself is always
+          // derived here rather than restored: vertical, centred on the loaded sheet.
+          symmetry: {
+            ...(symmetry ?? defaultBpDocumentSymmetry()),
+            angle: BP_TREE_SYMMETRY_ANGLE,
+            loc: bpTreeSymmetryDefaultLoc(document.snapshot.tree.sheet),
+          },
         },
-      }, options.designId),
+        options.designId
+      ),
       // A box-pleat design has no tree, so it cannot borrow `project.title` to
       // name the project the way a TreeMaker design used to. It names it directly.
       workspaceTitle: bpTitle,
@@ -253,7 +267,8 @@ export const createOristudioBpSlice: WorkspaceSliceCreator<OristudioBpSlice> = (
       dirty: document.dirty || (options.preserveEditCanvas === true && get().dirty),
       projectMessage: message,
       status: 'ready',
-      error: null});
+      error: null,
+    });
   };
 
   /**
@@ -450,7 +465,10 @@ export const createOristudioBpSlice: WorkspaceSliceCreator<OristudioBpSlice> = (
     designId: string,
     document: OristudioBpDocumentState,
     message: string,
-    history?: { past: SnapshotEntry<BpHistorySnapshot>[]; future: SnapshotEntry<BpHistorySnapshot>[] },
+    history?: {
+      past: SnapshotEntry<BpHistorySnapshot>[];
+      future: SnapshotEntry<BpHistorySnapshot>[];
+    },
     // Selection the edit leaves behind. Applied in the same `set` as the document
     // so a render never sees the new document beside the old selection.
     selection?: OristudioBpSelection
@@ -499,8 +517,8 @@ export const createOristudioBpSlice: WorkspaceSliceCreator<OristudioBpSlice> = (
       entry
     );
     set({
-      ...patchBoxPleatDesign(get(), { historyPast: history.past, historyFuture: history.future 
-      }),});
+      ...patchBoxPleatDesign(get(), { historyPast: history.past, historyFuture: history.future }),
+    });
   };
 
   /** What the undo menu should call a mirror-draw change. */
@@ -545,14 +563,17 @@ export const createOristudioBpSlice: WorkspaceSliceCreator<OristudioBpSlice> = (
     try {
       if (!pendingHistory.has(designId)) {
         const bps = await exportOristudioBpProjectAsSessionBps();
-        pendingHistory.set(designId, snapshotEntry(
-          {
-            bps,
-            selection: selectOristudioBpSelection(get(), designId),
-            symmetry: bpDocumentSymmetry(selectOristudioBpSymmetry(get(), designId)),
-          },
-          message
-        ));
+        pendingHistory.set(
+          designId,
+          snapshotEntry(
+            {
+              bps,
+              selection: selectOristudioBpSelection(get(), designId),
+              symmetry: bpDocumentSymmetry(selectOristudioBpSymmetry(get(), designId)),
+            },
+            message
+          )
+        );
       }
       const nextDocument = await operation(document);
       // Prune ephemeral symmetry pairs to vertices that still exist after the edit,
@@ -562,11 +583,7 @@ export const createOristudioBpSlice: WorkspaceSliceCreator<OristudioBpSlice> = (
         const prunedPairs = filterBpTreeSymmetryPairs(nextDocument.snapshot.tree, symmetry.pairs);
         if (prunedPairs.length !== symmetry.pairs.length) {
           set(
-            patchBoxPleatDesign(
-              get(),
-              { symmetry: { ...symmetry, pairs: prunedPairs } },
-              designId
-            )
+            patchBoxPleatDesign(get(), { symmetry: { ...symmetry, pairs: prunedPairs } }, designId)
           );
         }
       }
@@ -745,10 +762,10 @@ export const createOristudioBpSlice: WorkspaceSliceCreator<OristudioBpSlice> = (
       set({ oristudioBpBusy: true, oristudioBpError: null });
       try {
         const document = await loadOristudioBpProjectFromText(example.text, {
-            filename: example.filename,
-            format: 'generated',
-            dirty: false,
-          });
+          filename: example.filename,
+          format: 'generated',
+          dirty: false,
+        });
         // After the load, so a failed one leaves the project whole.
         await get().clearOristudioCpDocument();
         setLoadedBpProject(document, `Loaded ${example.title}`, { designId });
@@ -771,11 +788,11 @@ export const createOristudioBpSlice: WorkspaceSliceCreator<OristudioBpSlice> = (
       set({ oristudioBpBusy: true, oristudioBpError: null });
       try {
         const document = await loadOristudioBpProjectFromText(text, {
-            filename: source.filename,
-            path: source.path ?? null,
-            format: 'bps',
-            dirty: false,
-          });
+          filename: source.filename,
+          path: source.path ?? null,
+          format: 'bps',
+          dirty: false,
+        });
         // A bare `.bps` carries no crease pattern, so opening one clears the Edit
         // canvas — after the file has loaded: a `.bps` that fails to parse must
         // leave the project it was opened over whole, or the next save writes
@@ -806,15 +823,15 @@ export const createOristudioBpSlice: WorkspaceSliceCreator<OristudioBpSlice> = (
 
     selectOristudioBp: (selection) => {
       set({
-      ...patchBoxPleatDesign(get(), { selection: selection 
-      }),});
+        ...patchBoxPleatDesign(get(), { selection: selection }),
+      });
     },
 
     clearOristudioBpSelection: () => {
       if (bpSelectionSize(selectOristudioBpSelection(get())) === 0) return;
       set({
-      ...patchBoxPleatDesign(get(), { selection: emptyOristudioBpSelection() 
-      }),});
+        ...patchBoxPleatDesign(get(), { selection: emptyOristudioBpSelection() }),
+      });
     },
 
     setOristudioBpActiveSurface: (surface) => {
@@ -825,8 +842,8 @@ export const createOristudioBpSlice: WorkspaceSliceCreator<OristudioBpSlice> = (
       // mid-gesture, which makes toolbar mousedown land on a different element
       // than pointerdown so the browser never fires the click.
       set({
-      ...patchBoxPleatDesign(get(), { document: { ...document, activeSurface: surface } 
-      }),});
+        ...patchBoxPleatDesign(get(), { document: { ...document, activeSurface: surface } }),
+      });
       // Hold the Dockview panel activation until the pointer comes up. It
       // reflows the pane, which swaps the DOM out from under an in-flight
       // gesture — so activating here would drop the very first click or drag on
@@ -865,27 +882,31 @@ export const createOristudioBpSlice: WorkspaceSliceCreator<OristudioBpSlice> = (
     },
 
     addOristudioBpTreeLeaf: async (parentId, loc) => {
-      return runBpTreeMutation('Added BP leaf', async (document) => {
-        const before = new Set(document.snapshot.tree.vertices.map((vertex) => vertex.id));
-        const parent = document.snapshot.tree.vertices.find((vertex) => vertex.id === parentId);
-        let next = await addRuntimeOristudioBpTreeLeaf(
-          parentId,
-          drawnLeafLength(parent?.loc, loc),
-          { activeSurface: document.activeSurface }
-        );
-        const created = next.snapshot.tree.vertices.find((vertex) => !before.has(vertex.id));
-        if (created && loc) {
-          next = await moveRuntimeOristudioBpTreeVertex(created.id, loc, {
-            activeSurface: next.activeSurface,
-          });
-          next = await seedFlapFromDrawing(next, created.id, loc, null);
-        }
-        // Selection stays on the parent, not the new leaf: real trees branch like
-        // stars, so the common gesture is "give this node another child", and
-        // re-anchoring to the leaf would turn every click into a chain instead.
-        // Moving to a new branch node is an explicit click.
-        return next;
-      }, { selection: { kind: 'bp-vertex', id: parentId } });
+      return runBpTreeMutation(
+        'Added BP leaf',
+        async (document) => {
+          const before = new Set(document.snapshot.tree.vertices.map((vertex) => vertex.id));
+          const parent = document.snapshot.tree.vertices.find((vertex) => vertex.id === parentId);
+          let next = await addRuntimeOristudioBpTreeLeaf(
+            parentId,
+            drawnLeafLength(parent?.loc, loc),
+            { activeSurface: document.activeSurface }
+          );
+          const created = next.snapshot.tree.vertices.find((vertex) => !before.has(vertex.id));
+          if (created && loc) {
+            next = await moveRuntimeOristudioBpTreeVertex(created.id, loc, {
+              activeSurface: next.activeSurface,
+            });
+            next = await seedFlapFromDrawing(next, created.id, loc, null);
+          }
+          // Selection stays on the parent, not the new leaf: real trees branch like
+          // stars, so the common gesture is "give this node another child", and
+          // re-anchoring to the leaf would turn every click into a chain instead.
+          // Moving to a new branch node is an explicit click.
+          return next;
+        },
+        { selection: { kind: 'bp-vertex', id: parentId } }
+      );
     },
 
     setOristudioBpSymmetry: (update) => {
@@ -900,8 +921,9 @@ export const createOristudioBpSlice: WorkspaceSliceCreator<OristudioBpSlice> = (
       // Saved with the design, so changing it leaves unsaved work — with no
       // `dirty` the close prompt would let it go silently.
       set({
-      ...patchBoxPleatDesign(get(), { symmetry: { ...current, ...update }
-      }), dirty: true });
+        ...patchBoxPleatDesign(get(), { symmetry: { ...current, ...update } }),
+        dirty: true,
+      });
     },
 
     addOristudioBpTreeLeafWithSymmetry: async (parentId, loc, axisTolerance) => {
@@ -934,69 +956,73 @@ export const createOristudioBpSlice: WorkspaceSliceCreator<OristudioBpSlice> = (
         }
         return { document: next, createdId: created?.id ?? null };
       };
-      return runBpTreeMutation('Added mirrored BP leaf', async (document) => {
-        const tree = document.snapshot.tree;
-        const parent = tree.vertices.find((vertex) => vertex.id === parentId);
-        if (!parent) return document;
-        // Snap the target onto the axis when inside the band; an axial leaf gets no
-        // mirror (a single centred leaf).
-        const snap = loc
-          ? snapPointToSymmetryAxis(loc, axis, axisSnapTolerance)
-          : { point: undefined as Point | undefined, snapped: false };
-        const targetLoc = snap.point ?? loc;
+      return runBpTreeMutation(
+        'Added mirrored BP leaf',
+        async (document) => {
+          const tree = document.snapshot.tree;
+          const parent = tree.vertices.find((vertex) => vertex.id === parentId);
+          if (!parent) return document;
+          // Snap the target onto the axis when inside the band; an axial leaf gets no
+          // mirror (a single centred leaf).
+          const snap = loc
+            ? snapPointToSymmetryAxis(loc, axis, axisSnapTolerance)
+            : { point: undefined as Point | undefined, snapped: false };
+          const targetLoc = snap.point ?? loc;
 
-        const added = await addLeafAt(document, parentId, targetLoc);
-        // Seed the flap from where the leaf was *drawn*, and the partner's from
-        // the reflection of where this one landed — see `seedFlapFromDrawing`.
-        const primaryDocument =
-          added.createdId != null && targetLoc
-            ? await seedFlapFromDrawing(
-                added.document,
-                added.createdId,
-                targetLoc,
-                symmetry,
-                snap.snapped
+          const added = await addLeafAt(document, parentId, targetLoc);
+          // Seed the flap from where the leaf was *drawn*, and the partner's from
+          // the reflection of where this one landed — see `seedFlapFromDrawing`.
+          const primaryDocument =
+            added.createdId != null && targetLoc
+              ? await seedFlapFromDrawing(
+                  added.document,
+                  added.createdId,
+                  targetLoc,
+                  symmetry,
+                  snap.snapped
+                )
+              : added.document;
+          const primary = { document: primaryDocument, createdId: added.createdId };
+          const mirrorParentId = mirrorBpTreeVertexId(
+            tree,
+            symmetry.pairs,
+            axis,
+            parentId,
+            BP_TREE_SYMMETRY_TOLERANCE
+          );
+          const shouldMirror = Boolean(
+            primary.createdId != null && targetLoc && !snap.snapped && mirrorParentId != null
+          );
+          if (!shouldMirror || primary.createdId == null || mirrorParentId == null || !targetLoc) {
+            // Keep the parent selected so the next click adds another sibling —
+            // see addOristudioBpTreeLeaf.
+            return primary.document;
+          }
+          const mirror = await addLeafAt(
+            primary.document,
+            mirrorParentId,
+            reflectPointAcrossSymmetryAxis(targetLoc, axis)
+          );
+          let next = mirror.document;
+          if (mirror.createdId != null) {
+            const pairs = addBpTreeSymmetryPair(
+              selectOristudioBpSymmetry(get(), designId).pairs,
+              primary.createdId,
+              mirror.createdId
+            );
+            set(
+              patchBoxPleatDesign(
+                get(),
+                { symmetry: { ...selectOristudioBpSymmetry(get(), designId), pairs } },
+                designId
               )
-            : added.document;
-        const primary = { document: primaryDocument, createdId: added.createdId };
-        const mirrorParentId = mirrorBpTreeVertexId(
-          tree,
-          symmetry.pairs,
-          axis,
-          parentId,
-          BP_TREE_SYMMETRY_TOLERANCE
-        );
-        const shouldMirror = Boolean(
-          primary.createdId != null && targetLoc && !snap.snapped && mirrorParentId != null
-        );
-        if (!shouldMirror || primary.createdId == null || mirrorParentId == null || !targetLoc) {
-          // Keep the parent selected so the next click adds another sibling —
-          // see addOristudioBpTreeLeaf.
-          return primary.document;
-        }
-        const mirror = await addLeafAt(
-          primary.document,
-          mirrorParentId,
-          reflectPointAcrossSymmetryAxis(targetLoc, axis)
-        );
-        let next = mirror.document;
-        if (mirror.createdId != null) {
-          const pairs = addBpTreeSymmetryPair(
-            selectOristudioBpSymmetry(get(), designId).pairs,
-            primary.createdId,
-            mirror.createdId
-          );
-          set(
-            patchBoxPleatDesign(
-              get(),
-              { symmetry: { ...selectOristudioBpSymmetry(get(), designId), pairs } },
-              designId
-            )
-          );
-          next = await seedPartnerFlap(next, primary.createdId, mirror.createdId, symmetry);
-        }
-        return next;
-      }, { selection: { kind: 'bp-vertex', id: parentId } });
+            );
+            next = await seedPartnerFlap(next, primary.createdId, mirror.createdId, symmetry);
+          }
+          return next;
+        },
+        { selection: { kind: 'bp-vertex', id: parentId } }
+      );
     },
 
     moveOristudioBpTreeVerticesWithSymmetry: async (updates, dragging = false) => {
@@ -1039,16 +1065,15 @@ export const createOristudioBpSlice: WorkspaceSliceCreator<OristudioBpSlice> = (
       // ids at once rather than deleting one and then refusing the other.
       const symmetry = selectOristudioBpSymmetry(get());
       const tree = selectOristudioBpDocument(get())?.snapshot.tree;
-      const ids =
-        tree
-          ? bpTreeDeleteIdsWithSymmetry(
-              tree,
-              symmetry.pairs,
-              { loc: symmetry.loc, angle: symmetry.angle },
-              id,
-              BP_TREE_SYMMETRY_TOLERANCE
-            )
-          : [id];
+      const ids = tree
+        ? bpTreeDeleteIdsWithSymmetry(
+            tree,
+            symmetry.pairs,
+            { loc: symmetry.loc, angle: symmetry.angle },
+            id,
+            BP_TREE_SYMMETRY_TOLERANCE
+          )
+        : [id];
       return runBpTreeMutation(
         ids.length > 1 ? 'Deleted mirrored BP nodes' : 'Deleted BP node',
         (document) =>
@@ -1077,8 +1102,7 @@ export const createOristudioBpSlice: WorkspaceSliceCreator<OristudioBpSlice> = (
         // as well is what let this and the TreeMaker path drift into two
         // spellings of one operation.
         const payload = await kind.sendToEdit(await requireActiveBpHandle(), {
-          editGridDivisions:
-            get().oristudioCpDocument?.document.crease_pattern.grid.grid_size ?? 0,
+          editGridDivisions: get().oristudioCpDocument?.document.crease_pattern.grid.grid_size ?? 0,
           title: 'box-pleat',
           includeCircles,
         });
@@ -1111,7 +1135,8 @@ export const createOristudioBpSlice: WorkspaceSliceCreator<OristudioBpSlice> = (
       // reusing the same mirroring the drag path uses.
       const symmetry = selectOristudioBpSymmetry(get(), designId);
       const mirrorsEdge =
-        bpMirrorPartnerId(vertices[0], designId) !== null || bpMirrorPartnerId(vertices[1], designId) !== null;
+        bpMirrorPartnerId(vertices[0], designId) !== null ||
+        bpMirrorPartnerId(vertices[1], designId) !== null;
       const label = mirrorsEdge ? 'Set mirrored BP edge length' : 'Set BP edge length';
       return runBpTreeMutation(label, async (document) => {
         const applyEdge = async (
@@ -1125,7 +1150,7 @@ export const createOristudioBpSlice: WorkspaceSliceCreator<OristudioBpSlice> = (
           for (const update of updates) {
             current = await moveRuntimeOristudioBpTreeVertex(update.id, update.loc, {
               activeSurface: 'tree',
-              });
+            });
           }
           return current;
         };
@@ -1137,8 +1162,20 @@ export const createOristudioBpSlice: WorkspaceSliceCreator<OristudioBpSlice> = (
         const tree = document.snapshot.tree;
         const axis: SymmetryAxis = { loc: symmetry.loc, angle: symmetry.angle };
         const [a, b] = vertices;
-        const mirrorA = mirrorBpTreeVertexId(tree, symmetry.pairs, axis, a, BP_TREE_SYMMETRY_TOLERANCE);
-        const mirrorB = mirrorBpTreeVertexId(tree, symmetry.pairs, axis, b, BP_TREE_SYMMETRY_TOLERANCE);
+        const mirrorA = mirrorBpTreeVertexId(
+          tree,
+          symmetry.pairs,
+          axis,
+          a,
+          BP_TREE_SYMMETRY_TOLERANCE
+        );
+        const mirrorB = mirrorBpTreeVertexId(
+          tree,
+          symmetry.pairs,
+          axis,
+          b,
+          BP_TREE_SYMMETRY_TOLERANCE
+        );
         const mirroredUpdates = buildMirroredBpTreeUpdates(
           tree,
           symmetry.pairs,
@@ -1329,7 +1366,7 @@ export const createOristudioBpSlice: WorkspaceSliceCreator<OristudioBpSlice> = (
           const reference = before.flaps.find((flap) => flap.id === ids[0]);
           const onAxis =
             reference && bpIsSelfMirrored(reference.id, designId)
-              ? constrainBpFlapMoveToAxis(reference, loc, before.sheet, symmetry) ?? loc
+              ? (constrainBpFlapMoveToAxis(reference, loc, before.sheet, symmetry) ?? loc)
               : loc;
           // A paired flap stays in its own half: crossing the mirror would put it
           // on top of its own reflection. Only the component across the axis is
@@ -1353,7 +1390,9 @@ export const createOristudioBpSlice: WorkspaceSliceCreator<OristudioBpSlice> = (
           // engine clamps the group's translation against the sheet, and a mirror
           // built from the request would drift from the drawing by whatever the
           // clamp took off.
-          const landed = new Map(moved.snapshot.packing.flaps.map((flap) => [flap.id, flap.anchor]));
+          const landed = new Map(
+            moved.snapshot.packing.flaps.map((flap) => [flap.id, flap.anchor])
+          );
           const mirrored = buildMirroredBpFlapMoves({
             tree: document.snapshot.tree,
             pairs: symmetry.pairs,
@@ -1504,8 +1543,12 @@ export const createOristudioBpSlice: WorkspaceSliceCreator<OristudioBpSlice> = (
         // The sheet resized and every flap moved, so the old camera is framing
         // nothing useful. Ask the packing pane to re-fit.
         set({
-      ...patchBoxPleatDesign(get(), { viewportFitRequestId: selectOristudioBpViewportFitRequestId(get(), designId) + 1 
-      }, designId),});
+          ...patchBoxPleatDesign(
+            get(),
+            { viewportFitRequestId: selectOristudioBpViewportFitRequestId(get(), designId) + 1 },
+            designId
+          ),
+        });
         return 'applied';
       }
       return cancelled ? 'cancelled' : 'failed';
@@ -1538,7 +1581,10 @@ export const createOristudioBpSlice: WorkspaceSliceCreator<OristudioBpSlice> = (
       recordSymmetryHistory('Pair with mirror');
       set({
         ...patchBoxPleatDesign(get(), {
-          symmetry: { ...symmetry, pairs: addBpTreeSymmetryPair(symmetry.pairs, vertexId, partner) },
+          symmetry: {
+            ...symmetry,
+            pairs: addBpTreeSymmetryPair(symmetry.pairs, vertexId, partner),
+          },
         }),
         dirty: true,
       });

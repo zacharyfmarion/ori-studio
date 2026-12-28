@@ -11,7 +11,7 @@ import type {
   OristudioCpFoldedFigureEntry,
   OristudioCpFoldedFigureModel,
 } from '../../engine/oristudioCpTypes';
-import { defaultFolded3dCamera, folded3dFrameRadius } from './folded3dCamera';
+import { defaultFolded3dCamera, folded3dFrameRadius } from '../../paper3d/folded3dCamera';
 import { project3dScene } from './folded3dReproject';
 import { setFolded3dRenderModel, resetFolded3dRenderModels } from './folded3dRenderModels';
 import {
@@ -25,7 +25,7 @@ import { useFolded3dOrbitFigures } from './useFolded3dOrbitFigures';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '__fixtures__');
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '../../paper3d/__fixtures__');
 const RENDER_MODEL: OristudioCpFolded3dRenderModel = JSON.parse(
   readFileSync(join(FIXTURES, 'hinge_90.rendermodel.json'), 'utf8')
 );

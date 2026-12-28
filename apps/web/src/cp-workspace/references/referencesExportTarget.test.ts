@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { PaperScene } from '../../lib/paper/paperScene';
 import { DEFAULT_PAPER_STYLE, type PaperStyle } from '../../lib/paper/paperStyle';
 import { PT_PER_CSS_PX, PT_PER_MM } from '../../lib/paper/paperSvg';
-import { DEFAULT_PAPER_EXPORT_SETTINGS, type PaperExportSettings } from '../../lib/paperExportSettings';
+import {
+  DEFAULT_PAPER_EXPORT_SETTINGS,
+  type PaperExportSettings,
+} from '../../lib/paperExportSettings';
 import { paperPresetRows } from '../../lib/paperPresetRows';
 import {
   createPaperExportSession,
@@ -27,7 +30,10 @@ import {
 } from '../../lib/stepDiagram/diagramInk';
 import type { PaperExportTarget } from '../../paperExport/paperExportTarget';
 import { diagramScenePaintStyle } from './diagramToPaperScene';
-import type { StepDiagramModel, StepDiagramPrimitive } from '../../lib/stepDiagram/stepDiagramModel';
+import type {
+  StepDiagramModel,
+  StepDiagramPrimitive,
+} from '../../lib/stepDiagram/stepDiagramModel';
 import { referencesExportTarget, stepDiagramExportTarget } from './referencesExportTarget';
 import {
   referencesStepDiagramMarks,
@@ -79,7 +85,10 @@ function stepDiagram(): StepDiagramModel {
   const page = planStepScene(sequence, model, 2).pageDiagram!;
   return {
     ...page,
-    primitives: [...page.primitives, { kind: 'label', at: [-230, 230], text: 'A', style: 'action' }],
+    primitives: [
+      ...page.primitives,
+      { kind: 'label', at: [-230, 230], text: 'A', style: 'action' },
+    ],
   };
 }
 
@@ -421,10 +430,7 @@ describe('referencesExportTarget', () => {
   it('builds each page from its own step, and keys it by the page', async () => {
     const first = stepDiagram();
     const second: StepDiagramModel = { ...first, primitives: first.primitives.slice(0, 3) };
-    const exported = target({ mirrored: false, lineWidth: 1, showAux: null }, [
-      first,
-      second,
-    ]);
+    const exported = target({ mirrored: false, lineWidth: 1, showAux: null }, [first, second]);
     expect(exported.pages).toMatchObject({
       current: 0,
       title: 'Export all steps',
@@ -434,7 +440,11 @@ describe('referencesExportTarget', () => {
         { label: 'Step 2', fileStem: '2 step 2' },
       ],
     });
-    const input = paperExportSceneInput(exported, DEFAULT_PAPER_STYLE, DEFAULT_PAPER_EXPORT_SETTINGS);
+    const input = paperExportSceneInput(
+      exported,
+      DEFAULT_PAPER_STYLE,
+      DEFAULT_PAPER_EXPORT_SETTINGS
+    );
     expect(exported.sceneKey({ ...input, page: 1 })).not.toBe(exported.sceneKey(input));
     const [one, two] = await Promise.all([
       exported.buildScene(input),
@@ -452,7 +462,11 @@ describe('referencesExportTarget', () => {
   it('offers both marks, keys its scene by them, and builds a page without the ones that are off', async () => {
     const exported = target({ mirrored: false, lineWidth: 1, showAux: null });
     expect(exported.marks).toEqual(['letters', 'highlights']);
-    const input = paperExportSceneInput(exported, DEFAULT_PAPER_STYLE, DEFAULT_PAPER_EXPORT_SETTINGS);
+    const input = paperExportSceneInput(
+      exported,
+      DEFAULT_PAPER_STYLE,
+      DEFAULT_PAPER_EXPORT_SETTINGS
+    );
     const keys = new Set(
       [
         { letters: true, highlights: true },
@@ -464,10 +478,18 @@ describe('referencesExportTarget', () => {
     expect(keys.size).toBe(4);
 
     const lettered = await exported.buildScene(input);
-    const bare = await exported.buildScene({ ...input, marks: { letters: false, highlights: true } });
+    const bare = await exported.buildScene({
+      ...input,
+      marks: { letters: false, highlights: true },
+    });
     const style = paperExportStyle(exported, 'export-style', paperPresetRows([]));
     const page = (scene: PaperScene) =>
-      paintPaperExport(exported, scene, style, paperExportPage(exported, DEFAULT_PAPER_EXPORT_SETTINGS)).svg;
+      paintPaperExport(
+        exported,
+        scene,
+        style,
+        paperExportPage(exported, DEFAULT_PAPER_EXPORT_SETTINGS)
+      ).svg;
     expect(page(lettered!)).toContain('>A<');
     expect(page(bare!)).not.toContain('>A<');
   });
@@ -495,8 +517,15 @@ describe('referencesExportTarget', () => {
       zipStem: 'Crane steps',
       exportStyle: DEFAULT_PAPER_STYLE,
     });
-    const input = paperExportSceneInput(exported, DEFAULT_PAPER_STYLE, DEFAULT_PAPER_EXPORT_SETTINGS);
-    const scenes = await Promise.all([exported.buildScene(input), exported.buildScene({ ...input, page: 1 })]);
+    const input = paperExportSceneInput(
+      exported,
+      DEFAULT_PAPER_STYLE,
+      DEFAULT_PAPER_EXPORT_SETTINGS
+    );
+    const scenes = await Promise.all([
+      exported.buildScene(input),
+      exported.buildScene({ ...input, page: 1 }),
+    ]);
     const page = paperExportPage(exported, DEFAULT_PAPER_EXPORT_SETTINGS);
     const alone = paintPaperExport(exported, scenes[0]!, DEFAULT_PAPER_STYLE, page);
     const set = paperScenesOnOneCrop(scenes as PaperScene[]).map((scene) =>
@@ -504,7 +533,10 @@ describe('referencesExportTarget', () => {
     );
     // The sheet is the page's first path: its corners, in any order.
     const sheetCorners = (svg: string) =>
-      svg.match(/<path d="M([^"Z]+)Z"/)![1]!.split('L').sort();
+      svg
+        .match(/<path d="M([^"Z]+)Z"/)![1]!
+        .split('L')
+        .sort();
     for (const each of set) {
       expect(each.widthPt).toBeCloseTo(alone.widthPt, 6);
       expect(sheetCorners(each.svg)).toEqual(sheetCorners(alone.svg));
@@ -538,7 +570,10 @@ describe('stepDiagramExportTarget', () => {
     expect(flat.surface).toBe('folded-flat');
     const input = paperExportSceneInput(flat, DEFAULT_PAPER_STYLE, DEFAULT_PAPER_EXPORT_SETTINGS);
     // An arrow pen is no field of a folded figure's, so it is not in that key; it is in a step's.
-    const arrows = { ...DEFAULT_PAPER_STYLE, arrows: { ...DEFAULT_PAPER_STYLE.arrows, color: '#ff0000' } };
+    const arrows = {
+      ...DEFAULT_PAPER_STYLE,
+      arrows: { ...DEFAULT_PAPER_STYLE.arrows, color: '#ff0000' },
+    };
     expect(flat.sceneKey({ ...input, style: arrows })).toBe(flat.sceneKey(input));
     const step = exportOf('references');
     expect(step.sceneKey({ ...input, style: arrows })).not.toBe(step.sceneKey(input));
@@ -601,7 +636,10 @@ describe('a step’s marks on the page', () => {
    */
   async function pageAt(mm: number, extra: readonly StepDiagramPrimitive[] = [RING]) {
     const diagram = stepDiagram();
-    const extended: StepDiagramModel = { ...diagram, primitives: [...diagram.primitives, ...extra] };
+    const extended: StepDiagramModel = {
+      ...diagram,
+      primitives: [...diagram.primitives, ...extra],
+    };
     const exported = target({ mirrored: false, lineWidth: LINE_WIDTH, showAux: null }, [extended]);
     const options = { ...DEFAULT_PAPER_EXPORT_SETTINGS, sheet: { mm } };
     const scene = await exported.buildScene(paperExportSceneInput(exported, STYLE, options));
@@ -626,7 +664,10 @@ describe('a step’s marks on the page', () => {
       const { page, markup, scale } = await pageAt(mm);
       // The paper alone takes the sheet size.
       const [sheet] = elements(page, 'path');
-      const corners = sheet!.d!.replace(/^M|Z$/g, '').split('L').map((pair) => pair.split(',').map(Number));
+      const corners = sheet!
+        .d!.replace(/^M|Z$/g, '')
+        .split('L')
+        .map((pair) => pair.split(',').map(Number));
       const xs = corners.map(([x]) => x!);
       const ys = corners.map(([, y]) => y!);
       expect(Math.max(...xs) - Math.min(...xs), `${mm} mm`).toBeCloseTo(mm * PT_PER_MM, 1);
@@ -643,7 +684,10 @@ describe('a step’s marks on the page', () => {
       );
       expect(arrows.length, `${mm} mm`).toBeGreaterThan(0);
       for (const arrow of arrows) {
-        expect(Number(arrow['stroke-width']) * scale, `${mm} mm`).toBeCloseTo(STYLE.arrows.width, 6);
+        expect(Number(arrow['stroke-width']) * scale, `${mm} mm`).toBeCloseTo(
+          STYLE.arrows.width,
+          6
+        );
       }
       // A letter and its halo, and a ring, are what they are on screen; the
       // ring's stroke is three quarters of the arrow's pen.

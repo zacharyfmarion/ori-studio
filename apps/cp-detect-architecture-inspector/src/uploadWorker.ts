@@ -142,7 +142,7 @@ async function ensureManifest(manifestUrl: string): Promise<CpDetectModelManifes
 }
 
 async function ensureVertexRefinerManifest(
-  manifestUrl: string,
+  manifestUrl: string
 ): Promise<CpVertexRefinerModelManifest> {
   if (!vertexRefinerManifestPromise || vertexRefinerManifestKey !== manifestUrl) {
     vertexRefinerManifestKey = manifestUrl;
@@ -160,7 +160,7 @@ async function ensureVertexRefinerManifest(
 async function ensureSession(
   manifest: CpDetectModelManifest,
   manifestUrl: string,
-  options: CpDetectWorkerRunOptions = {},
+  options: CpDetectWorkerRunOptions = {}
 ): Promise<CpDetectSessionRuntime> {
   configureOrtRuntime();
   const modelUrl = options.modelUrl ?? resolveModelUrl(manifest.model.url, manifestUrl);
@@ -185,7 +185,7 @@ async function ensureSession(
 async function ensureVertexRefinerSession(
   manifest: CpVertexRefinerModelManifest,
   manifestUrl: string,
-  options: CpDetectWorkerRunOptions = {},
+  options: CpDetectWorkerRunOptions = {}
 ): Promise<CpDetectSessionRuntime> {
   configureOrtRuntime();
   const modelUrl =
@@ -200,15 +200,13 @@ async function ensureVertexRefinerSession(
     return vertexRefinerSessionPromise;
   }
   vertexRefinerSessionKey = key;
-  vertexRefinerSessionPromise = createSessionRuntime(modelUrl, requestedProvider).catch(
-    (error) => {
-      if (vertexRefinerSessionKey === key) {
-        vertexRefinerSessionKey = null;
-        vertexRefinerSessionPromise = null;
-      }
-      throw error;
-    },
-  );
+  vertexRefinerSessionPromise = createSessionRuntime(modelUrl, requestedProvider).catch((error) => {
+    if (vertexRefinerSessionKey === key) {
+      vertexRefinerSessionKey = null;
+      vertexRefinerSessionPromise = null;
+    }
+    throw error;
+  });
   return vertexRefinerSessionPromise;
 }
 
@@ -226,7 +224,7 @@ function configureOrtRuntime(): void {
 
 async function createSessionRuntime(
   modelUrl: string,
-  requestedProvider: CpDetectExecutionProvider,
+  requestedProvider: CpDetectExecutionProvider
 ): Promise<CpDetectSessionRuntime> {
   const webgpuAvailable = hasWebGpu();
   let fallbackReason: string | undefined;
@@ -234,7 +232,7 @@ async function createSessionRuntime(
     const startedAt = performance.now();
     try {
       const session = await enqueueOrtOperation(() =>
-        ort.InferenceSession.create(modelUrl, sessionOptions(provider)),
+        ort.InferenceSession.create(modelUrl, sessionOptions(provider))
       );
       return {
         session,
@@ -267,7 +265,7 @@ function hasWebGpu(): boolean {
 
 function providerCandidates(
   requestedProvider: CpDetectExecutionProvider,
-  webgpuAvailable: boolean,
+  webgpuAvailable: boolean
 ): ActiveExecutionProvider[] {
   if (requestedProvider === 'wasm') return ['wasm'];
   if (requestedProvider === 'webgpu') return ['webgpu'];
@@ -282,7 +280,7 @@ function resolveModelUrl(modelUrl: string, manifestUrl: string): string {
 async function ensureModelPresent(
   manifest: { model: { url: string } },
   manifestUrl: string,
-  modelUrlOverride?: string,
+  modelUrlOverride?: string
 ): Promise<void> {
   const modelUrl = modelUrlOverride ?? resolveModelUrl(manifest.model.url, manifestUrl);
   if (modelPresencePromise && modelPresenceKey === modelUrl) return modelPresencePromise;
@@ -300,7 +298,7 @@ async function ensureModelPresent(
 async function ensureVertexRefinerModelPresent(
   manifest: CpVertexRefinerModelManifest,
   manifestUrl: string,
-  modelUrlOverride?: string,
+  modelUrlOverride?: string
 ): Promise<void> {
   const modelUrl = modelUrlOverride ?? resolveModelUrl(manifest.model.url, manifestUrl);
   if (vertexRefinerModelPresencePromise && vertexRefinerModelPresenceKey === modelUrl) {
@@ -353,7 +351,7 @@ async function denseInferenceForImage(image: ImageData, options: CpDetectWorkerR
       },
     },
     image,
-    manifest,
+    manifest
   );
   return {
     ...inference,
@@ -367,10 +365,9 @@ async function denseInferenceForImage(image: ImageData, options: CpDetectWorkerR
 async function vertexRefinerForImage(
   image: ImageData,
   options: CpDetectWorkerRunOptions,
-  denseOutputs?: CpDetectDenseOutputs,
+  denseOutputs?: CpDetectDenseOutputs
 ) {
-  const manifestUrl =
-    options.vertexRefinerManifestUrl ?? DEFAULT_CP_VERTEX_REFINER_MANIFEST_URL;
+  const manifestUrl = options.vertexRefinerManifestUrl ?? DEFAULT_CP_VERTEX_REFINER_MANIFEST_URL;
   const manifest = await ensureVertexRefinerManifest(manifestUrl);
   const sessionRuntime = await ensureVertexRefinerSession(manifest, manifestUrl, options);
   return runVertexRefinerOnImage(
@@ -403,7 +400,7 @@ async function vertexRefinerForImage(
       batchSize: options.vertexRefinerBatchSize,
       debug: true,
       runtime: sessionRuntime.runtime,
-    },
+    }
   );
 }
 
@@ -411,10 +408,11 @@ function cpDetectSessionFromOrt(session: ort.InferenceSession): CpDetectOnnxSess
   return {
     inputNames: session.inputNames,
     async run(feeds) {
-      return enqueueOrtOperation(() =>
-        session.run(feeds as Parameters<ort.InferenceSession['run']>[0]) as Promise<
-          Record<string, unknown>
-        >,
+      return enqueueOrtOperation(
+        () =>
+          session.run(feeds as Parameters<ort.InferenceSession['run']>[0]) as Promise<
+            Record<string, unknown>
+          >
       );
     },
   };
@@ -424,10 +422,11 @@ function vertexRefinerSessionFromOrt(session: ort.InferenceSession): VertexRefin
   return {
     inputNames: session.inputNames,
     async run(feeds) {
-      return enqueueOrtOperation(() =>
-        session.run(feeds as Parameters<ort.InferenceSession['run']>[0]) as Promise<
-          Record<string, unknown>
-        >,
+      return enqueueOrtOperation(
+        () =>
+          session.run(feeds as Parameters<ort.InferenceSession['run']>[0]) as Promise<
+            Record<string, unknown>
+          >
       );
     },
   };
@@ -437,7 +436,7 @@ function enqueueOrtOperation<T>(operation: () => Promise<T>): Promise<T> {
   const run = ortOperationQueue.then(operation, operation);
   ortOperationQueue = run.then(
     () => undefined,
-    () => undefined,
+    () => undefined
   );
   return run;
 }
@@ -477,16 +476,11 @@ const api = {
   },
 
   async verifyVertexRefinerAssets(
-    options: CpDetectWorkerRunOptions = {},
+    options: CpDetectWorkerRunOptions = {}
   ): Promise<CpVertexRefinerModelManifest> {
-    const manifestUrl =
-      options.vertexRefinerManifestUrl ?? DEFAULT_CP_VERTEX_REFINER_MANIFEST_URL;
+    const manifestUrl = options.vertexRefinerManifestUrl ?? DEFAULT_CP_VERTEX_REFINER_MANIFEST_URL;
     const manifest = await ensureVertexRefinerManifest(manifestUrl);
-    await ensureVertexRefinerModelPresent(
-      manifest,
-      manifestUrl,
-      options.vertexRefinerModelUrl,
-    );
+    await ensureVertexRefinerModelPresent(manifest, manifestUrl, options.vertexRefinerModelUrl);
     const sessionRuntime = await ensureVertexRefinerSession(manifest, manifestUrl, options);
     const cropSize = manifest.inference.crop_size;
     const inputChannels = manifest.inference.input_channels;
@@ -499,39 +493,38 @@ const api = {
       },
       new Float32Array(inputChannels * cropSize * cropSize),
       manifest,
-      sessionRuntime.runtime,
+      sessionRuntime.runtime
     );
     return manifest;
   },
 
   async autoRectifyImage(image: ImageData, imageSize = 1024): Promise<CpDetectRectifiedImage> {
     await ensureWasmReady();
-    return rectifyFromWasm(cp_detect_auto_rectify_rgba(
-      imageDataBytes(image),
-      image.width,
-      image.height,
-      imageSize,
-    ));
+    return rectifyFromWasm(
+      cp_detect_auto_rectify_rgba(imageDataBytes(image), image.width, image.height, imageSize)
+    );
   },
 
   async manualRectifyImage(
     image: ImageData,
     quad: CpDetectQuad,
-    imageSize = 1024,
+    imageSize = 1024
   ): Promise<CpDetectRectifiedImage> {
     await ensureWasmReady();
-    return rectifyFromWasm(cp_detect_manual_rectify_rgba(
-      imageDataBytes(image),
-      image.width,
-      image.height,
-      imageSize,
-      JSON.stringify(quad),
-    ));
+    return rectifyFromWasm(
+      cp_detect_manual_rectify_rgba(
+        imageDataBytes(image),
+        image.width,
+        image.height,
+        imageSize,
+        JSON.stringify(quad)
+      )
+    );
   },
 
   async runUploadedInspector(
     image: ImageData,
-    options: UploadedInspectorRunOptions = {},
+    options: UploadedInspectorRunOptions = {}
   ): Promise<UploadedInspectorRunBundle> {
     await ensureWasmReady();
     const runId = `upload-${Date.now()}`;
@@ -541,15 +534,14 @@ const api = {
       options.vertexRefinerFrame ?? paperFrameFromRectificationReport(options.rectificationReport);
     const proposalMode = effectiveVertexRefinerProposalMode(options);
     const needsDenseForVertexRefiner =
-      junctionSource === 'vertex-refiner-v3' &&
-      proposalMode === 'dense-junction-regions';
+      junctionSource === 'vertex-refiner-v3' && proposalMode === 'dense-junction-regions';
     const [inference, vertexRefiner] = needsDenseForVertexRefiner
       ? await (async () => {
           const dense = await denseInferenceForImage(image, options);
           const refined = await vertexRefinerForImage(
             image,
             { ...options, vertexRefinerFrame },
-            dense.outputs,
+            dense.outputs
           );
           return [dense, refined] as const;
         })()
@@ -560,9 +552,10 @@ const api = {
             : null,
         ]);
     const outputBundle = Object.fromEntries(
-      CP_DETECT_OUTPUT_KEYS
-        .filter((key) => inference.outputs[key])
-        .map((key) => [key, inference.outputs[key].data]),
+      CP_DETECT_OUTPUT_KEYS.filter((key) => inference.outputs[key]).map((key) => [
+        key,
+        inference.outputs[key].data,
+      ])
     );
     const vertexRefinerDebug = vertexRefiner
       ? {
@@ -579,10 +572,10 @@ const api = {
           merged_vertex_count: vertexRefiner.merged_vertices.length,
           proposals: vertexRefiner.proposals,
           raw_vertices: vertexRefiner.raw_vertices.map((vertex, rawVertexId) =>
-            decorateRawVertex(vertex, rawVertexId, vertexRefiner.merge_debug.raw_to_merged),
+            decorateRawVertex(vertex, rawVertexId, vertexRefiner.merge_debug.raw_to_merged)
           ),
           merged_vertices: vertexRefiner.merged_vertices.map((vertex, mergedVertexId) =>
-            decorateMergedVertex(vertex, mergedVertexId, vertexRefiner.merge_debug.raw_to_merged),
+            decorateMergedVertex(vertex, mergedVertexId, vertexRefiner.merge_debug.raw_to_merged)
           ),
           raw_to_merged: vertexRefiner.merge_debug.raw_to_merged,
           merge_clusters: vertexRefiner.merge_debug.clusters,
@@ -617,7 +610,7 @@ const api = {
       }),
       imageDataBytes(image),
       image.width,
-      image.height,
+      image.height
     ) as UploadedInspectorRunBundle;
     if (vertexRefinerDebug) {
       bundle.stages.stage0.vertex_refiner = vertexRefinerDebug;
@@ -639,7 +632,7 @@ const api = {
 
   async getVertexRefinerCropDebug(
     runId: string,
-    cropIndex: number,
+    cropIndex: number
   ): Promise<VertexRefinerCropDebugResponse> {
     const result = vertexRefinerDebugRuns.get(runId);
     if (!result?.debug) {
@@ -659,7 +652,7 @@ expose(api);
 function decorateRawVertex(
   vertex: VertexRefinerImageResult['raw_vertices'][number],
   rawVertexId: number,
-  assignments: readonly VertexRefinerRawMergeAssignment[],
+  assignments: readonly VertexRefinerRawMergeAssignment[]
 ) {
   const assignment = assignments.find((entry) => entry.raw_vertex_id === rawVertexId);
   return {
@@ -675,7 +668,7 @@ function decorateRawVertex(
 function decorateMergedVertex(
   vertex: VertexRefinerMergedVertex,
   mergedVertexId: number,
-  assignments: readonly VertexRefinerRawMergeAssignment[],
+  assignments: readonly VertexRefinerRawMergeAssignment[]
 ) {
   return {
     ...vertex,
@@ -689,7 +682,7 @@ function decorateMergedVertex(
 function buildVertexRefinerCropDebug(
   runId: string,
   result: VertexRefinerImageResult,
-  cropIndex: number,
+  cropIndex: number
 ): VertexRefinerCropDebugResponse {
   const cropSize = result.inference.input.crop_size;
   const proposal = result.proposals[cropIndex];
@@ -704,7 +697,7 @@ function buildVertexRefinerCropDebug(
     y_max: originY + cropSize,
   };
   const assignmentsByRawId = new Map(
-    result.merge_debug.raw_to_merged.map((assignment) => [assignment.raw_vertex_id, assignment]),
+    result.merge_debug.raw_to_merged.map((assignment) => [assignment.raw_vertex_id, assignment])
   );
   const rawVertices = result.raw_vertices
     .map((vertex, rawVertexId) => ({ vertex, rawVertexId }))
@@ -725,7 +718,7 @@ function buildVertexRefinerCropDebug(
   const supportedMergedIds = new Set(
     rawVertices
       .map((vertex) => vertex.merged_vertex_id)
-      .filter((mergedVertexId): mergedVertexId is number => typeof mergedVertexId === 'number'),
+      .filter((mergedVertexId): mergedVertexId is number => typeof mergedVertexId === 'number')
   );
   const mergedVertices = result.merged_vertices
     .map((vertex, mergedVertexId) => ({ vertex, mergedVertexId }))
@@ -742,8 +735,14 @@ function buildVertexRefinerCropDebug(
         local_y: vertex.y - originY,
       };
     });
-  const clusterIds = new Set(rawVertices.map((vertex) => vertex.cluster_id).filter((clusterId): clusterId is number => typeof clusterId === 'number'));
-  const mergeClusters = result.merge_debug.clusters.filter((cluster) => clusterIds.has(cluster.cluster_id));
+  const clusterIds = new Set(
+    rawVertices
+      .map((vertex) => vertex.cluster_id)
+      .filter((clusterId): clusterId is number => typeof clusterId === 'number')
+  );
+  const mergeClusters = result.merge_debug.clusters.filter((cluster) =>
+    clusterIds.has(cluster.cluster_id)
+  );
   return {
     schema: 'oristudio/cp-detect-v3-crop-debug/v1',
     run_id: runId,
@@ -756,16 +755,13 @@ function buildVertexRefinerCropDebug(
     raw_vertices: rawVertices,
     merged_vertices: mergedVertices,
     raw_to_merged: result.merge_debug.raw_to_merged.filter((assignment) =>
-      rawVertices.some((vertex) => vertex.raw_vertex_id === assignment.raw_vertex_id),
+      rawVertices.some((vertex) => vertex.raw_vertex_id === assignment.raw_vertex_id)
     ),
     merge_clusters: mergeClusters,
   };
 }
 
-function vertexRefinerInputMaps(
-  result: VertexRefinerImageResult,
-  cropIndex: number,
-): MapPayload[] {
+function vertexRefinerInputMaps(result: VertexRefinerImageResult, cropIndex: number): MapPayload[] {
   if (!result.debug) return [];
   const cropSize = result.inference.input.crop_size;
   const inputChannels = result.manifest.inference.input_channels;
@@ -778,13 +774,18 @@ function vertexRefinerInputMaps(
       name.replaceAll('_', ' '),
       cropSize,
       cropSize,
-      result.debug?.crop_tensor.subarray(cropOffset + channel * cropArea, cropOffset + (channel + 1) * cropArea) ?? new Float32Array(cropArea),
-    ),
+      result.debug?.crop_tensor.subarray(
+        cropOffset + channel * cropArea,
+        cropOffset + (channel + 1) * cropArea
+      ) ?? new Float32Array(cropArea)
+    )
   );
 }
 
 function vertexRefinerInputChannelNames(manifest: CpVertexRefinerModelManifest): string[] {
-  const names = Array.from(manifest.inference.input_channel_names ?? VERTEX_REFINER_INPUT_CHANNEL_NAMES);
+  const names = Array.from(
+    manifest.inference.input_channel_names ?? VERTEX_REFINER_INPUT_CHANNEL_NAMES
+  );
   while (names.length < manifest.inference.input_channels) {
     names.push(`input_channel_${names.length}`);
   }
@@ -793,12 +794,20 @@ function vertexRefinerInputChannelNames(manifest: CpVertexRefinerModelManifest):
 
 function vertexRefinerOutputMaps(
   result: VertexRefinerImageResult,
-  cropIndex: number,
+  cropIndex: number
 ): MapPayload[] {
   const cropSize = result.inference.input.crop_size;
   const maps: MapPayload[] = [];
   maps.push(
-    tensorChannelMap('output:vertex_heatmap', 'vertex heatmap', result.inference.outputs.vertex_heatmap, cropIndex, 0, cropSize, sigmoid),
+    tensorChannelMap(
+      'output:vertex_heatmap',
+      'vertex heatmap',
+      result.inference.outputs.vertex_heatmap,
+      cropIndex,
+      0,
+      cropSize,
+      sigmoid
+    ),
     tensorChannelMap(
       'output:boundary_contact_heatmap',
       'boundary contact heatmap',
@@ -806,23 +815,78 @@ function vertexRefinerOutputMaps(
       cropIndex,
       0,
       cropSize,
-      sigmoid,
+      sigmoid
     ),
-    tensorChannelMap('output:offset_dx', 'offset dx', result.inference.outputs.vertex_offset, cropIndex, 0, cropSize),
-    tensorChannelMap('output:offset_dy', 'offset dy', result.inference.outputs.vertex_offset, cropIndex, 1, cropSize),
-    offsetMagnitudeMap(result.inference.outputs.vertex_offset, cropIndex, cropSize),
+    tensorChannelMap(
+      'output:offset_dx',
+      'offset dx',
+      result.inference.outputs.vertex_offset,
+      cropIndex,
+      0,
+      cropSize
+    ),
+    tensorChannelMap(
+      'output:offset_dy',
+      'offset dy',
+      result.inference.outputs.vertex_offset,
+      cropIndex,
+      1,
+      cropSize
+    ),
+    offsetMagnitudeMap(result.inference.outputs.vertex_offset, cropIndex, cropSize)
   );
   VERTEX_KIND_NAMES.forEach((name, channel) => {
-    maps.push(softmaxChannelMap(`output:vertex_kind:${name}`, `kind ${name}`, result.inference.outputs.vertex_kind, cropIndex, channel, cropSize));
+    maps.push(
+      softmaxChannelMap(
+        `output:vertex_kind:${name}`,
+        `kind ${name}`,
+        result.inference.outputs.vertex_kind,
+        cropIndex,
+        channel,
+        cropSize
+      )
+    );
   });
   for (let channel = 0; channel < (result.inference.outputs.degree.dims[1] ?? 0); channel += 1) {
-    maps.push(softmaxChannelMap(`output:degree:${channel}`, `degree ${channel}`, result.inference.outputs.degree, cropIndex, channel, cropSize));
+    maps.push(
+      softmaxChannelMap(
+        `output:degree:${channel}`,
+        `degree ${channel}`,
+        result.inference.outputs.degree,
+        cropIndex,
+        channel,
+        cropSize
+      )
+    );
   }
   BOUNDARY_SIDE_NAMES.forEach((name, channel) => {
-    maps.push(softmaxChannelMap(`output:boundary_side:${name}`, `side ${name}`, result.inference.outputs.boundary_side, cropIndex, channel, cropSize));
+    maps.push(
+      softmaxChannelMap(
+        `output:boundary_side:${name}`,
+        `side ${name}`,
+        result.inference.outputs.boundary_side,
+        cropIndex,
+        channel,
+        cropSize
+      )
+    );
   });
-  for (let channel = 0; channel < (result.inference.outputs.incident_rays.dims[1] ?? 0); channel += 1) {
-    maps.push(tensorChannelMap(`output:incident_ray:${channel}`, `ray bin ${channel}`, result.inference.outputs.incident_rays, cropIndex, channel, cropSize, sigmoid));
+  for (
+    let channel = 0;
+    channel < (result.inference.outputs.incident_rays.dims[1] ?? 0);
+    channel += 1
+  ) {
+    maps.push(
+      tensorChannelMap(
+        `output:incident_ray:${channel}`,
+        `ray bin ${channel}`,
+        result.inference.outputs.incident_rays,
+        cropIndex,
+        channel,
+        cropSize,
+        sigmoid
+      )
+    );
   }
   return maps;
 }
@@ -834,7 +898,7 @@ function tensorChannelMap(
   cropIndex: number,
   channel: number,
   cropSize: number,
-  transform: (value: number) => number = (value) => value,
+  transform: (value: number) => number = (value) => value
 ): MapPayload {
   const area = cropSize * cropSize;
   const values = new Float32Array(area);
@@ -852,7 +916,7 @@ function softmaxChannelMap(
   tensor: CpDetectTensorData,
   cropIndex: number,
   channel: number,
-  cropSize: number,
+  cropSize: number
 ): MapPayload {
   const area = cropSize * cropSize;
   const channels = tensor.dims[1] ?? 1;
@@ -860,13 +924,21 @@ function softmaxChannelMap(
   for (let index = 0; index < area; index += 1) {
     let maxLogit = -Infinity;
     for (let nextChannel = 0; nextChannel < channels; nextChannel += 1) {
-      maxLogit = Math.max(maxLogit, tensor.data[cropIndex * channels * area + nextChannel * area + index] ?? 0);
+      maxLogit = Math.max(
+        maxLogit,
+        tensor.data[cropIndex * channels * area + nextChannel * area + index] ?? 0
+      );
     }
     let sum = 0;
     for (let nextChannel = 0; nextChannel < channels; nextChannel += 1) {
-      sum += Math.exp((tensor.data[cropIndex * channels * area + nextChannel * area + index] ?? 0) - maxLogit);
+      sum += Math.exp(
+        (tensor.data[cropIndex * channels * area + nextChannel * area + index] ?? 0) - maxLogit
+      );
     }
-    values[index] = Math.exp((tensor.data[cropIndex * channels * area + channel * area + index] ?? 0) - maxLogit) / Math.max(sum, 1e-9);
+    values[index] =
+      Math.exp(
+        (tensor.data[cropIndex * channels * area + channel * area + index] ?? 0) - maxLogit
+      ) / Math.max(sum, 1e-9);
   }
   return mapPayloadFromValues(id, label, cropSize, cropSize, values);
 }
@@ -874,7 +946,7 @@ function softmaxChannelMap(
 function offsetMagnitudeMap(
   tensor: CpDetectTensorData,
   cropIndex: number,
-  cropSize: number,
+  cropSize: number
 ): MapPayload {
   const area = cropSize * cropSize;
   const channels = tensor.dims[1] ?? 2;
@@ -885,7 +957,13 @@ function offsetMagnitudeMap(
     const dy = tensor.data[offset + area + index] ?? 0;
     values[index] = Math.hypot(dx, dy);
   }
-  return mapPayloadFromValues('output:offset_magnitude', 'offset magnitude', cropSize, cropSize, values);
+  return mapPayloadFromValues(
+    'output:offset_magnitude',
+    'offset magnitude',
+    cropSize,
+    cropSize,
+    values
+  );
 }
 
 function mapPayloadFromValues(
@@ -893,7 +971,7 @@ function mapPayloadFromValues(
   label: string,
   width: number,
   height: number,
-  values: Float32Array,
+  values: Float32Array
 ): MapPayload {
   let min = Infinity;
   let max = -Infinity;
@@ -908,7 +986,9 @@ function mapPayloadFromValues(
     max = 0;
   }
   const span = Math.max(max - min, 1e-9);
-  const scaled = Array.from(values, (value) => Math.round(255 * ((Number.isFinite(value) ? value : min) - min) / span));
+  const scaled = Array.from(values, (value) =>
+    Math.round((255 * ((Number.isFinite(value) ? value : min) - min)) / span)
+  );
   return {
     id,
     label,
@@ -925,7 +1005,7 @@ function sigmoid(value: number): number {
 }
 
 function effectiveVertexRefinerProposalMode(
-  options: CpDetectWorkerRunOptions,
+  options: CpDetectWorkerRunOptions
 ): NonNullable<CpDetectWorkerRunOptions['vertexRefinerProposalMode']> {
   return options.vertexRefinerProposalMode ?? CP_DETECT_DEFAULT_VERTEX_REFINER_PROPOSAL_MODE;
 }

@@ -41,7 +41,10 @@ describe.skipIf(!available)('paper positions over the local archive', () => {
     for (const entry of entries) {
       const positions = exploriPaperPositions(entry.tree, entry.cp, entry.packing);
       if (positions && positions.size === entry.tree.nodes.length) recovered += 1;
-      else declined.push(`${entry.N}${entry.symmetry[0]}.${entry.tilingId} (${entry.tree.nodes.length} nodes)`);
+      else
+        declined.push(
+          `${entry.N}${entry.symmetry[0]}.${entry.tilingId} (${entry.tree.nodes.length} nodes)`
+        );
     }
     const elapsed = performance.now() - started;
     console.log(
@@ -66,6 +69,8 @@ describe.skipIf(!available)('paper positions over the local archive', () => {
     }
     expect(missing).toEqual([]);
     expect(found).toEqual([]);
-    expect(entries.some((entry) => `${entry.N}${entry.symmetry[0]}.${entry.tilingId}` === '6b.1673')).toBe(true);
+    expect(
+      entries.some((entry) => `${entry.N}${entry.symmetry[0]}.${entry.tilingId}` === '6b.1673')
+    ).toBe(true);
   });
 });

@@ -1,16 +1,11 @@
-import type {
-  OristudioCpCustomLineType,
-  OristudioCpRgbColor,
-} from '../engine/oristudioCpTypes';
-import type {
-  OristudioCpCommandDefinition,
-  OristudioCpOperationId,
-} from './oristudioCpCommands';
+import type { OristudioCpCustomLineType, OristudioCpRgbColor } from '../engine/oristudioCpTypes';
+import type { OristudioCpCommandDefinition, OristudioCpOperationId } from './oristudioCpCommands';
 
 export type OristudioCpToolSettingGroup =
   | 'line-color'
   | 'angle-system'
   | 'lengthen-color-mode'
+  | 'solve-mode'
   | 'divide-mode'
   | 'division-count'
   | 'division-ratio'
@@ -65,6 +60,8 @@ export const ORISTUDIO_CP_LENGTHEN_COLOR_MODES: readonly OristudioCpLengthenColo
  * `LINE_SEGMENT_DIVISION_27` and `LINE_SEGMENT_RATIO_SET_28`.
  */
 export type OristudioCpDivideMode = 'count' | 'ratio';
+
+export const CP_SOLVE_MODES = ['three', 'add'] as const;
 
 export const ORISTUDIO_CP_DIVIDE_MODES: readonly OristudioCpDivideMode[] = ['count', 'ratio'];
 
@@ -144,6 +141,7 @@ export const ORISTUDIO_CP_SQUARE_LINE_TYPES: readonly OristudioCpSquareLineType[
 
 export interface OristudioCpToolOptions {
   lengthenColorMode: OristudioCpLengthenColorMode;
+  solveMode: (typeof CP_SOLVE_MODES)[number];
   divideMode: OristudioCpDivideMode;
   divisionCount: number;
   divisionRatio: OristudioCpRatioExpression;
@@ -180,6 +178,7 @@ export const DEFAULT_ORISTUDIO_CP_TOOL_OPTIONS: OristudioCpToolOptions = {
   // Lengthen by Same Color were two rail buttons, and `E` is in the adopted
   // single-key layout. The option is persisted, so this only decides first run.
   lengthenColorMode: 'same',
+  solveMode: 'three',
   divideMode: 'count',
   divisionCount: 2,
   divisionRatio: {
@@ -240,24 +239,15 @@ export const ORISTUDIO_CP_REPLACE_TARGET_LINE_TYPE_OPTIONS =
 export const ORISTUDIO_CP_RATIO_PRESETS = [
   {
     label: '1:1',
-    expression: ratioExpressionFromHalves(
-      { a: 1, b: 0, c: 0 },
-      { a: 1, b: 0, c: 0 }
-    ),
+    expression: ratioExpressionFromHalves({ a: 1, b: 0, c: 0 }, { a: 1, b: 0, c: 0 }),
   },
   {
     label: '1:2',
-    expression: ratioExpressionFromHalves(
-      { a: 1, b: 0, c: 0 },
-      { a: 2, b: 0, c: 0 }
-    ),
+    expression: ratioExpressionFromHalves({ a: 1, b: 0, c: 0 }, { a: 2, b: 0, c: 0 }),
   },
   {
     label: '2:1',
-    expression: ratioExpressionFromHalves(
-      { a: 2, b: 0, c: 0 },
-      { a: 1, b: 0, c: 0 }
-    ),
+    expression: ratioExpressionFromHalves({ a: 2, b: 0, c: 0 }, { a: 1, b: 0, c: 0 }),
   },
   {
     label: '1:sqrt(2)',
@@ -265,10 +255,7 @@ export const ORISTUDIO_CP_RATIO_PRESETS = [
   },
   {
     label: 'sqrt(2):1',
-    expression: ratioExpressionFromHalves(
-      { a: 0, b: 1, c: 2 },
-      { a: 1, b: 0, c: 0 }
-    ),
+    expression: ratioExpressionFromHalves({ a: 0, b: 1, c: 2 }, { a: 1, b: 0, c: 0 }),
   },
 ] as const;
 
@@ -317,6 +304,8 @@ const TOOL_SETTING_GROUPS_BY_OPERATION: Partial<
   // is present whichever way the mode currently resolves — and the operand
   // control below it (count vs ratio) swaps with the resolved operation, with no
   // conditional rendering in the panel.
+  VertexSolveFoldAngles: ['solve-mode'],
+  VertexAddCreaseAdjustFold: ['solve-mode', 'completion-stops'],
   LengthenCrease: ['lengthen-color-mode'],
   LengthenCreaseSameColor: ['lengthen-color-mode'],
   LineSegmentDivision: ['divide-mode', 'division-count'],
@@ -371,6 +360,7 @@ const TOOL_OPTION_KEYS_BY_GROUP: Partial<
 > = {
   'angle-system': ['angleSystemDivider', 'angleSystemAngles'],
   'lengthen-color-mode': ['lengthenColorMode'],
+  'solve-mode': ['solveMode'],
   'divide-mode': ['divideMode'],
   'division-count': ['divisionCount'],
   'division-ratio': ['divisionRatio'],
@@ -379,13 +369,7 @@ const TOOL_OPTION_KEYS_BY_GROUP: Partial<
   'erase-line-type': ['customLineType'],
   'fix-precision': ['fixPrecision', 'fixPrecisionUseBp', 'fixPrecisionUse22_5'],
   'polygon-corners': ['polygonCorners'],
-  square: [
-    'squareSize',
-    'squareSizeUnit',
-    'squareOrientation',
-    'squareAnchor',
-    'squareLineType',
-  ],
+  square: ['squareSize', 'squareSizeUnit', 'squareOrientation', 'squareAnchor', 'squareLineType'],
   'parallel-width': ['parallelWidth'],
   'candidate-choice': ['candidateIndex'],
   'completion-stops': ['foldableLineStopsOnAux'],
@@ -420,9 +404,10 @@ export function cpToolSettingGroupsForCommand(
   return command ? cpToolSettingGroupsForOperation(command.operationId) : [];
 }
 
-export function evaluateOrieditaRatioExpression(
-  expression: OristudioCpRatioExpression
-): { ratioS: number; ratioT: number } {
+export function evaluateOrieditaRatioExpression(expression: OristudioCpRatioExpression): {
+  ratioS: number;
+  ratioT: number;
+} {
   return {
     ratioS: evaluateRatioPart(expression.a, expression.b, expression.c),
     ratioT: evaluateRatioPart(expression.d, expression.e, expression.f),
@@ -451,9 +436,10 @@ export function ratioExpressionFromHalves(
   };
 }
 
-export function ratioHalvesFromExpression(
-  expression: OristudioCpRatioExpression
-): { left: OristudioCpRatioHalf; right: OristudioCpRatioHalf } {
+export function ratioHalvesFromExpression(expression: OristudioCpRatioExpression): {
+  left: OristudioCpRatioHalf;
+  right: OristudioCpRatioHalf;
+} {
   return {
     left: { a: expression.a, b: expression.b, c: expression.c },
     right: { a: expression.d, b: expression.e, c: expression.f },
@@ -471,9 +457,7 @@ export function formatOrieditaRatioHalf(half: OristudioCpRatioHalf): string {
   return `${formatOrieditaRatioNumber(a)} ${b < 0 ? '-' : '+'} ${radical}`;
 }
 
-export function parseOrieditaRatioHalfInput(
-  input: string
-): OristudioCpRatioHalf | null {
+export function parseOrieditaRatioHalfInput(input: string): OristudioCpRatioHalf | null {
   const normalized = input.trim().toLowerCase().replace(/\s+/g, '');
   if (normalized.length === 0) return null;
   const number = parseFiniteNumber(normalized);

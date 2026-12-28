@@ -99,9 +99,7 @@ export interface BpPackingSymmetryView {
    * anywhere. The move path enforces the same rule through
    * `constrainBpFlapGroupToAxisSides`.
    */
-  mirrorSideGuard:
-    | ((flap: OristudioBpFlap, candidate: BpFlapFootprintLike) => boolean)
-    | null;
+  mirrorSideGuard: ((flap: OristudioBpFlap, candidate: BpFlapFootprintLike) => boolean) | null;
   /** The selected flap, when it has a pair to break. Null means nothing to unpair. */
   unpairableId: number | null;
   unpair: (vertexId: number) => void;

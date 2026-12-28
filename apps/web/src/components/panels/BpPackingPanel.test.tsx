@@ -1,4 +1,8 @@
-import { patchBoxPleatDesign, selectOristudioBpSymmetry, singleBoxPleatDesignTab } from '../../store/workspaceStore/designTabs';
+import {
+  patchBoxPleatDesign,
+  selectOristudioBpSymmetry,
+  singleBoxPleatDesignTab,
+} from '../../store/workspaceStore/designTabs';
 import { selectOristudioBpSelection } from '../../store/workspaceStore/designTabs';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -155,16 +159,48 @@ function packingDocument(): OristudioBpDocumentState {
           },
         ],
         edges: [
-          { id: 1, vertices: [0, 1], length: 1, maxLength: null, isLeafEdge: true, dualRiverId: null },
-          { id: 2, vertices: [0, 2], length: 1, maxLength: null, isLeafEdge: false, dualRiverId: 1 },
+          {
+            id: 1,
+            vertices: [0, 1],
+            length: 1,
+            maxLength: null,
+            isLeafEdge: true,
+            dualRiverId: null,
+          },
+          {
+            id: 2,
+            vertices: [0, 2],
+            length: 1,
+            maxLength: null,
+            isLeafEdge: false,
+            dualRiverId: 1,
+          },
         ],
       },
       packing: {
         sheet,
         // minimal_repro_circle_issue.osf: two unit leaves whose flaps conflict.
         flaps: [
-          { id: 5, vertexId: 5, name: '', anchor: { x: 9, y: 8 }, width: 0, height: 0, radius: 1, constrained: true },
-          { id: 7, vertexId: 7, name: '', anchor: { x: 11, y: 6 }, width: 0, height: 0, radius: 1, constrained: true },
+          {
+            id: 5,
+            vertexId: 5,
+            name: '',
+            anchor: { x: 9, y: 8 },
+            width: 0,
+            height: 0,
+            radius: 1,
+            constrained: true,
+          },
+          {
+            id: 7,
+            vertexId: 7,
+            name: '',
+            anchor: { x: 11, y: 6 },
+            width: 0,
+            height: 0,
+            radius: 1,
+            constrained: true,
+          },
         ],
         rivers: [{ id: 1, edgeId: 2, vertices: [0, 2], width: 1 }],
         // Each flap's square of paper: its anchor grown by its radius.
@@ -311,9 +347,10 @@ function renderPacking(customize?: (document_: OristudioBpDocumentState) => void
     {
       ...useWorkspaceStore.getInitialState(),
       ...singleBoxPleatDesignTab({
-      document: document_,
-      selection: { kind: 'bp-none' }
-      })},
+        document: document_,
+        selection: { kind: 'bp-none' },
+      }),
+    },
     true
   );
   container = window.document.createElement('div');
@@ -703,7 +740,10 @@ describe('BP packing pane — a river is grabbed by its band', () => {
     act(() => {
       band?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
     });
-    expect(selectOristudioBpSelection(useWorkspaceStore.getState())).toEqual({ kind: 'bp-river', id: 1 });
+    expect(selectOristudioBpSelection(useWorkspaceStore.getState())).toEqual({
+      kind: 'bp-river',
+      id: 1,
+    });
   });
 
   it('selects the river when its contour is pressed', () => {
@@ -713,7 +753,10 @@ describe('BP packing pane — a river is grabbed by its band', () => {
     act(() => {
       contour?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
     });
-    expect(selectOristudioBpSelection(useWorkspaceStore.getState())).toEqual({ kind: 'bp-river', id: 1 });
+    expect(selectOristudioBpSelection(useWorkspaceStore.getState())).toEqual({
+      kind: 'bp-river',
+      id: 1,
+    });
   });
 
   /**
@@ -739,9 +782,9 @@ describe('BP packing pane — a river is grabbed by its band', () => {
     act(() => {
       band?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
     });
-    expect(
-      host.querySelector('.bp-packing-river-band-group')?.getAttribute('class')
-    ).toContain('bp-packing-river-band-group--selected');
+    expect(host.querySelector('.bp-packing-river-band-group')?.getAttribute('class')).toContain(
+      'bp-packing-river-band-group--selected'
+    );
   });
 
   /**
@@ -754,9 +797,7 @@ describe('BP packing pane — a river is grabbed by its band', () => {
     const inner = host.querySelector('[aria-label*="river"] .bp-packing-device-shade');
     expect(inner).toBeNull();
     expect(host.querySelectorAll('.bp-packing-device-shade')).toHaveLength(0);
-    expect(
-      host.querySelectorAll('.bp-packing-primitive-hit-polyline').length
-    ).toBeGreaterThan(0);
+    expect(host.querySelectorAll('.bp-packing-primitive-hit-polyline').length).toBeGreaterThan(0);
   });
 
   it('draws the band under every crease, gadget and flap', () => {
@@ -765,7 +806,11 @@ describe('BP packing pane — a river is grabbed by its band', () => {
     const bands = host.querySelector('.bp-packing-river-bands');
     expect(canvas).not.toBeNull();
     expect(bands).not.toBeNull();
-    for (const selector of ['.bp-packing-primitive', '.bp-packing-flaps', '.bp-packing-flap-shades']) {
+    for (const selector of [
+      '.bp-packing-primitive',
+      '.bp-packing-flaps',
+      '.bp-packing-flap-shades',
+    ]) {
       const later = canvas?.querySelector(selector);
       expect(later, selector).not.toBeNull();
       // SVG paints in document order, so "under" means "earlier".
@@ -921,8 +966,10 @@ describe('BP packing pane — Delete reaches the node delete', () => {
   it('hands Delete to edit.delete', () => {
     renderPacking();
     useWorkspaceStore.setState({
-      ...patchBoxPleatDesign(useWorkspaceStore.getState(), { selection: { kind: 'bp-vertex', id: 1 } 
-      }),});
+      ...patchBoxPleatDesign(useWorkspaceStore.getState(), {
+        selection: { kind: 'bp-vertex', id: 1 },
+      }),
+    });
     const menu = vi.fn();
     act(() => {
       handleShortcutRuntimeKeyDown(
@@ -1057,7 +1104,9 @@ describe('BP packing pane — a selected river gets a width pill', () => {
   function selectRiver() {
     act(() => {
       useWorkspaceStore.setState(
-        patchBoxPleatDesign(useWorkspaceStore.getState(), { selection: { kind: 'bp-river', id: 1 } })
+        patchBoxPleatDesign(useWorkspaceStore.getState(), {
+          selection: { kind: 'bp-river', id: 1 },
+        })
       );
     });
   }
@@ -1081,7 +1130,9 @@ describe('BP packing pane — a selected river gets a width pill', () => {
       useWorkspaceStore.setState({ setOristudioBpTreeEdgeLength: setEdgeLength });
     });
     selectRiver();
-    const increase = host.querySelectorAll('[role="group"][aria-label="River 1 width"] button')[1] as HTMLButtonElement;
+    const increase = host.querySelectorAll(
+      '[role="group"][aria-label="River 1 width"] button'
+    )[1] as HTMLButtonElement;
     act(() => increase.click());
     // Edge 2 runs from the root (8,8) to vertex 2 at (8,9), length 1. Stepping
     // to 2 pushes the child out along the direction it already points.

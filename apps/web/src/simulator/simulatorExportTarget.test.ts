@@ -10,16 +10,34 @@ const SCENE: PaperScene = {
   bounds: { minX: 0, minY: 0, maxX: 10, maxY: 10 },
   sheet: 10,
   items: [
-    { kind: 'face', face: 0, side: 'front', rings: [[[0, 0], [10, 0], [10, 10]]], shade: 1, hidden: false },
+    {
+      kind: 'face',
+      face: 0,
+      side: 'front',
+      rings: [
+        [
+          [0, 0],
+          [10, 0],
+          [10, 10],
+        ],
+      ],
+      shade: 1,
+      hidden: false,
+    },
   ],
 };
 
-const EXPORT_STYLE: PaperStyle = { ...DEFAULT_PAPER_STYLE, paper: { front: '#123456', back: '#654321' } };
+const EXPORT_STYLE: PaperStyle = {
+  ...DEFAULT_PAPER_STYLE,
+  paper: { front: '#123456', back: '#654321' },
+};
 
 function snapshot() {
   return {
     obj: { unavailableReason: null, build: vi.fn(async () => 'o frozen\n') },
-    scene: vi.fn(async (_options: SimulatorExportSceneOptions): Promise<PaperScene | null> => SCENE),
+    scene: vi.fn(
+      async (_options: SimulatorExportSceneOptions): Promise<PaperScene | null> => SCENE
+    ),
     release: vi.fn(),
   };
 }
@@ -53,13 +71,16 @@ function restyled(change: (style: PaperStyle) => Partial<PaperStyle>): PaperStyl
 }
 
 describe('simulatorExportTarget', () => {
-  it.each(['simulator', 'inline-simulation'] as const)('exports the captured OBJ for %s', async (surface) => {
-    const frozen = snapshot();
-    const target = targetOf({ snapshot: frozen, surface });
-    expect(target.obj).toBe(frozen.obj);
-    await expect(target.obj?.build()).resolves.toBe('o frozen\n');
-    expect(frozen.obj.build).toHaveBeenCalledTimes(1);
-  });
+  it.each(['simulator', 'inline-simulation'] as const)(
+    'exports the captured OBJ for %s',
+    async (surface) => {
+      const frozen = snapshot();
+      const target = targetOf({ snapshot: frozen, surface });
+      expect(target.obj).toBe(frozen.obj);
+      await expect(target.obj?.build()).resolves.toBe('o frozen\n');
+      expect(frozen.obj.build).toHaveBeenCalledTimes(1);
+    }
+  );
   it('is the view as captured: its surface, names and styles, one page that can bury faces', () => {
     const pins = { 'paper.back': '#abcdef' } as const;
     const target = targetOf({ surface: 'inline-simulation', pins });
@@ -82,8 +103,12 @@ describe('simulatorExportTarget', () => {
     const rebuilt = [
       input({ markHidden: true }),
       input({ style: restyled(({ light }) => ({ light: { ...light, enabled: false } })) }),
-      input({ style: restyled(({ light }) => ({ light: { ...light, azimuth: light.azimuth + 30 } })) }),
-      input({ style: restyled(({ light }) => ({ light: { ...light, elevation: light.elevation - 10 } })) }),
+      input({
+        style: restyled(({ light }) => ({ light: { ...light, azimuth: light.azimuth + 30 } })),
+      }),
+      input({
+        style: restyled(({ light }) => ({ light: { ...light, elevation: light.elevation - 10 } })),
+      }),
       input({ style: restyled(({ edges }) => ({ edges: { ...edges, width: 3 } })) }),
     ];
     for (const changed of rebuilt) expect(target.sceneKey(changed)).not.toBe(key);

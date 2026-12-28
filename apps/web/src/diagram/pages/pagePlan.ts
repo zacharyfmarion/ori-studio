@@ -16,11 +16,12 @@
  * **Rows** (flow). Each page is laid out for its own number of steps, but an
  * automatic last page for its capacity, so that a few steps left over keep a
  * full page's size. Its rows are the ones that print the largest pictures
- * ({@link flowShape}), held to an odd count on a left page that hands over at
- * its spine, so its last row ends there with its first row still read from
- * the top left. The steps are shared out over the rows as evenly as they go,
- * the extra ones on the first rows in reading order, so no row is longer than
- * the row before it (7 → 3 · 2 · 2, 12 on 5 rows → 3 · 3 · 2 · 2 · 2).
+ * ({@link flowShape}), held to an odd count on a page that hands the lane on
+ * ({@link handsLaneOn}), so its last row ends at the edge the lane leaves by
+ * with its first row still read from the left. The steps are shared out over
+ * the rows as evenly as they go, the extra ones on the first rows in reading
+ * order, so no row is longer than the row before it (7 → 3 · 2 · 2, 12 on 5
+ * rows → 3 · 3 · 2 · 2 · 2).
  *
  * Read from the page setup and the steps' page starts alone, never a step's
  * content or the title: typing never re-cuts a page.
@@ -29,8 +30,8 @@
  */
 import type { DiagramPageLayout, DiagramPageSetup, DiagramStep } from '../document/diagramDocument';
 import { PAGE_STEPS_RANGE } from '../document/pageRanges';
-import { flowPagePlan } from './flowLane';
-import { printPaper } from './printPaper';
+import { flowPagePlan, handsLaneOn } from './flowLane';
+import { printPaper, type PaperChoice } from './printPaper';
 
 /** The most of a cell's height its picture box takes: the rest is its number and its text. */
 export const PICTURE_HEIGHT_SHARE = 0.64;
@@ -87,7 +88,9 @@ export interface PlannedPage {
 }
 
 /** How many steps a page holds under a setup when it has no count of its own: a flow's steps per page, a grid's every cell. */
-export function pageCapacity(setup: Pick<DiagramPageSetup, 'layout' | 'stepsPerPage' | 'columns' | 'rows'>): number {
+export function pageCapacity(
+  setup: Pick<DiagramPageSetup, 'layout' | 'stepsPerPage' | 'columns' | 'rows'>
+): number {
   return setup.layout === 'flow' ? setup.stepsPerPage : setup.columns * setup.rows;
 }
 
@@ -98,16 +101,23 @@ export function pageCapacity(setup: Pick<DiagramPageSetup, 'layout' | 'stepsPerP
  */
 export function blockRows(setup: Pick<DiagramPageSetup, 'rows' | 'titleBlock'>): number {
   if (setup.rows < 2) return 0;
-  return Math.min(setup.rows - 1, Math.max(1, Math.round(setup.titleBlock.heightShare * setup.rows)));
+  return Math.min(
+    setup.rows - 1,
+    Math.max(1, Math.round(setup.titleBlock.heightShare * setup.rows))
+  );
 }
 
 /** Whether the first page has room for a title block: always in the flow; on a grid, two rows or more. */
-export function titleBlockFits(setup: Pick<DiagramPageSetup, 'layout' | 'rows' | 'titleBlock'>): boolean {
+export function titleBlockFits(
+  setup: Pick<DiagramPageSetup, 'layout' | 'rows' | 'titleBlock'>
+): boolean {
   return setup.layout === 'flow' || blockRows(setup) > 0;
 }
 
 /** Whether the first page carries the title block: turned on, and room for it. */
-export function hasTitleBlock(setup: Pick<DiagramPageSetup, 'layout' | 'rows' | 'titleBlock'>): boolean {
+export function hasTitleBlock(
+  setup: Pick<DiagramPageSetup, 'layout' | 'rows' | 'titleBlock'>
+): boolean {
   return setup.titleBlock.enabled && titleBlockFits(setup);
 }
 
@@ -124,8 +134,12 @@ export const TITLE_BLOCK_MOST_SHARE = 0.5;
  * block. Layout: page 1's area and its signature read it; its step count
  * does not, so page 1 keeps its steps and packs them smaller.
  */
-export function grownTitleBlockMm(setup: DiagramPageSetup, roomMm: number | undefined): number | null {
-  if (setup.layout !== 'flow' || !hasTitleBlock(setup) || roomMm === undefined || !(roomMm > 0)) return null;
+export function grownTitleBlockMm(
+  setup: DiagramPageSetup,
+  roomMm: number | undefined
+): number | null {
+  if (setup.layout !== 'flow' || !hasTitleBlock(setup) || roomMm === undefined || !(roomMm > 0))
+    return null;
   const { heightMm, marginMm } = printPaper(setup);
   const printable = heightMm - 2 * marginMm;
   const grown = Math.min(roomMm, TITLE_BLOCK_MOST_SHARE * printable);
@@ -155,7 +169,12 @@ export function defaultPageCapacity(setup: DiagramPageSetup, pageIndex: number):
  * on. Never less the header or the footer, so a title typed or page numbers
  * turned on never re-cut a page.
  */
-export function printableArea(setup: Pick<DiagramPageSetup, 'size' | 'orientation' | 'marginMm'>): { w: number; h: number } {
+export function printableArea(
+  setup: PaperChoice & Pick<DiagramPageSetup, 'orientation' | 'marginMm'>
+): {
+  w: number;
+  h: number;
+} {
   const { widthMm, heightMm, marginMm } = printPaper(setup);
   return { w: widthMm - 2 * marginMm, h: heightMm - 2 * marginMm };
 }
@@ -175,7 +194,10 @@ function pictureBox(columns: number, rows: number, area: { w: number; h: number 
  * Always the gutter a diagram with turns keeps, so a turn added or removed
  * never re-cuts a page. A landscape page takes wider rows than a portrait one.
  */
-export function flowShape(steps: number, area: { w: number; h: number }): { columns: number; rows: number } {
+export function flowShape(
+  steps: number,
+  area: { w: number; h: number }
+): { columns: number; rows: number } {
   const count = Math.max(1, Math.floor(steps));
   let best = { columns: 1, rows: count };
   let bestBox = -Infinity;
@@ -195,9 +217,10 @@ export function flowShape(steps: number, area: { w: number; h: number }): { colu
  * How many rows a flow page of `steps` steps is cut into on `area`:
  * {@link flowShape}'s, or where `odd`, the odd number of rows that prints the
  * largest pictures — each row as long as the steps shared out over the rows
- * make the longest, a tie going to fewer columns. A left page that hands over
- * at its spine takes an odd number, so its last row reads left to right into
- * the spine with its first row still starting at the top left.
+ * make the longest, a tie going to fewer columns. A page that hands the lane
+ * on takes an odd number, so its last row reads left to right to the edge the
+ * lane leaves by — the spine, or the outer edge at a page turn — with its
+ * first row still read from the left.
  */
 export function flowRows(steps: number, area: { w: number; h: number }, odd: boolean): number {
   if (!odd) return flowShape(steps, area).rows;
@@ -239,7 +262,10 @@ export function ownPageSteps(step: Pick<DiagramStep, 'pageSteps'>): number | nul
 }
 
 /** Whether a step starts a page because it asks to, under `layout`: its page break, or in the flow its own count. */
-export function asksForPage(step: Pick<DiagramStep, 'breakBefore' | 'pageSteps'>, layout: DiagramPageLayout): boolean {
+export function asksForPage(
+  step: Pick<DiagramStep, 'breakBefore' | 'pageSteps'>,
+  layout: DiagramPageLayout
+): boolean {
   return step.breakBefore || (layout === 'flow' && ownPageSteps(step) !== null);
 }
 
@@ -256,7 +282,12 @@ export function splitPages(steps: readonly PaginatedStep[], setup: DiagramPageSe
   steps.forEach((step, index) => {
     const own = flow ? ownPageSteps(step) : null;
     const current = pages.at(-1);
-    if (!current || step.breakBefore || own !== null || current.steps.length >= (current.own ?? defaultPageCapacity(setup, pages.length - 1))) {
+    if (
+      !current ||
+      step.breakBefore ||
+      own !== null ||
+      current.steps.length >= (current.own ?? defaultPageCapacity(setup, pages.length - 1))
+    ) {
       pages.push({ steps: [index], own });
     } else {
       current.steps.push(index);
@@ -294,9 +325,9 @@ export function paginate(steps: readonly PaginatedStep[], setup: DiagramPageSetu
     const capacity = page.own ?? defaultPageCapacity(setup, pageIndex);
     const last = pageIndex === pages.length - 1;
     const layoutCount = last ? capacity : page.steps.length;
-    // A left page handing over at its spine (`flowPagePlan`'s exit), which no row count changes.
-    const spine = flowPagePlan(pageIndex, pages.length, setup.firstPageSide, 1).exit === 'spine';
-    const rows = flowRows(layoutCount, area, spine);
+    // A page handing the lane on (`flowPagePlan`'s exit), which no row count changes.
+    const handsOn = handsLaneOn(flowPagePlan(pageIndex, pages.length, setup, 1));
+    const rows = flowRows(layoutCount, area, handsOn);
     const rowCounts = balancedRows(layoutCount, rows);
     return {
       steps: page.steps,

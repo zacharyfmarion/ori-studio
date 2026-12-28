@@ -18,9 +18,12 @@ import { useLayoutStore } from '../store/layoutStore';
 import { useSettingsStore, type SettingsTab } from '../store/settingsStore';
 import { useShortcutStore } from '../store/shortcutStore';
 import { useThemeStore } from '../store/themeStore';
+import { stubDevice, TABLET } from '../test/device';
+import { accessibleName, byRole, queryByRole } from '../test/roleQueries';
 import { applyTheme, DEFAULT_THEME, PRESET_THEMES } from '../themes';
 import { CommandDialogModal } from './CommandDialogModal';
 import { SettingsModal } from './SettingsModal';
+import { WINDOW_FULL_SCREEN_QUERY } from './ui/ModalFrame';
 import { TooltipProvider } from './ui/Tooltip';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -48,24 +51,33 @@ function findExactButton(label: string): HTMLButtonElement {
   return button as HTMLButtonElement;
 }
 
+/** The section on show, by its name: the sidebar has every section's on it. */
+function openSection(): string | null {
+  return container?.querySelector('[data-settings-section]')?.getAttribute('aria-label') ?? null;
+}
+
 function themeNamesForSection(rendered: HTMLElement, label: string): string[] {
-  const section = Array.from(rendered.querySelectorAll('.settings-section')).find((element) =>
-    element.querySelector('.settings-section__title')?.textContent?.includes(label)
-  );
-  expect(section).toBeDefined();
   // A theme card is a toggle button whose only text is the theme's name.
-  return Array.from(section?.querySelectorAll('button[aria-pressed]') ?? []).map(
+  return Array.from(byRole(rendered, 'region', label).querySelectorAll('button[aria-pressed]')).map(
     (element) => element.textContent ?? ''
   );
 }
 
+function shortcutRows(): HTMLElement[] {
+  return Array.from(container?.querySelectorAll<HTMLElement>('[data-shortcut-label]') ?? []);
+}
+
 function shortcutRowFor(label: string): HTMLElement {
-  const row = Array.from(container?.querySelectorAll('.settings-shortcuts__row') ?? []).find(
-    (element) =>
-      element.querySelector('.settings-shortcuts__copy span')?.textContent === label
-  );
+  const row = shortcutRows().find((element) => element.dataset.shortcutLabel === label);
   expect(row).toBeDefined();
   return row as HTMLElement;
+}
+
+/** The keys of a command, a button: pressing it records others. */
+function keysOf(label: string): HTMLButtonElement {
+  const keys = shortcutRowFor(label).querySelector<HTMLButtonElement>('[data-shortcut-keys]');
+  expect(keys).not.toBeNull();
+  return keys as HTMLButtonElement;
 }
 
 /**
@@ -96,14 +108,6 @@ function changedBindings(
   return [...after.keys()].filter((id) => before.get(id) !== after.get(id));
 }
 
-function toggleRowFor(label: string): HTMLElement {
-  const row = Array.from(container?.querySelectorAll('.settings-toggle-row') ?? []).find(
-    (element) => element.querySelector('.settings-toggle-row__label')?.textContent === label
-  );
-  expect(row).toBeDefined();
-  return row as HTMLElement;
-}
-
 /**
  * A row's switch. It is the shared `Toggle` (a Radix switch), so it renders a
  * `button[role="switch"]` with `aria-checked` rather than a checkbox — reading
@@ -111,9 +115,7 @@ function toggleRowFor(label: string): HTMLElement {
  * assertion pass for the wrong reason.
  */
 function rowSwitch(label: string): HTMLButtonElement {
-  const button = toggleRowFor(label).querySelector<HTMLButtonElement>('[role="switch"]');
-  expect(button).not.toBeNull();
-  return button as HTMLButtonElement;
+  return byRole(container!, 'switch', label) as HTMLButtonElement;
 }
 
 function rowChecked(label: string): boolean {
@@ -122,6 +124,7 @@ function rowChecked(label: string): boolean {
 
 const ORIEDITA_DEFAULTS_LABEL = 'Use Oriedita defaults';
 const WELCOME_LABEL = 'Show welcome screen on startup';
+const FOLD_LINES_LABEL = 'Draw fold lines automatically';
 const FOLD_WARNING_LABEL = 'Warn before folding a crease pattern with flat-foldability errors';
 const SUGGEST_DETECTION_LABEL = 'Suggest detecting crease patterns in images added to the canvas';
 const ANALYTICS_LABEL =
@@ -189,6 +192,15 @@ function typeInto(input: HTMLInputElement, value: string) {
   });
 }
 
+/** Whether the window is all of the screen, as on a phone. jsdom has no `matchMedia` of its own. */
+function stubPhone() {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query === WINDOW_FULL_SCREEN_QUERY,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+}
+
 function renderModal(tab?: SettingsTab, analyticsClient: PostHogClientLike | null = null) {
   useSettingsStore.getState().openSettings(tab);
   container = document.createElement('div');
@@ -228,16 +240,16 @@ afterEach(() => {
   container?.remove();
   root = null;
   container = null;
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe('SettingsModal', () => {
   it('opens on whichever tab is first in the list', () => {
     // Both production callers pass no tab, so this fallback is every real open.
-    // Asserted off the content header, not `textContent`: the sidebar puts every
-    // tab's name on the page regardless of which one is showing.
     const rendered = renderModal();
-    expect(rendered.querySelector('.settings-modal__header h2')?.textContent).toBe('General');
+    expect(openSection()).toBe('General');
+    expect(byRole(rendered, 'button', 'General').getAttribute('aria-current')).toBe('page');
   });
 
   it('holds every key while it is open, so the arrows that scroll it nudge nothing behind it', () => {
@@ -264,11 +276,18 @@ describe('SettingsModal', () => {
     expect(document.documentElement.getAttribute('data-theme-type')).toBe('light');
   });
 
-  it('opens the Paper tab on its own section, with the built-in presets', () => {
+  it('opens Paper on its own section, with the built-in styles', async () => {
     const rendered = renderModal('paper');
-    expect(rendered.querySelector('.settings-modal__header h2')?.textContent).toBe('Paper');
-    expect(rendered.querySelector('[data-testid="settings-paper"]')).not.toBeNull();
-    expect(rendered.textContent).toContain('Diagram');
+    expect(openSection()).toBe('Paper');
+    // It comes as a chunk of its own.
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
+    const styles = rendered.querySelectorAll<HTMLElement>('[data-paper-style]');
+    expect([...styles].map((card) => card.dataset.paperStyle)).toEqual([
+      'builtin:default',
+      'builtin:diagram',
+    ]);
   });
 
   it('counts the section it opens on, then each one picked', () => {
@@ -285,12 +304,47 @@ describe('SettingsModal', () => {
     expect(sections).toEqual([{ section: 'general' }, { section: 'paper' }]);
   });
 
-  it('opens the requested tab and can reset the layout', async () => {
+  it('names a workspace’s section after it', () => {
+    renderModal('workspace');
+    expect(openSection()).toBe('Edit Workspace');
+    act(() => findExactButton('Diagram Workspace').click());
+    expect(openSection()).toBe('Diagram Workspace');
+  });
+
+  it('goes to a section that is asked for while it is open', () => {
+    renderModal();
+    act(() => useSettingsStore.getState().openSettings('shortcuts'));
+    expect(openSection()).toBe('Shortcuts');
+  });
+
+  it('stays where it is when it is chosen again, as the Mac’s menu bar can', () => {
+    const rendered = renderModal('shortcuts');
+    act(() => byRole(rendered, 'button', 'Appearance').click());
+    act(() => useSettingsStore.getState().openSettings());
+    expect(openSection()).toBe('Appearance');
+  });
+
+  it('switches fold lines for new diagram steps, off until the author says', () => {
+    const client = stubPostHogClient();
+    renderModal('diagram', client);
+    client.capture.mockClear();
+    const said = () => useSettingsStore.getState().diagramAutoFoldLines;
+    expect([rowChecked(FOLD_LINES_LABEL), said()]).toEqual([false, null]);
+    act(() => rowSwitch(FOLD_LINES_LABEL).click());
+    expect([rowChecked(FOLD_LINES_LABEL), said()]).toEqual([true, true]);
+    act(() => rowSwitch(FOLD_LINES_LABEL).click());
+    expect([rowChecked(FOLD_LINES_LABEL), said()]).toEqual([false, false]);
+    expect(client.capture.mock.calls).toEqual([
+      ['diagram fold lines switched', { to: 'on', via: 'settings' }],
+      ['diagram fold lines switched', { to: 'off', via: 'settings' }],
+    ]);
+  });
+
+  it('can reset the layout, whichever workspace is open', async () => {
     const resetLayout = vi.fn();
     useLayoutStore.setState({ resetLayout });
 
-    const rendered = renderModal('workspace');
-    expect(rendered.textContent).toContain('Workspace');
+    const rendered = renderModal('general');
 
     act(() => {
       findButton('Reset Workspace Layout').click();
@@ -312,9 +366,9 @@ describe('SettingsModal', () => {
    * these default to on, so the pane must open showing that.
    */
   function expectSwitchRow(rendered: HTMLElement, label: string) {
-    const labelId = toggleRowFor(label).querySelector('.settings-toggle-row__label')?.id;
-    expect(labelId).toBeTruthy();
-    expect(rowSwitch(label).getAttribute('aria-labelledby')).toBe(labelId);
+    const copy = document.getElementById(rowSwitch(label).getAttribute('aria-labelledby')!);
+    expect(copy?.textContent).toBe(label);
+    expect(copy?.closest('[data-settings-row]')?.contains(rowSwitch(label))).toBe(true);
     expect(rowChecked(label)).toBe(true);
     expect(rendered.querySelectorAll('input[type="checkbox"]')).toHaveLength(0);
   }
@@ -325,7 +379,7 @@ describe('SettingsModal', () => {
     // Startup, the detection suggestion in Models, and Privacy. Updates sits
     // between them but renders nothing off the desktop build, so it
     // contributes no control here.
-    expect(rendered.querySelectorAll('.settings-toggle-row [role="switch"]')).toHaveLength(3);
+    expect(rendered.querySelectorAll('[data-settings-row] [role="switch"]')).toHaveLength(3);
     for (const label of [WELCOME_LABEL, SUGGEST_DETECTION_LABEL, ANALYTICS_LABEL]) {
       expectSwitchRow(rendered, label);
     }
@@ -335,10 +389,10 @@ describe('SettingsModal', () => {
     const rendered = renderModal('workspace');
 
     // Only Folding is left here now that Startup and Privacy moved to General.
-    // The scroll gesture below it is a two-way *named* choice, so it stays a
-    // radio group — a switch would have to drop one of the two labels.
-    expect(rendered.querySelectorAll('.settings-toggle-row [role="switch"]')).toHaveLength(1);
-    expect(rendered.querySelectorAll('input[type="radio"]')).toHaveLength(2);
+    // The scroll gesture below it is a two-way *named* choice, so it is one
+    // control with both names — a switch would have to drop one of the two.
+    expect(rendered.querySelectorAll('[data-settings-row] [role="switch"]')).toHaveLength(1);
+    expect(byRole(rendered, 'group', 'Scrolling').querySelectorAll('button')).toHaveLength(2);
     expectSwitchRow(rendered, FOLD_WARNING_LABEL);
   });
 
@@ -366,11 +420,8 @@ describe('SettingsModal', () => {
     // And the copy is still a hit target, which is what the `<label>` checkbox
     // this replaced gave for free.
     act(() => {
-      (
-        toggleRowFor(FOLD_WARNING_LABEL).querySelector(
-          '.settings-toggle-row__label'
-        ) as HTMLElement
-      ).click();
+      const copy = rowSwitch(FOLD_WARNING_LABEL).getAttribute('aria-labelledby')!;
+      document.getElementById(copy)!.click();
     });
 
     expect(useSettingsStore.getState().foldWarningEnabled).toBe(true);
@@ -402,46 +453,43 @@ describe('SettingsModal', () => {
   it('reflects and updates the crease-pattern scroll preference', () => {
     const rendered = renderModal('workspace');
 
-    const radios = Array.from(
-      rendered.querySelectorAll<HTMLInputElement>('input[name="cp-wheel-gesture"]')
-    );
-    expect(radios).toHaveLength(2);
-    const zoomRadio = radios.find((radio) => radio.value === 'zoom');
-    const panRadio = radios.find((radio) => radio.value === 'pan');
-    // Scroll-zooms is the default, and the pane must open showing that.
-    expect(zoomRadio?.checked).toBe(true);
-    expect(panRadio?.checked).toBe(false);
-    // The default leads the list rather than sitting under the alternative.
-    expect(radios[0]).toBe(zoomRadio);
+    const choices = () =>
+      Array.from(byRole(rendered, 'group', 'Scrolling').querySelectorAll('button')).map(
+        (choice) => [choice.textContent, choice.getAttribute('aria-pressed')]
+      );
+    // Scroll-zooms is the default, and the pane must open showing that. It leads
+    // the list rather than sitting after the alternative.
+    expect(choices()).toEqual([
+      ['Zooms', 'true'],
+      ['Pans', 'false'],
+    ]);
 
-    act(() => {
-      panRadio?.click();
-    });
-
+    act(() => findExactButton('Pans').click());
     expect(useSettingsStore.getState().cpWheelGesture).toBe('pan');
-    expect(panRadio?.checked).toBe(true);
+    expect(choices()).toEqual([
+      ['Zooms', 'false'],
+      ['Pans', 'true'],
+    ]);
 
-    act(() => {
-      zoomRadio?.click();
-    });
-
+    act(() => findExactButton('Zooms').click());
     expect(useSettingsStore.getState().cpWheelGesture).toBe('zoom');
   });
 
   it('dresses the snap radius as a settings row, not as an inspector-panel row', () => {
     // `FieldRow` is the panel idiom — indented, with a bottom divider and a
-    // smaller secondary label — and it reads as foreign inside this modal, which
-    // deliberately keeps its rows unboxed and flush with the section title.
+    // smaller secondary label — and it reads as foreign inside this window.
     const rendered = renderModal('workspace');
     const input = rendered.querySelector<HTMLInputElement>('input[aria-label="Snap radius"]');
-    const row = input?.closest('.settings-toggle-row');
+    const row = input?.closest('[data-settings-row]');
 
-    expect(row).toBeTruthy();
     expect(input?.closest('[data-field-row]')).toBeNull();
-    expect(row?.querySelector('.settings-toggle-row__label')?.textContent).toBe('Snap radius');
+    // Its label is a press away from the field, and says what the field is.
+    expect(row?.querySelector('label')?.textContent).toBe('Snap radius');
+    expect(row?.querySelector('label')?.htmlFor).toBe(input?.id);
     // The description belongs to the control, so it lives in the row rather than
-    // trailing after it where it reads as the next section's preamble.
-    expect(row?.querySelector('.settings-toggle-row__desc')?.textContent).toContain('400 across');
+    // trailing after it where it reads as the next section's preamble. It has the
+    // unit, which is the reason the number is not pixels.
+    expect(row?.textContent).toContain('400 across');
   });
 
   it('edits the crease-pattern snap radius and persists it', () => {
@@ -450,8 +498,6 @@ describe('SettingsModal', () => {
     const input = rendered.querySelector<HTMLInputElement>('input[aria-label="Snap radius"]');
     expect(input).not.toBeNull();
     expect(input?.value).toBe('10');
-    // The unit is the reason the number is not pixels, so the row has to say it.
-    expect(rendered.textContent).toContain('the paper is 400 across');
 
     typeInto(input as HTMLInputElement, '24');
     act(() => (input as HTMLInputElement).blur());
@@ -473,10 +519,9 @@ describe('SettingsModal', () => {
     expect(rendered.textContent).toContain('Save');
 
     const saveRow = shortcutRowFor('Save');
-    const capture = saveRow?.querySelector('.settings-shortcuts__capture') as HTMLButtonElement;
 
     act(() => {
-      capture.click();
+      keysOf('Save').click();
     });
     act(() => {
       window.dispatchEvent(
@@ -497,17 +542,14 @@ describe('SettingsModal', () => {
         key: 's',
       },
     ]);
-    expect(rendered.textContent).toMatch(/(Alt|Option)\+S/u);
+    expect(keysOf('Save').textContent).toMatch(/(Alt|Option)\+S/u);
 
-    const clear = saveRow?.querySelector('[aria-label="Clear Save shortcut"]') as HTMLButtonElement;
-    act(() => {
-      clear.click();
-    });
+    act(() => byRole(saveRow, 'button', 'Clear Save shortcut').click());
 
     expect(useShortcutStore.getState().overrides['file.save']).toBeNull();
-    expect(rendered.textContent).toContain('Unassigned');
+    expect(keysOf('Save').textContent).toBe('Not set');
 
-    const reset = saveRow?.querySelector('[aria-label="Reset Save shortcut"]') as HTMLButtonElement;
+    const reset = byRole(saveRow, 'button', 'Reset Save shortcut');
     expect(reset.getAttribute('title')).toBeNull();
     await act(async () => {
       reset.focus();
@@ -522,6 +564,97 @@ describe('SettingsModal', () => {
     expect(useShortcutStore.getState().overrides['file.save']).toBeUndefined();
   });
 
+  it('leaves the keyboard on a command’s keys once it has cleared or reset them', () => {
+    renderModal('shortcuts');
+    for (const verb of ['Clear', 'Reset']) {
+      const button = byRole(shortcutRowFor('Save'), 'button', `${verb} Save shortcut`);
+      act(() => {
+        button.focus();
+        button.click();
+      });
+      expect(document.activeElement).toBe(keysOf('Save'));
+    }
+  });
+
+  it('is read out with the command each row’s keys are for', () => {
+    renderModal('shortcuts');
+    expect(accessibleName(keysOf('Mountain'))).toBe('Mountain A');
+  });
+
+  it('empties its search on Escape, and closes on the next', () => {
+    renderModal('shortcuts');
+    const search = container!.querySelector<HTMLInputElement>('input[type="search"]')!;
+    const all = shortcutRows().length;
+    typeInto(search, 'mountain');
+    expect(shortcutRows().length).toBeLessThan(all);
+    const escape = () =>
+      act(() => {
+        search.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+        );
+      });
+    escape();
+    expect([search.value, shortcutRows().length]).toEqual(['', all]);
+    expect(useSettingsStore.getState().isSettingsOpen).toBe(true);
+    escape();
+    expect(useSettingsStore.getState().isSettingsOpen).toBe(false);
+  });
+
+  it('says what a changed row’s keys were, and nothing on the others', () => {
+    renderModal('shortcuts');
+    expect(container?.querySelectorAll('[data-changed]')).toHaveLength(0);
+    expect(shortcutRowFor('Mountain').textContent).not.toContain('default');
+
+    act(() => keysOf('Mountain').click());
+    pressChord({ key: 'j' });
+
+    expect(container?.querySelectorAll('[data-changed]')).toHaveLength(1);
+    expect(shortcutRowFor('Mountain').hasAttribute('data-changed')).toBe(true);
+    expect(shortcutRowFor('Mountain').textContent).toContain('default A');
+  });
+
+  it('lists only the commands that have keys, when asked', () => {
+    renderModal('shortcuts');
+    const empty = () => container?.querySelectorAll('[data-shortcut-keys][data-empty]').length;
+    expect(empty()).toBeGreaterThan(0);
+    const all = shortcutRows().length;
+
+    act(() => findExactButton('Assigned').click());
+    expect(findExactButton('Assigned').getAttribute('aria-pressed')).toBe('true');
+    expect(empty()).toBe(0);
+    expect(shortcutRows().length).toBeGreaterThan(0);
+
+    act(() => findExactButton('Assigned').click());
+    expect(shortcutRows()).toHaveLength(all);
+  });
+
+  // Row H5: Shift+G by default, right after Fold estimate (the one with G);
+  // the key runs it on the Edit canvas, and can be moved here like any other.
+  it('lists Fold with layer order… on Shift+G after Fold estimate, and rebinds it', () => {
+    renderModal('shortcuts');
+    const labels = shortcutRows().map((row) => row.dataset.shortcutLabel);
+    expect(labels[labels.indexOf('Fold estimate') + 1]).toBe('Fold with layer order…');
+    expect(keysOf('Fold with layer order…').textContent).toBe('Shift+G');
+    expect(
+      dispatch(['viewport', 'crease-pattern', 'global'], { key: 'G', shiftKey: true })
+    ).toEqual(['cp.action.fold-with-layer-order']);
+    // Only on the crease pattern: elsewhere the canvas's scope is not in the stack.
+    expect(dispatch(['viewport', 'global'], { key: 'G', shiftKey: true })).toEqual([]);
+
+    act(() => keysOf('Fold with layer order…').click());
+    pressChord({ key: 'k', altKey: true, shiftKey: true });
+
+    expect(useShortcutStore.getState().overrides['cp.action.fold-with-layer-order']).toEqual([
+      { alt: true, shift: true, key: 'k' },
+    ]);
+    expect(
+      dispatch(['viewport', 'crease-pattern', 'global'], { key: 'k', altKey: true, shiftKey: true })
+    ).toEqual(['cp.action.fold-with-layer-order']);
+    expect(
+      dispatch(['viewport', 'crease-pattern', 'global'], { key: 'G', shiftKey: true })
+    ).toEqual([]);
+  });
+
   /*
    * An armed capture installs a window-level keydown listener that consumes
    * every key in the whole application. These three pin the ways out of it,
@@ -531,8 +664,7 @@ describe('SettingsModal', () => {
    */
   it('stops capturing when the recorder loses focus', () => {
     const rendered = renderModal('shortcuts');
-    const saveRow = shortcutRowFor('Save');
-    const capture = saveRow?.querySelector('.settings-shortcuts__capture') as HTMLButtonElement;
+    const capture = keysOf('Save');
 
     act(() => {
       capture.focus();
@@ -556,10 +688,20 @@ describe('SettingsModal', () => {
     expect(rendered.textContent).toContain('Save');
   });
 
+  it('stops capturing when it is left in Safari too, where a press gives a button no focus', () => {
+    renderModal('shortcuts');
+    act(() => keysOf('Save').click());
+    expect(document.activeElement).toBe(keysOf('Save'));
+    act(() => keysOf('Mountain').click());
+    expect(keysOf('Save').hasAttribute('data-capturing')).toBe(false);
+    expect(keysOf('Mountain').hasAttribute('data-capturing')).toBe(true);
+    act(() => keysOf('Mountain').blur());
+    expect(container?.querySelector('[data-capturing]')).toBeNull();
+  });
+
   it('leaves a chord it refuses to the host that owns it', () => {
     renderModal('shortcuts');
-    const saveRow = shortcutRowFor('Save');
-    const capture = saveRow?.querySelector('.settings-shortcuts__capture') as HTMLButtonElement;
+    const capture = keysOf('Save');
 
     act(() => {
       capture.focus();
@@ -601,8 +743,7 @@ describe('SettingsModal', () => {
 
   it('answers a refused chord inside the row it was pressed on', () => {
     renderModal('shortcuts');
-    const saveRow = shortcutRowFor('Save');
-    const capture = saveRow?.querySelector('.settings-shortcuts__capture') as HTMLButtonElement;
+    const capture = keysOf('Save');
 
     act(() => {
       capture.focus();
@@ -616,15 +757,14 @@ describe('SettingsModal', () => {
 
     // In the row, not in a status line above a list that scrolls: the row is
     // where the user is looking, being the thing they just clicked.
-    const rowMessage = saveRow?.querySelector('.settings-shortcuts__rowMessage');
-    expect(rowMessage?.textContent).toContain('reserved');
-    expect(shortcutRowFor('Open...')?.querySelector('.settings-shortcuts__rowMessage')).toBeNull();
+    const messageIn = (label: string) => shortcutRowFor(label).querySelector('[role="alert"]');
+    expect(messageIn('Save')?.textContent).toContain('reserved');
+    expect(messageIn('Open...')).toBeNull();
   });
 
   it('offers to unbind the holder of a hard-taken chord, then does it', async () => {
     const rendered = renderModal('shortcuts');
-    const saveRow = shortcutRowFor('Save');
-    const capture = saveRow?.querySelector('.settings-shortcuts__capture') as HTMLButtonElement;
+    const capture = keysOf('Save');
 
     act(() => {
       capture.click();
@@ -645,7 +785,7 @@ describe('SettingsModal', () => {
     const { overrides } = useShortcutStore.getState();
     expect(overrides['file.save']).toEqual([{ primary: true, key: 'o' }]);
     expect(overrides['file.open']).toBeNull();
-    expect(shortcutRowFor('Open...').textContent).toContain('Unassigned');
+    expect(keysOf('Open...').textContent).toBe('Not set');
     // The chord has to reach Save through the real dispatcher, not merely be
     // written next to Save in the store.
     expect(dispatch(['global'], { key: 'o', ctrlKey: true })).toEqual(['file.save']);
@@ -653,8 +793,7 @@ describe('SettingsModal', () => {
 
   it('leaves both bindings alone when the unbind is cancelled', async () => {
     renderModal('shortcuts');
-    const saveRow = shortcutRowFor('Save');
-    const capture = saveRow?.querySelector('.settings-shortcuts__capture') as HTMLButtonElement;
+    const capture = keysOf('Save');
 
     act(() => {
       capture.click();
@@ -676,8 +815,7 @@ describe('SettingsModal', () => {
     // owns the keyboard. Those coexist by design, so offering to unbind one would
     // be offering to break something that works.
     renderModal('shortcuts');
-    const saveRow = shortcutRowFor('Save');
-    const capture = saveRow?.querySelector('.settings-shortcuts__capture') as HTMLButtonElement;
+    const capture = keysOf('Save');
 
     act(() => {
       capture.click();
@@ -696,11 +834,8 @@ describe('SettingsModal', () => {
     // was added — `findChordCoClaimant` knew only about `simulator`, so Save
     // capturing ArrowRight offered to unbind Next Step.
     renderModal('shortcuts');
-    const saveRow = shortcutRowFor('Save');
 
-    act(() => {
-      (saveRow.querySelector('.settings-shortcuts__capture') as HTMLButtonElement).click();
-    });
+    act(() => keysOf('Save').click());
     pressChord({ key: 'ArrowRight' });
 
     expect(useShortcutStore.getState().overrides['file.save']?.[0]?.key).toBe('arrowright');
@@ -714,11 +849,8 @@ describe('SettingsModal', () => {
     // answer — the very thing this prompt exists to prevent. Recompute precedes
     // Reset View in the registry, so capturing Home for Recompute kills it.
     renderModal('shortcuts');
-    const recomputeRow = shortcutRowFor('Recompute References');
 
-    act(() => {
-      (recomputeRow.querySelector('.settings-shortcuts__capture') as HTMLButtonElement).click();
-    });
+    act(() => keysOf('Recompute References').click());
     pressChord({ key: 'Home' });
 
     expect(useShortcutStore.getState().overrides['references.recompute']).toBeUndefined();
@@ -734,11 +866,8 @@ describe('SettingsModal', () => {
     // The direction the collision points in is not the user's business; the
     // question is who ends up owning the chord.
     const rendered = renderModal('shortcuts');
-    const mountainRow = shortcutRowFor('Mountain');
 
-    act(() => {
-      (mountainRow.querySelector('.settings-shortcuts__capture') as HTMLButtonElement).click();
-    });
+    act(() => keysOf('Mountain').click());
     pressChord({ key: 'm' });
 
     expect(useShortcutStore.getState().overrides['cp.action.line-type.mountain']).toBeUndefined();
@@ -761,7 +890,7 @@ describe('SettingsModal', () => {
       await Promise.resolve();
     });
 
-    expect(shortcutRowFor('Mirror Line').textContent).toContain('Unassigned');
+    expect(keysOf('Mirror Line').textContent).toBe('Not set');
     expect(rendered.textContent).not.toContain('already assigned');
     // And the chord reaches Mountain through the real dispatcher, rather than
     // the tool that used to answer it.
@@ -777,11 +906,8 @@ describe('SettingsModal', () => {
     // context. Nothing outranks the capture, so this is the same `conditional`
     // reading, and it has to ask all the same.
     renderModal('shortcuts');
-    const mountainRow = shortcutRowFor('Mountain');
 
-    act(() => {
-      (mountainRow.querySelector('.settings-shortcuts__capture') as HTMLButtonElement).click();
-    });
+    act(() => keysOf('Mountain').click());
     pressChord({ key: 's', ctrlKey: true });
 
     expect(document.body.textContent).toContain('Unbind Save?');
@@ -807,11 +933,8 @@ describe('SettingsModal', () => {
     // the change that matters, and the simulator binding is neither named nor
     // touched.
     renderModal('shortcuts');
-    const mountainRow = shortcutRowFor('Mountain');
 
-    act(() => {
-      (mountainRow.querySelector('.settings-shortcuts__capture') as HTMLButtonElement).click();
-    });
+    act(() => keysOf('Mountain').click());
     pressChord({ key: 'c' });
 
     expect(document.body.textContent).toContain('Unbind Flip Mountain/Valley?');
@@ -840,11 +963,8 @@ describe('SettingsModal', () => {
     // Delete. Offering to unbind Mountain here would be breaking a working
     // feature to settle a collision that never fires.
     renderModal('shortcuts');
-    const deleteRow = shortcutRowFor('Delete Selected Object');
 
-    act(() => {
-      (deleteRow.querySelector('.settings-shortcuts__capture') as HTMLButtonElement).click();
-    });
+    act(() => keysOf('Delete Selected Object').click());
     pressChord({ key: 'a' });
 
     expect(useShortcutStore.getState().overrides['viewport.delete']).toEqual([{ key: 'a' }]);
@@ -859,11 +979,8 @@ describe('SettingsModal', () => {
     // silently, until the user noticed the tool had stopped working. This capture
     // used to be waved through on the strength of a decline that never happens.
     renderModal('shortcuts');
-    const fitRow = shortcutRowFor('Fit To View');
 
-    act(() => {
-      (fitRow.querySelector('.settings-shortcuts__capture') as HTMLButtonElement).click();
-    });
+    act(() => keysOf('Fit To View').click());
     pressChord({ key: 'a' });
 
     expect(useShortcutStore.getState().overrides['viewport.fit']).toBeUndefined();
@@ -878,13 +995,7 @@ describe('SettingsModal', () => {
     // with no "Use anyway" button. Neither path had a way through.
     const rendered = renderModal('shortcuts');
 
-    act(() => {
-      (
-        shortcutRowFor('Foldable Line').querySelector(
-          '.settings-shortcuts__capture'
-        ) as HTMLButtonElement
-      ).click();
-    });
+    act(() => keysOf('Foldable Line').click());
     pressChord({ key: '5' });
 
     expect(rendered.textContent).not.toContain('already assigned');
@@ -930,13 +1041,7 @@ describe('SettingsModal', () => {
     // being reached. A declining blocker is transparent, not exempt.
     renderModal('shortcuts');
 
-    act(() => {
-      (
-        shortcutRowFor('Foldable Line').querySelector(
-          '.settings-shortcuts__capture'
-        ) as HTMLButtonElement
-      ).click();
-    });
+    act(() => keysOf('Foldable Line').click());
     pressChord({ key: 'delete' });
 
     expect(document.body.textContent).toContain('Unbind Delete');
@@ -948,8 +1053,7 @@ describe('SettingsModal', () => {
     // them, so a null would leave Mod+Z bound and the dialog would have promised
     // a change that cannot happen. Refusing is the honest answer.
     const rendered = renderModal('shortcuts');
-    const cutRow = shortcutRowFor('Cut');
-    const capture = cutRow?.querySelector('.settings-shortcuts__capture') as HTMLButtonElement;
+    const capture = keysOf('Cut');
 
     act(() => {
       capture.click();
@@ -969,11 +1073,8 @@ describe('SettingsModal', () => {
     // a tool and took Undo off the canvas without a word. Undo cannot be unbound
     // and must not be quietly overwritten either.
     const rendered = renderModal('shortcuts');
-    const foldRow = shortcutRowFor('Fold estimate');
 
-    act(() => {
-      (foldRow.querySelector('.settings-shortcuts__capture') as HTMLButtonElement).click();
-    });
+    act(() => keysOf('Fold estimate').click());
     pressChord({ key: 'z', ctrlKey: true });
 
     expect(useShortcutStore.getState().overrides).toEqual({});
@@ -983,7 +1084,7 @@ describe('SettingsModal', () => {
     ]);
   });
 
-  it("confirms the defaults switch with counts that match what changes", async () => {
+  it('confirms the defaults switch with counts that match what changes', async () => {
     const rendered = renderModal('shortcuts');
     expect(defaultsToggleChecked()).toBe(false);
     expect(rendered.textContent).toContain('Use Oriedita defaults');
@@ -1016,10 +1117,9 @@ describe('SettingsModal', () => {
       );
     }
 
-    // The list follows the source: Mountain is on M, and its Default column says so.
-    const mountainRow = shortcutRowFor('Mountain');
-    expect(mountainRow.querySelector('.settings-shortcuts__capture')?.textContent).toBe('M');
-    expect(mountainRow.querySelector('.settings-shortcuts__default')?.textContent).toBe('M');
+    // The list follows the source: Mountain is on M, and M is its default, not a change to it.
+    expect(keysOf('Mountain').textContent).toBe('M');
+    expect(shortcutRowFor('Mountain').hasAttribute('data-changed')).toBe(false);
     expect(defaultsToggleChecked()).toBe(true);
     // And so does the dispatcher, which is the half a Settings-only toggle misses.
     expect(dispatch(['crease-pattern', 'global'], { key: 'm' })).toEqual([
@@ -1092,9 +1192,9 @@ describe('SettingsModal', () => {
 
     // And the warning was earned: P reaches the customization, not the default
     // the confirmation counted as moving.
-    expect(getResolvedShortcuts('cp.action.perpendicular-draw', useShortcutStore.getState())).toEqual([
-      { key: 'p' },
-    ]);
+    expect(
+      getResolvedShortcuts('cp.action.perpendicular-draw', useShortcutStore.getState())
+    ).toEqual([{ key: 'p' }]);
     expect(dispatch(['crease-pattern', 'global'], { key: 'p' })).toEqual([
       'cp.action.line-type.mountain',
     ]);
@@ -1119,7 +1219,7 @@ describe('SettingsModal', () => {
       defaultsToggle().click();
     });
 
-    expect(document.querySelector('.simple-modal')).toBeNull();
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
     expect(useShortcutStore.getState().defaultsSource).toBe('oriedita');
     expect(changedBindings(before, effectiveKeymap())).toEqual([]);
   });
@@ -1146,23 +1246,52 @@ describe('SettingsModal', () => {
     useShortcutStore.setState({ defaultsSource: 'oriedita' });
     renderModal('shortcuts');
 
-    const mountainRow = shortcutRowFor('Mountain');
-    const capture = mountainRow.querySelector('.settings-shortcuts__capture') as HTMLButtonElement;
+    const capture = keysOf('Mountain');
     act(() => {
       capture.click();
     });
     pressChord({ key: 'j' });
-    expect(shortcutRowFor('Mountain').querySelector('.settings-shortcuts__capture')?.textContent).toBe('J');
+    expect(keysOf('Mountain').textContent).toBe('J');
+    expect(shortcutRowFor('Mountain').textContent).toContain('default M');
 
-    const reset = shortcutRowFor('Mountain').querySelector(
-      '[aria-label="Reset Mountain shortcut"]'
-    ) as HTMLButtonElement;
-    act(() => {
-      reset.click();
-    });
+    act(() => byRole(container!, 'button', 'Reset Mountain shortcut').click());
 
     // Back onto M, not onto the A the Ori Studio table ships.
-    expect(shortcutRowFor('Mountain').querySelector('.settings-shortcuts__capture')?.textContent).toBe('M');
+    expect(keysOf('Mountain').textContent).toBe('M');
+  });
+
+  it('takes the keyboard to its open section, keeps Tab inside, and hands it back as it closes', () => {
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    opener.focus();
+    renderModal('paper');
+    expect(document.activeElement).toBe(findExactButton('Paper'));
+
+    // Shift+Tab from its first control goes round to its last.
+    const first = byRole(container!, 'button', 'Close Settings');
+    act(() => first.focus());
+    act(() => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Tab',
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+    });
+    expect(container?.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(first);
+
+    act(() => useSettingsStore.getState().closeSettings());
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it('leaves the keyboard on the window where a finger opened it', () => {
+    stubDevice(TABLET);
+    renderModal('paper');
+    expect(document.activeElement).toBe(container?.querySelector('[role="document"]'));
   });
 
   it('closes on Escape', () => {
@@ -1175,12 +1304,24 @@ describe('SettingsModal', () => {
     expect(useSettingsStore.getState().isSettingsOpen).toBe(false);
   });
 
+  it('ends a recording on Escape, and stays open', () => {
+    renderModal('shortcuts');
+    act(() => keysOf('Save').click());
+    expect(keysOf('Save').textContent).toBe('Press keys');
+    const escape = () =>
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      });
+    escape();
+    expect(keysOf('Save').textContent).not.toBe('Press keys');
+    expect(useSettingsStore.getState().isSettingsOpen).toBe(true);
+    escape();
+    expect(useSettingsStore.getState().isSettingsOpen).toBe(false);
+  });
+
   it('lets the Oriedita import dialog own Escape, instead of closing Settings', () => {
-    // Both this modal and the import dialog listen for Escape on `window` in the
-    // capture phase, and the modal registers first — so the inner dialog cannot
-    // suppress it with stopPropagation. Before NestedDialogContext, Escape while
-    // reviewing an import tore down the whole Settings modal and dumped the user
-    // back into the app rather than back to the Shortcuts list.
+    // Escape while reviewing an import once tore down the whole of Settings and
+    // dumped the user back into the app rather than back to the Shortcuts list.
     const rendered = renderModal('shortcuts');
 
     act(() => {
@@ -1209,8 +1350,7 @@ describe('SettingsModal', () => {
     const rendered = renderModal('shortcuts');
     const before = { ...useShortcutStore.getState().overrides };
 
-    const stubRow = shortcutRowFor('Move calculated shape');
-    const capture = stubRow?.querySelector('.settings-shortcuts__capture') as HTMLButtonElement;
+    const capture = keysOf('Move calculated shape');
     act(() => {
       capture.click();
     });
@@ -1220,5 +1360,60 @@ describe('SettingsModal', () => {
     expect(useShortcutStore.getState().overrides).toEqual(before);
     // And nothing was taken from the binding that holds A today.
     expect(useShortcutStore.getState().overrides['cp.action.line-type.mountain']).toBeUndefined();
+  });
+});
+
+describe('Settings on a phone', () => {
+  beforeEach(stubPhone);
+
+  const heading = () => document.querySelector('[role="dialog"] [role="document"]')?.textContent;
+  const rows = () =>
+    Array.from(byRole(container!, 'navigation', 'Settings sections').querySelectorAll('button'));
+
+  it('opens on the list of its sections, with what each is set to', () => {
+    const client = stubPostHogClient();
+    const rendered = renderModal(undefined, client);
+    expect(openSection()).toBeNull();
+    expect(rows().map((row) => accessibleName(row))).toEqual([
+      'General',
+      'Appearance One Dark',
+      'Paper Default',
+      'Shortcuts',
+      'Edit Workspace',
+      'Diagram Workspace',
+    ]);
+    // None of them is the one on show, and there is nothing to go back to.
+    expect(rendered.querySelector('[aria-current]')).toBeNull();
+    expect(queryByRole(rendered, 'button', 'All settings')).toBeNull();
+    // A section counts as viewed once it is.
+    expect(client.capture.mock.calls.map(([event]) => event)).not.toContain(
+      'settings section viewed'
+    );
+  });
+
+  it('gives a section the whole screen, and goes back to where the list was left', () => {
+    const rendered = renderModal();
+    act(() => findExactButton('Edit Workspace').click());
+    expect(openSection()).toBe('Edit Workspace');
+    expect(heading()).toMatch(/^Edit Workspace/u);
+    expect(queryByRole(rendered, 'navigation', 'Settings sections')).toBeNull();
+    // The row that was pressed is gone, so the section has the keyboard.
+    expect(document.activeElement).toBe(rendered.querySelector('[data-settings-section]'));
+
+    act(() => byRole(rendered, 'button', 'All settings').click());
+    expect(openSection()).toBeNull();
+    expect(document.activeElement).toBe(findExactButton('Edit Workspace'));
+  });
+
+  it('opens on a section something asked for, with the way back to the others', () => {
+    const rendered = renderModal('diagram');
+    expect(openSection()).toBe('Diagram Workspace');
+    expect(byRole(rendered, 'button', 'All settings')).toBeDefined();
+  });
+
+  it('closes from any section', () => {
+    const rendered = renderModal('general');
+    act(() => byRole(rendered, 'button', /^Close/u).click());
+    expect(useSettingsStore.getState().isSettingsOpen).toBe(false);
   });
 });

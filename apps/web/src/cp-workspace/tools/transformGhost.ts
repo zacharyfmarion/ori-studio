@@ -12,7 +12,11 @@
  * every pointer move: an N-segment selection allocates once per gesture, not once
  * per frame.
  */
-import { lineColorName, SEG_ATTR_STRIDE, type CpGeometryTransport } from '../../engine/oristudioCpGeometry';
+import {
+  lineColorName,
+  SEG_ATTR_STRIDE,
+  type CpGeometryTransport,
+} from '../../engine/oristudioCpGeometry';
 import type { CpLineAppearance } from '../adapters/cpLineStyle';
 import type {
   CpAffineMatrix,

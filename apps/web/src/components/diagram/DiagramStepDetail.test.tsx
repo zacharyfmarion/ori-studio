@@ -3,7 +3,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DiagramLinkedPoseAction } from '../../diagram/actions/diagramLinkedPoseActions';
 import type { DiagramLinkedPose } from '../../diagram/capture/useDiagramLinkedPose';
-import { DEFAULT_DIAGRAM_STYLE, type DiagramStep } from '../../diagram/document/diagramDocument';
+import {
+  DEFAULT_DIAGRAM_STYLE,
+  DEFAULT_SIMULATED_VIEW,
+  type DiagramStep,
+} from '../../diagram/document/diagramDocument';
 import { storedSceneJson } from '../../diagram/document/diagramFile';
 import { cpStep, scenePicture } from '../../diagram/document/diagramSteps.fixtures';
 import { craneStep } from '../../diagram/zoom/zoom.fixtures';
@@ -16,10 +20,20 @@ import { DiagramStepDetail } from './DiagramStepDetail';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+/** The simulated view as the detail mounts it: the simulator in it is its own tests'. */
+const simulated = vi.hoisted(() => ({ props: null as Record<string, unknown> | null }));
+vi.mock('./DiagramPoseSimulatedView', () => ({
+  DiagramPoseSimulatedView: (props: Record<string, unknown>) => {
+    simulated.props = props;
+    return null;
+  },
+}));
+
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
 afterEach(() => {
+  simulated.props = null;
   vi.unstubAllGlobals();
   act(() => root?.unmount());
   root = null;
@@ -30,19 +44,30 @@ afterEach(() => {
 const FLAT = { mode: 'folded-flat' as const, side: 'front' as const, rotationDeg: 0, foldCase: 1 };
 
 /** A linked step's Pose with nothing to offer but, maybe, a preview. */
-function linkedPose(preview: DiagramStep | null, actions: DiagramLinkedPoseAction[] = []): DiagramLinkedPose {
+function linkedPose(
+  preview: DiagramStep | null,
+  actions: DiagramLinkedPoseAction[] = []
+): DiagramLinkedPose {
   return {
     actions,
+    toolbar: actions,
     layerOrder: null,
+    layerOrderEdit: null,
+    editLayerOrder: async () => false,
     spatial: null,
+    connected: null,
+    connectedPreparing: false,
+    connectedSpread: null,
+    setPresentation: async () => {},
+    onReveal: () => {},
     onCamera: () => {},
     registerLiveView: () => () => {},
-    rotateTo: () => {},
+    turn: null,
     showAs: async () => true,
     setSide: async () => true,
     setFlipCreases: async () => true,
-    simulate: async () => {},
-    wantsRest: () => false,
+    simulate: async () => null,
+    wantsSave: () => false,
     spread: null,
     preview,
   };
@@ -53,7 +78,8 @@ function show(
   preview: DiagramStep | null,
   mode: 'pose' | 'annotate' = 'pose',
   actions: DiagramLinkedPoseAction[] = [],
-  onMode: (mode: 'pose' | 'annotate') => void = () => {}
+  onMode: (mode: 'pose' | 'annotate') => void = () => {},
+  open: Partial<DiagramLinkedPose> = {}
 ) {
   host ??= document.body.appendChild(document.createElement('div'));
   root ??= createRoot(host);
@@ -71,10 +97,11 @@ function show(
           onMode={onMode}
           onAnnotateTool={() => {}}
           poseActions={[]}
-          linkedPose={linkedPose(preview, actions)}
+          linkedPose={{ ...linkedPose(preview, actions), ...open }}
           onBack={() => {}}
           onStep={() => {}}
           onUpload={() => {}}
+          onDraw={() => {}}
           patternOpen
           onLink={() => {}}
           onFromReferences={() => {}}
@@ -93,7 +120,10 @@ describe('DiagramStepDetail in Pose', () => {
     const step = cpStep('step-1', FLAT);
     const spread = { ...sheetWithCrease(), items: [...sheetWithCrease().items].reverse() };
     const preview: DiagramStep = {
-      ...cpStep('step-1', { ...FLAT, spread: { kind: 'depth' as const, amount: 0.1, toward: 'up-left' } }),
+      ...cpStep('step-1', {
+        ...FLAT,
+        spread: { kind: 'depth' as const, amount: 0.1, toward: 'up-left' },
+      }),
       picture: { ...scenePicture('scene-preview'), sceneJson: storedSceneJson(spread)! },
     };
     const own = show(step, null);
@@ -107,24 +137,50 @@ describe('DiagramStepDetail in Pose', () => {
   });
 
   it('ghosts an x-ray as its rim alone, on a picture with layers, and draws none on one without (Revision 3, R3-19 A)', () => {
-    const decoded = (url: string) => new TextDecoder().decode(Uint8Array.from(atob(url.split(',')[1]!), (c) => c.charCodeAt(0)));
+    const decoded = (url: string) =>
+      new TextDecoder().decode(Uint8Array.from(atob(url.split(',')[1]!), (c) => c.charCodeAt(0)));
     const crane = craneStep('S.affine');
-    const xray = { id: 'xray', kind: 'x-ray' as const, from: [0.45, 0.6] as [number, number], to: [0.45, 0.6] as [number, number], radius: 0.08, depth: 2 };
-    const step: DiagramStep = { ...crane, annotations: [xray], annotatedPictureKey: crane.picture!.key };
+    const xray = {
+      id: 'xray',
+      kind: 'x-ray' as const,
+      from: [0.45, 0.6] as [number, number],
+      to: [0.45, 0.6] as [number, number],
+      radius: 0.08,
+      depth: 2,
+    };
+    const step: DiagramStep = {
+      ...crane,
+      annotations: [xray],
+      annotatedPictureKey: crane.picture!.key,
+    };
     const posed = decoded(show(step, null)!);
     // Its rim, under the ghost's opacity, and no window cut into the picture being posed.
-    expect(posed).toMatch(/<g opacity="0\.3">[^]*<g data-x-ray-window=""><circle [^>]*fill="none"[^>]*\/><\/g>/);
+    expect(posed).toMatch(
+      /<g opacity="0\.3">[^]*<g data-x-ray-window=""><circle [^>]*fill="none"[^>]*\/><\/g>/
+    );
     expect(posed).not.toContain('x-ray-0-clip');
     // While a spread is dragged, its preview is captured without faces (`flatPicture`'s `faces: false`): the rim
     // stays, where the marks are carried on the preview, as the other marks stay ghosted (review of 18f).
-    const { paperFaces: _faces, ...facelessPicture } = step.picture as Extract<DiagramStep['picture'], { kind: 'scene' }>;
-    const preview: DiagramStep = { ...step, picture: { ...facelessPicture, key: 'scene-preview' }, annotatedPictureKey: 'scene-preview' };
+    const { paperFaces: _faces, ...facelessPicture } = step.picture as Extract<
+      DiagramStep['picture'],
+      { kind: 'scene' }
+    >;
+    const preview: DiagramStep = {
+      ...step,
+      picture: { ...facelessPicture, key: 'scene-preview' },
+      annotatedPictureKey: 'scene-preview',
+    };
     const dragged = decoded(show(step, preview)!);
-    expect(dragged).toMatch(/<g opacity="0\.3">[^]*<g data-x-ray-window=""><circle [^>]*fill="none"[^>]*\/><\/g>/);
+    expect(dragged).toMatch(
+      /<g opacity="0\.3">[^]*<g data-x-ray-window=""><circle [^>]*fill="none"[^>]*\/><\/g>/
+    );
     expect(dragged).not.toContain('x-ray-0-clip');
     // Shown as its crease pattern, the step has no layers: nothing of it is drawn (R3-18b A).
     if (step.source?.kind !== 'cp') throw new Error('a linked step');
-    const pattern: DiagramStep = { ...step, source: { ...step.source, render: { mode: 'crease-pattern', rotationDeg: 0 } } };
+    const pattern: DiagramStep = {
+      ...step,
+      source: { ...step.source, render: { mode: 'crease-pattern', rotationDeg: 0 } },
+    };
     expect(decoded(show(pattern, null)!)).not.toContain('data-x-ray-window');
   });
 
@@ -133,7 +189,8 @@ describe('DiagramStepDetail in Pose', () => {
       ...cpStep('step-1', FLAT),
       zoom: { from: 'area-1', shape: 'circle', frame: { centre: [0.5, 0.5], radius: 0.2 } },
     };
-    const decoded = (url: string) => new TextDecoder().decode(Uint8Array.from(atob(url.split(',')[1]!), (c) => c.charCodeAt(0)));
+    const decoded = (url: string) =>
+      new TextDecoder().decode(Uint8Array.from(atob(url.split(',')[1]!), (c) => c.charCodeAt(0)));
     const enlarged = decoded(show(step, null)!);
     expect(enlarged).toContain('data-zoom-frame-ghost');
     // Not its window, as its card shows it: the whole picture, the frame outlined over it.
@@ -172,6 +229,18 @@ describe('DiagramStepDetail in Pose', () => {
   });
 });
 
+it('turns a Simulated step’s model in its live view while Turn Model is on, as a 3D step’s', () => {
+  const step = cpStep('step-sim', {
+    mode: 'simulated',
+    foldPercent: 40,
+    view: DEFAULT_SIMULATED_VIEW,
+  });
+  show(step, null, 'pose', [], undefined, { turnModel: true });
+  expect(simulated.props).toMatchObject({ stepId: 'step-sim', turnModel: true });
+  show(step, null, 'pose', [], undefined, { turnModel: false });
+  expect(simulated.props).toMatchObject({ turnModel: false });
+});
+
 describe('DiagramStepDetail in Annotate', () => {
   const realRect = HTMLElement.prototype.getBoundingClientRect;
   afterEach(() => {
@@ -199,11 +268,21 @@ describe('DiagramStepDetail in Annotate', () => {
     );
     HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
       return this.hasAttribute('data-tool')
-        ? ({ left: 0, top: 0, right: 764, bottom: 700, width: 764, height: 700, x: 0, y: 0 } as DOMRect)
+        ? ({
+            left: 0,
+            top: 0,
+            right: 764,
+            bottom: 700,
+            width: 764,
+            height: 700,
+            x: 0,
+            y: 0,
+          } as DOMRect)
         : realRect.call(this);
     };
   }
-  const toolWindow = () => document.querySelector('section[aria-label="Annotate tool instructions"]');
+  const toolWindow = () =>
+    document.querySelector('section[aria-label="Annotate tool instructions"]');
 
   it('says what the tool in hand does in the tool window, which gives way on a phone with Annotate itself', () => {
     const step = cpStep('step-1', FLAT);
@@ -223,8 +302,13 @@ describe('DiagramStepDetail in Annotate', () => {
   it('leaves Pose | Annotate out of a phone’s header, where Annotate is only a note, which offers the way back to Pose', () => {
     const step = cpStep('step-1', FLAT);
     const modeSwitch = () => host!.querySelector('[role="group"][aria-label="Mode"]');
-    const poseButton = () => [...host!.querySelectorAll('button')].find((button) => button.textContent === 'Pose');
-    const reshow = (phone: boolean, mode: 'pose' | 'annotate', onMode?: (mode: 'pose' | 'annotate') => void) => {
+    const poseButton = () =>
+      [...host!.querySelectorAll('button')].find((button) => button.textContent === 'Pose');
+    const reshow = (
+      phone: boolean,
+      mode: 'pose' | 'annotate',
+      onMode?: (mode: 'pose' | 'annotate') => void
+    ) => {
       act(() => root?.unmount());
       root = null;
       layout(phone);
@@ -246,4 +330,27 @@ describe('DiagramStepDetail in Annotate', () => {
     act(() => poseButton()!.click());
     expect(modes).toEqual(['pose']);
   });
+});
+
+it('shows startup over the model in Pose only, keeping navigation enabled', () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+  const step = cpStep('step-1', FLAT);
+  show(step, null, 'pose', [], () => {}, { connectedPreparing: true });
+  expect(host!.querySelector('[data-pose-loading]')).not.toBeNull();
+  expect(host!.querySelector('[aria-busy="true"]')).not.toBeNull();
+  const done = [...host!.querySelectorAll('button')].find(
+    (button) => button.textContent === 'Done'
+  )!;
+  expect(done.disabled).toBe(false);
+  show(step, null);
+  expect(host!.querySelector('[data-pose-loading]')).toBeNull();
+  show(step, null, 'annotate', [], () => {}, { connectedPreparing: true });
+  expect(host!.querySelector('[data-pose-loading]')).toBeNull();
 });

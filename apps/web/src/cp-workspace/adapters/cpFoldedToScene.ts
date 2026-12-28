@@ -1,3 +1,5 @@
+import { hasConnectedDrawing } from '../../layer-spread/connectedScene';
+import { spreadGeometry } from '../../layer-spread/spreadGeometry';
 import earcut from 'earcut';
 import type {
   PaperFaceItem,
@@ -6,10 +8,7 @@ import type {
   PaperScene,
   ScenePoint,
 } from '@treemaker/origami-simulator';
-import {
-  CP_PAPER_RECT,
-  cpModelToSvg,
-} from '../../lib/creasePatternViewport';
+import { CP_PAPER_RECT, cpModelToSvg } from '../../lib/creasePatternViewport';
 import {
   DEFAULT_PAPER_STYLE,
   PT_TO_CSS_PX,
@@ -25,11 +24,13 @@ import {
 } from '../../lib/paper/paperStyleResolve';
 import {
   erodeLine,
+  figureDrawsLine,
   faceOutlineLines,
   paperFaceFill,
   penDashPt,
   penForRole,
 } from '../../lib/paper/paperSvg';
+import { withWholeCreases } from '../../lib/paper/wholeCreases';
 import { IDENTITY_FOLDED_PLACEMENT } from '../../engine/oristudioCpTypes';
 import type { Point } from '../../lib/geometry';
 import type {
@@ -64,9 +65,14 @@ import {
   type Rgba,
   type ShadowGeometry,
 } from '../renderer/types';
-import { folded3dFrameHalfSide } from '../folded/folded3dFrame';
-import { folded3dStylePlan } from '../folded/folded3dStyle';
+import { folded3dFrameHalfSide } from '../../paper3d/folded3dFrame';
+import { folded3dStylePlan } from '../../paper3d/folded3dStyle';
 import type { FoldedFlatAuxSegment } from '../folded/foldedFlatAux';
+import { FOLD_CONFLICT_FILL, foldConflictOutlines } from '../folded/foldConflictFaces';
+import { foldedFigureSpreadReach } from '../folded/foldedFigureSpreadReach';
+import { foldedFigureSpreadPlacement } from '../folded/foldedFigureSpreadFrame';
+import type { SpreadGeometry } from '../renderer/programs/spreadProgram';
+import type { FoldedSpreadLayer } from '../renderer/types';
 
 /** Steps used to flatten quadratic/cubic path curves into polylines. */
 const CURVE_STEPS = 12;
@@ -311,7 +317,8 @@ function onRing(ring: readonly Point[], point: Point, tolerance: number): boolea
     const length2 = dx * dx + dy * dy;
     const t = length2 > 0 ? ((point.x - a.x) * dx + (point.y - a.y) * dy) / length2 : 0;
     const clamped = Math.min(1, Math.max(0, t));
-    if (Math.hypot(point.x - (a.x + dx * clamped), point.y - (a.y + dy * clamped)) <= tolerance) return true;
+    if (Math.hypot(point.x - (a.x + dx * clamped), point.y - (a.y + dy * clamped)) <= tolerance)
+      return true;
   }
   return false;
 }
@@ -322,7 +329,10 @@ function pointInRing(ring: readonly Point[], point: Point): boolean {
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
     const a = ring[i]!;
     const b = ring[j]!;
-    if (a.y > point.y !== b.y > point.y && point.x < a.x + ((point.y - a.y) / (b.y - a.y)) * (b.x - a.x)) {
+    if (
+      a.y > point.y !== b.y > point.y &&
+      point.x < a.x + ((point.y - a.y) / (b.y - a.y)) * (b.x - a.x)
+    ) {
       inside = !inside;
     }
   }
@@ -335,7 +345,7 @@ function pointInRing(ring: readonly Point[], point: Point): boolean {
  * program's {@link MAX_DASH_SLOTS} are taken. One geometry carries one table,
  * so every figure on the channel shares this one.
  */
-class DashTable {
+export class DashTable {
   readonly patterns: number[][] = [];
   private readonly slots = new Map<string, number>();
 
@@ -460,7 +470,12 @@ class FoldedBuilder {
    * that come within reach of it. A polygon nothing reaches draws nothing, and
    * that is most of a large region: the shadow only ever hugs its boundary.
    */
-  addShadowRing(ring: Point[], edges: readonly ShadowEdge[], width: number, strength: number): void {
+  addShadowRing(
+    ring: Point[],
+    edges: readonly ShadowEdge[],
+    width: number,
+    strength: number
+  ): void {
     const near = occluderEdgesNear(ring, edges, width);
     if (near.length === 0) return;
     const start = this.shadowEdges.length / 4;
@@ -622,7 +637,39 @@ export interface FoldedFigureLocalGeometry {
 export type FoldedFigureDrawing = Pick<
   OristudioCpFoldedFigureEntry,
   'renderSnapshot' | 'scene' | 'placement' | 'frameRadius' | 'displayStyle'
->;
+> &
+  /**
+   * Which figure and fold, when the drawing is a figure's: what its spread's
+   * reach is looked up by (`folded/foldedFigureSpreadReach.ts`). A drawing
+   * without them has the box of its flat picture.
+   */
+  Partial<Pick<OristudioCpFoldedFigureEntry, 'id' | 'snapshot'>>;
+
+/**
+ * A flat figure drawn with its layers spread, as `useFoldedFlatSpread` hands
+ * it to {@link cpFoldedToScene}: built in the figure's spread frame — Edit's
+ * paper map, then the figure's turn about `pivot` — and placed by the figure's
+ * scale about `pivot`, then its offset (`folded/foldedFigureSpreadFrame.ts`).
+ * It stands in for the figure's render snapshot, its aux overlay and its
+ * shadows.
+ */
+export type FoldedFigureSpreadPicture =
+  | {
+      /** Default spread: drawn by the renderer's spread pass, in the figure's band. */
+      kind: 'connected';
+      geometry: SpreadGeometry;
+      /** X-ray's see-through fills; null for paper. */
+      xray: { faceAlpha: number } | null;
+      pivot: Point;
+    }
+  | {
+      /** Affine and Depth: a painter-ordered scene, inked on the folded channel as a stored scene is. */
+      kind: 'scene';
+      scene: PaperScene;
+      /** Every face's fill alpha: 1 for paper, X-ray's below it. */
+      faceAlpha: number;
+      pivot: Point;
+    };
 
 /** A figure's aux creases as the folded channel strokes them. */
 export interface FoldedFigureAuxStrokes {
@@ -737,8 +784,22 @@ export interface FoldedFaceInk {
    * the faces a fold moves, drawn over the paper and never in place of it.
    */
   tint?: Rgba;
+  /**
+   * The tint of the face's pieces its clip reaches ({@link PaperFaceItem.clipped}),
+   * in place of {@link tint} there: a fold's moving side, cut at its line.
+   */
+  clipTint?: Rgba;
   /** The face's fill alpha in place of {@link FoldedSceneInk.faceAlpha}, 0..1. */
   alpha?: number;
+}
+
+/** The override one piece of a face is filled by: its face's, with the clip's tint where the piece is clipped. */
+export function pieceInk(
+  faces: ReadonlyMap<number, FoldedFaceInk> | undefined,
+  piece: PaperFaceItem
+): FoldedFaceInk | undefined {
+  const ink = faces?.get(piece.face);
+  return piece.clipped && ink?.clipTint ? { ...ink, tint: ink.clipTint } : ink;
 }
 
 /**
@@ -750,7 +811,9 @@ export interface FoldedFaceInk {
  * shade call for under `style`, each line stroked with its role's pen, and a
  * face's own outline stroked as the lines it stands for — all through the very
  * functions the SVG painter uses, so the canvas and the file cannot disagree
- * about what a style means. Erode is applied here too, for the same reason.
+ * about what a style means. Erode is applied here too, for the same reason, and
+ * the aux creases it leaves too short to read as lines are left out, as the
+ * file of a folded figure leaves them out: every scene drawn here is one.
  *
  * Buried pieces are left out. The canvas shows what the window shows, and a
  * deep figure's hidden layers are thousands of triangles redrawn on every frame
@@ -797,14 +860,14 @@ export function foldedSceneLocalGeometry(
 
   const opaque = faceAlpha >= 1 && !someFaceSeeThrough(faces);
   const fill = (face: PaperFaceItem): Rgba =>
-    faceFill(paperFaceFill(style, face.side, face.shade), faceAlpha, faces?.get(face.face));
+    faceFill(paperFaceFill(style, face.side, face.shade), faceAlpha, pieceInk(faces, face));
   const builder = new FoldedBuilder();
   const erodePx = style.erode * scene.sheet;
   const steps = scene.items.length + 1;
   // Per role, once: a dense scene is thousands of lines in a handful of pens.
   const inks = new Map<PaperLineRole, LineInk | null>();
   const inkOf = (role: PaperLineRole): LineInk | null => {
-    if (!inks.has(role)) inks.set(role, lineInk(penForRole(style, role), builder));
+    if (!inks.has(role)) inks.set(role, lineInk(penForRole(style, role), builder.dashes));
     return inks.get(role) ?? null;
   };
   const stroke = (line: PaperLineItem): void => {
@@ -819,15 +882,18 @@ export function foldedSceneLocalGeometry(
     builder.addStrokePolyline([from, to], ink.color, ink.width, { slot: ink.slot, phase });
   };
   let lastFill = -1;
-  for (const [index, item] of scene.items.entries()) {
+  for (const [index, item] of withWholeCreases(scene).items.entries()) {
     if (item.hidden && opaque) continue;
     builder.depth = (index + 1) / steps;
     if (item.kind === 'face') {
       lastFill = index;
-      builder.addFillRegion(item.rings.map((ring) => ring.map(scenePoint)), fill(item));
+      builder.addFillRegion(
+        item.rings.map((ring) => ring.map(scenePoint)),
+        fill(item)
+      );
       // At the face's own depth, which the depth test passes over its fill.
       faceOutlineLines(item).forEach(stroke);
-    } else if (item.kind === 'line') {
+    } else if (item.kind === 'line' && figureDrawsLine(item, erodePx, scene.sheet)) {
       stroke(item);
     }
   }
@@ -852,6 +918,19 @@ export function paperSceneToFoldedGeometry(
   effective: PaperStyle,
   ink: FoldedSceneInk = {}
 ): FoldedGeometry {
+  if (hasConnectedDrawing(scene))
+    return {
+      fills: { position: new Float32Array(), color: new Float32Array(), count: 0 },
+      strokes: {
+        a: new Float32Array(),
+        b: new Float32Array(),
+        color: new Float32Array(),
+        widthMul: new Float32Array(),
+        count: 0,
+      },
+      // The pane's one picture: the whole depth range, in the pane's user space.
+      spreads: [{ key: 'scene', geometry: spreadGeometry(scene, effective, ink) }],
+    };
   const local = foldedSceneLocalGeometry(scene, effective, ink);
   return {
     fills: {
@@ -879,7 +958,7 @@ export function paperSceneToFoldedGeometry(
 }
 
 /** How the scene's lines in one role are stroked: the pen's ink, and its dash. */
-interface LineInk {
+export interface LineInk {
   color: Rgba;
   /** pt: a stroke multiplier over a frame's device px per pt. */
   width: number;
@@ -891,7 +970,7 @@ interface LineInk {
 
 /**
  * A role's pen as the folded channel strokes it, or null for a role the style
- * leaves out; a dash takes a slot in `builder`'s table.
+ * leaves out; a dash takes a slot in `dashes`, the geometry's table.
  *
  * The painter centres each line's pattern on it (`centredDashOffset`): the
  * middle of the first run lands on the line's midpoint. The program measures
@@ -904,7 +983,7 @@ interface LineInk {
  * runs for the program to take one more pair goes over as it is, from each
  * line's start, as every other surface's dashes are drawn.
  */
-function lineInk(pen: Pen | null, builder: FoldedBuilder): LineInk | null {
+export function lineInk(pen: Pen | null, dashes: DashTable): LineInk | null {
   if (!pen) return null;
   const solid = { color: rgbaOf(pen.color, 1), width: pen.width, slot: 0, centred: false };
   const runsPt = penDashPt(pen);
@@ -917,11 +996,11 @@ function lineInk(pen: Pen | null, builder: FoldedBuilder): LineInk | null {
   const half = runs[0]! / 2;
   const centred = [half, ...runs.slice(1), half, 0];
   const fits = centred.length <= MAX_DASH_RUNS * 2;
-  return { ...solid, slot: builder.dashes.slot(fits ? centred : runs), centred: fits };
+  return { ...solid, slot: dashes.slot(fits ? centred : runs), centred: fits };
 }
 
 /** A face's fill: its paper, under the override's tint, at the override's alpha or every face's. */
-function faceFill(paper: Hex, faceAlpha: number, override: FoldedFaceInk | undefined): Rgba {
+export function faceFill(paper: Hex, faceAlpha: number, override: FoldedFaceInk | undefined): Rgba {
   const [r, g, b] = hexToUnitRgb(paper);
   const alpha = unit(override?.alpha ?? faceAlpha);
   const tint = override?.tint;
@@ -940,7 +1019,10 @@ function someFaceSeeThrough(faces: FoldedSceneInk['faces']): boolean {
 function faceInkKey(faces: ReadonlyMap<number, FoldedFaceInk>): string {
   return [...faces]
     .sort(([l], [r]) => l - r)
-    .map(([face, { tint, alpha }]) => `${face}:${tint ? tint.join(',') : ''}:${alpha ?? ''}`)
+    .map(
+      ([face, { tint, clipTint, alpha }]) =>
+        `${face}:${tint ? tint.join(',') : ''}:${clipTint ? clipTint.join(',') : ''}:${alpha ?? ''}`
+    )
     .join(';');
 }
 
@@ -973,7 +1055,9 @@ const sceneGeometryCache = new WeakMap<
 function sceneInkKey(style: PaperStyle): string {
   const pens = PAPER_LINE_ROLES.map((role) => {
     const pen = penForRole(style, role);
-    return pen ? `${role}${pen.color}${pen.width}${pen.dash ? `/${pen.dash.join(',')}` : ''}` : role;
+    return pen
+      ? `${role}${pen.color}${pen.width}${pen.dash ? `/${pen.dash.join(',')}` : ''}`
+      : role;
   });
   return `${style.paper.front}${style.paper.back}|${style.erode}|${pens.join('|')}`;
 }
@@ -1041,8 +1125,14 @@ export function foldedFigurePicture(
  * At rotation 0 and scale 1 the pivot terms cancel in {@link placementAffine},
  * so switching a figure from one to the other does not move it — only what its
  * rotation and scale turn about.
+ *
+ * A spread never moves it: a spread figure turns and scales about its flat
+ * picture's centre, and its box grows about that same point
+ * (`folded/foldedFigureSpreadFrame.ts`).
  */
-function foldedFigurePivot(figure: FoldedFigureDrawing): Point {
+export function foldedFigurePivot(
+  figure: Pick<FoldedFigureDrawing, 'renderSnapshot' | 'scene' | 'frameRadius'>
+): Point {
   const frameRadius = figure.frameRadius ?? null;
   if (frameRadius !== null && frameRadius > 0) return FRAMED_PIVOT;
   return foldedFigureLocalBounds(figure)?.center ?? FRAMED_PIVOT;
@@ -1058,7 +1148,7 @@ function foldedFigurePivot(figure: FoldedFigureDrawing): Point {
  * geometry cache, which is where they have always come from.
  */
 function foldedFigureLocalBounds(
-  figure: FoldedFigureDrawing
+  figure: Pick<FoldedFigureDrawing, 'renderSnapshot' | 'scene'>
 ): { bounds: Aabb; center: Point } | null {
   const scene = figure.scene;
   if (scene) {
@@ -1196,8 +1286,17 @@ export function cpFoldedToScene(
    * two functions the SVG painter uses. Defaults to the app default, so a test
    * or a surface with no style still draws a scene.
    */
-  figurePaperStyle?: (figure: OristudioCpFoldedFigureEntry) => PaperStyle
+  figurePaperStyle?: (figure: OristudioCpFoldedFigureEntry) => PaperStyle,
+  /**
+   * Per-figure spread picture, or null for a figure drawn as its render
+   * snapshot (`useFoldedFlatSpread`). A figure with one is drawn from it in
+   * its own band, at its opacity, in place of its snapshot fills, strokes,
+   * shadows and aux overlay; until its spread is ready, or if it cannot be,
+   * the reader answers null and the figure draws its snapshot as it always has.
+   */
+  figureSpread?: (figure: OristudioCpFoldedFigureEntry) => FoldedFigureSpreadPicture | null
 ): FoldedGeometry {
+  const spreads: FoldedSpreadLayer[] = [];
   const fillPos: number[] = [];
   const fillColor: number[] = [];
   const strokeA: number[] = [];
@@ -1224,21 +1323,40 @@ export function cpFoldedToScene(
   let bandIndex = -1;
 
   for (const figure of figures) {
-    const local = foldedFigurePicture(
-      figure,
-      figurePaperStyle?.(figure) ?? DEFAULT_PAPER_STYLE
-    );
-    if (!local) continue;
+    const spread = figureSpread?.(figure) ?? null;
+    const style = figurePaperStyle?.(figure) ?? DEFAULT_PAPER_STYLE;
+    const local =
+      spread?.kind === 'connected'
+        ? null
+        : spread
+          ? foldedSceneLocalGeometry(spread.scene, style, {
+              policy: PAPER_STYLE_POLICIES['folded-flat'],
+              faceAlpha: spread.faceAlpha,
+            })
+          : foldedFigurePicture(figure, style);
+    if (!local && spread?.kind !== 'connected') continue;
     bandIndex += 1;
     // Later figures are nearer, so their band sits closer to 1.
     const bandBase = bandIndex / bands;
     const bandSpan = 1 / bands;
     const opacity = figureOpacity?.(figure) ?? 1;
+    // A spread picture is built turned; only its scale and offset remain.
+    const placed = spread ? spreadPictureAffine(figure.placement, spread.pivot) : null;
+    if (spread?.kind === 'connected') {
+      spreads.push({
+        key: figure.id,
+        geometry: spread.geometry,
+        layout: { band: { base: bandBase, span: bandSpan }, opacity, xray: spread.xray },
+        transform: { scale: placed!.a, x: placed!.tx, y: placed!.ty },
+      });
+      continue;
+    }
+    if (!local) continue;
     // A scene's lines already carry their role's pen, in pt, because the style
     // is what inked them; only the kernel's stream needs the figure's edge pen
     // multiplied in on the way past.
-    const strokeWidth = figure.scene ? 1 : (figureStrokeWidth?.(figure) ?? 1);
-    const { a, b, tx, ty } = placementAffine(figure.placement, foldedFigurePivot(figure));
+    const strokeWidth = figure.scene || spread ? 1 : (figureStrokeWidth?.(figure) ?? 1);
+    const { a, b, tx, ty } = placed ?? placementAffine(figure.placement, foldedFigurePivot(figure));
 
     for (let i = 0; i < local.fillPos.length; i += 2) {
       const x = local.fillPos[i];
@@ -1266,8 +1384,11 @@ export function cpFoldedToScene(
     for (let i = 0; i < local.strokeWidthMul.length; i++) {
       strokeWidthMul.push(local.strokeWidthMul[i] * strokeWidth);
     }
+    // X-ray draws a spread scene's lines over all its fills, as the kernel's
+    // X-ray stream and a Default spread do: just above its last fill.
+    const linesOnTop = spread?.kind === 'scene' && spread.faceAlpha < 1;
     for (let i = 0; i < local.strokeDepth.length; i++) {
-      strokeDepth.push(bandBase + local.strokeDepth[i] * bandSpan);
+      strokeDepth.push(bandBase + (linesOnTop ? local.auxDepth : local.strokeDepth[i]) * bandSpan);
     }
     // The figure's slots renumbered into the shared table; a phase is a length
     // along the stroke, so it scales with the figure and nothing else moves it.
@@ -1308,7 +1429,8 @@ export function cpFoldedToScene(
       );
     }
 
-    const aux = figureAux?.(figure);
+    // A spread picture carries its aux creases as lines of its own faces.
+    const aux = spread ? null : figureAux?.(figure);
     if (!aux || aux.segments.length === 0) continue;
     const [r, g, bl, alpha] = aux.color;
     const auxDepth = bandBase + local.auxDepth * bandSpan;
@@ -1339,6 +1461,8 @@ export function cpFoldedToScene(
   };
 
   return {
+    // Only when a figure is spread: a channel without one is what it always was.
+    ...(spreads.length > 0 ? { spreads } : {}),
     fills: {
       position: new Float32Array(fillPos),
       color: new Float32Array(fillColor),
@@ -1367,6 +1491,19 @@ export function cpFoldedToScene(
 }
 
 /**
+ * The affine a spread picture is drawn through, in {@link placementAffine}'s
+ * flat form: the figure's scale about the pivot it was built about, then its
+ * offset. Its turn is in the picture already (`foldedFigureSpreadFrame.ts`).
+ */
+function spreadPictureAffine(
+  placement: FoldedFigurePlacement,
+  pivot: Point
+): { a: number; b: number; tx: number; ty: number } {
+  const { scale, x, y } = foldedFigureSpreadPlacement(placement, pivot);
+  return { a: scale, b: 0, tx: x, ty: y };
+}
+
+/**
  * Build folded geometry from explicit face rings + edge segments already in SVG user
  * coordinates. Used for imported `.fold` folded-form frames (faces → triangulated
  * fills, edges → strokes), which the surface draws through the same `userView` as the
@@ -1383,23 +1520,13 @@ export function foldedGeometryFromShapes(
 }
 
 /**
- * Translucent red (Oriedita `(255,0,0,75)`) used to fill the two faces a fold
- * could not consistently stack — the flat-CP half of `drawSelfIntersectingSubFaces`.
- *
- * Exported because it is the ink of a *failure*, not of paper, so it belongs to
- * neither a style nor a surface: whatever draws a fold that could not be
- * ordered says so in this one red rather than in a copy that can drift.
+ * Build a model-space filled-triangle overlay for the faces any folded figure
+ * marks as at fault ({@link foldConflictOutlines}), in the one red a failed fold
+ * is drawn in. Polygons are the flat CP faces in CP model coordinates, so they
+ * draw in the CP editor's model view — no coordinate mapping, unlike the folded
+ * scene. Empty when nothing is wrong.
  */
-export const CONTRADICTION_FILL: Rgba = [1, 0, 0, 75 / 255];
-
-/**
- * Build a model-space filled-triangle overlay for the contradicting faces of any
- * folded figures whose fold hit a global layer-ordering contradiction. Polygons
- * are the flat CP faces (CP model coordinates, straight from
- * `snapshot.contradiction_faces`) so they draw in the CP editor's model view —
- * no coordinate mapping, unlike the folded scene. Empty when nothing contradicts.
- */
-export function cpContradictionFaceFills(
+export function cpConflictFaceFills(
   figures: readonly OristudioCpFoldedFigureEntry[]
 ): FillGeometry {
   const position: number[] = [];
@@ -1410,15 +1537,10 @@ export function cpContradictionFaceFills(
     for (const p of ring) flat.push(p.x, p.y);
     for (const i of earcut(flat)) {
       position.push(flat[i * 2], flat[i * 2 + 1]);
-      color.push(CONTRADICTION_FILL[0], CONTRADICTION_FILL[1], CONTRADICTION_FILL[2], CONTRADICTION_FILL[3]);
+      color.push(...FOLD_CONFLICT_FILL);
     }
   };
-  for (const figure of figures) {
-    const faces = figure.snapshot?.contradiction_faces;
-    if (!faces) continue;
-    addRing(faces.upper);
-    addRing(faces.lower);
-  }
+  for (const figure of figures) foldConflictOutlines(figure).forEach(addRing);
   return {
     position: new Float32Array(position),
     color: new Float32Array(color),
@@ -1471,14 +1593,20 @@ export function foldedFigureBox(figure: FoldedFigureDrawing): {
   }
 
   const { minX, minY, maxX, maxY } = local.bounds;
+  // A spread figure's box takes its spread picture in once it is drawn, grown
+  // about the same centre, so the pivot — and so every turn, resize and drag
+  // the overlay writes back — is the flat figure's.
+  const reach = foldedFigureSpreadReach(figure);
+  const halfWidth = Math.max((maxX - minX) / 2, reach?.halfWidth ?? 0);
+  const halfHeight = Math.max((maxY - minY) / 2, reach?.halfHeight ?? 0);
   return {
     // The local centre is the placement's pivot, so it only ever translates.
     center: {
       x: local.center.x + figure.placement.offset.x,
       y: local.center.y + figure.placement.offset.y,
     },
-    width: (maxX - minX) * figure.placement.scale,
-    height: (maxY - minY) * figure.placement.scale,
+    width: 2 * halfWidth * figure.placement.scale,
+    height: 2 * halfHeight * figure.placement.scale,
     rotation: figure.placement.rotation,
   };
 }

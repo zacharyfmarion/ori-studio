@@ -14,5 +14,7 @@ export function PageGuide({
   style,
   ...rest
 }: { edges?: 'all' | 'foot'; style: CSSProperties } & HTMLAttributes<HTMLDivElement>) {
-  return <div {...rest} className={styles.guide} data-edges={edges} aria-hidden="true" style={style} />;
+  return (
+    <div {...rest} className={styles.guide} data-edges={edges} aria-hidden="true" style={style} />
+  );
 }

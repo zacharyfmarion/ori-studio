@@ -16,16 +16,16 @@ import { onFieldFocusRequest, takeFieldFocus, type FocusField } from './fieldFoc
  * back on the next frame, from the sheet and only from it. A field disabled
  * when asked — an x-ray's Depth while the faces of the step it was laid on are
  * fetched (Revision 3) — leaves the request waiting, and takes it as it is
- * enabled.
+ * enabled. A field several marks share is no one mark's to ask for: null.
  */
 export function useFieldFocusRequest<T extends HTMLInputElement | HTMLTextAreaElement>(
-  annotationId: string,
+  annotationId: string | null,
   field: FocusField
 ): RefObject<T | null> {
   const ref = useRef<T | null>(null);
   useEffect(() => {
     const element = ref.current;
-    if (!element) return;
+    if (!element || annotationId === null) return;
     let frame = 0;
     const focus = () => {
       element.focus();
@@ -41,14 +41,21 @@ export function useFieldFocusRequest<T extends HTMLInputElement | HTMLTextAreaEl
       // is what still gives the field its focus back.
       frame = requestAnimationFrame(() => {
         const active = document.activeElement;
-        if (element.isConnected && active !== element && active instanceof Element && active.contains(element)) focus();
+        if (
+          element.isConnected &&
+          active !== element &&
+          active instanceof Element &&
+          active.contains(element)
+        )
+          focus();
       });
     };
     take();
     const stop = onFieldFocusRequest((requested) => {
       if (requested.annotationId === annotationId && requested.field === field) take();
     });
-    const unwatch = typeof ResizeObserver === 'undefined' ? () => {} : observeResizeDeferred(element, take);
+    const unwatch =
+      typeof ResizeObserver === 'undefined' ? () => {} : observeResizeDeferred(element, take);
     // Enabled again: an x-ray's Depth, held while the faces it was laid on are fetched (Revision 3).
     const enabled = typeof MutationObserver === 'undefined' ? null : new MutationObserver(take);
     enabled?.observe(element, { attributes: true, attributeFilter: ['disabled'] });

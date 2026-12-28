@@ -29,11 +29,14 @@ const stored = () => Object.keys(heldPageArrangements(state().diagram!));
 /** Eight steps on flow pages of four, s0–s3 and s4–s7, with no title block, each page's packing taken in. */
 function install() {
   const steps = Array.from({ length: 8 }, (_, index) => cpStep(`s${index}`));
-  const document = setPageSetup(insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), steps, 0), {
-    layout: 'flow',
-    stepsPerPage: 4,
-    titleBlock: PAGE_SETTINGS.titleBlock.legacy,
-  });
+  const document = setPageSetup(
+    insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), steps, 0),
+    {
+      layout: 'flow',
+      stepsPerPage: 4,
+      titleBlock: PAGE_SETTINGS.titleBlock.legacy,
+    }
+  );
   state().installDiagram({ document, readOnly: false, raw: {} });
   const slots = cellSlots(document);
   const packed: Record<string, DiagramPageArrangement> = Object.fromEntries(
@@ -42,7 +45,12 @@ function install() {
       {
         signature: slots.signatures[page]!,
         k: 1,
-        steps: Object.fromEntries(ids.map((id, at) => [id, { box: [12 + 40 * at, 30, 38, 60], scale: { frameMm: 30 }, band: 0 }] as const)),
+        steps: Object.fromEntries(
+          ids.map(
+            (id, at) =>
+              [id, { box: [12 + 40 * at, 30, 38, 60], scale: { frameMm: 30 }, band: 0 }] as const
+          )
+        ),
       },
     ])
   );
@@ -59,7 +67,10 @@ describe('repackPage and repackAllPages', () => {
     install();
     expect(repackPage(1, 'context_menu')).toBe(true);
     expect(stored()).toEqual(['s0']);
-    expect(analytics.trackDiagramPagesRepacked).toHaveBeenCalledExactlyOnceWith('page', 'context_menu');
+    expect(analytics.trackDiagramPagesRepacked).toHaveBeenCalledExactlyOnceWith(
+      'page',
+      'context_menu'
+    );
     expect(repackAllPages('page_pane')).toBe(true);
     expect(stored()).toEqual([]);
     expect(analytics.trackDiagramPagesRepacked).toHaveBeenLastCalledWith('all', 'page_pane');
@@ -79,7 +90,10 @@ describe('pageActionState', () => {
     install();
     const document = state().diagram!;
     expect(pageActionState(document, false)).toEqual({ flow: true, readOnly: false });
-    expect(pageActionState({ ...document, pageArrangements: undefined }, true)).toEqual({ flow: true, readOnly: true });
+    expect(pageActionState({ ...document, pageArrangements: undefined }, true)).toEqual({
+      flow: true,
+      readOnly: true,
+    });
   });
 });
 
@@ -87,7 +101,12 @@ describe('diagramPageActions', () => {
   it('binds a flow page’s verbs as the store holds it now, for a page that is there', () => {
     install();
     const [page, all] = diagramPageActions(1, t, 'context_menu');
-    expect([page?.id, page?.disabled, all?.id, all?.disabled]).toEqual(['repack-page', false, 'repack-all', false]);
+    expect([page?.id, page?.disabled, all?.id, all?.disabled]).toEqual([
+      'repack-page',
+      false,
+      'repack-all',
+      false,
+    ]);
     page!.run();
     expect(stored()).toEqual(['s0']);
     expect(diagramPageActions(5, t, 'context_menu')).toEqual([]);

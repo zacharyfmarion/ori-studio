@@ -47,8 +47,16 @@ const scale = (a: Vec3, s: number): Vec3 => [a[0] * s, a[1] * s, a[2] * s];
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const length = (a: Vec3) => Math.hypot(a[0], a[1], a[2]);
 const unit = (a: Vec3): Vec3 => scale(a, 1 / Math.max(1e-12, length(a)));
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const at = (positions: Float32Array, node: number): Vec3 => [positions[node * 3]!, positions[node * 3 + 1]!, positions[node * 3 + 2]!];
+const cross = (a: Vec3, b: Vec3): Vec3 => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+const at = (positions: Float32Array, node: number): Vec3 => [
+  positions[node * 3]!,
+  positions[node * 3 + 1]!,
+  positions[node * 3 + 2]!,
+];
 
 /** The app scales a document into the solver's unit range before preparing it. */
 function scaledForSolver(fold: FoldDocument): FoldDocument {
@@ -82,7 +90,12 @@ function largestFaces(count: number) {
       const c = at(model.originalPositions, indices[t * 3 + 2]!);
       area.set(groups[t]!, (area.get(groups[t]!) ?? 0) + length(cross(sub(b, a), sub(c, a))) / 2);
     }
-    return new Set([...area].sort((x, y) => y[1] - x[1]).slice(0, count).map(([group]) => group));
+    return new Set(
+      [...area]
+        .sort((x, y) => y[1] - x[1])
+        .slice(0, count)
+        .map(([group]) => group)
+    );
   };
 }
 
@@ -91,11 +104,18 @@ function cornerFaces(radius: number) {
   return (model: OrigamiModel, groups: Int32Array) => {
     const rest = model.originalPositions;
     let corner = 0;
-    for (let v = 0; v < model.prepared.vertexCount; v += 1) if (rest[v * 3]! < rest[corner * 3]!) corner = v;
+    for (let v = 0; v < model.prepared.vertexCount; v += 1)
+      if (rest[v * 3]! < rest[corner * 3]!) corner = v;
     const { indices } = model.prepared;
     const faces = new Set<number>();
     for (let t = 0; t < groups.length; t += 1) {
-      const centre = scale(add(add(at(rest, indices[t * 3]!), at(rest, indices[t * 3 + 1]!)), at(rest, indices[t * 3 + 2]!)), 1 / 3);
+      const centre = scale(
+        add(
+          add(at(rest, indices[t * 3]!), at(rest, indices[t * 3 + 1]!)),
+          at(rest, indices[t * 3 + 2]!)
+        ),
+        1 / 3
+      );
       if (length(sub(centre, at(rest, corner))) < radius) faces.add(groups[t]!);
     }
     return faces;
@@ -103,9 +123,27 @@ function cornerFaces(radius: number) {
 }
 
 const SCENARIOS: Scenario[] = [
-  { name: 'kabuto 100%', file: 'kabuto-simulation.fold', percent: 100, stepsPerPercent: 300, pins: largestFaces(2) },
-  { name: 'kabuto 60%', file: 'kabuto-simulation.fold', percent: 60, stepsPerPercent: 300, pins: largestFaces(2) },
-  { name: 'iguana 90%', file: 'iguana-split-crease.fold', percent: 90, stepsPerPercent: 200, pins: cornerFaces(0.35) },
+  {
+    name: 'kabuto 100%',
+    file: 'kabuto-simulation.fold',
+    percent: 100,
+    stepsPerPercent: 300,
+    pins: largestFaces(2),
+  },
+  {
+    name: 'kabuto 60%',
+    file: 'kabuto-simulation.fold',
+    percent: 60,
+    stepsPerPercent: 300,
+    pins: largestFaces(2),
+  },
+  {
+    name: 'iguana 90%',
+    file: 'iguana-split-crease.fold',
+    percent: 90,
+    stepsPerPercent: 200,
+    pins: cornerFaces(0.35),
+  },
 ];
 
 interface Row {
@@ -142,7 +180,8 @@ function foldAndPin(scenario: Scenario) {
   const pinnedFaces = scenario.pins(model, groups);
   const mask = new Uint8Array(prepared.vertexCount);
   for (let t = 0; t < groups.length; t += 1) {
-    if (pinnedFaces.has(groups[t]!)) for (let k = 0; k < 3; k += 1) mask[prepared.indices[t * 3 + k]!] = 1;
+    if (pinnedFaces.has(groups[t]!))
+      for (let k = 0; k < 3; k += 1) mask[prepared.indices[t * 3 + k]!] = 1;
   }
   solver.setFixedNodes(mask);
   settle(solver);
@@ -165,9 +204,16 @@ function runScenario(scenario: Scenario): Row[] {
   let grabbed = -1;
   let farthest = -1;
   for (let t = 0; t < prepared.faceCount; t += 1) {
-    const nodes = [prepared.indices[t * 3]!, prepared.indices[t * 3 + 1]!, prepared.indices[t * 3 + 2]!];
+    const nodes = [
+      prepared.indices[t * 3]!,
+      prepared.indices[t * 3 + 1]!,
+      prepared.indices[t * 3 + 2]!,
+    ];
     if (nodes.some((node) => mask[node])) continue;
-    const centre = scale(add(add(at(start, nodes[0]!), at(start, nodes[1]!)), at(start, nodes[2]!)), 1 / 3);
+    const centre = scale(
+      add(add(at(start, nodes[0]!), at(start, nodes[1]!)), at(start, nodes[2]!)),
+      1 / 3
+    );
     const distance = length(sub(centre, pinCentre));
     if (distance > farthest) {
       farthest = distance;
@@ -180,13 +226,22 @@ function runScenario(scenario: Scenario): Row[] {
     prepared.indices[grabbed * 3 + 2]!,
   ];
   const gripPoint = (positions: Float32Array): Vec3 =>
-    scale(add(add(at(positions, nodes[0]), at(positions, nodes[1])), at(positions, nodes[2])), 1 / 3);
+    scale(
+      add(add(at(positions, nodes[0]), at(positions, nodes[1])), at(positions, nodes[2])),
+      1 / 3
+    );
   const origin = gripPoint(start);
-  const normal = unit(cross(sub(at(start, nodes[1]), at(start, nodes[0])), sub(at(start, nodes[2]), at(start, nodes[0]))));
+  const normal = unit(
+    cross(
+      sub(at(start, nodes[1]), at(start, nodes[0])),
+      sub(at(start, nodes[2]), at(start, nodes[0]))
+    )
+  );
   const outward0 = sub(origin, pinCentre);
   const outward = unit(sub(outward0, scale(normal, dot(outward0, normal))));
   const side = unit(cross(outward, normal));
-  const tilt = (toward: Vec3) => unit(add(scale(normal, Math.cos(Math.PI / 3)), scale(toward, Math.sin(Math.PI / 3))));
+  const tilt = (toward: Vec3) =>
+    unit(add(scale(normal, Math.cos(Math.PI / 3)), scale(toward, Math.sin(Math.PI / 3))));
   // Toward the eye: straight down on the face, tilted 60° to its side, and end-on.
   const views: Array<[string, Vec3]> = [
     ['top', normal],
@@ -204,7 +259,10 @@ function runScenario(scenario: Scenario): Row[] {
     ];
     for (const [drag, direction] of drags) {
       const { model, solver } = foldAndPin(scenario);
-      const rayThrough = (target: Vec3) => ({ origin: add(target, scale(eye, 5)), direction: scale(eye, -1) });
+      const rayThrough = (target: Vec3) => ({
+        origin: add(target, scale(eye, 5)),
+        direction: scale(eye, -1),
+      });
       solver.beginPull({ nodes, weights: [1 / 3, 1 / 3, 1 / 3], ray: rayThrough(origin) });
       let peakStrain = 0;
       let target = origin;
@@ -222,7 +280,8 @@ function runScenario(scenario: Scenario): Row[] {
       const settled = gripPoint(model.positions);
       let pinnedMoved = 0;
       for (let v = 0; v < prepared.vertexCount; v += 1) {
-        if (mask[v]) pinnedMoved = Math.max(pinnedMoved, length(sub(at(model.positions, v), at(start, v))));
+        if (mask[v])
+          pinnedMoved = Math.max(pinnedMoved, length(sub(at(model.positions, v), at(start, v))));
       }
       rows.push({
         scenario: scenario.name,

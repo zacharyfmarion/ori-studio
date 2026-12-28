@@ -28,15 +28,19 @@ import {
   RotateCcwSquare,
   RotateCw,
   Scaling,
+  Square,
   Trash2,
   Ungroup,
   Upload,
   type LucideIcon,
 } from 'lucide-react';
+import { DrawPatternIcon } from '../../components/ui/DrawPatternIcon';
+import { FoldLinesIcon, FoldLinesOffIcon } from '../../components/ui/FoldLinesIcon';
 import type { DiagramStepActionId, DiagramStepChoice, DiagramStepGroup } from './diagramActions';
 
 /** Everything in the step catalog that is drawn with an icon: a verb, a choice, a group. */
-export type DiagramActionIconId = DiagramStepActionId | DiagramStepChoice['id'] | DiagramStepGroup['id'];
+export type DiagramActionIconId =
+  DiagramStepActionId | DiagramStepChoice['id'] | DiagramStepGroup['id'];
 
 /**
  * A step verb's icon, by its id: the card's menu, the Step pane's rows and
@@ -68,6 +72,8 @@ export const DIAGRAM_ACTION_ICONS: Readonly<Record<DiagramActionIconId, LucideIc
   // The Pages view's Layers list names a step's picture with this.
   picture: Image,
   'upload-picture': Upload,
+  'draw-pattern': DrawPatternIcon,
+  'edit-pattern': DrawPatternIcon,
   'link-pattern': Link2,
   'from-references': Compass,
   // A Fold step's way in and its way back: Fold's own glyph, as its workspace rail draws it.
@@ -75,6 +81,8 @@ export const DIAGRAM_ACTION_ICONS: Readonly<Record<DiagramActionIconId, LucideIc
   // The empty diagram's Import, which the step import dialog has always been.
   'import-steps': Import,
   'refresh-picture': RefreshCw,
+  // A media player's stop, for the run a selection's Refresh started (or the header's).
+  'stop-refreshing': Square,
   // The zoom status's Update.
   'update-enlarged': RefreshCw,
   'update-all-enlarged': RefreshCw,
@@ -83,6 +91,8 @@ export const DIAGRAM_ACTION_ICONS: Readonly<Record<DiagramActionIconId, LucideIc
   'open-in-fold': FoldVertical,
   'replace-from-references': Replace,
   'make-marks-editable': Ungroup,
+  'add-fold-lines': FoldLinesIcon,
+  'remove-fold-lines': FoldLinesOffIcon,
   'export-picture': Download,
   'remove-picture': ImageOff,
   // The pin the card wears while the step is placed by hand, which these undo.

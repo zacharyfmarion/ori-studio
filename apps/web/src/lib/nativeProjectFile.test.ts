@@ -3,7 +3,20 @@ import type { PaperLineRole, PaperScene } from '@treemaker/origami-simulator';
 import type {
   OristudioCpDocumentSnapshot,
   OristudioCpFoldedFigureEntry,
+  OristudioCpFoldedPaperScene,
 } from '../engine/oristudioCpTypes';
+import type { LayerSpreadOptions } from '../cp-workspace/folded/foldedLayerSpread';
+import {
+  FOLDED_FIGURE_SPREADS_KEY,
+  foldedFigureSpreadFigureKey,
+  linkFoldedFigureSpreads,
+} from '../cp-workspace/folded/foldedFigureSpreads';
+import {
+  DEFAULT_AFFINE_SPREAD,
+  DEFAULT_CONNECTED_SPREAD,
+  DEFAULT_DEPTH_SPREAD,
+  writeLayerSpread,
+} from '../cp-workspace/folded/layerSpreadSettings';
 import {
   activeNativeDesign,
   createNativeBoxPleatProjectFile,
@@ -17,9 +30,24 @@ import {
   serializeNativeProjectFile,
 } from './nativeProjectFile';
 import { ProjectFileFormatError } from './projectFileError';
-import { DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS, emptyOristudioCpSelection } from './creasePatternViewport';
+import {
+  DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
+  emptyOristudioCpSelection,
+} from './creasePatternViewport';
 import { importedCpLineage } from './oristudioCpLineage';
 import { DEFAULT_PAPER_STYLE } from './paper/paperStyle';
+import {
+  FOLDED_FIGURE_LAYER_ORDERS_KEY,
+  detachedFoldedFigureLayerOrders,
+  foldedFigureLayerOrderKey,
+  foldedFigureRefoldKey,
+  linkFoldedFigureLayerOrders,
+} from '../cp-workspace/folded/foldedFigureLayerOrders';
+import { HELD_FACES_KEY, linkHeldSpots } from '../cp-workspace/held/heldFacesFile';
+import type { HeldSpotEntry } from '../cp-workspace/held/heldSpots';
+import { foldedFigureLayerOrder } from './layerOrder/foldedFigureLayerOrder';
+import { LAYER_ORDER_RECORD_MAX_BYTES, type LayerOrderRecord } from './layerOrder/layerOrderRecord';
+import { layerOrderRecordOfSize } from './layerOrder/layerOrderRecord.fixtures';
 
 const now = new Date('2026-05-26T12:00:00.000Z');
 
@@ -249,7 +277,6 @@ function asLegacyFile(v8: LegacyShaped, schemaVersion: number): LegacyShaped {
   };
 }
 
-
 describe('native project file', () => {
   it('serializes and parses tree documents as an Ori Studio project', () => {
     const file = createNativeTreeProjectFile({
@@ -292,8 +319,22 @@ describe('native project file', () => {
     ];
     documentSnapshot.crease_pattern.points = [{ x: 0.5, y: 0.5 }, damagedPoint];
     documentSnapshot.crease_pattern.circles = [
-      { x: 0.5, y: 0.5, r: 0.25, color: 'Cyan3', customized: 0, customized_color: crease.customized_color },
-      { x: Number.NaN, y: 0.5, r: 0.25, color: 'Cyan3', customized: 0, customized_color: crease.customized_color },
+      {
+        x: 0.5,
+        y: 0.5,
+        r: 0.25,
+        color: 'Cyan3',
+        customized: 0,
+        customized_color: crease.customized_color,
+      },
+      {
+        x: Number.NaN,
+        y: 0.5,
+        r: 0.25,
+        color: 'Cyan3',
+        customized: 0,
+        customized_color: crease.customized_color,
+      },
     ];
     const file = createNativeCreasePatternProjectFile({
       title: 'Square CP',
@@ -662,7 +703,16 @@ describe('native project file', () => {
     expect(entry.scene?.items).toHaveLength(2);
     // Unknown keys go with them: a face whose ring lost a malformed point keeps
     // its other ring, and a line whose `face` did not read is a line without one.
-    expect(entry.scene?.items[0]).toMatchObject({ kind: 'face', rings: [[[2, 2], [6, 2], [6, 5]]] });
+    expect(entry.scene?.items[0]).toMatchObject({
+      kind: 'face',
+      rings: [
+        [
+          [2, 2],
+          [6, 2],
+          [6, 5],
+        ],
+      ],
+    });
     expect(entry.scene?.items[1]).not.toHaveProperty('face');
   });
 
@@ -692,6 +742,8 @@ describe('native project file', () => {
       'diagram-mountain',
       'diagram-valley',
       'diagram-hidden',
+      'diagram-mountain-hidden',
+      'diagram-valley-hidden',
       'aux',
     ];
     const { serialized } = roundTripCp([folded3dFigure()]);
@@ -705,9 +757,9 @@ describe('native project file', () => {
       hidden: false,
     }));
     const [entry] = reparse(serialized);
-    expect(entry.scene?.items.map((item) => (item.kind === 'line' ? item.role : item.kind))).toEqual(
-      roles
-    );
+    expect(
+      entry.scene?.items.map((item) => (item.kind === 'line' ? item.role : item.kind))
+    ).toEqual(roles);
   });
 
   it('keeps the outline a face draws itself, and drops one it cannot read', () => {
@@ -756,9 +808,8 @@ describe('native project file', () => {
   it('round-trips a model up, so a figure set upright reopens upright', () => {
     const orient = [0, 0, 1, 0, 1, 0, -1, 0, 0] as const;
     const [entry] = reparse(
-      roundTripCp([
-        { ...folded3dFigure(), camera: { yaw: 0.5, pitch: -0.35, zoom: 1.25, orient } },
-      ]).serialized
+      roundTripCp([{ ...folded3dFigure(), camera: { yaw: 0.5, pitch: -0.35, zoom: 1.25, orient } }])
+        .serialized
     );
     expect(entry.camera?.orient).toEqual([...orient]);
   });
@@ -1042,7 +1093,7 @@ describe('native project file', () => {
 
     const parsed = parseNativeProjectFile(serializeNativeProjectFile(file));
 
-        expect(parsed.workspace.activeDocumentId).toBe('box-pleat');
+    expect(parsed.workspace.activeDocumentId).toBe('box-pleat');
     expect(parsed.workspace.designs.map((design) => design.payload.kind)).toEqual(['box-pleat']);
     expect(parsed.workspace.creasePattern).not.toBeNull();
     const active = activeNativeDesign(parsed);
@@ -1061,7 +1112,13 @@ describe('native project file', () => {
       path: '/tmp/multi.osf',
       designs: [
         { id: 'tree', title: 'Multi tree', kind: 'treemaker', text: 'tmd5-body', format: 'tmd5' },
-        { id: 'box-pleat', title: 'Multi bp', kind: 'box-pleat', text: '{"tree":{}}', format: 'bps' },
+        {
+          id: 'box-pleat',
+          title: 'Multi bp',
+          kind: 'box-pleat',
+          text: '{"tree":{}}',
+          format: 'bps',
+        },
       ],
       activeDesignId: 'tree',
       creasePattern: {
@@ -1137,9 +1194,7 @@ describe('native project file', () => {
           workspaceTitle: 'Future',
           filename: 'future.osf',
           path: null,
-          designs: [
-            { id: 'd1', title: 'Crane', kind: 'treemaker', text: 'crane', format: 'tmd5' },
-          ],
+          designs: [{ id: 'd1', title: 'Crane', kind: 'treemaker', text: 'crane', format: 'tmd5' }],
           appVersion: '0.1.1',
           now,
         })
@@ -1278,9 +1333,7 @@ describe('native project file', () => {
       });
 
     const cameraOf = (raw: unknown) => {
-      const parsed = parseNativeProjectFile(
-        typeof raw === 'string' ? raw : JSON.stringify(raw)
-      );
+      const parsed = parseNativeProjectFile(typeof raw === 'string' ? raw : JSON.stringify(raw));
       const document = parsed.workspace.creasePattern;
       if (!document) throw new Error('expected CP document');
       return document.viewState.camera;
@@ -1305,7 +1358,16 @@ describe('native project file', () => {
     it('drops a malformed camera rather than refusing the file', () => {
       // A camera is a *view*: a bad one must never cost the user their geometry.
       // Zero zoom would divide by zero; an out-of-range one blanks the canvas.
-      for (const junk of [null, 42, 'square', [], { zoom: 2 }, { ...camera, zoom: 0 }, { ...camera, rotation: Number.NaN }, { ...camera, zoom: 1e9 }]) {
+      for (const junk of [
+        null,
+        42,
+        'square',
+        [],
+        { zoom: 2 },
+        { ...camera, zoom: 0 },
+        { ...camera, rotation: Number.NaN },
+        { ...camera, zoom: 1e9 },
+      ]) {
         const raw = JSON.parse(serializeNativeProjectFile(cpFileWith({ camera })));
         raw.workspace.creasePattern.viewState.camera = junk;
         expect(cameraOf(raw)).toBeNull();
@@ -1390,7 +1452,10 @@ describe('native project file', () => {
         })
       );
       expect(parsed.workspace.creasePattern?.viewState.references).toEqual(readerState);
-      expect(parsed.artifacts.references).toEqual({ documentId: 'crease-pattern', value: planCache });
+      expect(parsed.artifacts.references).toEqual({
+        documentId: 'crease-pattern',
+        value: planCache,
+      });
     });
 
     // The bundled writer used to write `artifacts: {}` whatever it was given:
@@ -1402,7 +1467,10 @@ describe('native project file', () => {
           filename: 'crane.osf',
           path: null,
           designs: [{ id: 'tree', title: 'Tree', kind: 'treemaker', text: 'tmd5', format: 'tmd5' }],
-          creasePattern: cpInput({ referencesReaderState: readerState, referencesPlanCache: planCache }),
+          creasePattern: cpInput({
+            referencesReaderState: readerState,
+            referencesPlanCache: planCache,
+          }),
           appVersion: '0.5.2',
           now,
         })
@@ -1453,7 +1521,9 @@ describe('native project file', () => {
       }
       for (const junk of [null, 42, 'state', [], { v: 2, mode: 'sequence' }]) {
         raw.workspace.creasePattern.viewState.references = junk;
-        expect(reopen(JSON.stringify(raw)).workspace.creasePattern?.viewState.references).toBeNull();
+        expect(
+          reopen(JSON.stringify(raw)).workspace.creasePattern?.viewState.references
+        ).toBeNull();
       }
     });
   });
@@ -1537,24 +1607,48 @@ describe('native project file', () => {
       // Off is the honest reading: nothing in a file written before symmetry
       // existed was ever mirrored, so opening it with the mirror on would put
       // a claim into the design that its author never made.
-      const raw = bpFile({ enabled: false, fold: 'diagonal', quarterTurn: false, sidesSwapped: false, pairs: [{ v1: 1, v2: 2 }] });
+      const raw = bpFile({
+        enabled: false,
+        fold: 'diagonal',
+        quarterTurn: false,
+        sidesSwapped: false,
+        pairs: [{ v1: 1, v2: 2 }],
+      });
       raw.schemaVersion = 5;
       delete raw.workspace.documents[0].symmetry;
-      expect(bpDocumentOf(raw).symmetry).toEqual({ enabled: false, fold: 'book', quarterTurn: false, sidesSwapped: false, pairs: [] });
+      expect(bpDocumentOf(raw).symmetry).toEqual({
+        enabled: false,
+        fold: 'book',
+        quarterTurn: false,
+        sidesSwapped: false,
+        pairs: [],
+      });
     });
 
     it('opens rather than refuses when the symmetry block is malformed', () => {
       for (const junk of [null, 42, 'book', [], { pairs: 'nope' }]) {
         const raw = bpFile();
         raw.workspace.documents[0].symmetry = junk;
-        expect(bpDocumentOf(raw).symmetry).toEqual({ enabled: false, fold: 'book', quarterTurn: false, sidesSwapped: false, pairs: [] });
+        expect(bpDocumentOf(raw).symmetry).toEqual({
+          enabled: false,
+          fold: 'book',
+          quarterTurn: false,
+          sidesSwapped: false,
+          pairs: [],
+        });
       }
     });
 
     it('keeps the usable half of a partly malformed block', () => {
       const raw = bpFile();
       raw.workspace.documents[0].symmetry = { enabled: false, fold: 'sideways', pairs: null };
-      expect(bpDocumentOf(raw).symmetry).toEqual({ enabled: false, fold: 'book', quarterTurn: false, sidesSwapped: false, pairs: [] });
+      expect(bpDocumentOf(raw).symmetry).toEqual({
+        enabled: false,
+        fold: 'book',
+        quarterTurn: false,
+        sidesSwapped: false,
+        pairs: [],
+      });
     });
 
     it('re-establishes one mirror per vertex, whatever the file claims', () => {
@@ -1571,9 +1665,7 @@ describe('native project file', () => {
           'nope',
         ],
       };
-      expect((bpDocumentOf(raw).symmetry as { pairs: unknown }).pairs).toEqual([
-        { v1: 1, v2: 5 },
-      ]);
+      expect((bpDocumentOf(raw).symmetry as { pairs: unknown }).pairs).toEqual([{ v1: 1, v2: 5 }]);
     });
   });
 
@@ -1770,11 +1862,13 @@ describe('native project file', () => {
       box: { center: { x: 0, y: 0 }, width: 100, height: 100, rotation: 0 },
       z: 1,
       view: { yaw: 0, pitch: 0, zoom: 1 },
-      sourceBoundary: [[
-        { x: -50, y: -50 },
-        { x: 50, y: -50 },
-        { x: 50, y: 50 },
-      ]],
+      sourceBoundary: [
+        [
+          { x: -50, y: -50 },
+          { x: 50, y: -50 },
+          { x: 50, y: 50 },
+        ],
+      ],
       sourceBounds: { minX: -50, minY: -50, maxX: 50, maxY: 50 },
       sourceFingerprint: 'cs1:deadbeefdeadbeef',
       segmentIdHint: null,
@@ -2046,11 +2140,15 @@ describe('a crease-pattern-only save', () => {
     expect(file.minimumReaderSchemaVersion).toBe(10);
     // Absent rather than empty: a file without a diagram is written as before.
     expect('diagrams' in createNativeCreasePatternProjectFile(cpInput()).workspace).toBe(false);
-    expect('diagrams' in createNativeCreasePatternProjectFile(cpInput({ diagrams: [] })).workspace).toBe(false);
+    expect(
+      'diagrams' in createNativeCreasePatternProjectFile(cpInput({ diagrams: [] })).workspace
+    ).toBe(false);
   });
 
   it('writes the diagrams where the diagram always was, after the carried designs', () => {
-    const file = createNativeCreasePatternProjectFile(cpInput({ diagrams: [{ formatVersion: 1 }] }));
+    const file = createNativeCreasePatternProjectFile(
+      cpInput({ diagrams: [{ formatVersion: 1 }] })
+    );
     expect(Object.keys(JSON.parse(serializeNativeProjectFile(file)).workspace)).toEqual([
       'id',
       'title',
@@ -2086,14 +2184,25 @@ describe('a project holding a diagram', () => {
     });
 
   it('round-trips the diagrams verbatim and in order through the design writer and the reader', () => {
-    const parsed = parseNativeProjectFile(serializeNativeProjectFile(designOnly({ diagrams: [diagram, second] })));
+    const parsed = parseNativeProjectFile(
+      serializeNativeProjectFile(designOnly({ diagrams: [diagram, second] }))
+    );
     expect(parsed.workspace.diagrams).toEqual([diagram, second]);
     expect(parsed.minimumReaderSchemaVersion).toBe(10);
   });
 
   it('writes the diagrams where the diagram always was, and reads them back to the same place', () => {
     const written = serializeNativeProjectFile(designOnly({ diagrams: [diagram] }));
-    const order = ['id', 'title', 'activeDocumentId', 'designs', 'creasePattern', 'unknownDesigns', 'diagrams', 'viewState'];
+    const order = [
+      'id',
+      'title',
+      'activeDocumentId',
+      'designs',
+      'creasePattern',
+      'unknownDesigns',
+      'diagrams',
+      'viewState',
+    ];
     expect(Object.keys(JSON.parse(written).workspace)).toEqual(order);
     // So opening a file and saving it again writes the same bytes.
     expect(serializeNativeProjectFile(parseNativeProjectFile(written))).toBe(written);
@@ -2113,7 +2222,10 @@ describe('a project holding a diagram', () => {
   it('reads an entry that is not an object as no diagram, and keeps the rest', () => {
     const file = JSON.parse(serializeNativeProjectFile(designOnly({ diagrams: [diagram] })));
     file.workspace.diagrams = [['not', 'a', 'diagram'], diagram, null, second];
-    expect(parseNativeProjectFile(JSON.stringify(file)).workspace.diagrams).toEqual([diagram, second]);
+    expect(parseNativeProjectFile(JSON.stringify(file)).workspace.diagrams).toEqual([
+      diagram,
+      second,
+    ]);
     file.workspace.diagrams = { not: 'a list' };
     expect(parseNativeProjectFile(JSON.stringify(file)).workspace.diagrams).toEqual([]);
   });
@@ -2128,12 +2240,16 @@ describe('a project holding a diagram', () => {
     };
 
     it('reads it as a list of one', () => {
-      expect(parseNativeProjectFile(JSON.stringify(beforeTheList())).workspace.diagrams).toEqual([diagram]);
+      expect(parseNativeProjectFile(JSON.stringify(beforeTheList())).workspace.diagrams).toEqual([
+        diagram,
+      ]);
     });
 
     it('is written back as the list, asking for reader 10', () => {
       const parsed = parseNativeProjectFile(JSON.stringify(beforeTheList()));
-      const written = JSON.parse(serializeNativeProjectFile(designOnly({ diagrams: parsed.workspace.diagrams })));
+      const written = JSON.parse(
+        serializeNativeProjectFile(designOnly({ diagrams: parsed.workspace.diagrams }))
+      );
       expect(written.workspace.diagrams).toEqual([diagram]);
       expect('diagram' in written.workspace).toBe(false);
       expect(written.minimumReaderSchemaVersion).toBe(10);
@@ -2203,7 +2319,9 @@ describe('a project holding fold sequences', () => {
     },
   ];
   // Fold's reader state rides in `workspace.viewState`, outside the document (plan D6).
-  const workspaceViewState = { fold: { v: 1, sequenceId: 'fold-1', cursor: 'fstep-1', activeChild: {} } };
+  const workspaceViewState = {
+    fold: { v: 1, sequenceId: 'fold-1', cursor: 'fstep-1', activeChild: {} },
+  };
   const diagrams = [{ formatVersion: 1, id: 'diagram-1', steps: [] }];
 
   /**
@@ -2248,7 +2366,9 @@ describe('a project holding fold sequences', () => {
     });
 
   it('round-trips the sequences and the reader state verbatim, and asks for reader 11', () => {
-    const parsed = parseNativeProjectFile(serializeNativeProjectFile(designOnly({ foldSequences, workspaceViewState })));
+    const parsed = parseNativeProjectFile(
+      serializeNativeProjectFile(designOnly({ foldSequences, workspaceViewState }))
+    );
     expect(parsed.workspace.foldSequences).toEqual(foldSequences);
     expect(parsed.workspace.viewState).toEqual(workspaceViewState);
     expect(parsed.schemaVersion).toBe(8);
@@ -2256,8 +2376,20 @@ describe('a project holding fold sequences', () => {
   });
 
   it('writes them after the diagrams, and reads them back to the same place, byte for byte', () => {
-    const written = serializeNativeProjectFile(designOnly({ diagrams, foldSequences, workspaceViewState }));
-    const order = ['id', 'title', 'activeDocumentId', 'designs', 'creasePattern', 'unknownDesigns', 'diagrams', 'foldSequences', 'viewState'];
+    const written = serializeNativeProjectFile(
+      designOnly({ diagrams, foldSequences, workspaceViewState })
+    );
+    const order = [
+      'id',
+      'title',
+      'activeDocumentId',
+      'designs',
+      'creasePattern',
+      'unknownDesigns',
+      'diagrams',
+      'foldSequences',
+      'viewState',
+    ];
     expect(Object.keys(JSON.parse(written).workspace)).toEqual(order);
     expect(serializeNativeProjectFile(parseNativeProjectFile(written))).toBe(written);
   });
@@ -2270,7 +2402,12 @@ describe('a project holding fold sequences', () => {
   });
 
   it('writes a project without sequences exactly as before Fold existed', () => {
-    for (const file of [designOnly(), designOnly({ foldSequences: null }), designOnly({ foldSequences: [] }), cpOnly()]) {
+    for (const file of [
+      designOnly(),
+      designOnly({ foldSequences: null }),
+      designOnly({ foldSequences: [] }),
+      cpOnly(),
+    ]) {
       const written = serializeNativeProjectFile(file);
       expect(written).not.toMatch(/"foldSequences"/);
       expect(JSON.parse(written).workspace.viewState).toEqual({});
@@ -2296,7 +2433,9 @@ describe('a project holding fold sequences', () => {
   });
 
   it('asks for reader 11 for diagrams and fold sequences together, read and written again', () => {
-    const parsed = parseNativeProjectFile(serializeNativeProjectFile(designOnly({ diagrams, foldSequences })));
+    const parsed = parseNativeProjectFile(
+      serializeNativeProjectFile(designOnly({ diagrams, foldSequences }))
+    );
     expect(parsed.workspace.diagrams).toEqual(diagrams);
     expect(parsed.workspace.foldSequences).toEqual(foldSequences);
     expect(parsed.minimumReaderSchemaVersion).toBe(11);
@@ -2307,7 +2446,9 @@ describe('a project holding fold sequences', () => {
     // Before fold sequences had a reader of their own, a development build
     // wrote them under reader 10, the diagrams' — which v0.6.0 would open,
     // and then drop the sequences on its next save.
-    const file = JSON.parse(serializeNativeProjectFile(designOnly({ diagrams, foldSequences, workspaceViewState })));
+    const file = JSON.parse(
+      serializeNativeProjectFile(designOnly({ diagrams, foldSequences, workspaceViewState }))
+    );
     file.minimumReaderSchemaVersion = 10;
     const parsed = parseNativeProjectFile(JSON.stringify(file));
     expect(parsed.workspace.foldSequences).toEqual(foldSequences);
@@ -2327,7 +2468,10 @@ describe('a project holding fold sequences', () => {
     for (const value of [{ id: 'fold-1' }, 'fold', [], ['not', 'a', 'sequence']]) {
       const file = JSON.parse(serializeNativeProjectFile(designOnly({ foldSequences })));
       file.workspace.foldSequences = value;
-      expect(parseNativeProjectFile(JSON.stringify(file)).workspace.foldSequences, JSON.stringify(value)).toBeNull();
+      expect(
+        parseNativeProjectFile(JSON.stringify(file)).workspace.foldSequences,
+        JSON.stringify(value)
+      ).toBeNull();
     }
   });
 
@@ -2353,6 +2497,561 @@ describe('a project holding fold sequences', () => {
 
   it('is read by this build, whose reader is at least every project document’s', () => {
     expect(NATIVE_PROJECT_READER_VERSION).toBeGreaterThanOrEqual(11);
-    expect(() => parseNativeProjectFile(serializeNativeProjectFile(designOnly({ foldSequences })))).not.toThrow();
+    expect(() =>
+      parseNativeProjectFile(serializeNativeProjectFile(designOnly({ foldSequences })))
+    ).not.toThrow();
+  });
+});
+
+describe('a crease pattern’s layer orders', () => {
+  /** A flat figure, a 3D one, and a bag holding two keys of other builds' features. */
+  function cpInput(
+    foldedFigures: OristudioCpFoldedFigureEntry[] = [foldedFigure(), folded3dFigure()],
+    extensions: Record<string, unknown> = { futureDocFeature: { a: 1 }, 'zeta.other': [1, 2] }
+  ) {
+    return {
+      title: 'Layer orders',
+      filename: 'layers.osf',
+      path: null,
+      document: cpDocument(),
+      source: null,
+      foldProjection: null,
+      foldArtifacts: null,
+      creaseColorMode: 'mvf' as const,
+      selection: emptyOristudioCpSelection(),
+      viewport: DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
+      foldedFigures,
+      activeFoldedFigureId: null,
+      lineage: importedCpLineage(),
+      extensions,
+      fileExtensions: { futureFileFeature: 'keep-me' },
+      appVersion: '0.1.1',
+      now,
+    };
+  }
+
+  interface OpenOptions {
+    /** As a build that knows no layer orders or spreads opens it: the bag held as it came, nothing attached. */
+    older?: boolean;
+  }
+
+  /**
+   * What a build installs from a saved crease pattern: its figures and its
+   * bag, as the store holds them — layer orders linked, then spreads
+   * (`nativeCpEditorState`).
+   */
+  function opened(text: string, { older = false }: OpenOptions = {}) {
+    const parsed = parseNativeProjectFile(text);
+    const document = parsed.workspace.creasePattern;
+    if (!document) throw new Error('expected CP document');
+    const layerOrders = linkFoldedFigureLayerOrders(
+      document.extensions,
+      document.viewState.foldedFigures
+    );
+    const installed = older
+      ? { figures: document.viewState.foldedFigures, extensions: document.extensions }
+      : linkFoldedFigureSpreads(layerOrders.extensions, layerOrders.figures);
+    return { parsed, document, ...installed };
+  }
+
+  /**
+   * Open a saved crease pattern and save it again, as the store does: the
+   * figures and the bag installed, then handed back to the writer — after
+   * `edit`, what the user did to the figures in between.
+   */
+  function resaved(
+    text: string,
+    options: OpenOptions = {},
+    edit: (figures: OristudioCpFoldedFigureEntry[]) => OristudioCpFoldedFigureEntry[] = (figures) =>
+      figures
+  ): string {
+    const { parsed, document, figures, extensions } = opened(text, options);
+    return serializeNativeProjectFile(
+      createNativeCreasePatternProjectFile({
+        ...cpInput(edit(figures), extensions),
+        selection: document.viewState.selection,
+        viewport: document.viewState.viewport,
+        camera: document.viewState.camera,
+        activeFoldedFigureId: document.viewState.activeFoldedFigureId,
+        referencesReaderState: document.viewState.references,
+        fileExtensions: parsed.extensions,
+      })
+    );
+  }
+
+  const RECORD: LayerOrderRecord = {
+    faces: [
+      { at: [0.25, 0.75], area: 0.125 },
+      { at: [0.6, 0.4], area: 0.25 },
+    ],
+    constraints: [[0, 1, 1]],
+    order: [[1, 0, -1]],
+  };
+
+  const RECORD_JSON =
+    '{"v":1,"faces":[{"at":[0.25,0.75],"area":0.125},{"at":[0.6,0.4],"area":0.25}],"constraints":[[0,1,1]],"order":[[1,0,-1]]}';
+
+  /** A flat figure shown in an order the dialog gave, holding the record it was given. */
+  function constrained(
+    entry: OristudioCpFoldedFigureEntry = foldedFigure()
+  ): OristudioCpFoldedFigureEntry {
+    const held = foldedFigureLayerOrder(RECORD);
+    if (!held.ok) throw new Error(held.reason);
+    return {
+      ...entry,
+      snapshot: { ...entry.snapshot!, shown_order: 'given' },
+      layerOrder: held.layerOrder,
+    };
+  }
+
+  /** The crease pattern's bag as written. */
+  function bagOf(text: string): Record<string, unknown> {
+    return JSON.parse(text).workspace.creasePattern.extensions;
+  }
+
+  /** The figures as written. */
+  function figuresOf(text: string): Record<string, unknown>[] {
+    return JSON.parse(text).workspace.creasePattern.viewState.foldedFigures;
+  }
+
+  // Both fixtures are this writer's output from before layer orders existed,
+  // written by the commit that added these tests, ahead of the feature: a
+  // project with no record keeps those bytes, saved fresh or reopened and
+  // saved again. The second differs from the first only in the order the
+  // reader names a figure's fields.
+  const SAVED_BEFORE_LAYER_ORDERS = './__fixtures__/layerOrderZeroBytes.osf';
+  const RESAVED_BEFORE_LAYER_ORDERS = './__fixtures__/layerOrderZeroBytesResaved.osf';
+
+  it('writes a project with no record exactly as before layer orders existed', async () => {
+    const text = serializeNativeProjectFile(createNativeCreasePatternProjectFile(cpInput()));
+    await expect(text).toMatchFileSnapshot(SAVED_BEFORE_LAYER_ORDERS);
+  });
+
+  it('opens and saves a project with no record, foreign keys in its bag, to the same bytes as before', async () => {
+    const text = resaved(
+      serializeNativeProjectFile(createNativeCreasePatternProjectFile(cpInput()))
+    );
+    await expect(text).toMatchFileSnapshot(RESAVED_BEFORE_LAYER_ORDERS);
+    expect(resaved(text)).toBe(text);
+  });
+
+  it('saves a record in the bag under its figure’s id, and attaches it back to the figure on open', () => {
+    const figure = constrained();
+    const text = serializeNativeProjectFile(
+      createNativeCreasePatternProjectFile(cpInput([figure, folded3dFigure()]))
+    );
+
+    expect(bagOf(text)).toEqual({
+      futureDocFeature: { a: 1 },
+      'zeta.other': [1, 2],
+      [FOLDED_FIGURE_LAYER_ORDERS_KEY]: {
+        figures: {
+          'generated-1': {
+            figureKey: foldedFigureLayerOrderKey(figure),
+            refoldKey: foldedFigureRefoldKey(figure),
+            record: RECORD_JSON,
+          },
+        },
+      },
+    });
+    expect(figuresOf(text)[0]!.snapshot).toMatchObject({ shown_order: 'given' });
+
+    const { figures } = opened(text);
+    expect(figures[0]!.layerOrder).toEqual(figure.layerOrder);
+    expect(figures[1]!.layerOrder).toBeUndefined();
+    // Opened and saved again, the bytes stay; the first save only settles the figure's field order.
+    const again = resaved(text);
+    expect(bagOf(again)).toEqual(bagOf(text));
+    expect(resaved(again)).toBe(again);
+  });
+
+  it('writes a record at the budget as one string, about its own size, and reads it back', () => {
+    const held = foldedFigureLayerOrder(layerOrderRecordOfSize(LAYER_ORDER_RECORD_MAX_BYTES));
+    if (!held.ok) throw new Error(held.reason);
+    const figure = { ...constrained(), layerOrder: held.layerOrder };
+    const plain = serializeNativeProjectFile(
+      createNativeCreasePatternProjectFile(cpInput([foldedFigure()]))
+    );
+    const text = serializeNativeProjectFile(
+      createNativeCreasePatternProjectFile(cpInput([figure]))
+    );
+    // The record's bytes and a backslash before each of its quotes: never a line per number.
+    expect(text.length - plain.length).toBeGreaterThan(LAYER_ORDER_RECORD_MAX_BYTES);
+    expect(text.length - plain.length).toBeLessThan(LAYER_ORDER_RECORD_MAX_BYTES * 1.2);
+    expect(opened(text).figures[0]!.layerOrder).toEqual(held.layerOrder);
+  });
+
+  // The four zero-bytes rules (layer-order plan, approach 6); the fourth is the Diagram's.
+  describe('with no layer order, nothing is written', () => {
+    it('1: never on a figure, whether its record is set or not', () => {
+      const text = serializeNativeProjectFile(
+        createNativeCreasePatternProjectFile(
+          cpInput([
+            constrained(),
+            { ...foldedFigure(), id: 'generated-2', layerOrder: null },
+            folded3dFigure(),
+          ])
+        )
+      );
+      expect(figuresOf(text).filter((entry) => 'layerOrder' in entry)).toEqual([]);
+    });
+
+    it('2: no key in the bag when no figure has a record', () => {
+      const unset = { ...foldedFigure(), layerOrder: null };
+      const text = serializeNativeProjectFile(
+        createNativeCreasePatternProjectFile(cpInput([unset, folded3dFigure()]))
+      );
+      expect(Object.keys(bagOf(text))).toEqual(['futureDocFeature', 'zeta.other']);
+      // Nor once the last record is removed from a project that had one.
+      const removed = resaved(
+        serializeNativeProjectFile(createNativeCreasePatternProjectFile(cpInput([constrained()]))),
+        {},
+        (figures) => figures.map((entry) => ({ ...entry, layerOrder: null }))
+      );
+      expect(Object.keys(bagOf(removed))).toEqual(['futureDocFeature', 'zeta.other']);
+    });
+
+    it('3: no `shown_order` on a figure whose order was searched', () => {
+      const text = serializeNativeProjectFile(createNativeCreasePatternProjectFile(cpInput()));
+      expect(figuresOf(text)[0]!.snapshot).not.toHaveProperty('shown_order');
+      expect(opened(text).figures[0]!.snapshot).not.toHaveProperty('shown_order');
+    });
+  });
+
+  describe('through a build that knows no layer orders', () => {
+    const text = () =>
+      serializeNativeProjectFile(
+        createNativeCreasePatternProjectFile(cpInput([constrained(), folded3dFigure()]))
+      );
+
+    it('is carried in the bag as it came, and attaches again here', () => {
+      const older = resaved(text(), { older: true });
+      expect(JSON.stringify(bagOf(older))).toBe(JSON.stringify(bagOf(text())));
+      // Its figure kept its snapshot, `shown_order` and all, as an older reader does.
+      expect(opened(older).figures[0]!.layerOrder).toEqual(constrained().layerOrder);
+    });
+
+    it('is detached, never dropped, once that build edits the creases and folds the figure again', () => {
+      // An older build refolds after an edit: the creases' fingerprint is another, and the
+      // snapshot its own, with no `shown_order`; the id, title, placement and region stay.
+      const refolded = resaved(text(), { older: true }, (figures) =>
+        figures.map((entry) =>
+          entry.snapshot
+            ? { ...entry, snapshot: foldedFigure().snapshot, sourceFingerprint: 'cs1:edited' }
+            : entry
+        )
+      );
+      const here = opened(refolded);
+      expect(here.figures[0]!.layerOrder).toBeUndefined();
+      const detached = detachedFoldedFigureLayerOrders(here.extensions);
+      const refoldKey = foldedFigureRefoldKey(constrained());
+      expect(detached).toEqual([
+        { figureId: 'generated-1', reason: 'order-not-given', refoldKey, record: RECORD_JSON },
+      ]);
+      // Shown on its figure for review, recognised by what its refold kept, never as its own.
+      expect(here.figures[0]!.detachedLayerOrder).toEqual({ record: RECORD, json: RECORD_JSON });
+      expect(figuresOf(resaved(refolded))[0]).not.toHaveProperty('detachedLayerOrder');
+      // And saved here, it is still there.
+      expect(detachedFoldedFigureLayerOrders(opened(resaved(refolded)).extensions)).toEqual(
+        detached
+      );
+    });
+
+    it('does not attach to a new figure that took its id', () => {
+      // The figure deleted and the same creases folded again, on the reused id:
+      // the same source and the same case, and only the snapshot to tell them apart.
+      const reused = resaved(text(), { older: true }, () => [
+        { ...foldedFigure(), title: 'Folded model 1 again' },
+      ]);
+      const here = opened(reused);
+      expect(foldedFigureLayerOrderKey(here.figures[0]!)).toBe(
+        foldedFigureLayerOrderKey(constrained())
+      );
+      expect(here.figures[0]!.layerOrder).toBeUndefined();
+      // Nor is it shown on this one, titled apart, so another refold key. (One with the old
+      // title, placement and region is, display only: the older build's blind spot.)
+      expect(here.figures[0]!.detachedLayerOrder).toBeUndefined();
+      expect(detachedFoldedFigureLayerOrders(here.extensions)).toMatchObject([
+        { figureId: 'generated-1', reason: 'order-not-given' },
+      ]);
+    });
+  });
+
+  // Spreads are saved in the same bag, by the same rules
+  // (`implementation-plans/spread-and-layer-order-in-edit-export-share.md`).
+  describe('and its folded figures’ spreads', () => {
+    /** A small paper scene of the kernel's shape: one square face. */
+    function paperScene(): OristudioCpFoldedPaperScene {
+      const square = [
+        { x: 0, y: 0 },
+        { x: 1, y: 0 },
+        { x: 1, y: 1 },
+      ];
+      return {
+        schema_version: 3,
+        flipped: false,
+        sheet: 1,
+        faces: [{ outline: square, points: [0, 1, 2], front_up: true, edges: [] }],
+        subfaces: [{ polygon: square, faces_top_to_bottom: [0] }],
+        aux_lines: [],
+        sheet_points: square,
+      };
+    }
+
+    /** A flat figure spread as `spread` says, holding the scene a reopened figure draws it from. */
+    function spreadFigure(
+      spread: LayerSpreadOptions = DEFAULT_CONNECTED_SPREAD
+    ): OristudioCpFoldedFigureEntry {
+      return { ...foldedFigure(), spread: { kind: 'record', spread }, spreadScene: paperScene() };
+    }
+
+    it('writes a project with no spread exactly as before spreads existed, fresh and reopened', async () => {
+      const unset = [
+        { ...foldedFigure(), spread: null, spreadScene: null },
+        { ...folded3dFigure(), spread: null },
+      ];
+      const text = serializeNativeProjectFile(createNativeCreasePatternProjectFile(cpInput(unset)));
+      await expect(text).toMatchFileSnapshot(SAVED_BEFORE_LAYER_ORDERS);
+      await expect(resaved(text)).toMatchFileSnapshot(RESAVED_BEFORE_LAYER_ORDERS);
+      expect(Object.keys(bagOf(text))).toEqual(['futureDocFeature', 'zeta.other']);
+    });
+
+    it('never writes a spread or its scene on a figure', () => {
+      const text = serializeNativeProjectFile(
+        createNativeCreasePatternProjectFile(cpInput([spreadFigure(), folded3dFigure()]))
+      );
+      expect(
+        figuresOf(text).filter((entry) => 'spread' in entry || 'spreadScene' in entry)
+      ).toEqual([]);
+    });
+
+    it.each<[string, LayerSpreadOptions]>([
+      ['Default', DEFAULT_CONNECTED_SPREAD],
+      ['Affine', DEFAULT_AFFINE_SPREAD],
+      ['Depth', DEFAULT_DEPTH_SPREAD],
+    ])(
+      'saves a %s spread with its scene in the bag, and attaches both back on open',
+      (_kind, spread) => {
+        const figure = spreadFigure(spread);
+        const text = serializeNativeProjectFile(
+          createNativeCreasePatternProjectFile(cpInput([figure, folded3dFigure()]))
+        );
+        expect(bagOf(text)).toEqual({
+          futureDocFeature: { a: 1 },
+          'zeta.other': [1, 2],
+          [FOLDED_FIGURE_SPREADS_KEY]: {
+            figures: {
+              'generated-1': {
+                figureKey: foldedFigureSpreadFigureKey(figure),
+                refoldKey: foldedFigureRefoldKey(figure),
+                spread: writeLayerSpread(spread),
+                scene: JSON.stringify(paperScene()),
+              },
+            },
+          },
+        });
+        const { figures } = opened(text);
+        expect(figures[0]!.spread).toEqual({ kind: 'record', spread });
+        expect(figures[0]!.spreadScene).toEqual(paperScene());
+        expect(figures[1]!.spread).toBeUndefined();
+        const again = resaved(text);
+        expect(bagOf(again)).toEqual(bagOf(text));
+        expect(resaved(again)).toBe(again);
+      }
+    );
+
+    it('carries a newer build’s spread back as it came', () => {
+      const newer = {
+        figureKey: foldedFigureSpreadFigureKey(foldedFigure()),
+        refoldKey: foldedFigureRefoldKey(foldedFigure()),
+        spread: { kind: 'radial', version: 2, amount: 0.4 },
+      };
+      const text = serializeNativeProjectFile(
+        createNativeCreasePatternProjectFile(
+          cpInput([foldedFigure()], {
+            [FOLDED_FIGURE_SPREADS_KEY]: { figures: { 'generated-1': newer } },
+          })
+        )
+      );
+      const { figures } = opened(text);
+      expect(figures[0]!.spread).toEqual({ kind: 'newer', saved: newer });
+      expect(bagOf(resaved(text))[FOLDED_FIGURE_SPREADS_KEY]).toEqual({
+        figures: { 'generated-1': newer },
+      });
+    });
+
+    it('drops a damaged spread', () => {
+      const damaged = {
+        figureKey: 'fs1:x',
+        refoldKey: foldedFigureRefoldKey(foldedFigure()),
+        spread: { kind: 'depth' },
+      };
+      const text = serializeNativeProjectFile(
+        createNativeCreasePatternProjectFile(
+          cpInput([foldedFigure()], {
+            [FOLDED_FIGURE_SPREADS_KEY]: { figures: { 'generated-1': damaged } },
+          })
+        )
+      );
+      expect(opened(text).figures[0]!.spread).toBeUndefined();
+      expect(bagOf(resaved(text))).not.toHaveProperty(FOLDED_FIGURE_SPREADS_KEY);
+    });
+
+    describe('through a build that knows no spreads', () => {
+      const text = () =>
+        serializeNativeProjectFile(
+          createNativeCreasePatternProjectFile(cpInput([spreadFigure(), folded3dFigure()]))
+        );
+
+      it('is carried in the bag as it came, and attaches again here, scene and all', () => {
+        const older = resaved(text(), { older: true });
+        expect(JSON.stringify(bagOf(older))).toBe(JSON.stringify(bagOf(text())));
+        expect(opened(older).figures[0]!.spread).toEqual(spreadFigure().spread);
+        expect(opened(older).figures[0]!.spreadScene).toEqual(paperScene());
+      });
+
+      it('keeps the spread once that build edits the creases and folds the figure again, but not the scene', () => {
+        const refolded = resaved(text(), { older: true }, (figures) =>
+          figures.map((entry) =>
+            entry.snapshot ? { ...entry, sourceFingerprint: 'cs1:edited' } : entry
+          )
+        );
+        const here = opened(refolded);
+        expect(here.figures[0]!.spread).toEqual(spreadFigure().spread);
+        expect(here.figures[0]!.spreadScene).toBeUndefined();
+      });
+
+      it('does not attach to a new figure that took its id', () => {
+        const reused = resaved(text(), { older: true }, () => [
+          { ...foldedFigure(), title: 'Folded model 1 again', sourceFingerprint: 'cs1:other' },
+        ]);
+        const here = opened(reused);
+        expect(here.figures[0]!.spread).toBeUndefined();
+        // Never dropped: written back as it came.
+        expect(bagOf(resaved(reused))[FOLDED_FIGURE_SPREADS_KEY]).toEqual(
+          bagOf(text())[FOLDED_FIGURE_SPREADS_KEY]
+        );
+      });
+    });
+  });
+});
+
+describe('a crease pattern’s held faces', () => {
+  const SPOT: HeldSpotEntry = {
+    kind: 'spot',
+    spot: {
+      region: {
+        boundary: [
+          [
+            { x: 0, y: 0 },
+            { x: 1, y: 0 },
+            { x: 1, y: 1 },
+            { x: 0, y: 1 },
+          ],
+        ],
+        bounds: { minX: 0, minY: 0, maxX: 1, maxY: 1 },
+        segmentIdHint: 0,
+      },
+      fingerprint: 'rc1:0123456789abcdef',
+      at: { x: 0.25, y: 0.375 },
+    },
+  };
+
+  function input(
+    foldedFigures: OristudioCpFoldedFigureEntry[],
+    heldSpots: readonly HeldSpotEntry[] | undefined,
+    extensions: Record<string, unknown> = { futureDocFeature: { a: 1 }, 'zeta.other': [1, 2] }
+  ) {
+    return {
+      title: 'Layer orders',
+      filename: 'layers.osf',
+      path: null,
+      document: cpDocument(),
+      source: null,
+      foldProjection: null,
+      foldArtifacts: null,
+      creaseColorMode: 'mvf' as const,
+      selection: emptyOristudioCpSelection(),
+      viewport: DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
+      foldedFigures,
+      activeFoldedFigureId: null,
+      lineage: importedCpLineage(),
+      extensions,
+      ...(heldSpots ? { heldSpots } : {}),
+      fileExtensions: { futureFileFeature: 'keep-me' },
+      appVersion: '0.1.1',
+      now,
+    };
+  }
+
+  const save = (...args: Parameters<typeof input>) =>
+    serializeNativeProjectFile(createNativeCreasePatternProjectFile(input(...args)));
+
+  /** What a build installs: the figures, and the spots taken out of the bag (`nativeCpEditorState`). */
+  function opened(text: string) {
+    const document = parseNativeProjectFile(text).workspace.creasePattern;
+    if (!document) throw new Error('expected CP document');
+    return { figures: document.viewState.foldedFigures, ...linkHeldSpots(document.extensions) };
+  }
+
+  it('writes a project with no spot exactly as before held faces', async () => {
+    const figures = [foldedFigure(), folded3dFigure()];
+    const text = save(figures, []);
+    expect(text).toBe(save(figures, undefined));
+    // The layer orders' fixture: this writer's bytes from before either existed.
+    await expect(text).toMatchFileSnapshot('./__fixtures__/layerOrderZeroBytes.osf');
+  });
+
+  it('saves the spots in the bag, and takes them back out on open, the bag as it was', () => {
+    const text = save([foldedFigure()], [SPOT]);
+    const bag = JSON.parse(text).workspace.creasePattern.extensions;
+    expect(bag[HELD_FACES_KEY]).toEqual({ sheets: [SPOT.spot] });
+    expect(bag.futureDocFeature).toEqual({ a: 1 });
+    const { heldSpots, extensions, figures } = opened(text);
+    expect(heldSpots).toEqual([SPOT]);
+    // Saved again from what was installed: the same bag, and then the same
+    // bytes (the first save only settles the figure's field order).
+    const again = save(figures, heldSpots, extensions);
+    expect(JSON.parse(again).workspace.creasePattern.extensions).toEqual(bag);
+    const reopened = opened(again);
+    expect(save(reopened.figures, reopened.heldSpots, reopened.extensions)).toBe(again);
+  });
+
+  it('round-trips how a figure’s face was chosen, and writes nothing for one saved before', () => {
+    const picked = {
+      ...foldedFigure(),
+      id: 'generated-2',
+      startingFaceId: 4,
+      heldAt: { x: 0.25, y: 0.375 },
+    };
+    const middle = { ...foldedFigure(), id: 'generated-3', startingFaceId: 2, heldAt: null };
+    const before = foldedFigure();
+    const text = save([picked, middle, before], []);
+    const written = JSON.parse(text).workspace.creasePattern.viewState.foldedFigures as Record<
+      string,
+      unknown
+    >[];
+    expect(written[0]).toMatchObject({ startingFaceId: 4, heldAt: { x: 0.25, y: 0.375 } });
+    expect(written[1]).toMatchObject({ startingFaceId: 2, heldAt: null });
+    expect('heldAt' in written[2]!).toBe(false);
+    const { figures } = opened(text);
+    expect(figures[0]!.heldAt).toEqual({ x: 0.25, y: 0.375 });
+    expect(figures[1]!.heldAt).toBeNull();
+    expect('heldAt' in figures[2]!).toBe(false);
+  });
+
+  it('round-trips a style picked for a figure, and writes nothing for one its fold landed in', () => {
+    const picked = { ...foldedFigure(), id: 'generated-2', displayStylePicked: true as const };
+    const { figures } = opened(save([picked, foldedFigure()], []));
+    expect(figures[0]!.displayStylePicked).toBe(true);
+    expect('displayStylePicked' in figures[1]!).toBe(false);
+  });
+
+  it('reads a value that is neither a spot nor null as a figure saved before held faces', () => {
+    const text = save([{ ...foldedFigure(), heldAt: null }], []).replace(
+      '"heldAt": null',
+      '"heldAt": "middle"'
+    );
+    expect('heldAt' in opened(text).figures[0]!).toBe(false);
   });
 });

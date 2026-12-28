@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OristudioBpSheet } from '../engine/oristudioBpTypes';
-import {
-  bpPackingSheetCenter,
-  bpPackingSymmetryAxis,
-  isBpFlapOnAxis,
-} from './bpPackingSymmetry';
+import { bpPackingSheetCenter, bpPackingSymmetryAxis, isBpFlapOnAxis } from './bpPackingSymmetry';
 import {
   bpTreePointToLayoutPoint,
   seedBpFlapAnchor,
@@ -93,9 +89,9 @@ describe('seedBpFlapAnchor', () => {
       selfMirrored: true,
     });
     const axis = bpPackingSymmetryAxis(LAYOUT, DIAGONAL);
-    expect(isBpFlapOnAxis(anchor, { width: 0, height: 0 }, bpPackingSheetCenter(LAYOUT), axis)).toBe(
-      true
-    );
+    expect(
+      isBpFlapOnAxis(anchor, { width: 0, height: 0 }, bpPackingSheetCenter(LAYOUT), axis)
+    ).toBe(true);
   });
 
   it('does not project when mirror draw is off', () => {

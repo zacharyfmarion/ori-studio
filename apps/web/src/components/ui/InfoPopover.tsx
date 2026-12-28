@@ -1,7 +1,16 @@
 import { useState, type ReactNode } from 'react';
 import {
-  autoUpdate, flip, FloatingFocusManager, FloatingPortal, offset, shift,
-  useClick, useDismiss, useFloating, useInteractions, useRole,
+  autoUpdate,
+  flip,
+  FloatingFocusManager,
+  FloatingPortal,
+  offset,
+  shift,
+  useClick,
+  useDismiss,
+  useFloating,
+  useInteractions,
+  useRole,
 } from '@floating-ui/react';
 import { Info } from 'lucide-react';
 import { FloatingPanel, FloatingPanelBody } from './FloatingPanel';
@@ -11,7 +20,11 @@ import styles from './InfoPopover.module.css';
 /** Clickable help for content containing links. Tooltips intentionally cannot host interaction. */
 export function InfoPopover({ label, children }: { label: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  const { refs: { setReference, setFloating }, floatingStyles, context } = useFloating({
+  const {
+    refs: { setReference, setFloating },
+    floatingStyles,
+    context,
+  } = useFloating({
     open,
     onOpenChange: setOpen,
     placement: 'top-end',

@@ -7,6 +7,7 @@ export type FileCommand =
   | 'importAddCreasePattern'
   | 'saveProject'
   | 'saveProjectAs'
+  | 'saveProjectCopy'
   | 'exportV5'
   | 'exportV4'
   | 'exportCp'
@@ -123,6 +124,8 @@ export interface SaveTextFileOptions {
    * which produce a fresh artifact each time rather than a file you keep saving
    * over. In the browser this is also what chooses a save dialog over a
    * download, so leaving it off keeps an export the one-click download it is.
+   * True for File › Save a Copy too, for that dialog: the target it is handed
+   * goes unused, since the document stays on its own.
    */
   reusableTarget?: boolean;
 }
@@ -239,6 +242,28 @@ function inputAccept(extensions: string[]): string {
   return [...extensions.map((extension) => `.${extension}`), 'application/octet-stream'].join(',');
 }
 
+/**
+ * The desktop open dialog's filters, from the extensions a caller accepts.
+ *
+ * No extensions means no filter at all. On Linux the dialog plugin turns each
+ * filter into a GTK file filter with one `*.ext` pattern per extension, and a
+ * GTK filter with no patterns matches *nothing* — the chooser shows only
+ * folders, with the filter's name ("Image") in its dropdown and no way to pick
+ * a file. That was the Oriedita import on Debian, which asks for every file.
+ *
+ * Each extension also goes in upper case, because GTK 3 matches those patterns
+ * case-sensitively: `*.jpg` hides a camera's `IMG_0412.JPG`. macOS and Windows
+ * already match either case, so the second pattern changes nothing there.
+ */
+function desktopOpenFilters(name: string, extensions: string[]) {
+  if (extensions.length === 0) return [];
+  const patterns = extensions.flatMap((extension) => {
+    const upper = extension.toUpperCase();
+    return upper === extension ? [extension] : [extension, upper];
+  });
+  return [{ name, extensions: patterns }];
+}
+
 /** The picker's file-type filter, from the extensions a caller accepts. */
 function pickerTypes(extensions: string[]) {
   return [
@@ -339,9 +364,7 @@ function trackWebSave(mode: WebSaveMode): void {
   track('project save target', { mode });
 }
 
-async function saveBrowserTextFile(
-  options: SaveTextFileOptions
-): Promise<SaveFileResult | null> {
+async function saveBrowserTextFile(options: SaveTextFileOptions): Promise<SaveFileResult | null> {
   const name = ensureExtension(options.suggestedName, options.extensions[0] ?? 'txt');
 
   const existing = options.path ? webSaveTargets.get(options.path) : undefined;
@@ -648,7 +671,7 @@ class TauriFileService implements FileService {
     const selected = await open({
       title: options.title,
       multiple: false,
-      filters: [{ name: 'Ori Studio', extensions: options.extensions }],
+      filters: desktopOpenFilters('Ori Studio', options.extensions),
     });
     if (typeof selected !== 'string') return null;
     const text = await invoke<string>('read_text_file', { path: selected });
@@ -660,7 +683,7 @@ class TauriFileService implements FileService {
     const selected = await open({
       title: options.title,
       multiple: false,
-      filters: [{ name: options.filterName ?? 'Image', extensions: options.extensions }],
+      filters: desktopOpenFilters(options.filterName ?? 'Image', options.extensions),
     });
     if (typeof selected !== 'string') return null;
     return {
@@ -676,9 +699,13 @@ class TauriFileService implements FileService {
     const selected = await open({
       title: options.title,
       multiple: options.multiple ?? true,
-      filters: [{ name: options.filterName ?? 'Image', extensions: options.extensions }],
+      filters: desktopOpenFilters(options.filterName ?? 'Image', options.extensions),
     });
-    const paths = Array.isArray(selected) ? selected : typeof selected === 'string' ? [selected] : [];
+    const paths = Array.isArray(selected)
+      ? selected
+      : typeof selected === 'string'
+        ? [selected]
+        : [];
     return paths.length > 0 ? paths.map(pickedFileFromPath) : null;
   }
 
@@ -696,7 +723,12 @@ class TauriFileService implements FileService {
       options.path ??
       (await this.chooseSavePath(options.title, options.suggestedName, options.extensions));
     if (!path) return null;
-    await invoke('write_binary_file', { path, bytes: Array.from(options.bytes) });
+    // The bytes are the request's whole body: as an argument they would cross as
+    // JSON, tens of MB of text for a film. So the path goes in a header, which
+    // holds ASCII only.
+    await invoke('write_binary_file', options.bytes, {
+      headers: { 'x-file-path': encodeURIComponent(path) },
+    });
     return { name: filenameFromPath(path), path };
   }
 
@@ -861,7 +893,10 @@ export async function pickImportFolder(title: string): Promise<FolderReader | nu
     return async (recursive) => {
       try {
         const paths = await invoke<string[]>('list_import_folder', { path: folder, recursive });
-        return paths.map((path) => ({ ...pickedFileFromPath(path), name: folderRelativeName(folder, path) }));
+        return paths.map((path) => ({
+          ...pickedFileFromPath(path),
+          name: folderRelativeName(folder, path),
+        }));
       } catch (error) {
         if (error === DESKTOP_FOLDER_TOO_LARGE) throw new FolderTooLargeError();
         throw error;
@@ -905,5 +940,7 @@ export async function pickImportFolder(title: string): Promise<FolderReader | nu
 export function folderRelativeName(folder: string, path: string): string {
   const root = folder.replace(/[\\/]+$/, '');
   const parent = root.slice(0, Math.max(root.lastIndexOf('/'), root.lastIndexOf('\\')) + 1);
-  return path.startsWith(parent) ? path.slice(parent.length).replaceAll('\\', '/') : filenameFromPath(path);
+  return path.startsWith(parent)
+    ? path.slice(parent.length).replaceAll('\\', '/')
+    : filenameFromPath(path);
 }

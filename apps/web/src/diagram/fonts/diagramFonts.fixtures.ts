@@ -5,7 +5,11 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
-import { DIAGRAM_FONT_FAMILY, type DiagramFontKey, type DiagramFontWeight } from './diagramFontFaces';
+import {
+  DIAGRAM_FONT_FAMILY,
+  type DiagramFontKey,
+  type DiagramFontWeight,
+} from './diagramFontFaces';
 import type { DiagramFonts, LoadedDiagramFont } from './diagramFonts';
 import { readFontMetrics } from './fontMetrics';
 import { createFontSubsetter, type FontSubsetter } from './fontSubset';
@@ -29,7 +33,14 @@ export const FIXTURE_FONTS: DiagramFonts = {
     let font = loaded.get(id);
     if (!font) {
       const bytes = new Uint8Array(readFileSync(resolve(FONT_DIR, file)));
-      font = { key, weight, family: DIAGRAM_FONT_FAMILY[key], tier: 'common', bytes, metrics: readFontMetrics(bytes) };
+      font = {
+        key,
+        weight,
+        family: DIAGRAM_FONT_FAMILY[key],
+        tier: 'common',
+        bytes,
+        metrics: readFontMetrics(bytes),
+      };
       loaded.set(id, font);
     }
     return font;

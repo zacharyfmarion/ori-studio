@@ -16,7 +16,10 @@
 //! ([`State::crease_line`]), the flap picked by a seed; turning over and
 //! rotating change the view. A precrease of part of its line — a segment or
 //! a pinch — goes through the same analysis and lands crease marks instead
-//! (`partial`, [`State::precrease_extent`]).
+//! (`partial`, [`State::precrease_extent`]). A precrease through chosen
+//! layers creases only the layers its seed names and those the paper joins
+//! to them on the line, whole or partial (`chosen`,
+//! [`State::precrease_chosen`]).
 //!
 //! # Inputs
 //!
@@ -26,10 +29,12 @@
 
 mod action;
 pub(crate) mod apply;
+mod chosen;
 pub(crate) mod closure;
+pub(crate) mod layers;
 pub(crate) mod line;
-mod partial;
-mod partial_existing;
+pub(crate) mod partial;
+pub(crate) mod partial_existing;
 pub mod placements;
 pub(crate) mod score;
 pub(crate) mod section;
@@ -44,7 +49,10 @@ use crate::view::Direction;
 
 pub(crate) use action::Within;
 pub use action::{ActionKind, FoldActionGeometry, FoldLineSpan, Grip, Pleat, Push};
+#[cfg(feature = "kernel")]
+pub(crate) use action::{Seen, action_along};
 pub use apply::Refold;
+pub use chosen::LayerGroup;
 pub use line::Snap;
 pub use section::{CrossSection, DepthChoice, RowOrder, SectionInterval, SectionRow};
 
@@ -229,6 +237,23 @@ impl State {
     pub fn precrease(&self, op: &PlainFold) -> Result<Folded, Refused> {
         self.precrease_plain(op)
             .map_err(|refused| self.with_direction_fix(op, refused, State::precrease_plain))
+    }
+
+    /// This paper while a precrease of it is folded along the whole line,
+    /// before it is unfolded again; `report` is the precrease's. Refused when
+    /// no such fold moves just the layers the precrease creased.
+    pub fn precrease_folded(&self, report: &FoldReport) -> Result<State, Refused> {
+        let analysis = &report.analysis;
+        // The report's direction is the model's; the view turns it to the
+        // viewer's as it does the other way.
+        let seen = self.view().model_direction(analysis.direction);
+        let op = PlainFold::new(analysis.line, analysis.side, seen);
+        let seed = ResolvedSeed::Faces(analysis.moving.clone());
+        let folded = self.fold_as(&op, &seed, self.step() + 1)?;
+        if folded.report.analysis.moving != analysis.moving {
+            return Err(FoldRefusal::PrecreaseUnfoldMovedMore.into());
+        }
+        Ok(folded.state)
     }
 
     /// Turn the model over: the view mirrors; no layer or letter changes.

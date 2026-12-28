@@ -35,11 +35,9 @@ const CIRCLE_ATTR_STRIDE: usize = 2;
 
 /// Flat geometry buffers (destined for JS typed arrays) plus a small structured tail.
 ///
-/// `Serialize`/`Deserialize` support the native (Tauri) IPC path; the wasm bridge
-/// hand-builds typed arrays instead (`compact_to_js`). `camelCase` keeps the JSON
-/// keys identical to the wasm-built object the frontend already consumes.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// The native (Tauri) IPC carries it as the bytes of [`CompactGeometry::to_bytes`];
+/// the wasm bridge hand-builds typed arrays instead (`compact_to_js`).
+#[derive(Debug, Clone, PartialEq)]
 pub struct CompactGeometry {
     /// `[ax, ay, bx, by]` per line segment.
     pub seg_endpoints: Vec<f64>,

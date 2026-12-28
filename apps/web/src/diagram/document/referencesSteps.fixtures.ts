@@ -1,7 +1,10 @@
 import type { TFunction } from 'i18next';
 import { plannerSequenceWithGridFixture } from '../../cp-workspace/references/__fixtures__/plannerSequence';
 import { flatPlanSteps } from '../../cp-workspace/references/referencesBreakdown';
-import { planFilmstrip, type ReferencesFilmstripStep } from '../../cp-workspace/references/referencesFilmstrip';
+import {
+  planFilmstrip,
+  type ReferencesFilmstripStep,
+} from '../../cp-workspace/references/referencesFilmstrip';
 import type { ReferencesPlanVariant } from '../../cp-workspace/references/referencesResults';
 import {
   referencesViewSteps,

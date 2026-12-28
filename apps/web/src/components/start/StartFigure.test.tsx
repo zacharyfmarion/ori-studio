@@ -24,20 +24,16 @@ const track = vi.hoisted(() => vi.fn());
 
 vi.mock('../../analytics', () => ({
   track,
+  trackDesignerLink: vi.fn(),
   ANALYTICS_EVENTS: { startFigureFallback: 'start figure fallback' },
 }));
 
 // Resolves, so the run reaches the dynamic import below rather than short-circuiting
 // on `asset_failed` — which would pass this test without ever exercising it.
-vi.mock('./startFigureAsset', () => ({
-  START_FIGURE: { url: '/start/figure.json', fallbackUrl: '/start/figure.png' },
-  loadStartFigureAsset: () =>
-    Promise.resolve({
-      version: 1,
-      source: 'test',
-      solution: 0,
-      view: { yaw: 0, pitch: -Math.PI / 2 },
-    }),
+const loadStartFigureAsset = vi.hoisted(() => vi.fn());
+vi.mock('./startFigureAsset', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./startFigureAsset')>()),
+  loadStartFigureAsset,
 }));
 
 /**
@@ -60,6 +56,8 @@ function onRejection(event: PromiseRejectionEvent) {
 
 beforeEach(() => {
   track.mockClear();
+  loadStartFigureAsset.mockReset();
+  loadStartFigureAsset.mockResolvedValue({ view: { yaw: 0, orient: [0, 0, 0] } });
   rejections = [];
   window.addEventListener('unhandledrejection', onRejection);
   container = document.createElement('div');
@@ -81,24 +79,46 @@ async function settle() {
   });
 }
 
-describe('StartFigure when the renderer chunk cannot be fetched', () => {
-  it('falls back to the static image instead of rejecting', async () => {
-    act(() => root.render(<StartFigure />));
+describe('StartFigure when it cannot start', () => {
+  it('falls back to the figure’s own still instead of rejecting', async () => {
+    act(() => root.render(<StartFigure figure="christmas-tree-card" />));
     await settle();
 
     expect(container.querySelector('.start-figure')?.getAttribute('data-status')).toBe('fallback');
-    expect(container.querySelector('.start-figure__fallback')).not.toBeNull();
+    expect(container.querySelector('.start-figure__fallback')?.getAttribute('src')).toBe(
+      '/start/christmas-tree-card.webp'
+    );
+    // And credits whoever's design the still is of.
+    expect(container.querySelector('[data-shown]')?.textContent).toContain('FoxInTheClouds');
   });
 
   it('reports the reason, so a broken deploy is distinguishable from an old GPU', async () => {
-    act(() => root.render(<StartFigure />));
+    act(() => root.render(<StartFigure figure="christmas-tree-card" />));
     await settle();
 
     expect(track).toHaveBeenCalledWith('start figure fallback', { reason: 'module_failed' });
   });
 
+  it('asks for the file of the model it credits, by name, and shows its still without one', async () => {
+    // Null is also the answer when the file turns out to be another model's.
+    loadStartFigureAsset.mockResolvedValue(null);
+    act(() => root.render(<StartFigure figure="woven-heart" />));
+    await settle();
+
+    expect(loadStartFigureAsset).toHaveBeenCalledExactlyOnceWith(
+      '/start/woven-heart.json',
+      'woven-heart',
+      expect.any(AbortSignal)
+    );
+    expect(track).toHaveBeenCalledWith('start figure fallback', { reason: 'asset_failed' });
+    expect(container.querySelector('.start-figure__fallback')?.getAttribute('src')).toBe(
+      '/start/woven-heart.webp'
+    );
+    expect(container.querySelector('[data-shown]')?.textContent).toBe('Designed by Neel Origami');
+  });
+
   it('leaves no unhandled rejection behind', async () => {
-    act(() => root.render(<StartFigure />));
+    act(() => root.render(<StartFigure figure="christmas-tree-card" />));
     await settle();
 
     expect(rejections).toEqual([]);

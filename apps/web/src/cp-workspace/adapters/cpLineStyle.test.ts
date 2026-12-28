@@ -29,7 +29,13 @@ function themedRoot(): Element {
 }
 
 const hex = ([r, g, b]: readonly number[]): string =>
-  `#${[r, g, b].map((c) => Math.round(c * 255).toString(16).padStart(2, '0')).join('')}`;
+  `#${[r, g, b]
+    .map((c) =>
+      Math.round(c * 255)
+        .toString(16)
+        .padStart(2, '0')
+    )
+    .join('')}`;
 
 describe('createCpLineAppearanceResolver', () => {
   it('paints each crease its own themed colour in the color style', () => {
@@ -82,5 +88,25 @@ describe('createCpLineAppearanceResolver', () => {
 
     expect(resolve('Blue2').dashSlot).toBe(0);
     expect(resolve('None').dashSlot).toBe(UNASSIGNED_DASH_SLOT);
+  });
+
+  it("adds no layer, width or visibility without Edit's look", () => {
+    const resolve = createCpLineAppearanceResolver('color', 'mvf', themedRoot());
+    expect(Object.keys(resolve('Cyan3')).sort()).toEqual(['color', 'dashSlot']);
+    expect(Object.keys(resolve('Red1')).sort()).toEqual(['color', 'dashSlot']);
+  });
+
+  it("gives Edit's look Oriedita's paint layers, and the aux lines its aux view", () => {
+    const resolve = createCpLineAppearanceResolver('color', 'mvf', themedRoot(), {
+      aux: { widthMul: 0.5, visible: false },
+    });
+    expect(resolve('Cyan3')).toMatchObject({ layer: 0, widthMul: 0.5, hidden: true });
+    expect(hex(resolve('Cyan3').color)).toBe(AUX);
+    expect(resolve('Blue2').layer).toBe(1);
+    expect(resolve('Red1').layer).toBe(2);
+    expect(resolve('Black0').layer).toBe(3);
+    // Only the aux lines take the aux view.
+    expect(resolve('Red1').widthMul).toBeUndefined();
+    expect(resolve('Blue2').hidden).toBeUndefined();
   });
 });

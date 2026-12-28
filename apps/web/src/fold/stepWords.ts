@@ -14,6 +14,8 @@ import type { TFunction } from 'i18next';
 import { axiomPhrase } from '../lib/foldSentences';
 import { turnCardWords, turnName } from '../lib/steps/turnWords';
 import type { FoldSentenceLine, FoldSentenceStep, FoldSinkSentenceKind } from './stepSentence';
+import { foldAngleText } from './stepSentenceAngle';
+import { turn3dBadge, turn3dLabel } from './stepSentenceTurn3d';
 import { vertexBadge, vertexLabel } from './stepSentenceVertex';
 
 /** Creases by letter, front-relative: folded mountain, folded valley, and flat (folded once, now unfolded). */
@@ -62,7 +64,7 @@ export function extentLabel(t: TFunction, step: FoldSentenceStep): string | null
 }
 
 /** Where an imported crease pattern came from (plan D16's closed enum), never a file name. */
-import type { FoldCpOrigin } from './document/foldSequenceDocument';
+import type { FoldCpJumpOp, FoldCpOrigin } from './document/foldSequenceDocument';
 export type { FoldCpOrigin } from './document/foldSequenceDocument';
 
 /** What the operation is called: "Valley fold", "Turn over, side to side". */
@@ -80,12 +82,22 @@ export function operationLabel(t: TFunction, step: FoldSentenceStep): string {
       return t('panels:fold.words.unfold', 'Unfold');
     case 'turn':
       return turnName(step.turn, t);
-    case 'pleat': return t('tools:fold.op.pleat', 'Pleat');
-    case 'repeat': return t('panels:fold.repeat.label', 'Repeat');
+    case 'turn-3d':
+      return turn3dLabel(t);
+    case 'pleat':
+      return t('tools:fold.op.pleat', 'Pleat');
+    case 'repeat':
+      return t('panels:fold.repeat.label', 'Repeat');
     case 'unfold-to':
       return t('panels:fold.return.label', 'Unfold to step');
     case 'cp-jump':
-      return step.collapse ? t('panels:fold.words.collapse', 'Collapse') : t('panels:fold.words.cpJump', 'Import crease pattern');
+      return step.collapse
+        ? t('panels:fold.words.collapse', 'Collapse')
+        : t('panels:fold.words.cpJump', 'Import crease pattern');
+    case 'adjust-order':
+      return t('panels:fold.words.adjustOrder', 'Adjust order');
+    case 'collapse':
+      return collapseName(t, step);
     case 'reverse':
       return step.kind === 'inside'
         ? t('panels:fold.words.insideReverse', 'Inside reverse fold')
@@ -107,6 +119,21 @@ export function operationLabel(t: TFunction, step: FoldSentenceStep): string {
   }
 }
 
+/**
+ * A Collapse's name, label and badge alike, by what it does. Its crease marks
+ * can be of both letters, so they take a precrease's badge, which names none.
+ */
+function collapseName(t: TFunction, step: Extract<FoldSentenceStep, { op: 'collapse' }>): string {
+  switch (step.does) {
+    case 'unfolds':
+      return t('panels:fold.words.unfold', 'Unfold');
+    case 'marks':
+      return t('panels:fold.words.badgePrecrease', 'Precrease');
+    case undefined:
+      return t('panels:fold.words.collapse', 'Collapse');
+  }
+}
+
 /** A sink's name, label and badge alike: each is already a word or two. */
 function sinkLabel(t: TFunction, kind: FoldSinkSentenceKind): string {
   switch (kind) {
@@ -119,13 +146,30 @@ function sinkLabel(t: TFunction, kind: FoldSinkSentenceKind): string {
   }
 }
 
-/** The operation in a word, for a badge beside a step's number: "Valley", "Turn over". */
+/**
+ * How far a 3D step's fold goes, as the Step pane's Fold angle row says it
+ * ("90°", `foldAngleText`); null for a fold folded flat as every fold before
+ * 3D folds was, and for any other step.
+ */
+export function foldAngleLabel(step: FoldSentenceStep): string | null {
+  return step.op === 'fold' && step.angle ? foldAngleText(step.angle.degrees) : null;
+}
+
+/** The operation in a word, for a badge beside a step's number: "Valley", "Turn over"; "Valley 90°" for a fold short of flat. */
 export function operationBadge(t: TFunction, step: FoldSentenceStep): string {
   switch (step.op) {
-    case 'fold':
+    case 'fold': {
+      const short =
+        step.angle && step.angle.degrees < 180 ? foldAngleText(step.angle.degrees) : null;
+      if (short !== null) {
+        return step.direction === 'valley'
+          ? t('panels:fold.words.badgeValleyAngle', 'Valley {{angle}}', { angle: short })
+          : t('panels:fold.words.badgeMountainAngle', 'Mountain {{angle}}', { angle: short });
+      }
       return step.direction === 'valley'
         ? t('panels:fold.words.badgeValley', 'Valley')
         : t('panels:fold.words.badgeMountain', 'Mountain');
+    }
     case 'precrease':
       return t('panels:fold.words.badgePrecrease', 'Precrease');
     case 'unfold':
@@ -133,12 +177,22 @@ export function operationBadge(t: TFunction, step: FoldSentenceStep): string {
     case 'turn':
       // The turn card's own title, so a turn's badge and card agree.
       return turnCardWords(step.turn, t).title;
-    case 'pleat': return t('tools:fold.op.pleat', 'Pleat');
-    case 'repeat': return t('panels:fold.repeat.label', 'Repeat');
+    case 'turn-3d':
+      return turn3dBadge(t);
+    case 'pleat':
+      return t('tools:fold.op.pleat', 'Pleat');
+    case 'repeat':
+      return t('panels:fold.repeat.label', 'Repeat');
     case 'unfold-to':
       return t('panels:fold.return.label', 'Unfold to step');
     case 'cp-jump':
-      return step.collapse ? t('panels:fold.words.collapse', 'Collapse') : t('panels:fold.words.badgeImported', 'Imported');
+      return step.collapse
+        ? t('panels:fold.words.collapse', 'Collapse')
+        : t('panels:fold.words.badgeImported', 'Imported');
+    case 'adjust-order':
+      return t('panels:fold.words.adjustOrder', 'Adjust order');
+    case 'collapse':
+      return collapseName(t, step);
     case 'reverse':
       return step.kind === 'inside'
         ? t('panels:fold.words.badgeInsideReverse', 'Inside reverse')
@@ -205,7 +259,11 @@ function lineWords(t: TFunction, line: FoldSentenceLine): string {
  * says which) — refolds, reversals, unfolds. A step that changes nothing — a
  * turn — says so.
  */
-export function creaseDiffLines(t: TFunction, diff: FoldCreaseDiff, step?: FoldSentenceStep): string[] {
+export function creaseDiffLines(
+  t: TFunction,
+  diff: FoldCreaseDiff,
+  step?: FoldSentenceStep
+): string[] {
   const lines: string[] = [];
   const folded = diff.added.mountain + diff.added.valley;
   if (folded > 0) {
@@ -274,6 +332,14 @@ export function creaseDiffLines(t: TFunction, diff: FoldCreaseDiff, step?: FoldS
   }
   if (lines.length === 0) lines.push(t('panels:fold.words.noChange', 'Changes no creases'));
   return lines;
+}
+
+/** Where an imported step's crease pattern came from; null for one drawn for the step (`fold/pattern`). */
+export function cpOriginOf({
+  origin,
+  source,
+}: Pick<FoldCpJumpOp, 'origin' | 'source'>): FoldCpOrigin | null {
+  return origin === 'project_cp' && !source ? null : origin;
 }
 
 /** Where an imported crease pattern came from, as a row's value: "CP file". */

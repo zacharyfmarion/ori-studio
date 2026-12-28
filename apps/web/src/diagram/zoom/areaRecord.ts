@@ -52,7 +52,8 @@ function sameOutline(a: DiagramZoomOutline, b: DiagramZoomOutline): boolean {
  */
 export function samePlace(a: DiagramZoomAreaWas, b: DiagramZoomAreaWas): boolean {
   if ((a.anchor === undefined) !== (b.anchor === undefined)) return false;
-  const anchors = a.anchor === undefined || (near(a.anchor[0], b.anchor![0]) && near(a.anchor[1], b.anchor![1]));
+  const anchors =
+    a.anchor === undefined || (near(a.anchor[0], b.anchor![0]) && near(a.anchor[1], b.anchor![1]));
   return anchors && sameOutline(a.outline, b.outline);
 }
 
@@ -92,7 +93,10 @@ export function areaChangedFor(zoom: DiagramStepZoom, now: DiagramZoomAreaWas): 
   const was = zoom.areaWas;
   if (!was) return false;
   if (!samePlace(was, now)) return true;
-  return (takesScale(zoom, was) && was.scale !== now.scale) || (takesEdge(zoom, was) && recordedEdge(was) !== recordedEdge(now));
+  return (
+    (takesScale(zoom, was) && was.scale !== now.scale) ||
+    (takesEdge(zoom, was) && recordedEdge(was) !== recordedEdge(now))
+  );
 }
 
 /**
@@ -102,7 +106,10 @@ export function areaChangedFor(zoom: DiagramStepZoom, now: DiagramZoomAreaWas): 
  * from the area. A step with no record takes the area's, as Update Enlarged
  * Steps gave every step before records.
  */
-export function withOwnPrint(was: DiagramStepZoom | undefined, captured: DiagramStepZoom): DiagramStepZoom {
+export function withOwnPrint(
+  was: DiagramStepZoom | undefined,
+  captured: DiagramStepZoom
+): DiagramStepZoom {
   const record = was?.areaWas;
   if (!was || !record) return captured;
   const { scale: _scale, edge: _edge, ...rest } = captured;
@@ -123,7 +130,8 @@ function editZooms(
 ): DiagramDocument {
   let steps: DiagramDocument['steps'] | null = null;
   document.steps.forEach((entry, index) => {
-    if (isTurn(entry) || isLockedStep(entry) || !entry.zoom || !areaIds.has(entry.zoom.from)) return;
+    if (isTurn(entry) || isLockedStep(entry) || !entry.zoom || !areaIds.has(entry.zoom.from))
+      return;
     const zoom = edit(entry.zoom);
     if (zoom === entry.zoom) return;
     steps ??= document.steps.slice();
@@ -154,7 +162,11 @@ function areasAcross(
  * as it was, still out of date. `after` as it is when no area on the step
  * moved, or no record followed it.
  */
-export function followAreaRecords(before: DiagramDocument, after: DiagramDocument, stepId: string): DiagramDocument {
+export function followAreaRecords(
+  before: DiagramDocument,
+  after: DiagramDocument,
+  stepId: string
+): DiagramDocument {
   const areas = areasAcross(before, after, stepId);
   if (!areas) return after;
   const carried = new Map<string, { from: DiagramZoomAreaWas; to: DiagramZoomAreaWas }>();
@@ -184,7 +196,11 @@ export function followAreaRecords(before: DiagramDocument, after: DiagramDocumen
  * edit's own undo step. `after` as it is when no area changed, or every step
  * from it has a record.
  */
-export function recordAreaBeforeEdit(before: DiagramDocument, after: DiagramDocument, stepId: string): DiagramDocument {
+export function recordAreaBeforeEdit(
+  before: DiagramDocument,
+  after: DiagramDocument,
+  stepId: string
+): DiagramDocument {
   const areas = areasAcross(before, after, stepId);
   if (!areas) return after;
   const edited = new Map<string, DiagramZoomAreaWas>();
@@ -194,5 +210,7 @@ export function recordAreaBeforeEdit(before: DiagramDocument, after: DiagramDocu
     if (!next || !sameAreaWas(was, areaWasOf(stepId, next))) edited.set(area.id, was);
   }
   if (edited.size === 0) return after;
-  return editZooms(after, new Set(edited.keys()), (zoom) => (zoom.areaWas ? zoom : { ...zoom, areaWas: edited.get(zoom.from)! }));
+  return editZooms(after, new Set(edited.keys()), (zoom) =>
+    zoom.areaWas ? zoom : { ...zoom, areaWas: edited.get(zoom.from)! }
+  );
 }

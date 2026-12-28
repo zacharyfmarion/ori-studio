@@ -1,16 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { createSolverShape } from '@treemaker/origami-simulator';
 import {
+  decodeSheetPoints,
   decodeSimulatorShapeState,
+  encodeSheetPoints,
   encodeSimulatorShapeState,
   facesAtPinPoints,
   pinPointsOf,
   shapeStateOf,
+  sheetPointCount,
   SIMULATOR_SHAPE_MAX_BYTES,
   simulatorShapeBytes,
+  simulatorShapeFits,
   simulatorSheetKey,
   simulatorSheetOf,
   solverShapeOf,
+  type SheetPoint,
   type SimulatorSheetInput,
 } from './simulatorShape';
 
@@ -52,18 +57,26 @@ function renumbered(input: SimulatorSheetInput, order: number[]): SimulatorSheet
   for (let t = 0; t < triangleCount; t += 1) {
     // Triangles listed backwards, each keeping its winding.
     const from = triangleCount - 1 - t;
-    for (let corner = 0; corner < 3; corner += 1) triangles[t * 3 + corner] = newIndexOf.get(input.triangles[from * 3 + corner]!)!;
+    for (let corner = 0; corner < 3; corner += 1)
+      triangles[t * 3 + corner] = newIndexOf.get(input.triangles[from * 3 + corner]!)!;
   }
-  const edges = [...input.edges].reverse().map(([a, b]) => [newIndexOf.get(b)!, newIndexOf.get(a)!] as const);
+  const edges = [...input.edges]
+    .reverse()
+    .map(([a, b]) => [newIndexOf.get(b)!, newIndexOf.get(a)!] as const);
   const edgeIndexOf = (old: number) => input.edges.length - 1 - old;
-  const creases = [...input.creases].reverse().map((crease) => ({ ...crease, edge: edgeIndexOf(crease.edge) }));
+  const creases = [...input.creases]
+    .reverse()
+    .map((crease) => ({ ...crease, edge: edgeIndexOf(crease.edge) }));
   return { flat, triangles, edges, creases };
 }
 
 describe('the sheet’s order and key', () => {
   it('keeps its key when the sheet moves or is scaled', () => {
     const base = square();
-    const moved = { ...base, flat: base.flat.map((value, index) => value + [3.25, -1.5, 0][index % 3]!) };
+    const moved = {
+      ...base,
+      flat: base.flat.map((value, index) => value + [3.25, -1.5, 0][index % 3]!),
+    };
     const scaled = { ...base, flat: base.flat.map((value) => value * 0.375) };
     expect(simulatorSheetKey(base)).toMatch(/^sk1:/);
     expect(simulatorSheetKey(moved)).toBe(simulatorSheetKey(base));
@@ -88,7 +101,10 @@ describe('the sheet’s order and key', () => {
 
   it('changes its key when a crease’s target or the triangulation changes', () => {
     const base = square();
-    const retargeted = { ...base, creases: base.creases.map((c, i) => (i === 0 ? { ...c, targetAngle: 90 } : c)) };
+    const retargeted = {
+      ...base,
+      creases: base.creases.map((c, i) => (i === 0 ? { ...c, targetAngle: 90 } : c)),
+    };
     // The same four corners split by one diagonal instead of around a centre.
     const rediagonal: SimulatorSheetInput = {
       flat: base.flat.slice(0, 12),
@@ -175,8 +191,12 @@ describe('a shape’s state', () => {
   });
 
   it('refuses a state over a megabyte, and text it did not write', () => {
-    expect(encodeSimulatorShapeState(new Float32Array(SIMULATOR_SHAPE_MAX_BYTES / 4))).not.toBeNull();
-    expect(encodeSimulatorShapeState(new Float32Array(SIMULATOR_SHAPE_MAX_BYTES / 4 + 1))).toBeNull();
+    expect(
+      encodeSimulatorShapeState(new Float32Array(SIMULATOR_SHAPE_MAX_BYTES / 4))
+    ).not.toBeNull();
+    expect(
+      encodeSimulatorShapeState(new Float32Array(SIMULATOR_SHAPE_MAX_BYTES / 4 + 1))
+    ).toBeNull();
     // About 87,000 nodes: the most a shape can hold.
     expect(simulatorShapeBytes(87_000, 0)).toBeLessThan(SIMULATOR_SHAPE_MAX_BYTES);
     expect(simulatorShapeBytes(88_000, 0)).toBeGreaterThan(SIMULATOR_SHAPE_MAX_BYTES);
@@ -195,10 +215,15 @@ describe('pins as points', () => {
     expect(points).toHaveLength(2);
 
     const order = [3, 4, 0, 2, 1];
-    const moved = renumbered({ ...input, flat: input.flat.map((v, i) => v + (i % 3 === 0 ? 5 : 0)) }, order);
+    const moved = renumbered(
+      { ...input, flat: input.flat.map((v, i) => v + (i % 3 === 0 ? 5 : 0)) },
+      order
+    );
     // Triangles were listed backwards: so are their faces.
     const movedGroups = Int32Array.from([13, 12, 11, 10]);
-    expect(facesAtPinPoints(simulatorSheetOf(moved), { ...moved, faceGroups: movedGroups }, points)).toEqual([11, 13]);
+    expect(
+      facesAtPinPoints(simulatorSheetOf(moved), { ...moved, faceGroups: movedGroups }, points)
+    ).toEqual([11, 13]);
   });
 
   it('places a non-convex face’s point inside it', () => {
@@ -215,6 +240,92 @@ describe('pins as points', () => {
   it('places nothing when a point lies on no face', () => {
     const input = square();
     const faceGroups = Int32Array.from([0, 1, 2, 3]);
-    expect(facesAtPinPoints(simulatorSheetOf(input), { ...input, faceGroups }, [[5, 5, 0]])).toBeNull();
+    expect(
+      facesAtPinPoints(simulatorSheetOf(input), { ...input, faceGroups }, [[5, 5, 0]])
+    ).toBeNull();
+  });
+});
+
+describe('points on the sheet in a file', () => {
+  /** Each value's bits: -0 is not 0 here, as it is to `toEqual`. */
+  const bitsOf = (points: readonly SheetPoint[]) =>
+    Array.from(new Uint8Array(Float64Array.from(points.flat()).buffer));
+  /** Values a float32, or a number printed and read back short, would not keep. */
+  const AWKWARD: SheetPoint[] = [
+    [0.1 + 0.2, -0, 1e-300],
+    [Number.MIN_VALUE, -Number.MAX_VALUE, 1e300],
+    [2 ** 53 + 2, -123.456, Math.PI],
+  ];
+
+  it('come back bit for bit, 32 characters a point', () => {
+    const text = encodeSheetPoints(AWKWARD);
+    expect(text).toMatch(/^sp1:[A-Za-z0-9+/]+$/);
+    expect(text).toHaveLength('sp1:'.length + 3 * 32);
+    const back = decodeSheetPoints(text);
+    expect(back && bitsOf(back)).toEqual(bitsOf(AWKWARD));
+    expect(Object.is(back?.[0]?.[1], -0)).toBe(true);
+    expect(back?.[0]?.[0]).toBe(0.30000000000000004);
+    expect(sheetPointCount(text)).toBe(3);
+    // The worker's reading of the same pins puts the same faces back.
+    const input = square();
+    const faceGroups = Int32Array.from([10, 11, 12, 13]);
+    const sheet = simulatorSheetOf(input);
+    const pins = pinPointsOf(sheet, { ...input, faceGroups }, [11, 13]);
+    expect(
+      facesAtPinPoints(sheet, { ...input, faceGroups }, decodeSheetPoints(encodeSheetPoints(pins))!)
+    ).toEqual([11, 13]);
+  });
+
+  it('are little-endian float64s, x, y and z a point', () => {
+    const text = encodeSheetPoints([[1, 0, -2]]);
+    const bytes = Buffer.from(text.slice('sp1:'.length), 'base64');
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    expect([0, 8, 16].map((at) => view.getFloat64(at, true))).toEqual([1, 0, -2]);
+    // 1 is 0x3FF0000000000000: its high bytes last.
+    expect(Array.from(bytes.subarray(0, 8))).toEqual([0, 0, 0, 0, 0, 0, 0xf0, 0x3f]);
+  });
+
+  it('write none as the bare prefix, which reads as nothing to keep', () => {
+    expect(encodeSheetPoints([])).toBe('sp1:');
+    expect(decodeSheetPoints('sp1:')).toBeNull();
+    expect(sheetPointCount('sp1:')).toBeNull();
+  });
+
+  it('refuse text they did not write, counted or decoded', () => {
+    const digits = encodeSheetPoints([[0.25, 0.5, 0]]).slice('sp1:'.length);
+    for (const text of [
+      digits,
+      `ss1:${digits}`,
+      `sp2:${digits}`,
+      // Part of a point, or a point and part of another.
+      `sp1:${digits.slice(0, -4)}`,
+      `sp1:${digits}AAAA`,
+      // Not base64, or not as written: padding and white space are never.
+      `sp1:${digits.slice(0, -1)}!`,
+      `sp1:${digits.slice(0, -2)}==`,
+      `sp1: ${digits.slice(1)}`,
+    ]) {
+      expect(sheetPointCount(text), text).toBeNull();
+      expect(decodeSheetPoints(text), text).toBeNull();
+    }
+  });
+
+  it('refuse a value that is not finite, which only decoding sees', () => {
+    for (const value of [NaN, Infinity, -Infinity]) {
+      const text = encodeSheetPoints([
+        [0, 0, 0],
+        [0.5, value, 0],
+      ]);
+      expect(sheetPointCount(text)).toBe(2);
+      expect(decodeSheetPoints(text)).toBeNull();
+    }
+  });
+
+  it('count against what a shape may carry, with the state', () => {
+    const full = new Float32Array(SIMULATOR_SHAPE_MAX_BYTES / 4);
+    expect(simulatorShapeFits({ state: full, pins: [] })).toBe(true);
+    expect(simulatorShapeFits({ state: full, pins: [[0, 0, 0]] })).toBe(false);
+    // 24 bytes a pin: six values of state make room for one.
+    expect(simulatorShapeFits({ state: full.subarray(6), pins: [[0, 0, 0]] })).toBe(true);
   });
 });

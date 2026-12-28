@@ -3,7 +3,11 @@ import { useTranslation } from 'react-i18next';
 import type { OristudioBpFlap, OristudioBpStretch } from '../../engine/oristudioBpTypes';
 import { bpFlapLabelList, bpFlapLabels } from '../../lib/bpFlapLabel';
 import { IconButton } from '../ui/IconButton';
-import { CanvasContextBar, CanvasContextBarLabel, CanvasContextBarTitle } from '../ui/CanvasContextBar';
+import {
+  CanvasContextBar,
+  CanvasContextBarLabel,
+  CanvasContextBarTitle,
+} from '../ui/CanvasContextBar';
 import styles from './BpPackingStretchNav.module.css';
 
 /**

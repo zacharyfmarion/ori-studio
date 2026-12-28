@@ -14,7 +14,11 @@ import { classifySimulatorCallFailure, simulatorBackendTag } from './simulatorCa
 import type { SimulatorDrawnView } from './simulatorSession';
 import type { SimulatorHandChange, SimulatorToolSurface } from './tools/toolState';
 import type { SimulatorPullIntent } from './tools/types';
-import type { SimulatorFrameView, SimulatorModelView, SimulatorRuntime } from './useSimulatorRuntime';
+import type {
+  SimulatorFrameView,
+  SimulatorModelView,
+  SimulatorRuntime,
+} from './useSimulatorRuntime';
 
 /** The runtime calls a pull makes. */
 export type SimulatorPullRuntime = Pick<
@@ -47,6 +51,11 @@ export interface SimulatorPull {
   springBack: (source: Exclude<SimulatorPoseReleaseSource, 'fold-control' | 'restart'>) => void;
   /** The paper holds a pose a pull left it in. */
   posed: boolean;
+  /**
+   * Whether a restore left the paper posed, ahead of the frames saying so.
+   * The host's doing, so nothing is tracked or reported.
+   */
+  adoptPosed: (posed: boolean) => void;
   /** Every solver frame: whether the paper is posed, and what ended a pose. */
   observeFrame: (frame: SimulatorFrameView) => void;
 }
@@ -81,8 +90,13 @@ export function useSimulatorPull(options: UseSimulatorPullOptions): SimulatorPul
 
   const failed = useCallback((error: unknown, gpuActive: boolean) => {
     if (classifySimulatorCallFailure(error) !== 'unexpected') return;
-    toast.error(live.current.t('toasts:simulatorPull.failed', "Couldn't pull the paper. Try again."));
-    reportError(error, { surface: 'simulator:pull', tags: { backend: simulatorBackendTag(gpuActive) } });
+    toast.error(
+      live.current.t('toasts:simulatorPull.failed', "Couldn't pull the paper. Try again.")
+    );
+    reportError(error, {
+      surface: 'simulator:pull',
+      tags: { backend: simulatorBackendTag(gpuActive) },
+    });
   }, []);
 
   /**
@@ -112,7 +126,8 @@ export function useSimulatorPull(options: UseSimulatorPullOptions): SimulatorPul
           const gpuActive = runtime.gpuActive;
           const start = runtime.beginPull(intent.at, model, drawn).then(
             (outcome) => {
-              if (outcome && outcome !== 'pulling') trackSimulatorPullRefused({ surface, reason: outcome });
+              if (outcome && outcome !== 'pulling')
+                trackSimulatorPullRefused({ surface, reason: outcome });
               return outcome;
             },
             (error: unknown) => {
@@ -178,6 +193,12 @@ export function useSimulatorPull(options: UseSimulatorPullOptions): SimulatorPul
     [failed]
   );
 
+  const adoptPosed = useCallback((next: boolean) => {
+    if (next === live.current.posed) return;
+    live.current.posed = next;
+    setPosed(next);
+  }, []);
+
   // Called once per solver frame, so it compares before it sets: a frame that
   // changes nothing must not cost the panel a render.
   const observeFrame = useCallback((frame: SimulatorFrameView) => {
@@ -203,5 +224,5 @@ export function useSimulatorPull(options: UseSimulatorPullOptions): SimulatorPul
     if (posed) setPosed(false);
   }
 
-  return { run, springBack, posed, observeFrame };
+  return { run, springBack, posed, adoptPosed, observeFrame };
 }

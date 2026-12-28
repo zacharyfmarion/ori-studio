@@ -4,10 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PostHogClientLike } from '../bootstrap';
 import type { LandingSurface } from '../events';
 import { AnalyticsRuntimeProvider } from '../runtime';
-import {
-  useLandingSectionViewedEvents,
-  useLandingViewedEvent,
-} from '../useLandingViewedEvent';
+import { useLandingSectionViewedEvents, useLandingViewedEvent } from '../useLandingViewedEvent';
 
 function makeFakeClient() {
   return {
@@ -113,7 +110,10 @@ describe('useLandingViewedEvent', () => {
     const client = makeFakeClient();
     render(client, createElement(Probe, { surface: 'phone' }));
     render(client, createElement(Probe, { surface: 'desktop' }));
-    expect(events(client, 'landing viewed')).toEqual([{ surface: 'phone' }, { surface: 'desktop' }]);
+    expect(events(client, 'landing viewed')).toEqual([
+      { surface: 'phone' },
+      { surface: 'desktop' },
+    ]);
   });
 });
 

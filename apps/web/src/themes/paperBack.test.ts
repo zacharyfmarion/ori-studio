@@ -71,9 +71,7 @@ describe('paperBackFor', () => {
     // wrong by a byte the first time it was written here.
     const legend = (t: (typeof PRESET_THEMES)[number]) =>
       mixHexColors(ground(t), t.type === 'dark' ? '#000000' : ink(t), 1 - 0.3);
-    const untouched = PRESET_THEMES.filter(
-      (t) => wcagContrast(legend(t), ground(t)) <= MAX_STEP
-    );
+    const untouched = PRESET_THEMES.filter((t) => wcagContrast(legend(t), ground(t)) <= MAX_STEP);
     // Every theme now: the light ones were always inside, and a dark ground
     // shaded toward black cannot step further than (ground + 0.05) / 0.05.
     expect(untouched.length).toBe(PRESET_THEMES.length);

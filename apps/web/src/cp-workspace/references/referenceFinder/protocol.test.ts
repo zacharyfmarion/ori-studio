@@ -26,7 +26,9 @@ describe('encodeDatabaseSettings', () => {
       0, 0, 1, 1, 6, 600000, 600000, 2, 3, 7, 6, 5, 4, 1, 1, 5000, 5000, 5000, 5000, 0.1, 0.342, 1,
       0, 0,
     ]);
-    expect(encodeDatabaseSettings(DEFAULT_DATABASE_SETTINGS)).toHaveLength(DATABASE_SETTINGS_LENGTH);
+    expect(encodeDatabaseSettings(DEFAULT_DATABASE_SETTINGS)).toHaveLength(
+      DATABASE_SETTINGS_LENGTH
+    );
   });
 
   it('matches the vector the fixtures were captured with', () => {

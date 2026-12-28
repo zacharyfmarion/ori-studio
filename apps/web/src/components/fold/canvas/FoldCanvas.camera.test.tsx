@@ -28,10 +28,14 @@ const session = vi.hoisted(() => {
     readOnly: false,
     pending: { status: 'idle' as const },
     analysis: { status: 'idle' as const },
+    insert: { status: 'idle' as const },
     error: null,
     analyse: unavailable,
     preview: unavailable,
     commitStep: unavailable,
+    insertStep: unavailable,
+    confirmInsert: () => false,
+    cancelInsert: () => false,
     cancel: () => undefined,
     withState: unavailable,
     withNode: unavailable,
@@ -42,7 +46,16 @@ const session = vi.hoisted(() => {
     axiomRoots: unavailable,
     retry: () => undefined,
   };
-  const snapshot = { readOnly: false, cursor: null, sequence: null, sheet: node, nodes: new Map(), activePath: [], pending: { status: 'idle' as const } };
+  const snapshot = {
+    readOnly: false,
+    cursor: null,
+    sequence: null,
+    sheet: node,
+    nodes: new Map(),
+    activePath: [],
+    pending: { status: 'idle' as const },
+    insert: { status: 'idle' as const },
+  };
   return { node, surface, snapshot };
 });
 
@@ -63,7 +76,9 @@ vi.mock('../../../cp-workspace/renderer/reglRenderer', () => ({
       {},
       {
         get: (_target, key) =>
-          key === 'render' ? (frame: { userScalePx: number }) => frames.set(canvas, frame) : () => undefined,
+          key === 'render'
+            ? (frame: { userScalePx: number }) => frames.set(canvas, frame)
+            : () => undefined,
       }
     ),
 }));
@@ -128,7 +143,8 @@ function layOut(width: number, height: number): void {
 /** Each pane's zoom, CSS px per user unit, from its last frame; null for a pane that has drawn nothing. */
 function zooms(): { folded: number | null; creases: number | null } {
   const zoomOf = (pane: string) => {
-    const canvas = host?.querySelector<HTMLCanvasElement>(`[data-testid="fold-${pane}-canvas"]`) ?? null;
+    const canvas =
+      host?.querySelector<HTMLCanvasElement>(`[data-testid="fold-${pane}-canvas"]`) ?? null;
     return canvas ? (frames.get(canvas)?.userScalePx ?? null) : null;
   };
   return { folded: zoomOf('folded'), creases: zoomOf('crease-pattern') };

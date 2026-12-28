@@ -425,6 +425,11 @@ established:
      Refresh asks first, naming the box, and Simulated is unavailable for it,
      with a tooltip, because it has no region.
 
+  *Amended 2026-11-22 (`pattern-identity.md`).* A folded picture (flat, 3D or
+  simulated) draws its sheet's aux lines, so its link also keeps
+  `drawnFingerprint` over every line of the sheet, and it is `stale` when
+  either fingerprint differs.
+
   Figure-sourced status needs only the store's document snapshot
   (synchronous). Segment-sourced and References status wait for segmentation.
 - **Shared code.** `RegionReference` is a new type carved out of
@@ -1748,9 +1753,15 @@ on its next save.
   `diagram-document-evolution.md`, part 3); one a file does not say was
   written before this build knew it, or before every setting was said, and
   reads as its legacy value (`PAGE_SETTINGS` in `pageSettings.ts`), never
-  today's default. `size` (`a4`/`a5`/`b5-jis`/`letter`), `orientation`,
+  today's default. `size` (`a4`/`a5`/`b5-jis`/`letter`; `custom` since
+  2026-12-14, `diagram-custom-paper-and-one-column.md`), `customSize`
+  (`{ widthMm, heightMm }`, 100–1000 mm a side, the `custom` size's sheet,
+  which `orientation` turns, its shorter side across when upright; written
+  whole under every size, unsaid A4's 210 × 297; a side past its range or a
+  field it has no name for is a newer build's), `orientation`,
   `marginMm` (0–30), `layout` (`grid`/`flow`; unsaid reads as the grid),
-  `columns` (2–5), `rows` (1–6), `stepsPerPage` (2–30, the flow's default
+  `columns` (1–23; 2–5 until 2026-12-14), `rows` (1–20; 1–6 until 2026-12-15 — the Page pane
+  offers as many as the sheet has room for, never fewer than 5 × 6), `stepsPerPage` (2–30, the flow's default
   count of a page; unsaid reads `columns × rows` — the columns and rows the
   file says, a newer build's past their ranges included), `showPath`,
   `pathWidthMm` (4–60; unsaid 20), `pathColor` (`#rrggbb`; unsaid
@@ -1777,7 +1788,12 @@ on its next save.
   credits?, note?, modelSize?, patternSize? }`, written in that order. All
   its text is plain. `model` (the finished model: a step's picture) and
   `pattern` (the crease pattern: a linked step's thumbnail) are each `{
-  kind: 'step', stepId }` or `{ kind: 'none' }`. Unsaid is Auto: the last
+  kind: 'step', stepId }` or `{ kind: 'none' }`; since 2026-11-25
+  (`diagram-title-block-final-cp.md`) `pattern` may also be `{ kind:
+  'upload', assetId }`, a file uploaded for it, which reads only while it
+  names a `crease-pattern` asset (otherwise it is dropped and is Auto; one
+  naming a newer build's asset is carried), and a `model` of that kind is a
+  newer build's. Unsaid is Auto: the last
   step with a picture, and the last step linked to a crease pattern,
   whatever it is shown as (none when no step is linked), turns and locked
   steps skipped. A chosen step that is gone, or locked, reads as Auto, its
@@ -1816,8 +1832,15 @@ on its next save.
 - `assets`, by id: `{ id, kind: 'svg', svg, widthPx, heightPx, bytes }`,
   sanitized again on every load, or `{ id, kind: 'raster', src, widthPx,
   heightPx, bytes }`, a PNG or JPEG data URL whose header must agree with its
-  size, at most 2,048 px a side (D7). One nothing names, no step of this
-  build's and nothing a newer build wrote, is not written.
+  size, at most 2,048 px a side (D7); or, since 2026-11-25, `{ id, kind:
+  'crease-pattern', name, pattern, bytes }`, a crease pattern uploaded for
+  the title block: the file's name (one line), its lines as one JSON string
+  in a link thumbnail's shape fitted to a 1000-unit box, every role kept, and
+  the string's length. Lines with a role or field this build has no name
+  for, or past 20,000, make it a newer build's. A step whose source or
+  picture names one reads as no picture. One nothing names, no step of this
+  build's, not the title block's pattern and nothing a newer build wrote, is
+  not written.
 - `pageArrangements` (added 2026-10-12, `diagram-flow-packing.md`), only
   when one is stored: how each flow page was packed, by the id of the step
   it starts with — `{ signature, k, steps: { "<step id>": { box: [x, y, w,
@@ -1855,8 +1878,17 @@ on its next save.
   table holds each thumbnail inline in its source.
 
 **A step** — `id` (`step-<uuid>`), `revision`, `source`, `picture`,
-`annotations`, `annotatedPictureKey`, `text`, `breakBefore`, and `pageSteps`,
-`zoom` and `place` only when set:
+`annotations`, `annotatedPictureKey`, `text`, `breakBefore`, and `light`,
+`pageSteps`, `zoom` and `place` only when set:
+- `light` (added 2026-12-21, `diagram-step-light.md`), after `breakBefore`: a
+  light of the step's own, `{ enabled, azimuth, elevation, strength? }` in
+  that order — `enabled` a boolean, `azimuth` in [0, 360), `elevation` in
+  [−90, 90], `strength` in [0, 1] and written only below 1 — that a linked
+  pattern or a Fold step is drawn in when it is shown Folded in 3D or
+  Simulated, in place of the diagram's light. Unsaid, the step is drawn in the
+  diagram's light, for good. A key this build has no name for, or a number
+  past those ranges, is a newer build's (the step carried, locked); a field
+  missing or of the wrong type, damage, the light alone dropped.
 - `pageSteps` (added 2026-10-11, `diagram-flow-pages.md`), a whole number
   1–30: a page starts at this step and holds this many steps. Past 30 it is a
   newer build's (the step carried, locked); under 1 or not whole, damage,

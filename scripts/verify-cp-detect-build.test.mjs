@@ -51,7 +51,14 @@ test('a service worker that bypasses the detector and warms only the rest passes
 
 test('a service worker that would cache or warm the runtime fails', () => {
   const problems = verifyCpDetectBuild(
-    dist(RUNTIME, SW('"/assets/cpDetectWorker-abc.js"', '', '"/assets/ort-wasm-simd-threaded.asyncify-ghi.wasm"')),
+    dist(
+      RUNTIME,
+      SW(
+        '"/assets/cpDetectWorker-abc.js"',
+        '',
+        '"/assets/ort-wasm-simd-threaded.asyncify-ghi.wasm"'
+      )
+    ),
     { VITE_CP_DETECT: '1' }
   );
   assert.ok(problems.some((p) => p.includes('does not bypass detector assets')));

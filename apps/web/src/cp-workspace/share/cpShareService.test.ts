@@ -24,11 +24,13 @@ afterEach(() => {
 
 describe('createCpShare', () => {
   it('posts the payload and returns the link', async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValue(
-        jsonResponse({ id: 'a3bK9xmQ', url: 'https://ori.studio/s/a3bK9xmQ', thumbnailUploadToken: 'tok' })
-      );
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse({
+        id: 'a3bK9xmQ',
+        url: 'https://ori.studio/s/a3bK9xmQ',
+        thumbnailUploadToken: 'tok',
+      })
+    );
 
     const result = await createCpShare({ payload: 'T0NTMQEB', title: 'Bird base', author: 'Zach' });
 
@@ -48,12 +50,16 @@ describe('createCpShare', () => {
 
     // The code, not just the status, is what distinguishes "wait a few minutes" from
     // "this pattern is too big" — both are refusals the person can act on differently.
-    await expect(createCpShare({ payload: 'x', title: '', author: null }))
-      .rejects.toMatchObject({ status: 429, code: 'rate_limited' });
+    await expect(createCpShare({ payload: 'x', title: '', author: null })).rejects.toMatchObject({
+      status: 429,
+      code: 'rate_limited',
+    });
   });
 
   it('still throws a typed error when the body is not JSON', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('<html>502</html>', { status: 502 }));
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response('<html>502</html>', { status: 502 })
+    );
     const error = await createCpShare({ payload: 'x', title: '', author: null }).catch(
       (caught: unknown) => caught
     );
@@ -66,7 +72,9 @@ describe('fetchCpShare', () => {
   it('encodes the id rather than interpolating it raw', async () => {
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
-      .mockResolvedValue(jsonResponse({ id: 'a', payload: 'p', title: '', author: null, createdAt: '' }));
+      .mockResolvedValue(
+        jsonResponse({ id: 'a', payload: 'p', title: '', author: null, createdAt: '' })
+      );
     await fetchCpShare('../../etc');
     expect(String(fetchSpy.mock.calls[0][0])).toContain(encodeURIComponent('../../etc'));
   });
@@ -95,9 +103,9 @@ describe('uploadCpShareThumbnail', () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       jsonResponse({ error: 'nope', code: 'conflict' }, 409)
     );
-    await expect(
-      uploadCpShareThumbnail('a3bK9xmQ', new Blob([]), 'tok')
-    ).rejects.toBeInstanceOf(CpShareError);
+    await expect(uploadCpShareThumbnail('a3bK9xmQ', new Blob([]), 'tok')).rejects.toBeInstanceOf(
+      CpShareError
+    );
   });
 });
 

@@ -7,6 +7,7 @@ import { cpOverlayViewStore } from '../cpOverlayViewStore';
 import { cpTransformPreviewStore } from '../cpTransformPreviewStore';
 import { translationMatrix, type CpAffineMatrix } from '../adapters/cpSnapshotToScene';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
+import { EditCpEditorProvider } from '../editing/EditCpEditorProvider';
 import type { ToolPreviewSegment } from '../tools/types';
 import { CpFoldAngleLayer } from './CpFoldAngleLayer';
 
@@ -42,7 +43,11 @@ describe('CpFoldAngleLayer', () => {
     });
     host = document.createElement('div');
     document.body.appendChild(host);
-    root = createRoot(host);
+    const mounted = createRoot(host);
+    root = {
+      render: (part) => mounted.render(<EditCpEditorProvider>{part}</EditCpEditorProvider>),
+      unmount: () => mounted.unmount(),
+    };
   });
 
   afterEach(() => {
@@ -55,7 +60,7 @@ describe('CpFoldAngleLayer', () => {
     act(() => {
       root.render(<CpFoldAngleLayer lineSegments={segments} toolReplacedLineIds={[]} />);
     });
-    return [...host.querySelectorAll('.cp-fold-angle-layer__badge')];
+    return [...host.querySelectorAll('[data-fold-angle-badge]')];
   };
 
   it('labels a non-classic crease with its signed angle', () => {
@@ -109,7 +114,7 @@ describe('CpFoldAngleLayer', () => {
   it('renders nothing when there is no camera yet', () => {
     // Matches the other overlay layers: no view published means no projection.
     act(() => root.render(<CpFoldAngleLayer lineSegments={undefined} toolReplacedLineIds={[]} />));
-    expect(host.querySelectorAll('.cp-fold-angle-layer__badge')).toHaveLength(0);
+    expect(host.querySelectorAll('[data-fold-angle-badge]')).toHaveLength(0);
   });
 
   it('places the badge at the crease midpoint', () => {
@@ -123,7 +128,7 @@ describe('CpFoldAngleLayer', () => {
         cpOverlayViewStore.set({ model: { origin, ex, ey }, user: { origin, ex, ey } });
       });
     };
-    const layer = () => host.querySelector('.cp-fold-angle-layer') as HTMLElement;
+    const layer = () => host.querySelector('[data-fold-angle-badges]') as HTMLElement;
 
     it('translates the whole layer on a pan, leaving the badges untouched', () => {
       // The optimisation this layer exists on: a pan moves `origin` only, so one
@@ -135,7 +140,7 @@ describe('CpFoldAngleLayer', () => {
 
       setView([30, -12], [1, 0], [0, 1]);
 
-      const after = [...host.querySelectorAll('.cp-fold-angle-layer__badge')];
+      const after = [...host.querySelectorAll('[data-fold-angle-badge]')];
       expect(after[0]).toBe(badges[0]);
       expect(after[1]).toBe(badges[1]);
       expect(after.map((badge) => (badge as HTMLElement).style.transform)).toEqual(before);
@@ -149,8 +154,9 @@ describe('CpFoldAngleLayer', () => {
 
       // Midpoint (50, 40) through a 2x basis, and the accumulated pan offset is
       // back to zero because the badges carry their own new positions again.
-      expect((host.querySelector('.cp-fold-angle-layer__badge') as HTMLElement).style.transform)
-        .toContain('translate(100px, 80px)');
+      expect(
+        (host.querySelector('[data-fold-angle-badge]') as HTMLElement).style.transform
+      ).toContain('translate(100px, 80px)');
       expect(layer().style.transform).toBe('');
     });
 
@@ -170,7 +176,7 @@ describe('CpFoldAngleLayer', () => {
       });
     };
     const transforms = () =>
-      [...host.querySelectorAll('.cp-fold-angle-layer__badge')].map(
+      [...host.querySelectorAll('[data-fold-angle-badge]')].map(
         (badge) => (badge as HTMLElement).style.transform
       );
 
@@ -195,7 +201,7 @@ describe('CpFoldAngleLayer', () => {
 
       setMove([1], [0.1, 0, 0, 0.1, 0, 0]);
 
-      const badge = host.querySelector('.cp-fold-angle-layer__badge') as HTMLElement;
+      const badge = host.querySelector('[data-fold-angle-badge]') as HTMLElement;
       expect(badge.dataset.detail).toBe('dot');
       expect(badge.textContent).toBe('');
       expect(badge.style.transform).toContain('translate(10px, 4px)');
@@ -241,7 +247,11 @@ describe('CpFoldAngleLayer', () => {
             lineSegments={[]}
             toolReplacedLineIds={[]}
             toolCandidates={[
-              { a: { x: 0, y: 10 }, b: { x: 200, y: 10 }, crease: { color: 'Red1', foldMagnitude: deg(90) } },
+              {
+                a: { x: 0, y: 10 },
+                b: { x: 200, y: 10 },
+                crease: { color: 'Red1', foldMagnitude: deg(90) },
+              },
             ]}
           />
         );
@@ -265,7 +275,10 @@ describe('CpFoldAngleLayer', () => {
       crease: { color, ...(foldMagnitude === undefined ? {} : { foldMagnitude }) },
     });
 
-    const renderCandidates = (candidates: ToolPreviewSegment[], segments: OristudioCpLineSegment[] = []) => {
+    const renderCandidates = (
+      candidates: ToolPreviewSegment[],
+      segments: OristudioCpLineSegment[] = []
+    ) => {
       act(() => {
         root.render(
           <CpFoldAngleLayer
@@ -275,7 +288,7 @@ describe('CpFoldAngleLayer', () => {
           />
         );
       });
-      return [...host.querySelectorAll('.cp-fold-angle-layer__badge')];
+      return [...host.querySelectorAll('[data-fold-angle-badge]')];
     };
 
     it('labels a solved candidate with the angle it would commit', () => {
@@ -297,7 +310,10 @@ describe('CpFoldAngleLayer', () => {
       useWorkspaceStore.setState((state) => ({
         oristudioCpViewport: { ...state.oristudioCpViewport, foldAngleLabelsVisible: false },
       }));
-      const badges = renderCandidates([candidate('Red1', 10, deg(45))], [crease('Red1', 20, deg(90))]);
+      const badges = renderCandidates(
+        [candidate('Red1', 10, deg(45))],
+        [crease('Red1', 20, deg(90))]
+      );
       expect(badges).toHaveLength(1);
       expect((badges[0] as HTMLElement).dataset.candidate).toBe('true');
       useWorkspaceStore.setState((state) => ({
@@ -315,7 +331,7 @@ describe('CpFoldAngleLayer', () => {
           />
         );
       });
-      expect(host.querySelectorAll('.cp-fold-angle-layer__badge')).toHaveLength(0);
+      expect(host.querySelectorAll('[data-fold-angle-badge]')).toHaveLength(0);
     });
   });
 
@@ -340,7 +356,7 @@ describe('CpFoldAngleLayer', () => {
           />
         );
       });
-      return [...host.querySelectorAll('.cp-fold-angle-layer__badge')].map((badge) => ({
+      return [...host.querySelectorAll('[data-fold-angle-badge]')].map((badge) => ({
         text: badge.textContent,
         candidate: (badge as HTMLElement).dataset.candidate === 'true',
       }));
@@ -374,9 +390,9 @@ describe('CpFoldAngleLayer', () => {
     it('reads the ids one-based, the space the kernel and the canvas both use', () => {
       // Off by one and this drops a bystander's badge while leaving the stale
       // one it was aimed at — which looks like the bug it fixes, one crease over.
-      expect(renderReview([crease('Red1', 10, deg(90)), crease('Blue2', 20, deg(45))], [], [2])).toEqual(
-        [{ text: '-90°', candidate: false }]
-      );
+      expect(
+        renderReview([crease('Red1', 10, deg(90)), crease('Blue2', 20, deg(45))], [], [2])
+      ).toEqual([{ text: '-90°', candidate: false }]);
     });
 
     it('says nothing at all where the answer decided nothing', () => {
@@ -384,9 +400,9 @@ describe('CpFoldAngleLayer', () => {
       // a direction for it, so the candidate carries no angle and gets no badge.
       // The old number must go with the stroke regardless: it is the one thing
       // on screen that would still claim the solve had chosen something.
-      expect(renderReview([crease('Blue2', 10, deg(109.47))], [candidate('None', 10)], [1])).toEqual(
-        []
-      );
+      expect(
+        renderReview([crease('Blue2', 10, deg(109.47))], [candidate('None', 10)], [1])
+      ).toEqual([]);
     });
   });
 });

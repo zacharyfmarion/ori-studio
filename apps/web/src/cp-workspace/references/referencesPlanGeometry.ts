@@ -17,13 +17,8 @@ import type { Point } from '../../lib/geometry';
 import { modelFrame, type DiagramSegment } from './diagram/diagramFrames';
 import { plannerStepDiagram, plannerTurnOverDiagram } from './diagram/plannerDiagram';
 import type { StepDiagramModel } from '../../lib/stepDiagram/stepDiagramModel';
-import type {
-  ModelBounds,
-} from './referencesStepGeometry';
-import {
-  type PrecreaseEdgeSide,
-  type PrecreaseSequence,
-} from './precreaseSequence';
+import type { ModelBounds } from './referencesStepGeometry';
+import { type PrecreaseEdgeSide, type PrecreaseSequence } from './precreaseSequence';
 
 /** One step's drawable geometry, model space, parallel to `sequence.steps`. */
 export interface ReferencesPlanModelStep {
@@ -129,9 +124,7 @@ export function decodePlanModel(
   const steps = sequence.steps.map((step): ReferencesPlanModelStep => {
     const segment = { a: next(), b: next() };
     const pinches =
-      step.extent.kind === 'pinches'
-        ? step.extent.spans.map(() => ({ a: next(), b: next() }))
-        : [];
+      step.extent.kind === 'pinches' ? step.extent.spans.map(() => ({ a: next(), b: next() })) : [];
     const pressedOn = step.pressed_on.map(() => ({ a: next(), b: next() }));
     const gridLines = (step.grid?.lines ?? []).map(() => ({ a: next(), b: next() }));
     return { segment, pinches, pressedOn, gridLines };

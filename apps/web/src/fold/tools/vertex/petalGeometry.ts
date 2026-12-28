@@ -11,7 +11,13 @@
 import type { Point } from '../../../lib/geometry';
 import type { FoldModelLine } from '../../document/foldSequenceDocument';
 import type { FoldPetalAnalysis } from '../../engine/foldEngineSquashWire';
-import { invertIsometry, lineThrough, polygonArea, toPoint, transformLine } from '../../canvas/foldCanvasGeometry';
+import {
+  invertIsometry,
+  lineThrough,
+  polygonArea,
+  toPoint,
+  transformLine,
+} from '../../canvas/foldCanvasGeometry';
 import type { FoldPickIndex } from '../../canvas/foldPicking';
 import { clipToWedges } from './fanGeometry';
 
@@ -73,7 +79,11 @@ export function petalRegionOnSheet(index: FoldPickIndex, analysis: FoldPetalAnal
  * frame, each line's positive side) — a petal's kite, a squash's side of its
  * drawn hinge, or none.
  */
-export function facesRegionOnFolded(index: FoldPickIndex, ids: readonly number[], lines: readonly FoldModelLine[]): Point[][] {
+export function facesRegionOnFolded(
+  index: FoldPickIndex,
+  ids: readonly number[],
+  lines: readonly FoldModelLine[]
+): Point[][] {
   const faces = sceneFaces(index, ids);
   return index.subfaces
     .filter((cell) => cell.stack.some((face) => faces.has(face)))
@@ -82,7 +92,11 @@ export function facesRegionOnFolded(index: FoldPickIndex, ids: readonly number[]
 }
 
 /** The same faces on the sheet: each one's outline, cut to the half-planes `lines` keep where that face lies. */
-export function facesRegionOnSheet(index: FoldPickIndex, ids: readonly number[], lines: readonly FoldModelLine[]): Point[][] {
+export function facesRegionOnSheet(
+  index: FoldPickIndex,
+  ids: readonly number[],
+  lines: readonly FoldModelLine[]
+): Point[][] {
   const { scene } = index;
   const pieces: Point[][] = [];
   for (const f of sceneFaces(index, ids)) {
@@ -92,13 +106,16 @@ export function facesRegionOnSheet(index: FoldPickIndex, ids: readonly number[],
     if (!transform || !outline || outline.some((corner) => corner === undefined)) continue;
     const back = invertIsometry(transform);
     const local = lines.map((line) => transformLine(back, line));
-    pieces.push(...clipToWedges(outline as Point[], [local]).filter((piece) => polygonArea(piece) > SLIVER));
+    pieces.push(
+      ...clipToWedges(outline as Point[], [local]).filter((piece) => polygonArea(piece) > SLIVER)
+    );
   }
   return pieces;
 }
 
 /** Two answers naming one flap: the same hinge ends and corner, to a hair. */
 export function sameKite(a: FoldPetalAnalysis, b: FoldPetalAnalysis): boolean {
-  const near = (p: readonly [number, number], q: readonly [number, number]) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-9;
+  const near = (p: readonly [number, number], q: readonly [number, number]) =>
+    Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-9;
   return near(a.ends[0], b.ends[0]) && near(a.ends[1], b.ends[1]) && near(a.corner, b.corner);
 }

@@ -23,12 +23,27 @@ use oristudio_layer_order::LayerOrder;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::complete::{ChoiceCount, CompletionRefusal};
+use crate::complete::{ChoiceCount, CompletionRefusal, Completions, FixedKind, FixedPair};
 use crate::pattern::FaceId;
 use crate::refusal::FoldRefusal;
 use crate::state::State;
 
 type Point = [f64; 2];
+
+/// FOLD's `faceOrders` sign rule, which every stored pair is written by:
+/// whether face `f` lies on face `g`'s front side (`s = 1`), given whether
+/// `f` lies above `g` in the model frame and whether `g` shows its front.
+/// `g`'s front side is the side above it exactly when it shows its front.
+pub fn on_front_side(f_above_g: bool, g_front_up: bool) -> bool {
+    f_above_g == g_front_up
+}
+
+/// The rule read back: whether `f` lies above `g` in the model frame, given
+/// whether `f` lies on `g`'s front side (`s = 1`) and whether `g` shows its
+/// front.
+pub fn above_by_side(f_on_g_front: bool, g_front_up: bool) -> bool {
+    f_on_g_front == g_front_up
+}
 
 /// Pairs of a layer order with every face named by a witness.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -77,6 +92,11 @@ pub enum Broken {
     /// The one order it resolves to does not pass the gate.
     #[error("{refusal}")]
     Gate { refusal: FoldRefusal },
+    /// The stored sides of a `cp-jump` that lands a 3D state
+    /// (`implementation-plans/fold-3d-folds.md`, Import CP of a pattern with
+    /// fold angles) do not pass the 3D state's gate: `code` is its refusal's.
+    #[error("the 3D state's gate refuses the stored order ({code})")]
+    Spatial { code: &'static str },
     /// A stored reverse-fold opening (`openings[opening]`) no longer names
     /// one of a flap's openings, or names a flap another one already does.
     #[error("stored opening {opening} names no opening of the tip")]
@@ -108,8 +128,11 @@ impl WitnessOrder {
         };
         let mut orders = Vec::with_capacity(pairs.len());
         for &[upper, lower] in pairs {
-            // Upper lies on lower's front side iff lower shows its front.
-            let sign = if front_up(lower)? { 1 } else { -1 };
+            let sign = if on_front_side(true, front_up(lower)?) {
+                1
+            } else {
+                -1
+            };
             orders.push((index(upper)?, index(lower)?, sign));
         }
         Some(WitnessOrder { faces, orders })
@@ -143,6 +166,40 @@ impl WitnessOrder {
             |f| state.face_witness(f),
             |f| state.front_up(f),
         )
+    }
+
+    /// The one order this stored choice replays to (plan D6): its witnesses
+    /// resolved ([`WitnessOrder::resolve`]), its pairs fixed as seeds beside
+    /// `fixed`, and the whole `complete`d. A witness that lands in no face
+    /// or shares one, a conflict, or more than one order means it is
+    /// broken. Flat paper's replay and a plane view's tuck share it.
+    pub(crate) fn replayed_order(
+        &self,
+        face_at: impl Fn(Point) -> Option<FaceId>,
+        front_up: impl Fn(FaceId) -> Option<bool>,
+        fixed: &[FixedPair],
+        complete: impl FnOnce(&[FixedPair]) -> Result<Completions, CompletionRefusal>,
+    ) -> Result<LayerOrder, Broken> {
+        let pairs = self
+            .resolve(face_at, front_up)
+            .map_err(|witness| Broken::Witness { witness })?;
+        let mut all = fixed.to_vec();
+        all.extend(pairs.into_iter().map(|[upper, lower]| FixedPair {
+            upper,
+            lower,
+            kind: FixedKind::Seed,
+        }));
+        let completions = complete(&all).map_err(|refusal| Broken::Completion { refusal })?;
+        if !completions.is_unique() {
+            return Err(Broken::NotUnique {
+                orders: completions.count(),
+            });
+        }
+        completions
+            .order(&vec![0; completions.components().len()])
+            .ok_or(Broken::NotUnique {
+                orders: completions.count(),
+            })
     }
 
     /// The pairs `[upper, lower]`, each witness mapped to the face `face_at`
@@ -189,7 +246,11 @@ impl WitnessOrder {
                     return Err(BrokenWitness::InvalidSign { order, sign });
                 }
                 let ((f, _), (g, g_up)) = (face(f)?, face(g)?);
-                Ok(if (sign == 1) == g_up { [f, g] } else { [g, f] })
+                Ok(if above_by_side(sign == 1, g_up) {
+                    [f, g]
+                } else {
+                    [g, f]
+                })
             })
             .collect()
     }

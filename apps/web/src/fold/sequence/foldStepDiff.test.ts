@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { FoldSceneCrease, FoldStepSummary } from '../engine/foldEngineWire';
 import { foldCreaseDiff } from './foldStepDiff';
 
-const crease = (id: number, kind: FoldSceneCrease['kind'], letter: FoldSceneCrease['letter']): FoldSceneCrease => ({
+const crease = (
+  id: number,
+  kind: FoldSceneCrease['kind'],
+  letter: FoldSceneCrease['letter']
+): FoldSceneCrease => ({
   id,
   vertices: [0, 1],
   from: { x: 0, y: 0 },
@@ -50,7 +54,12 @@ describe('foldCreaseDiff', () => {
       }),
       creases
     );
-    expect(diff).toEqual({ added: { mountain: 0, valley: 0, flat: 0 }, refolded: 1, reversed: 2, unfolded: 1 });
+    expect(diff).toEqual({
+      added: { mountain: 0, valley: 0, flat: 0 },
+      refolded: 1,
+      reversed: 2,
+      unfolded: 1,
+    });
   });
 
   it('is unknown until the landed state’s creases are', () => {

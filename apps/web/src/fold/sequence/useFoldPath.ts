@@ -1,5 +1,9 @@
 import { useMemo } from 'react';
-import { FOLD_BLANK_SEQUENCE, FOLD_PENDING_NODE, type FoldSessionNode } from '../session/foldSessionState';
+import {
+  FOLD_BLANK_SEQUENCE,
+  FOLD_PENDING_NODE,
+  type FoldSessionNode,
+} from '../session/foldSessionState';
 import { useFoldSessionState } from '../session/useFoldSession';
 import { cursorIndex, foldPathEntries } from './foldSequencePath';
 

@@ -12,15 +12,34 @@ import {
 import { cpStep } from '../document/diagramSteps.fixtures';
 import { zoomIndex } from './zoomIndex';
 
-const area = (id: string): KnownDiagramAnnotation => ({ id, kind: 'zoom', from: [0.5, 0.5], to: [0.5, 0.5], radius: 0.1 });
-const zoom = (from: string): DiagramStepZoom => ({ from, shape: 'circle', frame: { centre: [0.5, 0.5], radius: 0.1 } });
-const withAreas = (id: string, ...ids: string[]): DiagramStep => ({ ...cpStep(id), annotations: ids.map(area) });
+const area = (id: string): KnownDiagramAnnotation => ({
+  id,
+  kind: 'zoom',
+  from: [0.5, 0.5],
+  to: [0.5, 0.5],
+  radius: 0.1,
+});
+const zoom = (from: string): DiagramStepZoom => ({
+  from,
+  shape: 'circle',
+  frame: { centre: [0.5, 0.5], radius: 0.1 },
+});
+const withAreas = (id: string, ...ids: string[]): DiagramStep => ({
+  ...cpStep(id),
+  annotations: ids.map(area),
+});
 const enlarged = (id: string, from: string): DiagramStep => ({ ...cpStep(id), zoom: zoom(from) });
-const diagramOf = (...entries: DiagramEntry[]) => insertSteps(createDiagram({ title: 'Index' }), entries, 0);
+const diagramOf = (...entries: DiagramEntry[]) =>
+  insertSteps(createDiagram({ title: 'Index' }), entries, 0);
 
 describe('the enlarged steps’ index', () => {
   it('lists each area’s enlarged steps by their provenance, wherever they sit', () => {
-    const document = diagramOf(enlarged('s-0', 'a-1'), withAreas('s-1', 'a-1'), enlarged('s-2', 'a-1'), enlarged('s-3', 'a-2'));
+    const document = diagramOf(
+      enlarged('s-0', 'a-1'),
+      withAreas('s-1', 'a-1'),
+      enlarged('s-2', 'a-1'),
+      enlarged('s-3', 'a-2')
+    );
     expect(zoomIndex(document).stepsByArea).toEqual(
       new Map([
         ['a-1', ['s-0', 's-2']],
@@ -30,7 +49,10 @@ describe('the enlarged steps’ index', () => {
   });
 
   it('puts an arrow before an enlarged step when the step before it, turns passed, holds an area: the one it came from, else the first', () => {
-    const turn = createTurn({ kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } }, () => 'turn-1');
+    const turn = createTurn(
+      { kind: 'rotate', rotate: { amount: 'quarter', direction: 'cw' } },
+      () => 'turn-1'
+    );
     const document = diagramOf(
       withAreas('s-1', 'a-1', 'a-2'),
       turn,
@@ -51,7 +73,10 @@ describe('the enlarged steps’ index', () => {
     expect(zoomIndex(document).arrowFrom.get('s-2')).not.toBeNull();
     const away = moveStep(document, 's-2', 2);
     expect(zoomIndex(away).arrowFrom.get('s-2')).toBeNull();
-    expect(zoomIndex(moveStep(away, 's-2', 1)).arrowFrom.get('s-2')).toEqual({ stepId: 's-1', areaId: 'a-1' });
+    expect(zoomIndex(moveStep(away, 's-2', 1)).arrowFrom.get('s-2')).toEqual({
+      stepId: 's-1',
+      areaId: 'a-1',
+    });
     // Worked out once per order.
     expect(zoomIndex(document)).toBe(zoomIndex(document));
   });

@@ -73,7 +73,12 @@ export interface FoldEnginePort<S> {
   /** One step, from its parent's landed state. */
   step(parent: S, step: { op: FoldOp; choices?: FoldChoices }): Promise<FoldEngineOutcome<S>>;
   /** A resolved historical return; step is supplied for preview adoption. */
-  returnTo?(parent: S, target: S, history: readonly S[], step: { op: FoldOp; choices?: FoldChoices }): Promise<FoldEngineOutcome<S>>;
+  returnTo?(
+    parent: S,
+    target: S,
+    history: readonly S[],
+    step: { op: FoldOp; choices?: FoldChoices }
+  ): Promise<FoldEngineOutcome<S>>;
   /** Let go of a state the cache no longer holds. */
   release?(state: S): void;
 }
@@ -170,7 +175,10 @@ const DEFAULT_CAPACITY = 256;
 
 type Outcome<S> = FoldEngineOutcome<S> | Promise<FoldEngineOutcome<S>>;
 
-export function createFoldReplayer<S>(port: FoldEnginePort<S>, options: FoldReplayerOptions = {}): FoldReplayer<S> {
+export function createFoldReplayer<S>(
+  port: FoldEnginePort<S>,
+  options: FoldReplayerOptions = {}
+): FoldReplayer<S> {
   const capacity = Math.max(0, options.capacity ?? DEFAULT_CAPACITY);
   const cache = new ReplayCache(port);
   /** Engine calls under way, by path, so a run that supersedes another waits on its call rather than repeating it. */
@@ -180,7 +188,10 @@ export function createFoldReplayer<S>(port: FoldEnginePort<S>, options: FoldRepl
   /** Bumped by `clear`, so an answer to a call made before it is never cached after it. */
   let epoch = 0;
 
-  const outcomeOf = (path: FoldPathDigest, compute: () => Promise<FoldEngineOutcome<S>>): Outcome<S> => {
+  const outcomeOf = (
+    path: FoldPathDigest,
+    compute: () => Promise<FoldEngineOutcome<S>>
+  ): Outcome<S> => {
     const cached = cache.get(path);
     if (cached) return cached;
     const pending = inFlight.get(path);
@@ -213,10 +224,16 @@ export function createFoldReplayer<S>(port: FoldEnginePort<S>, options: FoldRepl
     const touched = new Set<FoldPathDigest>();
     running += 1;
     try {
-      const done = await replay(request, port, current, (path, compute) => {
-        touched.add(path);
-        return outcomeOf(path, compute);
-      }, onProgress);
+      const done = await replay(
+        request,
+        port,
+        current,
+        (path, compute) => {
+          touched.add(path);
+          return outcomeOf(path, compute);
+        },
+        onProgress
+      );
       if (done) cache.pin(touched);
       return done;
     } catch (error) {
@@ -256,9 +273,9 @@ async function replay<S>(
   const steps = new Map<string, FoldNodeReplay<S>>();
   for (const node of sequence.steps) {
     const path = foldPathDigest(paper, pathTo(tree, node.id) ?? [node]);
-    steps.set(node.id, unlanded(locked.has(node.id) ? 'locked' : 'pending', path, null));
+    steps.set(node.id, foldUnlanded(locked.has(node.id) ? 'locked' : 'pending', path, null));
   }
-  let sheet: FoldNodeReplay<S> = unlanded('pending', foldPathDigest(paper, []), null);
+  let sheet: FoldNodeReplay<S> = foldUnlanded('pending', foldPathDigest(paper, []), null);
   const progress = (done: boolean): FoldReplayProgress<S> => ({
     loadId,
     sequenceId: sequence.id,
@@ -270,35 +287,41 @@ async function replay<S>(
   const sheetAnswer = outcomeOf(sheet.path, () => port.sheet(paper));
   const sheetOutcome = await sheetAnswer;
   if (!current()) return null;
-  sheet = landing(sheet.path, sheetOutcome, undefined, null);
+  sheet = foldLanding(sheet.path, sheetOutcome, undefined, null);
   if (sheetAnswer instanceof Promise) onProgress?.(progress(false));
 
   for (const node of replayOrder(tree, activePath(tree, activeChild))) {
     const parent = node.parent === null ? sheet : steps.get(node.parent);
     const own = steps.get(node.id);
     if (!parent || !own) continue;
-    const inherited = inheritedStatus(parent, node.id, locked);
+    const inherited = foldInheritedStatus(parent, node.id, locked);
     if (inherited) {
-      steps.set(node.id, unlanded(inherited, own.path, inherited === 'broken' ? parent.refusal : null));
+      steps.set(
+        node.id,
+        foldUnlanded(inherited, own.path, inherited === 'broken' ? parent.refusal : null)
+      );
       continue;
     }
     const parentState = parent.state;
     if (isLockedStep(node) || parentState === null) continue;
     const { op, choices } = node;
     const request = choices ? { op, choices } : { op };
-    const dependency = op.kind === 'unfold-to' ? resolveFoldReturn(sequence, node.parent, op, sheet, steps) : null;
+    const dependency =
+      op.kind === 'unfold-to' ? resolveFoldReturn(sequence, node.parent, op, sheet, steps) : null;
     // Validate dependencies even before serving a cached result.
     if (dependency && 'code' in dependency) {
-      steps.set(node.id, unlanded('broken', own.path, { at: node.id, code: dependency.code }));
+      steps.set(node.id, foldUnlanded('broken', own.path, { at: node.id, code: dependency.code }));
       continue;
     }
-    const answer = outcomeOf(own.path, () => dependency
-      ? port.returnTo?.(parentState, dependency.target, dependency.history, request)
-        ?? Promise.resolve({ landed: false, code: 'return_unavailable' })
-      : port.step(parentState, request));
+    const answer = outcomeOf(own.path, () =>
+      dependency
+        ? (port.returnTo?.(parentState, dependency.target, dependency.history, request) ??
+          Promise.resolve({ landed: false, code: 'return_unavailable' }))
+        : port.step(parentState, request)
+    );
     const outcome = await answer;
     if (!current()) return null;
-    steps.set(node.id, landing(own.path, outcome, node.expect, node.id));
+    steps.set(node.id, foldLanding(own.path, outcome, node.expect, node.id));
     if (answer instanceof Promise) onProgress?.(progress(false));
   }
 
@@ -307,11 +330,14 @@ async function replay<S>(
   return done;
 }
 
+// The status rules. Exported so Insert's refold (`foldRebase`) predicts what
+// this replay will say of each step it writes by the same rules, not a copy.
+
 /**
  * The status a node takes from above it, if any: the first broken or locked
  * node on its path decides; a node this build cannot read locks itself.
  */
-function inheritedStatus<S>(
+export function foldInheritedStatus<S>(
   parent: FoldNodeReplay<S>,
   id: string,
   locked: ReadonlySet<string>
@@ -320,7 +346,8 @@ function inheritedStatus<S>(
   return locked.has(id) ? 'locked' : null;
 }
 
-function unlanded<S>(
+/** A node's replay with no state: pending, locked, or broken by `refusal`. */
+export function foldUnlanded<S>(
   status: FoldStepStatus,
   path: FoldPathDigest,
   refusal: FoldReplayRefusal | null
@@ -328,15 +355,22 @@ function unlanded<S>(
   return { status, path, state: null, fingerprint: null, refusal };
 }
 
-/** A node's replay from what the engine made of it; `at` is the node, null for the sheet. */
-function landing<S>(
+/**
+ * A node's replay from what the engine made of it; `at` is the node, null for
+ * the sheet. It landed `ok`, or `changed` when `expect` names another state.
+ */
+export function foldLanding<S>(
   path: FoldPathDigest,
   outcome: FoldEngineOutcome<S>,
   expect: string | undefined,
   at: string | null
 ): FoldNodeReplay<S> {
   if (!outcome.landed) {
-    return unlanded('broken', path, { at, code: outcome.code, ...(outcome.cap ? { cap: outcome.cap } : {}) });
+    return foldUnlanded('broken', path, {
+      at,
+      code: outcome.code,
+      ...(outcome.cap ? { cap: outcome.cap } : {}),
+    });
   }
   const { state, fingerprint } = outcome;
   const status = foldDrift(expect, fingerprint) === 'changed' ? 'changed' : 'ok';
@@ -353,7 +387,10 @@ function landing<S>(
  * a run or the reader still holds is never released under it.
  */
 class ReplayCache<S> {
-  private readonly entries = new Map<FoldPathDigest, { engine: number; outcome: FoldEngineOutcome<S> }>();
+  private readonly entries = new Map<
+    FoldPathDigest,
+    { engine: number; outcome: FoldEngineOutcome<S> }
+  >();
   private pinned: ReadonlySet<FoldPathDigest> = new Set();
 
   constructor(private readonly port: FoldEnginePort<S>) {}

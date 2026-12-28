@@ -66,9 +66,9 @@ describe('the query payload', () => {
     // Empty *and* chosen. An empty stored list on a document the user has not
     // touched is not "no databases" — the selection is still following the
     // drawing at that point, and following it to a non-empty set.
-    expect(
-      exploriQueryBlocker(documentWith({ dbConfigs: [], dbConfigsDirty: true }))
-    ).toBe('no-database');
+    expect(exploriQueryBlocker(documentWith({ dbConfigs: [], dbConfigsDirty: true }))).toBe(
+      'no-database'
+    );
     expect(exploriQueryBlocker(documentWith({ dbConfigs: [] }))).toBeNull();
     expect(exploriQueryBlocker(documentWith())).toBeNull();
   });
@@ -100,7 +100,10 @@ describe('reading a response', () => {
       status: init.status ?? 200,
       headers: { 'Content-Type': 'application/json' },
     });
-    vi.stubGlobal('fetch', vi.fn(async () => response));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => response)
+    );
   }
 
   it('parses a real archive response', async () => {
@@ -150,7 +153,10 @@ describe('reading a response', () => {
       clock.abort();
       throw new DOMException('The user aborted a request.', 'AbortError');
     });
-    vi.stubGlobal('fetch', vi.fn(async () => response));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => response)
+    );
     await expect(queryExplori(documentWith())).rejects.toMatchObject({ code: 'timeout' });
   });
 
@@ -169,7 +175,10 @@ describe('reading a response', () => {
     // HTML with a success status never came from the proxy: it is `index.html`
     // from a host with no route for `/api/explori/*` — a deployed desktop shell
     // on `tauri://localhost`, a Pages deploy whose Functions did not come up.
-    stubFetch(null, { status: 200, text: '<!doctype html><html><head></head><body></body></html>' });
+    stubFetch(null, {
+      status: 200,
+      text: '<!doctype html><html><head></head><body></body></html>',
+    });
     await expect(queryExplori(documentWith())).rejects.toMatchObject({ code: 'unrouted' });
   });
 
@@ -194,7 +203,9 @@ describe('reading a response', () => {
 // client accepts.
 const FIXTURE_DIR = resolve(process.cwd(), '../../artifacts/explori/local-tilings');
 const fixtureFiles = existsSync(FIXTURE_DIR)
-  ? readdirSync(FIXTURE_DIR).filter((name) => name.endsWith('.json')).sort()
+  ? readdirSync(FIXTURE_DIR)
+      .filter((name) => name.endsWith('.json'))
+      .sort()
   : [];
 
 describe.skipIf(fixtureFiles.length === 0)('the fixtures built from the local archive', () => {
@@ -209,7 +220,10 @@ describe.skipIf(fixtureFiles.length === 0)('the fixtures built from the local ar
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     });
-    vi.stubGlobal('fetch', vi.fn(async () => response));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => response)
+    );
     const parsed = await queryExplori(documentWith());
     expect(parsed.results.map((result) => result.tilingId)).toEqual(
       bundle.results.map((result) => result.tiling_id)

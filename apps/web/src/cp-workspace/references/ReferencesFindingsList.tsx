@@ -63,9 +63,7 @@ export function hasReferencesFindings(
   record: ReferencesPlanRecord | null,
   analysis: ReferencesAnalysis | null
 ): boolean {
-  return (
-    planFindings(record).length > 0 || (record?.refused.length ?? 0) > 0 || analysis !== null
-  );
+  return planFindings(record).length > 0 || (record?.refused.length ?? 0) > 0 || analysis !== null;
 }
 
 export const ReferencesFindingsList = memo(function ReferencesFindingsList({
@@ -88,7 +86,7 @@ export const ReferencesFindingsList = memo(function ReferencesFindingsList({
           <p className="references-findings__note">
             {t(
               'panels:references.findings.note',
-              'Not folded: no construction reached these within the plan\'s tolerance, or the plan stopped first. Beside each is the closest construction found.'
+              "Not folded: no construction reached these within the plan's tolerance, or the plan stopped first. Beside each is the closest construction found."
             )}
           </p>
           <ul className="references-findings__list" role="listbox">
@@ -187,11 +185,20 @@ function findingTitle(t: Translate, finding: PrecreaseFinding): string {
 function refusalText(t: Translate, kind: string | null): string {
   switch (kind) {
     case 'non_rectangular':
-      return t('panels:references.nonRectangular', 'This sheet is not a rectangle. References can only be found on rectangular sheets for now.');
+      return t(
+        'panels:references.nonRectangular',
+        'This sheet is not a rectangle. References can only be found on rectangular sheets for now.'
+      );
     case 'open_outline':
-      return t('panels:references.openOutline', 'The border creases around this pick do not close into a sheet.');
+      return t(
+        'panels:references.openOutline',
+        'The border creases around this pick do not close into a sheet.'
+      );
     default:
-      return t('panels:references.refusedSheet', 'The sheet around this pick could not be read as a rectangle.');
+      return t(
+        'panels:references.refusedSheet',
+        'The sheet around this pick could not be read as a rectangle.'
+      );
   }
 }
 

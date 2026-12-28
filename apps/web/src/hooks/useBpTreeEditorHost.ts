@@ -70,10 +70,14 @@ function bpTreeCopy(t: TFunction): TreeEditorCopy {
     selectVertex: (id, label, isLeaf) => {
       if (isLeaf) {
         return label
-          ? t('panels:bpTree.selectLeafVertexWithLabel', 'Select BP leaf vertex {{id}}, {{label}}', {
-              id,
-              label,
-            })
+          ? t(
+              'panels:bpTree.selectLeafVertexWithLabel',
+              'Select BP leaf vertex {{id}}, {{label}}',
+              {
+                id,
+                label,
+              }
+            )
           : t('panels:bpTree.selectLeafVertex', 'Select BP leaf vertex {{id}}', { id });
       }
       return label

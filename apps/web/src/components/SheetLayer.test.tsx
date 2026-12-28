@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useLayoutStore } from '../store/layoutStore';
 import { SheetLayer, SheetPortal } from './SheetLayer';
-import { topmostModalDialog } from './ui/useModalDialog';
+import { topmostModalDialog } from '../keyboard/shortcutDispatcher';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -59,7 +59,10 @@ describe('the sheet layer', () => {
   });
 
   it('is laid out by App before every modal it renders', () => {
-    const app = readFileSync(join(dirname(new URL(import.meta.url).pathname), '../App.tsx'), 'utf8');
+    const app = readFileSync(
+      join(dirname(new URL(import.meta.url).pathname), '../App.tsx'),
+      'utf8'
+    );
     const rendered = app.slice(app.indexOf('<TooltipProvider>'));
     const layer = rendered.indexOf('<SheetLayer />');
     expect(layer).toBeGreaterThan(0);

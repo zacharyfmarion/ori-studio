@@ -95,7 +95,10 @@ describe('runExploriQuery', () => {
       clock.abort();
       throw new DOMException('The user aborted a request.', 'AbortError');
     });
-    vi.stubGlobal('fetch', vi.fn(async () => response));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => response)
+    );
     setUp();
 
     await expect(useWorkspaceStore.getState().runExploriQuery()).resolves.toBe(false);
@@ -116,7 +119,9 @@ describe('runExploriQuery', () => {
     await expect(useWorkspaceStore.getState().runExploriQuery()).resolves.toBe(false);
 
     expect(spies.reportError).toHaveBeenCalledOnce();
-    expect(spies.reportError).toHaveBeenCalledWith(expect.any(TypeError), { surface: 'explori:query' });
+    expect(spies.reportError).toHaveBeenCalledWith(expect.any(TypeError), {
+      surface: 'explori:query',
+    });
     expect(spies.track).toHaveBeenCalledWith('explori search failed', { reason: 'unknown' });
   });
 });

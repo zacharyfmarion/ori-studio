@@ -49,6 +49,7 @@ import {
   FloatingPanelClose,
   FloatingPanelHeader,
 } from '../../components/ui/FloatingPanel';
+import { useFloatingLayer } from '../../components/ui/modalLayer';
 import {
   useAnchoredFloating,
   type FloatingAnchorRect,
@@ -113,6 +114,7 @@ export function CreaseAnglePopover({
 }: CreaseAnglePopoverProps) {
   const { t } = useTranslation();
   const title = t('tools:creaseAngle.title', 'Crease angle');
+  const layer = useFloatingLayer();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
   const [draft, setDraft] = useState(() => formatCreaseAngleValue(degrees));
@@ -221,7 +223,7 @@ export function CreaseAnglePopover({
   };
 
   // One pre-paint pass, before the layout effect above has run.
-  if (!placement) return null;
+  if (!placement || !layer) return null;
 
   const content = (
     <>
@@ -321,14 +323,14 @@ export function CreaseAnglePopover({
           {content}
         </FloatingPanel>
       </div>,
-      document.body
+      layer
     );
   }
 
   if (!floating.visible) return null;
 
   return (
-    <FloatingPortal>
+    <FloatingPortal root={layer}>
       <FloatingPanel
         ref={attachAnchored}
         {...dialogProps}

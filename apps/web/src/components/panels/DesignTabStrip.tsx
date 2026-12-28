@@ -145,29 +145,29 @@ export function DesignTabStrip({ className }: { className?: string } = {}) {
         addLabel={addLabel}
       >
         {designTabs.map((tab) => (
-            <DesignTabItem
-              key={tab.id}
-              tab={tab}
-              closeLabel={closeLabel}
-              // Closing the only tab is allowed — it re-provisions a fresh
-              // chooser tab. But when that only tab *is* an untouched chooser,
-              // closing it would swap one empty tab for an identical one, so the
-              // control is hidden rather than made into a no-op.
-              closable={designTabs.length > 1 || tab.kind !== null}
-              renaming={renamingId === tab.id}
-              dragging={draggingId === tab.id}
-              onRenameStart={() => setRenamingId(tab.id)}
-              onRenameEnd={(title) => {
-                if (title !== null) renameDesignTab(tab.id, title);
-                setRenamingId(null);
-              }}
-              onClose={() => void requestCloseDesignTab(tab.id)}
-              onContextMenu={(x, y) => setMenuTarget({ id: tab.id, x, y })}
-              onDragStart={() => setDraggingId(tab.id)}
-              onDragEnd={() => setDraggingId(null)}
-              onDropAt={(toIndex) => reorderDesignTab(tab.id, toIndex)}
-            />
-          ))}
+          <DesignTabItem
+            key={tab.id}
+            tab={tab}
+            closeLabel={closeLabel}
+            // Closing the only tab is allowed — it re-provisions a fresh
+            // chooser tab. But when that only tab *is* an untouched chooser,
+            // closing it would swap one empty tab for an identical one, so the
+            // control is hidden rather than made into a no-op.
+            closable={designTabs.length > 1 || tab.kind !== null}
+            renaming={renamingId === tab.id}
+            dragging={draggingId === tab.id}
+            onRenameStart={() => setRenamingId(tab.id)}
+            onRenameEnd={(title) => {
+              if (title !== null) renameDesignTab(tab.id, title);
+              setRenamingId(null);
+            }}
+            onClose={() => void requestCloseDesignTab(tab.id)}
+            onContextMenu={(x, y) => setMenuTarget({ id: tab.id, x, y })}
+            onDragStart={() => setDraggingId(tab.id)}
+            onDragEnd={() => setDraggingId(null)}
+            onDropAt={(toIndex) => reorderDesignTab(tab.id, toIndex)}
+          />
+        ))}
       </WorkspaceTabStrip>
       {/* Portaled, so it adds nothing to the shell grid the strip sits in. */}
       {menuTarget ? (

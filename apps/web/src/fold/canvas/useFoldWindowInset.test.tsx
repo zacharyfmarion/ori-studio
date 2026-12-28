@@ -34,14 +34,29 @@ describe('useFoldWindowInset', () => {
     host = null;
   });
 
-  const boxed = (rect: { left: number; right: number; top: number; bottom: number }): HTMLElement => {
+  const boxed = (rect: {
+    left: number;
+    right: number;
+    top: number;
+    bottom: number;
+  }): HTMLElement => {
     const element = document.createElement('div');
     element.getBoundingClientRect = () =>
-      ({ ...rect, x: rect.left, y: rect.top, width: rect.right - rect.left, height: rect.bottom - rect.top }) as DOMRect;
+      ({
+        ...rect,
+        x: rect.left,
+        y: rect.top,
+        width: rect.right - rect.left,
+        height: rect.bottom - rect.top,
+      }) as DOMRect;
     return element;
   };
 
-  function measure(viewport: HTMLElement | null, frame: HTMLElement | null, enabled: boolean): CpSurfaceInset | null {
+  function measure(
+    viewport: HTMLElement | null,
+    frame: HTMLElement | null,
+    enabled: boolean
+  ): CpSurfaceInset | null {
     const seen: { inset: CpSurfaceInset | null } = { inset: null };
     function Probe() {
       seen.inset = useFoldWindowInset(viewport, frame, enabled);
@@ -61,7 +76,9 @@ describe('useFoldWindowInset', () => {
 
   it('is none off a phone, and none without a window', () => {
     const viewport = boxed(PANE);
-    expect(measure(viewport, boxed({ left: 79, right: 367, top: 436, bottom: 728 }), false)).toBeNull();
+    expect(
+      measure(viewport, boxed({ left: 79, right: 367, top: 436, bottom: 728 }), false)
+    ).toBeNull();
     expect(measure(viewport, null, true)).toBeNull();
   });
 
@@ -81,13 +98,21 @@ describe('useFoldWindowInset', () => {
       }
     );
     const frames: FrameRequestCallback[] = [];
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
+      frames.push(callback)
+    );
     vi.stubGlobal('cancelAnimationFrame', () => {});
     const viewport = boxed(PANE);
     const rect = { left: 79, right: 367, top: 436, bottom: 728 };
     const frame = boxed(rect);
     frame.getBoundingClientRect = () =>
-      ({ ...rect, x: rect.left, y: rect.top, width: rect.right - rect.left, height: rect.bottom - rect.top }) as DOMRect;
+      ({
+        ...rect,
+        x: rect.left,
+        y: rect.top,
+        width: rect.right - rect.left,
+        height: rect.bottom - rect.top,
+      }) as DOMRect;
     const seen: { inset: CpSurfaceInset | null } = { inset: null };
     function Window() {
       seen.inset = useFoldWindowInset(viewport, frame, true);

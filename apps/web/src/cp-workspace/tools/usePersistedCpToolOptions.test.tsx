@@ -10,7 +10,11 @@ const KEY = storageKey(STORAGE_KEYS.cpToolOptions);
 describe('usePersistedCpToolOptions', () => {
   let host: HTMLElement;
   let root: Root;
-  let set: (update: (current: typeof DEFAULT_ORISTUDIO_CP_TOOL_OPTIONS) => typeof DEFAULT_ORISTUDIO_CP_TOOL_OPTIONS) => void;
+  let set: (
+    update: (
+      current: typeof DEFAULT_ORISTUDIO_CP_TOOL_OPTIONS
+    ) => typeof DEFAULT_ORISTUDIO_CP_TOOL_OPTIONS
+  ) => void;
   let seen: typeof DEFAULT_ORISTUDIO_CP_TOOL_OPTIONS;
 
   function Probe() {
@@ -64,6 +68,39 @@ describe('usePersistedCpToolOptions', () => {
     // Nothing yet: each change restarted the timer.
     expect(localStorage.getItem(KEY)).toBeNull();
     act(() => vi.advanceTimersByTime(500));
+    expect(JSON.parse(localStorage.getItem(KEY) ?? '{}').angleSystemDivider).toBe(16);
+  });
+
+  it('writes the last change as the screen closes, without waiting for the debounce', () => {
+    mount();
+    act(() => set((current) => ({ ...current, angleSystemDivider: 12 })));
+    act(() => set((current) => ({ ...current, angleSystemDivider: 16 })));
+    act(() => vi.advanceTimersByTime(299));
+    expect(localStorage.getItem(KEY)).toBeNull();
+    act(() => root.render(null));
+    expect(JSON.parse(localStorage.getItem(KEY) ?? '{}').angleSystemDivider).toBe(16);
+  });
+
+  it('writes nothing as it closes once the last change is written', () => {
+    mount();
+    act(() => set((current) => ({ ...current, angleSystemDivider: 16 })));
+    act(() => vi.advanceTimersByTime(300));
+    // Another screen's choice since then.
+    localStorage.setItem(KEY, JSON.stringify({ angleSystemDivider: 8 }));
+    act(() => root.render(null));
+    expect(JSON.parse(localStorage.getItem(KEY) ?? '{}').angleSystemDivider).toBe(8);
+  });
+
+  it.each([
+    ['closes at once', 0],
+    ['stays open', 1000],
+  ])('never writes back what it only read, when the screen %s', (_, openFor) => {
+    localStorage.setItem(KEY, JSON.stringify({ angleSystemDivider: 8 }));
+    mount();
+    // Another screen's choice since it was read.
+    localStorage.setItem(KEY, JSON.stringify({ angleSystemDivider: 16 }));
+    act(() => vi.advanceTimersByTime(openFor));
+    act(() => root.render(null));
     expect(JSON.parse(localStorage.getItem(KEY) ?? '{}').angleSystemDivider).toBe(16);
   });
 

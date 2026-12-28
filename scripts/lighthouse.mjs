@@ -58,7 +58,9 @@ function runLighthouse(url, formFactor, outDir, index) {
     let stderr = '';
     child.stderr.on('data', (chunk) => (stderr += chunk));
     child.on('close', (code) =>
-      code === 0 ? resolve(JSON.parse(readFileSync(`${output}.json`, 'utf8'))) : reject(new Error(stderr))
+      code === 0
+        ? resolve(JSON.parse(readFileSync(`${output}.json`, 'utf8')))
+        : reject(new Error(stderr))
     );
   });
 }
@@ -91,11 +93,19 @@ function report(formFactor, runs) {
   const pick = (key) => runs.map((run) => run[key]);
   const ms = (value) => `${(value / 1000).toFixed(2)} s`;
   console.log(`\n${formFactor} — median of ${runs.length}`);
-  console.log(`  performance   ${median(pick('performance'))}   (runs: ${pick('performance').join(', ')})`);
+  console.log(
+    `  performance   ${median(pick('performance'))}   (runs: ${pick('performance').join(', ')})`
+  );
   console.log(`  accessibility ${median(pick('accessibility'))}`);
-  console.log(`  FCP ${ms(median(pick('fcp')))}   LCP ${ms(median(pick('lcp')))}   SI ${ms(median(pick('si')))}`);
-  console.log(`  TBT ${Math.round(median(pick('tbt')))} ms   CLS ${median(pick('cls')).toFixed(3)}`);
-  console.log(`  bytes ${(median(pick('bytes')) / 1024).toFixed(0)} KiB   LCP element: ${runs[0].lcpElement}`);
+  console.log(
+    `  FCP ${ms(median(pick('fcp')))}   LCP ${ms(median(pick('lcp')))}   SI ${ms(median(pick('si')))}`
+  );
+  console.log(
+    `  TBT ${Math.round(median(pick('tbt')))} ms   CLS ${median(pick('cls')).toFixed(3)}`
+  );
+  console.log(
+    `  bytes ${(median(pick('bytes')) / 1024).toFixed(0)} KiB   LCP element: ${runs[0].lcpElement}`
+  );
 }
 
 async function main() {
@@ -103,13 +113,16 @@ async function main() {
   const served = options.dist ? await servePagesLike(path.resolve(options.dist)) : null;
   const url = served?.url ?? options.url;
   const outDir = mkdtempSync(path.join(tmpdir(), 'ori-lighthouse-'));
-  console.log(`Lighthouse ${LIGHTHOUSE.split('@')[1]} against ${url}${options.dist ? ` (serving ${options.dist})` : ''}`);
+  console.log(
+    `Lighthouse ${LIGHTHOUSE.split('@')[1]} against ${url}${options.dist ? ` (serving ${options.dist})` : ''}`
+  );
   try {
     for (const formFactor of ['desktop', 'mobile']) {
       if (options.only && options.only !== formFactor) continue;
       const runs = [];
       // Sequential: parallel runs contend for the CPU and inflate TBT.
-      for (let i = 0; i < options.runs; i += 1) runs.push(summarize(await runLighthouse(url, formFactor, outDir, i)));
+      for (let i = 0; i < options.runs; i += 1)
+        runs.push(summarize(await runLighthouse(url, formFactor, outDir, i)));
       report(formFactor, runs);
     }
     console.log(`\nReports: ${outDir}`);

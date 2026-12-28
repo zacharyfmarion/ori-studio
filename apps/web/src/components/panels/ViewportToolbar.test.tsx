@@ -159,7 +159,9 @@ function leadingMark(row: Element | undefined): 'tick' | 'none' | 'icon' {
 
 function press(element: Element | null | undefined) {
   act(() => {
-    element?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }));
+    element?.dispatchEvent(
+      new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 })
+    );
     element?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
   });
 }
@@ -224,7 +226,9 @@ describe('ViewportToolbar on a fine pointer', () => {
 
   it('keeps the editable rotation readout, and leaves the reset off the bar', () => {
     render({ viewRotation: Math.PI / 8 });
-    const field = toolbar()?.querySelector<HTMLInputElement>('input[aria-label="View rotation in degrees"]');
+    const field = toolbar()?.querySelector<HTMLInputElement>(
+      'input[aria-label="View rotation in degrees"]'
+    );
     expect(field?.value).toBe('22.5°');
     expect(inlineLabels()).not.toContain('Reset view rotation');
   });
@@ -293,13 +297,7 @@ describe('ViewportToolbar on a coarse pointer', () => {
 
   it('leaves only the controls no gesture replaces on the bar', () => {
     render();
-    expect(inlineLabels()).toEqual([
-      'Zoom Out',
-      '100%',
-      'Zoom In',
-      'Fit',
-      'More view controls',
-    ]);
+    expect(inlineLabels()).toEqual(['Zoom Out', '100%', 'Zoom In', 'Fit', 'More view controls']);
     expect(toolbar()?.querySelector('input[aria-label="View rotation in degrees"]')).toBeFalsy();
   });
 

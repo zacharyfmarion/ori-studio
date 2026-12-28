@@ -61,7 +61,10 @@ function drawing(pairs: { v1: number; v2: number }[] = []): ExploriDocument {
 
 function setUp(pairs: { v1: number; v2: number }[] = []) {
   const seeded = singleDesignTab('explori', 'Search');
-  useWorkspaceStore.setState({ ...useWorkspaceStore.getInitialState(), ...seeded, dirty: false }, true);
+  useWorkspaceStore.setState(
+    { ...useWorkspaceStore.getInitialState(), ...seeded, dirty: false },
+    true
+  );
   const state = useWorkspaceStore.getState();
   useWorkspaceStore.setState(
     patchExploriDesign(state, seeded.activeDesignId, { document: drawing(pairs) })

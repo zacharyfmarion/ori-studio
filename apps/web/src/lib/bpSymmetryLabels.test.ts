@@ -3,7 +3,10 @@ import type { TFunction } from 'i18next';
 import { SYMMETRY_FOLDS, symmetryFoldLabel, symmetryProblemLabel } from './bpSymmetryLabels';
 
 const t = ((_key: string, fallback: string, options?: Record<string, string>) =>
-  fallback.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => options?.[name] ?? '')) as unknown as TFunction;
+  fallback.replace(
+    /\{\{(\w+)\}\}/g,
+    (_match, name: string) => options?.[name] ?? ''
+  )) as unknown as TFunction;
 
 describe('symmetryFoldLabel', () => {
   it('names folds in origami terms', () => {

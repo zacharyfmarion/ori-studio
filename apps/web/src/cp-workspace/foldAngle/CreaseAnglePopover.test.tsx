@@ -12,6 +12,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ModalFrame } from '../../components/ui/ModalFrame';
 import { CreaseAnglePopover } from './CreaseAnglePopover';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -35,7 +36,8 @@ afterEach(() => {
 function renderPopover({
   degrees = 180,
   anchored = true,
-}: { degrees?: number; anchored?: boolean } = {}) {
+  framed = false,
+}: { degrees?: number; anchored?: boolean; framed?: boolean } = {}) {
   const onChange = vi.fn();
   const onClose = vi.fn();
 
@@ -45,18 +47,28 @@ function renderPopover({
   document.body.appendChild(container);
   root = createRoot(container);
 
+  const onCloseFrame = vi.fn();
+  const popover = (
+    <CreaseAnglePopover
+      degrees={degrees}
+      onChange={onChange}
+      onClose={onClose}
+      anchorRef={{ current: anchored ? anchor : null }}
+    />
+  );
   act(() => {
     root?.render(
-      <CreaseAnglePopover
-        degrees={degrees}
-        onChange={onChange}
-        onClose={onClose}
-        anchorRef={{ current: anchored ? anchor : null }}
-      />
+      framed ? (
+        <ModalFrame title="Editor" onClose={onCloseFrame} returnFocus={null}>
+          {popover}
+        </ModalFrame>
+      ) : (
+        popover
+      )
     );
   });
 
-  return { onChange, onClose };
+  return { onChange, onClose, onCloseFrame };
 }
 
 function input(): HTMLInputElement {
@@ -104,6 +116,20 @@ function press(key: string) {
 }
 
 describe('CreaseAnglePopover', () => {
+  it.each([true, false])(
+    'opens in the layer of the dialog it is in, with its focus and its own Escape (anchored: %s)',
+    (anchored) => {
+      const { onClose, onCloseFrame } = renderPopover({ anchored, framed: true });
+      const layer = document.querySelector('[data-modal-layer]');
+      expect(layer?.contains(input())).toBe(true);
+      expect(document.activeElement).toBe(input());
+      act(() => void input().dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
+      press('Escape');
+      expect(onClose).toHaveBeenCalledOnce();
+      expect(onCloseFrame).not.toHaveBeenCalled();
+    }
+  );
+
   it('opens with the input focused and its value selected', () => {
     renderPopover();
     const field = input();

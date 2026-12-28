@@ -1,6 +1,10 @@
 import { PenLine, Rotate3d, RotateCcw, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { diagramStepChoice, diagramStepCommand, type DiagramStepCommand } from '../../diagram/actions/diagramActions';
+import {
+  diagramStepChoice,
+  diagramStepCommand,
+  type DiagramStepCommand,
+} from '../../diagram/actions/diagramActions';
 import { useCreasePatternSide } from '../../diagram/capture/useCreasePatternSide';
 import { isLockedStep, stepNumber, type DiagramStep } from '../../diagram/document/diagramDocument';
 import { resetPlacement } from '../../diagram/pages/placementActions';
@@ -8,6 +12,7 @@ import type { PagePart } from '../../diagram/pages/pagePlacement';
 import { useDiagramPoseActions, useDiagramStepActions } from '../../diagram/useDiagramActions';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { CollapsibleSection } from '../ui/CollapsibleSection';
+import { DrawPatternIcon } from '../ui/DrawPatternIcon';
 import { IconButton } from '../ui/IconButton';
 import { DiagramInspectorCrumb, DiagramInspectorHeader } from './DiagramInspectorHeader';
 import { DiagramStepInstruction } from './DiagramStepInstruction';
@@ -18,8 +23,8 @@ import { DiagramStepShowAs } from './DiagramStepShowAs';
 /**
  * The Pages view's Layers inspector for the selected step (Zach, 2026-10-19):
  * a header naming it, and the part selected — "Step 3 › Text" — with the
- * step's way into Pose and Annotate and Reset Layout as icons, as its card has
- * them; then its picture's main pose — Show as, a crease pattern's side, a
+ * step's way into its own pattern, Pose and Annotate and Reset Layout as icons,
+ * as its card has them; then its picture's main pose — Show as, a crease pattern's side, a
  * References step's way and side, a fold's turn and side
  * (`DiagramStepShowAs`, `DiagramStepPose` `main`); its instruction
  * (`DiagramStepInstruction`, the Step pane's own field); and last its
@@ -28,9 +33,13 @@ import { DiagramStepShowAs } from './DiagramStepShowAs';
  */
 export function DiagramPageStepInspector({ step }: { step: DiagramStep }) {
   const { t } = useTranslation();
-  const number = useWorkspaceStore((state) => (state.diagram ? stepNumber(state.diagram, step.id) : null));
+  const number = useWorkspaceStore((state) =>
+    state.diagram ? stepNumber(state.diagram, step.id) : null
+  );
   const part: PagePart =
-    useWorkspaceStore((state) => (state.diagramSelectedStepId === step.id ? state.diagramPagesPart : null)) ?? 'frame';
+    useWorkspaceStore((state) =>
+      state.diagramSelectedStepId === step.id ? state.diagramPagesPart : null
+    ) ?? 'frame';
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const actions = useDiagramStepActions(step.id);
   const poseActions = useDiagramPoseActions(step.id);
@@ -51,9 +60,19 @@ export function DiagramPageStepInspector({ step }: { step: DiagramStep }) {
   return (
     <>
       <DiagramInspectorHeader
-        title={part === 'frame' ? stepName : <DiagramInspectorCrumb parent={stepName} child={labels[part]} />}
+        title={
+          part === 'frame' ? (
+            stepName
+          ) : (
+            <DiagramInspectorCrumb parent={stepName} child={labels[part]} />
+          )
+        }
         action={
           <>
+            <CommandIcon
+              command={diagramStepCommand(actions, 'edit-pattern')}
+              icon={DrawPatternIcon}
+            />
             <CommandIcon command={diagramStepCommand(actions, 'adjust-pose')} icon={Rotate3d} />
             <CommandIcon command={diagramStepCommand(actions, 'annotate')} icon={PenLine} />
             <IconButton
@@ -74,7 +93,7 @@ export function DiagramPageStepInspector({ step }: { step: DiagramStep }) {
           <DiagramStepPose step={step} actions={poseActions} main />
         </CollapsibleSection>
       )}
-      <DiagramStepInstruction step={step} />
+      <DiagramStepInstruction step={step} via="layers_pane" />
       <DiagramStepPlacement step={step} />
     </>
   );
@@ -84,7 +103,13 @@ export function DiagramPageStepInspector({ step }: { step: DiagramStep }) {
  * One of the step's verbs from its catalog as an icon: refused rather than
  * disabled, saying why on hover, as the catalog's hint has it.
  */
-function CommandIcon({ command, icon: Icon }: { command: DiagramStepCommand | null; icon: LucideIcon }) {
+function CommandIcon({
+  command,
+  icon: Icon,
+}: {
+  command: DiagramStepCommand | null;
+  icon: LucideIcon;
+}) {
   if (!command) return null;
   return (
     <IconButton

@@ -136,7 +136,8 @@ function projectSummary(
     upstreamVersion: project.version || wasmSummary?.version || null,
     treeVertices: wasmSummary?.tree_nodes ?? project.design.tree.nodes.length,
     treeEdges: wasmSummary?.tree_edges ?? project.design.tree.edges.length,
-    leafVertices: project.design.tree.nodes.filter((node) => (degrees.get(node.id) ?? 0) <= 1).length,
+    leafVertices: project.design.tree.nodes.filter((node) => (degrees.get(node.id) ?? 0) <= 1)
+      .length,
     flaps: wasmSummary?.layout_flaps ?? project.design.layout.flaps.length,
     rivers: packing.rivers.length,
     // The packing view's count, not the persisted one: `layout.stretches` holds
@@ -275,7 +276,13 @@ function treeView(
     sheet: sheet(treeSheet),
     maxTreeHeight,
     vertices: vertices.map((vertex) =>
-      treeVertex(vertex, degrees.get(vertex.id) ?? 0, rootVertexId, flapIds, nodeData.get(vertex.id) ?? null)
+      treeVertex(
+        vertex,
+        degrees.get(vertex.id) ?? 0,
+        rootVertexId,
+        flapIds,
+        nodeData.get(vertex.id) ?? null
+      )
     ),
     edges: edges.map((edge, index) => treeEdge(edge, index + 1, degrees, nodeData)),
   };
@@ -317,15 +324,16 @@ function treeEdge(
       ? firstNode.dist > secondNode.dist
         ? firstNode
         : secondNode
-      : firstNode ?? secondNode ?? null;
+      : (firstNode ?? secondNode ?? null);
   return {
     id,
     vertices: [edge.n1, edge.n2],
     length: edge.length,
-    maxLength: child ? Math.max(1, MAX_TREE_HEIGHT - (child.dist + child.height) + edge.length) : null,
+    maxLength: child
+      ? Math.max(1, MAX_TREE_HEIGHT - (child.dist + child.height) + edge.length)
+      : null,
     isLeafEdge: (degrees.get(edge.n1) ?? 0) <= 1 || (degrees.get(edge.n2) ?? 0) <= 1,
-    dualRiverId:
-      (degrees.get(edge.n1) ?? 0) > 1 && (degrees.get(edge.n2) ?? 0) > 1 ? id : null,
+    dualRiverId: (degrees.get(edge.n1) ?? 0) > 1 && (degrees.get(edge.n2) ?? 0) > 1 ? id : null,
   };
 }
 
@@ -574,9 +582,7 @@ function persistedStretch(stretch: OristudioBpRawStretch): OristudioBpStretch {
  * everything the selectable model needs, for stretches the project never
  * persisted.
  */
-function packingDevices(
-  layoutSnapshot: OristudioBpWasmLayoutSnapshot | null
-): OristudioBpDevice[] {
+function packingDevices(layoutSnapshot: OristudioBpWasmLayoutSnapshot | null): OristudioBpDevice[] {
   return (layoutSnapshot?.deviceGraphics ?? []).flatMap((entry) => {
     const id = deviceIdFromGraphicsId(entry.id);
     const stretchId = stretchIdFromDeviceId(id);
@@ -622,7 +628,6 @@ function deviceIdFromGraphicsId(id: string): string {
   const match = /^s(.+)\.(\d+)$/.exec(id);
   return match ? `${match[1]}:device:${match[2]}` : id;
 }
-
 
 export function sheet(raw: OristudioBpRawSheet): OristudioBpSheet {
   const kind = raw.type === 'diag' ? 'diagonal' : 'rectangular';

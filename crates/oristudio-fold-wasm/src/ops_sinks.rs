@@ -68,13 +68,15 @@ use crate::resolve::{Rejection, along_line, check_choices, finite_point};
 use crate::wire::{
     AlongLine, BridgeError, Choices, LineInput, Motion, Op, Outcome, Point, Refusal, SeedInput,
 };
-use crate::{FoldEngine, bridge_error, parse, parse_choices, to_js_value};
+use crate::{FoldEngine, bridge_error, parse_choices, parse_op, to_js_value};
 
 /// A sink op (`FoldSinkOp`): the line, as a fold along one names it; the
 /// side, by `moving` (or the tools' `side` of a model line) or the seed's
 /// point; and the seed naming the point, or the sunk tip of an unsink.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct SinkOp {
+    #[serde(default)]
+    pub plane: Option<crate::wire::WorkingPlane>,
     pub line: LineInput,
     #[serde(default)]
     pub moving: Option<Point>,
@@ -367,7 +369,47 @@ pub fn sink_orders(
         Ok(found) => found,
         Err(refusal) => return Ok(Outcome::Refused(refusal)),
     };
-    Ok(match sink.outcome(parent) {
+    if let crate::spatial::compound::CompoundParent::Placed(placed) = &parent {
+        if choices.completion().is_some() {
+            return Ok(settle(placed.land_with(choices))?
+                .map(|_| SinkOrders {
+                    count: ChoiceCount {
+                        orders: 1,
+                        exact: true,
+                    },
+                    components: vec![],
+                })
+                .into());
+        }
+        return Ok(
+            settle(placed.orders(op, choices, &Default::default(), false))?
+                .map(|valid| {
+                    let components = if valid.count.orders > 1 || !valid.count.exact {
+                        let mut pairs = valid
+                            .picks
+                            .iter()
+                            .flat_map(|p| &p.relations)
+                            .map(|&[a, b]| [a.min(b), a.max(b)])
+                            .collect::<Vec<_>>();
+                        pairs.sort_unstable();
+                        pairs.dedup();
+                        vec![ComponentCount {
+                            pairs,
+                            orders: valid.picks.len(),
+                            truncated: !valid.count.exact,
+                        }]
+                    } else {
+                        vec![]
+                    };
+                    SinkOrders {
+                        count: valid.count,
+                        components,
+                    }
+                })
+                .into(),
+        );
+    }
+    Ok(match sink.outcome(parent.flat()) {
         Ok(SinkOutcome::Landed(_)) => Outcome::Ok(SinkOrders {
             count: ChoiceCount {
                 orders: 1,
@@ -382,7 +424,7 @@ pub fn sink_orders(
                 .components()
                 .iter()
                 .map(|c| ComponentCount {
-                    pairs: c.pairs.iter().map(|pair| [pair.lo(), pair.hi()]).collect(),
+                    pairs: c.pairs.iter().map(|p| [p.lo(), p.hi()]).collect(),
                     orders: c.orders.len(),
                     truncated: c.truncated,
                 })
@@ -406,17 +448,38 @@ pub fn sink_pick(
         Ok(found) => found,
         Err(refusal) => return Ok(Outcome::Refused(refusal)),
     };
-    Ok(match sink.outcome(parent) {
-        Ok(SinkOutcome::Landed(_)) => Outcome::Ok(SinkPicked { completion: None }),
+    if let crate::spatial::compound::CompoundParent::Placed(placed) = &parent {
+        if let Some(stored) = choices.completion() {
+            return Ok(settle(placed.land_with(choices))?
+                .map(|_| SinkPicked {
+                    completion: Some(stored.clone()),
+                })
+                .into());
+        }
+        return Ok(
+            settle(placed.orders(op, choices, &Default::default(), false))?
+                .and_then(|valid| {
+                    valid.picked(choice).map(|p| SinkPicked {
+                        completion: p.completion.clone(),
+                    })
+                })
+                .into(),
+        );
+    }
+    let folded = match sink.outcome(parent.flat()) {
+        Ok(SinkOutcome::Landed(folded)) => folded,
         Ok(SinkOutcome::ChooseOrder(pending)) => match pending.pick(choice) {
-            Ok(folded) => Outcome::Ok(SinkPicked {
-                completion: folded.report.stored.order,
-            }),
-            Err(refusal) => Outcome::Refused(refusal.into()),
+            Ok(folded) => Box::new(folded),
+            Err(r) => return Ok(Outcome::Refused(r.into())),
         },
-        Ok(SinkOutcome::ChoosePocket(_)) => Outcome::Refused(choice_needed(NeededChoice::Pocket)),
-        Err(refused) => Outcome::Refused(compound_refusal(refused)),
-    })
+        Ok(SinkOutcome::ChoosePocket(_)) => {
+            return Ok(Outcome::Refused(choice_needed(NeededChoice::Pocket)));
+        }
+        Err(r) => return Ok(Outcome::Refused(compound_refusal(r))),
+    };
+    Ok(Outcome::Ok(SinkPicked {
+        completion: folded.report.stored.order.clone(),
+    }))
 }
 
 /// The sunk points on an unsink op's side of its line that it can pull
@@ -429,12 +492,12 @@ pub fn sunk_points(
     op: &Op,
     choices: &Choices,
 ) -> Result<Outcome<SunkPoints>, BridgeError> {
-    if !matches!(op, Op::Unsink(_)) {
+    let Op::Unsink(unsink_op) = op else {
         return Err(BridgeError::InvalidInput(format!(
             "a {} step pulls out no sunk point: give an unsink op",
             op.kind()
         )));
-    }
+    };
     let (parent, unsink) = match sink_of(bridge, state, op, choices)? {
         Ok(found) => found,
         Err(refusal) => return Ok(Outcome::Refused(refusal)),
@@ -444,10 +507,26 @@ pub fn sunk_points(
             "an unsink op resolved to a sink".to_string(),
         ));
     };
-    Ok(parent
-        .sunk_points(&op.line, op.side)
-        .map_err(Refusal::from)
-        .into())
+    let mut points = match parent.flat().sunk_points(&op.line, op.side) {
+        Ok(points) => points,
+        Err(r) => return Ok(Outcome::Refused(r.into())),
+    };
+    if let crate::spatial::compound::CompoundParent::Placed(placed) = &parent {
+        let mut available = Vec::new();
+        for flap in points.points {
+            let mut candidate = unsink_op.clone();
+            candidate.seed = SeedInput::Flaps {
+                at: vec![flap.witness],
+            };
+            if settle(placed.orders(&Op::Unsink(candidate), choices, &Default::default(), true))?
+                .is_ok()
+            {
+                available.push(flap);
+            }
+        }
+        points.points = available;
+    }
+    Ok(Outcome::Ok(points))
 }
 
 /// The held state and the sink op resolved in it, its choices checked as
@@ -456,18 +535,28 @@ pub fn sunk_points(
 fn sink_of<'b>(
     bridge: &'b Bridge,
     state: u32,
-    op: &Op,
-    choices: &Choices,
-) -> Result<Result<(&'b State, SinkResolved), Refusal>, BridgeError> {
-    let parent = bridge.state(state)?;
+    op: &'b Op,
+    choices: &'b Choices,
+) -> Result<
+    Result<(crate::spatial::compound::CompoundParent<'b>, SinkResolved), Refusal>,
+    BridgeError,
+> {
     let (Op::OpenSink(sink) | Op::ClosedSink(sink) | Op::Unsink(sink)) = op else {
         return Err(BridgeError::InvalidInput(format!(
             "a {} step is no sink: give an open-sink, closed-sink or unsink op",
             op.kind()
         )));
     };
+    let parent = match settle(crate::spatial::compound::CompoundParent::new(
+        bridge.state(state)?,
+        op,
+        choices,
+    ))? {
+        Ok(parent) => parent,
+        Err(refusal) => return Ok(Err(refusal)),
+    };
     let resolved =
-        check_choices(op.takes(), choices).and_then(|()| resolve(parent, op, sink, choices));
+        check_choices(op.takes(), choices).and_then(|()| resolve(parent.flat(), op, sink, choices));
     Ok(settle(resolved)?.map(|sink| (parent, sink)))
 }
 
@@ -480,7 +569,7 @@ impl FoldEngine {
         op: JsValue,
         choices: JsValue,
     ) -> Result<JsValue, JsValue> {
-        let op: Op = parse("op", op)?;
+        let op = parse_op(op)?;
         let choices = parse_choices(choices)?;
         to_js_value(&sink_orders(&self.inner, state, &op, &choices).map_err(bridge_error)?)
     }
@@ -493,7 +582,7 @@ impl FoldEngine {
         choices: JsValue,
         choice: &[u32],
     ) -> Result<JsValue, JsValue> {
-        let op: Op = parse("op", op)?;
+        let op = parse_op(op)?;
         let choices = parse_choices(choices)?;
         let choice: Vec<usize> = choice.iter().map(|&k| k as usize).collect();
         to_js_value(&sink_pick(&self.inner, state, &op, &choices, &choice).map_err(bridge_error)?)
@@ -506,7 +595,7 @@ impl FoldEngine {
         op: JsValue,
         choices: JsValue,
     ) -> Result<JsValue, JsValue> {
-        let op: Op = parse("op", op)?;
+        let op = parse_op(op)?;
         let choices = parse_choices(choices)?;
         to_js_value(&sunk_points(&self.inner, state, &op, &choices).map_err(bridge_error)?)
     }

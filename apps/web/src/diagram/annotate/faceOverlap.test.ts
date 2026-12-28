@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { PicturePoint } from './annotationModel';
 import { facesOver } from './behindFlaps';
-import { isConvexRing, OVER_MIN_WIDTH, overlapsWider, piecesPart, piecesWithin, sharedPart, sharedPieces, triangulate } from './faceOverlap';
+import {
+  isConvexRing,
+  OVER_MIN_WIDTH,
+  overlapsWider,
+  piecesPart,
+  piecesWithin,
+  sharedPart,
+  sharedPieces,
+  triangulate,
+} from './faceOverlap';
 import type { PictureCover } from './pictureGeometry';
 import heart from './__fixtures__/heartFacePairs.json';
 
@@ -23,7 +32,8 @@ function cover(ring: Ring, order: number): PictureCover {
 const falsePair = heart.falsePair as { faces: number[]; levels: number[]; rings: Ring[] };
 const truePair = heart.truePair as { faces: number[]; levels: number[]; rings: Ring[] };
 /** A pair as covers, the order each face's level reversed, as the x-ray reads them. */
-const covers = ({ levels, rings }: { levels: number[]; rings: Ring[] }) => rings.map((ring, i) => cover(ring, -levels[i]!));
+const covers = ({ levels, rings }: { levels: number[]; rings: Ring[] }) =>
+  rings.map((ring, i) => cover(ring, -levels[i]!));
 
 describe('what two faces share (Revision 3, 18.0 results, 2)', () => {
   it('takes the heart’s two faces that meet along a fold as overlapping by 15e’s test, but not by a shared part wider than the tolerance', () => {
@@ -70,7 +80,14 @@ describe('what two faces share (Revision 3, 18.0 results, 2)', () => {
     expect(isConvexRing(l)).toBe(false);
     const triangles = triangulate(l);
     expect(triangles).toHaveLength(4);
-    const area = (ring: Ring) => Math.abs(ring.reduce((sum, [x, y], i) => sum + x * ring[(i + 1) % ring.length]![1] - ring[(i + 1) % ring.length]![0] * y, 0)) / 2;
+    const area = (ring: Ring) =>
+      Math.abs(
+        ring.reduce(
+          (sum, [x, y], i) =>
+            sum + x * ring[(i + 1) % ring.length]![1] - ring[(i + 1) % ring.length]![0] * y,
+          0
+        )
+      ) / 2;
     expect(triangles.reduce((sum, triangle) => sum + area(triangle), 0)).toBeCloseTo(3, 12);
     const corner: Ring = [
       [1.2, 1.2],

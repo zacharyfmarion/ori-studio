@@ -68,7 +68,10 @@ function expectLengthsKept(graph: ExploriGraph, layout: ExploriTreeLayout) {
     const a = layout.positions.get(String(edge.u));
     const b = layout.positions.get(String(edge.v));
     if (!a || !b) continue;
-    expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeCloseTo(edge.length ?? 1, 9 - Math.log10(scale));
+    expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeCloseTo(
+      edge.length ?? 1,
+      9 - Math.log10(scale)
+    );
   }
 }
 
@@ -134,10 +137,14 @@ describe('the recorded archive result', () => {
   it('draws the same picture whatever the ids and their order', () => {
     const relabel = new Map(tree.nodes.map((node, index) => [String(node.id), `n${97 - index}`]));
     const shuffled: ExploriGraph = {
-      nodes: [...tree.nodes].reverse().map((node) => ({ id: relabel.get(String(node.id)) as string })),
-      edges: [...tree.edges]
+      nodes: [...tree.nodes]
         .reverse()
-        .map((edge) => ({ ...edge, u: relabel.get(String(edge.u)) as string, v: relabel.get(String(edge.v)) as string })),
+        .map((node) => ({ id: relabel.get(String(node.id)) as string })),
+      edges: [...tree.edges].reverse().map((edge) => ({
+        ...edge,
+        u: relabel.get(String(edge.u)) as string,
+        v: relabel.get(String(edge.v)) as string,
+      })),
     };
     const key = (layout: ExploriTreeLayout) =>
       [...layout.positions.values()]
@@ -150,7 +157,17 @@ describe('the recorded archive result', () => {
 
 describe('the rules, one tree each', () => {
   it('draws four equal flaps as an X', () => {
-    const layout = layoutExploriTree(graph([0, 1, 2, 3, 4], [[0, 1, 1], [0, 2, 1], [0, 3, 1], [0, 4, 1]]));
+    const layout = layoutExploriTree(
+      graph(
+        [0, 1, 2, 3, 4],
+        [
+          [0, 1, 1],
+          [0, 2, 1],
+          [0, 3, 1],
+          [0, 4, 1],
+        ]
+      )
+    );
     expect(layout.kind).toBe('strict');
     expect(layout.pairCount).toBe(2);
     const leaves = [1, 2, 3, 4].map((id) => at(layout, id));
@@ -163,7 +180,15 @@ describe('the rules, one tree each', () => {
   });
 
   it('draws two equal flaps across the line', () => {
-    const layout = layoutExploriTree(graph([0, 1, 2], [[0, 1, 2], [0, 2, 2]]));
+    const layout = layoutExploriTree(
+      graph(
+        [0, 1, 2],
+        [
+          [0, 1, 2],
+          [0, 2, 2],
+        ]
+      )
+    );
     expect(layout.kind).toBe('strict');
     expect(at(layout, 1)[1]).toBeCloseTo(0, 12);
     expect(at(layout, 2)[1]).toBeCloseTo(0, 12);
@@ -171,17 +196,45 @@ describe('the rules, one tree each', () => {
   });
 
   it('draws a chain of unequal flaps straight along the line, with no mirror', () => {
-    const layout = layoutExploriTree(graph([0, 1, 2, 3], [[0, 1, 1], [1, 2, 2], [2, 3, 3]]));
+    const layout = layoutExploriTree(
+      graph(
+        [0, 1, 2, 3],
+        [
+          [0, 1, 1],
+          [1, 2, 2],
+          [2, 3, 3],
+        ]
+      )
+    );
     expect(layout.kind).toBe('rigid');
     expect(layout.pairCount).toBe(0);
     expect(layout.strict).toBe(false);
     for (const id of [0, 1, 2, 3]) expect(Math.abs(at(layout, id)[0])).toBeLessThan(1e-12);
-    expectLengthsKept(graph([0, 1, 2, 3], [[0, 1, 1], [1, 2, 2], [2, 3, 3]]), layout);
+    expectLengthsKept(
+      graph(
+        [0, 1, 2, 3],
+        [
+          [0, 1, 1],
+          [1, 2, 2],
+          [2, 3, 3],
+        ]
+      ),
+      layout
+    );
   });
 
   it('tilts the third of three unequal flaps at the root', () => {
     // The one rigid tree in the local `2 diag` database has this shape.
-    const layout = layoutExploriTree(graph([0, 1, 2, 3], [[0, 1, 0.3], [0, 2, 0.2], [0, 3, 0.1]]));
+    const layout = layoutExploriTree(
+      graph(
+        [0, 1, 2, 3],
+        [
+          [0, 1, 0.3],
+          [0, 2, 0.2],
+          [0, 3, 0.1],
+        ]
+      )
+    );
     expect(layout.kind).toBe('rigid');
     expect(layout.tilted).toHaveLength(1);
     const onLine = [1, 2, 3].filter((id) => Math.abs(at(layout, id)[0]) < 1e-12);
@@ -191,8 +244,12 @@ describe('the rules, one tree each', () => {
   it('pairs isomorphic subtrees, not just leaves', () => {
     // Two identical two-leaf branches off the root, plus one lone flap.
     const edges: Edge[] = [
-      [0, 1, 1], [1, 2, 0.5], [1, 3, 0.25],
-      [0, 4, 1], [4, 5, 0.5], [4, 6, 0.25],
+      [0, 1, 1],
+      [1, 2, 0.5],
+      [1, 3, 0.25],
+      [0, 4, 1],
+      [4, 5, 0.5],
+      [4, 6, 0.25],
       [0, 7, 0.8],
     ];
     const layout = layoutExploriTree(graph([0, 1, 2, 3, 4, 5, 6, 7], edges));
@@ -208,8 +265,10 @@ describe('the rules, one tree each', () => {
   it('draws two mirror-image halves across the line', () => {
     const edges: Edge[] = [
       [1, 2, 1],
-      [1, 3, 0.5], [1, 4, 0.3],
-      [2, 5, 0.5], [2, 6, 0.3],
+      [1, 3, 0.5],
+      [1, 4, 0.3],
+      [2, 5, 0.5],
+      [2, 6, 0.3],
     ];
     const g = graph([1, 2, 3, 4, 5, 6], edges);
     const layout = layoutExploriTree(g);
@@ -227,7 +286,15 @@ describe('the rules, one tree each', () => {
   });
 
   it('puts both centres on the line when the halves differ', () => {
-    const g = graph([1, 2, 3, 4, 5], [[1, 2, 1], [1, 3, 0.5], [1, 4, 0.5], [2, 5, 0.7]]);
+    const g = graph(
+      [1, 2, 3, 4, 5],
+      [
+        [1, 2, 1],
+        [1, 3, 0.5],
+        [1, 4, 0.5],
+        [2, 5, 0.7],
+      ]
+    );
     const layout = layoutExploriTree(g);
     expect(layout.kind).toBe('strict');
     expect(layout.crossing).toBe(false);
@@ -236,30 +303,51 @@ describe('the rules, one tree each', () => {
     expectMirrored(layout);
   });
 
-  it.skipIf(sample.length === 0)('gives the line to the longer of two self-mirrored flaps and tilts the other', () => {
-    // `2 book` #2: node 6 carries three equal short flaps (one pair, one
-    // odd one out) and a lone long flap. The long flap continues the line;
-    // the odd short one is drawn beside it.
-    const local = byId('2_book', 2);
-    expect(local).toBeDefined();
-    const g = localGraph(local as LocalTree);
-    const layout = layoutExploriTree(g);
-    expect(layout.kind).toBe('tilted');
-    expect(layout.tilted).toHaveLength(1);
-    expect(Math.abs(at(layout, 0)[0])).toBeLessThan(1e-12);
-    const tilted = layout.tilted[0];
-    expect(Math.abs(at(layout, tilted)[0])).toBeGreaterThan(1e-6);
-    expect(g.edges.find((edge) => String(edge.u) === tilted || String(edge.v) === tilted)?.length).toBeCloseTo(0.146447, 5);
-    expect(layout.strict).toBe(false);
-    // Everything not under the tilt is still an exact reflection.
-    expectMirrored(layout);
-    expectLengthsKept(g, layout);
-  });
+  it.skipIf(sample.length === 0)(
+    'gives the line to the longer of two self-mirrored flaps and tilts the other',
+    () => {
+      // `2 book` #2: node 6 carries three equal short flaps (one pair, one
+      // odd one out) and a lone long flap. The long flap continues the line;
+      // the odd short one is drawn beside it.
+      const local = byId('2_book', 2);
+      expect(local).toBeDefined();
+      const g = localGraph(local as LocalTree);
+      const layout = layoutExploriTree(g);
+      expect(layout.kind).toBe('tilted');
+      expect(layout.tilted).toHaveLength(1);
+      expect(Math.abs(at(layout, 0)[0])).toBeLessThan(1e-12);
+      const tilted = layout.tilted[0];
+      expect(Math.abs(at(layout, tilted)[0])).toBeGreaterThan(1e-6);
+      expect(
+        g.edges.find((edge) => String(edge.u) === tilted || String(edge.v) === tilted)?.length
+      ).toBeCloseTo(0.146447, 5);
+      expect(layout.strict).toBe(false);
+      // Everything not under the tilt is still an exact reflection.
+      expectMirrored(layout);
+      expectLengthsKept(g, layout);
+    }
+  );
 
   it('pairs lengths that differ only by rounding and not those that differ', () => {
-    const rounded = layoutExploriTree(graph([0, 1, 2], [[0, 1, 0.5], [0, 2, 0.5 + 1e-9]]));
+    const rounded = layoutExploriTree(
+      graph(
+        [0, 1, 2],
+        [
+          [0, 1, 0.5],
+          [0, 2, 0.5 + 1e-9],
+        ]
+      )
+    );
     expect(rounded.pairCount).toBe(1);
-    const different = layoutExploriTree(graph([0, 1, 2], [[0, 1, 0.5], [0, 2, 0.501]]));
+    const different = layoutExploriTree(
+      graph(
+        [0, 1, 2],
+        [
+          [0, 1, 0.5],
+          [0, 2, 0.501],
+        ]
+      )
+    );
     expect(different.pairCount).toBe(0);
   });
 });
@@ -273,7 +361,17 @@ describe('inputs that are not quite trees', () => {
   });
 
   it('ignores self-loops, duplicates and edges to nowhere', () => {
-    const g = graph([0, 1, 2], [[0, 1, 1], [0, 1, 1], [1, 0, 1], [1, 1, 1], [0, 9, 1], [0, 2, 1]]);
+    const g = graph(
+      [0, 1, 2],
+      [
+        [0, 1, 1],
+        [0, 1, 1],
+        [1, 0, 1],
+        [1, 1, 1],
+        [0, 9, 1],
+        [0, 2, 1],
+      ]
+    );
     const layout = layoutExploriTree(g);
     expect(layout.positions.size).toBe(3);
     expect(layout.kind).toBe('strict');
@@ -281,7 +379,14 @@ describe('inputs that are not quite trees', () => {
   });
 
   it('lays out the largest component and leaves the rest undrawn', () => {
-    const g = graph([0, 1, 2, 3, 4, 5], [[0, 1, 1], [1, 2, 1], [3, 4, 1]]);
+    const g = graph(
+      [0, 1, 2, 3, 4, 5],
+      [
+        [0, 1, 1],
+        [1, 2, 1],
+        [3, 4, 1],
+      ]
+    );
     const layout = layoutExploriTree(g);
     expect([...layout.positions.keys()].sort()).toEqual(['0', '1', '2']);
   });
@@ -289,15 +394,33 @@ describe('inputs that are not quite trees', () => {
   it('cuts a cycle rather than recursing over it', () => {
     // Not a tree, which nothing upstream of the layout checks. The edge that
     // closes the cycle is dropped; everything is still drawn.
-    const g = graph([0, 1, 2, 3], [[0, 1, 1], [1, 2, 1], [2, 0, 1], [0, 3, 0.5]]);
+    const g = graph(
+      [0, 1, 2, 3],
+      [
+        [0, 1, 1],
+        [1, 2, 1],
+        [2, 0, 1],
+        [0, 3, 0.5],
+      ]
+    );
     const layout = layoutExploriTree(g);
     expect(layout.positions.size).toBe(4);
-    expect([...layout.positions.values()].every(([x, y]) => Number.isFinite(x) && Number.isFinite(y))).toBe(true);
+    expect(
+      [...layout.positions.values()].every(([x, y]) => Number.isFinite(x) && Number.isFinite(y))
+    ).toBe(true);
     expect(matchExploriTrees(g, g)).not.toBeNull();
   });
 
   it('treats a missing or nonsense length as one', () => {
-    const layout = layoutExploriTree(graph([0, 1, 2], [[0, 1], [0, 2, -3]]));
+    const layout = layoutExploriTree(
+      graph(
+        [0, 1, 2],
+        [
+          [0, 1],
+          [0, 2, -3],
+        ]
+      )
+    );
     expect(layout.pairCount).toBe(1);
     expect(Math.hypot(...at(layout, 1))).toBeCloseTo(1, 12);
   });
@@ -345,11 +468,31 @@ describe('the centre', () => {
       }
       return map;
     };
-    const path3 = graph([0, 1, 2], [[0, 1], [1, 2]]);
+    const path3 = graph(
+      [0, 1, 2],
+      [
+        [0, 1],
+        [1, 2],
+      ]
+    );
     expect(treeCenter(['0', '1', '2'], adjacency(path3))).toEqual(['1']);
-    const path4 = graph([0, 1, 2, 3], [[0, 1], [1, 2], [2, 3]]);
+    const path4 = graph(
+      [0, 1, 2, 3],
+      [
+        [0, 1],
+        [1, 2],
+        [2, 3],
+      ]
+    );
     expect(treeCenter(['0', '1', '2', '3'], adjacency(path4)).sort()).toEqual(['1', '2']);
-    const star = graph([0, 1, 2, 3], [[0, 1], [0, 2], [0, 3]]);
+    const star = graph(
+      [0, 1, 2, 3],
+      [
+        [0, 1],
+        [0, 2],
+        [0, 3],
+      ]
+    );
     expect(treeCenter(['0', '1', '2', '3'], adjacency(star))).toEqual(['0']);
   });
 });
@@ -360,21 +503,73 @@ describe('what the drawn tree tells a result', () => {
     return {
       ...document,
       nodes: nodes.map(([x, y], id) => ({ id, loc: { x, y }, name: '' })),
-      edges: edges.map(([u, v], index) => ({ id: index + 1, vertices: [u, v] as [number, number], length: 1 })),
+      edges: edges.map(([u, v], index) => ({
+        id: index + 1,
+        vertices: [u, v] as [number, number],
+        length: 1,
+      })),
     };
   }
 
   it('says which way a symmetric query leans', () => {
-    const up = documentWith([[0, 0], [1, 1], [-1, 1], [0, 2]], [[0, 1], [0, 2], [0, 3]]);
+    const up = documentWith(
+      [
+        [0, 0],
+        [1, 1],
+        [-1, 1],
+        [0, 2],
+      ],
+      [
+        [0, 1],
+        [0, 2],
+        [0, 3],
+      ]
+    );
     expect(exploriQueryLeafSide(up)).toBe(1);
-    const down = documentWith([[0, 0], [1, -1], [-1, -1], [0, -2]], [[0, 1], [0, 2], [0, 3]]);
+    const down = documentWith(
+      [
+        [0, 0],
+        [1, -1],
+        [-1, -1],
+        [0, -2],
+      ],
+      [
+        [0, 1],
+        [0, 2],
+        [0, 3],
+      ]
+    );
     expect(exploriQueryLeafSide(down)).toBe(-1);
   });
 
   it('says nothing for a balanced or an asymmetric query', () => {
-    const balanced = documentWith([[0, 0], [1, 1], [-1, 1], [0, -2]], [[0, 1], [0, 2], [0, 3]]);
+    const balanced = documentWith(
+      [
+        [0, 0],
+        [1, 1],
+        [-1, 1],
+        [0, -2],
+      ],
+      [
+        [0, 1],
+        [0, 2],
+        [0, 3],
+      ]
+    );
     expect(exploriQueryLeafSide(balanced)).toBeNull();
-    const askew = documentWith([[0, 0], [1, 1], [-1, 1.5], [0, 2]], [[0, 1], [0, 2], [0, 3]]);
+    const askew = documentWith(
+      [
+        [0, 0],
+        [1, 1],
+        [-1, 1.5],
+        [0, 2],
+      ],
+      [
+        [0, 1],
+        [0, 2],
+        [0, 3],
+      ]
+    );
     expect(exploriQueryLeafSide(askew)).toBeNull();
     expect(exploriQueryLeafSide(createExploriDocument())).toBeNull();
   });
@@ -387,7 +582,15 @@ describe('when the paper decides the line', () => {
   // it, by how far each branch reaches along the mirror.
   const tree = graph(
     [0, 1, 6, 2, 3, 8, 4, 5],
-    [[0, 1, 0.8], [1, 6, 0.2], [0, 2, 0.2], [2, 3, 0.2], [0, 8, 0.15], [0, 4, 0.5], [0, 5, 0.5]]
+    [
+      [0, 1, 0.8],
+      [1, 6, 0.2],
+      [0, 2, 0.2],
+      [2, 3, 0.2],
+      [0, 8, 0.15],
+      [0, 4, 0.5],
+      [0, 5, 0.5],
+    ]
   );
   const x = (layout: ExploriTreeLayout, id: number) => at(layout, id)[0];
   const y = (layout: ExploriTreeLayout, id: number) => at(layout, id)[1];

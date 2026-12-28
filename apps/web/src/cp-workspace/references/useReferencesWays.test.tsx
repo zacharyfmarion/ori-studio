@@ -46,12 +46,18 @@ function planned(): PrecreaseSequence {
     ways: [
       { witness: pick, kind: 'O3:el' },
       {
-        witness: witness(2, [{ kind: 'corner', id: 0, corner: 'sw' }, { kind: 'point', id: 4 }]),
+        witness: witness(2, [
+          { kind: 'corner', id: 0, corner: 'sw' },
+          { kind: 'point', id: 4 },
+        ]),
         kind: 'O2:cp',
         decided_by: 'local',
       },
       {
-        witness: witness(1, [{ kind: 'point', id: 4 }, { kind: 'point', id: 5 }]),
+        witness: witness(1, [
+          { kind: 'point', id: 4 },
+          { kind: 'point', id: 5 },
+        ]),
         kind: 'O1:pp',
         decided_by: 'one_motion',
       },

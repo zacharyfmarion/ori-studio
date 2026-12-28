@@ -13,7 +13,9 @@ function host(print: PrintHost['print']) {
     print: () => {
       // What the dialog would lay out, as it is asked for.
       seen.push({
-        pages: [...document.querySelectorAll<HTMLImageElement>('[data-print-pages] > img')].map((image) => image.src),
+        pages: [...document.querySelectorAll<HTMLImageElement>('[data-print-pages] > img')].map(
+          (image) => image.src
+        ),
         css: document.querySelector('style[data-print-pages]')?.textContent ?? '',
       });
       return print();
@@ -26,7 +28,11 @@ function host(print: PrintHost['print']) {
   return { host: value, seen, closeDialog: () => listeners.forEach((listener) => listener()) };
 }
 
-const REQUEST = { pages: ['data:image/svg+xml,a', 'data:image/svg+xml,b'], widthMm: 210, heightMm: 297 };
+const REQUEST = {
+  pages: ['data:image/svg+xml,a', 'data:image/svg+xml,b'],
+  widthMm: 210,
+  heightMm: 297,
+};
 const layers = () => document.querySelectorAll('[data-print-pages]').length;
 
 afterEach(() => removePrintLayer({ document }));
@@ -66,7 +72,10 @@ describe('printPages', () => {
     await printing;
     // The sheet returns at once and lays its pages out after: they stay, until the next print replaces them.
     expect(layers()).toBe(2);
-    await printPages({ ...REQUEST, pages: ['data:image/svg+xml,c'] }, host(() => Promise.resolve()).host);
+    await printPages(
+      { ...REQUEST, pages: ['data:image/svg+xml,c'] },
+      host(() => Promise.resolve()).host
+    );
     expect(document.querySelectorAll('[data-print-pages] > img')).toHaveLength(1);
   });
 
@@ -80,7 +89,13 @@ describe('printPages', () => {
 describe('the desktop shell', () => {
   it('lets the webview print: Tauri’s print command on macOS needs its permission', () => {
     const capability = JSON.parse(
-      readFileSync(join(dirname(new URL(import.meta.url).pathname), '../../../tauri/src-tauri/capabilities/default.json'), 'utf8')
+      readFileSync(
+        join(
+          dirname(new URL(import.meta.url).pathname),
+          '../../../tauri/src-tauri/capabilities/default.json'
+        ),
+        'utf8'
+      )
     ) as { permissions: string[] };
     expect(capability.permissions).toContain('core:webview:allow-print');
   });

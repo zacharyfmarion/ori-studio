@@ -20,7 +20,9 @@ export function pageHoldsItsSteps(page: Pick<LayoutPage, 'packing'>): boolean {
 export type StepPageFit = 'text-cut';
 
 /** Each step's {@link StepPageFit} on the pages laid out, by its id: none for a step that fits. */
-export function stepPageFits(layout: Pick<DiagramPagesLayout, 'pages'> | null | undefined): ReadonlyMap<string, StepPageFit> {
+export function stepPageFits(
+  layout: Pick<DiagramPagesLayout, 'pages'> | null | undefined
+): ReadonlyMap<string, StepPageFit> {
   const fits = new Map<string, StepPageFit>();
   for (const page of layout?.pages ?? []) {
     for (const cell of page.cells) if (cell.textOverflow) fits.set(cell.stepId, 'text-cut');
@@ -34,5 +36,7 @@ export function stepPageFits(layout: Pick<DiagramPagesLayout, 'pages'> | null | 
  * prints, or its place when it prints none.
  */
 export function unfitPages(layout: Pick<DiagramPagesLayout, 'pages'>): number[] {
-  return layout.pages.flatMap((page, index) => (pageHoldsItsSteps(page) ? [] : [page.pageNumberAt ? page.number : index + 1]));
+  return layout.pages.flatMap((page, index) =>
+    pageHoldsItsSteps(page) ? [] : [page.pageNumberAt ? page.number : index + 1]
+  );
 }

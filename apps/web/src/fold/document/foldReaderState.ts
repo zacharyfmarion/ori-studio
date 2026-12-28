@@ -11,7 +11,11 @@
  *
  * - a cursor whose node is gone moves to its nearest surviving ancestor, or
  *   to the sheet;
- * - an active child that is gone is dropped, and the newest child applies;
+ * - an active child that is gone is dropped, and the newest child applies —
+ *   unless its own active child now folds from the same step, as after an
+ *   insert is undone, or the change put one step back under the same step,
+ *   as after undoing an insert that made its step the last one, which then
+ *   takes its place;
  * - redo moves the cursor to the node it restores.
  *
  * Every function returns the state it was given when nothing changes, so a
@@ -23,6 +27,7 @@
 import { isRecord } from '../../lib/documentFile';
 import type { FoldSequenceDocument, FoldStepNode } from './foldSequenceDocument';
 import {
+  activeChildOf,
   activePath,
   foldStepTree,
   parentKey,
@@ -79,12 +84,29 @@ export function readFoldReaderState(value: unknown): FoldReaderState | null {
 
 /** The reader state as written. */
 export function writeFoldReaderState(state: FoldReaderState): Record<string, unknown> {
-  return { v: state.v, sequenceId: state.sequenceId, cursor: state.cursor, activeChild: { ...state.activeChild } };
+  return {
+    v: state.v,
+    sequenceId: state.sequenceId,
+    cursor: state.cursor,
+    activeChild: { ...state.activeChild },
+  };
 }
 
 /** The active path the reader follows in `document`. */
-export function foldReaderActivePath(document: FoldSequenceDocument, state: FoldReaderState): FoldStepNode[] {
+export function foldReaderActivePath(
+  document: FoldSequenceDocument,
+  state: FoldReaderState
+): FoldStepNode[] {
   return activePath(foldStepTree(document.steps), state.activeChild);
+}
+
+/**
+ * Whether the reader's cursor is the tip of the active path it follows in
+ * `document` — the sheet of a sequence with no steps is: the one place a
+ * step is appended after (`implementation-plans/fold-insert-step.md`, D7).
+ */
+export function foldReaderAtTip(document: FoldSequenceDocument, state: FoldReaderState): boolean {
+  return state.cursor === (foldReaderActivePath(document, state).at(-1)?.id ?? null);
 }
 
 /**
@@ -94,7 +116,10 @@ export function foldReaderActivePath(document: FoldSequenceDocument, state: Fold
  * a file, and for anything that replaces the document with no `before` to
  * find a cursor's ancestors in.
  */
-export function settleFoldReaderState(state: FoldReaderState, document: FoldSequenceDocument): FoldReaderState {
+export function settleFoldReaderState(
+  state: FoldReaderState,
+  document: FoldSequenceDocument
+): FoldReaderState {
   if (state.sequenceId !== document.id) return initialFoldReaderState(document.id);
   const tree = foldStepTree(document.steps);
   const cursor = state.cursor !== null && tree.byId.has(state.cursor) ? state.cursor : null;
@@ -137,7 +162,14 @@ export interface FoldDocumentChange {
  *
  * - a cursor whose node is gone moves to its nearest ancestor `after` still
  *   holds, or to the sheet;
- * - an active child that is gone is dropped, so the newest child applies;
+ * - an active child that is gone passes its place to its own active child,
+ *   when that now folds from the same step: undoing an insert takes out the
+ *   step put in, and the branch keeps the step that was below it; else to
+ *   the one step the change put back under the same step: undoing an insert
+ *   that made its step the last one takes it out, and the branch keeps the
+ *   step it deleted;
+ * - any other active child that is gone is dropped, so the newest child
+ *   applies;
  * - a redo that restores steps moves the cursor to the one it restores — the
  *   topmost, for a subtree — and the active path through it.
  *
@@ -154,10 +186,16 @@ export function reconcileFoldReaderState(
     state.cursor === null || afterTree.byId.has(state.cursor)
       ? state.cursor
       : survivingAncestor(beforeTree, afterTree, state.cursor);
-  const reconciled = withState(state, cursor, survivingChildren(afterTree, state.activeChild));
+  const activeChild = survivingChildren(
+    afterTree,
+    inheritedChildren(beforeTree, afterTree, state.activeChild)
+  );
+  const reconciled = withState(state, cursor, activeChild);
   if (cause !== 'redo') return reconciled;
   const restored = after.steps.filter((node) => !beforeTree.byId.has(node.id));
-  const topmost = restored.filter((node) => node.parent === null || beforeTree.byId.has(node.parent));
+  const topmost = restored.filter(
+    (node) => node.parent === null || beforeTree.byId.has(node.parent)
+  );
   const target = topmost[topmost.length - 1];
   return target ? withFoldCursor(reconciled, after, target.id) : reconciled;
 }
@@ -172,8 +210,58 @@ function survivingAncestor(before: FoldStepTree, after: FoldStepTree, id: string
   return null;
 }
 
+/**
+ * Each active child `after` no longer holds, handed to the step that now
+ * folds from the same step in its place ({@link heirOf}). Only an undone
+ * insert takes a step out from between two others, or, where the insert
+ * made its step the last one, puts a step back where the one it takes out
+ * was: an append's undo and a delete take every step below the one that goes
+ * and put none back, so nothing is handed on.
+ */
+function inheritedChildren(
+  before: FoldStepTree,
+  after: FoldStepTree,
+  activeChild: FoldActiveChildren
+): FoldActiveChildren {
+  let handed = false;
+  // Built from entries, so every id is an own key, whatever it is spelled.
+  const entries = Object.entries(activeChild).map(([key, id]): [string, string] => {
+    if (after.byId.has(id)) return [key, id];
+    const heir = heirOf(before, after, activeChild, key, id);
+    if (heir === null) return [key, id];
+    handed = true;
+    return [key, heir];
+  });
+  return handed ? Object.fromEntries(entries) : activeChild;
+}
+
+/**
+ * The step that takes the place of `id`, gone from under `key`: its own
+ * active child in `before`, where `after` hangs that one from the same step
+ * (an undone insert); else the one step `after` puts in under `key` that
+ * `before` did not hold (an undone insert that made its step the last one,
+ * which puts back the step it deleted, `implementation-plans/fold-insert-step.md`
+ * D9). Null for neither.
+ */
+function heirOf(
+  before: FoldStepTree,
+  after: FoldStepTree,
+  activeChild: FoldActiveChildren,
+  key: string,
+  id: string
+): string | null {
+  const below = activeChildOf(before, activeChild, id);
+  const moved = below ? after.byId.get(below.id) : undefined;
+  if (moved && parentKey(moved) === key) return moved.id;
+  const putBack = (after.children.get(key) ?? []).filter((child) => !before.byId.has(child.id));
+  return putBack.length === 1 ? putBack[0].id : null;
+}
+
 /** The active children that are still children of their step. */
-function survivingChildren(tree: FoldStepTree, activeChild: FoldActiveChildren): FoldActiveChildren {
+function survivingChildren(
+  tree: FoldStepTree,
+  activeChild: FoldActiveChildren
+): FoldActiveChildren {
   const kept = Object.entries(activeChild).filter(([key, id]) => {
     const child = tree.byId.get(id);
     return child !== undefined && parentKey(child) === key;

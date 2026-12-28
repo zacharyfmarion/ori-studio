@@ -14,10 +14,7 @@ import { cameraUniforms } from '../src/webgl/camera.js';
  * ordering of the two whole triangles is correct — the case a depth sort cannot
  * express at any precision.
  */
-const CROSSING = new Float32Array([
-  -1, -1, 0, 1, -1, 0, 0, 1, 0,
-  0, -1, -1, 0, -1, 1, 0, 1, 0,
-]);
+const CROSSING = new Float32Array([-1, -1, 0, 1, -1, 0, 0, 1, 0, 0, -1, -1, 0, -1, 1, 0, 1, 0]);
 
 const CAMERA = cameraUniforms({ yaw: 0.6, pitch: -0.5, zoom: 1 }, [0, 0, 0], 1.5, 400, 400);
 
@@ -51,8 +48,24 @@ describe('ordering interpenetrating geometry', () => {
     // The heart of it. Sorting emits every piece of one triangle before every
     // piece of the other; correctness here requires alternating between them.
     const items: BspItem[] = [
-      { kind: 0, ref: 0, points: [[-1, -1, 0], [1, -1, 0], [0, 1, 0]] },
-      { kind: 0, ref: 1, points: [[0, -1, -1], [0, -1, 1], [0, 1, 0]] },
+      {
+        kind: 0,
+        ref: 0,
+        points: [
+          [-1, -1, 0],
+          [1, -1, 0],
+          [0, 1, 0],
+        ],
+      },
+      {
+        kind: 0,
+        ref: 1,
+        points: [
+          [0, -1, -1],
+          [0, -1, 1],
+          [0, 1, 0],
+        ],
+      },
     ];
     const ordered = traverseBsp(buildBsp(items), [0, 0, 10]);
     const refs = ordered.map((item) => item.ref);
@@ -65,8 +78,24 @@ describe('ordering interpenetrating geometry', () => {
 
   it('orders far to near, so the eye position decides the direction', () => {
     const items: BspItem[] = [
-      { kind: 0, ref: 0, points: [[-1, -1, -1], [1, -1, -1], [0, 1, -1]] },
-      { kind: 0, ref: 1, points: [[-1, -1, 1], [1, -1, 1], [0, 1, 1]] },
+      {
+        kind: 0,
+        ref: 0,
+        points: [
+          [-1, -1, -1],
+          [1, -1, -1],
+          [0, 1, -1],
+        ],
+      },
+      {
+        kind: 0,
+        ref: 1,
+        points: [
+          [-1, -1, 1],
+          [1, -1, 1],
+          [0, 1, 1],
+        ],
+      },
     ];
     const tree = buildBsp(items);
     // Eye on the +depth side: the depth = +1 triangle is nearer, so it is last.
@@ -88,7 +117,9 @@ describe('ordering interpenetrating geometry', () => {
   it('leaves non-overlapping geometry uncut', () => {
     // The tree must not split for its own sake: two separated triangles need no
     // cutting, and growth is the whole cost of this approach.
-    const apart = new Float32Array([-1, -1, 0, -0.6, -1, 0, -0.8, 1, 0, 0.6, -1, 0, 1, -1, 0, 0.8, 1, 0]);
+    const apart = new Float32Array([
+      -1, -1, 0, -0.6, -1, 0, -0.8, 1, 0, 0.6, -1, 0, 1, -1, 0, 0.8, 1, 0,
+    ]);
     expect(faces(apart, new Uint32Array([0, 1, 2, 3, 4, 5]))).toHaveLength(2);
   });
 
@@ -101,8 +132,7 @@ describe('ordering interpenetrating geometry', () => {
     // pieces stay collinear and match what the GPU rasterizes.
     const positions = new Float32Array([
       // Two faces crossing in an X.
-      -1, -1, 0, 1, -1, 0, 0, 1, 0,
-      0, -1, -1, 0, -1, 1, 0, 1, 0,
+      -1, -1, 0, 1, -1, 0, 0, 1, 0, 0, -1, -1, 0, -1, 1, 0, 1, 0,
       // A crease that lies in neither, so whichever plane is chosen cuts it.
       -1, 0.2, -1, 1, 0.2, 1,
     ]);
@@ -142,8 +172,23 @@ describe('ordering interpenetrating geometry', () => {
     // A plane tilted enough to have both a screen and a depth component, so the
     // near side is decided rather than degenerate. The crease straddles it, but
     // by less than the ink it is drawn with.
-    const face: BspItem = { kind: 0, ref: 0, points: [[0, 0, 0], [0, 10, 0], [1, 0, 10]] };
-    const grazing: BspItem = { kind: 1, ref: 0, points: [[-0.5, 2, 1], [0.5, 5, 3]] };
+    const face: BspItem = {
+      kind: 0,
+      ref: 0,
+      points: [
+        [0, 0, 0],
+        [0, 10, 0],
+        [1, 0, 10],
+      ],
+    };
+    const grazing: BspItem = {
+      kind: 1,
+      ref: 0,
+      points: [
+        [-0.5, 2, 1],
+        [0.5, 5, 3],
+      ],
+    };
 
     it('is not split by a plane it only grazes', () => {
       // Splitting here is what chopped creases into sub-pixel confetti: 48 pieces
@@ -167,7 +212,15 @@ describe('ordering interpenetrating geometry', () => {
     it('leaves faces alone, however thin the ink', () => {
       // The tolerance is a property of the ink, not of the tree. A face has area
       // and must still be cut, or stacked layers stop ordering against it.
-      const crossing: BspItem = { kind: 0, ref: 1, points: [[-2, 2, 1], [2, 5, 3], [0, 8, 2]] };
+      const crossing: BspItem = {
+        kind: 0,
+        ref: 1,
+        points: [
+          [-2, 2, 1],
+          [2, 5, 3],
+          [0, 8, 2],
+        ],
+      };
       const ordered = traverseBsp(buildBsp([face, crossing], { edgeInk: 1.1 }), [0, 0, 10]);
       expect(ordered.filter((item) => item.kind === 0 && item.ref === 1).length).toBeGreaterThan(1);
     });
@@ -176,8 +229,22 @@ describe('ordering interpenetrating geometry', () => {
   it('handles an empty tree and a tree of edges alone', () => {
     expect(traverseBsp(buildBsp([]), [0, 0, 1])).toEqual([]);
     const edges: BspItem[] = [
-      { kind: 1, ref: 0, points: [[-1, 0, 0], [1, 0, 0]] },
-      { kind: 1, ref: 1, points: [[0, -1, 0], [0, 1, 0]] },
+      {
+        kind: 1,
+        ref: 0,
+        points: [
+          [-1, 0, 0],
+          [1, 0, 0],
+        ],
+      },
+      {
+        kind: 1,
+        ref: 1,
+        points: [
+          [0, -1, 0],
+          [0, 1, 0],
+        ],
+      },
     ];
     // No face means no splitting plane; both edges still come out.
     expect(traverseBsp(buildBsp(edges), [0, 0, 1])).toHaveLength(2);
@@ -191,7 +258,11 @@ describe('ordering interpenetrating geometry', () => {
       kind: 0,
       ref,
       order: ref,
-      points: [[ref, 0, 0], [ref + 1, 0, 0], [ref, 1, 0]],
+      points: [
+        [ref, 0, 0],
+        [ref + 1, 0, 0],
+        [ref, 1, 0],
+      ],
     }));
     const ordered = traverseBsp(buildBsp(items), [0, 0, 10]);
     expect(ordered).toHaveLength(count);
@@ -207,14 +278,22 @@ describe('ordering interpenetrating geometry', () => {
       kind: 0,
       ref,
       order: ref,
-      points: [[0, 0, 0], [10, 0, 0], [10, 10, 0]],
+      points: [
+        [0, 0, 0],
+        [10, 0, 0],
+        [10, 10, 0],
+      ],
     });
     // Straddle z = 0 so a z = 0 splitter cuts them, and each other so their own
     // planes cut plenty — which is what makes the sampled splitter interesting.
     const decoy = (i: number): BspItem => ({
       kind: 0,
       ref: 100 + i,
-      points: [[1 + i * 0.1, 1, -5], [9, 1 + i * 0.1, 5], [9, 9, 5 - i * 0.1]],
+      points: [
+        [1 + i * 0.1, 1, -5],
+        [9, 1 + i * 0.1, 5],
+        [9, 9, 5 - i * 0.1],
+      ],
     });
     const scene = (withOrder: boolean): BspItem[] => {
       const items: BspItem[] = [];
@@ -249,8 +328,25 @@ describe('ordering interpenetrating geometry', () => {
       // `order` is the tie-break under `kind`, never over it: a crease with a
       // lower order must not jump ahead of the face it lies in.
       const items: BspItem[] = [
-        { kind: 1, ref: 0, order: 0, points: [[-1, -1, 0], [1, -1, 0]] },
-        { kind: 0, ref: 0, order: 5, points: [[-1, -1, 0], [1, -1, 0], [0, 1, 0]] },
+        {
+          kind: 1,
+          ref: 0,
+          order: 0,
+          points: [
+            [-1, -1, 0],
+            [1, -1, 0],
+          ],
+        },
+        {
+          kind: 0,
+          ref: 0,
+          order: 5,
+          points: [
+            [-1, -1, 0],
+            [1, -1, 0],
+            [0, 1, 0],
+          ],
+        },
       ];
       expect(traverseBsp(buildBsp(items), [0, 0, 10]).map((i) => i.kind)).toEqual([0, 1]);
     });
@@ -261,10 +357,44 @@ describe('ordering interpenetrating geometry', () => {
       // layer that covers it; order-first interleaves them, and within one layer
       // the caller keeps faces first by giving the crease the higher order.
       const items: BspItem[] = [
-        { kind: 1, ref: 10, order: 3, points: [[-1, 0, 0], [1, 0, 0]] },
-        { kind: 0, ref: 1, order: 2, points: [[-1, -1, 0], [1, -1, 0], [0, 1, 0]] },
-        { kind: 1, ref: 20, order: 1, points: [[-1, 0, 0], [1, 0, 0]] },
-        { kind: 0, ref: 0, order: 0, points: [[-1, -1, 0], [1, -1, 0], [0, 1, 0]] },
+        {
+          kind: 1,
+          ref: 10,
+          order: 3,
+          points: [
+            [-1, 0, 0],
+            [1, 0, 0],
+          ],
+        },
+        {
+          kind: 0,
+          ref: 1,
+          order: 2,
+          points: [
+            [-1, -1, 0],
+            [1, -1, 0],
+            [0, 1, 0],
+          ],
+        },
+        {
+          kind: 1,
+          ref: 20,
+          order: 1,
+          points: [
+            [-1, 0, 0],
+            [1, 0, 0],
+          ],
+        },
+        {
+          kind: 0,
+          ref: 0,
+          order: 0,
+          points: [
+            [-1, -1, 0],
+            [1, -1, 0],
+            [0, 1, 0],
+          ],
+        },
       ];
       const eye: Vec3 = [0, 0, 10];
       expect(traverseBsp(buildBsp(items), eye).map((i) => i.ref)).toEqual([0, 1, 20, 10]);
@@ -277,12 +407,25 @@ describe('ordering interpenetrating geometry', () => {
   describe('a caller-supplied coplanarity tolerance', () => {
     // Two faces a thousandth of a unit apart: one plane as far as the caller is
     // concerned, two planes at the default epsilon.
-    const lower: BspItem = { kind: 0, ref: 0, order: 0, points: [[0, 0, 0], [10, 0, 0], [10, 10, 0]] };
+    const lower: BspItem = {
+      kind: 0,
+      ref: 0,
+      order: 0,
+      points: [
+        [0, 0, 0],
+        [10, 0, 0],
+        [10, 10, 0],
+      ],
+    };
     const upper: BspItem = {
       kind: 0,
       ref: 1,
       order: 1,
-      points: [[0, 0, 1e-3], [10, 0, 1e-3], [10, 10, 1e-3]],
+      points: [
+        [0, 0, 1e-3],
+        [10, 0, 1e-3],
+        [10, 10, 1e-3],
+      ],
     };
 
     it('keeps items inside it in one coplanar list, ordered by the caller', () => {
@@ -314,8 +457,23 @@ describe('ordering interpenetrating geometry', () => {
     // Coplanar items share a node, and a crease must land after its face there —
     // the vector counterpart of the edge shader's depth bias.
     const items: BspItem[] = [
-      { kind: 1, ref: 0, points: [[-1, -1, 0], [1, -1, 0]] },
-      { kind: 0, ref: 0, points: [[-1, -1, 0], [1, -1, 0], [0, 1, 0]] },
+      {
+        kind: 1,
+        ref: 0,
+        points: [
+          [-1, -1, 0],
+          [1, -1, 0],
+        ],
+      },
+      {
+        kind: 0,
+        ref: 0,
+        points: [
+          [-1, -1, 0],
+          [1, -1, 0],
+          [0, 1, 0],
+        ],
+      },
     ];
     const ordered = traverseBsp(buildBsp(items), [0, 0, 10]);
     expect(ordered.map((i) => i.kind)).toEqual([0, 1]);

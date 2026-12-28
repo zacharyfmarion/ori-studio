@@ -11,4 +11,9 @@ describe('prefixIds', () => {
         '<text>id="a" url(#g)</text></g>'
     );
   });
+
+  it('renames nothing under an empty prefix', () => {
+    const markup = '<g id="a"><use href="#a"/><rect fill="url(#a)"/></g>';
+    expect(prefixIds(markup, '')).toBe(markup);
+  });
 });

@@ -347,7 +347,8 @@ strings to these users, and a page is the same strings on a URL.
 - `AGENTS.md` — a line beside the existing wasm note: `--ignore-scripts` skips the
   prerender too
 - `apps/web/functions/_lib/cpShare.ts` — `noindex` on share pages; origin (Phase 3)
-- `apps/web/public/og-default.png` — regenerate at 1200×630
+- `apps/web/public/og-penguin.png`, `scripts/generate-og-card.mjs` — the site's own card, at
+  1200×630
 - `README.md`, `apps/web/wrangler.toml` — domain (Phase 3)
 
 **Deliberately unchanged**
@@ -390,7 +391,8 @@ strings to these users, and a page is the same strings on a URL.
 - [x] Tests: prerender content + sections + single h1 + JSON-LD + share stripping
 - [x] `seo-smoke.mjs` asserts the landing copy is actually in the served HTML
 - [x] Note the `--ignore-scripts` interaction in AGENTS.md
-- [ ] Regenerate `og-default.png` at 1200×630 (currently 1000×525 — right ratio, small)
+- [x] The site's own card at 1200×630 (`og-penguin.png`). `og-default.png` stays 1000×525: it
+      stands in for a shared pattern's card, which is that size
 - [ ] Confirm via Search Console URL Inspection that Googlebot sees the copy *(needs Zach,
       after deploy)*
 

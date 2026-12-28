@@ -12,7 +12,11 @@ import type { PrecreaseSequence, PrecreaseStep } from './precreaseSequence';
 import { plannerSequenceWithGridFixture } from './__fixtures__/plannerSequence';
 import { DEFAULT_PAPER_STYLE } from '../../lib/paper/paperStyle';
 import type { StrokeGeometry } from '../renderer/types';
-import { canvasDiagramInk, canvasDiagramPens, diagramDashSlot } from '../../lib/stepDiagram/diagramInk';
+import {
+  canvasDiagramInk,
+  canvasDiagramPens,
+  diagramDashSlot,
+} from '../../lib/stepDiagram/diagramInk';
 import { applyCreaseVisibility } from './referencesViewGeometry';
 
 function step(id: number, cpLineIds: number[]): PrecreaseStep {
@@ -54,8 +58,12 @@ function step(id: number, cpLineIds: number[]): PrecreaseStep {
 function variant(steps: PrecreaseStep[]): ReferencesPlanVariant {
   return {
     sequence: { steps } as unknown as PrecreaseSequence,
-    model: { steps: [], points: [], edges: {}, findings: [] } as unknown as
-      ReferencesPlanVariant['model'],
+    model: {
+      steps: [],
+      points: [],
+      edges: {},
+      findings: [],
+    } as unknown as ReferencesPlanVariant['model'],
   };
 }
 
@@ -114,10 +122,7 @@ describe('planVisibility', () => {
   });
 
   it('shows the finished pattern on the card that follows the last fold', () => {
-    const views: ReferencesViewStep[] = [
-      ...flat,
-      { kind: 'done', side: 'front', component: 0 },
-    ];
+    const views: ReferencesViewStep[] = [...flat, { kind: 'done', side: 'front', component: 0 }];
     const at = planVisibility(variants, views, 3, input);
     expect([...(at.visible ?? [])].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 10, 11, 12]);
   });
@@ -131,10 +136,7 @@ describe('planVisibility', () => {
   // A plan carried over from a multi-sheet run must not build up another
   // pattern's creases into this one.
   it('ignores steps belonging to another component', () => {
-    const two = [
-      variant([step(1, [10]), step(2, [12])]),
-      variant([step(1, [11])]),
-    ];
+    const two = [variant([step(1, [10]), step(2, [12])]), variant([step(1, [11])])];
     const flatTwo: ReferencesViewStep[] = [fold(0, 1), fold(0, 0), fold(1, 0)];
     const at = planVisibility(two, flatTwo, 2, input);
     // Component 1's step 0 came earlier in the list; it is another sheet's.
@@ -219,7 +221,11 @@ describe('the pattern’s auxiliary lines', () => {
   };
   const AUX = new Set([20, 21]);
   const variants = [variant([step(1, [10]), step(2, [11])])];
-  const flat: ReferencesViewStep[] = [fold(0), fold(1), { kind: 'done', side: 'front', component: 0 }];
+  const flat: ReferencesViewStep[] = [
+    fold(0),
+    fold(1),
+    { kind: 'done', side: 'front', component: 0 },
+  ];
   const input = {
     sheetLineIds: SHEET,
     borderLineIds: BORDER,
@@ -268,12 +274,11 @@ describe('emphasis', () => {
   // A plan step has nothing to emphasise here: the crease it is about is not
   // in this channel, because the paper does not have it yet.
   it('is not how a plan step picks its crease out', () => {
-    const at = planVisibility(
-      [variant([step(1, [10]), step(2, [11])])],
-      [fold(0), fold(1)],
-      1,
-      { sheetLineIds: SHEET, borderLineIds: BORDER, activeLineIds: new Set() }
-    );
+    const at = planVisibility([variant([step(1, [10]), step(2, [11])])], [fold(0), fold(1)], 1, {
+      sheetLineIds: SHEET,
+      borderLineIds: BORDER,
+      activeLineIds: new Set(),
+    });
     expect(at.emphasis).toBeUndefined();
     expect(at.visible?.has(11)).toBe(false);
   });
@@ -316,14 +321,25 @@ describe('a card that is not a fold', () => {
   // Not the diagram-crease pens a step's instruction is drawn in: the two
   // pairs are apart here, so a direction drawn in the wrong one shows.
   it('draws the finished pattern’s directions in the fold pens', () => {
-    const views: ReferencesViewStep[] = [fold(0), fold(1), fold(2), { kind: 'done', side: 'front', component: 0 }];
+    const views: ReferencesViewStep[] = [
+      fold(0),
+      fold(1),
+      fold(2),
+      { kind: 'done', side: 'front', component: 0 },
+    ];
     const done = planVisibility(variants, views, 3, input);
     const pens = canvasDiagramPens(1, 1.4, undefined, {
       edge: { pen: DEFAULT_PAPER_STYLE.edges, css: 1 },
       mountainFolds: { pen: { ...DEFAULT_PAPER_STYLE.mountainFolds, dash: null }, css: 0.5 },
       valleyFolds: { pen: { ...DEFAULT_PAPER_STYLE.valleyFolds, dash: [2, 1] }, css: 0.6 },
-      mountainDiagramCreases: { pen: { ...DEFAULT_PAPER_STYLE.mountainDiagramCreases, dash: [5, 1, 1, 1] }, css: 1.6 },
-      valleyDiagramCreases: { pen: { ...DEFAULT_PAPER_STYLE.valleyDiagramCreases, dash: [6, 3] }, css: 2 },
+      mountainDiagramCreases: {
+        pen: { ...DEFAULT_PAPER_STYLE.mountainDiagramCreases, dash: [5, 1, 1, 1] },
+        css: 1.6,
+      },
+      valleyDiagramCreases: {
+        pen: { ...DEFAULT_PAPER_STYLE.valleyDiagramCreases, dash: [6, 3] },
+        css: 2,
+      },
     });
     // Creases 10-12, one segment each, the rest of the sheet after them.
     const count = 13;
@@ -428,7 +444,7 @@ describe('the direction a crease keeps on the finished card', () => {
       sheetLineIds: new Set([1, 2, 3, 4, 5]),
       borderLineIds: new Set<number>(),
     });
-    expect([...at.visible ?? []].sort()).toEqual([1, 2, 3, 4, 5]);
+    expect([...(at.visible ?? [])].sort()).toEqual([1, 2, 3, 4, 5]);
     expect([...(at.directions ?? [])]).toEqual([
       [1, 'mountain'],
       [2, 'valley'],

@@ -6,32 +6,67 @@
  * A file is named by its extension and sent as bytes, whatever its encoding
  * (`.orh` is binary); the engine's loader decides whether it reads. A file's
  * name is shown to the user and never leaves the dialog: the step records a
- * closed `origin`, the analytics event the same.
+ * closed `origin`, the analytics event the same. Several files at once — a
+ * drop or a pick of many — import in the order of the numbers in their names.
  *
- * Pure: no React, no store, no engine.
+ * Pure but for reading a picked file: no React, no store, no engine.
  */
 
-import { droppedFileExtension } from '../../lib/fileDrop';
-import type { ImportedCreasePatternFormat } from '../../lib/fileFormats';
-import { fitSheetThumbnail, type SheetStroke, type SheetStrokeRole, type SheetThumbnail } from '../../cp-workspace/sheets/sheetThumbnail';
-import { FOLD_SAMPLES, foldSampleSource, type FoldSample, type FoldSampleId } from '../engine/foldEngineIoSamples';
+import { naturalFileOrder } from '../../lib/naturalFileOrder';
+import { FileTooLargeError, type PickedFile } from '../../platform/fileService';
+import { foldEdgeMagnitudeUnits, partialFoldDegrees } from '../../lib/foldAngle';
+import { CREASE_PATTERN_FILE_MAX_BYTES, creasePatternFileFormat } from '../../lib/fileFormats';
+import {
+  fitSheetThumbnail,
+  type SheetStroke,
+  type SheetStrokeRole,
+  type SheetThumbnail,
+} from '../../cp-workspace/sheets/sheetThumbnail';
+import {
+  FOLD_SAMPLES,
+  foldSampleSource,
+  type FoldSample,
+  type FoldSampleId,
+} from '../engine/foldEngineIoSamples';
 import type { FoldImportSource } from '../engine/foldEngineIoWire';
-
-/** The extensions the import's picker offers, in the order its filter lists them. */
-export const FOLD_IMPORT_EXTENSIONS: readonly ImportedCreasePatternFormat[] = ['cp', 'fold', 'ori', 'orh'];
-
-/** A file's format, by its extension; null for one the kernel has no loader for. */
-export function foldImportFormatOf(name: string): ImportedCreasePatternFormat | null {
-  const extension = droppedFileExtension(name);
-  return (FOLD_IMPORT_EXTENSIONS as readonly string[]).includes(extension)
-    ? (extension as ImportedCreasePatternFormat)
-    : null;
-}
+import type { FoldImportRequest } from './foldImportFlow';
 
 /** A file as the engine imports it, or null when its extension names no format the kernel reads. */
 export function foldImportFileSource(name: string, bytes: Uint8Array): FoldImportSource | null {
-  const format = foldImportFormatOf(name);
+  const format = creasePatternFileFormat(name);
   return format ? { format, bytes } : null;
+}
+
+/**
+ * The files of a drop or a pick that Import CP imports, in the order it
+ * imports them: the crease patterns among them, by the numbers in their names
+ * (`naturalFileOrder`), anything else left out. When none is a crease pattern,
+ * the first file alone, so the dialog says what it is not.
+ */
+export function foldImportFileOrder<T extends { name: string }>(files: readonly T[]): T[] {
+  const patterns = files.filter((file) => creasePatternFileFormat(file.name) !== null);
+  return patterns.length > 0 ? naturalFileOrder(patterns) : files.slice(0, 1);
+}
+
+/**
+ * A dropped or picked file as the flow imports it, read whole when its turn
+ * comes. One with no crease-pattern extension is not read; one that cannot be
+ * read, or is past {@link CREASE_PATTERN_FILE_MAX_BYTES}, says so.
+ */
+export async function foldImportFileRequest(file: PickedFile): Promise<FoldImportRequest> {
+  const { name } = file;
+  if (creasePatternFileFormat(name) === null) return { kind: 'file', name, source: null };
+  try {
+    return {
+      kind: 'file',
+      name,
+      source: foldImportFileSource(name, await file.read(CREASE_PATTERN_FILE_MAX_BYTES)),
+    };
+  } catch (error) {
+    return error instanceof FileTooLargeError
+      ? { kind: 'file', name, source: null, tooLarge: true }
+      : { kind: 'file', name, source: null, unreadable: true };
+  }
 }
 
 /** The sample with `id`; null only for an id a newer build named. */
@@ -87,16 +122,32 @@ export function foldCpSummary(text: string): FoldSampleSummary {
       vertices_coords?: unknown;
       edges_vertices?: unknown;
       edges_assignment?: unknown;
+      edges_foldAngle?: unknown;
     };
     const coords = Array.isArray(fold.vertices_coords) ? (fold.vertices_coords as number[][]) : [];
     const edges = Array.isArray(fold.edges_vertices) ? (fold.edges_vertices as number[][]) : [];
-    const assignments = Array.isArray(fold.edges_assignment) ? (fold.edges_assignment as string[]) : [];
+    const assignments = Array.isArray(fold.edges_assignment)
+      ? (fold.edges_assignment as string[])
+      : [];
+    const angles = Array.isArray(fold.edges_foldAngle) ? (fold.edges_foldAngle as unknown[]) : [];
     const strokes: SheetStroke[] = [];
     edges.forEach(([a, b], index) => {
       const from = a === undefined ? undefined : coords[a];
       const to = b === undefined ? undefined : coords[b];
       if (!from || !to) return;
-      strokes.push({ x1: from[0] ?? 0, y1: from[1] ?? 0, x2: to[0] ?? 0, y2: to[1] ?? 0, role: strokeRole(assignments[index]) });
+      const angle = angles[index];
+      const magnitude = foldEdgeMagnitudeUnits(
+        assignments[index],
+        typeof angle === 'number' ? angle : null
+      );
+      strokes.push({
+        x1: from[0] ?? 0,
+        y1: from[1] ?? 0,
+        x2: to[0] ?? 0,
+        y2: to[1] ?? 0,
+        role: strokeRole(assignments[index]),
+        foldDegrees: partialFoldDegrees(magnitude ?? undefined),
+      });
     });
     summary = {
       thumbnail: fitSheetThumbnail(strokes),

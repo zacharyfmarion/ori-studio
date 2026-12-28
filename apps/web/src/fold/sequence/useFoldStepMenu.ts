@@ -2,7 +2,10 @@ import { useCallback, type MouseEvent as ReactMouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { handleMenuAction } from '../../commands/menuActions';
 import { runContextMenuAction } from '../../menus/context/contextMenuRun';
-import { useContextMenuController, type ContextMenuController } from '../../menus/context/useContextMenuController';
+import {
+  useContextMenuController,
+  type ContextMenuController,
+} from '../../menus/context/useContextMenuController';
 import { useWorkspaceStore } from '../../store/workspaceStore/store';
 import { FOLD_SHEET_KEY } from '../document/foldStepTree';
 import { currentFoldActions } from './foldCommands';
@@ -16,6 +19,11 @@ import { foldStepMenuItems } from './foldStepMenu';
  * ({@link FOLD_SHEET_KEY} for the sheet), or null for none.
  *
  * The rows are built when the menu opens, from the session as it is then.
+ *
+ * While an insert is under way (`foldInsertBusy`) the reader stays where it
+ * is, so every row would act on the step on screen rather than the card
+ * pressed — and deleting it, or taking another tool there, throws the insert
+ * away: no menu opens, on any card, and the browser's is kept away too.
  */
 export function useFoldStepMenu(stepAt: (target: Element) => string | null): {
   controller: ContextMenuController;
@@ -31,8 +39,10 @@ export function useFoldStepMenu(stepAt: (target: Element) => string | null): {
       const key = stepAt(event.target);
       if (key === null) return;
       event.preventDefault();
+      const store = useWorkspaceStore.getState();
+      if (store.foldInsertBusy) return;
       const id = key === FOLD_SHEET_KEY ? null : key;
-      useWorkspaceStore.getState().moveFoldCursor(id);
+      store.moveFoldCursor(id);
       request({
         clientX: event.clientX,
         clientY: event.clientY,

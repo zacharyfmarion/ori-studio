@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { SentReferencesStep } from '../../diagram/document/diagramDocument';
-import { referencesSource, stepDiagramPicture, stepsIn } from '../../diagram/document/diagramSteps.fixtures';
+import {
+  referencesSource,
+  stepDiagramPicture,
+  stepsIn,
+} from '../../diagram/document/diagramSteps.fixtures';
 import { useWorkspaceStore } from '../workspaceStore';
 
 /** The References browser in the Diagram's centre (D20), through the store. */
@@ -24,7 +28,12 @@ describe('the References browser', () => {
     expect(state()).toMatchObject({
       diagramDetail: 'pose',
       diagramSelectedStepId: stepId,
-      diagramReferencesBrowser: { anchor: { kind: 'fill', stepId }, mode: 'sequence', pattern: null, shown: null },
+      diagramReferencesBrowser: {
+        anchor: { kind: 'fill', stepId },
+        mode: 'sequence',
+        pattern: null,
+        shown: null,
+      },
     });
     state().setDiagramReferencesBrowser({ mode: 'find' });
     expect(state().diagramReferencesBrowser?.mode).toBe('find');
@@ -37,10 +46,14 @@ describe('the References browser', () => {
     const last = state().addDiagramStep()!;
     state().openDiagramReferencesBrowser({ kind: 'after', stepId: first });
     const past = state().diagramHistory.past.length;
-    const { stepIds } = state().pullReferencesDiagramSteps([card(1), card(2)], { kind: 'after', stepId: first }, {
-      loadId: state().diagramLoadId,
-      label: 'Add steps from References',
-    })!;
+    const { stepIds } = state().pullReferencesDiagramSteps(
+      [card(1), card(2)],
+      { kind: 'after', stepId: first },
+      {
+        loadId: state().diagramLoadId,
+        label: 'Add steps from References',
+      }
+    )!;
     expect(stepsIn(state().diagram!).map((step) => step.id)).toEqual([first, ...stepIds, last]);
     expect(state().diagramHistory.past.length).toBe(past + 1);
     expect(state().diagramSelectedStepId).toBe(stepIds[1]);
@@ -56,19 +69,33 @@ describe('the References browser', () => {
     state().closeDiagramReferencesBrowser();
     state().openDiagramReferencesBrowser({ kind: 'after', stepId });
     const label = 'Add step from References';
-    expect(state().pullReferencesDiagramSteps([card(1)], { kind: 'after', stepId }, { loadId: state().diagramLoadId, label, opening: first })).toBeNull();
+    expect(
+      state().pullReferencesDiagramSteps(
+        [card(1)],
+        { kind: 'after', stepId },
+        { loadId: state().diagramLoadId, label, opening: first }
+      )
+    ).toBeNull();
     expect(state().diagram!.steps).toHaveLength(1);
     expect(state().diagramReferencesBrowser).not.toBeNull();
     // Pressed in the one open now, it lands.
     const now = state().diagramReferencesBrowser!.opening;
-    expect(state().pullReferencesDiagramSteps([card(1)], { kind: 'after', stepId }, { loadId: state().diagramLoadId, label, opening: now })?.stepIds).toHaveLength(1);
+    expect(
+      state().pullReferencesDiagramSteps(
+        [card(1)],
+        { kind: 'after', stepId },
+        { loadId: state().diagramLoadId, label, opening: now }
+      )?.stepIds
+    ).toHaveLength(1);
   });
 
   it('drops a pull begun against a diagram that has since been replaced, and refuses on a read-only one', () => {
     state().addDiagramStep();
     const loadId = state().diagramLoadId;
     useWorkspaceStore.setState({ diagramLoadId: loadId + 1 });
-    expect(state().pullReferencesDiagramSteps([card(1)], { kind: 'end' }, { loadId, label: 'Add' })).toBeNull();
+    expect(
+      state().pullReferencesDiagramSteps([card(1)], { kind: 'end' }, { loadId, label: 'Add' })
+    ).toBeNull();
     useWorkspaceStore.setState({ diagramReadOnly: true });
     expect(state().openDiagramReferencesBrowser({ kind: 'end' })).toBe(false);
   });

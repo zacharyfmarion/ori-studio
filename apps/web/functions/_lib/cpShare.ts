@@ -258,7 +258,10 @@ export async function rateLimitKey(request: Request, now: Date): Promise<string>
  * It is a speed bump, not a defence — IPs are cheap. What actually bounds damage is the
  * free plan's own daily write ceiling and the payload cap.
  */
-export async function enforceRateLimit(context: CpShareContext, now: Date): Promise<Response | null> {
+export async function enforceRateLimit(
+  context: CpShareContext,
+  now: Date
+): Promise<Response | null> {
   const key = await rateLimitKey(context.request, now);
   const current = Number((await context.env.SHARE_KV.get(key)) || '0');
   if (current >= RATE_LIMIT_PER_HOUR) {
@@ -315,6 +318,6 @@ export { escapeHtmlAttribute } from '../../src/seo/htmlMeta';
 export function escapeJsonForScript(value: unknown): string {
   return JSON.stringify(value)
     .replace(/</g, '\\u003c')
-    .replace(/\u2028/g, "\\u2028")
-    .replace(/\u2029/g, "\\u2029");
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
 }

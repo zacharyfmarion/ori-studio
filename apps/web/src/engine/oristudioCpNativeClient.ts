@@ -15,6 +15,7 @@ import type {
   OristudioCpDocumentSummary,
   OristudioCpEstimationOrder,
   OristudioCpFold3dFoldResult,
+  OristudioCpFold3dGivenOrder,
   OristudioCpFold3dStepResult,
   OristudioCpFolded3dAuxLines,
   OristudioCpFoldedFigureBatchResult,
@@ -24,11 +25,16 @@ import type {
   OristudioCpFoldedFigureSnapshot,
   OristudioCpFoldedPaperScene,
   OristudioCpFoldedRenderSnapshot,
+  OristudioCpFoldSource,
+  OristudioCpFoldWithOrderResult,
+  OristudioCpHeldFace,
+  OristudioCpHeldSource,
   OristudioCpLineSegment,
   OristudioCpOperationDescriptor,
   OristudioCpSelectedLines,
   OristudioCpSelectionCommandResult,
 } from './oristudioCpTypes';
+import type { Point } from '../lib/geometry';
 import type { CpGeometryTransport } from './oristudioCpGeometry';
 import { decodeSheetIndexBytes, type CpSheetIndexTransport } from './oristudioCpSheetIndex';
 import type { WasmErrorEnvelope } from './types';
@@ -60,24 +66,6 @@ async function call<T>(command: string, args?: InvokeArgs, options?: InvokeOptio
     throw normalizeError(error);
   }
 }
-
-// The native geometry command returns/accepts plain number arrays (JSON); the
-// rest of the app works with typed arrays, so convert at this boundary.
-type PlainCompactGeometry = {
-  segEndpoints: number[];
-  segAttr: number[];
-  segCustomColor: number[];
-  /** Required by the Rust struct (no serde default), though usually empty. */
-  segFoldMagnitude: number[];
-  auxEndpoints: number[];
-  auxAttr: number[];
-  auxCustomColor: number[];
-  pointCoords: number[];
-  circleData: number[];
-  circleAttr: number[];
-  circleCustomColor: number[];
-  tail: CpGeometryTransport['tail'];
-};
 
 // Binary compact-geometry decode — the counterpart to Rust `CompactGeometry::to_bytes`
 // (crates/oristudio-cp/src/geometry_transport.rs). The native `cp_document_geometry`
@@ -168,25 +156,6 @@ export function decodeCompactGeometryBytes(buffer: ArrayBuffer): CpGeometryTrans
   };
 }
 
-function toPlainGeometry(geometry: CpGeometryTransport): PlainCompactGeometry {
-  return {
-    segEndpoints: Array.from(geometry.segEndpoints),
-    segAttr: Array.from(geometry.segAttr),
-    // Empty means "every segment is classic", which is the common case — not
-    // all-zero. Absent entirely would fail the Rust struct's deserialization.
-    segFoldMagnitude: Array.from(geometry.segFoldMagnitude ?? []),
-    segCustomColor: Array.from(geometry.segCustomColor),
-    auxEndpoints: Array.from(geometry.auxEndpoints),
-    auxAttr: Array.from(geometry.auxAttr),
-    auxCustomColor: Array.from(geometry.auxCustomColor),
-    pointCoords: Array.from(geometry.pointCoords),
-    circleData: Array.from(geometry.circleData),
-    circleAttr: Array.from(geometry.circleAttr),
-    circleCustomColor: Array.from(geometry.circleCustomColor),
-    tail: geometry.tail,
-  };
-}
-
 /**
  * Encode compact geometry in the layout {@link decodeCompactGeometryBytes}
  * reads, which is Rust's `CompactGeometry::from_bytes`. How undo and redo send
@@ -245,37 +214,37 @@ export function createOristudioCpNativeClient(sessionId?: number): OristudioCpWo
   // All methods, including the temporary text export helpers, share this session.
   const callSession = <T>(command: string, args?: Record<string, unknown>): Promise<T> =>
     sessionCall<T>(command, { ...args, ...(sessionId === undefined ? {} : { sessionId }) });
-async function setTextsNative(handle: number, texts: FlatText[]): Promise<void> {
-  const coords = new Array<number>(texts.length * 2);
-  for (let i = 0; i < texts.length; i += 1) {
-    coords[i * 2] = texts[i].x;
-    coords[i * 2 + 1] = texts[i].y;
+  async function setTextsNative(handle: number, texts: FlatText[]): Promise<void> {
+    const coords = new Array<number>(texts.length * 2);
+    for (let i = 0; i < texts.length; i += 1) {
+      coords[i * 2] = texts[i].x;
+      coords[i * 2 + 1] = texts[i].y;
+    }
+    return callSession('cp_set_texts', {
+      handle,
+      coords,
+      texts: texts.map((entry) => entry.text),
+    });
   }
-  return callSession('cp_set_texts', {
-    handle,
-    coords,
-    texts: texts.map((entry) => entry.text),
-  });
-}
 
-/**
- * Native mirror of the worker's `exportWithTexts`: populate the kernel's text
- * elements from the flattened rich-text boxes, export, then clear them again.
- * The kernel `texts` vec is only the Oriedita interchange representation, so it
- * stays empty during a session and is loaded transiently around an export.
- */
-async function exportWithTexts(
-  handle: number,
-  texts: FlatText[],
-  exporter: () => Promise<string>
-): Promise<string> {
-  await setTextsNative(handle, texts);
-  try {
-    return await exporter();
-  } finally {
-    await setTextsNative(handle, []);
+  /**
+   * Native mirror of the worker's `exportWithTexts`: populate the kernel's text
+   * elements from the flattened rich-text boxes, export, then clear them again.
+   * The kernel `texts` vec is only the Oriedita interchange representation, so it
+   * stays empty during a session and is loaded transiently around an export.
+   */
+  async function exportWithTexts(
+    handle: number,
+    texts: FlatText[],
+    exporter: () => Promise<string>
+  ): Promise<string> {
+    await setTextsNative(handle, texts);
+    try {
+      return await exporter();
+    } finally {
+      await setTextsNative(handle, []);
+    }
   }
-}
 
   return {
     /**
@@ -381,10 +350,7 @@ async function exportWithTexts(
     async deselectAll(handle: number): Promise<number> {
       return callSession('cp_deselect_all', { handle });
     },
-    async appendDisjoint(handle: number, parts: CpGeometryTransport[], replaceStarter: boolean): Promise<[number, number][]> {
-    return callSession('cp_append_disjoint', { handle, parts: parts.map(toPlainGeometry), replaceStarter });
-  },
-  async importAdd(handle: number, importedHandle: number): Promise<number> {
+    async importAdd(handle: number, importedHandle: number): Promise<number> {
       return callSession('cp_import_add', { handle, importedHandle });
     },
     async replaceLineSegments(
@@ -453,10 +419,7 @@ async function exportWithTexts(
     async duplicateFoldedFigure(handle: number): Promise<OristudioCpFoldedFigureResult> {
       return callSession('cp_folded_figure_duplicate', { handle });
     },
-    async foldFigureAnother(
-      handle: number,
-      runId = 0
-    ): Promise<OristudioCpFoldedFigureSnapshot> {
+    async foldFigureAnother(handle: number, runId = 0): Promise<OristudioCpFoldedFigureSnapshot> {
       return callSession('cp_folded_figure_fold_another', { handle, runId });
     },
     async foldFigureToCase(
@@ -465,7 +428,66 @@ async function exportWithTexts(
       initialOrder: OristudioCpEstimationOrder = 'Order5',
       runId = 0
     ): Promise<OristudioCpFoldedFigureBatchResult> {
-      return callSession('cp_folded_figure_fold_to_case', { handle, objective, initialOrder, runId });
+      return callSession('cp_folded_figure_fold_to_case', {
+        handle,
+        objective,
+        initialOrder,
+        runId,
+      });
+    },
+    async foldedFigureSource(
+      handle: number,
+      documentHandle?: number | null
+    ): Promise<OristudioCpFoldSource> {
+      return callSession('cp_folded_figure_source', {
+        handle,
+        documentHandle: documentHandle ?? null,
+      });
+    },
+    async foldSourceOfSelection(
+      handle: number,
+      selectedLineIds: number[],
+      startingFaceId = 1
+    ): Promise<OristudioCpFoldSource> {
+      return callSession('cp_fold_source_of_selection', {
+        documentHandle: handle,
+        selectedLineIds,
+        startingFaceId,
+      });
+    },
+    async startingFaceAt(
+      handle: number,
+      selectedLineIds: number[],
+      spot?: Point | null
+    ): Promise<OristudioCpHeldFace | null> {
+      return callSession('cp_starting_face_at', {
+        documentHandle: handle,
+        selectedLineIds,
+        spot: spot ?? null,
+      });
+    },
+    async foldSourceHeldAt(
+      source: OristudioCpFoldSource,
+      spot?: Point | null
+    ): Promise<OristudioCpHeldSource | null> {
+      return callSession('cp_fold_source_held_at', { source, spot: spot ?? null });
+    },
+    /** `relations` crosses as a number array: the command takes `Vec<u32>`. */
+    async foldFigureWithOrder(
+      source: OristudioCpFoldSource,
+      relations: Uint32Array,
+      model?: OristudioCpFoldedFigureModel,
+      runId = 0
+    ): Promise<OristudioCpFoldWithOrderResult> {
+      return callSession('cp_folded_figure_fold_with_order', {
+        source,
+        relations: Array.from(relations),
+        model: model ?? null,
+        runId,
+      });
+    },
+    async foldedFigureDigest(handle: number): Promise<string> {
+      return callSession('cp_folded_figure_digest', { handle });
     },
     async fold3d(
       handle: number,
@@ -478,6 +500,23 @@ async function exportWithTexts(
         documentHandle: handle,
         selectedLineIds,
         startingFaceId,
+        model: model ?? null,
+        runId,
+      });
+    },
+    async fold3dWithOrder(
+      handle: number,
+      selectedLineIds: number[],
+      startingFaceId: number,
+      order: OristudioCpFold3dGivenOrder,
+      model?: OristudioCpFoldedFigureModel,
+      runId = 0
+    ): Promise<OristudioCpFold3dFoldResult> {
+      return callSession('cp_folded_figure_fold_3d_with_order', {
+        documentHandle: handle,
+        selectedLineIds,
+        startingFaceId,
+        order,
         model: model ?? null,
         runId,
       });

@@ -3,11 +3,19 @@ import { reportError } from '../../monitoring';
 import type { FoldChoices, FoldOp } from '../document/foldSequenceDocument';
 import { isFoldCompoundOp } from '../engine/foldEngineCompoundWire';
 import type { FoldReverseAsked } from '../engine/foldEngineReverseWire';
-import type { FoldAxiomCandidate, FoldCrossSection, FoldEngineRefused } from '../engine/foldEngineWire';
+import type {
+  FoldAxiomCandidate,
+  FoldCrossSection,
+  FoldEngineRefused,
+} from '../engine/foldEngineWire';
 import { foldStepInputKey } from '../session/foldSessionEngine';
 import type { FoldSessionSurface } from '../session/useFoldSession';
 import type { FoldSeededToolState } from '../tools/foldToolState';
-import { findReverseSeedFix, narrowerReverseFlaps, type FoldReverseSeedFix } from '../tools/reverse/reverseSeedFix';
+import {
+  findReverseSeedFix,
+  narrowerReverseFlaps,
+  type FoldReverseSeedFix,
+} from '../tools/reverse/reverseSeedFix';
 import { reverseDrawnSegment } from '../tools/reverse/reverseSegmentSeed';
 import { buildReverseStep } from '../tools/reverse/reverseStep';
 import type { FoldPickIndex } from './foldPicking';
@@ -31,25 +39,45 @@ export function useFoldReverseSeedFix(
   const state = session.cursor.state;
   const { tool, lineMode, picks, override, swapped, seed } = tools;
   const wanted = tools.compound.reverseKind;
-  const drawn = useMemo(() => reverseDrawnSegment({ tool, lineMode, picks, override }), [tool, lineMode, picks, override]);
+  const drawn = useMemo(
+    () => reverseDrawnSegment({ tool, lineMode, picks, override }),
+    [tool, lineMode, picks, override]
+  );
   const flaps = narrowerReverseFlaps(refused, seed, section, drawn);
   // The fold with only those flaps, as the tools would build it.
   const step = useMemo(() => {
     if (!flaps || !index) return null;
     const built = buildReverseStep(
-      { lineMode, picks, candidate, swapped, seed: { scope: 'flaps', flaps }, kind: wanted ?? 'inside', openings: [], completion: null },
+      {
+        lineMode,
+        picks,
+        candidate,
+        swapped,
+        seed: { scope: 'flaps', flaps },
+        kind: wanted ?? 'inside',
+        openings: [],
+        completion: null,
+      },
       index
     );
-    return built.status === 'built' ? { op: built.op, ...(built.choices ? { choices: built.choices } : {}) } : null;
+    return built.status === 'built'
+      ? { op: built.op, ...(built.choices ? { choices: built.choices } : {}) }
+      : null;
     // The flaps are read through the refusal and the seed they are worked out from.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refused, seed, section, drawn, index, lineMode, picks, candidate, swapped, wanted]);
-  const key = state && step ? `${state.generation}:${state.id}|${foldStepInputKey(step)}|${wanted ?? 'auto'}` : null;
+  const key =
+    state && step
+      ? `${state.generation}:${state.id}|${foldStepInputKey(step)}|${wanted ?? 'auto'}`
+      : null;
   const [found, setFound] = useState<{ key: string; fix: FoldReverseSeedFix | null } | null>(null);
   useEffect(() => {
     if (key === null || !step || !flaps || found?.key === key) return undefined;
     let current = true;
-    const ask = async (op: FoldOp, choices: FoldChoices | undefined): Promise<FoldReverseAsked | null> => {
+    const ask = async (
+      op: FoldOp,
+      choices: FoldChoices | undefined
+    ): Promise<FoldReverseAsked | null> => {
       if (!isFoldCompoundOp(op)) return null;
       const answer = await withCursor((engine, at) => engine.compoundAnalysis(at, op, choices));
       if (answer.status !== 'answered') return null;

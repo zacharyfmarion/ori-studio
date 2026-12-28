@@ -2,7 +2,12 @@ import { act, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useWorkspaceStore } from '../../store/workspaceStore';
-import { createDiagram, insertSteps, setPageSetup, type DiagramDocument } from '../document/diagramDocument';
+import {
+  createDiagram,
+  insertSteps,
+  setPageSetup,
+  type DiagramDocument,
+} from '../document/diagramDocument';
 import { cpStep } from '../document/diagramSteps.fixtures';
 import type { PreparedDiagramPages } from './diagramPages';
 import { cellSlots } from './stepPlaces';
@@ -29,7 +34,12 @@ beforeEach(() => {
   vi.useFakeTimers();
   prepare.mockReset();
   prepare.mockImplementation(
-    async (document: DiagramDocument) => ({ of: document, layout: { pages: [] }, unavailableFonts: [] }) as unknown as PreparedDiagramPages
+    async (document: DiagramDocument) =>
+      ({
+        of: document,
+        layout: { pages: [] },
+        unavailableFonts: [],
+      }) as unknown as PreparedDiagramPages
   );
   host = document.createElement('div');
   root = createRoot(host);
@@ -63,7 +73,11 @@ describe('useDiagramPages', () => {
   /** A diagram of one page installed in the store, and what a layout of it packed: that page, as it is. */
   function installedWithPacking() {
     useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
-    const document = insertSteps(createDiagram({ title: 'Heart' }), [cpStep('s0'), cpStep('s1')], 0);
+    const document = insertSteps(
+      createDiagram({ title: 'Heart' }),
+      [cpStep('s0'), cpStep('s1')],
+      0
+    );
     useWorkspaceStore.getState().installDiagram({ document, readOnly: false, raw: {} });
     const installed = useWorkspaceStore.getState().diagram!;
     const packed = {
@@ -71,8 +85,16 @@ describe('useDiagramPages', () => {
         signature: cellSlots(installed).signatures[0]!,
         k: 1,
         steps: {
-          s0: { box: [12, 30, 40, 50] as [number, number, number, number], scale: { mmPerUnit: 0.2 }, band: 0 },
-          s1: { box: [60, 30, 40, 50] as [number, number, number, number], scale: { mmPerUnit: 0.2 }, band: 0 },
+          s0: {
+            box: [12, 30, 40, 50] as [number, number, number, number],
+            scale: { mmPerUnit: 0.2 },
+            band: 0,
+          },
+          s1: {
+            box: [60, 30, 40, 50] as [number, number, number, number],
+            scale: { mmPerUnit: 0.2 },
+            band: 0,
+          },
         },
       },
     };
@@ -81,9 +103,18 @@ describe('useDiagramPages', () => {
 
   it('adopts the flow pages a layout packed into the diagram it laid out, and takes the same pages for it, laid out once', async () => {
     const { installed, packed } = installedWithPacking();
-    const adoptedAs = vi.fn((of: DiagramDocument) => ({ of, layout: { pages: [] }, unavailableFonts: [] }) as unknown as PreparedDiagramPages);
+    const adoptedAs = vi.fn(
+      (of: DiagramDocument) =>
+        ({ of, layout: { pages: [] }, unavailableFonts: [] }) as unknown as PreparedDiagramPages
+    );
     prepare.mockImplementation(
-      async (of: DiagramDocument) => ({ of, layout: { pages: [], packed }, adoptedAs, unavailableFonts: [] }) as unknown as PreparedDiagramPages
+      async (of: DiagramDocument) =>
+        ({
+          of,
+          layout: { pages: [], packed },
+          adoptedAs,
+          unavailableFonts: [],
+        }) as unknown as PreparedDiagramPages
     );
     act(() => root.render(<Pages document={installed} />));
     await act(async () => {
@@ -107,7 +138,12 @@ describe('useDiagramPages', () => {
 
   it('draws, but never adopts, the packing of a layout that went without a CJK face its text needs', async () => {
     const { installed, packed } = installedWithPacking();
-    const pages = { of: installed, layout: { pages: [], packed }, adoptedAs: vi.fn(), unavailableFonts: [{ key: 'sc', weight: 400 }] };
+    const pages = {
+      of: installed,
+      layout: { pages: [], packed },
+      adoptedAs: vi.fn(),
+      unavailableFonts: [{ key: 'sc', weight: 400 }],
+    };
     prepare.mockImplementation(async () => pages as unknown as PreparedDiagramPages);
     act(() => root.render(<Pages document={installed} />));
     await act(async () => {

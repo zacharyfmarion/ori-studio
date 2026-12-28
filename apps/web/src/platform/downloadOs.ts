@@ -1,4 +1,9 @@
-import { isApplePlatform, isAppleMobilePlatform, isWindowsPlatform, type PlatformProbe } from './runtime';
+import {
+  isApplePlatform,
+  isAppleMobilePlatform,
+  isWindowsPlatform,
+  type PlatformProbe,
+} from './runtime';
 
 /**
  * Which desktop platform a visitor is on, for the download button. A leaf — no release URLs,
@@ -29,13 +34,18 @@ export type DownloadOs = 'macos' | 'windows' | 'linux';
  * anyway — and every case this returns `null` for has already been excluded by
  * the time it is reached.
  */
-export function detectDownloadOs(probe: PlatformProbe | undefined = defaultProbe()): DownloadOs | null {
+export function detectDownloadOs(
+  probe: PlatformProbe | undefined = defaultProbe()
+): DownloadOs | null {
   if (!probe) return null;
   if (isAppleMobilePlatform(probe)) return null;
   if (isApplePlatform(probe)) return 'macos';
   if (isWindowsPlatform(probe)) return 'windows';
   if (/\bandroid/i.test(probe.userAgent ?? '')) return null;
-  if (/\b(linux|x11|cros)/i.test(probe.platform ?? '') || /\b(linux|x11|cros)/i.test(probe.userAgent ?? '')) {
+  if (
+    /\b(linux|x11|cros)/i.test(probe.platform ?? '') ||
+    /\b(linux|x11|cros)/i.test(probe.userAgent ?? '')
+  ) {
     return 'linux';
   }
   return null;

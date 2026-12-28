@@ -12,9 +12,21 @@ import { DownloadPage } from './DownloadPage';
 const RELEASE = {
   tag_name: 'v0.4.0',
   assets: [
-    { name: 'Ori.Studio_0.4.0_aarch64.dmg', browser_download_url: 'https://example.test/arm.dmg', size: 36432845 },
-    { name: 'Ori.Studio_0.4.0_x64.dmg', browser_download_url: 'https://example.test/intel.dmg', size: 28710658 },
-    { name: 'Ori.Studio_0.4.0_x64-setup.exe', browser_download_url: 'https://example.test/setup.exe', size: 26522343 },
+    {
+      name: 'Ori.Studio_0.4.0_aarch64.dmg',
+      browser_download_url: 'https://example.test/arm.dmg',
+      size: 36432845,
+    },
+    {
+      name: 'Ori.Studio_0.4.0_x64.dmg',
+      browser_download_url: 'https://example.test/intel.dmg',
+      size: 28710658,
+    },
+    {
+      name: 'Ori.Studio_0.4.0_x64-setup.exe',
+      browser_download_url: 'https://example.test/setup.exe',
+      size: 26522343,
+    },
   ],
 };
 

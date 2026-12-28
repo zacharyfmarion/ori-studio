@@ -69,8 +69,14 @@ function stubBox(element: HTMLElement | null, index: number): void {
   if (!element) return;
   const top = index * ROW_HEIGHT;
   element.getBoundingClientRect = () =>
-    ({ top, bottom: top + ROW_HEIGHT, left: 0, right: 100, width: 100, height: ROW_HEIGHT }) as
-      DOMRect;
+    ({
+      top,
+      bottom: top + ROW_HEIGHT,
+      left: 0,
+      right: 100,
+      width: 100,
+      height: ROW_HEIGHT,
+    }) as DOMRect;
 }
 
 function render(ids: string[]): HTMLElement {

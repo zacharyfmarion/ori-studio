@@ -5,20 +5,38 @@ import { devtools } from 'zustand/middleware';
 // cycle that Rollup cannot order once the landing and the workspace are separate chunks.
 import { ANALYTICS_EVENTS, bucketCount, CP_SNAP_RADIUS_BUCKETS } from '../analytics/events';
 import { track } from '../analytics/runtime';
+import { creasePatternLineWidthBucket } from '../analytics/trackCreasePatternExport';
 import {
   normalizeDiagramExportSettings,
   type DiagramExportSettings,
 } from '../diagram/export/diagramExportSettings';
-import { DEFAULT_DIAGRAM_LINE_TYPE, isDiagramLineType, type DiagramLineType } from '../diagram/annotate/lineTypes';
+import {
+  DEFAULT_DIAGRAM_LINE_TYPE,
+  isDiagramLineType,
+  type DiagramLineType,
+} from '../diagram/annotate/lineTypes';
 import { isAnnotationColor } from '../diagram/annotate/annotationColors';
-import { PLAIN_TEXT_STYLE, readTextStyle, sameTextStyle, type TextStyle } from '../diagram/annotate/textStyle';
+import {
+  normalizeFoldVideoSettings,
+  type FoldVideoSettings,
+  type FoldVideoSource,
+} from '../fold/video/foldVideoSettings';
+import {
+  PLAIN_TEXT_STYLE,
+  readTextStyle,
+  sameTextStyle,
+  type TextStyle,
+} from '../diagram/annotate/textStyle';
 import { circleDrawingMode, type CircleDrawingMode } from '../diagram/annotate/circleDrawing';
+import { diagramLineMode, lineModeName, type DiagramLineMode } from '../diagram/annotate/lineMode';
 import { isStarFill, type DiagramStarFill } from '../diagram/annotate/starFill';
+import { isPushShape, type DiagramPushShape } from '../diagram/annotate/pushShape';
 import {
   hasCoarsePointer,
   resolveCpSnapRadius,
   subscribeCoarsePointer,
 } from '../lib/cpSnapRadiusSetting';
+import { clampOristudioCpFineLineWidth } from '../lib/creasePatternViewport';
 import {
   DEFAULT_BP_PACKING_VIEW_LAYERS,
   DEFAULT_BP_TREE_VIEW_LAYERS,
@@ -30,19 +48,10 @@ import {
   type BpTreeViewLayers,
 } from '../lib/oristudioBpViewportSettings';
 import {
-  normalizePaperStylePreset,
-  paperPresetKey,
-  parsePaperStylePreset,
-  userPaperPresetKey,
-  type PaperPresetParseResult,
-  type PaperStylePreset,
-} from '../lib/paper/paperPresets';
-import {
   DEFAULT_PAPER_STYLE,
   effectivePaperStyle,
   paperStyleEquals,
   setPaperStyleField as withPaperStyleField,
-  type PaperStyle,
   type PaperStyleField,
   type PaperStyleOverrides,
   type PaperStyleValue,
@@ -62,12 +71,12 @@ import {
   type PaperExportSettings,
   type PaperExportStyleChoice,
 } from '../lib/paperExportSettings';
+import { withDisplayEdited, type PaperStyles } from '../lib/paperStyleList';
 import {
   normalizePaperStyleSettings,
   paperStyleFromSimulatorSettings,
   persistedPaperStyleSettings,
   type PaperStyleSettings,
-  type PaperStyleSlot,
 } from '../lib/paperStyleSettings';
 import {
   readBoolean,
@@ -85,8 +94,12 @@ import {
   writeString,
 } from '../lib/storage';
 import type { WheelGesturePreference } from '../lib/wheelGesture';
+import type { LayerSpreadOptions } from '../cp-workspace/folded/foldedLayerSpread';
+import { readLayerSpread, writeLayerSpread } from '../cp-workspace/folded/layerSpreadSettings';
+import { NEWER } from '../lib/documentFile';
 
-export type SettingsTab = 'general' | 'appearance' | 'paper' | 'shortcuts' | 'workspace';
+export type SettingsTab =
+  'general' | 'appearance' | 'paper' | 'shortcuts' | 'workspace' | 'diagram';
 
 const SHOW_WELCOME_ON_STARTUP_KEY = storageKey(STORAGE_KEYS.showWelcomeOnStartup);
 const CP_DETECT_SUGGESTIONS_KEY = storageKey(STORAGE_KEYS.cpDetectSuggestions);
@@ -94,20 +107,30 @@ const FOLD_WARNING_KEY = storageKey(STORAGE_KEYS.foldWarning);
 const ANALYTICS_ENABLED_KEY = storageKey(STORAGE_KEYS.analyticsEnabled);
 const CP_WHEEL_GESTURE_KEY = storageKey(STORAGE_KEYS.cpWheelGesture);
 const CP_SNAP_RADIUS_KEY = storageKey(STORAGE_KEYS.cpSnapRadius);
+const CP_AUX_LINE_WIDTH_KEY = storageKey(STORAGE_KEYS.cpAuxLineWidth);
+const CP_AUX_LINES_VISIBLE_KEY = storageKey(STORAGE_KEYS.cpAuxLinesVisible);
 const REFERENCES_AUTO_PLAY_FOLDS_KEY = storageKey(STORAGE_KEYS.referencesAutoPlayFolds);
 const REFERENCES_SHOW_AUX_CREASES_KEY = storageKey(STORAGE_KEYS.referencesShowAuxCreases);
 const PAPER_STYLE_KEY = storageKey(STORAGE_KEYS.paperStyle);
 const PAPER_EXPORT_KEY = storageKey(STORAGE_KEYS.paperExport);
 const CP_FOLDED_FIGURE_KEY = storageKey(STORAGE_KEYS.creasePatternFoldedFigure);
 const DIAGRAM_EXPORT_KEY = storageKey(STORAGE_KEYS.diagramExport);
+const FOLD_VIDEO_EXPORT_KEYS: Record<FoldVideoSource, string> = {
+  fold: storageKey(STORAGE_KEYS.foldVideoExport),
+  diagram: storageKey(STORAGE_KEYS.diagramVideoExport),
+};
 const DIAGRAM_ANNOTATE_SNAP_KEY = storageKey(STORAGE_KEYS.diagramAnnotateSnap);
 const DIAGRAM_ANNOTATE_LINE_TYPE_KEY = storageKey(STORAGE_KEYS.diagramAnnotateLineType);
 const DIAGRAM_ANNOTATE_LINE_COLOR_KEY = storageKey(STORAGE_KEYS.diagramAnnotateLineColor);
 const DIAGRAM_ANNOTATE_TEXT_STYLE_KEY = storageKey(STORAGE_KEYS.diagramAnnotateTextStyle);
 const DIAGRAM_ANNOTATE_CIRCLE_MODE_KEY = storageKey(STORAGE_KEYS.diagramAnnotateCircleMode);
+const DIAGRAM_ANNOTATE_LINE_MODE_KEY = storageKey(STORAGE_KEYS.diagramAnnotateLineMode);
 const DIAGRAM_ANNOTATE_STAR_FILL_KEY = storageKey(STORAGE_KEYS.diagramAnnotateStarFill);
+const DIAGRAM_ANNOTATE_SHADE_COLOR_KEY = storageKey(STORAGE_KEYS.diagramAnnotateShadeColor);
+const DIAGRAM_ANNOTATE_PUSH_SHAPE_KEY = storageKey(STORAGE_KEYS.diagramAnnotatePushShape);
 const DIAGRAM_REFERENCES_MARKS_KEY = storageKey(STORAGE_KEYS.diagramReferencesMarks);
 const DIAGRAM_FOLD_MERGE_PRECREASES_KEY = storageKey(STORAGE_KEYS.diagramFoldMergePrecreases);
+const DIAGRAM_AUTO_FOLD_LINES_KEY = storageKey(STORAGE_KEYS.diagramAutoFoldLines);
 const SIMULATOR_SETTINGS_KEY = storageKey(STORAGE_KEYS.simulatorSettings);
 
 /**
@@ -133,10 +156,27 @@ function readDiagramAnnotateStarFill(): DiagramStarFill {
   return isStarFill(stored) ? stored : 'black';
 }
 
+function readDiagramAnnotatePushShape(): DiagramPushShape {
+  const stored = readString(DIAGRAM_ANNOTATE_PUSH_SHAPE_KEY);
+  return isPushShape(stored) ? stored : 'fishtail';
+}
+
 /** The colour Annotate last drew a solid line in (17a); the style's ink — null — when none was chosen, or the key reads as no colour. */
 function readDiagramAnnotateLineColor(): string | null {
   const stored = readString(DIAGRAM_ANNOTATE_LINE_COLOR_KEY);
   return isAnnotationColor(stored) ? stored : null;
+}
+
+function readDiagramAnnotateShadeColor(): string | null {
+  const stored = readString(DIAGRAM_ANNOTATE_SHADE_COLOR_KEY);
+  return isAnnotationColor(stored) ? stored : null;
+}
+
+function readFoldVideoSettings(source: FoldVideoSource): FoldVideoSettings {
+  return normalizeFoldVideoSettings(
+    readJson<unknown>(FOLD_VIDEO_EXPORT_KEYS[source], null),
+    source
+  );
 }
 
 /**
@@ -156,6 +196,17 @@ function storedCpSnapRadius(): number | null {
 /** A choice if there is one; otherwise the default this pointer deserves. */
 function readCpSnapRadius(): number {
   return resolveCpSnapRadius(storedCpSnapRadius(), hasCoarsePointer());
+}
+
+/**
+ * The aux line width someone set, or `null` while it follows Line width. As
+ * with the snap radius, the key is only written by the View pane's field, so
+ * its absence is what "never set" means; an unreadable value is not a choice
+ * either.
+ */
+function readCpAuxLineWidth(): number | null {
+  const stored = readNumber(CP_AUX_LINE_WIDTH_KEY, Number.NaN);
+  return Number.isFinite(stored) ? clampOristudioCpFineLineWidth(stored) : null;
 }
 
 function persistPaperStyle(settings: PaperStyleSettings): void {
@@ -206,56 +257,33 @@ function readPaperExportMemory(): PaperExportMemory {
   return memory;
 }
 
-/** The remembered style of the folded figure beside a crease pattern; the export slot until one is saved. */
-function readCreasePatternFoldedFigureStyle(): PaperExportStyleChoice {
-  const stored = readJson<unknown>(CP_FOLDED_FIGURE_KEY, null);
-  const style = stored && typeof stored === 'object' ? (stored as { style?: unknown }).style : null;
-  return typeof style === 'string' && style.length > 0 ? style : PAPER_EXPORT_STYLE_SLOT;
+interface CreasePatternFoldedFigure {
+  style: PaperExportStyleChoice;
+  spread: LayerSpreadOptions | null;
 }
 
-/** The style a slot edits: export starts from display the moment it stops following. */
-function slotStyle(settings: PaperStyleSettings, slot: PaperStyleSlot): PaperStyle {
-  return slot === 'export' ? (settings.export ?? settings.display) : settings.display;
-}
-
-function withSlotStyle(
-  settings: PaperStyleSettings,
-  slot: PaperStyleSlot,
-  style: PaperStyle
-): PaperStyleSettings {
-  return slot === 'export' ? { ...settings, export: style } : { ...settings, display: style };
-}
-
-/** The settings with one slot's remembered preset replaced. */
-function withAppliedPreset(
-  settings: PaperStyleSettings,
-  slot: PaperStyleSlot,
-  key: string | null
-): PaperStyleSettings {
-  return { ...settings, appliedPreset: { ...settings.appliedPreset, [slot]: key } };
+/** Written as `{ style }` alone with no spread: the bytes every build before it wrote. */
+function persistCreasePatternFoldedFigure({ style, spread }: CreasePatternFoldedFigure): void {
+  writeJson(CP_FOLDED_FIGURE_KEY, spread ? { style, spread: writeLayerSpread(spread) } : { style });
 }
 
 /**
- * A field write to one slot. Editing the export slot while it still follows
- * display forks it, so the preset display was showing forks with it: the copy
- * came from that preset and is about to differ from it, which is exactly what
- * "modified" means.
+ * What the folded figure beside a crease pattern was last saved or shared
+ * with: its style — the export slot until one is saved — and its layer spread,
+ * off until one is (decision 5). Read from `{ style, spread }`; a store from
+ * before there was a spread, `{ style }`, has it off. A spread that does not
+ * read here — damaged, or a newer build's — is off too: this is a dialog's
+ * starting point, not a document, and the next save writes this build's.
  */
-function withSlotEdit(
-  settings: PaperStyleSettings,
-  slot: PaperStyleSlot,
-  style: PaperStyle
-): PaperStyleSettings {
-  const next = withSlotStyle(settings, slot, style);
-  if (slot !== 'export' || settings.export !== null) return next;
-  return withAppliedPreset(next, 'export', settings.appliedPreset.display);
-}
-
-/** Presets are keyed by name: saving under a taken name replaces that preset in place. */
-function withPreset(presets: PaperStylePreset[], preset: PaperStylePreset): PaperStylePreset[] {
-  const index = presets.findIndex((existing) => existing.name === preset.name);
-  if (index === -1) return [...presets, preset];
-  return presets.map((existing, i) => (i === index ? preset : existing));
+export function readCreasePatternFoldedFigure(stored: unknown): CreasePatternFoldedFigure {
+  const record =
+    stored && typeof stored === 'object' ? (stored as { style?: unknown; spread?: unknown }) : null;
+  const style = record?.style;
+  const spread = readLayerSpread(record?.spread);
+  return {
+    style: typeof style === 'string' && style.length > 0 ? style : PAPER_EXPORT_STYLE_SLOT,
+    spread: spread && spread !== NEWER ? spread : null,
+  };
 }
 
 interface SettingsState {
@@ -299,6 +327,19 @@ interface SettingsState {
    */
   cpSnapRadius: number;
   /**
+   * How wide Edit draws its aux lines, in Line width's units, or `null` while
+   * it follows Line width (`resolveOristudioCpAuxLineWidth`). App-wide, where
+   * Line width is saved with the project: it is how this person likes to see a
+   * crease pattern, as Oriedita keeps `auxLineWidth` in its preferences.
+   */
+  cpAuxLineWidth: number | null;
+  /**
+   * Whether Edit's canvas draws its aux lines — Oriedita's View ▸ Show aux
+   * lines (`displayAuxLines`), app-wide as upstream keeps it. Drawing only:
+   * a hidden aux line still snaps and selects, as upstream's does.
+   */
+  cpAuxLinesVisible: boolean;
+  /**
    * Play a step's fold as soon as its card is reached in the References
    * workspace. Off by default (Zach, 2026-09-21, reversing the 2026-09-16
    * call to play on arrival): the paper moves when asked, and a reader who
@@ -333,8 +374,16 @@ interface SettingsState {
    * card, and apart from the folded figure's own export (X12).
    */
   creasePatternFoldedFigureStyle: PaperExportStyleChoice;
+  /**
+   * The layer spread that figure was last saved or shared with, or null for
+   * none: what the export and the share card open on, shared by both as the
+   * style is (decision 5). Off until a spread is saved.
+   */
+  creasePatternFoldedFigureSpread: LayerSpreadOptions | null;
   /** What the Diagram's export last wrote, and how; the export dialog is its only editor. */
   diagramExport: DiagramExportSettings;
+  /** How the last video from Fold and the last from the Diagram were made; their export window is the only editor. */
+  foldVideoExport: Record<FoldVideoSource, FoldVideoSettings>;
   /**
    * Whether Annotate snaps a circle, a right angle, a callout's point and a
    * line's ends to the picture's points within Edit's snap radius (decision
@@ -366,8 +415,26 @@ interface SettingsState {
    * chosen; kept as you left it, as the line's type is.
    */
   diagramAnnotateStarFill: DiagramStarFill;
+  /**
+   * The colour a new shade is laid in: the tool hint’s Shade Color while the
+   * Shade tool is in hand. Null is Auto, worked out from the diagram's paper.
+   * Kept as you left it, as the line's colour is.
+   */
+  diagramAnnotateShadeColor: string | null;
+  /**
+   * The shape a new push arrow is laid in: the tool window's Shape while the
+   * Push Arrow tool is in hand. Lang's fishtail until Straight is chosen;
+   * kept as you left it, as the star's fill is.
+   */
+  diagramAnnotatePushShape: DiagramPushShape;
   /** Shared creation mode for all circular tools. Bounds until the author chooses Center. */
   diagramAnnotateCircleMode: CircleDrawingMode;
+  /**
+   * How the Line tool locates its line: the tool window's Locate line, a free
+   * line by its two ends or an axiom's line — Axiom 2's, 3's or 4's. Free
+   * until another is chosen; kept as you left it.
+   */
+  diagramAnnotateLineMode: DiagramLineMode;
   /**
    * Which of a References card's marks the Diagram's References browser
    * pulls (17d, RM4): its letters and its reference lines, as its Show menu
@@ -382,6 +449,14 @@ interface SettingsState {
    * too. On until it is turned off; kept as you left it.
    */
   diagramFoldMergePrecreases: boolean;
+  /**
+   * Whether the Diagram draws each step's fold lines as steps are added
+   * (`diagram/foldLines/`), for a diagram that does not say itself. Null until
+   * the author is asked, the first time there are any to draw, or sets it here.
+   */
+  diagramAutoFoldLines: boolean | null;
+  /** They closed that question without an answer: it waits until the app is next opened. Not kept. */
+  diagramAutoFoldLinesPutOff: boolean;
   openSettings: (tab?: SettingsTab) => void;
   closeSettings: () => void;
   setBpTreeLayer: (layer: BpTreeViewLayerKey, visible: boolean) => void;
@@ -392,6 +467,8 @@ interface SettingsState {
   setCpDetectSuggestions: (value: boolean) => void;
   setCpWheelGesture: (value: WheelGesturePreference) => void;
   setCpSnapRadius: (value: number) => void;
+  setCpAuxLineWidth: (value: number) => void;
+  setCpAuxLinesVisible: (value: boolean) => void;
   setReferencesAutoPlayFolds: (value: boolean) => void;
   setDiagramAnnotateSnap: (value: boolean) => void;
   setDiagramAnnotateLineType: (value: DiagramLineType) => void;
@@ -400,42 +477,25 @@ interface SettingsState {
   /** One option or more of the next label's style, the rest as they were. */
   setDiagramAnnotateTextStyle: (value: Partial<TextStyle>) => void;
   setDiagramAnnotateCircleMode: (value: CircleDrawingMode) => void;
+  setDiagramAnnotateLineMode: (value: DiagramLineMode) => void;
   setDiagramAnnotateStarFill: (value: DiagramStarFill) => void;
+  setDiagramAnnotateShadeColor: (value: string | null) => void;
+  setDiagramAnnotatePushShape: (value: DiagramPushShape) => void;
   setDiagramReferencesMarks: (value: PaperExportMarks) => void;
   setDiagramFoldMergePrecreases: (value: boolean) => void;
+  setDiagramAutoFoldLines: (value: boolean) => void;
+  putOffDiagramAutoFoldLines: () => void;
   /** `null` hands the choice back to the paper style. */
   setReferencesShowAuxCreases: (value: boolean | null) => void;
-  /** Write one field of a slot's style. Editing export while it follows display detaches it. */
-  setPaperStyleField: <F extends PaperStyleField>(
-    slot: PaperStyleSlot,
-    field: F,
-    value: PaperStyleValue<F>
-  ) => void;
+  /** One field of what is on screen, and of the style it uses when that is the person's own. */
+  setPaperStyleField: <F extends PaperStyleField>(field: F, value: PaperStyleValue<F>) => void;
   /**
-   * Write several fields of a slot's style as one update — one store change,
-   * one persist — for an edit that touches a set of fields together, such as
-   * a reset. Fields left out keep their values.
+   * Several fields of what is on screen, as a pane puts its rows back to Default: one store
+   * change, one persist. The style that was on screen keeps its values.
    */
-  setPaperStyleFields: (slot: PaperStyleSlot, fields: PaperStyleOverrides) => void;
-  /** Replace a slot's whole style with a preset's (a built-in or a saved one). */
-  applyPaperPreset: (slot: PaperStyleSlot, preset: PaperStylePreset) => void;
-  /**
-   * `true` makes the export style the display style again (the export slot is
-   * cleared); `false` pins the export style as a copy of display, to edit apart.
-   */
-  setExportPaperStyleFollowsDisplay: (follows: boolean) => void;
-  /**
-   * Save a slot's current style as a named preset, replacing one of the same
-   * name. Display unless told otherwise. A blank name saves nothing; the
-   * result says whether anything was saved.
-   */
-  savePaperPreset: (name: string, slot?: PaperStyleSlot) => boolean;
-  removePaperPreset: (name: string) => void;
-  /**
-   * Add a preset from a `.json` file's text, replacing one of the same name.
-   * The parse result comes back so the caller can put words to a refusal.
-   */
-  importPaperPreset: (json: string) => PaperPresetParseResult;
+  setPaperStyleFields: (fields: PaperStyleOverrides) => void;
+  /** The styles as Settings ▸ Paper left them (`lib/paperStyleList`), or an undo of that. */
+  setPaperStyles: (styles: PaperStyles) => void;
   /**
    * Keep the options an export of `kind` was just saved with, for the next
    * time the export dialog opens on that kind. Written once per saved file,
@@ -443,9 +503,10 @@ interface SettingsState {
    * nothing.
    */
   rememberPaperExportOptions: (kind: PaperExportKind, options: PaperExportSettings) => void;
-  /** Keep the folded figure's style a crease-pattern file was saved, or a share published, with. */
-  rememberCreasePatternFoldedFigureStyle: (style: PaperExportStyleChoice) => void;
+  /** Keep the folded figure's style and spread a crease-pattern file was saved, or a share published, with. */
+  rememberCreasePatternFoldedFigure: (figure: CreasePatternFoldedFigure) => void;
   rememberDiagramExport: (settings: DiagramExportSettings) => void;
+  rememberFoldVideoExport: (source: FoldVideoSource, settings: FoldVideoSettings) => void;
 }
 
 export const useSettingsStore = create<SettingsState>()(
@@ -461,21 +522,46 @@ export const useSettingsStore = create<SettingsState>()(
       cpDetectSuggestions: readBoolean(CP_DETECT_SUGGESTIONS_KEY, true),
       cpWheelGesture: readCpWheelGesture(),
       cpSnapRadius: readCpSnapRadius(),
+      cpAuxLineWidth: readCpAuxLineWidth(),
+      cpAuxLinesVisible: readBoolean(CP_AUX_LINES_VISIBLE_KEY, true),
       referencesAutoPlayFolds: readBoolean(REFERENCES_AUTO_PLAY_FOLDS_KEY, false),
       referencesShowAuxCreases: readOptionalBoolean(REFERENCES_SHOW_AUX_CREASES_KEY),
       paperStyle: readPaperStyleSettings(),
       paperExport: readPaperExportMemory(),
-      creasePatternFoldedFigureStyle: readCreasePatternFoldedFigureStyle(),
+      creasePatternFoldedFigureStyle: readCreasePatternFoldedFigure(
+        readJson<unknown>(CP_FOLDED_FIGURE_KEY, null)
+      ).style,
+      creasePatternFoldedFigureSpread: readCreasePatternFoldedFigure(
+        readJson<unknown>(CP_FOLDED_FIGURE_KEY, null)
+      ).spread,
       diagramExport: normalizeDiagramExportSettings(readJson<unknown>(DIAGRAM_EXPORT_KEY, null)),
+      foldVideoExport: {
+        fold: readFoldVideoSettings('fold'),
+        diagram: readFoldVideoSettings('diagram'),
+      },
       diagramAnnotateSnap: readBoolean(DIAGRAM_ANNOTATE_SNAP_KEY, true),
       diagramAnnotateLineType: readDiagramAnnotateLineType(),
       diagramAnnotateLineColor: readDiagramAnnotateLineColor(),
-      diagramAnnotateTextStyle: readTextStyle(readJson<unknown>(DIAGRAM_ANNOTATE_TEXT_STYLE_KEY, null)),
+      diagramAnnotateTextStyle: readTextStyle(
+        readJson<unknown>(DIAGRAM_ANNOTATE_TEXT_STYLE_KEY, null)
+      ),
       diagramAnnotateStarFill: readDiagramAnnotateStarFill(),
+      diagramAnnotateShadeColor: readDiagramAnnotateShadeColor(),
+      diagramAnnotatePushShape: readDiagramAnnotatePushShape(),
       diagramAnnotateCircleMode: circleDrawingMode(readString(DIAGRAM_ANNOTATE_CIRCLE_MODE_KEY)),
-      diagramReferencesMarks: normalizePaperExportMarks(readJson<unknown>(DIAGRAM_REFERENCES_MARKS_KEY, null)),
+      diagramAnnotateLineMode: diagramLineMode(readString(DIAGRAM_ANNOTATE_LINE_MODE_KEY)),
+      diagramReferencesMarks: normalizePaperExportMarks(
+        readJson<unknown>(DIAGRAM_REFERENCES_MARKS_KEY, null)
+      ),
       diagramFoldMergePrecreases: readBoolean(DIAGRAM_FOLD_MERGE_PRECREASES_KEY, true),
-      openSettings: (tab) => set({ isSettingsOpen: true, settingsInitialTab: tab ?? null }),
+      diagramAutoFoldLines: readOptionalBoolean(DIAGRAM_AUTO_FOLD_LINES_KEY),
+      diagramAutoFoldLinesPutOff: false,
+      // Asked for again while it is open, as the Mac's menu bar can, it stays where it is.
+      openSettings: (tab) =>
+        set((state) => ({
+          isSettingsOpen: true,
+          settingsInitialTab: tab ?? state.settingsInitialTab,
+        })),
       closeSettings: () => set({ isSettingsOpen: false, settingsInitialTab: null }),
       setBpTreeLayer: (layer, visible) =>
         set((state) => ({
@@ -521,6 +607,21 @@ export const useSettingsStore = create<SettingsState>()(
           snap_radius: bucketCount(radius, CP_SNAP_RADIUS_BUCKETS),
         });
       },
+      setCpAuxLineWidth: (value) => {
+        const width = clampOristudioCpFineLineWidth(value);
+        writeNumber(CP_AUX_LINE_WIDTH_KEY, width);
+        set({ cpAuxLineWidth: width });
+        // Hand-placed like the snap radius: no chokepoint sees a preference
+        // change. Bucketed, as the export's line width is.
+        track(ANALYTICS_EVENTS.cpAuxLineWidthChanged, {
+          aux_line_width: creasePatternLineWidthBucket(width),
+        });
+      },
+      setCpAuxLinesVisible: (value) => {
+        writeBoolean(CP_AUX_LINES_VISIBLE_KEY, value);
+        set({ cpAuxLinesVisible: value });
+        track(ANALYTICS_EVENTS.cpAuxLinesVisibilityChanged, { visible: value ? 'on' : 'off' });
+      },
       setReferencesAutoPlayFolds: (value) => {
         writeBoolean(REFERENCES_AUTO_PLAY_FOLDS_KEY, value);
         set({ referencesAutoPlayFolds: value });
@@ -544,7 +645,11 @@ export const useSettingsStore = create<SettingsState>()(
         set({ diagramAnnotateLineType: value });
       },
       setDiagramAnnotateLineColor: (value) => {
-        if (get().diagramAnnotateLineColor === value || (value !== null && !isAnnotationColor(value))) return;
+        if (
+          get().diagramAnnotateLineColor === value ||
+          (value !== null && !isAnnotationColor(value))
+        )
+          return;
         if (value === null) removeKey(DIAGRAM_ANNOTATE_LINE_COLOR_KEY);
         else writeString(DIAGRAM_ANNOTATE_LINE_COLOR_KEY, value);
         // No event, as for the type: the lines drawn in each colour are
@@ -568,6 +673,14 @@ export const useSettingsStore = create<SettingsState>()(
         set({ diagramAnnotateCircleMode: mode });
         track(ANALYTICS_EVENTS.diagramCircleDrawingModeChanged, { mode });
       },
+      setDiagramAnnotateLineMode: (value) => {
+        const mode = diagramLineMode(value);
+        if (get().diagramAnnotateLineMode === mode) return;
+        if (mode === 'free') removeKey(DIAGRAM_ANNOTATE_LINE_MODE_KEY);
+        else writeString(DIAGRAM_ANNOTATE_LINE_MODE_KEY, mode);
+        set({ diagramAnnotateLineMode: mode });
+        track(ANALYTICS_EVENTS.diagramLineModeChanged, { mode: lineModeName(mode) });
+      },
       setDiagramAnnotateStarFill: (value) => {
         if (get().diagramAnnotateStarFill === value || !isStarFill(value)) return;
         if (value === 'black') removeKey(DIAGRAM_ANNOTATE_STAR_FILL_KEY);
@@ -576,11 +689,34 @@ export const useSettingsStore = create<SettingsState>()(
         // counted (`diagram annotation added`'s `fill`).
         set({ diagramAnnotateStarFill: value });
       },
+      setDiagramAnnotatePushShape: (value) => {
+        if (get().diagramAnnotatePushShape === value || !isPushShape(value)) return;
+        if (value === 'fishtail') removeKey(DIAGRAM_ANNOTATE_PUSH_SHAPE_KEY);
+        else writeString(DIAGRAM_ANNOTATE_PUSH_SHAPE_KEY, value);
+        // No event, as for the star's fill: the pushes laid in each shape are
+        // counted (`diagram annotation added`'s `shape`).
+        set({ diagramAnnotatePushShape: value });
+      },
+      setDiagramAnnotateShadeColor: (value) => {
+        if (
+          get().diagramAnnotateShadeColor === value ||
+          (value !== null && !isAnnotationColor(value))
+        )
+          return;
+        if (value === null) removeKey(DIAGRAM_ANNOTATE_SHADE_COLOR_KEY);
+        else writeString(DIAGRAM_ANNOTATE_SHADE_COLOR_KEY, value);
+        // No event, as for the line's colour: the shades laid in each are
+        // counted (`diagram annotation added`'s `color`, `auto` or `custom`).
+        set({ diagramAnnotateShadeColor: value });
+      },
       setDiagramReferencesMarks: (value) => {
         const next = normalizePaperExportMarks(value);
         const was = get().diagramReferencesMarks;
         if (next.letters === was.letters && next.highlights === was.highlights) return;
-        if (next.letters === DEFAULT_PAPER_EXPORT_MARKS.letters && next.highlights === DEFAULT_PAPER_EXPORT_MARKS.highlights) {
+        if (
+          next.letters === DEFAULT_PAPER_EXPORT_MARKS.letters &&
+          next.highlights === DEFAULT_PAPER_EXPORT_MARKS.highlights
+        ) {
           removeKey(DIAGRAM_REFERENCES_MARKS_KEY);
         } else writeJson(DIAGRAM_REFERENCES_MARKS_KEY, next);
         // No event: what is pulled under it is counted (`diagram steps pulled from references`' `letters` and `reference_lines`).
@@ -594,6 +730,13 @@ export const useSettingsStore = create<SettingsState>()(
         // No event: each pull says whether it merged (`fold step sent to diagram`'s `merge_precreases`).
         set({ diagramFoldMergePrecreases: value });
       },
+      setDiagramAutoFoldLines: (value) => {
+        if (get().diagramAutoFoldLines === value) return;
+        writeOptionalBoolean(DIAGRAM_AUTO_FOLD_LINES_KEY, value);
+        // No event here: the question and the Settings switch each send their own.
+        set({ diagramAutoFoldLines: value });
+      },
+      putOffDiagramAutoFoldLines: () => set({ diagramAutoFoldLinesPutOff: true }),
       setReferencesShowAuxCreases: (value) => {
         if (get().referencesShowAuxCreases === value) return;
         writeOptionalBoolean(REFERENCES_SHOW_AUX_CREASES_KEY, value);
@@ -604,98 +747,31 @@ export const useSettingsStore = create<SettingsState>()(
           shown: value === null ? 'style' : value ? 'on' : 'off',
         });
       },
-      setPaperStyleField: (slot, field, value) => {
+      setPaperStyleField: (field, value) => {
         const current = get().paperStyle;
-        const next = withSlotEdit(
-          current,
-          slot,
-          withPaperStyleField(slotStyle(current, slot), field, value)
-        );
+        const next = withDisplayEdited(current, withPaperStyleField(current.display, field, value));
         persistPaperStyle(next);
         set({ paperStyle: next });
       },
-      setPaperStyleFields: (slot, fields) => {
+      setPaperStyleFields: (fields) => {
         const current = get().paperStyle;
-        const next = withSlotEdit(
-          current,
-          slot,
-          effectivePaperStyle(slotStyle(current, slot), fields)
-        );
+        const next = { ...current, display: effectivePaperStyle(current.display, fields) };
         persistPaperStyle(next);
         set({ paperStyle: next });
       },
-      applyPaperPreset: (slot, preset) => {
-        const current = get().paperStyle;
-        const next = withAppliedPreset(
-          withSlotStyle(current, slot, preset.style),
-          slot,
-          paperPresetKey(preset)
-        );
-        persistPaperStyle(next);
-        set({ paperStyle: next });
-      },
-      setExportPaperStyleFollowsDisplay: (follows) => {
-        const current = get().paperStyle;
-        if (follows === (current.export === null)) return;
-        const next: PaperStyleSettings = {
-          ...current,
-          export: follows ? null : current.display,
-          // Detaching copies display, preset and all; following again leaves
-          // the export slot showing nobody's preset, because it shows display's.
-          appliedPreset: {
-            ...current.appliedPreset,
-            export: follows ? null : current.appliedPreset.display,
-          },
-        };
-        persistPaperStyle(next);
-        set({ paperStyle: next });
-      },
-      savePaperPreset: (name, slot = 'display') => {
-        const current = get().paperStyle;
-        // The one validator: the same trim and length cap a file's name gets.
-        const preset = normalizePaperStylePreset({
-          version: 1,
-          name,
-          style: slotStyle(current, slot),
-        });
-        if (!preset) return false;
-        // The slot is now showing the preset it was just saved as, and is by
-        // construction unmodified against it.
-        const next = withAppliedPreset(
-          { ...current, presets: withPreset(current.presets, preset) },
-          slot,
-          paperPresetKey(preset)
-        );
-        persistPaperStyle(next);
-        set({ paperStyle: next });
-        return true;
-      },
-      removePaperPreset: (name) => {
-        const current = get().paperStyle;
-        if (!current.presets.some((preset) => preset.name === name)) return;
-        // A slot that was showing it is showing nobody's preset now; the style
-        // it is holding does not change.
-        const gone = userPaperPresetKey(name);
-        const next: PaperStyleSettings = {
-          ...current,
-          presets: current.presets.filter((preset) => preset.name !== name),
-          appliedPreset: {
-            display: current.appliedPreset.display === gone ? null : current.appliedPreset.display,
-            export: current.appliedPreset.export === gone ? null : current.appliedPreset.export,
-          },
-        };
-        persistPaperStyle(next);
-        set({ paperStyle: next });
-      },
-      importPaperPreset: (json) => {
-        const result = parsePaperStylePreset(json);
-        if (result.ok) {
-          const current = get().paperStyle;
-          const next = { ...current, presets: withPreset(current.presets, result.preset) };
-          persistPaperStyle(next);
-          set({ paperStyle: next });
+      setPaperStyles: ({ paperStyle, paperExport, creasePatternFoldedFigureStyle }) => {
+        const was = get();
+        if (paperStyle !== was.paperStyle) persistPaperStyle(paperStyle);
+        if (paperExport !== was.paperExport) {
+          writeJson(PAPER_EXPORT_KEY, persistedPaperExport(paperExport));
         }
-        return result;
+        if (creasePatternFoldedFigureStyle !== was.creasePatternFoldedFigureStyle) {
+          persistCreasePatternFoldedFigure({
+            style: creasePatternFoldedFigureStyle,
+            spread: was.creasePatternFoldedFigureSpread,
+          });
+        }
+        set({ paperStyle, paperExport, creasePatternFoldedFigureStyle });
       },
       rememberPaperExportOptions: (kind, options) => {
         // Through the normaliser, so a density past the range or a sheet size
@@ -704,14 +780,25 @@ export const useSettingsStore = create<SettingsState>()(
         writeJson(PAPER_EXPORT_KEY, persistedPaperExport(next));
         set({ paperExport: next });
       },
-      rememberCreasePatternFoldedFigureStyle: (style) => {
-        writeJson(CP_FOLDED_FIGURE_KEY, { style });
-        set({ creasePatternFoldedFigureStyle: style });
+      rememberCreasePatternFoldedFigure: (figure) => {
+        persistCreasePatternFoldedFigure(figure);
+        set({
+          creasePatternFoldedFigureStyle: figure.style,
+          creasePatternFoldedFigureSpread: figure.spread,
+        });
       },
       rememberDiagramExport: (settings) => {
         const next = normalizeDiagramExportSettings(settings);
         writeJson(DIAGRAM_EXPORT_KEY, next);
         set({ diagramExport: next });
+      },
+      rememberFoldVideoExport: (source, settings) => {
+        const next = normalizeFoldVideoSettings(settings, source);
+        writeJson(FOLD_VIDEO_EXPORT_KEYS[source], next);
+        set({ foldVideoExport: { ...get().foldVideoExport, [source]: next } });
+        // One of the kinds of file the Diagram exports, whose window opens on the last.
+        const { diagramExport, rememberDiagramExport } = get();
+        if (source === 'diagram') rememberDiagramExport({ ...diagramExport, kind: 'video' });
       },
     }),
     { name: 'SettingsStore' }

@@ -8,16 +8,18 @@ import {
 import i18n from '../../i18n';
 import { getFileService, type PickedFile } from '../../platform/fileService';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { diagramAddAnchor } from '../../store/workspaceStore/diagramState';
 import { stepPictureSource } from '../pictures/paintDiagramStep';
 import {
   randomDiagramId,
+  type DiagramAddAnchor,
   type DiagramIdFactory,
-  type KnownDiagramAsset,
+  type DiagramPictureAsset,
   stepById,
 } from '../document/diagramDocument';
+import { naturalFileOrder } from '../../lib/naturalFileOrder';
 import {
   importStepPicture,
-  naturalFileOrder,
   type ImportDependencies,
   type ImportedPicture,
 } from './importStepPicture';
@@ -38,11 +40,11 @@ export interface StepPictureUploadOptions {
   /** Replace this step's picture with the first file, rather than adding steps. */
   replaceStepId?: string;
   /**
-   * The step the insertion rule reads as selected: the selection at the
+   * Where the pictures land (`diagramAddAnchor`): the selection at the
    * gesture, which the import must not lose to a click made while it reads.
    * The selection when the call is made, by default.
    */
-  anchorStepId?: string | null;
+  anchor?: DiagramAddAnchor;
   dependencies?: ImportDependencies;
   newId?: DiagramIdFactory;
 }
@@ -77,15 +79,14 @@ export async function addStepPictures(
   const loadId = store().diagramLoadId;
   // Read before anything is awaited: where the user meant, not where the
   // selection has wandered by the time the files are in.
-  const anchorStepId =
-    options.anchorStepId !== undefined ? options.anchorStepId : store().diagramSelectedStepId;
+  const anchor = options.anchor ?? diagramAddAnchor(store());
   const newId = options.newId ?? randomDiagramId;
   const replacing = options.replaceStepId;
   const ordered = replacing === undefined ? naturalFileOrder(files) : files.slice(0, 1);
   const via: DiagramStepAddedVia =
     options.via === 'drop' ? 'drop' : ordered.length > 1 ? 'batch' : 'grid';
 
-  const assets: KnownDiagramAsset[] = [];
+  const assets: DiagramPictureAsset[] = [];
   const notices = new Map<string, SanitizeNotice[]>();
   const failures: StepPictureUploadResult['failures'] = [];
   const progress = showProgressLater(ordered.length);
@@ -93,7 +94,12 @@ export async function addStepPictures(
     for (const file of ordered) {
       const id = newId('asset');
       const result = await importStepPicture(file, id, options.dependencies);
-      trackDiagramPictureUploaded(result.format, uploadOutcome(result), result.fileBytes, ordered.length);
+      trackDiagramPictureUploaded(
+        result.format,
+        uploadOutcome(result),
+        result.fileBytes,
+        ordered.length
+      );
       if (!result.ok) {
         failures.push({ name: file.name, reason: result.reason });
         continue;
@@ -111,7 +117,7 @@ export async function addStepPictures(
     if (replacing !== undefined) {
       if (store().setDiagramStepPicture(replacing, assets[0], { loadId })) stepIds = [replacing];
     } else {
-      const added = store().addDiagramPictures(assets, { loadId, anchorStepId });
+      const added = store().addDiagramPictures(assets, { loadId, anchor });
       if (added) {
         stepIds = added.stepIds;
         // A picture that filled an empty step added no step.
@@ -133,11 +139,15 @@ export async function pickStepPictures(
   options: Omit<StepPictureUploadOptions, 'via'> = {}
 ): Promise<StepPictureUploadResult | null> {
   const t = i18n.t;
-  const { diagram, diagramSelectedStepId } = useWorkspaceStore.getState();
-  const anchorStepId =
-    options.anchorStepId !== undefined ? options.anchorStepId : diagramSelectedStepId;
-  const target = diagram && options.replaceStepId !== undefined ? stepById(diagram, options.replaceStepId) : null;
-  const replacing = diagram !== null && target !== null && stepPictureSource(target, diagram.assets) !== null;
+  const state = useWorkspaceStore.getState();
+  const { diagram } = state;
+  const anchor = options.anchor ?? diagramAddAnchor(state);
+  const target =
+    diagram && options.replaceStepId !== undefined
+      ? stepById(diagram, options.replaceStepId)
+      : null;
+  const replacing =
+    diagram !== null && target !== null && stepPictureSource(target, diagram.assets) !== null;
   const files = await getFileService().openBinaryFiles({
     title:
       options.replaceStepId === undefined
@@ -150,15 +160,29 @@ export async function pickStepPictures(
     multiple: options.replaceStepId === undefined,
   });
   if (!files) return null;
-  return addStepPictures(files, { ...options, anchorStepId, via: 'pick' });
+  return addStepPictures(files, { ...options, anchor, via: 'pick' });
 }
 
 /** The stored asset for an imported picture, as the upload pipeline and the step importer both keep it. */
-export function assetFrom(id: string, result: ImportedPicture & { ok: true }): KnownDiagramAsset {
+export function assetFrom(id: string, result: ImportedPicture & { ok: true }): DiagramPictureAsset {
   const { content, bytes } = result;
   return content.kind === 'svg'
-    ? { id, kind: 'svg', svg: content.svg, widthPx: content.widthPx, heightPx: content.heightPx, bytes }
-    : { id, kind: 'raster', src: content.src, widthPx: content.widthPx, heightPx: content.heightPx, bytes };
+    ? {
+        id,
+        kind: 'svg',
+        svg: content.svg,
+        widthPx: content.widthPx,
+        heightPx: content.heightPx,
+        bytes,
+      }
+    : {
+        id,
+        kind: 'raster',
+        src: content.src,
+        widthPx: content.widthPx,
+        heightPx: content.heightPx,
+        bytes,
+      };
 }
 
 export function uploadOutcome(result: ImportedPicture): DiagramPictureUploadOutcome {
@@ -194,11 +218,12 @@ const NAMED_FAILURES = 3;
 
 function reportFailures(failures: StepPictureUploadResult['failures']): void {
   const t = i18n.t;
-  const lines = failures
-    .slice(0, NAMED_FAILURES)
-    .map(({ name, reason }) =>
-      t('toasts:diagram.uploadFailureLine', '{{name}}: {{reason}}', { name, reason: failureReason(reason) })
-    );
+  const lines = failures.slice(0, NAMED_FAILURES).map(({ name, reason }) =>
+    t('toasts:diagram.uploadFailureLine', '{{name}}: {{reason}}', {
+      name,
+      reason: failureReason(reason),
+    })
+  );
   const rest = failures.length - NAMED_FAILURES;
   if (rest > 0) {
     lines.push(

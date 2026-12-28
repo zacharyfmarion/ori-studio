@@ -37,16 +37,10 @@ export function useInlineSimulations({ cpDocument }: UseInlineSimulationsOptions
   const setSetting = useWorkspaceStore((state) => state.setSimulatorSetting);
   const simulations = useWorkspaceStore((state) => state.oristudioCpInlineSimulations);
   const focusedId = useWorkspaceStore((state) => state.oristudioCpFocusedInlineSimulationId);
-  const updateSimulation = useWorkspaceStore(
-    (state) => state.updateOristudioCpInlineSimulation
-  );
-  const removeSimulation = useWorkspaceStore(
-    (state) => state.removeOristudioCpInlineSimulation
-  );
+  const updateSimulation = useWorkspaceStore((state) => state.updateOristudioCpInlineSimulation);
+  const removeSimulation = useWorkspaceStore((state) => state.removeOristudioCpInlineSimulation);
   const focusSimulation = useWorkspaceStore((state) => state.focusOristudioCpInlineSimulation);
-  const refreshSimulation = useWorkspaceStore(
-    (state) => state.refreshOristudioCpInlineSimulation
-  );
+  const refreshSimulation = useWorkspaceStore((state) => state.refreshOristudioCpInlineSimulation);
   const transformableObjects = useMemo(
     () => simulations.map(inlineSimulationAsTransformable),
     [simulations]
@@ -92,10 +86,7 @@ export function useInlineSimulations({ cpDocument }: UseInlineSimulationsOptions
    * drag aimed at the simulation moved the window instead. Handles are untouched,
    * so it can still be resized and rotated.
    */
-  const inertBodyIds = useMemo(
-    () => new Set(focusedId ? [focusedId] : []),
-    [focusedId]
-  );
+  const inertBodyIds = useMemo(() => new Set(focusedId ? [focusedId] : []), [focusedId]);
 
   /**
    * The gesture protocol the other two canvas-object kinds use: open the

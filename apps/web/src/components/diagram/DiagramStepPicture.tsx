@@ -7,14 +7,16 @@ import {
   type DiagramStepAction,
   type DiagramStepActionId,
 } from '../../diagram/actions/diagramActions';
+import type { DiagramStepLayerOrderFlag } from '../../diagram/actions/diagramStepLayerOrderActions';
 import type { DiagramLinkStatus } from '../../diagram/capture/linkStatus';
 import {
   creasesFlipped,
+  ownsPattern,
   type DiagramCpSource,
   type DiagramFoldStepSource,
   type DiagramReferencesSource,
   type DiagramStep,
-  type KnownDiagramAsset,
+  type DiagramPictureAsset,
 } from '../../diagram/document/diagramDocument';
 import { cameraDegrees } from '../../diagram/pictures/cameraDegrees';
 import type { SanitizeNotice } from '../../diagram/upload/svgSanitize';
@@ -28,6 +30,7 @@ import styles from './DiagramStepPicture.module.css';
 
 /** The picture's verbs, by what they are about: its pattern, then the picture itself. */
 const PATTERN_VERBS: readonly DiagramStepActionId[] = [
+  'edit-pattern',
   'adjust-pose',
   'refresh-picture',
   'link-pattern',
@@ -39,12 +42,22 @@ const PATTERN_VERBS: readonly DiagramStepActionId[] = [
   'open-in-references',
   'open-in-fold',
 ];
-const FILE_VERBS: readonly DiagramStepActionId[] = ['upload-picture', 'export-picture', 'remove-picture'];
+const FILE_VERBS: readonly DiagramStepActionId[] = [
+  'upload-picture',
+  'export-picture',
+  'remove-picture',
+];
 /**
  * An empty step's: the ways to give it a picture. Linking it is the pattern
  * picker under them, which stands open for an empty step.
  */
-const WAYS_IN: readonly DiagramStepActionId[] = ['upload-picture', 'from-references', 'from-fold', 'import-steps'];
+const WAYS_IN: readonly DiagramStepActionId[] = [
+  'upload-picture',
+  'draw-pattern',
+  'from-references',
+  'from-fold',
+  'import-steps',
+];
 /** Or to make it a turn instead (D24). */
 const TURN_INSTEAD: readonly DiagramStepActionId[] = ['make-turn-over', 'make-rotate'];
 
@@ -71,10 +84,11 @@ export function DiagramStepPicture({
   picker,
   detailOpen,
   annotating,
+  layerOrderFlag = null,
 }: {
   step: DiagramStep;
   /** The upload the step shows, or null for a step without one. */
-  asset: KnownDiagramAsset | null;
+  asset: DiagramPictureAsset | null;
   /** What sanitizing changed in this upload, when it was uploaded this session. */
   notices: readonly SanitizeNotice[];
   actions: readonly DiagramStepAction[];
@@ -90,10 +104,17 @@ export function DiagramStepPicture({
   detailOpen: boolean;
   /** The step is open in Annotate, whose notice offers Make Editable itself, right above (17e). */
   annotating: boolean;
+  /**
+   * Why the step's layer constraints need a look, from its saved record,
+   * with Review… (H7, D14); null while they need none.
+   */
+  layerOrderFlag?: DiagramStepLayerOrderFlag | null;
 }) {
   const { t } = useTranslation();
   const source =
-    step.source?.kind === 'cp' || step.source?.kind === 'references-step' || step.source?.kind === 'fold-step'
+    step.source?.kind === 'cp' ||
+    step.source?.kind === 'references-step' ||
+    step.source?.kind === 'fold-step'
       ? step.source
       : null;
   // A pick or Cancel closes the picker under the focus: back to the verb
@@ -122,24 +143,46 @@ export function DiagramStepPicture({
     });
   return (
     <div ref={section} className={styles.picture}>
-      {source?.kind === 'cp' && source.render.mode === 'defox' && <Notice>{t('panels:diagram.import.savedViewNotice', 'This is the saved Defox view. Choosing a mode in Adjust Pose replaces it with an Ori Studio capture; Undo restores it.')}</Notice>}
-      {step.importStatus && <Notice>{t('panels:diagram.import.previewNotice', 'This step keeps its crease pattern preview. Choose Folded in Adjust Pose to try folding it.')}</Notice>}
+      {source?.kind === 'cp' && source.render.mode === 'defox' && (
+        <Notice>
+          {t(
+            'panels:diagram.import.savedViewNotice',
+            'This is the saved Defox view. Choosing a mode in Adjust Pose replaces it with an Ori Studio capture; Undo restores it.'
+          )}
+        </Notice>
+      )}
+      {step.importStatus && (
+        <Notice>
+          {t(
+            'panels:diagram.import.previewNotice',
+            'This step keeps its crease pattern preview. Choose Folded in Adjust Pose to try folding it.'
+          )}
+        </Notice>
+      )}
       <FieldRow label={t('panels:diagram.picture.source', 'Source')} kind="text">
         {source?.kind === 'references-step'
           ? describeSent(source, step.picture, t)
           : source?.kind === 'fold-step'
             ? describeFoldStep(source, t)
             : source
-              ? describeLinked(source, step.picture !== null, t)
+              ? ownsPattern(source)
+                ? t('panels:diagram.picture.ownPattern', 'Its own pattern · {{shown}}', {
+                    shown: describeLinked(source, step.picture !== null, t),
+                  })
+                : describeLinked(source, step.picture !== null, t)
               : asset
                 ? describeAsset(asset, t)
                 : t('panels:diagram.picture.none', 'No picture yet')}
       </FieldRow>
-      {source?.kind === 'cp' && source.render.mode === 'folded-3d' && step.picture !== null && (
-        <FieldRow label={t('panels:diagram.picture.view', 'View')} kind="text">
-          {t('panels:diagram.pose.cameraReadout', 'Yaw {{yaw}}° · Pitch {{pitch}}°', { ...cameraDegrees(source.render.camera) })}
-        </FieldRow>
-      )}
+      {(source?.kind === 'cp' || source?.kind === 'fold-step') &&
+        source.render.mode === 'folded-3d' &&
+        step.picture !== null && (
+          <FieldRow label={t('panels:diagram.picture.view', 'View')} kind="text">
+            {t('panels:diagram.pose.cameraReadout', 'Yaw {{yaw}}° · Pitch {{pitch}}°', {
+              ...cameraDegrees(source.render.camera),
+            })}
+          </FieldRow>
+        )}
       {source && (
         <FieldRow label={t('panels:diagram.picture.pattern', 'Pattern')} kind="text">
           <span className={styles.pattern}>
@@ -153,18 +196,44 @@ export function DiagramStepPicture({
                   ? sentSentence(link ?? 'unknown', patternOpen, t)
                   : source.kind === 'fold-step'
                     ? foldLinkSentence(link ?? 'unknown', t)
-                    : linkSentence(link ?? 'unknown', patternOpen, t)}
+                    : ownsPattern(source)
+                      ? ownSentence(link ?? 'unknown', t)
+                      : linkSentence(link ?? 'unknown', patternOpen, t)}
             </span>
           </span>
         </FieldRow>
       )}
-      {source?.kind === 'cp' && source.render.mode === 'folded-flat' && step.picture?.kind === 'fixed' && (
+      {source?.kind === 'cp' &&
+        source.render.mode === 'folded-flat' &&
+        step.picture?.kind === 'fixed' && (
+          <div className={styles.notice}>
+            <Notice>
+              {t(
+                'panels:diagram.picture.noLayerOrder',
+                'Its layers couldn’t be put in order, so it shows the folded paper see-through.'
+              )}
+            </Notice>
+          </div>
+        )}
+      {layerOrderFlag && (
+        // Where the link status is: the record's own summary, at rest (States board).
         <div className={styles.notice}>
-          <Notice>
-            {t(
-              'panels:diagram.picture.noLayerOrder',
-              'Its layers couldn’t be put in order, so it shows the folded paper see-through.'
-            )}
+          <Notice
+            tone="warning"
+            actions={
+              layerOrderFlag.review
+                ? [
+                    {
+                      id: 'review-layer-order',
+                      label: layerOrderFlag.review.label,
+                      disabled: layerOrderFlag.review.disabled || layerOrderFlag.review.waiting,
+                      run: layerOrderFlag.review.run,
+                    },
+                  ]
+                : []
+            }
+          >
+            {layerOrderFlag.sentence}
           </Notice>
         </div>
       )}
@@ -178,14 +247,18 @@ export function DiagramStepPicture({
       {notices.length > 0 && (
         <div className={styles.notice}>
           <Notice tone="warning">
-            <strong>{t('panels:diagram.picture.simplified', 'This picture was simplified.')}</strong>{' '}
+            <strong>
+              {t('panels:diagram.picture.simplified', 'This picture was simplified.')}
+            </strong>{' '}
             {notices.map((notice) => noticeSentence(notice, t)).join(' ')}
           </Notice>
         </div>
       )}
       <ActionList
         aria-label={t('panels:diagram.picture.verbs', 'Picture actions')}
-        groups={empty ? [items(WAYS_IN), items(TURN_INSTEAD)] : [items(PATTERN_VERBS), items(FILE_VERBS)]}
+        groups={
+          empty ? [items(WAYS_IN), items(TURN_INSTEAD)] : [items(PATTERN_VERBS), items(FILE_VERBS)]
+        }
       />
       {picker}
     </div>
@@ -197,10 +270,14 @@ function describeLinked(source: DiagramCpSource, posed: boolean, t: TFunction): 
   if (!posed) return t('panels:diagram.picture.linkedUnposed', 'A pattern, not captured yet');
   const { render } = source;
   switch (render.mode) {
-    case 'defox': return t('panels:diagram.picture.linkedDefox', 'Saved Defox view');
+    case 'defox':
+      return t('panels:diagram.picture.linkedDefox', 'Saved Defox view');
     case 'crease-pattern':
       if (creasesFlipped(render)) {
-        return t('panels:diagram.picture.linkedCreasePatternFlipped', 'Crease pattern, turned over');
+        return t(
+          'panels:diagram.picture.linkedCreasePatternFlipped',
+          'Crease pattern, turned over'
+        );
       }
       return render.side === 'back'
         ? t('panels:diagram.picture.linkedCreasePatternBack', 'Crease pattern, back color')
@@ -231,7 +308,9 @@ function describeSent(
     source.card === null
       ? t('panels:diagram.picture.sentCard', 'A card from References')
       : source.mode === 'find'
-        ? t('panels:diagram.picture.sentFind', 'Step {{number}} of a reference', { number: source.card })
+        ? t('panels:diagram.picture.sentFind', 'Step {{number}} of a reference', {
+            number: source.card,
+          })
         : t('panels:diagram.picture.sentSequence', 'Step {{number}} of the folding sequence', {
             number: source.card,
           });
@@ -268,9 +347,12 @@ function describeFoldStep(source: DiagramFoldStepSource, t: TFunction): string {
         : render.side === 'back'
           ? t('panels:diagram.picture.linkedCreasePatternBack', 'Crease pattern, back color')
           : t('panels:diagram.picture.linkedCreasePattern', 'Crease pattern')
-      : render.mode === 'folded-flat' && render.side === 'back'
-        ? t('panels:diagram.picture.linkedFoldedBack', 'Folded, from the back')
-        : t('panels:diagram.picture.linkedFolded', 'Folded');
+      : render.mode === 'folded-3d'
+        ? // A 3D state, named as a linked pattern's 3D picture is: its side is where the eye stands.
+          t('panels:diagram.picture.linkedFolded3d', 'Folded, in 3D')
+        : render.mode === 'folded-flat' && render.side === 'back'
+          ? t('panels:diagram.picture.linkedFoldedBack', 'Folded, from the back')
+          : t('panels:diagram.picture.linkedFolded', 'Folded');
   return source.moment === 'after'
     ? t('panels:diagram.fold.sourceAfter', 'A Fold step’s result · {{shown}}', { shown })
     : t('panels:diagram.fold.sourceBefore', 'A Fold step · {{shown}}', { shown });
@@ -306,7 +388,21 @@ function linkSentence(link: DiagramLinkStatus, patternOpen: boolean, t: TFunctio
   }
 }
 
-function describeAsset(asset: KnownDiagramAsset, t: TFunction): string {
+/** How a pattern of the step's own stands: nothing to say while its picture shows it, as nothing else changes it. */
+function ownSentence(link: DiagramLinkStatus, t: TFunction): string | null {
+  switch (link) {
+    case 'current':
+      return null;
+    case 'stale':
+      return t('panels:diagram.card.stale', 'Out of date');
+    case 'missing':
+      return t('panels:diagram.picture.missing', 'Pattern missing');
+    case 'unknown':
+      return t('panels:diagram.picture.checking', 'Checking…');
+  }
+}
+
+function describeAsset(asset: DiagramPictureAsset, t: TFunction): string {
   const size = { width: Math.round(asset.widthPx), height: Math.round(asset.heightPx) };
   return asset.kind === 'svg'
     ? t('panels:diagram.picture.svg', 'Uploaded SVG, {{width}} × {{height}} px', size)

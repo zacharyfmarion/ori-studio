@@ -79,8 +79,7 @@ export function validateInlineSimulation(value: unknown): InlineSimulation | nul
     view: { yaw, pitch, zoom },
     sourceBoundary: rings,
     sourceBounds: readFoldedSourceBounds(value.sourceBounds),
-    sourceFingerprint:
-      typeof value.sourceFingerprint === 'string' ? value.sourceFingerprint : null,
+    sourceFingerprint: typeof value.sourceFingerprint === 'string' ? value.sourceFingerprint : null,
     segmentIdHint: finiteNumber(value.segmentIdHint),
     ...(hasPaperStyleOverrides(appearance) ? { appearance } : {}),
   };

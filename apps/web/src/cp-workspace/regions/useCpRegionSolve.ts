@@ -66,10 +66,7 @@ import {
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import type { OristudioCpLineSegment } from '../../engine/oristudioCpTypes';
 import { isSuppressionRegionAnnotation } from '../annotations/annotation';
-import {
-  hasAttachedSolveInput,
-  type CpSuppressionRegion,
-} from '../annotations/suppressionRegion';
+import { hasAttachedSolveInput, type CpSuppressionRegion } from '../annotations/suppressionRegion';
 import { boxContainsModelPoint } from '../annotations/annotationTransform';
 import type { CpRegionSolveBinding } from './CpRegionLayer';
 import type { CpRegionSolveState } from './SolveRegionChip';
@@ -239,8 +236,12 @@ export function useCpRegionSolve(options: UseCpRegionSolveOptions = {}): CpRegio
         );
         const rebuilt = await rebuildCpExactSolveInput(foldJson);
         frame = { edgesVertices, transform: rebuilt.transform };
-        const measured = await measureRegionSourceImage(rebuilt.input, rebuilt.transform, region,
-          useWorkspaceStore.getState().oristudioCpAnnotations);
+        const measured = await measureRegionSourceImage(
+          rebuilt.input,
+          rebuilt.transform,
+          region,
+          useWorkspaceStore.getState().oristudioCpAnnotations
+        );
         const run = await latest.current.solve(measured.input, {
           timeoutSeconds: Math.max(0, CP_REGION_SOLVE_BUDGET_SECONDS - measured.seconds),
           recognitionFallback: true,
@@ -431,7 +432,8 @@ export function useCpRegionSolve(options: UseCpRegionSolveOptions = {}): CpRegio
       const region = solvableRegion(regionId);
       const owned = region ? ownedLines(region) : null;
       const cleanupIds = extraVertexCleanupLineIds(
-        useWorkspaceStore.getState().oristudioCpDocument?.document.crease_pattern.line_segments ?? [],
+        useWorkspaceStore.getState().oristudioCpDocument?.document.crease_pattern.line_segments ??
+          [],
         owned?.lineIds ?? []
       );
       if (cleanupIds.length > 0) {
@@ -560,9 +562,8 @@ async function place(
  *
  * Shared by every path that writes the whole pattern back — the solve, and Try
  * again putting the pre-solve coordinates back — because the selection clear is
- * not incidental to one of them. `applyOristudioCpLineMutation` derives the
- * selection from the document the kernel hands back
- * (`projectSlice.ts:789`), and a replace marks what it replaced. That is right
+ * not incidental to one of them. `editCpLines` derives the selection from the
+ * document the kernel hands back, and a replace marks what it replaced. That is right
  * for a transform the user aimed at a selection, and wrong here: these rewrite
  * *every* crease in the pattern, so the user is handed all ~200 of them
  * selected and the selection toolbar opens on top of the region's own chip.
@@ -671,8 +672,7 @@ function removeRegionAndItsImage(regionId: string, label: string): void {
   const store = useWorkspaceStore.getState();
   const before = store.oristudioCpAnnotations;
   const region = before.find((annotation) => annotation.id === regionId);
-  const imageId =
-    region && isSuppressionRegionAnnotation(region) ? region.imageId : undefined;
+  const imageId = region && isSuppressionRegionAnnotation(region) ? region.imageId : undefined;
   store.removeAnnotation(regionId);
   if (imageId) store.removeAnnotation(imageId);
   store.recordAnnotationHistory([...before], label);

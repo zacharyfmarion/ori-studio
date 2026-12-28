@@ -37,7 +37,13 @@ type T = ReturnType<typeof useTranslation>['t'];
  * (`DiagramStepEnlarged`), and in Pose none — but this, on a step Annotate
  * cannot open, which has no picture yet.
  */
-export function DiagramStepZoomStatus({ step, actions }: { step: DiagramStep; actions: readonly DiagramStepAction[] }) {
+export function DiagramStepZoomStatus({
+  step,
+  actions,
+}: {
+  step: DiagramStep;
+  actions: readonly DiagramStepAction[];
+}) {
   const { t, i18n } = useTranslation();
   const { status, readout, goToArea, areas } = useStepZoom(step);
   if (!status) {
@@ -51,13 +57,19 @@ export function DiagramStepZoomStatus({ step, actions }: { step: DiagramStep; ac
   const size =
     scale === null
       ? t('panels:diagram.annotations.enlargeFill', 'Fill')
-      : t('panels:diagram.annotations.enlargeTimes', '×{{size}}', { size: zoomNumber(scale, i18n.language) });
+      : t('panels:diagram.annotations.enlargeTimes', '×{{size}}', {
+          size: zoomNumber(scale, i18n.language),
+        });
   return (
     <CollapsibleSection title={t('panels:diagram.stepPane.enlarged', 'Enlarged')}>
       <div className={styles.status} data-step-zoom-status="">
         <div>
           <EnlargedFromRow area={area} onGo={goToArea} />
-          <FieldRow label={t('panels:diagram.annotations.enlargeSize', 'Size')} kind="static" divider={false}>
+          <FieldRow
+            label={t('panels:diagram.annotations.enlargeSize', 'Size')}
+            kind="static"
+            divider={false}
+          >
             {readout && !readout.warn
               ? t('panels:diagram.stepPane.enlargedSizePrints', '{{size}} · prints ×{{printed}}', {
                   size,
@@ -67,7 +79,9 @@ export function DiagramStepZoomStatus({ step, actions }: { step: DiagramStep; ac
           </FieldRow>
         </div>
         <EnlargedAreaUpdate status={status} actions={actions} />
-        {readout?.warn && <Notice tone="warning">{zoomReadoutText(t, readout, i18n.language)}</Notice>}
+        {readout?.warn && (
+          <Notice tone="warning">{zoomReadoutText(t, readout, i18n.language)}</Notice>
+        )}
         <StepZoomNotices notices={notices} />
       </div>
     </CollapsibleSection>
@@ -114,17 +128,31 @@ export function HeldAreas({ areas }: { areas: HeldAreasView }) {
  * area no longer in the diagram, its step gone too or never recorded. The
  * Step pane's, read only or in Annotate.
  */
-export function EnlargedFromRow({ area, onGo }: { area: EnlargedAreaStatus; onGo: (() => void) | undefined }) {
+export function EnlargedFromRow({
+  area,
+  onGo,
+}: {
+  area: EnlargedAreaStatus;
+  onGo: (() => void) | undefined;
+}) {
   const { t } = useTranslation();
   const { areaStep } = area;
   const there = areaStep !== null && area.kind !== 'deleted';
   return (
-    <FieldRow label={t('panels:diagram.stepPane.enlargedFrom', 'From')} kind="static" onClick={there ? onGo : undefined}>
+    <FieldRow
+      label={t('panels:diagram.stepPane.enlargedFrom', 'From')}
+      kind="static"
+      onClick={there ? onGo : undefined}
+    >
       {areaStep === null
         ? t('panels:diagram.stepPane.enlargedFromGone', 'An area no longer in the diagram')
         : there
-          ? t('panels:diagram.stepPane.enlargedFromArea', 'Step {{number}}’s area', { number: areaStep.number })
-          : t('panels:diagram.stepPane.enlargedFromDeleted', 'Step {{number}}’s area was deleted', { number: areaStep.number })}
+          ? t('panels:diagram.stepPane.enlargedFromArea', 'Step {{number}}’s area', {
+              number: areaStep.number,
+            })
+          : t('panels:diagram.stepPane.enlargedFromDeleted', 'Step {{number}}’s area was deleted', {
+              number: areaStep.number,
+            })}
     </FieldRow>
   );
 }
@@ -137,20 +165,31 @@ export function EnlargedFromRow({ area, onGo }: { area: EnlargedAreaStatus; onGo
  * or a notice says Update anchors the frame — and waiting while it runs.
  * Nothing otherwise.
  */
-export function EnlargedAreaUpdate({ status, actions }: { status: StepZoomStatus; actions: readonly DiagramStepAction[] }) {
+export function EnlargedAreaUpdate({
+  status,
+  actions,
+}: {
+  status: StepZoomStatus;
+  actions: readonly DiagramStepAction[];
+}) {
   const { t } = useTranslation();
   const update = diagramStepCommand(actions, 'update-enlarged');
   const changed = status.area.kind === 'changed' ? status.area.areaStep : null;
-  const offered = update !== null && (update.waiting === true || (status.outOfDate && !update.disabled));
+  const offered =
+    update !== null && (update.waiting === true || (status.outOfDate && !update.disabled));
   if (!changed && !offered) return null;
   return (
     <div className={styles.area} data-enlarged-area={status.area.kind}>
       {changed && (
         <div className={styles.notice}>
           <Notice tone="warning">
-            {t('panels:diagram.stepPane.enlargedAreaChanged', 'Out of date: Step {{number}}’s area changed', {
-              number: changed.number,
-            })}
+            {t(
+              'panels:diagram.stepPane.enlargedAreaChanged',
+              'Out of date: Step {{number}}’s area changed',
+              {
+                number: changed.number,
+              }
+            )}
           </Notice>
         </div>
       )}
@@ -158,7 +197,16 @@ export function EnlargedAreaUpdate({ status, actions }: { status: StepZoomStatus
         <ActionList
           aria-label={t('panels:diagram.stepPane.enlargedVerbs', 'Enlarged actions')}
           groups={[
-            [{ id: update.id, icon: RefreshCw, label: update.label, hint: update.hint, waiting: update.waiting, run: update.run }],
+            [
+              {
+                id: update.id,
+                icon: RefreshCw,
+                label: update.label,
+                hint: update.hint,
+                waiting: update.waiting,
+                run: update.run,
+              },
+            ],
           ]}
         />
       )}
@@ -201,7 +249,10 @@ function noticeText(t: T, notice: StepZoomNotice): string {
             'Update from step {{area}}’s area to anchor the frame to its paper.',
             { area: notice.then.update }
           )
-        : t('panels:diagram.stepPane.enlargedUnanchoredToggle', 'Turn Enlarged off and on to anchor the frame to its paper.');
+        : t(
+            'panels:diagram.stepPane.enlargedUnanchoredToggle',
+            'Turn Enlarged off and on to anchor the frame to its paper.'
+          );
   }
 }
 

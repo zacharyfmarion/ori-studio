@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AUX_LINES_KEY } from '@treemaker/origami-simulator';
 import type { FoldDocument } from '../engine/types';
 import { parseImportedCreasePattern } from './creasePatternImport';
 import { foldedFoldDocument, foldedObj, foldedStl, type FoldedMesh } from './foldedExport';
@@ -60,6 +61,34 @@ describe('foldedFoldDocument', () => {
     expect(folded.edges_assignment).toEqual(['B', 'B', 'B', 'B', 'V']);
   });
 
+  it('writes the aux lines drawn on the paper where the fold holds them', () => {
+    const source = {
+      ...sourceFold(),
+      [AUX_LINES_KEY]: [
+        [
+          [0, 0.5],
+          [1, 0.5],
+        ],
+      ],
+      'oristudio:edges_line_colors': [0, 0, 0, 0, 2],
+    };
+    const folded = foldedFoldDocument(source, {
+      ...mesh(),
+      auxLines: new Float32Array([0, 0, 0.5, 0.5, 0.25, 0.5]),
+    });
+
+    expect(folded[AUX_LINES_KEY]).toBeUndefined();
+    expect(folded.vertices_coords).toHaveLength(6);
+    expect(folded.vertices_coords.slice(4)).toEqual([
+      [0, 0, 0.5],
+      [0.5, 0.25, 0.5],
+    ]);
+    expect(folded.edges_vertices.at(-1)).toEqual([4, 5]);
+    expect(folded.edges_assignment).toEqual(['B', 'B', 'B', 'B', 'V', 'F']);
+    // Describes the mesh's edges only, so it goes rather than misalign.
+    expect(folded['oristudio:edges_line_colors']).toBeUndefined();
+  });
+
   it('drops edges when triangulation changed the vertex set', () => {
     // Edges would otherwise index vertices that no longer mean the same thing.
     const denser: FoldedMesh = {
@@ -119,11 +148,12 @@ describe('foldedObj', () => {
     expect(lines).toContain('s off');
     const faces = lines.filter((line) => line.startsWith('f '));
     expect(faces).toEqual(['f 1/1 2/2 3/3', 'f 1/1 3/3 4/4']);
-    for (const face of faces) for (const corner of face.slice(2).split(' ')) {
-      const [v, vt] = corner.split('/').map(Number);
-      expect(vertices[v! - 1]).toBeDefined();
-      expect(textures[vt! - 1]).toBeDefined();
-    }
+    for (const face of faces)
+      for (const corner of face.slice(2).split(' ')) {
+        const [v, vt] = corner.split('/').map(Number);
+        expect(vertices[v! - 1]).toBeDefined();
+        expect(textures[vt! - 1]).toBeDefined();
+      }
   });
 
   it('rejects partial, nonfinite, and out-of-range data instead of writing a corrupt OBJ', () => {

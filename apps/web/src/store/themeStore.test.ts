@@ -44,8 +44,12 @@ beforeEach(() => {
 describe('themeStore', () => {
   it('exposes the Cascade preset theme set', () => {
     const names = useThemeStore.getState().presetThemes.map((theme) => theme.name);
-    const firstDarkTheme = useThemeStore.getState().presetThemes.find((theme) => theme.type === 'dark');
-    const firstLightTheme = useThemeStore.getState().presetThemes.find((theme) => theme.type === 'light');
+    const firstDarkTheme = useThemeStore
+      .getState()
+      .presetThemes.find((theme) => theme.type === 'dark');
+    const firstLightTheme = useThemeStore
+      .getState()
+      .presetThemes.find((theme) => theme.type === 'light');
 
     expect(names).toHaveLength(23);
     expect(firstDarkTheme?.name).toBe('One Dark');

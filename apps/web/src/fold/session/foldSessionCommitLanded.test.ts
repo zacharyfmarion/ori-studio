@@ -26,7 +26,12 @@ import {
 } from './foldSession.fixtures';
 import { selectFoldCursorNode } from './foldSessionState';
 
-const JUMP: FoldCpJumpOp = { kind: 'cp-jump', cpJson: '{"vertices_coords":[]}', orderJson: '[]', origin: 'cp' };
+const JUMP: FoldCpJumpOp = {
+  kind: 'cp-jump',
+  cpJson: '{"vertices_coords":[]}',
+  orderJson: '[]',
+  origin: 'cp',
+};
 
 let sessions: FoldSession[] = [];
 
@@ -55,9 +60,13 @@ function setup(document: FoldSequenceDocument | null, cursor: string | null = nu
   const engine = () => engines[engines.length - 1]!;
   const cursorNode = () => selectFoldCursorNode(session.store.getState());
   /** Land the jump in the engine as an import would: after `from`, or from a fresh sheet of `paper`. */
-  const land = (from: FoldEngineStateHandle | FoldPaper, adopt?: FoldLandedStep['adopt']): FoldLandedStep => {
+  const land = (
+    from: FoldEngineStateHandle | FoldPaper,
+    adopt?: FoldLandedStep['adopt']
+  ): FoldLandedStep => {
     const after = 'generation' in from ? from : null;
-    const parentId = 'generation' in from ? from.id : (engine().sheet(from) as { state: number }).state;
+    const parentId =
+      'generation' in from ? from.id : (engine().sheet(from) as { state: number }).state;
     const landed = engine().apply(parentId, JUMP);
     if (landed.status !== 'ok') throw new Error('refused');
     return {
@@ -74,7 +83,10 @@ function setup(document: FoldSequenceDocument | null, cursor: string | null = nu
 
 describe('the Fold session: committing a landed step', () => {
   it('appends it after the step on screen, and the replay takes the state it landed', async () => {
-    const { session, source, engine, cursorNode, land } = setup(sequenceOf([step('a', null, valleyAt(0.5))]), 'a');
+    const { session, source, engine, cursorNode, land } = setup(
+      sequenceOf([step('a', null, valleyAt(0.5))]),
+      'a'
+    );
     session.retain();
     await settle();
     const parent = cursorNode().state!;
@@ -84,12 +96,24 @@ describe('the Fold session: committing a landed step', () => {
     const outcome = await session.commitLanded(landed);
     await settle();
 
-    expect(outcome).toEqual({ status: 'committed', stepId: 'fstep-1', fingerprint: landed.fingerprint });
+    expect(outcome).toEqual({
+      status: 'committed',
+      stepId: 'fstep-1',
+      fingerprint: landed.fingerprint,
+    });
     expect(source.commits).toEqual([{ parent: 'a', op: JUMP, expect: landed.fingerprint }]);
     expect(session.store.getState().cursor).toBe('fstep-1');
     // Nothing folded again: the step on screen is the state the import landed.
-    expect(engine().log.slice(log).filter((call) => call.startsWith('step:'))).toEqual([]);
-    expect(cursorNode()).toMatchObject({ status: 'ok', state: landed.state, fingerprint: landed.fingerprint });
+    expect(
+      engine()
+        .log.slice(log)
+        .filter((call) => call.startsWith('step:'))
+    ).toEqual([]);
+    expect(cursorNode()).toMatchObject({
+      status: 'ok',
+      state: landed.state,
+      fingerprint: landed.fingerprint,
+    });
   });
 
   it('adopts the sheet of an empty sequence in the same commit, and lands the step again from it', async () => {
@@ -103,7 +127,9 @@ describe('the Fold session: committing a landed step', () => {
     await settle();
 
     expect(outcome).toMatchObject({ status: 'committed', fingerprint: landed.fingerprint });
-    expect(source.commits).toEqual([{ parent: null, op: JUMP, expect: landed.fingerprint, adopt: rectangle }]);
+    expect(source.commits).toEqual([
+      { parent: null, op: JUMP, expect: landed.fingerprint, adopt: rectangle },
+    ]);
     const snapshot = session.store.getState();
     expect(snapshot.paper.shape).toEqual(rectangle);
     // A new sheet: the step is landed from it, matching what the import said it would be.
@@ -146,7 +172,10 @@ describe('the Fold session: committing a landed step', () => {
     await settle();
     const parent = cursorNode().state!;
     const first = session.commitLanded(land(parent));
-    await expect(session.commitLanded(land(parent))).resolves.toEqual({ status: 'unavailable', reason: 'busy' });
+    await expect(session.commitLanded(land(parent))).resolves.toEqual({
+      status: 'unavailable',
+      reason: 'busy',
+    });
     await expect(first).resolves.toMatchObject({ status: 'committed' });
     expect(source.commits).toHaveLength(1);
   });
@@ -157,7 +186,10 @@ describe('the Fold session: committing a landed step', () => {
     await settle();
     const landed = land({ shape: { kind: 'square' }, startSide: 'front' }, { kind: 'square' });
     release();
-    await expect(session.commitLanded(landed)).resolves.toEqual({ status: 'unavailable', reason: 'not-live' });
+    await expect(session.commitLanded(landed)).resolves.toEqual({
+      status: 'unavailable',
+      reason: 'not-live',
+    });
     expect(source.commits).toEqual([]);
   });
 });

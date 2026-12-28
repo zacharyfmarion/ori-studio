@@ -25,8 +25,7 @@ describe('fitting a model to the frame', () => {
     // Halve the frame, halve the model. Under the old `max(28px, 8%)` padding a
     // 512 -> 128 step shrank the model by 4.8x instead of 4x, and 512 -> 64 by
     // 27x instead of 8x.
-    const at = (edge: number) =>
-      cameraUniforms(VIEW, CENTER, 1, edge, edge).scale;
+    const at = (edge: number) => cameraUniforms(VIEW, CENTER, 1, edge, edge).scale;
     expect(at(256) / at(512)).toBeCloseTo(0.5, 6);
     expect(at(128) / at(512)).toBeCloseTo(0.25, 6);
     expect(at(64) / at(512)).toBeCloseTo(0.125, 6);
@@ -128,7 +127,10 @@ describe('projecting vertices the way the vertex shader does', () => {
 
   it('yaws about Y, so a quarter turn puts +x where -z was', () => {
     const at = (yaw: number, position: [number, number, number]) =>
-      projectVertices(new Float32Array(position), cameraUniforms({ ...VIEW, yaw }, CENTER, 1, 400, 300));
+      projectVertices(
+        new Float32Array(position),
+        cameraUniforms({ ...VIEW, yaw }, CENTER, 1, 400, 300)
+      );
     const before = at(0, [0, 0, -1]);
     const after = at(Math.PI / 2, [1, 0, 0]);
     expect(after.screen[0]).toBeCloseTo(before.screen[0]!, 5);
@@ -177,7 +179,11 @@ describe('the line of sight through a pixel', () => {
     it(`projects back to its pixel at every depth (${perspective ? 'perspective' : 'orthographic'})`, () => {
       for (const view of views) {
         const camera = cameraUniforms(view, [0.2, -0.1, 0.3], 1.3, 640, 480);
-        for (const pixel of [{ x: 320, y: 240 }, { x: 17, y: 401 }, { x: 600, y: 33 }]) {
+        for (const pixel of [
+          { x: 320, y: 240 },
+          { x: 17, y: 401 },
+          { x: 600, y: 33 },
+        ]) {
           const ray = cursorRay(pixel, camera, { perspective });
           for (const t of [0.5, 2, 3.5]) {
             const world = new Float32Array([
@@ -198,9 +204,81 @@ describe('the line of sight through a pixel', () => {
   it('points away from the eye: farther along it is deeper in the scene', () => {
     const camera = cameraUniforms({ yaw: 0.3, pitch: 0.5, zoom: 1 }, [0, 0, 0], 1, 400, 400);
     const ray = cursorRay({ x: 200, y: 200 }, camera, { perspective: true });
-    const near = projectVertices(new Float32Array(ray.origin.map((o, axis) => o + ray.direction[axis]! * 1)), camera);
-    const far = projectVertices(new Float32Array(ray.origin.map((o, axis) => o + ray.direction[axis]! * 4)), camera);
+    const near = projectVertices(
+      new Float32Array(ray.origin.map((o, axis) => o + ray.direction[axis]! * 1)),
+      camera
+    );
+    const far = projectVertices(
+      new Float32Array(ray.origin.map((o, axis) => o + ray.direction[axis]! * 4)),
+      camera
+    );
     // Larger view depth is nearer the eye.
     expect(near.view[2]!).toBeGreaterThan(far.view[2]!);
+  });
+});
+
+describe('the principal point', () => {
+  const views = [
+    { yaw: 0, pitch: 0, zoom: 1 },
+    { yaw: 0.7, pitch: 0.38, zoom: 1.6 },
+    { yaw: -2.1, pitch: -0.9, zoom: 0.5, roll: 0.4 },
+  ];
+  const points = new Float32Array([0, 0, 0, 0.4, -0.2, 0.9, -1.1, 0.6, -0.3, 0.05, 1.2, 0.7]);
+
+  it('is left off a camera that was not given one, so every existing camera is unchanged', () => {
+    const camera = cameraUniforms(VIEW, CENTER, 1, 300, 200);
+    expect('principal' in camera).toBe(false);
+    expect(cameraUniforms(VIEW, CENTER, 1, 300, 200, [12, -7]).principal).toEqual([12, -7]);
+  });
+
+  for (const perspective of [true, false]) {
+    it(`slides the picture by exactly the offset, in frame pixels (${perspective ? 'perspective' : 'orthographic'})`, () => {
+      for (const view of views) {
+        const centred = cameraUniforms(view, [0.2, -0.1, 0.3], 1.3, 640, 480);
+        const shifted = cameraUniforms(view, [0.2, -0.1, 0.3], 1.3, 640, 480, [37.5, -81]);
+        const a = projectVertices(points, centred, { perspective });
+        const b = projectVertices(points, shifted, { perspective });
+        for (let v = 0; v < a.count; v += 1) {
+          // x right and y down, the frame's own axes.
+          expect(b.screen[2 * v]! - a.screen[2 * v]!).toBeCloseTo(37.5, 3);
+          expect(b.screen[2 * v + 1]! - a.screen[2 * v + 1]!).toBeCloseTo(-81, 3);
+        }
+        // The eye did not move: view space, depth included, is the same.
+        expect([...b.view]).toEqual([...a.view]);
+      }
+    });
+
+    it(`casts the line of sight from the shifted pixel back to it (${perspective ? 'perspective' : 'orthographic'})`, () => {
+      for (const view of views) {
+        const camera = cameraUniforms(view, [0.2, -0.1, 0.3], 1.3, 640, 480, [-120, 44]);
+        for (const pixel of [
+          { x: 320, y: 240 },
+          { x: 17, y: 401 },
+          { x: 600, y: 33 },
+        ]) {
+          const ray = cursorRay(pixel, camera, { perspective });
+          for (const t of [0.5, 2, 3.5]) {
+            const world = new Float32Array(
+              ray.origin.map((o, axis) => o + ray.direction[axis]! * t)
+            );
+            const screen = projectVertices(world, camera, { perspective }).screen;
+            expect(screen[0]).toBeCloseTo(pixel.x, 3);
+            expect(screen[1]).toBeCloseTo(pixel.y, 3);
+          }
+        }
+      }
+    });
+  }
+
+  it('keeps the eye where it was: the ray through the shifted centre is the centred camera’s axis', () => {
+    const view = { yaw: 0.4, pitch: -0.6, zoom: 1 };
+    const centred = cameraUniforms(view, CENTER, 1, 400, 400);
+    const shifted = cameraUniforms(view, CENTER, 1, 400, 400, [50, 25]);
+    const a = cursorRay({ x: 200, y: 200 }, centred);
+    const b = cursorRay({ x: 250, y: 225 }, shifted);
+    for (let axis = 0; axis < 3; axis += 1) {
+      expect(b.origin[axis]).toBeCloseTo(a.origin[axis]!, 12);
+      expect(b.direction[axis]).toBeCloseTo(a.direction[axis]!, 12);
+    }
   });
 });

@@ -13,7 +13,10 @@ import {
 } from '../document/foldSequenceDocument';
 import { readFoldSequence, writeFoldSequence } from '../document/foldSequenceFile';
 import { createFoldEngineCalls, type FoldEngineCalls } from './foldEngineCalls';
-import { createFoldEngineCompoundCalls, type FoldEngineCompoundCalls } from './foldEngineCompoundCalls';
+import {
+  createFoldEngineCompoundCalls,
+  type FoldEngineCompoundCalls,
+} from './foldEngineCompoundCalls';
 import { createFoldEnginePort, type FoldEngineSource } from './foldEnginePort';
 import { createFoldEngineVertexCalls, type FoldEngineVertexCalls } from './foldEngineSquashCalls';
 import type { FoldSwivelEdgeAnalysis } from './foldEngineSquashWire';
@@ -31,7 +34,10 @@ import type { FoldEngineOutcome } from './foldEngineWire';
  * Skipped when the bridge has not been built (a fresh worktree before
  * `build:wasm`); CI builds it before the web tests run.
  */
-const FOLD_WASM = resolve(process.cwd(), 'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm');
+const FOLD_WASM = resolve(
+  process.cwd(),
+  'src/generated/oristudio-fold-wasm/oristudio_fold_wasm_bg.wasm'
+);
 const available = existsSync(FOLD_WASM);
 
 interface Engine {
@@ -90,21 +96,32 @@ describe.skipIf(!available)('the swivel’s edge form over the bridge', () => {
 
   beforeAll(async () => {
     engine = await makeEngine();
-    const sheet = landed(engine.calls.sheet({ shape: { kind: 'square' }, startSide: 'front' })).state;
+    const sheet = landed(
+      engine.calls.sheet({ shape: { kind: 'square' }, startSide: 'front' })
+    ).state;
     parent = landed(engine.calls.step(sheet, diagonal)).state;
   });
 
-  function question(op: FoldSwivelEdgeOp): { analysis: FoldSwivelEdgeAnalysis; emergents: boolean[] } {
+  function question(op: FoldSwivelEdgeOp): {
+    analysis: FoldSwivelEdgeAnalysis;
+    emergents: boolean[];
+  } {
     const answer = landed(engine.question.compoundAnalysis(parent, op));
     if (answer.family !== 'vertex') throw new Error(`answered for ${answer.family}`);
-    if (answer.analysis.kind !== 'swivel-by-edge') throw new Error(`answered as ${answer.analysis.kind}`);
+    if (answer.analysis.kind !== 'swivel-by-edge')
+      throw new Error(`answered as ${answer.analysis.kind}`);
     return { analysis: answer.analysis, emergents: answer.emergents };
   }
 
   it('answers the compound question: the vertex, the creases with their letters, the landing, the ridges', () => {
     const { analysis, emergents } = question(swivel);
     expect(analysis.creases.map((crease) => crease.ray)).toEqual(['meet', 'foot', 'end', 'hinge']);
-    expect(analysis.creases.map((crease) => crease.letter)).toEqual(['valley', 'mountain', 'valley', 'valley']);
+    expect(analysis.creases.map((crease) => crease.letter)).toEqual([
+      'valley',
+      'mountain',
+      'valley',
+      'valley',
+    ]);
     expect(analysis.creases.map((crease) => crease.ridge)).toEqual([false, true, false, false]);
     // The vertex is on the bisector from a, y = x·tan 22.5°.
     const [x, y] = analysis.vertex;
@@ -117,7 +134,11 @@ describe.skipIf(!available)('the swivel’s edge form over the bridge', () => {
     expect(analysis.ridges).toHaveLength(2);
     expect(analysis.ridge).toBe(0);
     expect(emergents).toEqual([true, true]);
-    expect(analysis.regions.map((region) => region.wedge).sort()).toEqual(['beyond', 'near', 'turn']);
+    expect(analysis.regions.map((region) => region.wedge).sort()).toEqual([
+      'beyond',
+      'near',
+      'turn',
+    ]);
   });
 
   it('lands a stored step through `step` and the tools’ call alike, its ridge as stored', () => {
@@ -131,12 +152,9 @@ describe.skipIf(!available)('the swivel’s edge form over the bridge', () => {
     if (!other) throw new Error('no second ridge');
     const byEnd = landed(engine.calls.step(parent, { ...swivel, ridge: other }));
     expect(byEnd.fingerprint).not.toBe(step.fingerprint);
-    expect(question({ ...swivel, ridge: other }).analysis.creases.map((crease) => crease.letter)).toEqual([
-      'valley',
-      'valley',
-      'mountain',
-      'valley',
-    ]);
+    expect(
+      question({ ...swivel, ridge: other }).analysis.creases.map((crease) => crease.letter)
+    ).toEqual(['valley', 'valley', 'mountain', 'valley']);
   });
 
   it('refuses by code: a point on no edge names the point', () => {
@@ -147,14 +165,18 @@ describe.skipIf(!available)('the swivel’s edge form over the bridge', () => {
 
   it('replays a saved sequence to ok, and locks rather than folds an edge form that does not read', async () => {
     const document = sequenceOf([step('a', null, diagonal), step('b', 'a', swivel)]);
-    const saved = JSON.parse(JSON.stringify(writeFoldSequence({ document, readOnlyRaw: null }))) as unknown;
+    const saved = JSON.parse(
+      JSON.stringify(writeFoldSequence({ document, readOnlyRaw: null }))
+    ) as unknown;
     const opened = readFoldSequence(saved);
     if (!opened) throw new Error('no sequence');
     expect(opened.document.steps.map(isLockedStep)).toEqual([false, false]);
     const replayed = await replay(opened.document);
     expect(replayed.steps.get('b')?.status).toBe('ok');
 
-    const broken = JSON.parse(JSON.stringify(saved)) as { steps: { op: Record<string, unknown> }[] };
+    const broken = JSON.parse(JSON.stringify(saved)) as {
+      steps: { op: Record<string, unknown> }[];
+    };
     const second = broken.steps[1];
     if (!second) throw new Error('no second step');
     second.op.target = { via: 'axiom', axiom: 1, inputs: [] };
@@ -196,7 +218,10 @@ describe.skipIf(!available)('the swivel on a folded edge over the bridge', () =>
   const t = Math.tan(Math.PI / 8);
   const kiteFold = (through: [number, number], moving: [number, number]) => ({
     kind: 'valley' as const,
-    line: { via: 'free' as const, through: [[0, 0], through] as [[number, number], [number, number]] },
+    line: {
+      via: 'free' as const,
+      through: [[0, 0], through] as [[number, number], [number, number]],
+    },
     moving,
     seed: { scope: 'all' as const },
   });
@@ -215,14 +240,19 @@ describe.skipIf(!available)('the swivel on a folded edge over the bridge', () =>
 
   beforeAll(async () => {
     engine = await makeEngine();
-    const sheet = landed(engine.calls.sheet({ shape: { kind: 'square' }, startSide: 'front' })).state;
+    const sheet = landed(
+      engine.calls.sheet({ shape: { kind: 'square' }, startSide: 'front' })
+    ).state;
     const precreased = landed(engine.calls.step(sheet, diagonal)).state;
-    kite = landed(engine.calls.step(landed(engine.calls.step(precreased, right)).state, left)).state;
+    kite = landed(
+      engine.calls.step(landed(engine.calls.step(precreased, right)).state, left)
+    ).state;
   });
 
   it('answers the question with the folded edge, three creases, no ridge, and the directions that land', () => {
     const answer = landed(engine.question.compoundAnalysis(kite, onFold));
-    if (answer.family !== 'vertex' || answer.analysis.kind !== 'swivel-by-edge') throw new Error('not a swivel');
+    if (answer.family !== 'vertex' || answer.analysis.kind !== 'swivel-by-edge')
+      throw new Error('not a swivel');
     const { analysis } = answer;
     expect(analysis.fold?.faces).toHaveLength(2);
     expect(analysis.creases.map((crease) => [crease.ray, crease.letter])).toEqual([
@@ -235,7 +265,11 @@ describe.skipIf(!available)('the swivel on a folded edge over the bridge', () =>
     expect(analysis.vertex[0]).toBeCloseTo(Math.SQRT1_2, 9);
     expect(analysis.vertex[1]).toBeCloseTo(1 - Math.SQRT1_2, 9);
     expect(answer.directions).toEqual([true, false]);
-    expect(analysis.regions.map((region) => region.wedge).sort()).toEqual(['beyond', 'near', 'turn']);
+    expect(analysis.regions.map((region) => region.wedge).sort()).toEqual([
+      'beyond',
+      'near',
+      'turn',
+    ]);
   });
 
   it('lands through `step` and the tools’ call alike, and replays saved', async () => {
@@ -255,7 +289,9 @@ describe.skipIf(!available)('the swivel on a folded edge over the bridge', () =>
       step('c', 'b', left),
       step('d', 'c', onFold, { choices }),
     ]);
-    const saved = JSON.parse(JSON.stringify(writeFoldSequence({ document, readOnlyRaw: null }))) as unknown;
+    const saved = JSON.parse(
+      JSON.stringify(writeFoldSequence({ document, readOnlyRaw: null }))
+    ) as unknown;
     const opened = readFoldSequence(saved);
     if (!opened) throw new Error('no sequence');
     expect(opened.document.steps.map(isLockedStep)).toEqual([false, false, false, false]);
@@ -276,13 +312,16 @@ describe.skipIf(!available)('the swivel on a folded edge over the bridge', () =>
   it('answers which kinds land, and the inside swivel’s letters: the strip folds the other way', () => {
     const inside = withSwivelKind(onFold, 'inside');
     const answer = landed(engine.question.compoundAnalysis(kite, inside));
-    if (answer.family !== 'vertex' || answer.analysis.kind !== 'swivel-by-edge') throw new Error('not a swivel');
+    if (answer.family !== 'vertex' || answer.analysis.kind !== 'swivel-by-edge')
+      throw new Error('not a swivel');
     expect(answer.kinds).toEqual([
       [true, false],
       [true, false],
     ]);
     expect(answer.directions).toEqual([true, false]);
-    expect(answer.analysis.creases.map((crease) => [crease.ray, crease.letter, crease.ridge])).toEqual([
+    expect(
+      answer.analysis.creases.map((crease) => [crease.ray, crease.letter, crease.ridge])
+    ).toEqual([
       ['meet', 'valley', false],
       ['meet', 'valley', false],
       ['hinge', 'mountain', true],
@@ -313,7 +352,9 @@ describe.skipIf(!available)('the swivel on a folded edge over the bridge', () =>
       step('c', 'b', left),
       step('d', 'c', inside, { choices: { completion } }),
     ]);
-    const saved = JSON.parse(JSON.stringify(writeFoldSequence({ document, readOnlyRaw: null }))) as {
+    const saved = JSON.parse(
+      JSON.stringify(writeFoldSequence({ document, readOnlyRaw: null }))
+    ) as {
       steps: { op: Record<string, unknown> }[];
     };
     expect(saved.steps[3]?.op.swivel).toBe('inside');

@@ -7,7 +7,11 @@ import {
 } from '../renderer/camera';
 import type { Viewport } from '../renderer/types';
 import { applyPinchToCamera } from './pinchCamera';
-import { contactCentroid, pinchTransform, type GesturePoint } from '../../lib/gestures/pinchTransform';
+import {
+  contactCentroid,
+  pinchTransform,
+  type GesturePoint,
+} from '../../lib/gestures/pinchTransform';
 
 const viewportOf = (ratio: number): Viewport => ({
   width: 800 * ratio,
@@ -150,11 +154,7 @@ describe('the gesture end to end', () => {
         { x: 350, y: 120 },
       ],
     ],
-    [
-      'one finger left of a pinch',
-      [{ x: 640, y: 500 }],
-      [{ x: 610, y: 470 }],
-    ],
+    ['one finger left of a pinch', [{ x: 640, y: 500 }], [{ x: 610, y: 470 }]],
   ];
 
   it.each(cases)('keeps the paper under the fingers while %s', (_label, prev, next) => {

@@ -19,7 +19,8 @@ import {
 import { incenter } from './vertexStep';
 
 const p = (x: number, y: number): Point => ({ x, y });
-const area = (parts: readonly (readonly Point[])[]) => parts.reduce((sum, part) => sum + Math.abs(polygonArea(part)), 0);
+const area = (parts: readonly (readonly Point[])[]) =>
+  parts.reduce((sum, part) => sum + Math.abs(polygonArea(part)), 0);
 
 /** The owner's case: the triangle above the diagonal from top left to bottom right. */
 const TL = p(0, 1);
@@ -35,7 +36,9 @@ function ear(): FoldFanGiven {
 describe('a fan’s given rays and the regions between them', () => {
   it('runs from the center toward each point, counter-clockwise, and is none with a point on the center or two rays alike', () => {
     const fan = ear();
-    const degrees = fan.rays.map(({ x, y }) => (((Math.atan2(y, x) * 180) / Math.PI) % 360 + 360) % 360);
+    const degrees = fan.rays.map(
+      ({ x, y }) => ((((Math.atan2(y, x) * 180) / Math.PI) % 360) + 360) % 360
+    );
     // Toward TR (45°), TL (157.5°) and BR (292.5°), from the x axis round.
     [45, 157.5, 292.5].forEach((expected, k) => expect(degrees[k]).toBeCloseTo(expected, 9));
     expect(fanToward(p(0, 0), [p(0, 0), p(1, 0), p(0, 1)])).toBeNull();
@@ -64,7 +67,10 @@ describe('a fan’s given rays and the regions between them', () => {
     expect(fanRegionWedges(fan, 0)).toHaveLength(1);
     // The three regions tile the square.
     const square = [p(0, 0), p(1, 0), p(1, 1), p(0, 1)];
-    const total = [0, 1, 2].reduce((sum, k) => sum + area(clipToWedges(square, fanRegionWedges(fan, k))), 0);
+    const total = [0, 1, 2].reduce(
+      (sum, k) => sum + area(clipToWedges(square, fanRegionWedges(fan, k))),
+      0
+    );
     expect(total).toBeCloseTo(1, 12);
     // The lower-left region holds the whole lower-left half, and the diagonal's sliver of the triangle.
     expect(area(clipToWedges(square, fanRegionWedges(fan, 1)))).toBeGreaterThan(0.5);
@@ -73,7 +79,10 @@ describe('a fan’s given rays and the regions between them', () => {
     if (!wide) throw new Error('no fan');
     const widest = [0, 1, 2].find((k) => fanRegionWedges(wide, k).length === 2);
     expect(widest).toBeDefined();
-    const wideTotal = [0, 1, 2].reduce((sum, k) => sum + area(clipToWedges(square, fanRegionWedges(wide, k))), 0);
+    const wideTotal = [0, 1, 2].reduce(
+      (sum, k) => sum + area(clipToWedges(square, fanRegionWedges(wide, k))),
+      0
+    );
     expect(wideTotal).toBeCloseTo(1, 12);
   });
 
@@ -142,7 +151,9 @@ describe('the paper that stays, and the given creases', () => {
     expect(top.sheet[1].x).toBeCloseTo(0.75, 12);
     expect(top.sheet[1].y).toBeCloseTo(0, 12);
     // Only the top layer: only its creases.
-    expect(fanGivenCreases(index, fan, 'valley', 1).every((piece) => piece.letter === 'mountain')).toBe(true);
+    expect(
+      fanGivenCreases(index, fan, 'valley', 1).every((piece) => piece.letter === 'mountain')
+    ).toBe(true);
     // The folded pane shows one per ray, as far as any layer reaches.
     expect(fanGivenOnFolded(pieces)).toHaveLength(3);
   });

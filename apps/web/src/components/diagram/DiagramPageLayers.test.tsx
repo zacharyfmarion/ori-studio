@@ -41,7 +41,15 @@ vi.mock('../../diagram/pages/printedFrames', async (importOriginal) => {
             pictureMm: { x: 0, y: 0, size: 40 },
             outsideMargin: printed.outsideMargin[step.id],
             // Its caption as the layout sets it, a line a word: what the Step pane's Text width reads.
-            text: { x: 0, firstBaseline: 50, widthMm: 36, lines: step.text.split(' ').filter(Boolean).map((text) => ({ text, widthMm: 8, runs: [], ellipsis: false })) },
+            text: {
+              x: 0,
+              firstBaseline: 50,
+              widthMm: 36,
+              lines: step.text
+                .split(' ')
+                .filter(Boolean)
+                .map((text) => ({ text, widthMm: 8, runs: [], ellipsis: false })),
+            },
           }))
         : [];
       return { pages: { layout: { pages: [{ cells }] } }, document };
@@ -74,11 +82,14 @@ function install() {
     ...(index === 2 ? { place: { frame: [2, 0] as [number, number] } } : {}),
   }));
   const document = insertSteps(
-    setPageSetup(insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), steps, 0), {
-      layout: 'flow',
-      stepsPerPage: 4,
-      titleBlock: PAGE_SETTINGS.titleBlock.legacy,
-    }),
+    setPageSetup(
+      insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), steps, 0),
+      {
+        layout: 'flow',
+        stepsPerPage: 4,
+        titleBlock: PAGE_SETTINGS.titleBlock.legacy,
+      }
+    ),
     [createTurn({ kind: 'turn-over', axis: 'vertical' }, () => 'turn-a')],
     2
   );
@@ -87,16 +98,25 @@ function install() {
 }
 
 const list = () => host!.querySelector<HTMLUListElement>('ul[aria-label^="Steps on page"]');
-const rows = () => [...(list()?.querySelectorAll<HTMLButtonElement>(':scope > li > div > button[data-layer-step]') ?? [])];
+const rows = () => [
+  ...(list()?.querySelectorAll<HTMLButtonElement>(':scope > li > div > button[data-layer-step]') ??
+    []),
+];
 /** What a row is, as its end marks it: their names. */
 const marks = (button: HTMLElement) =>
-  [...button.querySelectorAll('[role="img"][aria-label]')].map((mark) => mark.getAttribute('aria-label'));
+  [...button.querySelectorAll('[role="img"][aria-label]')].map((mark) =>
+    mark.getAttribute('aria-label')
+  );
 const disclosure = (stepId: string) =>
   row(stepId).parentElement!.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
 const header = () => host!.querySelector('[data-inspector-header]');
-const row = (stepId: string) => host!.querySelector<HTMLButtonElement>(`button[data-layer-step="${stepId}"]`)!;
-const parts = () => [...host!.querySelectorAll<HTMLButtonElement>('ul[aria-label^="Parts of step"] button')];
-const part = (name: string) => host!.querySelector<HTMLButtonElement>(`button[data-layer-part="${name}"]`)!;
+const row = (stepId: string) =>
+  host!.querySelector<HTMLButtonElement>(`button[data-layer-step="${stepId}"]`)!;
+const parts = () => [
+  ...host!.querySelectorAll<HTMLButtonElement>('ul[aria-label^="Parts of step"] button'),
+];
+const part = (name: string) =>
+  host!.querySelector<HTMLButtonElement>(`button[data-layer-part="${name}"]`)!;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -144,16 +164,24 @@ describe('DiagramLayersPanel › in the Pages view', () => {
     expect(host!.querySelector('[data-layers-separator]')).toBeNull();
     act(() => row('s0').click());
     expect(host!.querySelector('[data-layers-separator]')?.getAttribute('role')).toBe('separator');
-    expect(host!.querySelector('[data-layers-inspector] input[aria-label="X (mm)"]')).not.toBeNull();
+    expect(
+      host!.querySelector('[data-layers-inspector] input[aria-label="X (mm)"]')
+    ).not.toBeNull();
   });
 
   it('selects a step with its whole frame, opens it into its parts, and selects a part, as the presses on the page do', () => {
     install();
     render();
     act(() => row('s1').click());
-    expect(state()).toMatchObject({ diagramSelectedStepId: 's1', diagramPagesPart: 'frame', diagramView: 'pages' });
+    expect(state()).toMatchObject({
+      diagramSelectedStepId: 's1',
+      diagramPagesPart: 'frame',
+      diagramView: 'pages',
+    });
     expect(row('s1').getAttribute('aria-pressed')).toBe('true');
-    expect(parts().map((each) => [each.textContent, each.getAttribute('aria-pressed'), each.disabled])).toEqual([
+    expect(
+      parts().map((each) => [each.textContent, each.getAttribute('aria-pressed'), each.disabled])
+    ).toEqual([
       ['Number', 'false', false],
       ['Picture', 'false', false],
       ['Text', 'false', false],
@@ -163,16 +191,21 @@ describe('DiagramLayersPanel › in the Pages view', () => {
     expect(header()!.textContent).toBe('Step 2');
     expect(host!.querySelector('button[aria-label="Reset Frame"]')).toBeNull();
     // The header's verbs, as icons: Pose and Annotate, as the card has them, and Reset Layout, with nothing to reset.
-    expect([...header()!.querySelectorAll('button')].map((each) => each.getAttribute('aria-label'))).toEqual([
-      'Adjust Pose',
-      'Annotate',
-      'Reset Layout',
-    ]);
-    expect(header()!.querySelector<HTMLButtonElement>('button[aria-label="Reset Layout"]')!.disabled).toBe(true);
+    expect(
+      [...header()!.querySelectorAll('button')].map((each) => each.getAttribute('aria-label'))
+    ).toEqual(['Adjust Pose', 'Annotate', 'Reset Layout']);
+    expect(
+      header()!.querySelector<HTMLButtonElement>('button[aria-label="Reset Layout"]')!.disabled
+    ).toBe(true);
     // Its instruction, the Step pane's own field, above its placement.
-    const instruction = host!.querySelector<HTMLTextAreaElement>('[data-layers-inspector] textarea')!;
+    const instruction = host!.querySelector<HTMLTextAreaElement>(
+      '[data-layers-inspector] textarea'
+    )!;
     expect(instruction.value).toBe('Fold in half.');
-    expect(instruction.compareDocumentPosition(host!.querySelector('input[aria-label="X (mm)"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      instruction.compareDocumentPosition(host!.querySelector('input[aria-label="X (mm)"]')!) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
     act(() => part('picture').click());
     expect(state().diagramPagesPart).toBe('picture');
     expect(part('picture').getAttribute('aria-pressed')).toBe('true');
@@ -215,7 +248,9 @@ describe('DiagramLayersPanel › in the Pages view', () => {
     expect(disclosure('s1').getAttribute('aria-expanded')).toBe('false');
     expect(parts()).toHaveLength(3);
     // A part of the other step: that step, then its part.
-    const number = row('s3').closest('li')!.querySelector<HTMLButtonElement>('button[data-layer-part="number"]')!;
+    const number = row('s3')
+      .closest('li')!
+      .querySelector<HTMLButtonElement>('button[data-layer-part="number"]')!;
     act(() => number.click());
     expect(state()).toMatchObject({ diagramSelectedStepId: 's3', diagramPagesPart: 'number' });
     // Shut by hand, the selected step's parts stay shut.
@@ -224,7 +259,12 @@ describe('DiagramLayersPanel › in the Pages view', () => {
     expect(row('s3').closest('li')!.querySelector('ul')).toBeNull();
     // Another step selected: its parts open, and only its.
     act(() => row('s1').click());
-    expect(rows().filter((each) => disclosure(each.getAttribute('data-layer-step')!).getAttribute('aria-expanded') === 'true')).toEqual([row('s1')]);
+    expect(
+      rows().filter(
+        (each) =>
+          disclosure(each.getAttribute('data-layer-step')!).getAttribute('aria-expanded') === 'true'
+      )
+    ).toEqual([row('s1')]);
   });
 
   it('deletes a step from its row’s own Delete, as its card does, and offers none on a diagram that cannot change', () => {
@@ -247,7 +287,12 @@ describe('DiagramLayersPanel › in the Pages view', () => {
     render();
     act(() => state().selectDiagramStep('s5'));
     expect(list()?.getAttribute('aria-label')).toBe('Steps on page 2');
-    expect(rows().map((each) => each.textContent)).toEqual(['5Step 5', '6Step 6', '7Step 7', '8Step 8']);
+    expect(rows().map((each) => each.textContent)).toEqual([
+      '5Step 5',
+      '6Step 6',
+      '7Step 7',
+      '8Step 8',
+    ]);
     expect(row('s5').getAttribute('aria-pressed')).toBe('true');
     expect(parts()).toHaveLength(3);
   });
@@ -281,7 +326,9 @@ describe('DiagramLayersPanel › in the Pages view', () => {
       ['4Step 4', []],
     ]);
     const repack = () =>
-      [...host!.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent === 'Re-pack Page');
+      [...host!.querySelectorAll<HTMLButtonElement>('button')].find(
+        (button) => button.textContent === 'Re-pack Page'
+      );
     // Nothing packed and taken in yet: offered all the same, and pressed it lets nothing go.
     expect(repack()?.disabled).toBe(false);
     act(() => repack()!.click());
@@ -296,7 +343,10 @@ describe('DiagramLayersPanel › in the Pages view', () => {
           signature: slots.signatures[page]!,
           k: 1,
           steps: Object.fromEntries(
-            ids.map((id, at) => [id, { box: [12 + 40 * at, 30, 38, 60], scale: { frameMm: 30 }, band: 0 }] as const)
+            ids.map(
+              (id, at) =>
+                [id, { box: [12 + 40 * at, 30, 38, 60], scale: { frameMm: 30 }, band: 0 }] as const
+            )
           ),
         },
       ])
@@ -311,7 +361,10 @@ describe('DiagramLayersPanel › in the Pages view', () => {
     // The page's arrangement let go: kept, no longer held, until the page is packed again.
     expect(Object.keys(heldPageArrangements(state().diagram!))).toEqual(['s4']);
     expect(state().diagramHistory.past).toHaveLength(past + 1);
-    expect(analytics.trackDiagramPagesRepacked).toHaveBeenCalledExactlyOnceWith('page', 'layers_pane');
+    expect(analytics.trackDiagramPagesRepacked).toHaveBeenCalledExactlyOnceWith(
+      'page',
+      'layers_pane'
+    );
     // Pressed from the keyboard, it keeps focus: letting its own arrangement go never turns it off.
     expect(repack()).toBe(button);
     expect(button.disabled).toBe(false);

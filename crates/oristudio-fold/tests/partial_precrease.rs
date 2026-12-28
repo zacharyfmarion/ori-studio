@@ -15,6 +15,7 @@
 
 mod support;
 
+use oristudio_fold::numerics::MIN_FEATURE;
 use oristudio_fold::random::{self, Rng, Sequence};
 use oristudio_fold::{
     AnchoredFold, CreaseKind, CreaseMark, Direction, Extent, Feature, FoldLine, Folded, Letter,
@@ -634,6 +635,7 @@ struct Tally {
     whole_line: usize,
     later: usize,
     subsumed: usize,
+    along_hinges: usize,
     refused: std::collections::BTreeMap<&'static str, usize>,
 }
 
@@ -721,7 +723,26 @@ fn check_marked(
         .iter()
         .filter(|m| m.made_at == child.step())
         .collect();
-    assert!(!new.is_empty());
+    if new.is_empty() {
+        // Nothing new to mark: the extent runs along flat hinges alone,
+        // which take the letter the precrease leaves within it
+        // (`fold::partial`'s module docs).
+        let line = marked.report.analysis.line;
+        let along = |c: &oristudio_fold::Crease| {
+            matches!(c.kind, CreaseKind::Flat(_))
+                && c.vertices.iter().all(|&v| {
+                    parent
+                        .vertex_image(v)
+                        .is_some_and(|p| line.distance_to_point(p) < 1e-9)
+                })
+        };
+        assert!(
+            parent.creases().iter().any(along),
+            "nothing marked off a flat hinge: {op:?} {extent:?}"
+        );
+        tally.along_hinges += 1;
+        return;
+    }
     tally.marks += new.len();
     // Every new mark lies on the line, within the extent.
     let line = marked.report.analysis.line;
@@ -889,7 +910,7 @@ fn the_gate_refuses_marks_that_break_the_rules() {
     assert_eq!(
         with(&|m| {
             m[0].a = [0.4, 0.5];
-            m[0].b = [0.4 + 5e-4, 0.5];
+            m[0].b = [0.4 + 0.5 * MIN_FEATURE, 0.5];
         }),
         Some("mark_too_short")
     );

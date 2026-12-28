@@ -30,7 +30,11 @@
  * it is not part of a history entry: an undo after a pin should walk back the
  * last crease edit, not the marker.
  */
-import { VERTEX_COINCIDENCE, endpointKey, type VertexEndpointSegment } from '../tools/vertexEndpoints';
+import {
+  VERTEX_COINCIDENCE,
+  endpointKey,
+  type VertexEndpointSegment,
+} from '../tools/vertexEndpoints';
 import type { ModelPoint } from '../renderer/types';
 
 /** A pinned vertex, in document model space. */
@@ -43,10 +47,7 @@ function coincident(pin: CpVertexPin, point: ModelPoint): boolean {
 }
 
 /** Whether any pin sits on `point`. */
-export function isCpVertexPinned(
-  pins: readonly CpVertexPin[],
-  point: ModelPoint
-): boolean {
+export function isCpVertexPinned(pins: readonly CpVertexPin[], point: ModelPoint): boolean {
   return pins.some((pin) => coincident(pin, point));
 }
 

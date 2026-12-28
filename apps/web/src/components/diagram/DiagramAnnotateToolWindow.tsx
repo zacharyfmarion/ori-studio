@@ -46,7 +46,11 @@ export const DiagramAnnotateToolWindow = memo(function DiagramAnnotateToolWindow
       ariaLabel={t('panels:diagram.annotate.toolWindowLabel', 'Annotate tool instructions')}
       inside
     >
-      <ToolHintInstructions heading={instructions} intro={hint.instructions} items={hint.modifiers} />
+      <ToolHintInstructions
+        heading={instructions}
+        intro={hint.instructions}
+        items={hint.modifiers}
+      />
       <DiagramAnnotateToolParameters tool={tool} />
     </ToolHintWindow>
   );

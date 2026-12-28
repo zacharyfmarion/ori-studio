@@ -6,7 +6,9 @@ import type { SendToEditButtonModel } from '../../designKinds/sendToEditActions'
 const menu = vi.hoisted(() => ({ handleMenuAction: vi.fn(async () => true) }));
 vi.mock('../../commands/menuActions', () => ({ handleMenuAction: menu.handleMenuAction }));
 
-const capability = vi.hoisted(() => ({ value: { enabled: true, visible: true, label: 'Send to Edit', reason: 'Send it' } }));
+const capability = vi.hoisted(() => ({
+  value: { enabled: true, visible: true, label: 'Send to Edit', reason: 'Send it' },
+}));
 vi.mock('../../store/workspaceStore/useWorkspaceCapabilities', () => ({
   useWorkspaceCapabilities: () => ({ 'fold.send-to-edit': capability.value }),
 }));
@@ -41,15 +43,15 @@ afterEach(() => {
 
 describe('Fold’s io verbs beside the menu', () => {
   it('dispatch the action catalog’s io commands as their menu ids', () => {
+    FOLD_IO_ACTION_DEPS.drawPattern();
     FOLD_IO_ACTION_DEPS.importCp();
     FOLD_IO_ACTION_DEPS.sendToEdit();
-    FOLD_IO_ACTION_DEPS.exportFold();
-    FOLD_IO_ACTION_DEPS.exportSteps();
+    FOLD_IO_ACTION_DEPS.export();
     expect(menu.handleMenuAction.mock.calls).toEqual([
+      ['fold.draw-pattern'],
       ['fold.import-cp'],
       ['fold.send-to-edit'],
-      ['fold.export-fold'],
-      ['fold.export-steps'],
+      ['fold.export'],
     ]);
   });
 
@@ -63,16 +65,31 @@ describe('Fold’s io verbs beside the menu', () => {
   });
 
   it('say why Send to Edit is disabled, as the menu row does', () => {
-    capability.value = { enabled: false, visible: true, label: 'Send to Edit', reason: 'Fold a step first' };
+    capability.value = {
+      enabled: false,
+      visible: true,
+      label: 'Send to Edit',
+      reason: 'Fold a step first',
+    };
     act(() => root.render(<Probe />));
     expect(seen.model).toMatchObject({ disabled: true, title: 'Fold a step first' });
   });
 
   it('take the catalog’s gate too, and say its reason: a path still folding or broken is not one the store knows', () => {
     capability.value = { enabled: true, visible: true, label: 'Send to Edit', reason: 'Send it' };
-    act(() => root.render(<Probe command={{ disabled: true, hint: 'A step on this path no longer folds.' }} />));
-    expect(seen.model).toMatchObject({ disabled: true, title: 'A step on this path no longer folds.' });
+    act(() =>
+      root.render(
+        <Probe command={{ disabled: true, hint: 'A step on this path no longer folds.' }} />
+      )
+    );
+    expect(seen.model).toMatchObject({
+      disabled: true,
+      title: 'A step on this path no longer folds.',
+    });
     act(() => root.render(<Probe command={{ disabled: false }} />));
-    expect(seen.model).toMatchObject({ disabled: false, title: 'Send the active step’s crease pattern to the Edit canvas' });
+    expect(seen.model).toMatchObject({
+      disabled: false,
+      title: 'Send the active step’s crease pattern to the Edit canvas',
+    });
   });
 });

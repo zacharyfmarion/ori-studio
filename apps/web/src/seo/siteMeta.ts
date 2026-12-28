@@ -41,8 +41,11 @@ export const SITE_DESCRIPTION =
   'patterns, design from a tree structure or a box-pleating grid, and fold the result in ' +
   'the simulator. Runs in your browser, or as a desktop app for macOS, Windows and Linux.';
 
-/** The social card. 1200×630 is what every platform asks for. */
-export const SITE_OG_IMAGE = `${SITE_ORIGIN}/og-default.png`;
+/**
+ * The social card, drawn by `scripts/generate-og-card.mjs`. 1200×630 is what every platform
+ * asks for. A new picture needs a new file name: they keep the one they have for a URL.
+ */
+export const SITE_OG_IMAGE = `${SITE_ORIGIN}/og-penguin.png`;
 
 /** Absolute URL for a site-relative path. */
 export function siteUrl(path: string): string {

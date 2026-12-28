@@ -1,10 +1,12 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { MenuContent } from '../../components/ui/Menu';
 import { FloatingToolbar } from '../../components/ui/FloatingToolbar';
 import { resolveCpViewportCanvas } from '../cpViewportCanvas';
+import { Button } from '../../components/ui/Button';
 import { IconButton } from '../../components/ui/IconButton';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/Tooltip';
 import { MenuIconButton } from '../../components/ui/MenuIconButton';
 import { ContextMenuItems } from '../../components/ui/ContextMenu';
 import type { ContextMenuItem } from '../../components/ui/contextMenuTypes';
@@ -18,20 +20,61 @@ import {
 } from './foldedFigureActions';
 import { foldedFigureActionIconNode } from './foldedFigureActionIcons';
 import { choiceMenuItems, styleMenuItems } from './foldedFigureMenuItems';
+import { foldedSolutionCursorVersion, subscribeFoldedSolutionCursor } from './foldedSolutionCursor';
+import { useFoldedFigureSpreadReachVersion } from './foldedFigureSpreadReach';
+import { useHeldFaceRow } from '../held/useHeldFaceRow';
 import type { OristudioCpFoldedFigureEntry } from '../../engine/oristudioCpTypes';
 import { ToolbarSeparator } from '../../components/ui/Toolbar';
 
+/**
+ * One verb as a button: its icon, named by its label, or — for a verb no
+ * glyph says (Layer order…) — its word. While it cannot act, its tooltip says
+ * why, when the catalog says (`ControlVerb.hint`). A verb that turns
+ * something on and off (Hold still) is drawn pressed while it is on.
+ */
 function CommandButton({ action }: { action: FoldedFigureCommand }) {
+  const icon = foldedFigureActionIconNode(action.icon);
+  const why = action.disabled ? action.hint : undefined;
+  if (icon === null) return <WordButton action={action} why={why} />;
   return (
     <IconButton
       size="sm"
       variant="toolbar"
-      title={action.label}
+      aria-label={action.label}
+      title={why ?? action.label}
       disabled={action.disabled}
+      isActive={action.pressed}
+      aria-pressed={action.pressed}
       onClick={action.run}
     >
-      {foldedFigureActionIconNode(action.icon)}
+      {icon}
     </IconButton>
+  );
+}
+
+/**
+ * A verb drawn as its word, in the bar's own control: `Button` small and
+ * secondary, as the toolbar variant of `IconButton` is. Refused rather than
+ * disabled while it cannot act, so its tooltip still says why on a hover or a
+ * focus, and a press does nothing.
+ */
+function WordButton({ action, why }: { action: FoldedFigureCommand; why: string | undefined }) {
+  const button = (
+    <Button
+      size="sm"
+      variant="secondary"
+      aria-disabled={action.disabled || undefined}
+      onClick={action.disabled ? undefined : action.run}
+    >
+      {action.label}
+    </Button>
+  );
+  if (!why) return button;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{button}</TooltipTrigger>
+      <TooltipContent>{why}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -52,7 +95,11 @@ function NoticeChip({ action }: { action: FoldedFigureNoteAction }) {
   );
   if (!action.run) {
     return (
-      <span className="cp-folded-figure-toolbar__notice" data-tone={notice.tone} title={notice.detail}>
+      <span
+        className="cp-folded-figure-toolbar__notice"
+        data-tone={notice.tone}
+        title={notice.detail}
+      >
         {content}
       </span>
     );
@@ -98,13 +145,7 @@ function ToolbarMenu({
   return (
     <DropdownMenu.Root modal={false}>
       <MenuIconButton label={label} icon={icon} disabled={disabled} />
-      <MenuContent
-        side="bottom"
-        align="start"
-        sideOffset={6}
-        collisionPadding={8}
-        loop
-      >
+      <MenuContent side="bottom" align="start" sideOffset={6} collisionPadding={8} loop>
         <ContextMenuItems items={items} />
       </MenuContent>
     </DropdownMenu.Root>
@@ -112,8 +153,8 @@ function ToolbarMenu({
 }
 
 /**
- * Floating actions for the selected folded figure: flip, style, another
- * solution, refold (when stale), export, duplicate, and delete. Hovers above the
+ * Floating actions for the selected folded figure: flip, hold still, style, another
+ * solution, layer order, refold (when stale), export, duplicate, and delete. Hovers above the
  * figure via {@link FloatingToolbar}, mirroring {@link CpImageInspector}.
  *
  * Items come from {@link buildFoldedFigureActions}, which the right-click menu
@@ -137,13 +178,33 @@ export function CpFoldedFigureToolbar({
   deps: Omit<FoldedFigureActionDeps, 't'>;
 }) {
   const { t } = useTranslation();
-  const box = useMemo(() => foldedFigureBox(figure), [figure]);
+  // A spread figure's box takes its spread in once it is drawn.
+  const spreadReach = useFoldedFigureSpreadReachVersion();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the reach is read through the box
+  const box = useMemo(() => foldedFigureBox(figure), [figure, spreadReach]);
   // Subscribed in this small component (not the panel) so the toolbar tracks the
   // camera live; see useCanvasObjectAnchor.
   const anchorRect = useCanvasObjectAnchor(box, 'user', container);
+  // A constrained figure's Another solution waits at its last solution, which
+  // its solutions cursor learns without the figure changing.
+  const cursorVersion = useSyncExternalStore(
+    subscribeFoldedSolutionCursor,
+    foldedSolutionCursorVersion
+  );
+  // Hold still waits on the figure's sheet and is pressed while its pick is
+  // armed, both of which move without the figure changing.
+  const held = useHeldFaceRow(figure);
   const actions = useMemo(
-    () => buildFoldedFigureActions(figure, { ...deps, t }),
-    [figure, deps, t]
+    () =>
+      buildFoldedFigureActions(figure, {
+        ...deps,
+        t,
+        heldFace: () => held.row,
+        holdingStill: () => held.picking,
+      }),
+    // The cursor's version is read by the catalog through `foldedSolutionPlace`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [figure, deps, t, cursorVersion, held]
   );
 
   // A figure that draws nothing (still folding, errored, empty) has no box to

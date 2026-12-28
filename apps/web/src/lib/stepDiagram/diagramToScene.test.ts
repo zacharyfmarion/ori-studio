@@ -96,7 +96,10 @@ describe('diagramToScene', () => {
       [{ kind: 'line', from: [50, 50 - half], to: [50, 50 + half], style: 'crease' }],
       COLORS,
       1,
-      { sheet: { width: 100, height: 100, centre: [50, 50] }, creases: { showAux: true, erode: 0.1 } }
+      {
+        sheet: { width: 100, height: 100, centre: [50, 50] },
+        creases: { showAux: true, erode: 0.1 },
+      }
     );
     expect(near(upright.strokes!.a.slice(0, 2))).toEqual([50, Number((50 - half).toFixed(3))]);
   });
@@ -143,7 +146,11 @@ describe('diagramToScene, a line in the arrow’s pen', () => {
     expect(scene.strokes?.count).toBe(3);
     expect(near(scene.strokes!.a)).toEqual([-0.5, 0.5, 0, 0.5, 1, 0.5]);
     expect(near(scene.strokes!.b)).toEqual([0, 0.5, 1, 0.5, 1.5, 0.5]);
-    expect([0, 1, 2].map((i) => inkOf(scene, i))).toEqual([near(GROUND), near(ARROW), near(GROUND)]);
+    expect([0, 1, 2].map((i) => inkOf(scene, i))).toEqual([
+      near(GROUND),
+      near(ARROW),
+      near(GROUND),
+    ]);
     // Every piece is the same pen, dashing on from where the last one stopped.
     const slot = diagramDashSlot('arrow');
     expect(Array.from(scene.strokes!.dashSlot!)).toEqual([slot, slot, slot]);

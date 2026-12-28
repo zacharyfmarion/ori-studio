@@ -89,7 +89,10 @@ export function toolHintPlacement(
   // seam *is* the app's right edge, which would put most of the window past it.
   const maxLeft = windowSize.width - EDGE_GUARD - width;
   const left = Math.min(
-    Math.max(inside ? anchor.right - TOOL_HINT_INSET - width : anchor.right - TOOL_HINT_OVERHANG, EDGE_GUARD),
+    Math.max(
+      inside ? anchor.right - TOOL_HINT_INSET - width : anchor.right - TOOL_HINT_OVERHANG,
+      EDGE_GUARD
+    ),
     maxLeft
   );
 
@@ -107,9 +110,7 @@ export function toolHintPlacement(
     obstacle !== null &&
     left < obstacle.right &&
     left + width > obstacle.left;
-  const cleared = overlapsHorizontally
-    ? windowSize.height - obstacle.top + OBSTACLE_GAP
-    : flush;
+  const cleared = overlapsHorizontally ? windowSize.height - obstacle.top + OBSTACLE_GAP : flush;
 
   const bottom = Math.max(cleared, EDGE_GUARD);
 

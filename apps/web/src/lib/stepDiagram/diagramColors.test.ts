@@ -8,7 +8,13 @@ import {
 } from './diagramColors';
 
 const hex = ([r, g, b]: readonly number[]): string =>
-  `#${[r, g, b].map((c) => Math.round(c * 255).toString(16).padStart(2, '0')).join('')}`;
+  `#${[r, g, b]
+    .map((c) =>
+      Math.round(c * 255)
+        .toString(16)
+        .padStart(2, '0')
+    )
+    .join('')}`;
 
 const mounted: Element[] = [];
 
@@ -92,7 +98,9 @@ describe('diagramInkColors', () => {
   // sets it the stylesheet falls back to the edge's ink, and so does this.
   it('draws the arrow in the arrow pen’s token, and in the edge’s where nothing sets it', () => {
     const element = scoped({ '--fold-border': '#102030' });
-    expect(hex(diagramInkColors(element, { '--references-arrow': '#405060' }).arrow)).toBe('#405060');
+    expect(hex(diagramInkColors(element, { '--references-arrow': '#405060' }).arrow)).toBe(
+      '#405060'
+    );
     element.setAttribute('style', '--fold-border: #102030; --references-arrow: #506070');
     expect(hex(diagramInkColors(element).arrow)).toBe('#506070');
     element.setAttribute('style', '--fold-border: #102030');
@@ -102,15 +110,13 @@ describe('diagramInkColors', () => {
 
   it('takes the crease alpha as a value when the style sets it, like the inks', () => {
     const element = scoped({});
-    expect(diagramInkColors(element, { '--references-crease-alpha': '0.25' }).crease[3]).toBeCloseTo(
-      0.25,
-      9
-    );
+    expect(
+      diagramInkColors(element, { '--references-crease-alpha': '0.25' }).crease[3]
+    ).toBeCloseTo(0.25, 9);
     // One it cannot read as a number falls through to the DOM.
-    expect(diagramInkColors(element, { '--references-crease-alpha': 'thick' }).crease[3]).toBeCloseTo(
-      0.5,
-      9
-    );
+    expect(
+      diagramInkColors(element, { '--references-crease-alpha': 'thick' }).crease[3]
+    ).toBeCloseTo(0.5, 9);
   });
 });
 

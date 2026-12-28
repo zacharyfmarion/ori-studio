@@ -310,7 +310,10 @@ describe('ensureReferencesFrames', () => {
       ]),
     } as OristudioCpDocumentState);
     expect(frames?.analysis.components).toHaveLength(1);
-    expect(frames?.analysis.components[0]).toMatchObject({ is_fallback: true, segment_indices: [1] });
+    expect(frames?.analysis.components[0]).toMatchObject({
+      is_fallback: true,
+      segment_indices: [1],
+    });
     expect(frames?.analysis.warnings).toEqual([
       { kind: 'no_border_fallback', paper: [-200, -200, 200, 200] },
       { kind: 'non_finite_segments', count: 1 },

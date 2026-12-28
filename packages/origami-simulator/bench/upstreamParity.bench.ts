@@ -28,7 +28,10 @@ interface Divergence {
   note?: string;
 }
 
-function compare(ours: Float32Array, theirs: Float32Array): { maxAbs: number; meanAbs: number; scale: number } {
+function compare(
+  ours: Float32Array,
+  theirs: Float32Array
+): { maxAbs: number; meanAbs: number; scale: number } {
   const n = Math.min(ours.length, theirs.length);
   let maxAbs = 0;
   let total = 0;

@@ -1,16 +1,17 @@
 # Fold regressions
 
 One small Ori Studio project per bug fixed in the Fold workspace for its
-launch (2026-10-21). Each is the shortest fold sequence that showed its bug,
-built from scratch: every op written by hand, each axiom's root and each
-step's fingerprint the engine's, saved as the app saves a project. None is a
-user's model. Every step's `note` says what it folds.
+launch (2026-10-21). Each is the shortest fold sequence that showed its bug.
+Most are built from scratch: every op written by hand, each axiom's root and
+each step's fingerprint the engine's, saved as the app saves a project. A few
+are bug reports folded in the app and saved from it, with a title and notes
+added. None is a user's model. Every step's `note` says what it folds.
 
 `apps/web/src/fold/document/foldRegressions.wasm.test.ts` opens each file as
 the app reads a project, replays every step to its stored fingerprint, and
 asserts the fixed behaviour on the replayed states.
-`apps/web/src/fold/canvas/foldRegressionFlows.wasm.test.tsx` makes the ghost
-precrease through the tools, clicks and all.
+`apps/web/src/fold/canvas/foldRegressionFlows.wasm.test.tsx` recreates the ghost
+precrease and the folded-corner rabbit ear through the canvas tools.
 
 - `ghost-precrease.osf`: a precrease of a flap's corner where the corner lies
   on the corner of the layer under it, which shows past the flap. Clicked on
@@ -20,6 +21,11 @@ precrease through the tools, clicks and all.
   paper on top. With it, f187366ad marks on the crease pattern the point a
   click would take, before the click, and 8f0f4488e has the refusal offer
   "Use the point on the moving flap" when that lands.
+- `rabbit-ear-folded-corner.osf` reproduces a rabbit ear on the top layer of a
+  corner folded to the center of a precreased square. The tool used to hold
+  the loose flap still and turn over the body. The canvas test picks the same
+  triangle and hinge, then checks the four panels of the ear land above the
+  backing and every uncut face keeps its position and facing.
 - `tuck-target-layer.osf`: a mountain fold of a book's top corner tucked into
   its pocket against the back layer, a precrease lying on the fold line and
   splitting that layer. Refused (as "More flaps would move" from the tool,
@@ -54,6 +60,32 @@ precrease through the tools, clicks and all.
   `apps/web/src/fold/repeat/repeatVerification.ts`; more cases in
   `repeatHeldGauge.wasm.test.ts` beside it). Built by a script over the
   engine on 2026-10-25.
+- `repeat-diagonal-precrease.osf`: a precrease along the diagonal y = x,
+  folded in the app and saved as a bug report (2026-11-26). Repeated across
+  the vertical or horizontal center line, its mirror is the other diagonal,
+  which Repeat refused as "The spot the mirrored fold picks is not inside a
+  layer on the moving side" (`witness_not_in_face`). A mirrored step names
+  the layer it folds by the mirror of the source flap's witness, the middle
+  of the half the precrease folded. That middle lies on the other diagonal,
+  and the mirror takes the other diagonal onto the one just precreased: a
+  crease, where no one layer lies. Fixed by taking, when the mirrored
+  witness lands on a crease of the paper the mirror folds, the middle of the
+  largest part of the mirrored half that one face holds (`mirroredWitness`
+  in `apps/web/src/fold/repeat/repeatGeometry.ts`). A book fold repeated
+  across a diagonal failed the same way (`repeat.wasm.test.ts`).
+- `repeat-after-repeat.osf`: both diagonals precreased, the bottom right
+  corner folded onto the center along x − y = 1/2, and that fold repeated
+  across the diagonal y = x, to the top left corner. With the Repeat on
+  screen, Repeat took the Repeat itself as its range, which it never
+  mirrors (`repeat_unsupported`), so the corners left could not be folded
+  alike. With no start chosen, a Repeat on screen now ranges over the steps
+  it repeated (`repeatRange` in `apps/web/src/fold/repeat/repeatRange.ts`):
+  here the corner fold, which lands again across either center line, the
+  bottom left or the top right corner onto the center.
+  `apps/web/src/fold/repeat/repeatAfterRepeat.wasm.test.ts` prepares both
+  and refuses the diagonals; `useFoldRepeatTool.wasm.test.tsx` beside it
+  folds the two corners left through the tool. Folded in the app on
+  2026-11-26.
 - `unfold-to-after-import.osf`: a diagonal precrease and a fold in half,
   then an Import CP of the half fold alone, which drops the diagonal; a fold
   in half the other way; and Unfold to step back to the import. The unfold
@@ -92,9 +124,21 @@ precrease through the tools, clicks and all.
   Folding the bottom-right corner up along x - y = 9/16 lands across both
   sides, three ways each (under both of a side's flaps, between them, or on
   top): nine orders. The chooser builds its list from tuck recipes, each of
-  which pins one side, so it lists six and never both sides between. A
+  which pins one side, so it listed six and never both sides between. Since
+  2026-11-23 a tuck whose strict reading has no order reads a layer's side of
+  its target only where they meet together, and the recipe against a layer
+  between each side's flaps lands: seven, both sides between among them. A
   listing of every flat stacking (fold-launch/solved-orders) was reverted for
   the launch: it also offered stackings a fold cannot reach by moving.
-  `apps/web/src/fold/orders/independentSidesOrders.wasm.test.ts` checks the six
+  `apps/web/src/fold/orders/independentSidesOrders.wasm.test.ts` checks the seven
   today and holds the nine as an expected failure until each side's reachable
   orders are combined. Built by a script over the engine on 2026-10-21.
+- `collapse-person-step-28.osf`: the owner's own model, the one real file he
+  allowed as a fixture (2026-11-26): its fold sequence through step 28, an
+  Import CP that collapses the paper along creases it already has, with one
+  short line the Import CP drew. The Edit document and the diagrams are left
+  out; the step replays from its stored pattern.
+  `apps/web/src/fold/creaseCollapse/creaseCollapse.wasm.test.ts` makes the
+  missing line with a Precrease and the rest with a Collapse, and checks the
+  Collapse lands the same paper as the Import CP: every folded line, and the
+  same layers at every cell.

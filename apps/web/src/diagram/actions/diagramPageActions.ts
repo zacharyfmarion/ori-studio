@@ -56,7 +56,11 @@ export function buildDiagramPageActions(
     'panels:diagram.actions.readOnlyHint',
     'This diagram was made with a newer Ori Studio and opens read-only'
   );
-  const command = (id: DiagramPageActionId, label: string, run: () => void): DiagramPageCommand => ({
+  const command = (
+    id: DiagramPageActionId,
+    label: string,
+    run: () => void
+  ): DiagramPageCommand => ({
     kind: 'command',
     id,
     label,
@@ -66,6 +70,10 @@ export function buildDiagramPageActions(
   });
   return [
     command('repack-page', t('panels:diagram.packing.repackPage', 'Re-pack Page'), deps.repackPage),
-    command('repack-all', t('panels:diagram.packing.repackAll', 'Re-pack All Pages'), deps.repackAll),
+    command(
+      'repack-all',
+      t('panels:diagram.packing.repackAll', 'Re-pack All Pages'),
+      deps.repackAll
+    ),
   ];
 }

@@ -58,12 +58,20 @@ export function loadFixturePool(repoRoot: string): { pool: FixtureResult[]; dirs
     const dir = resolve(repoRoot, relative);
     if (!existsSync(dir)) continue;
     dirs.push(relative);
-    for (const name of readdirSync(dir).filter((entry) => entry.endsWith('.json')).sort()) {
+    for (const name of readdirSync(dir)
+      .filter((entry) => entry.endsWith('.json'))
+      .sort()) {
       try {
-        const bundle = JSON.parse(readFileSync(resolve(dir, name), 'utf8')) as { results?: unknown };
+        const bundle = JSON.parse(readFileSync(resolve(dir, name), 'utf8')) as {
+          results?: unknown;
+        };
         if (!Array.isArray(bundle.results)) continue;
         for (const entry of bundle.results) {
-          if (entry && typeof entry === 'object' && typeof (entry as FixtureResult).tiling_id === 'number') {
+          if (
+            entry &&
+            typeof entry === 'object' &&
+            typeof (entry as FixtureResult).tiling_id === 'number'
+          ) {
             pool.push(entry as FixtureResult);
           }
         }
@@ -171,10 +179,15 @@ export function exploriMock(repoRoot: string): Plugin {
         }
         void readBody(req)
           .then((text) => {
-            const payload = JSON.parse(text) as Partial<RankedQuery> & { db_configs?: RankedQuery['dbConfigs'] };
+            const payload = JSON.parse(text) as Partial<RankedQuery> & {
+              db_configs?: RankedQuery['dbConfigs'];
+            };
             const tree = payload.tree;
             if (!tree || !Array.isArray(tree.nodes) || !Array.isArray(tree.edges)) {
-              sendJson(res, 400, { code: 'invalid_tree', error: 'The query needs a tree with nodes and edges.' });
+              sendJson(res, 400, {
+                code: 'invalid_tree',
+                error: 'The query needs a tree with nodes and edges.',
+              });
               return;
             }
             const ranked = rankFixtures(pool, {
@@ -183,7 +196,9 @@ export function exploriMock(repoRoot: string): Plugin {
               n: typeof payload.n === 'number' ? payload.n : 5,
             });
             if (ranked.fellBack) {
-              log.info('  ➜  explori:  MOCK — no fixture for the requested databases; answering from the whole pool');
+              log.info(
+                '  ➜  explori:  MOCK — no fixture for the requested databases; answering from the whole pool'
+              );
             }
             setTimeout(() => {
               sendJson(res, 200, {
@@ -193,7 +208,9 @@ export function exploriMock(repoRoot: string): Plugin {
               });
             }, DELAY_MS);
           })
-          .catch(() => sendJson(res, 400, { code: 'invalid_body', error: 'Expected a JSON body.' }));
+          .catch(() =>
+            sendJson(res, 400, { code: 'invalid_body', error: 'Expected a JSON body.' })
+          );
       });
 
       server.middlewares.use('/api/explori/tiling', (req, res) => {
@@ -208,7 +225,10 @@ export function exploriMock(repoRoot: string): Plugin {
           sendJson(res, 404, { code: 'not_found', error: 'No such tiling in the local fixtures.' });
           return;
         }
-        sendJson(res, 200, { query_id: `mock:${Date.now()}`, results: [{ ...found, rank: 1, distance: 0 }] });
+        sendJson(res, 200, {
+          query_id: `mock:${Date.now()}`,
+          results: [{ ...found, rank: 1, distance: 0 }],
+        });
       });
     },
   };

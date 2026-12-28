@@ -1,4 +1,4 @@
-import { withFoldCursor } from '../../../fold/document/foldReaderState';
+import { foldReaderAtTip, withFoldCursor } from '../../../fold/document/foldReaderState';
 import {
   createFoldSequence,
   type FoldOpKind,
@@ -27,7 +27,10 @@ const STEP_LABELS: Record<FoldOpKind, string> = {
   refold: 'Refold',
   turn: 'Turn over',
   rotate: 'Rotate',
+  'rotate-3d': 'Rotate in 3D',
   'cp-jump': 'Import crease pattern',
+  'adjust-order': 'Adjust order',
+  collapse: 'Collapse',
   // Compound folds (plan D4), one block per family.
   'inside-reverse': 'Inside reverse fold',
   'outside-reverse': 'Outside reverse fold',
@@ -60,13 +63,18 @@ const STEP_LABELS: Record<FoldOpKind, string> = {
  * (`foldReaderAfter`).
  */
 export const createFoldSlice: WorkspaceSliceCreator<FoldSlice> = (set, get) => {
-  const documentHistory = createProjectDocumentHistory<WorkspaceState, FoldSequences, FoldSequences>({
+  const documentHistory = createProjectDocumentHistory<
+    WorkspaceState,
+    FoldSequences,
+    FoldSequences
+  >({
     get,
     set,
     // No read-only field: each sequence is a newer build's or not on its own (`commitShown`).
     keys: { document: 'foldSequences', history: 'foldHistory', loadId: 'foldLoadId' },
     // A project with none is given the sequence its first edit edits: a square, front up.
-    base: (stored) => (stored.length > 0 ? stored : [{ document: createFoldSequence(), readOnlyRaw: null }]),
+    base: (stored) =>
+      stored.length > 0 ? stored : [{ document: createFoldSequence(), readOnlyRaw: null }],
     discard: discardFoldState,
     // An edit is reconciled as a delete is: an append or an annotation takes
     // nothing away, so it moves nothing; a delete or a change of shape takes
@@ -102,24 +110,42 @@ export const createFoldSlice: WorkspaceSliceCreator<FoldSlice> = (set, get) => {
     );
 
   /** Whether an edit was started against sequences that have since been replaced. */
-  const outlived = (loadId: number | undefined) => loadId !== undefined && loadId !== get().foldLoadId;
+  const outlived = (loadId: number | undefined) =>
+    loadId !== undefined && loadId !== get().foldLoadId;
 
   return {
     ...discardFoldState(),
+    // The session's, not the project's: a load keeps it, as the session ends its insert itself.
+    foldInsertBusy: false,
 
     installFoldSequences: (sequences, reader) =>
-      documentHistory.install({ foldSequences: sequences, foldReader: settledFoldReader(reader, sequences) }),
+      documentHistory.install({
+        foldSequences: sequences,
+        foldReader: settledFoldReader(reader, sequences),
+      }),
 
-    commitFoldStep: (draft, { loadId } = {}) => {
+    commitFoldStep: (draft, { loadId, batch } = {}) => {
       if (outlived(loadId)) return null;
       let stepId: string | null = null;
-      const next = commitShown(STEP_LABELS[draft.op.kind], (document) => {
-        const appended = foldEdits.appendFoldStep(document, draft);
-        stepId = appended?.id ?? null;
-        return appended?.document ?? document;
-      });
+      // A batch's steps are one undo step, as a slider's drag is (`setFoldStepSpread`).
+      const { extend, remember } = documentHistory.session('step-batch', batch);
+      const next = commitShown(
+        STEP_LABELS[draft.op.kind],
+        (document) => {
+          // Only after a step with none after it: anywhere else the step would start a branch,
+          // which no step does (`implementation-plans/fold-insert-step.md`, D7).
+          const activeChild = get().foldReader?.activeChild ?? {};
+          if (foldEdits.foldInsertTarget(document, activeChild, draft.parent).status !== 'append')
+            return document;
+          const appended = foldEdits.appendFoldStep(document, draft);
+          stepId = appended?.id ?? null;
+          return appended?.document ?? document;
+        },
+        extend
+      );
       const shown = next?.[0];
       if (!shown || stepId === null) return null;
+      remember();
       // The step just folded is the one on screen, and the active path runs through it.
       const reader = get().foldReader;
       if (reader) set({ foldReader: withFoldCursor(reader, shown.document, stepId) });
@@ -127,28 +153,58 @@ export const createFoldSlice: WorkspaceSliceCreator<FoldSlice> = (set, get) => {
     },
 
     commitFoldSteps: (parent, entries, loadId) => {
-      if (outlived(loadId) || get().foldReader?.cursor !== parent) return null;
+      const shown = shownFoldSequence(get());
+      const reader = get().foldReader;
+      // Only at the active path's tip: no step starts a branch (`implementation-plans/fold-insert-step.md`, D7).
+      if (outlived(loadId) || !shown || reader?.cursor !== parent) return null;
+      if (!foldReaderAtTip(shown.document, reader)) return null;
       let id: string | null = null;
       const next = commitShown('Repeat on the other side', (document) => {
         const result = foldEdits.appendFoldSteps(document, parent, entries);
         id = result?.id ?? null;
         return result?.document ?? document;
       });
-      const reader = get().foldReader;
-      if (!next?.[0] || !id || !reader) return null;
-      set({ foldReader: withFoldCursor(reader, next[0].document, id) });
+      const after = get().foldReader;
+      if (!next?.[0] || !id || !after) return null;
+      set({ foldReader: withFoldCursor(after, next[0].document, id) });
       return id;
     },
+
+    insertFoldStep: (draft, later, { loadId, id }) => {
+      const shown = shownFoldSequence(get());
+      const reader = get().foldReader;
+      if (outlived(loadId) || !shown || !reader || reader.cursor !== draft.after) return null;
+      const target = foldEdits.foldInsertTarget(shown.document, reader.activeChild, draft.after);
+      if (target.status !== 'insert' || target.before !== draft.before) return null;
+      // The steps it deletes go as Delete step takes them, in the same undo step (D9).
+      const next = commitShown(
+        'Insert step',
+        (document) =>
+          foldEdits.insertFoldStep(document, draft, later, () => id)?.document ?? document
+      );
+      const after = get().foldReader;
+      if (!next?.[0] || !after) return null;
+      // X is the step on screen, and the active path runs through it.
+      set({ foldReader: withFoldCursor(after, next[0].document, id) });
+      return id;
+    },
+
     updateFoldRepeat: (stepId, expected, op, expect, loadId) =>
-      !outlived(loadId) && commitShown('Update Repeat from source', (document) =>
-        foldEdits.updateFoldRepeat(document, stepId, expected, op, expect)) !== null,
+      !outlived(loadId) &&
+      commitShown('Update Repeat from source', (document) =>
+        foldEdits.updateFoldRepeat(document, stepId, expected, op, expect)
+      ) !== null,
 
     updateFoldReturn: (stepId, expected, op, expect, loadId) =>
-      !outlived(loadId) && commitShown('Rebuild unfold', (document) =>
-        foldEdits.updateFoldReturn(document, stepId, expected, op, expect)) !== null,
+      !outlived(loadId) &&
+      commitShown('Rebuild unfold', (document) =>
+        foldEdits.updateFoldReturn(document, stepId, expected, op, expect)
+      ) !== null,
     updateFoldCollapse: (stepId, expected, op, expect, loadId) =>
-      !outlived(loadId) && commitShown('Update Collapse from CP', (document) =>
-        foldEdits.updateFoldCollapse(document, stepId, expected, op, expect)) !== null,
+      !outlived(loadId) &&
+      commitShown('Update Collapse from CP', (document) =>
+        foldEdits.updateFoldCollapse(document, stepId, expected, op, expect)
+      ) !== null,
 
     deleteFoldStep: (stepId) =>
       commitShown('Delete step', (document) => foldEdits.deleteFoldStep(document, stepId)) !== null,
@@ -157,28 +213,42 @@ export const createFoldSlice: WorkspaceSliceCreator<FoldSlice> = (set, get) => {
       if (outlived(loadId)) return false;
       // A drag of one of its sliders is one sitting: one undo step, however many values it passed.
       const { extend, remember } = documentHistory.session(`spread:${stepId}`, session);
-      const next = commitShown('Change spread', (document) => foldEdits.setFoldStepSpread(document, stepId, spread), extend);
+      const next = commitShown(
+        'Change spread',
+        (document) => foldEdits.setFoldStepSpread(document, stepId, spread),
+        extend
+      );
       if (!next) return false;
       remember();
       return true;
     },
 
     setFoldMarks: (stepId, marks) =>
-      commitShown('Change marks', (document) => foldEdits.setFoldMarks(document, stepId, marks)) !== null,
+      commitShown('Change marks', (document) => foldEdits.setFoldMarks(document, stepId, marks)) !==
+      null,
 
     setFoldPaperShape: (shape) =>
-      commitShown('Change paper', (document) => foldEdits.setFoldPaperShape(document, shape)) !== null,
+      commitShown('Change paper', (document) => foldEdits.setFoldPaperShape(document, shape)) !==
+      null,
 
     setFoldPaperStyle: (style) =>
-      commitShown('Change paper style', (document) => foldEdits.setFoldPaperStyle(document, style)) !== null,
+      commitShown('Change paper style', (document) =>
+        foldEdits.setFoldPaperStyle(document, style)
+      ) !== null,
 
     setFoldSequenceTitle: (title) =>
-      commitShown('Rename sequence', (document) => foldEdits.setFoldSequenceTitle(document, title)) !== null,
+      commitShown('Rename sequence', (document) =>
+        foldEdits.setFoldSequenceTitle(document, title)
+      ) !== null,
 
     setFoldStartSide: (startSide) =>
-      commitShown('Change start side', (document) => foldEdits.setFoldStartSide(document, startSide)) !== null,
+      commitShown('Change start side', (document) =>
+        foldEdits.setFoldStartSide(document, startSide)
+      ) !== null,
 
     moveFoldCursor: (stepId) => {
+      // Any move would cancel the insert under way; its own write sets the reader directly.
+      if (get().foldInsertBusy) return false;
       const shown = shownFoldSequence(get());
       const reader = get().foldReader;
       if (!shown || !reader) return false;
@@ -186,6 +256,10 @@ export const createFoldSlice: WorkspaceSliceCreator<FoldSlice> = (set, get) => {
       if (next === reader) return false;
       set({ foldReader: next });
       return true;
+    },
+
+    setFoldInsertBusy: (busy) => {
+      if (get().foldInsertBusy !== busy) set({ foldInsertBusy: busy });
     },
 
     undoFold: () => documentHistory.travel('undo'),

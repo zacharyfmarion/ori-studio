@@ -1,7 +1,7 @@
 /*
- * What Import CP can bring in (FoldImportPicker.tsx): the file drop, the
- * Edit patterns as cards with their creases, and Edit's folded figure
- * as a row.
+ * What Import CP can bring in (FoldImportPicker.tsx), under the file drop
+ * (PatternDropZone): the Edit patterns as cards with their creases, and
+ * Edit's folded figure as a row.
  */
 .picker {
   display: flex;
@@ -9,51 +9,16 @@
   gap: var(--space-4);
 }
 
-.drop {
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-  min-height: 132px;
-  align-content: center;
-  padding: var(--space-4);
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius);
-  background: var(--bg-secondary);
-  color: var(--text-secondary);
-  font: inherit;
-  cursor: pointer;
-}
-
-.drop:hover:not(:disabled),
-.drop[data-dragging] {
-  border-color: var(--accent-primary);
-  background: color-mix(in srgb, var(--accent-primary) 8%, var(--bg-secondary));
-  color: var(--text-primary);
-}
-
-.drop:focus-visible,
 .card:focus-visible,
 .row:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px var(--accent-primary);
 }
 
-.drop:disabled,
 .card:disabled,
 .row:disabled {
   cursor: progress;
   opacity: 0.6;
-}
-
-.dropTitle {
-  color: var(--text-primary);
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-
-.dropHint {
-  color: var(--text-tertiary);
-  font-size: 0.72rem;
 }
 
 .section {

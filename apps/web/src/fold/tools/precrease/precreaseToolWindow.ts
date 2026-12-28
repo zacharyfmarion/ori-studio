@@ -48,16 +48,26 @@ export function extentComplete(extent: FoldExtentWindowView): boolean {
 
 /**
  * The extent control: the whole line, a segment, a pinch — what each creases
- * in its tooltip, and the chosen one's under it while it is part of the line.
+ * in its tooltip, and under it the chosen one's while it is part of the line,
+ * then the key that steps through them (`extentKeyNote`). The key is said
+ * here, under the Fold row, not in the instructions above it: Valley's and
+ * Mountain's Fold angle fills this slot, and switching between them and
+ * Precrease moves nothing above it (`implementation-plans/fold-3d-folds.md`,
+ * "Setting the angle", Where).
  */
 export function extentControl(
   t: TFunction,
   extent: FoldExtentWindowView,
   set: ((mode: FoldExtentMode) => void) | undefined,
   readOnly: boolean,
-  coarse = false
+  host: Pick<FoldExtentHost, 'coarse' | 'keyLabel'> = { coarse: false }
 ): FoldKindChoice<FoldExtentMode> | null {
   if (!set) return null;
+  const { coarse } = host;
+  const notes = [
+    ...(extent.mode === 'whole' ? [] : [foldExtentDescription(t, extent.mode, coarse)]),
+    ...extentKeyNote(t, host),
+  ];
   return {
     label: t('tools:fold.extent.label', 'Extent'),
     value: extent.mode,
@@ -69,19 +79,32 @@ export function extentControl(
       reason: null,
     })),
     disabled: readOnly,
-    note: extent.mode === 'whole' ? null : foldExtentDescription(t, extent.mode, coarse),
+    note: notes.length > 0 ? notes.join(' ') : null,
     set,
   };
 }
 
 /** The key that steps through the extents, said where there is one to press. */
-export function extentKeyNote(t: TFunction, host: FoldExtentHost): string[] {
+export function extentKeyNote(
+  t: TFunction,
+  host: Pick<FoldExtentHost, 'coarse' | 'keyLabel'>
+): string[] {
   const key = host.coarse ? undefined : host.keyLabel?.('fold.cycleExtent');
-  return key ? [t('tools:fold.extent.keyNote', 'Press {{shortcut}} to step through the extents.', { shortcut: key })] : [];
+  return key
+    ? [
+        t('tools:fold.extent.keyNote', 'Press {{shortcut}} to step through the extents.', {
+          shortcut: key,
+        }),
+      ]
+    : [];
 }
 
 /** The clicks along the line, after the line mode's: none for the whole line. */
-export function extentLocateSteps(t: TFunction, extent: FoldExtentWindowView | undefined, coarse = false): string[] {
+export function extentLocateSteps(
+  t: TFunction,
+  extent: FoldExtentWindowView | undefined,
+  coarse = false
+): string[] {
   return extent ? foldExtentSteps(t, extent.mode, coarse) : [];
 }
 
@@ -98,11 +121,18 @@ export function extentPreviewItems(
 ): { along: string[]; current: number | null } | null {
   if (extent.mode === 'whole') return null;
   const along = foldExtentSteps(t, extent.mode, coarse);
-  return { along, current: extentComplete(extent) ? null : Math.min(extent.picked, along.length - 1) };
+  return {
+    along,
+    current: extentComplete(extent) ? null : Math.min(extent.picked, along.length - 1),
+  };
 }
 
 /** What a click along the line snaps to, and the keys that change it: while its points are clicked. */
-export function extentNotes(t: TFunction, extent: FoldExtentWindowView, host: FoldExtentHost): string[] {
+export function extentNotes(
+  t: TFunction,
+  extent: FoldExtentWindowView,
+  host: FoldExtentHost
+): string[] {
   if (extent.mode === 'whole') return [];
   const snap = t(
     'tools:fold.note.along',
@@ -111,14 +141,24 @@ export function extentNotes(t: TFunction, extent: FoldExtentWindowView, host: Fo
   if (host.coarse) return [snap];
   return [
     snap,
-    t('tools:fold.note.freePoint', 'Hold {{modifier}} to put a point down anywhere, without snapping.', {
-      modifier: host.alt,
-    }),
-    ...(extent.picked > 0 ? [t('tools:fold.note.alongBack', 'Esc takes back the last point.')] : []),
+    t(
+      'tools:fold.note.freePoint',
+      'Hold {{modifier}} to put a point down anywhere, without snapping.',
+      {
+        modifier: host.alt,
+      }
+    ),
+    ...(extent.picked > 0
+      ? [t('tools:fold.note.alongBack', 'Esc takes back the last point.')]
+      : []),
   ];
 }
 
 /** The commit's label: a pinch is made by pinching; any other precrease is a precrease. */
-export function extentCommitLabel(t: TFunction, extent: FoldExtentWindowView | undefined, title: string): string {
+export function extentCommitLabel(
+  t: TFunction,
+  extent: FoldExtentWindowView | undefined,
+  title: string
+): string {
   return extent?.mode === 'pinch' ? t('tools:fold.extent.commitPinch', 'Pinch') : title;
 }

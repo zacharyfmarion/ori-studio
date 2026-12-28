@@ -26,7 +26,13 @@ const OPTIONS = [
 function render(value: string, onChange = vi.fn(), disabled = false) {
   act(() =>
     root.render(
-      <OptionCards label="Layout" value={value} options={[...OPTIONS]} onChange={onChange} disabled={disabled} />
+      <OptionCards
+        label="Layout"
+        value={value}
+        options={[...OPTIONS]}
+        onChange={onChange}
+        disabled={disabled}
+      />
     )
   );
   return onChange;

@@ -10,7 +10,10 @@ import type { DiagramStepActionId } from './diagramActions';
  *
  * React-free and store-free, as the step catalog is (`diagramActions.ts`).
  */
-export type DiagramImportWayId = Extract<DiagramStepActionId, 'import-steps' | 'from-references' | 'from-fold'>;
+export type DiagramImportWayId = Extract<
+  DiagramStepActionId,
+  'import-steps' | 'from-references' | 'from-fold'
+>;
 
 export interface DiagramImportWay {
   id: DiagramImportWayId;
@@ -42,13 +45,22 @@ export function diagramImportWays(
       disabled: !patternOpen,
       ...(patternOpen
         ? {}
-        : { hint: t('panels:diagram.actions.noPatternReferencesHint', 'Open a crease pattern in Edit to plan its folds') }),
+        : {
+            hint: t(
+              'panels:diagram.actions.noPatternReferencesHint',
+              'Open a crease pattern in Edit to plan its folds'
+            ),
+          }),
     },
     {
       id: 'from-fold',
       label: t('panels:diagram.fold.fromFold', 'From Fold…'),
       disabled: !foldSteps,
-      ...(foldSteps ? {} : { hint: t('panels:diagram.fold.noStepsHint', 'Fold a step in Fold to take it from there') }),
+      ...(foldSteps
+        ? {}
+        : {
+            hint: t('panels:diagram.fold.noStepsHint', 'Fold a step in Fold to take it from there'),
+          }),
     },
   ];
 }

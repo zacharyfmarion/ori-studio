@@ -6,6 +6,7 @@ import {
 import {
   allowsDirectEntitySelection,
   cpCommandRequiresContextApply,
+  cpCommandRunsWhenPicked,
   creaseClickSelection,
   creaseTransformTool,
   isCircleTangentPointOperation,
@@ -13,13 +14,11 @@ import {
   isLengthenCreaseOperation,
   isLineClickSelectionOperation,
   isLineEraseClickTool,
-  isReflectSelectionOperation,
   isModelAlignedBoxOperation,
   isRestrictedDrawOperation,
   regionSelectionClick,
   toolClickAction,
   isSelectionCircleApplyOperation,
-  isSquareBisectorOperation,
   isTextAnnotationOperation,
   isVariablePointSequenceOperation,
   isWholeDocumentCpCommand,
@@ -39,12 +38,10 @@ describe('operation predicates', () => {
     expect(isLengthenCreaseOperation('CreaseSelect')).toBe(false);
 
     expect(isCreaseToggleMvClickTool('CreaseToggleMv')).toBe(true);
-    expect(isSquareBisectorOperation('SquareBisector')).toBe(true);
     expect(isLineEraseClickTool('LineSegmentDelete')).toBe(true);
     expect(allowsDirectEntitySelection('CreaseSelect')).toBe(true);
     expect(allowsDirectEntitySelection('CreaseUnselect')).toBe(false);
     expect(isRestrictedDrawOperation('DrawCreaseRestricted')).toBe(true);
-    expect(isReflectSelectionOperation('DrawCreaseSymmetric')).toBe(true);
     expect(isVariablePointSequenceOperation('VoronoiCreate')).toBe(true);
     expect(isTextAnnotationOperation('Text')).toBe(true);
     expect(isCircleTangentPointOperation('CircleDrawTangentLine')).toBe(true);
@@ -63,7 +60,7 @@ describe('operation predicates', () => {
 
   it('null / undefined operation ids never match', () => {
     expect(isLineClickSelectionOperation(null)).toBe(false);
-    expect(isSquareBisectorOperation(undefined)).toBe(false);
+    expect(isCreaseToggleMvClickTool(undefined)).toBe(false);
   });
 
   it('isSelectionCircleApplyOperation covers the four selection-circle ops', () => {
@@ -94,11 +91,8 @@ describe('lineColorMatchesCustomType', () => {
 });
 
 describe('shouldPreferPointSnapForStep', () => {
-  const cmd = (
-    operationId: string,
-    toolSteps?: string[]
-  ): OristudioCpCommandDefinition =>
-    ({ operationId, toolSteps } as unknown as OristudioCpCommandDefinition);
+  const cmd = (operationId: string, toolSteps?: string[]): OristudioCpCommandDefinition =>
+    ({ operationId, toolSteps }) as unknown as OristudioCpCommandDefinition;
 
   it('symmetric-draw axes always prefer points', () => {
     expect(shouldPreferPointSnapForStep(cmd('DrawCreaseSymmetric'), 0)).toBe(true);
@@ -143,32 +137,22 @@ describe('regionSelectionClick', () => {
 
 describe('creaseClickSelection', () => {
   it('answers with the armed region tool’s direction', () => {
-    expect(
-      creaseClickSelection({ activeOperationId: 'CreaseSelect', phase: 'active' }, 0, 0)
-    ).toBe('select');
-    expect(
-      creaseClickSelection({ activeOperationId: 'SelectLasso', phase: 'active' }, 0, 0)
-    ).toBe('select');
-    expect(
-      creaseClickSelection({ activeOperationId: 'UnselectLasso', phase: 'active' }, 0, 0)
-    ).toBe('unselect');
+    expect(creaseClickSelection({ activeOperationId: 'CreaseSelect', phase: 'active' })).toBe(
+      'select'
+    );
+    expect(creaseClickSelection({ activeOperationId: 'SelectLasso', phase: 'active' })).toBe(
+      'select'
+    );
+    expect(creaseClickSelection({ activeOperationId: 'UnselectLasso', phase: 'active' })).toBe(
+      'unselect'
+    );
   });
 
-  it('is null with no region tool armed, or one mid-sequence', () => {
-    // A pending point or path means a tool is collecting input, and the click
-    // belongs to that rather than to the selection.
+  it('is null with no region tool armed', () => {
     expect(
-      creaseClickSelection({ activeOperationId: 'CreaseSelect', phase: 'active' }, 1, 0)
+      creaseClickSelection({ activeOperationId: 'DrawCreaseFree', phase: 'active' })
     ).toBeNull();
-    expect(
-      creaseClickSelection({ activeOperationId: 'SelectLasso', phase: 'active' }, 0, 1)
-    ).toBeNull();
-    expect(
-      creaseClickSelection({ activeOperationId: 'DrawCreaseFree', phase: 'active' }, 0, 0)
-    ).toBeNull();
-    expect(
-      creaseClickSelection({ activeOperationId: 'CreaseSelect', phase: 'idle' }, 0, 0)
-    ).toBeNull();
+    expect(creaseClickSelection({ activeOperationId: 'CreaseSelect', phase: 'idle' })).toBeNull();
   });
 });
 
@@ -229,6 +213,31 @@ describe('cpCommandRequiresContextApply', () => {
   });
 });
 
+describe('cpCommandRunsWhenPicked', () => {
+  it('holds for a verb that says all it needs, on the selection or the document', () => {
+    for (const op of ['CreaseMakeMountain', 'CreaseMakeUnassigned', 'Fix1'] as const) {
+      expect(cpCommandRunsWhenPicked(cpCommandByOperation(op)!)).toBe(true);
+    }
+  });
+
+  it('does not hold while a value, a canvas step or an Apply is still to come', () => {
+    for (const op of [
+      'CreaseSetFoldAngle',
+      'CreaseSetDirectionHint',
+      'DrawCreaseFree',
+      'ReplaceLineTypeSelect',
+    ] as const) {
+      expect(cpCommandRunsWhenPicked(cpCommandByOperation(op)!)).toBe(false);
+    }
+  });
+
+  it('adds no Apply button to the tools whose window sets the value', () => {
+    for (const op of ['CreaseSetFoldAngle', 'CreaseSetDirectionHint'] as const) {
+      expect(cpCommandRequiresContextApply(cpCommandByOperation(op)!)).toBe(false);
+    }
+  });
+});
+
 describe('isWholeDocumentCpCommand', () => {
   it('holds for repairs and checks that take no input at all', () => {
     for (const op of ['Fix1', 'Fix2', 'Check1', 'CheckCamv', 'OrganizeCircles'] as const) {
@@ -238,9 +247,9 @@ describe('isWholeDocumentCpCommand', () => {
 
   it('holds for both delete-extra-vertices sweeps', () => {
     expect(isWholeDocumentCpCommand(cpCommandByOperation('DeleteExtraVertices')!)).toBe(true);
-    expect(
-      isWholeDocumentCpCommand(cpCommandByOperation('DeleteExtraVerticesIgnoreColor')!)
-    ).toBe(true);
+    expect(isWholeDocumentCpCommand(cpCommandByOperation('DeleteExtraVerticesIgnoreColor')!)).toBe(
+      true
+    );
   });
 
   it('is false for tools the canvas has to stay armed with', () => {
@@ -255,21 +264,25 @@ describe('isWholeDocumentCpCommand', () => {
 });
 
 describe('snapsToCreaseCrossings', () => {
-  it('covers Insert vertex, whose click has to land on the junction itself', () => {
-    expect(snapsToCreaseCrossings('VertexInsertOnCreases')).toBe(true);
+  it('covers the tools that put a point somewhere', () => {
+    const placing = ['VertexInsertOnCreases', 'DrawCreaseFree', 'VertexMove', 'CreaseMove'];
+    expect(placing.filter((id) => !snapsToCreaseCrossings(id))).toEqual([]);
+    expect(snapsToCreaseCrossings(null)).toBe(true);
+    expect(snapsToCreaseCrossings(undefined)).toBe(true);
   });
 
   /**
-   * The ordinary point snap is Oriedita's. Widening it for the tools that draw
-   * would be a divergence from upstream nobody asked for, so the list stays one
-   * operation long — including for Draw point, which looks like the same gesture
-   * and is a different operation.
+   * The kernel looks for the vertex nearest the point it is handed, so a
+   * crossing beside the one that was clicked could have it take another.
    */
-  it('leaves every drawing tool on Oriedita\'s own point snap', () => {
-    expect(snapsToCreaseCrossings('DrawPoint')).toBe(false);
-    expect(snapsToCreaseCrossings('DrawCreaseFree')).toBe(false);
-    expect(snapsToCreaseCrossings('DeletePoint')).toBe(false);
-    expect(snapsToCreaseCrossings(null)).toBe(false);
-    expect(snapsToCreaseCrossings(undefined)).toBe(false);
+  it('leaves a tool that picks a vertex to real ones', () => {
+    const picking = ['DeletePoint', 'VertexMakeAngularlyFlatFoldable', 'PropagateFoldAngles'];
+    expect(picking.filter(snapsToCreaseCrossings)).toEqual([]);
+  });
+
+  // What each does with a crossing is in `picking/pointerSnaps.wasm.test.ts`.
+  it('leaves alone a tool that acts on the lines its points are on', () => {
+    const acting = ['DrawPoint', 'CreaseMakeMv', 'CreasesAlternateMv', 'CreaseDeleteIntersecting'];
+    expect(acting.filter(snapsToCreaseCrossings)).toEqual([]);
   });
 });

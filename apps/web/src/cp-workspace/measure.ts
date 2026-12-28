@@ -68,7 +68,6 @@ export interface CpMeasurement {
   points: readonly { x: number; y: number }[];
 }
 
-
 /* ---------------------------------------------------------------------------
  * Units
  *
@@ -82,7 +81,14 @@ export interface CpMeasurement {
 /** Units a *length* can read in. An angle has its own set — see {@link CpAngleUnit}. */
 export type CpMeasureUnit = 'paper' | 'grid' | 'mm' | 'cm' | 'in' | 'model';
 
-export const CP_MEASURE_UNITS: readonly CpMeasureUnit[] = ['paper', 'grid', 'mm', 'cm', 'in', 'model'];
+export const CP_MEASURE_UNITS: readonly CpMeasureUnit[] = [
+  'paper',
+  'grid',
+  'mm',
+  'cm',
+  'in',
+  'model',
+];
 
 /** Units an *angle* can read in. Nothing about the paper affects these. */
 export type CpAngleUnit = 'deg' | 'rad';

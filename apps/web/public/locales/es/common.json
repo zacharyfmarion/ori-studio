@@ -2,6 +2,7 @@
   "actions": {
     "undo": "Deshacer"
   },
+  "back": "Atrás",
   "cancel": "Cancelar",
   "capability": {
     "absorbAllStrainIntoLengths": "Absorber toda la tensión en las longitudes de arista",
@@ -75,11 +76,13 @@
     "copyDiagramAnnotationFirst": "Copia una anotación antes de pegar",
     "copySelectedCpLines": "Copiar las líneas del patrón de pliegues seleccionadas",
     "copySelectedDiagramAnnotation": "Copiar la anotación seleccionada",
+    "copySelectedDiagramAnnotations": "Copiar las anotaciones seleccionadas",
     "copySelectedTreeParts": "Copiar las partes del árbol seleccionadas",
     "copyTreePartsBeforePasting": "Copiar partes del árbol antes de pegar",
     "creasePatternBuildRunning": "La generación del patrón de pliegues está en curso",
     "cut": "Cortar",
     "cutSelectedDiagramAnnotation": "Cortar la anotación seleccionada",
+    "cutSelectedDiagramAnnotations": "Cortar las anotaciones seleccionadas",
     "cutSelectedTreeParts": "Cortar las partes del árbol seleccionadas",
     "deleteExtraVertices": "Eliminar vértices sobrantes",
     "deleteExtraVerticesIgnoreType": "Eliminar vértices sobrantes (ignorar tipo)",
@@ -90,8 +93,10 @@
     "deleteSelectedCpLinesLabel": "Eliminar líneas CP seleccionadas",
     "deleteSelectedCpPoints": "Eliminar los puntos del patrón de pliegues seleccionados",
     "deleteSelectedDiagramAnnotation": "Eliminar la anotación seleccionada",
+    "deleteSelectedDiagramAnnotations": "Eliminar las anotaciones seleccionadas",
     "deleteSelectedDiagramNode": "Eliminar el nodo seleccionado",
     "deleteSelectedDiagramStep": "Eliminar el paso seleccionado",
+    "deleteSelectedDiagramSteps": "Eliminar los pasos seleccionados",
     "deleteSelectedLineType": "Eliminar tipo de línea seleccionado...",
     "deleteSelectedTreeParts": "Eliminar las partes del árbol seleccionadas",
     "deselectAll": "Deseleccionar todo",
@@ -111,7 +116,9 @@
     "exportCreasePatternPng": "Exportar PNG del patrón de pliegues",
     "exportCreasePatternSvg": "Exportar SVG del patrón de pliegues",
     "exportDiagram": "Exportar diagrama...",
-    "exportDiagramHint": "Exportar el diagrama como PDF, como un solo SVG o como un archivo por paso",
+    "exportDiagramHint": "Exportar el diagrama como PDF, como un solo SVG, como un archivo por paso o como un vídeo",
+    "exportDiagramVideo": "Exportar vídeo del diagrama...",
+    "exportDiagramVideoHint": "Exportar el diagrama como un vídeo MP4, un paso tras otro",
     "exportEditableCpAsCp": "Exportar el patrón de pliegues editable como CP",
     "exportEditableCpAsOrh": "Exportar el patrón de pliegues editable como documento ORH heredado de Oriedita/Orihime",
     "exportEditableCpAsOri": "Exportar el patrón de pliegues editable como documento ORI de Oriedita",
@@ -138,16 +145,20 @@
     "flipVertical": "Voltear verticalmente",
     "fold": "Plegar",
     "foldDeleteStep": "Eliminar paso",
+    "foldDrawPattern": "Dibujar patrón...",
+    "foldExport": "Exportar secuencia...",
     "foldExportFold": "Exportar FOLD...",
     "foldExportFoldHint": "Exportar los pasos mostrados como un archivo FOLD, un fotograma por paso",
+    "foldExportHint": "Exportar los pasos mostrados como un vídeo, como una imagen de cada uno o como un solo archivo FOLD",
     "foldExportStep": "Exportar paso...",
     "foldExportStepHint": "Exportar el patrón de pliegues del paso en pantalla como SVG o PNG",
     "foldExportSteps": "Exportar pasos...",
     "foldExportStepsHint": "Exportar el patrón de pliegues de cada paso, en un ZIP",
+    "foldExportVideo": "Exportar vídeo...",
+    "foldExportVideoHint": "Exportar los pasos mostrados como un vídeo MP4 en el que se ve cómo se pliega el papel",
     "foldGoToStep": "Ve a un paso para exportarlo",
     "foldImportCp": "Importar CP...",
     "foldImportCpHint": "Añadir un paso que pliega el papel según un patrón de pliegues",
-    "foldImportPolygon": "Para importar un CP hace falta una hoja cuadrada o rectangular.",
     "foldImportSampleHint": "Añadir un paso que pliega el papel según un patrón de ejemplo",
     "foldMountain": "Pliegue monte",
     "foldNoStartingFigure": "Pliega primero en plano el patrón en Editar",
@@ -223,6 +234,7 @@
     "paste": "Pegar",
     "pasteCopiedCpLines": "Pegar las líneas del patrón de pliegues copiadas",
     "pasteCopiedDiagramAnnotation": "Pegar la anotación copiada",
+    "pasteCopiedDiagramAnnotations": "Pegar las anotaciones copiadas",
     "pasteCopiedTreeParts": "Pegar las partes del árbol copiadas",
     "perturbAllNodes": "Perturbar todos los nodos",
     "perturbAllNodesReason": "Perturbar todos los nodos",
@@ -241,6 +253,7 @@
     "redoNextDiagramEdit": "Rehacer el siguiente cambio del diagrama",
     "redoNextFoldEdit": "Rehacer el siguiente cambio de la secuencia de plegado",
     "redoNextTreeEdit": "Rehacer la siguiente edición del árbol",
+    "redoToolEdit": "Rehacer el siguiente cambio hecho con la herramienta en uso",
     "references": "Referencias",
     "relieveAllStrain": "Aliviar toda la tensión",
     "relieveStrain": "Aliviar tensión",
@@ -264,6 +277,8 @@
     "rotateSelectedCpLinesRight": "Girar a la derecha las líneas del patrón de pliegues seleccionadas",
     "save": "Guardar",
     "saveAs": "Guardar como...",
+    "saveCopy": "Guardar una copia...",
+    "saveCopyToNewFile": "Guardar una copia como un nuevo archivo y seguir trabajando en el archivo actual",
     "saveEditableCpAsNewProject": "Guardar el patrón de pliegues editable como un nuevo proyecto de Ori Studio",
     "saveEditableCpAsProject": "Guardar el patrón de pliegues editable como proyecto de Ori Studio",
     "saveProject": "Guardar proyecto de Ori Studio",
@@ -271,6 +286,11 @@
     "scaleEdgeLengths": "Escalar longitudes de arista...",
     "scaleSelectedEdgeLengths": "Escalar las longitudes de arista seleccionadas",
     "selectAll": "Seleccionar todo",
+    "selectAllDiagramAnnotations": "Seleccionar todas las anotaciones de este paso",
+    "selectAllDiagramSteps": "Seleccionar todos los pasos y vueltas",
+    "selectAllInStepsView": "Seleccionar todo funciona en la vista Pasos y en Anotar",
+    "selectAllNoDiagramAnnotations": "Dibuja primero en este paso",
+    "selectAllNoDiagramSteps": "Añade primero un paso al diagrama",
     "selectByIndex": "Seleccionar por índice...",
     "selectCirclesOrAuxLinesFirst": "Seleccionar primero uno o más círculos o líneas auxiliares",
     "selectCorridorFacets": "Seleccionar facetas de corredor",
@@ -309,6 +329,7 @@
     "takeRotate": "Tomar la herramienta Girar: girar el modelo una parte de vuelta o un ángulo exacto, como un paso propio",
     "toggleMountainValley": "Alternar monte/valle",
     "toggleSelectedMountainValleyLines": "Alternar las líneas de monte y valle seleccionadas",
+    "toolHeld": "Primero termina o cancela la herramienta en uso",
     "treeEditsRequireTree": "La edición del árbol requiere un documento de árbol",
     "treeMaker4ExportRequiresTree": "La exportación a TreeMaker 4 requiere un documento de árbol",
     "treeMaker5ExportRequiresTree": "La exportación a TreeMaker 5 requiere un documento de árbol",
@@ -317,7 +338,8 @@
     "undoLastCpEdit": "Deshacer la última edición del patrón de pliegues",
     "undoLastDiagramEdit": "Deshacer el último cambio del diagrama",
     "undoLastFoldEdit": "Deshacer el último cambio de la secuencia de plegado",
-    "undoLastTreeEdit": "Deshacer la última edición del árbol"
+    "undoLastTreeEdit": "Deshacer la última edición del árbol",
+    "undoToolEdit": "Deshacer el último cambio hecho con la herramienta en uso"
   },
   "close": "Cerrar",
   "colorField": {
@@ -347,10 +369,11 @@
     "otherPlatforms": "Otras plataformas"
   },
   "fieldRow": {
+    "mixed": "Mixto",
     "overridden": "Sobrescrito"
   },
   "fileDrop": {
-    "importCreasePattern": "Suelta un patrón de pliegues para importarlo",
+    "importCreasePattern": "Suelta patrones de pliegues para importarlos",
     "open": "Suelta para abrir",
     "openOrImport": "Suelta para abrir o importar"
   },
@@ -384,7 +407,8 @@
     "increase": "Aumentar {{label}}"
   },
   "startFigure": {
-    "credit": "Diseñado por <2>Brandon Wong</2>"
+    "designedBy": "Diseñado por <0>{{designer}}</0>",
+    "diagram": "Consigue el diagrama en {{site}}"
   },
   "toolbar": {
     "discord": "Únete al Discord",

@@ -5,8 +5,8 @@
  *
  * - **Ids are the catalog's**, under `fold.`: a command's own id
  *   (`fold.turn-over`, `fold.delete-step`, …) and each fold kind's
- *   (`fold.valley`, …). The import, Send to Edit and export verbs are
- *   dispatched by the same rule, through fold/io's bindings
+ *   (`fold.valley`, …). The Draw pattern, import, Send to Edit and
+ *   export verbs are dispatched by the same rule, through fold/io's bindings
  *   (`FOLD_IO_ACTION_DEPS`); their handlers live with Import CP and the
  *   exports.
  * - **Gating is the catalog's.** A command runs only while the catalog offers
@@ -34,11 +34,23 @@ import {
   type FoldKind,
   type FoldStateStatus,
 } from '../foldActions';
+import { addFoldStep } from '../insert/foldAddStep';
+import { foldAddedPlacement, foldPathInsertTarget } from '../insert/foldInsertPlacement';
 import { FOLD_IO_ACTION_DEPS } from '../io/foldIoActions';
-import { FOLD_BLANK_SEQUENCE, FOLD_PENDING_NODE, type FoldSessionSnapshot } from '../session/foldSessionState';
+import {
+  FOLD_BLANK_SEQUENCE,
+  FOLD_PENDING_NODE,
+  type FoldSessionSnapshot,
+} from '../session/foldSessionState';
 import { foldTools } from '../tools/foldToolState';
 import { rotationBucket } from '../tools/rotate/rotateTool';
-import { cursorIndex, foldPathEntries, followerCount, type FoldEntryStatus, type FoldPathEntry } from './foldSequencePath';
+import {
+  cursorIndex,
+  foldPathEntries,
+  followerCount,
+  type FoldEntryStatus,
+  type FoldPathEntry,
+} from './foldSequencePath';
 
 /**
  * A catalog command, or one of the fold kinds: what `menuActions`' table maps
@@ -46,7 +58,8 @@ import { cursorIndex, foldPathEntries, followerCount, type FoldEntryStatus, type
  * there, beside every other, so this module — which dispatches through
  * `handleMenuAction` — is never needed while that one initialises.
  */
-export type FoldMenuVerb = { kind: 'command'; id: FoldCommandId } | { kind: 'fold-kind'; id: FoldKind };
+export type FoldMenuVerb =
+  { kind: 'command'; id: FoldCommandId } | { kind: 'fold-kind'; id: FoldKind };
 
 /** The command id a catalog command is dispatched under. */
 export function foldCommandActionId(id: FoldCommandId): string {
@@ -95,21 +108,24 @@ export function foldActionContext(
 ): FoldActionContext {
   const here = entries[at];
   const tip = entries[entries.length - 1];
+  const path = entries.flatMap((entry) => (entry.id === null ? [] : [entry.id]));
   return {
     step: here?.id ? { id: here.id, followers: followerCount(document, here.id) } : null,
     state: actionStatus(here?.status ?? 'pending'),
     path: actionStatus(tip?.status ?? 'pending'),
     atTip: at === entries.length - 1,
+    laterLocked: foldPathInsertTarget(document, path, here?.id ?? null).status === 'locked',
     readOnly,
     foldKind,
-    sheet: document.paper.shape.kind,
     stepCount: document.steps.length,
   };
 }
 
 /** A turn as the step that makes it. */
 export function turnOp(turn: TurnKind): FoldOp {
-  return turn.kind === 'turn-over' ? { kind: 'turn', axis: turn.axis } : { kind: 'rotate', rotate: turn.rotate };
+  return turn.kind === 'turn-over'
+    ? { kind: 'turn', axis: turn.axis }
+    : { kind: 'rotate', rotate: turn.rotate };
 }
 
 /**
@@ -117,11 +133,19 @@ export function turnOp(turn: TurnKind): FoldOp {
  * verb or a key acts on. The session follows the store as it changes, so this
  * is never a change behind it.
  */
-export function currentFoldPath(
-  snapshot: FoldSessionSnapshot = foldSession().store.getState()
-): { document: FoldSequenceDocument; entries: FoldPathEntry[]; cursor: number } {
+export function currentFoldPath(snapshot: FoldSessionSnapshot = foldSession().store.getState()): {
+  document: FoldSequenceDocument;
+  entries: FoldPathEntry[];
+  cursor: number;
+} {
   const document = snapshot.sequence ?? FOLD_BLANK_SEQUENCE;
-  const entries = foldPathEntries(document, snapshot.activePath, snapshot.sheet, snapshot.nodes, FOLD_PENDING_NODE);
+  const entries = foldPathEntries(
+    document,
+    snapshot.activePath,
+    snapshot.sheet,
+    snapshot.nodes,
+    FOLD_PENDING_NODE
+  );
   return { document, entries, cursor: cursorIndex(entries, snapshot.cursor) };
 }
 
@@ -132,7 +156,13 @@ export function currentFoldPath(
 export function currentFoldActions(t: TFunction, stepId?: string | null): FoldAction[] {
   const snapshot = foldSession().store.getState();
   const { document, entries, cursor } = currentFoldPath(snapshot);
-  return foldActionsAt(t, document, entries, stepId === undefined ? cursor : cursorIndex(entries, stepId), snapshot.readOnly);
+  return foldActionsAt(
+    t,
+    document,
+    entries,
+    stepId === undefined ? cursor : cursorIndex(entries, stepId),
+    snapshot.readOnly
+  );
 }
 
 /** The catalog at the path entry `at`, with every call bound: what a surface holding the path renders. */
@@ -145,7 +175,13 @@ export function foldActionsAt(
 ): FoldAction[] {
   const session = foldSession();
   const control = kindControl;
-  const context = foldActionContext(document, entries, at, readOnly, control ? control.kind() : null);
+  const context = foldActionContext(
+    document,
+    entries,
+    at,
+    readOnly,
+    control ? control.kind() : null
+  );
   // A turn at a step that is not the one on screen folds from it: put the reader there first.
   const fromHere = () => {
     const id = entries[at]?.id ?? null;
@@ -157,11 +193,19 @@ export function foldActionsAt(
     turn: (turn) => {
       fromHere();
       const op = turnOp(turn);
+      // Where the turn goes on the path: after the step it folds from — at the tip, or in before
+      // the next step (D8) — read before the commit moves the cursor.
+      const placement = foldAddedPlacement({
+        activePath: session.store.getState().activePath,
+        cursor: entries[at]?.id ?? null,
+      });
       // Counted as the step it adds, as the rail's and T's turn is: `command invoked` counted only the press.
-      void session.commitStep(op).then((outcome) => {
-        if (outcome.status !== 'committed') return;
-        if (op.kind === 'rotate') trackFoldStepAdded('rotate', { amount: rotationBucket(op.rotate) });
-        else trackFoldStepAdded('turn');
+      // A turn has no window of its own: what its insert asks, it asks in the insert's dialog (D8).
+      void addFoldStep(session, op, undefined, { placement, asks: 'dialog' }).then((added) => {
+        if (added.status !== 'added') return;
+        if (op.kind === 'rotate')
+          trackFoldStepAdded('rotate', { amount: rotationBucket(op.rotate) }, added.placement);
+        else trackFoldStepAdded('turn', undefined, added.placement);
       });
     },
     // Rotate is a tool: taken in hand on the canvas, at the step it is asked for there.
@@ -184,7 +228,8 @@ export function foldActionsAt(
     deleteStep: (id) => {
       useWorkspaceStore.getState().deleteFoldStep(id);
     },
-    // Import CP, Send to Edit and the exports: fold/io's bindings, each its menu row through the chokepoint.
+    // Draw pattern, Import CP, Send to Edit and the exports: fold/io's bindings, each its menu row
+    // through the chokepoint.
     ...FOLD_IO_ACTION_DEPS,
   }).map((action) =>
     // No tools, no kind to arm: said, rather than offering rows that do nothing.
@@ -192,7 +237,10 @@ export function foldActionsAt(
       ? {
           ...action,
           disabled: true,
-          hint: t('panels:fold.sequence.noTools', 'Take a fold tool on the canvas to choose its kind.'),
+          hint: t(
+            'panels:fold.sequence.noTools',
+            'Take a fold tool on the canvas to choose its kind.'
+          ),
         }
       : action
   );
@@ -206,7 +254,9 @@ export function foldActionsAt(
  * the commit, brings the reader back to the step.
  */
 export function rebuildFoldStep(stepId: string): void {
-  const node = foldSession().store.getState().sequence?.steps.find((step) => step.id === stepId);
+  const node = foldSession()
+    .store.getState()
+    .sequence?.steps.find((step) => step.id === stepId);
   const op = node?.op;
   if (!node || !op || (op.kind !== 'unfold-to' && op.kind !== 'repeat')) return;
   useWorkspaceStore.getState().moveFoldCursor(node.parent);
@@ -227,7 +277,11 @@ export function rebuildFoldStep(stepId: string): void {
  * pressed. It says why, in the words the step card's menu shows beside the
  * same row, rather than doing nothing.
  */
-export function runFoldMenuVerb(t: TFunction, verb: FoldMenuVerb, refused: (why: string) => void = toast.info): boolean {
+export function runFoldMenuVerb(
+  t: TFunction,
+  verb: FoldMenuVerb,
+  refused: (why: string) => void = toast.info
+): boolean {
   const actions = currentFoldActions(t);
   if (verb.kind === 'fold-kind') {
     const choice = actions.find((action): action is FoldChoice => action.kind === 'choice');
@@ -240,7 +294,9 @@ export function runFoldMenuVerb(t: TFunction, verb: FoldMenuVerb, refused: (why:
     option.run();
     return true;
   }
-  const command = actions.find((action): action is FoldCommand => action.kind === 'command' && action.id === verb.id);
+  const command = actions.find(
+    (action): action is FoldCommand => action.kind === 'command' && action.id === verb.id
+  );
   if (!command) return false;
   if (command.disabled) {
     if (command.hint) refused(command.hint);

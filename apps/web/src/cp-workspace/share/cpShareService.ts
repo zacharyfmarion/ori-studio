@@ -75,9 +75,7 @@ async function toShareError(response: Response, fallback: string): Promise<CpSha
   }
 }
 
-export async function createCpShare(
-  request: CreateCpShareRequest
-): Promise<CreateCpShareResponse> {
+export async function createCpShare(request: CreateCpShareRequest): Promise<CreateCpShareResponse> {
   const response = await fetch(`${shareApiBase()}/api/cp`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

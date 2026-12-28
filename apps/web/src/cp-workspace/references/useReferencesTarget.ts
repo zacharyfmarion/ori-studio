@@ -159,7 +159,13 @@ function recordingTransport(
       y2: number,
       query: ReferenceFinderQuerySettings
     ) {
-      const raw = await getReferenceFinderClient('window', database).solveLine(x1, y1, x2, y2, query);
+      const raw = await getReferenceFinderClient('window', database).solveLine(
+        x1,
+        y1,
+        x2,
+        y2,
+        query
+      );
       transport.raw = raw;
       return raw;
     },
@@ -168,7 +174,10 @@ function recordingTransport(
 }
 
 /** The sheet's own references in ReferenceFinder coordinates, by the core's names. */
-function rfOriginals(rect: PrecreaseRfRect): { lines: [string, RfPoint, RfPoint][]; marks: [string, RfPoint][] } {
+function rfOriginals(rect: PrecreaseRfRect): {
+  lines: [string, RfPoint, RfPoint][];
+  marks: [string, RfPoint][];
+} {
   const { width: w, height: h } = rect;
   return {
     lines: [
@@ -237,9 +246,7 @@ async function mapSolutionsToModel(
   // An arc is not a point, and no point map moves a centre or an angle. Three
   // points on it are, and the frame map is a similarity, so a circle's image is
   // a circle and the three images determine it exactly.
-  const arcs = solutions.map((solution, s) =>
-    solution.steps.map((step) => stepArc(raws[s], step))
-  );
+  const arcs = solutions.map((solution, s) => solution.steps.map((step) => stepArc(raws[s], step)));
   for (const [s, solution] of solutions.entries()) {
     for (const [i, step] of solution.steps.entries()) {
       if (step.line) {
@@ -502,7 +509,9 @@ export function useReferencesTarget(view: ReferencesViewState): ReferencesTarget
         transport,
         database,
         query: {
-          goodEnoughError: includeApproximate ? APPROXIMATE_GOOD_ENOUGH_ERROR : EXACT_GOOD_ENOUGH_ERROR,
+          goodEnoughError: includeApproximate
+            ? APPROXIMATE_GOOD_ENOUGH_ERROR
+            : EXACT_GOOD_ENOUGH_ERROR,
           count: candidateCount,
           worstCase: 1,
         },
@@ -611,7 +620,8 @@ export function useReferencesTarget(view: ReferencesViewState): ReferencesTarget
     const known = referencesResultsSnapshot().frames;
     if (known && known.revision === forRevision) return known.analysis;
     const analysis = await framesOf(forRevision);
-    if (revisionRef.current === forRevision) setReferencesFrames({ revision: forRevision, analysis });
+    if (revisionRef.current === forRevision)
+      setReferencesFrames({ revision: forRevision, analysis });
     return analysis;
   }, []);
 
@@ -658,7 +668,10 @@ export function useReferencesTarget(view: ReferencesViewState): ReferencesTarget
       if (!endpoints) {
         return {
           ok: false,
-          message: t('panels:references.targetGone', 'The picked crease is no longer in the pattern.'),
+          message: t(
+            'panels:references.targetGone',
+            'The picked crease is no longer in the pattern.'
+          ),
         };
       }
       // The crease's whole line is the sheet's merge's, which a listed sheet
@@ -725,7 +738,15 @@ export function useReferencesTarget(view: ReferencesViewState): ReferencesTarget
         setReferencesRun({ status: 'error', message: humanizeError(error, t) });
       }
     },
-    [framesFor, resolve, runQuery, setReferencesCandidates, setReferencesRun, setReferencesTarget, t]
+    [
+      framesFor,
+      resolve,
+      runQuery,
+      setReferencesCandidates,
+      setReferencesRun,
+      setReferencesTarget,
+      t,
+    ]
   );
 
   const pick = useCallback(
@@ -770,7 +791,10 @@ export function useReferencesTarget(view: ReferencesViewState): ReferencesTarget
     if (index < 0) {
       setReferencesRun({
         status: 'error',
-        message: t('panels:references.targetGone', 'The picked crease is no longer in the pattern.'),
+        message: t(
+          'panels:references.targetGone',
+          'The picked crease is no longer in the pattern.'
+        ),
       });
       setReferencesTarget(null);
       setReferencesCandidates(null);
@@ -806,7 +830,10 @@ export function useReferencesTarget(view: ReferencesViewState): ReferencesTarget
   }, [answerSettings]);
 
   // --- Navigation -----------------------------------------------------------
-  const activeCandidate = current && results ? Math.min(viewState.activeCandidate, Math.max(0, results.candidates.length - 1)) : 0;
+  const activeCandidate =
+    current && results
+      ? Math.min(viewState.activeCandidate, Math.max(0, results.candidates.length - 1))
+      : 0;
   const active = current && results ? (results.candidates[activeCandidate] ?? null) : null;
   // The steps as they are read: the diagonals the answer leans on, then its own.
   const stepCount = candidateStepCount(active?.solution ?? null);
@@ -816,7 +843,10 @@ export function useReferencesTarget(view: ReferencesViewState): ReferencesTarget
     (index: number) => {
       const count = referencesResultsSnapshot().results?.candidates.length ?? 0;
       if (count === 0) return;
-      setReferencesView({ activeCandidate: Math.max(0, Math.min(count - 1, index)), activeStep: 0 });
+      setReferencesView({
+        activeCandidate: Math.max(0, Math.min(count - 1, index)),
+        activeStep: 0,
+      });
     },
     [setReferencesView]
   );

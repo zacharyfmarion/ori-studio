@@ -1,9 +1,22 @@
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { annotationColorLabel } from '../../diagram/annotate/annotateTools';
-import { ANNOTATION_PALETTE, isAnnotationColor, paletteEntryOf } from '../../diagram/annotate/annotationColors';
+import { nextColorPick } from '../../diagram/annotate/colorPicks';
+import {
+  ANNOTATION_PALETTE,
+  isAnnotationColor,
+  paletteEntryOf,
+} from '../../diagram/annotate/annotationColors';
+import { chosenValue, MIXED, type Shared } from '../../diagram/annotate/sharedValue';
 import { openColorPicker } from '../ui/openColorPicker';
-import { Select, SelectContent, SelectItem, SelectSwatch, SelectTrigger, SelectValue } from '../ui/Select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectSwatch,
+  SelectTrigger,
+  SelectValue,
+} from '../ui/Select';
 import { FieldRowSelectTrigger } from '../ui/fieldRows/FieldRow';
 import styles from './DiagramColorSelect.module.css';
 
@@ -12,10 +25,8 @@ const INK = 'ink';
 /** The item that opens the engine's colour picker, which no colour is. */
 const CUSTOM = 'custom';
 /** Custom…'s swatch: every hue, so its name lines up with the colours' over it. */
-const CUSTOM_SWATCH = 'conic-gradient(#e03131, #e8590c, #f2c94c, #2f9e44, #1971c2, #7048e8, #e03131)';
-
-/** Each opening of the picker, numbered: every move of one pick is one change of a mark (`onChange`'s `pick`). Negative, so it never meets a text field's session. */
-let picks = 0;
+const CUSTOM_SWATCH =
+  'conic-gradient(#e03131, #e8590c, #f2c94c, #2f9e44, #1971c2, #7048e8, #e03131)';
 
 /**
  * The colour a solid line is drawn in (17a, RM2 of
@@ -24,7 +35,9 @@ let picks = 0;
  * which opens the engine's colour picker as a context menu's colour row does
  * (`ContextMenuColorItem`), the focus staying on the trigger. A colour picked
  * by hand shows as its own item, by its value, while it is the one chosen.
- * Each item is a swatch and a name, as Edit's text colour is.
+ * Each item is a swatch and a name, as Edit's text colour is. (A shade's
+ * colour is a well, `DiagramColorWell`: Auto or one colour, changed in place.)
+ * Where it stands for marks whose colours differ, it reads "Mixed".
  *
  * `rail` fills the rail's column under its Line Type; `row` is a Layers row's
  * select. `onChange` gets null for Ink, and while the picker is up, each
@@ -34,14 +47,17 @@ let picks = 0;
 export function DiagramColorSelect({
   value,
   ink,
+  offersInk = true,
   label,
   variant,
   disabled = false,
   onChange,
 }: {
-  value: string | null;
-  /** The style's arrow ink: Ink's swatch. */
+  value: Shared<string | null>;
+  /** The style's arrow ink: Ink's swatch, and where the picker starts while no colour is chosen. */
   ink: string;
+  /** Whether Ink is a choice: not where some of what it colours has none, a shade's own being Auto. */
+  offersInk?: boolean;
   /** The select's accessible name. */
   label: string;
   variant: 'rail' | 'row';
@@ -54,14 +70,15 @@ export function DiagramColorSelect({
   // Custom… was chosen: the list's closing opens the picker too.
   const opening = useRef(false);
   const pick = useRef(0);
+  const color = chosenValue(value);
   // A palette colour stored in capitals is that colour, not one picked by hand; the file keeps it as written.
-  const listed = value === null ? null : (paletteEntryOf(value)?.color ?? null);
-  const custom = value !== null && listed === null ? value : null;
-  const shown = <SelectValue />;
+  const listed = color === null ? null : (paletteEntryOf(color)?.color ?? null);
+  const custom = color !== null && listed === null ? color : null;
+  const shown = <SelectValue placeholder={t('common:fieldRow.mixed', 'Mixed')} />;
   return (
     <span className={styles.root} data-variant={variant}>
       <Select
-        value={listed ?? custom ?? INK}
+        value={value === MIXED ? '' : (listed ?? custom ?? INK)}
         disabled={disabled}
         onValueChange={(next) => {
           if (next === CUSTOM) {
@@ -86,18 +103,19 @@ export function DiagramColorSelect({
           onCloseAutoFocus={(event) => {
             if (!opening.current || !input.current) return;
             opening.current = false;
-            picks -= 1;
-            pick.current = picks;
+            pick.current = nextColorPick();
             // The focus stays on the trigger: a picker leaves it on its hidden input, which owns every key (`isShortcutEditingTarget`).
             event.preventDefault();
             trigger.current?.focus({ preventScroll: true });
             openColorPicker(input.current, { focusInput: false });
           }}
         >
-          <SelectItem value={INK}>
-            <SelectSwatch color={ink} />
-            {annotationColorLabel(t, 'ink')}
-          </SelectItem>
+          {offersInk && (
+            <SelectItem value={INK}>
+              <SelectSwatch color={ink} />
+              {annotationColorLabel(t, 'ink')}
+            </SelectItem>
+          )}
           {ANNOTATION_PALETTE.map((entry) => (
             <SelectItem key={entry.name} value={entry.color}>
               <SelectSwatch color={entry.color} />
@@ -123,7 +141,7 @@ export function DiagramColorSelect({
         type="color"
         tabIndex={-1}
         aria-hidden="true"
-        value={value ?? ink}
+        value={color ?? ink}
         disabled={disabled}
         onChange={(event) => {
           const next = event.currentTarget.value;

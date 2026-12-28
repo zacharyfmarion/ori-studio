@@ -1,3 +1,8 @@
+import { withSpreadCamera } from '../../layer-spread/presentation';
+import type { SpreadPresentation } from '../../layer-spread/presentation';
+import type { SpatialSpread } from '../../cp-workspace/folded/foldedFigureSpread';
+import { clampSpatialSpreadAmount } from '../../paper3d/spatialSpreadAmount';
+import { DEFAULT_FOLDED_3D_CAMERA } from '../../paper3d/folded3dCamera';
 /**
  * What a Pose verb does to a linked step's picture (D5): the new render, and
  * the picture taken in it, from the creases its scope chooses today. The fold
@@ -9,10 +14,8 @@ import type {
   OristudioCpDocumentSnapshot,
   OristudioCpFold3dRefusal,
 } from '../../engine/oristudioCpTypes';
-import {
-  antipodalCamera,
-  type FoldedFigureCamera,
-} from '../../cp-workspace/folded/folded3dCamera';
+import { antipodalCamera, type FoldedFigureCamera } from '../../paper3d/folded3dCamera';
+import { folded3dHasLayerOrder } from '../../cp-workspace/folded/foldedFigureState';
 import type { SpreadKind } from '../../cp-workspace/folded/foldedLayerSpread';
 import {
   LAYER_SPREAD_EDIT_VERBS,
@@ -30,48 +33,98 @@ import {
   creasePatternSide,
   creasesFlipped,
   renderToShowAs,
+  spreadFailedRender,
   withCreasePatternSide,
   withCreasesFlipped,
   type DiagramCpRender,
   type DiagramCreasePatternRender,
   type DiagramCpSource,
+  type DiagramFlatRender,
   type DiagramLayerSpread,
+  type DiagramSavedShape,
+  type DiagramSimulatedRender,
   type DiagramSimulatedView,
   type DiagramSpreadStarts,
   type DiagramStyle,
 } from '../document/diagramDocument';
+import { withAppliedView } from './applyView';
 import type { StepCreases } from './captureCreases';
 import {
   captureCreasePattern,
   captureSimulated,
+  capturedSpreadFailed,
   defaultCaptureCamera,
   flatStill,
+  recaptureSimulated,
+  simulatedViewRefused,
   type CapturedPicture,
-  type SimulateFlat,
+  type SimulatedStills,
   type StillScene,
+  type ViewRefused,
 } from './captureFolded';
-import type { CaptureSession, SpatialHold } from './captureSession';
+import type {
+  AppliedLayerOrder,
+  CaptureSession,
+  FlatFoldState,
+  HeldLayerOrder,
+  SpatialHold,
+} from './captureSession';
 import { uprightTurn } from './mirrorAxes';
+import { storedTurnOf } from './stepTurn';
+import {
+  carriedFlatPose,
+  foldOfScene,
+  startsFoldedAfresh,
+  type CarriedFlatPose,
+  type PoseCarryLookup,
+} from './poseCarry';
 
 /**
  * A verb, an orbit of the 3D view ending at a camera, a turn typed in degrees
  * (D5's angle field) for a crease pattern or a flat fold, a flat fold's spread
  * set to a kind, an amount or a direction, or an affine one's layer held
- * still, skew or axis (Phase 13), Pose's simulator come to rest (D19): its
- * model where the solver holds it, at a fold %, from a camera — or a crease
+ * still, skew or axis (Phase 13), Pose's simulator saved (D19): its model
+ * where the solver held it, at a fold %, from a camera, with the positions its
+ * picture was drawn from when the simulator could read them — or a crease
  * pattern's paper on the colour of one side (the Step pane's Front | Back),
- * or turned over on its back (the Step pane's Flip creases).
+ * or turned over on its back (the Step pane's Flip creases) — or a flat fold
+ * drawn in the order the Layer order dialog applied (H8), in the flat pose
+ * the dialog was opened on: the step's, or for one shown another way, the
+ * one it would show (Review…) — or another step's view, carried onto this
+ * one by the paper they share, with that step's layer spread (Copy view
+ * from's Apply): `view` is the step's render with that view and spread
+ * (`carriedStepView`), of which only those are taken (`withAppliedView`).
  */
 export type LinkedPoseRequest =
   | { verb: DiagramLinkedPoseVerb }
   | { verb: 'orbit'; camera: FoldedFigureCamera }
+  | { verb: 'spread-presentation'; kind: SpreadPresentation['kind'] }
   | { verb: 'rotate-to'; degrees: number }
   | { verb: 'spread-kind'; kind: SpreadKind }
   // One value of the spread, as every flat picture's spread is set (`layerSpreadSettings.ts`).
   | LayerSpreadEdit
-  | { verb: 'simulate'; foldPercent: number; view: DiagramSimulatedView; still: StillScene }
+  | {
+      verb: 'simulate';
+      foldPercent: number;
+      view: DiagramSimulatedView;
+      still: StillScene;
+      /** The positions `still` was drawn from; none when the simulator could not read them. */
+      shape?: DiagramSavedShape;
+    }
   | { verb: 'paper-side'; side: 'front' | 'back' }
-  | { verb: 'flip-creases'; on: boolean };
+  | { verb: 'flip-creases'; on: boolean }
+  | ({
+      verb: 'layer-order';
+      render: Extract<DiagramCpRender, { mode: 'folded-flat' }>;
+    } & AppliedLayerOrder)
+  | { verb: 'apply-view'; view: DiagramCpRender }
+  /**
+   * The step as it is shown, captured again in the light its capture is
+   * drawn in (`implementation-plans/diagram-step-light.md`, D7): a 3D fold.
+   * A simulation is captured again by its own simulator, and nothing else is
+   * lit.
+   */
+  | { verb: 'relight' };
 
 /** The verbs that set one field of a spread: each a no-op on a fold with none, or of the other kind. */
 function isSpreadFieldRequest(request: LinkedPoseRequest): request is LayerSpreadEdit {
@@ -90,10 +143,34 @@ export type LinkedPoseResult =
       mirrorAxes?: readonly number[];
       /** For a 3D fold: what the live view draws. */
       spatial?: SpatialHold;
+      /**
+       * For a flat fold drawn in the step's layer order (H7): the record of
+       * the order it shows, its summary, and whether this pose restored it.
+       */
+      layerOrder?: FlatFoldState['layerOrder'];
+      /**
+       * For a flat pose the step started afresh: what it was offered to carry
+       * from, and how the carry went (`poseCarry.ts`).
+       */
+      carry?: { lookup: PoseCarryLookup; carried?: CarriedFlatPose };
     }
   | { status: 'refused'; refusal: OristudioCpFold3dRefusal }
   /** Shown as Simulated, and the region has no model the simulator can fold. */
-  | { status: 'unavailable' };
+  | { status: 'unavailable' }
+  /**
+   * The order the Layer order dialog applied, which the kernel cannot draw
+   * (D3): nothing was folded, and the fold held stays as it was. Also a
+   * `layer-order` request on a step no longer folded flat, which the
+   * dialog's order cannot be drawn on.
+   */
+  | { status: 'order-refused' }
+  /**
+   * Another step's view (`apply-view`) that the step cannot take as it is
+   * now: shown another way, in Perspective, its creases folding the other
+   * way since it was posed, or Simulated with no positions kept to draw it
+   * in. Nothing was folded, and it keeps its picture.
+   */
+  | ViewRefused;
 
 /** A flat fold's layer orders as the search knows them: how many found, and whether there may be more. */
 export interface FlatSolutions {
@@ -103,37 +180,68 @@ export interface FlatSolutions {
   none: boolean;
 }
 
-export interface LinkedPoseInput {
+export interface LinkedPoseInput extends SimulatedStills {
   document: OristudioCpDocumentSnapshot;
   creases: StepCreases;
+  /**
+   * The face its folds hold still, from 1: the step's own, as its picture
+   * shows it (`stepOwnHold`), so Pose never moves it to another (Refresh does).
+   */
+  startingFace: number;
   render: DiagramCpRender;
   /** The poses the step remembers for its other ways of showing (D19). */
   remembered?: DiagramCpSource['remembered'];
   style: DiagramStyle;
-  /** The simulator, for showing the pattern Simulated (D19). */
-  simulateFlat?: SimulateFlat;
   /**
    * The spreads a flat fold starts with — a new flat pose, Spread Layers
    * turned on, a kind chosen — the nearest earlier step's, so a diagram's
    * steps spread alike (`spreadStartsFor`); the defaults when absent.
    */
   spreadStart?: DiagramSpreadStarts;
+  /**
+   * The step's layer order (H7): every flat pose is drawn in it. Absent or
+   * null, the kernel's own enumeration, as always.
+   */
+  layerOrder?: HeldLayerOrder | null;
+  /**
+   * The step before's page (`poseCarryFor`), asked only when the step starts
+   * its flat pose afresh — shown Folded with no folded pose of its own or
+   * remembered: it takes the pose that keeps the paper where that step
+   * showed it.
+   */
+  carry?: () => PoseCarryLookup;
+  /**
+   * Stops a 3D picture between its stages, rejecting with an `AbortError`
+   * (`capture3dPicture`): an orbit a press of the view let go of (`pressOrbit`).
+   */
+  signal?: AbortSignal;
 }
 
 /** A flat fold's pose: which side, turned how far, which layer order, its layers spread or not. */
 interface FlatPose {
+  presentation?: SpreadPresentation;
   side: 'front' | 'back';
   rotationDeg: number;
   foldCase: number;
   spread?: DiagramLayerSpread;
 }
 
-/** Straight down at the paper. */
-const VIEW_TOP: FoldedFigureCamera = { yaw: 0, pitch: 0, zoom: 1 };
-
 export async function poseLinkedStep(
   session: CaptureSession,
-  { document, creases, render, remembered, style, simulateFlat, spreadStart = DEFAULT_SPREAD_STARTS }: LinkedPoseInput,
+  {
+    document,
+    creases,
+    startingFace,
+    render,
+    remembered,
+    style,
+    simulateFlat,
+    simulateShape,
+    spreadStart = DEFAULT_SPREAD_STARTS,
+    layerOrder = null,
+    carry,
+    signal,
+  }: LinkedPoseInput,
   request: LinkedPoseRequest
 ): Promise<LinkedPoseResult> {
   const spatialRoute = resolveFoldRoute(document, creases.foldLineIds).kind === 'spatial';
@@ -152,44 +260,105 @@ export async function poseLinkedStep(
    * fold draws again with no call to the kernel. `upright` turns it to stand
    * on a mirror axis (`uprightTurn`) measured on the fold just held, and every
    * pose reports the axes, so the toolbar can say whether Upright can act.
+   * `applied`, the order the Layer order dialog applied, folded into a new
+   * held fold (H8): the pose stays, its layer order is the dialog's.
+   * `carry`, a fresh pose's step before: the pose is the one that keeps the
+   * paper where that step showed it, folded on the other side when it must be.
    */
   const flat = async (
-    { side, rotationDeg, foldCase, spread }: FlatPose,
+    { side, rotationDeg, foldCase, spread, presentation }: FlatPose,
     move?: 'turn-over' | 'next-solution',
     knownCases?: number,
-    { upright = false }: { upright?: boolean } = {}
+    {
+      upright = false,
+      applied,
+      carry: offered,
+    }: { upright?: boolean; applied?: AppliedLayerOrder; carry?: PoseCarryLookup } = {}
   ): Promise<LinkedPoseResult> => {
     // Another layer order is a search of the held fold; one already found, a jump to it.
-    let state = await session.flat(document, creases.foldLineIds, side, foldCase, knownCases);
+    const posed = applied
+      ? await session.flatWithOrder(document, creases.foldLineIds, side, applied)
+      : await session.flat(
+          document,
+          creases.foldLineIds,
+          startingFace,
+          side,
+          foldCase,
+          knownCases,
+          layerOrder
+        );
+    // The dialog's order, which the kernel cannot draw: nothing changes (D3).
+    if (!posed) return { status: 'order-refused' };
+    let state = posed;
+    let turnDeg = rotationDeg;
+    let carried: CarriedFlatPose | undefined;
+    if (offered?.status === 'source') {
+      const scene = await session.flatPaperScene();
+      const fold = scene ? foldOfScene(scene) : null;
+      carried = fold ? carriedFlatPose(offered.source, fold, state.side) : undefined;
+      if (carried?.status === 'carried') {
+        const other =
+          carried.side === state.side
+            ? state
+            : await session.flat(
+                document,
+                creases.foldLineIds,
+                startingFace,
+                carried.side,
+                foldCase,
+                knownCases,
+                layerOrder
+              );
+        if (other) {
+          state = other;
+          turnDeg = carried.rotationDeg;
+        } else carried = undefined;
+      }
+    }
+    // Restored by this pose or not, whatever the turn-over reports after it.
+    const shownOrder = state.layerOrder;
     if (move === 'turn-over') state = await session.turnOver();
     if (move === 'next-solution') state = await session.nextSolution();
     const mirrorAxes = await session.flatMirrorAxes();
-    const turn = upright ? (uprightTurn(mirrorAxes, rotationDeg) ?? rotationDeg) : rotationDeg;
-    const picture = await session.flatPicture(turn, spread);
+    const turn = upright ? (uprightTurn(mirrorAxes, turnDeg) ?? turnDeg) : turnDeg;
+    const picture = await session.flatPicture(turn, spread, presentation);
+    const drawn: DiagramFlatRender = {
+      mode: 'folded-flat',
+      side: state.side,
+      rotationDeg: turn,
+      foldCase: state.foldCase,
+      ...(spread ? { spread } : {}),
+      ...(presentation ? { presentation } : {}),
+    };
     return {
       status: 'posed',
-      render: {
-        mode: 'folded-flat',
-        side: state.side,
-        rotationDeg: turn,
-        foldCase: state.foldCase,
-        ...(spread ? { spread } : {}),
-      },
+      // Layers its Default spread could not take keep the spread, to say so (`spreadFailedPicture`).
+      render: capturedSpreadFailed(picture) ? spreadFailedRender(drawn) : drawn,
       picture,
       noLayerOrder: state.noLayerOrder,
       solutions: { discovered: state.discovered, hasNext: state.hasNext, none: state.noLayerOrder },
       mirrorAxes,
+      ...(shownOrder ? { layerOrder: shownOrder } : {}),
+      ...(offered ? { carry: { lookup: offered, ...(carried ? { carried } : {}) } } : {}),
     };
   };
 
-  const spatial = async (camera: FoldedFigureCamera, side: 'front' | 'back'): Promise<LinkedPoseResult> => {
-    const held = await session.spatial(document, creases.foldLineIds);
+  const spatial = async (
+    camera: FoldedFigureCamera,
+    side: 'front' | 'back',
+    spread: SpatialSpread | null | undefined = render.mode === 'folded-3d'
+      ? render.spread
+      : undefined
+  ): Promise<LinkedPoseResult> => {
+    const held = await session.spatial(document, creases.foldLineIds, startingFace);
     if (held.kind === 'refused') return { status: 'refused', refusal: held.refusal };
+    const ordered = folded3dHasLayerOrder(held.fold.snapshot);
+    if (spread && !ordered) return { status: 'unavailable' };
     return {
       status: 'posed',
-      render: { mode: 'folded-3d', camera, side },
-      picture: session.spatialPicture(camera, style),
-      noLayerOrder: false,
+      render: { mode: 'folded-3d', camera, side, ...(spread ? { spread } : {}) },
+      picture: await session.spatialPicture(camera, style, spread ?? undefined, signal),
+      noLayerOrder: !ordered,
       spatial: held,
     };
   };
@@ -211,29 +380,95 @@ export async function poseLinkedStep(
    */
   const foldedAsRemembered = (): Promise<LinkedPoseResult> => {
     const target = renderToShowAs({ render, remembered }, 'folded', spreadStart.any);
-    if (target.mode === 'folded-flat' && !spatialRoute) return flat(target);
+    if (target.mode === 'folded-flat' && !spatialRoute) {
+      // With no folded pose of its own, it starts where the step before left the paper.
+      const offered =
+        carry && startsFoldedAfresh({ render, remembered }, 'folded') ? carry() : undefined;
+      return flat(target, undefined, undefined, offered ? { carry: offered } : {});
+    }
     if (target.mode === 'folded-3d' && spatialRoute) return spatial(target.camera, target.side);
     return folded(target.mode === 'folded-flat' ? target.rotationDeg : 0);
   };
 
   /**
    * The simulator's model from a camera: flat, the one fold % a picture is
-   * taken at outside Pose, unless Pose's live solver is handed in (D19).
+   * taken at outside Pose, unless Pose's live solver is handed in (D19), with
+   * the positions it drew from.
    */
   const simulated = async (
     view: DiagramSimulatedView,
     foldPercent = 0,
-    still = flatStill(simulateFlat, creases)
+    still = flatStill(simulateFlat, creases),
+    shape?: DiagramSavedShape
   ): Promise<LinkedPoseResult> => {
     const picture = await captureSimulated(still, view, style);
     if (!picture) return { status: 'unavailable' };
-    return { status: 'posed', render: { mode: 'simulated', foldPercent, view }, picture, noLayerOrder: false };
+    const render: DiagramCpRender = {
+      mode: 'simulated',
+      foldPercent,
+      view,
+      ...(shape ? { shape } : {}),
+    };
+    return { status: 'posed', render, picture, noLayerOrder: false };
+  };
+
+  /**
+   * The simulator's model from another step's camera with no live solver up,
+   * in the positions the step keeps (`recaptureSimulated`), which stay with
+   * it: with one up, Pose turns that and saves it (`openSimulatorOf`).
+   */
+  const simulatedKept = async (posed: DiagramSimulatedRender): Promise<LinkedPoseResult> => {
+    const stills = { simulateFlat, simulateShape };
+    const picture = await recaptureSimulated(stills, creases, posed, style);
+    if (picture === 'not-kept') return simulatedViewRefused(posed);
+    return picture
+      ? { status: 'posed', render: posed, picture, noLayerOrder: false }
+      : { status: 'unavailable' };
   };
 
   if (request.verb === 'simulate') {
     // Nothing folded to keep: the simulator has its own model.
     session.dispose();
-    return simulated(request.view, request.foldPercent, request.still);
+    return simulated(request.view, request.foldPercent, request.still, request.shape);
+  }
+  if (request.verb === 'layer-order') {
+    // A flat fold's, in the pose it was opened on: creases that fold in 3D now cannot take it.
+    if (spatialRoute) return { status: 'order-refused' };
+    const { side, rotationDeg, foldCase, spread } = request.render;
+    return flat(
+      { side, rotationDeg, foldCase, ...(spread ? { spread } : {}) },
+      undefined,
+      undefined,
+      {
+        applied: { applied: request.applied, frame: request.frame },
+      }
+    );
+  }
+  if (request.verb === 'apply-view') {
+    // Another step's view and layer spread, on the step only as it is shown
+    // now: a 3D camera through its 3D fold, a flat side and turn through its
+    // held fold (a change of side as Turn Over makes one), a crease pattern's
+    // turn and side, a simulation's camera.
+    const applied = withAppliedView(render, request.view);
+    if (applied?.mode === 'crease-pattern') return creasePattern(applied);
+    if (applied?.mode === 'simulated') return simulatedKept(applied);
+    if (!applied || (applied.mode === 'folded-3d') !== spatialRoute)
+      return { status: 'view-refused' };
+    if (applied.mode === 'folded-flat') return flat(applied);
+    if (applied.mode === 'folded-3d') {
+      const posed = await spatial(applied.camera, applied.side, applied.spread ?? null);
+      // A fold with no layer order has no layers to spread, as its Spread
+      // layers says: it takes the view alone.
+      return posed.status === 'unavailable' && applied.spread
+        ? spatial(applied.camera, applied.side, null)
+        : posed;
+    }
+    return { status: 'view-refused' };
+  }
+  if (request.verb === 'relight') {
+    return render.mode === 'folded-3d' && spatialRoute
+      ? spatial(render.camera, render.side)
+      : { status: 'view-refused' };
   }
   const { verb } = request;
   if (verb === 'show-simulated') {
@@ -246,9 +481,12 @@ export async function poseLinkedStep(
     // Nothing folded to keep: let the kernel have its memory back.
     session.dispose();
     const target = renderToShowAs({ render, remembered }, 'crease-pattern');
-    return creasePattern(target.mode === 'crease-pattern' ? target : { mode: 'crease-pattern', rotationDeg: 0 });
+    return creasePattern(
+      target.mode === 'crease-pattern' ? target : { mode: 'crease-pattern', rotationDeg: 0 }
+    );
   }
-  if (render.mode === 'defox') return verb === 'show-folded' ? foldedAsRemembered() : { status: 'unavailable' };
+  if (render.mode === 'defox')
+    return verb === 'show-folded' ? foldedAsRemembered() : { status: 'unavailable' };
   if (render.mode === 'simulated') {
     switch (verb) {
       case 'show-folded':
@@ -300,7 +538,35 @@ export async function poseLinkedStep(
   }
   if (render.mode === 'folded-flat') {
     const { rotationDeg, foldCase, spread } = render;
-    const pose: FlatPose = { side: render.side, rotationDeg, foldCase, ...(spread ? { spread } : {}) };
+    const pose: FlatPose = { ...render };
+    if (request.verb === 'spread-presentation' && spread?.kind === 'connected') {
+      return flat({
+        ...pose,
+        presentation: {
+          ...render.presentation,
+          kind: request.kind,
+          camera: render.presentation?.camera ?? DEFAULT_FOLDED_3D_CAMERA,
+          orderSide: render.presentation?.orderSide ?? 'front',
+        },
+      });
+    }
+    if (
+      request.verb === 'orbit' &&
+      spread?.kind === 'connected' &&
+      render.presentation?.kind === 'perspective'
+    ) {
+      return flat({ ...pose, presentation: withSpreadCamera(render.presentation, request.camera) });
+    }
+    if (spread?.kind === 'connected' && render.presentation?.kind === 'perspective') {
+      const camera =
+        verb === 'turn-over'
+          ? antipodalCamera(render.presentation.camera)
+          : verb === 'reset'
+            ? DEFAULT_FOLDED_3D_CAMERA
+            : null;
+      if (camera)
+        return flat({ ...pose, presentation: withSpreadCamera(render.presentation, camera) });
+    }
     switch (verb) {
       case 'show-folded':
         return flat(pose);
@@ -309,7 +575,10 @@ export async function poseLinkedStep(
       case 'rotate-right':
         return flat({ ...pose, rotationDeg: turned(rotationDeg, POSE_ROTATION_STEP_DEG) });
       case 'rotate-to':
-        return flat({ ...pose, rotationDeg: turned(request.verb === 'rotate-to' ? request.degrees : rotationDeg, 0) });
+        return flat({
+          ...pose,
+          rotationDeg: turned(request.verb === 'rotate-to' ? request.degrees : rotationDeg, 0),
+        });
       case 'upright':
         // A mirror axis vertical (Zach, 2026-10-05): the nearer way, or from upright the other way up.
         return flat(pose, undefined, undefined, { upright: true });
@@ -332,12 +601,15 @@ export async function poseLinkedStep(
       }
       case 'spread-kind':
         // The other kind, from where the steps before left it: each kind keeps its own settings.
-        if (!spread || request.verb !== 'spread-kind' || spread.kind === request.kind) return flat(pose);
+        if (!spread || request.verb !== 'spread-kind' || spread.kind === request.kind)
+          return flat(pose);
         return flat({ ...pose, spread: spreadStart[request.kind] });
       case 'spread-amount':
       case 'spread-direction':
       case 'spread-keep':
       case 'spread-skew':
+      case 'spread-reveal':
+      case 'spread-reveal-axis':
       case 'spread-axis':
         // Only a spread there is takes a value: one undone under the drag stays off.
         if (!spread || !isSpreadFieldRequest(request)) return flat(pose);
@@ -347,14 +619,25 @@ export async function poseLinkedStep(
     }
   }
   const { camera, side } = render;
-  const fromSide = (view: FoldedFigureCamera) => (side === 'back' ? antipodalCamera(view) : view);
   switch (verb) {
+    case 'spread-layers':
+      return spatial(
+        camera,
+        side,
+        render.spread ? null : { kind: 'spatial', version: 1, amount: 1 }
+      );
+    case 'spread-amount':
+      return spatial(
+        camera,
+        side,
+        render.spread && request.verb === 'spread-amount'
+          ? { ...render.spread, amount: clampSpatialSpreadAmount(request.amount) }
+          : undefined
+      );
     case 'orbit':
       return spatial(request.verb === 'orbit' ? request.camera : camera, side);
     case 'turn-over':
       return spatial(antipodalCamera(camera), side === 'back' ? 'front' : 'back');
-    case 'view-top':
-      return spatial(fromSide(VIEW_TOP), side);
     case 'reset':
       return spatial(defaultCaptureCamera('front'), 'front');
     default:
@@ -370,12 +653,15 @@ export async function poseLinkedStep(
  * still turn it the way they look. Turned back, the turn it had. A Fold
  * step's crease pattern turns over by the same rule (`foldStepActions`).
  */
-export function turnedOverFrom(render: DiagramCreasePatternRender, posed: DiagramCreasePatternRender): DiagramCreasePatternRender {
+export function turnedOverFrom(
+  render: DiagramCreasePatternRender,
+  posed: DiagramCreasePatternRender
+): DiagramCreasePatternRender {
   if (creasesFlipped(render) === creasesFlipped(posed)) return posed;
   return { ...posed, rotationDeg: turned(-posed.rotationDeg, 0) };
 }
 
-/** A rotation turned by `delta` degrees, within one turn. */
+/** A rotation turned by `delta` degrees, within one turn, as a step stores it (`storedTurnOf`). */
 function turned(rotationDeg: number, delta: number): number {
-  return (((rotationDeg + delta) % 360) + 360) % 360;
+  return storedTurnOf(rotationDeg + delta);
 }

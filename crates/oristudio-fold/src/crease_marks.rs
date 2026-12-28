@@ -32,6 +32,7 @@ use oristudio_geometry::convex;
 use serde::{Deserialize, Serialize};
 
 use crate::anchor::SheetSegment;
+use crate::fold::layers::Layers;
 use crate::numerics::{MIN_FEATURE, TOL};
 use crate::pattern::{Crease, CreaseKind, Letter};
 use crate::refusal::FoldRefusal;
@@ -132,27 +133,7 @@ impl State {
     /// face position: a later fold that split a face under a mark leaves it
     /// one part per face, each mapped by its own face's isometry.
     pub(crate) fn mark_pieces(&self) -> Vec<MarkPiece> {
-        let marks = self.crease_marks();
-        if marks.is_empty() {
-            return Vec::new();
-        }
-        let polygons: Vec<Vec<Point>> = (0..self.faces().len())
-            .map(|f| self.sheet_polygon(f))
-            .collect();
-        let boxes: Vec<[f64; 4]> = polygons.iter().map(|p| convex::bounding_box(p)).collect();
-        let mut out = Vec::new();
-        for (mark, m) in marks.iter().enumerate() {
-            let bounds = convex::bounding_box(&[m.a, m.b]);
-            for (face, polygon) in polygons.iter().enumerate() {
-                if !convex::boxes_overlap(&bounds, &boxes[face], TOL) {
-                    continue;
-                }
-                if let Some(span) = span_inside(m.a, m.b, polygon) {
-                    out.push(MarkPiece { mark, face, span });
-                }
-            }
-        }
-        out
+        Layers::mark_pieces(self)
     }
 }
 
@@ -186,9 +167,9 @@ pub(crate) fn check(parts: &StateParts) -> Result<(), FoldRefusal> {
     if marks.is_empty() {
         return Ok(());
     }
+    let contains = parts.sheet.point_test(-TOL);
+    let on = |p: Point| p[0].is_finite() && p[1].is_finite() && contains(p);
     for (mark, m) in marks.iter().enumerate() {
-        // A NaN coordinate compares as inside, so finiteness comes first.
-        let on = |p: Point| p[0].is_finite() && p[1].is_finite() && parts.sheet.contains(p, -TOL);
         if !(on(m.a) && on(m.b)) {
             return Err(FoldRefusal::MarkOffSheet { mark });
         }
@@ -244,6 +225,43 @@ pub(crate) fn carry(
         .iter()
         .flat_map(|m| subtract(m, segments.iter().copied()))
         .collect()
+}
+
+/// `older` with the marks a step makes added beside them, on a sheet with
+/// these creases, as Import CP reads a mark: each clipped to the sheet, less
+/// the parts the creases and the border cover, dropped when shorter than the
+/// minimum feature; the older marks less the parts the new ones cover
+/// ([`add`]). Collapse's new marks, flat or in 3D.
+pub(crate) fn add_read(
+    sheet: &Sheet,
+    vertices: &[Point],
+    creases: &[Crease],
+    older: &[CreaseMark],
+    marks: Vec<CreaseMark>,
+) -> Vec<CreaseMark> {
+    let outline = sheet.outline();
+    let clipped: Vec<CreaseMark> = marks
+        .into_iter()
+        .filter_map(|m| {
+            let [u0, u1] = span_inside(m.a, m.b, outline)?;
+            Some(CreaseMark {
+                a: m.at(u0),
+                b: m.at(u1),
+                ..m
+            })
+        })
+        .filter(|m| m.length() >= MIN_FEATURE)
+        .collect();
+    let mut added = carry(&clipped, vertices, creases);
+    added.retain(|m| {
+        !creases.iter().any(|c| {
+            c.kind == CreaseKind::Border && {
+                let [a, b] = c.vertices.map(|v| vertices[v.index()]);
+                covered(m, a, b).is_some()
+            }
+        })
+    });
+    add(older, added)
 }
 
 /// `older` less the parts the `newer` marks cover, then `newer`: what a

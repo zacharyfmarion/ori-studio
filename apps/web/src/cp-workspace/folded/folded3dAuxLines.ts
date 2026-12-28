@@ -73,7 +73,11 @@ export function subscribeFolded3dAuxLines(listener: () => void): () => void {
 export function useFolded3dAuxLines(
   handle: number | null | undefined
 ): OristudioCpFolded3dAuxLines | null {
-  const current = useSyncExternalStore(subscribeFolded3dAuxLines, folded3dAuxTable, folded3dAuxTable);
+  const current = useSyncExternalStore(
+    subscribeFolded3dAuxLines,
+    folded3dAuxTable,
+    folded3dAuxTable
+  );
   return handle == null ? null : (current.get(handle)?.lines ?? null);
 }
 

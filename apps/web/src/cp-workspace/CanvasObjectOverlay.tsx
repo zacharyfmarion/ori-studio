@@ -192,10 +192,7 @@ function cameraClaiming(event: ReactPointerEvent<SVGElement>): CpSurfacePressHan
  * else, and the handlers that call it are memoised — so were it defined in the
  * body, adding a prop to it one day would go stale in a way nothing reports.
  */
-function claimSurfacePress(
-  event: ReactPointerEvent<SVGElement>,
-  contactRef: ContactRef
-): boolean {
+function claimSurfacePress(event: ReactPointerEvent<SVGElement>, contactRef: ContactRef): boolean {
   event.stopPropagation();
   event.preventDefault();
   event.currentTarget.setPointerCapture(event.pointerId);
@@ -209,10 +206,7 @@ function claimSurfacePress(
 }
 
 /** End a contact {@link claimSurfacePress} reported, and drop the capture. */
-function releaseSurfaceContact(
-  event: ReactPointerEvent<SVGElement>,
-  contactRef: ContactRef
-): void {
+function releaseSurfaceContact(event: ReactPointerEvent<SVGElement>, contactRef: ContactRef): void {
   contactRef.current.delete(event.pointerId);
   // Reported even for a pointer this overlay never claimed: the arbiter routes
   // an unknown release the same way the canvas does, and a release whose press
@@ -421,8 +415,7 @@ export function CanvasObjectOverlay({
     [overlay, views]
   );
 
-  const claimPress = (event: ReactPointerEvent<SVGElement>) =>
-    claimSurfacePress(event, contactRef);
+  const claimPress = (event: ReactPointerEvent<SVGElement>) => claimSurfacePress(event, contactRef);
   const releaseContact = (event: ReactPointerEvent<SVGElement>) =>
     releaseSurfaceContact(event, contactRef);
 
@@ -497,16 +490,20 @@ export function CanvasObjectOverlay({
       if (event.button !== 0) return;
       if (!claimPress(event)) return;
       const pointer = pointerToObject(event, object.space);
-      const held = transformHandles(boxCornersModel(object.box), { cornersOnly: false, rotateOffset: 0 }).scale.find(
-        (each) => each.handle === handle
-      )?.at;
+      const held = transformHandles(boxCornersModel(object.box), {
+        cornersOnly: false,
+        rotateOffset: 0,
+      }).scale.find((each) => each.handle === handle)?.at;
       dragRef.current = {
         kind: 'resize',
         id: object.id,
         handle,
         startObject: object,
         crop: cropMode && (canCrop?.(object.id) ?? false),
-        grab: handleSizes.target > 0 && pointer && held ? { x: pointer.x - held.x, y: pointer.y - held.y } : { x: 0, y: 0 },
+        grab:
+          handleSizes.target > 0 && pointer && held
+            ? { x: pointer.x - held.x, y: pointer.y - held.y }
+            : { x: 0, y: 0 },
         moved: false,
         bracketOpen: false,
       };
@@ -611,7 +608,10 @@ export function CanvasObjectOverlay({
         return true;
       };
       if (drag.kind === 'move') {
-        const dCss = { x: event.clientX - drag.startClient.x, y: event.clientY - drag.startClient.y };
+        const dCss = {
+          x: event.clientX - drag.startClient.x,
+          y: event.clientY - drag.startClient.y,
+        };
         const dObject = overlayCssDeltaToModel(views[object.space], dCss);
         if (!dObject) return;
         // Sub-pixel jitter on a press is not a move — and not a bracket.
@@ -648,7 +648,8 @@ export function CanvasObjectOverlay({
       // rotate
       const angle = Math.atan2(pointer.y - drag.center.y, pointer.x - drag.center.x);
       let rotation = drag.startRotation + (angle - drag.startPointerAngle);
-      if (withShiftLatch(event.shiftKey)) rotation = snapAngle(rotation, IMAGE_ROTATION_SNAP_RADIANS);
+      if (withShiftLatch(event.shiftKey))
+        rotation = snapAngle(rotation, IMAGE_ROTATION_SNAP_RADIANS);
       onUpdate(drag.id, { rotation });
     },
     [views, pointerToObject, onUpdate, onCropUpdate, onGestureStart]
@@ -677,10 +678,7 @@ export function CanvasObjectOverlay({
       dragRef.current = null;
       releaseContact(event);
       if (drag?.moved) {
-        onGestureCommit?.(
-          drag.id,
-          drag.kind === 'resize' && drag.crop ? 'crop' : drag.kind
-        );
+        onGestureCommit?.(drag.id, drag.kind === 'resize' && drag.crop ? 'crop' : drag.kind);
       }
     },
     [onGestureCommit]
@@ -785,17 +783,15 @@ export function CanvasObjectOverlay({
             points={points}
             fill="transparent"
             stroke={
-              isSelected
-                ? cropping
-                  ? '#e0a020'
-                  : 'var(--accent-primary, #4c9aff)'
-                : 'transparent'
+              isSelected ? (cropping ? '#e0a020' : 'var(--accent-primary, #4c9aff)') : 'transparent'
             }
             // A focused body is inert to this overlay and its interior is taking
             // drags — orbiting a 3D figure, running a simulation. Doubling the
             // outline is the only thing on screen that says so, and without it
             // "press again to focus" is a rule with no feedback.
-            strokeWidth={isSelected ? (bodyInert ? 2 * TRANSFORM_STROKE_PX : TRANSFORM_STROKE_PX) : 0}
+            strokeWidth={
+              isSelected ? (bodyInert ? 2 * TRANSFORM_STROKE_PX : TRANSFORM_STROKE_PX) : 0
+            }
             strokeDasharray={cropping ? '4 3' : undefined}
             style={{
               pointerEvents: interactive && !object.locked && !bodyInert ? 'auto' : 'none',
@@ -892,14 +888,8 @@ function SelectionHandles({
     object: TransformableCanvasObject,
     handle: AnnotationResizeHandle
   ) => void;
-  onRotateDown: (
-    event: ReactPointerEvent<SVGElement>,
-    object: TransformableCanvasObject
-  ) => void;
-  onPointerMove: (
-    event: ReactPointerEvent<SVGElement>,
-    object: TransformableCanvasObject
-  ) => void;
+  onRotateDown: (event: ReactPointerEvent<SVGElement>, object: TransformableCanvasObject) => void;
+  onPointerMove: (event: ReactPointerEvent<SVGElement>, object: TransformableCanvasObject) => void;
   onPointerUp: (event: ReactPointerEvent<SVGElement>) => void;
   onPointerCancel: (event: ReactPointerEvent<SVGElement>) => void;
 }) {
@@ -1015,13 +1005,20 @@ function TouchTargets({
   const outline = corners.map(({ x, y }, i) => `${i === 0 ? 'M' : 'L'} ${x} ${y}`).join(' ');
   const targets = [
     ...handles.rotate.map(({ corner, at }) => ({ name: `rotate-${corner}`, at, cursor: 'grab' })),
-    ...handles.scale.map(({ handle, at }) => ({ name: `scale-${handle}`, at, cursor: panArmed ? 'grab' : 'pointer' })),
+    ...handles.scale.map(({ handle, at }) => ({
+      name: `scale-${handle}`,
+      at,
+      cursor: panArmed ? 'grab' : 'pointer',
+    })),
   ];
   return (
     <>
       <defs>
         <clipPath id={clipId}>
-          <path clipRule="evenodd" d={`M ${-far} ${-far} H ${far} V ${far} H ${-far} Z ${outline} Z`} />
+          <path
+            clipRule="evenodd"
+            d={`M ${-far} ${-far} H ${far} V ${far} H ${-far} Z ${outline} Z`}
+          />
         </clipPath>
       </defs>
       <g clipPath={`url(#${clipId})`}>

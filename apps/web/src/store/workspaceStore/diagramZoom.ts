@@ -17,9 +17,6 @@ import {
   type DiagramPictureKind,
   type DiagramStepEnlargedVia,
 } from '../../analytics';
-import { cpAuxLinesKey, NO_AUX_LINES_KEY } from '../../cp-workspace/folded/foldedAuxSource';
-import { ensureCpSheetIndex } from '../../cp-workspace/sheets/cpSheetIndex';
-import { abandonOnEngineLoss } from '../../diagram/capture/engineLoss';
 import { lacksPaperFaces, stepWithPaperFaces } from '../../diagram/capture/stepPaperFaces';
 import {
   DEFAULT_DIAGRAM_STYLE,
@@ -41,12 +38,15 @@ import {
   type LandedFirstFrame,
   type SeededStep,
 } from '../../diagram/zoom/zoomFrames';
-import { FOLD_RUN_NONE } from '../../lib/foldCancellation';
-import { createCpCaptureRuntime } from './cpFoldRuntimeBindings';
+import type { CaptureLayerOrderResolve } from '../../diagram/capture/captureLayerOrder';
+import { openLayerOrderResolveBatch } from '../../layer-order/host/hostEngineGateway';
 import type { DiagramCommit, DiagramCaptureStore } from './diagramCapture';
+import { editPattern } from './diagramPatternSources';
 
 /** The faces of older flat steps, folded again from their pattern: each step with its faces, by id, where it could be given them. */
-export type PaperFacesBackfill = (steps: readonly DiagramStep[]) => Promise<ReadonlyMap<string, DiagramStep>>;
+export type PaperFacesBackfill = (
+  steps: readonly DiagramStep[]
+) => Promise<ReadonlyMap<string, DiagramStep>>;
 
 /**
  * The backfill against the store's crease pattern: nothing for a step that
@@ -57,24 +57,35 @@ export function storePaperFacesBackfill(store: DiagramCaptureStore): PaperFacesB
   return async (steps) => {
     const faced = new Map<string, DiagramStep>();
     const wanting = steps.filter(lacksPaperFaces);
-    const cp = store.get().oristudioCpDocument;
-    if (wanting.length === 0 || !cp) return faced;
+    const pattern = editPattern(store);
+    if (wanting.length === 0 || !pattern) return faced;
     const style = store.get().diagram?.style ?? DEFAULT_DIAGRAM_STYLE;
+    // A step drawn in its layer order is folded in it again (H7): one host engine worker for them all, if any.
+    const layerOrders = openLayerOrderResolveBatch();
+    const resolveLayerOrder: CaptureLayerOrderResolve = (source, record) =>
+      layerOrders.resolve(source, record);
     try {
-      const sheets = await abandonOnEngineLoss(ensureCpSheetIndex(cp.document));
-      // A flat fold's faces: no 3D figure's aux lines are asked for, but the handle is the capture's own.
-      const runtime = createCpCaptureRuntime(
-        FOLD_RUN_NONE,
-        cpAuxLinesKey(cp.geometry) === NO_AUX_LINES_KEY ? null : cp.handle
-      );
+      const sheets = await pattern.whileAlive(pattern.sheets());
+      const runtime = pattern.runtime();
+      // A step held by another face than its sheet's is not current: its faces are Refresh's.
+      const heldSpots = pattern.heldSpots();
       for (const step of wanting) {
-        const got = await abandonOnEngineLoss(
-          stepWithPaperFaces(runtime, { step, document: cp.document, sheets, style })
+        const got = await pattern.whileAlive(
+          stepWithPaperFaces(runtime, {
+            step,
+            document: pattern.document,
+            sheets,
+            heldSpots,
+            style,
+            resolveLayerOrder,
+          })
         );
         if (got.status === 'faces') faced.set(step.id, got.step);
       }
     } catch {
       // Left without: the frame is copied in picture units, and the Step pane says Refresh.
+    } finally {
+      layerOrders.close();
     }
     return faced;
   };
@@ -89,22 +100,36 @@ export function storePaperFacesBackfill(store: DiagramCaptureStore): PaperFacesB
  * copied in picture units, its imprint made again from it on the faces
  * (`anchorInPlace`), and its marks stay on the paper they were on.
  */
-export function withPaperFaces(document: DiagramDocument, faced: ReadonlyMap<string, DiagramStep>): DiagramDocument {
+export function withPaperFaces(
+  document: DiagramDocument,
+  faced: ReadonlyMap<string, DiagramStep>
+): DiagramDocument {
   if (faced.size === 0) return document;
   let steps: DiagramDocument['steps'] | null = null;
   document.steps.forEach((entry, index) => {
     const got = faced.get(entry.id);
     if (!got || isTurn(entry) || !lacksPaperFaces(entry)) return;
-    if (entry.revision !== got.revision || entry.picture?.kind !== 'scene' || got.picture?.kind !== 'scene') return;
+    if (
+      entry.revision !== got.revision ||
+      entry.picture?.kind !== 'scene' ||
+      got.picture?.kind !== 'scene'
+    )
+      return;
     if (entry.picture.key !== got.picture.key || got.picture.paperFaces === undefined) return;
     steps ??= document.steps.slice();
-    steps[index] = anchorInPlace({ ...entry, picture: { ...entry.picture, paperFaces: got.picture.paperFaces } }, document.assets);
+    steps[index] = anchorInPlace(
+      { ...entry, picture: { ...entry.picture, paperFaces: got.picture.paperFaces } },
+      document.assets
+    );
   });
   return steps ? { ...document, steps } : document;
 }
 
 /** A step's picture, as the analytics events name it. */
-export function enlargedPictureKind(document: DiagramDocument, step: DiagramStep): DiagramPictureKind | null {
+export function enlargedPictureKind(
+  document: DiagramDocument,
+  step: DiagramStep
+): DiagramPictureKind | null {
   if (step.source?.kind === 'references-step') return 'references';
   if (step.source?.kind === 'cp') {
     switch (step.source.render.mode) {
@@ -151,10 +176,17 @@ export function trackCaptured(
  * give back as it was; for the session only, so a step saved and opened
  * again before its first picture counts nothing when it gets one.
  */
-const awaitingPicture = new WeakMap<DiagramStepZoom, { stepId: string; via: 'toggle' | 'seeded' }>();
+const awaitingPicture = new WeakMap<
+  DiagramStepZoom,
+  { stepId: string; via: 'toggle' | 'seeded' }
+>();
 
 /** A step's frame, as `document` holds it, waiting for its first picture to count it as `via`. */
-function awaitFirstPicture(document: DiagramDocument, stepId: string, via: 'toggle' | 'seeded'): void {
+function awaitFirstPicture(
+  document: DiagramDocument,
+  stepId: string,
+  via: 'toggle' | 'seeded'
+): void {
   const zoom = stepById(document, stepId)?.zoom;
   if (zoom) awaitingPicture.set(zoom, { stepId, via });
 }
@@ -238,8 +270,14 @@ export async function enlargeInStore(
 }
 
 /** Enlarged turned off, as one undo step: the frame dropped, the marks carried to the whole picture. */
-export function unenlargeInStore(store: DiagramCaptureStore, commit: DiagramCommit, stepId: string): boolean {
-  const next = commit('Show whole step', (document) => unenlargeStep(document, stepId, document.assets));
+export function unenlargeInStore(
+  store: DiagramCaptureStore,
+  commit: DiagramCommit,
+  stepId: string
+): boolean {
+  const next = commit('Show whole step', (document) =>
+    unenlargeStep(document, stepId, document.assets)
+  );
   if (!next) return false;
   const step = stepById(next, stepId);
   const picture = step ? enlargedPictureKind(next, step) : null;
@@ -262,7 +300,8 @@ export async function updateInStore(
   request: EnlargedUpdate
 ): Promise<number | null> {
   const { diagram, diagramReadOnly, diagramLoadId } = store.get();
-  const { areaIds, stepIds: targets } = diagram && !diagramReadOnly ? updateTargets(diagram, request) : { areaIds: [], stepIds: [] };
+  const { areaIds, stepIds: targets } =
+    diagram && !diagramReadOnly ? updateTargets(diagram, request) : { areaIds: [], stepIds: [] };
   // Keyed by its areas too: one Update and one Update All of the same area refuse each other.
   const keys = 'stepId' in request ? [request.stepId, ...areaIds] : areaIds;
   if (!diagram || targets.length === 0) return 0;
@@ -293,7 +332,13 @@ export async function updateInStore(
     if (!next) return 0;
     placed.forEach((captured, index) => {
       const id = ids[index];
-      if (id) trackCaptured(next, id, { ...captured, shape: captured.zoom.shape }, one ? 'update_step' : 'update');
+      if (id)
+        trackCaptured(
+          next,
+          id,
+          { ...captured, shape: captured.zoom.shape },
+          one ? 'update_step' : 'update'
+        );
     });
     return placed.length;
   } finally {

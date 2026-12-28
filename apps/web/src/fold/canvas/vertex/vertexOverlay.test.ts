@@ -4,7 +4,12 @@ import type { FoldVertexAnalysis } from '../../engine/foldEngineSquashWire';
 import { flatSquareLandmarks, flatSquareScene } from '../foldCanvas.fixtures';
 import type { FoldPaneCreaseLine } from '../foldPaneScenes';
 import { foldPickIndex } from '../foldPicking';
-import { rayOnPaper, swivelRegionsTint, vertexCreaseLines, vertexOverlayMarks } from './vertexOverlay';
+import {
+  rayOnPaper,
+  swivelRegionsTint,
+  vertexCreaseLines,
+  vertexOverlayMarks,
+} from './vertexOverlay';
 
 const index = foldPickIndex(flatSquareScene(), flatSquareLandmarks(), []);
 const accent: Rgba = [0.2, 0.4, 1, 1];
@@ -70,7 +75,11 @@ describe('a vertex tool’s marks over the folded pane', () => {
   });
 
   it('marks a squash’s vertex, its spine faint and where the spine lands bold — none of them a crease', () => {
-    const marks = vertexOverlayMarks(index, { analysis: squash, emergent: null, emergents: [] }, inks);
+    const marks = vertexOverlayMarks(
+      index,
+      { analysis: squash, emergent: null, emergents: [] },
+      inks
+    );
     expect(marks.dots).toHaveLength(1);
     close(marks.dots[0]!.at, { x: 0.5, y: 0.5 });
     expect(marks.strokes).toHaveLength(2);
@@ -93,24 +102,38 @@ describe('a vertex tool’s marks over the folded pane', () => {
   });
 
   it('marks a petal fold’s ends and open corner, and draws none of its creases over the paper', () => {
-    const marks = vertexOverlayMarks(index, { analysis: petal, emergent: null, emergents: [] }, inks);
+    const marks = vertexOverlayMarks(
+      index,
+      { analysis: petal, emergent: null, emergents: [] },
+      inks
+    );
     expect(marks.dots).toHaveLength(3);
     expect(marks.strokes).toHaveLength(0);
   });
 
   it('marks a rabbit ear’s center without offering other fourth creases', () => {
-    const marks = vertexOverlayMarks(index, { analysis: fan, emergent: 1, emergents: [true, true] }, inks);
+    const marks = vertexOverlayMarks(
+      index,
+      { analysis: fan, emergent: 1, emergents: [true, true] },
+      inks
+    );
     expect(marks.strokes).toEqual([]);
     expect(marks.dots).toHaveLength(1);
-    expect(vertexOverlayMarks(index, { analysis: fan, emergent: null, emergents: [] }, inks).strokes).toEqual([]);
+    expect(
+      vertexOverlayMarks(index, { analysis: fan, emergent: null, emergents: [] }, inks).strokes
+    ).toEqual([]);
     // Legacy swivel fans still show their other available rays.
     const swivel = { ...fan, kind: 'swivel' as const };
-    expect(vertexOverlayMarks(index, { analysis: swivel, emergent: 0, emergents: [true, true] }, inks).strokes).toHaveLength(1);
+    expect(
+      vertexOverlayMarks(index, { analysis: swivel, emergent: 0, emergents: [true, true] }, inks)
+        .strokes
+    ).toHaveLength(1);
   });
 });
 
 describe('a vertex fold’s creases on the folded pane, by the letter each shows the viewer', () => {
-  const letters = (creases: readonly FoldPaneCreaseLine[]) => creases.map((crease) => crease.letter);
+  const letters = (creases: readonly FoldPaneCreaseLine[]) =>
+    creases.map((crease) => crease.letter);
 
   it('letters a rabbit ear’s three bisectors the direction’s way and its fourth crease the other', () => {
     const valley = vertexCreaseLines(index, { analysis: fan, emergent: 1 }, 'valley');
@@ -149,11 +172,9 @@ describe('a vertex fold’s creases on the folded pane, by the letter each shows
     close(creases[0]!.line[0], { x: 0.2, y: 0.5 });
     close(creases[0]!.line[1], { x: 0.8, y: 0.5 });
     close(creases[1]!.line[1], { x: 0.5, y: 0 });
-    expect(letters(vertexCreaseLines(index, { analysis: petal, emergent: null }, 'mountain'))).toEqual([
-      'mountain',
-      'valley',
-      'valley',
-    ]);
+    expect(
+      letters(vertexCreaseLines(index, { analysis: petal, emergent: null }, 'mountain'))
+    ).toEqual(['mountain', 'valley', 'valley']);
   });
 
   it('letters a squash’s lower crease the direction’s way and the upper one the other, one line where they meet', () => {
@@ -162,7 +183,11 @@ describe('a vertex fold’s creases on the folded pane, by the letter each shows
     expect(letters(symmetric)).toEqual(['valley']);
     close(symmetric[0]!.line[1], { x: 0, y: 0.5 });
     // Landing off the hinge, the two creases part.
-    const aimed = vertexCreaseLines(index, { analysis: { ...squash, share: 0.5 }, emergent: null }, 'valley');
+    const aimed = vertexCreaseLines(
+      index,
+      { analysis: { ...squash, share: 0.5 }, emergent: null },
+      'valley'
+    );
     expect(letters(aimed)).toEqual(['valley', 'mountain']);
     expect(aimed[0]!.line[1].y).toBeGreaterThan(aimed[1]!.line[1].y);
   });
@@ -189,10 +214,38 @@ describe('a swivel by its edge on the folded pane', () => {
       ],
     ],
     creases: [
-      { ray: 'meet', direction: [-0.92, -0.38], from: [0.8, 0.33], to: [0, 0], letter: 'valley', ridge: false },
-      { ray: 'foot', direction: [0, -1], from: [0.8, 0.33], to: [0.8, 0], letter: 'mountain', ridge: true },
-      { ray: 'end', direction: [0.52, -0.85], from: [0.8, 0.33], to: [1, 0], letter: 'valley', ridge: false },
-      { ray: 'hinge', direction: [0.3, 0.95], from: [0.8, 0.33], to: [0.92, 0.68], letter: 'valley', ridge: false },
+      {
+        ray: 'meet',
+        direction: [-0.92, -0.38],
+        from: [0.8, 0.33],
+        to: [0, 0],
+        letter: 'valley',
+        ridge: false,
+      },
+      {
+        ray: 'foot',
+        direction: [0, -1],
+        from: [0.8, 0.33],
+        to: [0.8, 0],
+        letter: 'mountain',
+        ridge: true,
+      },
+      {
+        ray: 'end',
+        direction: [0.52, -0.85],
+        from: [0.8, 0.33],
+        to: [1, 0],
+        letter: 'valley',
+        ridge: false,
+      },
+      {
+        ray: 'hinge',
+        direction: [0.3, 0.95],
+        from: [0.8, 0.33],
+        to: [0.92, 0.68],
+        letter: 'valley',
+        ridge: false,
+      },
     ],
     ridges: [
       [0, -1],
@@ -201,27 +254,57 @@ describe('a swivel by its edge on the folded pane', () => {
     ridge: 0,
     layers: [0],
     regions: [
-      { wedge: 'near', polygon: [[0, 0], [0.8, 0], [0.8, 0.33]] },
-      { wedge: 'turn', polygon: [[0.8, 0], [1, 0], [0.8, 0.33]] },
+      {
+        wedge: 'near',
+        polygon: [
+          [0, 0],
+          [0.8, 0],
+          [0.8, 0.33],
+        ],
+      },
+      {
+        wedge: 'turn',
+        polygon: [
+          [0.8, 0],
+          [1, 0],
+          [0.8, 0.33],
+        ],
+      },
     ],
   };
 
   it('draws its four creases from the vertex, each by the engine’s letter as seen, the ridge the odd one', () => {
     const creases = vertexCreaseLines(index, { analysis: swivel, emergent: 0 }, 'valley');
-    expect(creases.map((crease) => crease.letter)).toEqual(['valley', 'mountain', 'valley', 'valley']);
+    expect(creases.map((crease) => crease.letter)).toEqual([
+      'valley',
+      'mountain',
+      'valley',
+      'valley',
+    ]);
     for (const crease of creases) close(crease.line[0], { x: 0.8, y: 0.33 });
     close(creases[1]!.line[1], { x: 0.8, y: 0 });
   });
 
   it('marks the vertex in the click’s place, where the edge lands, and the other ridge when it lands too', () => {
-    const marks = vertexOverlayMarks(index, { analysis: swivel, emergent: 0, emergents: [true, true] }, inks);
+    const marks = vertexOverlayMarks(
+      index,
+      { analysis: swivel, emergent: 0, emergents: [true, true] },
+      inks
+    );
     expect(marks.dots.map((dot) => dot.at)).toEqual([{ x: 0.8, y: 0.33 }]);
     // The landing, bold; the other ridge, faint.
     expect(marks.strokes).toHaveLength(2);
-    expect(marks.strokes[0]).toMatchObject({ a: { x: 0.4, y: 0.4 }, b: { x: 0.56, y: 0.56 }, color: accent });
+    expect(marks.strokes[0]).toMatchObject({
+      a: { x: 0.4, y: 0.4 },
+      b: { x: 0.56, y: 0.56 },
+      color: accent,
+    });
     expect(marks.strokes[1]!.color[3]).toBeLessThan(1);
     // The other ridge does not land: not drawn, as it is not offered.
-    expect(vertexOverlayMarks(index, { analysis: swivel, emergent: 0, emergents: [true, false] }, inks).strokes).toHaveLength(1);
+    expect(
+      vertexOverlayMarks(index, { analysis: swivel, emergent: 0, emergents: [true, false] }, inks)
+        .strokes
+    ).toHaveLength(1);
   });
 
   it('lights the paper that moves, the wedge that turns brightest', () => {
@@ -243,14 +326,49 @@ describe('a swivel by its edge on the folded pane', () => {
     ...swivel,
     vertex: [0.2, 0.5],
     creases: [
-      { ray: 'meet', direction: [0, -1], from: [0.2, 0.3], to: [0.2, 0], letter: 'valley', ridge: false },
-      { ray: 'meet', direction: [0, -1], from: [0.2, 0.5], to: [0.2, 0.3], letter: 'mountain', ridge: true },
-      { ray: 'hinge', direction: [1, 0], from: [0.2, 0.5], to: [1, 0.5], letter: 'valley', ridge: false },
+      {
+        ray: 'meet',
+        direction: [0, -1],
+        from: [0.2, 0.3],
+        to: [0.2, 0],
+        letter: 'valley',
+        ridge: false,
+      },
+      {
+        ray: 'meet',
+        direction: [0, -1],
+        from: [0.2, 0.5],
+        to: [0.2, 0.3],
+        letter: 'mountain',
+        ridge: true,
+      },
+      {
+        ray: 'hinge',
+        direction: [1, 0],
+        from: [0.2, 0.5],
+        to: [1, 0.5],
+        letter: 'valley',
+        ridge: false,
+      },
     ],
     ridges: [],
     regions: [
-      { wedge: 'turn', polygon: [[0.2, 0.5], [0.2, 0.3], [0.4, 0.4]] },
-      { wedge: 'near', polygon: [[0, 0], [0.2, 0], [0.2, 0.5]] },
+      {
+        wedge: 'turn',
+        polygon: [
+          [0.2, 0.5],
+          [0.2, 0.3],
+          [0.4, 0.4],
+        ],
+      },
+      {
+        wedge: 'near',
+        polygon: [
+          [0, 0],
+          [0.2, 0],
+          [0.2, 0.5],
+        ],
+      },
     ],
     fold: {
       edge: [
@@ -272,7 +390,16 @@ describe('a swivel by its edge on the folded pane', () => {
     close(creases[1]!.line[0], { x: 0.2, y: 0.5 });
     const hidden: FoldVertexAnalysis = {
       ...onFold,
-      creases: [{ ray: 'meet', direction: [0, -1], from: [0.2, 0], to: [0.2, 0], letter: 'valley', ridge: false }],
+      creases: [
+        {
+          ray: 'meet',
+          direction: [0, -1],
+          from: [0.2, 0],
+          to: [0.2, 0],
+          letter: 'valley',
+          ridge: false,
+        },
+      ],
     };
     expect(vertexCreaseLines(index, { analysis: hidden, emergent: 0 }, 'valley')).toEqual([]);
     const tint = swivelRegionsTint(index, onFold, accent);
@@ -287,17 +414,70 @@ describe('a swivel by its valley and mountain on the folded pane', () => {
     vertex: [0.5, 0.5],
     creases: [
       // The crease behind: hidden as far as the front layer reaches, then seen.
-      { ray: 'meet', direction: [-0.6, -0.8], from: [0.5, 0.5], to: [0.38, 0.34], letter: 'valley', ridge: false, hidden: true },
-      { ray: 'meet', direction: [-0.6, -0.8], from: [0.38, 0.34], to: [0.2, 0.1], letter: 'valley', ridge: false },
-      { ray: 'meet', direction: [-0.8, -0.6], from: [0.5, 0.5], to: [0, 0.125], letter: 'mountain', ridge: true },
-      { ray: 'hinge', direction: [-0.6, 0.8], from: [0.5, 0.5], to: [0.2, 0.9], letter: 'valley', ridge: false },
+      {
+        ray: 'meet',
+        direction: [-0.6, -0.8],
+        from: [0.5, 0.5],
+        to: [0.38, 0.34],
+        letter: 'valley',
+        ridge: false,
+        hidden: true,
+      },
+      {
+        ray: 'meet',
+        direction: [-0.6, -0.8],
+        from: [0.38, 0.34],
+        to: [0.2, 0.1],
+        letter: 'valley',
+        ridge: false,
+      },
+      {
+        ray: 'meet',
+        direction: [-0.8, -0.6],
+        from: [0.5, 0.5],
+        to: [0, 0.125],
+        letter: 'mountain',
+        ridge: true,
+      },
+      {
+        ray: 'hinge',
+        direction: [-0.6, 0.8],
+        from: [0.5, 0.5],
+        to: [0.2, 0.9],
+        letter: 'valley',
+        ridge: false,
+      },
     ],
     layers: [2, 1],
     regions: [
-      { wedge: 'beyond', polygon: [[0.5, 0.5], [0, 0.125], [0, 0.6]] },
-      { wedge: 'near', polygon: [[0.5, 0.5], [0.2, 0.1], [0.5, 0]] },
+      {
+        wedge: 'beyond',
+        polygon: [
+          [0.5, 0.5],
+          [0, 0.125],
+          [0, 0.6],
+        ],
+      },
+      {
+        wedge: 'near',
+        polygon: [
+          [0.5, 0.5],
+          [0.2, 0.1],
+          [0.5, 0],
+        ],
+      },
     ],
-    fold: { edge: [[0.5, 0], [0.5, 1]], opens: [[0.5, 0.5], [0.5, 0]], faces: [1, 2] },
+    fold: {
+      edge: [
+        [0.5, 0],
+        [0.5, 1],
+      ],
+      opens: [
+        [0.5, 0.5],
+        [0.5, 0],
+      ],
+      faces: [1, 2],
+    },
   };
 
   it('draws the two named by their letters and the crease behind dotted where it is hidden', () => {
@@ -309,7 +489,9 @@ describe('a swivel by its valley and mountain on the folded pane', () => {
       ['valley', false],
     ]);
     // Its vertex is marked, and nothing else: its two lines are the folder's.
-    expect(vertexOverlayMarks(index, { analysis: byLines, emergent: null, emergents: [] }, inks).dots).toHaveLength(1);
+    expect(
+      vertexOverlayMarks(index, { analysis: byLines, emergent: null, emergents: [] }, inks).dots
+    ).toHaveLength(1);
   });
 
   it('lights the flap between the valley and the mountain brightest', () => {

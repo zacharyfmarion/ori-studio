@@ -24,7 +24,12 @@
  */
 import { PT_PER_MM } from '../../lib/paper/paperSvg';
 import { escapeXml, xmlText } from '../../lib/xmlEscape';
-import type { DiagramAsset, DiagramHanStyle, DiagramStep, DiagramStyle } from '../document/diagramDocument';
+import type {
+  DiagramAsset,
+  DiagramHanStyle,
+  DiagramStep,
+  DiagramStyle,
+} from '../document/diagramDocument';
 import { DIAGRAM_FONT_FAMILY, parseFontFaceId } from '../fonts/diagramFontFaces';
 import type { FontUsage } from '../fonts/fontEmbedding';
 import {
@@ -46,6 +51,8 @@ import { cellPicture, fittedScene, wholePicture, type CellPicture } from './page
 import { placedZoomArrows } from './zoomArrows';
 import type { PagePart } from './pagePlacement';
 import { diagramSurfaceStyle } from '../pictures/diagramPaperStyle';
+import { stepPictureSource } from '../pictures/paintDiagramStep';
+import { whiteEdgeMarkup, whiteHaloMarkup } from '../pictures/whiteEdge';
 import { titleBlockInks, type LayoutTitleBlock } from './titleBlockColumn';
 import { modelRoom, type ResolvedTitleBlock } from './titleBlockContent';
 import type { TitleBlockGeometry } from './titleBlockGeometry';
@@ -145,23 +152,31 @@ export function composeDiagramPage(input: ComposeDiagramPageInput): ComposedPage
     const step = input.steps.get(cell.stepId);
     const parts: string[] = [];
     const draw = (part: PagePart) => {
-      const matches = (filter: { stepId: string; part: PagePart }) => filter.stepId === cell.stepId && (filter.part === 'frame' || filter.part === part);
+      const matches = (filter: { stepId: string; part: PagePart }) =>
+        filter.stepId === cell.stepId && (filter.part === 'frame' || filter.part === part);
       return (!input.only || matches(input.only)) && (!input.omit || !matches(input.omit));
     };
     // A composition of one part of one step (`only`) draws no other picture and no arrow, so none is made for it:
     // a caption lifted while its grip is dragged is composed afresh, cheaply, each time its lines rewrap.
     const picture =
       step && (!input.only || draw('picture'))
-        ? cellPicture(step, input.assets, input.style, cell, `c${index}-`, { hanStyle: input.hanStyle, runs: setter.runs })
+        ? cellPicture(step, input.assets, input.style, cell, `c${index}-`, {
+            hanStyle: input.hanStyle,
+            runs: setter.runs,
+          })
         : null;
     pictures.push(picture);
     if (picture && draw('picture')) {
       parts.push(picture.markup);
       for (const { face, characters } of picture.text) use(face, characters);
     }
-    const number = setter.line(String(cell.number), STEP_NUMBER_SIZE_MM, 700);
-    if (draw('number')) parts.push(stepNumberElement(number, cell.numberAt.x, cell.numberAt.y, use));
-    if (draw('text') && cell.text.lines.length > 0) parts.push(stepTextElement(cell.text.lines, cell.text.x, cell.text.firstBaseline, use));
+    // A number that does not stand apart is in its caption's first line, or hidden (`stepNumberDisplay.ts`).
+    if (draw('number') && cell.numberAt) {
+      const number = setter.line(String(cell.number), STEP_NUMBER_SIZE_MM, 700);
+      parts.push(stepNumberElement(number, cell.numberAt.x, cell.numberAt.y, use));
+    }
+    if (draw('text') && cell.text.lines.length > 0)
+      parts.push(stepTextElement(cell.text.lines, cell.text.x, cell.text.firstBaseline, use));
     body.push(`<g>\n${parts.join('\n')}\n</g>`);
   });
 
@@ -169,7 +184,12 @@ export function composeDiagramPage(input: ComposeDiagramPageInput): ComposedPage
   // its place, going the way its row is read.
   for (const { id, turn, at, rightToLeft } of input.only ? [] : page.turns) {
     const sizePt = TURN_FRAME_MM * PT_PER_MM;
-    const box = { x: at.x * PT_PER_MM - sizePt / 2, y: at.y * PT_PER_MM - sizePt / 2, width: sizePt, height: sizePt };
+    const box = {
+      x: at.x * PT_PER_MM - sizePt / 2,
+      y: at.y * PT_PER_MM - sizePt / 2,
+      width: sizePt,
+      height: sizePt,
+    };
     const glyph = paintTurnGlyph(turn, box, input.style, id, { rightToLeft });
     // A rotation's fraction is set as a label's is: in the diagram's fonts, which embed its digits.
     if (glyph) body.push(setUploadText(glyph.markup, input.hanStyle, setter.runs, use));
@@ -179,12 +199,20 @@ export function composeDiagramPage(input: ComposeDiagramPageInput): ComposedPage
   // centred on its place — lifted to its area's height where it stands alone
   // beside it — pointing the way its row is read, or across a flow row's end
   // aimed at the step it leads to.
-  (input.only ? [] : placedZoomArrows(page, input.steps, (index) => pictures[index] ?? null)).forEach(({ at, rightToLeft, aim }, index) => {
-    const arrow = paintEnlargeArrow({ x: at.x * PT_PER_MM, y: at.y * PT_PER_MM }, PT_PER_MM, input.style, {
-      rightToLeft,
-      aim,
-      id: `enlarge-arrow-${index}`,
-    });
+  (input.only
+    ? []
+    : placedZoomArrows(page, input.steps, (index) => pictures[index] ?? null)
+  ).forEach(({ at, rightToLeft, aim }, index) => {
+    const arrow = paintEnlargeArrow(
+      { x: at.x * PT_PER_MM, y: at.y * PT_PER_MM },
+      PT_PER_MM,
+      input.style,
+      {
+        rightToLeft,
+        aim,
+        id: `enlarge-arrow-${index}`,
+      }
+    );
     if (arrow) body.push(arrow.markup);
   });
 
@@ -201,7 +229,9 @@ export function composeDiagramPage(input: ComposeDiagramPageInput): ComposedPage
     widthPt,
     heightPt,
     originPt: { x: -bleedPt, y: -bleedPt },
-    fonts: input.embedFonts(new Map([...usage].map(([face, characters]) => [face, [...characters].join('')]))),
+    fonts: input.embedFonts(
+      new Map([...usage].map(([face, characters]) => [face, [...characters].join('')]))
+    ),
     body,
   });
   return { svg, widthPt, heightPt };
@@ -216,30 +246,106 @@ export type FontUse = (face: string, text: string) => void;
  * for it, the subtitle's rule and the credits' dividers; the words — the subtitle, the title on the
  * band, the credits and the note; then the crease pattern in its square, in
  * the style's fold pens, and the finished model in front of it — in the
- * pattern's place, where there is no pattern. The model is on top of
+ * pattern's place, where there is no pattern, or on the band, over a white
+ * edge, where its author set the pattern to None. The model is on top of
  * everything in the block, the band and its words included, where it
  * reaches them (Zach, 2026-10-15).
  */
-function titleBlockElements(block: LayoutTitleBlock, input: ComposeDiagramPageInput, count: FontUse): string[] {
+function titleBlockElements(
+  block: LayoutTitleBlock,
+  input: ComposeDiagramPageInput,
+  count: FontUse
+): string[] {
   const { geometry, subtitle, band, title, credits, note } = block;
   const inks = titleBlockInksOf(input.style, input.titleBlock?.bandColor);
   const x = geometry.column.x;
   const elements: string[] = [];
   if (band.w > 0 && band.h > 0) {
-    elements.push(`<rect x="${pt(band.x)}" y="${pt(band.y)}" width="${pt(band.w)}" height="${pt(band.h)}" fill="${escapeXml(inks.band)}"/>`);
-  }
-  if (subtitle?.rule) elements.push(ruleElement(subtitle.rule.x1, subtitle.rule.y, subtitle.rule.x2, subtitle.rule.y, SUBTITLE_RULE_PT, inks.rule));
-  for (const { x: at, y1, y2 } of credits?.dividers ?? []) elements.push(ruleElement(at, y1, at, y2, DIVIDER_PT, inks.rule));
-  if (subtitle) elements.push(textElement([subtitle.line], x, subtitle.baseline, subtitle.sizeMm, 0, 700, TEXT_INK, count, subtitle.trackingMm));
-  if (title) elements.push(textElement(title.lines, title.x, title.baseline, title.sizeMm, title.leadingMm, 700, inks.title, count));
-  for (const column of credits?.columns ?? []) {
     elements.push(
-      textElement([column.label], column.x, column.labelBaseline, credits!.labelSizeMm, 0, 700, TEXT_INK, count, credits!.trackingMm),
-      textElement([column.value], column.x, column.valueBaseline, credits!.valueSizeMm, 0, 400, TEXT_INK, count)
+      `<rect x="${pt(band.x)}" y="${pt(band.y)}" width="${pt(band.w)}" height="${pt(band.h)}" fill="${escapeXml(inks.band)}"/>`
     );
   }
-  if (note && note.lines.length > 0) elements.push(textElement(note.lines, x, note.firstBaseline, note.sizeMm, note.leadingMm, 400, TEXT_INK, count));
-  if (input.titleBlock) elements.push(...titleBlockArt(geometry, input.titleBlock, input, count));
+  if (subtitle?.rule)
+    elements.push(
+      ruleElement(
+        subtitle.rule.x1,
+        subtitle.rule.y,
+        subtitle.rule.x2,
+        subtitle.rule.y,
+        SUBTITLE_RULE_PT,
+        inks.rule
+      )
+    );
+  for (const { x: at, y1, y2 } of credits?.dividers ?? [])
+    elements.push(ruleElement(at, y1, at, y2, DIVIDER_PT, inks.rule));
+  if (subtitle)
+    elements.push(
+      textElement(
+        [subtitle.line],
+        x,
+        subtitle.baseline,
+        subtitle.sizeMm,
+        0,
+        700,
+        TEXT_INK,
+        count,
+        subtitle.trackingMm
+      )
+    );
+  if (title)
+    elements.push(
+      textElement(
+        title.lines,
+        title.x,
+        title.baseline,
+        title.sizeMm,
+        title.leadingMm,
+        700,
+        inks.title,
+        count
+      )
+    );
+  for (const column of credits?.columns ?? []) {
+    elements.push(
+      textElement(
+        [column.label],
+        column.x,
+        column.labelBaseline,
+        column.labelSizeMm,
+        0,
+        700,
+        TEXT_INK,
+        count,
+        column.trackingMm
+      ),
+      textElement(
+        [column.value],
+        column.x,
+        column.valueBaseline,
+        column.valueSizeMm,
+        0,
+        400,
+        TEXT_INK,
+        count
+      )
+    );
+  }
+  if (note && note.lines.length > 0)
+    elements.push(
+      textElement(
+        note.lines,
+        x,
+        note.firstBaseline,
+        note.sizeMm,
+        note.leadingMm,
+        400,
+        TEXT_INK,
+        count
+      )
+    );
+  // A narrow block whose words leave its art no room draws none (`artAt`).
+  if (input.titleBlock && geometry.artAt !== 'cut')
+    elements.push(...titleBlockArt(geometry, input.titleBlock, input, count));
   return elements;
 }
 
@@ -247,7 +353,10 @@ function titleBlockElements(block: LayoutTitleBlock, input: ComposeDiagramPageIn
  * The title block's band, title and rules in `style`'s paper, or the band colour its author chose (`band`), and the
  * page's ink (`titleBlockInks`): the page's, and the colour the Page pane's Band color shows while none is chosen.
  */
-export function titleBlockInksOf(style: DiagramStyle, band?: string): ReturnType<typeof titleBlockInks> {
+export function titleBlockInksOf(
+  style: DiagramStyle,
+  band?: string
+): ReturnType<typeof titleBlockInks> {
   return titleBlockInks(diagramSurfaceStyle(style).paper, INK, band);
 }
 
@@ -255,7 +364,14 @@ export function titleBlockInksOf(style: DiagramStyle, band?: string): ReturnType
 const SUBTITLE_RULE_PT = 0.75;
 const DIVIDER_PT = 0.5;
 
-function ruleElement(x1: number, y1: number, x2: number, y2: number, widthPt: number, stroke: string): string {
+function ruleElement(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  widthPt: number,
+  stroke: string
+): string {
   return (
     `<line x1="${pt(x1)}" y1="${pt(y1)}" x2="${pt(x2)}" y2="${pt(y2)}" ` +
     `stroke="${escapeXml(stroke)}" stroke-width="${num(widthPt)}" stroke-linecap="butt"/>`
@@ -263,18 +379,48 @@ function ruleElement(x1: number, y1: number, x2: number, y2: number, widthPt: nu
 }
 
 /** The block's crease pattern and its model in front. */
-function titleBlockArt(geometry: TitleBlockGeometry, content: ResolvedTitleBlock, input: ComposeDiagramPageInput, count: FontUse): string[] {
+function titleBlockArt(
+  geometry: TitleBlockGeometry,
+  content: ResolvedTitleBlock,
+  input: ComposeDiagramPageInput,
+  count: FontUse
+): string[] {
   const { model, pattern } = content;
   const elements: string[] = [];
-  if (pattern.scene) elements.push(fittedScene(pattern.scene, diagramSurfaceStyle(input.style), geometry.pattern));
+  if (pattern.scene)
+    elements.push(fittedScene(pattern.scene, diagramSurfaceStyle(input.style), geometry.pattern));
   const text = { hanStyle: input.hanStyle, runs: input.setter.runs };
   const { box, align } = modelRoom(geometry, content);
-  const picture = model.step ? wholePicture(model.step, input.assets, input.style, box, 'title-block-', text, align) : null;
-  if (picture) {
+  const picture = model.step
+    ? wholePicture(model.step, input.assets, input.style, box, 'title-block-', text, align)
+    : null;
+  if (picture && model.step) {
+    if (geometry.artAt === 'band') elements.push(modelEdge(model.step, picture, input.assets));
     elements.push(picture.markup);
     for (const { face, characters } of picture.text) count(face, characters);
   }
   return elements;
+}
+
+/** How far past its outline a model on the band is edged in white, mm: as far as its round joins reach. */
+export const MODEL_EDGE_MM = 0.9;
+
+/**
+ * The white edge a model on the band is drawn over, so that it stands out from
+ * a band of its own paper's colour (Zach, 2026-12-15: the one "with the white
+ * outline"): its drawing traced in white where the page draws it — a folded
+ * model, a step diagram — or else its silhouette grown as far: an upload's
+ * drawing, or a fold's with no layer order, is not the page's own to trace.
+ */
+function modelEdge(
+  step: DiagramStep,
+  picture: CellPicture,
+  assets: Readonly<Record<string, DiagramAsset>>
+): string {
+  const kind = stepPictureSource(step, assets)?.kind;
+  if (kind === 'scene' || kind === 'step-diagram')
+    return whiteEdgeMarkup(picture.markup, 2 * MODEL_EDGE_MM * PT_PER_MM, 'edge-');
+  return whiteHaloMarkup(picture.markup, picture.framePt, MODEL_EDGE_MM * PT_PER_MM, 'edge-');
 }
 
 /**
@@ -306,20 +452,41 @@ export function svgDocument({
 }
 
 /** A step's number as a page and a step's file print it: bold, in the page's ink. */
-export function stepNumberElement(line: SetLine, xMm: number, baselineMm: number, use: FontUse): string {
+export function stepNumberElement(
+  line: SetLine,
+  xMm: number,
+  baselineMm: number,
+  use: FontUse
+): string {
   return textElement([line], xMm, baselineMm, STEP_NUMBER_SIZE_MM, 0, 700, INK, use);
 }
 
 /** A step's instruction as a page and a step's file print it. */
-export function stepTextElement(lines: readonly SetLine[], xMm: number, firstBaselineMm: number, use: FontUse): string {
-  return textElement(lines, xMm, firstBaselineMm, STEP_TEXT_SIZE_MM, STEP_TEXT_LEADING_MM, 400, TEXT_INK, use);
+export function stepTextElement(
+  lines: readonly SetLine[],
+  xMm: number,
+  firstBaselineMm: number,
+  use: FontUse
+): string {
+  return textElement(
+    lines,
+    xMm,
+    firstBaselineMm,
+    STEP_TEXT_SIZE_MM,
+    STEP_TEXT_LEADING_MM,
+    400,
+    TEXT_INK,
+    use
+  );
 }
 
 /**
  * Set lines as one `<text>`: a `<tspan>` per run, each at its own x, every
  * line `leadingMm` below the last. Runs of the estimate setter, which name no
- * face, fall back to Noto Sans. A tracked line (`trackingMm`) was set with
- * the room after each letter (`trackedLine`), which `letter-spacing` prints.
+ * face, fall back to Noto Sans. A run set in another weight than the text's —
+ * a caption's run-in, its step's number in bold — says its own. A tracked
+ * line (`trackingMm`) was set with the room after each letter
+ * (`trackedLine`), which `letter-spacing` prints.
  */
 function textElement(
   lines: readonly SetLine[],
@@ -339,8 +506,10 @@ function textElement(
       const face = parseFontFaceId(run.font);
       const family = DIAGRAM_FONT_FAMILY[face?.key ?? 'latin'];
       if (face) use(run.font, run.text);
+      const ownWeight =
+        run.weight !== undefined && run.weight !== weight ? ` font-weight="${run.weight}"` : '';
       spans.push(
-        `<tspan x="${pt(xMm + run.xMm)}" y="${y}" font-family="'${family}', sans-serif">` +
+        `<tspan x="${pt(xMm + run.xMm)}" y="${y}" font-family="'${family}', sans-serif"${ownWeight}>` +
           `${escapeXml(xmlText(run.text))}</tspan>`
       );
     }
@@ -355,7 +524,10 @@ function textElement(
 /** The lane as the layout made it (`flowLane`): its cubic Béziers, end to end, in pt. */
 export function bandPath(lane: Lane): string {
   const at = ({ x, y }: { x: number; y: number }) => `${pt(x)} ${pt(y)}`;
-  return [`M ${at(lane.from)}`, ...lane.curves.map(({ c1, c2, to }) => `C ${at(c1)} ${at(c2)} ${at(to)}`)].join(' ');
+  return [
+    `M ${at(lane.from)}`,
+    ...lane.curves.map(({ c1, c2, to }) => `C ${at(c1)} ${at(c2)} ${at(to)}`),
+  ].join(' ');
 }
 
 const pt = (mm: number) => num(mm * PT_PER_MM);

@@ -4,7 +4,11 @@ import { canonicalJson } from '../../document/foldDigest';
 import type { FoldPetalAnalysis, FoldVertexAnalysis } from '../../engine/foldEngineSquashWire';
 import type { FoldSessionSurface } from '../../session/useFoldSession';
 import type { FoldToolState } from '../../tools/foldToolState';
-import { petalRegionOnFolded, petalRegionOnSheet, sameKite } from '../../tools/vertex/petalGeometry';
+import {
+  petalRegionOnFolded,
+  petalRegionOnSheet,
+  sameKite,
+} from '../../tools/vertex/petalGeometry';
 import {
   petalHingeClicks,
   petalHingeOf,
@@ -36,7 +40,8 @@ export interface FoldPetalMarks {
 }
 
 /** A petal the engine describes, from its answer: none for another kind's. */
-const readPetal = (analysis: FoldVertexAnalysis): FoldPetalAnalysis | null => (analysis.kind === 'petal' ? analysis : null);
+const readPetal = (analysis: FoldVertexAnalysis): FoldPetalAnalysis | null =>
+  analysis.kind === 'petal' ? analysis : null;
 
 /** A distinct flap the engine described, and its pieces on each pane. */
 interface Flap {
@@ -160,13 +165,18 @@ export function useFoldPetalMarks(
   }, [choosing, index, intent, pickedKey, flaps]);
 
   // --- The creases pending: the flap under the pointer's, else the hinge as its ends are clicked.
-  const hoveredFlap = choosing && hoveredKey !== null ? (flaps.list[flaps.of.get(hoveredKey) ?? -1] ?? null) : null;
+  const hoveredFlap =
+    choosing && hoveredKey !== null ? (flaps.list[flaps.of.get(hoveredKey) ?? -1] ?? null) : null;
   const hovered = hoveredFlap?.analysis ?? null;
   const previewing = picks.length > clicks;
   const pending = useMemo<FoldPendingCreases | null>(() => {
     if (!petal || !index || previewing) return null;
     if (hovered) {
-      const folded = vertexCreaseLines(index, { analysis: { kind: 'petal', ...hovered }, emergent: null }, direction);
+      const folded = vertexCreaseLines(
+        index,
+        { analysis: { kind: 'petal', ...hovered }, emergent: null },
+        direction
+      );
       return { folded, creasePattern: [] };
     }
     if (petalHinge !== 'points') return NO_CREASES;

@@ -11,7 +11,10 @@ import type { FoldAction } from '../foldActions';
 import { foldCommandActionId } from './foldCommands';
 
 /** The rows, `run` dispatching each command id. A separator never leads, trails or doubles. */
-export function foldStepMenuItems(actions: readonly FoldAction[], run: (actionId: string) => void): ContextMenuItem[] {
+export function foldStepMenuItems(
+  actions: readonly FoldAction[],
+  run: (actionId: string) => void
+): ContextMenuItem[] {
   const items: ContextMenuItem[] = [];
   for (const action of actions) {
     if (action.kind === 'separator') {
@@ -39,9 +42,8 @@ export function foldStepMenuItems(actions: readonly FoldAction[], run: (actionId
     items.push({
       kind: 'action',
       id: action.id,
-      // The note says what else it does: "Starts a new branch".
-      label: action.note ? `${action.label} · ${action.note}` : action.label,
-      hint: action.hint,
+      label: action.label,
+      hint: action.hint ?? action.title,
       disabled: action.disabled,
       danger: action.danger,
       onSelect: () => run(foldCommandActionId(action.id)),

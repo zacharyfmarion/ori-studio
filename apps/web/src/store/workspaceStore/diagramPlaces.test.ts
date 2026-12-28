@@ -28,12 +28,15 @@ const PLACE: DiagramStepPlace = { frame: [2, 1], text: [0, 1.5], scale: { mmPerU
 
 /** Steps `s0`… on a 2 × 2 grid with no title block, installed as a file would be, with nothing to undo. */
 function install(steps: DiagramStep[], readOnly = false): DiagramDocument {
-  const document = setPageSetup(insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), steps, 0), {
-    layout: 'grid',
-    columns: 2,
-    rows: 2,
-    titleBlock: PAGE_SETTINGS.titleBlock.legacy,
-  });
+  const document = setPageSetup(
+    insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), steps, 0),
+    {
+      layout: 'grid',
+      columns: 2,
+      rows: 2,
+      titleBlock: PAGE_SETTINGS.titleBlock.legacy,
+    }
+  );
   state().installDiagram({ document, readOnly, raw: {} });
   return document;
 }
@@ -80,13 +83,21 @@ describe('setDiagramStepPlace', () => {
     install(plain(2));
     expect(state().setDiagramStepPlace('s0', { picture: [1, 1] }, { loadId })).toBe(false);
     expect(placeOf('s0')).toBeUndefined();
-    expect(state().setDiagramStepPlace('s0', { picture: [1, 1] }, { loadId: state().diagramLoadId })).toBe(true);
+    expect(
+      state().setDiagramStepPlace('s0', { picture: [1, 1] }, { loadId: state().diagramLoadId })
+    ).toBe(true);
   });
 
   it('is refused on a read-only diagram, a newer build’s step, a newer build’s placement, and for a pin on an enlarged step', () => {
-    const locked: DiagramStep = { ...createStep(() => 'locked'), unknown: { id: 'locked', hologram: 1 } };
+    const locked: DiagramStep = {
+      ...createStep(() => 'locked'),
+      unknown: { id: 'locked', hologram: 1 },
+    };
     const newer: DiagramStep = { ...cpStep('newer'), placeNewer: { frame: [1, 1], tilt: 2 } };
-    const enlarged: DiagramStep = { ...cpStep('enlarged'), zoom: { from: 'area-1', shape: 'circle', frame: { centre: [0.5, 0.5], radius: 0.2 } } };
+    const enlarged: DiagramStep = {
+      ...cpStep('enlarged'),
+      zoom: { from: 'area-1', shape: 'circle', frame: { centre: [0.5, 0.5], radius: 0.2 } },
+    };
     install([locked, newer, enlarged]);
     expect(state().setDiagramStepPlace('locked', { frame: [1, 0] })).toBe(false);
     expect(state().setDiagramStepPlace('newer', { frame: [1, 0] })).toBe(false);
@@ -126,10 +137,18 @@ describe('resetting placements', () => {
   });
 
   it('resets one page’s steps, or every step, as one undo step', () => {
-    install(plain(6).map((step, index) => (index === 5 ? { ...step, placeNewer: { tilt: 1 } } : { ...step, place: { text: [1, 0] } })));
+    install(
+      plain(6).map((step, index) =>
+        index === 5 ? { ...step, placeNewer: { tilt: 1 } } : { ...step, place: { text: [1, 0] } }
+      )
+    );
     // Four to a page: the second page is s4 and s5.
     expect(state().resetDiagramPlaces(1)).toBe(true);
-    expect([0, 1, 2, 3, 4, 5].map((index) => stepById(state().diagram!, `s${index}`)!.place !== undefined)).toEqual([true, true, true, true, false, false]);
+    expect(
+      [0, 1, 2, 3, 4, 5].map(
+        (index) => stepById(state().diagram!, `s${index}`)!.place !== undefined
+      )
+    ).toEqual([true, true, true, true, false, false]);
     expect(stepById(state().diagram!, 's5')!.placeNewer).toBeUndefined();
     expect(state().resetDiagramPlaces(1)).toBe(false);
     expect(state().resetDiagramPlaces(7)).toBe(false);
@@ -147,7 +166,14 @@ describe('frames sent home by the edit that moved their steps (Decision 1A)', ()
     state().selectDiagramStep('s0');
     const added = state().addDiagramStep()!;
     // s1–s3 shift along page one; page two starts with s3 now, so s4 and s5 are in new cells too.
-    expect(['s0', 's1', 's2', 's3', 's4', 's5'].map((id) => placeOf(id)?.frame ?? null)).toEqual([[2, 1], null, null, null, null, null]);
+    expect(['s0', 's1', 's2', 's3', 's4', 's5'].map((id) => placeOf(id)?.frame ?? null)).toEqual([
+      [2, 1],
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
     expect(placeOf('s1')).toEqual({ text: [0, 1.5], scale: { mmPerUnit: 0.3 } });
     expect(stepById(state().diagram!, added)!.place).toBeUndefined();
     expect(undoSteps()).toBe(1);
@@ -193,7 +219,9 @@ describe('frames sent home by the edit that moved their steps (Decision 1A)', ()
     // s4 starts page two already.
     state().setDiagramStepBreakBefore('s4', true);
     state().setDiagramPage({ marginMm: 20, firstPageSide: 'right' });
-    expect(['s0', 's1', 's2', 's3', 's4', 's5'].every((id) => placeOf(id)?.frame !== undefined)).toBe(true);
+    expect(
+      ['s0', 's1', 's2', 's3', 's4', 's5'].every((id) => placeOf(id)?.frame !== undefined)
+    ).toBe(true);
     expect(state().diagramPlacesSettled).toBeNull();
   });
 });

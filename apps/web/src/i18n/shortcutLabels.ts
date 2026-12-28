@@ -1,6 +1,11 @@
 import type { TFunction } from 'i18next';
-import type { ShortcutDefinition, ShortcutScope } from '../keyboard/shortcuts';
+import {
+  FOLD_WITH_LAYER_ORDER_SHORTCUT_ID,
+  type ShortcutDefinition,
+  type ShortcutScope,
+} from '../keyboard/shortcuts';
 import { foldModelVerbLabel, foldToolLabel, lineModeLabel } from '../fold/tools/foldToolCatalog';
+import { foldWithLayerOrderLabel } from '../cp-workspace/folded/selectionFoldActions';
 import { cpActionLabelById } from './cpVocab';
 
 /**
@@ -10,6 +15,8 @@ import { cpActionLabelById } from './cpVocab';
  */
 
 export function shortcutActionLabel(t: TFunction, definition: ShortcutDefinition): string {
+  // In the crease-pattern tools' space, but no tool: the selection toolbar's button's own words.
+  if (definition.id === FOLD_WITH_LAYER_ORDER_SHORTCUT_ID) return foldWithLayerOrderLabel(t);
   if (definition.target === 'cp-action') {
     return cpActionLabelById(t, definition.id);
   }
@@ -118,6 +125,10 @@ export function shortcutActionLabel(t: TFunction, definition: ShortcutDefinition
       return t('tools:diagram.moveStepEarlier', 'Move Step Earlier');
     case 'diagram.moveStepLater':
       return t('tools:diagram.moveStepLater', 'Move Step Later');
+    case 'diagram.extendSelectionEarlier':
+      return t('tools:diagram.extendSelectionEarlier', 'Extend Selection Earlier');
+    case 'diagram.extendSelectionLater':
+      return t('tools:diagram.extendSelectionLater', 'Extend Selection Later');
     case 'diagram.toolEditPath':
       return t('tools:diagram.toolEditPath', 'Edit Path');
     case 'diagram.toolValleyArrow':
@@ -132,6 +143,8 @@ export function shortcutActionLabel(t: TFunction, definition: ShortcutDefinition
       return t('tools:diagram.toolPushArrow', 'Push Arrow');
     case 'diagram.toolSolidArrow':
       return t('tools:diagram.toolSolidArrow', 'Solid Arrow');
+    case 'diagram.toolRepeatArrow':
+      return t('tools:diagram.toolRepeatArrow', 'Repeat Arrow');
     case 'diagram.toolWhiteArrow':
       return t('tools:diagram.toolWhiteArrow', 'White Arrow');
     case 'diagram.toolValleyLine':
@@ -154,6 +167,8 @@ export function shortcutActionLabel(t: TFunction, definition: ShortcutDefinition
       return t('tools:diagram.toolOval', 'Oval');
     case 'diagram.toolRectangle':
       return t('tools:diagram.toolRectangle', 'Rectangle');
+    case 'diagram.toolShade':
+      return t('tools:diagram.toolShade', 'Shade');
     case 'diagram.toolRightAngle':
       return t('tools:diagram.toolRightAngle', 'Right Angle');
     case 'diagram.toolCallout':
@@ -231,6 +246,10 @@ export function shortcutActionLabel(t: TFunction, definition: ShortcutDefinition
       return foldModelVerbLabel(t, 'turn-over');
     case 'fold.rotate':
       return foldToolLabel(t, 'rotate');
+    case 'fold.toolAdjustOrder':
+      return foldToolLabel(t, 'adjust-order');
+    case 'fold.toolCollapse':
+      return foldToolLabel(t, 'collapse');
     case 'fold.toolUnfoldTo':
       return foldToolLabel(t, 'unfold-to');
     case 'fold.toolRepeat':
@@ -263,6 +282,16 @@ export function shortcutActionLabel(t: TFunction, definition: ShortcutDefinition
       return t('tools:fold.key.nextRoot', 'Next root');
     case 'fold.commit':
       return t('tools:fold.key.commit', 'Commit fold');
+    // The folded pane's 3D views.
+    case 'fold.topView':
+      return t('tools:fold.keys.topView', 'Top View');
+    case 'fold.resetView':
+      return t('tools:fold.keys.resetView', 'Reset 3D View');
+    case 'fold.facePaper':
+      return t('tools:fold.keys.facePaper', 'Face This Paper');
+    // The 3D Rotate window's button, in Edit's words.
+    case 'fold.setUpright':
+      return t('panels:simulator.setUpright', 'Set upright');
     // The Pages view's placement keys.
     case 'diagram.nudgePlacementLeft':
       return t('tools:diagram.nudgePlacementLeft', 'Nudge Placement Left');

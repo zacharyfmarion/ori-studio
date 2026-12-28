@@ -1,17 +1,27 @@
 import { transfer } from 'comlink';
-import type { PaperStyle } from '../lib/paper/paperStyle';
-import { PAPER_STYLE_POLICIES, lightVector, surfacePaperStyle } from '../lib/paper/paperStyleResolve';
+import { lightStrength, type PaperStyle } from '../lib/paper/paperStyle';
+import {
+  PAPER_STYLE_POLICIES,
+  lightVector,
+  surfacePaperStyle,
+} from '../lib/paper/paperStyleResolve';
 import type { PaperScene } from '../lib/paper/paperScene';
 import { widestPenCssPx } from '../lib/paper/paperSvg';
 import { PreparedModelCache } from '../lib/preparedModelCache';
 import { foldedObj, validFoldedMesh, type FoldedObjUnavailableReason } from '../lib/foldedExport';
 import { sheetUvs, type SheetUvs } from '../lib/sheetUvs';
-import { MAX_LIVE_FOLDED_MESHES, MAX_LIVE_SIMULATOR_SESSIONS } from './simulatorLimits';
+import {
+  MAX_BITMAP_RENDER_EDGE,
+  MAX_LIVE_FOLDED_MESHES,
+  MAX_LIVE_SIMULATOR_SESSIONS,
+  fitRenderWithin,
+} from './simulatorLimits';
 import {
   FOLDED_3D_REQUIRED_DEPTH_BITS,
   FoldedMeshSource,
   type Folded3dMeshPayload,
-} from './foldedMeshSource';
+} from '../paper3d/foldedMeshSource';
+import type { SpatialFaceFills } from '../paper3d/spatialFaceFills';
 import {
   createFramingFollow,
   followFraming,
@@ -29,6 +39,7 @@ import {
   WebglSolver,
   cameraUniforms,
   createSolverShape,
+  edgeCreaseRuns,
   glContextAttributeOverrides,
   meshTopologyFor,
   meshToPaperScene,
@@ -36,6 +47,8 @@ import {
   setGlContextAttributeOverrides,
   sheetExtent,
   sourceFaceGroups,
+  withAuxLinesMapped,
+  withVirtualVertices,
   type CameraUniforms,
   type GlContextAttributeOverrides,
   type FoldDocument,
@@ -47,6 +60,7 @@ import {
   type SimulatorOptions,
   type SimulationRecovery,
   type SolverBackend,
+  type SolverShape,
   type PullOutcome,
 } from '@treemaker/origami-simulator';
 import {
@@ -58,6 +72,7 @@ import {
   type SimulatorPullStart,
   type SimulatorScreenPoint,
 } from './pickQuery';
+import { sampleSheet } from './sheetSamples';
 import {
   facesAtPinPoints,
   pinPointsOf,
@@ -129,6 +144,13 @@ export interface SimulatorLoadOptions {
    * did comes back as the model's `restored`.
    */
   shape?: SimulatorShape | null;
+  /**
+   * Send the paper with each frame whose framing has just measured it
+   * ({@link SimulatorFramePayload.measured}), for a host that lays something of
+   * its own against paper the GPU keeps: Pose's floor. It is the readback the
+   * framing takes anyway, so it costs none of its own. Off when omitted.
+   */
+  sendMeasured?: boolean;
 }
 
 /** What a new session should look through, when its owner already knows. */
@@ -179,14 +201,21 @@ export interface SimulatorModelInfo {
    */
   edgeCodes: ArrayBuffer;
   /**
-   * Per edge, the ends of an aux crease laid over the faces that lie on the
-   * paper's edge or a fold (`MeshTopology.auxEnds`), `Uint8` — so the fallback
-   * erodes what the GPU pass and the export erode.
+   * Per edge, the crease it is a piece of (`edgeCreaseRuns`), `Float32` — so
+   * the fallback erodes, and leaves out for its length, what the GPU pass does.
    */
-  auxEnds: ArrayBuffer;
+  creaseRuns: ArrayBuffer;
+  /**
+   * The ends of aux lines drawn on the paper (`MeshTopology.virtual`): edge
+   * indices from `start` name them, placed in triangles by `nodes` (`Uint32`)
+   * and `weights` (`Float32`), 3 each. Null when the model draws none.
+   */
+  virtual: { start: number; nodes: ArrayBuffer; weights: ArrayBuffer } | null;
+  /** `Int32`, per edge: the triangle a drawn-on aux line lies on, or -1. */
+  edgeTriangles: ArrayBuffer;
   /** 3 edge indices per (triangulated) face; -1 where an edge was not found. */
   facesEdges: ArrayBuffer;
-  /** The unfolded sheet's extent in world units, the unit erode is a fraction of. */
+  /** The unfolded sheet's extent in world units, the unit erode and the shortest aux crease are fractions of. */
   sheet: number;
   /**
    * `Int32`, one per triangle: the crease-pattern face it belongs to
@@ -223,6 +252,20 @@ export interface SimulatorFramePayload {
    * transferred canvas, or when there was nothing to draw.
    */
   bitmap: ImageBitmap | null;
+  /**
+   * The camera the worker drew this frame with, in the pixels it was drawn in:
+   * what a layer over or under this picture has to project through, as
+   * {@link Folded3dMeshFrame.camera} is for a folded mesh's. Null when the main
+   * thread draws the frame, and frames it.
+   */
+  camera: CameraUniforms | null;
+  /**
+   * The paper as the framing measured it for this frame, xyz per vertex, when
+   * the load asked for it (`sendMeasured`): several times a second while the
+   * paper moves and once as it comes to rest, null on every other frame.
+   * Transferred.
+   */
+  measured: ArrayBuffer | null;
   step: number;
   stepsThisTick: number;
   elapsedMs: number;
@@ -313,6 +356,8 @@ export interface SimulatorPinResult {
   dropped: number;
   /** The redrawn frame, in bitmap-present mode. */
   bitmap: ImageBitmap | null;
+  /** The camera it was drawn with; null when the worker draws no frames. */
+  camera: CameraUniforms | null;
 }
 
 /** Folded geometry snapshot handed to the exporters. */
@@ -324,6 +369,8 @@ export interface SimulatorExportGeometry {
   vertexCount: number;
   /** Fold percent the snapshot was taken at, for the exported file's metadata. */
   foldPercent: number;
+  /** The aux lines drawn on the paper, where it holds them: 6 floats (two ends) per cut. */
+  auxLines: ArrayBuffer;
 }
 
 interface Session {
@@ -343,6 +390,8 @@ interface Session {
   view: SessionView;
   /** How the camera takes pins and poses; fixed at load. */
   framing: SimulatorFraming;
+  /** Whether its frames carry the paper as the framing measures it; fixed at load. */
+  sendMeasured: boolean;
   /**
    * Present only when the panel transferred its canvas and the GPU solver was
    * selected: the solver renders straight to that canvas in the worker, so no
@@ -415,6 +464,11 @@ interface SessionView {
    * what a pick has to project through to answer for the picture on screen.
    */
   drawn?: CameraUniforms;
+  /**
+   * A folded figure's principal point, in the {@link width} × {@link height}
+   * request's pixels (`Folded3dMeshCamera`). Absent for every solver session.
+   */
+  principal?: readonly [number, number];
 }
 
 const DEFAULT_RENDER_SETTINGS: RenderSettings = {
@@ -489,7 +543,7 @@ interface ExportSnapshot extends SceneFrame {
   sheetUvs: SheetUvs;
 }
 
-/** A model from a camera, framed in a square: a Diagram step's picture (`stillFrame`, `flatScene`). */
+/** A model from a camera, framed in a square: a Diagram step's picture (`stillFrame`, `flatScene`, `shapeScene`). */
 export interface SimulatorStillSceneOptions extends SimulatorExportSceneOptions {
   /** The camera, as a viewport's orbit holds it. */
   view: OrbitView;
@@ -497,15 +551,30 @@ export interface SimulatorStillSceneOptions extends SimulatorExportSceneOptions 
   size: number;
 }
 
-/** A live session's model where it is now (`SimulatorWorkerApi.sessionScene`). */
-export interface SimulatorSessionSceneOptions extends SimulatorStillSceneOptions {
+/** A live session's model where it is now (`SimulatorWorkerApi.sessionCapture`). */
+export interface SimulatorSessionCaptureOptions extends SimulatorStillSceneOptions {
   token: SimulatorSessionToken;
   /**
-   * Settle the solver first, for up to this many steps: for a caller that
-   * cannot wait for it to come to rest — Pose closing a moment after a move —
-   * so what is drawn is the fold it was told, not one on its way there.
+   * Keep a pull in the hand first, as letting go would, so the capture is the
+   * pose the hand left rather than no shape at all (`pulling`): what leaving
+   * Pose mid-drag saves. In the same call, so no frame runs between the two.
+   * Changes nothing when no pull is in the hand.
    */
-  settleSteps?: number;
+  keepPull?: boolean;
+}
+
+/**
+ * A live session's model as it is at one moment, read in one call so no tick
+ * runs between its parts: what a Diagram step shown as Simulated saves in
+ * Pose (D19).
+ */
+export interface SimulatorSessionCapture {
+  /** The model from the camera, framed as `flatScene` frames the flat sheet; null when it draws nothing. */
+  scene: PaperScene | null;
+  /** The shape the scene was drawn from, or why there is none (`readShape`). */
+  shape: SimulatorShapeRead;
+  /** Whether the solver had settled: a shape saved before it had is still on its way somewhere. */
+  settled: boolean;
 }
 
 /**
@@ -513,7 +582,10 @@ export interface SimulatorSessionSceneOptions extends SimulatorStillSceneOptions
  * when it draws nothing. One body for an export dialog's frozen frame and a
  * session-free flat one, so the two cannot drift.
  */
-function sceneOfFrame(frame: SceneFrame, { style, markHidden }: SimulatorExportSceneOptions): PaperScene | null {
+function sceneOfFrame(
+  frame: SceneFrame,
+  { style, markHidden }: SimulatorExportSceneOptions
+): PaperScene | null {
   // As the simulator draws the style: the fields its policy applies, the
   // rest at their defaults. The inline-simulation policy applies the same
   // fields, so one policy serves both surfaces here.
@@ -526,6 +598,7 @@ function sceneOfFrame(frame: SceneFrame, { style, markHidden }: SimulatorExportS
     markHidden,
     lighting: drawn.light.enabled,
     lightDir: lightVector(drawn.light.azimuth, drawn.light.elevation),
+    lightStrength: lightStrength(drawn.light),
     lineWidth: widestPenCssPx(drawn),
     showFaces: frame.showFaces,
     showEdges: frame.showEdges,
@@ -536,9 +609,10 @@ function sceneOfFrame(frame: SceneFrame, { style, markHidden }: SimulatorExportS
 /**
  * A model's positions from a camera, framed on their own shape in a `size`
  * square, with perspective whatever the screen draws: a Diagram step's
- * picture (D19), of the flat sheet (`flatScene`) or of a live session where it
- * is now (`sessionScene`). One framing for both, so a step captured in Pose at
- * 0% is the picture its headless 0% is, on every machine.
+ * picture (D19), of the flat sheet (`flatScene`), of a shape a step saved
+ * (`shapeScene`) or of a live session where it is now (`sessionCapture`). One
+ * framing for all, so a step captured in Pose at 0% is the picture its
+ * headless 0% is, on every machine.
  */
 function stillFrame(
   positions: Float32Array,
@@ -653,10 +727,34 @@ export interface Folded3dMeshInfo {
   shallowDepthBuffer: boolean;
 }
 
+/**
+ * A folded figure's camera request: the orbit and frame every window sends,
+ * and where the eye's axis meets that frame (`CameraUniforms.principal`), for
+ * a pane that pans the picture without moving the eye. In the request's own
+ * device pixels; a frame drawn smaller than asked scales it with the frame.
+ */
+export interface Folded3dMeshCamera extends SimulatorCamera {
+  principal?: readonly [number, number];
+}
+
 /** One drawn frame. `null` from a call means the token is no longer known. */
 export interface Folded3dMeshFrame {
   bitmap: ImageBitmap | null;
+  /**
+   * The camera this frame was drawn with, in the pixels it was drawn in — the
+   * one a pick or an overlay on this picture has to project through. Its size
+   * is the bitmap's, which can be smaller than the request when the shared
+   * buffer cannot hold it (`fitRenderWithin`).
+   */
+  camera: CameraUniforms;
 }
+
+/**
+ * A simulation's frame drawn again with no solver step behind it, for a new
+ * camera or new settings. Its bitmap is null when the worker drew straight to a
+ * transferred canvas.
+ */
+export type SimulatorRedraw = Folded3dMeshFrame;
 
 /**
  * Anything {@link renderGpu} can draw: a solver session, or a static folded mesh.
@@ -691,6 +789,28 @@ function disposeSession(token: SimulatorSessionToken): void {
   for (const [id, snapshot] of exportSnapshots) {
     if (snapshot.session === existing) exportSnapshots.delete(id);
   }
+}
+
+/** Each drawn-on aux line cut's two ends where `positions` hold the paper, 6 floats per cut. */
+function auxLinesWhereHeld(
+  prepared: OrigamiModel['prepared'],
+  positions: Float32Array
+): Float32Array {
+  const overlay = prepared.auxOverlay;
+  if (!overlay) return new Float32Array(0);
+  const placed = withVirtualVertices(positions, {
+    start: prepared.vertexCount,
+    nodes: overlay.nodes,
+    weights: overlay.weights,
+  });
+  const ends = new Float32Array(overlay.pieces.length * 3);
+  overlay.pieces.forEach((end, i) => {
+    ends.set(
+      placed.subarray((prepared.vertexCount + end) * 3, (prepared.vertexCount + end) * 3 + 3),
+      i * 3
+    );
+  });
+  return ends;
 }
 
 /**
@@ -734,14 +854,13 @@ export function foldScaledForSolver(fold: FoldDocument): FoldDocument {
   // introduce rounding for nothing.
   if (!Number.isFinite(span) || span <= 0 || (span > 0.5 && span <= 2)) return fold;
 
-  return {
-    ...fold,
-    vertices_coords: coords.map((coord) => [
-      ((coord[0] ?? 0) - min[0]!) / span,
-      ((coord[1] ?? 0) - min[1]!) / span,
-      ((coord[2] ?? 0) - min[2]!) / span,
-    ]),
-  };
+  const scaled = (coord: readonly number[]) => [
+    ((coord[0] ?? 0) - min[0]!) / span,
+    ((coord[1] ?? 0) - min[1]!) / span,
+    ((coord[2] ?? 0) - min[2]!) / span,
+  ];
+  // The aux lines drawn on the paper move with it, or they come loose.
+  return withAuxLinesMapped({ ...fold, vertices_coords: coords.map(scaled) }, scaled);
 }
 
 /**
@@ -881,7 +1000,7 @@ export interface PerfSnapshot {
    * stale size by a window that is not drawing.
    */
   peak: { width: number; height: number };
-  /** The shared, grow-only render canvas. */
+  /** The shared render canvas. */
   canvas: { width: number; height: number };
   /** What GL actually backed it with, which the browser may clamp. */
   buffer: { width: number; height: number };
@@ -1059,7 +1178,7 @@ function requireSession(): Session {
  */
 function sessionFor(token: SimulatorSessionToken | undefined): Session | null {
   if (sessionFailure) throw new Error(sessionFailure);
-  const session = token === undefined ? latestSession() : sessions.get(token) ?? null;
+  const session = token === undefined ? latestSession() : (sessions.get(token) ?? null);
   if (session) session.lastUsed = ++useCounter;
   return session;
 }
@@ -1285,9 +1404,8 @@ const api = {
    */
   attachBitmapOutput(width: number, height: number): void {
     if (renderCanvas && presentMode === 'bitmap') {
-      // Grow-only, like every other size request in this mode — see
-      // {@link sizeRenderCanvas}. Shrinking here would hand the reallocation
-      // back on the next window that wants the larger size.
+      // Sized as a render is — see {@link sizeRenderCanvas}. The request can
+      // grow the buffer, never shrink it below what the windows in use need.
       sizeRenderCanvas(width, height);
       return;
     }
@@ -1317,7 +1435,7 @@ const api = {
     // before a single solver step had run. Prepared models are immutable, so a
     // keyed one is safe to share between loads; solver state is not cached and a
     // fresh backend is always built, so no fold state leaks across a switch.
-    const prepareOptions = options.prepare ?? { triangulate: true };
+    const prepareOptions = { ...(options.prepare ?? { triangulate: true }), auxLines: true };
     const prepared = options.modelKey
       ? preparedModels.get(options.modelKey, () =>
           prepareFoldModel(foldScaledForSolver(fold), prepareOptions)
@@ -1371,6 +1489,7 @@ const api = {
         lastRenderedAt: -Infinity,
       },
       framing: options.framing ?? 'anchor',
+      sendMeasured: options.sendMeasured ?? false,
       // A fresh load counts as the most recent use, so a window that has just
       // opened is the last thing eviction would reach for rather than the first.
       lastUsed: ++useCounter,
@@ -1380,29 +1499,35 @@ const api = {
       sheet: null,
       poseKept: false,
       poseEnded: null,
-
     };
     sessions.set(sessionToken, created);
     evictBeyondCap();
     // Before the first frame, so no frame ever shows the paper without it.
     const restored = options.shape ? restore(created, created.foldPercent, options.shape) : null;
 
-
     const indices = prepared.indices.slice();
 
-    const edgesVertices = new Int32Array(prepared.edgesVertices.length * 2);
-    const edgesAssignment = new Uint8Array(prepared.edgesVertices.length);
-    prepared.edgesVertices.forEach((edge, index) => {
-      edgesVertices[index * 2] = edge[0];
-      edgesVertices[index * 2 + 1] = edge[1];
-      const code = EDGE_ASSIGNMENT_CODES.indexOf(
-        prepared.edgesAssignment[index] ?? 'U'
-      );
+    // The render topology's edges: the mesh's, then any aux lines drawn on it,
+    // which are flat lines (`F`) on ends of their own.
+    const edgesVertices = Int32Array.from(topology.edgeIndices);
+    const edgesAssignment = new Uint8Array(topology.edgeAssignments.length);
+    edgesAssignment.fill(EDGE_ASSIGNMENT_CODES.indexOf('F'));
+    prepared.edgesVertices.forEach((_edge, index) => {
+      const code = EDGE_ASSIGNMENT_CODES.indexOf(prepared.edgesAssignment[index] ?? 'U');
       edgesAssignment[index] = code < 0 ? EDGE_ASSIGNMENT_CODES.indexOf('U') : code;
     });
 
     const edgeCodes = topology.edgeAssignments;
-    const auxEnds = topology.auxEnds ?? new Uint8Array(edgeCodes.length);
+    const creaseRuns = edgeCreaseRuns(topology);
+    const edgeTriangles =
+      topology.edgeTriangles?.slice() ?? new Int32Array(edgeCodes.length).fill(-1);
+    const virtual = topology.virtual
+      ? {
+          start: topology.virtual.start,
+          nodes: topology.virtual.nodes.slice().buffer as ArrayBuffer,
+          weights: topology.virtual.weights.slice().buffer as ArrayBuffer,
+        }
+      : null;
 
     const facesEdges = new Int32Array(prepared.faceCount * 3);
     facesEdges.fill(-1);
@@ -1422,7 +1547,9 @@ const api = {
         edgesVertices: edgesVertices.buffer as ArrayBuffer,
         edgesAssignment: edgesAssignment.buffer as ArrayBuffer,
         edgeCodes: edgeCodes.buffer as ArrayBuffer,
-        auxEnds: auxEnds.buffer as ArrayBuffer,
+        creaseRuns: creaseRuns.buffer as ArrayBuffer,
+        virtual,
+        edgeTriangles: edgeTriangles.buffer as ArrayBuffer,
         facesEdges: facesEdges.buffer as ArrayBuffer,
         sheet: sheetExtent(model.originalPositions),
         faceGroups: faceGroups.slice().buffer as ArrayBuffer,
@@ -1436,7 +1563,9 @@ const api = {
         edgesVertices.buffer as ArrayBuffer,
         edgesAssignment.buffer as ArrayBuffer,
         edgeCodes.buffer as ArrayBuffer,
-        auxEnds.buffer as ArrayBuffer,
+        creaseRuns.buffer as ArrayBuffer,
+        edgeTriangles.buffer as ArrayBuffer,
+        ...(virtual ? [virtual.nodes, virtual.weights] : []),
         facesEdges.buffer as ArrayBuffer,
       ]
     );
@@ -1459,8 +1588,10 @@ const api = {
     const active = sessionFor(token);
     if (!active) return null;
     const { applied, dropped } = applyPins(active, faces);
-    const bitmap = active.gpuRender ? await renderGpu(active.gpuRender, active.view) : null;
-    const result: SimulatorPinResult = { applied, dropped, bitmap };
+    const { bitmap, camera } = active.gpuRender
+      ? await renderGpuFrame(active.gpuRender, active.view)
+      : { bitmap: null, camera: null };
+    const result: SimulatorPinResult = { applied, dropped, bitmap, camera };
     return bitmap ? transfer(result, [bitmap]) : result;
   },
 
@@ -1515,7 +1646,11 @@ const api = {
     );
     const outcome = pullStartFor(hit, active.pinnedNodes);
     if (outcome !== 'pulling' || !hit) return { outcome };
-    active.backend.beginPull({ nodes: hit.nodes, weights: hit.weights, ray: pullRayInFrame(camera, perspective, at) });
+    active.backend.beginPull({
+      nodes: hit.nodes,
+      weights: hit.weights,
+      ray: pullRayInFrame(camera, perspective, at),
+    });
     holdFraming(active, true);
     active.clock.invalidate();
     return { outcome };
@@ -1526,7 +1661,11 @@ const api = {
    * any more — the fold target moved underneath it — and null for a stale
    * session.
    */
-  movePull(at: SimulatorScreenPoint, drawn?: SimulatorDrawnView, token?: SimulatorSessionToken): boolean | null {
+  movePull(
+    at: SimulatorScreenPoint,
+    drawn?: SimulatorDrawnView,
+    token?: SimulatorSessionToken
+  ): boolean | null {
     const active = sessionFor(token);
     if (!active) return null;
     const camera = drawn?.camera ?? active.view.drawn;
@@ -1540,15 +1679,7 @@ const api = {
   endPull(outcome: PullOutcome, token?: SimulatorSessionToken): SimulatorPullEndResult | null {
     const active = sessionFor(token);
     if (!active) return null;
-    const pulling = active.backend.pulling;
-    const { movedCreases } = active.backend.endPull(outcome);
-    if (pulling && outcome === 'keep') active.poseKept = true;
-    // A pose keeps the camera where the pull left it, so letting go moves
-    // nothing on screen: the view follows the shape again when the pose ends.
-    // A session framing the shape follows it from the moment the hand lets go.
-    holdFraming(active, framingHeldAfterPull(active.framing, active.poseKept));
-    active.clock.invalidate();
-    return { movedCreases };
+    return letGo(active, outcome);
   },
 
   /** Let a pose go: the paper springs back to the fold target. Null for a stale session. */
@@ -1588,7 +1719,10 @@ const api = {
    * A shape from another sheet answers `mismatch` and changes nothing. Null
    * for a stale session.
    */
-  restoreShape(request: SimulatorRestoreRequest, token?: SimulatorSessionToken): SimulatorShapeRestore | null {
+  restoreShape(
+    request: SimulatorRestoreRequest,
+    token?: SimulatorSessionToken
+  ): SimulatorShapeRestore | null {
     const active = sessionFor(token);
     if (!active) return null;
     return restore(active, request.foldPercent, request.shape);
@@ -1654,6 +1788,7 @@ const api = {
     active.backend.setFoldPercent(0);
     active.foldPercent = 0;
     active.clock.reset();
+    measureAgain(active);
   },
 
   /**
@@ -1701,17 +1836,24 @@ const api = {
    */
   exportGeometry(): SimulatorExportGeometry {
     const active = requireSession();
-    const positions = new Float32Array(active.model.prepared.vertexCount * 3);
+    const { prepared } = active.model;
+    const positions = new Float32Array(prepared.vertexCount * 3);
     active.backend.readPositions(positions);
-    const triangles = active.model.prepared.indices.slice();
+    const triangles = prepared.indices.slice();
+    const auxLines = auxLinesWhereHeld(prepared, positions);
     return transfer(
       {
         positions: positions.buffer as ArrayBuffer,
         triangles: triangles.buffer as ArrayBuffer,
-        vertexCount: active.model.prepared.vertexCount,
+        vertexCount: prepared.vertexCount,
         foldPercent: active.foldPercent,
+        auxLines: auxLines.buffer as ArrayBuffer,
       },
-      [positions.buffer as ArrayBuffer, triangles.buffer as ArrayBuffer]
+      [
+        positions.buffer as ArrayBuffer,
+        triangles.buffer as ArrayBuffer,
+        auxLines.buffer as ArrayBuffer,
+      ]
     );
   },
 
@@ -1809,40 +1951,118 @@ const api = {
    * (D19). At rest a model is its original positions.
    */
   flatScene(fold: FoldDocument, options: SimulatorStillSceneOptions): PaperScene | null {
-    // Prepared afresh, not through `preparedModels`: that small cache is the
-    // live windows', and a step's capture must not evict one of theirs.
-    const prepared = prepareFoldModel(foldScaledForSolver(fold), { triangulate: true });
-    const { originalPositions } = new OrigamiModel(prepared);
-    return sceneOfFrame(stillFrame(originalPositions, prepared, originalPositions, options.view, options.size), options);
+    const { prepared, originalPositions } = stillModel(fold);
+    return sceneOfFrame(
+      stillFrame(originalPositions, prepared, originalPositions, options.view, options.size),
+      options
+    );
   },
 
   /**
-   * A live session's model where the solver holds it now, from a camera,
-   * framed as {@link flatScene} frames the flat sheet: what a Diagram step
-   * shown as Simulated captures in Pose (D19). Null when the session has gone
-   * or the frame draws nothing.
+   * A model's scene in a shape it was saved in, from a camera, with no session
+   * and no solver: a Diagram step shown as Simulated, given another step's
+   * view (Copy view from) with nothing folded again. At the camera it was
+   * saved at it is the picture {@link sessionCapture} took with the shape.
+   * `mismatch` for a shape of another sheet, or of another mesh of this one,
+   * as {@link restoreShape} says it.
    */
-  sessionScene(options: SimulatorSessionSceneOptions): PaperScene | null {
+  shapeScene(
+    fold: FoldDocument,
+    shape: SimulatorShape,
+    options: SimulatorStillSceneOptions
+  ): PaperScene | 'mismatch' | null {
+    const model = stillModel(fold);
+    const { prepared, originalPositions } = model;
+    const solverShape = savedSolverShape(model, shape);
+    if (!solverShape) return 'mismatch';
+    return sceneOfFrame(
+      stillFrame(
+        shapePositions(model, solverShape),
+        prepared,
+        originalPositions,
+        options.view,
+        options.size
+      ),
+      options
+    );
+  },
+
+  /**
+   * Where `places` on the flat sheet (`sheetSamples.ts`) are in a shape it was
+   * saved in, or on the sheet itself for none, with no session and no solver:
+   * the paper a view is carried by between two steps shown as Simulated.
+   * `mismatch` as {@link shapeScene} says it.
+   */
+  shapeSamples(
+    fold: FoldDocument,
+    shape: SimulatorShape | null,
+    places: Float32Array
+  ): Float32Array | 'mismatch' {
+    const model = stillModel(fold);
+    const { prepared, originalPositions } = model;
+    let positions = originalPositions;
+    if (shape) {
+      const solverShape = savedSolverShape(model, shape);
+      if (!solverShape) return 'mismatch';
+      positions = shapePositions(model, solverShape);
+    }
+    const samples = sampleSheet(
+      { flat: originalPositions, positions, triangles: prepared.indices },
+      places
+    );
+    return transfer(samples, [samples.buffer as ArrayBuffer]);
+  },
+
+  /**
+   * Where `places` on the flat sheet are in a live session's model now, as
+   * {@link shapeSamples} says of a saved one. Null when the session has gone.
+   */
+  sessionSamples(places: Float32Array, token?: SimulatorSessionToken): Float32Array | null {
+    const active = sessionFor(token);
+    if (!active) return null;
+    const { prepared, originalPositions } = active.model;
+    const samples = sampleSheet(
+      {
+        flat: originalPositions,
+        positions: picturedPositions(active),
+        triangles: prepared.indices,
+      },
+      places
+    );
+    return transfer(samples, [samples.buffer as ArrayBuffer]);
+  },
+
+  /**
+   * A live session's model where the solver holds it now — its picture from a
+   * camera, framed as {@link flatScene} frames the flat sheet, the shape it was
+   * drawn from and whether the solver had settled — as it is this moment,
+   * nothing settled first: what a Diagram step shown as Simulated saves in
+   * Pose (D19). With `keepPull`, a pull in the hand is kept first. Null when
+   * the session has gone.
+   */
+  sessionCapture(options: SimulatorSessionCaptureOptions): SimulatorSessionCapture | null {
     const active = sessionFor(options.token);
     if (!active) return null;
-    const prepared = active.model.prepared;
-    const { originalPositions } = active.model;
-    // At 0% the model is its flat sheet, drawn from where it started rather
-    // than from the solver's float noise around it — noise that can split a
-    // face the flat sheet draws whole, so a step posed back to 0% would not be
-    // the picture `flatScene` gives it. Unless something holds it off the
-    // sheet: pins keep their faces where they were pinned, through a scrub
-    // back to 0%, and a pull (in the hand or kept) is not the fold target.
-    const flat = active.foldPercent === 0 && !active.backend.posed && !active.pinnedNodes;
-    let positions = originalPositions;
-    if (!flat) {
-      if (options.settleSteps) active.clock.runToConvergence(active.backend, options.settleSteps);
-      positions = new Float32Array(prepared.vertexCount * 3);
-      active.backend.readPositions(positions);
-    }
-    return sceneOfFrame(
-      stillFrame(positions, prepared, originalPositions, options.view, options.size),
+    if (options.keepPull && active.backend.pulling) letGo(active, 'keep');
+    const { prepared, originalPositions } = active.model;
+    const flat = picturedFlat(active);
+    const scene = sceneOfFrame(
+      stillFrame(
+        picturedPositions(active),
+        prepared,
+        originalPositions,
+        options.view,
+        options.size
+      ),
       options
+    );
+    // The flat sheet's shape where the picture is the flat sheet, at rest: a
+    // step saved at 0% opens on the sheet it shows.
+    const shape = flat ? flatShapeOf(active) : shapeOf(active);
+    const settled = flat || active.clock.converged;
+    return transfer(
+      { scene, shape, settled },
+      typeof shape === 'string' ? [] : [shape.state.buffer as ArrayBuffer]
     );
   },
 
@@ -1868,29 +2088,25 @@ const api = {
   async setCamera(
     camera: SimulatorCamera,
     token?: SimulatorSessionToken
-  ): Promise<ImageBitmap | null> {
+  ): Promise<SimulatorRedraw | null> {
     const active = sessionFor(token);
     if (!active) return null;
     perf.cameraCalls += 1;
     active.view.view = camera.view;
     active.view.width = camera.width;
     active.view.height = camera.height;
-    if (!active.gpuRender) return null;
-    const bitmap = await renderGpu(active.gpuRender, active.view);
-    return bitmap ? transfer(bitmap, [bitmap]) : null;
+    return active.gpuRender ? drawFrame(active.gpuRender, active.view) : null;
   },
 
   /** Update render settings (colours, faces/edges/lighting, x-ray) and redraw. */
   async setRenderSettings(
     settings: RenderSettings,
     token?: SimulatorSessionToken
-  ): Promise<ImageBitmap | null> {
+  ): Promise<SimulatorRedraw | null> {
     const active = sessionFor(token);
     if (!active) return null;
     active.view.settings = settings;
-    if (!active.gpuRender) return null;
-    const bitmap = await renderGpu(active.gpuRender, active.view);
-    return bitmap ? transfer(bitmap, [bitmap]) : null;
+    return active.gpuRender ? drawFrame(active.gpuRender, active.view) : null;
   },
 
   /**
@@ -1981,15 +2197,21 @@ const api = {
       // buffer; at 16 the deepest real model's layers sit 1.01 units apart and
       // start to collide. Reported so that shows up as a fact rather than as
       // shimmer nobody can explain.
-      shallowDepthBuffer:
-        source.depthBits > 0 && source.depthBits < FOLDED_3D_REQUIRED_DEPTH_BITS,
+      shallowDepthBuffer: source.depthBits > 0 && source.depthBits < FOLDED_3D_REQUIRED_DEPTH_BITS,
     };
   },
 
-  /** Move a folded figure's camera and redraw it. Null once its mesh is gone. */
+  /**
+   * Move a folded figure's camera and redraw it. Null once its mesh is gone.
+   *
+   * `fills` changes the faces it tints (`FoldedMeshSource.setFaceFills`):
+   * absent keeps the ones it has, null clears them.
+   */
   async setFolded3dMeshCamera(
     token: Folded3dMeshToken,
-    camera: SimulatorCamera
+    camera: Folded3dMeshCamera,
+    settings?: RenderSettings,
+    fills?: SpatialFaceFills | null
   ): Promise<Folded3dMeshFrame | null> {
     const mesh = meshFor(token);
     if (!mesh) return null;
@@ -1997,20 +2219,25 @@ const api = {
     mesh.view.view = camera.view;
     mesh.view.width = camera.width;
     mesh.view.height = camera.height;
-    const bitmap = await renderGpu(mesh.source, mesh.view);
-    return bitmap ? transfer({ bitmap }, [bitmap]) : { bitmap: null };
+    mesh.view.principal = camera.principal;
+    // Apply a coalesced camera/style update in one render, not two competing
+    // bitmap requests. Existing camera-only callers retain the stored style.
+    if (settings) mesh.view.settings = settings;
+    if (fills !== undefined) mesh.source.setFaceFills(fills);
+    return drawFrame(mesh.source, mesh.view);
   },
 
-  /** Change a folded figure's colours or style and redraw it. */
+  /** Change a folded figure's colours or style, and `fills` as above, and redraw it. */
   async setFolded3dMeshRenderSettings(
     token: Folded3dMeshToken,
-    settings: RenderSettings
+    settings: RenderSettings,
+    fills?: SpatialFaceFills | null
   ): Promise<Folded3dMeshFrame | null> {
     const mesh = meshFor(token);
     if (!mesh) return null;
     mesh.view.settings = settings;
-    const bitmap = await renderGpu(mesh.source, mesh.view);
-    return bitmap ? transfer({ bitmap }, [bitmap]) : { bitmap: null };
+    if (fills !== undefined) mesh.source.setFaceFills(fills);
+    return drawFrame(mesh.source, mesh.view);
   },
 
   /** Drop one mesh, when its window unmounts or its figure is deleted. */
@@ -2055,19 +2282,25 @@ async function readFrame(
   };
 
   // GPU-render mode: the worker draws straight to the transferred canvas. No
-  // positions cross to the main thread at all -- the whole point of this path.
+  // positions cross to the main thread for the drawing -- the whole point of
+  // this path. A host that asked for them gets the ones the framing read back
+  // anyway (`sendMeasured`).
   if (active.gpuRender) {
-    const framed = followFit(active.gpuRender, active.view, tick.converged);
-    const bitmap = await renderGpu(active.gpuRender, active.view);
-    const payload = {
+    const { arrived, measured } = followFit(active.gpuRender, active.view, tick.converged);
+    const { bitmap, camera } = await renderGpuFrame(active.gpuRender, active.view);
+    const paper = active.sendMeasured && measured ? (measured.buffer as ArrayBuffer) : null;
+    const payload: SimulatorFramePayload = {
       positions: null,
       colors: null,
       renderedInWorker: true,
       bitmap,
-      framed,
+      camera,
+      measured: paper,
+      framed: arrived,
       ...scalars,
     };
-    return bitmap ? transfer(payload, [bitmap]) : payload;
+    const moved = [bitmap, paper].filter((part) => part !== null);
+    return moved.length > 0 ? transfer(payload, moved) : payload;
   }
 
   const floats = active.model.positions.length;
@@ -2090,6 +2323,8 @@ async function readFrame(
       colors: colors ? (colors.buffer as ArrayBuffer) : null,
       renderedInWorker: false,
       bitmap: null,
+      camera: null,
+      measured: null,
       // The canvas-2D path frames on the main thread, and redraws there until
       // its own camera arrives.
       framed: true,
@@ -2105,7 +2340,7 @@ async function readFrame(
  *
  * Kind-agnostic by design — a running solver and a static folded mesh both
  * satisfy {@link MeshRenderSource}, and everything below this line (the
- * grow-only, capped and quantised canvas, the aspect-preserving viewport fit,
+ * shared, capped and quantised canvas, the aspect-preserving viewport fit,
  * the Y-flipped crop) is the same for both because each of those exists for a
  * reason that has nothing to do with what is being drawn.
  *
@@ -2116,48 +2351,46 @@ async function readFrame(
 /**
  * Size the shared drawing buffer for a render.
  *
- * Resizing a drawing buffer reallocates it, which costs ~2.2ms and stalls on the
- * GPU process. Sizing it to each request meant paying that on *every* render:
- * once per frame while a window zooms, and once per message when two windows of
- * different sizes take turns — measured at 78% worker occupancy with only ~95ms
- * of actual GL command submission behind it.
+ * Two costs pull against each other. Resizing a drawing buffer reallocates it,
+ * ~2.2ms and a stall on the GPU process: sized to each request, that was paid on
+ * *every* render, once per frame while a window zooms and once per message when
+ * two windows of different sizes take turns. And every render pays for the
+ * buffer's whole area, because WebKit clears all of it after each read (see
+ * {@link nextRenderCanvasSize}).
  *
- * In bitmap mode the canvas is scratch, not the frame, so it grows to the
- * largest render anyone has asked for and stays there; each render takes the
- * corner it needs and is cropped out. Window size stops being a performance
- * variable. See `implementation-plans/inline-simulation-performance.md`.
+ * So in bitmap mode, where the canvas is scratch shared by every window and each
+ * render takes the corner it needs, the buffer grows at once, a power of two at
+ * a time, while the sizes asked for are changing, and is handed back to the
+ * power of two the windows in use need at most once per {@link SHRINK_HOLD_MS};
+ * once their size has held for that long it is fitted to the largest. A zoom
+ * reallocates it a handful of times, a long zoom out stops paying for its
+ * largest size as it goes, and a view that stays one size pays for about its
+ * own pixels. The fit is made by a render, so a view that only draws when it is
+ * resized keeps the buffer it was drawn into until it next draws at a size that
+ * has held — the first frame of an orbit or of playback. The frame is the same
+ * either way: its viewport and crop come from the view, not the buffer. See
+ * `implementation-plans/inline-simulation-performance.md`.
  *
  * In canvas mode it stays exact: the transferred canvas *is* the visible
  * surface, and a buffer larger than the drawing would be stretched across it by
  * the compositor.
  */
-/**
- * Ceiling on a bitmap-mode render, in device pixels.
- *
- * Not a quality choice — a correctness one. A browser silently clamps the
- * drawing buffer when it cannot back the size asked for: a canvas set to 16384
- * came back with a 5760 buffer, `isContextLost()` false and no GL error. Past
- * that point the render lands outside the buffer and the crop reads nothing, so
- * every window goes transparent at once and, with a grow-only canvas, stays that
- * way. Well under the observed clamp, and ~9ms to allocate once.
- *
- * A window larger than this renders at the cap and is scaled up slightly by the
- * time it reaches the screen. That is a window filling most of a large display,
- * where mild softness is a better outcome than a blank one.
- */
-export const MAX_BITMAP_RENDER_EDGE = 2048;
-
 /** Floor, so a window measured mid-collapse still renders something usable. */
 const MIN_BITMAP_RENDER_EDGE = 128;
 
+/** A requested edge as the buffer can serve it: at least the floor, at most the cap. */
+function servedEdge(edge: number): number {
+  return Math.min(MAX_BITMAP_RENDER_EDGE, Math.max(MIN_BITMAP_RENDER_EDGE, Math.ceil(edge)));
+}
+
 /**
- * Quantised edge for the *canvas*, which is the expensive thing to change.
+ * Quantised edge the *canvas* grows to while sizes are changing.
  *
  * Grow-only alone does nothing for a monotonically increasing sequence, and
  * zooming in is exactly that — every frame wants a few more pixels than the
  * last, so the buffer reallocated every frame regardless, at 3.6ms when small
- * and 95ms by the time it reached 8192. Snapped to powers of two there are at
- * most four growth events in a session.
+ * and 95ms by the time it reached 8192. Snapped to powers of two, each axis
+ * grows at most four times in a gesture.
  *
  * Deliberately *not* used for the render viewport. Quantising each axis
  * separately changes the aspect ratio — a 257x255 window would render 512x256
@@ -2165,93 +2398,87 @@ const MIN_BITMAP_RENDER_EDGE = 128;
  * viewport costs nothing, so there is nothing to buy by rounding it.
  */
 export function bitmapCanvasEdge(edge: number): number {
-  const wanted = Math.max(MIN_BITMAP_RENDER_EDGE, Math.ceil(edge));
-  if (wanted >= MAX_BITMAP_RENDER_EDGE) return MAX_BITMAP_RENDER_EDGE;
-  return 2 ** Math.ceil(Math.log2(wanted));
+  return Math.min(MAX_BITMAP_RENDER_EDGE, 2 ** Math.ceil(Math.log2(servedEdge(edge))));
 }
 
 /**
- * Scale a requested render down to fit a limit, keeping its shape.
+ * The step a steady buffer is fitted to.
  *
- * Uniform, never per-axis: the bitmap is stretched to the window's box when it
- * is presented, so any difference between its aspect and the window's shows up
- * as a squashed fold.
+ * Fine enough that the buffer is within a few percent of the view: Pose's
+ * 1900x1344 render gets 1920x1344, where its power of two, 2048x2048, ran a pull
+ * in WebKit at half Simulate's frame rate. Coarse enough that a window measured
+ * a pixel differently does not reallocate.
  */
-export function fitRenderWithin(
-  requested: { width: number; height: number },
-  limit: { width: number; height: number }
-): { width: number; height: number } {
-  const width = Math.max(1, Math.floor(requested.width));
-  const height = Math.max(1, Math.floor(requested.height));
-  const scale = Math.min(1, limit.width / width, limit.height / height);
-  if (scale >= 1) return { width, height };
-  return {
-    width: Math.max(1, Math.floor(width * scale)),
-    height: Math.max(1, Math.floor(height * scale)),
-  };
+const STEADY_CANVAS_STEP = 64;
+
+/** Edge the *canvas* is fitted to once sizes have held steady. */
+export function steadyCanvasEdge(edge: number): number {
+  return Math.min(
+    MAX_BITMAP_RENDER_EDGE,
+    Math.ceil(servedEdge(edge) / STEADY_CANVAS_STEP) * STEADY_CANVAS_STEP
+  );
 }
 
 /**
- * How long the peak must stay below the buffer before it is given back.
+ * How long the largest request must hold its size before the buffer is fitted
+ * to it, and how long a shrink waits after the buffer last changed size while
+ * sizes are still changing.
  *
- * Grows are instant; only shrinking waits. Long enough that a zoom-out gesture
- * settles first — so the buffer is handed back once, not once per frame of the
- * gesture — and short enough that letting go of a zoom returns the frame rate
- * before the next thing you try feels slow.
+ * Grows are instant; only shrinking and fitting wait. Long enough that a
+ * gesture ends first — so a zoom or a window resize fits the buffer once, not
+ * once per frame — and short enough that letting go of a zoom returns the frame
+ * rate before the next thing you try feels slow.
  */
 const SHRINK_HOLD_MS = 750;
-
-/**
- * When the buffer last changed size, so a shrink can be made to wait.
- * `-Infinity` lets the first one happen immediately.
- */
-let lastCanvasResizeMs = -Infinity;
 
 export function nextRenderCanvasSize(options: {
   current: { width: number; height: number };
   requested: { width: number; height: number };
   mode: PresentMode;
   /**
-   * Whether the buffer may be handed back when the request is smaller than it.
-   * Omitted or false keeps the historical grow-only behaviour, which is what a
-   * caller that cannot see the *other* windows' sizes must ask for — see
-   * {@link renderCanvasResize}.
+   * Whether the request has held its size (see {@link renderCanvasResize}): the
+   * buffer is then fitted to it, shrinking as well as growing. Omitted or false,
+   * it only grows, a power of two at a time — what a caller that cannot see the
+   * *other* windows' sizes must ask for.
    */
-  allowShrink?: boolean;
+  steady?: boolean;
 }): { width: number; height: number } | null {
-  const { current, requested, mode, allowShrink = false } = options;
+  const { current, requested, mode, steady = false } = options;
   if (mode === 'canvas') {
     const width = Math.max(1, Math.floor(requested.width));
     const height = Math.max(1, Math.floor(requested.height));
     if (current.width === width && current.height === height) return null;
     return { width, height };
   }
-  const width = bitmapCanvasEdge(requested.width);
-  const height = bitmapCanvasEdge(requested.height);
-  if (current.width >= width && current.height >= height) {
-    if (!allowShrink) return null;
-    // Give the buffer back once nobody needs it.
+  if (steady) {
+    // Worth a reallocation whenever it changes the size. With
+    // `preserveDrawingBuffer: false`, reading the canvas each frame obliges the
+    // browser to clear the whole drawing buffer before the next draw, four
+    // samples deep under multisampling. That clear is the browser's — no
+    // scissor of ours bounds it — and it is charged on every render for as long
+    // as the buffer stays big.
     //
-    // This was grow-only, on the reasoning that a reallocation costs ~2.2ms and
-    // stalls the GPU process, so never paying it twice is the cheaper trade.
-    // That holds for the *allocation* and misses what the allocation then costs
-    // per frame: with `preserveDrawingBuffer: false`, reading the canvas each
-    // frame obliges the browser to clear the whole drawing buffer before the
-    // next draw, and multisampling makes that four samples deep. That clear is
-    // the browser's, not ours — no scissor of ours bounds it — and it is
-    // charged on every render for as long as the buffer stays big.
-    //
-    // Measured in WebKit, one deep zoom and back: 234x234 windows drawing into
-    // a 2048x2048 buffer cost ~7ms per render, against 0.69ms once the buffer
-    // is 512x512. So the trade is one 2.2ms stall against ~6ms every frame
-    // until the tab closes, and grow-only is on the wrong side of it. Chromium
-    // fast-paths the clear and shows none of this, which is why it went unseen.
+    // Measured in WebKit: 234x234 windows drawing into a 2048x2048 buffer cost
+    // ~7ms per render against 0.69ms at 512x512, and Pose's 1900x1344 view
+    // pulled at 20 frames/s in its 2048x2048 power of two against 29–30 fitted
+    // to 1920x1344 (Simulate, 32–36). Chromium fast-paths the clear and shows
+    // none of this, which is why it went unseen.
+    const width = steadyCanvasEdge(requested.width);
+    const height = steadyCanvasEdge(requested.height);
     if (current.width === width && current.height === height) return null;
     return { width, height };
   }
+  // Against the served edge, so a request past the cap fits a capped buffer
+  // rather than "growing" it to the size it already is.
+  if (
+    current.width >= servedEdge(requested.width) &&
+    current.height >= servedEdge(requested.height)
+  ) {
+    return null;
+  }
   return {
-    width: Math.max(current.width, width),
-    height: Math.max(current.height, height),
+    width: Math.max(current.width, bitmapCanvasEdge(requested.width)),
+    height: Math.max(current.height, bitmapCanvasEdge(requested.height)),
   };
 }
 
@@ -2284,9 +2511,9 @@ const ACTIVE_RENDER_MS = 1000;
  * Recency is what distinguishes the two. A window that is drawing still gets
  * its size honoured on the frame it asks — that is what stops the thrash — and
  * one that has not drawn for {@link ACTIVE_RENDER_MS} stops holding the buffer
- * up for everyone else. Shrinking is still rate-limited by `SHRINK_HOLD_MS`, so
- * a window that goes quiet and comes back pays one reallocation, not a stream
- * of them.
+ * up for everyone else. Fitting still waits for the peak to hold for
+ * `SHRINK_HOLD_MS`, so a window that goes quiet and comes back costs a few
+ * reallocations, not a stream of them.
  */
 function peakRequestedSize(at = nowMs()): { width: number; height: number } {
   const views: Array<Pick<SessionView, 'width' | 'height' | 'lastRenderedAt'>> = [];
@@ -2320,11 +2547,30 @@ export function activePeakSize(
 }
 
 /**
- * The whole resize policy, as a pure function.
+ * The largest that what the windows in use need has been since it last
+ * changed size, and since when: the clock a fit waits on (see
+ * {@link renderCanvasResize} for what counts as a change). And when the buffer
+ * last changed size: the clock a shrink waits on while sizes change. Carried
+ * from render to render and kept by {@link renderCanvasResize}.
+ */
+export interface PeakHold {
+  width: number;
+  height: number;
+  since: number;
+  resizedAt: number;
+}
+
+/** A hold that has seen no request yet, so the first one starts its clock. */
+export function createPeakHold(): PeakHold {
+  return { width: 0, height: 0, since: -Infinity, resizedAt: -Infinity };
+}
+
+/**
+ * The whole resize policy, render by render.
  *
- * Exported and taking every input explicitly — the elapsed time and the peak,
+ * Exported and taking every input explicitly — the time, the peak and the hold,
  * rather than reading a clock and a session map — because the interesting half
- * of this policy is *when shrinking is allowed*, and a test that calls
+ * of this policy is *when the buffer is fitted*, and a test that calls
  * {@link nextRenderCanvasSize} with the flag already set proves nothing about
  * whether anything ever sets it. jsdom has no `OffscreenCanvas`, so driving
  * `sizeRenderCanvas` itself is not an option; this is the seam that makes the
@@ -2334,13 +2580,15 @@ export function renderCanvasResize(options: {
   current: { width: number; height: number };
   /** What the window being drawn asked for. */
   callerRequest: { width: number; height: number };
-  /** The largest request across every live window, or null if none has a size. */
-  peak: { width: number; height: number } | null;
+  /** The largest request across the windows in use; zeros if none has a size. */
+  peak: { width: number; height: number };
   mode: PresentMode;
-  /** Time since the buffer last changed size. */
-  msSinceResize: number;
+  /** The hold so far; its clocks restart here (see {@link PeakHold}). */
+  hold: PeakHold;
+  /** When this render is. */
+  at: number;
 }): { width: number; height: number } | null {
-  const { current, callerRequest, peak, mode, msSinceResize } = options;
+  const { current, callerRequest, peak, mode, hold, at } = options;
   // Canvas mode is not shared: the buffer *is* the visible surface, it must
   // match the drawing exactly or the compositor stretches it, and there is one
   // consumer. The peak is a bitmap-mode idea and consulting it here could size
@@ -2348,41 +2596,128 @@ export function renderCanvasResize(options: {
   if (mode === 'canvas') {
     return nextRenderCanvasSize({ current, requested: callerRequest, mode });
   }
-  // Growth is decided by the caller's own request, so a window that needs more
-  // pixels gets them on the frame it asks. Shrinking is decided by the peak
-  // across every live window, and only once the last resize has held — see
-  // {@link SHRINK_HOLD_MS}.
-  const allowShrink = msSinceResize >= SHRINK_HOLD_MS;
-  // A peak of zero means no window has been given a size yet; fall back to the
-  // caller's request rather than collapsing the buffer to the floor.
-  const usable = allowShrink && peak && peak.width > 0 && peak.height > 0;
-  return nextRenderCanvasSize({
-    current,
-    requested: usable ? peak : callerRequest,
-    mode,
-    allowShrink,
-  });
+  // What the windows in use need: the largest of them, and the caller, which a
+  // window being attached is not among yet. A peak of zero means no window has
+  // been given a size yet: the caller's request stands rather than the buffer
+  // collapsing to the floor.
+  const need = {
+    width: Math.max(peak.width, callerRequest.width),
+    height: Math.max(peak.height, callerRequest.height),
+  };
+  // That changing size is a gesture under way — a zoom, a window being
+  // resized, a window starting or stopping — and the buffer is not fitted to a
+  // size that is about to change again. Told by the size it would be fitted to
+  // (`steadyCanvasEdge`), so a window measured a pixel differently, back and
+  // forth, is the same size; and by growing past the largest it has been since
+  // the hold began, so a zoom in too slow to leave a fitted size within the
+  // hold is not fitted, then grown again a frame later, once per 64 px.
+  const largest = {
+    width: Math.max(hold.width, need.width),
+    height: Math.max(hold.height, need.height),
+  };
+  if (
+    steadyCanvasEdge(need.width) !== steadyCanvasEdge(largest.width) ||
+    steadyCanvasEdge(need.height) !== steadyCanvasEdge(largest.height)
+  ) {
+    hold.width = need.width;
+    hold.height = need.height;
+    hold.since = at;
+  } else if (largest.width !== hold.width || largest.height !== hold.height) {
+    hold.width = largest.width;
+    hold.height = largest.height;
+    hold.since = at;
+  }
+  // Once it has held, the buffer is fitted to it. Until then, a window that
+  // needs more pixels gets them on the frame it asks, and the buffer is handed
+  // back to what the windows need at most once per SHRINK_HOLD_MS, so a long
+  // zoom out, or a window that draws only as it is resized, stops paying for
+  // the largest size the gesture passed through.
+  const next =
+    at - hold.since >= SHRINK_HOLD_MS
+      ? nextRenderCanvasSize({ current, requested: need, mode, steady: true })
+      : (nextRenderCanvasSize({ current, requested: callerRequest, mode }) ??
+        (at - hold.resizedAt >= SHRINK_HOLD_MS ? shrunkRenderCanvas(current, need) : null));
+  if (next) hold.resizedAt = at;
+  return next;
 }
+
+/**
+ * The buffer handed back to the power of two `need` asks for while sizes are
+ * changing, each axis no larger than it is (growth is the caller's, above);
+ * null when that is no smaller.
+ */
+function shrunkRenderCanvas(
+  current: { width: number; height: number },
+  need: { width: number; height: number }
+): { width: number; height: number } | null {
+  const width = Math.min(current.width, bitmapCanvasEdge(need.width));
+  const height = Math.min(current.height, bitmapCanvasEdge(need.height));
+  return width === current.width && height === current.height ? null : { width, height };
+}
+
+/** The shared buffer's hold. */
+const peakHold = createPeakHold();
 
 function sizeRenderCanvas(width: number, height: number, at = nowMs()): void {
   if (!renderCanvas) return;
   const next = renderCanvasResize({
     current: renderCanvas,
     callerRequest: { width, height },
-    peak: peakRequestedSize(),
+    peak: peakRequestedSize(at),
     mode: presentMode,
-    msSinceResize: at - lastCanvasResizeMs,
+    hold: peakHold,
+    at,
   });
   if (!next) return;
   renderCanvas.width = next.width;
   renderCanvas.height = next.height;
-  lastCanvasResizeMs = at;
 }
 
 async function renderGpu(
   source: MeshRenderSource,
   state: SessionView
 ): Promise<ImageBitmap | null> {
+  return (await renderGpuFrame(source, state)).bitmap;
+}
+
+/**
+ * The camera a frame of `state` is drawn with in a `width` × `height` render:
+ * the view's own, with a folded figure's principal point scaled from the
+ * request's pixels to the render's, per axis, as the bitmap is stretched back
+ * to the window's box. Pure, so the scaling is testable without a GL context.
+ */
+export function drawnCamera(
+  state: Pick<SessionView, 'view' | 'center' | 'radius' | 'width' | 'height' | 'principal'>,
+  width: number,
+  height: number
+): CameraUniforms {
+  const principal = state.principal;
+  // A degenerate request draws 1 px (`fitRenderWithin`); its shift is moot.
+  const along = (offset: number, drawn: number, requested: number) =>
+    requested > 0 ? (offset * drawn) / requested : 0;
+  return principal
+    ? cameraUniforms(state.view, state.center, state.radius, width, height, [
+        along(principal[0], width, state.width),
+        along(principal[1], height, state.height),
+      ])
+    : cameraUniforms(state.view, state.center, state.radius, width, height);
+}
+
+/** One frame and the camera it was drawn with, ready to transfer. */
+async function drawFrame(source: MeshRenderSource, state: SessionView): Promise<Folded3dMeshFrame> {
+  const frame = await renderGpuFrame(source, state);
+  return frame.bitmap ? transfer(frame, [frame.bitmap]) : frame;
+}
+
+/**
+ * Draw one frame and snapshot it, with the camera it was drawn with — read
+ * here rather than off `state.drawn` afterwards, which a frame requested while
+ * this one awaited its snapshot would already have replaced.
+ */
+async function renderGpuFrame(
+  source: MeshRenderSource,
+  state: SessionView
+): Promise<{ bitmap: ImageBitmap | null; camera: CameraUniforms }> {
   // Timed as a whole. It used to start after the resize, which is exactly the
   // work that turned out to dominate — the instrumentation meant to catch this
   // could not see it.
@@ -2402,7 +2737,7 @@ async function renderGpu(
   // reads nothing back and shows an empty window with no error anywhere.
   const buffer = source.drawingBufferSize;
   const { width, height } = fitRenderWithin(state, buffer);
-  const camera = cameraUniforms(state.view, state.center, state.radius, width, height);
+  const camera = drawnCamera(state, width, height);
   // Interactive frames carry the pinned highlight; an export never comes
   // through here, so it never does.
   source.render(camera, state.settings, null, { highlight: true });
@@ -2424,7 +2759,7 @@ async function renderGpu(
   // Split three ways, because the total cannot distinguish the failure modes and
   // they have opposite fixes. `snapshot` is the one to watch: a browser that
   // cannot copy a sub-rect on the GPU snapshots the *whole* drawing buffer here,
-  // so it scales with the grow-only canvas rather than with the window — and the
+  // so it scales with the shared canvas rather than with the window — and the
   // sizes below are what make that visible instead of inferred.
   perf.resizeTotalMs += resized - started;
   perf.drawTotalMs += drawn - resized;
@@ -2437,31 +2772,47 @@ async function renderGpu(
     : { width: 0, height: 0 };
   perf.lastBuffer = buffer;
   perf.lastCrop = { width, height };
-  return bitmap;
+  return { bitmap, camera };
 }
 
 /**
  * Frame the shape as it is, eased (`framingFollow`), and say whether the
  * camera has arrived. The positions are read back only when a measure is due —
  * a few times a second while the model moves, and once when it settles — so the
- * render path stays free of readbacks in between.
+ * render path stays free of readbacks in between. `measured` is what was read
+ * for this frame, null when no measure was due.
  */
-function followFit(solver: WebglSolver, state: SessionView, settled: boolean): boolean {
+function followFit(
+  solver: WebglSolver,
+  state: SessionView,
+  settled: boolean
+): { arrived: boolean; measured: Float32Array | null } {
   state.framing ??= createFramingFollow();
+  let measured: Float32Array | null = null;
   const { framing, arrived } = followFraming(
     state.framing,
     nowMs(),
     () => {
-      const positions = new Float32Array(solver.vertexCount * 3);
-      solver.readPositions(positions);
-      return framingOf(positions, state.framing?.anchor);
+      measured = new Float32Array(solver.vertexCount * 3);
+      solver.readPositions(measured);
+      return framingOf(measured, state.framing?.anchor);
     },
     settled
   );
   state.center = [framing.center[0], framing.center[1], framing.center[2]];
   state.radius = framing.radius;
   state.fitted = true;
-  return arrived;
+  return { arrived, measured };
+}
+
+/**
+ * Have the next frame measure the paper, whenever it was last measured. Paper
+ * put somewhere at once — flat, or in a stored shape — can already be at rest,
+ * and a shape that settled before is otherwise not measured again so soon: the
+ * camera would stay on the paper as it was.
+ */
+function measureAgain(active: Session): void {
+  (active.view.framing ??= createFramingFollow()).measuredSettled = false;
 }
 
 /**
@@ -2469,7 +2820,10 @@ function followFit(solver: WebglSolver, state: SessionView, settled: boolean): b
  * them as the session frames pins. Ids this model does not have are dropped
  * and counted.
  */
-function applyPins(active: Session, faces: readonly number[]): { applied: number; dropped: number } {
+function applyPins(
+  active: Session,
+  faces: readonly number[]
+): { applied: number; dropped: number } {
   const known = new Set(active.faceGroups);
   const pinned = new Set(faces.filter((face) => known.has(face)));
   const { indices, vertexCount } = active.model.prepared;
@@ -2507,18 +2861,52 @@ function applyPins(active: Session, faces: readonly number[]): { applied: number
 
 /** The flat sheet's order and key, once per session. */
 function sheetOf(active: Session): SimulatorSheet {
-  const { prepared } = active.model;
-  active.sheet ??= simulatorSheetOf({
-    flat: active.model.originalPositions,
+  return (active.sheet ??= modelSheetOf(active.model));
+}
+
+/** A model's flat sheet: its order and key. */
+function modelSheetOf({
+  prepared,
+  originalPositions,
+}: Pick<OrigamiModel, 'prepared' | 'originalPositions'>): SimulatorSheet {
+  return simulatorSheetOf({
+    flat: originalPositions,
     triangles: prepared.indices,
     edges: prepared.edgesVertices,
     creases: prepared.creaseParams,
   });
-  return active.sheet;
+}
+
+/** A shape a step saved, as `model`'s solver holds one; null for a shape of another sheet, or of another mesh of this one. */
+function savedSolverShape(model: OrigamiModel, shape: SimulatorShape): SolverShape | null {
+  const sheet = modelSheetOf(model);
+  return sheet.key !== null && sheet.key === shape.sheet ? solverShapeOf(sheet, shape.state) : null;
+}
+
+/** Where a shape has each node, as both solvers hold them: a shape is each node's way from the flat sheet. */
+function shapePositions({ originalPositions }: OrigamiModel, shape: SolverShape): Float32Array {
+  return originalPositions.map((flat, at) => flat + shape.offsets[at]!);
+}
+
+/**
+ * A model for a step's paper with no session (`flatScene`, `shapeScene`,
+ * `shapeSamples`): prepared as a load prepares one, but afresh, not through
+ * `preparedModels`.
+ * That small cache is the live windows', and a step's capture must not evict
+ * one of theirs.
+ */
+function stillModel(fold: FoldDocument): OrigamiModel {
+  return new OrigamiModel(
+    prepareFoldModel(foldScaledForSolver(fold), { triangulate: true, auxLines: true })
+  );
 }
 
 function pinSheetOf(active: Session): SimulatorPinSheet {
-  return { flat: active.model.originalPositions, triangles: active.model.prepared.indices, faceGroups: active.faceGroups };
+  return {
+    flat: active.model.originalPositions,
+    triangles: active.model.prepared.indices,
+    faceGroups: active.faceGroups,
+  };
 }
 
 /** The shape a session's paper is in; see {@link SimulatorWorkerApi.readShape}. */
@@ -2526,7 +2914,8 @@ function shapeOf(active: Session): SimulatorShapeRead {
   // Mid-gesture: the paper is under the cursor, not anywhere it was left.
   if (active.backend.pulling) return 'pulling';
   const { vertexCount, creaseParams } = active.model.prepared;
-  if (simulatorShapeBytes(vertexCount, creaseParams.length) > SIMULATOR_SHAPE_MAX_BYTES) return 'too-large';
+  if (simulatorShapeBytes(vertexCount, creaseParams.length) > SIMULATOR_SHAPE_MAX_BYTES)
+    return 'too-large';
   const sheet = sheetOf(active);
   if (sheet.key === null) return 'ambiguous';
   const solverShape = createSolverShape(vertexCount, creaseParams.length);
@@ -2539,8 +2928,39 @@ function shapeOf(active: Session): SimulatorShapeRead {
   };
 }
 
+/**
+ * Whether a session is its flat sheet, for a step's picture: at 0%, drawn from
+ * where it started rather than from the solver's float noise around it — noise
+ * that can split a face the flat sheet draws whole, so a step posed back to 0%
+ * would not be the picture `flatScene` gives it. Unless something holds it off
+ * the sheet: pins keep their faces where they were pinned, through a scrub
+ * back to 0%, and a pull (in the hand or kept) is not the fold target.
+ */
+function picturedFlat(active: Session): boolean {
+  return active.foldPercent === 0 && !active.backend.posed && !active.pinnedNodes;
+}
+
+/** Where a step's picture has each node of a session's model: its flat sheet ({@link picturedFlat}), or as the solver holds it. */
+function picturedPositions(active: Session): Float32Array {
+  if (picturedFlat(active)) return active.model.originalPositions;
+  const positions = new Float32Array(active.model.prepared.vertexCount * 3);
+  active.backend.readPositions(positions);
+  return positions;
+}
+
+/** The flat sheet as a session's shape: every node where it started, every crease unfolded. */
+function flatShapeOf(active: Session): SimulatorShapeRead {
+  const read = shapeOf(active);
+  if (typeof read !== 'string') read.state.fill(0);
+  return read;
+}
+
 /** Put a shape on a session at a fold target; see {@link SimulatorWorkerApi.restoreShape}. */
-function restore(active: Session, foldPercent: number, shape: SimulatorShape | null): SimulatorShapeRestore {
+function restore(
+  active: Session,
+  foldPercent: number,
+  shape: SimulatorShape | null
+): SimulatorShapeRestore {
   if (shape === null) {
     endPose(active, 'restore');
     applyPins(active, []);
@@ -2549,6 +2969,7 @@ function restore(active: Session, foldPercent: number, shape: SimulatorShape | n
     active.foldPercent = foldPercent;
     active.clock.reset();
     holdFraming(active, false);
+    measureAgain(active);
     return { pins: [], posed: false };
   }
   // Everything checked before anything changes: a mismatch leaves the paper be.
@@ -2566,9 +2987,23 @@ function restore(active: Session, foldPercent: number, shape: SimulatorShape | n
   active.poseKept = shape.posed;
   // The restored shape is framed afresh, held by nothing.
   holdFraming(active, false);
+  measureAgain(active);
   // Read at rest, so at rest: nothing steps it until something changes.
   active.clock.markSettled();
   return { pins: faces, posed: shape.posed };
+}
+
+/** Let go of a pull: keep its shape as a pose, or put the paper back; see {@link SimulatorWorkerApi.endPull}. */
+function letGo(active: Session, outcome: PullOutcome): SimulatorPullEndResult {
+  const pulling = active.backend.pulling;
+  const { movedCreases } = active.backend.endPull(outcome);
+  if (pulling && outcome === 'keep') active.poseKept = true;
+  // A pose keeps the camera where the pull left it, so letting go moves
+  // nothing on screen: the view follows the shape again when the pose ends.
+  // A session framing the shape follows it from the moment the hand lets go.
+  holdFraming(active, framingHeldAfterPull(active.framing, active.poseKept));
+  active.clock.invalidate();
+  return { movedCreases };
 }
 
 /**

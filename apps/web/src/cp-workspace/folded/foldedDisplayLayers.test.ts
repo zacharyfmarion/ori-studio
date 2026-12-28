@@ -22,10 +22,7 @@ describe('foldedDisplayLayers', () => {
     // own flat edge there, named by its own sheet vertices.
     const { layerOf, layers } = foldedDisplayLayers(precreasedBook());
     const { underHigh, underLow, overHigh, overLow } = PRECREASED_BOOK;
-    expect(layers).toEqual([
-      [underHigh, underLow].sort(),
-      [overHigh, overLow].sort(),
-    ]);
+    expect(layers).toEqual([[underHigh, underLow].sort(), [overHigh, overLow].sort()]);
     expect(layerOf[underHigh]).toBe(layerOf[underLow]);
     expect(layerOf[overHigh]).toBe(layerOf[overLow]);
     expect(layerOf[underHigh]).not.toBe(layerOf[overHigh]);
@@ -89,7 +86,17 @@ describe('displayLayerOutlines', () => {
     const [strip] = displayLayerOutlines(flap, foldedDisplayLayers(flap), EPSILON);
     expect(strip?.points).toEqual([0, 2, 6, 4]);
     // Give the top end a fold from elsewhere: the point is a corner the paper has without the precrease.
-    flap.faces.push(kernelFace([[1, 1], [1, 2], [0, 2]], [5, 9, 8], ['fold', 'border', 'border']));
+    flap.faces.push(
+      kernelFace(
+        [
+          [1, 1],
+          [1, 2],
+          [0, 2],
+        ],
+        [5, 9, 8],
+        ['fold', 'border', 'border']
+      )
+    );
     const [kept] = displayLayerOutlines(flap, foldedDisplayLayers(flap), EPSILON);
     expect(kept?.points).toEqual([0, 2, 6, 5, 4]);
   });
@@ -97,10 +104,50 @@ describe('displayLayerOutlines', () => {
   it('has no outline for a layer with a hole in it, nor for one with a face it cannot name', () => {
     // A frame of four flat-joined pieces round a square hole.
     const ring = [
-      kernelFace([[0, 0], [3, 0], [3, 1], [2, 1], [1, 1], [0, 1]], [0, 1, 2, 3, 4, 5], ['border', 'border', 'flat', 'border', 'flat', 'border']),
-      kernelFace([[2, 1], [3, 1], [3, 2], [2, 2]], [3, 2, 6, 7], ['flat', 'border', 'flat', 'border']),
-      kernelFace([[0, 2], [1, 2], [2, 2], [3, 2], [3, 3], [0, 3]], [8, 9, 7, 6, 10, 11], ['flat', 'border', 'flat', 'border', 'border', 'border']),
-      kernelFace([[0, 1], [1, 1], [1, 2], [0, 2]], [5, 4, 9, 8], ['flat', 'border', 'flat', 'border']),
+      kernelFace(
+        [
+          [0, 0],
+          [3, 0],
+          [3, 1],
+          [2, 1],
+          [1, 1],
+          [0, 1],
+        ],
+        [0, 1, 2, 3, 4, 5],
+        ['border', 'border', 'flat', 'border', 'flat', 'border']
+      ),
+      kernelFace(
+        [
+          [2, 1],
+          [3, 1],
+          [3, 2],
+          [2, 2],
+        ],
+        [3, 2, 6, 7],
+        ['flat', 'border', 'flat', 'border']
+      ),
+      kernelFace(
+        [
+          [0, 2],
+          [1, 2],
+          [2, 2],
+          [3, 2],
+          [3, 3],
+          [0, 3],
+        ],
+        [8, 9, 7, 6, 10, 11],
+        ['flat', 'border', 'flat', 'border', 'border', 'border']
+      ),
+      kernelFace(
+        [
+          [0, 1],
+          [1, 1],
+          [1, 2],
+          [0, 2],
+        ],
+        [5, 4, 9, 8],
+        ['flat', 'border', 'flat', 'border']
+      ),
     ];
     const frame = { faces: ring };
     const joined = foldedDisplayLayers(frame);

@@ -1,4 +1,25 @@
+import type { PointerEvent } from 'react';
 import type { Point } from './geometry';
+
+/**
+ * A pointer gesture a host lends a surface, asked before the surface's own
+ * picks, tool input and orbit. Each handler returns true when it took the
+ * event, and the surface then does nothing more with it. Fold's 3D pane lends
+ * its Rotate rings to `PaperPane`'s `gesture` this way, and Pose's 3D view
+ * lends them to `SimulatorViewport`'s (`implementation-plans/pose-floor-rotation.md`,
+ * section 7).
+ */
+export interface PointerGesture {
+  down: (event: PointerEvent) => boolean;
+  move: (event: PointerEvent) => boolean;
+  end: (event: PointerEvent) => boolean;
+  /**
+   * The cursor over what a press would take, or for what one holds; null
+   * elsewhere. For a surface that sets its own cursor, by the tool in hand:
+   * there it would name the tool over what the tool never gets.
+   */
+  cursor?: () => 'grab' | 'grabbing' | null;
+}
 
 /**
  * How far the pointer must travel before a press counts as a drag rather than a
@@ -46,9 +67,13 @@ export function trackPointerGestures(): void {
   if (listening) return;
   listening = true;
   // Capture phase, so the count is right even when a handler stops propagation.
-  window.addEventListener('pointerdown', () => {
-    pointersDown += 1;
-  }, true);
+  window.addEventListener(
+    'pointerdown',
+    () => {
+      pointersDown += 1;
+    },
+    true
+  );
   const release = () => {
     pointersDown = Math.max(0, pointersDown - 1);
     if (pointersDown === 0) flushPending();

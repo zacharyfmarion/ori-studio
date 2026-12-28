@@ -7,7 +7,8 @@ import { createFontSubsetter } from './fontSubset';
 
 const require = createRequire(import.meta.url);
 const wasm = () => readFileSync(require.resolve('harfbuzzjs/dist/harfbuzz-subset.wasm'));
-const font = (name: string) => new Uint8Array(readFileSync(resolve(process.cwd(), 'src/diagram/fonts', name)));
+const font = (name: string) =>
+  new Uint8Array(readFileSync(resolve(process.cwd(), 'src/diagram/fonts', name)));
 
 describe('createFontSubsetter', () => {
   it('cuts a font to a page’s characters, keeping their advances', async () => {
@@ -19,7 +20,9 @@ describe('createFontSubsetter', () => {
     const after = readFontMetrics(cut);
     for (const character of 'Fold P onto Q.') {
       expect(after.has(character.codePointAt(0)!)).toBe(true);
-      expect(after.advance(character.codePointAt(0)!)).toBe(before.advance(character.codePointAt(0)!));
+      expect(after.advance(character.codePointAt(0)!)).toBe(
+        before.advance(character.codePointAt(0)!)
+      );
     }
     expect(after.has('Z'.codePointAt(0)!)).toBe(false);
   });

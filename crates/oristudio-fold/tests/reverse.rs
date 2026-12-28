@@ -530,7 +530,7 @@ fn narrow_tip_overlaps_pass_the_full_gate_and_require_their_pairs() {
 /// A reverse fold of the campaign that leaves two orders: a stationary layer
 /// that can lie over or under the reversed tip.
 fn ambiguous() -> (State, ReverseFold) {
-    let (state, op) = campaign_case(1, 287).unwrap_or_else(|| panic!("case s1-287 is gone"));
+    let (state, op) = campaign_case(1, 1011).unwrap_or_else(|| panic!("case s1-1011 is gone"));
     (state, op)
 }
 
@@ -543,7 +543,7 @@ fn ambiguous() -> (State, ReverseFold) {
 fn stored_choices_replay_or_break() {
     let (state, op) = ambiguous();
     let Ok(ReverseOutcome::ChooseOrder(choice)) = state.reverse_fold(&op, &none()) else {
-        panic!("case s1-287 no longer leaves a choice");
+        panic!("case s1-1011 no longer leaves a choice");
     };
     assert_eq!(
         choice.count(),
@@ -1013,7 +1013,7 @@ fn a_reverse_folds_picture_pushes_the_spine_and_its_summary_reverses_it() {
 fn a_choice_lists_its_orders_as_picks() {
     let (state, op) = ambiguous();
     let Ok(ReverseOutcome::ChooseOrder(choice)) = state.reverse_fold(&op, &none()) else {
-        panic!("case s1-287 no longer leaves a choice");
+        panic!("case s1-1011 no longer leaves a choice");
     };
     let (all, more) = choice.choices(16);
     assert_eq!(all, vec![vec![0], vec![1]]);

@@ -12,7 +12,8 @@
  * `.cp-panel__viewport` is `overflow: hidden`, `.panel-body` is `overflow: auto`,
  * and Dockview panels trap `fixed` descendants. So it goes to `document.body`
  * and is positioned from a measured rect, the way every other floating surface
- * on a canvas already is.
+ * on a canvas already is. In a modal frame it goes to the frame's layer instead,
+ * or it would be under the dialog.
  *
  * Portal events still bubble through the React tree, and the window stops only
  * `pointerdown` and `click`. Mount it outside any element with a handler that
@@ -37,6 +38,7 @@ import { useToolHintCollapsed } from './useToolHintCollapsed';
 import styles from './ToolHintWindow.module.css';
 import { useAnimatedHeight } from '../../../hooks/useAnimatedHeight';
 import { FloatingPanel, FloatingPanelBody, FloatingPanelHeader } from '../FloatingPanel';
+import { useFloatingLayer } from '../modalLayer';
 
 export function ToolHintWindow({
   container,
@@ -135,6 +137,7 @@ export function ToolHintWindow({
     if (needsAttention) setDismissed(next);
   };
   const placement = useToolHintAnchor(container, inside);
+  const layer = useFloatingLayer();
   const { attachFrame, attachContent, attachScroller, closing } = useAnimatedHeight({
     collapsed,
     ...(startKey !== undefined ? { startKey } : {}),
@@ -149,7 +152,7 @@ export function ToolHintWindow({
 
   // No rect yet, or a viewport that is laid out but not displayed. Rendering
   // unpositioned would park the window in the corner of the screen for a frame.
-  if (!placement) return null;
+  if (!placement || !layer) return null;
   // A collapse keeps the body until the window has closed over it.
   const bodyMounted = !collapsed || closing;
 
@@ -159,6 +162,7 @@ export function ToolHintWindow({
       className={styles.window}
       // Pinned by its bottom edge, so it grows and shrinks at the top.
       pin="bottom"
+      data-tool-hint-window=""
       data-collapsed={collapsed || undefined}
       data-height={height === 'default' ? undefined : height}
       style={{ left: placement.left, bottom: placement.bottom, width: placement.width }}
@@ -187,6 +191,6 @@ export function ToolHintWindow({
         </FloatingPanelBody>
       )}
     </FloatingPanel>,
-    document.body
+    layer
   );
 }

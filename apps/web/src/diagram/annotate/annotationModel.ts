@@ -10,13 +10,22 @@
  * Pure: no DOM, no store, no React.
  */
 import type { CircleDrawingMode } from './circleDrawing';
-import { flattenPath, type Cubic } from '../../lib/cubicBezier';
+import type { DiagramFoldArrowShape } from './foldArrowShape';
+import type { DiagramLineKind } from './lineTypes';
+import { pushLookFor, type DiagramPushShape } from './pushShape';
+import { flattenPath, pathChordArea, type Cubic } from '../../lib/cubicBezier';
 import { snapAngle, TRANSFORM_ROTATION_SNAP_RADIANS } from '../../lib/transformBox';
 import { graphemesOf } from '../../lib/paper/textWrap';
 import { xmlText } from '../../lib/xmlEscape';
 import { needsNoGlyph, scriptFonts, textCjkKey } from '../fonts/fontScripts';
 import { isAnnotationColor } from './annotationColors';
-import { ANNOTATION_INK_MM, ptInPictureUnits } from './canvasInk';
+import {
+  ANNOTATION_INK_MM,
+  INK_UNITS,
+  mmInPictureUnits,
+  ptInPictureUnits,
+  SMALLEST_PRINT_INK_UNITS,
+} from './canvasInk';
 import {
   isTextSizePt,
   PLAIN_TEXT_STYLE,
@@ -28,10 +37,26 @@ import {
 import { cjkRunAdvance, labelAdvance } from './labelAdvances';
 import {
   DIAGRAM_DIVISIONS_INK,
+  DIAGRAM_FISHTAIL_PUSH_INK,
+  DIAGRAM_SINK_ARROW_INK,
   type DiagramWhiteArrowFill,
   type DiagramWhiteArrowWidth,
 } from '../../lib/stepDiagram/diagramInk';
-import type { WhiteArrowTail } from '../../lib/stepDiagram/stepDiagramGeometry';
+import {
+  EDGE_HOOK_REACH_MM,
+  hookCubic,
+  hookSideOf,
+  standingHookEnds,
+  unfoldReturnCubic,
+  type HookLook,
+  type HookSide,
+  type HookStand,
+} from '../../lib/stepDiagram/hookedArrowGeometry';
+import {
+  PUSH_ARROW_LOOKS,
+  type PushArrowLook,
+  type WhiteArrowTail,
+} from '../../lib/stepDiagram/stepDiagramGeometry';
 import { withTurnDirection } from '../../lib/steps/turn';
 import {
   randomDiagramId,
@@ -42,6 +67,7 @@ import {
   type DiagramPathNode,
   type DiagramPleatKinks,
   type DiagramRotation,
+  type DiagramUnder,
   type KnownDiagramAnnotation,
 } from '../document/diagramDocument';
 
@@ -95,7 +121,10 @@ export interface PictureFrame {
  *   peels its `depth`, and the point on the paper whose nearest face each
  *   step takes first its `anchor` (R3-34 A, R3-35 A) — dragged between its
  *   bounding corners, or put down a standard size with a click
- *   (Revision 3, R3-14 A).
+ *   (Revision 3, R3-14 A);
+ * - `polygon`: a shade, a tone over the area its `points` close, put down a
+ *   press at each corner (`usePickTool`), `from` its first corner and `to`
+ *   `from` again.
  */
 type AnnotationShape =
   | 'arc'
@@ -111,7 +140,8 @@ type AnnotationShape =
   | 'zoom'
   | 'sight'
   | 'area'
-  | 'x-ray';
+  | 'x-ray'
+  | 'polygon';
 
 const ANNOTATION_SHAPES: Readonly<Record<DiagramAnnotationKind, AnnotationShape>> = {
   'valley-arrow': 'arc',
@@ -120,6 +150,7 @@ const ANNOTATION_SHAPES: Readonly<Record<DiagramAnnotationKind, AnnotationShape>
   'pleat-arrow': 'straight',
   'push-arrow': 'straight',
   'white-arrow': 'path',
+  'repeat-arrow': 'straight',
   'turn-over': 'point',
   rotate: 'point',
   'valley-line': 'line',
@@ -139,6 +170,7 @@ const ANNOTATION_SHAPES: Readonly<Record<DiagramAnnotationKind, AnnotationShape>
   eye: 'sight',
   oval: 'area',
   rectangle: 'area',
+  shade: 'polygon',
   'x-ray': 'x-ray',
 };
 
@@ -190,6 +222,11 @@ export const NEW_LABEL_TEXT = 'A';
 /** The longest label: a few words, not an instruction. A callout's words are held to it too. */
 export const LABEL_MAX_LENGTH = 80;
 /**
+ * The longest a label's words are kept: what a field takes, and room for the
+ * step numbers linked in them to grow as steps are added.
+ */
+export const LABEL_KEPT_LENGTH = LABEL_MAX_LENGTH + 20;
+/**
  * What a new callout says when nothing else is given: the words it is for.
  * The canvas gives it in the author's own language (`useAnnotateCanvas`).
  */
@@ -215,11 +252,37 @@ export function pleatKinks(value: number): DiagramPleatKinks {
 }
 
 /**
+ * How many times a repeat arrow can say its step is repeated, a stroke across
+ * its stem for each: Lang's Figure 22 draws up to ten, past the four or five
+ * the symbol reads well at.
+ */
+export const REPEAT_COUNT = { min: 1, max: 10 } as const;
+
+/** A count a repeat arrow can have: `value` whole, and within its range; one for none. */
+export function repeatCount(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) return REPEAT_COUNT.min;
+  return Math.min(REPEAT_COUNT.max, Math.max(REPEAT_COUNT.min, Math.round(value)));
+}
+
+/** A repeat arrow saying its step is repeated `repeats` times, held to its range: written only past once, as one is unsaid. */
+export function withRepeats(
+  annotation: KnownDiagramAnnotation,
+  repeats: number
+): KnownDiagramAnnotation {
+  const { repeats: _was, ...rest } = annotation;
+  const count = repeatCount(repeats);
+  return count > REPEAT_COUNT.min ? { ...rest, repeats: count } : rest;
+}
+
+/**
  * A mark with a side, on the side `mirrored` says — a pleat arrow's Zs
  * stepping, equal divisions' line lying, to the left of the way it runs —
  * `mirrored` written only when true.
  */
-export function withSide(annotation: KnownDiagramAnnotation, mirrored: boolean): KnownDiagramAnnotation {
+export function withSide(
+  annotation: KnownDiagramAnnotation,
+  mirrored: boolean
+): KnownDiagramAnnotation {
   const { mirrored: _side, ...rest } = annotation;
   return mirrored ? { ...rest, mirrored: true } : rest;
 }
@@ -229,7 +292,7 @@ export function hasTicks(kind: DiagramAnnotationKind): boolean {
   return kind === 'angle-mark' || kind === 'divisions';
 }
 
-/** The most layers an end can be behind, as the Step pane counts them: more than a picture shows stacked over a point. */
+/** The most layers `behind` counts over an end: more than a picture shows stacked over a point. */
 export const MAX_BEHIND_LAYERS = 9;
 
 /**
@@ -237,8 +300,8 @@ export const MAX_BEHIND_LAYERS = 9;
  * pleat arrow's tail and tip, a valley, mountain or solid line's two ends
  * (a solid line's dotted in its own pen and colour, 17a), and a circle's
  * centre. None for a hidden line, dotted already, nor in v1 for a
- * push, white or solid arrow, a sign, a label, a callout, or a mark in a
- * corner or an angle. A switch, so a new kind has to say.
+ * push, white, solid or repeat arrow, a sign, a label, a callout, or a mark
+ * in a corner or an angle. A switch, so a new kind has to say.
  */
 export function behindEnds(kind: DiagramAnnotationKind): readonly ('from' | 'to')[] {
   switch (kind) {
@@ -253,6 +316,7 @@ export function behindEnds(kind: DiagramAnnotationKind): readonly ('from' | 'to'
     case 'circle':
       return ['from'];
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'turn-over':
     case 'rotate':
@@ -268,34 +332,23 @@ export function behindEnds(kind: DiagramAnnotationKind): readonly ('from' | 'to'
     case 'oval':
     case 'rectangle':
     case 'x-ray':
+    case 'shade':
     case 'star':
     case 'eye':
       return [];
   }
 }
 
-/**
- * A mark with its `end` behind `layers` deep, or in front for null: written
- * from end to end, and `behind` dropped once no end is.
- */
-export function withBehind(annotation: KnownDiagramAnnotation, end: 'from' | 'to', layers: number | null): KnownDiagramAnnotation {
-  const ends: DiagramBehind = { ...annotation.behind, [end]: layers ?? undefined };
-  return withBehindEnds(annotation, ends);
-}
-
-/** A mark with every end that is behind `layers` deep. */
-export function withBehindLayers(annotation: KnownDiagramAnnotation, layers: number): KnownDiagramAnnotation {
-  const ends: DiagramBehind = {};
-  for (const end of behindEnds(annotation.kind)) if (annotation.behind?.[end] !== undefined) ends[end] = layers;
-  return withBehindEnds(annotation, ends);
-}
-
 /** `ends` as a mark's `behind`, `from` before `to`, only the ends its kind has, each a whole count within reach; none when no end is. */
-function withBehindEnds(annotation: KnownDiagramAnnotation, ends: DiagramBehind): KnownDiagramAnnotation {
+function withBehindEnds(
+  annotation: KnownDiagramAnnotation,
+  ends: DiagramBehind
+): KnownDiagramAnnotation {
   const kept: DiagramBehind = {};
   for (const end of behindEnds(annotation.kind)) {
     const layers = ends[end];
-    if (layers !== undefined && Number.isInteger(layers) && layers >= 1) kept[end] = Math.min(layers, MAX_BEHIND_LAYERS);
+    if (layers !== undefined && Number.isInteger(layers) && layers >= 1)
+      kept[end] = Math.min(layers, MAX_BEHIND_LAYERS);
   }
   const { behind: _was, ...rest } = annotation;
   return kept.from !== undefined || kept.to !== undefined ? { ...rest, behind: kept } : rest;
@@ -306,15 +359,113 @@ function cleanBehind(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation
   if (annotation.behind === undefined) return annotation;
   const cleaned = withBehindEnds(annotation, annotation.behind);
   const [was, now] = [annotation.behind, cleaned.behind];
-  const same = now !== undefined && Object.keys(was).length === Object.keys(now).length && was.from === now.from && was.to === now.to;
+  const same =
+    now !== undefined &&
+    Object.keys(was).length === Object.keys(now).length &&
+    was.from === now.from &&
+    was.to === now.to;
   return same ? annotation : cleaned;
+}
+
+/**
+ * The ends of a mark of `kind` with a Depth of their own: an arrow's tail and
+ * its tip, which can go under different flaps; of a line or a circle, which
+ * lies on one layer of the paper, its `from` for all of it. A white or solid
+ * arrow has both, though none of its ends could be `behind` before it did.
+ */
+export function depthEnds(kind: DiagramAnnotationKind): readonly ('from' | 'to')[] {
+  if (kind === 'white-arrow') return ['from', 'to'];
+  const ends = behindEnds(kind);
+  return isArrowKind(kind) || kind === 'pleat-arrow' ? ends : ends.slice(0, 1);
+}
+
+/**
+ * Whether a mark of `kind` can be left out where it is under the paper, rather
+ * than dotted: a fold arrow, or a white or solid one, whose head goes under
+ * with it. A pleat arrow's bolt, a line and a circle's ring are dotted. A
+ * switch, so a new kind has to say.
+ */
+export function canHideUnder(kind: DiagramAnnotationKind): boolean {
+  switch (kind) {
+    case 'valley-arrow':
+    case 'mountain-arrow':
+    case 'fold-unfold-arrow':
+    case 'white-arrow':
+      return true;
+    case 'pleat-arrow':
+    case 'push-arrow':
+    case 'repeat-arrow':
+    case 'turn-over':
+    case 'rotate':
+    case 'valley-line':
+    case 'mountain-line':
+    case 'hidden-line':
+    case 'uncreased-line':
+    case 'solid-line':
+    case 'label':
+    case 'circle':
+    case 'star':
+    case 'eye':
+    case 'right-angle':
+    case 'callout':
+    case 'angle-mark':
+    case 'divisions':
+    case 'close-up':
+    case 'zoom':
+    case 'oval':
+    case 'rectangle':
+    case 'x-ray':
+    case 'shade':
+      return false;
+  }
+}
+
+/**
+ * Whether a mark of `kind` says which pen its dots under the paper are in: its
+ * own (`DiagramUnder.ownPen`), or, on one from before it could say, the edges'.
+ * Every other mark with a Depth has always been dotted in its own.
+ */
+export function saysOwnPen(kind: DiagramAnnotationKind): boolean {
+  return kind === 'valley-line' || kind === 'mountain-line';
+}
+
+/**
+ * A mark with its Depths set, in place of what it was `behind`: only the ends
+ * its kind has one at, each a whole number from one, with `hidden` and
+ * `ownPen` only on a kind that has them ({@link canHideUnder},
+ * {@link saysOwnPen}); no `under` when every end is in front.
+ */
+export function withUnder(
+  annotation: KnownDiagramAnnotation,
+  { from, to, hidden, ownPen }: { from?: number; to?: number; hidden?: boolean; ownPen?: boolean }
+): KnownDiagramAnnotation {
+  const under: DiagramUnder = {};
+  for (const end of depthEnds(annotation.kind)) {
+    const depth = end === 'from' ? from : to;
+    if (depth !== undefined && Number.isInteger(depth) && depth >= 1) under[end] = depth;
+  }
+  const { under: _was, behind: _before, ...rest } = annotation;
+  if (under.from === undefined && under.to === undefined) return rest;
+  if (hidden && canHideUnder(annotation.kind)) under.hidden = true;
+  if (ownPen && saysOwnPen(annotation.kind)) under.ownPen = true;
+  return { ...rest, under };
+}
+
+/** A mark's `under` kept to what its kind can have, and the same mark when it already is. */
+function cleanUnder(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
+  if (annotation.under === undefined) return annotation;
+  const cleaned = withUnder(annotation, annotation.under);
+  return sameAnnotation(cleaned, annotation) ? annotation : cleaned;
 }
 
 /**
  * A new white arrow's look, and one's that a file leaves unsaid: the Origami
  * House template's white arrow (`path4649`), regular and tapered to a point.
  */
-export const DEFAULT_WHITE_ARROW: Readonly<{ width: DiagramWhiteArrowWidth; tail: WhiteArrowTail }> = {
+export const DEFAULT_WHITE_ARROW: Readonly<{
+  width: DiagramWhiteArrowWidth;
+  tail: WhiteArrowTail;
+}> = {
   width: 'regular',
   tail: 'pointed',
 };
@@ -332,7 +483,11 @@ export interface WhiteArrowLook {
  * ink. The Solid Arrow tool lays one so; Edit Path shapes and lengthens it
  * as any white arrow.
  */
-export const SOLID_ARROW_LOOK: Readonly<Required<WhiteArrowLook>> = { width: 'narrow', tail: 'square', fill: 'black' };
+export const SOLID_ARROW_LOOK: Readonly<Required<WhiteArrowLook>> = {
+  width: 'narrow',
+  tail: 'square',
+  fill: 'black',
+};
 
 /** Whether an annotation is a solid arrow: a white arrow filled with ink, named and counted as one. */
 export function isSolidArrow(annotation: Pick<KnownDiagramAnnotation, 'kind' | 'fill'>): boolean {
@@ -340,7 +495,10 @@ export function isSolidArrow(annotation: Pick<KnownDiagramAnnotation, 'kind' | '
 }
 
 /** A white arrow in `look`, what it leaves unsaid as it was: its fill written only when black. */
-export function withWhiteArrowLook(annotation: KnownDiagramAnnotation, look: WhiteArrowLook): KnownDiagramAnnotation {
+export function withWhiteArrowLook(
+  annotation: KnownDiagramAnnotation,
+  look: WhiteArrowLook
+): KnownDiagramAnnotation {
   const { fill, ...rest } = look;
   const changed = { ...annotation, ...rest };
   if (fill === undefined) return changed;
@@ -413,21 +571,30 @@ export function keptTurn(degrees: number, within: (degrees: number) => number): 
 }
 
 /** A star or an eye at `scale` times its print size, held to its range: written only when it is not 1. */
-export function withGlyphScale(annotation: KnownDiagramAnnotation, scale: number): KnownDiagramAnnotation {
+export function withGlyphScale(
+  annotation: KnownDiagramAnnotation,
+  scale: number
+): KnownDiagramAnnotation {
   const next = glyphScaleWithin(scale);
   const { scale: _was, ...rest } = annotation;
   return next === 1 ? rest : { ...rest, scale: next };
 }
 
 /** A star or an eye turned to `degrees` clockwise, within [0, 360): written only when it is turned. */
-export function withGlyphAngle(annotation: KnownDiagramAnnotation, degrees: number): KnownDiagramAnnotation {
+export function withGlyphAngle(
+  annotation: KnownDiagramAnnotation,
+  degrees: number
+): KnownDiagramAnnotation {
   const next = glyphAngle(degrees);
   const { angle: _was, ...rest } = annotation;
   return next === 0 ? rest : { ...rest, angle: next };
 }
 
 /** A star filled with ink or an outline (R3-4 C, R3-5 A): its fill written only when it is filled, as a white arrow's is. */
-export function withStarFill(annotation: KnownDiagramAnnotation, fill: DiagramWhiteArrowFill): KnownDiagramAnnotation {
+export function withStarFill(
+  annotation: KnownDiagramAnnotation,
+  fill: DiagramWhiteArrowFill
+): KnownDiagramAnnotation {
   return withWhiteArrowLook(annotation, { fill });
 }
 
@@ -441,10 +608,16 @@ function cleanGlyph(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation 
   const from = withinReach(annotation.from);
   const { fill: wasFill, angle: wasAngle, scale: wasScale, ...rest } = annotation;
   const fill = annotation.kind === 'star' && wasFill === 'black' ? wasFill : undefined;
-  const angle = wasAngle !== undefined && Number.isFinite(wasAngle) ? glyphAngle(wasAngle) : undefined;
-  const scale = wasScale !== undefined && Number.isFinite(wasScale) ? glyphScaleWithin(wasScale) : undefined;
+  const angle =
+    wasAngle !== undefined && Number.isFinite(wasAngle) ? glyphAngle(wasAngle) : undefined;
+  const scale =
+    wasScale !== undefined && Number.isFinite(wasScale) ? glyphScaleWithin(wasScale) : undefined;
   const same =
-    samePoint(from, annotation.from) && samePoint(from, annotation.to) && fill === wasFill && angle === wasAngle && scale === wasScale;
+    samePoint(from, annotation.from) &&
+    samePoint(from, annotation.to) &&
+    fill === wasFill &&
+    angle === wasAngle &&
+    scale === wasScale;
   if (same) return annotation;
   return {
     ...rest,
@@ -527,57 +700,89 @@ export function withAnnotationReach<T>(reach: AnnotationReach, run: () => T): T 
  * keeps its size, as a point keeps its place.
  */
 export function unitsPerFrame(reach: AnnotationReach = activeReach): number {
-  const span = (axis: 0 | 1) => (reach.max[axis] - reach.min[axis]) / (PICTURE_REACH.max[axis] - PICTURE_REACH.min[axis]);
+  const span = (axis: 0 | 1) =>
+    (reach.max[axis] - reach.min[axis]) / (PICTURE_REACH.max[axis] - PICTURE_REACH.min[axis]);
   return Math.max(1, span(0), span(1));
 }
 
 /** Whether a point lies within `reach`: where the file reader takes it as this build's. */
-export function isWithinReach([x, y]: PicturePoint, reach: AnnotationReach = PICTURE_REACH): boolean {
+export function isWithinReach(
+  [x, y]: PicturePoint,
+  reach: AnnotationReach = PICTURE_REACH
+): boolean {
   return x >= reach.min[0] && x <= reach.max[0] && y >= reach.min[1] && y <= reach.max[1];
 }
 
 /** A point kept within reach — a whole picture's, or the step's being edited — where the file reader takes it as this build's. */
-export function withinReach([x, y]: PicturePoint, reach: AnnotationReach = activeReach): PicturePoint {
-  return [Math.min(reach.max[0], Math.max(reach.min[0], x)), Math.min(reach.max[1], Math.max(reach.min[1], y))];
+export function withinReach(
+  [x, y]: PicturePoint,
+  reach: AnnotationReach = activeReach
+): PicturePoint {
+  return [
+    Math.min(reach.max[0], Math.max(reach.min[0], x)),
+    Math.min(reach.max[1], Math.max(reach.min[1], y)),
+  ];
 }
 
 /**
  * An annotation as this build writes it: its points within reach, a sign or
  * a label at one point, a label's or a callout's text clean for XML and no
  * longer than a label may be, an arrow's bulge within a half circle, a
- * shaped arrow's path as the reader takes it ({@link cleanPath}). The same
- * object when it already is.
+ * shaped arrow's path as the reader takes it ({@link cleanPath}), a constant
+ * head only on an arrow that has one ({@link carriesConstantHead}), a look
+ * only on a push arrow, a hook only on a valley, mountain or fold-and-unfold
+ * arrow ({@link hookLookOf}). The same object when it already is.
  */
 export function cleanAnnotation(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
-  return cleanTextStyle(cleanColor(cleanBehind(cleanShape(annotation))));
+  return cleanPushLook(
+    cleanConstantHead(
+      cleanTextStyle(cleanColor(cleanUnder(cleanBehind(cleanShape(cleanHook(annotation))))))
+    )
+  );
 }
 
 /**
  * Whether two annotations say the same, field for field, whatever order their
  * keys are in and with a field set to nothing the same as one left out: what
  * tells an edit from a control pressed on the value it already shows, and a
- * mark a References card brought changed from one left as it came (17d).
+ * mark a References card brought changed from one left as it came (17d). Two
+ * numbers no further apart than `within` are the same: none, unless said.
  */
-export function sameAnnotation(a: unknown, b: unknown): boolean {
+export function sameAnnotation(a: unknown, b: unknown, within = 0): boolean {
   if (a === b) return true;
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= within;
   if (Array.isArray(a) || Array.isArray(b)) {
-    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((value, index) => sameAnnotation(value, b[index]));
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((value, index) => sameAnnotation(value, b[index], within))
+    );
   }
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
-  const fields = (value: object) => Object.entries(value).filter(([, field]) => field !== undefined);
+  const fields = (value: object) =>
+    Object.entries(value).filter(([, field]) => field !== undefined);
   const [fa, fb] = [fields(a), new Map(fields(b))];
-  return fa.length === fb.size && fa.every(([key, field]) => fb.has(key) && sameAnnotation(field, fb.get(key)));
+  return (
+    fa.length === fb.size &&
+    fa.every(([key, field]) => fb.has(key) && sameAnnotation(field, fb.get(key), within))
+  );
 }
 
 /** A mark's colour kept only where its kind has one, and one a mark can store: the same mark when it already is. */
 function cleanColor(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
   if (annotation.color === undefined) return annotation;
-  return carriesColor(annotation.kind) && isAnnotationColor(annotation.color) ? annotation : withColor(annotation, null);
+  return carriesColor(annotation.kind) && isAnnotationColor(annotation.color)
+    ? annotation
+    : withColor(annotation, null);
 }
 
 function cleanShape(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
   // A return is a fold-and-unfold arrow's shaped by hand, back along its path: without one, it goes.
-  if (annotation.back !== undefined && (annotation.kind !== 'fold-unfold-arrow' || annotation.path === undefined)) {
+  if (
+    annotation.back !== undefined &&
+    (annotation.kind !== 'fold-unfold-arrow' || annotation.path === undefined)
+  ) {
     const { back: _dropped, ...rest } = annotation;
     return cleanShape(rest);
   }
@@ -591,16 +796,21 @@ function cleanShape(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation 
       const ends = endsOf(path);
       // A return as the reader takes it too, from the tip; one this build would not write is derived again.
       const back = annotation.back && cleanPath(annotation.back);
+      // A hooked arrow keeps its side beside its path, for Reset Shape; any other has no bend.
+      const bend = annotation.hook ? cleanBend(annotation.bend) : undefined;
       const clean =
         path === annotation.path &&
         back === annotation.back &&
         (!back || samePoint(back[0]!.at, ends.to)) &&
-        annotation.bend === undefined &&
+        annotation.bend === bend &&
         samePoint(annotation.from, ends.from) &&
         samePoint(annotation.to, ends.to);
       if (clean) return annotation;
-      const { back: _was, ...arrow } = annotation;
-      return withPath(back ? { ...arrow, back } : arrow, path);
+      const { back: _was, bend: _bend, ...arrow } = annotation;
+      return withPath(
+        { ...arrow, ...(back ? { back } : {}), ...(bend !== undefined ? { bend } : {}) },
+        path
+      );
     }
     // A path this build would not write: the arrow is an arc again, its return derived.
     const { path: _dropped, back: _back, ...arc } = annotation;
@@ -614,11 +824,17 @@ function cleanShape(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation 
   if (annotation.kind === 'star' || annotation.kind === 'eye') return cleanGlyph(annotation);
   if (isAreaKind(annotation.kind)) return cleanArea(annotation);
   if (annotation.kind === 'x-ray') return cleanXRay(annotation);
+  if (annotation.kind === 'shade') return cleanShade(annotation);
   const from = withinReach(annotation.from);
   const to = isPointKind(annotation.kind) ? from : withinReach(annotation.to);
   const text = annotation.text === undefined ? undefined : cleanLabelText(annotation.text);
   const bend = cleanBend(annotation.bend);
-  if (samePoint(from, annotation.from) && samePoint(to, annotation.to) && text === annotation.text && bend === annotation.bend) {
+  if (
+    samePoint(from, annotation.from) &&
+    samePoint(to, annotation.to) &&
+    text === annotation.text &&
+    bend === annotation.bend
+  ) {
     return annotation;
   }
   return {
@@ -638,7 +854,10 @@ function cleanShape(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation 
  */
 function cleanCorner(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
   const from = withinReach(annotation.from);
-  const length = Math.hypot(annotation.to[0] - annotation.from[0], annotation.to[1] - annotation.from[1]);
+  const length = Math.hypot(
+    annotation.to[0] - annotation.from[0],
+    annotation.to[1] - annotation.from[1]
+  );
   const written =
     samePoint(from, annotation.from) &&
     Math.abs(length - RIGHT_ANGLE_DIAGONAL) <= 1e-12 &&
@@ -673,7 +892,8 @@ export function angleMarkArms(
   };
   const first = unit(annotation.to);
   const second = unit(other);
-  if (!first || !second || Math.abs(first[0] * second[1] - first[1] * second[0]) < 1e-9) return null;
+  if (!first || !second || Math.abs(first[0] * second[1] - first[1] * second[0]) < 1e-9)
+    return null;
   return [first, second];
 }
 
@@ -705,7 +925,10 @@ export function angleMarkAt(
 function cleanAngle(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
   const placed = angleMarkAt(annotation.from, annotation.to, annotation.other ?? annotation.to);
   if (!placed) return annotation;
-  const ticks = annotation.ticks === undefined || ANGLE_MARK_TICKS.includes(annotation.ticks) ? annotation.ticks : 1;
+  const ticks =
+    annotation.ticks === undefined || ANGLE_MARK_TICKS.includes(annotation.ticks)
+      ? annotation.ticks
+      : 1;
   const written =
     samePoint(placed.from, annotation.from) &&
     samePoint(placed.to, annotation.to) &&
@@ -731,7 +954,13 @@ export const DIVISIONS_PARTS = { min: 2, max: 32, laid: 4 } as const;
  * and a card draw at; the Layers pane's steps of 0.5, which Shift holds a
  * drag to; and the tenth a drag and a typed value are kept to.
  */
-export const DIVISIONS_OFFSET_MM = { min: 0, max: 15, laid: 2.5, step: 0.5, precision: 0.1 } as const;
+export const DIVISIONS_OFFSET_MM = {
+  min: 0,
+  max: 15,
+  laid: 2.5,
+  step: 0.5,
+  precision: 0.1,
+} as const;
 
 /** Equal divisions' parts, whole and within {@link DIVISIONS_PARTS}; the laid count for one that is no number. */
 export function divisionsParts(value: number): number {
@@ -747,7 +976,10 @@ export function divisionsOffsetWithin(offset: number, halves = false): number {
   if (!Number.isFinite(offset)) return DIVISIONS_OFFSET_MM.laid;
   const step = halves ? DIVISIONS_OFFSET_MM.step : DIVISIONS_OFFSET_MM.precision;
   const kept = Math.round(offset / step) * step;
-  return Math.min(DIVISIONS_OFFSET_MM.max, Math.max(DIVISIONS_OFFSET_MM.min, Number(kept.toFixed(1))));
+  return Math.min(
+    DIVISIONS_OFFSET_MM.max,
+    Math.max(DIVISIONS_OFFSET_MM.min, Number(kept.toFixed(1)))
+  );
 }
 
 /** Equal divisions' parts as drawn: a file's always says; a guard puts down the laid count. */
@@ -784,12 +1016,17 @@ export function shortDividersShow(offset: number): boolean {
  * paper when the line is an edge — as a callout's box goes; to the right of
  * the way it runs on a line through the middle.
  */
-export function divisionsAwayFromMiddle(from: PicturePoint, to: PicturePoint, frame: PictureFrame): boolean {
+export function divisionsAwayFromMiddle(
+  from: PicturePoint,
+  to: PicturePoint,
+  frame: PictureFrame
+): boolean {
   const right: PicturePoint = [-(to[1] - from[1]), to[0] - from[0]];
   const length = Math.hypot(right[0], right[1]);
   if (!(length > 0)) return false;
   const middle: PicturePoint = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
-  const toward = ((frame.width / 2 - middle[0]) * right[0] + (frame.height / 2 - middle[1]) * right[1]) / length;
+  const toward =
+    ((frame.width / 2 - middle[0]) * right[0] + (frame.height / 2 - middle[1]) * right[1]) / length;
   // Off a line through the middle by less than a hair: it is through it.
   return toward > 1e-9;
 }
@@ -809,12 +1046,18 @@ export function withDivisionsOffset(
 }
 
 /** Equal divisions in `parts` parts, held to their range ({@link divisionsParts}). */
-export function withParts(annotation: KnownDiagramAnnotation, parts: number): KnownDiagramAnnotation {
+export function withParts(
+  annotation: KnownDiagramAnnotation,
+  parts: number
+): KnownDiagramAnnotation {
   return { ...annotation, parts: divisionsParts(parts) };
 }
 
 /** Equal divisions printing their count, or not: `numbered` written only when true (ED6). */
-export function withNumbered(annotation: KnownDiagramAnnotation, numbered: boolean): KnownDiagramAnnotation {
+export function withNumbered(
+  annotation: KnownDiagramAnnotation,
+  numbered: boolean
+): KnownDiagramAnnotation {
   const { numbered: _was, ...rest } = annotation;
   return numbered ? { ...rest, numbered: true } : rest;
 }
@@ -824,7 +1067,10 @@ export function withNumbered(annotation: KnownDiagramAnnotation, numbered: boole
  * their line, or run to the line they measure: `shortDividers` written only
  * when true (Revision 3, R3-1 A).
  */
-export function withShortDividers(annotation: KnownDiagramAnnotation, short: boolean): KnownDiagramAnnotation {
+export function withShortDividers(
+  annotation: KnownDiagramAnnotation,
+  short: boolean
+): KnownDiagramAnnotation {
   const { shortDividers: _was, ...rest } = annotation;
   return short ? { ...rest, shortDividers: true } : rest;
 }
@@ -841,8 +1087,13 @@ function cleanDivisions(annotation: KnownDiagramAnnotation): KnownDiagramAnnotat
   const to = withinReach(annotation.to);
   const parts = divisionsParts(divisionsPartsOf(annotation));
   const was = divisionsOffsetOf(annotation);
-  const offset = Number.isFinite(was) ? Math.min(DIVISIONS_OFFSET_MM.max, Math.max(DIVISIONS_OFFSET_MM.min, was)) : DIVISIONS_OFFSET_MM.laid;
-  const ticks = annotation.ticks === undefined || ANGLE_MARK_TICKS.includes(annotation.ticks) ? annotation.ticks : undefined;
+  const offset = Number.isFinite(was)
+    ? Math.min(DIVISIONS_OFFSET_MM.max, Math.max(DIVISIONS_OFFSET_MM.min, was))
+    : DIVISIONS_OFFSET_MM.laid;
+  const ticks =
+    annotation.ticks === undefined || ANGLE_MARK_TICKS.includes(annotation.ticks)
+      ? annotation.ticks
+      : undefined;
   const written =
     samePoint(from, annotation.from) &&
     samePoint(to, annotation.to) &&
@@ -872,7 +1123,7 @@ function cleanDivisions(annotation: KnownDiagramAnnotation): KnownDiagramAnnotat
  * it, with no count beside it — the template's symbol, its dividers
  * straddling the line evenly and its ticks leaning as the page sets them.
  */
-function divisionsAlikeEitherSide(annotation: KnownDiagramAnnotation): boolean {
+export function divisionsAlikeEitherSide(annotation: KnownDiagramAnnotation): boolean {
   return !(divisionsOffsetOf(annotation) > 0) && annotation.numbered !== true;
 }
 
@@ -885,7 +1136,8 @@ function divisionsAlikeEitherSide(annotation: KnownDiagramAnnotation): boolean {
  */
 function divisionsFootprint(annotation: KnownDiagramAnnotation): number[] {
   const { from, to } = annotation;
-  const [a, b] = from[0] < to[0] || (from[0] === to[0] && from[1] <= to[1]) ? [from, to] : [to, from];
+  const [a, b] =
+    from[0] < to[0] || (from[0] === to[0] && from[1] <= to[1]) ? [from, to] : [to, from];
   const length = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1;
   const sign = divisionsAlikeEitherSide(annotation) ? 0 : annotation.mirrored === true ? -1 : 1;
   const side = [(-(to[1] - from[1]) / length) * sign, ((to[0] - from[0]) / length) * sign];
@@ -905,7 +1157,10 @@ function divisionsFootprint(annotation: KnownDiagramAnnotation): number[] {
  * diagonal into the angle; {@link DEFAULT_RIGHT_ANGLE_DIAGONAL} for one whose
  * `to` is its corner, which opens no way.
  */
-export function rightAngleDiagonal({ from, to }: Pick<KnownDiagramAnnotation, 'from' | 'to'>): PicturePoint {
+export function rightAngleDiagonal({
+  from,
+  to,
+}: Pick<KnownDiagramAnnotation, 'from' | 'to'>): PicturePoint {
   const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
   if (!(length > 0)) return [DEFAULT_RIGHT_ANGLE_DIAGONAL[0], DEFAULT_RIGHT_ANGLE_DIAGONAL[1]];
   return [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
@@ -920,11 +1175,18 @@ export const DEFAULT_RIGHT_ANGLE_DIAGONAL: PicturePoint = [Math.SQRT1_2, -Math.S
  * {@link RIGHT_ANGLE_DIAGONAL} along it. Both within reach — at reach's very
  * edge the corner is drawn in rather than the way it opens turned.
  */
-export function rightAngleAt(corner: PicturePoint, direction: PicturePoint): { from: PicturePoint; to: PicturePoint } {
+export function rightAngleAt(
+  corner: PicturePoint,
+  direction: PicturePoint
+): { from: PicturePoint; to: PicturePoint } {
   const length = Math.hypot(direction[0], direction[1]);
-  const [ux, uy] = length > 0 ? [direction[0] / length, direction[1] / length] : DEFAULT_RIGHT_ANGLE_DIAGONAL;
+  const [ux, uy] =
+    length > 0 ? [direction[0] / length, direction[1] / length] : DEFAULT_RIGHT_ANGLE_DIAGONAL;
   const at = withinReach(corner);
-  const ahead: PicturePoint = [at[0] + RIGHT_ANGLE_DIAGONAL * ux, at[1] + RIGHT_ANGLE_DIAGONAL * uy];
+  const ahead: PicturePoint = [
+    at[0] + RIGHT_ANGLE_DIAGONAL * ux,
+    at[1] + RIGHT_ANGLE_DIAGONAL * uy,
+  ];
   const to = withinReach(ahead);
   // The corner as it was put, to the bit, wherever `to` was not drawn in: a snapped corner stays on its point.
   if (samePoint(to, ahead)) return { from: at, to };
@@ -954,7 +1216,10 @@ export function turnRightAngle(annotation: KnownDiagramAnnotation): KnownDiagram
  */
 export function cleanPath(path: readonly DiagramPathNode[]): DiagramPathNode[] | null {
   if (path.length < 2) return null;
-  const kept = path.length > MAX_PATH_NODES ? [...path.slice(0, MAX_PATH_NODES - 1), path[path.length - 1]!] : path;
+  const kept =
+    path.length > MAX_PATH_NODES
+      ? [...path.slice(0, MAX_PATH_NODES - 1), path[path.length - 1]!]
+      : path;
   let changed = kept !== path;
   const last = kept.length - 1;
   const nodes = kept.map((node, index) => {
@@ -1032,13 +1297,30 @@ function endsOf(path: readonly DiagramPathNode[]): { from: PicturePoint; to: Pic
 
 /**
  * An arrow along `path`, its ends the path's, with no bend: a path is not an
- * arc. A return shaped by hand starts where the path now ends: wherever the tip
- * went, the return goes from it.
+ * arc — but a hooked arrow keeps its bend, whose sign is the side Reset Shape
+ * draws its hook to again, and a U standing on a tip its tip while its ends
+ * stay where they were; moving either makes it a plain U's. A return shaped
+ * by hand starts where the path now ends: wherever the tip went, the return
+ * goes from it.
  */
-export function withPath(annotation: KnownDiagramAnnotation, path: DiagramPathNode[]): KnownDiagramAnnotation {
-  const { bend: _arc, ...rest } = annotation;
-  const shaped = { ...rest, ...endsOf(path), path };
-  return annotation.back ? { ...shaped, back: returnFrom(annotation.back, path[path.length - 1]!.at) } : shaped;
+export function withPath(
+  annotation: KnownDiagramAnnotation,
+  path: DiagramPathNode[]
+): KnownDiagramAnnotation {
+  const { bend, standsOn, ...rest } = annotation;
+  const side = annotation.hook && bend !== undefined ? { bend } : {};
+  const ends = endsOf(path);
+  // A path mirrored across its chord keeps its ends, to a hair's rounding.
+  const stands =
+    standsOn &&
+    nearlySamePoint(ends.from, annotation.from) &&
+    nearlySamePoint(ends.to, annotation.to)
+      ? { standsOn }
+      : {};
+  const shaped = { ...rest, ...side, ...stands, ...ends, path };
+  return annotation.back
+    ? { ...shaped, back: returnFrom(annotation.back, path[path.length - 1]!.at) }
+    : shaped;
 }
 
 /** A return re-anchored at `tip`: its first node put there, its handle moved with it; as it was when it is there. */
@@ -1050,7 +1332,8 @@ export function returnFrom(back: DiagramPathNode[], tip: PicturePoint): DiagramP
 
 /**
  * Whether an arrow of `kind` may be shaped by hand (decision 1): the fold
- * arrows and the white arrow; a push, a pleat arrow and a line stay straight.
+ * arrows and the white arrow; a push, a pleat or repeat arrow and a line stay
+ * straight.
  * A switch, so a new kind has to say.
  */
 export function canBeShaped(kind: DiagramAnnotationKind): boolean {
@@ -1062,6 +1345,7 @@ export function canBeShaped(kind: DiagramAnnotationKind): boolean {
       return true;
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'turn-over':
     case 'rotate':
     case 'valley-line':
@@ -1082,6 +1366,7 @@ export function canBeShaped(kind: DiagramAnnotationKind): boolean {
     case 'oval':
     case 'rectangle':
     case 'x-ray':
+    case 'shade':
       return false;
   }
 }
@@ -1120,6 +1405,7 @@ export function carriesText(kind: DiagramAnnotationKind): boolean {
     case 'fold-unfold-arrow':
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'turn-over':
     case 'rotate':
@@ -1139,13 +1425,15 @@ export function carriesText(kind: DiagramAnnotationKind): boolean {
     case 'oval':
     case 'rectangle':
     case 'x-ray':
+    case 'shade':
       return false;
   }
 }
 
 /**
  * Whether an annotation of `kind` has a colour of its own (RM3): a solid line
- * (17a) and a label (17b). Every other mark is drawn in the style's inks, as
+ * (17a), a label (17b) and a shade, whose unsaid colour is Auto rather than
+ * the arrows' ink (`shadePaint`). Every other mark is drawn in the style's inks, as
  * Annotate's decision 7 has it — a callout too, whose words, box and line
  * would each need one. A switch, so a new kind has to say.
  */
@@ -1153,12 +1441,14 @@ export function carriesColor(kind: DiagramAnnotationKind): boolean {
   switch (kind) {
     case 'solid-line':
     case 'label':
+    case 'shade':
       return true;
     case 'valley-arrow':
     case 'mountain-arrow':
     case 'fold-unfold-arrow':
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'turn-over':
     case 'rotate':
@@ -1183,13 +1473,222 @@ export function carriesColor(kind: DiagramAnnotationKind): boolean {
 }
 
 /**
+ * Whether an annotation of `kind` can keep its head's size however short it
+ * is (`constantHead`): the arrows whose head is capped at a share of their
+ * own length — the fold arrows and the pleat arrow, a stroke ending in a
+ * filled or a mountain head. A push or a white arrow is an outline whose
+ * head is part of its shape, drawn the same shape smaller when short, as a
+ * repeat arrow's open head is part of its glyph, and a sign has no head. A
+ * switch, so a new kind has to say.
+ */
+export function carriesConstantHead(kind: DiagramAnnotationKind): boolean {
+  switch (kind) {
+    case 'valley-arrow':
+    case 'mountain-arrow':
+    case 'fold-unfold-arrow':
+    case 'pleat-arrow':
+      return true;
+    case 'push-arrow':
+    case 'repeat-arrow':
+    case 'white-arrow':
+    case 'turn-over':
+    case 'rotate':
+    case 'valley-line':
+    case 'mountain-line':
+    case 'hidden-line':
+    case 'uncreased-line':
+    case 'solid-line':
+    case 'label':
+    case 'circle':
+    case 'star':
+    case 'eye':
+    case 'right-angle':
+    case 'callout':
+    case 'angle-mark':
+    case 'divisions':
+    case 'close-up':
+    case 'zoom':
+    case 'oval':
+    case 'rectangle':
+    case 'x-ray':
+    case 'shade':
+      return false;
+  }
+}
+
+/**
+ * An arrow whose head keeps its size however short it is, or shrinks with a
+ * short arrow as every arrow's did before the choice: `constantHead` written
+ * only when true, and only where its kind has it ({@link carriesConstantHead}).
+ */
+export function withConstantHead(
+  annotation: KnownDiagramAnnotation,
+  constant: boolean
+): KnownDiagramAnnotation {
+  const { constantHead: _was, ...rest } = annotation;
+  return constant && carriesConstantHead(annotation.kind) ? { ...rest, constantHead: true } : rest;
+}
+
+/** `constantHead` kept only true, and only where its kind has it: the same mark when it already is. */
+function cleanConstantHead(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
+  if (annotation.constantHead === undefined) return annotation;
+  return annotation.constantHead === true && carriesConstantHead(annotation.kind)
+    ? annotation
+    : withConstantHead(annotation, false);
+}
+
+/**
+ * How far behind the point it pushes (`to`) a push arrow with a look has its
+ * tail laid, in picture units: its own length and the gap its tip stands off
+ * (`DIAGRAM_FISHTAIL_PUSH_INK`) at the ink the canvas and a card draw the
+ * frame at, so the grip on its tail sits on the tail drawn there. Only the
+ * way it lies from the point is read.
+ */
+export const PUSH_REACH: Readonly<Record<PushArrowLook, number>> = {
+  fishtail: (DIAGRAM_FISHTAIL_PUSH_INK.length + DIAGRAM_FISHTAIL_PUSH_INK.standoff) * INK_UNITS,
+};
+
+/**
+ * Where one of a mark's ends is shown, its dot and the grip that takes it: the
+ * end itself, but the tail of a push with a look where it is drawn, its
+ * {@link PUSH_REACH} behind the point it pushes — where `from` is laid,
+ * unless a picture's marks were carried to a frame of another size since. Its
+ * other grip is on that point, just past its tip.
+ */
+export function annotationEndPoint(
+  annotation: KnownDiagramAnnotation,
+  end: 'from' | 'to'
+): PicturePoint {
+  const { from, to } = annotation;
+  const look = pushLookOf(annotation);
+  if (end === 'from' && look) {
+    const apart = Math.hypot(from[0] - to[0], from[1] - to[1]);
+    if (apart > 0) {
+      const back = PUSH_REACH[look] / apart;
+      return [to[0] + (from[0] - to[0]) * back, to[1] + (from[1] - to[1]) * back];
+    }
+  }
+  return [annotation[end][0], annotation[end][1]];
+}
+
+/**
+ * How a push arrow is drawn when it is a glyph of a fixed size (`look`): Lang's
+ * fishtail. Null for any other mark, and for the straight push arrow,
+ * stretched between its ends, that every push was before.
+ */
+export function pushLookOf(
+  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'look'>
+): PushArrowLook | null {
+  return annotation.kind === 'push-arrow' && annotation.look ? annotation.look : null;
+}
+
+/** A push arrow's shape: its look, or straight for one without, as every push saved before has. */
+export function pushShapeOf(
+  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'look'>
+): DiagramPushShape {
+  return pushLookOf(annotation) ?? 'straight';
+}
+
+/**
+ * The tail of a push drawn as `look`, laid its {@link PUSH_REACH} behind
+ * `pushed`, the point it pushes, the way `toward` lies from it, within reach;
+ * null when `toward` is that point, which points no way.
+ */
+function pushTail(
+  pushed: PicturePoint,
+  toward: PicturePoint,
+  look: PushArrowLook
+): PicturePoint | null {
+  const apart = Math.hypot(toward[0] - pushed[0], toward[1] - pushed[1]);
+  if (!(apart > 0)) return null;
+  const scale = PUSH_REACH[look] / apart;
+  return withinReach([
+    pushed[0] + (toward[0] - pushed[0]) * scale,
+    pushed[1] + (toward[1] - pushed[1]) * scale,
+  ]);
+}
+
+/**
+ * A push arrow drawn as `look`, Lang's fishtail, or, for null, as the
+ * straight arrow every push was before the choice: `look` written only on a
+ * push arrow. Given a look, it pushes the point the arrow pushed — the
+ * straight arrow's tip — and its tail is laid behind that point the way it
+ * pointed, so its grip sits on the tail drawn.
+ */
+export function withPushLook(
+  annotation: KnownDiagramAnnotation,
+  look: PushArrowLook | null
+): KnownDiagramAnnotation {
+  const { look: _was, ...rest } = annotation;
+  if (!look || annotation.kind !== 'push-arrow') return rest;
+  const tail = pushTail(rest.to, rest.from, look);
+  return { ...rest, ...(tail ? { from: tail } : {}), look };
+}
+
+/** `look` kept only as one this build draws, and only on a push arrow: the same mark when it already is. */
+function cleanPushLook(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
+  if (annotation.look === undefined) return annotation;
+  if (annotation.kind === 'push-arrow' && PUSH_ARROW_LOOKS.includes(annotation.look))
+    return annotation;
+  const { look: _dropped, ...rest } = annotation;
+  return rest;
+}
+
+/**
+ * `push`, a push arrow, made the Solid Arrow a sink is pushed with (Zach,
+ * 2026-12-17: the Solid Arrow tool's own arrow, not a look of the push
+ * arrow's): narrow, its tail square, filled with ink ({@link SOLID_ARROW_LOOK}),
+ * pointing the way its `from` → `to` runs, its tip
+ * {@link DIAGRAM_SINK_ARROW_INK}'s stand-off short of `to`, the point it
+ * pushes, and laid straight its length back from there, at the ink the canvas
+ * and a card draw the frame at. From then on an ordinary Solid Arrow, shaped
+ * and lengthened with Edit Path. Its id and its tag kept; null when its ends
+ * coincide, which points no way.
+ */
+export function sinkArrowOf(push: KnownDiagramAnnotation): KnownDiagramAnnotation | null {
+  const { from, to } = push;
+  const apart = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  if (!(apart > 0)) return null;
+  // Back from `point` by `ink`, against the way it points.
+  const back = (point: PicturePoint, ink: number): PicturePoint => {
+    const by = (ink * INK_UNITS) / apart;
+    return withinReach([point[0] - (to[0] - from[0]) * by, point[1] - (to[1] - from[1]) * by]);
+  };
+  const tip = back(to, DIAGRAM_SINK_ARROW_INK.standoff);
+  const tail = back(tip, DIAGRAM_SINK_ARROW_INK.length);
+  const { look: _pushed, ...rest } = push;
+  return withWhiteArrowLook(
+    withPath({ ...rest, kind: 'white-arrow' }, straightPath(tail, tip)),
+    SOLID_ARROW_LOOK
+  );
+}
+
+/**
  * A mark in `color`, or in the style's ink for null: written only where its
  * kind has a colour ({@link carriesColor}), and dropped from any other —
  * a solid line made another type of line loses it.
  */
-export function withColor(annotation: KnownDiagramAnnotation, color: string | null): KnownDiagramAnnotation {
+export function withColor(
+  annotation: KnownDiagramAnnotation,
+  color: string | null
+): KnownDiagramAnnotation {
   const { color: _was, ...rest } = annotation;
   return color !== null && carriesColor(annotation.kind) ? { ...rest, color } : rest;
+}
+
+/**
+ * A line made another kind of line: the same line, its ends and id kept, its
+ * colour lost where the new kind has none. Under the paper, one whose dots were
+ * its own stays so where the new kind has to say it ({@link saysOwnPen}).
+ */
+export function withLineKind(
+  annotation: KnownDiagramAnnotation,
+  kind: DiagramLineKind
+): KnownDiagramAnnotation {
+  const line = withColor({ ...annotation, kind }, annotation.color ?? null);
+  return line.under && !saysOwnPen(annotation.kind)
+    ? withUnder(line, { ...line.under, ownPen: true })
+    : line;
 }
 
 /**
@@ -1208,6 +1707,7 @@ export function carriesTextStyle(kind: DiagramAnnotationKind): boolean {
     case 'fold-unfold-arrow':
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'turn-over':
     case 'rotate':
@@ -1228,12 +1728,15 @@ export function carriesTextStyle(kind: DiagramAnnotationKind): boolean {
     case 'oval':
     case 'rectangle':
     case 'x-ray':
+    case 'shade':
       return false;
   }
 }
 
 /** A label's look ({@link TextStyle}); a mark with no text options is {@link PLAIN_TEXT_STYLE}. */
-export function textStyleOf(annotation: Pick<KnownDiagramAnnotation, 'kind' | 'color' | 'bold' | 'halo' | 'sizePt'>): TextStyle {
+export function textStyleOf(
+  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'color' | 'bold' | 'halo' | 'sizePt'>
+): TextStyle {
   if (!carriesTextStyle(annotation.kind)) return { ...PLAIN_TEXT_STYLE };
   return {
     color: annotation.color ?? null,
@@ -1250,7 +1753,10 @@ export function textStyleOf(annotation: Pick<KnownDiagramAnnotation, 'kind' | 'c
  * as every label was before (17b). Any other mark, and a label already in
  * that style, as it was.
  */
-export function withTextStyle(annotation: KnownDiagramAnnotation, style: Partial<TextStyle>): KnownDiagramAnnotation {
+export function withTextStyle(
+  annotation: KnownDiagramAnnotation,
+  style: Partial<TextStyle>
+): KnownDiagramAnnotation {
   if (!carriesTextStyle(annotation.kind)) return annotation;
   const was = textStyleOf(annotation);
   const next = { ...was, ...style };
@@ -1273,12 +1779,16 @@ export function isHungText(annotation: Pick<KnownDiagramAnnotation, 'kind' | 'of
 /** An offset kept to what a label stores: each axis within {@link TEXT_OFFSET_PT_MAX}; null for one that is not two finite numbers. */
 function offsetWithin(offset: readonly number[]): [number, number] | null {
   if (offset.length !== 2 || !offset.every(Number.isFinite)) return null;
-  const within = (value: number) => Math.min(TEXT_OFFSET_PT_MAX, Math.max(-TEXT_OFFSET_PT_MAX, value));
+  const within = (value: number) =>
+    Math.min(TEXT_OFFSET_PT_MAX, Math.max(-TEXT_OFFSET_PT_MAX, value));
   return [within(offset[0]!), within(offset[1]!)];
 }
 
 /** A label with its words hung `offsetPt` off its anchor, each axis within reach — or centred on it again, for null. */
-export function withLabelOffset(annotation: KnownDiagramAnnotation, offsetPt: readonly [number, number] | null): KnownDiagramAnnotation {
+export function withLabelOffset(
+  annotation: KnownDiagramAnnotation,
+  offsetPt: readonly [number, number] | null
+): KnownDiagramAnnotation {
   const { offsetPt: _was, ...rest } = annotation;
   if (offsetPt === null || !carriesTextStyle(annotation.kind)) return rest;
   const kept = offsetWithin(offsetPt);
@@ -1298,7 +1808,9 @@ export function labelSize(annotation: Pick<KnownDiagramAnnotation, 'sizePt'>): n
  * the frame: its anchor, or — hung text (17b) — its anchor and its offset,
  * a print length, at the canvas's 50 mm. Where a press finds it.
  */
-export function labelCentre(annotation: Pick<KnownDiagramAnnotation, 'from' | 'offsetPt'>): PicturePoint {
+export function labelCentre(
+  annotation: Pick<KnownDiagramAnnotation, 'from' | 'offsetPt'>
+): PicturePoint {
   const { from, offsetPt } = annotation;
   if (!offsetPt) return from;
   const unit = ptInPictureUnits(1);
@@ -1310,11 +1822,17 @@ export function labelCentre(annotation: Pick<KnownDiagramAnnotation, 'from' | 'o
  * canvas (17b): the words go by the pointer's travel, in pt at the canvas's
  * 50 mm, and its anchor stays. Any other mark as it was.
  */
-export function moveLabelWords(annotation: KnownDiagramAnnotation, by: PicturePoint): KnownDiagramAnnotation {
+export function moveLabelWords(
+  annotation: KnownDiagramAnnotation,
+  by: PicturePoint
+): KnownDiagramAnnotation {
   if (!annotation.offsetPt || !carriesTextStyle(annotation.kind)) return annotation;
   if (by[0] === 0 && by[1] === 0) return annotation;
   const unit = ptInPictureUnits(1);
-  return withLabelOffset(annotation, [annotation.offsetPt[0] + by[0] / unit, annotation.offsetPt[1] + by[1] / unit]);
+  return withLabelOffset(annotation, [
+    annotation.offsetPt[0] + by[0] / unit,
+    annotation.offsetPt[1] + by[1] / unit,
+  ]);
 }
 
 /**
@@ -1325,7 +1843,8 @@ export function moveLabelWords(annotation: KnownDiagramAnnotation, by: PicturePo
  */
 function cleanTextStyle(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
   const { bold, halo, sizePt, offsetPt } = annotation;
-  if (bold === undefined && halo === undefined && sizePt === undefined && offsetPt === undefined) return annotation;
+  if (bold === undefined && halo === undefined && sizePt === undefined && offsetPt === undefined)
+    return annotation;
   const { bold: _bold, halo: _halo, sizePt: _size, offsetPt: _offset, ...plain } = annotation;
   if (!carriesTextStyle(annotation.kind)) return plain;
   const keptSize =
@@ -1337,7 +1856,8 @@ function cleanTextStyle(annotation: KnownDiagramAnnotation): KnownDiagramAnnotat
     (bold === undefined || bold === true) &&
     (halo === undefined || halo === true) &&
     keptSize === sizePt &&
-    (offsetPt === undefined || (keptOffset !== null && keptOffset[0] === offsetPt[0] && keptOffset[1] === offsetPt[1]));
+    (offsetPt === undefined ||
+      (keptOffset !== null && keptOffset[0] === offsetPt[0] && keptOffset[1] === offsetPt[1]));
   if (same) return annotation;
   return {
     ...plain,
@@ -1359,7 +1879,9 @@ function cleanTextStyle(annotation: KnownDiagramAnnotation): KnownDiagramAnnotat
  * offer the ends of the line they measure. Asked of the annotation, as a
  * label's answer is its own; a switch on its kind, so a new kind has to say.
  */
-export function annotationEnds(annotation: Pick<KnownDiagramAnnotation, 'kind' | 'offsetPt'>): readonly ('from' | 'to')[] {
+export function annotationEnds(
+  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'offsetPt'>
+): readonly ('from' | 'to')[] {
   const { kind } = annotation;
   switch (kind) {
     case 'valley-arrow':
@@ -1367,6 +1889,7 @@ export function annotationEnds(annotation: Pick<KnownDiagramAnnotation, 'kind' |
     case 'fold-unfold-arrow':
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'valley-line':
     case 'mountain-line':
@@ -1391,6 +1914,7 @@ export function annotationEnds(annotation: Pick<KnownDiagramAnnotation, 'kind' |
     case 'oval':
     case 'rectangle':
     case 'x-ray':
+    case 'shade':
       return [];
   }
 }
@@ -1401,18 +1925,24 @@ function cleanBend(bend: number | undefined): number | undefined {
   return Math.sign(bend) * Math.min(MAX_BEND, Math.abs(bend));
 }
 
-/** A label's text as stored: what XML can hold, on one line, at most {@link LABEL_MAX_LENGTH} characters. */
+/** A label's text as stored: what XML can hold, on one line, at most {@link LABEL_KEPT_LENGTH} characters. */
 export function cleanLabelText(text: string): string {
   const clean = xmlText(text).replace(/[\r\n]+/g, ' ');
-  return clean.length <= LABEL_MAX_LENGTH ? clean : clean.slice(0, LABEL_MAX_LENGTH);
+  return clean.length <= LABEL_KEPT_LENGTH ? clean : clean.slice(0, LABEL_KEPT_LENGTH);
 }
 
 function samePoint(a: PicturePoint, b: PicturePoint): boolean {
   return a[0] === b[0] && a[1] === b[1];
 }
 
+/** Whether two points are one to a hair's rounding, as a move that only rounds them leaves them. */
+function nearlySamePoint(a: PicturePoint, b: PicturePoint): boolean {
+  return Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-12;
+}
+
 /** A wide grapheme: Han, kana, Hangul, and the full-width forms and CJK punctuation. */
-const WIDE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff00-\uffef]/u;
+const WIDE =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff00-\uffef]/u;
 
 /**
  * Half a label's width, in the units of `size`, its em — picture units at
@@ -1424,7 +1954,10 @@ const WIDE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han
  * it draws: the hit test, the selection and a file's crop all share this. A
  * halo reaches further still ({@link TEXT_HALO_EMS}): its measurers add it.
  */
-export function labelHalfWidth(text: string, { bold = false, size = LABEL_SIZE }: { bold?: boolean; size?: number } = {}): number {
+export function labelHalfWidth(
+  text: string,
+  { bold = false, size = LABEL_SIZE }: { bold?: boolean; size?: number } = {}
+): number {
   return size * (Math.max(textEms(text, bold), 0.6) / 2 + 0.2);
 }
 
@@ -1443,8 +1976,10 @@ export function textEms(text: string, bold = false): number {
   // A character its run's font has no glyph for is set in the other, which
   // has it, as a page sets it (`coverFonts`): ‱ among CJK words in Noto Sans,
   // ⸻ among Latin ones in a CJK font. Each at the text's weight (17b).
-  const latinRunEms = (character: string) => characterEms(character, bold) ?? cjkCharacterEms(character, bold);
-  const cjkRunEms = (character: string) => cjkCharacterEms(character, bold) ?? characterEms(character, bold);
+  const latinRunEms = (character: string) =>
+    characterEms(character, bold) ?? cjkCharacterEms(character, bold);
+  const cjkRunEms = (character: string) =>
+    cjkCharacterEms(character, bold) ?? characterEms(character, bold);
   let ems = 0;
   graphemes.forEach((grapheme, index) => {
     ems += graphemeEms(grapheme, fonts[index] === 'latin' ? latinRunEms : cjkRunEms);
@@ -1554,7 +2089,12 @@ export function eyeLooking(
   const dragged = Math.hypot(end[0] - from[0], end[1] - from[1]) >= MIN_ANNOTATION_LENGTH;
   const toward: PicturePoint = dragged ? end : [frame.width / 2, frame.height / 2];
   const [dx, dy] = [toward[0] - from[0], toward[1] - from[1]];
-  const eye: KnownDiagramAnnotation = { id, kind: 'eye', from: [from[0], from[1]], to: [from[0], from[1]] };
+  const eye: KnownDiagramAnnotation = {
+    id,
+    kind: 'eye',
+    from: [from[0], from[1]],
+    to: [from[0], from[1]],
+  };
   if (!(Math.hypot(dx, dy) > 1e-9)) return eye;
   const radians = Math.atan2(dy, dx);
   const turned = steps ? snapAngle(radians, TRANSFORM_ROTATION_SNAP_RADIANS) : radians;
@@ -1569,10 +2109,14 @@ export function eyeLooking(
  * middle.
  */
 export function defaultBend(from: PicturePoint, to: PicturePoint, frame: PictureFrame): number {
-  const middle: PicturePoint = [frame.width / 2, frame.height / 2];
+  return bendAwayFrom(from, to, [frame.width / 2, frame.height / 2]);
+}
+
+/** Bow a new arrow away from a point, keeping its usual curvature. */
+export function bendAwayFrom(from: PicturePoint, to: PicturePoint, point: PicturePoint): number {
   const left = leftNormal(from, to);
   const mid: PicturePoint = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
-  const toward = (middle[0] - mid[0]) * left[0] + (middle[1] - mid[1]) * left[1];
+  const toward = (point[0] - mid[0]) * left[0] + (point[1] - mid[1]) * left[1];
   // A positive bend bulges to the left of the travel (`arrowApex`): away is the side the middle is not on.
   return toward > 0 ? -ARROW_BEND : ARROW_BEND;
 }
@@ -1586,7 +2130,11 @@ export function defaultBend(from: PicturePoint, to: PicturePoint, frame: Picture
  * "Repeat behind" — and one clicked, or dragged shorter than a slip, has its
  * box put beside its point ({@link calloutBeside}). A close-up's drag bounds its
  * area, a click's a corner's worth, and its close-up goes beside the
- * picture ({@link closeUpBeside}).
+ * picture ({@link closeUpBeside}). A fold or pleat arrow keeps its head's
+ * size however short it is ({@link carriesConstantHead}), and a
+ * fold-and-unfold arrow's stroke starts at its tail (`fromTail`): every
+ * arrow laid from now on, where one saved before either choice draws as it
+ * did. A push arrow is drawn in `pushShape`, the tool window's Shape.
  */
 export function createAnnotation(
   kind: DiagramAnnotationKind,
@@ -1595,7 +2143,8 @@ export function createAnnotation(
   frame: PictureFrame,
   newId: DiagramIdFactory = randomDiagramId,
   calloutText: string = NEW_CALLOUT_TEXT,
-  circleMode: CircleDrawingMode = 'bounds'
+  circleMode: CircleDrawingMode = 'bounds',
+  pushShape: DiagramPushShape = 'fishtail'
 ): KnownDiagramAnnotation {
   const id = newId('annotation');
   if (isCornerKind(kind)) {
@@ -1616,11 +2165,26 @@ export function createAnnotation(
     const box = areaFromCorners('oval', from, to, { square: true }, () => id);
     const centre = click || circleMode === 'center' ? from : box.from;
     const radius = click
-      ? kind === 'close-up' ? DEFAULT_CLOSE_UP_RADIUS : ZOOM_CLICK.radius
-      : zoomRadiusWithin(circleMode === 'center' ? Math.hypot(to[0] - from[0], to[1] - from[1]) : box.size![0] / 2);
-    const circle: KnownDiagramAnnotation = { id, kind, from: [...centre], to: [...centre], ...(kind !== 'circle' || !click ? { radius } : {}) };
+      ? kind === 'close-up'
+        ? DEFAULT_CLOSE_UP_RADIUS
+        : ZOOM_CLICK.radius
+      : zoomRadiusWithin(
+          circleMode === 'center' ? Math.hypot(to[0] - from[0], to[1] - from[1]) : box.size![0] / 2
+        );
+    const circle: KnownDiagramAnnotation = {
+      id,
+      kind,
+      from: [...centre],
+      to: [...centre],
+      ...(kind !== 'circle' || !click ? { radius } : {}),
+    };
     if (kind === 'x-ray') return { ...circle, depth: XRAY_DEPTH.laid };
-    if (kind === 'close-up') return { ...circle, to: closeUpBeside(centre, radius, DEFAULT_CLOSE_UP_SCALE, frame), scale: DEFAULT_CLOSE_UP_SCALE };
+    if (kind === 'close-up')
+      return {
+        ...circle,
+        to: closeUpBeside(centre, radius, DEFAULT_CLOSE_UP_SCALE, frame),
+        scale: DEFAULT_CLOSE_UP_SCALE,
+      };
     return circle;
   }
   if (kind === 'callout') {
@@ -1638,7 +2202,12 @@ export function createAnnotation(
     // A circle is its centre and nothing more: no letter (decision 8).
     return base;
   }
-  const annotation: KnownDiagramAnnotation = { id, kind, from: [from[0], from[1]], to: [to[0], to[1]] };
+  const annotation: KnownDiagramAnnotation = {
+    id,
+    kind,
+    from: [from[0], from[1]],
+    to: [to[0], to[1]],
+  };
   if (kind === 'divisions') {
     // The sketch's four parts and one tick, the line 2.5 mm off on the side
     // away from the picture's middle (ED3, ED5).
@@ -1646,8 +2215,22 @@ export function createAnnotation(
     return withSide(laid, divisionsAwayFromMiddle(from, to, frame));
   }
   // A white arrow is laid straight, to be shaped with Edit Path, in the template's look.
-  if (isAlwaysPath(kind)) return { ...withPath(annotation, straightPath(from, to)), ...DEFAULT_WHITE_ARROW };
-  return isArrowKind(kind) ? { ...annotation, bend: defaultBend(from, to, frame) } : annotation;
+  if (isAlwaysPath(kind))
+    return { ...withPath(annotation, straightPath(from, to)), ...DEFAULT_WHITE_ARROW };
+  // A fishtail push has its tip where the drag ended and its tail its length
+  // back toward where it began; a straight one runs from where it began. A
+  // drag too short to say which way it points stays as short as it was, and
+  // is none (`isDegenerate`), as any arrow's.
+  if (kind === 'push-arrow') {
+    const look = pushLookFor(pushShape);
+    if (!look) return annotation;
+    const pointed = Math.hypot(to[0] - from[0], to[1] - from[1]) >= MIN_ANNOTATION_LENGTH;
+    return pointed ? withPushLook(annotation, look) : { ...annotation, look };
+  }
+  const headed = withConstantHead(annotation, true);
+  const laid: KnownDiagramAnnotation =
+    kind === 'fold-unfold-arrow' ? { ...headed, fromTail: true } : headed;
+  return isArrowKind(kind) ? { ...laid, bend: defaultBend(from, to, frame) } : laid;
 }
 
 /**
@@ -1662,7 +2245,10 @@ export function calloutBeside(from: PicturePoint, text: string, frame: PictureFr
   const sx = away(from[0], frame.width / 2, 1);
   const sy = away(from[1], frame.height / 2, -1);
   const { halfWidth, halfHeight } = calloutHalfBox(text);
-  return withinReach([from[0] + sx * (halfWidth + CALLOUT_GAP), from[1] + sy * (halfHeight + CALLOUT_GAP)]);
+  return withinReach([
+    from[0] + sx * (halfWidth + CALLOUT_GAP),
+    from[1] + sy * (halfHeight + CALLOUT_GAP),
+  ]);
 }
 
 /**
@@ -1710,14 +2296,26 @@ export interface CalloutShape {
  * {@link calloutHalfBox}, its line stopped at the box's edge. Its words are
  * centred on `to`, as a label's are on its point.
  */
-export function calloutShape({ from, to, text }: Pick<KnownDiagramAnnotation, 'from' | 'to' | 'text'>): CalloutShape {
+export function calloutShape({
+  from,
+  to,
+  text,
+}: Pick<KnownDiagramAnnotation, 'from' | 'to' | 'text'>): CalloutShape {
   const { halfWidth, halfHeight } = calloutHalfBox(text ?? '');
-  const box = { x: to[0] - halfWidth, y: to[1] - halfHeight, width: 2 * halfWidth, height: 2 * halfHeight };
+  const box = {
+    x: to[0] - halfWidth,
+    y: to[1] - halfHeight,
+    width: 2 * halfWidth,
+    height: 2 * halfHeight,
+  };
   const dx = from[0] - to[0];
   const dy = from[1] - to[1];
   if (Math.abs(dx) <= halfWidth && Math.abs(dy) <= halfHeight) return { box, line: null };
   // From the box's middle toward the point, the share of the way at which it leaves the box.
-  const leaves = Math.min(dx === 0 ? Infinity : halfWidth / Math.abs(dx), dy === 0 ? Infinity : halfHeight / Math.abs(dy));
+  const leaves = Math.min(
+    dx === 0 ? Infinity : halfWidth / Math.abs(dx),
+    dy === 0 ? Infinity : halfHeight / Math.abs(dy)
+  );
   return { box, line: [from, [to[0] + dx * leaves, to[1] + dy * leaves]] };
 }
 
@@ -1729,7 +2327,12 @@ export function calloutShape({ from, to, text }: Pick<KnownDiagramAnnotation, 'f
  * reaches half a pen past it, to the ink's outer edge.
  */
 export function calloutDrawnBox(box: CalloutShape['box'], pen: number): CalloutShape['box'] {
-  return { x: box.x - pen / 2, y: box.y - pen / 2, width: box.width + pen, height: box.height + pen };
+  return {
+    x: box.x - pen / 2,
+    y: box.y - pen / 2,
+    width: box.width + pen,
+    height: box.height + pen,
+  };
 }
 
 /**
@@ -1779,7 +2382,9 @@ export interface CloseUpShape {
  * A close-up's shape ({@link CloseUpShape}). Inside its ring a point of the
  * picture `p` is drawn at `inset.centre + scale × (p − area.centre)`.
  */
-export function closeUpShape(annotation: Pick<KnownDiagramAnnotation, 'from' | 'to' | 'radius' | 'scale'>): CloseUpShape {
+export function closeUpShape(
+  annotation: Pick<KnownDiagramAnnotation, 'from' | 'to' | 'radius' | 'scale'>
+): CloseUpShape {
   const { from, to } = annotation;
   const radius = closeUpRadius(annotation);
   const scale = closeUpScale(annotation);
@@ -1794,7 +2399,12 @@ export function closeUpShape(annotation: Pick<KnownDiagramAnnotation, 'from' | '
           [to[0] - (dx / apart) * insetRadius, to[1] - (dy / apart) * insetRadius],
         ]
       : null;
-  return { area: { centre: from, radius }, inset: { centre: to, radius: insetRadius }, scale, line };
+  return {
+    area: { centre: from, radius },
+    inset: { centre: to, radius: insetRadius },
+    scale,
+    line,
+  };
 }
 
 /**
@@ -1821,7 +2431,12 @@ export function closeUpFrame(
  * and above or below a wider one — on the side nearer its area, so the line
  * between them is short.
  */
-export function closeUpBeside(centre: PicturePoint, radius: number, scale: number, frame: PictureFrame): PicturePoint {
+export function closeUpBeside(
+  centre: PicturePoint,
+  radius: number,
+  scale: number,
+  frame: PictureFrame
+): PicturePoint {
   const reach = CLOSE_UP_GAP + radius * scale;
   if (frame.width <= frame.height) {
     return withinReach([centre[0] >= frame.width / 2 ? frame.width + reach : -reach, centre[1]]);
@@ -1862,7 +2477,10 @@ export function withCloseUpRing(
 }
 
 /** A close-up at `scale`, held to its range: the Step pane's. */
-export function withCloseUpScale(annotation: KnownDiagramAnnotation, scale: number): KnownDiagramAnnotation {
+export function withCloseUpScale(
+  annotation: KnownDiagramAnnotation,
+  scale: number
+): KnownDiagramAnnotation {
   return { ...annotation, scale: closeUpScaleWithin(scale) };
 }
 
@@ -1883,8 +2501,13 @@ function cleanCloseUp(annotation: KnownDiagramAnnotation): KnownDiagramAnnotatio
         ? Math.min(CLOSE_UP_SCALE.max, Math.max(CLOSE_UP_SCALE.min, annotation.scale))
         : DEFAULT_CLOSE_UP_SCALE;
   const same =
-    samePoint(from, annotation.from) && samePoint(to, annotation.to) && radius === annotation.radius && scale === annotation.scale;
-  return same ? annotation : { ...annotation, from, to, radius, ...(scale !== undefined ? { scale } : {}) };
+    samePoint(from, annotation.from) &&
+    samePoint(to, annotation.to) &&
+    radius === annotation.radius &&
+    scale === annotation.scale;
+  return same
+    ? annotation
+    : { ...annotation, from, to, radius, ...(scale !== undefined ? { scale } : {}) };
 }
 
 /**
@@ -1934,10 +2557,20 @@ export function rectangleAngle(degrees: number): number {
  */
 function cleanZoom(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
   const from = withinReach(annotation.from);
-  const { radius: wasRadius, size: wasSize, angle: wasAngle, scale: wasScale, edge: wasEdge, anchor: wasAnchor, ...rest } = annotation;
+  const {
+    radius: wasRadius,
+    size: wasSize,
+    angle: wasAngle,
+    scale: wasScale,
+    edge: wasEdge,
+    anchor: wasAnchor,
+    ...rest
+  } = annotation;
   const sized = wasRadius === undefined && wasSize !== undefined;
   const radius = sized ? undefined : zoomRadiusWithin(wasRadius ?? ZOOM_CLICK.radius);
-  const size: [number, number] | undefined = sized ? [zoomSideWithin(wasSize[0]), zoomSideWithin(wasSize[1])] : undefined;
+  const size: [number, number] | undefined = sized
+    ? [zoomSideWithin(wasSize[0]), zoomSideWithin(wasSize[1])]
+    : undefined;
   const angle = sized && wasAngle !== undefined && Number.isFinite(wasAngle) ? wasAngle : undefined;
   const scale =
     wasScale === undefined
@@ -1947,12 +2580,16 @@ function cleanZoom(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
         : undefined;
   const edge = wasEdge === 'cut' || wasEdge === 'whole' ? wasEdge : undefined;
   const anchor =
-    wasAnchor !== undefined && Number.isFinite(wasAnchor[0]) && Number.isFinite(wasAnchor[1]) ? wasAnchor : undefined;
+    wasAnchor !== undefined && Number.isFinite(wasAnchor[0]) && Number.isFinite(wasAnchor[1])
+      ? wasAnchor
+      : undefined;
   const same =
     samePoint(from, annotation.from) &&
     samePoint(from, annotation.to) &&
     radius === wasRadius &&
-    (size === undefined ? wasSize === undefined : wasSize !== undefined && samePoint(size, wasSize)) &&
+    (size === undefined
+      ? wasSize === undefined
+      : wasSize !== undefined && samePoint(size, wasSize)) &&
     angle === wasAngle &&
     scale === wasScale &&
     edge === wasEdge &&
@@ -1981,10 +2618,16 @@ function cleanZoom(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
  * of the picture moves.
  */
 function carryZoom(annotation: KnownDiagramAnnotation, move: PictureMove): KnownDiagramAnnotation {
-  if (annotation.size !== undefined && annotation.radius === undefined) return carryArea(annotation, move);
+  if (annotation.size !== undefined && annotation.radius === undefined)
+    return carryArea(annotation, move);
   const carried = withinReach(move.point(annotation.from));
   const [rx, ry] = carriedVector(annotation.from, move, [closeUpRadius(annotation), 0]);
-  return { ...annotation, from: carried, to: [carried[0], carried[1]], radius: zoomRadiusWithin(Math.hypot(rx, ry)) };
+  return {
+    ...annotation,
+    from: carried,
+    to: [carried[0], carried[1]],
+    radius: zoomRadiusWithin(Math.hypot(rx, ry)),
+  };
 }
 
 /**
@@ -2071,9 +2714,18 @@ export function areaFromCorners(
  * within reach, its sides `size` held to {@link AREA_SIDE}, its turn as it
  * was. What its transform box's squares write.
  */
-export function withAreaBox(annotation: KnownDiagramAnnotation, centre: PicturePoint, size: readonly [number, number]): KnownDiagramAnnotation {
+export function withAreaBox(
+  annotation: KnownDiagramAnnotation,
+  centre: PicturePoint,
+  size: readonly [number, number]
+): KnownDiagramAnnotation {
   const at = withinReach(centre);
-  return { ...annotation, from: at, to: [at[0], at[1]], size: [zoomSideWithin(size[0]), zoomSideWithin(size[1])] };
+  return {
+    ...annotation,
+    from: at,
+    to: [at[0], at[1]],
+    size: [zoomSideWithin(size[0]), zoomSideWithin(size[1])],
+  };
 }
 
 /**
@@ -2082,7 +2734,10 @@ export function withAreaBox(annotation: KnownDiagramAnnotation, centre: PictureP
  * ({@link keptTurn}): a half turn draws it the same. Written only when it is
  * turned.
  */
-export function withAreaAngle(annotation: KnownDiagramAnnotation, degrees: number): KnownDiagramAnnotation {
+export function withAreaAngle(
+  annotation: KnownDiagramAnnotation,
+  degrees: number
+): KnownDiagramAnnotation {
   const next = keptTurn(degrees, rectangleAngle);
   const { angle: _was, ...rest } = annotation;
   return next === 0 ? rest : { ...rest, angle: next };
@@ -2100,7 +2755,8 @@ function cleanArea(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
   const size: [number, number] = wasSize
     ? [zoomSideWithin(wasSize[0]), zoomSideWithin(wasSize[1])]
     : [ZOOM_CLICK.size[0], ZOOM_CLICK.size[1]];
-  const angle = wasAngle !== undefined && Number.isFinite(wasAngle) ? rectangleAngle(wasAngle) : undefined;
+  const angle =
+    wasAngle !== undefined && Number.isFinite(wasAngle) ? rectangleAngle(wasAngle) : undefined;
   const same =
     samePoint(from, annotation.from) &&
     samePoint(from, annotation.to) &&
@@ -2121,7 +2777,9 @@ export const XRAY_DEPTH = { min: 1, laid: 1 } as const;
 
 /** An x-ray's depth as drawn: its own, or one for a mark that has none. */
 export function xrayDepthOf({ depth }: Pick<KnownDiagramAnnotation, 'depth'>): number {
-  return depth !== undefined && Number.isInteger(depth) && depth >= XRAY_DEPTH.min ? depth : XRAY_DEPTH.laid;
+  return depth !== undefined && Number.isInteger(depth) && depth >= XRAY_DEPTH.min
+    ? depth
+    : XRAY_DEPTH.laid;
 }
 
 /** A depth an x-ray can store: a whole number from one, `value` rounded; one for a value that is no number. */
@@ -2131,7 +2789,10 @@ export function xrayDepthWithin(value: number): number {
 }
 
 /** An x-ray taking away `depth` layers, held to what it can store. */
-export function withXRayDepth(annotation: KnownDiagramAnnotation, depth: number): KnownDiagramAnnotation {
+export function withXRayDepth(
+  annotation: KnownDiagramAnnotation,
+  depth: number
+): KnownDiagramAnnotation {
   return { ...annotation, depth: xrayDepthWithin(depth) };
 }
 
@@ -2147,7 +2808,9 @@ function cleanXRay(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
   const radius = zoomRadiusWithin(wasRadius ?? ZOOM_CLICK.radius);
   const depth = wasDepth === undefined ? XRAY_DEPTH.laid : xrayDepthWithin(wasDepth);
   const anchor =
-    wasAnchor !== undefined && Number.isFinite(wasAnchor[0]) && Number.isFinite(wasAnchor[1]) ? wasAnchor : undefined;
+    wasAnchor !== undefined && Number.isFinite(wasAnchor[0]) && Number.isFinite(wasAnchor[1])
+      ? wasAnchor
+      : undefined;
   const same =
     samePoint(from, annotation.from) &&
     samePoint(from, annotation.to) &&
@@ -2155,14 +2818,106 @@ function cleanXRay(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
     depth === wasDepth &&
     anchor === wasAnchor;
   if (same) return annotation;
-  return { ...rest, from, to: [from[0], from[1]], radius, depth, ...(anchor !== undefined ? { anchor } : {}) };
+  return {
+    ...rest,
+    from,
+    to: [from[0], from[1]],
+    radius,
+    depth,
+    ...(anchor !== undefined ? { anchor } : {}),
+  };
+}
+
+/** The fewest corners a shade has: three close an area. */
+export const MIN_SHADE_CORNERS = 3;
+
+/** The most corners a shade has: room for any area a diagram tones, and a bound on a file's. */
+export const MAX_SHADE_CORNERS = 64;
+
+/** A shade's corners, in order round it: its `points`, or none on a mark that has none. */
+export function shadeCorners({
+  points,
+}: Pick<KnownDiagramAnnotation, 'points'>): readonly PicturePoint[] {
+  return points ?? [];
+}
+
+/**
+ * A shade laid on `corners`, each kept within reach: its `points` those, its
+ * `from` the first and its `to` `from` again, as the file reads one.
+ */
+export function withShadeCorners(
+  annotation: KnownDiagramAnnotation,
+  corners: readonly PicturePoint[]
+): KnownDiagramAnnotation {
+  const points = corners.map((corner) => withinReach(corner));
+  const first = points[0] ?? annotation.from;
+  return { ...annotation, points, from: [first[0], first[1]], to: [first[0], first[1]] };
+}
+
+/** The area `corners` close, in picture units squared, whichever way round they run. */
+export function shadeArea(corners: readonly PicturePoint[]): number {
+  let twice = 0;
+  for (let index = 0; index < corners.length; index += 1) {
+    const [x0, y0] = corners[index]!;
+    const [x1, y1] = corners[(index + 1) % corners.length]!;
+    twice += x0 * y1 - x1 * y0;
+  }
+  return Math.abs(twice) / 2;
+}
+
+/**
+ * Whether `corners` close an area: three or more, round more than a slip's
+ * triangle would — legs `minLength` long — so corners laid along one line,
+ * or all but on one point, tone nothing.
+ */
+export function shadeHasArea(
+  corners: readonly PicturePoint[],
+  minLength: number = MIN_ANNOTATION_LENGTH
+): boolean {
+  return corners.length >= MIN_SHADE_CORNERS && shadeArea(corners) >= (minLength * minLength) / 2;
+}
+
+/** A shade's corner put at `point`, within reach: the first moves `from` with it. */
+export function moveShadeCorner(
+  annotation: KnownDiagramAnnotation,
+  index: number,
+  point: PicturePoint
+): KnownDiagramAnnotation {
+  const corners = shadeCorners(annotation);
+  if (index < 0 || index >= corners.length) return annotation;
+  return withShadeCorners(
+    annotation,
+    corners.map((corner, at) => (at === index ? point : corner))
+  );
+}
+
+/**
+ * A shade as this build writes it: no more than {@link MAX_SHADE_CORNERS}
+ * corners, each within reach, `from` the first and `to` `from` again. The
+ * same object when it already is. One with fewer than three is left as it
+ * is: it closes nothing, and nothing lays one ({@link isDegenerate}).
+ */
+function cleanShade(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
+  const { points } = annotation;
+  if (!points || points.length < MIN_SHADE_CORNERS) return annotation;
+  const kept = points.slice(0, MAX_SHADE_CORNERS).map((corner) => withinReach(corner));
+  const first = kept[0]!;
+  const same =
+    kept.length === points.length &&
+    kept.every((corner, index) => samePoint(corner, points[index]!)) &&
+    samePoint(annotation.from, first) &&
+    samePoint(annotation.to, first);
+  return same ? annotation : withShadeCorners(annotation, kept);
 }
 
 /**
  * `delta`, cut short so that every one of `points` moved by it stays within
  * reach: what keeps a shape whole when it is moved against reach's edge.
  */
-function deltaWithinReach(points: readonly PicturePoint[], delta: PicturePoint): PicturePoint {
+export function deltaWithinReach(
+  points: readonly PicturePoint[],
+  delta: PicturePoint
+): PicturePoint {
   const limit = (axis: 0 | 1) => {
     let low = Infinity;
     let high = -Infinity;
@@ -2170,14 +2925,21 @@ function deltaWithinReach(points: readonly PicturePoint[], delta: PicturePoint):
       low = Math.min(low, point[axis]);
       high = Math.max(high, point[axis]);
     }
-    return Math.min(activeReach.max[axis] - high, Math.max(activeReach.min[axis] - low, delta[axis]));
+    return Math.min(
+      activeReach.max[axis] - high,
+      Math.max(activeReach.min[axis] - low, delta[axis])
+    );
   };
   return [limit(0), limit(1)];
 }
 
 /** Every point a path is made of: its nodes and their handles. */
 function pathPoints(path: readonly DiagramPathNode[]): PicturePoint[] {
-  return path.flatMap((node) => [node.at, ...(node.in ? [node.in] : []), ...(node.out ? [node.out] : [])]);
+  return path.flatMap((node) => [
+    node.at,
+    ...(node.in ? [node.in] : []),
+    ...(node.out ? [node.out] : []),
+  ]);
 }
 
 /** Every point of a node moved by `delta`. */
@@ -2191,18 +2953,56 @@ function shiftNode(node: DiagramPathNode, [dx, dy]: PicturePoint): DiagramPathNo
   };
 }
 
-/** The whole annotation moved by `delta`, no further than keeps it within reach: its shape kept. */
-export function moveAnnotation(annotation: KnownDiagramAnnotation, delta: PicturePoint): KnownDiagramAnnotation {
-  const { from, to, path, back } = annotation;
-  const [dx, dy] = deltaWithinReach(path ? [...pathPoints(path), ...pathPoints(back ?? [])] : [from, to], delta);
+/** The points of a mark that a move keeps within reach ({@link moveAnnotation}). */
+export function placedPoints({
+  from,
+  to,
+  path,
+  back,
+  points,
+  standsOn,
+}: KnownDiagramAnnotation): PicturePoint[] {
+  return [
+    ...(path ? [...pathPoints(path), ...pathPoints(back ?? [])] : points ? points : [from, to]),
+    ...(standsOn ? [standsOn] : []),
+  ];
+}
+
+/**
+ * The whole annotation moved by `delta`, no further than keeps it within
+ * reach: its shape kept, the tip a U stands on with it.
+ */
+export function moveAnnotation(
+  annotation: KnownDiagramAnnotation,
+  delta: PicturePoint
+): KnownDiagramAnnotation {
+  const { from, to, path, back, points, standsOn } = annotation;
+  const [dx, dy] = deltaWithinReach(placedPoints(annotation), delta);
   if (dx === 0 && dy === 0) return annotation;
-  if (path) {
-    const moved = back ? { ...annotation, back: back.map((node) => shiftNode(node, [dx, dy])) } : annotation;
-    return withPath(moved, path.map((node) => shiftNode(node, [dx, dy])));
+  if (points) {
+    // A shade: every corner by the same, its shape kept.
+    return withShadeCorners(
+      annotation,
+      points.map(([x, y]) => [x + dx, y + dy])
+    );
   }
   const shift = (point: PicturePoint): PicturePoint => [point[0] + dx, point[1] + dy];
+  const tip = standsOn ? { standsOn: shift(standsOn) } : {};
+  if (path) {
+    const moved = back
+      ? { ...annotation, back: back.map((node) => shiftNode(node, [dx, dy])) }
+      : annotation;
+    // Its ends moved with it: the U stands on its tip where it went.
+    return {
+      ...withPath(
+        moved,
+        path.map((node) => shiftNode(node, [dx, dy]))
+      ),
+      ...tip,
+    };
+  }
   const other = annotation.other ? { other: shift(annotation.other) } : {};
-  return { ...annotation, from: shift(from), to: shift(to), ...other };
+  return { ...annotation, from: shift(from), to: shift(to), ...other, ...tip };
 }
 
 /**
@@ -2217,14 +3017,21 @@ export function movePathNodeTo(
   const node = path[index];
   if (!node) return [...path];
   const target = withinReach(point);
-  const delta = deltaWithinReach(pathPoints([node]), [target[0] - node.at[0], target[1] - node.at[1]]);
+  const delta = deltaWithinReach(pathPoints([node]), [
+    target[0] - node.at[0],
+    target[1] - node.at[1],
+  ]);
   return path.map((each, at) => (at === index ? shiftNode(each, delta) : each));
 }
 
 /**
  * One end put at `point`. A point kind has one place, so both move; a shaped
  * arrow's end is a node, and its handle comes with it; a right angle's
- * corner moves whole, and its other end turns it.
+ * corner moves whole, and its other end turns it; so does the point a push
+ * arrow with a look pushes, and its tail turns it about that point, laid its
+ * {@link PUSH_REACH} behind it. A U standing on a tip stands on it no more
+ * once either end moves: a plain U between the ends the canvas showed, the
+ * one put at `point`.
  */
 export function moveAnnotationEnd(
   annotation: KnownDiagramAnnotation,
@@ -2232,12 +3039,31 @@ export function moveAnnotationEnd(
   point: PicturePoint
 ): KnownDiagramAnnotation {
   const { path } = annotation;
-  if (path) return withPath(annotation, movePathNodeTo(path, end === 'from' ? 0 : path.length - 1, point));
+  if (annotation.standsOn && !path) {
+    // An end put where it is moves nothing.
+    if (samePoint(withinReach(point), annotation[end])) return annotation;
+    return moveAnnotationEnd(withoutStand(annotation), end, point);
+  }
+  const look = pushLookOf(annotation);
+  if (look) {
+    if (end === 'to')
+      return moveAnnotation(annotation, [point[0] - annotation.to[0], point[1] - annotation.to[1]]);
+    const tail = pushTail(annotation.to, point, look);
+    return tail ? { ...annotation, from: tail } : annotation;
+  }
+  if (path)
+    return withPath(annotation, movePathNodeTo(path, end === 'from' ? 0 : path.length - 1, point));
   if (isCornerKind(annotation.kind)) {
     // Its corner moves with the way it opens kept; its other end turns it toward the point.
     return end === 'from'
       ? { ...annotation, ...rightAngleAt(point, rightAngleDiagonal(annotation)) }
-      : { ...annotation, ...rightAngleAt(annotation.from, [point[0] - annotation.from[0], point[1] - annotation.from[1]]) };
+      : {
+          ...annotation,
+          ...rightAngleAt(annotation.from, [
+            point[0] - annotation.from[0],
+            point[1] - annotation.from[1],
+          ]),
+        };
   }
   const at = withinReach(point);
   if (isPointKind(annotation.kind)) return { ...annotation, from: at, to: [at[0], at[1]] };
@@ -2246,14 +3072,321 @@ export function moveAnnotationEnd(
 
 /**
  * A fold arrow's shape: an arc, with the bulge it is drawn with — its own,
- * or References' 60° for one written without one — or the path it was
- * shaped along. The one place an absent bend is filled in, and a switch for
- * every caller, so none can take a shaped arrow for the default arc.
+ * or References' 60° for one written without one — a hook, looping to the
+ * side its bend says and drawn as its look ({@link hookedLook}), or the
+ * path it was shaped along, hooked or not. The one place an absent bend is
+ * filled in, and a switch for every caller, so none can take a shaped or a
+ * hooked arrow for the default arc. A hook on a kind that has none is not
+ * read: the arrow is its arc. A mountain fold's U standing on a tip says the
+ * tip (`standsOn`).
  */
-export type ArrowShape = { kind: 'arc'; bend: number } | { kind: 'path'; path: readonly DiagramPathNode[] };
+export type ArrowShape =
+  | { kind: 'arc'; bend: number }
+  | { kind: 'hook'; side: HookSide; look: HookLook; standsOn?: PicturePoint }
+  | { kind: 'path'; path: readonly DiagramPathNode[] };
 
-export function arrowShape(annotation: Pick<KnownDiagramAnnotation, 'bend' | 'path'>): ArrowShape {
-  return annotation.path ? { kind: 'path', path: annotation.path } : { kind: 'arc', bend: annotation.bend ?? ARROW_BEND };
+export function arrowShape(
+  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'bend' | 'path' | 'hook' | 'standsOn'>
+): ArrowShape {
+  if (annotation.path) return { kind: 'path', path: annotation.path };
+  const look = hookedLook(annotation);
+  if (!look) return { kind: 'arc', bend: annotation.bend ?? ARROW_BEND };
+  const side = hookSideOf(annotation.bend);
+  // Only a U stands on a tip: a hook with any other look has none to stand on.
+  const { standsOn } = annotation;
+  return look === 'edge' && standsOn
+    ? { kind: 'hook', side, look, standsOn }
+    : { kind: 'hook', side, look };
+}
+
+/**
+ * How a hooked arrow is drawn: its kind's own look ({@link hookLookOf}), or
+ * for a tip loop (`hook: 'tip'`) the loop over the tip it starts on. Null when
+ * it is not hooked, or its kind never is.
+ */
+export function hookedLook(
+  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'hook'>
+): HookLook | null {
+  const own = annotation.hook ? hookLookOf(annotation.kind) : null;
+  return own && annotation.hook === 'tip' ? 'tip' : own;
+}
+
+/**
+ * How an arrow of `kind` is drawn hooked: a valley fold's loop at its tail; a
+ * fold-and-unfold arrow's own loop over the tip it starts on, folded straight
+ * across, which its return comes back up beside (`unfoldLoopCubic`); and a
+ * mountain fold's U round the edge of the paper that goes behind. Null for
+ * every other kind, which is never hooked. A switch, so a new kind has to say.
+ */
+export function hookLookOf(kind: DiagramAnnotationKind): HookLook | null {
+  switch (kind) {
+    case 'valley-arrow':
+      return 'loop';
+    case 'fold-unfold-arrow':
+      return 'unfold';
+    case 'mountain-arrow':
+      return 'edge';
+    case 'pleat-arrow':
+    case 'push-arrow':
+    case 'repeat-arrow':
+    case 'white-arrow':
+    case 'turn-over':
+    case 'rotate':
+    case 'valley-line':
+    case 'mountain-line':
+    case 'hidden-line':
+    case 'uncreased-line':
+    case 'solid-line':
+    case 'label':
+    case 'circle':
+    case 'star':
+    case 'eye':
+    case 'right-angle':
+    case 'callout':
+    case 'angle-mark':
+    case 'divisions':
+    case 'close-up':
+    case 'zoom':
+    case 'oval':
+    case 'rectangle':
+    case 'x-ray':
+    case 'shade':
+      return null;
+  }
+}
+
+/**
+ * A hooked arrow's curve, tail first, in picture units: one cubic, listed as
+ * a path's are (`pathCubics`), worked out from its ends and its side at `ink`
+ * picture units to one ink — the Annotate canvas's unless asked at another —
+ * as every surface works it out at its own; a U standing on a tip between its
+ * ends slid to their print depth there. Null for an arrow whose shape is not a
+ * hook, and for one whose ends meet.
+ */
+export function hookedArrowCubics(
+  annotation: Pick<
+    KnownDiagramAnnotation,
+    'kind' | 'from' | 'to' | 'bend' | 'path' | 'hook' | 'standsOn'
+  >,
+  ink: number = INK_UNITS
+): Cubic[] | null {
+  const shape = arrowShape(annotation);
+  if (shape.kind !== 'hook') return null;
+  const at = ([x, y]: readonly [number, number]) => ({ x, y });
+  const cubic = hookCubic(
+    at(annotation.from),
+    at(annotation.to),
+    shape.side,
+    shape.look,
+    ink,
+    shape.standsOn ? hookStand(shape.standsOn, at) : undefined
+  );
+  if (!cubic) return null;
+  const point = ({ x, y }: { x: number; y: number }): readonly [number, number] => [x, y];
+  const [a, b, c, d] = cubic;
+  return [[point(a), point(b), point(c), point(d)]];
+}
+
+/**
+ * A hooked fold-and-unfold arrow's return, from its turn to its head's tip, in
+ * picture units at `ink` picture units to one ink — the Annotate canvas's
+ * unless asked at another: the curve every surface draws it with
+ * (`pathArrowBack`), worked out from its ends and its side as its loop is
+ * (`unfoldReturnCubic`), beside its loop where it is drawn so
+ * (`tightReturn`). Null for any other arrow — one shaped by hand draws its
+ * own return, or one derived along its path — and for one whose ends meet.
+ */
+export function hookedArrowReturn(
+  annotation: Pick<
+    KnownDiagramAnnotation,
+    'kind' | 'from' | 'to' | 'bend' | 'path' | 'hook' | 'standsOn' | 'tightReturn'
+  >,
+  ink: number = INK_UNITS
+): Cubic | null {
+  if (annotation.kind !== 'fold-unfold-arrow') return null;
+  const shape = arrowShape(annotation);
+  if (shape.kind !== 'hook') return null;
+  const at = ([x, y]: readonly [number, number]) => ({ x, y });
+  const back = unfoldReturnCubic(
+    at(annotation.from),
+    at(annotation.to),
+    shape.side,
+    ink,
+    annotation.tightReturn === true
+  );
+  if (!back) return null;
+  const point = ({ x, y }: { x: number; y: number }): readonly [number, number] => [x, y];
+  return [point(back[0]), point(back[1]), point(back[2]), point(back[3])];
+}
+
+/**
+ * Whether a fold-and-unfold arrow's stroke starts at its tail, or where it
+ * leaves the ring its tail is in, rather than a rim in, as the painter starts
+ * it (`pathArrowFromTail`): one laid so (`fromTail`), and a hooked one, shaped
+ * by hand since or not, whose loop starts on its corner.
+ */
+export function startsFromTail(
+  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'hook' | 'fromTail'>
+): boolean {
+  return (
+    annotation.fromTail === true ||
+    (annotation.kind === 'fold-unfold-arrow' && hookedLook(annotation) !== null)
+  );
+}
+
+/**
+ * What a U standing on the tip `standsOn` stands on, as the curves take it
+ * (`HookStand`), `at` turning a picture point into their space: the tip, and
+ * the ink at the smallest printed picture, past which its ends slide no
+ * deeper. Picture units and the primitives' space, which turns them over, are
+ * one size.
+ */
+export function hookStand<T>(
+  standsOn: PicturePoint,
+  at: (point: PicturePoint) => T
+): { at: T; deepestInk: number } {
+  return { at: at(standsOn), deepestInk: SMALLEST_PRINT_INK_UNITS };
+}
+
+/**
+ * A fold arrow's ends as the Annotate canvas draws them: a U standing on a
+ * tip's slid to their print depth there (`standingHookEnds`) — where the Fold
+ * import laid them, exactly — and any other arrow's its own.
+ */
+function canvasEnds(annotation: KnownDiagramAnnotation): { from: PicturePoint; to: PicturePoint } {
+  const { from, to } = annotation;
+  const shape = arrowShape(annotation);
+  if (shape.kind !== 'hook' || !shape.standsOn) return { from, to };
+  const at = ([x, y]: PicturePoint) => ({ x, y });
+  const stand: HookStand = hookStand(shape.standsOn, at);
+  const ends = standingHookEnds(at(from), at(to), shape.side, stand, INK_UNITS);
+  return { from: [ends.from.x, ends.from.y], to: [ends.to.x, ends.to.y] };
+}
+
+/**
+ * A U standing on a tip made a plain U between the ends the canvas showed:
+ * what moving either end does first. Any other mark as it is.
+ */
+function withoutStand(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
+  if (!annotation.standsOn) return annotation;
+  const { standsOn: _tip, ...plain } = annotation;
+  if (annotation.path) return plain;
+  const { from, to } = canvasEnds(annotation);
+  return { ...plain, from: withinReach(from), to: withinReach(to) };
+}
+
+/**
+ * A U standing on a tip with its stored ends where the canvas draws them,
+ * once a move that scales the picture has carried them off their print depth
+ * there: `from` and `to` are always its ends as the canvas draws them. The
+ * same mark when they already are, to a hair's rounding, or it is no such U.
+ */
+export function withStandingEnds(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
+  if (!annotation.standsOn || annotation.path) return annotation;
+  const ends = canvasEnds(annotation);
+  const [from, to] = [withinReach(ends.from), withinReach(ends.to)];
+  return nearlySamePoint(from, annotation.from) && nearlySamePoint(to, annotation.to)
+    ? annotation
+    : { ...annotation, from, to };
+}
+
+/**
+ * A valley, mountain or fold-and-unfold arrow's shape as its Layers row offers
+ * it: a hook when it is hooked — shaped by hand since or not, as Reset Shape
+ * brings the hook back — and an arc otherwise.
+ */
+export function foldArrowShapeOf(
+  annotation: Pick<KnownDiagramAnnotation, 'kind' | 'hook'>
+): DiagramFoldArrowShape {
+  return annotation.hook && hookLookOf(annotation.kind) ? 'hook' : 'arc';
+}
+
+/**
+ * How far apart a mountain arrow's ends lie, at least, for Hook to draw it as
+ * a tip loop rather than a U, in frame mm: farther than the U reaches
+ * (`EDGE_HOOK_REACH_MM`), where a U would be wider than it is tall and no
+ * longer read as one. Every U the Fold import lays is narrower — an edge U is
+ * 4 mm wide, and a U standing on a tip as wide as its arch rises above the
+ * tip, less than its reach — and a tip loop runs from a tip to where it lands.
+ */
+const TIP_LOOP_FROM_MM = EDGE_HOOK_REACH_MM;
+
+/**
+ * A valley, mountain or fold-and-unfold arrow drawn hooked, or, for false, an
+ * arc again (its Layers row's Shape): `hook` written only on a kind that has
+ * one. Either leaves any path it was shaped along. Hooked, it keeps the side
+ * it was on — its bend's sign, or for one shaped by hand the side its path
+ * lies on of its chord, the left where it lies on neither — so it loops the
+ * way it bulged; a mountain arrow whose ends lie farther apart than
+ * {@link TIP_LOOP_FROM_MM} as a tip loop, as the Fold import lays one from a
+ * tip to where it lands, and a shorter one as a U. An arc again, it bulges as
+ * its bend says, and a U that stood on a tip stands on it no more, an arc
+ * between the ends the canvas showed. One that is not hooked is left as it is
+ * by false, shaped or not; one whose ends lie closer than the shortest arrow
+ * has no hook to draw, and is left as it is by true.
+ */
+export function withHook(
+  annotation: KnownDiagramAnnotation,
+  hooked: boolean
+): KnownDiagramAnnotation {
+  const { hook: _was, path, back: _back, standsOn: _tip, ...arc } = annotation;
+  if (!hooked) return annotation.hook ? { ...arc, ...canvasEnds(annotation) } : annotation;
+  if (annotation.hook || !canHook(annotation)) return annotation;
+  const bend = annotation.bend ?? (path ? (pathSide(path) || 1) * ARROW_BEND : ARROW_BEND);
+  const { from, to } = annotation;
+  const long = Math.hypot(to[0] - from[0], to[1] - from[1]) > mmInPictureUnits(TIP_LOOP_FROM_MM);
+  return { ...arc, bend, hook: annotation.kind === 'mountain-arrow' && long ? 'tip' : true };
+}
+
+/**
+ * Whether {@link withHook} can hook `annotation`: a valley, mountain or
+ * fold-and-unfold arrow whose ends lie as far apart as the shortest arrow's,
+ * which a hook is drawn between.
+ */
+export function canHook(annotation: Pick<KnownDiagramAnnotation, 'kind' | 'from' | 'to'>): boolean {
+  const { from, to } = annotation;
+  return (
+    hookLookOf(annotation.kind) !== null &&
+    Math.hypot(to[0] - from[0], to[1] - from[1]) >= MIN_ANNOTATION_LENGTH
+  );
+}
+
+/**
+ * Which side of its chord a path lies on, as a bend's sign says it: 1 on the
+ * left of its travel as the page shows it (`arrowApex`), −1 on the right, 0
+ * on neither — a straight path, or one whose ends meet.
+ */
+export function pathSide(path: readonly DiagramPathNode[]): -1 | 0 | 1 {
+  const { from, to } = endsOf(path);
+  const chord = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  if (!(chord > 0)) return 0;
+  const area = pathChordArea(flattenPath(pathCubics(path), chord * 1e-4));
+  return Math.abs(area) > 1e-6 * chord * chord ? (Math.sign(area) as -1 | 1) : 0;
+}
+
+/**
+ * `hook` kept only true or a tip loop, and only where its kind has one; the
+ * tip a U stands on only beside a mountain fold's U, and within reach: the
+ * same mark when it already is.
+ */
+function cleanHook(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
+  const { standsOn } = annotation;
+  if (
+    standsOn !== undefined &&
+    !(
+      annotation.hook === true &&
+      hookLookOf(annotation.kind) === 'edge' &&
+      isWithinReach(standsOn, activeReach)
+    )
+  ) {
+    const { standsOn: _dropped, ...rest } = annotation;
+    return cleanHook(rest);
+  }
+  if (annotation.hook === undefined) return annotation;
+  if ((annotation.hook === true || annotation.hook === 'tip') && hookLookOf(annotation.kind))
+    return annotation;
+  const { hook: _dropped, ...rest } = annotation;
+  return rest;
 }
 
 /**
@@ -2275,14 +3408,22 @@ export function pathCubics(path: readonly DiagramPathNode[]): Cubic[] {
 function polylineLength(points: readonly (readonly [number, number])[]): number {
   let length = 0;
   for (let index = 1; index < points.length; index += 1) {
-    length += Math.hypot(points[index]![0] - points[index - 1]![0], points[index]![1] - points[index - 1]![1]);
+    length += Math.hypot(
+      points[index]![0] - points[index - 1]![0],
+      points[index]![1] - points[index - 1]![1]
+    );
   }
   return length;
 }
 
 /** How long a path is, to within a thousandth of a frame: what says it has a length at all. */
 export function pathLength(path: readonly DiagramPathNode[]): number {
-  return polylineLength(flattenPath(pathCubics(path), 1e-4));
+  return cubicsLength(pathCubics(path));
+}
+
+/** How long a run of cubics is, to within a thousandth of a frame, as {@link pathLength} measures a path. */
+export function cubicsLength(cubics: readonly Cubic[]): number {
+  return polylineLength(flattenPath(cubics, 1e-4));
 }
 
 /**
@@ -2304,6 +3445,7 @@ export function flipsArc(kind: DiagramAnnotationKind): boolean {
     case 'divisions':
       return true;
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'turn-over':
     case 'rotate':
     case 'valley-line':
@@ -2323,15 +3465,17 @@ export function flipsArc(kind: DiagramAnnotationKind): boolean {
     case 'oval':
     case 'rectangle':
     case 'x-ray':
+    case 'shade':
       return false;
   }
 }
 
 /**
- * Whether Flip changes what `annotation` draws: an arc that bends, or a path
- * — or a return shaped by hand — with a node or a handle off the line between
- * its ends. A straight arrow — a white arrow as it is laid, or one with nodes
- * added along it — and one whose ends meet mirror onto themselves.
+ * Whether Flip changes what `annotation` draws: an arc that bends, a hook
+ * whose ends lie apart, or a path — or a return shaped by hand — with a node
+ * or a handle off the line between its ends. A straight arrow — a white arrow
+ * as it is laid, or one with nodes added along it — and one whose ends meet
+ * mirror onto themselves.
  */
 export function flipChangesArc(annotation: KnownDiagramAnnotation): boolean {
   if (!flipsArc(annotation.kind)) return false;
@@ -2344,25 +3488,35 @@ export function flipChangesArc(annotation: KnownDiagramAnnotation): boolean {
   const { from, to } = annotation;
   const chord = Math.hypot(to[0] - from[0], to[1] - from[1]);
   if (!(chord > 1e-9)) return false;
+  // A hook loops to the other side of its chord.
+  if (shape.kind === 'hook') return true;
   const off = ([x, y]: PicturePoint) =>
     Math.abs((x - from[0]) * (to[1] - from[1]) - (y - from[1]) * (to[0] - from[0])) / chord > 1e-9;
   return [...shape.path, ...(annotation.back ?? [])].some(
-    (node) => off(node.at) || (node.in !== undefined && off(node.in)) || (node.out !== undefined && off(node.out))
+    (node) =>
+      off(node.at) ||
+      (node.in !== undefined && off(node.in)) ||
+      (node.out !== undefined && off(node.out))
   );
 }
 
 /**
- * A fold arrow bulging the other way; a pleat arrow's Zs or equal divisions'
- * line on the other side; anything else as it was. A shaped
- * arrow is mirrored across its chord, every node and handle — a return shaped
- * by hand with it — which is what flipping an arc is; one whose ends meet has
- * no chord, and stays.
+ * A fold arrow bulging the other way, or hooked to the other side; a pleat
+ * arrow's Zs or equal divisions' line on the other side; anything else as it
+ * was. A shaped arrow is mirrored across its chord, every node and handle — a
+ * return shaped by hand with it — which is what flipping an arc is, and a
+ * hooked one shaped by hand keeps the other side for Reset Shape; one whose
+ * ends meet has no chord, and stays. A U standing on a tip keeps its tip:
+ * looped away from it, it is drawn between its ends as they are, and flipped
+ * back it stands on it again.
  */
 export function flipAnnotationArc(annotation: KnownDiagramAnnotation): KnownDiagramAnnotation {
   if (!flipsArc(annotation.kind)) return annotation;
-  if (annotation.kind === 'pleat-arrow' || annotation.kind === 'divisions') return withSide(annotation, annotation.mirrored !== true);
+  if (annotation.kind === 'pleat-arrow' || annotation.kind === 'divisions')
+    return withSide(annotation, annotation.mirrored !== true);
   const shape = arrowShape(annotation);
-  if (shape.kind === 'arc') return { ...annotation, bend: -shape.bend };
+  // A hook's side is its bend's sign: it goes over as an arc's bulge does.
+  if (shape.kind !== 'path') return { ...annotation, bend: flippedBend(annotation) };
   const { from, to } = annotation;
   const chord = Math.hypot(to[0] - from[0], to[1] - from[1]);
   if (!(chord > 1e-9)) return annotation;
@@ -2384,8 +3538,19 @@ export function flipAnnotationArc(annotation: KnownDiagramAnnotation): KnownDiag
     return cleanPath(each) ?? each;
   };
   // A return shaped by hand is mirrored with the path, across the same chord.
-  const withBack = annotation.back ? { ...annotation, back: mirrored(annotation.back) } : annotation;
-  return withPath(withBack, mirrored(shape.path));
+  const withBack = annotation.back
+    ? { ...annotation, back: mirrored(annotation.back) }
+    : annotation;
+  const flipped = withPath(withBack, mirrored(shape.path));
+  return annotation.hook ? { ...flipped, bend: flippedBend(annotation) } : flipped;
+}
+
+/**
+ * A fold arrow's bend the other way, References' 60° where none is written:
+ * an arc's bulge, and a hook's side, turned over.
+ */
+function flippedBend(annotation: Pick<KnownDiagramAnnotation, 'bend'>): number {
+  return -(annotation.bend ?? ARROW_BEND);
 }
 
 /**
@@ -2413,8 +3578,13 @@ export function isDegenerate(annotation: KnownDiagramAnnotation, minLength: numb
   }
   // An angle mark has a vertex and two arms, not a length: none when its arms make no angle.
   if (isAngleKind(annotation.kind)) return angleMarkArms(annotation) === null;
+  // A shade has an area, not a length.
+  if (shape === 'polygon') return !shadeHasArea(shadeCorners(annotation), minLength);
   if (annotation.path) return pathLength(annotation.path) < minLength;
-  return Math.hypot(annotation.to[0] - annotation.from[0], annotation.to[1] - annotation.from[1]) < minLength;
+  return (
+    Math.hypot(annotation.to[0] - annotation.from[0], annotation.to[1] - annotation.from[1]) <
+    minLength
+  );
 }
 
 /** The unit normal to the left of travel from `from` to `to`, as the page shows it (y down). */
@@ -2485,7 +3655,8 @@ export interface PictureMove {
  * The kind a mark is named by from the paper's other side (RM7): a valley
  * line or arrow seen from the back is a mountain, and a mountain a valley,
  * as References names a card's folds (`seenFromTheBack`). A shaped arrow's
- * head is its kind's, so it goes with it. Every other mark says no way to
+ * head is its kind's, so it goes with it, and so does a hooked one's look
+ * ({@link hookLookOf}): its hook is kept. Every other mark says no way to
  * fold — a fold-and-unfold arrow, a hidden or solid line, a circle, text — or
  * one no turn-over changes, and keeps its kind. A switch, so a new kind has
  * to say.
@@ -2503,6 +3674,7 @@ export function kindFromOtherSide(kind: DiagramAnnotationKind): DiagramAnnotatio
     case 'fold-unfold-arrow':
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'turn-over':
     case 'rotate':
@@ -2522,6 +3694,7 @@ export function kindFromOtherSide(kind: DiagramAnnotationKind): DiagramAnnotatio
     case 'oval':
     case 'rectangle':
     case 'x-ray':
+    case 'shade':
       return kind;
   }
 }
@@ -2529,32 +3702,72 @@ export function kindFromOtherSide(kind: DiagramAnnotationKind): DiagramAnnotatio
 /**
  * An annotation carried through a picture's move. Every point moves — a
  * shaped arrow's every node and handle, which carries its curve exactly; a
- * mirror turns an arc's bulge, a rotation's sense and the side a pleat
- * arrow's Zs step to over, and needs nothing
- * done to a path, whose handles are points too; a quarter turn (or three)
- * turns a turn-over's axis. A label's text stays upright; words hung off
+ * mirror turns an arc's bulge, a hook's side, a rotation's sense and the side
+ * a pleat arrow's Zs step to over, and needs nothing done to a path, whose
+ * handles are points too; a quarter turn (or three) turns a turn-over's
+ * axis; the tip a U stands on goes with it ({@link carriedStand}). A label's
+ * text stays upright; words hung off
  * their anchor (17b) keep their side of it as the picture turns or mirrors,
  * as far off it in print as they were ({@link carryHungText}). Onto the
  * paper's other side, a fold is named from there ({@link PictureMove.otherSide}),
  * drawn by hand or not: which way it goes is the paper's.
  */
-export function carryAnnotation(annotation: KnownDiagramAnnotation, move: PictureMove): KnownDiagramAnnotation {
+export function carryAnnotation(
+  annotation: KnownDiagramAnnotation,
+  move: PictureMove
+): KnownDiagramAnnotation {
   const carried = carriedOnPicture(annotation, move);
   if (!move.otherSide) return carried;
   const kind = kindFromOtherSide(carried.kind);
-  return kind === carried.kind ? carried : { ...carried, kind };
+  if (kind === carried.kind) return carried;
+  // Named from the other side, a U is a valley fold's loop, which stands on no tip.
+  const { standsOn: _tip, ...named } = carried;
+  return { ...named, kind };
+}
+
+/**
+ * The tip a U stands on carried with it ({@link carriedOnPicture}): where the
+ * move took it — a spread, as every step pulled from Fold is drawn, with the
+ * face under it, each end with its own — and the U's ends where the canvas
+ * draws them about it, which a move that scales the picture, or spreads the
+ * faces under its ends and its tip apart, carries them off
+ * ({@link withStandingEnds}). Where the move took the tip out of reach, a
+ * plain U between its ends as they went.
+ */
+function carriedStand(
+  was: KnownDiagramAnnotation,
+  carried: KnownDiagramAnnotation,
+  move: PictureMove
+): KnownDiagramAnnotation {
+  const { standsOn } = was;
+  if (!standsOn) return carried;
+  const tip = move.point(standsOn);
+  const { standsOn: _was, ...plain } = carried;
+  if (!isWithinReach(tip, activeReach)) return plain;
+  return withStandingEnds({ ...plain, standsOn: tip });
 }
 
 /** An annotation's every point and side carried through a picture's move ({@link carryAnnotation}), its kind kept. */
-function carriedOnPicture(annotation: KnownDiagramAnnotation, move: PictureMove): KnownDiagramAnnotation {
+function carriedOnPicture(
+  annotation: KnownDiagramAnnotation,
+  move: PictureMove
+): KnownDiagramAnnotation {
   if (annotation.kind === 'callout') return carryCallout(annotation, move);
   if (isHungText(annotation)) return carryHungText(annotation, move);
   if (annotation.kind === 'close-up') return carryCloseUp(annotation, move);
   // An x-ray's window is Enlarge's circle, carried with the face under its centre; its anchor is on the
   // paper, which no move of the picture moves, and its depth is kept (Revision 3, R3-21 A).
-  if (annotation.kind === 'zoom' || annotation.kind === 'x-ray' || (annotation.kind === 'circle' && annotation.radius !== undefined)) return carryZoom(annotation, move);
+  if (
+    annotation.kind === 'zoom' ||
+    annotation.kind === 'x-ray' ||
+    (annotation.kind === 'circle' && annotation.radius !== undefined)
+  )
+    return carryZoom(annotation, move);
   if (annotation.kind === 'eye') return carryEye(annotation, move);
   if (isAreaKind(annotation.kind)) return carryArea(annotation, move);
+  // A shade: every corner where its point went, so it tones the same paper.
+  if (annotation.kind === 'shade')
+    return withShadeCorners(annotation, shadeCorners(annotation).map(move.point));
   if (annotation.path) {
     const carry = (nodes: readonly DiagramPathNode[]) => {
       const carried = nodes.map((node) => ({
@@ -2568,7 +3781,14 @@ function carriedOnPicture(annotation: KnownDiagramAnnotation, move: PictureMove)
     };
     // A return shaped by hand goes with it, every point as the path's.
     const withBack = annotation.back ? { ...annotation, back: carry(annotation.back) } : annotation;
-    return withPath(withBack, carry(annotation.path));
+    const shaped = withPath(withBack, carry(annotation.path));
+    // A hooked arrow shaped by hand keeps the side Reset Shape hooks it to, which a mirror turns over,
+    // and a U the tip it stands on.
+    return carriedStand(
+      annotation,
+      move.mirrors && annotation.hook ? { ...shaped, bend: flippedBend(annotation) } : shaped,
+      move
+    );
   }
   if (isAngleKind(annotation.kind)) return carryAngle(annotation, move);
   // Kept within reach: a carried point that would leave it was three frames off the picture already.
@@ -2586,7 +3806,10 @@ function carriedOnPicture(annotation: KnownDiagramAnnotation, move: PictureMove)
       if (corner) return { ...annotation, ...rightAngleAt(corner, move.vector(opens)) };
       const inside = move.point(nudged);
       const back = move.vector(nudge);
-      return { ...annotation, ...rightAngleAt([inside[0] - back[0], inside[1] - back[1]], move.vector(opens)) };
+      return {
+        ...annotation,
+        ...rightAngleAt([inside[0] - back[0], inside[1] - back[1]], move.vector(opens)),
+      };
     }
     // Its corner where the point went, opening the way its diagonal went: so
     // a mirror turns it over and a turn turns it, and its legs stay parallel
@@ -2600,8 +3823,9 @@ function carriedOnPicture(annotation: KnownDiagramAnnotation, move: PictureMove)
     from: withinReach(move.point(annotation.from)),
     to: withinReach(move.point(annotation.to)),
   };
-  // An arc bulges the other way: the one it is drawn with, References' 60° where none is written.
-  if (move.mirrors && isArrowKind(annotation.kind)) carried.bend = -(annotation.bend ?? ARROW_BEND);
+  // An arc bulges the other way, and a hook loops to the other side: the bend it is drawn with,
+  // References' 60° where none is written.
+  if (move.mirrors && isArrowKind(annotation.kind)) carried.bend = flippedBend(annotation);
   // A pleat arrow's Zs, and equal divisions' line, stay on their side of the
   // paper: a mirror turns the side they lie on over. A turn leaves it, and
   // equal divisions' offset is a print size, which no move scales.
@@ -2610,13 +3834,17 @@ function carriedOnPicture(annotation: KnownDiagramAnnotation, move: PictureMove)
   }
   // A mirror turns a rotation the other way, as far as it turned: a preset's, or an angle's own.
   if (move.mirrors && annotation.rotate) {
-    carried.rotate = withTurnDirection(annotation.rotate, annotation.rotate.direction === 'cw' ? 'ccw' : 'cw');
+    carried.rotate = withTurnDirection(
+      annotation.rotate,
+      annotation.rotate.direction === 'cw' ? 'ccw' : 'cw'
+    );
   }
   const quarters = move.quarterTurns ?? Math.round(move.turnDeg / 90);
   if (annotation.axis && Math.abs(quarters) % 2 === 1) {
     carried.axis = annotation.axis === 'vertical' ? 'horizontal' : 'vertical';
   }
-  return carried;
+  // A U standing on a tip: the tip goes with it.
+  return carriedStand(annotation, carried, move);
 }
 
 /**
@@ -2634,16 +3862,30 @@ function carryAngle(annotation: KnownDiagramAnnotation, move: PictureMove): Know
     // Its inside: between its arms, which make an angle under a half turn.
     const middle = [first[0] + second[0], first[1] + second[1]];
     const length = Math.hypot(middle[0]!, middle[1]!) || 1;
-    const nudge: PicturePoint = [(middle[0]! / length) * CORNER_NUDGE, (middle[1]! / length) * CORNER_NUDGE];
+    const nudge: PicturePoint = [
+      (middle[0]! / length) * CORNER_NUDGE,
+      (middle[1]! / length) * CORNER_NUDGE,
+    ];
     const nudged: PicturePoint = [annotation.from[0] + nudge[0], annotation.from[1] + nudge[1]];
     const inside = move.point(nudged);
     const back = move.vector(nudge);
-    const vertex = move.corner?.(annotation.from, nudged) ?? [inside[0] - back[0], inside[1] - back[1]];
+    const vertex = move.corner?.(annotation.from, nudged) ?? [
+      inside[0] - back[0],
+      inside[1] - back[1],
+    ];
     const a = move.vector(first);
     const b = move.vector(second);
-    placed = angleMarkAt(vertex, [vertex[0] + a[0], vertex[1] + a[1]], [vertex[0] + b[0], vertex[1] + b[1]]);
+    placed = angleMarkAt(
+      vertex,
+      [vertex[0] + a[0], vertex[1] + a[1]],
+      [vertex[0] + b[0], vertex[1] + b[1]]
+    );
   } else {
-    placed = angleMarkAt(move.point(annotation.from), move.point(annotation.to), move.point(annotation.other));
+    placed = angleMarkAt(
+      move.point(annotation.from),
+      move.point(annotation.to),
+      move.point(annotation.other)
+    );
   }
   return placed ? { ...annotation, ...placed } : annotation;
 }
@@ -2656,7 +3898,10 @@ function carryAngle(annotation: KnownDiagramAnnotation, move: PictureMove): Know
  * does: it is put the way the picture turned its offset, its line as long as
  * it was ({@link keptBeside}).
  */
-function carryCallout(annotation: KnownDiagramAnnotation, move: PictureMove): KnownDiagramAnnotation {
+function carryCallout(
+  annotation: KnownDiagramAnnotation,
+  move: PictureMove
+): KnownDiagramAnnotation {
   const { from, to } = annotation;
   const offset: PicturePoint = [to[0] - from[0], to[1] - from[1]];
   const carried = withinReach(move.point(from));
@@ -2668,7 +3913,11 @@ function carryCallout(annotation: KnownDiagramAnnotation, move: PictureMove): Kn
     turned = [x1 - x0, y1 - y0];
   }
   const beside = keptBeside(annotation.text ?? '', offset, turned);
-  return { ...annotation, from: carried, to: withinReach([carried[0] + beside[0], carried[1] + beside[1]]) };
+  return {
+    ...annotation,
+    from: carried,
+    to: withinReach([carried[0] + beside[0], carried[1] + beside[1]]),
+  };
 }
 
 /**
@@ -2687,11 +3936,15 @@ function keptBeside(text: string, offset: PicturePoint, turned: PicturePoint): P
   const { halfWidth, halfHeight } = calloutHalfBox(text);
   // From the box's middle to its outline, along a unit direction.
   const outline = ([x, y]: PicturePoint) =>
-    Math.min(x === 0 ? Infinity : halfWidth / Math.abs(x), y === 0 ? Infinity : halfHeight / Math.abs(y));
+    Math.min(
+      x === 0 ? Infinity : halfWidth / Math.abs(x),
+      y === 0 ? Infinity : halfHeight / Math.abs(y)
+    );
   const way: PicturePoint = [turned[0] / turnedLength, turned[1] / turnedLength];
   const was = outline([offset[0] / length, offset[1] / length]);
   const now = outline(way);
-  const along = now * Math.min(length / was, 1) + (turnedLength / length) * Math.max(length - was, 0);
+  const along =
+    now * Math.min(length / was, 1) + (turnedLength / length) * Math.max(length - was, 0);
   return [way[0] * along, way[1] * along];
 }
 
@@ -2705,11 +3958,18 @@ function keptBeside(text: string, offset: PicturePoint, turned: PicturePoint): P
  * off. Only a turn that would carry an axis past {@link TEXT_OFFSET_PT_MAX}
  * shortens it, along the same way.
  */
-function carryHungText(annotation: KnownDiagramAnnotation, move: PictureMove): KnownDiagramAnnotation {
+function carryHungText(
+  annotation: KnownDiagramAnnotation,
+  move: PictureMove
+): KnownDiagramAnnotation {
   const { from } = annotation;
   const [dx, dy] = annotation.offsetPt!;
   const carried = withinReach(move.point(from));
-  const moved: KnownDiagramAnnotation = { ...annotation, from: carried, to: [carried[0], carried[1]] };
+  const moved: KnownDiagramAnnotation = {
+    ...annotation,
+    from: carried,
+    to: [carried[0], carried[1]],
+  };
   const length = Math.hypot(dx, dy);
   if (!(length > 0)) return moved;
   const unit = ptInPictureUnits(1);
@@ -2739,7 +3999,10 @@ function carryHungText(annotation: KnownDiagramAnnotation, move: PictureMove): K
  * picture, its radius scaled as the move scales the picture as a whole, its
  * scale kept.
  */
-function carryCloseUp(annotation: KnownDiagramAnnotation, move: PictureMove): KnownDiagramAnnotation {
+function carryCloseUp(
+  annotation: KnownDiagramAnnotation,
+  move: PictureMove
+): KnownDiagramAnnotation {
   const { from, to } = annotation;
   const carried = withinReach(move.point(from));
   const turned = (vector: PicturePoint): PicturePoint => {
@@ -2779,9 +4042,16 @@ function carryEye(annotation: KnownDiagramAnnotation, move: PictureMove): KnownD
     const [x1, y1] = move.point([from[0] + look[0], from[1] + look[1]]);
     turned = [x1 - x0, y1 - y0];
   }
-  const moved: KnownDiagramAnnotation = { ...annotation, from: carried, to: [carried[0], carried[1]] };
+  const moved: KnownDiagramAnnotation = {
+    ...annotation,
+    from: carried,
+    to: [carried[0], carried[1]],
+  };
   if (!(Math.hypot(turned[0], turned[1]) > 0)) return moved;
-  return withGlyphAngle(moved, keptTurn((Math.atan2(turned[1], turned[0]) * 180) / Math.PI, glyphAngle));
+  return withGlyphAngle(
+    moved,
+    keptTurn((Math.atan2(turned[1], turned[0]) * 180) / Math.PI, glyphAngle)
+  );
 }
 
 /** Which way Flip turns a mark over: left to right, or top to bottom. */
@@ -2804,6 +4074,7 @@ export function flipsOver(kind: DiagramAnnotationKind): boolean {
     case 'fold-unfold-arrow':
     case 'pleat-arrow':
     case 'push-arrow':
+    case 'repeat-arrow':
     case 'white-arrow':
     case 'rotate':
     case 'valley-line':
@@ -2827,29 +4098,62 @@ export function flipsOver(kind: DiagramAnnotationKind): boolean {
     case 'oval':
     case 'rectangle':
     case 'x-ray':
+    case 'shade':
       return false;
   }
 }
 
 /**
- * The point Flip turns a mark over about: an arrow's or a line's middle — the
- * middle of its ends, or of its path's nodes and a return's shaped by hand —
- * so it stays where it is, and the middle of the line equal divisions
- * measure; any other mark's anchor, `from`: a right angle's
- * corner, an angle mark's vertex, a callout's point, a close-up's area, a
- * sign's place.
+ * The points Flip turns a mark over about the middle of: an arrow's or a
+ * line's ends, or its path's nodes and a return's shaped by hand, so it stays
+ * where it is, and the ends of the line equal divisions measure; a shade's
+ * corners; any other mark's anchor, `from`: a right angle's corner, an angle
+ * mark's vertex, a callout's point, a close-up's area, a sign's place.
  */
-export function flipCentre(annotation: KnownDiagramAnnotation): PicturePoint {
-  const shape = ANNOTATION_SHAPES[annotation.kind];
-  if (shape !== 'arc' && shape !== 'straight' && shape !== 'path' && shape !== 'line' && shape !== 'divisions') {
-    return annotation.from;
+export function flipPoints(annotation: KnownDiagramAnnotation): readonly PicturePoint[] {
+  switch (ANNOTATION_SHAPES[annotation.kind]) {
+    case 'arc':
+    case 'straight':
+    case 'path':
+    case 'line':
+    case 'divisions':
+      return annotation.path
+        ? [...annotation.path, ...(annotation.back ?? [])].map((node) => node.at)
+        : [annotation.from, annotation.to];
+    case 'polygon':
+      return shadeCorners(annotation);
+    case 'point':
+    case 'corner':
+    case 'callout':
+    case 'angle':
+    case 'close-up':
+    case 'zoom':
+    case 'sight':
+    case 'area':
+    case 'x-ray':
+      return [annotation.from];
   }
-  const points = annotation.path
-    ? [...annotation.path, ...(annotation.back ?? [])].map((node) => node.at)
-    : [annotation.from, annotation.to];
+}
+
+/** The middle of the upright box round `points`. */
+export function middleOf(points: readonly PicturePoint[]): PicturePoint {
   const xs = points.map(([x]) => x);
   const ys = points.map(([, y]) => y);
   return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+}
+
+/** The point Flip turns a mark over about: the middle of its {@link flipPoints}. */
+export function flipCentre(annotation: KnownDiagramAnnotation): PicturePoint {
+  return middleOf(flipPoints(annotation));
+}
+
+/** A picture turned over about `centre`: mirrored left to right (`horizontal`) or top to bottom (`vertical`). */
+export function flipMove([cx, cy]: PicturePoint, axis: FlipAxis): PictureMove {
+  const point =
+    axis === 'horizontal'
+      ? ([x, y]: PicturePoint): PicturePoint => [2 * cx - x, y]
+      : ([x, y]: PicturePoint): PicturePoint => [x, 2 * cy - y];
+  return { point, mirrors: true, turnDeg: 0 };
 }
 
 /**
@@ -2860,14 +4164,12 @@ export function flipCentre(annotation: KnownDiagramAnnotation): PicturePoint {
  * box and a close-up over on the other side of what they mark, a label's
  * words upright. The mark itself for one that does not flip ({@link flipsOver}).
  */
-export function flipAnnotation(annotation: KnownDiagramAnnotation, axis: FlipAxis): KnownDiagramAnnotation {
+export function flipAnnotation(
+  annotation: KnownDiagramAnnotation,
+  axis: FlipAxis
+): KnownDiagramAnnotation {
   if (!flipsOver(annotation.kind)) return annotation;
-  const [cx, cy] = flipCentre(annotation);
-  const point =
-    axis === 'horizontal'
-      ? ([x, y]: PicturePoint): PicturePoint => [2 * cx - x, y]
-      : ([x, y]: PicturePoint): PicturePoint => [x, 2 * cy - y];
-  return carryAnnotation(annotation, { point, mirrors: true, turnDeg: 0 });
+  return carryAnnotation(annotation, flipMove(flipCentre(annotation), axis));
 }
 
 /**

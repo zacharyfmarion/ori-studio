@@ -12,7 +12,8 @@ vi.mock('../runtime', async (importOriginal) => {
   return { ...actual, track: runtime.track };
 });
 
-const { trackFoldSpreadChanged, trackFoldOrderResolved, trackFoldFreeLineSnapChanged } = await import('../trackFold');
+const { trackFoldSpreadChanged, trackFoldOrderResolved, trackFoldFreeLineSnapChanged } =
+  await import('../trackFold');
 const { spreadTracking } = await import('../trackDiagram');
 
 beforeEach(() => {
@@ -27,11 +28,18 @@ it('reports free-line snapping changes as on/off only', () => {
 describe('trackFoldSpreadChanged', () => {
   it('sends a spread turned off as its action and surface alone', () => {
     trackFoldSpreadChanged('spread_off', 'canvas_bar', null);
-    expect(runtime.track).toHaveBeenCalledWith('fold spread changed', { action: 'spread_off', via: 'canvas_bar' });
+    expect(runtime.track).toHaveBeenCalledWith('fold spread changed', {
+      action: 'spread_off',
+      via: 'canvas_bar',
+    });
   });
 
   it('sends a depth spread as its kind, direction and bucketed amount', () => {
-    trackFoldSpreadChanged('spread_direction', 'step_pane', { kind: 'depth', amount: 0.06, toward: 'down-right' });
+    trackFoldSpreadChanged('spread_direction', 'step_pane', {
+      kind: 'depth',
+      amount: 0.06,
+      toward: 'down-right',
+    });
     expect(runtime.track).toHaveBeenCalledWith('fold spread changed', {
       action: 'spread_direction',
       via: 'step_pane',
@@ -42,7 +50,13 @@ describe('trackFoldSpreadChanged', () => {
   });
 
   it('sends an affine spread with its layer held still, and its skew and axis bucketed', () => {
-    trackFoldSpreadChanged('spread_on', 'step_pane', { kind: 'affine', amount: 0.03, keep: 'top', skew: 1, axisDeg: 81 });
+    trackFoldSpreadChanged('spread_on', 'step_pane', {
+      kind: 'affine',
+      amount: 0.03,
+      keep: 'top',
+      skew: 1,
+      axisDeg: 81,
+    });
     const [, properties] = runtime.track.mock.calls[0]!;
     expect(properties).toEqual({
       action: 'spread_on',
@@ -53,7 +67,11 @@ describe('trackFoldSpreadChanged', () => {
       spread_skew_bucket: '>99',
       spread_axis_bucket: '<=90',
     });
-    expect(Object.values(properties as Record<string, unknown>).every((value) => typeof value === 'string')).toBe(true);
+    expect(
+      Object.values(properties as Record<string, unknown>).every(
+        (value) => typeof value === 'string'
+      )
+    ).toBe(true);
   });
 
   it('names a spread’s direction as the events spell one', () => {

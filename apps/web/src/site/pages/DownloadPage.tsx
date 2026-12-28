@@ -57,7 +57,11 @@ export function DownloadPage() {
           )}
         </SiteArticleHead>
 
-        <SiteSection id="download-builds" title={t('site:download.builds.title', 'Every build')} wide>
+        <SiteSection
+          id="download-builds"
+          title={t('site:download.builds.title', 'Every build')}
+          wide
+        >
           <p>
             {t(
               'site:download.builds.lead',
@@ -82,9 +86,7 @@ export function DownloadPage() {
               )}
             </dd>
             <dt>{t('site:download.which.windowsTerm', 'Windows')}</dt>
-            <dd>
-              {t('site:download.which.windowsBody', 'One installer, for 64-bit Windows.')}
-            </dd>
+            <dd>{t('site:download.which.windowsBody', 'One installer, for 64-bit Windows.')}</dd>
             <dt>{t('site:download.which.linuxTerm', 'Linux')}</dt>
             <dd>
               {t(

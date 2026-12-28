@@ -114,7 +114,9 @@ describe.skipIf(!available)('the mirror fan over the local archive', () => {
         if (!a || !b) throw new Error(`${label}: edge ${edge.u}-${edge.v} lost a node`);
         const drawn = Math.hypot(a[0] - b[0], a[1] - b[1]);
         if (!Number.isFinite(drawn) || Math.abs(drawn - (edge.length ?? 1)) > 1e-9 * scale) {
-          throw new Error(`${label}: edge ${edge.u}-${edge.v} drawn at ${drawn}, not ${edge.length}`);
+          throw new Error(
+            `${label}: edge ${edge.u}-${edge.v} drawn at ${drawn}, not ${edge.length}`
+          );
         }
       }
       // The mirror, exact everywhere it is promised.
@@ -124,7 +126,11 @@ describe.skipIf(!available)('the mirror fan over the local archive', () => {
         if (partner === undefined) throw new Error(`${label}: σ undefined for ${id}`);
         if (underTilt(layout, tilted, id)) continue;
         const image = layout.positions.get(partner);
-        if (!image || Math.abs(image[0] + x) > 1e-9 * scale || Math.abs(image[1] - y) > 1e-9 * scale) {
+        if (
+          !image ||
+          Math.abs(image[0] + x) > 1e-9 * scale ||
+          Math.abs(image[1] - y) > 1e-9 * scale
+        ) {
           throw new Error(`${label}: ${id} and σ${id}=${partner} are not reflections`);
         }
       }

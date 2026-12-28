@@ -55,7 +55,12 @@ export interface FoldSessionEngine {
    * known from now on. Returns a withdrawal that releases it at once, for a
    * commit that did not happen.
    */
-  adopt(parent: FoldEngineStateHandle, step: FoldEngineStepInput, landed: FoldAdoptedState, ticket: number): () => void;
+  adopt(
+    parent: FoldEngineStateHandle,
+    step: FoldEngineStepInput,
+    landed: FoldAdoptedState,
+    ticket: number
+  ): () => void;
   /** Release the states offered before replay `ticket` started that it did not take. */
   releaseUnadopted(ticket: number): void;
   /** Release a state the session landed itself — a preview — through the port's batch. */
@@ -73,14 +78,21 @@ export function foldStepInputKey({ op, choices }: FoldEngineStepInput): string {
   return canonicalJson({ op: normalizeFoldLandingOp(op), choices });
 }
 
-/** Which step from which parent. */
-function adoptionKey(parent: FoldEngineStateHandle, step: FoldEngineStepInput): string {
+/**
+ * Which step from which parent: the slot an adoption takes. A second offer
+ * for one slot replaces the first and releases its state, so a caller
+ * offering several states at once (an insert's refold) offers one per slot.
+ */
+export function foldAdoptionKey(parent: FoldEngineStateHandle, step: FoldEngineStepInput): string {
   return `${parent.generation}:${parent.id}:${foldStepInputKey(step)}`;
 }
 
 const handleKey = (state: FoldEngineStateHandle) => `${state.generation}:${state.id}`;
 
-export function createFoldSessionEngine(source: FoldEngineSource, engineVersion: number): FoldSessionEngine {
+export function createFoldSessionEngine(
+  source: FoldEngineSource,
+  engineVersion: number
+): FoldSessionEngine {
   const details = new Map<string, FoldStateDetails>();
   const adoptions = new Map<string, { landed: FoldAdoptedState; ticket: number }>();
 
@@ -104,15 +116,21 @@ export function createFoldSessionEngine(source: FoldEngineSource, engineVersion:
     async step(state, op, choices) {
       const generation = source.generation();
       const answer = await source.step(state, op, choices);
-      if (answer.status === 'ok') details.set(handleKey({ generation, id: answer.state }), foldStateDetailsOf(answer));
+      if (answer.status === 'ok')
+        details.set(handleKey({ generation, id: answer.state }), foldStateDetailsOf(answer));
       return answer;
     },
-    ...(source.returnTo ? { async returnTo(current: number, target: number, history: readonly number[]) {
-      const generation = source.generation();
-      const answer = await source.returnTo!(current, target, history);
-      if (answer.status === 'ok') details.set(handleKey({ generation, id: answer.state }), foldStateDetailsOf(answer));
-      return answer;
-    } } : {}),
+    ...(source.returnTo
+      ? {
+          async returnTo(current: number, target: number, history: readonly number[]) {
+            const generation = source.generation();
+            const answer = await source.returnTo!(current, target, history);
+            if (answer.status === 'ok')
+              details.set(handleKey({ generation, id: answer.state }), foldStateDetailsOf(answer));
+            return answer;
+          },
+        }
+      : {}),
     release: (states) => source.release(states),
   };
   const inner = createFoldEnginePort(keeping, engineVersion);
@@ -126,17 +144,21 @@ export function createFoldSessionEngine(source: FoldEngineSource, engineVersion:
     engineVersion: inner.engineVersion,
     sheet: (paper) => inner.sheet(paper),
     step(parent, step) {
-      const key = adoptionKey(parent, step);
+      const key = foldAdoptionKey(parent, step);
       const offered = adoptions.get(key);
       if (!offered) return inner.step(parent, step);
       adoptions.delete(key);
       const { state, fingerprint, details: known } = offered.landed;
       details.set(handleKey(state), known);
-      const adopted: FoldEngineOutcome<FoldEngineStateHandle> = { landed: true, state, fingerprint };
+      const adopted: FoldEngineOutcome<FoldEngineStateHandle> = {
+        landed: true,
+        state,
+        fingerprint,
+      };
       return Promise.resolve(adopted);
     },
     returnTo(parent, target, history, step) {
-      const key = adoptionKey(parent, step);
+      const key = foldAdoptionKey(parent, step);
       const offered = adoptions.get(key);
       if (!offered) return inner.returnTo!(parent, target, history, step);
       adoptions.delete(key);
@@ -153,7 +175,7 @@ export function createFoldSessionEngine(source: FoldEngineSource, engineVersion:
     details: (state) => details.get(handleKey(state)),
 
     adopt(parent, step, landed, ticket) {
-      const key = adoptionKey(parent, step);
+      const key = foldAdoptionKey(parent, step);
       const replaced = adoptions.get(key);
       adoptions.set(key, { landed, ticket });
       // Known now, for a step shown at this state before the replay adopts it.

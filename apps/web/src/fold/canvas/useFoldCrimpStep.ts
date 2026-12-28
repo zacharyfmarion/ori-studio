@@ -1,13 +1,30 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { trackFoldChoiceOffered } from '../../analytics';
-import type { FoldChoices, FoldCompletionChoice, FoldCrimpKind, FoldCrimpOp } from '../document/foldSequenceDocument';
+import type {
+  FoldChoices,
+  FoldCompletionChoice,
+  FoldCrimpKind,
+  FoldCrimpOp,
+} from '../document/foldSequenceDocument';
 import type { FoldCrimpAnalysed } from '../engine/foldEngineCrimpTuckWire';
-import type { FoldAxiomCandidate, FoldEngineRefused } from '../engine/foldEngineWire';
+import type { FoldAxiomCandidate, FoldEngineRefused, FoldFlap } from '../engine/foldEngineWire';
 import type { FoldSessionSurface } from '../session/useFoldSession';
-import { buildCrimpStep, crimpKindToFold, crimpLines, type FoldCrimpLines } from '../tools/crimp/crimpStep';
+import {
+  buildCrimpStep,
+  crimpKindToFold,
+  crimpLines,
+  type FoldCrimpLines,
+} from '../tools/crimp/crimpStep';
 import type { FoldStepBuild } from '../tools/foldStepBuilder';
 import type { FoldSeededToolState } from '../tools/foldToolState';
-import { chosenAt, reverseOpenWays, type FoldReverseOpenWay, type FoldReverseWays } from '../tools/reverse/reverseStep';
+import {
+  chosenAt,
+  lockedFlaps,
+  reverseLandingWays,
+  type FoldReverseOpenWay,
+  type FoldReverseTip,
+  type FoldReverseWays,
+} from '../tools/reverse/reverseStep';
 import type { FoldPickIndex } from './foldPicking';
 import { useFoldCompoundAsk, useFoldCompoundOrders } from './useFoldCompoundAsk';
 
@@ -19,9 +36,13 @@ export interface FoldCrimpPreview {
   kind: FoldCrimpKind;
   /** The kinds that land; empty while unknown, or while neither does. */
   kinds: readonly FoldCrimpKind[];
-  /** The ways the tip opens at ℓ1, when a flap has a choice; the one taken. */
+  /** The ways the tip opens at ℓ1 that land, when a flap has a choice (`reverseLandingWays`); the one taken. */
   ways: FoldReverseWays;
   way: FoldReverseOpenWay | null;
+  /** The engine's answer for the tip at ℓ1 with no opening named, which the ways are listed from. */
+  tip?: FoldReverseTip | null;
+  /** The tip's flaps it cannot be crimped without, which the window keeps picked. */
+  locked?: readonly FoldFlap[];
   /** The orders the kind leaves, when it leaves several; the one taken. */
   orders: readonly FoldCompletionChoice[];
   order: FoldCompletionChoice | null;
@@ -68,7 +89,17 @@ export function useFoldCrimpStep(
   const located = useMemo<FoldStepBuild>(() => {
     if (!enabled || !index) return { status: 'unlocated' };
     return buildCrimpStep(
-      { lineMode, secondLineMode, picks, candidate, swapped, seed, kind: 'inside', openings: [], completion: null },
+      {
+        lineMode,
+        secondLineMode,
+        picks,
+        candidate,
+        swapped,
+        seed,
+        kind: 'inside',
+        openings: [],
+        completion: null,
+      },
       index
     );
   }, [enabled, index, lineMode, secondLineMode, picks, candidate, swapped, seed]);
@@ -76,7 +107,17 @@ export function useFoldCrimpStep(
     () =>
       enabled && index
         ? crimpLines(
-            { lineMode, secondLineMode, picks, candidate, swapped, seed, kind: 'inside', openings: [], completion: null },
+            {
+              lineMode,
+              secondLineMode,
+              picks,
+              candidate,
+              swapped,
+              seed,
+              kind: 'inside',
+              openings: [],
+              completion: null,
+            },
             index
           )
         : NO_LINES,
@@ -90,7 +131,18 @@ export function useFoldCrimpStep(
         : { op: located.op, ...(located.choices ? { choices: located.choices } : {}) };
   const first = useFoldCompoundAsk(session, stateKey, tip, 'crimp', 'fold:crimp');
   const described = first?.asked ?? null;
-  const ways = useMemo(() => (described ? reverseOpenWays(described.analysis.tip) : []), [described]);
+  const tipAnswer = useMemo<FoldReverseTip | null>(
+    () =>
+      described ? { analysis: described.analysis.tip, landings: described.landings ?? null } : null,
+    [described]
+  );
+  // Only the ways that land as the kind asked for — either, on Automatic.
+  const requested = compound.reverseKind;
+  const ways = useMemo(
+    () => (tipAnswer ? reverseLandingWays(tipAnswer, requested) : []),
+    [tipAnswer, requested]
+  );
+  const locked = useMemo(() => lockedFlaps(tipAnswer), [tipAnswer]);
   const way = chosenAt(ways, compound.opening);
   // With a flap's opening chosen, the kinds are that opening's.
   const opened = useMemo(
@@ -110,7 +162,10 @@ export function useFoldCrimpStep(
   const unordered = useMemo(() => {
     if (!tip || !lands) return null;
     const choices: FoldChoices = { ...tip.choices, ...(way ? { opening: way.stored } : {}) };
-    return { op: { ...tip.op, crimp: kind }, ...(Object.keys(choices).length > 0 ? { choices } : {}) };
+    return {
+      op: { ...tip.op, crimp: kind },
+      ...(Object.keys(choices).length > 0 ? { choices } : {}),
+    };
     // The tip is rebuilt on every render; its identity is the located build's, or the fix's.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [located, fixed, lands, kind, way]);
@@ -119,7 +174,10 @@ export function useFoldCrimpStep(
   const order = chosenAt(orders, compound.order);
 
   // Each choice offered is counted once, by the tip it was offered for.
-  const offered = useRef<{ opening: string | null; order: string | null }>({ opening: null, order: null });
+  const offered = useRef<{ opening: string | null; order: string | null }>({
+    opening: null,
+    order: null,
+  });
   const tipKey = first?.key ?? null;
   const ordersKey = listed?.key ?? null;
   useEffect(() => {
@@ -143,7 +201,17 @@ export function useFoldCrimpStep(
     // stay on show and its preview says the same refusal.
     if ((!asked && !refusedTip) || listing) return { status: 'unlocated' };
     const built = buildCrimpStep(
-      { lineMode, secondLineMode, picks, candidate, swapped, seed, kind, openings: way?.stored ?? [], completion: order },
+      {
+        lineMode,
+        secondLineMode,
+        picks,
+        candidate,
+        swapped,
+        seed,
+        kind,
+        openings: way?.stored ?? [],
+        completion: order,
+      },
       index
     );
     if (!fixed || built.status !== 'built' || built.op.kind !== 'crimp') return built;
@@ -160,12 +228,28 @@ export function useFoldCrimpStep(
       ...(Object.keys(choices).length > 0 ? { choices } : {}),
       via: fixed.line.via,
     };
-  }, [located, index, asked, refusedTip, listing, fixed, lineMode, secondLineMode, picks, candidate, swapped, seed, kind, way, order]);
+  }, [
+    located,
+    index,
+    asked,
+    refusedTip,
+    listing,
+    fixed,
+    lineMode,
+    secondLineMode,
+    picks,
+    candidate,
+    swapped,
+    seed,
+    kind,
+    way,
+    order,
+  ]);
 
   if (!enabled) return { build: { status: 'unlocated' }, crimp: null, refused: null };
   return {
     build,
-    crimp: { asked, kind, kinds, ways, way, orders, order, lines },
+    crimp: { asked, kind, kinds, ways, way, orders, order, lines, tip: tipAnswer, locked },
     refused: refusedTip,
   };
 }

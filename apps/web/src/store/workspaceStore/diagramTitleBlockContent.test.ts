@@ -37,7 +37,15 @@ const NEW_CONTENT = {
 const JA_BUNDLE = {
   diagram: {
     titleBlock: {
-      default: { title: 'タイトルを追加', subtitle: '折り紙の図', author: '作者', authorName: 'お名前', steps: '工程数', recommendedPaper: '推奨用紙', paperSize: '15 cm × 15 cm' },
+      default: {
+        title: 'タイトルを追加',
+        subtitle: '折り紙の図',
+        author: '作者',
+        authorName: 'お名前',
+        steps: '工程数',
+        recommendedPaper: '推奨用紙',
+        paperSize: '15 cm × 15 cm',
+      },
     },
   },
 };
@@ -77,13 +85,7 @@ describe('a new diagram’s title block', () => {
   });
 
   it('is written in the app’s language', async () => {
-    i18n.addResourceBundle(
-      'ja',
-      'panels',
-      JA_BUNDLE,
-      true,
-      true
-    );
+    i18n.addResourceBundle('ja', 'panels', JA_BUNDLE, true, true);
     await i18n.changeLanguage('ja');
     state().addDiagramStep();
     expect(state().diagram!.title).toBe('タイトルを追加');
@@ -99,9 +101,13 @@ describe('a new diagram’s title block', () => {
 
   it('is the author’s from then on: edited as any title block’s is', () => {
     state().setDiagramTitle('Crane');
-    expect(state().setDiagramTitleBlockContent({ credits: { op: 'set', at: 0, value: 'Traditional' } })).toBe(true);
+    expect(
+      state().setDiagramTitleBlockContent({ credits: { op: 'set', at: 0, value: 'Traditional' } })
+    ).toBe(true);
     expect(state().setDiagramTitleBlockContent({ subtitle: '' })).toBe(true);
-    expect(state().diagram!.titleBlockContent).toEqual({ credits: [{ label: 'Author', value: 'Traditional' }, ...NEW_CONTENT.credits.slice(1)] });
+    expect(state().diagram!.titleBlockContent).toEqual({
+      credits: [{ label: 'Author', value: 'Traditional' }, ...NEW_CONTENT.credits.slice(1)],
+    });
   });
 
   it('is never given to a diagram from a file, which says what it has', () => {
@@ -127,15 +133,19 @@ describe('setDiagramTitleBlockShown, the block’s toggle', () => {
       ...cpStep(`s${index}`),
       ...(index === 9 ? { pageSteps: 11 } : index === 20 ? { pageSteps: 9 } : {}),
     }));
-    const document = setPageSetup(insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), steps, 0), {
-      layout: 'flow',
-      stepsPerPage: 9,
-      titleBlock: PAGE_SETTINGS.titleBlock.legacy,
-    });
+    const document = setPageSetup(
+      insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), steps, 0),
+      {
+        layout: 'flow',
+        stepsPerPage: 9,
+        titleBlock: PAGE_SETTINGS.titleBlock.legacy,
+      }
+    );
     state().installDiagram({ document, readOnly: false, raw: {} });
     return document;
   }
-  const counts = () => paginate(stepsOf(state().diagram!), state().diagram!.page).map((page) => page.steps.length);
+  const counts = () =>
+    paginate(stepsOf(state().diagram!), state().diagram!.page).map((page) => page.steps.length);
 
   it('turns the crane’s block on as a new diagram’s — today’s height, the subtitle and three credits — in one undo step (Zach, 2026-10-15)', () => {
     const saved = crane();
@@ -157,13 +167,7 @@ describe('setDiagramTitleBlockShown, the block’s toggle', () => {
   });
 
   it('writes the words in the app’s language, and keeps its height and its words when turned off', async () => {
-    i18n.addResourceBundle(
-      'ja',
-      'panels',
-      JA_BUNDLE,
-      true,
-      true
-    );
+    i18n.addResourceBundle('ja', 'panels', JA_BUNDLE, true, true);
     await i18n.changeLanguage('ja');
     crane();
     state().setDiagramTitleBlockShown(true);
@@ -174,7 +178,10 @@ describe('setDiagramTitleBlockShown, the block’s toggle', () => {
       { label: '推奨用紙', value: '15 cm × 15 cm' },
     ]);
     expect(state().setDiagramTitleBlockShown(false)).toBe(true);
-    expect(state().diagram!.page.titleBlock).toEqual({ ...PAGE_SETTINGS.titleBlock.default, enabled: false });
+    expect(state().diagram!.page.titleBlock).toEqual({
+      ...PAGE_SETTINGS.titleBlock.default,
+      enabled: false,
+    });
     expect(state().diagram!.titleBlockContent).toBe(content);
     expect(counts()).toEqual([9, 11, 8]);
   });
@@ -218,7 +225,8 @@ describe('setDiagramTitleBlockContent, every part of the header', () => {
 
   it('edits the credits one undo step at a time — added, named, valued, made live and back, removed — each taken back exactly', () => {
     const installed = install();
-    const set = (edit: DiagramTitleBlockCreditEdit) => state().setDiagramTitleBlockContent({ credits: edit });
+    const set = (edit: DiagramTitleBlockCreditEdit) =>
+      state().setDiagramTitleBlockContent({ credits: edit });
     const seen: (DiagramDocument | null)[] = [state().diagram];
     const step = (ok: boolean) => {
       expect(ok).toBe(true);
@@ -286,7 +294,9 @@ describe('setDiagramTitleBlockContent, every part of the header', () => {
     expect(state().setDiagramTitleBlockContent({ modelSize: 0.75 })).toBe(true);
     expect(state().setDiagramTitleBlockContent({ patternSize: 0.5 })).toBe(true);
     expect(content()).toEqual({ modelSize: 0.75, patternSize: 0.5 });
-    expect(state().setDiagramTitleBlockContent({ modelSize: 'default', patternSize: 0.79 })).toBe(true);
+    expect(state().setDiagramTitleBlockContent({ modelSize: 'default', patternSize: 0.79 })).toBe(
+      true
+    );
     expect(content()).toBeUndefined();
     expect(undoSteps()).toBe(3);
     // The default where nothing is said: nothing to record.
@@ -297,8 +307,12 @@ describe('setDiagramTitleBlockContent, every part of the header', () => {
   it('sets the band’s colour, a pick one undo step, and puts it back on the paper’s (Zach, 2026-10-15)', () => {
     install();
     // A pick writes as it settles, each write in its session: one undo step.
-    expect(state().setDiagramTitleBlockContent({ bandColor: '#2a4d8f' }, { session: -7 })).toBe(true);
-    expect(state().setDiagramTitleBlockContent({ bandColor: '#3b5ea0' }, { session: -7 })).toBe(true);
+    expect(state().setDiagramTitleBlockContent({ bandColor: '#2a4d8f' }, { session: -7 })).toBe(
+      true
+    );
+    expect(state().setDiagramTitleBlockContent({ bandColor: '#3b5ea0' }, { session: -7 })).toBe(
+      true
+    );
     expect(content()).toEqual({ bandColor: '#3b5ea0' });
     expect(undoSteps()).toBe(1);
     // One that is no colour changes nothing; Reset is the paper's colour again, a step of its own.
@@ -325,7 +339,9 @@ describe('setDiagramTitleBlockContent, every part of the header', () => {
     install();
     const loadId = state().diagramLoadId;
     install();
-    expect(state().setDiagramTitleBlockContent({ credits: { op: 'add' } }, { loadId, session: 21 })).toBe(false);
+    expect(
+      state().setDiagramTitleBlockContent({ credits: { op: 'add' } }, { loadId, session: 21 })
+    ).toBe(false);
     expect(content()).toBeUndefined();
   });
 
@@ -335,7 +351,9 @@ describe('setDiagramTitleBlockContent, every part of the header', () => {
     // The Page pane's Title field, at each pause: one step. The subtitle's sitting is another.
     expect(state().setDiagramTitle('Swa', { loadId, session: 31 })).toBe(true);
     expect(state().setDiagramTitle('Swan', { loadId, session: 31 })).toBe(true);
-    expect(state().setDiagramTitleBlockContent({ subtitle: 'Traditional' }, { loadId, session: 32 })).toBe(true);
+    expect(
+      state().setDiagramTitleBlockContent({ subtitle: 'Traditional' }, { loadId, session: 32 })
+    ).toBe(true);
     expect(undoSteps()).toBe(2);
     state().undoDiagram();
     expect(state().diagram!.title).toBe('Swan');

@@ -34,7 +34,12 @@ import type {
   OristudioCpActionId,
 } from '../../lib/oristudioCpActions';
 import type { OristudioCpOperationId } from '../../lib/oristudioCpCommands';
-import { CP_TOOLBAR_FAVORITE_LIMIT, cpFavoriteToolActions, useCpToolFavorites } from './cpToolFavorites';
+import type { CpToolFilter } from './cpRailActions';
+import {
+  CP_TOOLBAR_FAVORITE_LIMIT,
+  cpFavoriteToolActions,
+  useCpToolFavorites,
+} from './cpToolFavorites';
 import { CpToolGlyph } from './cpToolGlyph';
 
 export function useCpFavoriteToolbarGroup({
@@ -42,6 +47,7 @@ export function useCpFavoriteToolbarGroup({
   activeActionId,
   activeOperationId,
   onSelectAction,
+  offers,
 }: {
   /** False everywhere but the phone layout, where the rail is absent. */
   enabled: boolean;
@@ -53,6 +59,12 @@ export function useCpFavoriteToolbarGroup({
    */
   activeOperationId: OristudioCpOperationId | null;
   onSelectAction: (action: OristudioCpActionDefinition) => void;
+  /**
+   * The tools this screen has; all of them without it. The bar is the first five
+   * of those, so a favorite the screen lacks leaves its place to the next. One
+   * function for as long as the screen lives, or the memo below is lost.
+   */
+  offers?: CpToolFilter;
 }): ViewportToolbarGroupSpec | null {
   const { t } = useTranslation();
   // `ids` is the dependency, not the resolved actions: the store hands back the
@@ -63,7 +75,7 @@ export function useCpFavoriteToolbarGroup({
 
   return useMemo(() => {
     if (!enabled) return null;
-    const shown = cpFavoriteToolActions(ids).slice(0, CP_TOOLBAR_FAVORITE_LIMIT);
+    const shown = cpFavoriteToolActions(ids, offers).slice(0, CP_TOOLBAR_FAVORITE_LIMIT);
     if (shown.length === 0) return null;
     return {
       id: 'cp-favorites',
@@ -71,11 +83,13 @@ export function useCpFavoriteToolbarGroup({
         kind: 'action' as const,
         id: `favorite-${action.id}`,
         label: cpActionLabel(t, action),
-        icon: <CpToolGlyph
-          action={action}
-          glyphOperationId={activeActionId === action.id ? activeOperationId : null}
-          size={14}
-        />,
+        icon: (
+          <CpToolGlyph
+            action={action}
+            glyphOperationId={activeActionId === action.id ? activeOperationId : null}
+            size={14}
+          />
+        ),
         // Renders pressed inline, which is the only place a phone says which
         // tool is armed now that the rail is gone. The Tools pill says it too,
         // but that is off to the side and shows one glyph rather than a set.
@@ -85,5 +99,5 @@ export function useCpFavoriteToolbarGroup({
         pinned: true,
       })),
     };
-  }, [enabled, ids, activeActionId, activeOperationId, onSelectAction, t]);
+  }, [enabled, ids, activeActionId, activeOperationId, onSelectAction, offers, t]);
 }

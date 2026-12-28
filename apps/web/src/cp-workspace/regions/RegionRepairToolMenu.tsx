@@ -81,13 +81,7 @@ export function RegionRepairToolMenu() {
         icon={<Pencil size={14} />}
         isActive={armed}
       />
-      <MenuContent
-        side="bottom"
-        align="start"
-        sideOffset={6}
-        collisionPadding={8}
-        loop
-      >
+      <MenuContent side="bottom" align="start" sideOffset={6} collisionPadding={8} loop>
         {tools.map((action) => (
           <MenuCheckboxItem
             key={action.id}

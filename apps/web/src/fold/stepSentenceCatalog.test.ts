@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { TFunction } from 'i18next';
 import type { FoldLayerScope } from './stepSentence';
 import {
+  chosenLayersPrecreaseSentence,
   crimpSentence,
   plainFoldSentence,
   reverseFoldSentence,
@@ -25,13 +26,13 @@ function recorder(): { t: TFunction; last: () => Call } {
   let call: Call | null = null;
   const t = ((key: string, second?: unknown, third?: unknown) => {
     const options = (typeof second === 'object' && second !== null ? second : third) as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     const defaults: Record<string, string> = {};
     const values: Record<string, unknown> = {};
     if (typeof second === 'string') defaults.default = second;
     for (const [name, value] of Object.entries(options ?? {})) {
-      if (name.startsWith('defaultValue_')) defaults[name.slice('defaultValue_'.length)] = String(value);
+      if (name.startsWith('defaultValue_'))
+        defaults[name.slice('defaultValue_'.length)] = String(value);
       else values[name] = value;
     }
     call = { key, defaults, values };
@@ -61,7 +62,10 @@ const SIDES: Record<PlainFoldSentenceOp, string> = {
   valleyPrecrease: 'top',
   mountainPrecrease: 'bottom',
 };
-const LINES: Record<SentenceLine, { clause: string; names: readonly (keyof SentenceClause['names'])[] }> = {
+const LINES: Record<
+  SentenceLine,
+  { clause: string; names: readonly (keyof SentenceClause['names'])[] }
+> = {
   free: { clause: ' along the line drawn', names: [] },
   crease: { clause: ' along the existing crease', names: [] },
   o1: { clause: ' along the line joining {{a}} and {{b}}', names: ['a', 'b'] },
@@ -88,7 +92,8 @@ describe('the plain-fold sentence catalog', () => {
         const expectedNames = Object.fromEntries(names.map((name) => [name, NAMES[name]]));
         const context = `${op}.${line}`;
         const { t, last } = recorder();
-        const sentence = (scope: FoldLayerScope) => plainFoldSentence(t, op, { line, names: NAMES }, scope);
+        const sentence = (scope: FoldLayerScope) =>
+          plainFoldSentence(t, op, { line, names: NAMES }, scope);
 
         sentence({ kind: 'all' });
         expect(last(), context).toEqual({
@@ -122,12 +127,37 @@ describe('the plain-fold sentence catalog', () => {
     expect(keys.size).toBe(OPS.length * LINE_KEYS.length * 3);
   });
 
+  it('names a precrease’s chosen layers as layers, one key per direction × line, never as flaps', () => {
+    const keys = new Set<string>();
+    for (const direction of ['valley', 'mountain'] as const) {
+      const op = direction === 'valley' ? 'valleyPrecrease' : 'mountainPrecrease';
+      for (const line of LINE_KEYS) {
+        const { clause, names } = LINES[line];
+        const base = `${VERBS[op]}${clause}`;
+        const { t, last } = recorder();
+        chosenLayersPrecreaseSentence(t, direction, { line, names: NAMES }, 2);
+        expect(last(), `${op}.${line}`).toEqual({
+          key: `panels:fold.sentence.${op}.${line}.layers`,
+          defaults: {
+            one: `${base}, creasing only the layer shown.`,
+            other: `${base}, creasing only the {{count}} layers shown.`,
+          },
+          values: { ...Object.fromEntries(names.map((name) => [name, NAMES[name]])), count: 2 },
+        });
+        keys.add(last().key);
+      }
+    }
+    expect(keys.size).toBe(2 * LINE_KEYS.length);
+  });
+
   it('passes every name its sentence reads, and only those', () => {
     for (const op of OPS) {
       for (const line of LINE_KEYS) {
         const { t, last } = recorder();
         plainFoldSentence(t, op, { line, names: NAMES }, { kind: 'all' });
-        const read = [...(last().defaults.default ?? '').matchAll(/\{\{(\w+)\}\}/g)].map((match) => match[1]);
+        const read = [...(last().defaults.default ?? '').matchAll(/\{\{(\w+)\}\}/g)].map(
+          (match) => match[1]
+        );
         expect(new Set(read), `${op}.${line}`).toEqual(new Set(Object.keys(last().values)));
       }
     }
@@ -150,7 +180,8 @@ describe('the reverse fold’s sentences', () => {
         const expectedNames = Object.fromEntries(names.map((name) => [name, NAMES[name]]));
         const key = `panels:fold.sentence.${kind}Reverse.${keyed}`;
         const { t, last } = recorder();
-        const sentence = (scope: FoldLayerScope) => reverseFoldSentence(t, kind, { line, names: NAMES }, scope);
+        const sentence = (scope: FoldLayerScope) =>
+          reverseFoldSentence(t, kind, { line, names: NAMES }, scope);
 
         sentence({ kind: 'all' });
         expect(last(), `${kind}.${line}`).toEqual({
@@ -201,7 +232,8 @@ describe('the crimp’s sentences', () => {
           const key = `panels:fold.sentence.crimp.${kind}.${keyed}.${second}`;
           const expectedNames = Object.fromEntries(names.map((name) => [name, NAMES[name]]));
           const { t, last } = recorder();
-          const sentence = (scope: FoldLayerScope) => crimpSentence(t, kind, { line, names: NAMES }, second, scope);
+          const sentence = (scope: FoldLayerScope) =>
+            crimpSentence(t, kind, { line, names: NAMES }, second, scope);
 
           sentence({ kind: 'all' });
           expect(last(), `${kind}.${line}.${second}`).toEqual({
@@ -227,7 +259,8 @@ describe('the crimp’s sentences', () => {
             },
             values: { ...expectedNames, count: 1 },
           });
-          for (const scope of ['all', 'depth', 'flaps']) keys.add(`${kind}.${keyed}.${second}.${scope}`);
+          for (const scope of ['all', 'depth', 'flaps'])
+            keys.add(`${kind}.${keyed}.${second}.${scope}`);
         }
       }
     }

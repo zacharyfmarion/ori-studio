@@ -3710,6 +3710,33 @@ spikes are answered below, and five items changed shape on contact and say so.
       original list had no row for: two creases leaving one slot for two different
       slots (unary), and four slots all distinct (settled by geometry, so an
       interleaving there is a crossing no order repairs)
+- [x] **[corrected after merge — an unfolded crease is a chord too, and the table
+      had no row for it.]** A crease at 0° lays its two faces in one plane on
+      opposite sides of its line, so it is a chord between two opposite slots,
+      exactly as a face the line crosses is. Two chords on one diameter nest only
+      when the order agrees on both sides of the line, and the generator read them
+      as nesting whatever the order: `pierce_constraint` set no rule for an
+      unfolded crease through a face of its plane, and `coupled` returned early
+      for two unfolded creases on one line in one plane, on the belief that a
+      shipped quadruple reached them (none does — the shipped quadruple is two
+      flat folds in one slot). Both now emit a coupling, over three faces
+      (`check_triple`: the crossed face does not lie between the crease's two) and
+      over four (the cross-plane coupling's condition, read in one plane), each
+      with a merged subface and a cut keyed by the side of the line. Flat-Folder
+      calls both tortilla-tortilla (`ExF_fill_BT`, `ExE_fill_BT`). Found by the
+      Fold 3D folds Phase 0 spike, where Edit's own search stacked paper through
+      paper along a 0° crease on 658 of 4,083 sampled states. The same campaign
+      re-run with the fix (`exit4_edits_own_fold_of_the_states_made`, spike at
+      `1cb7de18a`) refuses **0 of 4,084**, and Fold's own orders satisfy the new
+      rules on all 4,089 states, so the rules are not stricter than the paper.
+      One of the five `SearchExhausted` states shared the cause and now orders in
+      0.9 s instead of exhausting at 20 s; the other four are one 64-face state
+      raised to four angles, carry no 0° coupling, and still exhaust — a separate
+      search problem. Pinned by three shapes in `tests/folding3d_order.rs` — a
+      flap over an open crease, a tube cut lengthwise, a three-layer accordion
+      with two open creases on one line — that fail without it. The corpus holds
+      no 0° crease at all, so none of its numbers move and none of them could
+      have caught it
 - [x] `validate_initial_hierarchy` propagating `infer_above`'s error, called before
       any table is built and so before role assignment can inherit the tie-break.
       **[extended]** The refusal names both rules and both creases, because a bare

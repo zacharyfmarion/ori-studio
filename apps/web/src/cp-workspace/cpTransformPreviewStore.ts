@@ -70,5 +70,9 @@ export const cpTransformPreviewStore = {
  * with them; the re-layout is the work, not an artefact of doing it in React.
  */
 export function useCpTransformPreview(): CpTransformPreview | null {
-  return useSyncExternalStore(cpTransformPreviewStore.subscribe, cpTransformPreviewStore.get, () => null);
+  return useSyncExternalStore(
+    cpTransformPreviewStore.subscribe,
+    cpTransformPreviewStore.get,
+    () => null
+  );
 }

@@ -1,29 +1,39 @@
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { BookOpen, FileText, Images, Printer, Scissors } from 'lucide-react';
-import { STEP_FILE_DPIS, type DiagramExportSettings } from '../../diagram/export/diagramExportSettings';
+import { Printer, Scissors } from 'lucide-react';
+import {
+  STEP_FILE_DPIS,
+  type DiagramExportSettings,
+} from '../../diagram/export/diagramExportSettings';
 import { PRINT_SHOP_BLEED_MM } from '../../diagram/export/diagramPdf';
+import {
+  pickedStepFileNumber,
+  stepFileNumber,
+  stepFileNumberChoices,
+} from '../../diagram/export/stepFileNumber';
 import { STEP_FILE_MM_RANGE } from '../../diagram/export/stepFiles';
 import type { DiagramExportBinding } from '../../diagram/export/useDiagramExport';
 import type { DiagramPageSetup } from '../../diagram/document/diagramDocument';
 import { outsideMarginSentence } from '../../diagram/pages/marginLabels';
 import { exportUnfitSentence } from '../../diagram/pages/overflowLabels';
 import { pageSetupSummary, pageSideLabel } from '../../diagram/pages/pageSetupLabels';
-import { zoomSplitSentence } from '../../diagram/pages/zoomSplitLabels';
-import { formatStepNumbers } from '../../diagram/stepNumberList';
+import { formatStepNumbers } from '../../lib/stepNumberList';
+import { ExportLead } from '../paperExport/ExportLead';
 import { Button } from '../ui/Button';
-import { NumberRow, SegmentedRow, ToggleRow } from '../ui/fieldRows';
+import { NumberRow, SegmentedRow, StackedRow, ToggleRow } from '../ui/fieldRows';
 import { Notice } from '../ui/Notice';
 import { OptionCards } from '../ui/OptionCard';
+import { SegmentedControl } from '../ui/SegmentedControl';
+import { StepNumbersRow } from './DiagramStepNumbersRow';
 import styles from './DiagramExportOptions.module.css';
 
 /**
- * The export dialog's options (D11): a PDF of the pages, to print at home or
- * at a print shop, the pages as one SVG in printed spreads, or a file for each
- * step, and how those are made; then a Notice of what the export will leave
- * out or cut. Presentation over the
- * dialog's draft (`useDiagramExport`): every control patches the draft and
- * nothing else.
+ * The export dialog's options (D11): what the tab's file is — a PDF of the
+ * pages, the pages as one SVG in printed spreads, or a file for each step —
+ * and how it is made; then a Notice of what the export will leave out or cut.
+ * Presentation over the dialog's draft (`useDiagramExport`): every control
+ * patches the draft and nothing else.
  */
 export function DiagramExportOptions({
   binding,
@@ -31,12 +41,13 @@ export function DiagramExportOptions({
   onEditPageSetup,
 }: {
   binding: DiagramExportBinding;
-  /** The pages' setup, summed up beside Edit. */
+  /** The pages' setup, summed up beside Edit, and how they print the step numbers: how the files do until told. */
   page: DiagramPageSetup;
   /** Close the dialog for the pages and the Page tab: their size, layout and style are set there. */
   onEditPageSetup: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const modelSizeLabelId = useId();
   const { draft, patch } = binding;
   const pdf = draft.kind === 'pdf';
   const svg = draft.kind === 'svg';
@@ -50,7 +61,9 @@ export function DiagramExportOptions({
   const pageSetup = (
     <div className={styles.pageSetup}>
       <span className={styles.setup}>
-        <span className={styles.setupLabel}>{t('dialogs:diagramExport.pageSetup', 'Page setup')}</span>
+        <span className={styles.setupLabel}>
+          {t('dialogs:diagramExport.pageSetup', 'Page setup')}
+        </span>
         <span>{pageSetupSummary(page, t)}</span>
         {svg && (
           <span>
@@ -68,34 +81,16 @@ export function DiagramExportOptions({
 
   return (
     <>
-      <section className={styles.section}>
-        <OptionCards<DiagramExportSettings['kind']>
-          label={t('dialogs:diagramExport.kind', 'Export as')}
-          value={draft.kind}
-          onChange={(kind) => patch({ kind })}
-          columns={3}
-          options={[
-            {
-              value: 'pdf',
-              label: t('dialogs:diagramExport.pdf', 'PDF'),
-              description: t('dialogs:diagramExport.pdfHint', 'Every page, ready to print.'),
-              icon: <FileText size={16} />,
-            },
-            {
-              value: 'svg',
-              label: t('dialogs:diagramExport.svg', 'SVG'),
-              description: t('dialogs:diagramExport.svgHint', 'Every page on one sheet, as spreads.'),
-              icon: <BookOpen size={16} />,
-            },
-            {
-              value: 'steps',
-              label: t('dialogs:diagramExport.steps', 'Step files (ZIP)'),
-              description: t('dialogs:diagramExport.stepsHint', 'A picture of each step, for a layout of your own.'),
-              icon: <Images size={16} />,
-            },
-          ]}
-        />
-      </section>
+      <ExportLead>
+        {pdf
+          ? t('dialogs:diagramExport.pdfHint', 'Every page, ready to print.')
+          : svg
+            ? t('dialogs:diagramExport.svgHint', 'Every page on one sheet, as spreads.')
+            : t(
+                'dialogs:diagramExport.stepsHint',
+                'A picture of each step, for a layout of your own.'
+              )}
+      </ExportLead>
 
       {pdf ? (
         <section className={styles.section}>
@@ -128,6 +123,31 @@ export function DiagramExportOptions({
         <section className={styles.section}>{pageSetup}</section>
       ) : (
         <section className={styles.section}>
+          {/* Under its label: beside it, its three names do not fit the row. */}
+          <StackedRow
+            label={t('dialogs:diagramExport.modelSize', 'Model size')}
+            labelId={modelSizeLabelId}
+            help={t(
+              'dialogs:diagramExport.modelSizeHelp',
+              'Match diagram zooms in as the model gets small. Fill draws each step as large as its file holds. One scale never zooms, so the model shrinks as it is folded.'
+            )}
+          >
+            <SegmentedControl
+              size="sm"
+              fill
+              aria-labelledby={modelSizeLabelId}
+              value={draft.modelSize}
+              onChange={(modelSize) => patch({ modelSize })}
+              options={[
+                {
+                  value: 'diagram',
+                  label: t('dialogs:diagramExport.modelDiagram', 'Match diagram'),
+                },
+                { value: 'fill', label: t('dialogs:diagramExport.modelFill', 'Fill') },
+                { value: 'one', label: t('dialogs:diagramExport.modelOne', 'One scale') },
+              ]}
+            />
+          </StackedRow>
           <SegmentedRow
             label={t('dialogs:diagramExport.format', 'Format')}
             help={t(
@@ -152,23 +172,29 @@ export function DiagramExportOptions({
               }))}
             />
           )}
-          <ToggleRow
-            label={t('dialogs:diagramExport.number', 'Step number')}
-            help={t('dialogs:diagramExport.numberHelp', 'Draws the step’s number into its file.')}
-            checked={draft.number}
-            onChange={(number) => patch({ number })}
+          <StepNumbersRow
+            help={t(
+              'dialogs:diagramExport.stepNumbersHelp',
+              'How each step’s number prints in its file: at the top left corner, by the top left of what the step draws, in bold before its text, or not at all. The same as on the pages until you change it.'
+            )}
+            value={stepFileNumber(draft, page)}
+            choices={stepFileNumberChoices(draft.text)}
+            onChange={(number) => patch({ number: pickedStepFileNumber(number, page) })}
           />
           <ToggleRow
             label={t('dialogs:diagramExport.text', 'Instruction')}
-            help={t('dialogs:diagramExport.textHelp', 'Leave it off to set the text in your own layout app.')}
+            help={t(
+              'dialogs:diagramExport.textHelp',
+              'Leave it off to set the text in your own layout app.'
+            )}
             checked={draft.text}
             onChange={(text) => patch({ text })}
           />
           <ToggleRow
-            label={t('dialogs:diagramExport.sameSize', 'Same size for every step')}
+            label={t('dialogs:diagramExport.sameSize', 'Same canvas for every step')}
             help={t(
               'dialogs:diagramExport.sameSizeHelp',
-              'Every file is the size below, so the steps line up. Off, each file is cut to its drawing. Either way every step is drawn at one scale.'
+              'Every file is the size below, so the steps line up. Off, each file is cut to its drawing.'
             )}
             checked={draft.sameSize}
             onChange={(sameSize) => patch({ sameSize })}
@@ -201,12 +227,15 @@ export function DiagramExportOptions({
 
       {(binding.empty.length > 0 ||
         binding.cut.length > 0 ||
-        (printed && (outsideMargin || overflowing)) || (!printed && binding.placed > 0) ||
+        binding.brokenLinks.length > 0 ||
+        (printed && (outsideMargin || overflowing)) ||
+        (!printed && binding.placed > 0) ||
         binding.missing.length > 0 ||
         binding.unavailable ||
-        (printed && binding.splits.length > 0) ||
         (!printed && (binding.turns > 0 || binding.enlargeArrows > 0))) && (
-        <Notice tone={(pdf && binding.missing.length > 0) || binding.unavailable ? 'warning' : 'info'}>
+        <Notice
+          tone={(pdf && binding.missing.length > 0) || binding.unavailable ? 'warning' : 'info'}
+        >
           <ul className={styles.notes}>
             {binding.unavailable && (
               <li className={styles.retry}>
@@ -236,26 +265,41 @@ export function DiagramExportOptions({
                         { characters: binding.missing.join(' ') }
                       )
                     : t(
-                      'dialogs:diagramExport.missingFiles',
-                      'The diagram’s fonts have no {{characters}}: the files draw a box for each.',
-                      { characters: binding.missing.join(' ') }
-                    )}
+                        'dialogs:diagramExport.missingFiles',
+                        'The diagram’s fonts have no {{characters}}: the files draw a box for each.',
+                        { characters: binding.missing.join(' ') }
+                      )}
               </li>
             )}
             {printed && outsideMargin && (
-              <li data-outside-margin="">{outsideMarginSentence(binding.outsideMargin, t, i18n.language)}</li>
+              <li data-outside-margin="">
+                {outsideMarginSentence(binding.outsideMargin, t, i18n.language)}
+              </li>
             )}
             {printed && overflowing && (
-              <li data-overflow="pages">{exportUnfitSentence(binding.unfitPages, t, i18n.language)}</li>
+              <li data-overflow="pages">
+                {exportUnfitSentence(binding.unfitPages, t, i18n.language)}
+              </li>
             )}
-            {!printed && binding.placed > 0 && <li>{t('dialogs:diagramExport.placementLeftOut', 'Page placements and size pins do not affect step files.')}</li>}
+            {!printed && binding.placed > 0 && (
+              <li>
+                {t(
+                  'dialogs:diagramExport.placementLeftOut',
+                  'Page placements and size pins do not affect step files.'
+                )}
+              </li>
+            )}
             {binding.empty.length > 0 && (
               <li>{emptySentence(t, printed, steps(binding.empty), binding.empty.length)}</li>
             )}
             {binding.cut.length > 0 && (
               <li>{cutSentence(t, steps(binding.cut), binding.cut.length)}</li>
             )}
-            {printed && binding.splits.length > 0 && <li>{zoomSplitSentence(binding.splits, t, i18n.language)}</li>}
+            {binding.brokenLinks.length > 0 && (
+              <li>
+                {brokenLinkSentence(t, steps(binding.brokenLinks), binding.brokenLinks.length)}
+              </li>
+            )}
             {!printed && binding.enlargeArrows > 0 && (
               <li>
                 {binding.turns > 0
@@ -273,8 +317,10 @@ export function DiagramExportOptions({
               <li>
                 {t('dialogs:diagramExport.turnsLeftOut', {
                   count: binding.turns,
-                  defaultValue_one: 'The turn between steps prints on the pages; the step files leave it out.',
-                  defaultValue_other: 'The {{count}} turns between steps print on the pages; the step files leave them out.',
+                  defaultValue_one:
+                    'The turn between steps prints on the pages; the step files leave it out.',
+                  defaultValue_other:
+                    'The {{count}} turns between steps print on the pages; the step files leave them out.',
                 })}
               </li>
             )}
@@ -293,19 +339,58 @@ export function DiagramExportOptions({
 function emptySentence(t: TFunction, printed: boolean, steps: string, count: number): string {
   if (printed) {
     return count === 1
-      ? t('dialogs:diagramExport.emptyPdfStep', 'Step {{steps}} has no picture and will print as blank space.', { steps })
-      : t('dialogs:diagramExport.emptyPdfSteps', 'Steps {{steps}} have no picture and will print as blank space.', {
-          steps,
-        });
+      ? t(
+          'dialogs:diagramExport.emptyPdfStep',
+          'Step {{steps}} has no picture and will print as blank space.',
+          { steps }
+        )
+      : t(
+          'dialogs:diagramExport.emptyPdfSteps',
+          'Steps {{steps}} have no picture and will print as blank space.',
+          {
+            steps,
+          }
+        );
   }
   return count === 1
-    ? t('dialogs:diagramExport.emptyFilesStep', 'Step {{steps}} has no picture and will be skipped.', { steps })
-    : t('dialogs:diagramExport.emptyFilesSteps', 'Steps {{steps}} have no picture and will be skipped.', { steps });
+    ? t(
+        'dialogs:diagramExport.emptyFilesStep',
+        'Step {{steps}} has no picture and will be skipped.',
+        { steps }
+      )
+    : t(
+        'dialogs:diagramExport.emptyFilesSteps',
+        'Steps {{steps}} have no picture and will be skipped.',
+        { steps }
+      );
 }
 
 /** The sentence about the instructions cut, chosen as {@link emptySentence}'s is. */
 function cutSentence(t: TFunction, steps: string, count: number): string {
   return count === 1
-    ? t('dialogs:diagramExport.cutStep', 'The instruction of step {{steps}} doesn’t fit and is cut.', { steps })
-    : t('dialogs:diagramExport.cutSteps', 'The instructions of steps {{steps}} don’t fit and are cut.', { steps });
+    ? t(
+        'dialogs:diagramExport.cutStep',
+        'The instruction of step {{steps}} doesn’t fit and is cut.',
+        { steps }
+      )
+    : t(
+        'dialogs:diagramExport.cutSteps',
+        'The instructions of steps {{steps}} don’t fit and are cut.',
+        { steps }
+      );
+}
+
+/** The sentence about the step numbers that lost their steps, chosen as {@link emptySentence}'s is. */
+function brokenLinkSentence(t: TFunction, steps: string, count: number): string {
+  return count === 1
+    ? t(
+        'dialogs:diagramExport.brokenLinkStep',
+        'A step that step {{steps}} refers to was deleted, so its number prints as “?”.',
+        { steps }
+      )
+    : t(
+        'dialogs:diagramExport.brokenLinkSteps',
+        'Steps that steps {{steps}} refer to were deleted, so their numbers print as “?”.',
+        { steps }
+      );
 }

@@ -29,17 +29,25 @@ const PLACE: DiagramStepPlace = { frame: [2, 1], text: [0, 1.5] };
  * Steps `s0`… on flow pages of 4 by default with no title block, with `counts` by step index, installed as a file
  * would be.
  */
-function install(size: number, counts: Readonly<Record<number, number>> = {}, readOnly = false, placed = false): DiagramDocument {
+function install(
+  size: number,
+  counts: Readonly<Record<number, number>> = {},
+  readOnly = false,
+  placed = false
+): DiagramDocument {
   const steps = Array.from({ length: size }, (_, index): DiagramStep => ({
     ...cpStep(`s${index}`),
     ...(counts[index] !== undefined ? { pageSteps: counts[index] } : {}),
     ...(placed ? { place: PLACE } : {}),
   }));
-  const document = setPageSetup(insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), steps, 0), {
-    layout: 'flow',
-    stepsPerPage: 4,
-    titleBlock: PAGE_SETTINGS.titleBlock.legacy,
-  });
+  const document = setPageSetup(
+    insertSteps(createDiagram({ title: 'Crane', newId: () => 'diagram-1' }), steps, 0),
+    {
+      layout: 'flow',
+      stepsPerPage: 4,
+      titleBlock: PAGE_SETTINGS.titleBlock.legacy,
+    }
+  );
   state().installDiagram({ document, readOnly, raw: {} });
   return document;
 }
@@ -48,7 +56,13 @@ function install(size: number, counts: Readonly<Record<number, number>> = {}, re
 function pages(): string[] {
   const steps = stepsOf(state().diagram!);
   return paginate(steps, state().diagram!.page).map((page) =>
-    page.steps.map((at, k) => (k === 0 && steps[at]!.pageSteps !== undefined ? `${steps[at]!.id}:${steps[at]!.pageSteps}` : steps[at]!.id)).join(' ')
+    page.steps
+      .map((at, k) =>
+        k === 0 && steps[at]!.pageSteps !== undefined
+          ? `${steps[at]!.id}:${steps[at]!.pageSteps}`
+          : steps[at]!.id
+      )
+      .join(' ')
   );
 }
 
@@ -97,8 +111,24 @@ describe('setDiagramPageSteps', () => {
     // step keeps its frame while it keeps its place (Zach, 2026-10-15): s7 and s11 changed page, and leave theirs at
     // once. No page was packed and adopted, so no place on a page is known: the others keep their offsets.
     expect(state().setDiagramPageSteps(1, 3)).toBe(true);
-    const frames = Array.from({ length: 12 }, (_, index) => stepById(state().diagram!, `s${index}`)!.place?.frame ?? null);
-    expect(frames.map((frame) => frame !== null)).toEqual([true, true, true, true, true, true, true, false, true, true, true, false]);
+    const frames = Array.from(
+      { length: 12 },
+      (_, index) => stepById(state().diagram!, `s${index}`)!.place?.frame ?? null
+    );
+    expect(frames.map((frame) => frame !== null)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      false,
+    ]);
     expect(state().diagramPlacesSettled?.count).toBe(2);
     expect(state().diagramPlacesSettled?.entry).toBe(state().diagramHistory.past.at(-1));
     expect(undoSteps()).toBe(1);

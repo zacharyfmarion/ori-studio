@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCpDocumentCamera, type CpDocumentCamera } from './useCpDocumentCamera';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { EditCpEditorProvider } from '../editing/EditCpEditorProvider';
 
 const CAMERA = { centerX: 5, centerY: 6, zoom: 2, rotation: 0.25 };
 
@@ -17,7 +18,14 @@ describe('useCpDocumentCamera', () => {
     return null;
   }
 
-  const render = () => act(() => root.render(<Probe />));
+  const render = () =>
+    act(() =>
+      root.render(
+        <EditCpEditorProvider>
+          <Probe />
+        </EditCpEditorProvider>
+      )
+    );
 
   /** Open a document carrying `camera`, the way the load path does. */
   const openDocument = (camera: typeof CAMERA | null) =>

@@ -1,0 +1,10 @@
+/*
+ * What is beside the rail in the crease pattern editor's window
+ * (CpEditorDesk.tsx). A plain block, as the pills' lane needs: that is its
+ * first child in flow and takes no height, so the stage has all of it.
+ */
+.desk {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}

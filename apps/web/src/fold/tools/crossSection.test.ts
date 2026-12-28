@@ -8,13 +8,21 @@ import {
   foldSectionPicker,
   isWoven,
   topFlapOf,
+  topFlapsAlong,
   wovenIntervalAt,
   type FoldSeedView,
 } from './crossSection';
 
 const t = i18n.t.bind(i18n);
 
-const row = (faces: number[], spans: [number, number][], flap: number): FoldCrossSectionRow => ({ faces, spans, flap });
+const row = (faces: number[], spans: [number, number][], flap: number): FoldCrossSectionRow => ({
+  faces,
+  spans,
+  flap,
+  witness: [0.5, 0.5],
+  crossed: true,
+  creased: false,
+});
 
 /** The fields of the bridge's section these tests do not read. */
 const along = {
@@ -35,7 +43,12 @@ const twice: FoldCrossSection = {
     { faces: [2, 3], witness: [0.2, 0.7] },
     { faces: [0, 1], witness: [0.2, 0.2] },
   ],
-  rows: [row([3], [[0, 1]], 0), row([2], [[0, 1]], 0), row([1], [[0, 1]], 1), row([0], [[0, 1]], 1)],
+  rows: [
+    row([3], [[0, 1]], 0),
+    row([2], [[0, 1]], 0),
+    row([1], [[0, 1]], 1),
+    row([0], [[0, 1]], 1),
+  ],
   intervals: [{ start: 0, end: 1, faces: [3, 2, 1, 0], rows: [0, 1, 2, 3] }],
   order: { kind: 'layered', unordered: [] },
   layers: 4,
@@ -85,6 +98,61 @@ describe('topFlapOf', () => {
     expect(topFlapOf(woven)).toBe(1);
     expect(topFlapOf({ ...twice, rows: [], intervals: [] })).toBeNull();
     expect(topFlapOf({ ...woven, intervals: [] })).toBeNull();
+  });
+});
+
+/**
+ * Three flaps side by side along the line, two layers each — a bird base's
+ * wings and its middle — so none is on top of another: the engine orders
+ * them by where they start on the line.
+ */
+const sideBySide: FoldCrossSection = {
+  ...along,
+  flaps: [
+    { faces: [0, 1], witness: [0.1, 0.6] },
+    { faces: [2, 3], witness: [0.5, 0.6] },
+    { faces: [4, 5], witness: [0.9, 0.6] },
+  ],
+  rows: [
+    row([0], [[0, 0.3]], 0),
+    row([1], [[0, 0.3]], 0),
+    row([2], [[0.3, 0.7]], 1),
+    row([3], [[0.3, 0.7]], 1),
+    row([4], [[0.7, 1]], 2),
+    row([5], [[0.7, 1]], 2),
+  ],
+  intervals: [
+    { start: 0, end: 0.3, faces: [0, 1], rows: [0, 1] },
+    { start: 0.3, end: 0.7, faces: [2, 3], rows: [2, 3] },
+    { start: 0.7, end: 1, faces: [4, 5], rows: [4, 5] },
+  ],
+  order: { kind: 'layered', unordered: [] },
+  layers: 2,
+  joins: [],
+};
+
+const at = (x: number, y = 0.5) => ({ x, y });
+
+describe('topFlapsAlong', () => {
+  it('is the flap on top where a stretch of the line runs, not the first flap along it', () => {
+    expect(topFlapOf(sideBySide)).toBe(0);
+    expect(topFlapsAlong(sideBySide, at(0.75), at(0.95))).toEqual([2]);
+    // Taken square onto the line, either way round.
+    expect(topFlapsAlong(sideBySide, at(0.95, 0.9), at(0.75, 0.1))).toEqual([2]);
+  });
+
+  it('is each flap on top of its own stack for a stretch over flaps side by side, and only the top of a stack', () => {
+    expect(topFlapsAlong(sideBySide, at(0.5), at(0.9))).toEqual([1, 2]);
+    // A stack the stretch only touches at an end is not run over.
+    expect(topFlapsAlong(sideBySide, at(0.5), at(0.7))).toEqual([1]);
+    expect(topFlapsAlong(twice, at(0), at(1))).toEqual([0]);
+  });
+
+  it('is the top flap of each stack a point lies in, at an end of one too; none off the paper', () => {
+    expect(topFlapsAlong(sideBySide, at(0.8), at(0.8))).toEqual([2]);
+    expect(topFlapsAlong(sideBySide, at(0.7), at(0.7))).toEqual([1, 2]);
+    expect(topFlapsAlong(sideBySide, at(1.5), at(1.5))).toEqual([]);
+    expect(topFlapsAlong(sideBySide, at(1.2), at(1.5))).toEqual([]);
   });
 });
 
@@ -153,7 +221,11 @@ describe('foldSectionPicker', () => {
     ]);
     // A pair the stacks leave free that is not this row and the one above it
     // says nothing of this row's place.
-    const apart = foldSectionPicker(t, { ...beside, order: { kind: 'layered', unordered: [[0, 2]] } }, seed([0]));
+    const apart = foldSectionPicker(
+      t,
+      { ...beside, order: { kind: 'layered', unordered: [[0, 2]] } },
+      seed([0])
+    );
     expect(apart.rows.map((r) => r.unordered)).toEqual([false, false]);
   });
 
@@ -212,21 +284,74 @@ describe('foldSectionPicker', () => {
   });
 });
 
+describe('foldSectionPicker for a precrease through chosen layers', () => {
+  const offered = [true, true, true, false];
+
+  it('picks layers, reading rows by their flaps while none is chosen', () => {
+    const picker = foldSectionPicker(t, twice, {
+      ...seed([0]),
+      layers: { offered, chosen: new Set(), creased: new Set() },
+    });
+    expect(picker.picks).toBe('layers');
+    expect(picker.rows.map((r) => r.state)).toEqual(['picked', 'picked', 'excluded', 'excluded']);
+    expect(picker.rows.map((r) => r.index)).toEqual([0, 1, 2, 3]);
+    // A row the line does not cross is not offered, and says why.
+    expect(picker.rows.map((r) => r.unavailableReason !== null)).toEqual([
+      false,
+      false,
+      false,
+      true,
+    ]);
+    expect(picker.rows[3]!.unavailableReason).toMatch(/doesn’t cross this layer/);
+  });
+
+  it('reads rows by the layers chosen and those creased with them, once any is chosen', () => {
+    const picker = foldSectionPicker(t, twice, {
+      ...seed([0]),
+      layers: { offered, chosen: new Set([1]), creased: new Set([0, 1]) },
+    });
+    expect(picker.rows.map((r) => r.state)).toEqual(['added', 'picked', 'excluded', 'excluded']);
+    expect(picker.rows.every((r) => !r.locked)).toBe(true);
+  });
+
+  it('picks flaps for every other fold', () => {
+    expect(foldSectionPicker(t, twice, seed([0])).picks).toBe('flaps');
+  });
+});
+
 describe('foldFlapChips', () => {
   it('is a chip per flap in their numbered order, pressed while picked, with its rows at the line', () => {
     const chips = foldFlapChips(t, twice, seed([1], [0], [0]));
-    expect(chips.map((chip) => [chip.flap, chip.name, chip.detail, chip.pressed, chip.added, chip.needed])).toEqual([
+    expect(
+      chips.map((chip) => [
+        chip.flap,
+        chip.name,
+        chip.detail,
+        chip.pressed,
+        chip.added,
+        chip.needed,
+      ])
+    ).toEqual([
       [0, 'Flap 1', '2 layers', false, true, true],
       [1, 'Flap 2', '2 layers', true, false, false],
     ]);
-    expect(chips.map((chip) => chip.label)).toEqual(['Flap 1, 2 layers, moves with the fold', 'Flap 2, 2 layers']);
+    expect(chips.map((chip) => chip.label)).toEqual([
+      'Flap 1, 2 layers, moves with the fold',
+      'Flap 2, 2 layers',
+    ]);
   });
 });
 
 describe('foldLayersSummary', () => {
   it('counts display layers on the moving side, and those whose flap moves', () => {
-    expect(foldLayersSummary(t, foldSectionPicker(t, twice, seed([0, 1])))).toBe('4 of 4 layers moving');
-    expect(foldLayersSummary(t, foldSectionPicker(t, twice, seed([1])))).toBe('2 of 4 layers moving');
-    expect(foldLayersSummary(t, foldSectionPicker(t, twice, seed([1], [0])))).toBe('4 of 4 layers moving');
+    expect(foldLayersSummary(t, foldSectionPicker(t, twice, seed([0, 1])))).toBe(
+      '4 of 4 layers moving'
+    );
+    expect(foldLayersSummary(t, foldSectionPicker(t, twice, seed([1])))).toBe(
+      '2 of 4 layers moving'
+    );
+    expect(foldLayersSummary(t, foldSectionPicker(t, twice, seed([1], [0])))).toBe(
+      '4 of 4 layers moving'
+    );
   });
 });

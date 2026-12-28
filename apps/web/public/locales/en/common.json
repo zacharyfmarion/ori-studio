@@ -2,6 +2,7 @@
   "actions": {
     "undo": "Undo"
   },
+  "back": "Back",
   "cancel": "Cancel",
   "capability": {
     "absorbAllStrainIntoLengths": "Absorb all strain into edge lengths",
@@ -75,11 +76,13 @@
     "copyDiagramAnnotationFirst": "Copy an annotation before pasting",
     "copySelectedCpLines": "Copy selected crease-pattern lines",
     "copySelectedDiagramAnnotation": "Copy the selected annotation",
+    "copySelectedDiagramAnnotations": "Copy the selected annotations",
     "copySelectedTreeParts": "Copy selected tree parts",
     "copyTreePartsBeforePasting": "Copy tree parts before pasting",
     "creasePatternBuildRunning": "Crease pattern build is running",
     "cut": "Cut",
     "cutSelectedDiagramAnnotation": "Cut the selected annotation",
+    "cutSelectedDiagramAnnotations": "Cut the selected annotations",
     "cutSelectedTreeParts": "Cut selected tree parts",
     "deleteExtraVertices": "Delete Extra Vertices",
     "deleteExtraVerticesIgnoreType": "Delete Extra Vertices (Ignore Type)",
@@ -90,8 +93,10 @@
     "deleteSelectedCpLinesLabel": "Delete Selected CP Lines",
     "deleteSelectedCpPoints": "Delete selected crease-pattern points",
     "deleteSelectedDiagramAnnotation": "Delete the selected annotation",
+    "deleteSelectedDiagramAnnotations": "Delete the selected annotations",
     "deleteSelectedDiagramNode": "Delete the selected node",
     "deleteSelectedDiagramStep": "Delete the selected step",
+    "deleteSelectedDiagramSteps": "Delete the selected steps",
     "deleteSelectedLineType": "Delete Selected Line Type...",
     "deleteSelectedTreeParts": "Delete selected tree parts",
     "deselectAll": "Deselect All",
@@ -111,7 +116,9 @@
     "exportCreasePatternPng": "Export crease pattern PNG",
     "exportCreasePatternSvg": "Export crease pattern SVG",
     "exportDiagram": "Export Diagram...",
-    "exportDiagramHint": "Export the diagram as a PDF, as one SVG or as a file for each step",
+    "exportDiagramHint": "Export the diagram as a PDF, as one SVG, as a file for each step or as a video",
+    "exportDiagramVideo": "Export Diagram Video...",
+    "exportDiagramVideoHint": "Export the diagram as an MP4 video, one step after another",
     "exportEditableCpAsCp": "Export editable crease pattern as CP",
     "exportEditableCpAsOrh": "Export editable crease pattern as a legacy Oriedita/Orihime ORH document",
     "exportEditableCpAsOri": "Export editable crease pattern as an Oriedita ORI document",
@@ -138,16 +145,20 @@
     "flipVertical": "Flip Vertical",
     "fold": "Fold",
     "foldDeleteStep": "Delete Step",
+    "foldDrawPattern": "Draw Pattern...",
+    "foldExport": "Export Sequence...",
     "foldExportFold": "Export FOLD...",
     "foldExportFoldHint": "Export the steps shown as one FOLD file, a frame per step",
+    "foldExportHint": "Export the steps shown as a video, as a picture of each or as one FOLD file",
     "foldExportStep": "Export Step...",
     "foldExportStepHint": "Export the step on screen’s crease pattern as SVG or PNG",
     "foldExportSteps": "Export Steps...",
     "foldExportStepsHint": "Export each step’s crease pattern, as one ZIP",
+    "foldExportVideo": "Export Video...",
+    "foldExportVideoHint": "Export the steps shown as an MP4 video of the paper being folded",
     "foldGoToStep": "Go to a step to export it",
     "foldImportCp": "Import CP...",
     "foldImportCpHint": "Add a step that collapses the paper into a crease pattern",
-    "foldImportPolygon": "Import CP needs a square or rectangle sheet.",
     "foldImportSampleHint": "Add a step that collapses the paper into a sample crease pattern",
     "foldMountain": "Mountain Fold",
     "foldNoStartingFigure": "Fold the crease pattern flat in Edit first",
@@ -223,6 +234,7 @@
     "paste": "Paste",
     "pasteCopiedCpLines": "Paste copied crease-pattern lines",
     "pasteCopiedDiagramAnnotation": "Paste the copied annotation",
+    "pasteCopiedDiagramAnnotations": "Paste the copied annotations",
     "pasteCopiedTreeParts": "Paste copied tree parts",
     "perturbAllNodes": "Perturb All Nodes",
     "perturbAllNodesReason": "Perturb all nodes",
@@ -241,6 +253,7 @@
     "redoNextDiagramEdit": "Redo the next diagram edit",
     "redoNextFoldEdit": "Redo the next change to the fold sequence",
     "redoNextTreeEdit": "Redo the next tree edit",
+    "redoToolEdit": "Redo the next change made with the tool in hand",
     "references": "References",
     "relieveAllStrain": "Relieve All Strain",
     "relieveStrain": "Relieve Strain",
@@ -264,6 +277,8 @@
     "rotateSelectedCpLinesRight": "Rotate selected crease-pattern lines right",
     "save": "Save",
     "saveAs": "Save As...",
+    "saveCopy": "Save a Copy...",
+    "saveCopyToNewFile": "Save a copy as a new file and keep working in this one",
     "saveEditableCpAsNewProject": "Save editable crease pattern as a new Ori Studio project",
     "saveEditableCpAsProject": "Save editable crease pattern as an Ori Studio project",
     "saveProject": "Save Ori Studio project",
@@ -271,6 +286,11 @@
     "scaleEdgeLengths": "Scale Edge Lengths...",
     "scaleSelectedEdgeLengths": "Scale selected edge lengths",
     "selectAll": "Select All",
+    "selectAllDiagramAnnotations": "Select every annotation on this step",
+    "selectAllDiagramSteps": "Select every step and turn",
+    "selectAllInStepsView": "Select All works in the Steps view and in Annotate",
+    "selectAllNoDiagramAnnotations": "Draw on this step first",
+    "selectAllNoDiagramSteps": "Add a step to the diagram first",
     "selectByIndex": "Select By Index...",
     "selectCirclesOrAuxLinesFirst": "Select one or more circles or auxiliary lines first",
     "selectCorridorFacets": "Select Corridor Facets",
@@ -309,6 +329,7 @@
     "takeRotate": "Take the Rotate tool: turn the model by a part of a turn or an exact angle, as a step of its own",
     "toggleMountainValley": "Toggle Mountain/Valley",
     "toggleSelectedMountainValleyLines": "Toggle selected mountain and valley lines",
+    "toolHeld": "Finish or cancel the tool in hand first",
     "treeEditsRequireTree": "Tree edits require a tree document",
     "treeMaker4ExportRequiresTree": "TreeMaker 4 export requires a tree document",
     "treeMaker5ExportRequiresTree": "TreeMaker 5 export requires a tree document",
@@ -317,7 +338,8 @@
     "undoLastCpEdit": "Undo the last crease-pattern edit",
     "undoLastDiagramEdit": "Undo the last diagram edit",
     "undoLastFoldEdit": "Undo the last change to the fold sequence",
-    "undoLastTreeEdit": "Undo the last tree edit"
+    "undoLastTreeEdit": "Undo the last tree edit",
+    "undoToolEdit": "Undo the last change made with the tool in hand"
   },
   "close": "Close",
   "colorField": {
@@ -347,10 +369,11 @@
     "otherPlatforms": "Other platforms"
   },
   "fieldRow": {
+    "mixed": "Mixed",
     "overridden": "Overridden"
   },
   "fileDrop": {
-    "importCreasePattern": "Drop a crease pattern to import it",
+    "importCreasePattern": "Drop crease patterns to import them",
     "open": "Drop to open",
     "openOrImport": "Drop to open or import"
   },
@@ -384,7 +407,8 @@
     "increase": "Increase {{label}}"
   },
   "startFigure": {
-    "credit": "Designed by <2>Brandon Wong</2>"
+    "designedBy": "Designed by <0>{{designer}}</0>",
+    "diagram": "Get the diagram on {{site}}"
   },
   "toolbar": {
     "discord": "Join the Discord",

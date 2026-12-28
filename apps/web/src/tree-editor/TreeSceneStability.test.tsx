@@ -216,22 +216,23 @@ function render(
     {
       ...useWorkspaceStore.getInitialState(),
       ...singleBoxPleatDesignTab({
-      document: document_,
-      selection:
-        selectedVertexId === null
-          ? { kind: 'bp-none' }
-          : { kind: 'bp-vertex', id: selectedVertexId },
-      symmetry: {
-        enabled: symmetryEnabled,
-        fold: 'book',
-        quarterTurn: false,
-        sidesSwapped: false,
-        angle: 90,
-        loc: { x: 20, y: 20 },
-        pairs: [],
-      }
+        document: document_,
+        selection:
+          selectedVertexId === null
+            ? { kind: 'bp-none' }
+            : { kind: 'bp-vertex', id: selectedVertexId },
+        symmetry: {
+          enabled: symmetryEnabled,
+          fold: 'book',
+          quarterTurn: false,
+          sidesSwapped: false,
+          angle: 90,
+          loc: { x: 20, y: 20 },
+          pairs: [],
+        },
       }),
-      ...actions},
+      ...actions,
+    },
     true
   );
 
@@ -353,7 +354,9 @@ describe('BP tree canvas — the drawing is not rebuilt for nothing', () => {
     if (!svg) throw new Error('BP tree canvas did not render');
     // One move to arm the ghost, which is a legitimate render; the rest is hover.
     act(() => {
-      body.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 300, clientY: 260 }));
+      body.dispatchEvent(
+        new MouseEvent('pointermove', { bubbles: true, clientX: 300, clientY: 260 })
+      );
     });
     const touched = new Set<Node>();
     const observer = new MutationObserver(() => {});

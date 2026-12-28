@@ -198,6 +198,12 @@ pub struct LoopGap {
     pub worst_vertex_cycle_radians: f64,
     /// The vertex carrying `worst_vertex_cycle_radians`.
     pub worst_vertex: Option<Point>,
+    /// Every closed vertex cycle's residual, radians, at its vertex, in vertex
+    /// order. What a caller that trusts some vertices allows the loop gap for
+    /// them ([`crate::folding3d::admit_trusting`]): on a disk every dual cycle
+    /// is a product of these, so the rotation one adds to any loop is at most
+    /// its own.
+    pub vertex_residuals: Vec<(Point, f64)>,
 }
 
 /// Two faces meeting across one crease.
@@ -637,6 +643,7 @@ impl LoopGap {
         vertex_cycles: 0,
         worst_vertex_cycle_radians: 0.0,
         worst_vertex: None,
+        vertex_residuals: Vec::new(),
     };
 }
 
@@ -767,6 +774,8 @@ fn measure_loop_gap(
             gap.worst_vertex = Some(placement.points[cycle.vertex]);
         }
         gap.worst_vertex_cycle_radians = gap.worst_vertex_cycle_radians.max(cycle.residual_radians);
+        gap.vertex_residuals
+            .push((placement.points[cycle.vertex], cycle.residual_radians));
     }
     Ok(gap)
 }
@@ -859,6 +868,12 @@ pub(crate) fn point3(p: Point) -> Vec3 {
 
 pub(crate) fn sub(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+/// The point `t` of the way from one end of a line to the other.
+pub(crate) fn between(line: (Vec3, Vec3), t: f64) -> Vec3 {
+    let along = sub(line.1, line.0);
+    [0, 1, 2].map(|i| line.0[i] + along[i] * t)
 }
 
 pub(crate) fn unit(a: Vec3) -> Vec3 {

@@ -41,10 +41,11 @@
 
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { webkit } from 'playwright';
+import { headersFor, parseHeadersFile } from './lib/pages-headers.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = path.join(repoRoot, 'apps/web/dist');
@@ -64,43 +65,9 @@ const MIME = {
   '.webp': 'image/webp',
 };
 
-/**
- * The `_headers` rules, read from the file Cloudflare Pages actually reads.
- *
- * Parsed rather than hardcoded on purpose: COOP/COEP live in
- * `apps/web/public/_headers`, and hardcoding them here would leave the one test
- * that can catch their removal passing after they were removed.
- *
- * Read from `dist/`, not from `public/`, for the same reason. Pages serves the
- * copy in the deployed output; a build that stopped copying it would ship with
- * no isolation at all, and a check reading the source would stay green through
- * it.
- */
-function parseHeadersFile(text) {
-  const rules = [];
-  let current = null;
-  for (const line of text.split('\n')) {
-    if (!line.trim() || line.trim().startsWith('#')) continue;
-    if (!/^\s/.test(line)) {
-      current = { pattern: line.trim(), headers: [] };
-      rules.push(current);
-      continue;
-    }
-    const colon = line.indexOf(':');
-    if (colon === -1 || !current) continue;
-    current.headers.push([line.slice(0, colon).trim(), line.slice(colon + 1).trim()]);
-  }
-  return rules;
-}
-
-function headersFor(rules, pathname) {
-  const out = {};
-  for (const rule of rules) {
-    const re = new RegExp(`^${rule.pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`);
-    if (re.test(pathname)) for (const [key, value] of rule.headers) out[key] = value;
-  }
-  return out;
-}
+// The `_headers` rules are read from `dist/`, not from `public/`: Pages serves the copy in
+// the deployed output, and a build that stopped copying it would ship with no isolation at
+// all while a check reading the source stayed green. See `lib/pages-headers.mjs`.
 
 /**
  * Stand in for Cloudflare Pages: static assets, `_headers`, the SPA fallback,
@@ -177,6 +144,47 @@ async function startServer(port = 0) {
   };
 }
 
+/**
+ * Take api.github.com away from every page, the way a device with no network has it.
+ *
+ * Killing the server takes the app's own origin offline and nothing else, and the
+ * editor asks GitHub for the newest release on every load (`fetchDesktopRelease`,
+ * `apps/web/src/platform/desktopRelease.ts`). Shared CI runners exhaust GitHub's
+ * unauthenticated hourly limit, the API answers 403, WebKit logs that as a failed
+ * load, and `offline start loads every resource it asks for` fails over a request
+ * the worker never handles — it is cross-origin, so `routeRequest` bypasses it.
+ *
+ * Refused rather than stubbed. A stub would hand the offline relaunch a release it
+ * could not have fetched; refusing gives the app the rejection WebKit gives with no
+ * network (`TypeError: Load failed`), so offline runs the app's real fallback,
+ * which keeps the releases-page link. The rejection logs nothing, so the console
+ * check counts only what the cache owes: any same-origin miss still fails it.
+ *
+ * An init script, not `context.route`, because a route does not reach these
+ * requests. Measured: a route answering 403 saw the lookup on the uncontrolled cold
+ * load and never on a controlled one — the reload's lookup went to the real API and
+ * got a 200 — and every load after the cold one is controlled, the offline
+ * relaunch included. A route also turns off WebKit's resource caching for the page
+ * (`Network.setResourceCachingDisabled`), and this lane's checks are about caching.
+ */
+const GITHUB_API = 'https://api.github.com/';
+
+async function refuseGitHub(context) {
+  await context.addInitScript((prefix) => {
+    const fetchFromNetwork = window.fetch;
+    window.__githubRefused = 0;
+    window.fetch = function fetch(input, init) {
+      if (String(input instanceof Request ? input.url : input).startsWith(prefix)) {
+        window.__githubRefused += 1;
+        return Promise.reject(new TypeError('Load failed'));
+      }
+      return fetchFromNetwork(input, init);
+    };
+  }, GITHUB_API);
+}
+
+const githubRefused = (page) => page.evaluate(() => window.__githubRefused ?? 0).catch(() => 0);
+
 const results = [];
 function check(name, ok, detail = '') {
   results.push({ name, ok, detail });
@@ -193,7 +201,9 @@ const readIsolation = (page) =>
 
 const cacheKeys = (page) =>
   page.evaluate(async () =>
-    (await (await caches.open('oristudio-v1')).keys()).map((request) => new URL(request.url).pathname)
+    (await (await caches.open('oristudio-v1')).keys()).map(
+      (request) => new URL(request.url).pathname
+    )
   );
 
 /**
@@ -284,6 +294,7 @@ async function main() {
   let server = await startServer();
   const browser = await webkit.launch();
   const context = await browser.newContext();
+  await refuseGitHub(context);
   const page = await context.newPage();
 
   try {
@@ -426,6 +437,27 @@ async function main() {
       `${warmed}/${kernels.length} engine kernels cached`
     );
 
+    // Except those that wait for their first use (`UNWARMED_PATTERNS`,
+    // `vite.config.ts`): the Fold engine's wasm (1.5 MB gzipped), the Layer
+    // order dialog's worker, which loads it, and the Fold video's worker.
+    // Nothing this session did used any of them, so after the warm none may be
+    // in the cache. Read once the cache stops growing, since the warm stores
+    // workers, kernels and chunks as one set.
+    const waitsForUse = (name) =>
+      ['oristudio_fold_wasm_bg', 'layerOrderWorker', 'foldVideoWorker'].some((part) =>
+        name.includes(part)
+      );
+    await settleCache(page);
+    const afterWarm = await cacheKeys(page);
+    const built = readdirSync(path.join(distDir, 'assets')).filter(waitsForUse);
+    const unwarmed = afterWarm.filter(waitsForUse);
+    check(
+      'the idle warm leaves the Fold engine, the layer order worker and the Fold video worker uncached',
+      unwarmed.length === 0,
+      unwarmed.join(', ') ||
+        `${built.length} built (${built.join(', ')}), none of ${afterWarm.length} entries`
+    );
+
     // Everything the page loaded has to be in the *worker's* cache, stated
     // directly rather than inferred from the offline phase below. Measured —
     // routing the stylesheet to `bypass`, so the worker stores none of it, left
@@ -555,10 +587,12 @@ async function main() {
       'offline start runs the editor, not just the shell',
       await relaunch.evaluate(() => !!document.querySelector('canvas'))
     );
+    const refusedOffline = await githubRefused(relaunch);
     check(
       'offline start loads every resource it asks for',
       offlineErrors.length === 0,
-      offlineErrors.slice(0, 3).join(' | ')
+      offlineErrors.slice(0, 3).join(' | ') ||
+        `GitHub release lookup refused ${refusedOffline}×, as with no network`
     );
 
     // A share link inherently needs the KV read, so offline it has to fail.
@@ -578,6 +612,7 @@ async function main() {
     // nothing cached above carries over.
     server = await startServer(Number(port));
     const readerContext = await browser.newContext();
+    await refuseGitHub(readerContext);
     try {
       const reader = await readerContext.newPage();
       // `/`, not `/welcome`: this server has no directory indexes; the router redirects.
@@ -602,7 +637,8 @@ async function main() {
       await launch.waitForSelector('canvas', { timeout: 20_000 }).catch(() => {});
       check(
         'offline start into the editor works after only reading the landing page',
-        landingOnlyOffline === '' && (await launch.evaluate(() => !!document.querySelector('canvas'))),
+        landingOnlyOffline === '' &&
+          (await launch.evaluate(() => !!document.querySelector('canvas'))),
         landingOnlyOffline
       );
     } finally {

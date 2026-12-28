@@ -74,9 +74,10 @@ const TEXT_FONT_SIZE = 12;
 const SEAM_STROKE_WIDTH = 0.5;
 
 function colorAttr(color: OristudioCpRgbaColor): { value: string; opacity: number } {
-  const hex = (channel: number) => Math.max(0, Math.min(255, Math.round(channel)))
-    .toString(16)
-    .padStart(2, '0');
+  const hex = (channel: number) =>
+    Math.max(0, Math.min(255, Math.round(channel)))
+      .toString(16)
+      .padStart(2, '0');
   return {
     value: `#${hex(color.red)}${hex(color.green)}${hex(color.blue)}`,
     opacity: color.alpha / 255,
@@ -249,9 +250,7 @@ function seamStrokeAttr(
     : 'stroke="none"';
 }
 
-function paintAttr(
-  paint: OristudioCpFoldedRenderPaint
-): { value: string; opacity: number } | null {
+function paintAttr(paint: OristudioCpFoldedRenderPaint): { value: string; opacity: number } | null {
   return paint.kind === 'color' ? colorAttr(paint.color) : null;
 }
 
@@ -285,7 +284,10 @@ function layerShadowElement(
     const b = project(edge.to);
     let group = byStep.get(step);
     if (!group) {
-      group = { outline: [], bounds: { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity } };
+      group = {
+        outline: [],
+        bounds: { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity },
+      };
       byStep.set(step, group);
     }
     for (const p of [a, b]) {

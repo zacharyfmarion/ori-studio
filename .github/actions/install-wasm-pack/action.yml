@@ -3,19 +3,23 @@ description: Install a prebuilt wasm-pack binary with retries for transient netw
 
 inputs:
   version:
-    description: wasm-pack version to install.
+    description: >-
+      wasm-pack version to install. Defaults to the `version` field of
+      scripts/wasm-pack.json, which docker/Dockerfile and the README also read.
     required: false
-    default: 0.13.1
+    default: ''
   sha256:
     # This binary's output is compiled into the app that CI signs and notarizes,
     # so a swapped release asset would put arbitrary code inside a correctly
     # signed Ori Studio — and every attestation in the pipeline would still pass,
     # because they attest the pipeline's provenance rather than its inputs.
-    # Update alongside `version`; the value is
-    # `shasum -a 256 wasm-pack-v<version>-x86_64-unknown-linux-musl.tar.gz`.
+    # Defaults to scripts/wasm-pack.json, which holds one checksum per Linux
+    # target (docker/Dockerfile installs the aarch64 one on Apple Silicon).
+    # Update them alongside `version`; each value is
+    # `shasum -a 256 wasm-pack-v<version>-<target>.tar.gz`.
     description: Expected SHA-256 of the wasm-pack release tarball.
     required: false
-    default: c539d91ccab2591a7e975bcf82c82e1911b03335c80aa83d67ad25ed2ad06539
+    default: ''
 
 runs:
   using: composite
@@ -29,6 +33,9 @@ runs:
         set -euo pipefail
 
         target="x86_64-unknown-linux-musl"
+        pin=scripts/wasm-pack.json
+        WASM_PACK_VERSION="${WASM_PACK_VERSION:-$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['version'])" "$pin")}"
+        WASM_PACK_SHA256="${WASM_PACK_SHA256:-$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['sha256'][sys.argv[2]])" "$pin" "$target")}"
         archive="wasm-pack-v${WASM_PACK_VERSION}-${target}"
         url="https://github.com/rustwasm/wasm-pack/releases/download/v${WASM_PACK_VERSION}/${archive}.tar.gz"
         dest="${HOME}/.cargo/bin"

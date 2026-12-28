@@ -14,6 +14,7 @@ mod vertex;
 
 use std::f64::consts::PI;
 
+use oristudio_fold::numerics::MIN_FEATURE;
 use oristudio_fold::random::{self, Rng};
 use oristudio_fold::{
     CompoundRefused, CreaseKind, Direction, Fix, FoldRefusal, Letter, RabbitEar, Seed, State,
@@ -484,7 +485,11 @@ fn a_swivel_that_does_not_fit_is_refused_by_code() {
     assert_eq!(refused.refusal.faces().len(), 1);
     // A pivot at the corner where the edge meets the target: its vertex
     // lies on the edge's line.
-    let op = by_edge([0.0005, 0.0002], [0.5, 0.0], line([0.0, 0.0], [0.0, 1.0]));
+    let op = by_edge(
+        [0.5 * MIN_FEATURE, 0.2 * MIN_FEATURE],
+        [0.5, 0.0],
+        line([0.0, 0.0], [0.0, 1.0]),
+    );
     let refused = refusal(square.swivel_by_edge(&op, &none));
     assert_eq!(refused.refusal.code(), "swivel_pivot_on_edge");
     // The bottom edge onto the left edge's line, pivoting past its far

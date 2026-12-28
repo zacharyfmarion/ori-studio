@@ -8,7 +8,10 @@
  *
  * Pure: no store, no kernel.
  */
-import type { OristudioCpDocumentSnapshot, FoldedSourceBounds } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpDocumentSnapshot,
+  FoldedSourceBounds,
+} from '../../engine/oristudioCpTypes';
 import type { Point } from '../../lib/geometry';
 import { BoundsIndex } from '../../lib/boundsIndex';
 import type {
@@ -110,14 +113,14 @@ export function creasePatternScene(
   for (const { a, b } of drawn) {
     for (const end of [a, b]) ends.set(endKey(end), (ends.get(endKey(end)) ?? 0) + 1);
   }
-  const folds = drawn.filter((line) => line.role !== "aux");
+  const folds = drawn.filter((line) => line.role !== 'aux');
   const foldsIndex = new BoundsIndex(
     folds.map(({ a, b }) => ({
       minX: Math.min(a.x, b.x),
       minY: Math.min(a.y, b.y),
       maxX: Math.max(a.x, b.x),
       maxY: Math.max(a.y, b.y),
-    })),
+    }))
   );
   // An aux line's end retreats where it meets the paper's edge or a fold: the
   // face it lies on ends there (the Diagram preset's erode).
@@ -164,12 +167,17 @@ function boxOf(points: readonly Point[]): FoldedSourceBounds {
     maxX = Math.max(maxX, x);
     maxY = Math.max(maxY, y);
   }
-  return Number.isFinite(minX) ? { minX, minY, maxX, maxY } : { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  return Number.isFinite(minX)
+    ? { minX, minY, maxX, maxY }
+    : { minX: 0, minY: 0, maxX: 0, maxY: 0 };
 }
 
 function onRings(rings: readonly Point[][], point: Point, epsilon: number): boolean {
   return rings.some((ring) =>
-    ring.some((corner, index) => distanceToSegment(point, corner, ring[(index + 1) % ring.length]!) <= epsilon)
+    ring.some(
+      (corner, index) =>
+        distanceToSegment(point, corner, ring[(index + 1) % ring.length]!) <= epsilon
+    )
   );
 }
 
@@ -178,6 +186,8 @@ function distanceToSegment(point: Point, a: Point, b: Point): number {
   const dy = b.y - a.y;
   const lengthSq = dx * dx + dy * dy;
   const t =
-    lengthSq === 0 ? 0 : Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSq));
+    lengthSq === 0
+      ? 0
+      : Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSq));
   return Math.hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy));
 }

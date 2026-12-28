@@ -46,8 +46,7 @@ import type {
  * point buffer draws in and `CpPointSelection.vertexIdx` highlights by.
  */
 export type ReferencesPick =
-  | { kind: 'line'; id: number }
-  | { kind: 'vertex'; idx: number; point: Point };
+  { kind: 'line'; id: number } | { kind: 'vertex'; idx: number; point: Point };
 
 /**
  * The camera's framing target: every crease endpoint, in SVG user space. Null
@@ -209,7 +208,8 @@ export function markersToOverlayPoints(
     center[i * 2] = marker.at.x;
     center[i * 2 + 1] = marker.at.y;
     const color = marker.kind === 'new' ? colors.mark : colors.input;
-    radius[i] = marker.kind === 'new' ? REFERENCES_NEW_MARK_RADIUS_CSS : REFERENCES_INPUT_RING_RADIUS_CSS;
+    radius[i] =
+      marker.kind === 'new' ? REFERENCES_NEW_MARK_RADIUS_CSS : REFERENCES_INPUT_RING_RADIUS_CSS;
     stroke.set(color, i * 4);
     fill.set(marker.kind === 'new' ? color : [color[0], color[1], color[2], 0], i * 4);
   });
@@ -639,7 +639,10 @@ export function applyCreaseVisibility(
     widthMul,
     dashPhase,
     dashSlot,
-    dashPatterns: diagramDashPatterns(inkCss, auxPen ? { ...pens, crease: auxPen, aux: auxPen } : pens),
+    dashPatterns: diagramDashPatterns(
+      inkCss,
+      auxPen ? { ...pens, crease: auxPen, aux: auxPen } : pens
+    ),
   };
 }
 

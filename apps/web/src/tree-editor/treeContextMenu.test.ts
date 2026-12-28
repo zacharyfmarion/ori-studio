@@ -44,9 +44,10 @@ function ids(items: ContextMenuItem[]): string[] {
 describe('the vertex menu', () => {
   it('offers delete, and unpair only when the vertex is paired', () => {
     expect(ids(treeMenuItems({ kind: 'vertex', id: 1 }, deps()))).toEqual(['edit.delete']);
-    expect(
-      ids(treeMenuItems({ kind: 'vertex', id: 1 }, deps({ unpair: vi.fn() })))
-    ).toEqual(['tree-unpair', 'edit.delete']);
+    expect(ids(treeMenuItems({ kind: 'vertex', id: 1 }, deps({ unpair: vi.fn() })))).toEqual([
+      'tree-unpair',
+      'edit.delete',
+    ]);
   });
 
   it('offers Pair in the same slot, and only when there is nothing to unpair', () => {

@@ -107,7 +107,9 @@ describe('the model registry', () => {
     });
     const current = currentCpDetectModel(registry);
     expect(current?.id).toBe('detector-v5');
-    expect(current?.model_url).toBe('https://example.test/models/cp-detector/detector-v5/model.onnx');
+    expect(current?.model_url).toBe(
+      'https://example.test/models/cp-detector/detector-v5/model.onnx'
+    );
     expect(current?.note).toBe('search225');
   });
 
@@ -148,7 +150,10 @@ describe('the model registry', () => {
     expect(current?.model_url).toBe('https://example.test/models/cp-detector-v3/model.onnx');
     expect(current?.note).toBe('local');
     // The same shape a published registry has, so callers see one thing.
-    expect(registryFromManifest(manifest as never, 'https://x/manifest.json').families['cp-detector'].current).toBe('local-model');
+    expect(
+      registryFromManifest(manifest as never, 'https://x/manifest.json').families['cp-detector']
+        .current
+    ).toBe('local-model');
   });
 
   it('says registry_unavailable when neither the registry nor a fallback answers', async () => {
@@ -164,10 +169,11 @@ describe('the model registry', () => {
    * registry's failure naming both, never a bare SyntaxError from the fallback.
    */
   it('reports a site answering the fallback path with HTML as the registry failure', async () => {
-    const html = () => new Response('<!doctype html><title>Ori Studio</title>', {
-      status: 200,
-      headers: { 'content-type': 'text/html' },
-    });
+    const html = () =>
+      new Response('<!doctype html><title>Ori Studio</title>', {
+        status: 200,
+        headers: { 'content-type': 'text/html' },
+      });
     await expect(
       fetchCpDetectModelRegistry({
         fetchImpl: fetchOf({
@@ -200,14 +206,18 @@ describe('downloading a model', () => {
   it('refuses bytes whose sha256 is not the registry’s', async () => {
     const v = await version({ sha256: 'd'.repeat(64) });
     await expect(
-      downloadCpDetectModel(v, { fetchImpl: fetchOf({ [v.model_url]: () => new Response(MODEL_BYTES) }) })
+      downloadCpDetectModel(v, {
+        fetchImpl: fetchOf({ [v.model_url]: () => new Response(MODEL_BYTES) }),
+      })
     ).rejects.toMatchObject({ code: 'integrity' });
   });
 
   it('refuses a short download before hashing it', async () => {
     const v = await version({ size_bytes: MODEL_BYTES.byteLength + 1 });
     await expect(
-      downloadCpDetectModel(v, { fetchImpl: fetchOf({ [v.model_url]: () => new Response(MODEL_BYTES) }) })
+      downloadCpDetectModel(v, {
+        fetchImpl: fetchOf({ [v.model_url]: () => new Response(MODEL_BYTES) }),
+      })
     ).rejects.toMatchObject({ code: 'integrity' });
   });
 
@@ -234,7 +244,11 @@ describe('the Cache API store', () => {
 
     const listed = await store.list();
     expect(listed).toHaveLength(1);
-    expect(listed[0]).toMatchObject({ id: v.id, sha256: v.sha256, size_bytes: MODEL_BYTES.byteLength });
+    expect(listed[0]).toMatchObject({
+      id: v.id,
+      sha256: v.sha256,
+      size_bytes: MODEL_BYTES.byteLength,
+    });
     expect(listed[0].installed_at).toMatch(/^\d{4}-/);
   });
 

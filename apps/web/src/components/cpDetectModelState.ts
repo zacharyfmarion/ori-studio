@@ -14,7 +14,11 @@ import {
   type CpDetectModelStore,
   type CpDetectModelVersion,
 } from '../lib/cpDetectModels';
-import { bucketCount, CP_DETECT_INFERENCE_MS_BUCKETS, DURATION_MS_BUCKETS } from '../analytics/events';
+import {
+  bucketCount,
+  CP_DETECT_INFERENCE_MS_BUCKETS,
+  DURATION_MS_BUCKETS,
+} from '../analytics/events';
 import { cpDetectModelBaseUrl } from '../platform/features';
 import { getRuntimeSurface } from '../platform/runtime';
 
@@ -30,10 +34,11 @@ export interface DetectorModelState {
 }
 
 export interface DetectorModelClient {
-  modelStatus(options: {
-    model: CpDetectModelVersion;
-    manifestUrl: string;
-  }): Promise<{ manifest: CpDetectModelManifest; version: CpDetectModelVersion; installed: boolean }>;
+  modelStatus(options: { model: CpDetectModelVersion; manifestUrl: string }): Promise<{
+    manifest: CpDetectModelManifest;
+    version: CpDetectModelVersion;
+    installed: boolean;
+  }>;
 }
 
 export async function loadDetectorModel(
@@ -53,7 +58,10 @@ export async function loadDetectorModel(
   const status = cpDetectModelStatus(registry, await store.list());
   if (!status) throw new Error('The model registry names no detector');
   const active = status.installed ?? status.current;
-  const { manifest, installed } = await client.modelStatus({ model: active, manifestUrl: active.manifest_url });
+  const { manifest, installed } = await client.modelStatus({
+    model: active,
+    manifestUrl: active.manifest_url,
+  });
   return {
     registry,
     active,
@@ -82,13 +90,25 @@ export function detectorDeviceClass(
 }
 
 /** The runtime facts of a detection as analytics properties: enums and buckets only. */
-export function detectRuntimeProperties(runtime: CpDetectRuntimeInfo | undefined): Record<string, string> {
+export function detectRuntimeProperties(
+  runtime: CpDetectRuntimeInfo | undefined
+): Record<string, string> {
   if (!runtime) return {};
   const properties: Record<string, string> = {};
-  if (runtime.active_execution_provider) properties.execution_provider = runtime.active_execution_provider;
-  if (runtime.wasm_threads !== undefined) properties.wasm_threads_bucket = bucketCount(runtime.wasm_threads, [1, 2, 4, 8]);
-  if (runtime.session_create_ms !== undefined) properties.session_create_ms_bucket = bucketCount(runtime.session_create_ms, DURATION_MS_BUCKETS);
-  if (runtime.total_inference_ms !== undefined) properties.inference_ms_bucket = bucketCount(runtime.total_inference_ms, CP_DETECT_INFERENCE_MS_BUCKETS);
+  if (runtime.active_execution_provider)
+    properties.execution_provider = runtime.active_execution_provider;
+  if (runtime.wasm_threads !== undefined)
+    properties.wasm_threads_bucket = bucketCount(runtime.wasm_threads, [1, 2, 4, 8]);
+  if (runtime.session_create_ms !== undefined)
+    properties.session_create_ms_bucket = bucketCount(
+      runtime.session_create_ms,
+      DURATION_MS_BUCKETS
+    );
+  if (runtime.total_inference_ms !== undefined)
+    properties.inference_ms_bucket = bucketCount(
+      runtime.total_inference_ms,
+      CP_DETECT_INFERENCE_MS_BUCKETS
+    );
   if (runtime.model_source) properties.model_source = runtime.model_source;
   return properties;
 }

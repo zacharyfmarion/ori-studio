@@ -28,7 +28,11 @@ export interface PostHogClientLike {
   opt_in_capturing(options?: { captureEventName?: string | null | false }): void;
   opt_out_capturing(options?: Record<string, unknown>): void;
   identify(distinctId?: string): void;
-  capture(event: string, properties?: Record<string, unknown> | null, options?: Record<string, unknown>): unknown;
+  capture(
+    event: string,
+    properties?: Record<string, unknown> | null,
+    options?: Record<string, unknown>
+  ): unknown;
   reset(resetDeviceId?: boolean): void;
 }
 

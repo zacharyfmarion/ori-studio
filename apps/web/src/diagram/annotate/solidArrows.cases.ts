@@ -24,8 +24,22 @@ function arrow(id: string, path: DiagramPathNode[], look: WhiteArrowLook): Known
  */
 export const SOLID_ARROW_CASES: readonly KnownDiagramAnnotation[] = [
   arrow('laid', [{ at: [0.15, 0.3] }, { at: [0.6, 0.3] }], SOLID_ARROW_LOOK),
-  arrow('white-twin', [{ at: [0.15, 0.45] }, { at: [0.6, 0.45] }], { ...SOLID_ARROW_LOOK, fill: 'white' }),
-  arrow('shaped', [{ at: [0.2, 0.7], out: [0.35, 0.5] }, { at: [0.75, 0.55], in: [0.55, 0.45] }], SOLID_ARROW_LOOK),
+  arrow('white-twin', [{ at: [0.15, 0.45] }, { at: [0.6, 0.45] }], {
+    ...SOLID_ARROW_LOOK,
+    fill: 'white',
+  }),
+  arrow(
+    'shaped',
+    [
+      { at: [0.2, 0.7], out: [0.35, 0.5] },
+      { at: [0.75, 0.55], in: [0.55, 0.45] },
+    ],
+    SOLID_ARROW_LOOK
+  ),
   arrow('regular', [{ at: [0.65, 0.15] }, { at: [0.9, 0.4] }], { fill: 'black' }),
-  arrow('wide-cleft', [{ at: [0.1, 0.1] }, { at: [0.5, 0.15] }], { width: 'wide', tail: 'cleft', fill: 'black' }),
+  arrow('wide-cleft', [{ at: [0.1, 0.1] }, { at: [0.5, 0.15] }], {
+    width: 'wide',
+    tail: 'cleft',
+    fill: 'black',
+  }),
 ];

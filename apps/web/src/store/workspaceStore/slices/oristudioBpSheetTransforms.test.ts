@@ -4,10 +4,7 @@ import {
   selectOristudioBpSymmetry,
   singleBoxPleatDesignTab,
 } from '../designTabs';
-import type {
-  OristudioBpDocumentState,
-  OristudioBpSheet,
-} from '../../../engine/oristudioBpTypes';
+import type { OristudioBpDocumentState, OristudioBpSheet } from '../../../engine/oristudioBpTypes';
 
 /**
  * The sheet transforms carry the mirror with them.

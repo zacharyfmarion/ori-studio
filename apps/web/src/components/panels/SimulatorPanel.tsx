@@ -5,67 +5,53 @@ import {
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
-} from "react";
-import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
-import {
-  ArrowLeft,
-  Pause,
-  Play,
-  RotateCcw,
-  StepForward,
-  Waves,
-} from "lucide-react";
-import type { FoldDocument as SimulatorFoldDocument } from "@treemaker/origami-simulator";
-import {
-  useSimulatorRuntime,
-  type SimulatorFrameView,
-} from "../../simulator/useSimulatorRuntime";
-import { SimulatorSegmentsSidebar } from "./SimulatorSegmentsPanel";
-import { useSimulateSource } from "../../simulator/useSimulateSource";
-import { simulatorRunConfig } from "../../lib/simulatorRunConfig";
-import {
-  SimulatorViewport,
-  type SimulatorViewportHandle,
-} from "../../simulator/SimulatorViewport";
-import { announceUprightSet } from "../../lib/uprightFeedback";
-import { useSimulatorShortcuts } from "../../simulator/useSimulatorShortcuts";
+} from 'react';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
+import { ArrowLeft, Pause, Play, RotateCcw, StepForward, Waves } from 'lucide-react';
+import type { FoldDocument as SimulatorFoldDocument } from '@treemaker/origami-simulator';
+import { useSimulatorRuntime, type SimulatorFrameView } from '../../simulator/useSimulatorRuntime';
+import { SimulatorSegmentsSidebar } from './SimulatorSegmentsPanel';
+import { useSimulateSource } from '../../simulator/useSimulateSource';
+import { simulatorRunConfig } from '../../lib/simulatorRunConfig';
+import { SimulatorViewport, type SimulatorViewportHandle } from '../../simulator/SimulatorViewport';
+import { announceUprightSet } from '../../lib/uprightFeedback';
+import { useSimulatorShortcuts } from '../../simulator/useSimulatorShortcuts';
 import {
   runSimulatorShortcut,
   type SimulatorShortcutHandlers,
-} from "../../simulator/useSimulatorShortcuts";
-import { simulatorMenuItems } from "../../simulator/simulatorContextMenu";
-import { ContextMenu } from "../ui/ContextMenu";
-import { useContextMenuController } from "../../menus/context/useContextMenuController";
-import { useShortcutStore } from "../../store/shortcutStore";
-import { FoldPlayhead } from "../../simulator/foldPlayhead";
-import { useSimulatorExport } from "../../simulator/useSimulatorExport";
-import { useSimulatorPhoneFlow } from "../../simulator/useSimulatorPhoneFlow";
-import { foldNeedsTriangulation } from "../../simulator/canvas2dFrame";
-import { simulatorMaterialOptions } from "../../lib/simulatorSettings";
-import { useLayoutStore } from "../../store/layoutStore";
-import { useSimulatorPaperStyle } from "../../simulator/useSimulatorPaperStyle";
-import { useWorkspaceStore } from "../../store/workspaceStore";
-import { Button } from "../ui/Button";
-import { IconButton } from "../ui/IconButton";
-import { NextDocumentAction } from "./NextDocumentAction";
+} from '../../simulator/useSimulatorShortcuts';
+import { simulatorMenuItems } from '../../simulator/simulatorContextMenu';
+import { ContextMenu } from '../ui/ContextMenu';
+import { useContextMenuController } from '../../menus/context/useContextMenuController';
+import { useShortcutStore } from '../../store/shortcutStore';
+import { FoldPlayhead } from '../../simulator/foldPlayhead';
+import { useSimulatorExport } from '../../simulator/useSimulatorExport';
+import { useSimulatorPhoneFlow } from '../../simulator/useSimulatorPhoneFlow';
+import { foldNeedsTriangulation } from '../../simulator/canvas2dFrame';
+import { simulatorMaterialOptions } from '../../lib/simulatorSettings';
+import { useLayoutStore } from '../../store/layoutStore';
+import { useSimulatorPaperStyle } from '../../simulator/useSimulatorPaperStyle';
+import { useWorkspaceStore } from '../../store/workspaceStore';
+import { Button } from '../ui/Button';
+import { IconButton } from '../ui/IconButton';
+import { NextDocumentAction } from './NextDocumentAction';
 import {
   simulatorToolsRuntime,
   useSimulatorTools,
   useViewportToolHooks,
-} from "../../simulator/useSimulatorTools";
-import { useSimulatorToolActions } from "../../simulator/useSimulatorToolActions";
-import { simulatorCanvasLabels } from "../../simulator/tools/actions";
-import { SimulatorToolRail } from "../../simulator/SimulatorToolRail";
-import { SimulatorToolWindow } from "../../simulator/SimulatorToolWindow";
-import { SimulatorToolsTrigger } from "../../simulator/SimulatorToolsTrigger";
-import { useIsPhoneLayout } from "../../platform/phoneLayout";
-import styles from "./SimulatorPanel.module.css";
+} from '../../simulator/useSimulatorTools';
+import { useSimulatorToolActions } from '../../simulator/useSimulatorToolActions';
+import { simulatorCanvasLabels } from '../../simulator/tools/actions';
+import { SimulatorToolRail } from '../../simulator/SimulatorToolRail';
+import { SimulatorToolWindow } from '../../simulator/SimulatorToolWindow';
+import { SimulatorToolsTrigger } from '../../simulator/SimulatorToolsTrigger';
+import { useIsPhoneLayout } from '../../platform/phoneLayout';
+import styles from './SimulatorPanel.module.css';
 // Registers `__simCapabilityProbe()` in dev builds; no-op in production.
-import "../../simulator/capabilityProbe";
+import '../../simulator/capabilityProbe';
 
-type LoadState = "idle" | "loading" | "ready" | "empty" | "error";
-
+type LoadState = 'idle' | 'loading' | 'ready' | 'empty' | 'error';
 
 // Readouts (step/strain/fold%) update at most this often; see handleFrame.
 const READOUT_INTERVAL_MS = 66;
@@ -98,24 +84,22 @@ export function SimulatorPanel() {
   // sheet's mesh for an editable pattern, the whole canvas's artifacts for a
   // design (`useSimulateSource`).
   const source = useSimulateSource();
-  const foldArtifactRevision = useWorkspaceStore(
-    (state) => state.foldArtifactRevision,
-  );
+  const foldArtifactRevision = useWorkspaceStore((state) => state.foldArtifactRevision);
   const setViewDrawerSlot = useLayoutStore((state) => state.setViewDrawerSlot);
 
   const [foldPercent, setFoldPercent] = useState(INITIAL_FOLD_PERCENT);
-  const [loadState, setLoadState] = useState<LoadState>("idle");
+  const [loadState, setLoadState] = useState<LoadState>('idle');
   const [modelError, setModelError] = useState<string | null>(null);
   const [step, setStep] = useState(0);
   const [strain, setStrain] = useState(0);
   const [modelStats, setModelStats] = useState({ vertices: 0, triangles: 0 });
-  const [backend, setBackend] = useState<"webgl2" | "reference" | null>(null);
+  const [backend, setBackend] = useState<'webgl2' | 'reference' | null>(null);
   // Render/material/solver settings live in the store: the options pane is a
   // sibling panel, so this panel applies them but does not own them.
   const viewSettings = useWorkspaceStore((state) => state.simulatorSettings);
   // How the paper is drawn is the app-wide style, not a simulator setting;
   // the same binding the options pane edits it through.
-  const paper = useSimulatorPaperStyle("simulator");
+  const paper = useSimulatorPaperStyle('simulator');
   const paperStyle = paper.style;
   const shortcutOverrides = useShortcutStore((store) => store.overrides);
   const setSimulatorSetting = useWorkspaceStore((state) => state.setSimulatorSetting);
@@ -124,49 +108,43 @@ export function SimulatorPanel() {
   // shows both, and the flow is inert there.
   const flow = useSimulatorPhoneFlow(
     { segments: source.patterns.length, revision: foldArtifactRevision },
-    source.select,
+    source.select
   );
   const simulationFold = source.fold;
   const simulationSourceKey = source.sourceKey;
 
-  const handleFrame = useCallback(
-    (frame: SimulatorFrameView) => {
-      // Reported, not assigned: a frame carries the target as it was when the
-      // worker ticked, so during playback it is a round-trip out of date and
-      // writing it would drag the fold back to where it had already been. The
-      // playhead is what decides which of the two writers is in charge.
-      playheadRef.current.report(frame.foldPercent);
-      // Straight to the viewport, not through state: at 60fps a re-render per
-      // frame would starve the loop this is reporting on.
-      viewportRef.current?.showFrame(frame);
-      observeFrameRef.current(frame);
+  const handleFrame = useCallback((frame: SimulatorFrameView) => {
+    // Reported, not assigned: a frame carries the target as it was when the
+    // worker ticked, so during playback it is a round-trip out of date and
+    // writing it would drag the fold back to where it had already been. The
+    // playhead is what decides which of the two writers is in charge.
+    playheadRef.current.report(frame.foldPercent);
+    // Straight to the viewport, not through state: at 60fps a re-render per
+    // frame would starve the loop this is reporting on.
+    viewportRef.current?.showFrame(frame);
+    observeFrameRef.current(frame);
 
-      // Throttle the readout state to ~15Hz. These three setStates re-render the
-      // whole panel, and at 60fps that re-render was starving the main-thread rAF
-      // that drives the solver loop -- so the readouts, meant to *reflect*
-      // progress, were throttling it. A step counter and strain value do not need
-      // 60Hz; the frame itself (canvas) still updates every frame. Always flush
-      // the final converged frame so the readouts land on the settled values.
-      const now = performance.now();
-      if (
-        frame.converged ||
-        now - lastReadoutRef.current > READOUT_INTERVAL_MS
-      ) {
-        lastReadoutRef.current = now;
-        setStep(frame.step);
-        setStrain(frame.maxStrain);
-        setFoldPercent(frame.foldPercent);
-      }
-    },
-    [],
-  );
+    // Throttle the readout state to ~15Hz. These three setStates re-render the
+    // whole panel, and at 60fps that re-render was starving the main-thread rAF
+    // that drives the solver loop -- so the readouts, meant to *reflect*
+    // progress, were throttling it. A step counter and strain value do not need
+    // 60Hz; the frame itself (canvas) still updates every frame. Always flush
+    // the final converged frame so the readouts land on the settled values.
+    const now = performance.now();
+    if (frame.converged || now - lastReadoutRef.current > READOUT_INTERVAL_MS) {
+      lastReadoutRef.current = now;
+      setStep(frame.step);
+      setStrain(frame.maxStrain);
+      setFoldPercent(frame.foldPercent);
+    }
+  }, []);
 
   // The run profile sets the work budget (steps per frame and so on); the user's
   // material and stability choices layer on top. Memoized so a new options object
   // does not re-trigger the runtime's load effect on every render.
   const solverOptions = useMemo(
     () => ({ ...runConfig.solverOptions, ...simulatorMaterialOptions(viewSettings) }),
-    [runConfig.solverOptions, viewSettings],
+    [runConfig.solverOptions, viewSettings]
   );
 
   const runtime = useSimulatorRuntime({
@@ -190,12 +168,12 @@ export function SimulatorPanel() {
     setMaterial: pushMaterial,
   } = runtime;
 
-  const exportView = useSimulatorExport(runtime.beginExport, { surface: "simulator" });
+  const exportView = useSimulatorExport(runtime.beginExport, { surface: 'simulator' });
 
   const viewportTools = useViewportToolHooks(viewportRef);
   const tools = useSimulatorTools({
     runtime: simulatorToolsRuntime(runtime),
-    ready: loadState === "ready",
+    ready: loadState === 'ready',
     revision: foldArtifactRevision,
     sourceKey: simulationSourceKey,
     ...viewportTools,
@@ -211,7 +189,7 @@ export function SimulatorPanel() {
   // fold -- so the pane's changes reach the solver through here instead. Both
   // backends recompute their timestep on a material change.
   useEffect(() => {
-    if (runtimeStatus !== "ready") return;
+    if (runtimeStatus !== 'ready') return;
     pushMaterial(simulatorMaterialOptions(viewSettings));
   }, [runtimeStatus, pushMaterial, viewSettings]);
 
@@ -242,24 +220,24 @@ export function SimulatorPanel() {
   // Load/error state is derived from the runtime plus the source; there is no
   // separate solver lifecycle to track any more.
   useEffect(() => {
-    if (source.status === "empty") {
+    if (source.status === 'empty') {
       setPlaying(false);
       setModelError(null);
-      setLoadState("empty");
+      setLoadState('empty');
       return;
     }
     if (runtime.error) {
       setModelError(runtime.error);
-      setLoadState("error");
+      setLoadState('error');
       return;
     }
-    if (source.status === "error") {
+    if (source.status === 'error') {
       setModelError(source.error);
-      setLoadState("error");
+      setLoadState('error');
       return;
     }
     setModelError(null);
-    setLoadState(source.status === "ready" && runtimeStatus === "ready" ? "ready" : "loading");
+    setLoadState(source.status === 'ready' && runtimeStatus === 'ready' ? 'ready' : 'loading');
   }, [source.status, source.error, runtimeStatus, runtime.error, setPlaying]);
 
   // Scrubbing the fold slider settles to the new target in the worker rather
@@ -272,7 +250,7 @@ export function SimulatorPanel() {
       setFoldPercent(next);
       runtime.settleTo(next);
     },
-    [runtime, setPlaying],
+    [runtime, setPlaying]
   );
 
   const stepFoldTarget = useCallback(() => {
@@ -280,8 +258,8 @@ export function SimulatorPanel() {
       Math.min(
         100,
         Math.floor(playheadRef.current.value / runConfig.foldStepPercent + 1) *
-          runConfig.foldStepPercent,
-      ),
+          runConfig.foldStepPercent
+      )
     );
   }, [runConfig.foldStepPercent, setFoldTarget]);
 
@@ -297,8 +275,7 @@ export function SimulatorPanel() {
   // Play advances the fold target over time; the worker does the solving, so
   // this callback only ever computes a number and hands it over.
   useEffect(() => {
-    if (!playing || typeof window === "undefined" || runtimeStatus !== "ready")
-      return;
+    if (!playing || typeof window === 'undefined' || runtimeStatus !== 'ready') return;
 
     const playhead = playheadRef.current;
     if (playhead.begin().rewound) {
@@ -311,10 +288,7 @@ export function SimulatorPanel() {
       if (previousTime === null) previousTime = time;
       const elapsedSeconds = Math.min(0.08, (time - previousTime) / 1000);
       previousTime = time;
-      const nextPercent = playhead.advance(
-        elapsedSeconds,
-        viewSettings.foldPlayPercentPerSecond,
-      );
+      const nextPercent = playhead.advance(elapsedSeconds, viewSettings.foldPlayPercentPerSecond);
 
       pushFoldPercent(nextPercent);
 
@@ -328,8 +302,7 @@ export function SimulatorPanel() {
 
     playRafRef.current = window.requestAnimationFrame(tick);
     return () => {
-      if (playRafRef.current !== null)
-        window.cancelAnimationFrame(playRafRef.current);
+      if (playRafRef.current !== null) window.cancelAnimationFrame(playRafRef.current);
       playRafRef.current = null;
       playhead.end();
     };
@@ -363,13 +336,13 @@ export function SimulatorPanel() {
   // not build) is rebuilt from the crease pattern, the only way back from
   // those. Formerly two buttons, Refresh and Reset, exposing that split to
   // users who only ever wanted the fold started over.
-  const canRestart = loadState === "ready" || loadState === "error";
+  const canRestart = loadState === 'ready' || loadState === 'error';
   const restartSimulation = useCallback(() => {
     if (!canRestart) return;
     // First, so a rebuild opens on the opening view: the runtime hands a new
     // session whatever camera it was last given.
     resetView();
-    if (loadState === "ready") {
+    if (loadState === 'ready') {
       rewindFold();
       return;
     }
@@ -385,7 +358,7 @@ export function SimulatorPanel() {
     (deltaPercent: number) => {
       setFoldTarget(playheadRef.current.value + deltaPercent);
     },
-    [setFoldTarget],
+    [setFoldTarget]
   );
 
   // Keyboard controls, through the shared dispatcher rather than a window
@@ -420,26 +393,26 @@ export function SimulatorPanel() {
   };
 
   useSimulatorShortcuts({
-    active: loadState === "ready",
+    active: loadState === 'ready',
     foldStepPercent: runConfig.foldStepPercent,
     handlers: simulatorHandlers,
   });
 
-  const contextMenu = useContextMenuController("simulator");
+  const contextMenu = useContextMenuController('simulator');
   const onViewportContextMenu = (event: ReactMouseEvent<HTMLDivElement>) => {
     event.preventDefault();
-    if (loadState !== "ready") return;
+    if (loadState !== 'ready') return;
     contextMenu.request({
       clientX: event.clientX,
       clientY: event.clientY,
-      targetKind: "empty",
+      targetKind: 'empty',
       hasSelection: false,
       build: () =>
         simulatorMenuItems({
           t,
           shortcuts: shortcutOverrides,
           run: (id) =>
-            runSimulatorShortcut(id, simulatorHandlers, runConfig.foldStepPercent, "context-menu"),
+            runSimulatorShortcut(id, simulatorHandlers, runConfig.foldStepPercent, 'context-menu'),
           playing,
           settings: { ...viewSettings, lighting: paperStyle.light.enabled },
           toolVerbs: toolActions.menu,
@@ -448,38 +421,32 @@ export function SimulatorPanel() {
   };
 
   const errorDetail =
-    modelError ??
-    source.error ??
-    t("panels:simulator.unavailable", "Simulator unavailable");
+    modelError ?? source.error ?? t('panels:simulator.unavailable', 'Simulator unavailable');
   const statusLabel =
-    loadState === "ready"
-      ? t(
-          "panels:simulator.stats",
-          "{{vertices}} vertices | {{triangles}} triangles",
-          {
-            vertices: modelStats.vertices,
-            triangles: modelStats.triangles,
-          },
-        )
-      : loadState === "loading"
-        ? t("panels:simulator.loading", "Loading")
-        : loadState === "empty"
-          ? t("panels:simulator.noCreasePattern", "No crease pattern")
-          : loadState === "error"
+    loadState === 'ready'
+      ? t('panels:simulator.stats', '{{vertices}} vertices | {{triangles}} triangles', {
+          vertices: modelStats.vertices,
+          triangles: modelStats.triangles,
+        })
+      : loadState === 'loading'
+        ? t('panels:simulator.loading', 'Loading')
+        : loadState === 'empty'
+          ? t('panels:simulator.noCreasePattern', 'No crease pattern')
+          : loadState === 'error'
             ? shortStatus(errorDetail, t)
-            : t("panels:simulator.idle", "Idle");
+            : t('panels:simulator.idle', 'Idle');
 
   return (
     <div className="simulator-workspace">
       {/* A single pattern needs no picker; the rail hides to reclaim the space. */}
-      {flow.screen !== "detail" && source.patterns.length > 1 && (
+      {flow.screen !== 'detail' && source.patterns.length > 1 && (
         <SimulatorSegmentsSidebar
           patterns={source.patterns}
           selected={source.activeId}
           onSelect={flow.openSegment}
         />
       )}
-      {flow.screen !== "list" && (
+      {flow.screen !== 'list' && (
         <section className="panel-shell simulator-panel">
           <div className="panel-toolbar">
             <div className="panel-toolbar__group">
@@ -492,14 +459,12 @@ export function SimulatorPanel() {
                   onClick={flow.back}
                 >
                   <ArrowLeft size={14} aria-hidden="true" />
-                  {t("panels:simulator.backToPatterns", "Patterns")}
+                  {t('panels:simulator.backToPatterns', 'Patterns')}
                 </Button>
               ) : (
                 <>
                   <Waves size={14} />
-                  <span className="panel-title">
-                    {t("panels:simulator.title", "Simulator")}
-                  </span>
+                  <span className="panel-title">{t('panels:simulator.title', 'Simulator')}</span>
                 </>
               )}
             </div>
@@ -538,7 +503,7 @@ export function SimulatorPanel() {
                   ref={viewportRef}
                   canvasKey={`gl:${runtime.canvasGeneration}`}
                   onCanvasChange={setCanvasEl}
-                  interactive={loadState === "ready"}
+                  interactive={loadState === 'ready'}
                   gpuActive={gpuActive}
                   viewSettings={viewSettings}
                   paperStyle={paperStyle}
@@ -554,13 +519,13 @@ export function SimulatorPanel() {
                   ariaLabel={canvasLabels.ariaLabel}
                   title={canvasLabels.title}
                 />
-                {loadState !== "ready" && (
+                {loadState !== 'ready' && (
                   <div className="simulator-panel__empty">
-                    <span title={loadState === "error" ? errorDetail : undefined}>
+                    <span title={loadState === 'error' ? errorDetail : undefined}>
                       {statusLabel}
                     </span>
-                    {loadState === "error" && <small>{errorDetail}</small>}
-                    {loadState === "empty" && <NextDocumentAction />}
+                    {loadState === 'error' && <small>{errorDetail}</small>}
+                    {loadState === 'empty' && <NextDocumentAction />}
                   </div>
                 )}
               </div>
@@ -580,12 +545,12 @@ export function SimulatorPanel() {
           <div className="simulator-controls">
             <div
               className="simulator-transport"
-              aria-label={t("panels:simulator.controls", "Simulation controls")}
+              aria-label={t('panels:simulator.controls', 'Simulation controls')}
             >
               <IconButton
                 size="sm"
-                title={`${t("panels:simulator.restart", "Restart")} (R)`}
-                aria-label={t("panels:simulator.restart", "Restart")}
+                title={`${t('panels:simulator.restart', 'Restart')} (R)`}
+                aria-label={t('panels:simulator.restart', 'Restart')}
                 tooltipSide="top"
                 onClick={restartSimulation}
                 disabled={!canRestart}
@@ -596,47 +561,45 @@ export function SimulatorPanel() {
                 size="sm"
                 title={`${
                   playing
-                    ? t("panels:simulator.pause", "Pause")
-                    : t("panels:simulator.play", "Play")
+                    ? t('panels:simulator.pause', 'Pause')
+                    : t('panels:simulator.play', 'Play')
                 } (Space)`}
                 aria-label={
                   playing
-                    ? t("panels:simulator.pause", "Pause")
-                    : t("panels:simulator.play", "Play")
+                    ? t('panels:simulator.pause', 'Pause')
+                    : t('panels:simulator.play', 'Play')
                 }
                 tooltipSide="top"
                 onClick={() => setPlaying(!playing)}
-                disabled={loadState !== "ready"}
+                disabled={loadState !== 'ready'}
               >
                 {playing ? <Pause size={14} /> : <Play size={14} />}
               </IconButton>
               <IconButton
                 size="sm"
-                title={`${t("panels:simulator.step", "Step")} (→)`}
-                aria-label={t("panels:simulator.step", "Step")}
+                title={`${t('panels:simulator.step', 'Step')} (→)`}
+                aria-label={t('panels:simulator.step', 'Step')}
                 tooltipSide="top"
                 onClick={stepFoldTarget}
-                disabled={loadState !== "ready"}
+                disabled={loadState !== 'ready'}
               >
                 <StepForward size={14} />
               </IconButton>
             </div>
             <label className="simulator-slider">
-              <span>{t("panels:simulator.fold", "Fold")}</span>
+              <span>{t('panels:simulator.fold', 'Fold')}</span>
               <input
-                aria-label={t("panels:simulator.foldPercent", "Fold percent")}
+                aria-label={t('panels:simulator.foldPercent', 'Fold percent')}
                 type="range"
                 min="0"
                 max="100"
                 step="1"
                 value={Math.round(foldPercent)}
-                onChange={(event) =>
-                  setFoldTarget(Number(event.currentTarget.value))
-                }
-                disabled={loadState !== "ready"}
+                onChange={(event) => setFoldTarget(Number(event.currentTarget.value))}
+                disabled={loadState !== 'ready'}
               />
               <output>
-                {t("panels:simulator.percent", "{{value}}%", {
+                {t('panels:simulator.percent', '{{value}}%', {
                   value: Math.round(foldPercent),
                 })}
               </output>
@@ -650,31 +613,26 @@ export function SimulatorPanel() {
             */}
             <div className="simulator-readout" data-state={loadState}>
               <span>{statusLabel}</span>
+              <span>{t('panels:simulator.stepReadout', 'Step {{n}}', { n: step })}</span>
               <span>
-                {t("panels:simulator.stepReadout", "Step {{n}}", { n: step })}
-              </span>
-              <span>
-                {t("panels:simulator.strain", "Strain {{value}}", {
+                {t('panels:simulator.strain', 'Strain {{value}}', {
                   value: strain.toFixed(4),
                 })}
               </span>
               {backend && (
                 <span
                   title={
-                    backend === "webgl2"
-                      ? t(
-                          "panels:simulator.backendGpuTitle",
-                          "Solving on the GPU (WebGL2)",
-                        )
+                    backend === 'webgl2'
+                      ? t('panels:simulator.backendGpuTitle', 'Solving on the GPU (WebGL2)')
                       : t(
-                          "panels:simulator.backendCpuTitle",
-                          "Solving on the CPU (WebGL2 unavailable)",
+                          'panels:simulator.backendCpuTitle',
+                          'Solving on the CPU (WebGL2 unavailable)'
                         )
                   }
                 >
-                  {backend === "webgl2"
-                    ? t("panels:simulator.backendGpu", "GPU")
-                    : t("panels:simulator.backendCpu", "CPU")}
+                  {backend === 'webgl2'
+                    ? t('panels:simulator.backendGpu', 'GPU')
+                    : t('panels:simulator.backendCpu', 'CPU')}
                 </span>
               )}
             </div>
@@ -691,10 +649,7 @@ function clamp(value: number, min: number, max: number): number {
 
 function shortStatus(message: string, t: TFunction): string {
   const trimmed = message.trim();
-  if (!trimmed)
-    return t("panels:simulator.unavailable", "Simulator unavailable");
+  if (!trimmed) return t('panels:simulator.unavailable', 'Simulator unavailable');
   const sentence = trimmed.split(/[.;]\s+/u)[0] ?? trimmed;
   return sentence.length > 54 ? `${sentence.slice(0, 51)}...` : sentence;
 }
-
-

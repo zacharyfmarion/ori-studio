@@ -69,7 +69,10 @@ export type ExternalLinkClick = Pick<MouseEvent, 'button' | 'defaultPrevented' |
  * cancelled is left alone: that handler has decided the press is not an
  * activation.
  */
-export function interceptExternalLinkClick(event: ExternalLinkClick, href: string | undefined): void {
+export function interceptExternalLinkClick(
+  event: ExternalLinkClick,
+  href: string | undefined
+): void {
   if (event.defaultPrevented || (event.button !== 0 && event.button !== 1)) return;
   if (!isDesktopRuntime() || !isExternalUrl(href)) return;
   event.preventDefault();

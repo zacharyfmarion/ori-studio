@@ -1,4 +1,5 @@
 import { AT_TOP_THRESHOLD_PX } from '../components/landing/scrollCueThreshold';
+import { isFestiveSeason } from '../components/start/festiveSeason';
 import { detectDownloadOs } from '../platform/downloadOs';
 import { THEME_TYPE_ATTRIBUTE } from '../themes/applyThemeVariables';
 import { SEO_CONTENT_ID } from './siteMeta';
@@ -39,9 +40,16 @@ function lightFigures(page: HTMLElement): void {
   for (const image of page.querySelectorAll('img.landing-figure__image')) {
     for (const attribute of ['src', 'srcset']) {
       const value = image.getAttribute(attribute);
-      if (value) image.setAttribute(attribute, value.replace(/-dark(?=(?:-\d+w)?\.webp)/g, '-light'));
+      if (value)
+        image.setAttribute(attribute, value.replace(/-dark(?=(?:-\d+w)?\.webp)/g, '-light'));
     }
   }
+}
+
+/** The holiday decorations are written out of sight: only the reader's date says if they are up. */
+function hangTrim(page: HTMLElement): void {
+  if (!isFestiveSeason(new Date())) return;
+  for (const trim of page.querySelectorAll('[data-festive-trim]')) trim.removeAttribute('hidden');
 }
 
 /**
@@ -111,7 +119,10 @@ const RECORD_WAIT_MS = 500;
  * to wait for: the first callback runs before its frame renders. A hidden tab renders no
  * frames, and has no paint to protect.
  */
-function startApp({ entry, afterPaint }: { entry: string; afterPaint: boolean }, win: Window): void {
+function startApp(
+  { entry, afterPaint }: { entry: string; afterPaint: boolean },
+  win: Window
+): void {
   const doc = win.document;
   let observer: PerformanceObserver | null = null;
   let started = false;
@@ -157,6 +168,7 @@ export function finishStaticPaint(config: StaticPaintBodyConfig, win: Window = w
     const page = decision === 'phone' ? swapInPhoneCopy(copy, template) : copy;
     labelDownloads(page, config.downloadLabels[detectDownloadOs(win.navigator) ?? 'none']);
     if (root.getAttribute(THEME_TYPE_ATTRIBUTE) === 'light') lightFigures(page);
+    hangTrim(page);
     holdImages(page);
     followScroll(page);
     root.setAttribute(STATIC_PAINT_ATTRIBUTE, STATIC_PAINT_SHOWN);

@@ -111,7 +111,7 @@ async function projected3dSnapshot(server, fixtureName) {
   );
   const model = JSON.parse(
     await readFile(
-      path.join(webRoot, 'src/cp-workspace/folded/__fixtures__', `${fixtureName}.rendermodel.json`),
+      path.join(webRoot, 'src/paper3d/__fixtures__', `${fixtureName}.rendermodel.json`),
       'utf8'
     )
   );

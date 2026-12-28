@@ -29,7 +29,12 @@ const TEXT = { hanStyle: 'sc' as const, runs: estimateTextSetter.runs };
 
 /** Zach's screenshot's kind of card, pulled lifted: nine marks over its paper. */
 function pulledStep(): DiagramStep {
-  const card = { kind: 'step-diagram' as const, model: pointsCard(), mirrored: false, key: 'steps-p' };
+  const card = {
+    kind: 'step-diagram' as const,
+    model: pointsCard(),
+    mirrored: false,
+    key: 'steps-p',
+  };
   const lifted = liftedCardPicture(card, { letters: true, highlights: true }, STYLE)!;
   return {
     ...createStep(() => 'step-p'),
@@ -47,7 +52,14 @@ beforeEach(() => {
 describe('a step’s marks on its page', () => {
   it('are compiled once, at the size the cell draws them', () => {
     const step = pulledStep();
-    const placed = cellPicture(step, {}, STYLE, { pictureMm: { x: 10, y: 20, size: 60 }, mmPerUnit: null, frameMm: 50 }, 'c0-', TEXT);
+    const placed = cellPicture(
+      step,
+      {},
+      STYLE,
+      { pictureMm: { x: 10, y: 20, size: 60 }, mmPerUnit: null, frameMm: 50 },
+      'c0-',
+      TEXT
+    );
     expect(placed).not.toBeNull();
     expect(compiles.count).toBe(1);
   });

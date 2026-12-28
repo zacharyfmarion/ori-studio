@@ -30,11 +30,11 @@ function blurredBandByQuadrature(distance: number, h: number, sigma: number): nu
 }
 
 describe('erf', () => {
-  it('matches tabulated values to the approximation\'s stated accuracy', () => {
+  it("matches tabulated values to the approximation's stated accuracy", () => {
     expect(erf(0)).toBeCloseTo(0, 8);
     expect(erf(0.5)).toBeCloseTo(0.5204998778, 6);
     expect(erf(1)).toBeCloseTo(0.8427007929, 6);
-    expect(erf(2)).toBeCloseTo(0.9953222650, 6);
+    expect(erf(2)).toBeCloseTo(0.995322265, 6);
     expect(erf(-1)).toBeCloseTo(-0.8427007929, 6);
   });
 });

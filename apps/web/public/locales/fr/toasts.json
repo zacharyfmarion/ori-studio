@@ -6,6 +6,10 @@
   "cpDetectSuggestion": {
     "turnOff": "Vous pouvez désactiver ces suggestions dans Réglages ▸ Général ▸ Modèles."
   },
+  "cpEditor": {
+    "editOpen": "L’éditeur de patrons de plis ne peut pas s’ouvrir tant qu’un patron de plis est ouvert dans Édition.",
+    "unavailable": "L’éditeur de patrons de plis n’a pas démarré. Réessayez."
+  },
   "cpRegionSolve": {
     "failed": "Impossible de résoudre ce patron",
     "incompleteAction": "« Réessayer » pour réparer la topologie et relancer la résolution, ou « Accepter quand même » pour conserver ces coordonnées.",
@@ -24,23 +28,32 @@
   "diagram": {
     "addedAsStep": "Ajouté comme étape {{number}}",
     "capture": {
+      "chosenOrderKept": "L’ordre des couches choisi pour cette étape demande votre attention, elle garde donc son image.",
       "failed": "L’image n’a pas pu être capturée",
+      "layerOrderKept": "Les contraintes de couches de cette étape demandent votre attention, elle garde donc son image.",
       "missing": "Ce patron ne fait plus partie du patron de plis.",
       "needsPose": "Une étape pliée en partie dans le simulateur se capture dans Pose : ouvrez-la avec Ajuster la pose.",
-      "noLayerOrder": "Ses couches n’ont pas pu être ordonnées\u00a0: l’étape montre le papier plié en transparence.",
+      "noLayerOrder": "Ses couches n’ont pas pu être ordonnées : l’étape montre le papier plié en transparence.",
       "noPattern": "Ouvrez d’abord un patron de plis dans Édition.",
+      "orderNotKept": "L’ordre des couches de cette étape n’a pas pu être conservé sur la face que sa feuille immobilise désormais, l’étape n’a donc pas été modifiée.",
+      "poseAgain": "L’image de cette étape montre encore son ancien patron. Refaites la pose pour la mettre à jour.",
       "readOnly": "Ce diagramme a été créé avec une version plus récente d’Ori Studio et s’ouvre en lecture seule.",
       "refused": "Ce patron ne se plie pas",
-      "tooDetailed": "Trop détaillé pour rester un dessin\u00a0: l’étape le garde comme image.",
+      "spreadFailed": "Ses couches n’ont pas pu être écartées avec Par défaut, l’étape les montre donc sans écart. Essayez plutôt Affine ou Profondeur.",
+      "tooDetailed": "Trop détaillé pour rester un dessin : l’étape le garde comme image.",
       "unavailable": "Ce motif ne peut pas être simulé.",
       "unknown": "Le patron de plis n’est pas encore prêt. Réessayez dans un instant."
     },
-    "dropReadOnly": "Ce diagramme a été créé avec une version plus récente d’Ori Studio et s’ouvre en lecture seule\u00a0: on ne peut pas y ajouter d’images.",
+    "dropReadOnly": "Ce diagramme a été créé avec une version plus récente d’Ori Studio et s’ouvre en lecture seule : on ne peut pas y ajouter d’images.",
     "fold": {
       "locked": "Cette étape a été créée avec une version plus récente d’Ori Studio.",
       "missing": "Cette étape n’est plus dans la séquence de Plier, ou ne se plie plus.",
       "notShown": "Plier affiche une autre séquence : cette étape ne peut pas être capturée maintenant.",
       "openDiagram": "Ouvrir Diagramme",
+      "placed": "Dans cette étape, le papier se dresse hors du plat, ce qu’un diagramme ne sait pas encore représenter.",
+      "placedLeftOut_one": "Dans l’étape {{steps}}, le papier se dresse hors du plat, ce qu’une étape fusionnée ne sait pas encore représenter : elle a été laissée de côté.",
+      "placedLeftOut_many": "Dans les étapes {{steps}}, le papier se dresse hors du plat, ce qu’une étape fusionnée ne sait pas encore représenter : elles ont été laissées de côté.",
+      "placedLeftOut_other": "Dans les étapes {{steps}}, le papier se dresse hors du plat, ce qu’une étape fusionnée ne sait pas encore représenter : elles ont été laissées de côté.",
       "sent_one": "Une étape ajoutée au Diagramme",
       "sent_many": "{{count}} étapes ajoutées au Diagramme",
       "sent_other": "{{count}} étapes ajoutées au Diagramme",
@@ -48,11 +61,36 @@
       "someFailed_one": "Une étape n’a pas pu être capturée depuis Plier et a été omise.",
       "someFailed_many": "{{count}} étapes n’ont pas pu être capturées depuis Plier et ont été omises.",
       "someFailed_other": "{{count}} étapes n’ont pas pu être capturées depuis Plier et ont été omises.",
+      "someSpreadFailed_one": "Les couches d’une étape n’ont pas pu être écartées avec Par défaut, elle les montre donc sans écart. Essayez plutôt Affine ou Profondeur.",
+      "someSpreadFailed_many": "Les couches de {{count}} étapes n’ont pas pu être écartées avec Par défaut, elles les montrent donc sans écart. Essayez plutôt Affine ou Profondeur.",
+      "someSpreadFailed_other": "Les couches de {{count}} étapes n’ont pas pu être écartées avec Par défaut, elles les montrent donc sans écart. Essayez plutôt Affine ou Profondeur.",
       "stepGone": "Cette étape n’est plus dans la séquence de Plier."
     },
-    "import": {
-      "otherWorkspaceFirst": "Annulez ou rétablissez d’abord les modifications suivantes dans l’autre espace de travail\u00a0: l’importation a modifié Édition et Diagramme.",
-      "restoreFailed": "Impossible de restaurer les étapes importées."
+    "foldLines": {
+      "drawn_one": "Lignes de pli tracées sur {{count}} étape",
+      "drawn_many": "Lignes de pli tracées sur {{count}} étapes",
+      "drawn_other": "Lignes de pli tracées sur {{count}} étapes",
+      "none": "Aucune ligne de pli à tracer sur ces étapes",
+      "noneOnStep": "Aucune ligne de pli à tracer sur l’étape {{number}}"
+    },
+    "layerOrder": {
+      "chosenOrderRemoved": "L’ordre des couches choisi pour l’étape concernait son ancien patron, il a donc été retiré. Annuler le rétablit.",
+      "copyNotFolded": "La copie n’a pas pu être affichée pliée, car les contraintes de couches de cette étape demandent votre attention.",
+      "copyNotFoldedChosenOrder": "La copie n’a pas pu être affichée pliée, car l’ordre des couches choisi pour cette étape demande votre attention.",
+      "folds3d": "Les plis de cette étape se plient maintenant en 3D, et l’ordre des couches fonctionne sur les pliages à plat. Actualisez l’étape pour la voir.",
+      "holdRefused": "L’étape n’a pas pu être pliée en immobilisant cette face, rien n’a donc été modifié.",
+      "lost": "L’ordre des couches s’est arrêté de façon inattendue, cette étape n’a donc pas été modifiée.",
+      "lostLoadOffline": "L’ordre des couches n’a pas pu se charger hors ligne, cette étape n’a donc pas été modifiée. Reconnectez-vous, puis rechargez Ori Studio pour réessayer.",
+      "lostLoadReload": "L’ordre des couches n’a pas pu se charger, cette étape n’a donc pas été modifiée. Rechargez Ori Studio pour réessayer.",
+      "refused": "Cet ordre des couches n’a pas pu être dessiné, rien n’a donc été modifié.",
+      "removed_one": "La contrainte de couches de l’étape concernait son ancien patron, elle a donc été retirée. Annuler la rétablit.",
+      "removed_many": "Les {{count}} contraintes de couches de l’étape concernaient son ancien patron, elles ont donc été retirées. Annuler les rétablit.",
+      "removed_other": "Les {{count}} contraintes de couches de l’étape concernaient son ancien patron, elles ont donc été retirées. Annuler les rétablit.",
+      "stepCheckTimedOut": "Les contraintes de couches de cette étape n’ont pas pu être vérifiées à temps, elle n’a donc pas été modifiée.",
+      "stepClash": "Les contraintes de couches de cette étape se contredisent avec son motif actuel, elle ne peut donc pas parcourir ses solutions. Modifiez son ordre des couches pour les vérifier.",
+      "stepNotFoundInTime": "Aucune autre solution n’a pu être trouvée à temps, cette étape n’a donc pas été modifiée.",
+      "stepRefused": "L’ordre des couches ne peut pas parcourir les solutions de cette étape, elle n’a donc pas été modifiée.",
+      "stepTooLarge": "L’ordre des couches suivant est trop volumineux pour être enregistré avec cette étape, elle n’a donc pas été modifiée."
     },
     "placementsReflowed_one": "{{count}} étapes déplacées ont retrouvé leur cellule",
     "placementsReflowed_many": "{{count}} étapes déplacées ont retrouvé leur cellule",
@@ -81,13 +119,33 @@
       "tooLarge": "Cette étape est trop détaillée pour être conservée dans le diagramme.",
       "undoReplaced": "Annuler"
     },
+    "refreshAllChosenOrderKept_one": "L’ordre des couches choisi pour {{count}} étape demande votre attention, elle garde donc son image.",
+    "refreshAllChosenOrderKept_many": "Les ordres des couches choisis pour {{count}} étapes demandent votre attention, elles gardent donc leurs images.",
+    "refreshAllChosenOrderKept_other": "Les ordres des couches choisis pour {{count}} étapes demandent votre attention, elles gardent donc leurs images.",
+    "refreshAllLayerOrderKept_one": "Les contraintes de couches de {{count}} étape demandent votre attention, elle garde donc son image.",
+    "refreshAllLayerOrderKept_many": "Les contraintes de couches de {{count}} étapes demandent votre attention, elles gardent donc leurs images.",
+    "refreshAllLayerOrderKept_other": "Les contraintes de couches de {{count}} étapes demandent votre attention, elles gardent donc leurs images.",
+    "refreshAllLayerOrderLost_one": "L’ordre des couches s’est arrêté de façon inattendue, {{count}} étape n’a donc pas été modifiée.",
+    "refreshAllLayerOrderLost_many": "L’ordre des couches s’est arrêté de façon inattendue, {{count}} étapes n’ont donc pas été modifiées.",
+    "refreshAllLayerOrderLost_other": "L’ordre des couches s’est arrêté de façon inattendue, {{count}} étapes n’ont donc pas été modifiées.",
+    "refreshAllLayerOrderLostLoadOffline_one": "L’ordre des couches n’a pas pu se charger hors ligne, {{count}} étape n’a donc pas été modifiée. Reconnectez-vous, puis rechargez Ori Studio pour réessayer.",
+    "refreshAllLayerOrderLostLoadOffline_many": "L’ordre des couches n’a pas pu se charger hors ligne, {{count}} étapes n’ont donc pas été modifiées. Reconnectez-vous, puis rechargez Ori Studio pour réessayer.",
+    "refreshAllLayerOrderLostLoadOffline_other": "L’ordre des couches n’a pas pu se charger hors ligne, {{count}} étapes n’ont donc pas été modifiées. Reconnectez-vous, puis rechargez Ori Studio pour réessayer.",
+    "refreshAllLayerOrderLostLoadReload_one": "L’ordre des couches n’a pas pu se charger, {{count}} étape n’a donc pas été modifiée. Rechargez Ori Studio pour réessayer.",
+    "refreshAllLayerOrderLostLoadReload_many": "L’ordre des couches n’a pas pu se charger, {{count}} étapes n’ont donc pas été modifiées. Rechargez Ori Studio pour réessayer.",
+    "refreshAllLayerOrderLostLoadReload_other": "L’ordre des couches n’a pas pu se charger, {{count}} étapes n’ont donc pas été modifiées. Rechargez Ori Studio pour réessayer.",
     "refreshedAll_one": "{{count}} étape actualisée",
     "refreshedAll_many": "{{count}} étapes actualisées",
     "refreshedAll_other": "{{count}} étapes actualisées",
+    "titleBlockPattern": {
+      "noFolds": "Ce patron de plis n’a aucun pli montagne ni vallée à montrer.",
+      "trimmed": "Ce patron de plis a plus de lignes qu’un diagramme n’en garde ; ses plis les plus courts ont donc été omis.",
+      "unreadable": "Impossible de lire ce fichier comme un patron de plis."
+    },
     "uploadFailed_one": "Une image n’a pas pu être ajoutée",
     "uploadFailed_many": "{{count}} images n’ont pas pu être ajoutées",
     "uploadFailed_other": "{{count}} images n’ont pas pu être ajoutées",
-    "uploadFailureLine": "{{name}}\u00a0: {{reason}}",
+    "uploadFailureLine": "{{name}} : {{reason}}",
     "uploadFailureMore_one": "et 1 autre",
     "uploadFailureMore_many": "et {{count}} autres",
     "uploadFailureMore_other": "et {{count}} autres",
@@ -98,6 +156,9 @@
     "uploadTooLarge": "il est trop volumineux",
     "uploadUnreadable": "l’image n’a pas pu être lue",
     "uploadUnsupported": "ce n’est pas une image",
+    "viewGiven_one": "{{count}} étape affiche maintenant la vue de l’étape {{number}}",
+    "viewGiven_many": "{{count}} étapes affichent maintenant la vue de l’étape {{number}}",
+    "viewGiven_other": "{{count}} étapes affichent maintenant la vue de l’étape {{number}}",
     "zoom": {
       "updatedList": "Étapes agrandies {{numbers}} mises à jour",
       "updatedOne": "Étape agrandie {{number}} mise à jour",
@@ -117,13 +178,17 @@
     "ignoredFile": "{{name}} utilisé ; 1 autre fichier déposé a été ignoré.",
     "ignoredFiles": "{{name}} utilisé ; {{others}} autres fichiers déposés ont été ignorés."
   },
+  "fileOpen": {
+    "closeDialog": "Fermez la fenêtre pour ouvrir un autre fichier"
+  },
   "foldedFigureExport": {
     "empty": "Ce modèle plié n'a encore rien à exporter",
     "failed": "Impossible d'exporter ce modèle plié"
   },
   "foldIo": {
+    "imported3dFirstOrder": "Importé en 3D avec le premier ordre des couches trouvé. D’autres ordres des couches pourraient aussi plier ce patron.",
     "noStep": "Il n’y a encore aucune étape à exporter.",
-    "pathBroken": "Une étape de cette séquence ne se plie plus\u00a0: les étapes ne peuvent être ni envoyées ni exportées.",
+    "pathBroken": "Une étape de cette séquence ne se plie plus : les étapes ne peuvent être ni envoyées ni exportées.",
     "sheetOnScreen": "Allez à une étape pour l’exporter.",
     "tooLarge": "Cette séquence est trop grande pour être exportée dans un seul fichier FOLD.",
     "unavailable": "Le moteur de pliage s’est arrêté avant d’avoir fini. Réessayez."
@@ -142,10 +207,28 @@
     "solving": "Résolution…",
     "solvingLong": "Résolution toujours en cours — cela peut prendre du temps"
   },
+  "layerOrder": {
+    "foldImportBusy": "Ordre des couches est déjà ouvert : choisissez l’ordre des couches de ce patron de plis sur le canevas.",
+    "folds3d": "Les plis de ce modèle se plient maintenant en 3D, et l’ordre des couches fonctionne sur les pliages à plat. Repliez-le pour le voir.",
+    "refoldKept": "Les contraintes de couches de {{name}} demandent votre attention, il garde donc son image.",
+    "refoldKeptChosenOrder": "L’ordre des couches choisi pour {{name}} demande votre attention, il garde donc son image.",
+    "refoldLost": "L’ordre des couches s’est arrêté de façon inattendue, {{name}} n’a donc pas été replié.",
+    "refoldLostLoadOffline": "L’ordre des couches n’a pas pu se charger hors ligne, {{name}} n’a donc pas été replié. Reconnectez-vous, puis rechargez Ori Studio pour réessayer.",
+    "refoldLostLoadReload": "L’ordre des couches n’a pas pu se charger, {{name}} n’a donc pas été replié. Rechargez Ori Studio pour réessayer.",
+    "stepCheckTimedOut": "Les contraintes de couches de ce modèle n’ont pas pu être vérifiées à temps, il n’a donc pas été modifié.",
+    "stepLost": "L’ordre des couches s’est arrêté de façon inattendue, le modèle n’a donc pas été modifié.",
+    "stepLostLoadOffline": "L’ordre des couches n’a pas pu se charger hors ligne, le modèle n’a donc pas été modifié. Reconnectez-vous, puis rechargez Ori Studio pour réessayer.",
+    "stepLostLoadReload": "L’ordre des couches n’a pas pu se charger, le modèle n’a donc pas été modifié. Rechargez Ori Studio pour réessayer.",
+    "stepNotFoundInTime": "Aucune autre solution n’a pu être trouvée à temps, le modèle n’a donc pas été modifié.",
+    "stepUnrestored": "Les contraintes de couches de ce modèle demandent votre attention, il ne peut donc pas parcourir ses solutions. Ouvrez « Ordre des couches… » pour les vérifier.",
+    "unavailableOffline": "Ordre des couches n’a pas pu se charger hors ligne. Reconnectez-vous, puis rechargez Ori Studio pour réessayer.",
+    "unavailableReload": "Ordre des couches n’a pas pu se charger. Rechargez Ori Studio pour réessayer."
+  },
   "paperExport": {
     "saved": "{{name}} exporté"
   },
   "paperPreset": {
+    "deleted": "{{name}} supprimé",
     "exported": "{{name}} exporté",
     "invalidJson": "Ce fichier n'est pas du JSON",
     "notAPreset": "Ce fichier n'est pas un style de papier : il lui faut un nom et un style"

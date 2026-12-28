@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ANALYTICS_EVENTS, bucketCount, COUNT_BUCKETS, DURATION_MS_BUCKETS, track } from '../../analytics';
+import {
+  ANALYTICS_EVENTS,
+  bucketCount,
+  COUNT_BUCKETS,
+  DURATION_MS_BUCKETS,
+  track,
+} from '../../analytics';
 import type { CpGeometryTransport } from '../../engine/oristudioCpGeometry';
 import { humanizeError } from '../../lib/toastMessages';
 import { reportError } from '../../monitoring';
@@ -370,7 +376,8 @@ function summaryOf(record: ReferencesPlanRecord): ReferencesPlanSummary | null {
       exactnessClass = exactness.class;
     }
   }
-  const partial = record.components.some((entry) => entry.result.partial) || record.refused.length > 0;
+  const partial =
+    record.components.some((entry) => entry.result.partial) || record.refused.length > 0;
   // The first sheet's grid, like its status: the workspace plans one sheet at
   // a time (D12), so there is no second one to be worst-case across.
   const grid = first.result.sequence.grid ?? null;
@@ -426,9 +433,7 @@ export function useReferencesBreakdown(
   const { t } = useTranslation();
   const viewState = useWorkspaceStore((state) => state.referencesView);
   const precreaseGrid = useWorkspaceStore((state) => state.referencesSettings.precreaseGrid);
-  const gridWhereNeeded = useWorkspaceStore(
-    (state) => state.referencesSettings.gridWhereNeeded
-  );
+  const gridWhereNeeded = useWorkspaceStore((state) => state.referencesSettings.gridWhereNeeded);
   const allowDanglingFolds = useWorkspaceStore(
     (state) => state.referencesSettings.allowDanglingFolds
   );
@@ -465,11 +470,12 @@ export function useReferencesBreakdown(
   // costs nothing. A plan for another sheet is not *stale*, either: nothing
   // about it is out of date, it simply is not this sheet's, and offering
   // Recompute for it would be answering a question nobody asked.
-  const record = side.plan?.revision === revision && planIsForSheet(side.plan, selectedSheet)
-    ? side.plan
-    : null;
+  const record =
+    side.plan?.revision === revision && planIsForSheet(side.plan, selectedSheet) ? side.plan : null;
   const stale =
-    side.plan !== null && planIsForSheet(side.plan, selectedSheet) && side.plan.revision !== revision;
+    side.plan !== null &&
+    planIsForSheet(side.plan, selectedSheet) &&
+    side.plan.revision !== revision;
   // Same rule for the CP-wide analysis, whose own `analysis.component` records
   // the sheet it read.
   const analysisRecord =
@@ -554,9 +560,7 @@ export function useReferencesBreakdown(
       onProgress: (progress: PrecreasePlanProgress) => void,
       /** What the plan will be cached under, taken with the input. */
       cacheKey: ReferencesPlanCacheKey | null
-    ): Promise<
-      ReferencesPlanComponent | { refusedKind: PrecreaseRefusalKind | null }
-    > => {
+    ): Promise<ReferencesPlanComponent | { refusedKind: PrecreaseRefusalKind | null }> => {
       const created = await client.plannerCreateForSheet(
         component.id,
         lines.outline,
@@ -620,12 +624,17 @@ export function useReferencesBreakdown(
    * send the workspace to its error boundary on every visit.
    */
   const prepareInstall = useCallback(
-    (record: ReferencesPlanRecord, ways: ReferencesWayChoices, rehearse: boolean): PreparedInstall => {
+    (
+      record: ReferencesPlanRecord,
+      ways: ReferencesWayChoices,
+      rehearse: boolean
+    ): PreparedInstall => {
       const loadSerial = latest.current.loadSerial;
       const restore = useWorkspaceStore.getState().referencesRestore;
       const card = loadSerial !== null && restore?.loadSerial === loadSerial ? restore.card : null;
       const asked = useWorkspaceStore.getState().referencesCardRequest;
-      const askedCard = asked !== null && asked.sheet === latest.current.selectedSheet ? asked.card : null;
+      const askedCard =
+        asked !== null && asked.sheet === latest.current.selectedSheet ? asked.card : null;
       let activeStep = 0;
       if (askedCard || card || rehearse) {
         const strip = planStrip(record, {
@@ -743,7 +752,8 @@ export function useReferencesBreakdown(
             (progress) => setReferencesProgress(progressOf(progress)),
             cacheKeyFor(input, sheet, grid, frames)
           );
-          if ('refusedKind' in outcome) refused.push({ component: sheet.id, kind: outcome.refusedKind });
+          if ('refusedKind' in outcome)
+            refused.push({ component: sheet.id, kind: outcome.refusedKind });
           else planned.push(outcome);
         }
       } catch (error) {
@@ -875,9 +885,16 @@ export function useReferencesBreakdown(
       ) {
         return true;
       }
-      const record = cachedPlanRecord(plan, cached.key, cached.sheet, cached.revision, { plain, hoisted });
+      const record = cachedPlanRecord(plan, cached.key, cached.sheet, cached.revision, {
+        plain,
+        hoisted,
+      });
       const ways = wayChoicesOfSheet(cached.ways, 0);
-      install(record, ways, readable(() => prepareInstall(record, ways, true)));
+      install(
+        record,
+        ways,
+        readable(() => prepareInstall(record, ways, true))
+      );
       return true;
     },
     [install, prepareInstall]
@@ -892,7 +909,8 @@ export function useReferencesBreakdown(
   const tryShowCached = useCallback(
     (cached: CachedSheetPlan): Promise<boolean> =>
       showCached(cached).catch((error: unknown) => {
-        if (error instanceof CachedPlanUnreadable) forgetReferencesPlan(cached.loadSerial, cached.key);
+        if (error instanceof CachedPlanUnreadable)
+          forgetReferencesPlan(cached.loadSerial, cached.key);
         reportError(error, { surface: 'references:plan-restore' });
         return false;
       }),
@@ -962,9 +980,15 @@ export function useReferencesBreakdown(
           signal: controller.signal,
           onProgress: (update) =>
             setReferencesProgress({
-              phase: update.phase === 'querying' ? 'querying' : update.phase === 'done' ? 'done' : 'closing',
+              phase:
+                update.phase === 'querying'
+                  ? 'querying'
+                  : update.phase === 'done'
+                    ? 'done'
+                    : 'closing',
               done: update.phase === 'querying' ? update.queried : update.closed,
-              total: update.phase === 'querying' ? update.queryTotal : update.closed + update.remaining,
+              total:
+                update.phase === 'querying' ? update.queryTotal : update.closed + update.remaining,
             }),
         });
         endReferencesRun(runId);
@@ -1067,10 +1091,7 @@ export function useReferencesBreakdown(
    * against `flatSteps`, the closing steps were unreachable — every press on one
    * of their cards landed back on the last fold.
    */
-  const viewSteps = useMemo(
-    () => referencesViewSteps(variants, flatSteps),
-    [variants, flatSteps]
-  );
+  const viewSteps = useMemo(() => referencesViewSteps(variants, flatSteps), [variants, flatSteps]);
 
   const activeStep = Math.max(0, Math.min(viewSteps.length - 1, viewState.activeStep));
 
@@ -1092,7 +1113,10 @@ export function useReferencesBreakdown(
     if (!cardAsked || record === null || selectedSheet === null) return;
     const card = takeCardRequest(selectedSheet);
     if (!card) return;
-    setReferencesView({ activeStep: locateStepCard(variants, viewSteps, card), activeFinding: null });
+    setReferencesView({
+      activeStep: locateStepCard(variants, viewSteps, card),
+      activeFinding: null,
+    });
   }, [cardAsked, record, selectedSheet, variants, viewSteps, takeCardRequest, setReferencesView]);
 
   const selectFinding = useCallback(

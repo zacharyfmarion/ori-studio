@@ -27,10 +27,12 @@ afterEach(() => {
 });
 
 /** Render the hook and hand back whatever it returned. */
-function group(options: {
-  enabled?: boolean;
-  activeActionId?: OristudioCpActionId | null;
-} = {}): ViewportToolbarGroupSpec | null {
+function group(
+  options: {
+    enabled?: boolean;
+    activeActionId?: OristudioCpActionId | null;
+  } = {}
+): ViewportToolbarGroupSpec | null {
   let result: ViewportToolbarGroupSpec | null = null;
   function Probe() {
     result = useCpFavoriteToolbarGroup({

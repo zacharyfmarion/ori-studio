@@ -212,8 +212,7 @@ export function useWorkspaceViewDrawer(): WorkspaceViewDrawerState {
   // dialog's over the sheet (`useSheetEscape`).
   useSheetEscape(open, drawerId, close);
 
-  const activePane =
-    panes.find((candidate) => candidate.id === activePaneId) ?? panes[0] ?? null;
+  const activePane = panes.find((candidate) => candidate.id === activePaneId) ?? panes[0] ?? null;
 
   return {
     panes,
@@ -234,7 +233,8 @@ export function useWorkspaceViewDrawer(): WorkspaceViewDrawerState {
       (paneId?: SidePaneId) => {
         if (open) return;
         const preferred =
-          paneId ?? selectionPaneIn(panes, { canvasObject: canvasObjectSelected, layer: layerSelected });
+          paneId ??
+          selectionPaneIn(panes, { canvasObject: canvasObjectSelected, layer: layerSelected });
         const pane = panes.find((candidate) => candidate.id === preferred) ?? activePane;
         if (pane) setActivePaneId(pane.id);
         setOpen(true);

@@ -29,7 +29,9 @@ export function rotationDegrees(value: number): number {
 }
 
 /** Whether a rotation is an angle of the author's own rather than a preset. */
-export function isCustomRotation(rotation: DiagramRotation): rotation is Extract<DiagramRotation, { amount: 'degrees' }> {
+export function isCustomRotation(
+  rotation: DiagramRotation
+): rotation is Extract<DiagramRotation, { amount: 'degrees' }> {
   return rotation.amount === 'degrees';
 }
 

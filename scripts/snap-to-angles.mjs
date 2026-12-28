@@ -118,7 +118,8 @@ const MIN_CONSTRAINABLE_FRACTION = 1e-4;
 const DEG = Math.PI / 180;
 
 function direction(vertices, a, b) {
-  const angle = (Math.atan2(vertices[b][1] - vertices[a][1], vertices[b][0] - vertices[a][0]) * 180) / Math.PI;
+  const angle =
+    (Math.atan2(vertices[b][1] - vertices[a][1], vertices[b][0] - vertices[a][0]) * 180) / Math.PI;
   return ((angle % 180) + 180) % 180;
 }
 
@@ -329,7 +330,8 @@ export function snapToAngles(fold) {
     if (length < 1e-9) {
       return { fold: null, report: { skipped: 'would collapse an edge', base } };
     }
-    const off = Math.abs(Math.asin(Math.min(1, Math.abs((dx * normal[0] + dy * normal[1]) / length)))) / DEG;
+    const off =
+      Math.abs(Math.asin(Math.min(1, Math.abs((dx * normal[0] + dy * normal[1]) / length)))) / DEG;
     worstConstrained = Math.max(worstConstrained, off);
   }
   if (worstConstrained > EXACT_BAR_DEGREES) {
@@ -427,7 +429,10 @@ function main() {
         `(${(fraction * 100).toFixed(4)}% of span)`
     );
     if (!report) {
-      writeFileSync(outDir ? join(outDir, `${name}.fold`) : file, `${JSON.stringify(result.fold)}\n`);
+      writeFileSync(
+        outDir ? join(outDir, `${name}.fold`) : file,
+        `${JSON.stringify(result.fold)}\n`
+      );
     }
   }
   console.log(

@@ -33,8 +33,17 @@ import type {
   FoldOpeningChoice,
   FoldTuckOp,
 } from '../document/foldSequenceDocument';
-import type { FoldCompoundFingerprinted, FoldCompoundLanded, FoldCompoundReportBase } from './foldEngineCompoundWire';
-import type { FoldOpening, FoldReverseAnalysis, FoldReverseStored } from './foldEngineReverseWire';
+import type {
+  FoldCompoundFingerprinted,
+  FoldCompoundLanded,
+  FoldCompoundReportBase,
+} from './foldEngineCompoundWire';
+import type {
+  FoldOpening,
+  FoldReverseAnalysis,
+  FoldReverseLandings,
+  FoldReverseStored,
+} from './foldEngineReverseWire';
 import type { FoldEngineLine, FoldSide, FoldSnap } from './foldEngineWire';
 
 // ---------------------------------------------------------------------------
@@ -71,6 +80,8 @@ export interface FoldCrimpAnalysed {
   analysis: FoldCrimpAnalysis;
   /** The kinds that land; null while a flap opening several ways is still to choose. */
   kinds: FoldCrimpKind[] | null;
+  /** With no opening named: how every way the tip opens at ℓ1 lands, and the flaps it cannot be crimped without. */
+  landings?: FoldReverseLandings;
 }
 
 /** Which side of its target a tuck's block lands on, in the model frame. */
@@ -142,13 +153,15 @@ export interface FoldCompoundStored {
 }
 
 /** A crimp or tuck its own call landed: a step as `step` lands one, with what it stores. */
-export type FoldCrimpTuckLanded<F extends 'crimp' | 'tuck' = 'crimp' | 'tuck'> = FoldCompoundLanded<F> & {
-  stored: FoldCompoundStored;
-};
+export type FoldCrimpTuckLanded<F extends 'crimp' | 'tuck' = 'crimp' | 'tuck'> =
+  FoldCompoundLanded<F> & {
+    stored: FoldCompoundStored;
+  };
 
-export type FoldCrimpTuckFingerprinted<F extends 'crimp' | 'tuck' = 'crimp' | 'tuck'> = FoldCompoundFingerprinted<F> & {
-  stored: FoldCompoundStored;
-};
+export type FoldCrimpTuckFingerprinted<F extends 'crimp' | 'tuck' = 'crimp' | 'tuck'> =
+  FoldCompoundFingerprinted<F> & {
+    stored: FoldCompoundStored;
+  };
 
 /** Where a crimp's or tuck's own call got to (`CompoundTried`). */
 export type FoldCrimpTuckTried<L extends FoldCrimpTuckLanded = FoldCrimpTuckLanded> =

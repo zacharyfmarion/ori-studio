@@ -31,7 +31,11 @@ import type {
   CpExactSolveInputFromFold,
   CpExactSolvedGraph,
 } from './cpExactSolveTypes';
-import { CpExactSolveCancelledError, type CpExactSolveSession, type CpExactSolver } from './cpExactSolveSession';
+import {
+  CpExactSolveCancelledError,
+  type CpExactSolveSession,
+  type CpExactSolver,
+} from './cpExactSolveSession';
 import {
   detectedJunctionSource,
   recognizeContractError,
@@ -39,7 +43,10 @@ import {
   withLineEvidenceSource,
   type DecodedFold,
 } from '../lib/cpDetectDecode';
-import { DEFAULT_CP_DETECT_MODEL_MANIFEST_URL, fetchCpDetectModelManifest } from '../lib/cpDetectInference';
+import {
+  DEFAULT_CP_DETECT_MODEL_MANIFEST_URL,
+  fetchCpDetectModelManifest,
+} from '../lib/cpDetectInference';
 import {
   currentCpDetectModel,
   defaultCpDetectModelStore,
@@ -67,7 +74,9 @@ async function manifestFor(
   fetchImpl: typeof fetch
 ): Promise<{ manifest: CpDetectModelManifest; version: CpDetectModelVersion }> {
   const manifestUrl = options.manifestUrl ?? DEFAULT_CP_DETECT_MODEL_MANIFEST_URL;
-  const manifest = JSON.parse(await fetchCpDetectModelManifest(manifestUrl, fetchImpl)) as CpDetectModelManifest;
+  const manifest = JSON.parse(
+    await fetchCpDetectModelManifest(manifestUrl, fetchImpl)
+  ) as CpDetectModelManifest;
   const version =
     options.model ?? currentCpDetectModel(registryFromManifest(manifest, manifestUrl));
   if (!version) throw new Error('The CP detector manifest names no model');
@@ -123,7 +132,11 @@ export function nativeCpDetectClient(
   async function install(
     options: CpDetectWorkerRunOptions,
     onModelProgress?: CpDetectModelProgressListener
-  ): Promise<{ manifest: CpDetectModelManifest; version: CpDetectModelVersion; source: 'installed' | 'downloaded' }> {
+  ): Promise<{
+    manifest: CpDetectModelManifest;
+    version: CpDetectModelVersion;
+    source: 'installed' | 'downloaded';
+  }> {
     const { manifest, version } = await manifestFor(options, fetchImpl);
     const source = await ensureCpDetectModelOnDevice(version, store, {
       fetchImpl,
@@ -148,23 +161,28 @@ export function nativeCpDetectClient(
     const { manifest, version, source } = await install(options, onModelProgress);
     const lineEvidenceSource = resolveLineEvidenceSource(options.lineEvidenceSource);
     const requestedJunctionSource = options.junctionSource ?? CP_DETECT_DEFAULT_JUNCTION_SOURCE;
-    const junctionSource = requestedJunctionSource === 'line-arrangement' ? 'line-arrangement' : 'dense-model';
-    const response = await invokeImpl<NativeRecognizeResponse>('cp_detect_recognize', rgbaOf(image), {
-      headers: {
-        'x-width': String(image.width),
-        'x-height': String(image.height),
-        'x-options': JSON.stringify({
-          model_id: version.id,
-          image_size: manifest.inference.image_size,
-          threshold: options.threshold ?? manifest.inference.threshold,
-          junction_offset_radius_px: manifest.inference.junction_offset_radius_px ?? null,
-          decoder_backend: options.decoderBackend ?? DETECT_DECODER_BACKEND_DEFAULT,
-          junction_source: junctionSource,
-          recognize_only: recognizeOnly,
-          exact_solve_timeout_seconds: options.exactSolveTimeoutSeconds ?? null,
-        }),
-      },
-    });
+    const junctionSource =
+      requestedJunctionSource === 'line-arrangement' ? 'line-arrangement' : 'dense-model';
+    const response = await invokeImpl<NativeRecognizeResponse>(
+      'cp_detect_recognize',
+      rgbaOf(image),
+      {
+        headers: {
+          'x-width': String(image.width),
+          'x-height': String(image.height),
+          'x-options': JSON.stringify({
+            model_id: version.id,
+            image_size: manifest.inference.image_size,
+            threshold: options.threshold ?? manifest.inference.threshold,
+            junction_offset_radius_px: manifest.inference.junction_offset_radius_px ?? null,
+            decoder_backend: options.decoderBackend ?? DETECT_DECODER_BACKEND_DEFAULT,
+            junction_source: junctionSource,
+            recognize_only: recognizeOnly,
+            exact_solve_timeout_seconds: options.exactSolveTimeoutSeconds ?? null,
+          }),
+        },
+      }
+    );
     const decoded = withLineEvidenceSource(
       { fold_json: response.fold_json, report: response.report },
       lineEvidenceSource
@@ -183,7 +201,10 @@ export function nativeCpDetectClient(
   // download lands in the native store, which nothing on that build reads, and
   // Settings ▸ Models reports a copy that is never used.
   const native = {
-    async loadModel(options: CpDetectWorkerRunOptions = {}, onModelProgress?: CpDetectModelProgressListener) {
+    async loadModel(
+      options: CpDetectWorkerRunOptions = {},
+      onModelProgress?: CpDetectModelProgressListener
+    ) {
       if (!(await nativeInferenceAvailable())) return worker.loadModel(options, onModelProgress);
       return (await install(options, onModelProgress)).manifest;
     },
@@ -275,7 +296,11 @@ let nextNativeRunId = 1;
 
 function cancelled(solved: { movement_report?: unknown }): boolean {
   const report = solved.movement_report;
-  return typeof report === 'object' && report !== null && (report as { cancelled?: unknown }).cancelled === true;
+  return (
+    typeof report === 'object' &&
+    report !== null &&
+    (report as { cancelled?: unknown }).cancelled === true
+  );
 }
 
 /**
@@ -298,7 +323,9 @@ export function nativeCpExactSolveSession(invokeImpl: typeof invoke = invoke): C
   const solver: CpExactSolver = {
     solveExact: (inputJson, optionsJson) =>
       settle(
-        invokeImpl<CpExactSolvedGraph>('cp_detect_solve_exact', { args: { inputJson, optionsJson, runId } }),
+        invokeImpl<CpExactSolvedGraph>('cp_detect_solve_exact', {
+          args: { inputJson, optionsJson, runId },
+        }),
         (solved) => solved
       ),
     solveExactToFold: (inputJson, optionsJson) =>

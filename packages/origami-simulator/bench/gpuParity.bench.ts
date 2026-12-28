@@ -98,16 +98,19 @@ describe('GPU solver parity', () => {
       page.on('pageerror', (error) => pageErrors.push(error.message));
 
       await page.goto(`${base}bench/gpuParityHarness/index.html`, { waitUntil: 'networkidle' });
-      await page.waitForFunction(() => typeof (window as unknown as { runGpuParity?: unknown }).runGpuParity === 'function', undefined, {
-        timeout: 30_000,
-      });
+      await page.waitForFunction(
+        () => typeof (window as unknown as { runGpuParity?: unknown }).runGpuParity === 'function',
+        undefined,
+        {
+          timeout: 30_000,
+        }
+      );
 
       const rows = (await page.evaluate(
         ([foldPercent, stepCounts]) =>
-          (window as unknown as { runGpuParity: (p: number, s: number[]) => GpuParityRow[] }).runGpuParity(
-            foldPercent as number,
-            stepCounts as number[]
-          ),
+          (
+            window as unknown as { runGpuParity: (p: number, s: number[]) => GpuParityRow[] }
+          ).runGpuParity(foldPercent as number, stepCounts as number[]),
         [FOLD_PERCENT, STEP_COUNTS] as const
       )) as GpuParityRow[];
 
@@ -124,10 +127,15 @@ describe('GPU solver parity', () => {
       if (pageErrors.length) process.stdout.write(`page errors:\n${pageErrors.join('\n')}\n\n`);
 
       const supported = rows.filter((row) => row.gpuSupported && !row.error);
-      expect(supported.length, `no fixtures ran on the GPU; page errors: ${pageErrors.join('; ')}`).toBeGreaterThan(0);
+      expect(
+        supported.length,
+        `no fixtures ran on the GPU; page errors: ${pageErrors.join('; ')}`
+      ).toBeGreaterThan(0);
 
       const worst = supported.reduce((max, row) => Math.max(max, row.maxAbs), 0);
-      process.stdout.write(`worst GPU-vs-reference divergence: ${worst.toExponential(3)} (Tier C ${TIER_C})\n\n`);
+      process.stdout.write(
+        `worst GPU-vs-reference divergence: ${worst.toExponential(3)} (Tier C ${TIER_C})\n\n`
+      );
 
       for (const row of supported) {
         const label = `${row.fixture} ${row.integrator}${row.pinned ? ' pinned' : ''} @ ${row.steps} steps`;
@@ -159,11 +167,17 @@ describe('GPU solver parity', () => {
       const renderable = renderRows.filter((row) => !row.error);
       expect(renderable.length, 'no fixtures rendered on the GPU').toBeGreaterThan(0);
       for (const row of renderable) {
-        expect(row.ok, `${row.fixture} rendered an implausible frame (coverage ${row.coverage}, colors ${row.distinctColors})`).toBe(true);
+        expect(
+          row.ok,
+          `${row.fixture} rendered an implausible frame (coverage ${row.coverage}, colors ${row.distinctColors})`
+        ).toBe(true);
         // Strain visualization must actually change the image; it used to be a stub.
         expect(row.strainDiffers, `${row.fixture} strain colour mode changed nothing`).toBe(true);
         expect(row.highlightDiffers, `${row.fixture} highlight pass tinted nothing`).toBe(true);
-        expect(row.highlightAbsentUnasked, `${row.fixture} highlight leaked into an unasked frame`).toBe(true);
+        expect(
+          row.highlightAbsentUnasked,
+          `${row.fixture} highlight leaked into an unasked frame`
+        ).toBe(true);
       }
 
       // A scripted pull — grip, keep, pull and cancel, drop the pose — run on
@@ -171,7 +185,9 @@ describe('GPU solver parity', () => {
       // above never switch on.
       const pullRows = (await page.evaluate(
         (foldPercent) =>
-          (window as unknown as { runPullParity: (p: number) => PullParityRow[] }).runPullParity(foldPercent as number),
+          (window as unknown as { runPullParity: (p: number) => PullParityRow[] }).runPullParity(
+            foldPercent as number
+          ),
         FOLD_PERCENT
       )) as PullParityRow[];
       const pullLines = pullRows.map(
@@ -180,7 +196,9 @@ describe('GPU solver parity', () => {
           (row.error
             ? `ERROR: ${row.error}`
             : `max ${row.maxAbs.toExponential(2)}  held drift ${row.heldDrift.toExponential(2)}` +
-              (row.movedCreases ? `  moved creases ${row.movedCreases.reference}/${row.movedCreases.gpu}` : ''))
+              (row.movedCreases
+                ? `  moved creases ${row.movedCreases.reference}/${row.movedCreases.gpu}`
+                : ''))
       );
       process.stdout.write(`pull parity:\n${pullLines.join('\n')}\n\n`);
       const pulled = pullRows.filter((row) => !row.error);

@@ -8,8 +8,7 @@ import type {
   CpVertexRefinerOutputTensorNames,
 } from '../engine/cpDetectTypes';
 
-export const DEFAULT_CP_VERTEX_REFINER_MANIFEST_URL =
-  '/models/cp-vertex-refiner-v3/manifest.json';
+export const DEFAULT_CP_VERTEX_REFINER_MANIFEST_URL = '/models/cp-vertex-refiner-v3/manifest.json';
 
 export const CP_VERTEX_REFINER_OUTPUT_KEYS = [
   'vertex_heatmap',
@@ -49,9 +48,7 @@ export function parseVertexRefinerModelManifest(text: string): CpVertexRefinerMo
   return manifest;
 }
 
-export function validateVertexRefinerModelManifest(
-  manifest: CpVertexRefinerModelManifest
-): void {
+export function validateVertexRefinerModelManifest(manifest: CpVertexRefinerModelManifest): void {
   if (manifest.schema !== 'oristudio/cp-vertex-refiner-model-manifest/v1') {
     throw new Error(`Unsupported CP vertex refiner manifest schema: ${manifest.schema}`);
   }

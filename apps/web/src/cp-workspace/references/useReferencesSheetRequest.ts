@@ -35,7 +35,9 @@ export function useReferencesSheetRequest(
     if (!request) return;
     const sheet = requestedSheet(frames, request.boundary);
     if (!sheet) {
-      toast.error(t('toasts:references.sheetMissing', 'That sheet isn’t in the crease pattern any more.'));
+      toast.error(
+        t('toasts:references.sheetMissing', 'That sheet isn’t in the crease pattern any more.')
+      );
       return;
     }
     // A sheet switch puts the workspace back in Find, so the mode comes after it.

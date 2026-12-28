@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PaperObjExport } from '../paperExport/paperExportTarget';
 import { transfer } from 'comlink';
 import type {
+  CameraUniforms,
   FoldDocument as SimulatorFoldDocument,
   FoldProfile,
   OrbitView,
@@ -18,11 +19,7 @@ import {
 } from '../store/workspaceStore/simulatorRuntime';
 import { ensureWorkerGpuSupport, markWorkerGpuUnsupported } from './workerGpuSupport';
 import { inflateRenderModel, type SimulatorRenderModel } from './renderModel';
-import {
-  beginCameraMessage,
-  endCameraMessage,
-  recordSimulatorProbe,
-} from './simulatorPerfProbe';
+import { beginCameraMessage, endCameraMessage, recordSimulatorProbe } from './simulatorPerfProbe';
 import { useSimulatorPerfLog } from './useSimulatorPerfLog';
 import { simulatorDevicePixelRatio } from './simulatorDevicePixelRatio';
 import type { SimulatorFraming } from './framingFollow';
@@ -32,7 +29,8 @@ import type {
   SimulatorExportSceneOptions,
   SimulatorPoseEnd,
   SimulatorPullEndResult,
-  SimulatorSessionSceneOptions,
+  SimulatorSessionCapture,
+  SimulatorSessionCaptureOptions,
   SimulatorShapeRead,
   SimulatorShapeRestore,
 } from './simulatorSession';
@@ -79,6 +77,18 @@ export interface SimulatorFrameView {
    * a transferred canvas, or in the CPU path.
    */
   bitmap: ImageBitmap | null;
+  /**
+   * The camera the worker drew this frame with, in the pixels it was drawn in,
+   * for a layer laid over or under the picture. Absent on the CPU path, whose
+   * frames are drawn, and framed, on this thread.
+   */
+  camera?: CameraUniforms | null;
+  /**
+   * The paper as it was measured for this frame, xyz per vertex, for a host
+   * that asked (`sendMeasured`). Only on the frames that measured it, so a host
+   * keeps the last: a redraw moves no paper.
+   */
+  measured?: Float32Array | null;
   step: number;
   stepsThisTick: number;
   /** Solver ms spent in the worker for this tick. */
@@ -190,6 +200,12 @@ export interface UseSimulatorRuntimeOptions {
    */
   framing?: SimulatorFraming;
   /**
+   * Hand {@link onFrame} the paper with each frame that measured it
+   * (`SimulatorFrameView.measured`), for a host that lays something of its own
+   * against it. Read at load, as {@link framing} is.
+   */
+  sendMeasured?: boolean;
+  /**
    * A shape to open the paper in, at `solverOptions.foldPercent`, before the
    * first frame. Read at load, as the fold percent is: a reload after the
    * worker evicted this session opens on the shape given last. What it did is
@@ -241,6 +257,11 @@ export interface SimulatorRuntime {
    * or a segment switch. Requests are sent in order, so the newest set is the
    * one that stays. Rejects if the worker does; the caller decides what the
    * user is told.
+   *
+   * Queued with {@link restoreShape}, so a set and a restore never cross. A
+   * set asked for before a restore that put the paper back has landed was read
+   * against the paper that restore replaced: it answers null without reaching
+   * the worker, and the paper keeps the pins the restore put back.
    */
   setPinnedFaces: (
     faces: readonly number[],
@@ -260,9 +281,13 @@ export interface SimulatorRuntime {
   movePull: (at: SimulatorScreenPoint, drawn?: SimulatorDrawnView) => void;
   /**
    * Let go: keep the shape as a pose, or put the paper back. Null when
-   * `forModel` is no longer the model on screen: its pull went with its session.
+   * `forModel` is no longer the model on screen: its pull went with its session;
+   * or when a capture already kept it (`stillCapture` with `keepPull`).
    */
-  endPull: (outcome: PullOutcome, forModel: SimulatorModelView) => Promise<SimulatorPullEndResult | null>;
+  endPull: (
+    outcome: PullOutcome,
+    forModel: SimulatorModelView
+  ) => Promise<SimulatorPullEndResult | null>;
   /** Let a pose spring back to the fold. */
   releasePose: () => Promise<boolean | null>;
   /**
@@ -273,9 +298,16 @@ export interface SimulatorRuntime {
   /**
    * Put the paper in `shape` at `foldPercent`, or with null let it fold there
    * freely, in one worker call (`restoreShape`); the next frame shows it. Null
-   * when the session is gone.
+   * when the session is gone, or was replaced while the restore was on its
+   * way: what it put back went with it.
+   *
+   * Queued with {@link setPinnedFaces}: it waits for a set asked for before it,
+   * and a set asked for after it waits for its answer.
    */
-  restoreShape: (foldPercent: number, shape: SimulatorShape | null) => Promise<SimulatorShapeRestore | null>;
+  restoreShape: (
+    foldPercent: number,
+    shape: SimulatorShape | null
+  ) => Promise<SimulatorShapeRestore | null>;
   /**
    * Freeze the current view for the export dialog, or null when this runtime
    * holds no model.
@@ -291,12 +323,23 @@ export interface SimulatorRuntime {
    */
   beginExport: () => Promise<SimulatorExportSnapshot | null>;
   /**
-   * The model where the solver holds it now, from a camera, framed in a
-   * square on its own shape with perspective: a Diagram step's picture (D19),
-   * as `flatScene` gives the same step at 0% with no session. Null when this
-   * runtime holds no model.
+   * The model where the solver holds it now, in one worker call: its picture
+   * from a camera, framed in a square on its own shape with perspective (a
+   * Diagram step's, D19, as `flatScene` gives the same step at 0% with no
+   * session), the shape it was drawn from, and whether the solver had
+   * settled, all of one moment. Null when this runtime holds no model.
+   *
+   * With `keepPull`, a pull in the hand is kept first, in the same call, and
+   * that pull is over: its later moves are not sent, and its end answers null.
    */
-  stillScene: (options: Omit<SimulatorSessionSceneOptions, 'token'>) => Promise<PaperScene | null>;
+  stillCapture: (
+    options: Omit<SimulatorSessionCaptureOptions, 'token'>
+  ) => Promise<SimulatorSessionCapture | null>;
+  /**
+   * Where `places` on the flat sheet (`sheetSamples.ts`) are in the model now,
+   * as a still capture would draw it; null when the session is gone.
+   */
+  samplePaper: (places: Float32Array) => Promise<Float32Array | null>;
 }
 
 export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): SimulatorRuntime {
@@ -310,6 +353,7 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
     bitmapOutput = null,
     paused = false,
     framing,
+    sendMeasured = false,
     initialShape = null,
     onFrame,
   } = options;
@@ -327,8 +371,12 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
   // The model the worker session holds now, for checking a pin request against
   // without waiting for a render.
   const modelRef = useRef<SimulatorModelView | null>(null);
-  // Pin requests, chained so they reach the worker in the order they were made.
+  // Pin requests and restores, chained so they reach the worker in the order
+  // they were made.
   const pinQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+  // Restores that have put the paper back, counted as they land. A pin set
+  // asked for before the latest of them was read against the paper it replaced.
+  const restoresRef = useRef(0);
   const [playing, setPlaying] = useState(false);
   const [gpuActive, setGpuActive] = useState(false);
   /**
@@ -371,7 +419,7 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
   // A camera or settings redraw produces a new image but no new solver state, so
   // it reuses the last frame's scalars rather than inventing zeros — which would
   // make the readouts flicker every time the user orbits.
-  const lastScalarsRef = useRef<Omit<SimulatorFrameView, 'bitmap'>>({
+  const lastScalarsRef = useRef<Omit<SimulatorFrameView, 'bitmap' | 'camera' | 'measured'>>({
     positions: null,
     step: 0,
     stepsThisTick: 0,
@@ -407,6 +455,10 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
   useEffect(() => {
     framingRef.current = framing;
   }, [framing]);
+  const sendMeasuredRef = useRef(sendMeasured);
+  useEffect(() => {
+    sendMeasuredRef.current = sendMeasured;
+  }, [sendMeasured]);
   const initialShapeRef = useRef(initialShape);
   useEffect(() => {
     initialShapeRef.current = initialShape;
@@ -447,6 +499,8 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
     onFrameRef.current?.({
       positions,
       bitmap: payload.bitmap,
+      camera: payload.camera,
+      measured: payload.measured ? new Float32Array(payload.measured) : null,
       step: payload.step,
       stepsThisTick: payload.stepsThisTick,
       elapsedMs: payload.elapsedMs,
@@ -547,6 +601,7 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
           // Left out rather than sent as undefined when the host has no say, so
           // Simulate's load is the message it always was.
           ...(framingRef.current ? { framing: framingRef.current } : {}),
+          ...(sendMeasuredRef.current ? { sendMeasured: true } : {}),
           ...(initialShapeRef.current ? { shape: initialShapeRef.current } : {}),
         });
         // A load that has been cancelled or superseded still *made* a session in
@@ -717,20 +772,17 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
     };
   }, [status, publish]);
 
-  const retarget = useCallback(
-    (mutate: (client: SimulatorClient) => Promise<void>) => {
-      const client = clientRef.current;
-      if (!client) return;
-      // Assume the change unsettles the model; the loop picks it up next frame
-      // and keeps working until the worker reports convergence again.
-      convergedRef.current = false;
-      void mutate(client).catch((cause: unknown) => {
-        setError(cause instanceof Error ? cause.message : String(cause));
-        setStatus('error');
-      });
-    },
-    []
-  );
+  const retarget = useCallback((mutate: (client: SimulatorClient) => Promise<void>) => {
+    const client = clientRef.current;
+    if (!client) return;
+    // Assume the change unsettles the model; the loop picks it up next frame
+    // and keeps working until the worker reports convergence again.
+    convergedRef.current = false;
+    void mutate(client).catch((cause: unknown) => {
+      setError(cause instanceof Error ? cause.message : String(cause));
+      setStatus('error');
+    });
+  }, []);
 
   const setFoldPercent = useCallback(
     (percent: number) => {
@@ -815,10 +867,10 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
     const message = beginCameraMessage();
     void client
       .setCamera(payload, tokenRef.current)
-      .then((bitmap) => {
+      .then((redraw) => {
         // Bitmap-present mode: an orbit redraw comes back as a frame, and the
         // consumer has to be handed it or the view would not move.
-        if (bitmap) onFrameRef.current?.({ ...lastScalarsRef.current, bitmap });
+        if (redraw?.bitmap) onFrameRef.current?.({ ...lastScalarsRef.current, ...redraw });
       })
       .catch(() => undefined)
       .finally(() => {
@@ -858,8 +910,8 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
     if (!gpuActiveRef.current) return;
     void clientRef.current
       ?.setRenderSettings(settings, tokenRef.current)
-      .then((bitmap) => {
-        if (bitmap) onFrameRef.current?.({ ...lastScalarsRef.current, bitmap });
+      .then((redraw) => {
+        if (redraw?.bitmap) onFrameRef.current?.({ ...lastScalarsRef.current, ...redraw });
       })
       .catch(() => undefined);
   }, []);
@@ -871,17 +923,24 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
   }, []);
 
   const setPinnedFaces = useCallback(
-    (faces: readonly number[], forModel: SimulatorModelView): Promise<SimulatorPinOutcome | null> => {
+    (
+      faces: readonly number[],
+      forModel: SimulatorModelView
+    ): Promise<SimulatorPinOutcome | null> => {
+      const restoresBefore = restoresRef.current;
       const send = async (): Promise<SimulatorPinOutcome | null> => {
         const client = clientRef.current;
         // Checked when the request's turn comes, not when it was made: the
         // model may have been replaced by a request queued ahead of it.
         if (!client || modelRef.current !== forModel || tokenRef.current === undefined) return null;
+        // And a restore ahead of it may have put the paper's pins back.
+        if (restoresRef.current !== restoresBefore) return null;
         const result = await client.setPinnedFaces([...faces], tokenRef.current);
         if (!result) return null;
+        const { applied, dropped, bitmap, camera } = result;
         // Bitmap-present mode: the redraw comes back as a frame.
-        if (result.bitmap) onFrameRef.current?.({ ...lastScalarsRef.current, bitmap: result.bitmap });
-        return { applied: result.applied, dropped: result.dropped };
+        if (bitmap) onFrameRef.current?.({ ...lastScalarsRef.current, bitmap, camera });
+        return { applied, dropped };
       };
       const sent = pinQueueRef.current.then(send, send);
       pinQueueRef.current = sent.catch(() => undefined);
@@ -894,12 +953,19 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
    * A pull's moves, coalesced as camera messages are: at most one in flight,
    * the newest waiting behind it. A pull's begin, moves and end reach the worker
    * in the order they were sent, so a move needs no wait for its begin; the
-   * lane only stops moves outliving their pull.
+   * lane only stops moves outliving their pull, and an end outliving a pull a
+   * capture already kept (`kept`).
    */
-  const pullLaneRef = useRef<{ open: boolean; moving: boolean; pending: PullMove | null }>({
+  const pullLaneRef = useRef<{
+    open: boolean;
+    moving: boolean;
+    pending: PullMove | null;
+    kept: boolean;
+  }>({
     open: false,
     moving: false,
     pending: null,
+    kept: false,
   });
 
   const sendPullMove = useCallback(function send(move: PullMove): void {
@@ -928,6 +994,7 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
       const client = clientRef.current;
       const lane = pullLaneRef.current;
       lane.pending = null;
+      lane.kept = false;
       if (!client || modelRef.current !== forModel || tokenRef.current === undefined) {
         lane.open = false;
         return null;
@@ -960,10 +1027,17 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
   );
 
   const endPull = useCallback(
-    async (outcome: PullOutcome, forModel: SimulatorModelView): Promise<SimulatorPullEndResult | null> => {
+    async (
+      outcome: PullOutcome,
+      forModel: SimulatorModelView
+    ): Promise<SimulatorPullEndResult | null> => {
       const lane = pullLaneRef.current;
       lane.open = false;
       lane.pending = null;
+      if (lane.kept) {
+        lane.kept = false;
+        return null;
+      }
       const client = clientRef.current;
       if (!client || modelRef.current !== forModel || tokenRef.current === undefined) return null;
       convergedRef.current = false;
@@ -986,17 +1060,27 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
   }, []);
 
   const restoreShape = useCallback(
-    async (foldPercent: number, shape: SimulatorShape | null): Promise<SimulatorShapeRestore | null> => {
-      const client = clientRef.current;
-      if (!client || tokenRef.current === undefined) return null;
-      const restored = await client.restoreShape({ foldPercent, shape }, tokenRef.current);
-      // Wake the loop for a frame of it. A restored shape steps nothing, so
-      // that frame is the only one; the free path folds on from flat.
-      if (restored !== null && restored !== 'mismatch') {
-        convergedRef.current = false;
-        framedRef.current = false;
-      }
-      return restored;
+    (foldPercent: number, shape: SimulatorShape | null): Promise<SimulatorShapeRestore | null> => {
+      const send = async (): Promise<SimulatorShapeRestore | null> => {
+        const client = clientRef.current;
+        const token = tokenRef.current;
+        if (!client || token === undefined) return null;
+        const restored = await client.restoreShape({ foldPercent, shape }, token);
+        // Replaced on its way: what it put back went with the old session.
+        if (tokenRef.current !== token) return null;
+        // A mismatch changed nothing, so the sets queued behind it still fit.
+        if (restored !== null && restored !== 'mismatch') {
+          restoresRef.current += 1;
+          // Wake the loop for a frame of it. A restored shape steps nothing,
+          // so that frame is the only one; the free path folds on from flat.
+          convergedRef.current = false;
+          framedRef.current = false;
+        }
+        return restored;
+      };
+      const sent = pinQueueRef.current.then(send, send);
+      pinQueueRef.current = sent.catch(() => undefined);
+      return sent;
     },
     []
   );
@@ -1034,11 +1118,30 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
     };
   }, []);
 
-  const stillScene = useCallback(async (options: Omit<SimulatorSessionSceneOptions, 'token'>): Promise<PaperScene | null> => {
+  const stillCapture = useCallback(
+    async (
+      options: Omit<SimulatorSessionCaptureOptions, 'token'>
+    ): Promise<SimulatorSessionCapture | null> => {
+      const client = clientRef.current;
+      const token = tokenRef.current;
+      if (!client || token === undefined) return null;
+      const lane = pullLaneRef.current;
+      if (options.keepPull && lane.open) {
+        // The worker keeps the pull before it reads, which is the pull's end.
+        lane.open = false;
+        lane.pending = null;
+        lane.kept = true;
+        convergedRef.current = false;
+      }
+      return client.sessionCapture({ ...options, token });
+    },
+    []
+  );
+
+  const samplePaper = useCallback(async (places: Float32Array): Promise<Float32Array | null> => {
     const client = clientRef.current;
     const token = tokenRef.current;
-    if (!client || token === undefined) return null;
-    return client.sessionScene({ ...options, token });
+    return client && token !== undefined ? client.sessionSamples(places, token) : null;
   }, []);
 
   // Opt-in perf logging: set `oristudio:sim-perf` to `1` in localStorage, then
@@ -1071,7 +1174,8 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
     readShape,
     restoreShape,
     beginExport,
-    stillScene,
+    stillCapture,
+    samplePaper,
   };
 }
 

@@ -344,10 +344,7 @@ export function isBpFlapOnAxis(
   axis: OptimizerSymmetryAxis,
   tolerance = BP_PACKING_SYMMETRY_TOLERANCE
 ): boolean {
-  if (
-    optimizerSymmetryAxisSwapsDimensions(axis) &&
-    Math.abs(box.width - box.height) > tolerance
-  ) {
+  if (optimizerSymmetryAxisSwapsDimensions(axis) && Math.abs(box.width - box.height) > tolerance) {
     return false;
   }
   const mirrored = mirrorBpFlapAnchor(anchor, box, center, axis);
@@ -468,9 +465,7 @@ function stepsToClearAxis(
   // which puts the near edge on the line.
   if (step <= 0) return -distance;
   const steps = -distance / step;
-  const whole = strict
-    ? Math.floor(steps + tolerance) + 1
-    : Math.ceil(steps - tolerance);
+  const whole = strict ? Math.floor(steps + tolerance) + 1 : Math.ceil(steps - tolerance);
   return whole * step;
 }
 

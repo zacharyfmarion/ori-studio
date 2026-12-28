@@ -58,6 +58,8 @@ describe('keys', () => {
     expect(coordinateKey('point', [0.5, 0.25])).toBe('point:0.5,0.25');
     expect(coordinateKey('line', [0, 1 / 3], [1, 0.5])).toBe('line:0,0.333333333;1,0.5');
     expect(coordinateKey('point', [0.5 + 1e-12, 0.25])).toBe(coordinateKey('point', [0.5, 0.25]));
-    expect(coordinateKey('point', [0.5 + 1e-6, 0.25])).not.toBe(coordinateKey('point', [0.5, 0.25]));
+    expect(coordinateKey('point', [0.5 + 1e-6, 0.25])).not.toBe(
+      coordinateKey('point', [0.5, 0.25])
+    );
   });
 });

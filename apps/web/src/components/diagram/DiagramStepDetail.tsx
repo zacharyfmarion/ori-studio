@@ -1,4 +1,8 @@
-import { useEffect, useMemo, useRef, type ReactNode, type Ref } from 'react';
+import { PoseLoading } from '../paper/PoseLoading';
+import { posePictureBounds, spreadPosePicture } from '../../diagram/pictures/spreadPosePicture';
+import { sameSpread } from '../../cp-workspace/folded/layerSpreadSettings';
+import { DiagramSpreadView } from './DiagramSpreadView';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft,
@@ -28,7 +32,6 @@ import {
   type DiagramStyle,
 } from '../../diagram/document/diagramDocument';
 import { stepPictureSource } from '../../diagram/pictures/paintDiagramStep';
-import { storedScene } from '../../diagram/pictures/pictureFrame';
 import { annotatedStepUrl, posedZoomUrl } from '../../diagram/pictures/useStepPictureUrl';
 import { zoomedSource } from '../../diagram/zoom/paintZoomed';
 import { viewOfStep } from '../../diagram/zoom/stepView';
@@ -36,12 +39,16 @@ import type { AnnotateTool } from '../../diagram/annotate/annotateTools';
 import type { DiagramDetailMode } from '../../store/workspaceStore/types';
 import { useIsPhoneLayout } from '../../platform/phoneLayout';
 import { knownCreasesOf } from '../../diagram/capture/captureCreases';
+import { storedTurnOf } from '../../diagram/capture/stepTurn';
 import type { DiagramLinkedPose } from '../../diagram/capture/useDiagramLinkedPose';
 import { useDiagramFoldStepPose } from '../../diagram/fold/useDiagramFoldStepPose';
+import { useStepDrawnStyle } from '../../diagram/capture/stepLightPreview';
 import { Button } from '../ui/Button';
+import { DrawPatternIcon } from '../ui/DrawPatternIcon';
 import { IconButton } from '../ui/IconButton';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { Toolbar } from '../ui/Toolbar';
+import { ToolRailLayout } from '../ui/ToolRailLayout';
 import { TouchHistoryButtons } from '../ui/TouchHistoryButtons';
 import { useKeepFocusWithin } from '../../hooks/useKeepFocusWithin';
 import { DiagramLinkedPoseControls } from './DiagramLinkedPoseControls';
@@ -101,6 +108,7 @@ export function DiagramStepDetail({
   onBack,
   onStep,
   onUpload,
+  onDraw,
   patternOpen,
   onLink,
   onFromReferences,
@@ -130,6 +138,8 @@ export function DiagramStepDetail({
   onStep: (direction: -1 | 1) => void;
   /** Pick a picture for this step. Called from the click itself. */
   onUpload: () => void;
+  /** Draw this step's pattern, in the crease pattern editor. */
+  onDraw: () => void;
   /** A crease pattern is open, to link this step to or plan in References. */
   patternOpen: boolean;
   /** Choose this step's pattern: the picker, in the Step pane. */
@@ -148,7 +158,18 @@ export function DiagramStepDetail({
 }) {
   const { t } = useTranslation();
   const root = useRef<HTMLDivElement | null>(null);
+  // Viewing scale belongs to this step, not the spread renderer's lifetime.
+  const [poseZoom, setPoseZoom] = useState({ step: step.id, value: 1 });
+  const zoom = poseZoom.step === step.id ? poseZoom.value : 1;
+  const changeZoom = useCallback(
+    (value: number) => setPoseZoom({ step: step.id, value }),
+    [step.id]
+  );
   const [poseRef, keepPoseFocus] = useKeepFocusWithin<HTMLDivElement>();
+  // The frame a live view's stage and the Pose bar share: its tool window's corner.
+  const [frame, setFrame] = useState<HTMLDivElement | null>(null);
+  // Where a Simulated step's view seats a phone's Tools pill: left of the Settings pill, as Simulate's toolbar does.
+  const [toolsSlot, setToolsSlot] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     root.current?.focus({ preventScroll: true });
   }, []);
@@ -156,8 +177,19 @@ export function DiagramStepDetail({
   const phone = useIsPhoneLayout();
   const locked = isLockedStep(step);
   // A Fold step's spread and its drag (plan D17), as a linked pattern's are.
-  const foldPose = useDiagramFoldStepPose(locked ? null : step);
-  // In Pose, a spread being dragged shows in the step's place before it is committed (Phase 13).
+  const foldPose = useDiagramFoldStepPose(locked ? null : step, mode === 'pose');
+  const connectedPose = linkedPose?.connected ? linkedPose : foldPose?.connected ? foldPose : null;
+  const connectedRender =
+    step.source && 'render' in step.source && step.source.render.mode === 'folded-flat'
+      ? step.source.render
+      : null;
+  // A turn being dragged on the Rotation slider, for a Default spread's live view, which turns itself.
+  const previewedTurn =
+    mode === 'pose' ? (linkedPose?.turn?.previewed ?? foldPose?.turn?.previewed ?? null) : null;
+  const turnPreviewed = previewedTurn === null ? null : storedTurnOf(previewedTurn);
+  // Pose's live views draw in the step's light, or in the one its Light row is giving it (diagram-step-light D6).
+  const drawnStyle = useStepDrawnStyle(step, style);
+  // In Pose, a spread or a turn being dragged shows in the step's place before it is committed (Phase 13).
   const posed = (mode === 'pose' && (linkedPose?.preview ?? foldPose?.preview)) || step;
   const source = useMemo(() => stepPictureSource(posed, assets), [posed, assets]);
   const { annotations } = posed;
@@ -187,30 +219,76 @@ export function DiagramStepDetail({
   // Over a live view (3D or simulated), the annotations drawn on its capture, while they are.
   // An enlarged step's frame is outlined over it, whatever its marks (Revision 2).
   const ghost = useMemo((): DiagramPoseAnnotations | null => {
-    if (step.picture?.kind !== 'scene') return null;
+    const bounds = posePictureBounds(step.picture);
+    if (!bounds) return null;
     const marks = annotationsOutOfStep(step) ? [] : annotations;
     const zoom = viewOfStep(step).zoom;
     if (marks.length === 0 && !zoom) return null;
-    const scene = storedScene(step.picture);
-    return scene ? { annotations: marks, bounds: scene.bounds, zoom } : null;
+    return { annotations: marks, bounds, zoom };
   }, [step, annotations]);
   const linked = !locked && step.source?.kind === 'cp' ? step.source : null;
+  // A Fold step showing a 3D state: turned in its live view, as a linked pattern's 3D picture is.
+  const fold3d =
+    !locked && step.source?.kind === 'fold-step' && step.source.render.mode === 'folded-3d'
+      ? step.source.render
+      : null;
   // Enlarged is not Pose's: Annotate's Step pane turns it on (Zach's review of #436, 2026-10-08).
-  const picture = url && <img className={styles.picture} src={url} alt="" draggable={false} />;
-  const title = t('panels:diagram.detail.title', 'Step {{number}} of {{total}}', { number, total: count });
+  const finalSpreadPicture = useMemo(
+    () =>
+      spreadPosePicture(connectedRender?.spread?.kind === 'connected' ? source : null, style, url),
+    [connectedRender?.spread?.kind, source, style, url]
+  );
+  const picture = url && (
+    <img
+      className={styles.picture}
+      src={url}
+      alt=""
+      draggable={false}
+      style={connectedRender ? { transform: `scale(${zoom})` } : undefined}
+    />
+  );
+  const title = t('panels:diagram.detail.title', 'Step {{number}} of {{total}}', {
+    number,
+    total: count,
+  });
   // The bar under the picture: a linked step's verbs, with `transport` (the
   // simulator's) between how it is shown and the rest, or an upload's.
   const poseToolbar = (transport: ReactNode) => (
-    <Toolbar ref={poseRef} className={styles.pose} aria-label={t('panels:diagram.detail.pose', 'Pose')}>
+    <Toolbar
+      ref={poseRef}
+      className={styles.pose}
+      aria-label={t('panels:diagram.detail.pose', 'Pose')}
+      // What a tool window in the stage's corner steps over where the two would meet (`useToolHintAnchor`).
+      data-viewport-toolbar=""
+    >
       {linkedPose ? (
         <DiagramLinkedPoseControls
-          // A phone's Step drawer has Spread Layers with its amount; the toolbar would wrap a row for it.
-          actions={phone ? linkedPose.actions.filter((action) => action.id !== 'spread-layers') : linkedPose.actions}
-          layerOrder={linkedPose.layerOrder?.label ?? null}
+          // A phone's Step drawer has Spread Layers with its amount, and Edit… on the Layer order row;
+          // the toolbar would wrap a row for them.
+          actions={
+            phone
+              ? linkedPose.toolbar.filter((action) => action.id !== 'spread-layers')
+              : linkedPose.toolbar
+          }
+          layerOrder={phone ? null : linkedPose.layerOrderEdit}
           keep={keepPoseFocus}
         >
           {transport}
         </DiagramLinkedPoseControls>
+      ) : foldPose?.viewActions ? (
+        <>
+          <DiagramWayChooser choice={ways} readOnly={readOnly} />
+          <DiagramLinkedPoseControls
+            // A phone's Step drawer has a 3D state's Spread Layers with its amount, as a linked pattern's does;
+            // a flat fold seen in perspective keeps the toolbar it had.
+            actions={
+              phone && fold3d
+                ? foldPose.viewActions.filter((action) => action.id !== 'spread-layers')
+                : foldPose.viewActions
+            }
+            keep={keepPoseFocus}
+          />
+        </>
       ) : (
         <>
           <DiagramWayChooser choice={ways} readOnly={readOnly} />
@@ -239,7 +317,14 @@ export function DiagramStepDetail({
   );
 
   return (
-    <div ref={root} className={styles.detail} role="region" aria-label={title} tabIndex={-1}>
+    <div
+      ref={root}
+      className={styles.detail}
+      role="region"
+      aria-label={title}
+      tabIndex={-1}
+      data-step-detail=""
+    >
       <div className={`panel-toolbar ${styles.bar}`}>
         <div className="panel-toolbar__group">
           <Button size="sm" variant="ghost" onClick={onBack}>
@@ -283,7 +368,10 @@ export function DiagramStepDetail({
                       'Made with a newer Ori Studio: it can be moved or deleted, not changed'
                     )
                   : source === null
-                    ? t('panels:diagram.detail.annotateNeedsPicture', 'Give the step a picture to annotate')
+                    ? t(
+                        'panels:diagram.detail.annotateNeedsPicture',
+                        'Give the step a picture to annotate'
+                      )
                     : undefined,
               },
             ]}
@@ -295,6 +383,7 @@ export function DiagramStepDetail({
           <Button size="sm" variant="primary" onClick={onBack}>
             {t('panels:diagram.detail.done', 'Done')}
           </Button>
+          <div className={styles.toolsSlot} ref={setToolsSlot} />
           <div className="panel-toolbar__pills" ref={drawerSlot} />
         </div>
       </div>
@@ -302,7 +391,12 @@ export function DiagramStepDetail({
         phone ? (
           <div className={styles.stage}>
             <div className={styles.message}>
-              <p>{t('panels:diagram.annotate.largerScreen', 'Annotate on a larger screen: a tablet or a computer.')}</p>
+              <p>
+                {t(
+                  'panels:diagram.annotate.largerScreen',
+                  'Annotate on a larger screen: a tablet or a computer.'
+                )}
+              </p>
               {/* The phone's bar has no Pose | Annotate (rf7): the way back is here. */}
               <Button size="sm" variant="secondary" onClick={() => onMode('pose')}>
                 {t('panels:diagram.detail.pose', 'Pose')}
@@ -310,108 +404,186 @@ export function DiagramStepDetail({
             </div>
           </div>
         ) : (
-          <div className={styles.annotate}>
-            <DiagramAnnotateRail
-              tool={annotateTool}
-              readOnly={readOnly}
-              enlarged={step.zoom !== undefined}
-              xray={xray}
-              onTool={onAnnotateTool}
-            />
+          <ToolRailLayout
+            rail={
+              <DiagramAnnotateRail
+                tool={annotateTool}
+                readOnly={readOnly}
+                enlarged={step.zoom !== undefined}
+                xray={xray}
+                onTool={onAnnotateTool}
+              />
+            }
+          >
             <DiagramAnnotateCanvas step={step} assets={assets} style={style} readOnly={readOnly} />
-          </div>
+          </ToolRailLayout>
         )
       ) : (
-      <div
-        className={styles.stage}
-        data-picture={url !== null || undefined}
-        data-drop-target={dropping || undefined}
-      >
-        {locked && picture ? (
-          // A newer build's step, drawn as far as this build reads it (decision 2): nothing to pose or annotate.
-          picture
-        ) : locked ? (
-          <div className={styles.message}>
-            <Lock size={22} aria-hidden="true" />
-            <p>
-              {t(
-                'panels:diagram.detail.locked',
-                'This step was made with a newer Ori Studio and cannot be shown here.'
-              )}
-            </p>
-          </div>
-        ) : linked?.render.mode === 'simulated' && linkedPose ? (
-          <DiagramPoseSimulatedView
-            // One simulator per step: another step loads its own.
-            key={step.id}
-            stepId={step.id}
-            scope={linked.scope}
-            known={knownCreasesOf(linked)}
-            render={linked.render}
-            style={style}
-            annotations={ghost}
-            onRest={linkedPose.simulate}
-            wantsRest={linkedPose.wantsRest}
-            registerLiveView={linkedPose.registerLiveView}
-            fallback={picture}
-            toolbar={poseToolbar}
-          />
-        ) : url || linkedPose ? (
-          <>
-            {linked?.render.mode === 'folded-3d' && linkedPose?.spatial ? (
-              <DiagramPose3dView
-                view={linkedPose.spatial}
-                camera={linked.render.camera}
-                style={style}
-                onCamera={linkedPose.onCamera}
-                registerLiveView={linkedPose.registerLiveView}
-                ghost={ghost}
-                fallback={url && picture}
-              />
-            ) : url ? (
-              picture
-            ) : (
-              <div className={styles.message}>
-                <p>
-                  {t(
-                    'panels:diagram.detail.notCaptured',
-                    'Not captured yet: choose how to show its pattern below.'
-                  )}
-                </p>
-              </div>
-            )}
-            {poseToolbar(null)}
-          </>
-        ) : (
-          <div className={styles.message}>
-            <ImagePlus size={22} aria-hidden="true" />
-            <p>{t('panels:diagram.detail.noPicture', 'This step has no picture yet.')}</p>
-            <div className={styles.sources}>
-              <Button size="sm" variant="secondary" disabled={readOnly} onClick={onUpload}>
-                <Upload size={14} aria-hidden="true" />
-                {t('panels:diagram.actions.uploadPicture', 'Upload Picture…')}
-              </Button>
-              {patternOpen ? (
-                <>
-                  <Button size="sm" variant="secondary" disabled={readOnly} onClick={onLink}>
-                    <Link2 size={14} aria-hidden="true" />
-                    {t('panels:diagram.actions.linkPattern', 'Link Pattern…')}
-                  </Button>
-                  <Button size="sm" variant="secondary" disabled={readOnly} onClick={onFromReferences}>
-                    <Compass size={14} aria-hidden="true" />
-                    {t('panels:diagram.actions.fromReferences', 'From References…')}
-                  </Button>
-                </>
-              ) : (
-                <Button size="sm" variant="ghost" onClick={onGoToEdit}>
-                  <PenTool size={14} aria-hidden="true" />
-                  {t('panels:diagram.empty.goToEdit', 'Go to Edit')}
-                </Button>
-              )}
+        <div
+          ref={setFrame}
+          className={styles.stage}
+          // What Pose's view cube clears the bar in (`DiagramPoseStage`).
+          data-step-stage=""
+          aria-busy={linkedPose?.connectedPreparing || foldPose?.connectedPreparing || undefined}
+          data-picture={url !== null || undefined}
+          data-drop-target={dropping || undefined}
+        >
+          {(linkedPose?.connectedPreparing || foldPose?.connectedPreparing) && <PoseLoading />}
+          {locked && picture ? (
+            // A newer build's step, drawn as far as this build reads it (decision 2): nothing to pose or annotate.
+            picture
+          ) : locked ? (
+            <div className={styles.message}>
+              <Lock size={22} aria-hidden="true" />
+              <p>
+                {t(
+                  'panels:diagram.detail.locked',
+                  'This step was made with a newer Ori Studio and cannot be shown here.'
+                )}
+              </p>
             </div>
-          </div>
-        )}
-      </div>
+          ) : linked?.render.mode === 'simulated' && linkedPose ? (
+            <DiagramPoseSimulatedView
+              // One simulator per step: another step loads its own.
+              key={step.id}
+              stepId={step.id}
+              scope={linked.scope}
+              known={knownCreasesOf(linked)}
+              own={linkedPose.simulatorPattern}
+              render={linked.render}
+              style={drawnStyle}
+              annotations={ghost}
+              onSave={linkedPose.simulate}
+              wantsSave={linkedPose.wantsSave}
+              registerLiveView={linkedPose.registerLiveView}
+              turnModel={linkedPose.turnModel}
+              fallback={picture}
+              toolbar={poseToolbar}
+              toolsSlot={toolsSlot}
+              windowContainer={frame}
+            />
+          ) : url || linkedPose ? (
+            <>
+              {connectedPose?.connected &&
+              connectedPose.connectedSpread &&
+              connectedRender?.spread?.kind === 'connected' ? (
+                <DiagramSpreadView
+                  key={step.id}
+                  picture={finalSpreadPicture}
+                  capturedSpread={connectedRender.spread}
+                  view={connectedPose.connected}
+                  spread={connectedPose.connectedSpread}
+                  zoom={zoom}
+                  onZoom={changeZoom}
+                  presentation={connectedRender.presentation}
+                  style={style}
+                  // A turn being dragged turns the live view; the stored picture is the step's only at its own turn, and
+                  // its marks, drawn for that turn, wait for it to land, as they do under a spread's drag.
+                  rotationDeg={turnPreviewed ?? connectedRender.rotationDeg}
+                  capturedRotationDeg={connectedRender.rotationDeg}
+                  onCamera={connectedPose.onCamera}
+                  onReveal={connectedPose.onReveal}
+                  ghost={
+                    sameSpread(connectedRender.spread ?? null, connectedPose.connectedSpread) &&
+                    turnPreviewed === null
+                      ? ghost
+                      : null
+                  }
+                  registerLiveView={connectedPose.registerLiveView}
+                  readOnly={readOnly}
+                  fallback={url && picture}
+                />
+              ) : linked?.render.mode === 'folded-3d' && linkedPose?.spatial ? (
+                <DiagramPose3dView
+                  stepId={step.id}
+                  view={linkedPose.spatial}
+                  camera={linked.render.camera}
+                  spread={
+                    linked.render.spread && linkedPose?.spatialAmount
+                      ? { ...linked.render.spread, amount: linkedPose.spatialAmount.amount }
+                      : linked.render.spread
+                  }
+                  style={drawnStyle}
+                  onCamera={linkedPose.onCamera}
+                  onOrbitGesture={linkedPose.onOrbitGesture}
+                  registerLiveView={linkedPose.registerLiveView}
+                  turnModel={linkedPose.turnModel}
+                  ghost={ghost}
+                  fallback={url && picture}
+                />
+              ) : fold3d && foldPose?.spatial ? (
+                <DiagramPose3dView
+                  key={step.id}
+                  stepId={step.id}
+                  view={foldPose.spatial}
+                  camera={fold3d.camera}
+                  spread={
+                    fold3d.spread && foldPose.spatialAmount
+                      ? { ...fold3d.spread, amount: foldPose.spatialAmount.amount }
+                      : fold3d.spread
+                  }
+                  style={drawnStyle}
+                  onCamera={foldPose.onCamera}
+                  onOrbitGesture={foldPose.onOrbitGesture}
+                  registerLiveView={foldPose.registerLiveView}
+                  turnModel={foldPose.turnModel}
+                  rest={foldPose.rest}
+                  ghost={ghost}
+                  fallback={url && picture}
+                />
+              ) : url ? (
+                picture
+              ) : (
+                <div className={styles.message}>
+                  <p>
+                    {t(
+                      'panels:diagram.detail.notCaptured',
+                      'Not captured yet: choose how to show its pattern below.'
+                    )}
+                  </p>
+                </div>
+              )}
+              {poseToolbar(null)}
+            </>
+          ) : (
+            <div className={styles.message}>
+              <ImagePlus size={22} aria-hidden="true" />
+              <p>{t('panels:diagram.detail.noPicture', 'This step has no picture yet.')}</p>
+              <div className={styles.sources}>
+                <Button size="sm" variant="secondary" disabled={readOnly} onClick={onUpload}>
+                  <Upload size={14} aria-hidden="true" />
+                  {t('panels:diagram.actions.uploadPicture', 'Upload Picture…')}
+                </Button>
+                <Button size="sm" variant="secondary" disabled={readOnly} onClick={onDraw}>
+                  <DrawPatternIcon size={14} />
+                  {t('panels:diagram.actions.drawPattern', 'Draw Pattern…')}
+                </Button>
+                {patternOpen ? (
+                  <>
+                    <Button size="sm" variant="secondary" disabled={readOnly} onClick={onLink}>
+                      <Link2 size={14} aria-hidden="true" />
+                      {t('panels:diagram.actions.linkPattern', 'Link Pattern…')}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={readOnly}
+                      onClick={onFromReferences}
+                    >
+                      <Compass size={14} aria-hidden="true" />
+                      {t('panels:diagram.actions.fromReferences', 'From References…')}
+                    </Button>
+                  </>
+                ) : (
+                  <Button size="sm" variant="ghost" onClick={onGoToEdit}>
+                    <PenTool size={14} aria-hidden="true" />
+                    {t('panels:diagram.empty.goToEdit', 'Go to Edit')}
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

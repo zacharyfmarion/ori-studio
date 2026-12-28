@@ -19,14 +19,10 @@ export type AnalyticsProperties = Record<string, AnalyticsPropertyValue>;
 /**
  * Where a diagram step's picture came from when it was added (D18 of the
  * Diagram plan). `empty` is a step added with nothing in it yet; `fold` a
- * Fold step's state (the Fold plan's D17).
+ * Fold step's state (the Fold plan's D17); `pattern` a crease pattern drawn for
+ * the step, which it owns.
  */
-export type DiagramStepAddedSource =
-  | 'empty'
-  | 'references'
-  | 'svg'
-  | 'raster'
-  | 'fold';
+export type DiagramStepAddedSource = 'empty' | 'references' | 'svg' | 'raster' | 'fold' | 'pattern';
 
 /**
  * A Fold step's op, as `fold step added` names it (the document's `FoldOpKind`, without Import CP's,
@@ -43,6 +39,12 @@ export type FoldStepAddedOpKind =
   | 'refold'
   | 'turn'
   | 'rotate'
+  // A 3D turn of a 3D state, from the Rotate tool's rings, fields or Set upright.
+  | 'rotate_3d'
+  // Adjust order: the layer order alone, chosen in the Layer order dialog.
+  | 'adjust_order'
+  // Collapse: the state collapsed along creases it already has.
+  | 'collapse'
   // The reverse fold.
   | 'inside_reverse'
   | 'outside_reverse'
@@ -73,8 +75,111 @@ export type FoldStepVia = 'axiom' | 'crease' | 'free';
 /** How much of its line a Fold precrease creased: all of it, a segment between two points, or a pinch. */
 export type FoldStepExtent = 'whole' | 'segment' | 'pinch';
 
+/**
+ * Which layers a Fold precrease creased (`precrease_layers`, since
+ * 2026-11-30): every layer its seed carries, as every precrease before then
+ * did, or only the layers the folder chose and those the line joins to them.
+ */
+export type FoldStepPrecreaseLayers = 'carried' | 'chosen';
+
+/**
+ * Which end of a Fold pleat moved (`pleat_end`, since 2026-11-18): the end
+ * beyond its valley line, the default, or beyond its mountain line (Swap).
+ */
+export type FoldStepPleatEnd = 'valley' | 'mountain';
+
+/**
+ * Where a Fold Collapse's new lines were drawn (`drawn_on`, since
+ * 2026-12-10): on neither pane — no line drawn —, the folded pane, the crease
+ * pattern, or both; or, whatever it changed, all of it in the crease pattern
+ * editor's window (Draw pattern…).
+ */
+export type FoldStepCollapseDrawnOn =
+  'none' | 'folded' | 'crease_pattern' | 'both' | 'pattern_editor';
+
+/**
+ * What a Fold Collapse held still (`hold`, since 2026-12-11): paper picked
+ * with the Hold still pin, or with none picked the paper that leaves the
+ * most of the sheet where it was — the paper the step before kept still
+ * (`default_root`), or other paper (`default_other`), which a Collapse from
+ * before the pin would have shown turned.
+ */
+export type FoldStepCollapseHold = 'picked' | 'default_root' | 'default_other';
+
 /** How far a Fold rotation turned the model: its preset, or `other` for an exact angle (never the angle itself). */
 export type FoldStepRotationAmount = 'eighth' | 'quarter' | 'half' | 'other';
+
+/**
+ * How far a 3D Fold step's valley or mountain fold goes (`fold_angle`, since
+ * 2026-11-30): folded flat, open, one of the Fold angle slider's detents, or
+ * any other angle — never the angle itself, as for a rotation's `amount`.
+ */
+export type FoldStepAngle = 'flat' | 'open' | 'deg45' | 'deg90' | 'deg135' | 'other';
+
+/** Which part of the Fold angle control set a 3D step's angle (`fold_angle_input`): the slider, or its exact field. */
+export type FoldStepAngleInput = 'slider' | 'typed';
+
+/** Whether the paper a 3D step's line was picked on lay on the table or stood off it (`fold_plane`). */
+export type FoldStepPlane = 'table' | 'raised';
+
+/**
+ * Where a Fold step went on the path (`placement`, since 2026-12-09): after
+ * its last step, or put in before the next step, the steps after it folded
+ * again on top of it — an insert that Insert anyway wrote, deleting steps,
+ * included (`implementation-plans/fold-insert-step.md`, D9). A step starts
+ * no new branch since 2026-12-10 (D7), so `branch`, sent for one that did
+ * until then, is sent no more.
+ */
+export type FoldStepPlacement = 'append' | 'insert';
+
+/**
+ * How a Fold insert ended (`fold insert ended`'s `outcome`): written — as it
+ * folded, after its review, or by Insert anyway once it failed (D9) — or
+ * stopped before it wrote.
+ */
+export type FoldInsertEndOutcome = 'inserted' | 'cancelled';
+
+/**
+ * What an insert asked before it ended (`asked`, since 2026-12-11): nothing,
+ * as its refold found nothing to ask about; its review of what the later
+ * steps do differently (D3); or, once it failed, whether to insert anyway,
+ * deleting the steps that no longer fold (D9).
+ */
+export type FoldInsertAsked = 'none' | 'review' | 'failed';
+
+/**
+ * Why an insert failed (`reason`, since 2026-12-11, D8): a step that no
+ * longer folds with the new step in place, on the path or on another branch
+ * (`broken`), or the refold could not keep the new step there (`refused`).
+ */
+export type FoldInsertFailureReason = 'broken' | 'refused';
+
+/**
+ * The step an insert put in (`op_kind`, since 2026-12-11): as `fold step
+ * added` names it, or `import_cp` for an Import CP's, which it never names.
+ */
+export type FoldInsertOpKind = FoldStepAddedOpKind | 'import_cp';
+
+/**
+ * The worst of what an insert's refold found beyond the crease (`report`):
+ * a step that no longer folds, the Import CP the crease stops at, a step
+ * that folds differently, a step it could not check (`unchecked`, since
+ * 2026-12-11) — on the path or another branch — or nothing.
+ */
+export type FoldInsertReportKind = 'clean' | 'differs' | 'unchecked' | 'broken' | 'stops';
+
+/**
+ * Where an insert was when it was cancelled (`cancelled_during`): folding the
+ * later steps again, in its review, or — since 2026-12-11 — failed, asking
+ * whether to insert anyway (D9).
+ */
+export type FoldInsertCancelledDuring = 'refolding' | 'review' | 'failed';
+
+/**
+ * Which paper a Repeat folds (`repeat_paper`, since 2026-12-02): `3d` where it
+ * folds from, passes through or lands a 3D state, else `flat`.
+ */
+export type FoldRepeatPaper = 'flat' | '3d';
 
 /**
  * How a Fold vertex fold named what it takes (`fold step added`, since
@@ -86,6 +191,14 @@ export type FoldStepRotationAmount = 'eighth' | 'quarter' | 'half' | 'other';
  * through two points (`target`); and on a folded edge its kind, open or
  * inside (`swivel_kind`, since 2026-10-12); and a squash's hinge, the
  * folded edge it infers or a line drawn (`squash_hinge`, since 2026-10-21).
+ * A swivel by its valley and mountain made with its other end says which
+ * crease the two share (`swivel_shared`, since 2026-11-03): the valley or
+ * the mountain in front, or the crease behind. A swivel by its valley and
+ * mountain says which layer its valley was read on (`swivel_valley`, since
+ * 2026-12-07): the one in front, or the one behind — either swivel's, made
+ * with its other end; and where it read two ways, how that layer was settled
+ * (`swivel_valley_from`): the only one that lands, the one its picks lay on,
+ * in front when they named none, or the other one, switched to.
  */
 export type FoldStepVertexForm =
   | { hinge: 'crease' | 'points' }
@@ -93,7 +206,13 @@ export type FoldStepVertexForm =
   | { swivelForm: 'edge'; target: 'crease' | 'free' }
   | { swivelForm: 'fold'; target: 'crease' | 'free'; swivelKind: 'open' | 'inside' }
   | { swivelForm: 'rays' }
-  | { swivelForm: 'valley_mountain'; swivelKind: 'open' | 'inside' };
+  | {
+      swivelForm: 'valley_mountain';
+      swivelKind: 'open' | 'inside';
+      swivelShared?: 'valley' | 'mountain' | 'behind';
+      swivelValley: 'front' | 'behind';
+      swivelValleyFrom?: 'picks' | 'fallback' | 'only' | 'switched';
+    };
 
 /**
  * How the reader set a Fold step moving: Space, the Play button, or either on
@@ -112,7 +231,9 @@ export type FoldStepPlayVia = 'space' | 'button' | 'replay';
  * crease (`emergent`), and a swivel's ridge — the crease of its four that
  * folds the other way (`ridge`); the pockets a closed sink's point can go
  * into (`pocket`). A rabbit ear's ridge was offered as `ridge` until its
- * fourth crease became its ridge.
+ * fourth crease became its ridge. A swivel by its valley and mountain whose
+ * valley lands read on either layer, the one in front or the one behind
+ * (`swivel_valley`, since 2026-12-07).
  */
 export type FoldChoiceKind =
   | 'placement'
@@ -125,6 +246,8 @@ export type FoldChoiceKind =
   // The vertex folds.
   | 'emergent'
   | 'ridge'
+  | 'squash_opening'
+  | 'swivel_valley'
   // The sinks.
   | 'pocket';
 
@@ -137,6 +260,8 @@ export type FoldSpreadAction =
   | 'spread_direction'
   | 'spread_keep'
   | 'spread_skew'
+  | 'spread_reveal'
+  | 'spread_presentation'
   | 'spread_axis';
 
 /** Where a Fold step's spread was changed: the Step pane's Spread section, or the canvas bar's toggle. */
@@ -155,14 +280,11 @@ export type FoldSheetShape = 'square' | 'rectangle' | 'polygon';
  * Which control added a diagram step. `grid` is the Diagram workspace's own:
  * the header's Add step, the empty state, and Insert before / after. `fold`
  * is a pull from Fold: the Diagram's From Fold… browser or Fold's Send to
- * Diagram, which `fold step sent to diagram` tells apart.
+ * Diagram, which `fold step sent to diagram` tells apart. `pattern_editor` is
+ * the crease pattern editor opened from the Diagram.
  */
 export type DiagramStepAddedVia =
-  | 'grid'
-  | 'references'
-  | 'drop'
-  | 'batch'
-  | 'fold';
+  'grid' | 'references' | 'drop' | 'batch' | 'fold' | 'pattern_editor';
 
 /** What a turn between steps is (D22). */
 export type DiagramTurnAddedKind = 'turn_over' | 'rotate';
@@ -187,12 +309,7 @@ export type DiagramPictureFormat = 'svg' | 'png' | 'jpeg' | 'webp' | 'other';
  * bitmap that would not decode.
  */
 export type DiagramPictureUploadOutcome =
-  | 'ok'
-  | 'flattened'
-  | 'too_large'
-  | 'rejected'
-  | 'unsupported'
-  | 'unreadable';
+  'ok' | 'flattened' | 'too_large' | 'rejected' | 'unsupported' | 'unreadable';
 
 /**
  * How a step was opened in detail: Enter, a double-click on its card, one of
@@ -201,6 +318,18 @@ export type DiagramPictureUploadOutcome =
  * its area is on (Revision 2).
  */
 export type DiagramStepOpenedVia = 'keyboard' | 'double_click' | 'card' | 'command' | 'pose_again';
+
+/**
+ * Where a step's instruction was written: on its card in the Steps view, or in
+ * the Step pane's or the Layers pane's field.
+ */
+export type DiagramInstructionEditedVia = 'card' | 'step_pane' | 'layers_pane';
+
+/** How a step's number in a text was linked to its step — by typing it, or from the list of steps — or let go. */
+export type DiagramStepLinkAction = 'typed' | 'picked' | 'unlinked';
+
+/** The text the number is in: a step's instruction, a callout's or a label's. */
+export type DiagramStepLinkPlace = 'instruction' | 'callout' | 'label';
 
 /** Which half of the detail a step opened in. */
 export type DiagramStepOpenedMode = 'pose' | 'annotate';
@@ -214,6 +343,7 @@ export type DiagramAnnotationTool =
   | 'push_arrow'
   | 'white_arrow'
   | 'solid_arrow'
+  | 'repeat_arrow'
   // No tool draws these since turns became steps (D22): a sign kept from before can still be deleted, and a rotate flipped.
   | 'turn_over'
   | 'rotate'
@@ -237,10 +367,19 @@ export type DiagramAnnotationTool =
   | 'close_up'
   | 'enlarge'
   | 'enlarge_frame'
-  | 'x_ray';
+  | 'x_ray'
+  | 'shade';
 
 /** A star's fill, by name (Revision 3): filled with ink, or an outline, white inside. */
 export type DiagramStarFillName = 'filled' | 'outline';
+
+/**
+ * How the Line tool located a line: where its two ends were put (`free`),
+ * or as an axiom's line, its ends put down along it — Axiom 2's, which folds
+ * one point onto another; Axiom 3's, one edge or crease onto another; Axiom
+ * 4's, through a point perpendicular to an edge or crease.
+ */
+export type DiagramLineModeName = 'free' | 'axiom_2' | 'axiom_3' | 'axiom_4';
 
 /**
  * How a new annotation was put down (decision 9): snapped to a point of the
@@ -259,11 +398,27 @@ export type DiagramAnnotationSnap = 'snapped' | 'free' | 'off' | 'nothing_near' 
 export type DiagramDivisionsPlaced = 'drag' | 'line';
 
 /**
+ * How much of the picture's lines a new line mark lies along, and so leaves
+ * out under it: all of one (`whole`), a stretch of one (`part`), or none.
+ */
+export type DiagramLineCover = 'whole' | 'part' | 'none';
+
+/**
  * A mark's colour, by name (17a): the style's ink (none stored), References'
  * magenta, one of the five print colours, or one picked by hand. Never the
  * colour itself.
  */
-export type DiagramAnnotationColor = 'ink' | 'reference' | 'red' | 'orange' | 'green' | 'blue' | 'purple' | 'custom';
+export type DiagramAnnotationColor =
+  | 'ink'
+  | 'reference'
+  | 'red'
+  | 'orange'
+  | 'green'
+  | 'blue'
+  | 'purple'
+  | 'custom'
+  // A shade's colour worked out from the paper: the one it has until one is picked.
+  | 'auto';
 
 /** One of a label's options on or off (17b): Bold, a halo. */
 export type DiagramTextToggle = 'on' | 'off';
@@ -281,32 +436,65 @@ export type DiagramTextStyleOption = 'bold' | 'halo' | 'size';
  * Which of a mark's own options changed (Revision 3): equal divisions' Short
  * Dividers; a star's Fill; a star's, an eye's, an oval's or a rectangle's
  * size or turn — by its transform box on the canvas, or its turn typed in
- * the Layers pane's Rotation row; and an x-ray's Depth and Anchor.
+ * the Layers pane's Rotation row; an x-ray's Depth and Anchor; a fold or
+ * pleat arrow's Constant Arrowhead Size; a push arrow's Shape, and a valley,
+ * mountain or fold-and-unfold arrow's; a repeat arrow's Repeats; and a fold
+ * arrow's Behind, how its stretches behind a flap are drawn.
  */
-export type DiagramMarkStyleOption = 'short_dividers' | 'fill' | 'size' | 'rotation' | 'depth' | 'anchor' | 'radius' | 'visibility';
+export type DiagramMarkStyleOption =
+  | 'short_dividers'
+  | 'fill'
+  | 'size'
+  | 'rotation'
+  | 'depth'
+  | 'anchor'
+  | 'radius'
+  | 'visibility'
+  | 'constant_head'
+  | 'shape'
+  | 'repeats'
+  | 'behind_look';
+
+/** A push arrow's Shape: the straight arrow, or Lang's fishtail. */
+export type DiagramPushShapeName = 'straight' | 'fishtail';
+
+/** A valley, mountain or fold-and-unfold arrow's Shape: an arc, or hooked. */
+export type DiagramFoldArrowShapeName = 'arc' | 'hook';
+
+/** How a fold arrow's stretches behind a flap are drawn, as its Behind row sets it: dotted, or left out. */
+export type DiagramBehindLookName = 'dotted' | 'hidden';
 
 /** An x-ray's depth, bucketed (Revision 3): one layer, two, or three and more. Never the count itself past that. */
 export type DiagramXRayDepthBucket = '1' | '2' | '3+';
+
+/** How many times a repeat arrow says its step is repeated, bucketed: once, twice, or three times and more. Never the count itself past that. */
+export type DiagramRepeatsBucket = '1' | '2' | '3+';
 
 /**
  * What a mark's option became, or how it was changed (Revision 3): a switch
  * on or off; a star filled or an outline; a size or a turn set by the
  * transform box's handles (`handle`) or typed in its row (`field`); an
  * x-ray's depth, bucketed, and its anchor picked on the canvas or put back
- * to the window's centre (`auto`).
+ * to the window's centre (`auto`); a push arrow's shape, or a fold arrow's;
+ * a repeat arrow's count, bucketed; a fold arrow's look behind a flap.
  */
 export type DiagramMarkStyleValue =
   | 'on'
   | 'off'
   | DiagramStarFillName
+  | DiagramPushShapeName
+  | DiagramFoldArrowShapeName
+  | DiagramBehindLookName
   | 'handle'
   | 'field'
   | DiagramXRayDepthBucket
+  | DiagramRepeatsBucket
   | 'picked'
   | 'auto';
 
 /** A fold arrow or a white arrow, which Edit Path shapes: its kind, in the event's own spelling. */
-export type DiagramShapedArrowKind = 'valley_arrow' | 'mountain_arrow' | 'fold_unfold_arrow' | 'white_arrow';
+export type DiagramShapedArrowKind =
+  'valley_arrow' | 'mountain_arrow' | 'fold_unfold_arrow' | 'white_arrow';
 
 /**
  * Which half of a fold-and-unfold arrow the edit that first shaped it
@@ -321,10 +509,10 @@ export type DiagramShapedArrowHalf = 'out' | 'return';
  * or a corner, a node taken out, or a node nudged with the arrow keys.
  */
 /**
- * Which ends of a mark were first put behind a flap (15e): its tail (a line's
- * start), its tip (a line's end), both, or a circle's whole ring.
+ * Which of a mark's Depths first put it under a flap (15e): an arrow's at its
+ * tail or at its tip, or the one a line or a circle has for the whole of it.
  */
-export type DiagramBehindEnds = 'tail' | 'tip' | 'both' | 'whole';
+export type DiagramBehindEnds = 'tail' | 'tip' | 'whole';
 
 /**
  * How an enlarged step got its frame (Revision 2): the Enlarged toggle turned
@@ -359,41 +547,29 @@ export type DiagramEnlargementSetting = 'moved' | 'shape' | 'size' | 'edge' | 'a
 
 /** What the setting became: the shape, Fill or a fixed Size, Cut or Whole, the anchor's rule. */
 export type DiagramEnlargementValue =
-  | 'circle'
-  | 'rounded'
-  | 'fill'
-  | 'fixed'
-  | 'cut'
-  | 'whole'
-  | 'auto'
-  | 'picked';
+  'circle' | 'rounded' | 'fill' | 'fixed' | 'cut' | 'whole' | 'auto' | 'picked';
 
 /** A fixed Size, bucketed: never the value. */
 export const DIAGRAM_ENLARGE_SIZE_BUCKETS = [1.5, 2, 3, 6] as const;
 
-/** How many layers lie over an end put behind a flap: one, two, or three and more. */
+/** How many flaps a mark first goes under: one, two, or three and more. */
 export type DiagramBehindLayers = '1' | '2' | '3+';
 
 /** Which way a mark was flipped in Annotate: left to right, or top to bottom. */
 export type DiagramFlipAxis = 'horizontal' | 'vertical';
 
 export type DiagramArrowShapeGesture =
-  | 'drag_node'
-  | 'drag_handle'
-  | 'bend'
-  | 'add_node'
-  | 'node_type'
-  | 'delete_node'
-  | 'nudge';
+  'drag_node' | 'drag_handle' | 'bend' | 'add_node' | 'node_type' | 'delete_node' | 'nudge';
 
 /**
  * A pose verb: on an uploaded picture (rotate, flip, reset), or on a linked one
  * (show it as its crease pattern, folded or simulated, turn it over, step to
- * another layer order, look from a named side, orbit the 3D view, bring
- * Pose's simulator to rest at a fold % and camera, or spread a flat fold's
- * layers: on, off, the other kind, another amount or direction, or an affine
- * spread's other layer held still, skew or axis; or put a crease pattern's
- * paper on the colour of one side, or flip its creases on its back).
+ * another layer order, orbit the 3D view, bring Pose's simulator to rest at
+ * a fold % and camera, or spread a flat fold's layers: on, off, the other
+ * kind, another amount or direction, or an affine spread's other layer held
+ * still, skew or axis; or put a crease pattern's
+ * paper on the colour of one side, or flip its creases on its back; or turn
+ * a 3D model on Turn Model's rings or by its angles, `turn_model`).
  */
 export type DiagramPoseAction =
   | 'rotate_left'
@@ -409,8 +585,10 @@ export type DiagramPoseAction =
   | 'next_solution'
   | 'previous_solution'
   | 'choose_way'
-  | 'view_top'
+  // `view_top` until 2026-12-09, when Pose dropped View From Above: retired, never sent again.
   | 'orbit'
+  // A 3D picture's camera captured with a turn of Turn Model's in it: said how by `input`.
+  | 'turn_model'
   | 'rotate_to'
   | 'upright'
   | 'show_simulated'
@@ -422,11 +600,18 @@ export type DiagramPoseAction =
   | 'spread_direction'
   | 'spread_keep'
   | 'spread_skew'
+  | 'spread_reveal'
+  | 'spread_presentation'
   | 'spread_axis'
   | 'paper_side'
   // A crease pattern on its back turned over side to side, or back (the Step pane's Flip creases).
   | 'flip_creases_on'
-  | 'flip_creases_off';
+  | 'flip_creases_off'
+  // A 3D or Simulated step given a light of its own in Pose's Light row (diagram-step-light D11): Custom set or
+  // moved (once per drag or key press), Off, or back to the diagram's. Never its angles or strength.
+  | 'light_custom'
+  | 'light_off'
+  | 'light_diagram';
 
 /**
  * A side of the paper, for `diagram picture posed`: the one a picture shows
@@ -435,6 +620,28 @@ export type DiagramPoseAction =
  * pane's Front | Back).
  */
 export type DiagramPictureSide = 'front' | 'back';
+
+/**
+ * What the simulator's hands left on a Simulated step's saved shape, for
+ * `diagram picture posed`: a pose a pull left (whether or not faces are
+ * pinned too), pinned faces alone, or neither.
+ */
+export type DiagramPictureHand = 'none' | 'pinned' | 'posed';
+
+/**
+ * How a step's turn was set on the Rotation slider, for `diagram picture
+ * posed`'s `rotate_to`: on a stop the slider snapped to, elsewhere on the
+ * slider (dragged, or stepped by a key), or an angle typed.
+ */
+export type DiagramTurnedBy = 'stop' | 'slider' | 'typed';
+
+/**
+ * What turned the model in Pose since its camera was last captured, for
+ * `diagram picture posed`'s `turn_model` (3D), and its `simulate` when a turn
+ * is in the camera saved (Simulated): Turn Model's rings, the Step pane's
+ * angle fields, or both. Never an angle.
+ */
+export type DiagramTurnModelInput = 'rings' | 'fields' | 'mixed';
 
 /** How a flat fold's layers are spread (13g): stepped by depth, or DEFOX's affine opening. */
 export type DiagramSpreadKind = 'depth' | 'affine';
@@ -448,19 +655,13 @@ export type DiagramSpreadKeep = 'top' | 'bottom';
  * held still, skew and axis. The numbers are bucketed when sent.
  */
 export type DiagramSpreadTracking =
+  | { kind: 'connected'; amount: number }
   | { kind: 'depth'; direction: DiagramSpreadDirection; amount: number }
   | { kind: 'affine'; amount: number; keep: DiagramSpreadKeep; skew: number; axisDeg: number };
 
 /** Where a flat fold's deeper layers step to, on the screen (Phase 13), in the event's own spelling. */
 export type DiagramSpreadDirection =
-  | 'up_left'
-  | 'up'
-  | 'up_right'
-  | 'right'
-  | 'down_right'
-  | 'down'
-  | 'down_left'
-  | 'left';
+  'up_left' | 'up' | 'up_right' | 'right' | 'down_right' | 'down' | 'down_left' | 'left';
 
 /**
  * How far a spread goes, in percent — of the model for a depth spread, of the
@@ -468,6 +669,15 @@ export type DiagramSpreadDirection =
  * default), `<=7.5` (the affine default, 3%), `<=12.5`, `>12.5`. Never the value.
  */
 export const DIAGRAM_SPREAD_PERCENT_BUCKETS = [2.5, 7.5, 12.5] as const;
+
+/**
+ * How far a Default (connected) spread goes, in percent as its Amount slider
+ * shows it — its height multiplier, 0 to 2, read as 0 to 100% — bucketed on
+ * a ladder of its own: `<=10` (Fold's 7% start), `<=25` (the 25% every other
+ * surface starts at), `<=50`, `>50`. The depth and affine ladder above would
+ * put the 25% default in its top bucket every time. Never the value.
+ */
+export const DIAGRAM_CONNECTED_SPREAD_PERCENT_BUCKETS = [10, 25, 50] as const;
 
 /** An affine spread's skew, in percent: none, some, most, all (the default). Never the value. */
 export const DIAGRAM_SPREAD_SKEW_PERCENT_BUCKETS = [0, 50, 99] as const;
@@ -486,32 +696,69 @@ export type DiagramCaptureKind = 'crease_pattern' | 'flat' | '3d' | 'simulated' 
 
 /**
  * What became of a capture: kept (`rasterized` when too detailed to keep as
- * vector, `no_layer_order` when the fold could not be ordered), or not: the 3D
- * folder refused the creases, the user stopped it, or it failed.
+ * vector, `no_layer_order` when the fold could not be ordered, `spread_failed`
+ * when its layers could not be spread by Default and are drawn unspread, the
+ * spread kept), or not: the 3D folder refused the creases, the user stopped
+ * it, or it failed.
  */
 export type DiagramCaptureOutcome =
-  | 'ok'
-  | 'no_layer_order'
-  | 'rasterized'
-  | 'refused'
-  | 'stopped'
-  | 'failed';
+  'ok' | 'no_layer_order' | 'spread_failed' | 'rasterized' | 'refused' | 'stopped' | 'failed';
 
 /**
  * Which flow captured a picture: linking a step, relinking it, Refresh on one
- * step, or Refresh all. A Pose verb is `diagram picture posed`.
+ * step, Refresh all, Refresh on the selected steps, or landing a pattern the
+ * step owns from the crease pattern editor. A Pose verb is `diagram picture
+ * posed`.
  */
-export type DiagramCaptureVia = 'link' | 'relink' | 'refresh' | 'refresh_all' | 'show_as' | 'duplicate_as';
+export type DiagramCaptureVia =
+  | 'link'
+  | 'relink'
+  | 'refresh'
+  | 'refresh_all'
+  | 'refresh_selected'
+  | 'show_as'
+  | 'duplicate_as'
+  | 'pattern_editor';
 
 /** A way a linked step shows its pattern (D19), in the event's own spelling. */
 export type DiagramShowAsName = 'crease_pattern' | 'folded' | 'simulated';
 
 /**
- * Where a linked step was shown another way: the Step pane's Show as row, the
- * pattern picker's, or the card's Show as and Duplicate as menus. Pose's own
+ * Where the way a step shows its pattern was chosen: the Step pane's Show as
+ * row, the pattern picker's, the card's Show as and Duplicate as menus, or the
+ * button that landed what was drawn in the crease pattern editor. Pose's own
  * switch is counted by `diagram picture posed`.
  */
-export type DiagramShowAsVia = 'pane' | 'picker' | 'card' | 'duplicate';
+export type DiagramShowAsVia = 'pane' | 'picker' | 'card' | 'duplicate' | 'pattern_editor';
+
+/**
+ * Where a step started its flat pose afresh, offered the step before it to
+ * carry from: linked shown Folded (`link`), drawn in the crease pattern editor
+ * (`pattern_editor`), Show as Folded outside Pose (`show_as`), or Pose's own
+ * Folded (`pose`).
+ */
+export type DiagramPoseCarryVia = 'link' | 'pattern_editor' | 'show_as' | 'pose';
+
+/**
+ * How a carry went: `carried`, or why the step kept the pose it was asked
+ * for — the papers differ in size, too little of the paper stayed where it
+ * was, or the step before is not a flat fold, keeps no faces on the paper, or
+ * sits past a newer build's card.
+ */
+export type DiagramPoseCarryResult =
+  'carried' | 'paper_size' | 'too_little_kept' | 'not_flat' | 'no_faces' | 'unknown_turn';
+
+/** The share of the paper a carried pose keeps where it was, bucketed. */
+export type DiagramPoseCarryKept = '<50%' | '<90%' | '<100%' | '100%';
+
+/**
+ * Which of Copy view from's entries a view was copied from: Previous step, a
+ * step picked by its number, or, with several steps selected, one of them.
+ */
+export type DiagramViewCopiedFrom = 'previous' | 'step' | 'selected';
+
+/** How the step a view was copied onto shows its paper: in 3D, folded flat, as a crease pattern, or Simulated. */
+export type DiagramViewCopiedRender = 'folded_3d' | 'folded_flat' | 'crease_pattern' | 'simulated';
 
 /**
  * The workspace a diagram step's Open in… went to: its pattern in Edit, its
@@ -525,6 +772,69 @@ export type DiagramSourceWorkspace = 'edit' | 'references' | 'fold';
  * be downloaded (offline, and not in the browser's cache).
  */
 export type DiagramExampleOutcome = 'opened' | 'cancelled' | 'failed' | 'unavailable';
+
+/**
+ * What was done to several selected steps at once
+ * (`implementation-plans/diagram-batch-step-actions.md`): deleted,
+ * duplicated, their pictures refreshed, their layout on the pages reset, or
+ * their fold lines drawn or taken away.
+ */
+export type DiagramStepsAction =
+  'delete' | 'duplicate' | 'refresh' | 'reset_layout' | 'add_fold_lines' | 'remove_fold_lines';
+
+/**
+ * How the fold lines between two steps came to be drawn
+ * (`implementation-plans/diagram-fold-lines-between-steps.md`): a step drawn
+ * in the crease pattern editor, linked to a pattern, or imported, steps
+ * switched on by hand, or a yes to the question whether to draw them.
+ */
+export type DiagramFoldLinesDrawnVia = 'pattern_editor' | 'link' | 'import' | 'switch' | 'question';
+
+/** What fold lines were switched to. */
+export type DiagramFoldLinesSwitch = 'on' | 'off';
+
+/**
+ * Whose fold lines were switched, and where: one step's, by the Step pane's
+ * switch or the card's menu; every step's, by the diagram's own switch; or, in
+ * Settings, those of the steps to come in any diagram.
+ */
+export type DiagramFoldLinesSwitchedVia = 'pane' | 'card' | 'diagram' | 'settings';
+
+/**
+ * What the author said the first time there were fold lines to draw: to draw
+ * them from now on, not to, or neither, the question closed.
+ */
+export type DiagramFoldLinesAnswer = 'yes' | 'no' | 'closed';
+
+/** What the author did to fold lines the app drew: changed them, which makes them theirs, or deleted them. */
+export type DiagramFoldLinesEdit = 'changed' | 'deleted';
+
+/** Where a verb on several selected steps was pressed: the Step pane, a menu, or the keys. */
+export type DiagramStepsActionVia = 'pane' | 'menu' | 'keys';
+
+/**
+ * What was done to several selected marks of a step at once
+ * (`implementation-plans/diagram-annotate-multi-select.md`): moved, turned
+ * over, their arcs flipped, their shapes reset, one of the controls they
+ * share changed (`style`), copied, cut or deleted.
+ */
+export type DiagramMarksAction =
+  'move' | 'flip' | 'flip_arc' | 'reset_shape' | 'style' | 'copy' | 'cut' | 'delete';
+
+/** Where a verb on several selected marks was done: on the canvas, in the Layers pane, or by the keys, the Edit menu's rows among them. */
+export type DiagramMarksActionVia = 'canvas' | 'pane' | 'keys';
+
+/**
+ * How several marks came to be selected: a row added in the Layers list, a
+ * mark added on the canvas, a box dragged round them, or Select All.
+ */
+export type DiagramMarksSelectedVia = 'list' | 'canvas' | 'box' | 'all';
+
+/**
+ * How steps were moved in the order: dragged, Move Earlier or Later by the
+ * keys, the Step pane's Position, or a menu's Move Earlier or Later.
+ */
+export type DiagramStepsReorderMethod = 'drag' | 'keys' | 'position' | 'menu';
 
 /** The list the References browser pulled cards from: a planned pattern's sequence, or the Find answer. */
 export type DiagramPulledMode = 'sequence' | 'find';
@@ -580,9 +890,12 @@ export type DiagramView = 'steps' | 'pages';
  * in Header & footer: the toggle, and what the block shows — its model and crease pattern and their
  * sizes, its subtitle, credits and note (since 2026-10-15; until then a byline, `title_block_byline`,
  * on preview builds only), and its band's colour (`title_block_band_color`, since 2026-10-15).
+ * `paper_width` and `paper_height` are a custom paper size's sides, typed (since 2026-12-14).
  */
 export type DiagramPageSetting =
   | 'size'
+  | 'paper_width'
+  | 'paper_height'
   | 'orientation'
   | 'margin'
   | 'layout'
@@ -600,6 +913,7 @@ export type DiagramPageSetting =
   | 'path_width'
   | 'path_color'
   | 'first_page_side'
+  | 'flow_continuation'
   | 'title'
   | 'page_numbers'
   | 'first_page'
@@ -613,16 +927,24 @@ export type DiagramPageSetting =
   | 'title_block_subtitle'
   | 'title_block_credits'
   | 'title_block_note'
-  | 'title_block_band_color';
+  | 'title_block_band_color'
+  | 'step_numbers';
 
-/** Where the title block's model or crease pattern was set to come from: what Auto finds, a step chosen, or none. */
-export type DiagramTitleBlockChoice = 'auto' | 'step' | 'none';
+/**
+ * Where the title block's model or crease pattern was set to come from: what Auto finds, a step chosen, none, or —
+ * the crease pattern alone, since 2026-11-25 — a file uploaded for it.
+ */
+export type DiagramTitleBlockChoice = 'auto' | 'step' | 'none' | 'upload';
+
+/** The format of a crease-pattern file uploaded for the title block (`title_block_pattern_format`), from its extension. */
+export type DiagramTitleBlockPatternFormat = 'cp' | 'fold' | 'ori' | 'orh';
 
 /**
  * What changed in the title block's credits (`title_block_credits`): a credit added or removed, its
  * label or its value typed, or its value made the live step count or typed instead of it.
  */
-export type DiagramTitleBlockCreditChange = 'add' | 'remove' | 'label' | 'value' | 'step_count_on' | 'step_count_off';
+export type DiagramTitleBlockCreditChange =
+  'add' | 'remove' | 'label' | 'value' | 'step_count_on' | 'step_count_off';
 
 /** Whether the title block's subtitle or note prints after the change: it prints only with text. */
 export type DiagramTitleBlockTextShown = 'shown' | 'hidden';
@@ -632,6 +954,15 @@ export type DiagramTitleBlockSize = 'default' | 'custom';
 
 /** The title block's band colour after the change: following the paper's colour, or one the author chose. */
 export type DiagramTitleBlockBand = 'paper' | 'custom';
+
+/**
+ * How a diagram's step numbers show after the change: apart, at each box's
+ * corner or by the drawing; in bold before each caption; or hidden.
+ */
+export type DiagramStepNumbersChoice = 'box' | 'ink' | 'caption' | 'hidden';
+
+/** The paper size chosen (`paper_size`, with `size` only): a named size, or `custom` (since 2026-12-14). Never its sides. */
+export type DiagramPaperSizeChoice = 'a4' | 'a5' | 'b5-jis' | 'letter' | 'custom';
 
 /** What Re-pack packed afresh: one flow page (Re-pack Page) or every one (Re-pack All Pages). */
 export type DiagramRepackScope = 'page' | 'all';
@@ -648,7 +979,8 @@ export type DiagramRepackVia = 'page_pane' | 'layers_pane' | 'context_menu';
 export type DiagramStyleChoiceName = 'default' | 'diagram' | 'export-style' | 'custom';
 
 /** The five top-level workspaces, plus the share screen. */
-export type WorkspaceScreen = 'design' | 'edit' | 'simulate' | 'references' | 'diagram' | 'fold' | 'share';
+export type WorkspaceScreen =
+  'design' | 'edit' | 'simulate' | 'references' | 'diagram' | 'fold' | 'share';
 /**
  * A Design workspace's method, for the events that describe *one* design.
  *
@@ -673,12 +1005,7 @@ export type LandingSurface = 'desktop' | 'phone';
 
 /** The landing sections below the fold, in page order. */
 export type LandingSectionId =
-  | 'what'
-  | 'edit'
-  | 'design'
-  | 'simulate'
-  | 'compatibility'
-  | 'get';
+  'what' | 'edit' | 'design' | 'simulate' | 'fold' | 'diagram' | 'compatibility' | 'get';
 
 /** The landing page's calls to action. */
 export type LandingCta = 'discord' | 'github' | 'scroll' | 'download' | 'start';
@@ -693,6 +1020,15 @@ export type LandingCta = 'discord' | 'github' | 'scroll' | 'download' | 'start';
  * other people, a different act entirely from a visitor deciding to.
  */
 export type CommunityLinkSurface = 'toolbar';
+
+/**
+ * A model the site or the start screen shows with its designer's leave, as a stable id of
+ * ours: never the model's title or its designer's name.
+ */
+export type DesignerLinkModel = 'christmas-tree-card' | 'penguin' | 'woven-heart';
+
+/** Where a designer's link was followed from. */
+export type DesignerLinkSurface = 'fold-page' | 'start-screen';
 
 /**
  * Which desktop build a download was started for.
@@ -740,11 +1076,7 @@ export type DesktopDownloadFallbackReason = 'no_platform' | 'release_unresolved'
  * from somebody deciding whether to.
  */
 export type DesktopDownloadSurface =
-  | 'start-screen'
-  | 'landing'
-  | 'toolbar'
-  | 'about'
-  | 'download-page';
+  'start-screen' | 'landing' | 'toolbar' | 'about' | 'download-page';
 
 /**
  * A page of the site — the landing's siblings, not the app's workspaces.
@@ -753,7 +1085,7 @@ export type DesktopDownloadSurface =
  * a `surface` this one does not need; it is not folded in here so its history stays
  * comparable. Kept in step with `SitePageId` by the `viewed` hook's parameter type.
  */
-export type SitePageViewedId = 'download' | 'oriedita' | 'faq';
+export type SitePageViewedId = 'download' | 'fold' | 'diagrams' | 'oriedita' | 'faq';
 
 /**
  * A feature slide in one of the landing carousels.
@@ -768,7 +1100,33 @@ export type LandingFeatureId =
   | 'edit-share'
   | 'design-treemaker'
   | 'design-bp'
-  | 'design-explori';
+  | 'design-explori'
+  | 'diagram-pages'
+  | 'diagram-annotate'
+  | 'diagram-pose'
+  | 'diagrams-pose-penguin'
+  | 'diagrams-pose-crane'
+  | 'diagrams-pose-fan'
+  | 'diagrams-fold-sequence'
+  | 'diagrams-fold-import'
+  | 'diagrams-annotate-arrows'
+  | 'diagrams-annotate-marks'
+  | 'diagrams-annotate-hidden'
+  | 'diagrams-annotate-callouts'
+  | 'diagrams-annotate-enlarge'
+  | 'diagrams-annotate-enlarged'
+  | 'diagrams-simulate'
+  | 'diagrams-3d-rose'
+  | 'diagrams-3d-box'
+  | 'fold-sequence'
+  | 'fold-tool-inside-reverse'
+  | 'fold-tool-outside-reverse'
+  | 'fold-tool-squash'
+  | 'fold-tool-petal'
+  | 'fold-tool-rabbit-ear'
+  | 'fold-tool-crimp'
+  | 'fold-tool-swivel'
+  | 'fold-tool-collapse';
 
 /** Export target formats (the file's kind only — never its name or contents). */
 export type ExportFormat =
@@ -783,7 +1141,8 @@ export type ExportFormat =
   | 'svg'
   | 'png'
   | 'zip'
-  | 'pdf';
+  | 'pdf'
+  | 'mp4';
 
 /** Formats the folded-form (simulator) export offers. */
 export type FoldedFormExportFormat = 'fold' | 'obj' | 'stl';
@@ -833,11 +1192,13 @@ export type FoldMode = 'flat' | 'spatial';
  * — and gave up. Those are the two things this feature exists to tell apart, and
  * one value cannot.
  *
- * The last three are `spatial` only, and each says something a placed 3D figure
+ * The last four are `spatial` only, and each says something a placed 3D figure
  * still is: it drew, and this is what is true about it.
  *
  * - `local-crossing` — the paper passes through itself at some vertex.
  * - `transversal-crossing` — a folded crease passes through a face.
+ * - `face-crossing` — two faces pass through each other, away from any crease.
+ *   Until this value existed, such a figure was sent as `folded`.
  * - `no-layer-order` — placed, but no stacking could be computed.
  */
 export type FoldVerdict =
@@ -852,10 +1213,15 @@ export type FoldVerdict =
   | 'error'
   | 'local-crossing'
   | 'transversal-crossing'
+  | 'face-crossing'
   | 'no-layer-order';
 
-/** Which way a press of the one solution verb moved. */
-export type FoldCycleDirection = 'next' | 'wrap';
+/**
+ * Which way a press of a solution verb moved: on (`next`), on past the last
+ * back to the first (`wrap`), or back one (`previous`, the Properties pane's
+ * ‹ on a flat figure).
+ */
+export type FoldCycleDirection = 'next' | 'wrap' | 'previous';
 
 /**
  * Which appearance setting a folded figure's Style menu changed.
@@ -865,12 +1231,7 @@ export type FoldCycleDirection = 'next' | 'wrap';
  * question is which of the six rows earn their place, not what anyone chose.
  */
 export type FoldedFigureStyleOption =
-  | 'display_style'
-  | 'side'
-  | 'front_color'
-  | 'back_color'
-  | 'line_color'
-  | 'shadow';
+  'display_style' | 'side' | 'front_color' | 'back_color' | 'line_color' | 'shadow';
 
 /**
  * Which slot of the app-wide paper style an edit went to: what is drawn on
@@ -912,11 +1273,17 @@ export type PaperStyleFieldName = (typeof PAPER_STYLE_FIELD_NAMES)[number];
  */
 export type PaperPresetName = 'default' | 'diagram' | 'custom';
 
-/** What the user did with unsaved edits a preset would have replaced. */
-export type PaperPresetUnsavedChoice = 'save' | 'update' | 'discard' | 'cancel';
+/**
+ * How a style of the user's own came to be: New style, Duplicate, or an edit to
+ * a built-in, which makes a copy that has it.
+ */
+export type PaperPresetSavedHow = 'new' | 'duplicate' | 'edit';
 
-/** Where a preset file was written from: Export… under the list, or a card's own download. */
+/** Where a preset file was written from: Export… beside the style's name, or its card's menu. */
 export type PaperPresetExportSource = 'button' | 'card';
+
+/** What opened a part of the style: its row, or a press on it in one of the pictures. */
+export type PaperStylePartSource = 'row' | 'picture';
 
 /**
  * Where an edit to the app-wide paper style was made: Settings ▸ Paper, the
@@ -951,19 +1318,22 @@ export type PaperExportLastSave = 'none' | 'cancelled' | 'failed' | 'stopped';
  * so the taxonomy stays a leaf with no app imports; a test pins it to
  * `SettingsTab` both ways.
  */
-export type SettingsSectionName = 'general' | 'appearance' | 'paper' | 'shortcuts' | 'workspace';
+export type SettingsSectionName =
+  'general' | 'appearance' | 'paper' | 'shortcuts' | 'workspace' | 'diagram';
 
 /** The surfaces a document object can pin a paper-style field on. */
 export type PaperOverrideSurface = 'inline-simulation' | 'folded-3d' | 'folded-flat';
 
+/**
+ * The surfaces that pick from a document's paper styles: the Diagram's Page
+ * pane and Fold's Paper pane, for the document, and the video's window, for
+ * the video alone.
+ */
+export type PaperStyleSurface = 'diagram' | 'fold' | 'video';
+
 /** The surfaces that export a paper picture through the shared painter. */
 export type PaperExportSurface =
-  | 'simulator'
-  | 'inline-simulation'
-  | 'folded-3d'
-  | 'folded-flat'
-  | 'references'
-  | 'fold';
+  'simulator' | 'inline-simulation' | 'folded-3d' | 'folded-flat' | 'references' | 'fold';
 
 /** A paper export's format — the file's kind only, never its name. */
 export type PaperImageExportFormat = 'svg' | 'png';
@@ -983,6 +1353,30 @@ export type PaperExportResolution = '1x' | '2x' | '3x' | '4x' | '300' | '600' | 
 
 /** The folded figure beside a crease pattern: the style it was drawn in, or none. */
 export type CreasePatternFoldedFigure = 'none' | PaperExportStyleName;
+
+/**
+ * How that figure's layers were spread in the picture written: not at all
+ * (`none`, also without a figure), or by kind — Default (`connected`),
+ * `affine` or `depth`. Never a value of the spread.
+ */
+export type CreasePatternFoldedFigureSpread = 'none' | 'connected' | 'affine' | 'depth';
+
+/** How a spread figure was written: as vector, or — a Default spread too complex to clip — a 300 dpi bitmap. */
+export type CreasePatternSpreadRender = 'vector' | 'raster';
+
+/**
+ * The line width a crease pattern was saved at, bucketed: under the canvas's
+ * thinnest (`<1`, the quarters only the export offers), the canvas's thinnest
+ * (`1`), or heavier (`>1`). Never the width itself.
+ */
+export type CreasePatternLineWidth = '<1' | '1' | '>1';
+
+/**
+ * The size a crease pattern PNG was saved at, as pixels per page unit: `1x`
+ * is the 1024 px image the export always made, `2x`–`4x` the larger ones its
+ * Resolution menu offers. Sent for a PNG only.
+ */
+export type CreasePatternPngScale = '1x' | '2x' | '3x' | '4x';
 
 /** Which of a surface's pages an export wrote: the one on show, or every one as a ZIP. */
 export type PaperExportScope = 'this' | 'all';
@@ -1029,12 +1423,7 @@ export type CpExactSolveStage = 'geometry' | 'refinement';
  * like a win.
  */
 export type CpExactSolveVerdict =
-  | 'solved'
-  | 'ambiguous'
-  | 'rejected'
-  | 'timeout'
-  | 'malformed'
-  | 'error';
+  'solved' | 'ambiguous' | 'rejected' | 'timeout' | 'malformed' | 'error';
 
 /**
  * The solver's `rejection_reasons` vocabulary, verbatim, plus the three endings
@@ -1120,20 +1509,10 @@ export type CpDetectFailureReason =
  * Both are new: `fold simulation run` had no call site before this feature, so
  * nothing older is in the data to reconcile with.
  */
-export type FoldSimulationSource =
-  | 'fold-3d-refused'
-  | 'fold-3d-no-layer-order';
+export type FoldSimulationSource = 'fold-3d-refused' | 'fold-3d-no-layer-order';
 
 /** The coarse group a command id belongs to (derived from its id prefix). */
-export type CommandGroup =
-  | 'file'
-  | 'edit'
-  | 'view'
-  | 'cp'
-  | 'bp'
-  | 'optimize'
-  | 'help'
-  | 'other';
+export type CommandGroup = 'file' | 'edit' | 'view' | 'cp' | 'bp' | 'optimize' | 'help' | 'other';
 
 /**
  * The canvas a context menu was raised on.
@@ -1144,12 +1523,16 @@ export type CommandGroup =
  */
 export type ContextMenuSurface =
   | 'crease-pattern'
+  // The crease pattern editor's window, over the Diagram or Fold.
+  | 'pattern-editor'
   | 'bp-packing'
   | 'tree'
   | 'design-tree'
   | 'simulator'
   | 'references'
   | 'diagram'
+  // A Simulated step's live view in Pose: the simulator's rows, on a Diagram step.
+  | 'diagram-pose'
   | 'fold';
 
 /**
@@ -1194,11 +1577,7 @@ export type ReferenceExactnessClass = 'exact' | 'snappable' | 'off_lattice';
  * by references than a sequence can carry.
  */
 export type ReferenceRefusalReason =
-  | 'non_rectangular'
-  | 'point_cap'
-  | 'budget'
-  | 'too_many_approximations'
-  | 'error';
+  'non_rectangular' | 'point_cap' | 'budget' | 'too_many_approximations' | 'error';
 
 /**
  * How a ReferenceFinder query ended. `exact` when any construction lands on
@@ -1209,12 +1588,7 @@ export type ReferenceQueryOutcome = 'exact' | 'approximate' | 'none' | 'error';
 
 /** Where an error was surfaced, for `app error` bucketing. */
 export type AnalyticsErrorDomain =
-  | 'bootstrap'
-  | 'runtime'
-  | 'render'
-  | 'file_io'
-  | 'settings'
-  | 'panel';
+  'bootstrap' | 'runtime' | 'render' | 'file_io' | 'settings' | 'panel';
 
 // ---------------------------------------------------------------------------
 // Event names
@@ -1222,14 +1596,22 @@ export type AnalyticsErrorDomain =
 
 /**
  * Hand-placed event names. The two chokepoint events (`command invoked`,
- * `cp tool used`) and `app opened` / `app error` also flow through `track`, but
- * these constants cover the Phase-4 domain events call sites reference by name.
+ * `cp tool used`) flow through `trackCountedUse` and `app opened` / `app error`
+ * through `track`, but these constants cover the Phase-4 domain events call
+ * sites reference by name.
  */
 export const ANALYTICS_EVENTS = {
   appOpened: 'app opened',
   appError: 'app error',
   analyticsPreferenceChanged: 'analytics preference changed',
+  /**
+   * A command's first use in a counting window (`countedUses.ts`), with
+   * `counting: 'first_in_window'`; `command uses counted` is its bucketed count
+   * when the window closes. Builds from before 2026-11-25 sent one per press,
+   * with no `counting`, and PostHog drops those at ingestion.
+   */
   commandInvoked: 'command invoked',
+  commandUsesCounted: 'command uses counted',
   /**
    * A context menu was raised on a canvas.
    *
@@ -1245,7 +1627,9 @@ export const ANALYTICS_EVENTS = {
    * keyboard / touch), and a bucketed `item_count`.
    */
   contextMenuOpened: 'context menu opened',
+  /** As `command invoked`, for the CP editor's operations: first use per window, then `cp tool uses counted`. */
   cpToolUsed: 'cp tool used',
+  cpToolUsesCounted: 'cp tool uses counted',
   workspaceViewed: 'workspace viewed',
   /**
    * A section of the Settings dialog was on show: the one it opened on, then
@@ -1500,17 +1884,37 @@ export const ANALYTICS_EVENTS = {
   foldAttempted: 'fold attempted',
   foldCompleted: 'fold completed',
   foldSolutionCycled: 'fold solution cycled',
+  /**
+   * A host's saved layer constraints did not all hold after an edit (layer
+   * order plan, spec §10): a Diagram step's Refresh found some of them gone,
+   * split or clashing, ran out of time checking them, or its creases now
+   * fold in 3D. Whether constraints survive the edits made after them.
+   */
+  layerConstraintsNeedAttention: 'layer constraints need attention',
+  /**
+   * A record a reload detached, because an older build folded its Edit
+   * figure again, let go with Dismiss rather than taken up by Review…'s
+   * Apply. Whether people keep the constraints an older build dropped.
+   */
+  layerConstraintsDismissed: 'layer constraints dismissed',
   foldedFigureStyled: 'folded figure styled',
   /**
    * A field of the app-wide paper style was edited. `source` is where:
    * Settings ▸ Paper, the Simulate options pane's Paper and Creases rows, or the
-   * Simulate viewport's lighting verb. `slot` is `display` or `export`, `field`
-   * the field's path. Once per adjustment: a colour drag counts when it starts,
-   * never per pointer move, and never with the value. The question is which
-   * fields earn their rows, from where, and whether the export slot is ever set
-   * apart from display.
+   * Simulate viewport's lighting verb. `field` is the field's path. Once per
+   * adjustment: a colour drag counts when it starts, never per pointer move, and
+   * never with the value. The question is which fields earn their rows, and from
+   * where. (Until 2026-12 it carried a `slot`: exports have a style of their own
+   * by being pointed at one, not by being edited apart.)
    */
   paperStyleChanged: 'paper style changed',
+  /**
+   * A part of the style was opened to change it in Settings ▸ Paper: a side of
+   * the paper, a kind of line, or the light, as `part`, `from` its row or a
+   * press on it in a picture. Whether people find that the pictures can be
+   * pressed.
+   */
+  paperStylePartOpened: 'paper style part opened',
   /**
    * A whole preset was applied to a slot. `preset` is a built-in's id or
    * `custom` for a saved or imported one — never its name. Whether the
@@ -1518,48 +1922,28 @@ export const ANALYTICS_EVENTS = {
    */
   paperPresetApplied: 'paper preset applied',
   /**
-   * A preset was picked while the slot held unsaved edits, and the user was
-   * asked what to do with them. `choice` is `save` (kept as a preset of their
-   * own first), `update` (written into the saved preset they were made to),
-   * `discard` or `cancel`. How often edits are thrown away versus kept is what
-   * says whether the prompt earns its interruption.
-   */
-  paperPresetUnsavedChanges: 'paper preset unsaved changes',
-  /**
-   * A saved preset was overwritten with the slot's edits to it — from the Update
-   * beside Revert, or the unsaved-changes prompt's Update. Only ever a preset
-   * the user saved or imported: a built-in cannot be. The question is whether
-   * people keep a preset of their own and refine it, or save a new one each
-   * time.
-   */
-  paperPresetUpdated: 'paper preset updated',
-  /**
    * A preset was written to a `.json` file from Settings ▸ Paper. `source` is
-   * `button` for Export… under the list, which writes the style the slot is
-   * showing, or `card` for a card's own download. `preset` is a built-in's id
-   * or `custom` — never the name — and `unsaved` marks an Export… of a style
-   * no saved preset holds, named for the file there. Button against card says
-   * whether the hover-only icon was ever how people found export. The file
-   * service's `file exported` fires for the same save.
+   * `button` for Export… beside the style's name, or `card` for the menu on a
+   * style's card. `preset` is a built-in's id or `custom` — never the name. The
+   * file service's `file exported` fires for the same save.
    */
   paperPresetExported: 'paper preset exported',
   /**
-   * The slot's style was kept as a preset of the user's own, under a name they
-   * gave — never the name. From Save current as…, or the save the unsaved-
-   * changes prompt leads to. With `paper preset applied { preset: custom }`
-   * it says whether the presets people make get used again.
+   * A preset of the user's own was made — `how`: from New style, from
+   * Duplicate, or by editing a built-in, which copies it. Never its name. With
+   * `paper preset applied { preset: custom }` it says whether the presets
+   * people make get used again.
    */
   paperPresetSaved: 'paper preset saved',
   /**
    * A preset file was read in Settings ▸ Paper: `succeeded`, or not, with the
    * parser's own `reason` (`invalid-json` / `not-a-preset`). A dismissed file
-   * picker counts nothing. A read preset is added to the list, and applying it
-   * then counts as `paper preset applied { preset: custom }`.
+   * picker counts nothing. A read preset joins the list and is put on screen.
    */
   paperPresetImported: 'paper preset imported',
   /**
-   * The export slot was detached from the display style (`linked: false`) or
-   * set to follow it again (`linked: true`). Whether anyone wants exports to
+   * Exported pictures were given a style of their own (`linked: false`), or put
+   * back on the one on screen (`linked: true`). Whether anyone wants exports to
    * look different from the screen at all.
    */
   paperExportLinkChanged: 'paper export link changed',
@@ -1588,12 +1972,19 @@ export const ANALYTICS_EVENTS = {
    */
   paperExportOpened: 'paper export opened',
   /**
+   * New style… picked at the end of a document's paper-style list (`surface`),
+   * which opens Settings ▸ Paper: `settings section viewed` counts the dialog,
+   * not where it was opened from.
+   */
+  paperStyleSettingsOpened: 'paper style settings opened',
+  /**
    * The reader closed the export dialog without writing a file — the funnel's
    * other ending, so every dialog the reader ends is one `paper exported` or
    * one of these. `last_save` is how the last press of Export went: `none`,
    * `cancelled` (the save dialog was dismissed), `failed`, or `stopped` (closed
    * while a ZIP's pages were still painting). Changed their mind, against
-   * something in the way.
+   * something in the way. Fold's is a tab of its export window: only when it is
+   * the one on show as that closes.
    */
   paperExportDismissed: 'paper export dismissed',
   /**
@@ -1701,18 +2092,33 @@ export const ANALYTICS_EVENTS = {
    */
   simulatorPullRefused: 'simulator pull refused',
   /**
+   * The user switched what the open crease pattern's aux lines are in its
+   * simulations. `aux_lines` is the new reading — `facets`, built into the
+   * paper as flat creases it can bend at, or `drawn`, drawn on it and left out
+   * of the simulation — and `file_says` what the file it came from implied,
+   * which tells overriding a file apart from restating it.
+   */
+  simulatorAuxLinesChanged: 'simulator aux lines changed',
+  /**
    * A pose ended, and what ended it: the fold control or a restart taking the
    * paper back, or Spring back asked for from the window, the menu or a key.
    * Whether people keep poses, or throw them away and how.
    */
   simulatorPoseReleased: 'simulator pose released',
   foldedFigureRehydrated: 'folded figure rehydrated',
+  /**
+   * A share link was published. Its card's folded figure: the style it was
+   * drawn in, whose layer order, and how its layers were spread
+   * (`folded_figure_spread`, with `spread_render` when spread).
+   */
   creasePatternShared: 'crease pattern shared',
   /**
    * A crease pattern was saved as an SVG or PNG image from its export dialog.
    * `folded_figure` is the style the folded figure beside it was drawn in —
    * the export slot or a preset by kind — or `none` without one: whether the
-   * figure is used, and whether its picker earns its place. The menu
+   * figure is used, and whether its picker earns its place.
+   * `folded_figure_spread` is how its layers were spread, and `spread_render`
+   * whether that spread was written as vector or as a bitmap. The menu
    * chokepoint sees only the command, not what the dialog made of it.
    */
   creasePatternExported: 'crease pattern exported',
@@ -1755,12 +2161,26 @@ export const ANALYTICS_EVENTS = {
   foldRepeatRebuilt: 'fold repeat rebuilt',
   /** A refusal shown to the folder, by the engine's stable `code`; a Repeat's also says `op_kind: repeat`. */
   foldRefused: 'fold refused',
+  /**
+   * A refused line's last click made again on another target, the clicks
+   * before it kept: the tool in hand, and the refusal's `code` as `fold
+   * refused` sent it. Whether folders try past a refusal rather than start over.
+   */
+  foldLineRetried: 'fold line retried',
   /** More than one answer for the folder to choose between: `choice_kind`, and how many, bucketed. */
   foldChoiceOffered: 'fold choice offered',
   /** A layer-order review ended: accepted or cancelled, from a tool or Import CP's chooser, with how many orders, bucketed. */
   foldOrderResolved: 'fold order resolved',
   /** A press of Find more orders ended: finished, out of time or stopped, whether it found more, and the orders after it, bucketed. */
   foldOrdersSearched: 'fold orders searched',
+  /**
+   * An insert that refolded the later steps ended (`implementation-plans/fold-insert-step.md`):
+   * written or cancelled; what it asked first and, failed, why; the kind of step it put in; the
+   * worst its refold found, where a cancel came, how many steps it folded again and, where
+   * Insert anyway deleted steps, how many, bucketed. Whether folders keep an insert once they
+   * see what it changes, and what they do with one that fails.
+   */
+  foldInsertEnded: 'fold insert ended',
   /** The Divide line marked a segment: how it divided it, never where or into how many parts. */
   foldMarkAdded: 'fold mark added',
   /** The Paper pane's sheet changed: which setting, and the sheet's shape and starting side after it. */
@@ -1780,7 +2200,30 @@ export const ANALYTICS_EVENTS = {
    * value itself. A slider's drag is one event, at its end.
    */
   foldSpreadChanged: 'fold spread changed',
+  spatialSpreadChanged: 'spatial spread changed',
   foldFreeLineSnapChanged: 'fold free line snapping changed',
+  /**
+   * The folded pane turned 3D: once each time it goes from flat to 3D,
+   * fired from the 3D view as it mounts (`useFold3dViewShownEvent`), once the
+   * worker has said whether it can draw. `drawer`: `gpu` (the worker) or
+   * `cpu` (the pane's own canvas, where the worker cannot). Whether 3D
+   * states are reached at all, and how often the slow path draws them.
+   */
+  fold3dViewShown: 'fold 3d view shown',
+  /**
+   * A 3D state on the folded pane was turned by dragging: once per drag that
+   * turned it, on release, as `folded figure orbited` is Edit's. No
+   * properties: an angle is a measured value about someone's model.
+   */
+  foldViewOrbited: 'fold view orbited',
+  /**
+   * A 3D turn was applied with the Rotate tool on a 3D state: once per step
+   * it added, beside `fold step added`'s `rotate_3d`. `input`: what made it
+   * (`rings`, `fields`, `set_upright`, or `mixed`); `axes`: which of its
+   * angles it turned (`front_back`, `left_right`, `spin`, or `several`).
+   * Never the angles: an orientation is a measured value about a design.
+   */
+  foldModelTurned: 'fold model turned',
   /**
    * The Fold engine crashed and the session restarted it, or gave up: how
    * often, why, and whether the steps came back (`trackFoldEngine.ts`).
@@ -1793,14 +2236,43 @@ export const ANALYTICS_EVENTS = {
   diagramPictureUploaded: 'diagram picture uploaded',
   /** A step opened in detail, by Enter or a double-click: whether the detail is used. */
   diagramStepOpened: 'diagram step opened',
+  /** A step's instruction written, once a sitting at a field: whether writing on the cards is found and used. */
+  diagramInstructionEdited: 'diagram instruction edited',
+  /** A step's number in a text linked to its step, or let go: whether links are used, and by which way in. */
+  diagramStepLinkChanged: 'diagram step link changed',
   /** An uploaded picture turned or flipped from the step detail or the Step pane. */
   diagramPicturePosed: 'diagram picture posed',
+  /** A step's fresh flat pose carried from the step before it, or why not: whether the carry lands. */
+  diagramPoseCarried: 'diagram pose carried',
+  /**
+   * Copy view from's Apply gave a step, or the steps selected, another step's
+   * view, and its layer spread: whether matching steps' views gets used.
+   */
+  diagramViewCopied: 'diagram view copied',
+  /** Pose's play button over a Simulated step saved before it settled: the solver let go on from there. */
+  diagramSimulationResumed: 'diagram simulation resumed',
+  /** Pose showed a Simulated step's picture because this build cannot put its saved shape back. */
+  diagramOutdatedShapeShown: 'diagram outdated shape shown',
+  /** Fold Again on such a step: folded from flat, its next save replacing the picture. */
+  diagramSimulationFoldedAgain: 'diagram simulation folded again',
   /** An annotation drawn on a step's picture, by the tool that drew it. */
   diagramAnnotationAdded: 'diagram annotation added',
   /** A mark put behind a flap for the first time (15e): which ends, how deep. */
   diagramAnnotationBehind: 'diagram annotation behind',
   /** A mark flipped horizontally or vertically from the Layers pane: its kind, which way. */
   diagramAnnotationFlipped: 'diagram annotation flipped',
+  /**
+   * Several marks selected in Annotate, from one or none — in the list, on
+   * the canvas, by a box or Select All — and how many: whether it is found,
+   * and which way.
+   */
+  diagramMarksSelected: 'diagram marks selected',
+  /**
+   * A verb done to several selected marks at once — moved, flipped, restyled,
+   * copied, cut, deleted — how many, and where: what selecting several is
+   * for. One mark's verbs have events of their own.
+   */
+  diagramMarksActedOn: 'diagram marks acted on',
   /** A solid line's or a label's colour changed in the Layers pane (17a, 17b): its kind, the colour by name. Once per pick. */
   diagramAnnotationRecolored: 'diagram annotation recolored',
   /** A label's Bold, Halo or Size changed in the Layers pane (17b): which, and to what. */
@@ -1827,6 +2299,13 @@ export const ANALYTICS_EVENTS = {
   /** A circular tool creation preference changed in the tool hint. */
   diagramCircleDrawingModeChanged: 'diagram circle drawing mode changed',
   /**
+   * The Line tool's Locate line changed in its tool window: a free line, or
+   * an axiom's line (Axiom 2, 3 or 4). Whether the axiom modes are found; the
+   * lines drawn in them are counted by `diagram annotation added`'s
+   * `line_mode`.
+   */
+  diagramLineModeChanged: 'diagram line mode changed',
+  /**
    * An arrow shaped by hand for the first time (Edit Path): a fold arrow's arc
    * made a path, or a white arrow bent from the straight one it was laid as —
    * not each edit after. A fold-and-unfold arrow's says which half.
@@ -1851,11 +2330,38 @@ export const ANALYTICS_EVENTS = {
   /** The Diagram switched between its steps and its pages: whether the pages are looked at. */
   diagramViewSwitched: 'diagram view switched',
   /**
+   * A verb done to several selected steps at once — Delete, Duplicate,
+   * Refresh, Reset Layout, Add or Remove Fold Lines — how many, and where it
+   * was pressed: whether selecting several steps is found, and what it is for.
+   */
+  diagramStepsActedOn: 'diagram steps acted on',
+  /**
+   * Lines drawn for the folds between two steps as a step was drawn, linked
+   * or imported, as steps were switched on, or as the author said yes to them:
+   * which way, and how many. Whether steps come with their fold lines.
+   */
+  diagramFoldLinesDrawn: 'diagram fold lines drawn',
+  /**
+   * Fold lines switched on or off, and where: one step's, the whole diagram's,
+   * or the setting's. Whether what is drawn is wanted.
+   */
+  diagramFoldLinesSwitched: 'diagram fold lines switched',
+  /** The question whether to draw fold lines at all, and the answer. Asked once: until it is answered, once each time the app is opened. */
+  diagramFoldLinesAsked: 'diagram fold lines asked',
+  /** Fold lines the app drew changed or deleted by the author, once per edit, and how many: how often the rule is wrong. */
+  diagramFoldLinesEdited: 'diagram fold lines edited',
+  /**
+   * Steps moved in the order — dragged, nudged by the keys, given a Position,
+   * or moved from a menu — how many, and whether a split selection was
+   * gathered into one block.
+   */
+  diagramStepsReordered: 'diagram steps reordered',
+  /**
    * The empty Diagram's example crane pressed, and what became of it: whether
    * a finished diagram to look at is wanted, and how often it fails to arrive.
    */
   diagramExampleOpened: 'diagram example opened',
-  /** The empty Diagram's link to the video walkthrough followed. */
+  /** A link to the diagramming video walkthrough followed. */
   diagramTutorialOpened: 'diagram tutorial opened',
   /** A page setting changed in the Page pane: which ones are used, never their values. */
   diagramPageSetupChanged: 'diagram page setup changed',
@@ -1915,10 +2421,20 @@ export const ANALYTICS_EVENTS = {
   /**
    * A crease pattern became a step of a Fold sequence (plan D16): a file, a
    * sample, or Edit's folded figure, by the step's closed `origin` — never a
-   * name, a crease or an order. Whether Import CP is how people start in
-   * Fold, and from where.
+   * name, a crease or an order — and whether it landed flat or in 3D
+   * (`fold_state`). Whether Import CP is how people start in Fold, and from
+   * where.
    */
   foldCpImported: 'fold cp imported',
+  /**
+   * Import CP of several files at once ended (a drop or a pick of many):
+   * how many files the batch held and how many became steps, bucketed,
+   * whether it reached its last file, and whether the files were dropped or
+   * picked. Each step is also `fold cp imported`. Whether multi-file import
+   * is used, how large batches run, and how often one stops part way. Never
+   * a file name.
+   */
+  foldCpBatchEnded: 'fold cp batch ended',
   /**
    * A Fold sequence's crease pattern reached the Edit canvas, its precreases
    * as auxiliary lines. No property: there is one Send to Edit. Counted where
@@ -1927,12 +2443,54 @@ export const ANALYTICS_EVENTS = {
    */
   foldSequenceSentToEdit: 'fold sequence sent to edit',
   /**
+   * A Fold sequence was saved as one FOLD file from its export window, and how
+   * many steps fold in it, bucketed. How often the file is wanted beside the
+   * window's video (`fold video exported`) and step pictures (`paper exported`):
+   * the file service's `file exported` fires for the same save, and for Edit's
+   * FOLD files too. Never a title.
+   */
+  foldSequenceExported: 'fold sequence exported',
+  /**
+   * A Fold sequence or a diagram (`workspace`) was saved as a video from its
+   * export window: the step on screen or all of them (`scope`), the tab's
+   * choices, whether its paper style is another than the document's own
+   * (`style_changed`) and which of the list it is (`style`), whether the model
+   * was turned from the angle it opens at (`turned`), whether any step in it
+   * cuts to its result instead of moving (`cuts`), and, bucketed, how many
+   * steps it plays and how long it took to make. Which choices earn their
+   * place, how often the motion falls back to a cut, and whether making one is
+   * quick on people's own machines. The file service's `file exported` fires
+   * for the same save. Never a title, a step's words, a style's name or the
+   * angle, nor the pixels, the rate, the color or the seconds chosen.
+   */
+  foldVideoExported: 'fold video exported',
+  /**
+   * The reader closed an export window from its Video tab without saving a
+   * file: one left from another tab, or by saving another kind of file, sends
+   * nothing. `last_save` is how the last press of Export went: never pressed,
+   * the save dialog dismissed, failed, or stopped.
+   */
+  foldVideoExportDismissed: 'fold video export dismissed',
+  /**
+   * Something in an export window's Video tab failed, by `stage`: reading the steps'
+   * motion, drawing their diagrams or the preview, making the file, or saving
+   * it. The error itself goes to Sentry. Never the message.
+   */
+  foldVideoExportFailed: 'fold video export failed',
+  /**
    * Fold steps became Diagram steps (fold-workspace plan D17): sent from
    * Fold — the step on screen, or the active path up to it — or pulled by the
    * Diagram's Fold browser, one or many. Whether the Diagram is where a Fold
    * sequence ends up, and from which side the link is made.
    */
   foldStepSentToDiagram: 'fold step sent to diagram',
+  /**
+   * The Diagram's Fold browser split a merged card into its steps, or joined
+   * two cards into one step (implementation-plans/diagram-merge-symmetric-folds.md),
+   * by the kind of run: whether the reader changes what Merge symmetric steps
+   * starts with, and whether turned copies, offered apart, get joined.
+   */
+  diagramFoldMergeChanged: 'diagram fold merge changed',
   themeChanged: 'theme changed',
   localeChanged: 'locale changed',
   landingViewed: 'landing viewed',
@@ -1943,6 +2501,7 @@ export const ANALYTICS_EVENTS = {
    * whether they are: a page nobody arrives at is a page not worth translating further.
    */
   sitePageViewed: 'site page viewed',
+  diagramSampleOpened: 'diagram sample opened',
   landingSectionViewed: 'landing section viewed',
   landingFeatureOpened: 'landing feature opened',
   landingCtaClicked: 'landing cta clicked',
@@ -1963,11 +2522,27 @@ export const ANALYTICS_EVENTS = {
    * argument as `desktop download started`'s `toolbar` surface.
    */
   communityLinkOpened: 'community link opened',
+  /**
+   * A link to the designer of a model we show was followed: to their own page, or to
+   * where they offer the model's diagram.
+   *
+   * We show a designer's work with their leave and a link in return. Whether anyone
+   * follows it is what we can tell that designer, and what says the link earns its place
+   * beside the picture.
+   */
+  designerLinkOpened: 'designer link opened',
   orieditaShortcutsImported: 'oriedita shortcuts imported',
   orieditaShortcutsOverrideAll: 'oriedita shortcuts override all',
   shortcutDefaultsSourceChanged: 'shortcut defaults source changed',
   cpSnapRadiusChanged: 'cp snap radius changed',
   cpWheelGestureChanged: 'cp wheel gesture changed',
+  /**
+   * The View pane's Aux line width was set. Fires only on a change, so the
+   * event existing says the default (three quarters of Line width) was left.
+   */
+  cpAuxLineWidthChanged: 'cp aux line width changed',
+  /** The View pane's Aux lines switch was flipped: whether hiding them is used at all. */
+  cpAuxLinesVisibilityChanged: 'cp aux lines visibility changed',
   /**
    * The touch-only View drawer was opened.
    *
@@ -1980,7 +2555,8 @@ export const ANALYTICS_EVENTS = {
    * `pane` names which side pane the sheet opened on (`cp-view-controls`,
    * `cp-properties`, `simulator-view-controls`, the Diagram's `diagram-step`,
    * `diagram-page` and `diagram-layers`, Fold's `fold-step` and `fold-paper`)
-   * — an enum, never content.
+   * — an enum, never content. `surface: 'pattern-editor'` is the View sheet of
+   * the crease pattern editor's window; the shell's own carries none.
    */
   viewDrawerOpened: 'view drawer opened',
   /**
@@ -1996,6 +2572,16 @@ export const ANALYTICS_EVENTS = {
    */
   canvasObjectPropertyChanged: 'canvas object property changed',
   /**
+   * One of a selected canvas object's verbs was pressed in the Properties
+   * pane's header (Export…, Duplicate, Delete on a folded figure).
+   *
+   * The same verbs are on the object's floating toolbar and its menu; this is
+   * what says whether people reach for them in the pane too, which is the
+   * question putting them there raises. Once per press. `object_kind` is the
+   * kind table's key and `action` the verb's id: enums by construction.
+   */
+  canvasObjectActionUsed: 'canvas object action used',
+  /**
    * The phone layout's tool sheet was opened.
    *
    * Phone-only, because that layout is the only one without a tool rail — so
@@ -2003,6 +2589,8 @@ export const ANALYTICS_EVENTS = {
    * question replacing a visible rail with a button raises. No menu action
    * reaches it, so the `command invoked` chokepoint cannot see it, and `cp tool
    * used` counts what was picked rather than whether the surface was found.
+   * `surface: 'pattern-editor'` is the crease pattern editor's window; Edit's
+   * own carries none.
    */
   cpToolPickerOpened: 'cp tool picker opened',
   /**
@@ -2096,7 +2684,49 @@ export const ANALYTICS_EVENTS = {
   appUpdateRelaunched: 'app update relaunched',
   appUpdateFailed: 'app update failed',
   appUpdateDismissed: 'app update dismissed',
+  /**
+   * The Layer order dialog (`implementation-plans/layer-order-dialog.md`,
+   * "Analytics"; spec §10). Built as facts by its pure model
+   * (`layer-order/model/layerOrderAnalytics.ts`) and sent by
+   * `trackLayerOrderFact` (`trackLayerOrder.ts`): enums and buckets only,
+   * never a face, a letter or an exact count. The hosts' `layer constraints
+   * need attention` is beside the fold events.
+   */
+  layerOrderDialogOpened: 'layer order dialog opened',
+  layerConstraintAdded: 'layer constraint added',
+  layerConstraintBlocked: 'layer constraint blocked',
+  layerOrderDialogClosed: 'layer order dialog closed',
+  /**
+   * The face a fold holds still changed
+   * (`implementation-plans/hold-still-face.md`, build decision 13): a sheet's,
+   * picked with the Layer order dialog's pin from an Edit figure or selection,
+   * picked in Edit, or put back to the middle of the paper; a Diagram step's
+   * own, picked with its dialog's pin or put back to its sheet's; or a Fold
+   * import's, picked with its dialog's pin. `via` says which
+   * ({@link HeldFaceVia}), `side_changed` whether the new face lies across
+   * the paper from the one held before (left out where the change folds
+   * nothing to compare: a Diagram step put back to its sheet's). Sent by
+   * `trackHeldFaceChanged`; never a face, a point or a sheet.
+   */
+  heldFaceChanged: 'held face changed',
+  /** The crease pattern editor's window, sent by its gateway (`trackPatternEditor.ts`). */
+  patternEditorOpened: 'pattern editor opened',
+  patternEditorClosed: 'pattern editor closed',
 } as const;
+
+/**
+ * Where a held face changed: the dialog's pin on an Edit figure or selection,
+ * Edit's Pick, Edit's reset; the dialog's pin on a Diagram step, that step's
+ * reset to its sheet's face; the dialog's pin on a Fold import.
+ */
+export type HeldFaceVia =
+  | 'dialog_edit_figure'
+  | 'dialog_edit_pattern'
+  | 'edit_pick'
+  | 'edit_reset'
+  | 'dialog_diagram_step'
+  | 'diagram_step_reset'
+  | 'dialog_fold_import';
 
 export type AnalyticsEventName = (typeof ANALYTICS_EVENTS)[keyof typeof ANALYTICS_EVENTS];
 
@@ -2131,6 +2761,12 @@ export const DIAGRAM_UPLOAD_COUNT_BUCKETS = [1, 5, 20, 50] as const;
 /** A diagram's pages, or its steps' files: a leaflet, a booklet, a book. */
 export const DIAGRAM_PAGE_COUNT_BUCKETS = [1, 2, 5, 10, 25] as const;
 
+/** How many steps one verb moved or acted on: one, two, a few, a page, most of a diagram. */
+export const DIAGRAM_STEP_BATCH_BUCKETS = [1, 2, 5, 10, 20, 50] as const;
+
+/** How many marks of a step were selected or acted on together: two, a few, a sequence of creases, most of a step. */
+export const DIAGRAM_MARKS_BUCKETS = [2, 5, 10, 20, 50] as const;
+
 /** How many of a diagram's steps had no picture when it was exported: none, one, a few, many. */
 export const DIAGRAM_EMPTY_STEP_BUCKETS = [0, 1, 5, 20] as const;
 
@@ -2147,6 +2783,15 @@ export const COUNT_BUCKETS = [1, 5, 10, 20, 50, 100, 200, 500] as const;
  * would put every choice in its first bucket.
  */
 export const FOLD_CHOICE_COUNT_BUCKETS = [2, 3, 4, 8] as const;
+
+/**
+ * Threshold ladder for how many new lines a Fold Collapse adds
+ * (`new_creases`): the standard count buckets, with none as a bucket of its
+ * own, so a Collapse along the creases the paper has reads apart from one
+ * that drew a line. Its folds short of flat (`open_creases`) are counted on
+ * the same ladder, so a flat Collapse reads apart from a 3D one.
+ */
+export const FOLD_NEW_CREASE_COUNT_BUCKETS = [0, ...COUNT_BUCKETS] as const;
 
 /**
  * Threshold ladder for a face count Fold refused as over its cap (4,096,
@@ -2204,20 +2849,11 @@ export const FOLD_FAVORITE_COUNT_BUCKETS = [0, 3, 4, 10, 20] as const;
  * tool window is the Pull tool's way to Pin when nothing is pinned.
  */
 export type SimulatorToolSelectSource =
-  | 'rail'
-  | 'picker'
-  | 'shortcut'
-  | 'context-menu'
-  | 'escape'
-  | 'tool-window';
+  'rail' | 'picker' | 'shortcut' | 'context-menu' | 'escape' | 'tool-window';
 
 /** What ended a pose a pull left: the fold control, a restart, or Spring back from somewhere. */
 export type SimulatorPoseReleaseSource =
-  | 'fold-control'
-  | 'restart'
-  | 'tool-window'
-  | 'context-menu'
-  | 'shortcut';
+  'fold-control' | 'restart' | 'tool-window' | 'context-menu' | 'shortcut';
 
 /** Why a Pull press did not grip. */
 export type SimulatorPullRefusal = 'missed' | 'pinned-face' | 'no-pins';
@@ -2228,7 +2864,7 @@ export type SimulatorPullRefusal = 'missed' | 'pinned-face' | 'no-pins';
  */
 export const SIMULATOR_MOVED_CREASE_BUCKETS = [0, 1, 5, 20, 100, 500] as const;
 
-/** Where the simulator's pins were cleared from. */
+/** Where the simulator's pins were cleared from, in Simulate and in Diagram Pose alike. */
 export type SimulatorPinsClearSource = 'tool-window' | 'context-menu' | 'shortcut';
 
 /** Where a simulator tool option was changed. */
@@ -2297,12 +2933,7 @@ export type ExploriSendSource = 'card' | 'detail';
 
 /** Why a search did not produce results. An enum — never the server's prose. */
 export type ExploriFailureReason =
-  | 'network'
-  | 'timeout'
-  | 'upstream_error'
-  | 'invalid_tree'
-  | 'rate_limited'
-  | 'unknown';
+  'network' | 'timeout' | 'upstream_error' | 'invalid_tree' | 'rate_limited' | 'unknown';
 
 /**
  * Which bundle format an install can update itself from. Mirrors `InstallKind`
@@ -2381,7 +3012,18 @@ export const CP_EXACT_SOLVE_MS_BUCKETS = [250, 1000, 2500, 5000, 10000, 15000, 2
  * to a single wasm thread's minute, which is the spread `cp detect completed`
  * exists to measure across devices.
  */
-export const CP_DETECT_INFERENCE_MS_BUCKETS = [250, 500, 1000, 2500, 5000, 10000, 30000, 60000] as const;
+export const CP_DETECT_INFERENCE_MS_BUCKETS = [
+  250, 500, 1000, 2500, 5000, 10000, 30000, 60000,
+] as const;
+
+/**
+ * Threshold ladder for how long a Fold video took to make, in milliseconds. The
+ * goal is a one-minute video in 15 seconds or less on a fast laptop; the rungs
+ * above it say how far off that slower machines and longer sequences are.
+ */
+export const FOLD_VIDEO_ENCODE_MS_BUCKETS = [
+  1000, 2500, 5000, 15000, 30000, 60000, 120000, 300000,
+] as const;
 
 /**
  * Threshold ladder for how long a fold ran, in milliseconds.

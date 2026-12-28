@@ -91,7 +91,11 @@ describe('the empty-paper menu', () => {
   it('runs select → optimize → build, the order the work happens in', () => {
     const items = designTreeMenuItems({ kind: 'empty' }, deps());
 
-    expect(items.filter((item) => item.kind !== 'separator').map((item) => ('id' in item ? item.id : null))).toEqual([
+    expect(
+      items
+        .filter((item) => item.kind !== 'separator')
+        .map((item) => ('id' in item ? item.id : null))
+    ).toEqual([
       'design-select',
       'optimize.scale',
       'optimize.edges',
@@ -117,7 +121,9 @@ describe('the empty-paper menu', () => {
       })
     );
 
-    expect(items.some((item) => item.kind === 'separator' && items.indexOf(item) === 0)).toBe(false);
+    expect(items.some((item) => item.kind === 'separator' && items.indexOf(item) === 0)).toBe(
+      false
+    );
     expect(items[items.length - 1]?.kind).not.toBe('separator');
   });
 });

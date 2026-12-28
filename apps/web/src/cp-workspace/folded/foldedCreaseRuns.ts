@@ -26,21 +26,21 @@
  *
  * Pure.
  */
-import { EDGE_CODE, endpointOnBoundary, outlineVertexCounts } from '@treemaker/origami-simulator';
+import {
+  EDGE_CODE,
+  creaseRuns,
+  endpointOnBoundary,
+  outlineVertexCounts,
+  reversedRun,
+  type CreaseRun,
+  type RunGraphEdge,
+} from '@treemaker/origami-simulator';
 import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
 import type { Point } from '../../lib/geometry';
 import type { PaperLineItem, ScenePoint } from '../../lib/paper/paperScene';
 import { namedFaces } from './foldedDisplayLayers';
 
-/** The crease a piece belongs to, seen from the piece. */
-export interface CreaseRun {
-  /** How far the crease runs past the piece's first end, in lengths of the piece. */
-  before: number;
-  /** How far it runs past the piece's second end, in lengths of the piece. */
-  after: number;
-  /** Which of the crease's ends retreat under erode: the one before the piece, and the one after it. */
-  onBoundary: [boolean, boolean];
-}
+export type { CreaseRun } from '@treemaker/origami-simulator';
 
 /**
  * The erode fields (`erodeLine`) of the stretch `span` of a piece — parameters
@@ -74,108 +74,6 @@ export function runEnds(
 /** Whether a run lets erode reach any of its pieces. */
 export function runRetreats(run: CreaseRun | null | undefined): boolean {
   return run !== null && run !== undefined && (run.onBoundary[0] || run.onBoundary[1]);
-}
-
-/** An edge of a crease graph: its vertices, where they are, and whether it is a crease that erodes. */
-export interface RunGraphEdge {
-  u: number;
-  v: number;
-  /** Where `u` is. */
-  from: Point;
-  /** Where `v` is. */
-  to: Point;
-  /** A crease runs are made of; every other edge only bounds them. */
-  joins: boolean;
-}
-
-/**
- * Per edge of a crease graph, the run it is a piece of, read in its own
- * direction (`u` to `v`); null for an edge that `joins` nothing. A run goes
- * on through a vertex where it does not `retreat`, to the next joining edge
- * that carries straight on — one lies on the far side of every crossing — and
- * stops at a vertex where it retreats, or where nothing carries it on. Every
- * point of a run is placed in one frame, which is the caller's to promise:
- * the sheet's, or a layer's.
- */
-export function creaseRuns(
-  edges: readonly RunGraphEdge[],
-  retreats: (vertex: number) => boolean,
-  epsilon: number
-): (CreaseRun | null)[] {
-  const at = new Map<number, number[]>();
-  edges.forEach((edge, id) => {
-    if (!edge.joins) return;
-    listed(at, edge.u, id);
-    listed(at, edge.v, id);
-  });
-  const position = (id: number, vertex: number): Point => (edges[id]!.u === vertex ? edges[id]!.from : edges[id]!.to);
-  const far = (id: number, vertex: number): number => (edges[id]!.u === vertex ? edges[id]!.v : edges[id]!.u);
-  // The joining edge that carries `id` on straight through `vertex`, if one does.
-  const onward = (id: number, vertex: number): number | undefined => {
-    if (retreats(vertex)) return undefined;
-    const here = position(id, vertex);
-    const back = position(id, far(id, vertex));
-    const dx = here.x - back.x;
-    const dy = here.y - back.y;
-    const length = Math.hypot(dx, dy);
-    if (!(length > 0)) return undefined;
-    return (at.get(vertex) ?? []).find((other) => {
-      if (other === id) return false;
-      const next = position(other, far(other, vertex));
-      const ox = next.x - here.x;
-      const oy = next.y - here.y;
-      return ox * dx + oy * dy > 0 && Math.abs(dx * oy - dy * ox) / length <= epsilon;
-    });
-  };
-
-  const runs: (CreaseRun | null)[] = edges.map(() => null);
-  edges.forEach((edge, start) => {
-    if (!edge.joins || runs[start]) return;
-    // Back to the run's first edge and the vertex it starts at, then along
-    // it to its last; a straight run never closes, and the bounds say so.
-    let first = start;
-    let entry = edge.u;
-    for (let step = 0; step < edges.length; step += 1) {
-      const next = onward(first, entry);
-      if (next === undefined || next === start) break;
-      entry = far(next, entry);
-      first = next;
-    }
-    // Each edge with the vertex the run enters it by.
-    const chain: Array<{ id: number; from: number }> = [{ id: first, from: entry }];
-    while (chain.length < edges.length) {
-      const { id, from } = chain[chain.length - 1]!;
-      const exit = far(id, from);
-      const next = onward(id, exit);
-      if (next === undefined || next === first) break;
-      chain.push({ id: next, from: exit });
-    }
-    const lengths = chain.map(({ id: piece }) => {
-      const { from: a, to: b } = edges[piece]!;
-      return Math.hypot(b.x - a.x, b.y - a.y);
-    });
-    const total = lengths.reduce((sum, length) => sum + length, 0);
-    const startVertex = chain[0]!.from;
-    const endVertex = far(chain[chain.length - 1]!.id, chain[chain.length - 1]!.from);
-    const ends: [boolean, boolean] = [retreats(startVertex), retreats(endVertex)];
-    let along = 0;
-    chain.forEach(({ id: piece, from: entered }, k) => {
-      const length = lengths[k]!;
-      const run: CreaseRun =
-        length > 0
-          ? { before: along / length, after: (total - along - length) / length, onBoundary: ends }
-          : { before: 0, after: 0, onBoundary: [false, false] };
-      along += length;
-      // In the edge's own direction, `u` to `v`.
-      runs[piece] = entered === edges[piece]!.u ? run : reversed(run);
-    });
-  });
-  return runs;
-}
-
-/** A run read from the piece's other end. */
-function reversed({ before, after, onBoundary: [first, last] }: CreaseRun): CreaseRun {
-  return { before: after, after: before, onBoundary: [last, first] };
 }
 
 /**
@@ -224,7 +122,8 @@ export function auxLineRuns(
     const { edges } = kernel.faces[face]!;
     points.forEach((vertex, i) => {
       listed(round, vertex, face);
-      if (edges[i]!.kind === 'flat') listed(across, sheetEdge(vertex, points[(i + 1) % points.length]!), face);
+      if (edges[i]!.kind === 'flat')
+        listed(across, sheetEdge(vertex, points[(i + 1) % points.length]!), face);
     });
   });
   // The faces an aux line's end at `point` on `face` may carry on into: every
@@ -255,7 +154,9 @@ export function auxLineRuns(
       for (const face of neighbours(line.face, point)) {
         if (face === line.face) continue;
         for (const other of byFace.get(face) ?? []) {
-          const meets = [0, 1].find((side) => !flags[other]![side] && samePoint(end(other, side), point, epsilon));
+          const meets = [0, 1].find(
+            (side) => !flags[other]![side] && samePoint(end(other, side), point, epsilon)
+          );
           if (meets !== undefined) slot[root(other * 2 + meets)] = root(k * 2 + which);
         }
       }
@@ -291,7 +192,9 @@ function samePoint(a: Point, b: Point, epsilon: number): boolean {
  * Per face, the sheet vertex at each corner of its outline, when the kernel
  * named every one and gave every edge its kind; null otherwise.
  */
-function namedRings(kernel: Pick<OristudioCpFoldedPaperScene, 'faces'>): (readonly number[] | null)[] {
+function namedRings(
+  kernel: Pick<OristudioCpFoldedPaperScene, 'faces'>
+): (readonly number[] | null)[] {
   const named = namedFaces(kernel);
   return kernel.faces.map(({ points, outline, edges }, face) =>
     named[face] && edges.length === outline.length ? points : null
@@ -316,7 +219,10 @@ function listed<K, V>(map: Map<K, V[]>, key: K, value: V): void {
 }
 
 /** The shared rule's question of a vertex: does a border or fold meet it there. */
-function outlineVertex(edges: readonly RunGraphEdge[], kinds: readonly number[]): (vertex: number) => boolean {
+function outlineVertex(
+  edges: readonly RunGraphEdge[],
+  kinds: readonly number[]
+): (vertex: number) => boolean {
   const vertexCount = edges.reduce((most, { u, v }) => Math.max(most, u + 1, v + 1), 0);
   const counts = outlineVertexCounts(
     { edgeIndices: edges.flatMap(({ u, v }) => [u, v]), edgeAssignments: kinds },
@@ -354,7 +260,9 @@ export function flatEdgeRuns(
       if (u === v || ids.has(key)) return;
       ids.set(key, edges.length);
       edges.push({ u, v, from, to, joins: kind === 'flat' });
-      kinds.push(kind === 'flat' ? EDGE_CODE.aux : kind === 'fold' ? EDGE_CODE.valley : EDGE_CODE.border);
+      kinds.push(
+        kind === 'flat' ? EDGE_CODE.aux : kind === 'fold' ? EDGE_CODE.valley : EDGE_CODE.border
+      );
     });
   });
   const runs = creaseRuns(edges, outlineVertex(edges, kinds), epsilon);
@@ -366,7 +274,7 @@ export function flatEdgeRuns(
       const id = ids.get(sheetEdge(u, v));
       const run = id === undefined ? null : runs[id];
       if (!run) return null;
-      return edges[id!]!.u === u ? run : reversed(run);
+      return edges[id!]!.u === u ? run : reversedRun(run);
     });
   });
 }

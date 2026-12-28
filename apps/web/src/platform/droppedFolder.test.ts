@@ -31,17 +31,24 @@ const dir = (name: string, children: FileSystemEntry[]) =>
   }) as FileSystemDirectoryEntry;
 it('exhausts directory-reader batches and only includes descendants when requested', async () => {
   const root = dir('root', [file('2.cp'), dir('nested', [file('1.svg')]), file('10.cp')]);
-  expect((await readDroppedEntries([root], false)).map((f) => f.name)).toEqual(['root/2.cp', 'root/10.cp']);
+  expect((await readDroppedEntries([root], false)).map((f) => f.name)).toEqual([
+    'root/2.cp',
+    'root/10.cp',
+  ]);
   const recursive = await readDroppedEntries([root], true);
   expect(recursive.map((f) => f.name)).toEqual(['root/2.cp', 'root/nested/1.svg', 'root/10.cp']);
   expect(recursive[0]?.size).toBe(2);
 });
 
-it('names a chosen folder\'s files by their path from it on desktop, as the browser does', async () => {
+it("names a chosen folder's files by their path from it on desktop, as the browser does", async () => {
   const { folderRelativeName } = await import('./fileService');
-  expect(folderRelativeName('/Users/a/Model', '/Users/a/Model/arms/01.cp')).toBe('Model/arms/01.cp');
+  expect(folderRelativeName('/Users/a/Model', '/Users/a/Model/arms/01.cp')).toBe(
+    'Model/arms/01.cp'
+  );
   expect(folderRelativeName('/Users/a/Model/', '/Users/a/Model/01.cp')).toBe('Model/01.cp');
-  expect(folderRelativeName('C:\\Work\\Model', 'C:\\Work\\Model\\legs\\02.cp')).toBe('Model/legs/02.cp');
+  expect(folderRelativeName('C:\\Work\\Model', 'C:\\Work\\Model\\legs\\02.cp')).toBe(
+    'Model/legs/02.cp'
+  );
 });
 
 it('tells a desktop folder past the entry cap apart, as a dropped one is', async () => {

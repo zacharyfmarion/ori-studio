@@ -103,7 +103,7 @@
     "measureUnitGrid": "Grid squares",
     "measureUnitIn": "Inches",
     "measureUnitMm": "Millimetres",
-    "measureUnitModel": "Model units (Oriedita)",
+    "measureUnitModel": "Model units",
     "measureUnitPaper": "Paper edge = 1",
     "parallelWidth": "Parallel width",
     "parallelWidthAria": "Parallel width",
@@ -140,13 +140,24 @@
     "settingCountOther_one": "{{count}} settings",
     "settingCountOther_other": "{{count}} settings",
     "solveAngles": {
+      "add": "Add crease and adjust one fold",
       "againstHint": "This folds a crease the opposite way from the direction remembered for it — applying replaces that.",
+      "changes": "Existing {{before}} → {{after}} · New {{added}}",
       "creaseNotInFan": "Pick three different creases that all meet at the same vertex.",
+      "crossing": "The folded paper crosses itself at this vertex.",
       "current": "This is what the vertex already does — step to see the alternative.",
       "family": "These three creases leave one degree of freedom, so this is one of infinitely many answers — pick a different third crease for a definite one.",
+      "free": "Several fold angles are possible. Set the existing fold angle, then use Foldable Line.",
+      "incident": "Pick a vertex, then a folding crease that ends there.",
       "leavesUndecided": "This answer does not fold one of the creases at all, so it stays undecided — step to see an answer that decides all three.",
+      "mode": "Solve mode",
+      "needsFlat": "This solution needs the picked crease to be flat. Give it a direction and a 0° fold first.",
+      "noRay": "No new crease closes this vertex with the chosen fold. Pick another crease to adjust.",
+      "noStop": "The new crease has no edge or crease to end on.",
       "notEnoughCreases": "Fewer than three creases meet here, so there are no three angles to solve.",
+      "three": "Three existing creases",
       "title": "Fold angles",
+      "undecided": "Undecided",
       "unreachable": "These three creases cannot close this vertex at any fold angles — try a different three."
     },
     "square": "Square",
@@ -221,6 +232,8 @@
   },
   "diagram": {
     "categoryLabel": "Diagram",
+    "extendSelectionEarlier": "Extend Selection Earlier",
+    "extendSelectionLater": "Extend Selection Later",
     "firstStep": "First Step",
     "flipArc": "Flip Arc",
     "lastStep": "Last Step",
@@ -269,8 +282,10 @@
     "toolPleatArrow": "Pleat Arrow",
     "toolPushArrow": "Push Arrow",
     "toolRectangle": "Rectangle",
+    "toolRepeatArrow": "Repeat Arrow",
     "toolRightAngle": "Right Angle",
     "toolRotate": "Rotate",
+    "toolShade": "Shade",
     "toolSolidArrow": "Solid Arrow",
     "toolSolidLine": "Solid Line",
     "toolStar": "Star",
@@ -288,6 +303,29 @@
     "ratioTitle": "Divide the line at a ratio"
   },
   "fold": {
+    "adjustOrder": {
+      "enter": "Enter opens the Layer order dialog.",
+      "failed": "That order could not be added as a step. Open the dialog and try again.",
+      "open": "Edit layer order…",
+      "unreadable": "The Layer order dialog can’t read this step’s layers."
+    },
+    "angle": {
+      "exact": "Exact fold angle, in degrees",
+      "exactHint": "Type an exact angle",
+      "inTheWay": {
+        "base": "The base is in the way",
+        "paper": "Paper is in the way",
+        "standing": "A standing flap is in the way"
+      },
+      "label": "Fold angle",
+      "standing": "Where it stands now: {{angle}}",
+      "touch": "Until it touches: {{angle}}"
+    },
+    "blocked": {
+      "locked": "A later step is from a newer Ori Studio, so nothing can go in before it.",
+      "lockedTitle": "Nothing can go in here",
+      "readOnlyTitle": "Read-only"
+    },
     "categoryLabel": "Fold workspace",
     "chooser": {
       "noKeys": {
@@ -308,6 +346,56 @@
         "root": "This axiom has more than one fold here. Step through them, or press {{keys}}.",
         "target": "More than one layer takes the tuck: the brightest is the one taken. Step through them, or press {{keys}}."
       }
+    },
+    "collapse": {
+      "anywhere": "Hold {{modifier}} to put an end anywhere.",
+      "auxiliary": "Auxiliary",
+      "cannot": "These creases can’t collapse as set.",
+      "click": "Click a crease to set it to the letter below.",
+      "count_one": "{{count}} crease set",
+      "count_other": "{{count}} creases set",
+      "creasesNothing": "This line crosses no paper it can crease.",
+      "crossing": "At these angles the paper passes through itself.",
+      "ends": "The crease at the marked point ends inside the paper, so it can’t fold flat.",
+      "endsHere": "A crease ends inside the paper here.",
+      "endsTitle": "A crease ends inside the paper",
+      "enter": "Enter collapses; Esc lets go of the creases set.",
+      "existing": "Existing",
+      "existingNone": "The paper has no creases yet.",
+      "failed": "The fold could not be worked out. Change a crease to try again.",
+      "folds": "Folds flat.",
+      "folds3d": "Folds in 3D.",
+      "foldsOntoItself": "This line folds onto itself. Draw it on one side of the fold, or turn off Crease through all layers.",
+      "letter": "Set to",
+      "marked": "{{sentence}}.",
+      "missing": "A crease this Collapse folds is not on the paper as it was.",
+      "missingTitle": "A crease is not there",
+      "mode": "Crease",
+      "mountain": "Mountain",
+      "new": "New",
+      "newEndsHere": "A new crease ends inside the paper here.",
+      "newTip": "New crease",
+      "noOrder": "No layer order fits these letters.",
+      "noOrder3d": "No way was found to stack the layers at these angles.",
+      "noOrder3dSlow": "Working out how the layers stack at these angles took too long.",
+      "notAtAngles_one": "The creases at the marked point don’t fold to these angles.",
+      "notAtAngles_other": "The creases at the {{count}} marked points don’t fold to these angles.",
+      "notFlat": "The creases at the marked point can’t fold flat with these letters.",
+      "notFlatAt_one": "The creases at the marked point can’t fold flat with these letters.",
+      "notFlatAt_other": "The creases at the {{count}} marked points can’t fold flat with these letters.",
+      "notFlatTitle": "These creases don’t fold flat",
+      "onLine": "A new crease this Collapse adds runs along a crease or the paper’s edge.",
+      "onLineTitle": "A new crease runs along a line",
+      "orders_one": "Folds flat.",
+      "orders_other": "Folds flat, {{count}} layer orders.",
+      "rigid": "The creases at the marked point can’t fold part way.",
+      "shape3d": "At these angles the creases don’t make a shape paper can take.",
+      "start": "Click where the new crease starts.",
+      "startTouch": "Tap where the new crease starts.",
+      "throughAllLayers": "Crease through all layers",
+      "twice": "Two new creases overlap here.",
+      "valley": "Valley",
+      "working": "Working out the fold…"
     },
     "crimp": {
       "bothFit": "Both kinds of crimp fit here: choose which way the tip goes.",
@@ -342,6 +430,8 @@
       "crimpFlap": "Crimp flap {{number}} only",
       "crimpThisFlap": "Crimp this flap only",
       "foldOntoLine": "Fold the edge onto the line instead",
+      "foldThroughPoint": "Fold through the point",
+      "foldTo": "Fold to {{angle}}, where it touches",
       "includeFlap": "Include flap {{number}}",
       "includeFlaps_one": "Include the {{count}} flap",
       "includeFlaps_other": "Include the {{count}} flaps",
@@ -349,6 +439,7 @@
       "insideInstead": "Inside reverse fold instead",
       "mountainInstead": "Mountain fold instead",
       "openSinkInstead": "Open sink instead",
+      "otherWayTo": "Fold the other way, to {{angle}}",
       "outsideCrimpInstead": "Outside crimp instead",
       "outsideInstead": "Outside reverse fold instead",
       "pickFlap": "Fold flap {{number}} only",
@@ -382,9 +473,12 @@
       "chip_other": "Flap {{number}}, {{count}} layers",
       "chipAdded_one": "Flap {{number}}, {{count}} layer, moves with the fold",
       "chipAdded_other": "Flap {{number}}, {{count}} layers, moves with the fold",
+      "chipLocked_one": "Flap {{number}}, {{count}} layer, can’t be left out",
+      "chipLocked_other": "Flap {{number}}, {{count}} layers, can’t be left out",
       "groupLabel": "Flaps to fold",
       "layers_one": "{{count}} layer",
       "layers_other": "{{count}} layers",
+      "locked": "{{flap}} can’t be left out: the fold doesn’t land without it.",
       "name": "Flap {{number}}"
     },
     "group": {
@@ -395,6 +489,72 @@
       "sequence": "Sequence",
       "sink": "Sinks"
     },
+    "insert": {
+      "brokenBranch": "A step on another branch no longer folds with this crease.",
+      "brokenBranches_one": "Steps on {{count}} other branches no longer fold with this crease.",
+      "brokenBranches_other": "Steps on {{count}} other branches no longer fold with this crease.",
+      "brokenBranchesFold_one": "Steps on {{count}} other branches no longer fold with this fold.",
+      "brokenBranchesFold_other": "Steps on {{count}} other branches no longer fold with this fold.",
+      "brokenBranchesOther_one": "Steps on {{count}} other branches no longer fold with this step in place.",
+      "brokenBranchesOther_other": "Steps on {{count}} other branches no longer fold with this step in place.",
+      "brokenBranchesRepeat_one": "Steps on {{count}} other branches no longer fold with these creases.",
+      "brokenBranchesRepeat_other": "Steps on {{count}} other branches no longer fold with these creases.",
+      "brokenBranchFold": "A step on another branch no longer folds with this fold.",
+      "brokenBranchOther": "A step on another branch no longer folds with this step in place.",
+      "brokenBranchRepeat": "A step on another branch no longer folds with these creases.",
+      "brokenStep": "Step {{step}} no longer folds with this crease.",
+      "brokenStepFold": "Step {{step}} no longer folds with this fold.",
+      "brokenStepOther": "Step {{step}} no longer folds with this step in place.",
+      "brokenStepRepeat": "Step {{step}} no longer folds with these creases.",
+      "deletedBranches_one": "Steps on another branch are deleted too.",
+      "deletedBranches_other": "Steps on {{count}} other branches are deleted too.",
+      "deletes": "Insert anyway deletes steps {{steps}}.",
+      "deletesBrokenBranch": "Insert anyway deletes it.",
+      "deletesBrokenBranches": "Insert anyway deletes them.",
+      "deletesBrokenBranchesLater": "Insert anyway deletes them and the steps after them.",
+      "deletesBrokenBranchLater": "Insert anyway deletes it and the steps after it.",
+      "deletesLater": "Insert anyway deletes the later steps.",
+      "deletesStep": "Insert anyway deletes step {{step}}.",
+      "differs": "Steps {{steps}} fold differently with this crease.",
+      "differsFold": "Steps {{steps}} fold differently with this fold.",
+      "differsOther": "Steps {{steps}} fold differently with this step in place.",
+      "differsRepeat": "Steps {{steps}} fold differently with these creases.",
+      "differsStep": "Step {{step}} folds differently with this crease.",
+      "differsStepFold": "Step {{step}} folds differently with this fold.",
+      "differsStepOther": "Step {{step}} folds differently with this step in place.",
+      "differsStepRepeat": "Step {{step}} folds differently with these creases.",
+      "failedTitle": "Insertion failed",
+      "last": "Insert anyway deletes steps {{steps}} and makes this crease the last step.",
+      "lastFold": "Insert anyway deletes steps {{steps}} and makes this fold the last step.",
+      "lastLater": "Insert anyway deletes the later steps and makes this crease the last step.",
+      "lastLaterFold": "Insert anyway deletes the later steps and makes this fold the last step.",
+      "lastLaterOther": "Insert anyway deletes the later steps and makes this step the last one.",
+      "lastLaterRepeat": "Insert anyway deletes the later steps and makes these creases the last step.",
+      "lastOther": "Insert anyway deletes steps {{steps}} and makes this step the last one.",
+      "lastRepeat": "Insert anyway deletes steps {{steps}} and makes these creases the last step.",
+      "lastStep": "Insert anyway deletes step {{step}} and makes this crease the last step.",
+      "lastStepFold": "Insert anyway deletes step {{step}} and makes this fold the last step.",
+      "lastStepOther": "Insert anyway deletes step {{step}} and makes this step the last one.",
+      "lastStepRepeat": "Insert anyway deletes step {{step}} and makes these creases the last step.",
+      "offPath_one": "Steps on another branch change too.",
+      "offPath_other": "Steps on {{count}} other branches change too.",
+      "offPathUnchecked_one": "Steps on another branch couldn’t be checked: they have too many creases.",
+      "offPathUnchecked_other": "Steps on {{count}} other branches couldn’t be checked: they have too many creases.",
+      "refused": "The later steps can’t be kept with this crease in place.",
+      "refusedFold": "The later steps can’t be kept with this fold in place.",
+      "refusedOther": "The later steps can’t be kept with this step in place.",
+      "refusedRepeat": "The later steps can’t be kept with these creases in place.",
+      "reviewTitle": "Later steps change",
+      "stops": "The crease stops at step {{step}}, which imports a crease pattern.",
+      "stopsFold": "The fold stops at step {{step}}, which imports a crease pattern.",
+      "stopsOther": "What this step changes stops at step {{step}}, which imports a crease pattern.",
+      "stopsRepeat": "The creases stop at step {{step}}, which imports a crease pattern.",
+      "then": "{{said}} {{next}}",
+      "unchecked": "Steps {{steps}} couldn’t be checked: they have too many creases.",
+      "uncheckedStep": "Step {{step}} couldn’t be checked: it has too many creases.",
+      "undo": "Undo brings them back.",
+      "undoOne": "Undo brings it back."
+    },
     "key": {
       "commit": "Commit fold",
       "cycleExtent": "Next precrease extent",
@@ -403,10 +563,13 @@
       "swapSide": "Swap moving side"
     },
     "keys": {
+      "facePaper": "Face This Paper",
       "nextBranch": "Next Branch",
       "nextStep": "Next Step",
       "previousBranch": "Previous Branch",
-      "previousStep": "Previous Step"
+      "previousStep": "Previous Step",
+      "resetView": "Reset 3D View",
+      "topView": "Top View"
     },
     "latch": {
       "freePoint": "Free point"
@@ -439,6 +602,8 @@
       "freeTouch": "No snapping: the line runs exactly through the points you tap.",
       "openSinkSquare": "The line across the point sets how deep it sinks, and must be exactly square to its centre line: Axiom 4 draws one.",
       "queued": "Folding as soon as the preview is ready…",
+      "rotate3dCancel": "Esc puts the model back without adding the turn.",
+      "rotate3dSteps": "Rings, − / + and the arrow keys turn by whole degrees. Hold Shift to step by 15°.",
       "rotateCancel": "Esc puts Rotate down without adding the turn.",
       "rotatePreview": "The folded pane shows the model turned as it will be.",
       "rotateRefused": "This turn cannot be added here.",
@@ -468,6 +633,8 @@
       "acceptUpdate": "Use orders and update step",
       "back": "Back",
       "choose": "Choose layer order",
+      "constrainFailed": "That order could not be added as a step. Try again, or use the arrows.",
+      "constrainUnavailable": "The Layer order dialog can’t open on this order. Use the arrows to choose it.",
       "count_one": "Order {{index}} of {{count}}",
       "count_other": "Order {{index}} of {{count}}",
       "failed": "The order could not be loaded. Go back and try again, or choose another order.",
@@ -499,12 +666,17 @@
       "title": "Fold tools",
       "trigger": "Tools"
     },
+    "placed": {
+      "putDown": "{{tool}} needs flat paper, so it was put down.",
+      "unavailable": "Needs flat paper. Fold or unfold every flap until the model lies flat."
+    },
     "pleat": {
       "blocked": "Both folds must fit within the selected flap without moving other paper. Check the lines and selected layers.",
       "intro": "Locate the mountain line first, then the valley line, on the model before it folds.",
       "layers": "Choose the flap to pleat. The end beyond the valley line folds back.",
+      "layersMountainEnd": "Choose the flap to pleat. The end beyond the mountain line folds back.",
       "limit": "There are too many layer arrangements to resolve this pleat. Select a smaller flap.",
-      "lines": "The valley line must be beyond the mountain line, toward the end that moves. Check the lines or press Swap.",
+      "linesApart": "The mountain and valley lines must be apart. Pick two different lines.",
       "mountainInstruction": "Mountain line: {{instruction}}",
       "mountainLine": "Mountain line",
       "refusedTitle": "The pleat cannot fold here",
@@ -518,6 +690,10 @@
       "newer": "This sequence is from a newer Ori Studio, so it opens read-only."
     },
     "refusal": {
+      "alreadyCreased": {
+        "text": "The layers you chose already have this crease along the line, so the precrease would change nothing. Choose a layer the line crosses too.",
+        "title": "Already creased here"
+      },
       "budget": {
         "text": "Working out how the layers stack took too long here, so it is not known whether this fold fits. Fold fewer layers, or fold it elsewhere.",
         "title": "The search ran out of time"
@@ -595,6 +771,10 @@
         "segment": "The two points are too close together along the line to crease between them. Click two points farther apart, or pinch there instead.",
         "title": "Too short to crease"
       },
+      "flatParent": {
+        "text": "The model lies flat here, so it can’t turn in 3D. Delete this step, or use Rotate or Turn over instead.",
+        "title": "Needs a 3D model"
+      },
       "insideInfeasible": {
         "title": "It cannot go inside"
       },
@@ -602,9 +782,20 @@
         "text": "It would not land on a valid flat model.",
         "title": "This fold cannot be made"
       },
+      "invalidShape": {
+        "text": "It would not land on a shape paper can take."
+      },
       "kindInfeasible": {
         "neither": "Neither kind of reverse fold fits here: no way of stacking the layers lets the tip turn. Move the line, or reverse other flaps.",
         "text": "No way of stacking the layers lets the tip turn this way here. The other kind of reverse fold may fit."
+      },
+      "layerNotCrossed": {
+        "text": "A chosen layer doesn’t cross the line here, so it can’t be creased. Choose only layers the line crosses.",
+        "title": "The line misses a layer"
+      },
+      "layersJoined": {
+        "text": "The line crosses a fold that joins these layers to others, so the crease runs on into them. Choose those layers too.",
+        "title": "More layers would be creased"
       },
       "markOffSheet": {
         "text": "Part of the mark would lie off the sheet. Click its points along the line inside the paper.",
@@ -626,9 +817,25 @@
         "text": "The layer that carries the point to move is not among the layers folding. Include its flap, or fold every layer.",
         "title": "The point would stay put"
       },
+      "nearFlat": {
+        "text": "The paper would lie too near another layer to tell the two apart. Pick an angle further from flat.",
+        "title": "Too close to flat"
+      },
       "nearMiss": {
+        "notInLine": {
+          "text": "The line runs through points of the paper that are not quite in a straight line, so it cannot go through all of them exactly.",
+          "title": "Points not quite in line"
+        },
         "text": "The line passes just beside a point of the paper: too close to fold cleanly, too far to go through it.",
-        "title": "Too close to a point"
+        "title": "Too close to a point",
+        "tooClose": {
+          "text": "The points this line runs through are too close together to set its direction: lined up with them exactly, it would swing past another point of the paper.",
+          "title": "Points too close together"
+        }
+      },
+      "needsUp": {
+        "text": "This fold lays the paper flat somewhere new, and nothing says which side of it should face up.",
+        "title": "Can’t tell which side faces up"
       },
       "noMovingSide": {
         "text": "No paper lies on the side of the line that would move. Swap the moving side, or move the line onto the paper.",
@@ -642,9 +849,24 @@
         "text": "Nothing says which side of the line moves. Pick a point off the line, on the side to move.",
         "title": "Which side moves?"
       },
+      "notClosing": {
+        "text": "At these angles the creases around a point don’t close up, so stiff paper can’t take this shape.",
+        "title": "The creases can’t meet here"
+      },
+      "notHinge": {
+        "text": "That crease doesn’t join this flap to the paper that stays. Pick the flap the crease turns.",
+        "title": "Not this flap’s crease"
+      },
       "nothingStays": {
         "text": "Every layer is on the moving side, so nothing would stay put. Pick a flap to fold.",
         "title": "Everything would move"
+      },
+      "notInPlane": {
+        "text": "That spot is not on the paper being folded. Pick on the paper the line was picked on."
+      },
+      "noTurn": {
+        "text": "This angle doesn’t turn the paper. Pick another angle.",
+        "title": "Nothing to fold"
       },
       "offPaper": {
         "text": "A point or edge the line was located from does not lie on the paper as it is folded now. Locate the line again.",
@@ -653,9 +875,29 @@
       "outsideInfeasible": {
         "title": "It cannot wrap round the outside"
       },
+      "paperHeld": {
+        "text": "This part is still joined along the marked crease, so it can’t fold on this line.",
+        "title": "This part is still joined"
+      },
+      "paperInTheWay": {
+        "text": "The moving paper would pass through other paper. Fold less far, or fold that paper out of the way first.",
+        "title": "Paper is in the way"
+      },
+      "paperThrough": {
+        "text": "No way of stacking the layers keeps the paper from passing through itself here.",
+        "title": "Paper would pass through paper"
+      },
+      "pastFlat": {
+        "text": "A crease would turn beyond folded flat. Fold less far.",
+        "title": "It would fold past flat"
+      },
       "pickAgain": {
         "text": "That spot is not inside a layer on the moving side. Pick inside a layer, away from its creases.",
         "title": "Pick again"
+      },
+      "placedParent": {
+        "text": "Fold or unfold every flap until the model lies flat.",
+        "title": "Needs flat paper"
       },
       "pointsTooClose": {
         "text": "The two points land in the same place on the folded paper, so they make no line. Pick two points farther apart.",
@@ -708,6 +950,14 @@
         "text": "A point of the moving layers would land a hair’s breadth inside another layer’s edge.",
         "title": "A point lands just inside an edge"
       },
+      "squashClearance": {
+        "text": "The flap would cross the marked paper as it opens or closes. Move that paper out of its path.",
+        "title": "The flap needs more room"
+      },
+      "squashPlane": {
+        "text": "Use a flap with a folded hinge on one flat or raised panel.",
+        "title": "Pick a two-layer flap"
+      },
       "stackedTooDeep": {
         "fold": "This fold would stack the layers too deeply for Fold to work out their order, up to {{deepest, number}} on top of each other. Fold fewer layers.",
         "pattern": "This crease pattern stacks its layers too deeply for Fold to work out their order, up to {{deepest, number}} on top of each other. Import a simpler pattern.",
@@ -728,6 +978,10 @@
       "tooSmall": {
         "text": "The fold would leave a crease or a strip of paper thinner than the paper itself.",
         "title": "Too small to fold"
+      },
+      "tuckFlat": {
+        "text": "A tuck lays its paper flat between layers. Fold all the way flat, moving only paper that lies in one plane.",
+        "title": "A tuck folds flat"
       },
       "tuckInfeasible": {
         "none": "No way of stacking the layers puts the flap right against that layer. Tuck fewer flaps, or locate another line.",
@@ -757,6 +1011,15 @@
         "title": "Not that kind of crease"
       }
     },
+    "retry": {
+      "crease": "Click another crease or folded edge to fold along it instead. {{clear}}",
+      "creaseTouch": "Tap another crease or folded edge to fold along it instead, or tap {{cancel}} to start over.",
+      "freeTouch": "Tap {{cancel}} to start over.",
+      "line": "Click another edge or crease to use it instead of the last one. {{clear}}",
+      "lineTouch": "Tap another edge or crease to use it instead of the last one, or tap {{cancel}} to start over.",
+      "point": "Click another point to use it instead of the last one. {{clear}}",
+      "pointTouch": "Tap another point to use it instead of the last one, or tap {{cancel}} to start over."
+    },
     "reverse": {
       "auto": "Automatic",
       "bothFit": "Both kinds fit here: choose which way the tip goes.",
@@ -775,18 +1038,30 @@
     },
     "rotate": {
       "amount": "Amount",
+      "apply": "Apply",
       "degrees": "Exact angle",
       "direction": "Direction",
-      "presetTooltip": "{{fraction}} turn, {{degrees}}°"
+      "frontBack": "Tilt front/back",
+      "frontBackTitle": "Turns the top toward the front (+) or the back (−)",
+      "leftRight": "Tilt left/right",
+      "leftRightTitle": "Turns the top toward the right (+) or the left (−)",
+      "presetTooltip": "{{fraction}} turn, {{degrees}}°",
+      "ringPill": "{{ring}} {{angle}}°",
+      "setUprightTitle": "Take the direction pointing up on screen as the model's up",
+      "spin": "Spin",
+      "spinTitle": "Turns the model about the vertical: counterclockwise from above (+) or clockwise (−)"
     },
     "scopeLabel": "fold",
     "section": {
       "label": "Layers at the fold line, top to bottom",
       "labelWoven": "Layers at the fold line under the pointer, top to bottom",
+      "notCrossed": "The line doesn’t cross this layer here, so it can’t be creased.",
       "row": "Layer {{layer}}, {{flap}}",
       "rowAdded": "Layer {{layer}}, {{flap}}, moves with the fold",
       "rowAddedBeside": "Layer {{layer}}, {{flap}}, moves with the fold, beside layer {{above}}",
       "rowBeside": "Layer {{layer}}, {{flap}}, beside layer {{above}}",
+      "rowLocked": "Layer {{layer}}, {{flap}}, can’t be left out",
+      "rowLockedBeside": "Layer {{layer}}, {{flap}}, beside layer {{above}}, can’t be left out",
       "top": "Top"
     },
     "sink": {
@@ -870,9 +1145,11 @@
       "repeatAxesTouch": "Tap a symmetry axis drawn on the paper, or locate one with Locate line, on either pane.",
       "repeatCommit": "Press Enter to add the repeated folds.",
       "repeatCommitTouch": "Tap {{action}} to add the repeated folds.",
-      "repeatStart": "Choose the first step to repeat. The range ends at the step on screen.",
+      "repeatRange": "Choose the first and last steps to repeat. The repeat is added after the step on screen.",
       "reverseFinish": "Pick which flaps reverse, then press Enter.",
       "reverseFinishTouch": "Pick which flaps reverse, then tap {{action}}.",
+      "rotate3dLook": "Drag empty space to look around it.",
+      "rotate3dTurn": "Drag a ring, or type an angle, to turn the model.",
       "rotateCommit": "Press Enter to add the turn.",
       "rotateCommitTouch": "Tap {{action}} to add the turn.",
       "rotateDirection": "Choose which way it turns.",
@@ -881,6 +1158,7 @@
       "segmentFromTouch": "Tap where the crease starts along the line.",
       "segmentTo": "Click where it ends.",
       "segmentToTouch": "Tap where it ends.",
+      "setAngle": "Set the fold angle.",
       "sinkFinish": "Pick the point, then press Enter.",
       "sinkFinishTouch": "Pick the point, then tap {{action}}.",
       "tuckFinish": "Pick the flaps and the layer to tuck against, then press Enter.",
@@ -890,7 +1168,9 @@
       "unfoldTarget": "Choose the step to return to."
     },
     "tool": {
+      "adjustOrderHelp": "Change which layers lie in front, with no new crease.",
       "closedSinkHelp": "Push a closed point’s tip into a pocket, its layers kept together.",
+      "collapseHelp": "Fold along creases it has or new ones you draw: set each to valley, mountain or auxiliary.",
       "crimpHelp": "Fold a flap in along one line and back out along a second, so its end turns.",
       "divideLine": "Divide line",
       "divideLineHelp": "Mark points that divide an edge or a crease into equal parts.",
@@ -936,7 +1216,8 @@
         "otherWay": "Fold it the other way",
         "precreaseHinge": "Precrease the hinge first",
         "precreaseKite": "Precrease the kite",
-        "resetTarget": "Put the spine onto the hinge"
+        "resetTarget": "Put the spine onto the hinge",
+        "valleyMountain": "Switch to Valley and mountain"
       },
       "help": {
         "petalHinge": "Lift a flap’s lower point along a hinge while its sides fold in along two kite creases.",
@@ -991,7 +1272,19 @@
         "snapOrFreeTouch": "Points snap to corners, crossings, marks and midpoints: turn on Free point to put one anywhere.",
         "squashFlap": "A flap squashes when its two layers are joined only at its hinge and nothing lies on top of it.",
         "swivelPicture": "The creases meet at the dot, the edge lands on the bold line, and the lit paper moves.",
+        "swivelValleyBehindPicture": "The creases meet at the dot. The valley is the dotted crease, on the layer behind; the crease on the layer you see follows from it and the mountain, and the lit paper moves.",
         "swivelValleyMountainPicture": "The creases meet at the dot. The dotted crease is on the layer behind, and follows from the valley and the mountain; the lit paper moves."
+      },
+      "otherEnd": {
+        "action": "Swivel there too",
+        "behindRunsOn": "The crease behind runs on to another folded edge.",
+        "label": "Other end",
+        "mountainRunsOn": "The mountain runs on to another folded edge.",
+        "pickMountainBehind": "The other end: pick its mountain line, from the same point.",
+        "pickMountainShared": "The other end: pick its mountain line, from where the valley meets the other folded edge.",
+        "pickValleyBehind": "The other end: pick its valley line, on the layer you see, from where the crease behind meets the other folded edge.",
+        "pickValleyShared": "The other end: pick its valley line, from where the mountain meets the other folded edge.",
+        "valleyRunsOn": "The valley runs on to another folded edge."
       },
       "refusal": {
         "blocked": {
@@ -1025,8 +1318,11 @@
         },
         "line": {
           "crease": "The hinge crease does not run through every layer below it that folds. Precrease the hinge through every layer, then petal fold.",
+          "creaseNoRoute": "The hinge crease does not run through every layer below it that folds, and precreasing it through every layer would not let it petal fold either. Pick another hinge, or name this one by its two ends.",
           "ends": "The hinge crosses paper of the second layer that folds in beside the kite, and the fold cannot crease that as the flap lifts. Precrease the hinge through every layer, then petal fold.",
-          "titleHinge": "Precrease the hinge first"
+          "endsNoRoute": "The hinge crosses paper of the second layer that folds in beside the kite, and the fold cannot crease that as the flap lifts. Precreasing the hinge through every layer would not let it petal fold either. Pick another hinge.",
+          "titleHinge": "Precrease the hinge first",
+          "titleNoRoute": "The hinge cannot fold here"
         },
         "lineMeeting": {
           "textValleyMountain": "The valley and the mountain meet at a point of a folded edge you can see, away from its ends. Pick two lines that cross there.",
@@ -1036,6 +1332,7 @@
           "hingeOffSpine": "The hinge line must cross the flap’s folded edge, with the end you click on one side of it.",
           "noHinge": "The flap folds over no hinge at either end of its spine, so there is nothing to press it flat against.",
           "noSpine": "These layers are not joined by a single folded edge, so there is no spine to open. A closed flap, joined through folded-in sides, cannot be squashed yet.",
+          "openingOutside": "The flap can’t open between those layers: they are joined somewhere other than its spine and hinge.",
           "singleLayer": "Only one layer lies here. Click a flap of two layers joined along a folded edge.",
           "title": "No flap to squash here",
           "upperNotHinged": "The flap’s top layer is held by its spine alone: pressed flat, its hinge side would lie loose."
@@ -1094,7 +1391,7 @@
           "title": "The edge would stay put"
         },
         "swivelFoldWide": {
-          "text": "On the moving edge’s side the swivel crease meets the folded edge at a right angle or more, which leaves the other layer no room to fold. Pick a line for the edge to land on that turns it further, or another folded edge.",
+          "creaseTwice": "On the moving edge’s side the swivel crease meets the folded edge at a right angle or more, so the edge’s layer has to crease twice, a valley and a mountain, and Edge onto line folds it once. Switch to Valley and mountain and pick the two creases, or pick a line that turns the edge further.",
           "title": "The swivel crease meets the edge too steeply"
         },
         "swivelInsideFree": {
@@ -1144,6 +1441,8 @@
         "takeTouch": "Tap Use as the hinge.",
         "use": "Use as the hinge"
       },
+      "squashOpensOver": "Opens over",
+      "squashOpensUnder": "Opens under",
       "steps": {
         "earChoose": "Choose the layers, or click another region for the hinge crease.",
         "earChooseTouch": "Choose the layers, or tap another region for the hinge crease.",
@@ -1198,6 +1497,12 @@
       "swivelKindCannot": "This kind cannot fold flat here.",
       "swivelOpen": "Open",
       "swivelOpenHelp": "Open swivel: the strip folds up on top",
+      "swivelValley": "Valley on",
+      "swivelValleyBehind": "Layer behind",
+      "swivelValleyBehindHelp": "The valley is the crease on the layer behind the flap; the crease on the layer you see follows",
+      "swivelValleyCannot": "Read on this layer, it cannot fold flat here.",
+      "swivelValleyFront": "Front layer",
+      "swivelValleyFrontHelp": "The valley creases the layer you see; the crease on the layer behind follows",
       "target": "Spine lands on",
       "targetHinge": "The hinge line",
       "targetPoint": "The point clicked",
@@ -1206,6 +1511,7 @@
         "mountainLine": "Mountain line",
         "mountainStep": "Mountain line: {{instruction}}",
         "pickMountain": "Pick the mountain line, from the same point on the folded edge. The crease on the layer behind follows, dotted where it is hidden.",
+        "pickMountainValleyBehind": "Pick the mountain line, from the same point on the folded edge. The valley is the crease on the layer behind, dotted where it is hidden; the crease on the layer you see follows.",
         "pickValley": "Pick the valley line: the flap’s hinge, on the layer you see, from a point on a folded edge into the paper.",
         "pickValleyInside": "Pick the valley line: on the layer you see, from a point on a folded edge into the paper.",
         "takeValley": "Press Enter to take it as the valley.",
@@ -1218,7 +1524,9 @@
     },
     "window": {
       "cancel": "Cancel",
+      "creaseMade": "The crease is made already",
       "finding": "Finding the layers at the line…",
+      "insertAnyway": "Insert anyway",
       "instructions": "Instructions",
       "kind": "Fold",
       "label": "Fold tool options",
@@ -1227,10 +1535,18 @@
       "layersHelpTouch": "Tap a layer to include or exclude its flap. Brackets show where a fold joins two layers.",
       "layersHelpWoven": "These layers weave through each other, so the stack shown is the one under the pointer. Click a layer to include or exclude its flap.",
       "layersHelpWovenTouch": "These layers weave through each other, so the stack shown is the one where you last touched the line. Tap a layer to include or exclude its flap.",
+      "layersJoined": "Layers {{layers, list}} are joined by a fold the line crosses, so they crease together.",
       "layersMoving_one": "{{moving}} of {{count}} layer moving",
       "layersMoving_other": "{{moving}} of {{count}} layers moving",
       "lineMode": "Locate line",
       "movingSide": "Moving side",
+      "precreaseLayersFlatOnly": "Creasing only the layers you pick needs flat paper. On a 3D model, each pick creases its whole flap.",
+      "precreaseLayersHelp": "Click layers to crease only them. Layers a bracket joins on the line are creased together.",
+      "precreaseLayersHelpTouch": "Tap layers to crease only them. Layers a bracket joins on the line are creased together.",
+      "precreaseLayersHelpWoven": "These layers weave through each other, so the stack shown is the one under the pointer. Click layers to crease only them.",
+      "precreaseLayersHelpWovenTouch": "These layers weave through each other, so the stack shown is the one where you last touched the line. Tap layers to crease only them.",
+      "refolding": "Refolding {{done}} of {{total}}",
+      "refoldingShort": "Refolding…",
       "settings_one": "{{count}} setting",
       "settings_other": "{{count}} settings",
       "snapFreeLine": "Snap to points",

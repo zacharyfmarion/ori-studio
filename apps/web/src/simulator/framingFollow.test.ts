@@ -38,7 +38,10 @@ describe('followFraming', () => {
 
     // A pull swinging a flap out: the shape changes, the camera does not.
     for (const now of [100, 400, 2000]) {
-      expect(followFraming(follow, now, tracked.measure, true)).toEqual({ framing: FLAT, arrived: true });
+      expect(followFraming(follow, now, tracked.measure, true)).toEqual({
+        framing: FLAT,
+        arrived: true,
+      });
     }
     expect(tracked.measures()).toBe(1);
 

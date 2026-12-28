@@ -16,9 +16,21 @@ vi.mock('../../analytics', async (importOriginal) => ({
 const RELEASE = {
   tag_name: 'v0.4.0',
   assets: [
-    { name: 'Ori.Studio_0.4.0_aarch64.dmg', browser_download_url: 'https://example.test/arm.dmg', size: 36432845 },
-    { name: 'Ori.Studio_0.4.0_x64.dmg', browser_download_url: 'https://example.test/intel.dmg', size: 28710658 },
-    { name: 'Ori.Studio_0.4.0_x64-setup.exe', browser_download_url: 'https://example.test/setup.exe', size: 26522343 },
+    {
+      name: 'Ori.Studio_0.4.0_aarch64.dmg',
+      browser_download_url: 'https://example.test/arm.dmg',
+      size: 36432845,
+    },
+    {
+      name: 'Ori.Studio_0.4.0_x64.dmg',
+      browser_download_url: 'https://example.test/intel.dmg',
+      size: 28710658,
+    },
+    {
+      name: 'Ori.Studio_0.4.0_x64-setup.exe',
+      browser_download_url: 'https://example.test/setup.exe',
+      size: 26522343,
+    },
   ],
 };
 
@@ -128,7 +140,8 @@ describe('DesktopDownloadButton', () => {
     // An iPad, which reports itself as a Mac but must not be offered a DMG.
     vi.stubGlobal('navigator', {
       platform: 'MacIntel',
-      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/26.2 Safari/605.1.15',
+      userAgent:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/26.2 Safari/605.1.15',
       maxTouchPoints: 5,
     });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => RELEASE }));
@@ -151,7 +164,10 @@ describe('DesktopDownloadButton', () => {
 
       click();
 
-      expect(trackDesktopDownload).toHaveBeenCalledWith({ build: 'macos-arm64', surface: 'landing' });
+      expect(trackDesktopDownload).toHaveBeenCalledWith({
+        build: 'macos-arm64',
+        surface: 'landing',
+      });
     });
 
     it('reports a failed lookup as release_unresolved', async () => {
@@ -173,7 +189,8 @@ describe('DesktopDownloadButton', () => {
       // outages on the dashboard.
       vi.stubGlobal('navigator', {
         platform: 'MacIntel',
-        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/26.2 Safari/605.1.15',
+        userAgent:
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/26.2 Safari/605.1.15',
         maxTouchPoints: 5,
       });
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => RELEASE }));

@@ -39,7 +39,10 @@ describe('start actions', () => {
     });
     useWorkspaceStore.setState({ createNewCreasePattern });
 
-    await expect(createCreasePatternFromStart()).resolves.toEqual({ kind: 'navigate', path: '/edit' });
+    await expect(createCreasePatternFromStart()).resolves.toEqual({
+      kind: 'navigate',
+      path: '/edit',
+    });
     expect(createNewCreasePattern).toHaveBeenCalledOnce();
   });
 
@@ -71,12 +74,20 @@ describe('start actions', () => {
       createNewCreasePattern: vi.fn(async () => undefined),
     });
 
-    await expect(createCreasePatternFromStart()).resolves.toEqual({ kind: 'navigate', path: '/edit' });
+    await expect(createCreasePatternFromStart()).resolves.toEqual({
+      kind: 'navigate',
+      path: '/edit',
+    });
   });
 
   it('stop at an engine that failed to boot', async () => {
     const createNewCreasePattern = vi.fn(async () => undefined);
-    useWorkspaceStore.setState({ engineReady: false, status: 'error', error: failure, createNewCreasePattern });
+    useWorkspaceStore.setState({
+      engineReady: false,
+      status: 'error',
+      error: failure,
+      createNewCreasePattern,
+    });
 
     await expect(createCreasePatternFromStart()).resolves.toEqual({
       kind: 'error',
@@ -100,7 +111,9 @@ describe('start actions', () => {
       kind: 'navigate',
       path: '/edit',
     });
-    await expect(service!.openTextFile({ title: 'ignored', extensions: [] })).resolves.toEqual(picked);
+    await expect(service!.openTextFile({ title: 'ignored', extensions: [] })).resolves.toEqual(
+      picked
+    );
   });
 
   it('stay put when the pick was cancelled', async () => {
@@ -112,13 +125,23 @@ describe('start actions', () => {
 
 describe('resetForStartScreen', () => {
   it('clears what a discarded session left behind', () => {
-    useWorkspaceStore.setState({ dirty: true, status: 'error', error: failure, projectMessage: 'Saved' });
+    useWorkspaceStore.setState({
+      dirty: true,
+      status: 'error',
+      error: failure,
+      projectMessage: 'Saved',
+    });
     useLayoutStore.getState().setActiveWorkspace('edit');
 
     resetForStartScreen();
 
     const state = useWorkspaceStore.getState();
-    expect(state).toMatchObject({ dirty: false, error: null, projectMessage: null, status: 'ready' });
+    expect(state).toMatchObject({
+      dirty: false,
+      error: null,
+      projectMessage: null,
+      status: 'ready',
+    });
     expect(useLayoutStore.getState().activeWorkspace).toBe('design');
   });
 });

@@ -26,7 +26,10 @@ import { craneStep } from './zoom.fixtures';
  * the faces it hides; the faces keep every one), as the whole-file budget
  * allows.
  */
-const captures = imprints.captures as Record<string, { sceneJson: string; paperFaces: string; spread: unknown }>;
+const captures = imprints.captures as Record<
+  string,
+  { sceneJson: string; paperFaces: string; spread: unknown }
+>;
 const keys = Object.keys(captures);
 
 /** Bytes as the project file writes a string: JSON-escaped, UTF-8. */
@@ -36,7 +39,9 @@ const inFile = (text: string) => new TextEncoder().encode(JSON.stringify(text)).
 const written = (faces: boolean) => {
   const steps = keys.map((key) => craneStep(key, { faces }));
   const diagram = insertSteps(createDiagram({ title: 'Crane' }), steps, 0);
-  return new TextEncoder().encode(JSON.stringify({ workspace: { diagram: writeDiagram(diagram) } }, null, 2)).length;
+  return new TextEncoder().encode(
+    JSON.stringify({ workspace: { diagram: writeDiagram(diagram) } }, null, 2)
+  ).length;
 };
 
 describe('the faces’ size budget: the file grows by its faces’ compact strings, one per flat step', () => {
@@ -50,7 +55,9 @@ describe('the faces’ size budget: the file grows by its faces’ compact strin
 
   it('costs the same however the picture is spread: the faces are the fold’s', () => {
     for (const fold of ['S', 'C', 'R21']) {
-      const sizes = ['none', 'affine', 'depth'].map((spread) => inFile(captures[`${fold}.${spread}`]!.paperFaces));
+      const sizes = ['none', 'affine', 'depth'].map((spread) =>
+        inFile(captures[`${fold}.${spread}`]!.paperFaces)
+      );
       expect(new Set(sizes).size, fold).toBe(1);
     }
   });
@@ -58,7 +65,13 @@ describe('the faces’ size budget: the file grows by its faces’ compact strin
   it('reports each capture’s faces against its scene, as the file writes them (16c: 0.24–0.26 spread, 1.35–1.45 not)', () => {
     const rows = keys.map((key) => {
       const { sceneJson, paperFaces, spread } = captures[key]!;
-      return { key, spread: spread !== null, faces: inFile(paperFaces), scene: inFile(sceneJson), ratio: inFile(paperFaces) / inFile(sceneJson) };
+      return {
+        key,
+        spread: spread !== null,
+        faces: inFile(paperFaces),
+        scene: inFile(sceneJson),
+        ratio: inFile(paperFaces) / inFile(sceneJson),
+      };
     });
     console.log(
       `paperFaces / sceneJson, as the file writes them: ${rows.map((row) => `${row.key} ${row.faces}/${row.scene} = ${row.ratio.toFixed(3)}`).join('; ')}`

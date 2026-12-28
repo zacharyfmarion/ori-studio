@@ -1,0 +1,88 @@
+.feature {
+  display: grid;
+  grid-template-columns: minmax(0, 0.83fr) minmax(0, 1.52fr);
+  align-items: center;
+  gap: clamp(28px, 5vw, 72px);
+  padding-block: clamp(38px, 5vw, 72px);
+}
+
+.feature + .feature {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.feature:first-of-type {
+  padding-top: 8px;
+}
+
+.feature:last-of-type {
+  padding-bottom: 0;
+}
+
+.feature[data-reverse] {
+  grid-template-columns: minmax(0, 1.52fr) minmax(0, 0.83fr);
+}
+
+.feature[data-reverse] .copy {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.feature[data-reverse] .media {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+/*
+ * The words over the picture, for a capture of the whole window: at half the page its
+ * panes are too small to read, and the point of showing the window is that they can be.
+ */
+.feature[data-layout='stacked'] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(20px, 2.6vw, 32px);
+}
+
+.feature[data-layout='stacked'] .copy p {
+  max-width: 62ch;
+}
+
+.media {
+  min-width: 0;
+}
+
+/*
+ * A step below the section's heading. They were the same size, so "Diagram
+ * editor features" and the five things under it read as six of a kind.
+ */
+.copy h3 {
+  margin: 0;
+  font-size: clamp(1.45rem, 2.5vw, 1.95rem);
+  font-weight: 740;
+  letter-spacing: -0.02em;
+  line-height: 1.14;
+  text-wrap: balance;
+}
+
+.copy p {
+  margin: 14px 0 0;
+  color: var(--text-secondary);
+  font-weight: 500;
+  line-height: 1.65;
+}
+
+@media (max-width: 720px) {
+  .feature,
+  .feature[data-reverse] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+
+  .feature[data-reverse] .copy,
+  .feature[data-reverse] .media {
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .copy p {
+    margin-top: 10px;
+  }
+}

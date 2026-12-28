@@ -90,7 +90,11 @@ describe('resolvePaperStyle', () => {
   });
 
   it('produces the simulator’s numbers for the defaults', () => {
-    const settings = resolvePaperStyle(DEFAULT_PAPER_STYLE, PAPER_STYLE_POLICIES.simulator, OPTIONS);
+    const settings = resolvePaperStyle(
+      DEFAULT_PAPER_STYLE,
+      PAPER_STYLE_POLICIES.simulator,
+      OPTIONS
+    );
     // Re-pinned for X14: every line used to draw at the folds' 1.1 px. The
     // edge is its own pen now, 0.9 pt, and the folds are their own pens,
     // both 0.825 pt.
@@ -168,7 +172,10 @@ describe('resolvePaperStyle', () => {
     expect(settings.mountainColor).toEqual(settings.borderColor);
     expect(settings.valleyColor).toEqual(settings.borderColor);
     // At dpr 2 the runs double with the width.
-    const retina = resolvePaperStyle(dashed, PAPER_STYLE_POLICIES.simulator, { ...OPTIONS, dpr: 2 });
+    const retina = resolvePaperStyle(dashed, PAPER_STYLE_POLICIES.simulator, {
+      ...OPTIONS,
+      dpr: 2,
+    });
     expect(retina.creaseDash!.valley).toEqual(
       ORIEDITA_DASH_VALLEY.map((run) => expect.closeTo(run * 2, 9))
     );
@@ -284,7 +291,9 @@ describe('resolvePaperStyle', () => {
       expect(settings.showAux, surface).toBe(true);
       expect(settings.auxColor, surface).toEqual([0, 1, 0]);
       expect(settings.auxWidthPx, surface).toBeCloseTo(0.5, 12);
-      expect(settings.creaseDash?.aux, surface).toEqual([0.5, 1].map((run) => expect.closeTo(run, 9)));
+      expect(settings.creaseDash?.aux, surface).toEqual(
+        [0.5, 1].map((run) => expect.closeTo(run, 9))
+      );
       expect(settings.erode, surface).toBe(0.02);
     }
     const hidden = resolvePaperStyle(
@@ -305,9 +314,9 @@ describe('resolvePaperStyle', () => {
         pen: { ...DEFAULT_PAPER_STYLE.auxCreases.pen, width: 0.1 },
       },
     };
-    expect(
-      resolvePaperStyle(hairline, PAPER_STYLE_POLICIES.simulator, OPTIONS).auxWidthPx
-    ).toBe(0.5);
+    expect(resolvePaperStyle(hairline, PAPER_STYLE_POLICIES.simulator, OPTIONS).auxWidthPx).toBe(
+      0.5
+    );
   });
 
   it('crosses erode as a fraction of the sheet, not as pixels', () => {
@@ -326,22 +335,31 @@ describe('resolvePaperStyle', () => {
   });
 
   it('honours a switched-off light on a lit surface', () => {
-    const dark = { ...DEFAULT_PAPER_STYLE, light: { ...DEFAULT_PAPER_STYLE.light, enabled: false } };
-    expect(resolvePaperStyle(dark, PAPER_STYLE_POLICIES['folded-3d'], OPTIONS).lighting).toBe(false);
+    const dark = {
+      ...DEFAULT_PAPER_STYLE,
+      light: { ...DEFAULT_PAPER_STYLE.light, enabled: false },
+    };
+    expect(resolvePaperStyle(dark, PAPER_STYLE_POLICIES['folded-3d'], OPTIONS).lighting).toBe(
+      false
+    );
     expect(resolvePaperStyle(dark, PAPER_STYLE_POLICIES.simulator, OPTIONS).lighting).toBe(false);
   });
 
   it('passes the surface options through', () => {
-    const settings = resolvePaperStyle(DEFAULT_PAPER_STYLE, PAPER_STYLE_POLICIES['inline-simulation'], {
-      ...OPTIONS,
-      backgroundAlpha: 0,
-      faceAlpha: 0.48,
-      colorMode: 'strain',
-      showFaces: false,
-      showEdges: false,
-      creaseWidthReferenceEdge: 320,
-      creaseWidthShrinkExponent: 0.5,
-    });
+    const settings = resolvePaperStyle(
+      DEFAULT_PAPER_STYLE,
+      PAPER_STYLE_POLICIES['inline-simulation'],
+      {
+        ...OPTIONS,
+        backgroundAlpha: 0,
+        faceAlpha: 0.48,
+        colorMode: 'strain',
+        showFaces: false,
+        showEdges: false,
+        creaseWidthReferenceEdge: 320,
+        creaseWidthShrinkExponent: 0.5,
+      }
+    );
     expect(settings.backgroundAlpha).toBe(0);
     expect(settings.faceAlpha).toBe(0.48);
     expect(settings.colorMode).toBe('strain');
@@ -419,7 +437,12 @@ describe('applyPaperStylePolicy', () => {
     for (const field of ['mountainDiagramCreases', 'valleyDiagramCreases'] as const) {
       expect(PAPER_STYLE_POLICIES.references.applies).toContain(field);
       expect(PAPER_STYLE_POLICIES.fold.applies).toContain(field);
-      for (const surface of ['simulator', 'inline-simulation', 'folded-3d', 'folded-flat'] as const) {
+      for (const surface of [
+        'simulator',
+        'inline-simulation',
+        'folded-3d',
+        'folded-flat',
+      ] as const) {
         expect(PAPER_STYLE_POLICIES[surface].applies, `${surface} ${field}`).not.toContain(field);
       }
     }
@@ -427,9 +450,9 @@ describe('applyPaperStylePolicy', () => {
       ...DEFAULT_PAPER_STYLE,
       valleyDiagramCreases: { width: 2, color: '#00ff00', dash: null, cap: 'round' },
     };
-    expect(applyPaperStylePolicy(pinned, PAPER_STYLE_POLICIES.references).valleyDiagramCreases).toEqual(
-      pinned.valleyDiagramCreases
-    );
+    expect(
+      applyPaperStylePolicy(pinned, PAPER_STYLE_POLICIES.references).valleyDiagramCreases
+    ).toEqual(pinned.valleyDiagramCreases);
   });
 
   it('reads a Fold step as References reads one, field for field', () => {
@@ -468,7 +491,10 @@ describe('surfacePaperStyle', () => {
   // Re-pinned for X14: every pen used to take the mountain pen's width, the
   // one width the screen could draw; the screen draws each pen's own now.
   it('draws every simulator pen as it is, width included', () => {
-    for (const policy of [PAPER_STYLE_POLICIES.simulator, PAPER_STYLE_POLICIES['inline-simulation']]) {
+    for (const policy of [
+      PAPER_STYLE_POLICIES.simulator,
+      PAPER_STYLE_POLICIES['inline-simulation'],
+    ]) {
       const seen = surfacePaperStyle(style, policy);
       expect(seen.edges, policy.surface).toEqual(style.edges);
       expect(seen.mountainFolds, policy.surface).toEqual(style.mountainFolds);
@@ -534,7 +560,10 @@ describe('surfacePaperStyle', () => {
     // pen's width. The folds are the edge pen's colour, dash and cap at the
     // average of the fold widths, (3 + 0.5) / 2; the edge is left alone.
     const asEdges = { ...style, foldsAsEdges: true };
-    for (const policy of [PAPER_STYLE_POLICIES.simulator, PAPER_STYLE_POLICIES['inline-simulation']]) {
+    for (const policy of [
+      PAPER_STYLE_POLICIES.simulator,
+      PAPER_STYLE_POLICIES['inline-simulation'],
+    ]) {
       const seen = surfacePaperStyle(asEdges, policy);
       const fold = { ...style.edges, width: 1.75 };
       expect(seen.edges, policy.surface).toEqual(style.edges);

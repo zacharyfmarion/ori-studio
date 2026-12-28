@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EditingContext } from '../workspaces/editingContext';
+import { registerModalHistory, registerModalShortcuts } from '../keyboard/dialogShortcuts';
 import {
   registerCpActionShortcutExecutor,
   registerViewportShortcutExecutor,
 } from '../keyboard/shortcutRuntime';
 import type { ShortcutDefaultsSource, ShortcutOverrides } from '../keyboard/shortcuts';
+import { modalShortcuts } from '../test/modalShortcuts';
 import { handleAppKeyDown, installAppKeyboardListener } from './appKeyboard';
 import { createSampleProject, type Selection } from './sampleProject';
 import { selectEverything } from './selection';
@@ -78,10 +80,9 @@ describe('app keyboard shortcuts', () => {
     // Escape. A viewport that answers nothing declines and the chord moves on.
     const viewport = vi.fn(() => true);
     cleanups.push(registerViewportShortcutExecutor('crease-pattern', viewport));
-    const actions = createActions(
-      selectEverything(createSampleProject()),
-      { activeEditingContext: 'crease-pattern' }
-    );
+    const actions = createActions(selectEverything(createSampleProject()), {
+      activeEditingContext: 'crease-pattern',
+    });
     const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
 
     expect(handleAppKeyDown(event, actions)).toBe(true);
@@ -193,7 +194,10 @@ describe('app keyboard shortcuts', () => {
   it('acts on nothing while a command dialog is open', () => {
     // The dialog is modal: Delete behind "Discard unsaved changes?" must not
     // delete, and Escape belongs to the dialog's own listener.
-    const actions = { ...createActions(selectEverything(createSampleProject())), isCommandDialogOpen: () => true };
+    const actions = {
+      ...createActions(selectEverything(createSampleProject())),
+      isCommandDialogOpen: () => true,
+    };
     for (const key of ['Delete', 'Escape', 'ArrowLeft']) {
       const event = new KeyboardEvent('keydown', { key, cancelable: true });
       expect(handleAppKeyDown(event, actions), key).toBe(false);
@@ -216,10 +220,16 @@ describe('app keyboard shortcuts', () => {
     document.body.append(outside);
     cleanups.push(() => outside.remove());
     const actions = createActions(selectEverything(createSampleProject()));
-    for (const key of ['Delete', 'Backspace', 'Escape']) {
-      const event = new KeyboardEvent('keydown', { key, cancelable: true, bubbles: true });
+    for (const init of [
+      { key: 'Delete' },
+      { key: 'Backspace' },
+      { key: 'Escape' },
+      { key: 'z', metaKey: true },
+    ]) {
+      const event = new KeyboardEvent('keydown', { ...init, cancelable: true, bubbles: true });
       Object.defineProperty(event, 'target', { value: outside });
-      expect(handleAppKeyDown(event, actions), key).toBe(false);
+      expect(handleAppKeyDown(event, actions), init.key).toBe(false);
+      expect(event.defaultPrevented, init.key).toBe(false);
     }
     expect(actions.handleMenuAction).not.toHaveBeenCalled();
     expect(actions.selectNone).not.toHaveBeenCalled();
@@ -440,7 +450,9 @@ describe('app keyboard — an open layer owns the keys aimed at it', () => {
     cleanups.push(() => document.removeEventListener('keydown', layer, true));
 
     // Focus sits on the menu itself right after a right-click opens it.
-    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    menu.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    );
 
     expect(dismiss).toHaveBeenCalledOnce();
     expect(viewport).not.toHaveBeenCalled();
@@ -512,6 +524,137 @@ describe('app keyboard — an open layer owns the keys aimed at it', () => {
   });
 });
 
+/**
+ * A barrier dialog that keeps a history of its own (`registerModalHistory`),
+ * through the app's one capture listener: no listener of the dialog's own.
+ */
+describe('app keyboard — a dialog with a history of its own', () => {
+  function openDialog(): HTMLElement {
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('data-shortcut-barrier', '');
+    const surface = dialog.appendChild(document.createElement('div'));
+    surface.setAttribute('role', 'document');
+    surface.tabIndex = -1;
+    document.body.append(dialog);
+    cleanups.push(() => dialog.remove());
+    return dialog;
+  }
+
+  function withHistory(dialog: HTMLElement): void {
+    cleanups.push(
+      registerModalHistory(dialog, {
+        undo: vi.fn(),
+        redo: vi.fn(),
+        canUndo: () => true,
+        canRedo: () => true,
+      })
+    );
+  }
+
+  function listen(overrides?: ShortcutOverrides) {
+    const actions = {
+      ...createActions(selectEverything(createSampleProject()), {
+        activeEditingContext: 'crease-pattern',
+      }),
+      getShortcutOverrides: () => overrides ?? {},
+    };
+    cleanups.push(installAppKeyboardListener(actions));
+    return actions;
+  }
+
+  function press(target: HTMLElement, init: KeyboardEventInit): KeyboardEvent {
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+    target.dispatchEvent(event);
+    return event;
+  }
+
+  const surfaceOf = (dialog: HTMLElement) =>
+    dialog.querySelector('[role="document"]') as HTMLElement;
+
+  it('sends ⌘Z and ⇧⌘Z from inside it to the menus’ Undo and Redo, and nothing else', () => {
+    const dialog = openDialog();
+    withHistory(dialog);
+    const actions = listen();
+
+    expect(press(surfaceOf(dialog), { key: 'z', metaKey: true }).defaultPrevented).toBe(true);
+    expect(
+      press(surfaceOf(dialog), { key: 'Z', metaKey: true, shiftKey: true }).defaultPrevented
+    ).toBe(true);
+    for (const init of [{ key: 'Delete' }, { key: 'Escape' }, { key: 's', metaKey: true }]) {
+      expect(press(surfaceOf(dialog), init).defaultPrevented, init.key).toBe(false);
+    }
+    expect(actions.handleMenuAction.mock.calls).toEqual([['edit.undo'], ['edit.redo']]);
+    expect(actions.selectNone).not.toHaveBeenCalled();
+  });
+
+  it('follows a chord the user added to Undo', () => {
+    const dialog = openDialog();
+    withHistory(dialog);
+    const actions = listen({ 'edit.undo': [{ primary: true, alt: true, key: 'z' }] });
+
+    expect(
+      press(surfaceOf(dialog), { key: 'z', metaKey: true, altKey: true }).defaultPrevented
+    ).toBe(true);
+    expect(actions.handleMenuAction).toHaveBeenCalledWith('edit.undo');
+  });
+
+  it('leaves a text field inside it its own undo', () => {
+    const dialog = openDialog();
+    withHistory(dialog);
+    const actions = listen();
+    const field = dialog.appendChild(document.createElement('input'));
+    field.focus();
+
+    expect(press(field, { key: 'z', metaKey: true }).defaultPrevented).toBe(false);
+    expect(press(field, { key: 'Z', metaKey: true, shiftKey: true }).defaultPrevented).toBe(false);
+    expect(actions.handleMenuAction).not.toHaveBeenCalled();
+  });
+
+  it('gives ⌘Z to nothing while a dialog with no history is open over it', () => {
+    const dialog = openDialog();
+    withHistory(dialog);
+    const over = openDialog();
+    const actions = listen();
+
+    expect(press(surfaceOf(over), { key: 'z', metaKey: true }).defaultPrevented).toBe(false);
+    expect(actions.handleMenuAction).not.toHaveBeenCalled();
+  });
+
+  it('gives one that edits a crease pattern Edit’s keys, and the crease pattern behind it none', () => {
+    const behind = vi.fn(() => true);
+    cleanups.push(registerCpActionShortcutExecutor(behind));
+    cleanups.push(registerViewportShortcutExecutor('crease-pattern', behind));
+    const dialog = openDialog();
+    const shortcuts = { cpAction: vi.fn(), viewport: vi.fn(() => true) };
+    cleanups.push(registerModalShortcuts(dialog, modalShortcuts(shortcuts)));
+    const field = dialog.appendChild(document.createElement('input'));
+    const actions = listen();
+
+    press(surfaceOf(dialog), { key: 'z' });
+    press(document.body, { key: '6' });
+    press(field, { key: 's', metaKey: true });
+    expect(press(field, { key: 'z' }).defaultPrevented).toBe(false);
+
+    expect(shortcuts.cpAction.mock.calls).toEqual([['cp.action.draw-crease']]);
+    expect(shortcuts.viewport.mock.calls).toEqual([['viewport.zoomIn']]);
+    expect(actions.handleMenuAction.mock.calls).toEqual([['file.save']]);
+    expect(behind).not.toHaveBeenCalled();
+  });
+
+  it('leaves the workspace its keys once the dialog is gone', () => {
+    const dialog = openDialog();
+    withHistory(dialog);
+    dialog.remove();
+    const actions = listen();
+
+    expect(press(document.body, { key: 'z', metaKey: true }).defaultPrevented).toBe(true);
+    expect(press(document.body, { key: 'Delete' }).defaultPrevented).toBe(true);
+    expect(actions.handleMenuAction.mock.calls).toEqual([['edit.undo'], ['edit.delete']]);
+  });
+});
+
 describe('the defaults source reaches a real keypress', () => {
   // The one path a keypress actually takes. Everything else — the Settings list,
   // the "Default" column, the native menu — reads the source through its own
@@ -557,7 +700,10 @@ describe('on a site page', () => {
     new KeyboardEvent('keydown', { key: 'c', metaKey: true, cancelable: true });
 
   it('claims nothing, so the browser’s own copy runs', () => {
-    const actions = { ...createActions(selectEverything(createSampleProject())), isReadingSitePage: () => true };
+    const actions = {
+      ...createActions(selectEverything(createSampleProject())),
+      isReadingSitePage: () => true,
+    };
     const event = copyChord();
 
     expect(handleAppKeyDown(event, actions)).toBe(false);
@@ -565,7 +711,10 @@ describe('on a site page', () => {
   });
 
   it('does not even take Escape, which has no selection to clear there', () => {
-    const actions = { ...createActions(selectEverything(createSampleProject())), isReadingSitePage: () => true };
+    const actions = {
+      ...createActions(selectEverything(createSampleProject())),
+      isReadingSitePage: () => true,
+    };
     const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
 
     expect(handleAppKeyDown(event, actions)).toBe(false);
@@ -573,7 +722,10 @@ describe('on a site page', () => {
   });
 
   it('still claims Escape in a workspace, which is the case it exists for', () => {
-    const actions = { ...createActions(selectEverything(createSampleProject())), isReadingSitePage: () => false };
+    const actions = {
+      ...createActions(selectEverything(createSampleProject())),
+      isReadingSitePage: () => false,
+    };
     const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
 
     expect(handleAppKeyDown(event, actions)).toBe(true);
@@ -599,7 +751,11 @@ describe('in a focused form control', () => {
     ['a select', () => document.createElement('select')],
   ];
 
-  function focusIn(control: HTMLElement, overrides?: ShortcutOverrides, activeEditingContext: EditingContext = 'simulate') {
+  function focusIn(
+    control: HTMLElement,
+    overrides?: ShortcutOverrides,
+    activeEditingContext: EditingContext = 'simulate'
+  ) {
     const actions = {
       ...createActions(selectEverything(createSampleProject()), { activeEditingContext }),
       getShortcutOverrides: () => overrides ?? {},
@@ -623,7 +779,9 @@ describe('in a focused form control', () => {
       const actions = focusIn(control);
 
       expect(press(control, { key: 's', metaKey: true }).defaultPrevented).toBe(true);
-      expect(press(control, { key: 'S', metaKey: true, shiftKey: true }).defaultPrevented).toBe(true);
+      expect(press(control, { key: 'S', metaKey: true, shiftKey: true }).defaultPrevented).toBe(
+        true
+      );
       expect(actions.handleMenuAction.mock.calls).toEqual([['file.save'], ['file.saveAs']]);
     });
   }
@@ -666,9 +824,15 @@ describe('in a focused form control', () => {
       const actions = focusIn(control, undefined, 'diagram');
 
       expect(press(control, { key: 'z', metaKey: true }).defaultPrevented).toBe(true);
-      expect(press(control, { key: 'Z', metaKey: true, shiftKey: true }).defaultPrevented).toBe(true);
+      expect(press(control, { key: 'Z', metaKey: true, shiftKey: true }).defaultPrevented).toBe(
+        true
+      );
       expect(press(control, { key: 'z', ctrlKey: true }).defaultPrevented).toBe(true);
-      expect(actions.handleMenuAction.mock.calls).toEqual([['edit.undo'], ['edit.redo'], ['edit.undo']]);
+      expect(actions.handleMenuAction.mock.calls).toEqual([
+        ['edit.undo'],
+        ['edit.redo'],
+        ['edit.undo'],
+      ]);
     });
   }
 

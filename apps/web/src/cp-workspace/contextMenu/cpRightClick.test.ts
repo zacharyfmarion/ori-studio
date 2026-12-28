@@ -39,9 +39,9 @@ describe('cpRightClickOutcome', () => {
   });
 
   it('prefers a folded figure over the selection menu', () => {
-    expect(
-      cpRightClickOutcome(state({ figureId: 'figure-1', hasSelection: true }))
-    ).toBe('folded-figure-menu');
+    expect(cpRightClickOutcome(state({ figureId: 'figure-1', hasSelection: true }))).toBe(
+      'folded-figure-menu'
+    );
   });
 
   it('raises a folded figure menu with nothing selected', () => {

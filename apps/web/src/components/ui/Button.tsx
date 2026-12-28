@@ -25,8 +25,7 @@ export const buttonClassName = cva(['ui-button', CONTROL_RADIUS_CLASS].join(' ')
 });
 
 export interface ButtonProps
-  extends ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonClassName> {
+  extends ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonClassName> {
   isActive?: boolean;
 }
 
@@ -45,8 +44,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 Button.displayName = 'Button';
 
 export interface ButtonLinkProps
-  extends AnchorHTMLAttributes<HTMLAnchorElement>,
-    VariantProps<typeof buttonClassName> {}
+  extends AnchorHTMLAttributes<HTMLAnchorElement>, VariantProps<typeof buttonClassName> {}
 
 /**
  * A link that acts as a button, wearing the button's own classes.

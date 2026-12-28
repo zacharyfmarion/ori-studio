@@ -29,7 +29,10 @@ export interface DiagramPrintDependencies {
 
 export const BROWSER_DIAGRAM_PRINT: DiagramPrintDependencies = {
   prepare: (document) =>
-    prepareDiagramPages(document, { fontSource: browserFontSource, subsetter: browserFontSubsetter }),
+    prepareDiagramPages(document, {
+      fontSource: browserFontSource,
+      subsetter: browserFontSubsetter,
+    }),
   print: (request) => printPages(request),
 };
 
@@ -52,7 +55,9 @@ export async function diagramPrintRequest(
  * print is already being prepared; a failure is reported and said, and also
  * false.
  */
-export async function printDiagram(dependencies: DiagramPrintDependencies = BROWSER_DIAGRAM_PRINT): Promise<boolean> {
+export async function printDiagram(
+  dependencies: DiagramPrintDependencies = BROWSER_DIAGRAM_PRINT
+): Promise<boolean> {
   const ui = useDiagramPrintUiStore.getState();
   const document = useWorkspaceStore.getState().diagram;
   if (ui.preparing || !document || stepsOf(document).length === 0) return false;

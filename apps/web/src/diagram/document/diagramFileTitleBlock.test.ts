@@ -28,7 +28,8 @@ import { resolveTitleBlock } from '../pages/titleBlockContent';
 type SavedDiagram = Record<string, unknown> & { titleBlockContent?: Record<string, unknown> };
 const fixture = () => JSON.parse(JSON.stringify(saved)) as SavedDiagram[];
 const read = (index: number) => readDiagram(fixture()[index])!;
-const written = (document: DiagramDocument) => JSON.parse(JSON.stringify(writeDiagram(document))) as Record<string, unknown>;
+const written = (document: DiagramDocument) =>
+  JSON.parse(JSON.stringify(writeDiagram(document))) as Record<string, unknown>;
 
 describe('a diagram saved with a title block', () => {
   it('opens editable, its block on as saved, each part it reads as set', () => {
@@ -52,7 +53,10 @@ describe('a diagram saved with a title block', () => {
     });
     const grid = read(1);
     expect(grid.readOnly).toBe(false);
-    expect(grid.document.page).toMatchObject({ layout: 'grid', titleBlock: { enabled: true, heightShare: 0.33 } });
+    expect(grid.document.page).toMatchObject({
+      layout: 'grid',
+      titleBlock: { enabled: true, heightShare: 0.33 },
+    });
     // The model it has no name for is Auto here: no model said, so the last step with a picture. The credit of a
     // kind it does not know reads empty, and the model's size past its range as the nearest.
     expect(grid.document.titleBlockContent).toEqual({
@@ -87,7 +91,9 @@ describe('a diagram saved with a title block', () => {
     const { document } = read(2);
     const slots = cellSlots(document);
     expect(Object.keys(document.pageArrangements ?? {})).toEqual(['step-lily-1', 'step-lily-8']);
-    expect(slots.signatures).toEqual(Object.values(document.pageArrangements!).map((arrangement) => arrangement.signature));
+    expect(slots.signatures).toEqual(
+      Object.values(document.pageArrangements!).map((arrangement) => arrangement.signature)
+    );
     expect(heldPageArrangements(document, slots)).toEqual(document.pageArrangements);
     const layout = layoutDiagram(document, estimateTextSetter);
     expect(layout.packed).toBeUndefined();
@@ -96,8 +102,14 @@ describe('a diagram saved with a title block', () => {
     const { block } = layout.pages[0]!.titleBlock!.geometry;
     for (const [index, page] of layout.pages.entries()) {
       for (const cell of page.cells) {
-        const [x, y, w, h] = document.pageArrangements![page.cells[0]!.stepId]!.steps[cell.stepId]!.box;
-        expect([cell.cellMm.x, cell.cellMm.y, cell.cellMm.w, cell.cellMm.h], cell.stepId).toEqual([x, y, w, h]);
+        const [x, y, w, h] =
+          document.pageArrangements![page.cells[0]!.stepId]!.steps[cell.stepId]!.box;
+        expect([cell.cellMm.x, cell.cellMm.y, cell.cellMm.w, cell.cellMm.h], cell.stepId).toEqual([
+          x,
+          y,
+          w,
+          h,
+        ]);
         if (index === 0) expect(cell.cellMm.y, cell.stepId).toBeGreaterThan(block.y + block.h);
       }
     }
@@ -105,7 +117,9 @@ describe('a diagram saved with a title block', () => {
 
   it('writes each back exactly, byte for byte', () => {
     fixture().forEach((diagram, index) => {
-      expect(JSON.stringify(written(read(index).document)), String(index)).toBe(JSON.stringify(diagram));
+      expect(JSON.stringify(written(read(index).document)), String(index)).toBe(
+        JSON.stringify(diagram)
+      );
     });
   });
 
@@ -120,23 +134,35 @@ describe('a diagram saved with a title block', () => {
   it('lets go of the newer build’s model, and its asset, once the model is set here; another part set keeps it', () => {
     const { document } = read(1);
     const noted = setTitleBlockContent(document, { note: 'Design: Lang' });
-    expect(written(noted).titleBlockContent).toEqual({ ...fixture()[1]!.titleBlockContent, note: 'Design: Lang' });
+    expect(written(noted).titleBlockContent).toEqual({
+      ...fixture()[1]!.titleBlockContent,
+      note: 'Design: Lang',
+    });
     const chosen = setTitleBlockContent(document, { model: { kind: 'step', stepId: 'step-swan' } });
-    expect(chosen.newer).toEqual({ titleBlockContent: { credits: fixture()[1]!.titleBlockContent!.credits, modelSize: 1.4 } });
+    expect(chosen.newer).toEqual({
+      titleBlockContent: { credits: fixture()[1]!.titleBlockContent!.credits, modelSize: 1.4 },
+    });
     const again = written(chosen);
-    expect(again.titleBlockContent).toEqual({ ...fixture()[1]!.titleBlockContent, model: { kind: 'step', stepId: 'step-swan' } });
+    expect(again.titleBlockContent).toEqual({
+      ...fixture()[1]!.titleBlockContent,
+      model: { kind: 'step', stepId: 'step-swan' },
+    });
     expect(again.assets).toEqual({});
   });
 
   it('lets go of the newer build’s credits and size each as that part is set here, the rest carried', () => {
     const { document } = read(1);
     const credited = setTitleBlockContent(document, { credits: { op: 'remove', at: 1 } });
-    expect((written(credited).titleBlockContent as SavedDiagram['titleBlockContent'])!.credits).toEqual([
+    expect(
+      (written(credited).titleBlockContent as SavedDiagram['titleBlockContent'])!.credits
+    ).toEqual([
       { label: 'Author', value: 'Traditional' },
       { label: 'Steps', value: { kind: 'step-count' } },
     ]);
     const sized = setTitleBlockContent(credited, { modelSize: 'default' });
-    expect(sized.newer).toEqual({ titleBlockContent: { model: fixture()[1]!.titleBlockContent!.model } });
+    expect(sized.newer).toEqual({
+      titleBlockContent: { model: fixture()[1]!.titleBlockContent!.model },
+    });
     expect(written(sized).titleBlockContent).not.toHaveProperty('modelSize');
   });
 
@@ -152,12 +178,19 @@ describe('a diagram saved with a title block', () => {
     expect(readDiagram(written(coloured))!.document.titleBlockContent?.bandColor).toBe('#2a4d8f');
     // Lenient: a value that is no `#rrggbb` colour reads as none, the band on the paper's colour, carried nowhere.
     for (const bad of ['pink', '#abc', 42, null, { r: 1 }]) {
-      const opened = readDiagram({ ...written(coloured), titleBlockContent: { ...content, bandColor: bad } })!.document;
+      const opened = readDiagram({
+        ...written(coloured),
+        titleBlockContent: { ...content, bandColor: bad },
+      })!.document;
       expect(opened.titleBlockContent?.bandColor, JSON.stringify(bad)).toBeUndefined();
-      expect(opened.newer?.titleBlockContent ?? {}, JSON.stringify(bad)).not.toHaveProperty('bandColor');
+      expect(opened.newer?.titleBlockContent ?? {}, JSON.stringify(bad)).not.toHaveProperty(
+        'bandColor'
+      );
       expect(resolveTitleBlock(opened).bandColor).toBeUndefined();
     }
     // Reset: back on the paper's colour, written as none.
-    expect(written(setTitleBlockContent(coloured, { bandColor: 'paper' })).titleBlockContent).not.toHaveProperty('bandColor');
+    expect(
+      written(setTitleBlockContent(coloured, { bandColor: 'paper' })).titleBlockContent
+    ).not.toHaveProperty('bandColor');
   });
 });

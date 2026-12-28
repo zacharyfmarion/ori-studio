@@ -14,7 +14,12 @@ import type { DiagramAnnotationKind } from '../document/diagramDocument';
 export type DiagramLineType = 'valley' | 'mountain' | 'hidden' | 'solid';
 
 /** The types, in the order every surface offers them: as Edit's rail offers mountain and valley, a diagram's valley first. */
-export const DIAGRAM_LINE_TYPES: readonly DiagramLineType[] = ['valley', 'mountain', 'hidden', 'solid'];
+export const DIAGRAM_LINE_TYPES: readonly DiagramLineType[] = [
+  'valley',
+  'mountain',
+  'hidden',
+  'solid',
+];
 
 /** The type a new line is drawn in until another is chosen. */
 export const DEFAULT_DIAGRAM_LINE_TYPE: DiagramLineType = 'valley';
@@ -39,7 +44,12 @@ export function lineKindOf(type: DiagramLineType): DiagramLineKind {
 }
 
 export function isLineKind(kind: DiagramAnnotationKind): kind is DiagramLineKind {
-  return kind === 'valley-line' || kind === 'mountain-line' || kind === 'hidden-line' || kind === 'solid-line';
+  return (
+    kind === 'valley-line' ||
+    kind === 'mountain-line' ||
+    kind === 'hidden-line' ||
+    kind === 'solid-line'
+  );
 }
 
 /** A line's type; null for any other kind. */

@@ -3,7 +3,10 @@ import { ANALYTICS_EVENTS, bucketCount, cpDetectScoreBucket } from '../../analyt
 import { reportError } from '../../monitoring';
 import { cpDetectAvailableHere } from '../../lib/workspaceCapabilities';
 import { useSettingsStore } from '../../store/settingsStore';
-import { getCpDetectClient, whileCpDetectClientAlive } from '../../store/workspaceStore/cpDetectRuntime';
+import {
+  getCpDetectClient,
+  whileCpDetectClientAlive,
+} from '../../store/workspaceStore/cpDetectRuntime';
 import { useCpDetectSuggestionStore } from './cpDetectSuggestionStore';
 
 /**
@@ -90,7 +93,9 @@ let warmed = false;
  * canvas, so the gate answers with the drop rather than a cold start later.
  * Once per session, and never at app start: most sessions never need it.
  */
-export function warmCpDetectClient(deps: Pick<SuggestionDeps, 'available' | 'enabled'> = defaultDeps): void {
+export function warmCpDetectClient(
+  deps: Pick<SuggestionDeps, 'available' | 'enabled'> = defaultDeps
+): void {
   if (warmed || !deps.available() || !deps.enabled()) return;
   warmed = true;
   void getCpDetectClient().catch(() => {

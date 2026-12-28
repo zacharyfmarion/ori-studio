@@ -9,12 +9,21 @@
  *
  * These are the tool's feedback, not the paper, so they take theme accents
  * rather than the paper style's pens: the pick accent for what is picked and
- * hovered, as References and Edit mark theirs.
+ * hovered, as References and Edit mark theirs. The paper they light — what a
+ * fold moves, a tuck's targets, a region — is lit through the shared fills,
+ * at the tint ladder's rungs (`cp-workspace/renderer/fillTint.ts`); which rung
+ * each takes is decided here.
  *
  * Pure: the colours are handed in, resolved by the pane.
  */
 import type { Point } from '../../lib/geometry';
-import type { FillGeometry, PointGeometry, Rgba, StrokeGeometry } from '../../cp-workspace/renderer/types';
+import { cellsHoldingFill, joinFills, ringsFill, TINT } from '../../cp-workspace/renderer/fillTint';
+import type {
+  FillGeometry,
+  PointGeometry,
+  Rgba,
+  StrokeGeometry,
+} from '../../cp-workspace/renderer/types';
 import type { FoldMark, FoldModelLine, SheetPoint } from '../document/foldSequenceDocument';
 import { markPoints } from '../document/foldSequenceDocument';
 import type { FoldPaneSpreadMap } from './foldPaneSpreadMap';
@@ -29,7 +38,7 @@ import {
   type FoldPointPick,
   type FoldSegmentPick,
 } from './foldPicking';
-import type { FoldScene } from '../engine/foldEngineWire';
+import type { FoldLayerJoin, FoldScene } from '../engine/foldEngineWire';
 import { clipConvex, toPoint } from './foldCanvasGeometry';
 
 export interface FoldOverlayInks {
@@ -126,6 +135,28 @@ function packStrokes(strokes: readonly Stroke[]): StrokeGeometry | null {
 
 const withAlpha = ([r, g, b, a]: Rgba, alpha: number): Rgba => [r, g, b, a * alpha];
 
+/** A point picked, as the overlay draws one: a tool's own, such as Collapse's new line's start. */
+export function foldPickedDot(at: Point, inks: FoldOverlayInks): FoldOverlayDot {
+  return { at, radius: PICKED_RADIUS, fill: inks.accent, stroke: inks.outline };
+}
+
+/**
+ * Lines a click would set, lit as the overlay lights a hovered line: what
+ * Collapse sets on the pane under the pointer (`FoldCollapseHit.lit`), or on
+ * the other pane while Crease through all layers sets several.
+ */
+export function foldHoverLitStrokes(
+  lit: readonly (readonly [Point, Point])[],
+  inks: FoldOverlayInks
+): FoldOverlayStroke[] {
+  return lit.map(([a, b]) => ({
+    a,
+    b,
+    color: withAlpha(inks.accent, HOVER_LINE_ALPHA),
+    widthMul: LINE_WIDTH_MUL,
+  }));
+}
+
 /**
  * Where a pick is drawn on a pane: the scene frame on the folded pane — where
  * the spread draws its sheet point, while the pane is spread — the sheet on
@@ -137,17 +168,22 @@ function pickOnPane(
   spread: FoldPaneSpreadMap | null = null
 ): Point | readonly [Point, Point] | null {
   const folded = pane === 'folded';
+  // A point known only in the scene frame: drawn where the pane draws that frame (a 3D state's plane), else as it is.
+  const scene = (point: Point | null): Point | null =>
+    point && spread?.fromScene ? spread.fromScene(point) : point;
   switch (pick.kind) {
     case 'point':
       if (!folded) return toPoint(pick.sheet);
-      return spread ? (spread.sheet(pick.sheet) ?? pick.scene) : pick.scene;
+      return spread ? (spread.sheet(pick.sheet) ?? scene(pick.scene)) : pick.scene;
     case 'segment':
       if (!folded) return [toPoint(pick.sheet[0]), toPoint(pick.sheet[1])];
       return spread ? spread.segment(pick.sheet, pick.scene) : pick.scene;
     case 'free':
       // A free line's end: where it lies folded, and on the sheet under it (none off the paper).
       if (!folded) return pick.sheet ? toPoint(pick.sheet) : null;
-      return spread && pick.sheet ? (spread.sheet(pick.sheet) ?? pick.scene) : pick.scene;
+      return spread && pick.sheet
+        ? (spread.sheet(pick.sheet) ?? scene(pick.scene))
+        : scene(pick.scene);
   }
 }
 
@@ -159,8 +195,9 @@ export interface FoldPaneOverlay {
 }
 
 /**
- * The regions a click picks among on one pane — a fan's paper that stays —
- * and the one picked: lit over the paper, the one under the pointer too.
+ * The regions a click picks among on one pane — a fan's paper that stays,
+ * the paper a Collapse holds still — and the one picked: lit over the paper,
+ * the one under the pointer too.
  */
 export interface FoldOverlayRegions {
   /** Per region, its convex polygons in the pane's frame. */
@@ -169,11 +206,9 @@ export interface FoldOverlayRegions {
   picked: number | null;
   /** The region a hit on this pane would pick; null off the paper. */
   at: (hit: FoldHit) => number | null;
+  /** What they are lit in when not the pick accent: a face pick's ink (`--face-pick`), for paper held still. */
+  ink?: Rgba;
 }
-
-/** How strongly the region picked is lit, and one under the pointer. */
-const REGION_PICKED_TINT = 0.42;
-const REGION_HOVERED_TINT = 0.26;
 
 /** The regions lit (see {@link FoldOverlayRegions}): the one picked, and the one under the pointer when it is another. */
 export function foldRegionTint(
@@ -182,29 +217,14 @@ export function foldRegionTint(
   accent: Rgba
 ): FillGeometry | null {
   if (!regions) return null;
-  const triangles: number[] = [];
-  const colors: number[] = [];
-  const light = (region: number | null, alpha: number) => {
-    const color = [accent[0], accent[1], accent[2], accent[3] * alpha];
-    for (const ring of region === null ? [] : (regions.polygons[region] ?? [])) {
-      for (let k = 1; k + 1 < ring.length; k += 1) {
-        for (const corner of [ring[0]!, ring[k]!, ring[k + 1]!]) {
-          triangles.push(corner.x, corner.y);
-          colors.push(...color);
-        }
-      }
-    }
-  };
+  const rings = (region: number | null) =>
+    region === null ? [] : (regions.polygons[region] ?? []);
   const under = hovered ? regions.at(hovered) : null;
-  light(regions.picked, REGION_PICKED_TINT);
-  if (under !== regions.picked) light(under, REGION_HOVERED_TINT);
-  if (triangles.length === 0) return null;
-  return { position: new Float32Array(triangles), color: new Float32Array(colors), count: triangles.length / 2 };
+  return joinFills(
+    ringsFill(rings(regions.picked), accent, TINT.picked),
+    under !== regions.picked ? ringsFill(rings(under), accent, TINT.hover) : null
+  );
 }
-
-/** How strongly the moving set is tinted, and the flap under the pointer over that. */
-const MOVING_TINT = 0.3;
-const HOVERED_TINT = 0.5;
 
 /**
  * The paper a located fold moves, tinted in the theme's accent over the
@@ -218,42 +238,37 @@ const HOVERED_TINT = 0.5;
  */
 export function foldMovingTint(
   index: FoldPickIndex,
-  moving: { line: FoldModelLine; sign: 1 | -1; faces: readonly number[]; hovered: readonly number[] } | null,
+  moving: {
+    line: FoldModelLine;
+    sign: 1 | -1;
+    faces: readonly number[];
+    hovered: readonly number[];
+  } | null,
   accent: Rgba
 ): FillGeometry | null {
   if (!moving || moving.faces.length === 0) return null;
   const at = new Map(index.scene.lineage.map((face, k) => [face.id, k]));
   const toIndices = (ids: readonly number[]) =>
-    new Set(ids.flatMap((id) => {
-      const k = at.get(id);
-      return k === undefined ? [] : [k];
-    }));
+    new Set(
+      ids.flatMap((id) => {
+        const k = at.get(id);
+        return k === undefined ? [] : [k];
+      })
+    );
   const faces = toIndices(moving.faces);
   const hovered = toIndices(moving.hovered);
-  const triangles: number[] = [];
-  const colors: number[] = [];
-  const add = (stackHas: (face: number) => boolean, alpha: number) => {
-    const color = [accent[0], accent[1], accent[2], accent[3] * alpha];
-    for (const cell of index.subfaces) {
-      if (!cell.stack.some(stackHas)) continue;
-      const piece = clipConvex(cell.polygon, moving.line, moving.sign);
-      for (let k = 1; k + 1 < piece.length; k += 1) {
-        for (const corner of [piece[0]!, piece[k]!, piece[k + 1]!]) {
-          triangles.push(corner.x, corner.y);
-          colors.push(...color);
-        }
-      }
-    }
-  };
-  add((face) => faces.has(face), MOVING_TINT);
-  if (hovered.size > 0) add((face) => hovered.has(face), HOVERED_TINT);
-  if (triangles.length === 0) return null;
-  return { position: new Float32Array(triangles), color: new Float32Array(colors), count: triangles.length / 2 };
+  // Each cell that holds one of `lit`, cut to the moving side.
+  const pieces = (lit: ReadonlySet<number>) =>
+    index.subfaces.flatMap((cell) =>
+      cell.stack.some((face) => lit.has(face))
+        ? [clipConvex(cell.polygon, moving.line, moving.sign)]
+        : []
+    );
+  return joinFills(
+    ringsFill(pieces(faces), accent, TINT.moving),
+    hovered.size > 0 ? ringsFill(pieces(hovered), accent, TINT.emphasis) : null
+  );
 }
-
-/** How strongly a layer listed to tuck against is lit, and the one taken over that. */
-const TARGET_TINT = 0.16;
-const TARGET_TAKEN_TINT = 0.42;
 
 /**
  * The layers a tuck may go against, lit in the theme's accent over the
@@ -270,44 +285,25 @@ export function foldTargetsTint(
   if (targets.listed.length === 0) return null;
   const at = new Map(index.scene.lineage.map((face, k) => [face.id, k]));
   const positions = (ids: readonly number[]) =>
-    new Set(ids.flatMap((id) => {
-      const k = at.get(id);
-      return k === undefined ? [] : [k];
-    }));
+    new Set(
+      ids.flatMap((id) => {
+        const k = at.get(id);
+        return k === undefined ? [] : [k];
+      })
+    );
   const listed = positions(targets.listed);
-  const taken = positions([...(targets.taken === null ? [] : [targets.taken]), ...(targets.additional ?? [])]);
-  const triangles: number[] = [];
-  const colors: number[] = [];
-  const add = (lit: ReadonlySet<number>, alpha: number) => {
-    const color = [accent[0], accent[1], accent[2], accent[3] * alpha];
-    for (const cell of index.subfaces) {
-      if (!cell.stack.some((face) => lit.has(face))) continue;
-      const ring = cell.polygon;
-      for (let k = 1; k + 1 < ring.length; k += 1) {
-        for (const corner of [ring[0]!, ring[k]!, ring[k + 1]!]) {
-          triangles.push(corner.x, corner.y);
-          colors.push(...color);
-        }
-      }
-    }
-  };
-  add(listed, TARGET_TINT);
-  if (taken.size > 0) add(taken, TARGET_TAKEN_TINT);
-  if (triangles.length === 0) return null;
-  return { position: new Float32Array(triangles), color: new Float32Array(colors), count: triangles.length / 2 };
+  const taken = positions([
+    ...(targets.taken === null ? [] : [targets.taken]),
+    ...(targets.additional ?? []),
+  ]);
+  return joinFills(
+    cellsHoldingFill(index.stacks, listed, accent, TINT.faint),
+    taken.size > 0 ? cellsHoldingFill(index.stacks, taken, accent, TINT.picked) : null
+  );
 }
 
-/** Two fills drawn as one, the second over the first; either may be none. */
-export function joinFills(first: FillGeometry | null, second: FillGeometry | null): FillGeometry | null {
-  if (!first || !second) return first ?? second;
-  const position = new Float32Array(first.position.length + second.position.length);
-  position.set(first.position);
-  position.set(second.position, first.position.length);
-  const color = new Float32Array(first.color.length + second.color.length);
-  color.set(first.color);
-  color.set(second.color, first.color.length);
-  return { position, color, count: first.count + second.count };
-}
+/** Two fills drawn as one (the shared tint module's), which the Fold canvas joins its tints with. */
+export { joinFills };
 
 export interface FoldPaneOverlayInput {
   pane: FoldPaneId;
@@ -326,6 +322,18 @@ export interface FoldPaneOverlayInput {
    * paper in the scene frame. Drawn on the folded pane only.
    */
   located?: readonly (readonly [Point, Point])[];
+  /**
+   * What the located lines are inked in, when not the pick accent: a fold
+   * the engine refuses, on a 3D state, whose line is drawn in refused ink
+   * ("Held paper").
+   */
+  locatedInk?: Rgba | null;
+  /**
+   * The creases a refused fold names as holding its paper, on this pane, in
+   * the pane's frame, and their ink ("Held paper": the crease that holds the
+   * paper is marked). Drawn over the paper as a picked line is, under the picks.
+   */
+  held?: { lines: readonly (readonly [Point, Point])[]; ink: Rgba } | null;
   marks: readonly FoldMark[];
   inks: FoldOverlayInks;
   /** The tool's own marks for this pane, under its picks: a vertex fold's vertex, landing line and choices. */
@@ -348,12 +356,24 @@ export interface FoldPaneOverlayInput {
    */
   offered?: readonly FoldSegmentPick[] | null;
   /**
+   * Folded edges lit as a picked line is: where a precrease's layers chosen,
+   * or under the pointer in its Layers section, are joined on the line, so
+   * they crease together (`foldCanvasHover`).
+   */
+  joins?: readonly FoldLayerJoin[];
+  /**
    * The point a click on the other pane would take, from its pointer
    * ({@link foldHoverEcho}): marked where it lies on this pane as a picked
    * point is, so the crease pattern shows which paper a click on the folded
    * pane takes before the click.
    */
   echo?: FoldPick | null;
+  /**
+   * The picks so far as a click on the other pane would leave them
+   * ({@link foldHoverRetaken}): drawn in their place, so no pick moves under
+   * the click. A hover on this pane says its own (`hovered.retaken`).
+   */
+  retaken?: readonly FoldPick[] | null;
 }
 
 /**
@@ -364,8 +384,30 @@ export interface FoldPaneOverlayInput {
  */
 export function foldHoverEcho(hit: FoldHit | null, was: FoldPick | null): FoldPick | null {
   const pick = hit?.pick ?? null;
-  const echo = pick && (pick.kind === 'point' || (pick.kind === 'free' && pick.sheet !== null)) ? pick : null;
+  const echo =
+    pick && (pick.kind === 'point' || (pick.kind === 'free' && pick.sheet !== null)) ? pick : null;
   return echo && was && samePick(echo, was) ? was : echo;
+}
+
+/**
+ * The picks so far as a hit on one pane would leave them, for the other
+ * pane to draw (`FoldPaneOverlayInput.retaken`): on a 3D state, a target on
+ * another plane than the first pick's takes them as they are on its paper
+ * (`FoldHit.retaken`), and every pick is shown before the click. Null for
+ * any other hit. `was` comes back while the hit leaves the same picks, so a
+ * move across one target re-renders nothing.
+ */
+export function foldHoverRetaken(
+  hit: FoldHit | null,
+  was: readonly FoldPick[] | null
+): readonly FoldPick[] | null {
+  const retaken = hit?.retaken ?? null;
+  if (!retaken) return null;
+  const same =
+    was !== null &&
+    was.length === retaken.length &&
+    was.every((pick, k) => samePick(pick, retaken[k]!));
+  return same ? was : retaken;
 }
 
 /** A partial precrease's located line on one pane, and its points along it (`foldAlongOverlay`). */
@@ -419,12 +461,19 @@ export function foldPaneOverlay(input: FoldPaneOverlayInput): FoldPaneOverlay {
     if ('x' in at) {
       dots.push(
         hover
-          ? { at, radius: HOVER_RADIUS, fill: withAlpha(inks.accent, HOVER_FILL_ALPHA), stroke: inks.accent }
-          : { at, radius: PICKED_RADIUS, fill: inks.accent, stroke: inks.outline }
+          ? {
+              at,
+              radius: HOVER_RADIUS,
+              fill: withAlpha(inks.accent, HOVER_FILL_ALPHA),
+              stroke: inks.accent,
+            }
+          : foldPickedDot(at, inks)
       );
     } else {
       // A line offered and under the pointer is lit as brightly as a pick: the one a click takes.
-      const strong = !hover || offered?.some((line) => pick.kind === 'segment' && line.edge === pick.edge) === true;
+      const strong =
+        !hover ||
+        offered?.some((line) => pick.kind === 'segment' && line.edge === pick.edge) === true;
       strokes.push({
         a: at[0],
         b: at[1],
@@ -436,33 +485,74 @@ export function foldPaneOverlay(input: FoldPaneOverlayInput): FoldPaneOverlay {
   // The lines offered, under everything picked.
   for (const line of offered ?? []) {
     const at = pickOnPane(line, pane, spread);
-    if (at && !('x' in at)) strokes.push({ a: at[0], b: at[1], color: withAlpha(inks.accent, OFFERED_ALPHA), widthMul: OFFERED_WIDTH_MUL });
+    if (at && !('x' in at))
+      strokes.push({
+        a: at[0],
+        b: at[1],
+        color: withAlpha(inks.accent, OFFERED_ALPHA),
+        widthMul: OFFERED_WIDTH_MUL,
+      });
+  }
+  // A precrease's layers picked as one: the folded edges that join them.
+  for (const join of input.joins ?? []) {
+    const edge: FoldSegmentPick = {
+      kind: 'segment',
+      edge: join.edge,
+      segment: 'bend',
+      sheet: join.sheet,
+      scene: [join.from, join.to],
+    };
+    const at = pickOnPane(edge, pane, spread);
+    if (at && !('x' in at))
+      strokes.push({ a: at[0], b: at[1], color: inks.accent, widthMul: LINE_WIDTH_MUL });
   }
   // A located line, under the picks that located it.
   if (pane === 'folded') {
-    for (const [a, b] of input.located ?? []) strokes.push({ a, b, color: inks.accent, widthMul: LOCATED_WIDTH_MUL });
+    for (const [a, b] of input.located ?? [])
+      strokes.push({ a, b, color: input.locatedInk ?? inks.accent, widthMul: LOCATED_WIDTH_MUL });
   }
+  // The creases that hold paper a refused fold would move, marked as a picked line is.
+  const held = input.held ?? null;
+  for (const [a, b] of held?.lines ?? [])
+    strokes.push({ a, b, color: held?.ink ?? inks.accent, widthMul: LINE_WIDTH_MUL });
   // A partial precrease's line, where its points are clicked: solid, in the
   // pick accent, as any located line — never dashed, which a crease is.
   const along = input.along ?? null;
   if (along) {
     const color = along.faint ? withAlpha(inks.accent, ALONG_FAINT_ALPHA) : inks.accent;
-    for (const [a, b] of along.pieces) strokes.push({ a, b, color, widthMul: along.faint ? 1 : LOCATED_WIDTH_MUL });
+    for (const [a, b] of along.pieces)
+      strokes.push({ a, b, color, widthMul: along.faint ? 1 : LOCATED_WIDTH_MUL });
   }
-  for (const pick of input.picks) draw(pick, false);
+  const hovered = input.hovered;
+  // A target on another plane takes the picks before it as they are there: drawn so while it is under the pointer.
+  const retaken = hovered?.retaken ?? input.retaken ?? null;
+  for (const pick of retaken ? [...retaken, ...input.picks.slice(retaken.length)] : input.picks)
+    draw(pick, false);
   for (const pick of along?.picks ?? []) draw(pick, false);
   if (input.echo) draw(input.echo, false);
 
-  const hovered = input.hovered;
-  if (hovered?.pick) draw(hovered.pick, true);
+  // Collapse lights what a click sets, where the pane draws it: every image seen of the piece.
+  if (hovered?.collapse) strokes.push(...foldHoverLitStrokes(hovered.collapse.lit, inks));
+  else if (hovered?.pick) draw(hovered.pick, true);
   // A segment being drawn along the line, on the folded pane: from its first
   // end to where a click would put the other.
   const [first] = along?.picks ?? [];
-  if (along?.segment && along.picks.length === 1 && first && pane === 'folded' && hovered?.pick?.kind === 'point') {
+  if (
+    along?.segment &&
+    along.picks.length === 1 &&
+    first &&
+    pane === 'folded' &&
+    hovered?.pick?.kind === 'point'
+  ) {
     const a = pickOnPane(first, pane, spread);
     const b = pickOnPane(hovered.pick, pane, spread);
     if (a && b && 'x' in a && 'x' in b) {
-      strokes.push({ a, b, color: withAlpha(inks.accent, HOVER_LINE_ALPHA), widthMul: LINE_WIDTH_MUL });
+      strokes.push({
+        a,
+        b,
+        color: withAlpha(inks.accent, HOVER_LINE_ALPHA),
+        widthMul: LINE_WIDTH_MUL,
+      });
     }
   }
   // The line a free fold — or a line through two snapped points — is being
@@ -470,13 +560,16 @@ export function foldPaneOverlay(input: FoldPaneOverlayInput): FoldPaneOverlay {
   // a click would put the other.
   const from = input.freeFrom ? pickOnPane(input.freeFrom, pane, spread) : null;
   const toKind = input.freeFrom?.kind ?? null;
-  const to = hovered?.pane === pane && hovered.pick && hovered.pick.kind === toKind ? pickOnPane(hovered.pick, pane, spread) : null;
+  const to =
+    hovered?.pane === pane && hovered.pick && hovered.pick.kind === toKind
+      ? pickOnPane(hovered.pick, pane, spread)
+      : null;
   if (from && to && 'x' in from && 'x' in to) {
     strokes.push({ a: from, b: to, color: withAlpha(inks.accent, HOVER_LINE_ALPHA), widthMul: 1 });
   }
   return {
     points: packDots(dots),
     strokes: packStrokes(strokes),
-    fills: foldRegionTint(input.regions ?? null, hovered, inks.accent),
+    fills: foldRegionTint(input.regions ?? null, hovered, input.regions?.ink ?? inks.accent),
   };
 }

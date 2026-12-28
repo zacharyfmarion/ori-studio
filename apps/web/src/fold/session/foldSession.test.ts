@@ -8,7 +8,11 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import type { WasmErrorEnvelope } from '../../engine/types';
-import { initialFoldReaderState, withFoldCursor, type FoldReaderState } from '../document/foldReaderState';
+import {
+  initialFoldReaderState,
+  withFoldCursor,
+  type FoldReaderState,
+} from '../document/foldReaderState';
 import { sequenceOf, step, valleyAt } from '../document/foldSequence.fixtures';
 import { setFoldStartSide, setFoldStepNote } from '../document/foldSequenceEdits';
 import type { FoldSequenceDocument } from '../document/foldSequenceDocument';
@@ -34,7 +38,11 @@ import { selectFoldCursorNode, type FoldSessionSnapshot } from './foldSessionSta
 
 /** sheet → a → b, and a → c: the reader on c. */
 function branching(): FoldSequenceDocument {
-  return sequenceOf([step('a', null, valleyAt(0.5)), step('b', 'a', valleyAt(0.25)), step('c', 'a', valleyAt(0.75))]);
+  return sequenceOf([
+    step('a', null, valleyAt(0.5)),
+    step('b', 'a', valleyAt(0.25)),
+    step('c', 'a', valleyAt(0.75)),
+  ]);
 }
 
 function readerOn(document: FoldSequenceDocument, cursor: string | null): FoldReaderState {
@@ -67,7 +75,10 @@ function setup({
   });
   let next = 0;
   const source = memoryFoldDocument(
-    { held: document && { document, readOnlyRaw: null }, reader: document && readerOn(document, cursor) },
+    {
+      held: document && { document, readOnlyRaw: null },
+      reader: document && readerOn(document, cursor),
+    },
     (prefix) => `${prefix}-${(next += 1)}`
   );
   const reported: WasmErrorEnvelope[] = [];
@@ -91,7 +102,8 @@ function setup({
     /** The engine answering now. */
     engine: () => engines[engines.length - 1],
     engines,
-    statuses: () => Object.fromEntries([...snapshot().nodes].map(([id, node]) => [id, node.status])),
+    statuses: () =>
+      Object.fromEntries([...snapshot().nodes].map(([id, node]) => [id, node.status])),
     cursor: () => selectFoldCursorNode(snapshot()),
   };
 }
@@ -101,7 +113,12 @@ describe('the Fold session: replay', () => {
     const { session, engine, snapshot, statuses, cursor, runtime } = setup();
     await settle();
     expect(engine().log).toEqual([]);
-    expect(snapshot()).toMatchObject({ live: false, cursor: 'c', activePath: ['a', 'c'], readOnly: false });
+    expect(snapshot()).toMatchObject({
+      live: false,
+      cursor: 'c',
+      activePath: ['a', 'c'],
+      readOnly: false,
+    });
     expect(statuses()).toEqual({ a: 'pending', b: 'pending', c: 'pending' });
 
     const seen: FoldSessionSnapshot['progress'][] = [];
@@ -110,7 +127,12 @@ describe('the Fold session: replay', () => {
     expect(runtime.holders()).toBe(1);
     await settle();
 
-    expect(engine().log).toEqual(['sheet', 'step:valley@0.5', 'step:valley@0.75', 'step:valley@0.25']);
+    expect(engine().log).toEqual([
+      'sheet',
+      'step:valley@0.5',
+      'step:valley@0.75',
+      'step:valley@0.25',
+    ]);
     expect(statuses()).toEqual({ a: 'ok', b: 'ok', c: 'ok' });
     // The active path settled before the branch nobody is looking at.
     const activeDone = seen.findIndex((progress) => progress.activeSettled === 2);
@@ -124,7 +146,11 @@ describe('the Fold session: replay', () => {
       done: true,
     });
     // The step on screen: its handle, fingerprint and what the engine said of it.
-    expect(cursor()).toMatchObject({ status: 'ok', state: { generation: 0 }, summary: { step: 2 } });
+    expect(cursor()).toMatchObject({
+      status: 'ok',
+      state: { generation: 0 },
+      summary: { step: 2 },
+    });
     expect(cursor().report).not.toBeNull();
     expect(cursor().fingerprint).toMatch(/^fs1:/);
     expect(snapshot().sheet).toMatchObject({ status: 'ok', report: null, summary: { step: 0 } });
@@ -142,6 +168,31 @@ describe('the Fold session: replay', () => {
     });
     expect(snapshot().sheet.status).toBe('ok');
     expect(engine().log).toEqual(['sheet']);
+  });
+
+  it('publishes spread edits without scheduling replay or replacing landed nodes', async () => {
+    const { session, source, snapshot, engine } = setup();
+    session.retain();
+    await settle();
+    const before = snapshot();
+    const document = source.read().held!.document;
+    const notifications: FoldSessionSnapshot[] = [];
+    const stop = session.store.subscribe((s) => notifications.push(s));
+    source.set({
+      held: {
+        document: {
+          ...document,
+          steps: document.steps.map((step) => ({ ...step, note: 'A presentation edit' })),
+        },
+        readOnlyRaw: null,
+      },
+    });
+    await settle();
+    stop();
+    expect(notifications).toHaveLength(1);
+    expect(snapshot().nodes).toBe(before.nodes);
+    expect(snapshot().progress).toBe(before.progress);
+    expect(engine().log).toHaveLength(4);
   });
 
   it('replays after every change, asking the engine only for what is new', async () => {
@@ -191,7 +242,11 @@ describe('the Fold session: replay', () => {
     await settle();
     expect(snapshot().progress).toMatchObject({ replaying: true, settled: 3, total: 4 });
     const other = sequenceOf([step('x', null, valleyAt(0.4))], undefined, 'fold-b');
-    source.set({ loadId: 2, held: { document: other, readOnlyRaw: null }, reader: readerOn(other, 'x') });
+    source.set({
+      loadId: 2,
+      held: { document: other, readOnlyRaw: null },
+      reader: readerOn(other, 'x'),
+    });
     await runtime.open();
 
     expect(snapshot()).toMatchObject({ loadId: 2, cursor: 'x' });
@@ -241,7 +296,10 @@ describe('the Fold session: replay', () => {
   it('marks a stored step the bridge cannot read broken, and replays its siblings', async () => {
     const { session, snapshot, reported, statuses } = setup({
       engine: {
-        fail: (op) => (foldOpLabel(op) === 'valley@0.25' ? { code: 'invalid_input', message: 'expected usize' } : null),
+        fail: (op) =>
+          foldOpLabel(op) === 'valley@0.25'
+            ? { code: 'invalid_input', message: 'expected usize' }
+            : null,
       },
     });
     session.retain();
@@ -338,7 +396,9 @@ describe('the Fold session: handles', () => {
     expect(source.read().held).toBe(held);
 
     // A change is worth one more try.
-    source.set({ held: { document: setFoldStepNote(branching(), 'a', 'Again.'), readOnlyRaw: null } });
+    source.set({
+      held: { document: setFoldStepNote(branching(), 'a', 'Again.'), readOnlyRaw: null },
+    });
     await settle();
     expect(snapshot().error).toBeNull();
     expect(statuses()).toEqual({ a: 'ok', b: 'ok', c: 'ok' });
@@ -400,7 +460,9 @@ describe('the Fold session: handles', () => {
     runtime.lose('crashed', 'unexpected_error');
     runtime.lose('crashed', 'unexpected_error');
     await settle();
-    source.set({ held: { document: setFoldStepNote(branching(), 'a', 'Moved on.'), readOnlyRaw: null } });
+    source.set({
+      held: { document: setFoldStepNote(branching(), 'a', 'Moved on.'), readOnlyRaw: null },
+    });
     await settle();
     // Two more in a row from here are within the limit again.
     runtime.lose('crashed', 'unexpected_error');
@@ -421,14 +483,18 @@ describe('the Fold session: handles', () => {
     await settle();
     const summary = await session.withCursor((worker, state) => worker.summary(state));
     expect(summary).toEqual({ status: 'answered', value: cursor().summary });
-    await expect(session.withNode('missing', (worker, state) => worker.summary(state))).resolves.toEqual({
+    await expect(
+      session.withNode('missing', (worker, state) => worker.summary(state))
+    ).resolves.toEqual({
       status: 'unavailable',
       reason: 'no-state',
     });
 
     const old = cursor().state!;
     runtime.lose('crashed');
-    await expect(session.withState(old, (worker, state) => worker.summary(state))).resolves.toMatchObject({
+    await expect(
+      session.withState(old, (worker, state) => worker.summary(state))
+    ).resolves.toMatchObject({
       status: 'unavailable',
     });
     await settle();
@@ -436,12 +502,16 @@ describe('the Fold session: handles', () => {
     // A state released behind the session's back is landed again.
     const now = cursor().state!;
     engine().release([now.id]);
-    await expect(session.withState(now, (worker, state) => worker.summary(state))).resolves.toMatchObject({
+    await expect(
+      session.withState(now, (worker, state) => worker.summary(state))
+    ).resolves.toMatchObject({
       status: 'unavailable',
     });
     await settle();
     expect(cursor().status).toBe('ok');
-    await expect(session.withCursor((worker, state) => worker.summary(state))).resolves.toMatchObject({
+    await expect(
+      session.withCursor((worker, state) => worker.summary(state))
+    ).resolves.toMatchObject({
       status: 'answered',
     });
   });
@@ -508,7 +578,9 @@ describe('the Fold session: the step a tool folds', () => {
     runtime.lose('crashed');
     await settle();
     await expect(session.analyse(valleyAt(0.9))).resolves.toMatchObject({ status: 'analysed' });
-    expect(engine().log.filter((call) => call.startsWith('analyse'))).toEqual(['analyse:valley@0.9']);
+    expect(engine().log.filter((call) => call.startsWith('analyse'))).toEqual([
+      'analyse:valley@0.9',
+    ]);
   });
 
   it('lets the pending step go when the cursor moves', async () => {
@@ -535,7 +607,9 @@ describe('the Fold session: the step a tool folds', () => {
 
     const committed = await session.commitStep(valleyAt(0.9));
     if (committed.status !== 'committed') throw new Error(committed.status);
-    expect(source.commits).toEqual([{ parent: 'c', op: valleyAt(0.9), expect: committed.fingerprint }]);
+    expect(source.commits).toEqual([
+      { parent: 'c', op: valleyAt(0.9), expect: committed.fingerprint },
+    ]);
     expect(snapshot().pending.status).toBe('idle');
     await settle();
 
@@ -543,7 +617,11 @@ describe('the Fold session: the step a tool folds', () => {
     // the engine nothing, and the replay adopted the preview's state.
     expect(engine().log).toEqual([]);
     expect(snapshot().cursor).toBe(committed.stepId);
-    expect(cursor()).toMatchObject({ status: 'ok', state: preview.state, fingerprint: committed.fingerprint });
+    expect(cursor()).toMatchObject({
+      status: 'ok',
+      state: preview.state,
+      fingerprint: committed.fingerprint,
+    });
     expect(cursor().summary).toBe(preview.summary);
     expect(statuses()[committed.stepId]).toBe('ok');
   });
@@ -586,7 +664,10 @@ describe('the Fold session: the step a tool folds', () => {
     runtime.hold();
     const committing = session.commitStep(valleyAt(0.9));
     await settle();
-    expect(snapshot()).toMatchObject({ cursor: 'c', pending: { status: 'landed', state: preview.state } });
+    expect(snapshot()).toMatchObject({
+      cursor: 'c',
+      pending: { status: 'landed', state: preview.state },
+    });
 
     // Committed: the step is on screen at the preview's state in the same publish
     // that moves the cursor, before the replay the commit causes has run.
@@ -598,9 +679,17 @@ describe('the Fold session: the step a tool folds', () => {
     const moved = published.filter((state) => state.cursor === committed.stepId);
     expect(moved.length).toBeGreaterThan(0);
     for (const state of moved) {
-      expect(selectFoldCursorNode(state)).toMatchObject({ status: 'ok', state: preview.state, summary: preview.summary });
+      expect(selectFoldCursorNode(state)).toMatchObject({
+        status: 'ok',
+        state: preview.state,
+        summary: preview.summary,
+      });
     }
-    expect(cursor()).toMatchObject({ status: 'ok', state: preview.state, fingerprint: committed.fingerprint });
+    expect(cursor()).toMatchObject({
+      status: 'ok',
+      state: preview.state,
+      fingerprint: committed.fingerprint,
+    });
   });
 
   it('answers a pure query once per state for every asker, and the committed step with its preview’s answers', async () => {
@@ -630,8 +719,8 @@ describe('the Fold session: the step a tool folds', () => {
     expect(engine().log).toEqual(['summary']);
   });
 
-  it('folds a step it has no preview for, and committing where a step follows makes a branch', async () => {
-    const { session, source, snapshot, engine, cursor } = setup({ cursor: 'a' });
+  it('folds a step it has no preview for, at the path’s tip', async () => {
+    const { session, source, snapshot, engine, cursor } = setup({ cursor: 'b' });
     session.retain();
     await settle();
     engine().log.length = 0;
@@ -640,10 +729,116 @@ describe('the Fold session: the step a tool folds', () => {
     await settle();
     // Folded with its fingerprint, in one call.
     expect(engine().log).toEqual(['step:valley@0.6']);
-    expect(source.commits[0]).toMatchObject({ parent: 'a' });
-    // a now has three children; the active path runs through the new one.
-    expect(snapshot().activePath).toEqual(['a', committed.stepId]);
+    expect(source.commits[0]).toMatchObject({ parent: 'b' });
+    expect(snapshot().activePath).toEqual(['a', 'b', committed.stepId]);
     expect(cursor()).toMatchObject({ status: 'ok', fingerprint: committed.fingerprint });
+  });
+
+  it('commits nothing, and folds nothing, where a step follows: no commit starts a branch (fold-insert-step D7)', async () => {
+    const { session, source, snapshot, engine } = setup({ cursor: 'a' });
+    session.retain();
+    await settle();
+    engine().log.length = 0;
+    await expect(session.commitStep(valleyAt(0.6))).resolves.toEqual({ status: 'not-at-tip' });
+    // From the sheet of a sequence with steps too.
+    source.set({ reader: readerOn(snapshot().sequence!, null) });
+    await settle();
+    await expect(session.commitStep(valleyAt(0.6))).resolves.toEqual({ status: 'not-at-tip' });
+    expect(engine().log).toEqual([]);
+    expect(source.commits).toEqual([]);
+    // The branches the file holds are as they were, the reader free to move along them.
+    source.set({ reader: readerOn(snapshot().sequence!, 'b') });
+    await settle();
+    expect(snapshot()).toMatchObject({ cursor: 'b', activePath: ['a', 'b'] });
+  });
+
+  it('commits nothing where a step came after it while it folded — a redo — and lets its state go (D7)', async () => {
+    const { session, source, snapshot, engine, runtime } = setup({ cursor: 'b' });
+    session.retain();
+    await settle();
+    // Folded in the engine, with no preview to take, as Turn over commits at once.
+    runtime.hold();
+    const committing = session.commitStep(valleyAt(0.6));
+    await settle();
+    // A redo puts a step back after b, the cursor on it, before the fold lands.
+    const redone = sequenceOf([...branching().steps, step('d', 'b', valleyAt(0.1))]);
+    source.set({ held: { document: redone, readOnlyRaw: null }, reader: readerOn(redone, 'd') });
+    await runtime.open();
+    await expect(committing).resolves.toEqual({ status: 'not-at-tip' });
+    expect(source.commits).toEqual([]);
+    // No branch: b keeps the one step after it, the reader where the redo put it.
+    const after = (id: string) =>
+      snapshot()
+        .sequence!.steps.filter((node) => node.parent === id)
+        .map((node) => node.id);
+    expect(after('b')).toEqual(['d']);
+    expect(snapshot()).toMatchObject({ cursor: 'd', activePath: ['a', 'b', 'd'] });
+    await settle();
+    // The state it folded is let go: the engine holds the sheet's and the four steps' alone.
+    expect(engine().live()).toBe(5);
+  });
+
+  it('commits nothing once it is called off while it folds, and lets its state go', async () => {
+    const { session, source, engine, runtime } = setup({ cursor: 'b' });
+    session.retain();
+    await settle();
+    runtime.hold();
+    const called = new AbortController();
+    const committing = session.commitStep(valleyAt(0.6), undefined, called.signal);
+    await settle();
+    called.abort();
+    await runtime.open();
+    await expect(committing).resolves.toEqual({ status: 'stale' });
+    expect(source.commits).toEqual([]);
+    await settle();
+    expect(engine().live()).toBe(4);
+  });
+
+  it('commits nothing of a preview it took where a step came after it while its fingerprint was asked (D7)', async () => {
+    const { session, source, snapshot, engine, runtime } = setup({ cursor: 'b' });
+    session.retain();
+    await settle();
+    // The fingerprint asked as the preview landed did not come: the commit asks it again.
+    const { fingerprint } = engine();
+    engine().fingerprint = () => {
+      throw { code: 'busy', message: 'not now' };
+    };
+    const preview = await session.preview(valleyAt(0.6));
+    if (preview.status !== 'landed') throw new Error(preview.status);
+    await settle();
+    engine().fingerprint = fingerprint;
+    runtime.hold();
+    const committing = session.commitStep(valleyAt(0.6));
+    await settle();
+    const redone = sequenceOf([...branching().steps, step('d', 'b', valleyAt(0.1))]);
+    source.set({ held: { document: redone, readOnlyRaw: null }, reader: readerOn(redone, 'd') });
+    await runtime.open();
+    await expect(committing).resolves.toEqual({ status: 'not-at-tip' });
+    expect(source.commits).toEqual([]);
+    expect(snapshot().pending.status).toBe('idle');
+    await settle();
+    // The preview's state went with it.
+    expect(engine().live()).toBe(5);
+  });
+
+  it('lets go of a landed step it is handed where a step follows, committing nothing (D7)', async () => {
+    const { session, source, snapshot, engine } = setup({ cursor: 'a' });
+    session.retain();
+    await settle();
+    const a = snapshot().nodes.get('a')!.state!;
+    const answer = engine().step(a.id, valleyAt(0.9));
+    if (answer.status !== 'ok') throw new Error(answer.refusal.code);
+    const outcome = await session.commitLanded({
+      state: { generation: a.generation, id: answer.state },
+      parent: a,
+      op: valleyAt(0.9),
+      fingerprint: answer.fingerprint,
+      summary: answer.summary,
+    });
+    expect(outcome).toEqual({ status: 'not-at-tip' });
+    expect(source.commits).toEqual([]);
+    // Let go, not handed to a replay.
+    expect(engine().trail(answer.state)).toBeUndefined();
   });
 
   it('folds from a step a commit just made, once the replay lands it', async () => {
@@ -672,7 +867,11 @@ describe('the Fold session: the step a tool folds', () => {
     if (committed.status !== 'committed') throw new Error(committed.status);
     expect(source.commits.at(-1)).toMatchObject({ parent: e });
     await settle();
-    expect(engine().trail(cursor().state!.id)?.slice(-3)).toEqual(['valley@0.9', 'valley@0.93', 'valley@0.95']);
+    expect(engine().trail(cursor().state!.id)?.slice(-3)).toEqual([
+      'valley@0.9',
+      'valley@0.93',
+      'valley@0.95',
+    ]);
   });
 
   it('commits nothing that is refused, read-only, stale or already under way', async () => {
@@ -681,10 +880,12 @@ describe('the Fold session: the step a tool folds', () => {
     });
     session.retain();
     await settle();
-    await expect(session.commitStep({ ...valleyAt(0.9), kind: 'mountain' })).resolves.toMatchObject({
-      status: 'refused',
-      refused: { refusal: { code: 'nothing_stays' } },
-    });
+    await expect(session.commitStep({ ...valleyAt(0.9), kind: 'mountain' })).resolves.toMatchObject(
+      {
+        status: 'refused',
+        refused: { refusal: { code: 'nothing_stays' } },
+      }
+    );
     expect(snapshot().pending.status).toBe('refused');
 
     const twice = [session.commitStep(valleyAt(0.9)), session.commitStep(valleyAt(0.9))];
@@ -704,7 +905,10 @@ describe('the Fold session: the step a tool folds', () => {
     source.set({ held: { document: branching(), readOnlyRaw: { formatVersion: 2 } } });
     await settle();
     expect(snapshot().readOnly).toBe(true);
-    await expect(session.commitStep(valleyAt(0.9))).resolves.toEqual({ status: 'unavailable', reason: 'read-only' });
+    await expect(session.commitStep(valleyAt(0.9))).resolves.toEqual({
+      status: 'unavailable',
+      reason: 'read-only',
+    });
   });
 
   it('says a commit the crash took with it failed, and nothing for a deliberate stop', async () => {
@@ -716,7 +920,10 @@ describe('the Fold session: the step a tool folds', () => {
     // The step is in the engine when it goes.
     await settle();
     runtime.lose('crashed');
-    await expect(crashed).resolves.toMatchObject({ status: 'failed', error: { code: 'fold_sequence_client_lost' } });
+    await expect(crashed).resolves.toMatchObject({
+      status: 'failed',
+      error: { code: 'fold_sequence_client_lost' },
+    });
     expect(reported.map((error) => error.code)).toEqual(['fold_sequence_client_lost']);
     await runtime.open();
 
@@ -731,9 +938,18 @@ describe('the Fold session: the step a tool folds', () => {
 
   it('folds nothing while no surface holds it', async () => {
     const { session, engine } = setup();
-    await expect(session.preview(valleyAt(0.9))).resolves.toEqual({ status: 'unavailable', reason: 'not-live' });
-    await expect(session.analyse(valleyAt(0.9))).resolves.toEqual({ status: 'unavailable', reason: 'not-live' });
-    await expect(session.commitStep(valleyAt(0.9))).resolves.toEqual({ status: 'unavailable', reason: 'not-live' });
+    await expect(session.preview(valleyAt(0.9))).resolves.toEqual({
+      status: 'unavailable',
+      reason: 'not-live',
+    });
+    await expect(session.analyse(valleyAt(0.9))).resolves.toEqual({
+      status: 'unavailable',
+      reason: 'not-live',
+    });
+    await expect(session.commitStep(valleyAt(0.9))).resolves.toEqual({
+      status: 'unavailable',
+      reason: 'not-live',
+    });
     expect(engine().log).toEqual([]);
   });
 });
@@ -742,9 +958,14 @@ describe('the Fold session: searches', () => {
   it('sends a search’s cancel to the engine it runs on, and nothing while no surface holds it', async () => {
     const cancelled: number[] = [];
     const document = branching();
-    const runtime = inProcessFoldRuntime(() => Object.assign(fakeFoldEngine(), { cancelSearch: (id: number) => void cancelled.push(id) }));
+    const runtime = inProcessFoldRuntime(() =>
+      Object.assign(fakeFoldEngine(), { cancelSearch: (id: number) => void cancelled.push(id) })
+    );
     const session = createFoldSession({
-      document: memoryFoldDocument({ held: { document, readOnlyRaw: null }, reader: readerOn(document, 'c') }),
+      document: memoryFoldDocument({
+        held: { document, readOnlyRaw: null },
+        reader: readerOn(document, 'c'),
+      }),
       runtime,
     });
     sessions.push(session);

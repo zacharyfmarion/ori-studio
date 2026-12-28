@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { DEFAULT_SIMULATOR_VIEW, SimulatorViewport } from './SimulatorViewport';
 import { DEFAULT_SIMULATOR_SETTINGS } from '../lib/simulatorSettings';
 import { DEFAULT_PAPER_STYLE } from '../lib/paper/paperStyle';
-import type { SimulatorOrbitView } from '../lib/simulatorOrbit';
+import type { SimulatorOrbitView } from '../paper3d/orbit/simulatorOrbit';
 
 /**
  * The viewport's wheel handling, which has to do two things at once: zoom the
@@ -23,6 +23,7 @@ type PushCamera = (view: SimulatorOrbitView, width: number, height: number) => v
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 let pushCamera: Mock<PushCamera>;
+let onOrbitGesture: Mock<(active: boolean) => void>;
 
 function render(interactive: boolean, claimsWheel?: () => boolean, viewCube = false) {
   act(() => {
@@ -37,6 +38,7 @@ function render(interactive: boolean, claimsWheel?: () => boolean, viewCube = fa
         paperStyle={DEFAULT_PAPER_STYLE}
         viewCube={viewCube}
         pushCamera={pushCamera}
+        onOrbitGesture={onOrbitGesture}
         pushRenderSettings={() => {}}
         ariaLabel="simulator"
       />
@@ -77,6 +79,7 @@ beforeEach(() => {
   document.body.appendChild(host);
   root = createRoot(host);
   pushCamera = vi.fn<PushCamera>();
+  onOrbitGesture = vi.fn<(active: boolean) => void>();
 });
 
 afterEach(() => {
@@ -173,14 +176,21 @@ describe('SimulatorViewport view cube', () => {
     }
   }
 
-  /** A face's own middle cell — the one that snaps to the face itself. */
-  function press(label: string) {
-    const spots = Array.from(
-      host?.querySelectorAll<HTMLButtonElement>('.simulator-view-cube__spot--face') ?? []
+  /** The view cube: a group named for what it is. */
+  const VIEW_CUBE = '[role="group"][aria-label="View cube"]';
+
+  /** A face's own middle cell — the one that snaps to the face itself, and is named for it. */
+  function faceButton(label: string): HTMLButtonElement {
+    const spot = host?.querySelector<HTMLButtonElement>(
+      `${VIEW_CUBE} button[aria-label="${label}"]`
     );
-    const spot = spots.find((element) => element.getAttribute('aria-label') === label);
-    expect(spot, label).toBeDefined();
-    act(() => spot?.click());
+    expect(spot, label).not.toBeNull();
+    return spot as HTMLButtonElement;
+  }
+
+  function press(label: string) {
+    const spot = faceButton(label);
+    act(() => spot.click());
   }
 
   /** The camera the viewport most recently pushed. */
@@ -267,15 +277,13 @@ describe('SimulatorViewport view cube', () => {
     // the ring can only be reached square-on to a face, so a view rolled from a
     // corner would have no way home if a snap kept the roll.
     render(true, undefined, true);
-    const front = Array.from(
-      host?.querySelectorAll<HTMLButtonElement>('.simulator-view-cube__spot--face') ?? []
-    ).find((spot) => spot.getAttribute('aria-label') === 'Front');
+    const front = faceButton('Front');
 
     // Roll it well away from upright, then snap.
     act(() => {
       // Shift on the *press*: the mode is fixed there, so setting it only on
       // the move would make this an ordinary orbit and prove nothing.
-      front?.dispatchEvent(
+      front.dispatchEvent(
         new PointerEvent('pointerdown', {
           pointerId: 8,
           clientX: 0,
@@ -284,7 +292,7 @@ describe('SimulatorViewport view cube', () => {
           bubbles: true,
         })
       );
-      front?.dispatchEvent(
+      front.dispatchEvent(
         new PointerEvent('pointermove', {
           pointerId: 8,
           clientX: 90,
@@ -317,14 +325,11 @@ describe('SimulatorViewport view cube', () => {
     // End to end through the real gesture, not the cube's mock of it: a drag on
     // the cube has to reach the camera exactly as a drag on the canvas does.
     render(true, undefined, true);
-    const front = Array.from(
-      host?.querySelectorAll<HTMLButtonElement>('.simulator-view-cube__spot--face') ?? []
-    ).find((spot) => spot.getAttribute('aria-label') === 'Front');
-    expect(front).toBeDefined();
+    const front = faceButton('Front');
 
     const send = (type: string, x: number, y: number) =>
       act(() => {
-        front?.dispatchEvent(
+        front.dispatchEvent(
           new PointerEvent(type, { pointerId: 3, clientX: x, clientY: y, bubbles: true })
         );
       });
@@ -337,10 +342,49 @@ describe('SimulatorViewport view cube', () => {
     expect(lastView().yaw).toBeCloseTo(DEFAULT_SIMULATOR_VIEW.yaw - 0.6, 12);
   });
 
+  it('says a drag is held while one is, on the canvas, the cube and its ring, and lets go of one whose capture is lost', () => {
+    render(true, undefined, true);
+    const said = () => onOrbitGesture.mock.calls.map(([active]) => active);
+    const send = (target: Element, type: string, pointerId: number, x = 200) =>
+      act(() => {
+        target.dispatchEvent(
+          new PointerEvent(type, { pointerId, clientX: x, clientY: 200, bubbles: true })
+        );
+      });
+
+    // The canvas: a release lets go; a capture lost after it says nothing more.
+    send(canvas(), 'pointerdown', 1);
+    send(canvas(), 'pointermove', 1, 240);
+    send(canvas(), 'pointerup', 1, 240);
+    send(canvas(), 'lostpointercapture', 1, 240);
+    expect(said()).toEqual([true, false]);
+    // A press whose release never comes (a native menu took it): its capture lost lets it go.
+    send(canvas(), 'pointerdown', 2);
+    send(canvas(), 'lostpointercapture', 9);
+    expect(said()).toEqual([true, false, true]);
+    send(canvas(), 'lostpointercapture', 2);
+    expect(said()).toEqual([true, false, true, false]);
+    // The cube's face, the same.
+    send(faceButton('Front'), 'pointerdown', 3);
+    send(faceButton('Front'), 'lostpointercapture', 3);
+    // Its roll ring, a drag too.
+    const ring = host?.querySelector<SVGCircleElement>('[data-view-cube-ring] [role="slider"]');
+    expect(ring).not.toBeNull();
+    send(ring!, 'pointerdown', 4);
+    send(ring!, 'pointerup', 4);
+    expect(said()).toEqual([true, false, true, false, true, false, true, false]);
+  });
+
+  it('puts the cube in the bottom-left corner', () => {
+    render(true, undefined, true);
+
+    expect(host?.querySelector<HTMLElement>(VIEW_CUBE)?.dataset.placement).toBe('bottom-left');
+  });
+
   it('is off unless a surface asks for it', () => {
     render(true);
 
-    expect(host?.querySelector('.simulator-view-cube')).toBeNull();
+    expect(host?.querySelector(VIEW_CUBE)).toBeNull();
   });
 });
 

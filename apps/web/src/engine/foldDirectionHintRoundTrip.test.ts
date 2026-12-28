@@ -26,7 +26,10 @@ import {
   parseNativeProjectFile,
   serializeNativeProjectFile,
 } from '../lib/nativeProjectFile';
-import { DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS, emptyOristudioCpSelection } from '../lib/creasePatternViewport';
+import {
+  DEFAULT_ORISTUDIO_CP_VIEWPORT_OPTIONS,
+  emptyOristudioCpSelection,
+} from '../lib/creasePatternViewport';
 import { importedCpLineage } from '../lib/oristudioCpLineage';
 
 beforeAll(initCpWasm);

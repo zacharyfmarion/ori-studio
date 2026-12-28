@@ -2,14 +2,18 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { readDiagram } from '../../diagram/document/diagramFile';
+import { drawPattern, editStepPattern } from '../../diagram/pattern/patternEditorActions';
+import { stepCard, stepDetail } from '../../diagram/stepCard';
 import { handleMenuAction } from '../../commands/menuActions';
 import { handleShortcutRuntimeKeyDown } from '../../keyboard/shortcutRuntime';
+import { useDiagramExportUiStore } from '../../store/diagramExportUiStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { CommandDialogModal } from '../CommandDialogModal';
 import { TooltipProvider } from '../ui/Tooltip';
 import { DiagramPagePanel } from './DiagramPagePanel';
 import { DiagramPanel } from './DiagramPanel';
-import { stepsIn } from '../../diagram/document/diagramSteps.fixtures';
+import { createDiagram, insertSteps } from '../../diagram/document/diagramDocument';
+import { cpDocumentAsset, ownedStep, stepsIn } from '../../diagram/document/diagramSteps.fixtures';
 
 /**
  * The Diagram workspace through the store: what it shows for no diagram, what
@@ -23,20 +27,30 @@ vi.mock('../../analytics', async (importOriginal) => ({
   ...analytics,
 }));
 
+vi.mock('../../diagram/pattern/patternEditorActions', () => ({
+  drawPattern: vi.fn(),
+  editStepPattern: vi.fn(),
+}));
+
 const initialState = useWorkspaceStore.getInitialState();
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
 beforeEach(() => {
   // Exercise the real virtualized grid with a viewport; jsdom has no layout.
-  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+    this: HTMLElement
+  ) {
     return this.hasAttribute('data-index') ? 100 : 1000;
   });
-  vi.stubGlobal('ResizeObserver', class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  });
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
   useWorkspaceStore.setState(initialState, true);
   host = document.createElement('div');
   document.body.append(host);
@@ -63,8 +77,7 @@ afterEach(() => {
 const state = () => useWorkspaceStore.getState();
 const buttonNamed = (name: string) =>
   [...(host?.querySelectorAll('button') ?? [])].find((button) => button.textContent === name) as
-    | HTMLButtonElement
-    | undefined;
+    HTMLButtonElement | undefined;
 const options = () => [...(host?.querySelectorAll('[role="option"]') ?? [])] as HTMLElement[];
 
 /** A key as the app's one keydown listener hands it to the shortcut runtime. */
@@ -113,6 +126,72 @@ describe('DiagramPanel', () => {
     expect(host?.textContent).not.toContain('1 page');
   });
 
+  it('offers to draw a pattern with none open in Edit, beside linking one', () => {
+    const more = document.querySelector('button[aria-label="More ways to add steps"]')!;
+    act(() => {
+      more.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    });
+    const rows = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    const draw = rows.findIndex((row) => row.textContent === 'Draw pattern…');
+    expect(rows[draw - 1]!.textContent).toBe('Link pattern…');
+    expect(rows[draw - 1]!.hasAttribute('data-disabled')).toBe(true);
+    expect(rows[draw]!.hasAttribute('data-disabled')).toBe(false);
+    act(() => rows[draw]!.click());
+    expect(drawPattern).toHaveBeenCalledOnce();
+  });
+
+  it('opens the export window from Export…, which is off until there is a step', async () => {
+    onTestFinished(() => useDiagramExportUiStore.setState({ request: null }));
+    const button = buttonNamed('Export…')!;
+    expect(button.disabled).toBe(true);
+    addSteps(1);
+    button.focus();
+    await act(async () => button.click());
+    const { request } = useDiagramExportUiStore.getState();
+    expect(request).toMatchObject({ loadId: state().diagramLoadId });
+    // Apart from the match: two elements that differ take minutes to compare deeply.
+    expect(request!.returnFocus).toBe(button);
+  });
+
+  it('draws a pattern from the empty state, and an empty step’s from its card and its detail', () => {
+    act(() => buttonNamed('Draw a pattern…')?.click());
+    expect(drawPattern).toHaveBeenLastCalledWith();
+
+    const [, second] = addSteps(2);
+    act(() => state().selectDiagramStep(null));
+    const draws = [...(host?.querySelectorAll('button') ?? [])].filter(
+      (button) => button.textContent === 'Draw…'
+    );
+    act(() => draws[1]!.click());
+    // Its buttons take no focus, so the card is what it goes back to.
+    expect(drawPattern).toHaveBeenLastCalledWith(second, stepCard(second!));
+    expect(stepCard(second!)).toBe(options()[1]);
+    expect(state().diagramSelectedStepId).toBe(second);
+
+    act(() => {
+      state().openDiagramStep(second!);
+    });
+    const draw = buttonNamed('Draw Pattern…')!;
+    expect(draw.previousElementSibling?.textContent).toBe('Upload Picture…');
+    act(() => draw.click());
+    expect(drawPattern).toHaveBeenLastCalledWith(second);
+    expect(stepDetail()?.getAttribute('aria-label')).toBe('Step 2 of 2');
+  });
+
+  it('edits the pattern of a step from its card, which the focus goes back to', () => {
+    const pattern = cpDocumentAsset('drawn');
+    const diagram = insertSteps(
+      { ...createDiagram(), assets: { drawn: pattern } },
+      [ownedStep('one', 'drawn'), ownedStep('two', 'drawn')],
+      0
+    );
+    act(() => useWorkspaceStore.setState({ diagram }));
+    const icons = host!.querySelectorAll<HTMLButtonElement>('button[title="Edit Pattern…"]');
+    expect(icons).toHaveLength(2);
+    act(() => icons[1]!.click());
+    expect(editStepPattern).toHaveBeenCalledExactlyOnceWith('two', stepCard('two'));
+  });
+
   it('adds a step from the empty state, then from the header, each selected', () => {
     // The empty state's own button, not the header's that precedes it.
     const heading = [...(host?.querySelectorAll('h2') ?? [])].find(
@@ -147,7 +226,12 @@ describe('DiagramPanel', () => {
   it('says a newer build’s diagram is read-only, and offers nothing that would change it', () => {
     act(() =>
       state().installDiagram(
-        readDiagram({ formatVersion: 99, id: 'diagram-x', title: 'Future', steps: [{ id: 's1', text: 'Hi' }] })
+        readDiagram({
+          formatVersion: 99,
+          id: 'diagram-x',
+          title: 'Future',
+          steps: [{ id: 's1', text: 'Hi' }],
+        })
       )
     );
     expect(host?.textContent).toContain('opens read-only');
@@ -269,7 +353,9 @@ describe('DiagramPanel', () => {
         act(() => paneRoot.unmount());
         pane.remove();
       });
-      const label = [...pane.querySelectorAll('label')].find((each) => each.textContent === 'Title')!;
+      const label = [...pane.querySelectorAll('label')].find(
+        (each) => each.textContent === 'Title'
+      )!;
       const titleField = document.getElementById(label.htmlFor) as HTMLTextAreaElement;
       act(() => titleField.focus());
       for (const key of ['ArrowRight', 'ArrowLeft', 'Home', 'End']) {
@@ -310,16 +396,22 @@ describe('DiagramPanel', () => {
       const [first, second] = addSteps(2);
       act(() => {
         options()[0].dispatchEvent(
-          new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 })
+          new MouseEvent('contextmenu', {
+            bubbles: true,
+            cancelable: true,
+            clientX: 10,
+            clientY: 10,
+          })
         );
       });
       expect(state().diagramSelectedStepId).toBe(first);
       // Each row is its label, then the key that runs it where there is one.
       // An empty step leads with the ways to give it a picture; the rest are submenus.
       const rows = menuItems();
-      expect(rows).toHaveLength(11);
+      expect(rows).toHaveLength(12);
       [
         'Upload Picture…',
+        'Draw Pattern…',
         'Link Pattern…',
         'From References…',
         'From File \\(CP, Defox\\)…',
@@ -336,7 +428,9 @@ describe('DiagramPanel', () => {
       );
       act(() => {
         move?.focus();
-        move?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+        move?.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })
+        );
       });
       const moveLater = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
         (item) => item.textContent?.startsWith('Later')
@@ -350,11 +444,16 @@ describe('DiagramPanel', () => {
       const [first] = addSteps(2);
       act(() => {
         options()[0].dispatchEvent(
-          new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 })
+          new MouseEvent('contextmenu', {
+            bubbles: true,
+            cancelable: true,
+            clientX: 10,
+            clientY: 10,
+          })
         );
       });
-      const duplicate = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
-        item.textContent?.startsWith('Duplicate Step')
+      const duplicate = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (item) => item.textContent?.startsWith('Duplicate Step')
       );
       act(() => duplicate?.click());
       // The menu hands focus back after it has unmounted, a task later.
@@ -369,7 +468,12 @@ describe('DiagramPanel', () => {
       act(() => state().setDiagramStepText(first, 'Fold in half.'));
       act(() => {
         options()[0].dispatchEvent(
-          new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 })
+          new MouseEvent('contextmenu', {
+            bubbles: true,
+            cancelable: true,
+            clientX: 10,
+            clientY: 10,
+          })
         );
       });
       const remove = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
@@ -410,7 +514,8 @@ describe('DiagramPanel', () => {
         state().selectDiagramStep(first);
         state().selectDiagramPagesPart('frame');
       });
-      const dialogTitle = () => document.querySelector('[role="dialog"]')?.getAttribute('aria-label');
+      const dialogTitle = () =>
+        document.querySelector('[role="dialog"]')?.getAttribute('aria-label');
       const dialogButton = (name: string) =>
         [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
           (button) => button.textContent === name
@@ -423,7 +528,10 @@ describe('DiagramPanel', () => {
         const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
         let claimed = false;
         act(() => {
-          claimed = handleShortcutRuntimeKeyDown(event, { context: { activeEditingContext: 'diagram' }, menu });
+          claimed = handleShortcutRuntimeKeyDown(event, {
+            context: { activeEditingContext: 'diagram' },
+            menu,
+          });
         });
         expect(claimed, key).toBe(true);
         expect(menu).toHaveBeenCalledExactlyOnceWith('edit.delete');
@@ -483,7 +591,9 @@ describe('DiagramPanel', () => {
       expect(stepsIn(state().diagram!).map((step) => step.id)[1]).toBe(second);
       expect(state().diagram?.steps).toHaveLength(2);
       expect(state().diagramSelectedStepId).toBe(second);
-      await vi.waitFor(() => expect(options()[1].querySelector('[data-picture-preview]')).not.toBeNull());
+      await vi.waitFor(() =>
+        expect(options()[1].querySelector('[data-picture-preview]')).not.toBeNull()
+      );
     });
 
     it('adds several dropped pictures as steps after the card they land on', async () => {
@@ -514,7 +624,11 @@ describe('DiagramPanel', () => {
       expect(drag('dragover', options()[0], mixed).defaultPrevented).toBe(true);
       const enter = new Event('dragenter', { bubbles: true, cancelable: true });
       Object.defineProperty(enter, 'dataTransfer', {
-        value: { types: ['Files'], items: mixed.map((file) => ({ kind: 'file', type: file.type })), files: [] },
+        value: {
+          types: ['Files'],
+          items: mixed.map((file) => ({ kind: 'file', type: file.type })),
+          files: [],
+        },
       });
       act(() => {
         options()[0].dispatchEvent(enter);
@@ -564,8 +678,16 @@ describe('DiagramPanel', () => {
   });
 
   describe('the step detail', () => {
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" viewBox="0 0 40 20"/>';
-    const asset = { id: 'asset-a', kind: 'svg' as const, svg, widthPx: 40, heightPx: 20, bytes: svg.length };
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" viewBox="0 0 40 20"/>';
+    const asset = {
+      id: 'asset-a',
+      kind: 'svg' as const,
+      svg,
+      widthPx: 40,
+      heightPx: 20,
+      bytes: svg.length,
+    };
     const detail = () => host?.querySelector('[role="region"]') as HTMLElement | null;
     const namedButton = (label: string) =>
       host?.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`) ?? null;
@@ -646,14 +768,155 @@ describe('DiagramPanel', () => {
       expect(host?.querySelector('img')).not.toBeNull();
       expect(namedButton('Reset Pose')?.disabled).toBe(true);
       act(() => namedButton('Rotate Right')?.click());
-      expect(stepsIn(state().diagram!)[1].source).toMatchObject({ rotationQuarterTurns: 1, mirrored: false });
+      expect(stepsIn(state().diagram!)[1].source).toMatchObject({
+        rotationQuarterTurns: 1,
+        mirrored: false,
+      });
       act(() => namedButton('Flip Horizontally')?.click());
-      expect(stepsIn(state().diagram!)[1].source).toMatchObject({ rotationQuarterTurns: 3, mirrored: true });
+      expect(stepsIn(state().diagram!)[1].source).toMatchObject({
+        rotationQuarterTurns: 3,
+        mirrored: true,
+      });
       act(() => namedButton('Reset Pose')?.focus());
       act(() => namedButton('Reset Pose')?.click());
-      expect(stepsIn(state().diagram!)[1].source).toMatchObject({ rotationQuarterTurns: 0, mirrored: false });
+      expect(stepsIn(state().diagram!)[1].source).toMatchObject({
+        rotationQuarterTurns: 0,
+        mirrored: false,
+      });
       // Reset turned itself off; focus stays among the pose verbs.
       expect(document.activeElement?.closest('[role="toolbar"]')).not.toBeNull();
+    });
+  });
+
+  describe('several steps selected (diagram-batch-step-actions)', () => {
+    const rightClick = (card: HTMLElement) =>
+      act(() => {
+        card.dispatchEvent(
+          new MouseEvent('contextmenu', {
+            bubbles: true,
+            cancelable: true,
+            clientX: 10,
+            clientY: 10,
+          })
+        );
+      });
+    const menuItem = (label: string) =>
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
+        item.textContent?.startsWith(label)
+      );
+
+    /** Three of four steps selected by Cmd-clicks, the third the primary. */
+    function threeOfFour() {
+      const ids = addSteps(4);
+      act(() => {
+        state().pressDiagramStep(ids[0]!, { toggle: false, range: false });
+        state().pressDiagramStep(ids[1]!, { toggle: true, range: false });
+        state().pressDiagramStep(ids[2]!, { toggle: true, range: false });
+      });
+      return ids;
+    }
+
+    it('keeps them on a right-click among them, and offers what acts on them all (D8)', () => {
+      const [first, second, third, fourth] = threeOfFour();
+      rightClick(options()[1]!);
+      expect(state().diagramSelectedStepIds).toEqual([first, second, third]);
+      // Each row its label, then its key: Delete's and Backspace's for Delete.
+      const rows = menuItems();
+      expect(rows.map((row) => row?.replace(/(Steps|Move).*$/, '$1'))).toEqual([
+        'Duplicate 3 Steps',
+        'Move',
+        'Delete 3 Steps',
+      ]);
+      expect(rows.at(-1)).not.toBe('Delete 3 Steps');
+      act(() => {
+        menuItem('Move')?.focus();
+        menuItem('Move')?.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })
+        );
+      });
+      act(() => menuItem('Later')?.click());
+      expect(stepsIn(state().diagram!).map((step) => step.id)).toEqual([
+        fourth,
+        first,
+        second,
+        third,
+      ]);
+      expect(state().diagramSelectedStepIds).toEqual([first, second, third]);
+    });
+
+    it('selects the card alone on a right-click outside them, and offers its own verbs', () => {
+      const [, , , fourth] = threeOfFour();
+      rightClick(options()[3]!);
+      expect(state().diagramSelectedStepIds).toEqual([fourth]);
+      expect(menuItem('Delete Step')).toBeDefined();
+    });
+
+    it('opens their menu at the primary from the keyboard, keeping them', () => {
+      const ids = threeOfFour();
+      const card = options()[2]!;
+      card.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 }) as DOMRect;
+      expect(press({ key: 'F10', shiftKey: true })).toBe(true);
+      expect(menuItem('Delete 3 Steps')).toBeDefined();
+      expect(state().diagramSelectedStepIds).toEqual(ids.slice(0, 3));
+    });
+
+    it('grows and shrinks a range from its anchor with Shift+arrows', () => {
+      const [first, second, third] = addSteps(4);
+      act(() => state().selectDiagramStep(first!));
+      expect(press({ key: 'ArrowRight', shiftKey: true })).toBe(true);
+      expect(press({ key: 'ArrowDown', shiftKey: true })).toBe(true);
+      expect(state().diagramSelectedStepIds).toEqual([first, second, third]);
+      expect(press({ key: 'ArrowLeft', shiftKey: true })).toBe(true);
+      expect(state().diagramSelectedStepIds).toEqual([first, second]);
+      expect(state().diagramSelectedStepId).toBe(second);
+    });
+
+    it('grows on from the focused card after Escape left nothing selected, not from the top', () => {
+      const [, second, third, fourth] = addSteps(4);
+      act(() => state().selectDiagramStep(second!));
+      const card = options()[1]!;
+      act(() => card.focus());
+      expect(press({ key: 'Escape' }, card)).toBe(true);
+      expect(state().diagramSelectedStepIds).toEqual([]);
+      expect(document.activeElement).toBe(card);
+      // As → would: the card after the focused one, then on from there.
+      expect(press({ key: 'ArrowRight', shiftKey: true }, card)).toBe(true);
+      expect(state().diagramSelectedStepIds).toEqual([third]);
+      expect(press({ key: 'ArrowRight', shiftKey: true }, document.activeElement!)).toBe(true);
+      expect(state().diagramSelectedStepIds).toEqual([third, fourth]);
+    });
+
+    it('deletes them all with Delete, asking once for all of them', async () => {
+      const [first, second, third, fourth] = threeOfFour();
+      act(() => state().setDiagramStepText(first, 'Fold in half.'));
+      useWorkspaceStore.setState({ activePanelId: 'diagram' });
+      const menu = vi.fn(handleMenuAction);
+      act(() => {
+        handleShortcutRuntimeKeyDown(
+          new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }),
+          { context: { activeEditingContext: 'diagram' }, menu }
+        );
+      });
+      expect(menu).toHaveBeenCalledExactlyOnceWith('edit.delete');
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+      expect(document.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe(
+        'Delete 3 steps?'
+      );
+      act(() =>
+        [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
+          .find((button) => button.textContent === 'Delete')
+          ?.click()
+      );
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+      expect(stepsIn(state().diagram!).map((step) => step.id)).toEqual([fourth]);
+      // One undo step brings all three back.
+      act(() => state().undoDiagram());
+      expect(stepsIn(state().diagram!).map((step) => step.id)).toEqual([
+        first,
+        second,
+        third,
+        fourth,
+      ]);
     });
   });
 });

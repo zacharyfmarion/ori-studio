@@ -119,23 +119,27 @@
   --menu-highlight-text: var(--text-on-accent);
 
   /*
-   * Settings ▸ Paper. A ground the palette has no name for, stated against
-   * the card the paper tab draws its fields on (`--bg-surface`).
-   *
-   * The well is a field's own ground: the width stepper's frame, the dash
-   * trigger, the dash menu's custom field. `--bg-canvas` is whatever the theme
-   * calls its furthest-back surface, so the well recedes from the card on a
-   * dark theme (one-dark: #1b1f27 inside a #2d323b card) and comes forward as
-   * white paper on a light one (github-light: #ffffff inside an #eaeef2 card).
-   * Either way it reads as "a field, not the card", which a fixed near-black —
-   * right only for the one dark palette a design is drawn in — would not.
+   * The segmented control's track: a well in whatever it sits on. `--bg-canvas`
+   * is whatever the theme calls its furthest-back surface, so the track recedes
+   * from a card on a dark theme (one-dark: #1b1f27 inside a #2d323b card) and
+   * comes forward as white paper on a light one (github-light: #ffffff inside an
+   * #eaeef2 card), which a fixed near-black would not.
    */
-  --settings-well: var(--bg-canvas);
-  /* The segmented control's track: a well, for the same reason. */
   --segmented-track: var(--bg-canvas);
+  /* What a slider has yet to fill (`Slider`, and the track `SliderRow` draws itself).
+     Of the text's color: a border's is the panel's own in some themes. */
+  --slider-track: color-mix(in srgb, var(--text-primary) 24%, transparent);
 
   --shadow-overlay: rgba(0, 0, 0, 0.35);
   --shadow-context-menu: 0 4px 12px rgba(0, 0, 0, 0.35);
+  /* A card that stands for several: the edges of the cards behind it, a card's
+     ground inside each edge, offset down and right into the gap — one for two
+     cards, two for more. A merged run in the Fold pull flow
+     (DiagramReferencesCard) and the picture a drag of several steps carries
+     (StepDragPicture) are the same stack, so they read as the same thing. */
+  --card-stack-one: 4px 4px 0 -1px var(--bg-primary), 4px 4px 0 0 var(--border-strong);
+  --card-stack-two:
+    var(--card-stack-one), 8px 8px 0 -1px var(--bg-primary), 8px 8px 0 0 var(--border-default);
   --overlay-dim: rgba(0, 0, 0, 0.52);
   /* The app's stacking tiers, in order. Anything that paints over another
      surface belongs in one of them rather than at a number of its own.
@@ -264,7 +268,8 @@
 }
 
 /* `aria-disabled`: a button refusing for now while it keeps the focus. */
-.ui-button:disabled, .ui-button[aria-disabled='true'] {
+.ui-button:disabled,
+.ui-button[aria-disabled='true'] {
   background: var(--bg-secondary);
   border-color: var(--border-default);
   color: var(--text-muted);
@@ -521,9 +526,8 @@
 /*
  * Where a panel seats the touch layer's Settings pill: the right end of its
  * toolbar, beside its own controls (`WorkspaceViewDrawer`, `viewDrawerSlot`).
- * A button in the row, not a floating pill: no shadow, the toolbar's own
- * ground. Empty under a fine pointer (the drawer renders nothing) and gone
- * with it, so it costs the desktop layout not even the group's gap.
+ * Empty under a fine pointer (the drawer renders nothing) and gone with it, so
+ * it costs the desktop layout not even the group's gap.
  */
 .panel-toolbar__pills {
   display: flex;
@@ -534,11 +538,6 @@
 
 .panel-toolbar__pills:empty {
   display: none;
-}
-
-.panel-toolbar__pills .view-drawer__trigger {
-  border-color: var(--border-subtle);
-  box-shadow: none;
 }
 
 .panel-body {
@@ -600,58 +599,6 @@
   }
 }
 
-.toggle-switch {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  width: 44px;
-  height: 24px;
-  flex-shrink: 0;
-  padding: 0;
-  border: 1px solid var(--border-default);
-  border-radius: 999px;
-  background: var(--bg-secondary);
-  cursor: pointer;
-  transition:
-    background-color 0.15s ease,
-    border-color 0.15s ease,
-    opacity 0.15s ease;
-}
-
-.toggle-switch[data-state='checked'] {
-  border-color: color-mix(in srgb, var(--accent-primary) 68%, var(--border-default));
-  background: var(--accent-primary);
-}
-
-.toggle-switch:focus {
-  outline: none;
-}
-
-.toggle-switch:focus-visible {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-primary) 48%, transparent);
-}
-
-.toggle-switch:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-.toggle-switch__thumb {
-  display: block;
-  width: 20px;
-  height: 20px;
-  border-radius: 999px;
-  background: #ffffff;
-  box-shadow: 0 1px 4px var(--shadow-overlay);
-  transform: translateX(1px);
-  transition: transform 0.12s ease;
-  will-change: transform;
-}
-
-.toggle-switch__thumb[data-state='checked'] {
-  transform: translateX(21px);
-}
-
 /*
  * Every full-screen overlay's inset, in one place.
  *
@@ -661,137 +608,20 @@
  * whichever is larger, the gutter or the inset.
  *
  * The *gutter* is the only part an override may change, which is the whole point
- * of routing it through a custom property. Both narrow-width blocks below used
- * to re-declare `padding` outright, and a shorthand replaces all four edges — so
- * on a phone the Settings dialog stretched to the full viewport with an 8px
- * inset, and its close button (moved to `top: 0` by the phone layout) landed
- * under the status bar with no way to reach it. Measured on a 16 Pro Max in
- * standalone, where the top inset is ~62pt; in Safari it is 0 in portrait, which
- * is why the browser could never show the bug. A gutter cannot express it.
+ * of routing it through a custom property. Narrow-width blocks used to re-declare
+ * `padding` outright, and a shorthand replaces all four edges — so on a phone the
+ * Settings dialog, which was one of these, stretched to the full viewport with an
+ * 8px inset, and its close button (at `top: 0` there) landed under the status bar
+ * with no way to reach it. Measured on a 16 Pro Max in standalone, where the top
+ * inset is ~62pt; in Safari it is 0 in portrait, which is why the browser could
+ * never show the bug. A gutter cannot express it.
  */
-.settings-modal,
 .simple-modal,
 .help-modal {
   --modal-gutter: var(--space-4);
 
   padding: max(var(--modal-gutter), var(--safe-top)) max(var(--modal-gutter), var(--safe-right))
     max(var(--modal-gutter), var(--safe-bottom)) max(var(--modal-gutter), var(--safe-left));
-}
-
-.settings-modal {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-modal);
-  display: grid;
-  place-items: center;
-  background: var(--overlay-dim);
-  backdrop-filter: blur(4px);
-}
-
-.settings-modal__document {
-  display: grid;
-  grid-template-columns: 164px minmax(0, 1fr);
-  width: min(680px, calc(100vw - var(--space-6)));
-  height: min(560px, calc(100vh - var(--space-6)));
-  min-height: 360px;
-  overflow: hidden;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-lg);
-  background: var(--bg-secondary);
-  box-shadow: var(--shadow-context-menu);
-}
-
-.settings-modal__sidebar {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  padding: var(--space-4) 0;
-  border-right: 1px solid var(--border-default);
-  background: var(--bg-primary);
-}
-
-.settings-modal__title {
-  padding: 0 var(--space-4) var(--space-3);
-  color: var(--text-secondary);
-  font-size: 0.72rem;
-  font-weight: 750;
-  letter-spacing: 0;
-  text-transform: uppercase;
-}
-
-.settings-modal__tabs {
-  display: grid;
-  gap: 1px;
-}
-
-.settings-modal__tab {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: 100%;
-  min-width: 0;
-  min-height: 34px;
-  padding: 0 var(--space-4);
-  border: 0;
-  border-left: 2px solid transparent;
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  font: inherit;
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0;
-  text-align: left;
-}
-
-.settings-modal__tab:hover,
-.settings-modal__tab[data-active] {
-  background: var(--bg-elevated);
-  color: var(--text-primary);
-}
-
-.settings-modal__tab:focus {
-  outline: none;
-}
-
-.settings-modal__tab:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--accent-primary);
-}
-
-.settings-modal__tab[data-active] {
-  border-left-color: var(--accent-primary);
-}
-
-.settings-modal__content {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  min-width: 0;
-  min-height: 0;
-}
-
-.settings-modal__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  min-width: 0;
-  min-height: 56px;
-  padding: 0 var(--space-4);
-  border-bottom: 1px solid var(--border-default);
-}
-
-.settings-modal__header h2 {
-  margin: 0;
-  color: var(--text-primary);
-  font-size: 0.95rem;
-  font-weight: 750;
-  letter-spacing: 0;
-}
-
-.settings-modal__body {
-  min-height: 0;
-  overflow: auto;
-  padding: var(--space-4);
 }
 
 .simple-modal {
@@ -870,334 +700,6 @@
   gap: var(--space-3);
   padding: var(--space-3);
 }
-
-/*
- * Oriedita import dialog.
- *
- * It had no styles of its own, so it inherited the 360px `.simple-modal__document`
- * box meant for a confirm prompt — a review table of shortcut rows squeezed into
- * a third of the width it needs, with nothing capping its height. Sized and
- * scrolled like the export dialog next door, which solves the same problem.
- */
-.oriedita-import {
-  display: flex;
-  flex-direction: column;
-  /*
-   * Sized to the stage. Only the review step has a table to show; before a file
-   * is chosen this is a sentence and two buttons, and wearing the review width
-   * left it looking like a dialog waiting for content that never arrives.
-   */
-  width: min(440px, calc(100vw - var(--space-6)));
-  max-height: calc(100vh - var(--space-6));
-}
-
-.oriedita-import[data-stage='review'] {
-  width: min(680px, calc(100vw - var(--space-6)));
-}
-
-
-/* The body is the only part that scrolls, so the header and the action row stay
-   put while a long plan moves under them. */
-.oriedita-import__body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  gap: var(--space-4);
-  padding: var(--space-4);
-}
-
-/* Actions right-aligned as one group: `space-between` pushed Cancel to the far
-   left, which read as two unrelated controls rather than a choice. */
-.oriedita-import .simple-modal__footer {
-  justify-content: flex-end;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border-top: 1px solid var(--border-default);
-}
-
-.oriedita-import .simple-modal__header {
-  padding: var(--space-3) var(--space-4);
-}
-
-/* Narrower than the settings table: no clear/reset controls to leave room for.
-   Scoped by the dialog so it outranks `.settings-shortcuts__row` — the same element
-   carries both classes, and at equal specificity the settings table's five-column
-   template won on source order, stranding the chord in column 2 with three empty
-   columns after it. */
-.oriedita-import .oriedita-import__row {
-  grid-template-columns: minmax(0, 1fr) minmax(96px, auto);
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-}
-
-.oriedita-import__copy {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.oriedita-import__action {
-  color: var(--text-primary);
-  font-size: 0.78rem;
-  font-weight: 650;
-}
-
-.oriedita-import__note {
-  color: var(--text-secondary);
-  font-size: 0.72rem;
-  line-height: 1.4;
-}
-
-/*
- * The way through, at the end of the sentence that explains the block.
- *
- * Accent-coloured against the muted note so it is findable at a glance, but
- * inline and text-sized so it stays part of the explanation rather than becoming
- * a second row of buttons. The previous ghost button sat under the note in the
- * copy column, which read as neither.
- */
-.oriedita-import__use-anyway {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent-primary);
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-  /* Keeps the label whole when the note wraps. */
-  white-space: nowrap;
-}
-
-.oriedita-import__use-anyway:hover {
-  text-decoration: underline;
-}
-
-/*
- * The bulk variant in the section header. `font: inherit` is right inside a row,
- * where it keeps the link part of the sentence around it, and wrong here — the
- * header has no body text to match, so it inherited the dialog's base size and
- * came out louder than the rows it acts on. Sized to the row's action instead,
- * which is the thing it is a shorthand for.
- */
-.oriedita-import__use-anyway--all {
-  font-size: 0.78rem;
-}
-
-.oriedita-import__use-anyway:focus-visible {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: 2px;
-  border-radius: 2px;
-}
-
-.oriedita-import__chord {
-  justify-self: end;
-  color: var(--text-secondary);
-  font-size: 0.72rem;
-  font-weight: 650;
-  white-space: nowrap;
-}
-
-/* Share-link dialog: controls on the left, the link preview on its own lit surface to
-   the right. The preview is the thing being judged, so it holds still while the controls
-   beside it change, and it never has to compete with them for width.
-
-   Height-capped and scrolling like the export dialog, because the folded controls plus the
-   preview can exceed a laptop viewport. */
-.share-link-modal {
-  display: flex;
-  flex-direction: column;
-  width: min(760px, calc(100vw - var(--space-6)));
-  max-height: calc(100vh - var(--space-6));
-}
-
-.share-link-modal__columns {
-  display: grid;
-  grid-template-columns: 296px minmax(0, 1fr);
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.share-link-modal__controls {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  align-content: start;
-  padding: var(--space-4);
-  border-right: 1px solid var(--border-subtle);
-}
-
-.share-link-modal__controls > * {
-  flex: 0 0 auto;
-}
-
-.share-link-modal__divider {
-  height: 1px;
-  background: var(--border-subtle);
-}
-
-.share-link-modal__preview-pane {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  align-content: start;
-  padding: var(--space-4);
-  background: var(--bg-primary);
-}
-
-/* Section and field micro-labels. Uppercase and small so they read as captions on the
-   controls rather than as content competing with them. */
-.share-link-modal__field-label {
-  color: var(--text-secondary);
-  font-size: 0.66rem;
-  font-weight: 650;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.share-link-modal__field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.share-link-modal__field input {
-  min-width: 0;
-  padding: var(--space-2);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius);
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  font-size: 0.8125rem;
-}
-
-.share-link-modal__field input:focus-visible {
-  border-color: var(--accent-primary);
-  outline: none;
-}
-
-.share-link-modal__toggle-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  font-size: 0.8125rem;
-  color: var(--text-primary);
-}
-
-.share-link-modal__toggle-row > span {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-/* A plain stack, not a boxed table: three settings under a toggle are a short list,
-   and ruling and boxing them implies a structure they do not have. */
-.share-link-modal__folded {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding-top: var(--space-1);
-}
-
-.share-link-modal__folded-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.share-link-modal__folded-label {
-  flex: 1 1 auto;
-  min-width: 0;
-  color: var(--text-secondary);
-  font-size: 0.8125rem;
-}
-
-/* Deliberately light regardless of theme: this is a mock of someone else's chat client,
-   not part of the app's own surface, and every one of them renders link cards on white. */
-.share-embed {
-  width: 100%;
-  overflow: hidden;
-  border-radius: var(--radius-lg, 10px);
-  background: #ffffff;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
-}
-
-.share-embed__image {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-}
-
-.share-embed__image img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
-.share-embed__meta {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: var(--space-2) var(--space-3) 11px;
-  background: #ededed;
-}
-
-.share-embed__title {
-  overflow: hidden;
-  color: #1c1c1e;
-  font-size: 0.83rem;
-  font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.share-embed__host {
-  color: #8e8e93;
-  font-size: 0.73rem;
-}
-
-/* The link is the one thing this dialog exists to produce, so its row gets real padding
-   and a divider rather than floating flush against the columns above it: wider than the
-   base footer's, and a subtler rule than the one a footer beside the body gets by default. */
-.share-link-modal .simple-modal__footer {
-  flex: 0 0 auto;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border-top: 1px solid var(--border-subtle);
-}
-
-/* Takes the width the URL field will, so the button does not move when the link lands. */
-.share-link-modal__status {
-  flex: 1;
-  min-width: 0;
-  color: var(--text-secondary);
-  font-size: 0.78rem;
-}
-
-.share-link-modal__url {
-  flex: 1;
-  min-width: 0;
-  padding: var(--space-2);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius);
-  background: var(--bg-primary);
-  color: var(--text-secondary);
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  text-overflow: ellipsis;
-}
-
-.share-link-modal__note {
-  flex: 0 0 auto;
-  margin: 0;
-  padding: 0 var(--space-4) var(--space-4);
-  color: var(--text-tertiary, var(--text-secondary));
-  font-size: 0.7rem;
-  line-height: 1.55;
-}
-
 
 /* Box-Pleat layout optimizer dialog. Wider than the default modal because its
    option labels are full sentences ("Keep widths and heights of flaps"), which
@@ -1382,48 +884,6 @@
   border-bottom: none;
 }
 
-.export-modal__section-toggle {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--text-tertiary);
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-align: left;
-  cursor: pointer;
-}
-
-.export-modal__section-toggle .export-modal__section-chevron {
-  flex: none;
-  color: var(--text-secondary);
-}
-
-.export-modal__section-toggle:hover {
-  color: var(--text-secondary);
-}
-
-.export-modal__section-chevron {
-  transition: transform 120ms ease;
-}
-
-.export-modal__section-chevron--open {
-  transform: rotate(90deg);
-}
-
-.export-modal__section-body {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.export-modal__colors {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-}
-
 .export-modal__hint {
   color: var(--text-tertiary);
   font-size: 0.68rem;
@@ -1435,27 +895,6 @@
 
 .export-modal__hint--error {
   color: var(--status-danger);
-}
-
-.export-modal__input {
-  width: 100%;
-  padding: 6px 8px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius);
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  font-family: inherit;
-  font-size: 0.78rem;
-}
-
-.export-modal__input:focus-visible {
-  border-color: var(--accent-primary);
-  outline: none;
-}
-
-.export-modal__textarea {
-  resize: vertical;
-  line-height: 1.45;
 }
 
 .export-modal__control-group {
@@ -1478,55 +917,6 @@
   background: var(--bg-primary);
   color: var(--text-primary);
   font-size: 0.78rem;
-}
-
-.export-modal__slider-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.export-modal__slider-row output {
-  min-width: 1.4ch;
-  color: var(--text-primary);
-  font-size: 0.78rem;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.ui-slider {
-  width: 100%;
-  height: 5px;
-  appearance: none;
-  -webkit-appearance: none;
-  border-radius: 999px;
-  cursor: pointer;
-  outline: none;
-}
-
-.ui-slider::-webkit-slider-thumb {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 14px;
-  height: 14px;
-  border: none;
-  border-radius: 50%;
-  background: var(--accent-primary);
-  cursor: pointer;
-  box-shadow: 0 0 0 2px var(--bg-primary);
-}
-
-.ui-slider::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
-  border: none;
-  border-radius: 50%;
-  background: var(--accent-primary);
-  cursor: pointer;
-}
-
-.ui-slider:focus-visible {
-  box-shadow: 0 0 0 2px var(--accent-primary);
 }
 
 .export-modal__toggle-row {
@@ -1650,12 +1040,6 @@
   justify-content: flex-end;
 }
 
-.paper-export__save-error {
-  margin-right: auto;
-  color: var(--status-danger);
-  font-size: 0.72rem;
-}
-
 /*
  * A label on the left and one control on the right: Size, Margin, Resolution.
  * Every control takes the same width rather than whatever its label leaves, so
@@ -1714,30 +1098,6 @@
   padding: 0 var(--space-2);
 }
 
-.settings-tab {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.settings-section {
-  display: grid;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-/*
- * Title on the left, an optional bulk control on the right. Baseline-aligned
- * rather than centred: the control is text, and centring it against an uppercase
- * micro-heading leaves it sitting visibly low.
- */
-.settings-section__header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
 /* A small inline label beside a title. Tinted from the accent, never a surface. */
 .ui-badge {
   display: inline-block;
@@ -1763,15 +1123,6 @@
   border: 1px solid var(--border-subtle);
 }
 
-.settings-section__title {
-  margin: 0;
-  color: var(--text-tertiary);
-  font-size: 0.68rem;
-  font-weight: 750;
-  letter-spacing: 0;
-  text-transform: uppercase;
-}
-
 .settings-checkbox {
   display: inline-flex;
   align-items: center;
@@ -1787,873 +1138,7 @@
   cursor: pointer;
 }
 
-/*
- * Deliberately unboxed. Each row already sits under a `.settings-section__title`
- * that does the grouping, so a border and a surface around a single row was a
- * second frame saying the same thing. The copy stays flush with that title, as
- * the `<label>` checkboxes this replaced were.
- *
- * No focus rule either: the row is a mouse hit target, not a tab stop. A switch
- * row holds a Radix switch — a `button`, never an `input` — and that switch
- * carries its own ring via `.toggle-switch:focus-visible`. A `--field` row holds
- * a real input instead, which owns both the click and the ring; see below.
- */
-.settings-toggle-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  /* Vertical only, so the row keeps a comfortable hit target without indenting. */
-  padding: var(--space-1) 0;
-  cursor: pointer;
-}
-
-/*
- * A row whose control is a field rather than a switch. The input owns the click,
- * so the row must not claim the pointer cursor the way a switch row does, and the
- * field gets a column of its own so a long description cannot squeeze it.
- */
-.settings-toggle-row--field {
-  cursor: default;
-  align-items: start;
-}
-
-/* A switch the user cannot set right now: the row stops offering the click. */
-.settings-toggle-row[data-disabled] {
-  cursor: default;
-}
-
-.settings-toggle-row[data-disabled] .settings-toggle-row__label {
-  color: var(--text-tertiary);
-}
-
-.settings-toggle-row__field {
-  flex: 0 0 auto;
-}
-
-/*
- * A row whose control is a button — Check now, Download, Remove. The button
- * owns the click, so the row does not claim the pointer cursor either.
- */
-.settings-toggle-row--action {
-  cursor: default;
-}
-
-.settings-toggle-row__copy {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.settings-toggle-row__label {
-  color: var(--text-primary);
-  font-size: 0.82rem;
-  font-weight: 600;
-}
-
-.settings-toggle-row__desc {
-  color: var(--text-tertiary);
-  font-size: 0.72rem;
-}
-
-.settings-theme-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-}
-
-.settings-full-width {
-  width: 100%;
-}
-
-/*
- * Settings ▸ Paper: the tab's own furniture.
- *
- * Scoped to this tab rather than folded into `.settings-section*`, which every
- * other tab shares. The paper tab boxes each group of fields into a card under
- * an uppercase eyebrow; the flat, unboxed sections the rest of Settings uses
- * are right for the rest of Settings, and nothing here should reach them.
- */
-.settings-paper {
-  display: grid;
-  /*
-   * Tighter than the 22px between groups: the slot header, the banner under it
-   * and the groups they govern are one block, and the design sets them 14–16px
-   * apart so the eye reads them together. The groups' own rhythm is
-   * `.settings-paper__groups`.
-   */
-  gap: 16px;
-  min-width: 0;
-}
-
-.settings-paper__groups {
-  display: grid;
-  gap: 22px;
-  min-width: 0;
-}
-
-/* The slot's own fields — everything the slot switch governs. */
-.settings-paper__style {
-  display: grid;
-  gap: 22px;
-  min-width: 0;
-}
-
-.settings-paper__style[inert] {
-  opacity: 0.38;
-}
-
-.settings-paper__section {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-}
-
-/*
- * The eyebrow and, where a group has one, the line naming the surfaces it
- * covers. Baseline-aligned rather than centred: the hint is sentence case
- * beside an uppercase micro-heading, and centring leaves it sitting low.
- */
-.settings-paper__heading {
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
-  min-width: 0;
-}
-
-.settings-paper__eyebrow {
-  margin: 0;
-  color: var(--text-tertiary);
-  font-size: 0.66rem;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-}
-
-/* The optional hint beside an eyebrow — which surfaces the group's pens reach. */
-.settings-paper__hint {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-muted);
-  font-size: 0.69rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The surface a group of fields sits on. */
-.settings-paper__card {
-  display: grid;
-  gap: 9px;
-  min-width: 0;
-  padding: 11px 12px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius);
-  background: var(--bg-surface);
-}
-
-/*
- * Which style is being edited, and where it came from: the slot switch, the
- * preset chip, and the line naming the surfaces the slot reaches.
- */
-.settings-paper__slot {
-  display: grid;
-  gap: 9px;
-  min-width: 0;
-}
-
-.settings-paper__slot-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.settings-paper__slot-hint {
-  color: var(--text-tertiary);
-  font-size: 0.72rem;
-  line-height: 1.4;
-}
-
-/*
- * The preset the slot is showing. Not a control — pressing it would do
- * nothing — so a span, with the verb that acts on it (Revert) beside it as its
- * own chip.
- */
-.settings-paper__chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 24px;
-  margin-left: auto;
-  padding: 0 9px;
-  border: 1px solid var(--border-default);
-  border-radius: 999px;
-  color: var(--text-secondary);
-  font-size: 0.72rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.settings-paper__chip-dot {
-  width: 6px;
-  height: 6px;
-  flex: 0 0 auto;
-  border-radius: 999px;
-  /* A style that is nobody's preset: the dot is there, and says nothing. */
-  background: var(--text-muted);
-}
-
-.settings-paper__chip[data-state='preset'] .settings-paper__chip-dot {
-  background: var(--accent-primary);
-}
-
-.settings-paper__chip[data-state='modified'] .settings-paper__chip-dot {
-  background: var(--status-warning);
-}
-
-/* Whether exports are still the display style, and the press that changes it. */
-.settings-paper__banner {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-  padding: 11px 12px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius);
-  background: var(--bg-surface);
-}
-
-.settings-paper__banner-icon {
-  flex: 0 0 auto;
-  color: var(--text-tertiary);
-}
-
-.settings-paper__banner[data-linked] .settings-paper__banner-icon {
-  color: var(--accent-primary);
-}
-
-.settings-paper__banner-copy {
-  min-width: 0;
-  color: var(--text-secondary);
-  font-size: 0.75rem;
-  line-height: 1.45;
-}
-
-.settings-paper-preset {
-  position: relative;
-  min-width: 0;
-}
-
-.settings-paper-preset__apply {
-  display: grid;
-  width: 100%;
-  padding: 0;
-  gap: 0;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius);
-  background: var(--bg-surface);
-  overflow: hidden;
-  cursor: pointer;
-  text-align: left;
-}
-
-.settings-paper-preset__apply:hover:not(:disabled) {
-  border-color: var(--border-strong);
-}
-
-.settings-paper-preset__apply:focus-visible {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: 1px;
-}
-
-.settings-paper-preset__apply:disabled {
-  cursor: default;
-}
-
-.settings-paper-preset[data-applied] .settings-paper-preset__apply {
-  border-color: var(--accent-primary);
-}
-
-/* The drawing sits on the app's furthest-back surface, whatever the paper is. */
-.settings-paper-preset__thumb {
-  display: block;
-  width: 100%;
-  height: 74px;
-  background: var(--settings-well);
-}
-
-.settings-paper-preset__copy {
-  display: grid;
-  gap: 1px;
-  min-width: 0;
-  padding: 8px 9px 9px;
-  border-top: 1px solid var(--border-subtle);
-}
-
-.settings-paper-preset__name {
-  overflow: hidden;
-  color: var(--text-primary);
-  font-size: 0.72rem;
-  font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.settings-paper-preset__sub {
-  color: var(--text-muted);
-  font-size: 0.66rem;
-}
-
-.settings-paper-preset__badge {
-  position: absolute;
-  top: 7px;
-  right: 7px;
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 999px;
-  background: var(--accent-primary);
-  color: var(--text-inverse);
-  pointer-events: none;
-}
-
-/*
- * Export and delete. Out of the way until the card is reached for, because the
- * card's job is to be picked; they stay in the DOM and in the tab order, so
- * `:focus-within` is what brings them back for a keyboard.
- */
-.settings-paper-preset__verbs {
-  position: absolute;
-  top: 5px;
-  left: 5px;
-  display: flex;
-  gap: 2px;
-  opacity: 0;
-  transition: opacity 120ms ease;
-}
-
-.settings-paper-preset:hover .settings-paper-preset__verbs,
-.settings-paper-preset:focus-within .settings-paper-preset__verbs {
-  opacity: 1;
-}
-
-.settings-paper-preset__verbs .ui-button {
-  background: var(--bg-surface);
-}
-
-/* The two paper colours, and the pens, sit two across on cards of their own. */
-.settings-paper-swatches,
-.settings-paper-pens {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  min-width: 0;
-}
-
-/* A colour is one line, so its card is shallower than a card of fields. */
-.settings-paper__card--color {
-  padding: 10px 12px;
-}
-
-/* The folded-paper card carries three fields and the rules between them. */
-.settings-paper__card--folded {
-  gap: 10px;
-  padding: 13px 14px;
-}
-
-/*
- * A switch row on a card is one of that card's fields, so it is named the way
- * the fields around it are rather than the way a row in the General tab is.
- * The card's own gap is the spacing, too — the row's vertical padding is for a
- * run of unboxed rows and here it only pushes the rules apart.
- */
-.settings-paper__card .settings-toggle-row {
-  padding: 0;
-}
-
-.settings-paper__card .settings-toggle-row__label {
-  font-size: 0.78rem;
-  font-weight: 650;
-}
-
-.settings-paper__card .settings-toggle-row__desc {
-  font-size: 0.69rem;
-  line-height: 1.4;
-}
-
-/* The hairline between two answers on one card. */
-.settings-paper__rule {
-  width: 100%;
-  height: 1px;
-  margin: 0;
-  border: 0;
-  background: var(--border-subtle);
-}
-
-/*
- * A field that is a slider rather than a row: its name and its value on one
- * line, the slider under them, and the line that says what it does last.
- */
-.settings-paper-folded__field {
-  display: grid;
-  gap: 7px;
-  min-width: 0;
-}
-
-.settings-paper-folded__head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.settings-paper-folded__name {
-  color: var(--text-primary);
-  font-size: 0.78rem;
-  font-weight: 650;
-}
-
-/* What the slider is on, stated where a number field would have shown it. */
-.settings-paper-folded__value {
-  margin-left: auto;
-  color: var(--text-secondary);
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-}
-
-.settings-paper-folded__desc {
-  color: var(--text-tertiary);
-  font-size: 0.69rem;
-  line-height: 1.4;
-}
-
-/*
- * Erode's field carries its close-up beside the slider: the name, the slider
- * and the line that says what it does in the first column, the picture of it
- * in the second, beside all three.
- */
-.settings-paper-folded__field--erode {
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 16px;
-}
-
-.settings-paper-folded__field--erode > * {
-  grid-column: 1;
-}
-
-.settings-paper-folded__field--erode > .settings-paper-erode {
-  grid-column: 2;
-  grid-row: 1 / span 3;
-  align-self: center;
-}
-
-.settings-paper-erode {
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-  margin: 0;
-}
-
-/* The ground the paper's corner lies on, framed like the light's disc. */
-.settings-paper-erode__picture {
-  display: block;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-sm);
-  background: var(--bg-primary);
-}
-
-.settings-paper-erode__caption {
-  color: var(--text-tertiary);
-  font-size: 0.62rem;
-  letter-spacing: 0.02em;
-}
-
-/*
- * The light, aimed on a disc: a picture of the hemisphere it comes from, with
- * the angles beside it for a figure that has to match a diagram.
- */
-.settings-paper-light {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px;
-  min-width: 0;
-  padding-top: 2px;
-}
-
-.settings-paper-light__disc {
-  position: relative;
-  flex: 0 0 auto;
-  width: 104px;
-  height: 104px;
-  padding: 0;
-  border: 1px solid var(--border-default);
-  border-radius: 999px;
-  /*
-   * A picture of lit paper rather than a piece of chrome, so the ramp is the
-   * same in every theme — as the mountain and valley inks are. Its centre is
-   * where the light is, which is the whole point of the control.
-   */
-  background: radial-gradient(
-    circle at var(--settings-paper-light-x, 50%) var(--settings-paper-light-y, 50%),
-    #fbfbf7 0%,
-    #c9cdc8 26%,
-    #6f7a83 62%,
-    #2b343c 100%
-  );
-  cursor: grab;
-  touch-action: none;
-}
-
-.settings-paper-light__disc:focus-visible {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: 2px;
-}
-
-.settings-paper-light__disc:disabled {
-  cursor: default;
-  opacity: 0.5;
-}
-
-.settings-paper-light__handle {
-  position: absolute;
-  left: var(--settings-paper-light-x, 50%);
-  top: var(--settings-paper-light-y, 50%);
-  width: 12px;
-  height: 12px;
-  margin: -6px 0 0 -6px;
-  border: 2px solid #0d1114;
-  border-radius: 999px;
-  background: #ffffff;
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 50%);
-}
-
-.settings-paper-light__readouts {
-  display: grid;
-  gap: 7px;
-  min-width: 0;
-}
-
-.settings-paper-light__readout {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.settings-paper-light__readout-name {
-  width: 64px;
-  color: var(--text-secondary);
-  font-size: 0.75rem;
-}
-
-.settings-paper-light__readout-value {
-  color: var(--text-primary);
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-}
-
-/*
- * Both card families that carry a colour — the paper's Front / Back and the
- * pens — name it as the card's own heading rather than as the secondary label
- * an inline `ColorField` gives it, because the two sit a section apart and the
- * design draws them identically.
- *
- * Scoped through `.settings-paper` for the weight: `.color-field--inline` sets
- * this label's colour and size, and the swatch's box, further down this file,
- * so a two-class selector here is an *earlier* rule at equal specificity and
- * silently loses every property the two share.
- */
-.settings-paper .settings-paper__card--color .color-field__label,
-.settings-paper .settings-paper-pen__head .color-field__label {
-  color: var(--text-primary);
-  font-size: 0.78rem;
-  font-weight: 650;
-}
-
-/* The hex is the quietest thing on the card: it repeats the swatch. */
-.settings-paper__card .color-field__hex {
-  color: var(--text-muted);
-}
-
-.settings-paper .settings-paper__card--color .color-field__input {
-  width: 30px;
-  height: 24px;
-  border-color: var(--border-strong);
-  border-radius: var(--radius);
-}
-
-.settings-paper__card--color .color-field__hex {
-  font-size: 0.69rem;
-}
-
-/*
- * One pen: its colour, a line drawn with it, and the three things that shape
- * that line. Every label inside is a micro-heading — the pen's own name is the
- * card's heading, and is what each control carries in its accessible name.
- */
-.settings-paper .settings-paper-pen__head .color-field__input {
-  width: 26px;
-  height: 21px;
-  border-color: var(--border-strong);
-}
-
-.settings-paper-pen__head .color-field__hex {
-  font-size: 0.66rem;
-}
-
-/*
- * The live sample. On the style's own paper rather than a neutral field: the
- * pens that most need showing are black, and a black pen on the app's darkest
- * surface is a pen you cannot see. The paper's two sides are rects inside the
- * SVG, and an SVG's content is trimmed to its rounded inner border only while
- * its overflow is clipped, so the clip is set here rather than left to the UA
- * sheet.
- */
-.settings-paper-pen__sample {
-  display: block;
-  width: 100%;
-  height: 32px;
-  overflow: hidden;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-}
-
-.settings-paper-pen__row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  min-width: 0;
-}
-
-.settings-paper-pen__field {
-  display: grid;
-  align-content: start;
-  gap: 4px;
-  min-width: 0;
-}
-
-.settings-paper-pen__field-label {
-  color: var(--text-muted);
-  font-size: 0.59rem;
-  font-weight: 600;
-  /* Room for the descender in "(pt)", which a tighter line box clips. */
-  line-height: 1.5;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.settings-shortcuts {
-  gap: var(--space-3);
-}
-
-/*
- * Filters on the left, actions on the right, one row wherever there is room.
- *
- * Flex rather than a fixed column count: this was a three-column grid, so adding
- * a fourth control dropped it onto an implicit row where it stretched the full
- * width — a rarely-used destructive action ended up the largest thing here. The
- * search field is the only flexible item, so it absorbs the squeeze and the
- * action labels never truncate.
- */
-.settings-shortcuts__toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.settings-shortcuts__toolbar input[type='search'] {
-  /*
-   * A small basis on purpose: wrapping is decided from flex-basis, before any
-   * growing happens, so a generous basis here pushed the actions onto a second
-   * line by a few pixels and then let the search expand into the space it had
-   * just vacated. Small basis, then grow.
-   */
-  flex: 1 1 8rem;
-  min-width: 6rem;
-  height: 32px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius);
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 0.78rem;
-  padding: 0 var(--space-2);
-}
-
-/*
- * The "Assigned" filter, as a toggle chip rather than a bare checkbox.
- *
- * It sits in a row of 32px controls, so a raw checkbox read as an unfinished
- * form field wedged between a search box and two buttons. Same height, same
- * radius, and a lit border when active, so it reads as the filter it is. The
- * native input stays in the DOM for keyboard and screen-reader behaviour.
- */
-.settings-shortcuts__filter {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  height: 32px;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius);
-  background: var(--bg-primary);
-  color: var(--text-secondary);
-  font-size: 0.74rem;
-  font-weight: 650;
-  white-space: nowrap;
-  cursor: pointer;
-  user-select: none;
-  transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
-}
-
-.settings-shortcuts__filter:hover {
-  border-color: var(--border-strong);
-  color: var(--text-primary);
-}
-
-.settings-shortcuts__filter:has(input:checked) {
-  border-color: var(--accent-primary);
-  /*
-   * Mixed rather than `--accent-soft`, which is not defined in every theme —
-   * the one other unguarded use of it in this file renders as transparent.
-   */
-  background: color-mix(in srgb, var(--accent-primary) 14%, var(--bg-primary));
-  color: var(--text-primary);
-}
-
-/* The label is the control, so the ring belongs on it, not the hidden input. */
-.settings-shortcuts__filter:has(input:focus-visible) {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: 1px;
-}
-
-.settings-shortcuts__filter input {
-  cursor: pointer;
-  margin: 0;
-  /* Scaled to the 0.74rem label beside it; the default box dwarfed the text. */
-  width: 13px;
-  height: 13px;
-  accent-color: var(--accent-primary);
-}
-
-/*
- * Kept together so they wrap as one block on a narrow modal instead of the
- * destructive action peeling off onto its own line.
- */
-.settings-shortcuts__actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-left: auto;
-}
-
-.settings-shortcuts__actions > * {
-  white-space: nowrap;
-}
-
-/* Capture feedback, in the row it answers. Spans the whole five-column track so
-   it reads as a line under the row rather than a sixth cell, and wraps, because
-   the reserved-key messages are a sentence rather than a label. */
-.settings-shortcuts__rowMessage {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding-top: var(--space-1);
-  color: var(--text-secondary);
-  font-size: 0.7rem;
-  line-height: 1.4;
-}
-
-.settings-shortcuts__table {
-  display: grid;
-  gap: 1px;
-  overflow: hidden;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius);
-  background: var(--border-default);
-}
-
-.settings-shortcuts__row {
-  display: grid;
-  grid-template-columns: minmax(160px, 1fr) minmax(96px, auto) 72px 28px 28px;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  min-height: 42px;
-  padding: var(--space-2);
-  background: var(--bg-primary);
-}
-
-.settings-shortcuts__copy {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.settings-shortcuts__copy span {
-  overflow: hidden;
-  color: var(--text-primary);
-  font-size: 0.78rem;
-  font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.settings-shortcuts__copy small {
-  overflow: hidden;
-  color: var(--text-tertiary);
-  font-size: 0.68rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.settings-shortcuts__capture {
-  min-width: 0;
-  height: 28px;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius);
-  background: var(--bg-secondary);
-  color: var(--text-primary);
-  cursor: pointer;
-  font: inherit;
-  font-size: 0.72rem;
-  font-weight: 700;
-}
-
-.settings-shortcuts__capture[data-capturing] {
-  border-color: var(--accent-primary);
-  background: var(--bg-elevated);
-}
-
-/* A chord this host never delivers, so the row is printing a key that cannot
-   fire. Dimmed rather than struck through: it is still the binding, still
-   editable, and still live on the other surface — the row beneath it says so,
-   and the button's title says why. Capturing wins, since a row being edited is
-   about the chord you are choosing, not the one it had. */
-.settings-shortcuts__capture[data-inert]:not([data-capturing]) {
-  border-style: dashed;
-  color: var(--text-tertiary);
-}
-
-.settings-shortcuts__default {
-  color: var(--text-tertiary);
-  font-size: 0.7rem;
-  text-align: right;
-  white-space: nowrap;
-}
-
 @media (max-width: 620px) {
-  .settings-modal {
-    place-items: stretch;
-    /* The gutter, not the padding: the safe-area insets are added around it by
-       the shared rule above, and a `padding` here would replace them. */
-    --modal-gutter: var(--space-2);
-  }
-
   .simple-modal__document--export {
     width: min(100%, calc(100vw - var(--space-4)));
   }
@@ -2680,64 +1165,6 @@
   /* The page on top at up to 40% of the screen, the options scrolling under it, the footer pinned. */
   .paper-export {
     grid-template-rows: minmax(210px, 40vh) minmax(0, 1fr) auto;
-  }
-
-  .settings-modal__document {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-    width: 100%;
-    height: 100%;
-  }
-
-  .settings-modal__sidebar {
-    padding: var(--space-3);
-    border-right: 0;
-    border-bottom: 1px solid var(--border-default);
-  }
-
-  .settings-modal__title {
-    padding: 0 0 var(--space-2);
-  }
-
-  .settings-modal__tabs {
-    display: flex;
-    gap: var(--space-1);
-    overflow-x: auto;
-  }
-
-  .settings-modal__tab {
-    width: auto;
-    border-left: 0;
-    border-bottom: 2px solid transparent;
-    border-radius: var(--radius-sm);
-    white-space: nowrap;
-  }
-
-  .settings-modal__tab[data-active] {
-    border-bottom-color: var(--accent-primary);
-  }
-
-  .settings-theme-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .settings-shortcuts__row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  /* Narrow: one pen card, and one colour card, to a line. */
-  .settings-paper-swatches,
-  .settings-paper-pens {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  /* Narrow: search takes its own line, filter and actions share the next. */
-  .settings-shortcuts__toolbar input[type='search'] {
-    flex-basis: 100%;
-  }
-
-  .settings-shortcuts__default {
-    text-align: left;
   }
 }
 
@@ -2865,7 +1292,9 @@
   font-weight: 500;
   text-decoration: none;
   border-bottom: 1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent);
-  transition: color 0.15s ease, border-color 0.15s ease;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .about-modal__intro a:hover,
@@ -2948,9 +1377,10 @@
 @media (max-width: 680px) {
   .help-modal {
     place-items: stretch;
-    /* See `.settings-modal`'s counterpart: the gutter, never the padding. The
-       About dialog stretches to the viewport here too, so its close button is
-       under the status bar the moment the insets stop applying. */
+    /* The gutter, never the padding: the safe-area insets are added around it by
+       the shared rule above, and a `padding` here would replace them. The About
+       dialog stretches to the viewport here, so its close button is under the
+       status bar the moment the insets stop applying. */
     --modal-gutter: var(--space-2);
   }
 
@@ -2994,21 +1424,15 @@
   outline: none;
 }
 
-.cp-panel__body--with-tools {
-  grid-template-columns: 184px minmax(0, 1fr);
-  place-items: stretch;
-}
-
 .cp-panel__viewport {
   position: relative;
   display: grid;
-  /* Fill the body's grid area rather than being sized by content. `.cp-panel__body`
-     centres its items and only stretches them under `--with-tools`, which is
-     absent whenever there is no editable document — and in that state nothing
-     here is in flow (the canvas is unmounted; the overlay, toolbar and status
-     readout are all absolutely positioned), so the track collapsed to 0x0 and
-     took the read-only "could not be opened for editing" message down with it,
-     rendering it as a 40x40 box of pure padding. */
+  /* Fill the canvas's column (`ToolRailLayout`) rather than being sized by
+     content. With no editable document nothing here is in flow (the canvas is
+     unmounted; the overlay, toolbar and status readout are all absolutely
+     positioned), so sized by content it is 0x0 and takes the read-only "could
+     not be opened for editing" message down with it, as a 40x40 box of pure
+     padding. */
   align-self: stretch;
   justify-self: stretch;
   min-width: 0;
@@ -3274,7 +1698,10 @@ button.cp-folded-figure-toolbar__notice:hover {
 
 .cp-text {
   fill: var(--text-primary);
-  font: 600 12px Inter, system-ui, sans-serif;
+  font:
+    600 12px Inter,
+    system-ui,
+    sans-serif;
   paint-order: stroke;
   stroke: var(--bg-primary);
   stroke-width: 3px;
@@ -3497,263 +1924,6 @@ button.cp-folded-figure-toolbar__notice:hover {
   cursor: grabbing;
 }
 
-/*
-  The view cube.
-
-  An ordinary CSS 3D cube: the scene carries one `matrix3d` written per orbit
-  frame, and the browser does the culling, the hit testing and the hover. No
-  `perspective` on purpose — drei renders its gizmo through an orthographic
-  camera, and this follows it.
-
-  Deliberately without a `z-index`: `.simulator-panel__empty` is positioned,
-  comes later in the DOM and has none either, so a loading or errored panel
-  covers the cube by document order rather than by a number either could drift.
-*/
-.simulator-view-cube {
-  --view-cube-size: 62px;
-  --view-cube-half: calc(var(--view-cube-size) / 2);
-  position: absolute;
-  /*
-    Inset far enough that a *turned* cube still clears the pane.
-
-    The box is one edge square, but the cube inside it is not: a corner sits
-    √3/2 of an edge from the centre, so at the worst angle the silhouette
-    overhangs the box by (√3 − 1)/2 ≈ 0.37 of an edge on every side — 23px at
-    this size. Anything less than that as an inset and some rotation clips on
-    the pane edge or lands on the transport bar below.
-  */
-  bottom: 34px;
-  left: 30px;
-  width: var(--view-cube-size);
-  height: var(--view-cube-size);
-  /* The cube's box is square; only its faces are the cube. Everything else in
-     the corner has to reach the canvas behind. */
-  pointer-events: none;
-}
-
-.simulator-view-cube__scene {
-  position: absolute;
-  inset: 0;
-  transform-style: preserve-3d;
-  will-change: transform;
-}
-
-/*
-  The roll ring: which way up the picture is, and a handle to change it.
-
-  Sized `√2` cube edges across so its 100-unit box has the circumscribing circle
-  at exactly r = 50 — the circle through the corners of the square face. It
-  therefore overhangs the cube's own box by about 13px, well inside the clearance
-  the rotated silhouette already needs, so it costs no room.
-
-  Only offered square-on to a face; `data-available` is written by the component
-  from the same visible-face mask the cube already keeps.
-*/
-.simulator-view-cube__ring {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: calc(var(--view-cube-size) * 1.41421356);
-  height: calc(var(--view-cube-size) * 1.41421356);
-  /* The stroke and the mark sit on r = 50, which is the box's own edge. */
-  overflow: visible;
-  opacity: 0;
-  pointer-events: none;
-  transform: translate(-50%, -50%);
-  transition: opacity 120ms ease;
-}
-
-.simulator-view-cube__ring[data-available='true'] {
-  opacity: 1;
-}
-
-.simulator-view-cube__ring-track {
-  fill: none;
-  stroke: var(--border-subtle);
-  stroke-width: 1.6;
-}
-
-.simulator-view-cube__ring-mark {
-  fill: var(--text-secondary);
-  stroke: var(--bg-primary);
-  stroke-width: 1.2;
-  transition: fill 120ms ease;
-}
-
-/*
-  Only the band of the ring is grabbable — `pointer-events: stroke` on a circle
-  with no fill — so the cube inside it stays pressable. That is the whole reason
-  this is a ring rather than a disc over the face.
-*/
-.simulator-view-cube__ring-hit {
-  fill: none;
-  stroke: transparent;
-  stroke-width: 14;
-  pointer-events: none;
-  cursor: grab;
-}
-
-.simulator-view-cube[data-interactive] .simulator-view-cube__ring[data-available='true'] .simulator-view-cube__ring-hit {
-  pointer-events: stroke;
-}
-
-.simulator-view-cube__ring-hit:active {
-  cursor: grabbing;
-}
-
-.simulator-view-cube__ring:has(.simulator-view-cube__ring-hit:hover)
-  .simulator-view-cube__ring-mark,
-.simulator-view-cube__ring:has(.simulator-view-cube__ring-hit:focus-visible)
-  .simulator-view-cube__ring-mark {
-  fill: var(--accent-primary);
-}
-
-.simulator-view-cube__ring:has(.simulator-view-cube__ring-hit:hover)
-  .simulator-view-cube__ring-track,
-.simulator-view-cube__ring:has(.simulator-view-cube__ring-hit:focus-visible)
-  .simulator-view-cube__ring-track {
-  stroke: color-mix(in srgb, var(--accent-primary) 60%, transparent);
-}
-
-/*
-  Plain `:focus`, not only `:focus-visible`. A grab focuses the ring without
-  making it focus-visible, so a `:focus-visible` rule left the UA outline to draw
-  a box round the whole cube on every drag. The keyboard indicator is the track
-  and mark going to the accent above, which is how the faces show focus too.
-*/
-.simulator-view-cube__ring-hit:focus {
-  outline: none;
-}
-
-.simulator-view-cube__face {
-  position: absolute;
-  inset: 0;
-  /* Three by three: the middle cell is the face, the four beside it are the
-     cube's edges and the four in the corners its corners — the 26 viewpoints
-     drei offers as little floating boxes, which in CSS would be six more faces
-     apiece. It also means the face you are looking at always offers its own
-     neighbours, so a face-on view is never a dead end.
-
-     `minmax(0, 1fr)`, not `1fr`: a `1fr` track will not shrink below its
-     content, so when the label still lived in the middle cell it widened its own
-     column and the outer two absorbed the shortfall — corner cells of 12px on
-     FRONT against 19px on TOP, the same viewpoint at a different size on each
-     face. The label has since moved out to the face, but the floor of zero is
-     what makes "equal thirds" true of whatever a cell ever holds rather than of
-     what it happens to hold today. */
-  display: grid;
-  grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
-  border: 1px solid var(--border-subtle);
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--bg-elevated) 90%, transparent);
-  backface-visibility: hidden;
-  pointer-events: none;
-  transition: background-color 120ms ease;
-}
-
-/*
-  The face's name, centred on the face and painted over the cells.
-
-  Not a child of any one cell: the word is wider than a third of the face, and a
-  grid item's automatic minimum is its min-content width, so inside the middle
-  cell it could neither shrink to fit nor be centred in it — it sat half its
-  overflow to the right of the face's midline. Here it spans the whole face, so
-  centring is unconditional and it may overhang the edge cells freely.
-*/
-.simulator-view-cube__label {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  color: var(--text-secondary);
-  font-size: 0.56rem;
-  font-weight: 750;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  place-items: center;
-  white-space: nowrap;
-  pointer-events: none;
-  transition: color 120ms ease;
-}
-
-.simulator-view-cube__spot {
-  display: grid;
-  margin: 0;
-  /* A UA button's own padding survives `display: grid`; see the icon buttons,
-     which need the same. */
-  padding: 0;
-  border: 0;
-  appearance: none;
-  background: transparent;
-  cursor: pointer;
-  pointer-events: none;
-  /* The cube is dragged to turn the model, so the browser must not read that as
-     a pan or a page zoom — the same reason the canvas behind it sets this. */
-  touch-action: none;
-  transition: background-color 120ms ease;
-}
-
-/*
-  A spot takes a press only on a face that is both live and turned toward the
-  eye. The browser already declines to hit-test what `backface-visibility` stops
-  it painting; `data-hidden` states it as well, because a press landing on the
-  face behind would snap to the opposite view, and because jsdom has no
-  backfaces.
-*/
-.simulator-view-cube[data-interactive] .simulator-view-cube__face[data-hidden='false']
-  .simulator-view-cube__spot {
-  pointer-events: auto;
-}
-
-/*
-  What lights up is a *viewpoint*, not a cell.
-
-  A corner belongs to three faces and an edge to two, so the same view is offered
-  from more than one place on the cube — around a visible corner, three cells
-  snap to the identical camera. `data-lit` is set on all of them at once (see
-  `lightViewpoint`), which is why this is not a `:hover` rule: CSS cannot ask for
-  "every element whose attribute matches the hovered one".
-
-  The middle cell lights its whole face rather than a ninth of it, which is how
-  drei's reads — the face is the target, not a corner of it.
-*/
-.simulator-view-cube__spot[data-lit='true'] {
-  background: color-mix(in srgb, var(--accent-primary) 34%, transparent);
-}
-
-.simulator-view-cube__face:has(.simulator-view-cube__spot--face[data-lit='true']),
-.simulator-view-cube__face:has(.simulator-view-cube__spot--face:focus-visible) {
-  border-color: color-mix(in srgb, var(--accent-primary) 60%, transparent);
-  background: color-mix(in srgb, var(--accent-primary) 28%, var(--bg-elevated));
-}
-
-/* The face behind it is already lit; the name only has to keep up. */
-.simulator-view-cube__face:has(.simulator-view-cube__spot--face[data-lit='true'])
-  .simulator-view-cube__label,
-.simulator-view-cube__face:has(.simulator-view-cube__spot--face:focus-visible)
-  .simulator-view-cube__label {
-  color: var(--text-primary);
-}
-
-/* The middle cell is the face's own target and lights the whole of it, so it
-   adds nothing of its own. */
-.simulator-view-cube__spot--face[data-lit='true'] {
-  background: transparent;
-}
-
-.simulator-view-cube__spot:focus-visible {
-  outline: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .simulator-view-cube__face,
-  .simulator-view-cube__label,
-  .simulator-view-cube__ring,
-  .simulator-view-cube__ring-mark,
-  .simulator-view-cube__spot {
-    transition: none;
-  }
-}
-
 .simulator-panel__empty {
   position: absolute;
   inset: 0;
@@ -3879,7 +2049,9 @@ button.cp-folded-figure-toolbar__notice:hover {
   cursor: pointer;
   font: inherit;
   text-align: left;
-  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  transition:
+    border-color 0.12s ease,
+    box-shadow 0.12s ease;
 }
 
 .sheet-card:hover {
@@ -4502,7 +2674,6 @@ button.cp-folded-figure-toolbar__notice:hover {
    height would leave the input a different height from the − / + boxes beside
    it. */
 .cp-context-panel__field input:not([data-number-field]),
-.cp-context-panel__field select,
 .cp-context-panel__field textarea {
   height: 28px;
   min-width: 0;
@@ -4531,7 +2702,6 @@ button.cp-folded-figure-toolbar__notice:hover {
 }
 
 .cp-context-panel__field input:focus-visible,
-.cp-context-panel__field select:focus-visible,
 .cp-context-panel__field textarea:focus-visible {
   border-color: var(--accent-primary);
   outline: none;
@@ -4635,68 +2805,6 @@ button.cp-folded-figure-toolbar__notice:hover {
   font-family: 'SF Mono', 'Fira Code', monospace;
   font-size: 0.66rem;
   font-variant-numeric: tabular-nums;
-}
-
-/* Promote the badge layer to its own compositor layer, for the same reason the
-   SVG crease-pattern layer above is promoted: a pan only translates it, and
-   without this the whole layer re-rasterizes every frame — 300 text nodes'
-   worth — where a promoted layer is a cheap GPU composite of a cached raster.
-   Only correct in company with `usePannedOverlayView`, which is what stops the
-   badges themselves being rewritten per frame; a promoted layer whose contents
-   change every frame repaints anyway.
-
-   The cost is that the text is rasterized once and resampled while moving, so
-   digits can soften mid-motion and snap crisp on settle. */
-.cp-fold-angle-layer {
-  will-change: transform;
-}
-
-/* Fold-angle readouts drawn at crease midpoints. The lightness ramp is a gist
-   channel; this is the readout, and its dot form is the low-zoom degradation of
-   the same badge rather than a separate affordance. */
-.cp-fold-angle-layer__badge {
-  position: absolute;
-  top: 0;
-  left: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  color: var(--text-primary);
-  font-family: 'SF Mono', 'Fira Code', monospace;
-  font-size: 0.6rem;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  white-space: nowrap;
-  user-select: none;
-}
-
-.cp-fold-angle-layer__badge[data-detail='number'] {
-  padding: 1px 5px;
-  /* Sit on the crease without hiding it: a scrim tied to the canvas colour so
-     the digits stay legible over the line in either theme. */
-  background: color-mix(in srgb, var(--bg-primary) 82%, transparent);
-  border: 1px solid var(--border-subtle);
-}
-
-.cp-fold-angle-layer__badge[data-detail='dot'] {
-  width: 5px;
-  height: 5px;
-  background: var(--text-secondary);
-  border: 1px solid color-mix(in srgb, var(--bg-primary) 70%, transparent);
-}
-
-/* A candidate crease the vertex-completion tool would create, not one that
-   exists. Accented so it reads as a proposal alongside the document's own
-   readouts, which it is deliberately shown next to. */
-.cp-fold-angle-layer__badge[data-candidate='true'][data-detail='number'] {
-  color: var(--accent-primary);
-  border-color: var(--accent-primary);
-  background: color-mix(in srgb, var(--bg-primary) 92%, transparent);
-}
-
-.cp-fold-angle-layer__badge[data-candidate='true'][data-detail='dot'] {
-  background: var(--accent-primary);
 }
 
 /* Why the active tool has no answer for the click just made. Quiet: it reports
@@ -4825,150 +2933,6 @@ button.cp-folded-figure-toolbar__notice:hover {
 
 .cp-properties-panel__body > .empty-note {
   padding: var(--space-3);
-}
-
-/* A property sheet: the selected object's name and context, then its rows in
-   sections — the same `FieldRow` / `collapsible-section` idiom as the View
-   pane, so the two tabs read as one pane. See components/properties. */
-.property-sheet {
-  display: flex;
-  flex-direction: column;
-}
-
-.property-sheet__header {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 10px var(--space-3) 8px;
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.property-sheet__icon {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  color: var(--text-tertiary);
-}
-
-.property-sheet__titles {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  gap: 1px;
-}
-
-.property-sheet__title {
-  margin: 0;
-  overflow: hidden;
-  color: var(--text-primary);
-  font-size: 0.8rem;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.property-sheet__subtitle {
-  overflow: hidden;
-  color: var(--text-tertiary);
-  font-size: 0.7rem;
-  font-variant-numeric: tabular-nums;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* An untitled section is the sheet's plain body: rows with no header. */
-.property-sheet__section {
-  flex: 0 0 auto;
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.property-sheet__section:last-child {
-  border-bottom: 0;
-}
-
-/* A titled group of rows, optionally folded behind its title. Shared by every
-   options pane; see components/ui/CollapsibleSection.tsx. */
-.collapsible-section {
-  flex: 0 0 auto;
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.collapsible-section:last-child {
-  border-bottom: 0;
-}
-
-.collapsible-section__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 8px var(--space-3) 4px;
-}
-
-.collapsible-section__title {
-  color: var(--text-secondary);
-  font-size: 0.74rem;
-  font-weight: 600;
-}
-
-.collapsible-section__toggle {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.collapsible-section__toggle:hover .collapsible-section__title {
-  color: var(--text-primary);
-}
-
-.collapsible-section__chevron {
-  flex: 0 0 auto;
-  color: var(--text-tertiary);
-  transition: transform 0.12s ease;
-}
-
-.collapsible-section[data-open] .collapsible-section__chevron {
-  transform: rotate(90deg);
-}
-
-/* A closed section is just its header, so the extra bottom padding that spaces a
-   header from its controls would read as a gap. */
-.collapsible-section:not([data-open]) .collapsible-section__header {
-  padding-bottom: 8px;
-}
-
-.collapsible-section__hint {
-  margin: 0;
-  padding: 0 var(--space-3) 6px;
-  color: var(--text-tertiary);
-  font-size: 0.7rem;
-  line-height: 1.35;
-}
-
-/* The header slot for a small control (a reset), shown only while open. */
-.collapsible-section__action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2px;
-  border: 0;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--text-tertiary);
-  cursor: pointer;
-}
-
-.collapsible-section__action:hover {
-  background: var(--surface-hover, rgb(255 255 255 / 8%));
-  color: var(--text-primary);
 }
 
 /* Simulate and References options panes, alongside the Edit workspace's view pane. */
@@ -5286,28 +3250,6 @@ button.cp-folded-figure-toolbar__notice:hover {
 @media (max-width: 720px) {
   .design-legend {
     display: none;
-  }
-}
-
-/*
- * A narrow *mouse* window. Width alone used to gate these, which made the one
- * responsive rule in the app an anti-touch rule: a phone or a split-screen iPad
- * matched it and got 32px tools. Trading target size for canvas is only the
- * right trade when the pointer is a cursor — see the coarse-pointer twin below,
- * which spends the same space on fewer, bigger columns instead.
- */
-@media (max-width: 720px) and (pointer: fine) {
-  .cp-panel__body--with-tools {
-    grid-template-columns: 156px minmax(0, 1fr);
-  }
-}
-
-/* Three 44px columns rather than four narrow ones: the rail comes out narrower
-   than the fine-pointer layout above, so the canvas is no worse off, and every
-   tool is still a full-size target. */
-@media (max-width: 720px) and (pointer: coarse) {
-  .cp-panel__body--with-tools {
-    grid-template-columns: 152px minmax(0, 1fr);
   }
 }
 
@@ -6417,23 +4359,6 @@ button.cp-folded-figure-toolbar__notice:hover {
   }
 
   /*
-   * The switch keeps its 44x24 pill — growing it would put the 20px thumb in a
-   * lozenge and break the translate that moves it — and gets the missing 20px of
-   * target from a transparent box instead. It grows vertically only: the settings
-   * rows it lives in have room above and below, whereas a wider box would reach
-   * into the label beside it and swallow taps meant for the row's own control.
-   */
-  .toggle-switch::after {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 0;
-    right: 0;
-    height: var(--touch-target);
-    transform: translateY(-50%);
-  }
-
-  /*
    * Native boxes are replaced elements, so there is no pseudo-element to hang a
    * hit box on and the box itself has to grow. 24px is not the 44px guidance —
    * a checkbox that size reads as a button — but it is double the 12px these
@@ -6465,13 +4390,9 @@ button.cp-folded-figure-toolbar__notice:hover {
   }
 
   .control-row__input,
-  .share-link-modal__field input,
-  .export-modal__input,
   .export-modal__select,
   .field-row input,
-  .settings-shortcuts__toolbar input[type='search'],
   .cp-context-panel__field input:not([data-number-field]),
-  .cp-context-panel__field select,
   .cp-context-panel__field textarea,
   .bp-sheet-menu__input,
   .symmetry-menu__field input {
@@ -6480,27 +4401,14 @@ button.cp-folded-figure-toolbar__notice:hover {
 }
 
 /*
- * The rail's own width, on a touch device with room for it: four columns of a
- * full-size target plus the rail's gaps and padding. Bounded above 720px because
- * the narrow-viewport pair earlier in the file spends that width differently —
- * three columns in a *narrower* rail — and this block would otherwise outrank it
- * on source order.
- */
-@media (pointer: coarse) and (min-width: 721px) {
-  .cp-panel__body--with-tools {
-    grid-template-columns: 200px minmax(0, 1fr);
-  }
-}
-
-/*
  * ---------------------------------------------------------------------------
- * The View drawer.
+ * The canvas's pill lane.
  *
  * Under a coarse pointer the workspace's View pane is not docked (see
  * `reconcileViewPanel`): its 260px column plus the tool rail leaves an iPad in
  * portrait almost no canvas, and on a base iPad the pane's own controls ran off
  * the right edge. What replaces it is a pill floating over the top-right of the
- * canvas and a sheet that comes in from the right.
+ * canvas and a sheet that comes in from the right (`components/ui/ViewSheet`).
  *
  * Every rule below is inside the coarse query, and there is no fine-pointer
  * counterpart anywhere: the desktop stylesheet is unchanged, byte for byte.
@@ -6572,8 +4480,7 @@ button.cp-folded-figure-toolbar__notice:hover {
   }
 
   /* The pill look, shared by everything the lane holds. */
-  .canvas-pill,
-  .view-drawer__trigger {
+  .canvas-pill {
     gap: var(--space-2);
     border-color: var(--border-default);
     box-shadow: var(--shadow-context-menu);
@@ -6605,82 +4512,6 @@ button.cp-folded-figure-toolbar__notice:hover {
   .canvas-pill-lane__row .ui-button,
   .canvas-pill-lane__row .ui-button-tooltip-trigger {
     pointer-events: auto;
-  }
-
-  /*
-   * The sheet. `position: fixed`, so unlike the trigger it is *not* inside
-   * `.app-layout` for layout purposes and does not inherit the safe-area padding
-   * that element applies once for the whole app — it has to inset itself.
-   */
-  .view-drawer {
-    position: fixed;
-    inset: 0;
-    z-index: var(--z-modal);
-    display: flex;
-    justify-content: flex-end;
-    padding: var(--safe-top) var(--safe-right) var(--safe-bottom) 0;
-    background: var(--overlay-dim);
-    backdrop-filter: blur(4px);
-  }
-
-  .view-drawer__sheet {
-    display: flex;
-    flex-direction: column;
-    /* Wider than the 260px column it replaces: the pane's controls are what ran
-       out of room in the dock, and a sheet has the width to spare. */
-    width: min(340px, 88vw);
-    min-height: 0;
-    border-left: 1px solid var(--border-default);
-    background: var(--bg-secondary);
-    box-shadow: var(--shadow-context-menu);
-    animation: view-drawer-in 0.18s ease-out;
-  }
-
-  .view-drawer__sheet:focus {
-    outline: none;
-  }
-
-  .view-drawer__header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
-    border-bottom: 1px solid var(--border-default);
-    background: var(--bg-primary);
-  }
-
-  .view-drawer__title {
-    min-width: 0;
-    overflow: hidden;
-    color: var(--text-primary);
-    font-size: 0.85rem;
-    font-weight: 750;
-    letter-spacing: 0;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  /* The pane inside is a `.panel-shell`, which is `height: 100%` — so the body
-     has to be a definite box for its `.panel-body` to scroll rather than grow. */
-  .view-drawer__body {
-    flex: 1;
-    min-height: 0;
-    overflow: hidden;
-    /* Reaching the end of the pane must not start scrolling the app behind it. */
-    overscroll-behavior: contain;
-  }
-
-  @keyframes view-drawer-in {
-    from {
-      transform: translateX(100%);
-    }
-  }
-}
-
-@media (pointer: coarse) and (prefers-reduced-motion: reduce) {
-  .view-drawer__sheet {
-    animation: none;
   }
 }
 
@@ -6765,60 +4596,6 @@ button.cp-folded-figure-toolbar__notice:hover {
   .simulator-readout > *:not(:first-child) {
     display: none;
   }
-
-  /*
-   * Settings loses its section heading and puts Close in the corner.
-   *
-   * The heading repeats the active tab, which is two rows above it and marked
-   * with an underline — so on a screen this narrow it spends a 56px band saying
-   * something already on screen. Close moves to the document's own top-right,
-   * where a phone dialog's close belongs.
-   *
-   * Done by moving the existing header rather than rendering a second button in
-   * the sidebar: one close button in the DOM stays one in the accessibility
-   * tree, and the alternative is two controls with the same label that have to
-   * be kept from appearing at once. With the header out of flow,
-   * `.settings-modal__content`'s `auto` row collapses and the body takes the
-   * height the heading was using.
-   */
-  .settings-modal__document {
-    position: relative;
-  }
-
-  .settings-modal__header {
-    position: absolute;
-    top: 0;
-    right: 0;
-    z-index: 1;
-    min-height: 0;
-    padding: var(--space-2);
-    border-bottom: 0;
-  }
-
-  .settings-modal__header h2 {
-    display: none;
-  }
-
-  /*
-   * Keeps the tab strip from scrolling underneath the close button that now
-   * shares its corner. `--touch-target` because that is what sizes the button.
-   */
-  .settings-modal__sidebar {
-    padding-right: calc(var(--touch-target) + var(--space-2));
-  }
-
-  /*
-   * The tools reach the user through `CpToolsTrigger` instead — a pill beside
-   * View drawing the active tool's glyph, opening the sheet below. Hidden rather
-   * than unmounted because the rail is a stylesheet's worth of grid tracks and
-   * one `display: none` is the whole change; the Shift latch it used to carry is
-   * moved in the markup, not hidden, so there is only ever one of it.
-   */
-
-  .cp-panel__body--with-tools {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
 
   /*
    * References and Simulate: one screen at a time. `usePhoneListDetail` mounts
@@ -6961,7 +4738,6 @@ button.cp-folded-figure-toolbar__notice:hover {
     flex: 1 0 100%;
     order: 1;
   }
-
 }
 
 /*
@@ -7485,4 +5261,3 @@ button.cp-folded-figure-toolbar__notice:hover {
 .step-diagram__label--on-back {
   stroke: var(--references-paper-back, var(--paper-back));
 }
-

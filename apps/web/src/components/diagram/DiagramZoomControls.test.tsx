@@ -16,9 +16,15 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import { DiagramLayersPanel } from '../panels/DiagramLayersPanel';
 import { TooltipProvider } from '../ui/Tooltip';
 
-const tracked = vi.hoisted(() => ({ trackDiagramEnlargementChanged: vi.fn(), trackDiagramStepEnlarged: vi.fn() }));
+const tracked = vi.hoisted(() => ({
+  trackDiagramEnlargementChanged: vi.fn(),
+  trackDiagramStepEnlarged: vi.fn(),
+  trackDiagramMarksActedOn: vi.fn(),
+}));
 /** What the pages lay each enlarged step out at, as the Diagram panel publishes it. */
-const printed = vi.hoisted(() => ({ zoom: null as { asked: number | null; printed: number; reduced: boolean } | null }));
+const printed = vi.hoisted(() => ({
+  zoom: null as { asked: number | null; printed: number; reduced: boolean } | null,
+}));
 vi.mock('../../diagram/pages/printedFrames', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../diagram/pages/printedFrames')>()),
   usePrintedZoom: (stepId: string | null) => (stepId === null ? null : printed.zoom),
@@ -49,7 +55,11 @@ beforeEach(() => {
   frames = watchFrames(useWorkspaceStore.subscribe);
   Object.values(tracked).forEach((spy) => spy.mockClear());
   Object.values(toasts).forEach((spy) => spy.mockClear());
-  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -82,7 +92,10 @@ function crane({ readOnly = false } = {}) {
   const s = craneStep('S.none');
   const document = insertSteps(
     createDiagram({ title: 'Crane' }),
-    [{ ...s, annotations: [headArea(s)], annotatedPictureKey: s.picture!.key }, { ...craneStep('C.none'), id: 'step-2' }],
+    [
+      { ...s, annotations: [headArea(s)], annotatedPictureKey: s.picture!.key },
+      { ...craneStep('C.none'), id: 'step-2' },
+    ],
     0
   );
   act(() => {
@@ -93,20 +106,35 @@ function crane({ readOnly = false } = {}) {
   return s.id;
 }
 
-const area = (stepId: string) => stepById(state().diagram!, stepId)!.annotations[0] as KnownDiagramAnnotation;
+const area = (stepId: string) =>
+  stepById(state().diagram!, stepId)!.annotations[0] as KnownDiagramAnnotation;
 /** The rows' own buttons: what a press on a row presses, its Delete aside. */
-const rows = () => [...(host?.querySelectorAll<HTMLButtonElement>('ul button[aria-pressed]') ?? [])];
+const rows = () => [
+  ...(host?.querySelectorAll<HTMLButtonElement>('ul button[aria-pressed]') ?? []),
+];
 const buttonNamed = (name: string) =>
-  [...(host?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((candidate) => candidate.textContent?.trim() === name)!;
-const labelled = (label: string) => host?.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`) ?? null;
-const zoomAction = (id: string) => host?.querySelector<HTMLButtonElement>(`[data-zoom-action="${id}"]`) ?? null;
+  [...(host?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(
+    (candidate) => candidate.textContent?.trim() === name
+  )!;
+const labelled = (label: string) =>
+  host?.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`) ?? null;
+const zoomAction = (id: string) =>
+  host?.querySelector<HTMLButtonElement>(`[data-zoom-action="${id}"]`) ?? null;
 const past = () => state().diagramHistory.past.length;
 
 /** The area moved by hand on its step, as a drag in Annotate moves it. */
 function moveArea(stepId: string) {
   act(() => {
     state().editDiagramAnnotations(stepId, 'Move annotation', (list) =>
-      list.map((mark) => (mark.kind === 'zoom' ? { ...mark, from: [mark.from[0] + 0.03, mark.from[1]], to: [mark.from[0] + 0.03, mark.from[1]] } : mark))
+      list.map((mark) =>
+        mark.kind === 'zoom'
+          ? {
+              ...mark,
+              from: [mark.from[0] + 0.03, mark.from[1]],
+              to: [mark.from[0] + 0.03, mark.from[1]],
+            }
+          : mark
+      )
     );
   });
 }
@@ -120,10 +148,15 @@ describe('an enlarge area’s row and controls', () => {
       expect(text).toContain(words);
     }
     // The shapes are icons, each named.
-    expect(labelled('Circle')!.getAttribute('aria-checked') ?? labelled('Circle')!.getAttribute('aria-pressed')).toBe('true');
+    expect(
+      labelled('Circle')!.getAttribute('aria-checked') ??
+        labelled('Circle')!.getAttribute('aria-pressed')
+    ).toBe('true');
     expect(labelled('Rounded rectangle')).not.toBeNull();
     expect(text).toContain('Auto');
-    expect(host!.querySelector('[title="The backmost face outside the frame"]')!.textContent).toBe('Auto');
+    expect(host!.querySelector('[title="The backmost face outside the frame"]')!.textContent).toBe(
+      'Auto'
+    );
     // Update All, held, saying why.
     expect(zoomAction('update-all')!.textContent).toBe('Update All');
     expect(zoomAction('update-all')!.getAttribute('aria-disabled')).toBe('true');
@@ -159,7 +192,9 @@ describe('an enlarge area’s row and controls', () => {
     expect(state().diagramAnchorPick).toBeNull();
     // An anchor picked: Reset, back to the default rule, as one undo step.
     act(() =>
-      state().editDiagramAnnotations(stepId, 'Pick anchor', (list) => list.map((each) => ({ ...each, anchor: [0, 0] as [number, number] })))
+      state().editDiagramAnnotations(stepId, 'Pick anchor', (list) =>
+        list.map((each) => ({ ...each, anchor: [0, 0] as [number, number] }))
+      )
     );
     expect(host!.textContent).toContain('Picked');
     const was = past();
@@ -175,7 +210,9 @@ describe('an enlarge area’s row and controls', () => {
     });
     expect(rows()[0]!.textContent).toBe('Enlarge AreaEnlarged on step 2');
     expect(zoomAction('update-all')!.getAttribute('aria-disabled')).toBe('true');
-    expect(zoomAction('update-all')!.title).toBe('Every step enlarged from this area is up to date');
+    expect(zoomAction('update-all')!.title).toBe(
+      'Every step enlarged from this area is up to date'
+    );
     moveArea(stepId);
     expect(zoomAction('update-all')!.getAttribute('aria-disabled')).toBeNull();
     const was = past();
@@ -201,7 +238,10 @@ describe('an enlarge area’s row and controls', () => {
       const entry = stepById(document, 'step-2')!;
       const { areaWas: _was, ...zoom } = entry.zoom!;
       state().installDiagram({
-        document: { ...document, steps: document.steps.map((each) => (each.id === 'step-2' ? { ...entry, zoom } : each)) },
+        document: {
+          ...document,
+          steps: document.steps.map((each) => (each.id === 'step-2' ? { ...entry, zoom } : each)),
+        },
         readOnly: false,
         raw: null,
       } as never);
@@ -248,13 +288,22 @@ describe('an enlarge area’s row and controls', () => {
       zoomAction('update-all')!.click();
       await Promise.resolve();
     });
-    expect(toasts.error).toHaveBeenLastCalledWith('The enlarged steps couldn’t be updated', undefined);
-    act(() => useWorkspaceStore.setState({ updateEnlargedDiagramSteps: vi.fn(async () => Promise.reject(new Error('folded badly'))) }));
+    expect(toasts.error).toHaveBeenLastCalledWith(
+      'The enlarged steps couldn’t be updated',
+      undefined
+    );
+    act(() =>
+      useWorkspaceStore.setState({
+        updateEnlargedDiagramSteps: vi.fn(async () => Promise.reject(new Error('folded badly'))),
+      })
+    );
     await act(async () => {
       zoomAction('update-all')!.click();
       await Promise.resolve();
     });
-    expect(toasts.error).toHaveBeenLastCalledWith('The enlarged steps couldn’t be updated', { description: 'folded badly' });
+    expect(toasts.error).toHaveBeenLastCalledWith('The enlarged steps couldn’t be updated', {
+      description: 'folded badly',
+    });
     expect(zoomAction('update-all')!.getAttribute('aria-busy')).toBeNull();
     expect(toasts.success).not.toHaveBeenCalled();
   });
@@ -265,6 +314,78 @@ describe('an enlarge area’s row and controls', () => {
     act(() => labelled('Rounded rectangle')!.click());
     expect(state().diagram!.steps.length).toBe(2);
     expect(area(state().diagramSelectedStepId!).size).toBeUndefined();
+  });
+});
+
+describe('several enlarge areas’ controls', () => {
+  /** The crane's step 1 with the head's area and another, both selected. */
+  function twoAreas(more: Partial<KnownDiagramAnnotation> = {}) {
+    const stepId = crane();
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Add', (list) => [
+        ...list,
+        {
+          ...(list[0] as KnownDiagramAnnotation),
+          id: 'area-2',
+          from: [0.6, 0.6],
+          to: [0.6, 0.6],
+          ...more,
+        },
+      ]);
+      state().selectDiagramAnnotations(['area-head', 'area-2']);
+    });
+    return () => stepById(state().diagram!, stepId)!.annotations as KnownDiagramAnnotation[];
+  }
+  const inspector = () => host!.querySelector('[data-layers-inspector]')!;
+  const chosen = (group: string) =>
+    [...inspector().querySelectorAll(`[role="group"][aria-label="${group}"] button`)]
+      .filter((each) => each.getAttribute('aria-pressed') === 'true')
+      .map((each) => each.getAttribute('aria-label') ?? each.textContent);
+  const times = () =>
+    inspector().querySelector<HTMLInputElement>('input[aria-label="Times the area"]');
+
+  it('are their Shape, Size and Edge, with no anchor, no read-out and none of one area’s verbs', () => {
+    twoAreas();
+    expect(
+      [...inspector().querySelectorAll('[data-field-row] [data-field-label]')].map(
+        (each) => each.textContent
+      )
+    ).toEqual(['Shape', 'Size', 'Edge']);
+    expect(host!.querySelectorAll('[data-zoom-action]')).toHaveLength(0);
+  });
+
+  it('set each on every one as one undo step, counted once for them all', () => {
+    const areas = twoAreas({ edge: 'whole' });
+    expect([chosen('Shape'), chosen('Edge')]).toEqual([['Circle'], []]);
+    const was = past();
+    act(() => labelled('Rounded rectangle')!.click());
+    expect(areas().every(({ size }) => size !== undefined)).toBe(true);
+    act(() => buttonNamed('Whole').click());
+    expect(areas().map(({ edge }) => edge)).toEqual(['whole', 'whole']);
+    expect(past()).toBe(was + 2);
+    expect(tracked.trackDiagramMarksActedOn.mock.calls).toEqual([
+      ['style', 2, 'pane'],
+      ['style', 2, 'pane'],
+    ]);
+    expect(tracked.trackDiagramEnlargementChanged).not.toHaveBeenCalled();
+  });
+
+  it('fix the Size of one that fills at the least, one fixed already keeping its own, then step or set them', () => {
+    const areas = twoAreas({ scale: 2 });
+    expect(chosen('Size')).toEqual([]);
+    expect(times()).toBeNull();
+    act(() => buttonNamed('Fixed').click());
+    expect(areas().map(({ scale }) => scale)).toEqual([1.25, 2]);
+    expect([chosen('Size'), times()!.value, times()!.placeholder]).toEqual([
+      ['Fixed'],
+      '',
+      'Mixed',
+    ]);
+    act(() => labelled('Increase Times the area')!.click());
+    expect(areas().map(({ scale }) => scale)).toEqual([1.5, 2.25]);
+    act(() => buttonNamed('Fill').click());
+    expect(areas().map(({ scale }) => scale)).toEqual([undefined, undefined]);
+    expect(times()).toBeNull();
   });
 });
 
@@ -294,11 +415,44 @@ describe('an enlarged step’s frame in Layers', () => {
     expect(state().diagramSelectedAnnotationId).toBe('area-head');
   });
 
+  it('is selected alone, never with a mark: Cmd adds neither to the other', async () => {
+    await enlarged();
+    act(() => {
+      state().editDiagramAnnotations('step-2', 'Add', () =>
+        ['A', 'B'].map((text): KnownDiagramAnnotation => ({
+          id: text,
+          kind: 'label',
+          from: [0.5, 0.5],
+          to: [0.5, 0.5],
+          text,
+        }))
+      );
+    });
+    const [frame, a, b] = rows() as [HTMLButtonElement, HTMLButtonElement, HTMLButtonElement];
+    const cmd = (row: HTMLButtonElement) =>
+      act(() => {
+        row.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true, ctrlKey: true }));
+      });
+    const selected = () => [...state().diagramSelectedAnnotationIds];
+    act(() => a.click());
+    cmd(b);
+    expect(selected()).toEqual(['A', 'B']);
+    cmd(frame);
+    expect(selected()).toEqual([ZOOM_FRAME_ID]);
+    expect(host!.querySelector('[data-zoom-controls="frame"]')).not.toBeNull();
+    cmd(a);
+    expect(selected()).toEqual(['A']);
+  });
+
   it('says its area changed, or was deleted, in the Step pane’s words (review of review fix 4)', async () => {
     const areaStep = await enlarged();
     moveArea(areaStep);
     expect(rows()[0]!.textContent).toBe('Enlarged frameOut of date: Step 1’s area changed');
-    act(() => state().editDiagramAnnotations(areaStep, 'Delete annotation', (list) => list.filter((mark) => mark.kind !== 'zoom')));
+    act(() =>
+      state().editDiagramAnnotations(areaStep, 'Delete annotation', (list) =>
+        list.filter((mark) => mark.kind !== 'zoom')
+      )
+    );
     expect(rows()[0]!.textContent).toBe('Enlarged frameStep 1’s area was deleted');
   });
 
@@ -306,7 +460,9 @@ describe('an enlarged step’s frame in Layers', () => {
     await enlarged();
     act(() => rows()[0]!.click());
     const readout = () => host!.querySelector<HTMLElement>('[data-readout]')!;
-    expect(readout().textContent).toBe('Prints as large as its room allows, up to ×6 the area.');
+    expect(readout().textContent).toBe(
+      'Prints about as large as the steps around it, up to ×6 the area.'
+    );
     printed.zoom = { asked: null, printed: 4.43, reduced: false };
     act(() => state().selectDiagramAnnotation(null));
     act(() => rows()[0]!.click());
@@ -326,7 +482,12 @@ describe('an enlarged step’s frame in Layers', () => {
     act(() => buttonNamed('Fixed').click());
     expect(stepById(state().diagram!, 'step-2')!.zoom!.scale).toBe(1.25);
     expect(past()).toBe(was + 1);
-    expect(tracked.trackDiagramEnlargementChanged.mock.calls.at(-1)).toEqual(['frame', 'size', 'fixed', 1.25]);
+    expect(tracked.trackDiagramEnlargementChanged.mock.calls.at(-1)).toEqual([
+      'frame',
+      'size',
+      'fixed',
+      1.25,
+    ]);
   });
 
   it('greys a mark lying wholly outside its window, which sizes nothing, drawn just off it or not drawn far off', async () => {
@@ -343,7 +504,10 @@ describe('an enlarged step’s frame in Layers', () => {
     );
     const greyed = rows().filter((row) => row.closest('[data-dimmed]'));
     expect(greyed).toHaveLength(2);
-    expect(greyed.map((row) => row.title)).toEqual(['Outside the enlarged frame', 'Outside the enlarged frame']);
+    expect(greyed.map((row) => row.title)).toEqual([
+      'Outside the enlarged frame',
+      'Outside the enlarged frame',
+    ]);
     expect(rows()).toHaveLength(5);
   });
 });

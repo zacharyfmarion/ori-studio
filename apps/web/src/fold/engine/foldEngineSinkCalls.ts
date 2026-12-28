@@ -41,9 +41,17 @@ export interface FoldEngineSinkCalls {
    * a flap of that side; the op's seed is not read. Any other op is the
    * caller's mistake.
    */
-  sunkPoints(state: number, op: FoldEngineSinkOp, choices?: FoldChoices): FoldEngineOutcome<FoldSunkPoints>;
+  sunkPoints(
+    state: number,
+    op: FoldEngineSinkOp,
+    choices?: FoldChoices
+  ): FoldEngineOutcome<FoldSunkPoints>;
   /** How many orders the sink leaves with these choices: one when it is decided. */
-  sinkOrders(state: number, op: FoldEngineSinkOp, choices?: FoldChoices): FoldEngineOutcome<FoldSinkOrders>;
+  sinkOrders(
+    state: number,
+    op: FoldEngineSinkOp,
+    choices?: FoldChoices
+  ): FoldEngineOutcome<FoldSinkOrders>;
   /** The completion a step stores for one listed order per component; null when the sink is decided. */
   sinkPick(
     state: number,
@@ -73,7 +81,9 @@ function requireChoice(choice: readonly number[]): Uint32Array {
   if (!Array.isArray(choice)) throw invalidInput('choice must be an array of indices');
   choice.forEach((k, at) => {
     if (typeof k !== 'number' || !Number.isInteger(k) || k < 0 || k > MAX_INDEX) {
-      throw invalidInput(`choice[${at}] must be an index (a whole number from 0), got ${String(k)}`);
+      throw invalidInput(
+        `choice[${at}] must be an index (a whole number from 0), got ${String(k)}`
+      );
     }
   });
   return Uint32Array.from(choice);
@@ -83,7 +93,8 @@ export function createFoldEngineSinkCalls(engine: FoldWasmSinkEngine): FoldEngin
   return {
     sunkPoints(state, op, choices) {
       const checked = requireSinkOp(op);
-      if (checked.kind !== 'unsink') throw invalidInput(`op must be an unsink op, got ${checked.kind}`);
+      if (checked.kind !== 'unsink')
+        throw invalidInput(`op must be an unsink op, got ${checked.kind}`);
       return engine.sunk_points(
         requireHandle('state', state),
         checked,

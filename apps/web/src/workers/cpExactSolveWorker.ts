@@ -98,9 +98,7 @@ const api = {
    * creases.
    */
   async exactSolveInputFromFold(foldJson: string): Promise<CpExactSolveInputFromFold> {
-    return call(
-      () => cp_detect_exact_solve_input_from_fold(foldJson) as CpExactSolveInputFromFold
-    );
+    return call(() => cp_detect_exact_solve_input_from_fold(foldJson) as CpExactSolveInputFromFold);
   },
   /** Stage 2: solve, and export the result as FOLD at the solved coordinates. */
   async solveExactToFold(inputJson: string, optionsJson = ''): Promise<CpExactSolveFoldResult> {

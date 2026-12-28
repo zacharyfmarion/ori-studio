@@ -37,7 +37,12 @@ export function usePaperExportScenes(
   inputs: readonly PaperSceneInput[],
   key: string
 ): PaperExportScenes {
-  const [built, setBuilt] = useState<Built>({ key: '', scenes: NOTHING, status: 'building', error: null });
+  const [built, setBuilt] = useState<Built>({
+    key: '',
+    scenes: NOTHING,
+    status: 'building',
+    error: null,
+  });
   // The inputs a key stands for, read when the build starts; a ref so the
   // effect below runs per key rather than per render. Refreshed by the effect
   // declared first, so it is current when the build effect reads it.

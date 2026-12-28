@@ -8,6 +8,7 @@ import {
   cpToolFavoriteIds,
   isCpToolFavorite,
   moveCpToolFavorite,
+  moveShownCpToolFavorite,
   resetCpToolFavorites,
   toggleCpToolFavorite,
 } from './cpToolFavorites';
@@ -188,9 +189,14 @@ describe('a stored value that cannot be trusted', () => {
    */
   it('hides an unknown id from the rendered list but keeps it stored', () => {
     seedRaw('{"version":1,"ids":["cp.action.crease-select","cp.action.gone"]}');
-    expect(cpFavoriteToolActions().map((action) => action.id)).toEqual([
-      'cp.action.crease-select',
-    ]);
+    expect(cpFavoriteToolActions().map((action) => action.id)).toEqual(['cp.action.crease-select']);
     expect(cpToolFavoriteIds()).toContain('cp.action.gone');
+  });
+
+  it('moves a favorite to where it was dropped, past an id that is not shown', () => {
+    const [first, second, third] = CP_DEFAULT_FAVORITE_ACTION_IDS;
+    seedRaw(JSON.stringify({ version: 1, ids: [first, 'cp.action.gone', second, third] }));
+    moveShownCpToolFavorite(first, 1);
+    expect(cpFavoriteToolActions().map((action) => action.id)).toEqual([second, first, third]);
   });
 });

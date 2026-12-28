@@ -1,6 +1,6 @@
 /**
  * The Diagram's export dialog: its options, what they would write, the
- * preview and the save (D11).
+ * preview and the save (D11), for the `kind` of file its tab is.
  *
  * The dialog edits a draft seeded from the remembered options, so closing it
  * without saving changes nothing, and a save remembers the draft. It exports
@@ -24,16 +24,12 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { trackDiagramExported } from '../../analytics';
 import { reportError } from '../../monitoring';
+import { useLastShown } from '../../components/paperExport/useLastShown';
 import { paperPngSize } from '../../lib/paper/paperPng';
 import { PT_PER_MM, type PaperSvgResult } from '../../lib/paper/paperSvg';
-import {
-  APPLE_MOBILE_PNG_CANVAS_LIMIT,
-  DESKTOP_PNG_CANVAS_LIMIT,
-  pngFitsCanvas,
-} from '../../lib/paper/pngCanvasLimits';
+import { pngCanvasLimitForPlatform, pngFitsCanvas } from '../../lib/paper/pngCanvasLimits';
 import { exportFilename } from '../../platform/exportFilename';
 import { getFileService, type FileService } from '../../platform/fileService';
-import { isAppleMobilePlatform } from '../../platform/runtime';
 import { savePaperExportZip } from '../../paperExport/savePaperExport';
 import { useSettingsStore } from '../../store/settingsStore';
 import type { DiagramDocument } from '../document/diagramDocument';
@@ -41,33 +37,43 @@ import { browserFontSource } from '../fonts/browserFontSource';
 import { browserFontSubsetter } from '../fonts/browserFontSubsetter';
 import { loadDiagramFonts, type DiagramFonts } from '../fonts/diagramFonts';
 import type { FontSubsetter } from '../fonts/fontSubset';
-import { diagramFontTexts, enlargeArrowCount, preparedPages, type PreparedDiagramPages } from '../pages/diagramPages';
+import {
+  diagramFontTexts,
+  enlargeArrowCount,
+  preparedPages,
+  type PreparedDiagramPages,
+} from '../pages/diagramPages';
 import { unfitPages } from '../pages/pageOverflow';
 import { hasTitleBlock } from '../pages/pagePlan';
 import { outsideMarginSteps } from '../pages/pagePlacement';
 import { composedPageUrl } from '../pages/useDiagramPages';
-import { zoomSplits, type ZoomSplit } from '../pages/zoomArrows';
 import { stepPictureSource } from '../pictures/paintDiagramStep';
 import { svgDataUrl } from '../pictures/stepPictureCache';
 import { browserPdfWriter, DiagramPdfError } from './browserPdfWriter';
 import {
   normalizeDiagramExportSettings,
+  type DiagramExportKind,
   type DiagramExportSettings,
 } from './diagramExportSettings';
 import { diagramPdfInput, type PdfWriter } from './diagramPdf';
 import { diagramSheetFile, sheetLayoutOf } from './diagramSheet';
+import { stepFileNumber } from './stepFileNumber';
 import { prepareStepFiles, stepFileMinHeightMm, type PreparedStepFiles } from './stepFiles';
 import { stepsOf } from '../document/diagramDocument';
+import { stepsWithBrokenLinks } from '../stepLinks/stepLinks';
 
 export type DiagramExportStatus = 'loading' | 'ready' | 'failed';
 
 /** Where a save has got: writing (which closing stops), then saving (which it cannot). */
 export type DiagramExportPhase = 'writing' | 'saving';
 
+/** The options, but for the kind of file, which the tab says. */
+type DiagramExportOptionsDraft = Omit<DiagramExportSettings, 'kind'>;
+
 export interface DiagramExportBinding {
-  draft: DiagramExportSettings;
+  draft: DiagramExportOptionsDraft & { kind: DiagramExportKind };
   /** Change some options; nothing is remembered until a file is saved. */
-  patch: (next: Partial<DiagramExportSettings>) => void;
+  patch: (next: Partial<DiagramExportOptionsDraft>) => void;
   /** The fonts and the subsetter loading, ready, or not to be had. */
   status: DiagramExportStatus;
   /** The PDF's or the SVG's pages, or the step files: how many. */
@@ -90,6 +96,8 @@ export interface DiagramExportBinding {
   empty: number[];
   /** The steps whose instruction is cut. */
   cut: number[];
+  /** The steps where a linked step number has lost its step, and prints as "?" (`diagram/stepLinks/`). */
+  brokenLinks: number[];
   placed: number;
   /** The steps with a part past the margin (`outsideMarginSteps`): all that is said of where steps land. */
   outsideMargin: number[];
@@ -102,8 +110,6 @@ export interface DiagramExportBinding {
   turns: number;
   /** How many enlarge arrows print between steps (Revision 2): on the pages, as turns are, never in step files. */
   enlargeArrows: number;
-  /** The enlarged steps the PDF and the SVG print on the page after the area they enlarge (Revision 2). */
-  splits: ZoomSplit[];
   /** Characters no font has: the PDF refuses them; a file draws them as boxes. */
   missing: string[];
   /**
@@ -159,7 +165,10 @@ function fileStemOf(document: DiagramDocument): string {
   return document.title.trim() || 'Diagram';
 }
 
-const stepFileUrls = new WeakMap<PreparedStepFiles, Map<number, { url: string; page: PaperSvgResult }>>();
+const stepFileUrls = new WeakMap<
+  PreparedStepFiles,
+  Map<number, { url: string; page: PaperSvgResult }>
+>();
 
 /** Step file `index`, composed and as a `data:` URL, once per preparation. */
 function stepFilePreview(files: PreparedStepFiles, index: number) {
@@ -179,19 +188,24 @@ function stepFilePreview(files: PreparedStepFiles, index: number) {
 
 export function useDiagramExport(
   document: DiagramDocument,
+  kind: DiagramExportKind,
   close: () => void,
   dependencies: DiagramExportDependencies = BROWSER_DIAGRAM_EXPORT
 ): DiagramExportBinding {
   const { t } = useTranslation();
   const remember = useSettingsStore((state) => state.rememberDiagramExport);
-  const [draft, setDraft] = useState(() => useSettingsStore.getState().diagramExport);
+  const { page } = document;
   // Through the normaliser, so a canvas that the number and the text no
   // longer fit grows to fit them.
-  const patch = useCallback(
-    (next: Partial<DiagramExportSettings>) =>
-      setDraft((current) => normalizeDiagramExportSettings({ ...current, ...next })),
-    []
+  const [options, setOptions] = useState<DiagramExportOptionsDraft>(() =>
+    normalizeDiagramExportSettings(useSettingsStore.getState().diagramExport, page)
   );
+  const patch = useCallback(
+    (next: Partial<DiagramExportOptionsDraft>) =>
+      setOptions((current) => normalizeDiagramExportSettings({ ...current, ...next }, page)),
+    [page]
+  );
+  const draft = useMemo(() => ({ ...options, kind }), [options, kind]);
 
   const [loaded, setLoaded] = useState<Loaded | 'failed' | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -218,28 +232,34 @@ export function useDiagramExport(
 
   const pdf = draft.kind === 'pdf';
   const svg = draft.kind === 'svg';
-  // The PDF and the SVG print the pages; switching between them keeps them.
+  // The PDF and the SVG print the pages. They and the step files are each laid
+  // out when a tab of theirs is first shown, and kept for when it is gone back to.
   const printed = pdf || svg;
-  const pages = useMemo<PreparedDiagramPages | null>(
-    () => (ready && printed ? preparedPages(document, ready.fonts, ready.subsetter) : null),
-    [ready, printed, document]
+  const pagesShown = useLastShown(kind, ['pdf', 'svg']) !== null;
+  const filesShown = useLastShown(kind, ['steps']) !== null;
+  const laidOut = useMemo<PreparedDiagramPages | null>(
+    () => (ready && pagesShown ? preparedPages(document, ready.fonts, ready.subsetter) : null),
+    [ready, pagesShown, document]
   );
+  const pages = printed ? laidOut : null;
   const sheetLayout = useMemo(() => (pages && svg ? sheetLayoutOf(pages) : null), [pages, svg]);
-  const { number, text, sameSize, widthMm, heightMm, transparent } = draft;
-  const files = useMemo<PreparedStepFiles | null>(
+  const { number, text, sameSize, modelSize, widthMm, heightMm, transparent } = draft;
+  const prepared = useMemo<PreparedStepFiles | null>(
     () =>
-      ready && !printed
+      ready && filesShown
         ? prepareStepFiles(document, ready.fonts, ready.subsetter, {
             number,
             text,
             sameSize,
+            modelSize,
             widthMm,
             heightMm,
             transparent,
           })
         : null,
-    [ready, printed, document, number, text, sameSize, widthMm, heightMm, transparent]
+    [ready, filesShown, document, number, text, sameSize, modelSize, widthMm, heightMm, transparent]
   );
+  const files = printed ? null : prepared;
 
   const count = pages ? pages.layout.pages.length : (files?.files.length ?? 0);
   // The pager walks the SVG's spreads, and the others' pages or files.
@@ -253,7 +273,9 @@ export function useDiagramExport(
       widthMm: sheetLayout.widthMm,
       heightMm: sheetLayout.heightMm,
       spreads: sheetLayout.spreads.length,
-      spread: spread.slice(0, sheetLayout.across).map((at) => (at === null ? null : composedPageUrl(pages, at))),
+      spread: spread
+        .slice(0, sheetLayout.across)
+        .map((at) => (at === null ? null : composedPageUrl(pages, at))),
       pageMm: sheetLayout.pageMm,
     };
   }, [pages, sheetLayout, index]);
@@ -261,7 +283,10 @@ export function useDiagramExport(
     if (sheetLayout) return null;
     if (pages) {
       const { paper } = pages.layout;
-      return { url: composedPageUrl(pages, index), page: { widthPt: paper.widthMm * PT_PER_MM, heightPt: paper.heightMm * PT_PER_MM } };
+      return {
+        url: composedPageUrl(pages, index),
+        page: { widthPt: paper.widthMm * PT_PER_MM, heightPt: paper.heightMm * PT_PER_MM },
+      };
     }
     if (files && files.files.length > 0) return stepFilePreview(files, index);
     return null;
@@ -269,32 +294,37 @@ export function useDiagramExport(
 
   const empty = useMemo(
     () =>
-      stepsOf(document).flatMap((step, at) => (stepPictureSource(step, document.assets) ? [] : [at + 1])),
+      stepsOf(document).flatMap((step, at) =>
+        stepPictureSource(step, document.assets) ? [] : [at + 1]
+      ),
     [document]
   );
   const cut = useMemo(
     () =>
       pages
-        ? pages.layout.pages.flatMap((page) => page.cells.filter((cell) => cell.textOverflow).map((cell) => cell.number))
+        ? pages.layout.pages.flatMap((page) =>
+            page.cells.filter((cell) => cell.textOverflow).map((cell) => cell.number)
+          )
         : (files?.cut ?? []),
     [pages, files]
   );
+  const brokenLinks = useMemo(() => {
+    const broken = stepsWithBrokenLinks(document);
+    return stepsOf(document).flatMap((step, at) => (broken.has(step.id) ? [at + 1] : []));
+  }, [document]);
   const missing = pages?.missing ?? files?.missing ?? [];
   // Counted by the layout's own rule, so the notice says what the pages print.
   const enlargeArrows = useMemo(() => enlargeArrowCount(document), [document]);
-  const splits = useMemo(
-    () => (pages ? zoomSplits(pages.layout, stepsOf(document), document.page.layout) : []),
-    [pages, document]
-  );
 
   const png = !printed && draft.format === 'png';
-  const limit = isAppleMobilePlatform() ? APPLE_MOBILE_PNG_CANVAS_LIMIT : DESKTOP_PNG_CANVAS_LIMIT;
+  const limit = pngCanvasLimitForPlatform();
   const pngSize = png && preview ? paperPngSize(preview.page, draft.dpi) : null;
   const pngTooLarge = pngSize !== null && !pngFitsCanvas(pngSize, limit);
 
   const [phase, setPhase] = useState<DiagramExportPhase | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  // Said on the tab it happened on, and no other.
+  const [failure, setFailure] = useState<{ kind: DiagramExportKind; message: string } | null>(null);
   const canExport =
     ready !== null && count > 0 && phase === null && !pngTooLarge && !(pdf && missing.length > 0);
 
@@ -311,7 +341,7 @@ export function useDiagramExport(
     const signal = aborter.current?.signal;
     if (!canExport || !ready || !signal) return;
     setPhase('writing');
-    setSaveError(null);
+    setFailure(null);
     // A frame for "Exporting…" before the pages are composed.
     await new Promise((resolve) => setTimeout(resolve, 0));
     const stem = fileStemOf(document);
@@ -344,20 +374,24 @@ export function useDiagramExport(
         });
         name = saved?.name ?? null;
       } else if (files) {
-        const written = files.files.map((file, at) => ({ page: files.compose(at), fileStem: file.fileStem }));
+        const written = files.files.map((file, at) => ({
+          page: files.compose(at),
+          fileStem: file.fileStem,
+        }));
         if (png) {
           // A cropped file can be larger than the one on show. A refusal the
           // reader can act on, not a failure: nothing is reported.
-          const at = written.findIndex(({ page }) => !pngFitsCanvas(paperPngSize(page, draft.dpi), limit));
+          const at = written.findIndex(
+            ({ page }) => !pngFitsCanvas(paperPngSize(page, draft.dpi), limit)
+          );
           if (at >= 0) {
             const size = paperPngSize(written[at]!.page, draft.dpi);
-            setSaveError(
-              t(
-                'dialogs:diagramExport.pngFileTooLarge',
-                'Step {{number}} would be {{width}} × {{height}} px, too large for a PNG. Lower the resolution or the size.',
-                { number: files.files[at]!.number, width: size.width, height: size.height }
-              )
+            const message = t(
+              'dialogs:diagramExport.pngFileTooLarge',
+              'Step {{number}} would be {{width}} × {{height}} px, too large for a PNG. Lower the resolution or the size.',
+              { number: files.files[at]!.number, width: size.width, height: size.height }
             );
+            setFailure({ kind, message });
             return;
           }
         }
@@ -387,9 +421,10 @@ export function useDiagramExport(
             : {
                 fileType: draft.format,
                 dpi: png ? draft.dpi : null,
-                number: draft.number,
+                number: stepFileNumber(draft, page),
                 text: draft.text,
                 sameSize: draft.sameSize,
+                modelSize: draft.modelSize,
                 transparent: draft.transparent,
               },
         {
@@ -407,14 +442,33 @@ export function useDiagramExport(
     } catch (cause) {
       if (signal.aborted || (cause instanceof DOMException && cause.name === 'AbortError')) return;
       reportError(cause, { surface: 'diagram:export' });
-      setSaveError(saveErrorMessage(cause, t));
+      setFailure({ kind, message: saveErrorMessage(cause, t) });
     } finally {
       if (!signal.aborted) {
         setPhase(null);
         setProgress(null);
       }
     }
-  }, [canExport, ready, document, pdf, svg, pages, draft, files, png, limit, remember, count, empty, t, close, dependencies]);
+  }, [
+    canExport,
+    ready,
+    document,
+    kind,
+    pdf,
+    svg,
+    pages,
+    draft,
+    files,
+    png,
+    limit,
+    remember,
+    count,
+    empty,
+    t,
+    close,
+    dependencies,
+    page,
+  ]);
 
   return {
     draft,
@@ -440,22 +494,24 @@ export function useDiagramExport(
         : null,
     empty,
     cut,
+    brokenLinks,
     placed: stepsOf(document).filter((step) => step.place || step.placeNewer).length,
     outsideMargin: pages ? outsideMarginSteps(pages.layout) : [],
     unfitPages: pages ? unfitPages(pages.layout) : [],
     turns: document.steps.length - stepsOf(document).length,
     enlargeArrows,
-    splits,
     missing,
     unavailable: (ready?.fonts.unavailable.length ?? 0) > 0,
     retry,
     pngSize,
     pngTooLarge,
-    minHeightMm: Math.ceil(stepFileMinHeightMm(draft)),
+    minHeightMm: Math.ceil(
+      stepFileMinHeightMm({ number: stepFileNumber(draft, page), text: draft.text })
+    ),
     phase,
     progress,
     busy: phase === 'saving',
-    saveError,
+    saveError: failure?.kind === kind ? failure.message : null,
     filename: exportFilename(fileStemOf(document), pdf ? 'pdf' : svg ? 'svg' : 'zip'),
     canExport,
     exportNow,
@@ -463,10 +519,16 @@ export function useDiagramExport(
 }
 
 /** A spread in the pager: "Pages 2–3", or "Page 1" alone. */
-function spreadLabel(spread: readonly (number | null)[], t: ReturnType<typeof useTranslation>['t']): string {
+function spreadLabel(
+  spread: readonly (number | null)[],
+  t: ReturnType<typeof useTranslation>['t']
+): string {
   const numbers = spread.filter((at): at is number => at !== null).map((at) => at + 1);
   return numbers.length > 1
-    ? t('dialogs:diagramExport.spreadLabel', 'Pages {{first}}–{{last}}', { first: numbers[0], last: numbers.at(-1) })
+    ? t('dialogs:diagramExport.spreadLabel', 'Pages {{first}}–{{last}}', {
+        first: numbers[0],
+        last: numbers.at(-1),
+      })
     : t('dialogs:diagramExport.pageLabel', 'Page {{number}}', { number: numbers[0] ?? 1 });
 }
 
@@ -475,7 +537,9 @@ function saveErrorMessage(cause: unknown, t: ReturnType<typeof useTranslation>['
   if (cause instanceof DiagramPdfError) {
     return cause.code === 'text'
       ? t('dialogs:diagramExport.pdfText', 'Some text can’t be printed in the diagram’s fonts.')
-      : t('dialogs:diagramExport.pdfFailed', 'The PDF couldn’t be written: {{message}}', { message: cause.message });
+      : t('dialogs:diagramExport.pdfFailed', 'The PDF couldn’t be written: {{message}}', {
+          message: cause.message,
+        });
   }
   return cause instanceof Error ? cause.message : String(cause);
 }

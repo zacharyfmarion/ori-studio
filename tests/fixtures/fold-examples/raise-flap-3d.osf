@@ -1,0 +1,254 @@
+{
+  "format": "oristudio.project",
+  "schemaVersion": 8,
+  "minimumReaderSchemaVersion": 11,
+  "createdBy": {
+    "app": "Ori Studio",
+    "version": "0.10.0",
+    "savedAt": "2026-11-27T00:00:00.000Z"
+  },
+  "modifiedBy": {
+    "app": "Ori Studio",
+    "version": "0.10.0",
+    "savedAt": "2026-11-27T00:00:00.000Z"
+  },
+  "workspace": {
+    "id": "workspace",
+    "title": "In 3D: the right half raised to 90°, a corner raised beside it, and two ways back to flat",
+    "activeDocumentId": "crease-pattern",
+    "designs": [],
+    "creasePattern": null,
+    "unknownDesigns": [],
+    "foldSequences": [
+      {
+        "formatVersion": 2,
+        "id": "fold-raise-flap-3d",
+        "title": "In 3D: the right half raised to 90°, a corner raised beside it, and two ways back to flat",
+        "paper": {
+          "shape": {
+            "kind": "square"
+          },
+          "startSide": "front"
+        },
+        "style": {
+          "preset": "diagram",
+          "style": {
+            "version": 1,
+            "paper": {
+              "front": "#ffffff",
+              "back": "#b3b3b3"
+            },
+            "edges": {
+              "width": 0.5,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "butt"
+            },
+            "mountainFolds": {
+              "width": 0.25,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "butt"
+            },
+            "valleyFolds": {
+              "width": 0.25,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "butt"
+            },
+            "mountainDiagramCreases": {
+              "width": 0.75,
+              "color": "#231f20",
+              "dash": [
+                8,
+                2,
+                1,
+                2
+              ],
+              "cap": "butt"
+            },
+            "valleyDiagramCreases": {
+              "width": 0.75,
+              "color": "#231f20",
+              "dash": [
+                4,
+                2
+              ],
+              "cap": "butt"
+            },
+            "foldsAsEdges": false,
+            "auxCreases": {
+              "visible": true,
+              "pen": {
+                "width": 0.25,
+                "color": "#231f20",
+                "dash": null,
+                "cap": "butt"
+              }
+            },
+            "arrows": {
+              "width": 0.75,
+              "color": "#231f20",
+              "dash": null,
+              "cap": "round"
+            },
+            "erode": 0.005,
+            "light": {
+              "enabled": true,
+              "azimuth": 322.19347,
+              "elevation": 42.80915
+            }
+          }
+        },
+        "steps": [
+          {
+            "id": "fstep-raise-flap-3d-1",
+            "parent": null,
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0.5,
+                    0
+                  ],
+                  [
+                    0.5,
+                    1
+                  ]
+                ]
+              },
+              "moving": [
+                0.75,
+                0.5
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.75,
+                0.5
+              ]
+            },
+            "expect": "fs1:6aa4a291db1c0070",
+            "note": "Valley fold the right half up along x = 0.5, to stand at 90°."
+          },
+          {
+            "id": "fstep-raise-flap-3d-2",
+            "parent": "fstep-raise-flap-3d-1",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "crease",
+                "at": [
+                  0.5,
+                  0.5
+                ]
+              },
+              "moving": [
+                0.25,
+                0.5
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 180,
+              "on": [
+                0.25,
+                0.5
+              ],
+              "up": "front"
+            },
+            "expect": "fs1:d29c86c105f1ff42",
+            "note": "Fold the left half up flat against the standing right half: the model lies flat where the right half stood."
+          },
+          {
+            "id": "fstep-raise-flap-3d-3",
+            "parent": "fstep-raise-flap-3d-1",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "crease",
+                "at": [
+                  0.5,
+                  0.5
+                ]
+              },
+              "moving": [
+                0.75,
+                0.5
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 180,
+              "on": [
+                0.75,
+                0.5
+              ]
+            },
+            "expect": "fs1:d29c86c105f1ff42",
+            "note": "Fold the standing right half down flat onto the left half: the book, folded."
+          },
+          {
+            "id": "fstep-raise-flap-3d-4",
+            "parent": "fstep-raise-flap-3d-1",
+            "op": {
+              "kind": "valley",
+              "line": {
+                "via": "free",
+                "through": [
+                  [
+                    0,
+                    0.25
+                  ],
+                  [
+                    0.25,
+                    0
+                  ]
+                ]
+              },
+              "moving": [
+                0.05,
+                0.05
+              ],
+              "seed": {
+                "scope": "all"
+              },
+              "landing": {
+                "kind": "outer"
+              },
+              "angle": 90,
+              "on": [
+                0.05,
+                0.05
+              ]
+            },
+            "expect": "fs1:250db4b1242a4880",
+            "note": "Valley fold the bottom left corner up along the line from (0, 0.25) to (0.25, 0), to stand at 90°."
+          }
+        ]
+      }
+    ],
+    "viewState": {
+      "fold": {
+        "v": 1,
+        "sequenceId": "fold-raise-flap-3d",
+        "cursor": "fstep-raise-flap-3d-4"
+      }
+    }
+  },
+  "artifacts": {},
+  "extensions": {}
+}

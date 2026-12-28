@@ -6,7 +6,11 @@
  * shapes without a worker, a wasm build, or a two-second database build. A
  * query the fixtures do not cover is a typed miss, never an invented answer.
  */
-import type { ReferenceFinderTransport, ReferenceFinderClient, ReferenceFinderClientOptions } from './client';
+import type {
+  ReferenceFinderTransport,
+  ReferenceFinderClient,
+  ReferenceFinderClientOptions,
+} from './client';
 import { createReferenceFinderClient } from './client';
 import type { ReferenceFinderDatabaseSettings, ReferenceFinderQuerySettings } from './protocol';
 import { databaseKey, querySettingsKey } from './protocol';

@@ -84,7 +84,8 @@ function bpPackingAlertLabel(diagnostic: OristudioBpDiagnostic, t: TFunction): s
       flaps: bpFlapLabelList(diagnostic.detail.flapLabels, t),
     });
   }
-  if (diagnostic.kind === 'pattern-not-found') return t('panels:bpPacking.patternNotFound', 'Pattern not found');
+  if (diagnostic.kind === 'pattern-not-found')
+    return t('panels:bpPacking.patternNotFound', 'Pattern not found');
   if (diagnostic.kind === 'upstream-gap') return t('panels:bpPacking.upstreamGap', 'Upstream gap');
   if (diagnostic.kind === 'layout-graphics-error') {
     return t('panels:bpPacking.layoutGraphicsError', 'Layout could not be drawn');

@@ -29,7 +29,10 @@ const here = dirname(new URL(import.meta.url).pathname);
 // Comments come out first: this stylesheet's prose carries both `;` and `:`
 // ("A corner drag is the only gesture here; ...", "`overflow: hidden`"), which
 // a declaration split reads as declarations of its own.
-const css = readFileSync(join(here, 'CpDetectImportModal.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const css = readFileSync(join(here, 'CpDetectImportModal.css'), 'utf8').replace(
+  /\/\*[\s\S]*?\*\//g,
+  ''
+);
 const editor = readFileSync(join(here, 'CpDetectCropEditor.tsx'), 'utf8');
 
 const PANE = 'cp-detect-modal__image-wrap';
@@ -45,7 +48,15 @@ function effectiveStyle(className: string): Map<string, string> {
   let match: RegExpExecArray | null;
   while ((match = rule.exec(css)) !== null) {
     const selector = match[1];
-    if (!selector.split(',').some((part) => part.trim().split(/[\s>+~]/).pop() === `.${className}`)) {
+    if (
+      !selector.split(',').some(
+        (part) =>
+          part
+            .trim()
+            .split(/[\s>+~]/)
+            .pop() === `.${className}`
+      )
+    ) {
       continue;
     }
     for (const declaration of match[2].split(';')) {
@@ -89,7 +100,9 @@ describe('the CP-detect crop pane', () => {
 
   it('is given the source image ratio by the editor', () => {
     // Without this the caps above would fit a 1:1 box, not the image.
-    expect(editor).toMatch(/aspectRatio:\s*`\$\{source\.image\.width\}\s*\/\s*\$\{source\.image\.height\}`/);
+    expect(editor).toMatch(
+      /aspectRatio:\s*`\$\{source\.image\.width\}\s*\/\s*\$\{source\.image\.height\}`/
+    );
     expect(editor).toContain(`className="${PANE}"`);
   });
 });

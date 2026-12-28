@@ -145,9 +145,7 @@ describe('translatedDomGuard', () => {
     parent.append(first);
 
     const appended = document.createElement('b');
-    expect(
-      parent.insertBefore(appended, undefined as unknown as Node | null)
-    ).toBe(appended);
+    expect(parent.insertBefore(appended, undefined as unknown as Node | null)).toBe(appended);
     expect([...parent.children]).toEqual([first, appended]);
 
     const alsoAppended = document.createElement('i');

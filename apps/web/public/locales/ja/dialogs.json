@@ -38,6 +38,7 @@
   "closeGuard": {
     "discard": "破棄",
     "message": "現在のプロジェクトに未保存の変更があります。Ori Studio を閉じてこれらを破棄しますか？",
+    "startScreen": "現在のプロジェクトに未保存の変更があります。スタート画面に戻ってこれらを破棄しますか？",
     "title": "未保存の変更を破棄しますか？"
   },
   "common": {
@@ -116,6 +117,31 @@
       "timeoutPartial_other": "時間切れまでに頂点 {{count}} 個を所定の位置へ動かしており、素の候補の代わりにその途中結果を追加できます。"
     }
   },
+  "cpEditor": {
+    "blankSquare": "白紙の正方形から始める",
+    "empty": "先に展開図をインポートするか、白紙の正方形から始めてください",
+    "failed": "この展開図を保存できませんでした。",
+    "failedDetail": "何も変更されていません。もう一度お試しください。",
+    "file": {
+      "damaged": "ファイルが壊れているか、展開図が含まれていない可能性があります。",
+      "first": "ファイルのうち最初の展開図 {{name}} を開きました。",
+      "labels": "{{name}} のテキストラベルは取り込まれませんでした。",
+      "opening": "{{name}} を開いています…",
+      "other": "{{name}} は展開図ではありません。",
+      "otherDetail": ".cp、.fold、.ori、.orh のいずれかのファイルを選んでください。",
+      "slow": "時間がかかりすぎました。",
+      "unopened": "{{name}} を開けませんでした。"
+    },
+    "keepEditing": "編集を続ける",
+    "lost": "エディターが停止しました。展開図はそのまま残っています。",
+    "lostEmpty": "展開図を開く前にエディターが停止しました。",
+    "opening": "展開図を開いています…",
+    "startFailed": "この展開図を開けませんでした。",
+    "stopped": "エディターが停止しました",
+    "tryAgain": "再試行",
+    "unchecked": "折り可能性チェックを実行できませんでした",
+    "unread": "この展開図を読み取れませんでした。"
+  },
   "diagram": {
     "deleteStepConfirm": "削除",
     "deleteStepMessage": "図と説明文も一緒に削除されます。この操作は取り消せます。",
@@ -131,12 +157,15 @@
     "refreshAllMessage": "更新はまとめて1回で元に戻せますが、その前に元に戻した操作はやり直せなくなります。",
     "refreshAllTitle": "{{total}} 個のステップを更新しますか？",
     "replacePictureTitle": "図を差し替え",
+    "titleBlockPatternTitle": "展開図をアップロード",
     "uploadPicturesTitle": "図をアップロード",
     "uploadPictureTitle": "図をアップロード"
   },
   "diagramExport": {
     "arrowsLeftOut": "拡大の矢印はページにだけ印刷され、ステップごとのファイルには含まれません。",
     "bleedNote": "裁ち落とし {{bleed}} mm 付き",
+    "brokenLinkStep": "ステップ {{steps}} が参照するステップは削除されたため、その番号は「?」と印刷されます。",
+    "brokenLinkSteps": "ステップ {{steps}} が参照するステップは削除されたため、その番号は「?」と印刷されます。",
     "confirmPdf": "PDF を書き出す",
     "confirmSvg": "SVG を書き出す",
     "confirmZip": "{{format}} を ZIP で書き出す",
@@ -165,13 +194,17 @@
     "missingFiles": "折り図のフォントには {{characters}} がありません。ファイルではそれぞれ四角で表示されます。",
     "missingPdf": "折り図のフォントには {{characters}} がないため、PDF を作成できません。テキストを変更するか、ステップのファイルを書き出してください。",
     "missingSvg": "折り図のフォントには {{characters}} がありません。SVG では、開いたアプリのフォントで表示されます。",
+    "modelDiagram": "折り図に合わせる",
+    "modelFill": "いっぱい",
+    "modelOne": "同じ縮尺",
+    "modelSize": "モデルの大きさ",
+    "modelSizeHelp": "「折り図に合わせる」はモデルが小さくなると拡大します。「いっぱい」は各ステップをファイルに収まる最大の大きさで描きます。「同じ縮尺」は拡大しないため、折るにつれてモデルが小さくなります。",
     "moreSteps_other": "ほか {{count}} 件",
+    "newBadge": "新機能",
     "nextFile": "次のステップ",
     "nextPage": "次のページ",
     "nextSpread": "次の見開き",
     "nothing": "図のあるステップがまだありません。書き出すものがありません。",
-    "number": "ステップ番号",
-    "numberHelp": "各ファイルにステップ番号を描き込みます。",
     "pageCount_other": "{{count}} ページ",
     "pageLabel": "{{number}} ページ",
     "pagerLabel": "{{label}} · {{total}} 件中 {{index}}",
@@ -194,15 +227,15 @@
     "printShopHint": "裁ち落とし {{bleed}} mm、仕上がり枠、トンボ付き。",
     "resolution": "解像度",
     "retry": "再試行",
-    "sameSize": "すべてのステップを同じサイズに",
-    "sameSizeHelp": "すべてのファイルを下のサイズにして、ステップの図をそろえます。オフにすると、各ファイルはその図に合わせて切り取られます。どちらの場合も、すべてのステップは同じ縮尺で描かれます。",
-    "saveFailed": "書き出せませんでした: {{message}}",
+    "sameSize": "すべてのステップを同じ画面サイズに",
+    "sameSizeHelp": "すべてのファイルを下のサイズにして、ステップの図をそろえます。オフにすると、各ファイルはその図に合わせて切り取られます。",
     "sizeMm": "{{width}} × {{height}} mm",
     "sizePx": "{{width}} × {{height}} px",
     "spreadCount_other": "見開き {{count}} 組",
     "spreadLabel": "{{first}}–{{last}} ページ",
+    "stepFiles": "ステップファイル",
     "stepLabel": "ステップ {{number}}",
-    "steps": "ステップファイル (ZIP)",
+    "stepNumbersHelp": "ファイルでの各ステップの番号の印刷のしかた：左上の角、ステップが描くものの左上のそば、テキストの前に太字で、または印刷しない。変更するまではページと同じです。",
     "stepsHint": "ステップごとの図。自分のレイアウトに使えます。",
     "stop": "中止",
     "svg": "SVG",
@@ -215,8 +248,37 @@
     "turnsLeftOut_other": "ステップ間の{{count}}件の裏返し・回転はページに印刷されますが、ステップごとのファイルには含まれません。",
     "unfitPage": "{{pages}} ページは最小サイズでもステップが収まらず、余白の外まで印刷されます。",
     "unfitPages": "{{pages}} ページは最小サイズでもステップが収まらず、余白の外まで印刷されます。",
+    "video": "動画",
     "width": "幅",
     "writingPdf": "PDF を作成中…"
+  },
+  "diagramFoldLines": {
+    "caption": "ステップ {{next}} への折りを描いたステップ {{number}}",
+    "no": "描かない",
+    "text": "Ori Studio は、ステップを追加したときに、その折りを前のステップに山折り線と谷折り線で描けます。あとから「設定」で変更でき、折り図ごとにはステップペインで変更できます。",
+    "title": "折り線を自動で描きますか？",
+    "yes": "折り線を描く"
+  },
+  "drawPattern": {
+    "apply": "適用",
+    "discard": "このパターンへの変更はまだ折り図に反映されていません。閉じて破棄しますか？",
+    "discardStep": "このパターンへの変更はまだ折り順に反映されていません。閉じて破棄しますか？",
+    "edgeMoved": "用紙の縁が変わっています。ステップを追加するには元に戻してください",
+    "editTitle": "パターンを編集",
+    "fixToAdd": "このステップを追加するには、折り可能性エラーを修正してください",
+    "fixToAddFolded": "折り上がり図として追加するには、折り可能性エラーを修正してください",
+    "fixToApply": "このパターンを適用するには、折り可能性エラーを修正してください",
+    "fixToApplyFolded": "折り上がり図として適用するには、折り可能性エラーを修正してください",
+    "fromSheet": "平らな紙から",
+    "fromSheetInsert": "平らな紙から（後のステップは折り直されます）",
+    "fromStep": "ステップ {{number}} から",
+    "fromStepChanged": "ステップ {{number}} から（その後、編集で変更あり）",
+    "fromStepInsert": "ステップ {{number}} から（後のステップは折り直されます）",
+    "noOrderDialog": "重なり順が複数ありますが、「重なり順」ダイアログで開くことができません。",
+    "sequenceChanged": "このウィンドウを開いた後に折り順が変更されました。",
+    "title": "パターンを描く",
+    "unassigned": "折り方が複数あります。未割り当ての線を山折りか谷折りにして、どれかを決めてください。",
+    "unchanged": "まだ何も変更されていません"
   },
   "export": {
     "allPatterns": "すべてのパターン",
@@ -226,18 +288,13 @@
     "description": "説明",
     "descriptionPlaceholder": "任意",
     "foldAngleDisplay": "折り角度スタイル",
-    "foldedBackColor": "裏",
-    "foldedCase": "折りケース",
-    "foldedCasesFound_other": "これまでに {{count}} 件",
     "foldedFigureNeedsCp": "折るには編集可能な展開図を開いてください",
     "foldedFigureNeedsFlat": "このエクスポートは平坦折りのみに対応しており、この展開図には完全に折らない折り線があります",
     "foldedFigureNeedsOnePattern": "折るパターンを1つ選択してください",
     "foldedFigureSection": "折り上がり図",
-    "foldedFrontColor": "表",
     "foldedSide": "面",
     "foldedSideBack": "裏",
     "foldedSideFront": "表",
-    "folding": "折りたたみ中…",
     "includeFoldedFigure": "折り上がり図を含める",
     "includeUnassigned": "平坦／未割り当ての折り線を含める",
     "lineStyle": "線のスタイル",
@@ -245,13 +302,15 @@
     "patternN": "パターン {{index}}",
     "pointSize": "点のサイズ",
     "preview": "エクスポートのプレビュー",
+    "resolution": "解像度",
+    "resolutionSize": "{{width}} × {{height}} px",
     "showBackgroundColor": "背景色を表示",
     "showGrid": "グリッド線を表示",
     "showGridNeedsCp": "グリッドを描画するには編集可能な展開図を開いてください",
     "subtitle": "サブタイトル",
     "subtitlePlaceholder": "任意",
     "textSection": "テキスト",
-    "theme": "外観",
+    "theme": "テーマ",
     "themeDark": "ダーク",
     "themeLight": "ライト",
     "title": "タイトル",
@@ -308,25 +367,34 @@
     "vertexUnsplitJunction": "頂点ではない点で折り線が交わっているため、その頂点を折れません。"
   },
   "foldExport": {
-    "title": "折りシーケンスをエクスポート"
+    "fold": "FOLD",
+    "foldHint": "平らな紙から始まるすべてのステップを、1 つのファイルに。",
+    "oneFile": "{{steps}} · 1 ファイル",
+    "title": "シーケンスをエクスポート"
   },
   "foldImport": {
+    "batch": {
+      "stopped": "{{name}}（{{total}} 件中 {{number}} 件目）で停止しました。"
+    },
     "browse": "またはクリックして選択",
     "browseTouch": "またはタップして選択",
     "collapseTitle": "展開図から折りたたむ",
     "drop": ".cp、.fold、.ori、.orh ファイルをドロップ",
+    "dropFiles": ".cp、.fold、.ori、.orh ファイルをドロップ（複数可）",
     "editFigure": "編集の折り図",
     "editFigureNote": "編集で折った展開図と、見つかった重なり順",
     "fix": {
-      "searchLonger": "さらに探索する"
+      "searchLonger": "さらに探索する",
+      "skipFile": "このファイルをスキップ"
     },
     "fromEdit": "編集から",
     "pickTitle": "展開図をインポート",
     "placement": {
       "afterSheet": "平らな紙の後にステップを追加し、その折り状態を折り線から計算します。",
       "afterStep": "ステップ {{number}} の後にステップを追加し、その折り状態を折り線から計算します。",
-      "branch": "新しい分岐を始めます。",
       "empty": "展開図の紙でシーケンスを始め、折り線に沿って折った状態にします。1 回ずつ折っていっては届かない状態に使ってください。",
+      "insertSheet": "平らな紙の後に展開図を 1 つ挿入し、その折り状態を折り線から計算します。その後のステップはその上で折り直されます。",
+      "insertStep": "ステップ {{number}} の後に展開図を 1 つ挿入し、その折り状態を折り線から計算します。その後のステップはその上で折り直されます。",
       "sheet": "展開図の外形を、シーケンスが始まる紙として使います。3〜8 辺の凸形なら、どんな形でもかまいません。折り線は読み込まれません。折り線から折るには「展開図をインポート」を使ってください。",
       "sheetStartsOver_other": "シーケンスは最初からやり直しになり、{{count}} 個のステップが消去されます。元に戻すと復元できます。",
       "update": "この折りたたみステップを更新します。後続のステップと分岐は保持され、再計算されます。影響を受ける折りには、変更または折り不可の印が付きます。",
@@ -353,9 +421,20 @@
         "text": "編集の折り図には、すべての層の重なり方が含まれていません。編集でもう一度折ってから始めてください。",
         "title": "折り図が不完全です"
       },
+      "fileTooLarge": {
+        "text": "{{name}} は 64 MiB を超えているため、インポートできません。",
+        "title": "ファイルが大きすぎます"
+      },
       "foldedForm": {
         "text": "この FOLD ファイルは折り終えた紙を表しています。代わりに平らな展開図をインポートしてください。",
         "title": "展開図ではなく折り上がった形です"
+      },
+      "layerOrder": {
+        "text": "この重なり順を反映できませんでした。何もインポートされていません。",
+        "title": "この重なり順を反映できませんでした"
+      },
+      "needsUp": {
+        "text": "持ち上がった紙の面を基準に読み込みます。その面の表と裏のどちらを上にするか選んでください。"
       },
       "noFigure": {
         "text": "まず編集で展開図を平らに折り、その折り図から始めてください。",
@@ -369,6 +448,12 @@
         "text": "展開図の山折りと谷折りのままでは、層が互いを突き抜けずに重なりません。",
         "title": "合う重なり順がありません"
       },
+      "noOrder3d": {
+        "gaveUp": "3D での層の重なり方を見つけるのに、インポートに割り当てられた時間以上かかったため、何もインポートされませんでした。",
+        "none": "これらの層を互いに突き抜けずに 3D で重ねる方法が見つからなかったため、何もインポートされませんでした。",
+        "refused": "見つかった層の重ね方はどれも紙が紙を突き抜けるため、何もインポートされませんでした。",
+        "title": "重なり順が見つかりません"
+      },
       "noProjectCp": {
         "text": "「編集」で元の展開図を開くか作成してから、もう一度お試しください。保存済みの折りたたみステップは変更されません。",
         "title": "元の展開図は利用できません"
@@ -380,6 +465,10 @@
       "notFlat": {
         "text": "山折りと谷折りに沿って折っても、展開図は平らになりません。",
         "title": "平らに折れません"
+      },
+      "notFoldable3d": {
+        "text": "指定の角度で折っても、紙がとれる形になりません。たとえば、頂点のまわりで折り線が閉じない、または紙が自分自身を突き抜けます。何もインポートされませんでした。",
+        "title": "3D では折れません"
       },
       "orderOpen": {
         "text": "編集の折り図では重なり順が決まっていません。編集で解を 1 つに絞ってから、もう一度始めてください。",
@@ -393,14 +482,18 @@
         "text": "新しい Ori Studio で作成されたため、このシーケンスは読み取り専用で開かれます。",
         "title": "読み取り専用のシーケンス"
       },
+      "severalPartWay": {
+        "text": "手順の途中では、展開図は 1 つずつ挿入されます。ファイルを 1 つだけインポートするか、最後のステップに移動して複数をインポートしてください。",
+        "title": "ここでは一度に 1 ファイル"
+      },
       "shapeMismatch": {
         "text": "展開図の紙は、このシーケンスの紙と形が違います。代わりに空のシーケンスへインポートしてください。",
         "textRatios": "このシーケンスは {{expected}} の紙を折っていますが、展開図は {{found}} の紙です。代わりに空のシーケンスへインポートしてください。",
         "title": "紙が違います"
       },
       "shapeUnsupported": {
-        "text": "インポートできるのは正方形か長方形の紙の展開図です。この展開図の紙は別の形です。",
-        "title": "正方形と長方形の紙のみ"
+        "text": "展開図の外形が内側にへこんでいるか、折るには短すぎる辺があります。折りで折れるのは、すべての角が外を向いた紙（正方形、長方形、正多角形、その他の凸形）です。",
+        "title": "折りで折れる紙ではありません"
       },
       "sheetNotConvex": {
         "text": "展開図の外形に、紙の内側を向いた角があります。折りで始められるのは、すべての角が外を向いた紙（正方形、長方形、正多角形、その他の凸形）です。",
@@ -436,12 +529,59 @@
     "title": "展開図をインポート",
     "updateTitle": "展開図から更新",
     "working": {
+      "batch": "{{name}} をインポート中（{{number}} / {{total}}）…",
       "figure": "編集の折り図をインポート中…",
       "file": "{{name}} をインポート中…",
       "projectCp": "プロジェクトの展開図を解析中…",
       "sample": "サンプルをインポート中…",
       "sheet": "紙を読み込み中…"
     }
+  },
+  "foldVideo": {
+    "captions": "字幕",
+    "confirm": "動画を書き出す",
+    "cuts_other": "ステップ {{steps}} は途中の動きがなく、折った結果に切り替わります。ほかはすべて動きます。",
+    "cutsCounted": "{{steps}} ステップのうち {{cuts}} ステップは途中の動きがなく、折った結果に切り替わります。",
+    "cutsOnly_other": "ステップ {{steps}} は途中の動きがなく、折った結果に切り替わります。",
+    "diagrams": "先に折り図を表示",
+    "diagramSeconds": "表示時間",
+    "diagramsFailed": "折り図を描画できませんでした。",
+    "dragHelp": "画像をドラッグすると、見る角度を選べます。",
+    "drawFailed": "プレビューを描画できませんでした。",
+    "drawingDiagrams": "折り図を描画中…",
+    "loadFailed": "動画の書き出し機能を読み込めませんでした。接続を確認してから、Ori Studio を再読み込みしてください。",
+    "making": "動画を作成中",
+    "noStepSelected": "1 つのステップだけを書き出すには、図のあるステップを選択してください。",
+    "notOnDesktop": "このコンピューターでは、デスクトップアプリで動画を作成できません。Chrome か Firefox で Ori Studio をお試しください。",
+    "outdated_other": "ステップ {{steps}} は折りのシーケンスと一致しなくなったため、動きません。",
+    "outdatedCounted": "{{steps}} ステップのうち {{outdated}} ステップは折りのシーケンスと一致しなくなったため、動きません。",
+    "paperStyle": "用紙スタイル",
+    "paperStyleHelp": "この動画だけに使われます。",
+    "pattern": "展開図",
+    "patternHelp": "各ステップの展開図を、モデルの上側に表示します。",
+    "patternHelpBeside": "各ステップの展開図を、モデルの右側に表示します。",
+    "position": "動画内の位置",
+    "positionOf": "{{total}} 中 {{time}}",
+    "rate": "カスタム速度",
+    "readFailed": "紙の動きを計算できませんでした。",
+    "reading": "動きを計算中…",
+    "readingOf": "動きを計算中… {{done}} / {{total}}",
+    "share": "{{percent}}%",
+    "sheetOnScreen": "平らな紙が表示されています。1 つのステップだけを書き出すには、そのステップに移動してください。",
+    "sizeCustom": "カスタム",
+    "sizePost": "Instagram 投稿 · 4:5",
+    "sizeReels": "リールとショート · 9:16",
+    "sizeRefused": "このデバイスでは、このサイズの動画を作成できません。",
+    "sizeSquare": "正方形 · 1:1",
+    "sizeYoutube": "YouTube 動画 · 16:9",
+    "speed": "速度",
+    "speedCustom": "カスタム",
+    "speedFast": "速い",
+    "speedNormal": "標準",
+    "speedSlow": "ゆっくり",
+    "then": "{{first}}{{next}}",
+    "undrawable": "このブラウザーではモデルを 3D で描画できないため、書き出せる動画がありません。",
+    "unrecordable": "このブラウザーでは MP4 動画を作成できません。新しいブラウザーか、デスクトップアプリをお試しください。"
   },
   "foldWarning": {
     "dontShowAgain": "今後表示しない",
@@ -485,6 +625,221 @@
       }
     },
     "closeLabel": "{{title}}を閉じる"
+  },
+  "layerOrder": {
+    "apply": "適用",
+    "applyBusy": "チェックが終わるまでお待ちください",
+    "applyClash": "適用するには、衝突している制約のいずれかを削除してください",
+    "applying": "重なり順を保存しています…",
+    "applyNothing": "適用するものがありません",
+    "applyOpening": "まだ適用するものがありません",
+    "applyRefolds": "折ったあとで折り線が変わりました。適用すると折り直しも行います。",
+    "applyRefoldsNamed": "{{name}} は折ったあとで折り線が変わりました。適用すると折り直しも行います。",
+    "applyRefused": {
+      "other": "この重なり順を保存できませんでした。何も変更されていません。",
+      "tooLarge": "この重なり順は大きすぎて、折り上がり図と一緒に保存できません。"
+    },
+    "applyUnsettled": "保存された制約はまだ確認されていません",
+    "builder": {
+      "addBusy": "確認が終わるまでお待ちください",
+      "addChecking": "{{sentence}} を確認中",
+      "addConstraint": "制約を追加",
+      "addConstraints": "制約をまとめて追加",
+      "addPickObject": "{{face}} を{{verb}}に置く面を選んでください",
+      "addPickSubject": "まず面を選んでください",
+      "addStuck": "{{face}} にはもう選べる面がありません",
+      "addTimedOut": "{{sentence}} を時間内に確認できませんでした",
+      "addTitle": "{{sentence}} を追加",
+      "clear": "クリア",
+      "clearObject": "対象をクリア",
+      "clearObjects": "対象をすべてクリア",
+      "clearSubject": "主語から {{face}} を外す",
+      "clearTitle": "文をクリア",
+      "menuFace": "面 {{face}}",
+      "objectsEmpty": "対象: {{face}} と重なる面を選んでください",
+      "objectsFilled": "対象: {{objects}}。一覧からさらに選べます",
+      "objectsMenu": "{{face}} の対象",
+      "objectsNoSubject": "対象: まず主語を選んでください",
+      "objectsStuck": "対象: {{face}} にはもう選べる面がありません",
+      "pickFace": "面を選択",
+      "pickObject": "面を選択",
+      "removeObject": "{{face}} を外す",
+      "subjectActive": "主語: 面 {{face}}。次に選んだ面に置き換わります",
+      "subjectEmpty": "主語: 面を選んでください",
+      "subjectFilled": "主語: 面 {{face}}。押すと置き換えられます",
+      "subjectsMenu": "主語",
+      "title": "制約を追加",
+      "verb": "位置: {{verb}}",
+      "verbMenu": "位置"
+    },
+    "cancel": "キャンセル",
+    "creaseCanvas": "展開図。面を選びます。ドラッグで移動、スクロールでズームします。",
+    "creasePane": "展開図",
+    "details": "重なり順の詳細",
+    "faceGone": "存在しない面",
+    "foldedCanvasBack": "裏から見た折り上がり図。一番上の面を選びます。ドラッグで移動、スクロールでズームします。",
+    "foldedCanvasFront": "表から見た折り上がり図。一番上の面を選びます。ドラッグで移動、スクロールでズームします。",
+    "foldedLoading": "折り上がり図を読み込んでいます",
+    "foldedPane": "折り上がり図",
+    "hint": {
+      "adding": "{{sentence}} を追加中…",
+      "addTimedOut": "時間内に追加できませんでした。何も変更されていません。",
+      "allSettled": "選べるものはありません: すべての重なりが決まっています",
+      "attentionChecking": "保存された制約を確認中…",
+      "attentionClashMany": "収まりません: 新しい折り線では {{clashes}} が衝突します。適用するにはいずれかを削除してください。",
+      "attentionClashNone": "新しい折り線では収まりません。適用するには制約を削除してください。",
+      "attentionClashOne": "収まりません: 新しい折り線では {{sentence}} は成り立ちません。適用するには削除してください。",
+      "attentionClashPair": "収まりません: 新しい折り線では {{first}} と {{second}} が衝突します。適用するにはいずれかを削除してください。",
+      "attentionExplaining": "新しい折り線では収まりません。衝突を探しています…",
+      "attentionTimedOut": "保存された制約を時間内に確認できませんでした。",
+      "cantFit": "収まりません: 折り線上、{{sentence}} は {{clashes}} と衝突します。",
+      "cantFitCreases": "収まりません: 折り線上、{{sentence}} は成り立ちません。",
+      "checking": "{{sentence}} を確認中…",
+      "clearTimedOut": "時間内に制約をクリアできませんでした。何も変更されていません。",
+      "explaining": "収まりません。何と衝突するか探しています…",
+      "faceAlone": "{{face}} · 選べるものはありません: 他の面と重なっていません",
+      "faceChoices_other": "{{face}} · {{count}} 面から選べます",
+      "faceSettled": "{{face}} · 選べるものはありません: 重なる面はすべて決まっています",
+      "moreObjects": "Shift を押しながらクリックすると、面をさらに選んだり外したりできます。",
+      "onlyObject": "選べる面は {{face}} だけです",
+      "pickFace_other": "面を選んでください · 選択肢のある面: {{count}}",
+      "pickObject_other": "ラベルの付いた {{count}} 面から選んでください",
+      "pickObjectTinted_other": "色の付いた {{count}} 面から選んでください",
+      "pickObjectZoom_other": "色の付いた {{count}} 面から選んでください。ズームインすると文字が見えます。",
+      "redoTimedOut": "時間内にやり直せませんでした。何も変更されていません。",
+      "removeTimedOut": "時間内に削除できませんでした。何も変更されていません。",
+      "replaceSubject_other": "{{face}} に代わる面を選んでください · 選択肢のある面: {{count}}",
+      "shiftPicksSeveral": "{{hint}} · Shift を押しながらクリックで複数選べます",
+      "stepTimedOutNext": "次の解を時間内に見つけられませんでした。",
+      "stepTimedOutPrevious": "前の解を時間内に見つけられませんでした。",
+      "subjectAlone": "{{face}} には選べるものがありません: 他の面と重なっていません。別の面を選んでください。",
+      "subjectSettled": "{{face}} にはもう選べるものがありません: 重なる面はすべて決まっています。別の面を選んでください。",
+      "timedOut": "{{sentence}} を時間内に確認できませんでした。",
+      "undoTimedOut": "時間内に元に戻せませんでした。何も変更されていません。"
+    },
+    "hold": {
+      "pin": "固定面を指定",
+      "tip": "動かない面を選んでください"
+    },
+    "keepTrying": "続けて試す",
+    "list": {
+      "clearAll": "すべてクリア",
+      "empty": "まだありません。追加した制約は、作った順にその文としてここに並びます。",
+      "nothingToRedo": "やり直す操作はありません",
+      "nothingToUndo": "元に戻す操作はありません",
+      "redo": "やり直す",
+      "redoShortcut": "やり直す ({{shortcut}})",
+      "redoWaits": "やり直すは進行中の変更を待っています",
+      "remove": "{{sentence}} を削除",
+      "reveal": "{{face}} を文に入れる",
+      "separator": "、",
+      "title": "制約",
+      "titleCount_other": "制約 · {{count}}",
+      "undo": "元に戻す",
+      "undoShortcut": "元に戻す ({{shortcut}})",
+      "undoWaits": "元に戻すは進行中の変更を待っています"
+    },
+    "lost": "重なり順が予期せず停止しました。何も変更されていません。",
+    "lostLoad": "重なり順を読み込めませんでした。接続を確認してから、もう一度お試しください。",
+    "notice": {
+      "cantFold": "{{host}}はここでは折れません。折れる最も近い順を表示しています。",
+      "cantFoldFace": "{{host}}はここでは折れません: 面 {{face}} が、それを横切る折り線の折り目の内側にあります。折れる最も近い順を表示しています。",
+      "hostEdit": "編集の重なり順",
+      "hostShown": "表示中の重なり順",
+      "hostStep": "このステップの重なり順",
+      "timedOut": "{{host}}の確認に時間がかかりすぎたため、最初に見つかった折れる順を表示しています。"
+    },
+    "objectSeparator": "、",
+    "opening": "重なり順を求めています…",
+    "openingLong": "大きな図では最大 1 分ほどかかることがあります。",
+    "pane": {
+      "creasePattern": "展開図",
+      "folded": "折り上がり",
+      "label": "表示"
+    },
+    "reason": {
+      "ambiguous": "未適用: 新しい折り線で {{face}} が分かれたため、どちらの部分か判断できません。",
+      "bothGone": "未適用: その面はもうありません。",
+      "clashes": "{{clashes}} と衝突します",
+      "clashesCreases": "折り線と衝突します",
+      "clashWithin": "{{sentence}} はすべて同時には収まりません。",
+      "noOverlap": "未適用: その面はもう重なっていません。",
+      "objectGoneAgainst": "未適用: {{subject}} の基準だった面はもうありません。",
+      "sameFace": "未適用: 2 つの面が 1 つになりました。",
+      "subjectGone": "未適用: {{objects}} の{{verb}}にあった面はもうありません。",
+      "waiting": "まだ未適用: 衝突している制約が解決されるのを待っています。"
+    },
+    "refused": {
+      "ambiguousOverlap": "この図の一部の面は重なりが近すぎて、どちらが上か判別できないため、重なり順で開けません。何も変更されていません。",
+      "digestMismatch": "重なり順の面を、この図を折ったときの面と対応づけられなかったため、開けません。何も変更されていません。",
+      "digestMismatchNamed": "重なり順の面を、この図を折ったときの面と対応づけられなかったため、{{name}} で開けません。何も変更されていません。",
+      "noFaces": "この図には順序をつける面がありません。",
+      "nonConvex": "この図の面のひとつが凸ではありません。重なり順はまだ凸でない面を扱えません。",
+      "nonConvexFace": "面 {{face}} は凸ではありません。重なり順はまだ凸でない面を扱えません。",
+      "noOrder": "この図の重なり順を決められませんでした。",
+      "recordNewer": "新しい Ori Studio で作成されています。ここでは重なり順の制約を変更できません。",
+      "recordTooLarge": "この図に保存された制約は大きすぎて開けません。何も変更されていません。",
+      "recordUnreadable": "この図に保存された制約を読み取れなかったため、重なり順で開けません。何も変更されていません。",
+      "timedOut": "この図の重なり順を時間内に求められませんでした。",
+      "tolerance": "この図の一部の面や折り線が小さすぎるか近すぎるため、重なり順で扱えません。何も変更されていません。",
+      "tooDeep": "この図は一か所に {{depth}} 層が重なっていて、重なり順でまだ扱える数を超えています。何も変更されていません。",
+      "tooManyFaces": "この図には {{faces}} 個の面があり、重なり順で扱える {{limit}} 個を超えています。何も変更されていません。",
+      "unreadable": "この図の折り方を読み取れなかったため、重なり順で開けません。何も変更されていません。"
+    },
+    "sentence": "{{subject}} は {{objects}} の{{verb}}",
+    "status": {
+      "andAtLeastLayerOrders_other": "{{count}} 通り以上の重なり順",
+      "andLayerOrders_other": "{{count}} 通りの重なり順",
+      "atLeastLayerOrders_other": "{{count}} 通り以上の重なり順",
+      "atLeastPictures_other": "{{count}} 通り以上の見た目",
+      "atLeastSolutions_other": "{{count}} 通り以上の解",
+      "counting": "解を数えています…",
+      "first": "最初の解です",
+      "hiddenOnly_other": "{{orders}} 通りの重なり順が合います。うち {{count}} 通りは隠れた層だけが違います",
+      "label": "解",
+      "last": "最後の解です",
+      "layerOrders_other": "{{count}} 通りの重なり順",
+      "next": "次の解",
+      "onlyBack": "裏から見た解は 1 通りです",
+      "onlyFront": "表から見た解は 1 通りです",
+      "pictures_other": "{{count}} 通りの見た目",
+      "picturesAndOrders": "{{pictures}} · {{orders}}",
+      "position": "{{index}} / {{total}}",
+      "previous": "前の解",
+      "solutionN": "解 {{index}}",
+      "solutions_other": "{{count}} 通りの解",
+      "stepper": "表示中の解",
+      "stepping": "解を探しています…"
+    },
+    "title": "重なり順",
+    "tryAgain": "再試行",
+    "verb": {
+      "against": "位置関係",
+      "behind": "奥",
+      "inFrontOf": "手前"
+    },
+    "view": {
+      "back": "裏",
+      "front": "表",
+      "side": "面",
+      "undecided": "未確定",
+      "undecidedTitle": "一番上の面がまだ決まっていない箇所に色を付けます",
+      "xray": "透視",
+      "xrayTitle": "折り上がり図のすべての層を薄く表示します"
+    },
+    "zoom": {
+      "creaseBar": "展開図の表示",
+      "creaseIn": "展開図を拡大",
+      "creaseOut": "展開図を縮小",
+      "creaseReset": "展開図のズームをリセット",
+      "fit": "両方の表示をフィット",
+      "foldedBar": "折り上がり図の表示",
+      "foldedIn": "折り上がり図を拡大",
+      "foldedOut": "折り上がり図を縮小",
+      "foldedReset": "折り上がり図のズームをリセット",
+      "foldedRotateLeft": "左に回転",
+      "foldedRotateRight": "右に回転"
+    }
   },
   "number": {
     "tooSmall": "{{minimum}} より大きい数値を入力してください。"
@@ -565,9 +920,12 @@
     "objExpired": "このシミュレーションのキャプチャは利用できなくなりました。このダイアログを閉じて、もう一度エクスポートしてください。",
     "objHint": "展開した紙に基づくUV座標付きの3Dメッシュです。お使いの3Dソフトでテクスチャを設定できます。",
     "objMeshUnavailable": "このシミュレーションにはエクスポートできる有効なメッシュがありません。",
+    "objNeedsRefold": "このモデルはファイルから描かれているとおりに再構築できないため、エクスポートできるメッシュがありません。エクスポートするには折り線をもう一度折ってください。",
     "objPreview": "キャプチャした形状 · OBJにはメッシュ全体とUVが含まれます",
     "objPreviewEmpty": "画像プレビューはありません。キャプチャした3Dメッシュはエクスポートできます。",
+    "objPreviewFailed": "このモデルを3Dで描画できませんでした。OBJはエクスポートできます。",
     "objSheetUnavailable": "OBJのテクスチャ座標を生成するには、シミュレーターの紙面上に展開した紙が必要です。",
+    "objSpreadPreview": "ドラッグして回転 · OBJにはメッシュ全体とUVが含まれます",
     "padding": "余白",
     "page": "ページ",
     "pageMm": "{{width}} × {{height}} mm",
@@ -631,6 +989,10 @@
     "message": "この手順には近似の折りが含まれています。この展開図が「画像から CP を検出」で作られたものなら、検出が不正確な結果に収束した可能性があります。基準点が正しいか確認してください。",
     "title": "近似の折り"
   },
+  "saveCopy": {
+    "filename": "{{name}}のコピー",
+    "title": "コピーを保存"
+  },
   "selectByIndex": {
     "available": "利用可能: {{ids}}",
     "close": "インデックスで選択を閉じる",
@@ -654,7 +1016,12 @@
       "dark": "ダーク",
       "light": "ライト"
     },
-    "close": "設定を閉じる",
+    "back": "すべての設定",
+    "diagram": {
+      "autoFoldLines": "折り線を自動で描く",
+      "autoFoldLinesHint": "ステップを追加すると、そのステップになる折りを、前のステップに山折り線と谷折り線で描きます。",
+      "foldLines": "折り線"
+    },
     "general": {
       "analytics": "Ori Studio の改善に役立てるため、匿名の利用状況データとクラッシュレポートを送信する",
       "privacy": "プライバシー",
@@ -667,7 +1034,8 @@
     },
     "models": {
       "current": "現行",
-      "description": "展開図の検出機能はモデルを一度だけダウンロードし、この端末に保存します。新しいモデルはここと検出ダイアログで案内されます。サイズを表示せずにダウンロードすることはありません。",
+      "detector": "展開図の検出機能",
+      "detectorDescription": "モデルを一度だけダウンロードし、この端末に保存します。新しいモデルはここと検出ダイアログで案内されます。サイズを表示せずにダウンロードすることはありません。",
       "download": "ダウンロード",
       "downloading": "ダウンロード中 — {{loaded}} / {{total}}",
       "downloadingStart": "ダウンロード中…",
@@ -687,72 +1055,100 @@
       "updateAvailable": "インストール済みより新しいバージョン"
     },
     "paper": {
-      "auxVisible": "補助折り線を表示",
-      "auxVisibleHint": "展開図の補助線。シミュレーション、折り上がり図、手順に描画されます。",
+      "aux": {
+        "hidden": "非表示",
+        "show": "表示する"
+      },
       "back": "裏面",
       "cap": {
         "butt": "平ら",
         "round": "丸"
       },
+      "color": {
+        "custom": "その他の色",
+        "hex": "16 進カラーコード",
+        "more": "その他…"
+      },
       "dash": {
-        "custom": "カスタム",
-        "customField": "カスタム破線",
-        "customNamed": "カスタム · {{runs}}",
-        "customUnit": "× 幅",
         "dashDot": "一点鎖線",
         "dashDoubleDot": "二点鎖線",
         "dashed": "破線",
         "dotted": "点線",
         "fineDash": "細破線",
         "longDash": "長破線",
+        "other": "その他…",
+        "pattern": "破線のパターン",
+        "patternHint": "線、間隔、線、間隔…",
         "solid": "実線"
       },
+      "diagramSteps": "折り図のステップ",
       "erode": "エロード",
-      "erodeAmount": "用紙の {{percent}}%",
-      "erodeCloseUp": "拡大図",
-      "erodeHint": "補助折り線は、乗っている面の縁から内側に引き戻されます。山折り・谷折りは縁まで描かれます。",
-      "erodeOff": "オフ",
-      "erodePreview": "用紙の10分の1の拡大図：用紙の縁まで届く谷折り線と、その手前で止まる補助折り線",
+      "erodeNote": "線の端を用紙の縁から内側に離します。",
+      "exports": {
+        "onScreen": "画面と同じ",
+        "use": "書き出す画像のスタイル"
+      },
       "exportTitle": "用紙スタイルを書き出し",
       "foldedPaperTitle": "折った用紙",
-      "foldsAsEdges": "すべての折り線を辺として描画",
-      "foldsAsEdgesHint": "シミュレーションでの設定です（オフのときは方向で描き分けます）。折り図形は常に辺として描きます。",
+      "folds": {
+        "asEdges": "折り線を辺として描画",
+        "asEdgesNote": "シミュレーションで"
+      },
       "front": "表面",
       "importTitle": "用紙スタイルを読み込み",
       "light": {
         "disc": "光の向き: 方位角 {{azimuth}}、仰角 {{elevation}}",
-        "discHint": "ハイライトをドラッグします。中心は用紙の正面です。"
+        "discHint": "ハイライトをドラッグします。中心は用紙の正面です。",
+        "hint": "点をドラッグして、光が来る方向に合わせます。",
+        "off": "オフ",
+        "shade": "折った用紙に陰影を付ける"
       },
       "lightAzimuth": "方位角",
       "lightElevation": "仰角",
-      "lightEnabled": "平行光源",
-      "lightEnabledHint": "折った用紙に陰影を付けます。平らな図形は陰影なしのままです。",
-      "lightHint": "シミュレーター、折り上がり図",
-      "linesHint": "シミュレーション、折り上がり図、リファレンスの展開図",
+      "lightStrength": "強さ",
       "linesTitle": "線",
-      "link": {
-        "detach": "切り離す",
-        "detached": "書き出しは独自のスタイルを持ち、表示スタイルには追従しません。",
-        "follow": "表示に合わせる",
-        "linked": "書き出しは表示スタイルを使います。切り離すと、書き出し専用のスタイルを持てます。"
-      },
+      "loadFailed": "用紙スタイルを読み込めませんでした。接続を確認してから、Ori Studio を再読み込みしてください。",
+      "loading": "用紙スタイルを読み込み中",
       "paperTitle": "用紙",
+      "part": {
+        "backOfPaper": "用紙の裏面",
+        "frontOfPaper": "用紙の表面",
+        "light": "光源",
+        "mountainToMake": "これから折る山折り",
+        "valleyToMake": "これから折る谷折り"
+      },
       "pen": {
         "arrows": "矢印",
         "auxCreases": "補助折り線",
+        "color": "色",
+        "dashes": "破線",
         "edges": "辺",
-        "mountainDiagramCreases": "折り図の山折り線",
+        "ends": "線端",
         "mountainFolds": "山折り",
-        "valleyDiagramCreases": "折り図の谷折り線",
-        "valleyFolds": "谷折り"
+        "points": "{{width}} pt",
+        "valleyFolds": "谷折り",
+        "widthInPoints": "太さ（ポイント）",
+        "widthLabel": "太さ"
       },
-      "penCap": "線端",
-      "penCapNamed": "{{pen}}の線端",
       "penColorNamed": "{{pen}}の色",
-      "penDash": "破線",
-      "penDashNamed": "{{pen}}の破線",
-      "penWidth": "幅 (pt)",
-      "penWidthNamed": "{{pen}}の幅",
+      "picture": {
+        "enlarge": "拡大",
+        "folded": "折り上がり図",
+        "foldedAlt": "このスタイルで描いた、折り上がりのペンギン",
+        "foldedTab": "折り上がり",
+        "pattern": "展開図",
+        "patternAlt": "このスタイルで描いた鶴の展開図",
+        "patternTab": "展開図",
+        "showAll": "4 つすべてを表示",
+        "simulation": "シミュレーション",
+        "simulationAlt": "このスタイルで描いた、折りたたむ途中のひし形模様の筒",
+        "step": "折り図のステップ",
+        "stepAlt": "このスタイルで描いた鶴の折り図の 1 ステップ",
+        "stepNote": "折り図のスタイルは折り図ごとです",
+        "stepTab": "ステップ",
+        "stepText": "図の折り線で基本形に折りたたむ。",
+        "tabs": "図"
+      },
       "preset": {
         "default": "標準",
         "diagram": "折り図"
@@ -760,49 +1156,51 @@
       "presetChip": {
         "custom": "カスタム",
         "fromDisplay": "{{preset}} (表示から)",
-        "modified": "{{preset}} · 変更あり",
-        "revert": "戻す",
-        "update": "更新"
+        "modified": "{{preset}} · 変更あり"
       },
       "presets": {
-        "builtIn": "組み込み",
         "by": "作者: {{author}}",
         "delete": "削除",
-        "deleteNamed": "{{name}} を削除",
-        "download": "プリセットをダウンロード",
-        "downloadNamed": "プリセット {{name}} をダウンロード",
         "export": "書き出し…",
-        "exportConfirm": "書き出し",
-        "exportUnsaved": "このスタイルはプリセットとして保存されていません。ファイル用の名前を入力してください。",
-        "import": "読み込み…",
-        "name": "プリセット名",
-        "save": "保存",
-        "saveAs": "現在の設定を保存…",
-        "saveThenApply": "変更を保存するプリセットの名前を入力してください。保存すると「{{preset}}」が適用されます。",
-        "title": "プリセット",
-        "yours": "自分で保存したもの"
+        "import": "読み込み…"
       },
-      "slot": {
-        "display": "表示スタイル",
-        "displayHint": "画面上のシミュレーション、折り上がり図、手順。",
-        "export": "書き出しスタイル",
-        "exportHint": "アプリが書き出すすべての SVG と PNG で使われます。",
-        "exportLinked": "書き出しスタイル · 連動",
-        "title": "スタイル"
+      "styles": {
+        "builtInNote": "組み込みのスタイルです。変更するとコピーができます。",
+        "copyOf": "{{name}} のコピー",
+        "duplicate": "複製",
+        "forExports": "書き出し用",
+        "inspector": "使用中のスタイル",
+        "more": "{{name}} のその他の操作",
+        "myDefault": "自分の標準",
+        "myDiagram": "自分の折り図",
+        "myStyle": "自分のスタイル",
+        "name": "スタイル名",
+        "new": "新規スタイル",
+        "newNote": "使用中のスタイルのコピーから始めます",
+        "ownNote": "変更はその都度保存されます。",
+        "rename": "名前を変更",
+        "title": "用紙スタイル"
       },
-      "stepsHintFold": "リファレンスと折り",
-      "stepsTitle": "手順",
-      "unsaved": {
-        "custom": "このスタイルはプリセットとして保存されていません。「{{next}}」を適用すると置き換えられます。",
-        "discard": "変更を破棄",
-        "discardHint": "変更を保存せずに「{{next}}」を適用します。",
-        "modified": "「{{preset}}」を変更しています。「{{next}}」を適用すると、変更は置き換えられます。",
-        "revert": "「{{preset}}」を変更しています。もう一度適用すると、変更は元に戻ります。",
-        "save": "新しいプリセットとして保存…",
-        "saveHint": "変更を自分のプリセットとして保存してから、「{{next}}」を適用します。",
-        "title": "未保存の変更",
-        "update": "「{{preset}}」を更新",
-        "updateHint": "変更を「{{preset}}」に保存してから、「{{next}}」を適用します。"
+      "swap": "表と裏を入れ替える",
+      "swatch": {
+        "black": "黒",
+        "blue": "青",
+        "brown": "茶",
+        "gray": "グレー",
+        "green": "緑",
+        "indigo": "藍",
+        "ink": "インク",
+        "ivory": "アイボリー",
+        "kraft": "クラフト",
+        "lemon": "レモン",
+        "marigold": "マリーゴールド",
+        "orange": "オレンジ",
+        "pink": "ピンク",
+        "plum": "プラム",
+        "red": "赤",
+        "sky": "空色",
+        "teal": "ティール",
+        "white": "白"
       }
     },
     "sections": "設定セクション",
@@ -827,6 +1225,7 @@
       "categoryTransform": "変形",
       "categoryViewport": "ビューポート",
       "clear": "{{label}} のショートカットをクリア",
+      "defaultKeys": "既定: {{chord}}",
       "defaultsChangeClash_other": "カスタマイズ済みのショートカット {{count}} 件が競合します: {{clashes}}。",
       "defaultsChangeCount_other": "ショートカット {{count}} 件が変更されます。",
       "defaultsChangeCustomized_other": "カスタマイズ済みのショートカット {{count}} 件は影響を受けません。",
@@ -855,7 +1254,7 @@
       "search": "ショートカットを検索",
       "softReserved": "{{chord}} は割り当てられましたが、一部のブラウザでは予約されている場合があります。",
       "softReservedWebview": "{{chord}} は割り当てられましたが、デスクトップの Web エンジンが先に受け取る場合があります。",
-      "unassigned": "未割り当て",
+      "unassigned": "未設定",
       "unbindConfirm": "解除して割り当てる",
       "unbindMessage": "{{blocker}} が {{chord}} を使用しています。{{label}} に割り当てると、{{blocker}} は割り当てなしになります。",
       "unbindTitle": "{{label}} の割り当てを解除しますか？",
@@ -866,10 +1265,11 @@
     },
     "tab": {
       "appearance": "外観",
+      "diagram": "折り図ワークスペース",
       "general": "一般",
       "paper": "用紙",
       "shortcuts": "ショートカット",
-      "workspace": "ワークスペース"
+      "workspace": "編集ワークスペース"
     },
     "title": "設定",
     "updates": {
@@ -894,36 +1294,40 @@
       "resetButton": "ワークスペースレイアウトをリセット",
       "resetMessage": "現在のワークスペースの既定のレイアウトに戻しますか？",
       "resetTitle": "ワークスペースレイアウトをリセット",
+      "scrolling": "スクロール",
       "snapRadius": "スナップ半径",
-      "snapRadiusHint": "頂点・折り線・グリッド点にスナップさせるために、ポインターをどれだけ近づける必要があるかを用紙単位で指定します。用紙の幅は 400 なので、Oriedita と同じ数値です。",
+      "snapRadiusHint": "頂点・折り線・グリッド点にスナップさせるために、ポインターをどれだけ近づける必要があるかを用紙単位で指定します。用紙の幅は 400 です。",
       "wheelGestureHint": "どちらを選んでも、ピンチと Cmd/Ctrl+スクロールは常に拡大縮小します。",
-      "wheelPans": "スクロールで移動、ピンチで拡大縮小",
-      "wheelZooms": "スクロールで拡大縮小"
+      "wheelPans": "移動",
+      "wheelZooms": "拡大縮小",
+      "workspaceLayout": "ワークスペースレイアウト"
     }
   },
   "share": {
     "author": "作者",
     "authorPlaceholder": "任意",
     "backColor": "裏面の色",
+    "byline": "作：{{author}}",
     "create": "リンクを作成",
     "creating": "リンクを作成中…",
     "foldAngleDisplay": "折り角度スタイル",
     "foldedFigure": "折り上がり図を表示",
     "foldedFigureNeedsFlat": "このプレビューは平坦折りのみに対応しており、この展開図には完全に折らない折り線があります",
-    "folding": "折りたたみ中…",
     "frontColor": "表面の色",
     "grid": "グリッド線を表示",
     "gridNeedsCp": "グリッドを描画するには編集可能な展開図を開いてください",
+    "layerOrderPublished": "リンクのカードは作成済みです。変更するには別のリンクを作成してください。",
     "linkPreview": "リンクプレビュー",
     "notPublished": "リンクを作成するまで何も公開されません。",
     "previewAlt": "共有する展開図のプレビュー",
     "scope": "このリンクを開いた人には編集可能なコピーが渡されるため、元のデータが変更されることはありません。作成後のリンクは削除も変更もできません。含まれるのは展開図のみで、参考画像・注釈・保存したシミュレーションは含まれません。",
-    "scopeDraft": "先にタイトル・作者・折り上がり図を設定してください。リンクは作成時点のスナップショットで、あとから編集も削除もできないため、変更するには別のリンクを作る必要があります。含まれるのは展開図のみで、参考画像・注釈・保存したシミュレーションは含まれません。",
+    "scopeDraft": "先にタイトル・作者・折り上がり図を設定してください。リンクは作成時点のスナップショットで、あとから編集も削除もできないため、変更するには別のリンクを作る必要があります。含まれるのは展開図のみで、折り上がり図はプレビューに表示されますが、リンクには含まれません。",
     "side": "面",
     "sideBack": "裏",
     "sideFront": "表",
     "title": "タイトル",
-    "titlePlaceholder": "無題の展開図"
+    "titlePlaceholder": "無題の展開図",
+    "waitingForFigure": "折り上がり図の描画が終わるまで、「リンクを作成」は待機します。"
   },
   "shareLink": {
     "close": "共有を閉じる",

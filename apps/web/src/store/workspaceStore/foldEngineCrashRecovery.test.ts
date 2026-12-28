@@ -57,13 +57,17 @@ vi.mock('comlink', () => ({
   wrap: (worker: { call(name: string, args: unknown[]): Promise<unknown> }) =>
     new Proxy(
       {},
-      { get: (_target, name) => (name === 'then' ? undefined : (...args: unknown[]) => worker.call(String(name), args)) }
+      {
+        get: (_target, name) =>
+          name === 'then' ? undefined : (...args: unknown[]) => worker.call(String(name), args),
+      }
     ),
 }));
 
 vi.mock('../../generated/oristudio-fold-wasm/oristudio_fold_wasm', async () => {
   const { fakeFoldEngine } = await import('../../fold/session/foldSession.fixtures');
-  const RECURSIVE_USE = 'recursive use of an object detected which would lead to unsafe aliasing in rust';
+  const RECURSIVE_USE =
+    'recursive use of an object detected which would lead to unsafe aliasing in rust';
 
   /** The wasm class's surface over the session tests' fake engine. */
   class FoldEngine {
@@ -151,7 +155,11 @@ class FakeWorker extends EventTarget {
 
 /** sheet → a → b, and a → c: the reader on c. */
 function branching(): FoldSequenceDocument {
-  return sequenceOf([step('a', null, valleyAt(0.5)), step('b', 'a', valleyAt(0.25)), step('c', 'a', valleyAt(0.75))]);
+  return sequenceOf([
+    step('a', null, valleyAt(0.5)),
+    step('b', 'a', valleyAt(0.25)),
+    step('c', 'a', valleyAt(0.75)),
+  ]);
 }
 
 const trapsOn =
@@ -185,7 +193,10 @@ afterEach(() => {
 function setup(document: FoldSequenceDocument = branching(), cursor = 'c') {
   let next = 0;
   const source = memoryFoldDocument(
-    { held: { document, readOnlyRaw: null }, reader: withFoldCursor(initialFoldReaderState(document.id), document, cursor) },
+    {
+      held: { document, readOnlyRaw: null },
+      reader: withFoldCursor(initialFoldReaderState(document.id), document, cursor),
+    },
     (prefix) => `${prefix}-${(next += 1)}`
   );
   const toasts: WasmErrorEnvelope[] = [];
@@ -209,13 +220,15 @@ function setup(document: FoldSequenceDocument = branching(), cursor = 'c') {
   });
   sessions.push(session);
   const snapshot = () => session.store.getState();
-  const statuses = () => Object.fromEntries([...snapshot().nodes].map(([id, node]) => [id, node.status]));
+  const statuses = () =>
+    Object.fromEntries([...snapshot().nodes].map(([id, node]) => [id, node.status]));
   return { session, source, toasts, crashes, snapshot, statuses };
 }
 
 /** Let the workers start and the replays run. */
 async function settle(rounds = 20): Promise<void> {
-  for (let round = 0; round < rounds; round += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+  for (let round = 0; round < rounds; round += 1)
+    await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 const sentryReports = () =>
@@ -234,7 +247,9 @@ describe('a Fold engine that traps', () => {
     expect(FakeWorker.instances[0]!.terminated).toBe(true);
     expect(harness.engines[0]!.afterTrap).toEqual([]);
     expect(selectFoldCursorNode(snapshot()).state?.generation).toBe(1);
-    expect(sentryReports()).toEqual([['wasm_trap: unreachable', { surface: 'fold:engine', tags: { reason: 'wasm_trap' } }]]);
+    expect(sentryReports()).toEqual([
+      ['wasm_trap: unreachable', { surface: 'fold:engine', tags: { reason: 'wasm_trap' } }],
+    ]);
     expect(crashes).toEqual([{ cause: 'wasm_trap', attempt: 1, outcome: 'recovered' }]);
     // Recovered without a word, and nothing of the document changed.
     expect(toasts).toEqual([]);
@@ -246,7 +261,9 @@ describe('a Fold engine that traps', () => {
   it('names an instance already broken, answering "recursive use", as poisoned', async () => {
     harness.trap = (name, _args, engine) =>
       name === 'apply' && engine === 0
-        ? new Error('recursive use of an object detected which would lead to unsafe aliasing in rust')
+        ? new Error(
+            'recursive use of an object detected which would lead to unsafe aliasing in rust'
+          )
         : undefined;
     const { session, crashes, statuses } = setup();
     session.retain();
@@ -317,9 +334,11 @@ describe('a Fold engine that traps', () => {
       [3, 'gave_up'],
     ]);
     // Halted: the next ask finds no state and starts nothing.
-    await expect(session.withCursor((worker, state) => worker.scene(state))).resolves.toMatchObject({
-      status: 'unavailable',
-    });
+    await expect(session.withCursor((worker, state) => worker.scene(state))).resolves.toMatchObject(
+      {
+        status: 'unavailable',
+      }
+    );
     await settle();
     expect(FakeWorker.instances).toHaveLength(MAX_RESTARTS + 1);
   });

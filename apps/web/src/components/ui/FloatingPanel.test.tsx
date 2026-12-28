@@ -48,7 +48,9 @@ describe('FloatingPanel', () => {
     // No toggle to float over, so the action is not set into the floated slot.
     expect(panel()?.querySelector('[data-header-action]')).toBeNull();
 
-    const close = panel()?.querySelector<HTMLButtonElement>('button[aria-label="Close crease angle"]');
+    const close = panel()?.querySelector<HTMLButtonElement>(
+      'button[aria-label="Close crease angle"]'
+    );
     act(() => close?.click());
     expect(onClose).toHaveBeenCalledTimes(1);
   });

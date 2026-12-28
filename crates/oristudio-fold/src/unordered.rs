@@ -24,16 +24,17 @@ use std::sync::Arc;
 
 use oristudio_geometry::convex;
 use oristudio_layer_order::{
-    ConstraintProblem, EdgeKind, FoldedView, LayerOrder, Letter, MAX_STACKED_TRIPLES,
-    derived_letter,
+    ConstraintProblem, FoldedView, LayerOrder, LayerOrderError, MAX_STACKED_TRIPLES,
+    OrieditaRelation, derived_letter,
 };
 
 use crate::complete::{
     self, CompletionLimits, CompletionRefusal, CompletionSession, Completions, FixedKind, FixedPair,
 };
+use crate::crease_marks::{self, CreaseMark};
 use crate::isometry::Isometry;
 use crate::numerics::TOL;
-use crate::pattern::{CreaseKind, EdgeId, FaceId};
+use crate::pattern::{self, CreaseKind, EdgeId, FaceId};
 use crate::refusal::FoldRefusal;
 use crate::state::{
     BeforeOrder, Geometry, State, StateParts, before_order, folded_image, touched_scope,
@@ -162,6 +163,44 @@ impl Unordered {
         &self.parts
     }
 
+    /// Turn the view every state of these parts is seen in by `angle`
+    /// radians, counter-clockwise on the display, as a rotate step turns
+    /// it. Only the view: no face, crease, letter or constraint moves.
+    pub(crate) fn rotate_view(&mut self, angle: f64) {
+        self.parts.view = self.parts.view.rotated(angle);
+    }
+
+    /// Turn the view every state of these parts is seen in over, side to
+    /// side, as a Turn over step turns it ([`crate::view::View::turned_over`]).
+    /// Only the view: no face, crease, letter or constraint moves.
+    pub(crate) fn turn_over_view(&mut self) {
+        self.parts.view = self.parts.view.turned_over();
+    }
+
+    /// Set the step each crease was made at, by its sheet ends and kind.
+    /// Nothing is derived from it: no face, letter or constraint moves
+    /// (Collapse keeps the parent's dates for the creases it leaves alone).
+    pub(crate) fn retime(&mut self, made_at: impl Fn(Point, Point, CreaseKind) -> u32) {
+        let parts = &mut self.parts;
+        pattern::retime(&parts.vertices, &mut parts.creases, |crease, a, b| {
+            made_at(a, b, crease.kind)
+        });
+    }
+
+    /// Add crease marks a step makes beside these parts' own, as Import CP
+    /// reads a mark ([`crease_marks::add_read`]). Nothing is derived from a
+    /// mark: no face, letter or constraint moves.
+    pub(crate) fn add_marks(&mut self, marks: Vec<CreaseMark>) {
+        let parts = &mut self.parts;
+        parts.marks = crease_marks::add_read(
+            &parts.sheet,
+            &parts.vertices,
+            &parts.creases,
+            &parts.marks,
+            marks,
+        );
+    }
+
     /// The folded creases whose letter the order decides.
     pub fn unknown_letters(&self) -> &BTreeSet<EdgeId> {
         &self.unknown
@@ -212,24 +251,34 @@ impl Unordered {
     }
 
     /// The orders the known letters fix, as seeds: a valley's front-up face
-    /// lies below the other, a mountain's above (research §3.1).
+    /// lies below the other, a mountain's above (research §3.1;
+    /// [`complete::letter_seeds`], the rule every source of letters shares).
     pub fn letter_seeds(&self) -> Vec<FixedPair> {
-        self.view
-            .edges()
-            .iter()
-            .filter_map(|edge| {
-                let EdgeKind::Folded(Some(letter)) = edge.kind else {
-                    return None;
-                };
-                let [f, g] = edge.faces;
-                let (up, other) = if self.view.front_up(f)? {
-                    (f, g)
+        complete::letter_seeds(&self.view)
+    }
+
+    /// Oriedita's relations over these faces as seeds, every pair as they
+    /// state it: `start` is the face Oriedita's fold starts from, whose side
+    /// up gives the relations' sense (upper is nearer a viewer of its
+    /// front; layer order's `from_oriedita`). What the Layer order dialog's
+    /// Apply becomes, through Import CP's match of its faces
+    /// ([`crate::ImportedPattern::oriedita_face_seeds`]) or Adjust order's
+    /// (`steer::StateFaces`). Two relations that order one pair both ways
+    /// are refused.
+    pub fn oriedita_seeds(
+        &self,
+        start: FaceId,
+        relations: &[OrieditaRelation],
+    ) -> Result<Vec<FixedPair>, LayerOrderError> {
+        let start_front_up = self.isometry(start).is_some_and(|t| t.front_up());
+        let order = LayerOrder::from_oriedita(relations, start_front_up)?;
+        Ok(order
+            .pairs()
+            .filter_map(|(pair, lo_above)| {
+                let [upper, lower] = if lo_above? {
+                    [pair.lo(), pair.hi()]
                 } else {
-                    (g, f)
-                };
-                let (upper, lower) = match letter {
-                    Letter::Valley => (other, up),
-                    Letter::Mountain => (up, other),
+                    [pair.hi(), pair.lo()]
                 };
                 Some(FixedPair {
                     upper,
@@ -237,7 +286,7 @@ impl Unordered {
                     kind: FixedKind::Seed,
                 })
             })
-            .collect()
+            .collect())
     }
 
     /// Every order `fixed` and the constraints allow. After an operation, the
@@ -300,36 +349,18 @@ impl Unordered {
         fixed: &[FixedPair],
         limits: &CompletionLimits,
     ) -> Result<State, Broken> {
-        let pairs = stored
-            .resolve(
-                |p| self.face_at(p),
-                |f| self.isometry(f).map(|t| t.front_up()),
-            )
-            .map_err(|witness| Broken::Witness { witness })?;
-        let mut all = fixed.to_vec();
-        all.extend(pairs.into_iter().map(|[upper, lower]| FixedPair {
-            upper,
-            lower,
-            kind: FixedKind::Seed,
-        }));
-        let completions = self
-            .complete(&all, limits)
-            .map_err(|refusal| Broken::Completion { refusal })?;
-        if !completions.is_unique() {
-            return Err(Broken::NotUnique {
-                orders: completions.count(),
-            });
-        }
-        let order = completions
-            .order(&vec![0; completions.components().len()])
-            .ok_or(Broken::NotUnique {
-                orders: completions.count(),
-            })?;
+        let order = stored.replayed_order(
+            |p| self.face_at(p),
+            |f| self.isometry(f).map(|t| t.front_up()),
+            fixed,
+            |all| self.complete(all, limits),
+        )?;
         self.state(order)
             .map_err(|refusal| Broken::Gate { refusal })
     }
 
-    fn position(&self, id: FaceId) -> Option<usize> {
+    /// The face's position among the parts' faces.
+    pub(crate) fn position(&self, id: FaceId) -> Option<usize> {
         self.parts.faces.binary_search_by_key(&id, |f| f.id).ok()
     }
 }
@@ -346,7 +377,7 @@ fn sheet_polygon(parts: &StateParts, f: usize) -> Vec<Point> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pattern::{Crease, Face, VertexId};
+    use crate::pattern::{Crease, Face, Letter, VertexId};
     use crate::sheet::Sheet;
     use crate::view::View;
 

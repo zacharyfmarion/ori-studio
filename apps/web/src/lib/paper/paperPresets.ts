@@ -101,14 +101,14 @@ export function userPaperPresetKey(name: string): string {
 export type PaperPresetParseFailure = 'invalid-json' | 'not-a-preset';
 
 export type PaperPresetParseResult =
-  | { ok: true; preset: PaperStylePreset }
-  | { ok: false; reason: PaperPresetParseFailure };
+  { ok: true; preset: PaperStylePreset } | { ok: false; reason: PaperPresetParseFailure };
 
 /** The file extension and media type a preset is written and picked as. */
 export const PAPER_PRESET_FILE_EXTENSION = '.json';
 export const PAPER_PRESET_MEDIA_TYPE = 'application/json';
 
-const PRESET_NAME_MAX_LENGTH = 80;
+/** The longest a style's name or its author's is kept. */
+export const PAPER_PRESET_NAME_MAX_LENGTH = 80;
 
 /**
  * Read a preset file. A preset needs a name and a style-shaped object; the
@@ -136,12 +136,13 @@ export function parsePaperStylePreset(text: string): PaperPresetParseResult {
 export function normalizePaperStylePreset(value: unknown): PaperStylePreset | null {
   if (!value || typeof value !== 'object') return null;
   const raw = value as Record<string, unknown>;
-  const name = typeof raw.name === 'string' ? raw.name.trim().slice(0, PRESET_NAME_MAX_LENGTH) : '';
+  const name =
+    typeof raw.name === 'string' ? raw.name.trim().slice(0, PAPER_PRESET_NAME_MAX_LENGTH) : '';
   if (!name) return null;
   if (!raw.style || typeof raw.style !== 'object') return null;
   const author =
     typeof raw.author === 'string' && raw.author.trim()
-      ? raw.author.trim().slice(0, PRESET_NAME_MAX_LENGTH)
+      ? raw.author.trim().slice(0, PAPER_PRESET_NAME_MAX_LENGTH)
       : undefined;
   return {
     version: 1,

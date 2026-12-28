@@ -17,9 +17,14 @@ export function extraVertexCleanupLineIds(
   if (references.length === 0) return [...lineIds];
   return lineIds.filter((id) => {
     const line = segments[id - 1];
-    return line && line.color !== 'Cyan3' && !references.some((p) =>
-      Math.hypot(p.x - line.a.x, p.y - line.a.y) < 1e-4 ||
-      Math.hypot(p.x - line.b.x, p.y - line.b.y) < 1e-4
+    return (
+      line &&
+      line.color !== 'Cyan3' &&
+      !references.some(
+        (p) =>
+          Math.hypot(p.x - line.a.x, p.y - line.a.y) < 1e-4 ||
+          Math.hypot(p.x - line.b.x, p.y - line.b.y) < 1e-4
+      )
     );
   });
 }

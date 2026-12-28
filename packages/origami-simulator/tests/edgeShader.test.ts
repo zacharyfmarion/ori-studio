@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  DASH_KINDS,
-  EDGE_FRAG,
-  EDGE_VERT,
-  MAX_DASH_RUNS,
-} from '../src/webgl/meshRenderer.js';
+import { DASH_KINDS, EDGE_FRAG, EDGE_VERT, MAX_DASH_RUNS } from '../src/webgl/meshRenderer.js';
 import { EDGE_CODE } from '../src/edgeCodes.js';
 
 /**
@@ -26,12 +21,32 @@ describe('the edge shader source', () => {
     expect(DASH_KINDS).toBe(EDGE_CODE.aux + 1);
   });
 
+  it("places a drawn-on aux line's ends from their triangle's nodes", () => {
+    expect(EDGE_VERT).toContain('uniform int u_virtualStart;');
+    expect(EDGE_VERT).toContain('if (index < u_virtualStart) return nodePosition(index);');
+    // Two texels per end, nodes then weights, as `virtualVertexTexels` packs them.
+    expect(EDGE_VERT).toContain('int at = (index - u_virtualStart) * 2;');
+    expect(EDGE_VERT).toContain('texelFetch(u_virtual, virtualTexel(at + 1), 0)');
+  });
+
   it('reads the erode flags and distance the renderer uploads', () => {
     expect(EDGE_VERT).toContain('in float a_shrink;');
     expect(EDGE_VERT).toContain('uniform float u_erodePx;');
     // Both ends, by the bits `edgeBoundaryFlags` sets.
     expect(EDGE_VERT).toContain('(shrink & 1) != 0');
     expect(EDGE_VERT).toContain('(shrink & 2) != 0');
+  });
+
+  it('measures the crease a ribbon is a piece of, not the ribbon', () => {
+    // `auxEdgeInk` in GLSL: the same length, the same two ends, the same floor.
+    expect(EDGE_VERT).toContain('in float a_before;');
+    expect(EDGE_VERT).toContain('in float a_after;');
+    expect(EDGE_VERT).toContain('float crease = len * (1.0 + a_before + a_after);');
+    expect(EDGE_VERT).toContain('uniform float u_minAuxPx;');
+    expect(EDGE_VERT).toContain(
+      'crease - u_erodePx * (float(shrinkA) + float(shrinkB)) < u_minAuxPx'
+    );
+    expect(EDGE_VERT).toContain('u_erodePx >= crease * 0.5');
   });
 
   it('clips a hidden aux ribbon in the vertex stage and inks a shown one in its pen', () => {

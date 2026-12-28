@@ -49,14 +49,23 @@ describe('foldStepTree', () => {
   });
 
   it('locks a step it cannot read and everything that folds from it', () => {
-    const locked: FoldLockedStep = { id: 'b', parent: 'a', unknown: { id: 'b', parent: 'a', op: { kind: 'sink' } } };
+    const locked: FoldLockedStep = {
+      id: 'b',
+      parent: 'a',
+      unknown: { id: 'b', parent: 'a', op: { kind: 'sink' } },
+    };
     const tree = foldStepTree(steps.map((node) => (node.id === 'b' ? locked : node)));
     expect([...lockedIds(tree)].sort()).toEqual(['b', 'd']);
   });
 });
 
 describe('visibleMarks', () => {
-  const mark = (id: string): FoldMark => ({ id, from: [0, 0], to: [1, 0], divide: { mode: 'count', parts: 2 } });
+  const mark = (id: string): FoldMark => ({
+    id,
+    from: [0, 0],
+    to: [1, 0],
+    divide: { mode: 'count', parts: 2 },
+  });
 
   it('shows a step the sheet’s marks and those made on its path, never a sibling’s', () => {
     const marked = steps.map((node) =>

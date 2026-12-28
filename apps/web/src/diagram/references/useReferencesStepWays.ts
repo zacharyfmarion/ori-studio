@@ -13,7 +13,12 @@ export type ReferencesStepWayChoice =
   | { status: 'loading' }
   /** Its plan is not to be had any more: planned again, edited since, another file, or no crease pattern open. */
   | { status: 'unavailable' }
-  | { status: 'ready'; ways: readonly ReferencesStepWay[]; current: number; choose: (index: number) => void };
+  | {
+      status: 'ready';
+      ways: readonly ReferencesStepWay[];
+      current: number;
+      choose: (index: number) => void;
+    };
 
 /**
  * The ways a References step's card can be folded, drawn from its plan, and
@@ -24,13 +29,17 @@ export type ReferencesStepWayChoice =
 export function useReferencesStepWays(step: DiagramStep | null): ReferencesStepWayChoice | null {
   const { t } = useTranslation();
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
-  const source = step && !step.unknown && step.source?.kind === 'references-step' ? step.source : null;
+  const source =
+    step && !step.unknown && step.source?.kind === 'references-step' ? step.source : null;
   const picture = step?.picture?.kind === 'step-diagram' ? step.picture : null;
   // Only a card that had ways when it was pulled recorded one; only its own plan has them.
-  const wanted = source !== null && picture !== null && source.way !== undefined && source.plan !== undefined;
+  const wanted =
+    source !== null && picture !== null && source.way !== undefined && source.plan !== undefined;
   const { geometry, revision, patterns } = useReferencesSheets(wanted);
   const pattern =
-    wanted && patterns.status === 'ready' ? (patterns.patterns.find((entry) => entry.id === source!.plan) ?? null) : null;
+    wanted && patterns.status === 'ready'
+      ? (patterns.patterns.find((entry) => entry.id === source!.plan) ?? null)
+      : null;
   const decoded = useDecodedPlan(pattern);
   const stepId = step?.id ?? null;
 
@@ -44,7 +53,18 @@ export function useReferencesStepWays(step: DiagramStep | null): ReferencesStepW
     }
     // The step's own picture and way are what the reading is of.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wanted, pattern, decoded, geometry, revision, t, source?.line, source?.way, picture?.key, picture?.mirrored]);
+  }, [
+    wanted,
+    pattern,
+    decoded,
+    geometry,
+    revision,
+    t,
+    source?.line,
+    source?.way,
+    picture?.key,
+    picture?.mirrored,
+  ]);
 
   const choose = useCallback(
     (index: number) => {
@@ -56,7 +76,8 @@ export function useReferencesStepWays(step: DiagramStep | null): ReferencesStepW
   );
 
   if (!wanted) return null;
-  if (patterns.status === 'no-pattern' || patterns.status === 'failed') return { status: 'unavailable' };
+  if (patterns.status === 'no-pattern' || patterns.status === 'failed')
+    return { status: 'unavailable' };
   if (patterns.status === 'finding') return { status: 'loading' };
   if (!pattern || decoded?.plan === null) return { status: 'unavailable' };
   if (!drawn) return { status: 'loading' };

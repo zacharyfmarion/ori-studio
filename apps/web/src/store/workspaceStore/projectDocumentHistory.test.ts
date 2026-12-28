@@ -48,7 +48,13 @@ function harness(extra: Partial<ProjectDocumentHistoryOptions<State, Doc | null,
   });
   const add = (amount: number, extend?: boolean) =>
     kit.commit('Add', (doc) => ({ value: doc.value + amount }), extend);
-  return { kit, set, add, state: () => state, put: (patch: Partial<State>) => (state = { ...state, ...patch }) };
+  return {
+    kit,
+    set,
+    add,
+    state: () => state,
+    put: (patch: Partial<State>) => (state = { ...state, ...patch }),
+  };
 }
 
 describe('createProjectDocumentHistory', () => {
@@ -101,7 +107,10 @@ describe('createProjectDocumentHistory', () => {
   });
 
   it('trims the history an edit records, against the document it landed', () => {
-    const trim = vi.fn((history: SnapshotHistory<Doc | null>) => ({ ...history, past: history.past.slice(-1) }));
+    const trim = vi.fn((history: SnapshotHistory<Doc | null>) => ({
+      ...history,
+      past: history.past.slice(-1),
+    }));
     const { add, state } = harness({ trim });
     add(1);
     add(1);
@@ -113,7 +122,9 @@ describe('createProjectDocumentHistory', () => {
   it('lands what the document’s own step makes of an edit, with what it sets beside it', () => {
     const beforeCommit = vi.fn((base: Doc, edited: Doc) => ({
       document: { value: edited.value * 10 },
-      alongside: (history: SnapshotHistory<Doc | null>) => ({ docSelected: history.past.length + base.value }),
+      alongside: (history: SnapshotHistory<Doc | null>) => ({
+        docSelected: history.past.length + base.value,
+      }),
     }));
     const { add, state } = harness({ beforeCommit });
 
@@ -124,19 +135,26 @@ describe('createProjectDocumentHistory', () => {
     expect(state()).toMatchObject({ doc: { value: 10 }, docSelected: 1 });
   });
 
-  it('changes nothing and travels nowhere while the document is busy', () => {
-    let busy = false;
-    const { kit, set, add } = harness({ busy: () => busy });
-    add(1);
-    busy = true;
-    set.mockClear();
-
-    expect(add(1)).toBeNull();
-    expect(kit.travel('undo')).toBe(false);
-    expect(set).not.toHaveBeenCalled();
-
-    busy = false;
-    expect(kit.travel('undo')).toBe(true);
+  it('sets what follows an edit with it, in the one change, given the document as it landed', () => {
+    const { kit, state, set } = harness({
+      beforeCommit: (_base, edited) => ({ document: { value: edited.value * 10 } }),
+    });
+    kit.commit(
+      'Add',
+      (doc) => ({ value: doc.value + 1 }),
+      false,
+      (doc) => ({ docSelected: doc.value })
+    );
+    expect(set).toHaveBeenCalledTimes(1);
+    expect(state()).toMatchObject({ doc: { value: 10 }, docSelected: 10 });
+    // Nothing changed, nothing set.
+    kit.commit(
+      'Nothing',
+      (doc) => doc,
+      false,
+      () => ({ docSelected: 0 })
+    );
+    expect(state().docSelected).toBe(10);
   });
 
   it('flushes held work before a commit, a session and a travel read the history', () => {
@@ -172,9 +190,15 @@ describe('createProjectDocumentHistory', () => {
     add(4);
 
     kit.travel('undo');
-    expect(reconcile).toHaveBeenLastCalledWith({ value: 3 }, { before: { value: 7 }, direction: 'undo' });
+    expect(reconcile).toHaveBeenLastCalledWith(
+      { value: 3 },
+      { before: { value: 7 }, direction: 'undo' }
+    );
     kit.travel('redo');
-    expect(reconcile).toHaveBeenLastCalledWith({ value: 7 }, { before: { value: 3 }, direction: 'redo' });
+    expect(reconcile).toHaveBeenLastCalledWith(
+      { value: 7 },
+      { before: { value: 3 }, direction: 'redo' }
+    );
   });
 
   it('never refuses a document with no read-only field as a whole: its own edits guard its parts', () => {
@@ -256,10 +280,16 @@ describe('createProjectDocumentHistory', () => {
   it('names its fields by keys that hold the right type', () => {
     // Checked by the type checker; never run.
     const typed = (options: ProjectDocumentHistoryOptions<State, Doc | null, Doc>) => [
-      // @ts-expect-error -- a field that does not hold the document
-      createProjectDocumentHistory<State, Doc | null, Doc>({ ...options, keys: { ...options.keys, document: 'docRaw' } }),
-      // @ts-expect-error -- a field that is not a boolean
-      createProjectDocumentHistory<State, Doc | null, Doc>({ ...options, keys: { ...options.keys, readOnly: 'docLoadId' } }),
+      createProjectDocumentHistory<State, Doc | null, Doc>({
+        ...options,
+        // @ts-expect-error -- a field that does not hold the document
+        keys: { ...options.keys, document: 'docRaw' },
+      }),
+      createProjectDocumentHistory<State, Doc | null, Doc>({
+        ...options,
+        // @ts-expect-error -- a field that is not a boolean
+        keys: { ...options.keys, readOnly: 'docLoadId' },
+      }),
     ];
     expect(typed).toBeTypeOf('function');
   });

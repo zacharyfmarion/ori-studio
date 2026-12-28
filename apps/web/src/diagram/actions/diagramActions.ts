@@ -2,7 +2,12 @@ import type { TFunction } from 'i18next';
 import type { ShortcutActionId } from '../../keyboard/shortcuts';
 import { MAX_STEP_ANNOTATIONS } from '../annotate/annotationModel';
 import type { DiagramLinkStatus } from '../capture/linkStatus';
-import { DIAGRAM_FOLD_SHOW_AS, DIAGRAM_SHOW_AS, type DiagramShowAs, type DiagramStep } from '../document/diagramDocument';
+import {
+  DIAGRAM_FOLD_SHOW_AS,
+  DIAGRAM_SHOW_AS,
+  type DiagramShowAs,
+  type DiagramStep,
+} from '../document/diagramDocument';
 import { importFromFileLabel } from './diagramImportWays';
 import type { DiagramTurnActionId } from './diagramTurnActions';
 
@@ -36,6 +41,8 @@ export type DiagramStepActionId =
   | 'reset-position'
   | 'reset-layout'
   | 'upload-picture'
+  | 'draw-pattern'
+  | 'edit-pattern'
   | 'link-pattern'
   | 'from-references'
   | 'from-fold'
@@ -43,6 +50,8 @@ export type DiagramStepActionId =
   | 'make-turn-over'
   | 'make-rotate'
   | 'refresh-picture'
+  /** Several selected steps' Refresh while a run goes (`diagramBatchActions.ts`). */
+  | 'stop-refreshing'
   | 'update-enlarged'
   | 'update-all-enlarged'
   | 'open-in-edit'
@@ -50,6 +59,8 @@ export type DiagramStepActionId =
   | 'open-in-fold'
   | 'replace-from-references'
   | 'make-marks-editable'
+  | 'add-fold-lines'
+  | 'remove-fold-lines'
   | 'adjust-pose'
   | 'annotate'
   | 'export-picture'
@@ -116,7 +127,8 @@ export interface DiagramStepGroup {
   items: (DiagramStepCommand | DiagramStepSeparator)[];
 }
 
-export type DiagramStepAction = DiagramStepCommand | DiagramStepSeparator | DiagramStepChoice | DiagramStepGroup;
+export type DiagramStepAction =
+  DiagramStepCommand | DiagramStepSeparator | DiagramStepChoice | DiagramStepGroup;
 
 /** What the verbs are gated on. */
 export interface DiagramStepActionState {
@@ -143,10 +155,12 @@ export interface DiagramStepActionState {
    * What the step is linked to: a pattern of the crease pattern (`cp`), which
    * Refresh captures again, the sheet it was sent from in References, which
    * it never follows (D6), or a step of a Fold sequence (`fold`), which
-   * Refresh captures again from the sequence (fold-workspace plan D17). Null
-   * for a step that is not linked.
+   * Refresh captures again from the sequence (fold-workspace plan D17). `own`
+   * for a step that owns its pattern, which every way of showing it and Refresh
+   * capture from the file: Edit's is asked for nothing, Edit Pattern… opens it,
+   * and Link Pattern… links the step anew. Null for a step that is not linked.
    */
-  linkKind: 'cp' | 'references' | 'fold' | null;
+  linkKind: 'cp' | 'own' | 'references' | 'fold' | null;
   /**
    * The project's Fold sequence has steps to pull into the diagram: From
    * Fold… is offered on an empty step only then — a project that never
@@ -164,12 +178,25 @@ export interface DiagramStepActionState {
    * the "Refresh step N to anchor the frame" notice points.
    */
   facesMissing: boolean;
+  /**
+   * A flat fold with an x-ray whose faces were kept before their creases
+   * were (Revision 3, R3-16b B): Refresh keeps them, so its windows draw the
+   * creases of the faces they show, and it is offered while the picture shows
+   * its pattern as it is.
+   */
+  creasesMissing?: boolean;
+  /**
+   * A folded step linked before its link kept its sheet's drawn lines, on a
+   * pattern with aux lines (`drawnLinesUntracked`): an aux edit since cannot
+   * be told, so Refresh is offered while it reads current.
+   */
+  drawnLinesUntracked: boolean;
   /** A capture of this step is running. */
   capturing: boolean;
   /** A crease pattern is open to link to. */
   patternOpen: boolean;
   /**
-   * How a step linked to the pattern shows it (D19); null for any other step.
+   * How a step shows its pattern, linked or its own (D19); null for any other step.
    * `'none'` for a saved Defox view, which is none of the three ways: each is
    * offered, and choosing one replaces the view with Ori Studio's own picture.
    */
@@ -186,6 +213,12 @@ export interface DiagramStepActionState {
    * gate. Null for any other step, the verb then not offered.
    */
   cardMarks: CardMarksGate | null;
+  /**
+   * What Add and Remove Fold Lines have to do on the step (`foldLineVerbs`),
+   * each offered only while it has something. Absent, neither is: the Step
+   * pane has a switch in their place.
+   */
+  foldLines?: { add: boolean; remove: boolean };
   /**
    * An enlarged step whose area is in the diagram (review fix 4): the number
    * of the step it is on, which Update places the frame again from; whether
@@ -239,6 +272,10 @@ export interface DiagramStepActionDeps {
   resetPlacement?: (part: 'scale' | 'position' | 'all') => void;
   /** Pick a file for the step's picture: its first, or in place of the one it has. */
   uploadPicture: () => void;
+  /** Draw an empty step's pattern, in the crease pattern editor. */
+  drawPattern: () => void;
+  /** Edit the pattern a step owns, in the crease pattern editor. */
+  editPattern: () => void;
   /** Choose the pattern the step shows: the picker, in the Step pane. */
   linkPattern: () => void;
   /**
@@ -266,6 +303,8 @@ export interface DiagramStepActionDeps {
   replaceFromReferences: () => void;
   /** Lift a References step's card's marks out of its picture into annotations (17e). */
   makeMarksEditable: () => void;
+  /** Have the app draw the step's fold lines, or take them away. */
+  switchFoldLines: (on: boolean) => void;
   /** Show a linked step's pattern another way (D19). */
   showAs: (way: DiagramShowAs) => void;
   /** A copy of a linked step after it, shown another way (D19). */
@@ -332,9 +371,10 @@ export function buildDiagramStepActions(
     };
   };
 
-  // A Fold step is captured from its sequence: Edit's pattern has nothing to do with it.
+  // A Fold step is captured from its sequence, and a step's own pattern from the file: neither from Edit's.
   const fold = state.linkKind === 'fold';
-  const patternReady = fold || state.patternOpen;
+  const own = state.linkKind === 'own';
+  const patternReady = fold || own || state.patternOpen;
   const missingHint = fold
     ? t('panels:diagram.fold.missingHint', 'Its step is gone from Fold, or no longer folds')
     : t('panels:diagram.actions.missingHint', 'Its pattern is gone: relink it to another');
@@ -377,7 +417,11 @@ export function buildDiagramStepActions(
     action.disabled ? action : { ...action, hint };
 
   /** Update (review fix 4): held, saying so, while the step is up to date with its area; waiting while it runs. */
-  const updateEnlargedCommand = ({ number, outOfDate, updating }: NonNullable<DiagramStepActionState['enlargedArea']>) => {
+  const updateEnlargedCommand = ({
+    number,
+    outOfDate,
+    updating,
+  }: NonNullable<DiagramStepActionState['enlargedArea']>) => {
     const waiting = updating && !state.locked && !state.readOnly;
     const action = command(
       'update-enlarged',
@@ -388,12 +432,20 @@ export function buildDiagramStepActions(
         ? lockedEditHint
         : state.capturing
           ? capturingHint
-          : t('panels:diagram.actions.updateEnlargedCurrent', 'Up to date with step {{number}}’s area', { number })
+          : t(
+              'panels:diagram.actions.updateEnlargedCurrent',
+              'Up to date with step {{number}}’s area',
+              { number }
+            )
     );
     if (waiting) return { ...action, hint: capturingHint, waiting: true, run: () => {} };
     return withHint(
       action,
-      t('panels:diagram.actions.updateEnlargedHint', 'Place the frame again from step {{number}}’s area as it is now', { number })
+      t(
+        'panels:diagram.actions.updateEnlargedHint',
+        'Place the frame again from step {{number}}’s area as it is now',
+        { number }
+      )
     );
   };
 
@@ -411,8 +463,11 @@ export function buildDiagramStepActions(
     const verbs = items.filter((item): item is DiagramStepCommand => item.kind === 'command');
     if (verbs.length === 0) return [];
     const disabled = verbs.every((verb) => verb.disabled);
-    const why = hint ?? [...new Set(verbs.flatMap((verb) => (verb.hint ? [verb.hint] : [])))].join('\n');
-    return [{ kind: 'group', id, label, disabled, ...(disabled && why ? { hint: why } : {}), items }];
+    const why =
+      hint ?? [...new Set(verbs.flatMap((verb) => (verb.hint ? [verb.hint] : [])))].join('\n');
+    return [
+      { kind: 'group', id, label, disabled, ...(disabled && why ? { hint: why } : {}), items },
+    ];
   };
   const present = (...actions: (DiagramStepCommand | null)[]): DiagramStepCommand[] =>
     actions.filter((action): action is DiagramStepCommand => action !== null);
@@ -448,12 +503,22 @@ export function buildDiagramStepActions(
     t('panels:diagram.actions.duplicate', 'Duplicate Step'),
     deps.duplicate,
     state.locked,
-    t('panels:diagram.actions.lockedHint', 'Made with a newer Ori Studio: it can be moved or deleted, not copied')
+    t(
+      'panels:diagram.actions.lockedHint',
+      'Made with a newer Ori Studio: it can be moved or deleted, not copied'
+    )
   );
   const duplicateAs =
     state.showAs === null
       ? []
-      : [choice('duplicate-as', t('panels:diagram.actions.duplicateAs', 'Duplicate As'), (way) => () => deps.duplicateAs(way), null)];
+      : [
+          choice(
+            'duplicate-as',
+            t('panels:diagram.actions.duplicateAs', 'Duplicate As'),
+            (way) => () => deps.duplicateAs(way),
+            null
+          ),
+        ];
   // How a linked pattern is shown: the Step pane's Show as row, as a submenu here.
   const showAs =
     state.showAs === null
@@ -488,7 +553,9 @@ export function buildDiagramStepActions(
         t('panels:diagram.actions.startPage', 'Start a New Page Here'),
         deps.toggleBreak,
         state.locked || state.number <= 1,
-        state.locked ? lockedEditHint : t('panels:diagram.actions.firstPageHint', 'The first step always starts a page')
+        state.locked
+          ? lockedEditHint
+          : t('panels:diagram.actions.firstPageHint', 'The first step always starts a page')
       ),
       checked: state.breakBefore,
     },
@@ -499,12 +566,34 @@ export function buildDiagramStepActions(
   const page = placement
     ? [
         ...(placement.size && !placement.newer
-          ? [command('reset-size', t('panels:diagram.placement.resetSize', 'Reset Size'), () => deps.resetPlacement?.('scale'), state.locked, lockedEditHint)]
+          ? [
+              command(
+                'reset-size',
+                t('panels:diagram.placement.resetSize', 'Reset Size'),
+                () => deps.resetPlacement?.('scale'),
+                state.locked,
+                lockedEditHint
+              ),
+            ]
           : []),
         ...(placement.position && !placement.newer
-          ? [command('reset-position', t('panels:diagram.placement.resetPosition', 'Reset Position'), () => deps.resetPlacement?.('position'), state.locked, lockedEditHint)]
+          ? [
+              command(
+                'reset-position',
+                t('panels:diagram.placement.resetPosition', 'Reset Position'),
+                () => deps.resetPlacement?.('position'),
+                state.locked,
+                lockedEditHint
+              ),
+            ]
           : []),
-        command('reset-layout', t('panels:diagram.placement.resetLayout', 'Reset Layout'), () => deps.resetPlacement?.('all'), state.locked, lockedEditHint),
+        command(
+          'reset-layout',
+          t('panels:diagram.placement.resetLayout', 'Reset Layout'),
+          () => deps.resetPlacement?.('all'),
+          state.locked,
+          lockedEditHint
+        ),
       ]
     : [];
 
@@ -517,6 +606,24 @@ export function buildDiagramStepActions(
     state.locked || state.capturing,
     state.locked ? lockedEditHint : capturingHint
   );
+  const drawPattern = state.hasSource
+    ? null
+    : command(
+        'draw-pattern',
+        t('panels:diagram.actions.drawPattern', 'Draw Pattern…'),
+        deps.drawPattern,
+        state.locked || state.capturing,
+        state.locked ? lockedEditHint : capturingHint
+      );
+  const editPattern = !own
+    ? null
+    : command(
+        'edit-pattern',
+        t('panels:diagram.actions.editPattern', 'Edit Pattern…'),
+        deps.editPattern,
+        state.locked || state.link === 'missing',
+        state.locked ? lockedEditHint : missingHint
+      );
   const link = command(
     'link-pattern',
     state.linkKind !== 'cp'
@@ -543,7 +650,10 @@ export function buildDiagramStepActions(
         state.locked
           ? lockedEditHint
           : !state.patternOpen
-            ? t('panels:diagram.actions.noPatternReferencesHint', 'Open a crease pattern in Edit to plan its folds')
+            ? t(
+                'panels:diagram.actions.noPatternReferencesHint',
+                'Open a crease pattern in Edit to plan its folds'
+              )
             : capturingHint
       );
   const fromFold =
@@ -571,11 +681,21 @@ export function buildDiagramStepActions(
     state.hasSource || state.locked
       ? []
       : [
-          command('make-turn-over', t('panels:diagram.actions.makeTurnOver', 'Make Turn Over'), () => deps.makeTurn('turn-over'), false),
-          command('make-rotate', t('panels:diagram.actions.makeRotate', 'Make Rotate'), () => deps.makeTurn('rotate'), false),
+          command(
+            'make-turn-over',
+            t('panels:diagram.actions.makeTurnOver', 'Make Turn Over'),
+            () => deps.makeTurn('turn-over'),
+            false
+          ),
+          command(
+            'make-rotate',
+            t('panels:diagram.actions.makeRotate', 'Make Rotate'),
+            () => deps.makeTurn('rotate'),
+            false
+          ),
         ];
-  // Only a linked pattern or a Fold step can be refreshed: on any other step the verb is noise.
-  const patternLink = state.linkKind === 'cp' || fold ? state.link : null;
+  // Only a pattern, linked or its own, or a Fold step can be refreshed: on any other step the verb is noise.
+  const patternLink = state.linkKind === 'cp' || own || fold ? state.link : null;
   const refresh =
     patternLink === null
       ? null
@@ -595,7 +715,7 @@ export function buildDiagramStepActions(
                 : refreshHint(patternLink, stillBehind(state), patternReady, t)
         );
   const openInEdit =
-    patternLink === null || fold
+    patternLink === null || fold || own
       ? null
       : command(
           'open-in-edit',
@@ -607,7 +727,13 @@ export function buildDiagramStepActions(
   const openInFold =
     patternLink === null || !fold
       ? null
-      : command('open-in-fold', t('panels:diagram.fold.openInFold', 'Open in Fold'), deps.openInFold, patternLink === 'missing', missingHint);
+      : command(
+          'open-in-fold',
+          t('panels:diagram.fold.openInFold', 'Open in Fold'),
+          deps.openInFold,
+          patternLink === 'missing',
+          missingHint
+        );
   // An enlarged step's frame placed again from its area as it is now, over any move made on it (review
   // fix 4): what "Step N's area changed" asks for, as Refresh Picture is what "the pattern changed" does,
   // and held, as that is, while there is nothing to bring up to date.
@@ -624,7 +750,10 @@ export function buildDiagramStepActions(
             state.locked || state.heldAreas.outOfDate === 0,
             state.locked
               ? lockedEditHint
-              : t('panels:diagram.annotations.updateAllCurrent', 'Every step enlarged from this area is up to date')
+              : t(
+                  'panels:diagram.annotations.updateAllCurrent',
+                  'Every step enlarged from this area is up to date'
+                )
           ),
           t(
             'panels:diagram.annotations.updateAllHint',
@@ -657,6 +786,23 @@ export function buildDiagramStepActions(
           state.locked || !state.cardMarks.fits,
           state.locked ? lockedEditHint : tooManyMarksHint(state.cardMarks, t)
         );
+  const addFoldLines = !state.foldLines?.add
+    ? null
+    : command(
+        'add-fold-lines',
+        addFoldLinesLabel(t),
+        () => deps.switchFoldLines(true),
+        state.capturing,
+        capturingHint
+      );
+  const removeFoldLines = !state.foldLines?.remove
+    ? null
+    : command(
+        'remove-fold-lines',
+        removeFoldLinesLabel(t),
+        () => deps.switchFoldLines(false),
+        false
+      );
   const openInReferences = !sent
     ? null
     : command(
@@ -673,14 +819,18 @@ export function buildDiagramStepActions(
     t('panels:diagram.actions.adjustPose', 'Adjust Pose'),
     deps.adjustPose,
     state.locked || !state.hasSource,
-    state.locked ? lockedEditHint : t('panels:diagram.actions.poseNeedsPicture', 'Give the step a picture to pose')
+    state.locked
+      ? lockedEditHint
+      : t('panels:diagram.actions.poseNeedsPicture', 'Give the step a picture to pose')
   );
   const annotate = command(
     'annotate',
     t('panels:diagram.actions.annotate', 'Annotate'),
     deps.annotate,
     state.locked || !state.hasPicture,
-    state.locked ? lockedEditHint : t('panels:diagram.detail.annotateNeedsPicture', 'Give the step a picture to annotate')
+    state.locked
+      ? lockedEditHint
+      : t('panels:diagram.detail.annotateNeedsPicture', 'Give the step a picture to annotate')
   );
   const noPictureHint = t('panels:diagram.actions.noPictureHint', 'This step has no picture yet');
   const exportPicture = command(
@@ -708,13 +858,15 @@ export function buildDiagramStepActions(
   // A step with a picture leads with what is done to it; an empty one with the
   // ways to give it one, or to make it a turn — what its Step pane offers.
   const first = state.hasSource
-    ? [adjustPose, annotate]
-    : [upload, link, ...present(fromReferences, fromFold, importSteps), ...makeTurn];
+    ? present(editPattern, adjustPose, annotate)
+    : [...present(upload, drawPattern, link, fromReferences, fromFold, importSteps), ...makeTurn];
   const picture: DiagramStepGroup['items'] = [
-    ...(state.hasSource ? [upload, link] : [adjustPose, annotate]),
+    ...(state.hasSource ? [upload, link] : present(adjustPose, annotate)),
     ...present(
       replaceFromReferences,
       makeMarksEditable,
+      addFoldLines,
+      removeFoldLines,
       refreshFirst ? null : refresh,
       updateFirst ? null : update,
       updateAll,
@@ -736,12 +888,32 @@ export function buildDiagramStepActions(
     ...group('insert', t('panels:diagram.actions.groups.insert', 'Insert'), insert),
     ...duplicateAs,
     ...group('move', t('panels:diagram.actions.groups.move', 'Move'), move),
-    ...group('picture', t('panels:diagram.actions.groups.picture', 'Picture'), picture, state.hasSource ? undefined : noPictureHint),
+    ...group(
+      'picture',
+      t('panels:diagram.actions.groups.picture', 'Picture'),
+      picture,
+      state.hasSource ? undefined : noPictureHint
+    ),
     ...group('page', t('panels:diagram.actions.groups.page', 'On the Page'), page),
     { kind: 'separator', id: 'after-groups' },
-    command('delete', t('panels:diagram.actions.delete', 'Delete Step'), deps.remove, false, undefined, true),
+    command(
+      'delete',
+      t('panels:diagram.actions.delete', 'Delete Step'),
+      deps.remove,
+      false,
+      undefined,
+      true
+    ),
   ];
 }
+
+/** Add Fold Lines, named the same for one step and for several. */
+export const addFoldLinesLabel = (t: TFunction): string =>
+  t('panels:diagram.foldLines.add', 'Add Fold Lines');
+
+/** Remove Fold Lines, likewise. */
+export const removeFoldLinesLabel = (t: TFunction): string =>
+  t('panels:diagram.foldLines.remove', 'Remove Fold Lines');
 
 /** Make Marks Editable's gate (17e): the marks it would lift, the step's total with them, and whether that fits. */
 export interface CardMarksGate {
@@ -759,11 +931,15 @@ export interface CardMarksGate {
 export function tooManyMarksHint({ lifted, total }: CardMarksGate, t: TFunction): string {
   const max = MAX_STEP_ANNOTATIONS;
   return total > lifted
-    ? t('panels:diagram.actions.tooManyMarksWithYoursHint', '{{count}} marks with yours: a step holds {{max}}', {
-        count: total,
-        max,
-        defaultValue_one: '{{count}} mark with yours: a step holds {{max}}',
-      })
+    ? t(
+        'panels:diagram.actions.tooManyMarksWithYoursHint',
+        '{{count}} marks with yours: a step holds {{max}}',
+        {
+          count: total,
+          max,
+          defaultValue_one: '{{count}} mark with yours: a step holds {{max}}',
+        }
+      )
     : t('panels:diagram.actions.tooManyMarksHint', '{{count}} marks: a step holds {{max}}', {
         count: total,
         max,
@@ -773,11 +949,17 @@ export function tooManyMarksHint({ lifted, total }: CardMarksGate, t: TFunction)
 
 /**
  * A picture that shows its pattern as it is but still gains from a capture:
- * a 3D picture's light is not the diagram's, or a flat fold has no faces on
- * the paper.
+ * a 3D picture's light is not the diagram's, a flat fold has no faces on the
+ * paper or an x-rayed one none of their creases, or a folded link cannot tell
+ * whether its aux lines changed.
  */
 function stillBehind(state: DiagramStepActionState): boolean {
-  return state.lightingChanged || state.facesMissing;
+  return (
+    state.lightingChanged ||
+    state.facesMissing ||
+    state.creasesMissing === true ||
+    state.drawnLinesUntracked
+  );
 }
 
 /**
@@ -798,13 +980,18 @@ function refreshHint(
 ): string | undefined {
   switch (link) {
     case 'current':
-      return behind ? undefined : t('panels:diagram.actions.currentHint', 'Already shows its pattern as it is');
+      return behind
+        ? undefined
+        : t('panels:diagram.actions.currentHint', 'Already shows its pattern as it is');
     case 'missing':
       return t('panels:diagram.actions.missingHint', 'Its pattern is gone: relink it to another');
     case 'unknown':
       return patternOpen
         ? undefined
-        : t('panels:diagram.actions.noPatternRefreshHint', 'Open its crease pattern in Edit to refresh it');
+        : t(
+            'panels:diagram.actions.noPatternRefreshHint',
+            'Open its crease pattern in Edit to refresh it'
+          );
     case 'stale':
       return undefined;
   }

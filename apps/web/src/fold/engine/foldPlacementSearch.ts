@@ -20,7 +20,11 @@
  * Pure: no React, no store, no wasm import (the engine is handed in).
  */
 import { FoldSearchStopped, type FoldSearch } from './foldSearch';
-import type { FoldOrderQuery, FoldOrderSelection, FoldWasmCompoundEngine } from './foldEngineCompoundCalls';
+import type {
+  FoldOrderQuery,
+  FoldOrderSelection,
+  FoldWasmCompoundEngine,
+} from './foldEngineCompoundCalls';
 import type { FoldEngineOp, FoldEngineOutcome } from './foldEngineWire';
 import type { FoldChoices } from '../document/foldSequenceDocument';
 
@@ -55,14 +59,16 @@ export function* foldPlacementSearch(
   const press = query.searchMs ?? 0;
   const most = press + FIRST_PLACEMENT_MS;
   let asked = query;
-  const ask = () => engine.order_selection(state, op, choices, asked) as FoldEngineOutcome<FoldOrderSelection>;
+  const ask = () =>
+    engine.order_selection(state, op, choices, asked) as FoldEngineOutcome<FoldOrderSelection>;
   const unfound = (reply: FoldOrderSelection) =>
     press > 0 && reply.count.orders === 0 && !reply.count.exact && (asked.searchMs ?? 0) < most;
   let answer = ask();
   try {
     while (answer.status === 'ok' && (answer.searching || unfound(answer))) {
       yield;
-      if (!answer.searching) asked = { ...asked, searchMs: Math.min(most, (asked.searchMs ?? 0) + press) };
+      if (!answer.searching)
+        asked = { ...asked, searchMs: Math.min(most, (asked.searchMs ?? 0) + press) };
       answer = ask();
     }
   } catch (error) {

@@ -9,7 +9,9 @@ import type { OristudioCpHistoryEntry } from './types';
 
 /** An entry holding the figures it names, retained the way `cpHistoryEntry` retains them. */
 function entry(label: string, handle: number | null = null): OristudioCpHistoryEntry {
-  const foldedFigures = (handle === null ? [] : [{ handle }]) as OristudioCpHistoryEntry['foldedFigures'];
+  const foldedFigures = (
+    handle === null ? [] : [{ handle }]
+  ) as OristudioCpHistoryEntry['foldedFigures'];
   retainFoldedFigureHandles(foldedFigures);
   return { label, foldedFigures } as unknown as OristudioCpHistoryEntry;
 }

@@ -4,32 +4,56 @@
  * saying so, which a status written at save would hide.
  *
  * - `current`: the creases the scope chooses today are the ones captured —
- *   every line drawn, for a crease pattern; the lines folded, for a fold.
- * - `stale`: they changed; Refresh captures them again.
+ *   every line drawn, for a crease pattern; the lines folded, for a fold,
+ *   and every line its sheet holds when the link kept them, since a folded
+ *   picture draws the sheet's aux lines too (`drawnLinesMatch`) — and a fold
+ *   holds still the face its sheet asks for (`stepHold.ts`).
+ * - `stale`: they changed, or the sheet's held spot was picked or reset
+ *   since; Refresh captures them again.
  * - `missing`: there is nothing to choose — the region is gone, or has no
  *   foldable crease; Relink picks another.
  * - `unknown`: there is no pattern to ask (none is open), or a sheet cannot
  *   be looked for until the sheet index is ready.
  *
+ * A step that owns its pattern is told against that alone
+ * ({@link ownedPatternStatus}), whatever is open in Edit.
+ *
  * Pure.
  */
+import type { HeldSpotEntry } from '../../cp-workspace/held/heldSpots';
 import type { CpSheetRegion } from '../../cp-workspace/sheets/cpSheetRegions';
+import { documentHasAuxLines } from '../../cp-workspace/sheets/simulationLines';
 import type { CpSheetIndex } from '../../engine/oristudioCpSheetIndex';
 import type { OristudioCpDocumentSnapshot } from '../../engine/oristudioCpTypes';
 import { lineContentFingerprint } from '../../lib/creaseFingerprint';
+import { fingerprintRule } from '../../cp-workspace/regions/regionIdentity';
+import { cpDocumentOf } from '../document/cpDocumentAsset';
 import {
+  isCpDocumentAsset,
+  isEditLink,
   isLockedStep,
   isPosedSource,
+  type DiagramAsset,
   type DiagramCpScope,
   type DiagramCpSource,
   type DiagramFoldStepSource,
+  type DiagramOwnedCpSource,
   type DiagramReferencesSource,
   type DiagramStep,
   type DiagramStyle,
 } from '../document/diagramDocument';
 import type { FoldLinkContext } from '../fold/foldStepLink';
 import { lightingChanged } from '../pictures/lighting';
-import { chooseStepCreases, creasesMatch, knownCreasesOf, type KnownCreases, type StepCreaseChoice } from './captureCreases';
+import {
+  chooseStepCreases,
+  creasesMatch,
+  drawnLinesMatch,
+  knownCreasesOf,
+  type KnownCreases,
+  type StepCreaseChoice,
+  type StepCreases,
+} from './captureCreases';
+import { foldsHeld, heldCurrent, sheetHoldOf } from './stepHold';
 
 export type DiagramLinkStatus = 'current' | 'stale' | 'missing' | 'unknown';
 
@@ -44,19 +68,52 @@ export type DiagramLinkedSource = DiagramCpSource | DiagramReferencesSource | Di
 export function linkedSourceOf(step: DiagramStep): DiagramLinkedSource | null {
   if (isLockedStep(step)) return null;
   const { source } = step;
-  return source?.kind === 'cp' || source?.kind === 'references-step' || source?.kind === 'fold-step' ? source : null;
+  return source?.kind === 'cp' || source?.kind === 'references-step' || source?.kind === 'fold-step'
+    ? source
+    : null;
 }
 
 /** The links of Edit's crease pattern, which `linkStatus` tells: a linked pattern, or a References step. */
 export type DiagramPatternLinkedSource = Exclude<DiagramLinkedSource, DiagramFoldStepSource>;
 
-/** Everything a link is told against: Edit's pattern and its sheet index, and the Fold sequences and their replay. */
+/**
+ * Everything a link is told against: Edit's pattern and its sheet index, the
+ * diagram's own patterns, and the Fold sequences and their replay.
+ */
 export interface DiagramLinkContext {
   readonly cp: {
     readonly document: OristudioCpDocumentSnapshot | null;
     readonly sheets: CpSheetIndex | null;
+    /** Every sheet's picked spot (`oristudioCpHeldSpots`): what a folded step's held face is told against. */
+    readonly heldSpots: readonly HeldSpotEntry[];
   };
+  /** The diagram's assets: what a step that owns its pattern is told against. */
+  readonly assets: Readonly<Record<string, DiagramAsset>>;
   readonly fold: FoldLinkContext;
+}
+
+/**
+ * How a picture of a step's own pattern stands against the pattern the file
+ * keeps: by the fingerprints kept with it, so nothing is folded and Edit is
+ * never asked. `missing` when the file has no such pattern, or one that does
+ * not read.
+ */
+export function ownedPatternStatus(
+  source: Pick<DiagramOwnedCpSource, 'pattern' | 'fingerprint' | 'drawnFingerprint' | 'render'>,
+  assets: Readonly<Record<string, DiagramAsset>>
+): DiagramLinkStatus {
+  const asset = assets[source.pattern];
+  if (!isCpDocumentAsset(asset) || cpDocumentOf(asset) === null) return 'missing';
+  const { drawn } = knownCreasesOf({ fingerprint: source.fingerprint, render: source.render });
+  return samePrint(source.fingerprint, drawn ? asset.drawnFingerprint : asset.fingerprint) &&
+    samePrint(source.drawnFingerprint, asset.drawnFingerprint)
+    ? 'current'
+    : 'stale';
+}
+
+/** Whether two fingerprints say the same; one kept by another rule, or none kept, cannot say they differ. */
+function samePrint(kept: string | undefined, now: string): boolean {
+  return kept === undefined || fingerprintRule(kept) !== fingerprintRule(now) || kept === now;
 }
 
 /**
@@ -64,18 +121,40 @@ export interface DiagramLinkContext {
  * fingerprinted on every line in it when it was sent (D6): its picture never
  * follows the pattern, so all its status can say is whether the sheet changed.
  */
+/**
+ * A folded step (flat, 3D or simulated) linked before its link kept the lines
+ * its sheet draws (`drawnFingerprint`), on a pattern that holds aux lines: an
+ * aux edit since then cannot be told from its link, which reads by its folds
+ * alone. Refresh is offered on it all the same, and its capture writes the
+ * field; its status, its chip and Refresh all are unchanged.
+ */
+export function drawnLinesUntracked(
+  step: DiagramStep,
+  document: OristudioCpDocumentSnapshot | null
+): boolean {
+  const source = step.source;
+  if (!document || step.unknown || !isEditLink(source) || source.drawnFingerprint !== undefined)
+    return false;
+  const { mode } = source.render;
+  return mode !== 'crease-pattern' && mode !== 'defox' && documentHasAuxLines(document);
+}
+
 /** Saved external views and partially simulated steps can only be replaced in Pose. */
 export function needsPose(step: DiagramStep): boolean {
-  return step.source?.kind === 'cp' && (step.source.render.mode === 'defox' || (step.source.render.mode === 'simulated' && step.source.render.foldPercent > 0));
+  return (
+    step.source?.kind === 'cp' &&
+    (step.source.render.mode === 'defox' ||
+      (step.source.render.mode === 'simulated' && step.source.render.foldPercent > 0))
+  );
 }
 
 /**
- * What bringing a linked step up to date takes, when its pattern changed or
- * its picture was lit by another style: a capture, which Refresh all makes
- * (`refresh`), or Pose, for a step folded part way in the simulator (`pose`).
- * Null for a step that is up to date, not linked to the pattern, or whose
- * link cannot be checked. The one rule for Refresh all and the count it is
- * offered by.
+ * What bringing a step up to date takes, when its pattern, linked or its own,
+ * changed or its picture was lit by another style: a capture, which Refresh
+ * all makes (`refresh`), or Pose, for a step folded part way in the simulator
+ * (`pose`). Null for a step that is up to date, has no pattern, or whose link
+ * cannot be checked. The one rule for Refresh all and the count it is offered
+ * by.
  */
 export function refreshKind(
   step: DiagramStep,
@@ -93,21 +172,77 @@ export function refreshKind(
  * A step's sheet is found by what it is, not where it sits
  * (`chooseStepCreases`): moved, it is still current; changed in place,
  * stale; moved and changed, missing — it cannot be told from a deleted one.
+ * A folded step's sheet is found by its folds, so one whose aux lines
+ * changed, moved or not, is stale. So is a flat or 3D fold held by another
+ * face than its sheet asks for now, among `heldSpots` (`heldCurrent`): a
+ * step captured before held faces, once its sheet's spot is picked.
  */
 export function linkStatus(
-  source: (Pick<DiagramCpSource, 'scope' | 'fingerprint' | 'render'> & { kind?: 'cp' }) | DiagramReferencesSource,
+  source:
+    | (Pick<DiagramCpSource, 'scope' | 'fingerprint' | 'render'> &
+        Partial<Pick<DiagramCpSource, 'drawnFingerprint' | 'held'>> & { kind?: 'cp' })
+    | DiagramReferencesSource,
   document: OristudioCpDocumentSnapshot | null,
-  sheets: CpSheetIndex | null
+  sheets: CpSheetIndex | null,
+  heldSpots: readonly HeldSpotEntry[]
 ): DiagramLinkStatus {
   if (!document) return 'unknown';
-  const known = knownCreasesOf(source);
   const scope = source.kind === 'references-step' ? sheetScope(source) : source.scope;
+  const creases = rememberedCreases(scope, knownCreasesOf(source), document, sheets);
+  if (typeof creases === 'string') return creases;
+  if (!drawnLinesMatch(creases, source)) return 'stale';
+  // A References card is a snapshot of its sheet (D6), and only a fold holds a face.
+  if (source.kind === 'references-step' || !foldsHeld(source.render) || !sheets) return 'current';
+  return heldCurrent(source.held, sheetHoldOf(document, sheets, creases, heldSpots))
+    ? 'current'
+    : 'stale';
+}
+
+/**
+ * {@link linkStatus} from a scope and what the step remembers of its creases
+ * alone, as Simulated Pose has them: not the face a fold holds, and not the
+ * aux lines a fold's picture draws beside them — unless they are part of the
+ * model the step was posed on. So for a Simulated step, `stale` here says the
+ * mesh it was posed on changed since: its folds, or, with `meshedLines`, any
+ * line of its sheet.
+ *
+ * `meshedLines` is the fingerprint of every line the sheet held when the step
+ * was captured (its link's `drawnFingerprint`), given when the pattern's aux
+ * lines are built into the simulated paper as facets: an aux line moved then
+ * moves the mesh's facets too. Undefined otherwise, or for a link saved before
+ * it kept them, which can only be read by its folds.
+ */
+export function stepLinkStatus(
+  scope: DiagramCpScope,
+  known: KnownCreases,
+  document: OristudioCpDocumentSnapshot | null,
+  sheets: CpSheetIndex | null,
+  meshedLines?: string
+): DiagramLinkStatus {
+  if (!document) return 'unknown';
+  const creases = rememberedCreases(scope, known, document, sheets);
+  if (typeof creases === 'string') return creases;
+  if (
+    meshedLines !== undefined &&
+    !creasesMatch(creases, { fingerprint: meshedLines, drawn: true })
+  )
+    return 'stale';
+  return 'current';
+}
+
+/** The creases a step's sheet holds now, when they are the ones it remembers; else how its link stands. */
+function rememberedCreases(
+  scope: DiagramCpScope,
+  known: KnownCreases,
+  document: OristudioCpDocumentSnapshot,
+  sheets: CpSheetIndex | null
+): StepCreases | Exclude<DiagramLinkStatus, 'current'> {
   const choice = cachedChoice(document, scope, sheets, known);
   if (choice.status !== 'found') return choice.status;
   // Sent while its sheet matched no region: there were no creases to keep,
   // so nothing to say it changed from.
   if (known.fingerprint === null) return 'unknown';
-  return creasesMatch(choice.creases, known) ? 'current' : 'stale';
+  return creasesMatch(choice.creases, known) ? choice.creases : 'stale';
 }
 
 /**

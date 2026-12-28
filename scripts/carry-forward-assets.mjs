@@ -110,7 +110,9 @@ export function parseHistory(text) {
     if (typeof deploy?.id !== 'string' || deploy.id === '') continue;
     if (typeof deploy.at !== 'string' || !Number.isFinite(Date.parse(deploy.at))) continue;
     if (!Array.isArray(deploy.assets)) continue;
-    const assets = deploy.assets.filter((asset) => typeof asset === 'string' && ASSET_PATH.test(asset));
+    const assets = deploy.assets.filter(
+      (asset) => typeof asset === 'string' && ASSET_PATH.test(asset)
+    );
     deploys.push({ id: deploy.id, at: deploy.at, assets });
   }
   return { version: HISTORY_VERSION, deploys };
@@ -165,14 +167,23 @@ export function isServedAsset(response) {
 }
 
 /**
- * GET `origin/file`, retrying what may be passing: a request that failed outright and a
- * 5xx. Any other answer is the site's, and is returned as it is.
+ * GET `origin/file` (or what `init` asks for), retrying what may be passing: a request that
+ * failed outright and a 5xx. Any other answer is the site's, and is returned as it is.
  */
-async function fetchFromSite(origin, file, fetchImpl, retryDelayMs) {
+export async function fetchFromSite(
+  origin,
+  file,
+  fetchImpl,
+  retryDelayMs = RETRY_DELAY_MS,
+  init = {}
+) {
   const url = `${origin.replace(/\/+$/, '')}/${file}`;
   for (let attempt = 1; ; attempt += 1) {
     try {
-      const response = await fetchImpl(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+      const response = await fetchImpl(url, {
+        ...init,
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
       if (response.status < 500 || attempt === ATTEMPTS) return response;
     } catch (error) {
       if (attempt === ATTEMPTS) throw error;
@@ -294,7 +305,10 @@ export async function carryForward({
   // What the history claims is what this deployment serves, so a file that did not come
   // across is not asked for again by the next deploy.
   const served = new Set([...current.assets, ...carried]);
-  const servedOnly = (deploy) => ({ ...deploy, assets: deploy.assets.filter((asset) => served.has(asset)) });
+  const servedOnly = (deploy) => ({
+    ...deploy,
+    assets: deploy.assets.filter((asset) => served.has(asset)),
+  });
   const history = { version: HISTORY_VERSION, deploys: [current, ...kept.map(servedOnly)] };
   await writeFile(path.join(dist, HISTORY_FILE), `${JSON.stringify(history, null, 1)}\n`);
 
@@ -317,7 +331,9 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop()
   const dist = args[0];
   const from = option(args, '--from');
   if (!dist || dist.startsWith('--') || !from) {
-    console.error('usage: node scripts/carry-forward-assets.mjs <dist> --from <origin> [--id <deploy id>]');
+    console.error(
+      'usage: node scripts/carry-forward-assets.mjs <dist> --from <origin> [--id <deploy id>]'
+    );
     process.exit(2);
   }
   // Under Actions, a warning is an annotation on the run rather than a line in its log.

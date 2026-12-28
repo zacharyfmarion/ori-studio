@@ -110,7 +110,9 @@ describe('ExternalAnchor', () => {
     const link = render(<ExternalAnchor href={ISSUES}>open an issue</ExternalAnchor>);
 
     act(() => {
-      link.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }));
+      link.dispatchEvent(
+        new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 })
+      );
     });
 
     await vi.waitFor(() => expect(opener.openUrl).toHaveBeenCalledWith(ISSUES));

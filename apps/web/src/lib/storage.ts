@@ -27,6 +27,13 @@ export const STORAGE_KEYS = {
   cpWheelGesture: 'cp-wheel-gesture',
   /** How far the pointer may sit from a snap target, in Oriedita model units. */
   cpSnapRadius: 'cp-snap-radius',
+  /**
+   * How wide Edit draws its aux lines, in Line width's units; absent while it
+   * follows Line width (`resolveOristudioCpAuxLineWidth`).
+   */
+  cpAuxLineWidth: 'cp-aux-line-width',
+  /** Whether Edit's canvas draws its aux lines. */
+  cpAuxLinesVisible: 'cp-aux-lines-visible',
   cpToolRailGroups: 'cp-tool-rail-groups',
   /**
    * Which CP tools are starred, in the order the user put them. Absent means
@@ -56,9 +63,10 @@ export const STORAGE_KEYS = {
    */
   paperExport: 'paper-export',
   /**
-   * The style the folded figure beside a crease pattern is drawn in, picked in
-   * the crease-pattern export dialog or the share card and remembered for
-   * both — apart from the folded figure's own export (X12).
+   * The style the folded figure beside a crease pattern is drawn in, and its
+   * layer spread, `{ style, spread? }`: picked in the crease-pattern export
+   * dialog or the share card and remembered for both — apart from the folded
+   * figure's own export (X12). No `spread` is none.
    */
   creasePatternFoldedFigure: 'crease-pattern-folded-figure',
   /**
@@ -66,6 +74,14 @@ export const STORAGE_KEYS = {
    * files, and how; see `diagram/export/diagramExportSettings.ts`.
    */
   diagramExport: 'diagram-export',
+  /**
+   * How the last video saved from Fold was made, and the last from the
+   * Diagram; see `fold/video/foldVideoSettings.ts`.
+   */
+  foldVideoExport: 'fold-video-export',
+  diagramVideoExport: 'diagram-video-export',
+  /** Whether the Video tab of the Diagram's export window has been opened, which ends its New badge. Absent, not yet. */
+  diagramVideoSeen: 'diagram-video-seen',
   /**
    * Whether Annotate snaps a circle, a right angle, a callout's point and a
    * line's ends to the picture's points (an arrow never snaps): the Step
@@ -94,7 +110,25 @@ export const STORAGE_KEYS = {
    * `white`, an outline. Absent, or anything else, means filled.
    */
   diagramAnnotateStarFill: 'diagram-annotate-star-fill',
+  /**
+   * The colour Annotate's Shade tool lays: a `#rrggbb` string. Absent, or
+   * anything else, means Auto — worked out from the diagram's paper.
+   */
+  diagramAnnotateShadeColor: 'diagram-annotate-shade-color',
+  /**
+   * The shape Annotate's Push Arrow tool lays: `straight`, stretched from
+   * where the drag starts to where it ends. Absent, or anything else, Lang's
+   * fishtail.
+   */
+  diagramAnnotatePushShape: 'diagram-annotate-push-shape',
   diagramAnnotateCircleMode: 'diagram-annotate-circle-mode',
+  /**
+   * How the Line tool locates its line: `free`, by its two ends, or by an
+   * axiom's picks — `axiom-2`, one point onto another; `axiom-3`, one edge or
+   * crease onto another; `axiom-4`, through a point, perpendicular to an edge
+   * or crease. Absent, or anything else, a free line.
+   */
+  diagramAnnotateLineMode: 'diagram-annotate-line-mode',
   /**
    * Which of a References card's marks the Diagram's References browser pulls
    * (17d, its Show menu): `{ letters, highlights }` as JSON, read as export's
@@ -107,6 +141,12 @@ export const STORAGE_KEYS = {
    * (`diagram/fold/foldPrecreaseMerge.ts`). Absent, it does.
    */
   diagramFoldMergePrecreases: 'diagram-fold-merge-precreases',
+  /**
+   * Whether the Diagram draws each step's fold lines as steps are added
+   * (`diagram/foldLines/`), for a diagram that does not say itself. Absent
+   * until the author has been asked, or has set it in Settings.
+   */
+  diagramAutoFoldLines: 'diagram-auto-fold-lines',
   /** Whether Annotate's tool window is collapsed to its header (`ToolHintWindow`). */
   diagramToolHintCollapsed: 'diagram-tool-hint-collapsed',
   /** Whether the Fold workspace's tool window is collapsed to its header (`ToolHintWindow`). */

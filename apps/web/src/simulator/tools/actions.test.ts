@@ -70,7 +70,8 @@ describe('simulatorToolButtons', () => {
 
   it('marks Pin while pins exist and another tool is in hand', () => {
     const badge = (extra: Partial<SimulatorToolsView>) =>
-      simulatorToolButtons(t, view(extra), verbs(), 'picker').find((button) => button.id === 'pin')?.badge;
+      simulatorToolButtons(t, view(extra), verbs(), 'picker').find((button) => button.id === 'pin')
+        ?.badge;
 
     expect(badge({ pinnedCount: 3 })).toBe(true);
     expect(badge({ pinnedCount: 3, activeToolId: 'pin' })).toBe(false);
@@ -79,7 +80,8 @@ describe('simulatorToolButtons', () => {
 
   it('marks Pull while the paper holds a pose and another tool is in hand', () => {
     const badge = (extra: Partial<SimulatorToolsView>) =>
-      simulatorToolButtons(t, view(extra), verbs(), 'rail').find((button) => button.id === 'pull')?.badge;
+      simulatorToolButtons(t, view(extra), verbs(), 'rail').find((button) => button.id === 'pull')
+        ?.badge;
 
     expect(badge({ posed: true })).toBe(true);
     expect(badge({ posed: true, activeToolId: 'pull' })).toBe(false);
@@ -154,7 +156,10 @@ describe('the Pull tool’s window', () => {
       meta: 'Instructions',
       pins: null,
       pose: null,
-      needsPins: { text: 'Pin the faces that should hold still, then pull.', pinLabel: 'Pin faces' },
+      needsPins: {
+        text: 'Pin the faces that should hold still, then pull.',
+        pinLabel: 'Pin faces',
+      },
     });
     window?.needsPins?.pin();
     expect(bound.selectTool).toHaveBeenCalledWith('pin', 'tool-window');
@@ -162,7 +167,8 @@ describe('the Pull tool’s window', () => {
 
   it('says how to pull, keep and put it back, in this device’s terms', () => {
     const instructions = (host: SimulatorToolHost) =>
-      simulatorToolWindow(t, view({ activeToolId: 'pull', pinnedCount: 2 }), verbs(), host)?.instructions;
+      simulatorToolWindow(t, view({ activeToolId: 'pull', pinnedCount: 2 }), verbs(), host)
+        ?.instructions;
 
     expect(instructions(MAC)).toEqual([
       'Drag the paper to pull it. Pinned faces hold still.',
@@ -176,7 +182,12 @@ describe('the Pull tool’s window', () => {
 
   it('offers Spring back while posed, under any tool', () => {
     const bound = verbs();
-    const pulling = simulatorToolWindow(t, view({ activeToolId: 'pull', pinnedCount: 1, posed: true }), bound, MAC);
+    const pulling = simulatorToolWindow(
+      t,
+      view({ activeToolId: 'pull', pinnedCount: 1, posed: true }),
+      bound,
+      MAC
+    );
     expect(pulling?.pose?.springBackLabel).toBe('Spring back');
     pulling?.pose?.springBack();
     expect(bound.springBack).toHaveBeenCalledWith('tool-window');
@@ -185,7 +196,12 @@ describe('the Pull tool’s window', () => {
     expect(orbiting).toMatchObject({ kind: 'pins', title: 'Pose', meta: 'Posed', pins: null });
     expect(orbiting?.pose).not.toBeNull();
 
-    const pinning = simulatorToolWindow(t, view({ activeToolId: 'pin', posed: true }), verbs(), MAC);
+    const pinning = simulatorToolWindow(
+      t,
+      view({ activeToolId: 'pin', posed: true }),
+      verbs(),
+      MAC
+    );
     expect(pinning?.pose).not.toBeNull();
   });
 });
@@ -203,9 +219,15 @@ describe('simulatorToolMenuVerbs', () => {
 
 describe('simulatorCanvasLabels', () => {
   it('says what a drag on the canvas does under each tool', () => {
-    expect(simulatorCanvasLabels(t, 'orbit').title).toBe('Drag to rotate, scroll to zoom, double-click to reset view');
-    expect(simulatorCanvasLabels(t, 'pin').title).toBe('Drag a box or click a face to pin it, scroll to zoom');
-    expect(simulatorCanvasLabels(t, 'pull').title).toBe('Drag the paper to pull it, scroll to zoom');
+    expect(simulatorCanvasLabels(t, 'orbit').title).toBe(
+      'Drag to rotate, scroll to zoom, double-click to reset view'
+    );
+    expect(simulatorCanvasLabels(t, 'pin').title).toBe(
+      'Drag a box or click a face to pin it, scroll to zoom'
+    );
+    expect(simulatorCanvasLabels(t, 'pull').title).toBe(
+      'Drag the paper to pull it, scroll to zoom'
+    );
     expect(simulatorCanvasLabels(t, 'pull').ariaLabel).toContain('pull it around its pins');
   });
 });

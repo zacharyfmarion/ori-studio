@@ -63,7 +63,12 @@ export interface FoldTuckControls {
   order: FoldChoiceStepper | null;
   /** How many layers take the tuck here, in a line; null while unknown. */
   note: string | null;
-  additional?: readonly { label: string; checked: boolean; disabled: boolean; toggle: () => void }[];
+  additional?: readonly {
+    label: string;
+    checked: boolean;
+    disabled: boolean;
+    toggle: () => void;
+  }[];
 }
 
 /**
@@ -82,29 +87,65 @@ function targetsNote(t: TFunction, tuck: FoldTuckWindowView): string | null {
     ? t('tools:fold.tuck.targetsUnder', {
         count: tuck.targets,
         defaultValue_one: 'One layer here takes the tuck under it.',
-        defaultValue_other: '{{count}} layers here take the tuck under them: the folded paper lights each.',
+        defaultValue_other:
+          '{{count}} layers here take the tuck under them: the folded paper lights each.',
       })
     : t('tools:fold.tuck.targetsOver', {
         count: tuck.targets,
         defaultValue_one: 'One layer here takes the tuck over it.',
-        defaultValue_other: '{{count}} layers here take the tuck over them: the folded paper lights each.',
+        defaultValue_other:
+          '{{count}} layers here take the tuck over them: the folded paper lights each.',
       });
 }
 
-function tuckControls(t: TFunction, tuck: FoldTuckWindowView, verbs: FoldToolWindowVerbs, readOnly: boolean): FoldTuckControls {
-  const targetLabel = under(tuck) ? t('tools:fold.tuck.under', 'Tuck under') : t('tools:fold.tuck.over', 'Tuck over');
+function tuckControls(
+  t: TFunction,
+  tuck: FoldTuckWindowView,
+  verbs: FoldToolWindowVerbs,
+  readOnly: boolean
+): FoldTuckControls {
+  const targetLabel = under(tuck)
+    ? t('tools:fold.tuck.under', 'Tuck under')
+    : t('tools:fold.tuck.over', 'Tuck over');
   return {
-    target: choiceStepper(t, targetLabel, tuck.target, tuck.targets, verbs.stepTuckTarget, readOnly),
-    order: choiceStepper(t, t('tools:fold.reverse.order', 'Layer order'), tuck.order, tuck.orders, verbs.stepOrder, readOnly),
+    target: choiceStepper(
+      t,
+      targetLabel,
+      tuck.target,
+      tuck.targets,
+      verbs.stepTuckTarget,
+      readOnly
+    ),
+    order: choiceStepper(
+      t,
+      t('tools:fold.reverse.order', 'Layer order'),
+      tuck.order,
+      tuck.orders,
+      verbs.stepOrder,
+      readOnly
+    ),
     note: targetsNote(t, tuck),
-    additional: verbs.toggleTuckPinned ? tuck.faces.flatMap((face, index) => index === tuck.target ? [] : [{
-      label: under(tuck)
-        ? t('tools:fold.tuck.alsoUnder', 'Also tuck under layer {{number}}', { number: index + 1 })
-        : t('tools:fold.tuck.alsoOver', 'Also tuck over layer {{number}}', { number: index + 1 }),
-      checked: tuck.pinned?.includes(face) ?? false,
-      disabled: readOnly || ((tuck.pinned?.length ?? 0) >= 64 && !tuck.pinned?.includes(face)),
-      toggle: () => verbs.toggleTuckPinned?.(face),
-    }]) : [],
+    additional: verbs.toggleTuckPinned
+      ? tuck.faces.flatMap((face, index) =>
+          index === tuck.target
+            ? []
+            : [
+                {
+                  label: under(tuck)
+                    ? t('tools:fold.tuck.alsoUnder', 'Also tuck under layer {{number}}', {
+                        number: index + 1,
+                      })
+                    : t('tools:fold.tuck.alsoOver', 'Also tuck over layer {{number}}', {
+                        number: index + 1,
+                      }),
+                  checked: tuck.pinned?.includes(face) ?? false,
+                  disabled:
+                    readOnly || ((tuck.pinned?.length ?? 0) >= 64 && !tuck.pinned?.includes(face)),
+                  toggle: () => verbs.toggleTuckPinned?.(face),
+                },
+              ]
+        )
+      : [],
   };
 }
 
@@ -120,7 +161,9 @@ function previewInstructions(
     items: [
       t('tools:fold.steps.pickFlapsToTuck', 'Pick which flaps tuck.'),
       // A layer to pick only when more than one takes the tuck.
-      ...(tuck.targets > 1 ? [t('tools:fold.steps.pickTuckTarget', 'Pick the layer to tuck against.')] : []),
+      ...(tuck.targets > 1
+        ? [t('tools:fold.steps.pickTuckTarget', 'Pick the layer to tuck against.')]
+        : []),
       host.coarse
         ? t('tools:fold.steps.commitTouch', 'Tap {{action}} to fold.', { action })
         : t('tools:fold.steps.commit', 'Press Enter to fold.'),
@@ -145,8 +188,15 @@ export function tuckToolWindow(
     const title = foldToolLabel(t, 'tuck');
     // Once the line is in: the flaps that tuck and the layer they go against.
     const then = host.coarse
-      ? t('tools:fold.steps.tuckFinishTouch', 'Pick the flaps and the layer to tuck against, then tap {{action}}.', { action: title })
-      : t('tools:fold.steps.tuckFinish', 'Pick the flaps and the layer to tuck against, then press Enter.');
+      ? t(
+          'tools:fold.steps.tuckFinishTouch',
+          'Pick the flaps and the layer to tuck against, then tap {{action}}.',
+          { action: title }
+        )
+      : t(
+          'tools:fold.steps.tuckFinish',
+          'Pick the flaps and the layer to tuck against, then press Enter.'
+        );
     return {
       phase: 'locate',
       title,
@@ -187,7 +237,10 @@ export function tuckToolWindow(
       disabled: readOnly,
       swap: verbs.swapSide,
     },
-    layers: preview.section || !preview.refused ? layersSection(t, preview, verbs, readOnly, host.coarse) : null,
+    layers:
+      preview.section || !preview.refused
+        ? layersSection(t, preview, verbs, readOnly, host.coarse)
+        : null,
     tuck: controls,
     refusal: preview.refused
       ? foldRefusalNotice(

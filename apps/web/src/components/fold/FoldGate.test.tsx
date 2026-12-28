@@ -11,15 +11,23 @@ vi.mock('../../workspaces/foldEntry', () => ({
   FoldStepPanel: () => <section aria-label="Step">fold step</section>,
   FoldPaperPanel: () => <section aria-label="Paper">fold paper</section>,
   FoldImportModal: () => <div role="dialog">import</div>,
+  FoldExportModal: () => <div role="dialog">export</div>,
 }));
 const importMocks = vi.hoisted(() => ({
   importOrReload: vi.fn(<T,>(load: () => Promise<T>) => load()),
 }));
 vi.mock('../../lib/importOrReload', () => importMocks);
-const offlineOnce = () => importMocks.importOrReload.mockImplementationOnce(() => Promise.reject(new Error('offline')));
+const offlineOnce = () =>
+  importMocks.importOrReload.mockImplementationOnce(() => Promise.reject(new Error('offline')));
 
 import { loadFold, resetFoldForTest } from '../../workspaces/foldGateway';
-import { FoldGate, FoldImportOverlay, LazyFoldPanel, LazyFoldStepPanel } from './FoldGate';
+import {
+  FoldExportOverlay,
+  FoldGate,
+  FoldImportOverlay,
+  LazyFoldPanel,
+  LazyFoldStepPanel,
+} from './FoldGate';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -70,7 +78,9 @@ describe('FoldGate', () => {
     await settle();
     const alert = container!.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain('Fold did not load');
-    const retry = [...alert!.querySelectorAll('button')].find((button) => button.textContent === 'Try again');
+    const retry = [...alert!.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Try again'
+    );
     act(() => retry!.click());
     await settle();
     expect(container!.querySelector('section[aria-label="Fold"]')).not.toBeNull();
@@ -92,13 +102,20 @@ describe('FoldGate', () => {
     expect(failed).toHaveBeenCalledTimes(1);
   });
 
-  it('never asks for Fold’s code for the Import CP dialog, which only opens over Fold', async () => {
-    act(() => root!.render(<FoldImportOverlay />));
-    await settle();
-    expect(container!.innerHTML).toBe('');
-    await act(async () => {
-      await loadFold();
-    });
-    expect(container!.querySelector('[role="dialog"]')?.textContent).toBe('import');
-  });
+  it.each([
+    ['import', FoldImportOverlay],
+    ['export', FoldExportOverlay],
+  ])(
+    'never asks for Fold’s code for its %s dialog, which only that code opens',
+    async (name, Overlay) => {
+      act(() => root!.render(<Overlay />));
+      await settle();
+      expect(container!.innerHTML).toBe('');
+      expect(importMocks.importOrReload).not.toHaveBeenCalled();
+      await act(async () => {
+        await loadFold();
+      });
+      expect(container!.querySelector('[role="dialog"]')?.textContent).toBe(name);
+    }
+  );
 });

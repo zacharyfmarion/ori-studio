@@ -140,6 +140,13 @@ const UNCACHEABLE_PATTERNS: readonly RegExp[] = [
  *   when the Fold workspace or a linked Diagram step first needs it
  *   (`store/workspaceStore/foldSequenceRuntime.ts`). Fold works offline after
  *   its first online use.
+ * - The Layer order engine's worker, fetched when the Layer order dialog or a
+ *   host's engine first spawns one (`layer-order/engine/layerOrderRuntime.ts`).
+ *   It loads the Fold engine's wasm, excluded above by its own name.
+ * - The Fold video worker, which draws the pictures and writes the file (the MP4
+ *   writer alone is 130 KB, 37 KB gzipped), fetched when the window that exports
+ *   one opens (`fold/video/foldVideoStudioClient.ts`). Few visitors will ever
+ *   make a video.
  */
 const UNWARMED_PATTERNS: readonly RegExp[] = [
   /^assets\/diagramPdfWorker-[^/]+\.js$/,
@@ -147,6 +154,8 @@ const UNWARMED_PATTERNS: readonly RegExp[] = [
   /^assets\/harfbuzz-subset-[^/]+\.wasm$/,
   /^assets\/foldSequenceWorker-[^/]+\.js$/,
   /^assets\/oristudio_fold_wasm_bg-[^/]+\.wasm$/,
+  /^assets\/layerOrderWorker-[^/]+\.js$/,
+  /^assets\/foldVideoWorker-[^/]+\.js$/,
 ];
 
 /** Where {@link simPerfLogSink} appends. Gitignored (`artifacts/`). */
@@ -210,9 +219,13 @@ function serviceWorkerManifest(
   bundleOutput: Rollup.OutputBundle,
   fail: (message: string) => never
 ): ServiceWorkerManifest & { buildId: string } {
+  // Not the sourcemaps. They are still in the bundle here, and a deploy build uploads them
+  // and has the Sentry plugin delete them from `dist` afterwards, so no deployment serves
+  // them; the worker never caches one either way. A name in this list claims the build
+  // ships that file, and the deploy reads it so (`scripts/assets-first-deploy.mjs`).
   const assets = Object.keys(bundleOutput)
     .sort()
-    .filter((name) => name.startsWith('assets/'));
+    .filter((name) => name.startsWith('assets/') && !name.endsWith('.map'));
 
   const entry = Object.values(bundleOutput).find((file) => file.type === 'chunk' && file.isEntry);
   if (!entry) fail('no entry chunk — the service worker has nothing to gate the shell on');
@@ -234,7 +247,9 @@ function serviceWorkerManifest(
   // which asserts every asset the page loads ends up in the cache.
   const warmable = (name: string) => !UNWARMED_PATTERNS.some((pattern) => pattern.test(name));
   const workers = assets
-    .filter((name) => name.endsWith('.js') && bundleOutput[name]?.type === 'asset' && warmable(name))
+    .filter(
+      (name) => name.endsWith('.js') && bundleOutput[name]?.type === 'asset' && warmable(name)
+    )
     .map((name) => `/${name}`)
     .filter((path) => !uncacheable.includes(path));
 
@@ -465,7 +480,7 @@ export default defineConfig({
   },
   /**
    * Pre-bundle ONNX Runtime at dev-server start instead of the first time the
-   * detector runs.
+   * detector runs, and Mediabunny instead of the first time a Fold video is made.
    *
    * Dev-only, and purely cosmetic — but the cosmetic failure is bad: opening
    * "Detect CP from Image…" turned the page white and reloaded it, which reads
@@ -484,23 +499,24 @@ export default defineConfig({
    * which is a constructor call and not an import, so nothing inside
    * `src/workers/` is ever scanned. ORT is imported *there*, and only there.
    *
-   * So the rule this entry stands for is narrower than "lazy deps go here": it
-   * is **bare specifiers imported by a worker**. Of those there are exactly two
-   * — this and `comlink` — and `comlink` is also imported from `engines/`, on
-   * the main graph, so the scanner already has it. Adding deps the scanner
-   * finds on its own would only cost cold-start time.
+   * So the rule these entries stand for is narrower than "lazy deps go here": it
+   * is **bare specifiers only a worker imports**. Of those there are exactly two:
+   * ORT, and the `mediabunny` that writes a video's file (`lib/video/`), which
+   * `foldVideoWorker.ts` imports. The others a worker imports, `comlink` first
+   * among them, are on the main graph too, so the scanner already has them.
+   * Adding deps the scanner finds on its own would only cost cold-start time.
    *
    * The pre-bundle itself is close to free — measured at ~1.45s for the whole
-   * dependency set with or without it, because ORT ships pre-built ESM and the
+   * dependency set with or without ORT, because it ships pre-built ESM and the
    * 129 MB it occupies in `node_modules` is nearly all `.wasm`, which is an
    * asset and not a dep. What lands in `.vite/deps` is 157 KB of glue.
    *
    * Dev-only by construction: `optimizeDeps` is the dev server's, and the
-   * production build still stubs this same id out through
+   * production build still stubs ORT's id out through
    * {@link dropUnreachableOrtRuntime}.
    */
   optimizeDeps: {
-    include: [ORT_JS_ENTRY],
+    include: [ORT_JS_ENTRY, 'mediabunny'],
   },
   // `cpDetectWorker.ts` is a worker, and Vite builds workers through their own
   // plugin container seeded from `worker.plugins` alone — a plugin registered

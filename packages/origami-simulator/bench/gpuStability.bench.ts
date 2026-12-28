@@ -75,7 +75,9 @@ describe('solver long-run stability', () => {
 
       await page.goto(`${base}bench/gpuParityHarness/index.html`, { waitUntil: 'networkidle' });
       await page.waitForFunction(
-        () => typeof (window as unknown as { runStabilitySweep?: unknown }).runStabilitySweep === 'function',
+        () =>
+          typeof (window as unknown as { runStabilitySweep?: unknown }).runStabilitySweep ===
+          'function',
         undefined,
         { timeout: 30_000 }
       );
@@ -89,36 +91,45 @@ describe('solver long-run stability', () => {
 
       const allRows: StabilityRow[] = [];
       for (const scale of TIME_STEP_SCALES) {
-      for (const integrator of INTEGRATORS) {
-      const rows = (await page.evaluate(
-        ([fixtures, totalSteps, chunk, strainLimit, folds, ts, ff, it]) =>
-          (
-            window as unknown as {
-              runStabilitySweep: (
-                f: string[],
-                t: number,
-                c: number,
-                s: number,
-                x: Record<string, unknown>,
-                ts: number,
-                ff: number,
-                it: 'euler' | 'verlet'
-              ) => StabilityRow[];
-            }
-          ).runStabilitySweep(
-            fixtures as string[],
-            totalSteps as number,
-            chunk as number,
-            strainLimit as number,
-            folds as Record<string, unknown>,
-            ts as number,
-            ff as number,
-            it as 'euler' | 'verlet'
-          ),
-        [FIXTURES_TO_SWEEP, TOTAL_STEPS, CHUNK, STRAIN_LIMIT, extraFolds, scale, FINE_FROM, integrator] as const
-      )) as StabilityRow[];
-      allRows.push(...rows);
-      }
+        for (const integrator of INTEGRATORS) {
+          const rows = (await page.evaluate(
+            ([fixtures, totalSteps, chunk, strainLimit, folds, ts, ff, it]) =>
+              (
+                window as unknown as {
+                  runStabilitySweep: (
+                    f: string[],
+                    t: number,
+                    c: number,
+                    s: number,
+                    x: Record<string, unknown>,
+                    ts: number,
+                    ff: number,
+                    it: 'euler' | 'verlet'
+                  ) => StabilityRow[];
+                }
+              ).runStabilitySweep(
+                fixtures as string[],
+                totalSteps as number,
+                chunk as number,
+                strainLimit as number,
+                folds as Record<string, unknown>,
+                ts as number,
+                ff as number,
+                it as 'euler' | 'verlet'
+              ),
+            [
+              FIXTURES_TO_SWEEP,
+              TOTAL_STEPS,
+              CHUNK,
+              STRAIN_LIMIT,
+              extraFolds,
+              scale,
+              FINE_FROM,
+              integrator,
+            ] as const
+          )) as StabilityRow[];
+          allRows.push(...rows);
+        }
       }
       // Pins that contradict the fold, on the shipping settings: a user can make
       // this by pinning both ends of a model and folding on.

@@ -5,18 +5,27 @@ import {
 } from './diagramState';
 import { bpSheetCanSubdivide, bpSheetCanUnsubdivide } from './bpSheetCapabilities';
 import { selectOristudioBpDocument, selectProject, selectSelection } from './designTabs';
-import { useMemo } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getWorkspaceCapabilities } from '../../lib/workspaceCapabilities';
+import {
+  subscribeToolHistory,
+  toolHistoryAnswer,
+  toolHistoryVersion,
+} from '../../workspaces/toolHistory';
 import { designKind, designKindForContext } from '../../designKinds';
 import { activeDesignTab } from './designTabs';
 import {
+  canSelectAllDiagramMarks as selectCanSelectAllDiagramMarks,
+  canSelectAllDiagramSteps as selectCanSelectAllDiagramSteps,
   cpSolvablePatternCount,
   foldPageAtCursor as selectFoldPageAtCursor,
   foldStepAtCursor as selectFoldStepAtCursor,
   hasDeletableDiagramSelection as selectHasDeletableDiagramSelection,
   historyCountForContext,
+  withModalMenuRows,
 } from './capabilities';
+import { modalMenuRowsVersion, subscribeModalMenuRows } from '../../keyboard/dialogShortcuts';
 import { isShownFoldSequenceReadOnly } from './foldState';
 import { hasProjectDocument as selectHasProjectDocument } from './projectDocuments';
 import { foldStartingFigure } from '../../fold/io/foldEditFigure';
@@ -32,8 +41,12 @@ export function useWorkspaceCapabilities() {
   const creaseCount = useWorkspaceStore((state) => selectProject(state).creases.length);
   const facetCount = useWorkspaceStore((state) => selectProject(state).facets.length);
   const hasEditableCreasePattern = useWorkspaceStore((state) => state.oristudioCpDocument !== null);
-  const hasImportedCreasePattern = useWorkspaceStore((state) => state.importedCreasePattern !== null);
-  const hasBoxPleatDocument = useWorkspaceStore((state) => selectOristudioBpDocument(state) !== null);
+  const hasImportedCreasePattern = useWorkspaceStore(
+    (state) => state.importedCreasePattern !== null
+  );
+  const hasBoxPleatDocument = useWorkspaceStore(
+    (state) => selectOristudioBpDocument(state) !== null
+  );
   const boxPleatTreeEdgeCount = useWorkspaceStore(
     (state) => selectOristudioBpDocument(state)?.snapshot?.tree?.edges?.length ?? 0
   );
@@ -44,7 +57,9 @@ export function useWorkspaceCapabilities() {
   const boxPleatCanUnsubdivide = useWorkspaceStore((state) =>
     bpSheetCanUnsubdivide(selectOristudioBpDocument(state))
   );
-  const hasSimulationModel = useWorkspaceStore((state) => state.foldArtifacts?.simulation_model != null);
+  const hasSimulationModel = useWorkspaceStore(
+    (state) => state.foldArtifacts?.simulation_model != null
+  );
   const oristudioCpSelectedLineCount = useWorkspaceStore(
     (state) => state.oristudioCpSelection.lines.length
   );
@@ -67,12 +82,16 @@ export function useWorkspaceCapabilities() {
   });
   // Every tab, not the focused one — a save writes the whole workspace.
   const canSaveDesign = useWorkspaceStore((state) =>
-    state.designTabs.some((tab) => (tab.kind ? designKind(tab.kind)?.isSavable(tab) : false) ?? false)
+    state.designTabs.some(
+      (tab) => (tab.kind ? designKind(tab.kind)?.isSavable(tab) : false) ?? false
+    )
   );
   const hasProjectDocument = useWorkspaceStore(selectHasProjectDocument);
   const diagramStepCount = useWorkspaceStore((state) => state.diagram?.steps.length ?? 0);
   const hasDeletableDiagramSelection = useWorkspaceStore(selectHasDeletableDiagramSelection);
   const diagramDeleteTarget = useWorkspaceStore(diagramDeleteTargetOf);
+  const canSelectAllDiagramSteps = useWorkspaceStore(selectCanSelectAllDiagramSteps);
+  const canSelectAllDiagramMarks = useWorkspaceStore(selectCanSelectAllDiagramMarks);
   const canCopyDiagramAnnotation = useWorkspaceStore(selectCanCopyDiagramAnnotation);
   const canPasteDiagramAnnotations = useWorkspaceStore(selectCanPasteDiagramAnnotations);
   const diagramHistoryPastCount = useWorkspaceStore((state) => state.diagramHistory.past.length);
@@ -91,8 +110,9 @@ export function useWorkspaceCapabilities() {
   const clipboard = useWorkspaceStore((state) => state.clipboard);
   const selection = useWorkspaceStore((state) => selectSelection(state));
   // Fold's imports and hand-offs: primitives, so an edit that changes none re-renders nothing.
-  const foldStepCount = useWorkspaceStore((state) => shownFoldSequence(state)?.document.steps.length ?? 0);
-  const foldPolygon = useWorkspaceStore((state) => shownFoldSequence(state)?.document.paper.shape.kind === 'polygon');
+  const foldStepCount = useWorkspaceStore(
+    (state) => shownFoldSequence(state)?.document.steps.length ?? 0
+  );
   const foldPageAtCursor = useWorkspaceStore(selectFoldPageAtCursor);
   const hasFoldStartingFigure = useWorkspaceStore((state) => foldStartingFigure(state) !== null);
   const historyPastCount = historyCountForContext(
@@ -115,6 +135,11 @@ export function useWorkspaceCapabilities() {
     },
     'future'
   );
+  // The tool in hand's own Undo and Redo: subscribed so they are asked again
+  // whenever it says an answer may have changed.
+  useSyncExternalStore(subscribeToolHistory, toolHistoryVersion);
+  const toolUndo = toolHistoryAnswer(activeEditingContext, 'undo');
+  const toolRedo = toolHistoryAnswer(activeEditingContext, 'redo');
 
   return useMemo(
     () =>
@@ -144,16 +169,18 @@ export function useWorkspaceCapabilities() {
           diagramStepCount,
           hasDeletableDiagramSelection,
           diagramDeleteTarget,
+          canSelectAllDiagramSteps,
+          canSelectAllDiagramMarks,
           canCopyDiagramAnnotation,
           canPasteDiagramAnnotations,
           foldStepAtCursor,
           historyPastCount,
           historyFutureCount,
+          toolHistory: { undo: toolUndo, redo: toolRedo },
           clipboard,
           selection,
           foldSequence: {
             stepCount: foldStepCount,
-            polygon: foldPolygon,
             readOnly: foldReadOnly,
             pageAtCursor: foldPageAtCursor,
           },
@@ -163,7 +190,6 @@ export function useWorkspaceCapabilities() {
       ),
     [
       foldStepCount,
-      foldPolygon,
       foldPageAtCursor,
       hasFoldStartingFigure,
       clipboard,
@@ -190,15 +216,30 @@ export function useWorkspaceCapabilities() {
       diagramStepCount,
       hasDeletableDiagramSelection,
       diagramDeleteTarget,
+      canSelectAllDiagramSteps,
+      canSelectAllDiagramMarks,
       canCopyDiagramAnnotation,
       canPasteDiagramAnnotations,
       foldStepAtCursor,
       foldReadOnly,
       historyFutureCount,
       historyPastCount,
+      toolUndo,
+      toolRedo,
       selection,
       status,
       t,
     ]
   );
+}
+
+/**
+ * What the Mac's menu bar shows: {@link withModalMenuRows} over the workspace.
+ * The web's menu bar, which a dialog covers, stays on
+ * {@link useWorkspaceCapabilities}.
+ */
+export function useMenuCapabilities() {
+  const workspace = useWorkspaceCapabilities();
+  useSyncExternalStore(subscribeModalMenuRows, modalMenuRowsVersion);
+  return withModalMenuRows(workspace);
 }

@@ -46,7 +46,10 @@ export interface FileDropTarget {
  *   handles those) and stays generic for documents; the file is not named until
  *   it is actually dropped.
  */
-export function useFileDropTarget({ policy, onDropFiles }: UseFileDropTargetOptions): FileDropTarget {
+export function useFileDropTarget({
+  policy,
+  onDropFiles,
+}: UseFileDropTargetOptions): FileDropTarget {
   const [isDragActive, setDragActive] = useState(false);
   /**
    * Depth of nested dragenter/dragleave pairs. Moving the cursor onto a child
@@ -60,23 +63,26 @@ export function useFileDropTarget({ policy, onDropFiles }: UseFileDropTargetOpti
    */
   const describedDrag = useRef(false);
 
-  const claimsDrag = useCallback((event: ReactDragEvent<HTMLElement>) => {
-    const transfer = event.dataTransfer;
-    const view = { types: Array.from(transfer.types), items: transfer.items };
-    const carriesFiles = dragCarriesFiles(view);
+  const claimsDrag = useCallback(
+    (event: ReactDragEvent<HTMLElement>) => {
+      const transfer = event.dataTransfer;
+      const view = { types: Array.from(transfer.types), items: transfer.items };
+      const carriesFiles = dragCarriesFiles(view);
 
-    if (!describedDrag.current) {
-      describedDrag.current = true;
-      // A declined drag leaves no other trace: no preventDefault, so no drop
-      // event, so no handler and no error. This line is the only way to tell
-      // "the platform reported something we did not recognize" apart from
-      // "drag-and-drop is not wired up".
-      console.info('[file-drop] drag seen', { policy, ...describeDragPayload(view) });
-    }
+      if (!describedDrag.current) {
+        describedDrag.current = true;
+        // A declined drag leaves no other trace: no preventDefault, so no drop
+        // event, so no handler and no error. This line is the only way to tell
+        // "the platform reported something we did not recognize" apart from
+        // "drag-and-drop is not wired up".
+        console.info('[file-drop] drag seen', { policy, ...describeDragPayload(view) });
+      }
 
-    if (!carriesFiles) return false;
-    return !isImageOnlyDrag(transfer.items);
-  }, [policy]);
+      if (!carriesFiles) return false;
+      return !isImageOnlyDrag(transfer.items);
+    },
+    [policy]
+  );
 
   const onDragEnter = useCallback(
     (event: ReactDragEvent<HTMLElement>) => {

@@ -14,12 +14,7 @@
  */
 
 /** Why a key's category matters: see `shift-non-letter-unrepresentable`. */
-export type KeyStrokeKeyCategory =
-  | 'letter'
-  | 'digit'
-  | 'punctuation'
-  | 'named'
-  | 'function';
+export type KeyStrokeKeyCategory = 'letter' | 'digit' | 'punctuation' | 'named' | 'function';
 
 export interface KeyStrokeKeyName {
   /** The normalized `event.key` name a real keydown would carry. */

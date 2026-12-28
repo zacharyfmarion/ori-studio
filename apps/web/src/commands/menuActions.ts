@@ -1,20 +1,29 @@
 import { activeDesignTab } from '../store/workspaceStore/designTabs';
 import { designKindForContext } from '../designKinds';
 import type { DesignTab } from '../store/workspaceStore/designTabs';
-import { track } from '../analytics';
+import { trackCountedUse } from '../analytics';
 import { getFileService, type FileCommand, type FileService } from '../platform/fileService';
 import { useHelpStore } from '../store/helpStore';
 import { useLayoutStore } from '../store/layoutStore';
 import { useBpOptimizerUiStore } from '../store/bpOptimizerUiStore';
 import { useDiagramExportUiStore } from '../store/diagramExportUiStore';
-import { focusedElement } from '../store/paperExportUiStore';
 import { useSelectionUiStore } from '../store/selectionUiStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useWorkspaceStore } from '../store/workspaceStore';
-import { selectWorkspaceCapabilities } from '../store/workspaceStore/capabilities';
-import { isDiagramAnnotating, selectedDiagramPathNode } from '../store/workspaceStore/diagramState';
+import {
+  canSelectAllDiagramMarks,
+  canSelectAllDiagramSteps,
+  selectWorkspaceCapabilities,
+} from '../store/workspaceStore/capabilities';
+import {
+  isDiagramAnnotating,
+  selectedDiagramAnnotations,
+  selectedDiagramPathNode,
+} from '../store/workspaceStore/diagramState';
 import { deleteKeyEdit } from '../diagram/annotate/annotationActions';
 import { applyAnnotationEdit } from '../diagram/annotate/applyAnnotationEdit';
+import { countMarksSelected } from '../diagram/annotate/countMarksSelected';
+import type { DiagramExportTab } from '../diagram/export/diagramExportSettings';
 import type { WorkspaceCapabilities, WorkspaceCapabilityId } from '../lib/workspaceCapabilities';
 import { requestPositiveNumber, type NumberDialogOptions } from '../store/commandDialogStore';
 import { showActiveWorkspace } from '../routing/workspaceUrlSync';
@@ -27,16 +36,20 @@ import type { OristudioCpSelection } from '../lib/creasePatternViewport';
 import type { CpSelectionTransform } from '../lib/creasePatternClipboard';
 import type { Point } from '../lib/geometry';
 import type { OristudioCpOperationId } from '../lib/oristudioCpCommands';
-import type {
-  DiagramDetailMode,
-  OristudioCpSurfaceRequestKind,
-  WorkspaceState,
-} from '../store/workspaceStore/types';
+import type { DiagramDetailMode, WorkspaceState } from '../store/workspaceStore/types';
 import type { EditingContext } from '../workspaces/editingContext';
+import {
+  runCpMenuCommand,
+  type CpCommandEditor,
+  type CpCommandScreen,
+  type CpScreenSurface,
+} from '../cp-editor/cpEditorVerbs';
 import type { FoldIoCommand } from '../fold/io/foldIoCommands';
-import { sendFoldStepsToDiagram, type FoldSendToDiagramScope } from '../diagram/fold/foldBrowserActions';
-import type {
-} from '../engine/oristudioBpTypes';
+import {
+  sendFoldStepsToDiagram,
+  type FoldSendToDiagramScope,
+} from '../diagram/fold/foldBrowserActions';
+import type {} from '../engine/oristudioBpTypes';
 import type { CreaseExportOptions } from '../lib/creaseExport';
 
 import i18n from '../i18n';
@@ -44,7 +57,17 @@ import { runUpdateCheck } from '../lib/updateController';
 import { announceUpdateCheck } from '../lib/updateFeedback';
 import { endOpenCanvasSessions } from '../cp-workspace/canvasObjects/canvasSessions';
 import type { FoldMenuVerb } from '../fold/sequence/foldCommands';
+import { dialogOpener } from '../components/ui/useModalDialog';
 import { loadFold } from '../workspaces/foldGateway';
+import { runToolHistory } from '../workspaces/toolHistory';
+import { isShortcutBarrierOpen } from '../keyboard/shortcutDispatcher';
+import {
+  hasModalShortcuts,
+  runModalHistory,
+  topModalShortcuts,
+  type ModalHistoryVerb,
+  type ModalShortcuts,
+} from '../keyboard/dialogShortcuts';
 
 export const MENU_ACTION_IDS = [
   'file.importDiagramSteps',
@@ -56,6 +79,7 @@ export const MENU_ACTION_IDS = [
   'file.detectCpImage',
   'file.save',
   'file.saveAs',
+  'file.saveCopy',
   'file.settings',
   'file.exportV5',
   'file.exportV4',
@@ -67,6 +91,7 @@ export const MENU_ACTION_IDS = [
   'file.exportSvg',
   'file.exportPng',
   'file.exportDiagram',
+  'file.exportDiagramVideo',
   'file.printDiagram',
   'edit.undo',
   'edit.redo',
@@ -165,6 +190,7 @@ export const MENU_ACTION_IDS = [
   'fold.delete-step',
   // Fold's imports and hand-offs (plan D16, D10, D11): `fold.` and the action
   // catalog's command id (`fold/foldActions.ts`) where it has one.
+  'fold.draw-pattern',
   'fold.import-cp',
   'fold.import-sample-preliminary-base',
   'fold.import-sample-waterbomb-base',
@@ -173,9 +199,12 @@ export const MENU_ACTION_IDS = [
   'fold.send-to-edit',
   'fold.send-to-diagram',
   'fold.send-path-to-diagram',
+  // The export window: where it opens by itself, or on the tab each names.
+  'fold.export',
   'fold.export-fold',
   'fold.export-step',
   'fold.export-steps',
+  'fold.export-video',
   'help.about',
   'help.checkForUpdates',
 ] as const;
@@ -193,6 +222,7 @@ export interface WorkspaceCommands {
   importAddCreasePattern(fileService?: FileService): Promise<boolean>;
   saveProject(fileService?: FileService): Promise<boolean>;
   saveProjectAs(fileService?: FileService): Promise<boolean>;
+  saveProjectCopy(fileService?: FileService): Promise<boolean>;
   exportV5(fileService?: FileService): Promise<boolean>;
   exportV4(fileService?: FileService): Promise<boolean>;
   exportCp(fileService?: FileService): Promise<boolean>;
@@ -246,7 +276,7 @@ export interface WorkspaceCommands {
   requestReferencesAnalysis(): void;
   clearOristudioCpSelection(): void;
   requestOristudioCpAction(operationId: OristudioCpOperationId): void;
-  requestOristudioCpSurface(kind: OristudioCpSurfaceRequestKind): void;
+  requestOristudioCpSurface(kind: CpScreenSurface): void;
   executeOristudioCpCommand(
     operationId: OristudioCpOperationId,
     payload?: OristudioCpCommandPayload
@@ -254,33 +284,17 @@ export interface WorkspaceCommands {
   transformOristudioCpSelection(transform: CpSelectionTransform): Promise<boolean>;
   diagram: WorkspaceState['diagram'];
   diagramSelectedStepId: string | null;
+  diagramSelectedStepIds: readonly string[];
+  diagramView: WorkspaceState['diagramView'];
   diagramDetail: DiagramDetailMode | null;
   diagramSelectedAnnotationId: string | null;
+  diagramSelectedAnnotationIds: readonly string[];
   diagramAnnotateTool: WorkspaceState['diagramAnnotateTool'];
   diagramSelectedPathNode: WorkspaceState['diagramSelectedPathNode'];
   confirmDeleteDiagramSteps(stepIds: readonly string[]): Promise<boolean>;
+  selectAllDiagramSteps(): void;
+  selectAllDiagramAnnotations(): void;
   editDiagramAnnotations: WorkspaceState['editDiagramAnnotations'];
-}
-
-function selectedCpDeletePoints(
-  selection: OristudioCpSelection,
-  documentState: OristudioCpDocumentState | null
-): Point[] {
-  if (!documentState) return [];
-
-  const points: Point[] = [];
-  for (const id of selection.points) {
-    const point = documentState.document.crease_pattern.points[id - 1];
-    if (point) points.push(point);
-  }
-
-  const seen = new Set<string>();
-  return points.filter((point) => {
-    const key = `${point.x}:${point.y}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
 }
 
 export interface LayoutCommands {
@@ -313,6 +327,7 @@ const FILE_ACTIONS: Partial<Record<MenuActionId, FileCommand>> = {
   'file.importAdd': 'importAddCreasePattern',
   'file.save': 'saveProject',
   'file.saveAs': 'saveProjectAs',
+  'file.saveCopy': 'saveProjectCopy',
   'file.exportV5': 'exportV5',
   'file.exportV4': 'exportV4',
   'file.exportCp': 'exportCp',
@@ -322,73 +337,6 @@ const FILE_ACTIONS: Partial<Record<MenuActionId, FileCommand>> = {
   'file.exportOrh': 'exportOrh',
   'file.exportSvg': 'exportSvg',
   'file.exportPng': 'exportPng',
-};
-
-const CP_OPERATION_ACTIONS: Partial<Record<MenuActionId, OristudioCpOperationId>> = {
-  'cp.checkCamv': 'CheckCamv',
-  'cp.check1': 'Check1',
-  'cp.check2': 'Check2',
-  'cp.check3': 'Check3',
-  'cp.check4': 'Check4',
-  'cp.fix1': 'Fix1',
-  'cp.fix2': 'Fix2',
-  'cp.deleteExtraVertices': 'DeleteExtraVertices',
-  'cp.deleteExtraVerticesIgnoreColor': 'DeleteExtraVerticesIgnoreColor',
-};
-
-/**
- * A selected-lines entry is either a bare operation or one with extra payload.
- * Widened for the two unassign variants, which are one kernel operation
- * distinguished by a flag rather than two operations — no second descriptor, so
- * PORTING.md's origin rules need nothing.
- */
-type CpSelectedLineAction =
-  | OristudioCpOperationId
-  | { operation: OristudioCpOperationId; payload: OristudioCpCommandPayload };
-
-const CP_SELECTED_LINE_ACTIONS: Partial<Record<MenuActionId, CpSelectedLineAction>> = {
-  'cp.changeCreaseType': 'ChangeCreaseType',
-  'cp.advanceCreaseType': 'CreaseAdvanceType',
-  'cp.makeMountain': 'CreaseMakeMountain',
-  'cp.makeValley': 'CreaseMakeValley',
-  'cp.makeEdge': 'CreaseMakeEdge',
-  'cp.makeAuxiliary': 'CreaseMakeAux',
-  // Keeping the direction is the default and the common intent; forgetting it
-  // as well is the explicit ask, so it is the one that names itself.
-  'cp.makeUnassigned': {
-    operation: 'CreaseMakeUnassigned',
-    payload: { forget_direction: true },
-  },
-  'cp.makeUnassignedKeepDirection': 'CreaseMakeUnassigned',
-  'cp.toggleMountainValley': 'CreaseToggleMv',
-};
-
-const CP_CONTEXT_ACTIONS: Partial<Record<MenuActionId, OristudioCpOperationId>> = {
-  'cp.replaceLineType': 'ReplaceLineTypeSelect',
-  'cp.deleteLineType': 'DeleteLineTypeSelect',
-  'cp.fixInaccurate': 'FixInaccurate',
-  'cp.changeCircleColor': 'CircleChangeColor',
-  // Insert > Text arms the text tool; the next canvas click places the box.
-  // No new plumbing, because placing text was always a tool — the menu entry
-  // just gives it a name outside the rail.
-  'insert.text': 'Text',
-};
-
-/**
- * Menu entries the mounted crease-pattern panel has to handle itself, because
- * they are panel-owned UI rather than kernel operations. See
- * `OristudioCpSurfaceRequest`.
- */
-const CP_SURFACE_ACTIONS: Partial<Record<MenuActionId, OristudioCpSurfaceRequestKind>> = {
-  'insert.image': 'insert-image',
-  'cp.setActiveCreaseAngle': 'crease-angle',
-};
-
-const CP_SELECTION_TRANSFORM_ACTIONS: Partial<Record<MenuActionId, CpSelectionTransform>> = {
-  'cp.transformFlipHorizontal': { kind: 'flip-horizontal' },
-  'cp.transformFlipVertical': { kind: 'flip-vertical' },
-  'cp.transformRotateLeft': { kind: 'rotate', angleDegrees: 90 },
-  'cp.transformRotateRight': { kind: 'rotate', angleDegrees: -90 },
 };
 
 /**
@@ -436,15 +384,18 @@ const FOLD_SEQUENCE_ACTIONS: Partial<Record<MenuActionId, FoldMenuVerb>> = {
  * the engine bridge and the dialogs behind it stay out of the shell's chunk).
  */
 const FOLD_IO_ACTIONS: Partial<Record<MenuActionId, FoldIoCommand>> = {
+  'fold.draw-pattern': { kind: 'draw-pattern' },
   'fold.import-cp': { kind: 'import-cp' },
   'fold.import-sample-preliminary-base': { kind: 'import-sample', sample: 'preliminary-base' },
   'fold.import-sample-waterbomb-base': { kind: 'import-sample', sample: 'waterbomb-base' },
   'fold.import-sample-pleat-in-eighths': { kind: 'import-sample', sample: 'pleat-in-eighths' },
   'fold.start-from-edit-folded-figure': { kind: 'start-from-edit-folded-figure' },
   'fold.send-to-edit': { kind: 'send-to-edit' },
-  'fold.export-fold': { kind: 'export-fold' },
-  'fold.export-step': { kind: 'export-steps', scope: 'this' },
-  'fold.export-steps': { kind: 'export-steps', scope: 'all' },
+  'fold.export': { kind: 'export' },
+  'fold.export-fold': { kind: 'export', tab: 'fold' },
+  'fold.export-step': { kind: 'export', tab: 'steps', scope: 'this' },
+  'fold.export-steps': { kind: 'export', tab: 'steps', scope: 'all' },
+  'fold.export-video': { kind: 'export', tab: 'video' },
 };
 
 /**
@@ -458,8 +409,130 @@ const FOLD_TO_DIAGRAM_ACTIONS: Partial<Record<MenuActionId, FoldSendToDiagramSco
   'fold.send-path-to-diagram': 'path',
 };
 
+/** The examples' File menu entries: data-driven, so the id carries the example (`file.openExample:<id>`). */
+const OPEN_EXAMPLE_PREFIX = 'file.openExample:';
+
+/**
+ * What an open modal dialog ({@link isShortcutBarrierOpen}) holds back from the
+ * menus: the actions that change the workspace behind it. Undo and redo would
+ * rewind a document the dialog covers, and a view switch would move the
+ * workspace out from under a dialog opened over it. The rest would replace the
+ * document under it, or load another into it: the File menu's New, Open,
+ * Import (Add), Import Diagram Steps and Detect CP from Image, and Fold's
+ * Import CP, Start from Edit's Folded Figure, Send to Edit and Send to Diagram.
+ * Fold's Draw Pattern would open its window on the sequence the dialog covers.
+ * So are the Edit menu's clipboard, Delete and selection verbs, which act on
+ * what is selected behind the dialog.
+ * The examples and Fold's samples are held by their prefix
+ * ({@link HELD_BEHIND_MODAL_PREFIXES}). A key stops at the dialog
+ * (`handleAppKeyDown`), but a menu reaches {@link handleMenuAction} with no key
+ * to stop — so the native menu ran every one of these behind any modal. A file
+ * opened from the Finder is refused for the same reason (`useTauriOpenedFiles`).
+ *
+ * Only these. Settings, About and the exports open over a dialog on purpose;
+ * `App.tsx` stacks the modals for it.
+ *
+ * Undo and Redo go to the dialog's own history instead, when the dialog on top
+ * keeps one ({@link MODAL_HISTORY_VERBS}). A dialog that answers the menus
+ * itself is asked before this list is ({@link runOnDialog}).
+ */
+const HELD_BEHIND_MODAL_ACTIONS: ReadonlySet<MenuActionId> = new Set<MenuActionId>([
+  'edit.undo',
+  'edit.redo',
+  ...(Object.keys(VIEW_PANEL_ACTIONS) as MenuActionId[]),
+  'cp.analyzeReferences',
+  'file.new',
+  'file.open',
+  'file.importAdd',
+  'file.importDiagramSteps',
+  'file.detectCpImage',
+  'fold.draw-pattern',
+  'fold.import-cp',
+  'fold.start-from-edit-folded-figure',
+  'fold.send-to-edit',
+  'fold.send-to-diagram',
+  'fold.send-path-to-diagram',
+  'edit.cut',
+  'edit.copy',
+  'edit.paste',
+  'edit.delete',
+  'edit.selectAll',
+  'edit.deselectAll',
+  'edit.selectByIndex',
+]);
+
+/**
+ * The held actions named by a prefix: the examples, whose ids carry the example
+ * outside the static union, and Fold's samples, so a sample added later is
+ * held without a line here.
+ */
+const HELD_BEHIND_MODAL_PREFIXES: readonly string[] = [OPEN_EXAMPLE_PREFIX, 'fold.import-sample-'];
+
+/**
+ * The held actions that a dialog with a history of its own takes instead
+ * (`registerModalHistory`): Undo and Redo, on that history, while it is the
+ * dialog on top. Keys inside the dialog come here too
+ * (`handleDialogShortcutKeyDown`), so a key and the menu bar's Undo take one
+ * route. With no history registered they stay held, like the rest.
+ */
+const MODAL_HISTORY_VERBS: Partial<Record<MenuActionId, ModalHistoryVerb>> = {
+  'edit.undo': 'undo',
+  'edit.redo': 'redo',
+};
+
 export function isMenuActionId(id: string): id is MenuActionId {
   return (MENU_ACTION_IDS as readonly string[]).includes(id);
+}
+
+function isHeldBehindModal(id: string): boolean {
+  const held =
+    HELD_BEHIND_MODAL_PREFIXES.some((prefix) => id.startsWith(prefix)) ||
+    (isMenuActionId(id) && HELD_BEHIND_MODAL_ACTIONS.has(id));
+  return held && isShortcutBarrierOpen();
+}
+
+/**
+ * What a held action does instead: Undo or Redo on the dialog's own history.
+ * True when that took a step. False for every other held action, and for Undo
+ * and Redo with no history registered or nothing left in it.
+ */
+function runInsteadBehindModal(id: string): boolean {
+  const verb = isMenuActionId(id) ? MODAL_HISTORY_VERBS[id] : undefined;
+  return verb !== undefined && runModalHistory(verb);
+}
+
+/** The app's own commands, which run over a dialog that answers the menus: Save, Print, Settings, About. */
+const APP_ACTIONS: ReadonlySet<MenuActionId> = new Set<MenuActionId>([
+  'app.about',
+  'app.quit',
+  'file.save',
+  'file.saveAs',
+  'file.saveCopy',
+  'file.printDiagram',
+  'file.settings',
+  'help.about',
+  'help.checkForUpdates',
+]);
+
+/** The app's own by a prefix: every export. */
+const APP_ACTION_PREFIXES: readonly string[] = ['file.export', 'fold.export'];
+
+/**
+ * A command with a dialog open that answers the menus itself
+ * (`registerModalShortcuts`): whether it ran there. `dialog` is that one while
+ * it is on top, and null with another over it, which runs nothing of it. False
+ * for one it refuses, and for one that is neither its own nor the app's, which
+ * goes nowhere: the workspace behind would act on it. Null leaves the app's own
+ * to run.
+ */
+function runOnDialog(id: string, dialog: ModalShortcuts | null): Promise<boolean> | null {
+  if (!isMenuActionId(id)) return Promise.resolve(false);
+  if (MODAL_HISTORY_VERBS[id]) return Promise.resolve(runInsteadBehindModal(id));
+  const ran = dialog?.command(id);
+  if (ran) return ran;
+  const appsOwn =
+    APP_ACTIONS.has(id) || APP_ACTION_PREFIXES.some((prefix) => id.startsWith(prefix));
+  return appsOwn ? null : Promise.resolve(false);
 }
 
 /**
@@ -484,7 +557,54 @@ export function isMenuActionId(id: string): id is MenuActionId {
  */
 export const CP_EXACT_SOLVE_REQUEST_EVENT = 'ori-studio:cp-exact-solve';
 
-const OPEN_EXAMPLE_PREFIX = 'file.openExample:';
+/** Open the Diagram's export window: where it was left, or on the `tab` the verb names. */
+function openDiagramExport(tab?: DiagramExportTab): void {
+  const { diagramLoadId: loadId } = useWorkspaceStore.getState();
+  useDiagramExportUiStore.getState().open({ returnFocus: dialogOpener(), loadId, tab });
+}
+
+/** Is Edit's crease pattern what the Edit menu acts on now? */
+function isCreasePatternEdited(workspace: WorkspaceCommands): boolean {
+  return (
+    workspace.activeEditingContext === 'crease-pattern' && workspace.oristudioCpDocument !== null
+  );
+}
+
+/** The pattern open in Edit, for the commands every crease-pattern editor has. */
+function editCommandEditor(workspace: WorkspaceCommands): CpCommandEditor {
+  return {
+    getState: () => ({
+      document: workspace.oristudioCpDocument,
+      selection: workspace.oristudioCpSelection,
+    }),
+    runCommand: (...args) => workspace.executeOristudioCpCommand(...args),
+    setSelection: (selection) => workspace.setOristudioCpSelection(selection),
+    clearSelection: () => workspace.clearOristudioCpSelection(),
+    transformSelection: (transform) => workspace.transformOristudioCpSelection(transform),
+  };
+}
+
+/** Edit's screen, which is asked through the store: its panel arms the tool or opens the surface. */
+function editCommandScreen(workspace: WorkspaceCommands): CpCommandScreen {
+  return {
+    pickTool: (operationId) => {
+      workspace.requestOristudioCpAction(operationId);
+      return true;
+    },
+    openSurface: (surface) => {
+      workspace.requestOristudioCpSurface(surface);
+      return true;
+    },
+    copy: () => {
+      workspace.copySelection();
+      return true;
+    },
+    paste: async () => {
+      await workspace.pasteClipboard();
+      return true;
+    },
+  };
+}
 
 export function createMenuActionHandler(deps: MenuActionDependencies) {
   const showWorkspace = () => (deps.showWorkspace ?? showActiveWorkspace)();
@@ -527,6 +647,8 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
           return deps.workspace.saveProject(deps.fileService);
         case 'saveProjectAs':
           return deps.workspace.saveProjectAs(deps.fileService);
+        case 'saveProjectCopy':
+          return deps.workspace.saveProjectCopy(deps.fileService);
         case 'exportV5':
           return deps.workspace.exportV5(deps.fileService);
         case 'exportV4':
@@ -553,58 +675,14 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
       return unhandled;
     }
 
-    const cpOperation = CP_OPERATION_ACTIONS[id];
-    if (cpOperation) {
-      return deps.workspace.executeOristudioCpCommand(cpOperation);
-    }
-
-    const cpSelectedLineOperation = CP_SELECTED_LINE_ACTIONS[id];
-    if (cpSelectedLineOperation) {
-      const lineIds = deps.workspace.oristudioCpSelection.lines;
-      if (lineIds.length === 0) return false;
-      const operation =
-        typeof cpSelectedLineOperation === 'string'
-          ? cpSelectedLineOperation
-          : cpSelectedLineOperation.operation;
-      const extra =
-        typeof cpSelectedLineOperation === 'string' ? {} : cpSelectedLineOperation.payload;
-      return deps.workspace.executeOristudioCpCommand(operation, {
-        line_ids: lineIds,
-        ...extra,
-      });
-    }
-
-    const cpContextOperation = CP_CONTEXT_ACTIONS[id];
-    if (cpContextOperation) {
-      const selection = deps.workspace.oristudioCpSelection;
-      if (
-        (cpContextOperation === 'ReplaceLineTypeSelect' ||
-          cpContextOperation === 'DeleteLineTypeSelect' ||
-          cpContextOperation === 'FixInaccurate') &&
-        selection.lines.length === 0
-      ) {
-        return false;
-      }
-      if (
-        cpContextOperation === 'CircleChangeColor' &&
-        selection.lines.length === 0 &&
-        selection.circles.length === 0
-      ) {
-        return false;
-      }
-      deps.workspace.requestOristudioCpAction(cpContextOperation);
-      return true;
-    }
-
-    const cpSurfaceKind = CP_SURFACE_ACTIONS[id];
-    if (cpSurfaceKind) {
-      deps.workspace.requestOristudioCpSurface(cpSurfaceKind);
-      return true;
-    }
-
-    const cpSelectionTransform = CP_SELECTION_TRANSFORM_ACTIONS[id];
-    if (cpSelectionTransform) {
-      return deps.workspace.transformOristudioCpSelection(cpSelectionTransform);
+    // The Edit menu's own verbs belong to whichever workspace is being edited.
+    if (!id.startsWith('edit.') || isCreasePatternEdited(deps.workspace)) {
+      const ran = runCpMenuCommand(
+        id,
+        editCommandEditor(deps.workspace),
+        editCommandScreen(deps.workspace)
+      );
+      if (ran) return ran;
     }
 
     const foldVerb = FOLD_SEQUENCE_ACTIONS[id];
@@ -621,7 +699,7 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
 
     const foldIo = FOLD_IO_ACTIONS[id];
     if (foldIo) {
-      return (await loadFold()).runFoldIoCommand(foldIo, deps.fileService);
+      return (await loadFold()).runFoldIoCommand(foldIo);
     }
 
     const toDiagram = FOLD_TO_DIAGRAM_ACTIONS[id];
@@ -642,10 +720,15 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
         window.dispatchEvent(new CustomEvent('ori-studio:detect-cp-image'));
         return true;
       case 'file.importDiagramSteps':
-        (await import('../diagram/import/importDialogStore')).useImportDialogStore.getState().open();
+        (await import('../diagram/import/importDialogStore')).useImportDialogStore
+          .getState()
+          .open();
         return true;
       case 'file.exportDiagram':
-        useDiagramExportUiStore.getState().open(focusedElement(), useWorkspaceStore.getState().diagramLoadId);
+        openDiagramExport();
+        return true;
+      case 'file.exportDiagramVideo':
+        openDiagramExport('video');
         return true;
       case 'file.printDiagram':
         // Its pages, as the PDF prints them, through the runtime's print dialog.
@@ -657,13 +740,18 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
         return true;
       case 'edit.undo':
         // Every undo path — chords, the menu bar, the native menu, the phone
-        // pills — reaches this arm, so this is where an open canvas edit ends
-        // first: a text session commits (and the step then undoes it), and a
-        // pointer bracket mid-drag aborts so its later commit records nothing.
+        // pills — reaches this arm. A tool holding work of its own between
+        // clicks (Fold's Collapse) steps through that first, before anything
+        // here can end or drop it. Otherwise this is where an open canvas
+        // edit ends first: a text session commits (and the step then undoes
+        // it), and a pointer bracket mid-drag aborts so its later commit
+        // records nothing.
+        if (runToolHistory(deps.workspace.activeEditingContext, 'undo')) return true;
         endOpenCanvasSessions('history');
         await deps.workspace.undo();
         return true;
       case 'edit.redo':
+        if (runToolHistory(deps.workspace.activeEditingContext, 'redo')) return true;
         endOpenCanvasSessions('history');
         await deps.workspace.redo();
         return true;
@@ -682,17 +770,22 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
         if (deps.workspace.activeEditingContext === 'diagram') {
           const stepId = deps.workspace.diagramSelectedStepId;
           if (stepId === null) return false;
-          // Annotate deletes the selected annotation, and only that: the step
-          // it is drawn on is not what the key was pressed at. In Edit Path,
-          // the node selected on it, while there is one.
+          // Annotate deletes the selected annotations, and only those: the step
+          // they are drawn on is not what the key was pressed at. In Edit Path,
+          // the node selected on one, while there is one.
           if (isDiagramAnnotating(deps.workspace)) {
-            const annotationId = deps.workspace.diagramSelectedAnnotationId;
-            if (annotationId === null) return false;
-            // The Step pane's Delete or Delete Node, by the same edit (`annotationActions.ts`).
-            const edit = deleteKeyEdit(annotationId, selectedDiagramPathNode(deps.workspace));
+            const ids = selectedDiagramAnnotations(deps.workspace).map(({ id }) => id);
+            if (ids.length === 0) return false;
+            // The Layers pane's Delete or Delete Node, by the same edit (`annotationActions.ts`).
+            const edit = deleteKeyEdit(ids, selectedDiagramPathNode(deps.workspace));
             return applyAnnotationEdit(deps.workspace, stepId, edit);
           }
-          return deps.workspace.confirmDeleteDiagramSteps([stepId]);
+          // Every entry selected: several are asked about together, as the
+          // batch menu's Delete asks, and go as one undo step.
+          const selected = deps.workspace.diagramSelectedStepIds;
+          return deps.workspace.confirmDeleteDiagramSteps(
+            selected.length > 1 ? selected : [stepId]
+          );
         }
         // *What* to delete is the design kind's answer, asked once. *How* stays
         // here, because each kind's delete is a different store action — but the
@@ -702,78 +795,31 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
         if (kind?.deletableTarget) {
           const target = kind.deletableTarget(activeDesignTab(deps.workspace));
           // A design context owns Delete whether or not it has a target: falling
-          // through to the crease-pattern branch would delete creases from under
-          // a tree pane that simply had nothing selected.
+          // through would delete tree parts from under a pane that simply had
+          // nothing selected.
           if (target === null) return false;
           if (kind.id === 'box-pleat') return deps.workspace.deleteOristudioBpTreeNode(target);
           if (kind.id === 'explori') return deps.workspace.deleteExploriNode(target);
           return false;
         }
-        if (
-          deps.workspace.activeEditingContext === 'crease-pattern' &&
-          deps.workspace.oristudioCpDocument
-        ) {
-          const lineIds = deps.workspace.oristudioCpSelection.lines;
-          const circleIds = deps.workspace.oristudioCpSelection.circles;
-          const points = selectedCpDeletePoints(
-            deps.workspace.oristudioCpSelection,
-            deps.workspace.oristudioCpDocument
-          );
-          if (lineIds.length === 0 && circleIds.length === 0 && points.length === 0) return false;
-          let succeeded = false;
-          // Lines and circles go in one command so a mixed selection produces a
-          // single history entry. Oriedita has no circle selection at all, so this
-          // is an Ori Studio addition rather than ported behavior.
-          if (lineIds.length > 0 || circleIds.length > 0) {
-            succeeded = await deps.workspace.executeOristudioCpCommand('LineSegmentDelete', {
-              line_ids: lineIds,
-              circle_ids: circleIds,
-            });
-          }
-          for (const point of points) {
-            succeeded =
-              (await deps.workspace.executeOristudioCpCommand('DeletePoint', {
-                points: [point],
-                // Not the snap radius, and it must never become it: these are the
-                // exact stored coordinates of an already-selected point, so this
-                // only has to cover float noise. At the user's snap radius a wide
-                // setting would delete a *neighbouring* point instead.
-                selection_distance: 1,
-              })) || succeeded;
-          }
-          return succeeded;
-        } else {
-          await deps.workspace.deleteSelection();
-          return true;
-        }
+        await deps.workspace.deleteSelection();
+        return true;
       }
       case 'edit.selectAll':
-        if (
-          deps.workspace.activeEditingContext === 'crease-pattern' &&
-          deps.workspace.oristudioCpDocument
-        ) {
-          const lineCount =
-            deps.workspace.oristudioCpDocument?.document.crease_pattern.line_segments.length ?? 0;
-          deps.workspace.setOristudioCpSelection({
-            lines: Array.from({ length: lineCount }, (_value, index) => index + 1),
-            points: [],
-            circles: [],
-            texts: [],
-            faces: [],
-          });
-        } else {
-          deps.workspace.selectAll();
+        // The Diagram owns Select All, as it owns Delete: every step and turn
+        // in the Steps view's grid (D1), and every mark of the step open in
+        // Annotate. The Pages view and Pose show one step, and select no more.
+        if (deps.workspace.activeEditingContext === 'diagram') {
+          const { workspace } = deps;
+          if (canSelectAllDiagramSteps(workspace)) workspace.selectAllDiagramSteps();
+          else if (canSelectAllDiagramMarks(workspace))
+            countMarksSelected('all', workspace.selectAllDiagramAnnotations);
+          return true;
         }
+        deps.workspace.selectAll();
         return true;
       case 'edit.deselectAll':
-        if (
-          deps.workspace.activeEditingContext === 'crease-pattern' &&
-          deps.workspace.oristudioCpDocument
-        ) {
-          deps.workspace.clearOristudioCpSelection();
-        } else {
-          deps.workspace.selectNone();
-        }
+        deps.workspace.selectNone();
         return true;
       case 'edit.selectByIndex':
         deps.selectByIndex?.();
@@ -899,15 +945,6 @@ export function createMenuActionHandler(deps: MenuActionDependencies) {
       case 'cp.build':
         await deps.workspace.buildCreasePattern();
         return true;
-      case 'cp.deleteSelectedLines': {
-        const lineIds = deps.workspace.oristudioCpSelection.lines;
-        if (lineIds.length === 0) return false;
-        return deps.workspace.executeOristudioCpCommand('LineSegmentDelete', {
-          line_ids: lineIds,
-        });
-      }
-      case 'cp.organizeCircles':
-        return deps.workspace.executeOristudioCpCommand('OrganizeCircles');
       // Whether there is anything to solve is `cp.exactSolve`'s capability, and
       // it is checked at the top of this handler like every other action's. The
       // listener (`useCpRegionSolve`) must still refuse a request that resolves
@@ -958,16 +995,34 @@ function analyticsCommandGroup(id: string): string {
   return id.split(/[.:]/, 1)[0] || 'other';
 }
 
+/** Counted per window, not sent per press: Undo alone was tens of thousands a week (`analytics/countedUses.ts`). */
+function trackCommandInvoked(id: string): void {
+  trackCountedUse('command invoked', {
+    command_id: analyticsCommandId(id),
+    command_group: analyticsCommandGroup(id),
+  });
+}
+
 export function handleMenuAction(id: string): Promise<boolean> {
+  const onDialog = hasModalShortcuts() ? runOnDialog(id, topModalShortcuts()) : null;
+  if (onDialog) {
+    // After it ran: a command the dialog refuses is not counted, as a held one is not.
+    return onDialog.then((ran) => {
+      if (ran) trackCommandInvoked(id);
+      return ran;
+    });
+  }
+  if (isHeldBehindModal(id)) {
+    // Before the event: an action a modal held back did nothing to count. A
+    // step on the dialog's own history is an Undo or Redo like any other.
+    const ran = runInsteadBehindModal(id);
+    if (ran) trackCommandInvoked(id);
+    return Promise.resolve(ran);
+  }
   // The chokepoint for menu bar / command palette / keyboard-mapped actions.
   // Capturing intent here covers most of the app with one event. Only recognized
   // ids are recorded, so stray dispatches don't create phantom commands.
-  if (isMenuActionId(id) || id.startsWith(OPEN_EXAMPLE_PREFIX)) {
-    track('command invoked', {
-      command_id: analyticsCommandId(id),
-      command_group: analyticsCommandGroup(id),
-    });
-  }
+  if (isMenuActionId(id) || id.startsWith(OPEN_EXAMPLE_PREFIX)) trackCommandInvoked(id);
   return createMenuActionHandler({
     workspace: useWorkspaceStore.getState(),
     layout: useLayoutStore.getState(),

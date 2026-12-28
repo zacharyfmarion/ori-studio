@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { flatSquareLandmarks, flatSquareScene } from '../../canvas/foldCanvas.fixtures';
-import { foldPickIndex, resolveFoldPick, type FoldPick, type FoldPickIndex } from '../../canvas/foldPicking';
+import {
+  foldPickIndex,
+  resolveFoldPick,
+  type FoldPick,
+  type FoldPickIndex,
+} from '../../canvas/foldPicking';
 import type { FoldTuckAnalysis, FoldTuckTarget } from '../../engine/foldEngineCrimpTuckWire';
 import {
   buildTuckStep,
@@ -20,7 +25,11 @@ function free(index: FoldPickIndex, x: number, y: number): FoldPick {
   return pick;
 }
 
-const target = (face: number, feasible: boolean | null): FoldTuckTarget => ({ face, at: [face / 10, 0.5], feasible });
+const target = (face: number, feasible: boolean | null): FoldTuckTarget => ({
+  face,
+  at: [face / 10, 0.5],
+  feasible,
+});
 
 function analysis(targets: FoldTuckTarget[]): FoldTuckAnalysis {
   return {
@@ -49,7 +58,12 @@ describe('the tuck’s step', () => {
     };
     const unaimed = buildTuckStep(intent, index);
     if (unaimed.status !== 'built') throw new Error(unaimed.status);
-    expect(unaimed.op).toMatchObject({ kind: 'tuck', direction: 'mountain', target: TUCK_TARGET_UNASKED, line: { via: 'free' } });
+    expect(unaimed.op).toMatchObject({
+      kind: 'tuck',
+      direction: 'mountain',
+      target: TUCK_TARGET_UNASKED,
+      line: { via: 'free' },
+    });
     expect(unaimed.choices).toBeUndefined();
     const order = { faces: [[0.1, 0.1] as [number, number]], orders: [] };
     const aimed = buildTuckStep({ ...intent, target: [0.3, 0.2], completion: order }, index);
@@ -57,7 +71,9 @@ describe('the tuck’s step', () => {
     expect(aimed.op).toMatchObject({ kind: 'tuck', target: [0.3, 0.2] });
     expect(aimed.choices).toEqual({ completion: order });
     // Unlocated until both clicks are in.
-    expect(buildTuckStep({ ...intent, picks: intent.picks.slice(0, 1) }, index)).toEqual({ status: 'unlocated' });
+    expect(buildTuckStep({ ...intent, picks: intent.picks.slice(0, 1) }, index)).toEqual({
+      status: 'unlocated',
+    });
   });
 
   it('offers only the layers that take the tuck — those found to, then those left undecided — never the rest', () => {

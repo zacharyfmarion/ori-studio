@@ -14,7 +14,8 @@ vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: opener.openUrl }));
 const monitoring = vi.hoisted(() => ({ reportError: vi.fn() }));
 vi.mock('../monitoring', () => ({ reportError: monitoring.reportError }));
 
-const { interceptExternalLinkClick, isExternalUrl, openExternalUrl } = await import('./externalUrl');
+const { interceptExternalLinkClick, isExternalUrl, openExternalUrl } =
+  await import('./externalUrl');
 
 const TAURI_KEY = '__TAURI_INTERNALS__';
 const host = globalThis as unknown as Record<string, unknown>;

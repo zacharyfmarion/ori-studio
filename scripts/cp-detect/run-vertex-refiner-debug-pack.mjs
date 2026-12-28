@@ -98,7 +98,11 @@ async function main() {
     samples: rows,
     browser_errors: browserErrors,
   };
-  await writeFile(resolve(outDir, 'run_manifest.json'), `${JSON.stringify(runManifest, null, 2)}\n`, 'utf8');
+  await writeFile(
+    resolve(outDir, 'run_manifest.json'),
+    `${JSON.stringify(runManifest, null, 2)}\n`,
+    'utf8'
+  );
   if (browserErrors.length > 0) {
     process.stderr.write(`browser errors:\n${browserErrors.join('\n')}\n`);
   }
@@ -193,7 +197,7 @@ function paperFrameFromMetadataFrame(frame) {
       Math.min(...points.map((point) => point.x)),
       Math.min(...points.map((point) => point.y)),
       Math.max(...points.map((point) => point.x)),
-      Math.max(...points.map((point) => point.y)),
+      Math.max(...points.map((point) => point.y))
     );
   }
   if (typeof frame === 'object') {
@@ -201,7 +205,7 @@ function paperFrameFromMetadataFrame(frame) {
       Number(frame.x_min),
       Number(frame.y_min),
       Number(frame.x_max),
-      Number(frame.y_max),
+      Number(frame.y_max)
     );
   }
   return null;
@@ -222,7 +226,10 @@ function refinerOptions(options) {
   return Object.fromEntries(
     [
       ['vertexRefinerProposalCap', numberOption(options.vertexRefinerProposalCap)],
-      ['vertexRefinerProposalMode', options.vertexRefinerProposalMode ?? DEFAULT_VERTEX_REFINER_PROPOSAL_MODE],
+      [
+        'vertexRefinerProposalMode',
+        options.vertexRefinerProposalMode ?? DEFAULT_VERTEX_REFINER_PROPOSAL_MODE,
+      ],
       [
         'vertexRefinerDenseRegionJunctionThreshold',
         numberOption(options.vertexRefinerDenseRegionJunctionThreshold) ??
@@ -240,14 +247,26 @@ function refinerOptions(options) {
       ],
       ['vertexRefinerGridStridePx', numberOption(options.vertexRefinerGridStridePx)],
       ['vertexRefinerHeatmapThreshold', numberOption(options.vertexRefinerHeatmapThreshold)],
-      ['vertexRefinerBoundaryHeatmapThreshold', numberOption(options.vertexRefinerBoundaryHeatmapThreshold)],
+      [
+        'vertexRefinerBoundaryHeatmapThreshold',
+        numberOption(options.vertexRefinerBoundaryHeatmapThreshold),
+      ],
       ['vertexRefinerNmsRadiusPx', numberOption(options.vertexRefinerNmsRadiusPx)],
       ['vertexRefinerMergeRadiusPx', numberOption(options.vertexRefinerMergeRadiusPx)],
-      ['vertexRefinerBoundaryMergeRadiusPx', numberOption(options.vertexRefinerBoundaryMergeRadiusPx)],
+      [
+        'vertexRefinerBoundaryMergeRadiusPx',
+        numberOption(options.vertexRefinerBoundaryMergeRadiusPx),
+      ],
       ['vertexRefinerMinSupport', numberOption(options.vertexRefinerMinSupport)],
       ['vertexRefinerMinSupportFraction', numberOption(options.vertexRefinerMinSupportFraction)],
-      ['vertexRefinerSplitSameCropConflicts', booleanOption(options.vertexRefinerSplitSameCropConflicts)],
-      ['vertexRefinerSplitMinSupportFraction', numberOption(options.vertexRefinerSplitMinSupportFraction)],
+      [
+        'vertexRefinerSplitSameCropConflicts',
+        booleanOption(options.vertexRefinerSplitSameCropConflicts),
+      ],
+      [
+        'vertexRefinerSplitMinSupportFraction',
+        numberOption(options.vertexRefinerSplitMinSupportFraction),
+      ],
       ['executionProvider', options.executionProvider],
     ].filter(([, value]) => value !== undefined && value !== null)
   );

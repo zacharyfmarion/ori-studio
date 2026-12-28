@@ -16,8 +16,9 @@
  * starts on its left) — or, where its picture prints wider than its box
  * (`PackStep.drawnWidth`), as far in as lets the picture start there. Five
  * things the prototype never met are decided here:
- * a fixed even band count on a left page that hands over at its spine takes
- * the odd count either side that packs larger (Decision 7); a fixed count past
+ * a fixed even band count on a page that hands the lane on
+ * ({@link FlowPageInput.handsOver}) takes the odd count either side that packs
+ * larger (Decision 7); a fixed count past
  * the page's steps is held to them; Prefer three bands weighs only in Auto; a
  * step stands in a bend only with a real step after it, never before only a
  * short last page's stand-ins; and a page no plan fits even at the least scale
@@ -83,7 +84,12 @@ export const PREFERRED_BANDS = 3;
  * bendStep × steps in bends − unevenness × σ(band fills) − steadiness ×
  * |ln(k / kPrev)|`, the first and last scaled by their page settings.
  */
-export const PACKING_SCORE = { preferBands: 0.4, bendStep: 0.025, unevenness: 0.6, steadiness: 1.5 } as const;
+export const PACKING_SCORE = {
+  preferBands: 0.4,
+  bendStep: 0.025,
+  unevenness: 0.6,
+  steadiness: 1.5,
+} as const;
 /** Two scores this near are a tie, which keeps the plan found first. */
 export const SCORE_TIE = 1e-9;
 /** What the search's bounds leave for rounding, so that a plan they pass over could never have won. */
@@ -119,8 +125,27 @@ export interface PackStep {
   marks?: { width: number; height: number };
   /** Its number as set, mm wide: its box is never narrower. */
   numberWidth: number;
+  /**
+   * Where its number goes by its drawing (`DiagramPageSetup.stepNumbers`
+   * `'ink'`, `stepNumberPlace.ts`), from its picture's top left at its
+   * reference scale, mm: its left edge (`x`) and the ink it stands over
+   * (`contact`), which the page scale carries with the picture; how far its
+   * baseline stands over that ink (`over`, the gap) and its figures over its
+   * baseline (`above`), which no page scale changes. Its box then holds the
+   * number where it goes, picture, number and caption together. Absent, the
+   * number stands in the fixed room over its picture ({@link NUMBER_ROOM_MM}).
+   */
+  numberAt?: { x: number; contact: number; over: number; above: number };
+  /**
+   * It has no number over its picture: the diagram shows its numbers before
+   * their captions or hides them (`DiagramPageSetup.stepNumberDisplay`). Its box
+   * keeps no room for one, and {@link numberWidth} is 0.
+   */
+  noNumber?: true;
   /** Its caption, set by the page's text setter. */
   text: string;
+  /** The run-in its caption starts with: its number, bold, where the numbers go before their captions. */
+  runIn?: string;
   /**
    * Its caption's measure, pinned by hand (`DiagramStepPlace.textWidth`), mm:
    * its caption is set at this at every scale, and its box is at least this
@@ -153,7 +178,10 @@ export interface FlowPageInput {
   area: PackRect;
   /** Its bands stack from the foot: a right page the lane comes into at its spine. */
   up: boolean;
-  /** It hands over at its spine, so it takes an odd number of bands and its last band ends there. */
+  /**
+   * The lane leaves it for the next page at its right edge — over the spine from a left page, round the leaf's edge
+   * from a right page (`handsLaneOn` in `flowLane.ts`) — so it takes an odd number of bands and its last band ends there.
+   */
   handsOver: boolean;
   settings: FlowPackingSettings;
   /** The page before's scale, which steadiness holds this one's to; null on the first page. */
@@ -166,8 +194,15 @@ export interface PackedStep {
   box: PackRect;
   /** Its picture at the page scale, centred across the box under its number. */
   picture: PackRect;
-  /** Its number's baseline, at the box's left. */
+  /** Its number's baseline: at the box's left, or where its drawing puts it ({@link PackStep.numberAt}). */
   numberAt: { x: number; y: number };
+  /**
+   * How far under its box's top its picture stands, for its number, mm, where
+   * the number goes by its drawing ({@link PackStep.numberAt}) — none where it
+   * has no number over its picture ({@link PackStep.noNumber}); absent, the
+   * fixed {@link NUMBER_ROOM_MM}.
+   */
+  numberRoom?: number;
   /** Its caption: where its lines start, its first baseline, the measure it is set at, and its lines. */
   caption: { x: number; firstBaseline: number; widthMm: number; lines: SetLine[] };
   /** Its band, from 0 in reading order; a step in a bend, the band before that bend. */
@@ -221,7 +256,12 @@ export function packingArea(paper: PrintPaper, headMm: number, footMm: number): 
   const { widthMm, heightMm, marginMm } = paper;
   const top = headMm > 0 ? headMm + AREA_INSET_MM.top : 0;
   const bottom = footMm > 0 ? footMm + AREA_INSET_MM.bottom : 0;
-  return { x: marginMm, y: marginMm + top, w: widthMm - 2 * marginMm, h: heightMm - 2 * marginMm - top - bottom };
+  return {
+    x: marginMm,
+    y: marginMm + top,
+    w: widthMm - 2 * marginMm,
+    h: heightMm - 2 * marginMm - top - bottom,
+  };
 }
 
 /** The measure a caption is set at under a picture `pictureWidth` mm wide. */
@@ -244,28 +284,52 @@ export function captionWidthFor(pictureWidth: number): number {
 export function captionCentreWidth(boxWidth: number, pinned?: number): number {
   const room = boxWidth - PICTURE_SIDE_MM;
   const auto = captionWidthFor(room);
-  if (pinned === undefined || pinned <= CAPTION_WIDTH_MM.max || room <= CAPTION_WIDTH_MM.max) return auto;
+  if (pinned === undefined || pinned <= CAPTION_WIDTH_MM.max || room <= CAPTION_WIDTH_MM.max)
+    return auto;
   return Math.min(pinned, room);
 }
 
 /**
  * Where a step's parts go in its box: its number at the top left, its
- * picture centred across under it, and its caption, set at `captionWidth`,
- * centred across under the picture.
+ * picture centred across under it, `numberRoom` under the box's top, and its
+ * caption, set at `captionWidth`, centred across under the picture. A number
+ * placed by its drawing is placed from the picture (`stepNumberPlace.ts`).
  */
 export function stepPartsInBox(
   box: PackRect,
   picture: { w: number; h: number },
-  captionWidth: number
-): { picture: PackRect; numberAt: { x: number; y: number }; caption: { x: number; firstBaseline: number } } {
+  captionWidth: number,
+  numberRoom: number = NUMBER_ROOM_MM
+): {
+  picture: PackRect;
+  numberAt: { x: number; y: number };
+  caption: { x: number; firstBaseline: number };
+} {
   return {
-    picture: { x: box.x + (box.w - picture.w) / 2, y: box.y + NUMBER_ROOM_MM, w: picture.w, h: picture.h },
+    picture: {
+      x: box.x + (box.w - picture.w) / 2,
+      y: box.y + numberRoom,
+      w: picture.w,
+      h: picture.h,
+    },
     numberAt: { x: box.x, y: box.y + STEP_NUMBER_ASCENT_MM },
     caption: {
       x: box.x + (box.w - captionWidth) / 2,
-      firstBaseline: box.y + NUMBER_ROOM_MM + picture.h + CAPTION_TOP_MM + STEP_TEXT_SIZE_MM,
+      firstBaseline: box.y + numberRoom + picture.h + CAPTION_TOP_MM + STEP_TEXT_SIZE_MM,
     },
   };
+}
+
+/**
+ * The room a number placed by its drawing takes over its picture at page
+ * scale `k`, mm (`PackStep.numberAt`): none where it drops into the picture's
+ * own room.
+ */
+export function numberRoomAt(
+  numberAt: { contact: number; over: number; above: number },
+  k: number
+): number {
+  return Math.max(0, numberAt.over + numberAt.above - numberAt.contact * k);
 }
 
 /** The band counts a page tries, in order: each group packs on its own, and a later group wins only by packing larger. */
@@ -277,18 +341,26 @@ export interface BandGroup {
 
 /**
  * The band counts a page of `n` steps tries: Auto 1–3 for a page of up to
- * four, else 2–5, odd only on a page that hands over at its spine. A fixed
+ * four, else 2–5, odd only on a page that hands the lane on. A fixed
  * count is held to the steps; an even one on such a page tries the odd count
  * either side (Decision 7).
  */
-export function bandGroups(bands: FlowPackingSettings['flowBands'], n: number, handsOver: boolean): BandGroup[] {
+export function bandGroups(
+  bands: FlowPackingSettings['flowBands'],
+  n: number,
+  handsOver: boolean
+): BandGroup[] {
   if (bands === 'auto') {
-    const counts = (n <= 4 ? [1, 2, 3] : [2, 3, 4, 5]).filter((count) => count <= n && (!handsOver || count % 2 === 1));
+    const counts = (n <= 4 ? [1, 2, 3] : [2, 3, 4, 5]).filter(
+      (count) => count <= n && (!handsOver || count % 2 === 1)
+    );
     return [{ counts, prefer: true }];
   }
   const fixed = Math.max(1, Math.min(bands, n));
   if (!handsOver || fixed % 2 === 1) return [{ counts: [fixed], prefer: false }];
-  return [fixed - 1, fixed + 1].filter((count) => count >= 1 && count <= n).map((count) => ({ counts: [count], prefer: false }));
+  return [fixed - 1, fixed + 1]
+    .filter((count) => count >= 1 && count <= n)
+    .map((count) => ({ counts: [count], prefer: false }));
 }
 
 /** The best plan of a group, as found. */
@@ -303,10 +375,14 @@ interface Best {
 export function packFlowPage(input: FlowPageInput, setter: TextSetter): FlowPagePacking {
   const { steps, area, settings } = input;
   const real = steps.length;
-  const kPrev = input.kPrev !== null && Number.isFinite(input.kPrev) && input.kPrev > 0 ? input.kPrev : null;
+  const kPrev =
+    input.kPrev !== null && Number.isFinite(input.kPrev) && input.kPrev > 0 ? input.kPrev : null;
   const cap =
     kPrev !== null
-      ? Math.max(PAGE_SCALE.min, Math.min(PAGE_SCALE.max, kPrev * (1 + STEADY_GROWTH * (1 - settings.flowSteadiness))))
+      ? Math.max(
+          PAGE_SCALE.min,
+          Math.min(PAGE_SCALE.max, kPrev * (1 + STEADY_GROWTH * (1 - settings.flowSteadiness)))
+        )
       : PAGE_SCALE.max;
   if (real === 0) {
     return {
@@ -333,6 +409,10 @@ export function packFlowPage(input: FlowPageInput, setter: TextSetter): FlowPage
   const pinned = new Float64Array(n);
   // A picture's width as it prints where more than it packs at, or 0.
   const drawnW = new Float64Array(n);
+  // Where its number goes by its drawing, at its reference scale, or null for the fixed room.
+  const numberOf: (PackStep['numberAt'] | null)[] = new Array(n).fill(null);
+  // It has no number over its picture, and keeps no room for one.
+  const noNumber = new Uint8Array(n);
   for (let i = 0; i < n; i += 1) {
     const s = i % real;
     const step = steps[s]!;
@@ -345,20 +425,42 @@ export function packFlowPage(input: FlowPageInput, setter: TextSetter): FlowPage
     hGrow[i] = step.size.height - marksH;
     hFix[i] = marksH;
     least[i] = step.numberWidth;
+    numberOf[i] = step.numberAt ?? null;
+    noNumber[i] = step.noNumber ? 1 : 0;
     gapBefore[i] = i < real && step.turnsBefore ? PACKED_TURN_GUTTER_MM : STEP_GAP_MM;
-    pinned[i] = step.textWidth !== undefined && Number.isFinite(step.textWidth) && step.textWidth > 0 ? step.textWidth : 0;
-    drawnW[i] = step.drawnWidth !== undefined && Number.isFinite(step.drawnWidth) && step.drawnWidth > 0 ? step.drawnWidth : 0;
+    pinned[i] =
+      step.textWidth !== undefined && Number.isFinite(step.textWidth) && step.textWidth > 0
+        ? step.textWidth
+        : 0;
+    drawnW[i] =
+      step.drawnWidth !== undefined && Number.isFinite(step.drawnWidth) && step.drawnWidth > 0
+        ? step.drawnWidth
+        : 0;
   }
 
   // Each step's caption, set once per measure: its lines, and how many.
   const measures = CAPTION_WIDTH_MM.max - CAPTION_WIDTH_MM.min + 1;
   const lineCounts = new Int32Array(real * measures).fill(-1);
   const lineSets: (SetLine[] | undefined)[] = new Array(real * measures);
+  /** Step `s`'s caption at `measure`, after its run-in; null for none. */
+  const captionAt = (s: number, measure: number) => {
+    const { text, runIn } = steps[s]!;
+    return text.trim() === '' && !runIn
+      ? null
+      : setter.paragraph(
+          text,
+          measure,
+          STEP_TEXT_SIZE_MM,
+          Number.MAX_SAFE_INTEGER,
+          400,
+          'collapse',
+          runIn
+        );
+  };
   const setAt = (s: number, measure: number) => {
     const slot = s * measures + measure - CAPTION_WIDTH_MM.min;
     if (lineCounts[slot]! < 0) {
-      const text = steps[s]!.text;
-      const set = text.trim() === '' ? null : setter.paragraph(text, measure, STEP_TEXT_SIZE_MM, Number.MAX_SAFE_INTEGER);
+      const set = captionAt(s, measure);
       lineCounts[slot] = set ? set.lines.length : 0;
       lineSets[slot] = set ? set.lines : [];
     }
@@ -370,8 +472,7 @@ export function packFlowPage(input: FlowPageInput, setter: TextSetter): FlowPage
   const pinnedSet = (s: number): SetLine[] => {
     let lines = pinnedSets[s];
     if (!lines) {
-      const text = steps[s]!.text;
-      lines = text.trim() === '' ? [] : setter.paragraph(text, pinned[s]!, STEP_TEXT_SIZE_MM, Number.MAX_SAFE_INTEGER).lines;
+      lines = captionAt(s, pinned[s]!)?.lines ?? [];
       pinnedSets[s] = lines;
     }
     return lines;
@@ -384,14 +485,28 @@ export function packFlowPage(input: FlowPageInput, setter: TextSetter): FlowPage
   // than an automatic caption's least, so its box always holds it where it
   // centres it (`captionCentreWidth`).
   const captionNeeds = (i: number, pw: number) =>
-    pinned[i]! > 0 ? Math.max(pinned[i]! + PICTURE_SIDE_MM, CAPTION_WIDTH_MM.min) : captionWidthFor(pw);
+    pinned[i]! > 0
+      ? Math.max(pinned[i]! + PICTURE_SIDE_MM, CAPTION_WIDTH_MM.min)
+      : captionWidthFor(pw);
+  // The room over its picture its number takes: the fixed room, or where its drawing puts it; none with no number there.
+  const roomAt = (i: number, k: number) => {
+    const number = numberOf[i];
+    if (number) return numberRoomAt(number, k);
+    return noNumber[i] ? 0 : NUMBER_ROOM_MM;
+  };
   const widthAt = (i: number, k: number) => {
     const pw = pictureW(i, k);
-    return Math.max(pw + PICTURE_SIDE_MM, captionNeeds(i, pw), least[i]!);
+    const number = numberOf[i];
+    // A number by its drawing within its box, its picture centred: as far right of the middle as it reaches.
+    const numberW = number ? 2 * (number.x * k + steps[of[i]!]!.numberWidth) - pw : 0;
+    return Math.max(pw + PICTURE_SIDE_MM, captionNeeds(i, pw), least[i]!, numberW);
   };
   const heightAt = (i: number, k: number) => {
-    const lines = pinned[i]! > 0 ? pinnedSet(of[i]!).length : linesAt(i, captionWidthFor(pictureW(i, k)));
-    return NUMBER_ROOM_MM + pictureH(i, k) + (lines ? CAPTION_TOP_MM + lines * STEP_TEXT_LEADING_MM : 0);
+    const lines =
+      pinned[i]! > 0 ? pinnedSet(of[i]!).length : linesAt(i, captionWidthFor(pictureW(i, k)));
+    return (
+      roomAt(i, k) + pictureH(i, k) + (lines ? CAPTION_TOP_MM + lines * STEP_TEXT_LEADING_MM : 0)
+    );
   };
 
   // The plan being tried: each band's items [start, end), and the step in the bend after it (−1 for none).
@@ -615,9 +730,11 @@ export function packFlowPage(input: FlowPageInput, setter: TextSetter): FlowPage
     let best: Best | null = null;
     const preferWeight = group.prefer ? settings.flowPreferBands * PACKING_SCORE.preferBands : 0;
     // Whether a plan whose scale terms could reach `bound` might still beat the best, less its penalties.
-    const mayBeat = (bound: number, penalty: number) => !best || bound - penalty > best.score + SCORE_TIE - BOUND_SLACK;
+    const mayBeat = (bound: number, penalty: number) =>
+      !best || bound - penalty > best.score + SCORE_TIE - BOUND_SLACK;
     for (const B of group.counts) {
-      const penalty = () => preferWeight * Math.abs(B - PREFERRED_BANDS) + PACKING_SCORE.bendStep * seats;
+      const penalty = () =>
+        preferWeight * Math.abs(B - PREFERRED_BANDS) + PACKING_SCORE.bendStep * seats;
       eachPlan(
         B,
         () => {
@@ -743,10 +860,14 @@ export function packFlowPage(input: FlowPageInput, setter: TextSetter): FlowPage
     // stands at the area's left edge (Zach, 2026-10-15: step 1 starts "at the top left of the steps"), or as far
     // in as its picture needs to start there where it prints wider than its box, as much as the spare allows.
     let sum = 0;
-    for (let i = start[b]!; i < end[b]!; i += 1) sum = sum + widthAt(i, k) + (i === start[b]! ? 0 : gapBefore[i]!);
+    for (let i = start[b]!; i < end[b]!; i += 1)
+      sum = sum + widthAt(i, k) + (i === start[b]! ? 0 : gapBefore[i]!);
     const count = end[b]! - start[b]!;
     const spare = Math.max(0, avail - sum);
-    const lead = b === 0 ? Math.min(spare, Math.max(0, (drawnW[start[b]!]! - widthAt(start[b]!, k)) / 2)) : spare / count / 2;
+    const lead =
+      b === 0
+        ? Math.min(spare, Math.max(0, (drawnW[start[b]!]! - widthAt(start[b]!, k)) / 2))
+        : spare / count / 2;
     const space = b === 0 ? (spare - lead) / count : spare / count;
     let cursor = lead;
     for (let i = start[b]!; i < end[b]!; i += 1) {
@@ -763,7 +884,12 @@ export function packFlowPage(input: FlowPageInput, setter: TextSetter): FlowPage
       // In the bend, at the band's trailing end, centred between the two bands it joins.
       const w = widthAt(after, k);
       const mid = (top + bandH / 2 + (tops[b + 1]! + bandHs[b + 1]! / 2)) / 2;
-      placed[after] = { x: rtl ? area.x : area.x + area.w - w, y: mid - heightAt(after, k) / 2, band: b, bend: true };
+      placed[after] = {
+        x: rtl ? area.x : area.x + area.w - w,
+        y: mid - heightAt(after, k) / 2,
+        band: b,
+        bend: true,
+      };
     }
   }
 
@@ -773,13 +899,30 @@ export function packFlowPage(input: FlowPageInput, setter: TextSetter): FlowPage
     const pin = pinned[i]! > 0 ? pinned[i]! : null;
     const measure = pin ?? captionWidthFor(pw);
     const box = { x: at.x, y: at.y, w: widthAt(i, k), h: heightAt(i, k) };
-    const parts = stepPartsInBox(box, { w: pw, h: pictureH(i, k) }, pin === null ? measure : captionCentreWidth(box.w, pin));
+    const number = numberOf[i];
+    const room = roomAt(i, k);
+    const parts = stepPartsInBox(
+      box,
+      { w: pw, h: pictureH(i, k) },
+      pin === null ? measure : captionCentreWidth(box.w, pin),
+      room
+    );
     return {
       id: step.id,
       box,
       picture: parts.picture,
-      numberAt: parts.numberAt,
-      caption: { ...parts.caption, widthMm: measure, lines: pin === null ? lineSets[setAt(i, measure)]! : pinnedSet(i) },
+      numberAt: number
+        ? {
+            x: parts.picture.x + number.x * k,
+            y: parts.picture.y + number.contact * k - number.over,
+          }
+        : parts.numberAt,
+      ...(number || noNumber[i] ? { numberRoom: room } : {}),
+      caption: {
+        ...parts.caption,
+        widthMm: measure,
+        lines: pin === null ? lineSets[setAt(i, measure)]! : pinnedSet(i),
+      },
       band: at.band,
       bend: at.bend,
       rightToLeft: at.band % 2 === 1,

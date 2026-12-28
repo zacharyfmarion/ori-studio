@@ -80,7 +80,11 @@ const PULL: SimulatorToolDefinition = {
 /** Every tool, in rail order. */
 export const SIMULATOR_TOOLS: readonly SimulatorToolDefinition[] = [ORBIT, PIN, PULL];
 
-const BY_ID: Record<SimulatorToolId, SimulatorToolDefinition> = { orbit: ORBIT, pin: PIN, pull: PULL };
+const BY_ID: Record<SimulatorToolId, SimulatorToolDefinition> = {
+  orbit: ORBIT,
+  pin: PIN,
+  pull: PULL,
+};
 
 export function simulatorTool(id: SimulatorToolId): SimulatorToolDefinition {
   return BY_ID[id];

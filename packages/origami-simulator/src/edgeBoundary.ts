@@ -32,6 +32,13 @@ export interface EdgeBoundaryTopology {
    * for aux creases only; absent, the vertex rule is the whole answer.
    */
   auxEnds?: ArrayLike<number>;
+  /**
+   * Per edge, the crease an aux edge is a piece of, as `creaseRunAt` reads it
+   * (`creaseRuns.ts`): how far the crease goes on past either end, and which of
+   * the crease's ends retreat. A producer whose creases are cut into several
+   * edges states it; absent, each aux edge is a whole crease.
+   */
+  auxRuns?: ArrayLike<number>;
 }
 
 /** Bit set in an edge's flags when its first endpoint (`edgeIndices[2e]`) retreats. */
@@ -78,11 +85,7 @@ export function outlineVertexCounts(
  * the outline counts: only an aux crease's, and only where a border or fold
  * edge meets the vertex.
  */
-export function endpointOnBoundary(
-  counts: Uint16Array,
-  vertex: number,
-  code: number
-): boolean {
+export function endpointOnBoundary(counts: Uint16Array, vertex: number, code: number): boolean {
   if (code !== EDGE_CODE.aux) return false;
   return (counts[vertex] ?? 0) > 0;
 }
@@ -96,7 +99,10 @@ export function endpointOnBoundary(
  * `vertexCount` bounds the per-vertex table; absent, it is one past the
  * largest index the edges name.
  */
-export function edgeBoundaryFlags(topology: EdgeBoundaryTopology, vertexCount?: number): Uint8Array {
+export function edgeBoundaryFlags(
+  topology: EdgeBoundaryTopology,
+  vertexCount?: number
+): Uint8Array {
   const edgeCount = topology.edgeAssignments.length;
   let vertices = vertexCount ?? 0;
   if (vertexCount === undefined) {
@@ -193,7 +199,8 @@ export function auxEndsOnOutline(
       const dx = x - positions[a]!;
       const dy = y - positions[a + 1]!;
       const dz = z - positions[a + 2]!;
-      const t = lengthSq > 0 ? Math.min(1, Math.max(0, (dx * ex + dy * ey + dz * ez) / lengthSq)) : 0;
+      const t =
+        lengthSq > 0 ? Math.min(1, Math.max(0, (dx * ex + dy * ey + dz * ez) / lengthSq)) : 0;
       if (Math.hypot(dx - ex * t, dy - ey * t, dz - ez * t) <= tolerance) return true;
     }
     return false;

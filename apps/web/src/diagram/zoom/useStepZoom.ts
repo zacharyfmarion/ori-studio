@@ -55,7 +55,9 @@ export function useStepZoom(step: DiagramStep | null): {
   const diagram = useWorkspaceStore((state) => state.diagram);
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const stepId = step?.id ?? null;
-  const capturing = useWorkspaceStore((state) => stepId !== null && Object.hasOwn(state.diagramCaptures, stepId));
+  const capturing = useWorkspaceStore(
+    (state) => stepId !== null && Object.hasOwn(state.diagramCaptures, stepId)
+  );
   const [enlarging, setEnlarging] = useState(false);
   const [updating, setUpdating] = useState(false);
 
@@ -72,11 +74,17 @@ export function useStepZoom(step: DiagramStep | null): {
   }, [stepId]);
 
   const enlarged = useMemo(() => {
-    const state = diagram && stepId !== null ? enlargedState(diagram, stepId, { readOnly, busy: capturing || enlarging }) : null;
+    const state =
+      diagram && stepId !== null
+        ? enlargedState(diagram, stepId, { readOnly, busy: capturing || enlarging })
+        : null;
     return state ? buildEnlargedAction(state, { t, enlarge, unenlarge }) : null;
   }, [diagram, stepId, readOnly, capturing, enlarging, t, enlarge, unenlarge]);
 
-  const status = useMemo(() => (diagram && stepId !== null ? stepZoomStatus(diagram, stepId) : null), [diagram, stepId]);
+  const status = useMemo(
+    () => (diagram && stepId !== null ? stepZoomStatus(diagram, stepId) : null),
+    [diagram, stepId]
+  );
   const printed = usePrintedZoom(status ? stepId : null);
   const readout = useMemo(() => zoomReadout(printed), [printed]);
 
@@ -85,14 +93,20 @@ export function useStepZoom(step: DiagramStep | null): {
     if (areaStepId !== null) useWorkspaceStore.getState().selectDiagramStep(areaStepId);
   }, [areaStepId]);
 
-  const held = useMemo(() => (diagram && stepId !== null ? stepAreas(diagram, stepId) : null), [diagram, stepId]);
+  const held = useMemo(
+    () => (diagram && stepId !== null ? stepAreas(diagram, stepId) : null),
+    [diagram, stepId]
+  );
   const areas = useMemo(() => {
     if (!held) return null;
     const update = () => {
       setUpdating(true);
       void runEnlargedUpdate({ areaIds: held.areaIds }, t).finally(() => setUpdating(false));
     };
-    const updateAll = buildUpdateAllAction({ steps: held.steps, outOfDate: held.outOfDate.length, readOnly, updating }, { t, update });
+    const updateAll = buildUpdateAllAction(
+      { steps: held.steps, outOfDate: held.outOfDate.length, readOnly, updating },
+      { t, update }
+    );
     return {
       subtitle: areaSubtitle(t, held.steps),
       stale: outOfDateLine(t, held.outOfDate, i18n.language),

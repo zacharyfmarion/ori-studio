@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { isOpenLayerTarget } from '../keyboard/shortcutDispatcher';
 import { useTranslation } from 'react-i18next';
 import { CircleAlert, Ruler, X } from 'lucide-react';
 import {
@@ -9,9 +8,11 @@ import {
   resolveCommandDialog,
   useCommandDialogStore,
 } from '../store/commandDialogStore';
+import { listenForCommandDialogEscape } from './commandDialogEscape';
 import { CreaseExportDialog } from './CreaseExportDialog';
 import { Button } from './ui/Button';
 import { IconButton } from './ui/IconButton';
+import { useTabStaysInside } from './ui/useModalDialog';
 import styles from './CommandDialogModal.module.css';
 
 export function CommandDialogModal() {
@@ -22,6 +23,8 @@ export function CommandDialogModal() {
   const [optionChecked, setOptionChecked] = useState(false);
 
   useEffect(() => registerCommandDialogHost(), []);
+  const root = useRef<HTMLDivElement | null>(null);
+  useTabStaysInside(root);
 
   /**
    * The button a keyboard user lands on: the safe one. Cancel when confirming
@@ -63,17 +66,10 @@ export function CommandDialogModal() {
   }, [dialog]);
 
   useEffect(() => {
-    if (!dialog) return undefined;
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      // An open Select or menu in the dialog closes itself first.
-      if (isOpenLayerTarget(event.target)) return;
-      event.preventDefault();
-      cancelCommandDialog(dialog.id);
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
+    // The export dialog keeps its own Escape (`useCommandDialogEscape`): it stands down
+    // while the Layer order dialog it opened is up, whose Escape it is.
+    if (!dialog || dialog.type === 'crease-export') return undefined;
+    return listenForCommandDialogEscape(dialog.id);
   }, [dialog]);
 
   if (!dialog) return null;
@@ -81,7 +77,9 @@ export function CommandDialogModal() {
   const cancelLabel = dialog.cancelLabel ?? t('dialogs:common.cancel', 'Cancel');
 
   if (dialog.type === 'crease-export') {
-    return <CreaseExportDialog dialog={dialog} />;
+    // One instance per export: a dialog that replaces it (the store's one slot) unmounts
+    // it, which withdraws whatever it had asked.
+    return <CreaseExportDialog key={dialog.id} dialog={dialog} />;
   }
 
   if (dialog.type === 'confirm') {
@@ -89,6 +87,7 @@ export function CommandDialogModal() {
     const danger = dialog.tone === 'danger';
     return (
       <div
+        ref={root}
         role="dialog"
         aria-modal="true"
         aria-label={dialog.title}
@@ -96,13 +95,21 @@ export function CommandDialogModal() {
         data-shortcut-barrier=""
         onMouseDown={() => cancelCommandDialog(dialog.id)}
       >
-        <div role="document" className="simple-modal__document" onMouseDown={(event) => event.stopPropagation()}>
+        <div
+          role="document"
+          className="simple-modal__document"
+          onMouseDown={(event) => event.stopPropagation()}
+        >
           <header className="simple-modal__header">
             <span>
               <CircleAlert size={15} aria-hidden="true" />
               {dialog.title}
             </span>
-            <IconButton size="sm" aria-label={t('dialogs:common.closeNamed', 'Close {{name}}', { name: dialog.title })} onClick={() => cancelCommandDialog(dialog.id)}>
+            <IconButton
+              size="sm"
+              aria-label={t('dialogs:common.closeNamed', 'Close {{name}}', { name: dialog.title })}
+              onClick={() => cancelCommandDialog(dialog.id)}
+            >
               <X size={15} />
             </IconButton>
           </header>
@@ -137,6 +144,7 @@ export function CommandDialogModal() {
     const danger = dialog.tone === 'danger';
     return (
       <div
+        ref={root}
         role="dialog"
         aria-modal="true"
         aria-label={dialog.title}
@@ -144,13 +152,21 @@ export function CommandDialogModal() {
         data-shortcut-barrier=""
         onMouseDown={() => cancelCommandDialog(dialog.id)}
       >
-        <div role="document" className="simple-modal__document" onMouseDown={(event) => event.stopPropagation()}>
+        <div
+          role="document"
+          className="simple-modal__document"
+          onMouseDown={(event) => event.stopPropagation()}
+        >
           <header className="simple-modal__header">
             <span>
               <CircleAlert size={15} aria-hidden="true" />
               {dialog.title}
             </span>
-            <IconButton size="sm" aria-label={t('dialogs:common.closeNamed', 'Close {{name}}', { name: dialog.title })} onClick={() => cancelCommandDialog(dialog.id)}>
+            <IconButton
+              size="sm"
+              aria-label={t('dialogs:common.closeNamed', 'Close {{name}}', { name: dialog.title })}
+              onClick={() => cancelCommandDialog(dialog.id)}
+            >
               <X size={15} />
             </IconButton>
           </header>
@@ -191,6 +207,7 @@ export function CommandDialogModal() {
   if (dialog.type === 'choice') {
     return (
       <div
+        ref={root}
         role="dialog"
         aria-modal="true"
         aria-label={dialog.title}
@@ -198,13 +215,21 @@ export function CommandDialogModal() {
         data-shortcut-barrier=""
         onMouseDown={() => cancelCommandDialog(dialog.id)}
       >
-        <div role="document" className="simple-modal__document" onMouseDown={(event) => event.stopPropagation()}>
+        <div
+          role="document"
+          className="simple-modal__document"
+          onMouseDown={(event) => event.stopPropagation()}
+        >
           <header className="simple-modal__header">
             <span>
               <CircleAlert size={15} aria-hidden="true" />
               {dialog.title}
             </span>
-            <IconButton size="sm" aria-label={t('dialogs:common.closeNamed', 'Close {{name}}', { name: dialog.title })} onClick={() => cancelCommandDialog(dialog.id)}>
+            <IconButton
+              size="sm"
+              aria-label={t('dialogs:common.closeNamed', 'Close {{name}}', { name: dialog.title })}
+              onClick={() => cancelCommandDialog(dialog.id)}
+            >
               <X size={15} />
             </IconButton>
           </header>
@@ -227,7 +252,12 @@ export function CommandDialogModal() {
               ))}
             </div>
             <footer className="simple-modal__footer">
-              <Button ref={safeButton} size="sm" variant="ghost" onClick={() => cancelCommandDialog(dialog.id)}>
+              <Button
+                ref={safeButton}
+                size="sm"
+                variant="ghost"
+                onClick={() => cancelCommandDialog(dialog.id)}
+              >
                 {cancelLabel}
               </Button>
             </footer>
@@ -245,19 +275,28 @@ export function CommandDialogModal() {
 
   return (
     <div
+      ref={root}
       role="dialog"
       aria-modal="true"
       aria-label={dialog.title}
       className="simple-modal"
       onMouseDown={() => cancelCommandDialog(dialog.id)}
     >
-      <div role="document" className="simple-modal__document" onMouseDown={(event) => event.stopPropagation()}>
+      <div
+        role="document"
+        className="simple-modal__document"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
         <header className="simple-modal__header">
           <span>
             <Ruler size={15} aria-hidden="true" />
             {dialog.title}
           </span>
-          <IconButton size="sm" aria-label={`Close ${dialog.title}`} onClick={() => cancelCommandDialog(dialog.id)}>
+          <IconButton
+            size="sm"
+            aria-label={`Close ${dialog.title}`}
+            onClick={() => cancelCommandDialog(dialog.id)}
+          >
             <X size={15} />
           </IconButton>
         </header>
@@ -287,7 +326,9 @@ export function CommandDialogModal() {
           {dialog.meta && <div className="simple-modal__meta">{dialog.meta}</div>}
           {showError && (
             <div className="simple-modal__error" role="alert">
-              {t('dialogs:number.tooSmall', 'Enter a number greater than {{minimum}}.', { minimum })}
+              {t('dialogs:number.tooSmall', 'Enter a number greater than {{minimum}}.', {
+                minimum,
+              })}
             </div>
           )}
           <footer className="simple-modal__footer">

@@ -44,6 +44,12 @@ export const cpOverlayViewStore = {
     current = views;
     for (const listener of listeners) listener();
   },
+  /** Forget `views`, whose canvas is gone, unless a newer canvas has said where it looks. */
+  clear(views: CpOverlayViews): void {
+    if (current !== views) return;
+    current = null;
+    for (const listener of listeners) listener();
+  },
   subscribe(onChange: () => void): () => void {
     listeners.add(onChange);
     return () => {

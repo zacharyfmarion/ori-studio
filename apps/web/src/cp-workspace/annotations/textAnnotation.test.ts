@@ -121,9 +121,12 @@ describe('textBoxResizeUpdate', () => {
   it('makes a dragged height the floor too', () => {
     // The DOM box is sized by the floor, so a height written without it left
     // the rendered box at the old size while the frame shrank around it.
-    expect(
-      textBoxResizeUpdate({ center: { x: 1, y: 2 }, width: 3, height: 0.4 })
-    ).toEqual({ center: { x: 1, y: 2 }, width: 3, height: 0.4, minHeight: 0.4 });
+    expect(textBoxResizeUpdate({ center: { x: 1, y: 2 }, width: 3, height: 0.4 })).toEqual({
+      center: { x: 1, y: 2 },
+      width: 3,
+      height: 0.4,
+      minHeight: 0.4,
+    });
   });
 
   it('passes a move or rotation through untouched', () => {
@@ -172,7 +175,9 @@ describe('validateTextAnnotation', () => {
 
   it('rejects entries missing a doc or the text kind', () => {
     expect(validateTextAnnotation({ kind: 'image' })).toBeNull();
-    expect(validateTextAnnotation({ kind: 'text', center: { x: 0, y: 0 }, width: 1, height: 1 })).toBeNull();
+    expect(
+      validateTextAnnotation({ kind: 'text', center: { x: 0, y: 0 }, width: 1, height: 1 })
+    ).toBeNull();
     expect(validateTextAnnotations('nope')).toEqual([]);
   });
 });

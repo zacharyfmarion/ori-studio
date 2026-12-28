@@ -32,7 +32,9 @@ export function landingFigureSrcSet(name: string, theme: FigureTheme): string {
   const variants = LANDING_FIGURE_WIDTHS.map(
     (width) => `${publicAssetBase}landing/${name}-${theme}-${width}w.webp ${width}w`
   );
-  return [...variants, `${landingFigureSrc(name, theme)} ${LANDING_FIGURE_MASTER_WIDTH}w`].join(', ');
+  return [...variants, `${landingFigureSrc(name, theme)} ${LANDING_FIGURE_MASTER_WIDTH}w`].join(
+    ', '
+  );
 }
 
 /**
@@ -66,7 +68,11 @@ export interface LandingFigureProps {
  * the path it wants. That is deliberate: a missing screenshot should say which
  * file to add, not show a broken-image icon or silently collapse the layout.
  */
-export function LandingFigure({ name, alt, sizes = LANDING_FIGURE_SIZES.column }: LandingFigureProps) {
+export function LandingFigure({
+  name,
+  alt,
+  sizes = LANDING_FIGURE_SIZES.column,
+}: LandingFigureProps) {
   const { t } = useTranslation();
   const theme = useThemeStore((state) => state.currentTheme.type);
   // Keyed by src, not a bare boolean: light may be present while dark is not,

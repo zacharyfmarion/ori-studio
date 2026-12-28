@@ -19,11 +19,34 @@ vi.mock('../../analytics', () => ({
 
 const FRAMES = {
   components: [
-    { id: 2, outline: [[0, 0], [1, 0], [1, 1], [0, 1]] },
-    { id: 5, outline: [[2, 0], [3, 0], [3, 1], [2, 1]] },
+    {
+      id: 2,
+      outline: [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+      ],
+    },
+    {
+      id: 5,
+      outline: [
+        [2, 0],
+        [3, 0],
+        [3, 1],
+        [2, 1],
+      ],
+    },
   ],
 } as unknown as SheetAnalysis;
-const SHEET_TWO = [[{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]];
+const SHEET_TWO = [
+  [
+    { x: 0, y: 0 },
+    { x: 1, y: 0 },
+    { x: 1, y: 1 },
+    { x: 0, y: 1 },
+  ],
+];
 
 const state = () => useWorkspaceStore.getState();
 
@@ -59,18 +82,26 @@ describe('useReferencesSheetRequest', () => {
     state().setReferencesSelectedSheet(sheetChoice(FRAMES, 5));
     state().setReferencesView({ mode: 'sequence' });
     act(() => root!.render(<Harness frames={null} />));
-    act(() => useWorkspaceStore.setState({ referencesSheetRequest: { boundary: SHEET_TWO, mode: 'sequence' } }));
+    act(() =>
+      useWorkspaceStore.setState({
+        referencesSheetRequest: { boundary: SHEET_TWO, mode: 'sequence' },
+      })
+    );
     act(() => root!.render(<Harness frames={FRAMES} />));
     expect(chosenSheet(FRAMES, state().referencesSelectedSheet)).toBe(2);
     expect(state().referencesView.mode).toBe('sequence');
-    expect(tracked).toEqual([{ event: 'referencesModeChanged', properties: { mode: 'sequence', source: 'diagram' } }]);
+    expect(tracked).toEqual([
+      { event: 'referencesModeChanged', properties: { mode: 'sequence', source: 'diagram' } },
+    ]);
     expect(state().referencesSheetRequest).toBeNull();
   });
 
   it('asks for the step’s card on the sheet it opened, after the switch', () => {
     const card = { number: 2, line: { n: [1, 0] as [number, number], d: 0.5 } };
     state().setReferencesSelectedSheet(sheetChoice(FRAMES, 5));
-    useWorkspaceStore.setState({ referencesSheetRequest: { boundary: SHEET_TWO, mode: 'sequence', card } });
+    useWorkspaceStore.setState({
+      referencesSheetRequest: { boundary: SHEET_TWO, mode: 'sequence', card },
+    });
     act(() => root!.render(<Harness frames={FRAMES} />));
     expect(chosenSheet(FRAMES, state().referencesSelectedSheet)).toBe(2);
     expect(state().referencesCardRequest).toEqual({ sheet: 2, card });
@@ -82,7 +113,9 @@ describe('useReferencesSheetRequest', () => {
   it('switches nothing, and counts nothing, when the sheet is already open in that mode', () => {
     state().setReferencesSelectedSheet(sheetChoice(FRAMES, 2));
     state().setReferencesView({ mode: 'sequence' });
-    useWorkspaceStore.setState({ referencesSheetRequest: { boundary: SHEET_TWO, mode: 'sequence' } });
+    useWorkspaceStore.setState({
+      referencesSheetRequest: { boundary: SHEET_TWO, mode: 'sequence' },
+    });
     act(() => root!.render(<Harness frames={FRAMES} />));
     expect(state().referencesView.mode).toBe('sequence');
     expect(tracked).toEqual([]);

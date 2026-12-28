@@ -88,9 +88,11 @@ describe('ErrorBoundary', () => {
       </ErrorBoundary>
     );
 
-    const logged = vi.mocked(console.error).mock.calls.some((args) =>
-      args.some((arg) => typeof arg === 'string' && arg.includes('error boundary "panel:test"'))
-    );
+    const logged = vi
+      .mocked(console.error)
+      .mock.calls.some((args) =>
+        args.some((arg) => typeof arg === 'string' && arg.includes('error boundary "panel:test"'))
+      );
     expect(logged).toBe(true);
   });
 

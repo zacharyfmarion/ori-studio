@@ -1,0 +1,220 @@
+/**
+ * Several entries of a diagram's order — steps and the turns between them —
+ * moved or duplicated at once (`implementation-plans/diagram-batch-step-actions.md`):
+ * a drag of a selection, its Position, Move Earlier and Later, Duplicate.
+ * Pure; each returns the very document it was given when nothing changes, so
+ * the store records nothing for it.
+ *
+ * A move tells the page rules which entries it moved (`orderGesture.ts`), for
+ * the store's `retainPageCounts` to keep page starts and counts by: the order
+ * alone cannot always say (a block of K steps moved past M steps, K greater
+ * than M, reads as the M having moved).
+ */
+import {
+  copyStep,
+  isLockedStep,
+  isLockedTurn,
+  isStep,
+  isTurn,
+  randomDiagramId,
+  type DiagramDocument,
+  type DiagramEntry,
+  type DiagramIdFactory,
+} from './diagramDocument';
+import { gatherBefore } from '../../lib/steps/gatherOrder';
+import { noteOrderGesture, type StepOrderGesture, type StepSwap } from './orderGesture';
+
+/** `document` with its entries in `entries`' order, noted as made from it by `gesture`. */
+function reordered(
+  document: DiagramDocument,
+  entries: DiagramEntry[],
+  gesture: StepOrderGesture
+): DiagramDocument {
+  return noteOrderGesture(document, { ...document, steps: entries }, gesture);
+}
+
+function sameOrder(a: readonly DiagramEntry[], b: readonly DiagramEntry[]): boolean {
+  return a.length === b.length && a.every((entry, index) => entry === b[index]);
+}
+
+/**
+ * The entries `ids` names gathered, in the diagram's order, just before entry
+ * `beforeId` — at the end for null — the rest keeping theirs (D4): a split
+ * selection lands as one block. A newer build's entries move as any. Before a
+ * selected entry is where that entry stands among the rest. The same document
+ * when nothing moves, `ids` names no entry, or `beforeId` names none.
+ */
+export function moveSteps(
+  document: DiagramDocument,
+  ids: Iterable<string>,
+  beforeId: string | null
+): DiagramDocument {
+  const moving = new Set(ids);
+  const entries = document.steps;
+  const picked = entries.filter((entry) => moving.has(entry.id));
+  if (picked.length === 0) return document;
+  // The rule the Steps grid's drag reads too (`lib/steps/gatherOrder.ts`).
+  const next = gatherBefore(entries, (entry) => entry.id, moving, beforeId);
+  if (!next || sameOrder(next, entries)) return document;
+  return reordered(document, next, {
+    kind: 'moved',
+    ids: new Set(picked.map((entry) => entry.id)),
+  });
+}
+
+/**
+ * The entry a block of `ids` lands just before (null: the end) for its first
+ * step to be number `number` (clamped), counted with the block taken out — the
+ * Position field's: just before the step that will follow it, so a turn
+ * before that step stays before it; as the last number, just after the last
+ * step, as one step's `indexForStepNumber` places it.
+ */
+export function beforeIdForStepNumber(
+  document: DiagramDocument,
+  ids: Iterable<string>,
+  number: number
+): string | null {
+  const moving = new Set(ids);
+  const rest = document.steps.filter((entry) => !moving.has(entry.id));
+  const others = rest.filter(isStep);
+  const n = Math.min(Math.max(Math.round(number), 1), others.length + 1);
+  if (n <= others.length) return others[n - 1]!.id;
+  const last = others.at(-1);
+  if (!last) return rest[0]?.id ?? null;
+  return rest[rest.indexOf(last) + 1]?.id ?? null;
+}
+
+/** The block of `ids` moved so its first step is number `number` ({@link beforeIdForStepNumber}). */
+export function moveStepsToNumber(
+  document: DiagramDocument,
+  ids: Iterable<string>,
+  number: number
+): DiagramDocument {
+  const moving = [...ids];
+  return moveSteps(document, moving, beforeIdForStepNumber(document, moving, number));
+}
+
+/** The runs of entries `ids` names, each a span of indices `[from, to]` in the diagram's order. */
+function runsOf(entries: readonly DiagramEntry[], ids: ReadonlySet<string>): [number, number][] {
+  const runs: [number, number][] = [];
+  entries.forEach((entry, index) => {
+    if (!ids.has(entry.id)) return;
+    const last = runs.at(-1);
+    if (last && last[1] === index - 1) last[1] = index;
+    else runs.push([index, index]);
+  });
+  return runs;
+}
+
+/**
+ * Whether a nudge of `ids` one place `direction` moves anything: one is
+ * selected, and the first (earlier) or last (later) of the diagram's entries
+ * is not.
+ */
+export function canNudgeSteps(
+  document: DiagramDocument,
+  ids: Iterable<string>,
+  direction: -1 | 1
+): boolean {
+  const selected = new Set(ids);
+  const entries = document.steps;
+  const edge = direction < 0 ? entries[0] : entries.at(-1);
+  return edge !== undefined && !selected.has(edge.id) && entries.some((e) => selected.has(e.id));
+}
+
+/**
+ * Each run of the entries `ids` names moved one place `direction` — earlier,
+ * or later — past the entry beside it, as one entry's Move Earlier and Later
+ * moves it: a split selection stays split. The same document where the first
+ * (earlier) or last (later) of the diagram's entries is selected, which has
+ * nowhere to go, or `ids` names none ({@link canNudgeSteps}).
+ */
+export function nudgeSteps(
+  document: DiagramDocument,
+  ids: Iterable<string>,
+  direction: -1 | 1
+): DiagramDocument {
+  const selected = new Set(ids);
+  if (!canNudgeSteps(document, selected, direction)) return document;
+  const entries = document.steps;
+  const next = entries.slice();
+  const swaps: StepSwap[] = [];
+  for (const [from, to] of runsOf(entries, selected)) {
+    const run = entries.slice(from, to + 1);
+    if (direction < 0) {
+      const past = entries[from - 1]!;
+      next.splice(from - 1, run.length + 1, ...run, past);
+      swaps.push({ run: run.map((entry) => entry.id), past: past.id });
+    } else {
+      const past = entries[to + 1]!;
+      next.splice(from, run.length + 1, past, ...run);
+      swaps.push({ run: run.map((entry) => entry.id), past: past.id });
+    }
+  }
+  return reordered(document, next, { kind: 'nudged', direction, swaps });
+}
+
+/**
+ * What `duplicateSteps` copies of a run: all of it, but a turn it starts with
+ * where it ends with a turn too, whose copy would land right after that turn —
+ * two turns in a row are one turn, or none, so one step's Duplicate copies no
+ * turn either (`duplicateStep`). A lone turn copies nothing.
+ */
+function copiedOf(run: readonly DiagramEntry[]): readonly DiagramEntry[] {
+  const first = run[0];
+  const last = run.at(-1);
+  return first && last && isTurn(first) && isTurn(last) ? run.slice(1) : run;
+}
+
+/**
+ * Whether `duplicateSteps` copies the entries `ids` names: none is a newer
+ * build's, and a copy is made — one is named, and not every run is a lone turn.
+ */
+export function canDuplicateSteps(document: DiagramDocument, ids: Iterable<string>): boolean {
+  const selected = new Set(ids);
+  const entries = document.steps;
+  const picked = entries.filter((entry) => selected.has(entry.id));
+  return (
+    !picked.some((entry) => (isTurn(entry) ? isLockedTurn(entry) : isLockedStep(entry))) &&
+    runsOf(entries, selected).some(([from, to]) => copiedOf(entries.slice(from, to + 1)).length > 0)
+  );
+}
+
+/**
+ * A copy of every entry `ids` names, each run's copies just after that run, in
+ * its order (D6): a turn is copied as a step is, but never right after a turn
+ * ({@link copiedOf}). A copied step starts no page and keeps no frame offset
+ * (`copyStep`). Beside the document, the copies' ids, in order, and the ids of
+ * the entries they copy, alike; null when nothing is copied: `ids` names no
+ * entry, or only lone turns, or one is a newer build's, whose raw form names
+ * its own id ({@link canDuplicateSteps}).
+ */
+export function duplicateSteps(
+  document: DiagramDocument,
+  ids: Iterable<string>,
+  newId: DiagramIdFactory = randomDiagramId
+): { document: DiagramDocument; copyIds: string[]; originalIds: string[] } | null {
+  const selected = new Set(ids);
+  if (!canDuplicateSteps(document, selected)) return null;
+  const entries = document.steps;
+  const next: DiagramEntry[] = [];
+  const copyIds: string[] = [];
+  const originalIds: string[] = [];
+  const runs = runsOf(entries, selected);
+  let run = 0;
+  entries.forEach((entry, index) => {
+    next.push(entry);
+    const span = runs[run];
+    if (!span || index !== span[1]) return;
+    for (const original of copiedOf(entries.slice(span[0], span[1] + 1))) {
+      const copy = isTurn(original)
+        ? { ...original, id: newId('turn') }
+        : copyStep(original, newId);
+      next.push(copy);
+      copyIds.push(copy.id);
+      originalIds.push(original.id);
+    }
+    run += 1;
+  });
+  return { document: { ...document, steps: next }, copyIds, originalIds };
+}

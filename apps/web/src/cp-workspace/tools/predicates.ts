@@ -1,5 +1,8 @@
 import type { OristudioCpCustomLineType } from '../../engine/oristudioCpTypes';
-import type { OristudioCpCommandDefinition } from '../../lib/oristudioCpCommands';
+import type {
+  OristudioCpCommandDefinition,
+  OristudioCpOperationId,
+} from '../../lib/oristudioCpCommands';
 import { cpToolSettingGroupsForCommand } from '../../lib/oristudioCpToolSettings';
 
 /**
@@ -22,10 +25,6 @@ export function isLengthenCreaseOperation(operationId: OpId): boolean {
 // mountain/valley assignment in place, keeping the tool active for the next click.
 export function isCreaseToggleMvClickTool(operationId: OpId): boolean {
   return operationId === 'CreaseToggleMv';
-}
-
-export function isSquareBisectorOperation(operationId: OpId): boolean {
-  return operationId === 'SquareBisector';
 }
 
 // Oriedita `LINE_SEGMENT_DELETE_3` (the eraser tool): clicking a crease deletes it
@@ -109,26 +108,45 @@ export function isModelAlignedBoxOperation(operationId: OpId): boolean {
   return operationId === 'OperationFrameCreate';
 }
 
-export function isReflectSelectionOperation(operationId: OpId): boolean {
-  return operationId === 'DrawCreaseSymmetric';
-}
+/** Tools whose click asks what is already there, rather than putting a point. */
+const POINTS_AT_WHAT_IS_THERE = new Set<string>([
+  // A vertex: to take it out, or to work from the creases that end at it. A
+  // crossing would only take the click from the vertex beside it.
+  'DeletePoint',
+  'FoldableLineDraw',
+  'FoldableLineInput',
+  'PropagateFoldAngles',
+  'VertexAddCreaseAdjustFold',
+  'VertexDeleteOnCrease',
+  'VertexMakeAngularlyFlatFoldable',
+  // The one line to cut. At a crossing there are two, equally near.
+  'DrawPoint',
+  // The lines a guide runs over. Moved onto a crossing, its end would stop at one
+  // of them instead of running over it, and with both ends moved the guide could
+  // lie along another.
+  'CreaseDeleteIntersecting',
+  'CreaseDeleteOverlapping',
+  'CreaseMakeMv',
+  'CreasesAlternateMv',
+  'SelectLineIntersecting',
+  'UnselectLineIntersecting',
+] satisfies OristudioCpOperationId[]);
 
 /**
- * Tools whose point step also snaps to a *crossing* — a place two creases pass
- * through and neither stops, which no existing snap target names because
- * nothing is there yet.
+ * Tools whose point step also snaps to a *crossing* — a place two lines pass
+ * through and neither stops, so that there is no vertex on it.
  *
- * Only Insert vertex, and the list is short for a reason: the ordinary point
- * snap is Oriedita's, and widening it for every drawing tool would be a
- * divergence from upstream nobody asked for. This tool needs it because its
- * kernel operation splits at the point it is handed, at 1e-4 model units, and
- * its dominant case is a missed 4-valent crossing — the one junction that has
- * no vertex, no grid point and no endpoint to aim at.
+ * Every tool that puts a point somewhere. Oriedita snaps only to vertices, and
+ * that reaches the crossings it makes, because every edit there cuts the lines.
+ * A pattern here can hold crossings nothing cut: lines pasted, flipped or
+ * rotated into place, and aux lines that Delete Extra Vertices joined up before
+ * it left their crossings alone. They look like any other, and a crease drawn to
+ * one cuts both lines there.
  *
  * See `nearestCpJunctionTarget` in `lib/creasePatternViewport`.
  */
 export function snapsToCreaseCrossings(operationId: OpId): boolean {
-  return operationId === 'VertexInsertOnCreases';
+  return !operationId || !POINTS_AT_WHAT_IS_THERE.has(operationId);
 }
 
 /**
@@ -197,6 +215,24 @@ export function cpCommandRequiresContextApply(command: OristudioCpCommandDefinit
   if ((command.toolSteps?.length ?? 0) > 0) return false;
   return cpToolSettingGroupsForCommand(command).some(
     (group) => group !== 'line-color' && group !== 'line-select-help'
+  );
+}
+
+/**
+ * Commands whose value is picked in the tool window itself, by `FoldAngleControl`
+ * and `DirectionHintControl`. Picking the tool only opens the window: run without
+ * a value, the first flattens the selected creases to 180° and the second fails.
+ */
+function takesValueInToolWindow(operationId: OpId): boolean {
+  return operationId === 'CreaseSetFoldAngle' || operationId === 'CreaseSetDirectionHint';
+}
+
+/** Does picking this command run it, with no canvas step, Apply or value to wait for? */
+export function cpCommandRunsWhenPicked(command: OristudioCpCommandDefinition): boolean {
+  return (
+    (command.toolSteps?.length ?? 0) === 0 &&
+    !cpCommandRequiresContextApply(command) &&
+    !takesValueInToolWindow(command.operationId)
   );
 }
 
@@ -273,17 +309,11 @@ export function shouldPreferPointSnapForStep(
 /**
  * What a click on a crease does right now: the armed region-select tool's
  * direction, or null when no such tool is armed.
- *
- * Null too while one is mid-sequence — a tool holding placed points or a path is
- * collecting input, and the click belongs to that rather than to the selection.
- * The box tools have a kernel-side click path to fall back to there; the lasso
- * tools have none, so their click is simply ignored, as it is today.
  */
-export function creaseClickSelection(
-  state: { activeOperationId: string | null; phase: string },
-  pendingPointCount: number,
-  pendingPathCount: number
-): RegionSelectionClick | null {
-  if (state.phase !== 'active' || pendingPointCount !== 0 || pendingPathCount !== 0) return null;
+export function creaseClickSelection(state: {
+  activeOperationId: string | null;
+  phase: string;
+}): RegionSelectionClick | null {
+  if (state.phase !== 'active') return null;
   return regionSelectionClick(state.activeOperationId);
 }

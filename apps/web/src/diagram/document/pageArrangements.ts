@@ -10,7 +10,11 @@
  *
  * Pure, React-free and store-free.
  */
-import type { DiagramArrangedStep, DiagramPageArrangement, DiagramPlaceScale } from './diagramDocument';
+import type {
+  DiagramArrangedStep,
+  DiagramPageArrangement,
+  DiagramPlaceScale,
+} from './diagramDocument';
 import { FLOW_BANDS_RANGE } from './pageRanges';
 import { placeScale } from './placeValues';
 
@@ -18,7 +22,7 @@ import { placeScale } from './placeValues';
 const LAST_BAND = FLOW_BANDS_RANGE.max - 1;
 
 /** A length to a hundredth of a mm, never a negative zero. */
-function toHundredth(mm: number): number {
+export function toHundredth(mm: number): number {
   const hundredths = Math.round(mm * 100);
   return hundredths === 0 ? 0 : hundredths / 100;
 }
@@ -30,7 +34,9 @@ function toSixDigits(value: number): number {
 
 /** A printed scale to six significant digits, in its own measure. */
 function roundScale(scale: DiagramPlaceScale): DiagramPlaceScale {
-  return 'mmPerUnit' in scale ? { mmPerUnit: toSixDigits(scale.mmPerUnit) } : { frameMm: toSixDigits(scale.frameMm) };
+  return 'mmPerUnit' in scale
+    ? { mmPerUnit: toSixDigits(scale.mmPerUnit) }
+    : { frameMm: toSixDigits(scale.frameMm) };
 }
 
 /**
@@ -45,11 +51,17 @@ export function roundPageArrangement(arrangement: DiagramPageArrangement): Diagr
   for (const [stepId, step] of Object.entries(arrangement.steps)) {
     const [x, y, w, h] = step.box;
     steps[stepId] = {
-      box: [toHundredth(x), toHundredth(y), Math.max(0.01, toHundredth(w)), Math.max(0.01, toHundredth(h))],
+      box: [
+        toHundredth(x),
+        toHundredth(y),
+        Math.max(0.01, toHundredth(w)),
+        Math.max(0.01, toHundredth(h)),
+      ],
       scale: roundScale(step.scale),
       band: step.band,
       ...(step.bend ? { bend: true as const } : {}),
       ...(step.zoomScale !== undefined ? { zoomScale: toSixDigits(step.zoomScale) } : {}),
+      ...(step.numberRoom !== undefined ? { numberRoom: toHundredth(step.numberRoom) } : {}),
     };
   }
   return {
@@ -68,7 +80,10 @@ export function samePageArrangement(
   if (a === b) return true;
   if (!a || !b || a.signature !== b.signature || a.packer !== b.packer || a.k !== b.k) return false;
   const ids = Object.keys(a.steps);
-  return ids.length === Object.keys(b.steps).length && ids.every((id) => Object.hasOwn(b.steps, id) && sameArrangedStep(a.steps[id]!, b.steps[id]!));
+  return (
+    ids.length === Object.keys(b.steps).length &&
+    ids.every((id) => Object.hasOwn(b.steps, id) && sameArrangedStep(a.steps[id]!, b.steps[id]!))
+  );
 }
 
 function sameArrangedStep(a: DiagramArrangedStep, b: DiagramArrangedStep): boolean {
@@ -77,6 +92,7 @@ function sameArrangedStep(a: DiagramArrangedStep, b: DiagramArrangedStep): boole
     a.band === b.band &&
     Boolean(a.bend) === Boolean(b.bend) &&
     a.zoomScale === b.zoomScale &&
+    a.numberRoom === b.numberRoom &&
     ('mmPerUnit' in a.scale
       ? 'mmPerUnit' in b.scale && a.scale.mmPerUnit === b.scale.mmPerUnit
       : 'frameMm' in b.scale && a.scale.frameMm === b.scale.frameMm)
@@ -92,7 +108,9 @@ export function samePageArrangements(
   const keys = Object.keys(a ?? {});
   return (
     keys.length === Object.keys(b ?? {}).length &&
-    keys.every((key) => b !== undefined && Object.hasOwn(b, key) && samePageArrangement(a![key], b[key]))
+    keys.every(
+      (key) => b !== undefined && Object.hasOwn(b, key) && samePageArrangement(a![key], b[key])
+    )
   );
 }
 
@@ -100,7 +118,14 @@ export function samePageArrangements(
 export const NEWER_ARRANGEMENT: unique symbol = Symbol('newer arrangement');
 
 const ARRANGEMENT_KEYS: ReadonlySet<string> = new Set(['signature', 'packer', 'k', 'steps']);
-const ARRANGED_STEP_KEYS: ReadonlySet<string> = new Set(['box', 'scale', 'band', 'bend', 'zoomScale']);
+const ARRANGED_STEP_KEYS: ReadonlySet<string> = new Set([
+  'box',
+  'scale',
+  'band',
+  'bend',
+  'zoomScale',
+  'numberRoom',
+]);
 const SCALE_KEYS: ReadonlySet<string> = new Set(['mmPerUnit', 'frameMm']);
 
 /**
@@ -114,10 +139,13 @@ const SCALE_KEYS: ReadonlySet<string> = new Set(['mmPerUnit', 'frameMm']);
  * else is let go alone, the page still held. Read as it came, unrounded, so a
  * file is written back as it was read.
  */
-export function readPageArrangement(value: unknown): DiagramPageArrangement | typeof NEWER_ARRANGEMENT | null {
+export function readPageArrangement(
+  value: unknown
+): DiagramPageArrangement | typeof NEWER_ARRANGEMENT | null {
   if (!isRecord(value)) return null;
   let newer = hasNewerKey(value, ARRANGEMENT_KEYS);
-  let damaged = typeof value.signature !== 'string' || !isPositive(value.k) || !isRecord(value.steps);
+  let damaged =
+    typeof value.signature !== 'string' || !isPositive(value.k) || !isRecord(value.steps);
   const steps: Record<string, DiagramArrangedStep> = {};
   for (const [stepId, entry] of Object.entries(isRecord(value.steps) ? value.steps : {})) {
     const step = readArrangedStep(entry);
@@ -138,24 +166,34 @@ export function readPageArrangement(value: unknown): DiagramPageArrangement | ty
 /**
  * One step's place: a box of four finite numbers, its width and height above
  * zero; a printed scale as a pin keeps one; a whole band from 0, past the last
- * a newer build's; `bend` true, or false or unsaid for none; and an enlarged
- * step's Size as packed, a number above zero, or unsaid for Fill.
+ * a newer build's; `bend` true, or false or unsaid for none; an enlarged
+ * step's Size as packed, a number above zero, or unsaid for Fill; and its
+ * number's room, a finite number from zero, or unsaid for the fixed room.
  */
 function readArrangedStep(value: unknown): DiagramArrangedStep | typeof NEWER_ARRANGEMENT | null {
   if (!isRecord(value)) return null;
-  const { box, scale, band, bend, zoomScale } = value;
-  if (hasNewerKey(value, ARRANGED_STEP_KEYS) || (isRecord(scale) && hasNewerKey(scale, SCALE_KEYS))) return NEWER_ARRANGEMENT;
-  if (typeof band === 'number' && Number.isInteger(band) && band > LAST_BAND) return NEWER_ARRANGEMENT;
+  const { box, scale, band, bend, zoomScale, numberRoom } = value;
+  if (hasNewerKey(value, ARRANGED_STEP_KEYS) || (isRecord(scale) && hasNewerKey(scale, SCALE_KEYS)))
+    return NEWER_ARRANGEMENT;
+  if (typeof band === 'number' && Number.isInteger(band) && band > LAST_BAND)
+    return NEWER_ARRANGEMENT;
   const read = placeScale(scale);
-  if (!isBox(box) || !read || typeof band !== 'number' || !Number.isInteger(band) || band < 0) return null;
+  if (!isBox(box) || !read || typeof band !== 'number' || !Number.isInteger(band) || band < 0)
+    return null;
   if (bend !== undefined && typeof bend !== 'boolean') return null;
   if (zoomScale !== undefined && !isPositive(zoomScale)) return null;
+  if (
+    numberRoom !== undefined &&
+    (typeof numberRoom !== 'number' || !Number.isFinite(numberRoom) || numberRoom < 0)
+  )
+    return null;
   return {
     box: [box[0], box[1], box[2], box[3]],
     scale: read,
     band,
     ...(bend ? { bend: true as const } : {}),
     ...(zoomScale !== undefined ? { zoomScale } : {}),
+    ...(numberRoom !== undefined ? { numberRoom } : {}),
   };
 }
 
@@ -189,7 +227,12 @@ export function writePageArrangements(
   arrangements: Readonly<Record<string, DiagramPageArrangement>> | undefined,
   newer: Readonly<Record<string, unknown>> | undefined
 ): Record<string, unknown> | undefined {
-  const entries = new Map<string, unknown>(Object.entries(arrangements ?? {}).map(([key, arrangement]) => [key, writePageArrangement(arrangement)]));
+  const entries = new Map<string, unknown>(
+    Object.entries(arrangements ?? {}).map(([key, arrangement]) => [
+      key,
+      writePageArrangement(arrangement),
+    ])
+  );
   for (const [key, entry] of Object.entries(newer ?? {})) entries.set(key, entry);
   if (entries.size === 0) return undefined;
   return Object.fromEntries([...entries].sort(([a], [b]) => byKey(a, b)));
@@ -210,6 +253,7 @@ function writePageArrangement(arrangement: DiagramPageArrangement): Record<strin
           band: step.band,
           ...(step.bend ? { bend: true } : {}),
           ...(step.zoomScale !== undefined ? { zoomScale: step.zoomScale } : {}),
+          ...(step.numberRoom !== undefined ? { numberRoom: step.numberRoom } : {}),
         },
       ])
     ),

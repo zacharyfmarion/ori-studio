@@ -103,13 +103,20 @@ export function setUploadText(
     const own = attributes.replace(FAMILY_ATTRIBUTE, ` font-family="${uploadTextFamily(only)}"`);
     if (runs.length <= 1) return `<${tag}${own}>${content}</${tag}>`;
     const spans = runs.map(
-      (run) => `<tspan font-family="${uploadTextFamily(run.face.key)}">${escapeXml(run.text)}</tspan>`
+      (run) =>
+        `<tspan font-family="${uploadTextFamily(run.face.key)}">${escapeXml(run.text)}</tspan>`
     );
     return `<${tag}${own}>${spans.join('')}</${tag}>`;
   });
 }
 
-const ENTITIES: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+const ENTITIES: Readonly<Record<string, string>> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+};
 
 /** XML text or an attribute value, its entities and character references read. */
 function decodeXml(text: string): string {
@@ -122,5 +129,7 @@ function decodeXml(text: string): string {
 }
 
 function codePoint(value: number): string | null {
-  return Number.isInteger(value) && value >= 0 && value <= 0x10ffff ? String.fromCodePoint(value) : null;
+  return Number.isInteger(value) && value >= 0 && value <= 0x10ffff
+    ? String.fromCodePoint(value)
+    : null;
 }

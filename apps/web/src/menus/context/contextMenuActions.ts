@@ -116,7 +116,9 @@ export function contextMenuActionItem(
  * vanishes must take its divider with it, and no author-placed separator can
  * know whether the group before it survived.
  */
-export function pruneContextMenuItems(items: (ContextMenuItem | null | false)[]): ContextMenuItem[] {
+export function pruneContextMenuItems(
+  items: (ContextMenuItem | null | false)[]
+): ContextMenuItem[] {
   const pruned: ContextMenuItem[] = [];
   for (const item of items) {
     if (!item) continue;

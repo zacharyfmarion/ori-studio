@@ -12,7 +12,10 @@
  *
  * Pure: no DOM, no store.
  */
-import { FOLDED_3D_LOCAL_CENTER, folded3dLocalFrameSide } from '../../cp-workspace/adapters/cpFoldedToScene';
+import {
+  FOLDED_3D_LOCAL_CENTER,
+  folded3dLocalFrameSide,
+} from '../../cp-workspace/adapters/cpFoldedToScene';
 import type { SceneBounds } from '../../lib/paper/paperScene';
 import type { PictureBox } from './paintDiagramStep';
 

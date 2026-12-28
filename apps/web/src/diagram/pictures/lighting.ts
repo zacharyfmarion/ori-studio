@@ -1,5 +1,6 @@
 /**
- * Whether a captured picture is still drawn as the diagram's style draws (D5).
+ * Whether a captured picture is still drawn as the diagram's style draws (D5),
+ * in the step's own light when it has one (`stepDiagramStyle`).
  *
  * - A 3D or simulated capture bakes its light into every face's shade, so it
  *   shows the light of the style it was captured under: a change of the
@@ -11,10 +12,16 @@
  *
  * Pure.
  */
-import { folded3dSceneStyleKey } from '../../cp-workspace/folded/folded3dScene';
+import { folded3dSceneStyleKey } from '../../paper3d/folded3dScene';
 import { simulatorSceneStyleKey } from '../../simulator/simulatorExportTarget';
-import { isLockedStep, posedRenderOf, type DiagramStep, type DiagramStyle } from '../document/diagramDocument';
+import {
+  isLockedStep,
+  posedRenderOf,
+  type DiagramStep,
+  type DiagramStyle,
+} from '../document/diagramDocument';
 import { diagramPaperStyle, diagramStyleKey } from './diagramPaperStyle';
+import { stepDiagramStyle } from './stepDiagramStyle';
 
 const keys = new WeakMap<DiagramStyle, { folded3d: string; simulated: string }>();
 
@@ -30,19 +37,26 @@ function lightKey(style: DiagramStyle, simulated: boolean): string {
 }
 
 /**
- * What of the diagram's style a captured picture no longer shows: its `light`
- * (a 3D scene), its whole `style` (a bitmap), or null when it shows it all.
+ * What of the style the step is drawn in — the diagram's, in the step's own
+ * light when it has one — a captured picture no longer shows: its `light` (a
+ * 3D scene), its whole `style` (a bitmap), or null when it shows it all.
  */
-export function capturedStyleChange(step: DiagramStep, style: DiagramStyle): 'light' | 'style' | null {
+export function capturedStyleChange(
+  step: DiagramStep,
+  style: DiagramStyle
+): 'light' | 'style' | null {
   // A newer build's step is never captured again here, so there is no Refresh to ask for.
   if (isLockedStep(step)) return null;
   const picture = step.picture;
+  const drawn = stepDiagramStyle(style, step);
   if (picture?.kind === 'scene') {
     const simulated = posedRenderOf(step.source)?.mode === 'simulated';
-    return picture.styleKey !== null && picture.styleKey !== lightKey(style, simulated) ? 'light' : null;
+    return picture.styleKey !== null && picture.styleKey !== lightKey(drawn, simulated)
+      ? 'light'
+      : null;
   }
   if (picture?.kind === 'asset' && picture.styleKey !== undefined) {
-    return picture.styleKey !== diagramStyleKey(style) ? 'style' : null;
+    return picture.styleKey !== diagramStyleKey(drawn) ? 'style' : null;
   }
   return null;
 }

@@ -5,6 +5,7 @@ import { reportError } from '../../monitoring';
 import { foldSession } from '../../store/workspaceStore/foldSession';
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 import type { FoldSession, FoldStateCall } from './foldSession';
+import type { FoldInsertProgress } from './foldSessionInsert';
 import {
   sameFoldState,
   selectFoldActivePath,
@@ -39,6 +40,16 @@ export interface FoldSessionSurface {
   pending: FoldPendingStep;
   /** What a fold along the tool's line would move. */
   analysis: FoldPendingAnalysis;
+  /**
+   * The insert under way — refolding, then in review — or idle. It leaves
+   * idle only once the inserted step has landed: while
+   * {@link FoldSessionSurface.insertStep} waits for the replay to settle and
+   * lands that step it is still idle, though commits are already answered
+   * busy and {@link FoldSessionSurface.cancelInsert} already stops it. A
+   * surface that shows the insert from the click on tracks insertStep's
+   * promise for that window.
+   */
+  insert: FoldInsertProgress;
   /** Why the replay stopped short, if it did; {@link FoldSessionSurface.retry} tries again. */
   error: WasmErrorEnvelope | null;
   analyse: FoldSession['analyse'];
@@ -46,6 +57,11 @@ export interface FoldSessionSurface {
   resolveOrders: FoldSession['resolveOrders'];
   axiomRoots: FoldSession['axiomRoots'];
   commitStep: FoldSession['commitStep'];
+  commitLanded: FoldSession['commitLanded'];
+  insertStep: FoldSession['insertStep'];
+  insertLanded: FoldSession['insertLanded'];
+  confirmInsert: FoldSession['confirmInsert'];
+  cancelInsert: FoldSession['cancelInsert'];
   cancel: FoldSession['cancel'];
   cancelSearch: FoldSession['cancelSearch'];
   withState: FoldSession['withState'];
@@ -75,6 +91,7 @@ export function useFoldSession({ retain = true }: UseFoldSessionOptions = {}): F
   const readOnly = useStore(session.store, (snapshot) => snapshot.readOnly);
   const pending = useStore(session.store, (snapshot) => snapshot.pending);
   const analysis = useStore(session.store, (snapshot) => snapshot.analysis);
+  const insert = useStore(session.store, (snapshot) => snapshot.insert);
   const error = useStore(session.store, (snapshot) => snapshot.error);
   return useMemo(
     () => ({
@@ -83,12 +100,18 @@ export function useFoldSession({ retain = true }: UseFoldSessionOptions = {}): F
       readOnly,
       pending,
       analysis,
+      insert,
       error,
       analyse: session.analyse,
       preview: session.preview,
       resolveOrders: session.resolveOrders,
       axiomRoots: session.axiomRoots,
       commitStep: session.commitStep,
+      commitLanded: session.commitLanded,
+      insertStep: session.insertStep,
+      insertLanded: session.insertLanded,
+      confirmInsert: session.confirmInsert,
+      cancelInsert: session.cancelInsert,
       cancel: session.cancel,
       cancelSearch: session.cancelSearch,
       withState: session.withState,
@@ -98,7 +121,7 @@ export function useFoldSession({ retain = true }: UseFoldSessionOptions = {}): F
       peek: session.peek,
       retry: session.retry,
     }),
-    [session, cursor, cursorId, readOnly, pending, analysis, error]
+    [session, cursor, cursorId, readOnly, pending, analysis, insert, error]
   );
 }
 
@@ -109,7 +132,9 @@ export function useFoldSessionState<T>(selector: (snapshot: FoldSessionSnapshot)
 
 /** A step of the shown sequence — the sheet for null — or null for none. */
 export function useFoldNode(id: string | null): FoldSessionNode | null {
-  return useFoldSessionState(useCallback((snapshot: FoldSessionSnapshot) => selectFoldNode(snapshot, id), [id]));
+  return useFoldSessionState(
+    useCallback((snapshot: FoldSessionSnapshot) => selectFoldNode(snapshot, id), [id])
+  );
 }
 
 /** The step on screen. */
@@ -147,20 +172,27 @@ export function useFoldNodeQuery<T>(id: string | null, call: FoldStateCall<T>): 
  * and for no state. As {@link useFoldNodeQuery}, the query should be a
  * module-level function or memoised, and pure: the session asks it once per
  * state for every surface (`FoldSession.query`), so an answer another
- * surface already has is there on the first render.
+ * surface already has is there on the first render. A hook handed its session
+ * asks that one.
  */
-export function useFoldStateQuery<T>(state: FoldEngineStateHandle | null, call: FoldStateCall<T>): T | null {
-  const session = foldSession();
-  const [answer, setAnswer] = useState<{ state: FoldEngineStateHandle; call: FoldStateCall<T>; value: T } | null>(
-    null
-  );
-  const held = state ? session.peek(state, call) : null;
+export function useFoldStateQuery<T>(
+  state: FoldEngineStateHandle | null,
+  call: FoldStateCall<T>,
+  { peek, query }: Pick<FoldSession, 'peek' | 'query'> = foldSession()
+): T | null {
+  const [answer, setAnswer] = useState<{
+    state: FoldEngineStateHandle;
+    call: FoldStateCall<T>;
+    value: T;
+  } | null>(null);
+  const held = state ? peek(state, call) : null;
   useEffect(() => {
-    if (!state || session.peek(state, call)) return undefined;
+    if (!state || peek(state, call)) return undefined;
     let current = true;
-    void session.query(state, call).then(
+    void query(state, call).then(
       (result) => {
-        if (current && result.status === 'answered') setAnswer({ state, call, value: result.value });
+        if (current && result.status === 'answered')
+          setAnswer({ state, call, value: result.value });
       },
       // Not the user's to act on: the surface shows nothing for it, and the
       // next state asks again. A loss never gets here (it is unavailable).
@@ -169,7 +201,7 @@ export function useFoldStateQuery<T>(state: FoldEngineStateHandle | null, call: 
     return () => {
       current = false;
     };
-  }, [session, state, call]);
+  }, [peek, query, state, call]);
   if (held) return held.value;
   // An answer about another state, or to another query, is not this one's.
   return answer && answer.call === call && sameFoldState(answer.state, state) ? answer.value : null;

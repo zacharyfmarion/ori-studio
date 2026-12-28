@@ -94,7 +94,12 @@ function pointerEvent(type: string, clientX: number, clientY: number): Event {
 
 describe('CanvasObjectOverlay Escape', () => {
   function pressEscape(target: EventTarget, init: KeyboardEventInit = {}) {
-    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...init });
+    const event = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+      ...init,
+    });
     act(() => void target.dispatchEvent(event));
     return event;
   }
@@ -783,9 +788,7 @@ describe('CanvasObjectOverlay multi-touch', () => {
     return event;
   }
 
-  function beginBodyDrag(
-    props: Partial<Parameters<typeof CanvasObjectOverlay>[0]> = {}
-  ): {
+  function beginBodyDrag(props: Partial<Parameters<typeof CanvasObjectOverlay>[0]> = {}): {
     body: SVGPolygonElement;
     patches: CanvasObjectBoxUpdate[];
     commits: string[];
@@ -980,7 +983,9 @@ describe('CanvasObjectOverlay wheel forwarding', () => {
     const received: WheelEvent[] = [];
     canvas.addEventListener('wheel', (event) => received.push(event as WheelEvent));
 
-    container?.querySelector('svg')?.dispatchEvent(new WheelEvent('wheel', { ...init, cancelable: true }));
+    container
+      ?.querySelector('svg')
+      ?.dispatchEvent(new WheelEvent('wheel', { ...init, cancelable: true }));
 
     expect(received).toHaveLength(1);
     return received[0];
@@ -1095,14 +1100,22 @@ describe('CanvasObjectOverlay aspect lock', () => {
 describe('CanvasObjectOverlay handles, a mouse and a finger', () => {
   /** A reference image's box, turned, so every handle sits off the axes. */
   function image(): TransformableCanvasObject {
-    return { ...object('a'), box: { center: { x: 50, y: 50 }, width: 60, height: 30, rotation: 0.3 }, aspectLock: 'default-on' };
+    return {
+      ...object('a'),
+      box: { center: { x: 50, y: 50 }, width: 60, height: 30, rotation: 0.3 },
+      aspectLock: 'default-on',
+    };
   }
 
   /** Everything drawn for the selected object's handles. */
   const handles = () => container!.querySelector('svg > g')!.outerHTML;
 
   /** The patches a drag from `from` by `by` sends, pressed on `element`. */
-  function dragOn(element: Element, from: [number, number], by: [number, number]): CanvasObjectBoxUpdate[] {
+  function dragOn(
+    element: Element,
+    from: [number, number],
+    by: [number, number]
+  ): CanvasObjectBoxUpdate[] {
     stubCapture(element as SVGElement);
     const patches: CanvasObjectBoxUpdate[] = [];
     updates = patches;
@@ -1114,7 +1127,8 @@ describe('CanvasObjectOverlay handles, a mouse and a finger', () => {
     return patches;
   }
   let updates: CanvasObjectBoxUpdate[] = [];
-  const renderRecording = (objects: TransformableCanvasObject[]) => render({ objects, onUpdate: (_id, patch) => updates.push(patch) });
+  const renderRecording = (objects: TransformableCanvasObject[]) =>
+    render({ objects, onUpdate: (_id, patch) => updates.push(patch) });
 
   it('takes a mouse’s square to the pointer, as it always has', () => {
     // A 40 × 40 box about (50, 50): its se corner at (70, 70), the nw held at (30, 30). Pressed 2 px right of the
@@ -1148,7 +1162,10 @@ describe('CanvasObjectOverlay handles, a mouse and a finger', () => {
     });
 
     /** `by` px out from the se corner of `object('a')`'s box, (70, 70), along the line from its middle. */
-    const outFromSe = (by: number): [number, number] => [70 + by / Math.SQRT2, 70 + by / Math.SQRT2];
+    const outFromSe = (by: number): [number, number] => [
+      70 + by / Math.SQRT2,
+      70 + by / Math.SQRT2,
+    ];
 
     it('draws 12 px squares and 7 px turn handles 44 px out, each with a 22 px target outside the box', () => {
       renderRecording([object('a')]);
@@ -1176,12 +1193,16 @@ describe('CanvasObjectOverlay handles, a mouse and a finger', () => {
       ]);
       for (const target of targets) expect(target.getAttribute('r')).toBe('22');
       // Clipped to everything but the box: inside it a press is the body's.
-      const clip = /^url\(#(.+)\)$/.exec(targets[0]!.parentElement!.getAttribute('clip-path') ?? '')?.[1];
+      const clip = /^url\(#(.+)\)$/.exec(
+        targets[0]!.parentElement!.getAttribute('clip-path') ?? ''
+      )?.[1];
       const outside = container!.querySelector(`clipPath[id="${clip}"] path`)!;
       expect(outside.getAttribute('clip-rule')).toBe('evenodd');
       expect(outside.getAttribute('d')).toContain('M 30 30 L 70 30 L 70 70 L 30 70 Z');
       // Under the handles as drawn, which keep their own presses.
-      expect(container!.querySelector('svg > g')!.firstElementChild!.tagName.toLowerCase()).toBe('defs');
+      expect(container!.querySelector('svg > g')!.firstElementChild!.tagName.toLowerCase()).toBe(
+        'defs'
+      );
     });
 
     it('draws a finger’s square out by its travel since the press, so a press off its middle does not jump the box', () => {
@@ -1195,7 +1216,11 @@ describe('CanvasObjectOverlay handles, a mouse and a finger', () => {
 
     it('takes a press 14 px wide of a corner as its square, not its turn handle, and draws it out without a jump', () => {
       renderRecording([object('a')]);
-      const [patch] = dragOn(container!.querySelector('[data-touch-target="scale-se"]')!, outFromSe(14), [10, 10]);
+      const [patch] = dragOn(
+        container!.querySelector('[data-touch-target="scale-se"]')!,
+        outFromSe(14),
+        [10, 10]
+      );
       expect(patch).not.toHaveProperty('rotation');
       expect(patch?.width).toBeCloseTo(50, 9);
       expect(patch?.height).toBeCloseTo(50, 9);
@@ -1204,10 +1229,18 @@ describe('CanvasObjectOverlay handles, a mouse and a finger', () => {
     it('gives a press where two targets overlap to the nearer handle, whichever disc it landed on', () => {
       renderRecording([object('a')]);
       // 14 px out is in the square's target alone; pressed on the turn handle's disc, it is still the square's.
-      const [square] = dragOn(container!.querySelector('[data-touch-target="rotate-se"]')!, outFromSe(14), [10, 10]);
+      const [square] = dragOn(
+        container!.querySelector('[data-touch-target="rotate-se"]')!,
+        outFromSe(14),
+        [10, 10]
+      );
       expect(square?.width).toBeCloseTo(50, 9);
       // 30 px out, the turn handle's: a drag across it turns the box.
-      const [turn] = dragOn(container!.querySelector('[data-touch-target="rotate-se"]')!, outFromSe(30), [-10, 10]);
+      const [turn] = dragOn(
+        container!.querySelector('[data-touch-target="rotate-se"]')!,
+        outFromSe(30),
+        [-10, 10]
+      );
       expect(Object.keys(turn ?? {})).toEqual(['rotation']);
       expect(turn?.rotation).toBeGreaterThan(0);
     });
@@ -1216,12 +1249,22 @@ describe('CanvasObjectOverlay handles, a mouse and a finger', () => {
       renderRecording([object('a')]);
       act(() => {
         root?.render(
-          <CanvasObjectOverlay objects={[object('a')]} selectedId="a" suppressedId={null} interactive canCrop={() => true} onSelect={() => {}} onUpdate={() => {}} />
+          <CanvasObjectOverlay
+            objects={[object('a')]}
+            selectedId="a"
+            suppressedId={null}
+            interactive
+            canCrop={() => true}
+            onSelect={() => {}}
+            onUpdate={() => {}}
+          />
         );
       });
       const body = bodyPolygon()!;
       act(() => void body.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
-      const targets = [...container!.querySelectorAll('[data-touch-target]')].map((target) => target.getAttribute('data-touch-target'));
+      const targets = [...container!.querySelectorAll('[data-touch-target]')].map((target) =>
+        target.getAttribute('data-touch-target')
+      );
       expect(targets).toHaveLength(8);
       expect(targets.every((name) => name?.startsWith('scale-'))).toBe(true);
     });
@@ -1230,6 +1273,8 @@ describe('CanvasObjectOverlay handles, a mouse and a finger', () => {
   it('draws a mouse’s handles exactly as before: no touch targets, nothing moved or resized', () => {
     render({ objects: [image()] });
     expect(container!.querySelectorAll('[data-touch-target]')).toHaveLength(0);
-    expect(handles()).toMatchInlineSnapshot(`"<g><circle cx="12.77097941739219" cy="14.35625252151999" r="5" fill="var(--bg-primary, #202430)" stroke="var(--accent-primary, #4c9aff)" stroke-width="1.5" style="pointer-events: auto; cursor: grab; vector-effect: non-scaling-stroke;"></circle><circle cx="100.85241033234871" cy="41.60303202100175" r="5" fill="var(--bg-primary, #202430)" stroke="var(--accent-primary, #4c9aff)" stroke-width="1.5" style="pointer-events: auto; cursor: grab; vector-effect: non-scaling-stroke;"></circle><circle cx="87.22902058260782" cy="85.64374747848001" r="5" fill="var(--bg-primary, #202430)" stroke="var(--accent-primary, #4c9aff)" stroke-width="1.5" style="pointer-events: auto; cursor: grab; vector-effect: non-scaling-stroke;"></circle><circle cx="-0.8524103323486969" cy="58.39696797899825" r="5" fill="var(--bg-primary, #202430)" stroke="var(--accent-primary, #4c9aff)" stroke-width="1.5" style="pointer-events: auto; cursor: grab; vector-effect: non-scaling-stroke;"></circle><rect x="21.772708426151915" y="22.804346463275724" width="8" height="8" fill="var(--bg-primary, #202430)" stroke="var(--accent-primary, #4c9aff)" stroke-width="1.5" style="pointer-events: auto; cursor: pointer; vector-effect: non-scaling-stroke;"></rect><rect x="50.43280309992009" y="31.669952663115907" width="8" height="8" fill="var(--bg-primary, #202430)" stroke="var(--accent-primary, #4c9aff)" stroke-width="1.5" style="pointer-events: auto; cursor: pointer; vector-effect: non-scaling-stroke;"></rect><rect x="79.09289777368828" y="40.535558862956094" width="8" height="8" fill="var(--bg-primary, #202430)" stroke="var(--accent-primary, #4c9aff)" stroke-width="1.5" style="pointer-events: auto; cursor: pointer; vector-effect: non-scaling-stroke;"></rect><rect x="74.66009467376819" y="54.86560619984019" width="8" height="8" fill="var(--bg-primary, #202430)" stroke="var(--accent-primary, #4c9aff)" stroke-width="1.5" style="pointer-events: auto; cursor: pointer; vector-effect: non-scaling-stroke;"></rect><rect x="70.22729157384809" y="69.19565353672428" width="8" height="8" fill="var(--bg-primary, #202430)" stroke="var(--accent-primary, #4c9aff)" stroke-width="1.5" style="pointer-events: auto; cursor: pointer; vector-effect: non-scaling-stroke;"></rect><rect x="41.56719690007991" y="60.33004733688409" width="8" height="8" fill="var(--bg-primary, #202430)" stroke="var(--accent-primary, #4c9aff)" stroke-width="1.5" style="pointer-events: auto; cursor: pointer; vector-effect: non-scaling-stroke;"></rect><rect x="12.907102226311729" y="51.464441137043906" width="8" height="8" fill="var(--bg-primary, #202430)" stroke="var(--accent-primary, #4c9aff)" stroke-width="1.5" style="pointer-events: auto; cursor: pointer; vector-effect: non-scaling-stroke;"></rect><rect x="17.339905326231822" y="37.13439380015981" width="8" height="8" fill="var(--bg-primary, #202430)" stroke="var(--accent-primary, #4c9aff)" stroke-width="1.5" style="pointer-events: auto; cursor: pointer; vector-effect: non-scaling-stroke;"></rect></g>"`);
+    expect(handles()).toMatchInlineSnapshot(
+      `"<g><circle cx="12.77097941739219" cy="14.35625252151999" r="5" fill="var(--bg-primary, #202430)" stroke="var(--accent-primary, #4c9aff)" stroke-width="1.5" style="pointer-events: auto; cursor: grab; vector-effect: non-scaling-stroke;"></circle><circle cx="100.85241033234871" cy="41.60303202100175" r="5" fill="var(--bg-primary, #202430)" stroke="var(--accent-primary, #4c9aff)" stroke-width="1.5" style="pointer-events: auto; cursor: grab; vector-effect: non-scaling-stroke;"></circle><circle cx="87.22902058260782" cy="85.64374747848001" r="5" fill="var(--bg-primary, #202430)" stroke="var(--accent-primary, #4c9aff)" stroke-width="1.5" style="pointer-events: auto; cursor: grab; vector-effect: non-scaling-stroke;"></circle><circle cx="-0.8524103323486969" cy="58.39696797899825" r="5" fill="var(--bg-primary, #202430)" stroke="var(--accent-primary, #4c9aff)" stroke-width="1.5" style="pointer-events: auto; cursor: grab; vector-effect: non-scaling-stroke;"></circle><rect x="21.772708426151915" y="22.804346463275724" width="8" height="8" fill="var(--bg-primary, #202430)" stroke="var(--accent-primary, #4c9aff)" stroke-width="1.5" style="pointer-events: auto; cursor: pointer; vector-effect: non-scaling-stroke;"></rect><rect x="50.43280309992009" y="31.669952663115907" width="8" height="8" fill="var(--bg-primary, #202430)" stroke="var(--accent-primary, #4c9aff)" stroke-width="1.5" style="pointer-events: auto; cursor: pointer; vector-effect: non-scaling-stroke;"></rect><rect x="79.09289777368828" y="40.535558862956094" width="8" height="8" fill="var(--bg-primary, #202430)" stroke="var(--accent-primary, #4c9aff)" stroke-width="1.5" style="pointer-events: auto; cursor: pointer; vector-effect: non-scaling-stroke;"></rect><rect x="74.66009467376819" y="54.86560619984019" width="8" height="8" fill="var(--bg-primary, #202430)" stroke="var(--accent-primary, #4c9aff)" stroke-width="1.5" style="pointer-events: auto; cursor: pointer; vector-effect: non-scaling-stroke;"></rect><rect x="70.22729157384809" y="69.19565353672428" width="8" height="8" fill="var(--bg-primary, #202430)" stroke="var(--accent-primary, #4c9aff)" stroke-width="1.5" style="pointer-events: auto; cursor: pointer; vector-effect: non-scaling-stroke;"></rect><rect x="41.56719690007991" y="60.33004733688409" width="8" height="8" fill="var(--bg-primary, #202430)" stroke="var(--accent-primary, #4c9aff)" stroke-width="1.5" style="pointer-events: auto; cursor: pointer; vector-effect: non-scaling-stroke;"></rect><rect x="12.907102226311729" y="51.464441137043906" width="8" height="8" fill="var(--bg-primary, #202430)" stroke="var(--accent-primary, #4c9aff)" stroke-width="1.5" style="pointer-events: auto; cursor: pointer; vector-effect: non-scaling-stroke;"></rect><rect x="17.339905326231822" y="37.13439380015981" width="8" height="8" fill="var(--bg-primary, #202430)" stroke="var(--accent-primary, #4c9aff)" stroke-width="1.5" style="pointer-events: auto; cursor: pointer; vector-effect: non-scaling-stroke;"></rect></g>"`
+    );
   });
 });

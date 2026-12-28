@@ -41,13 +41,21 @@ import {
 
 const point = (x: number, y: number): Point => ({ x, y });
 
-function face(corners: Array<[number, number]>, points: number[], frontUp = true): OristudioCpFoldedPaperFace {
+function face(
+  corners: Array<[number, number]>,
+  points: number[],
+  frontUp = true
+): OristudioCpFoldedPaperFace {
   const outline = corners.map(([x, y]) => point(x, y));
   return {
     outline,
     points,
     front_up: frontUp,
-    edges: outline.map((from, i) => ({ from, to: outline[(i + 1) % outline.length]!, kind: 'border' })),
+    edges: outline.map((from, i) => ({
+      from,
+      to: outline[(i + 1) % outline.length]!,
+      kind: 'border',
+    })),
   };
 }
 
@@ -62,8 +70,19 @@ function square(stack: number[]): OristudioCpFoldedPaperSubface {
   return { polygon: UNIT.map(([x, y]) => point(x, y)), faces_top_to_bottom: stack };
 }
 
-function scene(faces: OristudioCpFoldedPaperFace[], subfaces: OristudioCpFoldedPaperSubface[]): OristudioCpFoldedPaperScene {
-  return { schema_version: 2, flipped: false, sheet: 3, faces, subfaces, aux_lines: [], sheet_points: [] };
+function scene(
+  faces: OristudioCpFoldedPaperFace[],
+  subfaces: OristudioCpFoldedPaperSubface[]
+): OristudioCpFoldedPaperScene {
+  return {
+    schema_version: 2,
+    flipped: false,
+    sheet: 3,
+    faces,
+    subfaces,
+    aux_lines: [],
+    sheet_points: [],
+  };
 }
 
 /**
@@ -77,7 +96,16 @@ function bookFold(): OristudioCpFoldedPaperScene {
     [
       face(UNIT, [0, 1, 4, 3]),
       // Folded over: 2 lands on 0's place and 5 on 3's.
-      face([[1, 0], [0, 0], [0, 1], [1, 1]], [1, 2, 5, 4], false),
+      face(
+        [
+          [1, 0],
+          [0, 0],
+          [0, 1],
+          [1, 1],
+        ],
+        [1, 2, 5, 4],
+        false
+      ),
     ],
     [square([OVER, UNDER])]
   );
@@ -95,8 +123,25 @@ function letterFold(): OristudioCpFoldedPaperScene {
   return scene(
     [
       face(UNIT, [0, 1, 5, 4]),
-      face([[1, 0], [0, 0], [0, 1], [1, 1]], [1, 2, 6, 5], false),
-      face([[0, 0], [1, 0], [1, 1], [0, 1]], [2, 3, 7, 6]),
+      face(
+        [
+          [1, 0],
+          [0, 0],
+          [0, 1],
+          [1, 1],
+        ],
+        [1, 2, 6, 5],
+        false
+      ),
+      face(
+        [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 1],
+        ],
+        [2, 3, 7, 6]
+      ),
     ],
     [square([MIDDLE, TUCKED, LEFT])]
   );
@@ -136,7 +181,11 @@ describe('levels', () => {
   it('takes the longest chain over a face, through other faces’ stacks', () => {
     // 0 over 1 in one place, 1 over 2 in another, 0 over 2 directly in a
     // third: 2 is two layers down, not one.
-    const stacks = [[0, 1], [1, 2], [0, 2]].map((stack) => ({ polygon: [], faces_top_to_bottom: stack }));
+    const stacks = [
+      [0, 1],
+      [1, 2],
+      [0, 2],
+    ].map((stack) => ({ polygon: [], faces_top_to_bottom: stack }));
     const { levels, zMax } = layerLevels(3, stacks, [2, 1, 0]);
     expect([...levels]).toEqual([0, 1, 2]);
     expect(zMax).toBe(2);
@@ -159,7 +208,14 @@ describe('levels', () => {
     ]);
     const woven = wovenDrawOrder([A, B, C], after);
     expect(woven).toEqual([C, B, A]);
-    const stacks = [[A, B], [B, C], [C, A], [A, D], [B, D], [C, D]].map((stack) => ({
+    const stacks = [
+      [A, B],
+      [B, C],
+      [C, A],
+      [A, D],
+      [B, D],
+      [C, D],
+    ].map((stack) => ({
       polygon: [],
       faces_top_to_bottom: stack,
     }));
@@ -229,7 +285,16 @@ describe('vertex steps', () => {
     // The book again, with a third face beside the fold that no subface
     // stacks: it shares vertex 1 with the under leaf.
     const kernel = bookFold();
-    kernel.faces.push(face([[1, 0], [2, 0], [2, -1]], [1, 6, 7]));
+    kernel.faces.push(
+      face(
+        [
+          [1, 0],
+          [2, 0],
+          [2, -1],
+        ],
+        [1, 6, 7]
+      )
+    );
     const { levels, offset } = spreadOf(kernel);
     expect(levels[2]).toBe(0);
     // The model is two units across now, so the deepest step is 10 px.
@@ -242,12 +307,15 @@ describe('vertex steps', () => {
 describe('meanValueWeights', () => {
   const unit = UNIT.map(([x, y]) => point(x, y));
   const interpolate = (ring: readonly Point[], weights: number[]): Point =>
-    weights.reduce((sum, w, i) => point(sum.x + w * ring[i]!.x, sum.y + w * ring[i]!.y), point(0, 0));
+    weights.reduce(
+      (sum, w, i) => point(sum.x + w * ring[i]!.x, sum.y + w * ring[i]!.y),
+      point(0, 0)
+    );
 
   it('weighs a square’s centre equally, and is a corner’s own there', () => {
-    expect(meanValueWeights(unit, point(0.5, 0.5), 1e-9)!.map((w) => Number(w.toFixed(12)))).toEqual([
-      0.25, 0.25, 0.25, 0.25,
-    ]);
+    expect(
+      meanValueWeights(unit, point(0.5, 0.5), 1e-9)!.map((w) => Number(w.toFixed(12)))
+    ).toEqual([0.25, 0.25, 0.25, 0.25]);
     expect(meanValueWeights(unit, point(1, 1), 1e-9)).toEqual([0, 0, 1, 0]);
     // Within epsilon of a corner counts as on it.
     expect(meanValueWeights(unit, point(1 + 1e-10, 1), 1e-9)).toEqual([0, 0, 1, 0]);
@@ -308,11 +376,27 @@ describe('direction and amount', () => {
   it('steps the deepest layer the amount of the model’s longest side, in scene px', () => {
     // The letter fold is one unit across: at 100 px per unit, 20% is 20 px.
     const kernel = letterFold();
-    const { offset } = layerSpread(kernel, foldedPaintOrder(kernel), { amount: 0.2, toward: 'down' }, FRAME);
+    const { offset } = layerSpread(
+      kernel,
+      foldedPaintOrder(kernel),
+      { amount: 0.2, toward: 'down' },
+      FRAME
+    );
     expectStep(offset(LEFT, point(0, 0)), [0, 20]);
-    const wide = { ...kernel, faces: kernel.faces.map((f) => ({ ...f, outline: f.outline.map((p) => point(p.x * 3, p.y)) })) };
+    const wide = {
+      ...kernel,
+      faces: kernel.faces.map((f) => ({
+        ...f,
+        outline: f.outline.map((p) => point(p.x * 3, p.y)),
+      })),
+    };
     expect(foldedModelSize(wide)).toBe(3);
-    const step = layerSpread(wide, foldedPaintOrder(wide), { amount: 0.2, toward: 'right' }, FRAME).offset(LEFT, point(0, 0));
+    const step = layerSpread(
+      wide,
+      foldedPaintOrder(wide),
+      { amount: 0.2, toward: 'right' },
+      FRAME
+    ).offset(LEFT, point(0, 0));
     expectStep(step, [60, 0]);
   });
 
@@ -344,8 +428,15 @@ describe('direction and amount', () => {
  */
 describe('affine opening', () => {
   const BOOK_SHEET = [point(0, 0), point(1, 0), point(2, 0), point(0, 1), point(1, 1), point(2, 1)];
-  const LETTER_SHEET = [0, 1, 2, 3].map((x) => point(x, 0)).concat([0, 1, 2, 3].map((x) => point(x, 1)));
-  const OPEN: Omit<AffineSpreadOptions, 'kind'> = { amount: 0.1, keep: 'bottom', skew: 0, axisDeg: 0 };
+  const LETTER_SHEET = [0, 1, 2, 3]
+    .map((x) => point(x, 0))
+    .concat([0, 1, 2, 3].map((x) => point(x, 1)));
+  const OPEN: Omit<AffineSpreadOptions, 'kind'> = {
+    amount: 0.1,
+    keep: 'bottom',
+    skew: 0,
+    axisDeg: 0,
+  };
   const EPSILON = { epsilon: 1e-9 };
 
   const book = () => ({ ...bookFold(), sheet_points: BOOK_SHEET });
@@ -359,7 +450,8 @@ describe('affine opening', () => {
   it('holds the bottom leaf still and lerps the top one τ of the way back to the sheet, at no skew', () => {
     const spread = affineSpread(book(), OPEN, EPSILON);
     expect(spread.anchor).toBe(UNDER);
-    for (const corner of book().faces[UNDER]!.outline) expectMove(spread.offset(UNDER, corner), [0, 0]);
+    for (const corner of book().faces[UNDER]!.outline)
+      expectMove(spread.offset(UNDER, corner), [0, 0]);
     // The top leaf's free corners, 2 and 5, folded onto (0, 0) and (0, 1):
     // their places on the sheet are (2, 0) and (2, 1), so 0.2 to the right.
     expectMove(spread.offset(OVER, point(0, 0)), [0.2, 0]);
@@ -373,7 +465,8 @@ describe('affine opening', () => {
   it('holds the top leaf still instead, and opens the one under it', () => {
     const spread = affineSpread(book(), { ...OPEN, keep: 'top' }, EPSILON);
     expect(spread.anchor).toBe(OVER);
-    for (const corner of book().faces[OVER]!.outline) expectMove(spread.offset(OVER, corner), [0, 0]);
+    for (const corner of book().faces[OVER]!.outline)
+      expectMove(spread.offset(OVER, corner), [0, 0]);
     // Laid under the top leaf (x → 2 − x), the bottom leaf's free corner 0 lies at (2, 0).
     expectMove(spread.offset(UNDER, point(0, 0)), [0.2, 0]);
     expectMove(spread.offset(UNDER, point(1, 1)), [0, 0]);
@@ -406,7 +499,11 @@ describe('affine opening', () => {
     // sheet's axis carried into the scene (M·A·M⁻¹) and carried the other way
     // (M⁻¹·A·M) agree.
     const angle = (30 * Math.PI) / 180;
-    const turn = (p: Point) => point(p.x * Math.cos(angle) - p.y * Math.sin(angle), p.x * Math.sin(angle) + p.y * Math.cos(angle));
+    const turn = (p: Point) =>
+      point(
+        p.x * Math.cos(angle) - p.y * Math.sin(angle),
+        p.x * Math.sin(angle) + p.y * Math.cos(angle)
+      );
     const plain = book();
     const turned = {
       ...plain,
@@ -460,7 +557,11 @@ describe('affine opening', () => {
     const back = {
       ...front,
       flipped: true,
-      faces: front.faces.map((f) => ({ ...f, outline: f.outline.map((p) => point(-p.x, p.y)), front_up: !f.front_up })),
+      faces: front.faces.map((f) => ({
+        ...f,
+        outline: f.outline.map((p) => point(-p.x, p.y)),
+        front_up: !f.front_up,
+      })),
       subfaces: front.subfaces.map((s) => ({
         polygon: s.polygon.map((p) => point(-p.x, p.y)),
         faces_top_to_bottom: [...s.faces_top_to_bottom].reverse(),
@@ -486,17 +587,46 @@ describe('affine opening', () => {
   it('holds still the top or bottom face over the most area, the lower index on a tie', () => {
     // A strip over two faces side by side, the right one twice as wide.
     const [LEFT_SQUARE, RIGHT_WIDE, STRIP] = [0, 1, 2];
-    const sheet = [point(0, 0), point(1, 0), point(1, 1), point(0, 1), point(3, 0), point(3, 1), point(0, 2), point(3, 2)];
+    const sheet = [
+      point(0, 0),
+      point(1, 0),
+      point(1, 1),
+      point(0, 1),
+      point(3, 0),
+      point(3, 1),
+      point(0, 2),
+      point(3, 2),
+    ];
     const kernel = {
       ...scene(
         [
           face(UNIT, [0, 1, 2, 3]),
-          face([[1, 0], [3, 0], [3, 1], [1, 1]], [1, 4, 5, 2]),
-          face([[0, 1], [3, 1], [3, 0], [0, 0]], [3, 5, 7, 6], false),
+          face(
+            [
+              [1, 0],
+              [3, 0],
+              [3, 1],
+              [1, 1],
+            ],
+            [1, 4, 5, 2]
+          ),
+          face(
+            [
+              [0, 1],
+              [3, 1],
+              [3, 0],
+              [0, 0],
+            ],
+            [3, 5, 7, 6],
+            false
+          ),
         ],
         [
           { polygon: UNIT.map(([x, y]) => point(x, y)), faces_top_to_bottom: [STRIP, LEFT_SQUARE] },
-          { polygon: [point(1, 0), point(3, 0), point(3, 1), point(1, 1)], faces_top_to_bottom: [STRIP, RIGHT_WIDE] },
+          {
+            polygon: [point(1, 0), point(3, 0), point(3, 1), point(1, 1)],
+            faces_top_to_bottom: [STRIP, RIGHT_WIDE],
+          },
         ]
       ),
       sheet_points: sheet,
@@ -548,7 +678,8 @@ describe('a precrease', () => {
     const found: Point[] = [...ring];
     ring.forEach((a, i) => {
       const b = ring[(i + 1) % ring.length]!;
-      for (const t of [0.25, 0.5, 0.75]) found.push(point(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t));
+      for (const t of [0.25, 0.5, 0.75])
+        found.push(point(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t));
     });
     const xs = ring.map(({ x }) => x);
     const ys = ring.map(({ y }) => y);
@@ -591,10 +722,13 @@ describe('a precrease', () => {
     expect(a.x).toBeCloseTo(b.x, 12);
     expect(a.y).toBeCloseTo(b.y, 12);
   };
-  const depth = (options: Pick<DepthSpreadOptions, 'amount' | 'toward'>) => (kernel: OristudioCpFoldedPaperScene) =>
-    layerSpread(kernel, foldedPaintOrder(kernel), options, FRAME).offset;
-  const affine = (options: Omit<AffineSpreadOptions, 'kind'>) => (kernel: OristudioCpFoldedPaperScene) =>
-    affineSpread(kernel, options, { epsilon: 1e-9 }).offset;
+  const depth =
+    (options: Pick<DepthSpreadOptions, 'amount' | 'toward'>) =>
+    (kernel: OristudioCpFoldedPaperScene) =>
+      layerSpread(kernel, foldedPaintOrder(kernel), options, FRAME).offset;
+  const affine =
+    (options: Omit<AffineSpreadOptions, 'kind'>) => (kernel: OristudioCpFoldedPaperScene) =>
+      affineSpread(kernel, options, { epsilon: 1e-9 }).offset;
 
   const BOOK_PIECES = [
     [PRECREASED_BOOK.underLow, PRECREASED_BOOK.underHigh],
@@ -622,8 +756,12 @@ describe('a precrease', () => {
     const kernel = precreasedFlap();
     const layers = foldedDisplayLayers(kernel);
     const { left, right, flap } = PRECREASED_FLAP;
-    expect([...layerLevels(3, kernel.subfaces, [left, right, flap], layers).levels]).toEqual([1, 1, 0]);
-    expect([...layerLevels(3, kernel.subfaces, [right, flap, left], layers).levels]).toEqual([0, 1, 0]);
+    expect([...layerLevels(3, kernel.subfaces, [left, right, flap], layers).levels]).toEqual([
+      1, 1, 0,
+    ]);
+    expect([...layerLevels(3, kernel.subfaces, [right, flap, left], layers).levels]).toEqual([
+      0, 1, 0,
+    ]);
   });
 
   it.each([
@@ -645,12 +783,21 @@ describe('a precrease', () => {
 
   it('holds still the layer over the most area, not the largest piece of one', () => {
     // Each piece of the strip shows 1 on top, the flap 1.5, the whole strip 2.
-    const plain = affineSpread({ ...plainFlap() }, { amount: 0.1, keep: 'top', skew: 0, axisDeg: 0 }, { epsilon: 1e-9 });
+    const plain = affineSpread(
+      { ...plainFlap() },
+      { amount: 0.1, keep: 'top', skew: 0, axisDeg: 0 },
+      { epsilon: 1e-9 }
+    );
     expect(plain.anchor).toBe(PLAIN_FLAP.strip);
-    const cut = affineSpread(precreasedFlap(), { amount: 0.1, keep: 'top', skew: 0, axisDeg: 0 }, { epsilon: 1e-9 });
+    const cut = affineSpread(
+      precreasedFlap(),
+      { amount: 0.1, keep: 'top', skew: 0, axisDeg: 0 },
+      { epsilon: 1e-9 }
+    );
     expect(cut.anchor).toBe(PRECREASED_FLAP.left);
     for (const face of [PRECREASED_FLAP.left, PRECREASED_FLAP.right]) {
-      for (const corner of precreasedFlap().faces[face]!.outline) nearMove(cut.offset(face, corner), point(0, 0));
+      for (const corner of precreasedFlap().faces[face]!.outline)
+        nearMove(cut.offset(face, corner), point(0, 0));
     }
   });
 });

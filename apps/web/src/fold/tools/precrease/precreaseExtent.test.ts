@@ -48,7 +48,9 @@ describe('a precrease’s extent', () => {
       needed: 2,
     });
     // A segment needs no length; its ends are point inputs, a Divide-line mark's with its id.
-    expect(foldExtentState('segment', [point([0.5, 0]), point([0.5, 0.25], 'fmark-1')], null)).toEqual({
+    expect(
+      foldExtentState('segment', [point([0.5, 0]), point([0.5, 0.25], 'fmark-1')], null)
+    ).toEqual({
       status: 'ready',
       extent: {
         kind: 'segment',

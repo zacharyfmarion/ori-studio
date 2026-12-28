@@ -82,7 +82,10 @@ describe('installPolyfills', () => {
   it('installs a non-enumerable `AbortSignal.any` where there is none', () => {
     // WebKit before 17.4 (macOS before 14.4) has `timeout` and not `any`; the
     // diagram importer joins its Cancel and Finish-now signals with it.
-    const realm = { Array: { prototype: {} }, AbortSignal: { timeout: () => undefined } as { any?: unknown } };
+    const realm = {
+      Array: { prototype: {} },
+      AbortSignal: { timeout: () => undefined } as { any?: unknown },
+    };
     installPolyfills(realm);
     expect(realm.AbortSignal.any).toBe(abortSignalAny);
     expect(Object.keys(realm.AbortSignal)).not.toContain('any');

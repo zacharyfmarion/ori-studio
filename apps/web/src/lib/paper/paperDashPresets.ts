@@ -15,13 +15,7 @@
 import { dashEquals, type Pen } from './paperStyle';
 
 export type DashPresetId =
-  | 'solid'
-  | 'dashed'
-  | 'dashDot'
-  | 'dashDoubleDot'
-  | 'dotted'
-  | 'longDash'
-  | 'fineDash';
+  'solid' | 'dashed' | 'dashDot' | 'dashDoubleDot' | 'dotted' | 'longDash' | 'fineDash';
 
 /** A named dash, or `custom` for a pattern the list does not hold. */
 export type DashChoice = DashPresetId | 'custom';
@@ -46,7 +40,7 @@ export const DASH_PRESETS: readonly DashPreset[] = [
 ];
 
 /** The named dash a pen is drawn with, or `custom`. */
-export function dashPresetOf(pen: Pen): DashChoice {
+export function dashPresetOf(pen: Pick<Pen, 'dash'>): DashChoice {
   return DASH_PRESETS.find((preset) => dashEquals(preset.dash, pen.dash))?.id ?? 'custom';
 }
 

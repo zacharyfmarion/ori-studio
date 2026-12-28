@@ -196,7 +196,7 @@ pub fn closure_completions(
 }
 
 /// The readings of `q_new = [w, axis]` that land inside gap `gap`.
-fn push_gap_completions(
+pub(crate) fn push_gap_completions(
     out: &mut Vec<ClosureCompletion>,
     fan: &VertexFan,
     gap: usize,
@@ -592,7 +592,11 @@ fn assign_from_solve(ray: LineSegment, completions: &[ClosureCompletion]) -> Lin
 /// Length matches the port's: `grid_width`, so the two regimes' candidates read
 /// the same on the canvas. The ray is an indicator — the committed crease runs to
 /// wherever the chosen destination crosses it.
-fn completion_ray(vertex: Point, completion: ClosureCompletion, grid_width: f64) -> LineSegment {
+pub(crate) fn completion_ray(
+    vertex: Point,
+    completion: ClosureCompletion,
+    grid_width: f64,
+) -> LineSegment {
     let end = Point::new(
         vertex.x + grid_width * completion.theta.cos(),
         vertex.y + grid_width * completion.theta.sin(),

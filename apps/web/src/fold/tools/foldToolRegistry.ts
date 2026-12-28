@@ -23,13 +23,26 @@
  * React-free and store-free.
  */
 import type { CpStepSnap } from '../../cp-workspace/tools/inputModelRegistry';
-import { createStepSequenceTool, type SequenceState } from '../../cp-workspace/tools/stepSequenceTool';
+import {
+  createStepSequenceTool,
+  type SequenceState,
+} from '../../cp-workspace/tools/stepSequenceTool';
 import type { ToolEngine } from '../../cp-workspace/tools/types';
 import type { FoldAxiom, ReferenceKind } from '../../lib/foldSentences';
 import { AXIOM_SLOTS } from '../document/foldSequenceDocument';
 import type { FoldSegmentPick } from '../canvas/foldPicking';
-import { lineModeAxiom, type FoldLineModeId, type FoldSecondLineModeId, type FoldToolId } from './foldToolCatalog';
-import { FOLD_VERTEX_LINES_DEFAULT, locatesWithLineModes, vertexToolInput, type FoldVertexLines } from './vertex/vertexInputs';
+import {
+  lineModeAxiom,
+  type FoldLineModeId,
+  type FoldSecondLineModeId,
+  type FoldToolId,
+} from './foldToolCatalog';
+import {
+  FOLD_VERTEX_LINES_DEFAULT,
+  locatesWithLineModes,
+  vertexToolInput,
+  type FoldVertexLines,
+} from './vertex/vertexInputs';
 
 /** How one click snaps: Edit's vocabulary, and the raw point a free line takes. */
 export type FoldStepSnap = CpStepSnap | 'free';
@@ -76,12 +89,17 @@ const AXIOM_CLICK_SLOTS: Readonly<Record<FoldAxiom, readonly number[]>> = {
   7: [0, 1, 2],
 };
 
-const snapFor = (kind: ReferenceKind): CpStepSnap => (kind === 'point' ? 'point' : 'crease-required');
+const snapFor = (kind: ReferenceKind): CpStepSnap =>
+  kind === 'point' ? 'point' : 'crease-required';
 
 function axiomModel(axiom: FoldAxiom): FoldInputModel {
   const kinds = AXIOM_SLOTS[axiom];
   return {
-    steps: AXIOM_CLICK_SLOTS[axiom].map((slot) => ({ snap: snapFor(kinds[slot]!), slot, edges: true })),
+    steps: AXIOM_CLICK_SLOTS[axiom].map((slot) => ({
+      snap: snapFor(kinds[slot]!),
+      slot,
+      edges: true,
+    })),
   };
 }
 
@@ -104,10 +122,14 @@ const FREE_LINE: FoldInputModel = {
 };
 
 /** An existing crease: a fold to unfold, or a precrease to refold. The paper's edge is no crease. */
-const EXISTING_CREASE: FoldInputModel = { steps: [{ snap: 'crease-required', slot: null, edges: false }] };
+const EXISTING_CREASE: FoldInputModel = {
+  steps: [{ snap: 'crease-required', slot: null, edges: false }],
+};
 
 /** The Divide line: one edge, fold or crease to divide. */
-const DIVIDE_LINE: FoldInputModel = { steps: [{ snap: 'crease-required', slot: null, edges: true }] };
+const DIVIDE_LINE: FoldInputModel = {
+  steps: [{ snap: 'crease-required', slot: null, edges: true }],
+};
 
 /** Rotate and Unfold to step: no clicks. The window sets everything they take. */
 const NO_CLICKS: FoldInputModel = { steps: [] };
@@ -141,7 +163,7 @@ export function crimpInput(mode: FoldLineModeId, second: FoldSecondLineModeId): 
  * The clicks the tool in hand collects: a fold along a line, its line mode's
  * — a crimp's, its two lines' —; a vertex fold, its own, a petal fold's hinge
  * and a swivel's target named as `vertex` says (`tools/vertex/vertexInputs`);
- * the Divide line's, its segment; Rotate's and Unfold to step's, none; Repeat's,
+ * the Divide line's, its segment; Rotate's, Adjust order's and Unfold to step's, none; Repeat's,
  * its line mode's, the mirror axis drawn on either pane (`fold/repeat/repeatDrawn`).
  */
 export function toolInput(
@@ -151,8 +173,11 @@ export function toolInput(
   vertex: FoldVertexLines = FOLD_VERTEX_LINES_DEFAULT
 ): FoldInputModel {
   switch (tool) {
+    // Collapse's clicks set creases one at a time, as many as it takes: its own (`fold/creaseCollapse`).
     case 'rotate':
+    case 'adjust-order':
     case 'unfold-to':
+    case 'collapse':
       return NO_CLICKS;
     case 'repeat':
     case 'valley':
@@ -173,7 +198,9 @@ export function toolInput(
     case 'swivel':
       // By its valley and mountain, each line is located in the line mode
       // chosen; a squash's drawn hinge too, until it is taken.
-      return locatesWithLineModes(tool, vertex) ? lineModeInput(mode) : vertexToolInput(tool, vertex);
+      return locatesWithLineModes(tool, vertex)
+        ? lineModeInput(mode)
+        : vertexToolInput(tool, vertex);
     case 'divide-line':
       return DIVIDE_LINE;
   }

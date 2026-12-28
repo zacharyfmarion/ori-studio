@@ -9,10 +9,22 @@ const MAX_SIDE = 4096;
 const CACHE_BYTES = 64 * 1024 * 1024;
 
 /** Resolution buckets avoid repainting for every zoom tick; cap large paper and high DPI. */
-export function picturePreviewSize(width: number, height: number, scale: number, dpr: number): PicturePreviewSize {
+export function picturePreviewSize(
+  width: number,
+  height: number,
+  scale: number,
+  dpr: number
+): PicturePreviewSize {
   const density = 2 ** Math.ceil(Math.log2(Math.max(0.5, scale * dpr)));
-  const bounded = Math.min(density, MAX_SIDE / Math.max(width, height), Math.sqrt(MAX_PIXELS / (width * height)));
-  return { width: Math.max(1, Math.floor(width * bounded)), height: Math.max(1, Math.floor(height * bounded)) };
+  const bounded = Math.min(
+    density,
+    MAX_SIDE / Math.max(width, height),
+    Math.sqrt(MAX_PIXELS / (width * height))
+  );
+  return {
+    width: Math.max(1, Math.floor(width * bounded)),
+    height: Math.max(1, Math.floor(height * bounded)),
+  };
 }
 
 interface Entry {
@@ -39,7 +51,9 @@ export class PicturePreviewCache {
 
   ready(src: string, size: PicturePreviewSize): HTMLCanvasElement | null {
     const entry = this.entries.get(src);
-    return entry && entry.size.width >= size.width && entry.size.height >= size.height ? entry.bitmap ?? null : null;
+    return entry && entry.size.width >= size.width && entry.size.height >= size.height
+      ? (entry.bitmap ?? null)
+      : null;
   }
 
   get(src: string, size: PicturePreviewSize): Promise<HTMLCanvasElement> {
@@ -50,7 +64,11 @@ export class PicturePreviewCache {
       return previous.promise;
     }
     if (previous) this.remove(src, previous);
-    const entry: Entry = { size, bytes: size.width * size.height * 4 + src.length * 2, promise: this.rasterize(src, size) };
+    const entry: Entry = {
+      size,
+      bytes: size.width * size.height * 4 + src.length * 2,
+      promise: this.rasterize(src, size),
+    };
     // A single oversized source may be displayed, but must not pin the cache.
     if (entry.bytes <= this.maxBytes) {
       for (const [oldSrc, old] of this.entries) {
@@ -60,9 +78,14 @@ export class PicturePreviewCache {
       this.entries.set(src, entry);
       this.bytes += entry.bytes;
     }
-    void entry.promise.then((bitmap) => { entry.bitmap = bitmap; }, () => {
-      if (this.entries.get(src) === entry) this.remove(src, entry);
-    });
+    void entry.promise.then(
+      (bitmap) => {
+        entry.bitmap = bitmap;
+      },
+      () => {
+        if (this.entries.get(src) === entry) this.remove(src, entry);
+      }
+    );
     return entry.promise;
   }
 
@@ -87,8 +110,15 @@ function rasterize(src: string, size: PicturePreviewSize): Promise<HTMLCanvasEle
         // Cards have square wells; preserve the source's proportions just as
         // object-fit: contain does. Pages already request their exact aspect.
         const scale = Math.min(size.width / image.naturalWidth, size.height / image.naturalHeight);
-        const width = image.naturalWidth * scale, height = image.naturalHeight * scale;
-        context.drawImage(image, (size.width - width) / 2, (size.height - height) / 2, width, height);
+        const width = image.naturalWidth * scale,
+          height = image.naturalHeight * scale;
+        context.drawImage(
+          image,
+          (size.width - width) / 2,
+          (size.height - height) / 2,
+          width,
+          height
+        );
         resolve(canvas);
       } catch (error) {
         reject(error);

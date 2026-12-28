@@ -1,8 +1,12 @@
+import { foldNodeDigest } from '../../fold/document/foldDigest';
+import type { FoldSequenceDocument } from '../../fold/document/foldSequenceDocument';
 import { sheetWithCrease } from '../../lib/paper/paperScene.fixtures';
 import type { StepDiagramModel } from '../../lib/stepDiagram/stepDiagramModel';
 import {
   createStep,
   isTurn,
+  lastFoldStepOf,
+  type DiagramCpDocumentAsset,
   type DiagramCpRender,
   type DiagramCpSource,
   type DiagramEntry,
@@ -13,7 +17,9 @@ import {
   type DiagramStep,
   type DiagramStepDiagramPicture,
 } from './diagramDocument';
-import { storedFoldStepSource, storedSceneJson } from './diagramFile';
+import { cpPatternText } from '../../lib/cpPatternText';
+import { createStarterOristudioCpDocument } from '../../lib/oristudioCpStarterDocument';
+import { storedCpSource, storedFoldStepSource, storedSceneJson } from './diagramFile';
 
 /**
  * Hand-built linked steps for the Diagram's tests: a crease-pattern source
@@ -43,12 +49,18 @@ const SQUARE_RIM = [
   ],
 ];
 
-export function cpSource(render: DiagramCpRender = { mode: 'crease-pattern', rotationDeg: 0 }): DiagramCpSource {
+export function cpSource(
+  render: DiagramCpRender = { mode: 'crease-pattern', rotationDeg: 0 }
+): DiagramCpSource {
   return {
     kind: 'cp',
     scope: {
       kind: 'segment',
-      region: { boundary: SQUARE_RIM, bounds: { minX: 0, minY: 0, maxX: 1, maxY: 1 }, segmentIdHint: 0 },
+      region: {
+        boundary: SQUARE_RIM,
+        bounds: { minX: 0, minY: 0, maxX: 1, maxY: 1 },
+        segmentIdHint: 0,
+      },
     },
     fingerprint: 'fp-1',
     thumbnail: {
@@ -85,6 +97,34 @@ export function cpStep(
   return { ...createStep(() => id), source: cpSource(render), picture };
 }
 
+/** A blank square as a step keeps its own pattern, `extra` one more point on it to tell two apart. */
+export function cpDocumentAsset(id: string, extra?: number): DiagramCpDocumentAsset {
+  const pattern = createStarterOristudioCpDocument();
+  if (extra !== undefined) pattern.crease_pattern.points = [{ x: extra, y: extra / 3 }];
+  const { text } = cpPatternText(pattern);
+  return {
+    id,
+    kind: 'cp-document',
+    document: text,
+    fingerprint: 'fp-1',
+    drawnFingerprint: 'fp-drawn-1',
+    bytes: text.length,
+  };
+}
+
+/** A step that owns its pattern, as a capture of it stores the source. */
+export function ownedStep(
+  id: string,
+  pattern: string,
+  render?: DiagramCpRender,
+  picture?: DiagramStep['picture']
+): DiagramStep {
+  const step = cpStep(id, render, picture);
+  const source = storedCpSource({ ...(step.source as DiagramCpSource), pattern });
+  if (!source) throw new Error('a source the file reads');
+  return { ...step, source };
+}
+
 /** A card's picture: a valley across a unit sheet, its arrow and a letter. */
 export const SENT_MODEL: StepDiagramModel = {
   sheet: { width: 1, height: 1 },
@@ -97,7 +137,9 @@ export const SENT_MODEL: StepDiagramModel = {
 };
 
 /** Where a sequence card came from: the unit square's sheet. */
-export function referencesSource(patch: Partial<DiagramReferencesSource> = {}): DiagramReferencesSource {
+export function referencesSource(
+  patch: Partial<DiagramReferencesSource> = {}
+): DiagramReferencesSource {
   const { scope, thumbnail } = cpSource();
   if (scope.kind !== 'segment') throw new Error('a region');
   return {
@@ -106,7 +148,12 @@ export function referencesSource(patch: Partial<DiagramReferencesSource> = {}): 
     fingerprint: 'fp-sheet',
     thumbnail,
     mode: 'sequence',
-    settings: { precreaseGrid: true, gridWhereNeeded: true, allowDanglingFolds: true, mergeSymmetricSteps: true },
+    settings: {
+      precreaseGrid: true,
+      gridWhereNeeded: true,
+      allowDanglingFolds: true,
+      mergeSymmetricSteps: true,
+    },
     card: 2,
     line: { n: [0, 1], d: 0.5 },
     side: 'front',
@@ -114,7 +161,10 @@ export function referencesSource(patch: Partial<DiagramReferencesSource> = {}): 
   };
 }
 
-export function stepDiagramPicture(mirrored = false, model = SENT_MODEL): DiagramStepDiagramPicture {
+export function stepDiagramPicture(
+  mirrored = false,
+  model = SENT_MODEL
+): DiagramStepDiagramPicture {
   return { kind: 'step-diagram', model, mirrored, key: mirrored ? 'steps-1-back' : 'steps-1' };
 }
 
@@ -151,8 +201,32 @@ export function foldStepStep(
   return { ...createStep(() => id), source, picture, text: source.sentence ?? '' };
 }
 
+/**
+ * Pictures of a sequence as they would be linked now: `stateOf` has the
+ * fingerprint of what each of its steps folds to, and of its sheet for null.
+ * One of a step the sequence does not have stays as it is.
+ */
+export function linkedNow<Entry extends DiagramEntry>(
+  entries: readonly Entry[],
+  sequence: FoldSequenceDocument,
+  stateOf: (step: string | null) => string
+): Entry[] {
+  return entries.map((entry) => {
+    const source = isTurn(entry) ? null : entry.source;
+    if (source?.kind !== 'fold-step' || source.sequence !== sequence.id) return entry;
+    const node = sequence.steps.find(({ id }) => id === source.step);
+    if (!node) return entry;
+    const state = stateOf(source.moment === 'before' ? node.parent : node.id);
+    const path = foldNodeDigest(sequence, lastFoldStepOf(source)) ?? source.path;
+    return { ...entry, source: { ...source, path, state } };
+  });
+}
+
 /** A step sent from References: its card's picture and sentence. */
-export function referencesStep(id: string, patch: Partial<DiagramReferencesSource> = {}): DiagramStep {
+export function referencesStep(
+  id: string,
+  patch: Partial<DiagramReferencesSource> = {}
+): DiagramStep {
   return {
     ...createStep(() => id),
     source: referencesSource(patch),

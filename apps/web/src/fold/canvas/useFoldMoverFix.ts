@@ -30,8 +30,16 @@ export function useFoldMoverFix(
   const from = moverStaysPoint(refused);
   const picked =
     from !== null &&
-    picks.some((pick) => pick.kind === 'point' && Math.abs(pick.sheet[0] - from[0]) <= SAME && Math.abs(pick.sheet[1] - from[1]) <= SAME);
-  const key = state && step && index && from && picked ? `${state.generation}:${state.id}|${step.key}|${from.join(',')}` : null;
+    picks.some(
+      (pick) =>
+        pick.kind === 'point' &&
+        Math.abs(pick.sheet[0] - from[0]) <= SAME &&
+        Math.abs(pick.sheet[1] - from[1]) <= SAME
+    );
+  const key =
+    state && step && index && from && picked
+      ? `${state.generation}:${state.id}|${step.key}|${from.join(',')}`
+      : null;
   const [found, setFound] = useState<{ key: string; fix: FoldMoverFix | null } | null>(null);
   useEffect(() => {
     if (key === null || !step || !index || found?.key === key) return undefined;

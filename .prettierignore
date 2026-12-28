@@ -1,0 +1,42 @@
+# Format source and hand-maintained configuration. Opt in by file type so a new
+# fixture format, lockfile or generated data set cannot be rewritten by default.
+*
+!*/
+!*.js
+!*.jsx
+!*.mjs
+!*.cjs
+!*.ts
+!*.tsx
+!*.mts
+!*.cts
+!*.css
+!*.html
+!*.yml
+!*.yaml
+!package.json
+!tsconfig*.json
+!.prettierrc.json
+
+# Agent tooling and nested worktrees.
+/.agents/
+/.claude/
+/.codex/
+
+# Upstream snapshots, generated output and parity inputs.
+/third_party/
+/artifacts/
+/target/
+node_modules/
+dist/
+build/
+coverage/
+pkg/
+.wrangler/
+/apps/web/public/
+/apps/web/src/generated/
+/apps/tauri/src-tauri/gen/
+*.generated.*
+__fixtures__/
+__snapshots__/
+fixtures/

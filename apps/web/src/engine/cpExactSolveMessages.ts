@@ -42,7 +42,10 @@ export function cpExactSolveStageLabel(t: TFunction, stage: CpExactSolveStage): 
 export function cpExactSolveStageHint(t: TFunction, stage: CpExactSolveStage): string {
   return stage === 'geometry'
     ? t('panels:cpExactSolve.hint.geometry', 'Usually under a second.')
-    : t('panels:cpExactSolve.hint.refinement', 'This is most of the wait — up to about 25 seconds.');
+    : t(
+        'panels:cpExactSolve.hint.refinement',
+        'This is most of the wait — up to about 25 seconds.'
+      );
 }
 
 /**

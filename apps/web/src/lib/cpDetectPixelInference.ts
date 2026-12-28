@@ -36,7 +36,8 @@ const PIXELS = TILE * TILE;
 const sigmoid = (x: number) => 1 / (1 + Math.exp(-x));
 
 export function pixelVertices(
-  points: readonly (readonly [number, number, number])[], size: number
+  points: readonly (readonly [number, number, number])[],
+  size: number
 ): PixelVertex[] {
   const unique: (readonly [number, number, number])[] = [];
   for (const point of [...points].sort((a, b) => b[2] - a[2])) {
@@ -49,8 +50,10 @@ export function pixelVertices(
   for (const [x, y, score] of unique) {
     if (x < inset - 4 || x > end + 4 || y < inset - 4 || y > end + 4) continue;
     const sides: [number, NonNullable<PixelVertex['boundary_side']>][] = [
-      [Math.abs(y - inset), 'top'], [Math.abs(x - end), 'right'],
-      [Math.abs(y - end), 'bottom'], [Math.abs(x - inset), 'left'],
+      [Math.abs(y - inset), 'top'],
+      [Math.abs(x - end), 'right'],
+      [Math.abs(y - end), 'bottom'],
+      [Math.abs(x - inset), 'left'],
     ];
     sides.sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1]));
     if (sides[1][0] <= 4) continue; // Exact paper corners come from the graph.
@@ -77,7 +80,7 @@ export async function runPixelInference(
   tensor: (data: Float32Array, dims: number[]) => PixelTensor,
   image: Pick<ImageData, 'data' | 'width' | 'height'>,
   threshold = 0.35,
-  outputName = session.outputNames[0],
+  outputName = session.outputNames[0]
 ): Promise<PixelEvidence> {
   const { width, height, data } = image;
   if (width !== height || width < 128 || width > 4096 || data.length !== width * height * 4) {
@@ -91,17 +94,20 @@ export async function runPixelInference(
   // Exact median of the image's maximum channel, using a 256-bin histogram.
   const histogram = new Uint32Array(256);
   for (let i = 0; i < width * height; i++) {
-    histogram[Math.max(data[4*i], data[4*i+1], data[4*i+2])]++;
+    histogram[Math.max(data[4 * i], data[4 * i + 1], data[4 * i + 2])]++;
   }
   let accumulated = 0;
   let lowerMedian = -1;
   let upperMedian = 255;
   const lowerIndex = Math.floor((width * height - 1) / 2);
-  const upperIndex = Math.floor(width * height / 2);
+  const upperIndex = Math.floor((width * height) / 2);
   for (let i = 0; i < 256; i++) {
     accumulated += histogram[i];
     if (lowerMedian < 0 && accumulated > lowerIndex) lowerMedian = i;
-    if (accumulated > upperIndex) { upperMedian = i; break; }
+    if (accumulated > upperIndex) {
+      upperMedian = i;
+      break;
+    }
   }
   const dark = (lowerMedian + upperMedian) / 2 < 127.5;
   const crease = new Float32Array(width * height);
@@ -119,8 +125,13 @@ export async function runPixelInference(
           const ix = x0 + x - HALO;
           if (ix < 0 || ix >= width) continue;
           const src = (iy * width + ix) * 4;
-          const shift = dark ? 255 - Math.max(data[src],data[src+1],data[src+2]) - Math.min(data[src],data[src+1],data[src+2]) : 0;
-          for (let c = 0; c < 3; c++) input[c * PIXELS + y * TILE + x] = (data[src + c] + shift) / 255;
+          const shift = dark
+            ? 255 -
+              Math.max(data[src], data[src + 1], data[src + 2]) -
+              Math.min(data[src], data[src + 1], data[src + 2])
+            : 0;
+          for (let c = 0; c < 3; c++)
+            input[c * PIXELS + y * TILE + x] = (data[src + c] + shift) / 255;
         }
       }
       const inputTensor = tensor(input, [1, 3, TILE, TILE]);
@@ -128,8 +139,12 @@ export async function runPixelInference(
       try {
         outputs = await session.run({ [session.inputNames[0]]: inputTensor });
         const output = outputs[outputName];
-        if (!output || output.dims.join(',') !== `1,5,${TILE},${TILE}` ||
-            output.data.length !== 5 * PIXELS) throw new Error('Invalid pixel model output shape');
+        if (
+          !output ||
+          output.dims.join(',') !== `1,5,${TILE},${TILE}` ||
+          output.data.length !== 5 * PIXELS
+        )
+          throw new Error('Invalid pixel model output shape');
         const values = output.data;
         for (let y = 0; y < Math.min(STRIDE, height - y0); y++) {
           for (let x = 0; x < Math.min(STRIDE, width - x0); x++) {
@@ -155,7 +170,8 @@ export async function runPixelInference(
             const px = Math.fround(x + Math.fround(values[PIXELS + i] * 3));
             const py = Math.fround(y + Math.fround(values[2 * PIXELS + i] * 3));
             if (px < HALO || px >= HALO + STRIDE || py < HALO || py >= HALO + STRIDE) continue;
-            const gx = px + x0 - HALO, gy = py + y0 - HALO;
+            const gx = px + x0 - HALO,
+              gy = py + y0 - HALO;
             if (gx < width && gy < height) points.push([gx, gy, sigmoid(values[i])]);
           }
         }
@@ -166,6 +182,11 @@ export async function runPixelInference(
       }
     }
   }
-  return { vertices: pixelVertices(points, width), crease, auxiliary,
-    inferenceMs: performance.now() - begin, tiles };
+  return {
+    vertices: pixelVertices(points, width),
+    crease,
+    auxiliary,
+    inferenceMs: performance.now() - begin,
+    tiles,
+  };
 }

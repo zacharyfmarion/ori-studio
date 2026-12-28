@@ -97,7 +97,8 @@ function elements(svg: string, tag: string): Record<string, string>[] {
 }
 
 /** The arrowheads in some markup: the paths that are filled rather than stroked. */
-const heads = (svg: string) => elements(svg, 'path').filter((path) => path.fill && path.fill !== 'none');
+const heads = (svg: string) =>
+  elements(svg, 'path').filter((path) => path.fill && path.fill !== 'none');
 
 /** Two points of the card's projection, to two decimals. */
 const near = (point: readonly number[], want: readonly number[]) => {
@@ -267,7 +268,10 @@ describe('the sheet', () => {
     // A small sheet and the heaviest pen: the fold arrow and the ring stand far past the band a card keeps for them.
     const heavy = { ...DEFAULT_PAPER_STYLE, arrows: { ...DEFAULT_PAPER_STYLE.arrows, width: 12 } };
     const marked = model(
-      { kind: 'fold-arrow', out: { center: [0.5, 0.5], radius: 0.4, from: 0.3, to: 1.2, ccw: true } },
+      {
+        kind: 'fold-arrow',
+        out: { center: [0.5, 0.5], radius: 0.4, from: 0.3, to: 1.2, ccw: true },
+      },
       { kind: 'point', at: [0, 1], style: 'action' },
       { kind: 'line', from: [0.1, 0.1], to: [0.9, 0.1], style: 'highlight' }
     );
@@ -297,21 +301,42 @@ describe('the sheet', () => {
         continue;
       }
       // An arc, `M x1 y1 A r r 0 large sweep x2 y2`: its centre from its ends, as SVG finds it.
-      const [x1, y1, r, , , large, sweep, x2, y2] = numbers as [number, number, number, number, number, number, number, number, number];
+      const [x1, y1, r, , , large, sweep, x2, y2] = numbers as [
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+      ];
       const [hx, hy] = [(x1 - x2) / 2, (y1 - y2) / 2];
       const across = Math.hypot(hx, hy);
       const radius = Math.max(r, across);
-      const lift = (Math.sqrt(Math.max(0, radius * radius - across * across)) / across) * (large === sweep ? -1 : 1);
+      const lift =
+        (Math.sqrt(Math.max(0, radius * radius - across * across)) / across) *
+        (large === sweep ? -1 : 1);
       const [cx, cy] = [(x1 + x2) / 2 + lift * hy, (y1 + y2) / 2 - lift * hx];
       const from = Math.atan2(y1 - cy, x1 - cx);
       let turn = Math.atan2(y2 - cy, x2 - cx) - from;
       if (sweep === 1 && turn < 0) turn += 2 * Math.PI;
       if (sweep === 0 && turn > 0) turn -= 2 * Math.PI;
       const half = Number(path['stroke-width']) / 2;
-      for (let i = 0; i <= 2000; i += 1) take(cx + radius * Math.cos(from + (turn * i) / 2000), cy + radius * Math.sin(from + (turn * i) / 2000), half);
+      for (let i = 0; i <= 2000; i += 1)
+        take(
+          cx + radius * Math.cos(from + (turn * i) / 2000),
+          cy + radius * Math.sin(from + (turn * i) / 2000),
+          half
+        );
     }
     for (const circle of elements(svg, 'circle')) {
-      take(Number(circle.cx), Number(circle.cy), Number(circle.r) + Number(circle['stroke-width'] ?? 0) / 2);
+      take(
+        Number(circle.cx),
+        Number(circle.cy),
+        Number(circle.r) + Number(circle['stroke-width'] ?? 0) / 2
+      );
     }
     for (const accent of elements(svg, 'line')) {
       const half = Number(accent['stroke-width']) / 2;
@@ -327,7 +352,9 @@ describe('the sheet', () => {
       expect(page.bounds[side]).toBeCloseTo(Math.max(card.bounds[side], ink[side]), 2);
     }
     // Everything else as the card has it.
-    expect(page.items).toEqual(card.items.map((item) => (item.kind === 'markup' ? { ...item, bounds: page.bounds } : item)));
+    expect(page.items).toEqual(
+      card.items.map((item) => (item.kind === 'markup' ? { ...item, bounds: page.bounds } : item))
+    );
   });
 
   it('places a letter where the big view does, not where a card’s box would', () => {
@@ -465,7 +492,13 @@ describe('the lines', () => {
   });
 
   it('flatten an arc with a fold style to the runs between its samples', () => {
-    const arc: DiagramArc = { center: [0.5, 0.5], radius: 0.3, from: 0, to: Math.PI / 2, ccw: true };
+    const arc: DiagramArc = {
+      center: [0.5, 0.5],
+      radius: 0.3,
+      from: 0,
+      to: Math.PI / 2,
+      ccw: true,
+    };
     const result = scene(model({ kind: 'arc', ...arc, style: 'mountain' }));
     const runs = creases(result);
     const samples = arcPolyline(arc);
@@ -489,7 +522,15 @@ describe('the markup', () => {
   const arrow = foldArrowArc([0.2, 0.5], [0.8, 0.5], [0.5, 0.5])!;
   const symbols = model(
     line('crease', [0, 0.5], [1, 0.5]),
-    { kind: 'region', corners: [[0.2, 0], [0.4, 0], [0.4, 1], [0.2, 1]] },
+    {
+      kind: 'region',
+      corners: [
+        [0.2, 0],
+        [0.4, 0],
+        [0.4, 1],
+        [0.2, 1],
+      ],
+    },
     line('highlight', [0.3, 0], [0.3, 1]),
     { kind: 'point', at: [0.2, 0.5], style: 'highlight' },
     { kind: 'label', at: [0.2, 0.5], text: 'A', style: 'highlight' },
@@ -525,7 +566,10 @@ describe('the markup', () => {
       ...DEFAULT_PAPER_STYLE,
       paper: { front: '#fff8e1', back: '#d0d0d0' },
       edges: { ...DEFAULT_PAPER_STYLE.edges, color: '#102030' },
-      auxCreases: { visible: true, pen: { ...DEFAULT_PAPER_STYLE.auxCreases.pen, color: '#8090a0' } },
+      auxCreases: {
+        visible: true,
+        pen: { ...DEFAULT_PAPER_STYLE.auxCreases.pen, color: '#8090a0' },
+      },
       arrows: { width: 1.5, color: '#405060', dash: null, cap: 'round' },
     };
     const result = scene(symbols, { style, ground: '#fafafa' });
@@ -658,14 +702,19 @@ describe('a letter’s halo across the sheet’s edge (rf7)', () => {
     { kind: 'label', at: [1, 1], text: 'C', style: 'highlight' }
   );
   const over = (result: PaperScene) => markups(result).at(-1)!.svg;
-  const letters = (svg: string) => Object.fromEntries([...svg.matchAll(/<text\s([^>]*)>([^<]*)<\/text>/g)].map((m) => [m[2], m[1]]));
+  const letters = (svg: string) =>
+    Object.fromEntries(
+      [...svg.matchAll(/<text\s([^>]*)>([^<]*)<\/text>/g)].map((m) => [m[2], m[1]])
+    );
   const stroke = (attributes: string) => /stroke="([^"]*)"/.exec(attributes)![1];
 
   it('paints the halo of a letter across the edge with the sheet: its face on it, the ground off it', () => {
     for (const mirrored of [false, true]) {
       const svg = over(scene(lettered, { mirrored, ground: '#fafafa' }));
       const face = mirrored ? DEFAULT_PAPER_STYLE.paper.back : DEFAULT_PAPER_STYLE.paper.front;
-      const strokes = Object.fromEntries(Object.entries(letters(svg)).map(([text, attributes]) => [text, stroke(attributes)]));
+      const strokes = Object.fromEntries(
+        Object.entries(letters(svg)).map(([text, attributes]) => [text, stroke(attributes)])
+      );
       // Wholly on and wholly off: one colour, as before.
       expect(strokes.A).toBe(face);
       expect(strokes.C).toBe('#fafafa');
@@ -677,7 +726,11 @@ describe('a letter’s halo across the sheet’s edge (rf7)', () => {
       expect(svg.indexOf(`id="${id}"`)).toBeLessThan(svg.indexOf(`url(#${id})`));
       // Its tile: the ground, with the sheet over it in its face, placed from the tile's corner.
       const [x, y] = [Number(pattern!.x), Number(pattern!.y)];
-      expect(elements(svg, 'rect')[0]).toMatchObject({ width: pattern!.width, height: pattern!.height, fill: '#fafafa' });
+      expect(elements(svg, 'rect')[0]).toMatchObject({
+        width: pattern!.width,
+        height: pattern!.height,
+        fill: '#fafafa',
+      });
       const [sheet] = elements(svg, 'polygon');
       expect(sheet!.fill).toBe(face);
       const corners = sheet!.points!.split(' ').map((point) => {
@@ -696,13 +749,22 @@ describe('a letter’s halo across the sheet’s edge (rf7)', () => {
 
   it('is one colour on a sheet whose face is the ground, and keeps its classes on screen', () => {
     // A white sheet on a white page: no pattern, whatever the letter stands on.
-    const white = over(scene(lettered, { style: { ...DEFAULT_PAPER_STYLE, paper: { ...DEFAULT_PAPER_STYLE.paper, front: '#FFFFFF' } } }));
+    const white = over(
+      scene(lettered, {
+        style: {
+          ...DEFAULT_PAPER_STYLE,
+          paper: { ...DEFAULT_PAPER_STYLE.paper, front: '#FFFFFF' },
+        },
+      })
+    );
     expect(white).not.toContain('<pattern');
     expect(stroke(letters(white).B!)).toBe('#ffffff');
     // On screen the theme colours the halo, by its class: as before.
     const project = createDiagramProjector(UNIT, SIZE, false);
     const context = createDiagramRenderContext(lettered.primitives, UNIT, project);
-    const screen = renderToStaticMarkup(createElement('svg', null, diagramShapes(lettered.primitives, context)));
+    const screen = renderToStaticMarkup(
+      createElement('svg', null, diagramShapes(lettered.primitives, context))
+    );
     expect(screen).not.toContain('<pattern');
     expect(screen).not.toContain('stroke="');
     expect(screen.match(/class="[^"]*step-diagram__label[^"]*"/g)).toHaveLength(3);

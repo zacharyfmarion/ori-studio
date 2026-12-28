@@ -140,7 +140,13 @@ function stubHost(mode: 'sync' | 'deferred') {
           vertices: [...tree.vertices, { id, loc, isLeaf: true, isRoot: false, name: '' }],
           edges: [
             ...tree.edges,
-            { id: 100 + id, vertices: [parentId, id], length: 1, isLeafEdge: true, maxLength: null },
+            {
+              id: 100 + id,
+              vertices: [parentId, id],
+              length: 1,
+              isLeafEdge: true,
+              maxLength: null,
+            },
           ],
         };
       });

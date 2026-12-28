@@ -51,7 +51,9 @@ describe('the Fold session when an open fails over the shown sequence', () => {
     await settle();
     const before = useWorkspaceStore.getState().foldLoadId;
 
-    const fileService = { openTextFile: async () => ({ text: EMPTY_PROJECT, name: 'empty.osf', path: null }) };
+    const fileService = {
+      openTextFile: async () => ({ text: EMPTY_PROJECT, name: 'empty.osf', path: null }),
+    };
     const opened = await useWorkspaceStore
       .getState()
       .openProject(fileService as never, { confirmDiscard: false });
@@ -67,7 +69,9 @@ describe('the Fold session when an open fails over the shown sequence', () => {
     expect(snapshot.sheet.status).toBe('ok');
     expect(selectFoldCursorNode(snapshot).status).toBe('ok');
     expect(snapshot.error).toBeNull();
-    await expect(session.commitStep(valleyAt(0.25))).resolves.toMatchObject({ status: 'committed' });
+    await expect(session.commitStep(valleyAt(0.25))).resolves.toMatchObject({
+      status: 'committed',
+    });
     await settle();
     expect(selectFoldCursorNode(session.store.getState()).status).toBe('ok');
   });

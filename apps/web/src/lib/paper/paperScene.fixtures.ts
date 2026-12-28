@@ -54,7 +54,10 @@ export function line(
 }
 
 /** Markup in scene px; its bounds default to the fixture sheet. */
-export function markup(svg: string, bounds: SceneBounds = sceneBoundsOf([face([SQUARE])])): PaperMarkupItem {
+export function markup(
+  svg: string,
+  bounds: SceneBounds = sceneBoundsOf([face([SQUARE])])
+): PaperMarkupItem {
   return { kind: 'markup', svg, bounds, hidden: false };
 }
 

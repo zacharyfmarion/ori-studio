@@ -36,7 +36,9 @@ export function DiagramAnnotateRail({
   const resolution = useShortcutResolution();
   const lineType = useSettingsStore((state) => state.diagramAnnotateLineType);
   const circleMode = useSettingsStore((state) => state.diagramAnnotateCircleMode);
+  const lineMode = useSettingsStore((state) => state.diagramAnnotateLineMode);
   const starFill = useSettingsStore((state) => state.diagramAnnotateStarFill);
+  const pushShape = useSettingsStore((state) => state.diagramAnnotatePushShape);
   const tools: ToolRailGroup[] = ANNOTATE_TOOL_GROUPS.map((group) => ({
     id: group.id,
     label: annotateGroupLabel(t, group.id),
@@ -45,13 +47,21 @@ export function DiagramAnnotateRail({
       tools: group.tools.map((each) => {
         const label = annotateToolLabel(t, each);
         const shortcut = annotateToolShortcut(each);
-        const key = shortcut === undefined ? undefined : shortcutLabelForAction(shortcut, resolution);
+        const key =
+          shortcut === undefined ? undefined : shortcutLabelForAction(shortcut, resolution);
         const blocked = annotateToolBlocker(t, each, { enlarged, xray });
         return {
           id: each ?? 'select',
           label,
-          tooltip: `${key ? `${label} (${key})` : label} - ${blocked ?? annotateToolHelp(t, each, circleMode)}`,
-          glyph: <DiagramAnnotateToolGlyph tool={each} lineType={lineType} starFill={starFill} />,
+          tooltip: `${key ? `${label} (${key})` : label} - ${blocked ?? annotateToolHelp(t, each, circleMode, lineMode)}`,
+          glyph: (
+            <DiagramAnnotateToolGlyph
+              tool={each}
+              lineType={lineType}
+              starFill={starFill}
+              pushShape={pushShape}
+            />
+          ),
           active: tool === each,
           available: !readOnly && blocked === null,
           onSelect: () => onTool(each),
@@ -61,7 +71,9 @@ export function DiagramAnnotateRail({
   }));
   const lineLabel = t('panels:diagram.annotate.lineType', 'Line Type');
   tools.splice(tools.findIndex((group) => group.id === 'lines') + 1, 0, {
-    id: 'line-type', label: lineLabel, railLabel: lineLabel,
+    id: 'line-type',
+    label: lineLabel,
+    railLabel: lineLabel,
     content: { control: <DiagramLineTypeControl label={lineLabel} disabled={readOnly} /> },
   });
   return (

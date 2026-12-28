@@ -1,8 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  cpActionByOperation,
-  DEFAULT_ORISTUDIO_CP_ACTION_ID,
-} from '../../lib/oristudioCpActions';
+import { cpActionByOperation, DEFAULT_ORISTUDIO_CP_ACTION_ID } from '../../lib/oristudioCpActions';
 import { activeCpToolGlyph } from './activeCpTool';
 import { cpToolSurface, publishCpToolSurface, resetCpToolSurface } from './cpToolSurface';
 
@@ -64,7 +61,11 @@ describe('the published tool surface', () => {
     // with a crease pattern open.
     const first = { onSelectAction: vi.fn() };
     const second = { onSelectAction: vi.fn() };
-    const base = { activeActionId: null, activeOperationId: null, activeLineColor: 'Red1' } as const;
+    const base = {
+      activeActionId: null,
+      activeOperationId: null,
+      activeLineColor: 'Red1',
+    } as const;
 
     const releaseFirst = publishCpToolSurface({ ...base, ...first });
     const releaseSecond = publishCpToolSurface({ ...base, ...second });

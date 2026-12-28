@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Point } from '../../lib/geometry';
 import { COARSE_POINTER_QUERY } from '../../platform/pointerSurface';
 import type { CpOverlayView } from '../CreasePatternWebglCanvas';
-import type { UserBounds } from '../renderer/camera';
+import type { UserBounds, UserCamera } from '../renderer/camera';
 import type { ReglRendererOptions } from '../renderer/reglRenderer';
 import {
   CP_LINE_HIT_MIN_CSS,
@@ -12,7 +12,12 @@ import {
   CP_POINT_HIT_MIN_CSS,
   CP_POINT_HIT_MIN_CSS_COARSE,
 } from '../snapRadius';
-import type { CpSurface, CpSurfaceHitRadii, UseCpSurfaceOptions } from './useCpSurface';
+import type {
+  CpSurface,
+  CpSurfaceHitRadii,
+  CpSurfaceView,
+  UseCpSurfaceOptions,
+} from './useCpSurface';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -158,6 +163,35 @@ describe('useCpSurface camera', () => {
     expect(onZoomPercentChange).toHaveBeenLastCalledWith(fit);
   });
 
+  it('opens at the view it is given, and at the fit where it is given none', () => {
+    const onCameraChange = vi.fn<(camera: UserCamera) => void>();
+    const seen = () => onCameraChange.mock.calls.at(-1)?.[0];
+    const saved: UserCamera = { centerX: 20, centerY: 30, zoom: 4, rotation: 0.5 };
+    mount({ onCameraChange, initialCamera: saved });
+    expect(onCameraChange.mock.calls.every(([{ zoom }]) => zoom === 4)).toBe(true);
+    expect(seen()).toEqual(saved);
+    act(() => surface().controls.zoomIn());
+    expect(seen()!.zoom).toBeGreaterThan(4);
+    expect(saved.zoom).toBe(4);
+
+    mount({ onCameraChange, framingKey: 'doc-2' });
+    const fit = seen()!;
+    expect(fit.zoom).toBeCloseTo((400 / 200) * 0.7);
+    // The same view as before is still the first of another document.
+    onCameraChange.mockClear();
+    mount({ onCameraChange, framingKey: 'doc-3' });
+    expect(onCameraChange.mock.calls).toEqual([[fit]]);
+
+    mount({ onCameraChange, framingKey: 'doc-1', initialCamera: saved });
+    expect(seen()).toEqual(saved);
+    // Only another document moves it.
+    mount({ onCameraChange, framingKey: 'doc-1', initialCamera: fit });
+    act(() => surface().render());
+    expect(seen()).toEqual(saved);
+    act(() => surface().controls.fit());
+    expect(seen()).toEqual(fit);
+  });
+
   it('reports the view once per camera move, not once per redraw', () => {
     const onViewChange = vi.fn();
     mount({ onViewChange });
@@ -220,14 +254,20 @@ describe('useCpSurface camera', () => {
 
     // The same content's bounds changing — not a change in kind — moves nothing.
     const refitted = zoom();
-    mount({ contentBounds: { minX: -400, minY: 0, maxX: 100, maxY: 100 }, keepInViewKey: 'step-3' });
+    mount({
+      contentBounds: { minX: -400, minY: 0, maxX: 100, maxY: 100 },
+      keepInViewKey: 'step-3',
+    });
     expect(zoom()).toBe(refitted);
 
     // Once the user has zoomed, their view stays while the new content mostly shows in it —
     // x −168…118, y −93…193 shows now — even with a sliver of it off the edge.
     act(() => surface().controls.zoomIn());
     const theirs = zoom();
-    mount({ contentBounds: { minX: 0, minY: -100, maxX: 100, maxY: 100 }, keepInViewKey: 'step-4' });
+    mount({
+      contentBounds: { minX: 0, minY: -100, maxX: 100, maxY: 100 },
+      keepInViewKey: 'step-4',
+    });
     expect(zoom()).toBe(theirs);
 
     // Content that would arrive mostly off screen is fitted, however the user left the camera.
@@ -328,6 +368,27 @@ describe('useCpSurface opening fit', () => {
     const onZoomPercentChange = vi.fn<(percent: number) => void>();
     mount({ onZoomPercentChange });
     expect(onZoomPercentChange).toHaveBeenLastCalledWith(FIT_400);
+  });
+
+  it('fills the share of the canvas a surface asks for, and fits back to it', () => {
+    layOut({ width: 400, height: 400 });
+    const onZoomPercentChange = vi.fn<(percent: number) => void>();
+    mount({ onZoomPercentChange, fitShare: 0.9 });
+    const fitted = Math.round((400 / 200) * 0.9 * 100);
+    expect(onZoomPercentChange).toHaveBeenLastCalledWith(fitted);
+    act(() => surface().controls.zoomIn());
+    act(() => surface().controls.fit());
+    expect(onZoomPercentChange).toHaveBeenLastCalledWith(fitted);
+  });
+
+  it('reports the line boost with its view: none at the fit, more once zoomed past it', () => {
+    layOut({ width: 400, height: 400 });
+    const onViewChange = vi.fn<(view: CpSurfaceView) => void>();
+    mount({ onViewChange });
+    expect(onViewChange.mock.lastCall![0].widthBoost).toBe(1);
+    act(() => surface().controls.zoomIn());
+    act(() => surface().controls.zoomIn());
+    expect(onViewChange.mock.lastCall![0].widthBoost).toBeGreaterThan(1);
   });
 
   it('takes no fit while the canvas has no box, and fits once it has one', () => {
@@ -475,4 +536,26 @@ describe('useCpSurface renderer lifecycle', () => {
     expect(regl.built).toHaveLength(1);
     expect(surface().rendererStatus).toBeNull();
   });
+});
+
+it('keeps tool overlays on the displayed paper camera while a new camera is rendering', () => {
+  stubWebgl();
+  const onViewChange = vi.fn();
+  const frames: import('./useCpSurface').CpSurfacePaperFrame[] = [];
+  let shown: import('./useCpSurface').CpSurfacePaperFrame | null = null;
+  mount({
+    onViewChange,
+    onPaperFrame: (frame) => {
+      frames.push(frame);
+    },
+    presentedPaperFrame: () => shown,
+  });
+  shown = frames.at(-1)!;
+  const old = onViewChange.mock.lastCall![0];
+  act(() => surface().controls.zoomIn());
+  expect(frames.at(-1)!.view).not.toEqual(shown.view);
+  expect(onViewChange.mock.lastCall![0]).toEqual(old);
+  shown = frames.at(-1)!;
+  act(() => surface().render());
+  expect(onViewChange.mock.lastCall![0]).not.toEqual(old);
 });

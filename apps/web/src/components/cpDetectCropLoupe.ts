@@ -36,7 +36,11 @@ export function loupeSpan(imageWidth: number, imageHeight: number): number {
   return Math.min(96, Math.max(32, longest / 24));
 }
 
-export function loupeWindow(center: CpDetectPoint, imageWidth: number, imageHeight: number): LoupeWindow {
+export function loupeWindow(
+  center: CpDetectPoint,
+  imageWidth: number,
+  imageHeight: number
+): LoupeWindow {
   const span = loupeSpan(imageWidth, imageHeight);
   return {
     x: center.x - span / 2,
@@ -62,7 +66,16 @@ export function loupeImageRect(
   window: LoupeWindow,
   imageWidth: number,
   imageHeight: number
-): { sx: number; sy: number; sw: number; sh: number; dx: number; dy: number; dw: number; dh: number } | null {
+): {
+  sx: number;
+  sy: number;
+  sw: number;
+  sh: number;
+  dx: number;
+  dy: number;
+  dw: number;
+  dh: number;
+} | null {
   const sx = Math.max(window.x, 0);
   const sy = Math.max(window.y, 0);
   const ex = Math.min(window.x + window.span, imageWidth);
@@ -104,7 +117,13 @@ export function loupeOffset(
  * the other side of the handle, else the nearest offset that keeps the loupe
  * inside `[0, extent]`.
  */
-function placeAlong(at: number, extent: number, size: number, preferred: number, gap: number): number {
+function placeAlong(
+  at: number,
+  extent: number,
+  size: number,
+  preferred: number,
+  gap: number
+): number {
   const other = preferred > 0 ? -gap - size : gap;
   for (const offset of [preferred, other]) {
     if (at + offset >= 0 && at + offset + size <= extent) return offset;

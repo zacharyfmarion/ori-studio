@@ -1,6 +1,11 @@
 import { designKindRegistry } from '../designKinds';
-import { readFoldedFigureCamera } from '../cp-workspace/folded/folded3dCamera';
+import { readFoldedFigureCamera } from '../paper3d/folded3dCamera';
+import { withFoldedFigureLayerOrders } from '../cp-workspace/folded/foldedFigureLayerOrders';
+import { withFoldedFigureSpreads } from '../cp-workspace/folded/foldedFigureSpreads';
+import { withHeldSpots } from '../cp-workspace/held/heldFacesFile';
+import type { HeldSpotEntry } from '../cp-workspace/held/heldSpots';
 import type { FoldArtifacts, FoldDocument } from '../engine/types';
+import { creasePatternDocumentField, pointField } from './cpDocumentField';
 import {
   CREASE_PATTERN_DOCUMENT_ID,
   isReservedDocumentId,
@@ -183,7 +188,10 @@ const PROJECT_DOCUMENT_SLOTS: {
  * since one that reads only `workspace.diagram` refuses a file asking for
  * reader 10; the list wins.
  */
-function diagramList(value: unknown, workspace: Record<string, unknown>): Record<string, unknown>[] {
+function diagramList(
+  value: unknown,
+  workspace: Record<string, unknown>
+): Record<string, unknown>[] {
   if (Array.isArray(value)) return value.filter(isRecord);
   return isRecord(workspace.diagram) ? [workspace.diagram] : [];
 }
@@ -200,9 +208,14 @@ function holdsProjectDocument<K extends NativeProjectDocumentKey>(
 }
 
 /** Every project document a file's `workspace` holds, each as its slot carries none when absent or malformed. */
-function readProjectDocumentValues(workspace: Record<string, unknown>): NativeProjectDocumentValues {
+function readProjectDocumentValues(
+  workspace: Record<string, unknown>
+): NativeProjectDocumentValues {
   return Object.fromEntries(
-    PROJECT_DOCUMENT_KEYS.map((key) => [key, PROJECT_DOCUMENT_SLOTS[key].carry(workspace[key], workspace)])
+    PROJECT_DOCUMENT_KEYS.map((key) => [
+      key,
+      PROJECT_DOCUMENT_SLOTS[key].carry(workspace[key], workspace),
+    ])
   ) as unknown as NativeProjectDocumentValues;
 }
 
@@ -211,7 +224,10 @@ function writtenProjectDocumentValues(
   values: Partial<NativeProjectDocumentValues>
 ): Partial<NativeProjectDocumentValues> {
   return Object.fromEntries(
-    PROJECT_DOCUMENT_KEYS.filter((key) => holdsProjectDocument(values, key)).map((key) => [key, values[key]])
+    PROJECT_DOCUMENT_KEYS.filter((key) => holdsProjectDocument(values, key)).map((key) => [
+      key,
+      values[key],
+    ])
   );
 }
 
@@ -232,10 +248,7 @@ function readerVersionWith(
 }
 
 export type NativeProjectDocumentKind =
-  | 'treemaker-tree'
-  | 'crease-pattern'
-  | 'box-pleat'
-  | 'explori';
+  'treemaker-tree' | 'crease-pattern' | 'box-pleat' | 'explori';
 
 /**
  * Which document the workspace was focused on when saved. This is the file's
@@ -372,9 +385,7 @@ export interface NativeBoxPleatDocumentV1 extends NativeProjectBaseDocumentV1 {
 }
 
 export type NativeProjectDocumentV1 =
-  | NativeTreeDocumentV1
-  | NativeCreasePatternDocumentV1
-  | NativeBoxPleatDocumentV1;
+  NativeTreeDocumentV1 | NativeCreasePatternDocumentV1 | NativeBoxPleatDocumentV1;
 
 export interface NativeProjectFileV1 {
   format: typeof NATIVE_PROJECT_FORMAT;
@@ -523,6 +534,12 @@ export interface NativeCreasePatternProjectInput extends NativeProjectDocumentsW
    */
   extensions?: Record<string, unknown>;
   /**
+   * The sheets' held spots (`cp-workspace/held/heldSpots.ts`), saved in the
+   * extensions bag under `oristudio.heldFaces` (`heldFacesFile.ts`); none,
+   * the default, writes the bag as it came.
+   */
+  heldSpots?: readonly HeldSpotEntry[];
+  /**
    * Design documents of a kind this build cannot read, carried through verbatim.
    *
    * Same forward-compatibility contract as the design writer's: a project saved
@@ -655,7 +672,9 @@ export function serializeNativeProjectFile(file: NativeProjectFile): string {
 }
 
 /** `workspace` without the project-document keys that hold none, every other key where it was. */
-function withoutAbsentProjectDocuments<W extends Partial<NativeProjectDocumentValues>>(workspace: W): W {
+function withoutAbsentProjectDocuments<W extends Partial<NativeProjectDocumentValues>>(
+  workspace: W
+): W {
   const absent = new Set<string>(
     PROJECT_DOCUMENT_KEYS.filter((key) => key in workspace && !holdsProjectDocument(workspace, key))
   );
@@ -745,9 +764,7 @@ export function migrateNativeProjectFile(value: unknown): NativeProjectFile {
  * v1–v7 build could still read losslessly keeps 1, so updating this app does not
  * strand every project a user has.
  */
-export function createNativeProjectFile(
-  input: NativeProjectDocumentsInput
-): NativeProjectFileV8 {
+export function createNativeProjectFile(input: NativeProjectDocumentsInput): NativeProjectFileV8 {
   const actor = actorFromInput(input);
   const designs: NativeDesignDocumentV8[] = input.designs.map((design) => ({
     id: design.id,
@@ -770,8 +787,7 @@ export function createNativeProjectFile(
       )
     : null;
 
-  const legacyReadable =
-    designs.length <= 1 && (input.unknownDesigns?.length ?? 0) === 0;
+  const legacyReadable = designs.length <= 1 && (input.unknownDesigns?.length ?? 0) === 0;
 
   return {
     format: NATIVE_PROJECT_FORMAT,
@@ -852,7 +868,10 @@ export function createNativeCreasePatternProjectFile(
     // An unreadable design is exactly the case an older build must refuse, for
     // the same reason the design writer raises the bar: it cannot round-trip
     // what it cannot parse. A project document raises it further, for the same reason.
-    minimumReaderSchemaVersion: readerVersionWith(input, (input.unknownDesigns?.length ?? 0) > 0 ? 8 : 1),
+    minimumReaderSchemaVersion: readerVersionWith(
+      input,
+      (input.unknownDesigns?.length ?? 0) > 0 ? 8 : 1
+    ),
     createdBy: actor,
     modifiedBy: actor,
     workspace: {
@@ -918,29 +937,48 @@ function createNativeCreasePatternDocument(
       viewport: input.viewport,
       camera: input.camera ?? null,
       foldedFigures: nativeFoldedFigures(input.foldedFigures),
-      activeFoldedFigureId: activeFoldedFigureId(
-        input.foldedFigures,
-        input.activeFoldedFigureId
-      ),
+      activeFoldedFigureId: activeFoldedFigureId(input.foldedFigures, input.activeFoldedFigureId),
       references: input.referencesReaderState ?? null,
     },
     // Preserve any extension bag carried forward from a loaded file rather than
     // clobbering it with `{}` — keeps forward-compat data written by a newer app
-    // version across a round-trip through this one.
-    extensions: input.extensions ?? {},
+    // version across a round-trip through this one. The figures' layer orders
+    // and spreads, and the sheets' held spots, are saved in it, and only when
+    // there are any: a bag is otherwise written as it came.
+    extensions: withFoldedFigureSpreads(
+      withFoldedFigureLayerOrders(
+        withHeldSpots(input.extensions ?? {}, input.heldSpots ?? []),
+        input.foldedFigures
+      ),
+      input.foldedFigures
+    ),
   };
 }
 
-function nativeFoldedFigures(entries: OristudioCpFoldedFigureEntry[]): OristudioCpFoldedFigureEntry[] {
-  return entries.map((entry) => ({
-    ...entry,
-    handle: null,
-    status: entry.status === 'loading' ? 'stale' : entry.status,
-    // Written even when empty: the key's presence is what tells the reader a
-    // style-aware build wrote this figure, so it follows the app style rather
-    // than having its (mirrored, effective) model colours read back as pins.
-    appearance: entry.appearance ?? {},
-  }));
+function nativeFoldedFigures(
+  entries: OristudioCpFoldedFigureEntry[]
+): OristudioCpFoldedFigureEntry[] {
+  // A layer order is saved in the extensions bag, never on the figure, set or
+  // not: a figure is written as it was before layer orders existed. So is a
+  // detached one held on the figure for review: the bag's `detached` list keeps it.
+  // So are a spread and the scene a reopened figure draws it from.
+  return entries.map(
+    ({
+      layerOrder: _savedInTheBag,
+      detachedLayerOrder: _keptInTheBag,
+      spread: _spreadInTheBag,
+      spreadScene: _sceneInTheBag,
+      ...entry
+    }) => ({
+      ...entry,
+      handle: null,
+      status: entry.status === 'loading' ? 'stale' : entry.status,
+      // Written even when empty: the key's presence is what tells the reader a
+      // style-aware build wrote this figure, so it follows the app style rather
+      // than having its (mirrored, effective) model colours read back as pins.
+      appearance: entry.appearance ?? {},
+    })
+  );
 }
 
 function activeFoldedFigureId(
@@ -964,6 +1002,11 @@ function validateFoldedFigures(value: unknown): OristudioCpFoldedFigureEntry[] {
  * `contradiction` was lost that way for months. A field added to
  * `OristudioCpFoldedFigureEntry` has to be added here too, and the round-trip
  * test in `nativeProjectFile.test.ts` is what says so.
+ *
+ * `layerOrder`, `spread` and `spreadScene` alone are not named, on purpose:
+ * they are saved in the crease pattern's extensions bag, and attached at
+ * install (`linkFoldedFigureLayerOrders`, `linkFoldedFigureSpreads`), for the
+ * reason this function exists.
  */
 function validateFoldedFigure(value: unknown, index: number): OristudioCpFoldedFigureEntry {
   const entry = recordField(value, `document.viewState.foldedFigures[${index}]`);
@@ -973,6 +1016,7 @@ function validateFoldedFigure(value: unknown, index: number): OristudioCpFoldedF
   const folded3d = isRecord(entry.folded3d)
     ? (entry.folded3d as unknown as OristudioCpFoldedFigureEntry['folded3d'])
     : null;
+  const heldAt = foldedFigureHeldAt(entry);
   return {
     id: stringField(entry.id, `document.viewState.foldedFigures[${index}].id`),
     title: stringField(entry.title, `document.viewState.foldedFigures[${index}].title`),
@@ -980,10 +1024,14 @@ function validateFoldedFigure(value: unknown, index: number): OristudioCpFoldedF
     sourceKind: foldedFigureSourceKind(entry.sourceKind, folded3d != null),
     sourceCpRevision: numberField(entry.sourceCpRevision),
     startingFaceId: numberField(entry.startingFaceId),
+    // How its face was chosen; absent on a figure saved before held faces,
+    // which keeps its face, and written only when present, so its bytes do too.
+    ...(heldAt !== undefined ? { heldAt } : {}),
     displayStyle:
       foldedFigureDisplayStyle(entry.displayStyle) ??
       foldedFigureDisplayStyle(snapshot?.display_style) ??
       'Paper5',
+    ...(entry.displayStylePicked === true ? { displayStylePicked: true as const } : {}),
     status: foldedFigureStatus(entry.status),
     // Exactly one of the two is the witness of what kind of figure this is, and
     // both being set is a state the rest of the app has no branch for. A file
@@ -1010,8 +1058,7 @@ function validateFoldedFigure(value: unknown, index: number): OristudioCpFoldedF
     // projection's own bounds and start resizing as it turns again.
     frameRadius: positiveNumber(entry.frameRadius),
     sourceBounds: foldedSourceBoundsField(entry.sourceBounds),
-    sourceFingerprint:
-      typeof entry.sourceFingerprint === 'string' ? entry.sourceFingerprint : null,
+    sourceFingerprint: typeof entry.sourceFingerprint === 'string' ? entry.sourceFingerprint : null,
     sourceLineIds: Array.isArray(entry.sourceLineIds)
       ? entry.sourceLineIds.filter((id): id is number => typeof id === 'number')
       : [],
@@ -1029,6 +1076,23 @@ function validateFoldedFigure(value: unknown, index: number): OristudioCpFoldedF
       : null,
     appearance: foldedFigureAppearance(entry, folded3d?.model ?? snapshot?.model),
   };
+}
+
+/**
+ * A figure's `heldAt` (`implementation-plans/hold-still-face.md`, build
+ * decision 5): the picked spot its face was resolved from, null for the
+ * middle of the paper, or undefined — absent, or a value that is neither,
+ * which reads as a figure saved before held faces, whose face is kept: the
+ * one reading that never turns a figure.
+ */
+function foldedFigureHeldAt(entry: Record<string, unknown>): Point | null | undefined {
+  const value = entry.heldAt;
+  if (value === null) return null;
+  if (!isRecord(value)) return undefined;
+  const { x, y } = value;
+  return typeof x === 'number' && Number.isFinite(x) && typeof y === 'number' && Number.isFinite(y)
+    ? { x, y }
+    : undefined;
 }
 
 /**
@@ -1091,46 +1155,6 @@ function finiteNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
-/**
- * The kernel document, with any geometry it could not load dropped.
- *
- * A coordinate that was NaN or infinite in memory is written as JSON `null`,
- * and the kernel rejects `null` for `f64` — so one such crease used to make the
- * whole file unopenable ("invalid type: unit value, expected f64"). Nothing is
- * lost by dropping it: an element without a position was never drawn and can
- * never be picked. The one way such a crease is known to have arisen — a
- * four-point Copy or Move with a coincident source pair — is refused by the
- * kernel now; this is the reader's half, for files written before that.
- *
- * Only the carriers of bare coordinates are filtered. Everything else in the
- * document is handed to the kernel as it was, which is still its validator.
- */
-function creasePatternDocumentField(
-  document: Record<string, unknown>
-): OristudioCpDocumentSnapshot {
-  const creasePattern = isRecord(document.crease_pattern) ? document.crease_pattern : null;
-  if (!creasePattern) return document as unknown as OristudioCpDocumentSnapshot;
-  const keepIf = (key: string, valid: (entry: Record<string, unknown>) => boolean) => {
-    const entries = creasePattern[key];
-    return Array.isArray(entries)
-      ? entries.filter((entry) => isRecord(entry) && valid(entry))
-      : entries;
-  };
-  const finitePoint = (value: unknown) => pointField(value) !== null;
-  const finiteSegment = (entry: Record<string, unknown>) =>
-    finitePoint(entry.a) && finitePoint(entry.b);
-  return {
-    ...document,
-    crease_pattern: {
-      ...creasePattern,
-      line_segments: keepIf('line_segments', finiteSegment),
-      aux_line_segments: keepIf('aux_line_segments', finiteSegment),
-      points: keepIf('points', finitePoint),
-      circles: keepIf('circles', (entry) => finitePoint(entry) && finiteNumber(entry.r) !== null),
-    },
-  } as unknown as OristudioCpDocumentSnapshot;
-}
-
 /** A scale must be finite and > 0, else the figure would collapse or invert. */
 function positiveNumber(value: unknown): number | null {
   const number = finiteNumber(value);
@@ -1185,9 +1209,7 @@ function foldedFigureSourceKind(
   return value === undefined || value === null ? 'generated-from-current-cp' : 'unknown';
 }
 
-function foldedFigureDisplayStyle(
-  value: unknown
-): OristudioCpFoldedFigureDisplayStyle | null {
+function foldedFigureDisplayStyle(value: unknown): OristudioCpFoldedFigureDisplayStyle | null {
   if (
     value === 'None0' ||
     value === 'Development1' ||
@@ -1358,7 +1380,11 @@ function migrateLegacyToV8(value: Record<string, unknown>): NativeProjectFileV8 
       designs.push({
         id: document.id,
         title: document.title,
-        payload: { kind: 'box-pleat', text: document.project.text, format: document.project.format },
+        payload: {
+          kind: 'box-pleat',
+          text: document.project.text,
+          format: document.project.format,
+        },
         // The mirror-draw state was a top-level field on the legacy document;
         // in v8 it rides the design's own view state.
         viewState: { symmetry: document.symmetry },
@@ -1369,14 +1395,12 @@ function migrateLegacyToV8(value: Record<string, unknown>): NativeProjectFileV8 
 
   const creasePattern =
     (documents.find((document) => document.kind === 'crease-pattern') as
-      | NativeCreasePatternDocumentV1
-      | undefined) ?? null;
+      NativeCreasePatternDocumentV1 | undefined) ?? null;
 
   // `activeMode` is the only signal a legacy file carries for which design was
   // active, which is why it is still read here and no longer written.
   const activeKind = legacy.workspace.activeMode === 'box-pleat' ? 'box-pleat' : 'treemaker';
-  const active =
-    designs.find((design) => design.payload.kind === activeKind) ?? designs[0] ?? null;
+  const active = designs.find((design) => design.payload.kind === activeKind) ?? designs[0] ?? null;
 
   return {
     ...legacy,
@@ -1495,7 +1519,8 @@ function validateDocumentV1(value: unknown): NativeProjectDocumentV1 {
         document: creasePatternDocumentField(
           recordField(creasePattern.document, 'document.creasePattern.document')
         ),
-        source: validateSource(creasePattern.source) ?? validateImportedSource(creasePattern.source),
+        source:
+          validateSource(creasePattern.source) ?? validateImportedSource(creasePattern.source),
         foldProjection: isRecord(creasePattern.foldProjection)
           ? (creasePattern.foldProjection as unknown as FoldDocument)
           : null,
@@ -1537,9 +1562,7 @@ function validateDocumentV1(value: unknown): NativeProjectDocumentV1 {
         foldedFigures,
         activeFoldedFigureId: activeFoldedFigureId(
           foldedFigures,
-          typeof viewState.activeFoldedFigureId === 'string'
-            ? viewState.activeFoldedFigureId
-            : null
+          typeof viewState.activeFoldedFigureId === 'string' ? viewState.activeFoldedFigureId : null
         ),
         // Absent before it existed → null; malformed → null. Never fails the file.
         references: validateReferencesReaderState(viewState.references),
@@ -1680,13 +1703,6 @@ function stringField(value: unknown, field: string): string {
 
 function numberField(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
-
-function pointField(value: unknown): Point | null {
-  if (!isRecord(value)) return null;
-  const x = numberField(value.x);
-  const y = numberField(value.y);
-  return x === null || y === null ? null : { x, y };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

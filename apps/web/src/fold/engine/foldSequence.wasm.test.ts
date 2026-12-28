@@ -13,6 +13,7 @@ import {
   type FoldEngineOutcome,
   type FoldEngineRefused,
 } from './foldEngineWire';
+import { flatScene } from './foldFlatScenes.fixtures';
 
 /**
  * The Fold engine's calls over the real bridge, in-process: exactly what
@@ -41,7 +42,13 @@ const SQUARE: FoldPaper = { shape: { kind: 'square' }, startSide: 'front' };
 /** G1's book fold, as the document stores it: x = 0.5, the right half over the left. */
 const BOOK: FoldOp = {
   kind: 'valley',
-  line: { via: 'free', through: [[0.5, 0], [0.5, 1]] },
+  line: {
+    via: 'free',
+    through: [
+      [0.5, 0],
+      [0.5, 1],
+    ],
+  },
   moving: [0.75, 0.5],
   seed: { scope: 'all' },
 };
@@ -59,7 +66,10 @@ const CORNER_TO_CORNER: FoldAxiomLine = {
 async function engine(): Promise<{ calls: FoldEngineCalls; version: number }> {
   const wasm = await import('../../generated/oristudio-fold-wasm/oristudio_fold_wasm');
   wasm.initSync({ module: readFileSync(WASM) });
-  return { calls: createFoldEngineCalls(new wasm.FoldEngine()), version: wasm.fold_engine_version() };
+  return {
+    calls: createFoldEngineCalls(new wasm.FoldEngine()),
+    version: wasm.fold_engine_version(),
+  };
 }
 
 /** The calls as a port's source: one engine, one generation. */
@@ -127,7 +137,13 @@ describe.skipIf(!available)('the Fold engine over the real bridge', () => {
       {
         kind: 'precrease',
         direction: 'mountain',
-        line: { via: 'free', through: [[0.1, 0.5], [0.4, 0.5]] },
+        line: {
+          via: 'free',
+          through: [
+            [0.1, 0.5],
+            [0.4, 0.5],
+          ],
+        },
         moving: [0.25, 0.75],
         seed: { scope: 'all' },
       },
@@ -178,7 +194,10 @@ describe.skipIf(!available)('the Fold engine over the real bridge', () => {
       loadId: 1,
       sequence: sequenceOf([step('fstep-1', null, fold)]),
     });
-    expect(rootless?.steps.get('fstep-1')?.refusal).toEqual({ at: 'fstep-1', code: 'root_missing' });
+    expect(rootless?.steps.get('fstep-1')?.refusal).toEqual({
+      at: 'fstep-1',
+      code: 'root_missing',
+    });
   });
 
   it('lands the same fingerprints from the same path in another engine', async () => {
@@ -239,7 +258,10 @@ describe.skipIf(!available)('the Fold engine over the real bridge', () => {
     expect(everything.fixes.map((fix) => fix.fix)).toEqual(['pick_flap']);
 
     // A near miss offers the landmark line, which folds as given.
-    const strip = sheetOf(calls, { shape: { kind: 'rectangle', aspect: [1, 0.5] }, startSide: 'front' });
+    const strip = sheetOf(calls, {
+      shape: { kind: 'rectangle', aspect: [1, 0.5] },
+      startSide: 'front',
+    });
     const folded = landed(
       calls.step(strip, {
         kind: 'valley',
@@ -251,7 +273,7 @@ describe.skipIf(!available)('the Fold engine over the real bridge', () => {
     const near = refused(
       calls.apply(folded, {
         kind: 'valley',
-        line: { via: 'model', line: { n: [1, 0], d: 0.6 - 1e-4 } },
+        line: { via: 'model', line: { n: [1, 0], d: 0.6 - 5e-5 } },
         side: 'positive',
         seed: { scope: 'all' },
       })
@@ -273,10 +295,20 @@ describe.skipIf(!available)('the Fold engine over the real bridge', () => {
 
     // This narrow image overlap is fully resolved: preserve the requested
     // line rather than offering a different fold to avoid it.
-    const narrow = landed(calls.apply(folded, {
-      kind: 'valley', line: { via: 'free', through: [[0.79995, 0], [0.79995, 0.5]] },
-      moving: [0.9, 0.25], seed: { scope: 'all' },
-    }));
+    const narrow = landed(
+      calls.apply(folded, {
+        kind: 'valley',
+        line: {
+          via: 'free',
+          through: [
+            [0.79995, 0],
+            [0.79995, 0.5],
+          ],
+        },
+        moving: [0.9, 0.25],
+        seed: { scope: 'all' },
+      })
+    );
     expect(narrow.summary.pairs).toBe(3);
 
     const refold: FoldOp = {
@@ -289,10 +321,26 @@ describe.skipIf(!available)('the Fold engine over the real bridge', () => {
     const others: [FoldEngineOp, string][] = [
       [{ ...BOOK, line: { via: 'crease', at: [0.3, 0.5] } }, 'crease_not_found'],
       [{ ...BOOK, line: CORNER_TO_CORNER }, 'root_missing'],
-      [{ kind: 'cp-jump', cpJson: '{}', orderJson: '{}', origin: 'cp' }, 'import_stored_unreadable'],
+      [
+        { kind: 'cp-jump', cpJson: '{}', orderJson: '{}', origin: 'cp' },
+        'import_stored_unreadable',
+      ],
       [refold, 'crease_not_flat'],
       [{ ...BOOK, moving: [0.25, 1.5] }, 'point_off_paper'],
-      [{ ...BOOK, line: { via: 'free', through: [[0, 0], [1, 0]] }, moving: [0.25, 0.5] }, 'free_line_too_short'],
+      [
+        {
+          ...BOOK,
+          line: {
+            via: 'free',
+            through: [
+              [0, 0],
+              [1, 0],
+            ],
+          },
+          moving: [0.25, 0.5],
+        },
+        'free_line_too_short',
+      ],
     ];
     const codes: string[] = [everything.refusal.code, near.refusal.code];
     for (const [op, code] of others) {
@@ -359,8 +407,11 @@ describe.skipIf(!available)('the Fold engine over the real bridge', () => {
     expect(landed(calls.stepSummary(sheet)).summary).toBeNull();
     expect(landed(calls.stepAction(sheet)).action).toBeNull();
 
-    // The scene: the kernel's schema 3, and Fold's own fields.
-    const scene = calls.scene(book);
+    // The scene: the kernel's schema 3, and Fold's own fields; a flat state's
+    // has no 3D block.
+    const answered = calls.scene(book);
+    expect('spatial' in answered).toBe(false);
+    const scene = flatScene(answered);
     expect(scene.schema_version).toBe(3);
     expect(scene.fold_schema).toBe(1);
     expect(scene.faces).toHaveLength(2);
@@ -381,7 +432,9 @@ describe.skipIf(!available)('the Fold engine over the real bridge', () => {
     expect(section.layers).toBe(2);
     expect(section.joins).toEqual([{ upper: 0, lower: 1, at: expect.any(Number) }]);
     // The same line written the other way round, with its side.
-    expect(landed(calls.crossSection(book, { n: [0, -1], d: -0.5 }, 'negative')).section).toEqual(section);
+    expect(landed(calls.crossSection(book, { n: [0, -1], d: -0.5 }, 'negative')).section).toEqual(
+      section
+    );
 
     // The top layer at a pick, and the depths a seed there can pick.
     const top = calls.topVisibleAt(book, [0.25, 0.5]);
@@ -421,21 +474,31 @@ describe.skipIf(!available)('the Fold engine over the real bridge', () => {
     expect(thrown(() => calls.step(sheet + 100, BOOK))).toMatchObject({ code: 'unknown_state' });
     expect(thrown(() => calls.apply(1.5, BOOK))).toMatchObject({ code: 'invalid_input' });
     expect(thrown(() => calls.apply(0, BOOK))).toMatchObject({ code: 'invalid_input' });
-    expect(thrown(() => calls.apply(sheet, { kind: 'valley' } as unknown as FoldEngineOp))).toMatchObject({
+    expect(
+      thrown(() => calls.apply(sheet, { kind: 'valley' } as unknown as FoldEngineOp))
+    ).toMatchObject({
       code: 'invalid_input',
     });
     // A side goes with a model line, which has a normal to be on a side of.
-    expect(thrown(() => calls.apply(sheet, { ...BOOK, side: 'positive' }))).toMatchObject({ code: 'invalid_input' });
+    expect(thrown(() => calls.apply(sheet, { ...BOOK, side: 'positive' }))).toMatchObject({
+      code: 'invalid_input',
+    });
     expect(thrown(() => calls.analyse(sheet, { kind: 'turn', axis: 'vertical' }))).toMatchObject({
       code: 'invalid_input',
     });
     expect(thrown(() => calls.release([sheet, -1]))).toMatchObject({ code: 'invalid_input' });
     expect(
-      thrown(() => calls.crossSection(sheet, { n: [1, 0], d: 0.5 }, 'left' as unknown as 'positive'))
+      thrown(() =>
+        calls.crossSection(sheet, { n: [1, 0], d: 0.5 }, 'left' as unknown as 'positive')
+      )
     ).toMatchObject({ code: 'invalid_input' });
-    expect(thrown(() => calls.topVisibleAt(sheet, [Number.NaN, 0]))).toMatchObject({ code: 'invalid_input' });
+    expect(thrown(() => calls.topVisibleAt(sheet, [Number.NaN, 0]))).toMatchObject({
+      code: 'invalid_input',
+    });
     expect(
-      thrown(() => calls.axiomCandidates(sheet, { via: 'crease', at: [0.5, 0.5] } as unknown as FoldAxiomLine))
+      thrown(() =>
+        calls.axiomCandidates(sheet, { via: 'crease', at: [0.5, 0.5] } as unknown as FoldAxiomLine)
+      )
     ).toMatchObject({ code: 'invalid_input' });
     // A thrown call lands nothing and releases nothing.
     expect(calls.live()).toBe(1);

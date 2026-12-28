@@ -38,11 +38,16 @@ export function makeStepMarksEditable(stepId: string, via: DiagramMarksLiftedVia
   const store = useWorkspaceStore.getState();
   const diagram = store.diagram;
   const was = diagram ? stepById(diagram, stepId) : null;
-  if (!diagram || !was || store.diagramReadOnly || was.picture?.kind !== 'step-diagram') return false;
+  if (!diagram || !was || store.diagramReadOnly || was.picture?.kind !== 'step-diagram')
+    return false;
   if (!editableCardMarks(was, diagram.style)?.fits) return false;
   // Every mark, as a fresh pull with the Show menu showing them all lifts them, in the diagram's style.
   const lifted = liftedCardPicture(was.picture, DEFAULT_PAPER_EXPORT_MARKS, diagram.style);
-  if (!lifted || !store.makeDiagramStepMarksEditable(stepId, lifted, { loadId: store.diagramLoadId })) return false;
+  if (
+    !lifted ||
+    !store.makeDiagramStepMarksEditable(stepId, lifted, { loadId: store.diagramLoadId })
+  )
+    return false;
   const now = useWorkspaceStore.getState().diagram;
   const after = now ? stepById(now, stepId) : null;
   if (!now || !after) return true;
@@ -65,8 +70,14 @@ interface MadeEditable {
 
 function madeEditable(was: DiagramStep, after: DiagramStep, lifted: number): MadeEditable {
   const before = new Set(was.annotations.map((annotation) => annotation.id));
-  const placed = after.annotations.filter((annotation) => isCardMark(after, annotation) && !before.has(annotation.id)).length;
-  return { placed, outsideFrame: Math.max(0, lifted - placed), replaced: editedCardMarksGone(was, after) };
+  const placed = after.annotations.filter(
+    (annotation) => isCardMark(after, annotation) && !before.has(annotation.id)
+  ).length;
+  return {
+    placed,
+    outsideFrame: Math.max(0, lifted - placed),
+    replaced: editedCardMarksGone(was, after),
+  };
 }
 
 /** The toast: how many marks are editable now, and, with Undo, what went that the step showed or the author made. */
@@ -80,9 +91,13 @@ function sayMadeEditable({ placed, outsideFrame, replaced }: MadeEditable, numbe
           defaultValue_one: 'Step {{number}}’s mark is editable now',
           defaultValue_other: 'Step {{number}}’s {{count}} marks are editable now',
         })
-      : t('toasts:diagram.references.noMarksInFrame', 'None of step {{number}}’s marks are in its enlarged frame', {
-          number,
-        });
+      : t(
+          'toasts:diagram.references.noMarksInFrame',
+          'None of step {{number}}’s marks are in its enlarged frame',
+          {
+            number,
+          }
+        );
   const notes = [
     outsideFrame > 0
       ? t('toasts:diagram.references.marksOutsideFrame', {

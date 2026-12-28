@@ -5,9 +5,10 @@ import {
   useMemo,
   useRef,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
   type Ref,
-} from "react";
-import type { CameraUniforms, RenderSettings } from "@treemaker/origami-simulator";
+} from 'react';
+import type { CameraUniforms, RenderSettings } from '@treemaker/origami-simulator';
 import {
   drawFrame,
   drawnCameraOf,
@@ -15,13 +16,14 @@ import {
   pickDrawnFrame,
   type SimulatorHighlights,
   EMPTY_HIGHLIGHTS,
-} from "./canvas2dFrame";
-import { readHeldModifiers, subscribeHeldModifiers } from "../keyboard/heldModifiers";
-import { createTouchArbiter, type TouchArbiter } from "../lib/gestures/touchArbiter";
-import { isApplePlatform } from "../platform/runtime";
-import type { SimulatorPickQuery } from "./pickQuery";
-import { simulatorCanvasCursor } from "./tools/cursor";
-import { routeSimulatorPress } from "./tools/pressRoute";
+} from './canvas2dFrame';
+import { readHeldModifiers, subscribeHeldModifiers } from '../keyboard/heldModifiers';
+import { createTouchArbiter, type TouchArbiter } from '../lib/gestures/touchArbiter';
+import type { PointerGesture } from '../lib/pointerGesture';
+import { isApplePlatform } from '../platform/runtime';
+import type { SimulatorPickQuery } from './pickQuery';
+import { simulatorCanvasCursor } from './tools/cursor';
+import { routeSimulatorPress, type SimulatorPress } from './tools/pressRoute';
 import type {
   CssRect,
   CssSize,
@@ -30,42 +32,29 @@ import type {
   SimulatorInputMode,
   SimulatorPointerInput,
   SimulatorToolCursor,
-} from "./tools/types";
-import styles from "./SimulatorViewport.module.css";
+} from './tools/types';
+import styles from './SimulatorViewport.module.css';
 import {
   resolveSimulatorPaint,
   type SimulatorPaint,
   type SimulatorSurfaceOptions,
-} from "./simulatorPalette";
-import type { SimulatorFrameView } from "./useSimulatorRuntime";
-import type { SimulatorRenderModel } from "./renderModel";
+} from './simulatorPalette';
+import type { SimulatorFrameView } from './useSimulatorRuntime';
+import type { SimulatorRenderModel } from './renderModel';
+import { recordSimulatorProbe } from './simulatorPerfProbe';
 import {
-  beginOrbitGesture,
-  endOrbitGesture,
-  recordOrbitMove,
-  recordSimulatorProbe,
-} from "./simulatorPerfProbe";
-import {
-  clampSimulatorZoom,
-  nextSimulatorOrbitView,
-  nextSimulatorRollView,
-  setUprightView,
-  simulatorViewLookingFrom,
   simulatorWheelZoomFactor,
-  type SimulatorOrbitDrag,
-  type SimulatorOrbitGesture,
-  type SimulatorOrbitMode,
   type SimulatorOrbitView as SimulatorView,
-  type SimulatorViewDirection,
-} from "../lib/simulatorOrbit";
-import type { SimulatorSettings as SimulatorViewSettings } from "../lib/simulatorSettings";
-import type { PaperStyle } from "../lib/paper/paperStyle";
+} from '../paper3d/orbit/simulatorOrbit';
 import {
-  SimulatorViewCube,
-  type SimulatorViewCubeHandle,
-} from "./viewCube/SimulatorViewCube";
-import { viewCubeSnapAt, viewCubeSnapDurationMs } from "./viewCube/viewCubeTween";
-import { simulatorDevicePixelRatio } from "./simulatorDevicePixelRatio";
+  useOrbitCamera,
+  type OrbitInputPolicy,
+  type OrbitPress,
+} from '../paper3d/orbit/useOrbitCamera';
+import type { SimulatorSettings as SimulatorViewSettings } from '../lib/simulatorSettings';
+import type { PaperStyle } from '../lib/paper/paperStyle';
+import { SimulatorViewCube } from '../paper3d/orbit/viewCube/SimulatorViewCube';
+import { simulatorDevicePixelRatio } from './simulatorDevicePixelRatio';
 
 /**
  * The simulator's drawing surface: a canvas, an orbit camera, and whatever it
@@ -87,6 +76,11 @@ import { simulatorDevicePixelRatio } from "./simulatorDevicePixelRatio";
  * running at 60fps would otherwise re-render this component — and everything
  * above it — once per frame, which is exactly the cost the worker split existed
  * to remove.
+ *
+ * A host can lend it a pointer gesture and layers over the paper (`gesture`,
+ * `overlay`): Pose's rings, asked before the orbit and drawn under the cube.
+ * The viewport does not know what they turn; the gesture moves the camera
+ * through the handle's `setView`, as any outside owner of the viewpoint does.
  */
 
 /** Isometric "lying on a table" view, matching upstream Origami Simulator's
@@ -123,12 +117,55 @@ function withSurfaceFraming(
   };
 }
 
+/** The parts of a press the tool routing reads. */
+function simulatorPressOf(press: OrbitPress): SimulatorPress {
+  return {
+    button: press.button,
+    contextClick: press.button === 0 && press.ctrlKey && isApplePlatform(),
+    meta: press.metaKey,
+    shift: press.shiftKey,
+  };
+}
+
+/**
+ * Which presses on the canvas turn the camera, given the tool in hand.
+ *
+ * Without tools, every press orbits, with any button, exactly as before there
+ * were tools; Shift rolls. With them, navigation is decided first
+ * (`routeSimulatorPress`): the middle button and Meta orbit whatever tool is
+ * armed, and a primary press is the tool's unless the tool is Orbit.
+ */
+function simulatorOrbitInput(
+  toolInput: () => SimulatorViewportToolInput | undefined
+): OrbitInputPolicy {
+  return {
+    press: (press) => {
+      const input = toolInput();
+      if (!input) return press.shiftKey ? 'roll' : 'orbit';
+      const route = routeSimulatorPress(simulatorPressOf(press), input.mode);
+      return route.kind === 'orbit' ? route.mode : null;
+    },
+    // A double click resets the view under Orbit. Under a tool it is two
+    // clicks, each of which the tool has already answered.
+    resetsOnDoubleClick: () => {
+      const input = toolInput();
+      return !input || input.mode === 'orbit';
+    },
+  };
+}
+
 export interface SimulatorViewportHandle {
   /**
-   * Return the orbit camera to {@link SimulatorViewportProps.initialView}.
+   * Return the orbit camera to {@link SimulatorViewportProps.initialView}:
+   * angles **and** orientation.
    *
-   * Angles *and* orientation — see the implementation for why this surface
-   * discards an upright where a folded figure's reset keeps one.
+   * A simulation's upright is session-only and takes no undo entry, so this is
+   * the only way out of one. Dropping it here is what lets the control be a
+   * single button rather than a pair: reset is already the verb for "put the
+   * view back", and on this surface it has to mean all of it or a model can get
+   * stuck on a pole the user picked by accident. A folded figure's is the other
+   * way round — it *is* document state, undo reaches it, and its "Reset view"
+   * leaves an upright alone deliberately.
    */
   resetView: () => void;
   /**
@@ -136,7 +173,10 @@ export interface SimulatorViewportHandle {
    * about it rather than about the paper's normal.
    *
    * The picture does not move; only the parametrisation does. See
-   * `setUprightView`.
+   * `setUprightView`. Session-only, on both simulator surfaces: an inline
+   * window's descriptor has a `view` slot but no write-back, and the Simulate
+   * workspace persists no camera at all, so a reload returns to the paper's
+   * normal.
    */
   setUpright: () => void;
   /**
@@ -206,20 +246,20 @@ export interface SimulatorViewportToolInput {
   onGesture: (gesture: SimulatorGesture, surface: CssSize) => void;
 }
 
-/** A press the canvas is following, and what it is doing with it. */
-type CanvasDrag =
-  | { kind: "orbit"; pointerId: number }
-  | {
-      kind: "gesture";
-      pointerId: number;
-      engine: SimulatorGestureEngine<unknown>;
-      state: unknown;
-      /** The canvas's box when the press landed; it does not move under a drag. */
-      box: { left: number; top: number; width: number; height: number };
-      touch: boolean;
-      /** The gesture has hold of the paper: the cursor is a closed hand while it runs. */
-      grabsPaper: boolean;
-    };
+/**
+ * A tool gesture the canvas is following. An orbit is followed by the camera
+ * (`useOrbitCamera`); the canvas follows one press at a time either way.
+ */
+interface ToolDrag {
+  pointerId: number;
+  engine: SimulatorGestureEngine<unknown>;
+  state: unknown;
+  /** The canvas's box when the press landed; it does not move under a drag. */
+  box: { left: number; top: number; width: number; height: number };
+  touch: boolean;
+  /** The gesture has hold of the paper: the cursor is a closed hand while it runs. */
+  grabsPaper: boolean;
+}
 
 export interface SimulatorViewportProps {
   ref?: Ref<SimulatorViewportHandle>;
@@ -290,7 +330,7 @@ export interface SimulatorViewportProps {
    * An inline simulation window renders at 64-200px, where a cube would cover a
    * third of it; a 3D folded figure takes no pointer events at all and its
    * camera is document state that undo reaches, so a cube there would have to
-   * write back through the store rather than move `viewRef`.
+   * write back through the store rather than move this surface's camera.
    *
    * **The caller's container must be positioned.** The cube is rendered as a
    * sibling of the canvas rather than inside a wrapper, so that turning it on
@@ -299,6 +339,13 @@ export interface SimulatorViewportProps {
    * `.simulator-panel__body` already is one.
    */
   viewCube?: boolean;
+  /**
+   * The box the host places the cube in, for a host with something floating
+   * over the cube's corner: Pose's, raised clear of the bar at its stage's
+   * foot (`DiagramPoseStage`). Absent, the cube is placed as {@link viewCube}
+   * says.
+   */
+  viewCubeCorner?: (cube: ReactNode) => ReactNode;
   /**
    * The camera this surface opens at, and returns to on reset. Defaults to
    * {@link DEFAULT_SIMULATOR_VIEW}, which is what every simulation wants; a
@@ -328,10 +375,44 @@ export interface SimulatorViewportProps {
   /** The tool in hand; see {@link SimulatorViewportToolInput}. */
   toolInput?: SimulatorViewportToolInput;
   /**
+   * A pointer gesture the host lends the canvas: Pose's rings. It is asked
+   * first on every press, move and release, before the tool input and the
+   * orbit, and an event it takes goes no further. With {@link toolInput}, the
+   * fingers down are counted before it, as they are before a tool: two of them
+   * are a pinch, never its, and one that makes a pinch of a press it holds is
+   * told to it, so it puts back what it had in hand. A press it takes is its
+   * own to the end:
+   *   - the camera holds a drag from that press until its pointer is released,
+   *     cancelled or loses its capture, whatever the gesture answers then
+   *     (one it dropped early, on Escape or a second finger, answers false),
+   *     so {@link onOrbitGesture} waits for it as for an orbit;
+   *   - a double click on presses it took does not put the view back.
+   *
+   * The viewport hears that a press has ended from the release on its canvas,
+   * so a gesture that takes a press captures its pointer, as Fold's rings do.
+   * Absent, every pointer event goes where it always has.
+   */
+  gesture?: PointerGesture;
+  /**
+   * Layers over the paper and under the view cube (Pose's near halves of its
+   * rings, and their pill): rendered after the marquee and before the cube,
+   * siblings in the caller's positioned container like the cube (see
+   * {@link viewCube}). They take no pointer events of their own, so a press
+   * goes through them to the canvas, where {@link gesture} is asked. Absent,
+   * nothing is rendered there.
+   */
+  overlay?: ReactNode;
+  /**
    * Hand the orbit camera to the runtime, which forwards it to the worker in
    * GPU mode and only remembers it in CPU mode.
    */
   pushCamera: (view: SimulatorView, width: number, height: number) => void;
+  /**
+   * A drag began (`true`) or let go (`false`): an orbit, the cube's, or a
+   * press {@link gesture} took; see the orbit camera's `onGesture`. For a
+   * surface that captures the view once it rests.
+   */
+  onOrbitGesture?: (active: boolean) => void;
   /** Hand render settings to the runtime, on the same terms as {@link pushCamera}. */
   pushRenderSettings: (settings: RenderSettings) => void;
   className?: string;
@@ -366,11 +447,15 @@ export function SimulatorViewport({
   viewSettings,
   paperStyle,
   viewCube = false,
+  viewCubeCorner,
   initialView,
   renderSettings,
   highlights = EMPTY_HIGHLIGHTS,
   toolInput,
+  gesture,
+  overlay,
   pushCamera,
+  onOrbitGesture,
   pushRenderSettings,
   className,
   ariaLabel,
@@ -380,31 +465,25 @@ export function SimulatorViewport({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const modelRef = useRef<SimulatorRenderModel | null>(null);
   const frameRef = useRef<SimulatorFrameView | null>(null);
-  // Captured once. `resetView` reads it too, so "reset" means the view this
-  // surface was given rather than a view nobody chose.
-  const openingView = initialView ?? DEFAULT_SIMULATOR_VIEW;
-  const openingViewRef = useRef<SimulatorView>({ ...openingView });
-  const viewRef = useRef<SimulatorView>({ ...openingView });
-  const viewCubeRef = useRef<SimulatorViewCubeHandle | null>(null);
-  // The rAF of a view cube snap in flight, or null. See `applyView`.
-  const snapRef = useRef<number | null>(null);
   // The rAF of a canvas-2D redraw while the camera is still arriving, or null.
-  // See `drawCurrentFrame`.
+  // See `drawFrameAt`.
   const framingRef = useRef<number | null>(null);
-  // Which pointer the canvas is following, and what for. The angles an orbit
-  // drags from live on the gesture below, which the view cube drives too.
-  const dragRef = useRef<CanvasDrag | null>(null);
+  // The tool gesture the canvas is following, if any. An orbit is the camera's
+  // to follow; see `useOrbitCamera`.
+  const dragRef = useRef<ToolDrag | null>(null);
   // Tool input only: who owns the surface when fingers are on it. A surface
   // without tools keeps the single-pointer handling it always had.
   const arbiterRef = useRef<TouchArbiter | null>(null);
   const toolInputRef = useRef(toolInput);
+  const gestureRef = useRef(gesture);
+  // The host gesture's presses (`gesture`): those it took and that are still
+  // down, by pointer, which hold the camera's drag; and whether it took each of
+  // the last two presses, the two of a double click.
+  const gesturePressesRef = useRef(new Set<number>());
+  const tookPressesRef = useRef<readonly [boolean, boolean]>([false, false]);
   // The box being dragged, drawn as a DOM layer because on the GPU path the
   // canvas is the worker's.
   const marqueeRef = useRef<HTMLDivElement | null>(null);
-  const orbitOriginRef = useRef<SimulatorOrbitDrag | null>(null);
-  // Fixed when the drag begins, so letting the modifier go halfway through does
-  // not turn a roll into an orbit under the user's hand.
-  const orbitModeRef = useRef<SimulatorOrbitMode>('orbit');
   // Read synchronously by the pointer and draw handlers, which must not see a
   // stale closure mid-gesture.
   const gpuActiveRef = useRef(gpuActive);
@@ -459,10 +538,12 @@ export function SimulatorViewport({
   }, []);
 
   // In GPU mode the worker owns the canvas and draws; this no-ops. In CPU mode
-  // it rasterises the latest frame on this thread — and again on the next
-  // animation frame while the camera is still easing to the shape, because the
-  // frames stop coming once the model settles and the camera may not have.
-  const drawCurrentFrame = useCallback(() => {
+  // it rasterises the latest frame on this thread at `view` — and again on the
+  // next animation frame while the camera is still easing to the shape, because
+  // the frames stop coming once the model settles and the camera may not have.
+  // Every move of the camera comes back through here, which restarts the loop
+  // at the new view.
+  const drawFrameAt = useCallback((view: SimulatorView) => {
     if (framingRef.current !== null) window.cancelAnimationFrame(framingRef.current);
     framingRef.current = null;
     function draw() {
@@ -473,7 +554,7 @@ export function SimulatorViewport({
       const frame = frameRef.current;
       const paint = paintRef.current;
       if (!canvas || !model || !frame || !frame.positions || !paint) return;
-      const arrived = drawFrame(canvas, model, frame, viewRef.current, paint, highlightsRef.current);
+      const arrived = drawFrame(canvas, model, frame, view, paint, highlightsRef.current);
       if (!arrived) framingRef.current = window.requestAnimationFrame(draw);
     }
     draw();
@@ -486,6 +567,72 @@ export function SimulatorViewport({
     },
     []
   );
+
+  /**
+   * Device-pixel drawing-buffer size. Read from the element's box, which still
+   * exists once control has been transferred to the worker.
+   */
+  const deviceSize = useCallback(() => {
+    const canvas = canvasRef.current;
+    // Timed: this canvas sits inside a transformed overlay tree that the
+    // crease-pattern camera rewrites, so reading its box is a forced layout —
+    // once per orbit frame, and before `setCamera`'s own timer starts. See
+    // `simulatorPerfProbe`.
+    const measureStarted = performance.now();
+    const rect = canvas?.getBoundingClientRect();
+    recordSimulatorProbe('measure', performance.now() - measureStarted);
+    const dpr = simulatorDevicePixelRatio();
+    return {
+      width: Math.max(minDeviceSize, Math.floor((rect?.width || 720) * dpr)),
+      height: Math.max(minDeviceSize, Math.floor((rect?.height || 720) * dpr)),
+    };
+  }, [minDeviceSize]);
+
+  /**
+   * Draw at a camera: forward it to the worker (GPU) or redraw here (CPU). This
+   * is what makes orbit cheap in GPU mode — one small message and a texture-fed
+   * redraw, with no solver work at any model size.
+   *
+   * The camera is handed to the runtime on both paths. On the canvas-2D path
+   * the runtime records it without a worker message — the frame is drawn here
+   * — so that an export, which the worker builds, is taken from the view on
+   * screen rather than from the opening one.
+   */
+  const pushView = useCallback(
+    (view: SimulatorView) => {
+      const { width, height } = deviceSize();
+      pushCamera(view, width, height);
+      if (!gpuActiveRef.current) drawFrameAt(view);
+    },
+    [deviceSize, drawFrameAt, pushCamera]
+  );
+
+  // The orbit camera, which hands every move to `pushView`. Its opening view is
+  // read once: see `initialView`.
+  const orbitInput = useMemo(() => simulatorOrbitInput(() => toolInputRef.current), []);
+  const camera = useOrbitCamera({
+    initialView: initialView ?? DEFAULT_SIMULATOR_VIEW,
+    onView: pushView,
+    interactive,
+    input: orbitInput,
+    perfSurface,
+    onGesture: onOrbitGesture,
+  });
+  const {
+    view: orbitView,
+    setView,
+    reset: resetView,
+    setUpright,
+    zoomBy,
+    setOutsideHold,
+    pointer: orbitPointer,
+    cube: viewCubeBinding,
+  } = camera;
+
+  const drawCurrentFrame = useCallback(() => drawFrameAt(orbitView()), [drawFrameAt, orbitView]);
+  // The camera unchanged, handed on again: after a resize, or a render-path
+  // switch, which a new camera did not cause.
+  const pushCurrentView = useCallback(() => pushView(orbitView()), [pushView, orbitView]);
 
   /**
    * Re-resolve the palette and push it wherever it is needed.
@@ -518,148 +665,6 @@ export function SimulatorViewport({
     pushRenderSettings(paint.render);
     if (!gpuActiveRef.current) drawCurrentFrame();
   }, [drawCurrentFrame, pushRenderSettings]);
-
-  /**
-   * Device-pixel drawing-buffer size. Read from the element's box, which still
-   * exists once control has been transferred to the worker.
-   */
-  const deviceSize = useCallback(() => {
-    const canvas = canvasRef.current;
-    // Timed: this canvas sits inside a transformed overlay tree that the
-    // crease-pattern camera rewrites, so reading its box is a forced layout —
-    // once per orbit frame, and before `setCamera`'s own timer starts. See
-    // `simulatorPerfProbe`.
-    const measureStarted = performance.now();
-    const rect = canvas?.getBoundingClientRect();
-    recordSimulatorProbe('measure', performance.now() - measureStarted);
-    const dpr = simulatorDevicePixelRatio();
-    return {
-      width: Math.max(minDeviceSize, Math.floor((rect?.width || 720) * dpr)),
-      height: Math.max(minDeviceSize, Math.floor((rect?.height || 720) * dpr)),
-    };
-  }, [minDeviceSize]);
-
-  /**
-   * Apply the current orbit view: forward it to the worker (GPU) or redraw here
-   * (CPU). This is what makes orbit cheap in GPU mode — one small message and a
-   * texture-fed redraw, with no solver work at any model size.
-   *
-   * The camera is handed to the runtime on both paths. On the canvas-2D path
-   * the runtime records it without a worker message — the frame is drawn here
-   * — so that an export, which the worker builds, is taken from the view on
-   * screen rather than from the opening one.
-   */
-  const pushView = useCallback(() => {
-    // Before the frame, and by a style write rather than a layout read: the
-    // measure below is already the one forced layout an orbit frame is allowed.
-    viewCubeRef.current?.setView(viewRef.current);
-    const { width, height } = deviceSize();
-    pushCamera(viewRef.current, width, height);
-    if (!gpuActiveRef.current) drawCurrentFrame();
-  }, [deviceSize, drawCurrentFrame, pushCamera]);
-
-  /**
-   * Move the camera and draw at it.
-   *
-   * Every path that moves it goes through here rather than assigning `viewRef`
-   * and calling {@link pushView} itself, because all of them also have to stop a
-   * view cube snap that is in flight — a drag, a wheel, a reset or a zoom during
-   * an animation would otherwise be overwritten by the next rAF and read as a
-   * dead control. The snap's own steps are the one caller that does not.
-   *
-   * `pushView` is still called directly from the effects that re-send an
-   * *unchanged* camera (a resize, a render-path switch); there is nothing to
-   * cancel there.
-   */
-  const cancelSnap = useCallback(() => {
-    if (snapRef.current === null) return;
-    cancelAnimationFrame(snapRef.current);
-    snapRef.current = null;
-  }, []);
-
-  const applyView = useCallback(
-    (next: SimulatorView) => {
-      cancelSnap();
-      viewRef.current = next;
-      pushView();
-    },
-    [cancelSnap, pushView]
-  );
-
-  /**
-   * Move the camera to `to` over about a quarter second.
-   *
-   * The animation is the camera's, not the cube's: it moves `viewRef` on every
-   * frame, so the fold, the cube and the readouts all follow one motion rather
-   * than the cube animating and the model jumping.
-   */
-  const tweenView = useCallback(
-    (to: SimulatorView) => {
-      const from = viewRef.current;
-      const reducedMotion =
-        typeof window !== 'undefined' &&
-        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      applyView(reducedMotion ? to : viewCubeSnapAt(from, to, 0));
-      if (reducedMotion) return;
-
-      const duration = viewCubeSnapDurationMs(from, to);
-      const started = performance.now();
-      const step = (now: number) => {
-        const progress = (now - started) / duration;
-        viewRef.current = viewCubeSnapAt(from, to, progress);
-        pushView();
-        snapRef.current = progress >= 1 ? null : requestAnimationFrame(step);
-      };
-      snapRef.current = requestAnimationFrame(step);
-    },
-    [applyView, pushView]
-  );
-
-  /**
-   * Turn to look at the model from `direction`, and stand the picture back up.
-   *
-   * The roll goes with it. A named viewpoint should be one view rather than a
-   * family of them, and a Top that came back at whatever angle the last roll
-   * left would give the cube no way home — the ring can only be reached square
-   * on to a face, so a view rolled from a corner would otherwise be stuck.
-   */
-  const snapToDirection = useCallback(
-    (direction: SimulatorViewDirection) => {
-      tweenView({ ...simulatorViewLookingFrom(viewRef.current, direction), roll: 0 });
-    },
-    [tweenView]
-  );
-
-  /**
-   * Spin the picture about the line of sight, to an absolute angle.
-   *
-   * The eye does not move — see the package's `viewRotationFor` for why that is
-   * exact — so this is the one control that changes which way up the model is
-   * drawn without changing what you are looking at. Applied rather than tweened:
-   * it is driven by a drag, and a drag has to answer the hand at once.
-   */
-  const setRoll = useCallback(
-    (roll: number) => {
-      applyView({ ...viewRef.current, roll });
-    },
-    [applyView]
-  );
-
-  // A snap outliving its surface would call into a torn-down worker session.
-  useEffect(() => cancelSnap, [cancelSnap]);
-
-  /**
-   * Point the cube at the live camera as its handle is attached.
-   *
-   * A callback ref rather than an `initialView` prop, so the cube has no opening
-   * view of its own to disagree with `viewRef` — it can be switched on at any
-   * moment and comes up showing where the model actually is. Stable, so it fires
-   * on mount and unmount rather than on every render.
-   */
-  const attachViewCube = useCallback((handle: SimulatorViewCubeHandle | null) => {
-    viewCubeRef.current = handle;
-    handle?.setView(viewRef.current);
-  }, []);
 
   useEffect(() => {
     gpuActiveRef.current = gpuActive;
@@ -700,7 +705,7 @@ export function SimulatorViewport({
   }, [highlights, drawCurrentFrame]);
 
   useEffect(() => {
-    if (typeof ResizeObserver === "undefined") return;
+    if (typeof ResizeObserver === 'undefined') return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const observer = new ResizeObserver(() => {
@@ -709,24 +714,24 @@ export function SimulatorViewport({
       // learns the canvas's real (post-layout) size in GPU mode — a transferred
       // canvas starts at the default 300x150 otherwise.
       invalidateSimulatorSurface(canvas);
-      pushView();
+      pushCurrentView();
     });
     observer.observe(canvas);
     return () => observer.disconnect();
-  }, [canvasKey, pushView]);
+  }, [canvasKey, pushCurrentView]);
 
   // The palette is read from CSS custom properties, so it has to be re-read when
   // the theme flips. Watching the documentElement's class/data attributes covers
   // both the app's own toggle and an OS-level change.
   useEffect(() => {
-    if (typeof MutationObserver === "undefined") return;
+    if (typeof MutationObserver === 'undefined') return;
     const observer = new MutationObserver(() => {
       invalidateSimulatorSurface(canvasRef.current);
       refreshPaint();
     });
     observer.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["class", "data-theme"],
+      attributeFilter: ['class', 'data-theme'],
     });
     return () => observer.disconnect();
   }, [refreshPaint]);
@@ -741,42 +746,8 @@ export function SimulatorViewport({
     if (!gpuActive) return;
     if (!canvasRef.current) return;
     refreshPaint();
-    pushView();
-  }, [gpuActive, refreshPaint, pushView]);
-
-  /**
-   * Back to the opening view — angles **and** orientation.
-   *
-   * A simulation's upright is session-only and takes no undo entry, so this is
-   * the only way out of one. Dropping it here is what lets the control be a
-   * single button rather than a pair: reset is already the verb for "put the
-   * view back", and on this surface it has to mean all of it or a model can get
-   * stuck on a pole the user picked by accident.
-   *
-   * A folded figure's is the other way round — it *is* document state, undo
-   * reaches it, and its "Reset view" leaves an upright alone deliberately.
-   */
-  const resetView = useCallback(() => {
-    applyView({ ...openingViewRef.current });
-  }, [applyView]);
-
-  // Session-only, on both simulator surfaces: an inline window's descriptor has
-  // a `view` slot but no write-back, and the Simulate workspace persists no
-  // camera at all. Making either durable is its own change, deliberately not
-  // this one — so a reload returns to the paper's normal.
-  const setUpright = useCallback(() => {
-    applyView(setUprightView(viewRef.current));
-  }, [applyView]);
-
-  const zoomBy = useCallback(
-    (factor: number) => {
-      applyView({
-        ...viewRef.current,
-        zoom: clampSimulatorZoom(viewRef.current.zoom * factor),
-      });
-    },
-    [applyView]
-  );
+    pushCurrentView();
+  }, [gpuActive, refreshPaint, pushCurrentView]);
 
   useImperativeHandle(
     ref,
@@ -784,9 +755,7 @@ export function SimulatorViewport({
       resetView,
       setUpright,
       zoomBy,
-      setView: (view: SimulatorView) => {
-        applyView({ ...view });
-      },
+      setView,
       presentBitmap,
       showFrame: (frame: SimulatorFrameView) => {
         frameRef.current = frame;
@@ -798,7 +767,7 @@ export function SimulatorViewport({
         invalidateSimulatorSurface(canvasRef.current);
         drawCurrentFrame();
       },
-      cancelToolGesture: () => (dragRef.current?.kind === "gesture" ? abandonDrag() : false),
+      cancelToolGesture: () => (dragRef.current ? abandonGesture() : false),
       pickDrawnFaces: (query: SimulatorPickQuery) => {
         const canvas = canvasRef.current;
         const model = modelRef.current;
@@ -811,88 +780,37 @@ export function SimulatorViewport({
         return drawnCameraOf(canvas);
       },
     }),
-    // `abandonDrag` reads only refs, so it is the same function every render
+    // `abandonGesture` reads only refs, so it is the same function every render
     // in all but identity; listing it would rebuild the handle each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [resetView, setUpright, zoomBy, drawCurrentFrame, presentBitmap, applyView]
+    [resetView, setUpright, zoomBy, setView, drawCurrentFrame, presentBitmap]
   );
 
   /**
-   * The orbit itself, as three verbs rather than three pointer handlers.
-   *
-   * The canvas and the view cube both turn the model by dragging, and they are
-   * not the same gesture in DOM terms — the canvas owns its element outright,
-   * while the cube has to tell a drag from a press and keep its own capture on
-   * whichever face was grabbed. What they *do* share is all of this: the origin,
-   * the sensitivity, the perf counters and where the result goes. Passing the
-   * verbs across means the second surface inherits every one of those rather
-   * than growing a near-copy that slowly disagrees.
-   */
-  const orbit = useMemo<SimulatorOrbitGesture>(
-    () => ({
-      begin: (point, mode = 'orbit') => {
-        // Before the angles below are read, not after: a drag that began
-        // mid-snap must start from where the model is now and own it from there.
-        cancelSnap();
-        // A drag is the unit the orbit readout reports on; see
-        // `beginOrbitGesture`.
-        beginOrbitGesture(perfSurface);
-        orbitModeRef.current = mode;
-        orbitOriginRef.current = {
-          x: point.x,
-          y: point.y,
-          yaw: viewRef.current.yaw,
-          pitch: viewRef.current.pitch,
-          roll: viewRef.current.roll ?? 0,
-        };
-      },
-      move: (point) => {
-        const origin = orbitOriginRef.current;
-        if (!origin) return;
-        // Counted before the push, so the log compares pointer input against
-        // messages sent rather than against itself. They are equal today —
-        // nothing coalesces — which is the baseline any fix has to move.
-        recordOrbitMove();
-        applyView(
-          orbitModeRef.current === 'roll'
-            ? nextSimulatorRollView(viewRef.current, origin, point)
-            : nextSimulatorOrbitView(viewRef.current, origin, point)
-        );
-      },
-      end: () => {
-        if (!orbitOriginRef.current) return;
-        orbitOriginRef.current = null;
-        // The line lands once the backlog drains, which is the measurement: how
-        // long the fold keeps moving after the pointer stopped.
-        endOrbitGesture();
-      },
-    }),
-    [applyView, cancelSnap, perfSurface]
-  );
-
-  /**
-   * The canvas's cursor, when it has tools: what a press here would do. Set
-   * inline, as Edit's is, so the global `.simulator-canvas` rule is left alone;
-   * a surface without tools keeps that rule's grab hand.
+   * The canvas's cursor, when it has tools: what a press here would do, over
+   * something the host's gesture would take first. Set inline, as Edit's is, so
+   * the global `.simulator-canvas` rule is left alone; a surface without tools
+   * keeps that rule's grab hand.
    */
   const updateCursor = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const input = toolInputRef.current;
-    const drag = dragRef.current;
     canvas.style.cursor = input
-      ? simulatorCanvasCursor({
+      ? (gestureRef.current?.cursor?.() ??
+        simulatorCanvasCursor({
           tool: input.cursor,
-          orbiting: drag?.kind === "orbit",
-          pulling: drag?.kind === "gesture" && drag.grabsPaper,
+          orbiting: orbitPointer.active(),
+          pulling: dragRef.current?.grabsPaper ?? false,
           refused: input.refused ?? false,
           navigateModifierHeld: readHeldModifiers().meta,
-        })
-      : "";
-  }, []);
+        }))
+      : '';
+  }, [orbitPointer]);
 
   useEffect(() => {
     toolInputRef.current = toolInput;
+    gestureRef.current = gesture;
     updateCursor();
   });
 
@@ -924,9 +842,9 @@ export function SimulatorViewport({
 
   /** A pointer sample in canvas CSS pixels, against the box the press measured. */
   const sampleOf = (
-    kind: SimulatorPointerInput["kind"],
+    kind: SimulatorPointerInput['kind'],
     event: { clientX: number; clientY: number; shiftKey: boolean },
-    drag: Extract<CanvasDrag, { kind: "gesture" }>
+    drag: ToolDrag
   ): SimulatorPointerInput => ({
     kind,
     point: { x: event.clientX - drag.box.left, y: event.clientY - drag.box.top },
@@ -940,31 +858,70 @@ export function SimulatorViewport({
   };
 
   /** Hand a gesture to the tool, measured against the canvas box its press landed in. */
-  const deliver = (out: { gesture: SimulatorGesture | null }, drag: Extract<CanvasDrag, { kind: "gesture" }>) => {
-    if (out.gesture) toolInputRef.current?.onGesture(out.gesture, { width: drag.box.width, height: drag.box.height });
+  const deliver = (out: { gesture: SimulatorGesture | null }, drag: ToolDrag) => {
+    if (out.gesture)
+      toolInputRef.current?.onGesture(out.gesture, {
+        width: drag.box.width,
+        height: drag.box.height,
+      });
   };
 
-  /** Drop whatever the canvas is following, with nothing to show for it. */
-  function abandonDrag(): boolean {
+  /** Drop the orbit in flight, with nothing more of it applied. */
+  function abandonOrbit(): boolean {
+    if (!orbitPointer.cancel()) return false;
+    updateCursor();
+    return true;
+  }
+
+  /** A press the host's gesture took: the camera holds a drag until its pointer lets go. */
+  const holdGesturePress = (pointerId: number) => {
+    gesturePressesRef.current.add(pointerId);
+    setOutsideHold(true);
+  };
+
+  /**
+   * A pointer let go (released, cancelled, or its capture lost): if the host's
+   * gesture took its press, the camera's hold goes with it, once no other press
+   * of the gesture's is down. Whether it was the gesture's: its end is then the
+   * gesture's alone, whatever the gesture answered for it.
+   */
+  const releaseGesturePress = (pointerId: number): boolean => {
+    const presses = gesturePressesRef.current;
+    if (!presses.delete(pointerId)) return false;
+    setOutsideHold(presses.size > 0);
+    return true;
+  };
+
+  /** A pointer let go, told to the host's gesture; whether the press was the gesture's, so nothing else ends with it. */
+  const endGesturePress = (event: ReactPointerEvent<HTMLCanvasElement>): boolean => {
+    const took = gesture?.end(event) ?? false;
+    const gesturePress = releaseGesturePress(event.pointerId);
+    if (!took && !gesturePress) return false;
+    updateCursor();
+    return true;
+  };
+
+  /** A pointer let go, counted off the fingers down; null on a surface without tools, which counts none. */
+  const liftFinger = (event: ReactPointerEvent<HTMLCanvasElement>) =>
+    toolInputRef.current && arbiterRef.current ? arbiterRef.current.up(event.nativeEvent) : null;
+
+  /** Drop the tool gesture in flight, with nothing to show for it. */
+  function abandonGesture(): boolean {
     const drag = dragRef.current;
     if (!drag) return false;
     dragRef.current = null;
     releaseCapture(drag.pointerId);
-    if (drag.kind === "orbit") {
-      orbit.end();
-    } else {
-      // Said to the tool: a pull has to put the paper back.
-      deliver(
-        drag.engine.reduce(drag.state, {
-          kind: "cancel",
-          point: { x: 0, y: 0 },
-          shift: false,
-          touch: drag.touch,
-        }),
-        drag
-      );
-      showMarquee(null);
-    }
+    // Said to the tool: a pull has to put the paper back.
+    deliver(
+      drag.engine.reduce(drag.state, {
+        kind: 'cancel',
+        point: { x: 0, y: 0 },
+        shift: false,
+        touch: drag.touch,
+      }),
+      drag
+    );
+    showMarquee(null);
     updateCursor();
     return true;
   }
@@ -972,124 +929,144 @@ export function SimulatorViewport({
   const handlePointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     if (!interactiveRef.current) return;
     const input = toolInputRef.current;
-    if (!input) {
-      event.currentTarget.setPointerCapture(event.pointerId);
-      dragRef.current = { kind: "orbit", pointerId: event.pointerId };
-      orbit.begin({ x: event.clientX, y: event.clientY }, event.shiftKey ? "roll" : "orbit");
-      return;
-    }
-
-    arbiterRef.current ??= createTouchArbiter();
-    const verdict = arbiterRef.current.down(event.nativeEvent);
-    // A second finger turns the press into a pinch: whatever the first one
-    // started — a box, an orbit — goes, and nothing of it is applied.
-    if (verdict.abort.includes("canvas")) abandonDrag();
-    if (verdict.action !== "forward") {
-      if (verdict.action === "transform") event.currentTarget.setPointerCapture(event.pointerId);
-      return;
-    }
-
-    const route = routeSimulatorPress(
-      {
-        button: event.button,
-        contextClick: event.button === 0 && event.ctrlKey && isApplePlatform(),
-        meta: event.metaKey,
-        shift: event.shiftKey,
-      },
-      input.mode
-    );
-    switch (route.kind) {
-      case "menu":
-      case "ignore":
-        return;
-      case "orbit":
-        // The middle button would otherwise start the browser's autoscroll.
-        if (event.button === 1) event.preventDefault();
-        event.currentTarget.setPointerCapture(event.pointerId);
-        dragRef.current = { kind: "orbit", pointerId: event.pointerId };
-        orbit.begin({ x: event.clientX, y: event.clientY }, route.mode);
+    if (input) {
+      // The fingers first, whoever gets the press: one the host's gesture takes
+      // is counted too, or the next would pass for the only one down.
+      arbiterRef.current ??= createTouchArbiter();
+      const verdict = arbiterRef.current.down(event.nativeEvent);
+      // A second finger turns the press into a pinch: whatever the first one
+      // started — a box, an orbit — goes, and nothing of it is applied.
+      const aborted = verdict.abort.includes('canvas');
+      if (aborted) {
+        abandonOrbit();
+        abandonGesture();
+      }
+      if (verdict.action !== 'forward') {
+        // The host's gesture hears of it only while it holds that first finger,
+        // and puts back what it had in hand.
+        if (aborted && gesturePressesRef.current.size > 0) gesture?.down(event);
         updateCursor();
-        return;
-      case "gesture": {
-        if (!input.enabled) return;
-        event.currentTarget.setPointerCapture(event.pointerId);
-        const rect = event.currentTarget.getBoundingClientRect();
-        const drag: Extract<CanvasDrag, { kind: "gesture" }> = {
-          kind: "gesture",
-          pointerId: event.pointerId,
-          engine: route.engine,
-          state: route.engine.initialState,
-          box: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
-          touch: event.pointerType === "touch",
-          grabsPaper: route.grabsPaper ?? false,
-        };
-        const out = drag.engine.reduce(drag.state, sampleOf("down", event, drag));
-        drag.state = out.state;
-        dragRef.current = drag;
-        showMarquee(out.preview?.marquee ?? null, drag.box);
-        deliver(out, drag);
-        updateCursor();
+        if (verdict.action === 'transform') event.currentTarget.setPointerCapture(event.pointerId);
         return;
       }
     }
+    // The host's gesture next, before the tool and the orbit: a press it
+    // takes is its own to the end (`gesture`).
+    const took = gesture?.down(event) ?? false;
+    tookPressesRef.current = [tookPressesRef.current[1], took];
+    if (took) {
+      holdGesturePress(event.pointerId);
+      updateCursor();
+      return;
+    }
+    if (!input) {
+      orbitPointer.down(event);
+      return;
+    }
+
+    // The middle button always orbits (`routeSimulatorPress`), and would
+    // otherwise start the browser's autoscroll.
+    if (event.button === 1) event.preventDefault();
+    // Navigation first, so no tool can claim it (`simulatorOrbitInput`).
+    if (orbitPointer.down(event)) {
+      // The canvas follows one press at a time, and a new one replaces a tool
+      // gesture still in flight without a word to the tool, as it always has.
+      dragRef.current = null;
+      updateCursor();
+      return;
+    }
+    // What the orbit left: the context menu, a button nothing answers, or the
+    // tool's gesture.
+    const route = routeSimulatorPress(simulatorPressOf(event), input.mode);
+    if (route.kind !== 'gesture' || !input.enabled) return;
+    // One press at a time, the other way round: an orbit still in flight stops.
+    orbitPointer.cancel();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const rect = event.currentTarget.getBoundingClientRect();
+    const drag: ToolDrag = {
+      pointerId: event.pointerId,
+      engine: route.engine,
+      state: route.engine.initialState,
+      box: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+      touch: event.pointerType === 'touch',
+      grabsPaper: route.grabsPaper ?? false,
+    };
+    const out = drag.engine.reduce(drag.state, sampleOf('down', event, drag));
+    drag.state = out.state;
+    dragRef.current = drag;
+    showMarquee(out.preview?.marquee ?? null, drag.box);
+    deliver(out, drag);
+    updateCursor();
   };
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     if (toolInputRef.current && arbiterRef.current) {
       const verdict = arbiterRef.current.move(event.nativeEvent);
-      if (verdict.action === "transform") {
+      if (verdict.action === 'transform') {
         // A pinch zooms, as the wheel does. The orbit camera has no pan.
-        applyView({
-          ...viewRef.current,
-          zoom: clampSimulatorZoom(viewRef.current.zoom * verdict.transform.scale),
-        });
+        zoomBy(verdict.transform.scale);
         return;
       }
-      if (verdict.action === "ignore") return;
+      if (verdict.action === 'ignore') return;
     }
+    if (gesture) {
+      const took = gesture.move(event);
+      // Over what it would take, or off it again.
+      updateCursor();
+      if (took) return;
+    }
+    if (orbitPointer.move(event)) return;
     const drag = dragRef.current;
     if (drag?.pointerId !== event.pointerId) return;
-    if (drag.kind === "orbit") {
-      orbit.move({ x: event.clientX, y: event.clientY });
-      return;
-    }
-    const out = drag.engine.reduce(drag.state, sampleOf("move", event, drag));
+    const out = drag.engine.reduce(drag.state, sampleOf('move', event, drag));
     drag.state = out.state;
     showMarquee(out.preview?.marquee ?? null, drag.box);
     deliver(out, drag);
   };
 
   const handlePointerEnd = (event: ReactPointerEvent<HTMLCanvasElement>) => {
-    const input = toolInputRef.current;
-    if (input && arbiterRef.current) {
-      const verdict = arbiterRef.current.up(event.nativeEvent);
-      if (verdict.action === "ignore") {
-        releaseCapture(event.pointerId);
-        return;
-      }
+    const verdict = liftFinger(event);
+    if (endGesturePress(event)) return;
+    if (verdict?.action === 'ignore') {
+      releaseCapture(event.pointerId);
+      return;
+    }
+    if (orbitPointer.up(event)) {
+      updateCursor();
+      return;
     }
     const drag = dragRef.current;
     if (drag?.pointerId !== event.pointerId) return;
     releaseCapture(event.pointerId);
     dragRef.current = null;
-    if (drag.kind === "orbit") {
-      orbit.end();
-      updateCursor();
-      return;
-    }
-    const kind = event.type === "pointercancel" ? "cancel" : "up";
+    const kind = event.type === 'pointercancel' ? 'cancel' : 'up';
     const out = drag.engine.reduce(drag.state, sampleOf(kind, event, drag));
     showMarquee(null);
     deliver(out, drag);
     updateCursor();
   };
 
-  // A double click resets the view under Orbit. Under a tool it is two clicks,
-  // each of which the tool has already answered.
+  // The followed press's capture lost with no release to come (a native menu
+  // can take it): the orbit ends there, or whoever waits for its release
+  // (`onOrbitGesture`) would wait for ever. After a release the browser
+  // reports the capture lost as well, and the orbit follows nothing by then.
+  // A press the host's gesture took ends there the same way, and so does its hold.
+  const handleLostPointerCapture = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (endGesturePress(event)) {
+      liftFinger(event);
+      return;
+    }
+    if (orbitPointer.up(event)) updateCursor();
+  };
+
+  // Whether a double click resets the view is the orbit policy's to say: under
+  // Orbit it does, and under a tool it is two clicks the tool has answered. On
+  // presses the host's gesture took (either of the two) it is the gesture's,
+  // and the view stays where the gesture left it.
   const handleDoubleClick = () => {
-    const input = toolInputRef.current;
-    if (input && input.mode !== "orbit") return;
-    resetView();
+    const [before, last] = tookPressesRef.current;
+    if (before || last) return;
+    orbitPointer.doubleClick();
   };
 
   // Zoom, as a native listener rather than an `onWheel` prop.
@@ -1115,16 +1092,14 @@ export function SimulatorViewport({
       // wheel with something behind it lets that owner have the gesture, and the
       // event carries on to whatever forwards it.
       if (claimsWheelRef.current?.() === false) return;
-      applyView({
-        ...viewRef.current,
-        zoom: clampSimulatorZoom(viewRef.current.zoom * simulatorWheelZoomFactor(event.deltaY)),
-      });
+      zoomBy(simulatorWheelZoomFactor(event.deltaY));
     };
 
-    canvas.addEventListener("wheel", onWheel, { passive: false });
-    return () => canvas.removeEventListener("wheel", onWheel);
-  }, [canvasKey, applyView]);
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    return () => canvas.removeEventListener('wheel', onWheel);
+  }, [canvasKey, zoomBy]);
 
+  const cube = viewCube && <SimulatorViewCube {...viewCubeBinding} placement="bottom-left" />;
   return (
     // A fragment, so the cube's arrival adds no box around the canvas and cannot
     // change how any of the three surfaces lay it out. The cube positions itself
@@ -1144,18 +1119,12 @@ export function SimulatorViewport({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerEnd}
         onPointerCancel={handlePointerEnd}
+        onLostPointerCapture={handleLostPointerCapture}
         onDoubleClick={handleDoubleClick}
       />
       {toolInput && <div ref={marqueeRef} className={styles.marquee} hidden aria-hidden="true" />}
-      {viewCube && (
-        <SimulatorViewCube
-          ref={attachViewCube}
-          interactive={interactive}
-          onSnap={snapToDirection}
-          onRoll={setRoll}
-          orbit={orbit}
-        />
-      )}
+      {overlay}
+      {cube && viewCubeCorner ? viewCubeCorner(cube) : cube}
     </>
   );
 }

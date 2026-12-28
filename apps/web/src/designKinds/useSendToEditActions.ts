@@ -45,5 +45,14 @@ export function useSendToEditActions(kind: DesignKindId): SendToEditButtonModel 
       disabled: send.disabled,
       reason: send.reason,
     });
-  }, [kind, t, sendTreeToEdit, sendBpToEdit, buildCp.enabled, buildCp.reason, hasBpDocument, bpBusy]);
+  }, [
+    kind,
+    t,
+    sendTreeToEdit,
+    sendBpToEdit,
+    buildCp.enabled,
+    buildCp.reason,
+    hasBpDocument,
+    bpBusy,
+  ]);
 }

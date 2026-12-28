@@ -127,6 +127,23 @@ are unchanged:
   `closest_grid_point_matches_oriedita_oracle` and
   `angle_restricted_5_with_grid_matches_oriedita_oracle` gate both against the
   real `Grid` class.
+- **Drawing also snaps to a crossing that has no vertex.** Upstream's
+  `getClosestPoint` offers line ends, circle centres and grid points. That
+  reaches the crossings Oriedita makes, because each edit there cuts the lines
+  it makes cross (`divideLineSegmentWithNewLines`; moving, copying and pasting
+  included). A document here can hold crossings nothing cut:
+  `insert_line_segments` and `replace_line_segments`, behind paste, the menu's
+  Flip and Rotate and a drag of the selection, place lines as they are given,
+  and files saved after an earlier Delete Extra Vertices have aux lines joined
+  through their crossings (see that entry below). They look like any other
+  crossing, so the app's point snap offers them too (`nearestCpJunctionTarget`
+  in `apps/web/src/lib/creasePatternViewport.ts`), and a crease drawn to one
+  cuts both lines there. A tool that asks what is already there, instead of
+  putting a point, keeps upstream's targets: one that picks a vertex or the line
+  to cut, or that acts on the lines a guide runs over
+  (`snapsToCreaseCrossings`). The kernel's own snapping, for angle-restricted
+  drawing, already lands on such a crossing: it ends the line where the allowed
+  direction meets the nearest line.
 - **A disconnected fold graph is a typed refusal.** `FoldGraph::face_positions`
   returns `FoldGraphError::DisconnectedFaces { reached, unreached }` instead of
   walking off the end of a dual graph that has more than one component.
@@ -215,17 +232,59 @@ are unchanged:
   without a sub-tolerance crease changes, so the folding and FOLD-export oracles
   see identical output.
 
-- **A failed Euler gate clears our faces; upstream keeps them.** *(Known gap, not
-  a decision — predates the per-component work above and is not relied on by it.)*
-  `FoldGraph::calculate_faces` sets `self.faces = Vec::new()` when the gate fails.
-  `PointSet.calculateFaces` instead returns early with `faces[]` and `numFaces`
-  populated, so a caller that ignores the boolean still has them, and
-  `WireFrame_Worker.setLineSegmentSet` (`:213`) is exactly such a caller. Upstream
-  therefore treats a failed gate as a warning; we turn it into a refusal. Every
-  current consumer of `include_faces` reads a false verdict as "no faces", so
-  nothing observable depends on the difference today — but it is a real
-  divergence, it is not recorded anywhere else, and a future caller that wants
-  upstream's behaviour will not find the faces where upstream would.
+- **The folded overlay seals the junctions `divide_intersections` misses, and
+  keeps its faces if the Euler gate still fails; every other arrangement clears
+  them.** *(Seal: Ori Studio native. Keep: upstream parity.)*
+
+  The overlay is built from folded coordinates, where layers that should land on
+  one point disagree by rounding (1e-10 to 1.7e-7 measured on user files), and
+  `divide_intersections` splits a crease where another ends on it only when that
+  end lies within `Epsilon::SWEET_DISTANCE` (1e-12, upstream's own tolerance). A
+  missed junction leaves the crease unsplit with a vertex on it, and the trace
+  comes out a few faces off — Euler 12 and 25 on two user reports. Which
+  placements miss one is rounding: the same sheet misses at one offset, or one
+  starting face, and not the next. Oriedita misses the same junctions on the same
+  input (its subface totals were the counts we traced, 2780 and 133).
+
+  `FoldGraph::from_subface_segments` builds the subdivided arrangement every
+  flat-fold stage after the wireframe reads (Oriedita's
+  `wireFrameWorker_foldedSubdivided`). When its gate fails it:
+
+  1. *Seals the missed junctions* — splits each segment at every vertex within
+     `Epsilon::UNKNOWN_001` (the classifier's own T radius, `rhit`) of its
+     interior, drops duplicate edges, and traces again, keeping the result only
+     if it passes. That is the overlay upstream builds when the rounding falls
+     the other way: the unlucky kabuto placement folds to Oriedita's own
+     estimate at a clean placement, summary for summary. A passing arrangement
+     never gets here, so nothing that folded before can change.
+  2. Otherwise *keeps the faces*, as upstream does. `PointSet.calculateFaces`
+     returns early with `faces[]` and `numFaces` populated, skipping only
+     `findLineInFaceBorder()`, and `WireFrame_Worker.setLineSegmentSet` (`:213`)
+     ignores the verdict, so `folding_estimated_03` runs on them. The border index
+     stays empty, as upstream's does, and its paper drawer — like
+     `should_draw_paper_edge` and `shadow_regions` — then draws every line and
+     casts no shadow.
+
+  Neither step was there before: the gate cleared every face, and the fold
+  stopped at the wireframe (`Step2`, `NotAttempted`, nothing for Transparent3 or
+  Paper5) on patterns Oriedita folds. Keeping the faces alone folded them but drew
+  every crease through the layers, which is what upstream draws on the same input
+  and not what its users see when the rounding is kind; sealing is what makes the
+  paper view hide covered edges again. A 3D figure's cells are traced the same way
+  and sealed the same way (`FoldGraph::from_cell_segments`), but with no upstream
+  to follow, an arrangement sealing cannot fix is refused. Pinned by
+  `the_folded_overlay_seals_a_missed_junction` and
+  `the_folded_overlay_keeps_its_faces_when_sealing_cannot_pass_the_gate` in
+  `fold_graph.rs`, `a_missed_overlay_junction_folds_and_draws_as_a_clean_overlay_does`
+  in `tests/folding.rs`, and
+  `a_missed_overlay_junction_folds_as_oriedita_folds_a_clean_placement`.
+
+  *Everything else still clears.* For the FOLD exporter that is parity —
+  `FoldExporter.toFoldSave` is the one upstream caller that acts on the verdict —
+  and `folding3d::cells` has no upstream counterpart. The sheet's own
+  arrangement is the remaining gap *(known, not a decision)*: a fold whose sheet
+  fails the gate reports `fold_faces_unresolved`, where upstream would fold the
+  faces it traced.
 
 - **A FOLD folded form is refused, not flattened.** `io::fold::import_fold_document`
   returns `IoError::FoldedForm` — engine code `fold_folded_form` — for a frame
@@ -351,6 +410,32 @@ are unchanged:
   call sites outside these checks, and so are `Epsilon::FLAT`, the algorithm's
   control flow, and the big-little-big condition.
 
+  `Refined` also changes one decision upstream makes without the fan: whether a
+  vertex with exactly two creases is straight (`Check4.java:151-172`,
+  `Check3.java:221-237`). Upstream asks
+  `OritaCalc.determineLineSegmentIntersection` for a parallel pair touching end
+  to end. Its parallel test (`OritaCalc.java:815`) is
+  `|a1*b2 - a2*b1| < Epsilon.FLAT` on unnormalised line coefficients, which is
+  `len1 * len2 * sin(bend)` against a fixed number. The collinearity test after
+  it (`:819`) measures the gap between the two lines at the projection of the
+  origin. So the verdict depends on the creases' lengths and position as well
+  as their bend. In a reported pattern drawn about 83,000 units from the origin,
+  pieces 1,750 and 350 units long failed at a bend of 1.3e-10°. Each Crease
+  Through Layers stroke re-split those creases and re-rolled the rounding behind
+  that number, so `Angles` rings appeared and disappeared on vertices the stroke
+  never touched. Under `Refined`, a pair upstream calls bent is still straight
+  when its bearings are opposite within the Kawasaki bar,
+  `|360 - 2·sector| < Epsilon::FLAT` degrees. Upstream's test still runs, and
+  everything it accepts stays accepted. That includes short pairs bent past the
+  bar, which upstream accepts and which existing files may contain. So the
+  change can only clear a marker, or relabel a straight mountain-valley pair
+  from `Angles` to `Maekawa`, which is upstream's own verdict for that pair near
+  the origin. Over 1,306 crease patterns (real designs, CP detection output, the
+  repo's fixtures and local test files), as saved and moved by
+  (83,550, 19,050), it added no marker. As saved, it changed one vertex: the
+  reported one. Pinned by `the_reported_straight_crease_is_clean` and
+  `a_split_crease_upstream_accepts_stays_accepted`.
+
 - **Flip Mountain/Valley also flips a direction hint.** `CreaseToggleMv`'s
   dispatch runs the port and then
   `operations::native::direction_hint::flip_direction_hints`, so the tool
@@ -421,12 +506,15 @@ are unchanged:
   (`SweepPass::Auxiliary`), in both variants.
 
   That pass counts *every* line at a vertex, where upstream's counts none of
-  the cyan ones. So an aux vertex goes only where two collinear aux lines meet
-  and nothing else does, which is the rule upstream's own single-point
-  `del_V(Point, …)` (Delete Vertex) already applies; a crease ending on an aux
-  line keeps it split there. Where a crease crosses an aux line, upstream's
-  pass merges the crease through the crossing first, and the aux line then
-  merges too. Aux and crease are never merged into each other.
+  the cyan ones, and it counts a line that runs through the vertex as well as
+  one that ends there. So an aux vertex goes only where two collinear aux lines
+  meet and nothing else does: an aux line stays split where a crease ends on it
+  or crosses it. Aux and crease are never merged into each other.
+
+  The crossing is the case that matters. `divideIntersectionsFast` cuts only the
+  aux line where a crease crosses it, so the aux line's cut is the one vertex
+  there. Until December 2026 the pass counted line ends alone and joined the aux
+  line back up at every crossing, and a new line no longer snapped there.
 
   Parity is untouched for every non-cyan line: the first pass is the ported
   walk, and a document without cyan lines never reaches the second. The
@@ -434,6 +522,40 @@ are unchanged:
   `crates/oristudio-cp/tests/operations.rs` covers the new pass. The automatic
   cleanup after a solve or import still keeps aux lines out
   (`apps/web/src/lib/cpGraphCleanup.ts`), because there they are references.
+
+- **Delete Extra Vertices joins straight pieces wherever they are drawn.**
+  Upstream joins two pieces at a vertex only when
+  `OritaCalc.determineLineSegmentIntersection` calls them parallel and touching
+  end to end (cases 323, 333, 343 and 353): `del_V(LineSegment, LineSegment)`
+  at `Epsilon.UNKNOWN_1EN5` (`FoldLineSet.java:1388`), which `del_V_all` and
+  `del_V_all_cc` use, and `del_V(Point, …)` at `UNKNOWN_1EN6` (`:1519`). That is
+  the parallel test described under CheckCamv above, which depends on the
+  pieces' lengths and position as well as their bend. So far from the origin,
+  split points that are straight to within rounding stay. In the reported
+  pattern drawn about 83,000 units out, one Delete Extra Vertices left 131 of
+  its 309 straight split points.
+
+  `operations::arrangement::del_v_join` runs upstream's test, and when it
+  refuses, `del_v_straight_join` asks the same question where the crease would
+  move. The two ends must meet within the same tolerance (upstream's
+  `equal_with_radius`), the point where they meet must lie between the far
+  ends, and both ends must lie within the tolerance of the crease that replaces
+  them. Taking the vertex out then moves the crease by less than the tolerance,
+  wherever it sits. Every pair upstream joins is still joined, the same way
+  round. The colour rules, fold angles and the sweep's walk are unchanged. Both
+  Delete Extra Vertices variants, both Delete Vertex variants and the cleanup
+  after a detection import or region solve (`del_v_among_lines`) share it.
+
+  Over the same 1,306 crease patterns, as saved and moved by (83,550, 19,050),
+  no vertex upstream removes stays, no pair of different colours joins, and
+  every new join moves its crease by at most 1.3e-8 units. As saved, 10 files
+  change: the reported pattern and a copy of it, five vertices in a fixture,
+  one in another local file, and aux pieces in six more. The reported pattern
+  keeps 3 straight split points instead of 131; those pass upstream's own test
+  and are left by its walk, which a second press finishes, as in Oriedita. The
+  result depended on where the pattern sat in 46 files before, and in none
+  after. Pinned by `delete_extra_vertices_joins_the_reported_straight_crease`
+  and `a_split_crease_joins_the_same_way_round_wherever_it_is`.
 
 ### Holes in the sheet
 
@@ -507,6 +629,13 @@ Not ported, and refused rather than approximated:
   sets one yet; the constraints reach the port only as
   `FoldedFigureRenderOptions::custom_constraints`, which is render-only.
 
+One guard is ours: `ChainPermutationGenerator::next` answers 0 when `reset` found
+no first permutation, which is what relations running in a circle leave it with.
+Upstream goes on from the half-placed digits and reads past their end. A flat
+fold never gets there, because it closes the relations first and stops at the
+contradiction. A 3D fold can: it drops a closure that contradicts itself, since
+one of its own tie-breaks may be at fault, and searches the relations as given.
+
 ### Fold cancellation
 
 Upstream can stop a running fold and, until this landed, we could not.
@@ -579,7 +708,7 @@ next `upstream-drift` sweep reads the real gaps instead of an all-clear:
 | `WireFrame_Worker.java:168` | 1 | `FoldGraph::face_positions` — **finer than upstream**, which polls per BFS *round*; one round is F·k work, so we poll per face in the round. |
 | `WireFrame_Worker.java:245`, `:291` | 2 | **Not mapped.** Point-set construction from a line-segment set. |
 | `ChainPermutationGenerator.java:165` | 1 | `SubFacePermutationSearch`'s `while changed != 0`, stride 64 — deliberately one level *above* upstream's site. A mid-loop return from `next_core` leaves `PairGuide::score` elevated for the confirmed prefix while the next call retracts from `num_digits` downwards, so `is_not_ready` lies. |
-| `CombinationGenerator.java:120` | 1 | `run_combination_generator`, the caller. `CombinationGenerator::process` returns `bool` where `false` means "no combinations left", so a cancelled `false` would be a fabricated algorithmic verdict. |
+| `CombinationGenerator.java:120` | 1 | `CombinationGenerator::process`, every step, as upstream. It returns `Ok(false)` only for "no combinations left"; a stop, and a search with an iteration budget running out of steps, are errors of their own, so neither can pass for a verdict. (The poll used to sit in the caller, on the belief that one call was short. On a figure with no layer order one call ran for minutes, and Stop did nothing.) |
 | `FoldedFigure_Worker.java:134` | 1 | **Not mapped.** |
 | `IntersectDivide.java:26` | 1 | `operations::arrangement::divide_intersections`, which became fallible solely to carry a cancel. |
 | `PointLineMap.java:39` | 1 | **Not mapped.** `PointLineMap` has no counterpart on our fold path. |
@@ -640,6 +769,165 @@ selection back.** `FoldAction.foldCreasePattern` calls `unselect_all(false)`
 immediately after dispatching, so upstream drops the selection whatever the fold
 does and a user who stops one has to reselect. We restore it, so pressing G again
 is enough.
+
+### The seeded flat fold (Ori Studio native, additive)
+
+`FoldingEstimateSession::with_seeds` is the seeded core of the Layer order
+dialog (`implementation-plans/layer-order-dialog.md`, E1): a flat figure whose
+layer-order search starts from given face-pair relations as well as the
+creases' letters, so a host can show an order chosen elsewhere through
+Oriedita's own search and drawer. It is not a port and not a divergence, since
+upstream has nothing to compare it with. Its `CustomConstraint`s are per-subface
+top and bottom sets, a different shape, and they are not ported (see "Folding
+search coverage").
+
+Nothing changes until a caller seeds:
+
+- **No seeds, the shipped fold.** `overlap_enumerator_from_segments` is
+  `overlap_enumerator_from_segments_seeded(.., &[])`, and with no seeds that
+  takes exactly the shipped steps, with upstream's unbounded search.
+  `crates/oristudio-cp/tests/folding_seeded.rs` holds fourteen flat fixtures to
+  a golden of their case sequences through every "Another solution" and the
+  wrap, recorded by the unseeded entry before the seeded core existed. The
+  folding and render oracles are unchanged.
+- **Seeds go through every deduction the shipped fold makes.** They join the
+  letters' hierarchy, each checked first against the table the unseeded fold
+  reads: `HierarchyTable::from_initial` of the letters, plus the seeds before
+  it. The check is needed because `from_initial` keeps the first of two
+  contradictory relations silently. It is made against that table, not the raw
+  letters, because the letters can disagree among themselves (two collinear
+  creases of different letters between the same two faces) and the table has
+  already settled that, so the order an unseeded fold found always passes as
+  seeds. Then the equivalence conditions, the setup-time `removeMode` AEA
+  round, the subface priority and guide maps, and the search's realtime and
+  final AEA all run over letters and seeds together. The research spike
+  assembled its seeded path from the public stages and skipped the closure
+  (product spec §13); this path cannot skip it, because it is the shipped body.
+- **Refusals are typed, and name a seed.** A seed that names no face, puts a
+  face above itself, or reverses that table or an earlier seed is
+  `WorkerOverlapSearchError::Seed` (`HierarchySeedError`, engine code
+  `fold_seed_refused`), never a `FoldOutcome::Contradiction`, which is a
+  statement about the creases. A seed against a pair only the closure derives
+  is the fold's ordinary contradiction: the closure cannot tell which relations
+  led to it. A seeded search is bounded (`SEEDED_FOLD_ITERATION_BUDGET`,
+  100,000 outer iterations per search, ending in `Exhausted`).
+- **The seeds are the session's**, so the restart, the wrap of "Another
+  solution" and the render's fallback search (`HierarchySource::Search`) all
+  start from them. A seeded figure never falls back to the order an unseeded
+  search would find.
+- **The frame is Oriedita's:** `upper_face` is nearer a viewer of the starting
+  face's front.
+
+Seeded with the full relations of an order Oriedita found, the fold finds that
+order and no other: 38 of 38 orders over the eleven fixtures that solve, each in
+one outer iteration. Seeded with one pair that Oriedita's solutions order both
+ways, "Another solution" walks exactly the solutions that honour it, and wraps
+back to the seeded first (`solution_sample_1` 8 of 16, `kabuto` 3 of 9,
+`r069-s07` 3 of 5).
+
+#### The hosts' entries (E2)
+
+The Layer order dialog's hosts reach the seeded core through four `CpSession`
+entries, each a CP-wasm binding and a Tauri command
+(`implementation-plans/layer-order-dialog.md`, E2). They are read-only or fold
+into a new handle; none changes a figure in place.
+
+- **`folded_figure_source(handle, document)` and
+  `fold_source_of_selection(document, lines, face)`** answer a `FoldSource`:
+  the creases exactly as the fold takes them, the starting face, the aux lines
+  and a face-ring digest. A host hands it on whole, never reselected from the
+  document, because reselected lines can renumber the faces an order names.
+- **`folded_figure_fold_with_order(source, relations, model)`** folds the
+  source's segments, after checking its digest, through
+  `FoldingEstimateSession::with_seeds` into a **new** handle. An order Oriedita
+  cannot draw is a typed `FoldOrderRefusal` result (`digest_mismatch`,
+  `unknown_face`, `same_face`, `against_letters`, `in_closure`, `not_found`,
+  `budget`) that leaves no handle; a Stop is `fold_cancelled`, as for any fold.
+  There is no in-place "show this order": a new handle keeps undo honest.
+- **`folded_figure_digest(handle)`** is the figure's digest alone.
+- **The digest** (`FaceRingDigest`) is FNV-1a over each segment's colour and
+  coordinates as given, the starting face as given and every face ring's vertex
+  indices. No folded or derived float enters it, so two builds whose libm round
+  a reflection differently still agree while their faces agree. The native
+  kernel and the CP bridge are held to one recording of it
+  (`tests/fixtures/oristudio-cp/face-ring-digests.json`).
+- **The snapshot's `shown_order`** is `"given"` on a seeded figure and is not
+  written otherwise (`skip_serializing_if`), so every unseeded snapshot and
+  every saved file keeps its bytes. `tests/fold_with_order.rs` holds the
+  unseeded snapshot, renders and paper scenes of eleven file fixtures, and
+  `oristudioCpFoldWithOrder.wasm.test.ts` an `.osf` of each, to recordings made
+  before the entries existed.
+
+Two Rust-only exports serve the dialog's own engine, the Fold wasm, which links
+this crate: the `FoldedRenderInputs` accessors (`flat_points`, `wireframe`,
+`subface_face_ids` and `line_face_border`, Oriedita's edge rule: every line
+between two faces folds, a mountain if `Red1` and otherwise a valley), and
+`folded_paper_scene_with_order`, the paper scene stacked by a given order
+through the same builder as a solved figure's. Given a session's own order it
+is the scene of the figure `fold_with_order` folds, front and back, on every
+order of kabuto and `solution_sample_1`, so the dialog shows what its Apply
+will. The constraint session (E5) adds one more accessor,
+`scene_subface_face_ids`: the faces under each subface the paper scene draws,
+numbered as the scene numbers them, so the dialog restacks a scene it holds
+for another order without asking for a new one. The scene and the accessor
+share one skip rule (`drawn_subfaces`: no face under it, or a ring of fewer
+than three points), moved out of the scene builder unchanged; the scene
+goldens of `tests/fold_with_order.rs` hold it to its bytes.
+
+### The face a fold holds still (Ori Studio native, additive)
+
+Every fold takes a starting face, the face that stays where it is drawn and
+whose front faces the viewer. Oriedita resolves it in
+`resolve_starting_face` (`fold_graph.rs`): an id from 1 names that face, and
+anything else the face under the canvas point (0, 0), else face 1. That port is
+**unchanged**, and every fold entry still takes an id
+(`implementation-plans/hold-still-face.md`).
+
+What Edit passes is new. Before, every Edit fold held face 1 (its picker was
+never ported, so it was never set); now it holds its **sheet's held spot**, a
+point the user picked on the paper, or, with none, **the middle of the paper
+being folded** (D8). That is Oriedita's default, `inside(0, 0)`, with two
+differences, both deliberate: the middle is each sheet's own (the area centroid
+of the traced faces, the point Fold's first Import CP holds), not the canvas
+origin, which is the middle only for a sheet centred on it; and where Oriedita
+falls back to face 1 (the middle on a crease or a vertex: 77% of 484 cpoogle
+designs), the face beside the middle instead, by the tie-break Fold's first
+Import CP already used (`root_face`: of the faces touching the point, the one
+whose centroid comes first counter-clockwise from +x). A cross-crate test pins
+that Edit and Fold pick the same face. Two `CpSession` entries, each a CP-wasm
+binding and a Tauri command, serve it:
+
+- **`starting_face_at(document, lines, spot?)`** answers the 1-based face a
+  fold of those lines holds under `spot` (crease-pattern coordinates), by the
+  same rule when the spot lies on a crease or vertex, or under the middle when
+  there is none or it is not on that paper; the point used, how it was found,
+  and the face's ring. It builds the fold graph of exactly the slice the flat fold folds, so
+  the id names a face of that fold, and folds nothing.
+- **`fold_source_held_at(source, spot?)`** re-bases a `FoldSource` on the face
+  under `spot`: the same segments, that face, and its digest (which hashes the
+  starting face, so a host never edits `starting_face_id` itself; a drifted
+  source is refused with `fold_source_digest_mismatch`), and whether the face
+  lies across the paper from the old one. A re-hold folds that source seeded
+  with the order on screen, every pair swapped across the paper, so the order
+  never changes (D6). Oriedita's Change standard face folds again from
+  scratch, which on the kabuto shows another order from any of the five faces
+  across the paper; this differs from upstream on purpose.
+
+Edit records the face it folded from in `startingFaceId` as before, so an
+older build, whose Refold keeps the starting face, shows the same pose. A figure
+saved before held faces keeps its face until its sheet gets a picked spot.
+
+Every other fold of a sheet holds the same face: the export dialog, sheet
+export and the Share card (`foldExportSegment`); Diagram captures, where a step
+records how it was held and a step captured before keeps face 1 until its
+sheet gets a pick; and Fold's Import CP when it lands on the flat sheet
+(`ImportTarget::Holding`, the op's `heldAt`). Share links do not carry the spot
+yet.
+
+Oriedita's Change standard face (`MouseHandlerChangeStandardFace`) is Edit's
+Hold still: the web command is ready and arms the canvas pick on the selected
+figure. The kernel's descriptor stays unsupported, because the pick never runs
+as a kernel operation.
 
 ### Ori Studio native operations
 
@@ -766,6 +1054,20 @@ differently:
   cell per face pair for the whole model. Plane index is what makes it
   consistent; the obvious alternative, slot angle around the line, is not, since
   a face can meet two collinear folded lines from opposite sides.
+- **How far paper has to go through paper before a 3D figure counts as crossing
+  itself is our limit.** The constraints read the paper at its creases and the
+  link test at its vertices, so `folding3d/face_crossing.rs` holds every two faces
+  in different planes against each other as well. That test is exact, and taken at
+  its word it reports seams: edges drawn to meet pass each other by a hair once
+  their fold angles are rounded. So the paper has to come out 0.2 % of the sheet
+  past the other, on both sides (`poke_through_relative`). It is the paper that
+  has to, not the face, so one going through right beside its own crease is
+  followed over it. The Fold workspace shares the geometry and refuses any
+  crossing at all.
+- **A 3D fold with no layer order names two layers only when they prove it.**
+  Both have to be forced above each other by the paper alone, so what follows from
+  a coupling's cut never counts, and a search that merely came back empty names
+  nobody. One pair is named however many there are, as in a flat fold.
 - **`folding::validate_initial_hierarchy`** is additive beside
   `HierarchyTable::from_initial`, which discards `infer_above`'s error. The flat
   path keeps calling the unchecked builder and is byte-identical; only the 3D
@@ -1186,6 +1488,133 @@ independent review built them on purpose, and a session opened over them
 disagreed with completing from scratch. The check costs about 21 ms of the
 iguana's 1 s open.
 
+#### What the Layer order dialog adds to the session
+
+Also ours, beside the port (`implementation-plans/layer-order-dialog.md`,
+E3):
+
+- **`deduce(seeds, deadline)`** is a check's first two steps alone: a seed
+  against a pair the open forced is refused, and the others are propagated
+  from the open's state, with no search. It answers what the fixed orders
+  and the seeds force (`Deduced::forced`), the pairs a check's fit calls
+  forced; only a search finds a component with no order, so a deduction can
+  leave open what a check refuses.
+- **`enumerate(&deduced)`** is a cursor (`Enumeration`) over every complete
+  order the deduction leaves. It splits the closure with upstream's
+  `get_components`, as completing from scratch with the same seeds does,
+  searches each component with upstream's `guess_vars` (value 1 first), and
+  walks their product with the first component slowest. Its orders are
+  therefore `complete_layer_order`'s with every order listed, in the order
+  it lists them, which the randomized test checks. Each `next` call takes
+  its own node budget and deadline and yields one order, or says the
+  enumeration is exhausted, has no order (`Unsatisfied`, the
+  `UnsatisfiedComponent` completing would report), or was stopped, in which
+  case the next call resumes where it stopped.
+  - To resume, `search`'s loop keeps its locals in a struct
+    (`constraints::Search`), and `search` itself is now one run of it, so
+    every upstream path runs the same loop. The one reordering: on
+    backtracking, the loop asks its meter for a node before undoing the
+    guess that node revisits, not after, so that a stop leaves the guess on
+    the stack. The meter reads nothing the undo changes, so every run
+    spends the same nodes and finds the same solutions in the same order;
+    resumed one node at a time, an enumeration yields the same orders with
+    the same total nodes.
+  - A component with no order is reported before any order is yielded,
+    instead of backtracking into the components before it: they are
+    independent, so it has no order whatever they hold.
+  - **`Enumeration::varying(vary, hold)`** (E6) starts the cursor over
+    walking only some of its components, every other one held at a given
+    order, and `component_order(k)` reads one component's values of the
+    order just yielded. The Layer order dialog's solution count lists each
+    component's orders this way instead of walking the product of all of
+    them. Every constraint joining two components is dead whatever either
+    holds, so a varying component's search is the one it has in the whole
+    walk: the randomized test checks that each component alone, and two
+    together, list exactly completing from scratch's orders for them, whole
+    and resumed in slices.
+  - **`Enumeration::projected(k, first, hold)`** (E6) walks one component
+    for each distinct assignment of some of its variables (the pairs a
+    picture reads) and completes each once, so the count of distinct
+    pictures never lists the orders that differ only in hidden layers.
+    Upstream's search runs over those variables alone (with propagation as
+    always), reaching each assignment of them once; there, what is left of
+    the component is split with upstream's `get_components` and each part
+    searched for one order, so an assignment with none is refuted within
+    the part that has none. Each guess tries the held order's value first,
+    so the first order yielded is the held one. The search loop itself is
+    unchanged, and no upstream path calls this. The randomized test checks,
+    for three choices of the variables per component, that the assignments
+    yielded are exactly the distinct ones of completing from scratch's
+    orders, each once, each order one of the component's, the first the
+    held one, whole and resumed in slices.
+  - **`Enumeration::lexical(vary, hold, descending)`** (E9) is `varying`
+    with each varying component's variables searched in ascending order and
+    every guess trying 1 first (2 first when descending): upstream's loop
+    over another variable order, so it lists the component's orders, as a
+    set, unchanged, in lexicographic order (or its reverse), which is the
+    order the dialog's X-ray stepper steps in.
+    **`Enumeration::after(order, budget)`** places such a walk on one of its
+    orders without searching (`constraints::Search::placed_at`: each
+    variable still open when the loop reaches it is guessed with `order`'s
+    value and propagated, as the loop guesses), so the next call yields the
+    order after it (`Placed::On`); an order the walk does not list places it
+    nowhere (`Placed::NotListed`). Each guess asks the budget's meter first,
+    as the loop does, so placing stops within a node budget or a deadline
+    (`Placed::Stopped`, nothing placed). The walk's only other change is that
+    `next` reads its first value from the cursor, 1 unless `lexical` set it,
+    so every upstream path and every earlier cursor search exactly as
+    before. The randomized test checks, per component and both ways, that
+    the walk lists completing from scratch's orders sorted, whole and in
+    slices; that placed on each of them it lists exactly the ones after it;
+    that one node fewer than placing took, or a deadline already past,
+    stops it; and that an order it does not list, or one against a forced
+    pair, places nothing.
+- **`CheckOptions::prefer_fits`.** The caller vouches that the preferred
+  order is a complete order that fits, such as an earlier check's fit or an
+  enumerated order. Every component on which it agrees with what the seeds
+  force then keeps it without a search, every component the seeds did not
+  reach among them. That is sound because a component's live constraints
+  read only its own pairs and pairs the open forced, and every constraint
+  joining two components is dead. Without the option, a component nothing
+  reached keeps the preference only where it is the open's first order;
+  elsewhere it is searched again, and falls back to the first order when
+  that quick search runs out of nodes. So after the dialog's stepper moves
+  to another solution, a preview could reset components far from the new
+  constraint (`a_stepper_move_changes_no_cell_the_seeds_did_not_reach`).
+- **Roots on every "no".** `CompletionConflict::roots` (so also
+  `complete_layer_order`'s conflicts), `CheckNoOrder::roots` and
+  `CheckOutcome::Forced { roots }` list the fixed orders and seeds, as
+  variables, that the trace behind `error_faces` leads back to: the
+  assigned pairs it reaches whose parent is a root. One walk
+  (`constraints::traced`) gives both, so `error_faces` is unchanged. Each
+  order the walk passes through was implied from orders it also reaches, so
+  the roots alone, with the constraints, have no order, and a smallest
+  clashing set of seeds lies among them. Where upstream's walk stops short
+  (a pair implied in the level that conflicted is not expanded, so its
+  faces leave out what implied it), the roots walk on through that pair's
+  parent, or a conflict between two implications in one level would name
+  the seeds of only one
+  (`error_faces_stop_at_orders_implied_in_the_conflicting_level`).
+
+The evidence is the in-crate randomized test
+(`checks_agree_with_completing_from_scratch`, now over seven problems and
+six stacks tied at random, both table forms): every deduction equals the
+check's steps 1–2 and completing from scratch; every enumeration equals
+completing from scratch with every order listed, its orders distinct, valid
+and carrying the seeds, and the same again resumed in slices of one to three
+nodes; checks preferring a vouched-for stepper move agree with completing
+from scratch and keep the move wherever it agrees with the seeds' closure;
+and the seeds among every "no"'s roots alone still have no order.
+The reworked loop leaves upstream's paths as they were (2026-10-23, against
+the commit before it): `solver_differential dump` gives 0 differences on the
+5 in-repo fixtures and all 484 cpoogle designs; `solver_session_check`
+agrees with the old from-scratch answers on 4,788 questions in three modes;
+`solve_flat_fold`'s output (through `treemaker flatfold`) is byte-identical
+on all 14,000 files of `cp_training_mix_v1`; and `flat_folder_corpus` gives
+the counts above, 8,394 of the 8,396 files the oracle answers agreeing and
+the same two taco-tortilla counts differing, and one file not finishing,
+as before (`treemaker_tree_v1-5gjm9-018843`, stopped after 3 minutes).
+
 That caller-built constraints avoid both arrangement failures above is still
 **[derived]**: neither goes through Flat-Folder's arrangement. The `verify`
 oracle is the check.
@@ -1216,10 +1645,6 @@ crease graphs from a CP editor rather than upstream's hand-clean SVGs:
 - **`triangulateQuad` picks the diagonal by max-min-angle**, where upstream uses
   the shorter diagonal. Identical output on 42 real patterns; kept because it
   also rejects a diagonal falling outside a non-convex quad.
-- **`removeRedundantVertices` stops at driven creases (M/V/F).** Upstream merges
-  any collinear degree-2 pair with matching assignments, borders included. A
-  crease-free border subdivision has no crease to lose, and it is the only mesh
-  resolution `delaunayFlipRing` has to work with.
 - **`projectFaceTo2D`** picks the projection plane from the face's Newell normal;
   upstream retries earcut on each of the three axis rotations until one returns
   enough triangles. Same intent, fewer earcut calls.
@@ -1230,8 +1655,13 @@ crease graphs from a CP editor rather than upstream's hand-clean SVGs:
 - **Additions with no upstream counterpart:** `ReferenceSolver`, a CPU port that
   runs headlessly in Node and is what golden traces and CI use (upstream is
   GPU-only); `SimulationClock`, a time-budgeted scheduler in place of a fixed
-  step count; and a WebGL2 mesh renderer drawing from the position texture rather
-  than through three.js.
+  step count; a WebGL2 mesh renderer drawing from the position texture rather
+  than through three.js; and `auxOverlay`, which draws aux lines on the paper
+  instead of building them into the mesh. Each line is cut to the flat triangles
+  and each cut end placed in its triangle by barycentric weights, which the
+  renderers evaluate from the node positions. The solver never sees them, so a
+  pattern simulates as if its aux lines had never been drawn, as upstream's SVG
+  import leaves out a line of an unknown colour (`typeForStroke`).
 
 Simulator view OBJ export uses `saveSTL.js::saveOBJ`'s flat-sheet UV mapping:
 X/Z normalized by one longest span, preserving aspect ratio. It writes the
@@ -1345,8 +1775,6 @@ that view through Adjust Pose is explicit. Symbols remain vector pictures,
 not editable native annotations. See `tools/step-folder-oracle/README.md` for
 comparison tests and the external-corpus harness.
 
-Batch placement is an additive Ori Studio composition API (`append_disjoint`),
-not a replacement for Oriedita's `import_add`: all sheets are decoded and
-checked for disjoint bounds before a single mutation. Imported lines retain
-kernel order and auxiliary geometry. The fold engine is unchanged; import
-jobs own independent instances and cancellation state of the existing engine.
+The import gives each step a crease pattern of its own and leaves Edit's alone.
+The fold engine is unchanged; import jobs own independent instances and
+cancellation state of the existing engine.

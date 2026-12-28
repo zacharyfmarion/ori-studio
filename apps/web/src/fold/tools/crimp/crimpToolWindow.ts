@@ -48,7 +48,12 @@ import {
   type FoldToolWindowView,
 } from '../foldToolWindow';
 import { foldRefusalNotice, sectionFlapNames } from '../refusalNotice';
-import { bothKindsFit, choiceStepper, type FoldReverseControls, type FoldReverseWindowView } from '../reverse/reverseToolWindow';
+import {
+  bothKindsFit,
+  choiceStepper,
+  type FoldReverseControls,
+  type FoldReverseWindowView,
+} from '../reverse/reverseToolWindow';
 
 const isSecondLineMode = (id: string): id is FoldSecondLineModeId =>
   (FOLD_SECOND_LINE_MODES as readonly string[]).includes(id);
@@ -71,18 +76,38 @@ function crimpControls(
           value: crimp.kind,
           options: FOLD_CRIMP_KINDS.map((value) => ({
             value,
-            short: value === 'inside' ? t('tools:fold.reverse.inside', 'Inside') : t('tools:fold.reverse.outside', 'Outside'),
+            short:
+              value === 'inside'
+                ? t('tools:fold.reverse.inside', 'Inside')
+                : t('tools:fold.reverse.outside', 'Outside'),
             label: foldCrimpKindLabel(t, value),
             disabled: false,
             reason: null,
           })),
           disabled: readOnly,
-          note: t('tools:fold.crimp.bothFit', 'Both kinds of crimp fit here: choose which way the tip goes.'),
+          note: t(
+            'tools:fold.crimp.bothFit',
+            'Both kinds of crimp fit here: choose which way the tip goes.'
+          ),
           set: (kind) => verbs.setReverseKind?.(kind),
         }
       : null,
-    opening: choiceStepper(t, t('tools:fold.reverse.opening', 'Opening'), crimp.way, crimp.ways, verbs.stepOpening, readOnly),
-    order: choiceStepper(t, t('tools:fold.reverse.order', 'Layer order'), crimp.order, crimp.orders, verbs.stepOrder, readOnly),
+    opening: choiceStepper(
+      t,
+      t('tools:fold.reverse.opening', 'Opening'),
+      crimp.way,
+      crimp.ways,
+      verbs.stepOpening,
+      readOnly
+    ),
+    order: choiceStepper(
+      t,
+      t('tools:fold.reverse.order', 'Layer order'),
+      crimp.order,
+      crimp.orders,
+      verbs.stepOrder,
+      readOnly
+    ),
   };
 }
 
@@ -103,14 +128,23 @@ export function crimpLocateInstructions(
 ): FoldToolInstructions {
   const second = view.secondLineMode ?? 'free';
   const finish = host.coarse
-    ? t('tools:fold.steps.crimpFinishTouch', 'Choose Inside or Outside, then tap {{action}}.', { action })
+    ? t('tools:fold.steps.crimpFinishTouch', 'Choose Inside or Outside, then tap {{action}}.', {
+        action,
+      })
     : t('tools:fold.steps.crimpFinish', 'Choose Inside or Outside, then press Enter.');
-  const items = [...crimpFirstLineSteps(t, view.lineMode, host.coarse), ...secondLineSteps(t, second, host.coarse), finish];
+  const items = [
+    ...crimpFirstLineSteps(t, view.lineMode, host.coarse),
+    ...secondLineSteps(t, second, host.coarse),
+    finish,
+  ];
   const onSecond = view.picks >= lineModeInput(view.lineMode).steps.length;
   const byAxiom = view.lineMode !== 'free' && view.lineMode !== 'crease';
   return {
     heading: t('tools:fold.window.instructions', 'Instructions'),
-    intro: t('tools:fold.crimp.introTurn', 'Turns a flap’s end in along one line and back out along a second.'),
+    intro: t(
+      'tools:fold.crimp.introTurn',
+      'Turns a flap’s end in along one line and back out along a second.'
+    ),
     items,
     current: Math.min(Math.max(0, view.picks), items.length - 1),
     notes: [
@@ -129,7 +163,11 @@ export function crimpLocateInstructions(
 }
 
 /** The second line's mode, beside the first's. */
-export function secondLineSelect(t: TFunction, view: FoldToolWindowView, verbs: FoldToolWindowVerbs): FoldSecondLineSelect {
+export function secondLineSelect(
+  t: TFunction,
+  view: FoldToolWindowView,
+  verbs: FoldToolWindowVerbs
+): FoldSecondLineSelect {
   return {
     label: t('tools:fold.crimp.secondLine', 'Second line'),
     value: view.secondLineMode ?? 'free',
@@ -157,14 +195,24 @@ function previewInstructions(
   return {
     heading: t('tools:fold.window.instructions', 'Instructions'),
     items: [
-      t('tools:fold.steps.crimpTipEnd', 'The end beyond the second line turns: if it is the wrong end, press Swap.'),
+      t(
+        'tools:fold.steps.crimpTipEnd',
+        'The end beyond the second line turns: if it is the wrong end, press Swap.'
+      ),
       ...(bothKindsFit(crimp)
-        ? [t('tools:fold.steps.crimpKindBoth', 'Choose Inside to tuck the end inside the flap, or Outside to wrap it round.')]
+        ? [
+            t(
+              'tools:fold.steps.crimpKindBoth',
+              'Choose Inside to tuck the end inside the flap, or Outside to wrap it round.'
+            ),
+          ]
         : []),
       t('tools:fold.steps.crimpLayers', 'Under Layers, leave out any flap that should not crimp.'),
       host.coarse
         ? t('tools:fold.steps.commitTouch', 'Tap {{action}} to fold.', { action })
-        : t('tools:fold.steps.commitOrClick', 'Press Enter, or click {{action}}, to fold.', { action }),
+        : t('tools:fold.steps.commitOrClick', 'Press Enter, or click {{action}}, to fold.', {
+            action,
+          }),
     ],
     current: 0,
     notes: view.preview ? queuedNote(t, view.preview) : [],
@@ -187,7 +235,10 @@ export function crimpToolWindow(
       title,
       meta: settingsMeta(t, 2),
       instructions: crimpLocateInstructions(t, view, title, host),
-      lineMode: { ...lineModeSelect(t, view, verbs), label: t('tools:fold.crimp.firstLine', 'First line') },
+      lineMode: {
+        ...lineModeSelect(t, view, verbs),
+        label: t('tools:fold.crimp.firstLine', 'First line'),
+      },
       secondLine: secondLineSelect(t, view, verbs),
       kind: null,
       movingSide: null,
@@ -199,7 +250,8 @@ export function crimpToolWindow(
   }
   const title = foldCrimpKindLabel(t, crimp.kind);
   const compound = crimpControls(t, crimp, verbs, readOnly);
-  const settings = 2 + (compound.kind ? 1 : 0) + (compound.opening ? 1 : 0) + (compound.order ? 1 : 0);
+  const settings =
+    2 + (compound.kind ? 1 : 0) + (compound.opening ? 1 : 0) + (compound.order ? 1 : 0);
   return {
     phase: 'preview',
     title,
@@ -214,7 +266,10 @@ export function crimpToolWindow(
       disabled: readOnly,
       swap: verbs.swapSide,
     },
-    layers: preview.section || !preview.refused ? layersSection(t, preview, verbs, readOnly, host.coarse) : null,
+    layers:
+      preview.section || !preview.refused
+        ? layersSection(t, preview, verbs, readOnly, host.coarse)
+        : null,
     refusal: preview.refused
       ? foldRefusalNotice(
           t,

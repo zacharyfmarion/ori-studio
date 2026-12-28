@@ -26,6 +26,7 @@ import {
   type OristudioCpActionDefinition,
   type OristudioCpActionId,
 } from '../../lib/oristudioCpActions';
+import type { CpToolFilter } from './cpRailActions';
 
 /**
  * The tools everyone starts with, most-used first.
@@ -119,20 +120,42 @@ export const resetCpToolFavorites = favorites.reset;
  * stored array can name that array as its dependency and have the claim be
  * true. Reading the store internally would make every such memo a lie the
  * exhaustive-deps rule is right to flag.
+ *
+ * A star is the user's, whichever screen they set it on, so one for a tool that
+ * a screen does not offer is left out here and stays in the list.
  */
 export function cpFavoriteToolActions(
-  ids: readonly OristudioCpActionId[] = cpToolFavoriteIds()
+  ids: readonly OristudioCpActionId[] = cpToolFavoriteIds(),
+  offers?: CpToolFilter
 ): readonly OristudioCpActionDefinition[] {
   return ids
+    .filter((id) => !offers || offers(id))
     .map((id) => cpActionById(id))
     .filter((action): action is OristudioCpActionDefinition => action !== undefined);
+}
+
+/**
+ * Move a favorite to `toIndex` of {@link cpFavoriteToolActions}, clamped: on a
+ * screen that leaves some out, it lands beside the one it was dropped on, and
+ * those left out keep their places.
+ *
+ * Reads the list as it is now, because a drag can move twice between two renders.
+ */
+export function moveShownCpToolFavorite(
+  id: OristudioCpActionId,
+  toIndex: number,
+  offers?: CpToolFilter
+): void {
+  const ids = cpToolFavoriteIds();
+  const shown = cpFavoriteToolActions(ids, offers);
+  const target = shown[Math.max(0, Math.min(shown.length - 1, toIndex))];
+  if (target) moveCpToolFavorite(id, ids.indexOf(target.id));
 }
 
 export interface CpToolFavorites {
   ids: readonly OristudioCpActionId[];
   isFavorite: (actionId: OristudioCpActionId) => boolean;
   toggle: (actionId: OristudioCpActionId) => void;
-  move: (actionId: OristudioCpActionId, toIndex: number) => void;
 }
 
 /** Reactive {@link cpToolFavoriteIds}, plus the verbs that change it. */
@@ -142,6 +165,5 @@ export function useCpToolFavorites(): CpToolFavorites {
     ids,
     isFavorite: isCpToolFavorite,
     toggle: toggleCpToolFavorite,
-    move: moveCpToolFavorite,
   };
 }

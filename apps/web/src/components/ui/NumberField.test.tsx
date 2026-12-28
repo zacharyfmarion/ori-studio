@@ -63,10 +63,7 @@ function field(view: HTMLElement) {
 }
 
 function type(input: HTMLInputElement, value: string) {
-  const setter = Object.getOwnPropertyDescriptor(
-    window.HTMLInputElement.prototype,
-    'value'
-  )?.set;
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
   act(() => {
     input.focus();
     setter?.call(input, value);
@@ -141,6 +138,48 @@ describe('NumberField', () => {
     expect(onCommit).toHaveBeenLastCalledWith(4);
   });
 
+  it('steps by its big step with Shift, from the keys and the buttons alike', () => {
+    const onCommit = vi.fn();
+    const view = render(
+      <Harness
+        initial={0}
+        step={1}
+        bigStep={15}
+        min={undefined}
+        max={undefined}
+        normalize={undefined}
+        onCommit={onCommit}
+      />
+    );
+    const { input, up, down } = field(view);
+
+    act(() => {
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowUp', shiftKey: true, bubbles: true })
+      );
+    });
+    expect(onCommit).toHaveBeenLastCalledWith(15);
+    press(input, 'ArrowUp');
+    expect(onCommit).toHaveBeenLastCalledWith(16);
+    act(() => down?.dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true })));
+    expect(onCommit).toHaveBeenLastCalledWith(1);
+    act(() => up?.click());
+    expect(onCommit).toHaveBeenLastCalledWith(2);
+  });
+
+  it('steps by its plain step with Shift when it has no big step', () => {
+    const onCommit = vi.fn();
+    const view = render(<Harness initial={4} onCommit={onCommit} />);
+    const { input } = field(view);
+
+    act(() => {
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowUp', shiftKey: true, bubbles: true })
+      );
+    });
+    expect(onCommit).toHaveBeenLastCalledWith(5);
+  });
+
   it('keeps fractional steps free of float noise', () => {
     const view = render(
       <Harness initial={1} step={0.1} min={undefined} max={undefined} normalize={undefined} />
@@ -209,22 +248,80 @@ describe('NumberField', () => {
     expect(field(stepped).input.hasAttribute('data-number-field')).toBe(true);
   });
 
-  // A number input's own width ignores its value, so a hidden copy of the
-  // draft sizes the number: the field is as wide as what it shows.
-  it('sizes the number to its draft, and to two digits at least', () => {
-    const view = render(<Harness initial={2} min={undefined} max={undefined} normalize={undefined} />);
+  // A number input's own width ignores its value, so a hidden sizer sets the
+  // number's: two digits of room at least, and the draft's own past that.
+  it('sizes the number to two digits at least, and to a longer draft', () => {
+    const view = render(
+      <Harness initial={2} min={undefined} max={undefined} normalize={undefined} />
+    );
     const { input } = field(view);
     const sizer = () => input.parentElement?.querySelector('[aria-hidden="true"]');
-    expect(sizer()?.textContent).toBe('02');
+    expect(sizer()?.textContent).toBe('00');
 
     type(input, '4096');
     expect(sizer()?.textContent).toBe('4096');
   });
 
-  it('makes room for minChars digits when asked', () => {
-    const view = render(<Harness initial={5} minChars={4} />);
-    const sizer = field(view).input.parentElement?.querySelector('[aria-hidden="true"]');
-    expect(sizer?.textContent).toBe('0005');
+  // A point is narrower than a digit: sized by its draft, 0.25 would sit in a
+  // narrower field than 1 does, and the buttons would move as it stepped.
+  it('makes room for minChars digits when asked, whatever the number holds', () => {
+    const view = render(
+      <Harness initial={5} min={undefined} max={undefined} normalize={undefined} minChars={4} />
+    );
+    const { input } = field(view);
+    const sizer = () => input.parentElement?.querySelector('[aria-hidden="true"]');
+    expect(sizer()?.textContent).toBe('0000');
+
+    type(input, '0.25');
+    expect(sizer()?.textContent).toBe('0000');
+
+    type(input, '1.125');
+    expect(sizer()?.textContent).toBe('1.125');
+  });
+
+  // Shift's big step and the room for minChars digits meet on a fractional
+  // field: stepped a quarter at a time, or a whole one with Shift, it keeps
+  // its room whatever point the value holds, so its buttons never move.
+  it('keeps its room while Shift steps a fractional field by its big step', () => {
+    const onCommit = vi.fn();
+    const view = render(
+      <Harness
+        initial={0.25}
+        step={0.25}
+        bigStep={1}
+        minChars={4}
+        min={undefined}
+        max={undefined}
+        normalize={undefined}
+        onCommit={onCommit}
+      />
+    );
+    const { input, up, down } = field(view);
+    const sizer = () => input.parentElement?.querySelector('[aria-hidden="true"]')?.textContent;
+    expect(sizer()).toBe('0000');
+
+    act(() => {
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowUp', shiftKey: true, bubbles: true })
+      );
+    });
+    expect(onCommit).toHaveBeenLastCalledWith(1.25);
+    expect(sizer()).toBe('0000');
+    press(input, 'ArrowUp');
+    expect(onCommit).toHaveBeenLastCalledWith(1.5);
+    expect(sizer()).toBe('0000');
+    act(() => down?.dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true })));
+    expect(onCommit).toHaveBeenLastCalledWith(0.5);
+    expect(sizer()).toBe('0000');
+    for (let k = 0; k < 10; k += 1) {
+      act(() => up?.dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true })));
+    }
+    expect(onCommit).toHaveBeenLastCalledWith(10.5);
+    expect(sizer()).toBe('0000');
+    // Longer than that room, the field widens to the number, as it always has.
+    act(() => up?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(onCommit).toHaveBeenLastCalledWith(10.75);
+    expect(sizer()).toBe('10.75');
   });
 
   it('shows the unit inside the field, after the number', () => {
@@ -317,5 +414,99 @@ describe('NumberField', () => {
     for (const button of view.querySelectorAll('button')) {
       expect(button.closest('label')).toBeNull();
     }
+  });
+});
+
+/** Stands in for a caller whose several things each have a number, each held to a `most` of its own. */
+function Several({
+  initial,
+  most = initial.map(() => 8),
+  onChange,
+}: {
+  initial: readonly number[];
+  most?: readonly number[];
+  onChange?: (numbers: readonly number[]) => void;
+}) {
+  const [numbers, setNumbers] = useState(initial);
+  const held = (value: number, at: number) => Math.min(most[at]!, value);
+  const change = (next: readonly number[]) => {
+    setNumbers(next);
+    onChange?.(next);
+  };
+  return (
+    <NumberField
+      label="Depth"
+      min={0}
+      max={Math.max(...most)}
+      suffix="mm"
+      value={numbers.every((each) => each === numbers[0]) ? numbers[0]! : null}
+      several={{
+        canStep: (step) => numbers.some((each, at) => held(step(each), at) !== each),
+        onStep: (step) => change(numbers.map((each, at) => held(step(each), at))),
+      }}
+      onCommit={(value) => change(numbers.map((_, at) => held(value, at)))}
+    />
+  );
+}
+
+describe('NumberField for several numbers', () => {
+  it('reads as one number’s while they agree', () => {
+    const onChange = vi.fn();
+    const { input, up } = field(render(<Several initial={[2, 2]} onChange={onChange} />));
+    expect(input.value).toBe('2');
+    expect(input.placeholder).toBe('');
+    expect(input.closest('label')!.hasAttribute('data-mixed')).toBe(false);
+    act(() => up?.click());
+    expect(onChange).toHaveBeenCalledExactlyOnceWith([3, 3]);
+    expect(input.value).toBe('3');
+  });
+
+  it('reads “Mixed” while they differ, and steps each from its own, by its buttons and the arrow keys', () => {
+    const onChange = vi.fn();
+    const { input, up, down } = field(render(<Several initial={[2, 5]} onChange={onChange} />));
+    expect([input.value, input.placeholder]).toEqual(['', 'Mixed']);
+    expect(input.closest('label')!.hasAttribute('data-mixed')).toBe(true);
+    act(() => up?.click());
+    expect(onChange).toHaveBeenLastCalledWith([3, 6]);
+    press(input, 'ArrowDown');
+    act(() => down?.click());
+    expect(onChange).toHaveBeenLastCalledWith([1, 4]);
+    expect([input.value, input.placeholder]).toEqual(['', 'Mixed']);
+  });
+
+  it('sets a number typed on them all, and commits nothing for a visit or an Escape', () => {
+    const onChange = vi.fn();
+    const { input } = field(render(<Several initial={[2, 5]} onChange={onChange} />));
+    act(() => {
+      input.focus();
+      input.blur();
+    });
+    type(input, '4');
+    // While it is typed it is a number, and steps as one.
+    expect(input.closest('label')!.hasAttribute('data-mixed')).toBe(false);
+    press(input, 'Escape');
+    expect([input.value, input.placeholder]).toEqual(['', 'Mixed']);
+    expect(onChange).not.toHaveBeenCalled();
+    type(input, '4');
+    press(input, 'Enter');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith([4, 4]);
+    expect([input.value, input.placeholder]).toEqual(['4', '']);
+  });
+
+  it('reads them again after a number that leaves them apart, each held to bounds of its own', () => {
+    const onChange = vi.fn();
+    const { input } = field(render(<Several initial={[0, 1]} most={[3, 1]} onChange={onChange} />));
+    type(input, '3');
+    press(input, 'Enter');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith([3, 1]);
+    // Not the 3 that was typed: one of them is 1.
+    expect([input.value, input.placeholder]).toEqual(['', 'Mixed']);
+  });
+
+  it('takes a step only while it would move one of them', () => {
+    const { up, down } = field(render(<Several initial={[2, 1]} most={[3, 1]} />));
+    expect([up?.disabled, down?.disabled]).toEqual([false, false]);
+    act(() => up?.click());
+    expect([up?.disabled, down?.disabled]).toEqual([true, false]);
   });
 });

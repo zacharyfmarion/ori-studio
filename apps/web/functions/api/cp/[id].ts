@@ -19,7 +19,10 @@ export async function onRequestGet(context: CpShareContext): Promise<Response> {
 
   const share = await readShare(context.env, id);
   if (!share) {
-    return json({ error: 'This crease pattern no longer exists.', code: 'not_found' }, { status: 404 });
+    return json(
+      { error: 'This crease pattern no longer exists.', code: 'not_found' },
+      { status: 404 }
+    );
   }
 
   return json(

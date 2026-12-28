@@ -29,7 +29,10 @@
  * Pure.
  */
 
-import type { OristudioCpFoldedPaperFace, OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
+import type {
+  OristudioCpFoldedPaperFace,
+  OristudioCpFoldedPaperScene,
+} from '../../engine/oristudioCpTypes';
 import type { Point } from '../../lib/geometry';
 
 /** A scene's faces grouped into display layers. */
@@ -55,7 +58,9 @@ export function namedFaces(kernel: Pick<OristudioCpFoldedPaperScene, 'faces'>): 
 }
 
 /** The scene's display layers: faces joined across the flat edges both sides name alike and show one side over. */
-export function foldedDisplayLayers(kernel: Pick<OristudioCpFoldedPaperScene, 'faces'>): FoldedDisplayLayers {
+export function foldedDisplayLayers(
+  kernel: Pick<OristudioCpFoldedPaperScene, 'faces'>
+): FoldedDisplayLayers {
   const count = kernel.faces.length;
   const parent = Int32Array.from({ length: count }, (_, face) => face);
   const root = (face: number): number => {
@@ -148,7 +153,10 @@ interface CreasesAtPoints {
   others: Map<number, Set<number>>;
 }
 
-function creasesAtPoints(kernel: Pick<OristudioCpFoldedPaperScene, 'faces'>, isNamed: readonly boolean[]): CreasesAtPoints {
+function creasesAtPoints(
+  kernel: Pick<OristudioCpFoldedPaperScene, 'faces'>,
+  isNamed: readonly boolean[]
+): CreasesAtPoints {
   const flat = new Set<number>();
   const others = new Map<number, Set<number>>();
   const link = (from: number, to: number) => {
@@ -247,7 +255,10 @@ function withoutFlatOnlyPoints(
   if (keep.every(Boolean)) return ring;
   const kept = points.flatMap((vertex, corner) => (keep[corner] ? [corner] : []));
   if (kept.length < 3) return null;
-  return { points: kept.map((corner) => points[corner]!), outline: kept.map((corner) => outline[corner]!) };
+  return {
+    points: kept.map((corner) => points[corner]!),
+    outline: kept.map((corner) => outline[corner]!),
+  };
 }
 
 /** Whether `at` lies on the segment from `from` to `to`, strictly between them, within `epsilon`. */

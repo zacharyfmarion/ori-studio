@@ -50,14 +50,14 @@ describe('DiagnosticsPanel', () => {
     const view = renderDiagnosticsPanel(
       {},
       {
-      lastOptimization: {
-        kind: 'scale',
-        converged: true,
-        old_scale: 0.1,
-        new_scale: 0.2,
-        is_feasible: true,
-        message: 'Scale optimization complete',
-      },
+        lastOptimization: {
+          kind: 'scale',
+          converged: true,
+          old_scale: 0.1,
+          new_scale: 0.2,
+          is_feasible: true,
+          message: 'Scale optimization complete',
+        },
       }
     );
 

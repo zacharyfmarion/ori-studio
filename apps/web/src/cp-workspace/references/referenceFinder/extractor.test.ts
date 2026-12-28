@@ -14,7 +14,13 @@ import {
   type ReferenceFinderQuery,
   type SheetSegment,
 } from './extractor';
-import { LINE_STYLE, type RawLineSolution, type RawPointSolution, type RawSolution, type RfPoint } from './solution';
+import {
+  LINE_STYLE,
+  type RawLineSolution,
+  type RawPointSolution,
+  type RawSolution,
+  type RfPoint,
+} from './solution';
 import type { ReferenceFinderReplayFixture } from './replayClient';
 import lineExactJson from './__fixtures__/line-exact.json';
 import markJson from './__fixtures__/mark.json';
@@ -90,7 +96,9 @@ describe('extractSolution on captured module output', () => {
       expect(raw.diagrams).toHaveLength(lineStepCount(raw) + 1);
       const trailing = raw.diagrams[raw.diagrams.length - 1];
       expect(
-        trailing.filter((e) => e.type === 1 && (e.style === LINE_STYLE.valley || e.style === LINE_STYLE.pinch))
+        trailing.filter(
+          (e) => e.type === 1 && (e.style === LINE_STYLE.valley || e.style === LINE_STYLE.pinch)
+        )
       ).toHaveLength(0);
       expect(() => extractSolution(raw, fixtures.mark.query, sheet)).not.toThrow();
     }
@@ -114,12 +122,20 @@ describe('extractSolution on captured module output', () => {
     // The approximations to the diagonal are ordinary constructions.
     for (const solution of rest) {
       expect(solution.exact).toBe(false);
-      expect(solution.foldCount).toBe(solution.steps.filter((s) => s.axiom > 0).length + solution.freeDiagonals.length);
+      expect(solution.foldCount).toBe(
+        solution.steps.filter((s) => s.axiom > 0).length + solution.freeDiagonals.length
+      );
     }
   });
 
   it('treats an edge as a free original with no fold', () => {
-    const raw: RawLineSolution = { solution: [0, [0, 1]], err: 0, rank: 0, steps: [], diagrams: [[{ type: 3, width: 1, height: 1 }]] };
+    const raw: RawLineSolution = {
+      solution: [0, [0, 1]],
+      err: 0,
+      rank: 0,
+      steps: [],
+      diagrams: [[{ type: 3, width: 1, height: 1 }]],
+    };
     const extracted = extractSolution(raw, { kind: 'line', a: [0, 0], b: [1, 0] }, sheet);
     expect(extracted.foldCount).toBe(0);
     expect(extracted.freeDiagonals).toEqual([]);
@@ -127,7 +143,13 @@ describe('extractSolution on captured module output', () => {
   });
 
   it('treats a corner as a free original point', () => {
-    const raw: RawPointSolution = { solution: [1, 0], err: 0, rank: 0, steps: [], diagrams: [[{ type: 3, width: 1, height: 1 }]] };
+    const raw: RawPointSolution = {
+      solution: [1, 0],
+      err: 0,
+      rank: 0,
+      steps: [],
+      diagrams: [[{ type: 3, width: 1, height: 1 }]],
+    };
     const extracted = extractSolution(raw, { kind: 'point', point: [1, 0] }, sheet);
     expect(extracted.foldCount).toBe(0);
     expect(extracted.target).toEqual({ kind: 'point', point: [1, 0] });
@@ -151,7 +173,9 @@ describe('extractSolution on captured module output', () => {
   it('keeps consecutive marks and their diagrams in step', () => {
     const fixture = fixtures.consecutiveMarks;
     const raw = fixture.solutions[1];
-    const adjacent = raw.steps.findIndex((step, i) => i > 0 && step.axiom === 0 && raw.steps[i - 1].axiom === 0);
+    const adjacent = raw.steps.findIndex(
+      (step, i) => i > 0 && step.axiom === 0 && raw.steps[i - 1].axiom === 0
+    );
     expect(adjacent).toBeGreaterThan(0);
     const extracted = extractSolution(raw, fixture.query, sheet);
     expect(extracted.steps.filter((s) => s.axiom === 0)).toHaveLength(
@@ -179,7 +203,10 @@ describe('extractSolution on captured module output', () => {
       expect(drawn && drawn.type === 1).toBe(true);
       if (!drawn || drawn.type !== 1) continue;
       const drawnLength = Math.hypot(drawn.to[0] - drawn.from[0], drawn.to[1] - drawn.from[1]);
-      const chord = Math.hypot(step.line!.b[0] - step.line!.a[0], step.line!.b[1] - step.line!.a[1]);
+      const chord = Math.hypot(
+        step.line!.b[0] - step.line!.a[0],
+        step.line!.b[1] - step.line!.a[1]
+      );
       // The core draws a tenth of the sheet around the mark; the chord is longer.
       expect(drawnLength).toBeLessThanOrEqual(0.1 + 1e-9);
       expect(chord).toBeGreaterThan(drawnLength * 2);
@@ -219,7 +246,9 @@ describe('extractSolution on captured module output', () => {
     const [d, u] = fixtures.lineApproximate.solutions[0].solution as [number, RfPoint];
     const target = solutions[0].target;
     if (target.kind === 'line') {
-      expect(Math.abs(target.line.a[0] * u[0] + target.line.a[1] * u[1] - d)).toBeLessThanOrEqual(EXTRACT_TOLERANCE);
+      expect(Math.abs(target.line.a[0] * u[0] + target.line.a[1] * u[1] - d)).toBeLessThanOrEqual(
+        EXTRACT_TOLERANCE
+      );
     }
   });
 
@@ -274,7 +303,9 @@ describe('extractSolution refusals', () => {
 
   it('refuses a line diagram with no valley or pinch element', () => {
     const raw = structuredClone(good);
-    raw.diagrams[1] = raw.diagrams[1].filter((e) => !(e.type === 1 && e.style === LINE_STYLE.valley));
+    raw.diagrams[1] = raw.diagrams[1].filter(
+      (e) => !(e.type === 1 && e.style === LINE_STYLE.valley)
+    );
     expectRefusal(raw, 'action_element_count');
   });
 
@@ -323,7 +354,12 @@ describe('extractSolution refusals', () => {
   });
 
   it('refuses a no-step line that is not an edge or diagonal', () => {
-    const raw: RawLineSolution = { ...structuredClone(good), solution: [0.3, [0, 1]], steps: [], diagrams: [[]] };
+    const raw: RawLineSolution = {
+      ...structuredClone(good),
+      solution: [0.3, [0, 1]],
+      steps: [],
+      diagrams: [[]],
+    };
     expectRefusal(raw, 'unexpected_original');
   });
 

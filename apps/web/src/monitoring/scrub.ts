@@ -129,9 +129,7 @@ const APP_SCRIPT_PATH = '/assets/';
  * browser loaded and not the source path Sentry later maps it to.
  */
 export function isForeignScriptEvent(event: ErrorEvent): boolean {
-  const frames = (event.exception?.values ?? []).flatMap(
-    (value) => value.stacktrace?.frames ?? []
-  );
+  const frames = (event.exception?.values ?? []).flatMap((value) => value.stacktrace?.frames ?? []);
   if (frames.length === 0) return false;
   return !frames.some((frame) =>
     [frame.filename, frame.abs_path].some((path) => path?.includes(APP_SCRIPT_PATH))

@@ -8,19 +8,17 @@
          `user-scalable=no`: those stop iOS zooming a focused field, but they also
          kill pinch-zoom for everyone. The field sizes in the coarse-pointer layer
          are the fix instead. -->
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
-    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta
       name="description"
       content="Ori Studio is a free, open-source workspace for origami design: draw and edit crease patterns, design from a tree structure or a box-pleating grid, and fold the result in the simulator. Runs in your browser, or as a desktop app for macOS, Windows and Linux."
     />
     <!--
-      Canonical is `/`, not `/welcome`. The router redirects `/` to `/welcome`
-      client-side, so both hold the landing page; pointing every copy at `/`
-      consolidates them onto the one URL worth ranking. `/welcome` inherits this
-      tag, which is what makes the duplicate fold in rather than compete.
+      Canonical is `/`, not `/welcome`. Both hold the landing page: `/` renders
+      the start screen in place, and `/welcome` is the second address for it
+      (File › New, and older links). Pointing every copy at `/` consolidates them
+      onto the one URL worth ranking. `/welcome` inherits this tag, which is what
+      makes the duplicate fold in rather than compete.
     -->
     <link rel="canonical" href="https://oristudio.dev/" />
     <!-- Small first, and no `/favicon.png` in the list: that file is a 1024px
@@ -53,26 +51,32 @@
       names this *page* for a social card.
     -->
     <meta property="og:site_name" content="Ori Studio" />
-    <meta property="og:title" content="Ori Studio — origami crease pattern editor and folding simulator" />
+    <meta
+      property="og:title"
+      content="Ori Studio — origami crease pattern editor and folding simulator"
+    />
     <meta
       property="og:description"
       content="Draw and edit crease patterns, design from a tree structure or a box-pleating grid, and fold the result — in the browser. Opens .cp, .fold, .ori and .bps."
     />
     <meta property="og:url" content="https://oristudio.dev/" />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="https://oristudio.dev/og-default.png" />
+    <meta property="og:image" content="https://oristudio.dev/og-penguin.png" />
     <!--
       The share route rewrites all of these per crease pattern (see
       functions/_lib/cpShareHtml.ts). These are the site-wide defaults, and they
       are what a link to the root unfurls as — the root had no image at all.
     -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Ori Studio — origami crease pattern editor and folding simulator" />
+    <meta
+      name="twitter:title"
+      content="Ori Studio — origami crease pattern editor and folding simulator"
+    />
     <meta
       name="twitter:description"
       content="Draw and edit crease patterns, design from a tree structure or a box-pleating grid, and fold the result — in the browser."
     />
-    <meta name="twitter:image" content="https://oristudio.dev/og-default.png" />
+    <meta name="twitter:image" content="https://oristudio.dev/og-penguin.png" />
     <title>Ori Studio — Origami Design Workspace</title>
   </head>
   <body>

@@ -12,7 +12,11 @@
  */
 
 import type { WasmErrorEnvelope } from '../../engine/types';
-import { foldPathDigest, type FoldPathDigest, type FoldStateFingerprint } from '../document/foldDigest';
+import {
+  foldPathDigest,
+  type FoldPathDigest,
+  type FoldStateFingerprint,
+} from '../document/foldDigest';
 import type {
   FoldNodeReplay,
   FoldReplayProgress,
@@ -26,8 +30,9 @@ import {
   type FoldPaper,
   type FoldSequenceDocument,
 } from '../document/foldSequenceDocument';
-import { foldStepTree, pathTo } from '../document/foldStepTree';
+import { foldStepTree, pathTo, subtreeIds } from '../document/foldStepTree';
 import type { FoldCompoundReport } from '../engine/foldEngineCompoundWire';
+import type { FoldRigidMotion, FoldSpatialFoldReport } from '../engine/foldEngineSpatialWire';
 import type { FoldEngineStateHandle } from '../engine/foldEnginePort';
 import type {
   FoldAnalysis,
@@ -37,13 +42,18 @@ import type {
   FoldStateSummary,
   FoldStepLanded,
 } from '../engine/foldEngineWire';
+import type { FoldInsertProgress } from './foldSessionInsert';
 
 /**
  * What a project with no sequence shows: the flat square its first edit
  * creates (the slice's `base`), so a tool can fold it before anything is
  * saved. Never written; its id names nothing in a file.
  */
-export const FOLD_BLANK_SEQUENCE: FoldSequenceDocument = createFoldSequence(SQUARE_PAPER, '', () => 'fold-blank');
+export const FOLD_BLANK_SEQUENCE: FoldSequenceDocument = createFoldSequence(
+  SQUARE_PAPER,
+  '',
+  () => 'fold-blank'
+);
 
 /** What the engine said of a landed state, beside its handle. */
 export interface FoldStateDetails {
@@ -52,6 +62,13 @@ export interface FoldStateDetails {
   readonly report: FoldReport | null;
   /** What a compound fold of any family did, tagged by its family; absent for any other step. */
   readonly compound?: FoldCompoundReport;
+  /** What a 3D fold turned: the newest raised hinge the pane's default view tilts about. Absent for any other step. */
+  readonly spatial?: FoldSpatialFoldReport;
+  /**
+   * How the step moved the model frame when its plane came to the table
+   * (D5): the camera follows it. Absent for every other step.
+   */
+  readonly rebase?: FoldRigidMotion;
 }
 
 /**
@@ -60,11 +77,15 @@ export interface FoldStateDetails {
  * preview, a commit, or a step a compound family's own call landed — so a
  * compound fold of any family keeps its report wherever it landed.
  */
-export function foldStateDetailsOf(answer: Pick<FoldStepLanded, 'summary' | 'report' | 'compound'>): FoldStateDetails {
+export function foldStateDetailsOf(
+  answer: Pick<FoldStepLanded, 'summary' | 'report' | 'compound' | 'spatial' | 'rebase'>
+): FoldStateDetails {
   return {
     summary: answer.summary,
     report: answer.report,
     ...(answer.compound ? { compound: answer.compound } : {}),
+    ...(answer.spatial ? { spatial: answer.spatial } : {}),
+    ...(answer.rebase ? { rebase: answer.rebase } : {}),
   };
 }
 
@@ -82,6 +103,10 @@ export interface FoldSessionNode {
   readonly report: FoldReport | null;
   /** What a compound fold of any family did, once landed; absent for any other step. */
   readonly compound?: FoldCompoundReport;
+  /** What a 3D fold turned, once landed; absent for any other step. */
+  readonly spatial?: FoldSpatialFoldReport;
+  /** How the step re-based the model frame (D5), once landed; absent for every other step. */
+  readonly rebase?: FoldRigidMotion;
   /** Set when broken: the node that refused (null for the sheet) and the engine's code. */
   readonly refusal: FoldReplayRefusal | null;
 }
@@ -123,7 +148,11 @@ export interface FoldStepRequest {
  */
 export type FoldPendingStep =
   | { readonly status: 'idle' }
-  | { readonly status: 'working'; readonly request: FoldStepRequest; readonly parent: FoldEngineStateHandle }
+  | {
+      readonly status: 'working';
+      readonly request: FoldStepRequest;
+      readonly parent: FoldEngineStateHandle;
+    }
   | {
       readonly status: 'landed';
       readonly request: FoldStepRequest;
@@ -132,6 +161,8 @@ export type FoldPendingStep =
       readonly summary: FoldStateSummary;
       readonly report: FoldReport | null;
       readonly compound?: FoldCompoundReport;
+      readonly spatial?: FoldSpatialFoldReport;
+      readonly rebase?: FoldRigidMotion;
     }
   | {
       readonly status: 'refused';
@@ -203,6 +234,12 @@ export interface FoldSessionSnapshot {
   readonly progress: FoldSessionProgress;
   readonly pending: FoldPendingStep;
   readonly analysis: FoldPendingAnalysis;
+  /**
+   * The insert under way (D5: one at a time): the refold, then its review.
+   * Idle for none, and also while an insert waits for the replay to settle
+   * and lands its step, before there is a refold to show (`insertStep`).
+   */
+  readonly insert: FoldInsertProgress;
   /** Why the replay stopped short, when a re-replay cannot help; the next change or a retry tries again. */
   readonly error: WasmErrorEnvelope | null;
 }
@@ -212,11 +249,16 @@ export interface FoldSessionSnapshot {
 
 /** The node on screen: the cursor's step, or the sheet. */
 export function selectFoldCursorNode(snapshot: FoldSessionSnapshot): FoldSessionNode {
-  return snapshot.cursor === null ? snapshot.sheet : (snapshot.nodes.get(snapshot.cursor) ?? FOLD_PENDING_NODE);
+  return snapshot.cursor === null
+    ? snapshot.sheet
+    : (snapshot.nodes.get(snapshot.cursor) ?? FOLD_PENDING_NODE);
 }
 
 /** A step of the shown sequence — the sheet for null — or null for none. */
-export function selectFoldNode(snapshot: FoldSessionSnapshot, id: string | null): FoldSessionNode | null {
+export function selectFoldNode(
+  snapshot: FoldSessionSnapshot,
+  id: string | null
+): FoldSessionNode | null {
   return id === null ? snapshot.sheet : (snapshot.nodes.get(id) ?? null);
 }
 
@@ -228,11 +270,27 @@ export function selectFoldActivePath(snapshot: FoldSessionSnapshot): readonly st
   return snapshot.activePath;
 }
 
+/**
+ * Whether the step on screen is the active path's tip — the flat sheet of a
+ * sequence with no steps is — the one place a step is committed after
+ * (`implementation-plans/fold-insert-step.md`, D7). Anywhere else a step
+ * goes in before the next one, or not at all.
+ */
+export function selectFoldCursorAtTip({
+  activePath,
+  cursor,
+}: Pick<FoldSessionSnapshot, 'activePath' | 'cursor'>): boolean {
+  return cursor === (activePath.at(-1) ?? null);
+}
+
 // ---------------------------------------------------------------------------
 // Derivation
 
 /** Whether two handles name one state. */
-export function sameFoldState(a: FoldEngineStateHandle | null, b: FoldEngineStateHandle | null): boolean {
+export function sameFoldState(
+  a: FoldEngineStateHandle | null,
+  b: FoldEngineStateHandle | null
+): boolean {
   return a === b || (a !== null && b !== null && a.generation === b.generation && a.id === b.id);
 }
 
@@ -249,7 +307,9 @@ function sessionNode(
   previous: FoldSessionNode | undefined
 ): FoldSessionNode {
   if (replay.status === 'pending') {
-    return previous && previous.status !== 'pending' && previous.path === replay.path ? previous : FOLD_PENDING_NODE;
+    return previous && previous.status !== 'pending' && previous.path === replay.path
+      ? previous
+      : FOLD_PENDING_NODE;
   }
   const known = replay.state ? details(replay.state) : undefined;
   const node: FoldSessionNode = {
@@ -260,6 +320,8 @@ function sessionNode(
     summary: known?.summary ?? null,
     report: known?.report ?? null,
     ...(known?.compound ? { compound: known.compound } : {}),
+    ...(known?.spatial ? { spatial: known.spatial } : {}),
+    ...(known?.rebase ? { rebase: known.rebase } : {}),
     refusal: replay.refusal,
   };
   return previous && sameNode(previous, node) ? previous : node;
@@ -274,6 +336,8 @@ function sameNode(a: FoldSessionNode, b: FoldSessionNode): boolean {
     a.summary === b.summary &&
     a.report === b.report &&
     a.compound === b.compound &&
+    a.spatial === b.spatial &&
+    a.rebase === b.rebase &&
     a.refusal?.at === b.refusal?.at &&
     a.refusal?.code === b.refusal?.code
   );
@@ -305,7 +369,8 @@ export function foldProgressStillValid(
   progress: FoldReplayProgress<FoldEngineStateHandle>,
   document: FoldSequenceDocument
 ): FoldReplayProgress<FoldEngineStateHandle> {
-  if (progress.sequenceId !== document.id || progress.sheet.path !== foldSheetPath(document.paper)) return progress;
+  if (progress.sequenceId !== document.id || progress.sheet.path !== foldSheetPath(document.paper))
+    return progress;
   const tree = foldStepTree(document.steps);
   const steps = new Map<string, FoldNodeReplay<FoldEngineStateHandle>>();
   for (const node of document.steps) {
@@ -318,16 +383,48 @@ export function foldProgressStillValid(
 }
 
 /**
+ * What of `progress` still holds once `document` took the place of `before`,
+ * for an edit that moves steps under their ids: an insert's undo or redo,
+ * which takes X out from above the steps after it or puts it back. A step
+ * whose parent changed has another path, and so has every step under it:
+ * what the progress says of them is said of the path they had, and goes,
+ * leaving them pending until a replay lands them again. Found from the
+ * parents alone — one pass over the steps, and no path hashed — so it costs
+ * next to nothing for the edits that move none, which keep `progress` itself.
+ */
+export function foldProgressWithoutMoved(
+  progress: FoldReplayProgress<FoldEngineStateHandle>,
+  before: FoldSequenceDocument,
+  document: FoldSequenceDocument
+): FoldReplayProgress<FoldEngineStateHandle> {
+  if (progress.sequenceId !== document.id) return progress;
+  const parents = new Map(before.steps.map((node) => [node.id, node.parent]));
+  const moved = document.steps.filter(
+    (node) => parents.has(node.id) && parents.get(node.id) !== node.parent
+  );
+  if (moved.length === 0) return progress;
+  const tree = foldStepTree(document.steps);
+  const gone = new Set(moved.flatMap((node) => [...subtreeIds(tree, node.id)]));
+  const steps = new Map([...progress.steps].filter(([id]) => !gone.has(id)));
+  return steps.size === progress.steps.size ? progress : { ...progress, steps, done: false };
+}
+
+/**
  * Every node of `document` from the newest replay progress of its load.
  *
  * Every path begins with the paper, so progress made for another paper holds
  * nothing of this document: neither its sheet nor any step, whose ids a
- * change of start side keeps. For the same paper, a step's path never
- * changes under its id — commits append, and a change of shape empties the
- * steps — so a step the progress already holds keeps its status while a
+ * change of start side keeps. For the same paper a step is read by its id
+ * alone, so a step the progress already holds keeps its status while a
  * replay of a newer edit runs, and a step it does not hold yet is pending.
- * The sheet is matched by its path, so it survives the first commit giving
- * the blank sequence an id.
+ * That is right for a commit, which appends, and a change of shape, which
+ * empties the steps. An edit that moves steps under their ids — an insert
+ * puts one above them — drops what the progress holds of them first
+ * ({@link foldProgressStillValid}), and the session shows them at the states
+ * the insert landed meanwhile ({@link withLandedAhead}); so does its undo or
+ * redo ({@link foldProgressWithoutMoved}), leaving them pending until the
+ * replay it causes lands them. The sheet is matched by its path, so it
+ * survives the first commit giving the blank sequence an id.
  */
 export function deriveFoldSessionNodes(
   document: FoldSequenceDocument,
@@ -336,7 +433,9 @@ export function deriveFoldSessionNodes(
   previous: Pick<FoldSessionSnapshot, 'sheet' | 'nodes'> | null
 ): { sheet: FoldSessionNode; nodes: ReadonlyMap<string, FoldSessionNode> } {
   const samePaper = progress !== null && progress.sheet.path === foldSheetPath(document.paper);
-  const sheet = samePaper ? sessionNode(progress.sheet, details, previous?.sheet) : FOLD_PENDING_NODE;
+  const sheet = samePaper
+    ? sessionNode(progress.sheet, details, previous?.sheet)
+    : FOLD_PENDING_NODE;
   const steps = samePaper && progress.sequenceId === document.id ? progress.steps : null;
   const nodes = new Map<string, FoldSessionNode>();
   let unchanged = previous !== null && previous.nodes.size === document.steps.length;
@@ -351,64 +450,94 @@ export function deriveFoldSessionNodes(
 }
 
 /**
- * A step just committed with the state it landed — a preview's, or an
- * import's — shown at that state at once rather than pending until the
- * replay the commit causes reaches it. That replay adopts the same state
+ * Steps landed ahead of the replay — a commit's step at the state its
+ * preview or import landed, or an insert's X and every step it folded again
+ * — shown at those states at once rather than pending until the replay the
+ * change causes reaches them. That replay adopts the same states
  * (`FoldSessionEngine.adopt`), so it says the same thing when it does.
  */
 export interface FoldLandedAhead {
   readonly loadId: number;
   readonly sequenceId: string;
-  readonly id: string;
-  readonly replay: FoldNodeReplay<FoldEngineStateHandle>;
+  /** What the replay will say of each step, by id, at the path the document gives it. */
+  readonly replays: ReadonlyMap<string, FoldNodeReplay<FoldEngineStateHandle>>;
 }
 
-/** The committed step `id` of `document` at the state it landed; null when the document has no such step. */
+/** A step landed ahead of the replay: its state, and the status the replay will give it there. */
+export interface FoldLandedNode {
+  readonly id: string;
+  readonly state: FoldEngineStateHandle;
+  readonly fingerprint: FoldStateFingerprint;
+  /** `ok` for a step committed at this fingerprint, its `expect`; an insert's refolded step may be `changed`. */
+  readonly status: Extract<FoldStepStatus, 'ok' | 'changed'>;
+}
+
+/** The steps of `document` `landed` names, each at its state; null when the document holds none of them. */
 export function foldLandedAhead(
   document: FoldSequenceDocument,
   loadId: number,
-  id: string,
-  state: FoldEngineStateHandle,
-  fingerprint: FoldStateFingerprint
+  landed: readonly FoldLandedNode[]
 ): FoldLandedAhead | null {
-  const path = pathTo(foldStepTree(document.steps), id);
-  if (!path) return null;
-  return {
-    loadId,
-    sequenceId: document.id,
-    id,
-    // Committed at this fingerprint: its `expect`, so `ok`.
-    replay: { status: 'ok', path: foldPathDigest(document.paper, path), state, fingerprint, refusal: null },
-  };
+  const tree = foldStepTree(document.steps);
+  const replays = new Map<string, FoldNodeReplay<FoldEngineStateHandle>>();
+  for (const { id, state, fingerprint, status } of landed) {
+    const path = pathTo(tree, id);
+    if (!path) continue;
+    replays.set(id, {
+      status,
+      path: foldPathDigest(document.paper, path),
+      state,
+      fingerprint,
+      refusal: null,
+    });
+  }
+  return replays.size > 0 ? { loadId, sequenceId: document.id, replays } : null;
 }
 
-/** Whether `progress` has settled the step `ahead` names: then it speaks for that step itself. */
+/** Whether `progress` says something of step `id` at `path`: then it speaks for that step itself. */
+function holdsAt(
+  progress: FoldReplayProgress<FoldEngineStateHandle>,
+  id: string,
+  path: FoldPathDigest
+): boolean {
+  const step = progress.steps.get(id);
+  return step !== undefined && step.status !== 'pending' && step.path === path;
+}
+
+/** Whether `progress` has settled every step `ahead` names, each at the path it was landed for. */
 export function settlesLandedAhead(
   progress: FoldReplayProgress<FoldEngineStateHandle>,
   ahead: FoldLandedAhead
 ): boolean {
   if (progress.loadId !== ahead.loadId || progress.sequenceId !== ahead.sequenceId) return false;
-  const step = progress.steps.get(ahead.id);
-  return step !== undefined && step.status !== 'pending';
+  for (const [id, replay] of ahead.replays) {
+    if (!holdsAt(progress, id, replay.path)) return false;
+  }
+  return true;
 }
 
 /**
- * `progress` with a step committed ahead of the replay in it, while the
- * replay has not settled that step and the document is the one it was
- * committed to. The sheet is the progress's: with none, nothing can be shown
- * ahead of it.
+ * `progress` with the steps landed ahead of the replay in it — each one the
+ * replay has not settled at the path it was landed for — while the document
+ * is the one they were landed in. The sheet is the progress's: with none,
+ * nothing can be shown ahead of it.
  */
 export function withLandedAhead(
   progress: FoldReplayProgress<FoldEngineStateHandle> | null,
   ahead: FoldLandedAhead | null,
   document: FoldSequenceDocument
 ): FoldReplayProgress<FoldEngineStateHandle> | null {
-  if (!progress || !ahead || ahead.loadId !== progress.loadId || ahead.sequenceId !== document.id) return progress;
-  if (settlesLandedAhead(progress, ahead)) return progress;
+  if (!progress || !ahead || ahead.loadId !== progress.loadId || ahead.sequenceId !== document.id)
+    return progress;
   // The first commit gives the blank sequence an id: none of the progress's steps are its.
-  const steps = new Map(progress.sequenceId === document.id ? progress.steps : []);
-  steps.set(ahead.id, ahead.replay);
-  return { ...progress, sequenceId: document.id, steps };
+  const own = progress.sequenceId === document.id;
+  let steps: Map<string, FoldNodeReplay<FoldEngineStateHandle>> | null = null;
+  for (const [id, replay] of ahead.replays) {
+    if (own && holdsAt(progress, id, replay.path)) continue;
+    steps ??= new Map(own ? progress.steps : []);
+    steps.set(id, replay);
+  }
+  return steps ? { ...progress, sequenceId: document.id, steps } : progress;
 }
 
 /** How far the replay has come, from the nodes as derived. */
@@ -436,12 +565,19 @@ export function foldSessionProgress(
 
 /** `next`, or `previous` when it holds the same ids in the same order. */
 export function sameIds(previous: readonly string[], next: readonly string[]): readonly string[] {
-  return previous.length === next.length && previous.every((id, k) => id === next[k]) ? previous : next;
+  return previous.length === next.length && previous.every((id, k) => id === next[k])
+    ? previous
+    : next;
 }
 
 /** `next`, or `previous` when every field is the same. */
-export function sameProgress(previous: FoldSessionProgress, next: FoldSessionProgress): FoldSessionProgress {
-  return (Object.keys(next) as (keyof FoldSessionProgress)[]).every((key) => previous[key] === next[key])
+export function sameProgress(
+  previous: FoldSessionProgress,
+  next: FoldSessionProgress
+): FoldSessionProgress {
+  return (Object.keys(next) as (keyof FoldSessionProgress)[]).every(
+    (key) => previous[key] === next[key]
+  )
     ? previous
     : next;
 }

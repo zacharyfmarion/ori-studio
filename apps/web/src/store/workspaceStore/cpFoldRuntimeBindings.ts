@@ -1,16 +1,24 @@
 import type { CpCaptureRuntime } from '../../diagram/capture/captureFolded';
-import type { CpFoldRuntime } from '../../lib/creaseExportFold';
-import type { OristudioCpFoldedFigureSnapshot } from '../../engine/oristudioCpTypes';
+import type { CpFoldRuntime, FoldWithOrderOutcome } from '../../lib/creaseExportFold';
+import type {
+  OristudioCpFoldWithOrderResult,
+  OristudioCpFoldedFigureSnapshot,
+} from '../../engine/oristudioCpTypes';
 import {
   fold3dOristudioCpDocument,
   fold3dOristudioCpFigureAnother,
+  fold3dWithOrderOristudioCpDocument,
   foldOristudioCpDocument,
   foldOristudioCpFigureAnother,
   foldOristudioCpFigureToCase,
+  foldOristudioCpWithOrder,
   freeOristudioCpFoldedFigure,
   getOristudioCpFolded3dAuxLines,
   getOristudioCpFoldedFigurePaperScene,
   getOristudioCpFoldedFigureRenderSnapshot,
+  getOristudioCpFoldedFigureSource,
+  getOristudioCpStartingFaceAt,
+  holdOristudioCpFoldSourceAt,
   setOristudioCpFoldedFigureModel,
 } from './oristudioCpRuntime';
 
@@ -25,6 +33,13 @@ function stateOf(snapshot: OristudioCpFoldedFigureSnapshot) {
     currentCase: snapshot.current_fold_case ?? snapshot.discovered_fold_cases,
     hasNext: snapshot.find_another_overlap_valid,
   };
+}
+
+/** A fold with a given order, in the runtime's terms: the new figure's state, or the refusal. */
+function outcomeOf(result: OristudioCpFoldWithOrderResult): FoldWithOrderOutcome {
+  return result.status === 'folded'
+    ? { status: 'folded', handle: result.handle, ...stateOf(result.snapshot) }
+    : { status: 'refused', refusal: result.refusal };
 }
 
 /**
@@ -43,12 +58,20 @@ export function createCpFoldRuntime(runId: number): CpFoldRuntime {
       const result = await foldOristudioCpDocument(startingFaceId, order, model, lineIds, runId);
       return { handle: result.handle, ...stateOf(result.snapshot) };
     },
+    // The face a fold holds still, read on the loaded document's lines, as Edit's folds read it.
+    startingFaceAt: (lineIds, spot) => getOristudioCpStartingFaceAt(lineIds, spot),
+    holdSourceAt: (source, spot) => holdOristudioCpFoldSourceAt(source, spot),
     foldToCase: async (handle, objective) => {
       const result = await foldOristudioCpFigureToCase(handle, objective, 'Order5', runId);
       return stateOf(result.snapshot);
     },
-    setModel: async (handle, model) => stateOf(await setOristudioCpFoldedFigureModel(handle, model)),
+    setModel: async (handle, model) =>
+      stateOf(await setOristudioCpFoldedFigureModel(handle, model)),
     foldAnother: async (handle) => stateOf(await foldOristudioCpFigureAnother(handle, runId)),
+    // The aux lines captured at the fold, as `paperScene` draws them.
+    source: (handle) => getOristudioCpFoldedFigureSource(handle),
+    foldWithOrder: async (source, relations, model) =>
+      outcomeOf(await foldOristudioCpWithOrder(source, relations, model, runId)),
     // Render at the style the estimate reached, exactly as the canvas does.
     renderSnapshot: (handle, displayStyle) =>
       getOristudioCpFoldedFigureRenderSnapshot(handle, displayStyle, {
@@ -71,8 +94,12 @@ export function createCpCaptureRuntime(
 ): CpCaptureRuntime {
   return {
     ...createCpFoldRuntime(runId),
-    // Starting face 1, as every capture folds.
-    fold3d: (lineIds, model) => fold3dOristudioCpDocument(lineIds, 1, model, runId),
+    // From the face the capture holds still (`heldStartingFace`), searched
+    // for or in the order Fold sent with the creases.
+    fold3d: (lineIds, model, startingFace) =>
+      fold3dOristudioCpDocument(lineIds, startingFace, model, runId),
+    fold3dWithOrder: (lineIds, order, model, startingFace) =>
+      fold3dWithOrderOristudioCpDocument(lineIds, startingFace, order, model, runId),
     fold3dAnother: (handle) => fold3dOristudioCpFigureAnother(handle, runId),
     aux3d: async (handle) =>
       auxDocumentHandle === null ? null : getOristudioCpFolded3dAuxLines(handle, auxDocumentHandle),
@@ -90,13 +117,23 @@ export function createBoundCpCaptureRuntime(
       const result = await client.foldFigure(documentHandle, face, order, model, lines, runId);
       return { handle: result.handle, ...stateOf(result.snapshot) };
     },
-    foldToCase: async (handle, objective) => stateOf((await client.foldFigureToCase(handle, objective, 'Order5', runId)).snapshot),
+    startingFaceAt: (lines, spot) => client.startingFaceAt(documentHandle, lines, spot),
+    holdSourceAt: (source, spot) => client.foldSourceHeldAt(source, spot),
+    foldToCase: async (handle, objective) =>
+      stateOf((await client.foldFigureToCase(handle, objective, 'Order5', runId)).snapshot),
     setModel: async (handle, model) => stateOf(await client.setFoldedFigureModel(handle, model)),
     foldAnother: async (handle) => stateOf(await client.foldFigureAnother(handle, runId)),
-    renderSnapshot: (handle, style) => client.foldedFigureRenderSnapshot(handle, style, { display_mark: false, selected: false }),
+    source: (handle) => client.foldedFigureSource(handle, documentHandle),
+    foldWithOrder: async (source, relations, model) =>
+      outcomeOf(await client.foldFigureWithOrder(source, relations, model, runId)),
+    renderSnapshot: (handle, style) =>
+      client.foldedFigureRenderSnapshot(handle, style, { display_mark: false, selected: false }),
     paperScene: (handle) => client.foldedFigurePaperScene(handle, documentHandle),
     free: (handle) => client.freeFoldedFigure(handle),
-    fold3d: (lines, model) => client.fold3d(documentHandle, lines, 1, model, runId),
+    fold3d: (lines, model, startingFace) =>
+      client.fold3d(documentHandle, lines, startingFace, model, runId),
+    fold3dWithOrder: (lines, order, model, startingFace) =>
+      client.fold3dWithOrder(documentHandle, lines, startingFace, order, model, runId),
     fold3dAnother: (handle) => client.fold3dAnother(handle, runId),
     aux3d: (handle) => client.folded3dAuxLines(handle, documentHandle),
   };

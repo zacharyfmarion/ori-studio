@@ -1,4 +1,4 @@
-import { memo, useId, useMemo } from 'react';
+import { memo, useCallback, useId, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ImagePlus,
@@ -13,33 +13,47 @@ import {
   Upload,
 } from 'lucide-react';
 import type { TFunction } from 'i18next';
+import type { ListPress } from '../../lib/listSelection';
+import type { StepSlot } from '../../lib/steps/stepSlots';
 import type { TurnBetween } from '../../lib/steps/turn';
+import { turnCardWords } from '../../lib/steps/turnWords';
 import { turnGlyphSvg } from '../../diagram/annotate/turnGlyph';
 import {
   isLockedStep,
   isLockedTurn,
+  ownsPattern,
   type DiagramAsset,
   type DiagramStep,
   type DiagramStyle,
   type DiagramTurn,
 } from '../../diagram/document/diagramDocument';
+import { layerOrderSummaryOf } from '../../diagram/capture/captureLayerOrder';
 import { DIAGRAM_LINKS } from '../../diagram/capture/diagramLinks';
-import { linkedSourceOf, needsPose, type DiagramLinkStatus } from '../../diagram/capture/linkStatus';
+import {
+  linkedSourceOf,
+  needsPose,
+  type DiagramLinkStatus,
+} from '../../diagram/capture/linkStatus';
 import type { StepPageFit } from '../../diagram/pages/pageOverflow';
 import { stepPictureSource, type StepPictureSource } from '../../diagram/pictures/paintDiagramStep';
 import { useStepPictureUrl } from '../../diagram/pictures/useStepPictureUrl';
+import { useStepInstruction } from '../../diagram/useStepInstruction';
 import { Button } from '../ui/Button';
+import { DrawPatternIcon } from '../ui/DrawPatternIcon';
 import type { DiagramImportWayId } from '../../diagram/actions/diagramImportWays';
 import { DiagramImportMenu } from './DiagramImportMenu';
+import { DiagramStepLinkField } from './DiagramStepLinkField';
 import { DiagramPicturePreview } from './DiagramPicturePreview';
 import {
   StepCard,
   StepCardBadge,
   StepCardDeleteVerb,
+  StepCardInstructionEditor,
   StepCardPlaceholder,
   StepCardVerb,
 } from '../ui/steps/StepCard';
-import { TurnCard } from '../ui/steps/TurnCard';
+import type { StepDragFace } from '../ui/steps/StepDragPicture';
+import { TurnCard, TurnCardGlyph } from '../ui/steps/TurnCard';
 import { PatternThumbnail } from '../ui/PatternThumbnail';
 import styles from './DiagramStepCard.module.css';
 import { capturedStyleChange } from '../../diagram/pictures/lighting';
@@ -48,8 +62,8 @@ import { capturedStyleChange } from '../../diagram/pictures/lighting';
  * One step in the Steps grid: its number and kind, its picture, and its
  * instruction, on the shared step card (`ui/steps/StepCard`).
  *
- * An empty card's Upload…, Link… and Import menu, a capture's Stop, and the
- * Adjust pose and Annotate buttons over a picture are a pointer's shortcuts, hidden from
+ * An empty card's Upload…, Draw…, Link… and Import menu, a capture's Stop, and the
+ * Edit Pattern, Adjust Pose and Annotate buttons over a picture are a pointer's shortcuts, hidden from
  * assistive technology and out of the tab order: the same verbs are in the
  * card's menu and the Step pane, where a keyboard and a screen reader reach
  * them. The card names itself from its number, kind, how
@@ -64,6 +78,9 @@ import { capturedStyleChange } from '../../diagram/pictures/lighting';
  * Adjust pose and Annotate (D24), and an empty one offers to be a turn instead
  * of a step: Turn over and Rotate, beside the ways to give it a picture.
  *
+ * A double-click on its instruction writes it there; anywhere else on the card
+ * it opens the step.
+ *
  * Memoized: the virtualized grid hands every card stable props, so an edit to
  * one step repaints only its own card, not every dense picture beside it.
  */
@@ -73,18 +90,23 @@ export const DiagramStepCard = memo(function DiagramStepCard({
   style,
   number,
   selected,
+  several,
   tabStop,
   position,
   total,
   dropTarget,
+  dragged,
   readOnly,
-  onSelect,
+  onPress,
   onOpen,
   onUpload,
+  onDraw,
+  onEditPattern,
   link,
   pageFit,
   enlargedFrom,
   areaChanged = false,
+  linkBroken = false,
   capture,
   patternOpen,
   foldSteps,
@@ -103,6 +125,8 @@ export const DiagramStepCard = memo(function DiagramStepCard({
   /** 1-based, as the page will print it. */
   number: number;
   selected: boolean;
+  /** Several cards are selected: a selected one shows no corner verbs. */
+  several: boolean;
   /** Whether this card is the grid's tab stop. */
   tabStop: boolean;
   /** Its place among the grid's entries and how many there are, for a grid that mounts only some. */
@@ -110,12 +134,19 @@ export const DiagramStepCard = memo(function DiagramStepCard({
   total?: number;
   /** A picture dragged over the grid would land on this card. */
   dropTarget: boolean;
+  /** It is among the cards being dragged to move them. */
+  dragged?: boolean;
   readOnly: boolean;
-  onSelect: (stepId: string) => void;
+  /** A press on the card, with its modifiers. */
+  onPress: (stepId: string, press: ListPress) => void;
   /** Open this step in detail. */
   onOpen: (stepId: string) => void;
   /** Pick a picture for this step. Called from the click itself. */
   onUpload: (stepId: string) => void;
+  /** Draw this step's pattern, in the crease pattern editor. */
+  onDraw: (stepId: string) => void;
+  /** Edit the pattern this step owns, there too. */
+  onEditPattern: (stepId: string) => void;
   /** How the step's link stands; null for a step that is not linked. */
   link: DiagramLinkStatus | null;
   /** What the pages say of the step's place: its instruction cut with "…"; null where it fits. */
@@ -131,6 +162,8 @@ export const DiagramStepCard = memo(function DiagramStepCard({
    * own out of date.
    */
   areaChanged?: boolean;
+  /** A step's number in its instruction, or in a callout or a label on it, has lost its step. */
+  linkBroken?: boolean;
   /** The step's capture while one runs, and whether its fold can be stopped. */
   capture: { stoppable: boolean } | null;
   /** A crease pattern is open to link an empty step to. */
@@ -154,36 +187,48 @@ export const DiagramStepCard = memo(function DiagramStepCard({
   const { t } = useTranslation();
   const labelId = useId();
   const locked = isLockedStep(step);
+  const [writing, setWriting] = useState(false);
+  const writable = !readOnly && !locked;
   const text = step.text.trim();
   const picture = stepPictureSource(step, assets);
-  const url = useStepPictureUrl(step, assets, style);
   const linked = linkedSourceOf(step);
   const sent = linked?.kind === 'references-step';
   const restyled = capturedStyleChange(step, style);
+  // Its layer order's constraints need a Review… (layer order D10, D14), which a Refresh would not
+  // settle: from saved data. One waiting for its creases to fold flat (D13) has nothing to review.
+  const attention =
+    !locked && linked?.kind === 'cp' && link !== 'missing'
+      ? layerOrderSummaryOf(linked)?.attention
+      : null;
+  const flagged = attention != null && attention.reason !== 'route-3d';
   const chip = capture
     ? t('panels:diagram.card.capturing', 'Capturing…')
-    : link === 'stale'
-      ? // A step sent from References is never refreshed: its sheet changed, that is all.
-        sent
-        ? t('panels:diagram.card.patternChanged', 'Pattern changed')
-        : needsPose(step)
-          ? // Folded part way in the simulator: only Pose captures it again (D19).
-            t('panels:diagram.card.stalePoseAgain', 'Out of date · Pose again')
-          : t('panels:diagram.card.stale', 'Out of date')
-      : link === 'missing'
-        ? linked?.kind === 'fold-step'
-          ? t('panels:diagram.fold.cardMissing', 'Step missing')
-          : t('panels:diagram.card.missing', 'Pattern missing')
-        : areaChanged && !locked
-          ? // Its area was moved, resized or re-anchored by hand: the Step pane's Update places it again (review fix 4).
-            t('panels:diagram.card.areaChanged', 'Area changed')
-          : restyled === 'light'
-            ? t('panels:diagram.card.lightingChanged', 'Lighting changed')
-            : restyled === 'style'
-              ? t('panels:diagram.card.styleChanged', 'Style changed')
-              : pageFit === 'text-cut'
-                ? t('panels:diagram.card.textCut', 'Text doesn’t fit')
-                : null;
+    : flagged
+      ? t('panels:diagram.card.needsAttention', 'Needs attention')
+      : link === 'stale'
+        ? // A step sent from References is never refreshed: its sheet changed, that is all.
+          sent
+          ? t('panels:diagram.card.patternChanged', 'Pattern changed')
+          : needsPose(step)
+            ? // Folded part way in the simulator: only Pose captures it again (D19).
+              t('panels:diagram.card.stalePoseAgain', 'Out of date · Pose again')
+            : t('panels:diagram.card.stale', 'Out of date')
+        : link === 'missing'
+          ? linked?.kind === 'fold-step'
+            ? t('panels:diagram.fold.cardMissing', 'Step missing')
+            : t('panels:diagram.card.missing', 'Pattern missing')
+          : areaChanged && !locked
+            ? // Its area was moved, resized or re-anchored by hand: the Step pane's Update places it again (review fix 4).
+              t('panels:diagram.card.areaChanged', 'Area changed')
+            : linkBroken
+              ? t('panels:diagram.card.linkBroken', 'Linked step deleted')
+              : restyled === 'light'
+                ? t('panels:diagram.card.lightingChanged', 'Lighting changed')
+                : restyled === 'style'
+                  ? t('panels:diagram.card.styleChanged', 'Style changed')
+                  : pageFit === 'text-cut'
+                    ? t('panels:diagram.card.textCut', 'Text doesn’t fit')
+                    : null;
   // A press must not take focus from the card's keys.
   const keepFocus = (event: { preventDefault: () => void }) => event.preventDefault();
 
@@ -191,10 +236,12 @@ export const DiagramStepCard = memo(function DiagramStepCard({
     <StepCard
       id={step.id}
       selected={selected}
+      several={several}
       tabStop={tabStop}
       position={position}
       total={total}
       dropTarget={dropTarget}
+      dragged={dragged}
       labelledBy={`${labelId}-number ${labelId}-kind${chip ? ` ${labelId}-chip` : ''}${enlargedFrom !== undefined ? ` ${labelId}-enlarged` : ''} ${labelId}-text`}
       title={t('panels:diagram.card.number', 'Step {{number}}', { number })}
       titleId={`${labelId}-number`}
@@ -208,7 +255,9 @@ export const DiagramStepCard = memo(function DiagramStepCard({
               <span id={`${labelId}-enlarged`}>
                 {enlargedFrom === null
                   ? t('panels:diagram.card.enlarged', 'Enlarged')
-                  : t('panels:diagram.card.enlargedFrom', 'Enlarged · {{number}}', { number: enlargedFrom })}
+                  : t('panels:diagram.card.enlargedFrom', 'Enlarged · {{number}}', {
+                      number: enlargedFrom,
+                    })}
               </span>
             </span>
           )}
@@ -218,7 +267,9 @@ export const DiagramStepCard = memo(function DiagramStepCard({
             </span>
           )}
           <StepCardBadge id={`${labelId}-kind`}>
-            {locked ? t('panels:diagram.card.badgeNewer', 'Newer') : stepKindLabel(step, picture, t)}
+            {locked
+              ? t('panels:diagram.card.badgeNewer', 'Newer')
+              : stepKindLabel(step, picture, t)}
           </StepCardBadge>
         </>
       }
@@ -226,6 +277,14 @@ export const DiagramStepCard = memo(function DiagramStepCard({
       verbs={
         !readOnly && (
           <>
+            {!locked && ownsPattern(step.source) && link !== 'missing' && (
+              <StepCardVerb
+                label={t('panels:diagram.actions.editPattern', 'Edit Pattern…')}
+                onPress={() => onEditPattern(step.id)}
+              >
+                <DrawPatternIcon size={14} />
+              </StepCardVerb>
+            )}
             {!locked && (picture !== null || linked !== null) && (
               <StepCardVerb
                 label={t('panels:diagram.actions.adjustPose', 'Adjust Pose')}
@@ -274,131 +333,213 @@ export const DiagramStepCard = memo(function DiagramStepCard({
       instruction={text === '' ? t('panels:diagram.card.noInstruction', 'No instruction') : text}
       instructionId={`${labelId}-text`}
       instructionEmpty={text === ''}
-      onSelect={onSelect}
+      onEditInstruction={writable ? () => setWriting(true) : undefined}
+      editInstructionHint={t('panels:diagram.card.editInstruction', 'Double-click to edit')}
+      instructionEditor={
+        writing && writable ? (
+          <DiagramCardInstruction step={step} onDone={() => setWriting(false)} />
+        ) : undefined
+      }
+      onPress={onPress}
       onOpen={onOpen}
     >
-      {picture ? (
-        // A newer build's step shows its picture as far as this build reads it (decision 2), badged Newer.
-        url && (
-          <DiagramPicturePreview
-            className={styles.picture}
-            src={url}
-            width={256}
-            height={256}
-            scale={1}
-            autoSize
-            settleMs={0}
-            vectorWhileLoading={false}
-          />
-        )
-      ) : locked ? (
-        <StepCardPlaceholder>
-          <Lock size={18} aria-hidden="true" />
-          {t('panels:diagram.card.locked', 'Made with a newer Ori Studio')}
-        </StepCardPlaceholder>
-      ) : linked ? (
-        <StepCardPlaceholder>{t('panels:diagram.card.notCaptured', 'Not captured yet')}</StepCardPlaceholder>
-      ) : (
-        <StepCardPlaceholder>
-          <ImagePlus size={18} aria-hidden="true" />
-          {t('panels:diagram.card.noPicture', 'No picture yet')}
-          {!readOnly && (
-            <span className={styles.shortcuts}>
+      <DiagramStepWell step={step} assets={assets} style={style}>
+        {!readOnly && (
+          <span className={styles.shortcuts}>
+            <Button
+              size="sm"
+              variant="secondary"
+              tabIndex={-1}
+              aria-hidden="true"
+              onMouseDown={keepFocus}
+              onClick={() => onUpload(step.id)}
+            >
+              <Upload size={13} aria-hidden="true" />
+              {t('panels:diagram.card.upload', 'Upload…')}
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              tabIndex={-1}
+              aria-hidden="true"
+              onMouseDown={keepFocus}
+              onClick={() => onDraw(step.id)}
+            >
+              <DrawPatternIcon size={13} />
+              {t('panels:diagram.card.draw', 'Draw…')}
+            </Button>
+            {patternOpen && (
               <Button
                 size="sm"
                 variant="secondary"
                 tabIndex={-1}
                 aria-hidden="true"
                 onMouseDown={keepFocus}
-                onClick={() => onUpload(step.id)}
+                onClick={(event) => {
+                  // The picker selects the step itself.
+                  event.stopPropagation();
+                  onLink(step.id);
+                }}
               >
-                <Upload size={13} aria-hidden="true" />
-                {t('panels:diagram.card.upload', 'Upload…')}
+                <Link2 size={13} aria-hidden="true" />
+                {t('panels:diagram.card.link', 'Link…')}
               </Button>
-              {patternOpen && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  tabIndex={-1}
-                  aria-hidden="true"
-                  onMouseDown={keepFocus}
-                  onClick={(event) => {
-                    // The picker selects the step itself.
-                    event.stopPropagation();
-                    onLink(step.id);
-                  }}
-                >
-                  <Link2 size={13} aria-hidden="true" />
-                  {t('panels:diagram.card.link', 'Link…')}
-                </Button>
-              )}
-              {!patternOpen && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  tabIndex={-1}
-                  aria-hidden="true"
-                  onMouseDown={keepFocus}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onGoToEdit();
-                  }}
-                >
-                  <PenTool size={13} aria-hidden="true" />
-                  {t('panels:diagram.card.goToEdit', 'Go to Edit')}
-                </Button>
-              )}
-              <DiagramImportMenu
-                from="card"
-                pointerOnly
+            )}
+            {!patternOpen && (
+              <Button
                 size="sm"
-                patternOpen={patternOpen}
-                foldSteps={foldSteps}
-                onChoose={(way) => onImport(step.id, way)}
-              />
+                variant="ghost"
+                tabIndex={-1}
+                aria-hidden="true"
+                onMouseDown={keepFocus}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onGoToEdit();
+                }}
+              >
+                <PenTool size={13} aria-hidden="true" />
+                {t('panels:diagram.card.goToEdit', 'Go to Edit')}
+              </Button>
+            )}
+            <DiagramImportMenu
+              from="card"
+              pointerOnly
+              size="sm"
+              patternOpen={patternOpen}
+              foldSteps={foldSteps}
+              onChoose={(way) => onImport(step.id, way)}
+            />
+          </span>
+        )}
+        {!readOnly && (
+          // Or no picture at all: the model turned over or round between two steps (D24).
+          <span className={styles.turnWays}>
+            <span className={styles.or}>{t('panels:diagram.card.orTurn', 'or a turn')}</span>
+            <span className={styles.shortcuts}>
+              <Button
+                size="sm"
+                variant="ghost"
+                tabIndex={-1}
+                aria-hidden="true"
+                onMouseDown={keepFocus}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onMakeTurn(step.id, 'turn-over');
+                }}
+              >
+                <RotateCcwSquare size={13} aria-hidden="true" />
+                {t('panels:diagram.card.turnOver', 'Turn over')}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                tabIndex={-1}
+                aria-hidden="true"
+                onMouseDown={keepFocus}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onMakeTurn(step.id, 'rotate');
+                }}
+              >
+                <RotateCw size={13} aria-hidden="true" />
+                {t('panels:diagram.card.rotate', 'Rotate')}
+              </Button>
             </span>
-          )}
-          {!readOnly && (
-            // Or no picture at all: the model turned over or round between two steps (D24).
-            <span className={styles.turnWays}>
-              <span className={styles.or}>{t('panels:diagram.card.orTurn', 'or a turn')}</span>
-              <span className={styles.shortcuts}>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  tabIndex={-1}
-                  aria-hidden="true"
-                  onMouseDown={keepFocus}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onMakeTurn(step.id, 'turn-over');
-                  }}
-                >
-                  <RotateCcwSquare size={13} aria-hidden="true" />
-                  {t('panels:diagram.card.turnOver', 'Turn over')}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  tabIndex={-1}
-                  aria-hidden="true"
-                  onMouseDown={keepFocus}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onMakeTurn(step.id, 'rotate');
-                  }}
-                >
-                  <RotateCw size={13} aria-hidden="true" />
-                  {t('panels:diagram.card.rotate', 'Rotate')}
-                </Button>
-              </span>
-            </span>
-          )}
-        </StepCardPlaceholder>
-      )}
+          </span>
+        )}
+      </DiagramStepWell>
     </StepCard>
   );
 });
+
+/** A step's instruction being written on its card: the panes' field (`useStepInstruction`), where the text was. */
+function DiagramCardInstruction({ step, onDone }: { step: DiagramStep; onDone: () => void }) {
+  const { link, look } = useStepInstruction(step, 'card');
+  // As it opens, with the caret after what is there: a double-click, then type.
+  const open = useCallback((element: HTMLTextAreaElement | null) => {
+    if (!element) return;
+    element.focus({ preventScroll: true });
+    element.setSelectionRange(element.value.length, element.value.length);
+  }, []);
+  return (
+    <StepCardInstructionEditor onDone={onDone}>
+      <DiagramStepLinkField {...look} link={link} lines="many" bare fieldRef={open} />
+    </StepCardInstructionEditor>
+  );
+}
+
+/**
+ * A step card's well: its picture, or what stands in for one — a newer build's
+ * lock, a link not captured yet, or an empty step's "No picture yet" and the
+ * ways to give it one (`children`, an empty step's alone). The picture a drag
+ * of the card carries draws the same well, without them.
+ */
+function DiagramStepWell({
+  step,
+  assets,
+  style,
+  children,
+}: {
+  step: DiagramStep;
+  assets: Readonly<Record<string, DiagramAsset>>;
+  style: DiagramStyle;
+  children?: ReactNode;
+}) {
+  const { t } = useTranslation();
+  if (stepPictureSource(step, assets)) {
+    // A newer build's step shows its picture as far as this build reads it (decision 2), badged Newer.
+    return <DiagramStepPicture step={step} assets={assets} style={style} />;
+  }
+  if (isLockedStep(step)) {
+    return (
+      <StepCardPlaceholder>
+        <Lock size={18} aria-hidden="true" />
+        {t('panels:diagram.card.locked', 'Made with a newer Ori Studio')}
+      </StepCardPlaceholder>
+    );
+  }
+  if (linkedSourceOf(step)) {
+    return (
+      <StepCardPlaceholder>
+        {t('panels:diagram.card.notCaptured', 'Not captured yet')}
+      </StepCardPlaceholder>
+    );
+  }
+  return (
+    <StepCardPlaceholder>
+      <ImagePlus size={18} aria-hidden="true" />
+      {t('panels:diagram.card.noPicture', 'No picture yet')}
+      {children}
+    </StepCardPlaceholder>
+  );
+}
+
+/** A step's picture, painted in the diagram's pens: what a card's well shows. */
+function DiagramStepPicture({
+  step,
+  assets,
+  style,
+}: {
+  step: DiagramStep;
+  assets: Readonly<Record<string, DiagramAsset>>;
+  style: DiagramStyle;
+}) {
+  const url = useStepPictureUrl(step, assets, style);
+  return (
+    url && (
+      <DiagramPicturePreview
+        className={styles.picture}
+        src={url}
+        width={256}
+        height={256}
+        scale={1}
+        autoSize
+        settleMs={0}
+        vectorWhileLoading={false}
+      />
+    )
+  );
+}
 
 /**
  * A turn between two steps, in the Diagram's Steps grid (D24): the shared turn
@@ -409,12 +550,14 @@ export const DiagramTurnCard = memo(function DiagramTurnCard({
   between,
   style,
   selected,
+  several,
   tabStop,
   position,
   total,
   dropTarget,
+  dragged,
   readOnly,
-  onSelect,
+  onPress,
   onDelete,
 }: {
   turn: DiagramTurn;
@@ -423,36 +566,78 @@ export const DiagramTurnCard = memo(function DiagramTurnCard({
   /** The pens the glyph is drawn in, as a page draws it. */
   style: DiagramStyle;
   selected: boolean;
+  /** Several cards are selected: a selected one shows no corner verbs. */
+  several: boolean;
   tabStop: boolean;
   /** Its place among the grid's entries and how many there are, for a grid that mounts only some. */
   position?: number;
   total?: number;
   /** A picture dragged over the grid would land here: a new step after the turn. */
   dropTarget: boolean;
+  /** It is among the cards being dragged to move them. */
+  dragged?: boolean;
   readOnly: boolean;
-  onSelect: (id: string) => void;
+  /** A press on the card, with its modifiers. */
+  onPress: (id: string, press: ListPress) => void;
   onDelete: (id: string) => void;
 }) {
-  const locked = isLockedTurn(turn);
-  const glyph = useMemo(() => {
-    const svg = locked ? null : turnGlyphSvg(turn, style);
-    return svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` : null;
-  }, [turn, style, locked]);
   return (
     <TurnCard
       turn={turn}
       between={between}
-      glyph={glyph}
+      glyph={useDiagramTurnGlyph(turn, style)}
       selected={selected}
+      several={several}
       tabStop={tabStop}
       position={position}
       total={total}
       dropTarget={dropTarget}
-      onSelect={onSelect}
+      dragged={dragged}
+      onPress={onPress}
       onDelete={readOnly ? undefined : onDelete}
     />
   );
 });
+
+/** A turn's glyph as the diagram's pages print it, in its pens, for an image; null for a newer build's. */
+function useDiagramTurnGlyph(turn: DiagramTurn, style: DiagramStyle): string | null {
+  const locked = isLockedTurn(turn);
+  return useMemo(() => {
+    const svg = locked ? null : turnGlyphSvg(turn, style);
+    return svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` : null;
+  }, [turn, style, locked]);
+}
+
+/** A turn card's well, its glyph in the diagram's pens: what a drag of the card carries. */
+function DiagramTurnWell({ turn, style }: { turn: DiagramTurn; style: DiagramStyle }) {
+  return <TurnCardGlyph turn={turn} glyph={useDiagramTurnGlyph(turn, style)} />;
+}
+
+/**
+ * The picture a drag of a Diagram card carries (`StepsGrid`'s `drag`): its
+ * header's words and its well, drawn from the entry as its card draws them —
+ * a step's number and picture, or a turn's name and glyph.
+ */
+export function diagramDragFace(
+  slot: StepSlot<DiagramStep, DiagramTurn>,
+  assets: Readonly<Record<string, DiagramAsset>>,
+  style: DiagramStyle,
+  t: TFunction
+): StepDragFace {
+  if (slot.kind === 'turn') {
+    return {
+      title: turnCardWords(slot.entry, t).title,
+      // As its card shows it: a glyph as a page prints it, on the paper's white.
+      paper: !isLockedTurn(slot.entry),
+      well: <DiagramTurnWell turn={slot.entry} style={style} />,
+    };
+  }
+  return {
+    title: t('panels:diagram.card.number', 'Step {{number}}', { number: slot.number }),
+    paper: stepPictureSource(slot.entry, assets) !== null,
+    well: <DiagramStepWell step={slot.entry} assets={assets} style={style} />,
+  };
+}
 
 /**
  * What the step is, for its badge: where a linked step comes from and how it
@@ -460,14 +645,24 @@ export const DiagramTurnCard = memo(function DiagramTurnCard({
  */
 function stepKindLabel(step: DiagramStep, picture: StepPictureSource | null, t: TFunction): string {
   if (step.importStatus === 'pending') return t('panels:diagram.card.badgePending', 'Fold pending');
-  if (step.importStatus === 'failed') return t('panels:diagram.card.badgeFailed', 'Fold unavailable');
-  if (step.source?.kind === 'references-step') return t('panels:diagram.card.badgeReferences', 'References');
+  if (step.importStatus === 'failed')
+    return t('panels:diagram.card.badgeFailed', 'Fold unavailable');
+  if (step.source?.kind === 'references-step')
+    return t('panels:diagram.card.badgeReferences', 'References');
   if (step.source?.kind === 'fold-step') {
     // Where it comes from, by its link's descriptor, and how it shows it.
     const origin = DIAGRAM_LINKS['fold-step'].originLabel(t);
-    return step.source.render.mode === 'crease-pattern'
-      ? t('panels:diagram.fold.badgeCreasePattern', '{{origin}} · Crease pattern', { origin })
-      : t('panels:diagram.fold.badgeFolded', '{{origin}} · Folded', { origin });
+    switch (step.source.render.mode) {
+      case 'crease-pattern':
+        return t('panels:diagram.fold.badgeCreasePattern', '{{origin}} · Crease pattern', {
+          origin,
+        });
+      case 'folded-3d':
+        // As a linked pattern's 3D picture is named.
+        return t('panels:diagram.fold.badgeFolded3d', '{{origin}} · Folded · 3D', { origin });
+      default:
+        return t('panels:diagram.fold.badgeFolded', '{{origin}} · Folded', { origin });
+    }
   }
   if (step.source?.kind === 'cp') {
     switch (step.source.render.mode) {

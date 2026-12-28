@@ -13,10 +13,31 @@
 //!   `cp-jump` op it returns *by replaying it* ([`jump::land`], what
 //!   `Bridge::apply` does with every stored `cp-jump`), so a step is
 //!   committed exactly as every later replay will land it.
+//!   With several orders, a held import can instead open onto the Layer
+//!   order dialog (`implementation-plans/layer-order-dialog.md`, row H10):
+//!   the dialog analyses the stored pattern as Edit folds it, its faces
+//!   matched with the import's one for one
+//!   (`oristudio_fold::steer::ImportedFaces`), and the order its Apply chose
+//!   comes back as the import's seeds and lands as a pick's does.
 //! - **Start from Edit's folded figure** ([`figure`]): the kernel's folded
 //!   paper scene — what Edit's folded figure exposes on the web — gives the
 //!   faces on the sheet and Oriedita's stacking, which decide the order.
-//! - **Send to Edit and the FOLD export** ([`export`]): `fold_cp_to_model`
+//! - **Adjust order** ([`reorder`]): the Layer order dialog opened on a
+//!   held state's own crease pattern, its faces matched with the state's
+//!   across its flat creases, and the `adjust-order` step Apply lands — the
+//!   state's paper as it is, with the order chosen — replayed as it is
+//!   stored (`implementation-plans/fold-adjust-order.md`).
+//! - **Collapse** ([`collapse`]): a held state's own crease pattern with some
+//!   of its creases' letters changed, imported after it and held as an
+//!   import is, so its ‹ n of m › is an import's; the `collapse` step stores
+//!   the stretches it changed and the order, and is derived from its parent
+//!   again on every replay (`implementation-plans/fold-collapse-existing-creases.md`).
+//! - **Edit layer order…** ([`collapse_order`]): the Layer order dialog opened
+//!   on a held Collapse's paper, the state the order on screen lands matched
+//!   as Adjust order matches one, nothing held; Apply comes back as the
+//!   Collapse's op for the order chosen, landed nowhere
+//!   (`implementation-plans/fold-order-constraints.md`).
+//! - **Send to Edit and the FOLD export** ([`export`]): `fold_cp_to_edit_model`
 //!   through the kernel's FOLD writer, as Edit opens it; and a path's states
 //!   as one FOLD file (`oristudio_fold::fold_file`).
 //!
@@ -37,6 +58,12 @@
 //!   sheet-point witness, as FOLD `faceOrders` triples
 //!   ([`oristudio_fold::WitnessOrder`]).
 //! - **`origin`** is a closed enum, never a file name ([`CpOrigin`]).
+//! - **`turnDeg`**, when the Layer order dialog's Rotate turned the import:
+//!   how far its view turns from the step it lands after.
+//! - **`heldAt`**, when the pattern landed on the flat sheet holding a spot
+//!   picked in Edit (`implementation-plans/hold-still-face.md`, build
+//!   decision 12): that point in the sheet frame, whose face every replay
+//!   holds still in place of the face under the sheet's middle.
 //!
 //! A stored `cp-jump` lands only when its pattern still imports after its
 //! parent and its witnesses still decide one order; otherwise it is refused
@@ -46,18 +73,23 @@
 //! only a caller's mistake, or a defect, throws ([`IoCallError`]).
 
 pub mod bindings;
+pub mod collapse;
+pub mod collapse_order;
 pub mod export;
 pub mod figure;
 pub mod imports;
 pub mod jump;
 pub mod kernel;
+pub mod reorder;
 pub mod wire;
 
-pub use export::{export_fold, send_to_edit, send_to_edit_text};
+pub use export::{export_fold, send_spatial_to_edit, send_to_edit, send_to_edit_text};
 pub use figure::{EditFigure, import_figure, read_figure};
-pub use imports::{Imports, starting_sheet};
+pub use imports::{Imports, SEARCH_3D_BUDGET_MS, starting_sheet};
 pub use jump::land;
 pub use wire::{
-    AdoptedPaper, ComponentCount, CpFile, CpFormat, CpJump, CpOrigin, Exported, FigureGap,
-    IoCallError, IoRefusal, JumpOp, Landed, Limits, Opened, SheetFound, StoredField, Target,
+    AdjustOrder, AdoptedPaper, CarriedOrders, Collapse, ComponentCount, CpFile, CpFormat, CpJump,
+    CpOrigin, Exported, FigureGap, HeldMove, IoCallError, IoRefusal, JumpOp, Landed, LayerHold,
+    LayerOpening, Limits, Opened, OpenedHeld, OpenedSpatial, ReorderOp, Reordered, SentFolded,
+    SentToEdit, SheetFound, StoredField, Target,
 };

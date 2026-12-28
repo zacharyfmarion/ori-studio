@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { flushPendingEdits, registerPendingEditFlush, resetPendingEditsForTests } from './pendingEdits';
+import {
+  flushPendingEdits,
+  registerPendingEditFlush,
+  resetPendingEditsForTests,
+} from './pendingEdits';
 
 afterEach(resetPendingEditsForTests);
 

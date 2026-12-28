@@ -2,7 +2,11 @@ import { useCallback, useMemo } from 'react';
 import { isLockedStep, type FoldStep, type SheetPoint } from '../document/foldSequenceDocument';
 import type { FoldPaneSpreadMap } from './foldPaneSpreadMap';
 import type { FoldSessionSnapshot } from '../session/foldSessionState';
-import { useFoldNode, useFoldSessionState, type FoldSessionSurface } from '../session/useFoldSession';
+import {
+  useFoldNode,
+  useFoldSessionState,
+  type FoldSessionSurface,
+} from '../session/useFoldSession';
 import { useFoldStateFrames } from '../sequence/useFoldStateFrames';
 import { foldStepLetters, type FoldLetteredReference } from './foldStepLetters';
 import type { FoldStateView } from './useFoldStateView';
@@ -29,7 +33,9 @@ export function useFoldStepLetters(
   const { cursorId, scene } = view;
   const selectStep = useCallback(
     (snapshot: FoldSessionSnapshot) =>
-      cursorId === null ? null : (snapshot.sequence?.steps.find((step) => step.id === cursorId) ?? null),
+      cursorId === null
+        ? null
+        : (snapshot.sequence?.steps.find((step) => step.id === cursorId) ?? null),
     [cursorId]
   );
   const node = useFoldSessionState(selectStep);

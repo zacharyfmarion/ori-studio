@@ -74,9 +74,9 @@ function mount(editingId: string | null) {
 }
 
 const opacitySlider = () =>
-  [...(host?.querySelectorAll<HTMLInputElement>('.cp-properties-panel input[type="range"]') ?? [])].find(
-    (input) => input.getAttribute('aria-label') === 'Opacity'
-  );
+  [
+    ...(host?.querySelectorAll<HTMLInputElement>('.cp-properties-panel input[type="range"]') ?? []),
+  ].find((input) => input.getAttribute('aria-label') === 'Opacity');
 
 /** A pointer drag of the range thumb: `input` per move, one `change` on release. */
 function dragSlider(input: HTMLInputElement, value: number): void {

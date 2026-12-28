@@ -256,7 +256,9 @@ export function describePlannerStep(
   // at once. Its letters carry on from the first's, as they do on the card.
   if (step.also) {
     const corner =
-      witness.axiom === 4 ? perpendicularMotion(sequence, unitFrame(sequence), step, witness) : null;
+      witness.axiom === 4
+        ? perpendicularMotion(sequence, unitFrame(sequence), step, witness)
+        : null;
     const clause = witnessClause(
       t,
       sequence,
@@ -273,7 +275,9 @@ export function describePlannerStep(
   const twinWitness = twinStep ? chosenWitness(twinStep) : null;
   if (twinStep && twinWitness) {
     const corner =
-      witness.axiom === 4 ? perpendicularMotion(sequence, unitFrame(sequence), step, witness) : null;
+      witness.axiom === 4
+        ? perpendicularMotion(sequence, unitFrame(sequence), step, witness)
+        : null;
     const letters = alsoLetters(witness.inputs, !!corner && !corner.ontoItself, twinWitness.inputs);
     const first = inputLetters(witness.inputs);
     const paired = twinSentence(
@@ -317,9 +321,13 @@ export function describePlannerStep(
   // crease inherits it, and says that instead — the error does not go away
   // by being inherited.
   if (step.approximation !== undefined) {
-    sentence = `${sentence} ${t('panels:references.planStep.approximate', 'Approximate — this construction is off by {{pct}}% of the sheet.', {
-      pct: percentOfSheet(step.approximation),
-    })}`;
+    sentence = `${sentence} ${t(
+      'panels:references.planStep.approximate',
+      'Approximate — this construction is off by {{pct}}% of the sheet.',
+      {
+        pct: percentOfSheet(step.approximation),
+      }
+    )}`;
   } else if (!step.exact) {
     sentence = `${sentence} ${t('panels:references.planStep.inherited', 'Sighted from an approximate crease, so only as exact as that is.')}`;
   }
@@ -389,8 +397,7 @@ function twinSentence(
   // centre line — is one instruction with "both sides" in it, not "A onto
   // B and A onto B".
   const same =
-    first.byInput.length === second.byInput.length &&
-    first.byInput.every((_, i) => a(i) === c(i));
+    first.byInput.length === second.byInput.length && first.byInput.every((_, i) => a(i) === c(i));
   if (same && (witness.axiom === 2 || witness.axiom === 3)) {
     return t('panels:references.planStep.twinBothSides', 'Fold {{a}} onto {{b}} on both sides.', {
       a: a(0),
@@ -463,16 +470,21 @@ function witnessClause(
       // to the sheet's edge is the edge folded onto itself through the mark,
       // which is how a diagram says it, and the card shows the whole edge.
       const corner = perpendicularMotion(sequence, unitFrame(sequence), step, witness);
-      sentence = corner && !corner.ontoItself
-        ? t(
-            'panels:references.planStep.axiom4Corner',
-            'Fold through {{p}}, bringing {{q}} onto {{a}}.',
-            { p: name(0), q: letters.nextPoint, a: name(corner.lineAt) }
-          )
-        : t('panels:references.planStep.axiom4', 'Fold through {{a}}, folding {{b}} onto itself.', {
-            a: name(0),
-            b: name(1),
-          });
+      sentence =
+        corner && !corner.ontoItself
+          ? t(
+              'panels:references.planStep.axiom4Corner',
+              'Fold through {{p}}, bringing {{q}} onto {{a}}.',
+              { p: name(0), q: letters.nextPoint, a: name(corner.lineAt) }
+            )
+          : t(
+              'panels:references.planStep.axiom4',
+              'Fold through {{a}}, folding {{b}} onto itself.',
+              {
+                a: name(0),
+                b: name(1),
+              }
+            );
       break;
     }
     case 5:
@@ -487,11 +499,11 @@ function witnessClause(
             'Fold through {{a}}, bringing {{c}} onto {{b}}.',
             { a: name(0), b: name(1), c: name(2) }
           )
-        : t(
-            'panels:references.planStep.axiom5',
-            'Fold through {{a}}, bringing {{b}} onto {{c}}.',
-            { a: name(0), b: name(1), c: name(2) }
-          );
+        : t('panels:references.planStep.axiom5', 'Fold through {{a}}, bringing {{b}} onto {{c}}.', {
+            a: name(0),
+            b: name(1),
+            c: name(2),
+          });
       break;
     case 6: {
       // `[p1, m1, p2, m2]`, each pair the way round the picture swings it.
@@ -563,10 +575,14 @@ export function describeGridStep(t: TFunction, grid: PrecreaseGridStep): string 
   // spacing: one cell of the grid apart.
   const pleat =
     grid.cells !== null
-      ? t('panels:references.planStep.gridPleatInto', 'Pleat the sheet into {{fraction}} {{direction}}', {
-          fraction: ordinal(grid.cells),
-          direction,
-        })
+      ? t(
+          'panels:references.planStep.gridPleatInto',
+          'Pleat the sheet into {{fraction}} {{direction}}',
+          {
+            fraction: ordinal(grid.cells),
+            direction,
+          }
+        )
       : t(
           'panels:references.planStep.gridPleatSpaced',
           'Pleat the sheet {{direction}}, one {{cell}} of the sheet apart',
@@ -681,7 +697,8 @@ function describeGridBands(
     level,
     direction,
     where,
-    defaultValue_one: 'Add the {{level}} {{direction}} {{where}}: {{count}} line, creased as shown.',
+    defaultValue_one:
+      'Add the {{level}} {{direction}} {{where}}: {{count}} line, creased as shown.',
     defaultValue_other:
       'Add the {{level}} {{direction}} {{where}}: {{count}} lines, creased as shown.',
   });

@@ -17,7 +17,15 @@ const near = (actual: readonly [number, number] | undefined, expected: [number, 
 function bookWithMark(): FoldScene {
   return {
     ...bookScene(),
-    crease_marks: [{ from: { x: 0.75, y: 0.4 }, to: { x: 0.75, y: 0.6 }, letter: 'valley', made_at: 2, pieces: [] }],
+    crease_marks: [
+      {
+        from: { x: 0.75, y: 0.4 },
+        to: { x: 0.75, y: 0.6 },
+        letter: 'valley',
+        made_at: 2,
+        pieces: [],
+      },
+    ],
   };
 }
 

@@ -50,7 +50,9 @@ const unfit = (pages: PreparedDiagramPages): PreparedDiagramPages => ({
   ...pages,
   layout: {
     ...pages.layout,
-    pages: pages.layout.pages.map((page, index) => (index === 0 ? { ...page, packing: { ...page.packing!, fits: false } } : page)),
+    pages: pages.layout.pages.map((page, index) =>
+      index === 0 ? { ...page, packing: { ...page.packing!, fits: false } } : page
+    ),
   },
 });
 
@@ -58,7 +60,9 @@ describe('DiagramPageOverflowNotice', () => {
   it('says nothing of a step past its place, which the page shows, and offers no Re-pack Page for it', () => {
     const { overflowing, pages } = overflowingDiagram(subsetter);
     // Step 3's caption prints past its box, drawn whole.
-    expect(pastItsBox(pages.layout.pages[0]!.cells.find((cell) => cell.stepId === 's2')!)).toBe('caption');
+    expect(pastItsBox(pages.layout.pages[0]!.cells.find((cell) => cell.stepId === 's2')!)).toBe(
+      'caption'
+    );
     act(() => state().installDiagram({ document: overflowing, readOnly: false, raw: {} }));
     render(pages);
     expect(host.textContent).toBe('');

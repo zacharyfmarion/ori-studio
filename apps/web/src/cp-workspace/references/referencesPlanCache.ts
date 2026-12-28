@@ -88,10 +88,7 @@ export interface ReferencesPlanCacheKey {
 
 /** Why a cached plan was not the one wanted — or that it was. */
 export type ReferencesPlanCacheOutcome =
-  | 'hit'
-  | 'planner_changed'
-  | 'settings_changed'
-  | 'sheet_changed';
+  'hit' | 'planner_changed' | 'settings_changed' | 'sheet_changed';
 
 /** One planned sheet, as the cache keeps it. Its geometry in model space is not kept: it is derived. */
 export interface ReferencesCachedPlan {
@@ -230,10 +227,12 @@ export function referencesPlanCacheKey(
  * where needed" says nothing without a grid, so with the grid off a plan made
  * under either value of it is the plan wanted.
  */
-export function samePlanSettings(made: ReferencesPlanSettings, wanted: ReferencesPlanSettings): boolean {
+export function samePlanSettings(
+  made: ReferencesPlanSettings,
+  wanted: ReferencesPlanSettings
+): boolean {
   return REFERENCES_PLAN_SETTING_KEYS.every(
-    (key) =>
-      made[key] === wanted[key] || (key === 'gridWhereNeeded' && !wanted.precreaseGrid)
+    (key) => made[key] === wanted[key] || (key === 'gridWhereNeeded' && !wanted.precreaseGrid)
   );
 }
 
@@ -272,7 +271,9 @@ function trimStep(step: PrecreaseStep): PrecreaseStep {
   if (step.chosen === null) return step.witnesses.length === 0 ? step : { ...step, witnesses: [] };
   const chosen = step.witnesses[step.chosen];
   if (step.witnesses.length === 1 && step.chosen === 0) return step;
-  return chosen ? { ...step, witnesses: [chosen], chosen: 0 } : { ...step, witnesses: [], chosen: null };
+  return chosen
+    ? { ...step, witnesses: [chosen], chosen: 0 }
+    : { ...step, witnesses: [], chosen: null };
 }
 
 /**
@@ -408,7 +409,9 @@ function isStep(value: unknown): boolean {
     isArray(value.missing_marks) &&
     (value.ways === undefined ||
       (isArray(value.ways) &&
-        value.ways.every((way) => isRecord(way) && isWitness(way.witness) && typeof way.kind === 'string')))
+        value.ways.every(
+          (way) => isRecord(way) && isWitness(way.witness) && typeof way.kind === 'string'
+        )))
   );
 }
 

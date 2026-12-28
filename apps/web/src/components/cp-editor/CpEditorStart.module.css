@@ -1,0 +1,14 @@
+/* What the crease pattern editor's window shows with no pattern in it (CpEditorStart.tsx). */
+.start {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: center;
+  gap: var(--space-4);
+  width: min(420px, 100% - 2 * var(--space-4));
+  margin: auto;
+}
+
+.start > :not(:last-child) {
+  justify-self: stretch;
+}

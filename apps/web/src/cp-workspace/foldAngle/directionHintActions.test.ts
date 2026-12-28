@@ -79,9 +79,9 @@ describe('summariseDirectionHints', () => {
     );
     // The case that matters: decided creases in the selection are skipped, and
     // the readout must say so rather than implying all seven were hinted.
-    expect(
-      describeDirectionHintAffected(t, summariseDirectionHints(['Mountain', null], 5))
-    ).toBe('2 of 7 selected lines');
+    expect(describeDirectionHintAffected(t, summariseDirectionHints(['Mountain', null], 5))).toBe(
+      '2 of 7 selected lines'
+    );
   });
 
   it('offers mountain, valley and clear, in that order', () => {

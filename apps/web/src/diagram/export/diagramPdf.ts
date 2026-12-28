@@ -93,7 +93,10 @@ export function composeEveryPage(
         },
       }).svg
   );
-  return { pages, usage: new Map([...usage].map(([face, characters]) => [face, [...characters].join('')])) };
+  return {
+    pages,
+    usage: new Map([...usage].map(([face, characters]) => [face, [...characters].join('')])),
+  };
 }
 
 /** What the writer is handed: the composed pages, and one subset per face they set. */
@@ -112,7 +115,8 @@ export function diagramPdfInput(
     const face = parseFontFaceId(id);
     const font = face ? fonts.font(face.key, face.weight) : null;
     const characters = usage.get(id) ?? '';
-    if (font && characters !== '') subsets.push(subsetter.subset(`${id}-${font.tier}`, font.bytes, characters));
+    if (font && characters !== '')
+      subsets.push(subsetter.subset(`${id}-${font.tier}`, font.bytes, characters));
   }
   return {
     pages,
@@ -122,7 +126,9 @@ export function diagramPdfInput(
       trimWidthMm: layout.paper.widthMm,
       trimHeightMm: layout.paper.heightMm,
       artBleedMm: bleedMm,
-      ...(mode === 'print-shop' ? { printShop: { bleedMm: PRINT_SHOP_BLEED_MM, slugMm: PRINT_SHOP_SLUG_MM } } : {}),
+      ...(mode === 'print-shop'
+        ? { printShop: { bleedMm: PRINT_SHOP_BLEED_MM, slugMm: PRINT_SHOP_SLUG_MM } }
+        : {}),
       ...(document.title.trim() === '' ? {} : { title: document.title.trim() }),
     },
   };

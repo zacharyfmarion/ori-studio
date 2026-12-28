@@ -125,7 +125,8 @@ export function diagnosticHudStatusForEntries(
     undecided: undecidedCount,
     unexamined: unexaminedCount,
   } = countCpDiagnostics(entries);
-  const detail = entries.length === 1 && entries[0] ? cpDiagnosticEntryMessage(t, entries[0]) : null;
+  const detail =
+    entries.length === 1 && entries[0] ? cpDiagnosticEntryMessage(t, entries[0]) : null;
 
   if (errorCount > 0) {
     const errors =

@@ -27,7 +27,11 @@ const FOLD: FoldScene = {
   reach: 0.5,
 };
 
-const point = (at: [number, number]): StepDiagramPrimitive => ({ kind: 'point', at, style: 'normal' });
+const point = (at: [number, number]): StepDiagramPrimitive => ({
+  kind: 'point',
+  at,
+  style: 'normal',
+});
 const label = (at: [number, number]): StepDiagramPrimitive => ({
   kind: 'label',
   at,
@@ -91,7 +95,7 @@ describe('symbolFlaps', () => {
     expect(symbolFlaps(point([0.5, 0.25]), twin)).toEqual([1]);
   });
 
-  it('names both flaps for a mark where a twin\'s halves overlap', () => {
+  it("names both flaps for a mark where a twin's halves overlap", () => {
     // The top half and the right half: the top-right quarter rides both.
     const crossing: FoldScene = {
       ...FOLD,

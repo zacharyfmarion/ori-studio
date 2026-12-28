@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  FOLD_WITH_LAYER_ORDER_SHORTCUT_ID,
   SHORTCUT_DEFINITIONS,
   classifyReservedKey,
   getShortcutRegistryDiagnostics,
@@ -31,6 +32,14 @@ function boundDefinitions(): ShortcutDefinition[] {
  * is what makes them safe — the chord still lands on something visible.
  */
 const ROUTED_CHORD_EXCEPTIONS = new Set(['cp.action.folding-estimate', 'cp.action.fold']);
+
+/**
+ * Edit's own verbs in the crease-pattern executor's `cp.action.` space that
+ * are no tool at all, so the catalog has no entry to be `ready`:
+ * `handleCpShortcutAction` runs them before looking an id up as a tool. Fold
+ * with layer order… (row H5) holds Shift+G this way.
+ */
+const EDIT_VERB_CHORD_EXCEPTIONS = new Set<string>([FOLD_WITH_LAYER_ORDER_SHORTCUT_ID]);
 
 /**
  * Shipped defaults whose chord the browser takes before the page sees it, so the
@@ -84,8 +93,11 @@ describe('shortcut registry invariants', () => {
     const notReady = boundDefinitions()
       .filter((definition) => definition.scope === 'crease-pattern')
       .filter((definition) => !ROUTED_CHORD_EXCEPTIONS.has(definition.id))
+      .filter((definition) => !EDIT_VERB_CHORD_EXCEPTIONS.has(definition.id))
       .filter((definition) => actionById.get(definition.id)?.uiStatus !== 'ready')
-      .map((definition) => `${definition.id}=${definition.defaultChords.map(keyChordId).join(',')}`);
+      .map(
+        (definition) => `${definition.id}=${definition.defaultChords.map(keyChordId).join(',')}`
+      );
 
     expect(notReady).toEqual([]);
   });
@@ -111,7 +123,9 @@ describe('shortcut registry invariants', () => {
     const boundButHidden = boundDefinitions()
       .filter((definition) => hiddenIds.has(definition.id))
       .filter((definition) => !ROUTED_CHORD_EXCEPTIONS.has(definition.id))
-      .map((definition) => `${definition.id}=${definition.defaultChords.map(keyChordId).join(',')}`);
+      .map(
+        (definition) => `${definition.id}=${definition.defaultChords.map(keyChordId).join(',')}`
+      );
 
     expect(boundButHidden).toEqual([]);
   });
@@ -159,6 +173,7 @@ const EXPECTED_SINGLE_KEY_LAYOUT: ReadonlyArray<[chord: string, actionId: string
   ['x', 'cp.action.crease-make-mv'],
   // Fold
   ['g', 'cp.action.folding-estimate'],
+  ['shift+g', FOLD_WITH_LAYER_ORDER_SHORTCUT_ID],
 ];
 
 describe('adopted single-key layout', () => {
@@ -217,9 +232,10 @@ describe('adopted single-key layout', () => {
       ).flatMap((d) => d.defaultChords.map(keyChordId))
     );
     const collisions = SHORTCUT_DEFINITIONS.filter((d) => d.scope === 'references').flatMap((d) =>
-      d.defaultChords.map(keyChordId).filter((chord) => alwaysPresent.has(chord)).map(
-        (chord) => `${d.id}=${chord}`
-      )
+      d.defaultChords
+        .map(keyChordId)
+        .filter((chord) => alwaysPresent.has(chord))
+        .map((chord) => `${d.id}=${chord}`)
     );
     // The one exception, asked for by name (Zach, 2026-09-16): Space plays a
     // step's fold, as it plays the simulator's. The crease-pattern binding it
@@ -312,7 +328,7 @@ describe('adopted single-key layout', () => {
     // with a test to update. The conflict rules read this: a verb in here is
     // transparent when something else wants its chord, and one outside it is an
     // ordinary blocker the user may evict. Membership mirrors the arms of
-    // `CreasePatternPanel`'s viewport switch that can answer `false`.
+    // `handleCpViewportShortcut` that can answer `false` in Edit.
     const declining = SHORTCUT_DEFINITIONS.filter((definition) =>
       shortcutMayDecline(definition.id)
     ).map((definition) => definition.id);

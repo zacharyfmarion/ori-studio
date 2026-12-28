@@ -34,7 +34,11 @@ import type { BpFlapFootprint } from '../lib/bpFlapReshape';
  */
 
 export interface BpPackingDragRequestActions {
-  moveFlap: (id: number, loc: BpPackingDragBackendUpdate['loc'], dragging: boolean) => Promise<unknown>;
+  moveFlap: (
+    id: number,
+    loc: BpPackingDragBackendUpdate['loc'],
+    dragging: boolean
+  ) => Promise<unknown>;
   moveFlaps: (
     ids: number[],
     loc: BpPackingDragBackendUpdate['loc'],
@@ -92,9 +96,14 @@ export function useBpPackingDragRequests(
   const reshapeFlap = useEventCallback(actions.reshapeFlap);
 
   /** Chain onto whatever is in flight, so answers cannot arrive out of order. */
-  const chain = <T,>(channel: RequestChannel<T>, run: () => Promise<unknown>) => {
+  const chain = <T>(channel: RequestChannel<T>, run: () => Promise<unknown>) => {
     const queued = channel.queue;
-    const next = queued ? queued.then(() => run(), () => run()) : run();
+    const next = queued
+      ? queued.then(
+          () => run(),
+          () => run()
+        )
+      : run();
     const guarded = next.then(
       () => undefined,
       () => undefined
@@ -105,16 +114,19 @@ export function useBpPackingDragRequests(
     });
   };
 
-  const sendFlap = useCallback((update: BpPackingDragBackendUpdate, dragging: boolean) => {
-    if (update.ids.length === 0) return;
-    const channel = flap.current;
-    channel.sent = update;
-    chain(channel, () => {
-      if (update.ids.length > 1) return moveFlaps(update.ids, update.loc, dragging);
-      const id = update.ids[0];
-      return id === undefined ? Promise.resolve() : moveFlap(id, update.loc, dragging);
-    });
-  }, [moveFlap, moveFlaps]);
+  const sendFlap = useCallback(
+    (update: BpPackingDragBackendUpdate, dragging: boolean) => {
+      if (update.ids.length === 0) return;
+      const channel = flap.current;
+      channel.sent = update;
+      chain(channel, () => {
+        if (update.ids.length > 1) return moveFlaps(update.ids, update.loc, dragging);
+        const id = update.ids[0];
+        return id === undefined ? Promise.resolve() : moveFlap(id, update.loc, dragging);
+      });
+    },
+    [moveFlap, moveFlaps]
+  );
 
   const sendReshape = useCallback(
     (update: BpPackingReshapeBackendUpdate, dragging: boolean) => {
@@ -125,11 +137,14 @@ export function useBpPackingDragRequests(
     [reshapeFlap]
   );
 
-  const sendDevice = useCallback((update: BpPackingDeviceBackendUpdate, dragging: boolean) => {
-    const channel = device.current;
-    channel.sent = update;
-    chain(channel, () => moveDevice(update.stretchId, update.index, update.loc, dragging));
-  }, [moveDevice]);
+  const sendDevice = useCallback(
+    (update: BpPackingDeviceBackendUpdate, dragging: boolean) => {
+      const channel = device.current;
+      channel.sent = update;
+      chain(channel, () => moveDevice(update.stretchId, update.index, update.loc, dragging));
+    },
+    [moveDevice]
+  );
 
   /**
    * Schedule a frame, unless the newest sample says nothing new.
@@ -137,7 +152,7 @@ export function useBpPackingDragRequests(
    * `pending` is recorded before any early return, so a frame already in flight
    * always sends the newest sample rather than the one that scheduled it.
    */
-  const schedule = <T,>(
+  const schedule = <T>(
     channel: RequestChannel<T>,
     update: T,
     same: (sent: T | null, next: T) => boolean,
@@ -162,7 +177,7 @@ export function useBpPackingDragRequests(
     if (!ran) channel.frame = handle;
   };
 
-  const flush = <T,>(
+  const flush = <T>(
     channel: RequestChannel<T>,
     update: T,
     send: (update: T, dragging: boolean) => void
@@ -206,7 +221,10 @@ export function useBpPackingDragRequests(
       (update) => schedule(device.current, update, sameBpDeviceUpdate, sendDevice),
       [sendDevice]
     ),
-    flushDeviceDrag: useCallback((update) => flush(device.current, update, sendDevice), [sendDevice]),
+    flushDeviceDrag: useCallback(
+      (update) => flush(device.current, update, sendDevice),
+      [sendDevice]
+    ),
     beginFlapReshape: useCallback(() => {
       reshape.current.sent = null;
     }, []),

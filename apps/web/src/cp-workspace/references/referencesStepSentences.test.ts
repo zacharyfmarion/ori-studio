@@ -32,8 +32,7 @@ import {
  */
 function render(_key: string, second?: unknown, third?: unknown): string {
   const options = (typeof second === 'object' && second !== null ? second : third) as
-    | Record<string, unknown>
-    | undefined;
+    Record<string, unknown> | undefined;
   let fallback = typeof second === 'string' ? second : '';
   if (typeof options?.count === 'number') {
     const type = options.ordinal === true ? 'ordinal' : 'cardinal';
@@ -158,9 +157,7 @@ describe("O7's slots, against a captured solution", () => {
    * actually drew, rather than only against the C++ that names the slots.
    */
   it('names the line the crease is perpendicular to, not the one the mark lands on', () => {
-    const index = fixture.solutions.findIndex((raw) =>
-      raw.steps.some((step) => step.axiom === 7)
-    );
+    const index = fixture.solutions.findIndex((raw) => raw.steps.some((step) => step.axiom === 7));
     expect(index).toBeGreaterThanOrEqual(0);
     const solution = extractSolution(fixture.solutions[index], fixture.query, sheet);
     const step = solution.steps.find((s) => s.axiom === 7);
@@ -249,8 +246,14 @@ describe('a planner step', () => {
         const witness = step.witnesses[0]!;
         const inputs: PrecreaseWitness['inputs'] =
           i === 1
-            ? [{ kind: 'point', id: 13 }, { kind: 'corner', id: 0, corner: 'sw' }]
-            : [{ kind: 'corner', id: 1, corner: 'se' }, { kind: 'point', id: 13 }];
+            ? [
+                { kind: 'point', id: 13 },
+                { kind: 'corner', id: 0, corner: 'sw' },
+              ]
+            : [
+                { kind: 'corner', id: 1, corner: 'se' },
+                { kind: 'point', id: 13 },
+              ];
         return { ...step, witnesses: [{ ...witness, inputs, who_moves: [0] }] };
       }),
     };
@@ -290,7 +293,9 @@ describe('a planner step', () => {
   // so does the card — not as the corner brought onto the edge's other arm,
   // which is how a perpendicular to a crease is said.
   it('says a perpendicular to an edge as the edge folded onto itself', () => {
-    const o4 = (line: { kind: 'edge'; id: number; side: 'bottom' } | { kind: 'line'; id: number }) => ({
+    const o4 = (
+      line: { kind: 'edge'; id: number; side: 'bottom' } | { kind: 'line'; id: number }
+    ) => ({
       ...sequence.steps[1]!,
       cp_spans: [
         [
@@ -311,7 +316,10 @@ describe('a planner step', () => {
     const seq = (step: (typeof sequence.steps)[number]) => ({
       ...sequence,
       steps: sequence.steps.map((s, i) => (i === 1 ? step : s)),
-      points: [...sequence.points, { id: 50, p: [0.25, 0.8] as [number, number], lines: [5], on_boundary: false }],
+      points: [
+        ...sequence.points,
+        { id: 50, p: [0.25, 0.8] as [number, number], lines: [5], on_boundary: false },
+      ],
     });
     expect(describePlannerStep(t, seq(o4({ kind: 'edge', id: 2, side: 'bottom' })), 1)).toContain(
       'Fold through P, folding A onto itself.'
@@ -366,7 +374,9 @@ describe('a planner step', () => {
       ],
       chosen: 0,
     };
-    expect(describePlannerStep(t, seq(o7), 4)).toContain('Fold B onto itself so that A lands on P.');
+    expect(describePlannerStep(t, seq(o7), 4)).toContain(
+      'Fold B onto itself so that A lands on P.'
+    );
   });
 
   it('uses exactly the letters the card draws', () => {
@@ -403,14 +413,24 @@ describe('a press step', () => {
     kind: 'press' as const,
     cp_line_ids: [],
     cp_spans: [],
-    extent: { kind: 'pinches' as const, spans: [[[0.47, 0.5], [0.53, 0.5]] as [[number, number], [number, number]]] },
+    extent: {
+      kind: 'pinches' as const,
+      spans: [
+        [
+          [0.47, 0.5],
+          [0.53, 0.5],
+        ] as [[number, number], [number, number]],
+      ],
+    },
     press: { at: [0.5, 0.5] as [number, number], point: 4, sighted_from: 6 },
   };
   const withPress = { ...sequence, steps: [...sequence.steps, press] };
 
   it('reads as the fold that made its line, pinch only', () => {
     const sentence = describePlannerStep(t, withPress, withPress.steps.length - 1);
-    expect(sentence).toBe(`${describePlannerStep(t, sequence, 1)} Pinch only — just the mark is needed.`);
+    expect(sentence).toBe(
+      `${describePlannerStep(t, sequence, 1)} Pinch only — just the mark is needed.`
+    );
     expect(sentence).not.toMatch(/refold/i);
   });
 
@@ -544,7 +564,15 @@ describe('a step that creases on past the pattern', () => {
       ...sequence,
       steps: sequence.steps.map((s, i) =>
         i === 1
-          ? { ...s, pressed_on: [[[0.5, 0.5], [0.5, 0.2]] as [[number, number], [number, number]]] }
+          ? {
+              ...s,
+              pressed_on: [
+                [
+                  [0.5, 0.5],
+                  [0.5, 0.2],
+                ] as [[number, number], [number, number]],
+              ],
+            }
           : s
       ),
     };
@@ -564,7 +592,12 @@ describe('a step that creases on past the pattern', () => {
         i === 1
           ? {
               ...s,
-              pressed_on: [[[0.5, 0.53], [0.5, 0.47]] as [[number, number], [number, number]]],
+              pressed_on: [
+                [
+                  [0.5, 0.53],
+                  [0.5, 0.47],
+                ] as [[number, number], [number, number]],
+              ],
             }
           : s
       ),
@@ -759,7 +792,9 @@ describe('a grid step', () => {
     /** The 32nds of a 32-family between the ¼ and ¾ lines: the odd indices 9–23. */
     function bands(overrides: Partial<PrecreaseGridStep> = {}): PrecreaseGridStep {
       const all = family({ n: 32 });
-      const lines = all.lines.filter((line) => line.index % 2 === 1 && line.index >= 9 && line.index <= 23);
+      const lines = all.lines.filter(
+        (line) => line.index % 2 === 1 && line.index >= 9 && line.index <= 23
+      );
       return {
         ...all,
         level: 32,

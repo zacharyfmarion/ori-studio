@@ -5,7 +5,14 @@ import { divisionsSignedOffset, draggedDivisions } from './divisionsPlacement';
 
 describe('equal divisions dragged (Revision 2, ED2)', () => {
   // Along a level line running right, their line 2.5 mm below it: to the right of its way.
-  const below: KnownDiagramAnnotation = { id: 'd', kind: 'divisions', from: [0.2, 0.5], to: [0.6, 0.5], parts: 4, offset: 2.5 };
+  const below: KnownDiagramAnnotation = {
+    id: 'd',
+    kind: 'divisions',
+    from: [0.2, 0.5],
+    to: [0.6, 0.5],
+    parts: 4,
+    offset: 2.5,
+  };
   const mm = mmInPictureUnits(1);
 
   it('stand signed: positive to the right of their line’s way, negative to its left', () => {
@@ -23,9 +30,15 @@ describe('equal divisions dragged (Revision 2, ED2)', () => {
 
   it('go over to the other side when dragged across their line, and hold the side they had where they end on it', () => {
     const start: [number, number] = [0.3, 0.5 + 2.5 * mm];
-    expect(draggedDivisions(below, start, [0.3, 0.5 - 3 * mm])).toEqual({ ...below, offset: 3, mirrored: true });
+    expect(draggedDivisions(below, start, [0.3, 0.5 - 3 * mm])).toEqual({
+      ...below,
+      offset: 3,
+      mirrored: true,
+    });
     expect(draggedDivisions(below, start, [0.3, 0.5])).toEqual({ ...below, offset: 0 });
-    expect(draggedDivisions({ ...below, mirrored: true }, [0.3, 0.5 - 2.5 * mm], [0.3, 0.5])).toEqual({
+    expect(
+      draggedDivisions({ ...below, mirrored: true }, [0.3, 0.5 - 2.5 * mm], [0.3, 0.5])
+    ).toEqual({
       ...below,
       offset: 0,
       mirrored: true,
@@ -35,7 +48,9 @@ describe('equal divisions dragged (Revision 2, ED2)', () => {
   it('keep to a tenth of a millimetre, or with Shift a half, and to the furthest a line may stand', () => {
     const start: [number, number] = [0.3, 0.5 + 2.5 * mm];
     expect(draggedDivisions(below, start, [0.3, 0.5 + 3.37 * mm]).offset).toBe(3.4);
-    expect(draggedDivisions(below, start, [0.3, 0.5 + 3.37 * mm], { halves: true }).offset).toBe(3.5);
+    expect(draggedDivisions(below, start, [0.3, 0.5 + 3.37 * mm], { halves: true }).offset).toBe(
+      3.5
+    );
     expect(draggedDivisions(below, start, [0.3, 0.5 + 40 * mm]).offset).toBe(15);
     // A line whose ends meet has no way to be square to: left as it is.
     const point = { ...below, to: below.from };

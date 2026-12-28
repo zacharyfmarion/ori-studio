@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  cpActionById,
-  type OristudioCpCommandActionDefinition,
-} from './oristudioCpActions';
-import {
-  cpCommandByOperation,
-  type OristudioCpCommandDefinition,
-} from './oristudioCpCommands';
+import { cpActionById, type OristudioCpCommandActionDefinition } from './oristudioCpActions';
+import { cpCommandByOperation, type OristudioCpCommandDefinition } from './oristudioCpCommands';
 import {
   cancelOristudioCpToolState,
   IDLE_ORISTUDIO_CP_TOOL_STATE,
@@ -174,6 +168,25 @@ describe('oristudio CP tool state', () => {
       expect(switched.prompt).toBe(midGesture.prompt);
     });
 
+    it('starts a mixed solve at the vertex and then asks for the adjustable crease', () => {
+      const base = transitionOristudioCpToolState(IDLE_ORISTUDIO_CP_TOOL_STATE, {
+        type: 'selectAction',
+        action: action('cp.action.vertex-solve-fold-angles'),
+        editable: true,
+        toolOptions: DEFAULT_ORISTUDIO_CP_TOOL_OPTIONS,
+      });
+      const middle = transitionOristudioCpToolState(base, { type: 'advanceStep' });
+      const switched = transitionOristudioCpToolState(middle, {
+        type: 'resolveVariant',
+        toolOptions: { ...DEFAULT_ORISTUDIO_CP_TOOL_OPTIONS, solveMode: 'add' },
+      });
+      expect(switched.stepIndex).toBe(0);
+      expect(switched.prompt).toContain('Pick the vertex to complete');
+      expect(transitionOristudioCpToolState(switched, { type: 'advanceStep' }).prompt).toContain(
+        'Pick the crease whose fold can change'
+      );
+    });
+
     it('is identity for an unchanged mode and for an ordinary tool', () => {
       const drawing = transitionOristudioCpToolState(IDLE_ORISTUDIO_CP_TOOL_STATE, {
         type: 'selectAction',
@@ -196,33 +209,24 @@ describe('oristudio CP tool state', () => {
     });
   });
 
-  it('leaves a tool ready to retry after a command error, without repeating it', () => {
-    // The toast owns the error text. This prompt answers "what do I do next", so
-    // a failed attempt clears what the tool collected and asks again — it must
-    // not park the tool in a phase that takes no input, which is what
-    // `webglActiveTool` gates on, nor echo the raw engine string over the canvas.
+  it('leaves a tool ready to retry after a command error', () => {
+    // A failed attempt clears what the tool collected and asks again. It must not
+    // park the tool in a phase that takes no input.
     const active = transitionOristudioCpToolState(IDLE_ORISTUDIO_CP_TOOL_STATE, {
       type: 'selectCommand',
       command: ready('DrawPoint'),
       editable: true,
     });
 
-    const afterError = transitionOristudioCpToolState(active, {
-      type: 'commandError',
-      message: 'candidate vanished',
-    });
+    const afterError = transitionOristudioCpToolState(active, { type: 'commandError' });
 
     expect(afterError).toEqual(active);
     expect(afterError.phase).toBe('active');
-    expect(afterError.prompt).not.toContain('candidate vanished');
   });
 
   it('drops an inactive tool to idle on a command error', () => {
     expect(
-      transitionOristudioCpToolState(IDLE_ORISTUDIO_CP_TOOL_STATE, {
-        type: 'commandError',
-        message: 'candidate vanished',
-      })
+      transitionOristudioCpToolState(IDLE_ORISTUDIO_CP_TOOL_STATE, { type: 'commandError' })
     ).toBe(IDLE_ORISTUDIO_CP_TOOL_STATE);
   });
 

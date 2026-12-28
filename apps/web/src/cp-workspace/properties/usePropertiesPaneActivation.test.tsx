@@ -66,7 +66,10 @@ function dock(visible: boolean) {
       },
     },
   });
-  const tabs = { 'cp-properties': tab('cp-properties'), 'cp-view-controls': tab('cp-view-controls') };
+  const tabs = {
+    'cp-properties': tab('cp-properties'),
+    'cp-view-controls': tab('cp-view-controls'),
+  };
   const api = {
     getPanel: (id: string) => tabs[id as keyof typeof tabs] ?? null,
   } as unknown as DockviewApi;

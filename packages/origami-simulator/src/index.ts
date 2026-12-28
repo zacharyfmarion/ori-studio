@@ -1,10 +1,28 @@
 export { prepareFoldModel, EDGES_FACET_KEY } from './prepare.js';
+export {
+  AUX_LINES_KEY,
+  auxLinesOf,
+  cutAuxLines,
+  withAuxLinesMapped,
+  withVirtualVertices,
+  type AuxLine,
+  type AuxOverlay,
+  type VirtualVertices,
+} from './auxOverlay.js';
 export { createOrigamiSimulator } from './simulator.js';
 export { ReferenceSolver } from './referenceSolver.js';
 export { SimulationClock } from './simulationClock.js';
-export type { SimulationClockOptions, SimulationRecovery, SimulationTick } from './simulationClock.js';
+export type {
+  SimulationClockOptions,
+  SimulationRecovery,
+  SimulationTick,
+} from './simulationClock.js';
 export type { SolverBackend, SolverBackendInfo, SolverShape } from './solverBackend.js';
-export { createSolverShape, InvalidFixedNodeMaskError, InvalidSolverShapeError } from './solverBackend.js';
+export {
+  createSolverShape,
+  InvalidFixedNodeMaskError,
+  InvalidSolverShapeError,
+} from './solverBackend.js';
 export {
   InvalidPullGripError,
   POSE_REST_LENGTH_TOLERANCE,
@@ -35,6 +53,7 @@ export {
   creaseFrameScale,
   creaseWidthsPx,
   erodePx,
+  minAuxPx,
   rasterCreaseInk,
   type CreaseDash,
   type MeshDrawOptions,
@@ -42,16 +61,12 @@ export {
   type MeshTopology,
   type RenderSettings,
 } from './webgl/meshRenderer.js';
-export {
-  buildBsp,
-  traverseBsp,
-  type BspItem,
-  type BuildBspOptions,
-  type Vec3,
-} from './bsp.js';
+export type { DrawStateGl } from './webgl/drawBatchState.js';
+export { buildBsp, traverseBsp, type BspItem, type BuildBspOptions, type Vec3 } from './bsp.js';
 export { type SvgMeshTopology } from './projectedMesh.js';
 export {
   meshToPaperScene,
+  withLinesDrawnLate,
   type MeshToPaperSceneOptions,
   type PaperFaceItem,
   type PaperItem,
@@ -64,6 +79,14 @@ export {
   type SceneBounds,
   type ScenePoint,
 } from './paperScene.js';
+export {
+  COVER_EPS,
+  coversLine,
+  distanceToSegment,
+  insideRings,
+  linesAsLateAsUncovered,
+  type DrawShape,
+} from './lineDrawOrder.js';
 export { EDGE_CODE, type EdgeCode } from './edgeCodes.js';
 export {
   AUX_END_ON_OUTLINE_RELATIVE,
@@ -76,6 +99,23 @@ export {
   type EdgeBoundaryTopology,
 } from './edgeBoundary.js';
 export {
+  CREASE_RUN_STRIDE,
+  CREASE_STRAIGHT_RELATIVE,
+  MIN_AUX_CREASE,
+  auxEdgeInk,
+  creaseRunAt,
+  creaseRuns,
+  drawsAuxCrease,
+  edgeCreaseRuns,
+  meshCreaseRuns,
+  packCreaseRuns,
+  reversedRun,
+  runOver,
+  type CreaseRun,
+  type RunGraphEdge,
+  type RunPoint,
+} from './creaseRuns.js';
+export {
   SHADE_AMBIENT,
   SHADE_DIFFUSE,
   SHADE_FACING,
@@ -84,13 +124,11 @@ export {
   SHADE_MIN,
   shadeColor,
   shadeFor,
+  shadeStrength,
+  shownNormal,
   type Vec3Like,
 } from './shading.js';
-export {
-  findVisiblePieces,
-  type DrawnPiece,
-  type VisibilityOptions,
-} from './hiddenPieces.js';
+export { findVisiblePieces, type DrawnPiece, type VisibilityOptions } from './hiddenPieces.js';
 export {
   coplanarRuns,
   outlineOf,

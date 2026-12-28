@@ -13,10 +13,7 @@ import { boundsOfPoints, type CpToolOptionWindow } from './toolOptionWindow';
 class StubResizeObserver implements ResizeObserver {
   constructor(private readonly callback: ResizeObserverCallback) {}
   observe() {
-    this.callback(
-      [{ contentRect: { width: 1000, height: 800 } } as ResizeObserverEntry],
-      this
-    );
+    this.callback([{ contentRect: { width: 1000, height: 800 } } as ResizeObserverEntry], this);
   }
   unobserve() {}
   disconnect() {}
@@ -213,7 +210,8 @@ describe('ToolOptionLayer, from a second tool', () => {
       height: 40,
       toJSON: () => ({}),
     } as DOMRect);
-    const note = () => [...host.querySelectorAll('p')].find((element) => element.textContent === OPENINGS[0].note)!;
+    const note = () =>
+      [...host.querySelectorAll('p')].find((element) => element.textContent === OPENINGS[0].note)!;
     try {
       render(PANE_VIEW);
       // Pinned to the frame's right edge, as on Edit's canvas: the stylesheet places both.
@@ -229,7 +227,11 @@ describe('ToolOptionLayer, from a second tool', () => {
         onApply: vi.fn(),
         onCancel: vi.fn(),
       };
-      act(() => root.render(<ToolOptionLayer option={option} view={PANE_VIEW} keepInView={{ coveredBottom: 300 }} />));
+      act(() =>
+        root.render(
+          <ToolOptionLayer option={option} view={PANE_VIEW} keepInView={{ coveredBottom: 300 }} />
+        )
+      );
       // The frame's right edge is at 196 px: 300 px wide, both would start at -104; kept in view, at 8.
       expect(header()!.style.right).toBe('-112px');
       expect(note().style.right).toBe('-112px');

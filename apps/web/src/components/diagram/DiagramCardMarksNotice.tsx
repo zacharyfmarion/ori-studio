@@ -26,10 +26,18 @@ export function DiagramCardMarksNotice({
   return (
     <Notice>
       <p className={styles.text}>
-        {t('panels:diagram.annotations.marksInPicture', 'This step’s marks are part of its picture.')}
+        {t(
+          'panels:diagram.annotations.marksInPicture',
+          'This step’s marks are part of its picture.'
+        )}
       </p>
       {!cardMarks.fits && <p className={styles.text}>{tooManyMarksHint(cardMarks, t)}</p>}
-      <Button size="sm" variant="ghost" disabled={disabled || !cardMarks.fits} onClick={onMakeEditable}>
+      <Button
+        size="sm"
+        variant="ghost"
+        disabled={disabled || !cardMarks.fits}
+        onClick={onMakeEditable}
+      >
         {t('panels:diagram.annotations.makeEditable', 'Make Editable')}
       </Button>
     </Notice>

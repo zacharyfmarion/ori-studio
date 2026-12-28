@@ -1,0 +1,174 @@
+/**
+ * A flat fold's stored picture, as it is painted: one an earlier build
+ * captured a face at a time is drawn as a capture made now draws it, with no
+ * Refresh (`paintedScene`).
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  plainBook,
+  precreasedBook,
+  precreasedFlap,
+  threadedStrip,
+} from '../../cp-workspace/folded/foldedPrecrease.fixtures';
+import type { OristudioCpFoldedPaperScene } from '../../engine/oristudioCpTypes';
+import type { PaperItem, PaperLineItem, PaperScene, ScenePoint } from '../../lib/paper/paperScene';
+import { face, line, sceneOf } from '../../lib/paper/paperScene.fixtures';
+import { withWholeCreases } from '../../lib/paper/wholeCreases';
+import { flatScenePicture } from '../capture/captureFolded';
+import { storableScene } from '../capture/captureGeometry';
+import type { DiagramLayerSpread, DiagramScenePicture } from '../document/diagramDocument';
+import { storedSceneJson } from '../document/diagramFile';
+import { scenePicture } from '../document/diagramSteps.fixtures';
+import { NEWER_PAPER_FACES, readPaperFaces } from '../document/paperFacesFile';
+import { olderCapture } from './olderCapture.fixtures';
+import { paintedAlike, paintedScene, storedScene } from './storedScene';
+
+function capture(
+  kernel: OristudioCpFoldedPaperScene,
+  rotationDeg = 0,
+  spread?: Exclude<DiagramLayerSpread, { kind: 'connected' }>
+): DiagramScenePicture {
+  const captured = flatScenePicture(kernel, rotationDeg, spread);
+  if (captured.kind !== 'picture' || captured.picture.kind !== 'scene') throw new Error('a scene');
+  return captured.picture;
+}
+
+/** A folded picture as it is painted, and its stored scene painted with nothing mended. */
+const painted = (picture: DiagramScenePicture) => paintedScene(picture, { pattern: false });
+const asStored = (picture: DiagramScenePicture) => withWholeCreases(storedScene(picture)!);
+
+const edges = (scene: PaperScene | null): PaperLineItem[] =>
+  scene!.items.filter(
+    (item): item is PaperLineItem => item.kind === 'line' && item.role === 'edge'
+  );
+
+describe('a flat fold an earlier build captured', () => {
+  it.each([
+    ['unspread', undefined],
+    ['spread by depth', { kind: 'depth', amount: 0.1, toward: 'up-left' }],
+    ['spread by an affine map', { kind: 'affine', amount: 0.1, keep: 'top', skew: 1, axisDeg: 81 }],
+  ] as const)('is painted as a capture made now is: %s', (_label, spread) => {
+    for (const kernel of [precreasedBook(), precreasedFlap()]) {
+      for (const rotationDeg of [0, 30]) {
+        const now = capture(kernel, rotationDeg, spread);
+        const older = olderCapture(now);
+        expect(storedScene(older)).not.toEqual(storedScene(now));
+        expect(painted(older)).toEqual(asStored(now));
+        expect(painted(now)).toEqual(asStored(now));
+      }
+    }
+  });
+
+  it('is painted as stored where nothing says which of its faces are one layer', () => {
+    const older = olderCapture(capture(precreasedBook()));
+    const { paperFaces: _faces, ...faceless } = older;
+    expect(painted(faceless)).toBe(asStored(faceless));
+    const newer = { ...older, paperFaces: '{"points":[],"rings":[],"levels":[],"later":1}' };
+    expect(painted(newer)).toBe(asStored(newer));
+  });
+
+  it('keeps its lines’ own ends in a Default spread, whose capture joins only what it cuts', () => {
+    const older = olderCapture(capture(precreasedBook()));
+    const read = readPaperFaces(older.paperFaces);
+    if (!read || read === NEWER_PAPER_FACES) throw new Error('faces');
+    const { points, rings } = read.faces;
+    // What a Default spread's faces are told by: where each is drawn, whole.
+    const drawn = rings.map((ring) => ring.map((index) => points[index]!.slice(2)));
+    const spread = { ...older, paperFaces: JSON.stringify({ ...read.faces, drawn }) };
+    expect(edges(painted(spread)).every(({ joined }) => joined === undefined)).toBe(true);
+    expect(painted(spread)!.items.map(({ kind }) => kind)).toEqual(
+      painted(older)!.items.map(({ kind }) => kind)
+    );
+  });
+
+  it('is read once, and leaves its stored scene as it was', () => {
+    const older = olderCapture(capture(precreasedBook()));
+    const stored = JSON.stringify(storedScene(older));
+    expect(painted(older)).toBe(painted(older));
+    expect(JSON.stringify(storedScene(older))).toBe(stored);
+  });
+
+  it('is not taken for a simulated capture, whose lines are drawn by their own rule', () => {
+    const older = olderCapture(capture(precreasedBook()));
+    const simulated = paintedScene(older, { pattern: false, simulated: true });
+    expect(simulated).not.toBe(painted(older));
+    expect(edges(simulated).every(({ joined }) => joined === undefined)).toBe(true);
+  });
+});
+
+describe('two pictures painted alike', () => {
+  it('are one fold captured by an earlier build and by this one', () => {
+    const now = capture(precreasedBook(), 30);
+    const older = olderCapture(now);
+    expect(older.key).not.toBe(now.key);
+    expect(paintedAlike(older, now)).toBe(true);
+    expect(paintedAlike(now, older)).toBe(true);
+  });
+
+  it('are one fold where only this build’s says how long a crease partly out of sight is', () => {
+    // On a sheet 1000 across, a crease 6 long whose second half is on paper a flap covers.
+    const flap: ScenePoint[] = [
+      [13, 0],
+      [200, 0],
+      [200, 25],
+      [13, 25],
+    ];
+    const { items, ...scene } = storableScene(
+      sceneOf(
+        [
+          line('aux', [10, 10], [13, 10], { onBoundary: [true, false] }),
+          line('aux', [13, 10], [16, 10], { onBoundary: [false, true], hidden: true }),
+          face([flap]),
+        ],
+        1000
+      )
+    );
+    const [crease, paper] = items as [PaperLineItem, PaperItem];
+    expect(crease.whole).toEqual({ a: [10, 10], b: [16, 10], onBoundary: [true, true] });
+    const { whole: _whole, ...unsaid } = crease;
+    const picture = (key: string, line: PaperLineItem): DiagramScenePicture => ({
+      ...scenePicture(key),
+      sceneJson: storedSceneJson({ ...scene, items: [line, paper] })!,
+    });
+    const [older, now] = [picture('scene-older', unsaid), picture('scene-now', crease)];
+    expect(painted(older)).not.toEqual(painted(now));
+    expect(paintedAlike(older, now)).toBe(true);
+    // A line that is somewhere else is another picture's.
+    const moved = picture('scene-moved', { ...unsaid, a: [9, 10] });
+    expect(paintedAlike(moved, now)).toBe(false);
+  });
+
+  it('are not two that show anything else', () => {
+    const now = capture(precreasedBook(), 30);
+    for (const other of [
+      capture(precreasedBook(), 45),
+      capture(plainBook(), 30),
+      capture(precreasedFlap(), 30),
+    ])
+      expect(paintedAlike(olderCapture(now), other)).toBe(false);
+    // One that does not read is alike only to itself.
+    const unread = { ...now, sceneJson: '{', key: 'scene-unread' };
+    expect(paintedAlike(unread, now)).toBe(false);
+    expect(paintedAlike(unread, { ...unread })).toBe(true);
+  });
+
+  it('are not where a woven order parts a layer: the older build’s outline keeps its notches there', () => {
+    const now = capture(threadedStrip());
+    const { items, ...scene } = JSON.parse(now.sceneJson) as PaperScene;
+    // The stretches that wait for the whole layer now: the older build drew each edge in one piece, with its face.
+    const waiting = items.slice(-2) as PaperLineItem[];
+    const inOnePiece = items.slice(0, -2).map((item) => {
+      if (item.kind !== 'line' || item.role !== 'edge') return item;
+      const before = waiting.find(({ b }) => `${b}` === `${item.a}`);
+      const after = waiting.find(({ a }) => `${a}` === `${item.b}`);
+      return { ...item, a: before?.a ?? item.a, b: after?.b ?? item.b };
+    });
+    const older = olderCapture({
+      ...now,
+      sceneJson: JSON.stringify({ ...scene, items: inOnePiece }),
+    });
+    expect(older.paperFaces).toBeDefined();
+    expect(edges(painted(older))).toHaveLength(edges(storedScene(now)).length - 2);
+    expect(paintedAlike(older, now)).toBe(false);
+  });
+});

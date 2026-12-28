@@ -13,13 +13,25 @@ import {
 } from '../../diagram/document/diagramDocument';
 import { stepPageFits } from '../../diagram/pages/pageOverflow';
 import { useDiagramPages } from '../../diagram/pages/useDiagramPages';
-import { fillStepFromReferences, openReferencesBrowser } from '../../diagram/references/referencesBrowserActions';
+import {
+  fillStepFromReferences,
+  openReferencesBrowser,
+} from '../../diagram/references/referencesBrowserActions';
+import { openDiagramStep } from '../../diagram/openDiagramStep';
+import { drawPattern, editStepPattern } from '../../diagram/pattern/patternEditorActions';
+import { stepCard } from '../../diagram/stepCard';
 import { hasFoldSteps, openFoldBrowser } from '../../diagram/fold/foldBrowserActions';
-import { DIAGRAM_PAGE_PANE_ID, revealDiagramPane, useDiagramPaneReveal } from '../../diagram/useDiagramPaneReveal';
-import { refreshAllDiagramSteps, stopRefreshAll } from '../../diagram/capture/captureQueue';
+import {
+  DIAGRAM_PAGE_PANE_ID,
+  revealDiagramPane,
+  useDiagramPaneReveal,
+} from '../../diagram/useDiagramPaneReveal';
+import { refreshAllDiagramSteps } from '../../diagram/capture/captureQueue';
 import { openDiagramPatternPicker } from '../../diagram/capture/stepCaptureActions';
+import { stopStepsRun } from '../../diagram/capture/stepsRun';
 import { useDiagramCardLinks } from '../../diagram/capture/useCardLinks';
 import { useDiagramLinkedPose } from '../../diagram/capture/useDiagramLinkedPose';
+import { useEditPatternOpen } from '../../diagram/capture/useEditPattern';
 import { pickStepPictures } from '../../diagram/upload/addStepPictures';
 import { useStepPictureDrop } from '../../diagram/upload/useStepPictureDrop';
 import { importInto, importIntoStep } from '../../diagram/import/stepImportActions';
@@ -29,7 +41,6 @@ import {
   insertDiagramStepBeside,
   insertDiagramTurn,
   makeDiagramStepTurn,
-  openDiagramStep,
   useAddDiagramStep,
   useDiagramPoseActions,
 } from '../../diagram/useDiagramActions';
@@ -45,7 +56,6 @@ import { DiagramPageOverflowNotice } from '../diagram/DiagramPageOverflowNotice'
 import { DiagramPagesView } from '../diagram/DiagramPagesView';
 import { useReferencesStepWays } from '../../diagram/references/useReferencesStepWays';
 import { usePublishPrintedFrames } from '../../diagram/pages/printedFrames';
-import { useZoomSplitNotice } from '../../diagram/pages/useZoomSplitNotice';
 import { DiagramStepDetail } from '../diagram/DiagramStepDetail';
 import { DiagramStepsGrid } from '../diagram/DiagramStepsGrid';
 import { ContextMenu } from '../ui/ContextMenu';
@@ -57,7 +67,8 @@ const NO_ENTRIES: readonly DiagramEntry[] = [];
 const NO_ASSETS: Readonly<Record<string, DiagramAsset>> = {};
 
 const openOnDoubleClick = (stepId: string) => void openDiagramStep(stepId, 'double_click');
-const openFromCard = (stepId: string, mode: 'pose' | 'annotate') => void openDiagramStep(stepId, 'card', mode);
+const openFromCard = (stepId: string, mode: 'pose' | 'annotate') =>
+  void openDiagramStep(stepId, 'card', mode);
 /** With no crease pattern open, the way to one: Edit, to open or draw it (D12). */
 const goToEdit = () => void handleMenuAction('view.edit');
 
@@ -66,17 +77,22 @@ const uploadPictures = () => void pickStepPictures();
 const uploadPictureFor = (stepId: string) => void pickStepPictures({ replaceStepId: stepId });
 /** Link pattern… from the header or the empty diagram: a new step, and its pattern picker. */
 const refreshAll = () => void refreshAllDiagramSteps();
+const drawNewPattern = () => void drawPattern();
+/** A card's buttons take no focus, so it goes back to the card. */
+const drawOnCard = (stepId: string) => void drawPattern(stepId, stepCard(stepId));
+const editOnCard = (stepId: string) => void editStepPattern(stepId, stepCard(stepId));
 const appendStep = () => void appendDiagramStep();
 const insertBefore = (stepId: string) => void insertDiagramStepBeside(stepId, 'before');
 const addTurn = (kind: 'turn-over' | 'rotate') => void insertDiagramTurn(kind, 'add_menu');
-const makeTurn = (stepId: string, kind: 'turn-over' | 'rotate') => void makeDiagramStepTurn(stepId, kind);
+const makeTurn = (stepId: string, kind: 'turn-over' | 'rotate') =>
+  void makeDiagramStepTurn(stepId, kind);
 /** A card's own Delete (D24): as the menu's, asking first for a step with work in it. */
-const deleteFromCard = (id: string) => void useWorkspaceStore.getState().confirmDeleteDiagramSteps([id]);
+const deleteFromCard = (id: string) =>
+  void useWorkspaceStore.getState().confirmDeleteDiagramSteps([id]);
 const linkNewStep = () => {
   const stepId = addDiagramStep();
   if (stepId) openDiagramPatternPicker(stepId);
 };
-
 
 const switchView = (view: DiagramViewMode) => {
   const store = useWorkspaceStore.getState();
@@ -115,7 +131,10 @@ export function DiagramPanel() {
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const printing = useDiagramPrintUiStore((state) => state.preparing);
   const selectedStepId = useWorkspaceStore((state) => state.diagramSelectedStepId);
+  const selectedStepIds = useWorkspaceStore((state) => state.diagramSelectedStepIds);
   const selectStep = useWorkspaceStore((state) => state.selectDiagramStep);
+  const pressListEntry = useWorkspaceStore((state) => state.pressDiagramStep);
+  const clearSelection = useWorkspaceStore((state) => state.clearDiagramSelection);
   const detail = useWorkspaceStore((state) => state.diagramDetail);
   const closeStep = useWorkspaceStore((state) => state.closeDiagramStep);
   const openStepIn = useWorkspaceStore((state) => state.openDiagramStep);
@@ -127,9 +146,9 @@ export function DiagramPanel() {
   const keys = useDiagramShortcuts({ openStepMenu: menu.openStepMenu });
   const { dropTarget, ...dropHandlers } = useStepPictureDrop();
   const links = useDiagramCardLinks(steps, style);
-  const patternOpen = useWorkspaceStore((state) => state.oristudioCpDocument !== null);
+  const patternOpen = useEditPatternOpen();
   const foldSteps = useWorkspaceStore(hasFoldSteps);
-  const refreshing = useWorkspaceStore((state) => state.diagramRefreshAll);
+  const stepsRun = useWorkspaceStore((state) => state.diagramStepsRun);
   const diagram = useWorkspaceStore((state) => state.diagram);
   const view = useWorkspaceStore((state) => state.diagramView);
   useDiagramPaneReveal();
@@ -142,8 +161,6 @@ export function DiagramPanel() {
   // And the size each step prints at, for the Layers pane's warnings (Revision 2).
   usePublishPrintedFrames(pages.pages, pages.of);
   usePlacementReflowNotice();
-  // An enlarged step on the page after its area, said over the pages (Revision 2).
-  const zoomSplitNotice = useZoomSplitNotice(view === 'pages' ? pages.pages : null, pages.of);
 
   const detailIndex =
     detail !== null && selectedStepId !== null
@@ -153,8 +170,13 @@ export function DiagramPanel() {
   // verbs. With no detail open, the step selected in the Pages view, whose
   // pose the Layers pane offers there too (Zach, 2026-10-19) — folded only
   // when a verb asks, never for a live view it does not have.
-  const inspected = detailIndex < 0 && view === 'pages' ? (steps.find((step) => step.id === selectedStepId) ?? null) : null;
-  const linkedPose = useDiagramLinkedPose(detailIndex >= 0 ? steps[detailIndex] : inspected, { live: detailIndex >= 0 });
+  const inspected =
+    detailIndex < 0 && view === 'pages'
+      ? (steps.find((step) => step.id === selectedStepId) ?? null)
+      : null;
+  const linkedPose = useDiagramLinkedPose(detailIndex >= 0 ? steps[detailIndex] : inspected, {
+    live: detailIndex >= 0,
+  });
   // A References step's other ways to fold its card, while its detail is open (D23).
   const ways = useReferencesStepWays(detailIndex >= 0 ? steps[detailIndex]! : null);
   if (detailIndex >= 0) {
@@ -188,6 +210,7 @@ export function DiagramPanel() {
             if (next) selectStep(next.id);
           }}
           onUpload={() => uploadPictureFor(step.id)}
+          onDraw={() => void drawPattern(step.id)}
           patternOpen={patternOpen}
           onLink={() => openDiagramPatternPicker(step.id)}
           onFromReferences={() => fillStepFromReferences(step.id)}
@@ -217,15 +240,16 @@ export function DiagramPanel() {
         onUpload={uploadPictures}
         patternOpen={patternOpen}
         onLink={linkNewStep}
+        onDrawPattern={drawNewPattern}
         onFromReferences={openReferencesBrowser}
         foldSteps={foldSteps}
         onFromFold={openFoldBrowser}
         onAddTurn={addTurn}
         staleCount={links.refreshable}
         poseAgainCount={links.poseAgain}
-        refreshing={refreshing}
+        stepsRun={stepsRun}
         onRefreshAll={refreshAll}
-        onStopRefreshing={stopRefreshAll}
+        onStopRun={stopStepsRun}
         onExport={() => void handleMenuAction('file.exportDiagram')}
         onPrint={() => void handleMenuAction('file.printDiagram')}
         printing={printing}
@@ -241,15 +265,13 @@ export function DiagramPanel() {
           </Notice>
         </div>
       )}
-      {zoomSplitNotice && steps.length > 0 && (
-        <div className={styles.notice}>
-          <Notice>{zoomSplitNotice}</Notice>
-        </div>
-      )}
       {view === 'pages' && steps.length > 0 && (
         <DiagramPageOverflowNotice pages={pages.pages} className={styles.notice} />
       )}
-      <div className="panel-body" onContextMenu={entries.length > 0 ? menu.onContextMenu : undefined}>
+      <div
+        className="panel-body"
+        onContextMenu={entries.length > 0 ? menu.onContextMenu : undefined}
+      >
         {entries.length > 0 && view === 'pages' ? (
           <DiagramPagesView
             pages={pages.pages}
@@ -257,7 +279,8 @@ export function DiagramPanel() {
             steps={steps}
             selectedStepId={selectedStepId}
             pathColor={page.pathColor}
-            fitKey={`${diagram?.id ?? ''}:${page.size}:${page.orientation}`}
+            // The Pages view frames again on another sheet itself, once its pages are laid out on it.
+            fitKey={diagram?.id ?? ''}
             onSelect={selectStep}
             onPageClick={revealPagePane}
           />
@@ -266,6 +289,7 @@ export function DiagramPanel() {
             readOnly={readOnly}
             dropTarget={dropTarget !== null}
             onAddStep={addStep}
+            onDraw={drawNewPattern}
             onImport={importInto}
             patternOpen={patternOpen}
             foldSteps={foldSteps}
@@ -278,11 +302,16 @@ export function DiagramPanel() {
             assets={assets}
             style={style}
             selectedStepId={selectedStepId}
+            selectedStepIds={selectedStepIds}
             dropTarget={dropTarget}
             readOnly={readOnly}
-            onSelect={selectStep}
+            onPress={pressListEntry}
+            onClear={clearSelection}
+            onMenu={menu.openStepMenuAt}
             onOpen={openOnDoubleClick}
             onUpload={uploadPictureFor}
+            onDraw={drawOnCard}
+            onEditPattern={editOnCard}
             links={links}
             pageFits={pageFits}
             patternOpen={patternOpen}

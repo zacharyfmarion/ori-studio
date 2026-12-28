@@ -149,9 +149,7 @@ export function useExploriTreeHost(): TreeEditorHost {
       axis: EXPLORI_SYMMETRY_AXIS,
       // Hidden with the toggle, as box-pleat's is: a mirror line drawn while
       // mirror draw is off describes a rule that is not in force.
-      axisLine: document.symmetry.enabled
-        ? { x1: x, y1: top, x2: x, y2: bottom }
-        : null,
+      axisLine: document.symmetry.enabled ? { x1: x, y1: top, x2: x, y2: bottom } : null,
       pairs: document.symmetry.pairs,
       partnerOf: (nodeId) => explicitExploriPairId(document.symmetry.pairs, nodeId),
       pairableWith: (nodeId) => inferExploriPartner(document, nodeId),

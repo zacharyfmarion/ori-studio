@@ -70,6 +70,31 @@
  * (`buffersMiB`): typed arrays live outside the heap, so the heap alone would
  * not count memory held as compact geometry.
  *
+ * Pointer moves and transforms, on the sheet selected last, between `--from
+ * x,y` and `--to x,y` (viewport pixels; on the reference file of
+ * `implementation-plans/large-cp-edit-latency.md` after `--zoom-out 3`,
+ * `--from 610,252 --to 610,62`, a sheet corner and the corner one sheet up):
+ *
+ * - `--pointer <name>` (repeatable) times pointer moves: `line-hover` hovers
+ *   the Line tool (snapping on) from `from` to `to`; `move` and `copy` click
+ *   `from` with that tool and then show its preview along the way to `to`,
+ *   and cancel.
+ *   For each move, `roundTripMs` runs from sending it until the main thread
+ *   answers again, so it counts what the move set going (the plan's
+ *   per-move figures), and `handlerMs` is the canvas's own handler, timed in
+ *   the page between a capturing and a bubbling listener on the window.
+ * - `--transform move|copy` (repeatable) clicks `from` and then `to` with that
+ *   tool, timed from the second click until it lands (the line or selected
+ *   count changes, or the selection toolbar moves, which is how a move shows)
+ *   and until quiet; then its undo, timed the same way.
+ * - `--paste` copies the selection and pastes it (Cmd+V, cascading off the
+ *   copy), timed the same way; then its undo.
+ *
+ * The pointer phases run before the transforms, and on a build that rebuilds
+ * the canvas on every move they warm up the code a commit runs, so its first
+ * commit looks faster than it is. To compare commits between two such builds,
+ * time them in a run without `--pointer`.
+ *
  * Options: `--out <dir>` (default `artifacts/large-osf-perf/<time>`, ignored by
  * git), `--dist <dir>` (a production build other than `apps/web/dist`, to time
  * two builds with one script), `--trace` (a Chrome trace per phase, for
@@ -99,7 +124,10 @@ const TRACE_CATEGORIES = [
 
 const ACTIONS = {
   fold: { button: 'Fold', busy: /Folding…|Still folding|Cancelling…/ },
-  'simulate-inline': { button: 'Simulate inline', shown: '.cp-inline-simulation[data-status="ready"]' },
+  'simulate-inline': {
+    button: 'Simulate inline',
+    shown: '.cp-inline-simulation[data-status="ready"]',
+  },
   simulate: { button: 'Simulate', shown: '.simulator-readout[data-state="ready"]' },
   'save-image': {
     button: 'Save to image',
@@ -119,6 +147,11 @@ function parseArgs(argv) {
     references: false,
     edits: 0,
     draw: null,
+    pointer: [],
+    transforms: [],
+    paste: false,
+    from: null,
+    to: null,
     out: null,
     dist: path.join(repoRoot, 'apps/web/dist'),
     trace: false,
@@ -131,6 +164,11 @@ function parseArgs(argv) {
     else if (arg === '--action') options.actions.push(argv[++i]);
     else if (arg === '--edits') options.edits = Number(argv[++i]);
     else if (arg === '--draw') options.draw = argv[++i].split(',').map(Number);
+    else if (arg === '--pointer') options.pointer.push(argv[++i]);
+    else if (arg === '--transform') options.transforms.push(argv[++i]);
+    else if (arg === '--paste') options.paste = true;
+    else if (arg === '--from') options.from = argv[++i].split(',').map(Number);
+    else if (arg === '--to') options.to = argv[++i].split(',').map(Number);
     else if (arg === '--diagram') options.diagram = true;
     else if (arg === '--references') options.references = true;
     else if (arg === '--out') options.out = argv[++i];
@@ -140,18 +178,49 @@ function parseArgs(argv) {
     else if (!arg.startsWith('--') && !options.file) options.file = path.resolve(arg);
     else throw new Error(`unknown argument ${arg}`);
   }
-  if (!options.file) throw new Error('usage: large-osf-perf.mjs <file.osf> [--zoom-out N] [--box x0,y0,x1,y1]...');
+  if (!options.file)
+    throw new Error('usage: large-osf-perf.mjs <file.osf> [--zoom-out N] [--box x0,y0,x1,y1]...');
   if (options.boxes.some((box) => box.length !== 4 || box.some((n) => !Number.isFinite(n)))) {
     throw new Error('--box takes x0,y0,x1,y1 in viewport pixels');
   }
   const unknown = options.actions.filter((action) => !ACTIONS[action]);
-  if (unknown.length > 0) throw new Error(`unknown --action ${unknown.join(', ')}; one of ${Object.keys(ACTIONS).join(', ')}`);
-  if (options.actions.length > 0 && options.boxes.length === 0) throw new Error('--action needs a --box to select');
-  if (!Number.isInteger(options.edits) || options.edits < 0) throw new Error('--edits takes a count');
-  if (options.edits > 0 && (options.draw?.length !== 4 || options.draw.some((n) => !Number.isFinite(n)))) {
+  if (unknown.length > 0)
+    throw new Error(
+      `unknown --action ${unknown.join(', ')}; one of ${Object.keys(ACTIONS).join(', ')}`
+    );
+  if (options.actions.length > 0 && options.boxes.length === 0)
+    throw new Error('--action needs a --box to select');
+  if (!Number.isInteger(options.edits) || options.edits < 0)
+    throw new Error('--edits takes a count');
+  if (
+    options.edits > 0 &&
+    (options.draw?.length !== 4 || options.draw.some((n) => !Number.isFinite(n)))
+  ) {
     throw new Error('--edits needs --draw x0,y0,x1,y1: empty canvas, in viewport pixels');
   }
-  options.out ??= path.join(repoRoot, 'artifacts/large-osf-perf', new Date().toISOString().replace(/[:.]/g, '-'));
+  const POINTERS = ['line-hover', 'move', 'copy'];
+  const badPointer = options.pointer.filter((name) => !POINTERS.includes(name));
+  if (badPointer.length > 0)
+    throw new Error(`unknown --pointer ${badPointer.join(', ')}; one of ${POINTERS.join(', ')}`);
+  const badTransform = options.transforms.filter((kind) => kind !== 'move' && kind !== 'copy');
+  if (badTransform.length > 0) throw new Error('--transform takes move or copy');
+  const point = (value) => value?.length === 2 && value.every((n) => Number.isFinite(n));
+  if (
+    (options.pointer.length > 0 || options.transforms.length > 0) &&
+    !(point(options.from) && point(options.to))
+  ) {
+    throw new Error('--pointer and --transform need --from x,y and --to x,y');
+  }
+  if (
+    (options.pointer.length > 0 || options.transforms.length > 0 || options.paste) &&
+    options.boxes.length === 0
+  )
+    throw new Error('--pointer, --transform and --paste need a --box to select');
+  options.out ??= path.join(
+    repoRoot,
+    'artifacts/large-osf-perf',
+    new Date().toISOString().replace(/[:.]/g, '-')
+  );
   return options;
 }
 
@@ -171,7 +240,10 @@ function serveFile(file) {
   });
   return new Promise((resolve) => {
     server.listen(0, '127.0.0.1', () => {
-      resolve({ url: `http://127.0.0.1:${server.address().port}/file.osf`, close: () => server.close() });
+      resolve({
+        url: `http://127.0.0.1:${server.address().port}/file.osf`,
+        close: () => server.close(),
+      });
     });
   });
 }
@@ -198,9 +270,27 @@ async function main() {
   const cdp = await page.context().newCDPSession(page);
   page.on('pageerror', (error) => log('[pageerror]', error.message));
   await page.addInitScript(() => {
+    // The canvas's pointermove handler, timed between a listener that runs
+    // before every other (capturing, on the window) and one that runs after
+    // (bubbling, on the window).
+    window.__pointerHandlerMs = [];
+    let pointerStarted = null;
+    addEventListener(
+      'pointermove',
+      () => {
+        pointerStarted = performance.now();
+      },
+      { capture: true }
+    );
+    addEventListener('pointermove', () => {
+      if (pointerStarted !== null)
+        window.__pointerHandlerMs.push(performance.now() - pointerStarted);
+      pointerStarted = null;
+    });
     window.__longTasks = [];
     new PerformanceObserver((list) => {
-      for (const entry of list.getEntries()) window.__longTasks.push([entry.startTime, entry.duration]);
+      for (const entry of list.getEntries())
+        window.__longTasks.push([entry.startTime, entry.duration]);
     }).observe({ type: 'longtask', buffered: true });
   });
 
@@ -226,7 +316,9 @@ async function main() {
   /** Where the selection toolbar sits, or null when it is not shown. */
   const toolbarRect = () =>
     page.evaluate(() => {
-      const rect = document.querySelector('[aria-label="Crease pattern actions"]')?.getBoundingClientRect();
+      const rect = document
+        .querySelector('[aria-label="Crease pattern actions"]')
+        ?.getBoundingClientRect();
       return rect ? [Math.round(rect.x), Math.round(rect.y)] : null;
     });
   const readout = () =>
@@ -254,12 +346,16 @@ async function main() {
     const { usedSize, backingStorageSize } = await cdp.send('Runtime.getHeapUsage');
     return {
       heapMiB: Math.round(usedSize / 2 ** 20),
-      buffersMiB: backingStorageSize === undefined ? null : Math.round(backingStorageSize / 2 ** 20),
+      buffersMiB:
+        backingStorageSize === undefined ? null : Math.round(backingStorageSize / 2 ** 20),
     };
   };
   const traced = async (name, run) => {
     if (!options.trace) return run();
-    await browser.startTracing(page, { path: path.join(options.out, `${name}.trace.json`), categories: TRACE_CATEGORIES });
+    await browser.startTracing(page, {
+      path: path.join(options.out, `${name}.trace.json`),
+      categories: TRACE_CATEGORIES,
+    });
     try {
       return await run();
     } finally {
@@ -285,7 +381,9 @@ async function main() {
       const transfer = new DataTransfer();
       transfer.items.add(new File([window.__osf], name, { type: 'application/json' }));
       for (const type of ['dragenter', 'dragover', 'drop']) {
-        region.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: transfer }));
+        region.dispatchEvent(
+          new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: transfer })
+        );
       }
     }, path.basename(options.file));
     let canvasMs = null;
@@ -295,15 +393,23 @@ async function main() {
         canvasMs = Date.now() - started;
         break;
       }
-      if (Date.now() - started > PHASE_LIMIT_MS) throw new Error('the document never reached the canvas');
+      if (Date.now() - started > PHASE_LIMIT_MS)
+        throw new Error('the document never reached the canvas');
       // A document already open asks whether to replace it.
       await page.evaluate(() =>
-        [...document.querySelectorAll('button')].find((b) => /Open as a new file/i.test(b.textContent ?? ''))?.click()
+        [...document.querySelectorAll('button')]
+          .find((b) => /Open as a new file/i.test(b.textContent ?? ''))
+          ?.click()
       );
       await page.waitForTimeout(25);
     }
     const quietMs = await untilQuiet(started);
-    return { canvasMs, quietMs, lines: (await readout()).lines, longTasks: await longTasksSince(t0) };
+    return {
+      canvasMs,
+      quietMs,
+      lines: (await readout()).lines,
+      longTasks: await longTasksSince(t0),
+    };
   });
   Object.assign(results.open, await memory());
   log('open', JSON.stringify(results.open));
@@ -346,7 +452,8 @@ async function main() {
       const now = Date.now();
       selected = state.selected;
       if (selectedMs === null && selected !== selectedBefore) selectedMs = now - released;
-      if (toolbarMs === null && rect && JSON.stringify(rect) !== toolbarBefore) toolbarMs = now - released;
+      if (toolbarMs === null && rect && JSON.stringify(rect) !== toolbarBefore)
+        toolbarMs = now - released;
       const settled = selectedMs !== null || now - released > 10_000;
       if (now - asked > 2 * PROBE_LIMIT_MS || !settled) quietSince = null;
       else quietSince ??= now;
@@ -354,7 +461,8 @@ async function main() {
         quietMs = quietSince - released;
         break;
       }
-      if (now - released > PHASE_LIMIT_MS) throw new Error('the main thread never went quiet after a selection');
+      if (now - released > PHASE_LIMIT_MS)
+        throw new Error('the main thread never went quiet after a selection');
       await page.waitForTimeout(25);
     }
     return { selected, selectedMs, toolbarMs, quietMs, longTasks: await longTasksSince(t0) };
@@ -381,7 +489,9 @@ async function main() {
     }
     const result = await traced(action, async () => {
       const t0 = await page.evaluate(() => performance.now());
-      const downloaded = download ? page.waitForEvent('download', { timeout: PHASE_LIMIT_MS }) : null;
+      const downloaded = download
+        ? page.waitForEvent('download', { timeout: PHASE_LIMIT_MS })
+        : null;
       const clicked = Date.now();
       await page.click(`[aria-label="Crease pattern actions"] button[aria-label="${button}"]`);
       if (menuItem) await page.getByRole('menuitem', { name: menuItem, exact: true }).click();
@@ -411,6 +521,151 @@ async function main() {
     results.actions.push({ action, ...result });
   }
 
+  /** p50, p95 and the largest of some times, to two decimals. */
+  const stats = (values) => {
+    const sorted = [...values].sort((a, b) => a - b);
+    const at = (q) =>
+      sorted.length === 0
+        ? null
+        : Math.round(sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] * 100) /
+          100;
+    return { n: sorted.length, p50: at(0.5), p95: at(0.95), max: at(1) };
+  };
+  /** The sheet of the first box selected again, unless the toolbar says it still is. */
+  const ensureSelected = async () => {
+    if ((await toolbarRect()) === null) await selectBox(options.boxes[0]);
+  };
+  const POINTER_MOVES = 60;
+  /**
+   * Move the pointer from `from` to `to` in POINTER_MOVES steps and time each:
+   * its round trip, and the canvas's handler in the page.
+   */
+  const timedMoves = async (from, to) => {
+    await page.evaluate(() => {
+      window.__pointerHandlerMs = [];
+    });
+    const roundTrips = [];
+    for (let step = 1; step <= POINTER_MOVES; step += 1) {
+      const started = performance.now();
+      await page.mouse.move(
+        from[0] + ((to[0] - from[0]) * step) / POINTER_MOVES,
+        from[1] + ((to[1] - from[1]) * step) / POINTER_MOVES
+      );
+      await page.evaluate(() => 0);
+      roundTrips.push(performance.now() - started);
+    }
+    const handlers = await page.evaluate(() => window.__pointerHandlerMs);
+    return { roundTripMs: stats(roundTrips), handlerMs: stats(handlers) };
+  };
+  /** See `--pointer` in the header. */
+  const pointerPhase = async (name) => {
+    const { from, to } = options;
+    await ensureSelected();
+    const t0 = await page.evaluate(() => performance.now());
+    let result;
+    if (name === 'line-hover') {
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('z');
+      await page.mouse.move(from[0], from[1]);
+      result = await timedMoves(from, to);
+      await page.keyboard.press('Escape');
+    } else {
+      await page.keyboard.press(name === 'move' ? 'w' : '2');
+      await page.mouse.click(from[0], from[1]);
+      result = await timedMoves(from, to);
+      await page.keyboard.press('Escape');
+    }
+    await untilQuiet(Date.now(), 1000);
+    result.longTasks = await longTasksSince(t0);
+    log(`pointer ${name}`, JSON.stringify(result));
+    return result;
+  };
+  /**
+   * Act, then time it until it lands — the line or selected count changes, or
+   * the selection toolbar moves, which is how a move shows — and until quiet.
+   * Quiet is counted once it has landed (or after ten seconds without), since
+   * the kernel works in its worker and an idle main thread meanwhile is not done.
+   */
+  const timedChange = async (name, act) => {
+    const t0 = await page.evaluate(() => performance.now());
+    const before = { ...(await readout()), toolbar: JSON.stringify(await toolbarRect()) };
+    const started = (await act()) ?? Date.now();
+    let landedMs = null;
+    let quietSince = null;
+    let quietMs = null;
+    for (;;) {
+      const asked = Date.now();
+      const now = await readout();
+      const toolbar = JSON.stringify(await toolbarRect());
+      const answered = Date.now();
+      const changed =
+        now.lines !== before.lines ||
+        now.selected !== before.selected ||
+        toolbar !== before.toolbar;
+      if (landedMs === null && changed) landedMs = answered - started;
+      const settled = landedMs !== null || answered - started > 10_000;
+      if (answered - asked > 2 * PROBE_LIMIT_MS || !settled) quietSince = null;
+      else quietSince ??= answered;
+      if (quietSince !== null && answered - quietSince >= QUIET_MS) {
+        quietMs = quietSince - started;
+        break;
+      }
+      if (answered - started > PHASE_LIMIT_MS)
+        throw new Error(`${name}: the main thread never went quiet`);
+      await page.waitForTimeout(25);
+    }
+    const result = {
+      landedMs,
+      quietMs,
+      lines: (await readout()).lines,
+      longTasks: await longTasksSince(t0),
+    };
+    log(name, JSON.stringify(result));
+    return result;
+  };
+  const undo = () => page.keyboard.press('ControlOrMeta+z');
+  /** See `--transform` in the header. */
+  const transformPhase = async (kind) => {
+    const { from, to } = options;
+    await ensureSelected();
+    await page.keyboard.press(kind === 'move' ? 'w' : '2');
+    await page.mouse.click(from[0], from[1]);
+    await page.mouse.move(to[0], to[1], { steps: 4 });
+    const result = await traced(kind, () =>
+      timedChange(kind, async () => {
+        await page.mouse.down();
+        const released = Date.now();
+        await page.mouse.up();
+        return released;
+      })
+    );
+    await page.screenshot({ path: path.join(options.out, `${kind}.png`) });
+    result.undo = await traced(`undo-${kind}`, () => timedChange(`undo ${kind}`, undo));
+    await page.keyboard.press('Escape');
+    return result;
+  };
+  /** See `--paste` in the header. */
+  const pastePhase = async () => {
+    await ensureSelected();
+    await page.keyboard.press('ControlOrMeta+c');
+    const result = await traced('paste', () =>
+      timedChange('paste', () => page.keyboard.press('ControlOrMeta+v'))
+    );
+    await page.screenshot({ path: path.join(options.out, 'paste.png') });
+    result.undo = await traced('undo-paste', () => timedChange('undo paste', undo));
+    return result;
+  };
+
+  if (options.pointer.length > 0) {
+    results.pointer = {};
+    for (const name of options.pointer) results.pointer[name] = await pointerPhase(name);
+  }
+  if (options.transforms.length > 0) {
+    results.transforms = {};
+    for (const kind of options.transforms) results.transforms[kind] = await transformPhase(kind);
+  }
+  if (options.paste) results.paste = await pastePhase();
+
   /**
    * A workspace phase: act, wait for each of `marks` in turn and record when
    * it happened, then wait for ten quiet seconds — long enough that a pause
@@ -419,25 +674,26 @@ async function main() {
    * (default visible); one that times out is recorded as null.
    */
   const WORKSPACE_QUIET_MS = 10_000;
-  const phase = (name, act, marks = []) => traced(name, async () => {
-    const t0 = await page.evaluate(() => performance.now());
-    const started = Date.now();
-    await act();
-    // With no marks, how long the act itself took: a click waits out a freeze.
-    const shown = marks.length === 0 ? { shownMs: Date.now() - started } : {};
-    for (const [mark, selector, { state = 'visible', timeout = PHASE_LIMIT_MS } = {}] of marks) {
-      const happened = await page.waitForSelector(selector, { state, timeout }).then(
-        () => true,
-        () => false
-      );
-      shown[mark] = happened ? Date.now() - started : null;
-    }
-    const quietMs = await untilQuiet(started, WORKSPACE_QUIET_MS);
-    const result = { ...shown, quietMs, longTasks: await longTasksSince(t0) };
-    log(name, JSON.stringify(result));
-    await page.screenshot({ path: path.join(options.out, `${name}.png`) });
-    return result;
-  });
+  const phase = (name, act, marks = []) =>
+    traced(name, async () => {
+      const t0 = await page.evaluate(() => performance.now());
+      const started = Date.now();
+      await act();
+      // With no marks, how long the act itself took: a click waits out a freeze.
+      const shown = marks.length === 0 ? { shownMs: Date.now() - started } : {};
+      for (const [mark, selector, { state = 'visible', timeout = PHASE_LIMIT_MS } = {}] of marks) {
+        const happened = await page.waitForSelector(selector, { state, timeout }).then(
+          () => true,
+          () => false
+        );
+        shown[mark] = happened ? Date.now() - started : null;
+      }
+      const quietMs = await untilQuiet(started, WORKSPACE_QUIET_MS);
+      const result = { ...shown, quietMs, longTasks: await longTasksSince(t0) };
+      log(name, JSON.stringify(result));
+      await page.screenshot({ path: path.join(options.out, `${name}.png`) });
+      return result;
+    });
 
   // A tab out of memory crashes, and whatever was waiting on it then waits for
   // ever, so everything the edits wait on races this.
@@ -462,7 +718,8 @@ async function main() {
     // Snapping would pull neighbouring lines onto one grid point, and a line
     // drawn twice is not an edit.
     let snapping = page.getByRole('switch', { name: 'Snapping', exact: true });
-    if ((await snapping.count()) === 0) snapping = page.getByRole('checkbox', { name: 'Snapping', exact: true });
+    if ((await snapping.count()) === 0)
+      snapping = page.getByRole('checkbox', { name: 'Snapping', exact: true });
     if (await snapping.isChecked()) await snapping.click();
     await page.keyboard.press('z');
     /** Draw edit `index`'s line; answers when the mouse was released. */
@@ -470,7 +727,8 @@ async function main() {
       const y = y0 + ((y1 - y0) * index) / Math.max(1, options.edits - 1);
       await page.mouse.move(x0, y);
       await page.mouse.down();
-      for (let step = 1; step <= 6; step += 1) await page.mouse.move(x0 + ((x1 - x0) * step) / 6, y);
+      for (let step = 1; step <= 6; step += 1)
+        await page.mouse.move(x0 + ((x1 - x0) * step) / 6, y);
       const released = Date.now();
       await page.mouse.up();
       return released;

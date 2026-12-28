@@ -2,12 +2,19 @@ import { useTranslation } from 'react-i18next';
 import { Import } from 'lucide-react';
 import { trackDiagramImportWayChosen, type DiagramImportMenuFrom } from '../../analytics';
 import { DIAGRAM_ACTION_ICONS } from '../../diagram/actions/diagramActionIcons';
-import { diagramImportWays, type DiagramImportWayId } from '../../diagram/actions/diagramImportWays';
+import {
+  diagramImportWays,
+  type DiagramImportWayId,
+} from '../../diagram/actions/diagramImportWays';
 import type { ButtonProps } from '../ui/Button';
 import { MenuButton } from '../ui/MenuButton';
 
 /** Each way, in the event's own spelling. */
-const TRACKED_WAY = { 'import-steps': 'file', 'from-references': 'references', 'from-fold': 'fold' } as const;
+const TRACKED_WAY = {
+  'import-steps': 'file',
+  'from-references': 'references',
+  'from-fold': 'fold',
+} as const;
 
 /**
  * Import, as a menu of the ways steps come in from elsewhere

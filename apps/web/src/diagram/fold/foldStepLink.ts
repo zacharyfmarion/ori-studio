@@ -15,10 +15,11 @@
  *
  * One departure from the plan's wording, by design: a path whose `fh1`
  * changed under a step that still lands is `stale`, not `missing`. A step's
- * id never moves to another path — the tree is append-only (D6) — so its
- * path changes only when the sheet does under it: Front up / Back up keeps
- * every step and mirrors what it folds (`setFoldStartSide`). The step is
- * still there to capture, so Refresh, not Relink, is what the reader needs.
+ * id keeps naming that step (D6), so its path changes only when what it
+ * folds from does: Front up / Back up keeps every step and mirrors what it
+ * folds (`setFoldStartSide`), and Insert can put a step above it, re-seating
+ * it on that step's crease (`insertFoldStep`). The step is still there to
+ * capture, so Refresh, not Relink, is what the reader needs.
  * The engine version is diagnostic only: a new engine that lands the same
  * state leaves the link current.
  *
@@ -89,7 +90,10 @@ export function shownFoldNode(
 function linkedFoldNode(
   source: DiagramFoldStepSource,
   sequences: FoldLinkContext['sequences']
-): { document: FoldSequenceDocument; first: FoldStepNode; last: FoldStepNode } | 'missing' | 'unknown' {
+):
+  | { document: FoldSequenceDocument; first: FoldStepNode; last: FoldStepNode }
+  | 'missing'
+  | 'unknown' {
   const document = linkedFoldSequence(source, sequences);
   if (!document) return 'missing';
   const tree = foldStepTree(document.steps);
@@ -107,13 +111,19 @@ function linkedFoldNode(
  * the session replays. Every other link is told without the replay, so a
  * diagram holding only those has no reason to start the engine.
  */
-export function foldLinkNeedsReplay(source: DiagramFoldStepSource, sequences: FoldLinkContext['sequences']): boolean {
+export function foldLinkNeedsReplay(
+  source: DiagramFoldStepSource,
+  sequences: FoldLinkContext['sequences']
+): boolean {
   const linked = linkedFoldNode(source, sequences);
   return typeof linked !== 'string' && linked.document.id === sequences[0]?.document.id;
 }
 
 /** How a Fold step's link stands; see the module's comment for each word. */
-export function foldStepLinkStatus(source: DiagramFoldStepSource, context: FoldLinkContext): DiagramLinkStatus {
+export function foldStepLinkStatus(
+  source: DiagramFoldStepSource,
+  context: FoldLinkContext
+): DiagramLinkStatus {
   const linked = linkedFoldNode(source, context.sequences);
   if (typeof linked === 'string') return linked;
   const { document, first, last } = linked;

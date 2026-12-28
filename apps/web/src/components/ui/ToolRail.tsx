@@ -65,7 +65,13 @@ interface ToolRailProps {
  * tools, each named by its tooltip, or on touch by a press-and-hold. A phone
  * has no rail; the surface that hosts one gives it a tool sheet instead.
  */
-export function ToolRail({ 'aria-label': ariaLabel, idPrefix, groups, header, storageKey }: ToolRailProps) {
+export function ToolRail({
+  'aria-label': ariaLabel,
+  idPrefix,
+  groups,
+  header,
+  storageKey,
+}: ToolRailProps) {
   const scroller = useRef<HTMLDivElement>(null);
   return (
     <aside className={styles.rail} aria-label={ariaLabel} data-header={header ? '' : undefined}>
@@ -80,7 +86,13 @@ export function ToolRail({ 'aria-label': ariaLabel, idPrefix, groups, header, st
       )}
       <div ref={scroller} className={styles.groups} data-rail-part="groups">
         {groups.map((group) => (
-          <ToolRailSection key={group.id} group={group} idPrefix={idPrefix} storageKey={storageKey} scroller={scroller} />
+          <ToolRailSection
+            key={group.id}
+            group={group}
+            idPrefix={idPrefix}
+            storageKey={storageKey}
+            scroller={scroller}
+          />
         ))}
       </div>
     </aside>
@@ -100,9 +112,13 @@ function readOpenState(storageKey: string | undefined): Record<string, boolean> 
  * top and bottom on the screen): nothing when it shows it whole, else the
  * least that does — or that shows its top, when it is taller than the column.
  */
-export function revealScroll(item: { top: number; bottom: number }, view: { top: number; bottom: number }): number {
+export function revealScroll(
+  item: { top: number; bottom: number },
+  view: { top: number; bottom: number }
+): number {
   if (item.top >= view.top && item.bottom <= view.bottom) return 0;
-  if (item.top < view.top || item.bottom - item.top > view.bottom - view.top) return item.top - view.top;
+  if (item.top < view.top || item.bottom - item.top > view.bottom - view.top)
+    return item.top - view.top;
   return item.bottom - view.bottom;
 }
 
@@ -128,7 +144,10 @@ function ToolRailSection({
     const [column, shown] = [scroller.current, section.current];
     if (!reveal || !column || !shown) return;
     const box = column.getBoundingClientRect();
-    const by = revealScroll(shown.getBoundingClientRect(), { top: box.top, bottom: box.top + column.clientHeight });
+    const by = revealScroll(shown.getBoundingClientRect(), {
+      top: box.top,
+      bottom: box.top + column.clientHeight,
+    });
     if (by !== 0) column.scrollTop += by;
   }, [reveal, scroller]);
 
@@ -139,7 +158,12 @@ function ToolRailSection({
   };
 
   return (
-    <section ref={section} className={styles.group} aria-label={group.label} data-open={open || undefined}>
+    <section
+      ref={section}
+      className={styles.group}
+      aria-label={group.label}
+      data-open={open || undefined}
+    >
       <button
         type="button"
         className={styles.groupToggle}

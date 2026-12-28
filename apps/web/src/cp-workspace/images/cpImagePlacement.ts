@@ -95,7 +95,8 @@ export function cropImage(
 
   if (sx !== 0) {
     cropW = densityX * width;
-    if (sx > 0) cropX = image.crop.x; // left edge anchored
+    if (sx > 0)
+      cropX = image.crop.x; // left edge anchored
     else cropX = image.crop.x + image.crop.w - cropW; // right edge anchored
     // Clamp within the source; keep density by re-deriving width from the crop.
     if (cropX < 0) {

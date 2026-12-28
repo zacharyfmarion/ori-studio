@@ -78,12 +78,22 @@ describe('the pull’s rules', () => {
 
   it('refuses a grip that does not describe the model, and renormalises its weights', () => {
     const ray = DOWN;
-    expect(() => validatedGrip({ nodes: [0, 1, 4], weights: [1, 0, 0], ray }, 4)).toThrow(InvalidPullGripError);
-    expect(() => validatedGrip({ nodes: [0, 1, 2], weights: [0, 0, 0], ray }, 4)).toThrow(InvalidPullGripError);
+    expect(() => validatedGrip({ nodes: [0, 1, 4], weights: [1, 0, 0], ray }, 4)).toThrow(
+      InvalidPullGripError
+    );
+    expect(() => validatedGrip({ nodes: [0, 1, 2], weights: [0, 0, 0], ray }, 4)).toThrow(
+      InvalidPullGripError
+    );
     expect(() =>
-      validatedGrip({ nodes: [0, 1, 2], weights: [1, 0, 0], ray: { origin: [0, 0, 0], direction: [0, 0, 0] } }, 4)
+      validatedGrip(
+        { nodes: [0, 1, 2], weights: [1, 0, 0], ray: { origin: [0, 0, 0], direction: [0, 0, 0] } },
+        4
+      )
     ).toThrow(InvalidPullGripError);
-    const grip = validatedGrip({ nodes: [0, 1, 2], weights: [2, 1, 1], ray: { origin: [0, 0, 0], direction: [0, 3, 0] } }, 4);
+    const grip = validatedGrip(
+      { nodes: [0, 1, 2], weights: [2, 1, 1], ray: { origin: [0, 0, 0], direction: [0, 3, 0] } },
+      4
+    );
     expect(grip.weights).toEqual([0.5, 0.25, 0.25]);
     expect(grip.ray.direction).toEqual([0, 1, 0]);
   });
@@ -122,7 +132,11 @@ function normalAngle(positions: Float32Array, a: readonly number[], b: readonly 
     const p = point(positions, i!);
     const u = sub(point(positions, j!), p);
     const v = sub(point(positions, k!), p);
-    const n: Vec3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const n: Vec3 = [
+      u[1] * v[2] - u[2] * v[1],
+      u[2] * v[0] - u[0] * v[2],
+      u[0] * v[1] - u[1] * v[0],
+    ];
     return scale(n, 1 / length(n));
   };
   const na = normal(a);
@@ -133,7 +147,8 @@ function normalAngle(positions: Float32Array, a: readonly number[], b: readonly 
 
 function maxDisplacement(a: Float32Array, b: Float32Array): number {
   let max = 0;
-  for (let node = 0; node < a.length / 3; node += 1) max = Math.max(max, length(sub(point(a, node), point(b, node))));
+  for (let node = 0; node < a.length / 3; node += 1)
+    max = Math.max(max, length(sub(point(a, node), point(b, node))));
   return max;
 }
 
@@ -151,14 +166,24 @@ function bookPull() {
   const hinge0 = point(positions, 0);
   const hinge = sub(point(positions, 2), hinge0);
   const axis = scale(hinge, 1 / length(hinge));
-  const centre = scale(add(add(point(positions, 0), point(positions, 2)), point(positions, 3)), 1 / 3);
+  const centre = scale(
+    add(add(point(positions, 0), point(positions, 2)), point(positions, 3)),
+    1 / 3
+  );
   const along = sub(centre, hinge0);
-  const foot = add(hinge0, scale(axis, along[0] * axis[0] + along[1] * axis[1] + along[2] * axis[2]));
+  const foot = add(
+    hinge0,
+    scale(axis, along[0] * axis[0] + along[1] * axis[1] + along[2] * axis[2])
+  );
   const reach = length(sub(centre, foot));
   // The flat sheet's normal is world y: the 2D lift puts the paper in the XZ plane.
   const standing = add(foot, [0, reach, 0]);
   const ray: CursorRay = { origin: sub(standing, scale(axis, 5)), direction: axis };
-  const grip = { nodes: [0, 2, 3] as [number, number, number], weights: [1 / 3, 1 / 3, 1 / 3] as [number, number, number], ray };
+  const grip = {
+    nodes: [0, 2, 3] as [number, number, number],
+    weights: [1 / 3, 1 / 3, 1 / 3] as [number, number, number],
+    ray,
+  };
   return { model, solver, grip };
 }
 
@@ -243,10 +268,17 @@ describe('a pull (ReferenceSolver)', () => {
     // The far corner's face, gripped where it is, along the line of sight.
     const nodes: [number, number, number] = [2, 6, 8];
     const at = scale(
-      add(add(point(pulled.model.positions, 2), point(pulled.model.positions, 6)), point(pulled.model.positions, 8)),
+      add(
+        add(point(pulled.model.positions, 2), point(pulled.model.positions, 6)),
+        point(pulled.model.positions, 8)
+      ),
       1 / 3
     );
-    pulled.solver.beginPull({ nodes, weights: [1 / 3, 1 / 3, 1 / 3], ray: { origin: add(at, [0, 5, 0]), direction: [0, -1, 0] } });
+    pulled.solver.beginPull({
+      nodes,
+      weights: [1 / 3, 1 / 3, 1 / 3],
+      ray: { origin: add(at, [0, 5, 0]), direction: [0, -1, 0] },
+    });
     pulled.solver.step(2000);
     control.solver.step(2000);
 

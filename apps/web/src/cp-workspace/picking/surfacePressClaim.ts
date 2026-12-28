@@ -52,6 +52,13 @@ export interface SurfacePressInput {
    * Meta down, every press and every coalesced hover probe takes this path.
    */
   hit: () => CpSelectHit | null;
+  /**
+   * Whether Edit's Hold still pick is armed and the pointer is over its
+   * figure's paper (`held/heldFacePick.ts`): a primary press there picks the
+   * face under it, which is something under the layer, as a crease is. A
+   * thunk for the reason `hit` is one; absent where no pick can be armed.
+   */
+  facePick?: () => boolean;
 }
 
 /**
@@ -72,6 +79,10 @@ export type CpSurfaceClaim = 'pan' | 'crease' | null;
  * - Otherwise, **anything pickable under the pointer** — a crease, a point or a
  *   circle — is `'crease'`. This applies to the secondary button as much as the
  *   primary: right-clicking a crease over an image erases that crease.
+ * - With the **Hold still pick armed**, a primary press over its figure's
+ *   paper is `'crease'` too, crease or none under it: the face it picks is
+ *   seen through the layer, as a crease is, so a reference image traced under
+ *   the pattern hands it over and an opaque object keeps it.
  *
  * Everything else is `null`, and stays the layer's own: a press on empty space
  * inside an image's box selects and drags the image, and a *right* press there
@@ -99,5 +110,6 @@ export type CpSurfaceClaim = 'pan' | 'crease' | null;
  */
 export function surfacePressClaim(input: SurfacePressInput): CpSurfaceClaim {
   if (input.button === 1 || input.metaKey || input.panToolActive) return 'pan';
+  if (input.button === 0 && input.facePick?.() === true) return 'crease';
   return input.hit() !== null ? 'crease' : null;
 }

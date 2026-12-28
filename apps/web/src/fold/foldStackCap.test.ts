@@ -18,11 +18,17 @@ describe('the stacking cap', () => {
   });
 
   it('reads the counts of its refusals, and of no other', () => {
-    expect(foldStackDepthOf({ code: 'import_stacked_too_deep', ...OVER } as { code: string })).toEqual(OVER);
-    expect(foldStackDepthOf({ code: 'stacked_too_deep', ...OVER } as { code: string })).toEqual(OVER);
+    expect(
+      foldStackDepthOf({ code: 'import_stacked_too_deep', ...OVER } as { code: string })
+    ).toEqual(OVER);
+    expect(foldStackDepthOf({ code: 'stacked_too_deep', ...OVER } as { code: string })).toEqual(
+      OVER
+    );
     expect(foldStackDepthOf({ code: 'import_no_order', ...OVER } as { code: string })).toBeNull();
     // A body without its counts says nothing it cannot back.
-    expect(foldStackDepthOf({ code: 'stacked_too_deep', deepest: 1290 } as { code: string })).toBeNull();
+    expect(
+      foldStackDepthOf({ code: 'stacked_too_deep', deepest: 1290 } as { code: string })
+    ).toBeNull();
   });
 
   it('names the deepest stack in plain words', () => {
@@ -38,17 +44,24 @@ describe('the stacking cap', () => {
 
 describe('Fold’s caps, as one', () => {
   it('tells which cap a refusal names, with its counts', () => {
-    expect(foldCapOf({ code: 'too_many_faces', face_count: 5000, limit: 4096 } as { code: string })).toEqual({
+    expect(
+      foldCapOf({ code: 'too_many_faces', face_count: 5000, limit: 4096 } as { code: string })
+    ).toEqual({
       kind: 'faces',
       faceCount: 5000,
       limit: 4096,
     });
-    expect(foldCapOf({ code: 'stacked_too_deep', ...OVER } as { code: string })).toEqual({ kind: 'stack', ...OVER });
+    expect(foldCapOf({ code: 'stacked_too_deep', ...OVER } as { code: string })).toEqual({
+      kind: 'stack',
+      ...OVER,
+    });
     expect(foldCapOf({ code: 'layer_order' })).toBeNull();
   });
 
   it('words each cap as its own module does', () => {
-    expect(foldCapWords(t, { kind: 'stack', ...OVER }, 'step')).toEqual(foldStackCapWords(t, OVER, 'step'));
+    expect(foldCapWords(t, { kind: 'stack', ...OVER }, 'step')).toEqual(
+      foldStackCapWords(t, OVER, 'step')
+    );
     expect(foldCapWords(t, { kind: 'faces', faceCount: 5000, limit: 4096 }, 'step').text).toBe(
       'This step has 5,000 faces, more than the 4,096 Fold folds. It and the steps after it can only be deleted.'
     );

@@ -106,6 +106,12 @@ export function sideOf(line: FoldModelLine, { x, y }: Point): number {
   return line.n[0] * x + line.n[1] * y - line.d;
 }
 
+/** A point's mirror image in the line. */
+export function mirroredIn(line: FoldModelLine, point: Point): Point {
+  const by = 2 * sideOf(line, point);
+  return { x: point.x - by * line.n[0], y: point.y - by * line.n[1] };
+}
+
 /** The line with its normal turned round: the same points, the other side positive. */
 export function flipLine(line: FoldModelLine): FoldModelLine {
   return { n: [-line.n[0], -line.n[1]], d: -line.d };
@@ -174,25 +180,8 @@ export function polygonCentroid(polygon: readonly Point[]): Point {
   return { x: cx / (3 * twice), y: cy / (3 * twice) };
 }
 
-/**
- * Whether `p` is inside a convex polygon, or within `epsilon` of it. Either
- * winding: a point is inside when it is on one side of every edge.
- */
-export function insideConvex(polygon: readonly Point[], p: Point, epsilon = 0): boolean {
-  let sign = 0;
-  for (let i = 0; i < polygon.length; i += 1) {
-    const a = polygon[i]!;
-    const b = polygon[(i + 1) % polygon.length]!;
-    const length = Math.hypot(b.x - a.x, b.y - a.y);
-    if (length === 0) continue;
-    const cross = ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / length;
-    if (Math.abs(cross) <= epsilon) continue;
-    const s = Math.sign(cross);
-    if (sign === 0) sign = s;
-    else if (s !== sign) return false;
-  }
-  return true;
-}
+/** The convex point test, shared with the stack hit index Fold's picking reads. */
+export { insideConvex } from '../../cp-workspace/picking/polygonContains';
 
 /** The part of a convex polygon on the side of `line` where `sideOf` has sign `keep`. */
 export function clipConvex(polygon: readonly Point[], line: FoldModelLine, keep: 1 | -1): Point[] {
@@ -203,7 +192,7 @@ export function clipConvex(polygon: readonly Point[], line: FoldModelLine, keep:
     const sa = keep * sideOf(line, a);
     const sb = keep * sideOf(line, b);
     if (sa >= 0) out.push(a);
-    if ((sa >= 0) !== (sb >= 0)) {
+    if (sa >= 0 !== sb >= 0) {
       const t = sa / (sa - sb);
       out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
     }
@@ -213,9 +202,15 @@ export function clipConvex(polygon: readonly Point[], line: FoldModelLine, keep:
 
 /**
  * Where a line crosses a convex polygon, as parameters along it
- * ({@link alongLine}); null when it misses or only touches a corner.
+ * ({@link alongLine}); null when it misses or only touches a corner. A
+ * corner within `epsilon` of the line is on it: a polygon whose corners
+ * carry roundoff still holds a line along its side.
  */
-export function chordOfConvex(polygon: readonly Point[], line: FoldModelLine): [number, number] | null {
+export function chordOfConvex(
+  polygon: readonly Point[],
+  line: FoldModelLine,
+  epsilon = 0
+): [number, number] | null {
   let lo = Infinity;
   let hi = -Infinity;
   for (let i = 0; i < polygon.length; i += 1) {
@@ -228,8 +223,8 @@ export function chordOfConvex(polygon: readonly Point[], line: FoldModelLine): [
       lo = Math.min(lo, t);
       hi = Math.max(hi, t);
     };
-    if (sa === 0) take(a);
-    if ((sa < 0 && sb > 0) || (sa > 0 && sb < 0)) {
+    if (Math.abs(sa) <= epsilon) take(a);
+    if ((sa < -epsilon && sb > epsilon) || (sa > epsilon && sb < -epsilon)) {
       const t = sa / (sa - sb);
       take({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
     }
@@ -263,5 +258,10 @@ export function boundsOf(points: Iterable<Point>): Bounds | null {
 export function boundsToUser(bounds: Bounds): Bounds {
   const a = foldUnitToUser({ x: bounds.minX, y: bounds.minY });
   const b = foldUnitToUser({ x: bounds.maxX, y: bounds.maxY });
-  return { minX: Math.min(a.x, b.x), minY: Math.min(a.y, b.y), maxX: Math.max(a.x, b.x), maxY: Math.max(a.y, b.y) };
+  return {
+    minX: Math.min(a.x, b.x),
+    minY: Math.min(a.y, b.y),
+    maxX: Math.max(a.x, b.x),
+    maxY: Math.max(a.y, b.y),
+  };
 }

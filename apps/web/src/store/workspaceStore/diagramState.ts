@@ -1,13 +1,24 @@
-import { EDIT_PATH, isEnlargeTool, xrayToolHeld, type AnnotateTool, type XRayStanding } from '../../diagram/annotate/annotateTools';
+import {
+  EDIT_PATH,
+  isEnlargeTool,
+  xrayToolHeld,
+  type AnnotateTool,
+  type XRayStanding,
+} from '../../diagram/annotate/annotateTools';
 import { pathNodesOf } from '../../diagram/annotate/annotationPath';
 import {
   isKnownAnnotation,
+  posedRenderOf,
   stepById,
   stepsOf,
+  type DiagramAddAnchor,
+  type DiagramAnnotation,
   type DiagramDocument,
   type KnownDiagramAnnotation,
 } from '../../diagram/document/diagramDocument';
 import { stepCanBeAnnotated } from '../../diagram/pictures/pictureFrame';
+import { listSelectionOf } from '../../lib/listSelection';
+import { RESTING_SIMULATOR_TOOL } from '../../simulator/tools/catalog';
 import { showsFrame } from '../../diagram/zoom/zoomActions';
 import { ZOOM_FRAME_ID } from '../../diagram/zoom/zoomModel';
 import { loadIdSequence, pickScopedState } from './projectDocumentHistory';
@@ -28,7 +39,6 @@ import type { DiagramAnchorPick, WorkspaceState } from './types';
  * entry point resets every key without keeping its own copy of the list.
  */
 export const DIAGRAM_SCOPED_KEYS = [
-  'diagramImportBusy',
   'diagram',
   'diagramHistory',
   'diagramLoadId',
@@ -37,20 +47,28 @@ export const DIAGRAM_SCOPED_KEYS = [
   'diagramOthers',
   'diagramView',
   'diagramSelectedStepId',
+  'diagramSelectedStepIds',
+  'diagramSelectionAnchorId',
   'diagramPagesPart',
   'diagramDetail',
   'diagramAnnotateTool',
+  'diagramPoseTurnModel',
+  'diagramPoseSimulatorTool',
   'diagramSelectedAnnotationId',
+  'diagramSelectedAnnotationIds',
+  'diagramAnnotationAnchorId',
+  'diagramKeepsLayers',
   'diagramSelectedPathNode',
   'diagramPictureNotices',
   'diagramCaptures',
   'diagramPatternPicker',
-  'diagramRefreshAll',
+  'diagramStepsRun',
   'diagramReferencesBrowser',
   'diagramFoldBrowser',
   'diagramAnchorPick',
   'diagramPaperFacesFetching',
   'diagramPlacesSettled',
+  'diagramFoldLineQuestion',
   'diagramPasted',
   'diagramPagesCamera',
 ] as const;
@@ -77,6 +95,32 @@ export function isDiagramAnnotating(
   if (diagramDetail !== 'annotate' || !diagram || diagramSelectedStepId === null) return false;
   const step = stepById(diagram, diagramSelectedStepId);
   return step !== null && stepCanBeAnnotated(step, diagram.assets);
+}
+
+/**
+ * Whether Turn Model is on for the step open in a live view of Pose's
+ * (`implementation-plans/pose-floor-rotation.md`, L7, L10): on, with the
+ * detail showing Pose — open, and not annotating ({@link isDiagramAnnotating})
+ * — on a diagram that can change, for a crease pattern's or a Fold step's
+ * picture shown in 3D, or a crease pattern's shown Simulated. The toggle is
+ * kept across steps and modes, so this, not the stored flag, is what Escape
+ * asks before it puts it down.
+ */
+export function isDiagramTurningModel(
+  state: Pick<
+    WorkspaceState,
+    | 'diagram'
+    | 'diagramDetail'
+    | 'diagramSelectedStepId'
+    | 'diagramPoseTurnModel'
+    | 'diagramReadOnly'
+  >
+): boolean {
+  const { diagram, diagramDetail, diagramSelectedStepId } = state;
+  if (!state.diagramPoseTurnModel || state.diagramReadOnly || diagramDetail === null) return false;
+  if (!diagram || diagramSelectedStepId === null || isDiagramAnnotating(state)) return false;
+  const mode = posedRenderOf(stepById(diagram, diagramSelectedStepId)?.source)?.mode;
+  return mode === 'folded-3d' || mode === 'simulated';
 }
 
 /**
@@ -123,11 +167,20 @@ export function annotateToolInHand(
 export function activeAnchorPick(
   state: Pick<
     WorkspaceState,
-    'diagram' | 'diagramDetail' | 'diagramSelectedStepId' | 'diagramSelectedAnnotationId' | 'diagramAnchorPick'
+    | 'diagram'
+    | 'diagramDetail'
+    | 'diagramSelectedStepId'
+    | 'diagramSelectedAnnotationId'
+    | 'diagramAnchorPick'
   >
 ): DiagramAnchorPick | null {
   const pick = state.diagramAnchorPick;
-  if (!pick || pick.stepId !== state.diagramSelectedStepId || pick.target !== state.diagramSelectedAnnotationId) return null;
+  if (
+    !pick ||
+    pick.stepId !== state.diagramSelectedStepId ||
+    pick.target !== state.diagramSelectedAnnotationId
+  )
+    return null;
   return isDiagramAnnotating(state) ? pick : null;
 }
 
@@ -143,44 +196,87 @@ export function anchorPickEndedInPlace(
   state: Pick<WorkspaceState, 'activeEditingContext'> & Parameters<typeof activeAnchorPick>[0],
   pick: DiagramAnchorPick
 ): boolean {
-  return state.activeEditingContext === 'diagram' && activeAnchorPick({ ...state, diagramAnchorPick: pick }) !== null;
+  return (
+    state.activeEditingContext === 'diagram' &&
+    activeAnchorPick({ ...state, diagramAnchorPick: pick }) !== null
+  );
 }
 
 /**
  * What Delete removes in the Diagram: the node Edit Path has selected, else
- * the selected annotation while annotating, else the selected step — the one
- * answer the menu's reason and every surface that names the key read.
+ * the selected annotation while annotating, or the several selected, else the
+ * selected step, or the several selected — the one answer the menu's reason
+ * and every surface that names the key read.
  */
 export function diagramDeleteTarget(
-  state: Parameters<typeof selectedDiagramPathNode>[0]
-): 'step' | 'annotation' | 'node' {
-  if (!isDiagramAnnotating(state)) return 'step';
-  return selectedDiagramPathNode(state) !== null ? 'node' : 'annotation';
+  state: Parameters<typeof selectedDiagramPathNode>[0] &
+    Parameters<typeof selectedDiagramAnnotations>[0] &
+    Pick<WorkspaceState, 'diagramSelectedStepIds'>
+): 'step' | 'steps' | 'annotation' | 'annotations' | 'node' {
+  if (!isDiagramAnnotating(state))
+    return state.diagramSelectedStepIds.length > 1 ? 'steps' : 'step';
+  if (selectedDiagramPathNode(state) !== null) return 'node';
+  return selectedDiagramAnnotations(state).length > 1 ? 'annotations' : 'annotation';
 }
 
 /**
- * Whether Copy has an annotation to take in the Diagram: the one selected
- * while annotating — on any diagram, as copying changes nothing.
+ * Where Add step, an upload, an import, or a References or Fold pull lands:
+ * after the last of several selected entries, filling none (D7); after the
+ * one selected step, or in its place when it is empty (D2); at the end with
+ * nothing selected.
+ */
+export function diagramAddAnchor(
+  state: Pick<WorkspaceState, 'diagramSelectedStepId' | 'diagramSelectedStepIds'>
+): DiagramAddAnchor {
+  const ids = state.diagramSelectedStepIds;
+  const last = ids[ids.length - 1];
+  if (ids.length > 1 && last !== undefined) return { stepId: last, fills: false };
+  return { stepId: state.diagramSelectedStepId, fills: true };
+}
+
+/**
+ * Whether Copy has an annotation to take in the Diagram: one selected, or
+ * several, while annotating — on any diagram, as copying changes nothing.
  */
 export function canCopyDiagramAnnotation(
-  state: Pick<WorkspaceState, 'activeEditingContext' | 'diagram' | 'diagramDetail' | 'diagramSelectedStepId' | 'diagramSelectedAnnotationId'>
+  state: Pick<
+    WorkspaceState,
+    | 'activeEditingContext'
+    | 'diagram'
+    | 'diagramDetail'
+    | 'diagramSelectedStepId'
+    | 'diagramSelectedAnnotationId'
+  >
 ): boolean {
   return state.activeEditingContext === 'diagram' && annotatingSelectionId(state) !== null;
 }
 
 /** Whether Paste has a step to put annotations on: the one open in Annotate, on a diagram that can change. */
 export function canPasteDiagramAnnotations(
-  state: Pick<WorkspaceState, 'activeEditingContext' | 'diagram' | 'diagramDetail' | 'diagramSelectedStepId' | 'diagramReadOnly'>
+  state: Pick<
+    WorkspaceState,
+    | 'activeEditingContext'
+    | 'diagram'
+    | 'diagramDetail'
+    | 'diagramSelectedStepId'
+    | 'diagramReadOnly'
+  >
 ): boolean {
-  return state.activeEditingContext === 'diagram' && !state.diagramReadOnly && isDiagramAnnotating(state);
+  return (
+    state.activeEditingContext === 'diagram' && !state.diagramReadOnly && isDiagramAnnotating(state)
+  );
 }
 
 /**
- * The selected annotation on the step open in Annotate, by id, or null: what
- * the Layers pane shows selected, and what brings it forward.
+ * The selected annotation on the step open in Annotate, by id — the primary of
+ * several — or null: what the Layers pane shows selected, and what brings it
+ * forward.
  */
 export function annotatingSelectionId(
-  state: Pick<WorkspaceState, 'diagram' | 'diagramDetail' | 'diagramSelectedStepId' | 'diagramSelectedAnnotationId'>
+  state: Pick<
+    WorkspaceState,
+    'diagram' | 'diagramDetail' | 'diagramSelectedStepId' | 'diagramSelectedAnnotationId'
+  >
 ): string | null {
   return isDiagramAnnotating(state) ? (selectedDiagramAnnotation(state)?.id ?? null) : null;
 }
@@ -193,12 +289,19 @@ export function annotatingSelectionId(
  * Copy and Delete ask `annotatingSelectionId`, which takes no frame.
  */
 export function layersSelectionId(
-  state: Pick<WorkspaceState, 'diagram' | 'diagramDetail' | 'diagramSelectedStepId' | 'diagramSelectedAnnotationId'>
+  state: Pick<
+    WorkspaceState,
+    'diagram' | 'diagramDetail' | 'diagramSelectedStepId' | 'diagramSelectedAnnotationId'
+  >
 ): string | null {
   const annotation = annotatingSelectionId(state);
   if (annotation !== null) return annotation;
   const { diagram, diagramSelectedStepId: stepId, diagramSelectedAnnotationId: id } = state;
-  return id === ZOOM_FRAME_ID && diagram && stepId !== null && isDiagramAnnotating(state) && showsFrame(diagram, stepId)
+  return id === ZOOM_FRAME_ID &&
+    diagram &&
+    stepId !== null &&
+    isDiagramAnnotating(state) &&
+    showsFrame(diagram, stepId)
     ? id
     : null;
 }
@@ -214,18 +317,62 @@ export function pagesLayersStepId(
   state: Pick<WorkspaceState, 'diagram' | 'diagramView' | 'diagramDetail' | 'diagramSelectedStepId'>
 ): string | null {
   const { diagram, diagramSelectedStepId: stepId } = state;
-  if (state.diagramView !== 'pages' || state.diagramDetail !== null || !diagram || stepId === null) return null;
+  if (state.diagramView !== 'pages' || state.diagramDetail !== null || !diagram || stepId === null)
+    return null;
   return stepById(diagram, stepId) ? stepId : null;
 }
 
-/** The selected annotation, when it is one this build reads, on the selected step. */
+/** The selected annotation, or the primary of several, when it is one this build reads, on the selected step. */
 export function selectedDiagramAnnotation(
   state: Pick<WorkspaceState, 'diagram' | 'diagramSelectedStepId' | 'diagramSelectedAnnotationId'>
 ): KnownDiagramAnnotation | null {
   const { diagram, diagramSelectedStepId: stepId, diagramSelectedAnnotationId: id } = state;
   if (!diagram || stepId === null || id === null) return null;
-  const annotation = stepById(diagram, stepId)?.annotations.find((candidate) => candidate.id === id);
+  const annotation = stepById(diagram, stepId)?.annotations.find(
+    (candidate) => candidate.id === id
+  );
   return annotation && isKnownAnnotation(annotation) ? annotation : null;
+}
+
+const NONE_SELECTED: readonly KnownDiagramAnnotation[] = [];
+
+/**
+ * Every selected annotation this build reads on the selected step, in the
+ * step's order: what Delete, Cut, Copy and the flips take together. A new
+ * list each time several are: for a component, `useSelectedMarks`.
+ */
+export function selectedDiagramAnnotations(
+  state: Pick<
+    WorkspaceState,
+    | 'diagram'
+    | 'diagramSelectedStepId'
+    | 'diagramSelectedAnnotationId'
+    | 'diagramSelectedAnnotationIds'
+  >
+): readonly KnownDiagramAnnotation[] {
+  const { diagram, diagramSelectedStepId: stepId } = state;
+  const step = diagram && stepId !== null ? stepById(diagram, stepId) : null;
+  return step
+    ? marksSelected(
+        step.annotations,
+        state.diagramSelectedAnnotationId,
+        state.diagramSelectedAnnotationIds
+      )
+    : NONE_SELECTED;
+}
+
+/** Of `annotations`, those selected that this build reads, in their order: the set around its `primary`, whole (`listSelectionOf`). */
+export function marksSelected(
+  annotations: readonly DiagramAnnotation[],
+  primary: string | null,
+  ids: readonly string[]
+): readonly KnownDiagramAnnotation[] {
+  if (primary === null) return NONE_SELECTED;
+  const selected = new Set(listSelectionOf(primary, ids, null).ids);
+  return annotations.filter(
+    (annotation): annotation is KnownDiagramAnnotation =>
+      selected.has(annotation.id) && isKnownAnnotation(annotation)
+  );
 }
 
 /**
@@ -247,11 +394,18 @@ export function selectedDiagramPathNode(
   >
 ): number | null {
   const selection = state.diagramSelectedPathNode;
-  if (selection === null || state.diagramAnnotateTool !== EDIT_PATH || !isDiagramAnnotating(state)) return null;
+  if (selection === null || state.diagramAnnotateTool !== EDIT_PATH || !isDiagramAnnotating(state))
+    return null;
   const annotation = selectedDiagramAnnotation(state);
   if (!annotation || annotation.id !== selection.annotationId) return null;
   const nodes = pathNodesOf(annotation);
-  if (!nodes || nodes.length !== selection.nodes || selection.node < 0 || selection.node >= nodes.length) return null;
+  if (
+    !nodes ||
+    nodes.length !== selection.nodes ||
+    selection.node < 0 ||
+    selection.node >= nodes.length
+  )
+    return null;
   return selection.node;
 }
 
@@ -281,7 +435,10 @@ export function noteAdoptedPacking(adopted: DiagramDocument, from: DiagramDocume
  * packing taken in: a file written from `written` holds every edit of `now`,
  * and the packing it lacks is packed again, the same, when it opens.
  */
-export function onlyPackedSince(now: DiagramDocument | null, written: DiagramDocument | null): boolean {
+export function onlyPackedSince(
+  now: DiagramDocument | null,
+  written: DiagramDocument | null
+): boolean {
   if (now === written) return true;
   for (let at = now ? adoptedFrom.get(now) : undefined; at; at = adoptedFrom.get(at)) {
     if (at === written) return true;
@@ -297,27 +454,34 @@ export function discardDiagramState(): DiagramScopedState {
   return {
     diagram: null,
     diagramHistory: emptySnapshotHistory(),
-    diagramImportBusy: false,
     diagramLoadId: nextDiagramLoadId(),
     diagramReadOnly: false,
     diagramRaw: null,
     diagramOthers: [],
     diagramView: 'steps',
     diagramSelectedStepId: null,
+    diagramSelectedStepIds: [],
+    diagramSelectionAnchorId: null,
     diagramPagesPart: null,
     diagramDetail: null,
     diagramAnnotateTool: null,
+    diagramPoseTurnModel: false,
+    diagramPoseSimulatorTool: RESTING_SIMULATOR_TOOL,
     diagramSelectedAnnotationId: null,
+    diagramSelectedAnnotationIds: [],
+    diagramAnnotationAnchorId: null,
+    diagramKeepsLayers: false,
     diagramSelectedPathNode: null,
     diagramPictureNotices: {},
     diagramCaptures: {},
     diagramPatternPicker: null,
-    diagramRefreshAll: null,
+    diagramStepsRun: null,
     diagramReferencesBrowser: null,
     diagramFoldBrowser: null,
     diagramAnchorPick: null,
     diagramPaperFacesFetching: {},
     diagramPlacesSettled: null,
+    diagramFoldLineQuestion: null,
     diagramPasted: null,
     diagramPagesCamera: null,
   };
@@ -386,7 +550,10 @@ export function diagramDataBytes(document: DiagramDocument | null): number {
 /**
  * Drop the oldest undo entries until the distinct heavy data they keep alive
  * fits {@link DIAGRAM_HISTORY_MAX_BYTES}. The current diagram is counted
- * first, so what it shares with history costs history nothing.
+ * first, so what it shares with history costs history nothing. The newest
+ * entry stays whatever it keeps alive — one edit can replace every picture a
+ * long diagram has (`diagram/capture/applyViewToSteps.ts`) — so the last thing
+ * done can always be undone.
  */
 export function trimDiagramHistory(
   history: DiagramHistory,
@@ -403,7 +570,7 @@ export function trimDiagramHistory(
       total += bytesOf(part);
     }
     if (total > maxBytes) {
-      keepFrom = index + 1;
+      keepFrom = Math.min(index + 1, history.past.length - 1);
       break;
     }
   }

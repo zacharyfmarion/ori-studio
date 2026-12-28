@@ -106,7 +106,15 @@ describe('share id validation', () => {
   });
 
   it('rejects everything else, which is what keeps null reads off the KV quota', () => {
-    for (const bad of ['a3bK9xm', 'a3bK9xmQwertyu', 'a3bK-xmQ', 'a3bK_xmQ', '', '../../etc', 'a3bK9xm ']) {
+    for (const bad of [
+      'a3bK9xm',
+      'a3bK9xmQwertyu',
+      'a3bK-xmQ',
+      'a3bK_xmQ',
+      '',
+      '../../etc',
+      'a3bK9xm ',
+    ]) {
       expect(isValidShareId(bad)).toBe(false);
     }
   });
@@ -145,7 +153,6 @@ describe('field sanitisation', () => {
     expect(sanitizeAuthor(42)).toBeNull();
     expect(sanitizeAuthor('y'.repeat(200))).toHaveLength(60);
   });
-
 });
 
 describe('payload validation', () => {
@@ -176,7 +183,11 @@ describe('POST /api/cp', () => {
     );
     expect(response.status).toBe(200);
 
-    const body = (await response.json()) as { id: string; url: string; thumbnailUploadToken: string };
+    const body = (await response.json()) as {
+      id: string;
+      url: string;
+      thumbnailUploadToken: string;
+    };
     expect(isValidShareId(body.id)).toBe(true);
     expect(body.url).toBe(`https://oristudio.pages.dev/s/${body.id}`);
 
@@ -223,7 +234,9 @@ describe('POST /api/cp', () => {
     );
     expect(tooBig.status).toBe(413);
 
-    const malformed = await onRequestPost(createContext(env, postRequest({ payload: 'has spaces' })));
+    const malformed = await onRequestPost(
+      createContext(env, postRequest({ payload: 'has spaces' }))
+    );
     expect(malformed.status).toBe(400);
   });
 
@@ -343,11 +356,9 @@ describe('thumbnail endpoint', () => {
     const env = createEnv();
     const share = await createShare(env);
     const response = await putThumbnail(
-      createContext(
-        env,
-        putRequest(share.id, share.thumbnailUploadToken, pngBytes(512 * 1024)),
-        { id: share.id }
-      )
+      createContext(env, putRequest(share.id, share.thumbnailUploadToken, pngBytes(512 * 1024)), {
+        id: share.id,
+      })
     );
     expect(response.status).toBe(413);
   });
@@ -475,7 +486,7 @@ describe('GET /s/[[shareId]]', () => {
     // whichever attribute it landed in — `"` characters included, which ends the attribute
     // and starts parsing markup. Measured, not theoretical: this produced
     // `content="PROBE  <meta name="twitter:description" ...` on a real render.
-    const hostile = { ...meta, title: "PROBE$'AFTER", author: "B$&A" };
+    const hostile = { ...meta, title: "PROBE$'AFTER", author: 'B$&A' };
     const html = renderSharedCpHtml(INDEX_HTML, hostile, VALID_PAYLOAD);
 
     // The literal text survives intact on both sides of every `$` sequence.
@@ -518,7 +529,9 @@ describe('GET /s/[[shareId]]', () => {
   it('re-asserts COOP/COEP, which _headers does not do for Function responses', async () => {
     const env = createEnv();
     const created = (await (
-      await onRequestPost(createContext(env, postRequest({ payload: VALID_PAYLOAD, title: 'Crane' })))
+      await onRequestPost(
+        createContext(env, postRequest({ payload: VALID_PAYLOAD, title: 'Crane' }))
+      )
     ).json()) as { id: string };
 
     const response = await getSharePage(
@@ -551,7 +564,9 @@ describe('GET /s/[[shareId]]', () => {
     // carry the body we tried to give it.
     const env = createEnv();
     const created = (await (
-      await onRequestPost(createContext(env, postRequest({ payload: VALID_PAYLOAD, title: 'Crane' })))
+      await onRequestPost(
+        createContext(env, postRequest({ payload: VALID_PAYLOAD, title: 'Crane' }))
+      )
     ).json()) as { id: string };
 
     let seen: Headers | null = null;
@@ -577,7 +592,9 @@ describe('GET /s/[[shareId]]', () => {
     // plain asset instead of a Worker exception page.
     const env = createEnv();
     const created = (await (
-      await onRequestPost(createContext(env, postRequest({ payload: VALID_PAYLOAD, title: 'Crane' })))
+      await onRequestPost(
+        createContext(env, postRequest({ payload: VALID_PAYLOAD, title: 'Crane' }))
+      )
     ).json()) as { id: string };
 
     const response = await getSharePage(
@@ -605,7 +622,10 @@ describe('GET /s/[[shareId]]', () => {
       '<div id="seo-content"><p>A free workspace</p></div><div id="root"></div>'
     );
     const response = await getSharePage(
-      createContext(env, new Request('https://oristudio.pages.dev/s/a3bK9xmQ'), { shareId: 'a3bK9xmQ' },
+      createContext(
+        env,
+        new Request('https://oristudio.pages.dev/s/a3bK9xmQ'),
+        { shareId: 'a3bK9xmQ' },
         async () => new Response(prerendered, { headers: { 'Content-Type': 'text/html' } })
       )
     );
@@ -664,7 +684,9 @@ describe('PNG validation on upload', () => {
   });
 
   it('accepts real PNG bytes', () => {
-    expect(isPng(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]).buffer)).toBe(true);
+    expect(
+      isPng(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]).buffer)
+    ).toBe(true);
     expect(isPng(new Uint8Array([0x89, 0x50]).buffer)).toBe(false);
     expect(isPng(new Uint8Array([]).buffer)).toBe(false);
   });

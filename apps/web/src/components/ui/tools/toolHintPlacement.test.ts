@@ -35,8 +35,14 @@ describe('toolHintPlacement', () => {
     const placed = toolHintPlacement(wide, WINDOW, null, { inside: true });
     expect(placed.left + placed.width).toBe(wide.right - TOOL_HINT_INSET);
     // And over a toolbar that reaches its corner, as overhanging it steps.
-    const toolbar = { left: DEFAULT_ANCHOR.right - 400, right: DEFAULT_ANCHOR.right - 100, top: DEFAULT_ANCHOR.bottom - 40 };
-    expect(toolHintPlacement(DEFAULT_ANCHOR, WINDOW, toolbar, { inside: true }).bottom).toBeGreaterThan(WINDOW.height - toolbar.top);
+    const toolbar = {
+      left: DEFAULT_ANCHOR.right - 400,
+      right: DEFAULT_ANCHOR.right - 100,
+      top: DEFAULT_ANCHOR.bottom - 40,
+    };
+    expect(
+      toolHintPlacement(DEFAULT_ANCHOR, WINDOW, toolbar, { inside: true }).bottom
+    ).toBeGreaterThan(WINDOW.height - toolbar.top);
   });
 
   it('sits above the viewport bottom by the inset', () => {

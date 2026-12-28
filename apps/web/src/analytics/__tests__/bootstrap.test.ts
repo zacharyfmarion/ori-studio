@@ -155,7 +155,9 @@ describe('internal user super property', () => {
   // The project filter is `internal_user is not set`, so an ordinary device
   // must not carry the key at all — not `false`.
   it('is absent on an ordinary device', () => {
-    expect(getBootstrapSharedProperties({ analyticsEnabled: true })).not.toHaveProperty('internal_user');
+    expect(getBootstrapSharedProperties({ analyticsEnabled: true })).not.toHaveProperty(
+      'internal_user'
+    );
   });
 
   it('rides on every event once the device is marked', () => {

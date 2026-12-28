@@ -22,7 +22,11 @@ export function useFoldWovenInterval(section: FoldCrossSection | null): FoldWove
     (hit: FoldHit | null) => {
       const interval = hit?.interval;
       if (interval === undefined || !section) return;
-      setShown((current) => (current?.section === section && current.interval === interval ? current : { section, interval }));
+      setShown((current) =>
+        current?.section === section && current.interval === interval
+          ? current
+          : { section, interval }
+      );
     },
     [section]
   );

@@ -12,11 +12,19 @@ import { pageHoldsItsSteps, stepPageFits, unfitPages } from './pageOverflow';
 
 /** `t` as the extractor reads it: the English default, its values put in. */
 const t = ((_key: string, fallback: string, values?: Record<string, unknown>) =>
-  fallback.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values?.[name] ?? ''))) as unknown as TFunction;
+  fallback.replace(/\{\{(\w+)\}\}/g, (_, name: string) =>
+    String(values?.[name] ?? '')
+  )) as unknown as TFunction;
 
 const cell = (number: number) => ({ number }) as LayoutCell;
 const page = (cells: LayoutCell[], fits = true, at: Partial<LayoutPage> = {}) =>
-  ({ cells, packing: { k: 1, packed: false, fits }, number: 1, pageNumberAt: { x: 0, y: 0, anchor: 'end' }, ...at }) as LayoutPage;
+  ({
+    cells,
+    packing: { k: 1, packed: false, fits },
+    number: 1,
+    pageNumberAt: { x: 0, y: 0, anchor: 'end' },
+    ...at,
+  }) as LayoutPage;
 
 describe('pageHoldsItsSteps', () => {
   it('is false only for a flow page no plan fits, and true on a grid page', () => {
@@ -28,8 +36,11 @@ describe('pageHoldsItsSteps', () => {
 
 describe('stepPageFits', () => {
   it('says which steps the cards should warn of: a grid cell’s cut instruction, and nothing else', () => {
-    const at = (stepId: string, patch: Partial<LayoutCell>) => ({ stepId, number: 1, textOverflow: false, ...patch }) as LayoutCell;
-    const fits = stepPageFits({ pages: [page([at('cut', { textOverflow: true }), at('fine', {})]), page([at('flow', {})])] });
+    const at = (stepId: string, patch: Partial<LayoutCell>) =>
+      ({ stepId, number: 1, textOverflow: false, ...patch }) as LayoutCell;
+    const fits = stepPageFits({
+      pages: [page([at('cut', { textOverflow: true }), at('fine', {})]), page([at('flow', {})])],
+    });
     expect([...fits]).toEqual([['cut', 'text-cut']]);
     expect(stepPageFits(null).size).toBe(0);
   });
@@ -51,7 +62,9 @@ describe('unfitPages', () => {
 
 describe('unfit sentences', () => {
   it('speaks of one page, or of several, by how many', () => {
-    expect(pageUnfitSentence(3, t)).toBe('Page 3 can’t hold its steps, even at the smallest size. Give it fewer steps.');
+    expect(pageUnfitSentence(3, t)).toBe(
+      'Page 3 can’t hold its steps, even at the smallest size. Give it fewer steps.'
+    );
     expect(exportUnfitSentence([2], t, 'en')).toMatch(/^Page 2 can’t hold its steps/);
     expect(exportUnfitSentence([2, 5], t, 'en')).toMatch(/^Pages 2 and 5 can’t hold their steps/);
   });

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_DIAGRAM_EXPORT_SETTINGS, normalizeDiagramExportSettings } from './diagramExportSettings';
+import { DEFAULT_PAGE_SETUP } from '../document/diagramDocument';
+import {
+  DEFAULT_DIAGRAM_EXPORT_SETTINGS,
+  normalizeDiagramExportSettings,
+} from './diagramExportSettings';
 import { STEP_FILE_MM_RANGE, stepFileMinHeightMm } from './stepFileGeometry';
 
 describe('normalizeDiagramExportSettings', () => {
@@ -16,9 +20,10 @@ describe('normalizeDiagramExportSettings', () => {
         pdf: 'print-shop',
         format: 'png',
         dpi: 600,
-        number: false,
+        number: 'caption',
         text: 'yes',
         sameSize: false,
+        modelSize: 'one',
         widthMm: 120,
         heightMm: 'tall',
         transparent: false,
@@ -28,23 +33,64 @@ describe('normalizeDiagramExportSettings', () => {
       pdf: 'print-shop',
       format: 'png',
       dpi: 600,
-      number: false,
+      number: 'caption',
       text: true,
       sameSize: false,
+      modelSize: 'one',
       widthMm: 120,
       heightMm: 100,
       transparent: false,
     });
-    expect(normalizeDiagramExportSettings({ kind: 'docx', dpi: 72 })).toMatchObject({ kind: 'pdf', dpi: 300 });
+    expect(
+      normalizeDiagramExportSettings({
+        kind: 'docx',
+        dpi: 72,
+        modelSize: 'huge',
+        number: 'everywhere',
+      })
+    ).toMatchObject({
+      kind: 'pdf',
+      modelSize: 'diagram',
+      dpi: 300,
+      number: null,
+    });
     expect(normalizeDiagramExportSettings({ kind: 'svg' }).kind).toBe('svg');
   });
 
+  it('reads numbers turned on before there was a choice as the pages’ way, and numbers turned off as hidden', () => {
+    expect(normalizeDiagramExportSettings({ number: true }).number).toBeNull();
+    expect(normalizeDiagramExportSettings({ number: false }).number).toBe('hidden');
+  });
+
   it('holds the canvas to its range, tall enough for the number and the text it carries', () => {
-    const tiny = normalizeDiagramExportSettings({ widthMm: 1, heightMm: 1, number: true, text: true });
+    const tiny = normalizeDiagramExportSettings({
+      widthMm: 1,
+      heightMm: 1,
+      number: 'box',
+      text: true,
+    });
     expect(tiny.widthMm).toBe(STEP_FILE_MM_RANGE.min);
-    expect(tiny.heightMm).toBe(Math.ceil(stepFileMinHeightMm({ number: true, text: true })));
-    const bare = normalizeDiagramExportSettings({ heightMm: 1, number: false, text: false });
+    const tall = Math.ceil(stepFileMinHeightMm({ number: 'box', text: true }));
+    expect(tiny.heightMm).toBe(tall);
+    const bare = normalizeDiagramExportSettings({ heightMm: 1, number: 'hidden', text: false });
     expect(bare.heightMm).toBeLessThan(tiny.heightMm);
+    // Numbers printed the pages' way take the room those pages' numbers do: of a diagram not known, the least.
+    const following = { heightMm: 1, number: null, text: true };
+    const least = Math.ceil(stepFileMinHeightMm({ number: 'hidden', text: true }));
+    expect(least).toBeLessThan(tall);
+    expect(normalizeDiagramExportSettings(following).heightMm).toBe(least);
+    expect(
+      normalizeDiagramExportSettings(following, {
+        ...DEFAULT_PAGE_SETUP,
+        stepNumberDisplay: 'apart',
+      }).heightMm
+    ).toBe(tall);
+    expect(
+      normalizeDiagramExportSettings(following, {
+        ...DEFAULT_PAGE_SETUP,
+        stepNumberDisplay: 'caption',
+      }).heightMm
+    ).toBe(least);
     expect(normalizeDiagramExportSettings({ widthMm: 9000 }).widthMm).toBe(STEP_FILE_MM_RANGE.max);
   });
 });

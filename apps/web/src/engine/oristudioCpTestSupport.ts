@@ -68,18 +68,23 @@ export function batterySegments(): OristudioCpLineSegment[] {
       // so hints rotate across the `None` row rather than the whole battery.
       // Leaving one `None` segment unhinted keeps both states covered.
       const directionHint =
-        color !== 'None' ? undefined
-        : n % 4 === 1 ? ('Mountain' as const)
-        : n % 4 === 2 ? ('Valley' as const)
-        : undefined;
+        color !== 'None'
+          ? undefined
+          : n % 4 === 1
+            ? ('Mountain' as const)
+            : n % 4 === 2
+              ? ('Valley' as const)
+              : undefined;
       // Give some creases a non-180 fold angle so the battery exercises the
       // magnitude path -- transport round-trip, the render ramp, and export
       // gating all key off it. Only Red1/Blue2 can carry one; the kernel drops
       // it elsewhere, which is itself worth round-tripping.
       const foldMagnitude =
-        n % 3 === 1 ? 90 * FOLD_MAGNITUDE_UNITS_PER_DEGREE
-        : n % 3 === 2 ? 45 * FOLD_MAGNITUDE_UNITS_PER_DEGREE
-        : undefined;
+        n % 3 === 1
+          ? 90 * FOLD_MAGNITUDE_UNITS_PER_DEGREE
+          : n % 3 === 2
+            ? 45 * FOLD_MAGNITUDE_UNITS_PER_DEGREE
+            : undefined;
       segments.push({
         a: { x: n * 1.5, y: -n * 0.25 },
         b: { x: n === 0 ? n * 1.5 : n * 3.0, y: n === 0 ? -n * 0.25 : 1e12 - n },

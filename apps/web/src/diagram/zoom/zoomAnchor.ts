@@ -52,7 +52,9 @@ export function anchorFace(step: DiagramStep, target: ZoomAnchorTarget): number 
     const on = step.zoom?.imprint?.on;
     return on ? faceAt(faces, on) : null;
   }
-  return anchorOf(faces, toScene(faces, zoomOutlineOf(target.area)), target.area.anchor)?.face ?? null;
+  return (
+    anchorOf(faces, toScene(faces, zoomOutlineOf(target.area)), target.area.anchor)?.face ?? null
+  );
 }
 
 /** The anchor face's ring as it is drawn, in picture units: what the canvas outlines in the selection's ink. */
@@ -60,7 +62,9 @@ export function anchorFaceRing(step: DiagramStep, target: ZoomAnchorTarget): Pic
   const faces = paperFacesOf(step);
   const face = anchorFace(step, target);
   const ring = faces && face !== null ? faces.drawn[face] : undefined;
-  return faces && ring && ring.length >= 3 ? ring.map((point) => toPicturePoint(faces, point)) : null;
+  return faces && ring && ring.length >= 3
+    ? ring.map((point) => toPicturePoint(faces, point))
+    : null;
 }
 
 /**
@@ -68,7 +72,10 @@ export function anchorFaceRing(step: DiagramStep, target: ZoomAnchorTarget): Pic
  * as the pick mode highlights it: its piece's ring as the picture paints it,
  * in picture units. Null off the paper, or on a step with no faces to pick.
  */
-export function faceUnder(step: DiagramStep, point: PicturePoint): { face: number; ring: PicturePoint[] } | null {
+export function faceUnder(
+  step: DiagramStep,
+  point: PicturePoint
+): { face: number; ring: PicturePoint[] } | null {
   const faces = paperFacesOf(step);
   if (!faces || faces.kind !== 'flat') return null;
   const at = pointToScene(faces, point);

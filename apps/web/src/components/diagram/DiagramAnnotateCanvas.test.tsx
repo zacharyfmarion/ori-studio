@@ -3,14 +3,27 @@ import { resolve } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { calloutShape, closeUpShape, NEW_CALLOUT_TEXT, pathCubics } from '../../diagram/annotate/annotationModel';
+import {
+  calloutShape,
+  closeUpShape,
+  PUSH_REACH,
+  NEW_CALLOUT_TEXT,
+  pathCubics,
+} from '../../diagram/annotate/annotationModel';
 import { pendingFieldFocus } from '../../diagram/annotate/fieldFocus';
-import { ANNOTATE_SELECTION_INK, ANNOTATION_INK_MM, mmInPictureUnits, ptInPictureUnits } from '../../diagram/annotate/canvasInk';
+import {
+  ANNOTATE_SELECTION_INK,
+  ANNOTATION_INK_MM,
+  mmInPictureUnits,
+  ptInPictureUnits,
+} from '../../diagram/annotate/canvasInk';
 import { DIAGRAM_DIVISIONS_INK } from '../../lib/stepDiagram/diagramInk';
-import { setToolNotice, toolNotice } from '../../diagram/annotate/pickProgress';
+import { pickProgress, setToolNotice, toolNotice } from '../../diagram/annotate/pickProgress';
 import i18n from '../../i18n';
 import { preloadLocale } from '../../test/preloadLocale';
 import { nearestPathPoint, pathNodesOf } from '../../diagram/annotate/annotationPath';
+import { boxedMarks } from '../../diagram/annotate/boxedMarks';
+import { EVERY_KIND } from '../../diagram/annotate/everyKind.fixtures';
 import type { KnownDiagramAnnotation } from '../../diagram/document/diagramDocument';
 import { CP_MODEL_TO_CSS } from '../../cp-workspace/snapRadius';
 import { syncHeldModifiersFromEvent } from '../../keyboard/heldModifiers';
@@ -21,7 +34,11 @@ import { selectedDiagramPathNode } from '../../store/workspaceStore/diagramState
 import { TooltipProvider } from '../ui/Tooltip';
 import { CIRCLE_RADIUS, INK_UNITS } from '../../diagram/annotate/useAnnotateCanvas';
 import { transformBoxHandles } from '../../diagram/annotate/transformGrips';
-import { pleatArrowInPicture, rightAngleGrips, rightAngleInPicture } from '../../diagram/annotate/annotationHit';
+import {
+  pleatArrowInPicture,
+  rightAngleGrips,
+  rightAngleInPicture,
+} from '../../diagram/annotate/annotationHit';
 import { annotationDrawing } from '../../diagram/annotate/annotationPrimitives';
 import { CARD_FRAME_PX } from '../../diagram/annotate/paintAnnotations';
 import { rightAngleAt, rightAngleDiagonal } from '../../diagram/annotate/annotationModel';
@@ -30,7 +47,7 @@ import { referencesStep, stepsIn } from '../../diagram/document/diagramSteps.fix
 
 import { ZOOM_SURROUND_DIM } from '../../diagram/zoom/paintZoomed';
 import { ZOOM_FRAME_ID } from '../../diagram/zoom/zoomModel';
-import { craneStep, imprintCase } from '../../diagram/zoom/zoom.fixtures';
+import { craneStep, defaultSpreadStep, imprintCase } from '../../diagram/zoom/zoom.fixtures';
 import { watchFrames } from '../../diagram/zoom/zoomInvariant.fixtures';
 import { paperFacesOf, toPicture } from '../../diagram/zoom/zoomImprint';
 import { createDiagram, insertSteps } from '../../diagram/document/diagramDocument';
@@ -40,6 +57,8 @@ const tracked = vi.hoisted(() => ({
   trackDiagramArrowShaped: vi.fn(),
   trackDiagramEnlargementChanged: vi.fn(),
   trackDiagramMarkStyled: vi.fn(),
+  trackDiagramMarksActedOn: vi.fn(),
+  trackDiagramMarksSelected: vi.fn(),
 }));
 vi.mock('../../analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../analytics')>()),
@@ -62,7 +81,8 @@ vi.mock('../../diagram/useDiagramShortcuts', async (importOriginal) => {
 /** How many times the marks were drawn: `DiagramAnnotationLayer` draws them with `annotationMarks`. */
 const marksDrawn = vi.hoisted(() => ({ count: 0 }));
 vi.mock('../../diagram/annotate/annotationPrimitives', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../diagram/annotate/annotationPrimitives')>();
+  const actual =
+    await importOriginal<typeof import('../../diagram/annotate/annotationPrimitives')>();
   return {
     ...actual,
     annotationMarks: (...args: Parameters<typeof actual.annotationMarks>) => {
@@ -73,7 +93,9 @@ vi.mock('../../diagram/annotate/annotationPrimitives', async (importOriginal) =>
 });
 
 /** What the canvas asked its camera to bring into view, in world px: each rect, in turn. */
-const camera = vi.hoisted(() => ({ revealed: [] as { x: number; y: number; width: number; height: number }[] }));
+const camera = vi.hoisted(() => ({
+  revealed: [] as { x: number; y: number; width: number; height: number }[],
+}));
 vi.mock('../../hooks/useViewportSurface', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../hooks/useViewportSurface')>();
   const { useCallback } = await import('react');
@@ -124,10 +146,17 @@ let frames: ReturnType<typeof watchFrames> | null = null;
 beforeEach(() => {
   useWorkspaceStore.setState(initialState, true);
   frames = watchFrames(useWorkspaceStore.subscribe);
-  // The Line tool draws a valley line unless a test picks another type, a solid one in the style's ink.
-  useSettingsStore.setState({ diagramAnnotateLineType: 'valley', diagramAnnotateLineColor: null });
+  // The Line tool draws a valley line unless a test picks another type, a solid one in the style's ink, where it is
+  // dragged unless a test locates it by Axiom 2.
+  useSettingsStore.setState({
+    diagramAnnotateLineType: 'valley',
+    diagramAnnotateLineColor: null,
+    diagramAnnotateLineMode: 'free',
+  });
   // A label is put down in today's look unless a test chooses a Text Style (17b).
-  useSettingsStore.setState({ diagramAnnotateTextStyle: { color: null, bold: false, halo: false, sizePt: null } });
+  useSettingsStore.setState({
+    diagramAnnotateTextStyle: { color: null, bold: false, halo: false, sizePt: null },
+  });
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -136,7 +165,11 @@ beforeEach(() => {
       disconnect() {}
     }
   );
-  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
   screen = { left: 0, top: 0, zoom: 1 };
   Element.prototype.getBoundingClientRect = boxOnScreen;
   Element.prototype.setPointerCapture = () => undefined;
@@ -159,9 +192,12 @@ afterEach(() => {
 
 /** A step with a 400 × 300 picture, open in Annotate, and the canvas on it. */
 function mount({ readOnly = false } = {}) {
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"/>';
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"/>';
   act(() => {
-    state().addDiagramPictures([{ id: 'asset-1', kind: 'svg', svg, widthPx: 400, heightPx: 300, bytes: svg.length }]);
+    state().addDiagramPictures([
+      { id: 'asset-1', kind: 'svg', svg, widthPx: 400, heightPx: 300, bytes: svg.length },
+    ]);
   });
   const stepId = state().diagramSelectedStepId!;
   act(() => {
@@ -173,11 +209,18 @@ function mount({ readOnly = false } = {}) {
 
 function rerender(readOnly = false) {
   const { diagram } = state();
-  const step = stepsIn(diagram!).find((candidate) => candidate.id === state().diagramSelectedStepId)!;
+  const step = stepsIn(diagram!).find(
+    (candidate) => candidate.id === state().diagramSelectedStepId
+  )!;
   act(() =>
     root.render(
       <TooltipProvider>
-        <DiagramAnnotateCanvas step={step} assets={diagram!.assets} style={diagram!.style} readOnly={readOnly} />
+        <DiagramAnnotateCanvas
+          step={step}
+          assets={diagram!.assets}
+          style={diagram!.style}
+          readOnly={readOnly}
+        />
       </TooltipProvider>
     )
   );
@@ -190,7 +233,9 @@ const view = () => host.querySelector('[data-tool]') as HTMLDivElement;
 
 /** Picture units to the client: the frame's group is translated, one unit 1000 world px, shown as `screen` says. */
 function at(u: number, v: number): [number, number] {
-  const [, x, y] = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(overlay().querySelector(':scope > g')!.getAttribute('transform')!)!.map(Number);
+  const [, x, y] = /translate\(([-\d.]+) ([-\d.]+)\)/
+    .exec(overlay().querySelector(':scope > g')!.getAttribute('transform')!)!
+    .map(Number);
   return [screen.left + (x! + u * 1000) * screen.zoom, screen.top + (y! + v * 1000) * screen.zoom];
 }
 
@@ -275,6 +320,16 @@ function touchStart(target: Element, fingers: number) {
 }
 
 const annotations = () => stepsIn(state().diagram!)[0]!.annotations as KnownDiagramAnnotation[];
+
+/** Where a fishtail laid with its tip at `tip`, dragged from `start`, has its tail: its length back toward `start`. */
+function fishtailTailFrom(
+  tip: readonly [number, number],
+  start: readonly [number, number]
+): [number, number] {
+  const apart = Math.hypot(start[0] - tip[0], start[1] - tip[1]);
+  const back = PUSH_REACH.fishtail / apart;
+  return [tip[0] + (start[0] - tip[0]) * back, tip[1] + (start[1] - tip[1]) * back];
+}
 const tool = (kind: Parameters<ReturnType<typeof state>['setDiagramAnnotateTool']>[0]) =>
   act(() => state().setDiagramAnnotateTool(kind));
 
@@ -299,7 +354,9 @@ describe('DiagramAnnotateCanvas', () => {
     const [white] = annotations();
     expect(white).toMatchObject({ kind: 'white-arrow', width: 'regular', tail: 'pointed' });
     expect(white!.path).toHaveLength(2);
-    expect(white!.path!.every((node) => node.in === undefined && node.out === undefined)).toBe(true);
+    expect(white!.path!.every((node) => node.in === undefined && node.out === undefined)).toBe(
+      true
+    );
     expect(white!.from[0]).toBeCloseTo(0.2, 3);
     expect(white!.to[1]).toBeCloseTo(0.5, 3);
     expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([['white_arrow', 'none']]);
@@ -319,7 +376,12 @@ describe('DiagramAnnotateCanvas', () => {
     drag(at(0.2, 0.3), at(0.6, 0.5));
     expect(annotations()).toHaveLength(1);
     const [solid] = annotations();
-    expect(solid).toMatchObject({ kind: 'white-arrow', width: 'narrow', tail: 'square', fill: 'black' });
+    expect(solid).toMatchObject({
+      kind: 'white-arrow',
+      width: 'narrow',
+      tail: 'square',
+      fill: 'black',
+    });
     expect(solid!.path).toHaveLength(2);
     expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([['solid_arrow', 'none']]);
     // The tool stays in hand, as a drawing tool does.
@@ -331,14 +393,52 @@ describe('DiagramAnnotateCanvas', () => {
     expect(tracked.trackDiagramAnnotationAdded.mock.calls.at(-1)).toEqual(['white_arrow', 'none']);
   });
 
-  it('draws a pleat arrow straight with a drag, one Z unsaid, a bolt with its head, and selects it by its bolt (15c)', () => {
+  it('draws a repeat arrow straight with a drag, once unsaid and never snapped, a stroke across it for each repeat, and selects it by its stem', () => {
+    const stepId = mount();
+    tool('repeat-arrow');
+    drag(at(0.2, 0.3), at(0.5, 0.35));
+    expect(annotations()).toHaveLength(1);
+    const [repeat] = annotations();
+    expect(Object.keys(repeat!).sort()).toEqual(['from', 'id', 'kind', 'to']);
+    expect(repeat!.kind).toBe('repeat-arrow');
+    expect(repeat!.from[0]).toBeCloseTo(0.2, 3);
+    expect(repeat!.to[1]).toBeCloseTo(0.35, 3);
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([['repeat_arrow', 'none']]);
+    // A click is no arrow.
+    pointer('pointerdown', at(0.7, 0.7));
+    pointer('pointerup', at(0.7, 0.7));
+    expect(annotations()).toHaveLength(1);
+    // Drawn in the arrow's pen, one stroked path mitred at its head's tip: a run for its stem, one
+    // for each stroke across it, and its head.
+    const runs = () =>
+      [...overlay().querySelectorAll('path[fill="none"][stroke-linejoin="miter"]')].map(
+        (path) => path.getAttribute('d')!.match(/M/g)!.length
+      );
+    rerender();
+    expect(runs()).toEqual([3]);
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Change repeat arrow', (list) =>
+        list.map((annotation) => ({ ...annotation, repeats: 3 }))
+      );
+    });
+    rerender();
+    expect(runs()).toEqual([5]);
+    // Taken by its stem with Select.
+    tool(null);
+    rerender();
+    pointer('pointerdown', at(0.35, 0.325));
+    pointer('pointerup', at(0.35, 0.325));
+    expect(state().diagramSelectedAnnotationId).toBe(repeat!.id);
+  });
+
+  it('draws a pleat arrow straight with a drag, one Z unsaid, a bolt with its head full size however short, and selects it by its bolt (15c)', () => {
     mount();
     tool('pleat-arrow');
     drag(at(0.2, 0.3), at(0.6, 0.4));
     expect(annotations()).toHaveLength(1);
     const [pleat] = annotations();
-    expect(Object.keys(pleat!).sort()).toEqual(['from', 'id', 'kind', 'to']);
-    expect(pleat).toMatchObject({ kind: 'pleat-arrow' });
+    expect(Object.keys(pleat!).sort()).toEqual(['constantHead', 'from', 'id', 'kind', 'to']);
+    expect(pleat).toMatchObject({ kind: 'pleat-arrow', constantHead: true });
     expect(pleat!.from[0]).toBeCloseTo(0.2, 3);
     expect(pleat!.to[1]).toBeCloseTo(0.4, 3);
     // Never snapped, as no arrow is.
@@ -382,7 +482,11 @@ describe('DiagramAnnotateCanvas', () => {
     drag(at(0.2, 0.5), at(0.6, 0.5));
     act(() => useSettingsStore.getState().setDiagramAnnotateLineType('hidden'));
     drag(at(0.2, 0.7), at(0.6, 0.7));
-    expect(annotations().map((annotation) => annotation.kind)).toEqual(['valley-line', 'mountain-line', 'hidden-line']);
+    expect(annotations().map((annotation) => annotation.kind)).toEqual([
+      'valley-line',
+      'mountain-line',
+      'hidden-line',
+    ]);
     // Counted by what was drawn, as before Line: the event reads on.
     expect(tracked.trackDiagramAnnotationAdded.mock.calls.map(([kind]) => kind)).toEqual([
       'valley_line',
@@ -439,15 +543,20 @@ describe('DiagramAnnotateCanvas', () => {
     ]);
     expect(Object.hasOwn(annotations()[0]!, 'color')).toBe(false);
     expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
-      ['solid_line', 'nothing_near', { color: 'ink' }],
-      ['solid_line', 'nothing_near', { color: 'green' }],
-      ['solid_line', 'nothing_near', { color: 'custom' }],
+      // An upload has no lines to lie along: nothing is hidden under any of them.
+      ['solid_line', 'nothing_near', { color: 'ink', covers: 'none', lineMode: 'free' }],
+      ['solid_line', 'nothing_near', { color: 'green', covers: 'none', lineMode: 'free' }],
+      ['solid_line', 'nothing_near', { color: 'custom', covers: 'none', lineMode: 'free' }],
     ]);
     // Another type of line takes no colour, whatever the select says.
     act(() => useSettingsStore.getState().setDiagramAnnotateLineType('valley'));
     drag(at(0.2, 0.9), at(0.6, 0.9));
     expect(Object.hasOwn(annotations()[3]!, 'color')).toBe(false);
-    expect(tracked.trackDiagramAnnotationAdded.mock.calls.at(-1)).toEqual(['valley_line', 'nothing_near']);
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls.at(-1)).toEqual([
+      'valley_line',
+      'nothing_near',
+      { covers: 'none', lineMode: 'free' },
+    ]);
   });
 
   it('washes a selected solid line under its stroke, so the colour it is drawn in shows as it is (17a)', () => {
@@ -467,7 +576,9 @@ describe('DiagramAnnotateCanvas', () => {
     // Painted before the line, so under it; nothing of the selection is laid over its stroke but its ends' dots.
     expect(wash.compareDocumentPosition(drawnLine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(overlay().querySelectorAll('[data-selection] polyline')).toHaveLength(0);
-    const dots = [...overlay().querySelectorAll('[data-selection] [data-handle]')].map((dot) => dot.getAttribute('data-handle'));
+    const dots = [...overlay().querySelectorAll('[data-selection] [data-handle]')].map((dot) =>
+      dot.getAttribute('data-handle')
+    );
     expect(dots.sort()).toEqual(['from', 'to']);
     // A valley line's wash is still over it: it is drawn in the diagram's pen, not a colour of its own.
     act(() => useSettingsStore.getState().setDiagramAnnotateLineType('valley'));
@@ -490,7 +601,9 @@ describe('DiagramAnnotateCanvas', () => {
     expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([['circle', 'nothing_near']]);
     // Drawn as References' ring, and selected: a wash along the ring, no ends to take hold of.
     rerender();
-    expect(overlay().querySelector(`[data-annotation-id="${annotations()[0]!.id}"] circle`)).not.toBeNull();
+    expect(
+      overlay().querySelector(`[data-annotation-id="${annotations()[0]!.id}"] circle`)
+    ).not.toBeNull();
     const wash = overlay().querySelector('circle[data-selection]');
     expect(Number(wash?.getAttribute('r'))).toBeCloseTo(CIRCLE_RADIUS * 1000, 6);
     expect(host.querySelector('[data-handle]')).toBeNull();
@@ -534,7 +647,13 @@ describe('DiagramAnnotateCanvas', () => {
 
   it('gives a new callout its words in the author’s language, which stay the author’s', async () => {
     preloadLocale('ja');
-    i18n.addResourceBundle('ja', 'panels', { diagram: { annotations: { repeatBehind: '裏側も同様に' } } }, true, true);
+    i18n.addResourceBundle(
+      'ja',
+      'panels',
+      { diagram: { annotations: { repeatBehind: '裏側も同様に' } } },
+      true,
+      true
+    );
     try {
       await act(() => i18n.changeLanguage('ja'));
       mount();
@@ -607,7 +726,9 @@ describe('DiagramAnnotateCanvas', () => {
     pointer('pointermove', at(0.4, 0.4));
     // The label's field commits mid-drag, and the step is a new object.
     act(() => {
-      state().editDiagramAnnotations(stepId, 'Edit label', (list) => list.map((a) => ({ ...a, text: 'B' })));
+      state().editDiagramAnnotations(stepId, 'Edit label', (list) =>
+        list.map((a) => ({ ...a, text: 'B' }))
+      );
       state().setDiagramStepText(stepId, 'Fold.');
     });
     rerender();
@@ -710,7 +831,9 @@ describe('DiagramAnnotateCanvas', () => {
     mount();
     const seen: number[] = [];
     // Where the camera listens for its pans and pinches.
-    stage().addEventListener('touchstart', (event) => seen.push((event as TouchEvent).touches.length));
+    stage().addEventListener('touchstart', (event) =>
+      seen.push((event as TouchEvent).touches.length)
+    );
     touchStart(stage(), 1);
     touchStart(overlay(), 1);
     touchStart(stage(), 2);
@@ -782,7 +905,13 @@ describe('DiagramAnnotateCanvas', () => {
 });
 
 describe('DiagramAnnotateCanvas with a callout', () => {
-  const callout: KnownDiagramAnnotation = { id: 'callout', kind: 'callout', from: [0.2, 0.6], to: [0.55, 0.25], text: 'Repeat behind' };
+  const callout: KnownDiagramAnnotation = {
+    id: 'callout',
+    kind: 'callout',
+    from: [0.2, 0.6],
+    to: [0.55, 0.25],
+    text: 'Repeat behind',
+  };
 
   function placed() {
     const stepId = mount();
@@ -812,22 +941,35 @@ describe('DiagramAnnotateCanvas with a callout', () => {
     act(() => state().selectDiagramAnnotation('callout'));
     rerender();
     // Selected: a dot at its point, none at its box's middle; its box and line washed.
-    expect([...host.querySelectorAll('[data-handle]')].map((each) => each.getAttribute('data-handle'))).toEqual(['from']);
+    expect(
+      [...host.querySelectorAll('[data-handle]')].map((each) => each.getAttribute('data-handle'))
+    ).toEqual(['from']);
     // Its box washed along its outline as drawn, the pen outside the box the words were measured for (review).
     const washed = overlay().querySelector('[data-callout-box]')!;
-    const { box } = annotationDrawing([now()], { width: 1, height: 1 }, CARD_FRAME_PX, state().diagram!.style).callouts[0]!;
+    const { box } = annotationDrawing(
+      [now()],
+      { width: 1, height: 1 },
+      CARD_FRAME_PX,
+      state().diagram!.style
+    ).callouts[0]!;
     const [x, y] = at(box.x / CARD_FRAME_PX, box.y / CARD_FRAME_PX);
     expect(Number(washed.getAttribute('x'))).toBeCloseTo(x, 6);
     expect(Number(washed.getAttribute('y'))).toBeCloseTo(y, 6);
     expect(Number(washed.getAttribute('width'))).toBeCloseTo((box.width / CARD_FRAME_PX) * 1000, 6);
-    expect(Number(washed.getAttribute('height'))).toBeCloseTo((box.height / CARD_FRAME_PX) * 1000, 6);
+    expect(Number(washed.getAttribute('height'))).toBeCloseTo(
+      (box.height / CARD_FRAME_PX) * 1000,
+      6
+    );
     expect(box.width / CARD_FRAME_PX).toBeGreaterThan(calloutShape(now()).box.width);
     drag(at(0.2, 0.6), at(0.1, 0.7));
     expect(now().from).toEqual([expect.closeTo(0.1, 6), expect.closeTo(0.7, 6)]);
     expect(now().to).toEqual([0.55, 0.25]);
     // On its line, halfway: both go.
     const { line } = calloutShape(now());
-    const middle: [number, number] = [(line![0][0] + line![1][0]) / 2, (line![0][1] + line![1][1]) / 2];
+    const middle: [number, number] = [
+      (line![0][0] + line![1][0]) / 2,
+      (line![0][1] + line![1][1]) / 2,
+    ];
     const past = state().diagramHistory.past.length;
     drag(at(...middle), at(middle[0] + 0.05, middle[1] + 0.05));
     expect(now().from).toEqual([expect.closeTo(0.15, 6), expect.closeTo(0.75, 6)]);
@@ -847,10 +989,19 @@ describe('DiagramAnnotateCanvas with a callout', () => {
 
 describe('DiagramAnnotateCanvas in Edit Path', () => {
   /** A half circle: three nodes when Edit Path shows it. */
-  const HALF: KnownDiagramAnnotation = { id: 'v', kind: 'valley-arrow', from: [0.2, 0.5], to: [0.6, 0.5], bend: 0.5 };
+  const HALF: KnownDiagramAnnotation = {
+    id: 'v',
+    kind: 'valley-arrow',
+    from: [0.2, 0.5],
+    to: [0.6, 0.5],
+    bend: 0.5,
+  };
 
   /** The step with `annotation` selected and a tool in hand (Edit Path unless said). */
-  function shaping(annotation: KnownDiagramAnnotation = HALF, toolInHand: Parameters<typeof tool>[0] = 'edit-path') {
+  function shaping(
+    annotation: KnownDiagramAnnotation = HALF,
+    toolInHand: Parameters<typeof tool>[0] = 'edit-path'
+  ) {
     const stepId = mount();
     act(() => {
       state().editDiagramAnnotations(stepId, 'Add annotation', () => [annotation]);
@@ -886,7 +1037,8 @@ describe('DiagramAnnotateCanvas in Edit Path', () => {
   };
   const past = () => state().diagramHistory.past.length;
   const selectedNode = () => state().diagramSelectedPathNode?.node ?? null;
-  const angle = (from: readonly number[], to: readonly number[]) => Math.atan2(to[1]! - from[1]!, to[0]! - from[0]!);
+  const angle = (from: readonly number[], to: readonly number[]) =>
+    Math.atan2(to[1]! - from[1]!, to[0]! - from[0]!);
 
   it('shows an arc’s nodes without shaping it, and its handles once a node is selected', () => {
     shaping();
@@ -898,12 +1050,11 @@ describe('DiagramAnnotateCanvas in Edit Path', () => {
     expect(annotations()[0]).toEqual(HALF);
     expect(host.querySelector('[data-path-node="1"]')?.hasAttribute('data-selected')).toBe(true);
     // The middle node's two handles, and each end's facing one.
-    expect([...host.querySelectorAll('[data-path-handle]')].map((handle) => handle.getAttribute('data-path-handle'))).toEqual([
-      '0-out',
-      '1-in',
-      '1-out',
-      '2-in',
-    ]);
+    expect(
+      [...host.querySelectorAll('[data-path-handle]')].map((handle) =>
+        handle.getAttribute('data-path-handle')
+      )
+    ).toEqual(['0-out', '1-in', '1-out', '2-in']);
     // With Select, its ends' dots again.
     tool(null);
     expect(host.querySelector('[data-path-node]')).toBeNull();
@@ -946,7 +1097,14 @@ describe('DiagramAnnotateCanvas in Edit Path', () => {
     expect(tracked.trackDiagramArrowShaped.mock.calls).toEqual([['valley_arrow', 'drag_handle']]);
     const before = node;
     then(() =>
-      drag(at(node.out![0], node.out![1]), at(node.out![0] + 0.03, node.out![1]), 1, 'mouse', overlay(), { altKey: true })
+      drag(
+        at(node.out![0], node.out![1]),
+        at(node.out![0] + 0.03, node.out![1]),
+        1,
+        'mouse',
+        overlay(),
+        { altKey: true }
+      )
     );
     node = shown()[1]!;
     expect(node.type).toBe('corner');
@@ -969,7 +1127,9 @@ describe('DiagramAnnotateCanvas in Edit Path', () => {
   it('adds a node with a click on the curve, the curve unchanged, and selects it', () => {
     shaping();
     const before = past();
-    const outline = pathCubics(shown()).flatMap((cubic) => [0.1, 0.3, 0.5, 0.7, 0.9].map((t) => cubicPoint(cubic, t)));
+    const outline = pathCubics(shown()).flatMap((cubic) =>
+      [0.1, 0.3, 0.5, 0.7, 0.9].map((t) => cubicPoint(cubic, t))
+    );
     click(curveAt(1, 0.4));
     expect(annotations()[0]!.path).toHaveLength(4);
     expect(past()).toBe(before + 1);
@@ -1003,7 +1163,12 @@ describe('DiagramAnnotateCanvas in Edit Path', () => {
     const before = past();
     doubleClick(curveAt(0, 0.5));
     expect(shown()).toHaveLength(4);
-    expect(shown().map((node) => node.type ?? 'smooth')).toEqual(['smooth', 'smooth', 'smooth', 'smooth']);
+    expect(shown().map((node) => node.type ?? 'smooth')).toEqual([
+      'smooth',
+      'smooth',
+      'smooth',
+      'smooth',
+    ]);
     expect(past()).toBe(before + 1);
   });
 
@@ -1096,7 +1261,13 @@ describe('DiagramAnnotateCanvas in Edit Path', () => {
     const [x, y] = cubicPoint(pathCubics(annotations()[0]!.path!)[0]!, 0.5);
     expect(x).toBeCloseTo(0.4, 3);
     expect(y).toBeCloseTo(0.35, 3);
-    expect(annotations()[0]).toMatchObject({ kind: 'white-arrow', width: 'narrow', tail: 'square', from: [0.2, 0.5], to: [0.6, 0.5] });
+    expect(annotations()[0]).toMatchObject({
+      kind: 'white-arrow',
+      width: 'narrow',
+      tail: 'square',
+      from: [0.2, 0.5],
+      to: [0.6, 0.5],
+    });
     expect(past()).toBe(before + 1);
     expect(tracked.trackDiagramArrowShaped.mock.calls).toEqual([['white_arrow', 'bend']]);
     then(() => drag(nodeAt(1), at(0.65, 0.55)));
@@ -1167,7 +1338,9 @@ describe('DiagramAnnotateCanvas in Edit Path', () => {
     then(() => {
       pointer('pointerdown', [x, y], 1, 'mouse', overlay(), { shiftKey: true });
       for (let i = 1; i <= 4; i += 1) {
-        pointer('pointermove', [x + (50 * i) / 4, y + (34 * i) / 4], 1, 'mouse', overlay(), { shiftKey: true });
+        pointer('pointermove', [x + (50 * i) / 4, y + (34 * i) / 4], 1, 'mouse', overlay(), {
+          shiftKey: true,
+        });
       }
       // Shift let go, then the button: the 45° the preview showed lands.
       pointer('pointerup', to, 1, 'mouse', overlay(), { shiftKey: false });
@@ -1226,10 +1399,19 @@ describe('DiagramAnnotateCanvas in Edit Path', () => {
 describe('DiagramAnnotateCanvas snapping (decision 9)', () => {
   /** Edit's default radius (10 model units) at 100%: 14.7 CSS px, a thousandth of a frame per px here. */
   const RADIUS = (10 * CP_MODEL_TO_CSS) / 1000;
-  const line: KnownDiagramAnnotation = { id: 'line', kind: 'valley-line', from: [0.2, 0.5], to: [0.6, 0.5] };
+  const line: KnownDiagramAnnotation = {
+    id: 'line',
+    kind: 'valley-line',
+    from: [0.2, 0.5],
+    to: [0.6, 0.5],
+  };
 
   beforeEach(() => {
-    useSettingsStore.setState({ diagramAnnotateSnap: true, cpSnapRadius: 10 });
+    useSettingsStore.setState({
+      diagramAnnotateSnap: true,
+      cpSnapRadius: 10,
+      diagramAnnotatePushShape: 'fishtail',
+    });
     marksDrawn.count = 0;
   });
 
@@ -1250,7 +1432,10 @@ describe('DiagramAnnotateCanvas snapping (decision 9)', () => {
     rerender();
   };
   const last = () => annotations()[annotations().length - 1]!;
-  const targets = () => [...overlay().querySelectorAll('[data-snap-target]')].map((each) => each.getAttribute('data-snap-target'));
+  const targets = () =>
+    [...overlay().querySelectorAll('[data-snap-target]')].map((each) =>
+      each.getAttribute('data-snap-target')
+    );
 
   it('puts a circle on a point within Edit’s snap radius, and where it was put past it', () => {
     expect(RADIUS).toBeCloseTo(0.0147, 4);
@@ -1288,7 +1473,9 @@ describe('DiagramAnnotateCanvas snapping (decision 9)', () => {
     rerender();
     expect(last()).toMatchObject({ kind: 'valley-line', from: [0.3, 0.4], to: [0.6, 0.4] });
     expect(targets()).toEqual([]);
-    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([['valley_line', 'snapped']]);
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+      ['valley_line', 'snapped', { covers: 'none', lineMode: 'free' }],
+    ]);
   });
 
   it('draws an arrow where it is drawn, its ends pulled onto no point near them, nothing shown to land on (Zach)', () => {
@@ -1321,19 +1508,55 @@ describe('DiagramAnnotateCanvas snapping (decision 9)', () => {
     rerender();
     expect(last().id).toBe(arrow);
     expect(last().to).toEqual([expect.closeTo(0.603, 6), expect.closeTo(0.497, 6)]);
-    for (const kind of ['mountain-arrow', 'fold-unfold-arrow', 'push-arrow', 'white-arrow'] as const) {
+    for (const kind of [
+      'mountain-arrow',
+      'fold-unfold-arrow',
+      'push-arrow',
+      'white-arrow',
+    ] as const) {
       tool(kind);
       drag(at(0.308, 0.394), at(0.594, 0.406));
       rerender();
       expect(last().kind, kind).toBe(kind);
-      expect(last().from, kind).toEqual([expect.closeTo(0.308, 6), expect.closeTo(0.394, 6)]);
+      expect(last().to, kind).toEqual([expect.closeTo(0.594, 6), expect.closeTo(0.406, 6)]);
+      // A push is Lang's fishtail, its own length behind its tip the way the drag came: its tail on that way.
+      const tail =
+        kind === 'push-arrow'
+          ? fishtailTailFrom([0.594, 0.406], [0.308, 0.394])
+          : ([0.308, 0.394] as const);
+      expect(last().from, kind).toEqual([expect.closeTo(tail[0], 6), expect.closeTo(tail[1], 6)]);
     }
-    expect(tracked.trackDiagramAnnotationAdded.mock.calls.map(([, snap]) => snap)).toEqual(['none', 'none', 'none', 'none', 'none']);
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls.map(([, snap]) => snap)).toEqual([
+      'none',
+      'none',
+      'none',
+      'none',
+      'none',
+    ]);
+  });
+
+  it('draws a push in the tool hint’s Shape: Straight from where the drag began to where it ended, counted by its shape', () => {
+    useSettingsStore.setState({ diagramAnnotatePushShape: 'straight' });
+    drawn([], 'push-arrow');
+    drag(at(0.308, 0.394), at(0.594, 0.406));
+    rerender();
+    expect(last().kind).toBe('push-arrow');
+    expect(Object.hasOwn(last(), 'look')).toBe(false);
+    expect(last().from).toEqual([expect.closeTo(0.308, 6), expect.closeTo(0.394, 6)]);
+    expect(last().to).toEqual([expect.closeTo(0.594, 6), expect.closeTo(0.406, 6)]);
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+      ['push_arrow', 'none', { shape: 'straight' }],
+    ]);
   });
 
   it('puts a circle on the point beside an arrow’s free end, never on the end, though it is nearer', () => {
     // An arrow drawn to a few thousandths off the line's end, as one is drawn.
-    const arrow: KnownDiagramAnnotation = { id: 'arrow', kind: 'valley-arrow', from: [0.3, 0.3], to: [0.603, 0.497] };
+    const arrow: KnownDiagramAnnotation = {
+      id: 'arrow',
+      kind: 'valley-arrow',
+      from: [0.3, 0.3],
+      to: [0.603, 0.497],
+    };
     drawn([line, arrow], 'circle');
     pointer('pointermove', at(0.605, 0.495));
     expect(targets()).toEqual(['annotation']);
@@ -1360,7 +1583,7 @@ describe('DiagramAnnotateCanvas snapping (decision 9)', () => {
     click(at(0.605, 0.505));
     expect(last().from).toEqual([expect.closeTo(0.605, 6), expect.closeTo(0.505, 6)]);
     expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
-      ['valley_line', 'free'],
+      ['valley_line', 'free', { covers: 'none', lineMode: 'free' }],
       ['circle', 'off'],
     ]);
   });
@@ -1457,9 +1680,13 @@ describe('DiagramAnnotateCanvas snapping (decision 9)', () => {
     pointer('pointermove', at(0.61, 0.505));
     expect(targets()).toEqual(['annotation']);
     // ⌘ pressed with the pointer still: nothing to land on; let go, there it is again.
-    act(() => syncHeldModifiersFromEvent({ ctrlKey: true, metaKey: true, shiftKey: false, altKey: false }));
+    act(() =>
+      syncHeldModifiersFromEvent({ ctrlKey: true, metaKey: true, shiftKey: false, altKey: false })
+    );
     expect(targets()).toEqual([]);
-    act(() => syncHeldModifiersFromEvent({ ctrlKey: false, metaKey: false, shiftKey: false, altKey: false }));
+    act(() =>
+      syncHeldModifiersFromEvent({ ctrlKey: false, metaKey: false, shiftKey: false, altKey: false })
+    );
     expect(targets()).toEqual(['annotation']);
     pointer('pointermove', at(0.611, 0.505), 1, 'mouse', overlay(), { free: true });
     expect(targets()).toEqual([]);
@@ -1484,7 +1711,15 @@ describe('DiagramAnnotateCanvas snapping (decision 9)', () => {
     // The camera zooms in twice over about the pointer, which does not move: 24 px off, past the radius.
     screen = { left: x - 2 * (x - screen.left), top: y - 2 * (y - screen.top), zoom: 2 };
     act(() => {
-      stage().dispatchEvent(new WheelEvent('wheel', { deltaY: -120, clientX: 612, clientY: 500, bubbles: true, cancelable: true }));
+      stage().dispatchEvent(
+        new WheelEvent('wheel', {
+          deltaY: -120,
+          clientX: 612,
+          clientY: 500,
+          bubbles: true,
+          cancelable: true,
+        })
+      );
     });
     expect(targets()).toEqual([]);
   });
@@ -1525,8 +1760,18 @@ describe('DiagramAnnotateCanvas snapping (decision 9)', () => {
 describe('DiagramAnnotateCanvas right angles (decision 12)', () => {
   const R = Math.SQRT1_2;
   // Two lines drawn on the upload, meeting square at (0.3, 0.4): one right angle there, opening down and to the right.
-  const across: KnownDiagramAnnotation = { id: 'across', kind: 'valley-line', from: [0.3, 0.4], to: [0.7, 0.4] };
-  const down: KnownDiagramAnnotation = { id: 'down', kind: 'mountain-line', from: [0.3, 0.4], to: [0.3, 0.8] };
+  const across: KnownDiagramAnnotation = {
+    id: 'across',
+    kind: 'valley-line',
+    from: [0.3, 0.4],
+    to: [0.7, 0.4],
+  };
+  const down: KnownDiagramAnnotation = {
+    id: 'down',
+    kind: 'mountain-line',
+    from: [0.3, 0.4],
+    to: [0.3, 0.8],
+  };
 
   beforeEach(() => {
     useSettingsStore.setState({ diagramAnnotateSnap: true, cpSnapRadius: 10 });
@@ -1548,14 +1793,21 @@ describe('DiagramAnnotateCanvas right angles (decision 12)', () => {
     rerender();
   };
   const last = () => annotations()[annotations().length - 1]!;
-  const opens = (annotation: KnownDiagramAnnotation) => rightAngleDiagonal(annotation).map((v) => Math.round(v * 1e6) / 1e6 + 0);
+  const opens = (annotation: KnownDiagramAnnotation) =>
+    rightAngleDiagonal(annotation).map((v) => Math.round(v * 1e6) / 1e6 + 0);
   const ghost = () => overlay().querySelector('[data-right-angle-preview]');
   /** The ghost's path: its ∟, then its square's far sides, as client points. */
   const ghostPoints = () =>
-    [...ghost()!.querySelectorAll('path')[1]!.getAttribute('d')!.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(
-      ([, x, y]) => [Number(x), Number(y)] as const
+    [
+      ...ghost()!
+        .querySelectorAll('path')[1]!
+        .getAttribute('d')!
+        .matchAll(/(-?[\d.]+) (-?[\d.]+)/g),
+    ].map(([, x, y]) => [Number(x), Number(y)] as const);
+  const targets = () =>
+    [...overlay().querySelectorAll('[data-snap-target]')].map((each) =>
+      each.getAttribute('data-snap-target')
     );
-  const targets = () => [...overlay().querySelectorAll('[data-snap-target]')].map((each) => each.getAttribute('data-snap-target'));
   const r = Math.round(R * 1e6) / 1e6;
   /** The mark at the corner (0.3, 0.4) opening into the angle there, as the canvas draws it, in picture units. */
   const inCorner = rightAngleInPicture(rightAngleAt([0.3, 0.4], [1, 1]), INK_UNITS);
@@ -1617,7 +1869,11 @@ describe('DiagramAnnotateCanvas right angles (decision 12)', () => {
   });
 
   it('leaves a press at the corner to a line that ends there, with nothing selected', () => {
-    const mark: KnownDiagramAnnotation = { id: 'mark', kind: 'right-angle', ...rightAngleAt([0.3, 0.4], [1, 1]) };
+    const mark: KnownDiagramAnnotation = {
+      id: 'mark',
+      kind: 'right-angle',
+      ...rightAngleAt([0.3, 0.4], [1, 1]),
+    };
     drawn([across, down, mark]);
     click(at(0.3, 0.4));
     // The topmost line there, as drawn: though marks are taken over lines, the gap is the lines'.
@@ -1638,7 +1894,11 @@ describe('DiagramAnnotateCanvas right angles (decision 12)', () => {
     // Nothing square here: toward the pointer, and with Shift, the nearest 45°.
     drag(at(0.6, 0.2), at(0.65, 0.21));
     rerender();
-    expect(opens(last())).toEqual(rightAngleDiagonal({ from: [0, 0], to: [0.05, 0.01] }).map((v) => Math.round(v * 1e6) / 1e6 + 0));
+    expect(opens(last())).toEqual(
+      rightAngleDiagonal({ from: [0, 0], to: [0.05, 0.01] }).map(
+        (v) => Math.round(v * 1e6) / 1e6 + 0
+      )
+    );
     // Away from the one just put down, whose corner is a point to snap to.
     drag(at(0.6, 0.25), at(0.65, 0.26), 1, 'mouse', overlay(), { shiftKey: true });
     rerender();
@@ -1672,21 +1932,26 @@ describe('DiagramAnnotateCanvas right angles (decision 12)', () => {
     expect(ghost()).not.toBeNull();
     // Out of the view altogether (React reads a leave from the `pointerout` it bubbles).
     act(() => {
-      overlay().dispatchEvent(new MouseEvent('pointerout', { bubbles: true, relatedTarget: document.body }));
+      overlay().dispatchEvent(
+        new MouseEvent('pointerout', { bubbles: true, relatedTarget: document.body })
+      );
     });
     expect(ghost()).toBeNull();
   });
 
   it('offers a selected one its corner and the way it opens; the far corner turns it, into a right angle where it finds one', () => {
     // In the corner, opening the wrong way: up and to the left, out of the angle.
-    const mark: KnownDiagramAnnotation = { id: 'mark', kind: 'right-angle', ...rightAngleAt([0.3, 0.4], [-1, -1]) };
+    const mark: KnownDiagramAnnotation = {
+      id: 'mark',
+      kind: 'right-angle',
+      ...rightAngleAt([0.3, 0.4], [-1, -1]),
+    };
     drawn([across, down, mark]);
     act(() => state().selectDiagramAnnotation('mark'));
     rerender();
-    expect([...host.querySelectorAll('[data-handle]')].map((each) => each.getAttribute('data-handle'))).toEqual([
-      'corner',
-      'direction',
-    ]);
+    expect(
+      [...host.querySelectorAll('[data-handle]')].map((each) => each.getAttribute('data-handle'))
+    ).toEqual(['corner', 'direction']);
     // Washed along its ∟ and its square as one path, and tied to its corner by a hairline.
     const selection = host.querySelector('[data-selection]')!;
     expect(selection.querySelectorAll('path')).toHaveLength(1);
@@ -1713,19 +1978,28 @@ describe('DiagramAnnotateCanvas right angles (decision 12)', () => {
   });
 
   it('ties a mark to its vertex with a hairline a screen px wide at any zoom, selected or about to be put down', () => {
-    const mark: KnownDiagramAnnotation = { id: 'mark', kind: 'right-angle', ...rightAngleAt([0.3, 0.4], [1, 1]) };
+    const mark: KnownDiagramAnnotation = {
+      id: 'mark',
+      kind: 'right-angle',
+      ...rightAngleAt([0.3, 0.4], [1, 1]),
+    };
     drawn([across, down, mark], 'right-angle');
     act(() => state().selectDiagramAnnotation('mark'));
     rerender();
-    const zoomed = () => Number(host.querySelector('[data-viewport-zoom]')!.textContent!.replace('%', '')) / 100;
+    const zoomed = () =>
+      Number(host.querySelector('[data-viewport-zoom]')!.textContent!.replace('%', '')) / 100;
     const widths = () =>
-      [...overlay().querySelectorAll('[data-corner-tie]')].map((tie) => Number(tie.getAttribute('stroke-width')) * zoomed());
+      [...overlay().querySelectorAll('[data-corner-tie]')].map(
+        (tie) => Number(tie.getAttribute('stroke-width')) * zoomed()
+      );
     pointer('pointermove', at(0.306, 0.406));
     expect(widths()).toEqual([expect.closeTo(1, 6), expect.closeTo(1, 6)]);
     // A pinch zooms the camera in: thinner on the overlay, the same on the screen.
     const before = zoomed();
     act(() => {
-      view().dispatchEvent(new WheelEvent('wheel', { deltaY: -200, ctrlKey: true, bubbles: true, cancelable: true }));
+      view().dispatchEvent(
+        new WheelEvent('wheel', { deltaY: -200, ctrlKey: true, bubbles: true, cancelable: true })
+      );
     });
     pointer('pointermove', at(0.306, 0.406));
     expect(zoomed()).toBeGreaterThan(before);
@@ -1734,8 +2008,17 @@ describe('DiagramAnnotateCanvas right angles (decision 12)', () => {
 
   it('moves a selected one by its corner onto another, square into the right angle there', () => {
     // A second corner, at the lines' other ends: (0.7, 0.4) has a right angle with a third line.
-    const up: KnownDiagramAnnotation = { id: 'up', kind: 'hidden-line', from: [0.7, 0.4], to: [0.7, 0.1] };
-    const mark: KnownDiagramAnnotation = { id: 'mark', kind: 'right-angle', ...rightAngleAt([0.3, 0.4], [1, 1]) };
+    const up: KnownDiagramAnnotation = {
+      id: 'up',
+      kind: 'hidden-line',
+      from: [0.7, 0.4],
+      to: [0.7, 0.1],
+    };
+    const mark: KnownDiagramAnnotation = {
+      id: 'mark',
+      kind: 'right-angle',
+      ...rightAngleAt([0.3, 0.4], [1, 1]),
+    };
     drawn([across, down, up, mark]);
     act(() => state().selectDiagramAnnotation('mark'));
     rerender();
@@ -1759,7 +2042,11 @@ describe('DiagramAnnotateCanvas right angles (decision 12)', () => {
 
 describe('the Angle Bisector and the equal-angle mark (15b)', () => {
   beforeEach(() => {
-    useSettingsStore.setState({ diagramAnnotateSnap: true, cpSnapRadius: 10, diagramAnnotateLineType: 'valley' });
+    useSettingsStore.setState({
+      diagramAnnotateSnap: true,
+      cpSnapRadius: 10,
+      diagramAnnotateLineType: 'valley',
+    });
   });
 
   /** The step with these annotations, and a tool in hand. */
@@ -1779,7 +2066,8 @@ describe('the Angle Bisector and the equal-angle mark (15b)', () => {
     rerender();
   };
   const kinds = () => annotations().map((annotation) => annotation.kind);
-  const direction = (from: readonly number[], to: readonly number[]) => Math.atan2(to[1]! - from[1]!, to[0]! - from[0]!);
+  const direction = (from: readonly number[], to: readonly number[]) =>
+    Math.atan2(to[1]! - from[1]!, to[0]! - from[0]!);
   const picked = () => overlay().querySelectorAll('[data-pick-point]').length;
 
   it('bisects the angle three points make, the vertex second, to where a press on no line ends it, as one undo step', () => {
@@ -1802,7 +2090,10 @@ describe('the Angle Bisector and the equal-angle mark (15b)', () => {
     expect(line.from[1]).toBeCloseTo(0.9, 9);
     // It halves the angle.
     const along = direction(line.from, line.to);
-    expect(along - direction([0.5, 0.9], [0.1, 0.5])).toBeCloseTo(direction([0.5, 0.9], [0.5, 0.1]) - along, 9);
+    expect(along - direction([0.5, 0.9], [0.1, 0.5])).toBeCloseTo(
+      direction([0.5, 0.9], [0.5, 0.1]) - along,
+      9
+    );
     // The mark is at the vertex, its arms the points picked.
     expect(mark.from[0]).toBeCloseTo(0.5, 9);
     expect(mark.from[1]).toBeCloseTo(0.9, 9);
@@ -1811,7 +2102,9 @@ describe('the Angle Bisector and the equal-angle mark (15b)', () => {
     expect(state().diagramSelectedAnnotationId).toBe(line.id);
     expect(state().diagramAnnotateTool).toBe('angle-bisector');
     expect(picked()).toBe(0);
-    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([['angle_bisector', 'nothing_near']]);
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+      ['angle_bisector', 'nothing_near'],
+    ]);
   });
 
   it('bisects the angle two drawn lines make, from where they cross, its far ends the arms', () => {
@@ -1824,7 +2117,9 @@ describe('the Angle Bisector and the equal-angle mark (15b)', () => {
     );
     // The line a press would pick, lightly: a pick toward more, not taken outright.
     pointer('pointermove', at(0.5, 0.8));
-    expect(overlay().querySelector('[data-pick-marks] line')?.hasAttribute('data-takes')).toBe(false);
+    expect(overlay().querySelector('[data-pick-marks] line')?.hasAttribute('data-takes')).toBe(
+      false
+    );
     // On each line, well away from its ends and the crossing: lines, not points.
     click(at(0.5, 0.8));
     click(at(0.6, 0.5));
@@ -1847,7 +2142,10 @@ describe('the Angle Bisector and the equal-angle mark (15b)', () => {
   });
 
   it('draws a solid line in the rail’s colour (17a)', () => {
-    useSettingsStore.setState({ diagramAnnotateLineType: 'solid', diagramAnnotateLineColor: '#7048e8' });
+    useSettingsStore.setState({
+      diagramAnnotateLineType: 'solid',
+      diagramAnnotateLineColor: '#7048e8',
+    });
     drawn([], 'angle-bisector');
     for (const point of [at(0.1, 0.5), at(0.5, 0.9), at(0.5, 0.1), at(0.35, 0.3)]) click(point);
     expect(kinds()).toEqual(['solid-line', 'angle-mark']);
@@ -1891,7 +2189,9 @@ describe('the Angle Bisector and the equal-angle mark (15b)', () => {
     expect(kinds()).toEqual(['angle-mark']);
     expect(annotations()[0]!.from[0]).toBeCloseTo(0.5, 9);
     expect(annotations()[0]!.from[1]).toBeCloseTo(0.9, 9);
-    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([['angle_mark', 'nothing_near']]);
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+      ['angle_mark', 'nothing_near'],
+    ]);
   });
 
   it('snaps its points to the picture’s, the vertex counted as snapped', () => {
@@ -1906,6 +2206,627 @@ describe('the Angle Bisector and the equal-angle mark (15b)', () => {
   });
 });
 
+describe('the Line tool locating its line by Axiom 2 (implementation-plans/annotate-axiom-line-mode.md)', () => {
+  beforeEach(() => {
+    useSettingsStore.setState({
+      diagramAnnotateSnap: true,
+      cpSnapRadius: 10,
+      diagramAnnotateLineType: 'valley',
+      diagramAnnotateLineMode: 'axiom-2',
+    });
+  });
+
+  /** The step with these annotations, and the Line tool in hand. */
+  function drawn(list: KnownDiagramAnnotation[] = []) {
+    const stepId = mount();
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Add annotation', () => list);
+      state().selectDiagramAnnotation(null);
+      state().setDiagramAnnotateTool('line');
+    });
+    rerender();
+    return stepId;
+  }
+  const click = (point: [number, number], init: PressInit = {}) => {
+    pointer('pointerdown', point, 1, 'mouse', overlay(), init);
+    pointer('pointerup', point, 1, 'mouse', overlay(), init);
+    rerender();
+  };
+  const picked = () => [...overlay().querySelectorAll('[data-pick-point]')];
+  const guide = () => overlay().querySelector('[data-pick-guide] polyline');
+  const attribute = (element: Element, name: string) => Number(element.getAttribute(name));
+  /** A run of the guide's points, on the stage. */
+  const runOf = (element: Element) =>
+    (element.getAttribute('points') ?? '')
+      .split(' ')
+      .map((pair) => pair.split(',').map(Number) as [number, number]);
+  /** The point (0.2, 0.3) onto (0.6, 0.3): the line x = 0.4, upright through the picture. */
+  const locate = () => {
+    click(at(0.2, 0.3));
+    click(at(0.6, 0.3));
+  };
+  const last = () => annotations().at(-1)!;
+  const escape = () => {
+    let taken = false;
+    act(() => {
+      taken = gestures.cancel!();
+    });
+    rerender();
+    return taken;
+  };
+
+  it('takes the point to move and where it lands, shows the line that folds one onto the other, and draws the crease dragged along it, as one undo step', () => {
+    drawn();
+    const past = state().diagramHistory.past.length;
+    click(at(0.2, 0.3));
+    expect(picked()).toHaveLength(1);
+    expect(guide()).toBeNull();
+    // Where it would land, under the pointer: the line it would make there, before the click.
+    pointer('pointermove', at(0.6, 0.3));
+    rerender();
+    expect(guide()).not.toBeNull();
+    click(at(0.6, 0.3));
+    expect(annotations()).toEqual([]);
+    const [from, onto] = picked() as [Element, Element];
+    expect(picked()).toHaveLength(2);
+    // Upright, halfway between them, and past the picture both ways: a line, not a segment — on a picture with no
+    // spread, one straight run.
+    const run = runOf(guide()!);
+    expect(overlay().querySelectorAll('[data-pick-guide] polyline')).toHaveLength(1);
+    const [[x1, y1], [x2, y2]] = [run[0]!, run[run.length - 1]!];
+    expect(x1).toBeCloseTo(x2, 6);
+    expect(x1).toBeCloseTo((attribute(from, 'cx') + attribute(onto, 'cx')) / 2, 6);
+    expect(Math.abs(y2 - y1)).toBeGreaterThan(0.75 * 1000);
+    expect(pickProgress()).toEqual({ step: 'ends', refusal: null });
+    // The crease's ends where the drag starts and stops, each on the line.
+    drag(at(0.41, 0.1), at(0.39, 0.6));
+    rerender();
+    expect(annotations()).toHaveLength(1);
+    expect(last().kind).toBe('valley-line');
+    expect(last().from).toEqual([expect.closeTo(0.4, 6), expect.closeTo(0.1, 6)]);
+    expect(last().to).toEqual([expect.closeTo(0.4, 6), expect.closeTo(0.6, 6)]);
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    // Drawn: the picks dropped for the next line, the tool still in hand.
+    expect(picked()).toHaveLength(0);
+    expect(guide()).toBeNull();
+    expect(pickProgress()).toEqual({ step: 'point-to-move', refusal: null });
+    expect(state().diagramAnnotateTool).toBe('line');
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+      ['valley_line', 'nothing_near', { covers: 'none', lineMode: 'axiom_2' }],
+    ]);
+  });
+
+  it('puts the ends down with two clicks: the first stays down, the crease following the pointer along the line to the second', () => {
+    drawn();
+    locate();
+    click(at(0.41, 0.1));
+    expect(annotations()).toEqual([]);
+    expect(picked()).toHaveLength(3);
+    expect(pickProgress()).toEqual({ step: 'other-end', refusal: null });
+    pointer('pointermove', at(0.39, 0.6));
+    rerender();
+    expect(overlay().querySelector('[data-annotation-id="annotation-pick-line"]')).not.toBeNull();
+    click(at(0.39, 0.6));
+    expect(annotations()).toHaveLength(1);
+    expect(last().from).toEqual([expect.closeTo(0.4, 6), expect.closeTo(0.1, 6)]);
+    expect(last().to).toEqual([expect.closeTo(0.4, 6), expect.closeTo(0.6, 6)]);
+    expect(picked()).toHaveLength(0);
+    expect(overlay().querySelector('[data-annotation-id="annotation-pick-line"]')).toBeNull();
+  });
+
+  it('takes the first end back with a click on it, the line still standing', () => {
+    drawn();
+    locate();
+    click(at(0.41, 0.1));
+    expect(picked()).toHaveLength(3);
+    click(at(0.41, 0.1));
+    expect(annotations()).toEqual([]);
+    expect(picked()).toHaveLength(2);
+    expect(guide()).not.toBeNull();
+    expect(pickProgress()).toEqual({ step: 'ends', refusal: null });
+  });
+
+  it('refuses where the point would land on itself, and keeps the point to move', () => {
+    drawn();
+    click(at(0.2, 0.3));
+    click(at(0.2, 0.3));
+    expect(picked()).toHaveLength(1);
+    expect(guide()).toBeNull();
+    expect(pickProgress()).toEqual({ step: 'land', refusal: 'same-point' });
+    click(at(0.6, 0.3));
+    expect(guide()).not.toBeNull();
+    expect(pickProgress()).toEqual({ step: 'ends', refusal: null });
+  });
+
+  it('takes back with Escape the first end, where it lands, then the point to move, and goes on to the ladder once none is left', () => {
+    drawn();
+    locate();
+    click(at(0.41, 0.1));
+    expect([escape(), picked().length, guide() !== null]).toEqual([true, 2, true]);
+    expect([escape(), picked().length, guide() !== null]).toEqual([true, 1, false]);
+    expect([escape(), picked().length]).toEqual([true, 0]);
+    expect(escape()).toBe(false);
+    expect(state().diagramAnnotateTool).toBe('line');
+    expect(annotations()).toEqual([]);
+  });
+
+  it('lands each end on a target along the line, reached from the pointer’s foot on it; with ⌘ or Snap off, on the foot', () => {
+    // A circle on the line, and a line drawn across it at (0.4, 0.5).
+    drawn([
+      { id: 'c', kind: 'circle', from: [0.4, 0.1], to: [0.4, 0.1] },
+      { id: 'l', kind: 'mountain-line', from: [0.3, 0.5], to: [0.5, 0.5] },
+    ]);
+    locate();
+    drag(at(0.405, 0.11), at(0.41, 0.49));
+    rerender();
+    expect(last().from).toEqual([0.4, 0.1]);
+    expect(last().to).toEqual([expect.closeTo(0.4, 9), expect.closeTo(0.5, 9)]);
+    locate();
+    drag(at(0.405, 0.11), at(0.41, 0.49), 1, 'mouse', overlay(), { free: true });
+    rerender();
+    expect(last().from).toEqual([expect.closeTo(0.4, 6), expect.closeTo(0.11, 6)]);
+    expect(last().to).toEqual([expect.closeTo(0.4, 6), expect.closeTo(0.49, 6)]);
+    act(() => useSettingsStore.getState().setDiagramAnnotateSnap(false));
+    rerender();
+    locate();
+    drag(at(0.405, 0.11), at(0.41, 0.49));
+    rerender();
+    expect(last().from).toEqual([expect.closeTo(0.4, 6), expect.closeTo(0.11, 6)]);
+    expect(last().to).toEqual([expect.closeTo(0.4, 6), expect.closeTo(0.49, 6)]);
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+      ['valley_line', 'snapped', { covers: 'none', lineMode: 'axiom_2' }],
+      ['valley_line', 'free', { covers: 'none', lineMode: 'axiom_2' }],
+      ['valley_line', 'off', { covers: 'none', lineMode: 'axiom_2' }],
+    ]);
+  });
+
+  it('drops its picks when the tool window goes back to Free line, and draws where it is dragged again', () => {
+    drawn();
+    locate();
+    expect(picked()).toHaveLength(2);
+    act(() => useSettingsStore.getState().setDiagramAnnotateLineMode('free'));
+    rerender();
+    expect(picked()).toHaveLength(0);
+    expect(guide()).toBeNull();
+    expect(pickProgress()).toBeNull();
+    drag(at(0.2, 0.3), at(0.6, 0.5));
+    expect(last().from).toEqual([expect.closeTo(0.2, 6), expect.closeTo(0.3, 6)]);
+    expect(last().to).toEqual([expect.closeTo(0.6, 6), expect.closeTo(0.5, 6)]);
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+      ['valley_line', 'nothing_near', { covers: 'none', lineMode: 'free' }],
+    ]);
+  });
+
+  it('picks nothing on a step it cannot change', () => {
+    drawn();
+    rerender(true);
+    click(at(0.2, 0.3));
+    expect(picked()).toHaveLength(0);
+  });
+
+  // Zach, 2026-12-15: under Spread layers the line folds the paper, not the picture.
+  it('works on the folded paper under Spread layers: picks where each layer lies, the guide stepping with the layers, the crease straight between its ends', () => {
+    // A fold in half (`zoom.fixtures.ts`): the top layer drawn 0.02 right of and below where it lies, the bottom one as
+    // far left and up, showing in a strip above the top one.
+    const step = defaultSpreadStep();
+    act(() => {
+      useWorkspaceStore.setState({
+        diagram: insertSteps(
+          createDiagram({ title: 'Spread' }),
+          [{ ...step, annotations: [], annotatedPictureKey: step.picture!.key }],
+          0
+        ),
+      });
+      state().openDiagramStep(step.id, 'annotate');
+      state().selectDiagramAnnotation(null);
+      state().setDiagramAnnotateTool('line');
+    });
+    rerender();
+    // The two layers' corners, drawn apart, are one corner of the paper: no fold moves one onto the other.
+    click(at(0.04, 0.04));
+    click(at(0, 0));
+    expect(pickProgress()).toEqual({ step: 'land', refusal: 'same-point' });
+    escape();
+    // Two points of the top layer, lying 0.02 left of and above where they are drawn: the line x = 0.5 on the paper.
+    click(at(0.32, 0.3));
+    click(at(0.72, 0.3));
+    expect(pickProgress()).toEqual({ step: 'ends', refusal: null });
+    const [from, onto] = picked() as [Element, Element];
+    const unit = (attribute(onto, 'cx') - attribute(from, 'cx')) / 0.4;
+    const u = (x: number) => (x - attribute(from, 'cx')) / unit + 0.32;
+    // On each layer where its spread draws it and the layer shows: at x = 0.48 in the bottom layer's strip, and up
+    // past the paper from there; at x = 0.52 on the top layer, and down past the paper from there.
+    const runs = [...overlay().querySelectorAll('[data-pick-guide] polyline')].map(runOf);
+    expect(runs.map((run) => run.map(([x]) => u(x)))).toEqual([
+      [expect.closeTo(0.48, 6), expect.closeTo(0.48, 6), expect.closeTo(0.48, 6)],
+      [
+        expect.closeTo(0.52, 6),
+        expect.closeTo(0.52, 6),
+        expect.closeTo(0.52, 6),
+        expect.closeTo(0.52, 6),
+      ],
+    ]);
+    // An end on each run: the crease runs straight between them.
+    drag(at(0.483, 0.02), at(0.517, 0.45));
+    rerender();
+    expect(annotations()).toHaveLength(1);
+    expect(last().from).toEqual([expect.closeTo(0.48, 6), expect.closeTo(0.02, 6)]);
+    expect(last().to).toEqual([expect.closeTo(0.52, 6), expect.closeTo(0.45, 6)]);
+  });
+});
+
+describe('the Line tool locating its line by Axiom 3 or 4 (implementation-plans/annotate-axiom-3-4-line-modes.md)', () => {
+  beforeEach(() => {
+    useSettingsStore.setState({
+      diagramAnnotateSnap: true,
+      cpSnapRadius: 10,
+      diagramAnnotateLineType: 'valley',
+    });
+  });
+
+  /** The step with these annotations, and the Line tool in hand, locating by `mode`. */
+  function drawn(mode: 'axiom-3' | 'axiom-4', list: KnownDiagramAnnotation[] = []) {
+    useSettingsStore.setState({ diagramAnnotateLineMode: mode });
+    const stepId = mount();
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Add annotation', () => list);
+      state().selectDiagramAnnotation(null);
+      state().setDiagramAnnotateTool('line');
+    });
+    rerender();
+    return stepId;
+  }
+  const click = (point: [number, number], init: PressInit = {}) => {
+    pointer('pointerdown', point, 1, 'mouse', overlay(), init);
+    pointer('pointerup', point, 1, 'mouse', overlay(), init);
+    rerender();
+  };
+  const hover = (point: [number, number]) => {
+    pointer('pointermove', point);
+    rerender();
+  };
+  const pickedPoints = () => overlay().querySelectorAll('[data-pick-point]').length;
+  const pickedLines = () => overlay().querySelectorAll('[data-pick-marks] line').length;
+  const guides = () =>
+    [...overlay().querySelectorAll('[data-pick-guide] polyline')].map((element) =>
+      (element.getAttribute('points') ?? '')
+        .split(' ')
+        .map((pair) => pair.split(',').map(Number) as [number, number])
+    );
+  /** The way the one run of the guide goes, as the page shows it: its angle from the picture's x. */
+  const guideAngle = () => {
+    const [run, ...rest] = guides();
+    expect(rest).toEqual([]);
+    const [[x1, y1], [x2, y2]] = [run![0]!, run!.at(-1)!];
+    return Math.atan2(y2 - y1, x2 - x1);
+  };
+  const last = () => annotations().at(-1)!;
+  // Two lines crossing at (0.3, 0.6): one along x, one upright.
+  const crossing: KnownDiagramAnnotation[] = [
+    { id: 'a', kind: 'valley-line', from: [0.1, 0.6], to: [0.9, 0.6] },
+    { id: 'b', kind: 'valley-line', from: [0.3, 0.1], to: [0.3, 0.7] },
+  ];
+
+  it('takes the line to move and the one to lay it on, shows the line that lays the part picked of one on the part picked of the other, and draws the crease dragged along it', () => {
+    drawn('axiom-3', crossing);
+    const past = state().diagramHistory.past.length;
+    expect(pickProgress()).toEqual({ step: 'line-to-move', refusal: null });
+    // A press on no line picks nothing.
+    click(at(0.6, 0.3));
+    expect([pickedLines(), pickedPoints()]).toEqual([0, 0]);
+    expect(pickProgress()).toEqual({ step: 'line-to-move', refusal: null });
+    // The line along x, right of the crossing.
+    click(at(0.7, 0.6));
+    expect(pickedLines()).toBe(1);
+    expect(pickProgress()).toEqual({ step: 'line-onto', refusal: null });
+    // The line it would be laid on, under the pointer: the line that would fold it there, before the click — below the
+    // crossing, the bisector down to the right; above it, the one up to the right.
+    hover(at(0.3, 0.68));
+    expect(guideAngle()).toBeCloseTo(Math.PI / 4, 9);
+    hover(at(0.3, 0.2));
+    expect(guideAngle()).toBeCloseTo(-Math.PI / 4, 9);
+    click(at(0.3, 0.2));
+    expect(annotations()).toHaveLength(2);
+    expect(pickedLines()).toBe(2);
+    expect(guideAngle()).toBeCloseTo(-Math.PI / 4, 9);
+    expect(pickProgress()).toEqual({ step: 'ends', refusal: null });
+    // The crease's ends where the drag starts and stops, each on the line: through the crossing, up to the right.
+    drag(at(0.41, 0.5), at(0.6, 0.31));
+    rerender();
+    expect(annotations()).toHaveLength(3);
+    expect(last().kind).toBe('valley-line');
+    expect(last().from).toEqual([expect.closeTo(0.405, 6), expect.closeTo(0.495, 6)]);
+    expect(last().to).toEqual([expect.closeTo(0.595, 6), expect.closeTo(0.305, 6)]);
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect([pickedLines(), guides()]).toEqual([0, []]);
+    expect(pickProgress()).toEqual({ step: 'line-to-move', refusal: null });
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+      ['valley_line', 'nothing_near', { covers: 'none', lineMode: 'axiom_3' }],
+    ]);
+  });
+
+  it('lays one line on another parallel to it along the line between them', () => {
+    drawn('axiom-3', [
+      { id: 'a', kind: 'valley-line', from: [0.1, 0.2], to: [0.9, 0.2] },
+      { id: 'b', kind: 'valley-line', from: [0.3, 0.6], to: [0.7, 0.6] },
+    ]);
+    click(at(0.8, 0.2));
+    click(at(0.5, 0.6));
+    expect(guideAngle()).toBeCloseTo(0, 9);
+    drag(at(0.2, 0.41), at(0.8, 0.39));
+    rerender();
+    expect(last().from).toEqual([expect.closeTo(0.2, 6), expect.closeTo(0.4, 6)]);
+    expect(last().to).toEqual([expect.closeTo(0.8, 6), expect.closeTo(0.4, 6)]);
+  });
+
+  it('refuses a line laid on itself — another piece of it — and keeps the line to move', () => {
+    drawn('axiom-3', [
+      { id: 'a', kind: 'valley-line', from: [0.1, 0.6], to: [0.4, 0.6] },
+      { id: 'c', kind: 'valley-line', from: [0.6, 0.6], to: [0.9, 0.6] },
+      { id: 'b', kind: 'valley-line', from: [0.3, 0.1], to: [0.3, 0.5] },
+    ]);
+    click(at(0.2, 0.6));
+    click(at(0.75, 0.6));
+    expect(pickProgress()).toEqual({ step: 'line-onto', refusal: 'same-line' });
+    expect(pickedLines()).toBe(1);
+    expect(guides()).toEqual([]);
+    click(at(0.3, 0.3));
+    expect(pickProgress()).toEqual({ step: 'ends', refusal: null });
+  });
+
+  it('takes an edge or crease and the point the line passes through, and draws the crease along the perpendicular', () => {
+    drawn('axiom-4', [crossing[0]!]);
+    // A press on no line picks nothing: the line comes first.
+    click(at(0.7, 0.3));
+    expect([pickedLines(), pickedPoints()]).toEqual([0, 0]);
+    click(at(0.5, 0.6));
+    expect(pickProgress()).toEqual({ step: 'through', refusal: null });
+    // Where it would pass, under the pointer: the line it would make there, before the click.
+    hover(at(0.7, 0.3));
+    expect(guideAngle()).toBeCloseTo(Math.PI / 2, 9);
+    click(at(0.7, 0.3));
+    expect([pickedLines(), pickedPoints()]).toEqual([1, 1]);
+    expect(pickProgress()).toEqual({ step: 'ends', refusal: null });
+    drag(at(0.71, 0.1), at(0.69, 0.45));
+    rerender();
+    expect(last().from).toEqual([expect.closeTo(0.7, 6), expect.closeTo(0.1, 6)]);
+    expect(last().to).toEqual([expect.closeTo(0.7, 6), expect.closeTo(0.45, 6)]);
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+      ['valley_line', 'nothing_near', { covers: 'none', lineMode: 'axiom_4' }],
+    ]);
+  });
+
+  it('takes back with Escape the first end, then each pick, and goes on to the ladder once none is left', () => {
+    drawn('axiom-4', [crossing[0]!]);
+    click(at(0.5, 0.6));
+    click(at(0.7, 0.3));
+    click(at(0.71, 0.1));
+    const escape = () => {
+      let taken = false;
+      act(() => {
+        taken = gestures.cancel!();
+      });
+      rerender();
+      return [taken, pickedLines(), pickedPoints(), guides().length > 0];
+    };
+    expect(escape()).toEqual([true, 1, 1, true]);
+    expect(escape()).toEqual([true, 1, 0, false]);
+    expect(escape()).toEqual([true, 0, 0, false]);
+    expect(escape()[0]).toBe(false);
+    expect(annotations()).toHaveLength(1);
+  });
+
+  it('works on the folded paper under Spread layers: each line picked where its layer lies, the guide stepping with the layers', () => {
+    // A fold in half (`zoom.fixtures.ts`): the top layer drawn 0.02 right of and below where it lies, the bottom one as
+    // far left and up, showing in strips above and left of the top one.
+    useSettingsStore.setState({ diagramAnnotateLineMode: 'axiom-3' });
+    const step = defaultSpreadStep();
+    act(() => {
+      useWorkspaceStore.setState({
+        diagram: insertSteps(
+          createDiagram({ title: 'Spread' }),
+          [{ ...step, annotations: [], annotatedPictureKey: step.picture!.key }],
+          0
+        ),
+      });
+      state().openDiagramStep(step.id, 'annotate');
+      state().selectDiagramAnnotation(null);
+      state().setDiagramAnnotateTool('line');
+    });
+    rerender();
+    // The two layers' top edges, drawn apart, are one edge of the paper: no fold lays one on the other.
+    click(at(0.5, 0));
+    const [top] = [...overlay().querySelectorAll('[data-pick-marks] line')];
+    const origin = Number(top!.getAttribute('y1'));
+    click(at(0.5, 0.04));
+    expect(pickProgress()).toEqual({ step: 'line-onto', refusal: 'same-line' });
+    // The top layer's bottom edge, lying 0.02 above where it is drawn: on the paper, the line between them is y = 0.25.
+    click(at(0.5, 0.5));
+    expect(pickProgress()).toEqual({ step: 'ends', refusal: null });
+    const [bottom] = [...overlay().querySelectorAll('[data-pick-marks] line')].slice(1);
+    const unit = (Number(bottom!.getAttribute('y1')) - origin) / 0.5;
+    // Drawn on each layer where its spread puts it and the layer shows: at y = 0.23 in the bottom layer's strip, and
+    // on past the paper from there; at y = 0.27 on the top layer, and on past the paper from there.
+    expect(
+      guides().map((run) => [...new Set(run.map(([, y]) => ((y - origin) / unit).toFixed(6)))])
+    ).toEqual([['0.230000'], ['0.270000']]);
+    // An end on each run: the crease runs straight between them.
+    drag(at(0.02, 0.232), at(0.6, 0.268));
+    rerender();
+    expect(annotations()).toHaveLength(1);
+    expect(last().from).toEqual([expect.closeTo(0.02, 6), expect.closeTo(0.23, 6)]);
+    expect(last().to).toEqual([expect.closeTo(0.6, 6), expect.closeTo(0.27, 6)]);
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+      ['valley_line', 'nothing_near', { covers: 'none', lineMode: 'axiom_3' }],
+    ]);
+  });
+});
+
+describe('a shade', () => {
+  beforeEach(() => {
+    useSettingsStore.setState({
+      diagramAnnotateSnap: true,
+      cpSnapRadius: 10,
+      diagramAnnotateShadeColor: null,
+    });
+  });
+
+  /** The step with these annotations, and a tool in hand. */
+  function drawn(list: KnownDiagramAnnotation[], toolInHand: Parameters<typeof tool>[0] = 'shade') {
+    const stepId = mount();
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Add annotation', () => list);
+      state().selectDiagramAnnotation(null);
+      state().setDiagramAnnotateTool(toolInHand);
+    });
+    rerender();
+    return stepId;
+  }
+  const click = (point: [number, number], init: PressInit = {}) => {
+    pointer('pointerdown', point, 1, 'mouse', overlay(), init);
+    pointer('pointerup', point, 1, 'mouse', overlay(), init);
+    rerender();
+  };
+  const picked = () => overlay().querySelectorAll('[data-pick-point]').length;
+  const cornersOf = (annotation: KnownDiagramAnnotation) =>
+    (annotation.points ?? []).map(([x, y]) => [Number(x.toFixed(6)), Number(y.toFixed(6))]);
+  const TRIANGLE: [number, number][] = [
+    [0.2, 0.2],
+    [0.7, 0.25],
+    [0.5, 0.7],
+  ];
+
+  it('is laid by a press at each corner and one on the first again, in Auto, as one undo step', () => {
+    drawn([]);
+    const past = state().diagramHistory.past.length;
+    click(at(0.2, 0.2));
+    click(at(0.7, 0.25));
+    // Its edges as they are laid, open until it would close.
+    expect(overlay().querySelector('[data-pick-outline="open"]')).not.toBeNull();
+    click(at(0.5, 0.7));
+    expect(annotations()).toEqual([]);
+    expect(picked()).toBe(3);
+    // Over its first corner: the shade a press would lay, drawn, its edges closed.
+    pointer('pointermove', at(0.205, 0.2));
+    rerender();
+    expect(overlay().querySelector('[data-pick-outline="closed"]')).not.toBeNull();
+    expect(overlay().querySelector('[data-annotation-id="annotation-pick-shade"]')).not.toBeNull();
+    click(at(0.205, 0.2));
+    expect(annotations()).toHaveLength(1);
+    const laid = annotations()[0]!;
+    expect(laid.kind).toBe('shade');
+    expect(cornersOf(laid)).toEqual(TRIANGLE);
+    expect(Object.hasOwn(laid, 'color')).toBe(false);
+    expect(state().diagramHistory.past).toHaveLength(past + 1);
+    expect(state().diagramSelectedAnnotationId).toBe(laid.id);
+    expect(state().diagramAnnotateTool).toBe('shade');
+    expect(picked()).toBe(0);
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+      ['shade', 'nothing_near', { color: 'auto' }],
+    ]);
+  });
+
+  it('is laid in the colour picked for the next shade', () => {
+    useSettingsStore.setState({ diagramAnnotateShadeColor: '#c0d8ff' });
+    drawn([]);
+    for (const [x, y] of [...TRIANGLE, TRIANGLE[0]!]) click(at(x, y));
+    expect(annotations()[0]!.color).toBe('#c0d8ff');
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+      ['shade', 'nothing_near', { color: 'custom' }],
+    ]);
+  });
+
+  it('closes on a double press at its last corner', () => {
+    drawn([]);
+    click(at(0.2, 0.2));
+    click(at(0.7, 0.25));
+    pointer('pointerdown', at(0.5, 0.7));
+    pointer('pointerup', at(0.5, 0.7));
+    rerender();
+    pointer('pointerdown', at(0.5, 0.7), 1, 'mouse', overlay(), { gapMs: 120 });
+    pointer('pointerup', at(0.5, 0.7));
+    rerender();
+    expect(annotations()).toHaveLength(1);
+    expect(cornersOf(annotations()[0]!)).toEqual(TRIANGLE);
+  });
+
+  it('takes back the last corner with Escape, and goes on to the ladder once none is left', () => {
+    drawn([]);
+    click(at(0.2, 0.2));
+    click(at(0.7, 0.25));
+    expect(picked()).toBe(2);
+    act(() => {
+      expect(gestures.cancel!()).toBe(true);
+    });
+    rerender();
+    expect(picked()).toBe(1);
+    act(() => {
+      expect(gestures.cancel!()).toBe(true);
+    });
+    act(() => {
+      expect(gestures.cancel!()).toBe(false);
+    });
+    expect(state().diagramAnnotateTool).toBe('shade');
+  });
+
+  it('lays nothing on corners along one line, and keeps them for another', () => {
+    drawn([]);
+    for (const [x, y] of [
+      [0.1, 0.1],
+      [0.5, 0.5],
+      [0.9, 0.9],
+      [0.1, 0.1],
+    ] as const)
+      click(at(x, y));
+    expect(annotations()).toEqual([]);
+    expect(picked()).toBe(3);
+    expect(tracked.trackDiagramAnnotationAdded).not.toHaveBeenCalled();
+  });
+
+  it('snaps its corners to the picture’s points, counted as snapped', () => {
+    drawn([{ id: 'l', kind: 'valley-line', from: [0.7, 0.25], to: [0.9, 0.9] }]);
+    click(at(0.2, 0.2));
+    // A hair off the line's end: the corner lands on it.
+    click(at(0.705, 0.245));
+    click(at(0.5, 0.7));
+    click(at(0.2, 0.2));
+    const laid = annotations().find((annotation) => annotation.kind === 'shade')!;
+    expect(laid.points![1]).toEqual([0.7, 0.25]);
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+      ['shade', 'snapped', { color: 'auto' }],
+    ]);
+  });
+
+  it('is selected by a press inside it, and a corner of it moved by a drag, the others where they were', () => {
+    const shade: KnownDiagramAnnotation = {
+      id: 's',
+      kind: 'shade',
+      from: [0.2, 0.2],
+      to: [0.2, 0.2],
+      points: TRIANGLE,
+    };
+    drawn([shade], null);
+    click(at(0.45, 0.35));
+    expect(state().diagramSelectedAnnotationId).toBe('s');
+    expect(overlay().querySelectorAll('[data-handle^="point-"]')).toHaveLength(3);
+    drag(at(0.7, 0.25), at(0.8, 0.3));
+    rerender();
+    expect(cornersOf(annotations()[0]!)).toEqual([
+      [0.2, 0.2],
+      [0.8, 0.3],
+      [0.5, 0.7],
+    ]);
+    // Taken by its inside, it moves whole.
+    drag(at(0.45, 0.35), at(0.55, 0.4));
+    rerender();
+    expect(cornersOf(annotations()[0]!)).toEqual([
+      [0.3, 0.25],
+      [0.9, 0.35],
+      [0.6, 0.75],
+    ]);
+  });
+});
+
 describe('a close-up (15f)', () => {
   /** The step with these annotations, Select in hand, nothing selected. */
   function drawn(list: KnownDiagramAnnotation[]) {
@@ -1917,7 +2838,14 @@ describe('a close-up (15f)', () => {
     });
     rerender();
   }
-  const zoom: KnownDiagramAnnotation = { id: 'zoom', kind: 'close-up', from: [0.6, 0.3], to: [0.6, -0.25], radius: 0.1, scale: 2 };
+  const zoom: KnownDiagramAnnotation = {
+    id: 'zoom',
+    kind: 'close-up',
+    from: [0.6, 0.3],
+    to: [0.6, -0.25],
+    radius: 0.1,
+    scale: 2,
+  };
   const closeUp = () => annotations().find((annotation) => annotation.kind === 'close-up')!;
 
   it('is dragged from opposite corners, put beside the picture at twice, its inside under the marks, and counted', () => {
@@ -1934,9 +2862,14 @@ describe('a close-up (15f)', () => {
     expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([['close_up', 'none']]);
     // The picture drawn again inside it, clipped to its ring, under the marks, and named by nothing.
     const inside = overlay().querySelector(`[data-close-up-inside="${made.id}"]`)!;
-    expect(inside.querySelector('image')?.getAttribute('href')).toMatch(/^data:image\/svg\+xml;base64,/);
+    expect(inside.querySelector('image')?.getAttribute('href')).toMatch(
+      /^data:image\/svg\+xml;base64,/
+    );
     // In the marks' own px, as they are drawn: the close-up's ring, twice the area's.
-    expect(Number(inside.querySelector('clipPath circle')?.getAttribute('r'))).toBeCloseTo(0.2 * CARD_FRAME_PX, 3);
+    expect(Number(inside.querySelector('clipPath circle')?.getAttribute('r'))).toBeCloseTo(
+      0.2 * CARD_FRAME_PX,
+      3
+    );
     expect(inside.querySelector('[data-annotation-id]')).toBeNull();
     const rings = overlay().querySelector(`[data-annotation-id="${made.id}"]`)!;
     expect(rings.querySelectorAll('circle')).toHaveLength(2);
@@ -1967,7 +2900,10 @@ describe('a close-up (15f)', () => {
     // Its line moves both.
     const before = closeUp();
     const { line } = closeUpShape(before);
-    const middle: [number, number] = [(line![0][0] + line![1][0]) / 2, (line![0][1] + line![1][1]) / 2];
+    const middle: [number, number] = [
+      (line![0][0] + line![1][0]) / 2,
+      (line![0][1] + line![1][1]) / 2,
+    ];
     drag(at(...middle), at(middle[0], middle[1] + 0.1));
     expect(closeUp().from[1]).toBeCloseTo(before.from[1] + 0.1, 6);
     expect(closeUp().to[1]).toBeCloseTo(before.to[1] + 0.1, 6);
@@ -1978,9 +2914,11 @@ describe('a close-up (15f)', () => {
     act(() => state().selectDiagramAnnotation('zoom'));
     rerender();
     // A dot at each centre, one on each ring.
-    expect([...overlay().querySelectorAll('[data-selection] [data-handle]')].map((dot) => dot.getAttribute('data-handle'))).toEqual(
-      ['from', 'ring-from', 'to', 'ring-to']
-    );
+    expect(
+      [...overlay().querySelectorAll('[data-selection] [data-handle]')].map((dot) =>
+        dot.getAttribute('data-handle')
+      )
+    ).toEqual(['from', 'ring-from', 'to', 'ring-to']);
     // The close-up's ring, out from 0.2 to 0.3 of the frame: three times.
     drag(at(0.4, -0.25), at(0.3, -0.25));
     expect(closeUp()).toMatchObject({ radius: 0.1, scale: 3 });
@@ -1997,9 +2935,24 @@ describe('a close-up (15f)', () => {
 });
 
 describe('DiagramAnnotateCanvas equal divisions (Revision 2)', () => {
-  const left: KnownDiagramAnnotation = { id: 'a', kind: 'circle', from: [0.2, 0.4], to: [0.2, 0.4] };
-  const right: KnownDiagramAnnotation = { id: 'b', kind: 'circle', from: [0.7, 0.4], to: [0.7, 0.4] };
-  const crease: KnownDiagramAnnotation = { id: 'crease', kind: 'valley-line', from: [0.2, 0.5], to: [0.6, 0.5] };
+  const left: KnownDiagramAnnotation = {
+    id: 'a',
+    kind: 'circle',
+    from: [0.2, 0.4],
+    to: [0.2, 0.4],
+  };
+  const right: KnownDiagramAnnotation = {
+    id: 'b',
+    kind: 'circle',
+    from: [0.7, 0.4],
+    to: [0.7, 0.4],
+  };
+  const crease: KnownDiagramAnnotation = {
+    id: 'crease',
+    kind: 'valley-line',
+    from: [0.2, 0.5],
+    to: [0.6, 0.5],
+  };
 
   beforeEach(() => {
     useSettingsStore.setState({ diagramAnnotateSnap: true, cpSnapRadius: 10 });
@@ -2028,11 +2981,19 @@ describe('DiagramAnnotateCanvas equal divisions (Revision 2)', () => {
     drawn([left, right], 'divisions');
     const past = state().diagramHistory.past.length;
     drag(at(0.206, 0.404), at(0.694, 0.397));
-    expect(last()).toMatchObject({ kind: 'divisions', from: [0.2, 0.4], to: [0.7, 0.4], parts: 4, offset: 2.5 });
+    expect(last()).toMatchObject({
+      kind: 'divisions',
+      from: [0.2, 0.4],
+      to: [0.7, 0.4],
+      parts: 4,
+      offset: 2.5,
+    });
     // Below the frame's middle, so its line below the measured one: to the right of the way it was drawn, unsaid.
     expect(last().mirrored).toBeUndefined();
     expect(state().diagramHistory.past).toHaveLength(past + 1);
-    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([['divisions', 'snapped', { placed: 'drag' }]]);
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+      ['divisions', 'snapped', { placed: 'drag' }],
+    ]);
     expect(state().diagramAnnotateTool).toBe('divisions');
     expect(state().diagramSelectedAnnotationId).toBe(last().id);
     expect(pendingFieldFocus()).toBeNull();
@@ -2043,8 +3004,16 @@ describe('DiagramAnnotateCanvas equal divisions (Revision 2)', () => {
     drawn([crease, { ...left, from: [0.4, 0.5], to: [0.4, 0.5] }], 'divisions');
     // On the line, a hair from a circle on it: a click takes the line, never the point.
     click(at(0.405, 0.503));
-    expect(last()).toMatchObject({ kind: 'divisions', from: [0.2, 0.5], to: [0.6, 0.5], parts: 4, offset: 2.5 });
-    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([['divisions', 'none', { placed: 'line' }]]);
+    expect(last()).toMatchObject({
+      kind: 'divisions',
+      from: [0.2, 0.5],
+      to: [0.6, 0.5],
+      parts: 4,
+      offset: 2.5,
+    });
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+      ['divisions', 'none', { placed: 'line' }],
+    ]);
     // A drag past the slop but shorter than a slip is a click too.
     drag(at(0.3, 0.502), at(0.306, 0.502));
     expect(annotations().filter((each) => each.kind === 'divisions')).toHaveLength(2);
@@ -2076,13 +3045,24 @@ describe('DiagramAnnotateCanvas equal divisions (Revision 2)', () => {
     expect(line.hasAttribute('data-takes')).toBe(true);
     const [x1, y1] = at(0.2, 0.5);
     const [x2] = at(0.6, 0.5);
-    expect([Number(line.getAttribute('x1')), Number(line.getAttribute('y1')), Number(line.getAttribute('x2'))]).toEqual([x1, y1, x2]);
+    expect([
+      Number(line.getAttribute('x1')),
+      Number(line.getAttribute('y1')),
+      Number(line.getAttribute('x2')),
+    ]).toEqual([x1, y1, x2]);
     pointer('pointermove', at(0.3, 0.7));
     expect(hovered()).toBeNull();
   });
 
   it('slides its line nearer and farther with a drag of the mark, over to the other side across its line, Shift to half millimetres, never moved whole (ED2)', () => {
-    const divisions: KnownDiagramAnnotation = { id: 'd', kind: 'divisions', from: [0.2, 0.5], to: [0.6, 0.5], parts: 4, offset: 2.5 };
+    const divisions: KnownDiagramAnnotation = {
+      id: 'd',
+      kind: 'divisions',
+      from: [0.2, 0.5],
+      to: [0.6, 0.5],
+      parts: 4,
+      offset: 2.5,
+    };
     drawn([divisions]);
     const mm = mmInPictureUnits(1);
     const past = state().diagramHistory.past.length;
@@ -2105,18 +3085,29 @@ describe('DiagramAnnotateCanvas equal divisions (Revision 2)', () => {
   });
 
   it('moves an end of its line by its dot, snapping as when drawn', () => {
-    const divisions: KnownDiagramAnnotation = { id: 'd', kind: 'divisions', from: [0.2, 0.5], to: [0.6, 0.5], parts: 4, offset: 2.5 };
+    const divisions: KnownDiagramAnnotation = {
+      id: 'd',
+      kind: 'divisions',
+      from: [0.2, 0.5],
+      to: [0.6, 0.5],
+      parts: 4,
+      offset: 2.5,
+    };
     drawn([divisions, right]);
     act(() => state().selectDiagramAnnotation('d'));
     rerender();
-    expect([...overlay().querySelectorAll('[data-divisions-selection] [data-handle]')].map((dot) => dot.getAttribute('data-handle'))).toEqual([
-      'to',
-      'from',
-      'offset',
-    ]);
+    expect(
+      [...overlay().querySelectorAll('[data-divisions-selection] [data-handle]')].map((dot) =>
+        dot.getAttribute('data-handle')
+      )
+    ).toEqual(['to', 'from', 'offset']);
     expect(overlay().querySelector('[data-measured-line]')).not.toBeNull();
     drag(at(0.6, 0.5), at(0.695, 0.405));
-    expect(annotations().find((each) => each.id === 'd')).toMatchObject({ from: [0.2, 0.5], to: [0.7, 0.4], offset: 2.5 });
+    expect(annotations().find((each) => each.id === 'd')).toMatchObject({
+      from: [0.2, 0.5],
+      to: [0.7, 0.4],
+      offset: 2.5,
+    });
   });
 
   it('washes short dividers as drawn: those between the ends 1.65 mm either side of the line, the end ones to the measured line (R3-1 A, R3-2 A)', () => {
@@ -2134,7 +3125,9 @@ describe('DiagramAnnotateCanvas equal divisions (Revision 2)', () => {
     rerender();
     const measured = Number(overlay().querySelector('[data-measured-line]')!.getAttribute('y1'));
     // How far each washed stroke's ends stand off the measured line, the line's 10 mm giving the scale.
-    const [line, ...rest] = [...overlay().querySelectorAll('[data-divisions-selection] polyline')].map((polyline) =>
+    const [line, ...rest] = [
+      ...overlay().querySelectorAll('[data-divisions-selection] polyline'),
+    ].map((polyline) =>
       polyline
         .getAttribute('points')!
         .split(' ')
@@ -2154,7 +3147,8 @@ describe('DiagramAnnotateCanvas equal divisions (Revision 2)', () => {
 
 describe('DiagramAnnotateCanvas on an enlarged step (Revision 2)', () => {
   /** An SVG data URL's document. */
-  const decoded = (href: string) => new TextDecoder().decode(Uint8Array.from(atob(href.split(',')[1]!), (c) => c.charCodeAt(0)));
+  const decoded = (href: string) =>
+    new TextDecoder().decode(Uint8Array.from(atob(href.split(',')[1]!), (c) => c.charCodeAt(0)));
 
   /** The step enlarged on its picture's circle of radius 0.2 about [0.5, 0.375]: its window a 0.4 square. */
   function enlarge() {
@@ -2165,7 +3159,14 @@ describe('DiagramAnnotateCanvas on an enlarged step (Revision 2)', () => {
           ...state().diagram!,
           steps: stepsIn(state().diagram!).map((step) =>
             step.id === stepId
-              ? { ...step, zoom: { from: 'area-1', shape: 'circle' as const, frame: { centre: [0.5, 0.375] as [number, number], radius: 0.2 } } }
+              ? {
+                  ...step,
+                  zoom: {
+                    from: 'area-1',
+                    shape: 'circle' as const,
+                    frame: { centre: [0.5, 0.375] as [number, number], radius: 0.2 },
+                  },
+                }
               : step
           ),
         },
@@ -2185,7 +3186,12 @@ describe('DiagramAnnotateCanvas on an enlarged step (Revision 2)', () => {
     expect(frame.dataset.zoomed).toBe('');
     // The window, 1000 world px across, inside the world's margin and the margin a card gives it (1 mm in 50):
     // a fit leaves its edge the room it leaves any picture's.
-    expect([frame.style.left, frame.style.top, frame.style.width, frame.style.height]).toEqual(['270px', '270px', '1000px', '1000px']);
+    expect([frame.style.left, frame.style.top, frame.style.width, frame.style.height]).toEqual([
+      '270px',
+      '270px',
+      '1000px',
+      '1000px',
+    ]);
     // The window as its card paints it — clipped to its circle, its boundary over it — its window on the frame.
     const image = zoom.querySelector('image[data-zoom-window-picture]')!;
     expect(['x', 'y', 'width', 'height'].map((name) => Number(image.getAttribute(name)))).toEqual(
@@ -2208,7 +3214,14 @@ describe('DiagramAnnotateCanvas on an enlarged step (Revision 2)', () => {
           ...state().diagram!,
           steps: stepsIn(state().diagram!).map((step) =>
             step.id === stepId
-              ? { ...step, zoom: { from: 'area-1', shape: 'circle' as const, frame: { centre: [0.5, 0.375] as [number, number], radius: 0.01 } } }
+              ? {
+                  ...step,
+                  zoom: {
+                    from: 'area-1',
+                    shape: 'circle' as const,
+                    frame: { centre: [0.5, 0.375] as [number, number], radius: 0.01 },
+                  },
+                }
               : step
           ),
         },
@@ -2232,8 +3245,18 @@ describe('DiagramAnnotateCanvas on an enlarged step (Revision 2)', () => {
   it('neither draws nor takes a press on a mark lying far off its window, which it keeps', () => {
     const stepId = enlarge();
     // The window's frame is 1 × 1: one mark on it, one three windows off.
-    const near: KnownDiagramAnnotation = { id: 'near', kind: 'valley-line', from: [0.2, 0.5], to: [0.8, 0.5] };
-    const far: KnownDiagramAnnotation = { id: 'far', kind: 'valley-line', from: [3, 0.5], to: [3.6, 0.5] };
+    const near: KnownDiagramAnnotation = {
+      id: 'near',
+      kind: 'valley-line',
+      from: [0.2, 0.5],
+      to: [0.8, 0.5],
+    };
+    const far: KnownDiagramAnnotation = {
+      id: 'far',
+      kind: 'valley-line',
+      from: [3, 0.5],
+      to: [3.6, 0.5],
+    };
     act(() => state().editDiagramAnnotations(stepId, 'Add annotation', () => [near, far]));
     rerender();
     expect(overlay().querySelector('[data-annotation-id="near"]')).not.toBeNull();
@@ -2253,17 +3276,28 @@ describe('DiagramAnnotateCanvas on an enlarged step (Revision 2)', () => {
 
   it('shows a close-up on it its window again, larger, as its card does', () => {
     const stepId = enlarge();
-    const closeUp: KnownDiagramAnnotation = { id: 'c', kind: 'close-up', from: [0.5, 0.5], to: [0.8, 0.2], radius: 0.1 };
+    const closeUp: KnownDiagramAnnotation = {
+      id: 'c',
+      kind: 'close-up',
+      from: [0.5, 0.5],
+      to: [0.8, 0.2],
+      radius: 0.1,
+    };
     act(() => state().editDiagramAnnotations(stepId, 'Close-up', () => [closeUp]));
     rerender();
-    const inside = decoded(host.querySelector('[data-close-up-inside] image')!.getAttribute('href')!);
+    const inside = decoded(
+      host.querySelector('[data-close-up-inside] image')!.getAttribute('href')!
+    );
     expect(inside).toContain('data-zoom-window');
     expect(inside).toContain('clip-path="url(#zoom-clip)"');
   });
 
   it('selects in the ink Pose outlines its frame in', () => {
     // The canvas's stylesheet and a picture painted as a document each hold it: the two are one blue.
-    const css = readFileSync(resolve(process.cwd(), 'src/components/diagram/DiagramAnnotateCanvas.module.css'), 'utf8');
+    const css = readFileSync(
+      resolve(process.cwd(), 'src/components/diagram/DiagramAnnotateCanvas.module.css'),
+      'utf8'
+    );
     expect(/--annotate-selection:\s*([^;]+);/.exec(css)?.[1]).toBe(ANNOTATE_SELECTION_INK);
   });
 
@@ -2278,11 +3312,21 @@ describe('DiagramAnnotateCanvas on an enlarged step (Revision 2)', () => {
     const dim = surround.querySelector('path')!;
     expect(dim.getAttribute('fill-opacity')).toBe(String(ZOOM_SURROUND_DIM));
     // Over all of the picture round the frame, which reaches past the canvas's world: the window is small.
-    const [x, y, right, bottom] = /^M (\S+) (\S+) H (\S+) V (\S+) H/.exec(dim.getAttribute('d')!)!.slice(1).map(Number);
+    const [x, y, right, bottom] = /^M (\S+) (\S+) H (\S+) V (\S+) H/
+      .exec(dim.getAttribute('d')!)!
+      .slice(1)
+      .map(Number);
     const image = surround.querySelector('image')!;
-    const [ix, iy, iw, ih] = ['x', 'y', 'width', 'height'].map((name) => Number(image.getAttribute(name)));
+    const [ix, iy, iw, ih] = ['x', 'y', 'width', 'height'].map((name) =>
+      Number(image.getAttribute(name))
+    );
     expect(ix! + iw!).toBeGreaterThan(1540);
-    expect([x, y, right, bottom]).toEqual([Math.min(0, ix!), Math.min(0, iy!), Math.max(1540, ix! + iw!), Math.max(1540, iy! + ih!)]);
+    expect([x, y, right, bottom]).toEqual([
+      Math.min(0, ix!),
+      Math.min(0, iy!),
+      Math.max(1540, ix! + iw!),
+      Math.max(1540, iy! + ih!),
+    ]);
   });
 });
 
@@ -2290,7 +3334,9 @@ describe('the Enlarge tools and the enlarged frame (Revision 2, 16e)', () => {
   beforeEach(() => tracked.trackDiagramEnlargementChanged.mockClear());
   const areas = () => annotations().filter((annotation) => annotation.kind === 'zoom');
   const handles = () =>
-    [...overlay().querySelectorAll('[data-zoom-selection] [data-handle]')].map((dot) => dot.getAttribute('data-handle'));
+    [...overlay().querySelectorAll('[data-zoom-selection] [data-handle]')].map((dot) =>
+      dot.getAttribute('data-handle')
+    );
 
   /** The step with these marks on it, Select in hand, nothing selected. */
   function drawn(list: KnownDiagramAnnotation[]) {
@@ -2352,8 +3398,19 @@ describe('the Enlarge tools and the enlarged frame (Revision 2, 16e)', () => {
   });
 
   it('takes an area by its outline only, under the marks inside it, which stay pressable', () => {
-    const area: KnownDiagramAnnotation = { id: 'area', kind: 'zoom', from: [0.5, 0.4], to: [0.5, 0.4], radius: 0.2 };
-    const line: KnownDiagramAnnotation = { id: 'line', kind: 'valley-line', from: [0.4, 0.4], to: [0.6, 0.4] };
+    const area: KnownDiagramAnnotation = {
+      id: 'area',
+      kind: 'zoom',
+      from: [0.5, 0.4],
+      to: [0.5, 0.4],
+      radius: 0.2,
+    };
+    const line: KnownDiagramAnnotation = {
+      id: 'line',
+      kind: 'valley-line',
+      from: [0.4, 0.4],
+      to: [0.6, 0.4],
+    };
     drawn([area, line]);
     const press = (point: [number, number]) => {
       pointer('pointerdown', point);
@@ -2369,7 +3426,13 @@ describe('the Enlarge tools and the enlarged frame (Revision 2, 16e)', () => {
   });
 
   it('moves a selected circle by its centre and resizes it by its rim, each one undo step on its step only', () => {
-    const area: KnownDiagramAnnotation = { id: 'area', kind: 'zoom', from: [0.5, 0.4], to: [0.5, 0.4], radius: 0.2 };
+    const area: KnownDiagramAnnotation = {
+      id: 'area',
+      kind: 'zoom',
+      from: [0.5, 0.4],
+      to: [0.5, 0.4],
+      radius: 0.2,
+    };
     drawn([area]);
     act(() => state().selectDiagramAnnotation('area'));
     rerender();
@@ -2389,7 +3452,13 @@ describe('the Enlarge tools and the enlarged frame (Revision 2, 16e)', () => {
   });
 
   it('resizes a selected rounded rectangle by a corner, the opposite one held, or about its centre with Alt, and by an edge', () => {
-    const area: KnownDiagramAnnotation = { id: 'area', kind: 'zoom', from: [0.5, 0.4], to: [0.5, 0.4], size: [0.4, 0.2] };
+    const area: KnownDiagramAnnotation = {
+      id: 'area',
+      kind: 'zoom',
+      from: [0.5, 0.4],
+      to: [0.5, 0.4],
+      size: [0.4, 0.2],
+    };
     drawn([area]);
     act(() => state().selectDiagramAnnotation('area'));
     rerender();
@@ -2427,7 +3496,14 @@ describe('the Enlarge tools and the enlarged frame (Revision 2, 16e)', () => {
           ...state().diagram!,
           steps: stepsIn(state().diagram!).map((step) =>
             step.id === stepId
-              ? { ...step, zoom: { from: 'area-1', shape: 'circle' as const, frame: { centre: [0.5, 0.375] as [number, number], radius: 0.2 } } }
+              ? {
+                  ...step,
+                  zoom: {
+                    from: 'area-1',
+                    shape: 'circle' as const,
+                    frame: { centre: [0.5, 0.375] as [number, number], radius: 0.2 },
+                  },
+                }
               : step
           ),
         },
@@ -2443,7 +3519,12 @@ describe('the Enlarge tools and the enlarged frame (Revision 2, 16e)', () => {
     /** The step enlarged on its picture's circle of radius 0.2 about [0.5, 0.375], a mark on its window. */
     function enlarged() {
       const stepId = mount();
-      const mark: KnownDiagramAnnotation = { id: 'mark', kind: 'valley-line', from: [0.2, 0.5], to: [0.8, 0.5] };
+      const mark: KnownDiagramAnnotation = {
+        id: 'mark',
+        kind: 'valley-line',
+        from: [0.2, 0.5],
+        to: [0.8, 0.5],
+      };
       act(() =>
         useWorkspaceStore.setState({
           diagram: {
@@ -2454,7 +3535,11 @@ describe('the Enlarge tools and the enlarged frame (Revision 2, 16e)', () => {
                     ...step,
                     annotations: [mark],
                     annotatedPictureKey: step.picture!.key,
-                    zoom: { from: 'area-1', shape: 'circle' as const, frame: { centre: [0.5, 0.375] as [number, number], radius: 0.2 } },
+                    zoom: {
+                      from: 'area-1',
+                      shape: 'circle' as const,
+                      frame: { centre: [0.5, 0.375] as [number, number], radius: 0.2 },
+                    },
                   }
                 : step
             ),
@@ -2505,10 +3590,9 @@ describe('the Enlarge tools and the enlarged frame (Revision 2, 16e)', () => {
       drag(at(1, 0.5), at(1.1, 0.5));
       expect(state().diagramHistory.past).toHaveLength(past + 1);
       expect(state().diagramHistory.past.at(-1)!.label).toBe('Move enlarged frame');
-      expect(stepsIn(state().diagram!).find((each) => each.id === stepId)!.zoom!.frame!.centre).toEqual([
-        expect.closeTo(0.54, 6),
-        expect.closeTo(0.375, 6),
-      ]);
+      expect(
+        stepsIn(state().diagram!).find((each) => each.id === stepId)!.zoom!.frame!.centre
+      ).toEqual([expect.closeTo(0.54, 6), expect.closeTo(0.375, 6)]);
       const after = onPicture(annotations()[0]!.from);
       expect(after[0]).toBeCloseTo(before[0], 9);
       expect(after[1]).toBeCloseTo(before[1], 9);
@@ -2525,7 +3609,9 @@ describe('the Enlarge tools and the enlarged frame (Revision 2, 16e)', () => {
       pointer('pointermove', at(1.25, 0.5), 1, 'mouse', overlay(), { buttons: 1 });
       // Mid-drag: the outline follows the pointer over the same picture, nothing painted again.
       expect(host.querySelector('[data-zoom-surround] image')!.getAttribute('href')).toBe(surround);
-      const outline = host.querySelector('[data-zoom-selection="frame"] polygon')!.getAttribute('points')!;
+      const outline = host
+        .querySelector('[data-zoom-selection="frame"] polygon')!
+        .getAttribute('points')!;
       const xs = outline.split(' ').map((pair) => Number(pair.split(',')[0]));
       expect(Math.max(...xs)).toBeCloseTo(at(1.25, 0.5)[0], 3);
       const before = onPicture(annotations()[0]!.to);
@@ -2559,7 +3645,9 @@ describe('the X-Ray tool and its windows (Revision 3, 18e)', () => {
   function crane(marks: KnownDiagramAnnotation[] = [], step = craneStep('S.none')) {
     const opened = { ...step, annotations: marks, annotatedPictureKey: step.picture!.key };
     act(() => {
-      useWorkspaceStore.setState({ diagram: insertSteps(createDiagram({ title: 'Crane' }), [opened], 0) });
+      useWorkspaceStore.setState({
+        diagram: insertSteps(createDiagram({ title: 'Crane' }), [opened], 0),
+      });
       state().openDiagramStep(opened.id, 'annotate');
       state().selectDiagramAnnotation(null);
       state().setDiagramAnnotateTool(null);
@@ -2569,7 +3657,14 @@ describe('the X-Ray tool and its windows (Revision 3, 18e)', () => {
   }
   const xrays = () => annotations().filter((annotation) => annotation.kind === 'x-ray');
   const windows = () => [...overlay().querySelectorAll('[data-x-ray-inside]')];
-  const xray: KnownDiagramAnnotation = { id: 'xray', kind: 'x-ray', from: [0.45, 0.6], to: [0.45, 0.6], radius: 0.08, depth: 2 };
+  const xray: KnownDiagramAnnotation = {
+    id: 'xray',
+    kind: 'x-ray',
+    from: [0.45, 0.6],
+    to: [0.45, 0.6],
+    radius: 0.08,
+    depth: 2,
+  };
 
   it('drags a window from opposite corners, one layer deep, as one undo step, selected and counted — keeping focus on the canvas', () => {
     crane();
@@ -2578,7 +3673,10 @@ describe('the X-Ray tool and its windows (Revision 3, 18e)', () => {
     drag(at(0.35, 0.5), at(0.55, 0.7));
     expect(xrays()).toHaveLength(1);
     const [laid] = xrays();
-    expect(laid).toMatchObject({ from: [expect.closeTo(0.45, 6), expect.closeTo(0.6, 6)], depth: 1 });
+    expect(laid).toMatchObject({
+      from: [expect.closeTo(0.45, 6), expect.closeTo(0.6, 6)],
+      depth: 1,
+    });
     expect(laid!.radius).toBeCloseTo(0.1, 6);
     expect(state().diagramHistory.past).toHaveLength(past + 1);
     expect(state().diagramHistory.past.at(-1)!.label).toBe('Add annotation');
@@ -2642,7 +3740,12 @@ describe('the X-Ray tool and its windows (Revision 3, 18e)', () => {
   });
 
   it('is pressed by its rim, under the marks over its inside; moved and resized by a circle’s grips as “Change X-ray”, never an enlargement', () => {
-    const line: KnownDiagramAnnotation = { id: 'line', kind: 'valley-line', from: [0.4, 0.6], to: [0.5, 0.6] };
+    const line: KnownDiagramAnnotation = {
+      id: 'line',
+      kind: 'valley-line',
+      from: [0.4, 0.6],
+      to: [0.5, 0.6],
+    };
     crane([xray, line]);
     pointer('pointerdown', at(0.45, 0.6));
     pointer('pointerup', at(0.45, 0.6));
@@ -2651,10 +3754,11 @@ describe('the X-Ray tool and its windows (Revision 3, 18e)', () => {
     pointer('pointerup', at(0.53, 0.6));
     expect(state().diagramSelectedAnnotationId).toBe('xray');
     rerender();
-    expect([...overlay().querySelectorAll('[data-zoom-selection] [data-handle]')].map((dot) => dot.getAttribute('data-handle'))).toEqual([
-      'zoom-centre',
-      'zoom-rim',
-    ]);
+    expect(
+      [...overlay().querySelectorAll('[data-zoom-selection] [data-handle]')].map((dot) =>
+        dot.getAttribute('data-handle')
+      )
+    ).toEqual(['zoom-centre', 'zoom-rim']);
     drag(at(0.45, 0.6), at(0.47, 0.62));
     expect(xrays()[0]!.from).toEqual([expect.closeTo(0.47, 6), expect.closeTo(0.62, 6)]);
     expect(xrays()[0]).toMatchObject({ depth: 2 });
@@ -2693,6 +3797,45 @@ describe('the X-Ray tool and its windows (Revision 3, 18e)', () => {
     expect(overlay().querySelector('[data-x-ray-anchor]')).toBeNull();
   });
 
+  it('is drawn again inside a close-up whose area takes it in, twice as large, over the picture there and under the marks — and not in one whose area does not (R3-20 A)', () => {
+    const line: KnownDiagramAnnotation = {
+      id: 'line',
+      kind: 'valley-line',
+      from: [0.4, 0.6],
+      to: [0.5, 0.6],
+    };
+    const closeUp: KnownDiagramAnnotation = {
+      id: 'close-up',
+      kind: 'close-up',
+      from: [0.45, 0.6],
+      to: [-0.2, 0.6],
+      radius: 0.1,
+      scale: 2,
+    };
+    crane([xray, line, closeUp]);
+    // The picture's window, named by its x-ray.
+    expect(windows()).toHaveLength(1);
+    const radius = (window: Element) =>
+      Number(window.querySelector('clipPath circle')!.getAttribute('r'));
+    // Inside the close-up, the same window at its scale, over the picture painted again and under the marks there, and
+    // named by nothing: a press there finds the close-up.
+    const inside = overlay().querySelector('[data-close-up-inside="close-up"]')!;
+    const again = inside.querySelector('[data-x-ray-insides] > g')!;
+    expect(again).not.toBeNull();
+    expect(again.hasAttribute('data-x-ray-inside')).toBe(false);
+    expect(radius(again)).toBeCloseTo(2 * radius(windows()[0]!), 3);
+    const after = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(after(inside.querySelector('image')!, again)).toBe(true);
+    expect(after(again, inside.querySelector('[stroke-dasharray]')!)).toBe(true);
+    // A close-up whose area takes the window in nowhere draws none.
+    crane([xray, line, { ...closeUp, from: [0.2, 0.2], to: [-0.2, 0.2] }]);
+    expect(windows()).toHaveLength(1);
+    const away = overlay().querySelector('[data-close-up-inside="close-up"]')!;
+    expect(away.querySelector('image')).not.toBeNull();
+    expect(away.querySelector('[data-x-ray-insides]')).toBeNull();
+  });
+
   it('is kept, but drawn nowhere, while its step shows its crease pattern; drawn again as a flat fold (R3-18b A)', () => {
     const stepId = crane([xray]);
     expect(windows()).toHaveLength(1);
@@ -2702,7 +3845,9 @@ describe('the X-Ray tool and its windows (Revision 3, 18e)', () => {
           diagram: {
             ...state().diagram!,
             steps: stepsIn(state().diagram!).map((step) =>
-              step.id === stepId && step.source?.kind === 'cp' ? { ...step, source: { ...step.source, render: render as never } } : step
+              step.id === stepId && step.source?.kind === 'cp'
+                ? { ...step, source: { ...step.source, render: render as never } }
+                : step
             ),
           },
         })
@@ -2729,10 +3874,18 @@ describe('the anchor’s pick mode (Revision 2, 16e)', () => {
   function crane() {
     const s = craneStep('S.none');
     const { centre, radius } = toPicture(paperFacesOf(s)!, imprintCase('C.none').frame);
-    const area: KnownDiagramAnnotation = { id: 'area-head', kind: 'zoom', from: centre, to: centre, radius };
+    const area: KnownDiagramAnnotation = {
+      id: 'area-head',
+      kind: 'zoom',
+      from: centre,
+      to: centre,
+      radius,
+    };
     const step = { ...s, annotations: [area], annotatedPictureKey: s.picture!.key };
     act(() => {
-      useWorkspaceStore.setState({ diagram: insertSteps(createDiagram({ title: 'Crane' }), [step], 0) });
+      useWorkspaceStore.setState({
+        diagram: insertSteps(createDiagram({ title: 'Crane' }), [step], 0),
+      });
       state().openDiagramStep(step.id, 'annotate');
       state().selectDiagramAnnotation('area-head');
     });
@@ -2743,11 +3896,15 @@ describe('the anchor’s pick mode (Revision 2, 16e)', () => {
 
   it('outlines the anchor face a screen px or so wide at any zoom, as the grips are sized', () => {
     crane();
-    const zoomed = () => Number(host.querySelector('[data-viewport-zoom]')!.textContent!.replace('%', '')) / 100;
-    const width = () => Number(overlay().querySelector('[data-face-ring]')!.getAttribute('stroke-width')) * zoomed();
+    const zoomed = () =>
+      Number(host.querySelector('[data-viewport-zoom]')!.textContent!.replace('%', '')) / 100;
+    const width = () =>
+      Number(overlay().querySelector('[data-face-ring]')!.getAttribute('stroke-width')) * zoomed();
     expect(width()).toBeCloseTo(1.25, 6);
     act(() => {
-      view().dispatchEvent(new WheelEvent('wheel', { deltaY: 400, ctrlKey: true, bubbles: true, cancelable: true }));
+      view().dispatchEvent(
+        new WheelEvent('wheel', { deltaY: 400, ctrlKey: true, bubbles: true, cancelable: true })
+      );
     });
     rerender();
     expect(width()).toBeCloseTo(1.25, 6);
@@ -2774,7 +3931,9 @@ describe('the anchor’s pick mode (Revision 2, 16e)', () => {
     expect(area().from).toEqual(centre);
     expect(state().diagramHistory.past).toHaveLength(past + 1);
     expect(state().diagramAnchorPick).toBeNull();
-    expect(tracked.trackDiagramEnlargementChanged.mock.calls).toEqual([['area', 'anchor', 'picked']]);
+    expect(tracked.trackDiagramEnlargementChanged.mock.calls).toEqual([
+      ['area', 'anchor', 'picked'],
+    ]);
   });
 
   it('is put down by selecting anything else, with nothing to clear', () => {
@@ -2797,7 +3956,18 @@ describe('DiagramAnnotateCanvas hung text (17b)', () => {
     act(() => {
       state().editDiagramAnnotations(stepId, 'Add annotation', () => [
         { id: 'ring', kind: 'circle', from: [0.6, 0.4], to: [0.6, 0.4] },
-        { id: 'p', kind: 'label', from: [0.3, 0.4], to: [0.3, 0.4], text: 'P', bold: true, halo: true, sizePt: 9, color: '#c91d87', offsetPt: [-10, -8] },
+        {
+          id: 'p',
+          kind: 'label',
+          from: [0.3, 0.4],
+          to: [0.3, 0.4],
+          text: 'P',
+          bold: true,
+          halo: true,
+          sizePt: 9,
+          color: '#c91d87',
+          offsetPt: [-10, -8],
+        },
       ]);
       state().setDiagramAnnotateTool(null);
       state().selectDiagramAnnotation('p');
@@ -2808,7 +3978,10 @@ describe('DiagramAnnotateCanvas hung text (17b)', () => {
   const words = () => {
     const unit = ptInPictureUnits(1);
     const label = annotations().find((each) => each.id === 'p')!;
-    return [label.from[0] + label.offsetPt![0] * unit, label.from[1] + label.offsetPt![1] * unit] as const;
+    return [
+      label.from[0] + label.offsetPt![0] * unit,
+      label.from[1] + label.offsetPt![1] * unit,
+    ] as const;
   };
 
   it('shows a dot at its anchor, and drags its words alone by them: its offset changes, its anchor stays, nothing snaps', () => {
@@ -2862,30 +4035,57 @@ describe('DiagramAnnotateCanvas hung text (17b)', () => {
     const step = {
       ...sent,
       annotations: [
-        { id: 'on', kind: 'label', from: [0.5, 0.5], to: [0.5, 0.5], text: 'ON', halo: true, sizePt: 9 },
-        { id: 'off', kind: 'label', from: [1.2, 0.5], to: [1.2, 0.5], text: 'OFF', halo: true, sizePt: 9 },
+        {
+          id: 'on',
+          kind: 'label',
+          from: [0.5, 0.5],
+          to: [0.5, 0.5],
+          text: 'ON',
+          halo: true,
+          sizePt: 9,
+        },
+        {
+          id: 'off',
+          kind: 'label',
+          from: [1.2, 0.5],
+          to: [1.2, 0.5],
+          text: 'OFF',
+          halo: true,
+          sizePt: 9,
+        },
       ] satisfies KnownDiagramAnnotation[],
       annotatedPictureKey: sent.picture!.key,
     };
     act(() => {
-      useWorkspaceStore.setState({ diagram: insertSteps(createDiagram({ title: 'Halo' }), [step], 0) });
+      useWorkspaceStore.setState({
+        diagram: insertSteps(createDiagram({ title: 'Halo' }), [step], 0),
+      });
       state().openDiagramStep(step.id, 'annotate');
     });
     rerender();
     const halo = (text: string) =>
-      [...host.querySelectorAll('text')].find((element) => element.textContent === text)?.getAttribute('stroke');
+      [...host.querySelectorAll('text')]
+        .find((element) => element.textContent === text)
+        ?.getAttribute('stroke');
     expect(halo('ON')).toBe('#b3b3b3');
     expect(halo('OFF')).toBe('#ffffff');
   });
 
   it('puts a label down in the rail’s Text Style, and says so when it counts it', () => {
-
     mount();
-    useSettingsStore.setState({ diagramAnnotateTextStyle: { color: '#c91d87', bold: true, halo: true, sizePt: 9 } });
+    useSettingsStore.setState({
+      diagramAnnotateTextStyle: { color: '#c91d87', bold: true, halo: true, sizePt: 9 },
+    });
     tool('label');
     pointer('pointerdown', at(0.5, 0.5));
     pointer('pointerup', at(0.5, 0.5));
-    expect(annotations()[0]).toMatchObject({ kind: 'label', color: '#c91d87', bold: true, halo: true, sizePt: 9 });
+    expect(annotations()[0]).toMatchObject({
+      kind: 'label',
+      color: '#c91d87',
+      bold: true,
+      halo: true,
+      sizePt: 9,
+    });
     expect(annotations()[0]).not.toHaveProperty('offsetPt');
     expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
       ['label', 'none', { color: 'reference', bold: 'on', halo: 'on', size: '9' }],
@@ -2894,16 +4094,35 @@ describe('DiagramAnnotateCanvas hung text (17b)', () => {
 });
 
 describe('DiagramAnnotateCanvas stars (Revision 3)', () => {
-  const line: KnownDiagramAnnotation = { id: 'line', kind: 'valley-line', from: [0.2, 0.5], to: [0.6, 0.5] };
-  const star: KnownDiagramAnnotation = { id: 'star', kind: 'star', from: [0.5, 0.3], to: [0.5, 0.3] };
+  const line: KnownDiagramAnnotation = {
+    id: 'line',
+    kind: 'valley-line',
+    from: [0.2, 0.5],
+    to: [0.6, 0.5],
+  };
+  const star: KnownDiagramAnnotation = {
+    id: 'star',
+    kind: 'star',
+    from: [0.5, 0.3],
+    to: [0.5, 0.3],
+  };
 
   beforeEach(() => {
-    useSettingsStore.setState({ diagramAnnotateSnap: true, cpSnapRadius: 10, diagramAnnotateStarFill: 'black' });
+    useSettingsStore.setState({
+      diagramAnnotateSnap: true,
+      cpSnapRadius: 10,
+      diagramAnnotateStarFill: 'black',
+    });
     tracked.trackDiagramMarkStyled.mockClear();
   });
 
   /** The step with these annotations, a tool in hand, and one selected. */
-  function drawn(list: KnownDiagramAnnotation[], toolInHand: Parameters<typeof tool>[0] = null, selected: string | null = null, readOnly = false) {
+  function drawn(
+    list: KnownDiagramAnnotation[],
+    toolInHand: Parameters<typeof tool>[0] = null,
+    selected: string | null = null,
+    readOnly = false
+  ) {
     const stepId = mount();
     act(() => {
       state().editDiagramAnnotations(stepId, 'Add annotation', () => list);
@@ -2921,9 +4140,13 @@ describe('DiagramAnnotateCanvas stars (Revision 3)', () => {
   /** A handle's middle on the client: a square's or a turn handle's, by its name. */
   const handleAt = (name: string): [number, number] => {
     const handle = overlay().querySelector(`[data-handle="${name}"]`)!;
-    if (handle.tagName.toLowerCase() === 'circle') return [Number(handle.getAttribute('cx')), Number(handle.getAttribute('cy'))];
+    if (handle.tagName.toLowerCase() === 'circle')
+      return [Number(handle.getAttribute('cx')), Number(handle.getAttribute('cy'))];
     const side = Number(handle.getAttribute('width'));
-    return [Number(handle.getAttribute('x')) + side / 2, Number(handle.getAttribute('y')) + side / 2];
+    return [
+      Number(handle.getAttribute('x')) + side / 2,
+      Number(handle.getAttribute('y')) + side / 2,
+    ];
   };
   const theStar = () => annotations().find((each) => each.kind === 'star')!;
   const label = () => state().diagramHistory.past.at(-1)?.label;
@@ -2931,9 +4154,17 @@ describe('DiagramAnnotateCanvas stars (Revision 3)', () => {
   it('puts a star down with a click, snapped as a circle is, in the rail’s fill, counted with it; the tool stays in hand', () => {
     drawn([line], 'star');
     click(at(0.605, 0.497));
-    expect(theStar()).toEqual({ id: theStar().id, kind: 'star', from: [0.6, 0.5], to: [0.6, 0.5], fill: 'black' });
+    expect(theStar()).toEqual({
+      id: theStar().id,
+      kind: 'star',
+      from: [0.6, 0.5],
+      to: [0.6, 0.5],
+      fill: 'black',
+    });
     expect(state().diagramAnnotateTool).toBe('star');
-    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([['star', 'snapped', { fill: 'filled' }]]);
+    expect(tracked.trackDiagramAnnotationAdded.mock.calls).toEqual([
+      ['star', 'snapped', { fill: 'filled' }],
+    ]);
     // Outline, laid as one: no fill written.
     act(() => useSettingsStore.getState().setDiagramAnnotateStarFill('white'));
     click(at(0.3, 0.2));
@@ -2958,12 +4189,25 @@ describe('DiagramAnnotateCanvas stars (Revision 3)', () => {
   it('shows a selected star’s transform box: its outline, a square at each corner and a turn handle out from each — none on a diagram that cannot change', () => {
     drawn([star], null, 'star');
     expect(overlay().querySelector('[data-transform-box] polygon')).not.toBeNull();
-    const names = [...overlay().querySelectorAll('[data-transform-box] [data-handle]')].map((each) => each.getAttribute('data-handle'));
-    expect(names).toEqual(['rotate-nw', 'rotate-ne', 'rotate-se', 'rotate-sw', 'scale-nw', 'scale-ne', 'scale-se', 'scale-sw']);
+    const names = [...overlay().querySelectorAll('[data-transform-box] [data-handle]')].map(
+      (each) => each.getAttribute('data-handle')
+    );
+    expect(names).toEqual([
+      'rotate-nw',
+      'rotate-ne',
+      'rotate-se',
+      'rotate-sw',
+      'scale-nw',
+      'scale-ne',
+      'scale-se',
+      'scale-sw',
+    ]);
     // 8 px squares and 5 px turn handles, 18 px out from each corner (a world px is a screen px here).
     const square = overlay().querySelector('[data-handle="scale-ne"]')!;
     expect(Number(square.getAttribute('width'))).toBeCloseTo(8, 9);
-    expect(Number(overlay().querySelector('[data-handle="rotate-ne"]')!.getAttribute('r'))).toBeCloseTo(5, 9);
+    expect(
+      Number(overlay().querySelector('[data-handle="rotate-ne"]')!.getAttribute('r'))
+    ).toBeCloseTo(5, 9);
     const [cx, cy] = handleAt('scale-ne');
     const [rx, ry] = handleAt('rotate-ne');
     expect(Math.hypot(rx - cx, ry - cy)).toBeCloseTo(18, 6);
@@ -3000,7 +4244,10 @@ describe('DiagramAnnotateCanvas stars (Revision 3)', () => {
     const [sx, sy] = at(0.5, 0.3);
     const about = ([x, y]: [number, number], degrees: number): [number, number] => {
       const a = (degrees * Math.PI) / 180;
-      return [sx + (x - sx) * Math.cos(a) - (y - sy) * Math.sin(a), sy + (x - sx) * Math.sin(a) + (y - sy) * Math.cos(a)];
+      return [
+        sx + (x - sx) * Math.cos(a) - (y - sy) * Math.sin(a),
+        sy + (x - sx) * Math.sin(a) + (y - sy) * Math.cos(a),
+      ];
     };
     const turn = handleAt('rotate-ne');
     drag(turn, about(turn, 22));
@@ -3024,11 +4271,19 @@ describe('DiagramAnnotateCanvas stars (Revision 3)', () => {
 
   it('draws its box’s outline and its handles’ strokes 1.5 screen px wide at any zoom, as its squares are drawn 8 (18b review)', () => {
     drawn([star], null, 'star');
-    const strokes = [...overlay().querySelectorAll('[data-transform-box] polygon, [data-transform-box] [data-handle]')];
+    const strokes = [
+      ...overlay().querySelectorAll(
+        '[data-transform-box] polygon, [data-transform-box] [data-handle]'
+      ),
+    ];
     expect(strokes).toHaveLength(9);
     // A world px is a screen px here: the stroke is divided by the zoom as the squares' side is.
     const side = Number(overlay().querySelector('[data-handle="scale-ne"]')!.getAttribute('width'));
-    for (const each of strokes) expect(Number(each.getAttribute('stroke-width')) / side, each.getAttribute('data-handle') ?? 'outline').toBeCloseTo(1.5 / 8, 9);
+    for (const each of strokes)
+      expect(
+        Number(each.getAttribute('stroke-width')) / side,
+        each.getAttribute('data-handle') ?? 'outline'
+      ).toBeCloseTo(1.5 / 8, 9);
   });
 
   /**
@@ -3038,7 +4293,11 @@ describe('DiagramAnnotateCanvas stars (Revision 3)', () => {
    */
   describe('by a finger', () => {
     function fingerAt(zoom: number) {
-      vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)', addEventListener() {}, removeEventListener() {} }));
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: query === '(pointer: coarse)',
+        addEventListener() {},
+        removeEventListener() {},
+      }));
       screen = { ...screen, zoom };
     }
     /** A point most of the way out along the star's arm `degrees` clockwise from its top tip, on the client. */
@@ -3068,7 +4327,9 @@ describe('DiagramAnnotateCanvas stars (Revision 3)', () => {
           rerender();
         }
         // On a square as it is drawn: a screen px is 1 / (zoom × 1000) of the frame.
-        const corner = transformBoxHandles(theStar(), 1 / (zoom * 1000))!.handles.scale.find((each) => each.handle === 'se')!.at;
+        const corner = transformBoxHandles(theStar(), 1 / (zoom * 1000))!.handles.scale.find(
+          (each) => each.handle === 'se'
+        )!.at;
         const square = at(corner.x, corner.y);
         drag(square, [square[0] + 10, square[1] + 10], 1, 'touch');
         expect(label()).toBe('Resize annotation');
@@ -3080,15 +4341,22 @@ describe('DiagramAnnotateCanvas stars (Revision 3)', () => {
       fingerAt(1);
       drawn([star], null, 'star');
       // 12 px squares and 7 px turn handles, each turn handle 44 px (`--touch-target`) out from its corner.
-      expect(Number(overlay().querySelector('[data-handle="scale-se"]')!.getAttribute('width'))).toBeCloseTo(12, 9);
-      expect(Number(overlay().querySelector('[data-handle="rotate-se"]')!.getAttribute('r'))).toBeCloseTo(7, 9);
+      expect(
+        Number(overlay().querySelector('[data-handle="scale-se"]')!.getAttribute('width'))
+      ).toBeCloseTo(12, 9);
+      expect(
+        Number(overlay().querySelector('[data-handle="rotate-se"]')!.getAttribute('r'))
+      ).toBeCloseTo(7, 9);
       const corner = handleAt('scale-se');
       const turn = handleAt('rotate-se');
       expect(Math.hypot(turn[0] - corner[0], turn[1] - corner[1])).toBeCloseTo(44, 6);
       // Out along the line from the middle, where a finger aiming at the corner lands a little wide: 18 px apart, the turn handle took it.
       const [sx, sy] = at(0.5, 0.3);
       const out = Math.hypot(corner[0] - sx, corner[1] - sy);
-      const press: [number, number] = [corner[0] + ((corner[0] - sx) / out) * 14, corner[1] + ((corner[1] - sy) / out) * 14];
+      const press: [number, number] = [
+        corner[0] + ((corner[0] - sx) / out) * 14,
+        corner[1] + ((corner[1] - sy) / out) * 14,
+      ];
       drag(press, [press[0], press[1] + 40], 1, 'touch');
       expect(label()).toBe('Resize annotation');
       expect(theStar().scale).toBeGreaterThan(1);
@@ -3156,14 +4424,24 @@ describe('DiagramAnnotateCanvas stars (Revision 3)', () => {
 
 describe('DiagramAnnotateCanvas eyes (Revision 3)', () => {
   // Looking left, as the eye in Zach's note does.
-  const eye: KnownDiagramAnnotation = { id: 'eye', kind: 'eye', from: [0.5, 0.3], to: [0.5, 0.3], angle: 180 };
+  const eye: KnownDiagramAnnotation = {
+    id: 'eye',
+    kind: 'eye',
+    from: [0.5, 0.3],
+    to: [0.5, 0.3],
+    angle: 180,
+  };
 
   beforeEach(() => {
     useSettingsStore.setState({ diagramAnnotateSnap: true, cpSnapRadius: 10 });
     tracked.trackDiagramMarkStyled.mockClear();
   });
 
-  function drawn(list: KnownDiagramAnnotation[], toolInHand: Parameters<typeof tool>[0] = null, selected: string | null = null) {
+  function drawn(
+    list: KnownDiagramAnnotation[],
+    toolInHand: Parameters<typeof tool>[0] = null,
+    selected: string | null = null
+  ) {
     const stepId = mount();
     act(() => {
       state().editDiagramAnnotations(stepId, 'Add annotation', () => list);
@@ -3180,9 +4458,13 @@ describe('DiagramAnnotateCanvas eyes (Revision 3)', () => {
   };
   const handleAt = (name: string): [number, number] => {
     const handle = overlay().querySelector(`[data-handle="${name}"]`)!;
-    if (handle.tagName.toLowerCase() === 'circle') return [Number(handle.getAttribute('cx')), Number(handle.getAttribute('cy'))];
+    if (handle.tagName.toLowerCase() === 'circle')
+      return [Number(handle.getAttribute('cx')), Number(handle.getAttribute('cy'))];
     const side = Number(handle.getAttribute('width'));
-    return [Number(handle.getAttribute('x')) + side / 2, Number(handle.getAttribute('y')) + side / 2];
+    return [
+      Number(handle.getAttribute('x')) + side / 2,
+      Number(handle.getAttribute('y')) + side / 2,
+    ];
   };
   const theEye = () => annotations().find((each) => each.kind === 'eye')!;
   const label = () => state().diagramHistory.past.at(-1)?.label;
@@ -3218,7 +4500,12 @@ describe('DiagramAnnotateCanvas eyes (Revision 3)', () => {
     drawn([], 'eye');
     // Left of the middle of a 1 × 0.75 frame, level with it: looking right, its angle unsaid.
     click(at(0.1, 0.375));
-    expect(annotations().at(-1)).toEqual({ id: annotations().at(-1)!.id, kind: 'eye', from: [0.1, 0.375], to: [0.1, 0.375] });
+    expect(annotations().at(-1)).toEqual({
+      id: annotations().at(-1)!.id,
+      kind: 'eye',
+      from: [0.1, 0.375],
+      to: [0.1, 0.375],
+    });
     // Right of it, looking left; below it, looking up.
     click(at(0.9, 0.375));
     expect(annotations().at(-1)!.angle).toBe(180);
@@ -3228,8 +4515,19 @@ describe('DiagramAnnotateCanvas eyes (Revision 3)', () => {
 
   it('shows a selected eye’s transform box, turned the way it looks: corners only, and no corner or direction grip', () => {
     drawn([eye], null, 'eye');
-    const names = [...overlay().querySelectorAll('[data-selection] [data-handle]')].map((each) => each.getAttribute('data-handle'));
-    expect(names).toEqual(['rotate-nw', 'rotate-ne', 'rotate-se', 'rotate-sw', 'scale-nw', 'scale-ne', 'scale-se', 'scale-sw']);
+    const names = [...overlay().querySelectorAll('[data-selection] [data-handle]')].map((each) =>
+      each.getAttribute('data-handle')
+    );
+    expect(names).toEqual([
+      'rotate-nw',
+      'rotate-ne',
+      'rotate-se',
+      'rotate-sw',
+      'scale-nw',
+      'scale-ne',
+      'scale-se',
+      'scale-sw',
+    ]);
     // Looking left, its box's own north-west is the page's south-east: 7.5 ink right of it and 4.8 below.
     const [cx, cy] = handleAt('scale-nw');
     const [ex, ey] = at(0.5, 0.3);
@@ -3248,7 +4546,10 @@ describe('DiagramAnnotateCanvas eyes (Revision 3)', () => {
     rerender();
     const about = ([x, y]: [number, number], degrees: number): [number, number] => {
       const a = (degrees * Math.PI) / 180;
-      return [ex + (x - ex) * Math.cos(a) - (y - ey) * Math.sin(a), ey + (x - ex) * Math.sin(a) + (y - ey) * Math.cos(a)];
+      return [
+        ex + (x - ex) * Math.cos(a) - (y - ey) * Math.sin(a),
+        ey + (x - ex) * Math.sin(a) + (y - ey) * Math.cos(a),
+      ];
     };
     const turn = handleAt('rotate-ne');
     drag(turn, about(turn, 38), 1, 'mouse', overlay(), { shiftKey: true });
@@ -3275,7 +4576,10 @@ describe('DiagramAnnotateCanvas eyes (Revision 3)', () => {
     const [ex, ey] = at(0.5, 0.3);
     const turn = handleAt('rotate-ne');
     const a = (40 * Math.PI) / 180;
-    drag(turn, [ex + (turn[0] - ex) * Math.cos(a) - (turn[1] - ey) * Math.sin(a), ey + (turn[0] - ex) * Math.sin(a) + (turn[1] - ey) * Math.cos(a)]);
+    drag(turn, [
+      ex + (turn[0] - ex) * Math.cos(a) - (turn[1] - ey) * Math.sin(a),
+      ey + (turn[0] - ex) * Math.sin(a) + (turn[1] - ey) * Math.cos(a),
+    ]);
     expect(annotations().filter((each) => each.kind === 'eye')).toHaveLength(1);
     expect(theEye().angle).toBeCloseTo(220, 1);
     expect(label()).toBe('Rotate annotation');
@@ -3283,7 +4587,12 @@ describe('DiagramAnnotateCanvas eyes (Revision 3)', () => {
 });
 
 describe('a paste brought into view (18d review)', () => {
-  const star: KnownDiagramAnnotation = { id: 'star', kind: 'star', from: [0.9, 0.7], to: [0.9, 0.7] };
+  const star: KnownDiagramAnnotation = {
+    id: 'star',
+    kind: 'star',
+    from: [0.9, 0.7],
+    to: [0.9, 0.7],
+  };
 
   it('asks the camera to show what a paste put on the step, once, and not a paste made before the canvas opened', () => {
     const stepId = mount();
@@ -3311,7 +4620,11 @@ describe('a paste brought into view (18d review)', () => {
     // An edit since asks nothing; nor does the canvas opened again on the step.
     act(() => {
       state().editDiagramAnnotations(stepId, 'Move annotation', (list) =>
-        list.map((each) => (each.id === 'star' ? { ...each, from: [0.5, 0.5] as [number, number], to: [0.5, 0.5] as [number, number] } : each))
+        list.map((each) =>
+          each.id === 'star'
+            ? { ...each, from: [0.5, 0.5] as [number, number], to: [0.5, 0.5] as [number, number] }
+            : each
+        )
       );
     });
     act(() => root.unmount());
@@ -3322,8 +4635,19 @@ describe('a paste brought into view (18d review)', () => {
 });
 
 describe('DiagramAnnotateCanvas shapes (Revision 3)', () => {
-  const oval: KnownDiagramAnnotation = { id: 'oval', kind: 'oval', from: [0.5, 0.4], to: [0.5, 0.4], size: [0.4, 0.2] };
-  const line: KnownDiagramAnnotation = { id: 'line', kind: 'valley-line', from: [0.45, 0.42], to: [0.55, 0.42] };
+  const oval: KnownDiagramAnnotation = {
+    id: 'oval',
+    kind: 'oval',
+    from: [0.5, 0.4],
+    to: [0.5, 0.4],
+    size: [0.4, 0.2],
+  };
+  const line: KnownDiagramAnnotation = {
+    id: 'line',
+    kind: 'valley-line',
+    from: [0.45, 0.42],
+    to: [0.55, 0.42],
+  };
 
   beforeEach(() => {
     useSettingsStore.setState({ diagramAnnotateSnap: true, cpSnapRadius: 10 });
@@ -3331,7 +4655,11 @@ describe('DiagramAnnotateCanvas shapes (Revision 3)', () => {
     tracked.trackDiagramEnlargementChanged.mockClear();
   });
 
-  function drawn(list: KnownDiagramAnnotation[], toolInHand: Parameters<typeof tool>[0] = null, selected: string | null = null) {
+  function drawn(
+    list: KnownDiagramAnnotation[],
+    toolInHand: Parameters<typeof tool>[0] = null,
+    selected: string | null = null
+  ) {
     const stepId = mount();
     act(() => {
       state().editDiagramAnnotations(stepId, 'Add annotation', () => list);
@@ -3348,11 +4676,16 @@ describe('DiagramAnnotateCanvas shapes (Revision 3)', () => {
   };
   const handleAt = (name: string): [number, number] => {
     const handle = overlay().querySelector(`[data-handle="${name}"]`)!;
-    if (handle.tagName.toLowerCase() === 'circle') return [Number(handle.getAttribute('cx')), Number(handle.getAttribute('cy'))];
+    if (handle.tagName.toLowerCase() === 'circle')
+      return [Number(handle.getAttribute('cx')), Number(handle.getAttribute('cy'))];
     const side = Number(handle.getAttribute('width'));
-    return [Number(handle.getAttribute('x')) + side / 2, Number(handle.getAttribute('y')) + side / 2];
+    return [
+      Number(handle.getAttribute('x')) + side / 2,
+      Number(handle.getAttribute('y')) + side / 2,
+    ];
   };
-  const shape = () => annotations().find((each) => each.kind === 'oval' || each.kind === 'rectangle')!;
+  const shape = () =>
+    annotations().find((each) => each.kind === 'oval' || each.kind === 'rectangle')!;
   const label = () => state().diagramHistory.past.at(-1)?.label;
   const near = (actual: readonly number[], expected: readonly number[], digits = 6) =>
     actual.forEach((value, index) => expect(value).toBeCloseTo(expected[index]!, digits));
@@ -3382,12 +4715,18 @@ describe('DiagramAnnotateCanvas shapes (Revision 3)', () => {
     near(annotations().at(-1)!.from, [0.5, 0.4]);
     near(annotations().at(-1)!.size!, [0.2, 0.1]);
     click(at(0.3, 0.6));
-    expect(annotations().at(-1)).toMatchObject({ kind: 'rectangle', from: [0.3, 0.6], size: [0.3, 0.3] });
+    expect(annotations().at(-1)).toMatchObject({
+      kind: 'rectangle',
+      from: [0.3, 0.6],
+      size: [0.3, 0.3],
+    });
   });
 
   it('shows a selected shape’s transform box: eight squares and four turn handles, its outline its own', () => {
     drawn([oval], null, 'oval');
-    const names = [...overlay().querySelectorAll('[data-transform-box] [data-handle]')].map((each) => each.getAttribute('data-handle'));
+    const names = [...overlay().querySelectorAll('[data-transform-box] [data-handle]')].map(
+      (each) => each.getAttribute('data-handle')
+    );
     expect(names).toEqual([
       'rotate-nw',
       'rotate-ne',
@@ -3431,9 +4770,19 @@ describe('DiagramAnnotateCanvas shapes (Revision 3)', () => {
     const [cx, cy] = at(...shape().from);
     const turn = handleAt('rotate-ne');
     const a = (38 * Math.PI) / 180;
-    drag(turn, [cx + (turn[0] - cx) * Math.cos(a) - (turn[1] - cy) * Math.sin(a), cy + (turn[0] - cx) * Math.sin(a) + (turn[1] - cy) * Math.cos(a)], 1, 'mouse', overlay(), {
-      shiftKey: true,
-    });
+    drag(
+      turn,
+      [
+        cx + (turn[0] - cx) * Math.cos(a) - (turn[1] - cy) * Math.sin(a),
+        cy + (turn[0] - cx) * Math.sin(a) + (turn[1] - cy) * Math.cos(a),
+      ],
+      1,
+      'mouse',
+      overlay(),
+      {
+        shiftKey: true,
+      }
+    );
     expect(shape().angle).toBe(45);
     expect(label()).toBe('Rotate annotation');
     expect(tracked.trackDiagramMarkStyled.mock.calls).toEqual([
@@ -3514,5 +4863,407 @@ describe('DiagramAnnotateCanvas shapes (Revision 3)', () => {
     drag(turn, [turn[0] + 100, turn[1] + 100]);
     expect(annotations().filter((each) => each.kind === 'rectangle')).toHaveLength(1);
     expect(annotations().find((each) => each.id === laid.id)).toEqual(laid);
+  });
+});
+
+describe('DiagramAnnotateCanvas with several marks selected (implementation-plans/diagram-annotate-multi-select.md)', () => {
+  /** Three lines, one above another, and an arrow clear of them on the right. */
+  const LINES: readonly KnownDiagramAnnotation[] = [
+    { id: 'a', kind: 'valley-line', from: [0.2, 0.2], to: [0.4, 0.2] },
+    { id: 'b', kind: 'mountain-line', from: [0.2, 0.3], to: [0.4, 0.3] },
+    { id: 'c', kind: 'valley-line', from: [0.2, 0.4], to: [0.4, 0.4] },
+  ];
+  const ARROW: KnownDiagramAnnotation = {
+    id: 'arrow',
+    kind: 'valley-arrow',
+    from: [0.6, 0.2],
+    to: [0.6, 0.4],
+    bend: 0,
+  };
+
+  beforeEach(() => {
+    useSettingsStore.setState({ diagramAnnotateSnap: true, cpSnapRadius: 10 });
+    tracked.trackDiagramMarksActedOn.mockClear();
+    tracked.trackDiagramMarksSelected.mockClear();
+  });
+
+  /** The step with `list` drawn on it, those of `ids` selected, and Select in hand. */
+  function drawn(
+    list: readonly KnownDiagramAnnotation[],
+    ids: readonly string[] = [],
+    { readOnly = false } = {}
+  ) {
+    const stepId = mount();
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Add annotation', () => list);
+      state().selectDiagramAnnotations(ids);
+      state().setDiagramAnnotateTool(null);
+    });
+    rerender(readOnly);
+    return stepId;
+  }
+  const press = (point: [number, number], init: PressInit = {}, pointerType = 'mouse') =>
+    pointer('pointerdown', point, 1, pointerType, overlay(), init);
+  const move = (point: [number, number], init: PressInit = {}, pointerType = 'mouse') =>
+    pointer('pointermove', point, 1, pointerType, overlay(), init);
+  const release = (point: [number, number], init: PressInit = {}, pointerType = 'mouse') => {
+    pointer('pointerup', point, 1, pointerType, overlay(), init);
+    rerender();
+  };
+  const click = (point: [number, number], init: PressInit = {}) => {
+    press(point, init);
+    release(point, init);
+  };
+  const dragged = (from: [number, number], to: [number, number], init: PressInit = {}) => {
+    drag(from, to, 1, 'mouse', overlay(), init);
+    rerender();
+  };
+  const selected = () => state().diagramSelectedAnnotationIds;
+  const mark = (id: string) => annotations().find((each) => each.id === id)!;
+  const washed = () => overlay().querySelectorAll('[data-selection]').length;
+  const handles = () => overlay().querySelectorAll('[data-handle]').length;
+  const boxDrawn = () => overlay().querySelector('[data-mark-box]');
+  const past = () => state().diagramHistory.past;
+  const SHIFT = { shiftKey: true };
+  const COMMAND = { free: true };
+
+  it('adds a mark with a Shift- or ⌘-click and takes it away with another, as it is let go', () => {
+    drawn(LINES, ['a']);
+    expect(handles()).toBe(2);
+    press(at(0.3, 0.3), SHIFT);
+    expect(selected()).toEqual(['a']);
+    release(at(0.3, 0.3), SHIFT);
+    expect(selected()).toEqual(['a', 'b']);
+    click(at(0.3, 0.4), COMMAND);
+    expect(selected()).toEqual(['a', 'b', 'c']);
+    // Each shows where it is; none has an end to take hold of.
+    expect(washed()).toBe(3);
+    expect(handles()).toBe(0);
+    click(at(0.3, 0.3), SHIFT);
+    expect(selected()).toEqual(['a', 'c']);
+    click(at(0.3, 0.2), COMMAND);
+    expect(selected()).toEqual(['c']);
+    expect(handles()).toBe(2);
+    // Counted once, as the first set was made; nothing was edited.
+    expect(tracked.trackDiagramMarksSelected.mock.calls).toEqual([['canvas', 2]]);
+    expect(past()).toHaveLength(2);
+  });
+
+  it('selects a mark alone with a click, one of several as it is let go', () => {
+    drawn(LINES, ['a', 'b']);
+    // Not one of them: at once, as a press always selected.
+    press(at(0.3, 0.4));
+    expect(selected()).toEqual(['c']);
+    release(at(0.3, 0.4));
+    act(() => state().selectDiagramAnnotations(['a', 'b']));
+    press(at(0.3, 0.2));
+    expect(selected()).toEqual(['a', 'b']);
+    release(at(0.3, 0.2));
+    expect(selected()).toEqual(['a']);
+  });
+
+  it('lets the selection go with a click on empty canvas, but not with a key held to add to it', () => {
+    drawn(LINES, ['a', 'b']);
+    click(at(0.8, 0.6), SHIFT);
+    click(at(0.8, 0.6), COMMAND);
+    expect(selected()).toEqual(['a', 'b']);
+    press(at(0.8, 0.6));
+    expect(selected()).toEqual(['a', 'b']);
+    release(at(0.8, 0.6));
+    expect(selected()).toEqual([]);
+    expect(washed()).toBe(0);
+  });
+
+  it('moves them all by a drag of one, each whole, as one undo step', () => {
+    // Equal divisions slide off their line alone, and a callout's box moves off its point: together they go whole.
+    const divisions: KnownDiagramAnnotation = {
+      id: 'divisions',
+      kind: 'divisions',
+      from: [0.5, 0.6],
+      to: [0.7, 0.6],
+      parts: 4,
+    };
+    drawn([...LINES, divisions], ['a', 'c', 'divisions']);
+    const laid = annotations();
+    const before = past().length;
+    press(at(0.3, 0.2));
+    move(at(0.35, 0.25));
+    // All of them where they would land, washed as they go, before the store hears of it.
+    expect(washed()).toBe(3);
+    expect(mark('a').from).toEqual([0.2, 0.2]);
+    release(at(0.35, 0.25));
+    const further = ([x, y]: readonly [number, number]) => [
+      expect.closeTo(x + 0.05, 6),
+      expect.closeTo(y + 0.05, 6),
+    ];
+    expect(annotations()).toEqual(
+      laid.map((was) =>
+        was.id === 'b' ? was : { ...was, from: further(was.from), to: further(was.to) }
+      )
+    );
+    expect(selected()).toEqual(['a', 'c', 'divisions']);
+    expect(past()).toHaveLength(before + 1);
+    expect(past().at(-1)!.label).toBe('Move annotations');
+    expect(tracked.trackDiagramMarksActedOn.mock.calls).toEqual([['move', 3, 'canvas']]);
+    act(() => state().undoDiagram());
+    rerender();
+    expect(annotations()).toEqual(laid);
+  });
+
+  it('keeps an edit that lands under the drag, and moves what is left of the marks', () => {
+    const stepId = drawn(LINES, ['a', 'b']);
+    press(at(0.3, 0.2));
+    move(at(0.3, 0.25));
+    act(() => {
+      state().editDiagramAnnotations(stepId, 'Elsewhere', (list) =>
+        list.flatMap((each) =>
+          each.id === 'b' ? [] : each.id === 'a' ? [{ ...each, kind: 'hidden-line' }] : [each]
+        )
+      );
+    });
+    rerender();
+    release(at(0.3, 0.25));
+    expect(annotations().map(({ id }) => id)).toEqual(['a', 'c']);
+    expect(mark('a')).toMatchObject({
+      kind: 'hidden-line',
+      from: [expect.closeTo(0.2, 6), expect.closeTo(0.25, 6)],
+    });
+    expect(mark('c')).toEqual(LINES[2]);
+  });
+
+  it('snaps as the mark pressed does alone, never onto another in hand, and takes the rest as far', () => {
+    const circle: KnownDiagramAnnotation = {
+      id: 'circle',
+      kind: 'circle',
+      from: [0.6, 0.6],
+      to: [0.6, 0.6],
+      radius: 0.03,
+    };
+    drawn([...LINES, circle], ['a', 'circle']);
+    // Its ring, taken to within a snap of b's right end: its centre lands on it.
+    dragged(at(0.63, 0.6), at(0.435, 0.304));
+    expect(mark('circle').from).toEqual([expect.closeTo(0.4, 6), expect.closeTo(0.3, 6)]);
+    expect(mark('a').from).toEqual([expect.closeTo(0, 6), expect.closeTo(-0.1, 6)]);
+    // With ⌘ held it goes where it is put.
+    act(() => state().undoDiagram());
+    rerender();
+    dragged(at(0.63, 0.6), at(0.435, 0.304), COMMAND);
+    expect(mark('circle').from).toEqual([expect.closeTo(0.405, 6), expect.closeTo(0.304, 6)]);
+    // Near an end of a, which moves with it: nothing to land on.
+    act(() => state().undoDiagram());
+    rerender();
+    dragged(at(0.63, 0.6), at(0.635, 0.605));
+    expect(mark('circle').from).toEqual([expect.closeTo(0.605, 6), expect.closeTo(0.605, 6)]);
+  });
+
+  it('selects every mark a box from empty canvas touches, lit as it is reached and chosen as it lands', () => {
+    drawn([...LINES, ARROW], ['arrow']);
+    const laid = annotations();
+    const chosen: (readonly string[])[] = [];
+    const stop = useWorkspaceStore.subscribe((now, was) => {
+      if (now.diagramSelectedAnnotationIds !== was.diagramSelectedAnnotationIds)
+        chosen.push(now.diagramSelectedAnnotationIds);
+    });
+    press(at(0.1, 0.1));
+    expect(boxDrawn()).toBeNull();
+    move(at(0.15, 0.15));
+    // Reaching nothing yet: the arrow is on its way out.
+    expect(boxDrawn()).not.toBeNull();
+    expect(boxedMarks()).toEqual([]);
+    expect(washed()).toBe(0);
+    // An end of the first two is enough.
+    move(at(0.22, 0.35));
+    expect(boxedMarks()).toEqual(['a', 'b']);
+    expect(washed()).toBe(2);
+    expect(handles()).toBe(0);
+    move(at(0.22, 0.25));
+    expect(boxedMarks()).toEqual(['a']);
+    // Only one, yet no ends to take hold of while the box is in hand.
+    expect(washed()).toBe(1);
+    expect(handles()).toBe(0);
+    move(at(0.22, 0.45));
+    expect(selected()).toEqual(['arrow']);
+    release(at(0.22, 0.45));
+    expect(selected()).toEqual(['a', 'b', 'c']);
+    expect(boxDrawn()).toBeNull();
+    expect(boxedMarks()).toBeNull();
+    expect(chosen).toEqual([['a', 'b', 'c']]);
+    expect(tracked.trackDiagramMarksSelected.mock.calls).toEqual([['box', 3]]);
+    expect(annotations()).toBe(laid);
+    stop();
+  });
+
+  it('draws the box from any corner, a line wide on screen at any zoom', () => {
+    drawn(LINES);
+    press(at(0.45, 0.35));
+    move(at(0.35, 0.25));
+    const drawnBox = boxDrawn()!;
+    expect(Number(drawnBox.getAttribute('width'))).toBeCloseTo(100, 6);
+    expect(Number(drawnBox.getAttribute('height'))).toBeCloseTo(100, 6);
+    expect(boxedMarks()).toEqual(['b']);
+    release(at(0.35, 0.25));
+    expect(selected()).toEqual(['b']);
+    // One mark, so its ends are there to take hold of.
+    expect(handles()).toBe(2);
+    expect(tracked.trackDiagramMarksSelected).not.toHaveBeenCalled();
+  });
+
+  it('adds what the box touches to the marks selected with Shift or ⌘ held, and lets them go over nothing without', () => {
+    drawn([...LINES, ARROW], ['arrow', 'c']);
+    press(at(0.1, 0.1), SHIFT);
+    move(at(0.15, 0.15), SHIFT);
+    expect(washed()).toBe(2);
+    move(at(0.3, 0.25), SHIFT);
+    expect(boxedMarks()).toEqual(['c', 'arrow', 'a']);
+    release(at(0.3, 0.25), SHIFT);
+    expect(selected()).toEqual(['a', 'c', 'arrow']);
+    dragged(at(0.1, 0.5), at(0.3, 0.6), COMMAND);
+    expect(selected()).toEqual(['a', 'c', 'arrow']);
+    dragged(at(0.1, 0.5), at(0.3, 0.6));
+    expect(selected()).toEqual([]);
+  });
+
+  it('drops the box with Escape, or for a second finger, keeping the marks selected before it', () => {
+    drawn(LINES, ['c']);
+    press(at(0.1, 0.1));
+    move(at(0.3, 0.35));
+    expect(boxedMarks()).toEqual(['a', 'b']);
+    act(() => {
+      expect(gestures.cancel!()).toBe(true);
+    });
+    expect(boxDrawn()).toBeNull();
+    expect(boxedMarks()).toBeNull();
+    expect(selected()).toEqual(['c']);
+    expect(washed()).toBe(1);
+    release(at(0.3, 0.35));
+    expect(selected()).toEqual(['c']);
+    press(at(0.1, 0.1), {}, 'touch');
+    move(at(0.3, 0.35), {}, 'touch');
+    expect(boxedMarks()).toEqual(['a', 'b']);
+    pointer('pointerdown', at(0.5, 0.5), 2, 'touch');
+    expect(boxedMarks()).toBeNull();
+    expect(selected()).toEqual(['c']);
+  });
+
+  it('draws the box with a finger, its first drift a tap’s', () => {
+    drawn(LINES, ['c']);
+    const [x, y] = at(0.1, 0.1);
+    press([x, y], {}, 'touch');
+    move([x + 6, y], {}, 'touch');
+    expect(boxDrawn()).toBeNull();
+    move(at(0.3, 0.35), {}, 'touch');
+    expect(boxDrawn()).not.toBeNull();
+    release(at(0.3, 0.35), {}, 'touch');
+    expect(selected()).toEqual(['a', 'b']);
+  });
+
+  it('takes a mark pressed with ⌘ held as it does without, once dragged: alone, snapping to nothing', () => {
+    drawn(LINES, ['a', 'c']);
+    press(at(0.3, 0.3), COMMAND);
+    expect(selected()).toEqual(['a', 'c']);
+    move(at(0.32, 0.33), COMMAND);
+    expect(selected()).toEqual(['b']);
+    release(at(0.32, 0.33), COMMAND);
+    expect(selected()).toEqual(['b']);
+    expect(mark('b').from).toEqual([expect.closeTo(0.22, 6), expect.closeTo(0.33, 6)]);
+    expect(mark('a')).toEqual(LINES[0]);
+    expect(tracked.trackDiagramMarksActedOn).not.toHaveBeenCalled();
+    // One of several, dragged with it held: they go together.
+    act(() => state().selectDiagramAnnotations(['a', 'c']));
+    dragged(at(0.3, 0.2), at(0.3, 0.25), COMMAND);
+    expect(mark('a').from[1]).toBeCloseTo(0.25, 6);
+    expect(mark('c').from[1]).toBeCloseTo(0.45, 6);
+  });
+
+  it('keeps the grips of the one mark selected under a held key: a drag takes the end, a click the mark drawn there', () => {
+    // b's left end lies on the end of a.
+    const crossing: KnownDiagramAnnotation = {
+      id: 'x',
+      kind: 'mountain-line',
+      from: [0.4, 0.1],
+      to: [0.4, 0.6],
+    };
+    drawn([LINES[0]!, crossing], ['a']);
+    dragged(at(0.4, 0.2), at(0.45, 0.25), COMMAND);
+    expect(mark('a').to).toEqual([expect.closeTo(0.45, 6), expect.closeTo(0.25, 6)]);
+    expect(mark('a').from).toEqual([0.2, 0.2]);
+    act(() => state().undoDiagram());
+    rerender();
+    // On the end of a, over which the other line is drawn: the click is that line's.
+    click(at(0.4, 0.2), SHIFT);
+    expect(selected()).toEqual(['a', 'x']);
+  });
+
+  it('leaves the empty inside of the one shape selected to its drag: nothing is drawn there to add or take away', () => {
+    const oval: KnownDiagramAnnotation = {
+      id: 'oval',
+      kind: 'oval',
+      from: [0.4, 0.4],
+      to: [0.4, 0.4],
+      size: [0.4, 0.2],
+    };
+    drawn([oval], ['oval']);
+    click(at(0.4, 0.42), SHIFT);
+    expect(selected()).toEqual(['oval']);
+    dragged(at(0.4, 0.42), at(0.45, 0.47), SHIFT);
+    expect(mark('oval').from).toEqual([expect.closeTo(0.45, 6), expect.closeTo(0.45, 6)]);
+    // On its rim it is taken away.
+    click(at(0.65, 0.45), SHIFT);
+    expect(selected()).toEqual([]);
+  });
+
+  it('washes every kind of mark among several, with no end or box to take hold of', () => {
+    const ids = EVERY_KIND.map(({ id }) => id);
+    drawn(EVERY_KIND, ids);
+    expect(selected()).toHaveLength(ids.length);
+    expect(washed()).toBe(ids.length);
+    expect(handles()).toBe(0);
+    expect(overlay().querySelector('[data-transform-box]')).toBeNull();
+    for (const wash of overlay().querySelectorAll('[data-selection]')) {
+      const strokes = [wash, ...wash.querySelectorAll('*')].filter((each) =>
+        /path|polyline|polygon|rect|circle|line/.test(each.tagName)
+      );
+      // A solid line's lies under it (`SelectionUnder`).
+      if (strokes.length > 0)
+        expect(strokes.map((each) => each.outerHTML).join('')).not.toMatch(/NaN|Infinity/);
+    }
+    expect(overlay().querySelectorAll('[data-selection-under]')).toHaveLength(1);
+  });
+
+  it('takes one of several arrows alone into Edit Path with a double-click, and adds and takes away with Shift held', () => {
+    drawn([...LINES, ARROW], ['a', 'arrow']);
+    // On its tail, where its arc starts.
+    click(at(0.6, 0.2));
+    press(at(0.6, 0.2), { gapMs: 120 });
+    expect(state().diagramAnnotateTool).toBe('edit-path');
+    expect(selected()).toEqual(['arrow']);
+    release(at(0.6, 0.2));
+    tool(null);
+    act(() => state().selectDiagramAnnotations(['a']));
+    rerender();
+    click(at(0.6, 0.2), SHIFT);
+    expect(selected()).toEqual(['a', 'arrow']);
+    press(at(0.6, 0.2), { ...SHIFT, gapMs: 120 });
+    release(at(0.6, 0.2), SHIFT);
+    expect(state().diagramAnnotateTool).toBeNull();
+    expect(selected()).toEqual(['a']);
+  });
+
+  it('on a diagram that cannot change, selects in every way and moves nothing', () => {
+    drawn(LINES, [], { readOnly: true });
+    const over = (from: [number, number], to: [number, number], init: PressInit = {}) =>
+      drag(from, to, 1, 'mouse', overlay(), init);
+    over(at(0.3, 0.2), at(0.3, 0.2));
+    expect(selected()).toEqual(['a']);
+    over(at(0.3, 0.3), at(0.3, 0.3), SHIFT);
+    expect(selected()).toEqual(['a', 'b']);
+    expect(washed()).toBe(2);
+    over(at(0.3, 0.3), at(0.3, 0.5));
+    expect(selected()).toEqual(['b']);
+    over(at(0.1, 0.1), at(0.3, 0.6));
+    expect(selected()).toEqual(['a', 'b', 'c']);
+    over(at(0.8, 0.6), at(0.8, 0.6));
+    expect(selected()).toEqual([]);
+    expect(annotations()).toEqual(LINES);
   });
 });

@@ -67,10 +67,7 @@ export function contactCentroid(points: readonly GesturePoint[]): GesturePoint |
  * Generalising through the mean rather than special-casing two contacts is what
  * lets a third finger join a pinch in progress without a discontinuity.
  */
-export function contactSpread(
-  points: readonly GesturePoint[],
-  centroid: GesturePoint
-): number {
+export function contactSpread(points: readonly GesturePoint[], centroid: GesturePoint): number {
   if (points.length === 0) return 0;
   let total = 0;
   for (const point of points) {

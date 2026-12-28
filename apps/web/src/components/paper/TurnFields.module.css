@@ -1,0 +1,14 @@
+/*
+ * The turn's fields (TurnFields.tsx; Fold's 3D Rotate window): a row per
+ * ring, the ring's colour after its name, as the rings on the pane are drawn
+ * in it.
+ */
+.fields {
+  display: grid;
+}
+
+/* The ring's colour, a step from its name. */
+.swatch {
+  display: inline-flex;
+  margin-left: var(--space-2);
+}

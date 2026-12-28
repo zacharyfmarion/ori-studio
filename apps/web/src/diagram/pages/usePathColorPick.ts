@@ -14,7 +14,8 @@ export function useLivePathColor(): string | null {
 }
 
 /** Write a pick of the path's colour to the page setup, in its undo session. */
-const writePathColor = (color: string, session: number) => useWorkspaceStore.getState().setDiagramPage({ pathColor: color }, { session });
+const writePathColor = (color: string, session: number) =>
+  useWorkspaceStore.getState().setDiagramPage({ pathColor: color }, { session });
 const countPathColor = () => trackDiagramPageSetupChanged('path_color');
 
 /**
@@ -25,9 +26,15 @@ const countPathColor = () => trackDiagramPageSetupChanged('path_color');
  * is one of each too.
  */
 export function usePathColorPick() {
-  const committed = useWorkspaceStore((state) => state.diagram?.page.pathColor ?? DEFAULT_PATH_COLOR);
+  const committed = useWorkspaceStore(
+    (state) => state.diagram?.page.pathColor ?? DEFAULT_PATH_COLOR
+  );
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
-  const { live, onPick, onPickEnd } = useSettledColorPick({ pick: pathColorPick, write: writePathColor, count: countPathColor });
+  const { live, onPick, onPickEnd } = useSettledColorPick({
+    pick: pathColorPick,
+    write: writePathColor,
+    count: countPathColor,
+  });
 
   const onReset = useCallback(() => {
     if (useWorkspaceStore.getState().setDiagramPage({ pathColor: DEFAULT_PATH_COLOR })) {

@@ -1,0 +1,50 @@
+name: Build wasm
+description: >-
+  Build every unit of `build:wasm` (the wasm-pack bridges and ReferenceFinder) into
+  apps/web/src/generated, reusing from the Actions cache each unit whose inputs have not
+  changed. Run after setup-web.
+
+# A unit is only ever reused on an exact match of its fingerprint, and the outputs of a
+# stale unit are deleted before it is rebuilt: a stale `.wasm` passes every check CI runs
+# (see "No tracked build outputs" in ci.yml). What a fingerprint covers is documented in
+# scripts/wasm-bridges.mjs.
+#
+# Only ci.yml reads this cache. The deploy workflows, release.yml and Tauri's
+# beforeBuildCommand all still build from source.
+runs:
+  using: composite
+  steps:
+    - name: Fingerprint the wasm units
+      id: fingerprint
+      shell: bash
+      run: node scripts/wasm-bridges.mjs key >> "$GITHUB_OUTPUT"
+
+    # The key is every unit's fingerprint together, so an exact hit means nothing needs
+    # building. Otherwise `restore-keys` brings back the most recent build, and the next
+    # step rebuilds just the units whose fingerprint differs from the one that build
+    # recorded.
+    - name: Restore wasm build
+      id: cache
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          apps/web/src/generated
+          artifacts/reference-finder-node
+        key: wasm-bridges-${{ runner.os }}-${{ runner.arch }}-${{ steps.fingerprint.outputs.key }}
+        restore-keys: wasm-bridges-${{ runner.os }}-${{ runner.arch }}-
+
+    - name: Build stale wasm units
+      shell: bash
+      run: node scripts/wasm-bridges.mjs build
+
+    # Saved straight after the build rather than at the end of the job, so a failing check
+    # later on does not throw away a good build. Both web jobs build the same units, so
+    # whichever finishes second finds the key taken, which is only a warning.
+    - name: Save wasm build
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          apps/web/src/generated
+          artifacts/reference-finder-node
+        key: ${{ steps.cache.outputs.cache-primary-key }}

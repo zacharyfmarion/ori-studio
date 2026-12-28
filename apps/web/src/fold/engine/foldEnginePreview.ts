@@ -14,7 +14,7 @@
  * Nothing here is computed differently from the calls it composes: each
  * answer is the call's own, asked of the same state with the same arguments
  * that the surfaces ask it with one by one (`FOLD_SCENE_QUERY`,
- * `FOLD_STEP_SUMMARY_QUERY`, `analyse`, `action`).
+ * `FOLD_STEP_SUMMARY_QUERY`, `FOLD_STEP_ACTION_QUERY`, `analyse`, `action`).
  *
  * A failure that is an envelope belongs to the one answer it failed — the
  * asker asks that one again, alone, and hears it there. Anything else is the
@@ -25,26 +25,33 @@
  */
 
 import type { WasmErrorEnvelope } from '../../engine/types';
-import { isVertexOp, type FoldChoices, type FoldOp } from '../document/foldSequenceDocument';
+import {
+  isFoldTurnOp,
+  isVertexOp,
+  type FoldChoices,
+  type FoldOp,
+} from '../document/foldSequenceDocument';
 import type { FoldEngineCalls } from './foldEngineCalls';
 import type { FoldOrderQuery, FoldOrderSelection } from './foldEngineCompoundCalls';
 import { foldEngineTrapOf } from './foldEngineTrap';
 import {
   isFoldParentReleased,
   type FoldActed,
+  type FoldActionGeometry,
   type FoldAnalysed,
   type FoldEngineOp,
   type FoldEngineOutcome,
-  type FoldScene,
+  type FoldStateScene,
+  type FoldStepActed,
   type FoldStepLanded,
   type FoldStepSummarised,
 } from './foldEngineWire';
 
 /** What a preview needs besides the landed state itself. */
 export interface FoldPreviewWants {
-  /** What the fold moves, analysed on the parent: not for a rotation, an unfold to a step, a repeat or a vertex fold. */
+  /** What the fold moves, analysed on the parent: not for a turn, an unfold to a step, a repeat or a vertex fold. */
   analysis: boolean;
-  /** The fold's picture on the parent: not for a rotation, an unfold to a step or a repeat. */
+  /** The fold's picture on the parent: not for a turn, an unfold to a step or a repeat. */
   action: boolean;
 }
 
@@ -53,8 +60,9 @@ export interface FoldPreviewWants {
  * predicate, read by the tool's preview and the session alike.
  */
 export function foldPreviewWants(op: FoldEngineOp): FoldPreviewWants {
-  // A rotation moves no paper; an unfold to an earlier step and a repeat fold along no one line.
-  const lineless = op.kind === 'rotate' || op.kind === 'unfold-to' || op.kind === 'repeat';
+  // A turn moves no paper (`isFoldTurnOp`); an unfold to an earlier step, a repeat and a collapse fold along no one line.
+  const lineless =
+    isFoldTurnOp(op) || op.kind === 'unfold-to' || op.kind === 'repeat' || op.kind === 'collapse';
   return { analysis: !lineless && !isVertexOp(op as FoldOp), action: !lineless };
 }
 
@@ -67,10 +75,12 @@ export interface FoldPreviewed {
   readonly op: FoldEngineOp;
   readonly choices?: FoldChoices;
   readonly landed: FoldEngineOutcome<FoldStepLanded>;
-  /** The landed state's scene; absent when it did not land. */
-  readonly scene?: FoldPreviewAnswer<FoldScene>;
+  /** The landed state's scene, flat or 3D, as `FOLD_SCENE_QUERY` answers it; absent when it did not land. */
+  readonly scene?: FoldPreviewAnswer<FoldStateScene>;
   /** As `FOLD_STEP_SUMMARY_QUERY` answers it; absent when it did not land. */
   readonly stepSummary?: FoldPreviewAnswer<FoldStepSummarised>;
+  /** As `FOLD_STEP_ACTION_QUERY` answers it; absent when it did not land, and for a step with no picture. */
+  readonly stepAction?: FoldPreviewAnswer<FoldActionGeometry | null>;
   readonly analysis?: FoldPreviewAnswer<FoldEngineOutcome<FoldAnalysed>>;
   readonly action?: FoldPreviewAnswer<FoldEngineOutcome<FoldActed>>;
 }
@@ -92,25 +102,46 @@ export function foldEngineAnswer<T>(read: () => T): FoldPreviewAnswer<T> {
   }
 }
 
-/** `FOLD_STEP_SUMMARY_QUERY`'s answer, from the call it wraps. */
-export function foldStepSummaryAnswer(read: () => FoldEngineOutcome<FoldStepSummarised>): FoldStepSummarised {
+/** What the engine says of the step that landed a state: null when it refuses, or no longer holds the step's parent. */
+function landedStepAnswer<T>(read: () => FoldEngineOutcome<T>): T | null {
   try {
-    const summarised = read();
-    return summarised.status === 'ok' ? { summary: summarised.summary } : { summary: null };
+    const answered = read();
+    return answered.status === 'ok' ? answered : null;
   } catch (error) {
-    if (isFoldParentReleased(error)) return { summary: null };
+    if (isFoldParentReleased(error)) return null;
     throw error;
   }
 }
 
+/** `FOLD_STEP_SUMMARY_QUERY`'s answer, from the call it wraps. */
+export function foldStepSummaryAnswer(
+  read: () => FoldEngineOutcome<FoldStepSummarised>
+): FoldStepSummarised {
+  return { summary: landedStepAnswer(read)?.summary ?? null };
+}
+
+/** `FOLD_STEP_ACTION_QUERY`'s answer, from the call it wraps. */
+export function foldStepActionAnswer(
+  read: () => FoldEngineOutcome<FoldStepActed>
+): FoldActionGeometry | null {
+  return landedStepAnswer(read)?.action ?? null;
+}
+
+/** The engine's calls a preview's turn is made of. */
+type FoldPreviewCalls = Pick<
+  FoldEngineCalls,
+  'apply' | 'analyse' | 'action' | 'scene' | 'stepSummary' | 'stepAction'
+>;
+
 /**
  * Land `op` from `state` (`apply`, as a preview always has) and read what the
  * preview shows of it: the parent's analysis and picture, then the landed
- * state's scene and step summary. A step that does not land is answered with
- * its refusal and the parent's two answers.
+ * state's scene and step summary, and the landed step's own picture where it
+ * has one, which its arrow is drawn from. A step that does not land is
+ * answered with its refusal and the parent's two answers.
  */
 export function previewStep(
-  calls: Pick<FoldEngineCalls, 'apply' | 'analyse' | 'action' | 'scene' | 'stepSummary'>,
+  calls: FoldPreviewCalls,
   state: number,
   op: FoldEngineOp,
   choices: FoldChoices | undefined,
@@ -119,7 +150,9 @@ export function previewStep(
   const landed = calls.apply(state, op, choices);
   const asked = choices ? { op, choices } : { op };
   const parent = {
-    ...(wants.analysis ? { analysis: foldEngineAnswer(() => calls.analyse(state, op, choices)) } : {}),
+    ...(wants.analysis
+      ? { analysis: foldEngineAnswer(() => calls.analyse(state, op, choices)) }
+      : {}),
     ...(wants.action ? { action: foldEngineAnswer(() => calls.action(state, op, choices)) } : {}),
   };
   if (landed.status !== 'ok') return { ...asked, landed, ...parent };
@@ -128,7 +161,16 @@ export function previewStep(
     landed,
     ...parent,
     scene: foldEngineAnswer(() => calls.scene(landed.state)),
-    stepSummary: foldEngineAnswer(() => foldStepSummaryAnswer(() => calls.stepSummary(landed.state))),
+    stepSummary: foldEngineAnswer(() =>
+      foldStepSummaryAnswer(() => calls.stepSummary(landed.state))
+    ),
+    ...(foldPreviewWants(op).action
+      ? {
+          stepAction: foldEngineAnswer(() =>
+            foldStepActionAnswer(() => calls.stepAction(landed.state))
+          ),
+        }
+      : {}),
   };
 }
 
@@ -164,15 +206,17 @@ export function orderResolvedStep<Op extends FoldEngineOp>(
  * land with an envelope is no preview: the tool asks for it again, alone.
  */
 export async function resolveOrdersWithPreview(
-  calls: Pick<FoldEngineCalls, 'apply' | 'analyse' | 'action' | 'scene' | 'stepSummary'>,
-  select: () => FoldEngineOutcome<FoldOrderSelection> | Promise<FoldEngineOutcome<FoldOrderSelection>>,
+  calls: FoldPreviewCalls,
+  select: () =>
+    FoldEngineOutcome<FoldOrderSelection> | Promise<FoldEngineOutcome<FoldOrderSelection>>,
   state: number,
   op: FoldEngineOp,
   choices: FoldChoices | undefined,
   wants: FoldPreviewWants | null
 ): Promise<FoldOrdersPreviewed> {
   const selection = await select();
-  const step = wants && selection.status === 'ok' ? orderResolvedStep(op, choices, selection) : null;
+  const step =
+    wants && selection.status === 'ok' ? orderResolvedStep(op, choices, selection) : null;
   if (!step || !wants) return { selection, preview: null };
   try {
     return { selection, preview: previewStep(calls, state, step.op, step.choices, wants) };

@@ -169,8 +169,7 @@ interface RegionAttributes {
 
 // A unit quad (two triangles) reused for every region.
 const QUAD_CORNERS = new Float32Array([
-  -0.5, -0.5, 0.5, -0.5, 0.5, 0.5,
-  -0.5, -0.5, 0.5, 0.5, -0.5, 0.5,
+  -0.5, -0.5, 0.5, -0.5, 0.5, 0.5, -0.5, -0.5, 0.5, 0.5, -0.5, 0.5,
 ]);
 
 export function createRegionProgram(regl: Regl): RegionProgram {

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import {
   Axis3d,
   ChevronFirst,
+  ChevronLeft,
   ChevronRight,
   Copy,
   FileDown,
@@ -9,6 +10,7 @@ import {
   Layers,
   OctagonAlert,
   Paintbrush,
+  Pin,
   RefreshCw,
   RotateCcwSquare,
   Trash2,
@@ -23,10 +25,7 @@ import type { FoldedFigureActionIcon } from './foldedFigureActions';
  * `foldedFigureActions` names icons rather than importing them so it can stay
  * JSX-free and directly unit-testable; this is where names become elements.
  */
-export function foldedFigureActionIconNode(
-  icon: FoldedFigureActionIcon,
-  size = 14
-): ReactNode {
+export function foldedFigureActionIconNode(icon: FoldedFigureActionIcon, size = 14): ReactNode {
   switch (icon) {
     // A sheet with a turn arrow, not a mirror glyph: Flip turns the paper over
     // to show its other side, which is not the same as mirroring the shape.
@@ -54,11 +53,22 @@ export function foldedFigureActionIconNode(
       return <RotateCcwSquare size={size} />;
     case 'another':
       return <ChevronRight size={size} />;
+    case 'previous':
+      return <ChevronLeft size={size} />;
     // Rewind-to-start, so the wrap at the end of a lap reads as what it is.
     case 'first-solution':
       return <ChevronFirst size={size} />;
     case 'refold':
       return <RefreshCw size={size} />;
+    // No glyph: none says "layer order" (Layers is already Render as, and the
+    // Diagram's Precreases and Spread), and one concept keeps one icon. The
+    // toolbar draws its word instead, and the menu leaves its icon column empty.
+    case 'layer-order':
+      return null;
+    // The pin that holds something still: the Layer order dialog's Hold still,
+    // the simulator's pin and Pin vertex draw it too. One concept, one icon.
+    case 'hold-still':
+      return <Pin size={size} />;
     case 'export':
       return <FileDown size={size} />;
     case 'duplicate':

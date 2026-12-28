@@ -54,6 +54,12 @@ export interface LabelLayoutOptions {
   bounds?: Rect;
   /** Boxes no letter may cover: a card's step number, its badge. */
   reserved?: readonly Rect[];
+  /**
+   * Lines drawn over the picture that are none of its primitives, as runs of
+   * points in the projector's units, which a letter keeps off as it does the
+   * step's own: the arrows of a fold the Fold pane previews (`arrowRuns`).
+   */
+  keepOff?: readonly (readonly SvgPoint[])[];
 }
 
 /** A drawn line a letter should not sit across, in the projector's units. */
@@ -89,6 +95,10 @@ function diagramLines(
   return lines;
 }
 
+/** A run of points, as the lines from each to the next. */
+const runLines = (run: readonly SvgPoint[]): Segment[] =>
+  run.slice(1).map((b, i) => ({ a: run[i]!, b }));
+
 /** How much of the segment lies inside `box` — Liang–Barsky, the length kept. */
 function lengthInside(box: Rect, segment: Segment): number {
   const dx = segment.b.x - segment.a.x;
@@ -123,7 +133,11 @@ export function diagramMarks(
   for (const primitive of primitives) {
     if (primitive.kind === 'point') {
       const point = project(primitive.at);
-      marks.push(primitive.radius === undefined ? point : { ...point, radius: primitive.radius * project.scale });
+      marks.push(
+        primitive.radius === undefined
+          ? point
+          : { ...point, radius: primitive.radius * project.scale }
+      );
     }
   }
   return marks;
@@ -298,10 +312,12 @@ export function placeLabels(
     bounds: options.bounds,
     reserved: options.reserved ?? [],
     rings: diagramMarks(primitives, project).map((ring) =>
-      ring.radius === undefined ? ring : { ...ring, radius: ring.radius + markRingWidth(project) / 2 }
+      ring.radius === undefined
+        ? ring
+        : { ...ring, radius: ring.radius + markRingWidth(project) / 2 }
     ),
     ringRadius,
-    lines: diagramLines(primitives, project),
+    lines: [...diagramLines(primitives, project), ...(options.keepOff ?? []).flatMap(runLines)],
     halo: (DIAGRAM_LABEL_INK.halo / 2) * project.ink,
     placed: [],
   };
@@ -309,7 +325,9 @@ export function placeLabels(
     if (primitive.kind !== 'label') return;
     const point = project(primitive.at);
     const width = labelWidth(primitive.text, size);
-    const ownRing = obstacles.rings.find((ring) => Math.hypot(ring.x - point.x, ring.y - point.y) <= edge);
+    const ownRing = obstacles.rings.find(
+      (ring) => Math.hypot(ring.x - point.x, ring.y - point.y) <= edge
+    );
     const reach = (ownRing?.radius ?? ringRadius) + DIAGRAM_LABEL_INK.standoff * project.ink;
     let best: { placement: LabelPlacement; cost: number } | null = null;
     // Tight against the mark first; half a letter further out is still beside it.

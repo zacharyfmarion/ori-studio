@@ -8,7 +8,12 @@ import type {
   NativeProjectFile,
 } from '../../lib/nativeProjectFile';
 import type { WorkspaceId } from '../../workspaces/workspaces';
-import { diagramDataBytes, discardDiagramState, onlyPackedSince, pickDiagramState } from './diagramState';
+import {
+  diagramDataBytes,
+  discardDiagramState,
+  onlyPackedSince,
+  pickDiagramState,
+} from './diagramState';
 import { discardFoldState, foldSequenceDataBytes, pickFoldState } from './foldState';
 import type { WorkspaceState } from './types';
 
@@ -117,11 +122,16 @@ const FOLD_SEQUENCES: ProjectDocument<'foldSequences'> = {
   read: (value, viewState) => {
     const sequences = readFoldSequences(value);
     const reader = readFoldReaderState(viewState[FOLD_VIEW_STATE_KEY]);
-    return { present: sequences.length > 0, install: (get) => get().installFoldSequences(sequences, reader) };
+    return {
+      present: sequences.length > 0,
+      install: (get) => get().installFoldSequences(sequences, reader),
+    };
   },
   write: ({ foldSequences }) => writeFoldSequences(foldSequences),
   writeViewState: ({ foldSequences, foldReader }) =>
-    foldSequences.length > 0 && foldReader ? { [FOLD_VIEW_STATE_KEY]: writeFoldReaderState(foldReader) } : {},
+    foldSequences.length > 0 && foldReader
+      ? { [FOLD_VIEW_STATE_KEY]: writeFoldReaderState(foldReader) }
+      : {},
   isPresent: (state) => state.foldSequences.length > 0,
   // The reader moving is not a change: it is neither history nor a reason to save.
   changedSince: (written, now) => now.foldSequences !== written.foldSequences,
@@ -140,20 +150,30 @@ const DOCUMENTS = Object.values(PROJECT_DOCUMENTS);
 
 /** Let go of every project document, for a replacement of the project. Spread it into the replacing `set`. */
 export function discardProjectDocuments(): Partial<WorkspaceState> {
-  return DOCUMENTS.reduce<Partial<WorkspaceState>>((state, document) => ({ ...state, ...document.discard() }), {});
+  return DOCUMENTS.reduce<Partial<WorkspaceState>>(
+    (state, document) => ({ ...state, ...document.discard() }),
+    {}
+  );
 }
 
 /** Every project document's scoped state as it stands, to put back with one `set`. */
 export function pickProjectDocuments(state: WorkspaceState): Partial<WorkspaceState> {
-  return DOCUMENTS.reduce<Partial<WorkspaceState>>((kept, document) => ({ ...kept, ...document.pick(state) }), {});
+  return DOCUMENTS.reduce<Partial<WorkspaceState>>(
+    (kept, document) => ({ ...kept, ...document.pick(state) }),
+    {}
+  );
 }
 
 /**
  * Read every project document a file carries, before the open changes
  * anything: whether there is any, and the install that puts each in place.
  */
-export function readProjectDocuments(workspace: NativeProjectFile['workspace']): ReadProjectDocument {
-  const read = DOCUMENTS.map((document) => document.read(workspace[document.key], workspace.viewState));
+export function readProjectDocuments(
+  workspace: NativeProjectFile['workspace']
+): ReadProjectDocument {
+  const read = DOCUMENTS.map((document) =>
+    document.read(workspace[document.key], workspace.viewState)
+  );
   return {
     present: read.some((document) => document.present),
     install: (get) => {
@@ -184,7 +204,10 @@ export function hasProjectDocument(state: ProjectDocumentPresence): boolean {
 }
 
 /** Whether any project document changed between `written` and `now`. */
-export function projectDocumentsChangedSince(written: WorkspaceState, now: WorkspaceState): boolean {
+export function projectDocumentsChangedSince(
+  written: WorkspaceState,
+  now: WorkspaceState
+): boolean {
   return DOCUMENTS.some((document) => document.changedSince(written, now));
 }
 

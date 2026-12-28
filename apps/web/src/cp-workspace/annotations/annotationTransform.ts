@@ -1,5 +1,10 @@
 import type { CpOverlayView } from '../CreasePatternWebglCanvas';
-import type { TransformBox, TransformResizeHandle, TransformResizeResult, Vec2 } from '../../lib/transformBox';
+import type {
+  TransformBox,
+  TransformResizeHandle,
+  TransformResizeResult,
+  Vec2,
+} from '../../lib/transformBox';
 
 /**
  * Pure box-transform math shared by every object the CP canvas lets you

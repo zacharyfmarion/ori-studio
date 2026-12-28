@@ -4,7 +4,12 @@ import { describe, expect, it } from 'vitest';
 import fixture from './__fixtures__/queryResponse.json';
 import { exploriCpVertices } from './foldExport';
 import { drawExploriTree } from './drawTree';
-import { exploriPaperFrame, exploriPaperPositions, exploriPatternMirror, orientExploriTree } from './paperTree';
+import {
+  exploriPaperFrame,
+  exploriPaperPositions,
+  exploriPatternMirror,
+  orientExploriTree,
+} from './paperTree';
 import { layoutExploriTree } from './treeLayout';
 import type { ExploriCp, ExploriGraph, ExploriSymmetry } from './types';
 
@@ -30,14 +35,18 @@ const DIR = resolve(process.cwd(), '../../artifacts/explori/local-tilings');
 const fixtures = (existsSync(DIR) ? readdirSync(DIR) : [])
   .filter((name) => name.endsWith('.json'))
   .sort()
-  .flatMap((name) => (JSON.parse(readFileSync(resolve(DIR, name), 'utf8')) as { results: RawResult[] }).results)
+  .flatMap(
+    (name) =>
+      (JSON.parse(readFileSync(resolve(DIR, name), 'utf8')) as { results: RawResult[] }).results
+  )
   .map((result) => ({ label: `${result.N}${result.symmetry[0]}.${result.tiling_id}`, result }));
 const local = fixtures.length > 0;
 
 /** Four-node stars: a base with no single axis, where upstream's choice of axis is not ours. */
 const DEGENERATE = new Set(['2d.4', '2n.50', '3d.96']);
 
-const byLabel = (label: string) => fixtures.find((entry) => entry.label === label)?.result as RawResult;
+const byLabel = (label: string) =>
+  fixtures.find((entry) => entry.label === label)?.result as RawResult;
 
 /**
  * Whether reflecting the crease pattern across the line through the paper's
@@ -61,10 +70,16 @@ function isMirrorOfPattern(cp: ExploriCp, axis: [number, number]): boolean {
     segments.some(([a, b]) => {
       const cross = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
       const dot = (p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1]);
-      return Math.abs(cross) < 1e-6 && dot >= -1e-6 && dot <= (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 + 1e-6;
+      return (
+        Math.abs(cross) < 1e-6 &&
+        dot >= -1e-6 &&
+        dot <= (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 + 1e-6
+      );
     });
   return segments.every(([a, b]) =>
-    [0.25, 0.5, 0.75].every((t) => onSome(reflect([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])))
+    [0.25, 0.5, 0.75].every((t) =>
+      onSome(reflect([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]))
+    )
   );
 }
 
@@ -112,19 +127,23 @@ describe.skipIf(!local)('paper positions from the packing, over the local archiv
 
   it('puts 2b.7’s four long flaps at the corners and its short one at the centre, on its hub', () => {
     const result = byLabel('2b.7');
-    const positions = exploriPaperPositions(result.tree, result.cp, result.packing) as Map<string, [number, number]>;
+    const positions = exploriPaperPositions(result.tree, result.cp, result.packing) as Map<
+      string,
+      [number, number]
+    >;
     const degree = new Map<string, number>();
     for (const edge of result.tree.edges) {
       degree.set(String(edge.u), (degree.get(String(edge.u)) ?? 0) + 1);
       degree.set(String(edge.v), (degree.get(String(edge.v)) ?? 0) + 1);
     }
-    const leaves = [...positions].filter(([id]) => degree.get(id) === 1).map(([, p]) => p.map((c) => Math.round(c * 1000) / 1000).join(','));
+    const leaves = [...positions]
+      .filter(([id]) => degree.get(id) === 1)
+      .map(([, p]) => p.map((c) => Math.round(c * 1000) / 1000).join(','));
     expect(leaves.sort()).toEqual(['0,0', '0,1', '0.5,0.5', '1,0', '1,1']);
     const hub = [...positions].find(([id]) => degree.get(id) === 5)?.[1] as [number, number];
     expect(hub[0]).toBeCloseTo(0.5, 9);
     expect(hub[1]).toBeCloseTo(0.5, 9);
   });
-
 });
 
 describe.skipIf(!local)('the pattern\u2019s mirror', () => {
@@ -159,13 +178,21 @@ describe.skipIf(!local)('the pattern\u2019s mirror', () => {
 
 describe.skipIf(!local)('turning the drawing to the paper', () => {
   const mirrored = fixtures.filter(
-    ({ label, result }) => result.symmetry !== 'none' && !DEGENERATE.has(label) && layoutExploriTree(result.tree).pairCount > 0
+    ({ label, result }) =>
+      result.symmetry !== 'none' &&
+      !DEGENERATE.has(label) &&
+      layoutExploriTree(result.tree).pairCount > 0
   );
 
   it.each(mirrored.map((entry) => [entry.label, entry.result] as const))(
     '%s: the line is the pattern\u2019s mirror or absent with it, and the tree faces the pattern\u2019s way',
     (_label, result) => {
-      const frame = exploriPaperFrame(result.tree, result.cp, result.packing, result.symmetry as ExploriSymmetry);
+      const frame = exploriPaperFrame(
+        result.tree,
+        result.cp,
+        result.packing,
+        result.symmetry as ExploriSymmetry
+      );
       const paper = frame.positions as Map<string, [number, number]>;
       expect(paper).not.toBeNull();
       const drawn = drawExploriTree(result.tree, null, frame);

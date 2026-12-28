@@ -36,10 +36,7 @@ function snapshot(lines: OristudioCpLineSegment[]): OristudioCpDocumentSnapshot 
   } as unknown as OristudioCpDocumentSnapshot;
 }
 
-function state(
-  document: OristudioCpDocumentSnapshot,
-  loadSerial = 1
-): OristudioCpDocumentState {
+function state(document: OristudioCpDocumentSnapshot, loadSerial = 1): OristudioCpDocumentState {
   return { loadSerial, document } as unknown as OristudioCpDocumentState;
 }
 
@@ -59,8 +56,12 @@ describe('referencesRevisionKey', () => {
 
   it('changes when a crease moves, is added, or changes colour', () => {
     const before = referencesRevisionKey(state(snapshot(LINES)));
-    expect(referencesRevisionKey(state(snapshot([segment(0, 0, 100, 1), LINES[1]])))).not.toBe(before);
-    expect(referencesRevisionKey(state(snapshot([...LINES, segment(0, 0, 50, 50)])))).not.toBe(before);
+    expect(referencesRevisionKey(state(snapshot([segment(0, 0, 100, 1), LINES[1]])))).not.toBe(
+      before
+    );
+    expect(referencesRevisionKey(state(snapshot([...LINES, segment(0, 0, 50, 50)])))).not.toBe(
+      before
+    );
     const recoloured = segment(0, 0, 100, 0);
     (recoloured as { color: string }).color = 'Valley';
     expect(referencesRevisionKey(state(snapshot([recoloured, LINES[1]])))).not.toBe(before);

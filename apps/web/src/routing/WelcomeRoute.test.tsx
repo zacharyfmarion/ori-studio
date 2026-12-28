@@ -75,7 +75,9 @@ describe('WelcomeRoute', () => {
 
     expect(button('Create a CP').disabled).toBe(false);
     expect(gateway.prefetchWorkspace).not.toHaveBeenCalled();
-    expect(Object.values(gateway.startActions).some((action) => action.mock.calls.length > 0)).toBe(false);
+    expect(Object.values(gateway.startActions).some((action) => action.mock.calls.length > 0)).toBe(
+      false
+    );
   });
 
   it('takes over a prerendered copy of itself when it mounts, where the reader left it', () => {
@@ -92,6 +94,19 @@ describe('WelcomeRoute', () => {
     expect(document.getElementById('seo-content')).toBeNull();
     expect(document.documentElement.hasAttribute('data-static-paint')).toBe(false);
     expect(container?.querySelector<HTMLElement>('.welcome-page')?.scrollTop).toBe(420);
+  });
+
+  it.each([
+    ['up in December', new Date(2026, 11, 22), true],
+    ['down again the day after New Year’s Day', new Date(2027, 0, 2), false],
+  ])('has the holiday decorations %s', (_when, now, up) => {
+    vi.useFakeTimers({ now, toFake: ['Date'] });
+    try {
+      render();
+      expect(container?.querySelector('[data-festive-trim]:not([hidden])') != null).toBe(up);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('warms the workspace when focus reaches an action', () => {
@@ -157,7 +172,12 @@ describe('WelcomeRoute', () => {
     const fire = (type: string, withFiles: File[] = []) => {
       const event = new Event(type, { bubbles: true, cancelable: true });
       Object.defineProperty(event, 'dataTransfer', {
-        value: { types: ['Files'], items: [{ kind: 'file', type: '' }], files: withFiles, dropEffect: 'none' },
+        value: {
+          types: ['Files'],
+          items: [{ kind: 'file', type: '' }],
+          files: withFiles,
+          dropEffect: 'none',
+        },
       });
       act(() => page.dispatchEvent(event));
     };

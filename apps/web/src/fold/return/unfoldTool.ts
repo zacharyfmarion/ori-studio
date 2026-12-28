@@ -43,5 +43,9 @@ export function unfoldTargetOf(
 export function unfoldOp(source: FoldSessionNode, target: FoldPathEntry): FoldReturnOp | null {
   const targetState = target.session.fingerprint;
   if (!source.path || !source.fingerprint || !targetState) return null;
-  return { kind: 'unfold-to', target: target.id, source: { path: source.path, state: source.fingerprint, targetState } };
+  return {
+    kind: 'unfold-to',
+    target: target.id,
+    source: { path: source.path, state: source.fingerprint, targetState },
+  };
 }

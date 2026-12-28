@@ -10,7 +10,8 @@ vi.mock('./workspaceGateway', () => ({
 import { storageKey, STORAGE_KEYS } from '../lib/storage';
 import { PHONE_MEDIA_QUERY } from '../platform/mobileSurface';
 import { CONTENT_PAGES, pagePath, SITE_LOCALES, SITE_PAGES } from '../site/sitePages';
-import { createAppRouter, startupHomePath } from './appRouter';
+import { createAppRouter } from './appRouter';
+import { startupHomePath } from './startupHome';
 
 const WELCOME_KEY = storageKey(STORAGE_KEYS.showWelcomeOnStartup);
 
@@ -59,13 +60,13 @@ afterAll(() => {
 });
 
 describe('startupHomePath', () => {
-  it('defaults to the welcome screen', () => {
-    expect(startupHomePath()).toBe('/welcome');
+  it('defaults to the start screen, at the root', () => {
+    expect(startupHomePath()).toBe('/');
   });
 
-  it('is the welcome screen when the preference is on', () => {
+  it('is the start screen when the preference is on', () => {
     localStorage.setItem(WELCOME_KEY, 'true');
-    expect(startupHomePath()).toBe('/welcome');
+    expect(startupHomePath()).toBe('/');
   });
 
   it('is the Edit workspace when the preference is off', () => {
@@ -80,6 +81,29 @@ describe('startupHomePath', () => {
     mockPhoneViewport();
     localStorage.setItem(WELCOME_KEY, 'false');
     expect(startupHomePath()).toBe('/edit');
+  });
+});
+
+/**
+ * `/` is the landing page's canonical URL, and what the address bar shows is what people
+ * copy into a post or a bookmark. The start screen used to redirect every cold start to
+ * `/welcome`, which the deploy 308s to `/welcome/` and which names `/` as its canonical —
+ * so every shared homepage link reached the page through a redirect and a canonical, and
+ * Search Console filed `/welcome` under "Page with redirect".
+ */
+describe('a cold start at the root', () => {
+  it('shows the start screen at `/` itself, without moving to `/welcome`', async () => {
+    await expect(resolve('/')).resolves.toBe('/');
+  });
+
+  it('goes straight to Edit when the preference says so', async () => {
+    localStorage.setItem(WELCOME_KEY, 'false');
+    await expect(resolve('/')).resolves.toBe('/edit');
+  });
+
+  it('keeps `/welcome` as the start screen whatever the preference says', async () => {
+    localStorage.setItem(WELCOME_KEY, 'false');
+    await expect(resolve('/welcome')).resolves.toBe('/welcome');
   });
 });
 
@@ -131,7 +155,7 @@ describe('the site pages', () => {
   });
 
   it('still bounces a path that is not a page', async () => {
-    await expect(resolve('/download-old/')).resolves.toBe('/welcome');
+    await expect(resolve('/download-old/')).resolves.toBe('/');
   });
 
   it.each(SITE_LOCALES)('resolves every page under /%s/ to itself', async (locale) => {
@@ -142,8 +166,8 @@ describe('the site pages', () => {
   });
 
   it('bounces an unknown locale, and a workspace under a locale', async () => {
-    await expect(resolve('/xx/download/')).resolves.toBe('/welcome');
-    await expect(resolve('/zh-CN/edit')).resolves.toBe('/welcome');
+    await expect(resolve('/xx/download/')).resolves.toBe('/');
+    await expect(resolve('/zh-CN/edit')).resolves.toBe('/');
   });
 });
 
@@ -160,10 +184,10 @@ describe('the site pages on desktop', () => {
       try {
         for (const page of CONTENT_PAGES) {
           await desktopRouter.navigate(page.path);
-          expect(desktopRouter.state.location.pathname).toBe('/welcome');
+          expect(desktopRouter.state.location.pathname).toBe('/');
         }
         await desktopRouter.navigate('/zh-CN/');
-        expect(desktopRouter.state.location.pathname).toBe('/welcome');
+        expect(desktopRouter.state.location.pathname).toBe('/');
       } finally {
         desktopRouter.dispose();
       }

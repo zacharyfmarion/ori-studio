@@ -7,6 +7,7 @@ import i18n from '../../i18n';
 import { classifyDroppedFile, dragCarriesFiles, dragCarriesImage } from '../../lib/fileDrop';
 import { pickedFileFromFile } from '../../platform/fileService';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { diagramAddAnchor } from '../../store/workspaceStore/diagramState';
 import { addStepPictures } from './addStepPictures';
 
 /** The drop is over the Diagram but not over a card. */
@@ -26,7 +27,8 @@ export const GRID_DROP_TARGET = 'grid';
  *
  * A drop on a card selects it first, so the insertion rule reads "here": one
  * picture onto a card with none fills it, and anything else goes in after it.
- * A drop anywhere else follows the rule from the current selection. A
+ * A drop anywhere else follows the rule from the current selection — after
+ * the last of several selected (`diagramAddAnchor`). A
  * read-only diagram still claims the drop, and says why it takes nothing.
  *
  * `dropTarget` is where the drop would land, for the view to show: a step's
@@ -68,7 +70,13 @@ export function useStepPictureDrop(): {
     setDropTarget(null);
     const folder = droppedFolderReader(event.dataTransfer);
     const files = Array.from(event.dataTransfer.files);
-    if (!folder && !files.some((file) => classifyDroppedFile(file).kind === 'image' || supportsStepImport(file.name))) return;
+    if (
+      !folder &&
+      !files.some(
+        (file) => classifyDroppedFile(file).kind === 'image' || supportsStepImport(file.name)
+      )
+    )
+      return;
     event.preventDefault();
     // Consumed here: the workspace target must not also open it.
     event.stopPropagation();
@@ -84,11 +92,17 @@ export function useStepPictureDrop(): {
     }
     const stepId = cardUnder(event.target)?.dataset.stepId;
     if (stepId) store.selectDiagramStep(stepId);
-    if (folder) { useImportDialogStore.getState().open([],folder); return; }
-    if (files.some(file => /\.(cp|defox)$/i.test(file.name))) { useImportDialogStore.getState().open(files.map(pickedFileFromFile)); return; }
+    if (folder) {
+      useImportDialogStore.getState().open([], folder);
+      return;
+    }
+    if (files.some((file) => /\.(cp|defox)$/i.test(file.name))) {
+      useImportDialogStore.getState().open(files.map(pickedFileFromFile));
+      return;
+    }
     void addStepPictures(files.map(pickedFileFromFile), {
       via: 'drop',
-      anchorStepId: stepId ?? store.diagramSelectedStepId,
+      anchor: stepId ? { stepId, fills: true } : diagramAddAnchor(store),
     });
   }, []);
 
@@ -104,7 +118,13 @@ function claims(event: ReactDragEvent<HTMLElement>): boolean {
   const transfer = event.dataTransfer;
   return (
     dragCarriesFiles({ types: Array.from(transfer.types), items: transfer.items }) &&
-    (dragCarriesImage(transfer.items) || Array.from(transfer.items).some(item => item.kind === 'file' && (item.webkitGetAsEntry?.()?.isDirectory || supportsStepImport(item.getAsFile?.()?.name ?? ''))))
+    (dragCarriesImage(transfer.items) ||
+      Array.from(transfer.items).some(
+        (item) =>
+          item.kind === 'file' &&
+          (item.webkitGetAsEntry?.()?.isDirectory ||
+            supportsStepImport(item.getAsFile?.()?.name ?? ''))
+      ))
   );
 }
 

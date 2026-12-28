@@ -90,12 +90,20 @@ describe('oristudio CP action registry', () => {
     // Angle-restricted variants that remain in the curated rail keep their Oriedita
     // override mappings. (Offset Restricted Line / Flat Foldable Line (extend) and the
     // other non-Oriedita-UI tools were deliberately hidden from the rail.)
-    expect(cpRailActions().find((action) => action.kind === 'command' && action.operationId === 'DrawCreaseAngleRestricted5')).toMatchObject({
+    expect(
+      cpRailActions().find(
+        (action) => action.kind === 'command' && action.operationId === 'DrawCreaseAngleRestricted5'
+      )
+    ).toMatchObject({
       label: 'Angle Restricted Line',
       upstreamAction: 'deg2Action',
       upstreamMouseMode: 'DRAW_CREASE_ANGLE_RESTRICTED_5_37',
     });
-    expect(cpRailActions().find((action) => action.kind === 'command' && action.operationId === 'DrawCreaseAngleRestricted')).toMatchObject({
+    expect(
+      cpRailActions().find(
+        (action) => action.kind === 'command' && action.operationId === 'DrawCreaseAngleRestricted'
+      )
+    ).toMatchObject({
       label: 'Converging Lines',
       upstreamAction: 'deg1Action',
       upstreamMouseMode: 'DRAW_CREASE_ANGLE_RESTRICTED_13',

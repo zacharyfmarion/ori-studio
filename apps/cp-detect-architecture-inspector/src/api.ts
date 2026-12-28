@@ -51,7 +51,7 @@ export function fetchStage1Examples(): Promise<ExamplesResponse> {
 
 export function fetchStage1Example(
   sampleId: string,
-  options: StageQueryOptions,
+  options: StageQueryOptions
 ): Promise<Stage1Response> {
   const params = new URLSearchParams({
     threshold: String(options.threshold),
@@ -63,7 +63,7 @@ export function fetchStage1Example(
 export function fetchStage1FullMap(
   sampleId: string,
   mapId: string,
-  options: { threshold: number },
+  options: { threshold: number }
 ): Promise<MapPayload> {
   const params = new URLSearchParams({
     map: mapId,
@@ -78,7 +78,7 @@ export function fetchStage2Examples(): Promise<ExamplesResponse> {
 
 export function fetchStage2Example(
   sampleId: string,
-  options: StageQueryOptions,
+  options: StageQueryOptions
 ): Promise<Stage2Response> {
   const params = new URLSearchParams({
     threshold: String(options.threshold),
@@ -93,7 +93,7 @@ export function fetchStage4Examples(): Promise<ExamplesResponse> {
 
 export function fetchStage4Example(
   sampleId: string,
-  options: StageQueryOptions,
+  options: StageQueryOptions
 ): Promise<Stage4Response> {
   const params = new URLSearchParams({
     threshold: String(options.threshold),
@@ -108,7 +108,7 @@ export function fetchStage5Examples(): Promise<ExamplesResponse> {
 
 export function fetchStage5Example(
   sampleId: string,
-  options: CandidateStageQueryOptions,
+  options: CandidateStageQueryOptions
 ): Promise<Stage5Response> {
   const params = new URLSearchParams({
     threshold: String(options.threshold),
@@ -129,7 +129,7 @@ export function fetchStage5bExamples(): Promise<ExamplesResponse> {
 
 export function fetchStage5bExample(
   sampleId: string,
-  options: CandidateStageQueryOptions,
+  options: CandidateStageQueryOptions
 ): Promise<Stage5bResponse> {
   const params = new URLSearchParams({
     threshold: String(options.threshold),
@@ -150,7 +150,7 @@ export function fetchStage6Examples(): Promise<ExamplesResponse> {
 
 export function fetchStage6Example(
   sampleId: string,
-  options: CandidateStageQueryOptions,
+  options: CandidateStageQueryOptions
 ): Promise<Stage6Response> {
   const params = new URLSearchParams({
     threshold: String(options.threshold),

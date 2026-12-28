@@ -13,6 +13,11 @@
  *   folded, and cannot be re-lit: the hint says so.
  * - **A flat figure with a live kernel** paints the kernel's paper scene,
  *   fetched once at open; only the hidden test rebuilds it.
+ * - **A flat figure whose layers are spread**, wherever the canvas draws
+ *   them spread (`foldedFigureSpreadDrawable`), exports its spread as the
+ *   canvas draws it (`foldedFigureSpreadExport.ts`): built from the paper
+ *   scene read at open — its live fold's, or the one its file carried —
+ *   in the canvas's frame, turned as the figure is.
  * - **Anything else** — a flat figure reopened from a file, one in a display
  *   style the paper scene has no form for, or a fold with no layer order —
  *   exports its stored render snapshot as it was drawn: a fixed picture, the
@@ -20,6 +25,13 @@
  *
  * What a figure pins of its own style is laid over the export style and over
  * any preset picked (`pins`), as the figure draws itself.
+ *
+ * OBJ is offered for a live 3D figure, with the spread its window draws, and
+ * for every flat figure with a fold to read: a flat or spread picture's paper
+ * scene, or — for a fixed picture — the scene its caller found for it
+ * (`objScene`, `foldedFigureObjScene.ts`). A flat figure's OBJ carries the
+ * spread the dialog sets, opening on the figure's own (`foldedFigureObj.ts`).
+ * A stored 3D scene has no mesh.
  */
 import type {
   OristudioCpFolded3dAuxLines,
@@ -32,11 +44,23 @@ import type { PaperStyle } from '../../lib/paper/paperStyle';
 import { PAPER_STYLE_POLICIES, surfacePaperStyle } from '../../lib/paper/paperStyleResolve';
 import type { Point } from '../../lib/geometry';
 import type { PaperExportTarget } from '../../paperExport/paperExportTarget';
-import { folded3dSceneStyleKey } from './folded3dScene';
-import { folded3dFigureScene, folded3dStoredSceneInCssPx } from './folded3dStoredScene';
+import { foldedFigurePivot } from '../adapters/cpFoldedToScene';
+import { folded3dSceneStyleKey } from '../../paper3d/folded3dScene';
+import { settledFolded3dFigureScene, folded3dStoredSceneInCssPx } from './folded3dStoredScene';
 import { foldedFigureExportDocument } from './foldedFigureExport';
+import {
+  folded3dFigureObjExport,
+  foldedFigureObjSpread,
+  foldedFlatFigureObjExport,
+} from './foldedFigureObj';
+import { foldedFigureSpreadOptions } from './foldedFigureSpread';
+import { foldedFigureSpreadExport, scaledSpreadFrame } from './foldedFigureSpreadExport';
+import { foldedFigureSpreadFrame } from './foldedFigureSpreadFrame';
 import { foldedFlatFigureScenePxPerUnit } from './foldedFlatFigureExport';
 import { foldedFlatPaperScene } from './foldedFlatScene';
+import { foldedFigureSpreadDrawable } from './foldedFlatSpreadScene';
+import type { LayerSpreadOptions } from './foldedLayerSpread';
+import { spatialAmount } from './folded3dSpread';
 
 /** The figure's picture, in the form it can give it. */
 export type FoldedFigureExportPicture =
@@ -50,6 +74,12 @@ export type FoldedFigureExportPicture =
     }
   | { kind: 'stored-3d'; scene: PaperScene }
   | { kind: 'flat'; kernel: OristudioCpFoldedPaperScene; cssPerUserUnit: number }
+  | {
+      kind: 'spread';
+      kernel: OristudioCpFoldedPaperScene;
+      spread: LayerSpreadOptions;
+      cssPerUserUnit: number;
+    }
   | { kind: 'fixed'; svg: string; widthPx: number; heightPx: number };
 
 export interface FoldedFigureExportCapture {
@@ -61,6 +91,11 @@ export interface FoldedFigureExportCapture {
   exportStyle: PaperStyle;
   /** The hint for a stored 3D scene, which keeps the light it was folded under. */
   storedSceneHint: string;
+  /**
+   * Where a flat figure with a fixed picture reads the paper scene its OBJ is
+   * written from (`foldedFigureObjScene`); absent or null, it offers no OBJ.
+   */
+  objScene?: (() => Promise<OristudioCpFoldedPaperScene>) | null;
 }
 
 /**
@@ -77,6 +112,13 @@ export function foldedFigureExportPicture(
     cssPerUserUnit: number;
   }
 ): FoldedFigureExportPicture | null {
+  const spread = foldedFigureSpreadOptions(figure);
+  if (spread && foldedFigureSpreadDrawable(figure)) {
+    // The scene the canvas spreads: the live fold's, or the one a reopened figure's file carried.
+    const kernel = figure.handle != null ? runtime.kernel : (figure.spreadScene ?? null);
+    if (kernel && kernel.faces.length > 0)
+      return { kind: 'spread', kernel, spread, cssPerUserUnit: runtime.cssPerUserUnit };
+  }
   if (figure.folded3d) {
     // Carried into the space the live path builds at, so the same figure
     // exports at one ink-to-paper ratio whether or not it was rehydrated.
@@ -93,7 +135,14 @@ export function foldedFigureExportPicture(
     return { kind: 'flat', kernel: runtime.kernel, cssPerUserUnit: runtime.cssPerUserUnit };
   }
   const document = foldedFigureExportDocument(figure.renderSnapshot);
-  return document && { kind: 'fixed', svg: document.svg, widthPx: document.width, heightPx: document.height };
+  return (
+    document && {
+      kind: 'fixed',
+      svg: document.svg,
+      widthPx: document.width,
+      heightPx: document.height,
+    }
+  );
 }
 
 export function foldedFigureExportTarget({
@@ -103,6 +152,7 @@ export function foldedFigureExportTarget({
   fileStem,
   exportStyle,
   storedSceneHint,
+  objScene = null,
 }: FoldedFigureExportCapture): PaperExportTarget {
   const surface = figure.folded3d ? 'folded-3d' : 'folded-flat';
   const policy = PAPER_STYLE_POLICIES[surface];
@@ -124,19 +174,33 @@ export function foldedFigureExportTarget({
   } satisfies Partial<PaperExportTarget>;
 
   switch (picture.kind) {
-    case 'live-3d':
+    case 'live-3d': {
+      const controller = new AbortController();
+      const obj = folded3dFigureObjExport(figure, picture.model, controller.signal);
       return {
         ...base,
+        ...(obj ? { obj } : {}),
         buriesFaces: true,
         sceneKey: ({ style, markHidden }) => `${folded3dSceneStyleKey(style)}|${markHidden}`,
-        buildScene: async ({ style, markHidden }) =>
-          folded3dFigureScene(figure, picture.model, {
-            style,
-            space: picture.cssPerUserUnit,
-            markHidden,
-            aux: picture.aux,
-          }) ?? picture.stored,
+        release: () => controller.abort(),
+        buildScene: async ({ style, markHidden }) => {
+          const scene = await settledFolded3dFigureScene(
+            figure,
+            picture.model,
+            {
+              style,
+              space: picture.cssPerUserUnit,
+              markHidden,
+              aux: picture.aux,
+            },
+            controller.signal
+          );
+          if ((spatialAmount(figure) ?? 0) > 0 && !scene)
+            throw new Error('Spatial spread has no settled picture');
+          return scene ?? picture.stored;
+        },
       };
+    }
     case 'stored-3d':
       return {
         ...base,
@@ -149,8 +213,15 @@ export function foldedFigureExportTarget({
       };
     case 'flat': {
       const scale = foldedFlatFigureScenePxPerUnit(figure, picture.cssPerUserUnit);
+      const controller = new AbortController();
       return {
         ...base,
+        obj: foldedFlatFigureObjExport(
+          async () => picture.kernel,
+          foldedFigureObjSpread(foldedFigureSpreadOptions(figure)),
+          controller.signal
+        ),
+        release: () => controller.abort(),
         buriesFaces: true,
         sceneKey: ({ markHidden }) => String(markHidden),
         buildScene: async ({ markHidden }) => {
@@ -163,13 +234,54 @@ export function foldedFigureExportTarget({
         },
       };
     }
-    case 'fixed':
+    case 'spread': {
+      // The canvas's frame — the paper map, then the figure's turn about its
+      // pivot — at the figure's size on the canvas, as its flat export is.
+      const frame = scaledSpreadFrame(
+        foldedFigureSpreadFrame(foldedFigurePivot(figure), figure.placement.rotation),
+        figure.placement.scale * picture.cssPerUserUnit
+      );
+      const exported = foldedFigureSpreadExport(picture.kernel, picture.spread, frame);
+      const controller = new AbortController();
       return {
         ...base,
+        obj: foldedFlatFigureObjExport(
+          async () => picture.kernel,
+          foldedFigureObjSpread(picture.spread),
+          controller.signal
+        ),
+        // Spread apart, a buried layer shows what it shows: every face is kept, and none is hidden.
+        buriesFaces: false,
+        // A bitmap, if the spread needs one, is drawn in the page's pens and size.
+        sceneKey: ({ style, sheet }) => `spread|${sheet.mm}|${JSON.stringify(style)}`,
+        buildScene: async ({ style, sheet }) =>
+          exported.scene({ style: base.paintStyle(style), mm: sheet.mm }),
+        release: () => {
+          exported.release();
+          controller.abort();
+        },
+      };
+    }
+    case 'fixed': {
+      // The picture is as it was drawn; a mesh, where there is a fold to read, is not.
+      const controller = new AbortController();
+      return {
+        ...base,
+        ...(objScene && !figure.folded3d
+          ? {
+              obj: foldedFlatFigureObjExport(
+                objScene,
+                foldedFigureObjSpread(foldedFigureSpreadOptions(figure)),
+                controller.signal
+              ),
+              release: () => controller.abort(),
+            }
+          : {}),
         buriesFaces: false,
         fixedPicture: { svg: picture.svg, widthPx: picture.widthPx, heightPx: picture.heightPx },
         sceneKey: () => 'fixed',
         buildScene: async () => null,
       };
+    }
   }
 }

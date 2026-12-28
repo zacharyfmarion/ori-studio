@@ -2,16 +2,31 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Point } from '../../lib/geometry';
-import { foldPickIndex, resolveFoldPick, sheetToScene, type FoldPick, type FoldPickIndex } from '../canvas/foldPicking';
+import {
+  foldPickIndex,
+  resolveFoldPick,
+  sheetToScene,
+  type FoldPick,
+  type FoldPickIndex,
+} from '../canvas/foldPicking';
 import type { SheetPoint } from '../document/foldSequenceDocument';
 import { createFoldEngineCalls, type FoldEngineCalls } from '../engine/foldEngineCalls';
-import { createFoldEngineCompoundCalls, type FoldEngineCompoundCalls } from '../engine/foldEngineCompoundCalls';
+import {
+  createFoldEngineCompoundCalls,
+  type FoldEngineCompoundCalls,
+} from '../engine/foldEngineCompoundCalls';
 import type { FoldEngineCompoundOp } from '../engine/foldEngineCompoundWire';
 import { createFoldEngineIoCalls } from '../engine/foldEngineIoCalls';
 import { FOLD_SAMPLES, foldSampleSource } from '../engine/foldEngineIoSamples';
 import type { FoldAxiomCandidate, FoldEngineOp, FoldEngineOutcome } from '../engine/foldEngineWire';
+import { flatScene } from '../engine/foldFlatScenes.fixtures';
 import { buildCrimpStep } from './crimp/crimpStep';
-import { axiomLineOfPicks, buildFoldStep, type FoldLocateIntent, type FoldStepBuild } from './foldStepBuilder';
+import {
+  axiomLineOfPicks,
+  buildFoldStep,
+  type FoldLocateIntent,
+  type FoldStepBuild,
+} from './foldStepBuilder';
 import type { FoldKind, FoldLineModeId } from './foldToolCatalog';
 import { lineModeInput, nextStep } from './foldToolRegistry';
 import { buildReverseStep } from './reverse/reverseStep';
@@ -51,25 +66,39 @@ function landed<T>(outcome: FoldEngineOutcome<T>): T {
 }
 
 const indexOf = (calls: FoldEngineCalls, state: number): FoldPickIndex =>
-  foldPickIndex(calls.scene(state), calls.landmarks(state, []), []);
+  foldPickIndex(flatScene(calls.scene(state)), calls.landmarks(state, []), []);
 
 const RADII = { point: 0.02, line: 0.02 };
 const p = (x: number, y: number): Point => ({ x, y });
 
 /** The clicks a line mode takes, at these points of the folded pane, as the canvas resolves them. */
-function clicks(index: FoldPickIndex, mode: FoldLineModeId, at: readonly Point[], first = 0): FoldPick[] {
+function clicks(
+  index: FoldPickIndex,
+  mode: FoldLineModeId,
+  at: readonly Point[],
+  first = 0
+): FoldPick[] {
   const model = lineModeInput(mode);
   return at.map((point, k) => {
     const step = nextStep(model, first + k);
     if (!step) throw new Error('too many clicks');
-    const pick = resolveFoldPick(index, 'folded', point, RADII, { snap: step.snap, edges: step.edges, free: false });
+    const pick = resolveFoldPick(index, 'folded', point, RADII, {
+      snap: step.snap,
+      edges: step.edges,
+      free: false,
+    });
     if (!pick) throw new Error(`nothing to pick at ${point.x}, ${point.y}`);
     return pick;
   });
 }
 
 /** The axiom's first root, as the canvas takes it before the folder steps through them; null for another mode. */
-function rootOf(calls: FoldEngineCalls, state: number, mode: FoldLineModeId, picks: readonly FoldPick[]): FoldAxiomCandidate | null {
+function rootOf(
+  calls: FoldEngineCalls,
+  state: number,
+  mode: FoldLineModeId,
+  picks: readonly FoldPick[]
+): FoldAxiomCandidate | null {
   const line = axiomLineOfPicks(mode, picks);
   if (!line) return null;
   const [first] = landed(calls.axiomCandidates(state, line)).candidates;
@@ -78,9 +107,20 @@ function rootOf(calls: FoldEngineCalls, state: number, mode: FoldLineModeId, pic
 }
 
 /** A located line, plain and swapped, as the tools hold it. */
-function intents(calls: FoldEngineCalls, state: number, mode: FoldLineModeId, picks: FoldPick[]): [FoldLocateIntent, FoldLocateIntent] {
+function intents(
+  calls: FoldEngineCalls,
+  state: number,
+  mode: FoldLineModeId,
+  picks: FoldPick[]
+): [FoldLocateIntent, FoldLocateIntent] {
   const candidate = rootOf(calls, state, mode, picks);
-  const plain: FoldLocateIntent = { lineMode: mode, picks, candidate, swapped: false, seed: { scope: 'all' } };
+  const plain: FoldLocateIntent = {
+    lineMode: mode,
+    picks,
+    candidate,
+    swapped: false,
+    seed: { scope: 'all' },
+  };
   return [plain, { ...plain, swapped: true }];
 }
 
@@ -168,7 +208,10 @@ describe.skipIf(!available)('Swap over the real bridge', () => {
           const [before, after] = [step(plain), step(swapped)];
           expectOtherSide(before, after);
           expect(plainSide(calls, sheet, after), kind).toBe(other(plainSide(calls, sheet, before)));
-          const [one, two] = [landed(calls.step(sheet, before.op, before.choices)), landed(calls.step(sheet, after.op, after.choices))];
+          const [one, two] = [
+            landed(calls.step(sheet, before.op, before.choices)),
+            landed(calls.step(sheet, after.op, after.choices)),
+          ];
           expect(two.report?.side, kind).toBe(other(one.report?.side ?? ''));
           // A precrease lands as it started, whichever side swung; a fold lands the other part over.
           if (kind !== 'precrease') expect(two.fingerprint, kind).not.toBe(one.fingerprint);
@@ -195,14 +238,21 @@ describe.skipIf(!available)('Swap over the real bridge', () => {
       );
       const creased = landed(calls.step(sheet, precrease.op, precrease.choices)).state;
       const index = indexOf(calls, creased);
-      const [plain, swapped] = intents(calls, creased, 'crease', clicks(index, 'crease', [p(0.3, 0.5)]));
+      const [plain, swapped] = intents(
+        calls,
+        creased,
+        'crease',
+        clicks(index, 'crease', [p(0.3, 0.5)])
+      );
       for (const kind of KINDS) {
         const step = (intent: FoldLocateIntent) =>
           built(buildFoldStep({ ...intent, kind, precreaseDirection: 'valley' }, index));
         const [before, after] = [step(plain), step(swapped)];
         expect(before.op.kind).toBe(kind);
         expectOtherSide(before, after);
-        expect(plainSide(calls, creased, after), kind).toBe(other(plainSide(calls, creased, before)));
+        expect(plainSide(calls, creased, after), kind).toBe(
+          other(plainSide(calls, creased, before))
+        );
         const [one, two] = [
           landed(calls.step(creased, before.op, before.choices)),
           landed(calls.step(creased, after.op, after.choices)),
@@ -244,53 +294,68 @@ describe.skipIf(!available)('Swap over the real bridge', () => {
       ['axiom-2', [p(0, 1), p(1, 1)]],
     ];
 
-    it.each(TRIANGLE_LINES)('inside and outside reverse, %s: the other side is the tip', async (mode, at) => {
-      const { calls, compound } = await engine();
-      const state = triangle(calls);
-      const index = indexOf(calls, state);
-      const [plain, swapped] = intents(calls, state, mode, clicks(index, mode, at));
-      for (const kind of ['inside', 'outside'] as const) {
-        const step = (intent: FoldLocateIntent) =>
-          built(buildReverseStep({ ...intent, kind, openings: [], completion: null }, index));
-        const [before, after] = [step(plain), step(swapped)];
-        expect(before.op.kind).toBe(`${kind}-reverse`);
-        expectOtherSide(before, after);
-        expect(compoundSide(compound, state, after), kind).toBe(other(compoundSide(compound, state, before)));
+    it.each(TRIANGLE_LINES)(
+      'inside and outside reverse, %s: the other side is the tip',
+      async (mode, at) => {
+        const { calls, compound } = await engine();
+        const state = triangle(calls);
+        const index = indexOf(calls, state);
+        const [plain, swapped] = intents(calls, state, mode, clicks(index, mode, at));
+        for (const kind of ['inside', 'outside'] as const) {
+          const step = (intent: FoldLocateIntent) =>
+            built(buildReverseStep({ ...intent, kind, openings: [], completion: null }, index));
+          const [before, after] = [step(plain), step(swapped)];
+          expect(before.op.kind).toBe(`${kind}-reverse`);
+          expectOtherSide(before, after);
+          expect(compoundSide(compound, state, after), kind).toBe(
+            other(compoundSide(compound, state, before))
+          );
+        }
       }
-    });
+    );
 
-    it.each(TRIANGLE_LINES)('crimp, its first line %s: the other side is the tip, which the second line must cross', async (mode, at) => {
-      const { calls, compound } = await engine();
-      const state = triangle(calls);
-      const index = indexOf(calls, state);
-      const first = clicks(index, mode, at);
-      // The first line's clicks, then the second's, drawn freely: beyond the
-      // first on the corner d's side, or on the other.
-      const crimps = (second: [Point, Point]) => {
-        const picks = [...first, ...clicks(index, 'free', second)];
-        return intents(calls, state, mode, first).map((intent) =>
-          built(
-            buildCrimpStep(
-              { ...intent, picks, secondLineMode: 'free', kind: 'inside', openings: [], completion: null },
-              index
+    it.each(TRIANGLE_LINES)(
+      'crimp, its first line %s: the other side is the tip, which the second line must cross',
+      async (mode, at) => {
+        const { calls, compound } = await engine();
+        const state = triangle(calls);
+        const index = indexOf(calls, state);
+        const first = clicks(index, mode, at);
+        // The first line's clicks, then the second's, drawn freely: beyond the
+        // first on the corner d's side, or on the other.
+        const crimps = (second: [Point, Point]) => {
+          const picks = [...first, ...clicks(index, 'free', second)];
+          return intents(calls, state, mode, first).map((intent) =>
+            built(
+              buildCrimpStep(
+                {
+                  ...intent,
+                  picks,
+                  secondLineMode: 'free',
+                  kind: 'inside',
+                  openings: [],
+                  completion: null,
+                },
+                index
+              )
             )
-          )
-        ) as [Built, Built];
-      };
-      const nearD = crimps([p(0.05, 1.05), p(0.15, 0.8)]);
-      const nearC = crimps([p(0.8, 1.05), p(0.8, 0.15)]);
-      for (const [before, after] of [nearD, nearC]) {
-        expect(before.op.kind).toBe('crimp');
-        expectOtherSide(before, after);
+          ) as [Built, Built];
+        };
+        const nearD = crimps([p(0.05, 1.05), p(0.15, 0.8)]);
+        const nearC = crimps([p(0.8, 1.05), p(0.8, 0.15)]);
+        for (const [before, after] of [nearD, nearC]) {
+          expect(before.op.kind).toBe('crimp');
+          expectOtherSide(before, after);
+        }
+        // The corner d's side is the tip unswapped: a second line there crimps it, one beyond c misses it.
+        const tipSide = compoundSide(compound, state, nearD[0]);
+        expect(tipSide).toMatch(/^(positive|negative)$/);
+        expect(compoundSide(compound, state, nearC[0])).toBe('refused:crimp_misses_tip');
+        // Swapped, the other side is the tip: the line beyond c crimps it, the one by d misses it.
+        expect(compoundSide(compound, state, nearC[1])).toBe(other(tipSide));
+        expect(compoundSide(compound, state, nearD[1])).toBe('refused:crimp_misses_tip');
       }
-      // The corner d's side is the tip unswapped: a second line there crimps it, one beyond c misses it.
-      const tipSide = compoundSide(compound, state, nearD[0]);
-      expect(tipSide).toMatch(/^(positive|negative)$/);
-      expect(compoundSide(compound, state, nearC[0])).toBe('refused:crimp_misses_tip');
-      // Swapped, the other side is the tip: the line beyond c crimps it, the one by d misses it.
-      expect(compoundSide(compound, state, nearC[1])).toBe(other(tipSide));
-      expect(compoundSide(compound, state, nearD[1])).toBe('refused:crimp_misses_tip');
-    });
+    );
 
     it.each(TRIANGLE_LINES)('tuck, %s: the other side turns', async (mode, at) => {
       const { calls, compound } = await engine();
@@ -303,7 +368,9 @@ describe.skipIf(!available)('Swap over the real bridge', () => {
         const [before, after] = [step(plain), step(swapped)];
         expect(before.op.kind).toBe('tuck');
         expectOtherSide(before, after);
-        expect(compoundSide(compound, state, after), direction).toBe(other(compoundSide(compound, state, before)));
+        expect(compoundSide(compound, state, after), direction).toBe(
+          other(compoundSide(compound, state, before))
+        );
       }
     });
 
@@ -311,7 +378,9 @@ describe.skipIf(!available)('Swap over the real bridge', () => {
       const { calls, io, compound } = await engine();
       const sample = FOLD_SAMPLES.find((each) => each.id === 'preliminary-base');
       if (!sample) throw new Error('no square base sample');
-      const opened = landed(io.importCp(foldSampleSource(sample), { kind: 'empty', startSide: 'front' }));
+      const opened = landed(
+        io.importCp(foldSampleSource(sample), { kind: 'empty', startSide: 'front' })
+      );
       const base = landed(io.importPick(opened.import, [])).state;
       const builds = (state: number, tool: 'open-sink' | 'closed-sink' | 'unsink') => {
         const index = indexOf(calls, state);
@@ -344,7 +413,10 @@ describe.skipIf(!available)('Swap over the real bridge', () => {
       const sunk = landed(calls.step(base, open.op, open.choices)).state;
       const [before, after] = builds(sunk, 'unsink');
       expect(built(before).op.kind).toBe('unsink');
-      expect(after).toMatchObject({ status: 'refused', refused: { refusal: { code: 'no_moving_side' } } });
+      expect(after).toMatchObject({
+        status: 'refused',
+        refused: { refusal: { code: 'no_moving_side' } },
+      });
     });
   });
 });

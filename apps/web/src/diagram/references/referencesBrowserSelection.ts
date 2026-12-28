@@ -54,7 +54,9 @@ export const browserSelection = {
 
   /** What a list opens with: the card a replaced step was made from ("Shown now"), or nothing. */
   initial(shown: number | null): BrowserSelection {
-    return shown === null ? browserSelection.empty() : { indices: new Set([shown]), pivot: shown, focus: shown };
+    return shown === null
+      ? browserSelection.empty()
+      : { indices: new Set([shown]), pivot: shown, focus: shown };
   },
 
   /**
@@ -149,8 +151,11 @@ export function pullableCards<S>(
   const first = kept[0];
   const before = first ? cards[first.index - 1] : undefined;
   const turnOverBefore =
-    before && before.kind === 'turn-over' && before.step && !indices.has(before.index) ? before.index : null;
-  const withBefore = turnOverBefore !== null && withTurnOver ? [cards[turnOverBefore]!, ...kept] : kept;
+    before && before.kind === 'turn-over' && before.step && !indices.has(before.index)
+      ? before.index
+      : null;
+  const withBefore =
+    turnOverBefore !== null && withTurnOver ? [cards[turnOverBefore]!, ...kept] : kept;
   return {
     pullable: withBefore.map((card) => card.step!),
     turnOverBefore,

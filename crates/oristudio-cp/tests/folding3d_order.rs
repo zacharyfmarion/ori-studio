@@ -25,8 +25,8 @@ use oristudio_cp::folding::{
 use oristudio_cp::folding3d::wire::Fold3dVerdict;
 use oristudio_cp::folding3d::{
     Advance, Fold3dOrderEnumerator, Fold3dOrderError, Fold3dSession, Fold3dTolerances, SeedKind,
-    build_constraints, cell_index, census_placement, folded_line_index, initial_hierarchy_3d,
-    interleavings, place_segments,
+    build_constraints, cell_index, census_placement, contradiction, folded_line_index,
+    initial_hierarchy_3d, interleavings, place_segments,
 };
 use oristudio_cp::geometry::{FoldMagnitude, LineColor, LineSegment, Point};
 use oristudio_cp::io::fold::import_fold_document;
@@ -98,20 +98,27 @@ fn crease(a: Point, b: Point, degrees: f64) -> LineSegment {
 
 /// A strip of `angles.len() + 1` unit squares, creased between each pair.
 fn strip(angles: &[f64]) -> Vec<LineSegment> {
-    let panels = angles.len() + 1;
+    strip_of(angles, &vec![100.0; angles.len() + 1])
+}
+
+/// [`strip`], with each panel's width given.
+fn strip_of(angles: &[f64], widths: &[f64]) -> Vec<LineSegment> {
+    let panels = widths.len();
+    assert_eq!(panels, angles.len() + 1);
     let width = 100.0;
-    let far = width * panels as f64;
+    let edge = |index: usize| widths[..index].iter().sum::<f64>();
+    let far = edge(panels);
     let mut segments = vec![
         border(Point::new(0.0, 0.0), Point::new(0.0, width)),
         border(Point::new(far, 0.0), Point::new(far, width)),
     ];
     for index in 0..panels {
-        let (x0, x1) = (width * index as f64, width * (index + 1) as f64);
+        let (x0, x1) = (edge(index), edge(index + 1));
         segments.push(border(Point::new(x0, 0.0), Point::new(x1, 0.0)));
         segments.push(border(Point::new(x0, width), Point::new(x1, width)));
     }
     for (index, &degrees) in angles.iter().enumerate() {
-        let x = width * (index + 1) as f64;
+        let x = edge(index + 1);
         segments.push(crease(Point::new(x, 0.0), Point::new(x, width), degrees));
     }
     segments
@@ -208,7 +215,8 @@ fn relation_map(relations: &[HierarchyRelation]) -> BTreeMap<(usize, usize), boo
 /// Solve a segment set, and re-derive the crossing question from the answer.
 ///
 /// The re-derivation runs on **every** call rather than in one dedicated test,
-/// so a shape added later cannot quietly skip it.
+/// so a shape added later cannot quietly skip it. So does its opposite: an order
+/// exists, so nothing may prove that none does.
 fn solve(segments: &[LineSegment]) -> Result<Solved, Fold3dOrderError> {
     let placement = place_segments(segments, 1).expect("placed");
     let (index, census) = census_placement(&placement, Fold3dTolerances::DEFAULT);
@@ -241,6 +249,14 @@ fn solve(segments: &[LineSegment]) -> Result<Solved, Fold3dOrderError> {
         ordering.component_of.len(),
         ordering.variables.len(),
         "every variable must name its component"
+    );
+    let cells = cell_index(&index, &census, placement.span, Fold3dTolerances::DEFAULT)
+        .expect("the enumerator arranged the same cells");
+    let constraints = build_constraints(&placement, &index, &lines, Fold3dTolerances::DEFAULT);
+    assert_eq!(
+        contradiction(&census, &cells, &constraints),
+        Ok(None),
+        "two layers are proven to contradict each other in a figure that has an order"
     );
     Ok(Solved {
         relations,
@@ -543,6 +559,45 @@ fn a_paper_tube_has_two_states_and_cycles_between_them() {
     assert_eq!(enumerator.current().relations, second);
 }
 
+/// A caller that keeps some relations gets the orders that hold them, and those
+/// alone: each of the tube's two states kept is the only one there is, whichever
+/// the plain search finds first.
+#[test]
+fn keeping_a_relation_searches_only_the_orders_that_hold_it() {
+    let segments = strip(&[90.0; 4]);
+    let placement = place_segments(&segments, 1).expect("placed");
+    let (index, census) = census_placement(&placement, Fold3dTolerances::DEFAULT);
+    let keeping = |kept: &[HierarchyRelation]| {
+        Fold3dOrderEnumerator::keeping(&placement, &index, &census, Fold3dTolerances::DEFAULT, kept)
+    };
+    let mut enumerator = keeping(&[]).expect("ordered");
+    let first = enumerator.current().relations.clone();
+    assert_eq!(enumerator.advance().expect("advance"), Advance::Next);
+    let second = enumerator.current().relations.clone();
+    assert_ne!(first, second);
+    for state in [&first, &second] {
+        let mut kept = keeping(state).expect("ordered");
+        assert_eq!(&kept.current().relations, state);
+        assert_eq!(kept.advance().expect("advance"), Advance::WrappedToFirst);
+    }
+
+    // Both at once is no order. It proves nothing of the paper, which has two.
+    let both = keeping(&[first[0], second[0]]).expect_err("both at once");
+    assert!(matches!(both, Fold3dOrderError::ContradictorySeeds { .. }));
+    assert_eq!(both.contradicting_layers(), None);
+
+    // Two panels a quarter turn apart have no order to keep: nothing changes.
+    let (upper_face, lower_face) = placement.joins[0].faces;
+    let beside = HierarchyRelation {
+        upper_face,
+        lower_face,
+    };
+    assert_eq!(
+        keeping(&[beside]).expect("ordered").current(),
+        keeping(&[]).expect("ordered").current()
+    );
+}
+
 /// **Shape 3 — a double wrap.** Nine panels at +90 wrap the tube twice.
 #[test]
 fn a_double_wrapped_tube_couples_four_ways_and_still_solves() {
@@ -681,6 +736,32 @@ fn bending_a_folded_strip_the_wrong_way_admits_no_layer_order() {
     }
 }
 
+/// Two orders that only an unfolded crease ties together, decided against each
+/// other.
+///
+/// The flap folds back over the second panel and reaches just past the open
+/// crease onto the first. Its own crease says which side of the second panel it
+/// lies on, the wall standing on its far edge says which side of the first, and
+/// the open crease says those are the same side. That is a proof, so it names
+/// the layers, and it is reached before the search. With the wall turned the
+/// other way the two agree and the figure has an order.
+#[test]
+fn a_contradiction_through_a_coupling_is_proven_before_the_search() {
+    for (flap, wall, legal) in [
+        (180.0, 90.0, false),
+        (-180.0, -90.0, false),
+        (180.0, -90.0, true),
+        (-180.0, 90.0, true),
+    ] {
+        let outcome = solve(&strip_of(&[0.0, flap, wall], &[100.0, 110.0, 120.0, 130.0]));
+        match (legal, outcome) {
+            (true, Ok(solved)) => assert_eq!(solved.couplings, 1, "{flap} {wall}"),
+            (false, Err(Fold3dOrderError::ContradictoryLayers { .. })) => {}
+            (legal, other) => panic!("{flap} {wall}: expected legal={legal}, got {other:?}"),
+        }
+    }
+}
+
 /// **The wall rule**, on the only shape that reaches it.
 ///
 /// A crease carrying paper out of the plane stands on its own line like a wall,
@@ -765,6 +846,329 @@ fn a_wall_orders_the_face_its_crease_runs_through() {
         vec![(180.0, 90.0), (-180.0, -90.0)],
         "the wrong half of the rise directions was refused"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Unfolded creases
+// ---------------------------------------------------------------------------
+
+/// Every layer order the enumerator offers: the first, then one per press of
+/// "another solution" until it wraps back to the first.
+///
+/// The paper-through-paper orders these tests exist for are not necessarily the
+/// first one the search finds, so a test that read only `current()` would pass
+/// or fail on the search's visiting order rather than on the rules.
+fn every_ordering(segments: &[LineSegment]) -> Vec<BTreeMap<(usize, usize), bool>> {
+    let placement = place_segments(segments, 1).expect("placed");
+    let (index, census) = census_placement(&placement, Fold3dTolerances::DEFAULT);
+    let mut enumerator =
+        Fold3dOrderEnumerator::new(&placement, &index, &census, Fold3dTolerances::DEFAULT)
+            .expect("ordered");
+    let mut orderings = vec![relation_map(&enumerator.current().relations)];
+    while enumerator.advance().expect("advance") == Advance::Next {
+        orderings.push(relation_map(&enumerator.current().relations));
+        assert!(orderings.len() <= 16, "the solution stream never wrapped");
+    }
+    orderings
+}
+
+/// What the engine reports for a shape with an unfolded crease, at both of its
+/// doors.
+///
+/// Through the enumerator: how many couplings the rules emitted, and that the
+/// cut they are read against — relations between faces that share no paper —
+/// never reaches the reported relations. Through [`Fold3dSession`], the entry
+/// the wasm bridge calls: a `Folded` verdict, and as many stackings in its
+/// stream as the enumerator offers.
+fn the_engine_reports(segments: &[LineSegment], couplings: usize, stackings: usize, label: &str) {
+    let solved = solve(segments).unwrap_or_else(|error| panic!("{label} did not order: {error}"));
+    assert_eq!(solved.couplings, couplings, "{label} couplings");
+    only_variables_are_reported(&solved, label);
+
+    let mut session =
+        Fold3dSession::new(segments, 1, FoldedFigureModel::default()).expect("a 3D session");
+    assert_eq!(session.snapshot().verdict, Fold3dVerdict::Folded, "{label}");
+    let mut seen = 1;
+    while session.advance().expect("advance") == Advance::Next {
+        seen += 1;
+        assert!(seen <= 16, "{label}: the session's stream never wrapped");
+    }
+    assert_eq!(seen, stackings, "{label}: the session's stream");
+}
+
+/// The two faces an input segment joins as a crease.
+fn faces_across(placement: &oristudio_cp::folding3d::Placement3d, line: usize) -> (usize, usize) {
+    placement
+        .joins
+        .iter()
+        .find(|join| join.line == line)
+        .map(|join| join.faces)
+        .unwrap_or_else(|| panic!("segment {line} joins no faces"))
+}
+
+/// **An unfolded crease through a face.** The wall rule's shape with the second
+/// crease left at 0°: the first panel folds flat over the second and past it,
+/// so the crease at `x = 200` runs under the flap's interior and folds nothing.
+///
+/// The two faces that crease separates are one flat sheet there, so the flap
+/// lies above both of them or under both. An order with the flap above one and
+/// under the other puts the sheet through the flap along the crease, which no
+/// stacking of paper is. Both signs of the full fold, and every solution the
+/// stream offers rather than the first.
+#[test]
+fn an_unfolded_crease_keeps_the_flap_over_it_on_one_side() {
+    for flat in [180.0, -180.0] {
+        let segments = wall_strip(flat, 0.0);
+        let placement = place_segments(&segments, 1).expect("placed");
+        // `wall_strip` pushes its eight borders first, then the flat fold, then
+        // the crease that stays open.
+        let (fold, open) = (faces_across(&placement, 8), faces_across(&placement, 9));
+        let near = [fold.0, fold.1]
+            .into_iter()
+            .find(|&face| face == open.0 || face == open.1)
+            .expect("the two creases share the middle panel");
+        let flap = if fold.0 == near { fold.1 } else { fold.0 };
+        let far = if open.0 == near { open.1 } else { open.0 };
+
+        let orderings = every_ordering(&segments);
+        for (position, relations) in orderings.iter().enumerate() {
+            let (over_near, over_far) = (
+                relations.get(&(flap, near)).copied(),
+                relations.get(&(flap, far)).copied(),
+            );
+            assert!(
+                over_near.is_some() && over_far.is_some(),
+                "({flat}) solution {position}: the flap is not ordered against both faces \
+                 under it: {relations:?}"
+            );
+            assert_eq!(
+                over_near, over_far,
+                "({flat}) solution {position}: the flap is above one face of the unfolded \
+                 sheet and under the other, so the sheet passes through it"
+            );
+        }
+        // The full fold decides which side the flap is on, so the open crease
+        // leaves exactly one stacking.
+        assert_eq!(orderings.len(), 1, "({flat}): {orderings:?}");
+        // One coupling, over the flap and the open crease's two faces.
+        the_engine_reports(&segments, 1, 1, &format!("({flat})"));
+    }
+}
+
+/// A five-panel tube at +90 whose panels are all cut lengthwise by one crease
+/// left at 0°, so the glue flap and the panel it overlaps each carry an
+/// unfolded crease along the same folded line.
+///
+/// Ten faces. Segments are pushed borders first, then the four +90 creases as
+/// two halves each, then the lengthwise crease as five panel-wide pieces.
+fn creased_tube() -> Vec<LineSegment> {
+    let (width, middle, height, panels) = (100.0, 50.0, 100.0, 5);
+    let far = width * panels as f64;
+    let mut segments = vec![
+        border(Point::new(0.0, 0.0), Point::new(0.0, middle)),
+        border(Point::new(0.0, middle), Point::new(0.0, height)),
+        border(Point::new(far, 0.0), Point::new(far, middle)),
+        border(Point::new(far, middle), Point::new(far, height)),
+    ];
+    for index in 0..panels {
+        let (x0, x1) = (width * index as f64, width * (index + 1) as f64);
+        segments.push(border(Point::new(x0, 0.0), Point::new(x1, 0.0)));
+        segments.push(border(Point::new(x0, height), Point::new(x1, height)));
+    }
+    for index in 1..panels {
+        let x = width * index as f64;
+        segments.push(crease(Point::new(x, 0.0), Point::new(x, middle), 90.0));
+        segments.push(crease(Point::new(x, middle), Point::new(x, height), 90.0));
+    }
+    for index in 0..panels {
+        let (x0, x1) = (width * index as f64, width * (index + 1) as f64);
+        segments.push(crease(Point::new(x0, middle), Point::new(x1, middle), 0.0));
+    }
+    segments
+}
+
+/// **Two unfolded creases on one folded line.** The tube's glue flap may lie
+/// inside or outside the panel it overlaps — two real stackings — but the flap's
+/// two halves are one sheet across the lengthwise crease, and so are the
+/// panel's. Whichever side the flap's lower half takes, its upper half takes
+/// too; an order that splits them has the flap pass through the panel along the
+/// crease.
+///
+/// This is Flat-Folder's tortilla-tortilla between two flat edges, and it is
+/// read here as a coupling whose two slots lie in one plane.
+#[test]
+fn two_unfolded_creases_on_one_line_keep_their_sheets_apart() {
+    let segments = creased_tube();
+    let placement = place_segments(&segments, 1).expect("placed");
+    // The lengthwise crease's first and last pieces: the panel at `x = 0..100`
+    // and the glue flap at `x = 400..500`, which land on one face of the tube.
+    let lengthwise = segments.len() - 5;
+    let panel = faces_across(&placement, lengthwise);
+    let flap = faces_across(&placement, lengthwise + 4);
+    let (index, census) = census_placement(&placement, Fold3dTolerances::DEFAULT);
+    let overlapping = |a: usize, b: usize| {
+        census
+            .pairs
+            .iter()
+            .any(|pair| pair.faces == (a.min(b), a.max(b)))
+    };
+    // Pair each half of the flap with the half of the panel it lies on.
+    let (with_first, with_second) = if overlapping(flap.0, panel.0) {
+        ((flap.0, panel.0), (flap.1, panel.1))
+    } else {
+        ((flap.0, panel.1), (flap.1, panel.0))
+    };
+    assert!(
+        overlapping(with_first.0, with_first.1) && overlapping(with_second.0, with_second.1),
+        "the flap's halves are supposed to lie on the panel's halves"
+    );
+    assert_eq!(
+        index.plane_of[with_first.0], index.plane_of[with_second.1],
+        "the flap and the panel are supposed to share a plane"
+    );
+
+    let orderings = every_ordering(&segments);
+    for (position, relations) in orderings.iter().enumerate() {
+        let first = relations.get(&with_first).copied();
+        let second = relations.get(&with_second).copied();
+        assert!(
+            first.is_some() && second.is_some(),
+            "solution {position} leaves the flap unordered: {relations:?}"
+        );
+        assert_eq!(
+            first, second,
+            "solution {position}: one half of the flap is inside the panel and the other \
+             outside, so the flap passes through it along the unfolded crease"
+        );
+    }
+    // Inside and outside, and nothing else.
+    assert_eq!(orderings.len(), 2, "{orderings:?}");
+    every_ordering_survives_the_chord_check(&segments, &orderings);
+    // One coupling, between the flap's open crease and the panel's.
+    the_engine_reports(&segments, 1, 2, "creased tube");
+}
+
+/// Edit's own backward chord check, [`interleavings`], on every ordering.
+fn every_ordering_survives_the_chord_check(
+    segments: &[LineSegment],
+    orderings: &[BTreeMap<(usize, usize), bool>],
+) {
+    let placement = place_segments(segments, 1).expect("placed");
+    let (index, _) = census_placement(&placement, Fold3dTolerances::DEFAULT);
+    let lines = folded_line_index(&placement, &index, Fold3dTolerances::DEFAULT);
+    for (position, relations) in orderings.iter().enumerate() {
+        let found = interleavings(
+            &placement,
+            &index,
+            &lines,
+            &|a, b| relations.get(&(a, b)).copied(),
+            Fold3dTolerances::DEFAULT,
+        );
+        assert!(
+            found.is_empty(),
+            "solution {position} fails the chord check: {found:?}"
+        );
+    }
+}
+
+/// A three-panel accordion whose middle and last panels each carry a crease
+/// left at 0°. Both land on one folded line, `x = 150`, which runs through the
+/// interior of the first panel lying over them.
+///
+/// Segments are pushed borders first, then the full folds at `x = 100` and
+/// `x = 200`, then the open creases at `x = 150` and `x = 250`.
+fn creased_accordion(first: f64, second: f64) -> Vec<LineSegment> {
+    let (height, far) = (100.0, 300.0);
+    let mut segments = vec![
+        border(Point::new(0.0, 0.0), Point::new(0.0, height)),
+        border(Point::new(far, 0.0), Point::new(far, height)),
+    ];
+    for pair in [0.0, 100.0, 150.0, 200.0, 250.0, 300.0].windows(2) {
+        segments.push(border(Point::new(pair[0], 0.0), Point::new(pair[1], 0.0)));
+        segments.push(border(
+            Point::new(pair[0], height),
+            Point::new(pair[1], height),
+        ));
+    }
+    for (x, degrees) in [(100.0, first), (200.0, second), (150.0, 0.0), (250.0, 0.0)] {
+        segments.push(crease(Point::new(x, 0.0), Point::new(x, height), degrees));
+    }
+    segments
+}
+
+fn shared_face(a: (usize, usize), b: (usize, usize)) -> usize {
+    [a.0, a.1]
+        .into_iter()
+        .find(|&face| face == b.0 || face == b.1)
+        .unwrap_or_else(|| panic!("{a:?} and {b:?} share no face"))
+}
+
+fn other_face(pair: (usize, usize), face: usize) -> usize {
+    if pair.0 == face { pair.1 } else { pair.0 }
+}
+
+/// **A crease left open through a folded stack.** Three layers, and the one
+/// folded line meets both kinds of unfolded crease at once: the middle and last
+/// panels' open creases lie on each other, and both run through the first
+/// panel's interior.
+///
+/// Every layer stays whole across the line — the first panel takes one side of
+/// each sheet, and the two sheets take one side of each other. The two rules cut
+/// the same pairs (each open crease's two faces), so this is also where a cut
+/// keyed differently by the two would show, as contradictory scaffolding rather
+/// than an order.
+#[test]
+fn a_crease_left_open_through_a_folded_stack_keeps_every_layer_whole() {
+    for (first, second, stackings) in [
+        (180.0, -180.0, 1),
+        (-180.0, 180.0, 1),
+        // Both outer panels fold to the same side, so either may be outermost.
+        (180.0, 180.0, 2),
+    ] {
+        let label = format!("({first}, {second})");
+        let segments = creased_accordion(first, second);
+        let placement = place_segments(&segments, 1).expect("placed");
+        let (fold, back, middle, last) = (
+            faces_across(&placement, 12),
+            faces_across(&placement, 13),
+            faces_across(&placement, 14),
+            faces_across(&placement, 15),
+        );
+        let (near, far) = (shared_face(fold, middle), shared_face(back, middle));
+        let cover = other_face(fold, near);
+        let under_far = shared_face(back, last);
+        let under_near = other_face(last, under_far);
+        // Over `100..150` the cover lies on `near` and `under_near`; over
+        // `150..200`, on `far` and `under_far`.
+        let orderings = every_ordering(&segments);
+        for (position, relations) in orderings.iter().enumerate() {
+            let rel = |a: usize, b: usize| {
+                relations.get(&(a, b)).copied().unwrap_or_else(|| {
+                    panic!("{label} solution {position}: {a} and {b} are unordered")
+                })
+            };
+            assert_eq!(
+                rel(cover, near),
+                rel(cover, far),
+                "{label} solution {position}: the middle sheet passes through the cover"
+            );
+            assert_eq!(
+                rel(cover, under_near),
+                rel(cover, under_far),
+                "{label} solution {position}: the last sheet passes through the cover"
+            );
+            assert_eq!(
+                rel(near, under_near),
+                rel(far, under_far),
+                "{label} solution {position}: the two sheets pass through each other"
+            );
+        }
+        assert_eq!(orderings.len(), stackings, "{label}: {orderings:?}");
+        every_ordering_survives_the_chord_check(&segments, &orderings);
+        // Three couplings: each open crease through the cover, and the two open
+        // creases on each other.
+        the_engine_reports(&segments, 3, stackings, &label);
+    }
 }
 
 // ---------------------------------------------------------------------------

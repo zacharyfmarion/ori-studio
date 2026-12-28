@@ -1,18 +1,20 @@
 //! Lazy, bounded layer-order inspection shared by the Fold tools.
 //! An index is transient UI state; the returned witness is what a step stores.
+use oristudio_fold::reversal::StateRef;
+use oristudio_fold::spatial::SpatialPlacementSearch;
 use oristudio_fold::{
     ChoiceCount, CompletionLimits, Completions, FoldLanding, FoldPlacementSearch, FoldRefusal,
-    PlainFold, WitnessOrder,
+    PlainFold, SpatialFold, SpatialState, State, WitnessOrder,
 };
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 use crate::bridge::{Bridge, settle};
-use crate::resolve::{Resolved, resolve};
+use crate::resolve::{Resolved, check_choices, resolve};
 use crate::wire::{BridgeError, Choices, Op, Outcome, Refusal};
-use crate::{FoldEngine, bridge_error, parse, parse_choices, to_js_value};
+use crate::{FoldEngine, bridge_error, parse, parse_choices, parse_op, to_js_value};
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OrderQuery {
     #[serde(default)]
@@ -165,11 +167,107 @@ type BatchKey = (u64, usize, Option<u64>);
 #[derive(Debug)]
 pub(crate) struct PlacementSession {
     pub parent: u32,
-    fold: PlainFold,
     /// The batch searched last, and how long it has searched so far, across
     /// calls.
     batch: Option<(BatchKey, f64)>,
-    search: FoldPlacementSearch,
+    search: Search,
+}
+
+/// A plain fold's placement search on a flat parent, or on a 3D parent the
+/// placement search on the plane view of the fold's plane (plan, "Tucks
+/// and the order chooser"), each keyed by the fold it searches.
+#[derive(Debug)]
+enum Search {
+    Flat {
+        fold: PlainFold,
+        search: FoldPlacementSearch,
+    },
+    Placed {
+        fold: SpatialFold,
+        search: SpatialPlacementSearch,
+    },
+}
+
+/// The fold a placement search is asked for, on its parent.
+enum Asked<'a> {
+    Flat(&'a State, PlainFold),
+    Placed(&'a SpatialState, SpatialFold),
+}
+
+impl Asked<'_> {
+    /// Whether `search` is this fold's.
+    fn is(&self, search: &Search) -> bool {
+        match (self, search) {
+            (Asked::Flat(_, fold), Search::Flat { fold: searched, .. }) => fold == searched,
+            (Asked::Placed(_, fold), Search::Placed { fold: searched, .. }) => fold == searched,
+            _ => false,
+        }
+    }
+
+    fn search(self) -> Search {
+        match self {
+            Asked::Flat(parent, fold) => Search::Flat {
+                search: FoldPlacementSearch::new(parent, &fold),
+                fold,
+            },
+            Asked::Placed(parent, fold) => Search::Placed {
+                search: SpatialPlacementSearch::new(parent, &fold),
+                fold,
+            },
+        }
+    }
+}
+
+impl Search {
+    fn count(&self) -> ChoiceCount {
+        match self {
+            Search::Flat { search, .. } => search.count(),
+            Search::Placed { search, .. } => search.count(),
+        }
+    }
+
+    fn advance(&mut self, limits: &CompletionLimits) {
+        match self {
+            Search::Flat { search, .. } => search.advance(limits, 128, 1024),
+            Search::Placed { search, .. } => search.advance(limits, 128),
+        }
+    }
+
+    fn refusal(&self) -> Option<Refusal> {
+        match self {
+            Search::Flat { search, .. } => search.refusal().cloned().map(Refusal::from),
+            Search::Placed { search, .. } => search.refusal().cloned().map(Refusal::from),
+        }
+    }
+
+    /// The candidate at `index`: its landing and completion.
+    fn candidate(&self, index: usize) -> Option<(FoldLanding, Option<WitnessOrder>)> {
+        match self {
+            Search::Flat { search, .. } => search
+                .candidates()
+                .get(index)
+                .map(|c| (c.landing.clone(), c.completion.clone())),
+            // The tuck on a plane's view completes as flat paper's does:
+            // the order chosen among several, which the step stores.
+            Search::Placed { search, .. } => search
+                .candidates()
+                .get(index)
+                .map(|c| (c.landing.clone(), c.completion.clone())),
+        }
+    }
+
+    /// Whether the candidates move different faces.
+    fn moving_varies(&self) -> bool {
+        fn varies<'a>(mut moving: impl Iterator<Item = &'a Vec<oristudio_fold::FaceId>>) -> bool {
+            moving
+                .next()
+                .is_some_and(|first| moving.any(|other| other != first))
+        }
+        match self {
+            Search::Flat { search, .. } => varies(search.candidates().iter().map(|c| &c.moving)),
+            Search::Placed { search, .. } => varies(search.candidates().iter().map(|c| &c.moving)),
+        }
+    }
 }
 
 impl Bridge {
@@ -182,34 +280,68 @@ impl Bridge {
     ) -> Result<Outcome<OrderSelection>, BridgeError> {
         let mut outer = op.clone();
         if let Op::Valley(a) | Op::Mountain(a) = &mut outer {
-            a.landing = FoldLanding::Outer;
+            a.along.landing = FoldLanding::Outer;
         }
         let mut choices = choices.clone();
         choices.completion = None;
-        let parent = self.state(state)?;
-        let resolved = match settle(resolve(parent, &outer, &choices))? {
-            Ok(value) => value,
-            Err(refused) => return Ok(Outcome::Refused(refused)),
-        };
-        let fold = match resolved.plain(parent) {
-            Some(Ok(fold)) => fold,
-            Some(Err(refused)) => return Ok(Outcome::Refused(refused.into())),
-            None => {
-                return Err(BridgeError::InvalidInput(
-                    "placement needs a plain fold".into(),
-                ));
+        let asked = match self.state(state)? {
+            StateRef::Flat(parent) => {
+                // A fold short of flat does not land: one order, nothing to
+                // choose (plan, "Setting the angle"), never the full turn's
+                // placements.
+                if crate::spatial::stops_short_of_flat(parent, &outer, &choices) {
+                    return Ok(Outcome::Ok(OrderSelection::unique(None)));
+                }
+                let resolved = match settle(resolve(parent, &outer, &choices))? {
+                    Ok(value) => value,
+                    Err(refused) => return Ok(Outcome::Refused(refused)),
+                };
+                match resolved.plain(parent) {
+                    Some(Ok(fold)) => Asked::Flat(parent, fold),
+                    Some(Err(refused)) => return Ok(Outcome::Refused(refused.into())),
+                    None => {
+                        return Err(BridgeError::InvalidInput(
+                            "placement needs a plain fold".into(),
+                        ));
+                    }
+                }
+            }
+            // On a 3D parent: the placement search on the plane view of the
+            // fold's plane (plan, "Tucks and the order chooser").
+            StateRef::Spatial(parent) => {
+                // The one choice rule every op shares, first, as the flat
+                // chooser (through `resolve`) and the 3D apply check it.
+                if let Err(refused) = settle(check_choices(outer.takes(), &choices))? {
+                    return Ok(Outcome::Refused(refused));
+                }
+                let (Op::Valley(plain) | Op::Mountain(plain), Some(letter)) =
+                    (&outer, crate::spatial::letter_of(&outer))
+                else {
+                    return Err(BridgeError::InvalidInput(
+                        "placement needs a plain fold".into(),
+                    ));
+                };
+                let root = choices.root.as_ref();
+                let fold = match settle(crate::spatial::placed_fold(parent, plain, letter, root))? {
+                    Ok(fold) => fold,
+                    Err(refused) => return Ok(Outcome::Refused(refused)),
+                };
+                // Short of flat it does not land: one order (plan, "Setting
+                // the angle"), which the search answers (`is_single`
+                // below). A fold that stands set to flat lands short of a
+                // full turn, and has the placements a flat parent offers.
+                Asked::Placed(parent, fold)
             }
         };
         if !self
             .placements
             .as_ref()
-            .is_some_and(|s| s.parent == state && s.fold == fold)
+            .is_some_and(|s| s.parent == state && asked.is(&s.search))
         {
             self.placements = Some(PlacementSession {
                 parent: state,
-                fold: fold.clone(),
                 batch: None,
-                search: FoldPlacementSearch::new(parent, &fold),
+                search: asked.search(),
             });
         }
         let Some(session) = &mut self.placements else {
@@ -217,6 +349,12 @@ impl Bridge {
                 "placement session missing".into(),
             ));
         };
+        // A fold whose movers do not all land in its plane has one order.
+        if let Search::Placed { search, .. } = &session.search
+            && search.is_single()
+        {
+            return Ok(Outcome::Ok(OrderSelection::unique(None)));
+        }
         let mut limits = query.limits();
         let key: BatchKey = (query.batch, limits.per_component, limits.max_nodes);
         // A new batch starts its time afresh; asking again with the same
@@ -233,7 +371,7 @@ impl Bridge {
                 now_ms,
                 at_ms: start + (allowed - spent).min(PLACEMENT_SLICE_MS),
             });
-            session.search.advance(&limits, 128, 1024);
+            session.search.advance(&limits);
             spent += cost(now_ms() - start);
         }
         session.batch = Some((key, spent));
@@ -243,25 +381,18 @@ impl Bridge {
             && count.orders == 0
             && let Some(refused) = session.search.refusal()
         {
-            return Ok(Outcome::Refused(refused.clone().into()));
+            return Ok(Outcome::Refused(refused));
         }
         let index = query.index.min(count.orders.saturating_sub(1));
-        let candidate = session.search.candidates().get(index as usize);
-        let moving_varies = session.search.candidates().first().is_some_and(|first| {
-            session
-                .search
-                .candidates()
-                .iter()
-                .any(|c| c.moving != first.moving)
-        });
+        let candidate = session.search.candidate(index as usize);
         Ok(Outcome::Ok(OrderSelection {
             count,
             index,
             relations: Vec::new(),
-            moving_varies,
+            moving_varies: session.search.moving_varies(),
             searching,
-            landing: candidate.map(|c| c.landing.clone()),
-            completion: candidate.and_then(|c| c.completion.clone()),
+            completion: candidate.as_ref().and_then(|(_, c)| c.clone()),
+            landing: candidate.map(|(landing, _)| landing),
         }))
     }
 
@@ -276,7 +407,19 @@ impl Bridge {
             return self.placement_selection(state, op, choices, query);
         }
         self.placements = None;
-        let parent = self.state(state)?;
+        if op.is_compound()
+            && let oristudio_fold::reversal::StateRef::Spatial(parent) = self.state(state)?
+        {
+            return Ok(settle(
+                crate::spatial::compound::PlacedCompound::new(parent, op, choices)
+                    .and_then(|s| s.selection(query)),
+            )?
+            .into());
+        }
+        let parent = match self.flat_parent(state, op.kind())? {
+            Ok(parent) => parent,
+            Err(refusal) => return Ok(Outcome::Refused(refusal)),
+        };
         // Only the order is being explored; roots, openings and pockets remain fixed.
         let mut choices = choices.clone();
         choices.completion = None;
@@ -311,7 +454,7 @@ impl FoldEngine {
         choices: JsValue,
         query: JsValue,
     ) -> Result<JsValue, JsValue> {
-        let op: Op = parse("op", op)?;
+        let op = parse_op(op)?;
         let choices = parse_choices(choices)?;
         let query: OrderQuery = parse("query", query)?;
         to_js_value(

@@ -1,0 +1,13 @@
+root = true
+
+[{apps,packages,scripts,tools}/**.{js,jsx,mjs,cjs,ts,tsx,mts,cts,css,html,sh}]
+indent_style = space
+indent_size = 2
+end_of_line = lf
+insert_final_newline = true
+
+[{apps,crates,scripts,tools}/**.{rs,py,cpp,java}]
+indent_style = space
+indent_size = 4
+end_of_line = lf
+insert_final_newline = true

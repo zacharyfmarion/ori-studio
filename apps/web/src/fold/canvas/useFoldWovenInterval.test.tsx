@@ -26,7 +26,8 @@ beforeEach(() => {
 });
 afterEach(() => act(() => root?.unmount()));
 
-const render = (section: FoldCrossSection | null) => act(() => root?.render(<Probe section={section} />));
+const render = (section: FoldCrossSection | null) =>
+  act(() => root?.render(<Probe section={section} />));
 const hover = (hit: FoldHit | null) => act(() => seen?.onHover(hit));
 const over = (interval?: number): FoldHit => ({
   pane: 'folded',

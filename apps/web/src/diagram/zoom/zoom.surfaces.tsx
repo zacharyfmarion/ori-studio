@@ -4,7 +4,11 @@ import { DiagramZoomView } from '../../components/diagram/DiagramZoomView';
 import { annotationDrawing } from '../annotate/annotationPrimitives';
 import { annotatedPicture, CARD_FRAME_PX } from '../annotate/paintAnnotations';
 import { zoomedCanvasLayout } from '../annotate/useAnnotateCanvas';
-import { DEFAULT_DIAGRAM_STYLE, type DiagramAsset, type DiagramStep } from '../document/diagramDocument';
+import {
+  DEFAULT_DIAGRAM_STYLE,
+  type DiagramAsset,
+  type DiagramStep,
+} from '../document/diagramDocument';
 import { estimateTextSetter } from '../pages/estimateTextSetter';
 import { cellPicture } from '../pages/pagePictures';
 import { paintSource, stepPictureSource } from '../pictures/paintDiagramStep';
@@ -26,13 +30,24 @@ export function zoomSurfaces(step: DiagramStep, assets: Readonly<Record<string, 
   const zoomed = zoomedSource(step, assets)!;
   const layers = markGeometry(step, assets, style).layers;
   const card = zoomedCardPicture(zoomed, step.annotations, style, layers);
-  const page = cellPicture(step, assets, style, CELL, 'c0-', { hanStyle: 'sc', runs: estimateTextSetter.runs });
+  const page = cellPicture(step, assets, style, CELL, 'c0-', {
+    hanStyle: 'sc',
+    runs: estimateTextSetter.runs,
+  });
   const layout = zoomedCanvasLayout(zoomed)!;
-  const drawing = annotationDrawing(step.annotations, layout.pictureFrame, CARD_FRAME_PX, style, layers);
+  const drawing = annotationDrawing(
+    step.annotations,
+    layout.pictureFrame,
+    CARD_FRAME_PX,
+    style,
+    layers
+  );
   const canvas = renderToStaticMarkup(
     <g>
       <DiagramZoomView zoomed={zoomed} layout={layout} style={style} />
-      <g transform={`translate(${layout.frame.x} ${layout.frame.y}) scale(${layout.unit / CARD_FRAME_PX})`}>
+      <g
+        transform={`translate(${layout.frame.x} ${layout.frame.y}) scale(${layout.unit / CARD_FRAME_PX})`}
+      >
         <DiagramAnnotationLayer drawing={drawing} style={style} />
       </g>
     </g>
@@ -44,10 +59,16 @@ export function zoomSurfaces(step: DiagramStep, assets: Readonly<Record<string, 
 export function areaSurfaces(step: DiagramStep, assets: Readonly<Record<string, DiagramAsset>>) {
   const source = stepPictureSource(step, assets)!;
   const card = annotatedPicture(paintSource(source, style)!, step.annotations, style);
-  const page = cellPicture(step, assets, style, CELL, 'c0-', { hanStyle: 'sc', runs: estimateTextSetter.runs });
+  const page = cellPicture(step, assets, style, CELL, 'c0-', {
+    hanStyle: 'sc',
+    runs: estimateTextSetter.runs,
+  });
   const frame = stepPictureFrame(step, assets)!;
   const canvas = renderToStaticMarkup(
-    <DiagramAnnotationLayer drawing={annotationDrawing(step.annotations, frame, CARD_FRAME_PX, style)} style={style} />
+    <DiagramAnnotationLayer
+      drawing={annotationDrawing(step.annotations, frame, CARD_FRAME_PX, style)}
+      style={style}
+    />
   );
   return { card, page, canvas };
 }

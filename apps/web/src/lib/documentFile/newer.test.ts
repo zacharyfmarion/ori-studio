@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { NEWER, hasNewerKey } from './newer';
+import { NEWER, hasNewerKey, newerFields } from './newer';
 
 const KNOWN: ReadonlySet<string> = new Set(['id', 'kind', 'axis']);
 
@@ -17,9 +17,21 @@ describe('hasNewerKey', () => {
   });
 
   it('asks only of the keys a file can hold: its own', () => {
-    expect(hasNewerKey(Object.create({ inherited: true }) as Record<string, unknown>, KNOWN)).toBe(false);
+    expect(hasNewerKey(Object.create({ inherited: true }) as Record<string, unknown>, KNOWN)).toBe(
+      false
+    );
     // JSON.parse makes `__proto__` an own key, as any other.
-    expect(hasNewerKey(JSON.parse('{"id":"t-1","__proto__":{}}') as Record<string, unknown>, KNOWN)).toBe(true);
+    expect(
+      hasNewerKey(JSON.parse('{"id":"t-1","__proto__":{}}') as Record<string, unknown>, KNOWN)
+    ).toBe(true);
+  });
+});
+
+describe('newerFields', () => {
+  it('are those outside the known set, as they came, and null for none', () => {
+    const tilt = { by: 2 };
+    expect(newerFields({ id: 't-1', kind: 'turn-over', tilt }, KNOWN)).toEqual({ tilt });
+    expect(newerFields({ id: 't-1' }, KNOWN)).toBeNull();
   });
 });
 

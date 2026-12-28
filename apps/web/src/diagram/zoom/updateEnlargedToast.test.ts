@@ -5,14 +5,19 @@ import { createDiagram } from '../document/diagramDocument';
 import { failedToast, runEnlargedUpdate, updatedToast } from './updateEnlargedToast';
 
 const store = vi.hoisted(() => ({ state: {} as Record<string, unknown> }));
-vi.mock('../../store/workspaceStore', () => ({ useWorkspaceStore: { getState: () => store.state } }));
+vi.mock('../../store/workspaceStore', () => ({
+  useWorkspaceStore: { getState: () => store.state },
+}));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
 const t = i18n.getFixedT('en');
 
 describe('what an Update of enlarged steps says', () => {
   it('names the step, or the first and last of a run, it placed again', () => {
-    expect(updatedToast(t, [{ number: 23 }], 1, 'en')).toEqual({ tone: 'success', title: 'Updated enlarged step 23' });
+    expect(updatedToast(t, [{ number: 23 }], 1, 'en')).toEqual({
+      tone: 'success',
+      title: 'Updated enlarged step 23',
+    });
     expect(updatedToast(t, [{ number: 23 }, { number: 24 }, { number: 25 }], 3, 'en')).toEqual({
       tone: 'success',
       title: 'Updated enlarged steps 23–25',
@@ -24,7 +29,9 @@ describe('what an Update of enlarged steps says', () => {
       tone: 'success',
       title: 'Updated enlarged steps 23, 25, and 30',
     });
-    expect(updatedToast(t, [{ number: 27 }, { number: 23 }, { number: 24 }, { number: 25 }], 4, 'en')).toEqual({
+    expect(
+      updatedToast(t, [{ number: 27 }, { number: 23 }, { number: 24 }, { number: 25 }], 4, 'en')
+    ).toEqual({
       tone: 'success',
       title: 'Updated enlarged steps 23–25 and 27',
     });
@@ -36,8 +43,14 @@ describe('what an Update of enlarged steps says', () => {
       title: 'Updated 1 of 2 enlarged steps',
       description: 'The others couldn’t take a frame from this area.',
     });
-    expect(updatedToast(t, [{ number: 4 }], 0)).toEqual({ tone: 'error', title: 'The enlarged steps couldn’t be updated' });
-    expect(updatedToast(t, [], 0)).toEqual({ tone: 'error', title: 'The enlarged steps couldn’t be updated' });
+    expect(updatedToast(t, [{ number: 4 }], 0)).toEqual({
+      tone: 'error',
+      title: 'The enlarged steps couldn’t be updated',
+    });
+    expect(updatedToast(t, [], 0)).toEqual({
+      tone: 'error',
+      title: 'The enlarged steps couldn’t be updated',
+    });
   });
 
   it('says why when it stopped on an error', () => {

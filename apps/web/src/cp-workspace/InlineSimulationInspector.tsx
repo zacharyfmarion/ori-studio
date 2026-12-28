@@ -73,10 +73,7 @@ export function InlineSimulationInspector({
       boundary={container}
       wheelTarget={resolveCpViewportCanvas}
       className="cp-inline-simulation-inspector"
-      ariaLabel={t(
-        'panels:creasePattern.inlineSimulation.controls',
-        'Inline simulation controls'
-      )}
+      ariaLabel={t('panels:creasePattern.inlineSimulation.controls', 'Inline simulation controls')}
     >
       <IconButton
         size="sm"
@@ -99,9 +96,7 @@ export function InlineSimulationInspector({
         aria-label={t('panels:creasePattern.inlineSimulation.fold', 'Fold')}
         onChange={onScrub}
       />
-      <span className="cp-inline-simulation-inspector__readout">
-        {Math.round(foldPercent)}%
-      </span>
+      <span className="cp-inline-simulation-inspector__readout">{Math.round(foldPercent)}%</span>
       <SimulatorExportButton onExport={onExport} />
       {/*
         Which way the model is up. The orbit is a turntable about the paper's

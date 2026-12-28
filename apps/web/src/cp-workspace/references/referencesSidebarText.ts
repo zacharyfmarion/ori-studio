@@ -106,9 +106,13 @@ export function referencesSidebarWarnings(t: TFunction, frames: SheetAnalysis | 
   }
   if (refused.length > 0) {
     warnings.push(
-      t('panels:references.warning.refusedSheets', '{{n}} sheet(s) are not rectangles and are left out.', {
-        n: refused.length,
-      })
+      t(
+        'panels:references.warning.refusedSheets',
+        '{{n}} sheet(s) are not rectangles and are left out.',
+        {
+          n: refused.length,
+        }
+      )
     );
   }
   return warnings;

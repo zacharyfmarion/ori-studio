@@ -55,7 +55,8 @@ export function heldPageArrangements(
   slots.stored.forEach((stored, page) => {
     const ids = slots.pages[page] ?? [];
     const first = ids[0];
-    if (first !== undefined && holdsArrangement(stored, slots.signatures[page], ids)) held[first] = stored;
+    if (first !== undefined && holdsArrangement(stored, slots.signatures[page], ids))
+      held[first] = stored;
   });
   return held;
 }
@@ -77,7 +78,10 @@ export function heldPageArrangements(
  * layout packs the page afresh, and the arrangement says only where each of
  * its steps was (`repackedFrames.ts`).
  */
-export function followPageArrangements(before: DiagramDocument, after: DiagramDocument): DiagramDocument {
+export function followPageArrangements(
+  before: DiagramDocument,
+  after: DiagramDocument
+): DiagramDocument {
   const stored = after.pageArrangements;
   if (!stored) return after;
   if (after.page.layout !== 'flow') return withPageArrangements(after, {});
@@ -93,7 +97,8 @@ export function followPageArrangements(before: DiagramDocument, after: DiagramDo
       return;
     }
     const wasFirst = was.layout === 'flow' ? was.pages[page]?.[0] : undefined;
-    if (wasFirst !== undefined && !firsts.has(wasFirst) && Object.hasOwn(stored, wasFirst)) kept[first] = stored[wasFirst]!;
+    if (wasFirst !== undefined && !firsts.has(wasFirst) && Object.hasOwn(stored, wasFirst))
+      kept[first] = stored[wasFirst]!;
   });
   return withPageArrangements(after, kept);
 }
@@ -129,7 +134,8 @@ export function adoptPacking(
     const steps: Record<string, DiagramArrangedStep> = {};
     for (const id of ids) steps[id] = offered.steps[id]!;
     const taken = { ...offered, steps };
-    for (const id of ids) if (!keepsMovedFrame(document.pageArrangements, first, id, taken)) home.add(id);
+    for (const id of ids)
+      if (!keepsMovedFrame(document.pageArrangements, first, id, taken)) home.add(id);
     held[first] = roundPageArrangement(taken);
   });
   return framesSentHome(withPageArrangements(document, held), (step) => home.has(step.id));
@@ -160,7 +166,8 @@ export function repackPages(document: DiagramDocument, pageIndex: number | null)
   const held = heldPageArrangements(document, slots);
   const letGo = firsts.filter((first) => Object.hasOwn(held, first));
   const newer = document.newer?.pageArrangements ?? {};
-  const carried = pageIndex === null ? Object.keys(newer) : firsts.filter((first) => Object.hasOwn(newer, first));
+  const carried =
+    pageIndex === null ? Object.keys(newer) : firsts.filter((first) => Object.hasOwn(newer, first));
   if (letGo.length === 0 && carried.length === 0) return document;
   const own: Record<string, DiagramPageArrangement> = { ...document.pageArrangements };
   for (const first of letGo) own[first] = { ...held[first]!, signature: LET_GO_SIGNATURE };

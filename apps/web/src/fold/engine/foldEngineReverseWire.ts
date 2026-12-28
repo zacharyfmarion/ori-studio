@@ -25,7 +25,13 @@ import type {
   FoldReverseOp,
 } from '../document/foldSequenceDocument';
 import type { FoldCompoundReportBase } from './foldEngineCompoundWire';
-import type { FoldEngineLine, FoldFlap, FoldSide, FoldSnap, FoldToolMotion } from './foldEngineWire';
+import type {
+  FoldEngineLine,
+  FoldFlap,
+  FoldSide,
+  FoldSnap,
+  FoldToolMotion,
+} from './foldEngineWire';
 
 /** Which way the tip goes: into the flap, between its layers, or round its outside (the document's). */
 export type { FoldReverseKind };
@@ -33,7 +39,10 @@ export type { FoldReverseKind };
 export const FOLD_REVERSE_KINDS: readonly FoldReverseKind[] = ['inside', 'outside'];
 
 /** A reverse op as the tools fold it: the document's, its line possibly the tools' model line. */
-export type FoldEngineReverseOp = Omit<FoldReverseOp, 'line'> & { line: FoldEngineLine } & Pick<FoldToolMotion, 'side'>;
+export type FoldEngineReverseOp = Omit<FoldReverseOp, 'line'> & { line: FoldEngineLine } & Pick<
+    FoldToolMotion,
+    'side'
+  >;
 
 /** Why a flap of the tip has no opening (`NoOpening`). */
 export type FoldNoOpening = 'no_spine' | 'no_split' | 'no_body' | 'bodies_cross';
@@ -93,6 +102,32 @@ export interface FoldReverseOrders {
   more: boolean;
 }
 
+/** One way a tip opens, and which kinds land it (`ReverseWay`). */
+export interface FoldReverseWay {
+  /** Per flap that opens several ways, in the tip's flap order, the index of its opening among its `openings`. */
+  openings: number[];
+  /** Whether the inside kind lands; null when the ask's budget ran out before it was decided. */
+  inside: boolean | null;
+  outside: boolean | null;
+}
+
+/**
+ * How a tip lands before its opening is chosen (`ReverseLandings`): a
+ * reverse fold's, or a crimp's at its first line.
+ */
+export interface FoldReverseLandings {
+  /**
+   * When a flap opens several ways: each way with the kinds that land, the
+   * first 256 in the order `reverseOpenWays` steps them (the last flap
+   * fastest); empty when every flap opens one way.
+   */
+  ways: FoldReverseWay[];
+  /** The tip opens more ways than are listed: those are undecided. */
+  more: boolean;
+  /** The tip's flaps (`FoldTipFlap.index`) without which no way lands for either kind. */
+  locked: number[];
+}
+
 /**
  * The compound question's answer for a reverse fold, of both kinds whichever
  * the op names: what the tip is, which kinds land, and what is still to
@@ -107,6 +142,8 @@ export interface FoldReverseAsked {
   opening: boolean;
   /** Per kind that lands with more than one order, the orders. */
   orders: FoldReverseOrders[];
+  /** With no opening named: how every way lands, and the flaps the tip cannot be folded without. */
+  landings?: FoldReverseLandings;
 }
 
 /**

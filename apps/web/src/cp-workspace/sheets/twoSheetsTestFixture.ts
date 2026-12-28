@@ -28,7 +28,13 @@ const LINES: Array<[number, number, number, number, string]> = [
   [2, 0, 3, 1, 'Blue2'],
 ];
 
-function line(ax: number, ay: number, bx: number, by: number, color: string): OristudioCpLineSegment {
+function line(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  color: string
+): OristudioCpLineSegment {
   return {
     a: { x: ax, y: ay },
     b: { x: bx, y: by },

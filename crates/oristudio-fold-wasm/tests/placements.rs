@@ -53,16 +53,16 @@ fn an_explicit_single_flap_selection_cannot_offer_an_expanded_outer_fold() {
         ..Default::default()
     };
     let landed = ok(bridge.apply(parent, &op(raw.clone()), &choices).unwrap()).state;
-    let before = bridge.state(parent).unwrap();
+    let before = bridge.flat_state(parent).unwrap();
     let selected = before.face_at([0.05, 0.05]).unwrap();
     for face in before.faces().iter().filter(|f| f.id != selected) {
         assert_eq!(
             before.face(face.id),
-            bridge.state(landed).unwrap().face(face.id)
+            bridge.flat_state(landed).unwrap().face(face.id)
         );
         assert_eq!(
             before.isometry(face.id),
-            bridge.state(landed).unwrap().isometry(face.id)
+            bridge.flat_state(landed).unwrap().isometry(face.id)
         );
     }
     let replayed = ok(bridge.apply(parent, &op(raw), &choices).unwrap()).state;
@@ -173,7 +173,7 @@ fn a_precreased_flat_sheet_folded_in_half_lands_without_a_chooser() {
             .unwrap())
         .state;
     }
-    assert_eq!(bridge.state(state).unwrap().faces().len(), 80);
+    assert_eq!(bridge.flat_state(state).unwrap().faces().len(), 80);
     for (direction, moving) in [("mountain", [0.9, 0.1]), ("valley", [0.1, 0.9])] {
         let half = op(
             json!({"kind":direction,"line":{"via":"free","through":[[0.,0.],[1.,1.]]},

@@ -84,7 +84,10 @@ export function sendToEditPrimary(t: TFunction, source?: SendToEditSource): Send
     title:
       typeof source === 'object'
         ? source.title
-        : t('common:toolbar.sendToEditTooltip', "Send this design's crease pattern to the Edit canvas"),
+        : t(
+            'common:toolbar.sendToEditTooltip',
+            "Send this design's crease pattern to the Edit canvas"
+          ),
     includeCircles: false,
   };
 }

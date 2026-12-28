@@ -19,10 +19,10 @@
  */
 import type { TFunction } from 'i18next';
 import type { FoldShortcutId as RegistryFoldShortcutId } from '../../keyboard/shortcuts';
-import { axiomPhrase, type FoldAxiom } from '../../lib/foldSentences';
 import type { TurnKind } from '../../lib/steps/turn';
 import { turnCardWords } from '../../lib/steps/turnWords';
 import type { FoldVertexOpKind } from '../document/foldSequenceDocument';
+import { lineModeLabel, type FoldLineModeId } from './foldLineModes';
 import { FOLD_ROTATION_DEFAULT } from './rotate/rotateTool';
 import { locatesWithLineModes, type FoldVertexLines } from './vertex/vertexInputs';
 
@@ -38,7 +38,12 @@ export const FOLD_KINDS: readonly FoldKind[] = ['valley', 'mountain', 'precrease
  */
 export type FoldVertexToolId = FoldVertexOpKind;
 
-export const FOLD_VERTEX_TOOLS: readonly FoldVertexToolId[] = ['squash', 'petal', 'rabbit-ear', 'swivel'];
+export const FOLD_VERTEX_TOOLS: readonly FoldVertexToolId[] = [
+  'squash',
+  'petal',
+  'rabbit-ear',
+  'swivel',
+];
 
 export function isVertexTool(id: FoldToolId): id is FoldVertexToolId {
   return (FOLD_VERTEX_TOOLS as readonly string[]).includes(id);
@@ -62,6 +67,10 @@ export type FoldToolId =
   | FoldSinkToolId
   // The model turned round, by a preset or an exact angle (`tools/rotate`).
   | 'rotate'
+  // The layer order chosen again in the Layer order dialog, with no new crease (`fold/order`).
+  | 'adjust-order'
+  // The model collapsed along creases it already has, their letters set (`fold/creaseCollapse`).
+  | 'collapse'
   | FoldSequenceToolId;
 
 /**
@@ -81,10 +90,13 @@ export function isSequenceTool(id: FoldToolId): id is FoldSequenceToolId {
 
 /**
  * The tools held for one step and put down once it is added, the tool they
- * were taken up from back in hand: Rotate, and the sequence tools.
+ * were taken up from back in hand: Rotate, Adjust order, Collapse, and the
+ * sequence tools.
  */
-export function isOneStepTool(id: FoldToolId): id is 'rotate' | FoldSequenceToolId {
-  return id === 'rotate' || isSequenceTool(id);
+export function isOneStepTool(
+  id: FoldToolId
+): id is 'rotate' | 'adjust-order' | 'collapse' | FoldSequenceToolId {
+  return id === 'rotate' || id === 'adjust-order' || id === 'collapse' || isSequenceTool(id);
 }
 
 /** The compound folds along a located line that are tools of their own, beside inside reverse. */
@@ -98,7 +110,14 @@ export function isFoldKind(id: FoldToolId): id is FoldKind {
 export type FoldLineToolId = FoldKind | 'inside-reverse' | FoldCompoundLineToolId | FoldSinkToolId;
 
 export function isLineTool(id: FoldToolId): id is FoldLineToolId {
-  return isFoldKind(id) || id === 'inside-reverse' || id === 'crimp' || id === 'pleat' || id === 'tuck' || isSinkTool(id);
+  return (
+    isFoldKind(id) ||
+    id === 'inside-reverse' ||
+    id === 'crimp' ||
+    id === 'pleat' ||
+    id === 'tuck' ||
+    isSinkTool(id)
+  );
 }
 
 /**
@@ -170,57 +189,14 @@ export function foldTuckLabel(t: TFunction, direction: 'valley' | 'mountain'): s
     : t('panels:fold.words.tuckMountain', 'Mountain fold and tuck');
 }
 
-/** How a fold's line is located: an axiom, a line drawn freely, or a crease already there (D3 "existing crease"). */
-export type FoldLineModeId =
-  | 'axiom-1'
-  | 'axiom-2'
-  | 'axiom-3'
-  | 'axiom-4'
-  | 'axiom-5'
-  | 'axiom-6'
-  | 'axiom-7'
-  | 'free'
-  | 'crease';
-
-/** The line modes in the order every surface lists them (plan D14). */
-export const FOLD_LINE_MODES: readonly FoldLineModeId[] = [
-  'axiom-1',
-  'axiom-2',
-  'axiom-3',
-  'axiom-4',
-  'axiom-5',
-  'axiom-6',
-  'axiom-7',
-  'free',
-  'crease',
-];
-
-export function isFoldLineMode(value: string): value is FoldLineModeId {
-  return (FOLD_LINE_MODES as readonly string[]).includes(value);
-}
-
-/** The axiom a line mode is, or null for a free line and an existing crease. */
-export function lineModeAxiom(mode: FoldLineModeId): FoldAxiom | null {
-  switch (mode) {
-    case 'axiom-1':
-      return 1;
-    case 'axiom-2':
-      return 2;
-    case 'axiom-3':
-      return 3;
-    case 'axiom-4':
-      return 4;
-    case 'axiom-5':
-      return 5;
-    case 'axiom-6':
-      return 6;
-    case 'axiom-7':
-      return 7;
-    case 'free':
-    case 'crease':
-      return null;
-  }
-}
+export {
+  FOLD_LINE_MODES,
+  isFoldLineMode,
+  lineModeAxiom,
+  lineModeDescription,
+  lineModeLabel,
+  type FoldLineModeId,
+} from './foldLineModes';
 
 /**
  * A step of its own that turns the whole model (lib/steps' turn type), done
@@ -267,6 +243,10 @@ export const FOLD_TOOL_SHORTCUTS: Readonly<Partial<Record<FoldToolId, FoldShortc
   unsink: 'fold.toolUnsink',
   // Rotate, on R as the rotation was when it was done at once.
   rotate: 'fold.rotate',
+  // Adjust order, on Shift+T beside Turn over: the other model step that folds nothing.
+  'adjust-order': 'fold.toolAdjustOrder',
+  // Collapse, on Shift+D beside Precrease (D): the precreases folded together.
+  collapse: 'fold.toolCollapse',
   // The sequence tools, on Shift+E and Shift+R.
   'unfold-to': 'fold.toolUnfoldTo',
   repeat: 'fold.toolRepeat',
@@ -294,10 +274,42 @@ export type FoldReadOnlyReason = 'newer' | 'locked';
 export function foldReadOnlyReason(t: TFunction, reason: FoldReadOnlyReason): string {
   switch (reason) {
     case 'newer':
-      return t('tools:fold.readOnly.newer', 'This sequence is from a newer Ori Studio, so it opens read-only.');
+      return t(
+        'tools:fold.readOnly.newer',
+        'This sequence is from a newer Ori Studio, so it opens read-only.'
+      );
     case 'locked':
-      return t('tools:fold.readOnly.locked', 'This step is from a newer Ori Studio, so nothing can be folded from it.');
+      return t(
+        'tools:fold.readOnly.locked',
+        'This step is from a newer Ori Studio, so nothing can be folded from it.'
+      );
   }
+}
+
+/**
+ * The engine resolves the compound tools on standing paper. They work
+ * in the plane fixed by the first material pick. The line modes and Turn
+ * over also work there through their own controls.
+ */
+export function worksOnPlacedState(id: FoldToolId): boolean {
+  return id !== 'adjust-order' && id !== 'collapse';
+}
+
+/** Why a tool cannot be used on a 3D state: the words the rail and a key say it in. */
+function foldPlacedToolReason(t: TFunction): string {
+  return t(
+    'tools:fold.placed.unavailable',
+    'Needs flat paper. Fold or unfold every flap until the model lies flat.'
+  );
+}
+
+/**
+ * Why `id` cannot be taken in hand on the state on screen, for being 3D (D6);
+ * null while it can. What `selectTool` and the rail both ask, so a key to a
+ * greyed tool does nothing and says why.
+ */
+export function foldToolPlacedBlock(t: TFunction, id: FoldToolId, placed: boolean): string | null {
+  return placed && !worksOnPlacedState(id) ? foldPlacedToolReason(t) : null;
 }
 
 export function foldToolLabel(t: TFunction, id: FoldToolId): string {
@@ -337,6 +349,11 @@ export function foldToolLabel(t: TFunction, id: FoldToolId): string {
     case 'rotate':
       // The turn's own word, so the tool, its step and the Diagram it is linked to name it alike.
       return turnCardWords({ kind: 'rotate', rotate: FOLD_ROTATION_DEFAULT }, t).title;
+    // By its step's name, so the tool and the step it adds are named alike.
+    case 'adjust-order':
+      return t('panels:fold.words.adjustOrder', 'Adjust order');
+    case 'collapse':
+      return t('panels:fold.words.collapse', 'Collapse');
     // The sequence tools by their steps' names, so a tool and the step it adds are named alike.
     case 'unfold-to':
       return t('panels:fold.return.label', 'Unfold to step');
@@ -350,43 +367,89 @@ export function foldToolLabel(t: TFunction, id: FoldToolId): string {
 export function foldToolDescription(t: TFunction, id: FoldToolId): string {
   switch (id) {
     case 'valley':
-      return t('tools:fold.tool.valleyHelp', 'Fold the moving side toward you, so it lands on top.');
+      return t(
+        'tools:fold.tool.valleyHelp',
+        'Fold the moving side toward you, so it lands on top.'
+      );
     case 'mountain':
-      return t('tools:fold.tool.mountainHelp', 'Fold the moving side away from you, so it lands underneath.');
+      return t(
+        'tools:fold.tool.mountainHelp',
+        'Fold the moving side away from you, so it lands underneath.'
+      );
     case 'precrease':
       return t('tools:fold.tool.precreaseHelp', 'Fold and unfold, leaving a crease to use later.');
     case 'inside-reverse':
-      return t('tools:fold.tool.reverseHelp', 'Reverse a flap inside itself or wrap it around the outside, reversing its spine.');
+      return t(
+        'tools:fold.tool.reverseHelp',
+        'Reverse a flap inside itself or wrap it around the outside, reversing its spine.'
+      );
     case 'pleat':
-      return t('tools:fold.tool.pleatHelp', 'Make a pleat: locate the mountain line, then the valley line.');
+      return t(
+        'tools:fold.tool.pleatHelp',
+        'Make a pleat: locate the mountain line, then the valley line.'
+      );
     case 'crimp':
-      return t('tools:fold.tool.crimpHelp', 'Fold a flap in along one line and back out along a second, so its end turns.');
+      return t(
+        'tools:fold.tool.crimpHelp',
+        'Fold a flap in along one line and back out along a second, so its end turns.'
+      );
     case 'tuck':
-      return t('tools:fold.tool.tuckHelp', 'Fold a flap and slide it under, or over, a layer that stays.');
+      return t(
+        'tools:fold.tool.tuckHelp',
+        'Fold a flap and slide it under, or over, a layer that stays.'
+      );
     // The vertex folds.
     case 'squash':
-      return t('tools:fold.vertex.help.squash', 'Open a two-layer flap and press it flat, its spine onto its hinge.');
+      return t(
+        'tools:fold.vertex.help.squash',
+        'Open a two-layer flap and press it flat, its spine onto its hinge.'
+      );
     case 'petal':
       return t(
         'tools:fold.vertex.help.petalHinge',
         'Lift a flap’s lower point along a hinge while its sides fold in along two kite creases.'
       );
     case 'rabbit-ear':
-      return t('tools:fold.vertex.help.rabbitEar', 'Fold a triangle’s corners in along their bisectors, so a point stands up.');
+      return t(
+        'tools:fold.vertex.help.rabbitEar',
+        'Fold a triangle’s corners in along their bisectors, so a point stands up.'
+      );
     case 'swivel':
-      return t('tools:fold.vertex.help.swivelEdge', 'Swivel an edge onto a line, pivoting at a point.');
+      return t(
+        'tools:fold.vertex.help.swivelEdge',
+        'Swivel an edge onto a line, pivoting at a point.'
+      );
     case 'divide-line':
-      return t('tools:fold.tool.divideLineHelp', 'Mark points that divide an edge or a crease into equal parts.');
+      return t(
+        'tools:fold.tool.divideLineHelp',
+        'Mark points that divide an edge or a crease into equal parts.'
+      );
     case 'open-sink':
-      return t('tools:fold.tool.openSinkHelp', 'Push a closed point’s tip in, turning every layer of it inside out.');
+      return t(
+        'tools:fold.tool.openSinkHelp',
+        'Push a closed point’s tip in, turning every layer of it inside out.'
+      );
     case 'closed-sink':
-      return t('tools:fold.tool.closedSinkHelp', 'Push a closed point’s tip into a pocket, its layers kept together.');
+      return t(
+        'tools:fold.tool.closedSinkHelp',
+        'Push a closed point’s tip into a pocket, its layers kept together.'
+      );
     case 'unsink':
       return t('tools:fold.tool.unsinkHelp', 'Pull a sunk point’s tip back out.');
     case 'rotate':
       return t(
         'tools:fold.tool.rotateHelp',
         'Turn the model round by a part of a turn or an exact angle, previewed, then applied as a step of its own.'
+      );
+    case 'adjust-order':
+      return t(
+        'tools:fold.tool.adjustOrderHelp',
+        'Change which layers lie in front, with no new crease.'
+      );
+    case 'collapse':
+      return t(
+        'tools:fold.tool.collapseHelp',
+        'Fold along creases it has or new ones you draw: set each to valley, mountain or auxiliary.'
       );
     case 'unfold-to':
       return t(
@@ -398,41 +461,6 @@ export function foldToolDescription(t: TFunction, id: FoldToolId): string {
         'tools:fold.tool.repeatAxisHelp',
         'Fold a range of steps again across a symmetry axis, on the other side or behind, previewed, then added as a step.'
       );
-  }
-}
-
-export function lineModeLabel(t: TFunction, mode: FoldLineModeId): string {
-  const axiom = lineModeAxiom(mode);
-  if (axiom !== null) {
-    return t('tools:fold.line.axiom', 'Axiom {{number}}: {{phrase}}', { number: axiom, phrase: axiomPhrase(t, axiom) });
-  }
-  return mode === 'free' ? t('tools:fold.line.free', 'Free line') : t('tools:fold.line.crease', 'Existing crease');
-}
-
-/** What a line mode locates, in a line: the rail's tooltip and the phone sheet's row. */
-export function lineModeDescription(t: TFunction, mode: FoldLineModeId): string {
-  switch (mode) {
-    case 'axiom-1':
-      return t('tools:fold.line.axiom1Help', 'The line through two points.');
-    case 'axiom-2':
-      return t('tools:fold.line.axiom2Help', 'The line that folds one point onto another.');
-    case 'axiom-3':
-      return t('tools:fold.line.axiom3Help', 'The line that folds one edge or crease onto another.');
-    case 'axiom-4':
-      return t('tools:fold.line.axiom4Help', 'The line through a point, perpendicular to an edge or crease.');
-    case 'axiom-5':
-      return t('tools:fold.line.axiom5Help', 'The line through a pivot that folds a point onto an edge or crease.');
-    case 'axiom-6':
-      return t('tools:fold.line.axiom6Help', 'The line that folds two points onto two edges or creases at once.');
-    case 'axiom-7':
-      return t(
-        'tools:fold.line.axiom7Help',
-        'The line that folds a point onto an edge or crease, perpendicular to another.'
-      );
-    case 'free':
-      return t('tools:fold.line.freeHelp', 'A line drawn anywhere, with no reference.');
-    case 'crease':
-      return t('tools:fold.line.creaseHelp', 'A crease or folded edge already there: refold a precrease, or unfold a flap.');
   }
 }
 
@@ -450,8 +478,14 @@ export function lineModeSteps(t: TFunction, mode: FoldLineModeId, coarse = false
     ? t('tools:fold.steps.landOnLineTouch', 'Tap the edge or crease it should land on.')
     : t('tools:fold.steps.landOnLine', 'Click the edge or crease it should land on.');
   const perpendicularTo = coarse
-    ? t('tools:fold.steps.perpendicularToTouch', 'Tap the edge or crease the fold is perpendicular to.')
-    : t('tools:fold.steps.perpendicularTo', 'Click the edge or crease the fold is perpendicular to.');
+    ? t(
+        'tools:fold.steps.perpendicularToTouch',
+        'Tap the edge or crease the fold is perpendicular to.'
+      )
+    : t(
+        'tools:fold.steps.perpendicularTo',
+        'Click the edge or crease the fold is perpendicular to.'
+      );
   switch (mode) {
     case 'axiom-1':
       return coarse
@@ -501,13 +535,19 @@ export function lineModeSteps(t: TFunction, mode: FoldLineModeId, coarse = false
             t('tools:fold.steps.axiom6FirstPointTouch', 'Tap the first point to move.'),
             landOnLine,
             t('tools:fold.steps.axiom6SecondPointTouch', 'Tap the second point to move.'),
-            t('tools:fold.steps.axiom6SecondLineTouch', 'Tap the edge or crease that one should land on.'),
+            t(
+              'tools:fold.steps.axiom6SecondLineTouch',
+              'Tap the edge or crease that one should land on.'
+            ),
           ]
         : [
             t('tools:fold.steps.axiom6FirstPoint', 'Click the first point to move.'),
             landOnLine,
             t('tools:fold.steps.axiom6SecondPoint', 'Click the second point to move.'),
-            t('tools:fold.steps.axiom6SecondLine', 'Click the edge or crease that one should land on.'),
+            t(
+              'tools:fold.steps.axiom6SecondLine',
+              'Click the edge or crease that one should land on.'
+            ),
           ];
     case 'axiom-7':
       return [pointToMove, landOnLine, perpendicularTo];
@@ -528,8 +568,10 @@ export function lineModeSteps(t: TFunction, mode: FoldLineModeId, coarse = false
 }
 
 /** A drawn line's second step, every tool's: where it ends. */
-function freeEnd(t: TFunction, coarse: boolean): string {
-  return coarse ? t('tools:fold.steps.freeEndTouch', 'Tap where it ends.') : t('tools:fold.steps.freeEnd', 'Click where it ends.');
+export function freeEnd(t: TFunction, coarse: boolean): string {
+  return coarse
+    ? t('tools:fold.steps.freeEndTouch', 'Tap where it ends.')
+    : t('tools:fold.steps.freeEnd', 'Click where it ends.');
 }
 
 /** A crimp's second line mode, as its control names it. */
@@ -547,15 +589,27 @@ export function crimpFirstLineSteps(t: TFunction, mode: FoldLineModeId, coarse =
     case 'free':
       return [
         coarse
-          ? t('tools:fold.steps.crimpFirstStartTouch', 'Tap where the first line starts, nearer the body: where the flap turns in.')
-          : t('tools:fold.steps.crimpFirstStart', 'Click where the first line starts, nearer the body: where the flap turns in.'),
+          ? t(
+              'tools:fold.steps.crimpFirstStartTouch',
+              'Tap where the first line starts, nearer the body: where the flap turns in.'
+            )
+          : t(
+              'tools:fold.steps.crimpFirstStart',
+              'Click where the first line starts, nearer the body: where the flap turns in.'
+            ),
         freeEnd(t, coarse),
       ];
     case 'crease':
       return [
         coarse
-          ? t('tools:fold.steps.crimpFirstCreaseTouch', 'Tap the crease or folded edge where the flap turns in.')
-          : t('tools:fold.steps.crimpFirstCrease', 'Click the crease or folded edge where the flap turns in.'),
+          ? t(
+              'tools:fold.steps.crimpFirstCreaseTouch',
+              'Tap the crease or folded edge where the flap turns in.'
+            )
+          : t(
+              'tools:fold.steps.crimpFirstCrease',
+              'Click the crease or folded edge where the flap turns in.'
+            ),
       ];
     default:
       return lineModeSteps(t, mode, coarse);
@@ -563,7 +617,11 @@ export function crimpFirstLineSteps(t: TFunction, mode: FoldLineModeId, coarse =
 }
 
 /** The clicks that locate a crimp's second line, after its first line's: one step each. */
-export function secondLineSteps(t: TFunction, mode: FoldSecondLineModeId, coarse = false): string[] {
+export function secondLineSteps(
+  t: TFunction,
+  mode: FoldSecondLineModeId,
+  coarse = false
+): string[] {
   switch (mode) {
     case 'free':
       return [
@@ -581,8 +639,14 @@ export function secondLineSteps(t: TFunction, mode: FoldSecondLineModeId, coarse
     case 'crease':
       return [
         coarse
-          ? t('tools:fold.steps.crimpSecondCreaseTouch', 'Tap the crease or folded edge beyond the first line where the flap turns back out.')
-          : t('tools:fold.steps.crimpSecondCrease', 'Click the crease or folded edge beyond the first line where the flap turns back out.'),
+          ? t(
+              'tools:fold.steps.crimpSecondCreaseTouch',
+              'Tap the crease or folded edge beyond the first line where the flap turns back out.'
+            )
+          : t(
+              'tools:fold.steps.crimpSecondCrease',
+              'Click the crease or folded edge beyond the first line where the flap turns back out.'
+            ),
       ];
     default:
       return lineModeSteps(t, mode, coarse);
@@ -597,6 +661,9 @@ export function foldModelVerbLabel(t: TFunction, id: FoldModelVerbId): string {
 export function foldModelVerbDescription(t: TFunction, id: FoldModelVerbId): string {
   switch (id) {
     case 'turn-over':
-      return t('tools:fold.verb.turnOverHelp', 'Turn the model over, side to side, as a step of its own.');
+      return t(
+        'tools:fold.verb.turnOverHelp',
+        'Turn the model over, side to side, as a step of its own.'
+      );
   }
 }

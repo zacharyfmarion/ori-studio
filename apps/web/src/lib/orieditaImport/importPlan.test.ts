@@ -178,9 +178,9 @@ describe('actions that must never receive a chord', () => {
     // `lengthenCrease2Action` targets the non-host half of the merged Extend
     // Line tool: hidden because it has no button of its own, but arming it
     // lights up the host's button.
-    expect(outcomeOf(plan({ lengthenCrease2Action: 'pressed INSERT' }), 'lengthenCrease2Action')).toBe(
-      'apply:insert'
-    );
+    expect(
+      outcomeOf(plan({ lengthenCrease2Action: 'pressed INSERT' }), 'lengthenCrease2Action')
+    ).toBe('apply:insert');
   });
 
   it('allows the fold stub the shortcut executor routes to the real fold', () => {
@@ -279,12 +279,12 @@ describe('chord-level rejections', () => {
     // rather than being dropped. What this case is really pinning is the
     // absence of `menu-accelerator-unsupported`, which is why the assertion
     // names the reason it must not be.
-    expect(outcomeOf(plan({ creasePatternZoomInAction: 'pressed HOME' }), 'creasePatternZoomInAction')).toBe(
-      'apply:home'
-    );
-    expect(outcomeOf(plan({ creasePatternZoomInAction: 'pressed INSERT' }), 'creasePatternZoomInAction')).toBe(
-      'apply:insert'
-    );
+    expect(
+      outcomeOf(plan({ creasePatternZoomInAction: 'pressed HOME' }), 'creasePatternZoomInAction')
+    ).toBe('apply:home');
+    expect(
+      outcomeOf(plan({ creasePatternZoomInAction: 'pressed INSERT' }), 'creasePatternZoomInAction')
+    ).toBe('apply:insert');
   });
 });
 
@@ -315,9 +315,9 @@ describe('replacing a multi-chord binding', () => {
       { creasePatternZoomInAction: 'pressed INSERT' },
       { currentOverrides: { 'viewport.zoomIn': [{ key: '9' }] } }
     );
-    expect(rowFor(built, 'creasePatternZoomInAction').detail.replacedChords.map(keyChordId)).toEqual([
-      '9',
-    ]);
+    expect(
+      rowFor(built, 'creasePatternZoomInAction').detail.replacedChords.map(keyChordId)
+    ).toEqual(['9']);
   });
 });
 
@@ -542,7 +542,9 @@ describe('a realistic archive', () => {
     expect(Object.keys(built.overrides).sort()).toEqual([...new Set(changing)].sort());
     // And nothing written is ever a no-op.
     expect(
-      built.rows.some((row) => row.detail.alreadyMatches && row.shortcutId && row.shortcutId in built.overrides)
+      built.rows.some(
+        (row) => row.detail.alreadyMatches && row.shortcutId && row.shortcutId in built.overrides
+      )
     ).toBe(false);
   });
 });
@@ -711,7 +713,14 @@ describe('an approval that cannot be made to work removes nothing', () => {
  * away for nobody.
  */
 describe('every eviction has a surviving taker', () => {
-  const cases: Array<[name: string, entries: Record<string, string | null>, overrides: ShortcutOverrides, allow: ShortcutActionId[]]> = [
+  const cases: Array<
+    [
+      name: string,
+      entries: Record<string, string | null>,
+      overrides: ShortcutOverrides,
+      allow: ShortcutActionId[],
+    ]
+  > = [
     ['the line-type chain', LINE_TYPE_MIGRATION, {}, ['cp.action.symmetric-draw']],
     [
       'a blocker with Undo behind it',
@@ -758,16 +767,28 @@ describe('every eviction has a surviving taker', () => {
  * for one, since the dialog is not the only thing that can call this.
  */
 describe('blockers that are never offered', () => {
-  const cases: Array<[name: string, entries: Record<string, string | null>, action: string, id: ShortcutActionId]> = [
+  const cases: Array<
+    [name: string, entries: Record<string, string | null>, action: string, id: ShortcutActionId]
+  > = [
     // A declining viewport binding is deliberately absent: it no longer blocks a
     // row at all, so there is nothing here to withhold an offer from. That case
     // now lives in `shadowing` above, as an applied row.
     //
     // Undo merges its overrides with the defaults, so the `null` would not take.
-    ['undo, which cannot honour a null override', { colRedAction: 'ctrl pressed Z' }, 'colRedAction', 'cp.action.line-type.mountain'],
+    [
+      'undo, which cannot honour a null override',
+      { colRedAction: 'ctrl pressed Z' },
+      'colRedAction',
+      'cp.action.line-type.mountain',
+    ],
     // `cp.deleteExtraVertices` and `cp.action.delete-extra-vertices` both carry
     // `v_del_allAction` and run the same sweep.
-    ['the same verb under another id', { v_del_allAction: 'ctrl shift pressed V' }, 'v_del_allAction', 'cp.deleteExtraVertices'],
+    [
+      'the same verb under another id',
+      { v_del_allAction: 'ctrl shift pressed V' },
+      'v_del_allAction',
+      'cp.deleteExtraVertices',
+    ],
   ];
 
   it.each(cases)('%s', (_name, entries, action, id) => {
@@ -798,9 +819,12 @@ describe('an approval buys one removal, and only when that is enough', () => {
     const offer = plan({ symmetricDrawAction: 'pressed R' }).rows[0].detail.evictionOffer;
     expect(offer?.evictedId).toBe('cp.action.draw-crease-angle-restricted5');
 
-    const approved = plan({ symmetricDrawAction: 'pressed R' }, {
-      allowEvictionFor: ['cp.action.symmetric-draw'],
-    });
+    const approved = plan(
+      { symmetricDrawAction: 'pressed R' },
+      {
+        allowEvictionFor: ['cp.action.symmetric-draw'],
+      }
+    );
     expect(approved.evictions.map((eviction) => eviction.evictedId)).toEqual([
       'cp.action.draw-crease-angle-restricted5',
     ]);

@@ -2,6 +2,7 @@
   "actions": {
     "undo": "실행 취소"
   },
+  "back": "뒤로",
   "cancel": "취소",
   "capability": {
     "absorbAllStrainIntoLengths": "모든 장력을 모서리 길이로 흡수",
@@ -75,11 +76,13 @@
     "copyDiagramAnnotationFirst": "붙여넣기 전에 주석을 복사하세요",
     "copySelectedCpLines": "선택한 전개도 선 복사",
     "copySelectedDiagramAnnotation": "선택한 주석 복사",
+    "copySelectedDiagramAnnotations": "선택한 주석 모두 복사",
     "copySelectedTreeParts": "선택한 트리 부분 복사",
     "copyTreePartsBeforePasting": "붙여넣기 전에 트리 부분을 복사하세요",
     "creasePatternBuildRunning": "전개도 생성이 실행 중입니다",
     "cut": "잘라내기",
     "cutSelectedDiagramAnnotation": "선택한 주석 잘라내기",
+    "cutSelectedDiagramAnnotations": "선택한 주석 모두 잘라내기",
     "cutSelectedTreeParts": "선택한 트리 부분 잘라내기",
     "deleteExtraVertices": "불필요한 정점 삭제",
     "deleteExtraVerticesIgnoreType": "불필요한 정점 삭제(유형 무시)",
@@ -90,8 +93,10 @@
     "deleteSelectedCpLinesLabel": "선택한 CP 선 삭제",
     "deleteSelectedCpPoints": "선택한 전개도 점 삭제",
     "deleteSelectedDiagramAnnotation": "선택한 주석 삭제",
+    "deleteSelectedDiagramAnnotations": "선택한 주석 모두 삭제",
     "deleteSelectedDiagramNode": "선택한 노드 삭제",
     "deleteSelectedDiagramStep": "선택한 단계 삭제",
+    "deleteSelectedDiagramSteps": "선택한 단계 모두 삭제",
     "deleteSelectedLineType": "선택한 선 종류 삭제...",
     "deleteSelectedTreeParts": "선택한 트리 부분 삭제",
     "deselectAll": "모두 선택 해제",
@@ -111,7 +116,9 @@
     "exportCreasePatternPng": "전개도 PNG 내보내기",
     "exportCreasePatternSvg": "전개도 SVG 내보내기",
     "exportDiagram": "도해 내보내기...",
-    "exportDiagramHint": "도해를 PDF, 하나의 SVG 또는 단계별 파일로 내보내기",
+    "exportDiagramHint": "도해를 PDF, 하나의 SVG, 단계별 파일 또는 동영상으로 내보내기",
+    "exportDiagramVideo": "도해 동영상 내보내기...",
+    "exportDiagramVideoHint": "도해를 단계별로 차례차례 보여 주는 MP4 동영상으로 내보내기",
     "exportEditableCpAsCp": "편집 가능한 전개도를 CP로 내보내기",
     "exportEditableCpAsOrh": "편집 가능한 전개도를 레거시 Oriedita/Orihime ORH 문서로 내보내기",
     "exportEditableCpAsOri": "편집 가능한 전개도를 Oriedita ORI 문서로 내보내기",
@@ -138,16 +145,20 @@
     "flipVertical": "상하 뒤집기",
     "fold": "접기",
     "foldDeleteStep": "단계 삭제",
+    "foldDrawPattern": "패턴 그리기...",
+    "foldExport": "시퀀스 내보내기...",
     "foldExportFold": "FOLD 내보내기...",
     "foldExportFoldHint": "표시된 단계를 단계마다 프레임 하나씩 FOLD 파일 하나로 내보내기",
+    "foldExportHint": "표시된 단계를 동영상, 단계별 그림 또는 FOLD 파일 하나로 내보내기",
     "foldExportStep": "이 단계 내보내기...",
     "foldExportStepHint": "화면의 단계 전개도를 SVG 또는 PNG로 내보내기",
     "foldExportSteps": "단계 내보내기...",
     "foldExportStepsHint": "각 단계의 전개도를 ZIP 하나로 내보내기",
+    "foldExportVideo": "동영상 내보내기...",
+    "foldExportVideoHint": "표시된 단계를 종이가 접히는 과정을 담은 MP4 동영상으로 내보내기",
     "foldGoToStep": "내보낼 단계로 이동하세요",
     "foldImportCp": "CP 가져오기...",
     "foldImportCpHint": "종이를 전개도대로 접는 단계 추가",
-    "foldImportPolygon": "CP를 가져오려면 정사각형이나 직사각형 종이가 필요합니다.",
     "foldImportSampleHint": "종이를 예제 전개도대로 접는 단계 추가",
     "foldMountain": "산접기",
     "foldNoStartingFigure": "먼저 편집에서 전개도를 평평하게 접으세요",
@@ -223,6 +234,7 @@
     "paste": "붙여넣기",
     "pasteCopiedCpLines": "복사한 전개도 선 붙여넣기",
     "pasteCopiedDiagramAnnotation": "복사한 주석 붙여넣기",
+    "pasteCopiedDiagramAnnotations": "복사한 주석 모두 붙여넣기",
     "pasteCopiedTreeParts": "복사한 트리 부분 붙여넣기",
     "perturbAllNodes": "모든 노드 섭동",
     "perturbAllNodesReason": "모든 노드 섭동",
@@ -241,6 +253,7 @@
     "redoNextDiagramEdit": "다음 도해 편집 다시 실행",
     "redoNextFoldEdit": "접기 순서의 다음 변경 다시 실행",
     "redoNextTreeEdit": "다음 트리 편집 다시 실행",
+    "redoToolEdit": "사용 중인 도구로 한 다음 변경 다시 실행",
     "references": "참조",
     "relieveAllStrain": "모든 장력 완화",
     "relieveStrain": "장력 완화",
@@ -264,6 +277,8 @@
     "rotateSelectedCpLinesRight": "선택한 전개도 선 오른쪽으로 회전",
     "save": "저장",
     "saveAs": "다른 이름으로 저장...",
+    "saveCopy": "복사본 저장...",
+    "saveCopyToNewFile": "복사본을 새 파일로 저장하고 현재 파일에서 계속 작업",
     "saveEditableCpAsNewProject": "편집 가능한 전개도를 새 Ori Studio 프로젝트로 저장",
     "saveEditableCpAsProject": "편집 가능한 전개도를 Ori Studio 프로젝트로 저장",
     "saveProject": "Ori Studio 프로젝트 저장",
@@ -271,6 +286,11 @@
     "scaleEdgeLengths": "모서리 길이 배율 조정...",
     "scaleSelectedEdgeLengths": "선택한 모서리 길이 배율 조정",
     "selectAll": "모두 선택",
+    "selectAllDiagramAnnotations": "이 단계의 주석 모두 선택",
+    "selectAllDiagramSteps": "모든 단계와 뒤집기·회전 선택",
+    "selectAllInStepsView": "모두 선택은 단계 보기와 주석에서 사용할 수 있습니다",
+    "selectAllNoDiagramAnnotations": "먼저 이 단계에 그려 넣으세요",
+    "selectAllNoDiagramSteps": "먼저 도해에 단계를 추가하세요",
     "selectByIndex": "인덱스로 선택...",
     "selectCirclesOrAuxLinesFirst": "먼저 하나 이상의 원 또는 보조선을 선택하세요",
     "selectCorridorFacets": "통로 면 선택",
@@ -309,6 +329,7 @@
     "takeRotate": "회전 도구를 듭니다. 모델을 회전의 일부나 정확한 각도만큼 돌리며, 별도의 단계로 추가됩니다",
     "toggleMountainValley": "산/골 전환",
     "toggleSelectedMountainValleyLines": "선택한 산/골 선 전환",
+    "toolHeld": "먼저 사용 중인 도구를 완료하거나 취소하세요",
     "treeEditsRequireTree": "트리 편집에는 트리 문서가 필요합니다",
     "treeMaker4ExportRequiresTree": "TreeMaker 4 내보내기에는 트리 문서가 필요합니다",
     "treeMaker5ExportRequiresTree": "TreeMaker 5 내보내기에는 트리 문서가 필요합니다",
@@ -317,7 +338,8 @@
     "undoLastCpEdit": "마지막 전개도 편집 실행 취소",
     "undoLastDiagramEdit": "마지막 도해 편집 실행 취소",
     "undoLastFoldEdit": "접기 순서의 마지막 변경 실행 취소",
-    "undoLastTreeEdit": "마지막 트리 편집 실행 취소"
+    "undoLastTreeEdit": "마지막 트리 편집 실행 취소",
+    "undoToolEdit": "사용 중인 도구로 한 마지막 변경 실행 취소"
   },
   "close": "닫기",
   "colorField": {
@@ -347,10 +369,11 @@
     "otherPlatforms": "다른 플랫폼"
   },
   "fieldRow": {
+    "mixed": "혼합",
     "overridden": "재정의됨"
   },
   "fileDrop": {
-    "importCreasePattern": "전개도를 끌어다 놓아 가져오기",
+    "importCreasePattern": "전개도를 끌어다 놓아 가져오기 (여러 개 가능)",
     "open": "놓아서 열기",
     "openOrImport": "놓아서 열거나 가져오기"
   },
@@ -384,7 +407,8 @@
     "increase": "{{label}} 늘리기"
   },
   "startFigure": {
-    "credit": "디자인: <2>Brandon Wong</2>"
+    "designedBy": "디자인: <0>{{designer}}</0>",
+    "diagram": "{{site}}에서 도해 받기"
   },
   "toolbar": {
     "discord": "Discord 참여하기",

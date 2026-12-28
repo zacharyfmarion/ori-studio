@@ -48,7 +48,12 @@ export function FoldToolsTrigger({ compact = false }: { compact?: boolean }) {
           every sheet is: nothing in the header should cap its stacking or its taps. */}
       {open && (
         <SheetPortal>
-          <FoldToolPickerSheet pickerId={pickerId} groups={groups} close={close} modes={<FoldAltLatchToggle fill />} />
+          <FoldToolPickerSheet
+            pickerId={pickerId}
+            groups={groups}
+            close={close}
+            modes={<FoldAltLatchToggle fill />}
+          />
         </SheetPortal>
       )}
     </>

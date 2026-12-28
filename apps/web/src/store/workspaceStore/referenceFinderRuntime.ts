@@ -203,7 +203,11 @@ export function whileReferenceFinderClientAlive<T>(
  * The one place a client goes away. Order matters: reject what is in flight
  * (so a `terminate()` orphans nothing), then terminate, then announce.
  */
-function loseClient(live: LiveClient, reason: ReferenceFinderLossReason, failure?: WorkerFailure): void {
+function loseClient(
+  live: LiveClient,
+  reason: ReferenceFinderLossReason,
+  failure?: WorkerFailure
+): void {
   if (live.dead) return;
   live.dead = true;
   clientsOf(live.instance).delete(live.key);
@@ -240,7 +244,10 @@ function scheduleIdleTeardown(live: LiveClient): void {
 }
 
 /** Run `fn` against the worker with a timeout that starts now, tracking it for loss. */
-function dispatch<T>(live: LiveClient, fn: (remote: Remote<ReferenceFinderWorkerApi>) => Promise<T>): Promise<T> {
+function dispatch<T>(
+  live: LiveClient,
+  fn: (remote: Remote<ReferenceFinderWorkerApi>) => Promise<T>
+): Promise<T> {
   if (live.dead) {
     return Promise.reject(
       lostError({ instance: live.instance, key: live.key, reason: 'released' })
@@ -274,7 +281,10 @@ function dispatch<T>(live: LiveClient, fn: (remote: Remote<ReferenceFinderWorker
 }
 
 /** Serialise `fn` behind every earlier call on this client; the timeout starts at dispatch. */
-function call<T>(live: LiveClient, fn: (remote: Remote<ReferenceFinderWorkerApi>) => Promise<T>): Promise<T> {
+function call<T>(
+  live: LiveClient,
+  fn: (remote: Remote<ReferenceFinderWorkerApi>) => Promise<T>
+): Promise<T> {
   touch(live);
   live.pending += 1;
   const run = live.queue.then(() => dispatch(live, fn));
@@ -308,7 +318,11 @@ function ensureReady(live: LiveClient): Promise<ReferenceFinderDatabaseInfo> {
   return live.ready;
 }
 
-function spawn(instance: ReferenceFinderInstance, settings: ReferenceFinderDatabaseSettings, key: string): LiveClient {
+function spawn(
+  instance: ReferenceFinderInstance,
+  settings: ReferenceFinderDatabaseSettings,
+  key: string
+): LiveClient {
   const worker = new Worker(new URL('../../workers/referenceFinderWorker.ts', import.meta.url), {
     type: 'module',
   });

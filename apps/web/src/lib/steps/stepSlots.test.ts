@@ -19,8 +19,13 @@ describe('stepSlots', () => {
   });
 
   it('gives a turn at either end no step on that side, and turns side by side the same pair', () => {
-    const slots = stepSlots([turn('first'), step('a'), turn('one'), turn('two'), step('b'), turn('last')], isTurn);
-    expect(slots.flatMap((slot) => (slot.kind === 'turn' ? [[slot.entry.id, slot.between]] : []))).toEqual([
+    const slots = stepSlots(
+      [turn('first'), step('a'), turn('one'), turn('two'), step('b'), turn('last')],
+      isTurn
+    );
+    expect(
+      slots.flatMap((slot) => (slot.kind === 'turn' ? [[slot.entry.id, slot.between]] : []))
+    ).toEqual([
       ['first', { before: null, after: 1 }],
       ['one', { before: 1, after: 2 }],
       ['two', { before: 1, after: 2 }],

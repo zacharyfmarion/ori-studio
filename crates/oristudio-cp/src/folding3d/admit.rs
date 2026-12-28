@@ -8,11 +8,13 @@
 //! questions no shipped check asks: is the arrangement's dual graph connected,
 //! and is the placement path-independent.
 
+use std::f64::consts::SQRT_2;
+
 use crate::checks_spatial::{Indeterminate, Vec3, cross, dispatched_camv_in, dot, norm};
 use crate::fold_graph::FoldGraph;
 use crate::folding3d::placement::{Placement3d, place_faces};
 use crate::folding3d::{Fold3dPlacementError, Fold3dRefusal, Fold3dTolerances};
-use crate::geometry::{LineSegment, Point};
+use crate::geometry::{Epsilon, LineSegment, Point};
 use crate::model::CreasePatternModel;
 
 /// What the admission gate concluded, before any layer ordering runs.
@@ -76,6 +78,10 @@ pub struct Fold3dDiagnostics {
     /// computed over the plane partition rather than over a crude normal
     /// grouping. Renamed from `min_plane_separation` for exactly that reason.
     pub min_face_offset_gap: Option<f64>,
+    /// The closure residuals at the vertices the caller trusted, summed, in
+    /// radians ([`admit_trusting`]): what the loop gap was allowed beyond the
+    /// bar for them. `0.0` when nothing is trusted.
+    pub trusted_residual_radians: f64,
 }
 
 /// A crease pattern admitted for a 3D fold.
@@ -113,6 +119,34 @@ pub fn admit_with(
     starting_face_id: i32,
     tolerances: Fold3dTolerances,
 ) -> Result<Admission, Fold3dPlacementError> {
+    admit_trusting(segments, starting_face_id, tolerances, &[])
+}
+
+/// [`admit_with`], trusting the vertices at `trusted`: a caller that has
+/// already checked them flat by its own rules, and knows the 3D fold leaves
+/// them as they were (Fold's Collapse,
+/// `implementation-plans/fold-collapse-fold-angles.md`, D15).
+///
+/// At a trusted vertex the flat rules are not asked — Oriedita's check refuses
+/// rounding noise a flat landing passed, at a vertex the fold never touched —
+/// and the loop gap is allowed the closure residual it measures there
+/// ([`LoopGap::vertex_residuals`](crate::folding3d::LoopGap)), summed over
+/// the trusted vertices: a rotation that much more, and an offset `√2` times
+/// that much more of the span, the most a rotation that size can move a point
+/// of the paper. Everything else is asked as it always is: the cuts, the
+/// closure at every 3D vertex, the placement and the loop. A point trusts the
+/// vertex within [`Epsilon::UNKNOWN_1EN4`] of it.
+pub fn admit_trusting(
+    segments: &[LineSegment],
+    starting_face_id: i32,
+    tolerances: Fold3dTolerances,
+    trusted: &[Point],
+) -> Result<Admission, Fold3dPlacementError> {
+    let is_trusted = |p: Point| {
+        trusted
+            .iter()
+            .any(|t| t.distance(p) <= Epsilon::UNKNOWN_1EN4)
+    };
     // 1. Flat snap, into our own copy. Snapping a user's 179.9 to 180 in the
     //    document would silently destroy their angle; doing it here is sound
     //    because a half-turn about a line in a plane maps that plane to itself
@@ -147,7 +181,7 @@ pub fn admit_with(
         }
         .into());
     }
-    if let Some(violation) = camv.flat.first() {
+    if let Some(violation) = camv.flat.iter().find(|v| !is_trusted(v.point)) {
         return Err(Fold3dRefusal::FlatFoldability {
             point: violation.point,
             rule: violation.rule,
@@ -225,9 +259,19 @@ pub fn admit_with(
     //    can be given *different* angles, the paper has to tear, and the offset
     //    is a clean zero. See
     //    `an_interrupted_fold_line_cannot_be_folded_two_different_ways`.
+    //
+    //    A trusted vertex adds its own residual to both bars (see
+    //    `admit_trusting`); with none trusted they are the bars as they were.
+    let trusted_residual_radians: f64 = placement
+        .loop_gap
+        .vertex_residuals
+        .iter()
+        .filter(|(p, _)| is_trusted(*p))
+        .map(|(_, residual)| residual)
+        .sum();
     let relative = placement.loop_gap.offset / placement.span;
-    if relative > tolerances.distance_relative
-        || placement.loop_gap.rotation_radians > tolerances.angle_radians
+    if relative > tolerances.distance_relative + SQRT_2 * trusted_residual_radians
+        || placement.loop_gap.rotation_radians > tolerances.angle_radians + trusted_residual_radians
     {
         return Err(Fold3dRefusal::LoopNotClosed {
             worst_edge: placement.loop_gap.worst_edge,
@@ -251,6 +295,7 @@ pub fn admit_with(
             local_crossings,
             separation_bins,
             min_face_offset_gap,
+            trusted_residual_radians,
         },
         placement,
     })

@@ -28,13 +28,18 @@ export interface DiagramCardLinks {
  * Every card's link, bound to the store: how each linked step stands against
  * its pattern, which are being captured, and a Stop for a capture's fold.
  */
-export function useDiagramCardLinks(steps: readonly DiagramStep[], style: DiagramStyle): DiagramCardLinks {
+export function useDiagramCardLinks(
+  steps: readonly DiagramStep[],
+  style: DiagramStyle
+): DiagramCardLinks {
   const statuses = useDiagramLinkStatuses(steps, true);
   const runs = useWorkspaceStore((state) => state.diagramCaptures);
   const foldRuns = useWorkspaceStore((state) => state.oristudioCpFoldRuns);
   const captures: Record<string, { stoppable: boolean }> = {};
   for (const [stepId, run] of Object.entries(runs)) {
-    captures[stepId] = { stoppable: run.runId !== null && foldRuns[run.runId]?.cancellable === true };
+    captures[stepId] = {
+      stoppable: run.runId !== null && foldRuns[run.runId]?.cancellable === true,
+    };
   }
   const stop = useCallback((stepId: string) => {
     useWorkspaceStore.getState().stopDiagramCapture(stepId);

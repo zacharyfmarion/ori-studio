@@ -58,21 +58,29 @@ async function runFromStart(
 }
 
 export function createCreasePatternFromStart(): Promise<StartOutcome> {
-  return runFromStart(async () => {
-    await useWorkspaceStore.getState().createNewCreasePattern();
-    return true;
-  }, () => EDIT_PATH);
+  return runFromStart(
+    async () => {
+      await useWorkspaceStore.getState().createNewCreasePattern();
+      return true;
+    },
+    () => EDIT_PATH
+  );
 }
 
 /** Into the Design workspace's method chooser, not a blank tree. */
 export function createDesignFromStart(): Promise<StartOutcome> {
-  return runFromStart(async () => {
-    useWorkspaceStore.getState().startNewDesign();
-    return true;
-  }, () => DESIGN_PATH);
+  return runFromStart(
+    async () => {
+      useWorkspaceStore.getState().startNewDesign();
+      return true;
+    },
+    () => DESIGN_PATH
+  );
 }
 
-export function openProjectFromStart(picked: Promise<OpenTextFileResult | null>): Promise<StartOutcome> {
+export function openProjectFromStart(
+  picked: Promise<OpenTextFileResult | null>
+): Promise<StartOutcome> {
   return runFromStart(
     () => useWorkspaceStore.getState().openProject(createPickedFileService(picked)),
     currentWorkspacePath

@@ -64,6 +64,7 @@ import {
 } from '../../../lib/stepDiagram/stepDiagramGeometry';
 import { alsoLetters, inputLetters, sameRef, type InputLetters } from './inputLetters';
 import type { Point } from '../../../lib/geometry';
+import { uncoveredSpans } from '../../../lib/uncoveredSpans';
 import type { DiagramFrame, DiagramGridLine, DiagramSegment } from './diagramFrames';
 import type {
   DiagramLineStyleName,
@@ -165,10 +166,7 @@ export function segmentOfRef(
  * The segment between an axiom's two point inputs, or null when it does not
  * have exactly two.
  */
-function markSegment(
-  frame: DiagramFrame,
-  inputs: readonly PrecreaseRef[]
-): DiagramSegment | null {
+function markSegment(frame: DiagramFrame, inputs: readonly PrecreaseRef[]): DiagramSegment | null {
   const points = inputs.flatMap((ref) => {
     if (ref.kind !== 'point' && ref.kind !== 'corner') return [];
     const point = frame.point(ref.id);
@@ -205,7 +203,10 @@ export function anchorOfRef(
  * written down in the planner's own units. A similarity carries a reflection to
  * a reflection, so the two agree wherever both exist.
  */
-export function reflectAcross(segment: DiagramSegment, p: readonly [number, number]): [number, number] {
+export function reflectAcross(
+  segment: DiagramSegment,
+  p: readonly [number, number]
+): [number, number] {
   const dx = segment[1].x - segment[0].x;
   const dy = segment[1].y - segment[0].y;
   const length = Math.hypot(dx, dy);
@@ -411,7 +412,10 @@ const length = (seg: DiagramSegment): number =>
 
 /** A segment's image across the fold. */
 function reflectSegment(chord: DiagramSegment, seg: DiagramSegment): DiagramSegment {
-  const [a, b] = [reflectAcross(chord, [seg[0].x, seg[0].y]), reflectAcross(chord, [seg[1].x, seg[1].y])];
+  const [a, b] = [
+    reflectAcross(chord, [seg[0].x, seg[0].y]),
+    reflectAcross(chord, [seg[1].x, seg[1].y]),
+  ];
   return [
     { x: a[0], y: a[1] },
     { x: b[0], y: b[1] },
@@ -654,7 +658,9 @@ function prefersAlternative(
   mine: number,
   theirs: number
 ): boolean {
-  return flapArea(frame, chord, theirs) < flapArea(frame, chord, mine) * (1 - FLAP_PREFERENCE_SLACK);
+  return (
+    flapArea(frame, chord, theirs) < flapArea(frame, chord, mine) * (1 - FLAP_PREFERENCE_SLACK)
+  );
 }
 
 /**
@@ -749,8 +755,11 @@ function moversSide(
     if (!ref) continue;
     const carried = landings.get(which);
     const mark = carried === undefined ? undefined : witness.inputs[carried];
-    const at = mark && (mark.kind === 'point' || mark.kind === 'corner') ? frame.point(mark.id) : null;
-    const start = at ? reflectAcross(chord, [at.x, at.y]) : anchorOfRef(sequence, frame, chord, ref);
+    const at =
+      mark && (mark.kind === 'point' || mark.kind === 'corner') ? frame.point(mark.id) : null;
+    const start = at
+      ? reflectAcross(chord, [at.x, at.y])
+      : anchorOfRef(sequence, frame, chord, ref);
     if (!start) continue;
     const side = sideOf(chord, { x: start[0], y: start[1] });
     if (side !== 0) return side;
@@ -807,7 +816,11 @@ export function sideOf(chord: DiagramSegment, p: Point): number {
  * piece from the crossing outward. A point on the fold itself belongs to both
  * sides, so an arm that starts at the fold keeps its whole length.
  */
-function clipToSide(chord: DiagramSegment, side: number, seg: DiagramSegment): DiagramSegment | null {
+function clipToSide(
+  chord: DiagramSegment,
+  side: number,
+  seg: DiagramSegment
+): DiagramSegment | null {
   const s0 = sideOf(chord, seg[0]);
   const s1 = sideOf(chord, seg[1]);
   const on = (v: number) => v === 0 || v === side;
@@ -822,7 +835,6 @@ function clipToSide(chord: DiagramSegment, side: number, seg: DiagramSegment): D
   const at = lerp(seg[0], seg[1], t);
   return on(s0) ? [seg[0], at] : [at, seg[1]];
 }
-
 
 /**
  * The thumbnail for `sequence.steps[index]`.
@@ -908,40 +920,23 @@ export function creasedSpans(
 }
 
 /**
- * The parts of `segment` that `creases` do not cover, as segments.
- *
- * Along the segment as a parameter: the creases become intervals, merged, and
- * the gaps between them from one end to the other are what is left. A gap
- * shorter than a hair is rounding, not crease.
+ * The parts of `segment` that `creases` do not cover, as segments: the
+ * creases as stretches along it, and what they leave (`uncoveredSpans`). A
+ * gap shorter than a hair is rounding, not crease.
  */
-function uncreased(
-  segment: DiagramSegment,
-  creases: readonly DiagramSegment[]
-): DiagramSegment[] {
+function uncreased(segment: DiagramSegment, creases: readonly DiagramSegment[]): DiagramSegment[] {
   const [a, b] = segment;
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const span = dx * dx + dy * dy;
   if (span === 0) return [];
   const at = (p: Point) => ((p.x - a.x) * dx + (p.y - a.y) * dy) / span;
-  // Clipped to the segment: a crease of the same line that lies beyond
-  // either end is not a gap in *this* segment, and unclipped it produced one
-  // running from the segment's end out to the crease — markhor's step 39
-  // drew the blank between two of step 38's runs as if it were creased.
-  const covered = creases
-    .map(([p, q]) => [at(p), at(q)].sort((u, v) => u - v) as [number, number])
-    .map(([u, v]) => [Math.max(0, u), Math.min(1, v)] as [number, number])
-    .filter(([u, v]) => v > u)
-    .sort((u, v) => u[0] - v[0]);
-  const gaps: DiagramSegment[] = [];
-  let cursor = 0;
   const point = (t: number): Point => ({ x: a.x + dx * t, y: a.y + dy * t });
-  for (const [start, end] of covered) {
-    if (start > cursor + UNCREASED_EPSILON) gaps.push([point(cursor), point(start)]);
-    cursor = Math.max(cursor, end);
-  }
-  if (cursor < 1 - UNCREASED_EPSILON) gaps.push([point(cursor), point(1)]);
-  return gaps;
+  const covered = creases.map(([p, q]) => [at(p), at(q)] as const);
+  return uncoveredSpans(covered, UNCREASED_EPSILON).map(([start, end]): DiagramSegment => [
+    point(start),
+    point(end),
+  ]);
 }
 
 /** A gap along a chord shorter than this fraction of it is rounding. */
@@ -1088,206 +1083,206 @@ export function plannerStepDiagram(
     witness: PrecreaseWitness | null,
     letters: InputLetters
   ): void => {
-  const inputs: PrecreaseRef[] = witness?.inputs ?? [];
-  const chord = frame.chord(step);
-  // O3 folds one line onto another, and the fold bisects the angle between
-  // them. Only the arms of that angle take part: the moving line's half that
-  // swings over, and the receiving line on the side it lands. The other arms
-  // stay put and are not inputs to anything. Each arm is shown to the full
-  // extent of the crease actually on the paper — not just to where the edge
-  // happens to land on it — because that crease is the thing the folder lines
-  // up against.
-  const moving = new Set(witness ? movingInputs(sequence, frame, step, witness) : []);
-  // O4 is a perpendicular to a line through a mark. The crate says nothing
-  // moves — the fold is sighted, not swung — but a folder makes one by folding
-  // the line onto itself with the mark as the hinge: hold the mark, bring the
-  // corner at the end of the line's shorter arm over, and it lands on the
-  // other arm. So the picture shows the mark, that corner, and the arm it
-  // lands on, with the motion drawn — and nothing else, because that is all
-  // a folder needs.
-  const perpendicular = witness ? perpendicularMotion(sequence, frame, step, witness) : null;
-  const runsOf = (ref: PrecreaseRef) => spansOfRef(sequence, frame, step, ref);
-  const interior = (() => {
-    // An edge folded onto itself is shown whole: it is the thing lined up,
-    // along its whole length, and the corner only swings.
-    if (perpendicular?.ontoItself) return null;
-    if (perpendicular) return { moving: perpendicular.moving, receiving: perpendicular.receiving };
-    if (witness?.axiom !== 3 || !chord) return null;
-    const which = witness.inputs.findIndex((_, i) => moving.has(i));
-    const other = witness.inputs.findIndex((_, i) => i !== which);
-    const source = which >= 0 ? segmentOfRef(sequence, frame, witness.inputs[which]!) : null;
-    if (!source || other < 0) return null;
-    // The side of the fold that moves, and the side its image lands on.
-    const side = movingSide(
-      frame,
-      chord,
-      source,
-      runsOf(witness.inputs[which]!),
-      runsOf(witness.inputs[other]!)
-    );
-    return side === 0 ? null : { moving: side, receiving: -side };
-  })();
-  // A point brought onto a line lands at one place on it — its image across
-  // the fold — and only the arm of the line that place is on takes part: the
-  // arm that swings over when the line is what moves, the arm the point lands
-  // on when the point is. The other arm stays put, and highlighting it said
-  // the whole edge was being folded. wolpertinger step 125: an edge folded
-  // through a mark on it onto an interior mark — the stretch below the mark
-  // swings, the stretch above does not.
-  const landings = landingPairs(witness);
-  const landingOf = (which: number): Point | null => {
-    const from = landings.get(which);
-    if (from === undefined || !chord) return null;
-    const ref = inputs[from];
-    if (!ref || (ref.kind !== 'point' && ref.kind !== 'corner')) return null;
-    const at = frame.point(ref.id);
-    if (!at) return null;
-    const [x, y] = reflectAcross(chord, xy(at));
-    return { x, y };
-  };
-  const shown = (
-    which: number,
-    ref: PrecreaseRef,
-    spans: readonly DiagramSegment[]
-  ): DiagramSegment[] => {
-    const landing = landingOf(which);
-    if (landing && chord) {
-      const side = sideOf(chord, landing);
-      const arm = side === 0 ? [...spans] : onSide(chord, side, spans);
+    const inputs: PrecreaseRef[] = witness?.inputs ?? [];
+    const chord = frame.chord(step);
+    // O3 folds one line onto another, and the fold bisects the angle between
+    // them. Only the arms of that angle take part: the moving line's half that
+    // swings over, and the receiving line on the side it lands. The other arms
+    // stay put and are not inputs to anything. Each arm is shown to the full
+    // extent of the crease actually on the paper — not just to where the edge
+    // happens to land on it — because that crease is the thing the folder lines
+    // up against.
+    const moving = new Set(witness ? movingInputs(sequence, frame, step, witness) : []);
+    // O4 is a perpendicular to a line through a mark. The crate says nothing
+    // moves — the fold is sighted, not swung — but a folder makes one by folding
+    // the line onto itself with the mark as the hinge: hold the mark, bring the
+    // corner at the end of the line's shorter arm over, and it lands on the
+    // other arm. So the picture shows the mark, that corner, and the arm it
+    // lands on, with the motion drawn — and nothing else, because that is all
+    // a folder needs.
+    const perpendicular = witness ? perpendicularMotion(sequence, frame, step, witness) : null;
+    const runsOf = (ref: PrecreaseRef) => spansOfRef(sequence, frame, step, ref);
+    const interior = (() => {
+      // An edge folded onto itself is shown whole: it is the thing lined up,
+      // along its whole length, and the corner only swings.
+      if (perpendicular?.ontoItself) return null;
+      if (perpendicular)
+        return { moving: perpendicular.moving, receiving: perpendicular.receiving };
+      if (witness?.axiom !== 3 || !chord) return null;
+      const which = witness.inputs.findIndex((_, i) => moving.has(i));
+      const other = witness.inputs.findIndex((_, i) => i !== which);
+      const source = which >= 0 ? segmentOfRef(sequence, frame, witness.inputs[which]!) : null;
+      if (!source || other < 0) return null;
+      // The side of the fold that moves, and the side its image lands on.
+      const side = movingSide(
+        frame,
+        chord,
+        source,
+        runsOf(witness.inputs[which]!),
+        runsOf(witness.inputs[other]!)
+      );
+      return side === 0 ? null : { moving: side, receiving: -side };
+    })();
+    // A point brought onto a line lands at one place on it — its image across
+    // the fold — and only the arm of the line that place is on takes part: the
+    // arm that swings over when the line is what moves, the arm the point lands
+    // on when the point is. The other arm stays put, and highlighting it said
+    // the whole edge was being folded. wolpertinger step 125: an edge folded
+    // through a mark on it onto an interior mark — the stretch below the mark
+    // swings, the stretch above does not.
+    const landings = landingPairs(witness);
+    const landingOf = (which: number): Point | null => {
+      const from = landings.get(which);
+      if (from === undefined || !chord) return null;
+      const ref = inputs[from];
+      if (!ref || (ref.kind !== 'point' && ref.kind !== 'corner')) return null;
+      const at = frame.point(ref.id);
+      if (!at) return null;
+      const [x, y] = reflectAcross(chord, xy(at));
+      return { x, y };
+    };
+    const shown = (
+      which: number,
+      ref: PrecreaseRef,
+      spans: readonly DiagramSegment[]
+    ): DiagramSegment[] => {
+      const landing = landingOf(which);
+      if (landing && chord) {
+        const side = sideOf(chord, landing);
+        const arm = side === 0 ? [...spans] : onSide(chord, side, spans);
+        if (arm.length <= 1) return arm;
+        // The piece the landing is on; else the nearest, so the folder at
+        // least sees which line is meant.
+        const gap = (piece: DiagramSegment) => distanceToSegment(piece, landing);
+        const on = arm.filter((piece) => gap(piece) <= 1e-6 * Math.max(1, length(chord)));
+        if (on.length > 0) return on;
+        return [arm.reduce((a, b) => (gap(b) < gap(a) ? b : a))];
+      }
+      if (!interior || !chord) return [...spans];
+      const isMoving = moving.has(which) && !perpendicular;
+      const side = isMoving ? interior.moving : interior.receiving;
+      const arm = onSide(chord, side, spans);
       if (arm.length <= 1) return arm;
-      // The piece the landing is on; else the nearest, so the folder at
-      // least sees which line is meant.
-      const gap = (piece: DiagramSegment) => distanceToSegment(piece, landing);
-      const on = arm.filter((piece) => gap(piece) <= 1e-6 * Math.max(1, length(chord)));
-      if (on.length > 0) return on;
-      return [arm.reduce((a, b) => (gap(b) < gap(a) ? b : a))];
-    }
-    if (!interior || !chord) return [...spans];
-    const isMoving = moving.has(which) && !perpendicular;
-    const side = isMoving ? interior.moving : interior.receiving;
-    const arm = onSide(chord, side, spans);
-    if (arm.length <= 1) return arm;
-    // A line creased in separate pieces: the references are the pieces the
-    // fold actually brings crease onto — those that, once the fold is made,
-    // lie along the other line's crease. Not the piece nearest the angle's
-    // vertex: a crease that begins at the fold and runs off the other way is
-    // nearest of all and is not landed on at all. Only when no piece is
-    // landed on does the nearest stand in, so the folder at least sees which
-    // line is meant.
-    const otherIndex = inputs.findIndex(
-      (_, i) => i !== which && inputs[i]!.kind !== 'point' && inputs[i]!.kind !== 'corner'
-    );
-    const otherRuns = otherIndex >= 0 ? onSide(chord, -side, runsOf(inputs[otherIndex]!)) : [];
-    const landed = arm.filter((piece) =>
-      (isMoving ? alignment(chord, [piece], otherRuns) : alignment(chord, otherRuns, [piece])) > 0
-    );
-    const whole = segmentOfRef(sequence, frame, ref);
-    const vertex = whole ? linesMeet(whole, chord) : null;
-    const gap = (seg: DiagramSegment) =>
-      vertex ? Math.min(...seg.map((q) => Math.hypot(q.x - vertex.x, q.y - vertex.y))) : 0;
-    const nearest = (pieces: DiagramSegment[]) => [
-      pieces.reduce((a, b) => (gap(b) < gap(a) ? b : a)),
-    ];
-    // A bisection is made at its vertex: of the pieces the fold lands crease
-    // on, the folder lines up the one at the vertex, and a piece at the far
-    // end of the line — the top of the edge's image, markhor 67 — is not
-    // what they look at.
-    if (landed.length > 0) return witness?.axiom === 3 && vertex ? nearest(landed) : landed;
-    if (!vertex) return arm;
-    return nearest(arm);
-  };
-  // The pieces each line input is drawn as, kept for the arrow: a moving line
-  // is swung from the piece the folder is shown, not from a half of the whole
-  // chord picked over again.
-  const shownPieces = new Map<number, DiagramSegment[]>();
-  inputs.forEach((ref, which) => {
-    const letter = letters.byInput[which]!;
-    const already = drawn.some((d) => sameRef(d, ref));
-    drawn.push(ref);
-    if (ref.kind === 'point' || ref.kind === 'corner') {
-      const point = frame.point(ref.id);
-      if (!point || already) return;
-      primitives.push({ kind: 'point', at: xy(point), style: 'highlight' });
-      labels.push({ kind: 'label', at: xy(point), text: letter, style: 'highlight' });
-      return;
-    }
-    const segments = shown(which, ref, runsOf(ref));
-    shownPieces.set(which, segments);
-    if (segments.length === 0) return;
-    // A line both witnesses use is drawn again for the arm the second one
-    // uses — the other half of the top edge, each half onto the centre line
-    // (markhor 4) — but lettered once.
-    for (const segment of segments) {
-      primitives.push({
-        kind: 'line',
-        from: xy(segment[0]),
-        to: xy(segment[1]),
-        style: 'highlight',
-      });
-    }
-    if (already) return;
-    // The letter sits on the longest piece. Ties go to the first, and a tie is
-    // judged with slack: two equal pinches must pick the same one in both
-    // frames, and model-space rounding would otherwise split them.
-    const longest = segments.reduce((a, b) =>
-      length(b) > length(a) * (1 + 1e-6) ? b : a
-    );
-    labels.push({ kind: 'label', at: xy(midpoint(longest)), text: letter, style: 'highlight' });
-  });
-
-  // O4: the corner that swings, and its motion onto the other arm. An edge
-  // folded onto itself has the motion alone: the caption names the edge, not
-  // the corner, so the corner carries no ring and no letter.
-  if (perpendicular && chord) {
-    const { corner } = perpendicular;
-    const at = xy(corner);
-    if (!perpendicular.ontoItself) {
-      primitives.push({ kind: 'point', at, style: 'highlight' });
-      labels.push({ kind: 'label', at, text: letters.nextPoint, style: 'highlight' });
-    }
-    const out = foldArrowArc(at, reflectAcross(chord, at), xy(frame.centre));
-    if (out) primitives.push({ kind: 'fold-arrow', out });
-  }
-
-  // The motion: each moving input to its image across the new crease. A line
-  // swings from the stretch of the piece it is shown as that lands on the
-  // other line's crease — the longest such, or the longest piece when nothing
-  // lands — so the arrow, the highlight and the landing agree on which arm
-  // moves and where it goes.
-  for (const which of moving) {
-    const ref = inputs[which];
-    if (!ref || !chord) continue;
-    // A line that carries a point's landing swings from that very place: the
-    // arrow runs from where the mark will land to the mark.
-    const landing = landingOf(which);
-    if (landing) {
-      const from = xy(landing);
-      const out = foldArrowArc(from, reflectAcross(chord, from), xy(frame.centre));
-      if (out) primitives.push({ kind: 'fold-arrow', out });
-      continue;
-    }
-    const pieces = shownPieces.get(which) ?? [];
-    const otherIndex = inputs.findIndex(
-      (_, i) => i !== which && inputs[i]!.kind !== 'point' && inputs[i]!.kind !== 'corner'
-    );
-    const onto =
-      interior && otherIndex >= 0
-        ? onSide(chord, interior.receiving, runsOf(inputs[otherIndex]!))
-        : [];
-    const stretches = pieces.flatMap((piece) => {
-      const stretch = landingStretch(chord, piece, onto);
-      return stretch ? [stretch] : [];
+      // A line creased in separate pieces: the references are the pieces the
+      // fold actually brings crease onto — those that, once the fold is made,
+      // lie along the other line's crease. Not the piece nearest the angle's
+      // vertex: a crease that begins at the fold and runs off the other way is
+      // nearest of all and is not landed on at all. Only when no piece is
+      // landed on does the nearest stand in, so the folder at least sees which
+      // line is meant.
+      const otherIndex = inputs.findIndex(
+        (_, i) => i !== which && inputs[i]!.kind !== 'point' && inputs[i]!.kind !== 'corner'
+      );
+      const otherRuns = otherIndex >= 0 ? onSide(chord, -side, runsOf(inputs[otherIndex]!)) : [];
+      const landed = arm.filter(
+        (piece) =>
+          (isMoving ? alignment(chord, [piece], otherRuns) : alignment(chord, otherRuns, [piece])) >
+          0
+      );
+      const whole = segmentOfRef(sequence, frame, ref);
+      const vertex = whole ? linesMeet(whole, chord) : null;
+      const gap = (seg: DiagramSegment) =>
+        vertex ? Math.min(...seg.map((q) => Math.hypot(q.x - vertex.x, q.y - vertex.y))) : 0;
+      const nearest = (pieces: DiagramSegment[]) => [
+        pieces.reduce((a, b) => (gap(b) < gap(a) ? b : a)),
+      ];
+      // A bisection is made at its vertex: of the pieces the fold lands crease
+      // on, the folder lines up the one at the vertex, and a piece at the far
+      // end of the line — the top of the edge's image, markhor 67 — is not
+      // what they look at.
+      if (landed.length > 0) return witness?.axiom === 3 && vertex ? nearest(landed) : landed;
+      if (!vertex) return arm;
+      return nearest(arm);
+    };
+    // The pieces each line input is drawn as, kept for the arrow: a moving line
+    // is swung from the piece the folder is shown, not from a half of the whole
+    // chord picked over again.
+    const shownPieces = new Map<number, DiagramSegment[]>();
+    inputs.forEach((ref, which) => {
+      const letter = letters.byInput[which]!;
+      const already = drawn.some((d) => sameRef(d, ref));
+      drawn.push(ref);
+      if (ref.kind === 'point' || ref.kind === 'corner') {
+        const point = frame.point(ref.id);
+        if (!point || already) return;
+        primitives.push({ kind: 'point', at: xy(point), style: 'highlight' });
+        labels.push({ kind: 'label', at: xy(point), text: letter, style: 'highlight' });
+        return;
+      }
+      const segments = shown(which, ref, runsOf(ref));
+      shownPieces.set(which, segments);
+      if (segments.length === 0) return;
+      // A line both witnesses use is drawn again for the arm the second one
+      // uses — the other half of the top edge, each half onto the centre line
+      // (markhor 4) — but lettered once.
+      for (const segment of segments) {
+        primitives.push({
+          kind: 'line',
+          from: xy(segment[0]),
+          to: xy(segment[1]),
+          style: 'highlight',
+        });
+      }
+      if (already) return;
+      // The letter sits on the longest piece. Ties go to the first, and a tie is
+      // judged with slack: two equal pinches must pick the same one in both
+      // frames, and model-space rounding would otherwise split them.
+      const longest = segments.reduce((a, b) => (length(b) > length(a) * (1 + 1e-6) ? b : a));
+      labels.push({ kind: 'label', at: xy(midpoint(longest)), text: letter, style: 'highlight' });
     });
-    const swung = (stretches.length ? stretches : pieces).reduce<DiagramSegment | null>(
-      (a, b) => (a === null || length(b) > length(a) ? b : a),
-      null
-    );
-    const anchor = swung ? xy(midpoint(swung)) : anchorOfRef(sequence, frame, chord, ref);
-    if (!anchor) continue;
-    const out = foldArrowArc(anchor, reflectAcross(chord, anchor), xy(frame.centre));
-    if (out) primitives.push({ kind: 'fold-arrow', out });
-  }
 
+    // O4: the corner that swings, and its motion onto the other arm. An edge
+    // folded onto itself has the motion alone: the caption names the edge, not
+    // the corner, so the corner carries no ring and no letter.
+    if (perpendicular && chord) {
+      const { corner } = perpendicular;
+      const at = xy(corner);
+      if (!perpendicular.ontoItself) {
+        primitives.push({ kind: 'point', at, style: 'highlight' });
+        labels.push({ kind: 'label', at, text: letters.nextPoint, style: 'highlight' });
+      }
+      const out = foldArrowArc(at, reflectAcross(chord, at), xy(frame.centre));
+      if (out) primitives.push({ kind: 'fold-arrow', out });
+    }
+
+    // The motion: each moving input to its image across the new crease. A line
+    // swings from the stretch of the piece it is shown as that lands on the
+    // other line's crease — the longest such, or the longest piece when nothing
+    // lands — so the arrow, the highlight and the landing agree on which arm
+    // moves and where it goes.
+    for (const which of moving) {
+      const ref = inputs[which];
+      if (!ref || !chord) continue;
+      // A line that carries a point's landing swings from that very place: the
+      // arrow runs from where the mark will land to the mark.
+      const landing = landingOf(which);
+      if (landing) {
+        const from = xy(landing);
+        const out = foldArrowArc(from, reflectAcross(chord, from), xy(frame.centre));
+        if (out) primitives.push({ kind: 'fold-arrow', out });
+        continue;
+      }
+      const pieces = shownPieces.get(which) ?? [];
+      const otherIndex = inputs.findIndex(
+        (_, i) => i !== which && inputs[i]!.kind !== 'point' && inputs[i]!.kind !== 'corner'
+      );
+      const onto =
+        interior && otherIndex >= 0
+          ? onSide(chord, interior.receiving, runsOf(inputs[otherIndex]!))
+          : [];
+      const stretches = pieces.flatMap((piece) => {
+        const stretch = landingStretch(chord, piece, onto);
+        return stretch ? [stretch] : [];
+      });
+      const swung = (stretches.length ? stretches : pieces).reduce<DiagramSegment | null>(
+        (a, b) => (a === null || length(b) > length(a) ? b : a),
+        null
+      );
+      const anchor = swung ? xy(midpoint(swung)) : anchorOfRef(sequence, frame, chord, ref);
+      if (!anchor) continue;
+      const out = foldArrowArc(anchor, reflectAcross(chord, anchor), xy(frame.centre));
+      if (out) primitives.push({ kind: 'fold-arrow', out });
+    }
   };
   drawWitness(step, witness, inputLetters(inputs));
   const corner = witness ? perpendicularMotion(sequence, frame, step, witness) : null;
@@ -1314,56 +1309,56 @@ export function plannerStepDiagram(
     witness: PrecreaseWitness | null,
     inputs: readonly PrecreaseRef[]
   ): void => {
-  const chord = frame.chord(step);
-  const direction = step.direction;
-  const made = styleOf(direction, true);
-  const pinches = frame.pinches(step);
-  const creases = frame.made(step);
-  const pressedOn = frame.pressedOn(step);
-  // The dash pattern of everything this step creases starts where the crease
-  // starts: its pieces and what it presses on are one crease, on one ruler.
-  const zero = dashZeroOf([...creases, ...pinches, ...pressedOn]);
-  // A press that runs a crease out from its end to somewhere the folder can
-  // find is a stretch of crease, not a mark: the card says "crease only the
-  // part shown" and draws that part the way the fold that made the line was
-  // drawn. Only a press located by a crossing — a pinch — is drawn as one.
-  const carriesOut = step.kind === 'press' && step.press?.sighted_from === null;
-  if (pinches.length > 0 && carriesOut) {
-    for (const span of pinches) primitives.push(spanLine(span, made, zero));
-  } else if (pinches.length > 0) {
-    // A pinch is a crease, so it carries its own direction rather than a colour
-    // of its own.
-    const pinch: DiagramLineStyleName =
-      direction === 'mountain'
-        ? 'pinch-mountain'
-        : direction === 'valley'
-          ? 'pinch-valley'
-          : 'pinch';
-    for (const span of pinches) primitives.push(spanLine(span, pinch));
-  } else if (creases.length > 0) {
-    // The crease the step makes: the pattern's pieces joined into one run and
-    // carried out to the references it stops at, which is what a diagram
-    // draws — never the bare chord. The rest of the chord used to be shown
-    // faintly, to say the fold still runs the full width, but a crease
-    // pattern's line is not an instruction to crease all of it, and the
-    // faint stand-in read as one.
-    for (const span of creases) primitives.push(spanLine(span, made, zero));
-  } else if (chord) {
-    // An auxiliary fold leaves no crease in the pattern, so the whole chord is
-    // the instruction. O1 is the exception: "crease through these two marks"
-    // means the marks are, so the crease is drawn between them.
-    const through = witness?.axiom === 1 ? markSegment(frame, inputs) : null;
-    const segment = through ?? chord;
-    primitives.push({
-      kind: 'line',
-      from: xy(segment[0]),
-      to: xy(segment[1]),
-      style: made,
-    });
-  }
-  // What the step presses on past the pattern's line, for a later step's
-  // sake, is crease the folder makes now, and is drawn the same way.
-  for (const span of pressedOn) primitives.push(spanLine(span, made, zero));
+    const chord = frame.chord(step);
+    const direction = step.direction;
+    const made = styleOf(direction, true);
+    const pinches = frame.pinches(step);
+    const creases = frame.made(step);
+    const pressedOn = frame.pressedOn(step);
+    // The dash pattern of everything this step creases starts where the crease
+    // starts: its pieces and what it presses on are one crease, on one ruler.
+    const zero = dashZeroOf([...creases, ...pinches, ...pressedOn]);
+    // A press that runs a crease out from its end to somewhere the folder can
+    // find is a stretch of crease, not a mark: the card says "crease only the
+    // part shown" and draws that part the way the fold that made the line was
+    // drawn. Only a press located by a crossing — a pinch — is drawn as one.
+    const carriesOut = step.kind === 'press' && step.press?.sighted_from === null;
+    if (pinches.length > 0 && carriesOut) {
+      for (const span of pinches) primitives.push(spanLine(span, made, zero));
+    } else if (pinches.length > 0) {
+      // A pinch is a crease, so it carries its own direction rather than a colour
+      // of its own.
+      const pinch: DiagramLineStyleName =
+        direction === 'mountain'
+          ? 'pinch-mountain'
+          : direction === 'valley'
+            ? 'pinch-valley'
+            : 'pinch';
+      for (const span of pinches) primitives.push(spanLine(span, pinch));
+    } else if (creases.length > 0) {
+      // The crease the step makes: the pattern's pieces joined into one run and
+      // carried out to the references it stops at, which is what a diagram
+      // draws — never the bare chord. The rest of the chord used to be shown
+      // faintly, to say the fold still runs the full width, but a crease
+      // pattern's line is not an instruction to crease all of it, and the
+      // faint stand-in read as one.
+      for (const span of creases) primitives.push(spanLine(span, made, zero));
+    } else if (chord) {
+      // An auxiliary fold leaves no crease in the pattern, so the whole chord is
+      // the instruction. O1 is the exception: "crease through these two marks"
+      // means the marks are, so the crease is drawn between them.
+      const through = witness?.axiom === 1 ? markSegment(frame, inputs) : null;
+      const segment = through ?? chord;
+      primitives.push({
+        kind: 'line',
+        from: xy(segment[0]),
+        to: xy(segment[1]),
+        style: made,
+      });
+    }
+    // What the step presses on past the pattern's line, for a later step's
+    // sake, is crease the folder makes now, and is drawn the same way.
+    for (const span of pressedOn) primitives.push(spanLine(span, made, zero));
   };
   drawCrease(step, witness, inputs);
   if (twinStep) drawCrease(twinStep, twinWitness, twinWitness?.inputs ?? []);

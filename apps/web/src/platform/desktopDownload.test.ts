@@ -18,18 +18,66 @@ import {
  */
 const V040_ASSETS: ReleaseAssetLike[] = [
   { name: 'latest.json', browser_download_url: 'https://example.test/latest.json', size: 2443 },
-  { name: 'Ori.Studio_0.4.0_aarch64.app.tar.gz', browser_download_url: 'https://example.test/arm.tar.gz', size: 34432000 },
-  { name: 'Ori.Studio_0.4.0_aarch64.app.tar.gz.sig', browser_download_url: 'https://example.test/arm.tar.gz.sig', size: 408 },
-  { name: 'Ori.Studio_0.4.0_aarch64.dmg', browser_download_url: 'https://example.test/arm.dmg', size: 36432845 },
-  { name: 'Ori.Studio_0.4.0_amd64.AppImage', browser_download_url: 'https://example.test/x64.AppImage', size: 103229944 },
-  { name: 'Ori.Studio_0.4.0_amd64.AppImage.sig', browser_download_url: 'https://example.test/x64.AppImage.sig', size: 424 },
-  { name: 'Ori.Studio_0.4.0_amd64.deb', browser_download_url: 'https://example.test/x64.deb', size: 26400824 },
-  { name: 'Ori.Studio_0.4.0_amd64.deb.sig', browser_download_url: 'https://example.test/x64.deb.sig', size: 416 },
-  { name: 'Ori.Studio_0.4.0_x64-setup.exe', browser_download_url: 'https://example.test/setup.exe', size: 26522343 },
-  { name: 'Ori.Studio_0.4.0_x64-setup.exe.sig', browser_download_url: 'https://example.test/setup.exe.sig', size: 420 },
-  { name: 'Ori.Studio_0.4.0_x64.app.tar.gz', browser_download_url: 'https://example.test/x64.tar.gz', size: 26344419 },
-  { name: 'Ori.Studio_0.4.0_x64.app.tar.gz.sig', browser_download_url: 'https://example.test/x64.tar.gz.sig', size: 408 },
-  { name: 'Ori.Studio_0.4.0_x64.dmg', browser_download_url: 'https://example.test/x64.dmg', size: 28710658 },
+  {
+    name: 'Ori.Studio_0.4.0_aarch64.app.tar.gz',
+    browser_download_url: 'https://example.test/arm.tar.gz',
+    size: 34432000,
+  },
+  {
+    name: 'Ori.Studio_0.4.0_aarch64.app.tar.gz.sig',
+    browser_download_url: 'https://example.test/arm.tar.gz.sig',
+    size: 408,
+  },
+  {
+    name: 'Ori.Studio_0.4.0_aarch64.dmg',
+    browser_download_url: 'https://example.test/arm.dmg',
+    size: 36432845,
+  },
+  {
+    name: 'Ori.Studio_0.4.0_amd64.AppImage',
+    browser_download_url: 'https://example.test/x64.AppImage',
+    size: 103229944,
+  },
+  {
+    name: 'Ori.Studio_0.4.0_amd64.AppImage.sig',
+    browser_download_url: 'https://example.test/x64.AppImage.sig',
+    size: 424,
+  },
+  {
+    name: 'Ori.Studio_0.4.0_amd64.deb',
+    browser_download_url: 'https://example.test/x64.deb',
+    size: 26400824,
+  },
+  {
+    name: 'Ori.Studio_0.4.0_amd64.deb.sig',
+    browser_download_url: 'https://example.test/x64.deb.sig',
+    size: 416,
+  },
+  {
+    name: 'Ori.Studio_0.4.0_x64-setup.exe',
+    browser_download_url: 'https://example.test/setup.exe',
+    size: 26522343,
+  },
+  {
+    name: 'Ori.Studio_0.4.0_x64-setup.exe.sig',
+    browser_download_url: 'https://example.test/setup.exe.sig',
+    size: 420,
+  },
+  {
+    name: 'Ori.Studio_0.4.0_x64.app.tar.gz',
+    browser_download_url: 'https://example.test/x64.tar.gz',
+    size: 26344419,
+  },
+  {
+    name: 'Ori.Studio_0.4.0_x64.app.tar.gz.sig',
+    browser_download_url: 'https://example.test/x64.tar.gz.sig',
+    size: 408,
+  },
+  {
+    name: 'Ori.Studio_0.4.0_x64.dmg',
+    browser_download_url: 'https://example.test/x64.dmg',
+    size: 28710658,
+  },
 ];
 
 describe('matchReleaseAssets', () => {
@@ -58,8 +106,12 @@ describe('matchReleaseAssets', () => {
   it('does not let the Intel Mac pattern claim the Apple Silicon file', () => {
     const builds = matchReleaseAssets(V040_ASSETS);
 
-    expect(builds.find((build) => build.id === 'macos-arm64')?.url).toBe('https://example.test/arm.dmg');
-    expect(builds.find((build) => build.id === 'macos-intel')?.url).toBe('https://example.test/x64.dmg');
+    expect(builds.find((build) => build.id === 'macos-arm64')?.url).toBe(
+      'https://example.test/arm.dmg'
+    );
+    expect(builds.find((build) => build.id === 'macos-intel')?.url).toBe(
+      'https://example.test/x64.dmg'
+    );
   });
 
   it('omits a platform the release did not build rather than inventing a URL', () => {
@@ -74,8 +126,16 @@ describe('matchReleaseAssets', () => {
   it('includes the arm64 Linux packages once a release ships them', () => {
     const builds = matchReleaseAssets([
       ...V040_ASSETS,
-      { name: 'Ori.Studio_0.5.0_arm64.deb', browser_download_url: 'https://example.test/arm.deb', size: 1 },
-      { name: 'Ori.Studio_0.5.0_aarch64.AppImage', browser_download_url: 'https://example.test/arm.AppImage', size: 2 },
+      {
+        name: 'Ori.Studio_0.5.0_arm64.deb',
+        browser_download_url: 'https://example.test/arm.deb',
+        size: 1,
+      },
+      {
+        name: 'Ori.Studio_0.5.0_aarch64.AppImage',
+        browser_download_url: 'https://example.test/arm.AppImage',
+        size: 2,
+      },
     ]);
 
     expect(builds.map((build) => build.id)).toContain('linux-deb-arm64');
@@ -96,7 +156,12 @@ describe('parseRelease', () => {
     // A draft mid-upload looks exactly like this, and a version label over
     // files that are not there yet is worse than no label.
     expect(parseRelease({ tag_name: 'v0.5.0', assets: [] })).toBeNull();
-    expect(parseRelease({ tag_name: 'v0.5.0', assets: [{ name: 'latest.json', browser_download_url: 'x' }] })).toBeNull();
+    expect(
+      parseRelease({
+        tag_name: 'v0.5.0',
+        assets: [{ name: 'latest.json', browser_download_url: 'x' }],
+      })
+    ).toBeNull();
   });
 
   it('refuses anything that is not a release payload', () => {
@@ -109,15 +174,28 @@ describe('parseRelease', () => {
 
 describe('detectDownloadOs', () => {
   it('reads a Mac as macOS', () => {
-    expect(detectDownloadOs({ platform: 'MacIntel', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', maxTouchPoints: 0 })).toBe('macos');
+    expect(
+      detectDownloadOs({
+        platform: 'MacIntel',
+        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
+        maxTouchPoints: 0,
+      })
+    ).toBe('macos');
   });
 
   it('reads Windows', () => {
-    expect(detectDownloadOs({ platform: 'Win32', userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })).toBe('windows');
+    expect(
+      detectDownloadOs({
+        platform: 'Win32',
+        userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+      })
+    ).toBe('windows');
   });
 
   it('reads desktop Linux', () => {
-    expect(detectDownloadOs({ platform: 'Linux x86_64', userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' })).toBe('linux');
+    expect(
+      detectDownloadOs({ platform: 'Linux x86_64', userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' })
+    ).toBe('linux');
   });
 
   it('recommends nothing on an iPad, which reports itself as a Mac', () => {
@@ -126,14 +204,20 @@ describe('detectDownloadOs', () => {
     expect(
       detectDownloadOs({
         platform: 'MacIntel',
-        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/26.2 Safari/605.1.15',
+        userAgent:
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/26.2 Safari/605.1.15',
         maxTouchPoints: 5,
       })
     ).toBeNull();
   });
 
   it('recommends nothing on Android, whose UA also says Linux', () => {
-    expect(detectDownloadOs({ platform: 'Linux armv8l', userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36' })).toBeNull();
+    expect(
+      detectDownloadOs({
+        platform: 'Linux armv8l',
+        userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36',
+      })
+    ).toBeNull();
   });
 
   it('recommends nothing for an unknown host', () => {

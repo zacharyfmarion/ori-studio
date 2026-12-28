@@ -12,7 +12,8 @@ const bandColorPick = createColorPick();
 /** Write a pick of the band's colour to the diagram's title block, in its undo session. */
 const writeBandColor = (color: string, session: number) =>
   useWorkspaceStore.getState().setDiagramTitleBlockContent({ bandColor: color }, { session });
-const countBandColor = () => trackDiagramPageSetupChanged('title_block_band_color', { titleBlockBand: 'custom' });
+const countBandColor = () =>
+  trackDiagramPageSetupChanged('title_block_band_color', { titleBlockBand: 'custom' });
 
 /**
  * The title block's Band color row, bound (Zach, 2026-10-15: "default the
@@ -28,7 +29,11 @@ export function useTitleBlockBandColor() {
   const chosen = useWorkspaceStore((state) => state.diagram?.titleBlockContent?.bandColor ?? null);
   const readOnly = useWorkspaceStore((state) => state.diagramReadOnly);
   const paper = useMemo(() => titleBlockInksOf(style).band, [style]);
-  const { live, onPick, onPickEnd } = useSettledColorPick({ pick: bandColorPick, write: writeBandColor, count: countBandColor });
+  const { live, onPick, onPickEnd } = useSettledColorPick({
+    pick: bandColorPick,
+    write: writeBandColor,
+    count: countBandColor,
+  });
 
   const onReset = useCallback(() => {
     if (useWorkspaceStore.getState().setDiagramTitleBlockContent({ bandColor: 'paper' })) {
@@ -36,5 +41,11 @@ export function useTitleBlockBandColor() {
     }
   }, []);
 
-  return { value: live ?? chosen ?? paper, readOnly, onPick, onPickEnd, onReset: chosen !== null ? onReset : undefined };
+  return {
+    value: live ?? chosen ?? paper,
+    readOnly,
+    onPick,
+    onPickEnd,
+    onReset: chosen !== null ? onReset : undefined,
+  };
 }

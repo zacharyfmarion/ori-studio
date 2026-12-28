@@ -36,7 +36,10 @@ function bucket(objects: Record<string, [Uint8Array, string]>): ModelsR2 & { get
       if (!found) return null;
       const [bytes, type] = found;
       const slice = options?.range
-        ? bytes.slice(options.range.offset, options.range.offset + (options.range.length ?? bytes.byteLength))
+        ? bytes.slice(
+            options.range.offset,
+            options.range.offset + (options.range.length ?? bytes.byteLength)
+          )
         : bytes;
       return object(slice, type);
     },
@@ -131,26 +134,34 @@ describe('serving a model', () => {
   });
 
   it('answers HEAD with the size and no body', async () => {
-    const response = await handleModels(request('cp-detector/v5/model.onnx', { method: 'HEAD' }), null);
+    const response = await handleModels(
+      request('cp-detector/v5/model.onnx', { method: 'HEAD' }),
+      null
+    );
     expect(response.status).toBe(200);
     expect(response.headers.get('Content-Length')).toBe(String(MODEL.byteLength));
     expect(response.body).toBeNull();
   });
 
-  it.each(['registry.json', 'registry-pixel-v1.json'])('serves %s fresh, never from the edge cache', async (key) => {
-    const cache = memoryCache();
-    const response = await handleModels(request(key), cache);
-    expect(response.status).toBe(200);
-    expect(response.headers.get('Cache-Control')).toContain('max-age=300');
-    expect(cache.entries.size).toBe(0);
-    const payload = await response.json() as { schema: string };
-    expect(payload.schema).toBe(key === 'registry.json' ? 'x' : 'pixel');
-  });
+  it.each(['registry.json', 'registry-pixel-v1.json'])(
+    'serves %s fresh, never from the edge cache',
+    async (key) => {
+      const cache = memoryCache();
+      const response = await handleModels(request(key), cache);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Cache-Control')).toContain('max-age=300');
+      expect(cache.entries.size).toBe(0);
+      const payload = (await response.json()) as { schema: string };
+      expect(payload.schema).toBe(key === 'registry.json' ? 'x' : 'pixel');
+    }
+  );
 
   it('404s an absent object and a bad key, and refuses other methods', async () => {
     expect((await handleModels(request('cp-detector/v4/model.onnx'), null)).status).toBe(404);
     expect((await handleModels(request('nope'), null)).status).toBe(404);
-    expect((await handleModels(request('registry.json', { method: 'POST' }), null)).status).toBe(405);
+    expect((await handleModels(request('registry.json', { method: 'POST' }), null)).status).toBe(
+      405
+    );
   });
 
   it('uses the legacy registry until the compatible channel is published, without caching the fallback', async () => {
@@ -164,7 +175,10 @@ describe('serving a model', () => {
     expect(await response.json()).toEqual({ current: 'legacy' });
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     expect(cache.entries.size).toBe(0);
-    const head = await handleModels({ ...context, request: new Request(context.request.url, { method: 'HEAD' }) }, cache);
+    const head = await handleModels(
+      { ...context, request: new Request(context.request.url, { method: 'HEAD' }) },
+      cache
+    );
     expect(head.status).toBe(200);
     expect(head.body).toBeNull();
     expect(head.headers.get('Cache-Control')).toBe('no-store');

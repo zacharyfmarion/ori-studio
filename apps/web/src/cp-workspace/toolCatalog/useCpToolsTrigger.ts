@@ -1,5 +1,8 @@
 import { ANALYTICS_EVENTS, track } from '../../analytics';
-import { useToolPickerSheet, type ToolPickerSheetState } from '../../components/ui/tools/useToolPickerSheet';
+import {
+  useToolPickerSheet,
+  type ToolPickerSheetState,
+} from '../../components/ui/tools/useToolPickerSheet';
 import { useIsPhoneLayout } from '../../platform/phoneLayout';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useCpToolSurface, type CpToolSurface } from './cpToolSurface';

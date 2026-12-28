@@ -6,7 +6,6 @@ import { FileTooLargeError, pickedFileFromFile } from '../../platform/fileServic
 import {
   importStepPicture,
   isStepPictureFile,
-  naturalFileOrder,
   pictureFormat,
   type ImportDependencies,
   type PictureFile,
@@ -35,7 +34,18 @@ function pngBytes(width: number, height: number): Uint8Array {
 }
 
 function jpegBytes(width: number, height: number): Uint8Array {
-  const sof = [0xff, 0xc0, 0x00, 0x11, 0x08, height >> 8, height & 0xff, width >> 8, width & 0xff, 3];
+  const sof = [
+    0xff,
+    0xc0,
+    0x00,
+    0x11,
+    0x08,
+    height >> 8,
+    height & 0xff,
+    width >> 8,
+    width & 0xff,
+    3,
+  ];
   return new Uint8Array([0xff, 0xd8, ...sof, ...new Array(16).fill(0)]);
 }
 
@@ -49,7 +59,8 @@ function gifBytes(width: number, height: number): Uint8Array {
 
 function dependencies(encode?: ImportDependencies['encodeRaster']): ImportDependencies {
   return {
-    encodeRaster: encode ?? vi.fn(async () => ({ src: 'data:image/png;base64,AAAA', width: 4, height: 2 })),
+    encodeRaster:
+      encode ?? vi.fn(async () => ({ src: 'data:image/png;base64,AAAA', width: 4, height: 2 })),
     env: browserSanitizeEnv(),
   };
 }
@@ -84,12 +95,16 @@ describe('importStepPicture', () => {
   it('re-encodes a raster inside an SVG, and drops one that will not', async () => {
     const svg = `<svg xmlns="${SVG_NS}" viewBox="0 0 10 10"><image width="1" height="1" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="/></svg>`;
     const kept = await importStepPicture(file('a.svg', svg), 'asset-1', dependencies());
-    expect(kept.ok && kept.content.kind === 'svg' && kept.content.svg).toMatch(/href="data:image\/png;base64,AAAA"/);
+    expect(kept.ok && kept.content.kind === 'svg' && kept.content.svg).toMatch(
+      /href="data:image\/png;base64,AAAA"/
+    );
     const failing = dependencies(async () => {
       throw new Error('no decoder');
     });
     const dropped = await importStepPicture(file('a.svg', svg), 'asset-1', failing);
-    expect(dropped.ok && dropped.content.kind === 'svg' && dropped.content.svg).not.toMatch(/<image/);
+    expect(dropped.ok && dropped.content.kind === 'svg' && dropped.content.svg).not.toMatch(
+      /<image/
+    );
   });
 
   it('refuses a hostile or broken SVG', async () => {
@@ -100,8 +115,12 @@ describe('importStepPicture', () => {
     );
     expect(result).toMatchObject({ ok: false, format: 'svg', reason: 'rejected' });
     // The size it was read at, for analytics.
-    expect(result.fileBytes).toBe(new TextEncoder().encode(fixture('hostile/h11-billion-laughs.svg')).length);
-    expect(await importStepPicture(file('x.svg', '<html/>'), 'asset-1', dependencies())).toMatchObject({
+    expect(result.fileBytes).toBe(
+      new TextEncoder().encode(fixture('hostile/h11-billion-laughs.svg')).length
+    );
+    expect(
+      await importStepPicture(file('x.svg', '<html/>'), 'asset-1', dependencies())
+    ).toMatchObject({
       reason: 'rejected',
     });
   });
@@ -118,10 +137,14 @@ describe('importStepPicture', () => {
   it('refuses past the read caps without reading, and past the stored cap after sanitizing', async () => {
     const read = vi.fn();
     const huge: PictureFile = { name: 'big.svg', type: '', size: 17 * 1024 * 1024, read };
-    expect(await importStepPicture(huge, 'asset-1', dependencies())).toMatchObject({ reason: 'too_large' });
+    expect(await importStepPicture(huge, 'asset-1', dependencies())).toMatchObject({
+      reason: 'too_large',
+    });
     expect(read).not.toHaveBeenCalled();
     const tooMuchKept = `<svg xmlns="${SVG_NS}" viewBox="0 0 1 1"><path d="${'M0 0L1 1'.repeat(300_000)}"/></svg>`;
-    expect(await importStepPicture(file('dense.svg', tooMuchKept), 'asset-1', dependencies())).toMatchObject({
+    expect(
+      await importStepPicture(file('dense.svg', tooMuchKept), 'asset-1', dependencies())
+    ).toMatchObject({
       reason: 'too_large',
     });
     const desktop: PictureFile = {
@@ -132,12 +155,22 @@ describe('importStepPicture', () => {
         throw new FileTooLargeError();
       },
     };
-    expect(await importStepPicture(desktop, 'asset-1', dependencies())).toMatchObject({ reason: 'too_large' });
+    expect(await importStepPicture(desktop, 'asset-1', dependencies())).toMatchObject({
+      reason: 'too_large',
+    });
   });
 
   it('re-encodes a raster typed from its bytes, whatever its name or reported type says', async () => {
-    const encode = vi.fn(async (input: File) => ({ src: `data:image/jpeg;base64,${input.type}`, width: 2048, height: 1024 }));
-    const result = await importStepPicture(bytesFile('photo.jpg', jpegBytes(4000, 2000)), 'asset-1', dependencies(encode));
+    const encode = vi.fn(async (input: File) => ({
+      src: `data:image/jpeg;base64,${input.type}`,
+      width: 2048,
+      height: 1024,
+    }));
+    const result = await importStepPicture(
+      bytesFile('photo.jpg', jpegBytes(4000, 2000)),
+      'asset-1',
+      dependencies(encode)
+    );
     expect(encode.mock.calls[0][0].type).toBe('image/jpeg');
     expect(result).toMatchObject({
       ok: true,
@@ -145,16 +178,28 @@ describe('importStepPicture', () => {
       content: { kind: 'raster', widthPx: 2048, heightPx: 1024 },
     });
     // A PNG named .jpg is decoded as the PNG it is, keeping its transparency.
-    await importStepPicture(bytesFile('mislabelled.jpg', pngBytes(8, 8), 'image/jpeg'), 'asset-2', dependencies(encode));
+    await importStepPicture(
+      bytesFile('mislabelled.jpg', pngBytes(8, 8), 'image/jpeg'),
+      'asset-2',
+      dependencies(encode)
+    );
     expect(encode.mock.calls[1][0].type).toBe('image/png');
     // A GIF is read too.
-    await importStepPicture(bytesFile('anim.gif', gifBytes(8, 8), 'image/gif'), 'asset-3', dependencies(encode));
+    await importStepPicture(
+      bytesFile('anim.gif', gifBytes(8, 8), 'image/gif'),
+      'asset-3',
+      dependencies(encode)
+    );
     expect(encode.mock.calls[2][0].type).toBe('image/gif');
   });
 
   it('refuses a bitmap that declares more pixels than the cap, before decoding it', async () => {
     const encode = vi.fn();
-    const bomb = await importStepPicture(bytesFile('bomb.png', pngBytes(23_000, 23_000), 'image/png'), 'asset-1', dependencies(encode));
+    const bomb = await importStepPicture(
+      bytesFile('bomb.png', pngBytes(23_000, 23_000), 'image/png'),
+      'asset-1',
+      dependencies(encode)
+    );
     expect(bomb).toMatchObject({ ok: false, reason: 'too_large' });
     expect(encode).not.toHaveBeenCalled();
   });
@@ -163,13 +208,17 @@ describe('importStepPicture', () => {
     const failing = dependencies(async () => {
       throw new Error('decode failed');
     });
-    expect(await importStepPicture(bytesFile('a.png', pngBytes(4, 4)), 'asset-1', failing)).toMatchObject({
+    expect(
+      await importStepPicture(bytesFile('a.png', pngBytes(4, 4)), 'asset-1', failing)
+    ).toMatchObject({
       reason: 'unreadable',
     });
     expect(await importStepPicture(file('a.png', 'nope'), 'asset-1', failing)).toMatchObject({
       reason: 'unsupported',
     });
-    expect(await importStepPicture(file('a.txt', 'hi', 'text/plain'), 'asset-1', failing)).toMatchObject({
+    expect(
+      await importStepPicture(file('a.txt', 'hi', 'text/plain'), 'asset-1', failing)
+    ).toMatchObject({
       reason: 'unsupported',
     });
   });
@@ -180,16 +229,5 @@ describe('pickedFileFromFile', () => {
     const picture = pickedFileFromFile(new File(['abcd'], 'a.png', { type: 'image/png' }));
     await expect(picture.read(2)).rejects.toBeInstanceOf(FileTooLargeError);
     expect(await picture.read(10)).toHaveLength(4);
-  });
-});
-
-describe('naturalFileOrder', () => {
-  it('puts step-2 before step-10', () => {
-    const names = ['step-10.svg', 'step-2.svg', 'Step-1.svg'].map((name) => ({ name }));
-    expect(naturalFileOrder(names).map((entry) => entry.name)).toEqual([
-      'Step-1.svg',
-      'step-2.svg',
-      'step-10.svg',
-    ]);
   });
 });

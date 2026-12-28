@@ -34,7 +34,10 @@ if (process.env.ZOOM_GOLDEN_WRITE) {
 }
 
 describe('an enlarged step', () => {
-  it.each(ZOOM_CASES.map((entry) => [entry.id] as const))('%s paints as recorded on a card, a page and the canvas', (id) => {
-    expect(surfaces[id]).toEqual((golden as Record<string, unknown>)[id]);
-  });
+  it.each(ZOOM_CASES.map((entry) => [entry.id] as const))(
+    '%s paints as recorded on a card, a page and the canvas',
+    (id) => {
+      expect(surfaces[id]).toEqual((golden as Record<string, unknown>)[id]);
+    }
+  );
 });

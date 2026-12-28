@@ -7,6 +7,7 @@
 import { foldedFigureUserPerModelUnit } from '../../cp-workspace/adapters/cpFoldedToScene';
 import { IDENTITY_FOLDED_PLACEMENT } from '../../engine/oristudioCpTypes';
 import type { PaperItem, PaperScene, SceneBounds, ScenePoint } from '../../lib/paper/paperScene';
+import { isAuxLine, wholeCreases, withCreasesStated } from '../../lib/paper/wholeCreases';
 
 export { turnClockwise } from '../../lib/geometry';
 
@@ -55,33 +56,40 @@ export function storedSceneStep(sheet: number): number {
   return Math.min(0.01, Math.max(sheet, 1e-9) / 40_000);
 }
 
+/** `value` to a multiple of `step` ({@link storedSceneStep}), without the division's own noise, and never -0. */
+export function roundedTo(value: number, step: number): number {
+  return Number((Math.round(value / step) * step).toPrecision(12)) + 0;
+}
+
 /**
  * A scene as a step keeps it (D2): nothing hidden — a page never shows a buried
  * face — no markup, and every coordinate to a fixed step
- * ({@link storedSceneStep}), so the stored string carries no float noise.
+ * ({@link storedSceneStep}), so the stored string carries no float noise. What
+ * that would have a painter misread of the aux creases is stated
+ * (`withCreasesStated`).
  */
 export function storableScene(scene: PaperScene): PaperScene {
   const step = storedSceneStep(scene.sheet);
-  const snap = (value: number) => {
-    const snapped = Math.round(value / step) * step;
-    // Round off the division's own noise, and never write -0.
-    return Number(snapped.toPrecision(12)) + 0;
-  };
-  const point = ([x, y]: ScenePoint): ScenePoint => [snap(x), snap(y)];
+  const point = ([x, y]: ScenePoint): ScenePoint => [roundedTo(x, step), roundedTo(y, step)];
+  const rounded = <Line extends { a: ScenePoint; b: ScenePoint }>(line: Line): Line => ({
+    ...line,
+    a: point(line.a),
+    b: point(line.b),
+  });
   const items: PaperItem[] = [];
   for (const item of scene.items) {
     if (item.hidden || item.kind === 'markup') continue;
     if (item.kind === 'face') {
       items.push({ ...item, rings: item.rings.map((ring) => ring.map(point)) });
     } else {
-      const { whole, ...line } = item;
-      items.push({
-        ...line,
-        a: point(item.a),
-        b: point(item.b),
-        ...(whole ? { whole: { ...whole, a: point(whole.a), b: point(whole.b) } } : {}),
-      });
+      const { whole, run: _run, ...line } = item;
+      items.push({ ...rounded(line), ...(whole ? { whole: rounded(whole) } : {}) });
     }
   }
-  return { bounds: sceneBoundsOf(items), sheet: scene.sheet, items };
+  const stored = { bounds: sceneBoundsOf(items), sheet: scene.sheet, items };
+  const lines = scene.items.filter(isAuxLine);
+  // With every line kept, none knowing more than they say together, they say it all.
+  if (!lines.some(({ hidden, run }) => hidden || run)) return stored;
+  const creases = wholeCreases(lines, scene.sheet).filter((_, k) => !lines[k]!.hidden);
+  return withCreasesStated(stored, creases, rounded);
 }

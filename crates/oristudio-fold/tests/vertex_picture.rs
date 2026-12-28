@@ -8,6 +8,7 @@ mod beloch;
 mod support;
 mod vertex;
 
+use oristudio_fold::numerics::MIN_FEATURE;
 use oristudio_fold::random::{self, Rng};
 use oristudio_fold::{
     ActionKind, Direction, FoldActionGeometry, Grip, RabbitEar, ScenePoint, State, Swivel,
@@ -69,7 +70,13 @@ fn assert_along(action: &FoldActionGeometry, line: &Line, direction: Direction) 
     let Some(grip) = action.grip else {
         panic!("no grip: {action:?}");
     };
-    assert!(line.signed_distance(p(grip.at)).abs() > 1e-3);
+    // At least 0.45 of how far the moving paper reaches from the line,
+    // which is at least the minimum feature.
+    let off = line.signed_distance(p(grip.at)).abs();
+    assert!(
+        off > 0.4 * MIN_FEATURE,
+        "grip {off} off the line: {action:?}"
+    );
     assert!(
         close(p(grip.image), reflected(line, p(grip.at)), 1e-9),
         "{grip:?}"
@@ -226,9 +233,10 @@ fn a_petal_fold_is_pictured_lifting_the_petal_across_h() {
             assert!(da + db <= length + 1e-9, "{e:?} beyond H's ends");
         }
     }
-    // The petal lands where the arrow says: one landed layer is the petal's
-    // own at the head, as the landed state stacks it.
-    assert!(grip.hidden_image.is_some(), "{grip:?}");
+    // The petal lands where the arrow says. A landed layer of the petal's own
+    // lies over the grip's face at the head, as the landed state stacks it,
+    // but it moved with it: the head is behind nothing.
+    assert_eq!(grip.hidden_image, Some(0), "{grip:?}");
 }
 
 /// The fan folds: a rabbit ear's or a swivel's crease the far wedge turns

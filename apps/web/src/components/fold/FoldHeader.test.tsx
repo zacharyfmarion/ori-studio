@@ -10,7 +10,11 @@ vi.mock('../../store/workspaceStore/useWorkspaceCapabilities', () => ({
 }));
 
 import i18n from '../../i18n';
-import { buildFoldActions, type FoldActionContext, type FoldActionDeps } from '../../fold/foldActions';
+import {
+  buildFoldActions,
+  type FoldActionContext,
+  type FoldActionDeps,
+} from '../../fold/foldActions';
 import { foldTools } from '../../fold/tools/foldToolState';
 import { TooltipProvider } from '../ui/Tooltip';
 import { FoldHeader } from './FoldHeader';
@@ -24,9 +28,9 @@ const CONTEXT: FoldActionContext = {
   state: 'ready',
   path: 'ready',
   atTip: true,
+  laterLocked: false,
   readOnly: false,
   foldKind: 'valley',
-  sheet: 'square',
   stepCount: 1,
 };
 
@@ -38,11 +42,11 @@ function deps(): FoldActionDeps {
     rotate: vi.fn(),
     unfold: vi.fn(),
     deleteStep: vi.fn(),
+    drawPattern: vi.fn(),
     importCp: vi.fn(),
     sendToEdit: vi.fn(),
     sendToDiagram: vi.fn(),
-    exportFold: vi.fn(),
-    exportSteps: vi.fn(),
+    export: vi.fn(),
   };
 }
 
@@ -63,7 +67,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const render = (props: Partial<ComponentProps<typeof FoldHeader>> & { bound?: FoldActionDeps; context?: FoldActionContext }) => {
+const render = (
+  props: Partial<ComponentProps<typeof FoldHeader>> & {
+    bound?: FoldActionDeps;
+    context?: FoldActionContext;
+  }
+) => {
   const { bound = deps(), context = CONTEXT, ...rest } = props;
   act(() =>
     root.render(
@@ -81,7 +90,8 @@ const render = (props: Partial<ComponentProps<typeof FoldHeader>> & { bound?: Fo
 };
 
 const button = (name: string) =>
-  [...host.querySelectorAll('button')].find((each) => each.textContent === name) as HTMLButtonElement | undefined;
+  [...host.querySelectorAll('button')].find((each) => each.textContent === name) as
+    HTMLButtonElement | undefined;
 describe('FoldHeader', () => {
   it('counts the steps, with no views to switch between', () => {
     render({ stepCount: 3 });
@@ -91,14 +101,14 @@ describe('FoldHeader', () => {
 
   it('runs the catalog’s verbs for the whole sequence, as it words and gates them', () => {
     const bound = render({});
+    act(() => button('Draw pattern…')?.click());
     act(() => button('Import CP…')?.click());
     act(() => button('Send to Edit')?.click());
-    act(() => button('Export FOLD…')?.click());
+    act(() => button('Export…')?.click());
+    expect(bound.drawPattern).toHaveBeenCalledOnce();
     expect(bound.importCp).toHaveBeenCalledOnce();
     expect(bound.sendToEdit).toHaveBeenCalledOnce();
-    expect(bound.exportFold).toHaveBeenCalledOnce();
-    // Export steps… is behind the caret.
-    expect(host.querySelector('button[aria-label="More ways to export"]')).not.toBeNull();
+    expect(bound.export).toHaveBeenCalledOnce();
   });
 
   it('takes Unfold to step and Repeat in hand from their buttons, each pressed while its tool is', () => {
@@ -131,12 +141,28 @@ describe('FoldHeader', () => {
     expect(button('Unfold to step…')?.disabled).toBe(true);
   });
 
+  it('says what Draw pattern… does, or why it cannot run', () => {
+    render({});
+    expect(button('Draw pattern…')?.title).toBe('Draw the next step’s whole crease pattern');
+    render({ context: { ...CONTEXT, atTip: false, laterLocked: true } });
+    expect(button('Draw pattern…')).toMatchObject({
+      disabled: true,
+      title: 'A step on this path was made with a newer Ori Studio.',
+    });
+  });
+
   it('says why a verb cannot run', () => {
-    render({ context: { ...CONTEXT, path: 'broken', sheet: 'polygon', stepCount: 2 } });
+    render({ context: { ...CONTEXT, path: 'broken', readOnly: true, stepCount: 2 } });
     expect(button('Send to Edit')).toMatchObject({ disabled: false });
-    expect(button('Import CP…')).toMatchObject({ disabled: true, title: 'Import CP needs a square or rectangle sheet.' });
+    expect(button('Import CP…')).toMatchObject({
+      disabled: true,
+      title: 'Made with a newer Ori Studio: this sequence opens read-only.',
+    });
     render({ context: { ...CONTEXT, state: 'broken' } });
-    expect(button('Send to Edit')).toMatchObject({ disabled: true, title: 'This step no longer folds.' });
+    expect(button('Send to Edit')).toMatchObject({
+      disabled: true,
+      title: 'This step no longer folds.',
+    });
   });
 
   it('keeps to one row on a phone: no count, and the verbs in one menu', async () => {
@@ -164,28 +190,32 @@ describe('FoldHeader', () => {
     expect(host.querySelector('[data-phone]')).not.toBeNull();
     expect(host.textContent).not.toContain('3 steps');
     // No verb on the row itself.
-    for (const name of ['Import CP…', 'Send to Edit', 'Export FOLD…']) {
+    for (const name of ['Draw pattern…', 'Import CP…', 'Send to Edit', 'Export…']) {
       expect(button(name), name).toBeUndefined();
       expect(host.querySelector(`button[aria-label="${name}"]`), name).toBeNull();
     }
-    const more = host.querySelector<HTMLButtonElement>('button[aria-label="Import, send and export"]');
+    const more = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Import, send and export"]'
+    );
     act(() => {
-      more?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }));
+      more?.dispatchEvent(
+        new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 })
+      );
     });
     const rows = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')];
-    // Repeat is the wide header's alone: the phone's tool sheet offers it.
+    // Repeat is the wide row's alone: the phone's tool sheet offers it.
     expect(rows.map((row) => row.textContent)).toEqual([
       'Unfold to step…',
+      'Draw pattern…',
       'Import CP…',
       'Send to Edit',
-      'Export FOLD…',
-      'Export steps…',
+      'Export…',
     ]);
     act(() => rows.find((row) => row.textContent === 'Import CP…')?.click());
     expect(bound.importCp).toHaveBeenCalledOnce();
   });
 
-  it('keeps the header to one row on a tablet: what does not fit goes into the menu, Export last', () => {
+  it('keeps the header to one row on a tablet: what does not fit goes, Repeat first and Export last', () => {
     vi.stubGlobal(
       'matchMedia',
       vi.fn((query: string) => ({
@@ -198,38 +228,60 @@ describe('FoldHeader', () => {
     // jsdom lays nothing out: each button is 100px, the row as wide as `rowWidth`.
     let rowWidth = 0;
     const spies = [
-      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
-        return this.matches('[data-fit-level] > *') ? 100 * this.querySelectorAll('button').length : 0;
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
+        this: HTMLElement
+      ) {
+        return this.matches('[data-fit-level] > *')
+          ? 100 * this.querySelectorAll('button').length
+          : 0;
       }),
       vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(() => 0),
-      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+        this: HTMLElement
+      ) {
         return this.matches('[data-fit-level]') ? rowWidth : 0;
       }),
-      vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockImplementation(() => document.body),
+      vi
+        .spyOn(HTMLElement.prototype, 'offsetParent', 'get')
+        .mockImplementation(() => document.body),
     ];
     try {
-      const shown = () => [...host.querySelectorAll('button')].map((each) => each.getAttribute('aria-label') ?? each.textContent);
+      const shown = () =>
+        [...host.querySelectorAll('button')].map(
+          (each) => each.getAttribute('aria-label') ?? each.textContent
+        );
       // Wide enough: every verb on the row, as on a desktop.
       rowWidth = 2000;
       render({});
       expect(host.querySelector('[data-fit-level]')?.getAttribute('data-fit-level')).toBe('0');
+      expect(shown()).toContain('Repeat');
       expect(shown()).toContain('Import CP…');
       act(() => root.unmount());
       root = createRoot(host);
-      // Narrower: the verbs but Export in the menu.
-      rowWidth = 600;
+      // A little narrower: Repeat goes, which the rail offers too, and every other verb stays.
+      rowWidth = 700;
       render({});
       expect(host.querySelector('[data-fit-level]')?.getAttribute('data-fit-level')).toBe('1');
+      expect(shown()).not.toContain('Repeat');
+      expect(shown()).toEqual(
+        expect.arrayContaining(['Unfold to step…', 'Draw pattern…', 'Import CP…', 'Export…'])
+      );
+      act(() => root.unmount());
+      root = createRoot(host);
+      // Narrower: the verbs but Export in the menu.
+      rowWidth = 500;
+      render({});
+      expect(host.querySelector('[data-fit-level]')?.getAttribute('data-fit-level')).toBe('2');
       expect(shown()).not.toContain('Import CP…');
-      expect(shown()).toContain('Export FOLD…');
+      expect(shown()).toContain('Export…');
       expect(shown()).toContain('Unfold, import and send');
       act(() => root.unmount());
       root = createRoot(host);
       // Narrower still: Export too, as a phone has it.
-      rowWidth = 300;
+      rowWidth = 200;
       render({});
-      expect(host.querySelector('[data-fit-level]')?.getAttribute('data-fit-level')).toBe('2');
-      expect(shown()).not.toContain('Export FOLD…');
+      expect(host.querySelector('[data-fit-level]')?.getAttribute('data-fit-level')).toBe('3');
+      expect(shown()).not.toContain('Export…');
       expect(shown()).toContain('Import, send and export');
       // The count stays: a tablet has no strip numbers to leave it to.
       expect(host.textContent).toContain('1 step');
@@ -268,6 +320,9 @@ describe('FoldHeader', () => {
         actions: [],
       },
     });
-    expect(button('Send to Edit')).toMatchObject({ disabled: true, title: 'This step no longer folds.' });
+    expect(button('Send to Edit')).toMatchObject({
+      disabled: true,
+      title: 'This step no longer folds.',
+    });
   });
 });

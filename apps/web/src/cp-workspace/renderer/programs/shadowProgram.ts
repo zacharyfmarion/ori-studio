@@ -268,7 +268,12 @@ export function createShadowProgram(regl: Regl): ShadowProgram {
     // Premultiplied over, like the fills it darkens.
     blend: {
       enable: true,
-      func: { srcRGB: 1, srcAlpha: 1, dstRGB: 'one minus src alpha', dstAlpha: 'one minus src alpha' },
+      func: {
+        srcRGB: 1,
+        srcAlpha: 1,
+        dstRGB: 'one minus src alpha',
+        dstAlpha: 'one minus src alpha',
+      },
     },
     // Ordered with the fills and strokes of its figure — see fillProgram.
     depth: { enable: true, mask: true, func: 'lequal' },

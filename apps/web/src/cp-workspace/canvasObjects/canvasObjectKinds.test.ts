@@ -42,7 +42,11 @@ describe('canvas object kind table', () => {
       })
     ).toBe(IMAGE.id);
     expect(
-      selectedCanvasObjectId({ annotationId: null, foldedFigureId: null, inlineSimulationId: WINDOW.id })
+      selectedCanvasObjectId({
+        annotationId: null,
+        foldedFigureId: null,
+        inlineSimulationId: WINDOW.id,
+      })
     ).toBe(WINDOW.id);
   });
 

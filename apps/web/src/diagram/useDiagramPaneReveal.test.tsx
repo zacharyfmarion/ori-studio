@@ -98,9 +98,12 @@ const state = () => useWorkspaceStore.getState();
 
 /** A step with a picture and two marks, open in Annotate. */
 function annotating() {
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30" viewBox="0 0 40 30"/>';
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30" viewBox="0 0 40 30"/>';
   act(() => {
-    state().addDiagramPictures([{ id: 'asset-1', kind: 'svg', svg, widthPx: 40, heightPx: 30, bytes: svg.length }]);
+    state().addDiagramPictures([
+      { id: 'asset-1', kind: 'svg', svg, widthPx: 40, heightPx: 30, bytes: svg.length },
+    ]);
   });
   const stepId = state().diagramSelectedStepId!;
   act(() => {
@@ -122,7 +125,14 @@ function enlarged(stepId: string) {
         ...state().diagram!,
         steps: state().diagram!.steps.map((entry) =>
           entry.id === stepId && !('kind' in entry)
-            ? { ...entry, zoom: { from: 'area', shape: 'circle' as const, frame: { centre: [0.5, 0.4] as [number, number], radius: 0.2 } } }
+            ? {
+                ...entry,
+                zoom: {
+                  from: 'area',
+                  shape: 'circle' as const,
+                  frame: { centre: [0.5, 0.4] as [number, number], radius: 0.2 },
+                },
+              }
             : entry
         ),
       },
@@ -134,7 +144,8 @@ function enlarged(stepId: string) {
 
 /** A press on the frame's Pick: a click, whose deferred work runs once the pointer is up, or a key, which defers nothing here. */
 function pressPick(by: 'click' | 'key') {
-  const press = () => act(() => host.querySelector<HTMLButtonElement>('[data-frame-pick]')!.click());
+  const press = () =>
+    act(() => host.querySelector<HTMLButtonElement>('[data-frame-pick]')!.click());
   if (by === 'key') {
     press();
     return;
@@ -215,6 +226,98 @@ describe('useDiagramPaneReveal', () => {
       expect(shown).toBe('diagram-page');
     });
 
+    describe('stays in front of the rest once what was selected went from there (multi-select D5)', () => {
+      const plain = { toggle: false, range: false };
+      const selectBoth = () => {
+        annotating();
+        act(() => state().selectDiagramAnnotations(['a-1', 'a-2']));
+        expect(shown).toBe('diagram-layers');
+      };
+      const remove = (...ids: string[]) =>
+        act(() => {
+          state().editDiagramAnnotations(state().diagramSelectedStepId!, 'Delete', (marks) =>
+            marks.filter(({ id }) => !ids.includes(id))
+          );
+        });
+
+      it('deleted: one mark, or several at once, whatever is left', () => {
+        annotating();
+        act(() => state().selectDiagramAnnotation('a-1'));
+        remove('a-1');
+        expect(state().diagramSelectedAnnotationId).toBeNull();
+        expect(shown).toBe('diagram-layers');
+        // The next one selected and deleted there: still in front.
+        act(() => state().selectDiagramAnnotation('a-2'));
+        remove('a-2');
+        expect(shown).toBe('diagram-layers');
+      });
+
+      it('let go by a press on its own row in the list', () => {
+        annotating();
+        act(() => state().pressDiagramLayer('a-1', plain));
+        expect(shown).toBe('diagram-layers');
+        act(() => state().pressDiagramLayer('a-1', plain));
+        expect(state().diagramSelectedAnnotationId).toBeNull();
+        expect(shown).toBe('diagram-layers');
+      });
+
+      it('and gives the tab back once the canvas is pressed, Escape lets go, or the step is left', () => {
+        selectBoth();
+        remove('a-1', 'a-2');
+        expect(shown).toBe('diagram-layers');
+        // A press on empty canvas, and Escape: nothing selected, said again.
+        act(() => state().selectDiagramAnnotation(null));
+        expect(shown).toBe('diagram-step');
+
+        selectBothAgain();
+        remove('a-1', 'a-2');
+        act(() => state().closeDiagramStep());
+        expect(shown).toBe('diagram-step');
+      });
+
+      it('but not for a tab the user changed to since', () => {
+        selectBoth();
+        remove('a-1', 'a-2');
+        show('diagram-page');
+        act(() => state().selectDiagramAnnotation(null));
+        expect(shown).toBe('diagram-page');
+      });
+
+      it('nor when the canvas lets several go, which gives the tab back as one does', () => {
+        selectBoth();
+        act(() => state().selectDiagramAnnotation(null));
+        expect(shown).toBe('diagram-step');
+      });
+
+      it('nor when an undo takes the mark back that was selected', () => {
+        useWorkspaceStore.setState({ activePanelId: 'diagram' });
+        const stepId = annotating();
+        act(() => {
+          state().editDiagramAnnotations(
+            stepId,
+            'Add annotation',
+            (marks) => [...marks, { id: 'a-3', kind: 'star', from: [0.3, 0.3], to: [0.3, 0.3] }],
+            { select: 'a-3' }
+          );
+        });
+        expect(shown).toBe('diagram-layers');
+        act(() => void state().undo());
+        expect(state().diagramSelectedAnnotationId).toBeNull();
+        expect(shown).toBe('diagram-step');
+      });
+
+      function selectBothAgain() {
+        act(() => {
+          state().editDiagramAnnotations(state().diagramSelectedStepId!, 'Add', () => [
+            { id: 'a-1', kind: 'star', from: [0.1, 0.2], to: [0.1, 0.2] },
+            { id: 'a-2', kind: 'circle', from: [0.5, 0.5], to: [0.5, 0.5] },
+          ]);
+          state().selectDiagramAnnotations(['a-1', 'a-2']);
+        });
+        expect(shown).toBe('diagram-layers');
+      }
+    });
+
     it('comes forward for an enlarged step’s frame, a layer of its step though no mark (Revision 2)', () => {
       enlarged(annotating());
       show('diagram-step');
@@ -248,7 +351,14 @@ describe('useDiagramPaneReveal', () => {
       'stays back for the frame the Step pane’s Pick selects, by %s: the pick is the canvas’s, and the Step pane keeps its Pick (review of #436)',
       (by) => {
         const stepId = enlarged(annotating());
-        act(() => root.render(<><Probe /><FramePick stepId={stepId} /></>));
+        act(() =>
+          root.render(
+            <>
+              <Probe />
+              <FramePick stepId={stepId} />
+            </>
+          )
+        );
         show('diagram-step');
         activatePanel.mockClear();
         pressPick(by);
@@ -265,7 +375,14 @@ describe('useDiagramPaneReveal', () => {
 
     it('gives Step back after Layers’ own Pick, as for any frame it came forward for', () => {
       const stepId = enlarged(annotating());
-      act(() => root.render(<><Probe /><FramePick stepId={stepId} /></>));
+      act(() =>
+        root.render(
+          <>
+            <Probe />
+            <FramePick stepId={stepId} />
+          </>
+        )
+      );
       show('diagram-step');
       // The frame selected on the canvas brings Layers; its row's Pick is pressed there.
       act(() => state().selectDiagramAnnotation(ZOOM_FRAME_ID));
@@ -281,10 +398,17 @@ describe('useDiagramPaneReveal', () => {
     describe('in the Pages view, where it holds the page’s steps (Zach, 2026-10-12)', () => {
       /** Three steps and a turn, on the Pages view with Page on top and nothing selected. */
       function onPages() {
-        const ids = [state().addDiagramStep()!, state().addDiagramStep()!, state().addDiagramStep()!];
+        const ids = [
+          state().addDiagramStep()!,
+          state().addDiagramStep()!,
+          state().addDiagramStep()!,
+        ];
         let turn = '';
         act(() => {
-          turn = state().insertDiagramTurn({ kind: 'turn-over', axis: 'vertical' }, { stepId: ids[0]!, where: 'after' })!;
+          turn = state().insertDiagramTurn(
+            { kind: 'turn-over', axis: 'vertical' },
+            { stepId: ids[0]!, where: 'after' }
+          )!;
           state().selectDiagramStep(null);
           state().setDiagramView('pages');
         });

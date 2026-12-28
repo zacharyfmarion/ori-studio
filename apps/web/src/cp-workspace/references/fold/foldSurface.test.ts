@@ -47,7 +47,13 @@ describe('creasedness', () => {
 describe('createFoldSurface', () => {
   it('is the rigid hinge exactly when the radius is zero', () => {
     for (const angle of [0, 0.7, Math.PI / 2, 2.5, Math.PI]) {
-      const surface = createFoldSurface({ radius: 0, angle, press: 0.5, creased: [[1, 2]], ramp: 1 });
+      const surface = createFoldSurface({
+        radius: 0,
+        angle,
+        press: 0.5,
+        creased: [[1, 2]],
+        ramp: 1,
+      });
       const hinge = rigidHinge(angle);
       for (const [s, u] of [
         [0, 0],
@@ -74,7 +80,13 @@ describe('createFoldSurface', () => {
 
   it('lands exactly on the mirror, hovering at twice the radius, with the bend stretched to meet it', () => {
     const r = 0.5;
-    const surface = createFoldSurface({ radius: r, angle: Math.PI, press: 0, creased: [], ramp: 1 });
+    const surface = createFoldSurface({
+      radius: r,
+      angle: Math.PI,
+      press: 0,
+      creased: [],
+      ramp: 1,
+    });
     // Past the bend: flat at 2r, exactly where a sharp fold would land it.
     const far = surface.place(0, 4);
     expect(far.z).toBeCloseTo(2 * r);
@@ -268,7 +280,13 @@ describe('clipCellToPolygon', () => {
     expect(half).toHaveLength(3);
     const reversed = clipCellToPolygon(cell, [...smaller].reverse());
     expect(reversed).toHaveLength(3);
-    expect(clipCellToPolygon(cell, [{ s: 5, u: 5 }, { s: 6, u: 5 }, { s: 5, u: 6 }])).toEqual([]);
+    expect(
+      clipCellToPolygon(cell, [
+        { s: 5, u: 5 },
+        { s: 6, u: 5 },
+        { s: 5, u: 6 },
+      ])
+    ).toEqual([]);
   });
 });
 
@@ -365,7 +383,7 @@ describe('strokeCuts', () => {
     expect(cuts).toHaveLength(14);
     expect(cuts[0]).toBe(0);
     expect(cuts[cuts.length - 1]).toBe(1);
-    expect(cuts[1]! * 4).toBeCloseTo((Math.PI / 2) / 12);
+    expect(cuts[1]! * 4).toBeCloseTo(Math.PI / 2 / 12);
   });
 });
 

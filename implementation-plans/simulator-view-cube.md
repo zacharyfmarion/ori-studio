@@ -182,7 +182,7 @@ first — a contained refactor of code that already exists.
 | `apps/web/src/simulator/viewCube/SimulatorViewCube.test.tsx` | **new** |
 | `apps/web/src/simulator/SimulatorViewport.tsx` | `viewCube` prop, cube ref, `applyView`, one call in `pushView` |
 | `apps/web/src/components/panels/SimulatorPanel.tsx` | Pass `viewCube` |
-| `apps/web/src/styles/theme.css` | `.simulator-view-cube*` — sizing, faces, hover, reduced motion |
+| `apps/web/src/styles/theme.css` | `.simulator-view-cube*` — sizing, faces, hover, reduced motion (since moved to `simulator/viewCube/SimulatorViewCube.module.css` by the 3D folds work, D13) |
 | `apps/web/src/analytics/events.ts` | `simulatorViewCubeSnapped: 'simulator view cube snapped'` |
 | `apps/web/src/lib/simulatorSettings.ts` | `showViewCube: boolean` (phase 4) |
 | `apps/web/src/components/panels/SimulatorViewControlsPanel.tsx` | Toggle row (phase 4) |

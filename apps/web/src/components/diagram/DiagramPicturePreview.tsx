@@ -52,7 +52,8 @@ export const DiagramPicturePreview = memo(function DiagramPicturePreview({
   useEffect(() => {
     if (!autoSize || !hostRef.current) return;
     const observer = new ResizeObserver(([entry]) => {
-      if (entry && entry.contentRect.width > 0) setMeasured(Math.ceil(entry.contentRect.width / 64) * 64);
+      if (entry && entry.contentRect.width > 0)
+        setMeasured(Math.ceil(entry.contentRect.width / 64) * 64);
     });
     observer.observe(hostRef.current);
     return () => observer.disconnect();
@@ -82,34 +83,50 @@ export const DiagramPicturePreview = memo(function DiagramPicturePreview({
     onPaintRef.current?.(source);
   }, []);
   const ready = painted?.src === src;
-  const size = picturePreviewSize(measured || width, measured || height, scale, window.devicePixelRatio || 1);
+  const size = picturePreviewSize(
+    measured || width,
+    measured || height,
+    scale,
+    window.devicePixelRatio || 1
+  );
   // The previous source's pixels, held while this one rasterizes.
   const held = !ready && painted !== null && failedSrc !== src && sameShape(painted, size);
   // Already as sharp as this zoom asks: nothing to refine.
-  const sharp = ready && painted !== null && painted.width >= size.width && painted.height >= size.height;
+  const sharp =
+    ready && painted !== null && painted.width >= size.width && painted.height >= size.height;
   const cached = picturePreviewCache.ready(src, size);
-  const attachCanvas = useCallback((canvas: HTMLCanvasElement | null) => {
-    canvasRef.current = canvas;
-    if (canvas && cached) show(src, cached, copy(canvas, cached));
-  }, [cached, src, copy, show]);
+  const attachCanvas = useCallback(
+    (canvas: HTMLCanvasElement | null) => {
+      canvasRef.current = canvas;
+      if (canvas && cached) show(src, cached, copy(canvas, cached));
+    },
+    [cached, src, copy, show]
+  );
   useEffect(() => {
     // Wait for the card measurement rather than rasterizing a guessed size first.
     if ((autoSize && measured === 0) || sharp) return;
     let current = true;
-    const timer = setTimeout(() => {
-      void picturePreviewCache.get(src, { width: size.width, height: size.height })
-        .then((bitmap) => {
-          const canvas = canvasRef.current;
-          if (!current || !canvas) return;
-          show(src, bitmap, copy(canvas, bitmap));
-        })
-        .catch(() => {
-          // A failed refinement may have cleared the canvas: show the vector.
-          if (current) { setPainted(null); setFailedSrc(src); }
-        });
-    // A new picture has nothing to refine: start at once. Only a visible
-    // bitmap's resolution upgrade waits for the zoom gesture to settle.
-    }, ready ? settleMs : 0);
+    const timer = setTimeout(
+      () => {
+        void picturePreviewCache
+          .get(src, { width: size.width, height: size.height })
+          .then((bitmap) => {
+            const canvas = canvasRef.current;
+            if (!current || !canvas) return;
+            show(src, bitmap, copy(canvas, bitmap));
+          })
+          .catch(() => {
+            // A failed refinement may have cleared the canvas: show the vector.
+            if (current) {
+              setPainted(null);
+              setFailedSrc(src);
+            }
+          });
+        // A new picture has nothing to refine: start at once. Only a visible
+        // bitmap's resolution upgrade waits for the zoom gesture to settle.
+      },
+      ready ? settleMs : 0
+    );
     return () => {
       current = false;
       clearTimeout(timer);
@@ -118,10 +135,18 @@ export const DiagramPicturePreview = memo(function DiagramPicturePreview({
   const visible = ready || held;
   return (
     <span ref={hostRef} className={className} aria-hidden="true">
-      <canvas data-picture-preview="" ref={attachCanvas} className={styles.surface} hidden={!visible} />
-      {!visible && (vectorWhileLoading || failedSrc === src
-        ? <img className={styles.surface} src={src} alt="" draggable={false} />
-        : <PictureLoading />)}
+      <canvas
+        data-picture-preview=""
+        ref={attachCanvas}
+        className={styles.surface}
+        hidden={!visible}
+      />
+      {!visible &&
+        (vectorWhileLoading || failedSrc === src ? (
+          <img className={styles.surface} src={src} alt="" draggable={false} />
+        ) : (
+          <PictureLoading />
+        ))}
     </span>
   );
 });

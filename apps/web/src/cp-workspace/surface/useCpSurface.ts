@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import type { Point } from '../../lib/geometry';
 import type { WheelGesturePreference } from '../../lib/wheelGesture';
 import { reportError } from '../../monitoring';
@@ -13,6 +21,7 @@ import {
   fitUserCameraWithin,
   frameUserCameraOnBounds,
   modelViewFromCamera,
+  scaleInset,
   unprojectDevicePoint,
   userBoundsInView,
   userBoundsVisibleShare,
@@ -26,7 +35,7 @@ import {
 import type { CpRenderer } from '../renderer/CpRenderer';
 import { readCssVarColor } from '../renderer/cssColor';
 import { createReglRenderer } from '../renderer/reglRenderer';
-import type { ModelPoint, Rgba, Viewport } from '../renderer/types';
+import type { ModelPoint, Rgba, Viewport, ViewTransform } from '../renderer/types';
 import {
   awaitContextRestore,
   classifyCpWebglFailure,
@@ -42,7 +51,7 @@ import {
   CP_POINT_HIT_RATIO,
   cpHitRadiusModel,
 } from '../snapRadius';
-import { bindCpSurfaceInput, cpCanvasViewport } from './cpSurfaceInput';
+import { bindCpSurfaceInput, cpCanvasViewport, type CpSurfaceOrbit } from './cpSurfaceInput';
 
 /**
  * A props-driven crease-pattern surface on the renderer seam: one canvas, an
@@ -86,19 +95,58 @@ export interface CpSurfaceFrameScales {
   widthBoost: number;
 }
 
+/**
+ * What the surface reports of each frame: the camera's map from model space
+ * to CSS px of the canvas box, and the line boost its pens draw at, so a layer
+ * over the canvas knows how wide a line it must keep clear of.
+ */
+export interface CpSurfaceView extends CpOverlayView {
+  /** As {@link CpSurfaceFrameScales.widthBoost}. */
+  readonly widthBoost: number;
+}
+
 /** The stroke widths a frame draws at, device px (`CpRenderFrame`). */
 export interface CpSurfaceStrokeWidths {
   strokeWidthPx: number;
   foldedStrokeWidthPx?: number;
 }
 
+export interface CpSurfacePaperFrame {
+  view: ViewTransform;
+  userView: ViewTransform;
+  viewport: Viewport;
+  widthPx: number;
+  /** Overlay sizing belongs to the displayed camera as well as its geometry. */
+  sizing?: { widthBoost: number; markerScalePx: number; pointScalePx: number; userScalePx: number };
+  widths?: CpSurfaceStrokeWidths;
+}
 export interface UseCpSurfaceOptions<Hit> {
+  /** A separately rendered paper bitmap can sit below this transparent tool surface. */
+  transparent?: boolean;
+  /** Fixed at mount: this surface may become a transparent tool overlay. */
+  alpha?: boolean;
+  /** Draw overlays through the camera of the displayed asynchronous paper. */
+  presentedPaperFrame?: () => CpSurfacePaperFrame | null;
+  onPaperFrame?: (frame: CpSurfacePaperFrame) => void;
+  /** Called once each frame has been drawn on the canvas, in the same task: what it shows can be read now. */
+  onRendered?: () => void;
   /** Model → SVG user space, the map the camera is built from; a change redraws. */
   modelToSvg: (point: Point) => Point;
   /** What the camera fits, in user space; null before there is anything to frame. */
   contentBounds: UserBounds | null;
+  /**
+   * How much of the canvas `contentBounds` fills at a fit, across its
+   * shorter side: {@link DEFAULT_FIT_SHARE} unless a surface frames its
+   * content its own way. The line boost past the fit zoom is measured from
+   * it too.
+   */
+  fitShare?: number;
   /** The camera refits when this changes (a new document), never on an edit. */
   framingKey: string;
+  /** The view a new `framingKey` opens at, in place of the fit. Null or absent, the fit. */
+  initialCamera?: UserCamera | null;
+  /** The camera, each frame that finds it moved and the first of each `framingKey`. */
+  onCameraChange?: (camera: UserCamera) => void;
   /**
    * What the content is, for a surface whose content changes in kind rather
    * than by edits alone — Fold's panes name the step on screen. When it
@@ -145,8 +193,8 @@ export interface UseCpSurfaceOptions<Hit> {
   onPick: (hit: Hit | null) => void;
   /** The widths this frame's strokes draw at. */
   strokeWidths: (scales: CpSurfaceFrameScales) => CpSurfaceStrokeWidths;
-  /** Model space → CSS px of the canvas box, each frame it changes. */
-  onViewChange?: (view: CpOverlayView) => void;
+  /** Model space → CSS px of the canvas box, and the line boost, each frame either changes. */
+  onViewChange?: (view: CpSurfaceView) => void;
   /**
    * The zoom as a percentage, for the viewport toolbar's readout. 100% is
    * actual size — one user unit to one CSS pixel — the editor's definition, so
@@ -155,6 +203,12 @@ export interface UseCpSurfaceOptions<Hit> {
   onZoomPercentChange?: (percent: number) => void;
   /** The `surface` a renderer that fails to start is reported under. */
   errorSurface: string;
+  /**
+   * The opt-in orbit mode (`cpSurfaceInput`'s `orbit`): read on every press,
+   * the orbit while it is on, null while off. Fixed at mount whether there is
+   * one: given, the surface has an orbit mode, and its middle button pans.
+   */
+  orbit?: () => CpSurfaceOrbit | null;
 }
 
 /** How far in from each edge of the canvas something over it covers it, CSS px. */
@@ -202,6 +256,9 @@ export interface CpSurface<Hit> {
  */
 export const KEEP_IN_VIEW_SHARE = 0.5;
 
+/** The share of the canvas a fit fills by default: `fitUserCamera`'s padding. */
+export const DEFAULT_FIT_SHARE = 0.7;
+
 const CANVAS_BG_VAR = '--bg-primary';
 const FALLBACK_CLEAR: Rgba = [0.157, 0.172, 0.204, 1];
 const POINT_OUTLINE_CSS = 1.4;
@@ -217,18 +274,9 @@ interface LiveOptions<Hit> extends UseCpSurfaceOptions<Hit> {
   lineFloorCss: number;
 }
 
-/** An inset in CSS px, as the viewport's device px measure it. */
-function deviceInset(inset: CpSurfaceInset, viewport: Viewport): ViewportInset {
-  return {
-    top: inset.top * viewport.dpr,
-    right: inset.right * viewport.dpr,
-    bottom: inset.bottom * viewport.dpr,
-    left: inset.left * viewport.dpr,
-  };
-}
-
-function sameView(a: CpOverlayView, b: CpOverlayView): boolean {
+function sameView(a: CpSurfaceView, b: CpSurfaceView): boolean {
   return (
+    a.widthBoost === b.widthBoost &&
     a.origin[0] === b.origin[0] &&
     a.origin[1] === b.origin[1] &&
     a.ex[0] === b.ex[0] &&
@@ -245,6 +293,8 @@ export function useCpSurface<Hit>(options: UseCpSurfaceOptions<Hit>): CpSurface<
   const cameraRef = useRef<UserCamera | null>(null);
   const preservedCameraRef = useRef<UserCamera | null>(null);
   const fitRequestedRef = useRef(true);
+  /** The view to open at, until a frame has taken it. */
+  const initialCameraRef = useRef<UserCamera | null>(options.initialCamera ?? null);
   /** The camera the last fit made, copied: the live one is moved in place, so a match means nobody has. */
   const lastFitRef = useRef<UserCamera | null>(null);
   const renderNowRef = useRef<() => void>(() => undefined);
@@ -267,12 +317,13 @@ export function useCpSurface<Hit>(options: UseCpSurfaceOptions<Hit>): CpSurface<
   const lineFloorCss = coarse ? CP_LINE_HIT_MIN_CSS_COARSE : CP_LINE_HIT_MIN_CSS;
 
   const liveRef = useRef<LiveOptions<Hit>>({ ...options, pointFloorCss, lineFloorCss });
-  const lastViewRef = useRef<CpOverlayView | null>(null);
+  const lastViewRef = useRef<CpSurfaceView | null>(null);
   const lastZoomPercentRef = useRef<number | null>(null);
+  const lastCameraRef = useRef<UserCamera | null>(null);
   // Declared before every effect below, and the caller's effects come after
   // this hook's, so within one commit the handlers and uploads read this
   // render's values.
-  useEffect(() => {
+  useLayoutEffect(() => {
     liveRef.current = { ...options, pointFloorCss, lineFloorCss };
   });
 
@@ -290,6 +341,7 @@ export function useCpSurface<Hit>(options: UseCpSurfaceOptions<Hit>): CpSurface<
     let renderer: CpRenderer;
     try {
       renderer = createReglRenderer(canvas, {
+        alpha: liveRef.current.alpha,
         onContextLost: () => {
           preservedCameraRef.current = cameraRef.current;
           setRendererStatus({ kind: 'context-lost' });
@@ -337,19 +389,25 @@ export function useCpSurface<Hit>(options: UseCpSurfaceOptions<Hit>): CpSurface<
         fitRequestedRef.current = false;
         return cameraRef.current;
       }
+      if (initialCameraRef.current) {
+        cameraRef.current = { ...initialCameraRef.current };
+        initialCameraRef.current = null;
+        fitRequestedRef.current = false;
+        return cameraRef.current;
+      }
       if (cameraRef.current && !fitRequestedRef.current) return cameraRef.current;
-      const { contentBounds: bounds, inset } = liveRef.current;
+      const { contentBounds: bounds, inset, fitShare = DEFAULT_FIT_SHARE } = liveRef.current;
       if (!bounds || !boxed) return cameraRef.current;
       fitRequestedRef.current = false;
       const fitted = inset
-        ? fitUserCameraWithin(bounds, viewport, deviceInset(inset, viewport))
-        : fitUserCamera(bounds, viewport);
+        ? fitUserCameraWithin(bounds, viewport, scaleInset(inset, viewport.dpr), fitShare)
+        : fitUserCamera(bounds, viewport, fitShare);
       cameraRef.current = fitted;
       lastFitRef.current = { ...fitted };
       return cameraRef.current;
     };
 
-    const reportView = (view: CpOverlayView) => {
+    const reportView = (view: CpSurfaceView) => {
       const seen = lastViewRef.current;
       if (seen !== null && sameView(seen, view)) return;
       lastViewRef.current = view;
@@ -363,45 +421,77 @@ export function useCpSurface<Hit>(options: UseCpSurfaceOptions<Hit>): CpSurface<
       liveRef.current.onZoomPercentChange?.(percent);
     };
 
+    const reportCamera = (cam: UserCamera) => {
+      const seen = lastCameraRef.current;
+      if (seen && userCamerasEqual(seen, cam)) return;
+      lastCameraRef.current = { ...cam };
+      liveRef.current.onCameraChange?.({ ...cam });
+    };
+
     const renderNow = () => {
       const ratio = dpr();
       const viewport = cpCanvasViewport(canvas, ratio);
       if (viewport.width === 0 || viewport.height === 0) return;
       const cam = ensureCamera(viewport);
       if (!cam) return;
+      reportCamera(cam);
       const live = liveRef.current;
-      const view = modelViewFromCamera(cam, viewport, live.modelToSvg);
-      const userView = userCameraToView(cam, viewport);
+      const requestedView = modelViewFromCamera(cam, viewport, live.modelToSvg);
+      const requestedUserView = userCameraToView(cam, viewport);
       const bounds = live.contentBounds;
-      const fitZoom = bounds ? fitUserCamera(bounds, viewport).zoom : cam.zoom;
+      const fitZoom = bounds
+        ? fitUserCamera(bounds, viewport, live.fitShare ?? DEFAULT_FIT_SHARE).zoom
+        : cam.zoom;
       const { widthBoost, markerScalePx, pointScalePx } = cpSizingScales({
         camZoom: cam.zoom,
         fitZoom,
         ratio,
       });
+      const widths = live.strokeWidths({ ratio, widthBoost });
+      live.onPaperFrame?.({
+        view: requestedView,
+        userView: requestedUserView,
+        viewport,
+        widthPx: widths.foldedStrokeWidthPx ?? widths.strokeWidthPx,
+        sizing: { widthBoost, markerScalePx, pointScalePx, userScalePx: cam.zoom },
+        widths,
+      });
+      const presented = live.presentedPaperFrame?.();
+      const sizing = presented?.sizing ?? {
+        widthBoost,
+        markerScalePx,
+        pointScalePx,
+        userScalePx: cam.zoom,
+      };
+      const view = presented?.view ?? requestedView;
+      const userView = presented?.userView ?? requestedUserView;
       // A layer over this canvas draws through the same camera, in CSS
       // pixels rather than device ones.
       reportView({
         origin: [view.origin[0] / ratio, view.origin[1] / ratio],
         ex: [view.ex[0] / ratio, view.ex[1] / ratio],
         ey: [view.ey[0] / ratio, view.ey[1] / ratio],
+        widthBoost: sizing.widthBoost,
       });
       reportZoom(cam, ratio);
       renderer.render({
-        clearColor: readCssVarColor(canvas, CANVAS_BG_VAR, FALLBACK_CLEAR),
+        clearColor: live.transparent
+          ? [0, 0, 0, 0]
+          : readCssVarColor(canvas, CANVAS_BG_VAR, FALLBACK_CLEAR),
         view,
         userView,
-        ...live.strokeWidths({ ratio, widthBoost }),
-        userScalePx: cam.zoom,
-        markerScalePx,
-        pointScalePx,
+        ...(presented?.widths ?? widths),
+        userScalePx: sizing.userScalePx,
+        markerScalePx: sizing.markerScalePx,
+        pointScalePx: sizing.pointScalePx,
         constantOutlinePx: POINT_OUTLINE_CSS * ratio,
-        markerOutlinePx: POINT_OUTLINE_CSS * markerScalePx,
+        markerOutlinePx: POINT_OUTLINE_CSS * sizing.markerScalePx,
         // No crowded point layer to fade: a surface here marks the points it
         // means, on the overlay channel, rather than every vertex.
-        pointOutlinePx: POINT_OUTLINE_CSS * pointScalePx,
+        pointOutlinePx: POINT_OUTLINE_CSS * sizing.pointScalePx,
         pointOpacity: 1,
       });
+      live.onRendered?.();
     };
     renderNowRef.current = renderNow;
 
@@ -463,6 +553,7 @@ export function useCpSurface<Hit>(options: UseCpSurfaceOptions<Hit>): CpSurface<
       hover: applyHover,
       setDragging,
       pick: (hit) => liveRef.current.onPick(hit),
+      ...(liveRef.current.orbit ? { orbit: () => liveRef.current.orbit?.() ?? null } : {}),
     });
 
     return () => {
@@ -478,6 +569,8 @@ export function useCpSurface<Hit>(options: UseCpSurfaceOptions<Hit>): CpSurface<
   // --- Framing ---------------------------------------------------------------
   useEffect(() => {
     fitRequestedRef.current = true;
+    initialCameraRef.current = liveRef.current.initialCamera ?? null;
+    lastCameraRef.current = null;
     renderNowRef.current();
   }, [framingKey]);
 
@@ -507,12 +600,13 @@ export function useCpSurface<Hit>(options: UseCpSurfaceOptions<Hit>): CpSurface<
     if (!canvas || !camera || !bounds) return;
     const viewport = cpCanvasViewport(canvas, dpr());
     if (viewport.width === 0 || viewport.height === 0) return;
-    const inset = covered ? deviceInset(covered, viewport) : null;
+    const inset = covered ? scaleInset(covered, viewport.dpr) : null;
     const fit = lastFitRef.current;
     const shows =
       fit !== null && userCamerasEqual(camera, fit)
         ? userBoundsInView(bounds, camera, viewport, inset)
-        : userBoundsVisibleShare(keepInViewBounds ?? bounds, camera, viewport, inset) >= KEEP_IN_VIEW_SHARE;
+        : userBoundsVisibleShare(keepInViewBounds ?? bounds, camera, viewport, inset) >=
+          KEEP_IN_VIEW_SHARE;
     if (shows) return;
     fitRequestedRef.current = true;
     renderNowRef.current();
@@ -562,12 +656,7 @@ export function useCpSurface<Hit>(options: UseCpSurfaceOptions<Hit>): CpSurface<
         const cam = cameraRef.current;
         const vp = viewport();
         if (!cam || !vp) return;
-        cameraRef.current = frameUserCameraOnBounds(
-          bounds,
-          vp,
-          cam,
-          liveRef.current.contentBounds
-        );
+        cameraRef.current = frameUserCameraOnBounds(bounds, vp, cam, liveRef.current.contentBounds);
         renderNowRef.current();
       },
     };

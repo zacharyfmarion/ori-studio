@@ -17,7 +17,11 @@
  */
 
 import { graphemesOf } from '../../lib/paper/textWrap';
-import { DIAGRAM_FONT_FAMILY, type CjkFontKey, type DiagramFontKey } from '../fonts/diagramFontFaces';
+import {
+  DIAGRAM_FONT_FAMILY,
+  type CjkFontKey,
+  type DiagramFontKey,
+} from '../fonts/diagramFontFaces';
 import { scriptFonts, textCjkKey } from '../fonts/fontScripts';
 import { UPLOAD_HAN_KEY, uploadTextFamily } from './uploadText';
 
@@ -592,7 +596,11 @@ function parseStylesheet(css: string, report: Report, firstOrder: number): Style
       const semicolon = text.indexOf(';', index);
       const brace = text.indexOf('{', index);
       const unsafe = name.includes('import') || name.includes('\\');
-      report.add(`css-at-rule:${name}`, unsafe ? 'security' : 'visual', text.slice(index, index + 80));
+      report.add(
+        `css-at-rule:${name}`,
+        unsafe ? 'security' : 'visual',
+        text.slice(index, index + 80)
+      );
       if (brace >= 0 && (semicolon < 0 || brace < semicolon)) index = skipBlock(brace);
       else index = semicolon < 0 ? text.length : semicolon + 1;
       continue;
@@ -655,7 +663,11 @@ function cleanCssValue(
   for (const call of value.matchAll(/([A-Za-z-]*)\s*\(/g)) {
     const name = call[1].toLowerCase();
     if (!ALLOWED_FUNCTIONS.has(name)) {
-      report.add(`declaration-dropped:function:${name || '()'}`, 'security', `${property}:${value}`);
+      report.add(
+        `declaration-dropped:function:${name || '()'}`,
+        'security',
+        `${property}:${value}`
+      );
       return null;
     }
   }
@@ -667,7 +679,11 @@ function cleanCssValue(
     return null;
   }
   if (references.length > 0 && !(property in REFERENCE_PROPERTIES)) {
-    report.add('declaration-dropped:url-on-non-reference-property', 'visual', `${property}:${value}`);
+    report.add(
+      'declaration-dropped:url-on-non-reference-property',
+      'visual',
+      `${property}:${value}`
+    );
     return null;
   }
   return { value, references };
@@ -724,7 +740,13 @@ export function rasterHeaderSize(
         continue;
       }
       // Start-of-frame markers carry the size; DHT, JPG and DAC share the range.
-      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      if (
+        marker >= 0xc0 &&
+        marker <= 0xcf &&
+        marker !== 0xc4 &&
+        marker !== 0xc8 &&
+        marker !== 0xcc
+      ) {
         return { height: be16(at + 5), width: be16(at + 7) };
       }
       at += 2 + be16(at + 2);
@@ -761,7 +783,8 @@ export function rasterHeaderSize(
 }
 
 /** The bitmap formats whose size {@link rasterHeaderSize} can read. */
-export type SniffedRasterMime = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif' | 'image/bmp';
+export type SniffedRasterMime =
+  'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif' | 'image/bmp';
 
 /**
  * What a bitmap is, from its first bytes rather than its name or reported
@@ -805,7 +828,10 @@ function lengthPx(raw: string | null): number | null {
 
 function parseViewBox(raw: string | null): [number, number, number, number] | null {
   if (!raw) return null;
-  const parts = raw.trim().split(/[\s,]+/).map(Number);
+  const parts = raw
+    .trim()
+    .split(/[\s,]+/)
+    .map(Number);
   if (parts.length !== 4 || parts.some((part) => !Number.isFinite(part))) return null;
   if (parts[2] <= 0 || parts[3] <= 0) return null;
   return parts as [number, number, number, number];
@@ -843,7 +869,8 @@ export function screenDoctype(text: string): string | null {
     subset = text.slice(open + 1, end);
     subsetEnd = end;
   }
-  if (subset.length > MAX_INTERNAL_SUBSET) return 'an internal subset too large to be literal entities';
+  if (subset.length > MAX_INTERNAL_SUBSET)
+    return 'an internal subset too large to be literal entities';
   const pieces = splitSubset(subset);
   if (!pieces) return 'an unterminated declaration in the internal subset';
   const { declarations, rest } = pieces;
@@ -857,7 +884,8 @@ export function screenDoctype(text: string): string | null {
     if (match[1]) return 'a parameter entity';
     const value = match[3] ?? match[4] ?? '';
     if (/[&%<]/.test(value)) return 'an entity that refers to another entity or holds markup';
-    if (value.length > MAX_ENTITY_VALUE) return `an entity longer than ${MAX_ENTITY_VALUE} characters`;
+    if (value.length > MAX_ENTITY_VALUE)
+      return `an entity longer than ${MAX_ENTITY_VALUE} characters`;
     lengths.set(match[2], value.length);
   }
   if (lengths.size > 0) {
@@ -941,7 +969,8 @@ function sanitize(text: string, options: SanitizeOptions, report: Report): Sanit
   const parserError =
     source.getElementsByTagName('parsererror')[0] ??
     source.getElementsByTagNameNS('*', 'parsererror')[0];
-  if (parserError) return fail(`parse error: ${(parserError.textContent ?? '').trim().slice(0, 160)}`);
+  if (parserError)
+    return fail(`parse error: ${(parserError.textContent ?? '').trim().slice(0, 160)}`);
   const sourceRoot = source.documentElement;
   if (!sourceRoot || sourceRoot.namespaceURI !== SVG_NS || sourceRoot.localName !== 'svg') {
     return fail('the root is not an SVG <svg>');
@@ -960,7 +989,8 @@ function sanitize(text: string, options: SanitizeOptions, report: Report): Sanit
     report.add('style-element-inlined', 'info');
   }
   const selectorCount = rules.reduce((count, rule) => count + rule.selectors.length, 0);
-  if (selectorCount > MAX_STYLE_SELECTORS) return fail(`more than ${MAX_STYLE_SELECTORS} style selectors`);
+  if (selectorCount > MAX_STYLE_SELECTORS)
+    return fail(`more than ${MAX_STYLE_SELECTORS} style selectors`);
   // Indexed by each selector's most specific key, so matching is a lookup, not a scan.
   const ruleIndex = new Map<string, { rule: StyleRule; selector: SimpleSelector }[]>();
   for (const rule of rules) {
@@ -984,8 +1014,13 @@ function sanitize(text: string, options: SanitizeOptions, report: Report): Sanit
       return null;
     }
     if (!PROPERTIES.has(declaration.property)) {
-      const inert = INERT_PROPERTIES.has(declaration.property) || declaration.property.startsWith('-');
-      report.add(`declaration-dropped:${declaration.property}`, inert ? 'info' : 'visual', declaration.value);
+      const inert =
+        INERT_PROPERTIES.has(declaration.property) || declaration.property.startsWith('-');
+      report.add(
+        `declaration-dropped:${declaration.property}`,
+        inert ? 'info' : 'visual',
+        declaration.value
+      );
       return null;
     }
     return cleanCssValue(declaration.property, declaration.value, report, where);
@@ -1087,7 +1122,11 @@ function sanitize(text: string, options: SanitizeOptions, report: Report): Sanit
       return;
     }
     if (!(name in HREF_TARGETS)) {
-      report.add(`href-dropped:on-${name}`, /^\s*[a-z]+:/i.test(value) ? 'security' : 'info', value.slice(0, 80));
+      report.add(
+        `href-dropped:on-${name}`,
+        /^\s*[a-z]+:/i.test(value) ? 'security' : 'info',
+        value.slice(0, 80)
+      );
       return;
     }
     if (!value.startsWith('#')) {
@@ -1115,7 +1154,10 @@ function sanitize(text: string, options: SanitizeOptions, report: Report): Sanit
         continue;
       }
       if (namespace === XML_NS) {
-        if (local === 'space' && (attribute.value === 'preserve' || attribute.value === 'default')) {
+        if (
+          local === 'space' &&
+          (attribute.value === 'preserve' || attribute.value === 'default')
+        ) {
           outElement.setAttributeNS(XML_NS, 'xml:space', attribute.value);
         } else if (local === 'lang' && LANGUAGE_TAG.test(attribute.value)) {
           // The language picks CJK glyph forms.
@@ -1158,7 +1200,11 @@ function sanitize(text: string, options: SanitizeOptions, report: Report): Sanit
         else report.add(`attribute-dropped:bad-value:${local}`, 'visual', attribute.value);
         continue;
       }
-      const meta = local.startsWith('aria') || local === 'role' || local === 'version' || local.startsWith('data-');
+      const meta =
+        local.startsWith('aria') ||
+        local === 'role' ||
+        local === 'version' ||
+        local.startsWith('data-');
       report.add(`attribute-dropped:${local}`, meta ? 'metadata' : 'info', local);
     }
     for (const [property, clean] of declarationsFor(sourceElement, `${name} style`)) {
@@ -1180,7 +1226,11 @@ function sanitize(text: string, options: SanitizeOptions, report: Report): Sanit
     }
     if (sourceNode.nodeType !== Node.ELEMENT_NODE) {
       if (sourceNode.nodeType === Node.PROCESSING_INSTRUCTION_NODE) {
-        report.add('processing-instruction', 'security', (sourceNode as ProcessingInstruction).target);
+        report.add(
+          'processing-instruction',
+          'security',
+          (sourceNode as ProcessingInstruction).target
+        );
       }
       return;
     }
@@ -1189,7 +1239,9 @@ function sanitize(text: string, options: SanitizeOptions, report: Report): Sanit
     if (element.namespaceURI !== SVG_NS) {
       const html = element.namespaceURI === XHTML_NS;
       report.add(
-        html ? `foreign-element:html:${name}` : `foreign-element:${element.prefix ?? element.namespaceURI}`,
+        html
+          ? `foreign-element:html:${name}`
+          : `foreign-element:${element.prefix ?? element.namespaceURI}`,
         html ? 'security' : 'metadata',
         element.nodeName
       );
@@ -1226,7 +1278,11 @@ function sanitize(text: string, options: SanitizeOptions, report: Report): Sanit
       return;
     }
     if (SMIL.has(name)) {
-      report.add('element-dropped:animation', 'security', `${name} ${element.getAttribute('attributeName') ?? ''}`);
+      report.add(
+        'element-dropped:animation',
+        'security',
+        `${name} ${element.getAttribute('attributeName') ?? ''}`
+      );
       return;
     }
     if (name === 'feImage') {
@@ -1377,7 +1433,13 @@ function sanitize(text: string, options: SanitizeOptions, report: Report): Sanit
     const clean = `data:${mime};base64,${match[2].replace(/\s+/g, '')}`;
     element.setAttribute('href', clean);
     if (options.mode === 'import') {
-      pendingRasters.push({ index: -1, mime, width: size.width, height: size.height, dataUrl: clean });
+      pendingRasters.push({
+        index: -1,
+        mime,
+        width: size.width,
+        height: size.height,
+        dataUrl: clean,
+      });
       pendingElements.push(element);
     }
   }
@@ -1440,7 +1502,9 @@ function checkReferences(
   // element is walked once: a chain that reaches one already proven to end
   // stops there, so a long chain costs its length, not its length squared.
   const ends = new Set<Element>();
-  for (const element of root.querySelectorAll('linearGradient, radialGradient, pattern, textPath')) {
+  for (const element of root.querySelectorAll(
+    'linearGradient, radialGradient, pattern, textPath'
+  )) {
     const seen = new Set<Element>([element]);
     let next = hrefTarget(element);
     while (next && (next.localName.endsWith('Gradient') || next.localName === 'pattern')) {
@@ -1464,12 +1528,14 @@ function checkReferences(
         stack.pop();
         continue;
       }
-      if (onStack.has(element)) return `reference cycle at #${element.getAttribute('id') ?? element.localName}`;
+      if (onStack.has(element))
+        return `reference cycle at #${element.getAttribute('id') ?? element.localName}`;
       onStack.add(element);
       frame.expanded = true;
       const target = element.localName === 'use' ? hrefTarget(element) : null;
       if (target) {
-        if (onStack.has(target)) return `reference cycle at #${target.getAttribute('id') ?? target.localName}`;
+        if (onStack.has(target))
+          return `reference cycle at #${target.getAttribute('id') ?? target.localName}`;
         if (!total.has(target)) stack.push({ element: target, expanded: false });
       }
       for (let child = element.lastElementChild; child; child = child.previousElementSibling) {
@@ -1519,7 +1585,12 @@ export async function finishRasters(
     }
   }
   if (dropped > 0) {
-    report.push({ code: 'image-dropped:reencode-failed', kind: 'visual', count: dropped, samples: [] });
+    report.push({
+      code: 'image-dropped:reencode-failed',
+      kind: 'visual',
+      count: dropped,
+      samples: [],
+    });
   }
   return { ...result, svg: env.serialize(result.root), report, pendingRasters: [] };
 }
@@ -1681,7 +1752,10 @@ function textNodesOf(text: Element): Text[] {
   const visit = (element: Element) => {
     element.childNodes.forEach((child) => {
       if (child.nodeType === Node.TEXT_NODE) nodes.push(child as Text);
-      else if (child.nodeType === Node.ELEMENT_NODE && TEXT_CONTENT.has((child as Element).localName)) {
+      else if (
+        child.nodeType === Node.ELEMENT_NODE &&
+        TEXT_CONTENT.has((child as Element).localName)
+      ) {
         visit(child as Element);
       }
     });
@@ -1705,13 +1779,18 @@ function setRunFont(element: Element, key: DiagramFontKey, weight: 400 | 700): v
   element.setAttribute('font-weight', String(weight));
 }
 
-function noteMappedFont(font: AskedFont, runs: readonly { key: DiagramFontKey }[], report: Report): void {
+function noteMappedFont(
+  font: AskedFont,
+  runs: readonly { key: DiagramFontKey }[],
+  report: Report
+): void {
   for (const run of runs) {
     if (font.family !== DIAGRAM_FONT_FAMILY[run.key].toLowerCase()) {
       report.add('font-mapped:family', 'visual', font.family || '(none)');
     }
   }
-  if (font.weight !== 400 && font.weight !== 700) report.add('font-mapped:weight', 'visual', String(font.weight));
+  if (font.weight !== 400 && font.weight !== 700)
+    report.add('font-mapped:weight', 'visual', String(font.weight));
   if (font.italic) report.add('font-mapped:italic', 'visual');
   for (const property of Object.keys(font.look)) report.add('font-mapped:look', 'visual', property);
 }
@@ -1733,7 +1812,9 @@ function clearFont(element: Element, inherited: AskedFont): AskedFont {
       return;
     }
     const parts = parseFontShorthand(value);
-    if (parts) for (const [name, part] of Object.entries(parts)) declared.set(name, { value: part, shorthand: true });
+    if (parts)
+      for (const [name, part] of Object.entries(parts))
+        declared.set(name, { value: part, shorthand: true });
   };
   // The attributes (not `font`, which renderers ignore there), then the style, which overrides them.
   for (const property of [...FONT_DECLARATIONS, ...LOOK_PROPERTIES]) {
@@ -1742,7 +1823,8 @@ function clearFont(element: Element, inherited: AskedFont): AskedFont {
   }
   const style = styleMap(element);
   for (const [property, value] of style) {
-    if (FONT_DECLARATIONS.includes(property) || LOOK_PROPERTIES.includes(property)) declare(property, value);
+    if (FONT_DECLARATIONS.includes(property) || LOOK_PROPERTIES.includes(property))
+      declare(property, value);
   }
 
   let restyled = false;
@@ -1793,7 +1875,8 @@ function weightValue(value: string, inherited: number): number {
   if (value === 'normal' || value === 'initial') return 400;
   if (value === 'bold') return 700;
   if (value === 'bolder') return inherited < 350 ? 400 : inherited < 550 ? 700 : 900;
-  if (value === 'lighter') return inherited < 100 ? inherited : inherited < 550 ? 100 : inherited < 750 ? 400 : 700;
+  if (value === 'lighter')
+    return inherited < 100 ? inherited : inherited < 550 ? 100 : inherited < 750 ? 400 : 700;
   const number = Number(value);
   return Number.isFinite(number) && number >= 1 && number <= 1000 ? number : inherited;
 }
@@ -1834,7 +1917,8 @@ function parseFontShorthand(value: string): FontLonghands | null {
       let rest = index + 1;
       // "12px/1.2", "12px/ 1.2", "12px / 1.2" and "12px /1.2".
       if (lineHeight === '') rest += 1;
-      else if (lineHeight === undefined && tokens[rest]?.startsWith('/')) rest += tokens[rest] === '/' ? 2 : 1;
+      else if (lineHeight === undefined && tokens[rest]?.startsWith('/'))
+        rest += tokens[rest] === '/' ? 2 : 1;
       const family = tokens.slice(rest).join(' ');
       return family === ''
         ? null
@@ -1851,7 +1935,12 @@ function parseFontShorthand(value: string): FontLonghands | null {
     if (token === 'italic' || token === 'oblique') fontStyle = token;
     else if (token === 'small-caps') variant = token;
     else if (FONT_WIDTHS.has(token)) stretch = token;
-    else if (token === 'bold' || token === 'bolder' || token === 'lighter' || /^\d+(\.\d+)?$/.test(token)) {
+    else if (
+      token === 'bold' ||
+      token === 'bolder' ||
+      token === 'lighter' ||
+      /^\d+(\.\d+)?$/.test(token)
+    ) {
       weight = token;
     }
     // `normal` and an oblique's angle set nothing kept here.
@@ -1872,7 +1961,10 @@ function styleMap(element: Element): Map<string, string> {
 
 function setStyle(element: Element, style: Map<string, string>): void {
   if (style.size > 0) {
-    element.setAttribute('style', [...style].map(([property, value]) => `${property}:${value}`).join(';'));
+    element.setAttribute(
+      'style',
+      [...style].map(([property, value]) => `${property}:${value}`).join(';')
+    );
   } else {
     element.removeAttribute('style');
   }
@@ -1899,7 +1991,9 @@ function bakeContextPaint(root: Element, report: Report): void {
   for (const marker of Array.from(root.getElementsByTagNameNS(SVG_NS, 'marker'))) {
     const id = marker.getAttribute('id');
     const uses = [marker, ...Array.from(marker.getElementsByTagName('*'))].some((element) =>
-      ['style', 'fill', 'stroke'].some((name) => CONTEXT_PAINT.test(element.getAttribute(name) ?? ''))
+      ['style', 'fill', 'stroke'].some((name) =>
+        CONTEXT_PAINT.test(element.getAttribute(name) ?? '')
+      )
     );
     if (id && uses) markers.set(id, marker);
   }
@@ -1930,7 +2024,8 @@ function bakeContextPaint(root: Element, report: Report): void {
         const fill = effectiveProperty(element, 'fill', 'black');
         const key = `${match[1]}|${stroke}|${fill}`;
         uses.push({ element, property, where, markerId: match[1], stroke, fill, key });
-        if (!nodesPerCopy.has(key)) nodesPerCopy.set(key, 1 + marker.getElementsByTagName('*').length);
+        if (!nodesPerCopy.has(key))
+          nodesPerCopy.set(key, 1 + marker.getElementsByTagName('*').length);
       }
     }
   }
@@ -1959,7 +2054,9 @@ function bakeContextPaint(root: Element, report: Report): void {
         const nodeStyle = styleMap(node);
         let changed = false;
         for (const [name, raw] of nodeStyle) {
-          const baked = raw.replace(/context-stroke/g, use.stroke).replace(/context-fill/g, use.fill);
+          const baked = raw
+            .replace(/context-stroke/g, use.stroke)
+            .replace(/context-fill/g, use.fill);
           if (baked !== raw) {
             nodeStyle.set(name, baked);
             changed = true;
@@ -1969,7 +2066,10 @@ function bakeContextPaint(root: Element, report: Report): void {
         for (const name of ['fill', 'stroke']) {
           const raw = node.getAttribute(name);
           if (raw && CONTEXT_PAINT.test(raw)) {
-            node.setAttribute(name, raw.replace(/context-stroke/g, use.stroke).replace(/context-fill/g, use.fill));
+            node.setAttribute(
+              name,
+              raw.replace(/context-stroke/g, use.stroke).replace(/context-fill/g, use.fill)
+            );
           }
         }
       }
@@ -2004,7 +2104,8 @@ function decodeUriComponentSafe(text: string): string {
 // What the user is told
 
 /** The changes worth a sentence to the person who uploaded the file. */
-export type SanitizeNotice = 'flowed-text' | 'linked-image' | 'css-dropped' | 'text-font' | 'unsupported';
+export type SanitizeNotice =
+  'flowed-text' | 'linked-image' | 'css-dropped' | 'text-font' | 'unsupported';
 
 /**
  * From the report to the notices an upload shows. Only what changes the look:

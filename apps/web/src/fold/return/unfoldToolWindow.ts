@@ -58,12 +58,21 @@ const SHEET_OPTION = '__sheet__';
 const optionOf = (entry: FoldPathEntry) => entry.id ?? SHEET_OPTION;
 
 /** What the window says of the preview, in a note. */
-function previewNote(t: TFunction, unfold: FoldUnfoldWindowView, landing: boolean, refused: boolean): string | null {
+function previewNote(
+  t: TFunction,
+  unfold: FoldUnfoldWindowView,
+  landing: boolean,
+  refused: boolean
+): string | null {
   if (unfold.target === null) return t('panels:fold.return.empty', 'Fold a step first.');
   if (refused) return null;
   if (landing) return t('panels:fold.return.loading', 'Preparing unfold preview…');
-  if (unfold.noop) return t('panels:fold.return.noop', 'The paper is already in this pose with these creases.');
-  return t('tools:fold.note.unfoldPreview', 'The canvas shows the paper back in that pose. Every crease is kept.');
+  if (unfold.noop)
+    return t('panels:fold.return.noop', 'The paper is already in this pose with these creases.');
+  return t(
+    'tools:fold.note.unfoldPreview',
+    'The canvas shows the paper back in that pose. Every crease is kept.'
+  );
 }
 
 /** Unfold to step's window: its target, previewing from the start, and Cancel and its commit. */
@@ -98,7 +107,14 @@ export function unfoldToolWindow(
       current: 0,
       notes: [
         ...(note ? [note] : []),
-        ...(host.coarse ? [] : [t('tools:fold.note.unfoldCancel', 'Esc puts Unfold to step down without adding the step.')]),
+        ...(host.coarse
+          ? []
+          : [
+              t(
+                'tools:fold.note.unfoldCancel',
+                'Esc puts Unfold to step down without adding the step.'
+              ),
+            ]),
       ],
     },
     lineMode: null,
@@ -120,7 +136,10 @@ export function unfoldToolWindow(
         ? {
             label: t('panels:fold.return.target', 'Return to'),
             value: unfold.target ? optionOf(unfold.target) : null,
-            options: unfold.targets.map((entry) => ({ id: optionOf(entry), label: foldReturnEntryLabel(t, entry, unfold.entries) })),
+            options: unfold.targets.map((entry) => ({
+              id: optionOf(entry),
+              label: foldReturnEntryLabel(t, entry, unfold.entries),
+            })),
             disabled: readOnly || unfold.busy,
             set: (id) => {
               const entry = unfold.targets.find((each) => optionOf(each) === id);
@@ -138,7 +157,13 @@ export function unfoldToolWindow(
       commit: {
         label: action,
         shortcut: 'fold.commit',
-        disabled: readOnly || unfold.target === null || landing || code !== null || unfold.noop || unfold.busy,
+        disabled:
+          readOnly ||
+          unfold.target === null ||
+          landing ||
+          code !== null ||
+          unfold.noop ||
+          unfold.busy,
         run: verbs.commit,
       },
     },

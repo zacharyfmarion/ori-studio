@@ -48,7 +48,9 @@
   background: var(--bg-canvas, #0c0f12);
   cursor: pointer;
   font: inherit;
-  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  transition:
+    border-color 0.12s ease,
+    box-shadow 0.12s ease;
 }
 
 .option:hover:not([aria-disabled='true']) {

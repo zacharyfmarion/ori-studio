@@ -64,7 +64,11 @@ export function useSettledColorPick({
     now.timer = null;
     const color = pick.live();
     if (color === null) return;
-    if (useWorkspaceStore.getState().diagramLoadId === now.loadId && latest.current.write(color, now.session) && !now.counted) {
+    if (
+      useWorkspaceStore.getState().diagramLoadId === now.loadId &&
+      latest.current.write(color, now.session) &&
+      !now.counted
+    ) {
       now.counted = true;
       latest.current.count();
     }
@@ -76,7 +80,12 @@ export function useSettledColorPick({
     (color: string) => {
       const store = useWorkspaceStore.getState();
       if (store.diagramReadOnly) return;
-      current.current ??= { session: (picks -= 1), loadId: store.diagramLoadId, counted: false, timer: null };
+      current.current ??= {
+        session: (picks -= 1),
+        loadId: store.diagramLoadId,
+        counted: false,
+        timer: null,
+      };
       pick.publish(color);
       if (current.current.timer !== null) clearTimeout(current.current.timer);
       current.current.timer = setTimeout(settle, COLOR_PICK_SETTLE_MS);
