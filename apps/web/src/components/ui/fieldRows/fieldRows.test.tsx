@@ -115,6 +115,27 @@ describe('ToggleRow', () => {
     expect(row?.getAttribute('title')).toBe('Not on a 3D figure');
   });
 
+  it('refuses a press and keeps the focus, dimmed as a disabled one, where it can turn out to have nothing to switch', () => {
+    const onChange = vi.fn();
+    const row = (refused: boolean) => (
+      <ToggleRow label="Folded" checked={false} refused={refused} onChange={onChange} />
+    );
+    const view = render(row(false));
+    const button = view.querySelector<HTMLButtonElement>('button[role="switch"]')!;
+    const dimmed = () =>
+      view.querySelector<HTMLElement>('[data-field-row]')!.dataset.disabled === 'true';
+    button.focus();
+    expect([button.getAttribute('aria-disabled'), dimmed()]).toEqual([null, false]);
+    rerender(row(true));
+    expect([button.getAttribute('aria-disabled'), dimmed()]).toEqual(['true', true]);
+    expect(document.activeElement).toBe(button);
+    act(() => button.click());
+    expect(onChange).not.toHaveBeenCalled();
+    rerender(row(false));
+    act(() => button.click());
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
   it('says what its note is, a reason unless it is told a quiet fact', () => {
     const view = render(
       <ToggleRow label="Lines" checked note="None to draw" onChange={() => {}} />

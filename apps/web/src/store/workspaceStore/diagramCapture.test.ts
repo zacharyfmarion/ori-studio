@@ -21,7 +21,12 @@ import {
 } from '../../diagram/document/diagramDocument';
 import { cpStep, stepsIn } from '../../diagram/document/diagramSteps.fixtures';
 import { sheetWithCrease } from '../../lib/paper/paperScene.fixtures';
-import { keptPicture, type DiagramCaptureRequest } from './diagramCapture';
+import {
+  beginCaptureRun,
+  endStepCapture,
+  keptPicture,
+  type DiagramCaptureRequest,
+} from './diagramCapture';
 
 const bindings = vi.hoisted(() => ({
   runtime: null as CpCaptureRuntime | null,
@@ -247,6 +252,11 @@ describe('captureDiagramStep', () => {
     const stepId = stepsIn(state().diagram!)[0]!.id;
     useWorkspaceStore.setState({ diagramReadOnly: true });
     expect(await state().captureDiagramStep(stepId, linkRequest)).toEqual({ status: 'read-only' });
+    // Nor a run from anywhere else, but for one that only reads.
+    const store = { get: useWorkspaceStore.getState, set: useWorkspaceStore.setState };
+    expect(beginCaptureRun(store, stepId)).toEqual({ status: 'read-only' });
+    expect(beginCaptureRun(store, stepId, false, undefined, true)).not.toHaveProperty('status');
+    endStepCapture(store, stepId);
   });
 });
 

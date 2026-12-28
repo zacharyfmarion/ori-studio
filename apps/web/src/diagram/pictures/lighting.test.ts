@@ -67,6 +67,23 @@ describe('capturedStyleChange', () => {
     };
     expect(capturedStyleChange(simulated, DIAGRAM)).toBeNull();
     expect(capturedStyleChange(simulated, RELIT)).toBe('light');
+    const softer: DiagramStyle = {
+      style: { ...style, light: withLightStrength(style.light, 0.6) },
+    };
+    expect(capturedStyleChange(simulated, softer)).toBe('light');
+  });
+
+  it('says a wider pen changes a 3D scene, which is built with it, and not a simulated one', () => {
+    const solid = step({ ...scenePicture(), styleKey: folded3dSceneStyleKey(style) });
+    expect(capturedStyleChange(solid, REPENNED)).toBe('light');
+    const simulated: DiagramStep = {
+      ...step({ ...scenePicture(), styleKey: simulatorSceneStyleKey(style) }),
+      source: cpSource({ mode: 'simulated', foldPercent: 0, view: { yaw: 0, pitch: 0, zoom: 1 } }),
+    };
+    expect(simulatorSceneStyleKey(diagramPaperStyle(REPENNED))).not.toBe(
+      simulatorSceneStyleKey(style)
+    );
+    expect(capturedStyleChange(simulated, REPENNED)).toBeNull();
   });
 
   it('says a capture kept as a bitmap was drawn in another style, pens and all', () => {

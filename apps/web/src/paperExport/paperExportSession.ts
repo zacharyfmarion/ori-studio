@@ -56,7 +56,7 @@ export function paperExportStyle(
 /**
  * Whether the page keeps the faces no pixel of it shows. Only an SVG has faces
  * to delete, and only a surface whose picture can bury one has any to keep;
- * everywhere else they are kept, which is the cheaper page — no hidden test.
+ * everywhere else they are kept, which needs no hidden test.
  */
 export function paperExportKeepsHiddenFaces(
   target: Pick<PaperExportTarget, 'buriesFaces'>,
@@ -66,12 +66,24 @@ export function paperExportKeepsHiddenFaces(
   return options.keepHiddenFaces;
 }
 
+/**
+ * Whether the page is drawn with them. Outside an SVG that shows nowhere, so a
+ * picture that is exact only without them is drawn so.
+ */
+export function paperExportDrawsHiddenFaces(
+  target: Pick<PaperExportTarget, 'buriesFaces' | 'exactWithoutBuried'>,
+  options: Pick<PaperExportSettings, 'format' | 'keepHiddenFaces'>
+): boolean {
+  if (options.format !== 'svg' && target.exactWithoutBuried) return false;
+  return paperExportKeepsHiddenFaces(target, options);
+}
+
 /** The page the painter draws on, from the dialog's options. */
 export function paperExportPage(
-  target: Pick<PaperExportTarget, 'buriesFaces'>,
+  target: Pick<PaperExportTarget, 'buriesFaces' | 'exactWithoutBuried'>,
   options: Pick<PaperExportSettings, keyof PaperPage | 'format'>
 ): PaperPage {
-  return { ...paperPageOf(options), keepHiddenFaces: paperExportKeepsHiddenFaces(target, options) };
+  return { ...paperPageOf(options), keepHiddenFaces: paperExportDrawsHiddenFaces(target, options) };
 }
 
 /**
@@ -79,7 +91,7 @@ export function paperExportPage(
  * marks — a page's alone — carry every mark.
  */
 export function paperExportSceneInput(
-  target: Pick<PaperExportTarget, 'buriesFaces'>,
+  target: Pick<PaperExportTarget, 'buriesFaces' | 'exactWithoutBuried'>,
   style: PaperStyle,
   options: Pick<PaperExportSettings, 'format' | 'keepHiddenFaces' | 'background' | 'sheet'> &
     Partial<Pick<PaperExportSettings, 'marks'>>,
@@ -88,7 +100,7 @@ export function paperExportSceneInput(
   return {
     page,
     style,
-    markHidden: !paperExportKeepsHiddenFaces(target, options),
+    markHidden: !paperExportDrawsHiddenFaces(target, options),
     background: options.background,
     marks: options.marks ?? DEFAULT_PAPER_EXPORT_MARKS,
     sheet: options.sheet,
@@ -123,9 +135,9 @@ export function paperScenesOnOneCrop(scenes: readonly PaperScene[]): PaperScene[
   return scenes.map((scene) => ({ ...scene, bounds }));
 }
 
-/** How many faces a page has that no pixel of it shows; the preview says so when it keeps them. */
+/** How many faces no pixel of a page shows, marked in its scene or left out of it; the preview says so when it drops them. */
 export function paperSceneHiddenFaces(scene: PaperScene): number {
-  let count = 0;
+  let count = scene.facesLeftOut ?? 0;
   for (const item of scene.items) if (item.kind === 'face' && item.hidden) count += 1;
   return count;
 }

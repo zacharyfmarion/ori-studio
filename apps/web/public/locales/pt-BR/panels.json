@@ -1856,6 +1856,8 @@
       "flip": "Espelhar horizontalmente",
       "flipped": "Espelhada",
       "foldAgain": "Dobrar de novo",
+      "foldedLayerOrder": "Ordem das camadas dobradas",
+      "foldedLayerOrderHelp": "Empilha as camadas como a dobra terminada faz, mesmo onde o papel simulado atravessa a si mesmo.",
       "foldPercent": "Porcentagem de dobra",
       "foldStep": "Dobrar um passo",
       "front": "Frente",

@@ -60,6 +60,7 @@ import {
   linkedFoldKey,
   withSlide,
   type DiagramPoseSpatialView,
+  type PoseController,
   type PoseLayerOrderSurface,
   type SimulatedSave,
   type SpreadPreview,
@@ -192,6 +193,12 @@ export interface DiagramLinkedPose {
   simulatorPattern?: OwnSimulatorPattern | null;
   /** Pose's simulator saved: Done, Pose left another way, or Refresh while it is open (D19). */
   simulate: (save: SimulatedSave) => Promise<void>;
+  /**
+   * The layers of the finished fold of a step shown Simulated, for its
+   * simulator to draw it in (`PoseController.foldedOrder`). Absent as
+   * {@link DiagramLinkedPose.applyView} is.
+   */
+  foldedOrder?: PoseController['foldedOrder'];
   /**
    * A 3D fold captured again as it is shown, in `light` — null for the
    * diagram's — given to the step with its picture as one undo step "Change
@@ -683,6 +690,7 @@ export function useDiagramLinkedPose(
             flatFold,
             simulatorPattern,
             simulate,
+            foldedOrder: controller?.foldedOrder,
             relight,
             wantsSave,
             spread,
@@ -717,6 +725,7 @@ export function useDiagramLinkedPose(
       flatFold,
       simulatorPattern,
       simulate,
+      controller,
       relight,
       wantsSave,
       spread,

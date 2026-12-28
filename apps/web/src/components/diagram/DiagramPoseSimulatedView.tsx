@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Pause, Play, RotateCcw, StepForward } from 'lucide-react';
 import type { KnownCreases } from '../../diagram/capture/captureCreases';
-import type { SimulatedSave } from '../../diagram/capture/poseController';
+import type { PoseController, SimulatedSave } from '../../diagram/capture/poseController';
 import { useDiagramSimulatedMenu } from '../../diagram/capture/useDiagramSimulatedMenu';
 import type { OwnSimulatorPattern } from '../../diagram/capture/useSimulatedModel';
 import {
@@ -76,6 +76,7 @@ export function DiagramPoseSimulatedView({
   annotations,
   onSave,
   wantsSave,
+  readFoldedOrder,
   registerLiveView,
   fallback,
   toolbar,
@@ -95,6 +96,8 @@ export function DiagramPoseSimulatedView({
   onSave: (save: SimulatedSave) => Promise<void>;
   /** Whether a save would commit anything, `untouched` the view still the step's own positions. */
   wantsSave: (untouched: boolean) => boolean;
+  /** The layers of its finished fold, which it is drawn in the order of while the step's setting is on. */
+  readFoldedOrder?: PoseController['foldedOrder'];
   registerLiveView?: (view: SimulatorViewHandle) => () => void;
   fallback: ReactNode;
   /** The detail's Pose bar, given the transport. */
@@ -109,7 +112,16 @@ export function DiagramPoseSimulatedView({
   windowContainer: HTMLElement | null;
 }) {
   const { t } = useTranslation();
-  const pose = useDiagramSimulatedPose({ stepId, scope, known, own, render, onSave, wantsSave });
+  const pose = useDiagramSimulatedPose({
+    stepId,
+    scope,
+    known,
+    own,
+    render,
+    onSave,
+    wantsSave,
+    readFoldedOrder,
+  });
   // Its folds in the edge pen, as the step's picture paints them.
   const paperStyle = useMemo(() => foldedModelPens(diagramPaperStyle(style)), [style]);
   // The view opens where the step is; later poses come through `setView`.

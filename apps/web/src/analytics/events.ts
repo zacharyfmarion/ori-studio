@@ -611,7 +611,10 @@ export type DiagramPoseAction =
   // moved (once per drag or key press), Off, or back to the diagram's. Never its angles or strength.
   | 'light_custom'
   | 'light_off'
-  | 'light_diagram';
+  | 'light_diagram'
+  // A Simulated step's Folded layer order turned on, once its order was drawn, or off (the Step pane's switch).
+  | 'layer_order_on'
+  | 'layer_order_off';
 
 /**
  * A side of the paper, for `diagram picture posed`: the one a picture shows

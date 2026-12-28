@@ -104,6 +104,11 @@ export type LinkedPoseRequest =
       foldPercent: number;
       view: DiagramSimulatedView;
       still: StillScene;
+      /**
+       * Whether the view that drew `still` has Folded layer order on, which
+       * the step then keeps; unsaid, the step's setting stays as it is.
+       */
+      foldedOrder?: boolean;
       /** The positions `still` was drawn from; none when the simulator could not read them. */
       shape?: DiagramSavedShape;
     }
@@ -386,16 +391,23 @@ export async function poseLinkedStep(
     return folded(target.mode === 'folded-flat' ? target.rotationDeg : 0);
   };
 
+  /** The step shown Simulated: as it is, or as Show as brings it back. */
+  const asSimulated = renderToShowAs({ render, remembered }, 'simulated');
+
   /**
    * The simulator's model from a camera: flat, the one fold % a picture is
    * taken at outside Pose, unless Pose's live solver is handed in (D19), with
-   * the positions it drew from.
+   * the positions it drew from. Folded layer order is as the live view says,
+   * else as the step has it.
    */
   const simulated = async (
     view: DiagramSimulatedView,
-    foldPercent = 0,
-    still = flatStill(simulateFlat, creases),
-    shape?: DiagramSavedShape
+    {
+      foldPercent = 0,
+      still = flatStill(simulateFlat, creases),
+      foldedOrder = asSimulated.mode === 'simulated' && asSimulated.foldedOrder === true,
+      shape,
+    }: Partial<Extract<LinkedPoseRequest, { verb: 'simulate' }>> = {}
   ): Promise<LinkedPoseResult> => {
     const picture = await captureSimulated(still, view, style);
     if (!picture) return { status: 'unavailable' };
@@ -403,6 +415,7 @@ export async function poseLinkedStep(
       mode: 'simulated',
       foldPercent,
       view,
+      ...(foldedOrder ? { foldedOrder: true as const } : {}),
       ...(shape ? { shape } : {}),
     };
     return { status: 'posed', render, picture, noLayerOrder: false };
@@ -411,7 +424,7 @@ export async function poseLinkedStep(
   if (request.verb === 'simulate') {
     // Nothing folded to keep: the simulator has its own model.
     session.dispose();
-    return simulated(request.view, request.foldPercent, request.still, request.shape);
+    return simulated(request.view, request);
   }
   if (request.verb === 'layer-order') {
     // A flat fold's, in the pose it was opened on: creases that fold in 3D now cannot take it.
@@ -455,8 +468,7 @@ export async function poseLinkedStep(
   if (verb === 'show-simulated') {
     // Nothing folded to keep: the simulator has its own model.
     session.dispose();
-    const target = renderToShowAs({ render, remembered }, 'simulated');
-    return simulated(target.mode === 'simulated' ? target.view : DEFAULT_SIMULATED_VIEW);
+    return simulated(asSimulated.mode === 'simulated' ? asSimulated.view : DEFAULT_SIMULATED_VIEW);
   }
   if (verb === 'show-crease-pattern') {
     // Nothing folded to keep: let the kernel have its memory back.

@@ -455,6 +455,7 @@ export function DiagramStepDetail({
               annotations={ghost}
               onSave={linkedPose.simulate}
               wantsSave={linkedPose.wantsSave}
+              readFoldedOrder={linkedPose.foldedOrder}
               registerLiveView={linkedPose.registerLiveView}
               fallback={picture}
               toolbar={poseToolbar}

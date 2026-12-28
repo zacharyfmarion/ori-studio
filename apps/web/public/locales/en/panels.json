@@ -1773,6 +1773,8 @@
       "flip": "Flip Horizontally",
       "flipped": "Flipped",
       "foldAgain": "Fold Again",
+      "foldedLayerOrder": "Folded layer order",
+      "foldedLayerOrderHelp": "Stacks the layers the way the finished fold does, even where the simulated paper passes through itself.",
       "foldPercent": "Fold percent",
       "foldStep": "Fold a Step",
       "front": "Front",

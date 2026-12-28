@@ -10,6 +10,7 @@ export function ToggleRow({
   checked,
   inherited,
   disabled,
+  refused = false,
   nested,
   title,
   divider,
@@ -37,6 +38,12 @@ export function ToggleRow({
    */
   inherited?: boolean;
   disabled?: boolean;
+  /**
+   * Dimmed as `disabled` is, but still focusable (`aria-disabled`): for a
+   * switch a press can find it has nothing to switch, which would otherwise
+   * drop the focus that press left on it.
+   */
+  refused?: boolean;
   nested?: boolean;
   title?: string;
   /** The rule under the row (`FieldRow.divider`). */
@@ -47,6 +54,7 @@ export function ToggleRow({
 }) {
   const noteId = useId();
   const change = (next: boolean) => {
+    if (refused) return;
     if (onReset && next === inherited) onReset();
     else onChange(next);
   };
@@ -59,7 +67,7 @@ export function ToggleRow({
       noteKind={noteKind}
       overridable={inherited !== undefined}
       kind="toggle"
-      disabled={disabled}
+      disabled={disabled || refused}
       nested={nested}
       title={title}
       divider={divider}
@@ -68,6 +76,7 @@ export function ToggleRow({
       <Toggle
         aria-label={label}
         aria-describedby={onReset || note ? noteId : undefined}
+        aria-disabled={refused || undefined}
         checked={checked}
         disabled={disabled}
         onChange={change}

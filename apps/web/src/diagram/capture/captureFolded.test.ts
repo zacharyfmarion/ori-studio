@@ -248,16 +248,16 @@ describe('captureStep, simulated (D19)', () => {
 
   // Relink asks again at 0% with the step's render, Pose's positions and all,
   // and Refresh with the render as it stands: they were the old picture's.
-  it('leaves Pose’s stored positions behind with the picture they were for', async () => {
+  it('leaves Pose’s stored positions behind with the picture they were for, and keeps Folded layer order, the step’s', async () => {
     const shape = { sheet: 'sk1:sheet', state: 'ss1:AAAAAA==', settled: false };
     const result = await captureStep(
       fakeCaptureRuntime(),
-      request({ ...SIMULATED, shape } as DiagramCpRender, {
+      request({ ...SIMULATED, foldedOrder: true, shape } as DiagramCpRender, {
         simulateFlat: async () => sheetWithCrease(),
       })
     );
     if (result.status !== 'captured') throw new Error('captured');
-    expect(result.source.render).toEqual(SIMULATED);
+    expect(result.source.render).toEqual({ ...SIMULATED, foldedOrder: true });
   });
 
   it('leaves a fold above 0% to Pose, and says when the region cannot be simulated', async () => {

@@ -22,6 +22,7 @@ import { beginCameraMessage, endCameraMessage, recordSimulatorProbe } from './si
 import { useSimulatorPerfLog } from './useSimulatorPerfLog';
 import { simulatorDevicePixelRatio } from './simulatorDevicePixelRatio';
 import type { SimulatorFraming } from './framingFollow';
+import type { SheetFoldedOrder } from './foldedOrderMatch';
 import type { PaperScene } from '../lib/paper/paperScene';
 import type {
   SimulatorDrawnView,
@@ -225,6 +226,14 @@ export interface SimulatorRuntime {
   /** Push render settings to the worker (GPU mode); remembered in CPU mode. */
   setRenderSettings: (settings: RenderSettings) => void;
   /**
+   * Draw the paper in the layer order of its finished fold, or by depth alone with
+   * null, as it is until this is called. Remembered, and every model loaded from here
+   * on opens in it, so it is the caller's to change with the creases. The worker is
+   * sent it in CPU mode too: this thread draws the frame there, and the worker still
+   * makes the pictures {@link beginExport} and {@link stillCapture} answer.
+   */
+  setFoldedOrder: (order: SheetFoldedOrder | null) => void;
+  /**
    * The crease-pattern faces under a press or a box, from the worker's last
    * frame. GPU-render mode only — the canvas-2D fallback draws on the main
    * thread and answers its own picks — and null when there is no such frame,
@@ -383,6 +392,9 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
   // when another consumer loads its own model in between, this runtime's replies
   // are dropped in the worker instead of arriving with the wrong geometry.
   const tokenRef = useRef<number | undefined>(undefined);
+  // The load that made that session. Behind `generationRef` while a newer one is on
+  // its way.
+  const landedRef = useRef(0);
   // What this runtime last forwarded, so a new session can open on it. A
   // session is made by `load`, and the worker can only carry a view forward
   // from a session it still has — a fold that went null in between (a rebuild
@@ -391,6 +403,7 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
   // that knows a session was replaced, so it re-asserts the inputs itself.
   const lastCameraRef = useRef<SimulatorCameraRequest | null>(null);
   const lastRenderSettingsRef = useRef<RenderSettings | null>(null);
+  const lastFoldedOrderRef = useRef<SheetFoldedOrder | null>(null);
   // A camera or settings redraw produces a new image but no new solver state, so
   // it reuses the last frame's scalars rather than inventing zeros — which would
   // make the readouts flicker every time the user orbits.
@@ -502,6 +515,17 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
     recycledRef.current = payload.positions ?? undefined;
   }, []);
 
+  /** Give the session this runtime holds, if there is one, the newest folded order. */
+  const sendFoldedOrder = useCallback(() => {
+    if (tokenRef.current === undefined) return;
+    void clientRef.current
+      ?.setFoldedOrder(lastFoldedOrderRef.current, tokenRef.current)
+      .then((bitmap) => {
+        if (bitmap) onFrameRef.current?.({ ...lastScalarsRef.current, bitmap });
+      })
+      .catch(() => undefined);
+  }, []);
+
   // Load / reload whenever the source model changes.
   useEffect(() => {
     if (!fold) {
@@ -556,6 +580,7 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
           transferredCanvasRef.current = canvas;
         }
 
+        const foldedOrder = lastFoldedOrderRef.current;
         const info = await client.load(fold, {
           prepare: { triangulate },
           solver: { ...solverOptions, foldProfile },
@@ -571,6 +596,7 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
           // Simulate's load is the message it always was.
           ...(framingRef.current ? { framing: framingRef.current } : {}),
           ...(initialShapeRef.current ? { shape: initialShapeRef.current } : {}),
+          ...(foldedOrder ? { foldedOrder } : {}),
         });
         // A load that has been cancelled or superseded still *made* a session in
         // the worker — `load` registers it before it returns. Abandoning the
@@ -593,6 +619,7 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
         // briefly backed by nothing.
         releaseToken(previousToken);
         tokenRef.current = info.token;
+        landedRef.current = generation;
 
         // The worker's own answer outranks the probe's. A load made with
         // `preferGpu` that comes back on the reference solver means the canvas
@@ -637,7 +664,11 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
         // flash a flat sheet. Bounded deliberately: at foldPercent 0 this
         // converges within a few dozen steps, and an unbounded settle would tie
         // the worker up for seconds on a model that oscillates above epsilon.
-        const first = await client.settle(2000, { token: tokenRef.current });
+        const settling = client.settle(2000, { token: tokenRef.current });
+        // An order set while the load was on its way missed it. Sent behind the
+        // settle, so its redraw is of settled paper too.
+        if (lastFoldedOrderRef.current !== foldedOrder) sendFoldedOrder();
+        const first = await settling;
         if (cancelled || generation !== generationRef.current) return;
         publish(first);
       } catch (cause) {
@@ -665,6 +696,7 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
     allowGpuRender,
     wantsBitmapOutput,
     publish,
+    sendFoldedOrder,
     reloadNonce,
   ]);
 
@@ -883,6 +915,16 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
       })
       .catch(() => undefined);
   }, []);
+
+  const setFoldedOrder = useCallback(
+    (order: SheetFoldedOrder | null) => {
+      lastFoldedOrderRef.current = order;
+      // A load on its way sends the newest once it lands. The session it replaces is
+      // not sent it: the order may be of the creases being loaded.
+      if (landedRef.current === generationRef.current) sendFoldedOrder();
+    },
+    [sendFoldedOrder]
+  );
 
   const pickFaces = useCallback(async (query: SimulatorPickQuery): Promise<number[] | null> => {
     const client = clientRef.current;
@@ -1127,6 +1169,7 @@ export function useSimulatorRuntime(options: UseSimulatorRuntimeOptions): Simula
     canvasGeneration,
     setCamera,
     setRenderSettings,
+    setFoldedOrder,
     pickFaces,
     setPinnedFaces,
     beginPull,

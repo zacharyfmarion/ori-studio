@@ -143,6 +143,24 @@ it('never lists an Edit-linked step’s 3D turn in the Layers inspector, as the 
   expect(host!.querySelector('[aria-label="Side"]')).not.toBeNull();
 });
 
+it('shows a Simulated step’s Folded layer order as the step keeps it, before Pose has its view up', () => {
+  const checked = (kept: { foldedOrder?: true }) => {
+    const step = cpStep('step-sim', {
+      mode: 'simulated',
+      foldPercent: 60,
+      view: DEFAULT_SIMULATED_VIEW,
+      ...kept,
+    });
+    openLinked(step, []);
+    show(step, false);
+    return host!
+      .querySelector('[role="switch"][aria-label="Folded layer order"]')
+      ?.getAttribute('aria-checked');
+  };
+  expect(checked({ foldedOrder: true })).toBe('true');
+  expect(checked({})).toBe('false');
+});
+
 describe('a Simulated picture’s line about what the hands left on it (D4)', () => {
   /** `count` faces pinned, at points of the sheet: what a step stores of them. */
   const pinsOf = (count: number) =>
@@ -169,10 +187,11 @@ describe('a Simulated picture’s line about what the hands left on it (D4)', ()
       // Pose's alone, as a flat fold's held face is: the Layers inspector shows none of it.
       expect(host!.textContent).toBe('');
     } else {
-      // The step's light comes first (diagram-step-light D6), then the line when there is one.
+      // Whether its layers go in the finished fold's order, its light (diagram-step-light D6), then the line
+      // when there is one.
       const light = host!.querySelector('[data-step-light]');
       expect(light).not.toBeNull();
-      expect(host!.textContent).toBe(`Pose${light!.textContent}${line ?? ''}`);
+      expect(host!.textContent).toBe(`PoseFolded layer order${light!.textContent}${line ?? ''}`);
     }
     return line;
   }

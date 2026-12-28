@@ -1773,6 +1773,8 @@
       "flip": "Horizontal spiegeln",
       "flipped": "Gespiegelt",
       "foldAgain": "Erneut falten",
+      "foldedLayerOrder": "Lagenfolge wie gefaltet",
+      "foldedLayerOrderHelp": "Stapelt die Lagen so, wie es die fertige Faltung tut, auch dort, wo sich das simulierte Papier selbst durchdringt.",
       "foldPercent": "Faltprozentsatz",
       "foldStep": "Einen Schritt falten",
       "front": "Vorderseite",

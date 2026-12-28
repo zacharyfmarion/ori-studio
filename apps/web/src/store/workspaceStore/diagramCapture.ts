@@ -316,14 +316,16 @@ export interface StepCaptureStart {
  * its own, no pattern open or none by that name, a step that is not there or
  * not this build's, or one already capturing. End it with
  * {@link endStepCapture}, whatever happens, and close its pattern, unless it
- * was lent.
+ * was lent. `reads` is for a capture that commits nothing, which a read-only
+ * diagram does not refuse.
  */
 export function beginStepCapture(
   store: DiagramCaptureStore,
   stepId: string,
   blocksPose = false,
   light?: PaperLight | null,
-  from: DiagramCapturePattern | LentCapturePattern = {}
+  from: DiagramCapturePattern | LentCapturePattern = {},
+  reads = false
 ):
   | StepCaptureStart
   | Extract<
@@ -331,7 +333,7 @@ export function beginStepCapture(
       { status: 'read-only' | 'own-pattern' | 'no-pattern' | 'missing' | 'discarded' | 'busy' }
     > {
   const state = store.get();
-  if (state.diagramReadOnly) return { status: 'read-only' };
+  if (state.diagramReadOnly && !reads) return { status: 'read-only' };
   if (Object.hasOwn(state.diagramCaptures, stepId)) return { status: 'busy' };
   const step = state.diagram ? stepById(state.diagram, stepId) : null;
   if (from.pattern === undefined && !from.linksEdit && ownsPattern(step?.source))
@@ -343,7 +345,7 @@ export function beginStepCapture(
         ? from.lent()
         : stepPattern(store, from.pattern, from.engine);
   if (!pattern) return { status: from.pattern === undefined ? 'no-pattern' : 'missing' };
-  const run = beginCaptureRun(store, stepId, blocksPose, light);
+  const run = beginCaptureRun(store, stepId, blocksPose, light, reads);
   if ('status' in run) return run;
   return { ...run, pattern };
 }
@@ -361,11 +363,12 @@ export function beginCaptureRun(
   store: DiagramCaptureStore,
   stepId: string,
   blocksPose = false,
-  light?: PaperLight | null
+  light?: PaperLight | null,
+  reads = false
 ):
   CaptureRunStart | Extract<DiagramCaptureOutcome, { status: 'read-only' | 'discarded' | 'busy' }> {
   const state = store.get();
-  if (state.diagramReadOnly) return { status: 'read-only' };
+  if (state.diagramReadOnly && !reads) return { status: 'read-only' };
   if (Object.hasOwn(state.diagramCaptures, stepId)) return { status: 'busy' };
   const step = state.diagram ? stepById(state.diagram, stepId) : null;
   if (!step || isLockedStep(step)) return { status: 'discarded' };

@@ -1856,6 +1856,8 @@
       "flip": "Voltear horizontalmente",
       "flipped": "Volteada",
       "foldAgain": "Plegar de nuevo",
+      "foldedLayerOrder": "Orden de las capas plegadas",
+      "foldedLayerOrderHelp": "Apila las capas como lo hace el plegado terminado, incluso donde el papel simulado se atraviesa a sí mismo.",
       "foldPercent": "Porcentaje de plegado",
       "foldStep": "Plegar un paso",
       "front": "Anverso",

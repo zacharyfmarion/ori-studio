@@ -3,7 +3,12 @@
  *
  * Pure: no DOM, no store.
  */
-import { withLinesDrawnLate, type PaperScene } from '@treemaker/origami-simulator';
+import {
+  withLinesDrawnLate,
+  type PaperItem,
+  type PaperScene,
+  type ScenePoint,
+} from '@treemaker/origami-simulator';
 import { withJoinedOutlines, withOutlinesOverLayers } from '../../lib/paper/layerOutlines';
 import { readPaperScene } from '../../lib/paper/paperSceneValidate';
 import { isAuxLine, withWholeCreases } from '../../lib/paper/wholeCreases';
@@ -26,6 +31,38 @@ export function storedScene(picture: DiagramScenePicture): PaperScene | null {
   }
   scenes.set(picture, scene);
   return scene;
+}
+
+/**
+ * Whether a simulated picture is surely one drawn now: a line in it ends where
+ * paper covers it. An earlier build's says that such an end is joined to the
+ * rest of its line, and so does one with too much paper to work out what shows
+ * (`meshToPaperScene`). A picture that cuts no line short can be anyone's.
+ */
+export function surelyDrawnNow(picture: DiagramScenePicture): boolean {
+  const endsAtPaper = (end: ScenePoint, own: ScenePoint, joined: boolean | undefined): boolean =>
+    !joined && (end[0] !== own[0] || end[1] !== own[1]);
+  return (storedScene(picture)?.items ?? []).some((item) => {
+    // An aux line states its crease however it was drawn (`withCreasesStated`).
+    if (item.kind !== 'line' || item.role === 'aux' || !item.whole) return false;
+    const { a, b, whole, joined } = item;
+    return endsAtPaper(a, whole.a, joined?.[0]) || endsAtPaper(b, whole.b, joined?.[1]);
+  });
+}
+
+/**
+ * Whether a picture shows a scene in stored form already, item for item. Not
+ * to the last digits of a shade, which browsers work out differently.
+ */
+export function showsScene(picture: DiagramScenePicture, scene: PaperScene): boolean {
+  const shown = storedScene(picture)?.items ?? [];
+  // Read back, so that both name their items' fields in one order.
+  const drawn = readPaperScene(scene)?.items ?? [];
+  const plain = (item: PaperItem | undefined) =>
+    JSON.stringify(item, (_field, value) =>
+      typeof value === 'number' ? Number(value.toFixed(6)) : value
+    );
+  return shown.length === drawn.length && shown.every((item, k) => plain(item) === plain(drawn[k]));
 }
 
 /**

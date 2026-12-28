@@ -515,6 +515,66 @@ describe('showing it simulated (D19)', () => {
     );
     expect(result).toEqual({ status: 'unavailable' });
   });
+
+  describe('its Folded layer order (simulated-folded-order.md)', () => {
+    const view = { yaw: 1, pitch: -0.5, zoom: 2 };
+    const off = { mode: 'simulated' as const, foldPercent: 40, view };
+    const on = { ...off, foldedOrder: true as const };
+    const still = async () => sheetWithCrease();
+    const save = { verb: 'simulate' as const, foldPercent: 60, view, still };
+
+    /** The render a step shown as `shown` is left with. */
+    async function renderAfter(
+      shown: DiagramCpRender,
+      request: LinkedPoseRequest,
+      remembered?: DiagramCpSource['remembered']
+    ) {
+      const document = cpDocument();
+      const result = await poseLinkedStep(
+        sessionWith().session,
+        {
+          document,
+          creases: creasesOf(document),
+          startingFace: 1,
+          render: shown,
+          remembered,
+          style: DEFAULT_DIAGRAM_STYLE,
+          simulateFlat: still,
+        },
+        request
+      );
+      return result.status === 'posed' ? result.render : result.status;
+    }
+
+    it.each([
+      ['on', on],
+      ['off', off],
+    ])(
+      'stays %s where nothing says: Reset, back to Simulated, a save that leaves it out',
+      async (_label, own) => {
+        expect(await renderAfter(own, { verb: 'reset' })).toStrictEqual({
+          ...own,
+          foldPercent: 0,
+          view: DEFAULT_SIMULATED_VIEW,
+        });
+        expect(await renderAfter(CP, { verb: 'show-simulated' }, { simulated: own })).toStrictEqual(
+          { ...own, foldPercent: 0 }
+        );
+        expect(await renderAfter(own, save)).toStrictEqual({ ...own, foldPercent: 60 });
+      }
+    );
+
+    it('is as the view that drew a save says, whatever the step had', async () => {
+      expect(await renderAfter(off, { ...save, foldedOrder: true })).toStrictEqual({
+        ...on,
+        foldPercent: 60,
+      });
+      expect(await renderAfter(on, { ...save, foldedOrder: false })).toStrictEqual({
+        ...off,
+        foldPercent: 60,
+      });
+    });
+  });
 });
 
 describe('posing a flat fold', () => {

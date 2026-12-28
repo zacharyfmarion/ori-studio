@@ -1929,8 +1929,13 @@ on its next save.
     `{ kind: 'depth', amount, toward }` or `{ kind: 'affine', amount, keep,
     skew, axisDeg }`; one with no kind is by depth), `{ mode: 'folded-3d',
     camera, side }`, or `{ mode: 'simulated', foldPercent (0–100), view,
-    shape? }` — `shape` is Pose's stored mesh, carried and never read here
-    (decision 5); `remembered`, the renders of the other ways of showing (D19);
+    foldedOrder?: true, shape? }` (`foldedOrder`, added 2026-12-27,
+    `simulated-folded-order.md`, the Step pane's Folded layer order: where the
+    finished flat fold stacks two layers, they are drawn in its order, not by
+    the depths the simulation left them at; written only when true, anything
+    else dropped alone and read as unsaid) — `shape` is Pose's stored mesh,
+    carried and never read here (decision 5); `remembered`, the renders of the
+    other ways of showing (D19);
   - `{ kind: 'references-step', region, fingerprint (or null), thumbnail,
     mode ('sequence'/'find'), settings (the planner's four switches, or
     null), card (from 1, or null), line ({ n, d }, or null), side, plan?,

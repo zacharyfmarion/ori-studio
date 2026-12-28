@@ -31,6 +31,7 @@ import { DiagramPoseTurnFields } from './DiagramPoseTurnFields';
 import { DiagramWayRow } from './DiagramWayChooser';
 import type { ControlVerb } from '../../lib/controlVerb';
 import { FieldRow, SegmentedRow } from '../ui/fieldRows';
+import { DiagramFoldedOrderRow } from './DiagramFoldedOrderRow';
 import { DiagramStepLight } from './DiagramStepLight';
 import { DiagramStepRotationRow } from './DiagramStepRotationRow';
 import styles from './DiagramStepPose.module.css';
@@ -65,12 +66,14 @@ interface SideChoice {
  * - **A step shown Folded in 3D or Simulated:** its light — the diagram's,
  *   its own, or none — after the spread rows and before Turn Model's angles
  *   (`DiagramStepLight`; `implementation-plans/diagram-step-light.md`, D6).
- * - **A linked pattern's Simulated picture:** what the simulator's hands left
- *   on it, as a line to read — "Pinned: 3 faces · Pulled by hand" — which
- *   says why Reset or Show as would change more than the camera
- *   (`implementation-plans/diagram-pose-simulator-tools.md`, D4). Read from
- *   the step's record, so it stays true as each pin or pull is committed;
- *   its verbs are the bar's and the canvas's.
+ * - **A linked pattern's Simulated picture:** before its light, whether its
+ *   layers are drawn in the finished fold's order (`DiagramFoldedOrderRow`;
+ *   `implementation-plans/simulated-folded-order.md`); after it, what the
+ *   simulator's hands left on it, as a line to read — "Pinned: 3 faces ·
+ *   Pulled by hand" — which says why Reset or Show as would change more than
+ *   the camera (`implementation-plans/diagram-pose-simulator-tools.md`, D4).
+ *   Read from the step's record, so it stays true as each pin or pull is
+ *   committed; its verbs are the bar's and the canvas's.
  *
  * Enlarged is not Pose's (Zach's review of #436, 2026-10-08): Pose draws an
  * enlarged step's frame, and Annotate's Step pane turns it on and sets it
@@ -252,6 +255,7 @@ export function DiagramStepPose({
     const hand = simulatedHandLine(t, shapeHandOf(render.shape));
     return section(
       <>
+        <DiagramFoldedOrderRow stepId={step.id} stored={render.foldedOrder === true} />
         <DiagramStepLight step={step} />
         {hand && (
           <p className={styles.hand} data-simulated-hand="">
