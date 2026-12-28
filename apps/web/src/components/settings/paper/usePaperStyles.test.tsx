@@ -325,7 +325,7 @@ describe('a paper style’s file', () => {
 
   it('comes in as a style of the person’s own, on screen, with who made it', async () => {
     openTextFile.mockResolvedValue(file(serializePaperStylePreset(kraft)));
-    await act(() => styles().importFile());
+    expect(await act(() => styles().importFile())).toBe(true);
     expect([onScreen(), styles().inUse.preset.author]).toEqual(['Kraft', 'Somebody']);
     expect(counted()).toEqual([['paper preset imported', { succeeded: true }]]);
     act(() => styles().undo());
@@ -337,7 +337,7 @@ describe('a paper style’s file', () => {
     ['{"a":1}', 'not-a-preset', 'That file is not a paper style: it needs a name and a style'],
   ])('is refused where it is no style, and says why: %s', async (text, reason, message) => {
     openTextFile.mockResolvedValue(file(text));
-    await act(() => styles().importFile());
+    expect(await act(() => styles().importFile())).toBe(false);
     expect(toast.error).toHaveBeenCalledWith(message);
     expect(names()).toEqual(['Default', 'Diagram']);
     expect(counted()).toEqual([['paper preset imported', { succeeded: false, reason }]]);
@@ -345,7 +345,7 @@ describe('a paper style’s file', () => {
 
   it('changes nothing when none was picked', async () => {
     openTextFile.mockResolvedValue(null);
-    await act(() => styles().importFile());
+    expect(await act(() => styles().importFile())).toBe(false);
     expect([names(), counted(), styles().canUndo]).toEqual([['Default', 'Diagram'], [], false]);
   });
 });

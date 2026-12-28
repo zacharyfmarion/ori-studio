@@ -71,8 +71,8 @@ export interface PaperStylesBinding {
   duplicate: (row: PaperPresetRow) => void;
   rename: (row: PaperPresetRow, name: string) => void;
   remove: (row: PaperPresetRow) => void;
-  /** A style from a file the person picks, on screen. */
-  importFile: () => Promise<void>;
+  /** A style from a file the person picks, on screen. Whether one came of it. */
+  importFile: () => Promise<boolean>;
   exportFile: (row: PaperPresetRow, source: PaperPresetExportSource) => Promise<void>;
   undo: () => void;
   redo: () => void;
@@ -190,15 +190,16 @@ export function usePaperStyles(
           title: t('dialogs:settings.paper.importTitle', 'Import Paper Style'),
           extensions: [extension],
         });
-        if (!file) return;
+        if (!file) return false;
         const read = parsePaperStylePreset(file.text);
         if (!read.ok) {
           track(ANALYTICS_EVENTS.paperPresetImported, { succeeded: false, reason: read.reason });
           toast.error(importFailureMessage(t, read.reason));
-          return;
+          return false;
         }
         track(ANALYTICS_EVENTS.paperPresetImported, { succeeded: true });
         history.change((now) => withStyleImported(now, read.preset, names));
+        return true;
       },
       exportFile: async (row, source) => {
         const name = nameOf(row);

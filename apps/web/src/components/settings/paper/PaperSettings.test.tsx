@@ -1,6 +1,7 @@
 import { act, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { serializePaperStylePreset } from '../../../lib/paper/paperPresets';
 import type { FileService } from '../../../platform/fileService';
 import { useSettingsStore } from '../../../store/settingsStore';
 import { paintedCanvases } from '../../../test/paintedCanvases';
@@ -470,42 +471,77 @@ describe('Settings ▸ Paper on a computer', () => {
     });
     const strip = () => byRole(host, 'group', 'Paper styles');
     show();
-    expect(strip().scrollLeft).toBe(340);
+    expect(strip().scrollLeft).toBe(339);
     act(() => root.render(null));
     end = 300;
     show();
     expect(strip().scrollLeft).toBe(0);
   });
 
-  it('has a style in sight that comes into use without a press, and leaves one that is pressed', () => {
-    // Cards 100 wide, in a strip that shows 300 of them.
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
-      this: HTMLElement
-    ) {
-      if (this.dataset.paperStyle === undefined) return { left: 0, right: 300 } as DOMRect;
-      const { children, scrollLeft } = this.parentElement!;
-      const left = 100 * [...children].indexOf(this) - scrollLeft;
-      return { left, right: left + 100 } as DOMRect;
-    });
-    let underMouse: Element | null = null;
-    matching(':hover', (element) => element === underMouse);
+  describe('with more styles than the strip shows', () => {
     const strip = () => byRole(host, 'group', 'Paper styles');
-    show();
-    const add = host.querySelector<HTMLElement>('[data-new-paper-style]')!;
-    for (let made = 0; made < 4; made += 1) press(add);
-    // All but the edge of it is in sight.
-    strip().scrollLeft = 520;
-    underMouse = card('Default').parentElement;
-    press(card('Default'));
-    expect(strip().scrollLeft).toBe(520);
-    underMouse = null;
-    // The copy a change makes of it is the first of them.
-    press(button('Kraft'));
-    expect(cards()[0]).toBe('[My Default]');
-    expect(strip().scrollLeft).toBe(0);
-    press(button('Undo'));
-    expect(cards()).toContain('[Default]');
-    expect(strip().scrollLeft).toBe(340);
+
+    beforeEach(() => {
+      // Cards 100 wide, in a strip that shows 300 of them.
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: HTMLElement
+      ) {
+        if (this.dataset.paperStyle === undefined) return { left: 0, right: 300 } as DOMRect;
+        const { children, scrollLeft } = this.parentElement!;
+        const left = 100 * [...children].indexOf(this) - scrollLeft;
+        return { left, right: left + 100 } as DOMRect;
+      });
+      show();
+      const add = host.querySelector<HTMLElement>('[data-new-paper-style]')!;
+      for (let made = 0; made < 4; made += 1) press(add);
+      expect(cards()).toEqual([
+        '[New style 4]',
+        'New style 3',
+        'New style 2',
+        'New style',
+        'Default',
+        'Diagram',
+      ]);
+    });
+
+    it('has one in sight that comes into use without a press, and leaves one that is pressed', () => {
+      // The mouse stays there, and to a browser it is on that card for a while after the strip has moved.
+      matching(':hover', (element) => element === card('Default').parentElement);
+      // All but the edge of it is in sight.
+      strip().scrollLeft = 520;
+      press(card('Default'));
+      expect(strip().scrollLeft).toBe(520);
+      // The copy a change makes of it is the first of them.
+      press(button('Kraft'));
+      expect(cards()[0]).toBe('[My Default]');
+      expect(strip().scrollLeft).toBe(0);
+      press(button('Undo'));
+      expect(cards()).toContain('[Default]');
+      expect(strip().scrollLeft).toBe(339);
+    });
+
+    it('leaves one that is in sight, to the px a scroll is rounded by', () => {
+      press(card('New style 2'));
+      press(button('Undo'));
+      // 40 px from the start of the strip, where the keyboard has a card come to.
+      strip().scrollLeft = 260.4;
+      press(button('Redo'));
+      expect(cards()).toContain('[New style 2]');
+      expect(strip().scrollLeft).toBe(260.4);
+    });
+
+    it('has the one in use in sight when it is imported once more, and not when nothing is', async () => {
+      const { name, style } = useSettingsStore.getState().paperStyle.presets.at(-1)!;
+      const importStyle = () => act(async () => button('Import…').click());
+      strip().scrollLeft = 520;
+      await importStyle();
+      expect(strip().scrollLeft).toBe(520);
+      const text = serializePaperStylePreset({ version: 1, name, style });
+      openTextFile.mockResolvedValueOnce({ name: 'style.json', text, path: null });
+      await importStyle();
+      expect(cards()[0]).toBe('[New style 4]');
+      expect(strip().scrollLeft).toBe(0);
+    });
   });
 
   it('has all of a card in sight that the keyboard comes to, and leaves one that is pressed', () => {

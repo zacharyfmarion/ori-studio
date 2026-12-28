@@ -1,4 +1,12 @@
-import { memo, useCallback, useId, useLayoutEffect, type FocusEvent, type RefObject } from 'react';
+import {
+  memo,
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useRef,
+  type FocusEvent,
+  type RefObject,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Upload } from 'lucide-react';
 import type { PaperPresetRow } from '../../../lib/paperPresetRows';
@@ -21,16 +29,19 @@ const bringWhole = (event: FocusEvent<HTMLElement>) => {
   card?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
 };
 
-/** How far a card is from an end of the strip to be clear of its fade: its `scroll-padding`. */
-const CLEAR_OF_END_PX = 40;
+/**
+ * How far a card is from an end of the strip to be clear of its fade: its `scroll-padding`, but for
+ * what the browser rounds a scroll by.
+ */
+const CLEAR_OF_END_PX = 39;
 
 /**
- * Has the card in use in sight along the strip, as near its start as that goes. One the mouse is on was
- * pressed, and stays under it. `scrollIntoView` moves what the strip is in as well.
+ * Has the card in use in sight along the strip, as near its start as that goes. `scrollIntoView` moves
+ * what the strip is in as well.
  */
 function showInUse(strip: HTMLElement | null) {
   const card = strip?.querySelector('[data-in-use]');
-  if (!strip || !card || card.matches(':hover')) return;
+  if (!strip || !card) return;
   const [its, all] = [card.getBoundingClientRect(), strip.getBoundingClientRect()];
   const past = its.right + CLEAR_OF_END_PX - all.right;
   if (past <= 0 && its.left - CLEAR_OF_END_PX >= all.left) return;
@@ -59,15 +70,31 @@ export const PaperStyleList = memo(function PaperStyleList({
 }) {
   const { t } = useTranslation();
   const titleId = useId();
-  const { rows, inUse, exportsUse, nameOf, importFile, exportFile } = binding;
+  const { rows, inUse, exportsUse, nameOf, use: putInUse, importFile, exportFile } = binding;
+  /** The card pressed last, until another comes into use. */
+  const pressed = useRef<string | null>(null);
+  const press = useCallback(
+    (row: PaperPresetRow) => {
+      pressed.current = row.key;
+      putInUse(row);
+    },
+    [putInUse]
+  );
   // Not only as it opens: a change to a built-in makes a copy of it, first of them all, and an undo can
-  // go back to one far along.
-  useLayoutEffect(() => showInUse(strip.current), [strip, inUse.key]);
+  // go back to one far along. One that is pressed stays where it is.
+  useLayoutEffect(() => {
+    if (pressed.current !== inUse.key) showInUse(strip.current);
+    pressed.current = null;
+  }, [strip, inUse.key]);
   const goesOn = useOverflowEnds(strip, rows.length);
   const exportFromCard = useCallback(
     (row: PaperPresetRow) => void exportFile(row, 'card'),
     [exportFile]
   );
+  /** A style that was in use already changes nothing, and may be out of sight. */
+  const importStyle = async () => {
+    if (await importFile()) showInUse(strip.current);
+  };
   const importLabel = t('dialogs:settings.paper.presets.import', 'Import…');
   return (
     <section className={styles.list} aria-labelledby={titleId}>
@@ -78,12 +105,12 @@ export const PaperStyleList = memo(function PaperStyleList({
         {phone ? (
           <PaperTextButton
             icon={<Upload size={17} aria-hidden="true" />}
-            onClick={() => void importFile()}
+            onClick={() => void importStyle()}
           >
             {importLabel}
           </PaperTextButton>
         ) : (
-          <Button variant="ghost" onClick={() => void importFile()}>
+          <Button variant="ghost" onClick={() => void importStyle()}>
             <Upload size={15} aria-hidden="true" />
             {importLabel}
           </Button>
@@ -114,7 +141,7 @@ export const PaperStyleList = memo(function PaperStyleList({
             inUse={row.key === inUse.key}
             forExports={row.key === exportsUse?.key}
             phone={phone}
-            onUse={binding.use}
+            onUse={press}
             onRename={binding.rename}
             onDuplicate={onDuplicate}
             onExport={exportFromCard}

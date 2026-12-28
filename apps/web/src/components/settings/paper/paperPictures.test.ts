@@ -170,6 +170,10 @@ const facesOf = ({ items }: PaperPicture) =>
     .flatMap(({ item, normal }) => (item.kind === 'face' ? [{ ...item, normal }] : []))
     .reverse();
 
+/** The face on top somewhere, of faces from the one on top down. */
+const faceAt = (faces: ReturnType<typeof facesOf>, at: ScenePoint) =>
+  faces.find(({ rings }) => holds(rings, at));
+
 /** The lines of SVG path data that has only lines. */
 const linesOf = (path: string) =>
   path.split('M').flatMap((run) => {
@@ -306,7 +310,7 @@ describe('the pictures', () => {
   it.each(PAPER_SIDE_PARTS)('outline the %s all along where it ends, and nowhere else', (side) => {
     for (const picture of Object.values(PAPER_PICTURES)) {
       const faces = facesOf(picture);
-      const shows = (at: ScenePoint) => faces.find(({ rings }) => holds(rings, at))?.side === side;
+      const shows = (at: ScenePoint) => faceAt(faces, at)?.side === side;
       /** Whether the side shows on one hand of a line and not on the other. */
       const endsAlong = (line: Line) =>
         [0.8, 1.2].every((off) => new Set(besideOf(line, off).map(shows)).size === 2);
@@ -341,12 +345,42 @@ describe('the pictures', () => {
   });
 
   it.each(['simulation', 'folded'] as const)(
+    'have a line wherever a face of the paper ends in sight: the %s',
+    (id) => {
+      const faces = facesOf(PAPER_PICTURES[id]);
+      const lines = PAPER_PICTURES[id].items.flatMap(({ item }) =>
+        item.kind === 'line' ? [item] : []
+      );
+      /** What shows somewhere, by its side and its tilt: a face may be in parts, for what is between them. */
+      const seen = (at: ScenePoint) => {
+        const face = faceAt(faces, at);
+        return face && String([face.side, face.normal]);
+      };
+      const bare = faces
+        .flatMap(({ rings }) => rings.flatMap(sidesOf))
+        .flatMap((side) => {
+          const parts = Math.floor(lengthOf(side) / 4);
+          const along = Array.from({ length: parts }, (_, i) => (i + 0.5) / parts);
+          return along
+            .filter((t) =>
+              [0.8, 1.2].every(
+                (off) => seen(pointOf(side, t, off)) !== seen(pointOf(side, t, -off))
+              )
+            )
+            .map((t) => pointOf(side, t));
+        })
+        .filter((at) => lines.every(({ a, b }) => distanceToSegment(at, a, b) > 1));
+      expect(bare).toEqual([]);
+    }
+  );
+
+  it.each(['simulation', 'folded'] as const)(
     'fill one face of the paper in one go, or the page shows as a hairline inside it: the %s',
     (id) => {
       const faces = facesOf(PAPER_PICTURES[id]);
       for (const line of faces.flatMap(({ rings }) => rings.flatMap(sidesOf))) {
         const beside = besideOf(line);
-        const [a, b] = beside.map((at) => faces.find(({ rings }) => holds(rings, at)));
+        const [a, b] = beside.map((at) => faceAt(faces, at));
         if (!a || !b || a.side !== b.side || String(a.normal) !== String(b.normal)) continue;
         const inOne = faces.some(
           ({ side, normal, rings }) =>
@@ -435,9 +469,7 @@ describe('the pictures', () => {
     const away = pointsOf(picture).filter((at) =>
       [...lines, ...arrows].every(({ a, b }) => distanceToSegment(at, a, b) > 6)
     );
-    expect(away.map(partAt)).toEqual(
-      away.map((at) => faces.find(({ rings }) => holds(rings, at))?.side ?? null)
-    );
+    expect(away.map(partAt)).toEqual(away.map((at) => faceAt(faces, at)?.side ?? null));
   });
 
   it('have arrows only on the step, in the pen of arrows', () => {
