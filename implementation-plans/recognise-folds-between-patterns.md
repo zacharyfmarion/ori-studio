@@ -73,9 +73,10 @@ another can be added without touching the rest.
 
 A new flat crease does not say how it was folded. It is taken for the side with less
 paper, turned toward the viewer unless the picture shows it folded behind, and for a flap
-where not every layer has it. Near an edge with a strip folded behind it, the flap with the
-crease in its top layer alone would be all the rest of the model. Then it is the edge that
-was turned over, and the strip with it.
+where not every layer has it. A flap goes the way that it is free to, whatever is shown.
+Near an edge with a strip folded behind it, the flap with the crease in its top layer alone
+would be all the rest of the model. Then it is the edge that was turned over, and the strip
+with it.
 
 **Fold and compare** (`fold.rs`, `search.rs`). Nothing is named on the strength of its
 motions. The engine makes the fold, and where the fold asks something (which way a
@@ -217,9 +218,9 @@ care which. As in a sequence, a step plays what takes its paper to the next pict
   leaves as well only comes up once the fold is made, and so does one that a picture adds
   after the folds of a Fold step. A grid comes up at once.
 - **Creases that a step tells to make** are made by that step, and what else it does is
-  told from the paper that has them. They are folded and unfolded where that is all it does,
-  and come up as the paper moves where it does more. They are made all the same where there
-  is no next picture, or no telling what leads to it.
+  told from the paper that has them. They are folded and unfolded where that is all it does.
+  Where it moves paper too, that starts without them and lands with them. They are made all
+  the same where there is no next picture, or no telling what leads to it.
 - **From a Fold step to a crease pattern**, the step's own folds, then what is found.
 - **From a crease pattern to a Fold step**, the paper in one go, if there is a motion for
   that. The sequence says how its state was folded, not how it follows from the picture.

@@ -7,9 +7,9 @@
  * is the step before that made the crease.
  *
  * What tells the two apart are the mountain and valley lines the author drew.
- * A new crease that lies flat under one of a step's is that step's to make,
- * folded the way the line says. A line the app drew says nothing here: it was
- * drawn by the patterns (`foldLinesBetween.ts`).
+ * A new crease that lies flat under one of a step's is that step's to make, and
+ * the line says which way it is folded. A line the app drew says nothing here:
+ * it was drawn by the patterns (`foldLinesBetween.ts`).
  *
  * The step before made it after all in two cases:
  *

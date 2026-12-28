@@ -268,8 +268,8 @@ describe('a step that tells to make creases', () => {
 
   it('goes on from there, and is seen to make them where that is all it does', async () => {
     const next = stepOf('later');
-    const goesOn = async (then: RecognisedStep) => {
-      const { folded, asked, told } = recognisedAs(then, MOVES, own);
+    const goesOn = async (then: RecognisedStep, creased: RecognisedStep = own) => {
+      const { folded, asked, told } = recognisedAs(then, MOVES, creased);
       const played = await folded(BEFORE, next, drawnIn(step));
       expect(told).toEqual([{ from: 6, lying: LYING }]);
       expect(played!.state).toMatchObject({ at: next, held: LANDED });
@@ -284,7 +284,7 @@ describe('a step that tells to make creases', () => {
       asked: ['1 creased', '2 and back', '6 to 9'],
       folds: [MADE, { legs: [MOVES], folds: [1000 / 30] }],
     });
-    // Where paper moves they come up as it does: it starts without them.
+    // Where paper moves it starts without them, and lands with them.
     expect(await goesOn(found('folded', valleyAt(0.1), valleyAt(0.2)))).toEqual({
       asked: ['1 creased', '1 to 2', '2 to 9'],
       folds: [
@@ -296,6 +296,12 @@ describe('a step that tells to make creases', () => {
       asked: ['1 creased', '1 to 9'],
       folds: [{ legs: [MOVES], folds: [1900] }],
     });
+    // Turned as nobody could tell for the creases, it goes on so.
+    const turned = { ...own, start: handle(5) };
+    expect((await goesOn(found('folded', valleyAt(0.1)), turned)).asked).toEqual([
+      '1 creased',
+      '5 to 9',
+    ]);
   });
 });
 
