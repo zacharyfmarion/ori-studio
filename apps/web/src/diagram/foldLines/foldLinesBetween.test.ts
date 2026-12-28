@@ -24,6 +24,7 @@ import {
   mirrored,
   patternStep,
   strip,
+  withLines,
   type Drawn,
   type Pt,
 } from './foldLines.fixtures';
@@ -34,6 +35,8 @@ const ACROSS: Drawn[] = [
   ['valley', [-0.5, 0], [0, 0]],
   ['mountain', [0, 0], [0.5, 0]],
 ];
+/** A crease all across the sheet. */
+const ACROSS_SHEET: Drawn = ['aux', [-0.5, 0.2], [0.5, 0.2]];
 const PATTERNS = {
   blank: [],
   creased: [['aux', [0, -0.5], [0, 0.5]]],
@@ -41,8 +44,12 @@ const PATTERNS = {
   across: [BOOK_CREASE, ...ACROSS],
   /** The book with a corner of its lower layer folded. */
   under: [BOOK_CREASE, ['valley', [-0.5, -0.2], [-0.2, -0.5]]],
-  /** The book turned the other way. */
+  /** The book turned the other way, and with a crease too. */
   turned: [['mountain', [0, -0.5], [0, 0.5]]],
+  turnedCreased: [
+    ['mountain', [0, -0.5], [0, 0.5]],
+    ['aux', [0, 0.2], [0.5, 0.2]],
+  ],
   /** The book, two creases across its lower layer and one across the one over it. */
   creases: [BOOK_CREASE, ['aux', [-0.5, 0.2], [0.5, 0.2]], ['aux', [-0.5, 0.3], [0, 0.3]]],
   /** The book with the one across its upper layer alone. */
@@ -128,6 +135,7 @@ describe('the fold lines between two steps', () => {
 
   it('are none when it only turns a fold over, or unfolds', () => {
     expect(between(book(), next('turned'))).toBe('no-new-fold');
+    expect(between(book(), next('turnedCreased'))).toBe('no-new-fold');
     expect(between(book('across'), next('book'))).toBe('no-new-fold');
     expect(between(book(), next('book'))).toBe('no-new-fold');
   });
@@ -146,6 +154,32 @@ describe('the fold lines between two steps', () => {
     expect(between(sheet, { ...patternStep('then', 'book'), importStatus: 'pending' })).toEqual([
       'valley-line 0.5,0 to 0.5,1',
     ]);
+  });
+
+  it('leave a crease that the next step tells to make itself to that step', () => {
+    const [middle] = PATTERNS.creased;
+    const sheet = patternStep('sheet', 'blank');
+    const { assets } = diagramOf([], { ...PATTERNS, two: [middle, ACROSS_SHEET] });
+    const from = (step: DiagramStep, then: DiagramStep, beyond: DiagramStep | null = null) =>
+      say(foldLinesBetween(step, then, assets, beyond));
+    const told = withLines(patternStep('then', 'creased'), middle);
+    expect(from(sheet, told)).toBe('next-shows-folds');
+    // One by one: the other of two is drawn, as is one that is not there to be told of.
+    expect(from(sheet, withLines(patternStep('then', 'two'), middle))).toEqual([
+      'valley-line 0,0.7 to 1,0.7',
+    ]);
+    expect(from(sheet, withLines(patternStep('then', 'creased'), ACROSS_SHEET))).toEqual([
+      'valley-line 0.5,0 to 0.5,1',
+    ]);
+    // On a layer of a fold, as it is seen there.
+    const over = withLines(next('upper'), ['aux', [-0.5, 0.2], [0, 0.2]]);
+    expect(from(book(), next('upper'))).toEqual(['valley-line 0,0.7 to 0.5,0.7']);
+    expect(from(book(), over)).toBe('next-shows-folds');
+    // With a line along it on both, it is the first's.
+    expect(from(withLines(sheet, middle), told)).toEqual(['valley-line 0.5,0 to 0.5,1']);
+    // The one after that has it folded: that is what its line shows, on a crease made before it.
+    expect(from(sheet, told, book())).toEqual(['valley-line 0.5,0 to 0.5,1']);
+    expect(from(sheet, told, patternStep('beyond', 'creased'))).toBe('next-shows-folds');
   });
 
   it('say why the step can have none', () => {
@@ -245,6 +279,53 @@ describe('an answer', () => {
       picture: { ...next.picture! },
     };
     expect(foldLinesBetween(landed, turned, assets)).toBe(answer);
+  });
+
+  it('is worked out again once a line changes that tells of a crease, or what it is read by', () => {
+    const [middle] = PATTERNS.creased;
+    const sheet = patternStep('sheet', 'blank');
+    const [line] = withLines(sheet, middle).annotations as KnownDiagramAnnotation[];
+    const arrow: KnownDiagramAnnotation = { ...line!, id: 'arrow', kind: 'valley-arrow' };
+    const with_ = (...annotations: KnownDiagramAnnotation[]) => ({
+      ...patternStep('then', 'creased'),
+      annotations,
+    });
+    const then = with_(line!);
+    const beyond = patternStep('beyond', 'creased');
+    type Steps = [step: DiagramStep, next: DiagramStep, beyond: DiagramStep];
+    const linesOf = ([step, next, beyond]: Steps) => foldLinesBetween(step, next, assets, beyond);
+    const isKeptFor = (steps: Steps) => {
+      const answer = linesOf([sheet, then, beyond]);
+      return linesOf(steps) === answer;
+    };
+    const same: Steps[] = [
+      [sheet, { ...then, annotations: [line!, arrow] }, beyond],
+      [sheet, { ...then, text: 'Fold and unfold' }, { ...beyond }],
+      [{ ...sheet, annotations: [arrow] }, then, beyond],
+    ];
+    expect(same.map(isKeptFor)).toEqual([true, true, true]);
+    const source = then.source as DiagramCpSource;
+    const frame = { centre: [0.5, 0.5], radius: 0.1 };
+    const changed: Steps[] = [
+      [sheet, { ...then, annotations: [{ ...line! }] }, beyond],
+      [sheet, { ...then, picture: { ...then.picture! } }, beyond],
+      [sheet, { ...then, source: { ...source, render: { ...source.render } } }, beyond],
+      [sheet, { ...then, zoom: { frame } as DiagramStep['zoom'] }, beyond],
+      [sheet, then, patternStep('beyond', 'book')],
+      [{ ...sheet, annotations: [line!] }, then, beyond],
+    ];
+    expect(changed.map(isKeptFor)).toEqual(changed.map(() => false));
+    // Folded after that, shown as the same crease pattern, which only draws the fold, and not known.
+    const folded = book();
+    const render = { mode: 'crease-pattern', rotationDeg: 0 } as const;
+    const shown = { ...folded, source: { ...(folded.source as DiagramCpSource), render } };
+    const locked: DiagramStep = { ...folded, unknown: { later: true } };
+    const nextDraws = 'next-shows-folds';
+    const said = [folded, shown, folded, locked].map((beyond) =>
+      say(linesOf([sheet, then, beyond]))
+    );
+    const lineOfOurs = ['valley-line 0.5,0 to 0.5,1'];
+    expect(said).toEqual([lineOfOurs, nextDraws, lineOfOurs, nextDraws]);
   });
 
   it('is worked out again once a picture or a pattern it is read from changes', () => {

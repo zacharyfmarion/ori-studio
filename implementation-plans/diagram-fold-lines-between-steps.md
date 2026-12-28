@@ -45,6 +45,14 @@ come right before such a picture, none has its new folds drawn by hand. One auth
 does draw them on three simulated steps, where the crease pattern is a second view
 of the same step. The first version leaves simulated steps alone.
 
+**A crease that the next step tells to make itself is left to that step.** Some
+authors give a fold and unfold step the pattern it ends with: the new crease is there
+from the start, under the line they drew along it. By the patterns alone, the step
+before made it. So a new crease along a mountain or valley line that its author drew on
+the next step is not drawn a step early, unless this step has one along it as well.
+`creasesToMake.ts` is the rule, which the diagram's video goes by too
+(`recognise-folds-between-patterns.md`).
+
 ### How a line is drawn
 
 - One fold is one line, end to end, even where the next pattern cuts it into
@@ -156,7 +164,7 @@ never looks broken:
 | Last step | Drawn once a step follows |
 | Nothing new | Step 6 makes no new fold |
 | All hidden | The folds to step 133 are hidden in this picture |
-| Next step is a crease pattern | Step 4 shows its own folds |
+| Next step is a crease pattern, or has its author's lines along all it creases | Step 4 shows its own folds |
 | This step is a crease pattern with folds | This picture shows its own folds |
 | Next step comes from Fold or References, or is an upload | Step 8 has no crease pattern to compare |
 | Another model, or a sheet of another shape | Step 8 is a different crease pattern |
@@ -201,7 +209,8 @@ adding lines to a whole diagram never brings back what its author took away.
 | A line that is selected when its step's lines are drawn again | It stays selected if it stays. If it goes, the selection lets it go. |
 | Printing, PDF and image export | The lines are in them, as any annotation is. |
 | A picture that stacks its layers in another order than the next | A line shows the letter of the layer seen here. One line in the Crane example (step 25) differs from its author's for this reason. |
-| A pattern that already holds the crease its step makes | The line lands one step early, where the crease is not there yet. Two of the eight authors checked keep their fold and unfold steps this way. They would switch those steps off, or draw by hand. |
+| A pattern that already holds the crease its step makes | With a line of its author's along the crease, it is that step's, and nothing is drawn on the one before. Without, the line lands one step early, where the crease is not there yet. Two of the eight authors checked keep their fold and unfold steps this way, and draw the lines. |
+| Such a line drawn, moved or deleted later | The lines of the step before follow, in the same undo step. |
 | A step that adds creases and also unfolds | The new creases are drawn. One author checked does the same, another does not. |
 | A step from a newer version (locked), or a read-only diagram | Never touched. |
 | Opened in an older version | The lines show as ordinary annotations, and the switches' state is kept in the file. |
@@ -260,6 +269,11 @@ On 47 more flat steps the rule draws lines where the author has none. 41 of them
 are in one diagram where 95 of the 111 flat steps have nothing drawn on them. Of the
 other six, two only say to repeat earlier steps, and one only unfolds.
 
+**Creases that a step tells to make.** With the lines turned on for every step of 28
+diagrams, 20 steps in three of them no longer get the creases of the next, 88 lines in
+all. 19 of those have lines of their author's on them already. No other step changed.
+Turning them all on takes as long as before.
+
 **Speed**, as first built: 12 ms for a typical pair of the long sequence and under
 100 ms for the largest; all 204 take 2.8 s, spread over the import. In the app, Add
 Fold Lines on all 205 steps at once takes 1.8 s. Lines from end to end and creases
@@ -300,7 +314,10 @@ New folder `apps/web/src/diagram/foldLines/`.
   which a complex model has thousands.
 - **The answer for a pair** (`foldLinesBetween.ts`): the lines, each with its place
   on the paper and in the picture, or the reason there are none. Remembered by the
-  step's picture and the next step's pattern, so asking twice costs nothing.
+  step's picture and the next step's pattern, so asking twice costs nothing. Where the
+  next step has lines of its author's, also by those, by the picture they are on and by
+  the pattern after it.
+- **Whose a new crease is** (`creasesToMake.ts`), by the lines the author drew.
 - **What a step has of them** (`linesOnStep.ts`): each line drawn, taken over by its
   author, taken away or missing, which `foldLineStatus.ts` counts and
   `foldLineWords.ts` says.
@@ -314,8 +331,9 @@ edited)` joins it, before `withReferencedAssets`:
 1. Switch on each step that just got its first crease pattern, and the step before
    it (`foldLineSwitches.ts`), or leave them waiting while their author has not said
    whether they want any.
-2. Find the steps whose picture or pattern changed, or whose next step did. An edit
-   to text, style or layout finds none and costs an identity check.
+2. Find the steps whose picture or pattern changed, or whose next step did, with the
+   mountain and valley lines its author drew there. An edit to text, style or layout
+   finds none and costs an identity check.
 3. Note each automatic line the edit deleted.
 4. Replace the untouched lines of those steps, keeping any that are the same.
 
@@ -448,6 +466,8 @@ Whichever lands second merges main.
       of the Page pane's) and one for each import (Zach, 2026-12-24)
 - [x] Browser check of those: each answer, reload, undo and redo, import with and
       without, an older diagram, phone width, nine languages
+- [x] A crease that the next step tells to make is left to it (Zach, 2026-12-28:
+      "Fold lines too"), with tests and a check over 28 diagrams
 
 ## Later
 

@@ -35,6 +35,7 @@ import {
   mirrored,
   patternStep,
   strip,
+  withLines,
   type Drawn,
   type FoldedFace,
 } from './foldLines.fixtures';
@@ -51,9 +52,15 @@ const ACROSS: Drawn[] = [
   ['valley', [-0.5, 0], [0, 0]],
   ['mountain', [0, 0], [0.5, 0]],
 ];
+/** The crease of the book before it is folded, and one across it. */
+const MIDDLE: Drawn = ['aux', [0, -0.5], [0, 0.5]];
+const OVER: Drawn = ['aux', [-0.5, 0.2], [0.5, 0.2]];
 const PATTERNS = {
   blank: [],
+  creased: [MIDDLE],
+  both: [MIDDLE, OVER],
   book: [BOOK_CREASE],
+  creasedBook: [BOOK_CREASE, OVER],
   across: [BOOK_CREASE, ...ACROSS],
   third: [BOOK_CREASE, ['valley', [-0.5, -0.2], [0, -0.2]], ['mountain', [0, -0.2], [0.5, -0.2]]],
   doors: DOOR_CREASES,
@@ -346,6 +353,73 @@ describe('a line its author changes', () => {
       'untouched',
       undefined,
     ]);
+  });
+});
+
+describe('a crease that the next step tells to make itself', () => {
+  const creased = (...told: Drawn[]) => withLines(patternStep('creased', 'creased'), ...told);
+
+  it('is drawn on the step before until its author draws it there, and again once they take that away', () => {
+    const document = drawn(sheet(), creased());
+    expect(lines(document, 'sheet')).toHaveLength(1);
+    const told = edit(document, 'creased', () => creased(MIDDLE).annotations as never);
+    expect(marks(told, 'sheet')).toEqual([]);
+    expect(removed(told, 'sheet')).toBe(0);
+    expect(
+      lines(
+        edit(told, 'creased', () => []),
+        'sheet'
+      )
+    ).toHaveLength(1);
+  });
+
+  it('is nothing to ask about', () => {
+    const base = unasked(sheet());
+    const added = (step: DiagramStep) => settle(base, insertSteps(base, [step], 1), null);
+    expect(foldLinesToAskAbout(base, added(creased()), null)).toBe('sheet');
+    expect(foldLinesToAskAbout(base, added(creased(MIDDLE)), null)).toBeNull();
+  });
+
+  it('is not one that it folds along, whoever draws the line for that', () => {
+    const both = patternStep('both', 'both');
+    const document = drawn(sheet(), both, foldedStep('book', 'creasedBook', BOOK));
+    expect([lines(document, 'sheet').length, lines(document, 'both').length]).toEqual([2, 1]);
+    const theirs = edit(document, 'both', ([line]) => [{ ...line!, to: [0.5, 0.9] }]);
+    expect(marks(theirs, 'both')).toMatchObject([{ imported: 'edited' }]);
+    expect(marks(theirs, 'sheet')).toEqual(marks(document, 'sheet'));
+  });
+
+  /** The next step folds along the crease, which leaves the sheet's own step to make it. */
+  const folded = () => drawn(sheet(), creased(MIDDLE), book());
+
+  it('is no longer drawn on the step before once that tells of something else', () => {
+    const document = folded();
+    expect(lines(document, 'sheet')).toHaveLength(1);
+    const own = edit(document, 'sheet', (all) => [...all, valley('own', [0.1, 0.1], [0.4, 0.4])]);
+    expect(marks(own, 'sheet').map(({ id }) => id)).toEqual(['own']);
+    const back = edit(own, 'sheet', () => []);
+    expect(lines(back, 'sheet')).toHaveLength(1);
+    expect(removed(back, 'sheet')).toBe(0);
+  });
+
+  it('leaves the lines for others as their author has them', () => {
+    const document = drawn(sheet(), withLines(patternStep('both', 'both'), MIDDLE));
+    expect(lines(document, 'sheet')).toHaveLength(1);
+    const moved = edit(document, 'sheet', ([line]) => [{ ...line!, from: [0, 0.1], to: [1, 0.1] }]);
+    expect(marks(moved, 'sheet')).toMatchObject([{ imported: 'edited' }]);
+    expect(removed(moved, 'sheet')).toBe(1);
+  });
+
+  it('stays taken away where its author moved the line for it, and then deletes that', () => {
+    const moved = edit(folded(), 'sheet', ([line]) => [{ ...line!, from: [0.2, 0], to: [0.2, 1] }]);
+    expect(marks(moved, 'sheet')).toMatchObject([{ imported: 'edited' }]);
+    expect(removed(moved, 'sheet')).toBe(1);
+    expect(
+      marks(
+        edit(moved, 'sheet', () => []),
+        'sheet'
+      )
+    ).toEqual([]);
   });
 });
 
