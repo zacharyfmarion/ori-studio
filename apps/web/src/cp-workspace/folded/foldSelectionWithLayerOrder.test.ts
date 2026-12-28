@@ -5,7 +5,6 @@ import type {
   OristudioCpFoldedFigureEntry,
   OristudioCpFoldedFigureSnapshot,
   OristudioCpFoldedPaperScene,
-  OristudioCpFoldedRenderSnapshot,
   OristudioCpFoldSource,
   OristudioCpLineSegment,
 } from '../../engine/oristudioCpTypes';
@@ -139,7 +138,7 @@ vi.mock('../../store/workspaceStore/oristudioCpRuntime', async (importOriginal) 
     },
     getOristudioCpFoldedFigureRenderSnapshot: async (handle: number) => {
       arena.read(handle);
-      return renderSnapshot();
+      return foldedRenderSnapshot();
     },
     runOristudioCpCheckCommand: async () => {
       kernel.checks += 1;
@@ -197,6 +196,7 @@ import {
 } from './foldedFigureHandles';
 import { foldSelectionWithLayerOrder } from './foldSelectionWithLayerOrder';
 import { isFoldedFigureStale } from './foldedFigureStaleness';
+import { foldedRenderSnapshot } from './foldedRenderSnapshot.fixtures';
 import { openFoldedFigureLayerOrder } from './openFoldedFigureLayerOrder';
 import { effectiveObjectPaperStyle } from '../paper/objectPaperStyle';
 import { IDENTITY_FOLDED_PLACEMENT } from '../../engine/oristudioCpTypes';
@@ -238,10 +238,6 @@ const SELECTION = [1, 2];
 
 function source(): OristudioCpFoldSource {
   return { segments: LINES, starting_face_id: 1, aux_segments: [], digest: DIGEST };
-}
-
-function renderSnapshot(): OristudioCpFoldedRenderSnapshot {
-  return { schema_version: 1, fixture: null, pass: 'paper-front-full', primitives: [] };
 }
 
 function snapshot({
@@ -825,7 +821,7 @@ describe('what a Layer order press found open', () => {
         status: 'ready',
         placement: IDENTITY_FOLDED_PLACEMENT,
         snapshot: snapshot({ outcome: 'Solved', given: false }),
-        renderSnapshot: renderSnapshot(),
+        renderSnapshot: foldedRenderSnapshot(),
         sourceBounds: null,
         sourceFingerprint: null,
         sourceLineIds: SELECTION,
@@ -943,7 +939,7 @@ describe('the crease pattern the dialog shows, on a canvas of two', () => {
       status: 'ready',
       placement: IDENTITY_FOLDED_PLACEMENT,
       snapshot: snapshot({ outcome: 'Solved', given: false }),
-      renderSnapshot: renderSnapshot(),
+      renderSnapshot: foldedRenderSnapshot(),
       sourceBounds: { minX: 0, minY: 0, maxX: 100, maxY: 100 },
       sourceFingerprint: null,
       // Ids from before an edit renumbered them: the box, not these, finds the square.
@@ -1082,7 +1078,7 @@ describe('the Hold still pin, on a canvas of two', () => {
         status: 'ready',
         placement: { ...IDENTITY_FOLDED_PLACEMENT, rotation: 1 },
         snapshot: snapshot({ outcome: 'Solved', given: false }),
-        renderSnapshot: renderSnapshot(),
+        renderSnapshot: foldedRenderSnapshot(),
         sourceBounds: { minX: 0, minY: 0, maxX: 100, maxY: 100 },
         sourceFingerprint: null,
         sourceLineIds: LEFT_LINE_IDS,

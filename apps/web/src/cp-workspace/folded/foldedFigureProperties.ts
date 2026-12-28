@@ -58,6 +58,7 @@ import {
   type FoldedAppearanceOption,
 } from './foldedFigureAppearance';
 import { foldedFigureCapabilities, isFolded3dFigure } from './foldedFigureCapabilities';
+import { foldedFigureStyleBlock } from './foldedFigureDisplayStyle';
 import { foldedColorLabel, foldedStateLabel } from './foldedFigureControlOptions';
 import {
   foldedFigureLayerOrderAttentionNotice,
@@ -283,6 +284,7 @@ export function buildFoldedFigureProperties(
     options: styleChoices.map((choice) => ({
       id: choice,
       label: foldedDisplayStyleChoiceLabel(t, choice),
+      reason: foldedFigureStyleBlock(figure, choice, t) ?? undefined,
     })),
     protocol: 'discrete',
     value: figure.displayStyle,

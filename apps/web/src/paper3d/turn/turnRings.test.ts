@@ -1,14 +1,16 @@
-import type { Mat3 } from '@treemaker/origami-simulator';
+import { cameraUniforms, type Mat3 } from '@treemaker/origami-simulator';
 import { describe, expect, it } from 'vitest';
 import { IDENTITY, roomRotation } from '../roomCamera';
 import { TURN_NONE, TURN_RINGS, turnRingFrame, type Turn3d, type TurnRing } from './turnGimbal';
 import {
   TURN_RING_FAR_PX,
   TURN_RING_GRAB_PX,
+  TURN_RING_RADIUS,
   TURN_RING_SAMPLES,
   turnRingAt,
   turnRingDragMove,
   turnRingDragStart,
+  turnRingRadiusIn,
   turnRingsDrawn,
   type TurnRingDrawn,
   type TurnRingSample,
@@ -52,6 +54,19 @@ describe('the rings on screen', () => {
       turn
     );
     for (const ring of TURN_RINGS) expect(b.rings[ring].samples).toEqual(a.rings[ring].samples);
+  });
+});
+
+describe('a ring’s radius read off the camera a frame was drawn with', () => {
+  it('is 1.12 times the radius the frame was framed by, whatever the zoom', () => {
+    for (const [radius, zoom] of [
+      [1, 1],
+      [0.37, 1.4],
+      [12, 0.6],
+    ] as const) {
+      const camera = cameraUniforms({ yaw: 0.4, pitch: -1, zoom }, [1, 2, 3], radius, 800, 600);
+      expect(turnRingRadiusIn(camera)).toBeCloseTo(TURN_RING_RADIUS * radius, 12);
+    }
   });
 });
 

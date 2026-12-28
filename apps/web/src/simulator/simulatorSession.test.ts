@@ -612,7 +612,7 @@ function exportViewScene(
   }
 }
 
-describe('a Diagram step’s picture (flatScene, sessionCapture)', () => {
+describe('a Diagram step’s picture (flatScene, shapeScene, sessionCapture)', () => {
   const view = { yaw: Math.PI / 4, pitch: -0.955, zoom: 1.4 };
   const still = { view, size: 512, style: EXPORT_STYLE, markHidden: true };
 
@@ -677,6 +677,106 @@ describe('a Diagram step’s picture (flatScene, sessionCapture)', () => {
     expect(session.sessionCapture({ ...still, token: b.token })!.scene).toEqual(saved.scene);
     session.dispose();
   }, 30_000);
+
+  it('draws a shape a step saved from any camera, with no session, as the session would', async () => {
+    // Copy view from, onto a step nobody has open: another camera, the paper where it was saved.
+    const session = createSimulatorSession();
+    const fold = miura(6, 6);
+    const info = session.load(fold, {});
+    session.setFoldPercent(60, info.token);
+    for (let tick = 0; tick < 3; tick += 1) await session.tick({ token: info.token });
+    // Pinned part way and folded on: the shape is no fold % a fresh fold would come to.
+    const faces = [...new Set(new Int32Array(info.faceGroups))];
+    await session.setPinnedFaces([faces[0]!], info.token);
+    for (let tick = 0; tick < 3; tick += 1) await session.tick({ token: info.token });
+    const saved = session.sessionCapture({ ...still, token: info.token })!;
+    if (typeof saved.shape === 'string') throw new Error(`expected a shape, got ${saved.shape}`);
+    expect(session.shapeScene(fold, saved.shape, still)).toEqual(saved.scene);
+
+    const other = { ...still, view: { yaw: -0.6, pitch: 0.4, zoom: 0.8 } };
+    const turned = session.sessionCapture({ ...other, token: info.token })!.scene;
+    expect(session.shapeScene(fold, saved.shape, other)).toEqual(turned);
+    expect(turned).not.toEqual(saved.scene);
+    session.dispose();
+  }, 30_000);
+
+  it('refuses a shape of another sheet, or one that is not its size', () => {
+    const session = createSimulatorSession();
+    const fold = miura(6, 6);
+    const info = session.load(fold, {});
+    const { shape } = session.sessionCapture({ ...still, token: info.token })!;
+    if (typeof shape === 'string') throw new Error(`expected a shape, got ${shape}`);
+    expect(session.shapeScene(miura(4, 4), shape, still)).toBe('mismatch');
+    const short = { ...shape, state: shape.state.slice(1) };
+    expect(session.shapeScene(fold, short, still)).toBe('mismatch');
+    session.dispose();
+  });
+
+  describe('where its paper is (shapeSamples, sessionSamples)', () => {
+    /** The corners of the sheet's box and places all over it, 0 to 1 each way. */
+    const PLACES = Float32Array.from(
+      Array.from({ length: 200 }, (_, k) => [(k * 0.137) % 1, (k * 0.311) % 1]).flat()
+    );
+    const samplesOf = (read: Float32Array | 'mismatch' | null): Float32Array => {
+      if (!(read instanceof Float32Array)) throw new Error(`expected samples, got ${read}`);
+      return read;
+    };
+
+    it('is one read, of a live session or of the shape a step saved of it, however it was folded', async () => {
+      const session = createSimulatorSession();
+      const fold = miura(6, 6);
+      const { token } = session.load(fold, {});
+      const flat = samplesOf(session.shapeSamples(fold, null, PLACES));
+      expect(samplesOf(session.sessionSamples(PLACES, token))).toEqual(flat);
+
+      session.setFoldPercent(60, token);
+      for (let tick = 0; tick < 3; tick += 1) await session.tick({ token });
+      const { shape } = session.sessionCapture({ ...still, token })!;
+      if (typeof shape === 'string') throw new Error(`expected a shape, got ${shape}`);
+      const live = samplesOf(session.sessionSamples(PLACES, token));
+      const saved = samplesOf(session.shapeSamples(fold, shape, PLACES));
+      expect(live).not.toEqual(flat);
+      expect(live).toHaveLength((PLACES.length / 2) * 3);
+      // One bit of paper in both, on it or off: the solver's positions, and the way each node went.
+      live.forEach((value, at) => {
+        if (Number.isNaN(value)) expect(saved[at]).toBeNaN();
+        else expect(saved[at]).toBeCloseTo(value, 5);
+      });
+
+      // Back at 0% it is the sheet itself, as its picture is.
+      session.setFoldPercent(0, token);
+      await session.tick({ token });
+      expect(samplesOf(session.sessionSamples(PLACES, token))).toEqual(flat);
+      session.dispose();
+    }, 30_000);
+
+    it('finds one place on the paper alike in a sheet creased more finely', () => {
+      const session = createSimulatorSession();
+      const coarse = samplesOf(session.shapeSamples(miura(6, 6), null, PLACES));
+      const fine = samplesOf(
+        session.shapeSamples(miura(6, 6, { auxDiagonals: true }), null, PLACES)
+      );
+      const both = [...coarse].flatMap((value, at) =>
+        Number.isFinite(value) && Number.isFinite(fine[at]) ? [Math.abs(value - fine[at]!)] : []
+      );
+      expect(both.length).toBeGreaterThan(400);
+      expect(Math.max(...both)).toBeLessThan(1e-5);
+      session.dispose();
+    });
+
+    it('is not to be had of a shape of another sheet, or of a session that has gone', () => {
+      const session = createSimulatorSession();
+      const fold = miura(6, 6);
+      const { token } = session.load(fold, {});
+      const { shape } = session.sessionCapture({ ...still, token })!;
+      if (typeof shape === 'string') throw new Error(`expected a shape, got ${shape}`);
+      expect(session.shapeSamples(miura(4, 4), shape, PLACES)).toBe('mismatch');
+      const short = { ...shape, state: shape.state.slice(1) };
+      expect(session.shapeSamples(fold, short, PLACES)).toBe('mismatch');
+      expect(session.sessionSamples(PLACES, token + 1)).toBeNull();
+      session.dispose();
+    });
+  });
 
   it('is the flat sheet at rest at 0%, its shape too', async () => {
     const session = createSimulatorSession();

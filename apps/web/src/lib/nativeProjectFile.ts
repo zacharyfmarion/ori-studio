@@ -1031,6 +1031,7 @@ function validateFoldedFigure(value: unknown, index: number): OristudioCpFoldedF
       foldedFigureDisplayStyle(entry.displayStyle) ??
       foldedFigureDisplayStyle(snapshot?.display_style) ??
       'Paper5',
+    ...(entry.displayStylePicked === true ? { displayStylePicked: true as const } : {}),
     status: foldedFigureStatus(entry.status),
     // Exactly one of the two is the witness of what kind of figure this is, and
     // both being set is a state the rest of the app has no branch for. A file
