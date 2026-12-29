@@ -16,7 +16,9 @@
  *   each crease's target angle. Equal keys mean node *i* is the same node in
  *   both: a moved or renumbered region keeps its key, and any change to its
  *   creases or triangulation changes it, so a shape is dropped rather than
- *   scrambled. An order that cannot be decided has no key at all.
+ *   scrambled. An order that cannot be decided has no key at all. The one
+ *   change of triangulation told from another sheet is our own, to how a face
+ *   with four corners is cut ({@link savedSolverShape}).
  * - **Pins** are points: each pinned face as the centroid of one of its
  *   triangles, which is strictly inside even a non-convex face, relative to
  *   the sheet's corner. A restore finds the face each point lies in.
@@ -25,7 +27,14 @@
  * encodes the state and the pins for its file with
  * {@link encodeSimulatorShapeState} and {@link encodeSheetPoints}.
  */
-import { createSolverShape, type SolverShape } from '@treemaker/origami-simulator';
+import {
+  createSolverShape,
+  formerMeshesOf,
+  shapeFromFormerMesh,
+  type OrigamiModel,
+  type PreparedOrigamiModel,
+  type SolverShape,
+} from '@treemaker/origami-simulator';
 import { base64ToBytes, bytesToBase64 } from '../lib/base64';
 import { keyDigest } from '../lib/keyDigest';
 
@@ -220,6 +229,19 @@ export function simulatorSheetKey(input: SimulatorSheetInput): string | null {
   return simulatorSheetOf(input).key;
 }
 
+/** A model's flat sheet: its order and its key, on the mesh it has or on `mesh`. */
+export function modelSheetOf(
+  { originalPositions, prepared }: Pick<OrigamiModel, 'originalPositions' | 'prepared'>,
+  mesh: Pick<PreparedOrigamiModel, 'indices' | 'edgesVertices'> = prepared
+): SimulatorSheet {
+  return simulatorSheetOf({
+    flat: originalPositions,
+    triangles: mesh.indices,
+    edges: mesh.edgesVertices,
+    creases: prepared.creaseParams,
+  });
+}
+
 /** How many bytes a shape's state takes before base64: 12 a node, 4 a crease. */
 export function simulatorShapeBytes(nodeCount: number, creaseCount: number): number {
   return nodeCount * 12 + creaseCount * 4;
@@ -259,6 +281,28 @@ export function solverShapeOf(sheet: SimulatorSheet, state: Float32Array): Solve
     shape.theta[crease] = state[nodeCount * 3 + slot]!;
   });
   return shape;
+}
+
+/**
+ * A kept shape as `model`'s solver takes it, or null when it is another sheet's.
+ * One kept before faces with four corners had a rule for a tie may be of a mesh
+ * this sheet no longer has, cut along the other diagonals; it is still this
+ * sheet's, and is moved to the mesh the sheet has now (`formerCuts.ts` in the
+ * simulator).
+ */
+export function savedSolverShape(
+  model: OrigamiModel,
+  shape: Pick<SimulatorShape, 'sheet' | 'state'>,
+  sheet: SimulatorSheet = modelSheetOf(model)
+): SolverShape | null {
+  if (sheet.key === shape.sheet) return solverShapeOf(sheet, shape.state);
+  for (const mesh of formerMeshesOf(model.prepared)) {
+    const formerSheet = modelSheetOf(model, mesh);
+    if (formerSheet.key !== shape.sheet) continue;
+    const formerShape = solverShapeOf(formerSheet, shape.state);
+    return formerShape && shapeFromFormerMesh(model, mesh, formerShape);
+  }
+  return null;
 }
 
 /** What pins are taken from: the flat sheet, its triangles, and each triangle's face. */

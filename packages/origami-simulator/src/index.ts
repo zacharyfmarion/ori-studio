@@ -1,5 +1,11 @@
 export { prepareFoldModel, EDGES_FACET_KEY } from './prepare.js';
 export {
+  formerMeshesOf,
+  shapeFromFormerMesh,
+  EDGES_RECUT_KEY,
+  type FormerMesh,
+} from './formerCuts.js';
+export {
   AUX_LINES_KEY,
   auxLinesOf,
   cutAuxLines,

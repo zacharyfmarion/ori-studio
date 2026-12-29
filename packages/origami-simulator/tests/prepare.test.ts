@@ -297,6 +297,148 @@ describe('prepareFoldModel', () => {
   });
 });
 
+// Which way a face with four corners is cut is part of the mesh, and a saved pose
+// is kept only for the mesh it was made on.
+describe('cutting a quad', () => {
+  /** One face by its corners in order, its ring listed from corner `start`, either way round. */
+  const quad = (corners: number[][], start = 0, reversed = false): FoldDocument => {
+    const ring = [0, 1, 2, 3].map((corner) => (corner + start) % 4);
+    return {
+      vertices_coords: corners,
+      edges_vertices: [
+        [0, 1],
+        [1, 2],
+        [2, 3],
+        [3, 0],
+      ],
+      edges_assignment: ['B', 'B', 'B', 'B'],
+      edges_foldAngle: [null, null, null, null],
+      faces_vertices: [reversed ? ring.reverse() : ring],
+    };
+  };
+  /** The two corners the cut joins, however the face is listed: one answer, or the test fails. */
+  const cutOf = (corners: number[][]): number[] => {
+    const cuts = [0, 1, 2, 3].flatMap((start) =>
+      [false, true].map((reversed) =>
+        [...prepareFoldModel(quad(corners, start, reversed)).edgesVertices[4]!].sort()
+      )
+    );
+    for (const cut of cuts) expect(cut).toEqual(cuts[0]);
+    return cuts[0]!;
+  };
+
+  it.each([
+    // Corners 0 and 3 are equally far left; 3 comes first the other way.
+    [
+      'an upright rectangle',
+      [1, 3],
+      [
+        [0, 0],
+        [3, 0],
+        [3, 2],
+        [0, 2],
+      ],
+    ],
+    [
+      'a rectangle turned',
+      [1, 3],
+      [
+        [0, 0],
+        [1.8, 2.4],
+        [0.2, 3.6],
+        [-1.6, 1.2],
+      ],
+    ],
+    [
+      'a square on its corner',
+      [0, 2],
+      [
+        [-1, 0],
+        [0, -1],
+        [1, 0],
+        [0, 1],
+      ],
+    ],
+    [
+      'a trapezoid',
+      [0, 2],
+      [
+        [0, 0],
+        [6, 0],
+        [4, 2],
+        [2, 2],
+      ],
+    ],
+    [
+      'a rectangle in three coordinates',
+      [0, 2],
+      [
+        [0, 0, 0],
+        [3, 0, 0],
+        [3, 2, 0],
+        [0, 2, 0],
+      ],
+    ],
+  ])('takes the cut from the leftmost corner when both are as good: %s', (_, cut, corners) => {
+    expect(cutOf(corners)).toEqual(cut);
+  });
+
+  it.each([
+    [
+      'a parallelogram',
+      [1, 3],
+      [
+        [0, 0],
+        [3, 0],
+        [4, 2],
+        [1, 2],
+      ],
+    ],
+    [
+      'its mirror image',
+      [0, 2],
+      [
+        [0, 0],
+        [3, 0],
+        [2, 2],
+        [-1, 2],
+      ],
+    ],
+    [
+      'one a thousandth off a rectangle',
+      [1, 3],
+      [
+        [0, 0],
+        [3, 0],
+        [3.003, 2],
+        [0.003, 2],
+      ],
+    ],
+    [
+      'its mirror image',
+      [0, 2],
+      [
+        [0, 0],
+        [3, 0],
+        [2.997, 2],
+        [-0.003, 2],
+      ],
+    ],
+    [
+      'one whose other cut is outside it',
+      [1, 3],
+      [
+        [0, 0],
+        [4, 1],
+        [0, 2],
+        [1, 1],
+      ],
+    ],
+  ])('takes the better cut, whichever corner is leftmost: %s', (_, cut, corners) => {
+    expect(cutOf(corners)).toEqual(cut);
+  });
+});
+
 // Faces with five or more vertices go through earcut, which the hand-built
 // fixtures (all triangles and quads) never reach. Real Oriedita exports are full
 // of them, and every property below was broken there.

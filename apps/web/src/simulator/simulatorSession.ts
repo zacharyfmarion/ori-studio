@@ -75,12 +75,12 @@ import {
 import { sampleSheet } from './sheetSamples';
 import {
   facesAtPinPoints,
+  modelSheetOf,
   pinPointsOf,
+  savedSolverShape,
   shapeStateOf,
   SIMULATOR_SHAPE_MAX_BYTES,
   simulatorShapeBytes,
-  simulatorSheetOf,
-  solverShapeOf,
   type SimulatorPinSheet,
   type SimulatorShape,
   type SimulatorSheet,
@@ -2864,25 +2864,6 @@ function sheetOf(active: Session): SimulatorSheet {
   return (active.sheet ??= modelSheetOf(active.model));
 }
 
-/** A model's flat sheet: its order and key. */
-function modelSheetOf({
-  prepared,
-  originalPositions,
-}: Pick<OrigamiModel, 'prepared' | 'originalPositions'>): SimulatorSheet {
-  return simulatorSheetOf({
-    flat: originalPositions,
-    triangles: prepared.indices,
-    edges: prepared.edgesVertices,
-    creases: prepared.creaseParams,
-  });
-}
-
-/** A shape a step saved, as `model`'s solver holds one; null for a shape of another sheet, or of another mesh of this one. */
-function savedSolverShape(model: OrigamiModel, shape: SimulatorShape): SolverShape | null {
-  const sheet = modelSheetOf(model);
-  return sheet.key !== null && sheet.key === shape.sheet ? solverShapeOf(sheet, shape.state) : null;
-}
-
 /** Where a shape has each node, as both solvers hold them: a shape is each node's way from the flat sheet. */
 function shapePositions({ originalPositions }: OrigamiModel, shape: SolverShape): Float32Array {
   return originalPositions.map((flat, at) => flat + shape.offsets[at]!);
@@ -2974,10 +2955,10 @@ function restore(
   }
   // Everything checked before anything changes: a mismatch leaves the paper be.
   const sheet = sheetOf(active);
-  if (sheet.key === null || sheet.key !== shape.sheet) return 'mismatch';
-  const solverShape = solverShapeOf(sheet, shape.state);
+  const solverShape = savedSolverShape(active.model, shape, sheet);
+  if (!solverShape) return 'mismatch';
   const faces = facesAtPinPoints(sheet, pinSheetOf(active), shape.pins);
-  if (!solverShape || !faces) return 'mismatch';
+  if (!faces) return 'mismatch';
 
   endPose(active, 'restore');
   active.backend.setFoldPercent(foldPercent);

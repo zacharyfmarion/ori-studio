@@ -11,11 +11,22 @@ import {
   type SimulatorShapeRead,
   type SimulatorWorkerApi,
 } from './simulatorSession';
-import type { SimulatorShape } from './simulatorShape';
+import {
+  decodeSheetPoints,
+  decodeSimulatorShapeState,
+  type SimulatorShape,
+} from './simulatorShape';
+import {
+  inEngineWith,
+  mapPattern,
+  OTHER_ENGINES,
+  simulatedRegionOf,
+} from './tiedQuads.testSupport';
 import { simulatorExportTarget } from './simulatorExportTarget';
 import { MAX_CONCURRENT_SIMULATIONS, MAX_LIVE_SIMULATOR_SESSIONS } from './simulatorLimits';
 import golden from './__fixtures__/simulatorExportGolden.json';
 import cranePattern10 from './__fixtures__/cranePattern10.fold.json';
+import formerCutShapes from './__fixtures__/formerCutShapes.json';
 import { DEFAULT_PAPER_PAGE, type PaperPage } from '../lib/paper/paperPage';
 import { DEFAULT_PAPER_STYLE, PT_TO_CSS_PX, type PaperStyle } from '../lib/paper/paperStyle';
 import {
@@ -2554,6 +2565,52 @@ describe('reading and restoring a shape', () => {
     expect(session.load(miura(4, 4), {}).restored).toBeNull();
     session.dispose();
   }, 30_000);
+
+  // `mapPattern` at 20%, its first face pinned and its last pulled, as v0.14.0
+  // kept it in each engine: three meshes, and none of them today's. They are
+  // opened in an engine that rounds as none of the three does.
+  it.each(Object.entries(formerCutShapes))(
+    'opens a shape kept when rounding still cut the rectangles, in %s, and holds it still',
+    async (_, saved) => {
+      const kept: SimulatorShape = {
+        sheet: saved.sheet,
+        state: decodeSimulatorShapeState(saved.state)!,
+        pins: decodeSheetPoints(saved.pins)!,
+        posed: true,
+      };
+      const fold = inEngineWith(OTHER_ENGINES[0]!, () => simulatedRegionOf(mapPattern()));
+      const session = createSimulatorSession();
+      session.dispose();
+      const { vertexCount, token, restored } = session.load(fold, {
+        solver: { foldPercent: 20 },
+        shape: kept,
+      });
+      expect(restored).toEqual({ pins: [0], posed: true });
+
+      // Every node is where it was left, and the shape is of today's mesh now.
+      const back = shapeFrom(session.readShape(token));
+      const places = (shape: SimulatorShape) => shape.state.subarray(0, vertexCount * 3);
+      expect(bytesOf(places(back))).toEqual(bytesOf(places(kept)));
+      expect(back.sheet).not.toBe(kept.sheet);
+      // Copy view from draws it too, with no session.
+      const still = {
+        view: { yaw: Math.PI / 4, pitch: -0.955, zoom: 1.4 },
+        size: 512,
+        style: EXPORT_STYLE,
+        markHidden: true,
+      };
+      const { scene } = session.sessionCapture({ ...still, token })!;
+      expect(session.shapeScene(fold, kept, still)).toEqual(scene);
+
+      // Woken, the paper is at rest there.
+      await session.setPinnedFaces([], token);
+      expect((await frame(session.settle(2000, { token }))).stepsThisTick).toBeGreaterThan(0);
+      const later = shapeFrom(session.readShape(token));
+      expect(maxAbsDelta(places(later), places(kept))).toBeLessThan(1e-4);
+      session.dispose();
+    },
+    30_000
+  );
 
   it('reads no shape while a pull is in the hand, and nothing for a session that has gone', async () => {
     const session = createSimulatorSession();

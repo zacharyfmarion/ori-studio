@@ -1660,8 +1660,13 @@ crease graphs from a CP editor rather than upstream's hand-clean SVGs:
   orthogonality-driven swap loop). Deleting this for parity was tried and
   reverted — it made real simulations measurably worse.
 - **`triangulateQuad` picks the diagonal by max-min-angle**, where upstream uses
-  the shorter diagonal. Identical output on 42 real patterns; kept because it
-  also rejects a diagonal falling outside a non-convex quad.
+  the shorter diagonal. Where one cut is better, the two agree on 42,733 of
+  43,056 quads from 484 real patterns; kept because it also rejects a diagonal
+  falling outside a non-convex quad. Where the two cuts are equally good, as on
+  every rectangle and isosceles trapezoid, it takes the one from the leftmost
+  corner. Upstream leaves those to the last digit of two squared lengths, and so
+  did we in our own way, until a pose saved in one browser had to fit the mesh
+  another makes; `formerCuts.ts` still recognises poses saved before that.
 - **`projectFaceTo2D`** picks the projection plane from the face's Newell normal;
   upstream retries earcut on each of the three axis rotations until one returns
   enough triangles. Same intent, fewer earcut calls.

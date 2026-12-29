@@ -57,6 +57,12 @@ export interface PreparedOrigamiModel {
    * apart, which is why this rides beside it.
    */
   edgesFacet: boolean[];
+  /**
+   * Per edge, which engines cut it the other way before quads had a tie rule, a
+   * bit for each, and 0 for an edge that is no such diagonal: what tells a pose
+   * saved then from another sheet's (`formerCuts.ts`). Absent when there is none.
+   */
+  edgesRecut?: number[];
   edgesFoldAngle: Array<number | null>;
   facesVertices: number[][];
   facesEdges: number[][];
